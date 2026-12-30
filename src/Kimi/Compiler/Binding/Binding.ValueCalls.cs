@@ -193,24 +193,18 @@ public sealed partial class Binding
         return false;
     }
 
-    // The atoms of Closures a value call's result names in its Origin positions, raw layers included (SPEC 15.8.2, 5.7; DECISIONS R4-M152,
+    // The atoms of Closures a value call's result names in its Origin positions (SPEC 15.8.2; DECISIONS R4-M152,
     // R4-M159): its callee Closure's call receiver ρ and call result, each of which the call substitutes, and F1's residue, an atom of
     // another Closure that does not enclose the call, which no image reached (a broken contract, R7-M53): a Closure value returned from its
     // maker's call reads that call's images through its Type's Origin arguments (ClosureSignature), so only a value that reached the call
-    // without passing its maker's call could still name one. The atoms of its Origin summary's Nodes and RawNodes
+    // without passing its maker's call could still name one. The atoms of its Origin summary's Nodes
     // (Binding.OriginSummaries), a meet's operands each a node.
     private CallAtoms CallAtomsOf(BoundType type, FunctionKoto closure, Koto call)
     {
-        var summary = this.SummaryOf(type);
         var atoms = CallAtoms.None;
-        for (var i = 0; i < summary.Nodes.Length; i++)
+        foreach (var node in this.SummaryOf(type).Nodes)
         {
-            atoms |= CallAtomOf(summary.Nodes[i], closure, call);
-        }
-
-        for (var i = 0; i < summary.RawNodes.Length; i++)
-        {
-            atoms |= CallAtomOf(summary.RawNodes[i], closure, call);
+            atoms |= CallAtomOf(node, closure, call);
         }
 
         return atoms;
@@ -249,7 +243,7 @@ public sealed partial class Binding
     }
 
     // SPEC 8.10, 10.5: the one call signature of a callable value. Distinct Callable signatures on one F are call candidates
-    // (`several`); with them there is no single signature S, nor with one found over a cut supply (LinkRowLimit). A Closure Type's
+    // (`several`); with them there is no single signature S, nor with one found over a cut scope's premises. A Closure Type's
     // signature and receiver are its definition's (ClosureDef.Of), whatever its literal's creation outcome (DECISIONS R5-M63,
     // R4-M152). `read` is the premise rows' reading (FirstRows), which a miss's writer reads (ReadIdentityLimit): a reader, it refuses
     // nothing of its own (G1406-64). `instance`: a Function Item's signature under its binding before that view's class form, which its
@@ -292,7 +286,7 @@ public sealed partial class Binding
         // depth and whatever its spelling (ContractSolver's FirstRows).
         signature = null!;
         receiver = SemanticsKind.Owner;
-        var (start, cuts) = (this.premiseRows.Count, this.LinkCuts);
+        var start = this.premiseRows.Count;
         read = this.FirstRows(owner, scope);
         for (var i = start; i < this.premiseRows.Count; i++)
         {
@@ -320,7 +314,7 @@ public sealed partial class Binding
         }
 
         this.premiseRows.RemoveRange(start, this.premiseRows.Count - start);
-        several |= signature is not null && this.LinkCuts != cuts; // SPEC 8.3.3: that it is the only one rests on the rows past the cut
+        several |= signature is not null && read is { Limited: true }; // SPEC 8.3.3: that it is the only one rests on the premises past the limit
         return !several && signature is not null;
     }
 

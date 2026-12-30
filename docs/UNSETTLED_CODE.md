@@ -525,6 +525,7 @@ let mk = func [] ()
 - **Cause:** every path gives `T` another Type, so there are 2^n Types, and the walk judges each (Binding, `CExchangeable`).
 - **Why it is not fixed:** no line can say what such a header is for: C has no generic structs. Structs without Type parameters that
   hold one another twice are judged at once.
+- **One more** (was PLAN G4026; W-749): Thirty-three C-layout structs, each a Field of the next, behind an import's `ref/`: located `Unsupported_Kd`, 32 are accepted; SPEC 22.6 has no limit. The limit (`CLayoutFieldBound`) also ends this entry's walk, so both go together: judge each declaration once, as `InlineSummary.Parts` does.
 
 ## UC23 A condition of a Type that a premise names through a Type parameter
 
@@ -814,6 +815,7 @@ public func main() => ()
 - **Today:** `IncompatibleContractImplementation_Kd` at the conformance. dev 44cc09a38 accepts the first two and refuses the third; Q-1482 refuses all three.
 - **Cause:** the comparison of Origins (`Bound`, FunctionTypes) pairs the implementation's Type as written, with its layer, with the requirement's, which has none.
 - **Why it is not fixed:** no line says why an implementation would admit `ref` where its requirement admits owner alone and also name the Origin of a reference below that layer. No program is accepted wrongly by it (the refusal is the whole effect); the 12,498 stored programs with a pair layer hold these two.
+- **One more** (was PLAN G2965; W-749): The same text as requirement and implementation under `s is owner` alone: `IncompatibleContractImplementation_Kd` 5:5; with `ref` alone or `owner or ref` accepted. PLAN G2962 closes it.
 
 ## UC37 A Function Type whose input is a pair layer of owner alone over a reference
 - **Program** (`m-conv/p/f-repairs/layer/clo/p/own-named-i`):
@@ -854,6 +856,7 @@ public func main() => ()
 - **Cause:** a Contract's parents are bound and flattened (`PrepareContracts`) before any clause, so `Part<ref{static}/i32>` stands beside the `Part<i32>` that the scope of the use reads.
 - **Why it is not fixed:** no line says why a parent would be named through a binder that admits owner alone; the parent written without the layer, and one written through a binder that admits more (`p27/par-*`, `parq-*`, `par-op-v`), are accepted. The Contract is a limit since R7-M855 (`Unsupported_Kd` at its declaration, with `AmbiguousBinding_Kd` beside it at the use).
 - **A second program** (W-748, was PLAN G4046 (c)): `struct S<t/Y, X>` with `X is Only<t/Y>` (`contract Only<w/Z>`, `w is owner`), `Self is Bag<t{static}/i32>` and `associate Bag<i32>.Item is i64` (`f-repairs/q1482/p38/{sup,whsup}-r`): valid (13.5.5), refused with `InvalidAssociatedType_Kd`. The clause that names the conformance is read before the premise that `X is Only<t/Y>` supplies. No harm; nobody writes the layer there.
+- **One more** (was PLAN G1970; W-749): One Contract stated at `s/U` and at `U` under `s is owner`, an implementation that returns each: `IncompatibleContractImplementation_Kd` 11:5. The gate `HasTypeIdentity` counts no binder that admits one Semantics; whoever opens it opens retention's gate in the same change, or `pAb` leaks (`r7-e5/review-same-probes`).
 
 ## UC39 Two Origins that are one only because two Types say so together
 
@@ -973,6 +976,7 @@ public func main()
 - **Today** (dev W-728): accepted.
 - **Cause:** `FormOwnClauses` (Binding), which every construction shares, takes the clause as a bound of the call.
 - **Why it is not fixed:** nobody writes a clause that every value meets, and without it the program is judged rightly. With a real source (`g3413-a-i`) it is refused.
+- **One more** (was PLAN G2847; W-749): The other clause, `a outlives static`, at a Case without payload and a written Type, then asked for Owned: `UnprovenConstraint_Kd` 10:5; without the written Type accepted.
 
 ## UC49 A Type written with its Origin left out inside an initializer, and a local of an arm that no value ties
 
@@ -2187,7 +2191,7 @@ public func main() => ()
 - **Right by SPEC:** invalid (8.2.3, Premise errors): by the law the part of q gives for (o, p) what the part of o gives for (p, o), and that is what the part of q gives for (p, o): two orders of one result are one, and no equivalent says so.
 - **Today:** accepted since Q-1775; `UnprovenConstraint_Kd` before it. The plainer spellings stay refused (`both-alone-i`, `fn-both-i`, `own-mirror-alone-i`).
 - **Cause:** the two orders stand at different parts only, and `Covered` is not asked across parts. The old record came from the capture that Q-1775 ends: it took the part of o for a pattern.
-- **Why it is not fixed:** nobody can say what a part gives that asks the same part again. No struct can conform to such a Contract on any compiler (`box-tu-first-i`, `box-tu-plain-i`), so no program that uses it runs. What a function over it meets besides stands in PLAN G4071, point 4.
+- **Why it is not fixed:** nobody can say what a part gives that asks the same part again. No struct can conform to such a Contract on any compiler (`box-tu-first-i`, `box-tu-plain-i`), so no program that uses it runs. A function over it (`self-winds-{0,1}-i`, `tower-tu-{0,1}-v`, `tower-by-i`, beside it) is accepted since Q-1666's switch (W-751), without a record: no internal error, no harm.
 
 ## UC115 A Function Type whose result names only the Origin that is the meet of two omitted ones
 - **Program:** `let g: Option<() -> M3{s: origin k}> = .None`, where `M3` makes `s` equal to `(a and b)` and both are omitted (`artifacts/units/m-conv/p/ob/d1/gone-rv/p6/n/m-ms-{0,i}-{tos,need}-v`).
@@ -2217,6 +2221,57 @@ public func main() => ()
 - **Today:** `Unsupported_Kd` at each call that is given the desk, since Q-1815 (accepted before). Four times over (16 places) it is accepted. The same answer has a struct whose own storage leads to more than 64 kept projections one below the other.
 - **Cause:** `Binding.GeneralForm` writes an Origin at every place, so a part that stands twice counts twice; past `TyCtxt.FlowBound` the Type counts as one that grows (`Binding.Grows`), and a contract with it is Limited.
 - **Why it is not fixed:** nobody can say in one line what such a Tuple is for. No harm: its invalid twin (`dagstat12-i`) is refused by the same record.
+
+## UC89 A scope whose Contracts lay up more than 131,072 premises, each naming the next one twice
+
+- **Program:** one step is a Contract whose two associated Types are both the next one, and the Contract that binds them; here the last step of 14, asked at two Types (`artifacts/units/m-conv/p/f-repairs/g3285r/sz/fan14`).
+
+  ```kimi
+  contract P14
+      associate L is P13
+      associate R is P13
+  contract T14<B>: P14
+      Self.(P14).L is T13<B>
+      Self.(P14).R is T13<B>
+  func f<X, T, U, Z, Z2>(slot: uniq/X.(K<T>).Y, w: ref/X, t: T, u: U, z: ref/Z, z2: ref/Z2, y: X.(K<U>).Y)
+      X is K<T>
+      X is K<U>
+      Z is T14<T>
+      Z2 is T14<U>
+      ()
+  ```
+  Of the same kind: `lim-bound40a-v`, `lim-bound40b-v` (40 levels, over 2^40 premises; both rows of `TypeDagScalingTest.ABoundIsReadOncePerAssociatedDeclaration`), `lim-cycle20-v` (`SharedConditionInCycle(20)`), all three below `artifacts/units/f-repairs/q1666n/s/rv/p/`, and `dp40x2fk-v` (2^40 premises; `artifacts/units/m-conv/p/f-repairs/percall/port/p/`).
+- **Right by SPEC:** valid; the limit is the implementation's (8.3.3, Limits; IMPL A.4).
+- **Today:** `AnalysisLimit_Kd` at the declaration since Q-1666's switch (W-751), accepted before. `fan14` holds two premises of 81,918 each, `Z is T14<T>` and `Z2 is T14<U>`, 163,836 in one scope; with 13 steps it passes.
+- **Cause:** the premises of a scope are one whole list, each counted once, and the limit on it is 131,072 (`PremiseLimit`; DECISIONS Q104, R7-M849).
+- **Why it is not fixed:** all five are the compiler's own tests, nobody would write them, and they are past the owner's limit (Q104). Way out: a level less, or one branch at the last Contract. No harm.
+
+## UC124 An identity and its negative, both two Contracts away, used and never asked
+
+- **Program:** (`artifacts/units/f-repairs/q1777/rv/p/id-ret-i`; `id-{arg,add,pass,copy,str}-i` beside it: an argument, `+`, a pass on, a copy; and `x + x`, `x - x` with `PrimitiveInteger` and its negative, `fl-iadd-i`, `pi-sub-i`)
+
+  ```kimi
+  contract H
+      associate Y
+  contract H0
+      associate X is H
+  contract A1: H
+      Self.(H).Y is i32
+  contract A2: H
+      Self.(H).Y is not i32
+  contract K1: H0
+      Self.(H0).X is A1
+  contract K2: H0
+      Self.(H0).X is A2
+  func f<T>(x: T.X.(A1).Y) -> i32
+      T is K1
+      T is K2
+      return x@move
+  ```
+- **Right by SPEC:** invalid (8.3.2): `T is K1` gives `T.X.(A1).Y is i32`, `T is K2` gives `is not i32`, and the return asks it.
+- **Today:** accepted. dev accepted the return, the argument and `-` already by the short spelling `T.X.Y` (`sh-{ret,arg,sub}-i`); Q-1777 (W-751) opens the long one. `need(x)` with `Z is i32` is refused.
+- **Cause:** a class of identical Types reads the positive rows alone and asks nobody (DECISIONS R7-M851). Q-1666's switch does not close it.
+- **Why it is not fixed:** any Type that gives both sides is refused at its own clause (`in-*-i`), so nothing can call such a function: unrealistic, no harm.
 
 ## UC118 A stored function that lends its own slot to a callback
 
@@ -2305,7 +2360,7 @@ A layer is a borrow or a `Slice` with a written Origin; the nested signature is 
 
 - **Program** (was PLAN G1268): own `g1268-empty-v` (below `artifacts/units/b-rows2/conv/p/`; own ones below `artifacts/units/b-rows2/p/`)
 - **Right by SPEC:** VALID (4.1): the array holds nothing.
-- **Today:** `OwnershipDepthLimit_Kd` 12:14.
+- **Today:** `OwnershipDepthLimit_Kd` 12:14 (the contract's graph past its depth, `Binding.ContractFlow`, which walks the element of an array of length 0; found by Q-1773).
 - **Why it is not fixed:** `struct G<T>` with `kids: [0 of rc/G<(T, T)>]`: no value of the larger Type can ever be made. No harm.
 
 ## UC129 A callback over a Type of 41 heirs, each 200 wrappers deep, called in a Closure
@@ -2505,3 +2560,396 @@ public func main()
 - **Today:** `NoApplicableOverload_Kd`, a false Language record; `PrerequisiteUnavailable_Kd` before Q-1822.
 - **Cause:** a layer's selector is made for the family without its Origins, where no declaration but a premise says the Type (DECISIONS R7-M841).
 - **Why it is not fixed:** contrived; the selector would have to keep the Origins of a family's application, two heads for one Semantics. No harm.
+
+## UC150 A Closure, or a later line, over locals that are empty (`.None`) and stand there for their Types alone
+
+- **Thirty-one rows of PLAN, one kind of code** (PLAN's group "Lifetimes of locals"; UC45 and UC97 are its first two entries). Each program declares `let` or `var` options that no value ever reaches, whose Types state relations between lifetimes (`let e: Option<ref{a}/ref{b}/i32> = .None`), and a Closure or a last `let` that needs what follows from them. **Right by SPEC:** 15.3.6 ("What a bound gives", "No candidate", "Lower bounds in an executable body"), 15.6.5, 15.8.2; the labels are the rows'. **Today:** `UnprovenOriginRelation_Kd`, `UnprovenConstraint_Kd` or the located `Unsupported_Kd`. **Cause:** a region without a value has more than one answer in `Binding.LocalRegions`, `Binding.OriginProof` and ClosureResults, by who reads it. **Why it is not fixed:** no line says what such a program does; where a value stands, the everyday forms of these rows are accepted (named beside them).
+- **Programs** (were rows of PLAN; below `artifacts/units/f-repairs/rows2/conv/p/`):
+  - G834: `rs-6h/p/call-st-v`, `rs-6h/m-review/p/b-call{d,var}-v`, `g2276/review-b/p/g54-own{,-eq}-i`: UC 7:5, 6:5; USR 13:25: the empty result of a maker, asked for Owned
+  - G2397: `o757/impl/c1/m/fix1/trace-v/p/{fa-eq0,fa-eq}-v`: UOC 6:76, 8:62: a local Tuple makes two lifetimes one by a circle; `t28f` accepted now
+  - G2697 (with G2749): `g2199/u4/review-m/p/i-upq-u`, `g2199/u1/review-r7/p/andl-u-v`, `g2199/u1/chain/p/oring{c,k}-v`: UOR 19:60, 21:60
+  - G2701: `g2309/gate/fam/{rtn,etn}-self-{no,s}-v`: LIM 23:13: a Closure over a raw borrow's lifetime, never called
+  - G2703: `g2309/gate/sfx/{sfx-plain,sfx-plain-wb,sfx-via}-v`, `rs-told/g/*-cap-*-v`: UOR 22:52; the rule stands in `rs-told/design.md` 3
+  - G2705: twelve of `rs-6a/c3-3`, `rs-6a/c3-4`: LIM 10:9 and on: the end is a meet that differs by a binder's case (`MeetCeiling`, transitional)
+  - G2718: `g2718/r/r1-{0023,0254}`: its relations below a local are no text of today
+  - G2769's programs: `g2601/m/{non,val,var}-*-in-v`, `g2601/review/r2/s3lvp-v`, `joint3/dev2/read2/p/*`, `f-repairs/layer/b/mt/r3/*`: LIM, UOR; seven of 36 accepted now. (PLAN keeps one sentence on the two temporary structures)
+  - G2814: eleven of `rs-7/c1b-r4/review/p2`: INVALID and accepted, no leak in 45 programs of the reader; no text of today
+  - G2835: `g2601/u2/price/p/pt-n4-v`, `w612-source/p/pt-{both,tup,deep}-v`, `rs-7/c1b-pt-n4/p/fam-*-v`: LIM 14:9; way out accepted (`w2-pt-n4-v`)
+  - G2878: `rs-6a/c3-3x/partb/r4b/review/p/nr{,0}-{con,inv}-v`, `rs-told/g/L1-cap-{pug,pnv}-v`: LIM 29:13, 28:9: the result is published before the body around it ends
+  - G2902: `spec-clar-1222/page2/p/q13-meet`: UOR 8:66; `q13-one` accepted
+  - G2887: `putleak/p/{cd-*,mt-s*}-v`, `putleak/attack/p/c-*-v`: LIM 17:9 to 29:9; three of the row's names accepted now
+  - G2953: `g2953/q/{q-b-noe1,q-a}`, `rs-6a/c3-3x/partb/attack2/p/om-{ld,li,lc}-a-n-o-2-v`: UOR 16:14, 14:24, 30:26
+  - G3074: `g2972/attack2/p/g3-ptv-dir-v`: names a slot of a call's result: no text of today
+  - G3086: `nin/m-attack/p/{a-meth-p,h4-s-ann-reto,rt-clos}-v`, `nin/b-review/p/di-*-y-v`: UOR; `h4-s-if-reto-v` accepted now
+  - G3108: `g3087/p/per-{inv,inf}-{drop,let}-v`, `g3087/pn/p/{pcon-w,novinv-i}`: LIM 15:9, 12:9; way out accepted (`wnov-a`)
+  - G3137: `g3087/pn/p/{two-v,two-w,lone-*,twox-w}`, `region-solution/t1b/a1p/p/uq5-w`: UOR; the ten `lv-*` accepted now
+  - G2942: `rs-7/c2/land/rows/p/avar-1` and five more: relations below a local: no text of today
+  - G3162: `g3149/q/ng?xX-{e,m}-{r,s}`: UOR 22:53, 23:53; 16 of the 24 that I ran accepted
+  - G3163: `g2972/back/p/ows-dir-{cap,clo}-{v,w}`: UC 20:16, 19:16, the INVALID ones alike
+  - G3182: `g3149/att/h/una-v`: LIM 21:5; with the Type written accepted, says the row
+  - G3832 (with G2841's form): `ob/d1/two/st13/n/vl-v`, `ob/d1/two/stq/n/q-let-v`: UOR 7:46, UOC 7:39; ways out in the row
+  - G3856: `simp/q1701/r3/let3-v-l`: UOR 12:119; with its Origins named accepted
+  - G3867: `simp/rows/rv4/p/wt-var-{over,layer}`: UOR 19:61
+  - G3877: `simp/rows/cyc2/two-v`: UOC 3:83; the two functions the other way round accepted
+  - G3885: `q1715/rv/p/region-nested-direct-v`: UC 32:43; one Closure deep accepted
+  - G3407: `f-repairs/layer/b/mt/e1/short{,-noret}-v` and six: UOR 11:56 and on; contested labels
+  - G3717: `ob/n10a/dbg6/{X5,X8}-v`: UOR 34:13; three neighbours accepted
+  - G3767: `openmeet/rv19/p/{b-name,g-arg,b-stat,G-ownarg}-v`: UOR 25:54, UC 25:5; `b-nfn-*` are errors today (15.3.4)
+  - G3795: `ob/n8/atk/o/*-var-*`, `ob/n8/rvb1/p/sl-*`, `ob/n8/b2/p/I-*` (59 names): their texts declare lifetimes in a Constraint: no text of today
+
+## UC151 A wrap of a parameter of Type Never
+
+- **Program** (was PLAN G1870): own `g1870-wrap-v` (below `artifacts/units/f-repairs/rows2/conv/p/`; own ones below `artifacts/units/f-repairs/rows2/p/`)
+- **Right by SPEC:** VALID (13.5.2).
+- **Today:** `PrerequisiteUnavailable_Kd` 1:29, a code that names no cause; `@bits` the same (read).
+- **Why it is not fixed:** a value of Never never arrives; one completion of `conversion.Right` would mend about 15 sites. No harm.
+
+## UC152 Two Types whose inferred associated Types name each other through a third
+
+- **Program** (was PLAN G1886): `o639-e/twins/ad/{ad-r3,ad-c4}` (below `artifacts/units/f-repairs/rows2/conv/p/`; own ones below `artifacts/units/f-repairs/rows2/p/`)
+- **Right by SPEC:** VALID (8.5.5).
+- **Today:** `AssociatedTypeInferenceFailed_Kd` 17:5, 21:5; the INVALID `ad-r3n` alike.
+- **Why it is not fixed:** made for the review of O-639; way out: the associated Types written. No harm.
+
+## UC153 An associated Type bound to a projection under two conformances of one family
+
+- **Program** (was PLAN G1890): `o639-e/twins/reach/{reach-atom,reach-atom-vdep}` (below `artifacts/units/f-repairs/rows2/conv/p/`; own ones below `artifacts/units/f-repairs/rows2/p/`)
+- **Right by SPEC:** VALID.
+- **Today:** `InvalidAssociatedType_Kd` 21:5, 22:5; the switch the same.
+- **Why it is not fixed:** as G1886. No harm.
+
+## UC154 One Contract taken twice, once at a part that is still inferred
+
+- **Program** (was PLAN G1903): `o639-e/twins/a1c/sep-x-self` (below `artifacts/units/f-repairs/rows2/conv/p/`; own ones below `artifacts/units/f-repairs/rows2/p/`)
+- **Right by SPEC:** VALID (8.6.3, 8.9.1).
+- **Today:** `DuplicateBinding_Kd` 11:5, as its INVALID twin `self-dup`; `rest-agree` accepted now.
+- **Why it is not fixed:** as G1886. No harm.
+
+## UC155 An original pair given where only another argument names the lifetime
+
+- **Program** (was PLAN G1949): `rs-f4/f4-orig-v` (below `artifacts/units/f-repairs/rows2/conv/p/`; own ones below `artifacts/units/f-repairs/rows2/p/`)
+- **Right by SPEC:** VALID.
+- **Today:** `UnprovenOriginRelation_Kd` 6:23.
+- **Why it is not fixed:** `pick<s/T>(x@move, p)` with an aborting body: no line. No harm.
+
+## UC156 An effect on a parent that a premise makes one with a second parent
+
+- **Program** (was PLAN G1986): `r7-e5/review-same-probes/{pE,pEp,pEc}` (below `artifacts/units/f-repairs/rows2/conv/p/`; own ones below `artifacts/units/f-repairs/rows2/p/`)
+- **Right by SPEC:** VALID (8.2.3, 8.9.2).
+- **Today:** `InvalidEffectBound_Kd` 9:5, 7:5.
+- **Why it is not fixed:** a Contract with one parent twice under two names; `EffectTarget` counts matches, not distinct ones (read). No harm.
+
+## UC157 A Contract declared inside a struct that borrows, met by another Type for every lifetime
+
+- **Program** (was PLAN G2019): own `g2019-slot-v` (below `artifacts/units/f-repairs/rows2/conv/p/`; own ones below `artifacts/units/f-repairs/rows2/p/`)
+- **Right by SPEC:** VALID (8.3.1, 9.7).
+- **Today:** `UnprovenConstraint_Kd` 16:26; at `static` accepted (`f40-pass-v`).
+- **Why it is not fixed:** nobody puts a Contract into a struct that borrows; way out: the Contract beside it with a parameter. No harm.
+
+## UC158 A Function Type inside a Contract's argument, at a projection that a slot keeps
+
+- **Program** (was PLAN G2024): gone (`g1985/s6n`) (below `artifacts/units/f-repairs/rows2/conv/p/`; own ones below `artifacts/units/f-repairs/rows2/p/`)
+- **Right by SPEC:** VALID (15.6.4).
+- **Today:** not shown today.
+- **Why it is not fixed:** no line: `X.(K<(V) -> i32>).Y` as a parameter. No harm.
+
+## UC159 An identity that a premise of a premise supplies
+
+- **Program** (was PLAN G2031): gone (`g1985/{x1d,w1d,n1k,p1i,p2i}`) (below `artifacts/units/f-repairs/rows2/conv/p/`; own ones below `artifacts/units/f-repairs/rows2/p/`)
+- **Right by SPEC:** VALID (8.2.3).
+- **Today:** not shown today.
+- **Why it is not fixed:** generated by a metamorphic set. No harm.
+
+## UC160 A Closure that gives out its own exclusive borrow; what it was handed is written afterwards
+
+- **Program** (was PLAN G2036): gone (`g2022/m-consent/v09-noarg-v`) (below `artifacts/units/f-repairs/rows2/conv/p/`; own ones below `artifacts/units/f-repairs/rows2/p/`)
+- **Right by SPEC:** VALID (15.6.4).
+- **Today:** not shown today.
+- **Why it is not fixed:** B's PLAN G4135 is its everyday neighbour (a reader handed to a method). No harm.
+
+## UC161 A Field's Closure that gives back a function with a relation of its own
+
+- **Program** (was PLAN G2067): gone (`g2045/m-consent-b/o-none-*`, 36 generated) (below `artifacts/units/f-repairs/rows2/conv/p/`; own ones below `artifacts/units/f-repairs/rows2/p/`)
+- **Right by SPEC:** VALID (15.6.5).
+- **Today:** not shown today; as a method accepted (own `g2067-item-v`).
+- **Why it is not fixed:** generated. No harm.
+
+## UC162 A projection over a local's lifetime as an explicit Type argument
+
+- **Program** (was PLAN G2075): gone; neighbours `g2002/ready-probes/d3-*-v` accepted (below `artifacts/units/f-repairs/rows2/conv/p/`; own ones below `artifacts/units/f-repairs/rows2/p/`)
+- **Right by SPEC:** VALID.
+- **Today:** not shown today.
+- **Why it is not fixed:** `mkk<Cur{u}.Item>()`: no line. No harm.
+
+## UC163 A borrow behind a pair layer of a holder, in a Closure that relates both
+
+- **Program** (was PLAN G2131): `g1923a/p/i-meet-hs-v` (below `artifacts/units/f-repairs/rows2/conv/p/`; own ones below `artifacts/units/f-repairs/rows2/p/`)
+- **Right by SPEC:** VALID (15.6.3).
+- **Today:** its relation below a local is no text of today.
+- **Why it is not fixed:** found by an attack; the uniq arm merges the cases the same way (read). No harm.
+
+## UC164 A pair in a Field of a parameter that relates two lifetimes from inside
+
+- **Program** (was PLAN G2150): `rs-6h/k2/p/k2-ref-fld2-{call,meth}-v` (below `artifacts/units/f-repairs/rows2/conv/p/`; own ones below `artifacts/units/f-repairs/rows2/p/`)
+- **Right by SPEC:** VALID (15.6.1).
+- **Today:** `Unsupported_Kd` 4:17, 6:44, the control alike.
+- **Why it is not fixed:** `Holder<s2{o}/ref{i}/i32>{q}` with an aborting body: no line. No harm.
+
+## UC165 A function as a value whose lifetime stands in an input and in a callback's input
+
+- **Program** (was PLAN G2244): `root-relations/rr1c2/review-m/p/both-v` (below `artifacts/units/f-repairs/rows2/conv/p/`; own ones below `artifacts/units/f-repairs/rows2/p/`)
+- **Right by SPEC:** VALID (15.3.6).
+- **Today:** `UnprovenOriginContract_Kd` 6:62, the INVALID twin alike.
+- **Why it is not fixed:** no line; a call has its own solve. No harm.
+
+## UC166 A Function Type whose own input alone says that a lifetime is `static`
+
+- **Program** (was PLAN G2330, G2315): `g2245/blind-s3/p/s{02,04,10,16}` (`f-repairs/rows2/src/g23*`) (below `artifacts/units/f-repairs/rows2/conv/p/`; own ones below `artifacts/units/f-repairs/rows2/p/`)
+- **Right by SPEC:** VALID .60 to .66.
+- **Today:** `UnprovenConstraint_Kd` 5:76, 8:76, 8:71.
+- **Why it is not fixed:** `(Option<ref{static}/ref{a}/i32>) -> Option<OB<ref{a}/i32>>`: the author writes `static`; a build stands (c940149f4). No harm.
+
+## UC167 A borrow of a raw Place at a pair's Type, handed on in a holder
+
+- **Program** (was PLAN G2392): `o757/impl/c1/m/joint/triage/p/holder-of-raw` (below `artifacts/units/f-repairs/rows2/conv/p/`; own ones below `artifacts/units/f-repairs/rows2/p/`)
+- **Right by SPEC:** VALID (8.15.2, 15.3.6).
+- **Today:** `UnprovenOriginRelation_Kd` 7:16.
+- **Why it is not fixed:** a test row; no line. No harm.
+
+## UC168 A Function Type over a pair, its result's lifetime left out, in a clause or a parameter of a nested function
+
+- **Program** (was PLAN G2625): `g2437/{p,review/p}/*-nst-*` (41) (below `artifacts/units/f-repairs/rows2/conv/p/`; own ones below `artifacts/units/f-repairs/rows2/p/`)
+- **Right by SPEC:** VALID.
+- **Today:** `Unsupported_Kd`; at the top level the same.
+- **Why it is not fixed:** the price of O-971 (A); 41 programs without a body. No harm.
+
+## UC169 An effect bound that a Contract declares on its parent at `Self`
+
+- **Program** (was PLAN G2669): `own-contract/review/p5/sfu-v` (below `artifacts/units/f-repairs/rows2/conv/p/`; own ones below `artifacts/units/f-repairs/rows2/p/`)
+- **Right by SPEC:** VALID (8.11).
+- **Today:** `IncompatibleContractImplementation_Kd` 14:5.
+- **Why it is not fixed:** `effect P<Self>.p confined` in a refinement: no line; way out: the bound at the function. No harm.
+
+## UC170 A borrow of a call that differs by a binder's case, asked for Owned
+
+- **Program** (was PLAN G2805): `g1957/review-probes/own-v` (below `artifacts/units/f-repairs/rows2/conv/p/`; own ones below `artifacts/units/f-repairs/rows2/p/`)
+- **Right by SPEC:** VALID .75.
+- **Today:** `UnprovenConstraint_Kd` 10:12, the INVALID twin alike.
+- **Why it is not fixed:** ways out accepted (`o1-arg-v`, `o1-ann-v`); an aborting helper. No harm.
+
+## UC171 A clause of a Contract that names another Type's part over its own part
+
+- **Program** (was PLAN G3053): `subject/b2/rv/p/{z-cls-d,z-clsuse-d}-v` (below `artifacts/units/f-repairs/rows2/conv/p/`; own ones below `artifacts/units/f-repairs/rows2/p/`)
+- **Right by SPEC:** VALID .87, .72.
+- **Today:** `UnprovenConstraint_Kd` 16:1.
+- **Why it is not fixed:** `Self.Wit is Zn<Self.In>{static}.(Kk).X`; the clause over the Contract's own part is accepted (own `f35-key-v`). No harm.
+
+## UC172 A struct whose Type parameter marks a `static` borrow of the other one
+
+- **Program** (was PLAN G3101): `own-contract/c3/review/p/tw2-i` (below `artifacts/units/f-repairs/rows2/conv/p/`; own ones below `artifacts/units/f-repairs/rows2/p/`)
+- **Right by SPEC:** VALID by three blind readings.
+- **Today:** `IncompatibleContractImplementation_Kd` 12:5.
+- **Why it is not fixed:** the way out, `T is Owned`, is what an author says. No harm.
+
+## UC173 A rule and a pair with a function in one call, in a body that relates lifetimes later
+
+- **Program** (was PLAN G3118): `nin/b-review/p/pv-hvlit-i` (below `artifacts/units/f-repairs/rows2/conv/p/`; own ones below `artifacts/units/f-repairs/rows2/p/`)
+- **Right by SPEC:** VALID.
+- **Today:** `UnprovenOriginRelation_Kd` 108:12.
+- **Why it is not fixed:** the call alone is accepted (own `f26-ask-v`). No harm.
+
+## UC174 Twenty-two pairs, each of the last one twice, over a pair layer
+
+- **Program** (was PLAN G3125): `slotuse/f5/joint/w4/gr/d-22-own` (below `artifacts/units/f-repairs/rows2/conv/p/`; own ones below `artifacts/units/f-repairs/rows2/p/`)
+- **Right by SPEC:** VALID.
+- **Today:** `Unsupported_Kd` 27:12 at once (38 s when the row was written).
+- **Why it is not fixed:** the length. No harm.
+
+## UC175 A Field whose Type needs a premise of the struct through a parent's argument
+
+- **Program** (was PLAN G3136): `own-contract/c3/review/r7/p/xg*-v`, `wif-v` (below `artifacts/units/f-repairs/rows2/conv/p/`; own ones below `artifacts/units/f-repairs/rows2/p/`)
+- **Right by SPEC:** VALID.
+- **Today:** `UnprovenConstraint_Kd` 18:12, 16:26, 47:12.
+- **Why it is not fixed:** `V is i32` of a struct's own parameter: the author writes `i32`. No harm.
+
+## UC176 Generic identity calls around one-element arrays, at two depths
+
+- **Program** (was PLAN G3142): `g2977/impl7/p/d-same-0ab` (below `artifacts/units/f-repairs/rows2/conv/p/`; own ones below `artifacts/units/f-repairs/rows2/p/`)
+- **Right by SPEC:** VALID.
+- **Today:** `NoApplicableOverload_Kd` 22:13; `d-same-1ab` accepted.
+- **Why it is not fixed:** no line; own `f27-larger-v` accepted. No harm.
+
+## UC177 A borrow layer over a pair in a `let` that only a later use bounds
+
+- **Program** (was PLAN G3239): `g2090/join/no2/edge/p/j-g-{ev,need}-v` (below `artifacts/units/f-repairs/rows2/conv/p/`; own ones below `artifacts/units/f-repairs/rows2/p/`)
+- **Right by SPEC:** VALID .74, .77.
+- **Today:** `UnprovenOriginRelation_Kd` 38:12.
+- **Why it is not fixed:** generated; the rule of `tr-own-bound.md` departs from R7-M460. No harm.
+
+## UC178 A nested Contract and an associated Type of one Name
+
+- **Program** (was PLAN G3348): `r7-start/gen-w3/p/{prt2,whn}-m1r-n` (below `artifacts/units/f-repairs/rows2/conv/p/`; own ones below `artifacts/units/f-repairs/rows2/p/`)
+- **Right by SPEC:** VALID .90.
+- **Today:** `AmbiguousBinding_Kd` 46:15, 47:13.
+- **Why it is not fixed:** nobody gives both one Name; one read of the role in `AlsoAssociated`'s caller. No harm.
+
+## UC179 A Type variable bound by several equalities, beside an overload with one Type less
+
+- **Program** (was PLAN G3365): `r7-i2rest/rv-o1183c/wf-{idone,clause,static}-*-v` (below `artifacts/units/f-repairs/rows2/conv/p/`; own ones below `artifacts/units/f-repairs/rows2/p/`)
+- **Right by SPEC:** VALID .60 to .85.
+- **Today:** `UnprovenConstraint_Kd` 10:12, `AmbiguousBinding_Kd` 13:12, 12:12.
+- **Why it is not fixed:** "no everyday form" (the row); the `wr2-*` are errors by Q80. No harm.
+
+## UC180 A Type that two decompositions make a function of functions
+
+- **Program** (was PLAN G3467): `f-repairs/f-pairres/p/deep-arg-v` (below `artifacts/units/f-repairs/rows2/conv/p/`; own ones below `artifacts/units/f-repairs/rows2/p/`)
+- **Right by SPEC:** VALID .85.
+- **Today:** `UnprovenOriginRelation_Kd` 9:21.
+- **Why it is not fixed:** no line. No harm.
+
+## UC181 A function given back a pair of a value and a borrow over an abstract Type, whose source is written next
+
+- **Program** (was PLAN G3469): `f-repairs/w671/p/drop-{one,writ}-v`, `f-repairs/f-override/rv/e/lu8-v` (below `artifacts/units/f-repairs/rows2/conv/p/`; own ones below `artifacts/units/f-repairs/rows2/p/`)
+- **Right by SPEC:** VALID .85 to .87 (15.6.6).
+- **Today:** `ComparisonLoanConflict_Kd` 14:5, 13:5; with `U is Copy` accepted.
+- **Why it is not fixed:** `T is (ref/U) -> (U, ref/U)`: no line. No harm.
+
+## UC182 Two ways to one Contract by what a callback takes
+
+- **Program** (was PLAN G3484): `f-repairs/refute/g3484/port-v` (below `artifacts/units/f-repairs/rows2/conv/p/`; own ones below `artifacts/units/f-repairs/rows2/p/`)
+- **Right by SPEC:** VALID (8.9.2).
+- **Today:** `IncompatibleContractImplementation_Kd` 12:5, 14:5, the INVALID twin alike.
+- **Why it is not fixed:** one of the two signatures names a projection: no line. No harm.
+
+## UC183 A captured pair layer that a premise makes Copy
+
+- **Program** (was PLAN G3529): `f-repairs/postsmall/rv/p/z-use-v` (below `artifacts/units/f-repairs/rows2/conv/p/`; own ones below `artifacts/units/f-repairs/rows2/p/`)
+- **Right by SPEC:** VALID.
+- **Today:** `InvalidAssignment_Kd` 7:12.
+- **Why it is not fixed:** `W is s{a}/i32` with `W is Copy`: no line; `ReborrowedType` does not ask for Copy first (read). No harm.
+
+## UC184 A generic call that passes an object through, in a choice, at its base borrow
+
+- **Program** (was PLAN G3710): `k-owner/w694/spec-ab/i/same-{arg,let}` (below `artifacts/units/f-repairs/rows2/conv/p/`; own ones below `artifacts/units/f-repairs/rows2/p/`)
+- **Right by SPEC:** VALID (14.9.2).
+- **Today:** `NoApplicableOverload_Kd` 21:13, 21:61.
+- **Why it is not fixed:** four of the six forms accepted; the other arm aborts. No harm.
+
+## UC185 A generic call from one borrowed object to a new one, handed on as a borrow
+
+- **Program** (was PLAN G3723): `f-repairs/etjoin/rvet2/p6/obs{1,3}-v` (below `artifacts/units/f-repairs/rows2/conv/p/`; own ones below `artifacts/units/f-repairs/rows2/p/`)
+- **Right by SPEC:** VALID (10.2).
+- **Today:** `NoApplicableOverload_Kd` 119:13, 119:31.
+- **Why it is not fixed:** `uci(obg(cell(5)))`: made for a review; with a typed `cell(k32)` accepted. No harm.
+
+## UC186 A formation Type at an associated Type without parameters
+
+- **Program** (was PLAN G3728): `ob/n9/n9b/p/pf{1,2}o-v` (below `artifacts/units/f-repairs/rows2/conv/p/`; own ones below `artifacts/units/f-repairs/rows2/p/`)
+- **Right by SPEC:** VALID (8.5.4).
+- **Today:** `InvalidConstraint_Kd` 10:15, `PrerequisiteUnavailable_Kd` 10:24.
+- **Why it is not fixed:** "for" is there for a family; with a parameter list accepted. No harm.
+
+## UC187 A Case through an associated Type of a struct whose slot is left out
+
+- **Program** (was PLAN G3753): `k-owner/w697/spec-1561/p/d4b-v` (below `artifacts/units/f-repairs/rows2/conv/p/`; own ones below `artifacts/units/f-repairs/rows2/p/`)
+- **Right by SPEC:** VALID .75 to .85.
+- **Today:** `MissingOriginBinding_Kd` 9:41.
+- **Why it is not fixed:** way out: the enum's own name. No harm.
+
+## UC188 A holder that meets a Contract through its part, whose arguments stand crosswise
+
+- **Program** (was PLAN G3842): `simp/rows/p/handed-d-{o,w}` (below `artifacts/units/f-repairs/rows2/conv/p/`; own ones below `artifacts/units/f-repairs/rows2/p/`)
+- **Right by SPEC:** VALID (O-1214 (A)).
+- **Today:** `ComparisonLoanConflict_Kd` 28:5.
+- **Why it is not fixed:** 21 spellings of one generated form. **A test's valid half waits for it** (`AConditionOfAConformanceRelatesTheArgumentsOfItsReference`): the Coordinator decides. No harm.
+
+## UC189 A conformance for every lifetime under a condition at the same one
+
+- **Program** (was PLAN G3853): `k-owner/simplify/spec-text/rv-1228b/a5-two-sees-p`, `simp/q1701/e/e23-leading-n-when-v` (below `artifacts/units/f-repairs/rows2/conv/p/`; own ones below `artifacts/units/f-repairs/rows2/p/`)
+- **Right by SPEC:** VALID (15.3.4).
+- **Today:** `UnprovenConstraint_Kd` 19:49, 49:47.
+- **Why it is not fixed:** `Self is Rel<Cur{n}, Cur{n}> when T is K<Cur{n}>`: no line. No harm.
+
+## UC190 A header that names a part at one of two lifetimes which its clauses make one
+
+- **Program** (was PLAN G3862): `simp/q1703/t8p/pe-call-cd-v`, `simp/q1703/hl/own-*` (below `artifacts/units/f-repairs/rows2/conv/p/`; own ones below `artifacts/units/f-repairs/rows2/p/`)
+- **Right by SPEC:** VALID.
+- **Today:** `UnprovenConstraint_Kd` 8:55, `AmbiguousBinding_Kd` 3:78.
+- **Why it is not fixed:** the author writes one lifetime; in the body accepted. No harm.
+
+## UC191 `+` over a holder of a holder, one lifetime shorter
+
+- **Program** (was PLAN G3957): `f-repairs/q1719/p/{ce-short-i,se-short-op-i,se-short-op-v}` (below `artifacts/units/f-repairs/rows2/conv/p/`; own ones below `artifacts/units/f-repairs/rows2/p/`)
+- **Right by SPEC:** VALID (the author's label).
+- **Today:** `UnprovenConstraint_Kd` 26:12, `UnprovenOriginRelation_Kd` 24:16.
+- **Why it is not fixed:** five ways out accepted (`wo-*-lend-v`). No harm.
+
+## UC192 A getter's result at a meet of `self` and its own local
+
+- **Program** (was PLAN G3965): `f-repairs/q1720/meet/b7m2-v` (below `artifacts/units/f-repairs/rows2/conv/p/`; own ones below `artifacts/units/f-repairs/rows2/p/`)
+- **Right by SPEC:** VALID .70.
+- **Today:** `UnprovenConstraint_Kd` 38:21.
+- **Why it is not fixed:** one reader's find. No harm.
+
+## UC193 A function item over a family of two related lifetimes, asked for Callable in a body
+
+- **Program** (was PLAN G3971): `f-repairs/q1720/hl/{prl,cnd,mth,nst}-v` (below `artifacts/units/f-repairs/rows2/conv/p/`; own ones below `artifacts/units/f-repairs/rows2/p/`)
+- **Right by SPEC:** VALID.
+- **Today:** `UnprovenConstraint_Kd` 34:15 and on.
+- **Why it is not fixed:** way out accepted (`mth-w`). No harm.
+
+## UC194 The same such item twice in one call
+
+- **Program** (was PLAN G3974): `f-repairs/q1720/hl/sib-v`, `f-repairs/q1720/dv/sib{6,8}-v` (below `artifacts/units/f-repairs/rows2/conv/p/`; own ones below `artifacts/units/f-repairs/rows2/p/`)
+- **Right by SPEC:** VALID (15.3.6).
+- **Today:** two `UnprovenOriginRelation_Kd` 33:43.
+- **Why it is not fixed:** way out accepted (`sib-w`). No harm.
+
+## UC195 A base class over a function of two crossing lifetimes, called through a Contract
+
+- **Program** (was PLAN G3978): `joint3/dev2/b9/read/p/nat-ihb-{cd,wd}-v` (below `artifacts/units/f-repairs/rows2/conv/p/`; own ones below `artifacts/units/f-repairs/rows2/p/`)
+- **Right by SPEC:** VALID .85, .86.
+- **Today:** `Unsupported_Kd` 38:13, 37:13.
+- **Why it is not fixed:** generated. No harm.
+
+## UC196 A lifetime that only a clause names, and a generic function that names itself as a value
+
+- **Program** (was PLAN G3924): `f-repairs/q1720/nat/{w8,w9,n10,u5a,sd1,o1-cst-let}-v`, `f-repairs/q1720/own/own{1,3}-v` (below `artifacts/units/f-repairs/rows2/conv/p/`; own ones below `artifacts/units/f-repairs/rows2/p/`)
+- **Right by SPEC:** VALID.
+- **Today:** USR, UOR, UC.
+- **Why it is not fixed:** the commit that adds the bound loses an everyday form (`o11-v`), says the row; "none of them everyday". No harm.
+
+## UC149 A specialization over a view of a view, written with a raw Field and a `Loan` Field apart
+
+- **Program:** `struct Wn<X> {origin a}` with `at: raw/X` and `loan: Loan<ref{a}/X>`; `func f<K>(t: ref/K, x: Wn<Wn<i32>{q}>{origin q}) -> Own<Wn<i32>{q}>` and `specialize func f<i32>(..) => Own.init(Wn.init(x.get().get()))` (`artifacts/units/k-owner/own-mark/raw-two/s2/wn-resgg-u`; the generated `C76AFA4D..`). The generated `at4-458BB324..` is another shape, with no view of a view: from an `Array` of plain views, `x[0].get()` goes into a new view, its owner and a dictionary of owners, which is written whole through `o.place()` of a `Cell`; none of the simpler forms with a list that were tried falls.
+- **Right by SPEC:** valid (8.13.2); the compiler should accept it.
+- **Today:** `Unsupported_Kd` at the specialization. Before Q-1773 it was accepted where the owner's raw Field had the mark `raw{own}`, and refused so where it had none.
+- **Cause:** what a specialization keeps is still asked of the old retention (`Binding.SpecializationBound`; PLAN G3008), which sees nothing behind a raw layer.
+- **Why it is not fixed:** nobody can say in one line what a specialization over a view of a view, or over this chain of holders, is for. No harm. With `Raw.Ref<X>{a}` in the place of the two Fields it is accepted, and so are the 18 plainer forms that were tried with the two Fields apart or none (`s.list`, `s2.list`).
+
+## UC202 A Contract with two parents, one over a pair and one over its target, narrowed to owner alone
+
+- **Program:** `artifacts/units/f-repairs/last/rv/p/p-marks-v` (`p-dia-v`, `c-marks-v` alike):
+
+  ```kimi
+  contract Mark<V>
+  contract Two<w/Z>: Mark<w/Z>, Mark<Z>
+      w is owner or ref
+  contract D<t/Y>: Two<t{static}/i32>
+      t is owner
+  struct W
+      Self is D<bool>
+      public init() => ()
+  ```
+- **Right by SPEC:** valid (8.6.1, 13.5.5): with `t` an owner both parents are `Mark<i32>`.
+- **Today:** `Unsupported_Kd` at the Contract since Q-1836 (W-748), accepted before.
+- **Cause:** the limit of DECISIONS R7-M855, rule 3: the parents are bound before the clause that makes the pair its target, and the limit does not ask whether both readings give the same parents.
+- **Why it is not fixed:** nobody can say in one line what a Contract is for that takes one parent twice, over a pair and over its target. Way out: the parent written once, `Two<i32>` (run). No harm.
+
+## UC203 A pair whose written target differs from the pair's own in an Origin alone, given to a function that asks for a borrow
+
+- **Program:** `artifacts/units/q1816/rv/p/a5-ask-other-loan`: `v: s{origin b}/ref{d}/string` beside `like: s/T`, with `T is ref{a}/string` and `s is owner or ref`, then `shared(v@move)` with `func shared<s2/U>(v: s2/U)`, `s2 is ref`. Of the same kind `artifacts/units/q1816/o/ask-ref-written-clause` and a3, a5 of `artifacts/units/q1816/rv/p/i51`, whose target is the pair's own.
+- **Right by SPEC:** open for the first (two Types that differ in an Origin alone have one structure, 8.1.1, so the owner case is the pair's own and `s2 is ref` is not proven; a reader who takes them for two Types finds it proven); the others are INVALID by both readers (8.2.3, 8.3.4).
+- **Today:** `UnprovenConstraint_Kd` since Q-1816 (W-750), accepted before.
+- **Cause:** a pair's target is read in the layer's Type (DECISIONS R7-M838), so an application over it admits what `s` admits.
+- **Why it is not fixed:** the clause that makes the target a borrow leaves `s is owner` no use here. Way out: `s is ref`. No harm.

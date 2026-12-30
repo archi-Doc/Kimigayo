@@ -166,8 +166,6 @@ public sealed partial class Binding
                         valid = false;
                     }
                 }
-
-                this.ExpandScopeContractPremises(scope);
             }
 
             Complete(premises, BoundType.Boolean);
@@ -484,6 +482,19 @@ public sealed partial class Binding
     }
 
     private void EndFormation((int Held, uint Evidence) held) => (this.heldObligations, this.evidenceQuery) = held;
+
+    // One query of contractParts over a loop that forms the facts of one scope and writes no premise (ExpandScopeContractPremises, IndexNormalized): a projection
+    // of a chain is formed over the one before it, never again from its root. An evidence in progress has its own query. Returns what EndParts ends: 0, none.
+    private uint BeginParts() => this.evidenceQuery != 0 ? 0 : this.evidenceQuery = this.contractParts.Begin(this.storageVersion);
+
+    private void EndParts(uint query)
+    {
+        if (query != 0)
+        {
+            this.contractParts.End(query);
+            this.evidenceQuery = 0;
+        }
+    }
 
     // Whether a declaration path is being verified (its obligation open).
     private bool Verifying(BoundConformancePath path) => this.openObligations.ContainsKey(new(null, null, path));

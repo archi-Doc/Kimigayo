@@ -234,14 +234,16 @@ public sealed partial class Binding
         // has failed the declaration, the use rests on it (Check, CallPlan.Called).
         var mistyped = this.AccessorTypeMismatch(accessor);
         var inputType = accessor.Input is { } declaredInput ? Signature(mistyped ? accessor.Property.Type! : declaredInput) : null;
-        // Origin-bearing inputs retain their own execution milestone. An owning or object-form written receiver
-        // is the declaration error of SPEC 11.3, not a limit of this path. A receiver's Type comes from the declaring Type the
-        // member selection published (LookupMember), as a method call's does (CallDeclaringType): any struct, the compiler-managed
-        // Array, Dictionary and Slice included; a requirement member selected without one stays Unsupported.
+        // An input that names an Origin, other than one that a Function Type inside it quantifies (SPEC 15.3.4), retains its own execution
+        // milestone (PLAN G79). An owning or object-form written receiver is the declaration error of SPEC 11.3, not a limit of this path.
+        // A receiver's Type comes from the declaring Type the member selection published (LookupMember), as a method call's does
+        // (CallDeclaringType): any struct, the compiler-managed Array, Dictionary and Slice included; a requirement member selected without
+        // one stays Unsupported.
         var receiverUnsupported = requirement is null && accessor.Receiver is { } receiverType && (receiverType.SafeReferent is null || declaringType is null);
         if ((requirement is null && accessor.Declaration?.Body is null) || accessor.Result is not { } declaredResult ||
             Signature(declaredResult) is not { } result ||
-            (accessor.Input is not null && inputType is null) || inputType is { CarriesAnyOrigin: true } ||
+            (accessor.Input is not null && inputType is null) ||
+            (inputType is not null && Array.Exists(this.SummaryOf(inputType).Nodes, static x => !x.IsPerCall)) ||
             receiverUnsupported)
         {
             if (!(receiverUnsupported && receiver is not null && HirTables.TypeOf(receiver) is { } shapedActual && this.ReceiverRestsOnAccessorShape(node, accessor, receiver, shapedActual, declaringType, null, scope, false)))

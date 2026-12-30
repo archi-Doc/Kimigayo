@@ -16,6 +16,10 @@ namespace XunitTest;
 //   `R.X` are always the base, which declares the associated Types.
 internal static partial class ContractChain
 {
+    // A Contract past the one limit on the premises of a scope (SPEC 8.3.3 Limits; Binding.PremiseLimit, DECISIONS Q104): they double at each of its 17 levels. Pq's declaration has the
+    // limit's one record, and what is asked of a `T is Pq` rests on it, an identity of `T.(Pq).Up` too. The one fixture of the rows that need a limit in the analysis of premises.
+    internal const string PastLimit = "contract Pq[17]\n    associate Next is Pq\n    associate Other is Pq\n    associate Up\n    Self.(Pq).Up is Self.(Pq).Next.(Pq).Next.(Pq).Up\n";
+
     internal static string Expand(string program)
     {
         var chains = Declaration().Matches(program);

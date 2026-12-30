@@ -127,7 +127,7 @@ public sealed partial class Binding
         }
 
         return TryPairLayer(type, out var whole, out _) && type.Symbol is { } binder &&
-            (this.AdmittedSemantics(whole, AdmittedScope(binder, this.RelationScope(use, comparison))) & InvariantTargets) != 0;
+            (this.BodyCases(whole, AdmittedScope(binder, this.RelationScope(use, comparison))) & InvariantTargets) != 0;
     }
 
     /// <summary>Gets the scope a relation is judged in (SPEC 8.3.4, 8.8.2; PLAN G801): its comparison's own (a conformance scope),
@@ -159,7 +159,7 @@ public sealed partial class Binding
     /// <param name="type">A Type.</param>
     /// <returns>The admitted Semantics.</returns>
     internal SemanticsMask LayerAdmitted(BoundType type)
-        => TryPairLayer(type, out var whole, out _) && type.Symbol is { Scope: { } scope } ? this.AdmittedSemantics(whole, scope) : SemanticsMask.None;
+        => TryPairLayer(type, out var whole, out _) && type.Symbol is { Scope: { } scope } ? this.BodyCases(whole, scope) : SemanticsMask.None;
 
     /// <summary>Tests whether a Type has a borrow value's outer Semantics (SPEC 3.4.1, 10.2.2 item 2): <c>ref</c>, <c>uniq</c>,
     /// <c>objref</c> or <c>objuniq</c>, or a pair layer whose binder's admitted set lies within <c>borrow</c> (SPEC 8.3.4,
@@ -168,7 +168,7 @@ public sealed partial class Binding
     /// <returns>Whether its outer Semantics is a borrow's.</returns>
     internal bool HasBorrowSemantics(BoundType type)
         => TryPairLayer(type, out _, out _)
-            ? this.LayerAdmitted(type) is not SemanticsMask.None and var admitted && (admitted & ~SemanticsMask.Borrow) == 0
+            ? (this.LayerAdmitted(type) & ~SemanticsMask.Borrow) == 0
             : type.Kind == BoundTypeKind.Semantics && IsBorrow(type.Semantics);
 
     /// <summary>Gets the outer Origin <c>o</c> of a pair's whole Type (SPEC 8.1.1): one fixed Origin per pair binder, shared by every
@@ -279,7 +279,7 @@ public sealed partial class Binding
     /// mixes a borrow with another Semantics. It is <see cref="PairSlotCondition"/>'s admitted-set half and needs no number, so a result
     /// default formed during clause binding reads it (SPEC 15.4.3). The answer is settled once no clause is open (<c>ClausesOpen</c>). Before, it is
     /// settled once every Semantics premise is bound (<c>semanticsBound</c>) where no premise bound later can change it: none and every
-    /// whatever comes later (a later supply only intersects the set, and an emptied set is SPEC 8.3.4's Error), some only where no such
+    /// whatever comes later (a later supply only intersects the set, and one that empties it is SPEC 8.3.4's Error), some only where no such
     /// supply can reach the set (<c>NoSupplyReaches</c>, W); any other answer is Unsettled (kept with
     /// <c>clausesBindable</c>: DECISIONS R7-M640, Q39).</summary>
     /// <param name="layer">A Type.</param>
@@ -299,7 +299,7 @@ public sealed partial class Binding
         }
 
         var scope = AdmittedScope(layer.Symbol!, this.RelationScope(ref use, comparison));
-        var admitted = this.AdmittedSemantics(whole, scope);
+        var admitted = this.BodyCases(whole, scope);
         return (admitted & SemanticsMask.Borrow) == 0 ? SlotPresence.Never : !PairBinder.MixesBorrow(admitted) ? SlotPresence.Every
             : !this.ClausesOpen || this.NoSupplyReaches(scope) ? SlotPresence.Some : SlotPresence.Unsettled;
     }
@@ -473,7 +473,7 @@ public sealed partial class Binding
                     at++;
                 }
 
-                binders.Insert(at, new(symbol, this.AdmittedSemantics(whole, scope), BorrowPattern.None, BorrowPattern.None));
+                binders.Insert(at, new(symbol, this.BodyCases(whole, scope), BorrowPattern.None, BorrowPattern.None));
                 count++;
             }
         }
@@ -482,7 +482,7 @@ public sealed partial class Binding
         for (var i = 0; i < binders.Count; i++)
         {
             var (target, admitted) = (binders[i].Target, binders[i].Admitted);
-            var declared = ReferenceEquals(target.Scope, scope) ? admitted : this.AdmittedSemantics(target.WholeType!, target.Scope);
+            var declared = ReferenceEquals(target.Scope, scope) ? admitted : this.BodyCases(target.WholeType!, target.Scope);
             var (mixes, others) = (PairBinder.MixesBorrow(declared), declared.Contains(SemanticsKind.Owner) && PairBinder.AdmitsOther(declared));
             binders[i] = binders[i] with
             {
@@ -611,7 +611,7 @@ public sealed partial class Binding
             return type.Kind == BoundTypeKind.SemanticsAdaptation ? BorrowPattern.All : type.Semantics == SemanticsKind.Owner ? BorrowPattern.None : null;
         }
 
-        var admitted = this.AdmittedSemantics(whole, AdmittedScope(type.Symbol!, this.RelationScope(ref use, comparison)));
+        var admitted = this.BodyCases(whole, AdmittedScope(type.Symbol!, this.RelationScope(ref use, comparison)));
         return !admitted.Contains(SemanticsKind.Owner) ? null : !MixesOwner(admitted) ? BorrowPattern.None : this.Numbered(whole, ref use, comparison)?.NotOwner(admitted) ?? BorrowPattern.All;
     }
 
@@ -789,7 +789,7 @@ public sealed partial class Binding
             return argument.IsAbstractType ? BorrowPattern.All : this.TakesBorrow(argument) ? BorrowPattern.None : null;
         }
 
-        var admitted = argument.Kind == BoundTypeKind.SemanticsApplication ? this.AdmittedSemantics(whole, AdmittedScope(argument.Symbol!, this.RelationScope(ref at, comparison))) : SemanticsMask.None;
+        var admitted = argument.Kind == BoundTypeKind.SemanticsApplication ? this.BodyCases(whole, AdmittedScope(argument.Symbol!, this.RelationScope(ref at, comparison))) : SemanticsMask.None;
         var owned = admitted.Contains(SemanticsKind.Owner) ? this.SplitCase(ref target, ref at, comparison) : null;
         argument = admitted == SemanticsMask.Owner && !target.IsAbstractType ? target : argument;
         return admitted == SemanticsMask.Owner ? owned : this.PairSlotCondition(argument, ref at, comparison) ?? (owned | BorrowPattern.All);
@@ -934,25 +934,14 @@ public sealed partial class Binding
         binders.Clear();
     }
 
-    // SPEC 8.15: the one enumeration of the Semantics cases of the resolved pair binders in scope of `node` (PairBinders): cases 0 to the
+    // SPEC 8.15: the one enumeration of the Semantics cases of the pair binders in scope of `node` (PairBinders): cases 0 to the
     // product of their admitted sets less one, at most PairBinder.CaseBound, each the assignment PairBinder.Case decodes, so case i is a
     // case mask's bit i (AcquisitionCaseMask). A conversion's guard reads it too. Its binder list and assignment are nested scratch.
     private ResolvedCases Cases(Koto node)
     {
         var binders = this.RentBinders();
         this.PairBinders(node, binders);
-        var resolved = 0;
-        var count = 1;
-        foreach (var binder in binders)
-        {
-            if (binder.Resolved)
-            {
-                count *= System.Numerics.BitOperations.PopCount((uint)binder.Admitted);
-                resolved++;
-            }
-        }
-
-        return new(this, binders, this.caseScratch.Rent(resolved), resolved, Math.Min(count, PairBinder.CaseBound));
+        return new(this, binders, this.caseScratch.Rent(binders.Count), (int)Math.Min(PairBinder.CaseProduct(binders), PairBinder.CaseBound));
     }
 
     // SPEC 8.1.1 table: the complete Type of one case over the direct target; only a safe borrow keeps the outer-Origin slot (so the raw
@@ -1007,7 +996,7 @@ public sealed partial class Binding
             return SemanticsMask.None;
         }
 
-        var admitted = this.AdmittedSemantics(whole, this.ConstraintScope(node));
+        var admitted = this.BodyCases(whole, this.ConstraintScope(node));
         var copy = SemanticsMask.None;
         var scratch = this.caseScratch.Rent(assignment.Length + 1);
         try
@@ -1144,11 +1133,11 @@ public sealed partial class Binding
         return false;
     }
 
-    private SemanticsMask SelectorCases(BindingSymbol selector, BindingScope scope) => (selector.WholeType ?? selector.Type) is { } whole ? this.AdmittedSemantics(whole, scope) : SemanticsMask.None;
+    private SemanticsMask SelectorCases(BindingSymbol selector, BindingScope scope) => (selector.WholeType ?? selector.Type) is { } whole ? this.BodyCases(whole, scope) : SemanticsMask.None;
 
-    // Whether a pair argument's split differs by Semantics case: an application `s/V` with a case for owner beside another, whose V in the
-    // owner case is not proven an owner Type; V itself where s is owner alone; a family where a case's Type does. A selector of another
-    // declaration (no binder of the scope's chain) was judged there.
+    // Whether a pair argument's split differs by Semantics case: an application `s/V` to a target not s's own (AppliesToOther) with a case for
+    // owner beside another, whose V in the owner case is not proven an owner Type; V itself where s is owner alone; a family where a case's Type
+    // does. A selector of another declaration (no binder of the scope's chain) was judged there.
     private bool SplitVaries(BoundType argument, in SplitUse use)
     {
         if (argument.Kind == BoundTypeKind.SemanticsAdaptation)
@@ -1175,7 +1164,7 @@ public sealed partial class Binding
             return this.SplitVaries(target, use);
         }
 
-        if (!MixesOwner(admitted))
+        if (!MixesOwner(admitted) || !this.AppliesToOther(argument, use.Scope))
         {
             return false;
         }
@@ -1481,14 +1470,13 @@ public sealed partial class Binding
         private readonly Binding binding;
         private readonly List<PairBinder> binders;
         private readonly PairCase[] assignment;
-        private readonly int resolved;
         private readonly int count;
         private int index;
 
-        internal ResolvedCases(Binding binding, List<PairBinder> binders, PairCase[] assignment, int resolved, int count)
-            => (this.binding, this.binders, this.assignment, this.resolved, this.count, this.index) = (binding, binders, assignment, resolved, count, -1);
+        internal ResolvedCases(Binding binding, List<PairBinder> binders, PairCase[] assignment, int count)
+            => (this.binding, this.binders, this.assignment, this.count, this.index) = (binding, binders, assignment, count, -1);
 
-        public readonly ReadOnlySpan<PairCase> Current => this.assignment.AsSpan(0, this.resolved);
+        public readonly ReadOnlySpan<PairCase> Current => this.assignment.AsSpan(0, this.binders.Count);
 
         // The binders that are borrows in the current case (PairBinder.Borrows), so an entry of Condition c is present in the case where
         // c.PresentIn(Borrows) holds (G944; CheckCaseConstraints).
@@ -1503,7 +1491,7 @@ public sealed partial class Binding
                 return false;
             }
 
-            PairBinder.Case(this.binders, this.index, this.assignment.AsSpan(0, this.resolved));
+            PairBinder.Case(this.binders, this.index, this.assignment.AsSpan(0, this.binders.Count));
             return true;
         }
 

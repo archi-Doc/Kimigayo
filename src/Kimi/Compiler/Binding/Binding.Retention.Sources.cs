@@ -22,7 +22,7 @@ namespace Kimi.Compiler;
 // Invariants: a source is identified by its path (Revision 10): the layers it is formed through but those the premise catalog's
 // well-formedness rule relates to the layer above (Related), each of which a fit needs, so a Type is walked once per path; a fit compares
 // Origin-erased Types (TyCtxt.Erase), a pair layer by its admitted cases, at an erased callee also what an instance makes one (Fits,
-// PLAN G2295); an abstract part, a part Binding did not bind and raw storage a value holds (DECISIONS BU-91) hold any, and so does, for a
+// PLAN G2295); an abstract part and a part Binding did not bind hold any, and so does, for a
 // borrow, an object that its view does not show whole (HoldContent.Owned); past a shared layer or a counted handle an exclusive position
 // fits these alone, no part that a Type shows (Borrows, Holds); the input fold's walk stops at the depth bound (StorageBound), entering a
 // state at the shallowest depth it is met at (Enters), and a state past it that asks leaves the input's sources undecided, the input its
@@ -40,8 +40,8 @@ public sealed partial class Binding
     private readonly Dictionary<(int Path, int Layer), int> retentionPathIds = new(); // The paths walked, each by its prefix and last layer.
     private readonly Dictionary<BoundType, int> retentionParts = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<(BoundType Type, Hold Asked, RetentionView View), bool> retentionHoldAnswers = new(); // Holds' answers within one output's fits (HoldsFrom), per view, reused.
-    private readonly Dictionary<(BoundType Type, BoundType? Written, BoundType? Holder, BoundType? Referent, bool Shared, RetentionView View), bool> retentionBorrowAnswers = new(); // Borrows', alike.
-    private readonly Dictionary<(BoundType Type, BoundType? Written, BoundType? Holder), int> retentionWalked = new(); // Borrows' states, once each, reused.
+    private readonly Dictionary<(BoundType Type, BoundType? Referent, bool Shared, RetentionView View), bool> retentionBorrowAnswers = new(); // Borrows', alike.
+    private readonly HashSet<BoundType> retentionWalked = new(ReferenceEqualityComparer.Instance); // The positions Borrows walked, once each, reused.
     private readonly Dictionary<(BoundType Type, HoldStep Reach), int> retentionReaches = new(); // WriteWalk's (Type, reach) depths, reused.
     private readonly List<WrittenPart> retentionWritten = new(); // WrittenParts' answer, reused.
     private readonly HashSet<(BoundType Type, bool Written)> retentionLent = new(); // Lent's walk, per input: the states met.
@@ -68,10 +68,9 @@ public sealed partial class Binding
     // `shallowest` is the state's entry in its walk's own table (`met`: it had one; on return, it was entered within the bound), a
     // reference the caller reads no more once its walk may insert (a resize moves the entry). Each walk keys its own state, all that
     // decides what lies below it: the handed-callable walk's Type (TyCtxt.Handed, handedSeen), and the storage walk's StorageAt, which
-    // leaves out the layer above, the Written Type and the holder (StorageWalk): meetings that differ only in those count as one state (the
-    // layer above changes no fit, Revision 10; the other two steer raw steps, and a shallower meeting walks below with its own: PLAN G571's
-    // design, N1). The fits key theirs alike and enter each once: the borrow fit's (Type, Written, Holder) (Borrows, retentionWalked) and
-    // the hold fit's storage Type, its asked entry fixed per query and its run read with neither (Holds, retentionParts). Each keeps its
+    // leaves out the layer above (StorageWalk): meetings that differ only in it count as one state (it changes no fit, Revision 10).
+    // The fits enter each state once: the borrow fit's position (Borrows, retentionWalked) and
+    // the hold fit's storage Type, its asked entry fixed per query (Holds, retentionParts). Each keeps its
     // answers for the positions of one output, Holds' per (Type, asked entry), Borrows' per state and referent (HoldsFrom, BorrowsFrom;
     // G408B-10, G408B-12). Holds runs inside Borrows' walk, so their tables stay apart.
     internal static bool Enters(ref int shallowest, ref bool met, int depth, int bound)
@@ -118,12 +117,12 @@ public sealed partial class Binding
 
     // The one entry test of a lender of its own authority (SPEC 15.6.4 "a borrow of its pointee counts as possible in either mode", 5.2.1
     // condition 3; R7-M396, R7-M397): storage past the entry may hold a Place or run of any Type, a borrow of which the call may form by the
-    // pointer's or object's own authority: an abstract part, raw storage a value owns, and the object behind a view of an open struct
+    // pointer's or object's own authority: an abstract part, and the object behind a view of an open struct
     // (HoldContent.Owned). The object holds no value beyond those it shows (15.6.4: an erased payload retains no argument), so Holds counts it
     // only for a borrow ask and only where its storage holds the object by value or leads to it; Lent, which walks what any read
     // reaches, counts each. A library Loan's argument (LoanArgument) is none: what it lends is asked of
     // the holder behind a borrow (Holds, an ask of no Part) and lasts as that borrow does (Lends).
-    private static bool OwnLender(in Hold entry) => entry.Step == HoldStep.Abstract || RawStorage(entry) || (entry.Holds == HoldContent.Owned && !LoanArgument(entry));
+    private static bool OwnLender(in Hold entry) => entry.Step == HoldStep.Abstract || (entry.Holds == HoldContent.Owned && !LoanArgument(entry));
 
     // Whether an entry is a library Loan's argument (Binding.Holdings.TypeArguments): the one entry that holds more than its part shows and
     // is no layer. It lends a borrow of any Type (SPEC 15.3.5, 15.6.4; PLAN G2594), as an own lender's storage does.
@@ -162,8 +161,8 @@ public sealed partial class Binding
     }
 
     // The input fold at a Type the walk visits (StorageWalk): the sources of the input there, by node, each with its path (retentionPath,
-    // Revision 10): the nodes of the layers it is formed through (a reborrow's region lies within each, SPEC 15.6.3; a borrow of a raw
-    // place within the raw layer's Origin, 5.2.2) but those Related to the layer above (`at.Source.Above`). A Type held by value from the
+    // Revision 10): the nodes of the layers it is formed through (a reborrow's region lies within each, SPEC 15.6.3)
+    // but those Related to the layer above (`at.Source.Above`). A Type held by value from the
     // input is a source of its own Type; a Type reached through a layer is one only as an exclusive layer, of the borrows formed through it
     // (its referent, Through), as a shared layer held by value is too. Returns the node past which a source goes through the Type's
     // layer (-1: none, also below a shared layer reached through another): each path forms its own sources (form (b)), the walk visiting
@@ -264,7 +263,7 @@ public sealed partial class Binding
     private bool CanHold(BoundType? position, in RetentionSource source)
     {
         if (position is null || Abstract(position) ||
-            (source.Own is { } own && (Abstract(own) || this.HoldsFrom(position, new(own, HoldStep.Inline, HoldContent.Its, HoldFlags.None, null, null), this.retentionViews.Instantiated))))
+            (source.Own is { } own && (Abstract(own) || this.HoldsFrom(position, new(own, HoldStep.Inline, HoldContent.Its, HoldFlags.None), this.retentionViews.Instantiated))))
         {
             return true;
         }
@@ -275,28 +274,28 @@ public sealed partial class Binding
     // Whether a position, or a part it carries (Holds), is a borrow of a part a referent holds by value: one formed through a source's
     // layer. Past a shared layer (`shared`, the source's) no exclusive borrow is formed (SPEC 15.6.2, 15.6.3), so a position exclusive in
     // every admitted case asks there for no part that the referent's Type shows, only for what may lend by an authority of its own (SPEC
-    // 15.6.4 "a borrow the call forms within the argument's storage", 5.2.1 condition 3: a foreign import's pointer): raw storage the
-    // referent owns, and what its Type does not show: an abstract part, a part Binding did not bind and the object behind a view of an
+    // 15.6.4 "a borrow the call forms within the argument's storage", 5.2.1 condition 3: a foreign import's pointer): what
+    // its Type does not show: an abstract part, a part Binding did not bind and the object behind a view of an
     // open struct. Read in `view` (design-t 13.5: Compose's Meets reads the kept one, every other reader the instantiated one).
-    private bool Borrows(BoundType? position, BoundType? written, BoundType? holder, BoundType? referent, bool shared, RetentionView view)
+    private bool Borrows(BoundType? position, BoundType? referent, bool shared, RetentionView view)
     {
         if (position is null)
         {
             return false;
         }
 
-        if (this.retentionBorrowAnswers.TryGetValue((position, written, holder, referent, shared, view), out var known))
+        if (this.retentionBorrowAnswers.TryGetValue((position, referent, shared, view), out var known))
         {
             return known;
         }
 
-        if (!this.retentionWalked.TryAdd((position, written, holder), 0))
+        if (!this.retentionWalked.Add(position))
         {
             return false;
         }
 
         this.termWalks++;
-        var run = this.BodyRun(position, written, holder, view, out _);
+        var run = this.BodyRun(position, view, out _);
         var borrows = false;
         if (this.Referent(run, out _) is { } target)
         {
@@ -311,15 +310,14 @@ public sealed partial class Binding
             for (var i = run.Start; !borrows && i < run.End; i++)
             {
                 var part = this.retentionHeld[i];
-                borrows = (this.HeldByValue(position, part) || RawStorage(part)) &&
-                    this.Borrows(part.Part, part.Written, part.Holder, referent, shared, view);
+                borrows = this.HeldByValue(position, part) && this.Borrows(part.Part, referent, shared, view);
             }
         }
 
         this.retentionHeld.RemoveRange(run.Start, run.End - run.Start);
         if (borrows)
         {
-            this.retentionBorrowAnswers[(position, written, holder, referent, shared, view)] = true; // A route to a borrow: a yes at every state on it.
+            this.retentionBorrowAnswers[(position, referent, shared, view)] = true; // A route to a borrow: a yes at every state on it.
         }
 
         return borrows;
@@ -386,8 +384,8 @@ public sealed partial class Binding
     // Lends' walk over Holdings from an input: a Type read with write authority (`written`) or without, each state once per input. It
     // publishes onto retentionLentLayers each borrow that a read gives whole, an exclusive one met with write authority (an exchange, an
     // iterator's item) and a shared one (a Copy), and answers whether it meets what lends to any position: what lends by an authority of
-    // its own (OwnLender: an abstract part, raw storage a value owns, the object behind a view of an open struct), met with any authority, a
-    // part Binding did not bind and Binding's Limit (an incomplete run). It goes past every entry but a raw layer stating no Origin (no
+    // its own (OwnLender: an abstract part, the object behind a view of an open struct), met with any authority, a
+    // part Binding did not bind and Binding's Limit (an incomplete run). It goes past every entry but a raw layer (no
     // borrow: 15.6.4 reaches through none) and an erased environment (a common Function Type's: Owned, its results depending on no
     // receiver, SPEC 7.7.4, 15.6.4), which hold nothing that lends; past a Type argument too (HoldStep.Loan): it has no Places and grants no
     // access (SPEC 15.3.5), but a `Loan<ref{s}/…>` part holds its Loan and keeps its source in use, so a read kept through it is kept where
@@ -404,7 +402,7 @@ public sealed partial class Binding
             return false;
         }
 
-        var run = this.BodyRun(type, null, null, this.retentionViews.Instantiated, out var complete);
+        var run = this.BodyRun(type, this.retentionViews.Instantiated, out var complete);
         var any = !complete;
         for (var i = run.Start; !any && i < run.End; i++)
         {
@@ -428,14 +426,14 @@ public sealed partial class Binding
     private bool BorrowsFrom(BoundType position, BoundType? referent, bool shared, RetentionView view)
     {
         this.retentionWalked.Clear();
-        if (this.Borrows(position, null, null, referent, shared, view))
+        if (this.Borrows(position, referent, shared, view))
         {
             return true;
         }
 
-        foreach (var (met, written, holder) in this.retentionWalked.Keys)
+        foreach (var met in this.retentionWalked)
         {
-            this.retentionBorrowAnswers[(met, written, holder, referent, shared, view)] = false;
+            this.retentionBorrowAnswers[(met, referent, shared, view)] = false;
         }
 
         return false;
@@ -472,7 +470,7 @@ public sealed partial class Binding
 
         this.termWalks++;
         var holds = asked.Part is { } shown && this.Fits(storage, shown, view);
-        var run = holds ? default : this.BodyRun(storage, null, null, view, out _);
+        var run = holds ? default : this.BodyRun(storage, view, out _);
         for (var i = run.Start; !holds && i < run.End; i++)
         {
             var part = this.retentionHeld[i];

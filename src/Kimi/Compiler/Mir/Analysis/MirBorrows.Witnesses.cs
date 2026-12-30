@@ -45,7 +45,8 @@ internal sealed partial class MirBorrows
     // PLAN G651 U2b R5 (D-C4): a location's node site, opened by each of A5's location loops, the innermost site of a refused read there.
     private (Binding.AfterRunOwner Kind, SourceRef Subject) OpenAt(int location) => types.OpenSite(this.Source(location).Syntax);
 
-    // The witness holder's first use at or after a location in its chain (A3 6.4), or null where it is used only in a later chain.
+    // The witness holder's first use, a Drop's of its drop slot too, at or after a location in its chain (A3 6.4), or null where it is used only
+    // in a later chain.
     private SourceRef? NextUse(int holder, MirLocation from)
     {
         var (block, first) = (from.Block, from.Index);
@@ -57,7 +58,7 @@ internal sealed partial class MirBorrows
                 var (start, count) = this.touched[this.Location(block, i)];
                 for (var t = start; t < start + count; t++)
                 {
-                    if (this.touches[t].Holder == holder && (this.touches[t].Flags & Uses) != 0)
+                    if ((this.touches[t].Flags & Uses) != 0 && (this.touches[t].Holder == holder || this.touches[t].Holder == this.dropHolders[this.holderLocals[holder]]))
                     {
                         return this.Subject(new(block, i));
                     }

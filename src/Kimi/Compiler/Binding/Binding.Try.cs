@@ -113,17 +113,23 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 17.3, 10.2, 7.7.4: the error's fit into F by ordinary rules, in BindNode's order: the fit; else the erasure of a Closure or
-    // Function Item error (ErasesToFunction, the try its use), judged as the failure path's own check: the plan names it (ErrorFit) and
-    // withholds FailureType until it passes (ErasingFailurePath), so its value-side records are beside the try and withdraw it
-    // (RecordErasure); else, with the erasure still named, it recorded no part of its own (its Receiver, Shape or Dependence part), and
-    // the fit's record is beside the try.
+    // SPEC 17.3, 10.2, 3.5.3, 7.7.4: the error's fit into F by ordinary rules, in BindNode's order: the fit; else the value read of the read
+    // Type its reference layers end in; else the erasure of a Closure or Function Item error (ErasesToFunction, the try its use), judged as
+    // the failure path's own check: the plan names it (ErrorFit) and withholds FailureType until it passes (ErasingFailurePath), so its
+    // value-side records are beside the try and withdraw it (RecordErasure); else, with the erasure still named, it recorded no part of its
+    // own (its Receiver, Shape or Dependence part), and the fit's record is beside the try.
     private void CheckErrorFit(TryKoto attempt, TryPlan plan, BoundType error, BoundType result)
     {
         var expected = result.Components[1];
         if (this.FitsValueAt(error, expected, attempt, out _))
         {
             (plan.FailureType, plan.ErrorFit) = (result, new(HirAcquire.Move, HirAdaptation.None));
+            return;
+        }
+
+        if (this.ReadTypeReferent(error, attempt) is { } read && this.FitsValueAt(read, expected, attempt, out _))
+        {
+            (plan.FailureType, plan.ErrorFit) = (result, new(HirAcquire.None, HirAdaptation.ReferentRead));
             return;
         }
 
@@ -217,8 +223,9 @@ internal sealed class TryPlan
     /// judged).</summary>
     internal BoundType? FailureType { get; set; }
 
-    /// <summary>Gets or sets the conversion the error takes into F, in BindNode's order: (Move, None) where it fits, else (Move, Erasure),
-    /// named while ErasesToFunction judges it and withdrawn by a value-side record (RecordErasure) or a failed fit; default for an Option,
-    /// before the check and on a withdrawn erasure; read where FailureType is a Result.</summary>
+    /// <summary>Gets or sets the conversion the error takes into F, in BindNode's order: (Move, None) where it fits, (None, ReferentRead)
+    /// where the value below its reference layers does, else (Move, Erasure), named while ErasesToFunction judges it and withdrawn by a
+    /// value-side record (RecordErasure) or a failed fit; default for an Option, before the check and on a withdrawn erasure; read where
+    /// FailureType is a Result.</summary>
     internal HirAdjust ErrorFit { get; set; }
 }

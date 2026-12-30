@@ -277,8 +277,7 @@ public static partial class Parser
     // Whether the entry at the reader begins with a slot's Name and ":".
     private static bool NamesSlot(ref TokenReader reader) => reader.CurrentTokenKind.IsIdentifierOrContextualKeyword() && reader.PeekKind(1) == TokenKind.Colon;
 
-    // SPEC 15.3.1 OriginEntry := (Name ":")? ("origin" Name | OriginExpression | "own" | "_"). Inside braces `origin` always begins a
-    // declaration, and `own` alone is the owning mark.
+    // SPEC 15.3.1 OriginEntry := (Name ":")? ("origin" Name | OriginExpression | "_"). Inside braces `origin` always begins a declaration.
     private static OriginEntry ParseOriginEntry(ref TokenReader reader, out DiagnosticKey? cause)
     {
         cause = null;
@@ -299,11 +298,6 @@ public static partial class Parser
             var name = reader.CurrentToken;
             value = !name.Kind.IsIdentifierOrContextualKeyword() || name.Kind == TokenKind.Static || IsReserved(ref reader, name) ? NoOrigin(ref reader, name) : ParseName(ref reader);
         }
-        else if (reader.PeekKind(1) is TokenKind.Comma or TokenKind.CloseBrace && reader.IsCurrentIdentifier("own"))
-        {
-            kind = OriginEntryKind.Own;
-            value = ParseName(ref reader);
-        }
         else if (reader.PeekKind(1) is TokenKind.Comma or TokenKind.CloseBrace && reader.CurrentTokenKind == TokenKind.Underscore)
         {
             kind = OriginEntryKind.Unused;
@@ -323,8 +317,8 @@ public static partial class Parser
         return new(kind, SourceSpan.FromBounds(start, Math.Max(start, value.Span.End)), value, slot);
     }
 
-    // SPEC 15.3.4: `own` and `origin` name no Origin, in braces or in a relation, also where a value has that name.
-    private static bool IsReserved(ref TokenReader reader, Token token) => reader.IsIdentifierToken(token, "own") || reader.IsIdentifierToken(token, "origin");
+    // SPEC 15.3.4: `origin` names no Origin, in braces or in a relation, also where a value has that name.
+    private static bool IsReserved(ref TokenReader reader, Token token) => reader.IsIdentifierToken(token, "origin");
 
     private static Koto NoOrigin(ref TokenReader reader, Token found) => new ErrorKoto(ref reader, found.Span) { Cause = reader.Expect(SyntaxForm.Name, found) };
 
@@ -365,16 +359,16 @@ public static partial class Parser
         return null;
     }
 
-    // Whether an entry's value is one Name, which a declaration can declare: no `static`, mark or longer expression.
+    // Whether an entry's value is one Name, which a declaration can declare: no `static`, `_` or longer expression.
     private static bool WritesName(in OriginEntry entry)
-        => entry is { Kind: not (OriginEntryKind.Own or OriginEntryKind.Unused), Value: IdentifierNameKoto { IdentifierName: not "static" } };
+        => entry is { Kind: not OriginEntryKind.Unused, Value: IdentifierNameKoto { IdentifierName: not "static" } };
 
-    // SPEC 3.3.2, 15.3.1: a layer's braces hold one entry without a slot name, on a Semantics that carries an Origin; `raw` also takes the
-    // owning mark. What a malformed list (`failed`) holds is not known; the Semantics is judged beside it. Returns the Error that the layer
+    // SPEC 3.3.2, 15.3.1: a layer's braces hold one entry without a slot name, on a Semantics that carries an Origin; a raw
+    // layer's are refused where the Type binds (SPEC 5.7). What a malformed list (`failed`) holds is not known; the Semantics is judged beside it. Returns the Error that the layer
     // rests on.
     private static DiagnosticKey? CheckLayerOrigin(ref TokenReader reader, OriginEntries origins, SemanticsKind semantics, DiagnosticKey? failed)
     {
-        failed ??= RejectEntry(ref reader, origins, semantics == SemanticsKind.Raw ? InType | OriginEntryKind.Own : InType);
+        failed ??= RejectEntry(ref reader, origins, InType);
         if (!CarriesOrigin(semantics))
         {
             reader.Diagnostic.Add(origins.Span, DiagnosticCode.BorrowOriginSemantics_Kd);

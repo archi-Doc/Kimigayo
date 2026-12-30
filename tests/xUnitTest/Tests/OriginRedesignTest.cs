@@ -392,20 +392,18 @@ public partial class OriginRedesignTest
         Assert.Contains(constraint, lines);
     }
 
-    // SPEC 5.7, 15.3.2: a raw layer's owning mark names the holding value on a layer that is the whole Type of a struct's Field or of a
-    // payload element, read from the one storage predicate (StorageType), and nothing elsewhere in storage: a Tuple element, a Field's
-    // Type argument or Function Type, a payload's Function Type and a base clause all get InvalidOriginBinding_Kd.
+    // SPEC 5.7, 15.3.2: braces on a raw layer in storage, a base clause's included, are one record at the layer, and no missing Origin beside it.
     [Theory]
-    [InlineData("struct S\n    public let p: raw{own}/i32", "")]
-    [InlineData("struct S\n    public let p: (raw{own}/i32, i32)", "InvalidOriginBinding_Kd")]
-    [InlineData("enum E\n    One(raw{own}/i32)\n    Two", "")]
-    [InlineData("open struct Box<T>\n    public let v: i32\nstruct S\n    public let p: Box<raw{own}/i32>", "InvalidOriginBinding_Kd")]
-    [InlineData("enum E\n    One((raw{own}/i32) -> ())\n    Two", "InvalidOriginBinding_Kd")]
-    [InlineData("struct S\n    public let f: (raw{own}/i32) -> ()", "InvalidOriginBinding_Kd")]
-    [InlineData("open struct Box<T>\n    public let v: i32\nstruct D : Box<raw{own}/i32>\n    public let w: i32", "InvalidOriginBinding_Kd")]
-    public void TheOwningMarkNamesOnlyAWholeFieldOrPayloadElement(string declaration, string codes)
+    [InlineData("struct S\n    public let p: raw{own}/i32")]
+    [InlineData("struct S\n    public let p: (raw{own}/i32, i32)")]
+    [InlineData("enum E\n    One(raw{own}/i32)\n    Two")]
+    [InlineData("open struct Box<T>\n    public let v: i32\nstruct S\n    public let p: Box<raw{own}/i32>")]
+    [InlineData("enum E\n    One((raw{own}/i32) -> ())\n    Two")]
+    [InlineData("struct S\n    public let f: (raw{own}/i32) -> ()")]
+    [InlineData("open struct Box<T>\n    public let v: i32\nstruct D : Box<raw{own}/i32>\n    public let w: i32")]
+    public void BracesOnAStoredRawLayerAreOneRecord(string declaration)
     {
         var records = ContextualCaptureTest.PublishedRecords(RegionPrelude + declaration + "\n").Select(static x => x.Code).ToArray();
-        Assert.Equal(codes, string.Join(' ', records.Where(static x => x is nameof(DiagnosticCode.InvalidOriginBinding_Kd) or nameof(DiagnosticCode.MissingOriginBinding_Kd))));
+        Assert.Equal(nameof(DiagnosticCode.InvalidOriginBinding_Kd), string.Join(' ', records.Where(static x => x is nameof(DiagnosticCode.InvalidOriginBinding_Kd) or nameof(DiagnosticCode.MissingOriginBinding_Kd))));
     }
 }

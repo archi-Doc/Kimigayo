@@ -87,6 +87,23 @@ public class AcquisitionCorrelationTest
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
     }
 
+    // SPEC 7.4.4, 10.2.2 item 1: one candidate's Constraint makes T a read Type, which binds what the reference layers of the evidence end in. Evidence
+    // without a layer at T, a literal, a whole, an owned value or a borrow at `ref/T`, binds T alike in both; a borrowed value at a bare T is read
+    // through in one alone.
+    [Theory]
+    [InlineData("PrimitiveInteger", "put(1, n, 0)", "clean")]
+    [InlineData("PrimitiveInteger", "put(n, n, \"a\")", "clean")]
+    [InlineData("PrimitiveInteger", "put(n, r, 0)", "clean")]
+    [InlineData("PrimitiveInteger", "put(if c => n else => 2, r, \"a\")", "clean")]
+    [InlineData("PrimitiveInteger", "put([1, 2], [3], \"a\")", "clean")]
+    [InlineData("Position", "put(^1, ^2, 0)", "clean")]
+    [InlineData("PrimitiveInteger", "put(\"x\", \"y\", 0)", "1*NoApplicableOverload_Kd")]
+    [InlineData("PrimitiveInteger", "put(r, n, 0)", "1*UnprovenAcquisitionCorrelation_Kd")]
+    [InlineData("PrimitiveInteger", "put(if c => r else => r, n, 0)", "1*UnprovenAcquisitionCorrelation_Kd")]
+    public void AReadTypeBindsItsSlotAsAnyOtherWhereNoLayerIsRead(string contract, string call, string records)
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile(
+            $"func put<T>(v: T, by: ref/T, at: i32)\n    T is {contract}\n    return\nfunc put<T>(v: T, by: ref/T, at: string) => ()\nfunc go(c: bool, n: i32, r: ref/i32) => {call}"));
+
     // SPEC 7.4.4 ("before candidates are filtered"; "candidate elimination ... never establish[es] a correlation"), 10.8: a candidate that
     // an argument refuses still takes T from the parts after the misfit (an element, a Field's Type, a length, a call signature or a
     // closure's header), as the other candidate does, so the expected result fills T in neither; two refused candidates likewise.

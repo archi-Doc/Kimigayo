@@ -443,7 +443,7 @@ public sealed partial class Binding
         // one composition, and whose well-formedness bounds them as a solution's; the call's one solve gives their values
         // (RestoreSlotValues). Any other slot whose bindings are one Type keeps it at any polarity: every variable's bounds would be that binding's
         // Origins, so the solve would give that binding (R1.3 (e)'s shortcut theorem). A slot whose skeleton holds no variable (bindings
-        // that differ in no Origin the evidence fixed, such as raw Origins, SPEC 5.7) keeps its Type. Past MaxSlotVariables the call is
+        // that differ in no Origin the evidence fixed) keeps its Type. Past MaxSlotVariables the call is
         // the located limit, never a shared key.
         internal void OpenSlotVariables()
         {

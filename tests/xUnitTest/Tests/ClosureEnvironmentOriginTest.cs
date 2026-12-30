@@ -666,7 +666,7 @@ public class ClosureEnvironmentOriginTest
     // beside `static` (rwm-s) or by `a` beside a parameter's Origin (rwm-q; G1526-20: an assignment's fit is the row). Valid: the anchor's
     // own body (ow1), no anchor (t5; t10, whose group Field is immutable, so its Borrow is `static`, SPEC 11.8), and one atom at both ends (rw1, rwl, rwlb, rwlb-c, rwc, sv1, sv2). A pointer stating `static` (rw2s, carried
     // twice in rw2s2; rw2, one atom at both ends) or a parameter's Origin (rw2q) is I from raw C C1b-2b (S1-h44: a raw layer states no
-    // Origin but the owning mark): one InvalidOriginBinding_Kd at the layer, the Closure's resting on it in rw2 dependent (SPEC 23.1.2).
+    // Origin): one InvalidOriginBinding_Kd at the layer, the Closure's resting on it in rw2 dependent (SPEC 23.1.2).
     // A Borrow past a stored borrow lies within the borrow's Origin, with no Origin stated on the pointer, so `b` reads as `a` (SPEC
     // 15.6.3, 15.6.5; G1526-27, labels before the runs, temp\g1526-p2a-ra): a Tuple element's (rwsb-t) as a Member step's (rwsb), an
     // ordinary reborrow and no anchor (PLAN G672). Its region's candidate in f is that Origin y, so a value held during it must outlive y

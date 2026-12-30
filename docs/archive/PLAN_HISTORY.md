@@ -1709,6 +1709,13 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G2396** (harm: an internal error; valid programs refused) by Q-1818 (W-745, DECISIONS R7-M839): a solve reads each relation of a Type as a layer, operand by operand. What the row and Q-1807's page left open is accepted now (`artifacts/units/g2396/blind.md`).
   - **G1354** (class 3) with its everyday form G4007 by Q-1826 (W-745): a declaration takes its prefix and hands it to its node (`VariableKoto` gets the `TokenContext`, as `FunctionKoto` and the Containers do), and a Property's prefix no longer waits while its accessors are read.
   - **G4072** (harm: safe code read freed memory) by Q-1815 (W-745, DECISIONS R7-M847, Q128; the owner's O-1378): what a Field `C.Item` keeps, and where, is judged as one Type argument more.
+  - **G3490** (valid programs refused) by Q-1666's switch (W-751, DECISIONS R7-M849): `bu5_5 bt4_2 bt3_5 {gQ3_15,gQ4_8,gQ4_15,gQ5_12,gQ5_20}-v`, the larger ones of these shapes in `step.list`, `cross9`, `ho-abs-v` are accepted, their INVALID twins refused by their conflict; `gT8-v` is refused by its recursive Contract, `CyclicBinding_Kd`, as on dev.
+  - **G819, G1740** by Q-1780 (W-751, DECISIONS BU-311): a pair binder gives a body the nine cases where the premises leave its set empty. What is left of G1740's `e02` is G4112.
+  - **G3252** (valid programs refused) by Q-1666's switch (W-751, DECISIONS R7-M849): `artifacts/units/f-repairs/capident/t/{o2,o2-both,o6,o7}` and `artifacts/units/r7-c2c3/p-c33/u-n-2` are accepted, whatever the order of the Type parameters; `u-n-1` keeps its one `ComparisonLoanConflict_Kd`.
+  - **G3311** by Q-1774 (W-751, DECISIONS R7-M850): `artifacts/units/r7-c2c3/p-c5rc/{ds,dl,du}-i-s`: `InvalidConstraint_Kd` 47:5, 47:13, 47:9; dev accepted them.
+  - **G3284, its part on the arithmetic-direction check** by Q-1666's switch (W-751, DECISIONS R7-M849): `y3n`, `y3s` (`UserArithmeticOperatorTest`) are refused now, two and three Contracts deep.
+  - **G4071, the internal errors of its point 4** by Q-1666's switch (W-751, DECISIONS R7-M849): `artifacts/units/f-repairs/q1775/rv3/p/{even-0,even-1,lean-1,lean-2}-v` accepted, `tower-tu-{0,1}-v`, `tower-by-i`, `self-winds-{0,1}-i` accepted (invalid, UC112: no record, no harm), `winds-3-v` (valid) refused by `TypeMismatch_Kd 37:12` in its place; the eleven spellings under two names of `artifacts/units/f-repairs/q1775/ab/found27.list` (`run/m-found27.tsv`: 13 of the list's 15 VALID ones accepted, the 12 INVALID ones refused by their conflict).
+  - **G4039** (never a row of PLAN: the exception of Q-1777, DECISIONS R7-M851, a premise on a pair's Semantics judged at any distance) by Q-1666's switch (W-751, DECISIONS R7-M849), in the same window.
   - **G3731**: no harm. Every `unsafe` body of its programs is improper by SPEC 5.2.1 (condition 5) or 5.2.3 (`artifacts/units/f-repairs/g3731/harm.md`); SPEC says so since W-746 (DECISIONS Q130), and the unit Q-1819 ended without a landing.
   - **G3399**: cured before W-744; its program, written in today's notation, is accepted (`artifacts/units/next/p/none-cov-v`, run by the Coordinator on dev b018c958d, 12-30).
   - **G4049** by Q-1806 (W-746, DECISIONS R7-M836): an accessor's call opens its receiver's Origins as a method's does; a getter's clause has the method's verdict.
@@ -1776,3 +1783,63 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G3882** by Q-1787 (W-748, DECISIONS R7-M818): a named alias has left stage 5 (`artifacts/units/named-alias/rows/g3882-v`).
   - **G3883** by Q-1787 (W-748, DECISIONS R7-M818): a use of a name with a Duplicate has no second record (rows `two-equal-i`, `two-other-i`).
   - **G573** by Q-1787 (W-748, DECISIONS R7-M818): a `::` path has no member step of its own: `::Derived.Node` with an inherited `Node`, `::S.P` inside `S` over a private `P`, and `::B.Node` over a protected `Node` in a derived body are accepted, as without `::` (`artifacts/units/named-alias/a/mend/root-inherited-v`, `a/mend/g573-*`).
+  - Closed by the second study of Front's rows, part A (W-749; every program run on dev W-745, 12-31; `artifacts/units/f-repairs/rows2/verdicts-a.tsv`):
+    - **G1892**: the row's program in today's notation (own `g1892-row-v`) is accepted: close; the stored text is in the old one.
+    - **G1989**: `nc-v`, `nc3-v`, `nc7-v`, own `f09-twice-v`, `f09-later-v` accepted.
+    - **G2018**: own `g2018-case-v` (the row's form, a Case of an enum inside a struct that borrows) and its struct twin accepted.
+    - **G2023**: `==` is no clause any more (SPEC 15.3.3); with the two relations, today's only spelling, accepted (own `g2023-out-v`).
+    - **G2028**: own `g2028-put-v`, `g2028-arr-v` (a slot, a list and a second value beside it) accepted, the INVALID twins CLC.
+    - **G2088**: as G2023: the two relations are the only spelling and are accepted (own `g2088-eqd-v`).
+    - **G2093**: own `g2093-moved-v` (moves the parameter, then names its lifetime) accepted without a MovedPlace.
+    - **G2111**: its two programs are gone; mine of its words (`g2111-res-v`) accepted.
+    - **G2136**: all six names accepted.
+    - **G2239**: `evres-v`, `meet-v` accepted, `evres-i` UOR.
+    - **G2251**: the sampled program accepted with its slots written; a set in a header is no text of today.
+    - **G2254**: all five accepted (`r-set-inh3-v`, `-inh3l-v`, `b-typecl-conf-v`, `or-pw-v`, `or-wp-v`).
+    - **G2261**: a set in a specialization's header is no text of today; with the slots written (own `g2261-slots-v`) accepted.
+    - **G2262**: all four accepted.
+    - **G2292**: all four accepted.
+    - **G2332**: all nine `lc-un2-*` accepted.
+    - **G2370**: `fld-spec` (SPEC's own example), three more and own `f08-word-v` accepted, the INVALID use refused.
+    - **G2371**: accepted.
+    - **G2488**: both accepted.
+    - **G2545**: the five that I ran accepted.
+    - **G2616**: accepted.
+    - **G2837**: all three accepted.
+    - **G2891**: an expression declares no lifetime (SPEC 15.3.4), so `tk<Con{n}>(fill)` is no text of today: MissingOriginBinding, rightly.
+    - **G2924**: all four accepted.
+    - **G3072**: the three VALID ones accepted: close. `rt-var-callcyc-non-i` (INVALID by its author) is accepted; run natively it prints `read 0`, its only value: G3068's matter.
+    - **G3129**: accepted.
+    - **G3179**: all eight accepted.
+    - **G3835**: the relation below a local is no text of today, and what replaces it, `C{static}`, is the row's own way out.
+    - **G3964**: its programs are an error by the owner's Q80 (DuplicateBinding 8:6), the lone forms accepted.
+    - **G3931**: both accepted.
+    - **G3263**: a Container's body does not see a function of the document (SPEC 6.1.1), so its `pass` is rightly unresolved; with the function in a group (own `f32-group-v`) accepted.
+    - **G3369**: accepted.
+    - **G3425**: today a named nested function names no lifetime of an outer local (SPEC 15.3.4): InvalidOriginBinding is right.
+    - **G3432**: both accepted.
+    - **G3465**: both accepted.
+    - **G3468**: accepted.
+    - **G3476**: `a1-v` to `a5-v`, and SPEC 8.10's own `each` with a caller (own `f02-each-v`), accepted; its INVALID twin USR: close. The stored `callable` slips in its `main`.
+    - **G3589**: both accepted.
+    - **G3623**: accepted.
+    - **G3679**: accepted.
+    - **G3732**: both accepted.
+    - **G3747**: `o9-v`, `h6` accepted.
+    - **G3751**: own `f41-code-i`: InvalidOriginBinding 4:10 at the braces, and the test's three rows ask that code today.
+    - **G3776**: a Constraint declares no lifetime today, so the stored text is none; own `f42-better-v` (a chooser whose result names its first view) accepted.
+    - **G3812**: the stored texts as at G3776; own `f43-handon-v` (a callback handed on by a helper, then run) accepted.
+  - **G3035** stands in UNSETTLED_CODE UC68 (W-749).
+  - **G2599** by Q-1773 (W-749, DECISIONS R7-M858): each instance's stored Types are kept once.
+  - **G1158** by Q-1773 (W-749, DECISIONS R7-M858): `OwnLayers`, `PlaceKeys` and `HoldStep.Unsupported` are gone.
+  - **G1366** by Q-1773 (W-749, DECISIONS R7-M858): `MirTypes.HoldsLoans` is gone, so one publisher is left, `Binding.CanCarryLoan`.
+  - **G3133** by Q-1845 (W-749): `BindSchemas`, which gives each Type its `Self`, gives the `self` of a constructor and of a destructor its Type too, so a constructor's Constraint Clause names a slot of its Type through `self` as its inputs and its body do (SPEC 7.5, 15.3.1; `artifacts/units/g2476/p/{c1-v,c2-v,c3-v}`).
+  - **G772** with G3154 (harm: internal errors on valid programs) by Q-1816 (W-750, DECISIONS R7-M838): a clause that names a pair layer's target is read in the layer's Type.
+  - **G4099** by Q-1844 (W-750, DECISIONS BU-313, Q130): a known callable leaves nothing where its signature lets none leave anything.
+  - **G4095** by Q-1835 (W-750, DECISIONS Q124, R7-M848): an Origin omitted in a Case Pattern's written argument is the matched Type's at the same position (`artifacts/units/g4095/p*/`).
+  - **G4133** (harm: a value was never destroyed) by Q-1843 (W-751, DECISIONS R7-M859): a value put into a case-tested Subject through an exclusive name was never destroyed where the arm that found the Case had left before the join.
+  - **G4138** (never a row of PLAN; an everyday valid program refused) by Q-1843 (W-751, DECISIONS R7-M859): an arm whose Case holds nothing could not use the lock beside an arm that keeps the payload and goes on (`match one(queue@uniq)`, `.Some(_) => ()`, `.None => queue.jobs.append(..)`).
+  - **G3380** by Q-1849 (W-751, DECISIONS R7-M860): `Slice.firstIndexWhere` is declared.
+  - **G3824** by Q-1849 (W-751, DECISIONS R7-M860): a stored setter's `value` is one Type with its Property's by the relation both ways.
+  - **G3952** by Q-1849 (W-751, DECISIONS R7-M860): at `Wrapping<T>` the evidence is what the argument's reference layers end in.
+  - **G4132** by Q-1849 (W-751, DECISIONS R7-M860): a slot read in one candidate is one evidence where nothing is read.

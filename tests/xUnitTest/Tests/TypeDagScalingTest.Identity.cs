@@ -29,6 +29,23 @@ public partial class TypeDagScalingTest
         }
     }
 
+    // PLAN G2295: at an erased callee Fits asks MayUnify of a position whose Type varies by instance; a chain of 32 `[N of ..]` around U
+    // against 32 `[1 of ..]` around i32, below the storage bound, unifies once along the chain (the attack's scale.tsv: depth 2 to 60, no
+    // growth), and the result keeps y for each kind of callee. The function's nested signature has no formation of its result's `{0}`
+    // (SPEC 15.3.4: no premise of the containing body), so its result is also refused there (`records`).
+    [Theory]
+    [InlineData("function", "func g<length N, U>(f: (ref/{1}) -> ref/{0}, y: uniq/{1}, z: {1})\n    let r = f(y@follow@ref)\n", "UnprovenOriginRelation_Kd ref/{0}; ")]
+    [InlineData("requirement", "contract K<E>\n    func pick(self: ref/Self, e: ref{origin q}/{1}) -> ref{q}/E\nfunc g<length N, U, V>(h: ref/V, y: uniq/{1}, z: {1})\n    V is K<{0}>\n    let r = h.pick(y@follow@ref)\n", "")]
+    [InlineData("virtual", "open struct Base<T>\n    public let t: T\n    public init(t: T) => self.t = t@move\n    public virtual func pick(self: objref/Self, e: ref{origin q}/{1}) -> ref{q}/T => $abort(\"no\")\nfunc g<length N, U>(h: objref/Base<{0}>, y: uniq/{1}, z: {1})\n    let r = h.pick(y@follow@ref)\n", "")]
+    public void AnErasedFitOfALengthChainUnifiesOnce(string name, string declarations, string records)
+    {
+        _ = name;
+        static string Chain(string length, string leaf) => string.Concat(Enumerable.Repeat($"[{length} of ", 32)) + leaf + new string(']', 32);
+        var source = "func see<T>(t: ref/T) => ()\n" + declarations.Replace("{0}", Chain("N", "U"), StringComparison.Ordinal).Replace("{1}", Chain("1", "i32"), StringComparison.Ordinal) +
+            "    y@follow = z@move\n    see(r@ref)\npublic func main() => ()\n";
+        Assert.Equal(records.Replace("{0}", Chain("N", "U"), StringComparison.Ordinal) + "ComparisonLoanConflict_Kd y@follow = z@move", MirBorrowsTest.Records(source));
+    }
+
     [Theory]
     [InlineData("cycle")]
     [InlineData("paircycle")]
@@ -57,9 +74,10 @@ public partial class TypeDagScalingTest
 
     // SPEC 8.3.3, Recursive Contracts (PLAN G2978): a chain of n Contracts `Ci<A>: Tree` with `Self.(Tree).Child is Ci+1<A>` is valid, and
     // closed to a ring it is one cycle, each member with its record. The walk over the declarations is iterative (n past every limit and
-    // past a stack's depth), visits each Contract and each Constraint once, and is asked once a pass.
+    // past a stack's depth), visits each Contract and each Constraint once, and is asked once a pass. The premises of each member of the chain hold
+    // all that follow it (SPEC 8.3.2, Q-1666), n x n in all, so the chain is shorter.
     [Theory]
-    [InlineData("chain", 1000)]
+    [InlineData("chain", 200)]
     [InlineData("ring", 1000)]
     public void TheRecursiveContractsAreFoundInOneLinearWalk(string shape, int n)
     {
@@ -88,8 +106,8 @@ public partial class TypeDagScalingTest
         => Assert.Equal("1*InvalidConstraint_Kd", DiagnosticCorpus.RecordProfile(PremiseChainSource(n)));
 
     // e2-7 (G1406-43; SPEC 8.3.3, 23.1.2; ContractSolver W6): the chain above with a second use after its closures, `h(u)` needing
-    // `T1 is K` where T1 is T0.(K).X: it reads T1's closure filing, whose frame read the failed `T0 is K` (T(G)'s build applies each
-    // `Tk is T{k-1}.(K).X`), and rests on that failure as the first reader did, so the records are the first-use-only program's.
+    // `T1 is K` where T1 is T0.(K).X: it reads T1's rows, which rest on the failed `T0 is K`,
+    // and rests on that failure as the first reader did, so the records are the first-use-only program's.
     [Theory]
     [InlineData(4)]
     [InlineData(30)]
@@ -311,34 +329,30 @@ public partial class TypeDagScalingTest
         }
     }
 
-    // PLAN G1985 (DECISIONS R7-M306, F's ruling 10): a supply past Binding.OriginsAsideBudget is read to the budget once per table and no
-    // further, so a reading's cost is fixed: RetentionTest.FiniteSupply's "fan" is read whole at 8 levels (2^8 premises) and cut at 9 and
-    // 12, where f's declared retention reads no answer from the Limited table (no rows: Unsupported), each at most twice the whole
-    // reading's work: the table's nodes and the supplied premises read (IdentitySupplyWork), since the fan's upper levels supply Contract
-    // premises alone, read without a node (nodes + reads: 1,554 + 2,046 at 8, 1,248 + 2,860 at 9, 13 + 4,097 at 12; the review's C2).
+    // PLAN G1985, Q-1666 (SPEC 8.3.2, 15.6.4): what a function's premises supply is one list, formed at its declaration, and its declared retention reads
+    // one table over it, whole at any size within the limit of a list (8.3.3): RetentionTest.FiniteSupply's "fan" of n levels is 2^n premises, so the
+    // table's nodes at most double by the level, and no answer is Unsupported.
     [Fact]
-    public void ASupplyPastTheBudgetIsReadToItOnce()
+    public void ARetentionReadsTheWholeSupplyInOneTable()
     {
-        var (whole, past, further) = (Work(8), Work(9), Work(12));
-        Assert.True(past <= 2 * whole && further <= 2 * whole, $"{whole} at 8, {past} at 9, {further} at 12");
+        var (eight, nine, ten) = (Work(8), Work(9), Work(10));
+        Assert.True(nine <= 2 * eight && ten <= 2 * nine, $"{eight} at 8, {nine} at 9, {ten} at 10");
 
         static long Work(int n)
         {
             var c = MinimalEmissionTest.Analyze(RetentionTest.FiniteSupply("fan", n) + "public func main() -> ()\n    return\n");
             Assert.True(CompilationTestHelper.PublishedErrors(c).Length == 0, MinimalEmissionTest.Describe(c));
-            var (nodes, reads) = (c.Binding.IdentityClassWork, c.Binding.IdentitySupplyWork);
-            var declared = RetentionTest.Declared(c, "f");
-            Assert.True((n > 8) == (declared == "limit"), $"fan {n}: {declared}");
-            return c.Binding.IdentityClassWork - nodes + c.Binding.IdentitySupplyWork - reads;
+            var nodes = c.Binding.IdentityClassWork;
+            Assert.NotEqual("limit", RetentionTest.Declared(c, "f"));
+            return c.Binding.IdentityClassWork - nodes;
         }
     }
 
-    // PLAN G3285, G3417 (Binding.StatedClasses): what a callee's premises supply is read whole at its call, in one table and, for a family's clause,
-    // one more that says it at each Origin applied: n premises on n Type parameters ("premises"), a chain of n Contracts below one parameter
+    // PLAN G3285, G3417 (Binding.StatedClasses): what a callee's premises supply is read whole at its call, in the view's table and, for a family's clause,
+    // one more that says it where the family is applied: n premises on n Type parameters ("premises"), a chain of n Contracts below one parameter
     // ("links"), and a clause of a family whose attribute stands at n Origins ("applications") cost nodes linear in n. A callee without a clause of
-    // a family pays nothing for that rule: each further application of one ("free") costs one node, and n of them no more than n plain associated Types
-    // do ("plain"), each of which the walk of the bounds that a contract hands (Binding.HandedSignatures) reads as a declaration of its own, the family's
-    // as one. At 8, 16 and 32: 589, 1,173, 2,341 premises; 22, 38, 70 links; 475, 859, 1,627 applications; 102, 110, 126 free; 150, 206, 318 plain.
+    // a family pays nothing for that rule: its call reads the view's table alone, so n applications of one ("free") cost it what n plain associated Types do
+    // ("plain"), the same at every n. At 8, 16 and 32: 26, 50, 98 premises; 12, 20, 36 links; 44, 68, 116 applications; 6 free and plain.
     [Theory]
     [InlineData("premises")]
     [InlineData("links")]
@@ -348,7 +362,7 @@ public partial class TypeDagScalingTest
     {
         var (w8, w16, w32) = (Work(grown, 8), Work(grown, 16), Work(grown, 32));
         Assert.True(w8 != 0 && w16 <= 2 * w8 && w32 <= 2 * w16, $"{grown}: {w8} at 8, {w16} at 16, {w32} at 32");
-        Assert.True(grown != "free" || (w16 - w8 == 8 && w32 - w16 == 16 && w32 <= Work("plain", 32)), $"{w8}, {w16}, {w32} for a family, {Work("plain", 32)} for plain associated Types");
+        Assert.True(grown != "free" || (w8 == w32 && w32 <= Work("plain", 32)), $"{w8}, {w32} for a family, {Work("plain", 32)} for plain associated Types");
 
         // The nodes that the call of h adds to g's.
         static int Work(string grown, int n) => Nodes(grown, n, "h<") - Nodes(grown, n, "// h<");
@@ -452,93 +466,64 @@ public partial class TypeDagScalingTest
         }
     }
 
-    // R7-C2c2 c2-2 (design review N1): an extension round per identity row a walk records, the key changing between rounds. M3's clause
-    // `Self.(Tree).Child.(Tree).Alias is Self.(Tree).Child`, supplied at every `T.(Tree).Child...` link, joins each `.(Tree).Alias` of the
-    // demand `T` + n times `.(Tree).Child.(Tree).Alias` to a shorter chain. e2-7 (G1406-9 to G1406-11, SPEC 8.2.3; the owner's decision
-    // of 11-27, (a); G1406-38): a closure is a function of (root, G), and CloseAsked closes each prefix of the demand, whose first walk
-    // joins two prefix Types: at most two rounds more per `.(Tree).Child.(Tree).Alias` of the demand (measured 2n + 2: 10, 18, 34).
-    // Valid (SPEC 8.2.3 grounds, 8.3.2): the demand is `T` + n times `.(Tree).Child`, which is M3, so Copy.
+    // SPEC 8.2.3, 8.3.2 (R7-C2c2 c2-2, Q-1666): M3's clause `Self.(Tree).Child.(Tree).Alias is Self.(Tree).Child`, supplied at every `T.(Tree).Child...`
+    // link, joins each `.(Tree).Alias` of the demand `T` + n times `.(Tree).Child.(Tree).Alias` to a shorter chain. Each projection of the demand stands in
+    // the list of `T is M3`, so the view's one table has it already and a longer demand adds nothing. Valid: the demand is `T` + n times `.(Tree).Child`, which is
+    // M3, so Copy. `Tree` has two associated Types that are `Tree`, so 11 levels supply 2^12 premises (SPEC 8.3.3, DECISIONS Q104: 16 are past the limit).
     [Fact]
-    public void ExtensionRoundsAreLinearInTheKeyChanges()
+    public void ADemandAlongAChainAddsNothingToTheTable()
     {
-        var (w4, w8, w16) = (Rounds(4), Rounds(8), Rounds(16));
-        Assert.True(w8 - w4 <= 8 && w16 - w8 <= 16, $"{w4} at 4, {w8} at 8, {w16} at 16");
+        var (w1, w3, w5) = (Work(1), Work(3), Work(5));
+        Assert.True(w1 == w3 && w3 == w5, $"{w1} at 1, {w3} at 3, {w5} at 5");
 
-        static long Rounds(int n)
+        static long Work(int n)
         {
             var demand = "T" + string.Concat(Enumerable.Repeat(".(Tree).Child.(Tree).Alias", n));
-            var c = MinimalEmissionTest.Analyze(ContractChain.Expand("contract Tree[70]\n    associate Child is Tree\n    associate Alias is Tree\ncontract M3[70]: Tree, Copy\n" +
+            var c = MinimalEmissionTest.Analyze(ContractChain.Expand("contract Tree[11]\n    associate Child is Tree\n    associate Alias is Tree\ncontract M3[11]: Tree, Copy\n" +
                 "    Self.(Tree).Child is M3\n    Self.(Tree).Child.(Tree).Alias is Self.(Tree).Child\n" +
                 $"func twice<T>(value: {demand}) -> ({demand}, {demand})\n    T is M3\n    return (value, value)\npublic func main() -> ()\n    return\n"));
             Assert.True(CompilationTestHelper.PublishedErrors(c).Length == 0, MinimalEmissionTest.Describe(c));
-            return c.Binding.IdentityRounds;
+            return c.Binding.IdentityClassWork;
         }
     }
 
-    // A class, so a collection, of its own, which runs beside the others (LongestCollectionsFirst).
-    public sealed class RoundLimitTests
+    // SPEC 8.3.2, 8.2.3 (PLAN G881, Q-1666): Pq's path equation `Self.(Pq).Up is Self.(Pq).Next.(Pq).Next.(Pq).Up` holds at every link of `T is Pq`'s chain,
+    // so `T.(Pq).Up` is the `Up` of each even link, however far below: the use is proven through the chain's end, by one table over a list that does not
+    // change with the premise's depth. A premise at an odd link (invalid: the equation's stride is 2), or none, leaves the use unproven, a Language record:
+    // no bound of a use stands between.
+    [Fact]
+    public void APathEquationHoldsAtEveryLinkOfItsChain()
     {
-        // PLAN G881 with G881b (the owner's O-321 (b); SPEC 8.3.3 Limits, 23.1.1): the extension rounds end at
-        // Binding.PremiseClosureLimit. Pq's path equation `Self.(Pq).Up is Self.(Pq).Next.(Pq).Next.(Pq).Up` (allowed) supplies one deeper
-        // identity a round through row (5)'s mate, so with Inner supplied at `T` + 2k times `.(Pq).Next` + `.(Pq).Up` the request for
-        // `T.(Pq).Up is Inner` is proven (valid: SPEC 8.3.2, 8.2.3) and its mate walks grow with the cube of k (asserted within x16 per x2).
-        // e2-7 (G1406-9 to G1406-11, SPEC 8.2.3; the owner's decision of 11-27, (a); G1406-38): a closure is a function of (root, G), and
-        // one closure serves each Dec component of T(G) (R7-C2c3 k32fix: row (5) at its root walks the component's projection members),
-        // so two closures (f's for `T`, `T.(Pq).Next`, `T.(Pq).Next.(Pq).Next` and `T.(Pq).Up`; Pq's for `Self`, `Self.(Pq).Up`,
-        // `Self.(Pq).Next.(Pq).Up` and their chains) spend the budget at every k, whoever asks, and each prefix of the premise past
-        // `T.(Pq).Next.(Pq).Next` takes one round: 2 rounds more per k. A found row stands (8.3.3), so
-        // the request is proven through k = limit + 2 (spm-a's program; G1406-19, G1406-20). With Inner at the odd depth
-        // 2 (limit + 2) - 1 (invalid: the equation's stride is 2, 8.2.3) or nowhere (invalid) it is refused at the limit: the limit's one
-        // Resource record at the use, naming the limit, and no Proof or Language record. A call that does not stand at the Origins of its use is asked in
-        // the selection's view too (SPEC 10.1), a scope with closures of its own, so its rounds are made twice. They are the closures that spend the budget
-        // (at the odd depth also `T.(Pq).Next.(Pq).Up`'s, Inner's class) times the limit and the prefixes', beside those of Pq's own chain
-        // (PLAN G2978: a finite chain past the limit), which are not counted.
-        [Fact]
-        public void ExtensionRoundsEndAtTheRoundLimit()
+        var (w4, w8, w16, w34) = (Proven(4), Proven(8), Proven(16), Proven(34));
+        Assert.True(w16 <= 2 * w4 && w34 <= 2 * w4, $"{w4}, {w8}, {w16}, {w34} at 4, 8, 16, 34");
+        Refused(Source(67));
+        Refused(Source(0));
+
+        static long Proven(int k)
         {
-            const int Limit = Kimi.Compiler.Binding.PremiseClosureLimit;
-            var (p4, p8, p16, edge, past) = (Proven(4), Proven(8), Proven(16), Proven(Limit + 1), Proven(Limit + 2));
-            Assert.True(p8.Rounds - p4.Rounds == 8 && p16.Rounds - p8.Rounds == 16, $"rounds {p4.Rounds}, {p8.Rounds}, {p16.Rounds}; {edge.Rounds}, {past.Rounds} past the limit");
-            Assert.True(p8.Work <= 16 * p4.Work && p16.Work <= 16 * p8.Work, $"mate work {p4.Work}, {p8.Work}, {p16.Work} at 4, 8, 16; {edge.Work} at the edge");
-            const int Odd = (2 * (Limit + 2)) - 1;
-            Refused(Source(Odd), 2 * ((2 * Limit) + (Odd - 2)));
-            Refused(Source(0), 2 * Limit);
-
-            static (long Rounds, long Work) Proven(int k)
-            {
-                var c = MinimalEmissionTest.Analyze(Source(2 * k));
-                Assert.True(CompilationTestHelper.PublishedErrors(c).Length == 0, MinimalEmissionTest.Describe(c));
-                return (c.Binding.IdentityRounds, c.Binding.IdentityMateWork);
-            }
-
-            static void Refused(string source, long rounds)
-            {
-                var c = MinimalEmissionTest.Analyze(source);
-                var record = Assert.Single(CompilationTestHelper.PublishedErrors(c));
-                Assert.Equal(nameof(Kimi.DiagnosticCode.AnalysisLimit_Kd), record.Code);
-                Assert.Contains(Limit.ToString(System.Globalization.CultureInfo.InvariantCulture), record.Message, StringComparison.Ordinal);
-                Assert.Equal(source.IndexOf("need(x)", StringComparison.Ordinal), record.Span.Start);
-                Assert.True(Kimi.DiagnosticEntries.TryGet(Kimi.DiagnosticCode.AnalysisLimit_Kd, out var entry) && entry.Category == Kimi.Diagnostics.DiagnosticCategory.Resource);
-                var contracts = MinimalEmissionTest.Analyze(source[..source.IndexOf("func f<", StringComparison.Ordinal)] + "public func main() => ()\n");
-                Assert.Equal(rounds, c.Binding.IdentityRounds - contracts.Binding.IdentityRounds);
-            }
-
-            // Inner supplied at `depth` of Pq's chain; 0: nowhere.
-            static string Source(int depth)
-                => ContractChain.Expand("contract Inner\ncontract Pq[70]\n    associate Next is Pq\n    associate Up\n    Self.(Pq).Up is Self.(Pq).Next.(Pq).Next.(Pq).Up\n" +
-                    "func need<X>(x: ref/X)\n    X is Inner\n    return\nfunc f<T>(x: ref/T.(Pq).Up)\n    T is Pq\n" +
-                    (depth == 0 ? string.Empty : $"    T{string.Concat(Enumerable.Repeat(".(Pq).Next", depth))}.(Pq).Up is Inner\n") +
-                    "    need(x)\npublic func main() -> ()\n    return\n");
+            var c = MinimalEmissionTest.Analyze(Source(2 * k));
+            Assert.True(CompilationTestHelper.PublishedErrors(c).Length == 0, MinimalEmissionTest.Describe(c));
+            return c.Binding.IdentityClassWork;
         }
+
+        static void Refused(string source)
+        {
+            var record = Assert.Single(CompilationTestHelper.PublishedErrors(MinimalEmissionTest.Analyze(source)));
+            Assert.Equal(nameof(Kimi.DiagnosticCode.UnprovenConstraint_Kd), record.Code);
+            Assert.Equal(source.IndexOf("need(x)", StringComparison.Ordinal), record.Span.Start);
+        }
+
+        // Inner supplied at `depth` of Pq's chain; 0: nowhere.
+        static string Source(int depth)
+            => ContractChain.Expand("contract Inner\ncontract Pq[70]\n    associate Next is Pq\n    associate Up\n    Self.(Pq).Up is Self.(Pq).Next.(Pq).Next.(Pq).Up\n" +
+                "func need<X>(x: ref/X)\n    X is Inner\n    return\nfunc f<T>(x: ref/T.(Pq).Up)\n    T is Pq\n" +
+                (depth == 0 ? string.Empty : $"    T{string.Concat(Enumerable.Repeat(".(Pq).Next", depth))}.(Pq).Up is Inner\n") +
+                "    need(x)\npublic func main() -> ()\n    return\n");
     }
 
-    // PLAN G881 (design review B3): ContractSolver's row (5) work (IdentityMateWork: a class's members scanned once per table, mates
-    // walked) over c2-1's `members` shape (one class of n + 1 parameters, no projection mate), n projection mates of one parameter
-    // (`Ti.(Outer3).Next.(Mid).Next is U`) and n chained two-link identities (`V{i-1}.(R).A.(R2).B is Vi`, each link's rows from its
-    // mate, whose root's from its own: the walk nests n deep). Valid (SPEC 8.2.3, 8.3.2): U is Inner, Vn is R. A parameter-only class
-    // costs one scan per table (linear). With projection mates the measured term is quadratic (mates 158, 1,154, 16,658; chained 126,
-    // 642, 8,466 at 4, 16, 64): each of the O(n) requests through the class walks its n mates, since before the capability phase a
-    // request keeps no rows; R7-C2e2's Closure(scope), which holds a view's rows across requests, removes the requests factor.
+    // PLAN G881, Q-1666: the view's one table (IdentityClassWork), whose members a look-up reads once a class, over one class of n + 1 parameters (`members`), n projection members of one
+    // class (`Ti.(Outer3).Next.(Mid).Next is U`) and n chained two-link identities (`V{i-1}.(R).A.(R2).B is Vi`). Valid (SPEC 8.2.3, 8.3.2): U is Inner,
+    // Vn is R. At most linear in the class for each of the O(n) requests.
     [Theory]
     [InlineData("members", 4)]
     [InlineData("mates", 16)]
@@ -552,30 +537,24 @@ public partial class TypeDagScalingTest
         {
             var c = MinimalEmissionTest.Analyze(MateSource(shape, n));
             Assert.True(CompilationTestHelper.PublishedErrors(c).Length == 0, MinimalEmissionTest.Describe(c));
-            return c.Binding.IdentityMateWork;
+            return c.Binding.IdentityClassWork;
         }
     }
 
-    // PLAN G881b: the rounds of ContractSolver's fixpoint (EnumerateRounds) and its mate walks over a ladder of n cycles through one
-    // parameter, each needing the last one's row (`T is L0`, `T.(L{i-1}).X.(M{i}).Next is T`: T is Li only once it is L{i-1}), so a
-    // request for T walks about n rounds. Valid (SPEC 8.2.3 Cycles and grounds, 8.3.2): T is Ln. The rounds are linear in n (measured
-    // 12, 20, 36 at 2, 4, 8); the mate walks are rounds x mates x a round's walks, asserted at x8 per x2 (measured 83, 323, 1,667).
-    // The library and a chain of identities walk no second round; projection mates of one class defer each other (each is open
-    // while it walks the others), a constant number of rounds whatever their number (measured 4 at 4 and at 16 mates: the first
-    // request's rows are kept, and one closure serves the mates' Dec component, R7-C2c3 k32fix).
+    // PLAN G881b, Q-1666: a ladder of n cycles through one parameter, each needing the last one's row (`T is L0`, `T.(L{i-1}).X.(M{i}).Next is T`: T is Li only
+    // once it is L{i-1}). The rows are T's class's in the view's one table, so no cycle is walked again: the table's nodes are linear in n. Valid
+    // (SPEC 8.2.3 Cycles and grounds, 8.3.2): T is Ln.
     [Fact]
-    public void CycleRoundsAreBoundedByTheRowsThroughTheCycle()
+    public void ALadderOfCyclesIsOneTable()
     {
-        var (r2, r4, r8) = (Rounds(LadderSource(2)), Rounds(LadderSource(4)), Rounds(LadderSource(8)));
-        Assert.True(r4.Rounds <= 2 * r2.Rounds && r8.Rounds <= 2 * r4.Rounds && r4.Work <= 8 * r2.Work && r8.Work <= 8 * r4.Work, $"rounds {r2.Rounds}, {r4.Rounds}, {r8.Rounds}; mate work {r2.Work}, {r4.Work}, {r8.Work} at 2, 4, 8");
-        var (m4, m16, c16, e) = (Rounds(MateSource("mates", 4)).Rounds, Rounds(MateSource("mates", 16)).Rounds, Rounds(MateSource("chained", 16)).Rounds, Rounds(string.Empty).Rounds);
-        Assert.True(e == 0 && c16 == 0 && m16 == m4, $"mates {m4}, {m16}; chained {c16}; empty {e}");
+        var (w4, w8, w16) = (Work(4), Work(8), Work(16));
+        Assert.True(w8 <= 2 * w4 && w16 <= 2 * w8, $"{w4} at 4, {w8} at 8, {w16} at 16");
 
-        static (long Rounds, long Work) Rounds(string source)
+        static long Work(int n)
         {
-            var c = MinimalEmissionTest.Analyze(source.Length == 0 ? "public func main() -> ()\n    return\n" : source);
+            var c = MinimalEmissionTest.Analyze(LadderSource(n));
             Assert.True(CompilationTestHelper.PublishedErrors(c).Length == 0, MinimalEmissionTest.Describe(c));
-            return (c.Binding.EnumerateRounds, c.Binding.IdentityMateWork);
+            return c.Binding.IdentityClassWork;
         }
 
         static string LadderSource(int n)
@@ -698,16 +677,11 @@ public partial class TypeDagScalingTest
         }
     }
 
-    // G1406-18 N1 (e2-7 R3.1): ReadingOf's key scan over the pass's readings, k scopes with one reading each (k = 8, 32, 128): each
-    // function asks the closure of `T.(K).A`, whose Contract clause makes it `T.(K).B` (SPEC 8.2.3's grounds; `U is i32` is a written
-    // identity), so its return reads R(A) with A not empty. The programs are valid (SPEC 8.2.3). Predicted before any run on 5c-3:
-    // quadratic, about k^2 / 2 readings compared per pass (every reading of the pass is scanned, ForgetClosures clears them per pass
-    // and publication only), about 16 times per factor 4 of k, so the linear bound fails. Predicted on 5e (keyed by scope first,
-    // identityReadingHeads): linear, c * k + d, c the comparisons of one function's reads against its own scope's readings (about one
-    // per read after its first) and d >= 0 the readings outside the k functions, so w32 <= 4 * w8 and w128 <= 4 * w32 hold. The
-    // functions are g0, g1, ...: `f32` and `f64` name Types.
+    // G1406-18 N1, Q-1666: k scopes with one reading each (k = 8, 32, 128): each function returns `T.(K).A` as `T.(K).B`, which K's clause makes it (SPEC
+    // 8.2.3's grounds; `U is i32` is a written identity). A view has one table, so the nodes are linear in k. The functions are g0, g1, ...: `f32` and `f64`
+    // name Types.
     [Fact]
-    public void ReadingKeysAreScannedPerScope()
+    public void TheTablesOfManyScopesAreLinearInThem()
     {
         var (w8, w32, w128) = (Work(8), Work(32), Work(128));
         Assert.True(w32 <= 4 * w8 && w128 <= 4 * w32, $"{w8} at 8, {w32} at 32, {w128} at 128");
@@ -717,52 +691,41 @@ public partial class TypeDagScalingTest
             var functions = string.Concat(Enumerable.Range(0, k).Select(static i => $"func g{i}<T, U>(x: ref/T.(K).A) -> ref/T.(K).B\n    T is K\n    U is i32\n    return x\n"));
             var c = MinimalEmissionTest.Analyze("contract K\n    associate A\n    associate B\n    Self.(K).A is Self.(K).B\n" + functions + "public func main() => ()\n");
             Assert.True(CompilationTestHelper.PublishedErrors(c).Length == 0, MinimalEmissionTest.Describe(c));
-            return c.Binding.IdentityReadingWork;
+            return c.Binding.IdentityClassWork;
         }
     }
 
-    // R7-C2c3 (the landing plan's section 7; RP8 times these rows in a T slot). A Window like the one SPEC 8.3.3 showed, valid (win-v: T is Window
+    // R7-C2c3, PLAN G2978. A Window like the one SPEC 8.3.3 showed, a finite chain, valid (win-v: T is Window
     // supplies `T.Next.Head is Option<T.Head>`, a ground, so the `let` holds and the program is accepted), and its invalid twin (win-i:
     // `T.Next.Next.Head` against `Option<T.Head>` needs `T.Head is Option<T.Head>`, a side identical with a proper part of the other,
-    // Refuted by 8.2.3 Decomposition: its one record at the `let`). Each closes within the bound, so no closure is Limited (no
-    // AnalysisLimit_Kd); the rounds are exact (IdentityRounds): 4 and 8 since the k32fix closes each Dec component once (FileClosure;
-    // (B+U) without it measured 12 and 15). K5' measured 3 and 5 without the binding fills' scope writes; K5' left the landing (F's
-    // C2C3-42; c3-3 deletes fills 1, 2 and 8 with its read). PLAN G2978 (SPEC 8.3.3): a Window that requires itself is an error, so Window is
-    // a finite chain and the numbers above are history: probe adds 1 and 3 rounds to its Contracts', measured alike with this text on the
-    // compiler before G2978 and after it. Since Q-1726 a lone call that falls is asked in both, at the Origins of its use and in the
-    // selection's view (SPEC 10.1), with closures of its own in each: win-i's 3 are made twice.
+    // Refuted by 8.2.3 Decomposition: its one record at the `let`).
     [Theory]
-    [InlineData("win-v", "nextHead", ".(Window).Next", 1, "")]
-    [InlineData("win-i", "next2Head", ".(Window).Next.(Window).Next", 6, "NoApplicableOverload_Kd")]
-    public void TheWindowClosesWithinTheRoundBound(string row, string member, string next, int rounds, string codes)
+    [InlineData("win-v", "nextHead", ".(Window).Next", "")]
+    [InlineData("win-i", "next2Head", ".(Window).Next.(Window).Next", "NoApplicableOverload_Kd")]
+    public void AWindowsClausesHoldAtEachLink(string row, string member, string next, string codes)
     {
-        var source = ContractChain.Expand("contract Window[9]\n    Self.(Window).Next.(Window).Head is Option<Self.(Window).Head>\n    associate Next is Window\n" +
+        var c = MinimalEmissionTest.Analyze(ContractChain.Expand("contract Window[9]\n    Self.(Window).Next.(Window).Head is Option<Self.(Window).Head>\n    associate Next is Window\n" +
             $"    associate Head\n    func {member}(self: ref/Self) -> ref/Self{next}.(Window).Head\nfunc probe<T>(t: ref/T) -> i32\n    T is Window\n" +
-            $"    let a: ref/Option<T.(Window).Head> = t.{member}()\n    return 0\npublic func main() -> ()\n    return\n");
-        var c = MinimalEmissionTest.Analyze(source);
-        Assert.Equal(codes, string.Join(" ", CompilationTestHelper.PublishedErrors(c).Select(static x => x.Code)));
-        var contracts = MinimalEmissionTest.Analyze(source[..source.IndexOf("func probe<", StringComparison.Ordinal)] + "public func main() => ()\n");
-        var found = c.Binding.IdentityRounds - contracts.Binding.IdentityRounds;
-        Assert.True(rounds == found, $"{row}: {found} rounds beside the Contracts' {contracts.Binding.IdentityRounds}");
+            $"    let a: ref/Option<T.(Window).Head> = t.{member}()\n    return 0\npublic func main() -> ()\n    return\n"));
+        Assert.True(codes == string.Join(" ", CompilationTestHelper.PublishedErrors(c).Select(static x => x.Code)), $"{row}: {MinimalEmissionTest.Describe(c)}");
     }
 
-    // R7-C2c3 (section 7's N-key x N-holder row; RP8 times it): K's clauses `Self.(K).Xi is Option^i<Self>` for i = 1..N, each `T.(K).Xi`
-    // asked by a `let` at `Option^i<T>` (valid: K's clause at T, a ground; SPEC 8.2.3, 8.3.2). {K} joins the N classes into one Dec, so
-    // row (5) walks N members at each of N roots: predicted N^2 mate work, so at most 4 times per doubling, the rounds no worse; N = 8,
-    // 16 and 32, each doubling asserted before the next program is formed.
+    // R7-C2c3's N-key x N-holder row: K's clauses `Self.(K).Xi is Option^i<Self>` for i = 1..N, each `T.(K).Xi`
+    // asked by a `let` at `Option^i<T>` (valid: K's clause at T, a ground; SPEC 8.2.3, 8.3.2). The clauses alone are N^2 / 2 nodes, so the table,
+    // whose members its readers scan once a class, grows at most 4 times per doubling; N = 8, 16 and 32, each doubling asserted before the next program is formed.
     [Fact]
-    public void DecWalksAreQuadraticInTheKeysOfOneHolder()
+    public void TheKeysOfOneHolderCostNoMoreThanItsClauses()
     {
         var (w8, w16) = (Work(8), Work(16));
-        Assert.True(w16.Rounds <= 4 * w8.Rounds && w16.Mates <= 4 * w8.Mates, $"rounds {w8.Rounds}, {w16.Rounds}; mate work {w8.Mates}, {w16.Mates} at 8, 16");
+        Assert.True(w16 <= 4 * w8, $"{w8}, {w16} at 8, 16");
         var w32 = Work(32);
-        Assert.True(w32.Rounds <= 4 * w16.Rounds && w32.Mates <= 4 * w16.Mates, $"rounds {w8.Rounds}, {w16.Rounds}, {w32.Rounds}; mate work {w8.Mates}, {w16.Mates}, {w32.Mates} at 8, 16, 32");
+        Assert.True(w32 <= 4 * w16, $"{w8}, {w16}, {w32} at 8, 16, 32");
 
-        static (long Rounds, long Mates) Work(int n)
+        static long Work(int n)
         {
             var c = MinimalEmissionTest.Analyze(Source(n));
             Assert.True(CompilationTestHelper.PublishedErrors(c).Length == 0, MinimalEmissionTest.Describe(c));
-            return (c.Binding.IdentityRounds, c.Binding.IdentityMateWork);
+            return c.Binding.IdentityClassWork;
         }
 
         static string Option(int i, string inner) => string.Concat(Enumerable.Repeat("Option<", i)) + inner + new string('>', i);
@@ -773,25 +736,6 @@ public partial class TypeDagScalingTest
                 "func f<T>(t: ref/T" + string.Concat(Enumerable.Range(1, n).Select(static i => $", x{i}: ref/T.(K).X{i}")) + ")\n    T is K\n" +
                 string.Concat(Enumerable.Range(1, n).Select(static i => $"    let a{i}: ref/{Option(i, "T")} = x{i}\n")) +
                 "    return\npublic func main() -> ()\n    return\n";
-    }
-
-    // R7-C2c3 (SPEC 8.3.3 Limits): no source of these rows reaches Binding.LinkRowLimit, nor does a Contract over its own argument, whose
-    // refused Constraint supplies nothing (PLAN G3606). A finite supply that doubles at each of twelve Contracts reaches it a fixed number of times a
-    // use (nothing formed over a cut walk is kept, so each use walks again).
-    [Fact]
-    public void OnlyASupplyPastTheRowLimitIsCut()
-    {
-        string[] sources = [MateSource("mates", 64), MateSource("chained", 64), KeySource("members", 64), IdentitySource("pairs", 16), PremiseChainSource(16), GroundChainSource(8), ConditionalChainSource(8), CrossingChainSource(6), Uses(16, "contract K12<A, B>\n    A is K12<Self, Option<B>>\n")];
-        Assert.All(sources, static x => Assert.Equal(0, Cuts(x)));
-        var doubling = "contract K0<A, B>\n" + string.Concat(Enumerable.Range(1, 12).Select(static i => $"contract K{i}<A, B>\n    A is K{i - 1}<A, Option<B>>\n    A is K{i - 1}<A, (B, i32)>\n"));
-        var (one, many) = (Cuts(Uses(1, doubling)), Cuts(Uses(16, doubling)));
-        Assert.True(one > 0 && many > one && many <= 16 * one, $"{one} at 1 use, {many} at 16");
-
-        static int Cuts(string source) => MinimalEmissionTest.Analyze(source).Binding.LinkCuts;
-
-        static string Uses(int n, string contracts)
-            => "contract G\n" + contracts + "func needG<X>() -> ()\n    X is G\n    ()\nfunc f<T>() -> ()\n    T is K12<T, i32>\n" +
-                string.Concat(Enumerable.Repeat("    needG<T>()\n", n)) + "public func main() => ()\n";
     }
 
     private static string MateSource(string shape, int n)

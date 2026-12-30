@@ -366,7 +366,7 @@ public sealed partial class MirBuildTest
     [InlineData(190, null)]
     public void AnInterpolationCopyPastTheHeightIsARecordAtItsCall(int k, string? record)
     {
-        var source = "struct W<T>\n    public var v: T\nstruct G<T>\n    Self is Utf8Format\n    public var q: raw/T\n    public init(q: raw/T) => self.q = q\n" +
+        var source = "struct W<T>\n    public var v: T\nstruct G<T>\n    Self is Utf8Format\n    public var q: raw/T\n    public init(q: raw/T) => unsafe => self.q = q\n" +
             "    public func format(self: ref/Self, writer: uniq/Utf8Writer) -> Result<(), BufferFull> => writer.write(\"g\")\n" +
             $"func lift<T>(p: raw/T) -> raw/{Nest(200)} => null\nfunc takes<T>(p: raw/T, s: string = \"\\(G<{Nest(k)}>.init(null))\") => ()\n" +
             $"func fmt<T>(p: raw/T) -> string => \"\\(G<{Nest(k)}>.init(null))\"\n" + "public func main() -> ()\n    let p0: raw/i32 = null\n" + string.Concat(Enumerable.Range(1, 40).Select(static i => $"    let p{i} = lift(p{i - 1})\n")) +
@@ -392,7 +392,7 @@ public sealed partial class MirBuildTest
     [InlineData(190, null)]
     public void ACopyFormsItsWritesBorrowBeforeItsLength(int k, string? record)
     {
-        var source = "struct W<T>\n    public var v: T\nstruct G<T>\n    Self is Utf8Format\n    public var q: raw/T\n    public init(q: raw/T) => self.q = q\n" +
+        var source = "struct W<T>\n    public var v: T\nstruct G<T>\n    Self is Utf8Format\n    public var q: raw/T\n    public init(q: raw/T) => unsafe => self.q = q\n" +
             "    public func format(self: ref/Self, writer: uniq/Utf8Writer) -> Result<(), BufferFull> => writer.write(\"g\")\n" +
             $"func lift<T>(p: raw/T) -> raw/{Nest(200)} => null\nfunc mkg<T>(p: raw/T) -> G<{Nest(k)}> => G<{Nest(k)}>.init(null)\n" +
             "func takes<T>(p: T, s: string = \"\\(p)\\(p)\")\n    T is Utf8Format\n    return\n" + "public func main() -> ()\n    let p0: raw/i32 = null\n" +
@@ -406,8 +406,8 @@ public sealed partial class MirBuildTest
         static string Nest(int n) => string.Concat(Enumerable.Repeat("W<", n)) + "T" + new string('>', n);
     }
 
-    // SPEC 7.2.3, 8.3.3 (PLAN G651 U2c, G881b; the Middle's C-503 C5): a default reading an associated Type the round bound never
-    // normalizes (T.(Pq).Up), copied in a generic body: an after-pass Unknown in the copy's normalization never makes it Incomplete (no
+    // SPEC 7.2.3, 8.3.3 (PLAN G651 U2c, G881b; the Middle's C-503 C5): a default reading an associated Type that a path equation gives no
+    // form (T.(Pq).Up), copied in a generic body: an after-pass Unknown in the copy's normalization never makes it Incomplete (no
     // InternalInvariant_Kd); the copy and its written twin are accepted with no record.
     [Theory]
     [InlineData("takep(p)")]

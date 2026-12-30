@@ -252,7 +252,7 @@ public sealed partial class Binding
             case LeftReading.Value:
                 if (this.ValueSideMember(member, name, scope) is not { } valueSide)
                 {
-                    recorded = this.EmptyingEnvironment(scope)?.Use; // The access rests on the emptied set's record (RestOnEmptiedSet).
+                    recorded = member; // The access rests on the emptied set's record (RestOnEmptiedSet).
                     return null;
                 }
 
@@ -407,9 +407,9 @@ public sealed partial class Binding
         var receiverType = this.BindNode(member.Left, scope);
         this.ReceiverElement(member.Left, receiverType, this.ReceiverThroughLayers(member.Left, receiverType));
         var side = this.ReceiverMember(member, name, scope, receiverType, out var emptied);
-        if (emptied)
+        if (emptied is not null)
         {
-            this.RestOnEmptiedSet(member, scope);
+            this.RestOnEmptiedSet(member, emptied, scope);
             return null;
         }
 
@@ -417,10 +417,10 @@ public sealed partial class Binding
     }
 
     // SPEC 9.6, 3.4.3: a member of a receiver Type: at the referent of each safe value-reference layer, the payload of an object handle
-    // or view and the target of a qualifying pair layer; `emptied` when it rests on an emptied admitted set.
-    private SideSelection ReceiverMember(MemberAccessKoto member, string name, BindingScope scope, BoundType? receiverType, out bool emptied)
+    // or view and the target of a qualifying pair layer; `emptied` is the whole of the pair layer whose emptied admitted set it rests on.
+    private SideSelection ReceiverMember(MemberAccessKoto member, string name, BindingScope scope, BoundType? receiverType, out BoundType? emptied)
     {
-        emptied = false;
+        emptied = null;
         BindingSymbol? valueMember = null;
         MemberSelection valueSelection = default;
         while (true)
@@ -453,7 +453,7 @@ public sealed partial class Binding
 
             if (followed == SemanticsMask.None)
             {
-                emptied = true;
+                _ = TryPairLayer(receiverType, out emptied, out _);
                 return default;
             }
 

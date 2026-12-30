@@ -142,7 +142,7 @@ public sealed partial class RetentionTest
         "func g(b: uniq/Box, nb: Box, y: ref/uniq{origin o}/Array<i64>)\n    var r = f(b@follow@uniq, y, samex)\n")] // l-uqsh: an exclusive borrow behind a shared one
     [InlineData(Behind + "func f<T, K>(x: ref{origin t}/T, y: ref{origin u}/uniq{t}/Array<i64>, " + Peek +
         "func g(b: uniq/Box, nb: Box, y: ref/uniq{origin o}/Array<i64>)\n    let r = f(b@follow@ref, y, same)\n")] // l-uqref: what is formed through it lasts u alone
-    [InlineData(Behind + "struct Own\n    let cell: raw{own}/u8\n    public init() => self.cell = null\nfunc f<T, K>(x: ref{origin t}/T, y: ref{t}/Own, " + Peek +
+    [InlineData(Behind + "struct Own\n    let cell: raw/u8\n    public init() => self.cell = null\nfunc f<T, K>(x: ref{origin t}/T, y: ref{t}/Own, " + Peek +
         OfBox + "    let y = Own.init()\n    let r = f(b@follow@ref, y@ref, same)\n")] // r-own: storage that no Type shows
     [InlineData(Behind + "func run(g: ((i64) -> ref{q}/Array<i64>, i64), z: ref{origin q}/i64) -> i64 => 1\n" +
         "func f<T, K>(x: ref{origin t}/T, hh: (((i64) -> ref{t}/Array<i64>, i64), ref{t}/i64) -> i64, " + Peek + OfBox + "    let r = f(b@follow@ref, run, same)\n")] // c-inner: a callable that a hand takes, in a Tuple

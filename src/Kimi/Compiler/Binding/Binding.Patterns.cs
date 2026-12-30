@@ -355,12 +355,6 @@ public sealed partial class Binding
                     this.Record(binding, BindingRequirement.InvalidAssignment, []);
                 }
 
-                // SPEC 5.7 Writing a Field: an exclusive binding of a payload element that is an owning raw layer borrows its Place, final here.
-                var borrowsLayer = reach.Access == PatternAccessMode.Exclusive && parent >= 0 &&
-                    plan.PositionStorage[parent].Source is SyntaxFormKoto { Akind: KotoKind.CasePattern } owner && HirTables.Symbol(owner) is { EnumCase: { } holder } &&
-                    WrittenType(holder.Payload[element]) is { } declared && IsOwningLayer(declared);
-                HirTables.WriteHolderWrite(binding, borrowsLayer);
-
                 HirTables.WriteSymbol(binding.Operands[0], symbol);
                 Complete(binding.Operands[0], matched);
                 position = position with { Kind = BoundPatternKind.Binding, BodySymbol = symbol, WholePosition = true };
@@ -394,13 +388,13 @@ public sealed partial class Binding
                 HirTables.WriteSymbol(syntax, selected.Symbol);
 
                 // SPEC 6.5.2, 14.8.1: every payload's Type is read at the position first (payloadReads: a nested Case's run lies above its
-                // parent's; a `raw{own}` layer read as `raw/T`, SPEC 5.7), then each read payload's Pattern is bound against it, making
+                // parent's), then each read payload's Pattern is bound against it, making
                 // its own checks.
                 var first = this.payloadReads.Count;
                 Koto? unread = null;
                 for (var i = 0; i < children.Length; i++)
                 {
-                    var payload = this.PartTypeIn(selected.Payload[i], type, outer) is { } stored ? this.ReadHolder(stored) : null;
+                    var payload = this.PartTypeIn(selected.Payload[i], type, outer);
                     this.payloadReads.Add(payload);
                     if (payload is null)
                     {
@@ -494,6 +488,9 @@ public sealed partial class Binding
             return null;
         }
 
+        // SPEC 14.8.1, 6.5.2 item 3, 15.4.2: the qualifier's Origin slots, and each Origin that a written argument omits, are the matched Type's.
+        var written = this.WithOrigins(qualified, expected.Origin, (BoundOrigin[])expected.OriginArguments);
+        qualified = Complete(qualifier, this.TakeOmissions(written, expected, reference));
         this.FormWrittenClauses(qualified, qualifier);
         for (var i = 0; i < qualified.Components.Count; i++)
         {
@@ -504,6 +501,7 @@ public sealed partial class Binding
             }
         }
 
+        this.RelateOmissions(qualified, written, reference);
         var selection = this.LookupMember(expected, name, scope, LookupRole.EnumCase);
         if (selection.Member is not { } symbol)
         {

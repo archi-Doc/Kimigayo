@@ -9,7 +9,8 @@ namespace Kimi.Compiler.Mir;
 // holder counts the delivered value: the Loan check and rule W's escape holder. A kept Drop past the destruction
 // walk's bound, whose class is unknown, uses its root's drop slot instead of the root, and every kill of the root kills that slot too, so
 // the slot is live where such a Drop may come before the holder's next kill (drop-liveness, DECISIONS R4-M153); the check sets read it
-// where the holder itself is not live (MirBorrows.CheckSets).
+// where the holder itself is not live (MirBorrows.CheckSets). A Drop that observes parts of its root alone uses the drop slot too: it uses
+// the root's Loans only where such a part may be (SPEC 15.1.6, 16.3.2; PLAN G4138), which the check sets ask.
 internal sealed partial class MirBorrows
 {
     private const byte Uses = 1;
@@ -20,6 +21,7 @@ internal sealed partial class MirBorrows
     private bool[] liveAfter = []; // By touch: whether its holder is live after its location.
     private ulong[] live = []; // The live holders of the location that is carried.
     private int touchCount;
+    private int advanced; // The location after which those are live, -1 before a chain's first.
 
     // Each location's touches of holders (A3 5): a use of a holder its Places read, Move, borrow, write through a reference or destroy
     // observingly (a Drop whose verdict is not Elide, or only the checks reach), a kill where it is wholly written, moved, or its storage
@@ -61,7 +63,7 @@ internal sealed partial class MirBorrows
                 this.Touched(this.partHolders[local], this.ReadsAlone(place) ? (byte)(flags & ~Uses) : flags);
             }
 
-            if ((flags & Kills) != 0 && this.drops.Count > 0 && this.dropHolders[local] >= 0)
+            if ((flags & Kills) != 0 && this.dropHolders[local] >= 0)
             {
                 this.Touched(this.dropHolders[local], Kills);
             }
@@ -92,13 +94,14 @@ internal sealed partial class MirBorrows
     }
 
     // A Drop's touch of its root's holder (A3 5, R4-M6): an observing destruction uses it, a shallow one touches nothing, and one past the
-    // destruction walk's bound uses its drop slot (R4-M153; MirBorrows.Holders gives every such holder one).
+    // destruction walk's bound (R4-M153) or one that observes parts alone uses its drop slot (MirBorrows.Holders gives every such holder one).
     private void Dropped(MirPlace place, int block)
     {
-        var kind = this.Dropping(block);
-        if (kind != AccessKind.Unclassified)
+        var (kind, _, _, parted) = this.droppings[block];
+        var observes = kind == AccessKind.Observe && this.Observes(place, this.Location(block, this.body.Blocks[block].Count));
+        if (kind != AccessKind.Unclassified && !(parted && observes))
         {
-            this.Mark(place, kind != AccessKind.Destroy && this.Observes(place, this.Location(block, this.body.Blocks[block].Count)) ? Uses : (byte)0);
+            this.Mark(place, observes ? Uses : (byte)0);
         }
         else if (place.Root >= 0 && this.holders[place.Root] >= 0)
         {
@@ -122,10 +125,12 @@ internal sealed partial class MirBorrows
         var stored = flow.Before(head);
         this.live.AsSpan(0, (this.holderCount + 63) >> 6).Clear();
         stored.CopyTo(this.live);
+        this.advanced = -1;
     }
 
     private void Advance(int location)
     {
+        this.advanced = location;
         var (start, count) = this.touched[location];
         for (var t = start; t < start + count; t++)
         {
