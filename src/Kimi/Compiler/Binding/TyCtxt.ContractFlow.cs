@@ -473,7 +473,7 @@ internal sealed partial class TyCtxt
                 this.retentionBounds.Clear();
                 this.retentionSubjects.Clear();
                 var stated = erased || binding.HandedSignatures(declaration, this.Declared(callee), this.retentionBounds, this.retentionSubjects, Binding.KeptCases(declaration, types, key.View.Cases));
-                var view = this.InstanceView(declaration, declaration.IsDestructor ? [AdtDef.ReceiverType(binding, declaration)!] : this.Declared(callee), types, key.View);
+                var view = this.InstanceView(declaration, declaration.IsDestructor ? [AdtDef.ReceiverType(binding, declaration)!] : this.Declared(callee), types, key.View, erased);
                 if (stated && this.HandedInstances(types, view))
                 {
                     (inputs, result) = (this.InputsInView(inputs, view), binding.InView(result, view));
@@ -483,7 +483,7 @@ internal sealed partial class TyCtxt
                     }
 
                     var open = erased && types is not null && (!types.Types.IsEmpty || Binding.StatesClauses(types)) ? this.AsDeclared(callee, types.Self, types.Declaring) : null;
-                    var named = open is null ? default : this.InstanceView(declaration, this.Declared(callee), open, key.View);
+                    var named = open is null ? default : this.InstanceView(declaration, this.Declared(callee), open, key.View, erased);
                     var own = erased ? this.StatedIn(declaration, binding.ConstraintScope(declaration), types, view) : null; // Null: what its clauses hand is not known, so its own Type parameters, and each Origin that they name (FormContract), are of its group.
                     foreach (var clause in own ?? [])
                     {

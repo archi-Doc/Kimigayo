@@ -118,7 +118,8 @@ public sealed partial class Binding
     // bound to what stands there (Bind), and CalleeForm follows the bindings. Each Type is bound to its form, which is one for a class of the
     // callee's scope, never a fact's side to the other: `X.(Fam).View{z}` and `X.(Fam).View{a}` differ in an Origin alone, which no fit of an
     // abstract part tells apart, so a position that became the second would hold the first.
-    internal CalleeForms CalleeFormsOf(BindingScope own, ReadOnlySpan<BoundType> stated, Subst types, BindingScope premises)
+    // Where no one sees the body (`unseen`), it was written for the declared names, so a Type parameter reads as the Type that it is one with, also an abstract one; elsewhere as what the call gives.
+    internal CalleeForms CalleeFormsOf(BindingScope own, ReadOnlySpan<BoundType> stated, Subst types, BindingScope premises, bool unseen)
     {
         var forms = new CalleeForms(types);
         var (walk, seen) = (new List<(BoundType Type, int Depth)>(), new HashSet<BoundType>(ReferenceEqualityComparer.Instance));
@@ -168,7 +169,7 @@ public sealed partial class Binding
             if (Form(type) is var form && !ReferenceEquals(form, type))
             {
                 forms.Identities.Add((type, form));
-                var (from, to) = form.Kind == BoundTypeKind.Parameter ? (form, type) : (type, form); // A Type parameter reads as the Type that it is one with, also an abstract one.
+                var (from, to) = unseen && form.Kind == BoundTypeKind.Parameter ? (form, type) : (type, form);
                 Bind(Image(from), Image(to));
             }
         }
