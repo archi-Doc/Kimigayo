@@ -17,8 +17,8 @@ internal sealed partial class MirBorrows
     private readonly Dictionary<(BoundType Type, PairCase[] Cases), MirOutcome> destructions = [];
     private readonly List<MirDropStep> dropSteps = []; // MirDropTable.Destroyed's steps of the Drop being read (Droppings).
     private readonly List<BoundType> droppedTypes = []; // The Types the view's Drops destroy whole, each Drop's range once (droppings).
-    private (BindingSymbol? Definition, ulong Version) destructionsOf; // The definition and program version the destructions are for.
     private readonly HashSet<int> dropParts = []; // The Move Paths below a local that the view's Drops destroy whole, observing them.
+    private (BindingSymbol? Definition, ulong Version) destructionsOf; // The definition and program version the destructions are for.
     private (AccessKind Kind, int Start, int Count, bool Parted)[] droppings = []; // By block: how its Drop destroys its Place, its droppedTypes, whether what it observes are parts of a local (dropParts).
     private Access[] accesses = [];
     private int accessCount;
@@ -101,15 +101,7 @@ internal sealed partial class MirBorrows
 
                     if (step.Kind is MirDropStepKind.Whole or MirDropStepKind.Run && this.Destruction(step.Type) == AccessKind.Observe)
                     {
-                        var path = this.program.Drops.RowsOf(this.body.Ordinal)[step.Row >= 0 ? step.Row : step.Parent].Path;
-                        if (path >= 0 && moves.Paths[path].Parent >= 0)
-                        {
-                            this.dropParts.Add(path);
-                        }
-                        else
-                        {
-                            parted = false;
-                        }
+                        parted &= this.DropsPart(step);
                     }
                 }
 
@@ -127,6 +119,19 @@ internal sealed partial class MirBorrows
         }
 
         this.Work += this.body.Blocks.Length + this.droppedTypes.Count;
+    }
+
+    // Whether what a step destroys is a part of a local, listed in dropParts, or the local itself or a Place without a Move Path.
+    private bool DropsPart(in MirDropStep step)
+    {
+        var path = this.program.Drops.RowsOf(this.body.Ordinal)[step.Row >= 0 ? step.Row : step.Parent].Path;
+        var part = path >= 0 && moves.Paths[path].Parent >= 0;
+        if (part)
+        {
+            this.dropParts.Add(path);
+        }
+
+        return part;
     }
 
     // Whether the Drop whose Types start at start already lists a Type: a fixed array's several Runs of one element Type read alike.

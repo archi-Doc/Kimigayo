@@ -144,6 +144,20 @@ internal sealed class MirInit(MirDataflow flow, MirMoveData moves, MirCases case
     internal bool Holds(int location, int local)
         => CollectionsMarshal.AsSpan(this.holding).Slice(this.holdingAt[location].Start, this.holdingAt[location].Count).Contains(local);
 
+    // Whether a SwitchInt's values list a Case ordinal.
+    private static bool Lists(ReadOnlySpan<MirSwitchCase> values, int ordinal)
+    {
+        foreach (var value in values)
+        {
+            if (value.Value == ordinal)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     // The converged states of the selected view.
     private Transfer Solve(MirBody body, long view, MirReport report, ulong[] state)
     {
@@ -170,20 +184,6 @@ internal sealed class MirInit(MirDataflow flow, MirMoveData moves, MirCases case
         }
 
         this.holdingAt[location] = (start, this.holding.Count - start);
-    }
-
-    // Whether a SwitchInt's values list a Case ordinal.
-    private static bool Lists(ReadOnlySpan<MirSwitchCase> values, int ordinal)
-    {
-        foreach (var value in values)
-        {
-            if (value.Value == ordinal)
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     // The lanes of A1 over the move paths: the entry, each block's statements and terminator, and in Replay the checks and A2's input.

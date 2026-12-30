@@ -1114,7 +1114,10 @@ public sealed partial class MirBorrowsTest
             "baseBad", "tupleBad", "optionBad", "holderBad", "closureBad", "sealedLateBad", "erasedLateBad", "rcCellBad", "arrReassignBad",
             "litScopeBad", "dictReassignBad", "dictKeyReassignBad", "fixedReassignBad", "arrClearBad", "keyParamBad", "derefOk",
             "derefBad", "rr2v", "rr2td", "adX2v"];
-        foreach (var source in new[] { DropShapes + string.Concat(forms.Select(static x => Form(DropForms, x))) + "public func main() => ()\n", Erased(Form(ErasedForms, "fnPairSafeLiveBad")) })
+        const string Parts = "struct S {origin a}\n    let r: uniq{a}/i32\n    public init(r: uniq{a}/i32) => self.r = r@move\n" +
+            "    drop => self.r@follow = 0\nfunc made(r: uniq{origin a}/i32) -> Option<S{a}> => .Some(S.init(r))\n" +
+            "func main()\n    var y = 1\n    match made(y@uniq)\n        .Some(_) => y = 2\n        .None => y = 3\nmain()\n"; // A1's second solve (PLAN G4138).
+        foreach (var source in new[] { DropShapes + string.Concat(forms.Select(static x => Form(DropForms, x))) + "public func main() => ()\n", Erased(Form(ErasedForms, "fnPairSafeLiveBad")), Parts })
         {
             var c = MirBuildTest.Compile(source);
             var program = c.BuildMir();
