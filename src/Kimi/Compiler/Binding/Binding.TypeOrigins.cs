@@ -929,9 +929,9 @@ public sealed partial class Binding
                 AddLayers(part.OriginArguments[i], schema, above, ref changed);
             }
 
-            for (var i = 0; part.Named(i) is { } named; i++)
+            for (var i = 0; i < part.Components.Count; i++)
             {
-                AddProjected(named, visit, ref changed);
+                AddProjected(part.Components[i], visit, ref changed);
             }
         }
 

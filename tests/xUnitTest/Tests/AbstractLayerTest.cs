@@ -143,11 +143,29 @@ public class AbstractLayerTest
     [InlineData("written while it is lent", "associate Item", "", "    public let item: Tv<C.Item>.Element\n", "n = 2\n    use(d@move)")]
     [InlineData("written after", "associate Item", "", "    public let item: Tv<C.Item>.Element\n", "use(d@move)\n    n = 2")]
     public void WhatStandsAtATargetStandsAtItsProjection(string form, string item, string slots, string storage, string body)
-        => CompilationTestHelper.AssertRecordsAtLines(
-            form,
-            $"contract Work\n    {item}\ncontract Has\n    associate Element\nstruct Tv<s/W>\n    Self is Has\n    associate Element is W\nstruct Desk<C> {slots}\n    C is Work\n{storage}" +
-            (body.Length == 0 ? string.Empty : "struct Fill {origin w}\n    Self is Work\n    associate Work.Item is Option<ref{w}/i32>\nfunc keep(x: ref{origin w}/i32) -> Desk<Fill{w}> => $abort(\"no\")\nfunc use<T>(t: T) => ()\nfunc f()\n    var n = 1\n    let d = keep(n@ref)\n    " + body + "\n") + "()",
-            "UnprovenConstraint_Kd: associate Element is W" + (body.StartsWith("n = 2", StringComparison.Ordinal) ? " | ComparisonLoanConflict_Kd: n = 2" : string.Empty));
+    {
+        var fill = body.Length == 0 ? string.Empty : "struct Fill {origin w}\n    Self is Work\n    associate Work.Item is Option<ref{w}/i32>\nfunc keep(x: ref{origin w}/i32) -> Desk<Fill{w}> => $abort(\"no\")\nfunc use<T>(t: T) => ()\nfunc f()\n    var n = 1\n    let d = keep(n@ref)\n    " + body + "\n";
+        var program = $"contract Work\n    {item}\ncontract Has\n    associate Element\nstruct Tv<s/W>\n    Self is Has\n    associate Element is W\nstruct Desk<C> {slots}\n    C is Work\n{storage}{fill}()";
+        var records = "UnprovenConstraint_Kd: associate Element is W" + (body.StartsWith("n = 2", StringComparison.Ordinal) ? " | ComparisonLoanConflict_Kd: n = 2" : string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines(form, program, records);
+    }
+
+    // SPEC 8.1.2, 15.6 (PLAN G886, G4072): a struct that keeps an element, or another item of the same subject, and beside it a layer over an element. The layer lends at its own Origin where the element is a borrow there,
+    // and the kept part at its own; an internal error where the instance's list looked for the element among the struct's arguments.
+    [Theory]
+    [InlineData("the same element", "T.Element", "Look", "b = Box.init(4)\n    n = 2", "")]
+    [InlineData("another item", "T.(Shelf).Item", "Look", "b = Box.init(4)\n    n = 2", "")]
+    [InlineData("the layer's Loan", "T.Element", "Look", "b = Box.init(4)\n    see(k@ref)", "ComparisonLoanConflict_Kd: b = Box.init(4)")]
+    [InlineData("the item's Loan", "T.(Shelf).Item", "Look", "n = 2\n    see(k@ref)", "ComparisonLoanConflict_Kd: n = 2")]
+    [InlineData("an owned layer", "T.Element", "Num", "b = Box.init(4)\n    n = 2\n    see(k@ref)", "")]
+    public void AnElementAndALayerOverItAreKeptTogether(string form, string item, string subject, string body, string records)
+    {
+        var shelved = (Layered + Associated + Stored).Replace("struct Num\n", "contract Shelf\n    associate Item\nstruct Num\n    Self is Shelf\n    associate Item is i32\n", StringComparison.Ordinal)
+            .Replace("struct Look {origin a}\n", "struct Look {origin a}\n    Self is Shelf\n    associate Item is ref{a}/i32\n", StringComparison.Ordinal);
+        var both = $"struct Both<T> {{origin j}}\n    T is Holder\n    T is Shelf\n    public let item: {item}\n    public let z: It<T.Element>{{j}}.Element\n    public init(item: {item}, z: It<T.Element>{{j}}.Element)\n        self.item = item@move\n        self.z = z@move\n";
+        var made = subject == "Look" ? "Both<Look>.init(n@ref, b@ref)" : "Both<Num>.init(n, Box.init(5))";
+        CompilationTestHelper.AssertRecordsAtLines(form, $"{shelved}{both}func see<X>(x: ref/X) => ()\npublic func main()\n    var n = 1\n    var b = Box.init(3)\n    let k = {made}\n    see(k@ref)\n    {body}\n", records);
+    }
 
     // A message names the layer by the Type that its caller wrote, without the Origins that no use of it can write.
     [Theory]
