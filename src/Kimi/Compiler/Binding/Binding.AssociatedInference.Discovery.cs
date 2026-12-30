@@ -1264,11 +1264,11 @@ public sealed partial class Binding
 
             // SPEC 18.2.2 (the parts table's alias row; O-639 (e) A1b): an alias fixes its target's declaration and argument bindings, so a
             // head an alias opened or named (its import, published on the head's name where the target binds arguments) has the target,
-            // as written and resolved from the alias's Compilation root, as its qualifier. Its definitions and Type arguments are the path's,
+            // as written and resolved in the alias's scope (TargetScope), as its qualifier. Its definitions and Type arguments are the path's,
             // as a written qualifier's are. A target names no alias (18.2.1), so this walk reaches no further alias.
             if (this.ImportedContainer(head).Declaration is { } alias)
             {
-                this.DiscoverWritten(source, alias.TargetSyntax, this.ModuleScope(alias), subject);
+                this.DiscoverWritten(source, alias.TargetSyntax, this.TargetScope(alias), subject);
             }
 
             return named;

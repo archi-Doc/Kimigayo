@@ -142,6 +142,10 @@ public sealed partial class Binding
         }
     }
 
+    // The scope in which an alias's target resolves: the one that the alias stands in, its module's root for an opening alias (SPEC 18.2.1)
+    // and for one that a configuration declares, which stands in no tree (Compilation.ParseConfiguredPath).
+    private BindingScope TargetScope(AliasKoto alias) => alias.Parent is { } container ? this.scopes[container] : this.ModuleScope(alias);
+
     // An alias's target found (SPEC 18.2.1): the container that its names alone select, whatever its formation gives. It publishes nothing.
     // A configured default alias (SPEC 18.2.3; F's rulings N1-4, N1-7 (5)) is an alias of its module (IndexConfiguredPaths), so its target,
     // its records and its import are found and formed as a source alias's; a required path's is the library's (Compilation.DefaultAliases;
@@ -151,7 +155,7 @@ public sealed partial class Binding
         var row = this.aliasTargets[alias];
         if (!row.Found)
         {
-            var target = this.ProbePath(alias.TargetSyntax, this.ModuleScope(alias), UseRow(alias.TargetSyntax), 0).Symbol;
+            var target = this.ProbePath(alias.TargetSyntax, this.TargetScope(alias), UseRow(alias.TargetSyntax), 0).Symbol;
             row = row with { Found = true, Target = target?.Declaration is DeclarationContainerKoto && (alias.Name is null || target.Declaration is GroupKoto) ? target : null };
             this.aliasTargets[alias] = row;
         }
@@ -212,7 +216,7 @@ public sealed partial class Binding
         }
 
         this.aliasTargets[alias] = row with { Formation = DeclState.Running };
-        var scope = this.ModuleScope(alias);
+        var scope = this.TargetScope(alias);
         var targetSyntax = alias.TargetSyntax;
         try
         {
