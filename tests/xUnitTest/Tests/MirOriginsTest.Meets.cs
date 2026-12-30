@@ -388,7 +388,7 @@ public sealed partial class MirOriginsTest
 
     // The nested-body limit (U3-design.md's N4): an enclosing body's call region is Fixed in a Closure's body, where only the enclosing
     // body's rows decide it, so a failing chain with such an end is the located Unsupported_Kd at the chain's site: Refuted at a target
-    // region (a literal's Borrow through pick into the Closure's result) and Unknown at a target region (a captured parameter returned).
+    // region (a literal's Borrow through pick into the Closure's result). One at a region of a call that failed rests on that call (CallOriginRelationTest.AClosureThatFailsItsCallHasOneRecord).
     // Unknown at a source region (hole9's `a outlives static` in the Closure's body) left this theory with PLAN G1862, which fixes hole9's
     // `a` at its call (AFailingChainAtAFixedCallRegionIsItsOwnRecord); no row reaches that path now. No valid program reached it since
     // PLAN G942: its valid witness, h9h (hole9_ok with `d` and `e` also named inside a Function Type `h`), opens them by the direction of
@@ -396,7 +396,6 @@ public sealed partial class MirOriginsTest
     // variant tried in its place, with a fixed input on `a`, `b`, `d` or `e`.
     [Theory]
     [InlineData(RegionMk + "func pick(x: ref{origin s}/i32, y: ref{s}/i32) -> ref{s}/i32 => x\nfunc k(t: ref/i32, u: ref/i32) -> i32\n    return mk(.None, t, func [] (v) => pick(v, 7@ref))\n", "Unsupported_Kd pick(v, 7@ref)")]
-    [InlineData(RegionMk + "func k(t: ref/i32, u: ref/i32) -> i32\n    return mk(.None, t, func [u] (v) => u)\n", "Unsupported_Kd u")]
     public void AFailingChainAtAnEnclosingCallRegionIsTheLocatedLimit(string source, string problem)
         => Assert.Equal([problem], Origins(MirBuildTest.Compile(source + Main)));
 

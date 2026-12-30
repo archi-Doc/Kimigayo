@@ -204,10 +204,20 @@ public sealed partial class Binding
             ComparisonFailureKind.Clause => member.Clause is { } clause ? $"the clause '{clause}'" : "the Origin clause",
             ComparisonFailureKind.ResultPremise => "the result's well-formedness",
             ComparisonFailureKind.WhereType => "the well-formedness of a Type its where clause names",
+            ComparisonFailureKind.Loans => "what a call passes on",
             ComparisonFailureKind.WellFormedness => (text.Length == 0 ? "the " : text + "'s ") + (member.Part < 0 ? "result" : $"{Ordinal(member.Part + 1)} parameter") + "'s well-formedness",
             _ => text,
         };
     }
+
+    // SPEC 23.1: an Origin display within a sentence.
+    private static string Phrase(DiagnosticOrigin origin) => origin.Kind switch
+    {
+        "borrow" => "the borrow " + origin.Text,
+        "omitted" => "the omitted Origin of " + origin.Text,
+        "closure" => "the closure's " + origin.Text,
+        _ => origin.Text,
+    };
 
     // SPEC 15.6.1, 23.1: an Origin relation record at the value that supplies the longer end, with both ends as Origin
     // displays, the relation's source and the destination Type, in which only the Origin at the failed position is shown; a
@@ -896,6 +906,20 @@ public sealed partial class Binding
 
     // The unsupported form a node holds or rests on through failures resting on it.
     private Koto? UnsupportedRest(Koto node) => this.RestHolding(node, static (binding, x) => binding.RecordedFailure(x) == BindingRequirement.Unsupported);
+
+    // SPEC 8.6.3, 23.1: an implementation whose comparison with its requirement fails in an Origin condition: the member and both ends, as a contract's record shows them, and the requirement.
+    private void ReportUnmetCondition(Koto node, DiagnosticCollection? store, int index, in BindingProblem problem, OriginContractFact contract)
+    {
+        var requirement = this.compilation.SyntaxOf(this.report.Facts(index)[0].Site);
+        var (longer, shorter) = (OriginDisplay(contract.Longer, null, node: contract.LongerNode), OriginDisplay(contract.Shorter, null, node: contract.ShorterNode));
+        node.ReportIn(
+            store,
+            problem.Requirement,
+            problem.Code,
+            evidence: [$"{MemberText(node, contract.Member)} requires {Phrase(longer)} {(contract.Equality ? "==" : "outlives")} {Phrase(shorter)}, which {HirTables.Symbol(requirement)!.Name} does not state"],
+            related: [("requirement", requirement, null)],
+            condition: problem.Condition);
+    }
 
     // SPEC 23.1.2: the first part of a Callable requirement's signature that failed on its own: an unsupported form or a missing
     // name, whose record explains the requirement.

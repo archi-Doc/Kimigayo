@@ -601,7 +601,7 @@ public sealed class HirColumnsTest
             (PropertyKoto property, HirOp.Body) => [property.InitializerKoto],
             (VariableKoto variable, HirOp.Let) => [variable.InitializerKoto],
             (CodeBlockKoto block, HirOp.Block) => [Result(block.TrailingExpression)],
-            (DoKoto scoped, HirOp.Do) => [Result(scoped.Body)],
+            (BlockExpressionKoto scoped, HirOp.Do) => [Result(scoped.Body)],
             (LabeledKoto label, HirOp.Group) => [label.Target],
             (MemberAccessKoto member, HirOp.Field or HirOp.PrimitiveOp) => [member.Left],
             (BinaryKoto binary, HirOp.Group or HirOp.Borrow or HirOp.Deref or HirOp.Convert or HirOp.RuntimeTypeTest) => [binary.Left],

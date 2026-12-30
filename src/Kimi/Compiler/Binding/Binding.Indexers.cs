@@ -93,7 +93,8 @@ public sealed partial class Binding
         BoundType? key = null;
         if (core.Symbol is { Declaration: StructKoto or EnumKoto })
         {
-            conformance = this.OnlyConformanceTo(core, indexable.Declaration, out var candidates);
+            var view = scope.SelectionView; // SPEC 10.1 "Selection reads no Origin"; the synthesized call leaves it.
+            conformance = this.OnlyConformanceTo(core, indexable.Declaration, view, out var candidates);
             if (conformance is null)
             {
                 if (candidates == 0)
@@ -105,7 +106,6 @@ public sealed partial class Binding
                 // that conformance's index by the same key. An unfitted literal key could fit several and stays ambiguous.
                 this.BindNode(source.Right, scope);
                 QuerySite site = source.Right;
-                var view = scope.SelectionView; // SPEC 10.1 "Selection reads no Origin"; the synthesized call leaves it.
                 var reference = this.KeyReference(indexable, source.Right, scope);
                 var byKey = 0;
                 conformance = reference is null ? null : this.SelectConformance(core, reference, view, site, out byKey);
@@ -127,7 +127,7 @@ public sealed partial class Binding
             }
             else
             {
-                uniq = exclusive is null ? null : this.OnlyConformanceTo(core, exclusive.Declaration, out _);
+                uniq = exclusive is null ? null : this.OnlyConformanceTo(core, exclusive.Declaration, view, out _);
             }
         }
         else if (!core.IsAbstractType || !this.PremiseRefinesDeclaration(core, indexable.Declaration, scope))

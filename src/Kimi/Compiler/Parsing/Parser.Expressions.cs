@@ -346,7 +346,7 @@ public static partial class Parser
     }
 
     /// <summary>Reads an expression's head, the part its operators continue: a chain of prefix operators and <c>try</c> over its
-    /// operand, a labeled expression or a primary expression; or a block statement in an expression's position, reported, which no
+    /// operand, a labeled expression or a primary expression; or a <c>defer</c> in an expression's position, reported, which no
     /// operator continues.</summary>
     /// <param name="reader">The token reader at the expression.</param>
     /// <param name="minBindingPower">The binding power of the expression, which a <c>try</c> link checks.</param>
@@ -363,10 +363,10 @@ public static partial class Parser
         Koto operand;
         while (true)
         {
-            if (IsBlockStatementStart(ref reader, expressionPosition: true))
+            if (reader.CurrentTokenKind == TokenKind.Defer)
             {
                 reader.AddDiagnostic(DiagnosticCode.BlockStatementInExpression_Kd);
-                operand = ParseBlockStatement(ref reader);
+                operand = ParseDefer(ref reader);
                 if (link is null)
                 {
                     head = operand;
@@ -384,10 +384,10 @@ public static partial class Parser
 
 ProcessPrefix:
             var tokenKind = reader.CurrentTokenKind;
-            if (reader.HeaderRegion && (IsLabelableConstruct[(byte)tokenKind] || tokenKind == TokenKind.Func))
+            if (reader.HeaderRegion && (IsLabelableConstruct[(byte)tokenKind] || tokenKind is TokenKind.Unsafe or TokenKind.Func))
             {
-                // A body-bearing expression in a header expression (SPEC F.4.4): a LabelableConstruct or an anonymous function. A labeled
-                // one is ParseLabeledExpression's.
+                // A body-bearing expression in a header expression (SPEC F.4.4): a LabelableConstruct, an Unsafe Block or an anonymous
+                // function. A labeled one is ParseLabeledExpression's.
                 var cause = reader.Unexpected(SyntaxForm.HeaderBodyExpression);
                 if (reader.IndentedBodyFollows())
                 {

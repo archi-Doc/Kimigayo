@@ -264,7 +264,7 @@
 
   + Name="BlockStatementInExpression_Kd"
     Category="Language"
-    Message="Unsafe and Deferred Blocks are statements and cannot be used as expressions"
+    Message="A Deferred Block is a statement and cannot be used as an expression"
 
   + Name="SemicolonNotAllowed_Kd"
     Category="Language"

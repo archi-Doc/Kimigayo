@@ -2,6 +2,7 @@
 
 using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -618,6 +619,109 @@ public sealed partial class Binding
         }
 
         return Decides(this.OweResult(function, implementation.Pairs, actual.Components[1], use, comparison), comparison, ref limit) ?? limit;
+    }
+
+    // SPEC 8.6.3 (Loans that a caller is not told of): where the contract graph of an implementation (FormContract) passes Loans from one Origin to another, and that of its requirement, which is all that a caller of it
+    // has, does not, the first owes to outlive the second. Where the requirement's own graph is past a limit, so is each call of it, and nothing is asked; nor is it where the
+    // implementation's is, which no caller of the requirement needs, unless a projection in an input, which has a form at the conformance, hides what lies past the bound.
+    private void OweLoans(BoundConformancePath path, in BoundWitness witness)
+    {
+        var (requirement, function, self) = (witness.Requirement.Declaration, witness.Implementation, this.ConformanceSelf(path));
+        var contract = this.EnclosingContractSelf(this.ConstraintScope(requirement))!;
+        var asked = this.types.Premises(witness.Requirement, this.types.AsDeclared(witness.Requirement, contract, contract.Symbol!.SelfOf!.Type), null, []);
+        var runs = this.types.Premises(function, null, function, []);
+        if (asked.State != FlowState.Whole || runs.State != FlowState.Whole)
+        {
+            var hidden = asked.State == FlowState.Whole && (runs.State == FlowState.Deep || runs.Origins.IsEmpty) && path.IsVerified &&
+                Enumerable.Range(0, asked.Inputs).Any(i => Array.Exists(this.Positions(asked.Type(i)).ToArray(), x => x.Naming is { } part && !this.RequirementPart(part, path, path.Scope, self).IsAbstractType));
+            _ = hidden ? this.RecordNumbered(path.Use, BindingRequirement.Unsupported, []) : null;
+            return;
+        }
+
+        var copies = this.CopiesIn(new(path.Scope, []));
+        var (told, passed) = (this.LoansOf(asked, x => copies.Copy(this.RequirementPart(x, path, path.Scope, self))), this.LoansOf(runs, copies.Copy));
+        var places = new List<(short Asked, short Runs, bool Given, bool Left, BoundOrigin[] Named)>();
+        for (var i = 0; i <= asked.Inputs; i++)
+        {
+            var at = i < asked.Inputs ? i : ContractFlow.Result;
+            this.placePairs.Clear();
+            _ = this.PairPositions(asked.Type(at), runs.Type(at), behind: false, this.placePairs);
+            foreach (var (x, y) in this.placePairs)
+            {
+                // What stands in a projection's Type at an Origin that the projection names is beside the projection itself.
+                if (this.Positions(asked.Type(at))[x].Naming is null && asked.Nodes(at)[x] is >= 0 and var node && runs.Nodes(at)[y] is >= 0 and var there &&
+                    runs.Origins[there] is { Kind: not OriginKind.Static } origin && (origin.OwnedType is not { } part || this.types.Carries(part, function)))
+                {
+                    // What the call leaves shows in its result, and in an input past an exclusive layer. A projection in the result has what the result has at each Origin that it names; no other part of it does.
+                    places.Add((node, there, at >= 0, runs.Exit(at, y) && (at < 0 || this.Positions(runs.Type(at))[y].ExclusiveLayers > 0), at >= 0 ? [] : [.. this.NamedOrigins(asked.Origins[node].OwnedType)]));
+                }
+            }
+        }
+
+        foreach (var from in places)
+        {
+            foreach (var to in places)
+            {
+                if (from.Given && to.Left && from.Runs != to.Runs && runs.Has(passed, from.Runs, to.Runs) && !asked.Has(told, from.Asked, to.Asked) &&
+                    !Array.Exists(to.Named, x => asked.Node(x) is >= 0 and var named && asked.Has(told, from.Asked, named)))
+                {
+                    var owed = this.ContractFact(path.Use, new(ComparisonFailureKind.Loans, runs.Origins[from.Runs], runs.Origins[to.Runs], false, default), path.Use);
+                    this.RecordNumbered(path.Use, BindingRequirement.IncompatibleImplementation, [new(ProblemFactKind.Related, this.FactSite(requirement), 1), this.OriginFact(path.Use, new(null, owed))]);
+                    return;
+                }
+            }
+        }
+    }
+
+    // Whether an input of a requirement may hide what passes Loans on: by a projection that stands at an Origin of its own, or by a Type parameter of its own that a clause of it makes one. What the Type of a result
+    // alone holds the implementation's body has made, whose own relations are proven.
+    private bool HidesLoans(FunctionKoto requirement)
+    {
+        var hides = false;
+        if (this.scopes.GetValueOrDefault(requirement)?.Constraints is { HasTypeIdentity: true } clauses)
+        {
+            foreach (var fact in clauses.DirectFacts)
+            {
+                hides |= fact.Kind == ConstraintKind.TypeIdentity && (Names(fact.Subject) || Names(fact.RequiredType));
+            }
+        }
+
+        for (var i = 0; !hides && i < requirement.Parameters.Count; i++)
+        {
+            hides = Names(CallableCore(this.ParameterOf(new FnSig(requirement), i)));
+        }
+
+        return hides;
+
+        static bool Names(BoundType? type) => type is { CarriesOrigin: true, HasAbstractPart: true };
+    }
+
+    // Where a Loan at each node of a contract may stand after a call for one who does not see what runs, whatever the call decides: by the graph; by each callable of which it does not know the contract, the
+    // requirement itself among them; and from an Origin that an abstract part names, at which the call leaves something, in that part. Of a part that a caller may know to be Copy it has another one, in which nothing
+    // stands that comes to such an Origin.
+    private ulong[] LoansOf(ContractFlow flow, Predicate<BoundType> copy)
+    {
+        _ = this.types.Handed(flow);
+        var (groups, linked) = (new List<ulong>(flow.StatedUnseen.ToArray()), flow.Closed(flow.Links ?? flow.Rows, flow.StatedUnseen));
+        flow.AddItself(groups, (from, to) => flow.Has(linked, from, to));
+        for (var i = 0; i < flow.Inputs; i++)
+        {
+            for (var at = 0; at < flow.Nodes(i).Length; at++)
+            {
+                if (this.Positions(flow.Type(i))[at].Naming is { } part && flow.Nodes(i)[at] is >= 0 and var named)
+                {
+                    var (into, copied) = (flow.Node(this.OwnedOrigin(part)!), copy(part));
+                    for (var start = 0; copied && start < groups.Count; start += flow.GroupWords)
+                    {
+                        groups[start + (named >> 6)] &= (groups[start + (2 * flow.Words) + (into >> 6)] & (1UL << into)) != 0 ? ~(1UL << named) : ulong.MaxValue;
+                    }
+
+                    groups.AddRange(!copied && flow.Exit(i, at) ? flow.GroupOf([named], [], [(short)into]) : []);
+                }
+            }
+        }
+
+        return flow.Closed(flow.Rows, groups.ToArray());
     }
 
     // RR-1 c2 design 1.2, 2.3: a root comparison after its solve (ContractFits, CompareCallableContracts): the walk's Function arm fits the

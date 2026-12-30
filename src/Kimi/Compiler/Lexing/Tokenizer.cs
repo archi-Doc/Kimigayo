@@ -1299,9 +1299,7 @@ EndOfFile:
                     break;
                 }
 
-                if (kind is TokenKind.If or TokenKind.Else or TokenKind.Match or TokenKind.Switch or TokenKind.For or TokenKind.While or TokenKind.Loop or TokenKind.Do or TokenKind.Func or TokenKind.Defer ||
-                    (kind == TokenKind.Identifier &&
-                    this.sourceText.Slice(this.tokens[i].Span.Start, this.tokens[i].Span.Length).SequenceEqual(Constants.UnsafeKeyword)))
+                if (kind is TokenKind.If or TokenKind.Else or TokenKind.Match or TokenKind.Switch or TokenKind.For or TokenKind.While or TokenKind.Loop or TokenKind.Do or TokenKind.Func or TokenKind.Defer or TokenKind.Unsafe)
                 {
                     body = true;
                     break;
@@ -1388,13 +1386,7 @@ EndOfFile:
                 return false;
             }
 
-            if (kind == TokenKind.Identifier &&
-                this.sourceText.Slice(this.tokens[i].Span.Start, this.tokens[i].Span.Length).SequenceEqual(Constants.UnsafeKeyword))
-            {
-                return true;
-            }
-
-            if (kind is TokenKind.Match or TokenKind.Switch or TokenKind.If or TokenKind.Else or TokenKind.For or TokenKind.While or TokenKind.Loop or TokenKind.Func or TokenKind.Do or TokenKind.Defer or TokenKind.Require)
+            if (kind is TokenKind.Match or TokenKind.Switch or TokenKind.If or TokenKind.Else or TokenKind.For or TokenKind.While or TokenKind.Loop or TokenKind.Func or TokenKind.Do or TokenKind.Defer or TokenKind.Unsafe or TokenKind.Require)
             {
                 return true;
             }

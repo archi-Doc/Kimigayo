@@ -363,7 +363,7 @@ public static partial class Parser
 
             inspectHeader = false;
             var tokenKind = reader.CurrentTokenKind;
-            if (modifiers && tokenKind == TokenKind.Identifier)
+            if (modifiers && tokenKind is TokenKind.Identifier or TokenKind.Unsafe)
             {
                 var flag = ModifierWord(reader.GetSpan(reader.CurrentToken));
                 if (flag != ModifierKind.NoModifier)
@@ -573,8 +573,8 @@ public static partial class Parser
         reader.Advance();
     }
 
-    /// <summary>Gets the modifier a word writes on a modifier header (SPEC F.3.3), the one table of these words, which are ordinary Names
-    /// on any other line; <c>abstract</c>, which is unavailable, writes none (<see cref="ScanHeaderModifiers"/>).</summary>
+    /// <summary>Gets the modifier a word writes on a modifier header (SPEC F.3.3), the one table of these words; all but the reserved
+    /// <c>unsafe</c> are ordinary Names on any other line; <c>abstract</c>, which is unavailable, writes none (<see cref="ScanHeaderModifiers"/>).</summary>
     /// <param name="word">The word.</param>
     /// <returns>The modifier, or <see cref="ModifierKind.NoModifier"/>.</returns>
     private static ModifierKind ModifierWord(ReadOnlySpan<char> word) => word switch
@@ -588,7 +588,8 @@ public static partial class Parser
 
     /// <summary>Scans a header line for modifier words before its introducer (SPEC F.3.3): a word among <c>unsafe</c>, <c>virtual</c>,
     /// <c>override</c>, <c>abstract</c> and <c>open</c> is a modifier only when access words, <c>static</c> and such words alone follow
-    /// it on the same line before an introducer; elsewhere these spellings are ordinary Names, in calls and declaration Names too. The
+    /// it on the same line before an introducer; elsewhere <c>unsafe</c> starts an expression (SPEC F.10.2) and the others are ordinary
+    /// Names, in calls and declaration Names too. The
     /// reader is not advanced unless the header is reported.</summary>
     /// <param name="reader">The token reader at the start of the header.</param>
     /// <param name="introducer">The introducers the header admits: a declaration's or an accessor's.</param>
@@ -607,7 +608,7 @@ public static partial class Parser
             }
 
             previousEnd = token.Span.End;
-            if (token.Kind == TokenKind.Identifier)
+            if (token.Kind is TokenKind.Identifier or TokenKind.Unsafe)
             {
                 var text = reader.GetSpan(token);
                 if (text is "abstract")
