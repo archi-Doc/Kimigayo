@@ -168,7 +168,8 @@ public sealed partial class Binding
             if (Form(type) is var form && !ReferenceEquals(form, type))
             {
                 forms.Identities.Add((type, form));
-                Bind(Image(type), Image(form));
+                var (from, to) = form.Kind == BoundTypeKind.Parameter ? (form, type) : (type, form); // A Type parameter reads as the Type that it is one with, also an abstract one.
+                Bind(Image(from), Image(to));
             }
         }
 

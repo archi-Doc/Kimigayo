@@ -113,8 +113,8 @@ internal sealed partial class TyCtxt
                 foreach (var origin in places.Chosen)
                 {
                     var (above, into) = this.ChosenAt(flow, callable, origin, view);
-                    flow.AddUnseen(places, above, into);
-                    places.Takers.Add((above, into)); // The requirement's own ones take what its clauses give too (ContractRow.AddClauses).
+                    flow.AddUnseen(places, places.Nodes, above, into);
+                    places.Takers.Add((places.Nodes, above, into)); // The requirement's own ones take what its clauses give too (ContractRow.AddClauses).
                 }
             }
         }

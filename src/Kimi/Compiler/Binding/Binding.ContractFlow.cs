@@ -60,7 +60,7 @@ internal readonly record struct StoredMeet(short Node, short[] Slots);
 /// <param name="Nodes">The contract's nodes that its signature names.</param>
 /// <param name="Takers">Where it may leave a Loan: what comes to the meet of the first nodes comes to the others; with none of the first, all of it does.</param>
 /// <param name="Chosen">The Origins that its signature chooses per call and at which it may leave one.</param>
-internal readonly record struct CallableFlow(short[] Nodes, List<(short[] Above, short[] Into)> Takers, List<BoundOrigin> Chosen);
+internal readonly record struct CallableFlow(short[] Nodes, List<(short[] From, short[] Above, short[] Into)> Takers, List<BoundOrigin> Chosen);
 
 // Owns stage 1 of a call's graph (ContractFlow; SPEC 15.6.4; PLAN G3008): which Origins of a contract outlive which by its declarations alone.
 // Input: a contract instantiated by a numbered Subst (TyCtxt.Premises): its inputs and its result in one view, with the callee whose
@@ -152,7 +152,7 @@ public sealed partial class Binding
             var asked = StatesClauses(handed[i].Member) || (callables[i].Chosen.Count > 0 && this.types.HandsFunctions(handed[i].Member)); // Its own contract tells what it leaves at what it chooses.
             if (callables[i].Nodes.Length >= 2 && handed[i].Row == HandedRow.Erased && (own || !asked || Callee(handed[i])))
             {
-                callables[i].Takers.ForEach(taker => flow.AddUnseen(callables[i], taker.Above, taker.Into));
+                callables[i].Takers.ForEach(taker => flow.AddUnseen(callables[i], taker.From, taker.Above, taker.Into));
                 unseen.Add((handed[i], callables[i]));
             }
             else if (callables[i].Nodes.Length >= 2)
@@ -1053,7 +1053,8 @@ public sealed partial class Binding
     // Origin that a call chooses.
     private CallableFlow CallableNodes(HandedCallable callable, Func<BoundOrigin, bool, short> node, int shown, List<StoredMeet> meets, List<BoundOrigin> clauses, TyCtxt.CopyFacts copies)
     {
-        var (nodes, takers, chosen, past) = (new List<short>(), new List<(short[] Above, short[] Into)>(), new List<BoundOrigin>(), false);
+        var (nodes, takers, chosen, past) = (new List<short>(), new List<(bool Result, short[] Above, short[] Into)>(), new List<BoundOrigin>(), false);
+        var given = new List<short>(); // SPEC 15.6.4: what a call of it leads to its result stands in an input, or at what is called through the signature.
         var keeps = callable.Instance is not { Kind: BoundTypeKind.Function };
         var functions = this.types.HandedCallables(callable.Signature, out _);
         for (var f = 0; f < functions.Length; f++)
@@ -1091,6 +1092,11 @@ public sealed partial class Binding
                         nodes.Add(at);
                     }
 
+                    if (at >= 0 && (inner || i < inputs.Length) && !given.Contains(at))
+                    {
+                        given.Add(at);
+                    }
+
                     if (at >= 0 && taken && !ends.Contains(at))
                     {
                         ends.Add(at);
@@ -1099,13 +1105,14 @@ public sealed partial class Binding
 
                 this.AddStoredMeets(type, Stated, meets);
                 var stored = meets[first..];
-                takers.AddRange(ends.Select(static x => (new[] { x }, new[] { x })));
+                var result = !inner && i == inputs.Length;
+                takers.AddRange(ends.Select(x => (result, new[] { x }, new[] { x })));
                 for (var end = 0; end < ends.Count; end++)
                 {
                     ends.AddRange(stored.Where(x => x.Slots.Contains(ends[end])).Select(static x => x.Node).Except(ends).ToArray());
                 }
 
-                takers.AddRange(stored.Where(x => Array.Exists(x.Slots, ends.Contains)).Select(static x => (x.Slots, new[] { x.Node })));
+                takers.AddRange(stored.Where(x => Array.Exists(x.Slots, ends.Contains)).Select(x => (result, x.Slots, new[] { x.Node })));
             }
 
             short Stated(BoundOrigin origin) => Chosen(origin, callable.Binder, function.Binder) ? (short)-1 : Shown(origin, function.Binder);
@@ -1113,15 +1120,19 @@ public sealed partial class Binding
 
         foreach (var origin in clauses)
         {
-            if (!this.Quantifies(callable, origin) && !Chosen(origin, callable.Binder, null) && Shown(origin, null) is var at && !nodes.Contains(at))
+            if (!this.Quantifies(callable, origin) && !Chosen(origin, callable.Binder, null) && Shown(origin, null) is var at)
             {
-                nodes.Add(at);
-                takers.Add(([at], [at]));
+                given.Add(at);
+                if (!nodes.Contains(at))
+                {
+                    nodes.Add(at);
+                    takers.Add((false, [at], [at]));
+                }
             }
         }
 
-        takers.AddRange(past ? [([], [.. nodes])] : []);
-        return new([.. nodes], takers, chosen);
+        takers.AddRange(past ? [(false, [], [.. nodes])] : []);
+        return new([.. nodes], takers.ConvertAll(x => ((short[])[.. x.Result ? given : nodes], x.Above, x.Into)), chosen);
 
         short Shown(BoundOrigin origin, Koto? inner)
             => node(origin, false) is >= 0 and var own && own < shown ? own : node(this.ChoiceOf(origin, callable.Binder, inner), true);
@@ -1763,13 +1774,14 @@ internal sealed class ContractFlow
 
     /// <summary>Adds what a callable may do by one of its takers (<see cref="StatedUnseen"/>), the requirement itself left out (<see cref="Itself"/>).</summary>
     /// <param name="callable">The callable.</param>
+    /// <param name="from">The nodes that lead.</param>
     /// <param name="above">The nodes to whose meet a Loan must come.</param>
     /// <param name="into">The nodes that it comes to then.</param>
-    internal void AddUnseen(in CallableFlow callable, ReadOnlySpan<short> above, ReadOnlySpan<short> into)
+    internal void AddUnseen(in CallableFlow callable, ReadOnlySpan<short> from, ReadOnlySpan<short> above, ReadOnlySpan<short> into)
     {
         if (!ReferenceEquals(callable.Takers, this.Itself?.Takers))
         {
-            this.AddUnseen(callable.Nodes, above, into);
+            this.AddUnseen(from, above, into);
         }
     }
 

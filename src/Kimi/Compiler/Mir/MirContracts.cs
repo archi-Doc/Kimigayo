@@ -587,7 +587,7 @@ internal sealed class ContractRow
         if (this.Premises.Itself is { } own)
         {
             var nodes = own.Nodes.Union(this.Premises.ClausePlaces.Where(x => this.Gives(x)).Select(static x => x.Node)).ToArray();
-            foreach (var (above, into) in own.Takers.Concat(this.Premises.ClausePlaces.Where(x => this.Takes(x)).Select(static x => (new[] { x.Node }, new[] { x.Through }))).ToArray())
+            foreach (var (_, above, into) in own.Takers.Concat(this.Premises.ClausePlaces.Where(x => this.Takes(x)).Select(static x => (Array.Empty<short>(), new[] { x.Node }, new[] { x.Through }))).ToArray())
             {
                 changed |= ContractFlow.AddGroup(this.unseen, this.Premises.GroupOf(nodes, above, into));
             }
