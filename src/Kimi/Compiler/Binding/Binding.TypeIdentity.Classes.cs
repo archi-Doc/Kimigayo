@@ -55,7 +55,7 @@ public sealed partial class Binding
         private readonly Dictionary<int, int> families = new(); // R7-C3 R1: Close's family entries, FamilyKey -> first family node (chained by familyNext)
         private readonly List<int> familyNext = new();
         private readonly Dictionary<int, BoundType?> familyMembers = new(); // per class root: FamilyMember's answer
-        private readonly Dictionary<BoundType, int> deep = new(ReferenceEqualityComparer.Instance); // the deep patterns (IsDeep) by the form of each prefix (FileDeep): its first of deepLinks
+        private readonly Dictionary<(int Chain, int Class), int> deep = new(); // the deep patterns (IsDeep) by the key of each prefix (FileDeep, DeepKey): its first of deepLinks
         private readonly List<(int Pattern, BoundType Prefix, int Next)> deepLinks = new();
         private readonly Dictionary<BoundType, BoundType> applied = new(ReferenceEqualityComparer.Instance); // Applied's answers
         private readonly List<BoundType> readOn = new(); // the forms that Applied is reading on from, one range a reading, as they nest; reused
@@ -444,6 +444,29 @@ public sealed partial class Binding
             return same && rests is null;
         }
 
+        // Whether two Types are one by the classes as they stand, whatever their states (Same asks for a proof): one class, or one head whose parts are so in turn
+        // (SPEC 8.2.3), for a Type that is no node has none. An open table's too. Each pair of parts once.
+        internal bool OneClass(BoundType x, BoundType y, HashSet<(BoundType X, BoundType Y)>? met = null)
+        {
+            (x, y) = (this.Target(x), this.Target(y));
+            var one = ReferenceEquals(x, y) || (this.ComponentClass(x) is >= 0 and var root && root == this.ComponentClass(y));
+            if (one || x.Components.Count == 0 || !this.SameHead(x, y) || !this.SameOrigins(x, y))
+            {
+                return one;
+            }
+
+            for (var i = 0; i < x.Components.Count; i++)
+            {
+                var part = (x.Components[i], y.Components[i]);
+                if (!ReferenceEquals(part.Item1, part.Item2) && (met ??= new()).Add(part) && !this.OneClass(part.Item1, part.Item2, met))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
         // SPEC 15.3.5, Virtual slots (PLAN G3474): whether two Types of one structure (SPEC 3.8's, which their reader compares) are one where any
         // two Origins that no Function Type quantifies count as one (freeAside): every pair of their parts meets, as in Same, but by its own parts
         // alone: a class relates no per-call Origin. A quantified Origin that differs in some Semantics cases alone is not shown to agree.
@@ -603,6 +626,7 @@ public sealed partial class Binding
 
             if (!this.applied.TryGetValue(type, out var answer))
             {
+                this.applied[type] = type; // what a part's class reads where it comes to this Type again (OneClass)
                 var start = this.readOn.Count;
                 for (answer = type; this.readOn.IndexOf(answer, start) < 0 && this.FamilyForm(answer) is var form && !this.LeadsBack(form, answer); answer = form)
                 {
@@ -866,26 +890,41 @@ public sealed partial class Binding
         private BoundType? AtPrefix(BoundType member, BoundType prefix, BoundType type)
         {
             var start = binding.familyParameters.Count;
-            var at = binding.AppliesFamily(prefix, type) ? binding.SubstituteStoredOrigins(member, type.Symbol!.Declaration, [], binding.FamilyImages(start)) : null;
+            var application = binding.ApplicationOf(prefix, type);
+            var at = application is null ? null : binding.SubstituteStoredOrigins(member, type.Symbol!.Declaration, [], binding.FamilyImages(start));
             binding.LeaveFamily(start);
-            return at;
+            return application is not null && this.OneClass(application, type) ? at : null;
         }
 
         // A pattern with a family link below its outermost one (`T.X{o}.Item`): no FamilyKey names its applications, their forms do (FileDeep).
         private bool IsDeep(BoundType type) => type.Kind == BoundTypeKind.AssociatedProjection && binding.IsFamilyPattern(type.Components[0]);
 
-        private int DeepLink(BoundType type) => this.deep.Count == 0 ? -1 : this.deep.GetValueOrDefault(binding.types.Erase(type), -1);
+        private int DeepLink(BoundType type) => this.deep.Count == 0 ? -1 : this.deep.GetValueOrDefault(this.DeepKey(type), -1);
 
-        // Files a deep pattern under its form and under that of each prefix that is a family's application (TyCtxt.Erase: every application has it).
+        // What a pattern and its applications share: the projections down to the first family (a link with Origin arguments), and the class of the Type before it,
+        // whatever its name (SPEC 8.2.3). AtPrefix confirms the pattern. It is SubjectKey's question while the table is open, when no class has its key yet.
+        private (int Chain, int Class) DeepKey(BoundType type)
+        {
+            var (chain, key) = (0, (0, -1));
+            for (; type.Kind == BoundTypeKind.AssociatedProjection; type = type.Components[0])
+            {
+                chain = HashCode.Combine(chain, type.Symbol);
+                key = type.OriginArguments.Count != 0 ? (chain, this.ComponentClass(type.Components[0])) : key;
+            }
+
+            return key;
+        }
+
+        // Files a deep pattern under its own key and under that of each prefix that is a family's application.
         private void FileDeep(int pattern)
         {
             for (var prefix = this.types[pattern]; prefix.Kind == BoundTypeKind.AssociatedProjection; prefix = prefix.Components[0])
             {
                 if (ReferenceEquals(prefix, this.types[pattern]) || binding.IsFamily(prefix))
                 {
-                    var form = binding.types.Erase(prefix);
-                    this.deepLinks.Add((pattern, prefix, this.deep.GetValueOrDefault(form, -1)));
-                    this.deep[form] = this.deepLinks.Count - 1;
+                    var key = this.DeepKey(prefix);
+                    this.deepLinks.Add((pattern, prefix, this.deep.GetValueOrDefault(key, -1)));
+                    this.deep[key] = this.deepLinks.Count - 1;
                 }
             }
         }
@@ -1711,13 +1750,10 @@ public sealed partial class Binding
         // component (MarkCycles), so `T is Option<U>` with `U is Option<T>` is one `cyclic` error over its two classes.
         private int Group(int root) => this.cycle[this.component[root]] != 0 ? this.component[root] : root;
 
-        private bool Congruent(BoundType x, BoundType y)
-        {
-            if (!this.SameFamily(x, y))
-            {
-                return false;
-            }
+        private bool Congruent(BoundType x, BoundType y) => this.SameFamily(x, y) && this.SameOrigins(x, y);
 
+        private bool SameOrigins(BoundType x, BoundType y)
+        {
             var (left, right) = (binding.PartsOf(x).Origins, binding.PartsOf(y).Origins);
             for (var i = 0; i < left.Count; i++)
             {
@@ -1730,12 +1766,14 @@ public sealed partial class Binding
             return true;
         }
 
+        private bool SameHead(BoundType x, BoundType y)
+            => x.Kind == y.Kind && ReferenceEquals(x.Symbol, y.Symbol) && x.Components.Count == y.Components.Count && ReferenceEquals(OriginKey(x.Origin, this.scope!), OriginKey(y.Origin, this.scope!)) &&
+                LengthsAgree(x, y) == ConstraintProof.Proven && x.Semantics == y.Semantics && binding.types.SameContext(x, y) && x.OriginArguments.Count == y.OriginArguments.Count;
+
         // Congruent but for the Origin arguments' references (their number agrees): one family's applications (R7-C3 R1, FamilyKey).
         private bool SameFamily(BoundType x, BoundType y)
         {
-            if (x.Kind != y.Kind || !ReferenceEquals(x.Symbol, y.Symbol) || x.Components.Count != y.Components.Count || !ReferenceEquals(OriginKey(x.Origin, this.scope!), OriginKey(y.Origin, this.scope!)) ||
-                LengthsAgree(x, y) != ConstraintProof.Proven || x.Semantics != y.Semantics ||
-                !binding.types.SameContext(x, y) || x.OriginArguments.Count != y.OriginArguments.Count)
+            if (!this.SameHead(x, y))
             {
                 return false;
             }

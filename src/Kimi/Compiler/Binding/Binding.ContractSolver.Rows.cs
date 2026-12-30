@@ -361,12 +361,12 @@ public sealed partial class Binding
             {
                 if (RowAtom(fact) is { Subject: { } subject })
                 {
-                    index.Add(scope, fact, fact, subject, this);
+                    index.Add(scope, fact, fact, this.SubjectKey(subject), this);
                     this.ClosureIndexWork++;
                 }
                 else if (fact is { Kind: ConstraintKind.TypeIdentity or ConstraintKind.Semantics, Subject: not null })
                 {
-                    index.Add(scope, fact, fact, fact.Subject, this);
+                    index.Add(scope, fact, fact, this.SubjectKey(fact.Subject), this);
                     this.ClosureIndexWork++;
                 }
             }
@@ -375,7 +375,7 @@ public sealed partial class Binding
         this.IndexClassKeys(index, view);
     }
 
-    // The view's facts with a row atom (RowAtom) whose subject's class key in the open table (enumerateClasses) is another Type, filed
+    // The view's facts with a row atom (RowAtom) whose subject has another key by the open table's classes (enumerateClasses; SubjectKey), filed
     // also under that key. R7-C2c2 c2-1 meets R7-C2e2-2 here: the class-key copy is the row kinds' alone (c2-3b: a leaf kind's fact
     // too). The other rows keep written subjects, so the validators, which pair facts by bucket, never meet a fact of another written
     // subject.
@@ -395,9 +395,9 @@ public sealed partial class Binding
 
             foreach (var fact in environment.Facts)
             {
-                if (RowAtom(fact) is { Subject: { } subject } && this.ClassKey(subject, classes) is var at && !ReferenceEquals(at, subject))
+                if (RowAtom(fact) is { Subject: { } subject } && this.SubjectKey(subject, classes) is var key && key != this.SubjectKey(subject))
                 {
-                    index.Add(scope, fact, fact, at, this);
+                    index.Add(scope, fact, fact, key, this);
                     this.ClosureIndexWork++;
                 }
             }
@@ -491,7 +491,7 @@ public sealed partial class Binding
         for (var i = start; i < this.enumerateNormalized.Count; i++)
         {
             var (scope, raw, fact, subject) = this.enumerateNormalized[i];
-            index.Add(scope, raw, fact, subject, this);
+            index.Add(scope, raw, fact, this.SubjectKey(subject), this);
         }
 
         this.ClosureIndexWork += this.enumerateNormalized.Count - start;
@@ -526,7 +526,7 @@ public sealed partial class Binding
         // Whether a fact is filed under a family's pattern (Binding.IsFamilyPattern), which each application of it may state.
         internal bool Patterns { get; private set; }
 
-        internal Dictionary<(BindingScope Scope, ConstraintKind Kind, BindingSymbol? Symbol, BoundType Type), List<(BoundConstraint Raw, BoundConstraint Fact)>> Buckets { get; }
+        internal Dictionary<(BindingScope Scope, ConstraintKind Kind, int Chain, BoundType Type), List<(BoundConstraint Raw, BoundConstraint Fact)>> Buckets { get; }
             = new();
 
         // The kept rows (the class header's Kept rows) by the subject that asked.
@@ -566,18 +566,16 @@ public sealed partial class Binding
             this.Rows[subject] = new(copy, limit, sited);
         }
 
-        // One fact of an environment of the view in its own kind's bucket under the subject key of `at` (a projection's declaration
-        // and receiver, else the Type; its filing atom's subject, FilingAtom, or its class key): `raw` as the environment holds it (its
-        // availability), `fact` as the index reads it. A fact with a row atom (RowAtom) is in its kind's row, a negated atom in the
+        // One fact of an environment of the view in its own kind's bucket under `own`, the key of its filing atom's subject (FilingAtom;
+        // SubjectKey, as written or by the classes): `raw` as the environment holds it (its availability), `fact` as the index reads it. A fact with a row atom (RowAtom) is in its kind's row, a negated atom in the
         // Not row (R7-C2c2 c2-5b2), and a row kind's bucket keeps one order whatever the premises' (the class header's Invariants:
-        // a row's Source): a fact whose filing atom's subject has the bucket's key before one under its class key or its reading's
+        // a row's Source): a fact whose filing atom's subject has the bucket's key before one under its classes' key or its reading's
         // subject, then Binding.TypeIdentity's Order of the atoms' subjects; equal subjects keep their arrival. Another kind's bucket
         // keeps its environment's order, which its readers' pairs read (ValidateAssociatedOverlapAgreement: each identity with those
         // before it).
-        internal void Add(BindingScope scope, BoundConstraint raw, BoundConstraint fact, BoundType at, Binding binding)
+        internal void Add(BindingScope scope, BoundConstraint raw, BoundConstraint fact, (int Chain, BoundType Type) own, Binding binding)
         {
-            var own = SubjectKey(at, binding.types);
-            var key = (scope, fact.Kind, own.Symbol, own.Type);
+            var key = (scope, fact.Kind, own.Chain, own.Type);
             if (!this.Buckets.TryGetValue(key, out var list))
             {
                 if (this.used == this.lists.Count)
@@ -606,11 +604,11 @@ public sealed partial class Binding
 
             list.Insert(position, (raw, fact));
             this.Readings |= !ReferenceEquals(raw, fact);
-            this.Patterns |= binding.IsFamilyPattern(at);
+            this.Patterns |= binding.IsFamilyPattern(FilingAtom(fact).Subject);
 
             bool Before(BoundType subject, BoundType other) => Own(subject) != Own(other) ? Own(subject) : Order(subject, other) < 0;
 
-            bool Own(BoundType subject) => SubjectKey(subject, binding.types) == own;
+            bool Own(BoundType subject) => binding.SubjectKey(subject) == own;
         }
 
         // The atom whose subject a fact is filed under, Add's order's own subject: its row atom (RowAtom), else the

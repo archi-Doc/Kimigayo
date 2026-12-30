@@ -23,7 +23,7 @@ public sealed partial class Binding
             return 0;
         }
 
-        var c = Depth(x).CompareTo(Depth(y));
+        var c = ProjectionDepth(x).CompareTo(ProjectionDepth(y));
         c = c != 0 ? c : ((int)x.Kind).CompareTo((int)y.Kind);
         c = c != 0 ? c : SymbolOrder(x.Symbol, y.Symbol);
         c = c != 0 ? c : ((int)x.Semantics).CompareTo((int)y.Semantics);
@@ -43,14 +43,16 @@ public sealed partial class Binding
         c = c != 0 ? c : x.Length.CompareTo(y.Length);
         return c != 0 ? c : string.CompareOrdinal(x.Name, y.Name);
 
-        static int Depth(BoundType type) => type.Kind switch
-        {
-            BoundTypeKind.AssociatedProjection => 1 + Depth(type.Components[0]),
-            BoundTypeKind.RestedProjection => Depth(type.Components[0]), // ranks where its projection ranks (O-690 (a))
-            _ => 0,
-        };
         static int OriginOrder(BoundOrigin? a, BoundOrigin? b) => a is null || b is null ? (b is null).CompareTo(a is null) : CompareOrigins(a, b);
     }
+
+    // How many projections stand on a Type's first subject.
+    private static int ProjectionDepth(BoundType type) => type.Kind switch
+    {
+        BoundTypeKind.AssociatedProjection => 1 + ProjectionDepth(type.Components[0]),
+        BoundTypeKind.RestedProjection => ProjectionDepth(type.Components[0]), // ranks where its projection ranks (O-690 (a))
+        _ => 0,
+    };
 
     private static int SymbolOrder(BindingSymbol? a, BindingSymbol? b)
     {

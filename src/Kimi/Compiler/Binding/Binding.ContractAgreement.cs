@@ -327,7 +327,7 @@ public sealed partial class Binding
                     foreach (var p in x.Facts)
                     {
                         if (p is not { Kind: ConstraintKind.TypeIdentity or ConstraintKind.Semantics, Subject: { } subject } ||
-                            (index ??= this.BeginClosureRead(b)).Buckets.GetValueOrDefault((right, p.Kind, SubjectKey(subject, this.types).Symbol, SubjectKey(subject, this.types).Type)) is not { } bucket)
+                            (index ??= this.BeginClosureRead(b)).Buckets.GetValueOrDefault((right, p.Kind, this.SubjectKey(subject).Chain, this.SubjectKey(subject).Type)) is not { } bucket)
                         {
                             continue;
                         }
@@ -626,7 +626,7 @@ public sealed partial class Binding
 
         // SPEC 8.9.2, 8.2.3: the pairs are the scope's available identities of one projection that the declaration obtains directly (Obtains; one
         // farther away is judged in its class), each with those before it: a bucket of
-        // Closure(view)'s TypeIdentity row of this scope (its key is the projection's declaration and the form of its receiver). The judgment below
+        // Closure(view)'s TypeIdentity row of this scope (SubjectKey: its projections and its first subject). The judgment below
         // proves, and nothing proves while an entry is read (ContractSolver's Readers), so the pairs are taken first.
         this.associatedOverlapPairs.Clear();
         ViewIndex? index = null;
@@ -636,7 +636,7 @@ public sealed partial class Binding
             {
                 if (a is not { Kind: ConstraintKind.TypeIdentity, Subject: { Kind: BoundTypeKind.AssociatedProjection } x, RequiredType: not null } ||
                     !environment.Obtains(a) || !this.AvailableConstraintFact(environment, a, out _) ||
-                    (index ??= this.BeginClosureRead(scope)).Buckets.GetValueOrDefault((scope, ConstraintKind.TypeIdentity, SubjectKey(x, this.types).Symbol, SubjectKey(x, this.types).Type)) is not { } bucket)
+                    (index ??= this.BeginClosureRead(scope)).Buckets.GetValueOrDefault((scope, ConstraintKind.TypeIdentity, this.SubjectKey(x).Chain, this.SubjectKey(x).Type)) is not { } bucket)
                 {
                     continue;
                 }

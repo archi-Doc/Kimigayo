@@ -145,7 +145,8 @@ public sealed partial class Binding
     }
 
     // SPEC 8.5.3, 8.3.2, the one match of a fact with a Type: `fact` as it states `type`, or null where it does not. It states its own subject, a
-    // negation its atom's, and one of a family's pattern each application of the pattern, where it is read whole at the Origins there.
+    // negation its atom's, and one of a family's pattern each application of the pattern, where it is read whole at the Origins there; in a look-up each Type
+    // of the application's class (SPEC 8.2.3; SameClass), such as one whose Contract argument an identity gives another name.
     private BoundConstraint? FactAt(BoundConstraint fact, BoundType type)
     {
         var pattern = fact.Kind == ConstraintKind.Not ? fact.Left!.Subject : fact.Subject;
@@ -155,14 +156,15 @@ public sealed partial class Binding
         }
 
         var start = this.familyParameters.Count;
-        var stated = this.AppliesFamily(pattern!, type) ? this.ConstraintAt(fact, type.Symbol!.Declaration, [], this.FamilyImages(start)) : null;
+        var application = this.ApplicationOf(pattern!, type);
+        var stated = application is null ? null : this.ConstraintAt(fact, type.Symbol!.Declaration, [], this.FamilyImages(start));
         this.LeaveFamily(start);
-        return stated;
+        return application is not null && this.SameClass(application, type) ? stated : null;
     }
 
-    // Whether `type` is an application of `pattern`: the parameters of its family links and the Origins that stand there in `type` are appended to
-    // familyParameters and familyOrigins, which the caller leaves (LeaveFamily).
-    private bool AppliesFamily(BoundType pattern, BoundType type)
+    // `pattern` at the Origins that stand in `type`, null where a family link of it has none there: the parameters of the pattern's family links and the
+    // Origins there are appended to familyParameters and familyOrigins, which the caller leaves (LeaveFamily). Whether it is `type` the classes say.
+    private BoundType? ApplicationOf(BoundType pattern, BoundType type)
     {
         var start = this.familyParameters.Count;
         var (link, at) = (pattern, type);
@@ -175,7 +177,7 @@ public sealed partial class Binding
             }
         }
 
-        return ReferenceEquals(link, at) && ReferenceEquals(this.SubstituteStoredOrigins(pattern, pattern.Symbol!.Declaration, [], this.FamilyImages(start)), type);
+        return !this.IsFamilyPattern(link) ? this.SubstituteStoredOrigins(pattern, pattern.Symbol!.Declaration, [], this.FamilyImages(start)) : null;
     }
 
     private PerCallImages FamilyImages(int start)

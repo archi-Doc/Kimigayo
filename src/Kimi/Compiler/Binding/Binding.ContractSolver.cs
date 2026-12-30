@@ -244,11 +244,26 @@ public sealed partial class Binding
         return scope.ViewSerial;
     }
 
-    // The one key that a fact is filed under by its subject and asked for: a projection's declaration and the form of its receiver, whatever Origins
-    // stand in it, so a family's pattern and its applications meet (SPEC 8.5.3); any other Type itself. Who reads under a key confirms the fact
-    // (FactAt, SameClass; the readers of a pair of facts by their subjects).
-    private static (BindingSymbol? Symbol, BoundType Type) SubjectKey(BoundType type, TyCtxt types)
-        => type.Kind == BoundTypeKind.AssociatedProjection ? (type.Symbol, types.Erase(type.Components[0])) : (null, type);
+    // The one key that a fact is filed under by its subject and asked for: a projection's chain, the associated Types from the last to the first, with the
+    // form of its first subject; any other Type itself; with `classes`, the Type as its class's key, and so what each projection stands on, where that key is
+    // no more projections long: a class may name a constructed Type by a projection of itself (`W<T>.(C).E is W<T>`), and no way down leads through that. It
+    // holds no Contract argument and no Origin of a projection, so a projection meets itself by another name of an argument (SPEC 8.2.3) and a family's
+    // pattern its applications (8.5.3): too wide, never too narrow. Who reads under a key confirms the fact (FactAt, SameClass; the readers of a pair of
+    // facts by their subjects).
+    private (int Chain, BoundType Type) SubjectKey(BoundType type, IdentityClasses? classes = null)
+    {
+        var (chain, at) = (0, classes is null ? type : this.ClassKey(type, classes));
+        while (at.Kind == BoundTypeKind.AssociatedProjection)
+        {
+            (chain, at) = (HashCode.Combine(chain, at.Symbol), at.Components[0]);
+            if (classes is not null && this.ClassKey(at, classes) is var named && ProjectionDepth(named) <= ProjectionDepth(at))
+            {
+                at = named;
+            }
+        }
+
+        return (chain, chain == 0 ? at : this.types.Erase(at));
+    }
 
     // O28 (PLAN G949 S1-1, E7): every scope of the pass's modules, with its view for selection, which this step forms where no selection has
     // (a program's asks any declaration's, DeclarationProves; PLAN G3970), and the scopes of the pass view's base paths (a path's, its head's,
@@ -539,14 +554,13 @@ public sealed partial class Binding
     // states it (FactAt), as written or as the view reads it, or whose atom's subject is of its class. A nested demand reads the written facts and their keys
     // alone (the leaf rule), so an entry that an outermost request prepared serves it too. Each is a row with its Source: a Contract fact its Contract's,
     // a fact of another row kind (RowKinds: a leaf kind's, a negation's) a leaf row.
-    private void AddFactRows(BoundType subject, EvidenceView view, ViewIndex index)
+    private void AddFactRows(BoundType subject, (int Chain, BoundType Type) key, EvidenceView view, ViewIndex index)
     {
         if (IsContractSelf(subject) && subject.Symbol!.SelfOf is { } self)
         {
             this.AddPremiseRow(new(self, this.WalkAvailable(this.AvailableContractPremise(self, self, out var selfRead), selfRead)));
         }
 
-        var key = SubjectKey(subject, this.types);
         for (var current = view.Premises; current is not null; current = current.Parent)
         {
             if (current.Constraints is not { } environment)
@@ -556,7 +570,7 @@ public sealed partial class Binding
 
             foreach (var kind in RowKinds)
             {
-                foreach (var (raw, fact) in CollectionsMarshal.AsSpan(index.Buckets.GetValueOrDefault((current, kind, key.Symbol, key.Type))))
+                foreach (var (raw, fact) in CollectionsMarshal.AsSpan(index.Buckets.GetValueOrDefault((current, kind, key.Chain, key.Type))))
                 {
                     // A row kind's bucket holds facts with a row atom alone (IndexWritten, IndexNormalized).
                     if ((!this.readingForms || ReferenceEquals(raw, fact)) &&
@@ -576,10 +590,11 @@ public sealed partial class Binding
     // may be written as, a fact of a family's pattern being filed by its form and by no class (AddSpellings).
     private void AddRows(BoundType subject, BoundType key, EvidenceView view, ViewIndex index)
     {
-        this.AddFactRows(subject, view, index);
-        if (!ReferenceEquals(key, subject))
+        var own = this.SubjectKey(subject);
+        this.AddFactRows(subject, own, view, index);
+        if (this.enumerateClasses is { } classes && this.SubjectKey(subject, classes) is var named && (named != own || !ReferenceEquals(key, subject)))
         {
-            this.AddFactRows(key, view, index);
+            this.AddFactRows(key, named, view, index);
         }
 
         if (index.Patterns)
@@ -590,7 +605,7 @@ public sealed partial class Binding
             {
                 if (this.enumerateSpellings[i] is { Kind: BoundTypeKind.AssociatedProjection } spelling)
                 {
-                    this.AddFactRows(spelling, view, index);
+                    this.AddFactRows(spelling, this.SubjectKey(spelling), view, index);
                 }
             }
 
@@ -618,9 +633,8 @@ public sealed partial class Binding
         }
     }
 
-    // R7-C2c2: the look-up's identity: two Types of one class of the request's view (ClassKey).
-    private bool SameClass(BoundType a, BoundType b)
-        => this.enumerateClasses is { } classes && ReferenceEquals(this.ClassKey(a, classes), this.ClassKey(b, classes));
+    // R7-C2c2: the look-up's identity: one Type, or two of one class of the request's view (IdentityClasses.OneClass; a key is no judgment).
+    private bool SameClass(BoundType a, BoundType b) => ReferenceEquals(a, b) || this.enumerateClasses?.OneClass(a, b) == true;
 
     // A Contract premise is available when the Contract and each ancestor (the deduplicated transitive closure) are valid sources: its
     // declaration context and its published source state (Binding.SourceStates). W6: the meet of the states it read (W8); a failed or

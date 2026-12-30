@@ -269,7 +269,6 @@ public class ArchitectureRulesTest
         "Binding.AssociatedInference.Demand.cs:SuppliesInBoth=1 declared",
         "Binding.AssociatedInference.Demand.cs:SuppliesInBoth=1 key",
         "Binding.AssociatedInference.cs:JoinEvidence=4 sufficient",
-        "Binding.AssociatedOrigins.cs:AppliesFamily=2 key", // Q-1666: a family's pattern applies where its links' heads meet and its image is the subject
         "Binding.AssociatedOrigins.cs:ConstraintAt=2 unchanged",
         "Binding.AssociatedOrigins.cs:FactAt=2 key", // Q-1666: a fact filed at the subject itself, else by a family's pattern
         "Binding.AssociatedTypes.Specification.cs:Asks=1 key", // O-639 (e) A2: an own-selection read's record found by its member (ReusableRead, WalkHolds)
@@ -346,7 +345,6 @@ public class ArchitectureRulesTest
         "Binding.ContractAgreement.cs:ReferencesRelate=1 sufficient", // O-639 (e) A1b: a pair that reads no Type head is One or Apart by its forms
         "Binding.ContractMatching.cs:ProveSpecification=1 declared",
         "Binding.ContractRelations.cs:OweInput=1 sufficient",
-        "Binding.ContractSolver.Rows.cs:IndexClassKeys=1 key",
         "Binding.ContractSolver.Rows.cs:IndexNormalized=1 key", // Q-1666: a leaf row whose subject the view reads as it is written is filed already
         "Binding.ContractSolver.cs:AddRows=1 key", // Q-1666: a subject that is its class's key has one key
         "Binding.ContractSolver.cs:SameClass=1 key",
@@ -496,7 +494,9 @@ public class ArchitectureRulesTest
         "Binding.Retention.Storage.cs:StorageWalk=1 key",
         "Binding.Retention.cs:ConformanceArguments=1 sufficient", // Q-1720: an abstract part agrees as written; any other form of it is left to the judge
         "Binding.Retention.cs:DeclaredPart=1 key",
-        "Binding.Retention.cs:IsHanded=2 key", // Q-1666: the interned subject and the premise of one list's rows; a like one read twice costs a step alone
+        "Binding.Retention.cs:Answers=2 key", // Q-1666, SPEC 15.6.4: the one subject that answers for all at a Contract reference
+        "Binding.Retention.cs:HandedRows=1 key", // Q-1666, SPEC 8.5.3: a row that a family's law states at an application, not at its own subject
+        "Binding.Retention.cs:IsHanded=1 key", // Q-1666: the interned subject and the premise of one list's rows; a like one read twice costs a step alone
         "Binding.RuntimeTypeTests.cs:BindRuntimeTypeTest=3 kind",
         "Binding.SemanticsAdaptations.cs:AdaptedType=1 kind",
         "Binding.SemanticsAdaptations.cs:FamilyApplication=1 unchanged",
@@ -1212,8 +1212,8 @@ public class ArchitectureRulesTest
     // the names listed here, none of which proves, resolves a binding, normalizes or requests a capability (ProveConformance, ProveConstraint,
     // ResolveAssociated, NormalizeProof*, ClassForm, RequestCapability). A new callee is read for judgments before it joins the list. FirstRows,
     // Supply and the indexes are the request boundary (Binding.ContractSolver.Rows.cs), not the look-up. A fact is confirmed at its key by FactAt
-    // (Binding.AssociatedOrigins.cs) or by the class keys (SameClass, ClassKey and CongruentKey, which read the built table, KeyOf and Representative, and
-    // intern, Rebuild). Q-1768: a Function Type's form over a binder of its shape (Spelled) is a member too: it looks the binder up (SignatureBinder), restates
+    // (Binding.AssociatedOrigins.cs) or by the classes (SameClass: OneClass, which reads the table's classes); the key reads the class keys (SubjectKey; ClassKey and
+    // CongruentKey, which read the built table, KeyOf and Representative, and intern, Rebuild). Q-1768: a Function Type's form over a binder of its shape (Spelled) is a member too: it looks the binder up (SignatureBinder), restates
     // the per-call Origins (RestatedSignature) and interns (Intern). R7-Y4 e, k15: a clause's bound constraint and a node's symbol are read through their
     // row accessors (HirTables.Constraint, HirTables.Symbol), which judge nothing.
     [Fact]
@@ -1221,13 +1221,13 @@ public class ArchitectureRulesTest
     {
         string[] walk =
         [
-            "AddRows", "AddFactRows", "AddPremiseRow", "AddSpellings", "AvailableContractPremise", "AvailableConstraintFact", "StandingPremise", "SameClass", "ClassKey", "CongruentKey", "Spelled", "RowAtom",
+            "AddRows", "AddFactRows", "AddPremiseRow", "AddSpellings", "AvailableContractPremise", "AvailableConstraintFact", "StandingPremise", "SameClass", "SubjectKey", "ClassKey", "CongruentKey", "Spelled", "RowAtom",
         ];
         string[] allowed =
         [
             "Add", "AddFactRows", "AddPremiseRow", "AddSpellings", "Applied", "AsSpan", "AvailableConstraintFact", "AvailableContractPremise", "ChecksOwnSite", "ClassKey", "Clear",
-            "CongruentKey", "Contains", "FactAt", "FirstRow", "GetValueOrDefault", "GetValueRefOrAddDefault", "Holds", "IndexOf", "Intern", "InvalidDeclarationContext", "IsContractSelf",
-            "IsFailed", "KeyOf", "Meet", "NextRow", "Over", "ProjectionMembers", "ReadSourceState", "Rebuild", "ReferenceEquals", "RefusedSupply", "RemoveRange", "RentTypes", "Representative",
+            "Combine", "CongruentKey", "Contains", "Erase", "FactAt", "FirstRow", "GetValueOrDefault", "GetValueRefOrAddDefault", "Holds", "IndexOf", "Intern", "InvalidDeclarationContext", "IsContractSelf",
+            "IsFailed", "KeyOf", "Meet", "NextRow", "OneClass", "Over", "ProjectionDepth", "ProjectionMembers", "ReadSourceState", "Rebuild", "ReferenceEquals", "RefusedSupply", "RemoveRange", "RentTypes", "Representative",
             "RestatedSignature", "Return", "RowAtom", "SameClass", "SetKey", "SignatureBinder", "Spelled", "StandingPremise", "SubjectKey", "Symbol", "UnresolvedTypeDeclarationContext", "WalkAvailable",
         ];
         var members = new[] { "Binding.ContractSolver.cs", "Binding.TypeIdentity.Keys.cs" }

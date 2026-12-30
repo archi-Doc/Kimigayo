@@ -87,4 +87,53 @@ public partial class TypeIdentityTest
     [InlineData("closed-i", FarIdentity + "func f<T, Q>(q: ref/Q) -> i32\n    T is K2<Q>\n    return needNoFlag(q)\n", "UnprovenConstraint_Kd: return needNoFlag(q)")]
     public void WhatAsksForACapabilityReadsBothPolarities(string row, string source, string records)
         => CompilationTestHelper.AssertRecordsAtLines(row, source + "public func main() => ()\n", records);
+
+    // SPEC 8.5.3, 8.2.3: what a family's law gives (`associate Day{origin a} is Town<B>`, and what Town states of its own members) stands at each application, whichever name an identity gives an
+    // argument or the first subject: `place`, what Town says of its Place; `clauses`, what f says; `town` and `argument`, the names in w's Type. As the twin without the family answers; w is no Slot<bool>.
+    [Theory]
+    [InlineData("own", "", "    T is Show<B>\n", "T.(Show<B>).Day{static}.(Town<B>)", "T.(Show<B>).Day{static}.(Town<B>).Place")]
+    [InlineData("function", "", "    T is Show<B>\n    T.(Show<B>).Day{static}.(Town<B>).Place is X\n", "T.(Show<B>).Day{static}.(Town<B>)", "X")]
+    [InlineData("function-first", "", "    X is T.(Show<B>).Day{static}.(Town<B>).Place\n    T is Show<B>\n", "T.(Show<B>).Day{static}.(Town<B>)", "X")]
+    [InlineData("function-closed", "", "    T is Show<B>\n    T.(Show<B>).Day{static}.(Town<B>).Place is ref{static}/i32\n", "T.(Show<B>).Day{static}.(Town<B>)", "T.(Show<B>).Day{static}.(Town<B>).Place")]
+    [InlineData("contract", "B", "    T is Show<B>\n", "T.(Show<B>).Day{static}.(Town<B>)", "B")]
+    [InlineData("contract-closed", "Hold<B>", "    T is Show<B>\n", "T.(Show<B>).Day{static}.(Town<B>)", "Hold<B>")]
+    [InlineData("both", "B", "    T is Show<B>\n    B is i32\n", "T.(Show<B>).Day{static}.(Town<B>)", "i32")]
+    [InlineData("both-own", "B", "    B is Hold<i32>\n    T is Show<B>\n", "T.(Show<B>).Day{static}.(Town<B>)", "T.(Show<B>).Day{static}.(Town<B>).Place")]
+    [InlineData("show", "B", "    T is Show<B>\n    B is i32\n", "T.(Show<i32>).Day{static}.(Town<i32>)", "B")]
+    [InlineData("row", "B", "    T is Show<B>\n    B is X\n    X is i32\n", "T.(Show<B>).Day{static}.(Town<B>)", "i32")]
+    [InlineData("row-turned", "B", "    X is i32\n    X is B\n    T is Show<B>\n", "T.(Show<B>).Day{static}.(Town<B>)", "X")]
+    [InlineData("row-behind", "", "    B is Option<X>\n    T is Show<B>\n    T.(Show<B>).Day{static}.(Town<B>).Place is B\n    X is i32\n", "T.(Show<B>).Day{static}.(Town<B>)", "Option<i32>")]
+    [InlineData("subject", "", "    T is Show<B>\n    T is X\n", "X.(Show<B>).Day{static}.(Town<B>)", "X.(Show<B>).Day{static}.(Town<B>).Place")]
+    [InlineData("subject-first", "B", "    X is T\n    X is Show<B>\n", "T.(Show<B>).Day{static}.(Town<B>)", "B")]
+    [InlineData("subject-projection", "B", "    T is Slot<T>\n    X is T.(Slot<T>).Own\n    X is Show<B>\n", "T.(Slot<T>).Own.(Show<B>).Day{static}.(Town<B>)", "B")]
+    [InlineData("projection-subject", "", "    T is Slot<T>\n    T.(Slot<T>).Own is Show<B>\n    X is T.(Slot<T>).Own\n", "X.(Show<B>).Day{static}.(Town<B>)", "X.(Show<B>).Day{static}.(Town<B>).Place")]
+    public void AFamilysLawStandsUnderEachNameOfAnApplication(string row, string place, string clauses, string town, string argument)
+    {
+        foreach (var (use, records) in new[] { ("let n: i32 = w.slot()", string.Empty), ("need(w@ref)", "UnprovenConstraint_Kd: need(w@ref)") })
+        {
+            var source = "struct Hold<X>\n    public var x: X\ncontract Slot<X>\n    associate Own\n    func slot(self: ref/Self) -> i32\nfunc need<Z>(z: ref/Z)\n    Z is Slot<bool>\n    ()\ncontract Wrap<X>\n    associate In is Slot<X>\n" +
+                "contract Town<B>\n    associate Place\n    associate Cart is Wrap<Self.(Town<B>).Place>\n" + (place.Length == 0 ? place : $"    Self.(Town<B>).Place is {place}\n") + "contract Show<B>\n    associate Day{origin a} is Town<B>\n" +
+                $"func f<T, B, X>(w: {town}.Cart.(Wrap<{argument}>).In)\n{clauses}    {use}\npublic func main() => ()\n";
+            CompilationTestHelper.AssertRecordsAtLines(row, source, records);
+            CompilationTestHelper.AssertRecordsAtLines(row + "-plain", source.Replace("Day{origin a}", "Day", StringComparison.Ordinal).Replace("Day{static}", "Day", StringComparison.Ordinal), records);
+        }
+    }
+
+    // SPEC 8.2.3 (Cycles: no error): to know that Place is B the table reads In, whose own Contract is named by B; the walk comes to it once.
+    [Fact]
+    public void ALawWhosePartsNameItselfIsReadOnce()
+    {
+        const string Source = "struct Hold<X>\n    public var x: X\ncontract Wrap<X>\n    associate In\ncontract Town<B>\n    associate Place\n    associate Cart is Wrap<Self.(Town<B>).Place>\n    Self.(Town<B>).Place is B\n" +
+            "    Self.(Town<B>).Cart.(Wrap<Self.(Town<B>).Place>).In is i32\n    Self.(Town<B>).Place is Hold<Self.(Town<B>).Cart.(Wrap<B>).In>\ncontract Show<B>\n    associate Day{origin a} is Town<B>\n" +
+            "func f<T, B>(w: T.(Show<B>).Day{static}.(Town<B>).Cart.(Wrap<B>).In)\n    T is Show<B>\n    let n: i32 = w\npublic func main() => ()\n";
+        CompilationTestHelper.AssertRecordsAtLines("itself", Source, string.Empty);
+    }
+
+    // SPEC 8.2.3: a class may name a constructed Type by a projection of it: C says that its E is the Type itself, so `W<T>.(C).E` is W<T>, also where W<T> is no C and D has the record.
+    [Theory]
+    [InlineData("struct W<A>\n    public var a: A\nstruct D<T>\n    Give<W<T>>.(Q).Z is C\n    public var t: T\n", "InvalidConstraint_Kd: struct D<T>")]
+    [InlineData("struct D<U>\n    Give<Option<U>>.(Q).Z is PrimitiveInteger\n    public var n: i32\n", "InvalidConstraint_Kd: struct D<U>")]
+    [InlineData("struct W<A>\n    Self is C\n    associate C.E is W<A>\n    public var a: A\nfunc need<Z>(z: ref/Z)\n    Z is C\n    ()\nfunc f<T, X>(x: ref/X.(C).E)\n    X is C\n    X is W<T>\n    need(x)\n", "")]
+    public void ATypeThatItsOwnProjectionNamesIsReadToAnEnd(string source, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(records, "contract Q\n    associate Z\nstruct Give<A>\n    Self is Q\n    associate Q.Z is A\ncontract C\n    associate E is Self\n" + source + "public func main() => ()\n", records);
 }
