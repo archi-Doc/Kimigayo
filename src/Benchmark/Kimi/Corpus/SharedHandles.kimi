@@ -12,16 +12,16 @@ func fold(checksum: i64, value: i64) -> i64
 public func main()
     var checksum: i64 = 0
     for round in 0..1048576
-        let owner = Kimi.Intrinsics.makeRc(Payload.init(round@i64))
+        let owner = Payload.init(round@i64)@rc
         var sum: i64 = 0
         var handles: Array<rc/Payload> = []
         for k in 0..4
-            handles.append(Kimi.Intrinsics.clone(owner@ref))
+            handles.append(owner@clone)
         for handle in handles@move
             sum += handle.value
-        let shared = Kimi.Intrinsics.makeArc(Payload.init(3))
+        let shared = Payload.init(3)@arc
         do
-            let copy = Kimi.Intrinsics.clone(shared@ref)
+            let copy = shared@clone
             sum += copy.value
         checksum = fold(checksum, sum + shared.value + owner.value)
     Console.writeLine("checksum \(checksum)")

@@ -36,11 +36,11 @@ public sealed partial class FunctionCodegenTest
         "struct Leaf<T> : Box<T>\n    T is Owned\n    public init() => ()\n    override func copy(self: objref/Self, value: ref/T) -> T => value@follow\n" +
         "contract Reader: ObjectPayload\n    func score(self: objref/Self, bias: i32) -> i32\n" +
         "open struct Scored\n    Self is Reader\n    public init() => ()\n    public virtual func score(self: objref/Self, bias: i32) -> i32 => bias\n" +
-        "func makeC() -> obj/C => Kimi.Intrinsics.makeObj(C.init(3))\nfunc makeRcC() -> rc/C => Kimi.Intrinsics.makeRc(C.init(4))\n" +
-        "func makePairs() -> arc/Pairs => Kimi.Intrinsics.makeArc(Pairs.init())\n" +
-        "func makeLeaf() -> obj/Leaf<i32> => Kimi.Intrinsics.makeObj(Leaf<i32>.init())\n" +
-        "func makeNonCopy() -> obj/Leaf<NonCopy> => Kimi.Intrinsics.makeObj(Leaf<NonCopy>.init())\n" +
-        "func makeScored() -> obj/Scored => Kimi.Intrinsics.makeObj(Scored.init())\n" +
+        "func makeC() -> obj/C => C.init(3)@obj\nfunc makeRcC() -> rc/C => C.init(4)@rc\n" +
+        "func makePairs() -> arc/Pairs => Pairs.init()@arc\n" +
+        "func makeLeaf() -> obj/Leaf<i32> => Leaf<i32>.init()@obj\n" +
+        "func makeNonCopy() -> obj/Leaf<NonCopy> => Leaf<NonCopy>.init()@obj\n" +
+        "func makeScored() -> obj/Scored => Scored.init()@obj\n" +
         "func call(v: objref/A) -> i32 => v.value(2)\nfunc third(v: objref/B) -> i32 => v.extra()\n" +
         "func pairOf(v: objref/Pairs) -> (i32, string) => v.pair((), \"text\")\nfunc viewOf(v: objref/Pairs) -> i32 => v.view()@follow\n" +
         "func through<T>(v: objref/Box<T>) -> i32\n    T is Owned\n    return v.first()\nfunc boxes(v: objref/Box<i32>) -> i32 => through(v)\n" +

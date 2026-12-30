@@ -122,7 +122,7 @@ public sealed class MirAnalysisTest
         func moved(x: string, y: string = x@move) => ()
         func swapped()
             var p: i32 = 1
-            Kimi.Intrinsics.swap(p@uniq, p@uniq)
+            p@swap(p@uniq)
         struct Cell
             public var value: i32 = 1
         func both(c: uniq/Cell, r: ref/Cell) => ()

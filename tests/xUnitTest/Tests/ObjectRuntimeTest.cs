@@ -25,7 +25,7 @@ public class ObjectRuntimeTest
             func widen(view: objref/Leaf) -> objref{view}/Base => view@objref/Base
             func inspectExclusive(view: objuniq/Base)
                 require view.value == 10 and view is Leaf else => $abort("exclusive base view")
-            func make() -> obj/Leaf => Kimi.Intrinsics.makeObj(Leaf.init())
+            func make() -> obj/Leaf => Leaf.init()@obj
             do
                 var owner = make()
                 inspect(owner@objref/Base)
@@ -89,7 +89,7 @@ public class ObjectRuntimeTest
                 protected init() => ()
             struct Leaf: Base
                 public init(): base() => ()
-            var owner = Kimi.Intrinsics.makeObj(Leaf.init())
+            var owner = Leaf.init()@obj
             let view = owner@objuniq/Base
             _ = owner@move@obj/Base
             _ = view@move
@@ -116,12 +116,12 @@ public class ObjectRuntimeTest
             func update(view: objuniq/Counter)
                 require view is Counter else => $abort("exclusive Type")
                 do
-                    let old = Kimi.Intrinsics.exchange(view@follow@uniq, with: Counter.init(2))
+                    let old = view@follow@exchange(Counter.init(2))
                     require old.value == 1 else => $abort("old payload")
                     let payload = view@follow@ref
                     require payload.value == 2 else => $abort("new payload")
                 require view is Counter else => $abort("changed identity")
-            var owner = Kimi.Intrinsics.makeObj(Counter.init(1))
+            var owner = Counter.init(1)@obj
             require owner is Counter and owner is not Other else => $abort("owner Type")
             require inspect(owner@objref/Counter) else => $abort("shared Type")
             update(owner@objuniq/Counter)
@@ -137,8 +137,8 @@ public class ObjectRuntimeTest
         const string Source = """
             struct Box<T>
             struct Other
-            let first = Kimi.Intrinsics.makeObj(Box<i32>.init())
-            let second = Kimi.Intrinsics.makeObj(Box<u32>.init())
+            let first = Box<i32>.init()@obj
+            let second = Box<u32>.init()@obj
             require first is Box<i32> and first is not Box<u32> else => $abort("first identity")
             require second is Box<u32> and second is not Box<i32> else => $abort("second identity")
             require first is not Other else => $abort("uncreated identity")
@@ -155,7 +155,7 @@ public class ObjectRuntimeTest
                 drop => Console.writeLine("destroyed")
             func make() -> obj/Item
                 Console.writeLine("created")
-                return Kimi.Intrinsics.makeObj(Item.init())
+                return Item.init()@obj
             func observe(view: objref/Item) -> objref{view}/Item
                 Console.writeLine("observed")
                 return view
@@ -171,7 +171,7 @@ public class ObjectRuntimeTest
     {
         const string Source = """
             struct Item
-            var owner = Kimi.Intrinsics.makeObj(Item.init())
+            var owner = Item.init()@obj
             let view = owner@objuniq/Item
             require owner is Item else => $abort("Type")
             _ = view@move

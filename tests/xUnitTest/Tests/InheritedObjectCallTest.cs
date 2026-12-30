@@ -182,7 +182,7 @@ public class InheritedObjectCallTest(ITestOutputHelper output)
     [InlineData("var bag: Array<ref/i32> = []\no.keep(bag@uniq)\no.items = [9]\n_ = bag[0]@follow", "ComparisonLoanConflict_Kd")]
     [InlineData("let r = o.peek()\no.items = [9]\n_ = r@follow", null)]
     [InlineData("let r = o.look()\nlet q = o.items[0]@ref\n_ = r@follow + q@follow\no.items = [9]", null)]
-    [InlineData("let c = Square.init()@rc\nlet r = c.look()\nlet d = Kimi.Intrinsics.clone(c@ref)\n_ = r@follow + d.look()@follow", null)]
+    [InlineData("let c = Square.init()@rc\nlet r = c.look()\nlet d = c@clone\n_ = r@follow + d.look()@follow", null)]
     [InlineData("var c = Square.init()@arc\nlet r = c.look()\nc = Square.init()@arc\n_ = r@follow", "ComparisonLoanConflict_Kd")]
     public void AnObjectReceiverOfABaseMethodLendsTheWholeObject(string body, string? expected, string inner = "self.side()@follow")
     {

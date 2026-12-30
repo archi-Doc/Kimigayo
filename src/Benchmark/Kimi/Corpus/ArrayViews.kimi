@@ -39,7 +39,7 @@ func pairs(values: uniq/Array<i32>, state: uniq/i64) -> i64
         match values.tryGetPairUniq(first: ((state >> 16) & 1023)@isize, second: ((state >> 22) & 1023)@isize)
             .Some(let pair)
                 sum += step@i64 * pair.0@follow@i64
-                Kimi.Intrinsics.swap(pair.0, pair.1)
+                pair.0@follow@swap(pair.1)
             .None => sum += 1
     return sum
 

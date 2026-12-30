@@ -599,7 +599,7 @@ public sealed partial class MirBuildTest
     {
         const string Declarations = "open struct Base\n    public let value: i32\n    protected init(value: i32) => self.value = value\nstruct Leaf: Base\n" +
             "    public init(): base(10) => ()\nstruct Holder {origin a}\n    public var leaf: objuniq{a}/Leaf\nfunc shared(view: objref/Base) => ()\n" +
-            "func exclusive(view: objuniq/Base) => ()\nfunc make() -> obj/Leaf => Kimi.Intrinsics.makeObj(Leaf.init())\n";
+            "func exclusive(view: objuniq/Base) => ()\nfunc make() -> obj/Leaf => Leaf.init()@obj\n";
         var program = Compile(Declarations + body + "public func main() => ()\n").BuildMir();
         Assert.Empty(program.Findings);
         Assert.Empty(program.Records(MirRecordClass.Construction));

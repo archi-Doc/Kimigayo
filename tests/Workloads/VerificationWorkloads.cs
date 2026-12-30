@@ -317,16 +317,16 @@ internal static class VerificationWorkloads
     internal const string ObjectItem = "struct Item\n    public let id: i32 = 7\n    public func read(self: ref/Self) -> i32 => self.id\n    drop => Console.writeLine(\"drop\")\n";
 
     internal const string RcClone = "struct Item\n    public let value: i32\n    public init(value: i32) => self.value = value\n    drop => Console.writeLine(\"drop\")\n" +
-        "let first = Kimi.Intrinsics.makeRc(Item.init(7))\nlet second = Kimi.Intrinsics.clone(first@ref)\nrequire second.value == 7 else => $abort(\"clone\")";
+        "let first = Item.init(7)@rc\nlet second = first@clone\nrequire second.value == 7 else => $abort(\"clone\")";
 
     internal static string SharedClone(bool atomic)
-        => atomic ? RcClone.Replace("makeRc(", "makeArc(", StringComparison.Ordinal) : RcClone;
+        => atomic ? RcClone.Replace("@rc", "@arc", StringComparison.Ordinal) : RcClone;
 
     internal static string ObjectView(bool stored)
-        => ObjectItem + "let owner = Kimi.Intrinsics.makeObj(Item.init())\n" +
+        => ObjectItem + "let owner = Item.init()@obj\n" +
             (stored ? "let stored = (owner@move, 1)\nrequire stored.0.id == 7" : "require owner.id == 7") + " else => $abort(\"read\")";
 
-    internal static string VirtualPlans(int depth, int slots, int aliases = 0, string mode = "obj", bool factory = false)
+    internal static string VirtualPlans(int depth, int slots, int aliases = 0, string mode = "obj")
     {
         var source = new StringBuilder();
         for (var layer = 0; layer < depth; layer++)
@@ -374,14 +374,7 @@ internal static class VerificationWorkloads
             }
         }
 
-        source.Append("let instance = ");
-        if (factory)
-        {
-            source.Append("Kimi.Intrinsics.").Append(mode == "obj" ? "makeObj(" : mode == "rc" ? "makeRc(" : "makeArc(");
-        }
-
-        source.Append("Layer").Append(depth - 1).Append("<i32>.init()");
-        source.Append(factory ? ")" : "@" + mode).Append('\n');
+        source.Append("let instance = Layer").Append(depth - 1).Append("<i32>.init()@").Append(mode).Append('\n');
         for (var slot = 0; slot < slots; slot++)
         {
             source.Append("require instance.f").Append(slot).Append("() == ").Append(slot + depth - 1 + (slot == 0 && aliases > 0 ? 7 : 0));

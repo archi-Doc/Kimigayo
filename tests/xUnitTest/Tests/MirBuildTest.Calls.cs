@@ -568,8 +568,8 @@ public sealed partial class MirBuildTest
     [InlineData("    var g = func () -> i32 => 2\n    let u = g@uniq\n    let ru = u@ref\n    return ru()\n", SemanticsKind.Ref)]
     [InlineData("    let n: i32 = 7\n    let g = func [n] () => n@ref\n    let r = g@ref\n    let rr = r@ref\n    let v = rr()\n    return v\n", SemanticsKind.Ref)]
     [InlineData("    let count: i32 = 0\n    var next = func [var count] () -> i32\n        count += 1\n        return count\n    var u = next@uniq\n    let uu = u@uniq\n    return uu()\n", SemanticsKind.Uniq)]
-    [InlineData("    let o = Kimi.Intrinsics.makeObj(func () -> i32 => 2)\n    let ro = o@ref\n    return ro()\n", SemanticsKind.Ref)]
-    [InlineData("    var o = Kimi.Intrinsics.makeObj(func () -> i32 => 2)\n    let uo = o@uniq\n    return uo()\n", SemanticsKind.Ref)]
+    [InlineData("    let o = (func () -> i32 => 2)@obj\n    let ro = o@ref\n    return ro()\n", SemanticsKind.Ref)]
+    [InlineData("    var o = (func () -> i32 => 2)@obj\n    let uo = o@uniq\n    return uo()\n", SemanticsKind.Ref)]
     public void AValueCalleeThroughLayersIsOneReferenceToItsCallable(string body, SemanticsKind mode)
     {
         var f = Body("func f() -> i32\n" + body + "public func main() => ()\n", "f");

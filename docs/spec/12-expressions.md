@@ -29,7 +29,7 @@ Operands are evaluated once, left to right, unless a construct states otherwise.
 | `start()..end()` | start, end; an omitted boundary evaluates nothing; no boundary is checked |
 | `"\(a()) \(b())"` | each substitution evaluated and written in order; a failure stops the rest |
 
-`and`, `or` and selections evaluate only the operands or branches they need. Assignment evaluates its right-hand side first ([§13.7](13-operators-and-assignment.md#137-assignment)). Type arguments, length arguments and adaptation targets are not evaluated at run time.
+`and`, `or` and selections evaluate only the operands or branches they need. Assignment evaluates its right-hand side first ([§13.7](13-operators-and-assignment.md#137-assignment)). Type arguments, length arguments and adaptation targets, except the argument of `@exchange` and `@swap`, are not evaluated at run time.
 
 An abrupt Completion, divergence or Abort skips the later operands and the enclosing operation. Skipped syntax is still checked for names, Types and transfer targets; syntax excluded by `#if`/`#switch` follows [§19](19-compile-time-directives.md#19-compile-time-directives).
 
@@ -211,11 +211,11 @@ func use(d: uniq/Derived<i32>)
 
 Every admitted Type and Origin binding is verified under the declaration's Signature, Constraints and premises ([§8.3](08-generics-constraints-and-contracts.md#83-constraint-proof)–[§8.15](08-generics-constraints-and-contracts.md#815-generic-body-checking)), never under Constraints inferred from the body, and every Type-checked path counts.
 
-**Storage relations.** An effect's target is related to a receiver or input root as Whole (the root), Base (base edges only), Part (through a Field, Tuple or array element), Separate (proven disjoint from the root by the Place-overlap rules of [§15.6.2](15-ownership-and-lifetime-analysis.md#1562-place-overlap-and-conflicts)) or MayAlias (any relation that is neither Whole, Base, Part nor Separate). A referent reached through a stored reference is related through the Places named by the Loans the reference carries ([§15.6](15-ownership-and-lifetime-analysis.md#156-borrow-checking)). Separation from one root proves nothing about another, and a payload follow does not turn Whole into Part or Separate.
+**Storage relations.** An effect's target is related to a receiver or input root as Whole (the root), Base (base edges only), Part (through a Field, Tuple or array element), Separate (proven disjoint from the root by the Place-overlap rules of [§15.6.2](15-ownership-and-lifetime-analysis.md#1562-place-overlap-and-conflicts)) or MayAlias (any relation that is neither Whole, Base, Part nor Separate). A referent reached through a stored reference is related through the Places named by the Loans the reference carries ([§15.6](15-ownership-and-lifetime-analysis.md#156-borrow-checking)). Separation from one root proves nothing about another, and a payload follow does not turn Whole into Part or Separate. `=` and `@exchange` are Replacements of their target; `@swap` is an Exchange of its two Places.
 
 | Effect on the receiver | Result |
 | --- | --- |
-| Replace, reconstruct or take ownership of Whole or Base | Violation, unless the target is proven complete and the operation is legal under [§15.7](15-ownership-and-lifetime-analysis.md#157-whole-value-updates) |
+| Replace, exchange, reconstruct or take ownership of Whole or Base | Violation, unless the target is proven complete and the operation is legal under [§15.7](15-ownership-and-lifetime-analysis.md#157-whole-value-updates) |
 | A Move out of it that leaves it incomplete | Violation, even if restored later |
 | Part Replacement or Exchange; permitted reads and borrows; effects on a Separate target | No violation |
 | Escape of unrestricted exclusive access to it or a base, through a result, a store, a capture or a callee | Violation, unless a legal complete-target borrow |

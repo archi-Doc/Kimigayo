@@ -62,7 +62,7 @@ A **Move Path** is a statically trackable path with its own initialization state
 - An element reached through an index that forms no Move Path is Initialized only when the whole array is complete; reading, borrowing, Copying or writing it while any element is Moved or Uninitialized is an error.
 - Inside an owned match Subject, selected Case payload positions are Move Paths too ([§15.1.6](#1516-match-and-for-subjects)).
 - A Move Path sets tracking granularity, not permission: `@move` transfers an element, or a stored Property under [§11.2](11-properties.md#112-standard-access); a bare read Copies a Copy value.
-- A Non-Copy referent reached through a borrow, or a part of it, is never Moved; use `exchange` or `swap` ([§15.7](#157-whole-value-updates)).
+- A Non-Copy referent reached through a borrow, or a part of it, is never Moved; use `@exchange` or `@swap` ([§15.7](#157-whole-value-updates)).
 - A Field path never bypasses an intervening computed getter.
 
 **Partial Move and `drop`.** Completeness is required immediately before every whole-value use, including a call that receives the whole value, and before a user-defined `drop` runs. An ancestor's `drop` does not forbid a Partial Move; completeness must instead be restored on every path that reaches such a point: normal completion, `return`, `try` propagation, `exit`, `continue`, `yield` and `defer` bodies. If the restoring value comes from `try`, the failure return must be able to destroy the value. Abort does not unwind. Restoration through `defer` or an inner destructor is checked in execution order, and nothing is destroyed twice.
@@ -113,7 +113,7 @@ Every operation also checks access, Origins and Loan conflicts. The first initia
 **Lending rule.**
 
 - `@move` requires a Movable Place and transfers even a Copy value: it marks the source Moved and transfers the complete Type, dependencies and responsibility. Moving a reference moves its capability, not its referent. Restoring a Moved `var` needs write permission. An owned temporary transfers without a spelling.
-- A new exclusive borrow is written `@uniq` or `@objuniq`, whatever the access path, except for a Receiver Expression, which is acquired implicitly ([§7.3](07-functions-and-callable-values.md#73-receivers)).
+- A new exclusive borrow is written `@uniq` or `@objuniq`, whatever the access path, except for a Receiver Expression, which is acquired implicitly ([§7.3](07-functions-and-callable-values.md#73-receivers)), and the Place of `@exchange` and `@swap` ([§15.7](#157-whole-value-updates)).
 - A borrow value needs no spelling: it is Reborrowed in the mode a fixed expected Type requires, or acquired by bare acquisition, never stronger than its own mode or its path's authority. `@ref` or `@uniq` on it borrows its slot ([§13.5.6](13-operators-and-assignment.md#1356-borrow-and-reborrow)).
 - Elsewhere (arguments, initializers, assignment sources, results, defaults, elements, payloads) a value is acquired by the common adaptation ([§10.2](10-overload-resolution-and-inference.md#102-common-adaptation)) when the expected Type is fixed and by bare acquisition ([§3.5](03-types-and-values.md#35-copy-and-move)) otherwise. Getter results are acquired as results, never by moving hidden storage.
 
@@ -275,7 +275,7 @@ func use<T>(value: T, b: ref/i32) -> i32
     return keep(f)                                  // Valid: f captures nothing, and T is Owned.
 ```
 
-`Owned` is required by static storage, payload erasure into views, the environment of an erased function ([§7.7.4](07-functions-and-callable-values.md#774-function-references-and-erasure)), cyclic-factory payloads ([§13.6.2](13-operators-and-assignment.md#1362-object-creation-clone-and-lifecycle)), exclusive lending through shared access ([§15.5](#155-exclusive-origins)), a value taken past a shared layer ([§5.2.3](05-raw-pointers-and-unsafe-memory.md#523-taking-from-raw-places)), declared Constraints and Contracts that refine it ([§8.7.1](08-generics-constraints-and-contracts.md#871-compiler-intrinsic-contracts)) only. It discharges no acquisition, Loan, destruction-order, unsafe or concurrency check. A failed `Owned` proof, also in a Function Type conversion ([§7.7.4](07-functions-and-callable-values.md#774-function-references-and-erasure)), is a Constraint failure ([§8.3](08-generics-constraints-and-contracts.md#83-constraint-proof)), never a Type mismatch or an Origin relation failure.
+`Owned` is required by static storage, payload erasure into views, the environment of an erased function ([§7.7.4](07-functions-and-callable-values.md#774-function-references-and-erasure)), payloads of cyclic construction ([§13.6.2](13-operators-and-assignment.md#1362-object-creation-clone-and-lifecycle)), exclusive lending through shared access ([§15.5](#155-exclusive-origins)), a value taken past a shared layer ([§5.2.3](05-raw-pointers-and-unsafe-memory.md#523-taking-from-raw-places)), declared Constraints and Contracts that refine it ([§8.7.1](08-generics-constraints-and-contracts.md#871-compiler-intrinsic-contracts)) only. It discharges no acquisition, Loan, destruction-order, unsafe or concurrency check. A failed `Owned` proof, also in a Function Type conversion ([§7.7.4](07-functions-and-callable-values.md#774-function-references-and-erasure)), is a Constraint failure ([§8.3](08-generics-constraints-and-contracts.md#83-constraint-proof)), never a Type mismatch or an Origin relation failure.
 
 ```kimi
 func see(r: ref/i32) => ()
@@ -317,7 +317,7 @@ func pass<T>(value: T) -> T
 func caller(local: ref/i32)
     let a = pass((1, "x"))                                  // Valid.
     // let b = pass(local)                                  // Error: ref{local}/i32 is not Owned.
-    // let c = pass(Kimi.Intrinsics.makeRc(Item.init(7)))   // Error: rc refutes Transferable.
+    // let c = pass(Item.init(7)@rc)                        // Error: rc refutes Transferable.
 ```
 
 ## 15.3. Origin schemas, names and relations
@@ -1178,7 +1178,7 @@ var y = 2
 var r = x@uniq
 let c = r@follow@uniq                                       // A child Loan: path r.*.
 // let moved = r@move                                       // Error: Moves r while c is live.
-// let old = Kimi.Intrinsics.exchange(r@uniq, with: y@uniq) // Error: borrows r exclusively while c is live.
+// let old = r@exchange(y@uniq)                             // Error: borrows r exclusively while c is live.
 r = y@uniq                                                  // Valid: destroys r's old value in place, ending c's Loan.
 c@follow = 3                                                // c keeps the parent Loan on x.
 ```
@@ -1551,7 +1551,7 @@ c@follow = 1
 
 ### 15.6.7. Call reservations
 
-A **call reservation** delays exclusive access, not evaluation or lifetime protection. An exclusive Borrow or Reborrow that produces a receiver or argument of an invocation starts a reservation instead of a live Loan. This covers the written forms `@uniq`, `@uniq/T`, `@follow@uniq` and `@objuniq`, and the implicit ones: the exclusive acquisition of a Receiver Expression ([§7.3](07-functions-and-callable-values.md#73-receivers)), the exclusive Reborrow of a borrow value at a `uniq` or `objuniq` parameter ([§10.2](10-overload-resolution-and-inference.md#102-common-adaptation)), permitted exclusive payload follows, and generic adaptations whose resolved effect is exclusive. The path from the root through standard Field and element projections that call no user code, up to that receiver or argument, is one preparation and ends at the lending point ([§3.4](03-types-and-values.md#34-places-and-storage)), even when it contains written exclusive borrows; no exclusive Loan on that path is live before the invocation. So `holder@uniq.items.append(x)`, `holder.items@uniq.append(x)` and `holder.items.append(x)` are the same call.
+A **call reservation** delays exclusive access, not evaluation or lifetime protection. An exclusive Borrow or Reborrow that produces a receiver or argument of an invocation starts a reservation instead of a live Loan. This covers the written forms `@uniq`, `@uniq/T`, `@follow@uniq` and `@objuniq`, and the implicit ones: the exclusive acquisition of a Receiver Expression ([§7.3](07-functions-and-callable-values.md#73-receivers)), the exclusive Reborrow of a borrow value at a `uniq` or `objuniq` parameter ([§10.2](10-overload-resolution-and-inference.md#102-common-adaptation)), the Place of `@exchange` and `@swap` ([§15.7](#157-whole-value-updates)), permitted exclusive payload follows, and generic adaptations whose resolved effect is exclusive. The path from the root through standard Field and element projections that call no user code, up to that receiver or argument, is one preparation and ends at the lending point ([§3.4](03-types-and-values.md#34-places-and-storage)), even when it contains written exclusive borrows; no exclusive Loan on that path is live before the invocation. So `holder@uniq.items.append(x)`, `holder.items@uniq.append(x)` and `holder.items.append(x)` are the same call.
 
 - Parentheses are transparent. A getter or another invocation on the path activates at its own call. Every invocation kind follows the rule. Overload selection comes first; reservation legality never changes it.
 - An assignment target starts no call reservation; compound assignment protects its destination as [§13.7.2](13-operators-and-assignment.md#1372-compound-assignment) states.
@@ -1562,7 +1562,7 @@ A **call reservation** delays exclusive access, not evaluation or lifetime prote
 ```kimi
 // tasks: Array<Task>.
 var p: i32 = 1
-_ = Kimi.Intrinsics.exchange(p@uniq, with: p + 1) // Valid: p is read during the reservation.
+_ = p@exchange(p + 1)                         // Valid: p is read during the reservation.
 tasks.insert(tasks.length, Task.init(9))      // Valid: a shared read during the reservation.
 // tasks.append(tasks.remove(0))             // Error: two exclusive acquisitions of tasks overlap.
 
@@ -1578,50 +1578,50 @@ inspect(item)
 
 ## 15.7. Whole-value updates
 
-An assignment ([§13.7](13-operators-and-assignment.md#137-assignment)) and the functions `exchange` and `swap` of `Kimi.Intrinsics` ([§22.1](22-core-execution-and-foreign-functions.md#221-required-kimi-declarations)) update the whole value of a Place. They need no `Sealed`, `Copy` or `Owned`.
-
-The two functions are safe and have bodies: a body Takes a target's value and places a value in it through a raw Place of the target ([§5.2.3](05-raw-pointers-and-unsafe-memory.md#523-taking-from-raw-places), `Raw.initialize` of [§5.6](05-raw-pointers-and-unsafe-memory.md#56-raw-storage-operations)). The unsafe obligations of those accesses ([§5.2](05-raw-pointers-and-unsafe-memory.md#52-raw-places), [§5.2.1](05-raw-pointers-and-unsafe-memory.md#521-access-conditions)) are the body's. They are met because each target is the complete, Initialized referent of a live exclusive borrow and `swap`'s targets are disjoint ([§15.7.2](#1572-static-non-overlap)). A call is checked by the function's signature, as any call is ([§15.6.4](#1564-calls)).
-
-```kimi
-group Intrinsics    // Kimi.Intrinsics
-    public func exchange<T>(target: uniq/T ! with as value: T) -> T
-    public func swap<T>(first: uniq/T, second: uniq/T) -> ()
-```
+`P = v` ([§13.7.1](13-operators-and-assignment.md#1371-simple-assignment)), `P@exchange(v)` and `P@swap(q)` update the whole value of a Place. They need no `Sealed`, `Copy` or `Owned`.
 
 | Operation | Old contents | New contents | Result |
 | --- | --- | --- | --- |
 | `P = v` | Destroyed in place | Installed after destruction completes | Unit |
-| `exchange` | Transferred | The acquired value | The old value |
-| `swap` | Both transferred | Exchanged | Unit |
+| `P@exchange(v)` | Transferred | The acquired value | The old value |
+| `P@swap(q)` | Both transferred | Exchanged | Unit |
 
-In a call, `T` is one Type for the targets, the value and the result, so the targets and the result take the value's Loans, and no target's Origins begin anew ([§15.6](#156-borrow-checking)).
+`P@exchange(v)` and `P@swap(q)` are invocations whose first argument is `P@uniq`. They are checked as calls of functions with these signatures ([§15.6.4](#1564-calls)), which no Name reaches:
 
-- Each target of a call must be fully Initialized, exclusively writable and permitted a whole-value update. `T` is fixed by the targets (`uniq/T` is invariant in `T`), and `value` is fitted to `T` as an ordinary argument ([§10.2](10-overload-resolution-and-inference.md#102-common-adaptation)).
-- Each target of a call is the complete storage of a `T`: ordinary owner storage may contain an open Core, while object payload storage needs the complete-target proof of [§13.5.5](13-operators-and-assignment.md#1355-follow); a base subobject or an open object View never qualifies.
-- The targets of a call are arguments: an owned Place is lent with `@uniq`, a borrow value is Reborrowed without a spelling ([§15.1.5](#1515-access-operations-and-acquisition)), and an object payload is selected with `handle@follow@uniq`. For a borrow Type `T`, the reference moves, not its referent.
-- A call cannot repair Uninitialized or partially Moved storage or Move out through a borrow. Replacing a whole value with `let` Fields permits no write to those Fields.
+```kimi
+func exchange<T>(target: uniq/T, value: T) -> T
+func swap<T>(first: uniq/T, second: uniq/T) -> ()
+```
+
+In `P@exchange(v)` and `P@swap(q)`, `T` is one Type for the targets, the value and the result, so the targets and the result take the value's Loans, and no target's Origins begin anew ([§15.6](#156-borrow-checking)).
+
+- `P` is a Place expression, as an assignment target is ([§13.7.1](13-operators-and-assignment.md#1371-simple-assignment)). A Temporary Value, also parenthesized, and a Property access whose `get` or `set` is custom, computed or required are errors. `P@uniq` must be valid, so a raw Place and the Place of an owning raw layer ([§5.7](05-raw-pointers-and-unsafe-memory.md#57-owning-raw-layers)) need an unsafe context. The operand's result decides, not its syntax: `*p` is a Place, `not x` is none.
+- `P` is the Place that is written: for `r: uniq/T`, `r@exchange(v)` updates the reference in `r`, and `r@follow@exchange(v)` its referent.
+- `P`, and for `@swap` also the Place that `q` borrows, is fully Initialized and the complete storage of a `T`: ordinary owner storage may contain an open Core, while object payload storage needs the complete-target proof of [§13.5.5](13-operators-and-assignment.md#1355-follow); a base subobject or an open object View never qualifies.
+- `T` is the Type of `P`, its Origins included. `v` has the expected Type `T`, and `v` and `q` are fitted as ordinary arguments ([§10.2](10-overload-resolution-and-inference.md#102-common-adaptation)), so `count@exchange(r)` with `count: i32` and `r: ref/i32` reads the referent, as `count = r` does. `q` may borrow a Temporary Value, though `P` may not be one: after `a@swap(make()@uniq)`, the old value of `a` is destroyed with that temporary ([§3.6](03-types-and-values.md#36-temporaries)).
+- Neither repairs Uninitialized or partially Moved storage, nor Moves out through a borrow. Exchanging a whole value with `let` Fields permits no write to those Fields.
 
 ### 15.7.1. Evaluation and transfer
 
-In a call, argument evaluation, reservation and activation follow [§15.6.7](#1567-call-reservations); acquisition and fitting finish before any update, and an argument that does not complete leaves the target unchanged. A call's placement runs no constructor, initializer or setter. `exchange` and `swap` run no user code, destruction or Aborting operation.
+`P` is located and reserved, then the argument is evaluated and fitted ([§15.6.7](#1567-call-reservations)), then the values are transferred. An argument that does not complete leaves `P` unchanged. Neither `@exchange` nor `@swap` runs user code, a destruction, a constructor, an initializer, a setter or an Aborting operation.
 
 ```kimi
 var p: i32 = 0
 p = p + 1
-let old = Kimi.Intrinsics.exchange(p@uniq, with: 5)
+let old = p@exchange(5)
 var q: i32 = 9
-Kimi.Intrinsics.swap(p@uniq, q@uniq)
-// Kimi.Intrinsics.swap(p@uniq, p@uniq)            // Error: overlapping targets.
-// Kimi.Intrinsics.exchange(x@uniq, with: x@move)  // Error: transfers reserved storage; write x = x@move.
+p@swap(q@uniq)
+// p@swap(p@uniq)            // Error: overlapping targets.
+// _ = x@exchange(x@move)    // Error: transfers reserved storage; write x = x@move.
 ```
 
 ### 15.7.2. Static non-overlap
 
-`swap` requires its targets to be proven disjoint by [§15.6.2](#1562-place-overlap-and-conflicts); live exclusive inputs `a: uniq/T, b: uniq/T` qualify, while runtime comparisons do not.
+The two Places of `@swap` must be proven disjoint by [§15.6.2](#1562-place-overlap-and-conflicts); live exclusive inputs `a: uniq/T, b: uniq/T` qualify, while runtime comparisons do not.
 
 ### 15.7.3. Storage update dependencies
 
-These rules apply to every whole-value update of a Place: `=`, compound assignment, `exchange` and `swap`. The lifetime of storage is distinct from the lifetime of its contents ([§5.2.1](05-raw-pointers-and-unsafe-memory.md#521-access-conditions)), and raw pointers cannot substitute for Loan evidence.
+These rules apply to every whole-value update of a Place: `=`, compound assignment, `@exchange` and `@swap`. The lifetime of storage is distinct from the lifetime of its contents ([§5.2.1](05-raw-pointers-and-unsafe-memory.md#521-access-conditions)), and raw pointers cannot substitute for Loan evidence.
 
 - Every Loan and Origin needed by incoming, returned or surviving values, and the operation's exclusive Loan and parent chain, must be kept.
 - An update that would invalidate live borrows anchored in the old contents is an error; placing a new value at the same address never restores them. Independent external dependencies survive: a Copy of a stored `ref/Data` keeps only its external Loan, whereas a borrow of the Field depends on the Field.

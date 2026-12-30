@@ -9,7 +9,7 @@ namespace XunitTest;
 
 public class SharedArcRuntimeTest
 {
-    private const string Scalar = "let owner = Kimi.Intrinsics.makeArc(7)\nlet copy = Kimi.Intrinsics.clone(owner@ref)\nrequire copy@follow == 7 else => $abort(\"payload\")";
+    private const string Scalar = "let owner = 7@arc\nlet copy = owner@clone\nrequire copy@follow == 7 else => $abort(\"payload\")";
 
     [Trait("Purpose", "Allocation")]
     [Fact]
@@ -20,9 +20,9 @@ public class SharedArcRuntimeTest
                 public let value: i32 = 7
                 drop => Console.writeLine("drop")
             do
-                let owner = Kimi.Intrinsics.makeArc(Item.init())
+                let owner = Item.init()@arc
                 do
-                    let copy = Kimi.Intrinsics.clone(owner@ref)
+                    let copy = owner@clone
                     require copy.value == 7 and copy is Item else => $abort("clone")
                 Console.writeLine("alive")
                 require owner.value == 7 else => $abort("owner")
@@ -73,7 +73,7 @@ public class SharedArcRuntimeTest
     [InlineData(false)]
     public void CloneChecksTheMaximumBeforeUpdating(bool maximum)
     {
-        const string Source = "let owner = Kimi.Intrinsics.makeArc(7)\nlet copy = Kimi.Intrinsics.clone(owner@ref)\nConsole.writeLine(\"retained\")";
+        const string Source = "let owner = 7@arc\nlet copy = owner@clone\nConsole.writeLine(\"retained\")";
         var ir = CompilationTestHelper.WriteIr(MinimalEmissionTest.Analyze(Source));
         const string Initial = "store i64 %controlValue, ptr %control, align 8";
         ir = NativeAllocationAudit.Instrument(ir, Initial, "store i64 " + (maximum ? "-2" : "-4") + ", ptr %control, align 8");
@@ -89,8 +89,8 @@ public class SharedArcRuntimeTest
     [Fact]
     public void GenericFactoryAndCloneShareTheConcretePlans()
     {
-        const string Source = "func box<T>(value: T) -> arc/T\n    T is ObjectPayload\n    return Kimi.Intrinsics.makeArc(value@move)\n" +
-            "func duplicate<T>(value: ref/arc/T) -> arc/T\n    T is ObjectPayload\n    return Kimi.Intrinsics.clone(value)\n" +
+        const string Source = "func box<T>(value: T) -> arc/T\n    T is ObjectPayload\n    return value@move@arc\n" +
+            "func duplicate<T>(value: ref/arc/T) -> arc/T\n    T is ObjectPayload\n    return value@clone\n" +
             "let owner = box(7)\nlet copy = duplicate(owner@ref)\nrequire copy@follow == 7 else => $abort(\"payload\")";
         NativeAllocationAudit.WriteFixture("SharedArcGenericFactory", Source, 1, 1, 20);
     }
@@ -104,7 +104,7 @@ public class SharedArcRuntimeTest
     public void FailedComparisonsRetryWithoutPublishingOrFinalizing(bool dynamic, bool smaller)
     {
         var source = (dynamic ? "open " : string.Empty) + "struct Item\n    public let value: i32 = 7\n    drop => Console.writeLine(\"drop\")\n" +
-            "do\n    let owner = Kimi.Intrinsics.makeArc(Item.init())\n    do\n        let copy = Kimi.Intrinsics.clone(owner@ref)\n        require copy.value == 7 else => $abort(\"copy\")\n    Console.writeLine(\"alive\")\n    require owner.value == 7 else => $abort(\"owner\")\nConsole.writeLine(\"done\")";
+            "do\n    let owner = Item.init()@arc\n    do\n        let copy = owner@clone\n        require copy.value == 7 else => $abort(\"copy\")\n    Console.writeLine(\"alive\")\n    require owner.value == 7 else => $abort(\"owner\")\nConsole.writeLine(\"done\")";
         NativeAllocationAudit.WriteFixture("SharedArcRetry" + dynamic + smaller, source, 1, 1, 20, "alive\ndrop\ndone\n", transformIr: ir =>
         {
             // Model an intervening count update only by supplying a stale initial observation. The actual control,
@@ -121,7 +121,7 @@ public class SharedArcRuntimeTest
     [Fact]
     public void RetainRechecksTheMaximumAfterAFailedComparison()
     {
-        const string Source = "let owner = Kimi.Intrinsics.makeArc(7)\nlet copy = Kimi.Intrinsics.clone(owner@ref)\nConsole.writeLine(\"unreachable\")";
+        const string Source = "let owner = 7@arc\nlet copy = owner@clone\nConsole.writeLine(\"unreachable\")";
         var ir = CompilationTestHelper.WriteIr(MinimalEmissionTest.Analyze(Source));
         ir = NativeAllocationAudit.Instrument(ir, "store i64 %controlValue, ptr %control, align 8", "store i64 -2, ptr %control, align 8");
         var clone = Function(ir, "__kimi_clone_arc");
