@@ -632,7 +632,7 @@ public sealed partial class Binding
             var supplied = ExpectedConstructionOrigins(evaluation.Expected, type.Symbol);
             if (!inferred.IsEmpty || !this.InfersConstruction(call))
             {
-                this.JoinOwnerBounds(call, function, type, inferred, supplied, origins.AsSpan(0, count));
+                this.JoinOwnerBounds(call, function, type, inferred, supplied, origins.AsSpan(0, count), evaluation.Scope);
             }
 
             for (var i = 0; i < count; i++)
@@ -671,7 +671,7 @@ public sealed partial class Binding
     // SPEC 10.8.1, 15.6.4 step 3, 15.3.6 (PLAN G966, G2143; DECISIONS R7-M321): the upper bounds of the constructed Type `type`'s Origins
     // `origins`, as a function's and an Enum's solve take them (CollectDeclaredRelations, CollectInputPremises): its Type's clauses
     // (NextClause) and the well-formedness premises of each instantiated input of `function`, a default's too, the declared parameter Type
-    // beside its Type at the use, as a function's solve reads them: an Origin that the declared Type names is a slot, and one that a Type
+    // beside its Type at the use (PartTypeIn), as a function's solve reads them: an Origin that the declared Type names is a slot, and one that a Type
     // argument holds is the caller's value, in the owner's own body too, where both are one Origin (PLAN G2143). A longer end that names an
     // Origin the constructor quantifies (its own Origins, a nested Function Type's, also as an operand of a meet) is in callee terms, which
     // the trial solves, and no bound here (SPEC 10.8; QuantifiedBy, as CollectOriginInference reads it). Three readings make the one
@@ -692,7 +692,7 @@ public sealed partial class Binding
     // The bounds are collected once (one walk per input) and joined in passes. Removed with the
     // match before it, once the owner's slots are variables of the constructor's own solve (PLAN G1957, C4), whose CollectInputPremises
     // then bounds them.
-    private void JoinOwnerBounds(InvocationKoto call, FunctionKoto function, BoundType type, ReadOnlySpan<BoundType?> inferred, IReadOnlyList<BoundOrigin>? supplied, Span<BoundOrigin> origins)
+    private void JoinOwnerBounds(InvocationKoto call, FunctionKoto function, BoundType type, ReadOnlySpan<BoundType?> inferred, IReadOnlyList<BoundOrigin>? supplied, Span<BoundOrigin> origins, BindingScope scope)
     {
         var owner = type.Symbol!;
         var self = this.SelfType(owner); // Its Origin arguments are the slots themselves, so a clause of it reads as it is stated.
@@ -764,7 +764,7 @@ public sealed partial class Binding
             var formed = this.WithOrigins(type, null, rented.AsSpan(0, origins.Length));
             for (var p = 0; p < function.Parameters.Count; p++)
             {
-                if (HirTables.TypeOf(function.Parameters[p].Type) is { } pattern && this.StoredType(pattern, formed) is { StoresOrigin: true } stored)
+                if (HirTables.TypeOf(function.Parameters[p].Type) is { } pattern && this.PartTypeIn(pattern, formed, scope) is { StoresOrigin: true } stored)
                 {
                     foreach (var premise in new WellFormedPremises(this, pattern, arguments, stored, null, WellFormedSubject.Bounds, null, call, default))
                     {
