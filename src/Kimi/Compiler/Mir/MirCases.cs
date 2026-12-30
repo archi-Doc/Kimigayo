@@ -34,15 +34,14 @@ internal sealed class MirCases(TyCtxt types)
     internal ReadOnlySpan<PairCase> View => this.view.AsSpan(0, this.width);
 
     /// <summary>Gets the number of views of a body: the product of its binders' admitted sets (<see cref="PairBinder.CaseProduct"/>), 1
-    /// without a binder, from 1 to <see cref="PairBinder.CaseBound"/>: Binding decides the cases once per definition and publishes no part
-    /// of a definition beyond the bound or whose binders admit no case (SPEC 8.15, 8.3.4, 23.1.1), and <see cref="MirValidator"/> checks
-    /// it, so every binder of a validated body admits a case and the analyses run every view.</summary>
+    /// without a binder, up to <see cref="PairBinder.CaseBound"/>: Binding decides the cases once per definition and publishes no part
+    /// of a definition beyond the bound (SPEC 8.15, 23.1.1), and <see cref="MirValidator"/> checks it.</summary>
     /// <param name="body">The body.</param>
-    /// <returns>The number of views, saturated at the largest count; 0 where a binder admits no case.</returns>
+    /// <returns>The number of views, saturated at the largest count.</returns>
     internal static long Count(MirBody body) => PairBinder.CaseProduct(body.Binders);
 
     /// <summary>Gets every view of a body, the one form of "every view" of its problems and verdicts (<see cref="MirProblem"/>'s views):
-    /// bits 0 to <see cref="Count"/> less one. The shift is defined: <see cref="MirValidator"/> bounds the count from 1 to
+    /// bits 0 to <see cref="Count"/> less one. The shift is defined: <see cref="MirValidator"/> bounds the count by
     /// <see cref="PairBinder.CaseBound"/> (64).</summary>
     /// <param name="body">The validated body.</param>
     /// <returns>The views, bit i for view i.</returns>

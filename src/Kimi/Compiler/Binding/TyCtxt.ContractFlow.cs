@@ -683,7 +683,7 @@ internal sealed partial class TyCtxt
         {
             var found = new List<Binding.HandedCallable>();
             var premises = declaration is FunctionKoto ? new(scope.Owner, scope.Declaration) { Constraints = scope.Constraints } : scope;
-            stated = binding.HandedSignatures(declaration, premises, [], binding.NamedTypes(premises), found, [], []) ? [.. found] : null;
+            stated = binding.HandedSignatures(premises, [], binding.NamedTypes(premises), found, [], []) ? [.. found] : null;
             this.statedCallables.Add(scope, stated);
         }
 

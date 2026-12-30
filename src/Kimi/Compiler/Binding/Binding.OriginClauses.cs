@@ -229,7 +229,7 @@ public sealed partial class Binding
         => FormedTypeRows.Frame(node) == FormationFrame.Declaration && (node.Parent is FunctionTypeKoto function ? ReferenceEquals(function.ReturnType, node) :
             node.Parent is not TypeKoto && (node.Parent is null || !FormedTypeRows.Contains(node.Parent) || HirTables.LookupOf(node.Parent) == PathEnd.Projection) && !HoldsSubject(node) &&
             (this.TypeContext(node, this.ConstraintScope(node)).Position is not (TypePosition.Parameter or TypePosition.Result) ||
-                ((QualifiesPath(node) || QualifiesProjection(node)) && (FormationEnd(node).Parent is FunctionTypeKoto ||
+                ((QualifiesPath(node) || ProjectionPath(node) is not null) && (FormationEnd(node).Parent is FunctionTypeKoto ||
                     ((FunctionSignatureOwner(node) ?? SpecializedBy(node)) is { InheritsContract: true } && this.AwaitingHeader(this.ConstraintScope(node)) is null)))));
 
     // SPEC 15.3.3: the clauses of each completed declaration that proof alone does not establish, an associated Type
