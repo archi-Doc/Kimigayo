@@ -76,7 +76,7 @@ public sealed partial class Binding
     }
 
     // One node's atom (CallAtomsOf); a meet node is none, its operands being nodes of their own.
-    private static CallAtoms CallAtomOf(BoundOrigin node, FunctionKoto closure, Koto call)
+    private static CallAtoms CallAtomOf(BoundOrigin node, FunctionKoto? closure, Koto call)
     {
         if (node.Kind is not (OriginKind.Projection or OriginKind.Input or OriginKind.Parameter) ||
             node.Declaration is not FunctionKoto { IsAnonymous: true } binder)
@@ -193,13 +193,13 @@ public sealed partial class Binding
         return false;
     }
 
-    // The atoms of Closures a value call's result names in its Origin positions, raw layers included (SPEC 15.8.2, 5.7; DECISIONS R4-M152,
-    // R4-M159): its callee Closure's call receiver ρ and call result, each of which the call substitutes, and F1's residue, an atom of
-    // another Closure that does not enclose the call, which no image reached (a broken contract, R7-M53): a Closure value returned from its
-    // maker's call reads that call's images through its Type's Origin arguments (ClosureSignature), so only a value that reached the call
-    // without passing its maker's call could still name one. The atoms of its Origin summary's Nodes and RawNodes
+    // The atoms of Closures that a Type of a value call's signature names in its Origin positions, raw layers included (SPEC 15.8.2, 5.7; DECISIONS
+    // R4-M152, R4-M159): its callee Closure's call receiver ρ and call result, each of which the call substitutes, and F1's residue, an atom of
+    // another Closure that does not enclose the call, which no image reached: a Closure value returned from its maker's call reads that call's
+    // images through its Type's Origin arguments (ClosureSignature), and only one whose maker a Callable clause called, without that call's
+    // images, still names one (PLAN G3872). The atoms of its Origin summary's Nodes and RawNodes
     // (Binding.OriginSummaries), a meet's operands each a node.
-    private CallAtoms CallAtomsOf(BoundType type, FunctionKoto closure, Koto call)
+    private CallAtoms CallAtomsOf(BoundType type, FunctionKoto? closure, Koto call)
     {
         var summary = this.SummaryOf(type);
         var atoms = CallAtoms.None;
@@ -799,7 +799,7 @@ public sealed partial class Binding
     // over a fixed Origin of the calling body stays as written. A Closure's result naming its call receiver ρ takes the receiver
     // acquisition's Origin, and one naming its call result atom (P8's per-call result Origin, SPEC 15.8.2) takes this call's own call
     // result region in the calling body (CallResultRegion, B1; the region of a callee Origin no evidence supplies, 15.6.4, BU-104), each
-    // image built only where the result names its atom; one naming another Closure's atom is a broken contract (F1's residue, R7-M53).
+    // image built only where the result names its atom; a signature naming another Closure's atom (F1's residue) is the located limit.
     // The relations of that region, and of an Origin parameter that the call solved (SolvedResultOrigins), are the call's rows (RequireClause), so
     // a result naming one is proven well formed here, as a named callee's is (FormResultPremises; 15.6.4 step 3, R7-M307).
     private BoundType? ValueCallResult(
@@ -814,10 +814,10 @@ public sealed partial class Binding
     {
         var result = signature.Components[1];
         var closure = ownBinder is FunctionKoto { IsAnonymous: true } binder && ClosureDef.Of(binder) is not null ? binder : null;
-        var atoms = closure is null ? CallAtoms.None : this.CallAtomsOf(result, closure, call);
-        if ((atoms & CallAtoms.Foreign) != 0)
+        var atoms = this.CallAtomsOf(result, closure, call);
+        if (((atoms | this.CallAtomsOf(signature.Components[0], closure, call)) & CallAtoms.Foreign) != 0)
         {
-            return this.Record(call, BindingRequirement.Internal, []); // F1's residue (DECISIONS R4-M159, R7-M53, R7-M57; C-488 C3): no form reaches it.
+            return this.Record(call, BindingRequirement.Unsupported, []); // F1's residue (DECISIONS R4-M159, R7-M53), of an input too.
         }
 
         if (ownBinder is null)
