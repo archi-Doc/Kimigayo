@@ -80,7 +80,7 @@ public partial class CallOriginRelationTest
             form,
             "struct Kept<F, X, R>\n    F is Callable<(X) -> R>\n    X is Copy\n    public let f: F\n    public var v: X\n    public computed out: R\n        get() => self.f(self.v)\n" +
             "    public init(f: F, v: X)\n        self.f = f@move\n        self.v = v\n    public func put(self: uniq/Self, v: X) => self.v = v\n    public func run(self: ref/Self) -> R => self.f(self.v)\n" +
-            "struct Twin<A, B>\n    A is B\n" + Pair +
+            "struct Twin<A, B>\n    A is B\n" + PairMembers +
             "contract Reads<X>\n    func read(self: ref/Self, x: X) -> i32\nstruct It {origin a}\n    Self is Reads<ref{a}/i32>\n    public let kept: ref{a}/i32\n    public init(kept: ref{a}/i32) => self.kept = kept\n" +
             "    public func read(self: ref/Self, x: ref{a}/i32) -> i32 => x@follow\nstruct Desk<A, B>\n    A is Reads<B>\n" + Pair +
             "contract Told\nstruct Wrap<F, X, R>\n    Self is Told when F is Callable<(X) -> R>\n    public let f: F\n    public var v: X\n    public let r: R\n    public init(f: F, v: X, r: R)\n        self.f = f@move\n        self.v = v@move\n        self.r = r@move\n" +
@@ -654,7 +654,7 @@ public partial class CallOriginRelationTest
         => origins.Aggregate(inputs, static (text, x) => text.IndexOf($"{{{x}}}", StringComparison.Ordinal) is var i and >= 0 ? text.Insert(i + 1, "origin ") : text);
 
     // It compares its own Origin where a clause names Eats or HasItem, Wh where its evidence does.
-    private const string Pair =
+    private const string PairMembers =
         "    public let a: A\n    public let b: B\n    public computed size: i32\n        get() => 1\n    public init(a: A, b: B)\n        self.a = a@move\n        self.b = b@move\n    public func count(self: ref/Self) -> i32 => 2\n";
 
     private const string Compared =
