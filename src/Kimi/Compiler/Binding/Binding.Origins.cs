@@ -37,15 +37,17 @@ public sealed partial class Binding
 
     internal static bool IsBorrow(SemanticsKind semantics) => semantics is SemanticsKind.Ref or SemanticsKind.Uniq or SemanticsKind.ObjRef or SemanticsKind.ObjUniq;
 
-    // The atom of `binder`'s slot, owned by `borrowRoot` when it names one Borrow (PlaceAtom alone passes it) and else by its binder.
-    internal BoundOrigin OriginAtom(Koto binder, OriginKind kind, int slot, string? name = null, Koto? borrowRoot = null)
+    // The atom of `binder`'s slot, owned by `borrowRoot` when it names one Borrow (PlaceAtom alone passes it) and else by its binder. `at`: the place that an
+    // input's Origin below its outer layer is made for (InnerInput).
+    internal BoundOrigin OriginAtom(Koto binder, OriginKind kind, int slot, string? name = null, Koto? borrowRoot = null, (int Input, Koto Occurrence, int Slot)? at = null)
     {
         var key = (borrowRoot ?? binder, kind, slot, binder, borrowRoot is not null);
         if (!this.originAtoms.TryGetValue(key, out var origin) || (name is not null && origin.Name != name))
         {
             // An edited declaration may reuse a slot with a different name. Keep old expressions immutable while rebuilding the current
             // signature; unchanged passes retain the same interned atom.
-            this.originAtoms[key] = origin = new(kind, binder, slot, name) { Body = this.formingBody, BorrowRoot = borrowRoot };
+            this.originAtoms[key] = origin = at is not { } place ? new(kind, binder, slot, name) { Body = this.formingBody, BorrowRoot = borrowRoot }
+                : new(kind, binder, slot) { Body = this.formingBody, InputIndex = place.Input, Occurrence = place.Occurrence, TargetSlot = place.Slot };
         }
 
         return origin;
@@ -410,6 +412,11 @@ public sealed partial class Binding
                 }
             }
         }
+
+        // A signature's per-call Origins past its inputs' own (InnerInput), of its declaration's level: one span of its row, which its own module's pass forms whole.
+        internal static ReadOnlySpan<BoundOrigin?> InnerInputs(Koto owner)
+            => owner.SyntaxOwner is { } table
+                ? KeyedRow.Between(HirTables.In(table).Families.OriginAtoms.Get(owner.SyntaxId), new(OriginKind.Input, InputCount(owner), false, owner), new(OriginKind.Input, BoundOrigin.InputSlot(1, 0), false, owner), AtomKey) : [];
 
         internal bool TryGetValue((Koto Owner, OriginKind Kind, int Slot, Koto Binder, bool HasBorrowRoot) key, [NotNullWhen(true)] out BoundOrigin? origin)
         {

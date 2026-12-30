@@ -71,7 +71,8 @@ public sealed partial class Binding
 
     private static int InputCount(Koto owner) => owner is FunctionKoto f ? f.Parameters.Count : owner is PropertyAccessorKoto ? 2 : owner is FunctionTypeKoto t ? t.Parameters is TupleTypeKoto tuple ? tuple.ElementNodes.Count : 1 : 0;
 
-    private static int InputOriginCount(Koto owner) => InputCount(owner) + (HirTables.Symbol(owner)?.AggregateInputOrigins?.Count ?? 0);
+    // The Origins of a signature's inputs, its atoms at 0 up in the interner's row: each input's own, then those below an input's outer layer (InnerInput).
+    private static int InputOriginCount(Koto owner) => InputCount(owner) + OriginAtomRows.InnerInputs(owner).Length;
 
     private static Koto? InputType(Koto owner, int index) => owner is FunctionKoto f ? f.Parameters[index].Type : owner is PropertyAccessorKoto a ? index == 0 ? a.ReceiverType : a.ValueType : owner is FunctionTypeKoto t ? t.Parameters is TupleTypeKoto tuple ? tuple.ElementNodes[index] : t.Parameters : null;
 
@@ -209,6 +210,20 @@ public sealed partial class Binding
 
             return false;
         }
+    }
+
+    // SPEC 15.4.2 row 1: `owner`'s own Origin for a place that its input `input` omits below its outer layer: slot `slot` of the Type at `use` (-1: a layer's).
+    private BoundOrigin InnerInput(Koto owner, int input, Koto use, int slot)
+    {
+        foreach (var atom in OriginAtomRows.InnerInputs(owner))
+        {
+            if (ReferenceEquals(atom!.Occurrence, use) && atom.TargetSlot == slot)
+            {
+                return atom;
+            }
+        }
+
+        return this.OriginAtom(owner, OriginKind.Input, InputOriginCount(owner), at: (input, use, slot));
     }
 
     private BoundType? BoundInputType(Koto owner, int index)
@@ -829,23 +844,7 @@ public sealed partial class Binding
 
         if (WithinNamedInput(context))
         {
-            var slots = HirTables.Symbol(context.Owner)!.AggregateInputOrigins ??= new();
-            foreach (var slot in slots)
-            {
-                if (ReferenceEquals(slot.Occurrence, use) && slot.TargetSlot == aggregateSlot)
-                {
-                    return slot;
-                }
-            }
-
-            var origin = new BoundOrigin(OriginKind.Input, context.Owner, InputCount(context.Owner) + slots.Count)
-            {
-                InputIndex = context.Slot,
-                Occurrence = use,
-                TargetSlot = aggregateSlot,
-            };
-            slots.Add(origin);
-            return origin;
+            return this.InnerInput(context.Owner, context.Slot, use, aggregateSlot);
         }
 
         if (context.Position == TypePosition.Parameter && context.Direct)

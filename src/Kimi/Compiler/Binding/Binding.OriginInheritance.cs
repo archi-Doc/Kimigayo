@@ -216,40 +216,10 @@ public sealed partial class Binding
     {
         binders.Clear();
         inputs.Clear();
-        for (var i = 0; i < definition.Parameters.Count; i++)
+        for (var i = 0; i < inputs.Length; i++)
         {
-            inputs[i] = this.OriginAtom(function, OriginKind.Input, i);
-        }
-
-        if (HirTables.Symbol(definition)!.AggregateInputOrigins is { } aggregate)
-        {
-            var slots = HirTables.Symbol(function)!.AggregateInputOrigins ??= new();
-            for (var i = 0; i < aggregate.Count; i++)
-            {
-                var original = aggregate[i];
-                BoundOrigin? inherited = null;
-                for (var j = 0; j < slots.Count; j++)
-                {
-                    if (ReferenceEquals(slots[j].Occurrence, original.Occurrence) && slots[j].TargetSlot == original.TargetSlot)
-                    {
-                        inherited = slots[j];
-                        break;
-                    }
-                }
-
-                if (inherited is null)
-                {
-                    inherited = new(OriginKind.Input, function, function.Parameters.Count + slots.Count)
-                    {
-                        InputIndex = original.InputIndex,
-                        Occurrence = original.Occurrence,
-                        TargetSlot = original.TargetSlot,
-                    };
-                    slots.Add(inherited);
-                }
-
-                inputs[original.Slot] = inherited;
-            }
+            var original = this.OriginAtom(definition, OriginKind.Input, i);
+            inputs[i] = original.Occurrence is { } place ? this.InnerInput(function, original.InputIndex, place, original.TargetSlot) : this.OriginAtom(function, OriginKind.Input, i);
         }
 
         var written = this.scopes[function].Origins; // A mark (UnboundOrigin).

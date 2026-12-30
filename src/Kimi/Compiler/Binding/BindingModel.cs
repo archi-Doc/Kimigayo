@@ -562,8 +562,6 @@ public sealed class BindingSymbol
     // Intrinsic, a built-in target's Shim (PrepareBuiltinTargets); otherwise Body.
     internal IntrinsicDisposition Definition { get; init; }
 
-    internal List<BoundOrigin>? AggregateInputOrigins { get; set; }
-
     internal BoundType? WholeType { get; set; }
 
     // SPEC 8.1.2, 8.2.3 (PLAN G886): the abstract Type that a layer selector stands for, whose outer Semantics the layers that name it take
