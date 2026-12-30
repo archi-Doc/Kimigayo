@@ -108,15 +108,15 @@ public partial class TypeDagScalingTest
     // In a cycle (PLAN Q-1724) the condition meets a value with no answer yet, and what it asks from there on is not proven: 7n + 17 proofs (a multiple of
     // 2^n when it was). 14 levels stay under the premise limit, which 16 pass (SPEC 8.3.3, DECISIONS Q104).
     // PLAN G3663, G3460, G1023, G2313: the proofs below an open obligation are kept too, so the checks outside a request ask each
-    // conformance once and count here: 10n + 4, 2n + 4 and 2n + 10 more. What a Type asks twice at each of its n layers takes 4n proofs (`pair`) and 2n (`argument`), and
+    // conformance once and count here: 10n + 4, 2n + 4 and 2n + 7 more. What a Type asks twice at each of its n layers takes 4n proofs (`pair`) and 2n (`argument`), and
     // n(3n + 1) / 2 where each of the n Types written is judged by itself (`clause`).
     [Theory]
     [InlineData("shared condition, Terms", 10, 137)]
     [InlineData("shared condition, Terms", 20, 267)]
     [InlineData("shared condition, Contracts", 10, 37)]
     [InlineData("shared condition, Contracts", 14, 49)]
-    [InlineData("shared condition in a cycle", 10, 117)]
-    [InlineData("shared condition in a cycle", 14, 153)]
+    [InlineData("shared condition in a cycle", 10, 114)]
+    [InlineData("shared condition in a cycle", 14, 150)]
     [InlineData("asked twice, clause", 10, 155)]
     [InlineData("asked twice, clause", 24, 876)]
     [InlineData("asked twice, pair", 10, 40)]
@@ -165,8 +165,8 @@ public partial class TypeDagScalingTest
         CompilationTestHelper.AssertRecordsAtLines($"{asked}", program, records);
     }
 
-    // SPEC 8.3.3: whether a limit is reached never depends on the order of checks. Each definition of a chain asks the next one's conformance, which is
-    // verified on the way where it is not yet: a verification counts its own proofs, so a chain longer than ProofLimit is accepted in both orders. It
+    // SPEC 8.3.3: whether a limit is reached never depends on the order of checks. Each definition of a chain asks the next one's conformance (Box<N> is K where N is T), which
+    // is verified on the way where it is not yet: a verification counts its own proofs, so a chain longer than ProofLimit is accepted in both orders. It
     // keeps the table from one proof to the next, though, so beside the limit the order can still decide (UNSETTLED_CODE, Q-1842's review row 1).
     [Theory]
     [InlineData(false)]
@@ -174,9 +174,9 @@ public partial class TypeDagScalingTest
     public void AVerificationOnTheWayCountsItsOwnProofs(bool reversed)
     {
         const int Length = Kimi.Compiler.Binding.ProofLimit + 50;
-        var definitions = Enumerable.Range(0, Length).Select(static i => $"struct N{i}\n    Self is T{i}\n    associate T{i}.Child is N{i + 1}\n");
-        var program = string.Concat(Enumerable.Range(0, Length).Select(static i => $"contract T{i}\n    associate Child is T{i + 1}\n")) + $"contract T{Length}\nstruct N{Length}\n    Self is T{Length}\n" +
-            string.Concat(reversed ? definitions.Reverse() : definitions) + "()";
+        var definitions = Enumerable.Range(0, Length).Select(static i => $"struct N{i}\n    Self is T\n    associate Child is Box<N{i + 1}>\n");
+        var program = "contract K\ncontract T\n    associate Child is K\nstruct Leaf\n    Self is K\nstruct Box<X>\n    Self is K when X is T\n" +
+            $"struct N{Length}\n    Self is T\n    associate Child is Leaf\n" + string.Concat(reversed ? definitions.Reverse() : definitions) + "()";
         CompilationTestHelper.AssertRecordsAtLines($"{reversed}", program, string.Empty);
     }
 
