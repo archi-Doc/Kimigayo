@@ -519,7 +519,7 @@ internal sealed partial class TyCtxt
     {
         var (holder, declared) = (types.Declaring, this.AsDeclared(types.Target, null, null));
         var stated = binding.StatedProjections(binding.ConstraintScope(types.Target.Declaration), [.. declared.Types, .. holder is null ? [] : this.AsDeclared(holder.Symbol!, null, null).Types], declared);
-        foreach (var _ in stated)
+        for (var i = 0; i < stated.Length; i++)
         {
             BoundType?[] given = [.. types.Types, .. holder is null ? [] : types.Declaring!.Components];
             given = [.. given.Select((x, k) => stated[k] is { } type ? this.Apply(type, types).Type ?? x : x)];
