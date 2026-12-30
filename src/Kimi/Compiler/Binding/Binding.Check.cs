@@ -280,7 +280,7 @@ public sealed partial class Binding
     }
 
     // SPEC 8.2.1, 15.6.1, 15.3.6: the Constraints of each Type that a body infers over regions of its own (FormInferredType), asked as a call's own Types are (RequireCallTypes), once those regions have
-    // closed: as the Type is formed, by the rows that it left, or else with each region read as its candidate.
+    // closed: as the Type is formed, by the rows that it left, or else with each region read as its candidate, in each Semantics case.
     private void JudgeInferredTypes()
     {
         for (var i = 0; i < this.obligations.Count; i++)
@@ -292,10 +292,14 @@ public sealed partial class Binding
 
             var (scope, frame) = (this.ConstraintScope(use), this.BeginSite(use));
             var proof = this.CheckTypeConstraints(type, scope, use);
-            if (proof == ConstraintProof.Unknown)
+            if (proof == ConstraintProof.Unknown && BodyOwner(use) is { } function)
             {
-                var closed = new ClosedOrigins(this, BodyOwner(use)).Part(type, OriginVariance.Covariant);
-                proof = ReferenceEquals(closed, type) ? proof : this.CheckTypeConstraints(closed, scope, use);
+                var (varying, borrows) = (this.VaryingBinders(function) ?? BorrowPattern.None, BorrowPattern.None);
+                do
+                {
+                    proof = this.CheckTypeConstraints(new ClosedOrigins(this, function, scope.Owner, borrows).Part(type, OriginVariance.Covariant), scope, use);
+                }
+                while (proof == ConstraintProof.Proven && !(borrows = borrows.Next(varying)).IsNone);
             }
 
             this.RequireClauses(use, proof, BindingMode.Final);
@@ -303,21 +307,44 @@ public sealed partial class Binding
         }
     }
 
-    // A Type with each region of the body of `function` read as its candidate (ValueIn), where that is one in every Semantics case.
-    private struct ClosedOrigins(Binding binding, Koto? function) : IPartRewrite
+    // A Type with each region of the body of `function` read as its candidate in the case whose borrows are `borrows`; each region so read outlives it (SPEC 15.6.5; Take).
+    private struct ClosedOrigins(Binding binding, Koto function, Koto owner, BorrowPattern borrows) : IPartRewrite
     {
         public BoundOrigin Origin(BoundOrigin origin, OriginVariance variance, int place = -1)
         {
-            if (origin.IsPerCall || function is null || binding.VaryingBinders(function) is not { IsNone: true } || binding.ValueIn(origin, function, BorrowPattern.None).Read is var read && ReferenceEquals(read, origin))
+            if (origin.IsPerCall || binding.ValueIn(origin, function, borrows).Read is var read && ReferenceEquals(read, origin))
             {
                 return origin;
             }
 
-            binding.Take(origin, BorrowPattern.None); // SPEC 15.6.5: a region outlives the candidate that a proof reads it as.
-            return read;
+            binding.Take(origin, borrows);
+            return binding.LeastMeet(read, owner);
         }
 
         public BoundType Part(BoundType part, OriginVariance variance, in PartSite at = default) => part.CarriesOrigin ? binding.RebuildEachPart(part, variance, ref this) : part;
+    }
+
+    // SPEC 15.2.2, 15.6.1: the meet without each operand that the premises of `owner` prove to outlive another one, or `static`, so that a premise that names what is left answers.
+    private BoundOrigin LeastMeet(BoundOrigin meet, Koto owner)
+    {
+        List<BoundOrigin> least = [BoundOrigin.Static];
+        for (var i = 0; i < AtomCount(meet); i++)
+        {
+            var atom = AtomAt(meet, i);
+            if (!least.Exists(x => Outlives(atom, x)))
+            {
+                least.RemoveAll(x => Outlives(x, atom));
+                least.Add(atom);
+            }
+        }
+
+        return this.MeetOf([.. least]);
+
+        bool Outlives(BoundOrigin longer, BoundOrigin shorter)
+        {
+            var rests = false;
+            return this.OriginOutlivesRead(longer, shorter, owner, ref rests);
+        }
     }
 
     // SPEC 23.1.2, 11.3 (PLAN G214): the node a call's verdict (its Type's formation, its step five) is recorded at, failed with its

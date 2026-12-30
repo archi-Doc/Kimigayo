@@ -833,9 +833,9 @@ public sealed partial class Binding
         }
 
         this.LeaveFormations(type, value);
-        if (type.FormsClause && this.NamesRegion(type))
+        if (type.FormsClause && Array.Exists(this.SummaryOf(type).Nodes, x => SlotRegion(x) && VarRegion(x) && ReferenceEquals(x.Binder, owner)))
         {
-            this.AddObligation(new(BindingObligationKind.TypeFormation, value, BindingDeadline.BodyOrigins, type)); // Its Constraints are judged once every body is bound (JudgeInferredTypes).
+            this.AddObligation(new(BindingObligationKind.TypeFormation, value, BindingDeadline.BodyOrigins, type)); // A later use may bound its regions: its Constraints are judged once every body is bound (JudgeInferredTypes).
         }
 
         if (type.FormsRelation)
