@@ -1341,13 +1341,13 @@ public sealed partial class MirBorrowsTest
 
     // Such a name is each callable's own: what comes to `a` in the hands of one that prints it comes to no other's that puts a text of `a` into the label, and to no value beside them that has `a` in its Type.
     [Theory]
-    [InlineData("func both<S, T, U, L, G>(s: S, t: T, u: U, log: L, g: G)|    L is Callable<(T) -> ()>|    G is Callable<(S, U) -> ()>|    log(t@move)|    g(s@move, u@move)|", "both(slots@follow[0]@uniq, text, safe, @L, func [] (s: uniq/X, t: ref{a}/string) => s.put(t))")]
-    [InlineData("func beside<T, U, L>(t: T, u: U, log: L)|    L is Callable<(T) -> ()>|    log(t@move)|", "beside(text, held, @L)")]
+    [InlineData("func both<S, T, U, L, G>(s: S, t: T, u: U, log: L, g: G)|    U is Copy|    L is Callable<(T, U) -> ()>|    G is Callable<(S, U) -> ()>|    log(t@move, u)|    g(s@move, u)|", "both(slots@follow[0]@uniq, text, safe, @L, func [] (s: uniq/X, t: ref{a}/string) => s.put(t))")]
+    [InlineData("func beside<T, U, V, L>(t: T, u: U, v: V, log: L)|    L is Callable<(T, V) -> ()>|    log(t@move, v@move)|", "beside(text, held, safe, @L)")]
     public void ANameOfTheBodiesAroundIsOneCallablesOwn(string helper, string use)
         => Assert.All(new[] { "let text = names@follow[0]@ref", "var text = names@follow[0]@ref|    if names@follow.length > 1 => text = names@follow[1]@ref" }, title => Assert.Equal(
             string.Empty,
             Records((LabelTypes + helper + "func relabel<X>(slots: uniq/Array<X>, names: uniq{origin a}/Array<string>, safe: ref{a}/string, held: uniq/Option<ref{a}/string>)|    X is Slot<ref{a}/string>|    " + title + "|    " +
-                use.Replace("@L", "func [] (t: ref{a}/string) => Console.writeLine(t)", StringComparison.Ordinal) +
+                use.Replace("@L", "func [] (t: ref{a}/string, u: ref{a}/string) => Console.writeLine(t)", StringComparison.Ordinal) +
                 "|    names@follow = [\"second\"]|    slots@follow[0].show()|    match held@follow|        .Some(let shown) => Console.writeLine(shown)|        .None => ()|public func main() => ()|").Replace('|', '\n'))));
 
     // The same for a clause around, of a function and of a Type whose member the body stands in, and for the well-formedness of an input's Type around. `@R` is what the body does: with the first text it
