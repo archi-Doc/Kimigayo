@@ -96,7 +96,7 @@ public sealed partial class Binding
     // other than an Origin relation with both ends.
     private bool IsUnjudged(in BindingObligation obligation) => obligation switch
     {
-        { Discharge: OriginDischarge.CallBorrows } or { Kind: BindingObligationKind.OriginOutlives, Longer: not null, Shorter: not null } => false,
+        { Discharge: OriginDischarge.CallBorrows } or { Kind: BindingObligationKind.TypeFormation, Deadline: BindingDeadline.BodyOrigins } or { Kind: BindingObligationKind.OriginOutlives, Longer: not null, Shorter: not null } => false,
         { Length: not null } => HirTables.State(obligation.Use) == BindingState.Resolved && !this.IsVerifiedLengthObligation(obligation),
         { Kind: BindingObligationKind.OriginInference } => LocalBound(obligation.Use) && !this.IsVerifiedOriginObligation(obligation),
         _ => true,

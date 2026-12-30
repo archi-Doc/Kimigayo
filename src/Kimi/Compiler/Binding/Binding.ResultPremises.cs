@@ -833,6 +833,11 @@ public sealed partial class Binding
         }
 
         this.LeaveFormations(type, value);
+        if (type.FormsClause && this.NamesRegion(type))
+        {
+            this.AddObligation(new(BindingObligationKind.TypeFormation, value, BindingDeadline.BodyOrigins, type)); // Its Constraints are judged once every body is bound (JudgeInferredTypes).
+        }
+
         if (type.FormsRelation)
         {
             var body = BodyOwner(value);
