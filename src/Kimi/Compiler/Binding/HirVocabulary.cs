@@ -77,13 +77,12 @@ internal enum HirOp : byte
     Loop,
     While,
     For,
-    Do,
+    Do, // do, unsafe.
     Jump, // return, exit, yield.
     Continue,
     Try,
     Require,
     Defer,
-    Unsafe,
     Discard,
     NoInit,
     TestVerification,

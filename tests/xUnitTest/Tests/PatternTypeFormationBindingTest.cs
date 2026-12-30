@@ -30,6 +30,11 @@ public class PatternTypeFormationBindingTest
     private const string Slot = "enum Slot<s2/U> {origin c}\n    s2 is owner or ref\n    Both(s2{c}/U, ref{c}/i32)\nfunc f<s/T, V>(v: s{origin b}/T, x: ref{origin a}/i32) -> i32\n    s is owner or ref\n";
     private const string SlotMatch = "    match Slot<s/T>.Both(v@move, x)\n        .Both(let p, let r)\n            return r@follow\n";
 
+    // AnOmittedCaseArgumentsOriginIsTheMatchedOne's Types and the head of its function.
+    private const string Matched = "enum Side<A, B>\n    Left(A)\n    Right(B)\nstruct Keep<T>\n    T is Owned\n    public let item: T\n    public init(item: T) => self.item = item@move\nstruct Bus<T>\n    public init() => ()\n    public enum Event\n        Heard(T)\n        Closed\n" +
+        "struct Near {origin long, origin short}\n    long outlives short\n    public let far: ref{long}/i32\n    public let near: ref{short}/i32\n    public init(far: ref{long}/i32, near: ref{short}/i32)\n        self.far = far\n        self.near = near\n" +
+        "func read(x: ref{origin a}/i32, y: ref{origin b}/i32) -> ref{a}/i32\n";
+
     // PLAN G464 (SPEC 15.6.1, 15.3.4): a pattern's Type holding a Function Type is formed without the nested signature, whose input is
     // its premise, so the plan is Proven (dev: UnprovenConstraint_Kd at each pattern and Unsupported_Kd at each arm of the Pending plan).
     [Theory]
@@ -52,7 +57,8 @@ public class PatternTypeFormationBindingTest
 
     // SPEC 6.5.2 item 3, 8.2.3, 15.3.4 (PLAN G4068): a written Type argument of a Case Pattern's qualifier equals the matched Type's where the two are
     // one Type at the match: two spellings of a Function Type, each with per-call Origins of its own, or two names that a premise makes one.
-    // Fail-before: InvalidPattern_Kd at the first four rows too.
+    // Fail-before: InvalidPattern_Kd at the first four rows too. SPEC 6.5.2 item 3, 15.4.2 (PLAN G4095): an Origin that it omits outside a nested signature is
+    // the matched Type's at the same position, so another Type there is the one InvalidPattern_Kd. Fail-before, from `ref/i32`: MissingOriginBinding_Kd at each.
     [Theory]
     [InlineData("(ref/i32) -> ()", "(ref/i32) -> ()", true)]
     [InlineData("(ref/T, ref/T) -> bool", "(ref/U, ref/U) -> bool", true)]
@@ -62,6 +68,15 @@ public class PatternTypeFormationBindingTest
     [InlineData("(ref/i32) -> ()", "(ref{static}/i32) -> ()", false)]
     [InlineData("(ref/i32) -> ref/i32", "(ref/i32) -> ref{static}/i32", false)]
     [InlineData("T", "V", false)]
+    [InlineData("ref/i32", "ref/i32", true)]
+    [InlineData("uniq/ref/string", "uniq/ref/string", true)]
+    [InlineData("(T, Option<ref/i32>)", "(U, Option<ref/i32>)", true)]
+    [InlineData("((ref/i32) -> (), Slice<i32>)", "((ref/i32) -> (), Slice<i32>)", true)]
+    [InlineData("ref/i32", "ref/i64", false)]
+    [InlineData("ref/i32", "uniq/i32", false)]
+    [InlineData("ref/i32", "ref/ref/i32", false)]
+    [InlineData("(ref/i32, ref/i32)", "(ref/i64, ref/i32)", false)]
+    [InlineData("((ref/i32) -> (), ref/i32)", "((uniq/i32) -> (), ref/i32)", false)]
     public void AWrittenCaseArgumentIsTheMatchedOne(string matched, string written, bool same)
         => CompilationTestHelper.AssertRecordsAtLines(
             matched + " / " + written,
@@ -77,6 +92,25 @@ public class PatternTypeFormationBindingTest
         => CompilationTestHelper.AssertRecordsAtLines(
             premise,
             "func read(x: ref{origin a}/i32, o: Option<ref{origin b}/i32>) -> i32\n" + premise + "    match o@move\n        Option<ref{a and b}/i32>.Some(let n) => return n@follow\n        .None => return x@follow\npublic func main() => ()\n",
+            records);
+
+    // SPEC 6.5.2 item 3, 14.8.1, 15.4.2 (PLAN G4095): the omitted Origin is the matched Type's wherever the match stands and whatever Origin that is, an enclosing
+    // Container's argument's included, beside a written one, which stays what it says; the payload keeps it. Fail-before: MissingOriginBinding_Kd and
+    // InvalidPattern_Kd at each Pattern (InvalidPattern_Kd alone in the initializer).
+    [Theory]
+    [InlineData("half", "    let side: Side<ref{a}/i32, ref{b}/i32> = .Left(x)\n    match side@move\n        Side<ref{a}/i32, ref/i32>.Left(let n) => return n\n        _ => return x\n", "")]
+    [InlineData("half-other", "    let side: Side<ref{a}/i32, ref{b}/i32> = .Left(x)\n    match side@move\n        Side<ref{b}/i32, ref/i32>.Left(let n) => return n\n        _ => return x\n", "InvalidPattern_Kd: Side<ref{b}/i32, ref/i32>.Left(let n) => return n")]
+    [InlineData("kept", "    let side: Side<ref{b}/i32, i32> = .Left(y)\n    match side@move\n        Side<ref/i32, i32>.Left(let n) => return n\n        _ => return x\n", "UnprovenOriginRelation_Kd: Side<ref/i32, i32>.Left(let n) => return n")]
+    [InlineData("outer", "    let event: Bus<ref{a}/i32>.Event = .Heard(x)\n    match event@move\n        Bus<ref/i32>.Event.Heard(let n) => return n\n        _ => return x\n", "")]
+    [InlineData("outer-other", "    let event: Bus<ref{a}/i32>.Event = .Heard(x)\n    match event@move\n        Bus<ref/i64>.Event.Heard(_) => return x\n        _ => return x\n", "InvalidPattern_Kd: Bus<ref/i64>.Event.Heard(_) => return x")]
+    [InlineData("inferred", "    var found = Option.Some(x)\n    match found@move\n        Option<ref/i32>.Some(let n) => return n\n        .None => return x\n", "")]
+    [InlineData("initializer", "    let kept = match Option.Some(x)\n        Option<ref/i32>.Some(let n) => n\n        .None => x\n    return kept\n", "")]
+    [InlineData("owned", "    let lasting: Option<Keep<ref{static}/i32>> = .None\n    match lasting@move\n        Option<Keep<ref/i32>>.Some(let v) => return v.item\n        .None => return x\n", "")]
+    [InlineData("related", "    let pair: Option<Near{long: a, short: a}> = .None\n    match pair@move\n        Option<Near{short: a}>.Some(let v) => return v.far\n        .None => return x\n", "")]
+    public void AnOmittedCaseArgumentsOriginIsTheMatchedOne(string form, string body, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(
+            form,
+            Matched + body + "public func main() => ()\n",
             records);
 
     // A payload's form, run.

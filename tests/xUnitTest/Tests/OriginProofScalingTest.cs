@@ -1964,7 +1964,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         {
             var inner = "P" + string.Concat(Enumerable.Repeat(".(C<ref{y}/i32>).N", n - 1));
             var chain = inner + ".(C<ref{y}/i32>).N";
-            var c = Carried(ContractChain.Expand("contract C[33]<A>\n    associate N is C<A>\nfunc see<Q>(x: ref{origin c}/(Q.(C<ref{z}/i32>).N), z: ref/i32) -> ()\n    Q is C[0]<ref{z}/i32>\n    return\n" +
+            var c = Carried(ContractChain.Expand($"contract C[{n + 1}]<A>\n    associate N is C<A>\n" + "func see<Q>(x: ref{origin c}/(Q.(C<ref{z}/i32>).N), z: ref/i32) -> ()\n    Q is C[0]<ref{z}/i32>\n    return\n" +
                 $"func f<P>(t: ref{{origin b}}/({chain}), y: ref/i32) -> ref{{b}}/({chain})\n    P is C<ref{{y}}/i32>\n    y outlives b\n" +
                 $"    see<{inner}>(t, y)\n    var r: ref/({chain}) = t\n    return r\npublic func main() => ()\n"));
             var parts = CarriedMetrics(c).WellFormedParts;

@@ -34,11 +34,9 @@ namespace Kimi.Compiler;
 //   ProjectionMember step, an inaccessible member a lookup met where it selected none its HiddenMember step (R7-N1 c-b). A call's
 //   overload selection rewrites the member's Name later (BindCall).
 // - A member access's left reading (ReadLeft, SPEC 9.6) is decided here before either reading publishes. A projection path in the left
-//   is evaluated, not formed (EvaluateProjection: the associated search alone, ProjectionEvidence, ProjectionIdentity and
-//   NormalizedProjection, the former's own steps), its written Contract reference formed first by its former (ProjectionQualifier), and
-//   the premises a proved projection's Contract supplies (AddContractPremises, the former's one supply) added to the use scope's kept
-//   layer (BindingScope.EvaluatedPremises), never to that scope; BindAssociatedProjection forms the projection after the reading is
-//   decided, so ReadLeft gives one answer whatever was published before it.
+//   is evaluated, not formed (EvaluateProjection: the associated search alone, ProjectionIdentity and
+//   NormalizedProjection, the former's own steps), its written Contract reference formed first by its former (ProjectionQualifier);
+//   BindAssociatedProjection forms the projection after the reading is decided, so ReadLeft gives one answer whatever was published before it.
 
 // SPEC 9.2's Lookup Roles: a use's syntactic position chooses one (UseRow), the row alone decides eligibility (HasLookupRole), and
 // Qualifier alone reaches stage 4 (SPEC 9.5). Type legality rejects the rest after selection, never resuming lookup.
@@ -889,10 +887,8 @@ public sealed partial class Binding
     // once the reading is decided): over the receiver's Type (its walk's selection's own Type, or a projection receiver's, evaluated), the
     // written Contract's declaration, the associated search alone (SearchAssociatedUse, recording nothing) normalized; else a member Type of
     // a projection receiver's normal form (x08). None where that does not decide it: no or several matches, an associated family with
-    // Origin parameters, a receiver no walk selected. The search, the proof and the normalization read what the former's scope holds there
-    // (SPEC 8.3.2): the use's scope with the premises each proved projection's Contract supplies (ProjectionEvidence, AddContractPremises),
-    // added to the use scope's kept layer (BindingScope.EvaluatedPremises), an inner projection's first, so the use's scope is not written
-    // before the reading is decided and a warm pass forms no layer. The normal form is read in its class's form in that view (ClassForm,
+    // Origin parameters, a receiver no walk selected. The search and the normalization read the use's scope, which holds what its premises supply
+    // whatever was used in it (SPEC 8.3.2). The normal form is read in its class's form in that view (ClassForm,
     // the one identity judge: SPEC 8.2.3), never by a first identity premise.
     private BoundType? EvaluateProjection(MemberAccessKoto projection, BindingScope scope, int mark, ref int step)
     {
@@ -933,8 +929,7 @@ public sealed partial class Binding
             return null;
         }
 
-        var environment = scope.EvaluatedPremises;
-        var search = this.SearchAssociatedUse(type, environment, name, contract, projection);
+        var search = this.SearchAssociatedUse(type, scope, name, contract, projection);
         if (search is { Found: { } associated, Alternative: null })
         {
             if (this.AssociatedParameters(associated.Declaration).Length != 0)
@@ -942,9 +937,7 @@ public sealed partial class Binding
                 return null; // SPEC 8.5.4: a family names a Type only once its Origins are applied.
             }
 
-            var evidence = ProjectionEvidence(in search, contract);
-            this.SupplyUse(type, evidence, environment, projection);
-            return this.ClassForm(this.NormalizedProjection(this.ProjectionIdentity(type, associated, search.Reference!), environment), environment, out _);
+            return this.ClassForm(this.NormalizedProjection(this.ProjectionIdentity(type, associated, search.Reference!), scope), scope, out _);
         }
 
         return end == PathEnd.Projection && contract is null && this.FindMember(type, name, scope, LookupRole.Qualifier).Member is { } nested && this.Handed(nested) is { } target ? this.OwnType(target) : null;

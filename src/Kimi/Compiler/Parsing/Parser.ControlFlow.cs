@@ -507,11 +507,12 @@ public static partial class Parser
         return token.Kind.IsIdentifierOrContextualKeyword() && type.Span == token.Span && IdentifierNameKoto.TryCreate(ref reader, token, out var name) ? name : type;
     }
 
-    private static DoKoto ParseDoExpression(ref TokenReader reader)
+    private static BlockExpressionKoto ParseBlockExpression(ref TokenReader reader)
     {
         var token = reader.Read();
         var body = ParseRequiredBody(ref reader);
-        return new DoKoto(ref reader, SourceSpan.FromBounds(token.Span.Start, body.Span.End), body);
+        var span = SourceSpan.FromBounds(token.Span.Start, body.Span.End);
+        return token.Kind == TokenKind.Do ? new DoKoto(ref reader, span, body) : new UnsafeBlockKoto(ref reader, span, body);
     }
 
     private static bool IsLabelPrefix(ref TokenReader reader)

@@ -633,8 +633,10 @@ internal enum TypePosition : byte
     InstanceStorage,
     StaticStorage,
 
-    // SPEC 15.4.2 ("Adaptation Target: From the operand"), 13.5.1: a conversion's target outside a local's declaration; Owner is the conversion.
-    AdaptationTarget,
+    // SPEC 15.4.2: a written Type that takes the Origins it omits from a given Type at the same position: a conversion's target outside a local's
+    // declaration, from the operand (13.5.1; Owner is the conversion), or a Type argument in a Case Pattern, from the matched Type (6.5.2; Owner is
+    // the Case reference).
+    Given,
 
     // SPEC 13.6.4, 13.6.5: the target of a runtime Type test or a checked cast, which writes no Origin: each one is `static` (Target
     // completion's second row; Binding.CompleteTarget gives the first row's); Owner is the test or the cast's name (IsTestTarget).

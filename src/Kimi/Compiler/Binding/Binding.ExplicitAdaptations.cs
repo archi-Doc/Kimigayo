@@ -119,11 +119,6 @@ public sealed partial class Binding
         }
 
         this.PairBinders(conversion, this.caseBinders ??= new()); // A row selects at most one case of each binder in scope.
-        if (PairBinder.CaseProduct(this.caseBinders) == 0)
-        {
-            return this.RestOnEmptiedSet(conversion, scope); // SPEC 8.3.4: no case, so no row; the binders' definition has none either.
-        }
-
         uint operations = 0;
         BoundType? creationSource = null;
         BoundType? creationTarget = null;
@@ -200,7 +195,13 @@ public sealed partial class Binding
         if ((TryAdaptationSelector(source, out var whole) ? source : TryAdaptationSelector(target, out whole) ? target : null) is { } layer)
         {
             var admitted = this.AdmittedSemantics(whole, scope);
-            if (admitted == SemanticsMask.None || caseCount == cases.Length)
+            if (admitted == SemanticsMask.None)
+            {
+                this.RestOnEmptiedSet(conversion, whole, scope);
+                return false;
+            }
+
+            if (caseCount == cases.Length)
             {
                 this.Record(conversion, BindingRequirement.UnprovenConstraint, []);
                 return false;
@@ -291,7 +292,7 @@ public sealed partial class Binding
                 return false;
             }
 
-            var proof = this.RequestCapability(source, this.Library.ObjectPayload, scope, conversion);
+            var proof = this.ProveConstraint(source, this.Library.ObjectPayload, scope, conversion);
             if (proof != ConstraintProof.Proven)
             {
                 this.RequireConstraint(conversion, proof, this.capabilityMode);

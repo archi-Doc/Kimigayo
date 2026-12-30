@@ -155,6 +155,60 @@ public sealed partial class MirDropTest
             "a\nend\nend\nb\nc\ndesk\nturn\nd\ne\ne\nm\nn\ng\nkept\nh\nkept\n", 11
         },
 
+        // SPEC 15.1.6, 16.3.2 (PLAN G4133): an arm whose name is exclusive (a pair layer that admits owner and uniq) may put a value into the
+        // Case that an earlier arm's test found absent: by an assignment, a call, an exchange or another value's destruction, at any depth. The
+        // Subject destroys it, also where the arm that found the Case left before the join (f) or the loop (leave); a lent Option keeps it.
+        {
+            "OpenRefilledSubject", "f", @"\[open \(\(_ as case 0\) open \(\.0 open \(\(_ as case 0\) keep\)\)\) in v0; elide in v1\]", 1,
+            "struct Last {origin q}\n    let slot: uniq{q}/Option<Counted>\n" +
+            "    public init(slot: uniq{q}/Option<Counted>) => self.slot = slot\n" +
+            "    drop => self.slot@follow = .Some(Counted.init(\"dropped\"))\n" +
+            "func fill(slot: uniq/Option<Counted>) => slot@follow = .Some(Counted.init(\"called\"))\n" +
+            "func f<s/T>(o: s/Option<Option<Counted>>, way: i32, like: s/T)\n    s is owner or uniq\n    match o@move\n" +
+            "        .Some(.Some(let a)) => return\n        .Some(let n)\n            if way == 0\n" +
+            "                n@follow = .Some(Counted.init(\"assigned\"))\n            else if way == 1\n                fill(n)\n" +
+            "            else if way == 2\n                _ = n@follow@exchange(.Some(Counted.init(\"exchanged\")))\n" +
+            "            else if way == 3\n                let last = Last.init(n)\n        .None => Console.writeLine(\"none\")\n" +
+            "    Console.writeLine(\"after\")\nfunc leave<s/T>(o: s/Option<Option<Counted>>, like: s/T)\n    s is owner or uniq\n" +
+            "    loop\n        match o@move\n            .Some(.Some(let a)) => ()\n" +
+            "            .Some(let n) => n@follow = .Some(Counted.init(\"left\"))\n            .None => ()\n        exit\n" +
+            "func deep<s/T>(o: s/Option<Option<Option<Counted>>>, like: s/T)\n    s is owner or uniq\n    match o@move\n" +
+            "        .Some(.Some(.Some(let a))) => return\n" +
+            "        .Some(let m) => m@follow = .Some(.Some(Counted.init(\"deep\")))\n        .None => ()\nfunc run()\n" +
+            "    var n = 0\n    f(.Some(.Some(Counted.init(\"held\"))), 0, 0)\n    f(.Some(.None), 0, 0)\n" +
+            "    f(.Some(.None), 1, 0)\n    f(.Some(.None), 2, 0)\n    f(.Some(.None), 3, 0)\n    f(.Some(.None), 4, 0)\n" +
+            "    f(.None, 0, 0)\n    leave(.Some(.None), 0)\n    deep(.Some(.Some(.None)), 0)\n" +
+            "    var lent: Option<Option<Counted>> = .Some(.None)\n    f(lent@uniq, 0, n@uniq)\n    Console.writeLine(\"end\")\n" +
+            "run()\n",
+            "held\nassigned\nafter\ncalled\nafter\nexchanged\nafter\ndropped\nafter\nafter\nnone\nafter\nleft\ndeep\nafter\nend\nassigned\n", 8
+        },
+
+        // SPEC 15.1.6, 15.6.6, 16.3.2 (PLAN G4138): the arms share one destruction, and one whose way holds no Lock may use the count that a
+        // Lock borrows: a Case without one (.Free, .None), a Lock moved out, a part of a `var` too. Each Lock's drop adds to its count once.
+        {
+            "OpenLockedSubject", "f", @"\[open \(\(_ as case 0\) keep, \(_ as case 1\) open \(\.0 elide\)\)\]", 1,
+            "struct Lock {origin q}\n    let count: uniq{q}/i32\n    let held: Counted\n" +
+            "    public init(count: uniq{q}/i32, name: string)\n        self.count = count\n" +
+            "        self.held = Counted.init(name@move)\n    drop => self.count@follow += 1\nenum Slot {origin q}\n" +
+            "    Full(Lock{q})\n    Spare(Lock{q})\n    Free\nfunc slot(way: i32, count: uniq/i32) -> Slot\n" +
+            "    if way == 0 => return .Full(Lock.init(count, \"full\"))\n" +
+            "    if way == 1 => return .Spare(Lock.init(count, \"spare\"))\n    return .Free\n" +
+            "func finish(lock: Lock) => Console.writeLine(\"finish\")\nfunc f(way: i32)\n    var count = 0\n" +
+            "    match slot(way, count@uniq)\n        .Full(_) => Console.writeLine(\"arm\")\n        .Spare(let lock)\n" +
+            "            finish(lock@move)\n            count += 10\n        .Free => count += 100\n" +
+            "    Console.writeLine(\"\\(count)\")\nfunc part(c: bool)\n    var count = 0\n" +
+            "    var pair = (Lock.init(count@uniq, \"pair\"), 1)\n    if c\n        finish(pair.0@move)\n        count += 10\n" +
+            "        Console.writeLine(\"\\(count)\")\n    Console.writeLine(\"part\")\n" +
+            "func locked(count: uniq/i32) -> Option<Option<Lock>> => .Some(.Some(Lock.init(count, \"locked\")))\n" +
+            "func open(count: uniq/i32) -> Option<Option<Lock>> => .Some(.None)\n" +
+            "func closed(count: uniq/i32) -> Option<Option<Lock>> => .None\n" +
+            "func serve<s/T>(like: s/T, take: (uniq/i32) -> s/Option<Option<Lock>>)\n    s is owner or uniq\n    var count = 0\n" +
+            "    match take(count@uniq)\n        .Some(.Some(let lock)) => return\n        .Some(let slot) => ()\n" +
+            "        .None => count += 100\n    Console.writeLine(\"\\(count)\")\nfunc run()\n    f(0)\n    f(1)\n    f(2)\n" +
+            "    part(true)\n    part(false)\n    serve(0, locked)\n    serve(0, open)\n    serve(0, closed)\nrun()\n",
+            "arm\nfull\n1\nfinish\nspare\n11\n100\nfinish\npair\n11\npart\npart\npair\nlocked\n0\n100\n", 5
+        },
+
         // SPEC 16.3.2 (DECISIONS R5-M100): each layer's remaining parts by its own state: a derived struct whose nested Field's Field and
         // base's Field are moved on one path and the whole on the other, so the own bits of the value, its Field and its base are flags;
         // its own Fields last to first (z, then inner's remaining second), then its base's remaining d.

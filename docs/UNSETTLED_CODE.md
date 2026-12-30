@@ -2191,7 +2191,7 @@ public func main() => ()
 - **Right by SPEC:** invalid (8.2.3, Premise errors): by the law the part of q gives for (o, p) what the part of o gives for (p, o), and that is what the part of q gives for (p, o): two orders of one result are one, and no equivalent says so.
 - **Today:** accepted since Q-1775; `UnprovenConstraint_Kd` before it. The plainer spellings stay refused (`both-alone-i`, `fn-both-i`, `own-mirror-alone-i`).
 - **Cause:** the two orders stand at different parts only, and `Covered` is not asked across parts. The old record came from the capture that Q-1775 ends: it took the part of o for a pattern.
-- **Why it is not fixed:** nobody can say what a part gives that asks the same part again. No struct can conform to such a Contract on any compiler (`box-tu-first-i`, `box-tu-plain-i`), so no program that uses it runs. What a function over it meets besides stands in PLAN G4071, point 4.
+- **Why it is not fixed:** nobody can say what a part gives that asks the same part again. No struct can conform to such a Contract on any compiler (`box-tu-first-i`, `box-tu-plain-i`), so no program that uses it runs. A function over it (`self-winds-{0,1}-i`, `tower-tu-{0,1}-v`, `tower-by-i`, beside it) is accepted since Q-1666's switch (W-751), without a record: no internal error, no harm.
 
 ## UC115 A Function Type whose result names only the Origin that is the meet of two omitted ones
 - **Program:** `let g: Option<() -> M3{s: origin k}> = .None`, where `M3` makes `s` equal to `(a and b)` and both are omitted (`artifacts/units/m-conv/p/ob/d1/gone-rv/p6/n/m-ms-{0,i}-{tos,need}-v`).
@@ -2221,6 +2221,57 @@ public func main() => ()
 - **Today:** `Unsupported_Kd` at each call that is given the desk, since Q-1815 (accepted before). Four times over (16 places) it is accepted. The same answer has a struct whose own storage leads to more than 64 kept projections one below the other.
 - **Cause:** `Binding.GeneralForm` writes an Origin at every place, so a part that stands twice counts twice; past `TyCtxt.FlowBound` the Type counts as one that grows (`Binding.Grows`), and a contract with it is Limited.
 - **Why it is not fixed:** nobody can say in one line what such a Tuple is for. No harm: its invalid twin (`dagstat12-i`) is refused by the same record.
+
+## UC89 A scope whose Contracts lay up more than 131,072 premises, each naming the next one twice
+
+- **Program:** one step is a Contract whose two associated Types are both the next one, and the Contract that binds them; here the last step of 14, asked at two Types (`artifacts/units/m-conv/p/f-repairs/g3285r/sz/fan14`).
+
+  ```kimi
+  contract P14
+      associate L is P13
+      associate R is P13
+  contract T14<B>: P14
+      Self.(P14).L is T13<B>
+      Self.(P14).R is T13<B>
+  func f<X, T, U, Z, Z2>(slot: uniq/X.(K<T>).Y, w: ref/X, t: T, u: U, z: ref/Z, z2: ref/Z2, y: X.(K<U>).Y)
+      X is K<T>
+      X is K<U>
+      Z is T14<T>
+      Z2 is T14<U>
+      ()
+  ```
+  Of the same kind: `lim-bound40a-v`, `lim-bound40b-v` (40 levels, over 2^40 premises; both rows of `TypeDagScalingTest.ABoundIsReadOncePerAssociatedDeclaration`), `lim-cycle20-v` (`SharedConditionInCycle(20)`), all three below `artifacts/units/f-repairs/q1666n/s/rv/p/`, and `dp40x2fk-v` (2^40 premises; `artifacts/units/m-conv/p/f-repairs/percall/port/p/`).
+- **Right by SPEC:** valid; the limit is the implementation's (8.3.3, Limits; IMPL A.4).
+- **Today:** `AnalysisLimit_Kd` at the declaration since Q-1666's switch (W-751), accepted before. `fan14` holds two premises of 81,918 each, `Z is T14<T>` and `Z2 is T14<U>`, 163,836 in one scope; with 13 steps it passes.
+- **Cause:** the premises of a scope are one whole list, each counted once, and the limit on it is 131,072 (`PremiseLimit`; DECISIONS Q104, R7-M849).
+- **Why it is not fixed:** all five are the compiler's own tests, nobody would write them, and they are past the owner's limit (Q104). Way out: a level less, or one branch at the last Contract. No harm.
+
+## UC124 An identity and its negative, both two Contracts away, used and never asked
+
+- **Program:** (`artifacts/units/f-repairs/q1777/rv/p/id-ret-i`; `id-{arg,add,pass,copy,str}-i` beside it: an argument, `+`, a pass on, a copy; and `x + x`, `x - x` with `PrimitiveInteger` and its negative, `fl-iadd-i`, `pi-sub-i`)
+
+  ```kimi
+  contract H
+      associate Y
+  contract H0
+      associate X is H
+  contract A1: H
+      Self.(H).Y is i32
+  contract A2: H
+      Self.(H).Y is not i32
+  contract K1: H0
+      Self.(H0).X is A1
+  contract K2: H0
+      Self.(H0).X is A2
+  func f<T>(x: T.X.(A1).Y) -> i32
+      T is K1
+      T is K2
+      return x@move
+  ```
+- **Right by SPEC:** invalid (8.3.2): `T is K1` gives `T.X.(A1).Y is i32`, `T is K2` gives `is not i32`, and the return asks it.
+- **Today:** accepted. dev accepted the return, the argument and `-` already by the short spelling `T.X.Y` (`sh-{ret,arg,sub}-i`); Q-1777 (W-751) opens the long one. `need(x)` with `Z is i32` is refused.
+- **Cause:** a class of identical Types reads the positive rows alone and asks nobody (DECISIONS R7-M851). Q-1666's switch does not close it.
+- **Why it is not fixed:** any Type that gives both sides is refused at its own clause (`in-*-i`), so nothing can call such a function: unrealistic, no harm.
 
 ## UC118 A stored function that lends its own slot to a callback
 
@@ -2893,4 +2944,48 @@ public func main()
 - **Right by SPEC:** valid (8.6.1, 13.5.5): with `t` an owner both parents are `Mark<i32>`.
 - **Today:** `Unsupported_Kd` at the Contract since Q-1836 (W-748), accepted before.
 - **Cause:** the limit of DECISIONS R7-M855, rule 3: the parents are bound before the clause that makes the pair its target, and the limit does not ask whether both readings give the same parents.
-- **Why it is not fixed:** nobody can say in one line what a Contract is for that takes one parent twice, over a pair and over its target. No harm.
+- **Why it is not fixed:** nobody can say in one line what a Contract is for that takes one parent twice, over a pair and over its target. Way out: the parent written once, `Two<i32>` (run). No harm.
+
+## UC203 A pair whose written target differs from the pair's own in an Origin alone, given to a function that asks for a borrow
+
+- **Program:** `artifacts/units/q1816/rv/p/a5-ask-other-loan`: `v: s{origin b}/ref{d}/string` beside `like: s/T`, with `T is ref{a}/string` and `s is owner or ref`, then `shared(v@move)` with `func shared<s2/U>(v: s2/U)`, `s2 is ref`. Of the same kind `artifacts/units/q1816/o/ask-ref-written-clause` and a3, a5 of `artifacts/units/q1816/rv/p/i51`, whose target is the pair's own.
+- **Right by SPEC:** open for the first (two Types that differ in an Origin alone have one structure, 8.1.1, so the owner case is the pair's own and `s2 is ref` is not proven; a reader who takes them for two Types finds it proven); the others are INVALID by both readers (8.2.3, 8.3.4).
+- **Today:** `UnprovenConstraint_Kd` since Q-1816 (W-750), accepted before.
+- **Cause:** a pair's target is read in the layer's Type (DECISIONS R7-M838), so an application over it admits what `s` admits.
+- **Why it is not fixed:** the clause that makes the target a borrow leaves `s is owner` no use here. Way out: `s is ref`. No harm.
+
+## UC208 An implementation that is shown a family's place nested deeper than 32 levels, or one that borrows its function beside a function for such places
+
+- **Programs, 1:** `artifacts/units/q1814/again/p/deepline-l` (34 Options around a borrow), `artifacts/units/q1814/again/p/growplace-l`:
+
+  ```kimi
+  struct Grow<T> {origin o}
+      public let one: ref{o}/T
+      public let more: Option<ref{o}/Grow<(T, T)>{o}>
+  struct Fam {origin x}
+      Self is Grp
+      associate Place{origin o} is Grow<i32>{o}
+  // and a Type that implements `func pick(.., p: ref/F.(Grp).Place{u}) -> ref{u}/i32` for Fam
+  ```
+  **Right by SPEC:** valid; no function stands in either. **Today:** `Unsupported_Kd` at the implementing Type's `Self is ..` since R7-M834 (Q-1814); accepted before. **Cause:** the contract graph of the implementation is past the limit of 32 levels (`TyCtxt.HandedBound`), as at each call of it by its own name.
+- **Programs, 2:** `artifacts/units/q1814/x/p/{gvc,gvm,gvkc,gvkm}-{gives,takes}-r`: "a turner gives the key that a place's function gives back"; the place is `Copy`, for it borrows its function, and the caller gives a function besides that gives such a place or takes one by `uniq`:
+
+  ```kimi
+  contract Grp
+      associate Place{origin o} is Copy for ref{o}/Self
+  contract Turn<E, F>
+      F is Grp
+      func turn(self: ref/Self, q: ref{origin u}/i32, f: ref{u}/F, s: () -> Option<F.(Grp).Place{u}>, p: ref/F.(Grp).Place{u}) -> E
+  // First gives `p.f@follow(q)`, where Place holds a `ref{o}/((ref{o}/i32) -> ref{x}/i32)`
+  ```
+  **Right by SPEC:** valid; its caller is told by the function `s` (dev refuses the harm in the body). **Today:** `IncompatibleContractImplementation_Kd` at `Self is Turn<..>` since R7-M834. **Cause:** of a place that a caller may know to be `Copy`, `Binding.LoansOf` counts nothing that comes to the Origins that it names, not even by such a function.
+- **Why it is not fixed:** nobody nests a Type 33 levels in a family that an implementation is shown, nor gives a turner both a borrowed function and a maker of such borrows. The first limit is located; in the second, `s` or the `Copy` can go.
+
+## UC123 A function whose own layer relation is over `static`, handed twice beside `.None`
+
+- **Program:** `artifacts/units/logback/blind/p34` (`called-v`): `let t = two(g<ref{static}/i32>, g<ref{static}/i32>, .None)` with `func g<V>(u: Option<ref{origin q}/V>) -> Option<ref{q}/i32> => .None` and `func two<A, B>(f: (A) -> B, g: (A) -> B, a: A) -> B`; `t` is then used as `Owned`.
+- **Right by SPEC:** INVALID (blind .75). 15.3.6 ("as declared") and 15.6.1 do not say outright whether the relation of a compared function bounds its per-call Origin.
+- **Today:** accepted, on dev as before (DECISIONS R7-M674: where g writes V). Its twin `p33` (`called-i`, where g writes `static` itself; INVALID .79) is refused.
+- **The same, accepted since Q-1820** (dev refuses them, and so does every compiler without the `.None`): `g2298/conv/p/repairs/g2905/r7/up-i`, one function with `x: Option<ref{origin r}/i32>` (INVALID, blind .82), and `logback/none/h/one-g-st-own-{0,w,w1,wo}`, one function with `B is Owned` (blind: split, leaning VALID; 15.3.6 "each of them after substitution is an upper bound" beside 15.6.1 "gives that region no bound").
+  Cause: `static` stands beside a place that waits and is given nothing (`CallValue.Static`), and is then the value; without the part the place's own region is.
+- **Why it is not fixed:** no harm, the empty answer borrows nothing; the reader could write no line on what it does.

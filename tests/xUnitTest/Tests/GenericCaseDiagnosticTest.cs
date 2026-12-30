@@ -40,6 +40,12 @@ public sealed class GenericCaseDiagnosticTest
     // A direct call and a destruction whose substitution binds a pair slot (ACallInTheCaseKeepsItsInstanceFormed).
     private const string Peek = "func peek<t/U>(value: t/U, seen: U = value@follow) -> U\n    t is owner or uniq\n    U is Copy\n    return seen\n";
 
+    private const string FarContracts = "contract Rb<s/U>\n    associate P\n    s is ref or uniq\ncontract Ow<s/U>\n    associate Q\n    s is owner\ncontract E1<s/U>\n    associate X is Rb<s/U>\ncontract E2<s/U>\n    associate Y is Ow<s/U>\n";
+
+    private const string FarParameters = "x: s/U, p: ref/T.(E1<s/U>).X.(Rb<s/U>).P, v: ref/V) -> i32\n    T is E1<s/U>\n";
+
+    private const string FarUse = "let n: Option<ref/V.(E2<s/U>).Y.(Ow<s/U>).Q> = .None\n";
+
     private const string Holder = "struct Holder<h/V>\n    h is owner or uniq\n    public var b: V\n    public init(b: V) => self.b = b@move\n    drop => ()\n";
 
     private const string Outer = "struct Outer<k/W>\n    k is owner or uniq\n    public var inner: Holder<k/W>\n    public init(inner: Holder<k/W>) => self.inner = inner@move\n";
@@ -421,7 +427,7 @@ public sealed class GenericCaseDiagnosticTest
             errors.Select(static x => x.Span!.Value.Start));
     }
 
-    // SPEC 8.3.4, 8.15.2, 23.1.2 (PLAN G750): a binder whose premises empty its set admits no case, so a Semantics requirement read from
+    // SPEC 8.3.4, 8.15.2, 23.1.2 (PLAN G750): where the premises empty a binder's set, a Semantics requirement read from
     // it (a case adaptation's rows, a pair layer's follow or a selection through it) is the emptying environment's Error and adds no record
     // of its own: in a conformance block member whose `when` premise empties D's set (also selecting `x.n` through the layer), in an
     // emptied struct's member and in a function whose own clauses empty its set. Only the environments' InvalidConstraint_Kd stay
@@ -439,6 +445,26 @@ public sealed class GenericCaseDiagnosticTest
         var source = (premises is null ? string.Empty : "struct Cell<s/T>\n" + premises + "    public var v: s/T\n    public init(v: s/T) => self.v = v@move\n") +
             members + "public func main() => ()\n";
         Assert.Equal([nameof(DiagnosticCode.InvalidConstraint_Kd)], DiagnosticCorpus.Check(source).Diagnostics.Select(static x => x.Code).Distinct());
+    }
+
+    // SPEC 8.2.3, 8.3.4, 8.15.2, 23.1.2 (PLAN G1740, Q-1666): premises that empty a set are the one Error of a definition, recorded once: at the clause where one
+    // is stated or handed, else at the first judgment that queries the set (`z@s`). A use supplies nothing: a member of `V` brings no premise of its own,
+    // so two sides that each stand two Contracts away and that nothing queries are no Error (Holder). No body of the emptied set gives a record of its
+    // own (InternalInvariant_Kd before), nor does a member's signature, whose `self: ref/Self` read the emptied set as a Type without a slot
+    // (UnsatisfiedOriginRelation_Kd before). A call whose candidate's own premises empty its set reads no misfit from it: the call rests on the
+    // failed candidate, as `ks(u, o@move)`. Two arguments that give `s` two answers misfit without a premise too, and have their own record (Q-1822: `ks(u@move, o@move)`).
+    [Theory]
+    [InlineData("func f<s/U, T, V>(" + FarParameters + "    V is E2<s/U>\n    var z = x@move\n    let y = z@s\n    let g = func [y@move] () -> i32\n        " + FarUse + "        return 1\n    return g@move()\n", "1*InvalidConstraint_Kd")]
+    [InlineData("func f<s/U, T, V>(" + FarParameters + "    V is E2<s/U>\n    func g(a: s/U) -> i32\n        var z = a@move\n        let y = z@s\n        _ = y@move\n        return 1\n    " + FarUse + "    return g(x@move)\n", "1*InvalidConstraint_Kd")]
+    [InlineData("struct Holder<s/U, T>\n    T is E1<s/U>\n    public let n: i32\n    public init(n: i32) => self.n = n\n    public func g<V>(self: ref/Self, x: s/U, q: ref/V.(E2<s/U>).Y.(Ow<s/U>).Q, p: ref/T.(E1<s/U>).X.(Rb<s/U>).P) -> i32\n        V is E2<s/U>\n        return 1\n", "clean")]
+    [InlineData("struct Box\n    public let v: i32\n    public init(v: i32) => self.v = v\nfunc ks<s/W>(m: s/W, n: s/Option<Box>) -> i32\n    s is owner\n    s is ref\n    return 0\nfunc call<t/U>(m: t/U, u: U, o: Option<Box>) -> i32\n    t is owner or ref\n    return ks(u@move, o@move)\n", "1*InvalidConstraint_Kd 1*NoApplicableOverload_Kd")]
+    [InlineData("struct Box\n    public let v: i32\n    public init(v: i32) => self.v = v\nfunc ks<s/W>(m: s/W, n: s/Option<Box>) -> i32\n    s is owner\n    s is ref\n    return 0\nfunc call(u: i32, o: Option<Box>) -> i32\n    return ks(u, o@move)\n", "1*InvalidConstraint_Kd")]
+    [InlineData("contract Stored<s/U>\n    s is owner\ncontract Shelf<s/U>: Stored<s/U>\n    associate Slot\ncontract Store<s/U>\n    associate Main is Shelf<s/U>\nfunc peek<s/U, S>(x: s/U, store: ref/S) -> i32\n    s is ref\n    S is Store<s/U>\n    let slot: Option<ref/S.Main.Slot> = .None\n    let view = x@ref\n    _ = view\n    return 1\n", "1*InvalidConstraint_Kd")]
+    [InlineData("contract Stored<s/U>\n    s is owner\ncontract Shelf<s/U>: Stored<s/U>\n    associate Slot\ncontract Store<s/U>\n    associate Main is Shelf<s/U>\nfunc peek<s/U, S>(x: s/U, store: ref/S) -> i32\n    s is ref\n    S is Store<s/U>\n    var count: i32 = 1\n    let view = count@s\n    let slot: Option<ref/S.Main.Slot> = .None\n    return view@follow\n", "1*InvalidConstraint_Kd")]
+    [InlineData("contract Big<s/U>: Ow<s/U>\n    associate R\ncontract E3<s/U>\n    associate Z is Big<s/U>\nfunc f<s/U, T, V>(x: s/U, p: ref/T, v: ref/V) -> i32\n    T is E1<s/U>\n    s is ref or uniq\n    V is E3<s/U>\n    var z = x@move\n    let y = z@s\n    let n: Option<ref/V.(E3<s/U>).Z.(Big<s/U>).R> = .None\n    _ = y@move\n    return 1\n", "1*InvalidConstraint_Kd")]
+    public void PremisesThatEmptyASetAreTheOneError(string source, string records)
+    {
+        Assert.Equal(records, DiagnosticCorpus.RecordProfile(FarContracts + source));
     }
 
     private static string Text(string source, SourceSpan? span)

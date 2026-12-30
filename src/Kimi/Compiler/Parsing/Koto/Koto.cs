@@ -278,7 +278,7 @@ public enum KotoKind : byte
     /// <summary>A tuple value expression.</summary>
     TupleLiteral,
 
-    /// <summary>An unsafe statement with a scoped body.</summary>
+    /// <summary>An Unsafe Block, an expression.</summary>
     UnsafeBlock,
 
     /// <summary>A deferred cleanup statement with a scoped body.</summary>

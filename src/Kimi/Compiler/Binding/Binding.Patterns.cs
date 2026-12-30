@@ -557,6 +557,9 @@ public sealed partial class Binding
             return null;
         }
 
+        // SPEC 14.8.1, 6.5.2 item 3, 15.4.2: the qualifier's Origin slots, and each Origin that a written argument omits, are the matched Type's.
+        var written = this.WithOrigins(qualified, expected.Origin, (BoundOrigin[])expected.OriginArguments);
+        qualified = Complete(qualifier, this.TakeOmissions(written, expected, reference));
         this.FormWrittenClauses(qualified, qualifier);
         for (var i = 0; i < qualified.Components.Count; i++)
         {
@@ -567,6 +570,7 @@ public sealed partial class Binding
             }
         }
 
+        this.RelateOmissions(qualified, written, reference);
         var selection = this.LookupMember(expected, name, scope, LookupRole.EnumCase);
         if (selection.Member is not { } symbol)
         {

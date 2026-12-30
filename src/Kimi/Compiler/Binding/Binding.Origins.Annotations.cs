@@ -220,18 +220,18 @@ public sealed partial class Binding
     {
         // SPEC 15.4.2, 13.5.1: a conversion target in an Explicit, Expression, InstanceStorage or StaticStorage declaration row (a static
         // initializer's target takes the operand's Origins, but an object target's omission, which is the row's located limit (PLAN G203))
-        // reads AdaptationTarget; Local (R4-M112, SPEC 15.4.4), Result and Parameter keep their rows.
+        // reads Given; Local (R4-M112, SPEC 15.4.4), Result and Parameter keep their rows.
         var row = this.DeclarationContext(syntax, scope);
         return row.Position is TypePosition.Explicit or TypePosition.Expression or TypePosition.InstanceStorage or TypePosition.StaticStorage && AdaptationTargetOf(syntax) is { } conversion
-            ? new(TypePosition.AdaptationTarget, conversion) : row;
+            ? new(TypePosition.Given, conversion) : row;
     }
 
-    // The one decision of a Type's declaration row (SPEC 15.4.2). A Type reached from a function's or an accessor's body, outside a local
-    // and a Pattern (SPEC 14.8.1; PLAN G2783), is in an expression of the body: Expression, owned by the expression that introduces it
-    // (PLAN G2771); every other child of a function, its clauses included (DECISIONS BU-100), is Explicit.
+    // The one decision of a Type's declaration row (SPEC 15.4.2). A Type in a Pattern, which only a Case reference writes (SPEC F.10.3), is Given
+    // the matched Type (SPEC 6.5.2), wherever its match stands. A Type reached from a function's or an accessor's body, outside a local and a
+    // Pattern, is in an expression of the body: Expression, owned by the expression that introduces it (PLAN G2771); every other child of a
+    // function, its clauses included (DECISIONS BU-100), is Explicit.
     private TypeBindingContext DeclarationContext(Koto syntax, BindingScope scope)
     {
-        var pattern = false;
         for (var current = syntax; current.Parent is { } parent; current = parent)
         {
             if (IsTestTarget(current))
@@ -239,9 +239,14 @@ public sealed partial class Binding
                 return new(TypePosition.TestTarget, parent); // Wherever the test or cast stands, a local's initializer included.
             }
 
+            if (parent is SyntaxFormKoto { Akind: KotoKind.CasePattern } pattern && ReferenceEquals(pattern.Operands[0], current))
+            {
+                return new(TypePosition.Given, current);
+            }
+
             if (parent is PropertyAccessorKoto accessor)
             {
-                if (ReferenceEquals(accessor.Body, current) && !pattern)
+                if (ReferenceEquals(accessor.Body, current))
                 {
                     return new(TypePosition.Expression, IntroducingExpression(syntax));
                 }
@@ -266,7 +271,7 @@ public sealed partial class Binding
                     }
                 }
 
-                if ((ReferenceEquals(function.Body, current) || ReferenceEquals(function.ExpressionBody, current)) && !pattern)
+                if (ReferenceEquals(function.Body, current) || ReferenceEquals(function.ExpressionBody, current))
                 {
                     return new(TypePosition.Expression, IntroducingExpression(syntax));
                 }
@@ -287,8 +292,6 @@ public sealed partial class Binding
 
                 return new(variable is PropertyKoto ? scope.Owner is GroupKoto ? TypePosition.StaticStorage : TypePosition.InstanceStorage : TypePosition.Local, variable);
             }
-
-            pattern |= parent is MatchKoto && current.SelectionRole == SelectionRole.Pattern;
         }
 
         return new(TypePosition.Explicit, syntax);
@@ -939,13 +942,13 @@ public sealed partial class Binding
             return this.OriginAtom(use, OriginKind.ConstraintSet, aggregateSlot, ((IdentifierNameKoto)use).IdentifierName);
         }
 
-        if (context.Position == TypePosition.AdaptationTarget)
+        if (context.Position == TypePosition.Given)
         {
-            // SPEC 13.5.1, 15.4.2, 15.3.6, 8.14: an open stand-in of the body for an Origin the conversion supplies: the operation's, which
-            // BindCaseAdaptation selects with, or the operand's, which NamesOperand's table takes (the typed borrow and the general path) or
-            // the pointer step does; that step leaves it inferred at another pointee Type (SPEC 5.4). An object target's is not supported yet
-            // (PLAN G203 (1)).
-            if (SuppliesOrigin(use, aggregateSlot, (ConversionKoto)context.Owner))
+            // SPEC 6.5.2, 13.5.1, 15.4.2, 15.3.6, 8.14: an open stand-in of the body for an Origin that the row's owner supplies: the matched
+            // Type's, which ResolvePatternCase takes; a conversion's operation's, which BindCaseAdaptation selects with; or the operand's, which
+            // NamesOperand's table takes (the typed borrow and the general path) or the pointer step does; that step leaves it inferred at
+            // another pointee Type (SPEC 5.4). An object target's is not supported yet (PLAN G203 (1)).
+            if (SuppliesOrigin(use, aggregateSlot, context.Owner))
             {
                 return this.OpenOrigin(use, aggregateSlot);
             }

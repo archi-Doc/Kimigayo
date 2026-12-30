@@ -652,7 +652,7 @@ public sealed partial class Binding
                 }
 
                 return this.FinishResult(conditional, conditionalResult);
-            case DoKoto scoped:
+            case BlockExpressionKoto scoped:
                 var scopedResult = this.BeginResult(scoped, scope, expected);
                 this.BindNode(scoped.Body, scope, scopedResult.Target);
                 return this.FinishResult(scoped, scopedResult);
@@ -689,8 +689,8 @@ public sealed partial class Binding
                 }
 
                 return Complete(jump, BoundType.Never);
-            case BlockStatementKoto statement:
-                this.BindNode(statement.Body, scope);
+            case DeferredBlockKoto deferred:
+                this.BindNode(deferred.Body, scope);
                 return Complete(node, BoundType.Unit);
             case RequireKoto require:
                 this.RequireType(require.Condition, scope, BoundType.Boolean);

@@ -146,7 +146,7 @@ public sealed partial class Binding
             return flow; // One node relates to itself alone: no premise and no callable is asked.
         }
 
-        var known = new List<HandedCallable>();
+        var known = new List<(HandedCallable Callable, CallableFlow Places)>();
         var unseen = new List<(HandedCallable Callable, CallableFlow Places)>();
         for (var i = 0; i < callables.Length; i++)
         {
@@ -158,7 +158,7 @@ public sealed partial class Binding
             }
             else if (callables[i].Nodes.Length >= 2)
             {
-                known.Add(handed[i]);
+                known.Add((handed[i], callables[i]));
             }
         }
 
@@ -447,7 +447,8 @@ public sealed partial class Binding
         itself = itself with { Ways = ways };
         Whole(member.Declaring);
         ways.Stated.UnionWith(this.ClauseOrigins(clauses).Where(x => !Own(x)));
-        foreach (var (type, form) in named.Callee?.Identities ?? [])
+        List<(BoundType Type, BoundType Form)> said = named.Callee is { } callee ? [.. callee.Supplied, .. callee.Identities] : [];
+        foreach (var (type, form) in said)
         {
             if (this.Instantiated(type, declared.Member) is { } side && this.Instantiated(form, declared.Member) is { } other)
             {
@@ -1139,7 +1140,7 @@ public sealed partial class Binding
     {
         var stated = new List<(ConstraintKind, BoundType, BoundType)>();
         var clauses = StatesClauses(member) ? this.scopes.GetValueOrDefault(member!.Target.Declaration)?.Constraints : null;
-        foreach (var fact in clauses?.DirectFacts.Union(clauses.DeclaredIdentityFacts).ToArray() ?? [])
+        foreach (var fact in clauses?.DirectFacts.Union(clauses.IdentityFacts.Where(clauses.Obtains)).ToArray() ?? [])
         {
             if (fact.Subject is { } subject && RequiredBy(fact) is { } required)
             {
@@ -1680,7 +1681,7 @@ internal sealed class ContractFlow
 
     /// <summary>Gets or sets the callables that the contract hands its body, as its Types name them, those whose own contract is known apart, with the
     /// reading they are in, until they are asked for (<see cref="TyCtxt.Handed(ContractFlow)"/>).</summary>
-    internal (Binding.HandedCallable[] Known, (Binding.HandedCallable Callable, CallableFlow Places)[] Unseen, Binding.RetentionView View)? Unread { get; set; }
+    internal ((Binding.HandedCallable Callable, CallableFlow Places)[] Known, (Binding.HandedCallable Callable, CallableFlow Places)[] Unseen, Binding.RetentionView View)? Unread { get; set; }
 
     /// <summary>Gets or sets the same, once asked for.</summary>
     internal HandedCall[] Handed { get; set; } = [];
@@ -1695,7 +1696,7 @@ internal sealed class ContractFlow
     internal BoundType[] Clauses { get; init; } = [];
 
     /// <summary>Gets or sets what a requirement itself, whose body no one sees, shows by its signature; null for one whose clauses hand what is not known, and for any other contract.
-    /// It is no entry of <see cref="StatedUnseen"/>: what its body does leads nothing to where a callable takes it (ContractRow.AddClauses).</summary>
+    /// It is no entry of <see cref="StatedUnseen"/>: what its body does leads nothing to where a callable takes it (<see cref="AddItself"/>).</summary>
     internal CallableFlow? Itself { get; set; }
 
     /// <summary>Gets or sets where its clauses meet that body, each by an Origin that a call of it chooses (<see cref="HandedPlace.Through"/>).</summary>
@@ -1747,6 +1748,31 @@ internal sealed class ContractFlow
 
         groups.AddRange(group);
         return true;
+    }
+
+    /// <summary>Closes the rows of a graph: what one node leads to, each that leads to it does.</summary>
+    /// <param name="rows">The rows, one after another, a bit for each node.</param>
+    /// <param name="count">The number of nodes.</param>
+    internal static void Close(Span<ulong> rows, int count)
+    {
+        var words = (count + 63) >> 6;
+        for (var by = 0; by < count; by++)
+        {
+            var word = by >> 6;
+            var bit = 1UL << by;
+            var through = rows.Slice(by * words, words);
+            for (var from = 0; from < count; from++)
+            {
+                if (from != by && (rows[(from * words) + word] & bit) != 0)
+                {
+                    var row = rows.Slice(from * words, words);
+                    for (var i = 0; i < words; i++)
+                    {
+                        row[i] |= through[i];
+                    }
+                }
+            }
+        }
     }
 
     /// <summary>Gets the Type of an input, or the result's; none for a graph without nodes that is past a limit.</summary>
@@ -1823,18 +1849,28 @@ internal sealed class ContractFlow
     internal void Relate(int from, int to) => this.ways[(from * this.words) + (to >> 6)] |= 1UL << to;
 
     /// <summary>Closes <see cref="Rows"/> over what was related since the premises were.</summary>
-    internal void Close()
+    internal void Close() => Close(this.ways, this.origins.Length);
+
+    /// <summary>Gets rows with what the entries of a list lead to, whatever a call decides of them (<see cref="StatedUnseen"/>), closed.</summary>
+    /// <param name="rows">The rows, in the form of <see cref="Rows"/>, which stay as they are.</param>
+    /// <param name="groups">The entries, one after another.</param>
+    /// <returns>The rows with them.</returns>
+    internal ulong[] Closed(ReadOnlySpan<ulong> rows, ReadOnlySpan<ulong> groups)
     {
-        for (var by = 0; by < this.origins.Length; by++)
+        var closed = rows.ToArray();
+        for (var start = 0; start < groups.Length; start += this.GroupWords)
         {
-            for (var from = 0; from < this.origins.Length; from++)
+            for (var node = 0; node < this.origins.Length; node++)
             {
-                for (var i = 0; from != by && this.Has(this.ways, from, by) && i < this.words; i++)
+                for (var i = 0; (groups[start + (node >> 6)] & (1UL << node)) != 0 && i < this.words; i++)
                 {
-                    this.ways[(from * this.words) + i] |= this.ways[(by * this.words) + i];
+                    closed[(node * this.words) + i] |= groups[start + (2 * this.words) + i];
                 }
             }
         }
+
+        Close(closed, this.origins.Length);
+        return closed;
     }
 
     /// <summary>Says that one node outlives another, of a graph with a premise that moves nothing: every such pair is said so then, a node and itself too.</summary>
@@ -1875,6 +1911,26 @@ internal sealed class ContractFlow
         {
             this.AddUnseen(callable.Nodes, above, into);
         }
+    }
+
+    /// <summary>Adds what a requirement itself may do, whose body no one sees (<see cref="Itself"/>): it takes what its signature gives it and what comes from there to where its clauses meet the
+    /// body, and leaves at each Origin that a call chooses what it can bring to where one leads to it (<see cref="ClausePlaces"/>).</summary>
+    /// <param name="groups">What receives it, in the form of <see cref="StatedUnseen"/>.</param>
+    /// <param name="links">Whether a clause leads from the one node to the other.</param>
+    /// <returns>Whether an entry was added.</returns>
+    internal bool AddItself(List<ulong> groups, Func<int, int, bool> links)
+    {
+        var changed = false;
+        if (this.Itself is { } own)
+        {
+            var nodes = own.Nodes.Union(this.ClausePlaces.Where(x => x.Given && links(x.Through, x.Own)).Select(static x => x.Node)).ToArray();
+            foreach (var (above, into) in own.Takers.Concat(this.ClausePlaces.Where(x => x.Taken && links(x.Own, x.Through)).Select(static x => (new[] { x.Node }, new[] { x.Through }))).ToArray())
+            {
+                changed |= AddGroup(groups, this.GroupOf(nodes, above, into));
+            }
+        }
+
+        return changed;
     }
 
     /// <summary>Gets an entry of <see cref="StatedUnseen"/>.</summary>

@@ -200,7 +200,6 @@ internal enum MirLocalRole : byte
 internal enum MirScopeKind : byte
 {
     Lexical,
-    Unsafe,
     Guard,
     Deferred,
     Inlined, // An inline default expanded at the call its source names.

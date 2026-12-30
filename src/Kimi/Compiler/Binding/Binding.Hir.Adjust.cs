@@ -130,9 +130,9 @@ public sealed partial class Binding
 
                 uses.Use(ResultOf(op is HirOp.Body or HirOp.Closure ? function.ExpressionBody : null));
                 break;
-            case PropertyAccessorKoto or CodeBlockKoto or DoKoto:
+            case PropertyAccessorKoto or CodeBlockKoto or BlockExpressionKoto:
                 uses.Use(ResultOf(node is PropertyAccessorKoto accessor ? accessor.Body
-                    : node is DoKoto scoped ? scoped.Body : ((CodeBlockKoto)node).TrailingExpression));
+                    : node is BlockExpressionKoto scoped ? scoped.Body : ((CodeBlockKoto)node).TrailingExpression));
                 break;
             case VariableKoto or PropertyKoto:
                 uses.Use(node is VariableKoto variable ? variable.InitializerKoto : ((PropertyKoto)node).InitializerKoto);
@@ -361,7 +361,7 @@ public sealed partial class Binding
 
     // Binding's bare acquisition of a Place (BareAcquire) as it is: a Move there is the explicit Move a Place whose Copy is unproven needs
     // (SPEC 3.5, TransferRequired); a Place without a Type, or whose Move rests on an Error Copy proof, failed (SPEC 23.1.2; DECISIONS
-    // BU-103); a value that is not a Place is a Temporary.
+    // BU-103), and CheckTransfers records that Error at it; a value that is not a Place is a Temporary.
     private HirAcquire BareOf(Koto child)
     {
         if (!this.IsPlace(child))
