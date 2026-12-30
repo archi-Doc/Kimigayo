@@ -2231,3 +2231,11 @@ public func main() => ()
 - **Today:** a false `MisplacedSyntax_Kd` at the Attribute before it; behind an access word a false `ExpectedSyntax_Kd` at the item, and the declaration is skipped, so its uses are unresolved. With `if` on dev d57c7d3c4 already, with `unsafe` (and, by reading, `defer`) since Q-1826.
 - **Cause:** the parser reads an Attribute's argument (`ParseAttributeKoto`) while the Attributes and words before it still wait in the reader, and `TryParseStatementItem` takes them for the item's own.
 - **Why it is not fixed:** nobody writes a statement as an Attribute's argument; the program is refused in every case, nothing runs. 4 programs (`f-repairs/three/rv-prefix/p/attr-*-u`), no harm found.
+
+## UC122 A Type that writes more than 1,024 Origin places, in a struct that keeps a projection
+
+- **Program:** a struct `Desk<C>` with `let kind: C` and `let item: C.Item`, at a `C` whose argument is a Tuple of twice the same, twelve times over (`struct Two<X>` with `associate Dbl.Both is (X, X)`, and `Two<Two<..>.(Dbl).Both>.(Dbl).Both` over `ref{static}/string`); a function that takes and returns the desk (`artifacts/units/k-owner/q1815/review/p/dagstat12-v`).
+- **Right by SPEC:** valid (15.3.5, 15.6); the compiler should accept it.
+- **Today:** `Unsupported_Kd` at each call that is given the desk, since Q-1815 (accepted before). Four times over (16 places) it is accepted. The same answer has a struct whose own storage leads to more than 64 kept projections one below the other.
+- **Cause:** `Binding.GeneralForm` writes an Origin at every place, so a part that stands twice counts twice; past `TyCtxt.FlowBound` the Type counts as one that grows (`Binding.Grows`), and a contract with it is Limited.
+- **Why it is not fixed:** nobody can say in one line what such a Tuple is for. No harm: its invalid twin (`dagstat12-i`) is refused by the same record.
