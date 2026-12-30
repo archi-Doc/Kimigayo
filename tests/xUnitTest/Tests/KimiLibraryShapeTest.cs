@@ -52,10 +52,10 @@ public partial class KimiLibraryShapeTest
     private static readonly (KimiDeclarationId Id, string Shape)[] CompilerFunctionShapes =
     [
         (KimiDeclarationId.TestTempDirectory, "public func tempDirectory() -> string"),
-        (KimiDeclarationId.MakeObj, "public func makeObj<T>(value: T) -> obj/T\nT is ObjectPayload"),
-        (KimiDeclarationId.MakeRc, "public func makeRc<T>(value: T) -> rc/T\nT is ObjectPayload"),
-        (KimiDeclarationId.MakeArc, "public func makeArc<T>(value: T) -> arc/T\nT is ObjectPayload"),
-        (KimiDeclarationId.Clone, "public func clone<s/T>(value: ref/(s/T)) -> s/T\ns is rc or arc"),
+        (KimiDeclarationId.MakeObj, "internal func makeObj<T>(value: T) -> obj/T\nT is ObjectPayload"),
+        (KimiDeclarationId.MakeRc, "internal func makeRc<T>(value: T) -> rc/T\nT is ObjectPayload"),
+        (KimiDeclarationId.MakeArc, "internal func makeArc<T>(value: T) -> arc/T\nT is ObjectPayload"),
+        (KimiDeclarationId.Clone, "internal func clone<s/T>(value: ref/(s/T)) -> s/T\ns is rc or arc"),
         (KimiDeclarationId.ArrayWithCapacity, "public init(! capacity: isize)"),
         (KimiDeclarationId.ArrayRepeating, "public init(! repeating: T, count: isize)\nT is Copy"),
         (KimiDeclarationId.StorageTransferBytes, "internal unsafe func transferBytes(destination: raw/u8, source: raw/u8, count: isize)"),
@@ -314,33 +314,20 @@ public partial class KimiLibraryShapeTest
         var registered = c.Library.RegisteredSymbols.ToArray().ToHashSet();
         Visit(c.Library.Kotonoha.RootKoto);
 
-        // SPEC 13.6.2-3, 22.1: Weak clone shares its name with the strong intrinsic. Each other Weak operation is alone in its group.
-        // Weak itself has no members or synthesized constructor. Core.kimi is read before Intrinsics.kimi.
-        var intrinsics = Assert.IsType<GroupKoto>(c.Library.MakeObj.Declaration.Parent); // Kimi.Intrinsics, makeObj's group (R8-G1 G1-5).
+        // SPEC 13.6.3, 22.1: `Weak`, its one function, and the three functions of the `@` operations over a `Weak` handle, each alone under its name.
+        var operations = Assert.IsType<GroupKoto>(c.Library.GetSymbol(KimiDeclarationId.MakeObj)!.Declaration.Parent);
+        var weak = Assert.IsType<StructKoto>(c.Library.GetSymbol(KimiDeclarationId.Weak)?.Declaration);
         var unsupported = LibraryAttributes(Library.Value, AttributeKind.Unsupported).Select(static x => x.Target).ToArray();
-        Assert.Equal(["Weak", "clone", "cloneWeak", "downgrade", "upgrade", "makeRcCyclic", "makeArcCyclic"], unsupported.Select(static x => x is FunctionKoto function ? function.Name : ((StructKoto)x).Name));
+        Assert.Equal(["Weak", "cyclic", "cloneWeak", "downgrade", "upgrade"], unsupported.Select(static x => x is FunctionKoto function ? function.Name : ((StructKoto)x).Name));
         foreach (var function in unsupported.OfType<FunctionKoto>())
         {
-            Assert.Same(intrinsics, function.Parent);
             Assert.False(function.IsSpecialization || HasBody(function) || function.FindAttribute(AttributeKind.Intrinsic) is not null, Line(function));
-            var overloads = intrinsics.Members.OfType<FunctionKoto>().Where(x => x.Name == function.Name);
-            if (function.Name == "clone")
-            {
-                Assert.Equal([c.Library.GetSymbol(KimiDeclarationId.Clone)!.Declaration, function], overloads.Cast<Koto>());
-                const string Header = "public func clone<s/T>(value: ref/Weak<s/T>) -> Weak<s/T>\ns is rc or arc";
-                Assert.Equal(Header, HeaderLines(function, Header));
-            }
-            else
-            {
-                Assert.Same(function, Assert.Single(overloads));
-            }
+            Assert.Same(function.Name == "cyclic" ? weak : operations, function.Parent);
+            Assert.Same(function, Assert.Single(((DeclarationContainerKoto)function.Parent!).Members.OfType<FunctionKoto>(), x => x.Name == function.Name));
         }
 
-        var weak = Assert.IsType<StructKoto>(unsupported[0]);
-        Assert.Same(weak, c.Library.GetSymbol(KimiDeclarationId.Weak)?.Declaration);
-        Assert.Empty(weak.Members);
+        Assert.Same(unsupported[0], weak);
         Assert.Null(weak.SynthesizedConstructor);
-        Assert.DoesNotContain(KotoTree.Walk(weak), x => x.SymbolOf(c) is { Kind: BindingSymbolKind.Function });
 
         void Visit(DeclarationContainerKoto container)
         {
@@ -589,11 +576,11 @@ public partial class KimiLibraryShapeTest
 
     // SPEC 4.9.3, 4.9.5, 15.7, 22.2 (R8-A1a, A1b, U1): the operations that became bodies keep the headers their compiler function rows held.
     [Theory]
-    [InlineData(KimiDeclarationId.Exchange, "public func exchange<T>(target: uniq/T, with as value: T) -> T")]
-    [InlineData(KimiDeclarationId.Swap, "public func swap<T>(first: uniq/T, second: uniq/T) -> ()")]
-    [InlineData(KimiDeclarationId.CloneWeak, "public func cloneWeak<s/T>(value: ref/Weak<s/T>) -> Weak<s/T>\ns is rc or arc")]
-    [InlineData(KimiDeclarationId.Downgrade, "public func downgrade<s/T>(value: ref/(s/T)) -> Weak<s/T>\ns is rc or arc")]
-    [InlineData(KimiDeclarationId.Upgrade, "public func upgrade<s/T>(value: ref/Weak<s/T>) -> Option<s/T>\ns is rc or arc")]
+    [InlineData(KimiDeclarationId.Exchange, "internal func exchange<T>(target: uniq/T, value: T) -> T")]
+    [InlineData(KimiDeclarationId.Swap, "internal func swap<T>(first: uniq/T, second: uniq/T) -> ()")]
+    [InlineData(KimiDeclarationId.CloneWeak, "internal func cloneWeak<s/T>(value: ref/Weak<s/T>) -> Weak<s/T>\ns is rc or arc")]
+    [InlineData(KimiDeclarationId.Downgrade, "internal func downgrade<s/T>(value: ref/(s/T)) -> Weak<s/T>\ns is rc or arc")]
+    [InlineData(KimiDeclarationId.Upgrade, "internal func upgrade<s/T>(value: ref/Weak<s/T>) -> Option<s/T>\ns is rc or arc")]
     [InlineData(KimiDeclarationId.ArrayReserve, "public func reserve(self: uniq/Self, additional: isize)")]
     [InlineData(KimiDeclarationId.ArrayAppend, "public func append(self: uniq/Self, value: T)")]
     [InlineData(KimiDeclarationId.StorageGrowArray, "internal unsafe func growArray(handle: raw/ArrayRepr<u8>, stride: isize, minimum: isize)")]

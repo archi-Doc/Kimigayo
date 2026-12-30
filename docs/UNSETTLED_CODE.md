@@ -1809,3 +1809,70 @@ public func main() => ()
 - **Today:** accepted (dev f587e67bd, and before it).
 - **Cause:** `Binding.WithWays` goes on through a projection where its body knows the whole subject; `Kv<D, Q>` has a part, `Q`, that the call chooses. To count a subject with one known part refuses four valid programs in which the projection is that chosen part.
 - **Why it is not fixed:** no line says what such a program does: one associated Type of a pair, picked by a third own parameter `K` that nothing else names. The requirement has no callable that hands a value over, so no body can return a `D` made of `e` in a program that runs; no run shows harm.
+
+## UC93 A `for` over an iterable that never completes gives its Unit all the same
+
+- **Program:** `artifacts/units/ifnever/stub/for-unit`: `let u: () = for i in items(fail()) => ()`, then a read of `u`, where `fail()` never returns.
+- **Right by SPEC:** invalid (14.10.3): the `for` never ends, so `u` is uninitialized. Its `while` twin (`stub/while-unit`) is refused, `UninitializedPlace_Kd`.
+- **Today:** accepted (run on dev 95fff25fe).
+- **Cause:** Binding counts the Unit of the exhaustion only where the iterable completes; `MirBuilder.For` joins always.
+- **Why it is not fixed:** nobody reads the Unit of a `for`. No harm: the program stops before the read.
+
+## UC95 Two overloads that differ inside a Tuple by a value against its borrow, given a join of one each
+
+- **Program** (`artifacts/units/f-repairs/rows/py/p/g814-e16b-i`):
+
+  ```kimi
+  func fq(p: (i32, i32)) -> bool => true
+  func fq(p: (ref{origin a}/i32, i32)) -> i32 => 1
+  func pick(c: bool, n: ref/i32, v: i32) -> ()
+      let r = fq((if c => n else => v, 1))
+  ```
+- **Right by SPEC:** `AmbiguousBinding_Kd` (10.4 step 1, last sentence; 14.9.2 step 3): the join ranks by the least favourable of its sources, a tie.
+- **Today:** accepted; with `n` alone in place of the join it is rightly accepted.
+- **Cause:** Binding fits a join whole by its own Type (`FitTyped`), not source by source.
+- **Why it is not fixed:** nobody declares two such overloads and calls them so; either function takes the value it is given. The mend needs a new owner for a Reborrow at the selected parameter's Type (PLAN G814-L, part 2). Not run again: `mj-pb`, `aj-elem`, `nj-pb`, `mn-pb`, `mj-bb` of that row, whose programs are not at hand.
+
+## UC96 An implementation's input written as a projection with an Origin of its own that is no part of the Type
+
+- **Program:** `artifacts/units/f-repairs/q1720/spec-d/cnf-own-i`: `func m(self: ref/Self, a: Num.(Src).V{origin q}) -> i32` for `m(a: i32)`, where `Num`'s `V{_}` is `i32`.
+- **Right by SPEC:** an Error by its author (.55, weak; 15.3.6, No candidate): the comparison stands in no body, and `q` gets no value.
+- **Today:** accepted.
+- **Cause:** a conformance's comparison does not ask whether each Origin of the implementation has a value.
+- **Why it is not fixed:** the Type is `i32`; nothing is asked of `q`, so nothing can go wrong.
+
+## UC97 Empty locals whose Types alone order several regions that have no value
+
+- **Programs:** `artifacts/units/q1744/rv1/s/up-var` (INVALID, accepted); `artifacts/units/m-conv/p/region-solution/f-tail/review/p/ord-{p,m}-v` (VALID .82, blind; refused, `UnprovenOriginRelation_Kd` 26:62, 27:62); `artifacts/units/f-repairs/rows/py/p/g3055-none-v` (PLAN G3055's `two-let-none-s` in today's notation; VALID by the row, not read again; the same record 18:61).
+- **Right by SPEC:** 15.3.6: a region with two unordered lower bounds has no candidate and gives nothing to another's.
+- **Today:** a `var` region without a candidate gives its bounds on: that accepts the first and refuses the next two. The fourth was a located limit in the old notation.
+- **Cause:** the candidates of the reading cycle are formed from ends that have none themselves (Binding, LocalRegions).
+- **Why it is not fixed:** every local is `.None` and stands there for its Type alone; the relations cannot be written in a body otherwise. UC45 is its neighbour. `Binding.StandsUnread` stays with it.
+
+## UC98 Nested calls that abort, over two pair binders and empty options
+
+- **Program** (`artifacts/units/f-repairs/rows/py/p/g3248-m024-q`, the generated `m024` in today's notation):
+
+  ```kimi
+  struct E {origin s}
+      public let call: Option<(ref{s}/i32) -> i32>
+      public init() => self.call = .None
+  func cr<s2/U>(p: Option<E{origin h}>, q: Option<ref{origin b1}/i32>, w: s2{origin a0}/U) -> ref{b1}/i32
+      s2 is owner or ref
+      a0 outlives (b1 and h)
+      (b1 and h) outlives a0
+      return $abort("no")
+  func f<s/T, r/R>(x: ref/i32, z: ref/i32, v0: s{origin a0}/i32, v1: r{origin a1}/i32) -> i32
+      s is owner or ref
+      r is owner or ref
+      a0 outlives a1
+      let p0: Option<E{origin y}> = .None
+      let p1: Option<E{y}> = .None
+      let none: Option<ref{y}/i32> = .None
+      let t0 = cr<s/i32>(p0@move, Option.Some(cr<r/i32>(p1@move, none, v1@move)), v0@move)
+      return 0
+  ```
+- **Right by SPEC:** nobody has read it.
+- **Today:** accepted, as nine more generated ones were before RegionSolution's landing II (PLAN G3248); 18 others are refused since.
+- **Cause:** not looked for.
+- **Why it is not fixed:** the called function aborts and every slot holds `.None`, so no run can go wrong. Of the 28 programs none but this one is written in today's notation: an Origin can no longer be declared in an expression's Type.
