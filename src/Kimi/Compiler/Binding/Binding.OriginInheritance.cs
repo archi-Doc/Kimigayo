@@ -416,7 +416,7 @@ public sealed partial class Binding
                     BindContractType(this.RewriteOrigins(reference, originalDeclaration!)) is { } mapped ? this.BoundContractReference(this.types.Unrested(mapped)) : null;
                 if (stated is not null && BindContractType(this.RewriteOrigins(subject, originalDeclaration!)) is { } inherited)
                 {
-                    this.writtenProjections.Add((function.IsSpecialization ? OwingArgument(function, arguments) : function, inherited, stated, function)); // An override's as the header's (StatesPremise), a specialization's owed (OweConditions).
+                    this.writtenProjections.Add((function.IsSpecialization ? function.GenericArguments[0] : function, inherited, stated, function)); // An override's as the header's (StatesPremise), a specialization's owed (OweConditions).
                 }
             }
 

@@ -447,9 +447,6 @@ public sealed partial class Binding
         _ => false,
     };
 
-    // Where a specialization's header owes: at its first Type argument that stores an Origin.
-    private static Koto OwingArgument(FunctionKoto header, BoundType?[] arguments) => header.GenericArguments[Math.Max(0, Array.FindIndex(arguments, static x => x is { StoresOrigin: true }))];
-
     // SPEC 15.6.1 "A definition may assume that ... the Types its Constraints name ... are well-formed": whether the Type at `use` is one that a
     // function's where clause writes (O-789 (P)), which each call proves (RequireWhereTypes), so that its formation owes nothing there. A
     // parameter's and a result's Type is no root of the declaration judge (DeclarationTypeRoot); a declaration's own Self owes what its
@@ -1233,7 +1230,7 @@ public sealed partial class Binding
         var saved = this.EnterBody(ExecutableBody.Declarations);
         var (entry, scope) = (this.specializations[header], this.ConstraintScope(header));
         var definition = (FunctionKoto)entry.Original.Declaration;
-        var use = OwingArgument(header, entry.Arguments);
+        var use = header.GenericArguments[0]; // One for all; a record stands at the one that it is about (OwedAt).
         var (origins, inputs) = (new BoundOrigin[HirTables.Symbol(definition)!.Schema?.Origins.Count ?? 0], new BoundOrigin[InputOriginCount(definition)]);
         this.InheritOrigins(header, definition, origins, inputs);
         this.originStateVersion++; // From here on the header has its original, by which its premises are read.

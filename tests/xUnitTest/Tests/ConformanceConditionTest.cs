@@ -2368,15 +2368,16 @@ public class ConformanceConditionTest
         }
     }
 
-    // SPEC 23.1 (DECISIONS Q135): the record names the two slots of the Type argument, which are the line that is missing in that Type. A Constraint that no relation would prove is unproven itself (PLAN G863), no limit.
+    // SPEC 23.1 (DECISIONS Q135): the record stands at the Type argument whose two slots it names, which are the line that is missing in that Type. A Constraint that no relation would prove is unproven itself (PLAN G863), no limit.
     [Theory]
-    [InlineData("S", "d: uniq/S", "X is K", "UnprovenOriginRelation_Kd S", "requires S.a outlives S.b, which is not proven")]
-    [InlineData("uniq/S", "d: uniq/uniq/S", "X is Owned", "UnprovenConstraint_Kd f<uniq/S>(d: uniq/uniq/S) -> () => ()", null)]
+    [InlineData("i32, S", "t: i32, d: uniq/S", "X is K", "UnprovenOriginRelation_Kd S", "requires S.a outlives S.b, which is not proven")]
+    [InlineData("ref/i32, S", "t: ref/i32, d: uniq/S", "X is K", "UnprovenOriginRelation_Kd S", "requires S.a outlives S.b, which is not proven")]
+    [InlineData("i32, uniq/S", "t: i32, d: uniq/uniq/S", "X is Owned", "UnprovenConstraint_Kd f<i32, uniq/S>(t: i32, d: uniq/uniq/S) -> () => ()", null)]
     public void AHeaderNamesWhatItsTypeDoesNotState(string argument, string input, string clause, string records, string? label)
         => OriginRelationDiagnosticTest.AssertRecords(
             argument,
             "contract K\n    associate Item\nstruct S {origin a, origin b}\n    Self is K\n    associate K.Item is Option<ref{b}/ref{a}/i32>\n" +
-            $"func f<X>(d: uniq/X) -> ()\n    {clause}\n    ()\nspecialize func f<{argument}>({input}) -> () => ()\n",
+            $"func f<T, X>(t: T, d: uniq/X) -> ()\n    {clause}\n    ()\nspecialize func f<{argument}>({input}) -> () => ()\n",
             records,
             label);
 

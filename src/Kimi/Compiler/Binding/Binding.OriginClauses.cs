@@ -99,6 +99,13 @@ public sealed partial class Binding
         => FormationEnd(node).Parent is IsKoto && node.Parent is MemberAccessKoto path &&
             (path.Right is ParenthesizedTypeKoto ? path.Parent : path) is { } projection && HirTables.TypeOf(projection) is { Kind: BoundTypeKind.AssociatedProjection };
 
+    // SPEC 8.13.2, 23.1: where a relation owed at `use` stands. The header of a specialization owes at one Type argument for all, which have the same premises (AddHeaderPremises): it is that of the
+    // argument whose Origin is an end of it, the longer one first.
+    private static Koto OwedAt(Koto use, BoundOrigin longer, BoundOrigin shorter)
+        => use.Parent is FunctionKoto header && IsSpecializationArgument(header, use) ? Holding(header, longer) ?? Holding(header, shorter) ?? use : use;
+
+    private static Koto? Holding(FunctionKoto header, BoundOrigin end) => end.Occurrence is { } at ? header.GenericArguments.FirstOrDefault(x => IsWithin(at, x)) : null;
+
     // SPEC 15.3.2, 8.5.4, 15.3.3, 8.15.1, 8.6.1 (O-757 (A), O-819 (B), O-789 (P), O-820 (B'), O-833 (A); DECISIONS R7-M422 L1,
     // R7-M460): the root `node` is, with the struct or enum that declares it, which FormationRow's container walk reads. Its
     // formation's: a Type written directly as one of its Field's (instance storage) or payload's declared Types, as the requirement of one of
@@ -433,7 +440,7 @@ public sealed partial class Binding
             return;
         }
 
-        var at = row.Use;
+        var at = OwedAt(row.Use, longer, shorter);
         if (!row.Equality && longer.Kind == OriginKind.Intersection && this.FitOriginOutlives(this.OriginAtUse(longer, at, new(condition)), this.OriginAtUse(shorter, at, new(condition)), at, default, condition) == ConjunctFit.None)
         {
             for (var i = 0; i < longer.Operands.Count; i++)
