@@ -33,8 +33,8 @@ public sealed partial class Binding
     }
 
     // SPEC 5.7 Reading and Writing a Field (S1-h44, h31): a `raw{own}` layer is read and written as `raw/T`, whatever Place it is read
-    // at (a Field or a Case payload) or written at (an `=`'s target, a Field's initializer, a Case payload's construction, PayloadTypeAt):
-    // neither states an Origin.
+    // at (a Field or a Case payload) or written at (an `=`'s target, a Field's initializer, a Case payload's
+    // construction, CompletePayloads): neither states an Origin.
     private BoundType ReadHolder(BoundType type) => IsOwningLayer(type) ? this.types.Pointer(type.Components[0]) : type;
 
     // SPEC 5.7 Writing a Field, 5 (DECISIONS R7-M195): whether a resolved node needs an unsafe context for an owning raw layer: an `=`, a

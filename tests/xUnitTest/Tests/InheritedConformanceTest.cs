@@ -581,6 +581,38 @@ public class InheritedConformanceTest
         ScalarEmissionTest.EmitFixture("InheritedConformanceOrigin", Source, string.Empty);
     }
 
+    // SPEC 8.6.1, 8.6.2 "The inherited conformance publishes the base's conditions" (PLAN G4079): an heir's path over a library Contract is judged with what the signatures state, of which the library's requirement
+    // has none to add, and each use of it owes `a outlives b`. An internal error before, by the declarations alone.
+    [Theory]
+    [InlineData("one step", "", "Negatable", "struct Sub {origin a, origin b}: Tab{a: a, b: b}\n")]
+    [InlineData("two steps", "", "Negatable", "open struct Mid {origin a, origin b}: Tab{a: a, b: b}\n    public init(x: ref{a}/i32, y: ref{b}/i32): base(x, y) => ()\nstruct Sub {origin a, origin b}: Mid{a: a, b: b}\n")]
+    [InlineData("stated again", "", "Negatable", "struct Sub {origin a, origin b}: Tab{a: a, b: b}\n    Self is Negatable\n    associate Output is It{a: a, b: b}\n")]
+    [InlineData("a refinement", "contract Moves: Negatable\n", "Moves", "struct Sub {origin a, origin b}: Tab{a: a, b: b}\n")]
+    public void AnHeirOfALibraryContractOwesTheConditionsOfItsBase(string form, string contracts, string contract, string heir)
+    {
+        foreach (var given in new[] { "    p outlives q\n", string.Empty })
+        {
+            var source = $"{contracts}{Tabled(contract)}{heir}    public init(x: ref{{a}}/i32, y: ref{{b}}/i32): base(x, y) => ()\nfunc use(p: ref/i32, q: ref{{origin k}}/i32) -> ref{{k}}/i32\n{given}    let t = Sub.init(p, q)\n    let i = -t\n    return i.y\n";
+            OriginRelationDiagnosticTest.AssertRecords(form + given, source, given.Length != 0 ? string.Empty : "UnprovenOriginRelation_Kd -t", null);
+        }
+    }
+
+    // SPEC 8.6.2 (PLAN G4079): so it is beside a conformance that has nothing to do with it and publishes a condition: an heir has each path that its base's mapping satisfies, and none over `other: ref/Self`,
+    // which leaves the heir as it is and is the record of its use alone.
+    [Theory]
+    [InlineData("Equatable", "    public func equals(self: ref/Self, other: ref/Self) -> bool => true\n", "func use(x: ref/Base) -> bool => x == x\n", "")]
+    [InlineData("Equatable", "    public func equals(self: ref/Self, other: ref/Self) -> bool => true\n", "func use(x: ref/Heir) -> bool => x == x\n", "UnsatisfiedConstraint_Kd x == x")]
+    [InlineData("Utf8Format", "    public func format(self: ref/Self, writer: uniq/Utf8Writer) -> Result<(), BufferFull> => writer.write(\"n\")\n", "func use(x: ref/Heir) -> string => \"\\(x)\"\n", "")]
+    [InlineData("Indexable<i32>", "    associate Element is i32\n    let n: i32\n    public func index(self: ref/Self, key: ref/i32) -> ref{self}/i32 => self.n@ref\n", "func use(x: ref/Heir) -> i32 => x[1]\n", "")]
+    [InlineData("Iterator", "    associate Item is i32\n    public func next(self: uniq/Self) -> Option<i32> => .None\n", "", "")]
+    [InlineData("IntoIterable", "    associate IntoIterable.IteratorType is ClosedRangeIterator<i32>\n    public func intoIterator(self: Self) -> ClosedRangeIterator<i32> => (1..=2).intoIterator()\n", "", "")]
+    public void AnHeirOfALibraryContractStandsBesideAnyCondition(string contract, string members, string use, string records)
+        => OriginRelationDiagnosticTest.AssertRecords(contract + use, $"{Tabled("Negatable")}open struct Base\n    Self is {contract}\n{members}struct Heir: Base\n{use}", records, null);
+
+    [Fact]
+    public void AnOperatorOverAnHeirCallsTheImplementationOfItsBase()
+        => ScalarEmissionTest.EmitFixture("InheritedConformanceCondition", Tabled("Negatable") + "struct Sub {origin a, origin b}: Tab{a: a, b: b}\n    public init(x: ref{a}/i32, y: ref{b}/i32): base(x, y) => ()\nfunc use(p: ref/i32, q: ref{origin k}/i32) -> ref{k}/i32\n    p outlives q\n    let t = Sub.init(p, q)\n    let i = -t\n    return i.y\nlet one = 1\nlet two = 2\nrequire use(one@ref, two@ref) == 2 else => $abort(\"inherited cursor\")", string.Empty);
+
     [Fact]
     public void ReplacingTheBaseRevokesItsInheritedMapping()
     {
@@ -594,6 +626,13 @@ public class InheritedConformanceTest
         Assert.False(c.Bind().IsComplete);
         Assert.Contains(c.Binding.Issues, x => x.Code == DiagnosticCode.ArithmeticSelection_Kd);
         Assert.False(c.Generate(TextWriter.Null));
+    }
+
+    // A cursor over two borrows, and a table whose conformance to `contract` gives it: the conformance publishes `a outlives b`.
+    private static string Tabled(string contract)
+    {
+        const string Fields = "    public let x: ref{a}/i32\n    public let y: ref{b}/i32\n    public init(x: ref{a}/i32, y: ref{b}/i32)\n        self.x = x\n        self.y = y\n";
+        return "struct It {origin a, origin b}\n    a outlives b\n" + Fields + $"open struct Tab {{origin a, origin b}}\n    Self is {contract}\n    associate Negatable.Output is It{{a: a, b: b}}\n" + Fields + "    public func negated(self: ref/Self) -> It{a: a, b: b} => It.init(self.x, self.y)\n";
     }
 
     // A program's records as a Library, by position: the code and the first line of the span's text.
