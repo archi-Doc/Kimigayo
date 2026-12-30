@@ -11,7 +11,7 @@ namespace Kimi.Compiler;
 // The open regions of a solve's node and a call's evidence variables (SPEC 10.8, 15.3.6; PLAN G2342).
 // - Responsibility: one open region per (node, key) (openOrigins: the own regions of a call and of a fit, its slot regions and slot variables, a value
 //   call's result region, an annotated outer region, a waited part's regions); the number of a call's slot variables, one in every solve
-//   (SlotVariable, StandsFor, SlotVariablesOf: the Work family NodeColumns.EvidenceVariables over the pooled lists), its evidence variables among them, one per
+//   (SlotVariable, StandsFor, SlotVariablesOf: the Work family NodeColumns.SlotVariables over the pooled lists), its evidence variables among them, one per
 //   evidence occurrence and per-call Origin (EvidenceVariable, EvidenceOf), and the instantiation of a known call signature with them (OpenKnownOrigins, with inferPairs and ownQuantifiers).
 // - Invariants: an evidence variable stands for no slot and only bounds it; a call's lists are reset at each run and released at the freeze.
 // - Prohibitions: no record; no node-keyed table of its own.
@@ -73,7 +73,7 @@ public sealed partial class Binding
     private readonly List<(Koto Actual, Koto Pattern)> inferPairs = new();
 
     // PLAN G2342 (SPEC 10.8, 15.3.6): the run's slot variables (SlotVariable), a call's in index order in the list its
-    // NodeColumns.EvidenceVariables row names, each with what it stands for (StandsFor): its evidence occurrence (the callee's Function Type a nested
+    // NodeColumns.SlotVariables row names, each with what it stands for (StandsFor): its evidence occurrence (the callee's Function Type a nested
     // input's pair met, or the argument whose known signature quantifies the Origin) and the Origin's key there, or, without an occurrence, a Type
     // slot of the call and the place in it. The lists are pooled:
     // BeginRun gives them back with the run's work counters (the stamped rows go stale with it), so a later run mints the same indices in
@@ -852,7 +852,7 @@ public sealed partial class Binding
     // (SlotValue), in the Types of the parts bound there, and a later solve, which has more bindings, reads it again.
     private BoundOrigin SlotVariable(Koto call, Koto? occurrence, int key, int place)
     {
-        ref var row = ref HirTables.Of(call).Families.EvidenceVariables.Ref(call.SyntaxId, this);
+        ref var row = ref HirTables.Of(call).Families.SlotVariables.Ref(call.SyntaxId, this);
         if (row == 0)
         {
             if (this.slotVariableListCount == this.slotVariableLists.Count)
@@ -915,7 +915,7 @@ public sealed partial class Binding
 
     // A call's list of slot variables in this run (slotVariableLists); null where it minted none.
     private List<(Koto? Occurrence, int Key, int Place)>? SlotVariablesOf(Koto call)
-        => call.SyntaxOwner is { } table && HirTables.In(table).Families.EvidenceVariables.Get(call.SyntaxId, this) is > 0 and var row ? this.slotVariableLists[row - 1] : null;
+        => call.SyntaxOwner is { } table && HirTables.In(table).Families.SlotVariables.Get(call.SyntaxId, this) is > 0 and var row ? this.slotVariableLists[row - 1] : null;
 
     // Whether `type` names one of the slot variables `inference` values (an evidence variable among them).
     private bool NamesSlotVariable(BoundType type, OriginInference inference)

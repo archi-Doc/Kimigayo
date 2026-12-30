@@ -1523,6 +1523,7 @@ public partial class ApplicabilityChainRegressionTest
     // SPEC 10.8 (each Origin of a slot's solution is its own variable), 15.3.6 (PLAN G4056): the functions alone bound the name's slot, by the Origins of
     // their inputs, so its variable has no value before the waiting arguments and stands in the Type of `.Some(m)`. The other counter gives the first slot
     // a second Type in the later solve, which has more variables then, and none is that one. The result holds the name and the last value, no counter.
+    // A signature that a later solve alone brings (the numbered reader) has its variable behind the slots' ones.
     [Theory]
     [InlineData("two-functions", "om od", "pick(a, .Some(b), .Some(m), nameOf, near, .Some(d))", "")]
     [InlineData("two-functions-the-name's", "od", "pick(a, .Some(b), .Some(m), nameOf, near, .Some(d))", "UnprovenOriginRelation_Kd: return r")]
@@ -1533,6 +1534,8 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("method", "om od", "desk.pick(a, .Some(b), .Some(m), nameOf, near, .Some(d))", "")]
     [InlineData("two-places-of-one-variable-first", "ot od", "pick(a, .Some(b), .Some((m, n, t)), tagOf, tagTo, .Some(d))", "")]
     [InlineData("two-places-of-one-variable-first-the-tag's", "od", "pick(a, .Some(b), .Some((m, n, t)), tagOf, tagTo, .Some(d))", "UnprovenOriginRelation_Kd: return r")]
+    [InlineData("a-signature-of-a-later-solve", "om od", "late(.Some(m), nameOf, near, .Some(d), numbered(1, nameOf), .Some(n)).0", "")]
+    [InlineData("a-signature-of-a-later-solve-the-last's", "od", "late(.Some(m), nameOf, near, .Some(d), numbered(1, nameOf), .Some(n)).0", "UnprovenOriginRelation_Kd: return r")]
     public void APlaceOfASlotIsOneVariableInEverySolveOfItsCall(string form, string outliving, string call, string records)
     {
         const string declarations = "struct Log\n    public let name: i32\nstruct Tag\n    public let label: i32\n" +
@@ -1541,6 +1544,8 @@ public partial class ApplicabilityChainRegressionTest
             "func tagTo(p: (ref{origin o}/Log, ref{o}/Log, ref{origin z}/Tag)) -> ref{z}/i32 => p.2.label@ref\n" +
             "func pick<S, T, R>(count: S, other: Option<S>, first: Option<T>, f: (T) -> R, g: (T) -> R, last: Option<R>) -> R => $abort(\"no\")\n" +
             "func most<S, T, R>(count: S, other: Option<S>, first: Option<T>, f: (T) -> R, g: (T) -> R, h: (T) -> R, last: Option<R>) -> R => $abort(\"no\")\n" +
+            "func numbered<U>(n: U, f: (ref/Log) -> ref/i32) -> (U, (ref/Log) -> ref/i32) => (n@move, f@move)\n" +
+            "func late<T, R, N, V, Q>(first: Option<T>, f: (T) -> R, g: (T) -> R, last: Option<R>, more: (N, (V) -> Q), second: Option<V>) -> (R, Q) => $abort(\"no\")\n" +
             "struct Desk\n    public func pick<S, T, R>(self: ref/Self, count: S, other: Option<S>, first: Option<T>, f: (T) -> R, g: (T) -> R, last: Option<R>) -> R => $abort(\"no\")\n" +
             "func use(desk: ref/Desk, a: ref{origin oa}/i64, b: ref{origin ob}/i64, m: ref{origin om}/Log, n: ref{origin on}/Log, t: ref{origin ot}/Tag, d: ref{origin od}/i32, x: ref{origin w}/i32) -> ref{w}/i32\n";
         var relations = string.Concat(outliving.Split(' ').Select(static x => $"    {x} outlives w\n"));
