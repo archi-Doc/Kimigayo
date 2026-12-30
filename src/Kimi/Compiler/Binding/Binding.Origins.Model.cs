@@ -294,9 +294,9 @@ public enum PositionLayers : byte
     /// <summary>Shared layers alone, or none.</summary>
     None = 0,
 
-    /// <summary>A layer that is written through: `uniq`, `objuniq`, a pair layer that some case of its binder makes no shared one, or an abstract part,
-    /// which may hold one; or what the declaration does not show, which may be one: a part behind a raw layer that the value owns (`raw{own}/T`),
-    /// what an instance puts in a projection, or what a stored Closure holds.</summary>
+    /// <summary>A layer that is written through: `uniq`, `objuniq`, a pair layer that some case of its binder makes no shared one, or an abstract part, which may
+    /// hold one; or what the declaration does not show, which may be one: what an instance puts in a projection, or what a stored Closure holds. A raw layer has
+    /// Written alone, which a shared layer above it takes away.</summary>
     Exclusive = 1,
 
     /// <summary>The outermost layer above the position that lends or shares is a shared one (`ref`, `objref`, `rc`, `arc`, a Slice): nothing is written past
@@ -309,8 +309,7 @@ public enum PositionLayers : byte
     /// <summary>A callable's signature in a Field names it. Without Named, that signature alone names it, and it stands where the value stands.</summary>
     Signature = 8,
 
-    /// <summary>It is named otherwise too: behind a raw layer that owns nothing, which is no way to it that the declaration shows (then with Written), or, beside
-    /// Signature, anywhere else.</summary>
+    /// <summary>Beside Signature: it is named otherwise too.</summary>
     Named = 16,
 
     /// <summary>Of a slot alone: a way leads to it with no layer above it that lends or shares; or no Field shows it to be stored, so it stands where the
@@ -322,8 +321,7 @@ public enum PositionLayers : byte
     Gives = 64,
 
     /// <summary>One way to it is written through and past no shared layer first, so a callable that is given the whole may write there (SPEC 15.6.4; PLAN
-    /// G3404): it has an Exclusive layer above it, or a raw layer that owns nothing, whose unsafe body the declaration does not show, so that Exclusive may
-    /// be missing beside it. Without it, every such layer above it stands past a shared one, whatever other ways lead to it.</summary>
+    /// G3404). Without it, every such layer above the position stands past a shared one, whatever other ways lead to it.</summary>
     Written = 128,
 }
 
@@ -427,12 +425,31 @@ public sealed class OriginParameter(string name, int slot, BoundOrigin origin, S
     }
 }
 
+/// <summary>An associated projection that a declaration's storage has (<see cref="DeclarationSchema.Kept"/>), with what a <see cref="GenericSlot"/> says of a Type argument.</summary>
+/// <param name="Projection">The projection, over the declaration's own parameters.</param>
+/// <param name="Variance">Its variance in the storage.</param>
+/// <param name="Layers">What stands above it there.</param>
+internal record struct KeptProjection(BoundType Projection, OriginVariance Variance, PositionLayers Layers);
+
 /// <summary>Shared ordered generic and Origin binders for one declaration.</summary>
 public sealed class DeclarationSchema(GenericSlot[] slots, OriginParameter[] origins)
 {
     public IReadOnlyList<GenericSlot> GenericSlots { get; } = slots;
 
     public IReadOnlyList<OriginParameter> Origins { get; } = origins;
+
+    // SPEC 15.3.5, 15.6 (PLAN G4072): each associated projection that the declaration's storage has, also in the declared Types that it stores, over the declaration's own
+    // parameters. For Loans each is one more Type argument, after the declared ones: it stands where the storage puts it and is at an instance what the projection is there. One that
+    // a callable's signature alone names is none. Found by the slot fixed point (Binding.AccumulateLayers), in the order of the first meeting; empty until the conformances
+    // stand (Binding.KeepProjections).
+    internal List<KeptProjection> Kept { get; } = [];
+
+    // Whether the storage leads to more of them than the limit, as declared Types do that grow with each step, or has a Type of a declaration that does: none is kept then, and a
+    // contract that has a Type of the declaration is no whole one (Binding.Grows).
+    internal bool IsKeptPast { get; set; }
+
+    // Whether the storage has any, kept or not.
+    internal bool Keeps => this.IsKeptPast || this.Kept.Count > 0;
 }
 
 /// <summary>Immutable Origin expression. Identity belongs to its binder, or to the root occurrence of the Borrow it names
