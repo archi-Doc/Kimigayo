@@ -12,15 +12,14 @@ namespace Kimi.Compiler;
 internal sealed partial class TyCtxt
 {
     // HandedCallables' depth bound on its own steps, Type parts (Handed), where Binding's StorageBound counts Holdings entries (a Dictionary
-    // level is one part, two entries): past it a growing recursive Type's parts are the Limit, as MirTypes.Holding's bound reports it.
+    // level is one part, two entries): past it a growing recursive Type's parts are the Limit.
     internal const int HandedBound = 32;
 
     // Per callee, signature or erased destruction's receiver, Type instantiation, the view (the premise scope and the view's cases of the
     // pair binders the call reads, CasesOf) or owner the computation reads and a Closure's or bounded value's call receiver (RetentionKey); kept across passes with no edit, whose contracts are the
     // same, and discarded with the source analysis at an edit (Binding.Invalidate). A contract reads its local regions' bounds
     // (Binding.AddRegionMeet), so its key holds Binding.RetentionState: the region graph's version until the pass's bodies are bound and
-    // checked, Complete afterwards, so a read while a body binds (of a graph beside these, contracts: Binding.ReceiverIndependence) is kept apart from the whole-body one A5
-    // reads (DECISIONS: G570).
+    // checked, Complete afterwards, so a read while a body binds is kept apart from the whole-body one (DECISIONS: G570).
     private readonly Dictionary<RetentionKey, CallRetention> retentions = new();
 
     // SPEC 8.13.2's bound of a verified specialization's body (Binding.SpecializationBound), per specialization, with the same lifetime: it

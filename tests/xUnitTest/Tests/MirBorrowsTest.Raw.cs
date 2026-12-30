@@ -229,7 +229,7 @@ public sealed partial class MirBorrowsTest
 
     // SPEC 5.7 Calls, 15.6, 15.6.4 (G160 (a), (c), (d); D6, D10; DECISIONS R4-M116 S2): a result whose Type stores a raw Field stating no
     // Origin is tied to no argument (a hidden pointer, condition 5), so such a holder's pointer reaches storage the body does not own. V
-    // from B1a (S2-h2: no result or storage holds a value through a raw layer; S2-h3: a raw argument
+    // from B1a (S2-h2: no result or storage holds a value through a raw layer that no Field declares; S2-h3: a raw argument
     // retains nothing): a call storing through such a raw Field keeps nothing there, by uniq (byUniq), by value (byValue), past two uniq
     // layers (twoLayers' `x = 5`), in a Tuple holder (inTuple) and through a cursor built from w@raw (cursorLive), so each is valid.
     // twoLayers' `var b` (the call's store of what a read through the outer layer carries, b's Loan, into the untied cell) went at raw C
@@ -1901,7 +1901,7 @@ public sealed partial class MirBorrowsTest
     }
 
     // SPEC 15.6.4 (raw C plan B1a; DECISIONS R4-M131 Q4 (a), BU-40, R4-M138): V from B1a (S2-h3: a raw argument retains nothing, however
-    // many raw layers it has; S2-h2: no result or storage holds a value through a raw layer): no chain
+    // many raw layers it has; S2-h2: no result or storage holds a value through a raw layer that no Field declares): no chain
     // of reads through a raw argument is retained, so a pointee two or more raw reads deep keeps no Loan when a holder on the way is
     // replaced after the call: a result two raw layers below the argument (getRRRRepl, also through a reference, getRFRRepl), a raw slot
     // written from them (fRRRRepl), the written argument read through itself (unlinkRBad), a lent result three raw layers deep (lend3Repl),
@@ -2409,7 +2409,7 @@ public sealed partial class MirBorrowsTest
         => Assert.Equal(OwnStepExpected(id, expected), P1Problems(id, parameters, lines));
 
     // SPEC 15.6.4 as S2-h2 and h3 revise it (raw C plan B1a; design B1d §3 and §5): a raw layer is no borrow, in an argument or in what may
-    // retain it, so no result or storage holds a value through a raw layer, and a raw argument retains nothing, however many raw layers it
+    // retain it, so no result or storage holds a value through a raw layer that no Field declares, and a raw argument retains nothing, however many raw layers it
     // has. The argument's own value is still retained by storage that can hold a value of its Type, but from raw C A3a a raw pointer's
     // value carries no Loan (S1-h18; adv2 and rc-lent-i, FIRST A3a), a holder has the Loans that its Type names behind a raw layer (I12,
     // adv3) and a Loan Field keeps its Loan (I2); a whole read of storage a call wrote through a `uniq` Tuple holding a raw layer reads no

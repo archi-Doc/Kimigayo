@@ -3431,7 +3431,7 @@ public sealed partial class RetentionTest
         => Assert.Equal(expected, string.Join(" | ", Calls(Bind(source), callee)));
 
     // SPEC 15's S2-h2 and S2-h3 (raw-c B1a): a raw layer is no borrow, in an argument or in what may retain it, so a
-    // call publishes no row from one; no result or storage holds a value through a raw layer. The
+    // call publishes no row from one; no result or storage holds a value through a raw layer that no Field declares. The
     // first two rows fail until B1a, and their targets are B1d §5's claims written as cells (P1b confirms the exact cells); the other
     // rows hold on A2's head and after B1a. A2-head cells: `next` over raw/u64 "result {0 Content}, store 0: own {0 Chain}, reached
     // {0 Chain} untied"; `take` "store 0: own {0 Chain, 1 Value Chain}, reached {} untied, store 1: own {0 Value Chain, 1 Chain},

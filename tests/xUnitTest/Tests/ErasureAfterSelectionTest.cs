@@ -181,7 +181,8 @@ public class ErasureAfterSelectionTest
     // undecided, the located Unsupported_Kd at the Closure's signature (limBad). A Closure that gives the address of what an owner in its
     // environment keeps behind a raw layer converts (own-address), alone or beside run<F> (own-address-q: ambiguous); one that gives a borrow of it,
     // of its own or through a captured Closure, a struct or an arm, depends on the receiver: no erasure (own-first, own-lone), and run<F> is
-    // selected (own-q, own-nest, own-view, own-arm, own-heap).
+    // selected (own-q, own-nest, own-view, own-arm, own-heap); so by a captured function value (own-value), a Callable bound (own-bound), a requirement
+    // (own-contract) and an associated Type with an Origin (own-associate).
     [Theory]
     [InlineData("t09", "func f(p: raw/i32) -> raw/i32\n    let g: () -> raw/i32 = func () -> raw/i32 => p\n    return g()\n", "")] // V from B1a (S1-h12, S2-h2/h3)
     [InlineData("e01", "func run(g: () -> raw/i32) -> i32 => 0\nfunc f(p: raw/i32) -> i32\n    return run(func () -> raw/i32 => p)\n", "")] // V from B1a (S1-h12, S2-h2/h3)
@@ -207,6 +208,10 @@ public class ErasureAfterSelectionTest
     [InlineData("own-nest", Owner + RunRef + OwnedCall + "func [o@move] () => o.first()\n    let n = func [c@move] () => c()\n    return run(n@move)\n", "")]
     [InlineData("own-view", Owner + "struct View {origin a}\n    public let r: ref{a}/i32\n    public init(r: ref{a}/i32) => self.r = r\nfunc run(f: () -> View) -> i32 => 0\nfunc run<F>(f: F) -> i32 => 1\n" + OwnedCall + "func [o@move] () => View.init(o.first())\n    return run(c@move)\n", "")]
     [InlineData("own-arm", Owner + "func run(f: (ref/i32) -> ref/i32) -> i32 => 0\nfunc run<F>(f: F) -> i32 => 1\n" + OwnedCall + "func [o@move] (x: ref/i32) => if x@follow == 0 => x else => o.first()\n    return run(c@move)\n", "")]
+    [InlineData("own-value", RunRef + "func k(g: (ref/i32) -> ref/i32) -> i32\n    let n: i32 = 3\n    let c = func [g@move, n] () => g(n@ref)\n    return run(c@move)\n", "")]
+    [InlineData("own-bound", RunRef + "func k<G>(g: G) -> i32\n    G is Callable<(ref/i32) -> ref/i32>\n    G is Owned\n    let n: i32 = 3\n    let c = func [g@move, n] () => g(n@ref)\n    return run(c@move)\n", "")]
+    [InlineData("own-contract", "contract Shows\n    func view(self: ref/Self) -> ref/i32\n" + RunRef + "func k<T>(t: T) -> i32\n    T is Shows\n    T is Owned\n    let c = func [t@move] () => t.view()\n    return run(c@move)\n", "")]
+    [InlineData("own-associate", "contract Lends\n    associate View{origin a}\n    func view(self: ref/Self) -> Self.View{self}\n" + RunRef + "func k<T>(t: T) -> i32\n    T is Lends\n    T is Owned\n    let c = func [t@move] () => t.view()\n    return run(c@move)\n", "")]
     [InlineData("own-heap", "func run(f: () -> Slice<u8>) -> i32 => 0\nfunc run<F>(f: F) -> i32 => 1\nfunc k() -> i32\n    let o = Text.heap(8)\n    let c = func [o@move] () => o.bytes()\n    return run(c@move)\n", "")]
     public void AClosureWhoseResultRetainsNoReceiverIsErased(string form, string source, string records)
         => AssertRecords(form, source, records);

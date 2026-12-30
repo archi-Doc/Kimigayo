@@ -348,10 +348,13 @@ public sealed partial class Binding
     }
 
     // SPEC 7.7.4, 15.6.4 (the owner's O-28 (a), DECISIONS BU-116): whether a concrete Closure's result contract depends on its call
-    // receiver: a Loan at the receiver's own layer may stand in the result by the graph of the contract (TyCtxt.Premises), which A5 reads at each
-    // call. A Function Item has no receiver input (TyCtxt.HasReceiverInput). Proven when independent, Refuted when it depends; a graph past its
-    // limits has a lower bound of its edges, or none, so an edge refutes and its absence decides nothing (Error): the located limit, at the
-    // erasure's value (ErasesToFunction).
+    // receiver: a Loan at the receiver's own layer may stand in the result by what the declarations say of the contract (TyCtxt.Premises, Rows).
+    // The callables that it hands its body (Handed, StatedUnseen), which A5 adds at each call, are not asked: such a call stands in the
+    // Closure's body, which is checked against the same premises, so a Loan of the receiver comes only to an Origin that the receiver's is
+    // proven to outlive. The environment's Origins outlive the receiver's, never the reverse, so that is the receiver's own, a position of the
+    // result. A Function Item has no receiver input (TyCtxt.HasReceiverInput); a Closure whose receiver is asked for is Shared, so its input 0
+    // has a layer. Proven when independent, Refuted when it depends; a graph past its limits has a lower bound of its edges, or none, so an
+    // edge refutes and its absence decides nothing (Error): the located limit, at the erasure's value (ErasesToFunction).
     private ConstraintProof ReceiverIndependence(BoundType actual)
     {
         if (!this.types.HasReceiverInput(actual))

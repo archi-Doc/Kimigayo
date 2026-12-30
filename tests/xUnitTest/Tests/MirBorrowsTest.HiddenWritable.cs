@@ -166,7 +166,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("anyRefOriginOk", "")]
     [InlineData("anyRefHolderOk", "")]
     [InlineData("anyNoContentOk", "")]
-    [InlineData("anyDeclaredRawBad", "")] // V from B1a (S2-h2: no result or storage holds a value through a raw layer)
+    [InlineData("anyDeclaredRawBad", "")] // V from B1a (S2-h2: no result or storage holds a value through a raw layer that no Field declares)
     [InlineData("byVUniqRefFnOk", "ComparisonLoanConflict_Kd v@follow = 5")] // I by rule R
     [InlineData("byVUniqRefCallOk", "")]
     [InlineData("byVUniqUniqFnBad", "ComparisonLoanConflict_Kd v@follow = 5")]
@@ -253,14 +253,14 @@ public sealed partial class MirBorrowsTest
     [InlineData("ownThroughSharedOk", "")]
     [InlineData("ownThroughUniqUniqBad", "ComparisonLoanConflict_Kd v@follow = 5")]
     [InlineData("ownByValueOk", "")]
-    [InlineData("ownRawBad", "")] // V from B1a (S2-h2: no result or storage holds a value through a raw layer)
+    [InlineData("ownRawBad", "")] // V from B1a (S2-h2: no result or storage holds a value through a raw layer that no Field declares)
     [InlineData("ownFieldRcBad", "ComparisonLoanConflict_Kd v@follow = 5")]
     [InlineData("ownObjBad", "ComparisonLoanConflict_Kd v@follow = 5")]
     [InlineData("ownGenericPosBad", "ComparisonLoanConflict_Kd v@follow = 5")]
     [InlineData("ownContractRcBad", "ComparisonLoanConflict_Kd v@follow = 5")]
     [InlineData("ownContractRefRcOk", "")]
 
-    [InlineData("rvRcRawBad", "")] // V from B1a (S2-h2: no result or storage holds a value through a raw layer)
+    [InlineData("rvRcRawBad", "")] // V from B1a (S2-h2: no result or storage holds a value through a raw layer that no Field declares)
     [InlineData("rvRcUniqOk", "ComparisonLoanConflict_Kd v@follow = 5")] // I by rule R
     [InlineData("rvNestRcArcRefOk", "ComparisonLoanConflict_Kd v@follow = 5")] // I by rule R
     [InlineData("rvRefRcOk", "ComparisonLoanConflict_Kd v@follow = 5")] // I by rule R
