@@ -1,0 +1,96 @@
+// Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
+
+using Kimi.Compiler;
+using Xunit;
+
+namespace XunitTest;
+
+// SPEC 8.2.3, 3.4.3, 8.15 (PLAN G772): a clause that names the target of a pair layer (`a: s/T` with `T is X`) makes the layer one over X
+// wherever the layer is used, as a written `ref/T` is one, with no `@follow`: the class form reads the original `s/T` as `s` applied to its target.
+public partial class TypeIdentityTest
+{
+    private const string PairTargets = "struct Point\n    public var x: i32\n    public init(x: i32) => self.x = x\n    public func twice(self: ref/Self) -> i32 => self.x * 2\n" +
+        "    public func grow(self: uniq/Self) => self.x += 10\nenum Light\n    Off\n    On(i32)\nopen struct Animal\n    public var legs: i32\n    public init(legs: i32) => self.legs = legs\n" +
+        "struct Dog : Animal\n    public init() : base(4) => ()\nfunc through<W>(w: ref{origin o}/W) -> ref{o}/W => w@move\n";
+
+    // Fail-before: a false error at the use, CheckFaulted_Kd for the iteration and InternalInvariant_Kd for `a + 1`; `-a` alone was read.
+    [Theory]
+    [InlineData("Point", "return a.x + a.twice()")]
+    [InlineData("Array<i32>", "return a[0]")]
+    [InlineData("Array<i32>", "let part = a[0..1]\n    return part[0]")]
+    [InlineData("Array<i32>", "var n = 0\n    for x in a\n        n += x\n    return n")]
+    [InlineData("(i32, i32)", "return match a\n        (let x, let y) => x + y")]
+    [InlineData("Light", "return match a\n        .On(let x) => x\n        .Off => 0")]
+    [InlineData("obj/Animal", "return if a is Dog => a.legs else => 0")]
+    [InlineData("i32", "return a + 1")]
+    [InlineData("i32", "return -a")]
+    public void ANamedPairTargetIsReadBelowItsLayer(string target, string body)
+    {
+        foreach (var premise in new[] { "s is ref", "s is uniq", "s is ref or uniq", "s is owner or ref", "s is value or valueborrow" })
+        {
+            var codes = PairTargetCodes($"func f<s/T>(a: s/T) -> i32\n    {premise}\n    T is {target}\n    {body}\n");
+            Assert.Equal((premise, string.Empty), (premise, codes));
+        }
+    }
+
+    // The layer keeps its own capability and loan: what a written `uniq/X` or `ref/X` permits or refuses, and a second layer below the first.
+    [Theory]
+    [InlineData("(a: s/T)", "s is uniq", "Array<i32>", "a.append(1)\n    a[0] = 5", "")]
+    [InlineData("(a: s/T)", "s is uniq", "Point", "a.x = 5\n    a.grow()", "")]
+    [InlineData("(a: s{origin b}/T, c: s/T) -> s{b}/T", "s is ref or uniq", "Array<i32>", "let n = a[0] + c[0]\n    return a@move", "")]
+    [InlineData("<t/U>(a: s/T, r: t/U) -> i32", "s is ref or uniq\n    t is ref or uniq\n    U is Array<i32>", "t/U", "return a[0] + r[0]", "")]
+    [InlineData("(a: s/T)", "s is ref or uniq", "Array<i32>", "a.append(1)", "SharedPathAccess_Kd")]
+    [InlineData("(a: s/T)", "s is ref or uniq", "Point", "a.x = 5", "SharedPathAccess_Kd")]
+    [InlineData("(a: s/T)", "s is uniq", "Array<i32>", "for x in a\n        a.append(1)", "ComparisonLoanConflict_Kd")]
+    [InlineData("(a: s/T) -> i32", "s is ref or uniq", "Point", "return a.z", "UnresolvedBinding_Kd")]
+    [InlineData("(a: s/T) -> i32", "s is ref or uniq", "Array<i32>", "return a[\"x\"]", "TypeMismatch_Kd")]
+    [InlineData("(a: s/T, c: s/Array<i32>) -> s/T", "s is ref or uniq", "Array<i32>", "return c@move", "UnprovenOriginRelation_Kd")]
+    [InlineData("(a: s{origin b}/T, c: s/T) -> s/T", "s is ref or uniq", "Array<i32>", "return a@move", "UnprovenOriginRelation_Kd")]
+    public void ANamedPairTargetKeepsItsLayersCapabilityAndLoan(string signature, string premises, string target, string body, string codes)
+    {
+        signature = signature.StartsWith('<') ? "<s/T, " + signature[1..] : "<s/T>" + signature;
+        Assert.Equal(codes, PairTargetCodes($"func f{signature}\n    {premises}\n    T is {target}\n    {body}\n"));
+    }
+
+    // SPEC 10.2.2 item 1: a pair layer is no borrow, so a bare one binds `W = s/X` at `ref/W` and its slot is borrowed, whether the layer is
+    // the original, one over a named target or a written `s/X` (fail-before: the written one NoApplicableOverload_Kd).
+    [Theory]
+    [InlineData("(a: s/T) -> i32", "s is value or valueborrow", "let b = through(a)\n    return 0", "")]
+    [InlineData("(a: s/T) -> i32", "s is value or valueborrow\n    T is Array<i32>", "return through(a)[0]", "")]
+    [InlineData("(a: s/Array<i32>, like: s/T) -> i32", "s is value or valueborrow", "return through(a)[0]", "")]
+    [InlineData("(a: s{origin b}/T) -> ref{b}/i32", "s is ref\n    T is Array<i32>", "return through(a)[0]@ref", "")]
+    [InlineData("(a: s{origin b}/T) -> ref{b}/i32", "s is ref or uniq\n    T is Array<i32>", "return through(a)[0]@ref", "UnsatisfiedOriginRelation_Kd")]
+    [InlineData("(a: s{origin b}/Array<i32>, like: s/T) -> ref{b}/i32", "s is ref or uniq", "return through(a)[0]@ref", "UnsatisfiedOriginRelation_Kd")]
+    public void ABarePairLayerIsBorrowedAtAnOpenReference(string signature, string premises, string body, string codes)
+        => Assert.Equal(codes, PairTargetCodes($"func f<s/T>{signature}\n    {premises}\n    {body}\n"));
+
+    [Fact]
+    public void NamedPairTargetsExecute()
+    {
+        const string Source = PairTargets +
+            "func total<s/T>(items: s/T) -> i32\n    s is value or valueborrow\n    T is Array<i32>\n    var n = through(items)[0] * 100\n    for x in items\n        n += x\n    return n\n" +
+            "func sum<s/T>(pair: s/T) -> i32\n    s is ref or uniq\n    T is (i32, i32)\n    return match pair\n        (let x, let y) => x + y\n" +
+            "func next<s/T>(n: s/T) -> i32\n    s is owner or uniq\n    T is i32\n    return -n + 1\n" +
+            "func level<s/T>(light: s/T) -> i32\n    s is ref\n    T is Light\n    return match light\n        .On(let x) => x\n        .Off => 0\n" +
+            "func legs<s/T>(pet: s/T) -> i32\n    s is ref or uniq\n    T is obj/Animal\n    return if pet is Dog => pet.legs else => 0\n" +
+            "func change<s/T, t/U>(items: s/T, point: t/U)\n    s is uniq\n    T is Array<i32>\n    t is uniq\n    U is Point\n    items.append(9)\n    items[0] = 5\n    point.x = 5\n    point.grow()\n" +
+            "var v: Array<i32> = [1, 2, 3]\nvar p = Point.init(1)\nvar n = 5\nvar pet: obj/Animal = Dog.init()@obj@obj/Animal\nlet two = (3, 4)\nlet light = Light.On(7)\n" +
+            "change(v@uniq, p@uniq)\n" +
+            "Console.writeLine(\"\\(total(v@ref)) \\(total(v@uniq)) \\(total(v@move)) \\(p.twice())\")\n" +
+            "Console.writeLine(\"\\(sum(two@ref)) \\(next(n@uniq)) \\(next(n)) \\(level(light@ref)) \\(legs(pet@ref)) \\(legs(pet@uniq))\")";
+        ScalarEmissionTest.EmitFixture("TypeIdentityPairTargets", Source, "519 519 519 30\n7 -4 -4 7 4 4\n");
+    }
+
+    // The form of a pair layer over a named target is interned once: a warm rebind of its uses allocates nothing.
+    [Trait("Purpose", "Allocation")]
+    [Fact]
+    public void AWarmRebindBelowANamedPairTargetAllocatesNothing()
+    {
+        var c = CompilationTestHelper.BindSuccess(
+            "func f<s/T>(a: s/T, i: isize) -> i32\n    s is ref or uniq\n    T is Array<i32>\n    return a[i] + a[0]\n()");
+        Assert.Equal(0, AllocationMeasurement.Measure(() => c.Binding.Bind(BindingMode.Final)));
+    }
+
+    private static string PairTargetCodes(string source)
+        => string.Join(" ", TestDiagnostics.Of(MinimalEmissionTest.Check(PairTargets + source + "public func main() => ()\n")).Select(static x => x.Code));
+}

@@ -51,8 +51,8 @@ public sealed partial class Binding
             (HirTables.TypeOf(element.Left)?.Kind is BoundTypeKind.Array or BoundTypeKind.FixedArray && this.ReachesThroughBorrow(element.Left)));
 
     // SPEC 3.4.3, 4.7.1, 4.8.2 (PLAN G179): the built-in collection (fixed array, Slice, Array or Dictionary) an index or metadata
-    // selection reaches below every safe value-reference layer of its receiver's own Type, in any order (ReadTerminal; no identity
-    // premise: MIR's Place keeps the receiver's own Type); null for a receiver without such a layer or reaching another Type. The one
+    // selection reaches below every safe value-reference layer of its receiver's own Type, in any order (ReadTerminal; a node's
+    // Type is already its class form, BindAndAdaptNode); null for a receiver without such a layer or reaching another Type. The one
     // statement Binding's element Type (BindElement) and the Place step (NextPathStep and its readers) share.
     private BoundType? CollectionBelowLayers(Koto receiver, BoundType? type)
         => (type?.SafeReferent is not null || TryPairLayer(type, out _, out _)) && this.ReadTerminal(type, this.ConstraintScope(receiver)) is
