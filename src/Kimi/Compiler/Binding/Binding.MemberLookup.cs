@@ -275,8 +275,10 @@ public sealed partial class Binding
         }
 
         var qualifier = qualifierPath.Symbol;
-        Koto? projectionRecorded = null;
-        if (qualifierPath.End == PathEnd.Projection && UseNode(member.Left) is MemberAccessKoto projection && this.BindAssociatedProjection(projection, scope, this.TypeContext(projection, scope), out projectionRecorded) is { } projected)
+        var aliased = qualifier?.Declaration is AliasKoto; // A named alias of a Type that no container is: its members are read as a projection's.
+        var projectionRecorded = aliased ? member.Left : null;
+        if ((aliased ? this.BindType(member.Left, scope) : qualifierPath.End == PathEnd.Projection && UseNode(member.Left) is MemberAccessKoto projection
+            ? this.BindAssociatedProjection(projection, scope, this.TypeContext(projection, scope), out projectionRecorded) : null) is { } projected)
         {
             // SPEC 8.5.2, 9.6 (PLAN G724 (a)): a projection qualifier is a Type whose members are its normal form's and its Constraints'
             // requirements: the Type path over the formed projection; construction (`.init`) is ConstructorMember's. A member missing
@@ -286,7 +288,7 @@ public sealed partial class Binding
             var selected = this.SelectMember(member, null, this.QualifierSelection(member, null, name, scope, projected), default, scope, out recorded);
             if (selected is null && projected.Kind == BoundTypeKind.AssociatedProjection)
             {
-                recorded ??= projection;
+                recorded ??= UseNode(member.Left);
             }
 
             return selected;

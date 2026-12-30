@@ -584,7 +584,7 @@ public sealed partial class Binding
             return symbol.Type;
         }
 
-        return symbol.Declaration is DeclarationContainerKoto
+        return symbol.Declaration is DeclarationContainerKoto or AliasKoto
             ? this.BindContainerReference(syntax, symbol, scope, context, [])
             : symbol.Type;
     }
@@ -634,7 +634,7 @@ public sealed partial class Binding
             // 9.7), and each is its own record.
             this.BindUnappliedArguments(generic, scope, context.Nested);
             return definition is null ? this.FailTypeName(generic, scope, null)
-                : container is null or ContractKoto ? this.Record(generic, BindingRequirement.InvalidTypeFormation, [])
+                : container is null or ContractKoto && definition.Declaration is not AliasKoto ? this.Record(generic, BindingRequirement.InvalidTypeFormation, [])
                 : this.RecordArity(generic, definition, definition.GenericArity, generic.TypeArguments.Count);
         }
 

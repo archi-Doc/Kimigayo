@@ -92,9 +92,9 @@ public sealed partial class Binding
     // and for one that a configuration declares, which stands in no tree (Compilation.ParseConfiguredPath).
     private BindingScope TargetScope(AliasKoto alias) => alias.Parent is { } container ? this.scopes[container] : this.ModuleScope(alias);
 
-    // An alias's target found (SPEC 18.2.1): the container that its names alone select (FoundByNames), whatever its formation gives; for a named
-    // alias a group or a Kotonoha, since no Type is supported yet (AliasType). It publishes nothing but a circle's record, at the first alias
-    // asked. A named alias with a Duplicate (Index) has none, so that a use rests on that record.
+    // An alias's target found (SPEC 18.2.1): the container that its names alone select (FoundByNames), whatever its formation gives. A named alias of any
+    // other Type has its own symbol in its place, and so has one without a target (a circle, a Contract, a missing Name, a Duplicate of Index): a use
+    // forms the alias (AliasType), or rests on it. It publishes nothing but a circle's record, at the first alias asked.
     // A configured default alias (SPEC 18.2.3; F's rulings N1-4, N1-7 (5)) is an alias of its module (IndexConfiguredPaths), so its target,
     // its records and its import are found and formed as a source alias's; a required path's is the library's (Compilation.DefaultAliases;
     // the owner's O-511 (a)), read here from the library's pass.
@@ -111,14 +111,14 @@ public sealed partial class Binding
         {
             this.Record(alias, BindingRequirement.Cycle, []);
         }
-        else if (this.RecordedFailure(alias) == BindingRequirement.None && !(alias.Name is not null && alias.TargetSyntax is ParenthesizedTypeKoto))
+        else if (this.RecordedFailure(alias) == BindingRequirement.None)
         {
-            // `(G)` is a Type, no path (F.6.1).
             this.aliasTargets[alias] = row with { Finding = DeclState.Running };
-            target = this.ProbePath(alias.TargetSyntax, this.TargetScope(alias), UseRow(alias.TargetSyntax), 0).Symbol;
-            target = target?.Declaration is DeclarationContainerKoto && (alias.Name is null || target.Declaration is GroupKoto) ? target : null;
+            target = this.ProbePath(alias.TargetSyntax, this.TargetScope(alias), UseRow(alias.TargetSyntax), 0).Symbol?.Named;
+            target = target?.Declaration is DeclarationContainerKoto && (alias.Name is null || !(target.IsContract || (target.Declaration is GroupKoto && alias.TargetSyntax is ParenthesizedTypeKoto))) ? target : null;
         }
 
+        target ??= alias.Name is null ? null : HirTables.Symbol(alias);
         this.aliasTargets[alias] = this.aliasTargets[alias] with { Finding = DeclState.Done, Target = target };
         return target;
     }
@@ -180,31 +180,47 @@ public sealed partial class Binding
             return row.Formation == DeclState.Running || HirTables.State(alias) == BindingState.Invalid ? null : HirTables.TypeOf(alias);
         }
 
-        this.AliasTarget(alias); // Found first: a component that is found by its names is judged here, by the layers and the access around it.
+        // Found first: a component that is found by its names is judged here, by the layers and the access around it.
+        var whole = this.AliasTarget(alias) is { Declaration: not GroupKoto } && alias.Name is not null; // A Type, bound as every written one.
+        if (this.RecordedFailure(alias) == BindingRequirement.Cycle)
+        {
+            return null;
+        }
+
         this.aliasTargets[alias] = this.aliasTargets[alias] with { Formation = DeclState.Running };
+        var withheld = false;
         var scope = this.TargetScope(alias);
         var targetSyntax = alias.TargetSyntax;
         var outer = this.SuspendSite(); // The alias's own check, whoever asks: a base clause that does reads its layers here too (RunsIn).
         try
         {
             var originDeclaration = this.BeginOriginDeclaration(alias, scope);
-            var (symbol, failed) = this.SelectAliasTarget(targetSyntax, scope);
-            if (failed is not null)
+            BindingSymbol? symbol = null;
+            BoundType? reference;
+            if (whole)
             {
-                this.CompleteDependent(alias, failed); // SPEC 23.1.2 (rule W): the walk's record, where it failed.
-                RestPendingOn(originDeclaration, alias);
-                return null;
+                reference = this.BindType(targetSyntax, scope, this.TypeContext(targetSyntax, scope));
+            }
+            else
+            {
+                (symbol, var failed) = this.SelectAliasTarget(targetSyntax, scope);
+                if (symbol?.Declaration is not DeclarationContainerKoto)
+                {
+                    // SPEC 23.1.2 (rule W): the walk's record, where it failed; else no container, the alias's own.
+                    _ = failed is null ? this.RecordPending(alias, BindingRequirement.InvalidTypeFormation, []) : this.CompleteDependent(alias, failed);
+                    RestPendingOn(originDeclaration, alias);
+                    return null;
+                }
+
+                if (alias.Name is null)
+                {
+                    HirTables.WriteSymbol(alias, symbol); // A named alias's is its own (Index).
+                }
+
+                reference = this.BindContainerQualifier(targetSyntax, symbol, scope, this.TypeContext(targetSyntax, scope));
             }
 
-            if (symbol?.Declaration is not DeclarationContainerKoto || (alias.Name is not null && (symbol.Declaration is not GroupKoto || targetSyntax is ParenthesizedTypeKoto)))
-            {
-                // An alias stands for a Type too (SPEC 18.2.1), but not yet: temporary, until landing B of Named Alias (Q-1788).
-                this.RecordPending(alias, alias.Name is null || symbol is { IsContract: true } ? BindingRequirement.InvalidTypeFormation : BindingRequirement.Unsupported, []);
-                RestPendingOn(originDeclaration, alias);
-                return null;
-            }
-
-            if (this.BindContainerQualifier(targetSyntax, symbol, scope, this.TypeContext(targetSyntax, scope)) is not { } reference)
+            if (reference is null)
             {
                 // SPEC 23.1.2 (rule W; F's ruling N1-5 (4)): the target's formation failed with its own record, which the alias reads directly.
                 this.CompleteDependent(alias, targetSyntax);
@@ -212,15 +228,10 @@ public sealed partial class Binding
                 return null;
             }
 
-            if (alias.Name is null)
-            {
-                HirTables.WriteSymbol(alias, symbol); // A named alias's is its own (Index).
-            }
-
-            this.PublishType(alias, reference); // Before the gate (FormAliases): never held back.
+            reference = this.PublishType(alias, reference)!; // An opening one before the gate (FormAliases): never held back.
             this.CompleteOriginDeclaration(originDeclaration);
-            reference = HirTables.TypeOf(alias)!;
-            if (reference.OriginArguments.Count != (symbol.Schema?.Origins.Count ?? 0) || reference.OriginArguments.Contains(null!))
+            withheld = HirTables.TypeOf(alias) is null; // It names an associated Type that is still to be inferred: formed again when it is asked again.
+            if (symbol is not null && (reference.OriginArguments.Count != (symbol.Schema?.Origins.Count ?? 0) || reference.OriginArguments.Contains(null!)))
             {
                 // SPEC 18.2.1, 23.1.2 (R7-E5 c2-org): a missing Origin argument is a slot that the target omits, which the qualifier keeps null
                 // (ContainerReferences' SuppressOuter): the alias's own record.
@@ -233,7 +244,7 @@ public sealed partial class Binding
         finally
         {
             this.EndSite(outer);
-            this.aliasTargets[alias] = this.aliasTargets[alias] with { Formation = DeclState.Done };
+            this.aliasTargets[alias] = this.aliasTargets[alias] with { Formation = withheld ? DeclState.NotStarted : DeclState.Done };
         }
     }
 

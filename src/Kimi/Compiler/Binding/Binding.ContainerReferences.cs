@@ -212,21 +212,18 @@ public sealed partial class Binding
 
     private BoundType? BindContainerReference(Koto syntax, BindingSymbol symbol, BindingScope scope, TypeBindingContext context, ReadOnlySpan<BoundType> own)
     {
-        var declaration = (DeclarationContainerKoto)symbol.Declaration;
-        var parent = declaration.Parent as DeclarationContainerKoto;
-        var inherited = (parent is null ? null : HirTables.Symbol(parent))?.Schema;
-        if (own.Length != declaration.GenericParameterNodes.Count)
+        BoundType? environment = null;
+        var alias = this.NamedAliasOf(syntax);
+        if (alias is null && own.Length != ((DeclarationContainerKoto)symbol.Declaration).GenericParameterNodes.Count)
         {
-            return this.RecordArity(syntax, symbol, declaration.GenericParameterNodes.Count, own.Length);
+            return this.RecordArity(syntax, symbol, ((DeclarationContainerKoto)symbol.Declaration).GenericParameterNodes.Count, own.Length);
         }
 
-        BoundType? environment = null;
         if (this.ImportedContainer(syntax) is { Declaration: not null } import && (environment = this.ImportEnvironment(syntax, import, BindingRequirement.Ambiguous)) is null)
         {
             return null;
         }
 
-        var alias = this.NamedAliasOf(syntax);
         if (alias is null && ReferenceEquals(environment?.Symbol, symbol) && own.IsEmpty)
         {
             return environment;
@@ -239,9 +236,11 @@ public sealed partial class Binding
 
         if (alias is not null)
         {
-            return environment; // The alias's Type, as its path binds it.
+            return this.ContractType(environment!, scope); // SPEC 18.2.2: the alias's Type with the bindings of its path, normalized in the use's scope.
         }
 
+        var parent = symbol.Declaration.Parent as DeclarationContainerKoto;
+        var inherited = (parent is null ? null : HirTables.Symbol(parent))?.Schema;
         if (inherited is not { GenericSlots.Count: > 0 } and not { Origins.Count: > 0 })
         {
             return this.FormReference(symbol, own, default, default);
@@ -286,10 +285,15 @@ public sealed partial class Binding
                 return false;
             }
 
-            if (IsCore(qualifier) && symbol.Kind == BindingSymbolKind.Type && this.AlsoAssociated(environment, symbol.Name, member, scope))
+            if (IsCore(qualifier) && IsCore(symbol) && this.AlsoAssociated(environment, TypeSpelling(member.Right)!, member, scope))
             {
                 this.RecordPending(member, BindingRequirement.Ambiguous, []); // SPEC 9.7.3: it resolves both ways (a flag).
                 return false;
+            }
+
+            if (IsCore(symbol) && this.NamedAliasOf(syntax) is not null && (environment = this.CompleteOrigins(environment!, null, member.Left, scope, context with { SuppressOuter = false })) is null)
+            {
+                return false; // SPEC 9.7.2: the alias's Type is read with every slot that the path leaves open completed at the use.
             }
 
             environment = this.QualifierEnvironment(environment, symbol, container, scope, syntax, UseRow(UseNode(syntax)), out var ended);
@@ -299,9 +303,9 @@ public sealed partial class Binding
                 return false;
             }
         }
-        else if (qualifier is null && HirTables.LookupOf(UseNode(member.Left)) == PathEnd.Projection && HirTables.TypeOf(UseNode(member.Left)) is { Symbol: { } formed } projected)
+        else if (qualifier?.Declaration is null or AliasKoto && HirTables.TypeOf(UseNode(member.Left)) is { Symbol: { } formed } projected)
         {
-            // SPEC 9.6, 8.5.2 (PLAN G724 (b)): after a projection the qualifier is its formed normal form (BindAssociatedProjection).
+            // SPEC 9.6, 8.5.2 (PLAN G724 (b)): after a projection, and an alias of no container, the qualifier is its formed Type (BindAssociatedProjection).
             environment = this.QualifierEnvironment(projected, symbol, formed.Declaration, scope, syntax, LookupRole.Qualifier, out _);
         }
 

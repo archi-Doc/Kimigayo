@@ -24,11 +24,10 @@ public sealed partial class Binding
             declaration.TokenKind == other.TokenKind && declaration.GenericParameterNodes.Count != other.GenericParameterNodes.Count;
 
     // A stack-local summary of one lookup stage; its answer is Match, Ambiguous and Import. An alias is a candidate as it stands (Declared) and is
-    // kept as its target with itself as the import; one without a target (Failed) ends the stage, and the use rests on it.
+    // kept as its target with itself as the import. It has all its bindings (SPEC 18.2.2), so own arity zero.
     private struct TypeCandidates
     {
         internal BindingSymbol? First;
-        internal BindingSymbol? Failed;
         internal BindingSymbol? Kept;
         internal BindingSymbol? Declared;
         internal bool Several;
@@ -36,8 +35,6 @@ public sealed partial class Binding
         internal AliasImport Witness;
         internal bool BeforeMember;
         internal bool CaseSeen;
-
-        internal readonly bool Ends => this.First is not null || this.Failed is not null;
 
         internal readonly BindingSymbol? Match => this.Exact ? null : this.Kept;
 
@@ -80,19 +77,13 @@ public sealed partial class Binding
             }
 
             var selected = this.Handed(candidate);
-            if (selected is null)
-            {
-                result.Failed ??= candidate;
-                continue;
-            }
-
-            result.First ??= selected;
+            result.First ??= alias is null ? selected : candidate; // A mismatch names the alias itself.
             if (member is not null && !result.CaseSeen)
             {
                 result.CaseSeen = this.CaseIn(selected, member);
             }
 
-            var count = selected.GenericArity;
+            var count = alias is null ? selected.GenericArity : 0;
             // An omitted list prefers own arity zero within this stage; otherwise one distinct generic reference must remain.
             // Evidence never reopens lookup.
             if (omitted && count == 0 && !result.NonGeneric)
@@ -119,8 +110,8 @@ public sealed partial class Binding
         }
     }
 
-    // What lookup hands on for a declaration: a named alias's target (null where it has none), any other itself.
-    private BindingSymbol? Handed(BindingSymbol candidate) => candidate.Declaration is AliasKoto alias ? this.AliasTarget(alias) : candidate;
+    // What lookup hands on for a declaration: a named alias's target, any other itself.
+    private BindingSymbol Handed(BindingSymbol candidate) => candidate.Declaration is AliasKoto alias ? this.AliasTarget(alias)! : candidate;
 
     // SPEC 9.7 ¶2 "before a Case reference": `name` is a Case of the enum `candidate` declares (its scope's Value row, as the Case role
     // admits it).

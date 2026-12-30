@@ -742,7 +742,7 @@ public sealed partial class Binding
     // group, each below its transparent wrappers (UnwrapTransparentType, that rule's owner, as SubjectBase reads them). A Core head (F.5)
     // is the base of a projection only, so it or any other node here is a broken contract: the clause's InternalInvariant_Kd, its one
     // record, and no subject, never "writes none".
-    private bool WritesTypeArguments(Koto? syntax, IsKoto clause)
+    private bool WritesTypeArguments(Koto? syntax, IsKoto? clause)
     {
         while (true)
         {
@@ -750,6 +750,9 @@ public sealed partial class Binding
             {
                 case GenericsKoto:
                     return true;
+                case IdentifierNameKoto or TypeSemanticsKoto { Type: null } when this.NamedAliasOf(syntax!) is { } alias:
+                    (syntax, clause) = (alias.TargetSyntax, null); // SPEC 18.2.2: a subject where its target, written there, is one.
+                    break;
                 case IdentifierNameKoto or TypeSemanticsKoto { Type: null }:
                     return false;
                 case SyntaxFormKoto { Akind: KotoKind.RootName } rooted:
@@ -759,7 +762,7 @@ public sealed partial class Binding
                     syntax = group.Type;
                     break;
                 case MemberAccessKoto path:
-                    if (this.WritesTypeArguments(path.Right, clause))
+                    if (this.NamedAliasOf(path) is { } member ? this.WritesTypeArguments(member.TargetSyntax, null) : this.WritesTypeArguments(path.Right, clause))
                     {
                         return true;
                     }
@@ -767,7 +770,11 @@ public sealed partial class Binding
                     syntax = path.Left;
                     break;
                 default:
-                    this.Record(clause, BindingRequirement.Internal, []);
+                    if (clause is not null)
+                    {
+                        this.Record(clause, BindingRequirement.Internal, []);
+                    }
+
                     return true;
             }
         }
@@ -811,6 +818,7 @@ public sealed partial class Binding
         var subject = semantics ? symbol!.Pair!.WholeType : this.SubjectType(clause.Left, symbol, bindingScope, this.TypeContext(clause.Left, bindingScope));
         HirTables.WriteSymbol(clause.Left, symbol ?? HirTables.Symbol(clause.Left));
         this.PublishType(clause.Left, subject);
+        symbol = this.NamedAliasOf(clause.Left) is null ? symbol : subject?.Symbol;
         var subjectEnd = this.projectionUses.Count; // The requirement's own projection uses come after it and stay its own (SPEC 23.1.2).
         // SPEC 23.1.2: a subject that formed no Type because of a failure in it, its own or a part's (the published HasFailureCauses),
         // supplies none: the requirement binds against no subject, and a rejecting verdict rests on the subject.

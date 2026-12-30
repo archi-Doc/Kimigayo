@@ -426,7 +426,7 @@ public sealed partial class Binding
         }
 
         var type = this.SubjectType(receiver, receiverSymbol, scope, this.TypeContext(receiver, scope) with { Projected = true });
-        if (AliasAround(syntax, scope) is not null)
+        if (AliasAround(syntax, scope) is { Name: null })
         {
             // SPEC 18.2.1 (O-1292): a target names no projection, a family's application (ApplyFamily) included. Its Contract and
             // its receiver are bound as every Type argument there, for the failures written in them, and no associated Type is searched. The miss
@@ -455,7 +455,7 @@ public sealed partial class Binding
             // SPEC 9.6, 8.5.2 (PLAN G724 (b)): a Name after a projection that names a member Type of the projection's normal form selects
             // it, formed in that normal form (BindContainerReference reads the projection qualifier's formed Type as its environment).
             // One the normal form does not declare stays missing.
-            var member = receiverPath.End == PathEnd.Projection ? this.LookupMember(type, name, scope, LookupRole.Qualifier) : default;
+            var member = receiverPath.End == PathEnd.Projection || receiverSymbol?.Declaration is AliasKoto ? this.LookupMember(type, name, scope, LookupRole.Qualifier) : default;
             if (member.Member is not { } nested)
             {
                 if (member.Hidden is { } hidden)
@@ -477,15 +477,8 @@ public sealed partial class Binding
             }
 
             // A named alias of the normal form gives its target, as at every path's step.
-            var candidates = default(TypeCandidates);
-            this.AddTypeCandidates(ref candidates, nested, scope, LookupRole.Qualifier, 0, syntax);
-            if ((candidates.Match ?? candidates.First) is not { } selected)
-            {
-                recorded = candidates.Failed?.Declaration;
-                return null;
-            }
-
-            this.PublishProjectionMember(syntax, selected, candidates.Import);
+            var selected = this.Handed(nested);
+            this.PublishProjectionMember(syntax, selected, nested.Declaration is AliasKoto alias ? ImportOf(alias) : default);
             return this.BindContainerReference(syntax, selected, scope, this.TypeContext(syntax, scope), []) is { } nestedType ? Complete(syntax.Right, nestedType) : null;
         }
 

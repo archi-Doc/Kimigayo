@@ -112,9 +112,9 @@ public sealed partial class Binding
             (qualifier is SyntaxFormKoto { Akind: KotoKind.RootName } root && root.Operands.Length == 1 && UnwrapTypeSyntax(root.Operands[0]) is GenericsKoto);
 
     // SPEC 6.5.2 steps 2-3, 9.1, 9.7: whether a construction qualifier omits its own Type-argument list, so the expected owned Type of the
-    // same enum supplies it: it writes none and its symbol is no Self (a Self names its declaration with all its bindings, 9.1; Binding
-    // publishes it as the symbol's SelfOf).
-    private static bool OmitsOwnList(Koto qualifier, BindingSymbol symbol) => !WritesOwnList(qualifier) && symbol.SelfOf is null;
+    // same enum supplies it: it writes none and is no Self and no named alias, which have all their bindings (SPEC 9.1, 18.2.2; Binding publishes a
+    // Self as the symbol's SelfOf).
+    private bool OmitsOwnList(Koto qualifier, BindingSymbol symbol) => !WritesOwnList(qualifier) && symbol.SelfOf is null && this.NamedAliasOf(qualifier) is null;
 
     // SPEC 9.7, 9.7.1: whether such a qualifier keeps an environment from its path (ConstructionTargetType): a structure, a member access,
     // or a nested Container with slots or Origins; otherwise it is the supplied Type or, open in every slot, its declaration Type.
@@ -164,7 +164,7 @@ public sealed partial class Binding
     private BoundType? EnumQualifierType(Koto qualifier, BindingSymbol symbol, BindingScope scope, BoundType? expected)
     {
         BoundType? type;
-        if (qualifier is TypeSemanticsKoto { Type: not null } || (symbol.SelfOf is not null && BracedName(qualifier) is not null))
+        if (qualifier is TypeSemanticsKoto { Type: not null } || this.NamedAliasOf(qualifier) is not null || (symbol.SelfOf is not null && BracedName(qualifier) is not null))
         {
             type = this.BindType(qualifier, scope, this.TypeContext(qualifier, scope) with { SuppressOuter = true });
         }
