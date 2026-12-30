@@ -212,16 +212,16 @@ public sealed partial class Binding
     // and one in a nested signature's input (OutsideInputs).
     private static Koto JudgedAt(Koto use) => use is FunctionTypeKoto or FunctionKoto { IsAnonymous: true } ? use.Parent! : OutsideInputs(use);
 
-    private static Koto JudgedAt(in BindingObligation row) => JudgedAt(row.Use, JudgedAt(row.Use), row.Longer!, row.Shorter!);
-
-    // Where the condition `longer outlives shorter`, written at `use`, is judged: at `outside`, its place outside the nested signatures around it, but for one on
-    // a per-call Origin of such a signature, which must follow from the inputs of the signature that quantifies the Origin (SPEC 15.3.4, 15.6.1): at the input
-    // that omits it, the innermost such one.
-    private static Koto JudgedAt(Koto use, Koto outside, BoundOrigin longer, BoundOrigin shorter)
+    // Where `row` is judged: its use so read, but for a condition on a per-call Origin of a nested signature around the use, which must follow from the inputs
+    // of the signature that quantifies the Origin (SPEC 15.3.4, 15.6.1): at the input that omits it, the innermost such one.
+    private static Koto JudgedAt(in BindingObligation row)
     {
-        return Within(shorter, Within(longer, outside));
+        var (use, at) = (row.Use, JudgedAt(row.Use));
+        Enter(row.Longer!);
+        Enter(row.Shorter!);
+        return at;
 
-        Koto Within(BoundOrigin end, Koto at)
+        void Enter(BoundOrigin end)
         {
             for (var i = 0; i < AtomCount(end); i++)
             {
@@ -230,8 +230,6 @@ public sealed partial class Binding
                     at = InputType(signature, atom.InputIndex)!;
                 }
             }
-
-            return at;
         }
     }
 

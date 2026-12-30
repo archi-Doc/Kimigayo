@@ -648,9 +648,11 @@ internal struct NodeColumns
         this.SpecializationsByOriginal.MoveTo(ref target.SpecializationsByOriginal, from, to);
         this.OverrideEntries.MoveTo(ref target.OverrideEntries, from, to);
         this.AssociatedInference.MoveTo(ref target.AssociatedInference, from, to);
-        if (this.OriginAtoms.Get(from) is { } atoms && Array.FindAll(atoms, static x => x is { Kind: not OriginKind.Input }) is { Length: > 0 } kept)
+        this.OriginAtoms.MoveTo(ref target.OriginAtoms, from, to);
+        if (target.OriginAtoms.Get(to) is { } atoms && Array.Exists(atoms, static x => x is { Kind: OriginKind.Input }))
         {
-            target.OriginAtoms.Ref(to) = kept; // A signature's per-call Origins stand at places of its inputs' syntax (BoundOrigin.Occurrence), so an edit's bind forms them anew.
+            // A signature's per-call Origins stand at places of its inputs' syntax (BoundOrigin.Occurrence), so an edit's bind forms them anew.
+            target.OriginAtoms.Ref(to) = Array.FindAll(atoms, static x => x is { Kind: not OriginKind.Input });
         }
 
         this.OpenOrigins.MoveTo(ref target.OpenOrigins, from, to);

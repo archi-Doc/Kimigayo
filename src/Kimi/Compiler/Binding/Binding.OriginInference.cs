@@ -492,9 +492,10 @@ public sealed partial class Binding
     private bool GivesNoPolarity(OriginInference inference, BoundOrigin parameter, BoundOrigin value)
         => inference.SolvesSlotVariable(value) && !inference.SolvesSlotVariable(parameter) && this.EvidenceOf(value) is not null;
 
-    // SPEC 15.3.6: whether `end` is an Origin that the annotation of the local that `use` initializes omits, which the initializer gives a value.
+    // SPEC 15.3.6: whether `end` is an Origin that the annotation of the local that `use` initializes omits, which the initializer gives a value; a Name in an input
+    // of a Function Type there is none, which the initializer's value has to take as it stands (OpensAsLocalInput).
     private bool OmittedByDestination(BoundOrigin end, Koto use)
-        => end is { Kind: OriginKind.Inference, Open: false } && this.OpenInitializer(end, use) is not null && !this.InitializerForms(end);
+        => end is { Kind: OriginKind.Inference, Open: false } && this.OpenInitializer(end, use) is not null && !this.InitializerForms(end) && !this.OpensAsLocalInput(end, use);
 
     // A clean solve state for `binder`'s solve at `use` (OriginInference.Use, Binder), from the pool or new.
     private OriginInference RentInference(Koto use, Koto binder)
