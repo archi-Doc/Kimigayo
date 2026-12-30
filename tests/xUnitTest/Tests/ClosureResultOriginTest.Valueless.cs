@@ -29,6 +29,8 @@ public partial class ClosureResultOriginTest
     private const string Shelf = "group Shelf\n    public var kept: Option<ref{static}/i32> = .None\n    public func show()\n        match Shelf.kept\n            .Some(let h) => Console.writeLine(\"\\(h@follow)\")\n" +
         "            .None => Console.writeLine(\"none\")\nfunc keep(x: Option<ref{static}/i32>) => Shelf.kept = x\n";
 
+    private const string EmptyCell = "struct Cell<X>\n    public var x: X\n    public init(x: X) => self.x = x@move\n    public func place(self: uniq/Self) -> uniq{self}/X => self.x@uniq\n";
+
     private const string FixedOrNothing = Shelf + "group Fixed\n    public let limit: i32 = 41\npublic func main()\n    let s = Fixed.limit@ref\n    let find = func [s] (on: bool)\n        let nothing: Option<ref/i32> = .None\n" +
         "        if not on\n            return nothing\n        return .Some(s)\n    keep(find(true))\n    Shelf.show()\n    keep(find(false))\n    Shelf.show()\n";
 
@@ -77,16 +79,15 @@ public partial class ClosureResultOriginTest
     private const string LetDay = "    let f = func [t] ()\n        let b = t\n        let p: (ref{b}/i32) -> i32 = func [] (y: ref{b}/i32) -> i32 => y@follow\n" +
         "        return func [p@move] (y: ref{b}/i32) -> i32 => p(y)\n    let g = f@move()\n";
 
-    // A ring a0, a1, a2, one variable (SPEC 15.3.6), whose member a1 has v0's region m above it: the fixed Origin of mk's result.
+    // A ring a0, a1, a2, one variable (SPEC 15.3.6), whose member a1 a Type puts below v0's region m, which no value reaches.
     private const string MeetRing = "func g(p0: ref/i32)\n    p0 outlives static\n    let c = func (x0: ref{p0}/i32)\n        let mk = func [] () => Inv.init()\n" +
         "        let v0: Inv{origin m} = mk()\n        var a0 = x0\n        var a1 = x0\n        var a2 = x0\n        let e: Option<ref{a1}/ref{m}/i32> = .None\n";
 
-    // SPEC 15.3.6 ("never replaced by `static`"), 15.2.3 (M's g1982 ruling 8): no value whose Type names such a region is Owned, whatever its
+    // SPEC 15.3.6 ("never replaced by `static`"), 15.2.3 (M's g1982 ruling 8): a result that names such a region is not Owned, whatever its
     // variance (none, no; rel: two slots; inv: APerCallRegionOfOneVarianceIsSolvedAtTheCall), also through a second Closure (nest), as a Callable's result (body), in a meet with an Origin
-    // equal to `static` (meet), whatever the order in which its operands are met (each member of a ring, ring-0 to ring-2; two bounds in either
-    // order, two, two-rev; PLAN G2748), held in an environment (env, 7.7.4; own-cap) and with a lower end, fixed, finite or of some Semantics
-    // cases alone (end, fin, case; 15.3.6, 8.15.2). Each was accepted through the `static` published before, ring-0, ring-1, two and two-rev
-    // through a meet that dropped the fixed Origin in one order.
+    // equal to `static` at which an argument enters (meet), held in an environment (env, 7.7.4; own-cap) and with a lower end, fixed, finite or of some Semantics
+    // cases alone (end, fin, case; 15.3.6, 8.15.2). Beside a source it is none, so the result does not name it (15.8.2; DECISIONS Q110) and is Owned with that source, x0,
+    // which is `static`, whatever the order (each member of a ring, ring-0 to ring-2; two bounds in either order, two, two-rev; PLAN G2748), until a value comes at it (two-value).
     [Theory]
     [InlineData("none-i", "func g()\n    let f = func [] ()\n        let o: Option<ref/i32> = .None\n        return o\n    hold(f())\n", "UnprovenConstraint_Kd: hold(f())")]
     [InlineData("rel-i", "func g()\n    let f = func [] () => D.init(p: .None, q: .None)\n    hold(f())\n", "UnprovenConstraint_Kd: hold(f())")]
@@ -94,17 +95,18 @@ public partial class ClosureResultOriginTest
     [InlineData("nest-i", "func g()\n    let f = func [] ()\n        var mm: Option<C{origin m}> = .None\n        return mm@move\n    let k = func [f@move] () => f()\n    hold(k())\n", "UnprovenConstraint_Kd: hold(k())")]
     [InlineData("meet-i", "func g(q: ref/i32)\n    q outlives static\n    let f = func [q] ()\n        var mm: Option<C{origin m}> = .None\n        let r: Option<C{m and q}> = .None\n        return r@move\n    hold(f())\n", "UnprovenConstraint_Kd: hold(f())")]
     [InlineData("env-i", "func g()\n    let f = func [] ()\n        var mm: Option<C{origin m}> = .None\n        return func [mm@move] () -> i32 => 0\n    let h: () -> i32 = f()\n", "UnprovenConstraint_Kd: let h: () -> i32 = f()")]
-    [InlineData("ring-0-i", MeetRing + "        a0 = a1\n        a1 = a2\n        a2 = a0\n        return a0\n    hold(c(p0))\n", "UnprovenConstraint_Kd: hold(c(p0))")]
-    [InlineData("ring-1-i", MeetRing + "        a0 = a1\n        a1 = a2\n        a2 = a0\n        return a1\n    hold(c(p0))\n", "UnprovenConstraint_Kd: hold(c(p0))")]
-    [InlineData("ring-2-i", MeetRing + "        a0 = a1\n        a1 = a2\n        a2 = a0\n        return a2\n    hold(c(p0))\n", "UnprovenConstraint_Kd: hold(c(p0))")]
-    [InlineData("two-i", MeetRing + "        a0 = a1\n        a0 = a2\n        return a0\n    hold(c(p0))\n", "UnprovenConstraint_Kd: hold(c(p0))")]
-    [InlineData("two-rev-i", MeetRing + "        a0 = a2\n        a0 = a1\n        return a0\n    hold(c(p0))\n", "UnprovenConstraint_Kd: hold(c(p0))")]
+    [InlineData("ring-0-v", MeetRing + "        a0 = a1\n        a1 = a2\n        a2 = a0\n        return a0\n    hold(c(p0))\n", "")]
+    [InlineData("ring-1-v", MeetRing + "        a0 = a1\n        a1 = a2\n        a2 = a0\n        return a1\n    hold(c(p0))\n", "")]
+    [InlineData("ring-2-v", MeetRing + "        a0 = a1\n        a1 = a2\n        a2 = a0\n        return a2\n    hold(c(p0))\n", "")]
+    [InlineData("two-v", MeetRing + "        a0 = a1\n        a0 = a2\n        return a0\n    hold(c(p0))\n", "")]
+    [InlineData("two-rev-v", MeetRing + "        a0 = a2\n        a0 = a1\n        return a0\n    hold(c(p0))\n", "")]
+    [InlineData("two-value-i", "func g(p0: ref/i32, near: ref/i32)\n    p0 outlives static\n    let c = func [near] (x0: ref{p0}/i32)\n        let mk = func [] () => Inv.init()\n        let v0: Inv{origin m} = mk()\n        let w: ref{m}/i32 = near\n        var a0 = x0\n        let e: Option<ref{a0}/ref{m}/i32> = .None\n        a0 = w\n        return a0\n    hold(c(p0))\n", "UnprovenConstraint_Kd: hold(c(p0))")]
     [InlineData("own-cap-i", "func g()\n    let f = func [] ()\n        var mm: Option<C{origin m}> = .None\n        return mm@move\n    let v = f()\n    let k = func [v@move] () => v@move\n    hold(k@move)\n", "UnprovenConstraint_Kd: hold(k@move)")]
     [InlineData("body-i", "func g()\n    let f = func [] ()\n        var t = mv()\n        var w = mv()\n        let a: Option<Inv{t.s}> = .None\n        let b: Option<Inv{w.s}> = .None\n        let e: Option<ref{w.s}/ref{t.s}/i32> = .None\n        return (a@move, b@move)\n    hold(run(f))\n", "UnprovenConstraint_Kd: hold(run(f))")]
     [InlineData("end-i", "func g(n: ref/i32)\n    let f = func [n] ()\n        var t = mv()\n        let u: Option<Inv{t.s}> = .None\n        let e: Option<ref{n}/ref{t.s}/i32> = .None\n        return u@move\n    hold(f())\n", "UnprovenConstraint_Kd: hold(f())")]
     [InlineData("fin-i", "func g()\n    let f = func [] ()\n        let w: i32 = 1\n        let p = w@ref\n        var t = mv()\n        let u: Option<Inv{t.s}> = .None\n        let e: Option<ref{p}/ref{t.s}/i32> = .None\n        return u@move\n    hold(f())\n", "UnprovenConstraint_Kd: hold(f())")]
     [InlineData("case-i", "func g<s/T>(x: s{origin o}/T)\n    s is owner or ref\n    let f = func [] ()\n        var t = mv()\n        let u: Option<Inv{t.s}> = .None\n        let e: Option<s{o}/ref{t.s}/i32> = .None\n        return u@move\n    hold(f())\n", "UnprovenConstraint_Kd: hold(f())")]
-    public void AResultWithARegionWithoutAValueIsNeverOwned(string form, string program, string records)
+    public void AResultIsOwnedByItsSourcesAndNeverByARegionWithoutAValue(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, ValuelessSlots + ValuelessMaker + program + "public func main() => ()\n", records);
 
     // SPEC 15.8.2, 15.3.6 ("never replaced by `static`"): an Origin at `static` (q) that the body puts above a region without a candidate is no
@@ -303,7 +305,52 @@ public partial class ClosureResultOriginTest
     public void ARegionWithoutAValueIsNoSourceOfAResult()
         => ScalarEmissionTest.EmitFixture("ClosureResultOriginNoSource", FixedOrNothing, "41\nnone\n");
 
-    // Its neighbours, in each of which near may come out beside s: stored in a later turn (turn) or given by a callee (call).
+    // SPEC 15.8.2 (DECISIONS Q110; PLAN G3966, G4053): so it is beside a value that does come out: a list or an Option that is empty at first, in a cell or in a
+    // local, filled in place, replaced, exchanged or returned beside the other. The result is as long as that value: `static` (-v), or near's (-i).
+    [Theory]
+    [InlineData("cell-v", "    let f = func [s] ()\n        var z: Cell<Array<ref/i32>> = Cell.init([])\n        z.x.append(s)\n        return z.x[0]\n    hold(f())\n", "")]
+    [InlineData("cell-i", "    let f = func [near] ()\n        var z: Cell<Array<ref/i32>> = Cell.init([])\n        z.x.append(near)\n        return z.x[0]\n    hold(f())\n", "UnprovenConstraint_Kd: hold(f())")]
+    [InlineData("place-v", "    let f = func [s] ()\n        var z: Cell<Array<ref/i32>> = Cell.init([])\n        let p = z.place()\n        p.append(s)\n        let e = z.x[0]\n        return e\n    hold(f())\n", "")]
+    [InlineData("place-i", "    let f = func [near] ()\n        var z: Cell<Array<ref/i32>> = Cell.init([])\n        let p = z.place()\n        p.append(near)\n        let e = z.x[0]\n        return e\n    hold(f())\n", "UnprovenConstraint_Kd: hold(f())")]
+    [InlineData("input-v", "    let f = func [] (x: ref/i32)\n        var z: Cell<Array<ref/i32>> = Cell.init([])\n        z.x.append(x)\n        return z.x[0]\n    hold(f(s))\n", "")]
+    [InlineData("input-i", "    let f = func [] (x: ref/i32)\n        var z: Cell<Array<ref/i32>> = Cell.init([])\n        z.x.append(x)\n        return z.x[0]\n    hold(f(near))\n", "UnprovenConstraint_Kd: hold(f(near))")]
+    [InlineData("cleared-v", "    let f = func [s, t] ()\n        let none: Option<ref/i32> = .None\n        var r: Option<ref/i32> = .Some(s)\n        if t => r = none\n        return r\n    hold(f())\n", "")]
+    [InlineData("cleared-i", "    let f = func [near, t] ()\n        let none: Option<ref/i32> = .None\n        var r: Option<ref/i32> = .Some(near)\n        if t => r = none\n        return r\n    hold(f())\n", "UnprovenConstraint_Kd: hold(f())")]
+    [InlineData("assigned-v", "    let f = func [s, t] ()\n        var z: Cell<Array<ref/i32>> = Cell.init([s])\n        let e: Cell<Array<ref/i32>> = Cell.init([])\n        if t => z = e@move\n        return z@move\n    hold(f())\n", "")]
+    [InlineData("assigned-i", "    let f = func [near, t] ()\n        var z: Cell<Array<ref/i32>> = Cell.init([near])\n        let e: Cell<Array<ref/i32>> = Cell.init([])\n        if t => z = e@move\n        return z@move\n    hold(f())\n", "UnprovenConstraint_Kd: hold(f())")]
+    [InlineData("either-v", "    let f = func [s, t] ()\n        var z: Cell<Array<ref/i32>> = Cell.init([])\n        if t => return z@move\n        var w: Cell<Array<ref/i32>> = Cell.init([])\n        w.x.append(s)\n        return w@move\n    hold(f())\n", "")]
+    [InlineData("either-i", "    let f = func [near, t] ()\n        var z: Cell<Array<ref/i32>> = Cell.init([])\n        if t => return z@move\n        var w: Cell<Array<ref/i32>> = Cell.init([])\n        w.x.append(near)\n        return w@move\n    hold(f())\n", "UnprovenConstraint_Kd: hold(f())")]
+    [InlineData("swapped-v", "    let f = func [s, t] ()\n        var a: Option<ref/i32> = .None\n        var b: Option<ref/i32> = .None\n        if t\n            let c = a\n            a = b\n            b = c\n            return a\n        return .Some(s)\n    hold(f())\n", "")]
+    [InlineData("swapped-i", "    let f = func [near, t] ()\n        var a: Option<ref/i32> = .None\n        var b: Option<ref/i32> = .None\n        if t\n            let c = a\n            a = b\n            b = c\n            return a\n        return .Some(near)\n    hold(f())\n", "UnprovenConstraint_Kd: hold(f())")]
+    [InlineData("list-v", "    let f = func [s] ()\n        var z: Array<ref/i32> = []\n        z.append(s)\n        return z[0]\n    hold(f())\n", "")]
+    [InlineData("list-i", "    let f = func [near] ()\n        var z: Array<ref/i32> = []\n        z.append(near)\n        return z[0]\n    hold(f())\n", "UnprovenConstraint_Kd: hold(f())")]
+    [InlineData("option-v", "    let f = func [s] ()\n        var z: Cell<Option<ref/i32>> = Cell.init(.None)\n        z.x = .Some(s)\n        return z.x\n    hold(f())\n", "")]
+    [InlineData("option-i", "    let f = func [near] ()\n        var z: Cell<Option<ref/i32>> = Cell.init(.None)\n        z.x = .Some(near)\n        return z.x\n    hold(f())\n", "UnprovenConstraint_Kd: hold(f())")]
+    [InlineData("filled-v", "    let f = func [s] ()\n        var z: Cell<Array<ref/i32>> = Cell.init([s])\n        return z.x[0]\n    hold(f())\n", "")]
+    [InlineData("filled-i", "    let f = func [near] ()\n        var z: Cell<Array<ref/i32>> = Cell.init([near])\n        return z.x[0]\n    hold(f())\n", "UnprovenConstraint_Kd: hold(f())")]
+    public void AnEmptyValueIsNoSourceBesideAValueThatComesOut(string form, string body, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, ValuelessSlots + EmptyCell + "func g(s: ref{static}/i32, near: ref{origin p}/i32, t: bool)\n" + body + "public func main() => ()\n", records);
+
+    // SPEC 15.8.2 ("unless an argument enters at it or at a meet that names it"; DECISIONS Q110, PLAN G3966): u, a region without a value, is a source of what the
+    // returned Closure gives where its argument at u comes out: directly, through a local, at a region that is u in turn, at a meet that names u, and
+    // behind an exclusive borrow. Where it does not come out (not-returned), u is none. A borrow of fixed data that enters there fits `static` (-static-v), as a relation is
+    // judged by its chain; `Owned` reads the candidate, which the region of `let g` has not (-static-i; 15.2.3, 15.3.6).
+    [Theory]
+    [InlineData("returned-i", "    let m = func [s] ()\n        let e: Option<C{origin u}> = .None\n        return func [s] (y: ref{u}/i32, t: bool)\n            if t => return .Some(y)\n            let o: Option<ref/i32> = .Some(s)\n            return o\n    let g = m()\n    let k = g(near, t)\n    hold(k)\n", "UnprovenOriginRelation_Kd: let k = g(near, t) | UnprovenConstraint_Kd: hold(k)")]
+    [InlineData("returned-cell-i", "    let m = func [s] ()\n        let z: Cell<Array<ref{origin u}/i32>> = Cell.init([])\n        return func [s] (y: ref{u}/i32, t: bool)\n            if t => return .Some(y)\n            let o: Option<ref/i32> = .Some(s)\n            return o\n    let g = m()\n    let k = g(near, t)\n    hold(k)\n", "UnprovenOriginRelation_Kd: let k = g(near, t) | UnprovenConstraint_Kd: hold(k)")]
+    [InlineData("kept-i", "    let m = func [s] ()\n        let z: Cell<Array<ref{origin u}/i32>> = Cell.init([])\n        return func [s] (y: ref{u}/i32, t: bool)\n            var r: Option<ref/i32> = .Some(s)\n            if t => r = .Some(y)\n            return r\n    let g = m()\n    let k = g(near, t)\n    hold(k)\n", "UnprovenOriginRelation_Kd: let k = g(near, t) | UnprovenConstraint_Kd: hold(k)")]
+    [InlineData("turn-i", "    let m = func [s] ()\n        let e0: Option<C{origin u0}> = .None\n        let e: Option<C{origin u}> = e0@move\n        return func [s] (y: ref{u}/i32, t: bool)\n            if t => return .Some(y)\n            let o: Option<ref/i32> = .Some(s)\n            return o\n    let g = m()\n    let k = g(near, t)\n    hold(k)\n", "UnprovenOriginRelation_Kd: let k = g(near, t) | UnprovenConstraint_Kd: hold(k)")]
+    [InlineData("meet-i", "    let m = func [s] ()\n        let e: Option<C{origin u}> = .None\n        return func [s] (y: ref{u and s}/i32, t: bool)\n            if t => return .Some(y)\n            let o: Option<ref/i32> = .Some(s)\n            return o\n    let g = m()\n    let k = g(near, t)\n    hold(k)\n", "UnprovenOriginRelation_Kd: let k = g(near, t) | UnprovenConstraint_Kd: hold(k)")]
+    [InlineData("lent-i", "    let m = func [s] ()\n        var z: Cell<Array<ref{origin u}/i32>> = Cell.init([])\n        return func [s] (w: uniq/Cell<ref{u}/i32>, t: bool)\n            if t => return w.x\n            return s\n    let g = m()\n    var c = Cell.init(near)\n    let k = g(c@uniq, t)\n    hold(k)\n", "UnprovenOriginRelation_Kd: let k = g(c@uniq, t) | UnprovenConstraint_Kd: hold(k)")]
+    [InlineData("lent-static-v", "    let m = func [s] ()\n        var z: Cell<Array<ref{origin u}/i32>> = Cell.init([])\n        return func [s] (w: uniq/Cell<ref{u}/i32>, t: bool)\n            if t => return w.x\n            return s\n    let g = m()\n    var c = Cell.init(s)\n    let k = g(c@uniq, t)\n    let o: ref{static}/i32 = k\n", "")]
+    [InlineData("lent-static-i", "    let m = func [s] ()\n        var z: Cell<Array<ref{origin u}/i32>> = Cell.init([])\n        return func [s] (w: uniq/Cell<ref{u}/i32>, t: bool)\n            if t => return w.x\n            return s\n    let g = m()\n    var c = Cell.init(s)\n    let k = g(c@uniq, t)\n    hold(k)\n", "UnprovenConstraint_Kd: hold(k)")]
+    [InlineData("kept-static-v", "    let m = func [s] ()\n        let z: Cell<Array<ref{origin u}/i32>> = Cell.init([])\n        return func [s] (y: ref{u}/i32, t: bool)\n            var r: Option<ref/i32> = .Some(s)\n            if t => r = .Some(y)\n            return r\n    let g = m()\n    let k = g(s, t)\n    let o: Option<ref{static}/i32> = k\n", "")]
+    [InlineData("kept-static-i", "    let m = func [s] ()\n        let z: Cell<Array<ref{origin u}/i32>> = Cell.init([])\n        return func [s] (y: ref{u}/i32, t: bool)\n            var r: Option<ref/i32> = .Some(s)\n            if t => r = .Some(y)\n            return r\n    let g = m()\n    let k = g(s, t)\n    hold(k)\n", "UnprovenConstraint_Kd: hold(k)")]
+    [InlineData("not-returned-v", "    let m = func [s] ()\n        let z: Cell<Array<ref{origin u}/i32>> = Cell.init([])\n        return func [s] (y: ref{u}/i32, t: bool)\n            let none: Option<ref/i32> = .None\n            var r: Option<ref/i32> = .Some(s)\n            if t => r = none\n            return r\n    let g = m()\n    let k = g(near, t)\n    hold(k)\n", "")]
+    public void AnArgumentAtARegionWithoutAValueIsASourceOfAResult(string form, string body, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, ValuelessSlots + EmptyCell + "func g(s: ref{static}/i32, near: ref{origin p}/i32, t: bool)\n" + body + "public func main() => ()\n", records);
+
+    // Neighbours of the first program, in each of which near may come out beside s: stored in a later turn (turn) or given by a callee (call).
     [Theory]
     [InlineData("turn-i", "    let f = func [s, near] (t: bool)\n        var n: Option<ref/i32> = .None\n        var r: Option<ref/i32> = .Some(s)\n        var i = 0\n        while i < 3\n            let m: Option<ref/i32> = .Some(s)\n            r = if t => m else => n\n            n = .Some(near)\n            i += 1\n        return r\n    keep(f(t))\n", "keep(f(t))")]
     [InlineData("call-i", "    let f = func [s, near] (t: bool)\n        let n = some(near)\n        let m: Option<ref/i32> = .Some(s)\n        return if t => m else => n\n    keep(f(t))\n", "keep(f(t))")]
