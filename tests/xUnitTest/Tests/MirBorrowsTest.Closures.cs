@@ -1314,7 +1314,7 @@ public sealed partial class MirBorrowsTest
     }
 
     // SPEC 15.6.5 (DECISIONS R7-M815): a callable of a nested body that names an Origin around, here `a`, keeps that name where it is handed on: what a helper gives it there comes to `a`, as at a call of the callable itself,
-    // so the body that owns `a` decides whether it stays in the label. `@B` puts the title there or prints it. The title is taken by a `let` and by a `var`, whose own region tells nothing of `a`.
+    // so the body that owns `a` decides whether it stays in the label; also where `a` stands in a clause of a nested function's own alone. `@B` puts the title there or prints it. The title is taken by a `let` and by a `var`, whose own region tells nothing of `a`.
     [Theory]
     [InlineData("var fill = func [text] (slot: uniq/X) => apply(slot, text, func [] (@S) => @B)|    each(slots, fill@uniq)")]
     [InlineData("var fill = func [text] (slot: uniq/X) => apply(slot, text, func [] (@S) => @B)|    for slot in slots@follow@uniq => fill(slot)")]
@@ -1325,6 +1325,10 @@ public sealed partial class MirBorrowsTest
     [InlineData("var fill = func [text] (slot: uniq/X)|        let g = func [] (@S) => @B|        apply(slot, text, func [g] (@S) => g(s, t))|    for slot in slots@follow@uniq => fill(slot)")]
     [InlineData("func fill(slot: uniq/X, title: ref{a}/string) => apply(slot, title, func [] (@S) => @B)|    for slot in slots@follow@uniq => fill(slot, text)")]
     [InlineData("apply(slots@follow[0]@uniq, text, func [] (@S) => @B)")]
+    [InlineData("func note(s: uniq/X, t: ref{origin v}/string)|        v outlives a|        @B|    let fill = func [text] (slot: uniq/X) => note(slot, text)|    for slot in slots@follow@uniq => fill(slot)")]
+    [InlineData("func note(s: uniq/X, t: ref{origin v}/string)|        v outlives a|        @B|    var fill = func [text] (slot: uniq/X) => note(slot, text)|    each(slots, fill@uniq)")]
+    [InlineData("func walk(slot: uniq/X, title: ref{origin v}/string, n: i32)|        v outlives a|        if n > 0|            walk(slot, title, n - 1)|            return|        apply(slot, title, func [] (s: uniq/X, t: ref{v}/string) => @B)|    let fill = func [text] (slot: uniq/X) => walk(slot, text, 2)|    for slot in slots@follow@uniq => fill(slot)")]
+    [InlineData("func note<T>(s: uniq/X, t: T)|        T is ref{a}/string|        @B|    let fill = func [text] (slot: uniq/X) => note<ref{a}/string>(slot, text)|    for slot in slots@follow@uniq => fill(slot)")]
     public void ANameOfTheBodiesAroundStaysWithACallableThatIsHandedOn(string use)
     {
         const string Helpers = "func apply<S, T, G>(s: S, t: T, g: G)|    G is Callable<(S, T) -> ()>|    g(s@move, t@move)|func again<S, T, G>(s: S, t: T, g: G)|    G is Callable<(S, T) -> ()>|    apply(s@move, t@move, g@move)|" +
@@ -1340,8 +1344,10 @@ public sealed partial class MirBorrowsTest
     }
 
     // Such a name is each callable's own: what comes to `a` in the hands of one that prints it comes to no other's that puts a text of `a` into the label, and to no value beside them that has `a` in its Type.
+    // An Origin that a use gives in a Type argument is no name of the callable's (`note<ref{a}/string>`).
     [Theory]
     [InlineData("func both<S, T, U, L, G>(s: S, t: T, u: U, log: L, g: G)|    U is Copy|    L is Callable<(T, U) -> ()>|    G is Callable<(S, U) -> ()>|    log(t@move, u)|    g(s@move, u)|", "both(slots@follow[0]@uniq, text, safe, @L, func [] (s: uniq/X, t: ref{a}/string) => s.put(t))")]
+    [InlineData("func apply<S, T, G>(s: S, t: T, g: G)|    G is Callable<(S, T) -> ()>|    g(s@move, t@move)|", "var fill = func [text] (slot: uniq/X)|        func note<T>(s: uniq/X, t: T) => Console.writeLine(\"noted\")|        apply(slot, text, note<ref{a}/string>)|    each(slots, fill@uniq)")]
     [InlineData("func beside<T, U, V, L>(t: T, u: U, v: V, log: L)|    L is Callable<(T, V) -> ()>|    log(t@move, v@move)|", "beside(text, held, safe, @L)")]
     public void ANameOfTheBodiesAroundIsOneCallablesOwn(string helper, string use)
         => Assert.All(new[] { "let text = names@follow[0]@ref", "var text = names@follow[0]@ref|    if names@follow.length > 1 => text = names@follow[1]@ref" }, title => Assert.Equal(

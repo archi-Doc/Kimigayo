@@ -408,6 +408,20 @@ internal sealed partial class TyCtxt
         return formed;
     }
 
+    // A callee's declared parameter and result Types, in its own terms: a function's, or a Closure's definition's (each formed: SignatureFormed).
+    internal BoundType[] Declared(BindingSymbol callee)
+    {
+        var result = this.Signature(callee, null, -1, out var count)!;
+        var declared = new BoundType[count + 1];
+        for (var i = 0; i < count; i++)
+        {
+            declared[i] = this.Signature(callee, null, i, out _)!;
+        }
+
+        declared[count] = result;
+        return declared;
+    }
+
     internal void ResetRetentions()
     {
         this.retentions.Clear();
@@ -573,20 +587,6 @@ internal sealed partial class TyCtxt
             _ when types is not null && this.Implementation(callee, types, 1) is not null => new(binder, types, Relates: false, binder),
             _ => null,
         };
-    }
-
-    // A callee's declared parameter and result Types, in its own terms: a function's, or a Closure's definition's (each formed: SignatureFormed).
-    private BoundType[] Declared(BindingSymbol callee)
-    {
-        var result = this.Signature(callee, null, -1, out var count)!;
-        var declared = new BoundType[count + 1];
-        for (var i = 0; i < count; i++)
-        {
-            declared[i] = this.Signature(callee, null, i, out _)!;
-        }
-
-        declared[count] = result;
-        return declared;
     }
 
     // A Value callee's inputs in a retention view (Binding.InView).

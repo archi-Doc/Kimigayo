@@ -131,14 +131,15 @@ public sealed partial class Binding
         // What it hands on is a group in it, with the Origins to which the clauses of that lead (LinkedOrigins): no contract is asked for one that its own clauses
         // hand, which may be larger each time. The requirement itself meets its clauses by this graph (ClausePlaces); where what they hand is not known, it has no
         // Member and is a group with every Origin that they name. Any other contract asks the requirement's graph, so each such Origin is a node there.
+        // So is each name that a nested callable has of the bodies around it (NamesAround), in a clause of its own alone too.
         var own = callee is { IsRequirement: true };
         var clauses = own ? Stated(this.ClauseTypes(types, view)) : [];
-        var named = this.ClauseOrigins(clauses);
+        var named = own ? this.ClauseOrigins(clauses) : [.. this.NamesAround(symbol)];
         named.ForEach(x => Node(x, adds: true));
         var shown = origins.Count; // A clause is a part of the contract, so what it names is one of these.
         var callables = Array.ConvertAll(handed.ToArray(), callable => this.CallableNodes(callable, Node, shown, meets, ClausesOf(callable), copies));
         var related = origins.Count; // By these declarations: what those around a handed callable state of its names is no part of the contract (SPEC 15.6.4), so its own alone relates them.
-        var names = Array.ConvertAll(handed.ToArray(), callable => Array.ConvertAll(this.NamesAround(callable, view), Name));
+        var names = Array.ConvertAll(handed.ToArray(), callable => Array.ConvertAll(this.NamesAround(callable.Row == HandedRow.Visible ? CallableCore(callable.Instance)!.Symbol : null), Name));
         if (unstated || origins.Count > TyCtxt.FlowBound)
         {
             return ContractFlow.PastNodes;
@@ -303,7 +304,7 @@ public sealed partial class Binding
     internal List<BoundType>? ClauseTypes(Subst? member, RetentionView view)
     {
         var types = new List<BoundType>();
-        foreach (var (_, subject, required) in this.StatedClauses(member))
+        foreach (var (_, subject, required) in this.StatedClauses(member?.Target))
         {
             if (this.Instantiated(subject, member) is not { } given || this.Instantiated(required, member) is not { } asked)
             {
@@ -320,7 +321,7 @@ public sealed partial class Binding
     // parameter of the callable's own is one of the premises there: it names nothing besides.
     internal IEnumerable<BoundType> NamedTypes(HandedCallable callable)
     {
-        var clauses = this.StatedClauses(callable.Member).ConvertAll(x => (x.Kind, Types: (BoundType?[])[this.types.Apply(x.Subject, callable.Member!).Type, this.types.Apply(x.Required, callable.Member!).Type]));
+        var clauses = this.StatedClauses(callable.Member?.Target).ConvertAll(x => (x.Kind, Types: (BoundType?[])[this.types.Apply(x.Subject, callable.Member!).Type, this.types.Apply(x.Required, callable.Member!).Type]));
         return clauses.Where(x => x.Kind != ConstraintKind.TypeIdentity || Array.Exists(x.Types, Own)).SelectMany(static x => x.Types).OfType<BoundType>().Prepend(callable.Signature);
 
         bool Own(BoundType? type) => type is not null && this.IdentityOrigins(type).Exists(x => this.OwnParameters(callable.Member, x) is not null);
@@ -1007,20 +1008,22 @@ public sealed partial class Binding
         return origins;
     }
 
-    // SPEC 15.6.5: the names by which a Closure or a nested function's Item has Origins of the bodies around it, where it is handed on too: those of its signature in `view` that no call of it
-    // chooses and that no Origin argument of its Type states, for such a one stands in the Type of each value.
-    private BoundOrigin[] NamesAround(HandedCallable callable, RetentionView view)
+    // SPEC 15.6.5: the names that a nested function or a Closure has of the bodies around it, none for any other: the Origins that its declaration has, in its signature and in its own clauses, and
+    // that no call of it chooses. What a use gives for a Type parameter is the use's; an Origin of a capture, or one that a Closure's Type has as its argument, stands in the Type of each value.
+    private BoundOrigin[] NamesAround(BindingSymbol? definition)
     {
-        if (callable.Row != HandedRow.Visible || CallableCore(callable.Instance) is not { Symbol: { } definition } core || !this.types.IsNested(definition) ||
-            (core.Kind == BoundTypeKind.Closure ? this.ClosureDefinitionSignature(core) : this.FunctionItemSignature(core)) is not { } declared)
+        if (definition?.Declaration is not FunctionKoto function || !this.types.IsNested(definition) || !this.types.SignatureFormed(definition))
         {
             return [];
         }
 
-        var signature = this.InView(declared, view);
-        Koto?[] binders = [definition.Declaration, .. this.types.HandedCallables(signature, out _).ToArray().Select(static x => x.Binder)];
-        var stated = ClosureDef.Of(core)?.EnvironmentType!.OriginArguments ?? [];
-        return [.. this.CallableOrigins(signature).Except(stated).Where(x => x is { OwnedType: null, Kind: not OriginKind.Static } && !Chosen(x))];
+        var view = new RetentionView(this.ConstraintScope(function), []);
+        var clauses = this.StatedClauses(definition).SelectMany(static x => new[] { x.Subject, x.Required });
+        BoundType[] types = [.. this.types.Declared(definition).Concat(clauses).Select(type => this.InView(type, view))];
+        var relations = this.StatedClauses(function) is { } stated ? stated.Relations.ToArray() : [];
+        Koto?[] binders = [function, .. types.SelectMany(type => this.types.HandedCallables(type, out _).ToArray()).Select(static x => x.Binder)];
+        var names = types.SelectMany(this.IdentityOrigins).Concat(relations.SelectMany(static x => new[] { x.Longer, x.Shorter })).Except(ClosureDef.Of(function)?.EnvironmentType!.OriginArguments ?? []);
+        return [.. names.Where(x => x is { OwnedType: null, Kind: not OriginKind.Static } && !Chosen(x))];
 
         bool Chosen(BoundOrigin origin) => (origin.Binder is { } binder && binders.Contains(binder)) || origin.Operands.Any(Chosen);
     }
@@ -1115,10 +1118,10 @@ public sealed partial class Binding
 
     // The kind and the two Types of each clause of a member's own that requires one, as its declaration states them (ClauseTypes), and of each identity that the Contract of one supplies
     // (SPEC 8.3.2); none where it has none, or none of them bound.
-    private List<(ConstraintKind Kind, BoundType Subject, BoundType Required)> StatedClauses(Subst? member)
+    private List<(ConstraintKind Kind, BoundType Subject, BoundType Required)> StatedClauses(BindingSymbol? member)
     {
         var stated = new List<(ConstraintKind, BoundType, BoundType)>();
-        var clauses = StatesClauses(member) ? this.scopes.GetValueOrDefault(member!.Target.Declaration)?.Constraints : null;
+        var clauses = member?.Declaration is FunctionKoto { TypeConstraints.Count: > 0 } function ? this.scopes.GetValueOrDefault(function)?.Constraints : null;
         foreach (var fact in clauses?.DirectFacts.Union(clauses.DeclaredIdentityFacts).ToArray() ?? [])
         {
             if (fact.Subject is { } subject && RequiredBy(fact) is { } required)
