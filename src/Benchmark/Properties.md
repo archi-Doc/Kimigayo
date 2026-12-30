@@ -3,7 +3,7 @@
 After a whole-solution Release build, run from the repository root:
 
 ```powershell
-dotnet src/Benchmark/bin/Release/net10.0/Benchmark.dll --property-plans > artifacts/benchmarks/property-plans.json
+dotnet src/Benchmark/bin/Release/net11.0/Benchmark.dll --property-plans > artifacts/benchmarks/property-plans.json
 ```
 
 The input is the Milestone 36 (former 24) source: Non-Copy replacement, borrowing getters,

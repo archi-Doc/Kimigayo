@@ -26,10 +26,10 @@ public sealed partial class Binding
     private readonly record struct RequestProof(ConstraintProof Proof, BoundConformancePath? Evidence, ProofReads Reads, bool Body, bool Unbounded, bool Unready, bool Unkeyed, bool Given);
 
     // What such a proof may rest on beside its proposition and its scope: the scope's premises (Serial), the hold of the open request (-1 outside one), the states of the Origins and of the region graph, by which
-    // a premise environment is versioned too (BeginRequest), the kind of read (FormationRead), and the question that it is a part of: whether a Type's given conditions are read, a conformance checked (PathsProof), a closure's receiver permitted, an opened receiver asked for, the use whose rows may prove a part of it (LeftAtUse), and in which body.
+    // a premise environment is versioned too (BeginRequest), the kind of read (FormationRead), and the question that it is a part of: whether a Type's given conditions are read, a conformance checked (PathsProof), a closure's receiver permitted, an opened receiver asked for, and in which body.
     // Evaluation: that of the capability work which asks it (CapabilityEvaluationWork; 0 outside every work), since the works it reads begin Unknown, rise between
     // two evaluations and requeue only the work that read them (RequestCapability).
-    private readonly record struct ProofState(int Serial, int Hold, int Origins, int Regions, bool Formation, bool Given, bool Checked, bool Permitted, SourceRef Opening, SourceRef Owing, ExecutableBody Body, int Evaluation);
+    private readonly record struct ProofState(int Serial, int Hold, int Origins, int Regions, bool Formation, bool Given, bool Checked, bool Permitted, SourceRef Opening, ExecutableBody Body, int Evaluation);
 
     // SPEC 8.3.3 Recursion (R7-C2e2 e2-3b): the obligations being proven, each open at its depth (the number open when it opened; they
     // nest, every open and close a try/finally pair): a nominal `T is C` while ResolveConformance proves it, keyed by the obligation,
@@ -233,17 +233,16 @@ public sealed partial class Binding
     // a state of what it may rest on (ProofState): a Type whose parts recur, or Contracts that meet again, ask it at every occurrence, a walk at each
     // conformance that rests on it, and a Type that states a clause and conditions its conformance on it for both. An answer that rests on an
     // obligation open around it is not kept, nor one of an evaluation given up (GivenUp; only a request's is), nor one whose cause is in the channel
-    // alone (failedCause); one that rests on the body's binding is, in the state of its Origins. The key leaves out the running site where no use
-    // owes a row (Owing): a reader asks it only where a premise or a source has failed, so it moves a cause, no answer. A kept answer and a computed
-    // one leave the same facts: what the proof read (ProofReads) and what it rests on; its `evidence` may be another path of the disjunction, which
-    // none of its askers reads (ConformanceEvidence). While the evaluation waits (inferenceWaits) nothing is proven: no answer would be kept, so
-    // each occurrence would prove its conformance again, 2^n times for n Contracts that each ask the next one twice.
+    // alone (failedCause); one that rests on the body's binding is, in the state of its Origins. The key leaves out the running site: a reader
+    // asks it only where a premise or a source has failed, so it moves a cause, no answer. A kept answer and a computed one leave the same facts:
+    // what the proof read (ProofReads) and what it rests on; its `evidence` may be another path of the disjunction, which none of its askers reads
+    // (ConformanceEvidence). While the evaluation waits (inferenceWaits) nothing is proven: no answer would be kept, so each occurrence would prove
+    // its conformance again, 2^n times for n Contracts that each ask the next one twice.
     private ConstraintProof ProofInRequest(BoundType type, BindingSymbol contract, BoundConformance? selected, int candidates, BindingScope scope, QuerySite site, out BoundConformancePath? evidence)
     {
         this.BeginProof(site); // First, as it may open the site that the key names.
         var (hold, asking) = (this.InferenceRequestOpen ? this.inferenceOpen.Hold : -1, this.openingCall is { } call ? SourceRef.Of(call) : default);
-        var owing = this.owedRows.Count != 0 && this.runningSite.Node is { } use ? SourceRef.Written(this.VerdictUse(use)) : default;
-        var state = new ProofState(SerialOf(scope), hold, this.originStateVersion, this.regionVersion, this.FormationRead, this.readsGiven, this.conformanceChecks != 0, this.permitClosureReceivers, asking, owing, this.formingBody, this.capabilityConsumer is null ? 0 : this.CapabilityEvaluationWork);
+        var state = new ProofState(SerialOf(scope), hold, this.originStateVersion, this.regionVersion, this.FormationRead, this.readsGiven, this.conformanceChecks != 0, this.permitClosureReceivers, asking, this.formingBody, this.capabilityConsumer is null ? 0 : this.CapabilityEvaluationWork);
         var key = (type, contract, scope, state);
         if (!this.requestProofs.TryGetValue(key, out var known))
         {
@@ -661,22 +660,8 @@ public sealed partial class Binding
             return this.ErrorFrom(failed);
         }
 
-        this.BeginProof(site); // The conditions are a clause list, judged clause by clause as any other (JudgeClause; G351a).
         Span<BoundOrigin> single = [BoundOrigin.Static];
-        var result = ConstraintProof.Proven;
-        ClauseFact? conditions = null;
-        for (var i = 0; i < premises.Operands.Length; i++)
-        {
-            var condition = (IsKoto)premises.Operands[i];
-            var written = HirTables.Constraint(condition);
-            var judged = this.JudgeClause(condition, written, written is null ? null : this.ContractConstraint(this.SubstituteConstraint(written, OccurrenceOf(type, single)), scope, null), scope);
-            conditions = FirstAtVerdict(conditions, judged with { Order = i });
-            result = CombineProof(result, judged.Outcome, true);
-        }
-
-        var verdict = this.EndProof(result);
-        this.LeaveClause(conditions, result);
-        return verdict;
+        return this.CheckConstraints(premises.OperandList, OccurrenceOf(type, single), scope, site, body: default(ExecutableBody)); // The agreement of a body selects no path (SPEC 8.2.3).
     }
 
     // SPEC 8.8.2 "a proof of P for the substituted arguments": a condition at `type`'s arguments in `scope`, as ProveConditionalPremises

@@ -519,11 +519,6 @@ public sealed partial class Binding
         this.CompleteEnumAcquisitions();
         this.CompletePatternAcquisitions();
         this.CompleteIterationAcquisitions();
-        if (mode == BindingMode.Final)
-        {
-            this.CompleteAliasWarnings();
-        }
-
         this.ValidateVirtualOverrideConditions();
         this.GuardPendingVirtualDeclarations();
     }

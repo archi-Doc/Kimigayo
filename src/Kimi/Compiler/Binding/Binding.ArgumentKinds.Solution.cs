@@ -197,16 +197,11 @@ public sealed partial class Binding
         // every other solve.
         internal SlotSet Filled;
 
-        // DECISIONS BU-240 (temporary, removed with (R)): the trial's arguments whose own pattern forms no Type, each unknown in the trial, a
-        // wildcard in every later check (UnformedPart adds them; SolveLate and the pass loop skip them). The trial's scratch, rented and
-        // returned by TryCandidateCore.
-        internal SlotSet Unknown;
-
         // SPEC 10.1 steps 3 and 4, 10.8: what the readings of one solve's sources share, set by its driver (a trial, SolveConstruction): where
         // the solve's part of `wholes` and of `ownTypes` begins, which the driver removes at its end; whether its late step has begun
         // (SolveLate, InferPayloads); the pattern the expected result is matched at (null without one), the Type it is read as
         // (ExpectedResultRead) and whether it misfits the pattern's structure, which refuses nothing before step 5 (SPEC 10.3); whether its
-        // wholes misfit, which is reported once; the argument of the last reading and the evidence mark before it (RestsUnformed); the
+        // wholes misfit, which is reported once; the argument of the last reading; the
         // trial's operations and row, which take the facts of a misfit. A construction has no expected result here, no operations and no row.
         internal int WholesFrom;
         internal int OwnTypesFrom;
@@ -217,7 +212,6 @@ public sealed partial class Binding
         internal bool ResultMisfits;
         internal bool WholesMisfit;
         internal int Reading;
-        internal (int Writes, int Refused, int OnSplit) Start;
         internal Span<BoundArgumentOperation> Operations;
         internal ref EvaluatedCandidate Row;
 

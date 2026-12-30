@@ -3,7 +3,7 @@
 After a Release build:
 
 ```powershell
-dotnet src/Benchmark/bin/Release/net10.0/Benchmark.dll --view-plans > artifacts/benchmarks/view-plans.json
+dotnet src/Benchmark/bin/Release/net11.0/Benchmark.dll --view-plans > artifacts/benchmarks/view-plans.json
 ```
 
 This uses the fixed runner and sampling conditions of [CallablePlans.md](CallablePlans.md):

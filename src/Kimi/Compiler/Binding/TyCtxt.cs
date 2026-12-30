@@ -449,9 +449,11 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
     internal BoundType PairBinding(BoundType whole)
         => whole is { IsPointer: true, RawOrigin: not null } ? this.Pointer(whole.Components[0]) : whole;
 
-    // SPEC 8.1.2, 8.2.3 (PLAN G886): the selector of an abstract binding `whole`, the symbol that every layer formed under it names: a pair
-    // layer's own Symbol (its pair, or the selector that it names already); a Type parameter's is made here, one per Type over both levels.
+    // SPEC 8.1.2, 8.2.3 (DECISIONS R7-M841): the selector of an abstract binding `whole`, the symbol that every layer formed under it names: a pair
+    // layer's own Symbol (its pair, or the selector that it names already); an abstract Type's is made here, one per Type over both levels.
     // It has a pair binder's shape: WholeType is the Type, Type its direct target; it has no slot, since what binds the Type binds it.
+    // The Type is taken without its Origins: an occurrence's annotation is its own slot's (AnnotatedOriginal), and no Origin decides an outer
+    // Semantics, so the layers over `T.Lent{a}` and `T.Lent{b}`, which copy neither, share a head.
     internal BindingSymbol Selector(BoundType whole)
     {
         if (whole.IsPairLayer)
@@ -459,17 +461,34 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
             return whole.Symbol!;
         }
 
-        var root = whole.Symbol!;
-        var selected = root.WholeType!; // An occurrence's annotation is its own slot's (AnnotatedOriginal).
+        whole = this.Unrested(whole);
+        var selected = whole.Kind == BoundTypeKind.Parameter ? whole.Symbol!.WholeType! : whole.Kind == BoundTypeKind.TargetProjection ? whole.Symbol!.Type! : this.Erase(whole);
+        var root = selected.AtomRoot?.Symbol!.Root;
         var levels = Binding.PassPart.Interned(library, library.Layer.Selectors, this.selectors);
         if (Binding.PassPart.Find(levels, selected, out var selector) is null)
         {
-            selector = new(root.Name, BindingSymbolKind.TypeParameter, root.Declaration, root.Scope) { Selected = selected, SelfOf = root.SelfOf, Slot = -1, WholeType = selected };
-            selector.Type = this.Parameter(root.Name, BoundTypeKind.TargetProjection, selector);
+            selector = new(selected.Name, BindingSymbolKind.TypeParameter, root?.Declaration ?? selected.Symbol!.Scope.Owner!, (root ?? selected.Symbol!).Scope)
+            {
+                Selected = selected,
+                SelfOf = selected.Kind == BoundTypeKind.Parameter ? root!.SelfOf : null,
+                Slot = -1,
+                WholeType = selected,
+            };
+            selector.Type = this.Parameter(selected.Name, BoundTypeKind.TargetProjection, selector);
             levels.Open.Add(selected, selector);
         }
 
         return selector!;
+    }
+
+    // SPEC 8.1.1: the direct target of an abstract binding, its selector's. An instance can make the binding an owner Type, its own target, so a
+    // target holds the Origins that the binding holds below its outer slot (`T.Lent{a}`; BoundType.Stands), of which the selector names none.
+    internal BoundType TargetOf(BoundType whole)
+    {
+        whole = this.Unrested(whole);
+        var selector = this.Selector(whole);
+        whole = whole.Origin is null ? whole : this.Rebuild(whole, (BoundType[])whole.Components, null, (BoundOrigin[])whole.OriginArguments);
+        return whole.CarriesAnyOrigin ? this.Intern(BoundTypeKind.TargetProjection, selector, SemanticsKind.Owner, [whole]) : selector.Type!;
     }
 
     // The same Type with these components, Origin and Origin arguments, every other part kept, a raw layer's Origin included: the one form
@@ -490,10 +509,6 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
             type.Rest);
 
     internal BoundType Tuple(ReadOnlySpan<BoundType> elements) => this.Intern(BoundTypeKind.Tuple, null, SemanticsKind.Owner, elements);
-
-    // DECISIONS BU-240 (temporary with BoundTypeKind.Open): the canonical case's Type `formed` marked open, with its outer Semantics and
-    // Origin (a raw layer's stays in the formed Type alone), so a Function Type whose input it is keeps its per-call binder.
-    internal BoundType Open(BoundType formed) => this.Intern(BoundTypeKind.Open, null, formed.Semantics, [formed], origin: formed.Origin);
 
     // PLAN G924 AF-3b v3-A (Binding.OpenSlots): the open atom of Type slot `slot` of the candidate at owner level `level`, one per pair.
     internal BoundType OpenSlot(BindingSymbol slot, int level) => this.Intern(BoundTypeKind.OpenSlot, slot, SemanticsKind.Owner, [], level);

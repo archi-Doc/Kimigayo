@@ -56,7 +56,7 @@ public sealed partial class Binding
     // A projection whose conformance is a premise's is symbolic, a complete public Type: a parameter's, and one on a struct or enum
     // subject that names no input while its Contract reference names one (NamesInputs, the fact Role reads; SPEC 6.1.4, 8.2.3: such a
     // subject's declared conformances have closed references, and Contract arguments never decompose). Any other unresolved projection
-    // on a nominal declaration still needs a Type value. This query never searches bodies or introduces a proof. KimiLibraryShapeTest
+    // on a nominal declaration still needs a Type value, and so does a layer over it (BoundType.Named). This query never searches bodies or introduces a proof. KimiLibraryShapeTest
     // states with it that no projection of the library's Type syntax is pending (PLAN G949 S1-r2, rule (c)).
     internal bool PendingAssociatedType(BoundType type)
     {
@@ -67,9 +67,9 @@ public sealed partial class Binding
 
         pending = type.Kind == BoundTypeKind.AssociatedProjection && type.Components[0].Symbol?.Declaration is StructKoto or EnumKoto &&
             (this.NamesInputs(type.Components[0]) || !this.NamesInputs(type.Components.Count == 2 ? type.Components[1] : null));
-        for (var i = 0; !pending && i < type.Components.Count; i++)
+        for (var i = 0; !pending && type.Named(i) is { } part; i++)
         {
-            pending = this.PendingAssociatedType(type.Components[i]);
+            pending = this.PendingAssociatedType(part);
         }
 
         this.pendingAssociatedTypes[type] = pending;
@@ -528,11 +528,11 @@ public sealed partial class Binding
     // The first projection on a nominal declaration that leaves `type` without a complete Type (PendingAssociatedType).
     private BoundType PendingPart(BoundType type)
     {
-        for (var i = 0; i < type.Components.Count; i++)
+        for (var i = 0; type.Named(i) is { } part; i++)
         {
-            if (this.PendingAssociatedType(type.Components[i]))
+            if (this.PendingAssociatedType(part))
             {
-                return this.PendingPart(type.Components[i]);
+                return this.PendingPart(part);
             }
         }
 
@@ -662,9 +662,9 @@ public sealed partial class Binding
             this.bindingSources.RemoveRange(start, this.bindingSources.Count - start);
         }
 
-        for (var i = 0; i < type.Components.Count; i++)
+        for (var i = 0; type.Named(i) is { } part; i++)
         {
-            this.AddValues(type.Components[i], values, query);
+            this.AddValues(part, values, query);
         }
     }
 
