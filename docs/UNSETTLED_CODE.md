@@ -1890,3 +1890,20 @@ public func main() => ()
 - **Right by SPEC:** the programs are invalid, and each record is true; the argument's record and the call's own rest on the same relation (23.1.2).
 - **Today:** since Q-1770 (W-740) two `UnprovenOriginRelation_Kd` where there was one.
 - **Why it is not fixed:** no wrong verdict and no harm; to tell the two apart would need an analysis that decides dependence, which AGENTS (Diagnostics) excludes.
+
+## UC99 An associated Type that names an Origin of another conformance clause
+
+- **Program:**
+  ```kimi
+  contract Src
+      associate Item
+  contract Keep<X>
+  struct Note
+      Self is Keep<ref{origin n}/string>
+      Self is Src
+      associate Item is ref{n}/string
+  ```
+- **Right by SPEC:** invalid (15.2.3, 8.5.1): every Origin of a binding is, at a use, `static`, a parameter of the associated Type or one of the conforming Type, and Src's reference does not name `n`. An error at the conformance (blind .88, twice: `o03-assoc-hidden-other-i`, `u2-other-clause-v`).
+- **Today:** accepted (dev 2728a7c9f and before it).
+- **Cause:** `CheckDeclaredConformance` (Binding.ContractMatching) compares a binding with the requirement, never with the reference that declares the associated Type. A patch of 21 lines that refuses it: `artifacts/units/f-repairs/g3854/t8-part2.patch`.
+- **Why it is not fixed:** nobody can write what the binding is for: only a static text can be a `ref{n}/string`, for which `ref{static}/string` is the word. 38 programs that try to bring a shorter one in are refused at the call (`n` is one fixed name, no caller proves a relation to it: PLAN G3678; three of the 38 for a fault of their own text); four that give a static text print it, natively at O0 and O2 (`artifacts/units/f-repairs/g3854/{w7,w8,w9,w10,w11}.txt`, `nat11.tsv`).
