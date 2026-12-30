@@ -519,7 +519,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (proof != ConstraintProof.Error)
+            if (proof != ConstraintProof.Error || this.RestsOnCycleOf(declaration))
             {
                 this.EndSite(frame);
                 continue;
@@ -536,6 +536,7 @@ public sealed partial class Binding
     private bool RecordDeclarationInput((Koto Use, BoundType Type, BindingSymbol Contract, bool Proven) use, Koto declaration, ConstraintProof proof, BindingMode mode, QuerySite frame)
     {
         var state = HirTables.State(declaration);
+        var given = proof == ConstraintProof.Error && this.RestsOnCycleOf(declaration) ? ConstraintProof.Unknown : proof;
         bool failed;
         if (proof != ConstraintProof.Proven && (this.failedSignaturePartVisitor ??= new(this)).Find(use.Use, static (binding, node) => binding.HasFailureCauses(node)) is { } part)
         {
@@ -547,7 +548,7 @@ public sealed partial class Binding
             failed = this.RequireConstraintInFrame(declaration, proof, mode, frame);
         }
 
-        var changed = mode == BindingMode.Final && this.FailInput(use, declaration, proof);
+        var changed = mode == BindingMode.Final && this.FailInput(use, declaration, given);
         if (declaration.Parent is SyntaxFormKoto { Akind: KotoKind.ConditionalConformance } conditional)
         {
             if (failed)
@@ -583,6 +584,10 @@ public sealed partial class Binding
 
         return this.PremiseClause(use.Use, declaration) is { } clause && HirTables.Constraint(clause) is { } premise && this.FailPremise(environment, premise, declaration);
     }
+
+    // Whether an input's Error rests on the cycle that `declaration` itself forms, which fails no premise of it (FailRecursive): what the input
+    // misses is the declaration's requirement, as an Unknown one is, and no failed fact.
+    private bool RestsOnCycleOf(Koto declaration) => ReferenceEquals(this.failedCause?.Use, declaration) && this.RecordedFailure(declaration) == BindingRequirement.Cycle;
 
     // The premise clause of `declaration` a node lies in, if any (a projection use in a premise's side).
     private IsKoto? PremiseClause(Koto node, Koto declaration)

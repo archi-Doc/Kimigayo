@@ -306,12 +306,13 @@ public sealed partial class RecursiveContractTest
 
     // SPEC 23.1.2 (Q-1666): beside a refused Contract an error of its own stands, also in a declaration that has another failure: what misses a conformance that the
     // refused Constraint would supply rests on its record (refused: `W.Next is Rc`), and what misses another one does not (another: `W.Next is C`; own: `Self is C` in K, where
-    // `Self is K` holds whatever failed of K; parent).
+    // `Self is K` holds whatever failed of K; parent; use: what the identity in M misses fails no premise of it, so f reads no failed one).
     [Theory]
     [InlineData("refused", "contract Rc\n    associate Item\n    associate Next is Rc\ncontract C\n    associate Up\nfunc f<W, V>(x: W.(Rc).Item, y: V.(C).Up)\n    W is Rc\n    i32 is C\n    W.(Rc).Item is Option<W.(Rc).Next.(Rc).Item>\n    ()\npublic func main() => ()\n", "CyclicBinding_Kd: contract Rc | UnprovenConstraint_Kd: func f<W, V>(x: W.(Rc).Item, y: V.(C).Up) | InvalidConstraint_Kd: i32 is C")]
     [InlineData("another", "contract Rc\n    associate Item\n    associate Next is Rc\ncontract C\n    associate Up\nfunc f<W>(x: W.(Rc).Next.(C).Up)\n    W is Rc\n    i32 is C\n    W.(Rc).Item is Option<W.(Rc).Next.(C).Up>\n    ()\npublic func main() => ()\n", "CyclicBinding_Kd: contract Rc | UnprovenConstraint_Kd: func f<W>(x: W.(Rc).Next.(C).Up) | InvalidConstraint_Kd: i32 is C | UnprovenConstraint_Kd: W.(Rc).Item is Option<W.(Rc).Next.(C).Up>")]
     [InlineData("own", "contract Origin\ncontract C\n    associate Up\nstruct Source\n    public init() => ()\ncontract K\n    associate X\n    Source is Origin\n    Self.(K).X is Self.(C).Up\npublic func main() => ()\n", "UnsatisfiedConstraint_Kd: Source is Origin | UnprovenConstraint_Kd: Self.(K).X is Self.(C).Up")]
     [InlineData("parent", "contract A: B\ncontract B: A\n    associate Low\ncontract C\n    associate Up\nfunc f<W>(x: W.(B).Low, y: W.(C).Up)\n    W is B\n    ()\npublic func main() => ()\n", "CyclicBinding_Kd: contract A: B | UnprovenConstraint_Kd: func f<W>(x: W.(B).Low, y: W.(C).Up)")]
+    [InlineData("use", "contract Hold<V>\ncontract M<W>\n    associate X\n    associate Y is M<W>\n    associate Z\n    Self.(M<W>).Y.(M<W>).Y.(M<W>).X is Self.(M<W>).Z\nfunc need<K, V>() -> i32\n    K is Hold<V>\n    return 0\nfunc f<U, W>() -> i32\n    U is M<W>\n    return need<W, U>()\npublic func main() => ()\n", "CyclicBinding_Kd: contract M<W> | UnprovenConstraint_Kd: return need<W, U>()")]
     public void AnErrorOfItsOwnStandsBesideARefusedContract(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
 
