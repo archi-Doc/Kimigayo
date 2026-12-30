@@ -1775,46 +1775,6 @@ public func main() => ()
 - **Cause:** whether a body's result is Unit is asked of the Type as written, not through the premises.
 - **Why it is not fixed:** a generic step whose result Type is fixed as () by a Constraint; the one who writes the Constraint can write `()` as the result. A refusal without harm.
 
-## UC41 A projection of a Type with one part of the Contract's and one of the call's, by a bound that does not say which
-
-- **Program:** `artifacts/units/m-conv/p/repairs/grdm/rs/p/kg4u-i`:
-
-  ```kimi
-  contract Src
-      associate Item
-  contract Srg<T>
-      associate Item
-  struct Kv<A, B>
-      Self is Srg<i32>
-      Self is Srg<bool>
-      associate Srg<i32>.Item is A
-      associate Srg<bool>.Item is B
-      public init() => ()
-  contract Give<E, W, D>
-      func mk<S, Q, Z, K>(self: ref/Self, e: E, k: ref{origin u}/i32, j: ref{origin u2}/i32) -> S
-          W is Src
-          Z is Kv<D, Q>
-          Z is Srg<K>
-          S is Z.(Srg<K>).Item
-  func see<V>(v: V) -> () => ()
-  func mid<X, W, D, S, Q, Z, K>(x: X, m: uniq{origin a}/Array<i32>, k: ref{origin b}/i32, j: ref{origin b2}/i32) -> ()
-      X is Give<ref{a}/Array<i32>, W, D>
-      W is Src
-      Z is Kv<D, Q>
-      Z is Srg<K>
-      S is Z.(Srg<K>).Item
-      let e: ref{a}/Array<i32> = m@follow@ref
-      let r = x.mk<S, Q, Z, K>(e, k, j)
-      m@follow = []
-      see(r@move)
-  public func main() => ()
-  ```
-
-- **Right by SPEC:** invalid (15.6.4, 8.2.3; blind .70): `S` is an associated Type of `Kv<D, Q>` and no premise says which one, so it may be `D`, an argument of the Contract as `E` is; the result may hold what `e` brings, and the write to `m` should be a `ComparisonLoanConflict_Kd`.
-- **Today:** accepted (dev f587e67bd, and before it).
-- **Cause:** `Binding.WithWays` goes on through a projection where its body knows the whole subject; `Kv<D, Q>` has a part, `Q`, that the call chooses. To count a subject with one known part refuses four valid programs in which the projection is that chosen part.
-- **Why it is not fixed:** no line says what such a program does: one associated Type of a pair, picked by a third own parameter `K` that nothing else names. The requirement has no callable that hands a value over, so no body can return a `D` made of `e` in a program that runs; no run shows harm.
-
 ## UC93 A `for` over an iterable that never completes gives its Unit all the same
 
 - **Program:** `artifacts/units/ifnever/stub/for-unit`: `let u: () = for i in items(fail()) => ()`, then a read of `u`, where `fail()` never returns.
@@ -2167,3 +2127,11 @@ public func main() => ()
 - **Today:** `Unsupported_Kd` (the two `dag` programs run again; the others only by the row).
 - **Cause:** the places of the subject and of each argument are numbered apart (`TyCtxt.FlowBound`), up to 1,024; one number for two of them would be the leak that the unit closed.
 - **Why it is not fixed:** nobody writes a Tuple of 400 borrows; the refusal is located, and nothing runs wrong.
+
+## UC109 A chain of more than 32 names, each the item of the last, in one requirement
+
+- **Programs:** `artifacts/units/q1797/rv2/p/chain{48,64,128}-v`, `artifacts/units/m-conv/p/repairs/grdm/rv6/p/h128-i` (all generated): `P1 is P0.(C0).Item`, `P2 is P1.(C1).Item`, and so on to `P127`.
+- **Right by SPEC:** the `chain` programs are valid, `h128-i` is invalid.
+- **Today:** `OwnershipDepthLimit_Kd` at the call for all four, since Q-1797 (W-741, DECISIONS R7-M827); before it the valid ones were accepted and `h128-i` was `ComparisonLoanConflict_Kd`. Chains of 6, 28 and 32 names are accepted.
+- **Cause:** in the contract of a body that no one sees, each name reads as the projection that a clause makes it one with, so the last name holds the whole chain.
+- **Why it is not fixed:** nobody writes a chain of more than 32 names, each the item of the last; the refusal is located, and nothing runs wrong.
