@@ -172,6 +172,7 @@ public partial class ClosureResultOriginTest
     [Theory]
     [InlineData("n01_inherited_ok", NestedCell + "    inspect(r)\n    other = 3\n" + MainUnit, "", "")]
     [InlineData("n01_inherited_bad", NestedCell + "    other = 3\n    inspect(r)\n" + MainUnit, Conflict + " other = 3", Conflict + " other = 3")]
+    [InlineData("n02_own_beside_inherited", "struct Outer {origin o}\n    public let z: ref{o}/i32\n    public init(z: ref{o}/i32) => self.z = z\n    public struct Inner {origin i}\n        public let y: ref{i}/i32\n        public init(y: ref{i}/i32) => self.y = y\nfunc f(q: ref/i32) -> i32\n    let r = Outer.Inner.init(q)\n    return r.y@follow\n" + MainUnit, "", "")]
     public void ANestedStructsInheritedOriginIsOneItsSymbolDeclares(string form, string source, string mir, string published)
     {
         AssertSides(form, source, mir, published);
