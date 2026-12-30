@@ -125,6 +125,11 @@ public sealed partial class Binding
         return false;
     }
 
+    // SPEC 15.4.2, row 1: whether an Origin omitted at `context` is one that a named callable's signature has for itself below the outer layer of an
+    // input: a nested borrow layer's or an aggregate slot's, in a specialization's Type argument too.
+    private static bool WithinNamedInput(in TypeBindingContext context)
+        => context is { Position: TypePosition.Parameter, Direct: false, Owner: FunctionKoto { IsAnonymous: false } or PropertyAccessorKoto };
+
     // The `specialize func` in whose header's Type arguments a node lies (the nearest enclosing function), or null.
     private static FunctionKoto? SpecializedBy(Koto node)
     {
@@ -800,11 +805,6 @@ public sealed partial class Binding
         cases = IsBorrow(type.Semantics) || TryPairLayer(type, out _, out _) ? this.PairSlotCases(type, ref at, default) : SlotPresence.Never;
         return cases is SlotPresence.Every or SlotPresence.Some ? this.OuterOrigin(type) : null;
     }
-
-    // SPEC 15.4.2, row 1: whether an Origin omitted at `context` is one that a named callable's signature has for itself below the outer layer of an
-    // input: a nested borrow layer's or an aggregate slot's, in a specialization's Type argument too.
-    private static bool WithinNamedInput(in TypeBindingContext context)
-        => context is { Position: TypePosition.Parameter, Direct: false, Owner: FunctionKoto { IsAnonymous: false } or PropertyAccessorKoto };
 
     private BoundOrigin? OmittedOrigin(Koto use, BindingScope scope, TypeBindingContext context, bool exclusive, int aggregateSlot, BindingSymbol? borrowCondition = null)
     {
