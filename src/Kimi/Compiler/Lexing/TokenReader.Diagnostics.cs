@@ -262,15 +262,16 @@ public ref partial struct TokenReader
         };
 
     // The line boundary after a token left on a header's line, or -1 at a line boundary or inside a grouping that encloses the
-    // header: a grouping ends on its line with its closer, so nothing past that closer belongs to the header.
+    // header: a grouping ends on its line with its closer, so nothing past that closer belongs to the header. In an if's body that if's else
+    // ends it too (EndsBranch), so that it is not read as an omitted one (SPEC 14.7).
     private readonly int HeaderLineEnd()
     {
-        var depth = 0;
+        var (depth, open) = (0, 0);
         var index = this.Position;
         for (; (uint)index < (uint)this.tokens.Length; index++)
         {
             var kind = this.tokens[index].Kind;
-            if (kind is TokenKind.Separator or TokenKind.StartBlock or TokenKind.EndBlock)
+            if (kind is TokenKind.Separator or TokenKind.StartBlock or TokenKind.EndBlock || (depth == 0 && this.EndsBranch(kind, ref open)))
             {
                 break;
             }

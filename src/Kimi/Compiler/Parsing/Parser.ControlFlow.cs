@@ -26,7 +26,9 @@ public static partial class Parser
         while (true)
         {
             var condition = ParseHeaderExpression(ref reader);
-            var body = ParseRequiredBody(ref reader, true);
+            var region = reader.EnterIfBody();
+            var body = ParseRequiredBody(ref reader);
+            reader.RestoreRegion(region);
             branches.Add(new ConditionalBranchKoto(condition, body));
             end = body.Span.End;
 
@@ -41,7 +43,9 @@ public static partial class Parser
                 continue;
             }
 
-            elseBody = ParseRequiredBody(ref reader, true);
+            region = reader.EnterIfBody();
+            elseBody = ParseRequiredBody(ref reader);
+            reader.RestoreRegion(region);
             end = elseBody.Span.End;
             break;
         }
