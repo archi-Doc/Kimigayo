@@ -8,6 +8,21 @@ namespace XunitTest;
 
 public class ClosedConformancePrerequisiteBindingTest
 {
+    // A Container whose Constraint asks for a Contract of its own group, and the head of a Type that conforms to it.
+    private const string Grid = "struct Grid<T>\n    T is Grid<T>.Rules.Cell\n    public group Rules\n        public contract Cell\n            func width(self: ref/Self) -> i32\n    public var cells: Array<T>\n" +
+        "    public init(cells: Array<T>) => self.cells = cells@move\n    public func total(self: ref/Self) -> i32\n        var sum = 0\n        for cell in self.cells => sum += cell.width()\n        return sum\n" +
+        "struct Word\n    Self is Grid<Word>.Rules.Cell\n    let length: i32\n    public init(length: i32) => self.length = length\n";
+
+    // The same with two Contracts, and a Type whose two conformances each need the other's line for their reference.
+    private const string GridOfTwo = "struct Grid<T>\n    T is Grid<T>.Rules.Cell\n    T is Grid<T>.Rules.Named\n    public group Rules\n        public contract Cell\n            func width(self: ref/Self) -> i32\n" +
+        "        public contract Named\n            func code(self: ref/Self) -> i32\n    public var cells: Array<T>\n    public init(cells: Array<T>) => self.cells = cells@move\n    public func total(self: ref/Self) -> i32\n" +
+        "        var sum = 0\n        for cell in self.cells => sum += cell.width() * cell.code()\n        return sum\n" +
+        "struct Word\n    Self is Grid<Word>.Rules.Cell\n    Self is Grid<Word>.Rules.Named\n    let length: i32\n    public init(length: i32) => self.length = length\n    public func width(self: ref/Self) -> i32 => self.length\n";
+
+    // Two Containers, the Constraint of each asking for a Contract of the other's group, and a Type that declares both.
+    private const string TwoBoxes = "struct Box1<T>\n    T is Box2<T>.H.C2\n    public group G\n        public contract C1\nstruct Box2<T>\n    T is Box1<T>.G.C1\n    public group H\n        public contract C2\n" +
+        "struct S\n    Self is Box1<S>.G.C1\n    Self is Box2<S>.H.C2\n";
+
     public static TheoryData<string, bool> PendingReads()
     {
         var data = new TheoryData<string, bool>();
@@ -51,6 +66,26 @@ public class ClosedConformancePrerequisiteBindingTest
         Assert.False(c.Binding.Result.IsComplete);
         Assert.False(c.Binding.GetConformanceDefinition(Container(c, "A").TypeOf()!, Container(c, "C").SymbolOf()!)!.IsVerified);
     }
+
+    // SPEC 8.3.3 (the owner's O-1362; DECISIONS Q111; PLAN G3739): the one evidence that a declared conformance gives itself is for the formation of
+    // its own Contract reference: Grid<Word> needs what Word's line declares.
+    [Fact]
+    public void ADeclaredConformanceFormsItsOwnContractReference()
+        => ScalarEmissionTest.EmitFixture("ConformanceFormsItsReference", Grid + "    public func width(self: ref/Self) -> i32 => self.length\npublic func main()\n    let grid = Grid<Word>.init([Word.init(3), Word.init(4)])\n    Console.writeLine(\"\\(grid.total())\")\n", "7\n");
+
+    // SPEC 8.3.3 (the owner's O-1369; DECISIONS Q115; PLAN G4054): each declared conformance counts there, not the path's own alone.
+    [Fact]
+    public void TwoDeclaredConformancesFormEachOthersContractReferences()
+        => ScalarEmissionTest.EmitFixture("ConformancesFormEachOther", GridOfTwo + "    public func code(self: ref/Self) -> i32 => 10\npublic func main()\n    let grid = Grid<Word>.init([Word.init(3), Word.init(4)])\n    Console.writeLine(\"\\(grid.total())\")\n", "70\n");
+
+    // It proves nothing else: Word still owes each member (member, of-two), and the Constraint of each of two Containers stays unproven where the
+    // other's reference is formed, whatever S declares (circle).
+    [Theory]
+    [InlineData("member-i", Grid, "MissingContractImplementation_Kd: Self is Grid<Word>.Rules.Cell")]
+    [InlineData("of-two-i", GridOfTwo, "MissingContractImplementation_Kd: Self is Grid<Word>.Rules.Named")]
+    [InlineData("circle-i", TwoBoxes, "UnprovenConstraint_Kd: T is Box2<T>.H.C2 | InvalidConstraint_Kd: T is Box1<T>.G.C1 | InvalidConstraint_Kd: Self is Box1<S>.G.C1 | InvalidConstraint_Kd: Self is Box2<S>.H.C2")]
+    public void ADeclaredConformanceProvesNothingElseOfItself(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program + "public func main() => ()\n", records);
 
     [Theory]
     [InlineData("or", true)]

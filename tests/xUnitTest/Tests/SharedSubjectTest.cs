@@ -181,8 +181,8 @@ public class SharedSubjectTest
     [InlineData(Message + "var message: Message = .Write(\"hi\")\nmatch (message@uniq)\n    .Write(let text) => Console.writeLine(text)\n    .Quit => ()")]
     [InlineData(Message + "var message: Message = .Write(\"hi\")\nmatch message@uniq/Message\n    .Write(let text) => Console.writeLine(text)\n    .Quit => ()")]
     [InlineData(Message + "func edit(m: uniq/Message)\n    match m@follow@uniq\n        .Write(let text) => Console.writeLine(text)\n        .Quit => ()")]
-    [InlineData("struct Cell\n    public var value: i32 = 1\nvar o = Kimi.Intrinsics.makeObj(Cell.init())\nmatch o@objuniq\n    _ => ()")]
-    [InlineData("struct Cell\n    public var value: i32 = 1\nvar o = Kimi.Intrinsics.makeObj(Cell.init())\nmatch o@follow@uniq\n    _ => ()")]
+    [InlineData("struct Cell\n    public var value: i32 = 1\nvar o = Cell.init()@obj\nmatch o@objuniq\n    _ => ()")]
+    [InlineData("struct Cell\n    public var value: i32 = 1\nvar o = Cell.init()@obj\nmatch o@follow@uniq\n    _ => ()")]
     public void ExclusiveBorrowSubjectsAreAccepted(string source)
     {
         var c = MinimalEmissionTest.Analyze(source);

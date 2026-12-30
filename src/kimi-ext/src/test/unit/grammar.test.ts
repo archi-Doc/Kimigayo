@@ -320,6 +320,12 @@ test('colors directives, Attributes, explicit operations and Composition Root op
   expectScope('hash ^ b@wrap<Wrapping<u32>>', 'Wrapping', 'entity.name.type');
   expectScope('return values[0]@ref', 'ref', 'storage.modifier.semantics');
   expectScope('let pointer = value@raw', 'raw', 'keyword.operator.expression.explicit');
+  expectScope('let shared = handle@clone', 'clone', 'keyword.operator.expression.explicit');
+  expectScope('let weak = handle@downgrade', 'downgrade', 'keyword.operator.expression.explicit');
+  expectScope('let strong = weak@upgrade', 'upgrade', 'keyword.operator.expression.explicit');
+  expectScope('let old = place@exchange(value)', 'exchange', 'keyword.operator.expression.explicit');
+  expectScope('first@swap(second@uniq)', 'swap', 'keyword.operator.expression.explicit');
+  expectNoScope('let copied = shelf.clone', 'clone', 'keyword');
   expectScope('let pointer = address@raw/u8', 'raw', 'storage.modifier.semantics');
   expectScope('let pointer = address@raw{own}/u8', 'raw', 'storage.modifier.semantics');
   expectScope('let wide = self@u128', 'u128', 'support.type.primitive');

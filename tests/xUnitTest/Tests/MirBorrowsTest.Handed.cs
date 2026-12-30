@@ -1328,6 +1328,76 @@ public sealed partial class MirBorrowsTest
     public void ARequirementLeavesAtWhatACallChoosesWhateverLeadsThere(string requirement, string clauses, string use, string read, bool owed)
         => Assert.Equal(owed ? "ComparisonLoanConflict_Kd m@follow = [1, 2, 3, 4]" : string.Empty, Records(AsksARequirement(requirement, string.Empty, clauses, use, read)));
 
+    // SPEC 15.6.4: a projection of a fixed subject has what the subject has by itself, also where it names an Origin that each call chooses (`W.(Grp).Place{u}`): the body brings e there, and from there
+    // to what the call chooses, by a callable of a clause or of an input, to the projection itself and to what an identity makes one with it. A callable that gives the place or a part of it, or
+    // that has it in an input past no shared layer, by value too, leaves e at `u`, which its name has, and what came at `u` at each fixed place; one that has it
+    // past a shared layer alone and gives nothing of it and no fixed Type does neither.
+    [Theory]
+    [InlineData("func pick(self: ref/Self, e: E, q: @R) -> @R|    W is Grp|    W.(Grp).Place{u} is Ci<@R>", "|W.(Grp).Place{b} is Ci<@R>", "let r = x.pick(e, k)", "let n = r@follow", true)]
+    [InlineData("W is Grp|func pick<Y>(self: ref/Self, e: E, q: @R, y: Y, f: (W.(Grp).Place{u}) -> @R) -> @R", "", "let r = x.pick<i32>(e, k, 3, turn<W.(Grp).Place{b}, @R>)", "let n = r@follow", true)]
+    [InlineData("func pick<Y>(self: ref/Self, e: E, q: @R) -> Y|    W is Grp|    Y is Array<W.(Grp).Place{u}>", "", "let r = x.pick<Array<W.(Grp).Place{b}>>(e, k)", "let n = r@move", true)]
+    [InlineData("func pick(self: ref/Self, e: E, q: @R) -> @R|    W is Grp", "", "let r = x.pick(e, k)", "let n = r@follow", false)]
+    [InlineData("func pick(self: ref/Self, e: E, q: @R) -> @R|    W is Grp|    W.(Grp).Place{u} is Num", "|W.(Grp).Place{b} is Num", "let r = x.pick(e, k)", "let n = r@follow", false)]
+    [InlineData("func pick(self: ref/Self, e: E, q: @R) -> @R|    W is Grp|    W.(Grp).Place{u} is Ci<i32>", "|W.(Grp).Place{b} is Ci<i32>", "let r = x.pick(e, k)", "let n = r@follow", true)]
+    [InlineData("func pick(self: ref/Self, e: E, q: @R) -> @R|    W is Grp|    W.(Grp).Place{u} is Take<i32>", "|W.(Grp).Place{b} is Take<i32>", "let r = x.pick(e, k)", "let n = r@follow", true)]
+    [InlineData("W is Grp|func pick(self: ref/Self, e: E, q: @R, f: (E) -> W.(Grp).Place{u}) -> @R", "", "let r = x.pick(e, k, turn<ref{a}/Array<i32>, W.(Grp).Place{b}>)", "let n = r@follow", true)]
+    [InlineData("W is Grp|func pick(self: ref/Self, e: E, q: @R, f: (uniq/W.(Grp).Place{u}, E) -> ()) -> @R", "", "let r = x.pick(e, k, fill<W.(Grp).Place{b}, ref{a}/Array<i32>>)", "let n = r@follow", true)]
+    [InlineData("func pick(self: ref/Self, e: E, q: @R) -> @R|    W is Grp|    W is Cv<E, W.(Grp).Place{u}>", "|W is Cv<ref{a}/Array<i32>, W.(Grp).Place{b}>", "let r = x.pick(e, k)", "let n = r@follow", true)]
+    [InlineData("func put(self: ref/Self, q: ref{origin u}/Array<i32>, to: uniq/D)|    W is Grp|    W.(Grp).Place{u} is Ci<ref{u}/Array<i32>>", "|W.(Grp).Place{a} is Ci<ref{a}/Array<i32>>", "var r: @R = k|x.put(e, r@uniq)", "let n = r@follow", true)]
+    [InlineData("func put(self: ref/Self, q: ref{origin u}/Array<i32>, to: uniq/D)|    W is Grp|    W.(Grp).Place{u} is Num", "|W.(Grp).Place{a} is Num", "var r: @R = k|x.put(e, r@uniq)", "let n = r@follow", false)]
+    public void AProjectionThatNamesWhatACallChoosesHasWhatItsSubjectHas(string requirement, string clauses, string use, string read, bool owed)
+        => Assert.Equal(owed ? "ComparisonLoanConflict_Kd m@follow = [1, 2, 3, 4]" : string.Empty, Records(AsksARequirement(
+            requirement, "contract Grp\n    associate Place{origin o}\nfunc turn<A, B>(q: A) -> B => turn<A, B>(q@move)\nfunc fill<A, B>(p: uniq/A, q: B) => ()\n", $"W is Grp{clauses}", use, read)));
+
+    // SPEC 15.6.4, 3.5: a callable that is given a Copy value by value has a copy, so what the body leaves there comes back to no one, and the caller may overwrite the line and give the value
+    // again. The premises at the call prove it, also of a scan at an Origin that each call chooses. One behind an exclusive layer, one that a callable keeps that is asked again, and one that
+    // is given back take the line.
+    [Theory]
+    [InlineData("ref/", "D", "i32", "D is Copy", "to", false)]
+    [InlineData("ref/", "Option<D>", "i32", "D is Copy", "to", false)]
+    [InlineData("", "i32", "i32", "F is Copy", "to", false)]
+    [InlineData("uniq/", "i32", "i32", "S.(Scanner).Scan{b} is Copy", "to", false)]
+    [InlineData("uniq/", "i32", "i32", "S.(Scanner).Scan{b} is Scanner", "to", true)]
+    [InlineData("uniq/", "D", "i32", "D is Copy", "to", true)]
+    [InlineData("ref/", "uniq/D", "i32", "D is Copy", "to@follow@uniq", true)]
+    [InlineData("ref/", "uniq/Array<D>", "i32", "D is Copy", "to@follow@uniq", true)]
+    [InlineData("ref/", "D", "D", "D is Copy", "to", true)]
+    public void ACopyThatACallableIsGivenLeadsNothingBack(string self, string taken, string given, string clause, string to, bool owed)
+        => Assert.Equal(owed ? "ComparisonLoanConflict_Kd line@follow = [4, 5, 6]" : string.Empty, Records(
+            "contract Finish\n    func finish(x: Self) -> i32\ncontract Scanner\n    associate Scan{origin o}\ncontract Finder<S, D>\n    S is Scanner\n" +
+            $"    func find(self: {self}Self, line: ref{{origin u}}/Array<i32>, to: {taken}) -> {given}\n        S.(Scanner).Scan{{u}} is Finish\nfunc use<T>(value: T) => ()\n" +
+            $"func show<F, S, D>(finder: {self}F, to: {taken}, line: uniq{{origin b}}/Array<i32>)\n    S is Scanner\n    S.(Scanner).Scan{{b}} is Finish\n    F is Finder<S, D>\n    {clause}\n" +
+            $"    let now: ref{{b}}/Array<i32> = line@follow@ref\n    let one = finder.find(now, {to})\n    line@follow = [4, 5, 6]\n    use(one)\n" +
+            $"    let next: ref{{b}}/Array<i32> = line@follow@ref\n    use(finder.find(next, {to}))\npublic func main() => ()\n"));
+
+    // The same without a projection: what stands at a fixed place is left there, but in a copy.
+    [Theory]
+    [InlineData("w: Option<W>", "let r = x.pick(e, w)", "let n = w", false)]
+    [InlineData("w: uniq/Option<W>", "var v = w|x.pick(e, v@uniq)", "let n = v", true)]
+    public void ACopyThatARequirementIsGivenTakesNothing(string taken, string use, string read, bool owed)
+        => Assert.Equal(owed ? "ComparisonLoanConflict_Kd m@follow = [1, 2, 3, 4]" : string.Empty, Records(
+            AsksARequirement($"func pick(self: ref/Self, e: E, {taken})", string.Empty, "W is Copy", use, read)));
+
+    // SPEC 15.2.3, 15.6.4: a value whose abstract Type is proven Owned carries no Loan, also none at an Origin that its Type names itself or by its subject: a number read off what a guard shows
+    // outlives the guard, and the thing may be wiped. One that is only Copy, one that nobody says anything of, and the guard itself keep it.
+    [Theory]
+    [InlineData("    Self.Num is Owned\n", "let n = lent(m).num()", "n.read()", "")]
+    [InlineData("    Self.Num is Owned and Copy\n", "let n = lent(m).num()", "n.read()", "")]
+    [InlineData("    Self.Num is Copy\n", "let n = lent(m).num()", "n.read()", "ComparisonLoanConflict_Kd m")]
+    [InlineData("", "let n = lent(m).num()", "n.read()", "ComparisonLoanConflict_Kd m")]
+    [InlineData("    Self.Num is Owned\n", "let g = lent(m)|let n = g.num()", "n.read() + g.num().read()", "ComparisonLoanConflict_Kd m")]
+    [InlineData("    Self.Num is Owned\n", "let n = lent(m).both()", "n.1.read()", "ComparisonLoanConflict_Kd m")]
+    [InlineData("", "let n = m.count()", "n.read()", "")]
+    [InlineData("", "let n = m.look()", "n.read()", "CallActivationConflict_Kd m.wipe()")]
+    public void AnOwnedPartKeepsNothingAtTheOriginsOfItsName(string shown, string use, string read, string expected)
+        => Assert.Equal(expected, Records(
+            "contract Read\n    func read(self: ref/Self) -> i32\n" +
+            $"contract Guard\n    associate Num is Read\n    associate Rest is Read\n{shown}    func num(self: ref/Self) -> Self.Num\n    func both(self: ref/Self) -> (Self.Num, Self.Rest)\n" +
+            "contract Lock\n    associate G{origin a} is Guard for uniq{a}/Self\n    associate Count{origin a} is Read and Owned\n    associate Look{origin a} is Read\n" +
+            "    func lock(self: uniq{origin a}/Self) -> Self.G{a}\n    func count(self: ref{origin a}/Self) -> Self.Count{a}\n    func look(self: ref{origin a}/Self) -> Self.Look{a}\n    func wipe(self: uniq/Self) -> ()\n" +
+            "func lent<M>(m: uniq{origin a}/M) -> M.G{a}\n    M is Lock\n    return m.lock()\n" +
+            $"func f<M>(m: uniq/M) -> i32\n    M is Lock\n    {use.Replace("|", "\n    ")}\n    m.wipe()\n    return {read}\npublic func main() => ()\n"));
+
     // SPEC 15.6.4: what the Contract of a clause supplies in several steps (`S.Nx.T is E`) relates S with E where a callable that the clause hands names S.Nx.T, in its signature or in its clauses; one that only states
     // the identity names nothing by it. `gives`: the member of the Contract; `runs`: that of the Type, whose W stands for both.
     [Theory]
@@ -1513,6 +1583,89 @@ public sealed partial class MirBorrowsTest
             $"func mid<Q>(q: Q, m: uniq{{origin a}}/Array<i32>, o: ref{{a}}/Array<i32>)|    Q is Give|    var v: ref{{a}}/Array<i32> = o|    let e: ref{{a}}/Array<i32> = m@follow@ref|" +
             $"    q.run<{types.Replace("Fn", "Fn{a}", StringComparison.Ordinal).Replace("@E", "ref{a}/Array<i32>", StringComparison.Ordinal)}>({given}v@uniq)|    m@follow = [1, 2, 3, 4]|    let n = v@follow[0]|public func main() => ()|").Replace('|', '\n')));
 
+    // SPEC 8.2.3, 15.6.4: an identity ties a requirement's own S to W, an argument of the Contract, also behind a raw layer, among other parts, in a Function Type, and in several steps, here by
+    // a projection of Z, which is W. What the call gives for S may then hold e. A K that no identity ties is the call's own choice, though it is given beside it.
+    [Theory]
+    [InlineData("W is raw/S", "W is raw/S")]
+    [InlineData("W is (i32, raw/S)", "W is (i32, raw/S)")]
+    [InlineData("W is (i32) -> raw/S", "W is (i32) -> raw/S")]
+    [InlineData("W is Src|    Z is W|    Z.(Src).Item is S", "W is Src|W.(Src).Item is S")]
+    public void AnIdentityTiesARequirementsOwnTypeParameterToTheContract(string tie, string clauses)
+    {
+        Assert.Equal("ComparisonLoanConflict_Kd m@follow = [1, 2, 3, 4]", Gives("S"));
+        Assert.Equal(string.Empty, Gives("K"));
+
+        string Gives(string result)
+            => Records(AsksARequirement($"func pick<S, K, Z>(self: ref/Self, e: E, k: K) -> {result}|    {tie}", string.Empty, clauses, "let r = x.pick<S, T, W>(e, t@move)", "let n = r@move"));
+    }
+
+    // SPEC 8.2.3, 15.6.4: S is a part of W wherever it stands, here in a clause alone or in the signature of a function alone: what the body makes of an S may hold e, by a callable that the clause
+    // hands or by the function that the caller gives. Where I is the call's own choice, so is S.
+    [Theory]
+    [InlineData("I is W", true)]
+    [InlineData("I is Src", false)]
+    public void APartOfTheContractLendsWhereverItStands(string tie, bool owed)
+    {
+        var (clauses, expected) = ($"    W is Src|    {tie}|    S is I.(Src).Item", owed ? "ComparisonLoanConflict_Kd m@follow = [1, 2, 3, 4]" : string.Empty);
+        Assert.Equal(expected, Asks($"func pick<I, S, K>(self: ref/Self, e: E) -> K|{clauses}|    W is Cv<S, K>", "W is Src|W is Cv<S, T>|W.(Src).Item is S", "let r = x.pick<W, S, T>(e)"));
+        Assert.Equal(expected, Asks($"func pick<I, S, K>(self: ref/Self, e: E, f: (S) -> K) -> K|{clauses}", "W is Src|S is (W.(Src).Item) -> T", "let r = x.pick<W, W.(Src).Item, T>(e, s@move)"));
+
+        static string Asks(string requirement, string clauses, string use) => Records(AsksARequirement(requirement, string.Empty, clauses, use, "let n = r@move"));
+    }
+
+    // SPEC 8.2.3, 8.3.2, 15.6.4: S is W's Item because the Contract of a clause says so, or one that it refines, a raw layer's target too; it stays so for whoever hands `mk` on, a requirement or a
+    // function. Where no Contract says it, S is the call's own choice.
+    [Theory]
+    [InlineData("V", "K2<S>", "S", "h.feed", true)]
+    [InlineData("V", "K3<S>", "ref{u}/i32", "h.feed", true)]
+    [InlineData("raw/V", "K2<S>", "S", "h.feed", true)]
+    [InlineData("V", "K0<S>", "S", "h.feed", false)]
+    [InlineData("V", "K2<S>", "ref{u}/i32", "pass", true)]
+    [InlineData("V", "K0<S>", "ref{u}/i32", "pass", false)]
+    public void WhatAClausesContractSuppliesIsHandedOn(string item, string tie, string result, string call, bool owed)
+    {
+        var feed = $"<X, W, S>(@Sx: ref/X, e: ref{{origin a}}/Array<i32>, q: ref{{origin u}}/i32) -> {result}\n        X is Give<ref{{a}}/Array<i32>, W>\n        W is {tie}\n        S is Sr<ref{{u}}/i32>\n";
+        Assert.Equal(owed ? "ComparisonLoanConflict_Kd m@follow = [1, 2]" : string.Empty, Records(
+            $"contract Src\n    associate Item\ncontract K0<V>: Src\ncontract K2<V>: Src\n    Self.(Src).Item is {item}\ncontract K3<V>: K2<V>\ncontract Sr<R>\n    func at(self: ref/Self) -> R\n" +
+            $"contract Give<E, W>\n    func mk<S>(self: ref/Self, e: E, q: ref{{origin u}}/i32) -> {result}\n        W is {tie}\n        S is Sr<ref{{u}}/i32>\n" +
+            $"contract Hands\n    func feed{feed.Replace("@S", "self: ref/Self, ", StringComparison.Ordinal)}func pass{feed.Replace("@S", string.Empty, StringComparison.Ordinal).Replace("        ", "    ", StringComparison.Ordinal)}    return x.mk<S>(e, q)\n" +
+            $"func mid<X, W, S, H>(h: H, x: X, m: uniq{{origin a}}/Array<i32>, q: ref{{origin b}}/i32) -> ()\n    X is Give<ref{{a}}/Array<i32>, W>\n    W is {tie}\n    S is Sr<ref{{b}}/i32>\n    H is Hands\n" +
+            $"    let r = {call}<X, W, S>(x@ref, m@follow@ref, q)\n    m@follow = [1, 2]\n    let n = r@move\npublic func main() => ()\n"));
+    }
+
+    // SPEC 15.6, 15.6.4, 3.5.2: of a value that is Copy a call is given a copy, so what the call leaves at the value's Type comes to the result and to what stands past an exclusive layer, and the
+    // caller's own value takes nothing. Of two parameters that a call gives one Type, each takes as the declared signature says of it.
+    [Theory]
+    [InlineData("func pick<K>(self: ref/Self, e: E, o: K) -> K|    W is raw/K", "W is raw/S|S is Copy", "let r = x.pick<S>(e, s)", "let n = s", false)]
+    [InlineData("func pick<K>(self: ref/Self, e: E, o: K) -> K|    W is raw/K", "W is raw/S|S is Copy", "let r = x.pick<S>(e, s)", "let n = r", true)]
+    [InlineData("func put(self: ref/Self, e: E, o: Option<W>)", "W is Copy", "x.put(e, w)", "let n = w", false)]
+    [InlineData("func put(self: ref/Self, e: E, o: uniq/Option<W>)", "W is Copy", "var v = w|x.put(e, v@uniq)", "let n = v", true)]
+    [InlineData("func put<K, V>(self: ref/Self, e: E, o: K, p: uniq/V)|    W is raw/K", "W is raw/S|S is Copy", "var v = s|x.put<S, S>(e, s, v@uniq)", "let n = v", false)]
+    [InlineData("func put<K, V>(self: ref/Self, e: E, o: K, p: uniq/K)|    W is raw/K", "W is raw/S|S is Copy", "var v = s|x.put<S, S>(e, s, v@uniq)", "let n = v", true)]
+    public void AnArgumentThatIsCopyTakesNothing(string requirement, string clauses, string use, string read, bool owed)
+        => Assert.Equal(owed ? "ComparisonLoanConflict_Kd m@follow = [1, 2, 3, 4]" : string.Empty, Records(AsksARequirement(requirement, string.Empty, clauses, use, read)));
+
+    // SPEC 15.6.4, 8.2.3: finds the handler of a key in a table that is made from a configuration, and runs it. A row holds its handler behind a raw layer, so the handler may borrow from the
+    // configuration, which changes only after its last use.
+    [Theory]
+    [InlineData("cfg@follow = []|        let n = got.run(3)", "ComparisonLoanConflict_Kd cfg@follow = []")]
+    [InlineData("let n = got.run(3)|        cfg@follow = []", "")]
+    public void AHandlerOfATableBorrowsFromWhatTheTableIsMadeOf(string use, string conflict)
+    {
+        var source = ("contract Run|    func run(self: ref/Self, x: i32) -> i32|struct Scale {origin a}|    Self is Run|    Self is Copy|    let by: ref{a}/i32|    public init(by: ref{a}/i32) => self.by = by|" +
+            "    public func run(self: ref/Self, x: i32) -> i32 => self.by@follow * x|contract Handlers<E>|    associate Row|    func find<H>(e: E, key: i32) -> H|        Self.(Handlers<E>).Row is (i32, raw/H)|" +
+            "struct Scales {origin a}|    Self is Handlers<ref{a}/i32>|    associate Handlers<ref{a}/i32>.Row is (i32, raw/Scale{a})|    public init() => ()|    public func find<H>(e: ref{a}/i32, key: i32) -> H|" +
+            "        H is Scale{a}|        return Scale.init(e)|contract Serve<Q>|    func serve(cfg: Q) -> ()|struct Server<T, H> {origin a}|    T is Handlers<ref{a}/i32>|    T.(Handlers<ref{a}/i32>).Row is (i32, raw/H)|" +
+            $"    H is Run and Copy|    Self is Serve<uniq{{a}}/Array<i32>>|    let n: Option<ref{{a}}/i32> = .None|    public init() => ()|    public func serve(cfg: uniq{{a}}/Array<i32>) -> ()|        let got: H = T.find<H>(cfg@follow[0]@ref, 1)|        {use}|" +
+            "        let next: Array<i32> = [55, 56, 57]|        require n == 21 and next[0] == 55 else => $abort(\"handler\")|func drive<S, Q>(cfg: Q) -> ()|    S is Serve<Q>|    S.serve(cfg@move)|" +
+            "func start(cfg: uniq{origin a}/Array<i32>) -> () => drive<Server<Scales{a}, Scale{a}>{a}, uniq{a}/Array<i32>>(cfg)|public func main()|    var cfg: Array<i32> = [7, 8, 9]|    start(cfg@uniq)|").Replace('|', '\n');
+        Assert.Equal(conflict, Records(source));
+        if (conflict.Length == 0)
+        {
+            ScalarEmissionTest.EmitFixture("RequirementHandlerTable", source, string.Empty);
+        }
+    }
+
     // SPEC 15.6.4, 6.4.1: a virtual function whose body the call does not see keeps what it is given in the arguments of its receiver's Type, with a clause of its own as without one: its
     // contract has no other to ask of itself. An Origin that each call chooses comes to none of them but by a clause.
     [Theory]
@@ -1559,6 +1712,29 @@ public sealed partial class MirBorrowsTest
             "contract Feed|    associate Item|    func drain<F>(self: uniq/Self, sink: uniq/F) -> bool|        F is Callable<uniq, (Item) -> ()>|contract Put<V>|    func put(self: uniq/Self, v: V)|contract Fam|    associate Place{origin o}|" +
             "contract Mk<F>|    F is Fam|    func make(self: uniq/Self, e: ref{origin u}/Array<i32>) -> F.(Fam).Place{u}|func eat<T>(t: T) => ()|" +
             $"func mid<X, F>(x: uniq/X, m: uniq{{origin a}}/Array<i32>, f: Option<F>) -> {result}|    F is Fam|    X is {contract}|    {body.Replace("|", "|    ", StringComparison.Ordinal)}|public func main() => ()|").Replace('|', '\n')));
+
+    // SPEC 15.2.3, 15.6.4: what an unresolved projection may store has an Origin of each argument that it names, those of its subject among them (`F.(Grp).Place{u}.(Has).It`): what a call lends at
+    // `u` is lent as long as a part of it is used, in the result, in a slot of the caller and in a Field, and nothing at another Origin is.
+    [Theory]
+    [InlineData("e: ref{origin u}/Array<i32>) -> @P", "let r = x.make(l@ref)", "eat(r@move)", true)]
+    [InlineData("e: uniq{origin u}/Array<i32>) -> @P", "let r = x.make(l@uniq)", "eat(r@move)", true)]
+    [InlineData("e: ref{origin u}/Array<i32>) -> (@P, i32)", "let r = x.make(l@ref)", "eat(r@move)", true)]
+    [InlineData("e: ref{origin u}/Array<i32>) -> @P.(In).It", "let r = x.make(l@ref)", "eat(r@move)", true)]
+    [InlineData("e: ref{origin u}/Array<i32>, to: uniq/Option<@P>) -> ()", "var r = x.none(k@ref)|x.make(l@ref, r@uniq)", "eat(r@move)", true)]
+    [InlineData("e: ref{origin u}/Array<i32>) -> @P", "let p = Page<F>.init(x.make(l@ref))", "eat(p@move)", true)]
+    [InlineData("e: ref{origin u}/Array<i32>, o: ref{origin w}/Array<i32>) -> @P", "let r = x.make(k@ref, l@ref)", "eat(r@move)", false)]
+    public void WhatAProjectionsSubjectNamesIsLentWithThePart(string make, string call, string use, bool owed)
+    {
+        Assert.Equal(owed ? "ComparisonLoanConflict_Kd l = [9]" : string.Empty, Lent($"l = [9]|{use}"));
+        Assert.Equal(string.Empty, Lent($"{use}|l = [9]"));
+
+        string Lent(string last)
+            => Records((
+                "contract In|    associate It|contract Has|    associate It is In|contract Grp|    associate Place{origin o} is Has|contract Mk<F>|    F is Grp|    func none(self: ref/Self, v: ref{origin u}/Array<i32>) -> Option<@P>|" +
+                $"    func make(self: ref/Self, {make}|struct Page<F> {{origin z}}|    F is Grp|    public let it: F.(Grp).Place{{z}}.(Has).It|    public init(it: F.(Grp).Place{{z}}.(Has).It) => self.it = it@move|" +
+                "func eat<T>(t: T) => ()|func mid<X, F>(x: X, f: Option<F>)|    F is Grp|    X is Mk<F>|    var l: Array<i32> = [1]|    let k: Array<i32> = [2]|" +
+                $"    {call.Replace("|", "|    ", StringComparison.Ordinal)}|    {last.Replace("|", "|    ", StringComparison.Ordinal)}|public func main() => ()|").Replace("@P", "F.(Grp).Place{u}.(Has).It", StringComparison.Ordinal).Replace('|', '\n'));
+    }
 
     // SPEC 8.2.3, 15.6.4: where an identity makes two parameters of a requirement's own one, the body has the one's value for the other's, each place for the same one.
     // Without an identity two parameters have nothing in common.
@@ -1930,15 +2106,14 @@ public sealed partial class MirBorrowsTest
             Assert.InRange(work, 1, 24 * n);
             if (by == "Mw")
             {
-                // Each of the 2 (n + 1) columns, five paths a reading, is read once to find the circle, and with each of them held in turn all are read once (PLAN G2676, G3021); two more
-                // are read outside it. Before any is held, each column is read once more for what it owes whatever the circle publishes (PLAN G3186); no row stands so, and none is read
-                // again. The one use in a body reads once more each path that the evidence rests on, for what it supplies (SPEC 15.8.2; PLAN G3151): two of each Vi,
-                // the 2n + 1 of S beside the use's own, and that to Mw.
-                Assert.Equal((20 * (n + 1) * (n + 1)) + (24 * (n + 1)) + 2, use);
+                // Each of the 2 (n + 1) columns, five paths a reading, is read five times (SPEC 8.3.3; DECISIONS Q89): to find the circle, for what it owes whichever ways hold, for all that it owes,
+                // again as each has grown, and for what implementations take; two more are read outside it. The one use in a body reads once more each path that the evidence rests on, for what
+                // it supplies (SPEC 15.8.2; PLAN G3151): two of each Vi, the 2n + 1 of S beside the use's own, and that to Mw.
+                Assert.Equal((54 * (n + 1)) + 2, use);
             }
             else
             {
-                Assert.InRange(use, 1, 20 * (n + 1) * (n + 1));
+                Assert.InRange(use, 1, 54 * (n + 1));
             }
 
             Assert.InRange(closes, 0, 48 * n);
@@ -2169,7 +2344,7 @@ public sealed partial class MirBorrowsTest
     [InlineData(Rack + "func pick<F>(k: ref{origin u}/(rc/Rack{origin a}), f: uniq/F) -> uniq{u}/ref{a}/i32\n    F is Callable<uniq, () -> Option<uniq{u}/ref{a}/i32>>\n    return unwrap(f())\n" + RackMain + "    let shared = Rack.init(one@ref)@rc\n    let r = pick(shared@ref, once@uniq)\n    r@follow = x@ref\n    _ = r@follow@follow\n")]
     [InlineData(Rack + RackFill + RackMain + "    fill(rack@ref, once@uniq, x@ref)\n    _ = place@follow\n")]
     [InlineData(Rack + RackFill + RackMain + "    fill(rack@ref, once@uniq, x@ref)\n    x = 9\n    _ = place@follow\n", "ComparisonLoanConflict_Kd x = 9")]
-    [InlineData(Rack + "func take<T, K>(slot: uniq/Option<uniq{origin u}/T>, k: ref{origin r}/K) -> Option<uniq{r}/T>\n    u outlives r\n    return Kimi.Intrinsics.exchange(slot, with: .None)\n" + RackMain + "    var held: Option<uniq/ref/i32> = once()\n    let r = unwrap(take(held@uniq, rack@ref))\n    r@follow = x@ref\n    _ = r@follow@follow\n")]
+    [InlineData(Rack + "func take<T, K>(slot: uniq/Option<uniq{origin u}/T>, k: ref{origin r}/K) -> Option<uniq{r}/T>\n    u outlives r\n    return slot@follow@exchange(.None)\n" + RackMain + "    var held: Option<uniq/ref/i32> = once()\n    let r = unwrap(take(held@uniq, rack@ref))\n    r@follow = x@ref\n    _ = r@follow@follow\n")]
     [InlineData("struct Walk {origin a}\n    let at: raw/ref{a}/i32\n    let loan: Loan<uniq{a}/i64>\nstruct Shelf {origin a}\n    let items: raw{own}/ref{a}/i32\nfunc step(walk: uniq{origin u}/Walk{origin a}, shelf: ref{u}/Shelf{a}) -> uniq{u}/ref{a}/i32 => $abort(\"no\")\npublic func main() => ()\n")]
     [InlineData("func lend<T>(t: ref/T) -> uniq{t}/T\n    unsafe => return (*(t@follow@raw))@uniq\npublic func main() => ()\n")]
     public void AnExclusiveBorrowGivenBesideASharedInputIsTheCallers(string source, string expected = "")
@@ -2185,7 +2360,7 @@ public sealed partial class MirBorrowsTest
         "func fill<F>(k: ref{origin u}/Rack{origin a}, f: uniq/F, w: ref{a}/i32)\n    F is Callable<uniq, () -> Option<uniq{u}/ref{a}/i32>>\n    let r = unwrap(ask(k, f))\n    r@follow = w\n";
 
     private const string RackMain = "public func main()\n    let one: i32 = 1\n    var x: i32 = 7\n    let rack = Rack.init(one@ref)\n    var place = one@ref\n    var spot: Option<uniq/ref/i32> = .Some(place@uniq)\n" +
-        "    var once = func [var spot@move] () => Kimi.Intrinsics.exchange(spot@uniq, with: .None)\n";
+        "    var once = func [var spot@move] () => spot@exchange(.None)\n";
 
     // The lent-place family's declarations: Hr's borrow forms no ref/i32 in a body; At lends *s as a ref/G place (Ao in an Option, Ou through
     // an output), Mk as what a P hides, through which Pu writes.

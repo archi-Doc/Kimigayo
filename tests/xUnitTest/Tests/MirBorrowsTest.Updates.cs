@@ -227,53 +227,53 @@ public sealed partial class MirBorrowsTest
     public void AWholeValueUpdateActivatesItsTargets()
         => Assert.Equal(
             [
-                "w5i: Kimi.Intrinsics.swap(a[0]@uniq, a[0]@uniq) CallReservationConflict_Kd",
-                "w5a: Kimi.Intrinsics.swap(values[0]@uniq, values[1]@uniq) CallReservationConflict_Kd",
-                "w6x: Kimi.Intrinsics.exchange(p@uniq, with: 2) CallActivationConflict_Kd", "w7v: a = 5", "w7i: a = 5", "w7j: b = 5",
+                "w5i: a[0]@swap(a[0]@uniq) CallReservationConflict_Kd",
+                "w5a: values[0]@swap(values[1]@uniq) CallReservationConflict_Kd",
+                "w6x: p@exchange(2) CallActivationConflict_Kd", "w7v: a = 5", "w7i: a = 5", "w7j: b = 5",
                 "w8r: slot = other@ref",
-                "w9i: Kimi.Intrinsics.exchange(fs[0].a@uniq, with: 3) CallActivationConflict_Kd",
-                "w11i: Kimi.Intrinsics.exchange(p.a@uniq, with: 3) CallActivationConflict_Kd",
-                "w12i: Kimi.Intrinsics.exchange(p, with: 3) CallActivationConflict_Kd", "w13i: bumpN(x@uniq) CallReservationConflict_Kd",
+                "w9i: fs[0].a@exchange(3) CallActivationConflict_Kd",
+                "w11i: p.a@exchange(3) CallActivationConflict_Kd",
+                "w12i: p@follow@exchange(3) CallActivationConflict_Kd", "w13i: bumpN(x@uniq) CallReservationConflict_Kd",
             ],
             Problems(UpdateShapes + """
                 func w5v()
                     var a: [2 of i32] = [1, 2]
-                    Kimi.Intrinsics.swap(a[0]@uniq, a[1]@uniq)
+                    a[0]@swap(a[1]@uniq)
                 func w5i()
                     var a: [2 of i32] = [1, 2]
-                    Kimi.Intrinsics.swap(a[0]@uniq, a[0]@uniq)
+                    a[0]@swap(a[0]@uniq)
                 func w5a()
                     var values: Array<i32> = [1, 2]
-                    Kimi.Intrinsics.swap(values[0]@uniq, values[1]@uniq)
+                    values[0]@swap(values[1]@uniq)
                 func w6v()
                     var p: i32 = 1
                     let r = p@ref
                     inspect(r)
-                    _ = Kimi.Intrinsics.exchange(p@uniq, with: 2)
+                    _ = p@exchange(2)
                 func w6x()
                     var p: i32 = 1
                     let r = p@ref
-                    let old = Kimi.Intrinsics.exchange(p@uniq, with: 2)
+                    let old = p@exchange(2)
                     inspect(r)
                 func w7v()
                     var a = 1
                     var b = 2
                     var slot: ref/i32 = a@ref
-                    let old = Kimi.Intrinsics.exchange(slot@uniq, with: b@ref)
+                    let old = slot@exchange(b@ref)
                     a = 5
                     inspect(slot)
                 func w7i()
                     var a = 1
                     var b = 2
                     var slot: ref/i32 = a@ref
-                    let old = Kimi.Intrinsics.exchange(slot@uniq, with: b@ref)
+                    let old = slot@exchange(b@ref)
                     a = 5
                     inspect(old)
                 func w7j()
                     var a = 1
                     var b = 2
                     var slot: ref/i32 = a@ref
-                    let old = Kimi.Intrinsics.exchange(slot@uniq, with: b@ref)
+                    let old = slot@exchange(b@ref)
                     b = 5
                     inspect(slot)
                 func w8r()
@@ -286,32 +286,32 @@ public sealed partial class MirBorrowsTest
                 func w9v()
                     var fs: [2 of Pair] = [Pair.init(), Pair.init()]
                     let r = fs[0].a@ref
-                    _ = Kimi.Intrinsics.exchange(fs[0].b@uniq, with: 3)
+                    _ = fs[0].b@exchange(3)
                     inspect(r)
                 func w9i()
                     var fs: [2 of Pair] = [Pair.init(), Pair.init()]
                     let r = fs[0].a@ref
-                    _ = Kimi.Intrinsics.exchange(fs[0].a@uniq, with: 3)
+                    _ = fs[0].a@exchange(3)
                     inspect(r)
                 func w11v<s/T>(value: s/T, p: s/Pair)
                     s is uniq
                     let r = p@follow.a@ref
-                    _ = Kimi.Intrinsics.exchange(p.b@uniq, with: 3)
+                    _ = p.b@exchange(3)
                     inspect(r)
                 func w11i<s/T>(value: s/T, p: s/Pair)
                     s is uniq
                     let r = p@follow.a@ref
-                    _ = Kimi.Intrinsics.exchange(p.a@uniq, with: 3)
+                    _ = p.a@exchange(3)
                     inspect(r)
                 func w12v(p: uniq/i32)
-                    _ = Kimi.Intrinsics.exchange(p, with: 3)
-                    let old = Kimi.Intrinsics.exchange(p, with: 4)
+                    _ = p@follow@exchange(3)
+                    let old = p@follow@exchange(4)
                 func w12i(p: uniq/i32)
                     let q = p@follow@ref
-                    _ = Kimi.Intrinsics.exchange(p, with: 3)
+                    _ = p@follow@exchange(3)
                     inspect(q)
                 func w13i()
                     var x = 1
-                    _ = Kimi.Intrinsics.exchange(x@uniq, with: bumpN(x@uniq))
+                    _ = x@exchange(bumpN(x@uniq))
                 """));
 }

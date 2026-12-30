@@ -9,14 +9,14 @@ namespace XunitTest;
 public sealed class VirtualPlanReuseTest
 {
     [Theory]
-    [InlineData(1, 1, 0, "obj", false)]
-    [InlineData(8, 1, 0, "obj", false)]
-    [InlineData(4, 8, 0, "rc", true)]
-    [InlineData(4, 32, 0, "arc", false)]
-    [InlineData(2, 1, 32, "obj", false)]
-    [InlineData(2, 1, 128, "obj", false)]
-    public void ScalingWorkloadsExecuteTheSameSelectedContracts(int depth, int slots, int aliases, string mode, bool factory)
-        => ScalarEmissionTest.EmitFixture($"VirtualPlanD{depth}S{slots}A{aliases}{mode}{factory}", VerificationWorkloads.VirtualPlans(depth, slots, aliases, mode, factory), string.Empty);
+    [InlineData(1, 1, 0, "obj")]
+    [InlineData(8, 1, 0, "obj")]
+    [InlineData(4, 8, 0, "rc")]
+    [InlineData(4, 32, 0, "arc")]
+    [InlineData(2, 1, 32, "obj")]
+    [InlineData(2, 1, 128, "obj")]
+    public void ScalingWorkloadsExecuteTheSameSelectedContracts(int depth, int slots, int aliases, string mode)
+        => ScalarEmissionTest.EmitFixture($"VirtualPlanD{depth}S{slots}A{aliases}{mode}", VerificationWorkloads.VirtualPlans(depth, slots, aliases, mode), string.Empty);
 
     [Theory]
     [InlineData(8, 1, 0)]

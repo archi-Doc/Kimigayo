@@ -37,8 +37,11 @@ public sealed class TypeSemanticsKoto : TypeKoto
     /// <see cref="GenericsKoto"/>; SPEC 13.5.4, F.9.4), or null.</summary>
     public string? ConversionOperation => this.isConversionOperation ? this.nameOrSemanticsParameter : null;
 
+    /// <summary>Gets the word after <c>@</c> that is an operation by itself (SPEC 13.5.1), or null.</summary>
+    internal string? BareOperation => this.Type is null && AtWords.KindOf(this.Identifier) is not (AtWordKind.None or AtWordKind.TypeArguments) ? this.Identifier : null;
+
     internal string? HoverOperation => this.ConversionOperation ?? (this.Type is null
-        ? this.Identifier is "ref" or "uniq" or "obj" or "rc" or "arc" or "objref" or "objuniq" or "move" or "copy" or "follow" or "raw" ? this.Identifier : null
+        ? this.BareOperation is { } word and not Constants.OwnerKeyword ? word : null
         : !this.isTransparentWrapper && this.SemanticsKind is not (SemanticsKind.Owner or SemanticsKind.Parameter) ? this.SemanticsKind.ToText() : null);
 
     private bool isConversionOperation;

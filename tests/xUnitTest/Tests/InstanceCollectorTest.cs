@@ -328,8 +328,8 @@ public sealed partial class InstanceCollectorTest
                 { "outer", Bad + "func inner<T>() => ()\nfunc outer<T>() => inner<T>()\nfunc g() => outer<Bad>()\n", "UnresolvedBinding_Kd", string.Empty },
                 { "toString", "struct Bad\n" + Format + "    public var m: Missing\nfunc g(b: ref/Bad) -> string => Text.toString(b)\n", "UnresolvedBinding_Kd", string.Empty },
                 { "write", "struct Bad\n" + Format + "    public var m: Missing\nfunc g(w: uniq/Utf8Writer, b: ref/Bad) -> Result<(), BufferFull> => w.write(b)\n", "UnresolvedBinding_Kd", string.Empty },
-                { "exchange", Bad + "func g(slot: uniq/Option<Bad>) => _ = Kimi.Intrinsics.exchange(slot, with: .None)\n", "UnresolvedBinding_Kd", string.Empty },
-                { "exchangeGeneric", Bad + "func put<T>(slot: uniq/Option<T>) => _ = Kimi.Intrinsics.exchange(slot, with: .None)\nfunc g(slot: uniq/Option<Bad>) => put(slot)\n", "UnresolvedBinding_Kd", string.Empty },
+                { "exchange", Bad + "func g(slot: uniq/Option<Bad>) => _ = slot@follow@exchange(.None)\n", "UnresolvedBinding_Kd", string.Empty },
+                { "exchangeGeneric", Bad + "func put<T>(slot: uniq/Option<T>) => _ = slot@follow@exchange(.None)\nfunc g(slot: uniq/Option<Bad>) => put(slot)\n", "UnresolvedBinding_Kd", string.Empty },
                 { "row", Bad + "struct Sx\n    public var x: Array<Bad>\nfunc g(s: uniq/Sx) => s.x.reserve(1)\n", "UnresolvedBinding_Kd", string.Empty },
                 { "noType", NoType + "func g(b: HA<A>) => ()\n", "InvalidAssociatedType_Kd", string.Empty },
                 { "closedPrimitive", HasItem + "func g(h: HA<i32>) => ()\n", "UnsatisfiedConstraint_Kd", string.Empty },
@@ -875,7 +875,7 @@ public sealed partial class InstanceCollectorTest
     // moved into the object, so its Drop destroys nothing and asks none, PLAN G641), one record at the first request. The cap is the
     // requested Type's: a handle past it is refused though an earlier handle admitted the release key its glue shares (U11).
     [Theory]
-    [InlineData("requested", "GenerationResourceLimit_Kd Kimi.Intrinsics.makeObj(Expanding<Marker<T>>.init())")]
+    [InlineData("requested", "GenerationResourceLimit_Kd Expanding<Marker<T>>.init()@obj")]
     [InlineData("mutual", "GenerationResourceLimit_Kd f(value@move, n)")]
     [InlineData("handle", "GenerationResourceLimit_Kd let c = Chain<i32>.init()")]
     [InlineData("cycle", "GenerationResourceLimit_Kd let v: Option<obj/C1<i32>> = .None")]
@@ -887,7 +887,7 @@ public sealed partial class InstanceCollectorTest
     {
         var c = MirBuildTest.Compile(shape switch
         {
-            "requested" => "struct Marker<T>\nstruct Expanding<T>\n    drop\n        let next = Kimi.Intrinsics.makeObj(Expanding<Marker<T>>.init())\n" +
+            "requested" => "struct Marker<T>\nstruct Expanding<T>\n    drop\n        let next = Expanding<Marker<T>>.init()@obj\n" +
                 "let root = Expanding<i32>.init()\n",
             "mutual" =>"func f<T>(value: T, n: i32) -> i32\n    require n > 0 else => return 0\n    return g<Option<T>>(.Some(value@move), n - 1)\n" +
                 "func g<T>(value: T, n: i32) -> i32 => h(value@move, n)\nfunc h<T>(value: T, n: i32) -> i32 => f(value@move, n)\n" +
@@ -1492,8 +1492,8 @@ public sealed partial class InstanceCollectorTest
         var (program, set) = Collect("struct Res\n    public let id: i32\n    public init(id: i32) => self.id = id\n    drop => ()\n" +
             "func put<T>(target: uniq/T, value: T)\n    let place = target@follow@raw\n    unsafe\n        _ = (*place)@move\n        Raw.initialize(place, value@move)\n" +
             "func r(t: uniq/Res, v: Res) => put(t, v@move)\nfunc n(t: uniq/i32) => put(t, 2)\n" +
-            "func e(t: uniq/Res, v: Res) -> Res => Kimi.Intrinsics.exchange(t, with: v@move)\n" +
-            "func s(a: uniq/Res, b: uniq/Res) => Kimi.Intrinsics.swap(a, b)\n" +
+            "func e(t: uniq/Res, v: Res) -> Res => t@follow@exchange(v@move)\n" +
+            "func s(a: uniq/Res, b: uniq/Res) => a@follow@swap(b)\n" +
             "func v(t: uniq/Res, w: Res)\n    let f = put<Res>\n    f(t, w@move)\n" +
             "func a() -> (uniq/Res, Res) -> () => put\n");
         Assert.Empty(program.Records(MirRecordClass.Collection));
@@ -1588,7 +1588,7 @@ public sealed partial class InstanceCollectorTest
             Targets(program, set, "Fn top").Where(static x => x.StartsWith("Object", StringComparison.Ordinal)));
         Assert.DoesNotContain(set.Items.ToArray(), x => Label(program, x) is var label && (label.Contains("Huge", StringComparison.Ordinal) ||
             label.Contains("Leaf<i32>", StringComparison.Ordinal)));
-        (program, set) = Collect(Huge + "func f(x: ref/(rc/Huge)) -> rc/Huge => Kimi.Intrinsics.clone(x)\n");
+        (program, set) = Collect(Huge + "func f(x: ref/(rc/Huge)) -> rc/Huge => x@clone\n");
         Assert.Empty(program.Records(MirRecordClass.Collection));
         Assert.Empty(Targets(program, set, "Fn f"));
     }
@@ -1599,7 +1599,7 @@ public sealed partial class InstanceCollectorTest
     public void ABodylessFunctionsItemIsWhatItsCallRuns()
     {
         var (program, set) = Collect("struct P\n    public var v: i32\n    public init(v: i32) => self.v = v\n" +
-            "func f() -> rc/P\n    let make = Kimi.Intrinsics.makeRc<P>\n    return make(P.init(1))\nfunc g() -> rc/P => Kimi.Intrinsics.makeRc(P.init(2))\n");
+            "func f() -> rc/P\n    let make = Kimi.Intrinsics.makeRc<P>\n    return make(P.init(1))\nfunc g() -> rc/P => P.init(2)@rc\n");
         Assert.Empty(program.Records(MirRecordClass.Collection));
         var descriptor = Assert.Single(Targets(program, set, "Fn g"), static x => x.StartsWith("Object", StringComparison.Ordinal));
         Assert.Equal([descriptor, descriptor], Targets(program, set, "Fn f").Where(static x => x.StartsWith("Object", StringComparison.Ordinal)));
@@ -1829,7 +1829,7 @@ public sealed partial class InstanceCollectorTest
     // K 4.5 row 3, S2-S4 X14: a standard property witness's operations are items keyed by the Field, the erased Self and the operation, whose
     // requirement signatures agree with the key's; a set drops the Field's old value, so its item targets the Field Type's glue. The key's
     // signature (StorageSignature, the one statement the agreement and the shim's function read) is the requirement's in the instance:
-    // `set(self: uniq/Self, value: Array<i32>) -> ()` and `get(self: ref/Self) -> ref/Array<i32>` (SPEC 11.3.1) on Bag.
+    // `set(self: uniq/Self, value: Array<i32>)`, which gives Unit, and `get(self: ref/Self)`, which gives `ref/Array<i32>` (SPEC 11.3, 11.3.1), on Bag.
     [Fact]
     public void AStandardPropertyWitnessIsItsFieldsShim()
     {
@@ -2140,7 +2140,7 @@ public sealed partial class InstanceCollectorTest
             "struct Leaf\n    public var name: string\n    public init(name: string) => self.name = name@move\n" +
             "func use(text: string) -> ()\n    let t = Triple.init()\n    let s = Shape.Pair(\"a\", [1])\n    let r = Res.init()\n" +
             "    let h = Holder<(string, Holder<string>)>.init((\"a\", Holder<string>.init(\"b\")))\n    let f: [2 of string] = [\"x\", \"y\"]\n" +
-            "    let d: Dictionary<string, Array<i32>> = [:]\n    let o = Kimi.Intrinsics.makeRc(Leaf.init(\"o\"))\n" +
+            "    let d: Dictionary<string, Array<i32>> = [:]\n    let o = Leaf.init(\"o\")@rc\n" +
             "    let e = func [text@move] () -> i32 => 1\n    return\n");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         var set = new InstanceCollector(c.Types, c.Layout).Run(c.BuildMir(), 1);
@@ -2274,8 +2274,8 @@ public sealed partial class InstanceCollectorTest
     {
         var (program, set) = Collect("struct Leaf\n    public var name: string\n    public init(name: string) => self.name = name@move\nopen struct Node\n" +
             "    public var name: string\n    public init(name: string) => self.name = name@move\nfunc use() -> ()\n" +
-            "    let a = Kimi.Intrinsics.makeRc(Leaf.init(\"a\"))\n    let b = Kimi.Intrinsics.makeArc(Leaf.init(\"b\"))\n" +
-            "    let c = Kimi.Intrinsics.makeRc(Node.init(\"c\"))\n    return\n");
+            "    let a = Leaf.init(\"a\")@rc\n    let b = Leaf.init(\"b\")@arc\n" +
+            "    let c = Node.init(\"c\")@rc\n    return\n");
         Assert.Equal(["DropGlue Leaf"], Targets(program, set, "DropGlue rc/Leaf"));
         Assert.Equal(["DropGlue Leaf"], Targets(program, set, "DropGlue arc/Leaf"));
         Assert.Empty(Targets(program, set, "DropGlue rc/Node"));
@@ -2291,9 +2291,9 @@ public sealed partial class InstanceCollectorTest
             "    public var a: i64\n    public init(a: i64) => self.a = a\nstruct Leaf\n    public var name: string\n" +
             "    public init(name: string) => self.name = name@move\nopen struct Node\n    public var a: i32\n    public init(a: i32) => self.a = a\n" +
             "open struct Twig\n    public var name: string\n    public init(name: string) => self.name = name@move\nfunc use() -> ()\n" +
-            "    let a = Kimi.Intrinsics.makeRc(Small.init(1))\n    let b = Kimi.Intrinsics.makeRc(Large.init(2))\n" +
-            "    let c = Kimi.Intrinsics.makeArc(Small.init(3))\n    let d = Kimi.Intrinsics.makeRc(Leaf.init(\"d\"))\n" +
-            "    let e = Kimi.Intrinsics.makeRc(Node.init(4))\n    let f = Kimi.Intrinsics.makeRc(Twig.init(\"f\"))\n    return\n");
+            "    let a = Small.init(1)@rc\n    let b = Large.init(2)@rc\n" +
+            "    let c = Small.init(3)@arc\n    let d = Leaf.init(\"d\")@rc\n" +
+            "    let e = Node.init(4)@rc\n    let f = Twig.init(\"f\")@rc\n    return\n");
         var handles = set.Items.ToArray().Where(static x => x.Key.Kind == MonoKind.DropGlue && x.RepresentativeType!.HandleMode is not null);
         // Requested last local first; a shared item's label names its first requester: rc/Twig for rc/Node, rc/Large for rc/Small.
         Assert.Equal(

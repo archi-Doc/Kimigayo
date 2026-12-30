@@ -102,7 +102,7 @@ public sealed partial class Binding
     // The uses whose paths leave different conditions by what the regions of the body decide (AddEvidenceRows), and those that owe a Callable of one of several ways (AddWays): what each owes is judged once they are known (JudgeOpenUses).
     private readonly List<(BoundType? Formed, BoundConstraint? Constraint, EvidenceUse At, List<OriginRelation> Owed)> undecidedUses = new();
 
-    // SPEC 8.6.2, 8.9.2 (PLAN G3127): the inherited paths that a verification which knows the pass's columns refuses: no way in them (StandsAtItsType).
+    // SPEC 8.6.2, 8.9.2 (PLAN G3127): the inherited paths that their verification does not prove once all that they rest on stands (PublishColumns): no way from then on (StandsAtItsType).
     private readonly HashSet<BoundConformancePath> refusedWays = [];
 
     // The uses that rest on more conditions than Supply reads (SupplyLimit, SupplyHeight), or on one of several references that only the Final check tells apart (AddEvidenceRows): each a limit (JudgeOpenUses).
@@ -159,11 +159,8 @@ public sealed partial class Binding
     // SPEC 8.3.3, 15.3.5: the columns that do not stand yet: none but while PublishColumns runs.
     private HashSet<EvidenceRest> evidenceForming = [];
 
-    // SPEC 8.3.3: of those, the path whose verification is held pending while its circle is read, and each that has no way left without it: no evidence.
-    private HashSet<EvidenceRest> evidenceHeld = [];
-
-    // SPEC 8.3.3: how many rows each column of that circle has before it is held or grows by itself (PublishColumns): those alone does a Type of it give (Standing).
-    // Empty before: then the circle grows by what is owed in every case, so ways that wait give what each gives (AddEvidenceRows), inputs that wait leave nothing (PartRows), and no implementation is read (Read).
+    // SPEC 8.3.3: how many rows each column of the circle being read owes whichever ways hold (PublishColumns): those alone does a Type of it give (Standing).
+    // Empty until they are known: of ways that wait a column then owes what each gives (Owed), and of what an input that waits may give nothing (PartRows).
     private Dictionary<EvidenceRest, int> evidenceStood = [];
 
     // Whether some path of the pass publishes a condition, or leads to a callable (PublishLeading), by which its use supplies; null until the pass
@@ -391,7 +388,7 @@ public sealed partial class Binding
     {
         internal bool ByEach => this.Given && !this.Available;
 
-        // What the reader takes as given, so of several ways what each gives, and in a circle what stands without it (Standing).
+        // What the reader takes as given, so of several ways what each gives, and of a circle what it owes whichever hold (Standing).
         internal bool Assumed => this.ByEach || (this.Given && this.Verified == default);
     }
 
@@ -811,6 +808,17 @@ public sealed partial class Binding
     // are its specification's (ProvePlaced; SPEC 8.5.4). Last, each named signature's (StateEvidence), which no other declaration reads.
     private void PublishEvidence()
     {
+        // SPEC 8.6.1, 8.6.3: a path that its first verification leaves open may rest on what its own column gives (AwaitsConditions). It is evidence while the columns are read: a declared one is
+        // required once they stand, an heir is judged by its own (Unproven).
+        for (var i = 0; i < this.impls.InPass.Paths.Count; i++)
+        {
+            var path = this.impls.InPass.Paths[i];
+            if (path.InProgram && this.VerifyAtItsUse(path) == ConstraintProof.Unknown)
+            {
+                path.IsVerified = true;
+            }
+        }
+
         foreach (var node in this.nodes)
         {
             if (node is not null && HirTables.TypeOf(node) is { } type && FormationOwner(node) is (var owner, false) && this.DeclarationTypeRoot(node))
@@ -827,7 +835,7 @@ public sealed partial class Binding
         try
         {
             this.PublishColumns([.. this.evidenceParts]);
-            _ = this.StateSignatures();
+            _ = this.StateSignatures(this.nodes);
             this.StateProjections(null);
         }
         finally
@@ -847,9 +855,8 @@ public sealed partial class Binding
     }
 
     // SPEC 8.3.3, 8.6.1, 15.3.5 (PLAN G3021): a column (EvidenceRest) stands when all on which its parts rest stand; until then a path that rests on it
-    // frees nothing (AddEvidenceRows). When no more do, the smallest set that wait only for each other is a circle: it grows by what each column owes whatever
-    // the circle publishes in the end, and its paths stand, each as read with its own verification held pending (ReadHeld); a circle of formations alone, which are no verification, grows from the rows that it has until nothing changes. No order
-    // of the declarations decides.
+    // frees nothing (Owed). When no more do, the smallest set that wait only for each other is a circle: it grows from the rows that it has until nothing changes, and stands with what its inherited paths
+    // fail by (Unproven). No order of the declarations decides.
     private void PublishColumns(List<(BoundConformancePath? Path, Koto Owner, Koto Use, BoundType Part, BoundConstraint? Proven, BoundType? Inputs, OriginRelation? Relation)> evidence)
     {
         // A path's bound reference, as written and as formed, and its Contract's clauses ask one atom, whose walk may be as long as the program's
@@ -858,15 +865,14 @@ public sealed partial class Binding
             .ToDictionary(static x => x.Key, static x => x.Select(static y => y.ToList()).ToList());
         foreach (var path in this.impls.InPass.Paths)
         {
-            if (path.Contract.Contract!.Ancestors.Count != 0)
+            if (path.Contract.Contract!.Ancestors.Count != 0 || path.InheritedFrom is not null)
             {
-                parts.TryAdd(new(path), []); // It rests on others, whether it has a part of its own or none (ParentPaths).
+                parts.TryAdd(new(path), []); // It rests on others, whether it has a part of its own or none (ParentPaths; an inherited one on its sources).
             }
         }
 
         Dictionary<EvidenceRest, HashSet<EvidenceRest>> awaits = [];
-        HashSet<EvidenceRest> grown = []; // Those that grow together.
-        var written = parts.Keys.ToDictionary(static x => x, x => Column(x).Count); // The rows that a path has already, by the Types it writes.
+        var (grown, taking) = (new HashSet<EvidenceRest>(), true); // Those that grow together, and whether what their implementations take is read.
         this.evidenceForming = [.. parts.Keys];
         Settle(parts.Keys.OrderBy(static x => x.Path?.Contract.Contract!.Ancestors.Count ?? int.MaxValue).Where(Read).ToHashSet()); // Parents first, so that a chain of Contracts is read once.
         while (this.evidenceForming.Count != 0)
@@ -877,97 +883,70 @@ public sealed partial class Binding
                 circle = smaller;
             }
 
-            var paths = circle.Where(static x => x.Path is not null).ToHashSet();
-            if (paths.Count != 0)
-            {
-                Grow(circle);
-            }
-
-            this.evidenceStood = circle.ToDictionary(static x => x, x => Column(x).Count);
-            var read = paths.Select(x => ReadHeld(x, circle)).ToList();
-            var stand = paths.Count != 0 ? paths : Grow(circle);
+            // SPEC 8.3.3: the least sets of the circle: its rows only grow, since a way that leads back frees nothing (Owed). First what it owes whichever ways hold, last what its implementations take.
+            var stood = Counts(circle);
+            Grow(circle, false);
+            this.evidenceStood = Counts(circle);
+            Grow(circle, false);
+            Grow(circle, true);
             this.evidenceStood = [];
-            if (circle.Any(x => !awaits[x].IsSubsetOf(circle)))
+            var closed = circle.All(x => awaits[x].IsSubsetOf(circle)); // Else a column outside it, asked only by what the circle gave, stands first, or with it.
+            var unproven = closed ? this.Unproven(circle) : [];
+            var failed = unproven.Where(static x => x.Value != ConstraintProof.Unknown).Count(x => this.refusedWays.Add(x.Key)) != 0;
+            if (closed && !failed)
             {
-                continue; // It is no circle yet: a column outside it, asked only by what the circle gave or held, stands first, or with it.
+                this.refusedWays.UnionWith(unproven.Keys);
+                this.evidenceForming.ExceptWith(circle);
+                Settle(circle);
+                continue;
             }
 
-            foreach (var (path, own, placed) in read)
-            {
-                path.OriginConditions.AddRange(own);
-                path.PlacedConditions = placed;
-            }
-
-            this.evidenceForming.ExceptWith(stand);
-            Settle(stand);
-        }
-
-        if (this.RefusesWay())
-        {
-            Restore(written);
-            this.PublishColumns(evidence);
-        }
-
-        // SPEC 8.3.3, 8.9.2: what `held` of `circle` owes where its verification is held pending: another column that has no way left is held too
-        // (evidenceHeld), one that waits for nothing stands, and frees where it owes nothing. The rest grow together: a circle of its own frees nothing, and
-        // takes nothing away that rests on what is held (AddEvidenceRows). Every column is left as it was; what one waited for
-        // outside the circle, which is never read as if it stood, is kept.
-        (BoundConformancePath Path, List<OriginRelation> Own, List<(Koto At, OriginRelation Row)>? Placed) ReadHeld(EvidenceRest held, HashSet<EvidenceRest> circle)
-        {
-            var (forming, first) = (this.evidenceForming, awaits);
-            (this.evidenceForming, this.evidenceHeld, awaits) = ([.. forming], [held], new(first));
-            Settle([held]);
-            Grow(circle.Where(this.evidenceForming.Contains).ToHashSet());
-            List<OriginRelation> own = [.. Column(held).Skip(this.evidenceStood[held])];
-            Restore(this.evidenceStood);
-            foreach (var column in circle)
-            {
-                first[column].UnionWith(awaits[column].Except(circle));
-            }
-
-            (this.evidenceForming, this.evidenceHeld, awaits) = (forming, [], first);
-            return (held.Path!, own, held.Path!.PlacedConditions);
-        }
-
-        void Restore(Dictionary<EvidenceRest, int> counts)
-        {
-            foreach (var (column, count) in counts)
+            foreach (var (column, count) in stood)
             {
                 Column(column).RemoveRange(count, Column(column).Count - count);
             }
+
+            if (failed)
+            {
+                Reopen(unproven); // An heir that fails by what it owes in any case is no way, so the circle is read again without it.
+                Settle(circle.Where(Read).ToHashSet());
+            }
         }
 
-        HashSet<EvidenceRest> Grow(HashSet<EvidenceRest> columns)
+        void Grow(HashSet<EvidenceRest> columns, bool all)
         {
-            grown = columns;
+            (grown, taking) = (columns, all);
             Settle(columns.Where(Read).ToHashSet());
-            grown = [];
-            return columns;
+            (grown, taking) = ([], true);
         }
 
-        // Reads what waits for one of `settled`, those that stand, are held or grew, until no more is.
+        // Reads what waits for one of `settled`, those that stand or grew, until no more is.
         void Settle(HashSet<EvidenceRest> settled)
         {
             while (settled.Count != 0)
             {
-                settled = this.evidenceForming.Where(x => (grown.Count == 0 ? !this.evidenceHeld.Contains(x) && (this.evidenceStood.Count == 0 || this.evidenceStood.ContainsKey(x)) : grown.Contains(x)) && settled.Overlaps(awaits[x]) && Read(x)).ToHashSet();
+                settled = this.evidenceForming.Where(x => (grown.Count == 0 || grown.Contains(x)) && settled.Overlaps(awaits[x]) && Read(x)).ToHashSet();
             }
         }
 
-        // Publishes what `column` owes at each use that rests on none that does not stand, and where it grows at every use, but until its circle
-        // is held not what its implementations take. Whether it now stands or is held, or grew. While a path is held, one of whose rows another place has yet to prove waits for itself: its verification may fail there.
+        // Publishes what `column` owes at each use that rests on none that does not stand, and where it grows at every use, what its implementations take once the rest has grown. Whether it now stands, or grew.
         bool Read(EvidenceRest column)
         {
-            var certain = grown.Contains(column) && this.evidenceStood.Count == 0;
-            var (rests, grew) = (certain ? awaits[column] : (awaits[column] = []), false);
+            var (grows, grew) = (grown.Contains(column), false);
+            var rests = awaits[column] = grows ? awaits[column] : [];
             List<(Koto At, OriginRelation Row)> placed = [];
             column.Path?.PlacedConditions = placed;
             foreach (var parent in column.Path is { } child ? this.ParentPaths(child) : [])
             {
                 // Its rows are over the same Type and stand at the same clause, so they are read as they are.
                 var stands = !this.evidenceForming.Contains(new(parent));
-                grew |= (stands || grown.Contains(column)) && this.PublishRows(column.Path, parent.Type.Declaration!, new(parent.Scope, parent.Use), parent.OriginConditions);
+                grew |= (stands || grows) && this.PublishRows(column.Path, parent.Type.Declaration!, new(parent.Scope, parent.Use), parent.OriginConditions);
                 rests.UnionWith(stands ? [] : [new(parent)]);
+            }
+
+            for (var i = 0; column.Path is { } heir && i < heir.InheritedSourceCount; i++)
+            {
+                rests.UnionWith(this.evidenceForming.Contains(new(heir.InheritedSource(i))) ? [new(heir.InheritedSource(i))] : []); // SPEC 8.6.2: it holds only where its source does.
             }
 
             List<OriginRelation> taken = []; // By its implementations: published last, once the column stands or grows, so that no requirement sees another's.
@@ -977,17 +956,36 @@ public sealed partial class Binding
                 this.evidenceAwaits = [];
                 var at = this.PartUse(path, use, inputs);
                 var takes = at.Comparison.Requirement.Binder is not null;
-                var own = takes && certain ? [] : this.PartRows(at, read, placed);
+                var own = takes && !taking ? [] : this.PartRows(at, read, placed);
                 taken.AddRange(takes ? own : []);
-                grew |= !takes && (this.evidenceAwaits.Count == 0 || grown.Contains(column)) && this.PublishRows(path, owner, at, own);
+                grew |= !takes && (this.evidenceAwaits.Count == 0 || grows) && this.PublishRows(path, owner, at, own);
                 rests.UnionWith(this.evidenceAwaits);
             }
 
-            rests.UnionWith(this.evidenceHeld.Count != 0 && placed.Count != 0 ? [column] : []);
-            grew |= taken.Count != 0 && (rests.Count == 0 || grown.Contains(column)) && this.PublishRows(column.Path, column.Path!.Type.Declaration!, new(column.Path.Scope, column.Path.Use), taken);
-            return grown.Contains(column) ? grew :
-                rests.Count == 0 ? this.evidenceForming.Remove(column) : rests.Overlaps(this.evidenceHeld) && this.evidenceHeld.Add(column);
+            grew |= taken.Count != 0 && (rests.Count == 0 || grows) && this.PublishRows(column.Path, column.Path!.Type.Declaration!, new(column.Path.Scope, column.Path.Use), taken);
+            if (grows || rests.Count != 0)
+            {
+                return grows && grew;
+            }
+
+            this.evidenceAwaits = [];
+            var unproven = this.Unproven([column]);
+            if (this.evidenceAwaits.Count != 0)
+            {
+                rests.UnionWith(this.evidenceAwaits); // SPEC 8.6.2: whether it holds waits for others, by a premise that owes nothing, as a denial does.
+                Reopen(unproven);
+                return false;
+            }
+
+            this.evidenceForming.Remove(column);
+            this.refusedWays.UnionWith(unproven.Keys);
+            return true;
         }
+
+        // Each of `heirs` that is not refused is a way still, until it is judged again.
+        void Reopen(Dictionary<BoundConformancePath, ConstraintProof> heirs) => heirs.Keys.Where(x => !this.refusedWays.Contains(x)).ToList().ForEach(static x => x.IsVerified = true);
+
+        Dictionary<EvidenceRest, int> Counts(HashSet<EvidenceRest> columns) => columns.ToDictionary(static x => x, x => Column(x).Count);
 
         List<OriginRelation> Column(EvidenceRest column) => column.Path?.OriginConditions ?? this.FormingEvidence(parts[column][0][0].Owner, true);
 
@@ -1004,39 +1002,48 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.6.2, 8.8.2, 8.9.2 (PLAN G3127): whether the verification that knows the columns just read, and what each path placed, refuses an inherited path that they
-    // counted as a way: then they are read again without it. Each that is refused stays so; one that is proven later is the pass's limit (SettlePublishedConformances).
-    private bool RefusesWay()
+    // SPEC 8.6.2, 8.8.2, 8.9.2 (PLAN G3127): the inherited paths of `columns`, which stand together, that their verification does not prove by the columns as they are, each judged by those proven before
+    // it, and its answer: Unknown where it fails only by what a way that leads back brought (OriginRelation.Counted), which is owed all the same (SPEC 8.3.3).
+    private Dictionary<BoundConformancePath, ConstraintProof> Unproven(HashSet<EvidenceRest> columns)
     {
-        List<BoundConformancePath> inherited = [];
-        foreach (var path in this.impls.InPass.Paths)
+        var heirs = columns.Select(static x => x.Path).OfType<BoundConformancePath>().Where(static x => x.InheritedFrom is not null).ToDictionary(static x => x, static _ => ConstraintProof.Unknown);
+        if (heirs.Count == 0)
         {
-            if (path.InheritedFrom is not null)
+            return heirs;
+        }
+
+        // What the Types of the signatures that they compare use is a premise of the comparison too.
+        var stated = this.StateSignatures(heirs.Keys.SelectMany(static x => x.InheritedFrom!.WitnessStorage).SelectMany(static x => new[] { x.Requirement.Declaration, x.Implementation.Declaration }).Distinct().ToList());
+        var saved = this.EnterBody(default);
+        this.PublishFor(true);
+        this.ClearCapabilityResults();
+        foreach (var heir in heirs.Keys)
+        {
+            heir.IsVerified = false;
+        }
+
+        for (var proven = true; proven;)
+        {
+            proven = false;
+            foreach (var heir in heirs.Keys.ToList())
             {
-                inherited.Add(path);
+                proven |= (heirs[heir] = this.VerifyAtItsUse(heir)) == ConstraintProof.Proven && heirs.Remove(heir);
             }
         }
 
-        if (inherited.Count == 0)
-        {
-            return false;
-        }
-
-        var (stated, saved) = (this.StateSignatures(), this.EnterBody(default)); // What its Types use is a premise of a requirement's comparison too, by the columns just read.
-        this.PublishFor(true);
-        this.VerifyPublishedConformances();
         this.PublishFor(null);
+        this.ClearCapabilityResults();
         stated.ForEach(static x => x.Rows.RemoveRange(x.Count, x.Rows.Count - x.Count));
         this.formingBody = saved;
-        return inherited.FindAll(static x => !x.IsVerified).Count(this.refusedWays.Add) != 0;
+        return heirs;
     }
 
-    // What each named signature states of its Types' evidence (StateEvidence) by the columns as they are, and how many rows it had before. Any other states its
+    // What each named signature of `nodes` states of its Types' evidence (StateEvidence) by the columns as they are, and how many rows it had before. Any other states its
     // own with its clauses (StateConditions).
-    private List<(List<OriginRelation> Rows, int Count)> StateSignatures()
+    private List<(List<OriginRelation> Rows, int Count)> StateSignatures(List<Koto> nodes)
     {
         List<(List<OriginRelation> Rows, int Count)> stated = [];
-        foreach (var node in this.nodes)
+        foreach (var node in nodes)
         {
             if (IsNamedSignature(node) && this.Stated(node))
             {
@@ -1072,7 +1079,7 @@ public sealed partial class Binding
         var count = rows.Count;
         foreach (var row in found)
         {
-            if (!this.Implied(rows, row, at.Use))
+            if (!this.Implied(row.Counted || !rows.Exists(static x => x.Counted) ? rows : rows.FindAll(static x => !x.Counted), row, at.Use))
             {
                 rows.Add(row);
             }
@@ -2067,16 +2074,17 @@ public sealed partial class Binding
             else
             {
                 var judging = this.JudgingFacts;
+                this.evidenceAwaits = [];
                 var proof = this.ProveConstraint(alternatives[i], at.Scope, at.ByEach ? QuerySite.Nested : at.Use);
                 if (at.ByEach)
                 {
                     this.JudgingFacts = judging;
                 }
 
-                if (proof == ConstraintProof.Proven || (at.ByEach && proof != ConstraintProof.Refuted) || (at.Late && proof == ConstraintProof.Unknown))
+                var leadsBack = this.evidenceAwaits.Count != 0; // Through a denial too, which is Refuted while its circle counts for proven: it frees nothing (Owed).
+                if (proof == ConstraintProof.Proven || leadsBack || (at.ByEach && proof != ConstraintProof.Refuted) || (at.Late && proof == ConstraintProof.Unknown))
                 {
-                    this.evidenceAwaits = [];
-                    ways.Add((this.EvidenceRows(alternatives[i], at), this.evidenceAwaits, at.ByEach || proof == ConstraintProof.Proven ? null : [alternatives[i]]));
+                    ways.Add((this.EvidenceRows(alternatives[i], at), this.evidenceAwaits, at.ByEach || leadsBack || proof == ConstraintProof.Proven ? null : [alternatives[i]]));
                 }
             }
         }
@@ -2330,8 +2338,8 @@ public sealed partial class Binding
     // frees nothing (PublishColumns). What a well-formed Type gives (EvidenceUse.Given) where no definition states it (StateEvidence), as a Function
     // Type's input does not, is what every use that formed it owed, also where a premise proves it, since whoever gave the premise owed it: what the
     // conditions of every available path of every conformance that may name the reference prove (Common, WaysTo), since a use may have chosen any; a path that is
-    // Refuted there is none (Unavailable). For what a use owes, a way that waits for a column may be left out, since the use then owes more; for what a Type gives it may not: it counts with the rows that it has so far, in a circle with those that stand without it (Standing). So it is for a use until the circle is held or
-    // grows by itself (evidenceStood): what each way gives is owed whatever the circle publishes in the end, since a way that is none then, or owes more, leaves no less.
+    // Refuted there is none (Unavailable). For what a use owes, a way that waits for a column may be left out, since the use then owes more; for what a Type gives it may not: it counts with the rows that it has so far, in a circle with those
+    // that are owed whichever ways hold (Standing). So it is for a use until those are known (evidenceStood): a way that is none in the end, or owes more, leaves no less.
     // A path that rests on the evidence itself is none for either (SPEC 8.3.3).
     // SPEC 8.8.2, 8.9.2, 15.2.3, 15.6.1 (PLAN G2794, G2658): a late use whose Constraint is Unknown, by an Origin of the reference or a premise over a region that has not
     // closed, is judged by the Final check. A path whose conditions are Unknown is open. Those that hold wherever one does, by their open conditions, are the available
@@ -2625,27 +2633,22 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.9.2: what `ways`, paths that hold together, leave to the reader of `at`, and what that rests on.
+    // SPEC 8.9.2: what `ways`, paths that hold together, leave to the reader of `at`, and what that rests on. A way that rests on the evidence itself is none, if another is left (SPEC 8.3.3). But in what a
+    // column publishes, one that waits for a column, so leads back where that is in its circle, counts with its rows and frees nothing (Owing), and is waited for even where another way is free.
+    // What such ways leave is marked (Counted).
     private (List<OriginRelation> Rows, HashSet<EvidenceRest> Awaits) Owed(List<(List<OriginRelation> Rows, HashSet<EvidenceRest> Awaits, HashSet<BoundConstraint>? Open)> ways, in EvidenceUse at)
     {
-        var (verified, gives) = (at.Verified, at.Assumed);
-        var alone = ways.FindAll(way => !way.Awaits.Any(x => x.Depth is not null || (!gives && (x == verified || this.evidenceHeld.Contains(x)))));
-        var each = gives || (this.evidenceStood.Count == 0 && alone.Exists(way => way.Awaits.Overlaps(this.evidenceForming)));
-        var free = alone.Exists(static way => Settled(way.Awaits));
-
-        // The ways that count, for their rows and for what they wait for alike: where none stands alone and free, each but one that needs the path being verified, if another is left.
-        var left = alone.Count != 0 && (each || free) ? alone : each || ways.FindAll(way => !way.Awaits.Any(x => x == verified)) is not { Count: > 0 } others ? ways : others;
-        List<OriginRelation> owed = alone switch
-        {
-            _ when each && alone.Exists(static way => way.Rows.Count == 0) => [],
-            _ when each => alone.Count > 1 ? this.Common(alone.ConvertAll(static way => way.Rows), at.Use) : [.. alone.SelectMany(static way => way.Rows)],
-            // Where no path stands alone, what the walk in progress lacks is still owed; so it is where one waits, which may have no other evidence.
-            _ when !free => [.. left.SelectMany(static way => way.Rows)],
-            [var only] => only.Rows,
-            _ when at.Every => [.. alone.SelectMany(static way => way.Rows)],
-            _ => Owing(alone), // Given, what a use that chose the path without a row owed: nothing, but in the cases in which each path leaves one.
-        };
-        return (owed, alone.Exists(static way => way is { Rows.Count: 0, Awaits.Count: 0 }) ? [] : left.SelectMany(static way => way.Awaits).Where(x => alone.Count == 0 || x.Depth is null).ToHashSet());
+        var reader = at;
+        var circle = !at.Assumed && ways.Exists(way => way.Awaits.Overlaps(this.evidenceForming));
+        var each = at.Assumed || (circle && this.evidenceStood.Count == 0); // What is owed whichever way was chosen.
+        var alone = circle && !each ? ways : ways.FindAll(way => !way.Awaits.Any(x => x.Depth is not null || (!reader.Assumed && x == reader.Verified)));
+        var left = alone.Count == 0 ? ways : alone;
+        List<OriginRelation> owed =
+            left.Count < 2 ? [.. left.SelectMany(static way => way.Rows)] :
+            each ? left.Exists(static way => way.Rows.Count == 0) ? [] : this.Common(left.ConvertAll(static way => way.Rows), at.Use) :
+            at.Every ? [.. left.SelectMany(static way => way.Rows)] : Owing(left);
+        return (circle && !each ? owed.ConvertAll(static x => x with { Counted = true }) : owed,
+            !circle && left.Exists(static way => way is { Rows.Count: 0, Awaits.Count: 0 }) ? [] : (circle ? ways : left).SelectMany(static way => way.Awaits).Where(x => alone.Count == 0 || x.Depth is null).ToHashSet());
     }
 
     // SPEC 8.6.1, 8.9.2, 15.6.1 (PLAN G2658, G3186): the conformances whose paths are the ways to `type is reference`: for a use, and for what is available in a verification
@@ -2682,17 +2685,21 @@ public sealed partial class Binding
                     continue;
                 }
 
+                (this.evidenceAwaits, var asks) = ([], this.evidenceAwaits);
                 var proof = at.ByEach ? ConstraintProof.Proven : this.ProveConformanceConditions(path, type, at.Scope, at.Use);
                 var open = at.Late && proof == ConstraintProof.Unknown && this.OpenConditions(path, type, at) is { Count: not 0 } conditions ? conditions : null;
                 if (proof != ConstraintProof.Proven && open is null)
                 {
+                    asks.UnionWith(this.evidenceAwaits);
+                    this.evidenceAwaits = asks;
                     continue;
                 }
 
-                (this.evidenceAwaits, this.evidenceGivers) = ([], []);
+                this.evidenceGivers = [];
                 var rows = at.PassesLoans ? this.PlacedRows(member, path, type, asked, at) : this.PathRows(path, type, at);
                 ways.Add((rows, this.evidenceAwaits, open));
                 handed.Add((this.evidenceGivers, open is not null || this.evidenceAwaits.Any(static x => x.Depth is not null)));
+                this.evidenceAwaits = asks;
             }
 
             givers.UnionWith(HandedOn(handed));
@@ -3036,7 +3043,7 @@ public sealed partial class Binding
         return rows;
     }
 
-    // SPEC 8.3.3: of a column's rows those that a reader at `at` may take. What a Type gives rests on no verification of the circle that is being read, so
+    // SPEC 8.3.3: of a column's rows those that a reader at `at` may take. What a Type gives is fixed before its circle grows (evidenceStood), so
     // that what the circle's paths owe only grows, in whatever order they are read; what a use owes counts them all.
     private ReadOnlySpan<OriginRelation> Standing(EvidenceRest column, ReadOnlySpan<OriginRelation> rows, in EvidenceUse at)
         => at.Assumed && this.evidenceStood.TryGetValue(column, out var count) ? rows[..count] : rows;
@@ -3047,7 +3054,7 @@ public sealed partial class Binding
         List<OriginRelation> rows = [];
         foreach (var row in new RelationImages(this, OccurrenceOf(type, [BoundOrigin.Static]), relations, at.Use, at.Comparison))
         {
-            rows.Add(row);
+            rows.Add(row with { Counted = row.Counted && !at.Given && this.evidenceForming.Count != 0 }); // Only a column asks it.
         }
 
         return rows;

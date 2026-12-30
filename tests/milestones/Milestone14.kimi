@@ -35,7 +35,7 @@ public func main()
         Pipeline.Job.init(2), Pipeline.Job.init(-1), Pipeline.Job.init(4),
         Pipeline.Job.init(6), Pipeline.Job.init(100),
     ]
-    var accumulator = ::Kimi.Intrinsics.makeObj<Pipeline.Accumulator>(Pipeline.Accumulator.init())
+    var accumulator = Pipeline.Accumulator.init()@obj
     do
         let target = accumulator@follow@uniq
         var visit = func [target@move] (job: ref/Pipeline.Job) -> bool
@@ -50,7 +50,7 @@ public func main()
     // Exchange contents while preserving object Identity, allocation, and Dynamic Type.
     // The returned old payload has a separate destruction responsibility.
     do
-        let old = Kimi.Intrinsics.exchange(accumulator@follow@uniq, with: Pipeline.Accumulator.init())
+        let old = accumulator@follow@exchange(Pipeline.Accumulator.init())
         require old.read() == 12 else => $abort("Exchange lost the old payload")
         (accumulator@follow@uniq).add(old.read())
     let complete = func [accumulator@move] () => Pipeline.finish(accumulator@move)

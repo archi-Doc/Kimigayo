@@ -454,7 +454,7 @@ public sealed partial class Binding
     {
         var result = this.ExpectedTypeOf(expected);
         var call = node as InvocationKoto;
-        var reference = KotoHelper.UnwrapParentheses(call is null ? node : call.Method!); // Written parts only: a pinned call is no argument part.
+        var reference = KotoHelper.UnwrapParentheses(call is null ? node : call.Method!); // Written parts only: a call without a callee is no argument part.
         var target = reference switch
         {
             SyntaxFormKoto { Akind: KotoKind.InferredCase } contextual when this.CaseAt(contextual, scope, result, out _) is { } member => new ConstructionTarget(member, result),
