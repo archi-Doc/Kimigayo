@@ -20,12 +20,12 @@ func inspect(view: objref/Payload) -> i32 => view.id
 
 public func main()
     do
-        let first = Kimi.Intrinsics.makeRc(Payload.init(1)) // Strong count 1.
+        let first = Payload.init(1)@rc // Strong count 1.
         require first.id == 1 else => $abort("Shared payload read failed")
         let payload: ref/Payload = first@follow@ref // Payload is Sealed: the complete payload Place.
         require payload.id == 1 else => $abort("Payload borrow failed")
         Console.writeLine("Handle reads payload 1.")
-        let second = Kimi.Intrinsics.clone(first@ref) // Strong count 2; no allocation or payload copy.
+        let second = first@clone // Strong count 2; no allocation or payload copy.
         require second.id == first.id else => $abort("Clone does not share the payload")
         Console.writeLine("Cloned handle shares payload 1.")
         let moved = second@move // Transfers the handle; the count is unchanged and second is Moved.
@@ -34,15 +34,15 @@ public func main()
         Console.writeLine("Released one strong handle.")
         // Scope exit releases the last strong: the payload is destroyed exactly once.
     do
-        let shared = Kimi.Intrinsics.makeArc(Payload.init(2))
-        let copy = Kimi.Intrinsics.clone(shared@ref)
+        let shared = Payload.init(2)@arc
+        let copy = shared@clone
         // Object borrows change no count; rc and arc grant shared payload access only.
         require inspect(copy@objref) == 2 and inspect(shared@objref) == 2 else => $abort("Arc view failed")
         Console.writeLine("Arc views read payload 2.")
         // copy releases one strong, then shared releases the final strong.
     do
         let number: i32 = 5
-        let counter = Kimi.Intrinsics.makeRc(Counter.init(number@ref)) // The handle keeps the dependency on number.
+        let counter = Counter.init(number@ref)@rc // The handle keeps the dependency on number.
         require counter.value == 5 else => $abort("Payload dependency lost")
         Console.writeLine("Borrowed counter is 5.")
     Console.writeLine("Shared ownership finished.")

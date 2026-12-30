@@ -1214,7 +1214,7 @@ public sealed partial class FunctionCodegenTest
         var constant = Parse("func take(s: string) => ()\nfunc give() => take(\"x\")").Text;
         Assert.Contains("  %s0 = alloca %kimi.string, align 8\n", constant, StringComparison.Ordinal);
         Assert.Matches(@"\n  store %kimi.string \{ ptr @[^,]+, i64 1, i8 \d+ \}, ptr %s0, align 8\n  call void @__kimi_f\d+\(ptr %s0\)\n", constant);
-        var payload = Parse("func make() -> obj/string => Kimi.Intrinsics.makeObj(\"x\")").Text;
+        var payload = Parse("func make() -> obj/string => \"x\"@obj").Text;
         Assert.Contains("  %s0 = alloca %kimi.string, align 8\n", payload, StringComparison.Ordinal);
         const string Record = @"\n  store %kimi.string \{ ptr @[^,]+, i64 1, i8 \d+ \}, ptr %s0, align 8\n";
         Assert.Matches(Record + @"  call void @__kimi_make_object\d+\(ptr %ret, ptr %s0, i64 0, ", payload);

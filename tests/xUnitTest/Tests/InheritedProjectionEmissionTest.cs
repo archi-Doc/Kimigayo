@@ -25,7 +25,7 @@ public class InheritedProjectionEmissionTest
     [InlineData("Borrowed", "func change(x: uniq/Leaf)\n    x.item += 2\n    x.extra = 9\nfunc read(x: ref/Leaf) -> i64 => x.item\nvar x = Leaf.init()\nchange(x@uniq)\nrequire read(x@ref) == 5 and x.extra == 9 else => $abort(\"borrowed\")")]
     [InlineData("Nested", "var x = (Leaf.init(), 12)\nx.0.item = 8\nrequire x.0.item == 8 and x.0.extra == 7 and x.1 == 12 else => $abort(\"nested\")")]
     [InlineData("Disjoint", "var x = Leaf.init()\nlet r = x.item@ref\nx.extra = 8\nrequire r == 3 and x.extra == 8 else => $abort(\"disjoint\")")]
-    [InlineData("Object", "var x = Kimi.Intrinsics.makeObj(Leaf.init())\nx.item = 9\nrequire x.item == 9 and x.extra == 7 else => $abort(\"object\")")]
+    [InlineData("Object", "var x = Leaf.init()@obj\nx.item = 9\nrequire x.item == 9 and x.extra == 7 else => $abort(\"object\")")]
     [InlineData("Raw", "var x = Leaf.init()\nunsafe\n    let p = x@raw\n    (*p).item = 11\n    require (*p).item == 11 and (*p).extra == 7 else => $abort(\"raw\")")]
     public void StandardStorageUsesOneSubstitutedFieldIdentity(string name, string body)
         => ScalarEmissionTest.EmitFixture("InheritedProjection" + name, Layers + body, string.Empty);

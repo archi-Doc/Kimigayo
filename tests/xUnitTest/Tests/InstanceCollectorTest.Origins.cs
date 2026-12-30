@@ -238,8 +238,8 @@ public sealed partial class InstanceCollectorTest
     private const string Handles = Guards + "open struct Vessel<T>" + GuardBody + "struct Late<T> : Vessel<T>\n    T is Owned\n    public init() : base() => ()\n" +
         "struct Box<T>\n    T is Owned\n    let h: rc/Guard<T>\n    public init(h: rc/Guard<T>) => self.h = h@move\n" +
         "func eat(g: rc/Guard<" + AtStaticUnit + ">) => ()\nfunc eatArc(g: arc/Guard<" + AtStaticUnit + ">) => ()\nfunc eatLate(g: rc/Late<" + AtStaticUnit + ">) => ()\nfunc eatVessel(g: rc/Vessel<" + AtStaticUnit + ">) => ()\nfunc eatBox(g: Box<" + AtStaticUnit + ">) => ()\n" +
-        "func last()\n    let a = Guard<" + PerCallUnit + ">.init()@rc\n    let b = Kimi.Intrinsics.clone(a@ref)\n    eat(a@move)\n    eat(b@move)\n" +
-        "func lastOwn()\n    let a = Guard<" + PerCallUnit + ">.init()@rc\n    let b = Kimi.Intrinsics.clone(a@ref)\n    eat(a@move)\n" +
+        "func last()\n    let a = Guard<" + PerCallUnit + ">.init()@rc\n    let b = a@clone\n    eat(a@move)\n    eat(b@move)\n" +
+        "func lastOwn()\n    let a = Guard<" + PerCallUnit + ">.init()@rc\n    let b = a@clone\n    eat(a@move)\n" +
         "public func main()\n    eat(Guard<" + AtStaticUnit + ">.init()@rc)\n    eat(Guard<" + PerCallUnit + ">.init()@rc)\n    eatArc(Guard<" + PerCallUnit + ">.init()@arc)\n    last()\n    lastOwn()\n" +
         "    eatBox(Box<" + PerCallUnit + ">.init(Guard<" + PerCallUnit + ">.init()@rc))\n    eatLate(Late<" + PerCallUnit + ">.init()@rc)\n    eatVessel(Vessel<" + PerCallUnit + ">.init()@rc)\n";
 

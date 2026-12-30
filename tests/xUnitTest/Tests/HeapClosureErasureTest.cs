@@ -22,7 +22,7 @@ public class HeapClosureErasureTest
     public void AnErasedObjectEnvironmentExecutesAndReleasesOnce()
     {
         const string Source = "struct Item\n    public let id: i32 = 7\n    drop => Console.writeLine(\"drop\")\n" +
-            "let owner = Kimi.Intrinsics.makeObj(Item.init())\nlet concrete = func [owner@move] () => owner.id\n" +
+            "let owner = Item.init()@obj\nlet concrete = func [owner@move] () => owner.id\n" +
             "let erased: () -> i32 = concrete@move\nrequire erased() == 7 and erased() == 7 else => $abort(\"call\")";
         NativeAllocationAudit.WriteFixture("HeapClosureObject", Source, 1, 1, 20, "drop\n");
     }
@@ -48,7 +48,7 @@ public class HeapClosureErasureTest
                 public let id: i32 = 7
                 drop => Console.writeLine("drop")
             func make() -> () -> i32
-                let owner = Kimi.Intrinsics.makeObj(Item.init())
+                let owner = Item.init()@obj
                 let concrete = func [owner@move] () => owner.id
                 return concrete@move
             var first = make()
@@ -92,7 +92,7 @@ public class HeapClosureErasureTest
                 drop => Console.writeLine("drop")
             func use(value: () -> i32, later: i32) => ()
             func run()
-                let owner = Kimi.Intrinsics.makeObj(Item.init())
+                let owner = Item.init()@obj
                 let concrete = func [owner@move] () => owner.id
                 use(concrete@move, (return))
             run()

@@ -58,7 +58,7 @@ public sealed partial class MirBorrowsTest
             public init(p: uniq{e}/ref{e}/i32, q: uniq{f}/ref{f}/i32)
                 self.p = p
                 self.q = q
-            drop => Kimi.Intrinsics.swap(self.p@follow@uniq, self.q@follow@uniq)
+            drop => self.p@follow@swap(self.q@follow@uniq)
         struct Over {origin e, origin f}: Both{e: e, f: f}
             e outlives f
             f outlives e
@@ -69,7 +69,7 @@ public sealed partial class MirBorrowsTest
             public init(a: uniq{l}/uniq{m}/ref{x}/i32, b: uniq{l}/uniq{m}/ref{x}/i32)
                 self.a = a
                 self.b = b
-            drop => Kimi.Intrinsics.swap(self.a@follow@uniq, self.b@follow@uniq)
+            drop => self.a@follow@swap(self.b@follow@uniq)
         func make(p: uniq{origin e}/ref{e}/i32, q: uniq{origin f}/ref{f}/i32) -> Option<Both{e: e, f: f}>
             return .Some(Both.init(p, q))
         enum Pointers {origin e}
@@ -250,7 +250,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("var e = q@ref\n    match pick(y@ref, q@ref)\n        .Ok(let w) => ()\n        .Err(let w) => e = w", "e@follow", false)]
     [InlineData("var e = q@ref\n    match pick(y@ref, q@ref)\n        .Ok(let w) => e = w\n        .Err(let w) => ()", "e@follow", true)]
     [InlineData("let t = (q@ref, Guard.init(y@ref))", "q", true)]
-    [InlineData("var t = (q@ref, y@ref)\n    Kimi.Intrinsics.swap(t.0@uniq, t.1@uniq)\n    let e = t.0", "e@follow", true)]
+    [InlineData("var t = (q@ref, y@ref)\n    t.0@swap(t.1@uniq)\n    let e = t.0", "e@follow", true)]
     [InlineData("var t = (q@ref, y@ref)\n    for i in 0..1\n        t = (t.1, t.0)\n    let e = t.0", "e@follow", true)]
     [InlineData("let t = both(y@ref, q@ref)\n    let e = t.1", "e@follow", true)]
     public void APartCarriesByItsOwnType(string body, string read, bool conflicts)
@@ -366,10 +366,10 @@ public sealed partial class MirBorrowsTest
 
     // Two places that were equal before a call both move away in it: what it gives for the one is equal to what it gives for the other.
     [InlineData("", "let r = give(two(a@uniq, b@uniq))\n    r.0@follow = k@ref\n    use(b) //!", "a.0: k one; b.0: k one; r.0: a b one; r.1: k one")]
-    [InlineData("", "let t = (lend(a@uniq), lend(b@uniq))\n    Kimi.Intrinsics.swap(t.0@follow@uniq, t.1@follow@uniq)\n    let y = give(give(t@move))\n    y.0@follow = k@ref\n    use(b) //!", "a.0: k one; b.0: k one; y.0: a one; y.1: k one; y.2: b one; y.3: k one")]
+    [InlineData("", "let t = (lend(a@uniq), lend(b@uniq))\n    t.0@follow@swap(t.1@follow@uniq)\n    let y = give(give(t@move))\n    y.0@follow = k@ref\n    use(b) //!", "a.0: k one; b.0: k one; y.0: a one; y.1: k one; y.2: b one; y.3: k one")]
 
     // A reference taken out of raw memory has no place where a Loan stands: a call ties nothing with it.
-    [InlineData("", "var c = one@ref\n    var d = one@ref\n    Kimi.Intrinsics.swap(c@uniq, d@uniq)\n    var q = b@uniq\n    let p = q@raw\n    unsafe => Kimi.Intrinsics.swap(a@uniq, (*p)@move)\n    use(a) //!", "a.0: one; b.0: one; c.0: one; d.0: one; q.0: b; q.1: one")]
+    [InlineData("", "var c = one@ref\n    var d = one@ref\n    c@swap(d@uniq)\n    var q = b@uniq\n    let p = q@raw\n    unsafe => a@swap((*p)@move)\n    use(a) //!", "a.0: one; b.0: one; c.0: one; d.0: one; q.0: b; q.1: one")]
 
     // A Tuple that is lent in part has two slots, and so has a copy of it that a call takes.
     [InlineData("", "var t = (a, b)\n    do\n        let p = t.1@uniq\n        p@follow = k@ref\n    let u = t\n    use(u) //!", "a.0: one; b.0: one; t.0: one; t.1: k one; p.1: k one; u.0: one; u.1: k one")]
@@ -392,12 +392,12 @@ public sealed partial class MirBorrowsTest
     // Where k's Loan is after it entered a: a relation holds from its operation on, along each path that comes there and along no two that differ,
     // until the whole local receives a value.
     [Theory]
-    [InlineData("Kimi.Intrinsics.swap(a@uniq, b@uniq)", "a.0: k one; b.0: k one; c.0: one")]
-    [InlineData("Kimi.Intrinsics.swap(a@uniq, b@uniq)\n    a = one@ref", "a.0: k one; b.0: one; c.0: one")]
-    [InlineData("Kimi.Intrinsics.swap(a@uniq, b@uniq)\n    Kimi.Intrinsics.swap(b@uniq, c@uniq)\n    b = one@ref", "a.0: k one; b.0: one; c.0: k one")]
-    [InlineData("if flag => Kimi.Intrinsics.swap(a@uniq, b@uniq)\n    else => Kimi.Intrinsics.swap(b@uniq, c@uniq)", "a.0: k one; b.0: k one; c.0: one")]
-    [InlineData("while flag\n        if flag => Kimi.Intrinsics.swap(a@uniq, b@uniq)\n        else => Kimi.Intrinsics.swap(b@uniq, c@uniq)", "a.0: k one; b.0: k one; c.0: k one")]
-    [InlineData("do\n        let q = if flag => a@uniq else => b@uniq\n        Kimi.Intrinsics.swap(q@move, c@uniq)", "a.0: k one; b.0: one; c.0: k one; q.1: k one")]
+    [InlineData("a@swap(b@uniq)", "a.0: k one; b.0: k one; c.0: one")]
+    [InlineData("a@swap(b@uniq)\n    a = one@ref", "a.0: k one; b.0: one; c.0: one")]
+    [InlineData("a@swap(b@uniq)\n    b@swap(c@uniq)\n    b = one@ref", "a.0: k one; b.0: one; c.0: k one")]
+    [InlineData("if flag => a@swap(b@uniq)\n    else => b@swap(c@uniq)", "a.0: k one; b.0: k one; c.0: one")]
+    [InlineData("while flag\n        if flag => a@swap(b@uniq)\n        else => b@swap(c@uniq)", "a.0: k one; b.0: k one; c.0: k one")]
+    [InlineData("do\n        let q = if flag => a@uniq else => b@uniq\n        q@follow@swap(c@uniq)", "a.0: k one; b.0: one; c.0: k one; q.1: k one")]
 
     // A value that goes into a place which keeps its Origins: a part, an element. A Tuple has Origins for each.
     [InlineData("do\n        var e = Link.init(a@uniq)\n        e.p = b@uniq", "a.0: k one; b.0: k one; c.0: one")]
@@ -413,7 +413,7 @@ public sealed partial class MirBorrowsTest
     // A body whose calls and values have one exclusive place each has no entry for a relation; one call with two has.
     [Theory]
     [InlineData("xs.append(k@ref)\n    let p = a@uniq\n    p@follow = k@ref\n    use(p@follow)", false)]
-    [InlineData("xs.append(k@ref)\n    Kimi.Intrinsics.swap(a@uniq, b@uniq)", true)]
+    [InlineData("xs.append(k@ref)\n    a@swap(b@uniq)", true)]
     public void ABodyWithoutARelationHasNoEntryForOne(string body, bool relating)
     {
         var c = MirBuildTest.Compile($"{PositionShapes}func f(flag: bool)\n    let one: i32 = 1\n    let k: i32 = 2\n    var a = one@ref\n    var b = one@ref\n    var xs = [one@ref]\n    {body}\n    use(b)\npublic func main() => ()\n");
@@ -428,8 +428,8 @@ public sealed partial class MirBorrowsTest
     // The slots that an ending of a Loan walks are not among them (Work counts them): N endings over N live holders are N x N, with a relation or
     // without one (PLAN, an open issue).
     [Theory]
-    [InlineData("pairs", 2.2, "«N:    var p{0} = one@ref\n    var q{0} = one@ref\n»«N:    Kimi.Intrinsics.swap(p{0}@uniq, q{0}@uniq)\n    let s{0} = p{0}@uniq\n    s{0}@follow = k@ref\n»")]
-    [InlineData("chain", 4.4, "«N:    var p{0} = one@ref\n»    var p@N = one@ref\n«N:    Kimi.Intrinsics.swap(p{0}@uniq, p{1}@uniq)\n»")]
+    [InlineData("pairs", 2.2, "«N:    var p{0} = one@ref\n    var q{0} = one@ref\n»«N:    p{0}@swap(q{0}@uniq)\n    let s{0} = p{0}@uniq\n    s{0}@follow = k@ref\n»")]
+    [InlineData("chain", 4.4, "«N:    var p{0} = one@ref\n»    var p@N = one@ref\n«N:    p{0}@swap(p{1}@uniq)\n»")]
     public void RelationsCostWhatTheyJoin(string shape, double factor, string body)
     {
         long[] work = [.. new[] { 16, 32 }.Select(Carried)];

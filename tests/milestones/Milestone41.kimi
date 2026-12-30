@@ -13,9 +13,9 @@ struct Node
     drop => Console.writeLine("Node destroyed.")
 
 func expired() -> Weak<rc/Item>
-    let strong = Kimi.Intrinsics.makeRc(Item.init(7))
-    let weak = Kimi.Intrinsics.downgrade(strong@ref) // Strong count 1, weak count 1.
-    match Kimi.Intrinsics.upgrade(weak)
+    let strong = Item.init(7)@rc
+    let weak = strong@downgrade // Strong count 1, weak count 1.
+    match weak@upgrade
         .Some(let live) => require live.id == 7 else => $abort("Upgraded payload differs")
         .None => $abort("Live target failed to upgrade")
     Console.writeLine("Upgrade succeeded while alive.")
@@ -23,23 +23,23 @@ func expired() -> Weak<rc/Item>
 
 public func main()
     let weak = expired()
-    match Kimi.Intrinsics.upgrade(weak)
+    match weak@upgrade
         .Some(_) => $abort("Expired target was resurrected")
         .None => Console.writeLine("Upgrade failed after the final release.")
-    let other = Kimi.Intrinsics.clone(weak) // Shares the table without allocation.
+    let other = weak@clone // Shares the table without allocation.
     let moved = other@move // Transfers the responsibility with no count change.
-    match Kimi.Intrinsics.upgrade(moved)
+    match moved@upgrade
         .Some(_) => $abort("Cloned weak resurrected the target")
         .None => ()
     Console.writeLine("Weak clone stays expired.")
 
     let build = func [] (weak: Weak<rc/Node>) -> Node
-        match Kimi.Intrinsics.upgrade(weak)
+        match weak@upgrade
             .Some(_) => $abort("Upgrade succeeded while Building")
             .None => Console.writeLine("Upgrade fails while Building.")
         return Node.init(weak@move, 3)
     let node = Kimi.Intrinsics.makeRcCyclic(build) // Publishes Alive with the first strong.
-    match Kimi.Intrinsics.upgrade(node.selfWeak@ref)
+    match node.selfWeak@upgrade
         .Some(let live)
             require live.value == 3 else => $abort("Self weak reached another node")
             Console.writeLine("Self weak upgrades after publication.")

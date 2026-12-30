@@ -66,7 +66,7 @@ public class AbstractCallReachTest
 
     private const string Merge = "struct Merge<J>\n    J is Iterator\n    Self is Source\n    associate Source.Item is J.Item\n    var left: J\n    var right: J\n    public func take(self: uniq/Self) -> Option<J.Item>\n        match self.left.next()\n            .Some(let item) => return .Some(item@move)\n            .None => return self.right.next()\n";
 
-    private const string Swapped = "struct Swapped<J>\n    J is Iterator\n    Self is Source\n    associate Source.Item is J.Item\n    var inner: J\n    var spare: J\n    public func take(self: uniq/Self) -> Option<J.Item>\n        Kimi.Intrinsics.swap(self.inner@uniq, self.spare@uniq)\n        return self.inner.next()\n";
+    private const string Swapped = "struct Swapped<J>\n    J is Iterator\n    Self is Source\n    associate Source.Item is J.Item\n    var inner: J\n    var spare: J\n    public func take(self: uniq/Self) -> Option<J.Item>\n        self.inner@swap(self.spare@uniq)\n        return self.inner.next()\n";
 
     private const string Lending = "struct Lending<J> {origin a}\n    J is LendingIterator\n    Self is Source\n    associate Source.Item is ref{a}/i32\n    var inner: J\n    let value: ref{a}/i32\n    public func take(self: uniq/Self) -> Option<ref{a}/i32>\n        _ = self.inner.next()\n        return .Some(self.value)\n";
 

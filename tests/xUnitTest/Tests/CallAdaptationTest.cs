@@ -22,7 +22,7 @@ public class CallAdaptationTest
     [Theory]
     [InlineData("Generic", "func pick<T>(x: ref/T) -> ref/T => x\nlet n: i32 = 7\nlet v: i32 = pick(n)\nrequire v == 7 else => $abort(\"generic\")")]
     [InlineData("Shared", "func pick(x: uniq/i32) -> uniq/i32 => x\nvar n: i32 = 7\nlet v: ref/i32 = pick(n@uniq)\nrequire v == 7 else => $abort(\"shared\")")]
-    [InlineData("Object", "struct Item\n    public var n: i32 = 7\nfunc pick(x: objuniq/Item) -> objuniq/Item => x\nvar item = Kimi.Intrinsics.makeObj(Item.init())\nlet v: objref/Item = pick(item@objuniq)\nrequire v.n == 7 else => $abort(\"object\")")]
+    [InlineData("Object", "struct Item\n    public var n: i32 = 7\nfunc pick(x: objuniq/Item) -> objuniq/Item => x\nvar item = Item.init()@obj\nlet v: objref/Item = pick(item@objuniq)\nrequire v.n == 7 else => $abort(\"object\")")]
     public void ResultFilteringUsesTheDestinationAdaptation(string name, string source)
         => ScalarEmissionTest.EmitFixture("CallAdaptationResult" + name, source, string.Empty);
 
@@ -43,7 +43,7 @@ public class CallAdaptationTest
     [InlineData("func f(x: string) -> bool => true\nlet s = \"s\"\nlet n: i32 = f(s)")]
     [InlineData("func f<T>(x: T)\n    T is Copy\n    return\nlet s = \"s\"\nf(s)")]
     [InlineData("func f(x: uniq/i32, n: i32) => ()\nvar n: i32 = 1\nf(n, true)")]
-    [InlineData("struct A\nstruct B\nfunc f(x: objuniq/A) => ()\nvar b = Kimi.Intrinsics.makeObj(B.init())\nf(b)")]
+    [InlineData("struct A\nstruct B\nfunc f(x: objuniq/A) => ()\nvar b = B.init()@obj\nf(b)")]
     public void InapplicableTypesAndConstraintsNeverOfferAcquisitionRepairs(string source)
     {
         var path = Path.GetFullPath("acquisition.kimi");
