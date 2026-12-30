@@ -307,8 +307,8 @@ public partial class RawStorageTest
             "    public func grow(self: uniq/Self)\n        let memory = Raw.allocate<u8>(8)\n        unsafe\n            Raw.release(self.data)\n            self.data = memory\n" +
             "func use()\n    var g = Grow.init()\n    g.grow()"));
 
-    // SPEC 5.7 (RC-F5 item 3): a Field initializer writes the layer, and no unsafe context reaches
-    // it, so a pointer there is UnsafeBlockRequired_Kd at the declaration; null needs none.
+    // SPEC 5.7 (RC-F5 item 3): a Field initializer writes the layer, and only an Unsafe Block as the
+    // initializer gives the write its context, so any other pointer there is UnsafeBlockRequired_Kd at the declaration; null needs none.
     [Theory]
     [InlineData("data: raw/u8 = Raw.allocate<u8>(1)", "UnsafeBlockRequired_Kd: var data: raw/u8 = Raw.allocate<u8>(1)")]
     [InlineData("data: raw/u8 = null", "")]

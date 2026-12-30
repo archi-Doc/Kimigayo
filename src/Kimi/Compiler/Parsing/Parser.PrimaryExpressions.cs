@@ -122,7 +122,8 @@ public static partial class Parser
                 return ParseLoopExpression(ref reader);
 
             case TokenKind.Do:
-                return ParseDoExpression(ref reader);
+            case TokenKind.Unsafe:
+                return ParseBlockExpression(ref reader);
 
             case TokenKind.Return:
             case TokenKind.Exit:

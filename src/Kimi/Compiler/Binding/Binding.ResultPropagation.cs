@@ -85,7 +85,7 @@ public sealed partial class Binding
     internal long AwaitSourceWork => this.awaitSourceVisits;
 
     // SPEC 14.9.1: a result target whose value is its result, a selection, `do` or `loop`; a function's value is itself, not its result.
-    private static bool DeliversResult(Koto node) => node is IfKoto or MatchKoto or DoKoto or LoopKoto;
+    private static bool DeliversResult(Koto node) => node is IfKoto or MatchKoto or BlockExpressionKoto or LoopKoto;
 
     // The operand a form delivers with its position's Type: parentheses, a label, an expression body, read from the syntax so that it
     // holds before they are bound. An @move or @copy operand takes no Type from its position (SPEC 12.3.1, 13.5.2; DECISIONS BU-9).
