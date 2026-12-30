@@ -236,7 +236,8 @@ public sealed partial class Binding
 
         if (alias is not null)
         {
-            return this.ContractType(environment!, scope); // SPEC 18.2.2: the alias's Type with the bindings of its path, normalized in the use's scope.
+            // SPEC 18.2.2: the alias's Type with the bindings of its path, normalized in the use's scope.
+            return InBaseClause(syntax) && this.ProjectsThroughClause(alias, syntax, scope) ? this.RecordPending(syntax, BindingRequirement.Cycle, []) : environment is null ? null : this.ContractType(environment, scope);
         }
 
         var parent = symbol.Declaration.Parent as DeclarationContainerKoto;

@@ -633,7 +633,8 @@ public sealed partial class Binding
             // A missing Name, a head that is no Type or a wrong arity (the symbol's own: a Self has none) forms no application (SPEC 9.5,
             // 9.7), and each is its own record.
             this.BindUnappliedArguments(generic, scope, context.Nested);
-            return definition is null ? this.FailTypeName(generic, scope, null)
+            return this.NamedAliasOf(generic) is not null ? this.BindContainerReference(generic, definition!, scope, context, []) // It has failed (AddTypeCandidates).
+                : definition is null ? this.FailTypeName(generic, scope, null)
                 : container is null or ContractKoto && definition.Declaration is not AliasKoto ? this.Record(generic, BindingRequirement.InvalidTypeFormation, [])
                 : this.RecordArity(generic, definition, definition.GenericArity, generic.TypeArguments.Count);
         }

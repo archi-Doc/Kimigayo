@@ -456,8 +456,9 @@ public sealed partial class Binding
             // it, formed in that normal form (BindContainerReference reads the projection qualifier's formed Type as its environment).
             // One the normal form does not declare stays missing.
             var member = receiverPath.End == PathEnd.Projection || receiverSymbol?.Declaration is AliasKoto ? this.LookupMember(type, name, scope, LookupRole.Qualifier) : default;
-            if (member.Member is not { } nested)
+            if (member.Member is not { } nested || (AliasAround(syntax, scope) is not null && !ReferenceEquals(nested.Declaration.Parent, type.Symbol!.Declaration)))
             {
+                // An alias's target names direct members alone (SPEC 18.2.1).
                 if (member.Hidden is { } hidden)
                 {
                     this.PublishHiddenMember(syntax, hidden); // SPEC 9.4: a member Type of the normal form inaccessible from the use.

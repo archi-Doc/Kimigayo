@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -67,6 +68,13 @@ public sealed partial class Binding
             if (alias is not null && AliasAround(use!, scope) is { Name: null })
             {
                 continue; // SPEC 18.2.1: an opening target reads no alias.
+            }
+
+            if (alias is not null && this.RecordedFailure(alias) != BindingRequirement.None)
+            {
+                // A repeated one, or a circle's: the use rests on that record, whatever stands beside it.
+                (result.First, result.Kept, result.Declared, result.Several, result.NonGeneric, result.Witness) = (candidate, candidate, candidate, false, true, ImportOf(alias, import));
+                return;
             }
 
             if (!this.HasLookupRole(candidate, role) ||

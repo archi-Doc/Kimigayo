@@ -17,7 +17,7 @@ public sealed partial class Binding
     private readonly AliasTargetRows aliasTargets;
     private readonly ImportedContainerRows importedContainers;
     private Dictionary<SourceDocument, List<AliasImport>> aliasesByDocument; // The running pass's part's (PassPart.AliasesByDocument).
-    private ImportedOriginVisitor? importedOriginVisitor;
+    private TargetVisitor? targetVisitor;
 
     // A pass-local selected import: the alias, whose target is found, the Origin that its target writes and, for a named alias that is a member
     // of an opened container, the alias that opened it (Through), whose Type binds that container. Its environment (SPEC 9.7.1,
@@ -93,8 +93,8 @@ public sealed partial class Binding
     private BindingScope TargetScope(AliasKoto alias) => alias.Parent is { } container ? this.scopes[container] : this.ModuleScope(alias);
 
     // An alias's target found (SPEC 18.2.1): the container that its names alone select (FoundByNames), whatever its formation gives. A named alias of any
-    // other Type has its own symbol in its place, and so has one without a target (a circle, a Contract, a missing Name, a Duplicate of Index): a use
-    // forms the alias (AliasType), or rests on it. It publishes nothing but a circle's record, at the first alias asked.
+    // other Type has its own symbol in its place, and so has one without a target (a circle, a Contract, a missing Name): a use forms the alias
+    // (AliasType), or rests on it. It publishes nothing but a circle's record, at the first alias asked.
     // A configured default alias (SPEC 18.2.3; F's rulings N1-4, N1-7 (5)) is an alias of its module (IndexConfiguredPaths), so its target,
     // its records and its import are found and formed as a source alias's; a required path's is the library's (Compilation.DefaultAliases;
     // the owner's O-511 (a)), read here from the library's pass.
@@ -111,7 +111,7 @@ public sealed partial class Binding
         {
             this.Record(alias, BindingRequirement.Cycle, []);
         }
-        else if (this.RecordedFailure(alias) == BindingRequirement.None)
+        else
         {
             this.aliasTargets[alias] = row with { Finding = DeclState.Running };
             target = this.ProbePath(alias.TargetSyntax, this.TargetScope(alias), UseRow(alias.TargetSyntax), 0).Symbol?.Named;
@@ -139,7 +139,7 @@ public sealed partial class Binding
     private BoundType? ImportEnvironment(Koto use, in AliasImport import, BindingRequirement differ)
         => this.CommonEnvironment(import, out var failed) is { } environment ? environment
             : failed is null ? this.RecordPending(use, differ, [])
-            : this.aliasTargets[failed].Formation == DeclState.Running ? this.Record(use, BindingRequirement.Cycle, []) : this.CompleteDependent(use, failed);
+            : this.aliasTargets[failed].Formation == DeclState.Running && this.RecordedFailure(failed) == BindingRequirement.None ? this.Record(use, BindingRequirement.Cycle, []) : this.CompleteDependent(use, failed);
 
     // The one environment that every import of a use gives (AliasImport.Others), each formed, so the circle of any one's formation is found here.
     // Null where two differ, whatever their order, else with the first alias that gives no Type (`failed`).
@@ -182,11 +182,6 @@ public sealed partial class Binding
 
         // Found first: a component that is found by its names is judged here, by the layers and the access around it.
         var whole = this.AliasTarget(alias) is { Declaration: not GroupKoto } && alias.Name is not null; // A Type, bound as every written one.
-        if (this.RecordedFailure(alias) == BindingRequirement.Cycle)
-        {
-            return null;
-        }
-
         this.aliasTargets[alias] = this.aliasTargets[alias] with { Formation = DeclState.Running };
         var withheld = false;
         var scope = this.TargetScope(alias);
@@ -239,7 +234,7 @@ public sealed partial class Binding
                 return null;
             }
 
-            return reference;
+            return HirTables.State(alias) == BindingState.Invalid ? null : reference; // A Duplicate (Index): a use rests on that record.
         }
         finally
         {
@@ -258,13 +253,23 @@ public sealed partial class Binding
         return path.Symbol is not null || this.BindType(target, scope, this.TypeContext(target, scope)) is not null ? (path.Symbol, null) : (null, this.UnselectedTypeSite(target, out _));
     }
 
-    // Read only provenance that ordinary lookup actually selected in this target, and in the targets of the named aliases it goes through; no
-    // alias lookup or Type reconstruction occurs.
+    // Read only provenance that ordinary lookup actually selected in this target; no alias lookup or Type reconstruction occurs.
     private Koto? ImportedOrigin(Koto syntax)
+        => this.FirstWritten(syntax, node => this.importedContainers.TryGetValue(node, out var import) ? import.WrittenOrigin : null);
+
+    // SPEC 9.5, 18.2.2: whether an alias that a base clause names at `use` (InBaseClause) writes a projection that would be a cycle there (ProjectsThroughItsOwnClause):
+    // its target was formed outside the clause.
+    private bool ProjectsThroughClause(AliasKoto alias, Koto use, BindingScope scope)
+        => this.FirstWritten(alias.TargetSyntax, node => node is MemberAccessKoto { Left: var receiver } && HirTables.LookupOf(node) == PathEnd.Projection &&
+            HirTables.TypeOf(receiver) is { } subject && this.ProjectsThroughItsOwnClause(use, subject, scope) ? node : null) is not null;
+
+    // The first answer of `ask` over what a written Type writes, itself or in the targets of the named aliases it goes through, each once.
+    private Koto? FirstWritten(Koto syntax, Func<Koto, Koto?> ask)
     {
-        var visitor = this.importedOriginVisitor ??= new(this);
+        var visitor = this.targetVisitor ??= new(this);
         try
         {
+            visitor.Ask = ask;
             visitor.Visit(syntax);
             return visitor.Found;
         }
@@ -275,8 +280,10 @@ public sealed partial class Binding
         }
     }
 
-    private sealed class ImportedOriginVisitor(Binding binding) : KotoVisitor
+    private sealed class TargetVisitor(Binding binding) : KotoVisitor
     {
+        internal Func<Koto, Koto?> Ask { get; set; } = null!;
+
         internal Koto? Found { get; set; }
 
         internal List<AliasKoto> Aliases { get; } = [];
@@ -288,14 +295,11 @@ public sealed partial class Binding
                 return;
             }
 
-            if (binding.importedContainers.TryGetValue(node, out var import))
+            this.Found = this.Ask(node);
+            if (binding.importedContainers.TryGetValue(node, out var import) && import.Declaration is { Name: not null } alias && !this.Aliases.Contains(alias))
             {
-                this.Found = import.WrittenOrigin;
-                if (import.Declaration is { Name: not null } alias && !this.Aliases.Contains(alias))
-                {
-                    this.Aliases.Add(alias);
-                    this.Visit(alias.TargetSyntax);
-                }
+                this.Aliases.Add(alias);
+                this.Visit(alias.TargetSyntax);
             }
 
             node.VisitChildren(this);
