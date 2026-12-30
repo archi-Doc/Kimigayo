@@ -3412,6 +3412,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     every kept part equals its erasure by reference and `Substitute`, the only writer, gives `Parts` its own array whenever a part
     differs, before writing any slot; its measured saving, at most 532,216 B, is the reason it is not taken against a second
     representation state.
+  - **Superseded by R7-M858 (W-748, Q117)** on the owning mark.
 - **BU-42 A 4.6–4.9 operation writes its receiver's store only where the receiver refers: `CallRetention.ReferentStores`** (2026-10-26;
   BU's and R4's designs combined, revision 1; PLAN G255 (C3), its Binding part, unit bu45; the owner's go of 2026-10-26 within N2's
   rows, 「はい、進めて (推奨)」) SPEC 4.9.6 makes the row of an operation of 4.6 to 4.9 its complete published effect (15.6.4 defers to it,
@@ -5617,6 +5618,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     parameter for Holds (a bool steering one rule); an A5-side widening (A5 derives no retention).
   - Superseded in part by R7-M195 (B1a, 46b8dec161): an unstated raw layer's pointee is raw storage a value holds no more (a raw layer
     stating no Origin holds nothing past it). Stays: the `during self` fit (stored content of any Type); `SelfAdmitted` (R4-M154) is the position test.
+  - **Superseded by R7-M858 (W-748, Q117)** on the owning mark.
 
 - **BU-92 A dependency module's native supply is Binding's located limit at its import** (2026-11-04; PLAN G329, from R6-gen G9's
   design Q4) AGENTS Diagnostics: a valid form not implemented is the location-only `Unsupported_Kd`. Moves the report of this limit
@@ -6499,6 +6501,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     Closure (BU-116's "a retention past its limits"); e-dep-q, e-dep-p and e-dep-n, valid on dev, are invalid after B1a: `AmbiguousBinding_Kd` at `run(q, c@move)`,
     since the erasure row now applies beside `run<F>` and an erasure and an Exact match are incomparable (S1-h12's consequence; S1 approved as O-606; no owner question).
     The `instantiated` output keeps its producer (`Written`, for a by-value kept-Type input), pinned by a TyCtxtTest row (B1a's review commit).
+  - **Amended by R7-M858 (W-748):** the question is asked of the graph of the contract.
 - **BU-118 An attribute is classified once, by the parser: `AttributeKind`** (2026-11-07; R7-N4, plan §5.1 N4 and §6, adopted with the plan; Major; one review, ACCEPT)
   - `AttributeKoto.Kind` is closed: Unknown, Layout, Test, LibraryImport. `Classify` is the one read of an attribute's Name, and that read moved from Binding to Parsing.
     Binding and `TestDefinition` read the kind. `Koto.FindAttribute` replaces `IsLibraryImport`, `HasLibraryImport` and `Marker`'s loop.
@@ -22203,6 +22206,7 @@ Closure row of `MirCases.Branch`).
   library's internal remainders would break their contracts).
   - Corrected by Q99 (the owner, 2026-12-29): the holes accepted are those that improper unsafe code opens. The owning mark goes with Q-1773.
   - **Superseded in part by R7-M826 (W-744, Q117)** on the owning layer.
+  - **Superseded by R7-M858 (W-748, Q117)** on the owning mark.
 - **R7-M205 An owning raw layer's write and exclusive borrow: HolderWrite and the owning-layer borrow beside its node** (its J4 superseded by R7-M791; Front,
   2026-12-02; raw-c C1a, commits 2, 2b and 3; Major; O-606, O-613 (a)) SPEC 5.7 (h31: Writing a Field, J4); DECISIONS R7-M195.
   Supersedes in part BU-242 (`JudgeHolderAccess` and its allowlist) and BU-24 (the raw-Origin chain's write and borrow half).
@@ -22234,6 +22238,7 @@ Closure row of `MirCases.Branch`).
     `during` reads early); the initializer node as a Field write's node (the declaration locates the write and the construction).
   - Amended by R7-M242: `WritesHolder` is the write rule's one judgment; `JudgeHolderWrite` records it at a write expression and the
     standard `set` bridge reads it.
+  - **Superseded by R7-M858 (W-748, Q117)** on the owning mark.
 - **R7-M206 The lint walk is the last step of every Final pass, over the running pass's modules** (Front, 2026-12-03; raw-c C1a
   commits A and B; F's RC-F42 item 3 and RC-F45 on `artifacts/units/raw-c/c1a-library-lint.md`, design D2) SPEC §5, 5.3, 5.7 (S1
   h31), 7.6, 14.3. Supersedes in part R5-M31; extends R8-M53 (as amended by PLAN G1684).
@@ -23510,6 +23515,7 @@ Closure row of `MirCases.Branch`).
   - **Open issue.** PLAN G1774 (pre-existing: a failed projection base is bound twice per level, 2^n on a projection chain). build-3's 17.5 GB growth was TypeDagScalingTest.AWrittenProjectionDagIsWalkedOncePerPart's raw-leaf rows (S1 makes them invalid; deleted here): a failed qualifier base is bound twice per level (AssociatedTypes.cs:313-314, Types.cs:374, Diagnostics.cs:747-750), 2^n on a projection chain, pre-existing for any failing leaf.
   - **Rejected:** keeping `Cover` for C1c (C1c lands after B2, which deletes `LayerMembers`, its reader); `if (planned is { })` at Keep (a silent skip); LayerStep's Address arm for an own layer (accepts anyUniqBad); a claim exemption kept for raw layers (S1-h44, 13.5.1).
   - **Q5.** Net sizes are in each commit's message (C1b-2a net -717, C1b-2b net -4091, C1b-3 net -115).
+  - **Superseded by R7-M858 (W-748, Q117)** on the owning mark.
 - **R7-M236 A selected call's fit walks once and forms its rows from the walk's parts** (Back, 2026-12-04; R7-T3 a/b R4; Major,
   behaviour unchanged; design `artifacts/units/r7t3/design-ab.md` I7, I4, I5, R1.3) SPEC 3.8, 10.7, 15.3.5, 15.6.1.
   - Rule (replaces W6, CollectCallRelations): JudgeCallFit walks (adapted, parameter) once with RelationWalk's parts constructor at
@@ -24040,6 +24046,7 @@ Closure row of `MirCases.Branch`).
     `JudgeHolderWrite`'s); keeping `FitOuterOrigins`' raw branch for `pms-i` (it rejected by an Origin relation SPEC 5.7 does not form);
     PastLayer {Address, Stated, Borrow} tested at five readers (F's (a); `Key` decides once, RC-F115 (b) with recheck C1);
     `Unsupported_Kd` for `pms-i` (it is invalid by SPEC, a Language record).
+  - **Superseded by R7-M858 (W-748, Q117)** on the owning mark.
 - **R7-M243 A problem's inputs are its check's `Cause` facts, and a Stated requirement is derived by them alone** (Front, 2026-12-05;
   PLAN G1141, G1141-in R0, Q-1079, D-1661, W-477; design `artifacts\units\g1141\design.md` r2.1, F's rulings G1141-1, G1141-2, G1141-4,
   G1141-5 and G1141-7) SPEC 23.1.2. Supersedes in part R7-M62 (its `Cause` line's "when the part's own record is missing information,
@@ -36114,6 +36121,7 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
     - the 33 by-value readers (`val`, `min`, `wr`) at 11 element positions of the 186-program family sweep (`owning-elem/design/sweep/`);
     - G2472's `min-t-i`, `min-a-i`, `ra-val-i`, `rt-val-i` and `rt-k-i`;
     - the review's `dd-w-two-T-i` and `dp31-T-i`.
+  - **Superseded by R7-M858 (W-748, Q117)** on the owning mark.
 
     They now get CallActivationConflict or ComparisonLoanConflict. Added records on programs dev already rejected: the review's `dd-two-T-i` and `dd-q-two-T-i` gain the conflict beside their UnprovenOriginRelation. No valid program moved (the sweep, 16 "keeps less" programs, the review's 150; gate and B's sweep: see the Ready post).
   - **Rejected:**
@@ -41682,6 +41690,7 @@ current plan's prefix (R7-M* during R7).
   - **Goes:** `OwningLayerBorrow_Kd` with its requirement, `PathOrigin`, `NonNullAtLayers`, `ReplaceHolder`, `HoldsHolder` with its bit in a summary, `CalleeOutcome.LendsCallee`. **Supersedes** R7-M205's J4 and `OwningLayerBorrow` with O-613 (a) (the owner's vocabulary entry), R7-M195's Q2 (d) and element-wise clauses, BU-242, BU-24's G212 paragraph, BU-63's holder bit, R4-M105's error for an exclusive borrow and its enclosing element, R4-M110's second answer, R4-M117 item 6, and in R7-M449's rule of the state the words "or a Tuple or fixed array holding one".
   - **Price.** `{own}` in a Tuple or an array: two Fields, or a struct around the layer, take its place. An invalid program whose borrow fails for another reason too (a borrow in a constructor, a shared path) reports that reason alone, since the need of an operation that did not bind is unknown (`RequiresUnsafe`).
   - **Rejected.** A judgment of its own in `LintUnsafe`: it would compute the fact twice. An Unsafe Block at the writes through the borrow: safe code writes through a `uniq/raw/T` that names no layer.
+  - **Superseded by R7-M858 (W-748, Q117)** on the owning mark.
 - **R7-M792 A C import looks through one borrow** (2026-12-29, the owner, O-1345, Q91 (5); unit Q-1756; Front, Binding; SPEC 22.6; closes PLAN G716)
   - **Rule.** `CExchangeable` takes `raw/T`, `ref/T` and `uniq/T` as data pointers without a look at `T`. The referent of the parameter's or result's own borrow is still judged, by value, so a forgotten `#Layout("C")` is still found.
   - **Why the earlier answer no longer holds.** SPEC 22.6 asked for every struct behind every borrow, while `raw/T` never was judged so. O-138 (a) read the cycles of borrows coinductively, so that a C linked list passes. No borrow behind the parameter's own is walked now: there is no cycle to read, and the list passes all the same. The declaration of an import is its author's promise about the C side either way.
@@ -41845,6 +41854,15 @@ current plan's prefix (R7-M* during R7).
   - **Two forms of the limit failed.** Steps counted from the Type that is asked first: two Types that differ in their Origins alone had different parts, an internal error from 64 links on. The question asked of the erased Type: one erased Type can stand for many whose Origins change places (eight Origins: 40,320), and the walk crashed the compiler.
   - **Rejected.** Every Origin of the subject held at the projection (it refuses `task-key`, a desk that keeps the key of a task); a depth limit alone in place of the flattened table.
   - **Price.** A call that may change the holder and is also given a borrow that ends soon, which by the Types may be kept: `front` (entries told apart by a function of the caller, the one that was found last first) and `seen-v` (a check that keeps an example, asked about a line that is written anew). Each was refused before when written with a Type parameter. Way out: the call that is given the short borrow takes the holder by `ref`, or takes any line, `ref/string`. Of 3,385 stored programs none falls beside Q-1772; the compile check beside dev 785cb0f0f (117,352 programs): 0 lost, 0 gained; beside what Q-1772 moves, 791 programs have other contract lines and nothing else.
+- **R7-M858 A raw pointer that a value keeps is put there in an unsafe context, and a raw layer takes no braces** (O, 2026-12-31; Q-1773, W-748; the owner's Q117, rules 3 and 4; an acceptance mover) SPEC 3.1, 5, 5.7, 11.8, 11.9.2, 15.3.1, F.8. Supersedes R7-M195 on the owning layer, R7-M205, R7-M235 as far as it speaks of the mark, R7-M242, R7-M449, R7-M791, R4-M105, BU-24, BU-41 and BU-91 on the mark; BU-116 on where the question is asked. The text of Q117 is the reason.
+  - **Rule 3 is asked of the declared Type at the resolved node** (`Binding.PointerFields.cs`, `WritesOrLendsPointer`, and `LendsPointer` for a call's receiver; their one reader is `RequiresUnsafe`). `BoundType.KeepsPointer`, one bit made with the Type: a raw layer, or a Tuple, a fixed array or an `Option` with one. A walk in its place is exponential on a Type graph that shares its parts. Nothing is recorded while a body binds (`HirTables.HolderWrite`, its two resets and its judgments are gone).
+  - **A source that failed is no input of the check:** the need hangs on the declared Type and on the source's syntax (`null`; a Tuple, an array, a fill and a Case part by part), so both failures are reported (SPEC 23.1.2, DECISIONS Q13). A node that did not resolve is unknown to the check, as before.
+  - **A declared Type is what its declaration writes:** a Field of a Type parameter, of an unresolved projection or of another declared Type keeps no pointer for the bodies of its declaration, whatever an instance gives it.
+  - **The standard `set` of a Field that keeps a pointer meets no requirement** (11.9.2): it writes where no unsafe context can stand. Way out: `set(value: raw/u8) => unsafe => storage = value`.
+  - **Whether a Closure's result depends on its call receiver (SPEC 7.7.4) is read from the graph of its contract** (`Binding.ReceiverIndependence`, `TyCtxt.Premises`: what the declarations say, the first of the two stages that A5 reads at a call), no longer from the old retention, a commit of its own before the mark goes. The old record asked what the environment may hold, and a plain raw Field shows nothing: a Closure that lends from such an owner was erased for its applicability and beside a generic candidate the call was ambiguous, though valid. The graph asks whether a Loan at the receiver may stand in the result. The first stage is enough: what a callable does that the contract hands its body is a call in that body, checked against the same premises, so a Loan of the receiver comes only to an Origin that the receiver's is proven to outlive. Nothing proves that it outlives one of the environment's or of an input's, so that is the receiver's own or one below it, as a meet with it: a position of the result, to which the graph's rows lead. A graph past its limits still refutes by an edge it has and decides nothing by one it lacks.
+  - **`OriginSummary` stays** as a struct of one field: 45 readers name it and the switch of PLAN G170 touches them all.
+  - **Price.** `unsafe` at such writes: of 3,854 programs 355 accepted ones ask for it. A Type that owns without a `drop` may declare `Copy`. Two generated programs become `Unsupported_Kd` (UC149). The compile check (117,352 programs, the 7,212 that need it respelled by script, head 038f5d6343 beside dev ab891e709): 1 lost, 142 gained, 6 refused ones with one more record. The one lost writes `= null@raw/ref/i32` as an instance Field's initializer (`8EA7DA8A..`); `= null` is accepted. Of the gained, 129 had the mark where dev refused it, 11 are the specializations of 8.13.2, 2 stood at the old depth limit. The LLVM text of every accepted program is dev's but for the numbers of locals and the text of locations.
+  - **Gone:** `Binding.RawOrigins*.cs`, `MirTypes.Holding.cs`, `TyCtxt.Holdings.cs`, `Binding.Retention.PlaceKeys.cs`, `BoundType.RawOrigin`, `OriginKind.Holder`, `OriginEntryKind.Own`, `TyCtxt.StoredParts`, the second copy of each instance's stored Types. Compiler −1,151, library −5, extension −2, tests [−1,238] lines.
 - **R7-M855 An inherited associated Type is held while it is completed, and a base is completed where its premises stand** (Front, Binding; 2026-12-30; Q-1836, W-748; PLAN G4057, G4046, G4124; an acceptance mover for INVALID programs; SPEC 8.3.3, 8.4.3, 8.6.1, 8.6.2, 9.5, 13.5.5)
   - **Defect 1 (G4057).** `struct A : Shell<B.(Shape).Item>` with `struct B : Shell<A.(Shape).Item>`, where `Shell<T>` binds `Item is T`, overflowed the stack. A written binding is formed once, with a state, and one read again meanwhile names no Type (`FormBinding`). An inherited one had no state: `InheritedBindingSource` gives the base's binding under the base clause, and each reader completes it (`CompletedProjection`, `KeptType`).
   - **Rule 1.** `InheritedBindingSource` holds an inherited binding while it is completed (`InheritsItself`), once per pass and once more when the inferred bindings are ready; read again meanwhile, it names no Type and has `CyclicBinding_Kd` at the base clause that gives the binding first read, one for each ring. It asks the Type that a clause gave, not the clause's syntax, so it serves a clause that names no projection (`Item is T.(Shape).Item`, `struct A : Shell<A>`) and one that names a named alias. SPEC 9.5's rule for a projection whose subject is the struct or derives from it (`ProjectsThroughItsOwnClause`, BU-147) stays and answers another question: it is judged where the projection is written, before any binding is, and refuses a struct with a binding of its own too, where nothing goes round.

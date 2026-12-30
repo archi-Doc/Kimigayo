@@ -1766,3 +1766,6 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G4017** by Q-1836 (W-748, DECISIONS R7-M855): closed with it.
   - **G4124** (never a row of PLAN; harm, dev's own: `CheckFaulted_Kd`) by Q-1836 (W-748, DECISIONS R7-M855): a Contract whose own parent is written with a pair layer of owner alone is a limit at the Contract (`artifacts/units/f-repairs/last/p/par-{run-i,run-v,sup-run-v,below-v,heir-v}`).
   - **G4012, G4014** by Q-1792 (W-748, DECISIONS R7-M824): a clause asked where a body forms a Type, or takes a function as a value, is judged with the body as a call's is (`artifacts/units/f-repairs/g4012/p/{12-chain-var,12-reader,12-job-fix,14-fold}`).
+  - **G2599** by Q-1773 (W-748, DECISIONS R7-M858): each instance's stored Types are kept once.
+  - **G1158** by Q-1773 (W-748, DECISIONS R7-M858): `OwnLayers`, `PlaceKeys` and `HoldStep.Unsupported` are gone.
+  - **G1366** by Q-1773 (W-748, DECISIONS R7-M858): `MirTypes.HoldsLoans` is gone, so one publisher is left, `Binding.CanCarryLoan`.
