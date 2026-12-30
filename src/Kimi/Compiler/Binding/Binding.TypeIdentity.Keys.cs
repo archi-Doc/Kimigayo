@@ -358,6 +358,9 @@ public sealed partial class Binding
         private readonly Dictionary<int, (int Start, int Count)> projections = new(); // ProjectionMembers' range per class root (G881)
         private readonly List<BoundType> projectionMembers = new();
 
+        // Per projection, its key as a subject by the classes (Binding.SubjectKey).
+        internal Dictionary<BoundType, (int Chain, BoundType Type)> SubjectKeys { get; } = new(ReferenceEqualityComparer.Instance);
+
         // PLAN G881: the projection members of a Type's class in Order, appended to `into`, where Members lists the class (ContractSolver's
         // row (5) walks them). Each class is scanned and sorted once per table, so a link of a parameter-only class costs a lookup.
         internal void ProjectionMembers(BoundType type, List<BoundType> into)

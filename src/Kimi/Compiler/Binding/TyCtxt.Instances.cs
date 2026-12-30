@@ -71,6 +71,9 @@ internal sealed partial class TyCtxt
     private int named; // The outermost of them that the part names; -1 where it names an Origin of none.
     private BoundOrigin[] statics = []; // Every entry is BoundOrigin.Static.
 
+    // Per projection, its key as a subject as written (Binding.SubjectKey); structural as erasure is, so it stays too.
+    internal Dictionary<BoundType, (int Chain, BoundType Type)> SubjectKeys { get; } = new();
+
     // SPEC 6.1.3, 9.7.1, 22.4.4: whether a container's occurrence is an instance, which a definition in it holds and a member's name selects
     // it in: a struct's or an enum's, and a group's or a Contract's with generic slots, its own or inherited. Origins alone make none.
     internal static bool HasInstance(BindingSymbol declaration)

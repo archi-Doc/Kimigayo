@@ -254,20 +254,30 @@ public sealed partial class Binding
     // no more projections long: a class may name a constructed Type by a projection of itself (`W<T>.(C).E is W<T>`), and no way down leads through that. It
     // holds no Contract argument and no Origin of a projection, so a projection meets itself by another name of an argument (SPEC 8.2.3) and a family's
     // pattern its applications (8.5.3): too wide, never too narrow. Who reads under a key confirms the fact (FactAt, SameClass; the readers of a pair of
-    // facts by their subjects).
+    // facts by their subjects). A projection's key is formed once from the key of what it stands on: as written it is the interned Type's (TyCtxt.SubjectKeys),
+    // by the classes the open table's (IdentityClasses.SubjectKeys).
     private (int Chain, BoundType Type) SubjectKey(BoundType type, IdentityClasses? classes = null)
     {
-        var (chain, at) = (0, classes is null ? type : this.ClassKey(type, classes));
-        while (at.Kind == BoundTypeKind.AssociatedProjection)
-        {
-            (chain, at) = (HashCode.Combine(chain, at.Symbol), at.Components[0]);
-            if (classes is not null && this.ClassKey(at, classes) is var named && ProjectionDepth(named) <= ProjectionDepth(at))
-            {
-                at = named;
-            }
-        }
+        var kept = classes?.SubjectKeys ?? this.types.SubjectKeys;
+        return KeyOf(classes is null ? type : this.ClassKey(type, classes));
 
-        return (chain, chain == 0 ? at : this.types.Erase(at));
+        (int Chain, BoundType Type) KeyOf(BoundType at)
+        {
+            if (at.Kind != BoundTypeKind.AssociatedProjection)
+            {
+                return (0, at);
+            }
+
+            if (!kept.TryGetValue(at, out var key))
+            {
+                var on = at.Components[0];
+                var named = classes is null ? on : this.ClassKey(on, classes);
+                var (chain, first) = KeyOf(ReferenceEquals(named, on) || ProjectionDepth(named) <= ProjectionDepth(on) ? named : on);
+                kept[at] = key = (HashCode.Combine(chain, at.Symbol), this.types.Erase(first));
+            }
+
+            return key;
+        }
     }
 
     // O28 (PLAN G949 S1-1, E7): every scope of the pass's modules, with its view for selection, which this step forms where no selection has
