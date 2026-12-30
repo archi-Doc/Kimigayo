@@ -126,7 +126,8 @@ public sealed partial class Binding
         var proof = this.CheckCaseConstraints(CandidateClauses(function, slotOwner, 0)!, bindings, scope, incomplete || open, open);
         if (bindings.Owner is { } owner)
         {
-            proof = CombineProof(proof, this.CheckTypeConstraints(owner, scope, QuerySite.Nested), true);
+            // SPEC 15.6.4 steps 1 and 3, 15.6.1: the relations that its Constraints need are rows of the call (BoundOccurrence), which the selected row's trial (openingCall) precedes: it reads no Origin of it, the obligation does.
+            proof = CombineProof(proof, this.CheckTypeConstraints(owner, this.openingCall is null ? scope : scope.SelectionView, QuerySite.Nested), true);
         }
         else if (bindings.InfersOwner && bindings.DeclaringType is not null && slotOwner is StructKoto openOwner)
         {

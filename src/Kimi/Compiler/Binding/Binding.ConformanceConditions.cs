@@ -1495,18 +1495,22 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.6.4 step 3, 15.3.6: what the Callable clauses of `occurrence`, the Type that `call` opened for its receiver, relate (CallableRows): relations between the call's regions, which bound
-    // them, so they are formed before the call fixes its regions. What a path's condition or one alternative of an `or` needs bounds none (OweOccurrence), and the selected member's own are owed with its other conditions (OweMemberEvidence).
+    // SPEC 15.6.4 step 3, 15.6.1, 15.3.6: what the clauses of `occurrence`, the Type whose member `call` selected, relate, since the call proves them again (StepFiveConjunction): between the call's regions, where it opened that Type
+    // for its receiver, and at a local's, where the Type keeps the receiver's Origins (CallableRows, OwePlaces). They bound the call's regions, so they are formed before the call fixes them. What a path's condition or one alternative of an `or`
+    // needs bounds none (OweOccurrence), and the selected member's own are owed with its other conditions (OweMemberEvidence).
     private void BoundOccurrence(BoundType? occurrence, BindingScope scope, Koto call)
     {
-        if (occurrence is null || !this.HasOpenOriginOf(occurrence, call))
+        if (occurrence is null || !Array.Exists(this.SummaryOf(occurrence).Nodes, FollowedKind))
         {
             return;
         }
 
+        var at = new EvidenceUse(scope, OutsideInputs(call), Supplies: this.formingBody.IsBody);
         foreach (var atom in this.FormationAtoms(occurrence, call))
         {
-            this.FormCallable(this.ContractConstraint(atom, scope, self: null), new(scope, OutsideInputs(call), Supplies: this.formingBody.IsBody));
+            var clause = this.ContractConstraint(atom, scope, self: null);
+            this.OwePlaces(clause, at);
+            this.FormCallable(clause, at);
         }
     }
 
