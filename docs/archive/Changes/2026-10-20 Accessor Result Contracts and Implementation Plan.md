@@ -1,18 +1,18 @@
 # Accessor Result Contracts and Implementation Plan
 
 Specification change and implementation plan — 2026-10-20; revised 2026-12-28 against dev `95974d834` (after W-706).
-State: 一部取り込み. Its §2, §3 and §9 are in SPEC and frozen (W-728 and W-730, [INTEGRATED](../archive/INTEGRATED.md)); AR5 is open.
+Status: 取り込み済み (closed 2026-12-30; dispositions in `docs/archive/INTEGRATED.md`).
 
 ## 1. Position
 
 - **Decision.** The owner's own text of 2026-10-20 (commit `e307e9f924`): "The owner adopts result-free getter and
   setter signatures: the Property supplies the getter result, and every setter returns Unit." It stands. For this change
-  the plan takes precedence over [SPEC](../SPEC.md); every other rule of SPEC stands.
+  the plan takes precedence over [SPEC](../../SPEC.md); every other rule of SPEC stands.
 - **In one sentence:** the Type behind a Property's `:` is the only place where the result of its `get` is written.
 - **No question is open.** The owner has decided (§9, DECISIONS Q59) that neither a computed Property nor a Property
   requirement has an `origin` clause of its own.
 - **Start gate.** R9 is complete. By the owner's order of 2026-12-28 (DECISIONS Q56, landing with W-708) the simplification of
-  SPEC comes first, then the three plans of [docs/implementing](README.md) beside one line of repair in each
+  SPEC comes first, then the three plans of [docs/implementing](../../implementing/README.md) beside one line of repair in each
   session, then the open proposals in four steps; this plan is the Front's in step 2 (DECISIONS Q57; §5.2). No unit of §5 begins
   before the owner orders it built and the file moves to that folder. Until then this text changes no SPEC, source or test.
 - **Notation.** The plan is written for the end state of the simplification: a relation is `a outlives b`, and `origin` only
@@ -223,12 +223,12 @@ proof (§7). `BindImplicitSetterInput` (`has set`) stays; PLAN G79 owns it.
 ### 5.1. Units
 
 All are in the Front's area (Syntax, Binding, diagnostics, Hover, the extension) except SPEC and AR5. Every unit is planned within the
-[working-time limit](../dev/WORKFLOW.md#working-time-limit); times are design / implementation in minutes of work, without long checks.
+[working-time limit](../../dev/WORKFLOW.md#working-time-limit); times are design / implementation in minutes of work, without long checks.
 
 | Unit | Content | Files | Class, review | Size | Time |
 | --- | --- | --- | --- | --- | --- |
 | **AR0** Tool | One rule for the conversion tool of Origin Brace Notation (`tools/OriginBrace`, branch `tool/ob-day6`, or its successor used for Q-1713): for each accessor with a written result, delete from behind `)` to the end of the Type; list each one whose result declares an Origin, with every use of that name in the body. Record the tests' programs on the base. The tool never lands | one rule in `tools/OriginBrace/Convert`, its test rows | Minor; the reader of AR3 reads it | about 60 lines, not in dev | 20 / 45 |
-| **AR1** Clauses | A Property requirement and a computed Property take no clause; `PropertyKoto` is then no `IOriginClauseOwner` | `Parser.Properties.cs`, `PropertyKoto.cs`; comments in `Binding.OriginClauses.cs`; rows in `PropertyParseTest` | [Small diff](../dev/WORKFLOW.md#change-classes) (DECISIONS Q30), one reader | −15 / +3 | 15 / 30 |
+| **AR1** Clauses | A Property requirement and a computed Property take no clause; `PropertyKoto` is then no `IOriginClauseOwner` | `Parser.Properties.cs`, `PropertyKoto.cs`; comments in `Binding.OriginClauses.cs`; rows in `PropertyParseTest` | [Small diff](../../dev/WORKFLOW.md#change-classes) (DECISIONS Q30), one reader | −15 / +3 | 15 / 30 |
 | **AR2** Compiler | §4. First commit: the readers ask `ResultType`, behavior unchanged. Second commit: the grammar, the deletions, the records, and the Library's 12 results, since programs compile against it | §4.2, the Library | Major; design page, one reader with programs of their own | −95 / +35 | 45 / 60 |
 | **AR3** Inputs | The tool's run over the Milestones, `tests/mir`, `tests/diagnostics`, the C# tests, the workloads, the Soundness tables, the Benchmark sources and the extension's grammar test; the tool's list by hand | §6 | Mechanical; one reader for the list and a sample. The Middle agrees to the `tests/mir` files; the Back to the Library's, in AR2 | about 1,000 deletions | 20 / 60 |
 | **AR4** Rows | The rows whose subject goes, and the new ones (§7) | `PropertyBindingTest`, `PropertyProjectionApiAccessBindingTest`, `OriginRecoveryTest`, `FailedDeclarationUseTest`, `DiagnosticPrecisionTest`, `ConformanceConditionTest`, `CheckServiceTest`, `ApiAccessBindingTest`, `syntax.json`; and the C# that reads an accessor's `ReturnType` or builds an accessor: `OriginRedesignTest.OriginBraces.cs:1225`, `PropertyRevisionParseTest`, `SpecRevisionAnalysisTest`, `AccessorReceiverBindingTest` | with AR2's review | about 80 rows | 20 / 60 |
@@ -256,13 +256,13 @@ All are in the Front's area (Syntax, Binding, diagnostics, Hover, the extension)
 | Work | Shared | Rule |
 | --- | --- | --- |
 | Q-1703, Q-1713 (the simplification) | the start of a clause in `Parser.Properties.cs`; every test text with a relation; Q-1713's rows of a clause in a computed Property | They land first. AR1 rewrites those rows |
-| [At Operations](<2026-12-28 At Operations and Implementation Plan.md>) | AT2 to AT4: the same test files, by a tool | One right after the other, never in one window; the second records its base anew |
-| [As Naming](<../archive/Changes/2026-10-20 As Naming Syntax and Implementation Plan.md>) | its list of spans in the test texts; rows of `SyntaxForm.cs`, `DiagnosticRequirement.tinyhand`, `syntax.json` | It lands first |
-| [Introduction-Site Requirements](<../proposals/2026-10-21 Introduction-Site Requirements and Implementation Plan.md>) | `FunctionKoto.cs`, `SyntaxForm.cs` | This plan first; no shared rule |
-| [Unlabeled Exit](<../archive/Changes/2026-10-17 Unlabeled Exit from Do B.md>) | `Binding.ValueContext.cs`, another function; a row with a setter in its tests | Any order; the row is written in, or converted to, the accessor form of the day |
-| [Named Conditions](<../proposals/2026-12-26 Named Conditions and Implementation Plan.md>) | rows of `SyntaxForm.cs`, `DiagnosticRequirement.tinyhand`, `syntax.json` | Independent; the later one merges |
-| [Named Alias](<2026-10-16 Named Alias Declarations.md>) | none | Independent |
-| [Published Copy Verdicts](<2026-11-03 Published Copy Verdicts Plan.md>) | none; the Copy proof of a stored getter stays | Independent |
+| [At Operations](<../../implementing/2026-12-28 At Operations and Implementation Plan.md>) | AT2 to AT4: the same test files, by a tool | One right after the other, never in one window; the second records its base anew |
+| [As Naming](<2026-10-20 As Naming Syntax and Implementation Plan.md>) | its list of spans in the test texts; rows of `SyntaxForm.cs`, `DiagnosticRequirement.tinyhand`, `syntax.json` | It lands first |
+| [Introduction-Site Requirements](<../../proposals/2026-10-21 Introduction-Site Requirements and Implementation Plan.md>) | `FunctionKoto.cs`, `SyntaxForm.cs` | This plan first; no shared rule |
+| [Unlabeled Exit](<2026-10-17 Unlabeled Exit from Do B.md>) | `Binding.ValueContext.cs`, another function; a row with a setter in its tests | Any order; the row is written in, or converted to, the accessor form of the day |
+| [Named Conditions](<../../proposals/2026-12-26 Named Conditions and Implementation Plan.md>) | rows of `SyntaxForm.cs`, `DiagnosticRequirement.tinyhand`, `syntax.json` | Independent; the later one merges |
+| [Named Alias](<../../implementing/2026-10-16 Named Alias Declarations.md>) | none | Independent |
+| [Published Copy Verdicts](<../../implementing/2026-11-03 Published Copy Verdicts Plan.md>) | none; the Copy proof of a stored getter stays | Independent |
 | Parked branches of the three plans and of the repairs | accessors in their tests | Landed before, or converted by `carry.py` |
 | PLAN G1354 (a Property's access word stays pending) | `Parser.Properties.cs` | Independent; not repaired here |
 
@@ -318,9 +318,9 @@ All are in the Front's area (Syntax, Binding, diagnostics, Hover, the extension)
 - **Checks:** the classes above, `PropertyParseTest`, `PropertyRecoveryTest`, `AccessorReceiverShapeTest`, `ReceiverShorthandTest`,
   `OriginRedesignTest`, `PropertyResultEmissionTest`, `PropertyWitnessEmissionTest`, `InheritedAccessorEmissionTest`, `HoverSyntaxTest`,
   `KimiLibraryShapeTest`; the allocation rows of Properties unchanged; for AR2's first commit the comparison of
-  [behavior-preserving commits](../dev/VERIFICATION.md#behavior-preserving-commits); the whole suite before the landing; the window's Session.
+  [behavior-preserving commits](../../dev/VERIFICATION.md#behavior-preserving-commits); the whole suite before the landing; the window's Session.
 - **Performance.** One Type node and its binding less for each custom getter, one Unit node less for each setter; no gain is claimed. The
-  window's own measurement and [`--property-plans`](../../src/Benchmark/Properties.md) (Milestone 36) show that nothing became slower.
+  window's own measurement and [`--property-plans`](../../../src/Benchmark/Properties.md) (Milestone 36) show that nothing became slower.
 
 **Programs of this plan:** `artifacts/units/k-owner/prop3/accessor/` (`a.txt` to `f.txt`, results in the `.tsv` files), 83 programs, run on the
 compiler of W-705 and on Q-1702's build, which is in W-706. `-v` is valid, `-i` invalid, `-q` a question; `b12`, `b5` and the three `d1` were

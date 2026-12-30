@@ -2421,7 +2421,7 @@ All three stay 一部取り込み (open).
   start is the owner's order; the programs that change are named by what the `exit` moves (its §3.1): an `exit` in a used `do` can also be refused, for its path or for a changed
   Type, or change its meaning without a record. Planned mapping: SPEC 14.2.2, 14.3, 14.5.2, 16.1.1; the example of 14.1 loses its label; the text of 14.1, 14.9, Chapter 15,
   16.2 and Appendix F stay.
-- [Accessor Result Contracts and Implementation Plan](../implementing/2026-10-20%20Accessor%20Result%20Contracts%20and%20Implementation%20Plan.md) (registered with this entry; it had
+- [Accessor Result Contracts and Implementation Plan](Changes/2026-10-20%20Accessor%20Result%20Contracts%20and%20Implementation%20Plan.md) (registered with this entry; it had
   none of its own): the owner's rule of 2026-10-20 (commit e307e9f924), a getter and a setter write no result. Checked against dev 95974d834: the Origin rules that SPEC states
   by now are gone, the placement of clauses was one question to the owner (its §9; answered on the same day, DECISIONS Q59: a Property has no clause of its own), and the SPEC text, what falls, the units AR0 to AR5 and the migration are written anew; the
   wrong number "PLAN G174" is gone. Planned mapping: its §2.1 and §2.2 → SPEC 3.4, 11.1, 11.3, 11.3.1, 11.4, 11.6, 11.9, 15.4.2, F.4.3, F.7 and the examples of 6.5.1, 7.7.2,
@@ -2560,3 +2560,11 @@ Built by Q-1752, AR2 to AR4 (W-730; DECISIONS R7-M814) on the owner's orders (DE
 
 - Four sentences are worded otherwise than in the plan's §3, clarifications alone: 11.3, 11.9 and the two rows of 15.4.2. The clauses below a Property (§3, second table; §9) came with AR1.
 - DIAGNOSTICS has the record of a former arrow (§4.3); STATUS loses the known limit of PLAN G1916. GUIDE, SETTLED and SPECJ wait for the owner's word (§8).
+
+## 2026-12-30 — Accessor Result Contracts closed
+
+An agent that built nothing of the plan went through the whole file on dev 191dab428 (`artifacts/units/k-owner/plan-check/accessor.md`), with 25 programs of its own: 45 items, 33 met, 5 settled otherwise by a decision, 7 missing. Q-1790 (W-733) and the documents of W-731 to W-734 did what was missing, but for the two points below.
+
+- `Changes/2026-10-20 Accessor Result Contracts and Implementation Plan.md`: 取り込み済み (closed 2026-12-30), moved from `implementing/` with its status line changed; the whole file is now frozen. Its rules are in SPEC as the two entries of the same day above list them. Its units: Q-1752 AR1 (W-728), AR2 to AR4 (W-730), Q-1790 (W-733; PLAN G3909).
+- GUIDE and SETTLED show the new form (DECISIONS Q113). SPECJ still shows the old one; it waits for the owner's order.
+- Left, older than the plan, no harm: PLAN G4049 (a getter's clause is judged more strictly than a method's), G3908 and G1354; UNSETTLED_CODE UC85.
