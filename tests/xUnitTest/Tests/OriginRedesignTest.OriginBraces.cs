@@ -690,6 +690,37 @@ public partial class OriginRedesignTest
     [InlineData("contract M<X>\n    associate Out\n    func map(self: ref/Self, x: X) -> Out\nstruct Q\n    Self is M<ref{origin p}/i32>\n    associate M<ref{p}/i32>.Out is ref{p}/i32\n    public init() => ()\n    public func map(self: ref/Self, x: ref{p}/i32) -> ref{p}/i32 => x", "")]
     public void AConformancesOriginIsHiddenElsewhere(string source, string records) => Assert.Equal(records, Placed(source));
 
+    // SPEC 15.3.2, 15.3.4: so is one that no name writes there, where the completed Type of a stored part or of a Constraint brings it. The record stands at
+    // the innermost Type that names it, and no body reads the part.
+    [Theory]
+    [InlineData("contract M<X>\n    associate Out\nstruct Q\n    Self is M<Cur{origin p}>\n    associate Out is Cur{p}\n    public let x: Self.Out", "InvalidOriginBinding_Kd 6:19")]
+    [InlineData("contract M<X>\n    associate Out\nstruct Q\n    Self is M<Cur{origin p}>\n    associate Out is Cur{p}\n    public let x: Option<(Self.Out, i32)>", "InvalidOriginBinding_Kd 6:27")]
+    [InlineData("contract M<X>\n    associate Out\nstruct Q\n    Self is M<Cur{origin p}>\n    associate Out is Cur{p}\n    public let x: Option<Self.Out>\nfunc f(q: ref/Q) -> i32\n    return match q.x\n        .Some(let c) => c.item@follow\n        .None => 0", "InvalidOriginBinding_Kd 6:26")]
+    [InlineData("contract M<X>\n    associate Out\nstruct Q\n    Self is M<Cur{origin p}>\n    associate Out is Cur{p}\n    public let f: (Self.Out) -> i32", "InvalidOriginBinding_Kd 6:20")]
+    [InlineData("contract M<X>\n    associate Out\nstruct Q\n    Self is M<Cur{origin p}>\n    associate Out is Cur{p}\n    public let x: (Self.Out, Cur{p})", "InvalidOriginBinding_Kd 6:20 | InvalidOriginBinding_Kd 6:34")]
+    [InlineData("contract M<X>\n    associate Out\nstruct Q\n    Self is M<Cur{origin p}>\n    associate Out is Cur{p}\nstruct P\n    public let x: Q.Out", "InvalidOriginBinding_Kd 7:19")]
+    [InlineData("contract M<X>\n    associate Out\nstruct Q\n    Self is M<Cur{origin p}>\n    associate Out is Cur{p}\nopen struct Keep<T>\n    public let n: i32\n    public init() => self.n = 0\nstruct P : Keep<Q.Out>\n    public init() : base() => ()", "InvalidOriginBinding_Kd 9:17")]
+    [InlineData("contract M<X>\n    associate Out\nenum Q\n    Self is M<Cur{origin p}>\n    associate Out is Cur{p}\n    One\n    Two(Self.Out)\nfunc f(q: ref/Q) -> i32\n    return match q\n        .Two(let c) => c.item@follow\n        .One => 0", "InvalidOriginBinding_Kd 7:9")]
+    [InlineData("contract M<X>\n    associate Out\nstruct Q<T>\n    Self is M<Cur{origin p}>\n    associate Out is Cur{p}\n    T is K<Self.Out>", "InvalidOriginBinding_Kd 6:12")]
+    [InlineData("contract M<X>\n    associate Out\nstruct Q {origin h}\n    Self is M<Cur{origin p}>\n    associate Out is Cur{p}\n    p outlives h\n    h outlives p\n    public let x: Option<Self.Out>", "")]
+    [InlineData("contract M<X>\n    associate Out\nstruct Q\n    Self is M<Cur{origin p}>\n    associate Out is Cur{p}\n    public init() => ()\n    public func same(x: Self.Out) -> Self.Out => x@move", "")]
+    public void ACompletedStoredTypeNamesNoHiddenOrigin(string source, string records) => Assert.Equal(records, Placed(source));
+
+    // A rebind forms each refused part again and refuses it alike, in storage that the first pass left.
+    [Trait("Purpose", "Allocation")]
+    [Fact]
+    public void ARefusedStoredTypeIsRefusedAlikeInARebind()
+    {
+        var c = MinimalEmissionTest.Analyze("contract M<X>\n    associate Out\nopen struct Keep<T>\n    public init() => ()\nstruct Q\n    Self is M<Cur{origin p}>\n    associate Out is Cur{p}\n" +
+            "    public let x: Option<Self.Out>\nstruct P : Keep<Q.Out>\n    public init() : base() => ()\nenum E\n    One(Q.Out)\n" + Constrained + "public func main() => ()\n");
+        var first = c.Binding.Issues.ToArray();
+        Assert.Equal(3, first.Length);
+        c.Bind();
+        Assert.Equal(first, c.Binding.Issues.ToArray());
+        Assert.Equal(0, AllocationMeasurement.Measure(() => c.Bind()));
+        Assert.Equal(first, c.Binding.Issues.ToArray());
+    }
+
     // SPEC 8.10, 15.3.4: a Callable bound names Origins as a Function Type does, and each is fixed for every call.
     [Theory]
     [InlineData("func pick(c: Cur{static}) -> i32 => c.item@follow\nfunc f<F>(g: ref/F, x: ref/i32) -> i32\n    F is Callable<(Cur{x}) -> i32>\n    return g(Cur.init(x))\nfunc run(x: ref/i32) -> i32\n    let c = pick\n    return f(c@ref, x)", "UnprovenConstraint_Kd 7:14")]

@@ -10,6 +10,7 @@ public sealed partial class Binding
 {
     private readonly Dictionary<BoundType, AdtDef.InstanceStorage> instances = new(ReferenceEqualityComparer.Instance);
     private readonly List<DeclarationContainerKoto> storageDeclarations = new();
+    private HiddenOrigins? hiddenOrigins; // PrepareStorage's walk, one per Binding.
     private readonly List<PropertyKoto> storedFields = new();
     private readonly List<BoundEnumCase?> storedCases = new();
     private readonly List<BoundType> enumPayloadTypes = new();
@@ -494,6 +495,12 @@ public sealed partial class Binding
         }
 
         this.storedFields.Clear(); // The step's scratch is empty at its end (PLAN G949 S1-e's rule).
+        var hidden = this.hiddenOrigins ??= new(this);
+        foreach (var container in this.storageDeclarations)
+        {
+            hidden.Judge(container);
+        }
+
         this.ValidateEnumProjections();
     }
 
