@@ -206,8 +206,9 @@ public sealed partial class Binding
         var cast = plan.PositionStorage.Count - 1;
         if (NeverFits(bound))
         {
-            // SPEC 3.8, 13.6.5: Never fits the operand and supplies no object, so the name is a local without a value.
-            this.BindPattern(name, target, scope, plan, cast, 0, reach);
+            // SPEC 3.8, 13.6.5: Never fits the operand and supplies no object, so the name is a local without a value, whose borrow nothing limits.
+            var never = target.IsObjectBorrow ? this.types.Reference(target.Semantics, target.Components[0], BoundOrigin.Static) : target;
+            this.BindPattern(name, never, scope, plan, cast, 0, reach);
             return true;
         }
 

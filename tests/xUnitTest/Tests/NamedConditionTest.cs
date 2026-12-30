@@ -221,6 +221,8 @@ public sealed class NamedConditionTest
     [InlineData("func f(p: rc/Animal)\n    if p@move as x: obj/Dog => ()", "TypeMismatch_Kd: p@move")]
     [InlineData("func f(p: objuniq/Animal)\n    if p@move as x: obj/Dog => ()", "TypeMismatch_Kd: p@move")]
     [InlineData("func f(p: uniq/Array<obj/Animal>)\n    if p[0]@move as x: obj/Dog => ()", "ExclusivePathTake_Kd: p[0]@move")]
+    [InlineData("func fail() -> Never => $abort(\"no\")\nfunc look(p: objref/Dog) => ()\nfunc f()\n    if fail() as x: objref/Dog => look(x)", "UninitializedPlace_Kd: x")]
+    [InlineData("func fail() -> Never => $abort(\"no\")\nfunc look(p: objuniq/Dog) => ()\nfunc f()\n    if fail() as x: objuniq/Dog => look(x)", "UninitializedPlace_Kd: x")]
     public void ACastRefusesWhatItCannotTake(string declarations, params string[] records)
         => Assert.Equal(records, Records(Pets + declarations));
 
