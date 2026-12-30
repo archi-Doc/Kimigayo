@@ -53,6 +53,21 @@ public partial class CallOriginRelationTest
         CompilationTestHelper.AssertRecordsAtLines(value + "-i", program + "    m = 5\n    return read(r@ref)\n" + Main, "ComparisonLoanConflict_Kd: m = 5");
     }
 
+    // SPEC 3.6, 7.7.3, 10.2, 10.3 (PLAN G3494): at an expected `ref/T` a function value's result of the slot T is the owner temporary that a result of `i32` is at
+    // `ref/i32`: borrowed once, and its Loan ends with the statement.
+    [Theory]
+    [InlineData("    let r: ref/T = make(x)\n    return 1\n", "")]
+    [InlineData("    return size(make(x))\n", "")]
+    [InlineData("    let r: ref/T = make(x)\n    return size(r)\n", "ComparisonLoanConflict_Kd: let r: ref/T = make(x)")]
+    [InlineData("    var r: ref/T = x\n    r = make(r)\n    return size(r)\n", "ComparisonLoanConflict_Kd: r = make(r)")]
+    public void AFunctionValuesResultOfASlotIsATemporaryAtItsBorrow(string body, string records)
+    {
+        const string Size = "func size<U>(x: ref/U) -> i32 => 1\n";
+        CompilationTestHelper.AssertRecordsAtLines("slot", Size + "func shown<T>(x: ref/T, make: (ref/T) -> T) -> i32\n" + body + Main, records);
+        string Concrete(string text) => text.Replace("ref/T", "ref/i32", StringComparison.Ordinal);
+        CompilationTestHelper.AssertRecordsAtLines("i32", Size + "func shown(x: ref/i32, make: (ref/i32) -> i32) -> i32\n" + Concrete(body) + Main, Concrete(records));
+    }
+
     // SPEC 8.2.3, 8.6.1, 10.3, 15.3.6 (PLAN G3388): a projection by a reference that names an Origin of the call is the Item of the conformance that the call's
     // solution selects, so an expected Type, an argument, a waiting Closure, an overload and a member of the result meet the Item. The clause puts b above q,
     // which the Function Type's `.None` leaves waiting, so b is solved as its region with one value: only the trial has it until the candidate is selected.

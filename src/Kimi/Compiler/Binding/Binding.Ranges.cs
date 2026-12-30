@@ -208,7 +208,7 @@ public sealed partial class Binding
                 return true;
             }
 
-            Complete(fromEnd, ReferenceEquals(offset, BoundType.Never) ? BoundType.Never : this.FromEndType(offset));
+            Complete(fromEnd, this.FromEndType(offset));
             this.CheckLiteralKey(source, core);
             return false;
         }
@@ -364,11 +364,6 @@ public sealed partial class Binding
             return null;
         }
 
-        if (ReferenceEquals(type, BoundType.Never))
-        {
-            return null;
-        }
-
         if (fromEnd is null ? this.IsIntegerOperand(type, scope, site) : this.TakesOffset(fromEnd, type, scope, site))
         {
             return type;
@@ -389,7 +384,7 @@ public sealed partial class Binding
         if (boundary is FromEndIndexKoto fromEnd)
         {
             var offset = IsUnfittedLiteral(fromEnd.Operand) ? this.RequireType(fromEnd.Operand, scope, other ?? BoundType.I32) : this.BindPositionKey(fromEnd.Operand, scope);
-            _ = offset is null ? this.CompleteUntyped(fromEnd, fromEnd.Operand) : Complete(fromEnd, ReferenceEquals(offset, BoundType.Never) ? BoundType.Never : this.FromEndType(offset));
+            _ = offset is null ? this.CompleteUntyped(fromEnd, fromEnd.Operand) : Complete(fromEnd, this.FromEndType(offset));
             return offset is not null;
         }
 
@@ -438,11 +433,6 @@ public sealed partial class Binding
             return this.CompleteUntyped(range, range.Start, range.End);
         }
 
-        if (ReferenceEquals(start, BoundType.Never) || ReferenceEquals(end, BoundType.Never))
-        {
-            return Complete(range, BoundType.Never);
-        }
-
         var type = this.RangeTypeOf(range, start, end);
         var call = range.IsInclusive
             ? range.Start is null ? this.PositionSyntaxCall(range, "upTo", end, null, range.End, null) : this.PositionSyntaxCall(range, "through", start, end, range.Start, range.End)
@@ -455,7 +445,7 @@ public sealed partial class Binding
 
     // SPEC 10.5.1, 4.6.1, 4.6.2: whether a range or `^x` at a classified position waits for its position's Type, as an operation whose
     // operands wait does (BindOperands): it asks each written operand that is not literal-only for its own Type, and one of them has
-    // none, beside no Never (whose range or position is Never). Its Alone is that of its operands' own ones. A mixed range that is a
+    // none, a Never included, which supplies none. Its Alone is that of its operands' own ones. A mixed range that is a
     // result source of its call's argument, not that argument itself (PrepareRange), waits as the Aggregate that the direct argument is
     // (SPEC 10.5.1): each boundary is checked at its S or E of the parameter Type (SPEC 4.6.2 rule 1).
     private bool WaitsAtPosition(Koto operation, BindingScope scope)
@@ -466,20 +456,18 @@ public sealed partial class Binding
         }
 
         var waits = false;
-        var never = false;
         var (first, second) = OperandsOf(operation);
         foreach (var operand in (ReadOnlySpan<Koto?>)[first, second])
         {
             if (operand is not null && !IsUnfittedLiteral(operand))
             {
-                never |= ReferenceEquals(this.BindOperand(operation, operand, scope), BoundType.Never);
-                waits |= this.Deferred(operand);
+                waits |= ReferenceEquals(this.BindOperand(operation, operand, scope), BoundType.Never) || this.Deferred(operand);
             }
         }
 
-        return !never && (waits ? this.DeferNestedCall(operation, null, this.AlonePositionType(operation, scope))
+        return waits ? this.DeferNestedCall(operation, null, this.AlonePositionType(operation, scope))
             : operation is RangeKoto range && !ReferenceEquals(this.argumentProbe, range) && IsMixedRange(range) && this.UnderArgumentProbe(range) &&
-                this.DeferNestedCall(range, null, kind: PartKind.Aggregate));
+                this.DeferNestedCall(range, null, kind: PartKind.Aggregate);
     }
 
     // SPEC 10.5.1, 4.6.2: a mixed range as an argument part, prepared under its own probe: it waits for its call where a boundary waits
@@ -539,10 +527,10 @@ public sealed partial class Binding
         }
 
         var type = this.BindPositionOperand(range, boundary, scope, expected);
-        if (type is null || ReferenceEquals(type, BoundType.Never))
+        if (type is null)
         {
-            failed = type is null;
-            return type;
+            failed = true;
+            return null;
         }
 
         if (this.IsIntegerOperand(type, scope, range))
@@ -555,7 +543,7 @@ public sealed partial class Binding
         }
         else if (!this.ProvesClosedContract(type, this.Library.Position, scope, range))
         {
-            this.Record(boundary, ValueMismatch(boundary), []); // SPEC 4.6.2: each boundary satisfies Position.
+            this.Record(boundary, ValueMismatch(boundary), []); // SPEC 4.6.2: each boundary satisfies Position, as a Never without an S or E does not.
             failed = true;
             return null;
         }
@@ -563,10 +551,10 @@ public sealed partial class Binding
         return type;
     }
 
-    // SPEC 12.3.1, 4.6.1, 4.6.2: a range's boundary or the operand of `^`, not literal-only: at the S, E or T that its position gives it, else
-    // its own Type, read through references; one that waited takes the Type it has alone.
+    // SPEC 12.3.1, 4.6.1, 4.6.2: a range's boundary or the operand of `^`, not literal-only: at the S, E or T that its position gives it, which
+    // one of Type Never fits, else its own Type, read through references; one that waited takes the Type it has alone.
     private BoundType? BindPositionOperand(Koto operation, Koto operand, BindingScope scope, BoundType? expected)
-        => expected is not null ? this.RequireType(operand, scope, expected)
+        => expected is not null ? this.RequireType(operand, scope, expected) is var fitted && ReferenceEquals(fitted, BoundType.Never) ? expected : fitted
             : HirTables.State(operand) == BindingState.Unresolved && this.Deferred(operand)
             ? this.ReadReferent(operand, this.BindAside(operand, scope, this.OperandsType(operation, operand, null)))
             : this.BindPositionKey(operand, scope);
@@ -588,14 +576,14 @@ public sealed partial class Binding
         }
 
         var offset = this.FromEndOffset(node, scope, expected);
-        if (offset is null || ReferenceEquals(offset, BoundType.Never))
+        if (offset is null)
         {
-            if (offset is null && this.AwaitsCall(node))
+            if (this.AwaitsCall(node))
             {
                 this.EndAwait(node); // As BindOperands: it gets no Type, so it rests on the operand that failed (PartFailed).
             }
 
-            return offset is { } never ? Complete(node, never) : this.CompleteUntyped(node, node.Operand);
+            return this.CompleteUntyped(node, node.Operand);
         }
 
         var call = this.PositionSyntaxCall(node, "fromEnd", offset, null, node.Operand, null);
@@ -613,7 +601,7 @@ public sealed partial class Binding
         }
 
         var offset = this.BindPositionOperand(node, node.Operand, scope, given);
-        return offset is null || ReferenceEquals(offset, BoundType.Never) || this.TakesOffset(node, offset, scope, node) ? offset : null;
+        return offset is null || this.TakesOffset(node, offset, scope, node) ? offset : null;
     }
 
     // SPEC 4.6.1: whether `^x` takes its operand's Type, an integer. A proof cut at a limit is no mismatch: the node rests on the limit (SPEC 8.3.3).

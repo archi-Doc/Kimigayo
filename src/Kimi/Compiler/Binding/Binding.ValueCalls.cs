@@ -660,7 +660,7 @@ public sealed partial class Binding
 
             // SPEC 15.3.7, 15.6.4 step 3: the callee's result premises under the Item's binding, as a named call's (RequireResultPremises'
             // CarriesResultPremises): a premise may exist only under the binding (a slot's solution, an annotated original, SPEC 15.6.1, 8.1.2).
-            // A Function Item's premises read its instance (TryCallable), imaged as ValueCallResult images an Item's result: by its inputs.
+            // A named function's read its part (ItemPartImage), a requirement's Item's its instance (TryCallable), imaged as ValueCallResult images an Item's result: by its inputs.
             if (ownBinder is FunctionKoto callee)
             {
                 var instance = itemInstance is null ? result
