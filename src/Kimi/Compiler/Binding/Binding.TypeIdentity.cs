@@ -869,7 +869,7 @@ public sealed partial class Binding
             foreach (var own in source.Constraints?.IdentityFacts ?? [])
             {
                 if ((classes.Holds(own.Subject) || classes.Holds(own.RequiredType)) &&
-                    ReferenceEquals(this.ContractConstraint(this.FreshFamilies(own, subject), scope, subject, false, contract), fact))
+                    ReferenceEquals(this.ContractConstraint(this.ClauseOver(own, subject), scope, subject, false, contract), fact))
                 {
                     return contract.Declaration;
                 }

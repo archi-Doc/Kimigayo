@@ -361,12 +361,12 @@ public sealed partial class Binding
             {
                 if (RowAtom(fact) is { Subject: { } subject })
                 {
-                    index.Add(scope, fact, fact, subject, this.types);
+                    index.Add(scope, fact, fact, subject, this);
                     this.ClosureIndexWork++;
                 }
                 else if (fact is { Kind: ConstraintKind.TypeIdentity or ConstraintKind.Semantics, Subject: not null })
                 {
-                    index.Add(scope, fact, fact, fact.Subject, this.types);
+                    index.Add(scope, fact, fact, fact.Subject, this);
                     this.ClosureIndexWork++;
                 }
             }
@@ -397,7 +397,7 @@ public sealed partial class Binding
             {
                 if (RowAtom(fact) is { Subject: { } subject } && this.ClassKey(subject, classes) is var at && !ReferenceEquals(at, subject))
                 {
-                    index.Add(scope, fact, fact, at, this.types);
+                    index.Add(scope, fact, fact, at, this);
                     this.ClosureIndexWork++;
                 }
             }
@@ -491,7 +491,7 @@ public sealed partial class Binding
         for (var i = start; i < this.enumerateNormalized.Count; i++)
         {
             var (scope, raw, fact, subject) = this.enumerateNormalized[i];
-            index.Add(scope, raw, fact, subject, this.types);
+            index.Add(scope, raw, fact, subject, this);
         }
 
         this.ClosureIndexWork += this.enumerateNormalized.Count - start;
@@ -574,9 +574,9 @@ public sealed partial class Binding
         // subject, then Binding.TypeIdentity's Order of the atoms' subjects; equal subjects keep their arrival. Another kind's bucket
         // keeps its environment's order, which its readers' pairs read (ValidateAssociatedOverlapAgreement: each identity with those
         // before it).
-        internal void Add(BindingScope scope, BoundConstraint raw, BoundConstraint fact, BoundType at, TyCtxt types)
+        internal void Add(BindingScope scope, BoundConstraint raw, BoundConstraint fact, BoundType at, Binding binding)
         {
-            var own = SubjectKey(at, types);
+            var own = SubjectKey(at, binding.types);
             var key = (scope, fact.Kind, own.Symbol, own.Type);
             if (!this.Buckets.TryGetValue(key, out var list))
             {
@@ -606,11 +606,11 @@ public sealed partial class Binding
 
             list.Insert(position, (raw, fact));
             this.Readings |= !ReferenceEquals(raw, fact);
-            this.Patterns |= IsFamilyPattern(at);
+            this.Patterns |= binding.IsFamilyPattern(at);
 
             bool Before(BoundType subject, BoundType other) => Own(subject) != Own(other) ? Own(subject) : Order(subject, other) < 0;
 
-            bool Own(BoundType subject) => SubjectKey(subject, types) == own;
+            bool Own(BoundType subject) => SubjectKey(subject, binding.types) == own;
         }
 
         // The atom whose subject a fact is filed under, Add's order's own subject: its row atom (RowAtom), else the

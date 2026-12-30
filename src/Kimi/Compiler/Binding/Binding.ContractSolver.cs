@@ -966,8 +966,8 @@ public sealed partial class Binding
     // `self` and the shape make it (InstantiatedContract: the declaration's Self is `self`, the shape's arguments keep theirs; G180), each
     // first as itself (Premise null: its own facts, an ancestor's `self is A` and the arithmetic premises, AddContractPremises'), then each
     // of its clause constraints' supplied part (RolePart: its input conditions and implementation requirements) as `self`, `scope` and that reference
-    // make it (ContractConstraint, not normalized), evaluated when reached; a family that `self` and a clause state at its own parameters
-    // stands in the clause at parameters of its own (FreshFamilies). Its readers: AddContractPremises, Supplied, a base path's conditions
+    // make it (ContractConstraint, not normalized), evaluated when reached; a family whose parameters `self` names stands in a
+    // clause that states it at the next depth of them (ClauseOver). Its readers: AddContractPremises, Supplied, a base path's conditions
     // (ConformanceConditions.Families), SuppliesIdentity and AddClauseParts; the last two do not ask whether a clause failed (PLAN G3285).
     private ref struct ContractSupply(Binding binding, BoundContract shape, BoundType self, BindingScope scope)
     {
@@ -999,7 +999,7 @@ public sealed partial class Binding
                     if (declaration.ClauseStorage[this.next - 1] is { } clause && HirTables.Constraint(clause) is { } constraint &&
                         binding.RolePart(clause, constraint, RoleColumn.Supplied) is { } supplied)
                     {
-                        this.Current = (this.ancestor, declaration, binding.ContractConstraint(binding.FreshFamilies(supplied, self), scope, self, false, declaration.Symbol), clause);
+                        this.Current = (this.ancestor, declaration, binding.ContractConstraint(binding.ClauseOver(supplied, self), scope, self, false, declaration.Symbol), clause);
                         this.next++;
                         return true;
                     }
