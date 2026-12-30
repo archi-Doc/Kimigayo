@@ -352,7 +352,7 @@ internal struct NodeColumns
     internal PagedColumn<InvocationKoto?[]?> PropertyCalls; // Kept: a property access's synthesized accessor calls (Binding.PropertyCalls.cs).
     internal PagedColumn<MemberAccessKoto?> StorageProjections; // Kept: an accessor body's synthesized `self` storage projection (Binding.PropertyCalls.cs).
     internal StampedColumn<BoundType?, Binding.PassCounter> PropertyUpdateInputs; // Work: a property update's destination Type, the running pass's working state, released at the freeze (Binding.PropertyCalls.cs).
-    internal StampedColumn<int, Binding.PassCounter> EvidenceVariables; // Work: a call's evidence variables, its row of Binding's pooled lists + 1, the running pass's working state, released at the freeze (Binding.OpenOrigins.cs).
+    internal StampedColumn<int, Binding.PassCounter> EvidenceVariables; // Work: a call's slot variables, its evidence variables among them, its row of Binding's pooled lists + 1, the running pass's working state, released at the freeze (Binding.OpenOrigins.cs).
     internal PagedColumn<InvocationKoto?[]?> IndexerCalls; // Kept: an index expression's synthesized `index` and `indexUniq` calls (Binding.Indexers.cs).
     internal PagedColumn<InvocationKoto?> ViewRangeCalls; // Kept: a view's range selection's synthesized `slice` call (Binding.Views.cs).
     internal PagedColumn<InvocationKoto?> RangeCalls; // Kept: a range or position key's synthesized PositionSyntax call (Binding.Ranges.cs).

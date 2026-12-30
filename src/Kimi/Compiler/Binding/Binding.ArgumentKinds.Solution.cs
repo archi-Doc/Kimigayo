@@ -459,7 +459,7 @@ public sealed partial class Binding
         {
             var binding = this.Binding;
 
-            // PLAN G2342: the call's evidence variables (EvidenceVariable, minted by its evidence walk) are its first slot variables.
+            // PLAN G2342: the call's evidence variables (EvidenceVariable, minted by its evidence walk) are slot variables of its solve.
             if (this.Call is { } call && binding.EvidenceVariableCount(call) is > 0 and var evidence)
             {
                 var opening = this.BeginInference();
@@ -486,9 +486,7 @@ public sealed partial class Binding
                 }
 
                 var inference = this.BeginInference();
-                var opened = inference.SlotVariableCount;
-                var skeleton = binding.SlotSkeleton(head, this.Frame.BindsCovariantly(g), this.Call, inference);
-                if (inference.SlotVariableCount == opened)
+                if (binding.SlotSkeleton(head, this.Frame.BindsCovariantly(g), this.Call, inference, g) is not { } skeleton)
                 {
                     continue;
                 }
