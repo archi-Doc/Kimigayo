@@ -48,7 +48,7 @@ public sealed class MirFlowsTest
         "func up(v: ref{origin a}/i32, w: ref{origin b}/i32) -> ref{b}/i32\n    a outlives b\n    return v\n" +
         "func build(v: ref{origin a}/i32, w: ref{origin b}/i32) -> i32\n    var p = Pair.init(v, second: w)\n    let t = (v, w)\n    let f = [v, v]\n" +
         "    let e: Two<ref{a}/i32, ref{b}/i32> = .Both(w, v)\n    let c = func [v] () -> i32 => v@follow\n" +
-        "    var l = pick(v, y: w)\n    var m = v\n    Kimi.Intrinsics.swap(l@uniq, m@uniq)\n    let x = l\n    let y = x\n    return y@follow + c()\n" +
+        "    var l = pick(v, y: w)\n    var m = v\n    l@swap(m@uniq)\n    let x = l\n    let y = x\n    return y@follow + c()\n" +
         "func widen(o: obj/Leaf<i32, ref{static}/i32>) -> obj/Root<ref{static}/i32> => o@move@obj/Root<ref{static}/i32>\n" +
         "func same<s/T>(v: s/T) -> s/T\n    s is ref or uniq\n    return v\n" +
         "func least(x: ref/i32, y: ref{x}/i32 = x) -> i32 => y@follow\n" +

@@ -62,11 +62,10 @@ internal sealed partial class MirBuilder
         this.Close(after, scope);
     }
 
-    // SPEC 15.1.6, 17.3: the Subject acquired once into its Subject Place, held at the Type its construct gives: a match's or a for loop's
+    // SPEC 15.1.6: the Subject acquired once into its Subject Place, held at the Type its construct gives: a match's or a for loop's
     // plan's borrow (a bare Place borrowed in place), else the Type its binding read (PatternPlan.SubjectType), which a late rest of the
-    // expression leaves, as a local keeps its Type over a late-rested initializer: the value is then derived (Assign, rule W); a try's
-    // operand Type (TryPlan.Operand). None for a Subject that failed at binding, whose Patterns are resting leaves with no access and
-    // whose guards read nothing of it (Guard).
+    // expression leaves, as a local keeps its Type over a late-rested initializer: the value is then derived (Assign, rule W). None for a
+    // Subject that failed at binding, whose Patterns are resting leaves with no access and whose guards read nothing of it (Guard).
     private MirPlace HoldSubject(BoundType? type, Koto expression)
     {
         var subject = this.Hold(type, expression, MirLocalRole.Subject);

@@ -1769,3 +1769,43 @@ public func main() => ()
 - **Today:** refused; `T.(Has).Item` is not taken for Unit there (dev before Q-1790 too).
 - **Cause:** whether a body's result is Unit is asked of the Type as written, not through the premises.
 - **Why it is not fixed:** a generic step whose result Type is fixed as () by a Constraint; the one who writes the Constraint can write `()` as the result. A refusal without harm.
+
+## UC41 A projection of a Type with one part of the Contract's and one of the call's, by a bound that does not say which
+
+- **Program:** `artifacts/units/m-conv/p/repairs/grdm/rs/p/kg4u-i`:
+
+  ```kimi
+  contract Src
+      associate Item
+  contract Srg<T>
+      associate Item
+  struct Kv<A, B>
+      Self is Srg<i32>
+      Self is Srg<bool>
+      associate Srg<i32>.Item is A
+      associate Srg<bool>.Item is B
+      public init() => ()
+  contract Give<E, W, D>
+      func mk<S, Q, Z, K>(self: ref/Self, e: E, k: ref{origin u}/i32, j: ref{origin u2}/i32) -> S
+          W is Src
+          Z is Kv<D, Q>
+          Z is Srg<K>
+          S is Z.(Srg<K>).Item
+  func see<V>(v: V) -> () => ()
+  func mid<X, W, D, S, Q, Z, K>(x: X, m: uniq{origin a}/Array<i32>, k: ref{origin b}/i32, j: ref{origin b2}/i32) -> ()
+      X is Give<ref{a}/Array<i32>, W, D>
+      W is Src
+      Z is Kv<D, Q>
+      Z is Srg<K>
+      S is Z.(Srg<K>).Item
+      let e: ref{a}/Array<i32> = m@follow@ref
+      let r = x.mk<S, Q, Z, K>(e, k, j)
+      m@follow = []
+      see(r@move)
+  public func main() => ()
+  ```
+
+- **Right by SPEC:** invalid (15.6.4, 8.2.3; blind .70): `S` is an associated Type of `Kv<D, Q>` and no premise says which one, so it may be `D`, an argument of the Contract as `E` is; the result may hold what `e` brings, and the write to `m` should be a `ComparisonLoanConflict_Kd`.
+- **Today:** accepted (dev f587e67bd, and before it).
+- **Cause:** `Binding.WithWays` goes on through a projection where its body knows the whole subject; `Kv<D, Q>` has a part, `Q`, that the call chooses. To count a subject with one known part refuses four valid programs in which the projection is that chosen part.
+- **Why it is not fixed:** no line says what such a program does: one associated Type of a pair, picked by a third own parameter `K` that nothing else names. The requirement has no callable that hands a value over, so no body can return a `D` made of `e` in a program that runs; no run shows harm.

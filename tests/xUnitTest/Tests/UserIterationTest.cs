@@ -12,7 +12,7 @@ public partial class UserIterationTest
     private const string Drain =
         "struct Drain<T>\n    Self is Iterator\n    associate Iterator.Item is T\n    var value: Option<T>\n" +
         "    public init(value: T) => self.value = .Some(value@move)\n" +
-        "    public func next(self: uniq/Self) -> Option<T> => Kimi.Intrinsics.exchange(self.value@uniq, with: .None)\n" +
+        "    public func next(self: uniq/Self) -> Option<T> => self.value@exchange(.None)\n" +
         "struct Batch<T>\n    Self is IntoIterable\n    associate IntoIterable.IteratorType is Drain<T>\n    let value: T\n" +
         "    public init(value: T) => self.value = value@move\n    public func intoIterator(self: Self) -> Drain<T> => Drain<T>.init(self.value@move)\n";
 

@@ -51,8 +51,8 @@ public class TupleCaptureTest
                 drop
                     if self.id == 1 => Console.writeLine("first")
                     else => Console.writeLine("second")
-            let first = Kimi.Intrinsics.makeObj(Item.init(1))
-            let second = Kimi.Intrinsics.makeObj(Item.init(2))
+            let first = Item.init(1)@obj
+            let second = Item.init(2)@obj
             let pair = (first@move, second@move)
             let f: () -> i32 = func [pair@move] () => 7
             require f() == 7 and f() == 7 else => $abort("objects")
@@ -93,7 +93,7 @@ public class TupleCaptureTest
     [InlineData("let f = func [pair@move] () => pair.0.id\nf()")]
     public void StoredObjectPayloadViewsUseTheOrdinaryBorrowPlan(string use)
     {
-        var c = MinimalEmissionTest.Analyze("struct Item\n    public let id: i32 = 7\nlet owner = Kimi.Intrinsics.makeObj(Item.init())\nlet pair = (owner@move, 1)\n" + use);
+        var c = MinimalEmissionTest.Analyze("struct Item\n    public let id: i32 = 7\nlet owner = Item.init()@obj\nlet pair = (owner@move, 1)\n" + use);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.True(c.Analysis.IsVerified, MinimalEmissionTest.Describe(c));
         Assert.True(c.Generate(TextWriter.Null), MinimalEmissionTest.Describe(c));

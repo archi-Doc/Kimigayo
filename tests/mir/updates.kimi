@@ -38,12 +38,12 @@ func wholeLocal()
     var x: i32 = 1
     var y: i32 = 2
     x = 2
-    _ = Kimi.Intrinsics.exchange(x@uniq, with: 2)
-    _ = Kimi.Intrinsics.swap(x@uniq, y@uniq)
+    _ = x@exchange(2)
+    _ = x@swap(y@uniq)
 func wholeBorrowed(x: uniq/i32, y: uniq/i32)
     x@follow = 2
-    _ = Kimi.Intrinsics.exchange(x, with: 2)
-    _ = Kimi.Intrinsics.swap(x, y)
+    _ = x@follow@exchange(2)
+    _ = x@follow@swap(y)
 func conditionalReplacement(c: bool)
     var s: string
     if c

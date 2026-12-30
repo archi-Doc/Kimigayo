@@ -20,33 +20,33 @@ public class ObjectSlotUpdateTest
         """;
 
     [Theory]
-    [InlineData("Obj", "makeObj", "@uniq")]
-    [InlineData("Rc", "makeRc", "@uniq")]
-    [InlineData("Arc", "makeArc", "@uniq")]
-    public void CompleteSlotsShareTransferAndCleanup(string name, string factory, string borrow)
-        => NativeAllocationAudit.WriteFixture("ObjectSlotUpdate" + name, Source(factory, borrow), 3, 3, 60, "three\nupdated\none\ntwo\n");
+    [InlineData("Obj", "obj")]
+    [InlineData("Rc", "rc")]
+    [InlineData("Arc", "arc")]
+    public void CompleteSlotsShareTransferAndCleanup(string name, string mode)
+        => NativeAllocationAudit.WriteFixture("ObjectSlotUpdate" + name, Source(mode), 3, 3, 60, "three\nupdated\none\ntwo\n");
 
     // SPEC 15.6.7: a call's exclusive reservation of the slot cannot activate while the payload view lives. The MIR's record
     // (H5, DECISIONS R5-M185) relates the view's Borrow, its later use and the reservation.
     [Theory]
-    [InlineData("makeObj")]
-    [InlineData("makeRc")]
-    [InlineData("makeArc")]
-    public void AStoredPayloadViewPreventsSlotReplacement(string factory)
+    [InlineData("obj")]
+    [InlineData("rc")]
+    [InlineData("arc")]
+    public void AStoredPayloadViewPreventsSlotReplacement(string mode)
     {
-        var exchange = "Kimi.Intrinsics.exchange(owner@uniq, with: Kimi.Intrinsics." + factory + "(Item.init(2)))";
-        var source = Item + "\nvar owner = Kimi.Intrinsics." + factory + "(Item.init(1))\nlet view = owner@objref\n_ = " + exchange + "\nrequire view.id == 1 else => $abort(\"view\")";
-        var c = CallReservationTest.AssertMirRecord(source, DiagnosticCode.CallActivationConflict_Kd, exchange, "borrow 9:12 owner@objref | loan 11:9 view.id == 1 | reservation 10:30 owner@uniq");
+        var exchange = "owner@exchange(Item.init(2)@" + mode + ")";
+        var source = Item + "\nvar owner = Item.init(1)@" + mode + "\nlet view = owner@objref\n_ = " + exchange + "\nrequire view.id == 1 else => $abort(\"view\")";
+        var c = CallReservationTest.AssertMirRecord(source, DiagnosticCode.CallActivationConflict_Kd, exchange, "borrow 9:12 owner@objref | loan 11:9 view.id == 1 | reservation 10:5 owner@exchange");
         Assert.False(c.Generate(TextWriter.Null));
     }
 
     [Trait("Purpose", "Allocation")]
     [Theory]
-    [InlineData("makeRc")]
-    [InlineData("makeArc")]
-    public void WarmSlotUpdatesAllocateNothing(string factory)
+    [InlineData("rc")]
+    [InlineData("arc")]
+    public void WarmSlotUpdatesAllocateNothing(string mode)
     {
-        var c = MinimalEmissionTest.Analyze(Source(factory, "@uniq"));
+        var c = MinimalEmissionTest.Analyze(Source(mode));
         Assert.True(c.Generate(TextWriter.Null), MinimalEmissionTest.Describe(c));
         var valid = true;
         Assert.Equal(0, AllocationMeasurement.Measure(() => valid &= c.Analyze().IsVerified));
@@ -54,9 +54,9 @@ public class ObjectSlotUpdateTest
         Assert.True(valid);
     }
 
-    private static string Source(string factory, string borrow)
-        => Item + "\nvar first = Kimi.Intrinsics." + factory + "(Item.init(1))\nvar second = Kimi.Intrinsics." + factory + "(Item.init(2))\n" +
-            "let old = Kimi.Intrinsics.exchange(first" + borrow + ", with: Kimi.Intrinsics." + factory + "(Item.init(3)))\n" +
-            "Kimi.Intrinsics.swap(first" + borrow + ", second" + borrow + ")\nsecond = old@move\n" +
+    private static string Source(string mode)
+        => Item + "\nvar first = Item.init(1)@" + mode + "\nvar second = Item.init(2)@" + mode + "\n" +
+            "let old = first@exchange(Item.init(3)@" + mode + ")\n" +
+            "first@swap(second@uniq)\nsecond = old@move\n" +
             "require first.id == 2 and second.id == 1 else => $abort(\"slots\")\nConsole.writeLine(\"updated\")";
 }

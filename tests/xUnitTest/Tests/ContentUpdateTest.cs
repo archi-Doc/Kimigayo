@@ -12,8 +12,8 @@ namespace XunitTest;
 public class ContentUpdateTest
 {
     private const string Generic = "func put<T>(slot: uniq/T, value: T) => slot@follow = value@move\n" +
-        "func change<T>(slot: uniq/T, value: T) -> T => Kimi.Intrinsics.exchange(slot, with: value@move)\n" +
-        "func flip<T>(left: uniq/T, right: uniq/T) => Kimi.Intrinsics.swap(left, right)\n";
+        "func change<T>(slot: uniq/T, value: T) -> T => slot@follow@exchange(value@move)\n" +
+        "func flip<T>(left: uniq/T, right: uniq/T) => left@follow@swap(right)\n";
 
     private const string Inputs = "var a: i32 = 1\nvar b: i32 = 2\n";
     private const string View = "struct View {origin source}\n    public let value: ref{source}/i32\n    public init(value: ref{source}/i32) => self.value = value\n";
@@ -31,11 +31,11 @@ public class ContentUpdateTest
     // (`exchange`'s result is tied to its value). The write to the parent conflicts with it. The old analysis accepted and ran these
     // programs; since the MIR decides acceptance (H5, DECISIONS R5-M185) check rejects them with A5's record and generation refuses them.
     [Theory]
-    [InlineData(" -> i32\n    var slot = a\n    _ = Kimi.Intrinsics.exchange(slot@uniq, with: b)\n    a@follow = 9\n    return slot@follow\n", "require run(a@uniq, b@uniq) == 2 else => $abort(\"content loans\")", DiagnosticCode.ComparisonLoanConflict_Kd, "a@follow = 9")]
+    [InlineData(" -> i32\n    var slot = a\n    _ = slot@exchange(b)\n    a@follow = 9\n    return slot@follow\n", "require run(a@uniq, b@uniq) == 2 else => $abort(\"content loans\")", DiagnosticCode.ComparisonLoanConflict_Kd, "a@follow = 9")]
     [InlineData(" -> i32\n    var slot = a\n    let target = slot@uniq\n    target@follow = b\n    a@follow = 9\n    return slot@follow\n", "require run(a@uniq, b@uniq) == 2 else => $abort(\"content loans\")", DiagnosticCode.ComparisonLoanConflict_Kd, "a@follow = 9")]
-    [InlineData(" -> i32\n    var slot = a\n    let old = Kimi.Intrinsics.exchange(slot@uniq, with: b)\n    let seen = slot@follow\n    b@follow = 9\n    return old@follow + seen\n", "require run(a@uniq, b@uniq) == 3 else => $abort(\"content loans\")", DiagnosticCode.ComparisonLoanConflict_Kd, "b@follow = 9")]
-    [InlineData(" -> i32\n    var slot = a\n    var other = b\n    Kimi.Intrinsics.swap(slot@uniq, other@uniq)\n    let seen = slot@follow\n    b@follow = 9\n    return other@follow + seen\n", "require run(a@uniq, b@uniq) == 3 else => $abort(\"content loans\")", DiagnosticCode.ComparisonLoanConflict_Kd, "b@follow = 9")]
-    [InlineData("\n    var slot = a@follow@ref\n    var i = 0\n    while i < 2\n        _ = Kimi.Intrinsics.exchange(slot@uniq, with: b@follow@ref)\n        a@follow += 1\n        require slot@follow == 2 else => $abort(\"loop reference\")\n        i += 1\n", "run(a@uniq, b@uniq)\nrequire a == 3 else => $abort(\"loop\")", DiagnosticCode.PlacementActivationConflict_Kd, "a@follow += 1")]
+    [InlineData(" -> i32\n    var slot = a\n    let old = slot@exchange(b)\n    let seen = slot@follow\n    b@follow = 9\n    return old@follow + seen\n", "require run(a@uniq, b@uniq) == 3 else => $abort(\"content loans\")", DiagnosticCode.ComparisonLoanConflict_Kd, "b@follow = 9")]
+    [InlineData(" -> i32\n    var slot = a\n    var other = b\n    slot@swap(other@uniq)\n    let seen = slot@follow\n    b@follow = 9\n    return other@follow + seen\n", "require run(a@uniq, b@uniq) == 3 else => $abort(\"content loans\")", DiagnosticCode.ComparisonLoanConflict_Kd, "b@follow = 9")]
+    [InlineData("\n    var slot = a@follow@ref\n    var i = 0\n    while i < 2\n        _ = slot@exchange(b@follow@ref)\n        a@follow += 1\n        require slot@follow == 2 else => $abort(\"loop reference\")\n        i += 1\n", "run(a@uniq, b@uniq)\nrequire a == 3 else => $abort(\"loop\")", DiagnosticCode.PlacementActivationConflict_Kd, "a@follow += 1")]
     public void ContentUpdatesCompletelyReplaceNoHolder(string body, string use, DiagnosticCode code, string conflict)
     {
         var c = MinimalEmissionTest.Analyze("func run(a: uniq{origin s}/i32, b: uniq{s}/i32)" + body + Inputs + use);
@@ -51,14 +51,14 @@ public class ContentUpdateTest
     [InlineData("Arc")]
     public void DependentHandleSlotsKeepIndependentExternalReferences(string mode)
     {
-        var make = "Kimi.Intrinsics.make" + mode + "(View.init(n))";
+        var make = "View.init(n)@" + mode.ToLowerInvariant();
         var source = View + Generic + "func run(n: ref{origin a}/i32)\n    var first = " + make + "\n    var second = " + make +
             "\n    let kept: ref{a}/i32 = first.value\n    let old = change(first@uniq, " + make + ")\n    flip(first@uniq, second@uniq)\n    put(second@uniq, old@move)\n    require kept@follow == 7 and first.value == 7 and second.value == 7 else => $abort(\"external reference\")\nlet n = 7\nrun(n@ref)";
         NativeAllocationAudit.WriteFixture("ContentUpdateHandle" + mode, source, 3, 3, 72);
     }
 
     [Theory]
-    [InlineData("    let old = Kimi.Intrinsics.exchange(slot@uniq, with: b)\n    a@follow = 9\n    return old@follow\n")]
+    [InlineData("    let old = slot@exchange(b)\n    a@follow = 9\n    return old@follow\n")]
     [InlineData("    slot = b\n    b@follow = 9\n    return slot@follow\n")]
     public void RetainedOldAndNewLoansRejectParentWrites(string operations)
     {
@@ -80,8 +80,8 @@ public class ContentUpdateTest
     [Fact]
     public void ObjectPayloadUpdatesPreserveTheAllocationAndExternalReference()
     {
-        var source = View + "func run(n: ref{origin a}/i32)\n    var owner = Kimi.Intrinsics.makeObj(View.init(n))\n    let kept: ref{a}/i32 = owner.value\n    let address = owner@follow@raw\n" +
-            "    let old = Kimi.Intrinsics.exchange(owner@follow@uniq, with: View.init(n))\n    owner@follow = old@move\n    require kept@follow == 7 and owner.value == 7 and address == owner@follow@raw else => $abort(\"payload\")\nlet n = 7\nrun(n@ref)";
+        var source = View + "func run(n: ref{origin a}/i32)\n    var owner = View.init(n)@obj\n    let kept: ref{a}/i32 = owner.value\n    let address = owner@follow@raw\n" +
+            "    let old = owner@follow@exchange(View.init(n))\n    owner@follow = old@move\n    require kept@follow == 7 and owner.value == 7 and address == owner@follow@raw else => $abort(\"payload\")\nlet n = 7\nrun(n@ref)";
         NativeAllocationAudit.WriteFixture("ContentUpdatePayload", source, 1, 1, 24);
     }
 
@@ -100,7 +100,7 @@ public class ContentUpdateTest
     [Fact]
     public void InstalledDependenciesRemainLiveOnLoopBackEdges()
     {
-        const string source = "func run(a: uniq{origin s}/i32, b: uniq{s}/i32)\n    var slot = b@follow@ref\n    var i = 0\n    while i < 2\n        a@follow += 1\n        _ = Kimi.Intrinsics.exchange(slot@uniq, with: a@follow@ref)\n        require slot@follow > 0 else => $abort(\"loop reference\")\n        i += 1";
+        const string source = "func run(a: uniq{origin s}/i32, b: uniq{s}/i32)\n    var slot = b@follow@ref\n    var i = 0\n    while i < 2\n        a@follow += 1\n        _ = slot@exchange(a@follow@ref)\n        require slot@follow > 0 else => $abort(\"loop reference\")\n        i += 1";
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.Contains(c.Problems, static issue => issue.Code.IsLoanConflict());
@@ -110,8 +110,8 @@ public class ContentUpdateTest
     // Loan identity by base (A5 S1): `=` to the base ends the child (SPEC 15.6.3), so the first row is valid.
     [Theory]
     [InlineData("slot = b")]
-    [InlineData("_ = Kimi.Intrinsics.exchange(slot@uniq, with: b)", "slot@uniq")]
-    [InlineData("var other = b\n    Kimi.Intrinsics.swap(slot@uniq, other@uniq)", "slot@uniq")]
+    [InlineData("_ = slot@exchange(b)", "slot@exchange")]
+    [InlineData("var other = b\n    slot@swap(other@uniq)", "slot@swap")]
     [InlineData("let target = slot@uniq\n    target@follow = b", "slot@uniq")]
     public void ExclusiveContentChildrenBlockEveryUpdate(string update, string? mir = null)
     {
@@ -125,7 +125,7 @@ public class ContentUpdateTest
     public void IndependentSharedCopiesSurviveContentUpdates(bool exchange)
     {
         var source = "func run(a: ref{origin s}/i32, b: ref{s}/i32) -> i32\n    var slot = a\n    let copy = slot\n    " +
-            (exchange ? "_ = Kimi.Intrinsics.exchange(slot@uniq, with: b)" : "slot = b") +
+            (exchange ? "_ = slot@exchange(b)" : "slot = b") +
             "\n    return copy@follow + slot@follow\n" + Inputs + "require run(a@ref, b@ref) == 3 else => $abort(\"shared copy\")";
         ScalarEmissionTest.EmitFixture("ContentUpdateSharedCopy" + exchange, source, string.Empty);
     }
@@ -146,7 +146,7 @@ public class ContentUpdateTest
     [InlineData(true, true)]
     public void AggregateExclusiveContentsRemainIndependent(bool generic, bool oldFirst)
     {
-        var update = generic ? "change(slot@uniq, (b@move, 2))" : "Kimi.Intrinsics.exchange(slot@uniq, with: (b@move, 2))";
+        var update = generic ? "change(slot@uniq, (b@move, 2))" : "slot@exchange((b@move, 2))";
         var source = Generic + "func run(a: uniq{origin s}/i32, b: uniq{s}/i32)\n    var slot = (a@move, 1)\n    let old = " + update +
             (oldFirst ? "\n    old.0@follow = 10\n    slot.0@follow = 20\n" : "\n    slot.0@follow = 20\n    old.0@follow = 10\n") + Inputs + "run(a@uniq, b@uniq)\nrequire a == 10 and b == 20 else => $abort(\"aggregate loans\")";
         ScalarEmissionTest.EmitFixture("ContentUpdateAggregateExclusive" + generic + oldFirst, source, string.Empty);
@@ -163,7 +163,7 @@ public class ContentUpdateTest
 
     [Theory]
     [InlineData("assignment", "slot = (b, 2)")]
-    [InlineData("exchange", "_ = Kimi.Intrinsics.exchange(slot@uniq, with: (b, 2))")]
+    [InlineData("exchange", "_ = slot@exchange((b, 2))")]
     public void AggregateOldContentBorrowsRejectUpdates(string name, string update)
     {
         var source = "func run(a: ref{origin s}/i32, b: ref{s}/i32)\n    var slot = (a, 1)\n    let child = slot.0@ref\n    " + update + "\n    _ = child@follow@follow";
@@ -182,7 +182,7 @@ public class ContentUpdateTest
 
     [Theory]
     [InlineData("a@follow = 3")]
-    [InlineData("_ = Kimi.Intrinsics.exchange(a, with: 3)")]
+    [InlineData("_ = a@follow@exchange(3)")]
     public void OpaqueReferentUpdatesPreserveTheStorageLoanAtEveryAccess(string update)
     {
         var source = "var values: Array<i32> = [1, 2]\nmatch values.tryGetPairUniq(first: 0, second: 1)\n    .Some((let a, let b))\n        let child = a@follow@ref\n        " + update +

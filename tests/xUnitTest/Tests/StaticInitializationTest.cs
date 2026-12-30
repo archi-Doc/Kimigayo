@@ -317,8 +317,8 @@ public class StaticInitializationTest
                 G.slot = Res.init("new")
                 n += G.outer.id + G.older.id + G.younger.id + G.peek.id
                 let shared = Res.init("shared", 3)@rc
-                G.left = .Some(Kimi.Intrinsics.clone(shared@ref))
-                G.right = .Some(Kimi.Intrinsics.clone(shared@ref))
+                G.left = .Some(shared@clone)
+                G.right = .Some(shared@clone)
                 n += shared.id + G.view.size + G.hook.id + G.values[0].id + G.pair.0
                 G.empty = Empty.init()
                 n += G.late.id

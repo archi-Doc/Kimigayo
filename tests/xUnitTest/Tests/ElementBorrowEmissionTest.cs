@@ -141,7 +141,7 @@ public class ElementBorrowEmissionTest
     [InlineData("Argument", "bump(a[(return 42)]@uniq)")]
     [InlineData("Receiver", "b[(return 42)].inc()")]
     [InlineData("Part", "bump(t[(return 42)].1@uniq)")]
-    [InlineData("Exchange", "let old = Kimi.Intrinsics.exchange(a[(return 42)]@uniq, with: \"new\")")]
+    [InlineData("Exchange", "let old = a[(return 42)]@exchange(\"new\")")]
     public void AnExclusiveInputBelowADivergingKeyLeavesItsElement(string name, string statement)
     {
         var c = MinimalEmissionTest.Analyze(

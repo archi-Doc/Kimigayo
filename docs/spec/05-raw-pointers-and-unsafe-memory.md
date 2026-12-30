@@ -335,7 +335,7 @@ func example()
 A raw layer states no Origin. A raw layer that is the whole Type of a struct's Field, or of a payload element of an enum Case, may be declared owning with the **owning mark** `{own}`. The pointee of such an **owning raw layer**, `raw{own}/T`, of any Type, counts as stored content of the holding value for slot properties and OwnedOrigins ([§15.3.5](15-ownership-and-lifetime-analysis.md#1535-variance-loan-requirements-and-phantom-origins)), so values stored there keep their Loans in the holding value's Type ([§15.6](15-ownership-and-lifetime-analysis.md#156-borrow-checking)), and the holding struct or enum is not Copy. Braces on a raw layer anywhere else, as inside a Tuple or fixed array, or holding anything but `own`, are an error. The owning mark belongs to the layer's position, not to values: the layer's Place holds a `raw/T`, which a read gives (Reading a Field), a write takes (Writing a Field) and a borrow, `@raw` or binding of the Place refers to (for a local `a` with the Field `data: raw{own}/u8`, `a.data@raw` is a `raw/raw/u8`).
 
 - **Reading a Field.** Reading an owning raw layer gives its pointer without the owning mark, a `raw/T`. A slot of the Field's Type is replaced by the value's binding, as for any Field.
-- **Writing a Field.** A write to an owning raw layer's Place of a source other than a `null` literal, also as a Case payload, and an exclusive borrow of the Place (also as an argument of `exchange` or `swap`, or by a match that binds a payload element exclusively) need an unsafe context; the source of any write there is a `raw/T`, and no fit by Origins applies. Safe code can write any pointer through such a borrow, so the code that forms it answers for those writes as for its own (Ownership, below).
+- **Writing a Field.** A write to an owning raw layer's Place of a source other than a `null` literal, also as a Case payload, and an exclusive borrow of the Place (also by `@exchange` or `@swap`, or by a match that binds a payload element exclusively) need an unsafe context; the source of any write there is a `raw/T`, and no fit by Origins applies. Safe code can write any pointer through such a borrow, so the code that forms it answers for those writes as for its own (Ownership, below).
 - **Ownership.** A write of a source other than a `null` literal to an owning raw layer gives the holding value ownership of the storage within the pointer's provenance ([§5.2](#52-raw-places)) while the layer holds that pointer, until the layer is next written or taken from or the holding value ends; the writer has that ownership to give (for example, the pointer came from `Raw.allocate` and no other value owns the storage). Meanwhile no other value owns it: only code acting for the holding value (its constructor or `drop`, or code given the value, a borrow of it or of a value holding it, or a pointer to either, also through references such code lends) releases the storage or ends or takes values placed in it, and code other than `drop` that releases it writes the layer again before the holding value is next used. The promise concerns ownership, not access paths: each access to the storage meets the conditions of [§5.2.1](#521-access-conditions) whatever pointer it uses, the written pointer and others formed before the write included, and a release meets those of `Raw.release` ([§5.6](#56-raw-storage-operations)). Breaking the promise is undefined behavior.
 
 ```kimi
@@ -367,11 +367,11 @@ struct Slot
     ///
     /// - safety: pointer is a Raw.allocate result that no other value owns.
     public unsafe func replace(self: uniq/Self, pointer: raw/u8) -> raw/u8
-        unsafe => return Kimi.Intrinsics.exchange(self.data@uniq, with: pointer)
+        unsafe => return self.data@exchange(pointer)
 
     func demo(self: uniq/Self, q: raw/u8)
         let old = self.data           // A Copy of Type raw/u8.
         self.data = null              // Valid: a null literal.
         self.data = q                 // Error: needs an unsafe context.
-        _ = Kimi.Intrinsics.exchange(self.data@uniq, with: old)   // Error: so does an exclusive borrow of the layer's Place.
+        _ = self.data@exchange(old)   // Error: so does an exclusive borrow of the layer's Place.
 ```
