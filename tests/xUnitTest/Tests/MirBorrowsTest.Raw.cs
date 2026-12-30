@@ -1058,37 +1058,37 @@ public sealed partial class MirBorrowsTest
                 func rcFieldBad(y: uniq/i32)
                     let w = y@follow@ref
                     let s: raw/Rq = Raw.allocate(1)
-                    unsafe => Raw.initialize(s, Rq.init(f: Kimi.Intrinsics.makeRc(Inq.init(q: w@raw@raw/u8))))
+                    unsafe => Raw.initialize(s, Rq.init(f: Inq.init(q: w@raw@raw/u8)@rc))
                     y@follow = 5
                 func rcTupleBad(y: uniq/i32)
                     let w = y@follow@ref
                     let s: raw/(rc/Inq, i32) = Raw.allocate(1)
-                    unsafe => Raw.initialize(s, (Kimi.Intrinsics.makeRc(Inq.init(q: w@raw@raw/u8)), 1))
+                    unsafe => Raw.initialize(s, (Inq.init(q: w@raw@raw/u8)@rc, 1))
                     y@follow = 5
                 func rcFieldOk(y: uniq/i32)
                     let w = y@follow@ref
                     let s: raw/Rq = Raw.allocate(1)
-                    unsafe => Raw.initialize(s, Rq.init(f: Kimi.Intrinsics.makeRc(Inq.init(q: null))))
+                    unsafe => Raw.initialize(s, Rq.init(f: Inq.init(q: null)@rc))
                     y@follow = 5
                 func arcFieldBad(y: uniq/i32)
                     let w = y@follow@ref
                     let s: raw/Aq = Raw.allocate(1)
-                    unsafe => Raw.initialize(s, Aq.init(f: Kimi.Intrinsics.makeArc(Inq.init(q: w@raw@raw/u8))))
+                    unsafe => Raw.initialize(s, Aq.init(f: Inq.init(q: w@raw@raw/u8)@arc))
                     y@follow = 5
                 func arcTupleBad(y: uniq/i32)
                     let w = y@follow@ref
                     let s: raw/(arc/Inq, i32) = Raw.allocate(1)
-                    unsafe => Raw.initialize(s, (Kimi.Intrinsics.makeArc(Inq.init(q: w@raw@raw/u8)), 1))
+                    unsafe => Raw.initialize(s, (Inq.init(q: w@raw@raw/u8)@arc, 1))
                     y@follow = 5
                 func argRcFieldBad(y: uniq/i32)
                     let w = y@follow@ref
                     let s: raw/Og = Raw.allocate(1)
-                    unsafe => Raw.initialize(s, Og.init(g: Gr<raw/u8>.init(f: Kimi.Intrinsics.makeRc(Bx<raw/u8>.init(v: w@raw@raw/u8)))))
+                    unsafe => Raw.initialize(s, Og.init(g: Gr<raw/u8>.init(f: Bx<raw/u8>.init(v: w@raw@raw/u8)@rc)))
                     y@follow = 5
                 func argRcTupleBad(y: uniq/i32)
                     let w = y@follow@ref
                     let s: raw/(Gr<raw/u8>, i32) = Raw.allocate(1)
-                    unsafe => Raw.initialize(s, (Gr<raw/u8>.init(f: Kimi.Intrinsics.makeRc(Bx<raw/u8>.init(v: w@raw@raw/u8))), 1))
+                    unsafe => Raw.initialize(s, (Gr<raw/u8>.init(f: Bx<raw/u8>.init(v: w@raw@raw/u8)@rc), 1))
                     y@follow = 5
                 func usep<T>(p: raw/T) => ()
                 func localCellBad(y: uniq/i32)
@@ -1280,7 +1280,7 @@ public sealed partial class MirBorrowsTest
                     let r = y@ref
                     let p = r@follow@raw
                     var x: raw/i32 = null
-                    let old = Kimi.Intrinsics.exchange(x@uniq, with: p)
+                    let old = x@exchange(p)
                     x = null
                     y = 5
                     usep(old)
@@ -1288,7 +1288,7 @@ public sealed partial class MirBorrowsTest
                     var y: i32 = 1
                     let r = y@ref
                     var x: raw/i32 = r@follow@raw
-                    let old = Kimi.Intrinsics.exchange(x@uniq, with: null)
+                    let old = x@exchange(null)
                     x = null
                     y = 5
                     usep(old)
@@ -1297,7 +1297,7 @@ public sealed partial class MirBorrowsTest
                     let r = y@ref
                     let p = r@follow@raw
                     var s = Cell.init()
-                    let old = Kimi.Intrinsics.exchange(s.q@uniq, with: p)
+                    let old = s.q@exchange(p)
                     s.q = null
                     y = 5
                     usep(old)
@@ -1306,7 +1306,7 @@ public sealed partial class MirBorrowsTest
                     let r = y@ref
                     let p = r@follow@raw
                     var x = Box.init(q: null)
-                    let old = Kimi.Intrinsics.exchange(x@uniq, with: Box.init(q: p))
+                    let old = x@exchange(Box.init(q: p))
                     x = Box.init(q: null)
                     y = 5
                     uset(old@move)
@@ -1328,7 +1328,7 @@ public sealed partial class MirBorrowsTest
                     var w: ref/i32 = y@ref
                     var x: raw/u8 = w@raw@raw/u8
                     var z: raw/u8 = null
-                    Kimi.Intrinsics.swap(x@uniq, z@uniq)
+                    x@swap(z@uniq)
                     y = 5
                     usep(z)
                 func swapRawOwnBad()
@@ -1336,7 +1336,7 @@ public sealed partial class MirBorrowsTest
                     let r = y@ref
                     var x: raw/i32 = r@follow@raw
                     var z: raw/i32 = null
-                    Kimi.Intrinsics.swap(x@uniq, z@uniq)
+                    x@swap(z@uniq)
                     y = 5
                     usep(z)
                 func repRawBad()
@@ -1430,7 +1430,7 @@ public sealed partial class MirBorrowsTest
                     var x = Writer.init(q: null)
                     var z = Writer.init(q: null)
                     var r = z@uniq
-                    Kimi.Intrinsics.swap(x@uniq, r@follow@uniq)
+                    x@swap(r@follow@uniq)
                     inspect(z@ref)
                     inspect(x@ref)
                 func sw2()
@@ -1438,7 +1438,7 @@ public sealed partial class MirBorrowsTest
                     var z = Writer.init(q: null)
                     var r = z@uniq
                     let rr = r@uniq
-                    Kimi.Intrinsics.swap(x@uniq, rr@follow@follow@uniq)
+                    x@swap(rr@follow@follow@uniq)
                     inspect(z@ref)
                     inspect(x@ref)
                 func rrcm()
@@ -2624,7 +2624,7 @@ public sealed partial class MirBorrowsTest
             var w: ref/i32 = y@ref
             var h: raw/u8 = w@raw@raw/u8
             var x: raw/(raw/u8) = h@raw
-            let old = Kimi.Intrinsics.exchange(x@uniq, with: null)
+            let old = x@exchange(null)
             let seen = x == null
             h = null
             y = 5
@@ -2634,7 +2634,7 @@ public sealed partial class MirBorrowsTest
             var w: ref/i32 = y@ref
             var h: raw/u8 = w@raw@raw/u8
             var x: raw/(raw/u8) = h@raw
-            let old = Kimi.Intrinsics.exchange(x@uniq, with: null)
+            let old = x@exchange(null)
             let seen = x == null
             h = null
             let used = old == null
@@ -2645,7 +2645,7 @@ public sealed partial class MirBorrowsTest
             var h: raw/u8 = w@raw@raw/u8
             var x: raw/(raw/u8) = h@raw
             var z: raw/(raw/u8) = null
-            Kimi.Intrinsics.swap(x@uniq, z@uniq)
+            x@swap(z@uniq)
             h = null
             y = 5
             let used = z == null
@@ -2655,7 +2655,7 @@ public sealed partial class MirBorrowsTest
             var h: raw/u8 = w@raw@raw/u8
             var x: raw/(raw/u8) = h@raw
             var z: raw/(raw/u8) = null
-            Kimi.Intrinsics.swap(x@uniq, z@uniq)
+            x@swap(z@uniq)
             h = null
             let used = z == null
             y = 5

@@ -170,7 +170,7 @@ public sealed partial class MirBorrowsTest
                         let m = b@move
                         setI(e)
                 func anchoredPayload()
-                    var h = ObjPin.init(Kimi.Intrinsics.makeObj<Cel>(Cel.init()))
+                    var h = ObjPin.init(Cel.init()@obj)
                     h.p = h.o@follow@raw
                     unsafe
                         let v = (*h.p)@ref

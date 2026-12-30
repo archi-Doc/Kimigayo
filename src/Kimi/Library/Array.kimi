@@ -367,7 +367,7 @@ public struct Array<T>
             if first == second => return
             let data = (*handle).data
             // Distinct positions designate distinct Places, also when `T` is zero-sized (SPEC 5.2).
-            Kimi.Intrinsics.swap(data[first]@uniq, data[second]@uniq)
+            data[first]@swap(data[second]@uniq)
 
     /// Destroys the elements in decreasing index order and keeps the capacity (SPEC 4.9.1, 4.9.7).
     #Lang("ArrayClear")

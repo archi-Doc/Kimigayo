@@ -177,7 +177,7 @@ public sealed partial class MirBuildTest
             public var arr: [2 of i32] = [0, 0]
             public var xs: Array<i32> = []
             public var d: Dictionary<i32, i32> = [:]
-            public var sq: obj/Square = Kimi.Intrinsics.makeObj<Square>(Square.init(3))
+            public var sq: obj/Square = Square.init(3)@obj
             public var q: i32 = 0
                 get() => storage
             public init() => ()

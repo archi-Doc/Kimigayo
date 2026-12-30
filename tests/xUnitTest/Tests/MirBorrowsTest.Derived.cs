@@ -384,7 +384,7 @@ public sealed partial class MirBorrowsTest
     // AFieldWhoseSlotFailedIsItsOwnPlace). Each row: the program, Binding's codes, the problems.
     [Theory]
     [InlineData("struct Node\n    public let w: Weak<rc/Node>\n    public let v: i32\n    public init(w: Weak<rc/Node>, v: i32)\n        self.w = w@move\n        self.v = v\n", "Unsupported_Kd Unsupported_Kd", "")]
-    [InlineData("open struct Device\n    public var level: i32\n        set(value: i32)\n            storage = value\n    protected init(level: i32)\n        self.level = level\nstruct Lamp : Device\n    public init(level: i32) : base(level) => ()\nfunc g()\n    var owner = Kimi.Intrinsics.makeObj<Lamp>(Lamp.init(40))\n    owner.level = 30\n", "Unsupported_Kd", "")]
+    [InlineData("open struct Device\n    public var level: i32\n        set(value: i32)\n            storage = value\n    protected init(level: i32)\n        self.level = level\nstruct Lamp : Device\n    public init(level: i32) : base(level) => ()\nfunc g()\n    var owner = Lamp.init(40)@obj\n    owner.level = 30\n", "Unsupported_Kd", "")]
     public void AWriteRejectedOnlyThroughALimitKeepsItsRecords(string source, string binding, string expected)
     {
         var c = MirBuildTest.Compile(Prelude + source);
@@ -444,7 +444,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("struct Device\n    public var name: string\n    public var level: i32\n    public computed percent: i32\n        get() => self.level\n    public init(name: string, level: i32)\n        self.name = name@move\n        self.level = level\nfunc g()\n    var owner = Device.init(\"desk\", 40)\n    let n = owner.name@move\n    owner.percent += 1\n", "InaccessibleBinding_Kd@12:5 | MovedPlace_Kd@12:5")] // C-498's r16
     [InlineData("struct Device\n    public var name: string\n    public let level: i32\n        get() => storage\n    public init(name: string, level: i32)\n        self.name = name@move\n        self.level = level\nfunc g()\n    var owner = Device.init(\"desk\", 40)\n    let n = owner.name@move\n    owner.level += 1\n", "InaccessibleBinding_Kd@11:5 | MovedPlace_Kd@11:5")] // C-498's r17
     [InlineData("struct Device\n    public var name: string\n    public var level: i32\n    public computed percent: i32\n        get() => self.level\n    public init(name: string, level: i32)\n        self.name = name@move\n        self.level = level\nfunc g()\n    var owner = Device.init(\"desk\", 40)\n    let n = owner.name@move\n    owner.percent = 30\n", "InaccessibleBinding_Kd@12:5")] // C-498's r18: no `set`, no call
-    [InlineData("tests/milestones/Milestone41.kimi", "Unsupported_Kd@8:26 | Unsupported_Kd@10:27 | Unsupported_Kd@15:19 | Unsupported_Kd@17:16 | Unsupported_Kd@18:11 | Unsupported_Kd@26:11 | Unsupported_Kd@31:11 | Unsupported_Kd@36:32 | Unsupported_Kd@37:15 | Unsupported_Kd@41:16 | Unsupported_Kd@42:11")] // Milestone 41, valid but for Binding's Weak limits
+    [InlineData("tests/milestones/Milestone41.kimi", "Unsupported_Kd@8:26 | Unsupported_Kd@10:27 | Unsupported_Kd@15:19 | Unsupported_Kd@17:16 | Unsupported_Kd@36:32 | Unsupported_Kd@41:16")] // Milestone 41, valid but for Binding's Weak limits
     public void ADerivedWritesTargetIsEnclosedNotRead(string source, string expected)
     {
         source = source.StartsWith("tests/", StringComparison.Ordinal)

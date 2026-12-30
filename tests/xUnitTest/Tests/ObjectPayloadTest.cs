@@ -117,7 +117,7 @@ public class ObjectPayloadTest
     [Fact]
     public void GenericObjectFormationNeedsDeclaredEvidence()
     {
-        var c = CompilationTestHelper.Parse("func boxed<T>(value: T) -> obj/T\n    return Kimi.Intrinsics.makeObj(value@move)");
+        var c = CompilationTestHelper.Parse("func boxed<T>(value: T) -> obj/T\n    return value@move@obj");
         Assert.False(c.Bind().IsComplete);
         Assert.Contains(c.Binding.Issues, x => x.Code == DiagnosticCode.UnprovenConstraint_Kd);
     }
@@ -127,16 +127,16 @@ public class ObjectPayloadTest
     [InlineData("open struct Cell\nfunc use() -> obj/Cell => boxed(Cell.init())")] // Open Cores are payloads too.
     public void ObjectPayloadProvesGenericObjectFormation(string source)
     {
-        var c = CompilationTestHelper.Parse("func boxed<T>(value: T) -> obj/T\n    T is ObjectPayload\n    return Kimi.Intrinsics.makeObj(value@move)\n" + source);
+        var c = CompilationTestHelper.Parse("func boxed<T>(value: T) -> obj/T\n    T is ObjectPayload\n    return value@move@obj\n" + source);
         Assert.True(c.Bind().IsComplete, Describe(c));
     }
 
     [Theory]
     [InlineData("func use()\n    let o = boxed(Parser.init())")]
-    [InlineData("func use(p: Parser)\n    let o = Kimi.Intrinsics.makeObj(p@move)")]
+    [InlineData("func use(p: Parser)\n    let o = p@move@obj")]
     public void AnOptedOutTypeIsNeverAPayload(string source)
     {
-        var c = CompilationTestHelper.Parse(Parser + "func boxed<T>(value: T) -> obj/T\n    T is ObjectPayload\n    return Kimi.Intrinsics.makeObj(value@move)\n" + source);
+        var c = CompilationTestHelper.Parse(Parser + "func boxed<T>(value: T) -> obj/T\n    T is ObjectPayload\n    return value@move@obj\n" + source);
         Assert.False(c.Bind().IsComplete);
     }
 

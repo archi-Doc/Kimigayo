@@ -27,7 +27,7 @@ public class FunctionCaptureTest(ITestOutputHelper output)
             struct Item
                 public let id: i32 = 7
                 drop => Console.writeLine("drop")
-            let owner = Kimi.Intrinsics.makeObj(Item.init())
+            let owner = Item.init()@obj
             let inner: () -> i32 = func [owner@move] () => owner.id
             let outer: () -> i32 = func [inner@move] () => inner() + 1
             require outer() == 8 and outer() == 8 else => $abort("nested")
@@ -44,7 +44,7 @@ public class FunctionCaptureTest(ITestOutputHelper output)
             struct Item
                 public let id: i32 = 7
                 drop => Console.writeLine("drop")
-            let owner = Kimi.Intrinsics.makeObj(Item.init())
+            let owner = Item.init()@obj
             let inner: () -> i32 = func [owner@move] () => owner.id
             var outer = func [var inner@move] () -> i32
                 inner = func () => 9

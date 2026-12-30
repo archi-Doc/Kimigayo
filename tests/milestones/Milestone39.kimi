@@ -42,7 +42,7 @@ func replacePayload(view: objuniq/Base)
     // A stable parameter refines without gaining authority: it was already exclusive.
     require view is Leaf else => $abort("Exclusive view refinement failed")
     do
-        let old = Kimi.Intrinsics.exchange(view@follow@uniq, with: Leaf.init(30, 40, 2))
+        let old = view@follow@exchange(Leaf.init(30, 40, 2))
         require old.baseValue == 10 and old.extra == 20 else => $abort("Old payload lost")
         // Dynamic Type refinement survives, but old let-Field contents do not.
         require view.baseValue == 30 and view.extra == 40 else => $abort("Payload contents were cached")
@@ -53,7 +53,7 @@ func replacePayload(view: objuniq/Base)
 
 public func main()
     do
-        var owner = Kimi.Intrinsics.makeObj<Leaf>(Leaf.init(10, 20, 1))
+        var owner = Leaf.init(10, 20, 1)@obj
         do
             let baseView = owner@objref/Base
             inspect(baseView)

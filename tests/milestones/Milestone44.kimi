@@ -53,7 +53,7 @@ public func main()
         // Scope exit destroys fan, desk, lamp, then plain; only the Device layer has a drop.
     do
         let shared = DeskLamp.init(5)@rc
-        let copy = Kimi.Intrinsics.clone(shared@ref)
+        let copy = shared@clone
         let atomic = Fan.init(6)@arc
         require copy.power() == 45 and Device.power(shared@objref/Device, 2) == 85 and atomic.report() == 2001 else => $abort("Handle did not dispatch")
         Console.writeLine("Shared handles dispatch on their payload.")

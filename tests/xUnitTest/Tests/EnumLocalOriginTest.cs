@@ -23,7 +23,7 @@ public partial class EnumLocalOriginTest
 
     [Theory]
     [InlineData("let n = 7\nlet value: Option<ref/i32> = .Some(n@ref)")]
-    [InlineData("struct Item\n    public let id: i32 = 7\nlet owner = Kimi.Intrinsics.makeObj(Item.init())\nlet value: Option<objref/Item> = .Some(owner)")]
+    [InlineData("struct Item\n    public let id: i32 = 7\nlet owner = Item.init()@obj\nlet value: Option<objref/Item> = .Some(owner)")]
     [InlineData("let n = 7\nlet value: Option<(ref/i32, i32)> = .Some((n@ref, 9))")]
     [InlineData("enum Pair<T>\n    Both(T, T)\nlet a = 7\nlet b = 9\nlet value: Pair<ref/i32> = .Both(a@ref, b@ref)")]
     public void LocalAnnotationsInferTheAcquiredPayloadOrigins(string source)
@@ -48,14 +48,14 @@ public partial class EnumLocalOriginTest
     [Fact]
     public void InferredObjectPayloadKeepsItsOwnerWithoutAllocation()
     {
-        const string Source = "struct Item\n    public let id: i32 = 7\n    drop => Console.writeLine(\"drop\")\nlet owner = Kimi.Intrinsics.makeObj(Item.init())\nlet value: Option<objref/Item> = .Some(owner)\nmatch value@copy\n    .Some(let view)\n        require view.id == 7 else => $abort(\"view\")\n    .None => $abort(\"missing\")";
+        const string Source = "struct Item\n    public let id: i32 = 7\n    drop => Console.writeLine(\"drop\")\nlet owner = Item.init()@obj\nlet value: Option<objref/Item> = .Some(owner)\nmatch value@copy\n    .Some(let view)\n        require view.id == 7 else => $abort(\"view\")\n    .None => $abort(\"missing\")";
         NativeAllocationAudit.WriteFixture("EnumLocalOriginObject", Source, 1, 1, 20, "drop\n");
     }
 
     [Fact]
     public void InferredPayloadRetainsTheLoan()
     {
-        var c = MinimalEmissionTest.Analyze("struct Item\n    public let id: i32 = 7\nlet owner = Kimi.Intrinsics.makeObj(Item.init())\nlet value: Option<objref/Item> = .Some(owner)\nlet moved = owner@move\nmatch value@copy\n    .Some(let view)\n        require view.id == 7 else => $abort(\"view\")\n    .None => $abort(\"missing\")");
+        var c = MinimalEmissionTest.Analyze("struct Item\n    public let id: i32 = 7\nlet owner = Item.init()@obj\nlet value: Option<objref/Item> = .Some(owner)\nlet moved = owner@move\nmatch value@copy\n    .Some(let view)\n        require view.id == 7 else => $abort(\"view\")\n    .None => $abort(\"missing\")");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.Contains(c.Problems, x => x.Code.IsLoanConflict());
         Assert.DoesNotContain(c.Problems, x => x.Code == DiagnosticCode.Unsupported_Kd);
@@ -81,7 +81,7 @@ public partial class EnumLocalOriginTest
     [Fact]
     public void BorrowedObjectViewReceiverUsesItsStoredReference()
     {
-        var c = MinimalEmissionTest.Analyze("struct Item\n    public let id: i32 = 7\nlet owner = Kimi.Intrinsics.makeObj(Item.init())\nlet value = Option.Some(owner@objref)\nmatch value\n    .Some(let view)\n        require view.id == 7 else => $abort(\"view\")\n    .None => $abort(\"missing\")");
+        var c = MinimalEmissionTest.Analyze("struct Item\n    public let id: i32 = 7\nlet owner = Item.init()@obj\nlet value = Option.Some(owner@objref)\nmatch value\n    .Some(let view)\n        require view.id == 7 else => $abort(\"view\")\n    .None => $abort(\"missing\")");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.True(c.Analysis.IsVerified, MinimalEmissionTest.Describe(c));
         Assert.True(c.Generate(new StringWriter()), MinimalEmissionTest.Describe(c));

@@ -26,10 +26,10 @@ public class SharedObjectCleanupTest
             func inspect(view: objref/Base)
                 require view.value == 7 and view is Leaf else => $abort("identity")
             let copy = label result: do
-                let owner = Kimi.Intrinsics.makeRc(Leaf.init())
+                let owner = Leaf.init()@rc
                 let widened = owner@move@rc/Base
                 inspect(widened@objref)
-                exit to result Kimi.Intrinsics.clone(widened@ref)
+                exit to result widened@clone
             inspect(copy@objref)
             require copy is Leaf and copy is Base else => $abort("type")
             Console.writeLine("alive")
@@ -43,8 +43,8 @@ public class SharedObjectCleanupTest
     [InlineData("OwningExit", "for item in values@move\n    require item.value == 7 else => $abort(\"item\")\n    exit")]
     public void DynamicArrayReleasesEveryStoredReference(string name, string cleanup)
     {
-        var source = Item + "let owner = Kimi.Intrinsics.makeRc(Item.init())\nvar values = Array<rc/Item>.init(capacity: 2)\n" +
-            "values@uniq.append(Kimi.Intrinsics.clone(owner@ref))\nvalues@uniq.append(Kimi.Intrinsics.clone(owner@ref))\n" +
+        var source = Item + "let owner = Item.init()@rc\nvar values = Array<rc/Item>.init(capacity: 2)\n" +
+            "values@uniq.append(owner@clone)\nvalues@uniq.append(owner@clone)\n" +
             "_ = owner@move\n" + cleanup + "\nConsole.writeLine(\"done\")";
         // The Windows Array reserve policy rounds the initial nonempty capacity to four pointer-sized slots.
         SharedObjectRuntimeTest.WriteModes("Array" + name, source, 2, 2, 52, "drop\ndone\n");
@@ -57,8 +57,8 @@ public class SharedObjectCleanupTest
     [InlineData("OwningExit", "for pair in entries@move\n    require pair.1.value == 7 else => $abort(\"item\")\n    exit")]
     public void DictionaryReleasesEveryStoredReference(string name, string cleanup)
     {
-        var source = Item + "let owner = Kimi.Intrinsics.makeRc(Item.init())\nvar entries: Dictionary<i32, rc/Item> = [:]\n" +
-            "_ = entries.tryInsert(1, Kimi.Intrinsics.clone(owner@ref))\n_ = entries.tryInsert(2, Kimi.Intrinsics.clone(owner@ref))\n" +
+        var source = Item + "let owner = Item.init()@rc\nvar entries: Dictionary<i32, rc/Item> = [:]\n" +
+            "_ = entries.tryInsert(1, owner@clone)\n_ = entries.tryInsert(2, owner@clone)\n" +
             "_ = owner@move\n" + cleanup + "\nConsole.writeLine(\"done\")";
         // Four entries, each with two links and the aligned (i32, handle) payload, plus one counted object.
         SharedObjectRuntimeTest.WriteModes("Dictionary" + name, source, 2, 2, 148, "drop\ndone\n");
@@ -69,7 +69,7 @@ public class SharedObjectCleanupTest
     public void AbandonedArgumentsReleaseAcquiredClones()
     {
         const string Source = Item + "func take(value: rc/Item, rest: ()) => $abort(\"unreachable\")\n" +
-            "func run()\n    let owner = Kimi.Intrinsics.makeRc(Item.init())\n    take(Kimi.Intrinsics.clone(owner@ref), (return))\nrun()\nConsole.writeLine(\"done\")";
+            "func run()\n    let owner = Item.init()@rc\n    take(owner@clone, (return))\nrun()\nConsole.writeLine(\"done\")";
         SharedObjectRuntimeTest.WriteModes("AbandonedArgument", Source, 1, 1, 20, "drop\ndone\n");
     }
 
@@ -90,7 +90,7 @@ public class SharedObjectCleanupTest
     [Fact]
     public void ExclusiveHandlesUseTheSameRawStorageMove()
     {
-        const string Source = Item + "var values = Array<obj/Item>.init(capacity: 1)\nvalues@uniq.append(Kimi.Intrinsics.makeObj(Item.init()))\nfor item in values@move\n    require item.value == 7 else => $abort(\"item\")\n    exit";
+        const string Source = Item + "var values = Array<obj/Item>.init(capacity: 1)\nvalues@uniq.append(Item.init()@obj)\nfor item in values@move\n    require item.value == 7 else => $abort(\"item\")\n    exit";
         NativeAllocationAudit.WriteFixture("SharedRcObjOwningIteration", Source, 2, 2, 52, "drop\n");
     }
 }
