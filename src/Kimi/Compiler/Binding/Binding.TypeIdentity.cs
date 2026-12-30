@@ -1364,8 +1364,8 @@ public sealed partial class Binding
     // R7-C3 (B1'): any failed premise is this context's case: an identity premise error recorded at the declaration (identityRecorded),
     // or a premise whose proof failed and left the evidence (FailPremise), both its own record; SPEC 13.3.4's direction contradiction
     // as its owner's own record (a premise error by 8.2.3's site, x41n's Reading 1), whose pair of clause instances fails no premise (F's C2
-    // ruling 324); and SPEC 8.3.3's recursive Contract (Cycle), whose record stands before any premise is judged, so its context has one answer in
-    // the whole pass and no Type of a use changes with it.
+    // ruling 324); and a Contract's cycle (Cycle), of its links (SPEC 8.3.3) or its parents (8.4.3), whose record stands before any premise is judged, so its
+    // context has one answer in the whole pass and no Type of a use changes with it.
     private bool KeepsPremiseErrorContext(Koto declaration)
         => this.scopes.TryGetValue(declaration, out var scope) && scope.Constraints is { } environment &&
             ((this.identityRecorded.TryGetValue(scope, out var recorded) && recorded.Own) ||

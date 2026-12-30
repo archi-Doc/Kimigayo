@@ -785,7 +785,7 @@ public partial class TypeDagScalingTest
         Assert.All(sources, static x => Assert.Equal(0, Cuts(x)));
         var doubling = "contract K0<A, B>\n" + string.Concat(Enumerable.Range(1, 12).Select(static i => $"contract K{i}<A, B>\n    A is K{i - 1}<A, Option<B>>\n    A is K{i - 1}<A, (B, i32)>\n"));
         var (one, many) = (Cuts(Uses(1, doubling)), Cuts(Uses(16, doubling)));
-        Assert.True(one > 0 && many <= 16 * one, $"{one} at 1 use, {many} at 16");
+        Assert.True(one > 0 && many > one && many <= 16 * one, $"{one} at 1 use, {many} at 16");
 
         static int Cuts(string source) => MinimalEmissionTest.Analyze(source).Binding.LinkCuts;
 
