@@ -1888,8 +1888,8 @@ public sealed class MirInitTest
     [InlineData(HirFormsTest.FailedSlot + "struct B<T>\n    public var w: Weak<rc/N>\n    public var t: T\n    public init(w: Weak<rc/N>, t: T)\n        self.w = w@move\n        self.t = t@move\nfunc f(b: uniq/B<i32>, w: Weak<rc/N>)\n    b.w = w@move\n", "")] // d11
     [InlineData(HirFormsTest.FailedSlot + "open struct A\n    public var w: Weak<rc/N>\n    public init(w: Weak<rc/N>)\n        self.w = w@move\nstruct D : A\n    public var s: string\n    public init(w: Weak<rc/N>, s: string) : base(w@move)\n        self.s = s@move\nfunc f(d: uniq/D, w: Weak<rc/N>)\n    d.w = w@move\n", "")] // d13
     [InlineData("struct N\n    public var w: Weak<rc/N>\n        set(self: uniq/Missing, value: Weak<rc/N>)\n            storage = value@move\n    public init(w: Weak<rc/N>) => self.w = w@move\n", "")] // d3
-    [InlineData("struct N\n    public var w: Weak<rc/N>\n        get(self: ref/Missing)\n            return Kimi.Intrinsics.clone(storage@ref)\n    public init(w: Weak<rc/N>) => self.w = w@move\n", "")] // d4
-    [InlineData("struct N\n    public var w: Weak<rc/N>\n        get()\n            return Kimi.Intrinsics.clone(storage@ref)\n    public init(w: Weak<rc/N>) => self.w = w@move\n", "")] // d4t
+    [InlineData("struct N\n    public var w: Weak<rc/N>\n        get(self: ref/Missing)\n            return storage@clone\n    public init(w: Weak<rc/N>) => self.w = w@move\n", "")] // d4
+    [InlineData("struct N\n    public var w: Weak<rc/N>\n        get()\n            return storage@clone\n    public init(w: Weak<rc/N>) => self.w = w@move\n", "")] // d4t
     [InlineData(HirFormsTest.FailedSlot + "func f(p: (N, i32))\n    let t = p.0.s@move\n    let k = p.0.w@ref\n", "")] // c4
     [InlineData(HirFormsTest.FailedSlot + "func f<T>(t: uniq/T, w: Weak<rc/N>)\n    T is N\n    t.w = w@move\n", "")] // d14
     [InlineData(HirFormsTest.FailedSlot + "func f<T>(t: ref/T)\n    T is N\n    let k = t.w@ref\n", "")] // d15

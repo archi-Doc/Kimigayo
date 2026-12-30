@@ -9,7 +9,7 @@ namespace XunitTest;
 public class StoredObjectReferenceTest
 {
     private const string Item = "struct Item\n    public var id: i32 = 7\n    public func read(self: ref/Self) -> i32 => self.id\n    drop => Console.writeLine(\"drop\")\n";
-    private const string Owner = "let owner = Kimi.Intrinsics.makeObj(Item.init())\n";
+    private const string Owner = "let owner = Item.init()@obj\n";
 
     [Trait("Purpose", "Allocation")]
     [Theory]

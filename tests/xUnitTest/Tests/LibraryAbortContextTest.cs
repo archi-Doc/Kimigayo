@@ -90,7 +90,7 @@ public class LibraryAbortContextTest
     [InlineData("HeapSetter", "struct S\n    var raw: i32 = 0\n    public computed item: i32\n        get() => self.raw\n        set(value: Text.HeapBuffer) => ()\nvar s = S.init()\ns.item = Text.heap(16)", "Hello.kimi:5:13")]
     [InlineData("HeapClosure", "func run() -> i32\n    let buffer = Text.heap(16)\n    let job = func [buffer@move] () => ()\n    return 0\nlet n = run()", "Hello.kimi:3:5")]
     [InlineData("HeapErasedClosure", "func run() -> i32\n    let buffer = Text.heap(16)\n    let job: () -> () = func [buffer@move] () => ()\n    return 0\nlet n = run()", "Hello.kimi:3:5")]
-    [InlineData("HeapObjectPayload", "func run() -> i32\n    let handle = Kimi.Intrinsics.makeRc(Text.heap(16))\n    return 0\nlet n = run()", "Hello.kimi:2:5")]
+    [InlineData("HeapObjectPayload", "func run() -> i32\n    let handle = Text.heap(16)@rc\n    return 0\nlet n = run()", "Hello.kimi:2:5")]
     [InlineData("ArrayIteratorRemainder", "func run() -> i32\n    let values: Array<i32> = [1, 2]\n    let it = values@move.intoIterator()\n    return 0\nlet n = run()", "Hello.kimi:3:5")]
     [InlineData("ArrayIteratorFor", "let values: Array<i32> = [1, 2]\nfor value in values@move\n    exit", "Hello.kimi:2:1")]
     [InlineData("DictionaryRemainder", "func run() -> i32\n    var entries: Dictionary<i32, i32> = [:]\n    _ = entries.tryInsert(1, 2)\n    let it = entries@move.intoIterator()\n    return 0\nlet n = run()", "Hello.kimi:4:5")]

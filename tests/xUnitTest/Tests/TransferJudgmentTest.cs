@@ -119,7 +119,7 @@ public sealed class TransferJudgmentTest
     [InlineData("func take<E>(pointer: raw/E) -> E\n    unsafe => return *pointer\n", "TransferRequired_Kd *pointer repair")]
     [InlineData("func f(values: Array<string>)\n    let v = values[0]\n", "TransferRequired_Kd values[0]")]
     [InlineData("func read(values: ref/Array<string>) -> string\n    return values[0]\n", "TransferRequired_Kd values[0]")]
-    [InlineData("public func main()\n    let owner = Kimi.Intrinsics.makeObj(\"text\")\n    let value = owner@follow\n", "TransferRequired_Kd owner@follow")]
+    [InlineData("public func main()\n    let owner = \"text\"@obj\n    let value = owner@follow\n", "TransferRequired_Kd owner@follow")]
     public void EachDeletedSiteFamilyIsBindingsRecord(string source, string expected) => Assert.Equal(expected, Records(source));
 
     // SPEC 3.5.1, 8.14 (PLAN G262, DECISIONS BU-45; MirBuildTest's shared-layer rows before R6-check H1): a bare acquisition through a

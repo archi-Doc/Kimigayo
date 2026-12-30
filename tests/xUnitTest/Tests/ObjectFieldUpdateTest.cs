@@ -16,7 +16,7 @@ public class ObjectFieldUpdateTest
     [InlineData("View", "let view = owner@objuniq\nview.id += 2", "owner.id == 9")]
     [InlineData("Stored", "var pair = (owner@move, 1)\npair.0.id = pair.0.id + 2\npair.0.id += 1", "pair.0.id == 10")]
     public void UpdatesUseTheCheckedExclusiveFieldAddress(string name, string update, string check)
-        => NativeAllocationAudit.WriteFixture("ObjectFieldUpdate" + name, Item + "var owner = Kimi.Intrinsics.makeObj(Item.init())\n" + update + "\nrequire " + check + " else => $abort(\"update\")", 1, 1, 20, "drop\n");
+        => NativeAllocationAudit.WriteFixture("ObjectFieldUpdate" + name, Item + "var owner = Item.init()@obj\n" + update + "\nrequire " + check + " else => $abort(\"update\")", 1, 1, 20, "drop\n");
 
     [Fact]
     public void ReplacementDestroysTheOldFieldBeforeTheFinalField()
@@ -30,7 +30,7 @@ public class ObjectFieldUpdateTest
                     else => Console.writeLine("new")
             struct Holder
                 public var item: Resource = Resource.init(1)
-            var owner = Kimi.Intrinsics.makeObj(Holder.init())
+            var owner = Holder.init()@obj
             owner.item = Resource.init(2)
             Console.writeLine("replaced")
             """;
@@ -38,9 +38,9 @@ public class ObjectFieldUpdateTest
     }
 
     [Theory]
-    [InlineData("let owner = Kimi.Intrinsics.makeObj(Item.init())")]
-    [InlineData("var owner = Kimi.Intrinsics.makeRc(Item.init())")]
-    [InlineData("var original = Kimi.Intrinsics.makeObj(Item.init())\nlet owner = original@objref")]
+    [InlineData("let owner = Item.init()@obj")]
+    [InlineData("var owner = Item.init()@rc")]
+    [InlineData("var original = Item.init()@obj\nlet owner = original@objref")]
     public void ReadOnlyPayloadsDoNotGainWriteAuthority(string declaration)
     {
         var c = MinimalEmissionTest.Analyze(Item + declaration + "\nowner.id = 9");
@@ -51,7 +51,7 @@ public class ObjectFieldUpdateTest
     [Fact]
     public void AFieldLoanPreventsReplacement()
     {
-        var c = MinimalEmissionTest.Analyze(Item + "var owner = Kimi.Intrinsics.makeObj(Item.init())\nlet borrowed = owner.id@ref\nowner.id = 9\nrequire borrowed == 7 else => $abort(\"live\")");
+        var c = MinimalEmissionTest.Analyze(Item + "var owner = Item.init()@obj\nlet borrowed = owner.id@ref\nowner.id = 9\nrequire borrowed == 7 else => $abort(\"live\")");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.Contains(c.Problems, static x => x.Code.IsLoanConflict());
         Assert.DoesNotContain(c.Problems, static x => x.Code == DiagnosticCode.Unsupported_Kd);
@@ -62,7 +62,7 @@ public class ObjectFieldUpdateTest
     [Fact]
     public void WarmFieldUpdatesAllocateNothing()
     {
-        var c = MinimalEmissionTest.Analyze(Item + "var owner = Kimi.Intrinsics.makeObj(Item.init())\nowner.id = owner.id + 2\nowner.id += 1");
+        var c = MinimalEmissionTest.Analyze(Item + "var owner = Item.init()@obj\nowner.id = owner.id + 2\nowner.id += 1");
         Assert.True(c.Generate(TextWriter.Null), MinimalEmissionTest.Describe(c));
         var valid = true;
         Assert.Equal(0, AllocationMeasurement.Measure(() => valid &= c.Analyze().IsVerified));

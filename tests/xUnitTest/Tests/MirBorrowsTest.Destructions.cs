@@ -358,40 +358,40 @@ public sealed partial class MirBorrowsTest
             var y: i32 = 1
             var w: ref/i32 = y@ref
             var slot: raw/u8 = null
-            var o: obj/ELeaf = Kimi.Intrinsics.makeObj<ELeaf>(ELeaf.init(q: null))
+            var o: obj/ELeaf = ELeaf.init(q: null)@obj
             o.q = w@raw@raw/u8
             o.p = slot@raw
-            o = Kimi.Intrinsics.makeObj<ELeaf>(ELeaf.init(q: null))
+            o = ELeaf.init(q: null)@obj
             y = 5
             usep(slot)
         func sealedLateNullOk()
             var y: i32 = 1
             var w: ref/i32 = y@ref
             var slot: raw/u8 = null
-            var o: obj/ELeaf = Kimi.Intrinsics.makeObj<ELeaf>(ELeaf.init(q: null))
+            var o: obj/ELeaf = ELeaf.init(q: null)@obj
             o.p = slot@raw
-            o = Kimi.Intrinsics.makeObj<ELeaf>(ELeaf.init(q: null))
+            o = ELeaf.init(q: null)@obj
             y = 5
             usep(slot)
         func erasedLateBad()
             var y: i32 = 1
             var w: ref/i32 = y@ref
             var slot: raw/u8 = null
-            var o: obj/ELeaf = Kimi.Intrinsics.makeObj<ELeaf>(ELeaf.init(q: null))
+            var o: obj/ELeaf = ELeaf.init(q: null)@obj
             o.q = w@raw@raw/u8
             o.p = slot@raw
             var b: obj/EBase = o@move@obj/EBase
-            b = Kimi.Intrinsics.makeObj<ELeaf>(ELeaf.init(q: null))@obj/EBase
+            b = ELeaf.init(q: null)@obj@obj/EBase
             y = 5
             usep(slot)
         func erasedLateNullOk()
             var y: i32 = 1
             var w: ref/i32 = y@ref
             var slot: raw/u8 = null
-            var o: obj/ELeaf = Kimi.Intrinsics.makeObj<ELeaf>(ELeaf.init(q: null))
+            var o: obj/ELeaf = ELeaf.init(q: null)@obj
             o.p = slot@raw
             var b: obj/EBase = o@move@obj/EBase
-            b = Kimi.Intrinsics.makeObj<ELeaf>(ELeaf.init(q: null))@obj/EBase
+            b = ELeaf.init(q: null)@obj@obj/EBase
             y = 5
             usep(slot)
         func rcCellBad()

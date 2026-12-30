@@ -7,9 +7,9 @@ struct Item
 public func main()
     var checksum: i64 = 0
     for round in 0..1048576
-        let owner = Kimi.Intrinsics.makeRc(Item.init())
+        let owner = Item.init()@rc
         do
-            let copy = Kimi.Intrinsics.clone(owner@ref)
+            let copy = owner@clone
             checksum += copy.value@i64
         checksum += owner.value@i64
     Console.writeLine("checksum \(checksum)")

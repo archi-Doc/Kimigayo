@@ -971,7 +971,7 @@ public partial class PropertyBindingTest
     [InlineData("struct Box<T>\n    public var v: i32 = 0\n        get() => storage\n        set(value: i32) => storage = value\n    public init() => ()\nfunc f(b: uniq/(rc/Box<i32>))\n    b.v = 1\n", "1*SharedPathAccess_Kd")] // gb
     [InlineData("contract Leveled\n    property level: i32 has get, set\nfunc f<U>(u: uniq/(rc/U))\n    U is Leveled\n    U is ObjectPayload\n    u.level = 1\n", "1*SharedPathAccess_Kd")] // gu
     [InlineData("struct Gauge\n    public var level: i32 = 0\n        get(self: uniq/Self) => storage\n        set(value: i32) => storage = value\n    public init() => ()\nfunc f(slot: uniq/(rc/Gauge))\n    slot.level += 1\n", "1*AccessorReceiverShape_Kd 1*SharedPathAccess_Kd")] // oa
-    [InlineData(Meter + "struct G\n    public init() => ()\n    public computed o: obj/Meter\n        get() => Kimi.Intrinsics.makeObj(Meter.init())\nfunc f(g: G)\n    g.o.level = 9\n", "1*InvalidAssignment_Kd")] // go
+    [InlineData(Meter + "struct G\n    public init() => ()\n    public computed o: obj/Meter\n        get() => Meter.init()@obj\nfunc f(g: G)\n    g.o.level = 9\n", "1*InvalidAssignment_Kd")] // go
     public void AWriteRefusedByItsReceiverOrItsSetterRecordsEachCause(string source, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
 

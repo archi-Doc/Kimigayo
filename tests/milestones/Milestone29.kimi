@@ -27,10 +27,10 @@ struct Drain<T>
         require self.position < 4 else => return .None
         self.position = self.position + 1
         return match self.position
-            1 => Kimi.Intrinsics.exchange(self.first@uniq, with: .None)
-            2 => Kimi.Intrinsics.exchange(self.second@uniq, with: .None)
-            3 => Kimi.Intrinsics.exchange(self.third@uniq, with: .None)
-            _ => Kimi.Intrinsics.exchange(self.fourth@uniq, with: .None)
+            1 => self.first@exchange(.None)
+            2 => self.second@exchange(.None)
+            3 => self.third@exchange(.None)
+            _ => self.fourth@exchange(.None)
 
 struct Batch<T>
     Self is IntoIterable
