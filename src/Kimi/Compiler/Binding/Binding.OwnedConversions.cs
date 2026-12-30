@@ -198,14 +198,15 @@ public sealed partial class Binding
     }
 
     // DECISIONS BU-75, BU-76, R7-M233: after every producer's node has failed (Binding.Check's Final prologue, after FailNeededSites), a listed
-    // use whose cause is not Invalid is a broken contract, whose InternalInvariant_Kd replaces the use's own InvalidConstraint, the
+    // use whose cause is neither Invalid nor rests on a reported failure (FailureReported: a name that nothing declares stays Unresolved
+    // beside its record) is a broken contract, whose InternalInvariant_Kd replaces the use's own InvalidConstraint, the
     // node's first failure. A cause is one node: no candidate list and no exception.
     private void SettleDerivedUses()
     {
         for (var i = 0; this.derivedUses is { } uses && i < uses.Count; i++)
         {
             var (use, cause) = uses[i];
-            if (HirTables.State(cause) != BindingState.Invalid)
+            if (HirTables.State(cause) != BindingState.Invalid && !this.FailureReported(cause))
             {
                 this.ClearFailure(use);
                 this.Record(use, BindingRequirement.Internal, []);

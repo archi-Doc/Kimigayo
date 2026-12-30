@@ -72,6 +72,10 @@ public sealed class FailedDeclarationUseTest
     [InlineData("group G\n    #Foo\n    public computed v: i32\n        get() => 1\nfunc f() -> i64 => G.v@i64\npublic func main() => ()\n", nameof(DiagnosticCode.UnresolvedBinding_Kd))]
     [InlineData("struct Meter\n    var hits: i32\n    public init() => self.hits = 0\n    public computed reading: i32\n        get(self: uniq/Self) => self.hits\npublic func main()\n    var meter = Meter.init()\n    let b = meter.reading == 0\n    let c = 0 < meter.reading\n", nameof(DiagnosticCode.AccessorReceiverShape_Kd))]
     [InlineData("group G\n    #Foo\n    public computed text: string\n        get() => \"a\"\npublic func main()\n    if G.text == \"x\"\n        ()\n", nameof(DiagnosticCode.UnresolvedBinding_Kd))]
+    // PLAN G3831 (SPEC 7.7.2, 7.7.4): a Closure given at a Function Type captures a local whose Type is written and whose initializer failed: what its
+    // conversion asks of the capture rests on that initializer.
+    [InlineData("func run(f: () -> i32) -> i32 => f()\nfunc f(n: ref/i32) -> i32\n    let limit: ref/i32 = maxx(n)\n    return run(func [limit] () => limit@follow + 1)\npublic func main() => ()\n", nameof(DiagnosticCode.UnresolvedBinding_Kd))]
+    [InlineData("func pick(n: ref/i32) -> ref/i32 => n\nfunc run(f: () -> i32) -> i32 => f()\nfunc f(n: ref/i32) -> i32\n    let limit: ref/i32 = pick(n, 2)\n    return run(func [limit] () => limit@follow + 1)\npublic func main() => ()\n", nameof(DiagnosticCode.NoApplicableOverload_Kd))]
     public void UsesOfAFailedDeclarationRestOnIt(string source, string code)
     {
         var records = DiagnosticCorpus.Check(source).Diagnostics;
