@@ -237,34 +237,9 @@ public sealed partial class Binding
             return environment;
         }
 
-        if (ContainerPath(syntax) is MemberAccessKoto member)
+        if (!this.PathEnvironment(syntax, symbol, parent, scope, context, ref environment))
         {
-            var qualifier = this.TypeName(member.Left, scope);
-            if (qualifier?.Declaration is DeclarationContainerKoto container && (!container.IsRoot || BracedName(member.Left) is not null))
-            {
-                environment = this.BindContainerQualifier(member.Left, qualifier, scope, context);
-                if (environment is null)
-                {
-                    return this.CompleteDependent(syntax, member.Left); // SPEC 23.1.2 (rule W): the qualifier's formation record.
-                }
-
-                if (IsCore(qualifier) && symbol.Kind == BindingSymbolKind.Type && this.AlsoAssociated(environment, symbol.Name, member, scope))
-                {
-                    return this.RecordPending(member, BindingRequirement.Ambiguous, []); // SPEC 9.7.3: it resolves both ways (a flag).
-                }
-
-                environment = this.QualifierEnvironment(environment, symbol, container, parent, scope, syntax, out var ended);
-                if (ended is not null)
-                {
-                    return this.CompleteDependent(syntax, ended); // SPEC 23.1.2 (rule W): a layer's own clause gave no Type.
-                }
-            }
-            else if (qualifier is null && HirTables.LookupOf(UseNode(member.Left)) == PathEnd.Projection && HirTables.TypeOf(UseNode(member.Left)) is { Symbol: { } formed } projected)
-            {
-                // SPEC 9.6, 8.5.2 (PLAN G724 (b)): after a projection the qualifier is its formed normal form (BindAssociatedProjection).
-                var selected = ReferenceEquals(formed.Declaration, parent) ? default : this.LookupMember(projected, symbol.Name, scope, LookupRole.Qualifier);
-                environment = ReferenceEquals(formed.Declaration, parent) ? projected : ReferenceEquals(selected.Member, symbol) ? selected.DeclaringType : null;
-            }
+            return null;
         }
 
         if (alias is not null)
@@ -295,6 +270,48 @@ public sealed partial class Binding
         }
 
         return this.FormReference(symbol, own, (BoundType[])environment.Components, (BoundOrigin[])environment.OriginArguments);
+    }
+
+    // SPEC 9.7.1: the environment that a reference's written qualifier gives `symbol`, declared in `parent`; the given one stands where the reference
+    // writes none. False where it fails, with its record.
+    private bool PathEnvironment(Koto syntax, BindingSymbol symbol, DeclarationContainerKoto? parent, BindingScope scope, TypeBindingContext context, ref BoundType? environment)
+    {
+        if (ContainerPath(syntax) is not MemberAccessKoto member)
+        {
+            return true;
+        }
+
+        var qualifier = this.TypeName(member.Left, scope);
+        if (qualifier?.Declaration is DeclarationContainerKoto container && (!container.IsRoot || BracedName(member.Left) is not null))
+        {
+            environment = this.BindContainerQualifier(member.Left, qualifier, scope, context);
+            if (environment is null)
+            {
+                this.CompleteDependent(syntax, member.Left); // SPEC 23.1.2 (rule W): the qualifier's formation record.
+                return false;
+            }
+
+            if (IsCore(qualifier) && symbol.Kind == BindingSymbolKind.Type && this.AlsoAssociated(environment, symbol.Name, member, scope))
+            {
+                this.RecordPending(member, BindingRequirement.Ambiguous, []); // SPEC 9.7.3: it resolves both ways (a flag).
+                return false;
+            }
+
+            environment = this.QualifierEnvironment(environment, symbol, container, parent, scope, syntax, out var ended);
+            if (ended is not null)
+            {
+                this.CompleteDependent(syntax, ended); // SPEC 23.1.2 (rule W): a layer's own clause gave no Type.
+                return false;
+            }
+        }
+        else if (qualifier is null && HirTables.LookupOf(UseNode(member.Left)) == PathEnd.Projection && HirTables.TypeOf(UseNode(member.Left)) is { Symbol: { } formed } projected)
+        {
+            // SPEC 9.6, 8.5.2 (PLAN G724 (b)): after a projection the qualifier is its formed normal form (BindAssociatedProjection).
+            var selected = ReferenceEquals(formed.Declaration, parent) ? default : this.LookupMember(projected, symbol.Name, scope, LookupRole.Qualifier);
+            environment = ReferenceEquals(formed.Declaration, parent) ? projected : ReferenceEquals(selected.Member, symbol) ? selected.DeclaringType : null;
+        }
+
+        return true;
     }
 
     // SPEC 9.7, 9.7.1: a container reference's Type from its own arguments and its environment's components and Origin arguments, the
