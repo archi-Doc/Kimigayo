@@ -352,13 +352,14 @@ public sealed partial class Binding
             // A conditional pair slot exists only in admitted borrow cases. Its payload keeps its own Origins
             // in every case, but value/object cases impose no outlives relation to an inactive outer slot. A nested signature's input (an
             // anonymous function's or a Function Type's parameter) forms none: its well-formedness is a premise of that signature (R2) and
-            // an obligation of each call (RequireInputPremises), never a relation of the body it is written in (SPEC 15.3.4, 15.6.1).
+            // an obligation of each call (RequireInputPremises), never a relation of the body it is written in (SPEC 15.3.4, 15.6.1), but for
+            // a part of a projection (Projected), which no call can see: it is owed outside that signature (OutsideInputs).
             // A transparent wrapper returns its inner node's Type, whose well-formedness that node formed: it forms the relation only
             // when it supplies the outer Origin itself (SPEC 23.1.2: one requirement, one record), and a layer whose wrapper supplies its
             // outer Origin (none written, SuppressOuter) has none to relate. This is the one site rule of a layer's rows (PLAN G412);
             // when they are formed is FormAtSite's.
             if (origin is not null && (supplied || TypeKoto.TransparentInner(use) is null) &&
-                context is not { Position: TypePosition.Parameter, Owner: FunctionKoto { IsAnonymous: true } or FunctionTypeKoto })
+                context is not { Position: TypePosition.Parameter, Owner: FunctionKoto { IsAnonymous: true } or FunctionTypeKoto, Projected: false })
             {
                 // SPEC 8.1.2, 15.6.4: a direct borrowed input of a struct, or a pair layer whose outer slot is active only for a borrow
                 // binding, guarantees its own stored Origins outlive the borrow: each call judges them as the instantiated input's

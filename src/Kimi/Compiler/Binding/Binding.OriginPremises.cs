@@ -212,6 +212,29 @@ public sealed partial class Binding
     // and one in a nested signature's input (OutsideInputs).
     private static Koto JudgedAt(Koto use) => use is FunctionTypeKoto or FunctionKoto { IsAnonymous: true } ? use.Parent! : OutsideInputs(use);
 
+    private static Koto JudgedAt(in BindingObligation row) => JudgedAt(row.Use, JudgedAt(row.Use), row.Longer!, row.Shorter!);
+
+    // Where the condition `longer outlives shorter`, written at `use`, is judged: at `outside`, its place outside the nested signatures around it, but for one on
+    // a per-call Origin of such a signature, which must follow from the inputs of the signature that quantifies the Origin (SPEC 15.3.4, 15.6.1): at the input
+    // that omits it, the innermost such one.
+    private static Koto JudgedAt(Koto use, Koto outside, BoundOrigin longer, BoundOrigin shorter)
+    {
+        return Within(shorter, Within(longer, outside));
+
+        Koto Within(BoundOrigin end, Koto at)
+        {
+            for (var i = 0; i < AtomCount(end); i++)
+            {
+                if (AtomAt(end, i) is { Kind: OriginKind.Input, Binder: { } signature } atom && IsWithin(use, signature) && !IsWithin(at, signature))
+                {
+                    at = InputType(signature, atom.InputIndex)!;
+                }
+            }
+
+            return at;
+        }
+    }
+
     // SPEC 15.6.1 (PLAN G2995): where a relation at the written Type `site` stands: there, but for one in an input of the innermost nested
     // signature around it (a Function Type's, a literal's), outside that signature and every Function Type it is written in. Four relations
     // come from there, each owed by a projection or by what it drops: a clause of its subject, a layer inside the subject, its evidence
@@ -1220,6 +1243,7 @@ public sealed partial class Binding
                 {
                     if (this.BoundInputType(signature, i) is { } input)
                     {
+                        input = signature is FunctionTypeKoto ? this.OwedType(input, InputType(signature, i)!) : input; // A clause's, as its contract states it.
                         this.AddTypePremises(environment, input, OriginPremiseRule.Input);
                         this.AddOwnerCase(environment, input);
                     }

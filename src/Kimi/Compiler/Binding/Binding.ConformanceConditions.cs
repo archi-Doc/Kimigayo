@@ -1182,8 +1182,8 @@ public sealed partial class Binding
                 return;
             }
 
-            var perCall = requirement is null && (QuantifiedBy(row.Longer, use) || QuantifiedBy(row.Shorter, use));
-            bool? its = owner is not DeclarationContainerKoto ? true : perCall ? false :
+            var perCall = requirement is null && (QuantifiedBy(row.Longer, null) || QuantifiedBy(row.Shorter, null));
+            bool? its = perCall ? false : owner is not DeclarationContainerKoto ? true :
                 requirement is not null && !(OfType(row.Longer, owner) && OfType(row.Shorter, owner)) ? false :
                 DeclarationAtom(row.Longer) && DeclarationAtom(row.Shorter) ? FormationRow(row.Longer, row.Shorter, owner) : null;
             if (its == false && row.Longer.Kind == OriginKind.Intersection)

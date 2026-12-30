@@ -81,12 +81,12 @@ public sealed partial class Binding
     private readonly List<List<(Koto? Occurrence, int Key, int Place)>> slotVariableLists = new();
     private int slotVariableListCount;
 
-    // An Origin that a known call signature's binder quantifies, or that a nested Function Type's own syntax binds per call.
-    private static bool QuantifiedBy(BoundOrigin origin, Koto binder)
+    // An Origin that a known call signature's binder quantifies, if one is asked for, or that a nested Function Type's own syntax binds per call.
+    private static bool QuantifiedBy(BoundOrigin origin, Koto? binder)
     {
         if (origin.Kind is OriginKind.Input or OriginKind.Parameter)
         {
-            return ReferenceEquals(origin.Binder, binder) || origin.Binder is FunctionTypeKoto;
+            return origin.Binder is FunctionTypeKoto || (binder is not null && ReferenceEquals(origin.Binder, binder));
         }
 
         for (var i = 0; i < origin.Operands.Count; i++)

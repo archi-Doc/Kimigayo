@@ -122,7 +122,7 @@ public sealed partial class Binding
             return;
         }
 
-        var (at, longer, shorter, equality, condition) = (OutsideInputs(row.Use), row.Longer!, row.Shorter!, row.Equality, row.Cases.Fixed);
+        var (at, longer, shorter, equality, condition) = (JudgedAt(row), row.Longer!, row.Shorter!, row.Equality, row.Cases.Fixed);
         if (ReferenceEquals(longer, shorter))
         {
             return;

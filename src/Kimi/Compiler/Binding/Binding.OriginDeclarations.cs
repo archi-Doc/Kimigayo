@@ -1131,6 +1131,11 @@ public sealed partial class Binding
 
         foreach (var domain in this.domains)
         {
+            if (QuantifiedBy(domain.Longer, null) || QuantifiedBy(domain.Shorter, null))
+            {
+                continue; // A condition on a per-call Origin of a nested signature is judged there (DeclarationTypeRoot), and no call of this one could prove it.
+            }
+
             var declaration = this.FormationDeclaration(signature);
             declaration.Forming.Relations.Add(domain with { Longer = this.ResolveOrigin(domain.Longer, declaration), Shorter = this.ResolveOrigin(domain.Shorter, declaration), Rule = OriginPremiseRule.Domain });
             this.originStateVersion++;

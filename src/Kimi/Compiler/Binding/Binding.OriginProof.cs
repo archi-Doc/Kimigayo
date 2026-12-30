@@ -1132,6 +1132,7 @@ public sealed partial class Binding
     // HoldsResting): its record stands where the end rests, and the formation's other relations are judged.
     private OriginEntailment AnswerFormation(BoundOrigin longer, BoundOrigin shorter, Koto at, ExecutableBody body, in CallableInstance comparison, BorrowPattern condition)
     {
+        at = body.IsBody ? JudgedAt(at, OutsideInputs(at), longer, shorter) : at; // A declaration's own once a storage publishes what an application in it needs (PLAN G1645).
         var answer = this.AnswerOriginOutlives(longer, shorter, at, body, comparison, new(condition), default);
         return answer == OriginEntailment.Unproven && this.HoldsResting(longer, shorter, condition, new ProofLeaf(this, at, body, comparison)) ? OriginEntailment.Proven : answer;
     }
