@@ -49,6 +49,7 @@ public sealed partial class Binding
     private BindingSymbol? HoldingType(BindingSymbol member)
         => this.types.Chain(member) is { Holder: not null } chain ? chain.Container : HirTables.Symbol(member.Scope.Owner);
 
+    // SPEC 8.8.2: the conditions of the block that holds `member`, a clause list of the use as its own clauses are.
     private ConstraintProof ProveMemberConditions(BindingSymbol member, BoundType? declaringType, BindingScope scope, QuerySite site)
     {
         if (member.ConditionalDeclaration is not { } declaration)
@@ -61,8 +62,8 @@ public sealed partial class Binding
             return this.ErrorFrom(failed);
         }
 
-        declaringType ??= this.SelfType(HirTables.Symbol(member.Scope.Owner)!);
-        return this.ProveConditionalPremises((SyntaxFormKoto)declaration.Operands[1], declaringType, scope, site);
+        Span<BoundOrigin> single = [BoundOrigin.Static];
+        return this.CheckConstraints(((SyntaxFormKoto)declaration.Operands[1]).OperandList, OccurrenceOf(declaringType ?? this.SelfType(HirTables.Symbol(member.Scope.Owner)!), single), scope, site);
     }
 
     private void ValidateConditionalBlock(SyntaxFormKoto syntax)

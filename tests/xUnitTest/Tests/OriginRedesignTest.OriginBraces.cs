@@ -1170,7 +1170,7 @@ public partial class OriginRedesignTest
     [Theory]
     [InlineData("alias A = Outer{static}.G", "")]
     [InlineData("alias Outer{static}.In", "")]
-    [InlineData("alias A = Outer{static}.In", "InvalidTypeFormation_Kd alias")] // SPEC 18.2.1: a named target is a group.
+    [InlineData("alias A = Outer{static}.In", "Unsupported_Kd alias")] // Temporary, until an alias stands for a Type (Q-1788).
     public void AnAliasTakesBracesOnASegment(string alias, string records)
         => Assert.Equal(records, Unplaced(alias + "\n" + Containers + "struct Outer {origin o}\n    public group G\n        public func n() -> i32 => 0\n"));
 

@@ -183,16 +183,8 @@ public sealed partial class Binding
             var several = false;
             BoundType signature = null!;
             var receiverKind = SemanticsKind.Owner;
-            var unformedMark = this.unformedWrites;
             BoundType? itemInstance = null;
             var callable = callableType is not null && this.TryCallable(callableType, scope, out signature, out receiverKind, out several, out read, out itemInstance);
-            if (this.UnformedSince(unformedMark))
-            {
-                // DECISIONS BU-240 (temporary, PLAN G886): the callee's signature (a function item's) needed a Type no binding represents:
-                // the call is judged in the cases of the split layer, each part as the unsplit path judges it (BindValueCallOnSplit).
-                return this.BindValueCallOnSplit(call, scope, callableType!, expected, unformedMark);
-            }
-
             if (callable)
             {
                 this.NoteBound(callee); // A name's or a member's callee is bound here, not by BindNode.
@@ -299,8 +291,8 @@ public sealed partial class Binding
                 return this.RecordPending(call, BindingRequirement.Unsupported, []);
             }
 
-            // SPEC 10.6 (ArgFlow ruling 188): the call's resolution, its selection and every run of it on BU-240's split, is one count,
-            // read after each: past the limit no candidate is selected (RefusesResolution).
+            // SPEC 10.6 (ArgFlow ruling 188): the call's resolution, its selection, is one count,
+            // read after it: past the limit no candidate is selected (RefusesResolution).
             var outermost = this.BeginResolution();
             var (selection, winnerIndex) = this.SelectAt(ref evaluation, candidates);
             if (this.RefusesResolution(call, outermost))
@@ -335,24 +327,6 @@ public sealed partial class Binding
                 // A candidate whose own signature failed, such as a nested borrow without its Origin (`ref/uniq/i32`), stays
                 // pending at every call; the selection rests on that failure (SPEC 23.1.2).
                 return this.CompleteDependent(call, evaluation.FailedPendingSignature!);
-            }
-
-            if (selection == CallSelection.UnformedSplit)
-            {
-                // DECISIONS BU-240 (temporary, PLAN G886; ClassifySelection; G812 rulings 139, 141): judged case by case; a candidate every
-                // case selects, whose own trial reads no split, is the selection (SelectionOnSplit), else the call rests or fails there.
-                var split = this.SelectionOnSplit(in evaluation);
-                if (this.RefusesResolution(call, outermost))
-                {
-                    return null;
-                }
-
-                if (split.Selected < 0)
-                {
-                    return this.FailUnformedCall(ref evaluation, split.Fails, split.Canonical);
-                }
-
-                winnerIndex = split.Selected;
             }
 
             if (selection == CallSelection.Unproven)
@@ -654,7 +628,7 @@ public sealed partial class Binding
         this.BoundOccurrence(occurrence, evaluation.Scope, call);
         this.FixCallRegions(call, result, selectedType, selectedOperations, defaults.AsSpan(0, evaluation.Evaluated[winner].DefaultsUsed));
         this.RequireSlotSolutions(solution, call); // SPEC 15.3.6, 15.6.4 step 3 (PLAN G2225): owed, checked against the fixed solution.
-        this.OweOccurrence(occurrence, evaluation.Scope, call);
+        this.OweOccurrence(occurrence, call);
         this.OweMemberEvidence(symbol, solution.Pairs, selectedType, evaluation.Scope, call); // SPEC 8.6.1, 10.8: the conditions of the conformances that the call uses, against its fixed solution.
         if (rests is (var self, var contract))
         {
@@ -709,7 +683,6 @@ public sealed partial class Binding
         }
 
         plan.Set(this, executed, result, evaluation.Target.Receiver, evaluation.MappingOf(winner), solveFrame.Types[..selected.GenericArguments.Count], evaluation.Self, selectedType, evaluation.OriginsOf(winner)[..(shape.SolveOrigins ? selected.Origins.Count : 0)], evaluation.InputsOf(winner)[..(shape.SolveOrigins ? InputOriginCount(selected) : 0)], selectedOperations[..argumentCount], receiverOperation, evaluation.Target.BasePath, defaults.AsSpan(0, evaluation.Evaluated[winner].DefaultsUsed), solveFrame.Lengths[..selected.GenericArguments.Count]);
-        plan.PremiseReadsMark = evaluation.Evaluated[winner].PremiseReadsMark; // DECISIONS BU-240 (G812 ruling 159).
         if (selected.IsRequirement)
         {
             // Retain the bound Contract selected by member lookup or by an operator.
@@ -720,7 +693,7 @@ public sealed partial class Binding
     }
 
     // SPEC 8.3.3 Limits, 23.1.2 (RestValue): the first part by which `candidate` stands only over a reached limit, with the limit's record:
-    // a part the selection left without an operation (Unknown, UnformedPart) at a parameter that rests on the limit (RestedParameter) fits
+    // a part the selection left without an operation at a parameter that rests on the limit (RestedParameter) fits
     // only over that rested side. The part rests on the record, and a call that reads the candidate rests on the part. Null where none does.
     private (Koto Part, Koto Limit)? RestedPart(in CallEvaluation evaluation, int candidate)
     {
@@ -754,7 +727,6 @@ public sealed partial class Binding
         }
 
         selection.Set(this, row.Symbol, BoundType.Never, evaluation.Target.Receiver, evaluation.MappingOf(winner), frame.Types[..own], evaluation.Self, declaringType, origins[..Math.Min(origins.Length, selected.Origins.Count)], operations: evaluation.OperationsOf(winner)[..PartCount(evaluation.Call)], lengthArguments: frame.Lengths[..own]);
-        selection.PremiseReadsMark = row.PremiseReadsMark;
         selection.FormsNoResult = true;
         this.owedSelections.Add(selection);
     }
@@ -788,18 +760,18 @@ public sealed partial class Binding
             return this.CompleteDependent(call, reached.Part);
         }
 
-        return this.FailAmbiguous(in evaluation, AppliedCandidates(in evaluation));
+        return this.FailAmbiguous(in evaluation);
     }
 
-    // SPEC 10.4, 23.1.2: a call ambiguous between the candidates `applied` names (bits of their indices in the evaluation), each a party
-    // of the record (CandidateFacts); a split check's call gives its canonical run's (FailUnformedCall, G812 ruling 141).
-    private BoundType? FailAmbiguous(in CallEvaluation evaluation, ulong applied)
+    // SPEC 10.4, 23.1.2: a call ambiguous between the candidates that applied (Applicable or Waiting, of the first 64), each a party of the
+    // record (CandidateFacts).
+    private BoundType? FailAmbiguous(in CallEvaluation evaluation)
     {
         var (call, evaluated) = (evaluation.Call, evaluation.Evaluated);
         var flags = ErasureIncomparable(in evaluation) ? CandidateFlags.ErasureIncomparable : CandidateFlags.None;
         for (var i = 0; i < Math.Min(evaluation.Count, 64); i++)
         {
-            if ((applied & (1UL << i)) != 0)
+            if (evaluated[i].State is CandidateApplicability.Applicable or CandidateApplicability.Waiting)
             {
                 this.CandidateFacts((FunctionKoto)evaluated[i].Symbol!.Declaration, null, flags);
             }
@@ -941,7 +913,7 @@ public sealed partial class Binding
 
     // DECISIONS R7-M203, R7-M210: a written call's target, the selection's one input for its callee: its lookup's (the group the callee
     // walk found, the qualifier's receiver and base path; its declaring Type is lookup's tables', CallDeclaringType), with no
-    // pinned Type arguments or group. A pinned call's target is its pin (BindCallCore, ProbeSelection).
+    // pinned Type arguments or group. A pinned call's target is its pin (BindCallCore, SelectCallAt).
     private CallTarget CallTargetOf(Koto callee, BindingSymbol? group)
         => new(group, null, this.CallReceiver(callee), Unrestricted: false, [], null)
         {

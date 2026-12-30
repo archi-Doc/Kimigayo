@@ -147,6 +147,10 @@ public enum SyntaxForm : ushort
     /// <summary>A Container declaration where no Container nests: in an enum, a Contract or an executable block (SPEC 6.1.1).</summary>
     ContainerDeclaration,
 
+    /// <summary>An alias declaration in an enum, a Contract, a conditional conformance or an executable body, or an opening one in any
+    /// Container but the source root (SPEC 6.1.1, F.6.1).</summary>
+    AliasDeclaration,
+
     /// <summary>A compile-time directive where no item is selected, such as in a parameter list, an operand or a match arm list (SPEC 19.1).</summary>
     CompileTimeDirective,
 

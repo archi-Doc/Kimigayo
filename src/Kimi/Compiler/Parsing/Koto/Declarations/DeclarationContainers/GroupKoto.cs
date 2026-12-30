@@ -77,55 +77,15 @@ public sealed class GroupKoto : DeclarationContainerKoto
         var tokenKind = token.Kind;
         if (tokenKind == TokenKind.Alias)
         {
-            // An alias takes no modifier or attribute (SPEC F.6.1 AliasDeclaration): the prefix's attributes are reported and attach to
-            // nothing, its access word is rejected, and the prefix is taken before its target is read, so nothing lands there.
-            Parser.ReportPendingAttributes(ref reader);
-            Parser.RejectAccessWord(ref reader);
-            _ = reader.TakeContext();
-            reader.Advance();
-            string? aliasName = null;
-            var name = reader.CurrentToken;
-            var separator = default(Token);
-            if (name.Kind.IsIdentifierOrContextualKeyword() && reader.PeekKind(1) is TokenKind.Equals or TokenKind.EqualsGreaterThan)
-            {
-                aliasName = reader.GetIdentifier(reader.Read());
-                separator = reader.Read();
-            }
-
-            // SPEC F.6.1: every target is a ContainerReference, read by the Type production whether it is bound or plain.
-            var targetStart = reader.CurrentTokenRange.Start;
-            reader.TryConsume(TokenKind.ColonColon);
-            var targetSyntax = Parser.ParseType(ref reader, Parser.TypeContext.AnnotatedType);
-            var failed = targetSyntax is ErrorKoto || reader.CodeContext.RecoveryCause(targetSyntax) is not null;
-            var failure = reader.Diagnostic.LastError;
-            if (separator.Kind == TokenKind.EqualsGreaterThan)
-            {
-                // The former arrow is reported once and the alias is read as written; '=' takes its place only before a target on its line.
-                var repairs = !failed && reader.SameLine(name.Span.End, targetStart) ? reader.ReplaceToken(separator.Span, TokenKind.Equals.ToText()) : null;
-                reader.Unexpected(SyntaxForm.NamingArrow, separator.Span, repairs);
-            }
-
-            if (failed)
-            {
-                // A target whose Name failed declares no alias; the declaration is skipped with what it would attach.
-                Parser.OmitDeclaration(ref reader, failure);
-                return;
-            }
-
-            // The line ends after the target; an indented block under it is one record, skipped whole.
-            reader.ExpectLineEnd();
-            if (reader.TrySkipSeparatorsTo(TokenKind.StartBlock))
-            {
-                reader.ExpectLineEnd();
-            }
-
-            if (state.HasNonAliasDeclaration)
+            // An opening alias stands before every item but a named alias (SPEC 18.2.1).
+            var alias = this.ParseAlias(ref reader, Parser.IsNamedAliasStart(ref reader));
+            if (alias is { Name: null } && state.HasNonAliasDeclaration)
             {
                 reader.Diagnostic.Add(token.Span, DiagnosticCode.TopLevelKeywordAfterCode_Kd);
             }
-            else
+            else if (alias is not null)
             {
-                this.AddLast(new AliasKoto(ref reader, targetSyntax, aliasName, token.Span));
+                this.AddLast(alias);
             }
 
             return;
@@ -240,7 +200,7 @@ public sealed class GroupKoto : DeclarationContainerKoto
     /// <summary>The source-order state of SourceDocument root items (SPEC 18.2.1, 19.4).</summary>
     private struct RootParseState
     {
-        /// <summary>Whether an ordinary declaration or executable item precedes, so a later alias is misplaced.</summary>
+        /// <summary>Whether a declaration but an alias or an executable item precedes, so a later opening alias is misplaced.</summary>
         public bool HasNonAliasDeclaration;
     }
 }
