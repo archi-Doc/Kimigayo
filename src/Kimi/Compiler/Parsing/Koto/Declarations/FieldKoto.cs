@@ -14,12 +14,13 @@ public sealed class FieldKoto : VariableKoto
 
     /// <summary>Initializes a new instance of the <see cref="FieldKoto"/> class.</summary>
     /// <param name="reader">The token reader.</param>
+    /// <param name="context">The declaration context.</param>
     /// <param name="token">The declaration keyword token.</param>
     /// <param name="nameKoto">The declared name.</param>
     /// <param name="typeKoto">The declared type, if specified.</param>
     /// <param name="initializerKoto">The initializer expression, if present.</param>
-    public FieldKoto(ref TokenReader reader, Token token, IdentifierNameKoto nameKoto, Koto? typeKoto, Koto? initializerKoto)
-        : base(ref reader, token, nameKoto, typeKoto, initializerKoto)
+    public FieldKoto(ref TokenReader reader, TokenContext context, Token token, IdentifierNameKoto nameKoto, Koto? typeKoto, Koto? initializerKoto)
+        : base(ref reader, context, token, nameKoto, typeKoto, initializerKoto)
     {
     }
 }

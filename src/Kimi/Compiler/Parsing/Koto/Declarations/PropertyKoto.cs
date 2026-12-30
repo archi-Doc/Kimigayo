@@ -53,8 +53,8 @@ public sealed class PropertyKoto : VariableKoto
     internal int FragmentOrdinal { get; set; }
 
     /// <summary>Initializes a new instance of the <see cref="PropertyKoto"/> class.</summary>
-    /// <remarks>The modifiers and attribute chain are taken from the reader's current context.</remarks>
     /// <param name="reader">The token reader.</param>
+    /// <param name="context">The declaration context.</param>
     /// <param name="token">The <c>let</c>, <c>var</c>, <c>computed</c>, or <c>property</c> token.</param>
     /// <param name="nameKoto">The declared name.</param>
     /// <param name="typeKoto">The declared Type, if specified.</param>
@@ -62,12 +62,13 @@ public sealed class PropertyKoto : VariableKoto
     /// <param name="hasInlineAccessors">Whether the declaration uses the inline <c>has</c> form.</param>
     public PropertyKoto(
         ref TokenReader reader,
+        TokenContext context,
         Token token,
         IdentifierNameKoto nameKoto,
         Koto? typeKoto,
         Koto? initializerKoto,
         bool hasInlineAccessors)
-        : base(ref reader, token, nameKoto, typeKoto, initializerKoto)
+        : base(ref reader, context, token, nameKoto, typeKoto, initializerKoto)
     {
         this.HasInlineAccessors = hasInlineAccessors;
         this.DeclarationKind = token.Kind switch

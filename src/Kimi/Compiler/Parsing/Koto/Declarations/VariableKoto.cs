@@ -41,20 +41,21 @@ public abstract class VariableKoto : DeclarationKoto
     public virtual string VariableText => this.VariableKind == VariableKind.Var ? TokenKind.Var.ToText() : TokenKind.Let.ToText();
 
     /// <summary>Initializes a new instance of the <see cref="VariableKoto"/> class.</summary>
-    /// <remarks>The modifiers and attribute chain are taken from the reader's current context.</remarks>
     /// <param name="reader">The token reader.</param>
+    /// <param name="context">The declaration context.</param>
     /// <param name="token">The <c>let</c> or <c>var</c> token.</param>
     /// <param name="nameKoto">The declared name.</param>
     /// <param name="typeKoto">The declared type, if specified.</param>
     /// <param name="initializerKoto">The initializer expression, if present.</param>
-    protected VariableKoto(ref TokenReader reader, Token token, IdentifierNameKoto nameKoto, Koto? typeKoto, Koto? initializerKoto)
+    protected VariableKoto(ref TokenReader reader, TokenContext context, Token token, IdentifierNameKoto nameKoto, Koto? typeKoto, Koto? initializerKoto)
         : base(
             ref reader,
             SourceSpan.FromBounds(
                 token.Span.Start,
                 Math.Max(nameKoto.Span.End, Math.Max(typeKoto?.Span.End ?? 0, initializerKoto?.Span.End ?? 0))))
     {
-        this.Modifier = reader.ModifierKind;
+        this.SetAttributeChain(context.AttributeKoto);
+        this.Modifier = context.ModifierKind;
         this.VariableKind = token.Kind == TokenKind.Let ? VariableKind.Let : VariableKind.Var;
         this.NameKoto = nameKoto;
         this.TypeKoto = typeKoto;

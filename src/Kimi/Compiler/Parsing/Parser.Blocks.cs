@@ -633,9 +633,7 @@ public static partial class Parser
     {
         var isUnsafe = reader.IsCurrentIdentifier(Constants.UnsafeKeyword);
         var header = reader.Read();
-        var context = reader.TakeContext();
         var body = ParseRequiredBody(ref reader);
-        reader.RestoreContext(context);
         var span = SourceSpan.FromBounds(header.Span.Start, Math.Max(header.Span.End, body.Span.End));
         return isUnsafe
             ? new UnsafeBlockKoto(ref reader, span, body, body.IsExpressionBody)

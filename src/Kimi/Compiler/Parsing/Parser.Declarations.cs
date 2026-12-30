@@ -156,10 +156,7 @@ Exit:
             typeKoto = new ErrorKoto(ref reader, typeKoto!.Span) { Cause = reader.Expect(SyntaxForm.Initializer) };
         }
 
-        reader.RestoreContext(variableContext with { AttributeKoto = null });
-
-        var fieldKoto = new FieldKoto(ref reader, token, nameKoto, typeKoto, initializerKoto);
-        fieldKoto.SetAttributeChain(variableContext.AttributeKoto);
+        var fieldKoto = new FieldKoto(ref reader, variableContext, token, nameKoto, typeKoto, initializerKoto);
         reader.Document(fieldKoto, nameKoto.Span.End, variableContext.AttributeKoto);
 
         RejectAttachedBlock(ref reader);
