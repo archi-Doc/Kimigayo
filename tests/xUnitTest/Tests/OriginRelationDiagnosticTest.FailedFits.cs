@@ -387,15 +387,17 @@ public partial class OriginRelationDiagnosticTest
     public void ADependentJoinWithACandidateIsTypedByTheTypeItFormed(string form, string body, string records)
         => AssertRecords($"{form} [G103 C]", body, records, null);
 
-    // SPEC 14.9.1, 14.9.2, 23.1.2 (DECISIONS BU-78): a body that the parser refused is no source of its join, which rests on it: the join has
-    // the Type that its other sources formed, so the check of a later line that reads it reports its own record, as beside an unknown name (P10).
+    // SPEC 14.9.1, 14.9.2, 23.1.2 (DECISIONS BU-78): a body that the parser refused is a failed source of its join, as an unknown name is, at any
+    // depth: the join has the Type that its other sources formed, so the check of a later line that reads it reports its own record (P10).
     // Where the other arm leaves or has a literal alone, no source supplies a candidate, and a later line reports its independent failures alone.
     [Theory]
     [InlineData("a match's arm", "func rule(level: i32) -> i32\n    let strict = match level\n        0 => true\n        else => false\n    return strict\n", "ExpectedSyntax_Kd: else => false | TypeMismatch_Kd: return strict")]
     [InlineData("an if's else", "func limit(size: i32) => ()\nfunc rule(level: i32)\n    let strict = if level == 0 => true else false\n    limit(strict)\n", "ExpectedSyntax_Kd: let strict = if level == 0 => true else false | NoApplicableOverload_Kd: limit(strict)")]
     [InlineData("a literal alone", "func rule(level: i32, sizes: ref/Array<i32>) -> isize\n    let count = match level\n        0 => 0\n        else => sizes.length\n    return count\n", "ExpectedSyntax_Kd: else => sizes.length")]
+    [InlineData("in a nested join", "func rule(level: i32, wide: i64, strict: bool) -> i64\n    let size = if strict => (if level == 0 => 1 else wide) else => 3\n    return size\n", "ExpectedSyntax_Kd: let size = if strict => (if level == 0 => 1 else wide) else => 3")]
+    [InlineData("in an array's element", "func rule(level: i32, wide: i64) -> i64\n    let sizes = [if level == 0 => 1 else wide]\n    return sizes[0]\n", "ExpectedSyntax_Kd: let sizes = [if level == 0 => 1 else wide]")]
     [InlineData("the other arm leaves", "func rule(level: i32) -> i32\n    match level\n        0 => return 1\n        else => 5\n    let text = \"a\"\n    let other: i32 = text\n    return other\n", "ExpectedSyntax_Kd: else => 5 | TypeMismatch_Kd: let other: i32 = text")]
-    public void ABodyThatTheParserRefusedIsNoSourceOfItsJoin(string form, string program, string records)
+    public void ABodyThatTheParserRefusedIsAFailedSourceOfItsJoin(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "()", records);
 
     // SPEC 14.9.1, 14.9.2 step 2 (R7-I2 g-3): a source no join collects is its join's source all the same, by its form. A recovery is
