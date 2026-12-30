@@ -145,6 +145,26 @@ public class ConstantLengthBindingTest
     [InlineData("func f() -> ()\n    let a: [(Box<i32>.Helpers.N + 1) of i32] = [1]\n", "ExpectedSyntax_Kd 2:17 <")]
     public void ALengthTakesOnlyNames(string source, string records) => AssertLengthRecords(source, records);
 
+    // SPEC 4.2, 6.5.2: a length in a Case Pattern's Type argument is a length as in every other Type: its Names are the ones outside the Pattern (14.8.2),
+    // and one that is no length fails as it does there. The Pattern's Type must equal the matched one.
+    [Theory]
+    [InlineData("N", "")]
+    [InlineData("(M - 1)", "")]
+    [InlineData("GG.N", "")]
+    [InlineData("::GG.N", "")]
+    [InlineData("(L + 1)", "")]
+    [InlineData("M", "InvalidPattern_Kd 6:9 Option<[M of i32]>.Some(let N)")]
+    [InlineData("p", "InvalidPattern_Kd 6:9 Option<[p of i32]>.Some(let N) | InvalidTypeFormation_Kd 6:17 p")]
+    [InlineData("nosuch", "InvalidPattern_Kd 6:9 Option<[nosuch of i32]>.Some(let N) | UnresolvedBinding_Kd 6:17 nosuch")]
+    [InlineData("GG.M", "InvalidPattern_Kd 6:9 Option<[GG.M of i32]>.Some(let N) | UnresolvedBinding_Kd 6:17 GG.M")]
+    [InlineData("N + 0", "InvalidPattern_Kd 6:9 Option<[N + 0 of i32]>.Some(let N) | MisplacedSyntax_Kd 6:17 N + 0")]
+    public void ALengthInACasePatternIsReadAsInEveryType(string length, string records)
+        => AssertLengthRecords($"func f<length L>(p: isize, a: Option<[2 of i32]>, b: Option<[(L + 1) of i32]>) -> i32\n    let N: isize = 2\n    let M = N + 1\n    match {(length == "(L + 1)" ? "b" : "a")}\n        .None => return 0\n        Option<[{length} of i32]>.Some(let N) => return 1\n", records);
+
+    [Fact]
+    public void ACasePatternsLengthRuns()
+        => ScalarEmissionTest.EmitFixture("ConstantLengthCasePattern", "group Window\n    public let size: isize = 2\nfunc first<length N>(found: Option<[N of i32]>, other: i32) -> i32\n    match found\n        Option<[N of i32]>.Some(let row) => return row[0]\n        .None => return other\npublic func main()\n    let size = 3\n    let found: Option<[3 of i32]> = .Some([3, 4, 5])\n    match found\n        Option<[size of i32]>.Some(let row) => Console.writeLine(\"\\(row[2]) \\(row.length)\")\n        .None => ()\n    let pair: Option<[2 of i32]> = .Some([6, 7])\n    match pair\n        Option<[Window.size of i32]>.Some(let row) => Console.writeLine(\"\\(row[1]) \\(first(pair, 8)) \\(first<2>(.None, 8))\")\n        .None => ()", "5 3\n7 6 8\n");
+
     // SPEC 23.1.2: a length whose name failed rests on that name's record, in a group too, and under an operator whose other operand stands or rests on a
     // name of its own; an operand or a name that is by itself no length leaves the verdict to the length.
     [Theory]
