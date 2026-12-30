@@ -48,7 +48,7 @@ User-defined Types, Contracts and Declaration Containers conventionally use Pasc
 | `<>` | Type arguments and function length arguments ([§4.4](04-arrays-indexing-and-slices.md#44-function-length-parameters)). |
 | `{...}` | Origins: after a borrow layer, a Type name or an associated Type's name, references or `origin` declarations ([§15.3.1](15-ownership-and-lifetime-analysis.md#1531-origin-braces)); after a struct's or enum's generic parameters, its Origin header ([§15.3.2](15-ownership-and-lifetime-analysis.md#1532-type-schemas-and-storage)); never a body or collection. |
 | `=` | Initialization, parameter default or assignment; acquisition follows Copy and Move ([§3.5](03-types-and-values.md#35-copy-and-move)). Also a named alias's target ([§18.2.1](18-modules-and-dependencies.md#1821-forms-and-targets)). |
-| `@` | An explicit operation: adaptation, `@move`, `@copy` or `@follow` ([§13.5](13-operators-and-assignment.md#135-explicit-operations)). |
+| `@` | An adaptation, or an operation such as `@move`, `@clone` or `@exchange` ([§13.5](13-operators-and-assignment.md#135-explicit-operations)). |
 | `->` | The result Type of a function or Function Type. |
 | `=>` | Only a single-item executable Body. |
 | `:` | Separates names from Types, argument names from values, the slots of a Type from their Origins in Origin braces, Dictionary keys from values and labels from constructs; introduces bases, Contract parents and `: base(...)`. Never an executable Body. |

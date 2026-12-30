@@ -249,7 +249,7 @@ struct Tally
         self.count = start                                // First placement.
         self.total = 0
         self.count = self.count + 1                       // Replacement of an initialized var Field.
-        _ = Kimi.Intrinsics.exchange(self.total@uniq, with: 5) // Exclusive borrow of an initialized Field.
+        _ = self.total@exchange(5)                        // Exclusive borrow of an initialized Field.
 ```
 
 ### 6.3.5. Completion and failure
