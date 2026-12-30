@@ -1812,6 +1812,25 @@ public sealed partial class MirBorrowsTest
         }
     }
 
+    // SPEC 8.2.3, 15.6.4: a requirement names a place also by a function that one of its Types keeps: a family's opener keeps the function that finds the key in a view, or the family is given a holder
+    // with the function that makes the view. A picker gives the key back: the caller lends the list for as long as it uses that.
+    [Theory]
+    [InlineData("opener(q: ref{origin o}/i32) -> Keeps<Self>{o: o, x: o}", "(Q.(Grp).Place{o}) -> ref{o}/i32")]
+    [InlineData("key(p: Keeps<Self>{o: origin o, x: origin x}) -> ref{o}/i32", "(ref{x}/Array<i32>) -> Q.(Grp).Place{o}")]
+    public void AFunctionThatATypeKeepsIsReadAtThePlaceThatAClauseNames(string requirement, string kept)
+    {
+        const string Write = "    m@follow = [91, 92]|";
+        const string Read = "    let n = r@follow|";
+        Assert.Equal("ComparisonLoanConflict_Kd m@follow = [91, 92]", Records(Source(Write + Read)));
+        Assert.Equal(string.Empty, Records(Source(Read + Write)));
+
+        string Source(string use)
+            => ($"contract Grp|    associate Place{{origin o}}|    func {requirement}|struct Keeps<Q> {{origin o, origin x}}|    Q is Grp|    let at: ref{{x}}/i32|    public let kept: {kept}|" +
+                "contract Give<E, D>|    func pick<Q>(self: ref/Self, e: E, q: ref{origin u}/i32, f: (E) -> D) -> ref{u}/i32|        Q is Grp|        Q.(Grp).Place{u} is D|" +
+                "func mid<X, Q, K>(x: X, m: uniq{origin a}/Array<i32>, k: ref{origin b}/i32, f: (ref{a}/Array<i32>) -> K) -> i32|    Q is Grp|    Q.(Grp).Place{b} is K|    X is Give<ref{a}/Array<i32>, K>|" +
+                $"    let r = x.pick<Q>(m@follow@ref, k, f@move)|{use}    return n|public func main() => ()|").Replace('|', '\n');
+    }
+
     // SPEC 8.2.3, 15.6.4: the premise of the function called names the Type of a guard at the Origin that it locks at, so what the guard gives out is what the table was given: the caller lends the list for it.
     [Theory]
     [InlineData("ref{@}/i32")]

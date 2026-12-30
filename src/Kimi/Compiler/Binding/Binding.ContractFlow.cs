@@ -1128,7 +1128,7 @@ public sealed partial class Binding
             var inputs = TyCtxt.Inputs(function);
             for (var i = 0; i <= inputs.Length; i++)
             {
-                var type = i < inputs.Length ? inputs[i] : function.Components[1];
+                var type = this.InView(i < inputs.Length ? inputs[i] : function.Components[1], view); // A Field's callable is written as its declaration states it.
                 var (first, ends) = (meets.Count, new List<short>());
                 past |= !inner && this.PastPositionLimit(type);
                 foreach (ref readonly var place in this.Positions(type))
@@ -1430,28 +1430,35 @@ public sealed partial class Binding
         }
     }
 
-    // The associated projections that the identities of a contract name, as its view shows them, by their Types without Origins (AtChoices).
-    private Dictionary<BoundType, List<BoundType>> ProvenProjections(RetentionView view)
+    // The associated projections that the identities of a contract name, as its view shows them, each once, by their Types without Origins (AtChoices).
+    private Dictionary<BoundType, HashSet<BoundType>> ProvenProjections(RetentionView view)
     {
-        var proven = new Dictionary<BoundType, List<BoundType>>(ReferenceEqualityComparer.Instance);
+        var proven = new Dictionary<BoundType, HashSet<BoundType>>(ReferenceEqualityComparer.Instance);
         foreach (var (type, _) in view.Callee?.Identities ?? [])
         {
             if (type.Kind == BoundTypeKind.AssociatedProjection && this.Instantiated(type, view.Callee!.Types) is { Kind: BoundTypeKind.AssociatedProjection } image)
             {
                 image = this.types.Rebuild(image, [.. image.Components.Select(x => this.InView(x, view))], image.Origin, [.. image.OriginArguments]);
-                (proven.TryGetValue(this.types.Erase(image), out var alike) ? alike : proven[this.types.Erase(image)] = []).Add(image);
+                (proven.TryGetValue(this.types.Erase(image), out var alike) ? alike : proven[this.types.Erase(image)] = new(ReferenceEqualityComparer.Instance)).Add(image);
             }
         }
 
         return proven;
     }
 
-    // The associated projections that a handed callable's signature or a clause of it names, those that its Types store among them, each once. A Function Type has no position and so
-    // stores none itself (AddStoredMeets): each of its inputs and its result is asked for.
+    // The associated projections that a handed callable's signature or a clause of it names, those that its Types store and those of each callable that they hand among them, each once.
     private List<BoundType> NamedProjections(HandedCallable callable, RetentionView view)
     {
         var (named, read, stored) = (new List<BoundType>(), new HashSet<BoundType>(ReferenceEqualityComparer.Instance), new HashSet<BoundType>(ReferenceEqualityComparer.Instance));
         List<BoundType> types = [callable.Signature, .. this.ClauseTypes(callable.Member, view) ?? []];
+        foreach (var type in types.ToArray())
+        {
+            foreach (var function in this.types.HandedCallables(type, out _))
+            {
+                types.AddRange(function.Kind == BoundTypeKind.Function ? [.. TyCtxt.Inputs(function), function.Components[1]] : []);
+            }
+        }
+
         for (var i = 0; i < types.Count; i++)
         {
             Walk(types[i]);
@@ -1475,10 +1482,6 @@ public sealed partial class Binding
             for (var i = 0; i < type.Components.Count; i++)
             {
                 Walk(type.Components[i]);
-                if (type.Kind == BoundTypeKind.Function)
-                {
-                    types.Add(type.Components[i]);
-                }
             }
         }
 
