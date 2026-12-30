@@ -259,7 +259,7 @@ public sealed partial class Binding
                     return;
                 }
 
-                if (fact.Subject is { Kind: BoundTypeKind.AssociatedProjection, OriginArguments.Count: > 0 } family && UniversalAssociatedArguments(family))
+                if (fact.Subject is { } family && this.IsFamily(family))
                 {
                     patterns.Add(fact);
                     Apply(fact, new BoundOrigin[family.OriginArguments.Count], 0);

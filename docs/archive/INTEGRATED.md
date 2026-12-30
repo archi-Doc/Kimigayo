@@ -2583,3 +2583,11 @@ Laid with Q-1802, AT3 (W-735), for the forms that Q-1751, AT2, built (W-731; DEC
 
 - Two rows of §3.5 have no sentence left: 3.5.1 (no borrow destroys in place since AT1, DECISIONS R7-M784) and 15.5 (its rule went with DECISIONS Q88).
 - Worded otherwise than in the plan's §3, clarifications alone: 13.5.7 (allocation of an object or by `@downgrade`), 13.6.2 (a pair layer is not followed), 15.7 (the Place of an owning raw layer needs an unsafe context; `T` with its Origins).
+
+## 2026-12-30 — At Operations closed
+
+An agent that built nothing of the plan went through §2, §3, §7 and §8 row by row (`artifacts/units/at5/check.md`), with 16 programs of its own. No sentence of SPEC is missing and no verdict or output was wrong; four test rows were missing (added since: 85ce2fcbd2).
+
+- `Changes/2026-12-28 At Operations and Implementation Plan.md`: 取り込み済み (closed 2026-12-30), moved from `implementing/` with a status line added; the whole file is now frozen. Its rules are in SPEC as the entries of 2026-12-29 (AT1) and 2026-12-30 above list them. Its units: Q-1750 AT1 (W-721; DECISIONS R7-M784; PLAN G2609, G1710), Q-1751 AT2 (W-731; R7-M820, R7-M821), Q-1802 AT3 (W-735), Q-1803 AT4 (W-739; R7-M828), Q-1829 AT5, its closing check and four test rows (W-741).
+- Otherwise than the plan: AT2, AT3 and AT4 landed in three windows, not in one. Milestones 39 and 41 have no native run, for a limit refuses them. The MIR of a call of `replace` beside its assignment was not compared; natives stand for it.
+- Left: the operations over a `Weak` and `cyclic` are `Unsupported_Kd` until PLAN P41; G4005, G4050 and a sentence of G907. SETTLED, GUIDE and SPECJ wait for the owner's order.

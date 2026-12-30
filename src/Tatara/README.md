@@ -51,7 +51,7 @@ worker threads, where an executor exists, still end the process.
 ## The archive
 
 The LLVM release archive `clang+llvm-<version>-x86_64-pc-windows-msvc.tar.xz` of the supply catalog's `llvmVersion`
-(`src/backend/windows-x64/profile.json`). Its SHA-256 lives in `.github/workflows/test.yml`, the step that installs the pinned tools.
+(`src/backend/windows-x64/profile.json`), whose `llvmArchiveSha256` is its SHA-256.
 
 ## Build
 
@@ -91,7 +91,8 @@ Not added (the owner's decision). `LLVMWindowsManifest.lib` stays off the link l
 
 ## Updating LLVM
 
-1. Adopt the new version in the supply catalog (`profile.json`) and update the archive's URL and digest in CI.
+1. Adopt the new version in the supply catalog (`profile.json`: `llvmVersion` and the archive's `llvmArchiveSha256`); CI's download
+   reads both.
 2. Extract the new archive and run `build.ps1` against it; the version checks fail on any mismatch. Nothing in
    `build.ps1` lists the LLVM libraries (every `LLVM*.lib` but `LLVMWindowsManifest` and `LLVM-C` is offered to the linker) or
    the Windows options (read from the archive); a link-interface token the reader does not know stops the build.

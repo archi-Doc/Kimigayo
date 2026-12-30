@@ -1,6 +1,7 @@
 # At Operations and Implementation Plan
 
 Specification change and implementation plan — 2026-12-28. Baseline: dev after W-702 (`1f61477ec3`).
+Status: 取り込み済み (closed 2026-12-30; dispositions in `docs/archive/INTEGRATED.md`).
 Independent review: accepted 2026-12-28 after two rounds; the changes after the owner's evaluation of the same day (§9) were
 accepted in a third. No reader took part in the design (`artifacts/units/k-owner/intrinsics/rv/review.md`); every finding is
 taken in.
@@ -10,7 +11,7 @@ taken in.
 - **Decision.** On 2026-12-28 the owner decided that the group `Kimi.Intrinsics` goes and that its operations take the
   `@` form, and ordered this design with its work plan. The owner also agreed that cyclic construction becomes a function
   of `Weak`. The other rules of §2 are derived; §9 lists both kinds. For the changes stated here this plan takes
-  precedence over [SPEC](../SPEC.md); all other rules stand. This text changes no specification, source or test and
+  precedence over [SPEC](../../SPEC.md); all other rules stand. This text changes no specification, source or test and
   claims no support.
 - **Scope.** The twelve functions of `Kimi.Intrinsics`, their places in SPEC, the Library, the compiler, the tests and the
   documents. PLAN G2609 (`replace` goes and the updates are judged by their signatures; the owner's O-978 (A)) becomes the
@@ -18,7 +19,7 @@ taken in.
 - **Out of scope.** The groups `Raw`, `Async`, `Console`, `Text` and `Time` stay (§2.6). Weak references stay unsupported
   until PLAN P41; this plan only fixes how they are written.
 - **Start gate.** After the running simplification of SPEC (Q-1701 to Q-1707, Q-1713, Q-1714) and the three plans of
-  [docs/implementing](README.md), when the owner moves this plan there.
+  [docs/implementing](../../implementing/README.md), when the owner moves this plan there.
 
 **In one sentence:** what is done to one object handle or one Place is written on it with `@`, and `Kimi.Intrinsics` is
 gone.
@@ -462,9 +463,9 @@ measured, not assumed.
 | Work | Meeting point | Rule |
 | --- | --- | --- |
 | P41 (`Weak`) | the four `Weak` operations and `cyclic` | AT4 before P41. If P41 comes first, it builds these forms and AT4 takes them over. |
-| [As Naming](<../archive/Changes/2026-10-20 As Naming Syntax and Implementation Plan.md>) | the clause `with => value` in `Intrinsics.kimi` | It goes with AT4. That plan's S2a meets three such library clauses today, two after AT1, one after AT4. |
-| [Named Conditions](<2026-12-26 Named Conditions and Implementation Plan.md>) | Milestones 39 and 43, §4.1's program | The second to land rewrites the lines. |
-| [Introduction-Site Requirements](<../proposals/2026-10-21 Introduction-Site Requirements and Implementation Plan.md>) | the clauses of `cyclic` and of the group's functions | Independent; the parser files are serialized. |
+| [As Naming](<2026-10-20 As Naming Syntax and Implementation Plan.md>) | the clause `with => value` in `Intrinsics.kimi` | It goes with AT4. That plan's S2a meets three such library clauses today, two after AT1, one after AT4. |
+| [Named Conditions](<../../implementing/2026-12-26 Named Conditions and Implementation Plan.md>) | Milestones 39 and 43, §4.1's program | The second to land rewrites the lines. |
+| [Introduction-Site Requirements](<../../proposals/2026-10-21 Introduction-Site Requirements and Implementation Plan.md>) | the clauses of `cyclic` and of the group's functions | Independent; the parser files are serialized. |
 | PLAN G2609 | — | Closed by AT1. |
 
 ## 7. Verification
@@ -495,12 +496,12 @@ SPECJ, which wait for the owner's order), the rows of §7 are green, and PLAN G2
 
 | Document | Change |
 | --- | --- |
-| [LIBRARY](../LIBRARY.md) 5.1 to 5.3, and `Intrinsics` as the example of a group at its head | whole-value updates and handle operations point to SPEC; `Weak` lists `cyclic` (AT1, AT4) |
-| [STYLE](../STYLE.md) | "Keep `makeObj` / `makeRc` / `makeArc` when .." goes; `@clone` and `@exchange` get one line each (AT4) |
-| [STATUS](../STATUS.md) | the row "Ownership and objects" in the new spelling (AT4) |
-| [DECISIONS](../dev/DECISIONS.md), [CODEMAP](../dev/CODEMAP.md), [HOVER](../dev/HOVER.md) | entries of the units; `Operations.kimi`; the words (AT2, AT4) |
-| [PLAN](../dev/PLAN.md), [Library README](../../src/Kimi/Library/README.md) | P41 (its sentence on inference from `build`) and G4 name the new forms; the list of declarations that the compiler implements (AT4) |
-| [SETTLED](../SETTLED.md) | the rejected forms of §2.8, on the owner's order |
+| [LIBRARY](../../LIBRARY.md) 5.1 to 5.3, and `Intrinsics` as the example of a group at its head | whole-value updates and handle operations point to SPEC; `Weak` lists `cyclic` (AT1, AT4) |
+| [STYLE](../../STYLE.md) | "Keep `makeObj` / `makeRc` / `makeArc` when .." goes; `@clone` and `@exchange` get one line each (AT4) |
+| [STATUS](../../STATUS.md) | the row "Ownership and objects" in the new spelling (AT4) |
+| [DECISIONS](../../dev/DECISIONS.md), [CODEMAP](../../dev/CODEMAP.md), [HOVER](../../dev/HOVER.md) | entries of the units; `Operations.kimi`; the words (AT2, AT4) |
+| [PLAN](../../dev/PLAN.md), [Library README](../../../src/Kimi/Library/README.md) | P41 (its sentence on inference from `build`) and G4 name the new forms; the list of declarations that the compiler implements (AT4) |
+| [SETTLED](../../SETTLED.md) | the rejected forms of §2.8, on the owner's order |
 | GUIDE, SPECJ | only on the owner's order |
 
 ## 9. Decisions and derived rules
