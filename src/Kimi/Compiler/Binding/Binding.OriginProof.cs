@@ -1221,8 +1221,8 @@ public sealed partial class Binding
         }
     }
 
-    // The place of a reader in the list of a Type's clauses (NextClause): the declaration and its row to read next, the pair-slot operand of
-    // the row before it to state next (1 for the first; 0 for none), and the conditions read after the last declaration.
+    // The place of a reader in the list of a Type's clauses (NextClause): the declaration and its row to read next, the part of the row before it
+    // to read next (0: none; RelationAt's pair slots, NextRelation's operands), and the conditions read after the last declaration.
     private record struct ClauseCursor(Koto? Declaration, int Next, int Slot, List<OriginRelation>? Evidence = null);
 
     // The images of `relations`, published over a declaration, at `occurrence` of it (RelationAt), each pair slot after its row.

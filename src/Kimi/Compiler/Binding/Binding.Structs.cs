@@ -778,7 +778,7 @@ public sealed partial class Binding
                             AddStaticClause(this.staticClauses, WrittenEnd(longer, premise.Value), WrittenEnd(premise.Outer, premise.Substituted), premise.Equality, premise.Clause);
                         }
 
-                        if (premise.Outer is { } outer && (longer is null || !QuantifiedBy(longer, function)) && !OwnerAtom(longer ?? premise.Value, owner.Declaration, inferred))
+                        if (premise.Outer is { } outer && (longer is null || !QuantifiedBy(longer, function)) && !OwnerAtom(premise.Given.Longer ?? longer ?? premise.Value, owner.Declaration, inferred))
                         {
                             var given = longer is null || longer.GivenByArgument; // The use's own end, as at a call (CallBound).
                             this.ownerBounds.Add((given ? premise.Value : this.OwnedMeet(this.Substitute(longer!, arguments), occurrence, call, default), given, outer, premise.Cases));

@@ -103,9 +103,9 @@ public sealed partial class Binding
             AddStaticClause(inference.StaticClauses, bound.Longer, bound.Shorter, premise.Equality, premise.Clause);
         }
 
-        if (premise is { Clause: not null, Cases.IsEvery: true, Stored: { } longer, Outer: { } shorter } && (bound.LongerOwn || bound.ShorterOwn) && !HoldsOwnedAtom(longer) && !HoldsOwnedAtom(shorter))
+        if (premise is { Clause: not null, Cases.IsEvery: true, Given: ({ IsOwned: false }, null or { IsOwned: false }) or (null, { IsOwned: false }) })
         {
-            AddStaticClause(inference.StaticClauses, bound.LongerOwn ? longer : bound.Longer, bound.ShorterOwn ? shorter : bound.Shorter, premise.Equality, premise.Clause);
+            AddStaticClause(inference.StaticClauses, premise.Given.Longer ?? bound.Longer, premise.Given.Outer ?? bound.Shorter, premise.Equality, premise.Clause);
         }
     }
 
