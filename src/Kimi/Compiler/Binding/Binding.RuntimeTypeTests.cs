@@ -176,13 +176,13 @@ public sealed partial class Binding
         return this.JudgeTestTarget(written, written, target, layer is TypeSemanticsKoto { Type: { } inner } ? UseNode(inner) : layer, core, uses, applied) ? target : null;
     }
 
-    // SPEC 13.6.5, 14.10.1: the checked cast `E as x: s/D`: the target first, then `E`, as a test does. The operand is the handle that `E`
+    // SPEC 13.6.5, 14.10.1: the checked cast `E as x: s/D`: the target `written` first, then `E`, as a test does. The operand is the handle that `E`
     // selects through safe reference layers, below the Some of one Option where it ends there. The cast is the upcast to `s/D` with the
     // test in place of the static proof (13.6.1): the row of the handle and `s` gives the operation, the path of the handle its access.
     // False once it failed the term.
-    private bool BindCheckedCast(PatternPlan plan, SyntaxFormKoto term, SyntaxFormKoto name, BoundType? bound, BindingScope scope)
+    private bool BindCheckedCast(PatternPlan plan, SyntaxFormKoto term, Koto name, Koto written, BoundType? bound, BindingScope scope)
     {
-        var (expression, written) = (plan.Expression, name.Operands[1]);
+        var expression = plan.Expression;
         if (this.BindCastTarget(written, scope) is not { } target || bound is null)
         {
             this.CompleteUntyped(term, written, expression);

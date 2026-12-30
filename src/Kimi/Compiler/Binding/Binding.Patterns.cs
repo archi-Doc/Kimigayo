@@ -220,13 +220,18 @@ public sealed partial class Binding
     // arm, so no coverage. One that fails names nothing: its name rests on it.
     private BoundType? BindNamedTerm(SyntaxFormKoto term, BindingScope scope)
     {
-        var (expression, name) = (term.Operands[0], (SyntaxFormKoto)term.Operands[1]);
+        var (expression, name) = (term.Operands[0], term.Operands[1]);
         var plan = this.matches[term];
         plan.Reset(expression);
         var bound = plan.SubjectType = this.BindNode(expression, scope);
         plan.MovedPlace = KotoHelper.UnwrapParentheses(expression) is ConversionKoto transfer && HirTables.Conversion(transfer) == ConversionBinding.Transfer &&
             this.IsBarePlace(transfer.Left) ? transfer.Left : null;
-        if (!(name.Operands.Length > 1 ? this.BindCheckedCast(plan, term, name, bound, scope) : this.BindOptionTerm(plan, term, name, bound, scope)))
+        if (name is not SyntaxFormKoto binding)
+        {
+            return this.CompleteUntyped(term, name); // Cut at the syntax nesting limit (IMPL A.4): which of the two the term is, is not known.
+        }
+
+        if (!(binding.Operands is [_, var target] ? this.BindCheckedCast(plan, term, name, target, bound, scope) : this.BindOptionTerm(plan, term, name, bound, scope)))
         {
             this.MarkPatternTree(name, term, scope);
             return null;
@@ -239,7 +244,7 @@ public sealed partial class Binding
 
     // SPEC 14.10.1: `E as x` holds where `E`, an Option also behind safe references, is Some, and binds the payload as the arm `.Some(let x)`
     // of `match E` does, by its Subject, layers, positions and acquisition.
-    private bool BindOptionTerm(PatternPlan plan, SyntaxFormKoto term, SyntaxFormKoto name, BoundType? bound, BindingScope scope)
+    private bool BindOptionTerm(PatternPlan plan, SyntaxFormKoto term, Koto name, BoundType? bound, BindingScope scope)
     {
         var expression = plan.Expression;
         var subject = this.AcquireSubject(term, expression, bound, out var borrow, out var mode);

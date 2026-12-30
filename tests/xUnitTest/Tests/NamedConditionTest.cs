@@ -19,6 +19,14 @@ public sealed class NamedConditionTest
 
     private const string Pets = "open struct Animal\n    public var legs: i32 = 4\nstruct Dog : Animal\n    public var age: i32 = 1\n    public init(age: i32) => self.age = age\n";
 
+    private const string Casts = "open struct Animal\n    public var legs: i32\n    public init(legs: i32) => self.legs = legs\nstruct Dog : Animal\n    public var age: i32\n    public init(age: i32) : base(4) => self.age = age\n    drop => Console.writeLine(\"dog \\(self.age)\")\nstruct Cat : Animal\n    public init() : base(3) => ()\n    drop => Console.writeLine(\"cat\")\n" +
+        "func make(n: i32) -> Option<obj/Animal> => if n < 0 => .None else if n == 0 => .Some(Cat.init()@obj@obj/Animal) else => .Some(Dog.init(n)@obj@obj/Animal)\n" +
+        "func fill(slot: uniq/Option<obj/Animal>, n: i32) => slot@follow = make(n)\n" +
+        "func ask(slot: uniq/Option<obj/Animal>)\n    if slot as dog: objuniq/Dog and dog.age < 9 => dog.age += 1\n    else if slot as cat: objref/Cat => Console.writeLine(\"\\(cat.legs)\")\n    else => fill(slot, 5)\n" +
+        "var pets: Array<Option<obj/Animal>> = [make(-1), make(0), make(1), make(9)]\nfor pet in pets@uniq => ask(pet)\nvar slot = make(-1)\nif slot as dog: objref/Dog => () else => fill(slot@uniq, 7)\n" +
+        "if make(3) as dog: objuniq/Dog and dog.age > 2 => Console.writeLine(\"old\")\nif make(0) as dog: objref/Dog => () else => Console.writeLine(\"none\")\n" +
+        "while slot as dog: objuniq/Dog and dog.age < 9 => dog.age += 1\nlet shared = Dog.init(6)@rc@rc/Animal\nif shared as dog: objref/Dog\n    let other = shared@clone\n    Console.writeLine(\"\\(dog.age)\")";
+
     // SPEC 14.10.1, 14.11, 9.3: a name is visible in the later terms of its condition and in the Body of an `if`'s clause or a `while`, or
     // behind its `require`; not in its own operand, an `else`, a later clause or a failure body, where an outer name is seen. Each invalid
     // row has its valid counterpart above it.
@@ -293,6 +301,14 @@ public sealed class NamedConditionTest
     public void AFailureBesideATermIsOneRecord(string declarations, params string[] records)
         => Assert.Equal(records, Records(Jobs + Pets + declarations));
 
+    // IMPL A.4: past the syntax nesting limit the name of a term is cut; the limit has its records alone.
+    [Fact]
+    public void AConditionPastTheNestingLimitHasItsRecordAlone()
+    {
+        var terms = string.Join(" and ", Enumerable.Range(0, 1200).Select(static x => $"find({x}) as n{x}"));
+        Assert.Equal(["NestingLimit_Kd"], Records($"{Find}func f() -> i32\n    if {terms} => return 1\n    return 0").Select(static x => x.Split(':')[0]).Distinct());
+    }
+
     // SPEC 14.10.2, 16.2.1: where a term fails, the condition's temporaries go in reverse order and then the names, before the `else` or the failure
     // body; where all hold, the names of an `if` and a `while` go with the Body, and those of a `require` with the block, in its order.
     [Theory]
@@ -314,13 +330,7 @@ public sealed class NamedConditionTest
         "see 2\ngone 2\nsee 3\ngone 3\ngone 1\nno\nsee 2\ngone 2\nno\nempty\n")]
     [InlineData(
         "Casts",
-        "open struct Animal\n    public var legs: i32\n    public init(legs: i32) => self.legs = legs\nstruct Dog : Animal\n    public var age: i32\n    public init(age: i32) : base(4) => self.age = age\n    drop => Console.writeLine(\"dog \\(self.age)\")\nstruct Cat : Animal\n    public init() : base(3) => ()\n    drop => Console.writeLine(\"cat\")\n" +
-            "func make(n: i32) -> Option<obj/Animal> => if n < 0 => .None else if n == 0 => .Some(Cat.init()@obj@obj/Animal) else => .Some(Dog.init(n)@obj@obj/Animal)\n" +
-            "func fill(slot: uniq/Option<obj/Animal>, n: i32) => slot@follow = make(n)\n" +
-            "func ask(slot: uniq/Option<obj/Animal>)\n    if slot as dog: objuniq/Dog and dog.age < 9 => dog.age += 1\n    else if slot as cat: objref/Cat => Console.writeLine(\"\\(cat.legs)\")\n    else => fill(slot, 5)\n" +
-            "var pets: Array<Option<obj/Animal>> = [make(-1), make(0), make(1), make(9)]\nfor pet in pets@uniq => ask(pet)\nvar slot = make(-1)\nif slot as dog: objref/Dog => () else => fill(slot@uniq, 7)\n" +
-            "if make(3) as dog: objuniq/Dog and dog.age > 2 => Console.writeLine(\"old\")\nif make(0) as dog: objref/Dog => () else => Console.writeLine(\"none\")\n" +
-            "while slot as dog: objuniq/Dog and dog.age < 9 => dog.age += 1\nlet shared = Dog.init(6)@rc@rc/Animal\nif shared as dog: objref/Dog\n    let other = shared@clone\n    Console.writeLine(\"\\(dog.age)\")",
+        Casts,
         "3\ndog 9\ndog 3\nold\ncat\nnone\n6\ndog 6\ndog 9\ndog 5\ndog 2\ncat\ndog 5\n")]
     public void ConditionsCleanUpInOrder(string name, string source, string expected)
         => ScalarEmissionTest.EmitFixture("NamedCondition" + name, Jobs + source, expected);
