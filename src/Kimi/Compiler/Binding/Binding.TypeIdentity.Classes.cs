@@ -58,6 +58,7 @@ public sealed partial class Binding
         private readonly Dictionary<(int Chain, int Class), int> deep = new(); // the deep patterns (IsDeep) by the key of each prefix (FileDeep, DeepKey): its first of deepLinks
         private readonly List<(int Pattern, BoundType Prefix, int Next)> deepLinks = new();
         private readonly Dictionary<BoundType, BoundType> applied = new(ReferenceEqualityComparer.Instance); // Applied's answers
+        private readonly Dictionary<BoundType, BoundType> targets = new(ReferenceEqualityComparer.Instance); // Target's answers for pair layers
         private readonly List<BoundType> readOn = new(); // the forms that Applied is reading on from, one range a reading, as they nest; reused
         private readonly List<(BoundType X, BoundType Y)> onePairs = new(); // the pairs of parts that OneClass has met, one range a question, as they nest; reused
         private readonly List<int> order = new(); // the class graph's strongly connected components (MarkCycles)
@@ -232,6 +233,7 @@ public sealed partial class Binding
             this.deep.Clear();
             this.deepLinks.Clear();
             this.applied.Clear();
+            this.targets.Clear();
             this.closed = false;
             this.setAside = false;
             this.open.Clear();
@@ -639,8 +641,23 @@ public sealed partial class Binding
             return answer;
         }
 
-        // The Type that a Type is read as: a pair layer admitting exactly `owner` as its target, a Function Type its form (Spelled).
-        internal BoundType Target(BoundType type) => binding.Spelled(binding.OwnerTarget(type, this.scope!));
+        // The Type that a Type is read as: a pair layer admitting exactly `owner` as its target, a Function Type its form (Spelled). What a layer is, is a question
+        // to the premises, whose look-up compares by this table, so a closed table asks once and keeps the answer; one that comes back to the layer reads it as written.
+        internal BoundType Target(BoundType type)
+        {
+            if (!this.closed || !TryPairLayer(type, out _, out _))
+            {
+                return binding.Spelled(binding.OwnerTarget(type, this.scope!));
+            }
+
+            if (!this.targets.TryGetValue(type, out var target))
+            {
+                this.targets[type] = type;
+                this.targets[type] = target = binding.Spelled(binding.OwnerTarget(type, this.scope!));
+            }
+
+            return target;
+        }
 
         // The one class lookup (R7-C2c2 c2-4b, design R4.2): the class of a Type's target (SPEC 8.2.3's pair row), a node's root, else, once
         // the table is closed, the root of the node it is congruent with (the table's own congruence: Signature and Congruent over its

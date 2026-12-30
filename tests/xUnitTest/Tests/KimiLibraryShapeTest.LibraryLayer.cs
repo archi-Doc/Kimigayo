@@ -433,11 +433,9 @@ public partial class KimiLibraryShapeTest
             ["Binding.enumerateIndexPool"] = Rule.Program, // The running part's free epoch index entries (EnumerateIndex's, returned at the epoch's end).
             ["Binding.programPart.EnumerateIndexPool"] = Rule.Program, // The same pool, the program pass's part's.
             ["Binding.identityStated"] = Rule.Program, // StatedClasses' table for the callee asked last, opened anew at each call (PLAN G3285).
-            ["Binding.retentionContracts"] = Rule.Program, // HandedSignatures' walk.
-            ["Binding.retentionReached"] = Rule.Program,
-            ["Binding.retentionWalk"] = Rule.Program,
-            ["Binding.retentionForms"] = Rule.Program, // The walked Types' forms (R7-M255): one walk's set, cleared at HandedSignatures' start, so no walk reads another's (B's consent).
-            ["Binding.retentionFacts"] = Rule.Program, // The walk's premises, the Types that something names and the premise that answers for a reference: one walk's sets as retentionForms, cleared where that is.
+            ["Binding.retentionReached"] = Rule.Program, // AddStoredForms' visits.
+            ["Binding.retentionFacts"] = Rule.Program, // HandedSignatures' walk: its premises, the laws among them, the Types that something names and the premise that answers for a reference, cleared at its start, so no walk reads another's (B's consent).
+            ["Binding.retentionLaws"] = Rule.Program,
             ["Binding.retentionNamedParts"] = Rule.Program,
             ["Binding.retentionOne"] = Rule.Program,
             ["Binding.retentionPositions"] = Rule.Program,

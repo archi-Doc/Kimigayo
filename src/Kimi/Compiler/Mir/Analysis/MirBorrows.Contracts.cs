@@ -31,7 +31,7 @@ internal sealed partial class MirBorrows
     private readonly List<PositionPair> standPairs = []; // AddStands' and AddRetained's.
     private readonly List<(int Member, int Choice, BoundOrigin? Origin)> groupEnds = []; // What the nodes of a group stand for in this body, then ~n for its entry n, whose nodes above do.
     private readonly List<(int From, int To)> groupPairs = []; // Which of them bring a Loan to which entry.
-    private readonly List<(BoundOrigin From, BoundOrigin To)> formedPairs = []; // What the nested bodies form, once a group asks (formedRead).
+    private readonly List<(BoundOrigin From, BoundOrigin To, BoundOrigin With)> formedPairs = []; // What the nested bodies form, once a group asks (formedRead).
     private bool formedRead;
 
     // What the original's contract is worth to the implementation bound: past the depth limit it decides nothing (DECISIONS R7-M306).

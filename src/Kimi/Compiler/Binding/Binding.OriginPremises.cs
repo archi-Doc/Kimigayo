@@ -824,7 +824,11 @@ public sealed partial class Binding
                 continue;
             }
 
-            this.AddContractFacts(environment, scope, from, types, OriginPremiseRule.Declaration);
+            if (!environment.Nested || ReferenceEquals(scope.Owner, from))
+            {
+                this.AddContractFacts(environment, scope, from, types, OriginPremiseRule.Declaration);
+            }
+
             for (var i = 0; types is null && i < constraints.IdentityFacts.Count; i++)
             {
                 var (subject, required) = (constraints.IdentityFacts[i].Subject!, constraints.Stated(constraints.IdentityFacts[i].RequiredType!));
@@ -1762,6 +1766,10 @@ public sealed partial class Binding
         // Origin slots stand for its Origin arguments at every premise endpoint (PremiseNode); null outside such a walk.
         internal BoundType? Instance { get; set; }
 
+        // Whether the graph is of a nested body's contract, or of a value's whose body no one sees, to which the declarations around state nothing (SPEC 15.6.4): what the body forms of them
+        // (Mir.MirContracts), or what the group of the value may do, completes it. Written by FormContract alone.
+        internal bool Nested { get; set; }
+
         internal List<OriginDeclaration> Resolvers { get; } = new();
 
         internal Koto Use { get => this.at.Use; set => this.at = new(value); }
@@ -1851,7 +1859,7 @@ public sealed partial class Binding
             this.Types.Clear();
             this.Results.Clear();
             this.Resolvers.Clear();
-            this.Instance = null;
+            (this.Instance, this.Nested) = (null, false);
             this.Use = null!;
             this.Comparison = default;
             this.Shorter = null;
