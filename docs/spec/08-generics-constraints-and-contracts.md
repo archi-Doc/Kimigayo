@@ -898,7 +898,7 @@ struct Parser
 
 func boxed<T>(value: T) -> obj/T
     T is ObjectPayload
-    return Kimi.Intrinsics.makeObj(value@move)
+    return value@move@obj
 
 // let o = boxed(Parser.init())   // Error: Parser is not ObjectPayload.
 ```
@@ -1196,7 +1196,7 @@ struct Item
 
 group Shared
     public let limit: i32 = 10
-    public let node: rc/Item = Kimi.Intrinsics.makeRc(Item.init())
+    public let node: rc/Item = Item.init()@rc
 
 struct Reader
     Self is Sink
