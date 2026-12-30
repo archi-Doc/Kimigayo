@@ -141,6 +141,11 @@ public class BorrowAcquisitionTest
     [InlineData("let j = id(if c => (if b => 2.5 else => x) else => x)", "TypeMismatch_Kd: let j = id(if c => (if b => 2.5 else => x) else => x)")]
     [InlineData("let j = if c => (if b => n else => missing) else => x", "UnresolvedBinding_Kd: let j = if c => (if b => n else => missing) else => x")]
     [InlineData("let j = match d\n        0 => (if c => u else => missing)\n        1 => x\n        _ => fail()", "UnresolvedBinding_Kd: 0 => (if c => u else => missing)")]
+    // PLAN G2051: the inner join has the Type that its waiting source took and rests on the failed one all the same, so the outer join rests on it (SPEC 23.1.2). Fail-before: InternalInvariant_Kd beside the name.
+    [InlineData("let j: (i64, i64) = if c => (if b => (x, fail()) else => missing) else => (1, x)", "UnresolvedBinding_Kd: let j: (i64, i64) = if c => (if b => (x, fail()) else => missing) else => (1, x)")]
+    [InlineData("let j: (i64, i64) = if c => (if b => (x, fail()) else => missing) else => (if b => lost else => (fail(), x))", "UnresolvedBinding_Kd: let j: (i64, i64) = if c => (if b => (x, fail()) else => missing) else => (if b => lost else => (fail(), x)) | UnresolvedBinding_Kd: let j: (i64, i64) = if c => (if b => (x, fail()) else => missing) else => (if b => lost else => (fail(), x))")]
+    [InlineData("let j: (i64, i64) = match c\n        true => (if b => (x, fail()) else => missing)\n        false => (1, x)", "UnresolvedBinding_Kd: true => (if b => (x, fail()) else => missing)")]
+    [InlineData("let j: (i64, i64) = if c => (if b => (x, fail()) else => (\"s\", x)) else => (1, x)", "TypeMismatch_Kd: let j: (i64, i64) = if c => (if b => (x, fail()) else => (\"s\", x)) else => (1, x)")]
     public void ASourcesRecordsAreItsDecidedTypes(string body, string records)
         => CompilationTestHelper.AssertRecordsAtLines(body, Sources + body + "\npublic func main() => ()", records);
 
