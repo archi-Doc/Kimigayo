@@ -2290,3 +2290,22 @@ public func main() => ()
 - **Today:** accepted. dev accepted the return, the argument and `-` already by the short spelling `T.X.Y` (`sh-{ret,arg,sub}-i`); Q-1777 (W-746) opens the long one. `need(x)` with `Z is i32` is refused.
 - **Cause:** a class of identical Types reads the positive rows alone and asks nobody (DECISIONS R7-M851). Q-1666's switch does not close it.
 - **Why it is not fixed:** any Type that gives both sides is refused at its own clause (`in-*-i`), so nothing can call such a function: unrealistic, no harm.
+
+## UC118 A stored function that lends its own slot to a callback
+
+- **Program:** (`artifacts/units/f-repairs/g3731/rd/p/slot-cb-i`; `slot-dir-i` alike) `make(r: ref{origin w}/i32) -> Hold{w}` keeps a raw slot with `r` in it and returns a function that hands this slot to its callback:
+
+  ```kimi
+  struct Hold {origin w}
+      public let r: ref{w}/i32
+      public let f: ((uniq/ref{w}/i32, ref{w}/i32) -> i32, ref{w}/i32) -> i32
+  func write(slot: uniq/ref{origin a}/i32, v: ref{a}/i32) -> i32
+      slot@follow = v
+      return 0
+  // in make:  unsafe => n = k((*(p@raw/ref/i32))@uniq, x)
+  // in main:  h.f(write, y@ref), then y = 5, then h.f(read, z@ref)
+  ```
+- **Right by SPEC:** the maker is at fault (5.2.1, condition 5: a Type that keeps a borrowed value from a call takes `self: uniq/Self` for it; a function called through a shared reference may not).
+- **Today:** accepted; prints 5 for 1 at O0 and O2. With the slot given as the function's result (`slot-res-i`) the write to `y` is `ComparisonLoanConflict_Kd`.
+- **Cause:** a stored signature is a place of its Type's Origin where it gives a value by its result (15.6), not where it gives one to a callable that it takes; a Function value's environment is Owned, so without `unsafe` nothing can be kept there.
+- **Why it is not fixed:** only the maker has `unsafe`, and he breaks his duty in both forms; safe code alone cannot do it, and nobody lends the slot of a stored function to a callback. To count the callback as a way out would be a new rule of 15.6.
