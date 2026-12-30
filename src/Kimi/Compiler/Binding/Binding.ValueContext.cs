@@ -89,7 +89,7 @@ public sealed partial class Binding
             case WhileKoto loop:
                 return loop.Condition == expression;
             case LoopKoto:
-            case BlockStatementKoto:
+            case DeferredBlockKoto:
                 return false;
             default:
                 return true;

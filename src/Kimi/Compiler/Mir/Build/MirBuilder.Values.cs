@@ -108,9 +108,6 @@ internal sealed partial class MirBuilder
             case HirOp.Closure:
                 this.Closure(destination, (FunctionKoto)node);
                 break;
-            case HirOp.Unsafe:
-                this.Block(destination, ((UnsafeBlockKoto)node).Body, MirScopeKind.Unsafe);
-                break;
             case HirOp.NoInit: // SPEC 4.3.4: the array constructed from no operand, its elements not stored.
                 this.Set(destination, MirRvalue.Aggregate(MirAggregateKind.FixedArray, this.body.Operands.Length, 0, this.body.TypeOf(destination)!), node);
                 break;

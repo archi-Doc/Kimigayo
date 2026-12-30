@@ -173,7 +173,6 @@ public sealed partial class Binding
         JumpKoto => HirOp.Jump,
         RequireKoto => HirOp.Require,
         DeferredBlockKoto => HirOp.Defer,
-        UnsafeBlockKoto => HirOp.Unsafe,
         DiscardKoto => HirOp.Discard,
         NoInitKoto => HirOp.NoInit,
         TestVerificationKoto => HirOp.TestVerification,

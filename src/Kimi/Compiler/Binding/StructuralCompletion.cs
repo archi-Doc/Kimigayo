@@ -214,8 +214,6 @@ internal sealed class StructuralCompletion(Binding binding, Func<Koto, bool>? is
                 return isGuess?.Invoke(body) == true ? new(false, 0) : this.Sequence(body.Items, 0, body.Items.Count);
             case BlockExpressionKoto scoped:
                 return this.Visit(scoped.Body);
-            case UnsafeBlockKoto permission:
-                return this.Visit(permission.Body);
             case JumpKoto jump:
                 result = jump.Expression is { } operand ? this.Visit(operand) : new(true, 0);
                 return result.Normal ? new(false, Completes(jump) is { } target ? this.With(result.Outward, target.SyntaxId) : result.Outward) : result;

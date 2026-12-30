@@ -568,7 +568,7 @@ public sealed partial class Binding
         return true;
     }
 
-    // SPEC 17.5.2: a do or a selection whose Unit result Binding inferred, rather than a declaration, a construct rule or an expected
+    // SPEC 17.5.2: a do, an Unsafe Block or a selection whose Unit result Binding inferred, rather than a declaration, a construct rule or an expected
     // Type fixing it, records a non-Unit tail it discards, with the root of the descent.
     private void LintTail(Koto node, StructuralCompletion structural)
     {
@@ -579,7 +579,7 @@ public sealed partial class Binding
         }
     }
 
-    // Descends from the root through grouping, labels and the bodies of if, match and do that complete normally.
+    // Descends from the root through grouping, labels and the bodies of if, match, do and unsafe that complete normally.
     private void LintUnitTail(Koto body, Koto root, StructuralCompletion structural)
     {
         if (!structural.CanComplete(body))
@@ -711,7 +711,9 @@ public sealed partial class Binding
         {
             var (used, uncertain) = (this.unsafeUsed, this.unsafeUncertain);
             (this.unsafeUsed, this.unsafeUncertain) = (false, false);
+            binding.LintNode(block);
             this.Visit(block.Body);
+            binding.LintTail(block, this.completion);
             if (!this.unsafeUsed && !this.unsafeUncertain)
             {
                 binding.lints.Add((block, LintRow.UnnecessaryUnsafeBlock, null));

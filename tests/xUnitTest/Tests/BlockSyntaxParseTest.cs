@@ -30,15 +30,14 @@ public class BlockSyntaxParseTest
         var function = Assert.IsType<FunctionKoto>(Assert.Single(Items(tree)));
         var body = function.Body!;
         var unsafeBlock = Assert.IsType<UnsafeBlockKoto>(body.Items[0]);
-        Assert.False(unsafeBlock.IsInline);
         Assert.False(unsafeBlock.Body.IsExpressionBody);
         Assert.IsType<InvocationKoto>(Assert.Single(unsafeBlock.Body.Items));
         var deferred = Assert.IsType<DeferredBlockKoto>(body.Items[1]);
-        Assert.True(deferred.IsInline);
+        Assert.True(deferred.Body.IsExpressionBody);
         Assert.Same(deferred, deferred.Body.Parent);
         Assert.Same(deferred.Body, deferred.Body.Items[0].Parent);
         var nested = Assert.IsType<DeferredBlockKoto>(body.Items[2]);
-        Assert.True(Assert.IsType<UnsafeBlockKoto>(Assert.Single(nested.Body.Items)).IsInline);
+        Assert.True(Assert.IsType<UnsafeBlockKoto>(Assert.Single(nested.Body.Items)).Body.IsExpressionBody);
         var cleanup = Assert.IsType<DeferredBlockKoto>(body.Items[3]);
         Assert.IsType<ExitKoto>(cleanup.Body.Items[1]);
         var field = Assert.IsType<FieldKoto>(body.Items[4]);
@@ -64,20 +63,23 @@ public class BlockSyntaxParseTest
     [InlineData("defer => defer => work()")]
     [InlineData("defer\n    let result = if ready() => 1 else => 2")]
     [InlineData("unsafe => return *pointer")]
-    [InlineData("let unsafe = 1\nlet from = unsafe")]
+    [InlineData("let value = unsafe => work()")]
+    [InlineData("let value = unsafe\n    work()")]
+    [InlineData("let value = 1 + unsafe => work()")]
+    [InlineData("return unsafe => *pointer")]
+    [InlineData("let open = 1\nlet from = open")]
     [InlineData("let pointer: raw/i32 = obtainPointer()")]
-    [InlineData("let dictionary = [unsafe: 1, from:2]")]
-    [InlineData("call(from: work(), unsafe: 1)")]
-    public void AcceptsInlineStatementsAndContextualNames(string source)
+    [InlineData("let dictionary = [open: 1, from:2]")]
+    [InlineData("call(from: work(), open: 1)")]
+    public void AcceptsInlineBodiesAndContextualNames(string source)
         => ParseSuccess(source);
 
     [Theory]
-    [InlineData("let value = unsafe => work()")]
     [InlineData("call((defer => work()))")]
-    [InlineData("let value = 1 + unsafe => work()")]
+    [InlineData("let value = 1 + defer => work()")]
     [InlineData("return defer => work()")]
-    [InlineData("let value = unsafe\n    work()")]
-    public void RejectsStatementBlocksInValuePositions(string source)
+    [InlineData("let value = defer\n    work()")]
+    public void RejectsADeferInAValuePosition(string source)
         => Assert.Contains(TestDiagnostics.Of(Parse(source)), x => x.Code == nameof(DiagnosticCode.BlockStatementInExpression_Kd));
 
     [Theory]
@@ -159,7 +161,7 @@ public class BlockSyntaxParseTest
     [Theory]
     [InlineData("defer => call(")]
     [InlineData("defer => let value =")]
-    [InlineData("let value = unsafe => call()")]
+    [InlineData("let value = defer => call()")]
     public void InvalidInlineBodyDoesNotConsumeFollowingStatement(string source)
     {
         var tree = Parse(source + "\nnextProcess()");

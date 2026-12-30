@@ -687,8 +687,8 @@ public sealed partial class Binding
                 }
 
                 return Complete(jump, BoundType.Never);
-            case BlockStatementKoto statement:
-                this.BindNode(statement.Body, scope);
+            case DeferredBlockKoto deferred:
+                this.BindNode(deferred.Body, scope);
                 return Complete(node, BoundType.Unit);
             case RequireKoto require:
                 this.RequireType(require.Condition, scope, BoundType.Boolean);

@@ -56,3 +56,23 @@ public sealed class DoKoto : BlockExpressionKoto
     {
     }
 }
+
+/// <summary>An Unsafe Block: its Body has lexical permission for unsafe operations (<see cref="KotoHelper.IsUnsafeContext"/>). No transfer
+/// targets it and no label names it (SPEC 14.3).</summary>
+public sealed class UnsafeBlockKoto : BlockExpressionKoto
+{
+    /// <inheritdoc/>
+    public override KotoKind Akind => KotoKind.UnsafeBlock;
+
+    /// <inheritdoc/>
+    protected override TokenKind Keyword => TokenKind.Unsafe;
+
+    /// <summary>Initializes a new instance of the <see cref="UnsafeBlockKoto"/> class.</summary>
+    /// <param name="reader">The token reader.</param>
+    /// <param name="span">The complete expression span.</param>
+    /// <param name="body">The executable body.</param>
+    public UnsafeBlockKoto(ref TokenReader reader, SourceSpan span, CodeBlockKoto body)
+        : base(ref reader, span, body)
+    {
+    }
+}
