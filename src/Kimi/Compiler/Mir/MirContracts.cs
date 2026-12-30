@@ -427,7 +427,7 @@ internal sealed class MirContracts(TyCtxt types)
     private void AddNested(ContractRow row)
     {
         var premises = row.Premises;
-        NestedCallable[] callables = premises.Callee is { } callee && MirFormed.IsNested(types, callee) ? [new(callee, null, null)] : premises.Named;
+        NestedCallable[] callables = premises.Callee is { } callee && types.IsNested(callee) ? [new(callee, null, null)] : premises.Named;
         foreach (ref readonly var callable in callables.AsSpan(0, premises.Origins.Length < 2 ? 0 : callables.Length))
         {
             var own = this.formed.Of(this.program!, callable.Definition);

@@ -36,13 +36,6 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
     /// <summary>Gets the bodies read so far, each once for every nested body that names it, at any depth.</summary>
     internal int Bodies { get; private set; }
 
-    /// <summary>Gets whether a definition is declared in a body: a nested function, or a Closure's definition.</summary>
-    /// <param name="types">The Type context.</param>
-    /// <param name="definition">The definition.</param>
-    /// <returns>Whether it is.</returns>
-    internal static bool IsNested(TyCtxt types, BindingSymbol definition)
-        => definition.Declaration is FunctionKoto { IsAnonymous: var closure } && (closure || types.EnclosingDeclaration(definition) is not null);
-
     /// <summary>Forgets every graph: it is another program, or an edit was made.</summary>
     internal void Clear()
     {
@@ -122,7 +115,7 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
         foreach (var at in this.reach.Postorder)
         {
             ref readonly var block = ref body.Blocks[at];
-            if (block.Terminator is { Kind: MirTerminatorKind.Call, Callee: { Kind: MirCalleeKind.Fn, Symbol: { } called } } && IsNested(types, called))
+            if (block.Terminator is { Kind: MirTerminatorKind.Call, Callee: { Kind: MirCalleeKind.Fn, Symbol: { } called } } && types.IsNested(called))
             {
                 named.Add(new(called, null, null));
             }
@@ -130,7 +123,7 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
 
         foreach (ref readonly var constant in body.Consts)
         {
-            if (constant is { Kind: MirConstKind.FnItem, Type.Symbol: { } item } && IsNested(types, item))
+            if (constant is { Kind: MirConstKind.FnItem, Type.Symbol: { } item } && types.IsNested(item))
             {
                 named.Add(new(item, null, null));
             }
