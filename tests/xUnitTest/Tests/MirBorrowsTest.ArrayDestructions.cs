@@ -28,7 +28,7 @@ public sealed partial class MirBorrowsTest
             public var q: raw/u8
             public init(q: raw/u8)
                 self.p = null
-                self.q = q
+                unsafe => self.q = q
             drop
                 unsafe => *self.p = self.q
         contract MakeW
@@ -47,7 +47,7 @@ public sealed partial class MirBorrowsTest
             var w: ref/i32 = y@ref
             var slot: raw/u8 = null
             var x = Writer.init(q: w@raw@raw/u8)
-            x.p = slot@raw
+            unsafe => x.p = slot@raw
             var a: Array<Writer> = []
             a.append(x@move)
             a.removeAll(matching: func (v) => true)
@@ -59,7 +59,7 @@ public sealed partial class MirBorrowsTest
             var w: ref/i32 = y@ref
             var slot: raw/u8 = null
             var x = Writer.init(q: w@raw@raw/u8)
-            x.p = slot@raw
+            unsafe => x.p = slot@raw
             var a: Array<Writer> = []
             a.append(x@move)
             a.removeAll(matching: func (v) => true)
@@ -71,7 +71,7 @@ public sealed partial class MirBorrowsTest
             var w: ref/i32 = y@ref
             var slot: raw/u8 = null
             var x = Writer.init(q: w@raw@raw/u8)
-            x.p = slot@raw
+            unsafe => x.p = slot@raw
             var a: Array<Writer> = []
             a.append(x@move)
             a.truncate(0)
@@ -83,7 +83,7 @@ public sealed partial class MirBorrowsTest
             var w: ref/i32 = y@ref
             var slot: raw/u8 = null
             var x = Writer.init(q: w@raw@raw/u8)
-            x.p = slot@raw
+            unsafe => x.p = slot@raw
             var a: Array<Writer> = []
             a.append(x@move)
             a.truncate(0)
@@ -95,7 +95,7 @@ public sealed partial class MirBorrowsTest
             var w: ref/i32 = y@ref
             var slot: raw/u8 = null
             var x = Writer.init(q: w@raw@raw/u8)
-            x.p = slot@raw
+            unsafe => x.p = slot@raw
             var a: Array<Writer> = []
             a.append(x@move)
             a.truncate(1)
@@ -107,7 +107,7 @@ public sealed partial class MirBorrowsTest
             var w: ref/i32 = y@ref
             var slot: raw/u8 = null
             var x = Writer.init(q: w@raw@raw/u8)
-            x.p = slot@raw
+            unsafe => x.p = slot@raw
             var a: Array<Writer> = []
             a.append(x@move)
             a.truncate(1)
@@ -119,7 +119,7 @@ public sealed partial class MirBorrowsTest
             var w: ref/i32 = y@ref
             var slot: raw/u8 = null
             var x = Writer.init(q: w@raw@raw/u8)
-            x.p = slot@raw
+            unsafe => x.p = slot@raw
             var a: Array<Writer> = []
             a.append(x@move)
             a.clear()
@@ -131,7 +131,7 @@ public sealed partial class MirBorrowsTest
             var w: ref/i32 = y@ref
             var slot: raw/u8 = null
             var x = Writer.init(q: w@raw@raw/u8)
-            x.p = slot@raw
+            unsafe => x.p = slot@raw
             var a: Array<Writer> = []
             a.append(x@move)
             a.clear()
@@ -143,7 +143,7 @@ public sealed partial class MirBorrowsTest
             var w: ref/i32 = y@ref
             var slot: raw/u8 = null
             var x = Writer.init(q: w@raw@raw/u8)
-            x.p = slot@raw
+            unsafe => x.p = slot@raw
             var a: Array<Writer> = []
             a.append(x@move)
             a.removeAll(matching: alwaysW)
@@ -155,7 +155,7 @@ public sealed partial class MirBorrowsTest
             var w: ref/i32 = y@ref
             var slot: raw/u8 = null
             var x = Writer.init(q: w@raw@raw/u8)
-            x.p = slot@raw
+            unsafe => x.p = slot@raw
             var a: Array<Writer> = []
             a.append(x@move)
             a.removeAll(matching: alwaysW)
@@ -167,7 +167,7 @@ public sealed partial class MirBorrowsTest
             var w: ref/i32 = y@ref
             var slot: raw/u8 = null
             var x = Writer.init(q: w@raw@raw/u8)
-            x.p = slot@raw
+            unsafe => x.p = slot@raw
             var a: Array<Writer> = []
             a.append(x@move)
             let b = y@ref
@@ -181,7 +181,7 @@ public sealed partial class MirBorrowsTest
             var w: ref/i32 = y@ref
             var slot: raw/u8 = null
             var x = Writer.init(q: w@raw@raw/u8)
-            x.p = slot@raw
+            unsafe => x.p = slot@raw
             var a: Array<Writer> = []
             a.append(x@move)
             let b = y@ref
@@ -272,7 +272,7 @@ public sealed partial class MirBorrowsTest
             var w: ref/i32 = y@ref
             var slot: raw/u8 = null
             var x = Writer.init(q: w@raw@raw/u8)
-            x.p = slot@raw
+            unsafe => x.p = slot@raw
             var a: Array<Writer> = []
             a.append(x@move)
             let e = a[0]@ref
@@ -474,7 +474,7 @@ public sealed partial class MirBorrowsTest
             var other: raw/u8 = null
             var q: raw/(raw/u8) = other@raw
             var box = QuietBox.init()
-            box.p = q@raw@raw/usize
+            unsafe => box.p = q@raw@raw/usize
             var a: Array<i32> = [1, 2]
             a.removeAll(matching: func [box@move] (v: ref/i32) -> bool => v > 0)
             stash(q, spare)
@@ -487,7 +487,7 @@ public sealed partial class MirBorrowsTest
             var q: raw/(raw/u8) = other@raw
             var junk: usize = 0
             var box = PunBox.init()
-            box.p = junk@raw
+            unsafe => box.p = junk@raw
             var a: Array<i32> = [1, 2]
             a.removeAll(matching: func [box@move] (v: ref/i32) -> bool => v > 0)
             stash(q, spare)
@@ -499,7 +499,7 @@ public sealed partial class MirBorrowsTest
             var other: raw/u8 = null
             var q: raw/(raw/u8) = other@raw
             var box = PunBox.init()
-            box.p = q@raw@raw/usize
+            unsafe => box.p = q@raw@raw/usize
             var a: Array<i32> = [1, 2]
             a.removeAll(matching: func [box@move] (v: ref/i32) -> bool => v > 0)
             stash(q, spare)
@@ -511,7 +511,7 @@ public sealed partial class MirBorrowsTest
             var other: raw/u8 = null
             var q: raw/(raw/u8) = other@raw
             var box = PunBoxC.init()
-            box.p = q@raw
+            unsafe => box.p = q@raw
             var a: Array<i32> = [1, 2]
             a.removeAll(matching: func [box@move] (v: ref/i32) -> bool => v > 0)
             stash(q, spare)
@@ -523,7 +523,7 @@ public sealed partial class MirBorrowsTest
             var other: raw/u8 = null
             var q: raw/(raw/u8) = other@raw
             var box = PunBox.init()
-            box.p = q@raw@raw/usize
+            unsafe => box.p = q@raw@raw/usize
             var a: Array<i32> = [1, 2]
             let f: (ref/i32) -> bool = func [box@move] (v: ref/i32) -> bool => v > 0
             a.removeAll(matching: f@move)
@@ -536,7 +536,7 @@ public sealed partial class MirBorrowsTest
             var other: raw/u8 = null
             var q: raw/(raw/u8) = other@raw
             var box = PunBox.init()
-            box.p = q@raw@raw/usize
+            unsafe => box.p = q@raw@raw/usize
             let c = func [box@move] (v: ref/i32) -> bool => v > 0
             _ = c@move
             stash(q, spare)
@@ -548,7 +548,7 @@ public sealed partial class MirBorrowsTest
             var other: raw/u8 = null
             var q: raw/(raw/u8) = other@raw
             var box = QuietBox.init()
-            box.p = q@raw@raw/usize
+            unsafe => box.p = q@raw@raw/usize
             var a: Array<i32> = [2, 1]
             a.sort(by: func [box@move] (x: ref/i32, y: ref/i32) -> i32 => 0)
             stash(q, spare)
@@ -560,7 +560,7 @@ public sealed partial class MirBorrowsTest
             var other: raw/u8 = null
             var q: raw/(raw/u8) = other@raw
             var box = PunBox.init()
-            box.p = q@raw@raw/usize
+            unsafe => box.p = q@raw@raw/usize
             var a: Array<i32> = [2, 1]
             a.sort(by: func [box@move] (x: ref/i32, y: ref/i32) -> i32 => 0)
             stash(q, spare)
@@ -572,7 +572,7 @@ public sealed partial class MirBorrowsTest
             var other: raw/u8 = null
             var q: raw/(raw/u8) = other@raw
             var box = PunBoxC.init()
-            box.p = q@raw
+            unsafe => box.p = q@raw
             var a: Array<i32> = [2, 1]
             a.sort(by: func [box@move] (x: ref/i32, y: ref/i32) -> i32 => 0)
             stash(q, spare)
@@ -584,7 +584,7 @@ public sealed partial class MirBorrowsTest
             var other: raw/u8 = null
             var q: raw/(raw/u8) = other@raw
             var box = PunBox.init()
-            box.p = q@raw@raw/usize
+            unsafe => box.p = q@raw@raw/usize
             let c = func [box@move] (x: ref/i32, y: ref/i32) -> i32 => 0
             _ = c@move
             stash(q, spare)
@@ -596,7 +596,7 @@ public sealed partial class MirBorrowsTest
             var other: raw/u8 = null
             var q: raw/(raw/u8) = other@raw
             var k = PunKeyC.init(n: 1)
-            k.p = q@raw
+            unsafe => k.p = q@raw
             var d: Dictionary<PunKeyC, i32> = [:]
             _ = d.insertOrReplace(PunKeyC.init(n: 1), 1)
             _ = d.insertOrReplace(k@move, 2)
@@ -609,7 +609,7 @@ public sealed partial class MirBorrowsTest
             var other: raw/u8 = null
             var q: raw/(raw/u8) = other@raw
             var k = DropKey.init(n: 1)
-            k.p = q@raw@raw/usize
+            unsafe => k.p = q@raw@raw/usize
             var d: Dictionary<DropKey, i32> = [:]
             _ = d.insertOrReplace(DropKey.init(n: 1), 1)
             _ = d.insertOrReplace(k@move, 2)
@@ -622,7 +622,7 @@ public sealed partial class MirBorrowsTest
             var other: raw/u8 = null
             var q: raw/(raw/u8) = other@raw
             var k = DropKeyC.init(n: 1)
-            k.p = q@raw
+            unsafe => k.p = q@raw
             var d: Dictionary<DropKeyC, i32> = [:]
             _ = d.insertOrReplace(DropKeyC.init(n: 1), 1)
             _ = d.insertOrReplace(k@move, 2)
@@ -635,8 +635,8 @@ public sealed partial class MirBorrowsTest
             var other: raw/u8 = null
             var q: raw/(raw/u8) = other@raw
             var k = StashKey.init(n: 1)
-            k.p = q
-            k.v = spare
+            unsafe => k.p = q
+            unsafe => k.v = spare
             var d: Dictionary<StashKey, i32> = [:]
             _ = d.insertOrReplace(StashKey.init(n: 1), 1)
             _ = d.insertOrReplace(k@move, 2)
@@ -649,8 +649,8 @@ public sealed partial class MirBorrowsTest
             var other: raw/u8 = null
             var q: raw/(raw/u8) = other@raw
             var box = StashBox.init()
-            box.p = q
-            box.v = spare
+            unsafe => box.p = q
+            unsafe => box.v = spare
             var a: Array<i32> = [1, 2]
             a.removeAll(matching: func [box@move] (v: ref/i32) -> bool => v > 0)
             let saved = other
@@ -663,7 +663,7 @@ public sealed partial class MirBorrowsTest
             var other: raw/u8 = null
             var q: raw/(raw/u8) = other@raw
             var box = StashBox.init()
-            box.p = q
+            unsafe => box.p = q
             box.v = null
             var a: Array<i32> = [1, 2]
             a.removeAll(matching: func [box@move] (v: ref/i32) -> bool => v > 0)
@@ -677,7 +677,7 @@ public sealed partial class MirBorrowsTest
             var other: raw/u8 = null
             var q: raw/(raw/u8) = other@raw
             var box = StashBox.init()
-            box.p = q
+            unsafe => box.p = q
             box.v = null
             var a: Array<i32> = [1, 2]
             a.removeAll(matching: func [box@move, spare] (v: ref/i32) -> bool => v > 0)
@@ -691,8 +691,8 @@ public sealed partial class MirBorrowsTest
             var other: raw/u8 = null
             var q: raw/(raw/u8) = other@raw
             var box = StashBox.init()
-            box.p = q
-            box.v = spare
+            unsafe => box.p = q
+            unsafe => box.v = spare
             var a: Array<i32> = [2, 1]
             a.sort(by: func [box@move] (x: ref/i32, y: ref/i32) -> i32 => 0)
             let saved = other
@@ -705,7 +705,7 @@ public sealed partial class MirBorrowsTest
             var other: raw/u8 = null
             var q: raw/(raw/u8) = other@raw
             var box = StashBox.init()
-            box.p = q
+            unsafe => box.p = q
             box.v = null
             var a: Array<i32> = [2, 1]
             a.sort(by: func [box@move] (x: ref/i32, y: ref/i32) -> i32 => 0)
@@ -719,8 +719,8 @@ public sealed partial class MirBorrowsTest
             var other: raw/u8 = null
             var q: raw/(raw/u8) = other@raw
             var box = StashBox.init()
-            box.p = q
-            box.v = spare
+            unsafe => box.p = q
+            unsafe => box.v = spare
             _ = box@move
             let saved = other
             kk = 2
@@ -732,8 +732,8 @@ public sealed partial class MirBorrowsTest
             var other: raw/u8 = null
             var q: raw/(raw/u8) = other@raw
             var box = StashBox.init()
-            box.p = q
-            box.v = spare
+            unsafe => box.p = q
+            unsafe => box.v = spare
             let c = func [box@move] (v: ref/i32) -> bool => v > 0
             _ = c@move
             let saved = other
@@ -746,8 +746,8 @@ public sealed partial class MirBorrowsTest
             var other: raw/u8 = null
             var q: raw/(raw/u8) = other@raw
             var k = StashKey.init(n: 1)
-            k.p = q
-            k.v = spare
+            unsafe => k.p = q
+            unsafe => k.v = spare
             var d: Dictionary<StashKey, i32> = [:]
             _ = d.insertOrReplace(StashKey.init(n: 1), 1)
             _ = d.insertOrReplace(k@move, 2)
@@ -762,7 +762,7 @@ public sealed partial class MirBorrowsTest
             var other: raw/u8 = null
             var q: raw/(raw/u8) = other@raw
             var k = StashKey.init(n: 1)
-            k.p = q
+            unsafe => k.p = q
             k.v = null
             var d: Dictionary<StashKey, i32> = [:]
             _ = d.insertOrReplace(StashKey.init(n: 1), 1)
@@ -906,7 +906,7 @@ public sealed partial class MirBorrowsTest
             var other: raw/u8 = null
             var q: raw/(raw/u8) = other@raw
             var box = PunBox.init()
-            box.p = q@raw@raw/usize
+            unsafe => box.p = q@raw@raw/usize
             var f: (ref/i32) -> bool = func [box@move] (v: ref/i32) -> bool => v > 0
             _ = f@move
             stash(q, spare)
@@ -918,7 +918,7 @@ public sealed partial class MirBorrowsTest
             var other: raw/u8 = null
             var q: raw/(raw/u8) = other@raw
             var box = PunBox.init()
-            box.p = q@raw@raw/usize
+            unsafe => box.p = q@raw@raw/usize
             let f: (ref/i32) -> bool = func [box@move] (v: ref/i32) -> bool => v > 0
             _ = f@move
             stash(q, spare)
@@ -930,7 +930,7 @@ public sealed partial class MirBorrowsTest
             var other: raw/u8 = null
             var q: raw/(raw/u8) = other@raw
             var box = PunBox.init()
-            box.p = q@raw@raw/usize
+            unsafe => box.p = q@raw@raw/usize
             let f: (ref/i32, ref/i32) -> i32 = func [box@move] (x: ref/i32, y: ref/i32) -> i32 => 0
             _ = f@move
             stash(q, spare)
@@ -942,7 +942,7 @@ public sealed partial class MirBorrowsTest
             var other: raw/u8 = null
             var q: raw/(raw/u8) = other@raw
             var box = QuietBox.init()
-            box.p = q@raw@raw/usize
+            unsafe => box.p = q@raw@raw/usize
             let f: (ref/i32) -> bool = func [box@move] (v: ref/i32) -> bool => v > 0
             _ = f@move
             stash(q, spare)
@@ -955,7 +955,7 @@ public sealed partial class MirBorrowsTest
             var q: raw/(raw/u8) = other@raw
             var junk: usize = 0
             var box = PunBox.init()
-            box.p = junk@raw
+            unsafe => box.p = junk@raw
             let f: (ref/i32) -> bool = func [box@move] (v: ref/i32) -> bool => v > 0
             _ = f@move
             stash(q, spare)
@@ -969,7 +969,7 @@ public sealed partial class MirBorrowsTest
             var other2: raw/u8 = null
             var q2: raw/(raw/u8) = other2@raw
             var box = PunBox.init()
-            box.p = q2@raw@raw/usize
+            unsafe => box.p = q2@raw@raw/usize
             let f: (ref/i32) -> bool = func [box@move] (v: ref/i32) -> bool => v > 0
             _ = f@move
             stash(q, spare)
@@ -981,7 +981,7 @@ public sealed partial class MirBorrowsTest
             var other: raw/u8 = null
             var q: raw/(raw/u8) = other@raw
             var box = PunBox.init()
-            box.p = q@raw@raw/usize
+            unsafe => box.p = q@raw@raw/usize
             var pair = FnPair.init(func [box@move] (v: ref/i32) -> bool => v > 0)
             _ = pair@move
             stash(q, spare)
@@ -993,7 +993,7 @@ public sealed partial class MirBorrowsTest
             var other: raw/u8 = null
             var q: raw/(raw/u8) = other@raw
             var pair = FnPair.init(func [] (v: ref/i32) -> bool => v > 0)
-            pair.p = q@raw@raw/usize
+            unsafe => pair.p = q@raw@raw/usize
             _ = pair@move
             stash(q, spare)
             kk = 2
@@ -1004,7 +1004,7 @@ public sealed partial class MirBorrowsTest
             var other: raw/u8 = null
             var q: raw/(raw/u8) = other@raw
             var pair = FnPair.init(func [] (v: ref/i32) -> bool => v > 0)
-            pair.p = q@raw@raw/usize
+            unsafe => pair.p = q@raw@raw/usize
             _ = pair@move
             unsafe => *q = spare
             kk = 2
@@ -1015,7 +1015,7 @@ public sealed partial class MirBorrowsTest
             var other: raw/u8 = null
             var q: raw/(raw/u8) = other@raw
             var pair = FnPair.init(func [] (v: ref/i32) -> bool => v > 0)
-            pair.p = q@raw@raw/usize
+            unsafe => pair.p = q@raw@raw/usize
             _ = pair@move
             unsafe => *q = spare
             kk = 2
@@ -1034,7 +1034,7 @@ public sealed partial class MirBorrowsTest
             var other: raw/u8 = null
             var q: raw/(raw/u8) = other@raw
             var pair = FnPair.init(func [] (v: ref/i32) -> bool => v > 0)
-            pair.p = q@raw@raw/usize
+            unsafe => pair.p = q@raw@raw/usize
             _ = pair@move
             kk = 2
         func fnPairJunkOk()
@@ -1045,7 +1045,7 @@ public sealed partial class MirBorrowsTest
             var q: raw/(raw/u8) = other@raw
             var junk: usize = 0
             var box = PunBox.init()
-            box.p = junk@raw
+            unsafe => box.p = junk@raw
             var pair = FnPair.init(func [box@move] (v: ref/i32) -> bool => v > 0)
             _ = pair@move
             stash(q, spare)
@@ -1057,7 +1057,7 @@ public sealed partial class MirBorrowsTest
             var other: raw/u8 = null
             var q: raw/(raw/u8) = other@raw
             var box = PunBox.init()
-            box.p = q@raw@raw/usize
+            unsafe => box.p = q@raw@raw/usize
             var pair = FnPair.init(func [] (v: ref/i32) -> bool => v > 0)
             pair.f = func [box@move] (v: ref/i32) -> bool => v > 0
             _ = pair@move
@@ -1071,10 +1071,10 @@ public sealed partial class MirBorrowsTest
             var q: raw/(raw/u8) = other@raw
             var junk: usize = 0
             var box = PunBox.init()
-            box.p = junk@raw
+            unsafe => box.p = junk@raw
             var pair = FnPair.init(func [] (v: ref/i32) -> bool => v > 0)
             pair.f = func [box@move] (v: ref/i32) -> bool => v > 0
-            pair.p = q@raw@raw/usize
+            unsafe => pair.p = q@raw@raw/usize
             _ = pair@move
             stash(q, spare)
             kk = 2
@@ -1085,7 +1085,7 @@ public sealed partial class MirBorrowsTest
             var other: raw/u8 = null
             var q: raw/(raw/u8) = other@raw
             var box = PunBox.init()
-            box.p = q@raw@raw/usize
+            unsafe => box.p = q@raw@raw/usize
             var f: (ref/i32) -> bool = func [box@move] (v: ref/i32) -> bool => v > 0
             var t = (f@move, 0)
             _ = t@move
@@ -1121,7 +1121,7 @@ public sealed partial class MirBorrowsTest
             var q: raw/(raw/u8) = other@raw
             let g: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
             var o = Outer.init(FnPair.init(g@move))
-            o.inner.p = q@raw@raw/usize
+            unsafe => o.inner.p = q@raw@raw/usize
             _ = o@move
             stash(q, spare)
             kk = 2
@@ -1135,7 +1135,7 @@ public sealed partial class MirBorrowsTest
             var q2: raw/(raw/u8) = other2@raw
             let g: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
             var o = Outer.init(FnPair.init(g@move))
-            o.inner.p = q2@raw@raw/usize
+            unsafe => o.inner.p = q2@raw@raw/usize
             _ = o@move
             stash(q, spare)
             kk = 2
@@ -1149,7 +1149,7 @@ public sealed partial class MirBorrowsTest
             let g: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
             let g2: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
             var pair = FnPair.init(g@move)
-            pair.p = q@raw@raw/usize
+            unsafe => pair.p = q@raw@raw/usize
             var o: Option<FnPair> = .Some(pair@move)
             _ = o@move
             stash(q, spare)
@@ -1164,7 +1164,7 @@ public sealed partial class MirBorrowsTest
             let g: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
             let g2: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
             var pair = FnPair.init(g@move)
-            pair.p = junk@raw
+            unsafe => pair.p = junk@raw
             var o: Option<FnPair> = .Some(pair@move)
             _ = o@move
             stash(q, spare)
@@ -1179,7 +1179,7 @@ public sealed partial class MirBorrowsTest
             let g: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
             let g2: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
             var pair = FnPair.init(g@move)
-            pair.p = q@raw@raw/usize
+            unsafe => pair.p = q@raw@raw/usize
             var c = func [pair@move] (v: ref/i32) -> bool => v > 0
             _ = c@move
             stash(q, spare)
@@ -1194,7 +1194,7 @@ public sealed partial class MirBorrowsTest
             let g: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
             let g2: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
             var pair = FnPair.init(g@move)
-            pair.p = junk@raw
+            unsafe => pair.p = junk@raw
             var c = func [pair@move] (v: ref/i32) -> bool => v > 0
             _ = c@move
             stash(q, spare)
@@ -1209,7 +1209,7 @@ public sealed partial class MirBorrowsTest
             let g: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
             let g2: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
             var t2 = FnTwo.init(g@move, g2@move)
-            t2.p = q@raw@raw/usize
+            unsafe => t2.p = q@raw@raw/usize
             _ = t2@move
             stash(q, spare)
             kk = 2
@@ -1223,7 +1223,7 @@ public sealed partial class MirBorrowsTest
             let g: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
             let g2: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
             var t2 = FnTwo.init(g@move, g2@move)
-            t2.p = junk@raw
+            unsafe => t2.p = junk@raw
             _ = t2@move
             stash(q, spare)
             kk = 2
@@ -1234,7 +1234,7 @@ public sealed partial class MirBorrowsTest
             var other: raw/u8 = null
             var q: raw/(raw/u8) = other@raw
             var m = Mixed.init()
-            m.b.p = q@raw@raw/usize
+            unsafe => m.b.p = q@raw@raw/usize
             _ = m@move
             stash(q, spare)
             kk = 2
@@ -1246,8 +1246,8 @@ public sealed partial class MirBorrowsTest
             var q: raw/(raw/u8) = other@raw
             var junk: usize = 0
             var m = Mixed.init()
-            m.b.p = junk@raw
-            m.p2 = q@raw@raw/usize
+            unsafe => m.b.p = junk@raw
+            unsafe => m.p2 = q@raw@raw/usize
             _ = m@move
             stash(q, spare)
             kk = 2
@@ -1258,7 +1258,7 @@ public sealed partial class MirBorrowsTest
             var other: raw/u8 = null
             var q: raw/(raw/u8) = other@raw
             var o: obj/NLeaf = NLeaf.init()@obj
-            o.p = q@raw@raw/usize
+            unsafe => o.p = q@raw@raw/usize
             var b: obj/NBase = o@move@obj/NBase
             _ = b@move
             stash(q, spare)
@@ -1271,7 +1271,7 @@ public sealed partial class MirBorrowsTest
             var q: raw/(raw/u8) = other@raw
             var junk: usize = 0
             var o: obj/NLeaf = NLeaf.init()@obj
-            o.p = junk@raw
+            unsafe => o.p = junk@raw
             var b: obj/NBase = o@move@obj/NBase
             _ = b@move
             stash(q, spare)
@@ -1284,7 +1284,7 @@ public sealed partial class MirBorrowsTest
             var q: raw/(raw/u8) = other@raw
             var q3: raw/(raw/(raw/u8)) = q@raw
             var box = PunBox.init()
-            box.p = q3@raw@raw/usize
+            unsafe => box.p = q3@raw@raw/usize
             var a: Array<i32> = [1, 2]
             let f: (ref/i32) -> bool = func [box@move] (v: ref/i32) -> bool => v > 0
             a.removeAll(matching: f@move)
@@ -1299,7 +1299,7 @@ public sealed partial class MirBorrowsTest
             let g: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
             let g2: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
             var pair = FnPair.init(g@move)
-            pair.p = q@raw@raw/usize
+            unsafe => pair.p = q@raw@raw/usize
             let rp = pair@uniq
             rp.f = g2@move
             stash(q, spare)
@@ -1314,7 +1314,7 @@ public sealed partial class MirBorrowsTest
             let g: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
             let g2: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
             var pair = FnPair.init(g@move)
-            pair.p = junk@raw
+            unsafe => pair.p = junk@raw
             let rp = pair@uniq
             rp.f = g2@move
             stash(q, spare)
@@ -1328,7 +1328,7 @@ public sealed partial class MirBorrowsTest
             let g: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
             let g2: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
             var pair = FnPair.init(g@move)
-            pair.p = q@raw@raw/usize
+            unsafe => pair.p = q@raw@raw/usize
             let rp = pair@uniq
             rp.f = g2@move
             stash(q, spare)
@@ -1344,7 +1344,7 @@ public sealed partial class MirBorrowsTest
             let g: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
             let g2: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
             var pair = FnPair.init(g@move)
-            pair.p = junk@raw
+            unsafe => pair.p = junk@raw
             let rp = pair@uniq
             rp.f = g2@move
             stash(q, spare)
@@ -1359,7 +1359,7 @@ public sealed partial class MirBorrowsTest
             let g: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
             let g2: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
             var o = Outer.init(FnPair.init(g@move))
-            o.inner.p = q@raw@raw/usize
+            unsafe => o.inner.p = q@raw@raw/usize
             let ro = o@uniq
             ro.inner.f = g2@move
             stash(q, spare)
@@ -1375,7 +1375,7 @@ public sealed partial class MirBorrowsTest
             let g: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
             let g2: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
             var o = Outer.init(FnPair.init(g@move))
-            o.inner.p = junk@raw
+            unsafe => o.inner.p = junk@raw
             let ro = o@uniq
             ro.inner.f = g2@move
             stash(q, spare)
@@ -1391,7 +1391,7 @@ public sealed partial class MirBorrowsTest
             let g2: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
             var pair = FnPair.init(g@move)
             let rp = pair@uniq
-            rp.p = q@raw@raw/usize
+            unsafe => rp.p = q@raw@raw/usize
             rp.f = g2@move
             stash(q, spare)
             other = null
@@ -1407,7 +1407,7 @@ public sealed partial class MirBorrowsTest
             let g2: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
             var pair = FnPair.init(g@move)
             let rp = pair@uniq
-            rp.p = junk@raw
+            unsafe => rp.p = junk@raw
             rp.f = g2@move
             stash(q, spare)
             other = null
@@ -1420,7 +1420,7 @@ public sealed partial class MirBorrowsTest
             var q: raw/(raw/u8) = other@raw
             let g: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
             var pair = FnPair.init(g@move)
-            pair.p = q@raw@raw/usize
+            unsafe => pair.p = q@raw@raw/usize
             stash(q, spare)
             other = null
             kk = 2
@@ -1432,7 +1432,7 @@ public sealed partial class MirBorrowsTest
             var q: raw/(raw/u8) = other@raw
             let g: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
             var pair = FnPair.init(g@move)
-            pair.p = q@raw@raw/usize
+            unsafe => pair.p = q@raw@raw/usize
             var a: Array<FnPair> = []
             a.append(pair@move)
             a.clear()
@@ -1447,7 +1447,7 @@ public sealed partial class MirBorrowsTest
             var junk: usize = 0
             let g: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
             var pair = FnPair.init(g@move)
-            pair.p = junk@raw
+            unsafe => pair.p = junk@raw
             var a: Array<FnPair> = []
             a.append(pair@move)
             a.clear()
@@ -1461,7 +1461,7 @@ public sealed partial class MirBorrowsTest
             var q: raw/(raw/u8) = other@raw
             let g: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
             var pair = FnPair.init(g@move)
-            pair.p = q@raw@raw/usize
+            unsafe => pair.p = q@raw@raw/usize
             var a: Array<FnPair> = [pair@move]
             a.clear()
             stash(q, spare)
@@ -1476,7 +1476,7 @@ public sealed partial class MirBorrowsTest
             var junk: usize = 0
             let g: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
             var pair = FnPair.init(g@move)
-            pair.p = junk@raw
+            unsafe => pair.p = junk@raw
             var a: Array<FnPair> = [pair@move]
             a.clear()
             stash(q, spare)
@@ -1490,7 +1490,7 @@ public sealed partial class MirBorrowsTest
             var q: raw/(raw/u8) = other@raw
             let g: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
             var pair = FnPair.init(g@move)
-            pair.p = q@raw@raw/usize
+            unsafe => pair.p = q@raw@raw/usize
             var a: Array<FnPair> = [pair@move]
             a.truncate(0)
             stash(q, spare)
@@ -1505,7 +1505,7 @@ public sealed partial class MirBorrowsTest
             var junk: usize = 0
             let g: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
             var pair = FnPair.init(g@move)
-            pair.p = junk@raw
+            unsafe => pair.p = junk@raw
             var a: Array<FnPair> = [pair@move]
             a.truncate(0)
             stash(q, spare)
@@ -1520,7 +1520,7 @@ public sealed partial class MirBorrowsTest
             let g: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
             let g2: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
             var pair = FnPair.init(g@move)
-            pair.p = q@raw@raw/usize
+            unsafe => pair.p = q@raw@raw/usize
             pair = FnPair.init(g2@move)
             stash(q, spare)
             other = null
@@ -1535,7 +1535,7 @@ public sealed partial class MirBorrowsTest
             let g: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
             let g2: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
             var pair = FnPair.init(g@move)
-            pair.p = junk@raw
+            unsafe => pair.p = junk@raw
             pair = FnPair.init(g2@move)
             stash(q, spare)
             other = null
@@ -1548,7 +1548,7 @@ public sealed partial class MirBorrowsTest
             var q: raw/(raw/u8) = other@raw
             let g: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
             var pair = FnPair.init(g@move)
-            pair.p = q@raw@raw/usize
+            unsafe => pair.p = q@raw@raw/usize
             var a: Array<FnPair> = [pair@move]
             stash(q, spare)
             other = null
@@ -1649,7 +1649,7 @@ public sealed partial class MirBorrowsTest
     public void AnErasedDestructionsWorkGrowsLinearly()
     {
         const string Drops = "func shape()\n    var other: raw/u8 = null\n    var q: raw/(raw/u8) = other@raw\n" +
-            "«N:    var pair{0} = PAIR\n    pair{0}.p = q@raw@raw/usize\n    _ = pair{0}@move\n»";
+            "«N:    var pair{0} = PAIR\n    unsafe => pair{0}.p = q@raw@raw/usize\n    _ = pair{0}@move\n»";
         long[] work = [.. new[] { 8, 16, 32 }.Select(n =>
             Measured(Erased(Expand(Drops.Replace("PAIR", "FnPair.init(func [] (v: ref/i32) -> bool => v > 0)", StringComparison.Ordinal), n, 0))).Work -
             Measured(Erased(Expand(Drops.Replace("PAIR", "QPair.init(QuietBox.init())", StringComparison.Ordinal), n, 0))).Work)];

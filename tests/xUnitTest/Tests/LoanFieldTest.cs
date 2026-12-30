@@ -19,7 +19,7 @@ public class LoanFieldTest
     // A holder of a raw pointer into what its Loan Field names, which lends a Type that no Type of the holder shows (PLAN G2594).
     private const string Window = "func inspect<T>(value: ref/T) => ()\nfunc consume<T>(value: T) => ()\nstruct Key\n    internal let p: raw/(Array<i64>)\n    public init() => self.p = null\n" +
         "struct Window {origin a}\n    internal let at: raw/(Array<i64>)\n    internal let loan: Loan<uniq{a}/Key>\n" +
-        "    public init(x: uniq{a}/Key)\n        self.at = x@follow.p\n        self.loan = Loan.init(x)\n" +
+        "    public init(x: uniq{a}/Key)\n        unsafe => self.at = x@follow.p\n        self.loan = Loan.init(x)\n" +
         "    public func items(self: uniq/Self) -> uniq{self}/Array<i64>\n        unsafe => return (*self.at)@uniq\n" +
         "    public func take(self: ref/Self) -> uniq{self}/Array<i64>\n        unsafe => return (*self.at)@uniq\n" +
         "    public func takeOwn(self: ref/Self) -> uniq{self.a}/Array<i64>\n        unsafe => return (*self.at)@uniq\n";
@@ -155,7 +155,7 @@ public class LoanFieldTest
     public void ABorrowAtTheHoldersSlotOriginIsNotTiedToTheHolder(string mode)
         => Assert.Empty(DiagnosticCorpus.Check(
             $"func inspect<T>(value: ref/T) => ()\nstruct Key\n    internal let p: raw/(Array<i64>)\n    public init() => self.p = null\nstruct Rows {{origin a}}\n    internal let at: raw/(Array<i64>)\n    internal let loan: Loan<{mode}{{a}}/Key>\n" +
-            $"    public init(x: {mode}{{a}}/Key)\n        self.at = x@follow.p\n        self.loan = Loan.init(x)\n" +
+            $"    public init(x: {mode}{{a}}/Key)\n        unsafe => self.at = x@follow.p\n        self.loan = Loan.init(x)\n" +
             $"    public func next(self: uniq/Self) -> Option<{mode}{{self.a}}/Array<i64>>\n        unsafe => return .Some((*self.at)@{mode})\n" +
             $"public func main()\n    var key = Key.init()\n    var rows = Rows.init(key@{mode})\n    let x = rows.next()\n    let y = rows.next()\n    inspect(x)\n    inspect(y)\n").Diagnostics);
 
@@ -272,7 +272,7 @@ public class LoanFieldTest
     {
         var diagnostics = DiagnosticCorpus.Check(
             "func end<T>(value: T) => ()\nstruct Mutex\n    internal let data: raw{own}/i64\n    public init() => self.data = null\n" +
-            $"struct Guard {{origin s}}\n    internal let mutex: {field}\n    internal let at: raw/i64\n    public init(m: ref{{s}}/Mutex)\n        self.at = m.data@raw/u8@raw/i64\n        self.mutex = {initial}\n" +
+            $"struct Guard {{origin s}}\n    internal let mutex: {field}\n    internal let at: raw/i64\n    public init(m: ref{{s}}/Mutex)\n        unsafe => self.at = m.data@raw/u8@raw/i64\n        self.mutex = {initial}\n" +
             "    public func value(self: uniq/Self) -> uniq{self}/i64\n        unsafe => return (*self.at)@uniq\n" +
             "    public func look(self: ref/Self) -> ref{self}/i64\n        unsafe => return (*self.at)@ref\n" +
             "public func main()\n    let m = Mutex.init()\n    var g = Guard.init(m@ref)\n    " + use).Diagnostics;
@@ -380,7 +380,7 @@ public class LoanFieldTest
                 let length: isize
                 public init(values: ref{source}/[3 of T])
                     self.loan = Loan<ref{source}/T>.init(values[0]@ref)
-                    self.data = values[0]@raw@raw/()
+                    unsafe => self.data = values[0]@raw@raw/()
                     self.length = 3
                 public func get(self: ref/Self, index: isize) -> ref{source}/T
                     require 0 <= index and index < self.length else => $abort("index")

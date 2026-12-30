@@ -17,9 +17,9 @@ public class RawPlaceAccessTest
     // and a `{own}` holder.
     internal const string Lenses = "struct P\n    public var f: i32\n    public init() => self.f = 0\n" +
         "struct Lens<T> {origin source}\n    internal let loan: Loan<ref{source}/T>\n    internal let at: raw/T\n" +
-        "    internal init(target: ref{source}/T, at: raw/T)\n        self.at = at\n        self.loan = Loan.init(target)\n" +
+        "    internal init(target: ref{source}/T, at: raw/T)\n        unsafe => self.at = at\n        self.loan = Loan.init(target)\n" +
         "struct ULens<T> {origin source}\n    internal let loan: Loan<uniq{source}/T>\n    internal let at: raw/T\n" +
-        "    internal init(target: uniq{source}/T, at: raw/T)\n        self.at = at\n        self.loan = Loan.init(target)\n" +
+        "    internal init(target: uniq{source}/T, at: raw/T)\n        unsafe => self.at = at\n        self.loan = Loan.init(target)\n" +
         "struct B\n    internal var data: raw{own}/i32\n    public init() => self.data = null\n";
 
     private const string Resource = "struct Resource\n    public var value: i32\n    public init(value: i32) => self.value = value\n    drop => Console.writeLine(\"drop\")\n";

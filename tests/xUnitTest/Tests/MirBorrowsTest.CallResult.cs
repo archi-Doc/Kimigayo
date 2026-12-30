@@ -65,7 +65,7 @@ public sealed partial class MirBorrowsTest
             let length: isize
 
             internal init(buffer: ref{source}/Buffer<T>)
-                self.data = buffer.data
+                unsafe => self.data = buffer.data
                 self.length = buffer.length
                 self.loan = Loan.init(buffer)
 
@@ -95,7 +95,7 @@ public sealed partial class MirBorrowsTest
             struct Box2
                 public var p: raw/(raw/u8)
                 public init(p: raw/(raw/u8))
-                    self.p = p
+                    unsafe => self.p = p
             func mkB(value: raw/u8) -> Box2 => Box2.init(p: null)
             func resultStruct(y: uniq/i32)
                 let w = y@follow@ref
@@ -106,7 +106,7 @@ public sealed partial class MirBorrowsTest
             struct Box4
                 public var p: raw/u8
                 public init(p: raw/u8)
-                    self.p = p
+                    unsafe => self.p = p
             func mkB4(value: raw/u8) -> Box4 => Box4.init(p: null)
             func resultStructU8(y: uniq/i32)
                 let w = y@follow@ref
@@ -117,7 +117,7 @@ public sealed partial class MirBorrowsTest
             struct Box4
                 public var p: raw/u8
                 public init(p: raw/u8)
-                    self.p = p
+                    unsafe => self.p = p
             func valueStructU8(y: uniq/i32, g: (raw/u8) -> Box4)
                 let w = y@follow@ref
                 let r = g(w@raw@raw/u8)
@@ -308,7 +308,7 @@ public sealed partial class MirBorrowsTest
                 public var q: raw/u8
                 public init(q: raw/u8)
                     self.p = null
-                    self.q = q
+                    unsafe => self.q = q
             func ctorMin(y: uniq/i32)
                 let w = y@follow@ref
                 var x = Quiet.init(q: w@raw@raw/u8)
@@ -375,7 +375,7 @@ public sealed partial class MirBorrowsTest
                 let length: isize
                 public init(values: ref{source}/[3 of T])
                     self.loan = Loan<ref{source}/T>.init(values[0]@ref)
-                    self.data = values[0]@raw@raw/()
+                    unsafe => self.data = values[0]@raw@raw/()
                     self.length = 3
                 public func get(self: ref/Self, index: isize) -> ref{source}/T
                     require 0 <= index and index < self.length else => $abort("index")
@@ -710,7 +710,7 @@ public sealed partial class MirBorrowsTest
     [Fact]
     public void AResultAndInputLayersWorkStaysLinearInCallsAndLayers()
     {
-        const string Shape = "struct BoxK\n    public var p: raw/(raw/u8)\n    public init(p: raw/(raw/u8))\n        self.p = p\n" +
+        const string Shape = "struct BoxK\n    public var p: raw/(raw/u8)\n    public init(p: raw/(raw/u8))\n        unsafe => self.p = p\n" +
             "func mkK(slot: («K:raw/(raw/u8), »i32), value: raw/u8) -> BoxK => BoxK.init(p: null)\n" +
             "func shape(v: raw/u8)\n«K:    var c{0}: raw/u8 = null\n»    let t = («K:c{0}@raw, »0)\n«N:    mkK(t, v)\n»";
         long[] inN = [.. new[] { 8, 16, 32 }.Select(n => Measured(Prelude + Expand(Shape, n, 8)).Work)];

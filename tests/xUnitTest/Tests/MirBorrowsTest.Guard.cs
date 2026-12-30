@@ -532,7 +532,7 @@ public sealed partial class MirBorrowsTest
 
             struct RetW
                 public var q: raw/u8
-                public init(q: raw/u8) => self.q = q
+                public init(q: raw/u8) => unsafe => self.q = q
             func mkRetW(q: raw/u8) -> RetW => RetW.init(q: q)
             func fmkT<T, E>(dst: uniq/T, p: E, mk: (E) -> T) -> ()
                 return
@@ -767,7 +767,7 @@ public sealed partial class MirBorrowsTest
                 var w: ref/i32 = y@ref
                 var slot: raw/u8 = null
                 var x = PlainR.init()
-                x.p = slot@raw
+                unsafe => x.p = slot@raw
                 var o = PlainR.init()
                 fReq(Bx.init(item: x@move), o@uniq, w@raw@raw/u8)
                 usep(slot)

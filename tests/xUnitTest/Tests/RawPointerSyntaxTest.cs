@@ -151,7 +151,7 @@ public partial class RawPointerSyntaxTest
     [InlineData("func take(b: ref/i32, p: raw/ref{b}/ref{b}/i32) => ()\nfunc f(b: ref/i32, p: raw/ref{b}/ref{b}/i32)\n    take(b, p@raw/ref/ref/i32)", null)] // n2
     [InlineData("struct PunCell\n    internal var buffer: raw{own}/u8\n    internal init()\n        self.buffer = null\n    func write(self: uniq/Self)\n        unsafe => (*(self.buffer@raw/(uniq/i32)))@follow = 0", null)] // n3
     [InlineData("func g(b: ref/i32, p: raw/ref{b}/i32) -> raw/ref{b}/i32 => p@raw/ref/i32", null)] // n5
-    [InlineData("struct Holder {origin a}\n    internal let q: raw/ref{a}/i32 = null@raw/ref/i32\n    internal init() => ()", null)] // n6
+    [InlineData("struct Holder {origin a}\n    internal let q: raw/ref{a}/i32\n    internal init() => unsafe => self.q = null@raw/ref/i32", null)] // n6
     [InlineData("func take(b: ref/i32, p: raw/ref{b}/i32 = null@raw/ref/i32) => ()\nfunc f(b: ref/i32) => take(b)", null)] // d1
     [InlineData("func takeC64(c: ref/i32, p: raw/ref{c}/i64) => ()\nfunc f(b: ref/i32, c: ref/i32, p: raw/ref{b}/i32)\n    takeC64(c, p@raw/ref/i64)", null)] // x4
     [InlineData("func use2<T>(x: T, y: T) => ()\nfunc f(b: ref/i32, c: ref/i32, p: raw/ref{b}/i32, s: raw/ref{c}/i64)\n    use2(p@raw/ref/i64, s)", null)] // k1
@@ -210,7 +210,7 @@ public partial class RawPointerSyntaxTest
     // SPEC 5.1, 13.4 (the owner's O-1349): `==` and `!=` compare two pointers of the same Type, Origins aside, at any
     // depth and with an Origin still open; another pointee Type or kind of borrow stays a mismatch.
     [Theory]
-    [InlineData("struct Pair {origin a, origin b}\n    let left: raw/ref{a}/i32\n    let right: raw/ref{b}/i32\n    public init(left: raw/ref{a}/i32, right: raw/ref{b}/i32)\n        self.left = left\n        self.right = right\n    public func same(self: ref/Self) -> bool => self.left == self.right", null)]
+    [InlineData("struct Pair {origin a, origin b}\n    let left: raw/ref{a}/i32\n    let right: raw/ref{b}/i32\n    public init(left: raw/ref{a}/i32, right: raw/ref{b}/i32)\n        unsafe => self.left = left\n        unsafe => self.right = right\n    public func same(self: ref/Self) -> bool => self.left == self.right", null)]
     [InlineData("func other(b: ref/i32, c: ref/i32, p: raw/raw/ref{b}/i32, q: raw/raw/ref{c}/i32) -> bool => p != q", null)]
     [InlineData("func hand(b: ref/i32, p: raw/ref{b}/i32) -> bool => p@raw/u8@raw/(ref/i32) == p", null)]
     [InlineData("func same(p: raw/i32, q: raw/u32) -> bool => p == q", "TypeMismatch_Kd: q")]

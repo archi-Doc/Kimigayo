@@ -158,7 +158,7 @@ public partial class ClosureResultOriginTest
     private const string InputResult = "func apply<F>(f: ref/F, v: ref/i32) -> i32\n    F is Callable<(ref/i32) -> ref/i32>\n    return 0\n" + Use +
         "    let n: i32 = 1\n    let k: i32 = 2\n    let outer = func [n] () => func [n@ref] (y: ref/i32) => y\n    let a = outer()\n    let r = apply(a@ref, k@ref)\n" + MainUnit;
 
-    private const string RawStore = "struct Holder\n    var p: raw/i32\n    public init(p: raw/i32) => self.p = p\nfunc use() -> i32\n    var local: i32 = 1\n" +
+    private const string RawStore = "struct Holder\n    var p: raw/i32\n    public init(p: raw/i32) => unsafe => self.p = p\nfunc use() -> i32\n    var local: i32 = 1\n" +
         RawInput + "    let a = outer(local@ref)\n    let h = Holder.init(a())\n    local = 2\n    return 0\n" + MainUnit;
 
     private const string RawStoreGeneric = "struct Holder<T>\n    var p: T\n    public init(p: T) => self.p = p@move\nfunc use() -> i32\n" +

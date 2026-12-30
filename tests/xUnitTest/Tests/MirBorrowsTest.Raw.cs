@@ -36,7 +36,7 @@ public sealed partial class MirBorrowsTest
         func usep<T>(p: raw/T) => ()
         struct RawBox {origin a}
             public var p: raw/ref{a}/i32
-            public init(p: raw/ref{a}/i32) => self.p = p
+            public init(p: raw/ref{a}/i32) => unsafe => self.p = p
         func storeRaw(b: uniq/RawBox{origin a}, x: ref{a}/i32)
             unsafe => Raw.initialize(b.p, x)
         func storeRawV(b: RawBox{origin a}, x: ref{a}/i32)
@@ -49,7 +49,7 @@ public sealed partial class MirBorrowsTest
             unsafe => Raw.initialize(b.p, x)
         struct Cursor<T>
             public var p: raw/T
-            public init(p: raw/T) => self.p = p
+            public init(p: raw/T) => unsafe => self.p = p
         func setC(c: uniq/Cursor<ref{origin a}/i32>, x: ref{a}/i32)
             unsafe => Raw.initialize(c.p, x)
         struct Buf<T>
@@ -70,12 +70,12 @@ public sealed partial class MirBorrowsTest
             public var p: raw/ref{a}/i32
             public init(r: ref{a}/i32, p: raw/ref{a}/i32)
                 self.r = r
-                self.p = p
+                unsafe => self.p = p
         func make(r: ref{origin a}/i32) -> Hid{a}
             let cell: raw/ref{a}/i32 = Raw.allocate(1)
             return Hid.init(r: r, p: cell)
         func fill(h: uniq/Hid{origin a})
-            h.p = Raw.allocate(1)
+            unsafe => h.p = Raw.allocate(1)
         func addr(v: uniq/i64) -> raw/i64 => v@follow@raw
         func deref2(p: raw/ref{origin a}/i32) -> ref{a}/i32
             unsafe => return *p
@@ -110,7 +110,7 @@ public sealed partial class MirBorrowsTest
             public var q: raw/u8
             public init(q: raw/u8)
                 self.p = null
-                self.q = q
+                unsafe => self.q = q
         func writeVia(x: Plain)
             unsafe => *x.p = x.q
         func writeViaRef(x: uniq/Plain)
@@ -306,7 +306,7 @@ public sealed partial class MirBorrowsTest
                     var w: ref/i32 = y@ref
                     var slot: raw/u8 = null
                     var x = Plain.init(q: w@raw@raw/u8)
-                    x.p = slot@raw
+                    unsafe => x.p = slot@raw
                     writeVia(x@move)
                     y = 5
                     usep(slot)
@@ -315,7 +315,7 @@ public sealed partial class MirBorrowsTest
                     var w: ref/i32 = y@ref
                     var slot: raw/u8 = null
                     var x = Plain.init(q: null)
-                    x.p = slot@raw
+                    unsafe => x.p = slot@raw
                     writeVia2(x@move, w@raw@raw/u8)
                     y = 5
                     usep(slot)
@@ -332,7 +332,7 @@ public sealed partial class MirBorrowsTest
                     var w: ref/i32 = y@ref
                     var slot: raw/u8 = null
                     var x = Writer.init(q: w@raw@raw/u8)
-                    x.p = slot@raw
+                    unsafe => x.p = slot@raw
                     consumeW(x@move)
                     y = 5
                     usep(slot)
@@ -341,7 +341,7 @@ public sealed partial class MirBorrowsTest
                     var w: ref/i32 = y@ref
                     var slot: raw/u8 = null
                     var x = Writer.init(q: w@raw@raw/u8)
-                    x.p = slot@raw
+                    unsafe => x.p = slot@raw
                     consume(x@move)
                     y = 5
                     usep(slot)
@@ -350,7 +350,7 @@ public sealed partial class MirBorrowsTest
                     var w: ref/i32 = y@ref
                     var slot: raw/u8 = null
                     var x = Writer.init(q: w@raw@raw/u8)
-                    x.p = slot@raw
+                    unsafe => x.p = slot@raw
                     var a: Array<Writer> = []
                     a.append(x@move)
                     consume(a@move)
@@ -361,7 +361,7 @@ public sealed partial class MirBorrowsTest
                     var w: ref/i32 = y@ref
                     var slot: raw/u8 = null
                     var x = Plain.init(q: null)
-                    x.p = slot@raw
+                    unsafe => x.p = slot@raw
                     writeO(.Some(x@move), w@raw@raw/u8)
                     y = 5
                     usep(slot)
@@ -370,7 +370,7 @@ public sealed partial class MirBorrowsTest
                     var w: ref/i32 = y@ref
                     var slot: raw/u8 = null
                     var x = Plain.init(q: null)
-                    x.p = slot@raw
+                    unsafe => x.p = slot@raw
                     writeBP(Bx.init(item: x@move), w@raw@raw/u8)
                     y = 5
                     usep(slot)
@@ -379,7 +379,7 @@ public sealed partial class MirBorrowsTest
                     var w: ref/i32 = y@ref
                     var slot: raw/u8 = null
                     var x = Plain.init(q: null)
-                    x.p = slot@raw
+                    unsafe => x.p = slot@raw
                     var a: Array<Plain> = []
                     a.append(x@move)
                     writeA(a@move, w@raw@raw/u8)
@@ -397,7 +397,7 @@ public sealed partial class MirBorrowsTest
                     var w: ref/i32 = y@ref
                     var slot: raw/u8 = null
                     var x = Plain.init(q: null)
-                    x.p = slot@raw
+                    unsafe => x.p = slot@raw
                     writeG(Bx.init(item: x@move), w@raw@raw/u8)
                     usep(slot)
                     y = 5
@@ -406,7 +406,7 @@ public sealed partial class MirBorrowsTest
                     var w: ref/i32 = y@ref
                     var slot: raw/u8 = null
                     var x = Plain.init(q: null)
-                    x.p = slot@raw
+                    unsafe => x.p = slot@raw
                     writeBP(Bx.init(item: x@move), w@raw@raw/u8)
                     usep(slot)
                     y = 5
@@ -415,7 +415,7 @@ public sealed partial class MirBorrowsTest
                     var w: ref/i32 = y@ref
                     var slot: raw/u8 = null
                     var x = Outer.init(inner: Plain.init(q: w@raw@raw/u8))
-                    x.inner.p = slot@raw
+                    unsafe => x.inner.p = slot@raw
                     writeDeep(x@move)
                     usep(slot)
                     y = 5
@@ -431,7 +431,7 @@ public sealed partial class MirBorrowsTest
                     var w: ref/i32 = y@ref
                     var slot: raw/u8 = null
                     var x = Plain.init(q: null)
-                    x.p = slot@raw
+                    unsafe => x.p = slot@raw
                     writeVia(x@move)
                     y = 5
                     usep(slot)
@@ -440,7 +440,7 @@ public sealed partial class MirBorrowsTest
                     var w: ref/i32 = y@ref
                     var slot: raw/u8 = null
                     var x = Writer.init(q: null)
-                    x.p = slot@raw
+                    unsafe => x.p = slot@raw
                     consume(x@move)
                     y = 5
                     usep(slot)
@@ -535,7 +535,7 @@ public sealed partial class MirBorrowsTest
                     var cell: raw/u8 = null
                     var slot: raw/(raw/u8) = cell@raw
                     var a: Array<E3> = []
-                    a.append(.A(slot@raw))
+                    unsafe => a.append(.A(slot@raw))
                     put(slot, w@raw@raw/u8)
                     usep(cell)
                     y = 5
@@ -545,7 +545,7 @@ public sealed partial class MirBorrowsTest
                     var cell: raw/u8 = null
                     var slot: raw/(raw/u8) = cell@raw
                     var a: Array<E3> = []
-                    a.append(.A(slot@raw))
+                    unsafe => a.append(.A(slot@raw))
                     put(slot, w@raw@raw/u8)
                     y = 5
                     usep(cell)
@@ -555,7 +555,7 @@ public sealed partial class MirBorrowsTest
                     var cell: raw/u8 = null
                     var slot: raw/(raw/u8) = cell@raw
                     var d: Dictionary<i32, E3> = [:]
-                    _ = d.insertOrReplace(1, .A(slot@raw))
+                    unsafe => _ = d.insertOrReplace(1, .A(slot@raw))
                     put(slot, w@raw@raw/u8)
                     usep(cell)
                     y = 5
@@ -565,7 +565,7 @@ public sealed partial class MirBorrowsTest
                     var cell: raw/u8 = null
                     var slot: raw/(raw/u8) = cell@raw
                     var d: Dictionary<i32, E3> = [:]
-                    _ = d.insertOrReplace(1, .A(slot@raw))
+                    unsafe => _ = d.insertOrReplace(1, .A(slot@raw))
                     put(slot, w@raw@raw/u8)
                     y = 5
                     usep(cell)
@@ -575,7 +575,7 @@ public sealed partial class MirBorrowsTest
                     var cell: raw/u8 = null
                     var slot: raw/(raw/u8) = cell@raw
                     var x = P3.init()
-                    x.p = slot@raw
+                    unsafe => x.p = slot@raw
                     var a: Array<P3> = []
                     a.append(x@move)
                     put(slot, w@raw@raw/u8)
@@ -587,7 +587,7 @@ public sealed partial class MirBorrowsTest
                     var cell: raw/u8 = null
                     var slot: raw/(raw/u8) = cell@raw
                     var x = P3.init()
-                    x.p = slot@raw
+                    unsafe => x.p = slot@raw
                     var a: Array<P3> = []
                     a.append(x@move)
                     put(slot, w@raw@raw/u8)
@@ -723,7 +723,7 @@ public sealed partial class MirBorrowsTest
                 var w: ref/i32 = y@ref
                 var slot: raw/u8 = null
                 var x = Plain.init(q: w@raw@raw/u8)
-                x.p = slot@raw
+                unsafe => x.p = slot@raw
                 writeVia(x@move)
                 usep(slot)
                 y = 5
@@ -732,7 +732,7 @@ public sealed partial class MirBorrowsTest
                 var w: ref/i32 = y@ref
                 var slot: raw/u8 = null
                 var x = Plain.init(q: w@raw@raw/u8)
-                x.p = slot@raw
+                unsafe => x.p = slot@raw
                 writeViaRef(x@uniq)
                 usep(slot)
                 y = 5
@@ -741,7 +741,7 @@ public sealed partial class MirBorrowsTest
                 var w: ref/i32 = y@ref
                 var slot: raw/u8 = null
                 var x = Writer.init(q: w@raw@raw/u8)
-                x.p = slot@raw
+                unsafe => x.p = slot@raw
                 consume(x@move)
                 usep(slot)
                 y = 5
@@ -750,7 +750,7 @@ public sealed partial class MirBorrowsTest
                 var w: ref/i32 = y@ref
                 var slot: raw/u8 = null
                 var x = Writer.init(q: w@raw@raw/u8)
-                x.p = slot@raw
+                unsafe => x.p = slot@raw
                 var a: Array<Writer> = []
                 a.append(x@move)
                 consume(a@move)
@@ -761,7 +761,7 @@ public sealed partial class MirBorrowsTest
                 var w: ref/i32 = y@ref
                 var slot: raw/u8 = null
                 var x = Plain.init(q: null)
-                x.p = slot@raw
+                unsafe => x.p = slot@raw
                 writeVia2(x@move, w@raw@raw/u8)
                 usep(slot)
                 y = 5
@@ -770,7 +770,7 @@ public sealed partial class MirBorrowsTest
                 var w: ref/i32 = y@ref
                 var slot: raw/u8 = null
                 var x = Outer.init(inner: Plain.init(q: null))
-                x.inner.p = slot@raw
+                unsafe => x.inner.p = slot@raw
                 writeDeepQ(x@move, w@raw@raw/u8)
                 usep(slot)
                 y = 5
@@ -779,7 +779,7 @@ public sealed partial class MirBorrowsTest
                 var w: ref/i32 = y@ref
                 var slot: raw/u8 = null
                 var x = Plain.init(q: null)
-                x.p = slot@raw
+                unsafe => x.p = slot@raw
                 let e: E2 = .B(x@move)
                 writeE(e@move, w@raw@raw/u8)
                 usep(slot)
@@ -789,7 +789,7 @@ public sealed partial class MirBorrowsTest
                 var w: ref/i32 = y@ref
                 var slot: raw/u8 = null
                 var x = Plain.init(q: null)
-                x.p = slot@raw
+                unsafe => x.p = slot@raw
                 writeO(.Some(x@move), w@raw@raw/u8)
                 usep(slot)
                 y = 5
@@ -798,7 +798,7 @@ public sealed partial class MirBorrowsTest
                 var w: ref/i32 = y@ref
                 var slot: raw/u8 = null
                 var b = Bx.init(item: Plain.init(q: null))
-                b.item.p = slot@raw
+                unsafe => b.item.p = slot@raw
                 writeG(b@move, w@raw@raw/u8)
                 usep(slot)
                 y = 5
@@ -807,7 +807,7 @@ public sealed partial class MirBorrowsTest
                 var w: ref/i32 = y@ref
                 var slot: raw/u8 = null
                 var b = Bx.init(item: Plain.init(q: null))
-                b.item.p = slot@raw
+                unsafe => b.item.p = slot@raw
                 writeBP(b@move, w@raw@raw/u8)
                 usep(slot)
                 y = 5
@@ -816,7 +816,7 @@ public sealed partial class MirBorrowsTest
                 var w: ref/i32 = y@ref
                 var slot: raw/u8 = null
                 var x = Plain.init(q: null)
-                x.p = slot@raw
+                unsafe => x.p = slot@raw
                 var a: Array<Plain> = []
                 a.append(x@move)
                 writeA(a@move, w@raw@raw/u8)
@@ -971,13 +971,13 @@ public sealed partial class MirBorrowsTest
                     public var q: raw/u8
                     public init(q: raw/u8)
                         self.p = null
-                        self.q = q
+                        unsafe => self.q = q
                 enum Eq
                     A(raw/u8)
                     B
                 struct Inq
                     public var q: raw/u8
-                    public init(q: raw/u8) => self.q = q
+                    public init(q: raw/u8) => unsafe => self.q = q
                 struct Nq
                     public var inner: Inq
                     public init(q: raw/u8) => self.inner = Inq.init(q: q)
@@ -986,7 +986,7 @@ public sealed partial class MirBorrowsTest
                     public var q: raw/u8
                     public init(v: T, q: raw/u8)
                         self.v = v@move
-                        self.q = q
+                        unsafe => self.q = q
                 struct G2q<T>
                     public var v: T
                     public init(v: T) => self.v = v@move
@@ -1095,7 +1095,7 @@ public sealed partial class MirBorrowsTest
                     let w = y@follow@ref
                     var cell = Inq.init(q: null)
                     var v = Inq.init(q: null)
-                    v.q = w@raw@raw/u8
+                    unsafe => v.q = w@raw@raw/u8
                     unsafe => Raw.initialize(cell@raw, v@move)
                     y@follow = 5
                     inspect(cell@ref)
@@ -1103,7 +1103,7 @@ public sealed partial class MirBorrowsTest
                     let w = y@follow@ref
                     var cell = Inq.init(q: null)
                     var v = Inq.init(q: null)
-                    v.q = w@raw@raw/u8
+                    unsafe => v.q = w@raw@raw/u8
                     unsafe => Raw.initialize(cell@raw, v@move)
                     y@follow = 5
                 func localCellCtorBad(y: uniq/i32)
@@ -1116,7 +1116,7 @@ public sealed partial class MirBorrowsTest
                     var x = Inq.init(q: null)
                     let r = x@uniq
                     var v = Inq.init(q: null)
-                    v.q = w@raw@raw/u8
+                    unsafe => v.q = w@raw@raw/u8
                     r@follow = v@move
                     y@follow = 5
                     usep(x.q)
@@ -1125,7 +1125,7 @@ public sealed partial class MirBorrowsTest
                     var x = Inq.init(q: null)
                     let r = x@uniq
                     var v = Inq.init(q: null)
-                    v.q = w@raw@raw/u8
+                    unsafe => v.q = w@raw@raw/u8
                     r@follow = v@move
                     usep(x.q)
                     y@follow = 5
@@ -1233,13 +1233,13 @@ public sealed partial class MirBorrowsTest
                     public init() => self.q = null
                 struct Box
                     public var q: raw/i32
-                    public init(q: raw/i32) => self.q = q
+                    public init(q: raw/i32) => unsafe => self.q = q
                 struct Writer
                     public var p: raw/(raw/u8)
                     public var q: raw/u8
                     public init(q: raw/u8)
                         self.p = null
-                        self.q = q
+                        unsafe => self.q = q
                     public func flush(self: uniq/Self)
                         unsafe => *self.p = self.q
                     drop
@@ -1249,7 +1249,7 @@ public sealed partial class MirBorrowsTest
                     public var q: raw/u8
                     public init(q: raw/u8)
                         self.p = null
-                        self.q = q
+                        unsafe => self.q = q
                     public func peek(self: ref/Self)
                         unsafe => *self.p = self.q
                 struct RW {origin a}
@@ -1297,10 +1297,11 @@ public sealed partial class MirBorrowsTest
                     let r = y@ref
                     let p = r@follow@raw
                     var s = Cell.init()
-                    let old = s.q@exchange(p)
-                    s.q = null
-                    y = 5
-                    usep(old)
+                    unsafe
+                        let old = s.q@exchange(p)
+                        s.q = null
+                        y = 5
+                        usep(old)
                 func exchangeRawBoxOk()
                     var y: i32 = 1
                     let r = y@ref
@@ -1396,7 +1397,7 @@ public sealed partial class MirBorrowsTest
                     let w = y@follow@ref
                     var slot: raw/u8 = null
                     var x = Writer.init(q: null)
-                    x.p = slot@raw
+                    unsafe => x.p = slot@raw
                     var h = (x@uniq, w@raw@raw/u8)
                     let rr = h@uniq
                     rr@follow.0@follow.flush()
@@ -1454,7 +1455,7 @@ public sealed partial class MirBorrowsTest
                     var y: i32 = 1
                     let v = y@ref
                     var x = RW.init(r: v)
-                    x.p = slot@raw
+                    unsafe => x.p = slot@raw
                     var h = (x@uniq, v)
                     h.0@follow.flush()
                     y = 5
@@ -1465,7 +1466,7 @@ public sealed partial class MirBorrowsTest
                     var y: i32 = 1
                     let v = y@ref
                     var x = RW.init(r: v)
-                    x.p = slot@raw
+                    unsafe => x.p = slot@raw
                     var h = (x@uniq, 0)
                     h.0@follow.flush()
                     y = 5
@@ -1476,7 +1477,7 @@ public sealed partial class MirBorrowsTest
                     var y: i32 = 1
                     let v = y@ref
                     var x = RW.init(r: v)
-                    x.p = slot@raw
+                    unsafe => x.p = slot@raw
                     var h = (x@uniq, v)
                     let rr = h@uniq
                     rr@follow.0@follow.flush()
@@ -1490,7 +1491,7 @@ public sealed partial class MirBorrowsTest
                     var q: i32 = 3
                     let u = q@ref
                     var x = RW.init(r: v)
-                    x.p = slot@raw
+                    unsafe => x.p = slot@raw
                     var x2 = RW.init(r: u)
                     var h = (x@uniq, v)
                     var h2 = (x2@uniq, u)
@@ -1508,7 +1509,7 @@ public sealed partial class MirBorrowsTest
                     var q: i32 = 3
                     let u = q@ref
                     var x = RW.init(r: v)
-                    x.p = slot@raw
+                    unsafe => x.p = slot@raw
                     var x2 = RW.init(r: u)
                     var h = (x@uniq, v)
                     var rr = h@uniq
@@ -2897,7 +2898,7 @@ public sealed partial class MirBorrowsTest
             let length: isize
 
             internal init(buffer: ref{source}/Buffer<T>)
-                self.data = buffer.data
+                unsafe => self.data = buffer.data
                 self.length = buffer.length
                 self.loan = Loan.init(buffer)
 
@@ -2961,7 +2962,7 @@ public sealed partial class MirBorrowsTest
                     r = s
                     s = t
                 let x = r@follow.0
-                b.plain = (fresh, 2)
+                unsafe => b.plain = (fresh, 2)
                 usep(x)
             """,
         ["cyp"] = """
@@ -3216,8 +3217,9 @@ public sealed partial class MirBorrowsTest
 
             func g()
                 var b = Bare.init()
-                for z in b.arr@uniq
-                    z@follow = null
+                unsafe
+                    for z in b.arr@uniq
+                        z@follow = null
                 let first = b.arr[0]
 
             public func main() => g()
@@ -3271,8 +3273,9 @@ public sealed partial class MirBorrowsTest
             func g()
                 var b = Bare.init()
                 let r = b@uniq
-                for z in r@follow.arr@uniq
-                    z@follow = null
+                unsafe
+                    for z in r@follow.arr@uniq
+                        z@follow = null
                 let first = b.arr[0]
 
             public func main() => g()
@@ -3806,7 +3809,7 @@ public sealed partial class MirBorrowsTest
                 public let data: raw/i32
                 public init(target: ref{o}/i32)
                     self.loan = Loan.init(target)
-                    self.data = target@follow@raw
+                    unsafe => self.data = target@follow@raw
             func peek()
                 var x: i32 = 1
                 let ring = Ring.init(target: x@ref)
@@ -3886,7 +3889,7 @@ public sealed partial class MirBorrowsTest
                 let p: raw/i32
                 public init(target: ref{a}/i32)
                     self.loan = Loan.init(target)
-                    self.p = target@follow@raw
+                    unsafe => self.p = target@follow@raw
                 public func get(self: ref/Self) -> ref{a}/i32
                     unsafe => return (*self.p)@ref
             func slotGet()

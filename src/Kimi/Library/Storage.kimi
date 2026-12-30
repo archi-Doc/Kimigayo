@@ -34,7 +34,7 @@ internal group Storage
         /// - safety: `storage` addresses them in what `source` covers, with read and write authority, and the function
         ///   that returns this remainder states `source` as the parent borrow it transfers (SPEC 5.2.1, 15.6.3).
         internal init(storage: raw/E, count: isize)
-            self.storage = storage
+            unsafe => self.storage = storage
             self.count = count
             self.loan = Loan<uniq{source}/E>.init()
 
@@ -93,7 +93,7 @@ internal group Storage
         ///   authority, and the function that returns this remainder states `source` as the parent borrow it was given
         ///   (SPEC 5.2.1, 15.6.3).
         internal init(storage: raw/u8, link: isize, count: isize)
-            self.storage = storage
+            unsafe => self.storage = storage
             self.link = link
             self.count = count
             self.loan = Loan<ref{source}/(K, V)>.init()
@@ -112,7 +112,7 @@ internal group Storage
         ///   authority, and the function that returns this remainder states `source` as the parent borrow it transfers
         ///   (SPEC 5.2.1, 15.6.3).
         internal init(storage: raw/u8, link: isize, count: isize)
-            self.storage = storage
+            unsafe => self.storage = storage
             self.link = link
             self.count = count
             self.loan = Loan<uniq{source}/(K, V)>.init()
@@ -450,7 +450,7 @@ internal group Storage
         internal var releaseKind: u8
 
         internal init(data: raw/u8, length: isize, releaseKind: u8)
-            self.data = data
+            unsafe => self.data = data
             self.length = length
             self.releaseKind = releaseKind
 

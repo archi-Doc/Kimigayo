@@ -738,7 +738,7 @@ public sealed partial class MirBorrowsTest
         ["uPtrFieldBodyOk"] = """
                 var other: raw/u8 = null
                 var w = PS.init()
-                w.p = other@raw@raw/u16
+                unsafe => w.p = other@raw@raw/u16
                 unsafe
                     let q = *(w@raw@raw/(raw/(raw/u8)))
                     *q = spare
@@ -954,7 +954,8 @@ public sealed partial class MirBorrowsTest
             """,
         ["absEnumUniqNoWriteOk"] = """
                 var other: raw/u8 = null
-                var e: PunE = .Ptr(other@raw)
+                var e: PunE = .Ptr(null)
+                unsafe => e = .Ptr(other@raw)
                 if flag
                     e = .Num(5)
                 let m = e@uniq
@@ -965,7 +966,8 @@ public sealed partial class MirBorrowsTest
             """,
         ["absEnumUniqBad"] = """
                 var other: raw/u8 = null
-                var e: PunE = .Ptr(other@raw)
+                var e: PunE = .Ptr(null)
+                unsafe => e = .Ptr(other@raw)
                 if flag
                     e = .Num(5)
                 let m = e@uniq

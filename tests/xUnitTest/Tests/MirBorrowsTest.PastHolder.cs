@@ -458,7 +458,7 @@ public sealed partial class MirBorrowsTest
                 internal let loan: Loan<uniq{source}/(raw/(raw/u8))>
                 internal let at: raw/(raw/(raw/u8))
                 internal init(target: uniq{source}/(raw/(raw/u8)))
-                    self.at = target@follow@raw
+                    unsafe => self.at = target@follow@raw
                     self.loan = Loan.init(target)
             func stashL(lens: uniq/Lens2, value: raw/u8) => ()
             func n13LensBad()
@@ -475,7 +475,7 @@ public sealed partial class MirBorrowsTest
                 internal let loan: Loan<uniq{source}/(raw/(raw/u8))>
                 internal let at: raw/(raw/(raw/u8))
                 internal init(target: uniq{source}/(raw/(raw/u8)))
-                    self.at = target@follow@raw
+                    unsafe => self.at = target@follow@raw
                     self.loan = Loan.init(target)
             func stashS(lens: ref/Lens2, value: raw/u8) => ()
             func n13LensSharedOk()

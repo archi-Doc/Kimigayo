@@ -10,7 +10,7 @@ namespace XunitTest;
 // SPEC 5.6: Kimi.Raw. allocate is safe and Aborts on a negative count or an unrepresentable size; a zero-byte request returns a
 // nonnull substitute that release ignores. release and initialize are unsafe; initialize moves its value in and destroys
 // nothing, and placed values leave the storage only through raw Place Take or relocation (SPEC 5.2).
-public class RawStorageTest
+public partial class RawStorageTest
 {
     // SPEC 5.6's Buffer and BufferView (S1 h30): a `{own}` Field written in an unsafe context in the constructor, with no claim, and
     // read through each borrow.
@@ -25,7 +25,7 @@ public class RawStorageTest
         "    drop\n        let data = self.data\n        while self.length > 0\n            self.length -= 1\n            unsafe => _ = data[self.length]@move\n" +
         "        unsafe => Raw.release(data)\n" +
         "public struct BufferView<T> {origin source}\n    let loan: Loan<ref{source}/Buffer<T>>\n    let data: raw/T\n    let length: isize\n" +
-        "    internal init(buffer: ref{source}/Buffer<T>)\n        self.data = buffer.data\n        self.length = buffer.length\n        self.loan = Loan.init(buffer)\n" +
+        "    internal init(buffer: ref{source}/Buffer<T>)\n        unsafe => self.data = buffer.data\n        self.length = buffer.length\n        self.loan = Loan.init(buffer)\n" +
         "    public func get(self: ref/Self, index: isize) -> ref{self.source}/T\n        require 0 <= index and index < self.length else => $abort(\"Index out of range\")\n" +
         "        unsafe => return self.data[index]@ref\n";
 
@@ -50,12 +50,12 @@ public class RawStorageTest
     // A view whose slot a shared Loan keeps (bu23 S1), and a remainder whose slot an exclusive Loan keeps (S2, S3); their raw Fields
     // state no Origin (S1-h44).
     private const string View = "struct View<T> {origin source}\n    internal let loan: Loan<ref{source}/T>\n    internal let at: raw/T\n" +
-        "    public init(target: ref{source}/T)\n        self.at = target@follow@raw\n        self.loan = Loan.init(target)\n";
+        "    public init(target: ref{source}/T)\n        unsafe => self.at = target@follow@raw\n        self.loan = Loan.init(target)\n";
 
     private const string Remainder = "struct R<E> {origin source}\n    internal let at: raw/E\n    internal let loan: Loan<uniq{source}/E>\n";
 
     // The remainder's initializer from one exclusive element, and a pair taken from it by two raw Place borrows, written through.
-    private const string PairInit = "    public init(target: uniq{source}/E)\n        self.at = target@follow@raw\n        self.loan = Loan.init(target)\n";
+    private const string PairInit = "    public init(target: uniq{source}/E)\n        unsafe => self.at = target@follow@raw\n        self.loan = Loan.init(target)\n";
 
     private const string PairUse = "    var state = source@move\n    unsafe\n        let lower = state.at[0]@uniq\n        let upper = state.at[1]@uniq\n" +
         "        return .Some((lower@move, upper@move))\npublic func main()\n    var xs: [2 of i32] = [1, 2]\n    match pair(R<i32>.init(xs[0]@uniq))\n" +
@@ -120,7 +120,7 @@ public class RawStorageTest
                 let data: raw/i32
                 let length: isize
                 public init(length: isize)
-                    self.data = Raw.allocate<i32>(length)
+                    unsafe => self.data = Raw.allocate<i32>(length)
                     self.length = length
                     var i: isize = 0
                     while i < length
@@ -159,7 +159,7 @@ public class RawStorageTest
                 var length: isize
                 let capacity: isize
                 public init(capacity: isize)
-                    self.data = Raw.allocate<T>(capacity)
+                    unsafe => self.data = Raw.allocate<T>(capacity)
                     self.length = 0
                     self.capacity = capacity
                 public func push(self: uniq/Self, value: T)
@@ -253,7 +253,7 @@ public class RawStorageTest
             "struct RawSink\n    Self is Sink\n    public func put(self: uniq/Self, value: i32)\n        let storage = Raw.allocate<i32>(1)\n" +
             "        unsafe\n            Raw.initialize(storage, value)\n            Raw.writeVolatile(storage, value)\n            Raw.release(storage)\n" +
             "contract Probe\n    func read(self: uniq/Self) -> u32\n        effect confined\n" +
-            "struct Register\n    Self is Probe\n    internal let p: raw/u32\n    public init(p: raw/u32) => self.p = p\n" +
+            "struct Register\n    Self is Probe\n    internal let p: raw/u32\n    public init(p: raw/u32) => unsafe => self.p = p\n" +
             "    public func read(self: uniq/Self) -> u32\n        unsafe => return Raw.readVolatile(self.p)\npublic func main() => ()\n";
         var c = MinimalEmissionTest.Analyze(Source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
@@ -314,7 +314,7 @@ public class RawStorageTest
     [Theory]
     [InlineData("data: raw{own}/u8 = Raw.allocate<u8>(1)", "UnsafeBlockRequired_Kd: var data: raw{own}/u8 = Raw.allocate<u8>(1)")]
     [InlineData("data: raw{own}/u8 = null", "")]
-    [InlineData("data: raw{own}/u8 = nope", "UnresolvedBinding_Kd: nope")]
+    [InlineData("data: raw{own}/u8 = nope", "UnsafeBlockRequired_Kd: var data: raw{own}/u8 = nope | UnresolvedBinding_Kd: nope")]
     public void AFieldInitializerOfAnOwningLayerNeedsAnUnsafeContext(string field, string records)
     {
         string[] expected = records.Length == 0 ? [] : records.Split(" | ");
@@ -364,9 +364,8 @@ public class RawStorageTest
     // element of the Case is none.
     [InlineData("()", "var c = Cell.Some(null)\n    match c@uniq\n        Cell.Some(let p) => p@follow = null\n        Cell.Two((let p), _) => p@follow = null\n        Cell.None => ()", "UnsafeBlockRequired_Kd: let p | UnsafeBlockRequired_Kd: let p")]
     [InlineData("()\nfunc f(c: uniq/Cell)\n    match c\n        Cell.Some(let p) => p@follow = null\n        Cell.Two(_, let n) => n@follow = 2\n        Cell.None => ()", "()", "UnsafeBlockRequired_Kd: let p")]
-    // Rule W (DECISIONS Q13, BU-79; PLAN G789): a failed part at a layer's position is no evidence of what the write puts there, so only
-    // its own record is reported. A write or Case construction resting on a failed part has no verdict, so whether it needs an unsafe
-    // context is unknown (RequiresUnsafe's null, as for any unresolved operation).
+    // A write or Case construction that is not resolved, resting on a failed part, has no verdict, so whether it needs an unsafe context is unknown
+    // (RequiresUnsafe's null, as for any unresolved operation).
     [InlineData("()", "b.data = nope", "UnresolvedBinding_Kd: nope")]
     [InlineData("()", "b.data = 5", "TypeMismatch_Kd: 5")]
     // Q13 rule W (DECISIONS R7-M190, U5): a resting update's computed value carries no Loan, so A5's limit at `var b` is not reached.
@@ -374,9 +373,10 @@ public class RawStorageTest
     [InlineData("()", "let c = Cell.Two(fresh, nope)", "UnresolvedBinding_Kd: nope")]
     [InlineData("()", "let c = Cell.Two(nope, 1)", "UnresolvedBinding_Kd: nope")]
     [InlineData("()", "let c = Cell.Some(nope)", "UnresolvedBinding_Kd: nope")]
-    // The same where the source has its Type and fails: a result with a failed arm, and a call whose Constraint is decided with its Origins.
-    [InlineData("()", "b.data = if true => fresh else => nope", "UnresolvedBinding_Kd: nope")]
-    [InlineData("()\nfunc owned<T>(p: T) -> raw/u8\n    T is Owned\n    return null\nfunc put(h: uniq/Block, p: ref/u8)\n    h@follow.data = owned(p)\n    let c = Cell.Some(owned(p))", "()", "UnprovenConstraint_Kd: owned(p) | UnprovenConstraint_Kd: owned(p)")]
+    // A resolved one needs it by the declared Type, whatever became of its source, whose record stands beside it (SPEC 23.1.2): a result with a
+    // failed arm, and a call whose Constraint is decided with its Origins.
+    [InlineData("()", "b.data = if true => fresh else => nope", "UnsafeBlockRequired_Kd: b.data = if true => fresh else => nope | UnresolvedBinding_Kd: nope")]
+    [InlineData("()\nfunc owned<T>(p: T) -> raw/u8\n    T is Owned\n    return null\nfunc put(h: uniq/Block, p: ref/u8)\n    h@follow.data = owned(p)\n    let c = Cell.Some(owned(p))", "()", "UnsafeBlockRequired_Kd: h@follow.data = owned(p) | UnprovenConstraint_Kd: owned(p) | UnsafeBlockRequired_Kd: Cell.Some(owned(p)) | UnprovenConstraint_Kd: owned(p)")]
     public void AnOwningLayerIsWrittenAndLentExclusivelyInAnUnsafeContextAlone(string construction, string use, string records)
         => Assert.Equal(records.Split(" | "), RawPointerSyntaxTest.Records(Block.Replace("{0}", construction, StringComparison.Ordinal).Replace("{1}", use, StringComparison.Ordinal)));
 
@@ -435,7 +435,7 @@ public class RawStorageTest
     [InlineData("RawOriginLegacyCaseTwo", "enum Cell\n    Two(raw{own}/u8, i32)\n    None\npublic func main()\n    let c = Cell.Two(null, 1)\n    let n: i32 = match c@ref\n        Cell.Two(_, let k) => k@follow\n        Cell.None => 0\n    require n == 1 else => $abort(\"two\")\n    Console.writeLine(\"CaseTwo\")", "CaseTwo\n")]
     [InlineData("RawOriginLegacyBuffer", Buffer + "public func main()\n    var b = Buffer<i32>.init(capacity: 4)\n    b.push(1)\n    b.push(2)\n    var sum: i32 = 0\n    for x in b.items()\n        sum += x\n    let v = b.view()\n    require sum + b.get(1)@follow + v.get(0)@follow == 6 else => $abort(\"sum\")\n    Console.writeLine(\"Buffer\")", "Buffer\n")]
     [InlineData("RawOriginLegacyBufferPoke", Buffer + "func total(b: ref/Buffer<i32>) -> i32\n    var sum: i32 = 0\n    for x in b.items()\n        sum += x\n    return sum\nfunc poke(y: uniq/i32)\n    let p = y@follow@raw\n    unsafe => *p = 7\npublic func main()\n    var b = Buffer<i32>.init(capacity: 4)\n    b.push(1)\n    b.push(2)\n    var n: i32 = 1\n    poke(n@uniq)\n    require total(b@ref) + b.get(1)@follow + n == 12 else => $abort(\"poke\")\n    Console.writeLine(\"BufferPoke\")", "BufferPoke\n")]
-    [InlineData("RawRefView", "struct Node\n    public let value: i32\n    public let next: raw/Node\n    public init(value: i32, next: raw/Node)\n        self.value = value\n        self.next = next\nstruct Walk {origin s}\n    let at: Raw.Ref<Node>{s}\n    public init(first: ref{s}/Node) => unsafe => self.at = Raw.lend(first@follow@raw)\n    public func sum(self: ref/Self) -> i32\n        var all = 0\n        var p = self.at.pointer\n        while p != null\n            unsafe\n                all += (*p).value\n                p = (*p).next\n        return all\npublic func main()\n    let last = Node.init(3, null)\n    let first = Node.init(4, last@raw)\n    require Walk.init(first@ref).sum() == 7 else => $abort(\"view\")\n    unsafe\n        let none: Raw.Ref<i32> = Raw.lend(null@raw/i32)\n        require none.pointer == null else => $abort(\"null\")\n    Console.writeLine(\"RefView\")", "RefView\n")]
+    [InlineData("RawRefView", "struct Node\n    public let value: i32\n    public let next: raw/Node\n    public init(value: i32, next: raw/Node)\n        self.value = value\n        unsafe => self.next = next\nstruct Walk {origin s}\n    let at: Raw.Ref<Node>{s}\n    public init(first: ref{s}/Node) => unsafe => self.at = Raw.lend(first@follow@raw)\n    public func sum(self: ref/Self) -> i32\n        var all = 0\n        var p = self.at.pointer\n        while p != null\n            unsafe\n                all += (*p).value\n                p = (*p).next\n        return all\npublic func main()\n    let last = Node.init(3, null)\n    let first = Node.init(4, last@raw)\n    require Walk.init(first@ref).sum() == 7 else => $abort(\"view\")\n    unsafe\n        let none: Raw.Ref<i32> = Raw.lend(null@raw/i32)\n        require none.pointer == null else => $abort(\"null\")\n    Console.writeLine(\"RefView\")", "RefView\n")]
     [InlineData("RawOriginLegacyBufferBorrow", Buffer + "func f(b: ref/Buffer<i32>) -> ref{b}/i32\n    unsafe => return b.data[0]@ref\nfunc g(b: ref/Buffer<i32>) -> Slice<i32>{b}\n    unsafe => return Raw.slice(b.data, b.length)\npublic func main()\n    var b = Buffer<i32>.init(capacity: 2)\n    b.push(4)\n    require f(b@ref)@follow == 4 and g(b@ref)[0] == 4 else => $abort(\"borrow\")\n    Console.writeLine(\"BufferBorrow\")", "BufferBorrow\n")]
     [InlineData("RawOriginLegacyPointerEquality", "func f(a: ref/i32, b: ref/i32, p: raw/i32, q: raw/i32) -> bool => p == q\npublic func main()\n    let x: i32 = 1\n    let y: i32 = 2\n    let rx = x@ref\n    let ry = y@ref\n    require not f(rx, ry, rx@follow@raw, ry@follow@raw) and f(rx, rx, rx@follow@raw, rx@follow@raw) else => $abort(\"equality\")\n    Console.writeLine(\"PointerEquality\")", "PointerEquality\n")]
     [InlineData("RawOriginLegacyBlockRead", Block + "func use(fresh: raw/u8)\n    var b = Block.init()\n    let p: raw/u8 = b.data\npublic func main()\n    use(null)\n    Console.writeLine(\"BlockRead\")", "BlockRead\n")]

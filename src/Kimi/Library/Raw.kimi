@@ -77,4 +77,4 @@ public group Raw
 
         internal init(storage: raw/T)
             self.loan = Loan<ref{source}/T>.init()
-            self.address = storage@raw/()
+            unsafe => self.address = storage@raw/()

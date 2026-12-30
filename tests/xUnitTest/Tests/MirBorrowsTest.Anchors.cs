@@ -18,11 +18,11 @@ public sealed partial class MirBorrowsTest
             public var p: raw/Cel
             public var view: ref{a}/Cel
             public init(p: raw/Cel, r: ref{a}/Cel)
-                self.p = p
+                unsafe => self.p = p
                 self.view = r
         struct Pinned
             public var p: raw/Cel
-            public init(p: raw/Cel) => self.p = p
+            public init(p: raw/Cel) => unsafe => self.p = p
             drop => ()
         struct OwnCel {origin a}
             public var cel: Cel
@@ -42,14 +42,14 @@ public sealed partial class MirBorrowsTest
             public var p: raw/Cel
             public var view: ref{a}/Cel
             public init(p: raw/Cel, r: ref{a}/Cel)
-                self.p = p
+                unsafe => self.p = p
                 self.view = r
                 unsafe => self.view = (*self.p)@ref
         struct PinUniq {origin a}
             public var p: raw/Cel
             public var w: uniq{a}/Cel
             public init(p: raw/Cel, w: uniq{a}/Cel)
-                self.p = p
+                unsafe => self.p = p
                 self.w = w
                 unsafe => self.w = (*self.p)@uniq
         struct Lent {origin a}
@@ -77,7 +77,7 @@ public sealed partial class MirBorrowsTest
                 seeCel(m.view)
             func ownMoved(r0: ref/Cel)
                 var h = OwnCel.init(r0)
-                h.p = h.cel@raw
+                unsafe => h.p = h.cel@raw
                 unsafe => h.view = (*h.p)@ref
                 let m = h@move
                 seeCel(m.view)
@@ -149,7 +149,7 @@ public sealed partial class MirBorrowsTest
                     seeCel(m.view)
                 func derivedWrite(r0: ref/Cel)
                     var h = OwnCel.init(r0)
-                    h.p = h.cel@raw
+                    unsafe => h.p = h.cel@raw
                     unsafe
                         let v = (*h.p)@uniq
                         let w = v@follow@ref
@@ -171,7 +171,7 @@ public sealed partial class MirBorrowsTest
                         setI(e)
                 func anchoredPayload()
                     var h = ObjPin.init(Cel.init()@obj)
-                    h.p = h.o@follow@raw
+                    unsafe => h.p = h.o@follow@raw
                     unsafe
                         let v = (*h.p)@ref
                         let m = h@move

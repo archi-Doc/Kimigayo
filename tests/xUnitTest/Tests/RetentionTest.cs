@@ -222,19 +222,19 @@ public sealed partial class RetentionTest
 
     // A struct with an unstated raw Field beside a Loan-carrying one (the design review's S2 and R-B2 probes).
     private const string Hid = "struct Hid {origin a}\n    public var r: ref{a}/i32\n    public var p: raw/ref{a}/i32\n" +
-        "    public init(r: ref{a}/i32, p: raw/ref{a}/i32)\n        self.r = r\n        self.p = p\n";
+        "    public init(r: ref{a}/i32, p: raw/ref{a}/i32)\n        self.r = r\n        unsafe => self.p = p\n";
 
     // A struct with an unstated raw Field, which a Field holds through an rc or arc handle (the G160-2c review's R2).
-    private const string Shared = "struct Bx\n    public var v: raw/i32\n    public init(v: raw/i32) => self.v = v\n";
+    private const string Shared = "struct Bx\n    public var v: raw/i32\n    public init(v: raw/i32) => unsafe => self.v = v\n";
 
     // A derived struct whose base stores a Type argument at a Field (P13's U0 review: a supplied raw layer in a base).
     private const string Derived = "open struct BaseW<P>\n    public var v: P\nstruct Der<P> : BaseW<P>\n    public var n: i32\n";
 
     // A struct whose Field states no Origin for a raw-of-raw pointer (the N2 review's getSR).
-    private const string Pp = "struct Pp\n    public var p: raw/(raw/u8)\n    public init(p: raw/(raw/u8)) => self.p = p\n";
+    private const string Pp = "struct Pp\n    public var p: raw/(raw/u8)\n    public init(p: raw/(raw/u8)) => unsafe => self.p = p\n";
 
     // A struct holding a raw Field by value (D-933's C1 twins: held through an rc, an arc or a Field, `let n` a null pointer).
-    private const string Iq = "struct Iq\n    public var q: raw/u8\n    public init(q: raw/u8) => self.q = q\nlet n: raw/u8 = null\n";
+    private const string Iq = "struct Iq\n    public var q: raw/u8\n    public init(q: raw/u8) => unsafe => self.q = q\nlet n: raw/u8 = null\n";
 
     // A user stack of raw items, a user Iterator over them and a LendingIterator-only twin (the N2 designs' userPop, userIter and userLend).
     private const string RawStack = "struct RawStack\n    var items: Array<raw/u8>\n    public init(items: Array<raw/u8>) => self.items = items@move\n" +
@@ -270,7 +270,7 @@ public sealed partial class RetentionTest
 
     // A user Type whose `drop` writes through a raw layer it holds (the C3 designs' clearDrop2 forms).
     private const string Writer = "struct Writer\n    public var p: raw/(raw/u8)\n    public var q: raw/u8\n    public init(q: raw/u8)\n" +
-        "        self.p = null\n        self.q = q\n    drop\n        unsafe => *self.p = self.q\n";
+        "        self.p = null\n        unsafe => self.q = q\n    drop\n        unsafe => *self.p = self.q\n";
 
     // Writer's and Holder's `drop` as a method twin over `self: uniq/Self` with the same body (PLAN G264's design probe d5).
     private const string Flush = "    public func flush(self: uniq/Self)\n        unsafe => *self.p = self.q\n";
@@ -281,7 +281,7 @@ public sealed partial class RetentionTest
 
     // A generic layer whose `drop` writes through its unstated raw Fields, with its method twin.
     private const string Holder = "struct Holder<T>\n    public var item: T\n    public var p: raw/(raw/u8)\n    public var q: raw/u8\n" +
-        "    public init(item: T, q: raw/u8)\n        self.item = item@move\n        self.p = null\n        self.q = q\n    drop\n        unsafe => *self.p = self.q\n" + Flush;
+        "    public init(item: T, q: raw/u8)\n        self.item = item@move\n        self.p = null\n        unsafe => self.q = q\n    drop\n        unsafe => *self.p = self.q\n" + Flush;
 
     // Callable-bounded values of the erased call `(uniq/P) -> ()`, each called on its part: an open struct, an object handle of it, an
     // abstract part, a Function value (the G264 design's probe d9) and an open struct with no Field (PLAN G1575's NBase).
@@ -2709,15 +2709,15 @@ public sealed partial class RetentionTest
     // or a generic container's), a Function value the callee's declaration hands its body (row 8), nor a requirement of the callee's
     // premise (row 9, `T is SetQ`). Before B1a each row kept an untie, and rows 3 to 6, 8 and 9 rule A's rows past the holder.
     [Theory]
-    [InlineData(Box + "struct Pl\n    public var p: raw/(raw/u8)\n    public init() => self.p = null\nfunc f<T>(x: B<T>, q: raw/u8) => ()\nfunc g(q: raw/u8)\n    var slot: raw/u8 = null\n    var x = Pl.init()\n    x.p = slot@raw\n    f(B.init(item: x@move), q)\n", "")]
-    [InlineData(Box + "struct Hd\n    public var r: raw/u8\n    public init() => self.r = null\nstruct P8\n    public var p: raw/Hd\n    public init() => self.p = null\nfunc f<T>(x: B<T>, q: raw/u8) => ()\nfunc g(q: raw/u8)\n    var h = Hd.init()\n    var x = P8.init()\n    x.p = h@raw\n    f(B.init(item: x@move), q)\n", "")]
-    [InlineData(Box + "struct Pl3\n    public var p: raw/(raw/(raw/u8))\n    public init() => self.p = null\nfunc f<T>(x: B<T>, q: raw/u8) => ()\nfunc g(q: raw/u8)\n    var slot2: raw/(raw/u8) = null\n    var x = Pl3.init()\n    x.p = slot2@raw\n    f(B.init(item: x@move), q)\n", "")]
-    [InlineData("struct Hd\n    public var r: raw/u8\n    public init() => self.r = null\nstruct P8\n    public var p: raw/Hd\n    public init() => self.p = null\nfunc f(x: P8, q: raw/u8) => ()\nfunc g(q: raw/u8)\n    var h = Hd.init()\n    var x = P8.init()\n    x.p = h@raw\n    f(x@move, q)\n", "")]
-    [InlineData(Box + "struct Pl\n    public var p: raw/(raw/u8)\n    public init() => self.p = null\nstruct Outer\n    public var w: Pl\n    public var q: raw/u8\n    public init(w: Pl)\n        self.w = w@move\n        self.q = null\n    drop\n        unsafe => *((*self.w.p)@raw/(raw/u8)) = self.q\nfunc f<T>(x: B<T>, q: raw/u8) => ()\nfunc g(q: raw/u8)\n    var slot: raw/u8 = null\n    var pl = Pl.init()\n    pl.p = slot@raw\n    f(B.init(item: Outer.init(w: pl@move)), q)\n", "")]
-    [InlineData(Box + "struct Wr\n    public var p: raw/(raw/u8)\n    public var q: raw/u8\n    public init()\n        self.p = null\n        self.q = null\n    drop\n        unsafe => *((*self.p)@raw/(raw/u8)) = self.q\nfunc f<T>(x: B<T>, q: raw/u8) => ()\nfunc g(q: raw/u8)\n    var slot: raw/u8 = null\n    var x = Wr.init()\n    x.p = slot@raw\n    f(B.init(item: x@move), q)\n", "")]
-    [InlineData("struct Pl\n    public var p: raw/(raw/u8)\n    public init() => self.p = null\nstruct BD<T>\n    public var item: T\n    public init(item: T) => self.item = item@move\n    drop => ()\nfunc f<T>(x: BD<T>, q: raw/u8) => ()\nfunc g(q: raw/u8)\n    var slot: raw/u8 = null\n    var x = Pl.init()\n    x.p = slot@raw\n    f(BD.init(item: x@move), q)\n", "")]
-    [InlineData(Box + "struct Pl\n    public var p: raw/(raw/u8)\n    public init() => self.p = null\nfunc put(x: Pl, q: raw/u8)\n    unsafe => *((*x.p)@raw/(raw/u8)) = q\nfunc f<T, E>(x: B<T>, q: E, set: (T, E) -> ()) => ()\nfunc g(q: raw/u8)\n    var slot: raw/u8 = null\n    var pl = Pl.init()\n    pl.p = slot@raw\n    f(B.init(item: pl@move), q, put)\n", "")]
-    [InlineData(Box + "contract SetQ\n    func setQ(self: uniq/Self, q: raw/u8)\nstruct PlR\n    Self is SetQ\n    public var p: raw/(raw/u8)\n    public init() => self.p = null\n    public func setQ(self: uniq/Self, q: raw/u8)\n        unsafe => *((*self.p)@raw/(raw/u8)) = q\nfunc f<T>(x: B<T>, q: raw/u8) -> ()\n    T is SetQ\n    return\nfunc g(q: raw/u8)\n    var slot: raw/u8 = null\n    var x = PlR.init()\n    x.p = slot@raw\n    f(B.init(item: x@move), q)\n", "")]
+    [InlineData(Box + "struct Pl\n    public var p: raw/(raw/u8)\n    public init() => self.p = null\nfunc f<T>(x: B<T>, q: raw/u8) => ()\nfunc g(q: raw/u8)\n    var slot: raw/u8 = null\n    var x = Pl.init()\n    unsafe => x.p = slot@raw\n    f(B.init(item: x@move), q)\n", "")]
+    [InlineData(Box + "struct Hd\n    public var r: raw/u8\n    public init() => self.r = null\nstruct P8\n    public var p: raw/Hd\n    public init() => self.p = null\nfunc f<T>(x: B<T>, q: raw/u8) => ()\nfunc g(q: raw/u8)\n    var h = Hd.init()\n    var x = P8.init()\n    unsafe => x.p = h@raw\n    f(B.init(item: x@move), q)\n", "")]
+    [InlineData(Box + "struct Pl3\n    public var p: raw/(raw/(raw/u8))\n    public init() => self.p = null\nfunc f<T>(x: B<T>, q: raw/u8) => ()\nfunc g(q: raw/u8)\n    var slot2: raw/(raw/u8) = null\n    var x = Pl3.init()\n    unsafe => x.p = slot2@raw\n    f(B.init(item: x@move), q)\n", "")]
+    [InlineData("struct Hd\n    public var r: raw/u8\n    public init() => self.r = null\nstruct P8\n    public var p: raw/Hd\n    public init() => self.p = null\nfunc f(x: P8, q: raw/u8) => ()\nfunc g(q: raw/u8)\n    var h = Hd.init()\n    var x = P8.init()\n    unsafe => x.p = h@raw\n    f(x@move, q)\n", "")]
+    [InlineData(Box + "struct Pl\n    public var p: raw/(raw/u8)\n    public init() => self.p = null\nstruct Outer\n    public var w: Pl\n    public var q: raw/u8\n    public init(w: Pl)\n        self.w = w@move\n        self.q = null\n    drop\n        unsafe => *((*self.w.p)@raw/(raw/u8)) = self.q\nfunc f<T>(x: B<T>, q: raw/u8) => ()\nfunc g(q: raw/u8)\n    var slot: raw/u8 = null\n    var pl = Pl.init()\n    unsafe => pl.p = slot@raw\n    f(B.init(item: Outer.init(w: pl@move)), q)\n", "")]
+    [InlineData(Box + "struct Wr\n    public var p: raw/(raw/u8)\n    public var q: raw/u8\n    public init()\n        self.p = null\n        self.q = null\n    drop\n        unsafe => *((*self.p)@raw/(raw/u8)) = self.q\nfunc f<T>(x: B<T>, q: raw/u8) => ()\nfunc g(q: raw/u8)\n    var slot: raw/u8 = null\n    var x = Wr.init()\n    unsafe => x.p = slot@raw\n    f(B.init(item: x@move), q)\n", "")]
+    [InlineData("struct Pl\n    public var p: raw/(raw/u8)\n    public init() => self.p = null\nstruct BD<T>\n    public var item: T\n    public init(item: T) => self.item = item@move\n    drop => ()\nfunc f<T>(x: BD<T>, q: raw/u8) => ()\nfunc g(q: raw/u8)\n    var slot: raw/u8 = null\n    var x = Pl.init()\n    unsafe => x.p = slot@raw\n    f(BD.init(item: x@move), q)\n", "")]
+    [InlineData(Box + "struct Pl\n    public var p: raw/(raw/u8)\n    public init() => self.p = null\nfunc put(x: Pl, q: raw/u8)\n    unsafe => *((*x.p)@raw/(raw/u8)) = q\nfunc f<T, E>(x: B<T>, q: E, set: (T, E) -> ()) => ()\nfunc g(q: raw/u8)\n    var slot: raw/u8 = null\n    var pl = Pl.init()\n    unsafe => pl.p = slot@raw\n    f(B.init(item: pl@move), q, put)\n", "")]
+    [InlineData(Box + "contract SetQ\n    func setQ(self: uniq/Self, q: raw/u8)\nstruct PlR\n    Self is SetQ\n    public var p: raw/(raw/u8)\n    public init() => self.p = null\n    public func setQ(self: uniq/Self, q: raw/u8)\n        unsafe => *((*self.p)@raw/(raw/u8)) = q\nfunc f<T>(x: B<T>, q: raw/u8) -> ()\n    T is SetQ\n    return\nfunc g(q: raw/u8)\n    var slot: raw/u8 = null\n    var x = PlR.init()\n    unsafe => x.p = slot@raw\n    f(B.init(item: x@move), q)\n", "")]
     public void NoCodeRetainsPastAHiddenRawLayer(string source, string expected)
         => Assert.Equal([expected], Calls(Bind(source), "f"));
 
@@ -2987,7 +2987,7 @@ public sealed partial class RetentionTest
     [Theory]
     [InlineData("func f(p: raw/ref{origin a}/i32) -> ref{a}/i32\n    unsafe => return *p", "untied read-only")] // Safe-layer untie (BU-278), kept by h4.
     [InlineData(
-        "struct Node\n    public var next: raw/Node\n    public init(next: raw/Node) => self.next = next\nfunc f(head: raw/Node, n: raw/Node) => ()",
+        "struct Node\n    public var next: raw/Node\n    public init(next: raw/Node) => unsafe => self.next = next\nfunc f(head: raw/Node, n: raw/Node) => ()",
         "")]
     [InlineData("func f<T>(dst: uniq/Array<T>, p: raw/i32) => ()", "store 0: own {0 Content}, reached {}")]
     public void ARawArgumentIsNoBorrow(string function, string expected)
@@ -3272,7 +3272,7 @@ public sealed partial class RetentionTest
     public void AStoredUnstatedRawLayerUntiesNothing()
     {
         var c = Bind(Hid + "func make(r: ref{origin a}/i32) -> Hid{a}\n    let cell: raw/ref{a}/i32 = Raw.allocate(1)\n    return Hid.init(r: r, p: cell)\n" +
-            "func fill(h: uniq{origin a}/Hid)\n    h.p = Raw.allocate(1)\nfunc look(h: ref{origin a}/Hid) => ()\n" +
+            "func fill(h: uniq{origin a}/Hid)\n    unsafe => h.p = Raw.allocate(1)\nfunc look(h: ref{origin a}/Hid) => ()\n" +
             "func hidden()\n    var y: i32 = 1\n    var v: i32 = 2\n    var h = make(v@ref)\n    fill(h@uniq)\n    unsafe => Raw.initialize(h.p, y@ref)\n" +
             "enum E\n    One(raw/u8)\n    Two(i32)\nfunc one() -> E => .Two(1)\n");
         Assert.Equal("result {0 Value}", Declared(c, "make"));
@@ -3316,7 +3316,7 @@ public sealed partial class RetentionTest
     [InlineData("struct S {origin a}\n    public var r: uniq{a}/(raw/i32)\nfunc f(s: uniq/S, p: raw/i32)\n    s.r@follow = p", "store 0: own {0 Content, 1 Value}, reached {1 Value}")]
     [InlineData("struct R\n    public var q: raw/(raw/i32)\nfunc f(r: uniq/R, p: raw/i32)\n    unsafe => Raw.initialize(r.q, p)", "store 0: own {1 Value}, reached {}")]
     [InlineData(
-        "struct R\n    public var q: raw/(raw/i32)\n    public init(q: raw/(raw/i32)) => self.q = q\nfunc f(p: raw/i32) -> R\n    let cell: raw/(raw/i32) = Raw.allocate(1)\n    return R.init(q: cell)",
+        "struct R\n    public var q: raw/(raw/i32)\n    public init(q: raw/(raw/i32)) => unsafe => self.q = q\nfunc f(p: raw/i32) -> R\n    let cell: raw/(raw/i32) = Raw.allocate(1)\n    return R.init(q: cell)",
         "result {0 Value}")]
     [InlineData("struct Sh {origin a}\n    public var r: ref{a}/(raw/i32)\nfunc f(s: uniq/Sh, p: raw/i32) => ()", "store 0: own {0 Content, 1 Value}, reached {}")]
     [InlineData(Shared + "struct S\n    public var x: rc/Bx\nfunc f(s: uniq/S, p: raw/i32)\n    s.x = Bx.init(v: p)@rc", "store 0: own {1 Value}, reached {}")]
@@ -4112,7 +4112,7 @@ public sealed partial class RetentionTest
             "func keep(slot: uniq/Ph<ref{origin a}/i32>, value: ref{a}/i32) => ()\n" +
             "func keepH(slot: uniq/Hd<ref{origin a}/i32>, value: ref{a}/i32) => slot.item = value\n" +
             "func put(dst: uniq/Text.HeapBuffer, p: raw/u8) => ()\n" +
-            "struct Slot\n    var data: raw/u8\n    public init() => self.data = null\n    public func put(self: uniq/Self, p: raw/u8) => self.data = p\n";
+            "struct Slot\n    var data: raw/u8\n    public init() => self.data = null\n    public func put(self: uniq/Self, p: raw/u8) => unsafe => self.data = p\n";
         return MirBorrowsTest.Records(shapes + form + "public func main() => ()\n");
     }
 

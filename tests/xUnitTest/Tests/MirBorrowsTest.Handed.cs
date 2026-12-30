@@ -2463,7 +2463,7 @@ public sealed partial class MirBorrowsTest
 
     // The lent-place family's declarations: Hr's borrow forms no ref/i32 in a body; At lends *s as a ref/G place (Ao in an Option, Ou through
     // an output), Mk as what a P hides, through which Pu writes.
-    private const string Lenders = "struct Hr\n    internal var q: raw/i32\n    public init(q: raw/i32) => self.q = q\n" +
+    private const string Lenders = "struct Hr\n    internal var q: raw/i32\n    public init(q: raw/i32) => unsafe => self.q = q\n" +
         "contract At<G>\n    G is Owned\n    func at(self: ref/Self, s: uniq{origin q}/ref{origin a}/i32) -> uniq{q}/ref{a}/G\n" +
         "contract Id<G>\n    G is Owned\n    func id(self: ref/Self, s: uniq{origin q}/ref{origin a}/G) -> uniq{q}/ref{a}/G\n" +
         "contract Ao<G>\n    G is Owned\n    func at(self: ref/Self, s: uniq{origin q}/ref{origin a}/i32) -> Option<uniq{q}/ref{a}/G>\n" +

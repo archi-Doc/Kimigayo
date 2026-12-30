@@ -165,7 +165,7 @@ public sealed partial class MirBorrowsTest
         ["pPlainViewBad"] = """
             struct Plain
                 public var p: raw/u8
-                public init(p: raw/u8) => self.p = p
+                public init(p: raw/u8) => unsafe => self.p = p
             struct Wrap<T>
                 public var value: T
             func viaRawPlain(slot: raw/Plain, value: raw/u8) => ()
@@ -183,7 +183,7 @@ public sealed partial class MirBorrowsTest
             #Layout("C")
             struct PlainC
                 public var p: raw/u8
-                public init(p: raw/u8) => self.p = p
+                public init(p: raw/u8) => unsafe => self.p = p
             func viaFirst(slot: raw/PlainC, value: raw/u8) => ()
             func pPlainFirstBad()
                 var kk: u8 = 1
@@ -341,7 +341,7 @@ public sealed partial class MirBorrowsTest
         ["pWrapViewOk"] = """
             struct Plain
                 public var p: raw/u8
-                public init(p: raw/u8) => self.p = p
+                public init(p: raw/u8) => unsafe => self.p = p
             struct Wrap<T>
                 public var value: T
             func viaRawWrap(slot: raw/Wrap<raw/u8>, value: raw/u8) => ()
@@ -535,7 +535,7 @@ public sealed partial class MirBorrowsTest
                 var other: raw/u8 = null
                 var q: raw/(raw/u8) = other@raw
                 var pq = PQ.init()
-                pq.p = q@raw
+                unsafe => pq.p = q@raw
                 let bytes = conv2(pq@move)
                 unsafe => *bytes = s()@usize
                 keep(q, spare)
@@ -556,7 +556,7 @@ public sealed partial class MirBorrowsTest
         ["pWrapViewBad"] = """
             struct Plain
                 public var p: raw/u8
-                public init(p: raw/u8) => self.p = p
+                public init(p: raw/u8) => unsafe => self.p = p
             struct Wrap<T>
                 public var value: T
             func viaRawWrap(slot: raw/Wrap<raw/u8>, value: raw/u8) => ()
@@ -573,7 +573,7 @@ public sealed partial class MirBorrowsTest
         ["pPlainViewDeclBad"] = """
             struct Plain
                 public var p: raw/u8
-                public init(p: raw/u8) => self.p = p
+                public init(p: raw/u8) => unsafe => self.p = p
             struct Wrap<T>
                 public var value: T
             func viaRawPlain(slot: raw/Plain, value: raw/u8) => ()
@@ -590,7 +590,7 @@ public sealed partial class MirBorrowsTest
         ["pPlainDeclBad"] = """
             struct Plain
                 public var p: raw/u8
-                public init(p: raw/u8) => self.p = p
+                public init(p: raw/u8) => unsafe => self.p = p
             struct Wrap<T>
                 public var value: T
             func viaPlain(w: uniq/Plain, value: raw/u8) => ()
@@ -607,7 +607,7 @@ public sealed partial class MirBorrowsTest
         ["pPlainDeclOk"] = """
             struct Plain
                 public var p: raw/u8
-                public init(p: raw/u8) => self.p = p
+                public init(p: raw/u8) => unsafe => self.p = p
             struct Wrap<T>
                 public var value: T
             func viaPlain(w: uniq/Plain, value: raw/u8) => ()
@@ -651,7 +651,7 @@ public sealed partial class MirBorrowsTest
             #Layout("C")
             struct PlainC
                 public var p: raw/u8
-                public init(p: raw/u8) => self.p = p
+                public init(p: raw/u8) => unsafe => self.p = p
             func viaPast(slot: raw/(raw/PlainC), value: raw/u8) => ()
             func pPlainPastBad()
                 var kk: u8 = 1

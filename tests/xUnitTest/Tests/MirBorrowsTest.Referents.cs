@@ -18,7 +18,7 @@ public sealed partial class MirBorrowsTest
             public var q: raw/u8
             public init(q: raw/u8)
                 self.p = null
-                self.q = q
+                unsafe => self.q = q
             drop
                 unsafe => *self.p = self.q
         func consume<T>(x: T) => ()
@@ -32,8 +32,8 @@ public sealed partial class MirBorrowsTest
             public var next: raw/Node
             public var data: raw/u8
             public init(next: raw/Node, data: raw/u8)
-                self.next = next
-                self.data = data
+                unsafe => self.next = next
+                unsafe => self.data = data
         struct Wrap
             public var w: Writer
             public init(w: Writer) => self.w = w@move
@@ -44,7 +44,7 @@ public sealed partial class MirBorrowsTest
             public var q: raw/u8
             public init(q: raw/u8)
                 self.p = null
-                self.q = q
+                unsafe => self.q = q
         struct WLeaf : WBase
             public init(q: raw/u8) : base(q: q) => ()
             drop
@@ -76,7 +76,7 @@ public sealed partial class MirBorrowsTest
                     var y: i32 = 1
                     var w: ref/i32 = y@ref
                     var n = Node.init(next: null, data: null)
-                    n.data = w@raw@raw/u8
+                    unsafe => n.data = w@raw@raw/u8
                     let a = [n@raw]
                     inspect(a)
                     y = 5
@@ -84,7 +84,7 @@ public sealed partial class MirBorrowsTest
                     var y: i32 = 1
                     var w: ref/i32 = y@ref
                     var n = Node.init(next: null, data: null)
-                    n.data = w@raw@raw/u8
+                    unsafe => n.data = w@raw@raw/u8
                     let a = [n@raw]
                     y = 5
                     inspect(a)
@@ -92,7 +92,7 @@ public sealed partial class MirBorrowsTest
                     var y: i32 = 1
                     var w: ref/i32 = y@ref
                     var n = Node.init(next: null, data: null)
-                    n.data = w@raw@raw/u8
+                    unsafe => n.data = w@raw@raw/u8
                     var m = Node.init(next: null, data: null)
                     var a: Array<raw/Node> = []
                     a.append(m@raw)
@@ -103,7 +103,7 @@ public sealed partial class MirBorrowsTest
                     var y: i32 = 1
                     var w: ref/i32 = y@ref
                     var n = Node.init(next: null, data: null)
-                    n.data = w@raw@raw/u8
+                    unsafe => n.data = w@raw@raw/u8
                     var m = Node.init(next: null, data: null)
                     var a: Array<raw/Node> = []
                     a.append(m@raw)
@@ -150,7 +150,7 @@ public sealed partial class MirBorrowsTest
                     var y: i32 = 1
                     var w: ref/i32 = y@ref
                     var n = Node.init(next: null, data: null)
-                    n.data = w@raw@raw/u8
+                    unsafe => n.data = w@raw@raw/u8
                     var m = Node.init(next: null, data: null)
                     var a: Array<raw/Node> = []
                     a.append(m@raw)
@@ -162,9 +162,9 @@ public sealed partial class MirBorrowsTest
                     var y: i32 = 1
                     var w: ref/i32 = y@ref
                     var n = Node.init(next: null, data: null)
-                    n.data = w@raw@raw/u8
+                    unsafe => n.data = w@raw@raw/u8
                     var m = Node.init(next: null, data: null)
-                    m.next = n@raw
+                    unsafe => m.next = n@raw
                     var a: Array<raw/Node> = []
                     a.append(m@raw)
                     inspect(a)
@@ -222,7 +222,7 @@ public sealed partial class MirBorrowsTest
                     var y: i32 = 1
                     var w: ref/i32 = y@ref
                     var n = Node.init(next: null, data: null)
-                    n.data = w@raw@raw/u8
+                    unsafe => n.data = w@raw@raw/u8
                     var m = Node.init(next: null, data: null)
                     var a: Array<raw/Node> = []
                     a.append(m@raw)
@@ -235,7 +235,7 @@ public sealed partial class MirBorrowsTest
                     var y: i32 = 1
                     var w: ref/i32 = y@ref
                     var n = Node.init(next: null, data: null)
-                    n.data = w@raw@raw/u8
+                    unsafe => n.data = w@raw@raw/u8
                     var m = Node.init(next: null, data: null)
                     var a: Array<raw/Node> = []
                     a.append(m@raw)
@@ -247,7 +247,7 @@ public sealed partial class MirBorrowsTest
                     var y: i32 = 1
                     var w: ref/i32 = y@ref
                     var n = Node.init(next: null, data: null)
-                    n.data = w@raw@raw/u8
+                    unsafe => n.data = w@raw@raw/u8
                     var m = Node.init(next: null, data: null)
                     var d: Dictionary<i32, raw/Node> = [:]
                     let r1 = d.insertOrReplace(1, m@raw)
@@ -258,7 +258,7 @@ public sealed partial class MirBorrowsTest
                     var y: i32 = 1
                     var w: ref/i32 = y@ref
                     var n = Node.init(next: null, data: null)
-                    n.data = w@raw@raw/u8
+                    unsafe => n.data = w@raw@raw/u8
                     var m = Node.init(next: null, data: null)
                     var d: Dictionary<i32, raw/Node> = [:]
                     let r1 = d.insertOrReplace(1, m@raw)
@@ -290,7 +290,7 @@ public sealed partial class MirBorrowsTest
                     var y: i32 = 1
                     var w: ref/i32 = y@ref
                     var n = Node.init(next: null, data: null)
-                    n.data = w@raw@raw/u8
+                    unsafe => n.data = w@raw@raw/u8
                     var m = Node.init(next: null, data: null)
                     var fa: [2 of raw/Node] = [m@raw, n@raw]
                     let s = fa.sliceUniq()
@@ -301,7 +301,7 @@ public sealed partial class MirBorrowsTest
                     var y: i32 = 1
                     var w: ref/i32 = y@ref
                     var n = Node.init(next: null, data: null)
-                    n.data = w@raw@raw/u8
+                    unsafe => n.data = w@raw@raw/u8
                     var m = Node.init(next: null, data: null)
                     var fa: [2 of raw/Node] = [m@raw, n@raw]
                     let s = fa.sliceUniq()
@@ -312,7 +312,7 @@ public sealed partial class MirBorrowsTest
                     var y: i32 = 1
                     var w: ref/i32 = y@ref
                     var n = Node.init(next: null, data: null)
-                    n.data = w@raw@raw/u8
+                    unsafe => n.data = w@raw@raw/u8
                     var m = Node.init(next: null, data: null)
                     var a: Array<raw/Node> = []
                     a.append(m@raw)
@@ -327,7 +327,7 @@ public sealed partial class MirBorrowsTest
                     var y: i32 = 1
                     var w: ref/i32 = y@ref
                     var n = Node.init(next: null, data: null)
-                    n.data = w@raw@raw/u8
+                    unsafe => n.data = w@raw@raw/u8
                     a.append(n@raw)
                     y = 5
                 func userWriteBad()
@@ -362,7 +362,7 @@ public sealed partial class MirBorrowsTest
                 var w: ref/i32 = y@ref
                 var slot: raw/u8 = null
                 var o: obj/WLeaf = WLeaf.init(q: w@raw@raw/u8)@obj
-                o.p = slot@raw
+                unsafe => o.p = slot@raw
                 var b: obj/WBase = o@move@obj/WBase
                 var a: Array<obj/WBase> = []
                 a.append(b@move)
@@ -375,7 +375,7 @@ public sealed partial class MirBorrowsTest
                 var w: ref/i32 = y@ref
                 var slot: raw/u8 = null
                 var o: obj/WLeaf = WLeaf.init(q: w@raw@raw/u8)@obj
-                o.p = slot@raw
+                unsafe => o.p = slot@raw
                 var b: obj/WBase = o@move@obj/WBase
                 var a: Array<obj/WBase> = []
                 a.append(b@move)
@@ -388,7 +388,7 @@ public sealed partial class MirBorrowsTest
                 var w: ref/i32 = y@ref
                 var slot: raw/u8 = null
                 var o: obj/WLeaf = WLeaf.init(q: w@raw@raw/u8)@obj
-                o.p = slot@raw
+                unsafe => o.p = slot@raw
                 var a: Array<obj/WLeaf> = []
                 a.append(o@move)
                 a.clear()
@@ -400,7 +400,7 @@ public sealed partial class MirBorrowsTest
                 var w: ref/i32 = y@ref
                 var slot: raw/u8 = null
                 var x = Writer.init(q: w@raw@raw/u8)
-                x.p = slot@raw
+                unsafe => x.p = slot@raw
                 var a: Array<Wrap> = []
                 a.append(Wrap.init(w: x@move))
                 a.clear()
@@ -412,7 +412,7 @@ public sealed partial class MirBorrowsTest
                 var w: ref/i32 = y@ref
                 var slot: raw/u8 = null
                 var x = Writer.init(q: w@raw@raw/u8)
-                x.p = slot@raw
+                unsafe => x.p = slot@raw
                 var a: Array<Option<Writer>> = []
                 a.append(.Some(x@move))
                 a.clear()
@@ -424,7 +424,7 @@ public sealed partial class MirBorrowsTest
                 var w: ref/i32 = y@ref
                 var slot: raw/u8 = null
                 var x = Writer.init(q: w@raw@raw/u8)
-                x.p = slot@raw
+                unsafe => x.p = slot@raw
                 var a: Array<(Writer, i32)> = []
                 a.append((x@move, 1))
                 a.clear()
@@ -436,7 +436,7 @@ public sealed partial class MirBorrowsTest
                 var w: ref/i32 = y@ref
                 var slot: raw/u8 = null
                 var x = Writer.init(q: w@raw@raw/u8)
-                x.p = slot@raw
+                unsafe => x.p = slot@raw
                 var inner: Array<Writer> = []
                 inner.append(x@move)
                 var a: Array<Array<Writer>> = []
@@ -450,7 +450,7 @@ public sealed partial class MirBorrowsTest
                 var w: ref/i32 = y@ref
                 var slot: raw/u8 = null
                 var x = Writer.init(q: w@raw@raw/u8)
-                x.p = slot@raw
+                unsafe => x.p = slot@raw
                 var d: Dictionary<i32, Writer> = [:]
                 _ = d.tryInsert(1, x@move)
                 d.clear()
@@ -462,7 +462,7 @@ public sealed partial class MirBorrowsTest
                 var w: ref/i32 = y@ref
                 var slot: raw/u8 = null
                 var x = Writer.init(q: w@raw@raw/u8)
-                x.p = slot@raw
+                unsafe => x.p = slot@raw
                 var d: Dictionary<i32, Writer> = [:]
                 _ = d.tryInsert(1, x@move)
                 _ = d.insertOrReplace(1, Writer.init(q: null))
@@ -536,7 +536,7 @@ public sealed partial class MirBorrowsTest
                 var w: ref/i32 = y@ref
                 var slot: raw/u8 = null
                 var x = Writer.init(q: w@raw@raw/u8)
-                x.p = slot@raw
+                unsafe => x.p = slot@raw
                 var a: Array<Writer> = [x@move]
                 consume(a@move)
                 usep(slot)
@@ -546,7 +546,7 @@ public sealed partial class MirBorrowsTest
                 var w: ref/i32 = y@ref
                 var slot: raw/u8 = null
                 var x = Writer.init(q: w@raw@raw/u8)
-                x.p = slot@raw
+                unsafe => x.p = slot@raw
                 var z = Writer.init(q: null)
                 var a: Array<Writer> = [z@move, x@move]
                 consume(a@move)
@@ -557,7 +557,7 @@ public sealed partial class MirBorrowsTest
                 var w: ref/i32 = y@ref
                 var slot: raw/u8 = null
                 var o: obj/WLeaf = WLeaf.init(q: w@raw@raw/u8)@obj
-                o.p = slot@raw
+                unsafe => o.p = slot@raw
                 var b: obj/WBase = o@move@obj/WBase
                 var a: Array<obj/WBase> = [b@move]
                 consume(a@move)
@@ -583,7 +583,7 @@ public sealed partial class MirBorrowsTest
     public void TheReferentStoresStayDense()
     {
         const string Shape = "func shape()\n    var y: i32 = 1\n    var w: ref/i32 = y@ref\n«N:    var n{0} = Node.init(next: null, data: null)\n»" +
-            "    n0.data = w@raw@raw/u8\n    var a: Array<raw/Node> = []\n«N:    a.append(n{0}@raw)\n»    inspect(a)\n    y = 5\n";
+            "    unsafe => n0.data = w@raw@raw/u8\n    var a: Array<raw/Node> = []\n«N:    a.append(n{0}@raw)\n»    inspect(a)\n    y = 5\n";
         long[] work = [.. new[] { 32, 64, 128 }.Select(n => Measured(Prelude + RawShapes + ReferentShapes + Expand(Shape, n, 0)).Work)];
         output.WriteLine($"N 32, 64, 128: work {string.Join(", ", work)}");
         Assert.True(Grows(work, 4), $"work {string.Join(", ", work)}");

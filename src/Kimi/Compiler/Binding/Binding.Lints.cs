@@ -361,9 +361,9 @@ public sealed partial class Binding
     }
 
     // SPEC 5, 4.3.4, 5.7, 7.6: whether an operation needs an unsafe context: forming a raw Place (IsRawRoot), pointer
-    // arithmetic, noinit, a write putting a pointer in an owning raw layer or an exclusive borrow of its Place (WritesOrLendsHolder), or
-    // one of the node's calls whose selected target is an unsafe function (the requirement is checked after selection); null while Binding
-    // has not resolved an expression, whose need is then unknown.
+    // arithmetic, noinit, a write that puts a pointer in a Field or a payload or an exclusive borrow of such a Place (WritesOrLendsPointer,
+    // LendsPointer), or one of the node's calls whose selected target is an unsafe function (the requirement is checked after selection); null
+    // while Binding has not resolved an expression, whose need is then unknown.
     private bool? RequiresUnsafe(Koto node)
     {
         if (HirTables.State(node) != BindingState.Resolved)
@@ -371,7 +371,7 @@ public sealed partial class Binding
             return node is ExpressionKoto or NoInitKoto ? null : false;
         }
 
-        if (node is NoInitKoto || IsRawRoot(node) || this.WritesOrLendsHolder(node) ||
+        if (node is NoInitKoto || IsRawRoot(node) || this.WritesOrLendsPointer(node) ||
             (node is BinaryKoto { Akind: KotoKind.Plus or KotoKind.Minus or KotoKind.PlusEquals or KotoKind.MinusEquals } arithmetic &&
             HirTables.TypeOf(arithmetic.Left) is { IsPointer: true }))
         {
@@ -380,7 +380,8 @@ public sealed partial class Binding
 
         for (var i = 0; CallPlan.Of(this, node, i) is { } call; i++)
         {
-            if (call.Kind != CalleeKind.Value && call.Target.Declaration is FunctionKoto { Modifier: var modifier } && (modifier & ModifierKind.Unsafe) != 0)
+            if (this.LendsPointer(call) ||
+                (call.Kind != CalleeKind.Value && call.Target.Declaration is FunctionKoto { Modifier: var modifier } && (modifier & ModifierKind.Unsafe) != 0))
             {
                 return true;
             }

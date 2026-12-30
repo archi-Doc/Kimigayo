@@ -728,6 +728,7 @@ public sealed class BoundType : IEquatable<BoundType?>
     // Whole-subtree summaries, computed once at construction (see the constructor).
     private readonly bool carriesOrigin;
     private readonly bool carriesRawOrigin;
+    private readonly bool keepsPointer;
     private readonly bool storesOrigin;
     private readonly bool storesWritten; // StoresOrigin without abstract Types' owned atoms: what RelatesOrigin reads.
     private readonly bool formsRelation;
@@ -791,6 +792,8 @@ public sealed class BoundType : IEquatable<BoundType?>
         var open = kind == BoundTypeKind.Open;
         var openSlot = kind == BoundTypeKind.OpenSlot || lengthExpression is { ContainsOpenSlot: true };
         var rested = kind == BoundTypeKind.RestedProjection;
+        var pointer = this.IsPointer;
+        var holds = kind is BoundTypeKind.Tuple or BoundTypeKind.FixedArray || symbol?.LibraryDeclaration == KimiDeclarationId.Option;
         var height = instanceContext is null ? 0 : instanceContext.Height + 1;
         var perCall = this.Origin is { IsPerCall: true } || (originArguments is not null && Array.Exists(originArguments, static x => x is { IsPerCall: true })) ||
             instanceContext?.Any(static x => x.HoldsPerCall) == true;
@@ -803,6 +806,7 @@ public sealed class BoundType : IEquatable<BoundType?>
             nesting = Math.Max(nesting, components[i].Nesting);
             found |= components[i].carriesOrigin;
             raw |= components[i].carriesRawOrigin;
+            pointer |= holds && components[i].keepsPointer;
             stores |= components[i].storesOrigin;
             written |= components[i].storesWritten;
             relation |= components[i].formsRelation || (layer && components[i].storesOrigin);
@@ -860,6 +864,7 @@ public sealed class BoundType : IEquatable<BoundType?>
 
         this.carriesOrigin = found;
         this.carriesRawOrigin = raw;
+        this.keepsPointer = pointer;
         this.storesOrigin = stores;
         this.storesWritten = written;
         this.formsRelation = relation;
@@ -1019,6 +1024,10 @@ public sealed class BoundType : IEquatable<BoundType?>
     /// <summary>Gets a value indicating whether this subtree carries any written Origin, a raw layer's included: the gates that ask
     /// whether a use must instantiate, wait for or compare Origins at all read it (DECISIONS BU-24).</summary>
     internal bool CarriesAnyOrigin => this.carriesOrigin || this.carriesRawOrigin;
+
+    /// <summary>Gets a value indicating whether a Field of this declared Type keeps a raw pointer (SPEC 5.7): it is a raw layer, or a Tuple, a
+    /// fixed array or an <c>Option</c> with one at any depth of these three.</summary>
+    internal bool KeepsPointer => this.keepsPointer;
 
     /// <summary>Gets a value indicating whether this Type or any nested component stores an Origin in some Semantics case (SPEC 8.1.1,
     /// 15.3.7): a written Origin or Origin argument, the implicit outer Origin <c>o</c> of an original pair layer <c>s/T</c>, which no

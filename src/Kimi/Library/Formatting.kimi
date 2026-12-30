@@ -30,7 +30,7 @@ public struct WriteWindow {origin source}
     /// - safety: `state` addresses a `Text.FixedBuffer` or a `Text.HeapBuffer` in what `source` covers, with write
     ///   authority, whose capacity holds `start + remaining` bytes (SPEC 5.2.1, 22.9.4).
     internal init(state: raw/u8, start: isize, remaining: isize)
-        self.state = state
+        unsafe => self.state = state
         self.start = start
         self.written = 0
         self.remaining = remaining
@@ -129,8 +129,8 @@ public struct Utf8Writer {origin target}
     ///   (SPEC 5.2.1, 22.9.2); for `Erased`, `dispatch` is the code of that Writer's `reserve` implementation
     ///   (`Storage.reserveDispatch`), which no other kind reads.
     internal init(destination: raw/u8, dispatch: raw/u8, kind: WriterDestination)
-        self.destination = destination
-        self.dispatch = dispatch
+        unsafe => self.destination = destination
+        unsafe => self.dispatch = dispatch
         self.kind = kind
         self.failed = false
         self.hint = 0
@@ -280,7 +280,7 @@ public group Text
         /// - safety: `data` addresses `capacity` initialized bytes in what `source` covers, with write authority
         ///   (SPEC 5.2.1, 22.9.2).
         internal init(data: raw/u8, capacity: isize)
-            self.data = data
+            unsafe => self.data = data
             self.capacity = capacity
             self.length = 0
             self.validated = 0

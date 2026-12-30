@@ -140,10 +140,10 @@ public sealed partial class Binding
             if (!getter)
             {
                 kind = PropertyWitnessKind.StorageSet;
-                // SPEC 11.9.2, 5.7 Writing a Field: the bridge writes its input, any pointer, where no unsafe context can enclose it, so an
-                // owning raw layer refutes it.
+                // SPEC 11.9.2, 5.7: the bridge writes its input, any pointer, where no unsafe context can enclose it, so a Field that keeps one
+                // refutes it.
                 proof = input is not null && implementation.Property.Declaration.DeclarationKind == PropertyDeclarationKind.Var &&
-                    !IsOwningLayer(stored) && this.SignatureRelation(input, field, requirement.Binder, implementation.Binder, scope, conformance.Use) != ConstraintProof.Refuted &&
+                    implementation.Property.Type is not { KeepsPointer: true } && this.SignatureRelation(input, field, requirement.Binder, implementation.Binder, scope, conformance.Use) != ConstraintProof.Refuted &&
                     this.IsSubtypeAt(input, field, conformance.Use, Bridge()) && ReferenceEquals(result, BoundType.Unit) ?
                     this.RestsOnHeld(held, ConstraintProof.Proven) : ConstraintProof.Refuted;
             }
