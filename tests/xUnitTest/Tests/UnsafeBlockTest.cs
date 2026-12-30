@@ -86,9 +86,7 @@ public class UnsafeBlockTest
     [Fact]
     public void ValuesLeaveTheBlockAtRunTime()
     {
-        ScalarEmissionTest.EmitFixture(
-            "UnsafeBlockValues",
-            """
+        var source = """
             struct Buffer<T>
                 let data: raw/T
                 var count: isize = 0
@@ -147,7 +145,7 @@ public class UnsafeBlockTest
                 let text = unsafe => (*kept)@move
                 unsafe => Raw.release(kept)
                 Console.writeLine(text)
-            """,
-            "2 0\ndrop 1\n3\n2\n7 3\n0\ndrop 5\n7\ntext 7\ndrop 2\ndrop 3\n");
+            """;
+        ScalarEmissionTest.EmitFixture("UnsafeBlockValues", source, "2 0\ndrop 1\n3\n2\n7 3\n0\ndrop 5\n7\ntext 7\ndrop 2\ndrop 3\n");
     }
 }
