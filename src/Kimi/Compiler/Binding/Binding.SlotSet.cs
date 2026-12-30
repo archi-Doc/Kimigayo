@@ -40,7 +40,7 @@ public sealed partial class Binding
         return SlotSet.All(this.allSlotWords, words, count);
     }
 
-    // J2 (SlotSolution.OpenWaited, OpenWaitedSlots): the waited positions of a candidate (CollectPositionNames): a position opens when
+    // J2 (SlotSolution.OpenWaited, OpenSlotVariables): the waited positions of a candidate (CollectPositionNames): a position opens when
     // it is waiting and not blocked. Returned in reverse rent order.
     private readonly record struct WaitedNames(SlotSet Waiting, SlotSet Blocked)
     {

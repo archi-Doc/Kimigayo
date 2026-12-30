@@ -8,7 +8,7 @@ Expressions produce values or transfer control. Their syntax is in [§F.9](appen
 
 A normally completing expression produces a typed result, possibly Unit ([§3.1.3](03-types-and-values.md#313-unit-and-never)). Value and Discard Contexts ([§14.2](14-control-flow.md#142-bodies-and-evaluation-contexts)) decide how a result is used; a discarded result keeps its effects and all Type, ownership and destruction checks.
 
-An indented body is not an expression; use a selection or `do` expression to get a value from several operations. `unsafe`, `defer`, `require` and `_ = expression` are statements. `let` and `var` declarations are neither expressions nor condition bindings ([§14.2.3](14-control-flow.md#1423-conditions)).
+An indented body is not an expression; use a selection or `do` expression to get a value from several operations. `defer`, `require` and `_ = expression` are statements. `let` and `var` declarations are neither expressions nor condition bindings ([§14.2.3](14-control-flow.md#1423-conditions)).
 
 ```kimi
 _ = compute()           // Discard: effects and checks are kept.

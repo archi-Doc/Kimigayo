@@ -11,7 +11,7 @@ using Xunit;
 
 namespace XunitTest;
 
-public class ContractBindingTest
+public partial class ContractBindingTest
 {
     private const string Labels = "    func f(self: ref/Self, x: i32) -> i32\n    func f(self: ref/Self, y: i32) -> i32\n";
     private const string OuterC = "struct Outer<T>\n    public contract C\n        associate X\n";

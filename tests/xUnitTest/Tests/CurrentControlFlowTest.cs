@@ -24,6 +24,9 @@ public class CurrentControlFlowTest
     [InlineData("let v = [do\n    1\n]")]
     [InlineData("func f() => consume(do\n    1\n)")]
     [InlineData("if table[do => 0] => ()")]
+    [InlineData("let v = [unsafe => f(1), 1 + unsafe => f(2)]")]
+    [InlineData("let v = (unsafe\n    f(1)\n)")]
+    [InlineData("if (unsafe => ready) => ()")]
     [InlineData("let v = if (do\n    true\n) => 1 else => 2")]
     [InlineData("if table[do\n    0\n] => ()")]
     public void CommonBodiesAndTransfersRoundTrip(string source)
@@ -50,7 +53,9 @@ public class CurrentControlFlowTest
     [InlineData("if a => if b => () else => ()")]
     [InlineData("if do => true => ()")]
     [InlineData("if (let flag = true) => ()")]
-    [InlineData("let result = unsafe => read()")]
+    [InlineData("let unsafe = 1")]
+    [InlineData("if unsafe => true => ()")]
+    [InlineData("let v = label work: unsafe => read()")]
     [InlineData("let result = require ready else => return")]
     [InlineData("loop => exit to target: label inner: do => 1")]
     public void RejectsObsoleteAndAmbiguousSyntax(string source)

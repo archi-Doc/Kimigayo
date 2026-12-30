@@ -325,7 +325,7 @@ public sealed partial class Binding
                 }
 
                 break;
-            case DoKoto scoped:
+            case BlockExpressionKoto scoped:
                 this.AddBodyResult(scoped.Body, context, structural);
                 break;
         }

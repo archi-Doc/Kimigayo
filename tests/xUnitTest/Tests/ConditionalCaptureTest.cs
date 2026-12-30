@@ -146,26 +146,25 @@ public sealed class ConditionalCaptureTest
     public void AnIdentityThatDoesNotFixACapturedTypeGivesItNothing(string function, string codes)
         => Assert.Equal(codes, Codes(function));
 
-    // SPEC 7.7.2, 8.3.3 Limits, 23.1.2 (Q-1612, Q-1753): a Copy proof found before the premises' limit stands, in MIR too: two links are one
-    // step of the identity, so 78 of them name the captured Type. A capture that rests on the cut reading itself is that limit's one record,
-    // at the literal: 79 links name another Type, and `Owned` gives no Copy. An entry that owes no Copy reaches no limit.
+    // SPEC 7.7.2, 8.2.3 (Q-1612, Q-1666): a capture's Copy is proven by a premise 78 links deep in the captured Type's class, and without one that states it (79 links
+    // name another Type) the capture owes the transfer: at the literal, or at its entry. An entry that takes or refers owes no Copy.
     [Theory]
     [InlineData("Up is Copy", "func () -> i32", null)]
     [InlineData("Up is Copy", "func [x] () -> i32", null)]
-    [InlineData("Next.(Pq).Up is Copy", "func () -> i32", nameof(DiagnosticCode.AnalysisLimit_Kd))]
-    [InlineData("Next.(Pq).Up is Copy", "func [x] () -> i32", nameof(DiagnosticCode.AnalysisLimit_Kd))]
-    [InlineData("Up is Owned", "func () -> i32", nameof(DiagnosticCode.AnalysisLimit_Kd))]
-    [InlineData("Up is Owned", "func [x] () -> i32", nameof(DiagnosticCode.AnalysisLimit_Kd))]
+    [InlineData("Next.(Pq).Up is Copy", "func () -> i32", "func")]
+    [InlineData("Next.(Pq).Up is Copy", "func [x] () -> i32", "x]")]
+    [InlineData("Up is Owned", "func () -> i32", "func")]
+    [InlineData("Up is Owned", "func [x] () -> i32", "x]")]
     [InlineData("Up is Copy", "func [x@move] () -> i32", null)]
     [InlineData("Up is Copy", "func [x@ref] () -> i32", null)]
-    public void ACaptureOverACutReadingIsTheLimits(string premise, string literal, string? code)
+    public void ACaptureReadsADistantPremise(string premise, string literal, string? at)
     {
         var chain = string.Concat(Enumerable.Repeat("Next.(Pq).", 78));
         var source = ContractChain.Expand("contract Pq[80]\n    associate Next is Pq\n    associate Up\n    Self.(Pq).Up is Self.(Pq).Next.(Pq).Next.(Pq).Up\n" +
             $"func c<T>(x: T.(Pq).Up) -> i32\n    T is Pq\n    T.(Pq).{chain}{premise}\n    let g = {literal}\n        let k = x@ref\n        return 0\n    return g()\n" +
             "public func main() -> ()\n    Console.writeLine(\"p\")\n");
         Assert.Equal(
-            code is null ? [] : [(code, source.IndexOf(literal, StringComparison.Ordinal))],
+            at is null ? [] : [(nameof(DiagnosticCode.TransferRequired_Kd), source.IndexOf(at, source.IndexOf(literal, StringComparison.Ordinal), StringComparison.Ordinal))],
             DiagnosticCorpus.Check(source).Diagnostics.Where(static x => x.Severity == DiagnosticSeverity.Error).Select(static x => (x.Code, x.Span!.Value.Start)));
     }
 

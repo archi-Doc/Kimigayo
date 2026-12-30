@@ -332,20 +332,18 @@ public sealed partial class MirOriginsTest
     // relation, an argument's fit, a substituted clause or a fresh Origin's `==`, is a row of the body that the stratum judges, Binding's
     // record never (fail-before: Binding's UnprovenOriginRelation_Kd and no problem of the stratum): r7-subst's call, c1b's pinned clause,
     // c2's argument, c22's `==`, and E2's case (a), a Closure's argument over an enclosing call's result resolved to a fixed Origin; E2's case
-    // (b), a Closure's argument over an enclosing call's unsolved region (the Front's r2f_call), is the nested-body limit (DECISIONS BU-51's
-    // twelfth amendment, the owner's (i)): Unsupported_Kd, the call's own UnprovenConstraint_Kd beside it.
+    // (b), one over a region of an enclosing call that failed, rests on that call (CallOriginRelationTest.AClosureThatFailsItsCallHasOneRecord).
     [Theory]
-    [InlineData(Substituted, "q", DiagnosticCode.UnprovenOriginRelation_Kd)]
-    [InlineData("func need(x: uniq/ref{origin a}/i32, y: ref{origin b}/i32)\n    b outlives a\n    return\nfunc f(q: ref/i32, p: ref/i32, slot: uniq/ref{q}/i32)\n    need(slot, p)\n", "p", DiagnosticCode.UnprovenOriginRelation_Kd)]
-    [InlineData("func put(slot: uniq/ref{origin a}/i32, value: ref{a}/i32)\n    slot@follow = value\nfunc f(q: ref/i32, p: ref/i32, slot: uniq/ref{q}/i32)\n    put(slot, p)\n", "p", DiagnosticCode.UnprovenOriginRelation_Kd)]
-    [InlineData("func eq(x: uniq/ref{origin a}/i32, y: uniq/ref{a}/i32)\n    return\nfunc f(p: ref/i32, q: ref/i32, s1: uniq/ref{p}/i32, s2: uniq/ref{q}/i32)\n    eq(s1, s2)\n", "s2", DiagnosticCode.UnprovenOriginRelation_Kd)]
-    [InlineData("func put(slot: uniq/ref{origin a}/i32, value: ref{a}/i32)\n    slot@follow = value\nfunc id(x: ref{origin a}/i32) -> ref{a}/i32 => x\nfunc g(p: ref/i32, q: ref/i32) -> ()\n    let r = id(p)\n    let k = func [r] (s: uniq/ref{q}/i32) => put(s, r)\n", "r", DiagnosticCode.UnprovenOriginRelation_Kd)]
-    [InlineData("func put(slot: uniq/ref{origin a}/i32, value: ref{a}/i32) -> i32 => 0\nfunc mk4(p: Option<ref{origin b}/ref{origin a}/i32>, y: ref{b}/i32, f: (uniq/ref{a}/i32) -> i32) -> i32 => 0\nfunc k(t: ref/i32, u: ref/i32) -> i32\n    return mk4(.None, t, func [u] (s) => put(s, u))\n", "u", DiagnosticCode.Unsupported_Kd)]
-    public void ACallPositionsRelationIsTheStratums(string source, string site, DiagnosticCode code)
+    [InlineData(Substituted, "q")]
+    [InlineData("func need(x: uniq/ref{origin a}/i32, y: ref{origin b}/i32)\n    b outlives a\n    return\nfunc f(q: ref/i32, p: ref/i32, slot: uniq/ref{q}/i32)\n    need(slot, p)\n", "p")]
+    [InlineData("func put(slot: uniq/ref{origin a}/i32, value: ref{a}/i32)\n    slot@follow = value\nfunc f(q: ref/i32, p: ref/i32, slot: uniq/ref{q}/i32)\n    put(slot, p)\n", "p")]
+    [InlineData("func eq(x: uniq/ref{origin a}/i32, y: uniq/ref{a}/i32)\n    return\nfunc f(p: ref/i32, q: ref/i32, s1: uniq/ref{p}/i32, s2: uniq/ref{q}/i32)\n    eq(s1, s2)\n", "s2")]
+    [InlineData("func put(slot: uniq/ref{origin a}/i32, value: ref{a}/i32)\n    slot@follow = value\nfunc id(x: ref{origin a}/i32) -> ref{a}/i32 => x\nfunc g(p: ref/i32, q: ref/i32) -> ()\n    let r = id(p)\n    let k = func [r] (s: uniq/ref{q}/i32) => put(s, r)\n", "r")]
+    public void ACallPositionsRelationIsTheStratums(string source, string site)
     {
         var c = MirBuildTest.Compile(source + Main);
         Assert.DoesNotContain(c.Binding.Issues, static x => x.Failure == BindingRequirement.OriginRelation);
-        Assert.Contains(Found(c.BuildMir()), x => x.Problem.Code == code && c.SyntaxOf(x.Problem.Subject).ToString()!.Split('\n')[0].Trim() == site);
+        Assert.Contains(Found(c.BuildMir()), x => x.Problem.Code == DiagnosticCode.UnprovenOriginRelation_Kd && c.SyntaxOf(x.Problem.Subject).ToString()!.Split('\n')[0].Trim() == site);
     }
 
     // SPEC 15.3.6, 15.6.1, 15.6.5, 23.1.2 ((s2); DECISIONS R7-M186): an entry of a carried region present only under its Condition is
