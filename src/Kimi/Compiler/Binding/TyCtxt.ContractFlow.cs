@@ -306,6 +306,12 @@ internal sealed partial class TyCtxt
         }
 
         this.Meet(callable.Signature.Components[1], own.Type(ContractFlow.Result), OriginVariance.Contravariant, own, Stated, places);
+        foreach (var (name, node) in callable.Names ?? [])
+        {
+            var at = own.Node(name) is >= 0 and var there ? there : throw new InvalidOperationException($"`{name.Name}` of a handed callable has no node in its own contract (InternalInvariant).");
+            places.Add(new(node, (short)at, Given: true, Taken: true));
+        }
+
         var clauses = this.MeetClauses(flow, callable, own, places, view);
         this.TakeChosen(flow, callable, chosen, places, view);
         places.AddRange(clauses);

@@ -1239,6 +1239,8 @@ public sealed partial class MirBorrowsTest
     [InlineData("", "let other = names@follow[0]@ref|    var fill = func [var title, var other] (slot: uniq/X)|        let shown = title|        title = other|        other = shown|        slot.put(title)|    each(slots, fill@uniq)")]
     [InlineData("", "func note(slot: uniq/X, value: ref{a}/string) => slot.put(value)|    var fill = func [title] (slot: uniq/X) => note(slot, title)|    each(slots, fill@uniq)")]
     [InlineData("func putIn<X, V>(slot: uniq/X, value: V)|    X is Slot<V>|    slot.put(value@move)|", "var fill = func [title] (slot: uniq/X)|        let write: (uniq/X, ref{a}/string) -> () = putIn<X, ref{a}/string>|        write(slot, title)|    each(slots, fill@uniq)")]
+    [InlineData("func apply<S, T, G>(s: S, t: T, g: G)|    G is Callable<(S, T) -> ()>|    g(s@move, t@move)|", "var fill = func [title] (slot: uniq/X) => apply(slot, title, func [] (s: uniq/X, t: ref{a}/string) => s.put(t))|    each(slots, fill@uniq)")]
+    [InlineData("func two<Y, G>(slot: uniq/Y, value: ref{origin o}/string, g: ref/G)|    G is Callable<(uniq/Y, ref{o}/string) -> ()>|    g(slot, value)|", "var fill = func [title] (slot: uniq/X)|        let g = func [] (s: uniq/X, t: ref{a}/string) => s.put(t)|        two(slot, title, g@ref)|    every(slots, fill@ref)")]
     [InlineData("func run<F>(f: uniq/F)|    F is Callable<uniq, () -> ()>|    f()|", "var into = slots@follow[0]@uniq|    var fill = func [into, title] () => into.put(title)|    run(fill@uniq)")]
     public void WhatAClosureFormsBelongsToEachOfItsTypes(string declarations, string use)
     {

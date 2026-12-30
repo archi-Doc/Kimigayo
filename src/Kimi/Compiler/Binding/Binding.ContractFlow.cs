@@ -77,7 +77,9 @@ internal readonly record struct CallableFlow(short[] Nodes, List<(short[] Above,
 // may read it before one is built.
 // Invariants: a node is an Origin at a position; the premises are the ones the callee's body may assume, formed by the members that call
 // retention forms them by, in their order (Binding.Retains); each region that numbering leaves among the nodes is read at its value or its
-// sources (AddRegionMeet). An Origin that only a handed callable names has a node besides: two of them may relate the contract's through it. So has a
+// sources (AddRegionMeet). An Origin that only a handed callable names has a node besides: two of them may relate the contract's through it. So
+// has each name that one whose contract is known has of the bodies around it, a node of that callable alone (NamesAround): the body that owns the
+// names decides by it what the callable relates there. So has a
 // hidden part that names an Origin which the callable chooses, at some choice of it (ChoiceOf): what the part outlives there is told by its node alone.
 // A requirement's clauses are a part of its contract: the Origins that they name are nodes of it, and of one that is handed it (HandedPlace.Through). They meet
 // the body that no one sees as far as the graph itself leads (ClausePlaces): no second list says which of them count.
@@ -135,6 +137,8 @@ public sealed partial class Binding
         named.ForEach(x => Node(x, adds: true));
         var shown = origins.Count; // A clause is a part of the contract, so what it names is one of these.
         var callables = Array.ConvertAll(handed.ToArray(), callable => this.CallableNodes(callable, Node, shown, meets, ClausesOf(callable), copies));
+        var related = origins.Count; // By these declarations: what those around a handed callable state of its names is no part of the contract (SPEC 15.6.4), so its own alone relates them.
+        var names = Array.ConvertAll(handed.ToArray(), callable => Array.ConvertAll(this.NamesAround(callable, view), Name));
         if (unstated || origins.Count > TyCtxt.FlowBound)
         {
             return ContractFlow.PastNodes;
@@ -163,7 +167,7 @@ public sealed partial class Binding
             }
             else if (callables[i].Nodes.Length >= 2)
             {
-                known.Add(handed[i]);
+                known.Add(handed[i] with { Names = names[i] });
             }
         }
 
@@ -181,7 +185,7 @@ public sealed partial class Binding
                 this.CollectOriginResolvers(environment);
             }
 
-            var at = new int[origins.Count];
+            var at = new int[related];
             for (var i = 0; i < at.Length; i++)
             {
                 at[i] = this.PremiseNode(environment, origins[i]);
@@ -279,6 +283,13 @@ public sealed partial class Binding
             return named ?? [];
         }
 
+        // A node of the one callable: what comes to a name in its hands comes to no other's, and stands at no value of the contract.
+        (BoundOrigin Name, short Node) Name(BoundOrigin origin)
+        {
+            origins.Add(origin);
+            return (origin, (short)(origins.Count - 1));
+        }
+
         short Node(BoundOrigin origin, bool adds)
         {
             if (!index.TryGetValue(origin, out var node))
@@ -294,6 +305,24 @@ public sealed partial class Binding
 
             return node;
         }
+    }
+
+    // SPEC 15.6.5: the names by which a Closure or a nested function's Item has Origins of the bodies around it, where it is handed on too: those of its signature in `view` that no call of it
+    // chooses and that no Origin argument of its Type states, for such a one stands in the Type of each value.
+    private BoundOrigin[] NamesAround(HandedCallable callable, RetentionView view)
+    {
+        if (callable.Row != HandedRow.Visible || CallableCore(callable.Instance) is not { Symbol: { } definition } core || !this.types.IsNested(definition) ||
+            (core.Kind == BoundTypeKind.Closure ? this.ClosureDefinitionSignature(core) : this.FunctionItemSignature(core)) is not { } declared)
+        {
+            return [];
+        }
+
+        var signature = this.InView(declared, view);
+        Koto?[] binders = [definition.Declaration, .. this.types.HandedCallables(signature, out _).ToArray().Select(static x => x.Binder)];
+        var stated = ClosureDef.Of(core)?.EnvironmentType!.OriginArguments ?? [];
+        return [.. this.CallableOrigins(signature).Except(stated).Where(x => x is { OwnedType: null, Kind: not OriginKind.Static } && !Chosen(x))];
+
+        bool Chosen(BoundOrigin origin) => (origin.Binder is { } binder && binders.Contains(binder)) || origin.Operands.Any(Chosen);
     }
 
     // The Types that a member's own clauses name, as `member` instantiates them, in `view` and in the clauses' order: the subject and the required Type, the
