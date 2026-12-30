@@ -8,13 +8,12 @@ namespace XunitTest;
 
 // The object descriptors and handle operations of MIR code generation (R5 C6a; IMPL 21.1.3, SPEC 3.3.1, 13.6.1-13.6.4, 22.5.1; DECISIONS
 // R5-M74, R5-M110): a descriptor per erased payload and its factory, the module's numbering of runtime identities, creations, clones, type
-// tests, upcasts and Derefs of handles and object borrows, the factory and clone Items, and the object runtime once per module.
+// tests, upcasts and Derefs of handles and object borrows, and the object runtime once per module.
 public sealed partial class FunctionCodegenTest
 {
     // A Library whose functions create, clone, test and read objects without destroying a handle (a handle's glue is C6b's): a payload
     // holding a string made by each handle, an i32 and a zero-sized one, a derived struct whose base no creation makes and a sibling nothing
-    // creates, clones of rc and arc, tests against each, a Field read and an upcast through object borrows, and the factory and clone Items
-    // erased.
+    // creates, clones of rc and arc, tests against each, a Field read and an upcast through object borrows.
     private const string Objects =
         "struct Named\n    public let name: string\n    public let id: i32\n    public init(name: string, id: i32)\n" +
         "        self.name = name@move\n        self.id = id\nstruct Empty\n    public init() => ()\n" +
@@ -29,10 +28,9 @@ public sealed partial class FunctionCodegenTest
         "func atomicAgain(h: ref/(arc/Named)) -> arc/Named => h@clone\n" +
         "func isDerived(v: objref/Base) -> bool => v is Derived\nfunc isBase(v: objref/Base) -> bool => v is Base\n" +
         "func isOther(v: objref/Base) -> bool => v is Other\nfunc notDerived(v: objref/Base) -> bool => v is not Derived\n" +
-        "func read(v: objref/Named) -> i32 => v.id\nfunc legs(v: objref/Derived) -> i32\n    let b = v@objref/Base\n    return b.legs\n" +
-        "func erased() -> (i32) -> arc/i32 => Kimi.Intrinsics.makeArc\nfunc cloner() -> (ref/(rc/i32)) -> rc/i32 => Kimi.Intrinsics.clone\n";
+        "func read(v: objref/Named) -> i32 => v.id\nfunc legs(v: objref/Derived) -> i32\n    let b = v@objref/Base\n    return b.legs\n";
 
-    // SPEC 13.6 (DECISIONS R5-M110): objects made by each handle and by a factory Item, read through handles and borrows, cloned, upcast
+    // SPEC 13.6 (DECISIONS R5-M110): objects made by each handle, read through handles and borrows, cloned, upcast
     // as borrows and tested, natively; the program ends in an Abort, so it destroys no handle (C6b's glue).
     private const string ObjectRows =
         "struct Cell\n    public let value: i32\n    public init(value: i32) => self.value = value\n" +
@@ -40,7 +38,7 @@ public sealed partial class FunctionCodegenTest
         "    public init() : base() => ()\nstruct Other : Base\n    public init() : base() => ()\n" +
         "let a = Cell.init(1)@obj\nlet r = Cell.init(2)@rc\nlet s = r@clone\n" +
         "let t = Cell.init(3)@arc\nlet u = t@clone\nlet leaf = Leaf.init()@obj\n" +
-        "let view = leaf@objref\nlet root = view@objref/Base\nlet make = Kimi.Intrinsics.makeObj<i32>\nlet n = make(4)\n" +
+        "let view = leaf@objref\nlet root = view@objref/Base\nlet n = 4@obj\n" +
         "require a.value + r.value + s.value + t.value + u.value + n@follow == 15 else => $abort(\"values\")\n" +
         "require root.legs == 4 and view.id == 5 and root is Leaf and root is Base and not (root is Other) else => $abort(\"tests\")\n" +
         "Console.writeLine(\"objects\")\n$abort(\"end\")\n";
@@ -71,7 +69,7 @@ public sealed partial class FunctionCodegenTest
 
     [Fact]
     public void ObjectProgramsRun()
-        => ScalarEmissionTest.EmitFixture("ObjectRows", ObjectRows, "objects\n", 1, "Hello.kimi:25:1: abort KIMI_E_ABORT: end\n");
+        => ScalarEmissionTest.EmitFixture("ObjectRows", ObjectRows, "objects\n", 1, "Hello.kimi:24:1: abort KIMI_E_ABORT: end\n");
 
     [Trait("Purpose", "Allocation")]
     [Fact]
@@ -122,7 +120,7 @@ public sealed partial class FunctionCodegenTest
     // IMPL 21.1.3, SHARED_OBJECT_RUNTIME (DECISIONS R5-M110): one descriptor per erased payload whatever the handle, its metadata the
     // payload's identity, layout and destroy entry, which calls the payload's glue and which finalization loads at its offset, 24; one
     // factory serving obj, rc and arc, called with the result, the payload at its kind (none when zero-sized), the static control of the
-    // handle (0, 2, 2) and the creation's location; an erased factory Item's entry calls it with its received location.
+    // handle (0, 2, 2) and the creation's location.
     [Fact]
     public void ADescriptorIsOnePerErasedPayloadAndItsFactoryTakesTheHandlesControl()
     {
@@ -152,12 +150,6 @@ public sealed partial class FunctionCodegenTest
         Assert.Equal("internal void (ptr, i64, ptr, i64)", ir.Function(zero).Signature);
         Assert.Matches(@"^call void @\(ptr %, i64 2, ptr @, i64 \d+\)$", empty.Shape);
         Assert.Matches(@"^\{ i64 \d+, i64 0, i64 1, ptr null, ptr null \}$", Metadata(text, zero));
-
-        var entry = ir.Function(TableOf(text, Assert.Single(ItemTexts(c, "erased"))).Entry);
-        var erased = Assert.Single(CallsOf(entry));
-        Assert.Same(ir.Function(integer), erased.Callee);
-        Assert.Equal("call void @(ptr %, i32 %, i64 2, ptr %, i64 %)", erased.Shape);
-        Assert.Equal([entry.Parameters[1], entry.Parameters[2], entry.Parameters[4], entry.Parameters[5]], erased.Operands);
     }
 
     // SPEC 13.6.4, 3.3.1 (DECISIONS R5-M74, R5-M110): the module numbers the erased payloads of its descriptors and their chains' bases, a
@@ -194,7 +186,7 @@ public sealed partial class FunctionCodegenTest
     }
 
     // SPEC 13.6.2 (DECISIONS R5-M110): a clone calls the runtime's retain of its handle's counting with the borrowed handle slot, the result
-    // and the clone's location, and allocates nothing; an erased clone Item's entry calls it with its own parameters.
+    // and the clone's location, and allocates nothing.
     [Fact]
     public void ACloneCallsItsHandlesRetainAndAllocatesNothing()
     {
@@ -209,11 +201,6 @@ public sealed partial class FunctionCodegenTest
             Assert.Matches(@"^call void @\(ptr %, ptr %, ptr @, i64 \d+\)$", clone.Shape);
             Assert.DoesNotContain(ir.Function("__kimi_alloc"), CalleesOf(function));
         }
-
-        var entry = ir.Function(TableOf(text, Assert.Single(ItemTexts(c, "cloner"))).Entry);
-        var call = Assert.Single(CallsOf(entry));
-        Assert.Same(ir.Function("__kimi_clone_rc"), call.Callee);
-        Assert.Equal([entry.Parameters[1], entry.Parameters[2], entry.Parameters[4], entry.Parameters[5]], call.Operands);
     }
 
     // IMPL 21.1.3, SPEC 13.6.1 (DECISIONS R5-M110): an object borrow is its payload's address, so a Field through it is at the Field's

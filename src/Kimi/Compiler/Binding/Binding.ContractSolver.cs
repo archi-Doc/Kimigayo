@@ -802,13 +802,13 @@ public sealed partial class Binding
             var (ancestor, declaration, premise, _) = this.enumerateSupplied[i];
             if (premise is null)
             {
-                if (ancestor >= 0 && (AssociatedIdentityMatches(root, subject) || this.SameClass(root, subject)))
+                if (ancestor >= 0 && (this.AssociatedIdentityMatches(root, subject) || this.SameClass(root, subject)))
                 {
                     AddRow(rows, 0, new(declaration.Symbol, source.Available) { Stated = source.Stated });
                 }
             }
             else if (RowAtom(premise) is { Subject: { } stated } &&
-                ((AssociatedIdentityMatches(stated, subject) is var states && states) || this.SameClass(stated, subject)))
+                ((this.AssociatedIdentityMatches(stated, subject) is var states && states) || this.SameClass(stated, subject)))
             {
                 var contract = premise.Kind == ConstraintKind.Contract;
                 var available = source.Available && (!contract || this.WalkAvailable(this.AvailableContractPremise(premise.Contract!, out var premiseRead), premiseRead));
@@ -944,7 +944,7 @@ public sealed partial class Binding
                 for (var i = supply.Start; i < supply.Start + supply.Count; i++)
                 {
                     if (this.enumerateSupplied[i].Conjunct is { Kind: ConstraintKind.Contract, Subject: { } stated, Contract: { } contract } premise &&
-                        AssociatedIdentityMatches(stated, holder) && this.WalkAvailable(this.AvailableContractPremise(contract, out var read), read))
+                        this.AssociatedIdentityMatches(stated, holder) && this.WalkAvailable(this.AvailableContractPremise(contract, out var read), read))
                     {
                         into.Add(this.RowContract(premise, holder, true));
                     }
@@ -965,7 +965,7 @@ public sealed partial class Binding
 
             foreach (var fact in environment.DirectFacts)
             {
-                if (fact is { Kind: ConstraintKind.Contract, Subject: { } subject, Contract: { } contract } && AssociatedIdentityMatches(subject, holder) &&
+                if (fact is { Kind: ConstraintKind.Contract, Subject: { } subject, Contract: { } contract } && this.AssociatedIdentityMatches(subject, holder) &&
                     this.WalkAvailable(this.AvailableConstraintFact(environment, fact, out var factRead), factRead) &&
                     this.WalkAvailable(this.AvailableContractPremise(contract, out var contractRead), contractRead))
                 {
@@ -1106,7 +1106,9 @@ public sealed partial class Binding
 
     // e2-7 (G1406-30; SPEC 8.3.2): the walk's supply instance, what `root is shape` supplies in `scope`, as a range of enumerateSupplied:
     // ContractSupply's items in its order, each clause instance as its conjuncts (AddConjuncts, split once), a declaration item one entry
-    // with no conjunct. It is a function of (shape, root, scope) alone (ContractTypeCore, normalize off, reads the Self), so a Complete one
+    // with no conjunct. A clause that forms a cycle of Contracts supplies nothing (SPEC 8.3.3; FailRecursive, before any supply is read), so
+    // every walk over links ends; what misses it rests on its Contract's record (Refused, the walk's limit). It is a function of (shape, root,
+    // scope) alone (ContractTypeCore, normalize off, reads the Self), so a Complete one
     // is kept for HeadDepth's lifetime (enumerateSupplies, ForgetHeads). A Provisional one (W4: StoredType's null at a height refusal, the
     // batched route) is formed again where it is read, so a refusal records at each open site. Every reader of a supply at a link reads it
     // here and keeps its own filter (AddSupplyRows, RecordLinkIdentities; a mate's walk through Enumerate), so the rows and their order are
@@ -1116,10 +1118,11 @@ public sealed partial class Binding
         var key = (shape, root, scope);
         if (this.enumerateSupplies.TryGetValue(key, out var kept))
         {
+            this.ScopeReads.Limit ??= kept.Refused;
             return (kept.Start, kept.Count, true);
         }
 
-        var start = this.enumerateSupplied.Count;
+        var (start, refused) = (this.enumerateSupplied.Count, (PremiseFailure?)null);
         var supply = new ContractSupply(this, shape, root, scope);
         while (supply.MoveNext())
         {
@@ -1127,6 +1130,12 @@ public sealed partial class Binding
             if (item is null)
             {
                 this.enumerateSupplied.Add((ancestor, declaration, null, clause));
+                continue;
+            }
+
+            if (this.recursiveClauses.Count != 0 && this.recursiveClauses.TryGetValue(SourceRef.Written(clause!), out var cause))
+            {
+                refused ??= cause;
                 continue;
             }
 
@@ -1144,13 +1153,14 @@ public sealed partial class Binding
         var complete = supply.Completion == Completion.Complete;
         if (complete)
         {
-            this.enumerateSupplies.Add(key, (start, count));
+            this.enumerateSupplies.Add(key, (start, count, refused));
         }
         else
         {
             this.enumerateSited = true;
         }
 
+        this.ScopeReads.Limit ??= refused;
         return (start, count, complete);
     }
 
@@ -1426,7 +1436,8 @@ public sealed partial class Binding
     // first as itself (Premise null: its own facts, an ancestor's `self is A` and the arithmetic premises, AddContractPremises'), then each
     // of its clause constraints' supplied part (RolePart: its input conditions and implementation requirements) as `self`, `scope` and that reference
     // make it (ContractConstraint, not normalized), evaluated when reached. Its readers: AddContractPremises, a link's walk (SupplyOf),
-    // Supplied, SuppliesIdentity and AddClauseParts. SupplyOf and the last two do not ask whether a clause failed (PLAN G3285).
+    // Supplied, SuppliesIdentity and AddClauseParts. SupplyOf asks only whether a clause forms a cycle; the last two take one step and do not
+    // ask whether a clause failed (PLAN G3285).
     private ref struct ContractSupply(Binding binding, BoundContract shape, BoundType self, BindingScope scope)
     {
         private int ancestor = -1;
@@ -1462,7 +1473,7 @@ public sealed partial class Binding
                     if (declaration.ClauseStorage[this.next - 1] is { } clause && HirTables.Constraint(clause) is { } constraint &&
                         binding.RolePart(clause, constraint, RoleColumn.Supplied) is { } supplied)
                     {
-                        this.Current = (this.ancestor, declaration, binding.ContractConstraint(supplied, scope, self, false, declaration.Symbol, ref this.completion), clause);
+                        this.Current = (this.ancestor, declaration, binding.ContractConstraint(binding.ClauseOver(supplied, self), scope, self, false, declaration.Symbol, ref this.completion), clause);
                         this.next++;
                         return true;
                     }

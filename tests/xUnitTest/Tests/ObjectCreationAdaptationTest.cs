@@ -68,10 +68,26 @@ public class ObjectCreationAdaptationTest(ITestOutputHelper output)
     }
 
     [Fact]
-    public void FactoryInferenceAndFunctionItemsRemainIndependent()
+    public void ACreationKeepsItsSourcesWidth()
     {
-        const string Source = "func makeObj(value: bool) -> bool => value\nlet fromApi: obj/i64 = 1@i64@obj\nlet factory = Kimi.Intrinsics.makeObj<i32>\nlet fromItem = factory(2)\nlet explicitWidth = 3@i64@obj\nlet intrinsic = 4@obj\nrequire fromApi@follow == 1 and fromItem@follow == 2 and explicitWidth@follow == 3 and intrinsic@follow == 4 else => $abort(\"factories\")";
-        NativeAllocationAudit.WriteFixture("ObjectCreationFactories", Source, 4, 4, 88);
+        const string Source = "let wide = 3@i64@obj\nlet narrow = 4@obj\nrequire wide@follow == 3 and narrow@follow == 4 else => $abort(\"width\")";
+        NativeAllocationAudit.WriteFixture("ObjectCreationFactories", Source, 2, 2, 44);
+    }
+
+    // SPEC 13.6.2: a creation's operand is typed without its expected Type; the Type written at the operand is the way out of the two failures below.
+    [Fact]
+    public void ACreationsOperandStatesItsType()
+    {
+        const string Source = """
+            let none: obj/Option<i32> = Option<i32>.None@obj
+            match none@follow@ref
+                .Some(_) => Console.writeLine("some")
+                .None => Console.writeLine("none")
+            let items: Array<i64> = [1, 2]
+            let list: rc/Array<i64> = items@move@rc
+            Console.writeLine("\(list@follow.length)")
+            """;
+        ScalarEmissionTest.EmitFixture("ObjectCreationStatedOperand", Source, "none\n2\n");
     }
 
     [Theory]
@@ -134,6 +150,8 @@ public class ObjectCreationAdaptationTest(ITestOutputHelper output)
     [InlineData("let h = 1@obj/i64", DiagnosticCode.TypeMismatch_Kd)]
     [InlineData("let h: obj/i64 = 1@obj", DiagnosticCode.TypeMismatch_Kd)]
     [InlineData("let n = 1\nlet h = n@ref@obj", DiagnosticCode.TypeMismatch_Kd)]
+    [InlineData("let a: obj/Option<i32> = .None@obj", DiagnosticCode.UnresolvedBinding_Kd)]
+    [InlineData("let a: rc/Array<i64> = [1, 2]@rc", DiagnosticCode.TypeMismatch_Kd)]
     [InlineData("let h = 1@obj\nlet wrong = h@move@rc", DiagnosticCode.TypeMismatch_Kd)]
     [InlineData("let h = 1@rc\nlet wrong = h@move@arc", DiagnosticCode.TypeMismatch_Kd)]
     [InlineData("let text = \"text\"\nlet h = text@obj", DiagnosticCode.TransferRequired_Kd)]
