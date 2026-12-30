@@ -3,7 +3,7 @@
 After a whole-solution Release build, run:
 
 ```powershell
-dotnet src/Benchmark/bin/Release/net10.0/Benchmark.dll --object-plans > artifacts/benchmarks/object-plans.json
+dotnet src/Benchmark/bin/Release/net11.0/Benchmark.dll --object-plans > artifacts/benchmarks/object-plans.json
 ```
 
 Use a fresh evidence filename per run. `StoredObjectViewTest` shares the exact direct/stored-handle inputs through

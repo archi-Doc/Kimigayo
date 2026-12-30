@@ -83,7 +83,7 @@ public sealed partial class Binding
         var holds = false;
         for (var i = 0; !holds && i < context.Sources.Count; i++)
         {
-            holds = DeliveredSource(context, i) is { } source ? this.HoldsOwnerValue(PartCore(source), position) : context.SourceNodes[i] is null && context.Sources[i] is not null;
+            holds = DeliveredSource(context, i) is { } source ? this.HoldsOwnerValue(PartCore(source), position) : context.SourceNodes[i] is null;
         }
 
         return holds;

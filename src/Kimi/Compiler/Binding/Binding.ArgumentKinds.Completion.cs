@@ -9,8 +9,7 @@ namespace Kimi.Compiler;
 // waiting arguments and the waiting callables at its F (TakeWaiting), and judges a join that awaited them again (DecideTaken);
 // CompleteArguments completes its arguments at its operations and erases a callable completed at a common Function Type (ErasePart);
 // CompleteValueCallPart completes a value call's part at its one candidate's parameter Type, a waiting one (WaitsForValueCallSolve) at
-// the instantiated parameter, and a resting part of a call on the split at the canonical case's open formed parameter (DECISIONS BU-240,
-// Binding.OpenForm); CompleteUnselected binds on its own each part of a call that completes none, outside its site. The
+// the instantiated parameter; CompleteUnselected binds on its own each part of a call that completes none, outside its site. The
 // selection, its defaults and their re-check (SolveSelected, CheckDefaulted) stay in Binding.ArgumentKinds.cs.
 public sealed partial class Binding
 {
@@ -176,9 +175,7 @@ public sealed partial class Binding
     // composes its rows in between) and completed at its known parameter Type with no selection probe, since a value call has one
     // candidate: a Typed part keeps its own Type, which the call adapts, unless it takes the parameter Type (PropagateBound, as a named
     // call's CompleteArguments); every other part is bound at the parameter Type, a Literal at its literal input Type. A part that waits
-    // for the solve (WaitsForValueCallSolve) is completed at its instantiated parameter on the unsplit path; a split call
-    // (BindValueCallOnSplit) completes at its formed parameter and always fails, so the view rests (BU-102 in an incomplete compilation).
-    // Null when it fails.
+    // for the solve (WaitsForValueCallSolve) is completed at its instantiated parameter. Null when it fails.
     private BoundType? CompleteValueCallPart(Koto part, BoundType parameter, BindingScope scope)
     {
         if (this.KindOf(part) != PartKind.Typed || HirTables.TypeOf(part) is not { } typed)
@@ -229,24 +226,6 @@ public sealed partial class Binding
         }
 
         return type;
-    }
-
-    // SPEC 23.1.2, 10.5.1, 8.15.2 (DECISIONS BU-240 with rule W; G812 rulings 124, 126, 128, 132; ArgFlow rulings 153, 164): an argument
-    // of a call on the split that fails in every case of the bindings it reads, always at the same part awaiting its call (a named Call
-    // or a contextual Case), is completed whole at the parameter the canonical case formed for it (each binding at its first admitted
-    // Semantics), as the closed path completes an argument (CompleteValueCallPart), outside the probes and outside the call's
-    // site: the waiting part fails as that run found, and each part failing there is its own record, the canonical case's (a
-    // part failing only in another case gets none: BU-240's canonical completion, PLAN G886). The call rests on the waiting part unless
-    // it fails by itself (BindValueCallOnSplit). Every other deferred call stays completed by its outer call (CompleteUnselectedPart):
-    // what only the missing expectation causes is dependent.
-    private void CompleteFailedPart(Koto argument, BoundType parameter, BindingScope scope)
-    {
-        var outer = this.SuspendSite();
-        var probe = this.argumentProbe;
-        this.argumentProbe = null;
-        _ = this.CompleteValueCallPart(argument, parameter, scope);
-        this.argumentProbe = probe;
-        this.EndSite(outer);
     }
 
     private void CompleteUnselectedPart(Koto part, InvocationKoto call, BindingScope scope)

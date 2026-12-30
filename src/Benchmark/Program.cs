@@ -242,6 +242,6 @@ public class BenchmarkConfig : BenchmarkDotNet.Configs.ManualConfig
         this.AddExporter(BenchmarkDotNet.Exporters.MarkdownExporter.GitHub);
         this.AddDiagnoser(BenchmarkDotNet.Diagnosers.MemoryDiagnoser.Default);
 
-        this.AddJob(Job.MediumRun.WithToolchain(new BenchmarkToolchain()));
+        this.AddJob(Job.MediumRun.WithToolchain(new BenchmarkToolchain()).WithRuntime(BenchmarkToolchain.NamedRuntime));
     }
 }

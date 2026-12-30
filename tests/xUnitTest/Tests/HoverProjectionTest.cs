@@ -410,6 +410,21 @@ public sealed partial class HoverProjectionTest
         Assert.Throws<HoverLimitException>(() => c.Binding.HoverTypeName(repeated));
     }
 
+    // SPEC 2.3, 18.2.1: a named alias and each use of its Name, at a path's head and as a later component, show its header with its target and
+    // its own documentation.
+    [Fact]
+    public void ANamedAliasShowsItsHeaderItsTargetAndItsDocumentation()
+    {
+        const string text = "group App\n    /// Where lines go.\n    public alias Output = Kimi.Console\n    func f() -> () => Output.writeLine(\"a\")\nfunc g() -> () => App.Output.writeLine(\"b\")\n";
+        var snapshot = Project(text);
+        foreach (var use in new[] { "Output =", "Output.writeLine(\"a\")", "Output.writeLine(\"b\")" })
+        {
+            var declaration = Assert.Single(At(snapshot, text.IndexOf(use, StringComparison.Ordinal)).Declarations);
+            Assert.Equal(("Alias", "App", "public alias Output = Kimi.Console"), (declaration.Kind, declaration.Owner, declaration.Header));
+            Assert.Equal("Where lines go.", Extract(Assert.Single(declaration.Documentation)));
+        }
+    }
+
     private static string Extract(HoverDocumentation documentation)
         => DocumentationComment.Extract(documentation.Source, documentation.Span, documentation.Indent).Text;
 

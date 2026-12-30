@@ -46,6 +46,7 @@ public sealed partial class Binding
     {
         VariableKoto variable => variable.NameKoto.Span,
         FunctionKoto function when function.SignatureSpan.Length != 0 => function.SignatureSpan,
+        AliasKoto alias => alias.NameSpan,
         _ => node.Span,
     };
 
