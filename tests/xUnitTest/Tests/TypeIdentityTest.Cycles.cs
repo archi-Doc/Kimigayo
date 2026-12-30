@@ -82,13 +82,13 @@ public partial class TypeIdentityTest
     // (63c42bdf1, the skip guard): hcy2, hcy2o, hw, hext and ambcy, invalid at that text, were accepted (class 1), the valid cy2, cy2o,
     // cy2m, cyget2, ambcyv, nestu, r3, r3o, r3x, r4, r4o, hr3bare, pm, pmr and ext rejected. Two-link cycle (cy2*, ord*: either
     // spelling, side, order and check order; discovery cyget2, amb*; nosup, selfsup: no evidence from a fact that needs its own
-    // judgment), three-link cycle whose root has its Contract only through the cycle (c3*), rows that need two and three rounds (r3*,
-    // r4*), a cycle reached through a prefix's mate (pm*), a requirement writer (hw*), a cycle a Contract premise supplies (ext*, an
-    // extension round), a parameter identity beside the cycle (nest*: the readings' nested demands), and retention through each (h*:
+    // judgment), three-link cycle whose root has its Contract only through the cycle (c3*), one row that rests on another (r3*,
+    // r4*), a cycle reached through a prefix's mate (pm*), a requirement writer (hw*), a cycle a Contract premise supplies (ext*),
+    // a parameter identity beside the cycle (nest*: the readings' nested demands), and retention through each (h*:
     // the contract hands what the cycle supplies; the bare twins hand nothing with a raw input. From A3a each h* row is valid as its
     // bare twin, its raw argument carrying no Loan (SPEC 5): V by S1-h18 and S2-h5, FIRST A3a; until then I by 15.6 Addresses, rejected
-    // at `y = 5`). Guards of the extension's reach beside the rounds: a recursive Contract supplying an identity at every depth (u-*,
-    // rec*: the walk ends, the base's answers) and an identity a Contract supplies at a prefix of a mate's chain (mate*).
+    // at `y = 5`). Guards: a finite chain of Contracts supplying an identity at each depth (u-*,
+    // rec*) and an identity a Contract supplies at a prefix of a mate's chain (mate*).
     public static TheoryData<string, string, string> CycleRows => new()
     {
         { "cy2", Cy + "func f<T>(t: ref/T)\n    T is Cy2\n    T.(Cy2).X.(Mid).Next is T\n    need(t)\n", string.Empty },
@@ -283,9 +283,8 @@ public partial class TypeIdentityTest
     // ACycleThroughAProjectionHasItsLeastFixpointRows, each row a whole program after CyclePrelude. A four-link cycle of mixed lengths
     // whose root has two Contracts only through it (q4*); two cycles on one parameter, sibling mates of one class, and two of its 48
     // premise and ask orders (dc2*, g*); a cycle whose mate's chain holds a second class's projection member (sc*); a cycle through a
-    // Contract whose declaration fails, whose rows stay unavailable round after round (ub*); a Callable row and an effect bound reached
-    // only through a cycle (fc*, fb*); a recursive Contract supplied only through a cycle (rk*, pkv; pk, the invalid twin of pkv, ends
-    // at the round bound: its record is the limit's, AnalysisLimit_Kd); an identity recorded on the request's own chain from a row that arrives
+    // Contract whose declaration fails, whose rows are unavailable (ub*); a Callable row and an effect bound reached
+    // only through a cycle (fc*, fb*); a chain of Contracts supplied only through a cycle (rk*, pkv and its invalid twin pk); an identity recorded on the request's own chain from a row that arrives
     // through the cycle (mzc*, mzm*); an identity a Contract supplies at a prefix of a cycle's mate (yz*: each accepted, yz itself
     // only since e2-7: before it PLAN G914's rejected valid program, Q17 class 3); retention through each (h*). On G881's head hdc2,
     // hsc and hq4b (invalid at that text, by 15.6 Addresses) were accepted; from A3a each h* row is valid as its bare twin, its raw
@@ -367,8 +366,7 @@ public partial class TypeIdentityTest
         "contract Pq[70]\n    associate Next is Pq\n    associate Up\n    Self.(Pq).Up is Self.(Pq).Next.(Pq).Next.(Pq).Up\n";
 
     // Pq with a generic integer Up (G1406-61): a literal at Up is at a generic literal position (SPEC 12.3.1, 8.7.4). The path equation is
-    // Way's, not Up's: a use of `T.(Pq).Up` reads the closure of T's projections, which spends its rounds on Way (Limited from 34 levels
-    // on; g-lim), while Up's class stays one Type. A class of 34 Types with PrimitiveInteger's operators takes minutes (UNSETTLED_CODE).
+    // Way's, not Up's, so Up's class stays one Type at each level. A class of 34 Types with PrimitiveInteger's operators takes minutes (UNSETTLED_CODE).
     private const string Gq =
         "contract Pq[36]\n    associate Next is Pq\n    associate Up is PrimitiveInteger\n    associate Way\n    Self.(Pq).Way is Self.(Pq).Next.(Pq).Way\n";
 

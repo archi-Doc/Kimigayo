@@ -613,7 +613,7 @@ public sealed partial class RecursiveContractTest
     [InlineData("g1406", "ti32-2", PositiveTexts + NeedI32 + "func probe<T>(t: ref/T) -> i32\n    T is KP\n    let v = t.deep()\n    return needI32(v)\n", "NoApplicableOverload_Kd: return needI32(v)")]
     [InlineData("guard", "tw2", OtherAssociates + TextOnly + "func probe<T>(t: ref/T) -> i32\n    T is KP2\n    let w = t.deepw()\n    return textOnly(w)\n", "UnprovenConstraint_Kd: return textOnly(w)")]
 
-    // e2-7 (R7-C2e2, the view's identity closure; design-p0.md R1.5, labelled from SPEC first). An identity the grounds supply at depth
+    // e2-7 (R7-C2e2; design-p0.md R1.5, labelled from SPEC first). An identity the grounds supply at depth
     // conflicts with a written or a Contract's own clause (tconf2, tdec through decomposition, hc-use at HC's clause: SPEC 8.2.3,
     // 23.1.2); a let reads it (u2-let); the meaning does not depend on the order of checks (8.2.3), so each pair (ord, ordr through a
     // request, arg through a sibling link's Contract arguments, mk through a cycle's mate) is valid in either order; a premise's grounds
@@ -621,9 +621,8 @@ public sealed partial class RecursiveContractTest
     // the head (guards). hc-use's use keeps a counted independent NoApplicableOverload_Kd (Q13 class 4, G1406-50; 8.2.3 says "never
     // again at uses"): the candidate's result fit reads the premise error as its limit (IdentityPremiseErrorRead), but the selection
     // rejects on the fit's answer and its NoneApplicable record reads no limit (the PLAN open issue). ord-a, ord-b and arg-b are valid
-    // and rejected before e2-7 and after it (Q13 class 3, G1406-8 Stop 4; G1406-60); R7-C2c3 accepts them (Q13 class 3, counted: arg-b
-    // by K2's refinement row meeting J1's formed request, ord-a and ord-b by K4's walk of Dec(root) at a closure's root), so they are
-    // guards. tdec is rejected at `func probe`, not at its
+    // and rejected before e2-7 and after it (Q13 class 3, G1406-8 Stop 4; G1406-60); R7-C2c3 accepts them (Q13 class 3, counted: arg-b,
+    // ord-a and ord-b), so they are guards. tdec is rejected at `func probe`, not at its
     // clause (Q13 class 4 against its label; G1406-60, G1406-61): its error group is formed by decomposing A's class, and the clause's
     // sides have no part in the group (PremiseErrorClause), so the record is the owner's; it stays Explicit until the unit of its PLAN
     // open issue (E27's row beside the class 3 row).
@@ -638,9 +637,7 @@ public sealed partial class RecursiveContractTest
     [InlineData("guard", "arg-a", SiblingArguments + "func probe<T>(t: ref/T, a: ref/T.(K).A) -> i32\n    T is K\n    let p: ref/T.(K).D.(Two<T.(K).A, T.(K).B>).P = a\n    let b: ref/T.(K).B = a\n    return 0\n", "")]
     [InlineData("guard", "arg-b", SiblingArguments + "func probe<T>(t: ref/T, a: ref/T.(K).A) -> i32\n    T is K\n    let b: ref/T.(K).B = a\n    let p: ref/T.(K).D.(Two<T.(K).A, T.(K).B>).P = a\n    return 0\n", "")]
     [InlineData("guard", "mk-a", CycleMates + "func probe<T>(a: ref/T.(Mk).Next.(Mk).Next.(Mk).Up, b: ref/T.(Mk).Next.(Mk).Up) -> i32\n    T is Mk\n    let x: ref/T.(Mk).Next = a\n    let y: ref/T = b\n    return 0\n", "")]
-    // mk-b's bound (G1406-19; predicted on 5e before any run): each root closes once per publication within one budget,
-    // PremiseClosureLimit rounds and re-rootings together that a re-rooting never resets, so the row stays accepted in about commit
-    // 4's time (0.003 s); 5c restarted the rounds at each re-rooting (33 x 33 rounds) and did not finish in 10 minutes.
+    // mk-b (G1406-19): a mate of the cycle that is asked first names the same class.
     [InlineData("guard", "mk-b", CycleMates + "func probe<T>(a: ref/T.(Mk).Next.(Mk).Next.(Mk).Up, b: ref/T.(Mk).Next.(Mk).Up) -> i32\n    T is Mk\n    let y: ref/T = b\n    let x: ref/T.(Mk).Next = a\n    return 0\n", "")]
     [InlineData("guard", "c4a", ChainedTakes + "func c4a<T>(n: ref/T.(KR).Next, x: ref/T.(KR).Next.(KR).A) -> i32\n    T is KR\n    return n.take(x)\n", "")]
     [InlineData("guard", "c4b", ChainedTakes + "func c4b<T>(n: ref/T.(KR).Next, x: ref/T.(KR).Next.(KR).A) -> i32\n    T is KR\n    let s: ref/string = x\n    return n.take(x)\n", "")]

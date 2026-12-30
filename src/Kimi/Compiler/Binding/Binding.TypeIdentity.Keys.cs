@@ -358,7 +358,6 @@ public sealed partial class Binding
                 var start = this.projectionMembers.Count;
                 for (var m = this.head[root]; m >= 0; m = this.next[m])
                 {
-                    binding.IdentityMateWork++;
                     if (this.types[m].Kind == BoundTypeKind.AssociatedProjection)
                     {
                         this.projectionMembers.Add(this.types[m]);

@@ -89,8 +89,8 @@ public partial class TypeDagScalingTest
         => Assert.Equal("1*InvalidConstraint_Kd", DiagnosticCorpus.RecordProfile(PremiseChainSource(n)));
 
     // e2-7 (G1406-43; SPEC 8.3.3, 23.1.2; ContractSolver W6): the chain above with a second use after its closures, `h(u)` needing
-    // `T1 is K` where T1 is T0.(K).X: it reads T1's closure filing, whose frame read the failed `T0 is K` (T(G)'s build applies each
-    // `Tk is T{k-1}.(K).X`), and rests on that failure as the first reader did, so the records are the first-use-only program's.
+    // `T1 is K` where T1 is T0.(K).X: it reads T1's rows, which rest on the failed `T0 is K`,
+    // and rests on that failure as the first reader did, so the records are the first-use-only program's.
     [Theory]
     [InlineData(4)]
     [InlineData(30)]
@@ -504,7 +504,7 @@ public partial class TypeDagScalingTest
                 "    need(x)\npublic func main() -> ()\n    return\n");
     }
 
-    // PLAN G881: the class members that a look-up scans (IdentityMateWork) over one class of n + 1 parameters (`members`), n projection members of one
+    // PLAN G881, Q-1666: the view's one table (IdentityClassWork), whose members a look-up reads once a class, over one class of n + 1 parameters (`members`), n projection members of one
     // class (`Ti.(Outer3).Next.(Mid).Next is U`) and n chained two-link identities (`V{i-1}.(R).A.(R2).B is Vi`). Valid (SPEC 8.2.3, 8.3.2): U is Inner,
     // Vn is R. At most linear in the class for each of the O(n) requests.
     [Theory]
@@ -520,7 +520,7 @@ public partial class TypeDagScalingTest
         {
             var c = MinimalEmissionTest.Analyze(MateSource(shape, n));
             Assert.True(CompilationTestHelper.PublishedErrors(c).Length == 0, MinimalEmissionTest.Describe(c));
-            return c.Binding.IdentityMateWork;
+            return c.Binding.IdentityClassWork;
         }
     }
 
@@ -694,21 +694,21 @@ public partial class TypeDagScalingTest
     }
 
     // R7-C2c3's N-key x N-holder row: K's clauses `Self.(K).Xi is Option^i<Self>` for i = 1..N, each `T.(K).Xi`
-    // asked by a `let` at `Option^i<T>` (valid: K's clause at T, a ground; SPEC 8.2.3, 8.3.2). The clauses alone are N^2 / 2 nodes, so the table and the
-    // members that its readers scan grow at most 4 times per doubling; N = 8, 16 and 32, each doubling asserted before the next program is formed.
+    // asked by a `let` at `Option^i<T>` (valid: K's clause at T, a ground; SPEC 8.2.3, 8.3.2). The clauses alone are N^2 / 2 nodes, so the table,
+    // whose members its readers scan once a class, grows at most 4 times per doubling; N = 8, 16 and 32, each doubling asserted before the next program is formed.
     [Fact]
     public void TheKeysOfOneHolderCostNoMoreThanItsClauses()
     {
         var (w8, w16) = (Work(8), Work(16));
-        Assert.True(w16.Nodes <= 4 * w8.Nodes && w16.Mates <= 4 * w8.Mates, $"nodes {w8.Nodes}, {w16.Nodes}; mate work {w8.Mates}, {w16.Mates} at 8, 16");
+        Assert.True(w16 <= 4 * w8, $"{w8}, {w16} at 8, 16");
         var w32 = Work(32);
-        Assert.True(w32.Nodes <= 4 * w16.Nodes && w32.Mates <= 4 * w16.Mates, $"nodes {w8.Nodes}, {w16.Nodes}, {w32.Nodes}; mate work {w8.Mates}, {w16.Mates}, {w32.Mates} at 8, 16, 32");
+        Assert.True(w32 <= 4 * w16, $"{w8}, {w16}, {w32} at 8, 16, 32");
 
-        static (long Nodes, long Mates) Work(int n)
+        static long Work(int n)
         {
             var c = MinimalEmissionTest.Analyze(Source(n));
             Assert.True(CompilationTestHelper.PublishedErrors(c).Length == 0, MinimalEmissionTest.Describe(c));
-            return (c.Binding.IdentityClassWork, c.Binding.IdentityMateWork);
+            return c.Binding.IdentityClassWork;
         }
 
         static string Option(int i, string inner) => string.Concat(Enumerable.Repeat("Option<", i)) + inner + new string('>', i);

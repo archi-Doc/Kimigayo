@@ -358,10 +358,9 @@ public partial class TypeDagScalingTest
         // O-639 (e) S1-R (DECISIONS R7-M255; SPEC 15.6.4, 8.2.3): the callables `b.get()`'s premises hand get's body (HandedSignatures) under k
         // user Contracts `A{i}<Rhs>` whose Output P makes Self: get's walk reaches `T.(A{i}<T>).Output` through each requirement
         // signature, each identical to T in get's view, so it walks T once and hands each signature once. At k = 2 and 4, the cold call's
-        // allocation, and the identity work it adds (IdentityMateWork + ClosureIndexWork) with the Types it interns, each at most 3 times
-        // its k = 2 value: after S1-R 47,128 and 82,224 bytes, work 7 and 11, Types 26 and 52. Before, the walk walked every chain of
-        // distinct Outputs (5 at k = 2, 65 at k = 4), each with its premise request: 295,128 and 28,645,624 bytes, work 89 and 16,063,
-        // Types 242 and 22,804.
+        // allocation, and the identity work it adds (IdentityClassWork + ClosureIndexWork) with the Types it interns, each at most 3 times
+        // its k = 2 value: 112,560 and 185,024 bytes, work 25 and 41, Types 24 and 46. Before S1-R the walk walked every chain of distinct
+        // Outputs (5 at k = 2, 65 at k = 4), each with its premise request: 28,645,624 bytes at k = 4.
         [Fact]
         public void AHandedWalkReachesIdenticalTypesOnce()
         {
@@ -376,9 +375,9 @@ public partial class TypeDagScalingTest
                 var call = KotoTree.Walk(g).OfType<InvocationKoto>().Single().CallOf()!;
                 return () =>
                 {
-                    var (before, interned) = (c.Binding.IdentityMateWork + c.Binding.ClosureIndexWork, c.Types.TypeCount);
+                    var (before, interned) = (c.Binding.IdentityClassWork + c.Binding.ClosureIndexWork, c.Types.TypeCount);
                     retentions[i] = c.Types.Retains(call.Target, c.Types.SubstOf(call), g.SymbolOf(), []);
-                    (work[i], types[i]) = (c.Binding.IdentityMateWork + c.Binding.ClosureIndexWork - before, c.Types.TypeCount - interned);
+                    (work[i], types[i]) = (c.Binding.IdentityClassWork + c.Binding.ClosureIndexWork - before, c.Types.TypeCount - interned);
                 };
             });
             var measured = $"bytes {string.Join(", ", bytes)}; work {string.Join(", ", work)}; Types {string.Join(", ", types)} at k = 2, 4";

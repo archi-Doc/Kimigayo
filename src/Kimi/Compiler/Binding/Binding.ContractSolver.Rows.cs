@@ -41,9 +41,6 @@ public sealed partial class Binding
     /// <summary>The binding grounds of one identity table on one chain (SPEC 8.3.3 Limits; IdentityClasses.Cut), and the rounds of ContractTypes' closed read.</summary>
     internal const int PremiseClosureLimit = 32;
 
-    // The class members that ProjectionMembers scanned in this compilation (the scaling rows' measure).
-    internal long IdentityMateWork { get; private set; }
-
     // The scope whose view a request outside the class domain reads. No class and no reading enters its rows there: they are a function of
     // the chain's facts and, where a supply holds a Contract's Self, of the Contract around the scope (EnclosingContractSelf). So a scope that
     // states no fact and is no Contract's own reads its parent's view, and the two share one entry, but for the rows of a sited walk
