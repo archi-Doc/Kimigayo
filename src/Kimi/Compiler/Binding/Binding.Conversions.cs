@@ -190,12 +190,17 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.6.1: a conversion's target with the operand's Origins in its omissions (TakeOmissions). A typed borrow asks nothing here: its target is
-    // exactly the stored Type.
+    // SPEC 15.6.1: a conversion's target with the operand's Origins in its omissions (TakeOmissions). The operand's own Type owes nothing more: related
+    // all the same, its relations would bound a region of the body that the operand's declaration leaves open (`r` in `r@raw@raw/(ref/Node)`). A typed
+    // borrow asks nothing here: its target is exactly the stored Type.
     private BoundType CompleteTarget(BoundType target, BoundType operand, ConversionKoto conversion)
     {
         var taken = this.TakeOmissions(target, operand, conversion);
-        this.RelateOmissions(taken, target, conversion);
+        if (!ReferenceEquals(taken, operand))
+        {
+            this.RelateOmissions(taken, target, conversion);
+        }
+
         return taken;
     }
 

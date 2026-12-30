@@ -362,6 +362,7 @@ public class ArchitectureRulesTest
         "Binding.ControlFlow.cs:SelectCommonType=1 kind",
         "Binding.Conversions.cs:BindConversion=6 formed",
         "Binding.Conversions.cs:BindConversion=2 kind",
+        "Binding.Conversions.cs:CompleteTarget=1 unchanged", // Q-1756: a target completed from its operand against the operand's Type, its input
         "Binding.Conversions.cs:RelateOmissions=1 unchanged", // Q-1756: a written Type completed from a given one against itself, its input
         "Binding.Conversions.cs:IsNeverValue=1 kind",
         "Binding.CopiedTypes.cs:Contains=1 key",

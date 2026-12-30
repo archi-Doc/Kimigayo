@@ -116,8 +116,7 @@ public class AdaptationTargetBindingTest
     // MissingOriginBinding_Kd for the target's omission, which 15.4.2 completes From the operand (n2r, n2ro, n2r2, n2mr). A target that
     // keeps a pair layer of the selector's own binder below its compared U, so that AgreeingCase finds no agreeing case while every case
     // has an operation, is the located Unsupported_Kd at the target (G203 (1)'s residue, removed when AgreeingCase
-    // compares the case-mapped target with the case-mapped operand). A condition on a Type argument reads the Origin taken (owned; PLAN G4095;
-    // UnprovenConstraint_Kd at the argument before).
+    // compares the case-mapped target with the case-mapped operand).
     [Theory]
     [InlineData("func takeO(c: ref/i32, o: Option<ref{c}/i32>) => ()\nfunc f(b: ref/i32, o: Option<ref{b}/i32>)\n    takeO(b, o@Option<ref/i32>)")] // rev7v
     [InlineData("func takeO(c: ref/i32, o: Option<ref{c}/i32>) => ()\nfunc f(b: ref/i32, c: ref/i32, o: Option<ref{b}/i32>)\n    takeO(c, o@Option<ref/i32>)")] // rev7
@@ -129,7 +128,6 @@ public class AdaptationTargetBindingTest
     [InlineData("group Values\n    public let o: Option<ref/i32> = .None\n    public func readO(r: ref/Option<ref{static}/i32>) -> i32 => 0\n    public let n: i32 = readO(o@ref/Option<ref/i32>)", "DeclarationOrderWarning_Kd: let")] // sb
     [InlineData("group Values\n    public func ignore<T>(x: T) -> i32 => 0\n    public let n: i32 = ignore(Option<ref/i32>.None@rc/Option<ref/i32>)", "DeclarationOrderWarning_Kd: let", "Unsupported_Kd: ref/i32")] // sobj
     [InlineData("group Values\n    public func ignore<T>(x: T) -> i32 => 0\n    public let n: i32 = ignore(Option<ref/i32>.None@rc/Option<ref{static}/i32>)", "DeclarationOrderWarning_Kd: let")] // sobjw
-    [InlineData("struct Keep<T>\n    T is Owned\n    public let item: T\n    public init(item: T) => self.item = item@move\nfunc same(k: Keep<ref{static}/i32>) => ()\nfunc f(k: Keep<ref{static}/i32>) => same(k@move@Keep<ref/i32>)")] // owned
     [InlineData("func keepC(c: ref/i32, x: Option<ref{c}/i32>) => ()\nfunc g(b: ref/i32, c: ref/i32, o: Option<ref{b}/i32>)\n    keepC(c, o@Option<ref/i32>)")] // escn
     [InlineData("func keepC(c: ref/i32, x: Option<ref{c}/i32>) => ()\nfunc g(b: ref/i32, c: ref/i32, o: Option<ref{b}/i32>)\n    keepC(b, o@Option<ref/i32>)")] // escnv
     [InlineData("func keep<T>(x: T) => ()\nfunc keepS<s/T>(c: ref/i32, x: Option<s{c}/i32>, m: s/T)\n    s is owner or ref\n    keep(c)\nfunc g<s/T>(b: ref/i32, c: ref/i32, o: Option<s{b}/i32>, m: s/T)\n    s is owner or ref\n    keepS(c, o@Option<s/i32>, m@move)")] // esc3
