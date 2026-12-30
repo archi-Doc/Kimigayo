@@ -11,7 +11,7 @@ namespace Kimi.Compiler;
 //   selected call's from its plan), its one application (Substitute, to a Type or an Origin; a clause's is SubstituteConstraint), to a
 //   Type in a substitution query of its own, which owns the height refusal, and the image of a declared Type under it (DeclaredImage).
 //   The substitution core (Binding.TypeRelations: SubstitutePart, SubstituteTypeCore, SubstituteSlotOrigin, AtomImage;
-//   SubstituteFamilyArgument, SubstituteLength) reads the value, never its columns as separate parameters.
+//   SubstituteLength) reads the value, never its columns as separate parameters.
 // - Inputs: a candidate's solution (SlotSolution.Substitution), a selected call's plan, a function reference's arguments, a witness
 //   comparison's solved images; for a binder's own substitution (a container's clauses at an occurrence of its Type, SubstituteType's
 //   slots), the binder's columns alone, with the conforming Type where a Contract's declaration is read for one.
@@ -130,6 +130,19 @@ public sealed partial class Binding
     private BoundType? DeclaredImage(BoundType declared, in CallSubstitution substitution, BindingScope reader, BoundType? self = null)
         => this.Substitute(declared, substitution) is { } image ? this.ContractType(image, reader, self) : null;
 
+    // SPEC 8.1.2: what forms the layers of `selector` under a substitution: its slot's Type argument, or, for a made selector, the image of the Type
+    // that it stands for, read in `reader`; null where the substitution binds neither.
+    private BoundType? LayerBinding(BindingSymbol selector, in CallSubstitution substitution, BindingScope reader)
+    {
+        var slot = substitution.Slot(selector.Root, out var column);
+        return selector.Selected is not { } selected ? (uint)slot < (uint)column.Length ? column[slot] : null
+            : this.SelectedImage(selected, substitution, reader) is var image && (slot >= 0 || !ReferenceEquals(image, selected)) ? image : null;
+    }
+
+    // SPEC 8.1.2: the image of the Type `selected` that a made selector stands for, the one that its Self's declaration states (KnownForm) first, read in `reader`.
+    private BoundType? SelectedImage(BoundType selected, in CallSubstitution substitution, BindingScope reader)
+        => this.Substitute(selected, substitution) is { } image ? this.ContractType(this.KnownForm(image), reader) : null;
+
     // One outermost application is one query of the substitution table, the value fixed, so a part shared within the Type is substituted
     // once (DECISIONS BU-19).
     private BoundType? Substitute(BoundType type, in CallSubstitution substitution)
@@ -207,6 +220,10 @@ public sealed partial class Binding
         // and each call: a clause that names one (NamesCallOrigin) says nothing yet but where its structure refutes it.
         internal bool OpensCallOrigins { get; init; }
 
+        // SPEC 10.8: whether the column is a candidate's frame, in which a declaring container's slots and a requirement's Self follow the owner's
+        // own (FrameSlot).
+        internal bool Framed { get; init; }
+
         // SPEC 8.1.1, 10.8: the Types a candidate trial's evidence gave the bare targets of pairs still unbound, per frame slot
         // (SlotFrame.Targets); empty in every other substitution (SlotSolution.FrameType sets it, SubstituteTypeCore reads it).
         internal ReadOnlySpan<BoundType?> Targets { get; init; }
@@ -226,7 +243,7 @@ public sealed partial class Binding
 
         // The slot owner's column index of a slot: its own (ContainerSlot), else, only where it owns none, its chain's (ChainSlot).
         internal int ColumnSlot(BindingSymbol parameter)
-            => ContainerSlot(this.SlotOwner, parameter) is var own and >= 0 ? own : this.ChainSlot(parameter, this.Types.Length);
+            => ContainerSlot(this.SlotOwner, parameter) is var own and >= 0 ? own : this.Framed ? FrameSlot(this.SlotOwner, parameter) : this.ChainSlot(parameter, this.Types.Length);
 
         // R7-M153: a slot's column in the slot owner's chain, picked only below the column's length `columns`; -1 for none.
         internal int ChainSlot(BindingSymbol parameter, int columns) => this.Chain.Index(parameter) is var at && (uint)at < (uint)columns ? at : -1;

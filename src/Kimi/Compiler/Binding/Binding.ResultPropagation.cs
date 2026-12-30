@@ -603,13 +603,14 @@ public sealed partial class Binding
         var awaiting = false;
         for (var i = 0; i < context.Sources.Count; i++)
         {
+            var node = context.SourceNodes[i];
             if (context.Sources[i] is not { } source)
             {
-                var deferred = context.SourceNodes[i] is { } node && this.Deferred(node);
+                var deferred = this.Deferred(node!);
                 awaiting |= deferred;
-                if (!deferred && context.SourceNodes[i] is { } failed && this.PartFailed(failed))
+                if (!deferred && this.PartFailed(node!))
                 {
-                    context.RestOn(this.RestInput(failed));
+                    context.RestOn(this.RestInput(node!));
                 }
                 else
                 {
@@ -618,17 +619,17 @@ public sealed partial class Binding
             }
             else if (!ReferenceEquals(source, BoundType.Never))
             {
-                var awaits = context.SourceNodes[i] is { } node && this.AwaitsPosition(node);
+                var awaits = node is not null && this.AwaitsPosition(node);
                 awaiting |= awaits;
                 if (!awaits)
                 {
-                    if (context.SourceNodes[i] is { } typed && this.PartFailed(typed))
+                    if (node is not null && this.PartFailed(node))
                     {
-                        context.RestOn(this.RestInput(typed));
+                        context.RestOn(this.RestInput(node));
                     }
 
                     types.Add(source);
-                    values.Add(context.SourceNodes[i]);
+                    values.Add(node);
                     context.HasTyped = true;
                 }
             }
@@ -1015,7 +1016,7 @@ public sealed partial class Binding
             _ when kind is PartKind.Function or PartKind.Case or PartKind.Call or PartKind.Reference => // One waiting for its call, fitted as
                 // an argument part at this position's Type (SPEC 10.5.1: a header, a reference at S, a call or Case by its resolution there),
                 // and completed by its call at it.
-                this.FitArgumentPart(node, target, this.ConstraintScope(node), node, out _) == CandidateApplicability.Inapplicable ? null : target,
+                this.FitArgument(node, target, this.ConstraintScope(node), node, out _) == CandidateApplicability.Inapplicable ? null : target,
             _ => DeliversResult(node) ? this.LateResultType(node, target) : null,
         };
 

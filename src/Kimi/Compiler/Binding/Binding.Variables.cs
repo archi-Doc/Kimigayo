@@ -196,6 +196,10 @@ public sealed partial class Binding
                 this.RecordReplacedRows(begin); // SPEC 15.3.6, 15.4.4: its rows over the Origins that became its regions.
                 this.FixDeclaredRegions(variable); // SPEC 15.3.6: the declaration fixes its regions.
                 this.AddOwnAtomRows();
+                if (declared is not null)
+                {
+                    this.LeaveFormations(declared, variable.TypeKoto!); // SPEC 15.6.1, 15.4.4: over the Origins that its slots are now read as.
+                }
             }
         }
         finally

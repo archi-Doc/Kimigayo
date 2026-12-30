@@ -51,6 +51,7 @@ public enum BindingSymbolKind : byte
     EnumCase,
     PatternCandidate,
     Capture,
+    Alias,
 }
 
 /// <summary>Classifies normalized semantic types.</summary>
@@ -74,12 +75,6 @@ public enum BoundTypeKind : byte
     Array,
     Dictionary,
     FunctionItem,
-
-    // DECISIONS BU-240 (temporary, removed with BU-240's representation (R); the owner's O-428 (a), G812 ruling 143): the canonical case's Type
-    // (its one component) at a position a split binding decides, formed only by a split call's completion (Binding.OpenForm); every
-    // check that reads it rests, as rule W's failed part does. Never a node's published Type (the split call's completion unmarks what
-    // it publishes, CompleteOnSplit; the HIR publisher lists one that holds it as Broken, InternalInvariant_Kd).
-    Open,
 
     // PLAN G924 AF-3b v3-A (the owner's O-499 (a)): an open atom, the slot Symbol of the candidate at owner level Length, which no
     // evidence binds at an open position (Binding.OpenSlots: OpenType forms it, TyCtxt.OpenSlot interns it). No components, no Origin;
@@ -568,13 +563,13 @@ public sealed class BindingSymbol
 
     internal BoundType? WholeType { get; set; }
 
-    // SPEC 8.1.2, 8.2.3 (PLAN G886): the abstract Type that a layer selector stands for, whose outer Semantics the layers that name it take
+    // SPEC 8.1.2, 8.2.3 (DECISIONS R7-M841): the abstract Type that a layer selector stands for, whose outer Semantics the layers that name it take
     // (TyCtxt.Selector, its one maker); null for every declared symbol, a pair's included, which is the selector of its own layers.
     internal BoundType? Selected { get; init; }
 
     // The generic parameter (a Contract's Self included) that a made selector's Type is rooted at (BoundType.AtomRoot), which has the slot and
     // the scope that the selector is read in; any other symbol is its own.
-    internal BindingSymbol Root => this.Selected?.AtomRoot?.Symbol ?? this;
+    internal BindingSymbol Root => this.Selected?.AtomRoot?.Symbol?.Root ?? this;
 
     // The stored shape of a struct or enum declaration, refilled by each pass.
     internal AdtDef? Adt { get; set; }
@@ -609,7 +604,7 @@ public sealed class BindingSymbol
 
     internal BindingScope Scope
     {
-        get => this.Selected is null ? field : this.Root.Scope;
+        get => this.Selected?.AtomRoot is null ? field : this.Root.Scope;
         set;
     }
 
@@ -729,12 +724,12 @@ public sealed class BoundType : IEquatable<BoundType?>
     private readonly bool storesOrigin;
     private readonly bool storesWritten; // StoresOrigin without abstract Types' owned atoms: what RelatesOrigin reads.
     private readonly bool formsRelation;
+    private readonly bool formsClause;
     private readonly bool carriesOriginOrSlot;
     private readonly bool containsParameter;
     private readonly BindingSymbol[] pairLayerBinders = [];
     private readonly bool containsFamily;
     private readonly bool containsNested;
-    private readonly bool containsOpen;
     private readonly bool containsOpenSlot;
     private readonly bool containsRested;
     private readonly bool hasAbstractPart;
@@ -780,13 +775,13 @@ public sealed class BoundType : IEquatable<BoundType?>
         var stores = written || kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection or BoundTypeKind.AssociatedProjection or BoundTypeKind.RestedProjection;
         var layer = (origin is not null && !raw) || original || kind is BoundTypeKind.SemanticsApplication or BoundTypeKind.SemanticsAdaptation;
         var relation = originArguments is { Length: > 0 } || (original && origin is not null); // `s{b}/T`: T is its symbol, no component.
+        var clause = false;
         var abstractPart = this.IsAbstract;
         var subjectOnly = kind is BoundTypeKind.AssociatedProjection or BoundTypeKind.RestedProjection;
         var root = kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection ? this : null;
         var instance = lengthExpression is { IsConstant: false };
         var family = kind == BoundTypeKind.SemanticsAdaptation;
         var nested = kind == BoundTypeKind.Closure || (kind == BoundTypeKind.FunctionItem && symbol is { Scope.Owner: not DeclarationContainerKoto });
-        var open = kind == BoundTypeKind.Open;
         var openSlot = kind == BoundTypeKind.OpenSlot || lengthExpression is { ContainsOpenSlot: true };
         var rested = kind == BoundTypeKind.RestedProjection;
         var height = instanceContext is null ? 0 : instanceContext.Height + 1;
@@ -804,12 +799,12 @@ public sealed class BoundType : IEquatable<BoundType?>
             stores |= components[i].storesOrigin;
             written |= components[i].storesWritten;
             relation |= components[i].formsRelation || (layer && components[i].storesOrigin);
+            clause |= components[i].formsClause;
             slot |= components[i].carriesOriginOrSlot;
             parameter |= components[i].containsParameter;
             pair = MergeBinders(pair, components[i].pairLayerBinders);
             family |= components[i].containsFamily;
             nested |= components[i].containsNested;
-            open |= components[i].containsOpen;
             openSlot |= components[i].containsOpenSlot;
             rested |= components[i].containsRested;
             abstractPart |= components[i].hasAbstractPart;
@@ -849,7 +844,7 @@ public sealed class BoundType : IEquatable<BoundType?>
             inputs |= ConstraintDependence.Inputs;
         }
 
-        var projection = kind == BoundTypeKind.AssociatedProjection;
+        var projection = kind == BoundTypeKind.AssociatedProjection || symbol?.Selected is { namesAssociatedProjection: true };
         inputs |= PartInputs(this.OriginArguments, this.Components, ref projection);
         if ((TyCtxt.HeldType(this) ?? frame) is { } row)
         {
@@ -861,6 +856,7 @@ public sealed class BoundType : IEquatable<BoundType?>
         this.storesOrigin = stores;
         this.storesWritten = written;
         this.formsRelation = relation;
+        this.formsClause = clause || (stores && StatesClause(symbol?.Declaration as DeclarationContainerKoto));
         this.carriesOriginOrSlot = slot;
         foreach (var argument in this.LengthArguments)
         {
@@ -881,7 +877,6 @@ public sealed class BoundType : IEquatable<BoundType?>
         this.pairLayerBinders = this.IsPairLayer && !Mentions(pair, symbol!) ? [symbol!, .. pair] : pair;
         this.containsFamily = family;
         this.containsNested = nested;
-        this.containsOpen = open;
         this.containsOpenSlot = openSlot;
         this.containsRested = rested;
         this.hasAbstractPart = abstractPart;
@@ -1034,6 +1029,13 @@ public sealed class BoundType : IEquatable<BoundType?>
     /// <c>ref/i32</c> and an <c>Option</c> or a Tuple of it relate nothing.</remarks>
     internal bool FormsRelation => this.formsRelation;
 
+    /// <summary>Gets a value indicating whether the formation of this Type or a nested component proves a Constraint over an Origin that it stores (SPEC 8.2.3, 15.3.6).</summary>
+    internal bool FormsClause => this.formsClause;
+
+    // A clause of the declaration or of a Container around it, but one of Self, which the declaration gives and no formation proves.
+    private static bool StatesClause(DeclarationContainerKoto? container)
+        => container is { IsRoot: false } && (container.ConstraintNodes.Any(static x => !Binding.IsSelfConstraint(x)) || StatesClause(container.Parent as DeclarationContainerKoto));
+
     /// <summary>Gets a value indicating whether an Origin of this Type takes part in a relation: it stores a written one or a pair's
     /// <c>o</c> (SPEC 8.1.1; <see cref="StoresOrigin"/> without owned atoms) or carries a written one (<see cref="CarriesOrigin"/>). The
     /// one gate of a local's regions (SPEC 15.4.2) and of a call fit's relation (15.6.4; R7-P7b-2 A1).</summary>
@@ -1104,9 +1106,6 @@ public sealed class BoundType : IEquatable<BoundType?>
     // RequireObjectErasure).
     internal bool MayNameOrigin => this.CarriesAnyOrigin || this.containsNested;
 
-    // DECISIONS BU-240 (temporary with BoundTypeKind.Open): whether this subtree holds a position a split binding decides.
-    internal bool ContainsOpen => this.containsOpen;
-
     // PLAN G924 AF-3b v3-A (Binding.OpenSlots): whether this subtree holds an open atom, of a Type or of a length (BoundLength.OpenSlot).
     internal bool ContainsOpenSlot => this.containsOpenSlot;
 
@@ -1159,6 +1158,13 @@ public sealed class BoundType : IEquatable<BoundType?>
     /// shared part is walked once per interned Type, never per reader.</summary>
     internal BoundType? AtomRoot => this.atomRoot;
 
+    // SPEC 8.1.1, 8.1.2: the abstract Type that a layer, a target or a family of a made selector (TyCtxt.Selector) takes its outer Semantics from, for a
+    // target (TyCtxt.TargetOf) with the Origins that it was formed with; null for any other Type.
+    internal BoundType? Stands => this is { Kind: BoundTypeKind.TargetProjection, Components: [var carrying] } ? carrying : this.Symbol?.Selected;
+
+    // The Types that a reader of projections finds in this one, numbered: its components, then the one that it Stands for; null past the last.
+    internal BoundType? Named(int index) => index < this.Components.Count ? this.Components[index] : index == this.Components.Count ? this.Stands : null;
+
     /// <summary>Gets a value indicating whether an instance may make this Type another (SPEC 8.15.1: a generic body holds for every Type,
     /// length and Origin binding): it has an abstract part (<see cref="HasAbstractPart"/>) or a length that a length parameter names, an
     /// array's or an Item's (SPEC 4.4), at any depth. Premises, projections and dispatch read HasAbstractPart: a premise changes only an
@@ -1175,7 +1181,7 @@ public sealed class BoundType : IEquatable<BoundType?>
     internal ConstraintDependence NamedInputs => this.namedInputs;
 
     /// <summary>Gets a value indicating whether this Type or a part Binding.PartsOf reads, its held row's included, is an associated
-    /// projection: the input Binding.DependentType counts while that projection is unresolved.</summary>
+    /// projection, or a layer over one (Stands): the input Binding.DependentType counts while that projection is unresolved.</summary>
     internal bool NamesAssociatedProjection => this.namesAssociatedProjection;
 
     /// <summary>Gets the static mode of an obj, rc or arc handle; null for any other Type.</summary>

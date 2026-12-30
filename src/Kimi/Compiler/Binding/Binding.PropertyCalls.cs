@@ -391,9 +391,9 @@ public sealed partial class Binding
             };
             this.JudgeSelectedCall(call, solution, operations.AsSpan(judged, count + 1 - judged), []);
             this.RequireResultPremises(function, result, call, SubstitutionOf(function, declaringType, default, default)); // SPEC 15.6.1, 15.6.4 step 3: the getter's result premises.
-            this.BoundOccurrence(declaringType, scope, node); // By the use, as its proof asks (VerdictUse): the call gets its consumer below (AddSynthesizedCall); OweOccurrence asks which call opened the Type.
+            this.BoundOccurrence(declaringType, scope, call);
             this.FixCallRegions(call, result, declaringType, operations.AsSpan(0, count), []);
-            this.OweOccurrence(declaringType, scope, call);
+            this.OweOccurrence(declaringType, call);
             this.OweMemberEvidence(accessor.Property.Symbol, default, declaringType, scope, node); // SPEC 8.8.2: a conditional Property's read or write.
             this.AddSynthesizedCall(node, call); // SPEC 11.3, 15.6.4 step 3: its Types' formation, judged as every call's, at the use (Check).
             Complete(call, result);

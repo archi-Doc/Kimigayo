@@ -3156,6 +3156,28 @@ public class ConformanceConditionTest
         OriginRelationDiagnosticTest.AssertRecords(parents + bound, source, string.Empty, null);
     }
 
+    // SPEC 8.2.3, 8.8.2 (PLAN G4012): that a body makes two Types one is an agreement by which a whole clause of a use holds in that body, whichever use left it. It selects no path, though a clause of the same call needs the
+    // same agreement, and no way of an `or`. Fail-before: "the same call" was accepted, since a path's condition read the relations that the call's own clause had left.
+    [Theory]
+    [InlineData("one Type", "let w = Work.init(a, a)\nlet n = run(w@ref)", "")]
+    [InlineData("two Types", "let w = Work.init(a, b)\nlet n = run(w@ref)", "UnprovenConstraint_Kd: let n = run(w@ref)")]
+    [InlineData("two Types that a call before makes one", "same(a, b)\nlet w = Work.init(a, b)\nlet n = run(w@ref)", "UnprovenConstraint_Kd: let n = run(w@ref)")]
+    [InlineData("two Types that the same call makes one", "let w = Work.init(a, b)\nlet n = both(a, b, w@ref)", "UnprovenConstraint_Kd: let n = both(a, b, w@ref)")]
+    [InlineData("two Types that a Type before makes one", "let p = Same.init(a, b)\nlet w = Work.init(a, b)\nlet n = run(w@ref)", "UnprovenConstraint_Kd: let n = run(w@ref)")]
+    [InlineData("two Types that a Type before makes one, asked by a Type", "let p = Same.init(a, b)\nlet h = Hold.init(Work.init(a, b))\nlet n = h.k.go()", "UnprovenConstraint_Kd: let h = Hold.init(Work.init(a, b))")]
+    [InlineData("a way of an `or`, after such a Type", "let p = Same.init(a, b)\nlet n = either(a, b)", "UnprovenConstraint_Kd: let n = either(a, b)")]
+    [InlineData("a way of an `or`", "let n = either(a, b)", "UnprovenConstraint_Kd: let n = either(a, b)")]
+    public void TheAgreementOfABodySelectsNoPathAndNoWay(string form, string body, string record)
+    {
+        const string Types = "contract Job\n    func go(self: ref/Self) -> i32\nstruct Same<T, U>\n    T is U\n    public let a: T\n    public let b: U\n    public init(a: T, b: U)\n        self.a = a@move\n        self.b = b@move\n" +
+            "struct Work<T, U>\n    Self is Job when T is U\n        public func go(self: ref/Self) -> i32 => 7\n    public let a: T\n    public let b: U\n    public init(a: T, b: U)\n        self.a = a@move\n        self.b = b@move\n" +
+            "struct Hold<K>\n    K is Job\n    public let k: K\n    public init(k: K) => self.k = k@move\n" +
+            "func run<J>(j: ref/J) -> i32\n    J is Job\n    return j.go()\nfunc both<T, U, J>(a: T, b: U, j: ref/J) -> i32\n    T is U\n    J is Job\n    return j.go()\n" +
+            "func either<T, U>(a: T, b: U) -> i32\n    T is U or Job\n    return 8\nfunc same<T, U>(a: T, b: U)\n    T is U\n    ()\n";
+        var program = $"{Types}public func main()\n    let own: Array<i32> = [343, 7]\n    var a = own[0]@ref\n    var b = own[1]@ref\n    {body.Replace("\n", "\n    ", StringComparison.Ordinal)}\n    Console.writeLine(\"\\(n)\")\n";
+        CompilationTestHelper.AssertRecordsAtLines(form, program, record);
+    }
+
     private static string TwoParents(string parents, bool free)
         => "contract Mx\n    associate W\nstruct S {origin a}\n    Self is Mx\n    associate Mx.W is Option<ref{static}/ref{a}/i32>\n    public let r: ref{a}/i32\n" +
             $"contract Kq<X>\ncontract Ka<X>: Kq<X>\ncontract Kb<X>: Kq<X>\ncontract Pr<X>\n    associate E is Kq<X>\ncontract Ch<X, Z>: {parents}\n" +

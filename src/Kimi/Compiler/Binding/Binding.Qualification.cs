@@ -146,7 +146,7 @@ public sealed partial class Binding
     {
         for (var candidate = head; candidate is not null; candidate = candidate.Next)
         {
-            if (!IsInstanceMember(candidate) && HasLookupRole(candidate, role) && this.Accessible(candidate, scope))
+            if (!IsInstanceMember(candidate) && this.HasLookupRole(candidate, role) && this.Accessible(candidate, scope))
             {
                 return true;
             }
@@ -356,7 +356,7 @@ public sealed partial class Binding
             ? this.FindMember(this.SelfType(owner), fact.Name, fact.Scope, fact.Role).Member : scope.Values.GetValueOrDefault(fact.Name);
         for (var candidate = head; candidate is not null; candidate = candidate.Next)
         {
-            if (!IsInstanceMember(candidate) && HasLookupRole(candidate, fact.Role) && this.Accessible(candidate, fact.Scope))
+            if (!IsInstanceMember(candidate) && this.HasLookupRole(candidate, fact.Role) && this.Accessible(candidate, fact.Scope))
             {
                 this.AddQualificationParty(fact, 7, declaration, candidate, module, reference);
                 return;
@@ -384,13 +384,13 @@ public sealed partial class Binding
         {
             var candidates = default(TypeCandidates);
             this.AddTypeCandidates(ref candidates, MemberTypes(candidate.Scope, fact.Name), fact.Scope, fact.Role, fact.Arity, fact.At);
-            if (candidates.Ambiguous || candidates.Match is not { } match)
+            if (candidates.Ambiguous || candidates.Match is null)
             {
                 return;
             }
 
             selected = true;
-            candidate = match;
+            candidate = candidates.Declared!;
         }
 
         var verified = selected ? RepairConditionSet.Selection : RepairConditionSet.None;
@@ -412,9 +412,9 @@ public sealed partial class Binding
             return null;
         }
 
-        if (InBaseClause(use))
+        if (InBaseClause(use) || this.FoundByNames(NamedBy(use)))
         {
-            return null; // A base clause never searches its own base layers, including its arguments.
+            return null; // A base clause never searches its own base layers, including its arguments; an alias's target is found without any.
         }
 
         return this.InheritedDeclaration(structure, name, scope, role) is { } member
@@ -434,7 +434,7 @@ public sealed partial class Binding
             var names = InValueNamespace(role) ? members.Values : members.Types;
             for (var candidate = names.GetValueOrDefault(name); candidate is not null; candidate = candidate.Next)
             {
-                if (HasLookupRole(candidate, role) && this.Accessible(candidate, scope, declarationOnly: true))
+                if (this.HasLookupRole(candidate, role) && this.Accessible(candidate, scope, declarationOnly: true))
                 {
                     return candidate;
                 }
