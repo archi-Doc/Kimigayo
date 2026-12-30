@@ -72,6 +72,7 @@ public partial class TypeIdentityTest
     [Theory]
     [InlineData("(a: s/Array<i32>, like: s/T) -> i32", "s is ref", "return look(a)", "")]
     [InlineData("(a: s/T) -> i32", "s is ref\n    T is Array<i32>", "return look(a)", "")]
+    [InlineData("(a: s/Array<i32>, like: s/T) -> i32", "s is ref", "return look(if a.length == 0 => a else => a)", "")]
     [InlineData("(a: s/T, tool: ref/Tool<T>) -> i32", "s is ref", "return tool.look(a)", "")]
     [InlineData("(a: s/T, tool: ref/Tool<T>) -> i32", "s is uniq", "return tool.look(a)", "AmbiguousBinding_Kd")]
     [InlineData("(a: s/Array<i32>, like: s/T) -> i32", "s is uniq", "return look(a)", "AmbiguousBinding_Kd")]
