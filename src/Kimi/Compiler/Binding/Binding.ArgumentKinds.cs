@@ -466,46 +466,6 @@ public sealed partial class Binding
         return valid;
     }
 
-    // SPEC 6.5.2, 10.5.1 (G812 ruling 123): prepares the payloads of each contextual Case awaiting its call that a value call on the
-    // split meets in `part` (the part, a literal's parts (LiteralPart), a join's results, a Case's payloads), as a call's arguments
-    // are prepared (PrepareCallArguments), before the call's search, so that no run of it binds. A Case whose payload fails is left
-    // there: it rests on that payload's record.
-    private void PrepareWaitingCases(Koto part, BindingScope scope)
-    {
-        var node = PartCore(KotoHelper.UnwrapParentheses(part));
-        if (NeedsEnumContext(node))
-        {
-            if (node is InvocationKoto call && this.PrepareCallArguments(call, scope, callableContext: true))
-            {
-                for (var i = 0; i < PartCount(call); i++)
-                {
-                    this.PrepareWaitingCases(PartAt(call, i), scope);
-                }
-            }
-
-            return;
-        }
-
-        if (LiteralPartCount(node) is var count and >= 0)
-        {
-            for (var i = 0; i < count; i++)
-            {
-                this.PrepareWaitingCases(LiteralPart(node, i, out _), scope);
-            }
-        }
-        else if (this.KindOf(node) == PartKind.Join && ControlFlowExpression(node) is { } join)
-        {
-            var start = this.positionParts.Count;
-            this.AddResults(join);
-            for (var i = start; i < this.positionParts.Count; i++)
-            {
-                this.PrepareWaitingCases(this.positionParts[i], scope);
-            }
-
-            this.ClosePosition(start);
-        }
-    }
-
     // SPEC 10.5.1: prepares an argument part once per pass, by its kind. An anonymous function waits for a candidate's signature; an
     // Aggregate or Join prepares its parts; a Literal is fitted after selection, unless the parser kept it as a recovery, which fails here
     // so that the call rests on its Error; every other part is bound under the argument probe, where a nested call that only an
@@ -728,7 +688,7 @@ public sealed partial class Binding
     }
 
     // The independent Type of a written range boundary: Start or End when omitted, the read Type of a typed one, or null for a
-    // literal-only one.
+    // literal-only one and for one of Type Never, which supplies none (SPEC 4.6.1).
     private BoundType? IndependentRangeBoundary(Koto? boundary, BoundType omitted)
     {
         if (boundary is null)
@@ -737,7 +697,8 @@ public sealed partial class Binding
         }
 
         var syntax = KotoHelper.UnwrapParentheses(boundary);
-        return IsLiteralOnlyPosition(syntax) || HirTables.TypeOf(syntax) is not { } actual ? null : this.ReadTypeReferent(actual, syntax) ?? actual;
+        return IsLiteralOnlyPosition(syntax) || HirTables.TypeOf(syntax) is not { } actual || ReferenceEquals(actual, BoundType.Never) ? null
+            : this.ReadTypeReferent(actual, syntax) ?? actual;
     }
 
     // A literal-only boundary beside a typed one: that boundary's integer Type, or its T for FromEnd<T>, else i32 (SPEC 4.6.2).

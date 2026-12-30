@@ -97,20 +97,6 @@ public sealed partial class Binding
         _ = this.RecordErasure(use, ConstraintFailureOf(refuted ? ConstraintProof.Refuted : ConstraintProof.Unknown), facts[..count]);
     }
 
-    // SPEC 7.7.4, 15.2.3 (C-359 C2): the Owned part of an erasure whose signature part rests on an unformed split (DECISIONS BU-240), judged
-    // and recorded as the erasure's own is (ProveErasedOwned, FailOwnedConversion): whether the environment is not proven Owned.
-    private bool FailErasedOwned(Koto node, BoundType actual, BoundType expected)
-    {
-        if (this.ProveErasedOwned(actual, node, this.formingBody, out var owned) == ConstraintProof.Proven)
-        {
-            return false;
-        }
-
-        (this.erasureOutcomes ??= new())[(actual, expected)] = new(ErasurePart.Owned, owned);
-        this.FailOwnedConversion(actual, expected, node, node);
-        return true;
-    }
-
     // SPEC 15.2.3, 8.3.3 Finality (R7-O2 A1+A2; the owner's O-471 (a)): an erasure's Owned obligation (BindingObligationKind.Owned,
     // recorded by ErasesToFunction, RequireObjectErasure and FormFunctionItem when the proof read a region with no answer yet while a body is bound), judged
     // by JudgeObligations in Binding.Check's Final prologue, once no body is being bound, so every candidate it reads is complete
@@ -198,14 +184,15 @@ public sealed partial class Binding
     }
 
     // DECISIONS BU-75, BU-76, R7-M233: after every producer's node has failed (Binding.Check's Final prologue, after FailNeededSites), a listed
-    // use whose cause is not Invalid is a broken contract, whose InternalInvariant_Kd replaces the use's own InvalidConstraint, the
+    // use whose cause is neither Invalid nor rests on a reported failure (FailureReported: a name that nothing declares stays Unresolved
+    // beside its record) is a broken contract, whose InternalInvariant_Kd replaces the use's own InvalidConstraint, the
     // node's first failure. A cause is one node: no candidate list and no exception.
     private void SettleDerivedUses()
     {
         for (var i = 0; this.derivedUses is { } uses && i < uses.Count; i++)
         {
             var (use, cause) = uses[i];
-            if (HirTables.State(cause) != BindingState.Invalid)
+            if (HirTables.State(cause) != BindingState.Invalid && !this.FailureReported(cause))
             {
                 this.ClearFailure(use);
                 this.Record(use, BindingRequirement.Internal, []);

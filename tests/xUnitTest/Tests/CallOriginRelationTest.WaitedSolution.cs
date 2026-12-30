@@ -1003,6 +1003,30 @@ public partial class CallOriginRelationTest
         CompilationTestHelper.AssertRecordsAtLines(form, program, records);
     }
 
+    // SPEC 10.8, 15.3.6 (PLAN G4065; "No candidate"): a part that waited and gives nothing leaves the call as it is without that part. An empty shelf for views, made with a function that reads one, leaves the
+    // outer Origin of its T open, for only that function's input places it: the view that is put on the shelf gives it, or a use that asks one. That T's own layer needs b to outlive it is no evidence for it.
+    // Fail-before (`none`, `nested`, `choice`): the Origin was b, so both valid uses were refused.
+    [Theory]
+    [InlineData("without", "", "")]
+    [InlineData("none", "last: Option<T>, ", ".None, ")]
+    [InlineData("nested", "last: Option<Option<T>>, ", ".Some(.None), ")]
+    [InlineData("list", "last: Array<T>, ", "[], ")]
+    [InlineData("choice", "last: Option<T>, ", "if 1 > 0 => .None else => .None, ")]
+    public void APartThatGivesNothingLeavesTheCallAsItIsWithoutIt(string form, string parameter, string argument)
+    {
+        const string Asked = "func want(s: ref/Shelf<ref{origin x}/View{origin y}>, k: uniq/ref{x}/View{y}) => ()\n";
+        var shelf = "struct View {origin a}\n    public let name: ref{a}/string\nstruct Shelf<T>\n    public var last: Option<T>\n    let fits: (T) -> bool\n    public init(fits: (T) -> bool)\n        self.last = .None\n        self.fits = fits@move\n" +
+            "    public func put(self: uniq/Self, x: T) => self.last = .Some(x@move)\nfunc any(x: ref/View) -> bool => true\n" + $"func shelf<T>({parameter}fits: (T) -> bool) -> Shelf<T> => Shelf.init(fits@move)\n" + Asked;
+        foreach (var (outer, record) in new[] { ("e", string.Empty), ("o", "UnprovenOriginRelation_Kd: return s@move") })
+        {
+            var made = $"func make(k: ref{{origin e}}/View{{origin b}}, other: ref{{origin o}}/i32) -> Shelf<ref{{{outer}}}/View{{b}}>\n    b outlives e\n    b outlives o\n    var s = shelf({argument}any)\n    s@uniq.put(k)\n    return s@move\n";
+            CompilationTestHelper.AssertRecordsAtLines($"{form}: put, {outer}", shelf + made + Main, record);
+        }
+
+        var asked = $"func use(k: uniq/ref{{origin e}}/View{{origin b}})\n    b outlives e\n    let s = shelf({argument}any)\n    want(s@ref, k)\n";
+        CompilationTestHelper.AssertRecordsAtLines($"{form}: asked", shelf + asked + Main, string.Empty);
+    }
+
     // SPEC 23.1.2: a call that fails for a reason of its own (nothing binds S) has that one record; the closure that reads the slot, which no solution of the call ever fixes, adds none: neither a limit
     // nor, where it gives its input's name at an Origin of the body, a relation, though the body states what m would owe. Fail-before (the second): UnprovenOriginRelation_Kd in the closure beside it.
     [Theory]

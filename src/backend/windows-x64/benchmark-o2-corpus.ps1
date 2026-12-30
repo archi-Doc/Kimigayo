@@ -86,8 +86,9 @@ function Get-Ratios([double[]] $A, [double[]] $B) {
 
 # A checkout and the variables set for its builds and pipeline runs.
 function Get-Checkout([string] $Path, [string[]] $Environment) {
-    $compiler = Join-Path $Path 'src/Kimi/bin/Release/net10.0/Kimi.dll'
-    $benchmark = Join-Path $Path 'src/Benchmark/bin/Release/net10.0/Benchmark.dll'
+    $framework = dotnet msbuild (Join-Path $Path 'src/Kimi/Kimi.csproj') -getProperty:TargetFramework # The two checkouts may differ in it.
+    $compiler = Join-Path $Path "src/Kimi/bin/Release/$framework/Kimi.dll"
+    $benchmark = Join-Path $Path "src/Benchmark/bin/Release/$framework/Benchmark.dll"
     $hash = (Get-FileHash -LiteralPath $compiler -Algorithm SHA256).Hash
     if ((Get-FileHash -LiteralPath (Join-Path (Split-Path $benchmark) 'Kimi.dll') -Algorithm SHA256).Hash -cne $hash) { throw "Benchmark's Kimi.dll is not this compiler: $Path" }
     return [ordered]@{

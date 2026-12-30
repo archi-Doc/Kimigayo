@@ -9,14 +9,12 @@ namespace Kimi.Compiler;
 #pragma warning disable SA1402 // Retained operation and its binder.
 
 /// <summary>A runtime Supports test. Types retain identity, Semantics and Origins; this is not a Loan certificate.</summary>
-/// <param name="OperandType">The complete operand Type, including Never for a non-producing operand.</param>
+/// <param name="OperandType">The complete operand Type, its value-reference layers included, or Never for a non-producing operand.</param>
 /// <param name="TargetType">The resolved struct Core queried against the original Dynamic Type.</param>
 public readonly record struct BoundRuntimeTypeTest(BoundType OperandType, BoundType TargetType)
 {
     /// <summary>Gets a value indicating whether evaluation requires shared access, without acquiring an owned operand value.</summary>
     public bool RequiresSharedAccess => true;
-
-    internal BoundType? SharedType { get; init; }
 }
 
 public sealed partial class Binding
@@ -102,14 +100,17 @@ public sealed partial class Binding
         // Do not invent an object Type for it or skip the target/transfer checks above.
         if (!ReferenceEquals(operand, BoundType.Never))
         {
-            if (this.HasRuntimeTypeDependency(operand))
+            // SPEC 13.6.4, 3.4.3: the handle the operand selects through safe value-reference layers, which the publisher counts
+            // by the same terminal (HirPublisher.Layers).
+            var handle = this.OperandTerminal(test.Left, operand);
+            if (this.HasRuntimeTypeDependency(handle))
             {
                 return this.RecordPending(test, BindingRequirement.Unsupported, []);
             }
 
-            if (operand.Kind != BoundTypeKind.Semantics ||
-                operand.Semantics is not (SemanticsKind.Obj or SemanticsKind.Rc or SemanticsKind.Arc or SemanticsKind.ObjRef or SemanticsKind.ObjUniq) ||
-                !IsRuntimeStructCore(operand.Components[0]))
+            if (handle.Kind != BoundTypeKind.Semantics ||
+                handle.Semantics is not (SemanticsKind.Obj or SemanticsKind.Rc or SemanticsKind.Arc or SemanticsKind.ObjRef or SemanticsKind.ObjUniq) ||
+                !IsRuntimeStructCore(handle.Components[0]))
             {
                 return this.Record(test, BindingRequirement.TypeMismatch, []);
             }
@@ -123,14 +124,7 @@ public sealed partial class Binding
             return null;
         }
 
-        // SPEC 15.6.3: the shared view of a borrowed operand is contained in the operand and the layers reaching it; of a handle, its Place's.
-        var origin = ReferenceEquals(operand, BoundType.Never) ? null : operand.Origin is null ? this.PlaceOrigin(test.Left) : this.ReferentOrigin(test.Left, operand);
-        var runtimeTest = plan with
-        {
-            SharedType = ReferenceEquals(operand, BoundType.Never) ? null :
-                this.types.Intern(BoundTypeKind.Semantics, null, SemanticsKind.ObjRef, [operand.Components[0]], origin: origin),
-        };
-        HirTables.WriteRuntimeTest(test, runtimeTest);
+        HirTables.WriteRuntimeTest(test, plan);
         return Complete(test, BoundType.Boolean);
     }
 

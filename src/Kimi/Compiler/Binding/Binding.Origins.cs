@@ -66,13 +66,12 @@ public sealed partial class Binding
             return order;
         }
 
-        if ((a.BorrowRoot ?? a.Binder) is { } left && (b.BorrowRoot ?? b.Binder) is { } right)
+        // One without an owner, as the atom of a position of a call's contract (TyCtxt.Placeholder), comes first.
+        var (left, right) = (a.BorrowRoot ?? a.Binder, b.BorrowRoot ?? b.Binder);
+        order = left is null || right is null ? (left is not null).CompareTo(right is not null) : CompareNodes(left, right);
+        if (order != 0)
         {
-            order = CompareNodes(left, right);
-            if (order != 0)
-            {
-                return order;
-            }
+            return order;
         }
 
         order = a.Slot.CompareTo(b.Slot);

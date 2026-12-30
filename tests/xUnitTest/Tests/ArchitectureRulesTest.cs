@@ -101,9 +101,9 @@ public class ArchitectureRulesTest
         "Binding.VirtualOverrides.cs=3";
 
     // R7-N1e2-1R (LookupEntriesStayAtTheirSites): the evaluation entries and their sites, the use entries and theirs (the census).
-    private const string NameEvaluations = "ResolvePath|ResolveName|ResolveValue|ResolveMember|ResolveRootPath|ResolveAdaptationTarget|ProbePath|PublishPath|EvaluateUse|EvaluateName";
+    private const string NameEvaluations = "ResolvePath|ResolveName|ResolveValue|ResolveMember|ResolveRootName|ResolveAdaptationTarget|ProbePath|PublishPath|EvaluateUse|EvaluateName";
 
-    private const string NameEvaluationSites = "Binding.Aliases.cs=1;Binding.BaseLayers.cs=1;Binding.Calls.cs=1;Binding.Lengths.cs=2;Binding.Qualification.cs=2;Binding.ResolvePath.cs=26;" +
+    private const string NameEvaluationSites = "Binding.Aliases.cs=1;Binding.BaseLayers.cs=1;Binding.Calls.cs=1;Binding.Lengths.cs=2;Binding.Qualification.cs=2;Binding.ResolvePath.cs=25;" +
         "Binding.Types.cs=4";
 
     private const string UseLookups = "NamePath|TypeName|LookupAdaptationTarget|PublishLookup|ReadLeft";
@@ -115,7 +115,7 @@ public class ArchitectureRulesTest
     private const string UseLookupSites = "Binding.Aliases.cs=1;Binding.AssociatedInference.Discovery.cs=1;Binding.AssociatedTypes.cs=3;" +
         "Binding.Constraints.Requirements.cs=1;Binding.Constraints.cs=4;Binding.ContainerReferences.cs=1;Binding.Contracts.cs=1;" +
         "Binding.Conversions.cs=1;Binding.Diagnostics.cs=1;Binding.EffectDeclarations.cs=1;" +
-        "Binding.Lengths.cs=1;Binding.MemberLookup.cs=1;Binding.Patterns.cs=1;Binding.ResolvePath.cs=4;" +
+        "Binding.Lengths.cs=2;Binding.MemberLookup.cs=1;Binding.Patterns.cs=1;Binding.ResolvePath.cs=4;" +
         "Binding.Structs.cs=1;Binding.Types.cs=3";
 
     // Test-only semantic-slot ratchet; production member policy is reviewed against COMPILER_ARCHITECTURE. R6-check H14 (D7): the names
@@ -236,17 +236,18 @@ public class ArchitectureRulesTest
     [
         "Binding.Access.cs:IsReceiverType=1 declared",
         "Binding.Aliases.cs:CommonEnvironment=1 declared",
-        "Binding.Aliases.cs:FormAliases=1 declared",
         "Binding.ArgumentKinds.Completion.cs:CompleteArguments=1 kind",
         "Binding.ArgumentKinds.Evidence.cs:InferBoundary=1 kind",
         "Binding.ArgumentKinds.Evidence.cs:InferClosureHeader=1 kind",
         "Binding.ArgumentKinds.Evidence.cs:InferComposite=1 unchanged",
         "Binding.ArgumentKinds.Fit.cs:ProbeRangeBoundary=1 formed",
+        "Binding.ArgumentKinds.Fit.cs:ProbeRangeBoundary=1 kind",
         "Binding.ArgumentKinds.Positions.cs:LiteralInputType=1 unchanged",
         "Binding.ArgumentKinds.Solution.cs:RestoreSlotValues=1 unchanged",
         "Binding.ArgumentKinds.Wholes.cs:BindWholes=1 key",
         "Binding.ArgumentKinds.Wholes.cs:HoldsNeverPart=1 kind",
         "Binding.ArgumentKinds.Wholes.cs:OpenWhole=1 key",
+        "Binding.ArgumentKinds.cs:IndependentRangeBoundary=1 kind",
         "Binding.ArgumentOperations.cs:AdaptInput=1 declared",
         "Binding.ArgumentOperations.cs:AdaptInput=2 kind",
         "Binding.ArgumentOperations.cs:AdaptInput=2 sufficient",
@@ -297,6 +298,7 @@ public class ArchitectureRulesTest
         "Binding.CallSlots.cs:IsSource=1 kind",
         "Binding.CallSlots.cs:LayerTarget=1 finding", // PLAN G898 (D-next): two pairs' wholes compared as written where one single-Semantics head is one layer
         "Binding.CallSlots.cs:LayerUnder=1 unchanged", // the target itself, an owner binding's
+        "Binding.CallSubstitution.cs:LayerBinding=1 unchanged", // the selector's own Type, which no slot of the substitution reaches
         "Binding.CallableContracts.cs:CompareCallableContracts=1 declared",
         "Binding.CallableEffects.cs:CheckCallableEffectUses=2 key",
         "Binding.CallableEffects.cs:CollectCallableEffectUses=2 key",
@@ -353,8 +355,7 @@ public class ArchitectureRulesTest
         "Binding.ContractTypes.cs:InstantiatedContract=1 unchanged",
         "Binding.ContractTypes.cs:KnownConformance=1 declared", // O-869 (A), R7-M414: the Origin-free match, 8.9.1's selection key (a conformance's reference as ContractType forms it in the key's scope); goes when a record takes its conformance from the use's SelectConformance.
         "Binding.ContractTypes.cs:KnownConformance=1 representation", // O-869 (A): C12's guard, two images of one former (ContractType) in one scope, TyCtxt's interning; goes with the declared row.
-        "Binding.ContractFlow.cs:AddStoredForm=1 unchanged", // PLAN G3008: a stored part against the form that the view gives it (InView).
-        "Binding.ContractFlow.cs:FormContract=1 unchanged", // Whether the view gives a projection a form (InView).
+        "Binding.ContractFlow.cs:FormIn=1 unchanged", // PLAN G3008: a part against the form that the view gives it (InView).
         "Binding.ControlFlow.cs:EndArrival=1 kind",
         "Binding.ControlFlow.cs:InfersUnit=1 kind",
         "Binding.ControlFlow.cs:ReadTypeUnification=1 formed",
@@ -454,22 +455,18 @@ public class ArchitectureRulesTest
         "Binding.Patterns.cs:BindPattern=1 kind",
         "Binding.Patterns.cs:BorrowsInPlace=1 kind",
         "Binding.Patterns.cs:CalculateMatchCoverage=1 kind",
-        "Binding.Patterns.cs:ResolvePatternCase=1 declared",
         "Binding.Patterns.cs:TryPatternLiteral=3 kind",
         "Binding.PlaceAuthority.cs:BorrowableTemporary=1 kind",
         "Binding.Places.cs:SameBinding=1 sufficient",
-        "Binding.Positions.cs:ArgumentOf=2 declared", // PLAN G3008: a Type a declaration writes against its own parameters (SelfType).
+        "Binding.Positions.cs:ArgumentOf=3 declared", // PLAN G3008, G4072: a Type a declaration writes against its own parameters (SelfType) and the projections that it keeps.
+        "Binding.Positions.cs:Grows=1 unchanged", // PLAN G4072: a Type against its general form (GeneralForm).
+        "Binding.Positions.cs:LeadsOn=1 unchanged", // PLAN G4072: the same.
         "Binding.Properties.cs:AccessorTypeMismatch=1 declared",
         "Binding.Properties.cs:BindAccessorBody=1 kind",
         "Binding.PropertyMatching.cs:MatchPropertyOperation=2 declared",
-        "Binding.Ranges.cs:BindFromEnd=1 kind",
         "Binding.Ranges.cs:BindPositionKey=1 kind",
-        "Binding.Ranges.cs:BindRangeValue=2 kind",
-        "Binding.Ranges.cs:DirectBoundary=1 kind",
-        "Binding.Ranges.cs:FitDirectBoundary=1 kind",
-        "Binding.Ranges.cs:FromEndOffset=1 kind",
-        "Binding.Ranges.cs:IndependentBoundary=1 kind",
-        "Binding.Ranges.cs:TryBindKeyedSelection=2 kind",
+        "Binding.Ranges.cs:BindPositionOperand=1 kind",
+        "Binding.Ranges.cs:TryBindKeyedSelection=1 kind",
         "Binding.Ranges.cs:WaitsAtPosition=1 kind",
         "Binding.ReadTypes.cs:ReadTerminal=1 unchanged",
         "Binding.ResultPremises.cs:DefinitionContractFits=1 kind",
@@ -497,11 +494,11 @@ public class ArchitectureRulesTest
         "Binding.Retention.cs:DeclaredPart=1 key",
         "Binding.Retention.cs:HandedSignatures=1 key", // Whether the walk itself went on to a projection.
         "Binding.Retention.cs:Named=1 key", // Whether something names a subject, by its form in the walk's scope.
-        "Binding.RuntimeTypeTests.cs:BindRuntimeTypeTest=3 kind",
+        "Binding.RuntimeTypeTests.cs:BindRuntimeTypeTest=1 kind",
         "Binding.SemanticsAdaptations.cs:AdaptedType=1 kind",
         "Binding.SemanticsAdaptations.cs:FamilyApplication=1 unchanged",
-        "Binding.SemanticsAdaptations.cs:PairApplication=1 unchanged",
-        "Binding.SemanticsAdaptations.cs:SplitIndex=1 key",
+        "Binding.SemanticsAdaptations.cs:FamilyUnder=1 unchanged",
+        "Binding.SemanticsAdaptations.cs:FormedOver=1 unchanged",
         "Binding.Sequences.cs:BeginIterationStep=1 formed",
         "Binding.ShapeEvidence.cs:SameArgumentEvidence=1 kind",
         "Binding.ShapeEvidence.cs:SameArgumentEvidence=2 unchanged",
@@ -515,17 +512,17 @@ public class ArchitectureRulesTest
         "Binding.Structs.cs:PrepareTypeStorage=1 key",
         "Binding.Try.cs:ReportTry=1 record",
         "Binding.TypeHeight.cs:Mark=1 key",
+        "Binding.TypeOrigins.cs:KeptSlot=1 key", // PLAN G4072: a declaration's entry found by its projection.
         "Binding.TypeRelations.Origins.cs:OwnPlaceType=1 sufficient",
         "Binding.TypeRelations.Origins.cs:PlaceCommonType=1 sufficient",
         "Binding.TypeRelations.Walk.cs:Discharged=1 formed",
         "Binding.TypeRelations.Walk.cs:FunctionFits=1 formed",
-        "Binding.TypeRelations.Walk.cs:Names=1 unchanged",
         "Binding.TypeRelations.Walk.cs:Relate=1 formed",
         "Binding.TypeRelations.cs:CompatibleResult=1 kind",
         "Binding.TypeRelations.cs:CompatibleSignature=1 unchanged",
         "Binding.TypeRelations.cs:RequiredResult=1 unchanged",
         "Binding.TypeRelations.cs:SelectorBinding=1 unchanged",
-        "Binding.TypeRelations.cs:SubstituteTypeCore=2 unchanged",
+        "Binding.TypeRelations.cs:SubstituteTypeCore=1 unchanged",
         "Binding.Types.cs:BindTypeStructure=1 kind",
         "Binding.Unification.cs:ReadPartForm=1 key", // O-639 (e) A4-2 (b): a walk's read instances counted distinct (interned)
         "Binding.ValueCalls.cs:BindValueCall=1 kind",
@@ -708,7 +705,7 @@ public class ArchitectureRulesTest
     // alone writes a use's imported environment. R7-N1 f: a scope's formal parameters (BindingScope.Parameters.Types) are Type-namespace
     // reads too: TypeStage's (the root path reads its root through it) and the library witness rows' own slots. Types' second is the
     // associated Type that a refused base clause's projection names, for its record alone (IndirectBase, R7-M759).
-    [InlineData("Type-namespace reads", "src/Kimi/Compiler/Binding", @"\.Types\.(?:GetValueOrDefault|TryGetValue)\(", "Binding.Aliases.cs=1;Binding.LibraryWitnesses.cs=1;Binding.Modules.cs=2;Binding.ResolvePath.cs=2;Binding.Types.cs=2")]
+    [InlineData("Type-namespace reads", "src/Kimi/Compiler/Binding", @"\.Types\.(?:GetValueOrDefault|TryGetValue)\(", "Binding.LibraryWitnesses.cs=1;Binding.Modules.cs=2;Binding.ResolvePath.cs=2;Binding.Types.cs=2")]
     [InlineData("Writes of a use's imported environment", "src/Kimi/Compiler/Binding", @"\.importedContainers\[", "Binding.ResolvePath.cs=1")]
     // R9-X1b: one loop reads every item list (Parser.ParseItems over an IItemList: a container's members, a document's root items or a
     // body's), and one entry every Type (Parser.ParseType, whose TypeContext is the Type's position).
@@ -826,9 +823,8 @@ public class ArchitectureRulesTest
     // Q-1701: a Constraint and an associated Type's right-hand side declare none (27 -> 26).
     [InlineData("Formation of an Origin declaration", "src/Kimi/Compiler", @"\bForming\b", "Binding/Binding.ConformanceConditions.cs=1;Binding/Binding.LocalOrigins.cs=9;Binding/Binding.OriginClauses.cs=2;Binding/Binding.OriginDeclarations.Failures.cs=3;Binding/Binding.OriginDeclarations.cs=26;Binding/Binding.OriginInheritance.cs=2;Binding/Binding.Origins.Model.cs=4")]
     // RR-1 c2 design 1.2: a root comparison's verdict (OwedContract) is made by ContractRelations alone: its constructor, the named values
-    // Rests, Refused and Proven, and the makers CompareContracts (the walk's refusal), Unsolved (the solve's) and RestsOnSplit (DECISIONS BU-240's
-    // split, temporary); every publisher reads its Proof and Failure. Each construction spells the type's name (no target-typed `new`).
-    [InlineData("Makers of a root comparison's verdict", "src/Kimi/Compiler", @"\bOwedContract\(", "Binding/Binding.ContractRelations.cs=7")]
+    // Rests, Refused and Proven, and the makers CompareContracts (the walk's refusal) and Unsolved (the solve's); every publisher reads its Proof and Failure. Each construction spells the type's name (no target-typed `new`).
+    [InlineData("Makers of a root comparison's verdict", "src/Kimi/Compiler", @"\bOwedContract\(", "Binding/Binding.ContractRelations.cs=6")]
     // PLAN G949 S1-0b r2 and r3 (the library-layer dump's number rule, KimiLibraryShapeTest.LibraryLayer): a number naming a walk's or
     // memo's order, or a change counter, is read only by the walk or memo that assigns it. Each row counts every name through which the
     // number is reached, its holder and a member returning it included:

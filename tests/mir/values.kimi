@@ -33,7 +33,9 @@ func replace(first: string, second: string) -> string
 func grouped(a: [3 of string]) -> string => a[(0x2)]@move
 func unfinished(flag: bool)
     let entries: Dictionary<i32, bool> = [1: flag, 2: (return)]
-func cut(values: ref/Array<i32>) -> Slice<i32>{values} => values[^1..$abort("stop")]
+func cut(values: ref/Array<i32>) -> Slice<i32>{values}
+    let part: Range<FromEnd<isize>, isize> = ^1..$abort("stop")
+    return values[part]
 func settled(a: bool, b: bool) -> bool
     let both = a and b
     return both or a

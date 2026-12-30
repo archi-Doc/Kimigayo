@@ -110,7 +110,7 @@ public sealed partial class Binding
         // Worst. Read by Binding.HeadClasses.
         internal bool Cut => this.unbounded.Count != 0;
 
-        // The view the table was opened for (Open): a head's conditions read their Semantics and Origin clauses in it (Binding.HeadConditions).
+        // The view the table was opened for (Open): a head's conditions read their Semantics in it (Binding.HeadConditions).
         internal BindingScope? Scope => this.scope;
 
         // SPEC 8.2.3's Refuted at known heads (G1406-26 D1): whether `a` and `b` differ at a corresponding position where both heads are
@@ -142,7 +142,7 @@ public sealed partial class Binding
 
         // A known head (Distinct's): no abstract Type, pair layer or open position, so a check that read only the head and its arity read
         // no class (G1406-59: a written form's side, Binding.IdentityRead).
-        internal static bool Known(BoundType type) => !type.IsAbstract && !type.IsPairLayer && type.Kind is not (BoundTypeKind.Open or BoundTypeKind.OpenSlot);
+        internal static bool Known(BoundType type) => !type.IsAbstract && !type.IsPairLayer && type.Kind is not BoundTypeKind.OpenSlot;
 
         // SPEC 8.3.3's expansion step on a Type (the class graph's edges, EdgeCount and Edge): a constructor's
         // components (Arity and Component, a pair layer's one component its target) and a projection's Contract arguments (its Contract
