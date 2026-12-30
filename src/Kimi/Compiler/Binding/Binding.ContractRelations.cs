@@ -568,6 +568,14 @@ public sealed partial class Binding
                 return owed;
             }
 
+            // Only a projection that stands at an Origin of the requirement's, or an own Type parameter that an identity makes one, may hide such a function.
+            if (comparison.Requirement.Declared?.Components[0].Components[i] is { } written &&
+                (CallableCore(written) is { CarriesOrigin: true, HasAbstractPart: true } || HasTypeIdentity(this.ConstraintScope(comparison.Requirement.Binder!))) &&
+                Decides(this.OweFunctions(i, use, comparison), comparison, ref limit) is { } passed)
+            {
+                return passed;
+            }
+
             if (comparison.Supplies && inputs.Components[i].FormsRelation)
             {
                 // The implementation's body assumes each premise of its input, also one that the required input's own Type proves, which OweInput spares.
@@ -623,6 +631,72 @@ public sealed partial class Binding
         }
 
         return Decides(this.OweResult(function, implementation.Pairs, actual.Components[1], use, comparison), comparison, ref limit) ?? limit;
+    }
+
+    // SPEC 8.6.3, 15.6.4: whoever has the requirement alone sees a projection in its `part`-th input, and the implementation the Type that stands there. A function in that Type passes Loans
+    // on that no caller is told of. So a value that goes into it at one Origin, and that comes out at another and may then stand in the result, or in what the implementation may write, owes
+    // that the first Origin outlives the one at which it stands there, where the requirement declares either of the two. A caller counts what stands in a projection that names them, and what
+    // goes from an Origin of the requirement's to one of the conforming Type's where the input itself may be left the value; and it sees a form that the Contract itself fixes. Past the walk's
+    // bound the conformance is at its limit.
+    private ComparisonFailure OweFunctions(int part, Koto use, in CallableInstance comparison)
+    {
+        var (asked, requirement) = (comparison, comparison.Requirement);
+        var (stated, seen) = (new RetentionView(this.ConstraintScope(requirement.Binder!), []), new RetentionView(requirement.Scope!, []));
+        BoundType[] signature = [.. TyCtxt.Inputs(requirement.Declared!), requirement.Declared!.Components[1]];
+        var (parts, met, functions) = (new List<BoundType> { this.InView(signature[part], stated) }, new HashSet<BoundType>(ReferenceEqualityComparer.Instance), new List<BoundType>());
+        for (var i = 0; i < parts.Count; i++)
+        {
+            foreach (var hidden in Outer(parts[i], BoundTypeKind.AssociatedProjection).FindAll(x => met.Add(x) && Array.Exists(this.NamedOrigins(x).ToArray(), asked.Quantifies)))
+            {
+                var form = this.InView(hidden, stated);
+                parts.AddRange(form.Kind == BoundTypeKind.AssociatedProjection ? [] : [form]);
+                functions.AddRange(form.Kind == BoundTypeKind.AssociatedProjection ? Outer(Image(hidden), BoundTypeKind.Function) : []);
+            }
+        }
+
+        // Where the implementation may leave a value: in all of its result, and in an input what stands past an exclusive layer and past no shared one, as the requirement states it and as it is.
+        var left = functions.Count == 0 ? [] : signature.SelectMany((type, i) => this.Positions(this.InView(type, stated)).ToArray().Where(x => (x.Takes || i == signature.Length - 1) && this.PlaceOrigin(x) is not null)
+            .Select(x => (Own: i == part, Told: this.NamedOrigins(x.Part).ToArray(), There: x.Hidden is { } hidden ? this.IdentityOrigins(Image(hidden)) : [x.Origin!]))
+            .Select(x => x with { There = x.There.FindAll(y => i == signature.Length - 1 || Taking(Image(type)).Contains(y)) })).ToArray();
+        for (var i = 0; i < functions.Count; i++)
+        {
+            var (function, nodes) = (functions[i], new List<BoundOrigin>());
+            var takers = this.CallableNodes(new(null, function, function.Binder, function, null, null), Node, 0, [], [], this.CopiesIn(seen)).Takers;
+            var given = Taking(function.Components[1]).Concat(this.IdentityOrigins(function.Components[0])).Intersect(nodes);
+            var pairs = takers.SelectMany(static x => x.Into).Select(x => nodes[x]).Distinct().SelectMany(to => given.Select(from => (From: from!, To: to))).Where(x => Array.Exists([x.From, x.To], asked.Quantifies)).ToArray();
+            foreach (var (from, to) in pairs)
+            {
+                var counted = Array.Exists(left, x => x.Own && (x.Told.Contains(from) || x.There.Contains(from)));
+                var places = Array.FindAll(left, x => !Array.TrueForAll(Array.FindAll([from, to], asked.Quantifies), x.Told.Contains) && !Outlives(to, BoundOrigin.Static)).SelectMany(static x => x.There);
+                if (places.FirstOrDefault(x => (asked.Quantifies(x) || !counted) && Outlives(to, x) && !this.ComparedFit(from, x, use, asked, default, null)) is { } stands)
+                {
+                    return new(ComparisonFailureKind.Function, from, stands, false, asked) { Part = part };
+                }
+            }
+
+            functions.AddRange(TyCtxt.Given(function).SelectMany(x => Outer(x, BoundTypeKind.Function)).Where(met.Add).ToArray()); // What it gives in turn; a function that it is given is the caller's own.
+
+            short Node(BoundOrigin origin, bool adds)
+            {
+                nodes.AddRange(nodes.Contains(origin) ? [] : [origin]);
+                return (short)nodes.IndexOf(origin);
+            }
+        }
+
+        return default;
+
+        bool Outlives(BoundOrigin longer, BoundOrigin shorter) => ReferenceEquals(longer, shorter) || this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, asked);
+
+        BoundType Image(BoundType type) => this.InView(this.DeclaredImage(type, RequirementAt(requirement.Reference!, requirement.Self!), requirement.Scope!) ?? type, seen);
+
+        IEnumerable<BoundOrigin?> Taking(BoundType type) => Array.FindAll(this.Positions(type).ToArray(), static x => x.Takes).Select(x => this.PlaceOrigin(x));
+
+        List<BoundType> Outer(BoundType type, BoundTypeKind kind)
+        {
+            this.types.HandedCallables(type, out var past);
+            requirement.Conformance!.Unsupported |= !past.IsEmpty;
+            return past.IsEmpty ? this.types.OuterParts(type, kind) : [];
+        }
     }
 
     // RR-1 c2 design 1.2, 2.3: a root comparison after its solve (ContractFits, CompareCallableContracts): the walk's Function arm fits the

@@ -74,6 +74,9 @@ public sealed partial class Binding
         // The well-formedness of a Type that an implementation's where clause names.
         WhereType,
 
+        // What a function passes on that the implementation sees in its Part-th input, and the requirement does not (SPEC 8.6.3).
+        Function,
+
         // A Constraint of the definition that names one of its call Origins, for the comparison's solution (Constraint holds it): the Constraint's own record.
         Constraint,
 
@@ -117,7 +120,7 @@ public sealed partial class Binding
 
         // Whether it fails a condition of a whole-contract comparison (SPEC 15.6.1): Proof class, one UnprovenOriginContract_Kd at the value.
         internal bool IsCondition => this.Kind is ComparisonFailureKind.Origin or ComparisonFailureKind.WellFormedness or ComparisonFailureKind.Clause or
-            ComparisonFailureKind.ResultPremise or ComparisonFailureKind.WhereType;
+            ComparisonFailureKind.ResultPremise or ComparisonFailureKind.WhereType or ComparisonFailureKind.Function;
 
         // Whether `other` is this failure: the same condition at the same position with the same ends (without the record's boxing Equals).
         internal bool Same(in ComparisonFailure other) => this.Kind == other.Kind && ReferenceEquals(this.Longer, other.Longer) &&
