@@ -28,7 +28,8 @@ namespace Kimi.Compiler.Mir;
 /// has a Move Path, else none.</summary>
 internal static partial class MirDump
 {
-    /// <summary>Writes the bodies of one module, then the construction records and validator findings located there.</summary>
+    /// <summary>Writes the bodies of one module, then the construction records located there, a validator finding's
+    /// among them, and the rule of each finding.</summary>
     /// <param name="program">The program.</param>
     /// <param name="module">The module ordinal.</param>
     /// <param name="text">The output.</param>
