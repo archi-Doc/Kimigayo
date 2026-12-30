@@ -1029,7 +1029,7 @@ public sealed partial class Binding
     // states it: one declaration, one position (a formation row the use selects no case of is skipped at both, since the pattern's argument
     // for its binder is the use's own or what the call's binding replaces); none where the pattern states no clause (a slot). A pair-slot
     // clause's counterpart is the pattern's row (R7-M422 S6): its longer end holds the owned atom whose image at the use the slot is an
-    // operand of, so its consumer reads the use's end (CallBound's HoldsOwnedAtom arm).
+    // operand of, so its consumer reads the use's end (CallBound's HoldsGiven arm).
     private OriginRelation? StatedClause(BoundType pattern, BoundType type, in ClauseCursor cursor, Koto use, in CallableInstance comparison)
     {
         if (ClausesOf(pattern).Declaration is null)
