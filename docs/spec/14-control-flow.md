@@ -229,7 +229,7 @@ while ready => process()
 
 ### 14.6.2. Iteration protocol
 
-`for` uses only `LendingIterator` ([§22.2.1](22-core-execution-and-foreign-functions.md#2221-iterator-contracts)) and the three iteration entries ([§22.2.1](22-core-execution-and-foreign-functions.md#2221-iterator-contracts)). The Subject is acquired under [§15.1.6](15-ownership-and-lifetime-analysis.md#1516-match-and-for-subjects); its mode selects the entry, called once on a receiver acquired by reference-path selection ([§3.4.3](03-types-and-values.md#343-reference-path-selection)). Each step calls `LendingIterator.next` on a short exclusive reborrow of the iterator, finishes on `None` and binds the `Some` payload.
+`for` uses only `LendingIterator` ([§22.2.1](22-core-execution-and-foreign-functions.md#2221-iterator-contracts)) and the three iteration entries ([§22.2.1](22-core-execution-and-foreign-functions.md#2221-iterator-contracts)). The Subject is acquired under [§15.1.6](15-ownership-and-lifetime-analysis.md#1516-match-and-for-subjects); its mode selects the entry, called once on a receiver acquired by reference-path selection ([§3.4.3](03-types-and-values.md#343-reference-path-selection)), which bounds the Origins of the conforming Type by its fit, as any receiver does ([§15.6.4](15-ownership-and-lifetime-analysis.md#1564-calls)). Each step calls `LendingIterator.next` on a short exclusive reborrow of the iterator, finishes on `None` and binds the `Some` payload.
 
 | Subject mode | Typical Subjects | Entry |
 | --- | --- | --- |

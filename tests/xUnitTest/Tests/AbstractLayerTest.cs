@@ -136,6 +136,19 @@ public class AbstractLayerTest
     public void ALayerIsFormedFromWhatAKnownSubjectStates(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, Layered + Associated + Stored + Keep + program, records);
 
+    // SPEC 8.1.2, 15.6 (PLAN G886, G4072): what a declaration stores at the target `W` of a projection stands where the projection does: its Origin argument is an occurrence of the slot, and what it lends is
+    // lent by the value. `W` alone is no Type to store (8.1.1), the one record of each; the family's was an internal error, the walk of the storage having no row for a target with Origins.
+    [Theory]
+    [InlineData("a family's", "associate View{origin o} for ref{o}/Self", "{origin a}", "    public let kind: ref{a}/C\n    public let item: Tv<C.(Work).View{a}>.Element\n", "")]
+    [InlineData("written while it is lent", "associate Item", "", "    public let item: Tv<C.Item>.Element\n", "n = 2\n    use(d@move)")]
+    [InlineData("written after", "associate Item", "", "    public let item: Tv<C.Item>.Element\n", "use(d@move)\n    n = 2")]
+    public void WhatStandsAtATargetStandsAtItsProjection(string form, string item, string slots, string storage, string body)
+        => CompilationTestHelper.AssertRecordsAtLines(
+            form,
+            $"contract Work\n    {item}\ncontract Has\n    associate Element\nstruct Tv<s/W>\n    Self is Has\n    associate Element is W\nstruct Desk<C> {slots}\n    C is Work\n{storage}" +
+            (body.Length == 0 ? string.Empty : "struct Fill {origin w}\n    Self is Work\n    associate Work.Item is Option<ref{w}/i32>\nfunc keep(x: ref{origin w}/i32) -> Desk<Fill{w}> => $abort(\"no\")\nfunc use<T>(t: T) => ()\nfunc f()\n    var n = 1\n    let d = keep(n@ref)\n    " + body + "\n") + "()",
+            "UnprovenConstraint_Kd: associate Element is W" + (body.StartsWith("n = 2", StringComparison.Ordinal) ? " | ComparisonLoanConflict_Kd: n = 2" : string.Empty));
+
     // A message names the layer by the Type that its caller wrote, without the Origins that no use of it can write.
     [Theory]
     [InlineData("func f<T>(k: ref{origin a}/T, c: ref/i32) -> i32\n    T is Lender\n    let e = Entry.init(k.lend(), c)", "T.Lent/Box")]

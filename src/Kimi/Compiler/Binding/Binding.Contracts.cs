@@ -110,20 +110,18 @@ public sealed partial class Binding
         => contract.Type is { } reference && (reference.Components.Count != 0 || reference.OriginArguments.Count != 0);
 
     // SPEC 8.4.3, F.5: whether a parent is written as a Contract reference: a path whose segments alone may have Origins, for a Contract has none.
-    private static bool IsRefinementName(Koto syntax)
-    {
-        return syntax is not TypeSemanticsKoto { HasOrigin: true } && IsPath(syntax);
+    private static bool IsRefinementName(Koto syntax) => syntax is not TypeSemanticsKoto { HasOrigin: true } && IsPath(syntax);
 
-        static bool IsPath(Koto path) => path switch
-        {
-            TypeSemanticsKoto { IsTransparentWrapper: true, Type: { } inner } => IsPath(inner),
-            IdentifierNameKoto or TypeSemanticsKoto { Type: null, SemanticsKind: SemanticsKind.Owner, SemanticsParameter: null } => true,
-            MemberAccessKoto member => IsPath(member.Left) && IsPath(member.Right),
-            SyntaxFormKoto { Akind: KotoKind.RootName, Operands.Length: 1 } root => IsPath(root.Operands[0]),
-            GenericsKoto { Identifier: var identifier } => IsPath(identifier), // SPEC 8.4.3: a parent with Type arguments.
-            _ => false,
-        };
-    }
+    // SPEC F.5: Names from end to end, each with its own Type arguments and Origins.
+    private static bool IsPath(Koto path) => path switch
+    {
+        TypeSemanticsKoto { IsTransparentWrapper: true, Type: { } inner } => IsPath(inner),
+        IdentifierNameKoto and not BaseReferenceKoto or TypeSemanticsKoto { Type: null, SemanticsKind: SemanticsKind.Owner, SemanticsParameter: null } => true,
+        MemberAccessKoto member => IsPath(member.Left) && IsPath(member.Right),
+        SyntaxFormKoto { Akind: KotoKind.RootName, Operands.Length: 1 } root => IsPath(root.Operands[0]),
+        GenericsKoto { Identifier: var identifier } => IsPath(identifier), // SPEC 8.4.3: a parent with Type arguments.
+        _ => false,
+    };
 
     /// <summary>
     /// SPEC 8.6.1, 8.4.3, 8.9 (R7-C3 b, PLAN G302, G2646): the one selection of a Type's conformance by a bound Contract reference
@@ -187,6 +185,7 @@ public sealed partial class Binding
         this.evidenceQuery = 0;
         this.contractHeadersReady = false;
         this.conformancesDecided = false;
+        (this.keptReady, this.keptAsked) = (false, false);
         (this.bindingConstraintTypes, this.bindingLaterClauses) = (false, false);
         this.heldSupplies.Clear();
         this.impls.Begin(this.storageVersion, this.pass); // Every identity and path is stale (DECISIONS BU-220); the pass view is the pass's.

@@ -235,10 +235,11 @@ public sealed partial class Binding
     // bound projection the stored end is the callee's where the projection names it (WellFormedPremise.Stored). A shorter end that is a meet of both stays
     // the callee's, unknown to the solve (KnownToInference), so it bounds nothing (SPEC 15.3.6: a meet on the right is never split).
     private (BoundOrigin Longer, bool LongerOwn, BoundOrigin Shorter, bool ShorterOwn) CallBound(in WellFormedPremise premise, BoundType? owner)
-    {
-        var (longer, shorter) = (premise.Stored, premise.Outer);
-        return (longer is null ? premise.Value : this.AtCall(longer, owner), longer is null, shorter is null ? premise.Substituted : this.AtCall(shorter, owner), shorter is null);
-    }
+        => this.CallBound((premise.Stored, premise.Outer), (premise.Value, premise.Substituted), owner);
+
+    // The same of a relation that the callee states over `declared`, whose image at the use is `own`: an end that a Type argument gives is null there.
+    private (BoundOrigin Longer, bool LongerOwn, BoundOrigin Shorter, bool ShorterOwn) CallBound(in (BoundOrigin? Longer, BoundOrigin? Shorter) declared, in (BoundOrigin Longer, BoundOrigin Shorter) own, BoundType? owner)
+        => (declared.Longer is { } longer ? this.AtCall(longer, owner) : own.Longer, declared.Longer is null, declared.Shorter is { } shorter ? this.AtCall(shorter, owner) : own.Shorter, declared.Shorter is null);
 
     // An end that a member's declaration writes, of an input's or a result's premise or of a declared relation, as its use sees it (a call
     // of the member; an inherited definition's contract, BindContractOrigin): the container's stored Origins are the images that the Type
@@ -478,24 +479,12 @@ public sealed partial class Binding
         }
     }
 
-    // Those of a Type that stands in a projection (TypeBindingContext.Projected): the relations of the body and the conditions of the
-    // conformances that it uses (RequireClause). A clause between fixed Origins is asked under a call's method only
-    // (ValidateExpressionProjectionInputs), PLAN G3020's limit until a signature's projection is a premise of its body: no Type of a value
-    // holds it, so no reader trusts it.
-    private void FormProjectedClauses(BoundType formed, Koto use)
-    {
-        if (this.formingBody.IsBody)
-        {
-            this.FormOwnClauses(formed, use, stated: true);
-        }
-    }
-
     // A Type's clause at the site `use` that forms the Type, where a formation proof reads the Type too: a row of the body where it is a
     // relation of the body (ConstrainsRegions: an end is a region, a finite Origin or an anchor of it), which that proof leaves exactly
-    // (CheckTypeOriginRelations). The sites: a selected call's result (FormResultPremises), a construction (FormOwnClauses) and a Type that
-    // stands in a projection (FormProjectedClauses). Every clause is a row of the other sites: a written occurrence's
-    // (FormWrittenClauses), of a path the node that forms its Type alone; an input's (RequireInputPremises), a written Type's of a local
-    // or a nested result (AddTypeClauseObligations), an inferred nested result's (RequireFormation) and an inferred binding's (PLAN G1995).
+    // (CheckTypeOriginRelations). The sites: a selected call's result (FormResultPremises) and a construction (FormOwnClauses).
+    // Every clause is a row of the other sites: a written occurrence's
+    // (FormWrittenClauses), of a path the node that forms its Type alone; an input's (RequireInputPremises), a written Type's of a local,
+    // a nested result or a projection's part (AddTypeClauseObligations), an inferred nested result's (RequireFormation) and an inferred binding's (PLAN G1995).
     // Every other Type of a body holds its Origins through one of these, so no derived position asks again. A conformance's condition is no
     // formation proof's (it takes no part in applicability; SPEC 8.6.1), so it is owed here whole.
     private void RequireClause(Koto use, in OriginRelation clause, bool stated)
@@ -934,9 +923,11 @@ public sealed partial class Binding
 
     // SPEC 15.6.4, 8.1.2 (PLAN G457 (R2)): that part of a named function's Item as `call`, the Item's binding with the call's solution, gives it in one pass and
     // the calling code at `scope` reads it, as a named call's (CallType): the formed signature has read a call Origin of the function's own body as that body's.
+    // In that signature's form (TryCallable; SPEC 8.2.3, PLAN G4089): what the call fitted there, a Tuple literal at a `T` that a premise makes a Tuple, is completed at one Type with it.
     // Null for any other callable value, and for a requirement's Item, whose Self the pass does not hold yet (PLAN G2852).
     private BoundType? ItemPartImage(Koto? binder, in CallSubstitution pairs, in CallSubstitution call, int i, BindingScope scope)
-        => binder is FunctionKoto { IsRequirement: false } && this.WrittenItemPart(binder, pairs, i) is { } written ? this.DeclaredImage(written, call, scope) : null;
+        => binder is FunctionKoto { IsRequirement: false } && this.WrittenItemPart(binder, pairs, i) is { } written && this.DeclaredImage(written, call, scope) is { } image
+            ? this.CallableContractType(image, scope) : null;
 
     // A value call instantiates the same nested input/signature Origins and result premises as an ordinary call.
     // The selected contract supplies structure; Origin relations are checked after solving, at their supplying values. A waiting part,

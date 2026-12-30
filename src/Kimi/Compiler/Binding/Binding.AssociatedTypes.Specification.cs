@@ -717,12 +717,9 @@ public sealed partial class Binding
     // it or sets Excluded, so the Limited bit reaches OpenOn:
     // - each Semantics atom: kept where the view admits only Semantics within the atom's set (AdmittedSemantics, fixed per scope, 8.3.4;
     //   a closed subject admits its own Semantics alone, as ProveProposition's closed arm reads it), Excluded where they share none, else
-    //   Open;
-    // - each Origin clause of the member's declaration under the member's Origins (OccurrenceOrigins): kept where the view's Owner entails it
-    //   (OriginOutlivesAt, both ways for `==`), Excluded at a final "no", Open with `pending` at a provisional one (W7). None in the header of a
-    //   specialization or an override, whose Origins are the original's only later: CheckProjectionInputs judges them then (SPEC 8.13.2). Each
-    //   holds in a selection's view (SPEC 10.1). One that names a region or an anchor of a body is the row that each site that forms the member
-    //   owes there (RequireClause): A5 judges it, and no reader outside that body can, so it is kept.
+    //   Open.
+    // An Origin clause of the member's declaration is none of them: every path of the Type shares it, and it is the member's own formation, which
+    // the place that writes the member owes (StateDomains, AddTypeClauseObligations; SPEC 15.6.1).
     private HeadMatchKind HeadConditions(BindingScope head, BoundType member, IdentityClasses classes, HeadMatchKind kind, ref bool pending)
     {
         var view = classes.Scope!;
@@ -745,32 +742,6 @@ public sealed partial class Binding
             {
                 kind &= ~HeadMatchKind.Matched; // an admitted Semantics outside the atom's set: not proven
                 kind |= (admitted & fact.Mask) == 0 ? HeadMatchKind.Excluded : 0; // none inside it: the path does not apply
-            }
-        }
-
-        var declaration = member.Symbol!.Declaration;
-        if (view.ReadsNoOrigin || !this.originDeclarations.TryGetValue(declaration, out var origins) || (!this.formingBody.IsBody && view.Owner is FunctionKoto { InheritsContract: true }))
-        {
-            return kind;
-        }
-
-        Span<BoundOrigin> single = [BoundOrigin.Static];
-        var arguments = OccurrenceOrigins(member, single);
-        foreach (var relation in origins.Relations)
-        {
-            var longer = this.SubstituteStoredOrigin(relation.Longer, declaration, arguments);
-            var shorter = this.SubstituteStoredOrigin(relation.Shorter, declaration, arguments);
-            if (NamesFollowed(longer) || NamesFollowed(shorter))
-            {
-                continue; // The forming site owes it: a row of its body, or, for an Origin of an enclosing one, its verdict (CheckTypeOriginRelations).
-            }
-
-            var provisional = false;
-            if (!this.OriginOutlivesAt(longer, shorter, view.Owner, ref provisional) || (relation.Equality && !this.OriginOutlivesAt(shorter, longer, view.Owner, ref provisional)))
-            {
-                pending |= provisional;
-                kind &= ~HeadMatchKind.Matched;
-                kind |= provisional ? 0 : HeadMatchKind.Excluded; // a final "no": the path does not apply
             }
         }
 

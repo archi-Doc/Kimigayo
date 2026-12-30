@@ -1197,7 +1197,24 @@ public sealed partial class Binding
     // declaration says where the path's conditions hold (FormedBinding), at the instance's arguments and Origins in one pass. An image may hold a projection of an argument,
     // which is read in turn. Where the paths give no one Type the projection stays, and the graph of its contract is limited (FormContract).
     private BoundType KnownForm(BoundType type, BindingScope premises)
-        => type.NamesAssociatedProjection ? new KnownRewrite(this, premises, new(ReferenceEqualityComparer.Instance)).Part(type, OriginVariance.Covariant) : type;
+    {
+        if (!type.NamesAssociatedProjection)
+        {
+            return type;
+        }
+
+        var forms = this.knownForms ?? new(ReferenceEqualityComparer.Instance);
+        this.knownForms = null; // One that is asked for inside has its own.
+        try
+        {
+            return new KnownRewrite(this, premises, forms).Part(type, OriginVariance.Covariant);
+        }
+        finally
+        {
+            forms.Clear();
+            this.knownForms = forms;
+        }
+    }
 
     // SPEC 8.1.2: what a made selector stands for under a substitution (SelectorBinding, SelectedImage) is read so too, with no premise: the selector names no Origin, and none decides
     // an outer Semantics; a path that a use rests on holds there, whether or not this reading can prove it.
@@ -1217,6 +1234,11 @@ public sealed partial class Binding
         }
 
         self = this.OwnerTarget(self, premises);
+        if (self.Symbol is not { } owner || this.ConformancesOf(owner) is null)
+        {
+            return form;
+        }
+
         List<(BoundConformance Identity, BoundType Reference)> known = [];
         this.KnownConformance(self, reference, default, known);
         BoundType? one = null;
