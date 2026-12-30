@@ -56,6 +56,12 @@ internal readonly record struct HandedCall(ContractFlow Contract, HandedPlace[] 
 /// <param name="Slots">The slots' nodes, two or more of a meet.</param>
 internal readonly record struct StoredMeet(short Node, short[] Slots);
 
+/// <summary>A nested callable that a body has (<see cref="ContractFlow.Named"/>).</summary>
+/// <param name="Definition">The nested function, or the Closure's definition.</param>
+/// <param name="Type">A Type of the Closure, as the body has it; null for a nested function.</param>
+/// <param name="Environment">What that Type stands for in the Closure's body (<see cref="TyCtxt.ClosureEnvironment"/>); null for a nested function, or past a limit.</param>
+internal readonly record struct NestedCallable(BindingSymbol Definition, BoundType? Type, BoundType? Environment);
+
 /// <summary>What a contract shows of a callable (SPEC 15.6.4).</summary>
 /// <param name="Nodes">The contract's nodes that its signature names.</param>
 /// <param name="Takers">Where it may leave a Loan: what comes to the meet of the first nodes comes to the others; with none of the first, all of it does.</param>
@@ -1543,11 +1549,8 @@ internal sealed class ContractFlow
     /// <summary>Gets the Subst the contract is read under, whose arguments stand for the abstract parts that its body names; null for none.</summary>
     internal Subst? Instance { get; init; }
 
-    /// <summary>Gets the nested definitions that a body names, of the graph of what that body forms (<see cref="Mir.MirFormed"/>); none of a contract.</summary>
-    internal BindingSymbol[] Named { get; init; } = [];
-
-    /// <summary>Gets the Closures' Types that such a body has, each with its environment's as the Closure's body names it (<see cref="Named"/>).</summary>
-    internal KeyValuePair<BoundType, BoundType>[] Closures { get; init; } = [];
+    /// <summary>Gets the nested callables that a body has, of the graph of what that body forms (<see cref="Mir.MirFormed"/>); none of a contract.</summary>
+    internal NestedCallable[] Named { get; init; } = [];
 
     /// <summary>Gets the Types that the requirement's own clauses name, in the terms of the nodes (<see cref="Binding.ClauseTypes"/>); none of any other contract.</summary>
     internal BoundType[] Clauses { get; init; } = [];

@@ -30,8 +30,7 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
     private readonly Dictionary<BoundType, byte> entered = new(ReferenceEqualityComparer.Instance);
     private readonly List<FlowPair> pairs = new();
     private readonly List<PositionPair> placePairs = new(); // Upcast's.
-    private readonly HashSet<BindingSymbol> named = new(ReferenceEqualityComparer.Instance); // Named's answer.
-    private readonly Dictionary<BoundType, BoundType> closures = new(ReferenceEqualityComparer.Instance); // Named's too.
+    private readonly HashSet<NestedCallable> named = new(); // Named's answer.
     private MirStep[] path = [];
 
     /// <summary>Gets the bodies read so far, each once for every nested body that names it, at any depth.</summary>
@@ -73,9 +72,9 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
 
                 foreach (var named in other.Named)
                 {
-                    if (known.Add(named))
+                    if (known.Add(named.Definition))
                     {
-                        reached.Add(named);
+                        reached.Add(named.Definition);
                     }
                 }
             }
@@ -87,17 +86,16 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
     }
 
     /// <summary>Gets the nested callables that a body has in a view: the nested functions that it calls where the view reaches, those that are values in it
-    /// (SPEC 7.7.4), and the Closures of its locals' Types at any depth.</summary>
+    /// (SPEC 7.7.4), and the Closures of its locals' Types at any depth but its own.</summary>
     /// <param name="body">The body.</param>
     /// <param name="view">The view.</param>
-    /// <returns>The definitions, the Closures' among them, and each Type of a Closure with the one that its body names, until the next question.</returns>
-    internal (HashSet<BindingSymbol> Definitions, Dictionary<BoundType, BoundType> Closures) Named(MirBody body, long view)
+    /// <returns>The callables, until the next question.</returns>
+    internal HashSet<NestedCallable> Named(MirBody body, long view)
     {
         this.named.Clear();
         this.Reach(body, view);
-        this.closures.Clear();
-        this.AddNamed(body, this.named, this.closures);
-        return (this.named, this.closures);
+        this.AddNamed(body, this.named);
+        return this.named;
     }
 
     private void Reach(MirBody body, long view)
@@ -107,8 +105,7 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
         this.reach.Walk(body, 0, checks: false, cases);
     }
 
-    // Named's, but the body's own definition.
-    private void AddNamed(MirBody body, HashSet<BindingSymbol> named, Dictionary<BoundType, BoundType> closures)
+    private void AddNamed(MirBody body, HashSet<NestedCallable> named)
     {
         for (var local = 0; local < body.Locals.Length; local++)
         {
@@ -116,8 +113,8 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
             {
                 if (callable is { Kind: BoundTypeKind.Closure, Symbol: { } closure } && !ReferenceEquals(closure, body.Key.Decl))
                 {
-                    named.Add(closure);
-                    closures.TryAdd(callable, cases.Type(types.ClosureEnvironment(callable) ?? callable));
+                    // One without an environment has no contract either (TyCtxt.ClosurePremises), which each call that is given it tells.
+                    named.Add(new(closure, callable, types.ClosureEnvironment(callable) is { } environment ? cases.Type(environment) : null));
                 }
             }
         }
@@ -127,7 +124,7 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
             ref readonly var block = ref body.Blocks[at];
             if (block.Terminator is { Kind: MirTerminatorKind.Call, Callee: { Kind: MirCalleeKind.Fn, Symbol: { } called } } && IsNested(types, called))
             {
-                named.Add(called);
+                named.Add(new(called, null, null));
             }
         }
 
@@ -135,7 +132,7 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
         {
             if (constant is { Kind: MirConstKind.FnItem, Type.Symbol: { } item } && IsNested(types, item))
             {
-                named.Add(item);
+                named.Add(new(item, null, null));
             }
         }
     }
@@ -158,7 +155,7 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
         for (var view = 0L; view < MirCases.Count(body); view++)
         {
             this.Reach(body, view);
-            this.AddNamed(body, graph.Named, graph.Closures);
+            this.AddNamed(body, graph.Named);
             foreach (var block in this.reach.Postorder)
             {
                 for (var i = 0; i <= body.Blocks[block].Count; i++)
@@ -402,9 +399,7 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
 
         internal List<StoredMeet> Meets { get; } = new();
 
-        internal HashSet<BindingSymbol> Named { get; } = new(ReferenceEqualityComparer.Instance);
-
-        internal Dictionary<BoundType, BoundType> Closures { get; } = new(ReferenceEqualityComparer.Instance);
+        internal HashSet<NestedCallable> Named { get; } = new();
 
         internal FlowState State { get; set; }
 
@@ -573,7 +568,7 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
             MirContracts.Close(rows, count);
             var flow = new ContractFlow([], [.. this.Origins], this.index, [], [], [0, 0], [])
             {
-                Meets = [.. this.Meets], Named = [.. this.Named], Closures = [.. this.Closures], Handed = [.. this.Calls], State = this.State,
+                Meets = [.. this.Meets], Named = [.. this.Named], Handed = [.. this.Calls], State = this.State,
             };
             for (var from = 0; from < count; from++)
             {

@@ -1236,6 +1236,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("", "var fill = @W|    var noting = func [fill] (slot: uniq/X)|        var mine = fill|        one(slot, mine@ref)|    each(slots, noting@uniq)")]
     [InlineData("", "var fill = func (slot: uniq/X) => slot.put(title)|    each(slots, fill@uniq)")]
     [InlineData("", "var fill = func [var title] (slot: uniq/X)|        var own = title|        slot.put(own)|    each(slots, fill@uniq)")]
+    [InlineData("", "let other = names@follow[0]@ref|    var fill = func [var title, var other] (slot: uniq/X)|        let shown = title|        title = other|        other = shown|        slot.put(title)|    each(slots, fill@uniq)")]
     [InlineData("", "func note(slot: uniq/X, value: ref{a}/string) => slot.put(value)|    var fill = func [title] (slot: uniq/X) => note(slot, title)|    each(slots, fill@uniq)")]
     [InlineData("func putIn<X, V>(slot: uniq/X, value: V)|    X is Slot<V>|    slot.put(value@move)|", "var fill = func [title] (slot: uniq/X)|        let write: (uniq/X, ref{a}/string) -> () = putIn<X, ref{a}/string>|        write(slot, title)|    each(slots, fill@uniq)")]
     [InlineData("func run<F>(f: uniq/F)|    F is Callable<uniq, () -> ()>|    f()|", "var into = slots@follow[0]@uniq|    var fill = func [into, title] () => into.put(title)|    run(fill@uniq)")]
@@ -1249,22 +1250,31 @@ public sealed partial class MirBorrowsTest
         });
     }
 
-    // The same with two captures at two Origins of the function's own, of which the one alone changes; and a callback that writes one of them and only reads the other, which does.
+    // The same with two captures at two Origins of the function's own, of which the one alone changes: it stays in a label only where the callback puts it there, itself or by the other capture. One that
+    // prints a title and then takes the note for the next label relates the two with each other alone. Where the title's Type names the labels' Origin, the title comes to a label only as the function relates that name with the labels.
     [Theory]
-    [InlineData("b outlives a", "slot.put(note)", "ComparisonLoanConflict_Kd notes@follow = [\"second\"]")]
-    [InlineData("b outlives a", "Console.writeLine(note)", "")]
-    public void OnlyWhatAClosureFormsBelongsToItsType(string clause, string body, string expected)
+    [InlineData("let title", "title, note", "slot.put(title)|        slot.put(note)", true)]
+    [InlineData("let title", "title, note", "slot.put(title)|        Console.writeLine(note)", false)]
+    [InlineData("let title: ref{a}/string", "title, note", "slot.put(title)|        slot.put(note)", true)]
+    [InlineData("let title: ref{a}/string", "title, note", "slot.put(title)|        Console.writeLine(note)", false)]
+    [InlineData("let title: ref{a}/string", "var title, note", "title = note|        slot.put(title)", true)]
+    [InlineData("let title: ref{a}/string", "var title, note", "Console.writeLine(title)|        title = note", false)]
+    [InlineData("let title", "title, note", "var step = func [var title, note] (own: uniq/X)|            own.put(title)|            title = note|        turn(slot, step@uniq)|        turn(slot, step@uniq)", true)]
+    [InlineData("let title", "title, note", "var step = func [var title, note] (own: uniq/X)|            Console.writeLine(title)|            title = note|        turn(slot, step@uniq)|        turn(slot, step@uniq)", false)]
+    public void OnlyWhatAClosureFormsBelongsToItsType(string title, string captures, string body, bool keeps)
         => Assert.Equal(
-            expected,
-            Records(Labels(string.Empty, $"let title = names@follow[0]@ref|    var note = notes@follow[0]@ref|    var fill = func [title, note] (slot: uniq/X)|        slot.put(title)|        {body}|    each(slots, fill@uniq)", "    notes@follow = [\"second\"]|")
-                .Replace("/Array<string>)\n    X is", $"/Array<string>, notes: uniq{{origin b}}/Array<string>)\n    {clause}\n    X is", StringComparison.Ordinal)
+            keeps ? "ComparisonLoanConflict_Kd notes@follow = [\"second\"]" : string.Empty,
+            Records(Labels("func turn<X, F>(slot: uniq/X, fill: uniq/F)|    F is Callable<uniq, (uniq/X) -> ()>|    fill(slot)|", $"{title} = names@follow[0]@ref|    var note = notes@follow[0]@ref|    var fill = func [{captures}] (slot: uniq/X)|        {body}|    each(slots, fill@uniq)", "    notes@follow = [\"second\"]|")
+                .Replace("/Array<string>)\n    X is", "/Array<string>, notes: uniq{origin b}/Array<string>)\n    b outlives a\n    X is", StringComparison.Ordinal)
                 .Replace("relabel(slots@uniq, names@uniq)", "var notes: Array<string> = [\"a note\"]\n    relabel(slots@uniq, names@uniq, notes@uniq)", StringComparison.Ordinal)));
 
-    // A callback that prints the title for each label and keeps it nowhere, alone and inside another callback: its body relates the title with nothing, so the names may change after the call.
+    // A callback that prints the title for each label and keeps it nowhere, alone and inside another callback, or changes places with another title after it: its body relates the title with no label,
+    // so the names may change after the call.
     [Theory]
     [InlineData("var fill = @P")]
     [InlineData("var print = @P|    var fill = func [print] (slot: uniq/X) => one(slot, print@ref)")]
     [InlineData("var fill = func [title] (slot: uniq/X)|        var print = @P|        one(slot, print@ref)")]
+    [InlineData("let other = names@follow[0]@ref|    var fill = func [var title, var other] (slot: uniq/X)|        Console.writeLine(title)|        let shown = title|        title = other|        other = shown")]
     public void WhatAClosureOnlyReadsIsNotRelatedByItsType(string callback)
         => Assert.Equal(
             string.Empty,
