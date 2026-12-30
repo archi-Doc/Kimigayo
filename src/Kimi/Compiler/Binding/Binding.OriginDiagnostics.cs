@@ -46,8 +46,8 @@ public sealed partial class Binding
     }
 
     // SPEC 15.2.1: the omitted slot `slot` of a function parameter's Type, written directly or under one borrow layer, is the projection
-    // `p.slot`, whether a named function's input or an anonymous function's body inference variable (SPEC 15.3.4); any other omitted
-    // slot has no name.
+    // `p.slot`, whether a named function's input or an anonymous function's body inference variable (SPEC 15.3.4); one of a specialization's Type
+    // argument, which no parameter need show (SPEC 8.13.2), is shown as one of its Type; any other omitted slot has no name.
     private static string? SlotProjection(Koto occurrence, int slot)
     {
         var function = occurrence.Parent;
@@ -70,7 +70,7 @@ public sealed partial class Binding
             }
         }
 
-        return null;
+        return SpecializedBy(occurrence) is null ? null : HirTables.TypeOf(occurrence)!.Symbol!.Name + "." + slots[slot].Name;
     }
 
     // SPEC 15.1.6, 23.1: the Subject whose in-place Borrow is a Subject Place's region (AcquireSubject, a match's or a loop's), else null;
