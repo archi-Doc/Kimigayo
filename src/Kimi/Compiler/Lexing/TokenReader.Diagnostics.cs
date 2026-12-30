@@ -102,7 +102,8 @@ public ref partial struct TokenReader
 
     /// <summary>
     /// Skips, without reporting, the rest of a header's line after its token was blamed, so an indented body that follows is still
-    /// the header's and an aligned else on the next line still continues it.
+    /// the header's and an aligned else on the next line still continues it. Inside a grouping, the rest of its item is skipped, so
+    /// that none of it is read as a suffix of the construct.
     /// </summary>
     /// <returns><see langword="true"/> when the reader stands at the start of an indented body.</returns>
     internal bool SkipHeaderLine()
@@ -110,6 +111,11 @@ public ref partial struct TokenReader
         var end = this.HeaderLineEnd();
         if (end < 0)
         {
+            if (this.currentToken.Kind != TokenKind.Else)
+            {
+                this.SkipListItem();
+            }
+
             return false;
         }
 
