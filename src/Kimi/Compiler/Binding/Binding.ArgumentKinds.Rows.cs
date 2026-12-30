@@ -256,7 +256,7 @@ public sealed partial class Binding
     // see in every case bounds as well as those it holds, which the candidate opens as a region of the call (SlotSolution.OpenWaited).
     // A Type slot is so only by a position that waits (Waits), and in a later solve once an earlier one opened it (OriginInference.Kept), so
     // that every solve of the call opens the same slots. What bounds it already is no fact of the rows: an Origin parameter's or an
-    // input's polarity in the solve decides (`Openable`; PLAN G441), and a Type slot's bindings do (OpenWaitedSlots; PLAN G3958).
+    // input's polarity in the solve decides (`Openable`; PLAN G441), and the bounds of each Origin inside a Type slot do (OriginInference.KeptInSlot; PLAN G3966).
     private void CollectPositionNames(in SlotSolution solution, ref SlotSet waiting, ref SlotSet blocked)
     {
         var slots = this.RentSlotSet(OriginNameCount(solution.Binder));
@@ -279,7 +279,7 @@ public sealed partial class Binding
 
         for (var g = CallSlotCount(solution.Binder) - 1; g >= 0; g--)
         {
-            if (waiting.Contains(g) && !slots.Contains(g) && (solution.FirstSolve || solution.KeptInference().Kept(this.SlotRegion(solution.Call, g, 0)) < 0))
+            if (waiting.Contains(g) && !slots.Contains(g) && (solution.FirstSolve || !solution.KeptInference().KeepsSlot(g)))
             {
                 waiting.Remove(g);
             }

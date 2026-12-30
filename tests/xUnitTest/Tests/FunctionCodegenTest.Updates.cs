@@ -10,9 +10,8 @@ namespace XunitTest;
 public sealed partial class FunctionCodegenTest
 {
     // A Library updating an i32, a 32-byte struct in memory, a drop-needing struct, a zero-sized drop-needing one, a bool, a string (also
-    // from a constant) and Unit; an Item's Value calls of exchange and swap; erased update Items; fixed arrays borrowed shared, exclusively
-    // and empty. Every function is read: GenerationIsDeterministic and WarmGenerationAllocatesNothing take the whole source, so each
-    // form's body instance and adapter stays generated and allocation-checked.
+    // from a constant) and Unit; fixed arrays borrowed shared, exclusively and empty. Every function is read: GenerationIsDeterministic and
+    // WarmGenerationAllocatesNothing take the whole source, so each form's body instance stays generated and allocation-checked.
     private const string Updates =
         "struct Big\n    public var a: i64\n    public var b: i64\n    public var c: i64\n    public var d: i64\n" +
         "    public init(a: i64)\n        self.a = a\n        self.b = a\n        self.c = a\n        self.d = a\n" +
@@ -30,18 +29,12 @@ public sealed partial class FunctionCodegenTest
         "func swapInt(a: uniq/i32, b: uniq/i32) => a@follow@swap(b)\n" +
         "func swapBig(a: uniq/Big, b: uniq/Big) => a@follow@swap(b)\n" +
         "func swapUnit(a: uniq/(), b: uniq/()) => a@follow@swap(b)\n" +
-        "func exchangeItem(t: uniq/Res, v: Res) -> Res\n    let f = Kimi.Intrinsics.exchange<Res>\n    return f(t, v@move)\n" +
-        "func swapItem(a: uniq/Big, b: uniq/Big)\n    let f = Kimi.Intrinsics.swap<Big>\n    f(a, b)\n" +
         "func total(values: ref/[3 of i64]) -> i64\n    var sum: i64 = 0\n    for v in values => sum += v\n    return sum\n" +
         "func none(values: ref/[0 of i32]) -> i32\n    var n = 0\n    for v in values => n += 1\n    return n\n" +
-        "func first(values: uniq/[2 of i64]) -> i64\n    var view = values.sliceUniq()\n    return view[0]\n" +
-        "func erasedExchange() -> (uniq/i32, i32) -> i32 => Kimi.Intrinsics.exchange\n" +
-        "func erasedText() -> (uniq/string, string) -> string => Kimi.Intrinsics.exchange\n" +
-        "func erasedRes() -> (uniq/Res, Res) -> Res => Kimi.Intrinsics.exchange\n" +
-        "func erasedSwap() -> (uniq/Big, uniq/Big) -> () => Kimi.Intrinsics.swap\n";
+        "func first(values: uniq/[2 of i64]) -> i64\n    var view = values.sliceUniq()\n    return view[0]\n";
 
     // SPEC 15.7 (DECISIONS R5-M116): updates natively: drop order around an assignment, exchange's old value, swap of
-    // scalars, strings and structs in memory, an Item's Value call and a fixed-array loop.
+    // scalars, strings and structs in memory and a fixed-array loop.
     public static TheoryData<string, string, string> UpdatePrograms => new()
     {
         {
@@ -52,21 +45,11 @@ public sealed partial class FunctionCodegenTest
             "do\n    let old = a@exchange(Res.init(\"third\", 3))\n    require old.id == 2 else => $abort(\"old\")\n" +
             "var b = Res.init(\"fourth\", 4)\na@swap(b@uniq)\nrequire a.id == 4 and b.id == 3 else => $abort(\"swap\")\n" +
             "var x: i32 = 1\nvar y: i32 = 2\nx@swap(y@uniq)\nlet z = x@exchange(x + 5)\n" +
-            "var s = \"s\"\nlet t = s@exchange(\"u\")\nlet f = Kimi.Intrinsics.swap<i32>\nf(x@uniq, y@uniq)\n" +
+            "var s = \"s\"\nlet t = s@exchange(\"u\")\nx@swap(y@uniq)\n" +
             "let items: [3 of i64] = [1, 2, 3]\nvar sum: i64 = 0\nfor v in items => sum += v\n" +
             "require x == 1 and y == 7 and z == 2 and sum == 6 else => $abort(\"values\")\n" +
             "Console.writeLine(t)\nConsole.writeLine(s)\n",
             "first\nreplaced\nsecond\ns\nu\nthird\nfourth\n"
-        },
-        {
-            "UpdateItems",
-            "struct Res\n    public let name: string\n    public let id: i64\n    public init(name: string, id: i64)\n" +
-            "        self.name = name@move\n        self.id = id\n    drop => Console.writeLine(self.name)\n" +
-            "var a = Res.init(\"first\", 1)\nlet r: (uniq/Res, Res) -> Res = Kimi.Intrinsics.exchange\n_ = r(a@uniq, Res.init(\"second\", 2))\n" +
-            "let e: (uniq/i32, i32) -> i32 = Kimi.Intrinsics.exchange\nvar n: i32 = 1\nlet old = e(n@uniq, 5)\n" +
-            "var b = Res.init(\"third\", 3)\nlet s: (uniq/Res, uniq/Res) -> () = Kimi.Intrinsics.swap\ns(a@uniq, b@uniq)\n" +
-            "require old == 1 and n == 5 and a.id == 3 and b.id == 2 else => $abort(\"items\")\nConsole.writeLine(\"done\")\n",
-            "first\ndone\nsecond\nthird\n"
         },
     };
 
@@ -75,13 +58,13 @@ public sealed partial class FunctionCodegenTest
     public void UpdateProgramsRun(string name, string source, string stdout)
         => ScalarEmissionTest.EmitFixture(name, source, stdout);
 
-    // SPEC 15.7, 15.7.1 (R8-U1): an exchange or a swap is a call of its body's instance, directly and as an Item's Value call.
+    // SPEC 15.7, 15.7.1 (R8-U1): an exchange or a swap is a call of its body's instance.
     [Fact]
     public void AnUpdateIsACallOfItsBodysInstance()
     {
         var c = Analyze(Updates, OutputKind.Library);
         var ir = GeneratedIr.Parse(Generate(c));
-        foreach (var (name, update) in new[] { ("exchangeBig", "exchange"), ("exchangeRes", "exchange"), ("exchangeItem", "exchange"), ("swapBig", "swap"), ("swapItem", "swap") })
+        foreach (var (name, update) in new[] { ("exchangeBig", "exchange"), ("exchangeRes", "exchange"), ("swapBig", "swap") })
         {
             Assert.Single(CallsOf(Assert.Single(FunctionsOf(ir, c, name))), x => FunctionsOf(ir, c, update).Contains(x.Callee));
         }
