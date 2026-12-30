@@ -1,13 +1,16 @@
 # Publish the Windows x64 Release kimi.exe to artifacts/packages/kimi/win-x64/ and check it (Tatara B6b2): one file carrying Tatara,
 # linked from src/Tatara/build.ps1's objects and link.rsp on the static UCRT.
-# Requires the .NET SDK, Visual Studio's C++ x64 tools with the DIA SDK, and the pinned LLVM release archive, extracted (-LlvmRoot,
-# relative to the caller's location as setup.ps1's); reads no toolchain root.
+# Requires the .NET SDK, Visual Studio's C++ x64 tools with the DIA SDK, and the pinned LLVM release archive, extracted: -LlvmRoot
+# (relative to the caller's location, as setup.ps1's), else artifacts/llvm or the caller's answer (toolchain.ps1's Get-KimiLlvmRoot).
+# Reads no toolchain root.
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)] [string] $LlvmRoot
+    [ValidateNotNullOrEmpty()] [string] $LlvmRoot
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot '../src/backend/windows-x64/toolchain.ps1')
+$LlvmRoot = Get-KimiLlvmRoot $LlvmRoot
 $LlvmRoot = [IO.Path]::GetFullPath($LlvmRoot, (Get-Location).ProviderPath)
 $repo = Split-Path -Parent $PSScriptRoot
 $output = Join-Path $repo 'artifacts/packages/kimi/win-x64'

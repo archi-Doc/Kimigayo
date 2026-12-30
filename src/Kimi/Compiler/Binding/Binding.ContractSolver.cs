@@ -1106,7 +1106,9 @@ public sealed partial class Binding
 
     // e2-7 (G1406-30; SPEC 8.3.2): the walk's supply instance, what `root is shape` supplies in `scope`, as a range of enumerateSupplied:
     // ContractSupply's items in its order, each clause instance as its conjuncts (AddConjuncts, split once), a declaration item one entry
-    // with no conjunct. It is a function of (shape, root, scope) alone (ContractTypeCore, normalize off, reads the Self), so a Complete one
+    // with no conjunct. A clause that forms a cycle of Contracts supplies nothing (SPEC 8.3.3; FailRecursive, before any supply is read), so
+    // every walk over links ends; what misses it rests on its Contract's record (Refused, the walk's limit). It is a function of (shape, root,
+    // scope) alone (ContractTypeCore, normalize off, reads the Self), so a Complete one
     // is kept for HeadDepth's lifetime (enumerateSupplies, ForgetHeads). A Provisional one (W4: StoredType's null at a height refusal, the
     // batched route) is formed again where it is read, so a refusal records at each open site. Every reader of a supply at a link reads it
     // here and keeps its own filter (AddSupplyRows, RecordLinkIdentities; a mate's walk through Enumerate), so the rows and their order are
@@ -1116,10 +1118,11 @@ public sealed partial class Binding
         var key = (shape, root, scope);
         if (this.enumerateSupplies.TryGetValue(key, out var kept))
         {
+            this.ScopeReads.Limit ??= kept.Refused;
             return (kept.Start, kept.Count, true);
         }
 
-        var start = this.enumerateSupplied.Count;
+        var (start, refused) = (this.enumerateSupplied.Count, (PremiseFailure?)null);
         var supply = new ContractSupply(this, shape, root, scope);
         while (supply.MoveNext())
         {
@@ -1127,6 +1130,12 @@ public sealed partial class Binding
             if (item is null)
             {
                 this.enumerateSupplied.Add((ancestor, declaration, null, clause));
+                continue;
+            }
+
+            if (this.recursiveClauses.Count != 0 && this.recursiveClauses.TryGetValue(SourceRef.Written(clause!), out var cause))
+            {
+                refused ??= cause;
                 continue;
             }
 
@@ -1144,13 +1153,14 @@ public sealed partial class Binding
         var complete = supply.Completion == Completion.Complete;
         if (complete)
         {
-            this.enumerateSupplies.Add(key, (start, count));
+            this.enumerateSupplies.Add(key, (start, count, refused));
         }
         else
         {
             this.enumerateSited = true;
         }
 
+        this.ScopeReads.Limit ??= refused;
         return (start, count, complete);
     }
 
@@ -1426,7 +1436,8 @@ public sealed partial class Binding
     // first as itself (Premise null: its own facts, an ancestor's `self is A` and the arithmetic premises, AddContractPremises'), then each
     // of its clause constraints' supplied part (RolePart: its input conditions and implementation requirements) as `self`, `scope` and that reference
     // make it (ContractConstraint, not normalized), evaluated when reached. Its readers: AddContractPremises, a link's walk (SupplyOf),
-    // Supplied, SuppliesIdentity and AddClauseParts. SupplyOf and the last two do not ask whether a clause failed (PLAN G3285).
+    // Supplied, SuppliesIdentity and AddClauseParts. SupplyOf asks only whether a clause forms a cycle; the last two take one step and do not
+    // ask whether a clause failed (PLAN G3285).
     private ref struct ContractSupply(Binding binding, BoundContract shape, BoundType self, BindingScope scope)
     {
         private int ancestor = -1;
