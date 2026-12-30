@@ -129,7 +129,6 @@ public sealed partial class Binding
                 schema.GenericSlots[i].OriginVariance = OriginVariance.Unused;
                 schema.GenericSlots[i].Position = StoragePosition.Unstored;
                 schema.GenericSlots[i].OuterPosition = StoragePosition.Unstored;
-                schema.GenericSlots[i].Layers = PositionLayers.None;
                 schema.GenericSlots[i].KeepsQuantification = false;
                 if (i >= parameters.Count)
                 {
@@ -148,7 +147,6 @@ public sealed partial class Binding
                 var origin = schema.Origins[i];
                 origin.Variance = OriginVariance.Unused;
                 origin.InStoredSignature = false;
-                origin.Layers = PositionLayers.None;
                 origin.ResetCases();
                 if (i < origins.Count && this.HiddenBy(origin.Name, node, scope) is not null)
                 {

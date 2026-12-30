@@ -63,6 +63,10 @@ internal sealed partial class TyCtxt
         return result;
     }
 
+    // The atom of a position by its number, `atStatic` or not, and of a place of a Type's general form (Binding.GeneralForm). The slot of one at `static` is the complement of its number: a positive one is a choice's (BoundOrigin.IsChoice).
+    internal BoundOrigin Placeholder(int number, bool atStatic)
+        => atStatic ? Atom(this.staticPlaceholders, static n => new(OriginKind.Static, slot: ~n, name: $"#{n}"), number) : Atom(this.placeholders, static n => new(OriginKind.Input, slot: n, name: $"#{n}"), number);
+
     /// <summary>Gets whether a Loan that ends can stand at a hidden position (SPEC 15.2.3, 15.3.4): not where the abstract part is proven Owned
     /// under the premises of the definition that asks, which a block of it may state and the declared Type does not.</summary>
     /// <param name="hidden">The abstract part.</param>
@@ -858,8 +862,4 @@ internal sealed partial class TyCtxt
     }
 
     private BoundOrigin Place(BoundOrigin? origin, int number) => origin is { Kind: OriginKind.Static } ? origin : this.Placeholder(number, origin is not null && binding.ReadsStatic(origin));
-
-    // The atom of a position by its number, `atStatic` or not. The slot of one at `static` is the complement of its number: a positive one is a choice's (BoundOrigin.IsChoice).
-    private BoundOrigin Placeholder(int number, bool atStatic)
-        => atStatic ? Atom(this.staticPlaceholders, static n => new(OriginKind.Static, slot: ~n, name: $"#{n}"), number) : Atom(this.placeholders, static n => new(OriginKind.Input, slot: n, name: $"#{n}"), number);
 }

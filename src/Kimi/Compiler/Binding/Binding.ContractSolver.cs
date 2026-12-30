@@ -802,13 +802,13 @@ public sealed partial class Binding
             var (ancestor, declaration, premise, _) = this.enumerateSupplied[i];
             if (premise is null)
             {
-                if (ancestor >= 0 && (AssociatedIdentityMatches(root, subject) || this.SameClass(root, subject)))
+                if (ancestor >= 0 && (this.AssociatedIdentityMatches(root, subject) || this.SameClass(root, subject)))
                 {
                     AddRow(rows, 0, new(declaration.Symbol, source.Available) { Stated = source.Stated });
                 }
             }
             else if (RowAtom(premise) is { Subject: { } stated } &&
-                ((AssociatedIdentityMatches(stated, subject) is var states && states) || this.SameClass(stated, subject)))
+                ((this.AssociatedIdentityMatches(stated, subject) is var states && states) || this.SameClass(stated, subject)))
             {
                 var contract = premise.Kind == ConstraintKind.Contract;
                 var available = source.Available && (!contract || this.WalkAvailable(this.AvailableContractPremise(premise.Contract!, out var premiseRead), premiseRead));
@@ -944,7 +944,7 @@ public sealed partial class Binding
                 for (var i = supply.Start; i < supply.Start + supply.Count; i++)
                 {
                     if (this.enumerateSupplied[i].Conjunct is { Kind: ConstraintKind.Contract, Subject: { } stated, Contract: { } contract } premise &&
-                        AssociatedIdentityMatches(stated, holder) && this.WalkAvailable(this.AvailableContractPremise(contract, out var read), read))
+                        this.AssociatedIdentityMatches(stated, holder) && this.WalkAvailable(this.AvailableContractPremise(contract, out var read), read))
                     {
                         into.Add(this.RowContract(premise, holder, true));
                     }
@@ -965,7 +965,7 @@ public sealed partial class Binding
 
             foreach (var fact in environment.DirectFacts)
             {
-                if (fact is { Kind: ConstraintKind.Contract, Subject: { } subject, Contract: { } contract } && AssociatedIdentityMatches(subject, holder) &&
+                if (fact is { Kind: ConstraintKind.Contract, Subject: { } subject, Contract: { } contract } && this.AssociatedIdentityMatches(subject, holder) &&
                     this.WalkAvailable(this.AvailableConstraintFact(environment, fact, out var factRead), factRead) &&
                     this.WalkAvailable(this.AvailableContractPremise(contract, out var contractRead), contractRead))
                 {
@@ -1473,7 +1473,7 @@ public sealed partial class Binding
                     if (declaration.ClauseStorage[this.next - 1] is { } clause && HirTables.Constraint(clause) is { } constraint &&
                         binding.RolePart(clause, constraint, RoleColumn.Supplied) is { } supplied)
                     {
-                        this.Current = (this.ancestor, declaration, binding.ContractConstraint(supplied, scope, self, false, declaration.Symbol, ref this.completion), clause);
+                        this.Current = (this.ancestor, declaration, binding.ContractConstraint(binding.ClauseOver(supplied, self), scope, self, false, declaration.Symbol, ref this.completion), clause);
                         this.next++;
                         return true;
                     }
