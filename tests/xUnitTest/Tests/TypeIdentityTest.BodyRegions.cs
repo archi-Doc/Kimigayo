@@ -236,16 +236,17 @@ public partial class TypeIdentityTest
     [InlineData("Reader", "var reader = Reader.init(words.iterate(), Page.init())\n    reader.run()\n    for line in reader.page.lines => Console.writeLine(line@follow)")]
     [InlineData("Fold", "var page = Page.init()\n    fold(words.iterate(), page@uniq, put)\n    for line in page.lines => Console.writeLine(line@follow)")]
     public void TheLongWordsAreCopied(string name, string body)
-        => ScalarEmissionTest.EmitFixture(
-            "TypeIdentityFormed" + name,
+    {
+        var program =
             "group Words\n    public func size(text: ref/string) -> isize => Text.utf8(text).length\ncontract Collector<T>\n    func add(self: uniq/Self, item: T)\n" +
             "struct Page {origin p}\n    Self is Collector<ref{p}/string>\n    public var lines: Array<ref{p}/string>\n    public init() => self.lines = []\n    public func add(self: uniq/Self, item: ref{p}/string)\n        if Words.size(item) > 3 => self.lines.append(item)\n" +
             "struct Reader<I, C>\n    I is Iterator\n    C is Collector<I.(Iterator).Item>\n    var items: I\n    public var page: C\n    public init(items: I, page: C)\n        self.items = items@move\n        self.page = page@move\n" +
             "    public func run(self: uniq/Self)\n        loop\n            match self.items.next()\n                .Some(let item) => self.page.add(item@move)\n                .None => return\n" +
             "func put<C, T>(page: uniq/C, item: T)\n    C is Collector<T>\n    page.add(item@move)\nfunc fold<I, S, F>(items: I, state: uniq/S, step: F)\n    I is Iterator\n    F is Callable<(uniq/S, I.(Iterator).Item) -> ()>\n" +
             "    var rest = items@move\n    loop\n        match rest.next()\n            .Some(let item) => step(state, item@move)\n            .None => return\n" +
-            $"public func main()\n    let words: Array<string> = [\"pear\", \"strawberry\", \"fig\"]\n    {body}\n",
-            "pear\nstrawberry\n");
+            $"public func main()\n    let words: Array<string> = [\"pear\", \"strawberry\", \"fig\"]\n    {body}\n";
+        ScalarEmissionTest.EmitFixture("TypeIdentityFormed" + name, program, "pear\nstrawberry\n");
+    }
 
     private const string Boxes = "contract Hold<E>\n    func put(self: uniq/Self, e: E)\nstruct Box {origin c}\n    Self is Hold<ref{c}/i32>\n    public var v: ref{c}/i32\n    public init(v: ref{c}/i32) => self.v = v\n    public func put(self: uniq/Self, e: ref{c}/i32) => self.v = e\nfunc store<B, E>(b: uniq/B, e: E)\n    B is Hold<E>\n    b.put(e@move)\ncontract Sink<E>\n    func take(self: uniq/Self, e: E) -> ()\nstruct Last {origin a, origin o}\n    a outlives o\n    Self is Sink<ref{a}/i32>\n    let s: uniq{o}/ref{a}/i32\n    public init(s: uniq{o}/ref{a}/i32) => self.s = s\n    public func take(self: uniq/Self, e: ref{a}/i32) -> () => self.s@follow = e\nfunc each<F>(x: ref{origin p}/i32, cb: uniq/F) -> ()\n    F is Sink<ref{p}/i32>\n    cb.take(x)\nfunc latest<T, U>(old: T, new: U) -> U\n    T is U\n    return old@move\nstruct Cell<T>\n    public var v: T\n    public init(v: T) => self.v = v@move\n    public func put<U>(self: uniq/Self, u: U)\n        U is T\n        self.v = u@move\ncontract Same<E>\n    func same(self: ref/Self, e: E) -> bool\nstruct Key {origin c}\n    Self is Same<ref{c}/i32>\n    public let v: ref{c}/i32\n    public init(v: ref{c}/i32) => self.v = v\n    public func same(self: ref/Self, e: ref{c}/i32) -> bool => self.v@follow == e@follow\nfunc ask<B, E>(b: ref/B, e: E) -> bool\n    B is Same<E>\n    return b.same(e@move)\n";
 
