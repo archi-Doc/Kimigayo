@@ -137,6 +137,12 @@ internal sealed partial class MirBuilder
             this.CaseTest(place, ordinal, next, position.Source);
             (place, tested) = (this.body.Project(compilation.Types, place, MirProjectionKind.Downcast, ordinal), true);
         }
+        else if (position.Kind == BoundPatternKind.Cast)
+        {
+            this.CastTest(place, (SyntaxFormKoto)plan.Positions[index + 1].Source, next, position.Source);
+            this.selected[start + index + 1] = place; // The name takes the object of this handle.
+            return true;
+        }
 
         for (var child = index + 1; child < position.End; child = plan.Positions[child].End)
         {
@@ -195,6 +201,19 @@ internal sealed partial class MirBuilder
         this.Pass(MirOperand.Copy(discriminant), ordinal, next, node);
     }
 
+    // SPEC 13.6.5: a checked cast's test, the runtime Type test of the handle for the target that its name is written with; the Never value has no
+    // object, so its way on is for the checks alone, to both sides.
+    private void CastTest(MirPlace handle, SyntaxFormKoto name, int next, Koto node)
+    {
+        if (this.IsNever(handle))
+        {
+            this.Pass(MirOperand.Const(this.body.Const(new(MirConstKind.Bool, BoundType.Boolean, 1))), 1, next, node);
+            return;
+        }
+
+        this.Pass(MirOperand.Copy(this.TypeTest(handle, TypeOf(name.Operands[1]).Components[0], node)), 1, next, node);
+    }
+
     // A test's branch: on in a new block where the value is the expected one, else to the next arm.
     private void Pass(in MirOperand value, long expected, int next, Koto source)
     {
@@ -205,6 +224,7 @@ internal sealed partial class MirBuilder
 
     // SPEC 15.1.6: the selected arm's body locals, left to right, from the Places its binding positions selected, each as its Adjust
     // acquires it: Copied, moved, by case, or borrowed in the mode its path grants; a for loop's are its iteration bindings (SPEC 14.6.1).
+    // The name of a checked cast takes the object of the handle that its position tested (Tested, SPEC 13.6.5).
     // A failed one (Failed: a binding a failed late recheck left unacquired; BU-251's Invalid leaf aside) takes a value derived from that
     // failure, as Operand gives (BU-103, BU-110, R4-M179): no acquisition is lowered, and the match rests on that record.
     private void Bind(PatternPlan plan, int pattern, int start)
@@ -215,8 +235,21 @@ internal sealed partial class MirBuilder
             {
                 var adjust = HirTables.AdjustOf(binding);
                 var local = this.Local(symbol, binding);
-                var value = adjust.Acquire == HirAcquire.Failed ? MirOperand.Move(this.Opaque(binding, symbol.Type))
-                    : this.Acquire(adjust, this.selected[start + i], symbol.Type, input: false, binding, new(local));
+                var place = this.selected[start + i];
+                MirOperand value;
+                if (adjust.Acquire == HirAcquire.Failed)
+                {
+                    value = MirOperand.Move(this.Opaque(binding, symbol.Type));
+                }
+                else if (plan.Positions[i].Parent >= 0 && plan.Positions[plan.Positions[i].Parent] is { Kind: BoundPatternKind.Cast, Source: var term })
+                {
+                    value = this.Tested(adjust, place, symbol.Type!, term, new(local));
+                }
+                else
+                {
+                    value = this.Acquire(adjust, place, symbol.Type, input: false, binding, new(local));
+                }
+
                 this.Use(new(local), value, binding);
                 this.locals[symbol] = local;
             }

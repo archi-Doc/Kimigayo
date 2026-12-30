@@ -29,480 +29,810 @@ fn drop @13
       _0 = const () @15
       StorageDead(_1) @13
       return @15
-fn top-level#0 @16
-  _0: () return @16
-  s1: lexical in s0 @17
+fn init @20
+  _0: Animal return (Receiver) @20
+  _1: i32 arg legs @21
+  _2: () temp @22
+  _3: () temp @22
+  _4: i32 temp (Assigned) @23
   bb0:
-      _0 = const () @17 s1
-      return @17
-fn open @18
-  _0: Option<Job> return @20
-  _1: i32 arg id @19
-  _2: bool temp @25
-  _3: Job temp @32 s1
-  s1: lexical in s0 @28
-  s2: lexical in s0 @37
+      StorageLive(_2) @22
+      StorageLive(_3) @22
+      StorageLive(_4) @23
+    * _4 = copy _1 @26
+      _0.0 = move _4 @22
+      _3 = const () @22
+      StorageDead(_4) @23
+      StorageDead(_3) @22
+      _2 = const () @22
+      Deliver(_0) @20
+      StorageDead(_2) @22
+      StorageDead(_1) @21
+      return @22
+fn init @32
+  _0: Dog return (Receiver) @32
+  _1: i32 arg age @36
+  _2: () temp @37
+  _3: () temp @37
+  _4: i32 temp (Assigned) @38
   bb0:
-      StorageLive(_2) @25
-    * _2 = Gt(copy _1, const 0_i32) proven @25
-      switch copy _2 [0: bb3, otherwise: bb2] @25
+      StorageLive(_2) @37
+    * _0.base1 = init(const 4_i32) -> bb1 @33
   bb1:
-      StorageDead(_1) @19
-      return @24
-  bb2:
-      StorageDead(_2) @25
-      StorageLive(_3) @32 s1
-    * _3 = init(copy _1) -> bb4 @32 s1
-  bb3:
-      StorageDead(_2) @25
-    * _0 = Adt case 1(): Option<Job> @38 s2
-      goto bb1 @37
-  bb4:
-      _0 = Adt case 0(move _3): Option<Job> @29 s1
-      drop _3 -> bb5 [elide] @32 s1
-  bb5:
-      StorageDead(_3) @32 s1
-      goto bb1 @28
-fn clauses @40
-  _0: i32 return @45
-  _1: Option<Job> arg slot @41
-  _2: () temp @47 s1
-  _3: Option<Job> temp (Subject) @51 s1
-  _4: isize temp @50 s1
-  _5: Job var a @54 s1
-  _6: bool temp @56 s1
-  _7: Option<Job> temp (Subject) @62 s1
-  _8: isize temp @61 s1
-  _9: Job var b @67 s1
-  _10: i32 temp @71 s2
-  _11: i32 temp (Result) @40
-  _12: ref/Option<Job> temp (Subject) @75 s1
-  _13: isize temp @74 s1
-  _14: ref/Job var c @76 s1
-  _15: i32 temp @80 s3
-  s1: lexical in s0 @46
-  s2: lexical in s1 @69
-  s3: lexical in s1 @78
+      StorageLive(_3) @37
+      StorageLive(_4) @38
+    * _4 = copy _1 @41
+      _0.0 = move _4 @37
+      _3 = const () @37
+      StorageDead(_4) @38
+      StorageDead(_3) @37
+      _2 = const () @37
+      Deliver(_0) @32
+      StorageDead(_2) @37
+      StorageDead(_1) @36
+      return @37
+fn top-level#0 @42
+  _0: () return @42
+  s1: lexical in s0 @43
   bb0:
-      StorageLive(_2) @47 s1
-      StorageLive(_3) @51 s1
-    * _3 = open(const 1_i32) -> bb4 @51 s1
+      _0 = const () @43 s1
+      return @43
+fn open @44
+  _0: Option<Job> return @46
+  _1: i32 arg id @45
+  _2: bool temp @51
+  _3: Job temp @58 s1
+  s1: lexical in s0 @54
+  s2: lexical in s0 @63
+  bb0:
+      StorageLive(_2) @51
+    * _2 = Gt(copy _1, const 0_i32) proven @51
+      switch copy _2 [0: bb3, otherwise: bb2] @51
   bb1:
-      StorageDead(_2) @47 s1
-    * goto bb43 check bb44 @83 s1
+      StorageDead(_1) @45
+      return @50
   bb2:
-      StorageLive(_10) @71 s2
-    * _10 = copy _9.0 @71 s2
-      goto bb30 check bb31 @70 s2
+      StorageDead(_2) @51
+      StorageLive(_3) @58 s1
+    * _3 = init(copy _1) -> bb4 @58 s1
   bb3:
-      StorageLive(_12) @75 s1
-      _12 = &_1: ref/Option<Job> @75 s1
-      StorageLive(_13) @74 s1
-      _13 = discriminant((*_12)) @74 s1
-      switch copy _13 [0: bb37, otherwise: bb36] @74 s1
+      StorageDead(_2) @51
+    * _0 = Adt case 1(): Option<Job> @64 s2
+      goto bb1 @63
   bb4:
-      StorageLive(_4) @50 s1
-      _4 = discriminant(_3) @50 s1
-      switch copy _4 [0: bb6, otherwise: bb5] @50 s1
+      _0 = Adt case 0(move _3): Option<Job> @55 s1
+      drop _3 -> bb5 [elide] @58 s1
   bb5:
-      goto bb7 @50 s1
+      StorageDead(_3) @58 s1
+      goto bb1 @54
+fn clauses @66
+  _0: i32 return @71
+  _1: Option<Job> arg slot @67
+  _2: () temp @73 s1
+  _3: Option<Job> temp (Subject) @77 s1
+  _4: isize temp @76 s1
+  _5: Job var a @80 s1
+  _6: bool temp @82 s1
+  _7: Option<Job> temp (Subject) @88 s1
+  _8: isize temp @87 s1
+  _9: Job var b @93 s1
+  _10: i32 temp @97 s2
+  _11: i32 temp (Result) @66
+  _12: ref/Option<Job> temp (Subject) @101 s1
+  _13: isize temp @100 s1
+  _14: ref/Job var c @102 s1
+  _15: i32 temp @106 s3
+  s1: lexical in s0 @72
+  s2: lexical in s1 @95
+  s3: lexical in s1 @104
+  bb0:
+      StorageLive(_2) @73 s1
+      StorageLive(_3) @77 s1
+    * _3 = open(const 1_i32) -> bb4 @77 s1
+  bb1:
+      StorageDead(_2) @73 s1
+    * goto bb43 check bb44 @109 s1
+  bb2:
+      StorageLive(_10) @97 s2
+    * _10 = copy _9.0 @97 s2
+      goto bb30 check bb31 @96 s2
+  bb3:
+      StorageLive(_12) @101 s1
+      _12 = &_1: ref/Option<Job> @101 s1
+      StorageLive(_13) @100 s1
+      _13 = discriminant((*_12)) @100 s1
+      switch copy _13 [0: bb37, otherwise: bb36] @100 s1
+  bb4:
+      StorageLive(_4) @76 s1
+      _4 = discriminant(_3) @76 s1
+      switch copy _4 [0: bb6, otherwise: bb5] @76 s1
+  bb5:
+      goto bb7 @76 s1
   bb6:
-      StorageLive(_5) @54 s1
-      _5 = move (_3 as case 0).0 @54 s1
-      StorageLive(_6) @56 s1
-      _6 = Gt(copy _5.0, const 2_i32) proven @56 s1
-      switch copy _6 [0: bb12, otherwise: bb9] @56 s1
+      StorageLive(_5) @80 s1
+      _5 = move (_3 as case 0).0 @80 s1
+      StorageLive(_6) @82 s1
+      _6 = Gt(copy _5.0, const 2_i32) proven @82 s1
+      switch copy _6 [0: bb12, otherwise: bb9] @82 s1
   bb7:
-      StorageDead(_4) @50 s1
-      drop _3 -> bb8 [open ((_ as case 0) elide)] @51 s1
+      StorageDead(_4) @76 s1
+      drop _3 -> bb8 [open ((_ as case 0) elide)] @77 s1
   bb8:
-      StorageDead(_3) @51 s1
-      goto bb3 @40
+      StorageDead(_3) @77 s1
+      goto bb3 @66
   bb9:
-      StorageLive(_7) @62 s1
-      _7 = open(copy _5.0) -> bb14 @62 s1
+      StorageLive(_7) @88 s1
+      _7 = open(copy _5.0) -> bb14 @88 s1
   bb10:
-      drop _5 -> bb11 [keep] @54 s1
+      drop _5 -> bb11 [keep] @80 s1
   bb11:
-      StorageDead(_5) @54 s1
-      goto bb3 @40
+      StorageDead(_5) @80 s1
+      goto bb3 @66
   bb12:
-      StorageDead(_6) @56 s1
-      StorageDead(_4) @50 s1
-      drop _3 -> bb13 [open ((_ as case 0) open (.0 elide))] @51 s1
+      StorageDead(_6) @82 s1
+      StorageDead(_4) @76 s1
+      drop _3 -> bb13 [open ((_ as case 0) open (.0 elide))] @77 s1
   bb13:
-      StorageDead(_3) @51 s1
-      goto bb10 @40
+      StorageDead(_3) @77 s1
+      goto bb10 @66
   bb14:
-      StorageLive(_8) @61 s1
-      _8 = discriminant(_7) @61 s1
-      switch copy _8 [0: bb16, otherwise: bb15] @61 s1
+      StorageLive(_8) @87 s1
+      _8 = discriminant(_7) @87 s1
+      switch copy _8 [0: bb16, otherwise: bb15] @87 s1
   bb15:
-      goto bb17 @61 s1
+      goto bb17 @87 s1
   bb16:
-      StorageLive(_9) @67 s1
-      _9 = move (_7 as case 0).0 @67 s1
-      StorageDead(_8) @61 s1
-      drop _7 -> bb19 [open ((_ as case 0) open (.0 elide))] @62 s1
+      StorageLive(_9) @93 s1
+      _9 = move (_7 as case 0).0 @93 s1
+      StorageDead(_8) @87 s1
+      drop _7 -> bb19 [open ((_ as case 0) open (.0 elide))] @88 s1
   bb17:
-      StorageDead(_8) @61 s1
-      drop _7 -> bb18 [open ((_ as case 0) elide)] @62 s1
+      StorageDead(_8) @87 s1
+      drop _7 -> bb18 [open ((_ as case 0) elide)] @88 s1
   bb18:
-      StorageDead(_7) @62 s1
-      goto bb12 @40
+      StorageDead(_7) @88 s1
+      goto bb12 @66
   bb19:
-      StorageDead(_7) @62 s1
-      StorageDead(_6) @56 s1
-      StorageDead(_4) @50 s1
-      drop _3 -> bb20 [open ((_ as case 0) open (.0 elide))] @51 s1
+      StorageDead(_7) @88 s1
+      StorageDead(_6) @82 s1
+      StorageDead(_4) @76 s1
+      drop _3 -> bb20 [open ((_ as case 0) open (.0 elide))] @77 s1
   bb20:
-      StorageDead(_3) @51 s1
-      goto bb2 @48 s1
+      StorageDead(_3) @77 s1
+      goto bb2 @74 s1
   bb21:
-      return @40
+      return @66
   bb22:
-      _0 = move _11 @40
-      goto bb21 @40
+      _0 = move _11 @66
+      goto bb21 @66
   bb23:
-      drop _1 -> bb24 [keep] @41
+      drop _1 -> bb24 [keep] @67
   bb24:
-      StorageDead(_1) @41
-      goto bb22 @40
+      StorageDead(_1) @67
+      goto bb22 @66
   bb25:
-      StorageDead(_2) @47 s1
-      goto bb23 @40
+      StorageDead(_2) @73 s1
+      goto bb23 @66
   bb26:
-      drop _9 -> bb27 [keep] @67 s1
+      drop _9 -> bb27 [keep] @93 s1
   bb27:
-      StorageDead(_9) @67 s1
-      drop _5 -> bb28 [keep] @54 s1
+      StorageDead(_9) @93 s1
+      drop _5 -> bb28 [keep] @80 s1
   bb28:
-      StorageDead(_5) @54 s1
-      goto bb25 @40
+      StorageDead(_5) @80 s1
+      goto bb25 @66
   bb29:
-      StorageDead(_10) @71 s2
-      goto bb26 @40
+      StorageDead(_10) @97 s2
+      goto bb26 @66
   bb30:
-      _11 = move _10 @70 s2
-      goto bb29 @70 s2
+      _11 = move _10 @96 s2
+      goto bb29 @96 s2
   bb31:
-      StorageDead(_10) @71 s2
-      drop _9 -> bb32 [keep] @67 s1
+      StorageDead(_10) @97 s2
+      drop _9 -> bb32 [keep] @93 s1
   bb32:
-      StorageDead(_9) @67 s1
-      drop _5 -> bb33 [keep] @54 s1
+      StorageDead(_9) @93 s1
+      drop _5 -> bb33 [keep] @80 s1
   bb33:
-      StorageDead(_5) @54 s1
-      unreachable @69 s1
+      StorageDead(_5) @80 s1
+      unreachable @95 s1
   bb34:
-      StorageLive(_15) @80 s3
-    * _15 = copy (*_14).0 @80 s3
-      goto bb41 check bb42 @79 s3
+      StorageLive(_15) @106 s3
+    * _15 = copy (*_14).0 @106 s3
+      goto bb41 check bb42 @105 s3
   bb35:
-      _2 = const () @47 s1
-      goto bb1 @47 s1
+      _2 = const () @73 s1
+      goto bb1 @73 s1
   bb36:
-      goto bb38 @74 s1
+      goto bb38 @100 s1
   bb37:
-      StorageLive(_14) @76 s1
-      _14 = &((*_12) as case 0).0: ref/Job @76 s1
-      StorageDead(_13) @74 s1
-      StorageDead(_12) @75 s1
-      goto bb34 @74 s1
+      StorageLive(_14) @102 s1
+      _14 = &((*_12) as case 0).0: ref/Job @102 s1
+      StorageDead(_13) @100 s1
+      StorageDead(_12) @101 s1
+      goto bb34 @100 s1
   bb38:
-      StorageDead(_13) @74 s1
-      StorageDead(_12) @75 s1
-      goto bb35 @40
+      StorageDead(_13) @100 s1
+      StorageDead(_12) @101 s1
+      goto bb35 @66
   bb39:
-      StorageDead(_14) @76 s1
-      goto bb25 @40
+      StorageDead(_14) @102 s1
+      goto bb25 @66
   bb40:
-      StorageDead(_15) @80 s3
-      goto bb39 @40
+      StorageDead(_15) @106 s3
+      goto bb39 @66
   bb41:
-      _11 = move _15 @79 s3
-      goto bb40 @79 s3
+      _11 = move _15 @105 s3
+      goto bb40 @105 s3
   bb42:
-      StorageDead(_15) @80 s3
-      StorageDead(_14) @76 s1
-      unreachable @78 s1
+      StorageDead(_15) @106 s3
+      StorageDead(_14) @102 s1
+      unreachable @104 s1
   bb43:
-      _11 = const 0_i32 @83 s1
-      goto bb23 @83 s1
+      _11 = const 0_i32 @109 s1
+      goto bb23 @109 s1
   bb44:
-      drop _1 -> bb45 [keep] @41
+      drop _1 -> bb45 [keep] @67
   bb45:
-      StorageDead(_1) @41
-      unreachable @46
-fn repeats @85
-  _0: () return @85
-  _1: () temp @87 s1
-  _2: Option<Job> temp (Subject) @89 s1
-  _3: isize temp @88 s1
-  _4: Job var a @92 s1
-  _5: () temp @94 s1
-  _6: () temp @95 s2
-  _7: bool temp @96 s2
-  _8: () temp @87 s1
-  s1: lexical in s0 @86
-  s2: lexical in s1 @94
-  s3: lexical in s2 @101
+      StorageDead(_1) @67
+      unreachable @72
+fn repeats @111
+  _0: () return @111
+  _1: () temp @113 s1
+  _2: Option<Job> temp (Subject) @115 s1
+  _3: isize temp @114 s1
+  _4: Job var a @118 s1
+  _5: () temp @120 s1
+  _6: () temp @121 s2
+  _7: bool temp @122 s2
+  _8: () temp @113 s1
+  s1: lexical in s0 @112
+  s2: lexical in s1 @120
+  s3: lexical in s2 @127
   bb0:
-      StorageLive(_1) @87 s1
-    * goto bb1 @87 s1
+      StorageLive(_1) @113 s1
+    * goto bb1 @113 s1
   bb1:
-      StorageLive(_2) @89 s1
-      _2 = open(const 1_i32) -> bb5 @89 s1
+      StorageLive(_2) @115 s1
+      _2 = open(const 1_i32) -> bb5 @115 s1
   bb2:
-      StorageLive(_5) @94 s1
-      StorageLive(_6) @95 s2
-      StorageLive(_7) @96 s2
-    * _7 = Gt(copy _4.0, const 2_i32) proven @96 s2
-      switch copy _7 [0: bb13, otherwise: bb12] @96 s2
-  bb3:
-      _1 = const () @87 s1
-      goto bb4 @87 s1
-  bb4:
-      StorageDead(_1) @87 s1
-      _0 = const () @86 s1
-      return @86
-  bb5:
-      StorageLive(_3) @88 s1
-      _3 = discriminant(_2) @88 s1
-      switch copy _3 [0: bb7, otherwise: bb6] @88 s1
-  bb6:
-      goto bb8 @88 s1
-  bb7:
-      StorageLive(_4) @92 s1
-      _4 = move (_2 as case 0).0 @92 s1
-      StorageDead(_3) @88 s1
-      drop _2 -> bb10 [open ((_ as case 0) open (.0 elide))] @89 s1
-  bb8:
-      StorageDead(_3) @88 s1
-      drop _2 -> bb9 [open ((_ as case 0) elide)] @89 s1
-  bb9:
-      StorageDead(_2) @89 s1
-      goto bb3 @85
-  bb10:
-      StorageDead(_2) @89 s1
-      goto bb2 @88 s1
-  bb11:
-      StorageDead(_6) @95 s2
-      _5 = const () @94 s2
-      StorageDead(_5) @94 s1
-      drop _4 -> bb21 [keep] @92 s1
-  bb12:
-      StorageDead(_7) @96 s2
-    * goto bb19 check bb20 @102 s3
-  bb13:
-      StorageDead(_7) @96 s2
-      _6 = const () @95 s2
-      goto bb11 @95 s2
-  bb14:
-      _1 = move _8 @87 s1
-      goto bb4 @87 s1
-  bb15:
-      drop _4 -> bb16 [keep] @92 s1
-  bb16:
-      StorageDead(_4) @92 s1
-      goto bb14 @85
-  bb17:
-      StorageDead(_5) @94 s1
-      goto bb15 @85
-  bb18:
-      StorageDead(_6) @95 s2
-      goto bb17 @85
-  bb19:
-      _8 = const () @102 s3
-      goto bb18 @102 s3
-  bb20:
-      unreachable @101 s2
-  bb21:
-      StorageDead(_4) @92 s1
-      goto bb1 @94 s1
-fn behind @103
-  _0: i32 return @105
-  _1: i32 arg id @104
-  _2: Job var first @107 s1
-  _3: Option<Job> temp (Subject) @117 s1
-  _4: isize temp @116 s1
-  _5: Job var a @120 s1
-  _6: Option<Job> temp (Subject) @123 s1
-  _7: isize temp @122 s1
-  _8: Job var b @126 s1
-  _9: i32 temp (Result) @103
-  _10: i32 temp @131 s1
-  s1: lexical in s0 @106
-  must not complete bb25 from bb2 @128
-  bb0:
-      StorageLive(_2) @107 s1
-    * _2 = init(copy _1) -> bb1 @109 s1
-  bb1:
-      StorageLive(_3) @117 s1
-    * _3 = open(const 1_i32) -> bb4 @117 s1
-  bb2:
-    * goto bb24 check bb25 @128 s1
-  bb3:
-      StorageLive(_10) @131 s1
-    * _10 = copy _8.0 @131 s1
-      goto bb30 check bb31 @130 s1
-  bb4:
-      StorageLive(_4) @116 s1
-      _4 = discriminant(_3) @116 s1
-      switch copy _4 [0: bb6, otherwise: bb5] @116 s1
-  bb5:
-      goto bb7 @116 s1
-  bb6:
       StorageLive(_5) @120 s1
-      _5 = move (_3 as case 0).0 @120 s1
-      StorageLive(_6) @123 s1
-      _6 = open(const 2_i32) -> bb9 @123 s1
-  bb7:
-      StorageDead(_4) @116 s1
-      drop _3 -> bb8 [open ((_ as case 0) elide)] @117 s1
-  bb8:
-      StorageDead(_3) @117 s1
-      goto bb2 @103
-  bb9:
-      StorageLive(_7) @122 s1
-      _7 = discriminant(_6) @122 s1
-      switch copy _7 [0: bb11, otherwise: bb10] @122 s1
-  bb10:
-      goto bb14 @122 s1
-  bb11:
-      StorageLive(_8) @126 s1
-      _8 = move (_6 as case 0).0 @126 s1
-      StorageDead(_7) @122 s1
-      drop _6 -> bb17 [open ((_ as case 0) open (.0 elide))] @123 s1
-  bb12:
-      drop _5 -> bb13 [keep] @120 s1
-  bb13:
-      StorageDead(_5) @120 s1
-      goto bb2 @103
-  bb14:
-      StorageDead(_7) @122 s1
-      drop _6 -> bb15 [open ((_ as case 0) elide)] @123 s1
-  bb15:
-      StorageDead(_6) @123 s1
-      StorageDead(_4) @116 s1
-      drop _3 -> bb16 [open ((_ as case 0) open (.0 elide))] @117 s1
-  bb16:
-      StorageDead(_3) @117 s1
-      goto bb12 @103
-  bb17:
-      StorageDead(_6) @123 s1
-      StorageDead(_4) @116 s1
-      drop _3 -> bb18 [open ((_ as case 0) open (.0 elide))] @117 s1
-  bb18:
-      StorageDead(_3) @117 s1
-      goto bb3 @115 s1
-  bb19:
-      return @103
-  bb20:
-      _0 = move _9 @103
-      goto bb19 @103
-  bb21:
-      StorageDead(_1) @104
-      goto bb20 @103
-  bb22:
-      drop _2 -> bb23 [keep] @107 s1
-  bb23:
-      StorageDead(_2) @107 s1
-      goto bb21 @103
-  bb24:
-      _9 = const 0_i32 @128 s1
-      goto bb22 @128 s1
-  bb25:
-      unreachable @114 s1
-  bb26:
-      drop _8 -> bb27 [keep] @126 s1
-  bb27:
-      StorageDead(_8) @126 s1
-      drop _5 -> bb28 [keep] @120 s1
-  bb28:
-      StorageDead(_5) @120 s1
-      goto bb22 @103
-  bb29:
-      StorageDead(_10) @131 s1
-      goto bb26 @103
-  bb30:
-      _9 = move _10 @130 s1
-      goto bb29 @130 s1
-  bb31:
-      StorageDead(_10) @131 s1
-      drop _8 -> bb32 [keep] @126 s1
-  bb32:
-      StorageDead(_8) @126 s1
-      drop _5 -> bb33 [keep] @120 s1
-  bb33:
-      StorageDead(_5) @120 s1
-      drop _2 -> bb34 [keep] @107 s1
-  bb34:
-      StorageDead(_2) @107 s1
-      StorageDead(_1) @104
-      unreachable @106
-fn moves @134
-  _0: () return @134
-  _1: Option<Job> arg slot @135
-  _2: () temp @140 s1
-  _3: isize temp @143 s1
-  _4: Option<Job> temp (Subject) @142 s1
-  _5: Job var a @145 s1
-  _6: () temp @148 s2
-  _7: Option<Job> temp @151 s3
-  s1: lexical in s0 @139
-  s2: lexical in s1 @147
-  s3: lexical in s1 @149
-  bb0:
-      StorageLive(_2) @140 s1
-      StorageLive(_3) @143 s1
-    * _3 = discriminant(_1) @143 s1
-      switch copy _3 [0: bb5, otherwise: bb4] @143 s1
-  bb1:
-      StorageDead(_2) @140 s1
-      _0 = const () @139 s1
-      drop _1 -> bb10 [elide] @135
-  bb2:
-      StorageLive(_6) @148 s2
-    * _6 = const () @148 s2
-      StorageDead(_6) @148 s2
-      _2 = const () @147 s2
-      drop _5 -> bb8 [keep] @145 s1
+      StorageLive(_6) @121 s2
+      StorageLive(_7) @122 s2
+    * _7 = Gt(copy _4.0, const 2_i32) proven @122 s2
+      switch copy _7 [0: bb13, otherwise: bb12] @122 s2
   bb3:
-      StorageLive(_7) @151 s3
-    * _7 = move _1 @152 s3
-      drop _7 -> bb9 [keep] @151 s3
+      _1 = const () @113 s1
+      goto bb4 @113 s1
   bb4:
-      goto bb6 @141 s1
+      StorageDead(_1) @113 s1
+      _0 = const () @112 s1
+      return @112
   bb5:
-      StorageLive(_4) @142 s1
-      _4 = move _1 @143 s1
-      StorageLive(_5) @145 s1
-      _5 = move (_4 as case 0).0 @145 s1
-      drop _4 -> bb7 [open ((_ as case 0) open (.0 elide))] @142 s1
+      StorageLive(_3) @114 s1
+      _3 = discriminant(_2) @114 s1
+      switch copy _3 [0: bb7, otherwise: bb6] @114 s1
   bb6:
-      StorageDead(_3) @143 s1
-      goto bb3 @134
+      goto bb8 @114 s1
+  bb7:
+      StorageLive(_4) @118 s1
+      _4 = move (_2 as case 0).0 @118 s1
+      StorageDead(_3) @114 s1
+      drop _2 -> bb10 [open ((_ as case 0) open (.0 elide))] @115 s1
+  bb8:
+      StorageDead(_3) @114 s1
+      drop _2 -> bb9 [open ((_ as case 0) elide)] @115 s1
+  bb9:
+      StorageDead(_2) @115 s1
+      goto bb3 @111
+  bb10:
+      StorageDead(_2) @115 s1
+      goto bb2 @114 s1
+  bb11:
+      StorageDead(_6) @121 s2
+      _5 = const () @120 s2
+      StorageDead(_5) @120 s1
+      drop _4 -> bb21 [keep] @118 s1
+  bb12:
+      StorageDead(_7) @122 s2
+    * goto bb19 check bb20 @128 s3
+  bb13:
+      StorageDead(_7) @122 s2
+      _6 = const () @121 s2
+      goto bb11 @121 s2
+  bb14:
+      _1 = move _8 @113 s1
+      goto bb4 @113 s1
+  bb15:
+      drop _4 -> bb16 [keep] @118 s1
+  bb16:
+      StorageDead(_4) @118 s1
+      goto bb14 @111
+  bb17:
+      StorageDead(_5) @120 s1
+      goto bb15 @111
+  bb18:
+      StorageDead(_6) @121 s2
+      goto bb17 @111
+  bb19:
+      _8 = const () @128 s3
+      goto bb18 @128 s3
+  bb20:
+      unreachable @127 s2
+  bb21:
+      StorageDead(_4) @118 s1
+      goto bb1 @120 s1
+fn behind @129
+  _0: i32 return @131
+  _1: i32 arg id @130
+  _2: Job var first @133 s1
+  _3: Option<Job> temp (Subject) @143 s1
+  _4: isize temp @142 s1
+  _5: Job var a @146 s1
+  _6: Option<Job> temp (Subject) @149 s1
+  _7: isize temp @148 s1
+  _8: Job var b @152 s1
+  _9: i32 temp (Result) @129
+  _10: i32 temp @157 s1
+  s1: lexical in s0 @132
+  must not complete bb25 from bb2 @154
+  bb0:
+      StorageLive(_2) @133 s1
+    * _2 = init(copy _1) -> bb1 @135 s1
+  bb1:
+      StorageLive(_3) @143 s1
+    * _3 = open(const 1_i32) -> bb4 @143 s1
+  bb2:
+    * goto bb24 check bb25 @154 s1
+  bb3:
+      StorageLive(_10) @157 s1
+    * _10 = copy _8.0 @157 s1
+      goto bb30 check bb31 @156 s1
+  bb4:
+      StorageLive(_4) @142 s1
+      _4 = discriminant(_3) @142 s1
+      switch copy _4 [0: bb6, otherwise: bb5] @142 s1
+  bb5:
+      goto bb7 @142 s1
+  bb6:
+      StorageLive(_5) @146 s1
+      _5 = move (_3 as case 0).0 @146 s1
+      StorageLive(_6) @149 s1
+      _6 = open(const 2_i32) -> bb9 @149 s1
   bb7:
       StorageDead(_4) @142 s1
-      StorageDead(_3) @143 s1
-      goto bb2 @141 s1
+      drop _3 -> bb8 [open ((_ as case 0) elide)] @143 s1
   bb8:
-      StorageDead(_5) @145 s1
-      goto bb1 @147 s1
+      StorageDead(_3) @143 s1
+      goto bb2 @129
   bb9:
-      StorageDead(_7) @151 s3
-      _2 = const () @149 s3
-      goto bb1 @149 s1
+      StorageLive(_7) @148 s1
+      _7 = discriminant(_6) @148 s1
+      switch copy _7 [0: bb11, otherwise: bb10] @148 s1
   bb10:
-      StorageDead(_1) @135
-      return @139
-fn main @154
-  _0: () return @154
-  _1: () temp @155
+      goto bb14 @148 s1
+  bb11:
+      StorageLive(_8) @152 s1
+      _8 = move (_6 as case 0).0 @152 s1
+      StorageDead(_7) @148 s1
+      drop _6 -> bb17 [open ((_ as case 0) open (.0 elide))] @149 s1
+  bb12:
+      drop _5 -> bb13 [keep] @146 s1
+  bb13:
+      StorageDead(_5) @146 s1
+      goto bb2 @129
+  bb14:
+      StorageDead(_7) @148 s1
+      drop _6 -> bb15 [open ((_ as case 0) elide)] @149 s1
+  bb15:
+      StorageDead(_6) @149 s1
+      StorageDead(_4) @142 s1
+      drop _3 -> bb16 [open ((_ as case 0) open (.0 elide))] @143 s1
+  bb16:
+      StorageDead(_3) @143 s1
+      goto bb12 @129
+  bb17:
+      StorageDead(_6) @149 s1
+      StorageDead(_4) @142 s1
+      drop _3 -> bb18 [open ((_ as case 0) open (.0 elide))] @143 s1
+  bb18:
+      StorageDead(_3) @143 s1
+      goto bb3 @141 s1
+  bb19:
+      return @129
+  bb20:
+      _0 = move _9 @129
+      goto bb19 @129
+  bb21:
+      StorageDead(_1) @130
+      goto bb20 @129
+  bb22:
+      drop _2 -> bb23 [keep] @133 s1
+  bb23:
+      StorageDead(_2) @133 s1
+      goto bb21 @129
+  bb24:
+      _9 = const 0_i32 @154 s1
+      goto bb22 @154 s1
+  bb25:
+      unreachable @140 s1
+  bb26:
+      drop _8 -> bb27 [keep] @152 s1
+  bb27:
+      StorageDead(_8) @152 s1
+      drop _5 -> bb28 [keep] @146 s1
+  bb28:
+      StorageDead(_5) @146 s1
+      goto bb22 @129
+  bb29:
+      StorageDead(_10) @157 s1
+      goto bb26 @129
+  bb30:
+      _9 = move _10 @156 s1
+      goto bb29 @156 s1
+  bb31:
+      StorageDead(_10) @157 s1
+      drop _8 -> bb32 [keep] @152 s1
+  bb32:
+      StorageDead(_8) @152 s1
+      drop _5 -> bb33 [keep] @146 s1
+  bb33:
+      StorageDead(_5) @146 s1
+      drop _2 -> bb34 [keep] @133 s1
+  bb34:
+      StorageDead(_2) @133 s1
+      StorageDead(_1) @130
+      unreachable @132
+fn moves @160
+  _0: () return @160
+  _1: Option<Job> arg slot @161
+  _2: () temp @166 s1
+  _3: isize temp @169 s1
+  _4: Option<Job> temp (Subject) @168 s1
+  _5: Job var a @171 s1
+  _6: () temp @174 s2
+  _7: Option<Job> temp @177 s3
+  s1: lexical in s0 @165
+  s2: lexical in s1 @173
+  s3: lexical in s1 @175
   bb0:
-      StorageLive(_1) @155
-    * _1 = const () @155
-      StorageDead(_1) @155
-      _0 = const () @155
-      return @155
+      StorageLive(_2) @166 s1
+      StorageLive(_3) @169 s1
+    * _3 = discriminant(_1) @169 s1
+      switch copy _3 [0: bb5, otherwise: bb4] @169 s1
+  bb1:
+      StorageDead(_2) @166 s1
+      _0 = const () @165 s1
+      drop _1 -> bb10 [elide] @161
+  bb2:
+      StorageLive(_6) @174 s2
+    * _6 = const () @174 s2
+      StorageDead(_6) @174 s2
+      _2 = const () @173 s2
+      drop _5 -> bb8 [keep] @171 s1
+  bb3:
+      StorageLive(_7) @177 s3
+    * _7 = move _1 @178 s3
+      drop _7 -> bb9 [keep] @177 s3
+  bb4:
+      goto bb6 @167 s1
+  bb5:
+      StorageLive(_4) @168 s1
+      _4 = move _1 @169 s1
+      StorageLive(_5) @171 s1
+      _5 = move (_4 as case 0).0 @171 s1
+      drop _4 -> bb7 [open ((_ as case 0) open (.0 elide))] @168 s1
+  bb6:
+      StorageDead(_3) @169 s1
+      goto bb3 @160
+  bb7:
+      StorageDead(_4) @168 s1
+      StorageDead(_3) @169 s1
+      goto bb2 @167 s1
+  bb8:
+      StorageDead(_5) @171 s1
+      goto bb1 @173 s1
+  bb9:
+      StorageDead(_7) @177 s3
+      _2 = const () @175 s3
+      goto bb1 @175 s1
+  bb10:
+      StorageDead(_1) @161
+      return @165
+fn adopt @180
+  _0: obj/Animal return @182
+  _1: i32 arg age @181
+  _2: obj/Dog temp @185
+  _3: Dog temp @186
+  bb0:
+      StorageLive(_2) @185
+      StorageLive(_3) @186
+    * _3 = init(copy _1) -> bb1 @186
+  bb1:
+      _2 = intrinsic MakeObj<Dog>(move _3) -> bb2 @185
+  bb2:
+      _0 = move _2 as obj/Animal (Upcast) proven @184
+      drop _2 -> bb3 [elide] @185
+  bb3:
+      StorageDead(_3) @186
+      StorageDead(_2) @185
+      StorageDead(_1) @181
+      return @184
+fn casts @194
+  _0: i32 return @204
+  _1: obj/Animal arg pet @195
+  _2: objref/Animal arg view @197
+  _3: uniq/Option<obj/Animal> arg slot @199
+  _4: () temp @206 s1
+  _5: objref/Animal temp @208 s1
+  _6: bool temp @208 s1
+  _7: objref/Dog var dog @210 s1
+  _8: objref/Animal temp @208 s1
+  _9: objref/Animal temp (Subject) @215 s1
+  _10: objref/Animal temp @214 s1
+  _11: bool temp @214 s1
+  _12: objref/Dog var other @216 s1
+  _13: i32 temp @222 s2
+  _14: i32 temp (Result) @194
+  _15: isize temp @229 s1
+  _16: objref/Animal temp @229 s1
+  _17: bool temp @229 s1
+  _18: objuniq/Dog var dog @231 s1
+  _19: objuniq/Animal temp @229 s1
+  _20: () temp @236 s3
+  _21: uniq/i32 temp @236 s3
+  _22: obj/Animal temp (Subject) @244 s1
+  _23: objref/Animal temp @243 s1
+  _24: bool temp @243 s1
+  _25: objref/Animal var animal @247 s1
+  _26: bool temp @251 s1
+  s1: lexical in s0 @205
+  s2: lexical in s1 @220
+  s3: lexical in s1 @235
+  must not complete bb43 from bb29 @256
+  bb0:
+      StorageLive(_4) @206 s1
+      StorageLive(_5) @208 s1
+    * _5 = &(*_1): objref/Animal @208 s1
+      StorageLive(_6) @208 s1
+      _6 = intrinsic TypeTest(move _5, const type Dog) -> bb5 @208 s1
+  bb1:
+      StorageDead(_4) @206 s1
+      StorageLive(_22) @244 s1
+    * _22 = adopt(const 3_i32) -> bb31 @244 s1
+  bb2:
+      StorageLive(_13) @222 s2
+    * _13 = Add(copy (*_7).0, copy (*_12).0) @222 s2
+      goto bb20 check bb21 @221 s2
+  bb3:
+      StorageLive(_15) @229 s1
+      _15 = discriminant((*_3)) @229 s1
+      switch copy _15 [0: bb25, otherwise: bb24] @229 s1
+  bb4:
+      goto bb7 @208 s1
+  bb5:
+      switch copy _6 [1: bb6, otherwise: bb4] @208 s1
+  bb6:
+      StorageLive(_7) @210 s1
+      StorageLive(_8) @208 s1
+      _8 = &(*_1): objref/Animal @208 s1
+      _7 = move _8 as objref/Dog (ObjectDowncast) proven @208 s1
+      StorageLive(_9) @215 s1
+      _9 = copy _2 @215 s1
+      StorageLive(_10) @214 s1
+      _10 = &(*_9): objref/Animal @214 s1
+      StorageLive(_11) @214 s1
+      _11 = intrinsic TypeTest(move _10, const type Dog) -> bb9 @214 s1
+  bb7:
+      StorageDead(_6) @208 s1
+      StorageDead(_5) @208 s1
+      goto bb3 @194
+  bb8:
+      goto bb12 @214 s1
+  bb9:
+      switch copy _11 [1: bb10, otherwise: bb8] @214 s1
+  bb10:
+      StorageLive(_12) @216 s1
+      _12 = copy _9 as objref/Dog (ObjectDowncast) proven @214 s1
+      StorageDead(_11) @214 s1
+      StorageDead(_10) @214 s1
+      StorageDead(_9) @215 s1
+      StorageDead(_8) @208 s1
+      StorageDead(_6) @208 s1
+      StorageDead(_5) @208 s1
+      goto bb2 @207 s1
+  bb11:
+      StorageDead(_7) @210 s1
+      goto bb3 @194
+  bb12:
+      StorageDead(_11) @214 s1
+      StorageDead(_10) @214 s1
+      StorageDead(_9) @215 s1
+      StorageDead(_8) @208 s1
+      StorageDead(_6) @208 s1
+      StorageDead(_5) @208 s1
+      goto bb11 @194
+  bb13:
+      return @194
+  bb14:
+      _0 = move _14 @194
+      goto bb13 @194
+  bb15:
+      StorageDead(_3) @199
+      StorageDead(_2) @197
+      drop _1 -> bb16 [keep] @195
+  bb16:
+      StorageDead(_1) @195
+      goto bb14 @194
+  bb17:
+      StorageDead(_4) @206 s1
+      goto bb15 @194
+  bb18:
+      StorageDead(_12) @216 s1
+      StorageDead(_7) @210 s1
+      goto bb17 @194
+  bb19:
+      StorageDead(_13) @222 s2
+      goto bb18 @194
+  bb20:
+      _14 = move _13 @221 s2
+      goto bb19 @221 s2
+  bb21:
+      StorageDead(_13) @222 s2
+      StorageDead(_12) @216 s1
+      StorageDead(_7) @210 s1
+      unreachable @220 s1
+  bb22:
+      StorageLive(_20) @236 s3
+      StorageLive(_21) @236 s3
+    * _21 = &uniq two-phase (*_18).0: uniq/i32 @236 s3
+      (*_21) = Add(copy (*_21), const 1_i32) @236 s3
+      _20 = const () @236 s3
+      StorageDead(_21) @236 s3
+      StorageDead(_20) @236 s3
+      _4 = const () @235 s3
+      StorageDead(_18) @231 s1
+      goto bb1 @235 s1
+  bb23:
+      _4 = const () @206 s1
+      goto bb1 @206 s1
+  bb24:
+      goto bb28 @229 s1
+  bb25:
+      StorageLive(_16) @229 s1
+      _16 = &(*((*_3) as case 0).0): objref/Animal @229 s1
+      StorageLive(_17) @229 s1
+      _17 = intrinsic TypeTest(move _16, const type Dog) -> bb26 @229 s1
+  bb26:
+      switch copy _17 [1: bb27, otherwise: bb24] @229 s1
+  bb27:
+      StorageLive(_18) @231 s1
+      StorageLive(_19) @229 s1
+      _19 = &uniq (*((*_3) as case 0).0): objuniq/Animal @229 s1
+      _18 = move _19 as objuniq/Dog (ObjectDowncast) proven @229 s1
+      StorageDead(_19) @229 s1
+      StorageDead(_17) @229 s1
+      StorageDead(_16) @229 s1
+      StorageDead(_15) @229 s1
+      goto bb22 @229 s1
+  bb28:
+      StorageDead(_17) @229 s1
+      StorageDead(_16) @229 s1
+      StorageDead(_15) @229 s1
+      goto bb23 @194
+  bb29:
+    * goto bb42 check bb43 @256 s1
+  bb30:
+    * goto bb45 check bb46 @258 s1
+  bb31:
+      StorageLive(_23) @243 s1
+      _23 = &(*_22): objref/Animal @243 s1
+      StorageLive(_24) @243 s1
+      _24 = intrinsic TypeTest(move _23, const type Animal) -> bb33 @243 s1
+  bb32:
+      goto bb35 @243 s1
+  bb33:
+      switch copy _24 [1: bb34, otherwise: bb32] @243 s1
+  bb34:
+      StorageLive(_25) @247 s1
+      _25 = &(*_22): objref/Animal @243 s1
+      StorageLive(_26) @251 s1
+      _26 = Gt(copy (*_25).0, const 3_i32) proven @251 s1
+      switch copy _26 [0: bb39, otherwise: bb37] @251 s1
+  bb35:
+      StorageDead(_24) @243 s1
+      StorageDead(_23) @243 s1
+      drop _22 -> bb36 [keep] @244 s1
+  bb36:
+      StorageDead(_22) @244 s1
+      goto bb29 @194
+  bb37:
+      StorageDead(_26) @251 s1
+      StorageDead(_24) @243 s1
+      StorageDead(_23) @243 s1
+      drop _22 -> bb41 [keep] @244 s1
+  bb38:
+      StorageDead(_25) @247 s1
+      goto bb29 @194
+  bb39:
+      StorageDead(_26) @251 s1
+      StorageDead(_24) @243 s1
+      StorageDead(_23) @243 s1
+      drop _22 -> bb40 [keep] @244 s1
+  bb40:
+      StorageDead(_22) @244 s1
+      goto bb38 @194
+  bb41:
+      StorageDead(_22) @244 s1
+      goto bb30 @242 s1
+  bb42:
+      _14 = const 0_i32 @256 s1
+      goto bb15 @256 s1
+  bb43:
+      unreachable @241 s1
+  bb44:
+      StorageDead(_25) @247 s1
+      goto bb15 @194
+  bb45:
+      _14 = const 1_i32 @258 s1
+      goto bb44 @258 s1
+  bb46:
+      StorageDead(_25) @247 s1
+      StorageDead(_3) @199
+      StorageDead(_2) @197
+      drop _1 -> bb47 [keep] @195
+  bb47:
+      StorageDead(_1) @195
+      unreachable @205
+fn widens @260
+  _0: i32 return @263
+  _1: obj/Dog arg dog @261
+  _2: objref/Dog temp @265
+  _3: bool temp @265
+  _4: objref/Animal var animal @267
+  _5: objref/Dog temp @265
+  s1: lexical in s0 @271
+  s2: lexical in s0 @275
+  bb0:
+      StorageLive(_2) @265
+    * _2 = &(*_1): objref/Dog @265
+      StorageLive(_3) @265
+      _3 = intrinsic TypeTest(move _2, const type Animal) -> bb5 @265
+  bb1:
+      drop _1 -> bb8 [keep] @261
+  bb2:
+    * _0 = copy (*_4).0 @272 s1
+      StorageDead(_4) @267
+      goto bb1 @271
+  bb3:
+    * _0 = const 0_i32 @276 s2
+      goto bb1 @275
+  bb4:
+      goto bb7 @265
+  bb5:
+      switch copy _3 [1: bb6, otherwise: bb4] @265
+  bb6:
+      StorageLive(_4) @267
+      StorageLive(_5) @265
+      _5 = &(*_1): objref/Dog @265
+      _4 = move _5 as objref/Animal (Upcast) proven @265
+      StorageDead(_5) @265
+      StorageDead(_3) @265
+      StorageDead(_2) @265
+      goto bb2 @265
+  bb7:
+      StorageDead(_3) @265
+      StorageDead(_2) @265
+      goto bb3 @260
+  bb8:
+      StorageDead(_1) @261
+      return @264
+fn main @277
+  _0: () return @277
+  _1: () temp @278
+  bb0:
+      StorageLive(_1) @278
+    * _1 = const () @278
+      StorageDead(_1) @278
+      _0 = const () @278
+      return @278

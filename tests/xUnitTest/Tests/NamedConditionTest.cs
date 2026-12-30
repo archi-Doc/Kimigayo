@@ -58,7 +58,10 @@ public sealed class NamedConditionTest
     [Theory]
     [InlineData("func f() -> i32\n    if missing(1) as n => return n + 1\n    return 0", "UnresolvedBinding_Kd: missing")]
     [InlineData("func f() -> i32\n    if find(1) as n => return n + missing\n    return 0", "UnresolvedBinding_Kd: missing")]
-    [InlineData("func f(p: objref/Animal) -> i32\n    if p as dog: objref/Dog and dog.age > 2 => return dog.age\n    return p.legs", "Unsupported_Kd: p as dog: objref/Dog")]
+    [InlineData("func f(p: objref/Animal) -> i32\n    if p as dog: objref/Dog and dog.age > missing => return dog.age\n    return p.legs", "UnresolvedBinding_Kd: missing")]
+    [InlineData("func f(p: objref/Animal) -> i32\n    if p as dog: objref/Missing and dog.age > 2 => return dog.age\n    return p.legs", "UnresolvedBinding_Kd: Missing")]
+    [InlineData("func f(p: objref/Animal) -> i32\n    if missing(p) as dog: objref/Dog and dog.age > 2 => return dog.age\n    return p.legs", "UnresolvedBinding_Kd: missing")]
+    [InlineData("func f(n: i32) -> i32\n    require n as dog: objref/Dog else => return 0\n    return dog.age", "TypeMismatch_Kd: n")]
     public void ATermsPartsAreCheckedOnTheirOwn(string declarations, params string[] records)
         => Assert.Equal(records, Records(Find + Pets + declarations));
 
@@ -142,6 +145,69 @@ public sealed class NamedConditionTest
     public void AnOperandIsAnOption(string declarations, params string[] records)
         => Assert.Equal(records, Records(Find + Jobs + declarations));
 
+    // SPEC 13.6.5, 13.6.1: a checked cast names the object of the handle that its operand selects, through safe references and at most one Option,
+    // at the Semantics that is asked, with the Origins of what it borrows: a stored `objref` is Copied, any other handle lends its object.
+    [Theory]
+    [InlineData("p: obj/Animal", "p", "objref/Dog", PatternAcquisition.Borrow)]
+    [InlineData("p: rc/Animal", "p", "objref/Dog", PatternAcquisition.Borrow)]
+    [InlineData("p: arc/Animal", "p", "objref/Dog", PatternAcquisition.Borrow)]
+    [InlineData("p: objref/Animal", "p", "objref/Dog", PatternAcquisition.Copy)]
+    [InlineData("p: ref/(objref{origin a}/Animal)", "p", "objref/Dog", PatternAcquisition.Copy)]
+    [InlineData("p: objuniq/Animal", "p", "objref/Dog", PatternAcquisition.Borrow)]
+    [InlineData("p: objuniq/Animal", "p", "objuniq/Dog", PatternAcquisition.Borrow)]
+    [InlineData("p: uniq/(obj/Animal)", "p", "objuniq/Dog", PatternAcquisition.Borrow)]
+    [InlineData("p: uniq/Array<obj/Animal>", "p[0]", "objuniq/Dog", PatternAcquisition.Borrow)]
+    [InlineData("p: uniq/Array<obj/Animal>", "p.tryGetUniq(0)", "objuniq/Dog", PatternAcquisition.Borrow)]
+    [InlineData("p: uniq/Option<obj/Animal>", "p", "objuniq/Dog", PatternAcquisition.Borrow)]
+    [InlineData("p: Option<uniq{origin a}/(obj/Animal)>", "p", "objuniq/Dog", PatternAcquisition.Borrow)]
+    [InlineData("p: ref/Option<objref{origin a}/Animal>", "p", "objref/Dog", PatternAcquisition.Copy)]
+    [InlineData("p: objref/Animal", "p", "objref/Animal", PatternAcquisition.Copy)]
+    [InlineData("p: obj/Dog", "p", "objref/Animal", PatternAcquisition.Borrow)]
+    [InlineData("p: obj/Dog", "p", "objref/Cat", PatternAcquisition.Borrow)]
+    public void ACastNamesTheObject(string parameter, string operand, string target, PatternAcquisition acquisition)
+    {
+        var c = MinimalEmissionTest.Analyze($"{Pets}struct Cat : Animal\nfunc f({parameter})\n    if {operand} as x: {target} => ()\npublic func main() => ()\n");
+        var term = Assert.Single(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<SyntaxFormKoto>(), static x => x.Akind == KotoKind.NamedTerm);
+        Assert.Equal(target, System.Text.RegularExpressions.Regex.Replace(term.Operands[1].SymbolOf()!.Type!.ToString()!, @"\{[^}]*\}", string.Empty));
+        Assert.True(c.Binding.TryGetMatch(term, out var plan));
+        Assert.Equal((BoundPatternKind.Cast, acquisition), (plan!.Positions[^2].Kind, plan.Positions[^1].Acquisition));
+        Assert.True(c.Analyze().IsVerified, MinimalEmissionTest.Describe(c));
+    }
+
+    // SPEC 13.6.5, 13.6.1, 15.1.5: what a cast refuses, one record a term: a target that is no `s/D` or no target of `is`, judged before the operand;
+    // an operand that is no object handle, or one that no row of an upcast takes to `s`; an access that its path does not grant.
+    [Theory]
+    [InlineData("func f(n: Option<i32>)\n    if n as x: i32 => ()", "InvalidTypeFormation_Kd: i32")]
+    [InlineData("func f(p: objref/Animal)\n    if p as x: ref/Dog => ()", "InvalidTypeFormation_Kd: ref/Dog")]
+    [InlineData("func f(p: objref/Animal)\n    if p as x: objref/Dog? => ()", "InvalidTypeFormation_Kd: objref/Dog?")]
+    [InlineData("func f<T>(p: objref/Animal, like: ref/T)\n    if p as x: objref/T => ()", "InvalidTypeFormation_Kd: objref/T")]
+    [InlineData("struct Loose : Animal\n    Self is not ObjectPayload\nfunc f(p: objref/Animal)\n    if p as x: objref/Loose => ()", "NotObjectPayload_Kd: objref/Loose")]
+    [InlineData("func f(p: objref/Animal)\n    if p as x: objref{p}/Dog => ()", "MisplacedSyntax_Kd: objref{p}/Dog")]
+    [InlineData("func f(n: i32)\n    if n as x: ref/Dog => ()", "InvalidTypeFormation_Kd: ref/Dog")]
+    [InlineData("func f(p: Option<Option<obj/Animal>>)\n    if p as x: objref/Dog => ()", "TypeMismatch_Kd: p")]
+    [InlineData("func f(p: ref/Dog)\n    if p as x: objref/Dog => ()", "TypeMismatch_Kd: p")]
+    [InlineData("func f(p: objref/Animal)\n    if p as x: objuniq/Dog => ()", "TypeMismatch_Kd: p")]
+    [InlineData("func f(p: rc/Animal)\n    if p as x: objuniq/Dog => ()", "TypeMismatch_Kd: p")]
+    [InlineData("func f(p: obj/Animal)\n    if p as x: objuniq/Dog => ()", "InvalidAssignment_Kd: p")]
+    [InlineData("func f(p: ref/(obj/Animal))\n    if p as x: objuniq/Dog => ()", "SharedPathAccess_Kd: p")]
+    [InlineData("func f(p: ref/Array<obj/Animal>)\n    if p.tryGet(0) as x: objuniq/Dog => ()", "SharedPathAccess_Kd: p.tryGet(0)")]
+    [InlineData("func f(p: ref/Option<uniq{origin a}/(obj/Animal)>)\n    if p as x: objuniq/Dog => ()", "SharedPathAccess_Kd: p")]
+    public void ACastRefusesWhatItCannotTake(string declarations, params string[] records)
+        => Assert.Equal(records, Records(Pets + declarations));
+
+    // SPEC 13.6.5 Target completion, 15.8.1: a base of the View Target has the Origins that it has there, and its erasure is judged once, at the
+    // cast; any other target has static ones, so what a cast finds may live on, and takes nothing shorter.
+    [Theory]
+    [InlineData("func f(view: objref/Base) -> Option<ref{static}/i32> => if view as x: objref/Low => .Some(x.kept) else => .None")]
+    [InlineData("func f(view: objref/Mid) -> Option<ref{static}/i32> => if view as x: objref/Low => .Some(x.kept) else => .None")]
+    [InlineData("func f(view: objref/Low{origin a}) -> Option<ref{a}/i32> => if view as x: objref/Low => .Some(x.kept) else => .None")]
+    [InlineData("func f(view: objref/Low) -> Option<ref{static}/i32> => if view as x: objref/Low => .Some(x.kept) else => .None", "UnprovenOriginRelation_Kd: x.kept")]
+    [InlineData("func f(view: objuniq/Mid, n: ref/i32)\n    if view as x: objuniq/Low => x.kept = n", "UnprovenOriginRelation_Kd: n")]
+    [InlineData("func f(view: objref/Low)\n    if view as x: objref/Mid => ()", "UnprovenConstraint_Kd: view as x: objref/Mid")]
+    [InlineData("func f(low: obj/Low)\n    if low as x: objref/Mid and x as y: objref/Low => _ = y.kept", "UnprovenConstraint_Kd: low as x: objref/Mid")]
+    public void ACastCompletesItsTarget(string declarations, params string[] records)
+        => Assert.Equal(records, Records("open struct Base\n    public init() => ()\nopen struct Mid {origin m} : Base\n    public var kept: ref{m}/i32\n    public init(kept: ref{m}/i32) : base() => self.kept = kept\nstruct Low {origin o} : Mid{o}\n    public init(kept: ref{o}/i32) : base(kept) => ()\n" + declarations));
+
     // SPEC 14.10.2, 14.10.3: `P@move` transfers P where its term holds, so P is whole where the term fails, and may be Moved wherever it has held:
     // behind the construct, in an `else` that a later term reaches, at the next test of a `while`. Each invalid row stands behind its valid twin.
     [Theory]
@@ -174,6 +240,23 @@ public sealed class NamedConditionTest
     public void ALoanEndsWithItsTermsEdge(string declarations, params string[] records)
         => Assert.Equal(records, Records(Jobs + declarations));
 
+    // SPEC 13.6.5, 15.6.2: the name of a cast borrows its object until its last use, where the cast holds; a failed one acquires nothing, so a view
+    // that it would conflict with may live on there. A temporary object dies with the condition.
+    [Theory]
+    [InlineData("func f(given: obj/Animal) -> i32\n    var pet = given@move\n    if pet as dog: objuniq/Dog => dog.age += 1\n    else => pet = Dog.init(2)@obj@obj/Animal\n    return pet.legs")]
+    [InlineData("func f(pet: obj/Animal) -> i32\n    if pet as dog: objref/Dog\n        take(pet@move)\n        return dog.age\n    return 0", "ComparisonLoanConflict_Kd: pet")]
+    [InlineData("func f(pet: rc/Animal) -> i32\n    if pet as dog: objref/Dog\n        let gone = pet@move\n        return dog.age\n    return 0", "ComparisonLoanConflict_Kd: pet")]
+    [InlineData("func f(pet: obj/Dog) -> i32\n    if pet as animal: objref/Animal\n        let gone = pet@move\n        return animal.legs\n    return 0", "ComparisonLoanConflict_Kd: pet")]
+    [InlineData("func f(given: obj/Animal) -> i32\n    var pet = given@move\n    let seen = pet@objref\n    if pet as dog: objuniq/Dog => dog.age += 1\n    else => return seen.legs\n    return 0")]
+    [InlineData("func f(given: obj/Animal) -> i32\n    var pet = given@move\n    let seen = pet@objref\n    if pet as dog: objuniq/Dog => _ = dog.age\n    return seen.legs", "ComparisonLoanConflict_Kd: pet as dog: objuniq/Dog")]
+    [InlineData("func f(pet: obj/Animal) -> ref{static}/i32\n    if pet as dog: objref/Dog => return dog.age@ref\n    return $abort(\"no dog\")", "UnsatisfiedOriginRelation_Kd: dog.age@ref")]
+    [InlineData("func f(pet: ref/(obj/Animal)) -> Option<ref/i32> => if pet as dog: objref/Dog => .Some(dog.age@ref) else => .None")]
+    [InlineData("func f(pet: obj/Animal) -> i32\n    if pet as dog: objref/Dog\n        let age = func () => dog.age\n        take(pet@move)\n        return age()\n    return 0", "ComparisonLoanConflict_Kd: pet")]
+    [InlineData("func f()\n    if Dog.init(2)@obj@obj/Animal as dog: objuniq/Dog and dog.age > 1 => Console.writeLine(\"old\")")]
+    [InlineData("func f() -> i32\n    if Dog.init(2)@obj@obj/Animal as dog: objuniq/Dog => return dog.age\n    return 0", "ComparisonLoanConflict_Kd: Dog.init(2)@obj@obj/Animal")]
+    public void ACastsLoanIsThatOfItsObject(string declarations, params string[] records)
+        => Assert.Equal(records, Records(Pets + "func take(pet: obj/Animal) => ()\n" + declarations));
+
     // SPEC 23.1.2: a failed part of a condition, or a construct refused as a whole, is one record of its own. The names of the other terms keep
     // their Types where they are used, and a Move in a term that still stands is judged.
     [Theory]
@@ -187,8 +270,11 @@ public sealed class NamedConditionTest
     [InlineData("func f() -> i32\n    let n: i32 = while open(3) as job => look(job)\n    return n", "TypeMismatch_Kd: while open(3) as job => look(job)")]
     [InlineData("func f(o: Option<Job>)\n    require o@move as job else => ()\n    look(job)\n    check(o)", "RequireFallthrough_Kd: ()", "MovedPlace_Kd: o")]
     [InlineData("func f()\n    require missing() and open(2) as job else => ()\n    look(job)", "UnresolvedBinding_Kd: missing", "RequireFallthrough_Kd: ()")]
+    [InlineData("func f(p: objref/Animal) -> i32\n    let n: i32 = if p as dog: objref/Dog and dog.age > 1 => \"two\" else => 1\n    return n", "TypeMismatch_Kd: if p as dog: objref/Dog and dog.age > 1 => \"two\" else => 1")]
+    [InlineData("func f(given: obj/Animal) -> i32\n    var pet = given@move\n    let n: i32 = while pet as dog: objuniq/Dog => dog.age += 1\n    return n", "TypeMismatch_Kd: while pet as dog: objuniq/Dog => dog.age += 1")]
+    [InlineData("func f(p: objref/Animal) -> i32\n    require p as dog: objref/Dog else => ()\n    return dog.age", "RequireFallthrough_Kd: ()")]
     public void AFailureBesideATermIsOneRecord(string declarations, params string[] records)
-        => Assert.Equal(records, Records(Jobs + declarations));
+        => Assert.Equal(records, Records(Jobs + Pets + declarations));
 
     // SPEC 14.10.2, 16.2.1: where a term fails, the condition's temporaries go in reverse order and then the names, before the `else` or the failure
     // body; where all hold, the names of an `if` and a `while` go with the Body, and those of a `require` with the block, in its order.
@@ -209,6 +295,16 @@ public sealed class NamedConditionTest
         "Moves",
         "struct Desk\n    public var last: Option<Job>\n    public init(last: Option<Job>) => self.last = last@move\nfunc run(id: i32)\n    var desk = Desk.init(open(id))\n    if desk.last@move as job and job.id > 1 => look(job)\n    else => Console.writeLine(\"no\")\n    desk.last = open(id + 1)\n    if (desk.last@move) as job => look(job)\n    else => check(desk.last)\nrun(2)\nrun(1)\nrun(-1)",
         "see 2\ngone 2\nsee 3\ngone 3\ngone 1\nno\nsee 2\ngone 2\nno\nempty\n")]
+    [InlineData(
+        "Casts",
+        "open struct Animal\n    public var legs: i32\n    public init(legs: i32) => self.legs = legs\nstruct Dog : Animal\n    public var age: i32\n    public init(age: i32) : base(4) => self.age = age\n    drop => Console.writeLine(\"dog \\(self.age)\")\nstruct Cat : Animal\n    public init() : base(3) => ()\n    drop => Console.writeLine(\"cat\")\n" +
+            "func make(n: i32) -> Option<obj/Animal> => if n < 0 => .None else if n == 0 => .Some(Cat.init()@obj@obj/Animal) else => .Some(Dog.init(n)@obj@obj/Animal)\n" +
+            "func fill(slot: uniq/Option<obj/Animal>, n: i32) => slot@follow = make(n)\n" +
+            "func ask(slot: uniq/Option<obj/Animal>)\n    if slot as dog: objuniq/Dog and dog.age < 9 => dog.age += 1\n    else if slot as cat: objref/Cat => Console.writeLine(\"\\(cat.legs)\")\n    else => fill(slot, 5)\n" +
+            "var pets: Array<Option<obj/Animal>> = [make(-1), make(0), make(1), make(9)]\nfor pet in pets@uniq => ask(pet)\nvar slot = make(-1)\nif slot as dog: objref/Dog => () else => fill(slot@uniq, 7)\n" +
+            "if make(3) as dog: objuniq/Dog and dog.age > 2 => Console.writeLine(\"old\")\nif make(0) as dog: objref/Dog => () else => Console.writeLine(\"none\")\n" +
+            "while slot as dog: objuniq/Dog and dog.age < 9 => dog.age += 1\nlet shared = Dog.init(6)@rc@rc/Animal\nif shared as dog: objref/Dog\n    let other = shared@clone\n    Console.writeLine(\"\\(dog.age)\")",
+        "3\ndog 9\ndog 3\nold\ncat\nnone\n6\ndog 6\ndog 9\ndog 5\ndog 2\ncat\ndog 5\n")]
     public void ConditionsCleanUpInOrder(string name, string source, string expected)
         => ScalarEmissionTest.EmitFixture("NamedCondition" + name, Jobs + source, expected);
 

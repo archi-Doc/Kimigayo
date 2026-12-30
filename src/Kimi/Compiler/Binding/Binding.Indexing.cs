@@ -66,12 +66,7 @@ public sealed partial class Binding
 
     // SPEC 14.8.1: whether a node inside a Pattern is no Pattern syntax but a Type or an expression as at any other position: the Type
     // that a named term casts to (13.6.5), or a length in a Type (4.2).
-    private static bool LeavesPattern(Koto node) => node.Parent switch
-    {
-        SyntaxFormKoto { Akind: KotoKind.BindingPattern } binding => !ReferenceEquals(node, binding.Operands[0]),
-        FixedArrayTypeKoto array => ReferenceEquals(node, array.Length),
-        _ => false,
-    };
+    private static bool LeavesPattern(Koto node) => IsTestTarget(node) || (node.Parent is FixedArrayTypeKoto array && ReferenceEquals(node, array.Length));
 
     private static bool IsSegmentOrigin(Koto node) => node.Parent is TypeSemanticsKoto segment && IsBracedSegment(segment) && !ReferenceEquals(node, segment.Type);
 

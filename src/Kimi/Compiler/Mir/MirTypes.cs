@@ -251,6 +251,20 @@ internal static partial class MirTypes
     internal static bool IsNever(TyCtxt types, MirBody body, BoundType? type)
         => ReferenceEquals(type, BoundType.Never) || (type is { IsAbstract: true } && ReferenceEquals(Premised(types, body, type), BoundType.Never));
 
+    // SPEC 6.2.2, 13.6.1: the Base steps from a struct Type up to the base that `named` names, 0 where it names the Type itself; -1 where it names none.
+    internal static int BaseDepth(TyCtxt types, MirBody body, BoundType? type, BoundType? named)
+    {
+        for (var depth = 0; type is not null; depth++, type = AdtDef.Base(types, type))
+        {
+            if (Agrees(types, body, named, type))
+            {
+                return depth;
+            }
+        }
+
+        return -1;
+    }
+
     // SPEC 8.2: the one agreement under premises: Types agree as they are (Agree) or as the body's premises make them (E and S under
     // `E is S`), which the validator checks every Type by.
     internal static bool Agrees(TyCtxt types, MirBody body, BoundType? expected, BoundType? actual)

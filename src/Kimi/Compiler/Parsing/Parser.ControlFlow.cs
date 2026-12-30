@@ -468,6 +468,11 @@ public static partial class Parser
 
         var name = misplaced is null ? ParseName(ref reader) : ParseMisplacedName(ref reader);
         Koto[] parts = name is not TypeKoto && reader.TryConsume(TokenKind.Colon) ? [name, ParseType(ref reader, TypeContext.Type)] : [name];
+        if (misplaced is null && parts.Length > 1)
+        {
+            parts[1] = WithoutOrigins(ref reader, parts[1]);
+        }
+
         cause ??= (name as ErrorKoto)?.Cause ?? (parts[^1] as ErrorKoto)?.Cause;
         var binding = new SyntaxFormKoto(ref reader, SourceSpan.FromBounds(token.Span.Start, parts[^1].Span.End), KotoKind.BindingPattern, token.Kind.ToText(), parts, ": ");
         var term = new SyntaxFormKoto(ref reader, SourceSpan.FromBounds(operand.Span.Start, binding.Span.End), KotoKind.NamedTerm, string.Empty, [operand, binding], " ");

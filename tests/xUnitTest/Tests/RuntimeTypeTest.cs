@@ -115,7 +115,8 @@ public class RuntimeTypeTest
     }
 
     // SPEC 13.6.4, 3.4.3: the operand selects its handle through ref, uniq and qualifying pair layers, in any number: Binding judges the
-    // handle and the publisher counts the layers down to it, also where a clause names the operand's Type (8.2.3).
+    // handle and the publisher counts the layers down to it, also where a clause names the operand's Type (8.2.3). A checked cast selects the
+    // same one (13.6.5), whose layers its plan counts.
     [Theory]
     [InlineData("pet: obj/Animal", 0)]
     [InlineData("pet: ref/(obj/Animal)", 1)]
@@ -143,10 +144,12 @@ public class RuntimeTypeTest
     [InlineData("like: ref/P, pet: ref/(obj/P)", 1, "<P>", "P is Animal")]
     public void AnOperandSelectsItsHandleThroughValueReferences(string parameters, int layers, string generics = "", string clause = "()")
     {
-        var c = MinimalEmissionTest.Analyze($"open struct Animal\nstruct Dog: Animal\nfunc f{generics}({parameters}) -> bool\n    {clause}\n    return pet is Dog\npublic func main() => ()\n");
+        var c = MinimalEmissionTest.Analyze($"open struct Animal\nstruct Dog: Animal\nfunc f{generics}({parameters}) -> bool\n    {clause}\n    if pet as dog: objref/Dog => return true\n    return pet is Dog\npublic func main() => ()\n");
         var test = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<IsKoto>().Single(static x => x.IsRuntimeTest);
         Assert.Equal(layers, HirTables.PlaceOf(test.Left).Layers);
         Assert.Same(test.Left.TypeOf(), test.RuntimeTestOf()!.Value.OperandType);
+        Assert.True(c.Binding.TryGetMatch(KotoTree.Walk(c.Kotonoha.RootKoto).Single(static x => x.Akind == KotoKind.NamedTerm), out var plan));
+        Assert.Equal((BoundPatternKind.Cast, layers), (plan!.Positions[0].Kind, plan.Positions[0].ImplicitFollows));
     }
 
     // SPEC 13.6.4, 15.6.2, 15.1.1: the test reads the object by a shared access that ends with it. Each invalid row's record is that of its
@@ -176,6 +179,25 @@ public class RuntimeTypeTest
     [InlineData("struct Loose\n    Self is not ObjectPayload\nfunc f(pet: ref/(obj/Animal)) -> bool => pet is Loose", "NotObjectPayload_Kd: pet is Loose")]
     public void AReferencedOperandKeepsTheTestsLimits(string function, string record)
         => Assert.Equal([record], RawPointerSyntaxTest.Records("open struct Animal\nstruct Dog: Animal\n    public var age: i32 = 3\n" + function));
+
+    // SPEC 13.6.5 Target completion (PLAN G4064): a target writes no Origin; each one that it omits is `static`, wherever the test stands, but for the
+    // bindings that a base of the View Target has there. A target that a Type parameter leaves undecided stays a limit, never an Error.
+    [Theory]
+    [InlineData("view: objref/Base", "view is Slot<ref/i32>")]
+    [InlineData("view: objref/Base", "view is Mid")]
+    [InlineData("view: objref/Base", "view is Slot<Slot<ref/i32>>")]
+    [InlineData("view: objref/Base", "view is Slot<(ref/i32) -> ()>")]
+    [InlineData("view: objref/Mid", "view is Mid")]
+    [InlineData("view: objref/Mid", "view is Base")]
+    [InlineData("view: objref/Base", "view is Slot<ref{static}/i32>", "MisplacedSyntax_Kd: ref{static}/i32")]
+    [InlineData("view: objref/Base, like: ref/T", "view is Slot<ref/T>", "Unsupported_Kd: view is Slot<ref/T>")]
+    public void ATargetsOriginsAreCompleted(string parameters, string test, params string[] records)
+    {
+        const string Types = "open struct Base\n    public init() => ()\nstruct Slot<U> : Base\n    public var value: U\n    public init(value: U) : base() => self.value = value@move\nopen struct Mid {origin m} : Base\n    public let kept: ref{m}/i32\n    public init(kept: ref{m}/i32) : base() => self.kept = kept\n";
+        var generics = parameters.Contains("/T", StringComparison.Ordinal) ? "<T>" : string.Empty;
+        Assert.Equal(records, RawPointerSyntaxTest.Records($"{Types}func f{generics}({parameters}) -> bool => {test}"));
+        Assert.Equal(records, RawPointerSyntaxTest.Records($"{Types}func f{generics}({parameters}) -> bool\n    let found = {test}\n    return found"));
+    }
 
     // SPEC 13.6.4 at each position and operand form: a value of a call or `try`, a Field, an element, a written borrow, a capture, a loop's,
     // match's and guard's name, under `not`, `and`, `while` and `require`. A test through layers is the test of the handle they lead to, so its

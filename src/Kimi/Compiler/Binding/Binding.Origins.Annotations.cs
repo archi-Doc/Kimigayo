@@ -234,6 +234,11 @@ public sealed partial class Binding
         var pattern = false;
         for (var current = syntax; current.Parent is { } parent; current = parent)
         {
+            if (IsTestTarget(current))
+            {
+                return new(TypePosition.TestTarget, parent); // Wherever the test or cast stands, a local's initializer included.
+            }
+
             if (parent is PropertyAccessorKoto accessor)
             {
                 if (ReferenceEquals(accessor.Body, current) && !pattern)
@@ -808,6 +813,11 @@ public sealed partial class Binding
 
     private BoundOrigin? OmittedOrigin(Koto use, BindingScope scope, TypeBindingContext context, bool exclusive, int aggregateSlot, BindingSymbol? borrowCondition = null)
     {
+        if (context.Position == TypePosition.TestTarget)
+        {
+            return BoundOrigin.Static;
+        }
+
         var loan = context.Position == TypePosition.Result ? this.InputLoan(context, use, aggregateSlot >= 0, borrowCondition) : default;
         if (loan.Waits)
         {

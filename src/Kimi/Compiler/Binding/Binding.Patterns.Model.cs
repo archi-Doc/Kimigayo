@@ -20,6 +20,10 @@ public enum BoundPatternKind : byte
     Literal,
     Case,
     Tuple,
+
+    /// <summary>The object handle that a checked cast tests (SPEC 13.6.5), in the place where the operand stands; its one child is the Binding
+    /// of the name, which takes the object where the test holds. Never a written Pattern.</summary>
+    Cast,
 }
 
 public enum PatternAcquisition : byte
@@ -108,7 +112,9 @@ public sealed class PatternPlan
     internal bool Invalid { get; set; }
 
     /// <summary>Gets or sets the borrow that acquires the Subject (SPEC 15.1.6 subject rule): the borrow of a bare Place in its mode,
-    /// such as the exclusive Reborrow of a bare exclusive borrow value; null when the written Subject value itself is acquired.</summary>
+    /// such as the exclusive Reborrow of a bare exclusive borrow value; null when the written Subject value itself is acquired. Of a checked cast
+    /// that borrows from a bare Place, the borrow of the object in the View it has there, which the name takes where the test holds
+    /// (<see cref="BoundPatternKind.Cast"/>).</summary>
     internal BoundType? SubjectBorrow { get; set; }
 
     /// <summary>Gets or sets the Type the Subject value was bound at (SPEC 15.1.6): a match's Subject or a for loop's iterable as its

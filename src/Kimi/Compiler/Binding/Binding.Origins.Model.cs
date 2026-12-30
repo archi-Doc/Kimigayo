@@ -642,6 +642,10 @@ internal enum TypePosition : byte
     // SPEC 15.4.2 ("Adaptation Target: From the operand"), 13.5.1: a conversion's target outside a local's declaration; Owner is the conversion.
     AdaptationTarget,
 
+    // SPEC 13.6.4, 13.6.5: the target of a runtime Type test or a checked cast, which writes no Origin: each one is `static` (Target
+    // completion's second row; Binding.CompleteTarget gives the first row's); Owner is the test or the cast's name (IsTestTarget).
+    TestTarget,
+
     // SPEC 15.3.6, 15.4.2 (PLAN G2771): a Type written in an expression of an executable body (a function's or an accessor's), outside a
     // local and a Pattern; Owner is the expression it parameterizes or qualifies (Binding.IntroducingExpression). Every reader reads it as
     // it read a body's Explicit (OmittedOrigin's MissingOrigin) until G2771 c2 gives it the expression's inferred Origins.

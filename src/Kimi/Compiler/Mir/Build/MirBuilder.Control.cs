@@ -202,12 +202,14 @@ internal sealed partial class MirBuilder
     }
 
     // SPEC 14.10.1, 14.10.2, 15.1.6: `E as x` tests its Subject by its plan as a match's first arm does, then binds the payload, in the names'
-    // scope. `P@move` is tested in P, which the Subject takes where the term holds; the tested Places are then the Subject's.
+    // scope. `P@move` is tested in P, which the Subject takes where the term holds; the tested Places are then the Subject's. A checked cast's
+    // Place is tested where it is too, and its object borrowed there by the name (SPEC 13.6.5: a failed cast acquires nothing).
     private void NamedTerm(Koto term, int whenFalse, int names)
     {
         var plan = PatternPlan.Of(compilation.Binding, term)!;
         var moved = plan.MovedPlace is { } place && HirTables.AdjustOf(place).Acquire == HirAcquire.Move ? place : null; // A refused Move is `E`'s derived value.
-        var subject = moved is null ? this.HoldSubject(plan.SubjectBorrow ?? plan.SubjectType, plan.Expression) : this.Place(moved);
+        var borrows = plan is { SubjectBorrow: not null, Positions: [.., { Kind: BoundPatternKind.Cast }, _] };
+        var subject = moved is not null || borrows ? this.Place(moved ?? plan.Expression) : this.HoldSubject(plan.SubjectBorrow ?? plan.SubjectType, plan.Expression);
         var start = this.selected.Count;
         CollectionsMarshal.SetCount(this.selected, start + plan.Positions.Count);
         var miss = this.body.AddBlock();

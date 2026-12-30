@@ -23,4 +23,22 @@ func moves(slot: Option<Job>)
     if slot@move as a => ()
     else => _ = slot@move
 
+open struct Animal
+    public var legs: i32
+    public init(legs: i32) => self.legs = legs
+
+struct Dog : Animal
+    public var age: i32
+    public init(age: i32) : base(4) => self.age = age
+
+func adopt(age: i32) -> obj/Animal => Dog.init(age)@obj@obj/Animal
+
+func casts(pet: obj/Animal, view: objref/Animal, slot: uniq/Option<obj/Animal>) -> i32
+    if pet as dog: objref/Dog and view as other: objref/Dog => return dog.age + other.age
+    else if slot as dog: objuniq/Dog => dog.age += 1
+    require adopt(3) as animal: objref/Animal and animal.legs > 3 else => return 0
+    return 1
+
+func widens(dog: obj/Dog) -> i32 => if dog as animal: objref/Animal => animal.legs else => 0
+
 public func main() => ()

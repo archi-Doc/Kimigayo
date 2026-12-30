@@ -216,29 +216,38 @@ public sealed partial class Binding
         return this.FinishResult(match, resultContext);
     }
 
-    // SPEC 14.10.1: `E as x` holds where `E`, an Option also behind safe references, is Some, and binds the payload as the arm `.Some(let x)`
-    // of `match E` does, by its Subject, layers, positions and acquisition. Its plan has those two positions and no arm, so no coverage. A
-    // term that fails names nothing: its name rests on it, or on its failed operand.
+    // SPEC 14.10.1: a named term, `E as x` or `E as x: T`: its plan has the positions that its test reads and the name's Binding below them, and no
+    // arm, so no coverage. One that fails names nothing: its name rests on it.
     private BoundType? BindNamedTerm(SyntaxFormKoto term, BindingScope scope)
     {
-        var (expression, name) = (term.Operands[0], term.Operands[1]);
+        var (expression, name) = (term.Operands[0], (SyntaxFormKoto)term.Operands[1]);
         var plan = this.matches[term];
         plan.Reset(expression);
-        var bound = this.BindNode(expression, scope);
-        var subject = this.AcquireSubject(term, expression, bound, out var borrow, out var mode);
-        (plan.SubjectType, plan.SubjectBorrow, plan.Mode) = (bound, borrow, mode);
+        var bound = plan.SubjectType = this.BindNode(expression, scope);
         plan.MovedPlace = KotoHelper.UnwrapParentheses(expression) is ConversionKoto transfer && HirTables.Conversion(transfer) == ConversionBinding.Transfer &&
             this.IsBarePlace(transfer.Left) ? transfer.Left : null;
-        if (name is SyntaxFormKoto { Operands.Length: > 1 })
+        if (!(name.Operands.Length > 1 ? this.BindCheckedCast(plan, term, name, bound, scope) : this.BindOptionTerm(plan, term, name, bound, scope)))
         {
             this.MarkPatternTree(name, term, scope);
-            return this.RecordPending(term, BindingRequirement.Unsupported, []); // A checked cast, `E as x: T` (SPEC 13.6.5).
+            return null;
         }
 
+        this.FormBindingTypes(plan, term, expression, this.BorrowsInPlace(expression, bound) ? null : bound);
+        this.AcquireReferenceBindings(plan); // Before the later terms and the Body, which state the name's atoms.
+        return Complete(term, BoundType.Boolean);
+    }
+
+    // SPEC 14.10.1: `E as x` holds where `E`, an Option also behind safe references, is Some, and binds the payload as the arm `.Some(let x)`
+    // of `match E` does, by its Subject, layers, positions and acquisition.
+    private bool BindOptionTerm(PatternPlan plan, SyntaxFormKoto term, SyntaxFormKoto name, BoundType? bound, BindingScope scope)
+    {
+        var expression = plan.Expression;
+        var subject = this.AcquireSubject(term, expression, bound, out var borrow, out var mode);
+        (plan.SubjectBorrow, plan.Mode) = (borrow, mode);
         if (subject is null)
         {
-            this.MarkPatternTree(name, expression, scope);
-            return this.CompleteUntyped(term, expression);
+            this.CompleteUntyped(term, expression);
+            return false;
         }
 
         var reach = new PatternReach(PatternAccessMode.Owned, null, OwnedPart: mode == SubjectMode.ByValue);
@@ -246,18 +255,30 @@ public sealed partial class Binding
         if (!ReferenceEquals(option.Symbol, this.Library.Option))
         {
             this.RecordTypeMismatch(term, expression, bound!, new(null, MismatchForm.Option), ComparisonFailure.Shape);
-            this.MarkPatternTree(name, term, scope);
-            return null;
+            return false;
         }
 
-        // The test of a Place that the term moves from reads it where the Move does, so a failure of both is one record.
-        var some = new BoundPattern(plan.MovedPlace ?? term, subject, BoundPatternKind.Case, -1, 0, 2, Case: AdtDef.Case(option, this.Library.OptionSome));
-        plan.PositionStorage.Add(some with { AccessMode = reach.Access, ImplicitFollows = layers, OwnedPart = reach.OwnedPart, SelectedType = option, Dependency = reach.Origin });
+        this.AddTest(plan, subject, option, reach, layers, AdtDef.Case(option, this.Library.OptionSome), end: 2);
         this.BindPattern(name, option.Components[0], scope, plan, 0, 0, reach);
-        this.FormBindingTypes(plan, term, expression, this.BorrowsInPlace(expression, subject) ? null : subject);
-        this.AcquireReferenceBindings(plan); // Before the later terms and the Body, which state the name's atoms.
-        return Complete(term, BoundType.Boolean);
+        return true;
     }
+
+    // A position that a named term tests: the Some of an Option, or the handle of a checked cast. The test of a Place that the term moves from
+    // reads it where the Move does, so a failure of both is one record.
+    private void AddTest(PatternPlan plan, BoundType matched, BoundType selected, in PatternReach reach, int layers, BoundEnumCase? some, int end)
+        => plan.PositionStorage.Add(new(
+            plan.MovedPlace ?? plan.Owner,
+            matched,
+            some is null ? BoundPatternKind.Cast : BoundPatternKind.Case,
+            plan.PositionStorage.Count - 1,
+            0,
+            end,
+            Case: some,
+            AccessMode: reach.Access,
+            ImplicitFollows: layers,
+            OwnedPart: reach.OwnedPart,
+            SelectedType: selected,
+            Dependency: reach.Origin));
 
     // SPEC 15.1.6 subject rule: the Subject mode is the access that the Subject Place grants to its first layer that
     // is not a safe reference. Reference layers that are all uniq/objuniq give Exclusive, and a ref/objref layer, or a
@@ -743,7 +764,10 @@ public sealed partial class Binding
 
                 var selected = opening.Part(position.SelectedType!, OriginVariance.Covariant);
                 var dependency = position.Dependency is { } reached ? opening.Origin(reached, OriginVariance.Covariant) : null;
-                var borrow = position.AccessMode == PatternAccessMode.Shared ? SemanticsKind.Ref : SemanticsKind.Uniq;
+                var shared = position.AccessMode == PatternAccessMode.Shared;
+                var borrow = position.Parent >= 0 && plan.PositionStorage[position.Parent].Kind == BoundPatternKind.Cast
+                    ? shared ? SemanticsKind.ObjRef : SemanticsKind.ObjUniq // The object below the handle.
+                    : shared ? SemanticsKind.Ref : SemanticsKind.Uniq;
                 symbol.Type = this.BindingTypeOf(selected, new(position.AccessMode, dependency, position.OwnedPart), borrow, position.Source);
                 if (position.CandidateSymbol is { } candidate)
                 {

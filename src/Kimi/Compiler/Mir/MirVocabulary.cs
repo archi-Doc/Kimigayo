@@ -140,6 +140,7 @@ internal enum MirCastKind : byte
     Pointer, // Between raw pointer Types, or a raw pointer to usize (SPEC 5.4).
     IntToPointer, // An integer to a raw pointer, an environment effect (SPEC 8.11.2).
     Upcast, // An object handle to one of its base (SPEC 13.6).
+    ObjectDowncast, // An object handle to one of another View, which a test proved its object to have (SPEC 13.6.5).
     Erasure, // A Closure or function item to its Function Type (SPEC 10.2).
 }
 
