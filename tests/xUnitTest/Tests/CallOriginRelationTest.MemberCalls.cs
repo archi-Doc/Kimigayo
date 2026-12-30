@@ -6,7 +6,7 @@ namespace XunitTest;
 
 // One question decides which call opens the Type of its receiver (Binding.NamesOccurrence): an accessor's, a loop's entry's and an operator's have the verdict of the same
 // contract as a method called by its name (PLAN G4049, G1003). Each -v uses the result at the shorter of two borrows, each -i at the longer lifetime that nothing proves.
-// Dev f51722958 refused every -v but the named guards; the -i are guards, but for those of a Loan, whose record it had at the call.
+// Dev 28b0d3469 refused every -v but the named guards; the -i are guards, but for kept-i and those of a Loan, where it had its record at the call.
 public partial class CallOriginRelationTest
 {
     private const string Pair = "{origin a, origin b}\n    public let x: ref{a}/i32\n    public let y: ref{b}/i32\n    public init(x: ref{a}/i32, y: ref{b}/i32)\n        self.x = x\n        self.y = y\n";
