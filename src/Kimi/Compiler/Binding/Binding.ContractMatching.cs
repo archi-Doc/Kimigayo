@@ -585,11 +585,10 @@ public sealed partial class Binding
                 {
                     // SPEC 8.11.4: an implementation's bounded Callable clause the requirement's premises do not declare (Related, role 0)
                     // and the requirement (role 1); the requirement and the Origin condition that fails (SPEC 15.3.7); any other names the requirement alone.
-                    var incompatible = Invalid(
-                        BindingRequirement.IncompatibleImplementation,
-                        bound is not null ? [new(ProblemFactKind.Related, this.FactSite(bound), 0), Rel(function)]
-                            : failure.IsCondition ? [Rel(function), this.OriginFact(conformance.Use, new(null, this.ContractFact(conformance.Use, failure, conformance.Use)))]
-                            : [Rel(function)]);
+                    ProblemFact[] facts = bound is not null ? [new(ProblemFactKind.Related, this.FactSite(bound), 0), Rel(function)]
+                        : failure.IsCondition ? [Rel(function), this.OriginFact(conformance.Use, new(null, this.ContractFact(conformance.Use, failure, conformance.Use)))]
+                        : [Rel(function)];
+                    var incompatible = Invalid(BindingRequirement.IncompatibleImplementation, facts);
                     proof = CombineProof(proof, incompatible, true);
                     continue;
                 }
