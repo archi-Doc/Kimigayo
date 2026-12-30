@@ -1463,7 +1463,7 @@ public sealed partial class Binding
     // Origins excluded) has none: its reader relates it structurally, Origins included. Outside a comparison's scope no side has an image.
     // `held` (SPEC 8.2.3 Refuted, 8.3.2, 8.3.3 Limits and Finality, 23.1.2; O-639 (e) A4-2, DECISIONS R7-M275): a side
     // with no image that no evidence decides (HeldSide, which counts it in the held sink) holds the pair: its reader holds it and binds
-    // nothing (rule W's failed part, as the relation walk's arm for a split binding), never Refuted for looking different. Per pair: another pair of the comparison that
+    // nothing (rule W's failed part), never Refuted for looking different. Per pair: another pair of the comparison that
     // fails on its own keeps its record (23.1.2). Every relation walk's pair, a comparison's or not (OE-414): outside a comparison's scope
     // no evidence is in progress, so only a rested side holds (its walk's root reads the count, RelationWalk.Held).
     private void HeldPair(BoundType actual, BoundType expected, in CallableInstance comparison, QuerySite site, out BoundType? actualImage, out BoundType? expectedImage, out bool held)

@@ -164,9 +164,9 @@ public sealed partial class Binding
             return true;
         }
 
-        foreach (var component in (BoundType[])type.Components)
+        for (var i = 0; type.Named(i) is { } part; i++)
         {
-            if (this.PendingOutsideRest(component, cleared))
+            if (this.PendingOutsideRest(part, cleared))
             {
                 return true;
             }
