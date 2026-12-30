@@ -101,7 +101,8 @@ internal sealed partial class MirBuilder
     private MirPlace Hold(BoundType? type, Koto node, MirLocalRole role = MirLocalRole.None, string? name = null)
         => new(this.Allocated(this.body.AddLocal(compilation.Types, new(type, MirLocalKind.Temp, this.Info(node, local: true), Name: name, Role: role)), this.temporaries));
 
-    // A held temp's value complete (Hold), in the scope of temporaries it was held in.
+    // A held temp's value complete (Hold): the innermost scope of temporaries destroys it, the one it was held in but for a try's Subject,
+    // which the scope of each path does (Try).
     private MirPlace Made(MirPlace temp)
     {
         this.Created(temp.Root, this.temporaries);
