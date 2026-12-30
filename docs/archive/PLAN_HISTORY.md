@@ -1830,3 +1830,5 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G772** with G3154 (harm: internal errors on valid programs) by Q-1816 (W-750, DECISIONS R7-M838): a clause that names a pair layer's target is read in the layer's Type.
   - **G4099** by Q-1844 (W-750, DECISIONS BU-313, Q130): a known callable leaves nothing where its signature lets none leave anything.
   - **G4095** by Q-1835 (W-750, DECISIONS Q124, R7-M848): an Origin omitted in a Case Pattern's written argument is the matched Type's at the same position (`artifacts/units/g4095/p*/`).
+  - **G4133** (harm: a value was never destroyed) by Q-1843 (W-751, DECISIONS R7-M859): a value put into a case-tested Subject through an exclusive name was never destroyed where the arm that found the Case had left before the join.
+  - **G4138** (never a row of PLAN; an everyday valid program refused) by Q-1843 (W-751, DECISIONS R7-M859): an arm whose Case holds nothing could not use the lock beside an arm that keeps the payload and goes on (`match one(queue@uniq)`, `.Some(_) => ()`, `.None => queue.jobs.append(..)`).
