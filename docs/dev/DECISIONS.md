@@ -41435,6 +41435,7 @@ current plan's prefix (R7-M* during R7).
   - **Rejected:** handing each input walk the table its Type was formed in: ContractType reads one table per subject, so no producer holds it, and the result walk, served that way, stayed open (`fx-res-i`: no table is
     formed; `pc-res-i`: the chain's root is abstract).
   - **Order:** it needs R7-M544: alone it refuses `qw-w-v`, `qw-s-v`, `qw-ty-v`, `qw-swh-v`.
+  - **Amended by R7-M844 (Q-1834), at "Two entries still hand the class form":** a value call hands it for a named function's parts too (`ItemPartImage`), not for its solve's bounds alone.
 - **R7-M602 A written Type in a body's expression owes, at its own node, every relation that it needs (PLAN G3020, the first of three commits)** (2026-12-23; Front, Binding; Q-1496; Major, an acceptance mover; class 1, NATIVE; the owner's order of 12-23 01:20; `artifacts/units/subject/design.md` sections 5 and 6) SPEC 15.6.1, 15.3.4, 15.6.4.
   - **Defect.** Such a Type formed only the clauses that are relations of the body (a region's end). One between two fixed Origins was left to a formation proof that reads a written Type under a call's method alone, so `Option<Fs<ref/i32 during s> during q>.None` was accepted without `s outlives q`; a call that took the value and a Closure that captured it both assumed the Type
     well-formed: safe code returned a borrow of `s` as one of `q` and read freed storage (91 for 7 at O0 and O2, on dev too).
