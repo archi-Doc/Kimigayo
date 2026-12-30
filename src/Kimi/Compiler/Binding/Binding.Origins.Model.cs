@@ -494,6 +494,10 @@ public sealed class BoundOrigin
 
     internal bool IsOwned => this.OwnedType is not null;
 
+    // SPEC 8.1.1, 15.2.3, 15.6.4 (PLAN G4060): whether, in the terms of its declaration, a use's Type argument gives this Origin: an owned
+    // atom, or a pair's outer Origin `o` (Binding.PairOuterOrigin).
+    internal bool GivenByArgument => this.IsOwned || this is { Kind: OriginKind.Parameter, Slot: < 0 };
+
     // SPEC 15.2.3, Unresolved projections (PLAN G2264): the unresolved projection whose stored Origins this owned atom stands for; null for
     // every other atom, a Type parameter's and a pair target's included. The readers that relate such an atom by its parts read it.
     internal BoundType? Projection => this.OwnedType is { Kind: BoundTypeKind.AssociatedProjection } type ? type : null;

@@ -707,6 +707,7 @@ public sealed partial class Binding
             // A conformance's condition bounds the slots as a well-formedness does, in the cases that the arguments select, and fixes none; one on a
             // Type parameter's Origins bounds none (BoundingEvidence; SPEC 15.6.4 step 3, O-831 (B); PLAN G2242).
             var occurrence = OccurrenceOf(type, [BoundOrigin.Static]);
+            var arguments = new CallSubstitution(owner.Declaration, (BoundType[])type.Components);
             for (var (i, rows) = (0, this.BoundingEvidence(self, owner.Declaration, occurrence, call, default)); i < rows?.Count; i++)
             {
                 this.ownerBounds.Add((rows[i].Longer, false, rows[i].Shorter, rows[i].Cases));
@@ -720,10 +721,11 @@ public sealed partial class Binding
                     continue;
                 }
 
-                var (longer, shorter) = (this.OwnedMeet(clause.Longer, occurrence, call, default), this.OwnedMeet(clause.Shorter, occurrence, call, default));
+                var stated = this.Substitute(clause.Longer, arguments); // A pair's `o` is its Type argument's, as at every use (RelationAt).
+                var (longer, shorter) = (this.OwnedMeet(stated, occurrence, call, default), this.OwnedMeet(this.Substitute(clause.Shorter, arguments), occurrence, call, default));
                 AddStaticClause(this.staticClauses, longer, shorter, clause.Equality, clause.Syntax);
                 var slots = (List<(BoundOrigin Slot, BorrowPattern Case)>?)null;
-                if (!OwnerAtom(longer, owner.Declaration) && (clause.Equality ? longer : this.RowImage(clause, clause.Longer, occurrence, call, default, ref slots)) is { } image)
+                if (!OwnerAtom(longer, owner.Declaration) && (clause.Equality ? longer : this.RowImage(clause, stated, occurrence, call, default, ref slots)) is { } image)
                 {
                     this.ownerBounds.Add((image, false, shorter, default));
                 }
@@ -757,7 +759,6 @@ public sealed partial class Binding
             }
 
             var formed = this.WithOrigins(type, null, rented.AsSpan(0, origins.Length));
-            var arguments = new CallSubstitution(owner.Declaration, (BoundType[])type.Components);
             for (var p = 0; p < function.Parameters.Count; p++)
             {
                 if (HirTables.TypeOf(function.Parameters[p].Type) is { } pattern && this.StoredType(pattern, formed) is { StoresOrigin: true } stored)
@@ -838,11 +839,11 @@ public sealed partial class Binding
             this.staticClauses.RemoveRange(clauses, this.staticClauses.Count - clauses);
         }
 
-        // An owned atom of the constructed Type's own Type parameter (its Declaration the owner), itself or a meet's operand: the
+        // What a Type argument of the constructed Type gives (GivenByArgument, its Declaration the owner), itself or a meet's operand: the
         // construction did not give that argument, so the end is in the owner's terms, which the trial solves (as QuantifiedBy's).
         static bool OwnerAtom(BoundOrigin origin, Koto owner)
         {
-            if (origin.IsOwned && ReferenceEquals(origin.Declaration, owner))
+            if (origin.GivenByArgument && ReferenceEquals(origin.Declaration, owner))
             {
                 return true;
             }
