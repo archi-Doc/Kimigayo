@@ -6,7 +6,7 @@ namespace Kimi.Compiler.Mir;
 
 // A5's check sets (A3 5, E5 and E13 (1), (5); SPEC 15.6.3; PLAN G3008): what an access at a location meets: the Loans in the slots of E and of the
 // holders live after it, but one that it stores whole, and those of the values that it takes. One gather for each location makes every access's
-// set, in passes: the live holders (Based); what the location puts into a slot of a holder live after it, or into E (Stored); a borrow's own value
+// set, in passes: the live holders (Based), with those that a later Drop alone uses, by parts, where one of the parts may be (MirInit.Holds); what the location puts into a slot of a holder live after it, or into E (Stored); a borrow's own value
 // and the parents that it goes through (Parented); an observing destruction's value (Observed); what an activated reservation's holder refers to
 // (Seeded); each operand's value in operand order, so a Loan keeps the first operand that has it (Valued); each operand's root in reverse, so it
 // keeps the last (Rooted). Last the drop tier (DECISIONS R4-M153): from each holder live after the location only as a drop holder, Based and Stored
@@ -113,7 +113,7 @@ internal sealed partial class MirBorrows
 
     private bool IsLive(int holder) => (this.live[holder >> 6] & (1UL << holder)) != 0;
 
-    // The Based pass: E and the live holders; also Entry(B)'s gather (MirBorrows.Defaults), where nothing is stored.
+    // The Based pass: E and the live holders, one that only a Drop of parts uses where such a part may be; also Entry(B)'s gather (MirBorrows.Defaults), where nothing is stored.
     private void BasePass(ulong[] state, int storing)
     {
         this.Pass(Based);
@@ -130,6 +130,15 @@ internal sealed partial class MirBorrows
                 {
                     this.Live(state, holder, storing);
                 }
+            }
+        }
+
+        this.Work += this.partDrops.Count; // Before a chain's first location each such holder counts.
+        foreach (var (drop, local) in this.partDrops)
+        {
+            if (this.IsLive(drop) && !this.IsLive(this.holders[local]) && (this.advanced < 0 || init.Holds(this.advanced, local)))
+            {
+                this.Live(state, this.holders[local], storing);
             }
         }
     }
