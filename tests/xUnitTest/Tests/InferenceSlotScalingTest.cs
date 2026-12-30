@@ -325,6 +325,7 @@ public class InferenceSlotScalingTest
     // R7-I1's cost rows (the plan's I2 row and exit item 3): BindingBenchmark's `Calls` workload and the argument forms I2 rewrites, each a valid
     // program (SPEC 10.5.1, 14.9.2). A warm rebind allocates nothing at 32 and at 512 calls: revision B's review B5 found 104 B per rebind on a
     // reference join at a call argument, which no regression saw. wholes (G378): a typed binding and a whole at one slot, differing in an Origin.
+    // expected (G3966): a result fitted to a Type with an omitted Origin.
     [Theory]
     [InlineData("calls", 32)]
     [InlineData("calls", 512)]
@@ -340,6 +341,8 @@ public class InferenceSlotScalingTest
     [InlineData("slots", 512)]
     [InlineData("wholes", 32)]
     [InlineData("wholes", 512)]
+    [InlineData("expected", 32)]
+    [InlineData("expected", 512)]
     [Trait("Purpose", "Allocation")]
     public void AWarmRebindOfCallsAllocatesNothing(string workload, int calls)
     {
@@ -395,6 +398,26 @@ public class InferenceSlotScalingTest
             var c = CompilationTestHelper.BindSuccess("func dup<T>(x: T) -> (T, T) => $abort(\"no\")\nfunc pick2<T>(x: T, y: T) -> T => $abort(\"no\")\n" +
                 $"func u(p: ref{{origin a}}/i32, q: ref{{origin b}}/i32) -> i32\n    let d = {chain}\n    let x = (d, p)\n    let y = (d, q)\n    let r = {call}\n    return 0\n");
             return (c.Binding.SlotWalkWork, c.Binding.SlotVariableWork, c.Binding.RelationVisitWork);
+        }
+    }
+
+    // SPEC 10.8, 15.3.6 (PLAN G3966): the expected result, a function value's input, is a Tuple doubled n times over an Origin that the argument's outlives:
+    // the skeleton of the slot that this Type alone gives, one variable at any depth, and its fit to the Type are walked once per distinct part.
+    [Fact]
+    public void AnExpectedResultsSharedPartsAreFittedOnce()
+    {
+        var (w4, v4) = Work(4);
+        var (w8, v8) = Work(8);
+        var (w12, v12) = Work(12);
+        Assert.True(w4 > 0 && w8 - w4 == w12 - w8, $"{w4} {w8} {w12}");
+        Assert.Equal((1, 1, 1), (v4, v8, v12));
+
+        static (int Walks, int Variables) Work(int depth)
+        {
+            string Doubled(string leaf) => string.Concat(Enumerable.Repeat("dup(", depth)) + leaf + new string(')', depth);
+            var c = CompilationTestHelper.BindSuccess("func dup<T>(x: T) -> (T, T) => $abort(\"no\")\nfunc twin<T>(x: Option<T>) -> (T, T) => $abort(\"no\")\nfunc taker<T>(x: T) -> (T) -> i32 => $abort(\"no\")\n" +
+                $"func u(p: ref{{origin a}}/i32, q: ref{{origin b}}/i32) -> i32\n    b outlives a\n    let e = {Doubled("q")}\n    let take = taker(dup({Doubled("p")}))\n    return take(twin(.Some(e)))\n");
+            return (c.Binding.SlotWalkWork, c.Binding.SlotVariableWork);
         }
     }
 
@@ -627,16 +650,18 @@ public class InferenceSlotScalingTest
         var source = new System.Text.StringBuilder("func identity<T>(value: T) -> T => value@move\nfunc take(value: i64) -> i32 => 0\n" +
             "func see(target: ref/i32, by: i32) -> i32 => by\nlet c = true\nlet x: i64 = 2\nlet a: i32 = 1\nlet b: i32 = 2\n" +
             (workload is "slots" or "wholes" ? "func pick2<T>(x: T, y: T) -> T => x@move\n" : string.Empty) +
+            (workload == "expected" ? "func some<T>(value: T) -> Option<T> => .Some(value@move)\n" : string.Empty) +
             (workload == "wholes" ? "let t = (a@ref, 1)\n" : string.Empty));
         for (var i = 0; i < calls; i++)
         {
-            source.Append($"let r{i} = ").Append(workload switch
+            source.Append($"let r{i}{(workload == "expected" ? ": Option<ref/i32>" : string.Empty)} = ").Append(workload switch
             {
                 "calls" => $"identity({i})",
                 "waiting" => $"take(identity({i}))",
                 "joins" => $"identity(if c => x else => {i})",
                 "references" => $"see(if c => a@ref else => b@ref, {i})",
                 "slots" => "pick2(a@ref, b@ref)",
+                "expected" => "some(a@ref)",
                 "wholes" => $"pick2(t, (b@ref, {i}))",
                 _ => $"identity(if c => (x, {i}) else => ({i}, x))",
             }).Append('\n');

@@ -10,9 +10,9 @@ namespace Kimi.Compiler;
 
 // The open regions of a solve's node and a call's evidence variables (SPEC 10.8, 15.3.6; PLAN G2342).
 // - Responsibility: one open region per (node, key) (openOrigins: the own regions of a call and of a fit, its slot regions and slot variables, a value
-//   call's result region, an annotated outer region, a waited part's regions); a call's evidence variables, one per evidence occurrence and per-call Origin, the
-//   call's first slot variables (EvidenceVariable, EvidenceOf, EvidenceVariablesOf: the Work family NodeColumns.EvidenceVariables over the
-//   pooled lists), and the instantiation of a known call signature with them (OpenKnownOrigins, with inferPairs and ownQuantifiers).
+//   call's result region, an annotated outer region, a waited part's regions); the number of a call's slot variables, one in every solve
+//   (SlotVariable, StandsFor, SlotVariablesOf: the Work family NodeColumns.SlotVariables over the pooled lists), its evidence variables among them, one per
+//   evidence occurrence and per-call Origin (EvidenceVariable, EvidenceOf), and the instantiation of a known call signature with them (OpenKnownOrigins, with inferPairs and ownQuantifiers).
 // - Invariants: an evidence variable stands for no slot and only bounds it; a call's lists are reset at each run and released at the freeze.
 // - Prohibitions: no record; no node-keyed table of its own.
 
@@ -72,14 +72,14 @@ public sealed partial class Binding
     // reference's per-call rule reads them (PerCallReferenceSlot; DIAGNOSTICS "Inference boundaries and function references").
     private readonly List<(Koto Actual, Koto Pattern)> inferPairs = new();
 
-    // PLAN G2342 (SPEC 10.8, 15.3.6): the run's evidence variables (EvidenceVariable), a call's in index order in the list its
-    // NodeColumns.EvidenceVariables row names, each with its evidence occurrence (the callee's Function Type a nested input's pair met, or
-    // the argument whose known signature quantifies the Origin) and the Origin's key there; the count opens them in the call's solve
-    // (SlotSolution.OpenSlotVariables) and an entry names the occurrence a variable stands for (EvidenceOf). The lists are pooled:
+    // PLAN G2342 (SPEC 10.8, 15.3.6): the run's slot variables (SlotVariable), a call's in index order in the list its
+    // NodeColumns.SlotVariables row names, each with what it stands for (StandsFor): its evidence occurrence (the callee's Function Type a nested
+    // input's pair met, or the argument whose known signature quantifies the Origin) and the Origin's key there, or, without an occurrence, a Type
+    // slot of the call and the place in it. The lists are pooled:
     // BeginRun gives them back with the run's work counters (the stamped rows go stale with it), so a later run mints the same indices in
     // the same walk and a warm run allocates none.
-    private readonly List<List<(Koto Occurrence, int Key)>> evidenceLists = new();
-    private int evidenceListCount;
+    private readonly List<List<(Koto? Occurrence, int Key, int Place)>> slotVariableLists = new();
+    private int slotVariableListCount;
 
     // An Origin that a known call signature's binder quantifies, or that a nested Function Type's own syntax binds per call.
     private static bool QuantifiedBy(BoundOrigin origin, Koto binder)
@@ -110,6 +110,9 @@ public sealed partial class Binding
     private static bool IsDeclaringSlot(BoundOrigin origin) => IsCallRegion(origin) && origin.Slot is <= DeclaringSlotKey and > PartRegionKey;
 
     private static int SlotVariableIndex(BoundOrigin origin) => SlotVariableKey - origin.Slot;
+
+    // Whether `region`, one of a call's, is its region for some position of the Type slot `slot` (SlotRegion).
+    private static bool IsSlotRegion(BoundOrigin region, int slot) => (SlotRegionKey - region.Slot) >> 14 == (slot & 0x3FFF);
 
     // SPEC 14.9.2 step 2, 15.6.1 (PLAN G2947): whether an Origin is a waited part's region at an invariant position (PartRegion): the place's own
     // variable, which the part's fit equates with the Origin of the place's Type there (CallCandidate).
@@ -461,7 +464,8 @@ public sealed partial class Binding
         }
     }
 
-    // `type`, a Type of what a call opened for its receiver (OpenOccurrence), with the receiver's Origin at each region of `kept`, linear in its distinct parts (partForms).
+    // `type` with the Origin that `kept` has for each of its own, linear in its distinct parts (partForms): a Type of what a call opened for its receiver
+    // (OpenOccurrence), with the receiver's Origin at each region; a refused stored part's (HiddenOrigins).
     private BoundType KeepOccurrence(BoundType type, Dictionary<BoundOrigin, BoundOrigin> kept)
     {
         var query = this.partForms.Begin(this.storageVersion);
@@ -674,7 +678,7 @@ public sealed partial class Binding
             return type;
         }
 
-        var origin = type.Origin is { } outer && OpensAsSlotRegion(outer, polarity, call) ? this.OpenSlotOrigin(outer, this.SlotRegion(call, slot, ordinal++), opened) : type.Origin;
+        var origin = type.Origin is { } outer ? this.OpenSlotOrigin(outer, polarity, call, slot, ref ordinal, opened) : null;
         var parts = this.PartsOf(type);
         var components = this.RentTypes(parts.Types.Count);
         var origins = this.originScratch.Rent(parts.Origins.Count);
@@ -683,9 +687,7 @@ public sealed partial class Binding
             var changed = !ReferenceEquals(origin, type.Origin);
             for (var i = 0; i < parts.Origins.Count; i++)
             {
-                var own = OriginArgumentPolarity(type, i, polarity, this);
-                origins[i] = own == 1 && OpensAsSlotRegion(parts.Origins[i], own, call)
-                    ? this.OpenSlotOrigin(parts.Origins[i], this.SlotRegion(call, slot, ordinal++), opened) : parts.Origins[i];
+                origins[i] = this.OpenSlotOrigin(parts.Origins[i], OriginArgumentPolarity(type, i, polarity, this), call, slot, ref ordinal, opened);
                 changed |= !ReferenceEquals(origins[i], parts.Origins[i]);
             }
 
@@ -704,11 +706,31 @@ public sealed partial class Binding
         }
     }
 
-    // An opened slot Origin: the evidence's bound, kept in the candidate's openings, met with its region.
-    private BoundOrigin OpenSlotOrigin(BoundOrigin bound, BoundOrigin region, OriginInference opened) => this.Meet(opened.Open(region, bound), region);
+    // An Origin of a waited slot at a position of `polarity`: where it opens, the evidence's bound, a slot variable's the variable, kept in the candidate's
+    // openings and met with its region, or the region alone where nothing bounds the variable from above; what a variable that takes no more upper bounds keeps
+    // (OriginInference.KeptInSlot); else the Origin as it is. RestoreSlotValues writes the value of each variable that stands.
+    private BoundOrigin OpenSlotOrigin(BoundOrigin origin, int polarity, Koto call, int slot, ref int ordinal, OriginInference opened)
+    {
+        var place = ordinal++; // Of every place of the walk, opened or not: a later solve has more bounds, so it may open a place that the first one left.
+        var (variable, bounded) = (opened.SolvesSlotVariable(origin), true);
+        if (polarity != 1 || !(variable || OpensAsSlotRegion(origin, polarity, call)))
+        {
+            return origin;
+        }
 
-    // G1128: the call's `index`-th slot variable (IsSlotVariable).
-    private BoundOrigin SlotVariable(Koto call, int index) => this.OpenOrigin(call, SlotVariableKey - index);
+        if (variable && opened.KeptInSlot(origin, out bounded) is { } kept)
+        {
+            return kept;
+        }
+
+        if (!bounded && this.StandsFor(origin) is { Occurrence: not null })
+        {
+            return origin; // An argument's own per-call Origin (EvidenceVariable) is a region already, shown at the argument.
+        }
+
+        var region = this.SlotRegion(call, slot, place);
+        return bounded ? this.Meet(opened.Open(region, origin), region) : region;
+    }
 
     private BoundOrigin OpenOrigin(Koto source, int key, bool localInput = false)
     {
@@ -848,34 +870,35 @@ public sealed partial class Binding
     // known call signature quantifies the Origin (key: an Input slot, or -1 - a Parameter slot). Every binding and fit bounds it at its
     // polarity (CollectOriginInference), no other binding rewrites it, and the call's solve values it once for all its slots; without a
     // candidate it stays the call's region (SlotValue).
-    private BoundOrigin EvidenceVariable(Koto call, Koto occurrence, int key)
+    private BoundOrigin EvidenceVariable(Koto call, Koto occurrence, int key) => this.SlotVariable(call, occurrence, key, 0);
+
+    // G1128: the call's slot variable (IsSlotVariable) for place `place` of its Type slot `key` (SkeletonOrigin), or for a per-call Origin of an evidence
+    // occurrence (EvidenceVariable): the same one in every solve of the call, and one of its own. One without a value outlives its solve as the call's region
+    // (SlotValue), in the Types of the parts bound there, and a later solve, which has more bindings, reads it again.
+    private BoundOrigin SlotVariable(Koto call, Koto? occurrence, int key, int place)
     {
-        ref var row = ref HirTables.Of(call).Families.EvidenceVariables.Ref(call.SyntaxId, this);
+        ref var row = ref HirTables.Of(call).Families.SlotVariables.Ref(call.SyntaxId, this);
         if (row == 0)
         {
-            if (this.evidenceListCount == this.evidenceLists.Count)
+            if (this.slotVariableListCount == this.slotVariableLists.Count)
             {
-                this.evidenceLists.Add(new());
+                this.slotVariableLists.Add(new());
             }
 
-            this.evidenceLists[this.evidenceListCount].Clear();
-            row = ++this.evidenceListCount;
+            this.slotVariableLists[this.slotVariableListCount].Clear();
+            row = ++this.slotVariableListCount;
         }
 
-        var minted = this.evidenceLists[row - 1];
-        var index = 0;
-        while (index < minted.Count && !(ReferenceEquals(minted[index].Occurrence, occurrence) && minted[index].Key == key))
+        var minted = this.slotVariableLists[row - 1];
+        var index = minted.IndexOf((occurrence, key, place));
+        if (index < 0)
         {
-            index++;
-        }
-
-        if (index == minted.Count)
-        {
-            minted.Add((occurrence, key));
+            index = minted.Count;
+            minted.Add((occurrence, key, place));
             this.slotVariables++;
         }
 
-        return this.SlotVariable(call, index);
+        return this.OpenOrigin(call, SlotVariableKey - index);
     }
 
     // SPEC 10.8, 4.3.1 Places, 15.3.6 (PLAN G1421): the variable of the call's solve `solve` at the contravariant position `site` of a place of its evidence,
@@ -900,20 +923,24 @@ public sealed partial class Binding
     // The evidence occurrence and key an evidence variable stands for (EvidenceVariable); null for any other Origin, a place's variable (PlaceEvidence) too,
     // which stands for no signature's Origin.
     private (Koto Occurrence, int Key)? EvidenceOf(BoundOrigin origin)
-        => IsSlotVariable(origin) && origin.Binder is { } call && this.EvidenceVariablesOf(call) is { } minted && SlotVariableIndex(origin) < minted.Count &&
-            minted[SlotVariableIndex(origin)] is { Key: >= PlaceEvidenceKey + MaxPartRegions } found ? found : null;
+        => this.StandsFor(origin) is { Occurrence: { } occurrence, Key: >= PlaceEvidenceKey + MaxPartRegions and var key } ? (occurrence, key) : null;
+
+    // What a slot variable stands for (SlotVariable): an evidence occurrence and its key, or, without one, a Type slot and its place; null for any other Origin.
+    private (Koto? Occurrence, int Key, int Place)? StandsFor(BoundOrigin origin)
+        => IsSlotVariable(origin) && origin.Binder is { } call && this.SlotVariablesOf(call) is { } minted && SlotVariableIndex(origin) < minted.Count
+            ? minted[SlotVariableIndex(origin)] : null;
 
     // SPEC 23.1 (PLAN G239, G2342): the node an unnamed stand-in occurs at, for an Origin fact recorded where its check fails: an evidence
     // variable's occurrence (EvidenceOf), else the stand-in's Binder (a call's region at its call); null for any other Origin.
     private Koto? StandInNode(BoundOrigin origin)
         => origin is { Kind: OriginKind.Inference, IsOpenStandIn: true, Binder: { } binder } ? this.EvidenceOf(origin)?.Occurrence ?? binder : null;
 
-    // The count of a call's evidence variables (EvidenceVariable), its first slot variables.
-    private int EvidenceVariableCount(Koto call) => this.EvidenceVariablesOf(call)?.Count ?? 0;
+    // The count of a call's slot variables up to its last evidence variable (EvidenceVariable), which its solve counts before those of its slots.
+    private int EvidenceVariableCount(Koto call) => 1 + (this.SlotVariablesOf(call)?.FindLastIndex(static x => x.Occurrence is not null) ?? -1);
 
-    // A call's list of evidence variables in this run (evidenceLists); null where it minted none.
-    private List<(Koto Occurrence, int Key)>? EvidenceVariablesOf(Koto call)
-        => call.SyntaxOwner is { } table && HirTables.In(table).Families.EvidenceVariables.Get(call.SyntaxId, this) is > 0 and var row ? this.evidenceLists[row - 1] : null;
+    // A call's list of slot variables in this run (slotVariableLists); null where it minted none.
+    private List<(Koto? Occurrence, int Key, int Place)>? SlotVariablesOf(Koto call)
+        => call.SyntaxOwner is { } table && HirTables.In(table).Families.SlotVariables.Get(call.SyntaxId, this) is > 0 and var row ? this.slotVariableLists[row - 1] : null;
 
     // Whether `type` names one of the slot variables `inference` values (an evidence variable among them).
     private bool NamesSlotVariable(BoundType type, OriginInference inference)

@@ -6,27 +6,27 @@ namespace Kimi.Compiler;
 
 // Slot variables (SPEC 10.8 as revised, 15.3.5, 15.3.6; G1128): a slot's Origins as variables of the call's one Origin solve.
 // - Responsibility: the skeleton of an open slot's bindings (SlotSkeleton, SkeletonOf): the structure they agree in, with each Origin
-//   position a slot variable of the call (NewSlotVariable; the key family SlotVariable, Binding.OpenOrigins.cs), one per distinct
+//   position a slot variable of the call (SkeletonOrigin; the key family SlotVariable, Binding.OpenOrigins.cs), one per distinct
 //   (bindings' sub-Type tuple, polarity) query; whether a position is one, decided over every binding (BecomesSlotVariable); after the
 //   solve, a skeleton with its variables' values (SubstituteSlotVariables, SlotValuesOf, SlotValue) and the inference with the values
 //   in place of its variables (SettleSlotVariables); the per-query tables of the skeleton walk, of the substitution and of the
 //   bindings' collection (slotCollectMemo, which CollectOriginInference reads), and the work counters the scaling tests read.
-// - Inputs: a slot's bindings (SlotBinding, newest first, each at its composed polarity), the call and its OriginInference; after the
+// - Inputs: a slot's bindings or its Type without one (SlotBinding, newest first, each at its composed polarity), the call and its OriginInference; after the
 //   solve, its slot values, one per variable index.
 // - Outputs: the skeleton the slot's frame keeps during the solve; the skeleton substituted with the values; the settled inference.
 // - Invariants: a variable's bounds are a function of its key (design R1.3 (b)'s theorem), so positions with one key share one
-//   variable exactly; a variable never leaves its call's solve: after SettleSlotVariables no bound, premise or variable of the
-//   inference names one and SlotVariableCount is 0. Each table is cleared when its walk ends (pooled, BU-55).
+//   variable exactly, that of the first one's place, the same in each solve of the call; a variable never leaves its call's solve: after SettleSlotVariables
+//   no bound, premise or variable of the inference names one and SlotVariableCount is 0; one without a value goes on as a region. Each table is cleared when its walk ends (pooled, BU-55).
 // - Prohibitions: no Origin relation is judged here, and no binding's order chooses a variable or a value any check reads;
 //   opening a slot's variables and reading their values is the slot step's (SlotSolution.OpenSlotVariables, RestoreSlotValues),
 //   solving them the call's one solve's (OriginInference).
 public sealed partial class Binding
 {
     // G1128 (B2; BU-55): the per-query tables of a slot's skeleton walk (SkeletonOf: the bindings' sub-Type tuples and the skeleton per
-    // tuple and polarity), of a skeleton's substitution (SlotValuesOf) and of its bindings' collection (slotCollectMemo while
-    // OpenSlotVariables collects), pooled and cleared per walk.
+    // tuple and polarity), of a skeleton's substitution (SlotValuesOf) and of its bindings' and the expected result's collection (slotCollectMemo while
+    // OpenSlotVariables or CollectExpectedResult collects), pooled and cleared per walk.
     private readonly Dictionary<(int Prefix, BoundType Part), int> slotTupleIds = new();
-    private readonly Dictionary<(int Tuple, int Polarity), BoundType> slotSkeletons = new();
+    private readonly Dictionary<(int Tuple, int Polarity), (BoundType Skeleton, int Places)> slotSkeletons = new();
     private readonly HashSet<(BoundType, BoundType, int)> slotCollectTable = new();
     private readonly Dictionary<BoundType, BoundType> slotSubstituted = new(ReferenceEqualityComparer.Instance);
     private HashSet<(BoundType, BoundType, int)>? slotCollectMemo;
@@ -37,7 +37,7 @@ public sealed partial class Binding
     /// CollectOriginInference query under the slot collection's table and a SlotValuesOf node; read by the scaling tests (Q20).</summary>
     internal int SlotWalkWork => this.slotWalks;
 
-    /// <summary>Gets the slot variables the latest pass's calls took (NewSlotVariable); read by the scaling tests.</summary>
+    /// <summary>Gets the slot variables of the latest pass's calls (SlotVariable), each once for all solves of its call; read by the scaling tests.</summary>
     internal int SlotVariableWork => this.slotVariables;
 
     // Whether a skeleton's Origin position, the Types' own Origin (`index` -1) or Origin argument `index`, is a slot variable (SPEC 10.8
@@ -53,7 +53,7 @@ public sealed partial class Binding
         {
             if ((index < 0 ? part.Origin : this.PartsOf(part) is var row && index < row.Origins.Count ? row.Origins[index] : null) is { } origin &&
                 ((OpensAsSlotRegion(origin, polarity, call) && origin is not { Kind: OriginKind.Input, Binder: FunctionTypeKoto }) ||
-                (IsSlotVariable(origin) && ReferenceEquals(origin.Binder, call) && SlotVariableIndex(origin) < this.EvidenceVariableCount(call))))
+                (ReferenceEquals(origin.Binder, call) && this.StandsFor(origin) is { Occurrence: not null })))
             {
                 return true;
             }
@@ -62,13 +62,13 @@ public sealed partial class Binding
         return false;
     }
 
-    // G1128 (SPEC 10.8 as revised, 15.3.6): the skeleton of a slot's bindings: the structure they agree in, with each Origin
-    // position a slot variable of the call, one per distinct (bindings' sub-Types, polarity) query (B2), so a DAG-shaped binding gives
+    // G1128 (SPEC 10.8 as revised, 15.3.6): the skeleton of a slot's bindings, or of `held`, the Type that the expected result alone gave it: the structure
+    // they agree in, with each Origin position a slot variable of the call, one per distinct (bindings' sub-Types, polarity) query (B2), so a DAG-shaped binding gives
     // one variable per distinct part. `covariant`: every binding of the slot is (SlotFrame.BindsCovariantly), so a position's polarity in the
     // Type is the polarity of each bound there.
-    private BoundType SlotSkeleton(SlotBinding head, bool covariant, Koto call, OriginInference inference)
+    private BoundType? SlotSkeleton(BoundType held, SlotBinding? head, bool covariant, Koto call, OriginInference inference, int slot)
     {
-        var count = 0;
+        var count = head is null ? 1 : 0;
         for (var node = head; node is not null; node = node.Next)
         {
             count++;
@@ -78,12 +78,15 @@ public sealed partial class Binding
         try
         {
             var k = 0;
+            parts[0] = held; // Until a binding takes its place.
             for (var node = head; node is not null; node = node.Next)
             {
                 parts[k++] = node.Type;
             }
 
-            return this.SkeletonOf(parts.AsSpan(0, count), 1, covariant, call, inference);
+            var at = (Slot: slot, Place: 0, Opens: false);
+            var skeleton = this.SkeletonOf(parts.AsSpan(0, count), 1, covariant, call, inference, ref at);
+            return at.Opens ? skeleton : null;
         }
         finally
         {
@@ -93,7 +96,7 @@ public sealed partial class Binding
         }
     }
 
-    private BoundType SkeletonOf(Span<BoundType> parts, int polarity, bool covariant, Koto call, OriginInference inference)
+    private BoundType SkeletonOf(Span<BoundType> parts, int polarity, bool covariant, Koto call, OriginInference inference, ref (int Slot, int Place, bool Opens) at)
     {
         // The bindings agree in structure; a pair layer's Origin may be written in one and the original's implicit `o` in another (SPEC
         // 8.1.2), so a node carries Origins when any binding's does, and its Origin position is then written with its variable.
@@ -122,12 +125,14 @@ public sealed partial class Binding
 
         if (this.slotSkeletons.TryGetValue((tuple, polarity), out var known))
         {
-            return known;
+            at.Place += known.Places;
+            return known.Skeleton;
         }
 
         this.slotWalks++;
 
-        var origin = this.BecomesSlotVariable(parts, -1, covariant ? polarity : 0, call) ? this.NewSlotVariable(call, inference) : type.Origin;
+        var first = at.Place;
+        var origin = this.SkeletonOrigin(parts, -1, covariant ? polarity : 0, call, inference, ref at) ?? type.Origin;
         var typeParts = this.PartsOf(type);
         var origins = this.originScratch.Rent(typeParts.Origins.Count);
         var components = this.RentTypes(typeParts.Types.Count);
@@ -137,7 +142,7 @@ public sealed partial class Binding
             var changed = !ReferenceEquals(origin, type.Origin);
             for (var i = 0; i < typeParts.Origins.Count; i++)
             {
-                origins[i] = this.BecomesSlotVariable(parts, i, covariant ? OriginArgumentPolarity(type, i, polarity, this) : 0, call) ? this.NewSlotVariable(call, inference) : typeParts.Origins[i];
+                origins[i] = this.SkeletonOrigin(parts, i, covariant ? OriginArgumentPolarity(type, i, polarity, this) : 0, call, inference, ref at) ?? typeParts.Origins[i];
                 changed |= !ReferenceEquals(origins[i], typeParts.Origins[i]);
             }
 
@@ -148,12 +153,12 @@ public sealed partial class Binding
                     below[j] = this.PartsOf(parts[j]) is var row && i < row.Types.Count ? row.Types[i] : typeParts.Types[i];
                 }
 
-                components[i] = this.SkeletonOf(below.AsSpan(0, parts.Length), this.ComponentPolarity(type, i, polarity, default), covariant, call, inference);
+                components[i] = this.SkeletonOf(below.AsSpan(0, parts.Length), this.ComponentPolarity(type, i, polarity, default), covariant, call, inference, ref at);
                 changed |= !ReferenceEquals(components[i], typeParts.Types[i]);
             }
 
             var skeleton = changed ? this.RebuildParts(type, this.types.Rebuild(type, components.AsSpan(0, type.Components.Count), origin, origins.AsSpan(0, type.OriginArguments.Count)), components.AsSpan(0, typeParts.Types.Count), origins.AsSpan(0, typeParts.Origins.Count)) : type;
-            this.slotSkeletons[(tuple, polarity)] = skeleton;
+            this.slotSkeletons[(tuple, polarity)] = (skeleton, at.Place - first);
             return skeleton;
         }
         finally
@@ -164,10 +169,20 @@ public sealed partial class Binding
         }
     }
 
-    private BoundOrigin NewSlotVariable(Koto call, OriginInference inference)
+    // The slot variable at an Origin position of a slot's skeleton, or null where it is none (BecomesSlotVariable): the call's one for that place of the slot
+    // (SlotVariable). Each place counts, a variable or not, and a part met again as many as it had: a later solve has more bindings, so more variables.
+    private BoundOrigin? SkeletonOrigin(ReadOnlySpan<BoundType> parts, int index, int polarity, Koto call, OriginInference inference, ref (int Slot, int Place, bool Opens) at)
     {
-        this.slotVariables++;
-        return this.SlotVariable(call, inference.SlotVariableCount++);
+        var place = at.Place++;
+        if (!this.BecomesSlotVariable(parts, index, polarity, call))
+        {
+            return null;
+        }
+
+        at.Opens = true;
+        var variable = this.SlotVariable(call, null, at.Slot, place);
+        inference.SlotVariableCount = Math.Max(inference.SlotVariableCount, SlotVariableIndex(variable) + 1);
+        return variable;
     }
 
     // The skeleton with each of the call's slot variables replaced by its value; one without a value stays the call's region (15.3.6).
@@ -228,7 +243,8 @@ public sealed partial class Binding
     }
 
     // An Origin with each of the solve's slot variables in it replaced by its value, itself or an operand of a meet; one without a value
-    // stays the call's region (15.3.6).
+    // stays the call's region (15.3.6). A region that opened beside a variable (OpenSlotOrigin) whose value is such a one is that one, which takes the
+    // bounds of the part that waits too; its opening stays, within that one, for a value of the callee's own Origins that names it.
     private BoundOrigin SlotValue(BoundOrigin origin, OriginInference inference, ReadOnlySpan<BoundOrigin> slotValues)
     {
         if (inference.SolvesSlotVariable(origin))
@@ -238,7 +254,8 @@ public sealed partial class Binding
 
         if (origin.Kind != OriginKind.Intersection)
         {
-            return origin;
+            return inference.Kept(origin) is >= 0 and var kept && inference.Opened[kept].Entry.Origin is var bound && inference.SolvesSlotVariable(bound) &&
+                this.SlotValue(bound, inference, slotValues) is var value && inference.SolvesSlotVariable(value) ? value : origin;
         }
 
         var image = new SlotValueImage(this, inference, slotValues);
@@ -253,7 +270,7 @@ public sealed partial class Binding
     }
 
     // G1128 R1.3 (e) 3: after the call's solve its slot variables leave the inference with their values: each end of a bound or a
-    // premise and each partner that names one names its value (SlotValue), and they leave the solve's variables, so what reads the inference after the
+    // premise, each partner and each E of an opened slot that names one names its value (SlotValue), and they leave the solve's variables, so what reads the inference after the
     // solve (the selected call's checks) sees none. A bound's flags stay: a value resolves to itself.
     private void SettleSlotVariables(OriginInference inference, ReadOnlySpan<BoundOrigin> slotValues)
     {
@@ -273,6 +290,12 @@ public sealed partial class Binding
         for (var i = 0; i < inference.Partners.Count; i++)
         {
             inference.Partners[i] = inference.Partners[i] with { Partner = this.SlotValue(inference.Partners[i].Partner, inference, slotValues) };
+        }
+
+        for (var i = 0; i < inference.Opened.Count; i++)
+        {
+            var opened = inference.Opened[i];
+            inference.Opened[i] = opened with { Entry = opened.Entry with { Origin = this.SlotValue(opened.Entry.Origin, inference, slotValues) } };
         }
 
         var kept = 0;
