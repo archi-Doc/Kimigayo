@@ -852,7 +852,8 @@ public func main() => ()
 - **Right by SPEC:** valid (13.5.5): the parent is `Sub<ref{static}/i32>`, whose parent is `Part<i32>`.
 - **Today:** `AmbiguousBinding_Kd` 12:12. dev d1e8973ab accepts it.
 - **Cause:** a Contract's parents are bound and flattened (`PrepareContracts`) before any clause, so `Part<ref{static}/i32>` stands beside the `Part<i32>` that the scope of the use reads.
-- **Why it is not fixed:** no line says why a parent would be named through a binder that admits owner alone; the parent written without the layer, and one written through a binder that admits more (`p27/par-*`, `parq-*`, `par-op-v`), are accepted. It goes with PLAN G4046.
+- **Why it is not fixed:** no line says why a parent would be named through a binder that admits owner alone; the parent written without the layer, and one written through a binder that admits more (`p27/par-*`, `parq-*`, `par-op-v`), are accepted. The Contract is a limit since R7-M855 (`Unsupported_Kd` at its declaration, with `AmbiguousBinding_Kd` beside it at the use).
+- **A second program** (W-748, was PLAN G4046 (c)): `struct S<t/Y, X>` with `X is Only<t/Y>` (`contract Only<w/Z>`, `w is owner`), `Self is Bag<t{static}/i32>` and `associate Bag<i32>.Item is i64` (`f-repairs/q1482/p38/{sup,whsup}-r`): valid (13.5.5), refused with `InvalidAssociatedType_Kd`. The clause that names the conformance is read before the premise that `X is Only<t/Y>` supplies. No harm; nobody writes the layer there.
 
 ## UC39 Two Origins that are one only because two Types say so together
 
@@ -2449,3 +2450,32 @@ A layer is a borrow or a `Slice` with a written Origin; the nested signature is 
 - **Right by SPEC:** valid.
 - **Today:** accepted, slowly.
 - **Why it is not fixed:** nobody writes such lengths, and each check ends. No harm.
+
+## UC200 An identity over two Origins that stand in some Semantics cases of a pair only
+- **Program** (`artifacts/units/f-repairs/q1720/mir/g5-cas-in-v`; also `cs/{id-both,id-ref}-v`):
+
+```kimi
+struct D<T>
+    public let call: (T) -> i32
+    public init(call: (T) -> i32) => self.call = call@move
+func give<T, U>(x: T, y: U) -> T
+    T is U
+    return y@move
+func f<s/T>(v: s{origin m}/i32, t: s/T) -> i32
+    s is owner or ref
+    let mk = func [] ()
+        var n: Option<D<s{origin u}/i32>> = .None
+        let k: Option<D<s{m}/i32>> = .Some(D.init(func [] (x: s{m}/i32) -> i32 => 1))
+        return give(n@move, k@move)
+    match mk()
+        .Some(let c) => return c.call(v@move)
+        .None => return 0
+public func main()
+    let a: Array<i32> = [343, 7]
+    Console.writeLine("\(f(a[0]@ref, a[1]@ref))")
+```
+
+- **Right by SPEC:** valid (8.2.3, 15.3.6, 8.15.2): in the case `ref` the two Origins are one region of the body, in the case `owner` there is none.
+- **Today:** `UnprovenOriginRelation_Kd` 12:16 and 14:39 (dev 0994abf6df); `cs/id-*-v` `UnprovenConstraint_Kd` 7:12.
+- **Cause:** `PlacesAgree` (Binding.ConformanceConditions.cs) leaves a row for every case, so it leaves none where an end exists in some cases only (`CasedAtCall`).
+- **Why it is not fixed:** no line says why a pair's layer is written twice with two lifetimes and then made one by a clause. Three everyday programs over `s/T` were tried and none meets it (`artifacts/units/f-repairs/g4012/p/{15-stack,15-last,15-shelf}`). It refuses only; no program is accepted wrongly by it.
