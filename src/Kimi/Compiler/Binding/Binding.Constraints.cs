@@ -1005,7 +1005,7 @@ public sealed partial class Binding
             // R7-C3 (C7; J1): the written atom is checked for its operands' contexts only; the judge forms at its own intake, so judging it
             // again would be the normalized judgment twice (two outermost requests per projection-input proof).
             _ => !ReferenceEquals(proposition, normalized) && this.OperandContexts(proposition).Invalid ? ConstraintProof.Error
-                : this.LeftAtUse(normalized, scope) ? ConstraintProof.Proven : this.JudgeConstraintAtom(normalized, scope),
+                : this.JudgeConstraintAtom(normalized, scope),
         };
         if (structural != ConstraintProof.Error && normalized.Kind is ConstraintKind.And or ConstraintKind.Or or ConstraintKind.Not &&
             ClauseSubject(normalized) is { } whole && SemanticsPremise(normalized, whole))

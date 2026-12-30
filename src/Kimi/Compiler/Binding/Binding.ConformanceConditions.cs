@@ -23,7 +23,7 @@ namespace Kimi.Compiler;
 //   each condition that hands a callable to a body behind such a use, whatever holds it (the member, a Container around it, a path, its Type, its
 //   Contract), supplies there what that callable may store by its contract (Supply, AddHandedBy; SPEC 15.6.4, 15.8.2, PLAN G3093, G3188), and a Callable
 //   one leaves its relations over the body's regions as rows of that body, by which its proof holds (CallableRows, LeftToBody; SPEC 15.6.1);
-//   an identity's or a Contract reference's arguments leave theirs, which only check, for the proof of that use (OwePlaces, LeftAtUse; SPEC 8.2.3).
+//   an identity's or a Contract reference's arguments leave theirs, which only check, for the clause lists of that body (OwePlaces, NotOwed; SPEC 8.2.3).
 //   Which declared conformances lead to such a condition is published once a pass, beside the columns (PublishLeading); and what a conformance
 //   relates in a call that knows it: what its scope proves, published or not, between different Origins of its Type (GivenEvidence, PlacedRows; SPEC 15.6.4, the
 //   owner's O-1258 (A)).
@@ -2185,7 +2185,7 @@ public sealed partial class Binding
     }
 
     // SPEC 8.2.3, 15.3.6: what a use in a body owes by an identity or by the arguments of a Contract reference, of a conjunction each such operand: where it holds, each relation over a region of the
-    // body that it needs is a row of the body that only checks (BindingObligation.OnlyChecks), which A5 judges, and its proof at that use reads it so (owedRows). No way of an `or` or of a path owes one.
+    // body that it needs is a row of the body that only checks (BindingObligation.OnlyChecks), which A5 judges, and which proves that condition in the body (owedRows). No way of an `or` or of a path owes one.
     private void OwePlaces(BoundConstraint constraint, in EvidenceUse at)
     {
         if (constraint is { Kind: ConstraintKind.And, Left: { } left, Right: { } right })
@@ -2209,9 +2209,9 @@ public sealed partial class Binding
             this.owedKeys.Add(new(this.Stamped(this.comparisonRows[i])));
         }
 
-        if (this.owedKeys.Count > first)
+        if (this.owedKeys.Count > first && !this.LeftInBody(constraint, this.formingBody))
         {
-            this.owedRows[(this.formingBody, SourceRef.Written(this.VerdictUse(at.Use)), constraint)] = (first, this.owedKeys.Count - first);
+            this.owedRows[(this.formingBody, constraint)] = (first, this.owedKeys.Count - first);
         }
 
         this.DropComparisonRows(start);
@@ -2262,11 +2262,23 @@ public sealed partial class Binding
         }
     }
 
-    // Whether the identity or the Contract reference `constraint`, as its proof in `scope` normalizes it, holds at the running use by the rows that this use left in that body (OwePlaces), each of which
-    // still stands, so that A5 judges it: they prove its Constraint and no other's (SPEC 8.2.3). One may be dropped later, so no answer that rests on them is kept (ReadBodyBinding).
-    private bool LeftAtUse(BoundConstraint constraint, BindingScope scope)
+    // SPEC 8.2.3: what the rows of `body` do not prove of `clause`, asked whole in `scope`, of a conjunction each such operand; null where they prove all. They prove their Constraint and no other's.
+    private BoundConstraint? NotOwed(BoundConstraint clause, BindingScope scope, in ExecutableBody body)
     {
-        if (this.owedRows.Count == 0 || this.runningSite.Node is not { } use || !this.owedRows.TryGetValue((this.JudgedBody(scope), SourceRef.Written(this.VerdictUse(use)), constraint), out var left))
+        if (body.IsBody && clause is { Kind: ConstraintKind.And, Left: { } left, Right: { } right })
+        {
+            var (one, other) = (this.NotOwed(left, scope, body), this.NotOwed(right, scope, body));
+            return one is null ? other : other is null ? one : this.InternConstraint(new(ConstraintKind.And, left: one, right: other));
+        }
+
+        return body.IsBody && this.LeftInBody(this.NormalizeProofConstraint(clause, scope, out _), body) ? null : clause;
+    }
+
+    // Whether the rows that the identity or the Contract reference `constraint`, as its proof normalizes it, left in `body` (OwePlaces) all stand still, so that A5 judges them. One may be dropped later, so
+    // no answer that rests on them is kept (ReadBodyBinding).
+    private bool LeftInBody(BoundConstraint constraint, in ExecutableBody body)
+    {
+        if (!this.owedRows.TryGetValue((body, constraint), out var left))
         {
             return false;
         }

@@ -37,9 +37,9 @@ public sealed partial class Binding
     // of its body (CallableRows), with the key of that row. Its one reader is the clause's proof, which forms no row (LeftToBody).
     private readonly Dictionary<(ExecutableBody Body, BoundOrigin Longer, BoundOrigin Shorter, RegionCases Cases), ObligationKey> callableRows = new();
 
-    // SPEC 8.2.3, 15.3.6: the relations over a region that an identity or a Contract's arguments of a use left as rows of its body (OwePlaces), by that use and the condition as its proof normalizes it:
-    // a range of the rows' keys. Its one reader is that proof at that use, which forms no row (LeftAtUse).
-    private readonly Dictionary<(ExecutableBody Body, SourceRef Use, BoundConstraint Clause), (int Start, int Count)> owedRows = new();
+    // SPEC 8.2.3, 15.3.6: the relations over a region that an identity or a Contract's arguments of a use left as rows of its body (OwePlaces), by that body and the condition as its proof normalizes it:
+    // a range of the rows' keys. Its one reader is the step of a clause list of that body, which forms no row (JudgeClause, NotOwed).
+    private readonly Dictionary<(ExecutableBody Body, BoundConstraint Clause), (int Start, int Count)> owedRows = new();
     private readonly List<ObligationKey> owedKeys = new();
 
     // The places of the two Types that PlacesAgree compares, reused.
