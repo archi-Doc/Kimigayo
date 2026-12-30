@@ -494,7 +494,7 @@ public sealed partial class Binding
     // shorter than the receiver's Origin, and such a call is refused though the function that writes the receiver's Type out is accepted (PLAN G3250).
     private bool NamesOccurrence(FunctionKoto callee, DeclarationContainerKoto container, int receiver)
     {
-        if (this.originDeclarations.TryGetValue(callee, out var stated) && stated.Relations.Length != 0)
+        if (this.originDeclarations.TryGetValue(OriginBinder(callee), out var stated) && stated.Relations.Length != 0)
         {
             return true;
         }
@@ -502,7 +502,7 @@ public sealed partial class Binding
         var slots = this.AllSlots(HirTables.Symbol(container)!.Schema?.GenericSlots.Count ?? 0);
         for (var i = 0; i < callee.Parameters.Count; i++)
         {
-            if (i != receiver && Names(new FnSig(callee).Input(i)))
+            if (i != receiver && Names(this.ParameterSymbol(callee, i).Type))
             {
                 return true;
             }

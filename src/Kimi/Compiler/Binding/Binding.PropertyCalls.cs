@@ -252,6 +252,25 @@ public sealed partial class Binding
             return false;
         }
 
+        // SPEC 13.7.1, 13.7.2 step 4: an update's set takes the result the update computed, which has no node: the operation at the
+        // call's Prepared position (0), Source null, which the expansion gives (MirBuilder.Expansions); a write's input is its source operand.
+        var evaluated = accessor.Kind == PropertyAccessorKind.Set && IsWriteTarget(node, out var write) && !write;
+        if (!this.propertyCalls.TryGetValue((node, accessor.Kind), out var call) ||
+            call.ArgumentNodes.Count != (input is null ? 0 : 1) + (receiver is null ? 0 : 1) ||
+            (input is not null && !ReferenceEquals(call.ArgumentNodes[0], input)) ||
+            (receiver is not null && !ReferenceEquals(call.ArgumentNodes[^1], receiver)))
+        {
+            var method = new IdentifierNameKoto(node, accessor.Property.Symbol.Name + "." + accessor.Kind);
+            Koto[] arguments = input is null ? receiver is null ? [] : [receiver] : receiver is null ? [input] : [input, receiver];
+            call = new(node, method, arguments);
+            HirTables.WriteCallStorage(call, new() { Prepared = evaluated ? 0 : -1 });
+            this.propertyCalls[(node, accessor.Kind)] = call;
+        }
+
+        var function = this.AccessorFunction(accessor);
+        HirTables.WriteSymbol(call.Method!, HirTables.Symbol(function)); // The accessor call's own name (above).
+        this.CompleteUntyped(call.Method!);
+
         BoundArgumentOperation receiverOperation = default;
         if (accessor.Receiver is { } declaredReceiver && Signature(declaredReceiver) is { } required)
         {
@@ -299,24 +318,6 @@ public sealed partial class Binding
             receiverOperation = new(receiver, actual, adapted, kind, quality, selection.Path, 0, proof);
         }
 
-        // SPEC 13.7.1, 13.7.2 step 4: an update's set takes the result the update computed, which has no node: the operation at the
-        // call's Prepared position (0), Source null, which the expansion gives (MirBuilder.Expansions); a write's input is its source operand.
-        var evaluated = accessor.Kind == PropertyAccessorKind.Set && IsWriteTarget(node, out var write) && !write;
-        if (!this.propertyCalls.TryGetValue((node, accessor.Kind), out var call) ||
-            call.ArgumentNodes.Count != (input is null ? 0 : 1) + (receiver is null ? 0 : 1) ||
-            (input is not null && !ReferenceEquals(call.ArgumentNodes[0], input)) ||
-            (receiver is not null && !ReferenceEquals(call.ArgumentNodes[^1], receiver)))
-        {
-            var method = new IdentifierNameKoto(node, accessor.Property.Symbol.Name + "." + accessor.Kind);
-            Koto[] arguments = input is null ? receiver is null ? [] : [receiver] : receiver is null ? [input] : [input, receiver];
-            call = new(node, method, arguments);
-            HirTables.WriteCallStorage(call, new() { Prepared = evaluated ? 0 : -1 });
-            this.propertyCalls[(node, accessor.Kind)] = call;
-        }
-
-        var function = this.AccessorFunction(accessor);
-        HirTables.WriteSymbol(call.Method!, HirTables.Symbol(function)); // The accessor call's own name (above).
-        this.CompleteUntyped(call.Method!);
         var length = call.ArgumentNodes.Count + (evaluated ? 1 : 0); // The written operands and an update's prepared value (no node).
         var operations = this.argumentOperationScratch.Rent(length + 1);
         operations[length] = default; // Common call judgment's separate receiver slot.
