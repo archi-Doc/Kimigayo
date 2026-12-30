@@ -69,7 +69,7 @@ public sealed partial class FunctionCodegenTest
 
     [Fact]
     public void ObjectProgramsRun()
-        => ScalarEmissionTest.EmitFixture("ObjectRows", ObjectRows, "objects\n", 1, "Hello.kimi:25:1: abort KIMI_E_ABORT: end\n");
+        => ScalarEmissionTest.EmitFixture("ObjectRows", ObjectRows, "objects\n", 1, "Hello.kimi:24:1: abort KIMI_E_ABORT: end\n");
 
     [Trait("Purpose", "Allocation")]
     [Fact]
