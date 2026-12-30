@@ -8,11 +8,15 @@ namespace XunitTest;
 
 public class NormalizedConstraintProofBindingTest
 {
+    internal const string SlotSubjects = "contract K\n    associate A\nstruct Slot {origin a}\n    Self is K\n    associate K.A is ref{a}/i32\nstruct SlotIn {origin a}\n    Self is K\n    associate K.A is (ref{a}/i32) -> i32\nstruct Drop2<C, D>\n    public init() => ()\n    Self is K\n    associate K.A is C\nfunc is1<X>(v: ref/X)\n    X is (ref/i32) -> i32\n    ()\nfunc isStatic<X>(v: ref/X)\n    X is ((ref{static}/i32) -> i32) -> i32\n    ()\nfunc isNotStatic<X>(v: ref/X)\n    X is not ((ref{static}/i32) -> i32) -> i32\n    ()\n";
+
     private const string Head = "public contract Origin\n    associate Item\npublic struct Source\n    Self is Origin\n    associate Origin.Item is i32\n";
 
     private const string Takes = "group G\n    func take<T>()\n        T is Copy\n        ()\n";
 
     private const string CopyTrees = "contract Tree[9]\n    associate Child is Tree\ncontract CopyTree[9]: Tree, Copy\n    Self.(Tree).Child is CopyTree\n";
+
+    private const string MeetSubjects = "contract K\n    associate A\nstruct Three {origin m, origin a, origin b}\n    public let x: ref{m}/i32\n    public init(x: ref{m}/i32, y: ref{a}/i32, z: ref{b}/i32) => self.x = x\nstruct One {origin a, origin b}\n    Self is K\n    associate K.A is Three{m: a and b, a: a, b: b}\nstruct Turned {origin a, origin b}\n    Self is K\n    associate K.A is Three{m: a and b, a: b, b: a}\n";
 
     private const string Trees = CopyTrees +
         "contract K\n    associate X\n    Self.(K).X is i32\n";
@@ -378,19 +382,35 @@ public class NormalizedConstraintProofBindingTest
             "struct Arr<A>\n    Self is Q when A is i64\n        associate Q.B is i32\nfunc need<F, G>(f: ref/F) -> i32\n    F is not G\n    return 1\n" +
             $"func f<J, K, T>(f: ref/({first})) -> i32\n    J is Q\n    J is Opt<T>\n    K is Q\n    K is Arr<T>\n    return need<{first}, {second}>(f)\n"));
 
-    // SPEC 15.3.4, 15.4.2: `Slot.(K).A` in a nested signature omits an Origin of that signature, so each Type is the one that the callee
-    // refuses, and the call is an error. Binding still completes the slot with an Origin from outside the signature (PLAN G2974, G3422), so a
-    // difference in Origins alone is left unproven until then; the last row, VALID, waits for it too.
+    // SPEC 8.2.3, 15.3.4, 15.4.2: `Slot.(K).A` in a nested signature omits an Origin of that signature, so each Type is the one that the callee
+    // refuses, and the call is an error; the last, over a fixed Origin, is another Type. TEMPORARY, until the owner's O-1107 (A): that of a local is one fixed Origin.
     [Theory]
-    [InlineData("func f(g: ref/((Slot.(K).A) -> i32)) => need<(Slot.(K).A) -> i32>(g)", "1*MissingOriginBinding_Kd")]
-    [InlineData("func f(g: ref/((Slot.(K).A) -> i32)) => need(g)", "1*UnprovenConstraint_Kd")]
-    [InlineData("func f(g: ref/((Slot.(K).A) -> i32, i32)) => need(g.0@ref)", "1*UnprovenConstraint_Kd")]
-    [InlineData("func make(x: ref/i32) -> ((Slot.(K).A) -> i32) => any\nfunc f(x: ref/i32)\n    let g = make(x)\n    need(g@ref)", "1*UnprovenConstraint_Kd")]
-    [InlineData("func f()\n    let g: (Slot.(K).A) -> i32 = any\n    need(g@ref)", "1*UnprovenConstraint_Kd")]
-    [InlineData("func f(g: ref/((ref{static}/i32) -> i32)) => need(g)", "1*UnprovenConstraint_Kd")]
-    public void ADifferenceInOriginsAloneIsLeftUnproven(string use, string records)
+    [InlineData("func f(g: ref/((Slot.(K).A) -> i32)) => need<(Slot.(K).A) -> i32>(g)", "1*NoApplicableOverload_Kd")]
+    [InlineData("func f(g: ref/((Slot.(K).A) -> i32)) => need(g)", "1*NoApplicableOverload_Kd")]
+    [InlineData("func f(g: ref/((Slot.(K).A) -> i32, i32)) => need(g.0@ref)", "1*NoApplicableOverload_Kd")]
+    [InlineData("func make(x: ref/i32) -> ((Slot.(K).A) -> i32) => any\nfunc f(x: ref/i32)\n    let g = make(x)\n    need(g@ref)", "1*NoApplicableOverload_Kd")]
+    [InlineData("func f()\n    let g: (Slot.(K).A) -> i32 = any\n    need(g@ref)", "clean")]
+    [InlineData("func f(g: ref/((ref{static}/i32) -> i32)) => need(g)", "clean")]
+    public void ADifferenceInOriginsIsThatOfWhatASignatureQuantifies(string use, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile("contract K\n    associate A\nstruct Slot {origin a}\n    Self is K\n    associate K.A is ref{a}/i32\n" +
             "func any(x: ref/i32) -> i32 => 0\nfunc need<X>(v: ref/X)\n    X is not (ref/i32) -> i32\n    ()\n" + use + "\n"));
+
+    // SPEC 8.2.3, 15.2.2, 15.3.4: two Function Types are one where the same signature quantifies the Origins at the same places, also through a projection and with
+    // a meet's operands exchanged, never for converting into each other. A projection that may drop its Origin decides nothing until its Type is known (8.3.2).
+    [Theory]
+    [InlineData("each-v", SlotSubjects + "func f(g: ref/((Slot.(K).A) -> i32)) => is1(g)\n", "")]
+    [InlineData("each-i", SlotSubjects + "func f(g: ref/((ref{static}/i32) -> i32)) => is1(g)\n", "NoApplicableOverload_Kd: func f(g: ref/((ref{static}/i32) -> i32)) => is1(g)")]
+    [InlineData("outer-v", SlotSubjects + "func f(g: ref/((SlotIn.(K).A) -> i32)) => isNotStatic(g)\n", "")]
+    [InlineData("outer-i", SlotSubjects + "func f(g: ref/((SlotIn.(K).A) -> i32)) => isStatic(g)\n", "NoApplicableOverload_Kd: func f(g: ref/((SlotIn.(K).A) -> i32)) => isStatic(g)")]
+    [InlineData("outer-static-v", SlotSubjects + "func f(g: ref/((SlotIn{static}.(K).A) -> i32)) => isStatic(g)\n", "")]
+    [InlineData("inner-own-i", SlotSubjects + "func f(g: ref/(((ref/i32) -> i32) -> i32)) => isStatic(g)\n", "NoApplicableOverload_Kd: func f(g: ref/(((ref/i32) -> i32) -> i32)) => isStatic(g)")]
+    [InlineData("premise-i", SlotSubjects + "func f<T>(t: ref/T)\n    T is (SlotIn.(K).A) -> i32\n    isStatic(t)\n", "NoApplicableOverload_Kd: isStatic(t)")]
+    [InlineData("dropped-v", SlotSubjects + "func not2<X>(y: i32)\n    X is not (string) -> i32\n    ()\nfunc f<T>(y: i32)\n    T is (Drop2<i32, ref/i32>.(K).A) -> i32\n    not2<T>(y)\n", "")]
+    [InlineData("dropped-unknown-i", SlotSubjects + "func not2<X>(y: i32)\n    X is not (i32) -> i32\n    ()\nfunc f<T, U>(y: i32)\n    T is (Drop2<U, ref/i32>.(K).A) -> i32\n    not2<T>(y)\n", "UnprovenConstraint_Kd: not2<T>(y)")]
+    [InlineData("meet-v", MeetSubjects + "func turn(f: (One.(K).A) -> i32) -> (Turned.(K).A) -> i32 => f@move\nfunc is2<X>(v: ref/X)\n    X is (Turned.(K).A) -> i32\n    ()\nfunc f(g: ref/((One.(K).A) -> i32)) => is2(g)\n", "")]
+    [InlineData("meet-i", MeetSubjects + "contract Has<T>\n    associate Item\nstruct S\n    Self is Has<(One.(K).A) -> i32>\n    associate Has<(One.(K).A) -> i32>.Item is i32\n    Self is Has<(Turned.(K).A) -> i32>\n    associate Has<(Turned.(K).A) -> i32>.Item is string\n", "DuplicateBinding_Kd: Self is Has<(Turned.(K).A) -> i32>")]
+    public void AFunctionTypeIsWhatItQuantifies(string name, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(name, program + "public func main() => ()\n", records);
 
     // SPEC 23.1.2: `a` and `b` name no T, and two Types whose only inputs are Origins differ whatever these are, so the premises' own error
     // hides no record of the call.

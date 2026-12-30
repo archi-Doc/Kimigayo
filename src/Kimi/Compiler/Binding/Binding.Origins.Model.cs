@@ -791,12 +791,6 @@ internal readonly struct CallableInstance
 
         return false;
     }
-
-    // A per-call Origin of the required signature: the outer Origin of a direct required input, bound by that signature at its slot; an
-    // enclosing comparison's is not this one's.
-    internal bool IsRequiredSlot(BoundOrigin origin)
-        => this.expected is not null && this.expectedBinder is not null && origin is { Kind: OriginKind.Input, Occurrence: null } && ReferenceEquals(origin.Binder, this.expectedBinder) &&
-            (uint)origin.InputIndex < (uint)this.expected.Components[0].Components.Count && ReferenceEquals(this.expected.Components[0].Components[origin.InputIndex].Origin, origin);
 }
 
 // CallQualifier: the Type expression qualifies a called member in an expression (SPEC 15.4.4), whose omitted Origin slots the call

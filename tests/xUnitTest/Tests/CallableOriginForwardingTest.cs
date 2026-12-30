@@ -237,6 +237,47 @@ public partial class CallableOriginForwardingTest
     public void APerCallOriginOfASlotDropsNoCallableCandidate(string id, string program, string records)
         => Assert.Equal((id, records), (id, string.Join(" | ", DiagnosticCorpus.LocatedRecords(program).Select(static x => string.Join(' ', x.Split(' ').Take(2))))));
 
+    private const string HoldStruct = "struct Hold<T, U>\n    public let f: (T) -> U\n    public init(f: (T) -> U) => self.f = f@move\nfunc hold<T, U>(f: (T) -> U) -> Hold<T, U> => Hold<T, U>.init(f@move)\n";
+
+    // SPEC 8.10, 15.3.4, 15.3.7: the signature in `Callable` has the Origins that its inputs omit, as a Function Type has; a function that fixes or ties one of
+    // them does not satisfy it. A result over such an Origin of a held function keeps the argument's Loan (15.6).
+    [Theory]
+    [InlineData("key-v", "struct Named {origin n}\n    public let name: ref{n}/string\n    public init(name: ref{n}/string) => self.name = name\nfunc first<T, F>(data: ref/Array<T>, key: F) -> i32\n    F is Callable<(ref/T) -> i32>\n    return key(data[0]@ref)\nfunc go(list: ref/Array<Named>) -> i32 => first(list, func [] (x: ref/Named) => 4)\n", "")]
+    [InlineData("premise-v", "func inner(x: ref{origin a}/ref{origin b}/i32) -> ref{b}/i32 => x@follow\nfunc peek(x: ref/(ref/i32), get: (ref/(ref/i32)) -> ref/i32) -> i32 => get(x)@follow\nfunc go(r: ref/i32) -> i32 => peek(r@ref, inner)\n", "")]
+    [InlineData("fixed-i", "func run<F>(use: F) -> i32\n    F is Callable<(Option<ref/i32>) -> i32>\n    let one: i32 = 1\n    return use(.Some(one@ref))\nfunc go(p: ref/i32) -> i32\n    let f = func [] (o: Option<ref{p}/i32>) -> i32 => 0\n    return run(f@move)\n", "UnprovenConstraint_Kd: return run(f@move)")]
+    [InlineData("tied-i", "func put(list: uniq/Array<ref{origin k}/i32>, item: ref{k}/i32) => list.append(item)\nfunc addLocal<F>(list: uniq/Array<ref/i32>, add: F)\n    F is Callable<(uniq/Array<ref/i32>, ref/i32) -> ()>\n    let one: i32 = 1\n    add(list, one@ref)\nfunc go(kept: uniq/Array<ref/i32>) => addLocal(kept, put)\n", "UnprovenConstraint_Kd: func go(kept: uniq/Array<ref/i32>) => addLocal(kept, put)")]
+    [InlineData("held-i", HoldStruct + "func go() -> i32\n    let n: i32 = 7\n    let m: i32 = 8\n    var v = n@ref\n    let h = hold(func [] (p: ref/ref/i32) -> ref/ref/i32 => p)\n    let z = h.f(v@ref)\n    v = m@ref\n    return z@follow@follow\n", "ComparisonLoanConflict_Kd: v = m@ref")]
+    [InlineData("held-written-i", HoldStruct + "func go(b: ref{origin b0}/i32, c: ref{b0}/i32) -> i32\n    var v = b\n    let h = hold(func [] (p: ref/ref{b0}/i32) -> ref/ref{b0}/i32 => p)\n    let z = h.f(v@ref)\n    v = c\n    return z@follow@follow\n", "ComparisonLoanConflict_Kd: v = c")]
+    public void ACallablesInputOmitsAnOriginOfItsOwn(string name, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(name, program + Main, records);
+
+    // SPEC 10.8, 15.6: a header's result over the callee's Origin, over a written Origin below a per-call one, and through a held function ends its Loan with its use.
+    [Fact]
+    public void AHeadersResultEndsItsLoanWithItsUse()
+    {
+        const string Source = HoldStruct + """
+            func first<B>(f: (ref{origin o}/i32) -> B, x: ref{o}/i32) -> B => f(x)
+            func pass<T, B>(f: (ref/T) -> B, x: ref/T) -> B => f(x)
+            func under(a: ref{origin s}/i32, b: ref{s}/i32) -> i32
+                var v = a
+                let z = pass(func [] (n: ref/ref{s}/i32) -> ref{s}/i32 => n@follow, v@ref)
+                v = b
+                return z@follow
+            func held(a: ref{origin s}/i32, b: ref{s}/i32) -> i32
+                var v = a
+                let h = hold(func [] (p: ref/ref{s}/i32) -> ref/ref{s}/i32 => p)
+                let r = h.f(v@ref)@follow@follow
+                v = b
+                return r + v@follow
+            public func main()
+                var m: Array<i32> = [7, 8]
+                let r = first(func [] (n: ref/i32) -> ref/i32 => n, m[0]@ref)@follow
+                m = [1, 2]
+                Console.writeLine("\(r) \(under(m[0]@ref, m[1]@ref)) \(held(m[0]@ref, m[1]@ref))")
+            """;
+        ScalarEmissionTest.EmitFixture("CallableOriginForwardHeader", Source, "7 1 3\n");
+    }
+
     // SPEC 10.7: a per-call implementation fits a required input written over a fixed Origin by instantiating its call-time Origin.
     [Fact]
     public void APerCallImplementationFitsAFixedInput()

@@ -502,7 +502,7 @@ public sealed partial class Binding
 
         if (shorter.Kind != OriginKind.Intersection && longer.Kind != OriginKind.Intersection)
         {
-            return comparison.IsRequiredSlot(longer) || comparison.IsRequiredSlot(shorter)
+            return this.IsRequiredSlot(longer, comparison) || this.IsRequiredSlot(shorter, comparison)
                 ? this.LeavesBodyRows(longer, shorter, use, comparison, condition, clause) || this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, comparison, new(condition)) ||
                     this.HoldsResting(longer, shorter, condition, new ProofLeaf(this, use, this.formingBody, comparison))
                 : this.FitOrigin(longer, shorter, use, comparison, condition);

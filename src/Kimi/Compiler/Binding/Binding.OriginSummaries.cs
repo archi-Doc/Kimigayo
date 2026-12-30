@@ -18,6 +18,7 @@ public sealed partial class Binding
     private readonly Dictionary<BoundType, OriginSummary> originSummaries = new(ReferenceEqualityComparer.Instance);
     private readonly List<BoundOrigin> summaryNodes = new(); // A summary's Nodes while it is formed.
     private readonly List<BoundOrigin> summaryRawNodes = new(); // A summary's RawNodes while it is formed.
+    private readonly List<BoundOrigin> innerOrigins = new(); // InnerOrigins' answer, read before the next.
 
     // What a Type names: its summary's Nodes (TyCtxt.NamedOrigins).
     internal ReadOnlySpan<BoundOrigin> NamedOrigins(BoundType? type) => type is null ? [] : this.SummaryOf(type).Nodes;

@@ -1965,7 +1965,8 @@ public sealed partial class Binding
 
         // A Function pair walked position by position under its own correspondence: every Origin slot pairs a quantified Origin with one
         // other only (else the structures differ), a meet of them operand by operand; fixed Origins agree by their domain; abstract
-        // positions are its parts, where a quantified Origin would be carried out of its Function Type (Refuted); a pair application
+        // positions are its parts, where a quantified Origin would be carried out of its Function Type (Refuted) but by a projection that
+        // names it, which is read as its class's (Completed) or decides nothing (HoldsCarried); a pair application
         // against a constructor carrying one is walked as a layer (CorrespondPair). Two projections are such a part, never walked: identical
         // ones identify neither subjects nor arguments (SPEC 8.2.3). A pair that carries a quantified Origin is Structure; no spelling forms it.
         private byte Correspond(BoundType x, BoundType y)
@@ -1980,7 +1981,13 @@ public sealed partial class Binding
                     return One;
                 }
 
-                return !paired ? Structure : x.IsAbstractType || y.IsAbstractType ? Unsupported : this.CorrespondPair(x, y);
+                if (!paired)
+                {
+                    var (a, b) = (this.Completed(x), this.Completed(y));
+                    return !ReferenceEquals(a, x) || !ReferenceEquals(b, y) ? this.Correspond(a, b) : this.HoldsCarried(x) || this.HoldsCarried(y) ? Unproven : Structure;
+                }
+
+                return x.IsAbstractType || y.IsAbstractType ? Unsupported : this.CorrespondPair(x, y);
             }
 
             if (!SameHead(binding.types, x, y))
@@ -2014,6 +2021,13 @@ public sealed partial class Binding
 
             return meet;
         }
+
+        // What a closed table's class says a projection is, where that names none itself, so that a walk through it ends (SPEC 8.3.3).
+        private BoundType Completed(BoundType type)
+            => type.Kind == BoundTypeKind.AssociatedProjection && this.closed && this.Scanned(this.ClassOf(type)).Member is { NamesAssociatedProjection: false } member ? member : type;
+
+        // A projection that names a quantified Origin itself: the Type it stands for may hold that Origin or drop it. No other abstract Type can hold one.
+        private bool HoldsCarried(BoundType type) => type.Kind == BoundTypeKind.AssociatedProjection && this.Carries(type);
 
         // SPEC 8.2.3's pair row at a Function position, walked as the Function row walks every layer: an application admitting exactly
         // `owner` is its target (Target); otherwise the head is the pair row's (PairHead), where it is one Semantics the outer-Origin

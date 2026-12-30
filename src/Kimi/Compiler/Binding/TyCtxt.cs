@@ -288,9 +288,9 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
     // Origin (BoundType.RawOrigin; Pointer and Rebuild write it), any other layer's Origin (DECISIONS BU-24).
     internal BoundType Intern(BoundTypeKind kind, BindingSymbol? symbol, SemanticsKind semantics, ReadOnlySpan<BoundType> components, long length = 0, BoundOrigin? origin = null, ReadOnlySpan<BoundOrigin> originArguments = default, BoundLength? lengthExpression = null, Subst? instanceContext = null, ReadOnlySpan<BoundLength?> lengthArguments = default, Koto? binder = null, Koto? rest = null)
     {
-        // SPEC 8.10: a Function Type keeps its per-call binder only while it quantifies one of its direct inputs, so equal Types
+        // SPEC 8.10: a Function Type keeps its per-call binder only while its inputs name an Origin that it quantifies, so equal Types
         // intern to one instance whichever path formed them.
-        if (binder is not null && !(kind == BoundTypeKind.Function && components.Length == 2 && QuantifiesInput(components[0], binder)))
+        if (binder is not null && !(kind == BoundTypeKind.Function && components.Length == 2 && binding.QuantifiesInput(components[0], binder)))
         {
             binder = null;
         }
@@ -421,19 +421,6 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
         var created = new BoundType(++this.typeCount, symbol?.Name ?? kind.ToString(), kind, symbol, semantics, components.ToArray(), length, origin, originArguments.ToArray(), lengthExpression, lengthArguments.ToArray(), instanceContext, binder, frame, rest);
         into.Add(created);
         return created;
-
-        static bool QuantifiesInput(BoundType inputs, Koto binder)
-        {
-            for (var i = 0; i < inputs.Components.Count; i++)
-            {
-                if (inputs.Components[i].Origin is { Kind: OriginKind.Input, Occurrence: null } origin && ReferenceEquals(origin.Binder, binder) && origin.Slot == i)
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
     }
 
     // SPEC 3.4: the reference of a Semantics kind (ref, uniq, objref, objuniq) to a referent; a null Origin is the ownership analysis's to infer.

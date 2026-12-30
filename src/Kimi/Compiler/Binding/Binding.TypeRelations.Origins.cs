@@ -172,6 +172,7 @@ public sealed partial class Binding
     {
         var (column, end) = (this.columnTypes, this.columnTypes.Count);
         var (own, at) = column[start];
+        own = own is { Kind: BoundTypeKind.Function, Binder: { } first } ? this.RestatedSignature(own, first, 0) : own;
         var (settled, open) = (true, own.ContainsOpenSlot);
         for (var i = start + 1; i < end; i++)
         {

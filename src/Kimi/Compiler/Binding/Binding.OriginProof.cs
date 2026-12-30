@@ -885,13 +885,18 @@ public sealed partial class Binding
     {
         if (shorter.Kind != OriginKind.Intersection)
         {
-            return comparison.IsRequiredSlot(shorter) ? this.RequiredSlotBound(shorter, use, comparison, condition) : this.ClassedIn(shorter, this.formingBody) ? shorter : null;
+            return this.IsRequiredSlot(shorter, comparison) ? this.RequiredSlotBound(shorter, use, comparison, condition) : this.ClassedIn(shorter, this.formingBody) ? shorter : null;
         }
 
         var image = new LiftedImage(this, use, comparison, condition);
         var lifted = this.MeetImage(shorter, ref image, out var none);
         return none ? null : lifted;
     }
+
+    // Whether `origin` is a per-call Origin of the comparison's required signature, which its inputs name; an enclosing comparison's is not this one's.
+    private bool IsRequiredSlot(BoundOrigin origin, in CallableInstance comparison)
+        => origin.Kind == OriginKind.Input && comparison.Expected is { } required && ReferenceEquals(origin.Binder, comparison.ExpectedBinder) &&
+            Array.IndexOf(this.SummaryOf(required.Components[0]).Nodes, origin) >= 0;
 
     private readonly struct LiftedImage(Binding binding, Koto use, in CallableInstance comparison, BorrowPattern condition) : IOriginImage
     {

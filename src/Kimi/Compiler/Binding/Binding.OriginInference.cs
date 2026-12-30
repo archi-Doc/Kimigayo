@@ -652,6 +652,18 @@ public sealed partial class Binding
             return;
         }
 
+        // SPEC 7.7.1, 10.8: an Origin that a written header's input omits is the one that stands there, where the call solves that one, and so is the header's own,
+        // which its result may name. So the bound that its position gives holds the other way too, which is no second position (PlaceSlotVariables).
+        if (sign != 0 && inference.SolvesSlotVariable(value) && this.HeaderPlace(value) is { Header: var header, Key: var key })
+        {
+            var (source, below, own) = (inference.Source, (sign > 0) != result, this.EvidenceVariable(inference.Use, header, key));
+            inference.SlotVariableCount = Math.Max(inference.SlotVariableCount, this.EvidenceVariableCount(inference.Use));
+            inference.Source = (0, header, false);
+            inference.Add(below ? parameter : value, below ? value : parameter, cases: cases);
+            inference.Source = source;
+            this.AddOriginBound(inference, own, value, 0, cases, false, null);
+        }
+
         if (sign > 0 && !result)
         {
             this.AddInputBound(inference, parameter, value, cases); // The covariant input row, one copy (a borrowed temporary's too).
@@ -918,7 +930,7 @@ public sealed partial class Binding
 
         // Each bound with its source (SPEC 15.6.1): the comparison's member whose position collected it (a parameter n + 1, the result
         // ComparisonFailure.ResultStep), else its Clause, the declared clause or, for a premise that the binder's result publishes, the
-        // binder itself (IsResultPremise), or, for a bound that the expected result gives, the call; neither, an argument's bound of a call. Its Cases are those of the pair
+        // binder itself (IsResultPremise), or, for a bound that the expected result gives, the call, for a place that a header omits, the header (InferHeaderInput); neither, an argument's bound of a call. Its Cases are those of the pair
         // binders that it holds in (SPEC 15.6.5, 8.15.2: PairSlotCondition), a comparison's the Condition alone (Add). A bound's cases are
         // the union of its entries' (Add), so it exists in every case exactly when one entry does. It bounds both of its ends: the shorter from
         // above, the longer from below.

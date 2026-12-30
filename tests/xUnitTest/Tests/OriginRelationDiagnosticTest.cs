@@ -106,10 +106,10 @@ public partial class OriginRelationDiagnosticTest
     // SPEC 15.6.3, 22.2.3: an Iterator's item Reborrowed through `self` from an exclusive Field is contained in the receiver's Origin;
     // no effect bound exempts it (the adopted proposal Abstract Calls Reach by Paths removed `preserves results`' exemption, PLAN G193).
     [InlineData(Cursor + "    public func next(self: uniq/Self) -> Option<ref{source}/i32> => .Some(self.value)\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "self.value", "requires self outlives self.source, which is not proven", null)]
-    // SPEC 15.2.1, 15.3.4, 15.6.5: an anonymous function's omitted parameter slot is a body inference variable of its evaluating body,
-    // fixed in the Closure body, and is shown by its projection as a named function's input slot is.
-    [InlineData(Lens + "func g() -> i32\n    let f = func (l: ref/Lens<i32>, p: ref{l.source}/i32) -> ref{static}/i32 => p\n    return 0\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "p", "requires l.source outlives static, which is not proven", null)]
-    [InlineData(Lens + "func g() -> i32\n    let f = func (l: Lens<i32>, p: ref{l.source}/i32) -> ref{static}/i32 => p\n    return 0\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "p", "requires l.source outlives static, which is not proven", null)]
+    // SPEC 15.2.1, 15.3.4, 15.4.2: the slot that an anonymous function's parameter omits is that function's own, and is shown by its projection as a named
+    // function's input slot is.
+    [InlineData(Lens + "func g() -> i32\n    let f = func (l: ref/Lens<i32>) -> ref{static}/i32 => l.at\n    return 0\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "l.at", "requires l.source outlives static, which is not proven", null)]
+    [InlineData(Lens + "func g() -> i32\n    let f = func (l: Lens<i32>) -> ref{static}/i32 => l.at\n    return 0\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "l.at", "requires l.source outlives static, which is not proven", null)]
     public void AnOriginOnlyFailureIsOneRelationRecord(string body, string code, string text, string label, string? origin)
     {
         var source = body + Main;

@@ -867,7 +867,9 @@ public sealed partial class Binding
     // slot variable of `call`'s solve (SlotVariable, counted with the others and under MaxSlotVariables' limit): one per occurrence and
     // Origin, so the slots that one occurrence's input and result bind (A and B of `(A) -> B`, retfn-v) name one variable and two
     // occurrences two. The occurrence is the callee's Function Type a nested input's pair met (key: the input), or the argument whose
-    // known call signature quantifies the Origin (key: an Input slot, or -1 - a Parameter slot). Every binding and fit bounds it at its
+    // known call signature quantifies the Origin (key: an Input slot, or -1 - a Parameter slot). An anonymous function's written header is two, each with
+    // the slot of the header's own Origin as its key (SPEC 7.7.1): the input's syntax, for what stands at the place that the input omits (HeaderPlace), and
+    // the function, for the header's own Origin there, which its result may name. Every binding and fit bounds it at its
     // polarity (CollectOriginInference), no other binding rewrites it, and the call's solve values it once for all its slots; without a
     // candidate it stays the call's region (SlotValue).
     private BoundOrigin EvidenceVariable(Koto call, Koto occurrence, int key) => this.SlotVariable(call, occurrence, key, 0);
@@ -924,6 +926,12 @@ public sealed partial class Binding
     // which stands for no signature's Origin.
     private (Koto Occurrence, int Key)? EvidenceOf(BoundOrigin origin)
         => this.StandsFor(origin) is { Occurrence: { } occurrence, Key: >= PlaceEvidenceKey + MaxPartRegions and var key } ? (occurrence, key) : null;
+
+    // SPEC 7.7.1, 10.8: the anonymous function in whose written header an input omits the Origin of the place that `origin` stands for (InferHeaderInput), with the
+    // slot of the header's own Origin there; null for any other Origin. A Function Type is an occurrence for its own signature's Origins alone (EvidenceVariable).
+    private (FunctionKoto Header, int Key)? HeaderPlace(BoundOrigin origin)
+        => this.EvidenceOf(origin) is { Occurrence: not FunctionTypeKoto and { Parent: FunctionKoto { IsAnonymous: true } header } input, Key: var key } && InSignature(input, header)
+            ? (header, key) : null;
 
     // What a slot variable stands for (SlotVariable): an evidence occurrence and its key, or, without one, a Type slot and its place; null for any other Origin.
     private (Koto? Occurrence, int Key, int Place)? StandsFor(BoundOrigin origin)

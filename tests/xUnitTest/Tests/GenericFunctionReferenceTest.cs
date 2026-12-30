@@ -667,7 +667,7 @@ public class GenericFunctionReferenceTest
 
     // SPEC 10.8, 15.3.6 (PLAN G379 (b), G1128 R1.3 (h)): a covariant or contravariant place whose bindings differ is a choice of the slot, the
     // located limit of the selected function, valid or not and in either order of S's parameters (TypeMismatch_Kd at a contravariant place
-    // and at an `F` before). A slot that a per-call Origin of S reaches from the result has no value yet (inf-res-v, valid: PLAN G2974).
+    // and at an `F` before). A slot that a per-call Origin of S reaches from the result has no value yet (inf-res-v, valid).
     [Theory]
     [InlineData("slot-meet-v", "func f<T>(a: T, b: T) -> i32 => 0\nfunc host(p: ref/i32, q: ref/i32) -> i32\n    p outlives static\n    q outlives static\n    let g: (ref{p}/i32, ref{q}/i32) -> i32 = f\n    return 0\npublic func main() => ()\n", "Unsupported_Kd 5:46")]
     [InlineData("slot-meet-i", "func f<T>(a: T, b: T) -> i32 => 0\nfunc host(p: ref/i32, q: ref/i32) -> i32\n    let g: (ref{p}/i32, ref{q}/i32) -> i32 = f\n    return 0\npublic func main() => ()\n", "Unsupported_Kd 3:46")]
@@ -695,6 +695,16 @@ public class GenericFunctionReferenceTest
     [InlineData("p-on-let-i", "func on<W>(m: Option<W>, n: W) -> i32 => 0\nfunc host() -> i32\n    let h: (Option<ref/i32>, ref{static}/i32) -> i32 = on\n    return 0\npublic func main() => ()", "Unsupported_Kd 3:56")]
     public void SlotsThatOneEvidenceBoundOpensBindAReferenceOnce(string id, string program, string records)
         => Assert.Equal((id, records), (id, string.Join(" | ", DiagnosticCorpus.LocatedRecords(program).Select(static x => string.Join(' ', x.Split(' ').Take(2))))));
+
+    private const string OptionFunctions = "func one<T>(o: Option<T>) -> i32 => 1\nfunc inner<T>(o: Option<ref/T>) -> i32 => 1\n";
+
+    // SPEC 10.8 (its example `g`): no Type slot of a reference holds a per-call Origin, at the outer layer of an input or below it: the function's own layer over T
+    // takes it, a written or a declared Origin does not vary.
+    [Theory]
+    [InlineData("own-layer-v", OptionFunctions + "func use(f: (Option<ref/i32>) -> i32) -> i32 => f(.None)\nfunc go() -> i32 => use(inner)\n", "")]
+    [InlineData("slot-i", OptionFunctions + "func use(f: (Option<ref/i32>) -> i32) -> i32 => f(.None)\nfunc go() -> i32 => use(one)\n", "MissingOriginBinding_Kd: func go() -> i32 => use(one)")]
+    public void NoSlotOfAReferenceHoldsAPerCallOrigin(string name, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(name, program + "public func main() => ()\n", records);
 
     // G1128 R1.3 (h) (SPEC 10.5.3, 10.8; F's G147 ruling 16): a reference has no late solve, so a slot whose bindings from S differ in
     // Origins that would be slot variables is the located Unsupported_Kd at the reference, its one record; dev's TypeMismatch_Kd (a

@@ -67,6 +67,23 @@ public sealed partial class Binding
     // projections completed); null where it does not substitute.
     internal BoundType? StoredType(Koto syntax, BoundType owner) => WrittenType(syntax) is { } written ? this.KeptType(written, owner) : null;
 
+    // SPEC 8.10: whether the inputs of a signature name an Origin that it quantifies, its `binder`'s at its own level.
+    internal bool QuantifiesInput(BoundType inputs, Koto binder) => this.LacksImage(inputs, binder, []);
+
+    // SPEC 8.2.3 (Common Function Type), 15.3.4: the number of a per-call Origin of `signature` that every writing of the Type gives it: that of the input whose
+    // outer layer it stands at, also where a projection put it there; the others follow (InnerOrigins). Of none: their count.
+    internal int InputNumber(BoundType signature, BoundOrigin? atom)
+    {
+        var inputs = signature.Components[0].Components;
+        if (atom is not null && OuterInput(inputs, atom) is >= 0 and var outer)
+        {
+            return outer;
+        }
+
+        var inner = this.InnerOrigins(signature);
+        return inputs.Count + (inner.IndexOf(atom!) is >= 0 and var at ? at : inner.Count);
+    }
+
     // SPEC 15.3.2, 5.7: the struct or enum whose storage contains a node: a stored Field's Type, an enum Case's payload or a base
     // clause, read from OriginOwner and the owners' published members; null for any other position, such as an accessor signature or
     // an attached relation. The one storage predicate: the raw `self` test and the storage Origin checks read it.
@@ -126,6 +143,19 @@ public sealed partial class Binding
 
         payload = null!;
         return false;
+    }
+
+    private static int OuterInput(IReadOnlyList<BoundType> inputs, BoundOrigin atom)
+    {
+        for (var i = 0; i < inputs.Count; i++)
+        {
+            if (ReferenceEquals(inputs[i].Origin, atom))
+            {
+                return i;
+            }
+        }
+
+        return -1;
     }
 
     // PLAN G949 S1-1's freeze of a library Type's storage shape (FreezeLibrary): an ADT, and its dispatch table, that the run refilled
@@ -714,19 +744,91 @@ public sealed partial class Binding
         }
     }
 
-    // A signature that quantifies an input, its own per-call Origins restated as `owner`'s input atoms at `level` (BoundOrigin.InputSlot).
+    // The per-call Origins of `signature` that stand at no input's outer layer, by the places at which each stands in it: first place first. The operands of a
+    // meet, which is commutative (SPEC 15.2.2), share its place, and the next one at which not both stand decides; two that share every place are one to the Type.
+    private List<BoundOrigin> InnerOrigins(BoundType signature)
+    {
+        var (inner, meets) = (this.innerOrigins, false);
+        inner.Clear();
+        foreach (var named in this.NamedOrigins(signature.Components[0]))
+        {
+            meets |= named.Kind == OriginKind.Intersection;
+            if (IsOwnVariable(named, signature.Binder!) && OuterInput(signature.Components[0].Components, named) < 0)
+            {
+                var at = inner.Count;
+                while (meets && at > 0 && this.StandsFirst(signature, named, inner[at - 1]))
+                {
+                    at--;
+                }
+
+                inner.Insert(at, named);
+            }
+        }
+
+        return inner;
+    }
+
+    // Whether `one` stands at the first place of `type` at which not both stand; a part met again has no new one.
+    private bool StandsFirst(BoundType type, BoundOrigin one, BoundOrigin other)
+    {
+        var query = this.visitedParts.Begin(this.storageVersion);
+        try
+        {
+            return First(type) ?? false;
+        }
+        finally
+        {
+            this.visitedParts.End(query);
+        }
+
+        bool? First(BoundType part)
+        {
+            var parts = this.PartsOf(part);
+            var first = part.Origin is { } outer ? At(outer) : null;
+            for (var i = 0; first is null && i < parts.Origins.Count; i++)
+            {
+                first = At(parts.Origins[i]);
+            }
+
+            for (var i = 0; first is null && i < parts.Types.Count; i++)
+            {
+                first = this.FirstVisit(parts.Types[i], query) ? First(parts.Types[i]) : null;
+            }
+
+            return first;
+        }
+
+        bool? At(BoundOrigin place) => HoldsOrigin(place, one) is var stands && stands != HoldsOrigin(place, other) ? stands : null;
+    }
+
+    // A signature that quantifies an input, its own per-call Origins restated as `owner`'s input atoms at `level` (BoundOrigin.InputSlot), each by its number
+    // (InputNumber). An anonymous function, whose header has Origins of its own too, takes one below an input's outer layer by its place (InnerInput) at level 0.
     private BoundType RestatedSignature(BoundType signature, Koto owner, int level)
     {
-        var count = signature.Components[0].Components.Count;
+        var (binder, number) = (signature.Binder!, signature.Components[0].Components.Count);
+        var count = InputOriginCount(binder);
         var inputs = this.originScratch.Rent(count);
         try
         {
-            for (var i = 0; i < count; i++)
+            for (var i = number - 1; i >= 0; i--)
             {
                 inputs[i] = this.OriginAtom(owner, OriginKind.Input, BoundOrigin.InputSlot(level, i));
+                if (signature.Components[0].Components[i].Origin is { Occurrence: not null } outer && IsOwnVariable(outer, binder))
+                {
+                    inputs[outer.Slot] = inputs[i];
+                }
             }
 
-            return this.SubstituteSignature(signature, signature.Binder!, inputs.AsSpan(0, count));
+            foreach (var named in this.InnerOrigins(signature))
+            {
+                if (named.Occurrence is { } place)
+                {
+                    inputs[named.Slot] = owner is FunctionKoto && level == 0 ? this.InnerInput(owner, named.InputIndex, place, named.TargetSlot)
+                        : this.OriginAtom(owner, OriginKind.Input, BoundOrigin.InputSlot(level, number++), at: (named.InputIndex, place, named.TargetSlot));
+                }
+            }
+
+            return this.SubstituteSignature(signature, binder, inputs.AsSpan(0, count));
         }
         finally
         {

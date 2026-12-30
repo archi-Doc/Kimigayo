@@ -103,7 +103,7 @@ public sealed partial class Binding
 
         if (required.Binder is { } signature && written.Binder is not null && !IsWithin(signature, function))
         {
-            written = this.RestatedSignature(written, signature, 0);
+            (required, written) = (this.RestatedSignature(required, signature, 0), this.RestatedSignature(written, signature, 0));
         }
 
         if (required.Origin is { } outer && written.Origin is { } other && !Agree(outer, other))
@@ -163,7 +163,7 @@ public sealed partial class Binding
             var (own, nested) = place switch
             {
                 { Kind: OriginKind.Input, Binder: FunctionTypeKoto signature } => (IsWithin(signature, syntax), true),
-                { Kind: OriginKind.Input } => (place.Slot == index && ReferenceEquals(place.Binder, declaration.Owner), false),
+                { Kind: OriginKind.Input } => (place.InputIndex == index && ReferenceEquals(place.Binder, declaration.Owner), false),
                 { Kind: OriginKind.Unbound, Binder: { } use } => (IsWithin(use, syntax), FormationEnd(use).Parent is FunctionTypeKoto),
                 _ => default,
             };

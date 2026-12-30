@@ -6,8 +6,8 @@ public sealed partial class Binding
 {
     private readonly Dictionary<(BoundType Left, BoundType Right), bool> completeTypeIdentities = new();
 
-    // Complete Types keep exact free Origins. Function Types quantify their own input Origins;
-    // their ordinary bidirectional contract relation compares those binders by position.
+    // Complete Types keep exact free Origins. Function Types quantify their own input Origins, which are compared by number (Spelled): two that
+    // convert into each other are not one for that, as `(Sink) -> i32` and `(Sink{static}) -> i32` over a contravariant slot do (SPEC 8.2.3).
     // Memoize pairs so nested constructions over shared graphs do not expand into trees.
     private bool SameCompleteType(BoundType left, BoundType right)
     {
@@ -31,14 +31,12 @@ public sealed partial class Binding
 
         if (equal && left.Kind == BoundTypeKind.Function)
         {
-            equal = this.IsSubtype(left, right) && this.IsSubtype(right, left);
+            (a, b) = (this.PartsOf(this.Spelled(left)), this.PartsOf(this.Spelled(right)));
         }
-        else
+
+        for (var i = 0; equal && i < a.Types.Count; i++)
         {
-            for (var i = 0; equal && i < a.Types.Count; i++)
-            {
-                equal = this.SameCompleteType(a.Types[i], b.Types[i]);
-            }
+            equal = this.SameCompleteType(a.Types[i], b.Types[i]);
         }
 
         this.completeTypeIdentities[pair] = equal;

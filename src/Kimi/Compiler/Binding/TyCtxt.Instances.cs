@@ -61,12 +61,12 @@ internal sealed partial class TyCtxt
     private readonly Dictionary<BoundType, (BoundType Type, int Query)> settledTypes = new(); // Query: the one that alone reads it; 0, until an edit; -1, none.
     private readonly Dictionary<Subst, Subst> settledSubsts = new();
 
-    // SignatureBinder's: per nesting height and number of inputs, the Function Type syntaxes met, by their place in the order.
-    private readonly Dictionary<(int Nesting, int Inputs, int Choice), Koto> binders = new();
+    // SignatureBinder's: per nesting height, number of inputs and number of Origins that they name per call, the Function Type syntaxes met, by their place in the order.
+    private readonly Dictionary<(int Nesting, int Inputs, int Origins, int Choice), Koto> binders = new();
     private int settling; // The Types whose parts Settled is settling now.
     private int settledQuery = 1; // The running query of Settled, or the next.
     private int unsettled; // How often Settled left a projection on a closed subject, or read a Type that keeps one.
-    private List<(Koto Written, Koto Settled)> signatures = []; // The binders around the part that Settled is settling, outermost first.
+    private List<(Koto Written, Koto Settled, BoundType? Form)> signatures = []; // The binders around the part that Settled is settling, outermost first.
     private int around; // The first of them in the part's scope: a substitution is a scope of its own.
     private int named; // The outermost of them that the part names; -1 where it names an Origin of none.
     private BoundOrigin[] statics = []; // Every entry is BoundOrigin.Static.
@@ -99,10 +99,10 @@ internal sealed partial class TyCtxt
     // SPEC 8.2.3, 15.3.4: the binders by which the per-call Origins of the Function Types of this shape are named where two that differ in their writing alone
     // are one Type, in the order met until an edit; a Type asked past the last adds its own. An identity table takes the first that is not free in the Type
     // (Binding.Spelled). A settled Type takes the first: it names no per-call Origin but those of the signatures around it, and none of these may have its
-    // settled binder (SettledImage checks it; PLAN G2963 will need a choice here too).
+    // settled binder (SettledImage checks it): a signature stands at another nesting height than one around it.
     internal Koto SignatureBinder(BoundType signature, int choice)
     {
-        var key = (signature.Nesting, signature.Components[0].Components.Count, choice);
+        var key = (signature.Nesting, signature.Components[0].Components.Count, binding.InputNumber(signature, null), choice);
         if (!this.binders.TryGetValue(key, out var binder))
         {
             this.binders.Add(key, binder = signature.Binder!);
@@ -363,7 +363,7 @@ internal sealed partial class TyCtxt
     // and whose Item is a Function Type may change its height, by which its binder is chosen: a broken contract, for which it stays open.
     private BoundType SettleSignature(BoundType form)
     {
-        this.signatures.Add((form.Binder!, this.SignatureBinder(form, 0)));
+        this.signatures.Add((form.Binder!, this.SignatureBinder(form, 0), form));
         var settled = this.SettleParts(form);
         this.signatures.RemoveAt(this.signatures.Count - 1);
         if (settled.Nesting == form.Nesting)
@@ -407,7 +407,7 @@ internal sealed partial class TyCtxt
         }
 
         var written = this.signatures;
-        this.signatures = written.ConvertAll(static x => (x.Settled, x.Settled));
+        this.signatures = written.ConvertAll(static x => (x.Settled, x.Settled, (BoundType?)null)); // Its Origins have their numbers.
         var item = binding.DeclaredItem(settled) is { } declared ? this.Settled(declared) : null;
         this.signatures = written;
         this.unsettled += item is null ? 1 : 0;
@@ -455,7 +455,7 @@ internal sealed partial class TyCtxt
                 }
             }
 
-            return binding.OriginAtom(binder, atom.Kind, atom.Slot);
+            return binding.OriginAtom(binder, atom.Kind, signatures[at].Form is { } form ? binding.InputNumber(form, atom) : atom.Slot);
         }
     }
 

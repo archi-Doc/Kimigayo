@@ -135,13 +135,14 @@ public partial class OriginRelationDiagnosticTest
     // that signature's per-call Origin, an anonymous function's (its direct borrowed input's omitted Origin, named through the input) or
     // a Function Type's: not in an aggregate slot (n1, n2, n3, r6, in a meet's operand n9, in any order n10), not in a nested or written
     // direct borrow layer (g216: G216's OriginRowsTest row; n5, n6), not in a Function Type inside an input (n7, n7r), also under a local
-    // annotation (n8), a header probe (n11b), a generic body (n15, once), with a local clause (loc: LocalOriginClauseTest's row) and in
+    // annotation (n8), a header probe (n11b), a generic body (n15, once), with a local clause (loc: LocalOriginClauseTest's row), as the
+    // slot that an input omits (n4, lens, lens-value; v4 names one that is written) and in
     // a converted literal (g905: PLAN G905's f2v, labelled valid before (b); a15 at a call argument). One InvalidOriginBinding_Kd at the
     // written Origin; it stays bound, so independent records stay. The conversion's comparison solves the literal's per-call Origin
     // (SPEC 15.3.6-15.3.7, board D-822) and holds for n8, g905 and a15, so G972's record is their only one (F's G972 ruling 6 (1) (i):
     // their UnprovenOriginContract_Kd came from the old instantiation; DECISIONS supersedes R4-M212's parenthetical on the conversion
     // record). Valid: an outer Origin (v1; v1t, whose clause is a premise of
-    // the literal), x's own slot, a body variable (v4), and the per-call Origin where it is visible: the literal's result (r1), its body
+    // the literal), x's own slot, and the per-call Origin where it is visible: the literal's result (r1), its body
     // (r14, v10's inner literal), a named signature (v7); v12b is n11b's twin, h2 a Function Type's sibling input over a set fixed by
     // equality to an outer Origin (8.10).
     [Theory]
@@ -164,7 +165,10 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("a15", FreeStruct + "func apply(q: ref/i32, f: (ref/i32, U{q}) -> i32) -> i32 => 0\n\n" + LiteralHead + "    return apply(p, func [] (x: ref/i32, y: U{x}) -> i32 => 0)\n", "InvalidOriginBinding_Kd x")] // G972's record alone: the comparison holds under the solve (F's G972 ruling 6 (1) (i); board D-822)
     [InlineData("v1", FreeStruct + LiteralHead + "    let c = func [] (x: ref/i32, y: U{p}) -> i32 => 0\n    return 0\n", "")]
     [InlineData("v1t", ClauseStruct + LiteralHead + "    let c = func [] (x: ref/i32, y: T{p}) -> i32 => 0\n    return 0\n", "")]
-    [InlineData("v4", FreeStruct + LiteralHead + "    let c = func [] (x: ref/U, y: U{x.a}) -> i32 => 0\n    return 0\n", "")]
+    [InlineData("n4", FreeStruct + LiteralHead + "    let c = func [] (x: ref/U, y: U{x.a}) -> i32 => 0\n    return 0\n", "InvalidOriginBinding_Kd x.a")]
+    [InlineData("v4", FreeStruct + LiteralHead + "    let c = func [] (x: ref/U{p}, y: U{x.a}) -> i32 => 0\n    return 0\n", "")]
+    [InlineData("lens", Lens + "func g() -> i32\n    let f = func (l: ref/Lens<i32>, p: ref{l.source}/i32) -> ref{static}/i32 => p\n    return 0\n", "InvalidOriginBinding_Kd l.source; UnprovenOriginRelation_Kd p")]
+    [InlineData("lens-value", Lens + "func g() -> i32\n    let f = func (l: Lens<i32>, p: ref{l.source}/i32) -> ref{static}/i32 => p\n    return 0\n", "InvalidOriginBinding_Kd l.source; UnprovenOriginRelation_Kd p")]
     [InlineData("r1", FreeStruct + LiteralHead + "    let c = func [] (x: ref/i32) -> ((U{x}) -> i32) => $abort(\"no\")\n    return 0\n", "")]
     [InlineData("r14", FreeStruct + LiteralHead + "    let c = func [] (x: ref/i32) -> i32\n        let g: Option<(U{x}) -> i32> = .None\n        return 0\n    return 0\n", "")]
     [InlineData("v10", FreeStruct + LiteralHead + "    let c = func [] (x: ref/i32) -> i32\n        let d = func [] (y: U{x}) -> i32 => 0\n        return 0\n    return 0\n", "")]

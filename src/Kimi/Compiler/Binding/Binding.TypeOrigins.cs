@@ -289,7 +289,7 @@ public sealed partial class Binding
             {
                 var at = new UseScope(use);
                 if (type.Kind == BoundTypeKind.SemanticsApplication && !context.Direct && context.Position is not (TypePosition.Local or TypePosition.Result) &&
-                    !(WithinNamedInput(context) && this.PairSlotCases(type, ref at, default) != SlotPresence.Never) &&
+                    !(context.Position == TypePosition.Parameter && this.PairSlotCases(type, ref at, default) != SlotPresence.Never) &&
                     !(context is { Position: TypePosition.AdaptationTarget, Owner: ConversionKoto conversion } && SuppliesOrigin(use, -1, conversion)))
                 {
                     // Definition proof must show this position needs no borrow Origin. A Local, a Result, an input whose layer is a borrow in

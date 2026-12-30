@@ -460,6 +460,13 @@ public partial class SpecializationBindingTest
             c.Binding.Issues.Select(x => (x.Code, x.Node.ToString())));
     }
 
+    // SPEC 8.13.2, 8.2.3: a callback restated with its Origins omitted is the original's; one that fixes an Origin is another Function Type.
+    [Theory]
+    [InlineData("v", OriginRedesignTest.TokenStruct + "func visit<T>(value: ref/T, on: (Option<T>, Token) -> ()) => ()\nspecialize func visit<i32>(value: ref/i32, on: (Option<i32>, Token) -> ()) => ()\nfunc go(n: ref/i32) => visit<i32>(n, func [] (v, t) => ())\n", "")]
+    [InlineData("i", OriginRedesignTest.TokenStruct + "func visit<T>(value: ref/T, on: (Token) -> ()) => ()\nspecialize func visit<i32>(value: ref/i32, on: (Token{static}) -> ()) => ()\n", "UnprovenOriginContract_Kd: specialize func visit<i32>(value: ref/i32, on: (Token{static}) -> ()) => ()")]
+    public void ACallbackIsRestatedByWhatItQuantifies(string name, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(name, program + "public func main() => ()\n", records);
+
     // SPEC 8.13.3: specializations never enter the candidate set; an invalid one does not fail calls to the original.
     [Fact]
     public void InvalidSpecializationDoesNotCascadeIntoCalls()

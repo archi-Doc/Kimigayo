@@ -394,7 +394,7 @@ public sealed partial class Binding
 
     /// <summary>The `originAtoms` family's one accessor (DECISIONS BU-220): a kept interner, an owner's atoms (a Borrow's root occurrence,
     /// else the binder) in its module's NodeColumns at its SyntaxId, one KeyedRow of them by AtomKey, never reset; a renumbering
-    /// moves the row with its owner. From the freeze (PLAN G949 S1-1; ruling 203 (4)) an atom a later step interns at an owner of the
+    /// moves the row with its owner but for a signature's Input atoms (NodeColumns.Move). From the freeze (PLAN G949 S1-1; ruling 203 (4)) an atom a later step interns at an owner of the
     /// frozen library table, such as a library requirement member's Input atoms that an Item's call context interns at MIR time
     /// (RequirementItemContext, `Body` the forming body), is a program fact: a row of the program's (programAtoms: the same KeyedRow form
     /// at the owner's library id, emptied with the item contexts at an edit), found after the library's column, so the frozen layer holds
