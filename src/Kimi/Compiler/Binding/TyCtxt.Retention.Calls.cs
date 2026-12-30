@@ -355,14 +355,11 @@ internal sealed partial class TyCtxt
         }
     }
 
-    // The Function parts of a Type that stand in the signature of no other, each once.
-    internal List<BoundType> OuterFunctions(BoundType type) => this.HandedCallables(type, out _).IsEmpty ? [] : this.OuterParts(type, BoundTypeKind.Function);
-
-    // The parts of `kind` that a Type holds in no other of that kind, each once: Handed's steps, but into none of them. It ends where the Type has no part past HandedBound (HandedCallables).
-    internal List<BoundType> OuterParts(BoundType type, BoundTypeKind kind)
+    // The Function parts of a Type that stand in the signature of no other, each once: Handed's steps, but into no Function. It ends where the Type has no part past HandedBound (HandedCallables).
+    internal List<BoundType> OuterFunctions(BoundType type)
     {
         var (found, met) = (new List<BoundType>(), new HashSet<BoundType>(ReferenceEqualityComparer.Instance));
-        Walk(type);
+        Walk(this.HandedCallables(type, out _).IsEmpty ? null : type);
         return found;
 
         void Walk(BoundType? part)
@@ -372,7 +369,7 @@ internal sealed partial class TyCtxt
                 return;
             }
 
-            if (part.Kind == kind)
+            if (part.Kind == BoundTypeKind.Function)
             {
                 found.Add(part);
                 return;

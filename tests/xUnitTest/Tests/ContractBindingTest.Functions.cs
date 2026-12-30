@@ -5,7 +5,7 @@ using Xunit;
 
 namespace XunitTest;
 
-// SPEC 8.6.3: what an implementation owes for a function that it sees where its requirement names a projection alone.
+// SPEC 8.6.3 (Loans that a caller is not told of): what an implementation owes whose contract passes Loans on that its requirement's does not.
 public partial class ContractBindingTest
 {
     // An implementation is shown the place of a family, whose Type holds a function.
@@ -70,11 +70,11 @@ public partial class ContractBindingTest
                 return Mapped<ArrayIterator<Person{x}>{self}, ref{x}/string>.init(self.people.iterate(), func(person: ref{self}/Person{x}) -> ref{x}/string => person.name)
         contract Counts<C, E>
             C is Iterable
-            func left(self: ref/Self, store: ref{origin u}/C, it: uniq/C.(Iterable).IteratorType{u}) -> $result
+            func left(self: ref/Self, store: ref{origin u}/C, it: uniq/C.(Iterable).IteratorType{u}, other: ref{origin v}/C, more: uniq/C.(Iterable).IteratorType{v}) -> $result
         struct Counter {origin x}
             Self is Counts<Team{x}, ref{x}/string>
             public init() => ()
-            public func left(self: ref/Self, store: ref{origin u}/Team{x}, it: uniq/Mapped<ArrayIterator<Person{x}>{u}, ref{x}/string>) -> $own
+            public func left(self: ref/Self, store: ref{origin u}/Team{x}, it: uniq/Mapped<ArrayIterator<Person{x}>{u}, ref{x}/string>, other: ref{origin v}/Team{x}, more: uniq/Mapped<ArrayIterator<Person{x}>{v}, ref{x}/string>) -> $own
                 $abort("unused")
         public func main()
             let ann = "ann"
@@ -104,7 +104,8 @@ public partial class ContractBindingTest
 
         """;
 
-    // What goes into the function outlives what comes out, as far as the value may leave the implementation; not what a function that it is given may do, which is the caller's own.
+    // What the implementation's contract passes from one Origin to another, the first outlives the second, unless a caller is told of it. A Function value relates all that its signature names (SPEC 15.6.4), a function
+    // that it is given and what it only gives included.
     [Theory]
     [InlineData(Finder, Place, "ref{u}/i32", "ref{y}/Array<i32>", "", Refused)]
     [InlineData(Finder, Lent, "ref{u}/i32", "ref{y}/Array<i32>", "", "")]
@@ -114,12 +115,12 @@ public partial class ContractBindingTest
     [InlineData("(ref{o}/i32) -> ref{x}/i32", "p: uniq/FAM.(Grp).Place{u}", "E", "ref{y}/i32", "", "")]
     [InlineData("(ref{o}/i32) -> ref{x}/i32", "p: FAM.(Grp).Place{u}", "E", "ref{y}/i32", "", "")]
     [InlineData("(ref{x}/Array<i32>, ref{o}/i32) -> (ref{x}/i32, ref{o}/i32)", Lent, "E", "ref{y}/i32", "", RefusedKey)]
-    [InlineData("(ref{x}/Array<i32>) -> (ref{x}/i32, ref{o}/i32)", Lent, "E", "ref{y}/i32", "", "")]
+    [InlineData("(ref{x}/Array<i32>) -> (ref{x}/i32, ref{o}/i32)", Lent, "E", "ref{y}/i32", "", RefusedKey)]
     [InlineData("(uniq{x}/Option<ref{x}/i32>) -> uniq{o}/Option<ref{o}/i32>", Lent, "E", "ref{y}/i32", "", RefusedKey)]
     [InlineData("(ref{o}/i32) -> T", Place, "T", "ref{y}/i32", "", RefusedKey)]
     [InlineData("(ref{o}/i32) -> T", Place, "T", "ref{y}/i32", "T is Owned", "")]
     [InlineData("() -> ((ref{x}/Array<i32>) -> ref{o}/i32)", Place, "ref{u}/i32", "ref{y}/Array<i32>", "", Refused)]
-    [InlineData("((ref{x}/Array<i32>) -> ref{o}/i32) -> i32", Place, "ref{u}/i32", "ref{y}/Array<i32>", "", "")]
+    [InlineData("((ref{x}/Array<i32>) -> ref{o}/i32) -> i32", Place, "ref{u}/i32", "ref{y}/Array<i32>", "", Refused)]
     [InlineData("(ref{o}/i32) -> ref{o}/i32", Place, "ref{u}/i32", "ref{y}/Array<i32>", "", "")]
     [InlineData("(ref/Array<i32>) -> ref/i32", Place, "ref{u}/i32", "ref{y}/Array<i32>", "", "")]
     public void AnImplementationOwesWhatAHiddenFunctionPassesOn(string function, string inputs, string result, string given, string premise, string records)
@@ -132,7 +133,6 @@ public partial class ContractBindingTest
     [InlineData("p: Option<ref{origin v}/FAM.(Grp).Place{u}>")]
     [InlineData("p: ref/(i32, FAM.(Grp).Place{u})")]
     [InlineData("p: ref/Shelf<FAM>{u}")]
-    [InlineData("p: () -> FAM.(Grp).Place{u}")]
     public void ItOwesItWhateverSpellsThePlace(string inputs) => AssertShown("Work<T>{x: x, o: o}", Finder, inputs, inputs, "ref{u}/i32", "ref{y}/Array<i32>", string.Empty, Refused);
 
     // So may a Type parameter of the requirement's own that a clause of it makes the place.
@@ -153,6 +153,43 @@ public partial class ContractBindingTest
     public void ItOwesItWhateverHoldsTheFunction(string place, string records)
         => AssertShown(place.Replace("DEEP", string.Concat(Enumerable.Repeat("Option<", 34)) + "Work<T>{x: x, o: o}" + new string('>', 34), StringComparison.Ordinal), Finder, Place, Place, "ref{u}/i32", "ref{y}/Array<i32>", string.Empty, records);
 
+    // A caller that knows the place to be Copy has another one of it, in which nothing stands that a call leaves; one that does not finds in the place what the call leaves at an Origin that the place names, but not
+    // in what stands beside it.
+    [Theory]
+    [InlineData("p: FAM.(Grp).Place{u}")]
+    [InlineData("p: ref/FAM.(Grp).Place{u}")]
+    [InlineData("p: uniq/FAM.(Grp).Place{u}")]
+    [InlineData("p: ref/FAM.(Grp).Place{u}, s: (FAM.(Grp).Place{u}) -> ()")]
+    public void ItOwesItForAPlaceThatIsCopy(string inputs)
+    {
+        var program = ShownProgram("Work<T>{x: x, o: o}", "ref{o}/((ref{o}/i32) -> ref{x}/i32)", "f: ref{u}/FAM, " + inputs, "f: ref{u}/FAM, " + inputs, "E", "ref{y}/i32", string.Empty);
+        program = program.Replace("Place{origin o}\n", "Place{origin o} for ref{o}/Self\n", StringComparison.Ordinal).Replace("    Self is Has\n", "    Self is Has\n    Self is Copy\n", StringComparison.Ordinal);
+        CompilationTestHelper.AssertRecordsAtLines(inputs, program.Replace("struct Shelf<F> {origin o}\n    F is Grp\n    public let at: F.(Grp).Place{o}\n", string.Empty, StringComparison.Ordinal), RefusedKey);
+    }
+
+    [Theory]
+    [InlineData("uniq/(Option<$E>, Option<ref{u}/i32>)", RefusedKey)]
+    [InlineData("uniq/Option<(ref{u}/i32) -> $E>", "")]
+    [InlineData("() -> Option<$P>", "")]
+    [InlineData("(uniq/$P) -> ()", "")]
+    public void AnInputBesideThePlaceTellsWhatItHolds(string beside, string records)
+    {
+        var inputs = Place + ", s: " + beside.Replace("$P", "FAM.(Grp).Place{u}", StringComparison.Ordinal);
+        AssertShown("Work<T>{x: x, o: o}", "(ref{o}/i32) -> ref{x}/i32", inputs.Replace("$E", "E", StringComparison.Ordinal), inputs.Replace("$E", "ref{y}/i32", StringComparison.Ordinal), "E", "ref{y}/i32", string.Empty, records);
+    }
+
+    // Each requirement of a conformance has its record, also beside one that fails otherwise.
+    [Fact]
+    public void EachImplementationOwesItsOwn()
+    {
+        var program = ShownProgram("Work<T>{x: x, o: o}", Finder, Place, Place, "ref{u}/i32", "ref{y}/Array<i32>", string.Empty);
+        var (show, member) = (program[program.IndexOf("    func show(", StringComparison.Ordinal)..program.IndexOf("struct First", StringComparison.Ordinal)], program[program.IndexOf("    public func show(", StringComparison.Ordinal)..program.IndexOf("public func main", StringComparison.Ordinal)]);
+        program = program.Replace(show, show + show.Replace("show(", "again(", StringComparison.Ordinal) + "    func size(self: ref/Self) -> i32\n", StringComparison.Ordinal)
+            .Replace(member, member + member.Replace("show(", "again(", StringComparison.Ordinal) + "    public func size(self: ref/Self) -> i64 => 0\n", StringComparison.Ordinal);
+        const string owed = "what a call passes on requires self.y outlives u, which ";
+        Assert.Equal(["", owed + "again does not state", owed + "show does not state"], DiagnosticCorpus.Check(program).Diagnostics.Select(x => x.Label ?? string.Empty).Order(StringComparer.Ordinal));
+    }
+
     // The form that a Contract itself fixes shows its function to every caller, in a Field too; one that a refining Contract fixes is not that of the Contract which the requirement names.
     [Theory]
     [InlineData("Grp<E>", "contract Grp<E>\n    associate Place{origin o} is Rate<E>{o}", "ref/F.(Grp<E>).Place{u}", "ref/Rate<ref{y}/i32>{u}", "")]
@@ -165,6 +202,14 @@ public partial class ContractBindingTest
             $"struct Fam {{origin x}}\n    Self is {(kid ? "Kid" : "Grp")}<ref{{x}}/i32>\n    let one: ref{{x}}/i32\ncontract Turn<E, F>\n    F is {bound}\n    func turn(self: ref/Self, q: ref{{origin u}}/i32, p: {requirement}) -> E\n" +
             $"struct First {{origin y}}\n    Self is Turn<ref{{y}}/i32, Fam{{y}}>\n    public init() => ()\n    public func turn(self: ref/Self, q: ref{{origin u}}/i32, p: {member}) -> ref{{y}}/i32 => $abort(\"unused\")\npublic func main() => ()\n";
         CompilationTestHelper.AssertRecordsAtLines(requirement + kid, program, records);
+    }
+
+    // A requirement whose own contract is past the limit asks nothing here: each call of it is at that limit.
+    [Fact]
+    public void ARequirementPastTheLimitAsksNothing()
+    {
+        var deep = "p: ref/" + string.Concat(Enumerable.Repeat("Option<", 40)) + "FAM.(Grp).Place{u}" + new string('>', 40);
+        AssertShown("Work<T>{x: x, o: o}", Finder, deep, deep, "ref{u}/i32", "ref{y}/Array<i32>", string.Empty, string.Empty);
     }
 
     // A requirement that is shown no place asks nothing, however deep `Self` is.
@@ -196,8 +241,8 @@ public partial class ContractBindingTest
 
     // SPEC 23.1: the record names the requirement and both Origins.
     [Theory]
-    [InlineData(Finder, "ref{u}/i32", "ref{y}/Array<i32>", "a function in the 4th parameter requires self.y outlives u, which show does not state")]
-    [InlineData("(ref{o}/i32) -> ref{x}/i32", "E", "ref{y}/i32", "a function in the 4th parameter requires u outlives self.y, which show does not state")]
+    [InlineData(Finder, "ref{u}/i32", "ref{y}/Array<i32>", "what a call passes on requires self.y outlives u, which show does not state")]
+    [InlineData("(ref{o}/i32) -> ref{x}/i32", "E", "ref{y}/i32", "what a call passes on requires u outlives self.y, which show does not state")]
     public void ARefusedImplementationNamesBothOrigins(string function, string result, string given, string reason)
     {
         var error = Assert.Single(DiagnosticCorpus.Check(ShownProgram("Work<T>{x: x, o: o}", function, Place, Place, result, given, string.Empty)).Diagnostics);
