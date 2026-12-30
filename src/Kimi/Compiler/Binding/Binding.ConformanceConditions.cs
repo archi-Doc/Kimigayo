@@ -1465,6 +1465,9 @@ public sealed partial class Binding
         }
     }
 
+    // Whether `type` names, at any depth, an Origin whose recorded relations are followed (FollowedKind).
+    private bool NamesRegion(BoundType type) => Array.Exists(this.SummaryOf(type).Nodes, FollowedKind);
+
     // SPEC 15.6.4 step 3, 10.8 (the owner's O-983; DECISIONS R7-M390): the conditions of the conformances that the formation of `occurrence`, the Type whose member `call` selected, uses, where the call opened that Type
     // for its receiver (OpenOccurrence), and what a Callable condition of a path or of an `or` needs (CallableRows). They bound no Origin of a Type argument, so the call owes them against its fixed solution, as those of its
     // own clauses. A Type that keeps the receiver's Origins owes no condition, since whoever formed it did; the rows of a Callable nobody else forms, and the call's proof reads them (BoundOccurrence).
