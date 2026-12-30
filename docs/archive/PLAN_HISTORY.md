@@ -1855,3 +1855,4 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G2556** by Q-1857 (W-753, DECISIONS R7-M863): the header of every specialization and every override may name a Type by a path (`override func show(self: objref/Self, r: ref/Shop.Row)` was refused too).
   - **G4116** (harm: safe code read freed memory; it had come with the switch, W-751) by Q-1840 (W-753, DECISIONS R7-M864): a family's law is read at each application that something names, also where two laws meet at one that nothing names.
   - **G4117** (harm) by Q-1840 (W-753, DECISIONS R7-M864), as G4116.
+  - **G4159** (harm: an internal error, `CheckFaulted_Kd`; it had come with the switch, W-751) by the first commit of Q-1854 (W-753, DECISIONS R7-M849): a look-up began a second one inside itself.
