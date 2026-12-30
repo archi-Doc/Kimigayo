@@ -85,10 +85,14 @@ public sealed partial class Binding
     }
 
     // A declared Type in the instance a substitution makes: its image (DeclaredImage: its binder's slots and stored Origins in one pass, a
-    // Contract's Self the conforming Type), normalized in the binder's Constraint scope, its closures closed in the substitution; null
-    // where one of these steps does not complete. Its storage is not prepared.
+    // Contract's Self the conforming Type), normalized in the binder's Constraint scope, its closures closed in the substitution (a
+    // Type that names none takes them from an argument, which is of the body that gives it); null where one of these steps does not
+    // complete. Its storage is not prepared.
     internal BoundType? StorageInstance(BoundType type, Subst subst)
-        => this.DeclaredImage(type, this.SubstitutionOf(subst), this.ModuleScope(subst.Binder), subst.Self) is { } image ? this.CloseNestedTypes(image, subst) : null;
+    {
+        var image = this.DeclaredImage(type, this.SubstitutionOf(subst), this.ModuleScope(subst.Binder), subst.Self);
+        return image is not null && type.ContainsNested ? this.CloseNestedTypes(image, subst) : image;
+    }
 
     // SPEC 6.3.4, 15.1.5, 16.3.1: what the receiver `self` of a constructor or destructor grants, the one decision the Place checks read
     // (DECISIONS BU-15); null for a node or symbol naming no such receiver. Every special receiver writes its own initialized Fields
