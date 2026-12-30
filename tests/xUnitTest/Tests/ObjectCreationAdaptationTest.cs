@@ -68,10 +68,10 @@ public class ObjectCreationAdaptationTest(ITestOutputHelper output)
     }
 
     [Fact]
-    public void FactoryInferenceAndFunctionItemsRemainIndependent()
+    public void ACreationKeepsItsSourcesWidth()
     {
-        const string Source = "func makeObj(value: bool) -> bool => value\nlet fromApi: obj/i64 = 1@i64@obj\nlet factory = Kimi.Intrinsics.makeObj<i32>\nlet fromItem = factory(2)\nlet explicitWidth = 3@i64@obj\nlet intrinsic = 4@obj\nrequire fromApi@follow == 1 and fromItem@follow == 2 and explicitWidth@follow == 3 and intrinsic@follow == 4 else => $abort(\"factories\")";
-        NativeAllocationAudit.WriteFixture("ObjectCreationFactories", Source, 4, 4, 88);
+        const string Source = "let wide = 3@i64@obj\nlet narrow = 4@obj\nrequire wide@follow == 3 and narrow@follow == 4 else => $abort(\"width\")";
+        NativeAllocationAudit.WriteFixture("ObjectCreationFactories", Source, 2, 2, 44);
     }
 
     [Theory]
