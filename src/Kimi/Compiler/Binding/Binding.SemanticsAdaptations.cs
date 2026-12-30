@@ -341,7 +341,7 @@ public sealed partial class Binding
     };
 
     // SPEC 8.1.2: a pair's `s/U` for an abstract binding: the pair's own target gives its original, with the occurrence's slot where it
-    // is not the pair's `o` (AnnotatedOriginal), and a made target the Type that it was made for, with its Origins (BoundType.Targeted); any
+    // is not the pair's `o` (AnnotatedOriginal), and a made target the Type that it was made for, with its Origins (BoundType.Stands); any
     // other target an application, a plain type parameter's binding (no whole) included.
     // The one maker of an application: a written Type (BindTypeStructure), a substitution (ApplySemantics), a family
     // (FamilyApplication) and `x@s` (BindSemanticsAdaptation) read it; `x@s` with a borrow case makes its own.
@@ -361,6 +361,16 @@ public sealed partial class Binding
         => whole.Kind == BoundTypeKind.SemanticsAdaptation ? this.TransformFamily(whole, FamilyTransform.Select, target: family, selector: selector)
             : family.Kind == BoundTypeKind.SemanticsAdaptation ? this.SubstituteFamily(family, whole)
             : TryPairLayer(family, out var formed, out var target) && ReferenceEquals(formed, selector.WholeType) ? this.ApplySemantics(whole, target, family.Origin) : family;
+
+    // SPEC 8.1.2: `type`, a layer, a target or a family of a made selector with its parts formed, where the Type `selected` that the selector stands for
+    // (BoundType.Stands) is `stands`: formed from that; itself where the two are one.
+    private BoundType FormedOver(BoundType type, BoundType selected, BoundType stands)
+        => ReferenceEquals(stands, selected) ? type : type.Kind switch
+        {
+            BoundTypeKind.TargetProjection => this.DirectTarget(stands),
+            BoundTypeKind.SemanticsApplication => this.ApplySemantics(stands, type.Components[0], type.Origin),
+            _ => this.FamilyUnder(type, type.Symbol!, stands) ?? type,
+        };
 
     private BoundType? SubstituteFamily(BoundType family, BoundType whole)
     {

@@ -482,7 +482,7 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
     }
 
     // SPEC 8.1.1: the direct target of an abstract binding, its selector's. An instance can make the binding an owner Type, its own target, so a
-    // target holds the Origins that the binding holds below its outer slot (`T.Lent{a}`; BoundType.Targeted), of which the selector names none.
+    // target holds the Origins that the binding holds below its outer slot (`T.Lent{a}`; BoundType.Stands), of which the selector names none.
     internal BoundType TargetOf(BoundType whole)
     {
         whole = this.Unrested(whole);

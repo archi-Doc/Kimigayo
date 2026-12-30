@@ -204,7 +204,7 @@ public sealed partial class Binding
     // can make an owner Type, its own target; the target of a parameter names its slot already (BindingSymbol.Root).
     private static BoundType OccurrenceOf(BoundType type)
     {
-        while (type.Targeted is { Kind: not BoundTypeKind.Parameter } whole)
+        while (type is { Kind: BoundTypeKind.TargetProjection, Stands: { Kind: not BoundTypeKind.Parameter } whole })
         {
             type = whole;
         }

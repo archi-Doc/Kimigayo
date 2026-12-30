@@ -1144,9 +1144,9 @@ public sealed class BoundType : IEquatable<BoundType?>
     /// shared part is walked once per interned Type, never per reader.</summary>
     internal BoundType? AtomRoot => this.atomRoot;
 
-    // SPEC 8.1.1, 8.1.2: the abstract Type that a made target (TyCtxt.TargetOf) is the direct target of, with the Origins that it was formed with;
-    // null for any other Type.
-    internal BoundType? Targeted => this.Kind != BoundTypeKind.TargetProjection ? null : this.Components is [var carrying] ? carrying : this.Symbol!.Selected;
+    // SPEC 8.1.1, 8.1.2: the abstract Type that a layer, a target or a family of a made selector (TyCtxt.Selector) takes its outer Semantics from, for a
+    // target (TyCtxt.TargetOf) with the Origins that it was formed with; null for any other Type.
+    internal BoundType? Stands => this is { Kind: BoundTypeKind.TargetProjection, Components: [var carrying] } ? carrying : this.Symbol?.Selected;
 
     /// <summary>Gets a value indicating whether an instance may make this Type another (SPEC 8.15.1: a generic body holds for every Type,
     /// length and Origin binding): it has an abstract part (<see cref="HasAbstractPart"/>) or a length that a length parameter names, an

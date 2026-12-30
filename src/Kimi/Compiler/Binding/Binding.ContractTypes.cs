@@ -371,20 +371,11 @@ public sealed partial class Binding
 
             // SPEC 8.1.2: a layer, a target or a family of a made selector is formed again where the Type that the selector stands for is another
             // Type here: a projection's binding is found by this query, not by the substitution that closed its subject.
-            if ((type.Targeted ?? type.Symbol?.Selected) is { } selected)
+            if (type.Stands is { } selected)
             {
                 (var stands, var read) = this.ContractPart(selected, in q);
                 completion = Meet(completion, read);
-                if (!ReferenceEquals(stands, selected))
-                {
-                    var formed = result.Kind switch
-                    {
-                        BoundTypeKind.TargetProjection => this.DirectTarget(stands),
-                        BoundTypeKind.SemanticsApplication => this.ApplySemantics(stands, result.Components[0], result.Origin),
-                        _ => this.FamilyUnder(result, type.Symbol!, stands),
-                    };
-                    result = formed ?? result;
-                }
+                result = this.FormedOver(result, selected, stands);
             }
 
             (result, var length) = this.ContractLength(result, in q);
