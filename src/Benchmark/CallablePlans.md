@@ -3,7 +3,7 @@
 After a whole-solution Release build, run in isolation:
 
 ```powershell
-dotnet src/Benchmark/bin/Release/net10.0/Benchmark.dll --callable-plans > artifacts/benchmarks/callable-plans.json
+dotnet src/Benchmark/bin/Release/net11.0/Benchmark.dll --callable-plans > artifacts/benchmarks/callable-plans.json
 ```
 
 Use a fresh filename for each report. Four inputs cover fixed Callable reference selection, non-generic-over-generic ranking (SPEC 10.4 step 3),
@@ -40,7 +40,7 @@ assert stable repeated capacities and zero warm allocation, and bound retained f
 request. Timing has no pass/fail threshold; retain every report, including failures.
 
 ```powershell
-dotnet src/Benchmark/bin/Release/net10.0/Benchmark.dll --local-regions > artifacts/benchmarks/local-regions.json
+dotnet src/Benchmark/bin/Release/net11.0/Benchmark.dll --local-regions > artifacts/benchmarks/local-regions.json
 ```
 
 `--fixed-origin-loans` uses the same phases and fixed measurement conditions for premise-based fixed-Origin fits.
@@ -50,5 +50,5 @@ index count also included retained call-input contract entries; byte counts excl
 and buckets. Origin fitting adds no runtime Loan representation or extra acquisition.
 
 ```powershell
-dotnet src/Benchmark/bin/Release/net10.0/Benchmark.dll --fixed-origin-loans > artifacts/benchmarks/fixed-origin-loans.json
+dotnet src/Benchmark/bin/Release/net11.0/Benchmark.dll --fixed-origin-loans > artifacts/benchmarks/fixed-origin-loans.json
 ```

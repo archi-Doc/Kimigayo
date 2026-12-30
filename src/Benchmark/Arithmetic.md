@@ -5,7 +5,7 @@ Program IDs in dated measurements retain the pre-2026-10-15 numbering; see the [
 Build the whole solution in Release, then run these commands separately, without concurrent builds or measurements:
 
 ```powershell
-dotnet src/Benchmark/bin/Release/net10.0/Benchmark.dll --arithmetic-plans > artifacts/benchmarks/arithmetic-plans.json
+dotnet src/Benchmark/bin/Release/net11.0/Benchmark.dll --arithmetic-plans > artifacts/benchmarks/arithmetic-plans.json
 ./src/backend/windows-x64/benchmark-arithmetic.ps1
 ```
 

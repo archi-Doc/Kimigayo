@@ -11,7 +11,7 @@ $stamp = [DateTime]::Now.ToString('yyyyMMdd-HHmmss')
 $root = Join-Path $repo "artifacts/benchmarks/arithmetic-native/$stamp$(if ($Name) { "-$Name" })"
 $sources = Join-Path $root 'sources'
 New-Item -ItemType Directory -Path $sources -Force | Out-Null
-& dotnet (Join-Path $repo "src/Benchmark/bin/$Configuration/net10.0/Benchmark.dll") --arithmetic-native-sources $sources
+& dotnet (Join-Path $repo "src/Benchmark/bin/$Configuration/net11.0/Benchmark.dll") --arithmetic-native-sources $sources
 if ($LASTEXITCODE -ne 0) { throw 'Arithmetic source generation failed.' }
 $results = [Collections.Generic.List[object]]::new()
 foreach ($source in Get-ChildItem -LiteralPath $sources -Filter '*.kimi' -File | Sort-Object Name) {

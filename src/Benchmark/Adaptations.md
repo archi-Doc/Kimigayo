@@ -3,7 +3,7 @@
 After a whole-solution Release build, run with a fresh evidence filename:
 
 ```powershell
-dotnet src/Benchmark/bin/Release/net10.0/Benchmark.dll --adaptation-plans > artifacts/benchmarks/adaptation-plans.json
+dotnet src/Benchmark/bin/Release/net11.0/Benchmark.dll --adaptation-plans > artifacts/benchmarks/adaptation-plans.json
 ```
 
 `tests/Workloads/AdaptationWorkloads.cs` supplies 1, 8 and 32 independent generic Functions. Each adapts one fixed

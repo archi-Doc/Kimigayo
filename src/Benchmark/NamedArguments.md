@@ -45,7 +45,7 @@ Build the Release solution, then run on an otherwise idle machine:
 $previousTiering = $env:DOTNET_TieredCompilation
 try {
     $env:DOTNET_TieredCompilation = '0'
-    dotnet src/Benchmark/bin/Release/net10.0/Benchmark.dll --named-arguments
+    dotnet src/Benchmark/bin/Release/net11.0/Benchmark.dll --named-arguments
 }
 finally {
     $env:DOTNET_TieredCompilation = $previousTiering

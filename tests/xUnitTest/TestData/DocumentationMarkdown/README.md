@@ -52,7 +52,7 @@ Recorded comparison findings:
 
 ```powershell
 dotnet build Kimigayo.slnx --no-restore -c Release -v:q
-dotnet tests/xUnitTest/bin/Release/net10.0/xUnitTest.dll -class '*Documentation*' -parallelMode none -failSkips
+dotnet tests/xUnitTest/bin/Release/net11.0/xUnitTest.dll -class '*Documentation*' -parallelMode none -failSkips
 ```
 
 Repeat with `Debug`. Full managed regression uses the same runner without `-class`. Repository restore is required on a fresh checkout. Native integration uses the repository's Windows x64 toolchain and `src/backend/windows-x64/test-scalars.ps1` with `-FixturePattern DocumentationComments.ll`; this is not NativeAOT.

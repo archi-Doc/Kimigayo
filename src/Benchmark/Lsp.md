@@ -82,7 +82,7 @@ To reproduce after a verified Release build:
 $previousTiering = $env:DOTNET_TieredCompilation
 try {
     $env:DOTNET_TieredCompilation = '0'
-    dotnet src/Benchmark/bin/Release/net10.0/Benchmark.dll --lsp
+    dotnet src/Benchmark/bin/Release/net11.0/Benchmark.dll --lsp
 }
 finally { $env:DOTNET_TieredCompilation = $previousTiering }
 ```

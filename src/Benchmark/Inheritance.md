@@ -3,7 +3,7 @@
 After a whole-solution Release build, run from the repository root:
 
 ```powershell
-dotnet src/Benchmark/bin/Release/net10.0/Benchmark.dll --inheritance-plans > artifacts/benchmarks/inheritance-plans.json
+dotnet src/Benchmark/bin/Release/net11.0/Benchmark.dll --inheritance-plans > artifacts/benchmarks/inheritance-plans.json
 ```
 
 The shared runner measures Binding, the check and IR emission for the unchanged
@@ -41,7 +41,7 @@ These are one fixed before/after run on one machine, not a general speedup claim
 ## Fresh snapshots and retained storage
 
 ```powershell
-dotnet src/Benchmark/bin/Release/net10.0/Benchmark.dll --inheritance-lifecycle > artifacts/benchmarks/inheritance-lifecycle.json
+dotnet src/Benchmark/bin/Release/net11.0/Benchmark.dll --inheritance-lifecycle > artifacts/benchmarks/inheritance-lifecycle.json
 ```
 
 This complementary protocol uses the same depth 1/8/32 and width 32 workloads. Each

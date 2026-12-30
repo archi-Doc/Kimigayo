@@ -28,8 +28,8 @@ Run from the repository root with the .NET dependencies restored and toolchain s
 
 ```powershell
 dotnet build src/Kimi/Kimi.csproj -c Release
-dotnet src/Kimi/bin/Release/net10.0/Kimi.dll build docs/examples/Hello/Hello.kimiproj
-dotnet src/Kimi/bin/Release/net10.0/Kimi.dll run docs/examples/Hello/Hello.kimiproj --no-build
+dotnet src/Kimi/bin/Release/net11.0/Kimi.dll build docs/examples/Hello/Hello.kimiproj
+dotnet src/Kimi/bin/Release/net11.0/Kimi.dll run docs/examples/Hello/Hello.kimiproj --no-build
 ```
 
 `build` publishes `Hello.ll` and schema 6 `Hello.link.json`, verifies IR and native build inputs, and invokes LLVM directly from C#. It stages and links the compiler's backend and kernel32 libraries (`Hello.O2.native/<sha256>.lib`) and publishes the executable after a successful link. `Hello.link.build.json` records compilation success separately from toolchain verification, which is not performed in ordinary builds.
@@ -39,7 +39,7 @@ dotnet src/Kimi/bin/Release/net10.0/Kimi.dll run docs/examples/Hello/Hello.kimip
 For debugging the compiler's pre-optimization IR, use:
 
 ```powershell
-dotnet src/Kimi/bin/Release/net10.0/Kimi.dll emit docs/examples/Hello/Hello.kimiproj
+dotnet src/Kimi/bin/Release/net11.0/Kimi.dll emit docs/examples/Hello/Hello.kimiproj
 ```
 
 This performs required semantic/ownership checks and writes only the matched `.ll`/`.link.json` pair. It neither executes LLVM nor links/runs a program. The existing manual builder remains available for separately building this pair:

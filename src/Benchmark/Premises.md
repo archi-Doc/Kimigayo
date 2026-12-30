@@ -7,7 +7,7 @@ CPUs and with a fresh filename for each report:
 ```powershell
 $env:DOTNET_TieredCompilation = '0'
 [Diagnostics.Process]::GetCurrentProcess().ProcessorAffinity = [IntPtr][long]4026531840 # CPU 28 to 31; the child inherits it
-dotnet src/Benchmark/bin/Release/net10.0/Benchmark.dll --premises > artifacts/benchmarks/<folder>/premises.json
+dotnet src/Benchmark/bin/Release/net11.0/Benchmark.dll --premises > artifacts/benchmarks/<folder>/premises.json
 ```
 
 `tests/Workloads/PremiseWorkloads.cs` supplies the inputs, shared with

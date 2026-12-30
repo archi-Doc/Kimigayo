@@ -6,7 +6,7 @@ param(
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'expected-output.ps1')
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../..'))
-$compiler = Join-Path $repo "src/Kimi/bin/$Configuration/net10.0/Kimi.dll"
+$compiler = Join-Path $repo "src/Kimi/bin/$Configuration/net11.0/Kimi.dll"
 $work = Join-Path ([IO.Path]::GetFullPath($ResultRoot)) ([guid]::NewGuid().ToString('N'))
 $null = New-Item -ItemType Directory -Path $work
 $checks = [Collections.Generic.List[object]]::new()

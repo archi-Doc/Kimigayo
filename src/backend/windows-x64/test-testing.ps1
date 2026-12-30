@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [string] $Compiler = 'src/Kimi/bin/Debug/net10.0/Kimi.dll',
+    [string] $Compiler = 'src/Kimi/bin/Debug/net11.0/Kimi.dll',
     [string] $ResultRoot = (Join-Path $PSScriptRoot '../../../artifacts/verify/test-profile-verification')
 )
 $ErrorActionPreference = 'Stop'

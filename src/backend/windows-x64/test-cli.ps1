@@ -12,7 +12,7 @@ $ToolchainRoot = Resolve-KimiToolchainRoot $ToolchainRoot
 if (-not $LlvmBin) { $LlvmBin = $ToolchainRoot }
 $catalog = Read-KimiWindowsProfile
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../..'))
-$compiler = Join-Path $repo "src/Kimi/bin/$Configuration/net10.0/Kimi.dll"
+$compiler = Join-Path $repo "src/Kimi/bin/$Configuration/net11.0/Kimi.dll"
 $utf8 = [Text.UTF8Encoding]::new($false)
 $work = Join-Path $repo ('artifacts/verify/cli-tests/' + [guid]::NewGuid().ToString('N') + '/project with spaces')
 New-Item -ItemType Directory -Path $work -Force | Out-Null
