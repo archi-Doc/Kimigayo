@@ -354,13 +354,16 @@ public sealed class NamedConditionTest
         "Moves",
         "struct Desk\n    public var last: Option<Job>\n    public init(last: Option<Job>) => self.last = last@move\nfunc run(id: i32)\n    var desk = Desk.init(open(id))\n    if desk.last@move as job and job.id > 1 => look(job)\n    else => Console.writeLine(\"no\")\n    desk.last = open(id + 1)\n    if (desk.last@move) as job => look(job)\n    else => check(desk.last)\nrun(2)\nrun(1)\nrun(-1)",
         "see 2\ngone 2\nsee 3\ngone 3\ngone 1\nno\nsee 2\ngone 2\nno\nempty\n")]
-    [InlineData(
-        "Casts",
-        Casts,
-        "3\ndog 9\ndog 3\nold\ncat\nnone\n6\ndog 6\ndog 9\ndog 5\ndog 2\ncat\ndog 5\n")]
-    [InlineData("Owns", Owns, "no\nno\ncat\ndog 9\nno\n5\ndog 2\ndog 1\ncat\ndog 5\ndog 1\n")]
     public void ConditionsCleanUpInOrder(string name, string source, string expected)
         => ScalarEmissionTest.EmitFixture("NamedCondition" + name, Jobs + source, expected);
+
+    // SPEC 13.6.5, 14.10.2, 16.3.2: whether a cast borrows its object or takes the handle, and whether its condition holds or fails, each object
+    // is destroyed and freed once. The count: the objects made (nine, seven) and the storage of one Array.
+    [Theory]
+    [InlineData("Casts", Casts, "3\ndog 9\ndog 3\nold\ncat\nnone\n6\ndog 6\ndog 9\ndog 5\ndog 2\ncat\ndog 5\n", 10)]
+    [InlineData("Owns", Owns, "no\nno\ncat\ndog 9\nno\n5\ndog 2\ndog 1\ncat\ndog 5\ndog 1\n", 8)]
+    public void ConditionsFreeTheirObjects(string name, string source, string expected, int allocations)
+        => NativeAllocationAudit.WriteFixture("NamedCondition" + name, source, allocations, allocations, NativeAllocationAudit.Bound.Any, expected);
 
     private static string[] Records(string declarations) => RawPointerSyntaxTest.Records(declarations);
 }
