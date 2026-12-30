@@ -365,6 +365,8 @@ public class UseLookupTest
     [InlineData("contract C<T>\n    associate Item\nenum M\n    A\n    B(i32)\n    public func f(self) -> i32 => 1\nstruct S\n    Self is C<i32>\n    associate C<i32>.Item is M\nfunc g() -> i32 => S.(C<i32>).Item.Z.f()\n", "UnresolvedBinding_Kd S.(C<i32>).Item.Z.f")]
     [InlineData("enum E<T>\n    A\n    B(T)\nfunc g(e: E<i32>) -> i32 => match e\n    E<i32>.B(let n) => n\n    E.A => 0\n", "")]
     [InlineData("group G\n    public enum M\n        A\n        B(i32)\nfunc g(m: G.M) -> i32 => match m\n    G.M.B(let n) => n\n    G.M.A => 0\n", "")]
+    [InlineData("contract C\n    associate Item\nstruct S\n    Self is C\n    associate C.Item is P\nstruct P\n    public struct Inner\n    public struct Inner<V>\nfunc g(x: S.(C).Item.Inner) -> i32 => 0\n", "")]
+    [InlineData("contract C\n    associate Item\nstruct S\n    Self is C\n    associate C.Item is P\nstruct P\n    public struct Inner<V>\n    public struct Inner\nfunc g(x: S.(C).Item.Inner) -> i32 => 0\n", "")] // Of two arities of one Name the use's own list selects, in either order.
     public void AProjectionMemberIsFormedAfterTheLeftsReading(string source, string records) => this.AUseIsResolvedOnceInItsRow(source, records);
 
     // PLAN G728 (SPEC 9.7.3, 9.7.1 step 3, 8.8.2): a nested Type named through a Core qualifier whose applied Type also has an associated
