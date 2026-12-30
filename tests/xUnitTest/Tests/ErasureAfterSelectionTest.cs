@@ -29,8 +29,21 @@ public class ErasureAfterSelectionTest
 
     private const string GenericK = "func k<T>(g: (T) -> T, x: T) -> T\n    return x@move\n";
 
-    // A struct whose Field n holds an i64 34 entries down, past StorageBound: a Closure taking it has a Deep call contract.
-    private const string DeepDS = "struct DS\n    public var p: raw/i32\n    public var n: (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, i64)))))))))))))))))))))))))))))))))\n";
+    // A struct whose Field n holds a part 34 entries down, past StorageBound: an i64 (DeepDS), or a Function value, which the contract of a call that takes the struct hands its body.
+    private const string DeepOpen = "struct DS\n    public var p: raw/i32\n    public var n: (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, ";
+
+    private const string DeepClose = ")))))))))))))))))))))))))))))))))\n";
+
+    private const string DeepDS = DeepOpen + "i64" + DeepClose;
+
+    private const string OwnedCall = "func k() -> i32\n    let o = Own.init()\n    let c = ";
+
+    private const string RunRef = "func run(f: () -> ref/i32) -> i32 => 0\nfunc run<F>(f: F) -> i32 => 1\n";
+
+    // An owner of one i32 behind a raw layer, whose methods give a borrow of it and its address.
+    private const string Owner = "struct Own\n    internal let data: raw/i32\n    public init()\n        unsafe\n            let p = Raw.allocate<i32>(1)\n            Raw.initialize(p, 7)\n" +
+        "            self.data = p\n    public func first(self: ref/Self) -> ref/i32\n        unsafe => return self.data[0]@ref\n    public func address(self: ref/Self) -> raw/i32 => self.data\n" +
+        "    drop => unsafe => Raw.release(self.data)\n";
 
     // SPEC 7.7.4, 10.1, 10.2, 15.6.5 (the owner's O-404, O-1242 (A)): a stored Closure with an Exclusive receiver has no erasure row, so its lone candidate is not
     // applicable: one record at the call. One holding a borrow of a body local fails by an Origin alone, which drops no candidate: the conversion's record at its argument.
@@ -162,11 +175,13 @@ public class ErasureAfterSelectionTest
     // capture and a parameter), a call argument (e01; e08, a waiting Closure at a pair's instantiated `raw/i32`) and a return (e05); the
     // owner's O-37 rows, invalid while rule A retained the receiver. A raw result (w01; w06, its twin stating `static`, went with raw C
     // C1b-2b, S1-h44, as w01's own `static` did), a Function Item (w02), a
-    // result with no raw layer (w03) and a raw layer the call writes through a parameter (w05) convert too. A Closure whose input d lies
-    // past StorageBound (DeepDS) has a Deep call contract, a lower bound beside its decided rows; with no decided receiver row the bound
-    // leaves its dependence undecided, the located Unsupported_Kd at the Closure's signature (BU-116: a retention past its limits), at
-    // an initialization (eraBad, e03's form) and a call argument (eraArgBad, e01's): valid programs at a limit (a record removed and one
-    // added, DECISIONS Q13).
+    // result with no raw layer (w03) and a raw layer the call writes through a parameter (w05) convert too. So does a Closure whose input d
+    // lies past StorageBound (DeepDS; eraBad, eraArgBad: the located limit until the graph of the contract was asked, DECISIONS Q117). The graph is
+    // a lower bound where a part past HandedBound hands a callable: with a node of the result and no edge from the receiver to it, the dependence is
+    // undecided, the located Unsupported_Kd at the Closure's signature (limBad). A Closure that gives the address of what an owner in its
+    // environment keeps behind a raw layer converts (own-address), alone or beside run<F> (own-address-q: ambiguous); one that gives a borrow of it,
+    // of its own or through a captured Closure, a struct or an arm, depends on the receiver: no erasure (own-first, own-lone), and run<F> is
+    // selected (own-q, own-nest, own-view, own-arm, own-heap).
     [Theory]
     [InlineData("t09", "func f(p: raw/i32) -> raw/i32\n    let g: () -> raw/i32 = func () -> raw/i32 => p\n    return g()\n", "")] // V from B1a (S1-h12, S2-h2/h3)
     [InlineData("e01", "func run(g: () -> raw/i32) -> i32 => 0\nfunc f(p: raw/i32) -> i32\n    return run(func () -> raw/i32 => p)\n", "")] // V from B1a (S1-h12, S2-h2/h3)
@@ -177,13 +192,22 @@ public class ErasureAfterSelectionTest
     [InlineData("e06", "func f(p: raw/i32) -> raw/i32?\n    let g: () -> raw/i32? = func () -> raw/i32? => .Some(p)\n    return g()\n", "")] // V from B1a (S1-h12, S2-h2/h3)
     [InlineData("e07", "func f(address: usize) -> raw/u8\n    let concrete = func [address] (offset: isize) -> raw/u8 => address@raw/u8\n    let erased: (isize) -> raw/u8 = concrete\n    return erased(0)\n", "")] // V from B1a (S1-h12, S2-h2/h3)
     [InlineData("e08", "func call<s/T>(v: s/T, f: (s/T) -> s/T) -> s/T => f(v@move)\nfunc g(x: ref/i32, p: raw/i32) -> raw/i32 => call(p, func (w) => w)\n", "")] // V from B1a (S1-h12, S2-h2/h3)
-    [InlineData("eraBad", DeepDS + "func f() -> i32\n    let g: (DS) -> (raw/i16, i64) = func (d: DS) -> (raw/i16, i64) => (null, 0)\n    return 0\n", "Unsupported_Kd (d: DS) -> (raw/i16, i64)")] // V from B1a (S1-h12, S2-h2/h3): the Deep limit
-    [InlineData("eraArgBad", DeepDS + "func run(g: (DS) -> (raw/i16, i64)) -> i32 => 0\nfunc f() -> i32\n    return run(func (d: DS) -> (raw/i16, i64) => (null, 0))\n", "Unsupported_Kd (d: DS) -> (raw/i16, i64)")] // V from B1a (S1-h12, S2-h2/h3): the Deep limit
+    [InlineData("eraBad", DeepDS + "func f() -> i32\n    let g: (DS) -> (raw/i16, i64) = func (d: DS) -> (raw/i16, i64) => (null, 0)\n    return 0\n", "")]
+    [InlineData("eraArgBad", DeepDS + "func run(g: (DS) -> (raw/i16, i64)) -> i32 => 0\nfunc f() -> i32\n    return run(func (d: DS) -> (raw/i16, i64) => (null, 0))\n", "")]
+    [InlineData("limBad", DeepOpen + "((ref/i32) -> ref/i32)" + DeepClose + "func f(x: ref{static}/i32) -> i32\n    let g: (DS) -> ref{static}/i32 = func [x] (d: DS) => x\n    return 0\n", "Unsupported_Kd (d: DS)")]
     [InlineData("w01", "func f() -> raw/i32\n    let g: () -> raw/i32 = func () -> raw/i32 => null\n    return g()\n", "")]
     [InlineData("w02", "func h(q: raw/i32) -> raw/i32 => q\nfunc f(p: raw/i32) -> raw/i32\n    let g: (raw/i32) -> raw/i32 = h\n    return g(p)\n", "")]
     [InlineData("w03", "func f(n: i32) -> i32\n    let g: () -> i32 = func () -> i32 => n\n    return g()\n", "")]
     [InlineData("w05", "func f(p: raw/i32)\n    let g: (uniq/(raw/i32)) -> () = func (s: uniq/(raw/i32)) => s@follow = p\n    var t: raw/i32 = null\n    g(t@uniq)\n", "")]
-
+    [InlineData("own-address", Owner + "func f() -> raw/i32\n    let o = Own.init()\n    let c = func [o@move] () => o.address()\n    let g: () -> raw/i32 = c@move\n    return g()\n", "")]
+    [InlineData("own-first", Owner + "func f()\n    let o = Own.init()\n    let c = func [o@move] () => o.first()\n    let g: () -> ref/i32 = c@move\n", "UnprovenOriginContract_Kd c@move")]
+    [InlineData("own-lone", Owner + "func run(f: () -> ref/i32) -> i32 => 0\n" + OwnedCall + "func [o@move] () => o.first()\n    return run(c@move)\n", "NoApplicableOverload_Kd run(c@move)")]
+    [InlineData("own-q", Owner + RunRef + OwnedCall + "func [o@move] () => o.first()\n    return run(c@move)\n", "")]
+    [InlineData("own-address-q", Owner + "func run(f: () -> raw/i32) -> i32 => 0\nfunc run<F>(f: F) -> i32 => 1\n" + OwnedCall + "func [o@move] () => o.address()\n    return run(c@move)\n", "AmbiguousBinding_Kd run(c@move)")]
+    [InlineData("own-nest", Owner + RunRef + OwnedCall + "func [o@move] () => o.first()\n    let n = func [c@move] () => c()\n    return run(n@move)\n", "")]
+    [InlineData("own-view", Owner + "struct View {origin a}\n    public let r: ref{a}/i32\n    public init(r: ref{a}/i32) => self.r = r\nfunc run(f: () -> View) -> i32 => 0\nfunc run<F>(f: F) -> i32 => 1\n" + OwnedCall + "func [o@move] () => View.init(o.first())\n    return run(c@move)\n", "")]
+    [InlineData("own-arm", Owner + "func run(f: (ref/i32) -> ref/i32) -> i32 => 0\nfunc run<F>(f: F) -> i32 => 1\n" + OwnedCall + "func [o@move] (x: ref/i32) => if x@follow == 0 => x else => o.first()\n    return run(c@move)\n", "")]
+    [InlineData("own-heap", "func run(f: () -> Slice<u8>) -> i32 => 0\nfunc run<F>(f: F) -> i32 => 1\nfunc k() -> i32\n    let o = Text.heap(8)\n    let c = func [o@move] () => o.bytes()\n    return run(c@move)\n", "")]
     public void AClosureWhoseResultRetainsNoReceiverIsErased(string form, string source, string records)
         => AssertRecords(form, source, records);
 

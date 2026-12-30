@@ -14,10 +14,10 @@ namespace Kimi.Compiler;
 //   comparison of a named function's contract with a required signature (ContractFits), of every part, one that failed where written
 //   too: none of its readers reads the signature's own verdict (SPEC 23.1.2, DECISIONS Q13 rule W).
 // - Inputs: the Types compared, the use whose premises the comparison reads, the Type relation (Binding.TypeRelations) and, for a
-//   Closure's erasure, its call's retention (TyCtxt.Retains).
+//   Closure's erasure, the graph of its call's contract (TyCtxt.Premises).
 // - Outputs: the verdicts.
 // - Invariants: an erasure's Shared receiver (SharedReceiver), the structural part of its signature and a result that depends on its
-//   receiver (ReceiverIndependence) decide applicability; its Origin part, its Owned part and a retention past its limits are judged
+//   receiver (ReceiverIndependence) decide applicability; its Origin part, its Owned part and a contract past its limits are judged
 //   after selection, by the conversion (SPEC 10.1).
 // - Prohibitions: the Type relation's walk stays in Binding.TypeRelations.Walk.cs; these judgments call its entries.
 public sealed partial class Binding
@@ -284,7 +284,7 @@ public sealed partial class Binding
 
         if (independence == ConstraintProof.Error)
         {
-            _ = this.RecordErasure(node, BindingRequirement.Unsupported, []); // A retention past its limits decides nothing: the located limit.
+            _ = this.RecordErasure(node, BindingRequirement.Unsupported, []); // A contract past its limits decides nothing: the located limit.
         }
 
         if (part == ErasurePart.Condition && fits)
@@ -348,10 +348,10 @@ public sealed partial class Binding
     }
 
     // SPEC 7.7.4, 15.6.4 (the owner's O-28 (a), DECISIONS BU-116): whether a concrete Closure's result contract depends on its call
-    // receiver: its call's retention (TyCtxt.Retains, the one source) has the result retain the receiver, input 0, by its own value. A
-    // Function Item has no receiver input (TyCtxt.HasReceiverInput). Proven when independent, Refuted when it depends; a retention past its limits decides nothing
-    // (Error): the Limit, and Deep where its receiver row lacks Value (Deep's rows are a lower bound, so a present Value row is decided
-    // and refutes, while its absence proves nothing). Error is the located limit, at the erasure's value (ErasesToFunction).
+    // receiver: a Loan at the receiver's own layer may stand in the result by the graph of the contract (TyCtxt.Premises), which A5 reads at each
+    // call. A Function Item has no receiver input (TyCtxt.HasReceiverInput). Proven when independent, Refuted when it depends; a graph past its
+    // limits has a lower bound of its edges, or none, so an edge refutes and its absence decides nothing (Error): the located limit, at the
+    // erasure's value (ErasesToFunction).
     private ConstraintProof ReceiverIndependence(BoundType actual)
     {
         if (!this.types.HasReceiverInput(actual))
@@ -359,10 +359,16 @@ public sealed partial class Binding
             return ConstraintProof.Proven;
         }
 
-        var retention = this.types.Retains(actual, this.ClosureDefinitionSignature(actual)!, null, []); // A declaration's reading, no view (R4-M246).
-        return retention.IsLimit ? ConstraintProof.Error
-            : (retention.Result.Kinds[0] & RetentionKind.Value) != 0 ? ConstraintProof.Refuted
-            : retention.IsDeep ? ConstraintProof.Error : ConstraintProof.Proven;
+        var contract = this.types.Premises(actual, this.ClosureDefinitionSignature(actual)!, null, []); // A declaration's reading, no view (R4-M246).
+        foreach (var node in contract.Nodes(ContractFlow.Result))
+        {
+            if (node >= 0 && contract.Has(contract.Rows, contract.Nodes(0)[0], node))
+            {
+                return ConstraintProof.Refuted;
+            }
+        }
+
+        return contract.State == FlowState.Whole ? ConstraintProof.Proven : ConstraintProof.Error;
     }
 
     // SPEC 7.7.4, 10.7, 15.3.7, 15.6.1: the receiver and signature part of an erasure as its conversion reads it, under the premises
