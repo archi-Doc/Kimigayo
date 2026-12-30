@@ -903,9 +903,8 @@ public sealed partial class Binding
             if (SpecializedBy(context.Owner) is not null)
             {
                 // SPEC 8.13.2, 15.4.2 (PLAN G863): a Function Type result in a specialization's Type argument that no input of its own
-                // gives is the call's T-Origin, not a default (the key excludes Origins): the borrow layer's located limit above. Removed
-                // with it when the Type argument has a TypePosition of its own (PLAN G863's remainder), which TypeContext decides once
-                // instead of this syntax walk (SpecializedBy).
+                // gives is the call's T-Origin, not a default (the key excludes Origins): a located limit until the Type argument has a
+                // TypePosition of its own (PLAN G863's remainder), which TypeContext decides once instead of this syntax walk (SpecializedBy).
                 this.Record(use, BindingRequirement.Unsupported, []);
                 return null;
             }
