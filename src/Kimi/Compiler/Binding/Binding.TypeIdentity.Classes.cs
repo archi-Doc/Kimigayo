@@ -261,7 +261,7 @@ public sealed partial class Binding
             => (this.ClassOf(type) is >= 0 and var own ? own : this.FamilyNode(type) is >= 0 and var family ? this.Find(family) : -1) is >= 0 and var root && this.PremiseError(root) != One && !this.incompleteClass[root];
 
         // The members of a Type's class in index order, appended to `into`, where the class is final and no premise error (ListedRoot: such a
-        // class, or a provisional one, fixes no form); nothing for a Type outside the classes (PLAN G823's key walk reads them).
+        // class, or a provisional one, fixes no form); nothing for a Type outside the classes (the declared counterpart's View reads them).
         internal void Members(BoundType type, List<BoundType> into)
         {
             var root = this.ListedRoot(type);

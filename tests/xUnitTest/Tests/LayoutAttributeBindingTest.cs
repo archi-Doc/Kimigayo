@@ -194,7 +194,7 @@ public partial class LayoutAttributeBindingTest
         var (holder, body, target) = form switch
         {
             "drop" => ("struct H\n    public var p: raw/E\n    public var q: raw/E\n", "    drop\n", "*self.p"),
-            "init" => ("struct H\n    public var p: raw/E\n    public var q: raw/E\n", "    public init(p: raw/E, q: raw/E)\n        self.p = p\n        self.q = q\n", "*self.p"),
+            "init" => ("struct H\n    public var p: raw/E\n    public var q: raw/E\n", "    public init(p: raw/E, q: raw/E)\n        unsafe => self.p = p\n        unsafe => self.q = q\n", "*self.p"),
             _ => (string.Empty, "func f(p: raw/E, q: raw/E)\n", "*p"),
         };
         var indent = form == "function" ? "    " : "        ";

@@ -39,7 +39,7 @@ public sealed partial class Binding
             c = CompareOrigins(x.OriginArguments[i], y.OriginArguments[i]);
         }
 
-        c = c != 0 ? c : OriginOrder(x.Origin, y.Origin); // a raw Origin is no class member's: members are parameters and projections
+        c = c != 0 ? c : OriginOrder(x.Origin, y.Origin);
         c = c != 0 ? c : x.Length.CompareTo(y.Length);
         return c != 0 ? c : string.CompareOrdinal(x.Name, y.Name);
 

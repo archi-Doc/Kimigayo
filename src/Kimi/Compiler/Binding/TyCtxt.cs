@@ -11,8 +11,7 @@
 // Input: immutable Type shapes and the compilation's Binding, whose facts its members read. Output: canonical Types and derived views.
 // Interned identity is equality, over two levels (PLAN G949 Stage 2 U4; Binding.PassPart.Levels): the library layer's frozen level, filled
 // until the library's seal, and the compilation's, filled after it; values live with the compilation and survive warm rebinds. A
-// compilation-level Type's id is above L (LibraryLayer.TypeCount), from which the numbering goes on. No instance or Item states a raw Origin on
-// a pair slot's argument (SPEC 8.1.1): no value Type holds one (raw-c C1b) and no kept part marks one (raw-c C1d), so Intern binds none.
+// compilation-level Type's id is above L (LibraryLayer.TypeCount), from which the numbering goes on.
 // Must not resolve source expressions or let consumers duplicate Type construction: every Type but BoundType's statics is made and
 // numbered here (Intern, Parameter; the dense id, DECISIONS BU-220).
 
@@ -207,35 +206,6 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
             ? this.Reference(SemanticsKind.Ref, declaring, receiver.Origin) : null;
     }
 
-    // SPEC 15.6.4, 5.2.1 Calls, 8.2.3 (PLAN G823): a called function's parameter key: the root key of `input` (the slot's instantiated Type
-    // as the caller reads it) on the path of the Type the function's declaration writes at `slot` (Signature without the substitution), so
-    // that OwnLayers there, and at every key it gives past it, marks as Hidden each part whose declared
-    // counterpart, in the function's view (its identity classes at every part, Binding.TypeIdentity), is an abstract Type of the function's
-    // own declaration (a Type parameter, or a pair target or projection rooted at one). Shown: a part an identity premise gives a form
-    // (`S.Item is raw/u8` inside `HA<S>`), an enclosing Type's parameter, which the receiver's instance completes (DECISIONS BU-50); a Type
-    // the declaration and the input write with different constructors ends the path there, shown (named limit: a pair layer's owner case,
-    // `s/U` read as U itself). Must not decide what a hidden layer reaches (A5's).
-    internal PlaceKey ParameterKey(BindingSymbol function, int slot, BoundType input)
-        => PlaceKey.Root(input) with { Signature = this.Signature(function, null, slot, out _) };
-
-    // SPEC 15.8.2, 7.7.3 (DECISIONS R4-M148; PLAN G941): a Closure call's receiver key: the root key of its contract's call receiver input
-    // (input 0, HasReceiverInput) as Retains forms it, `R{ρ}/Env` (Binding.ClosureReceiver over ClosureReceiverIn; Env by value under
-    // `owner/Self`), so that OwnLayers at the key past its borrow lists the environment bindings; a Callable-bounded value's, its own
-    // (BoundedReceiver).
-    // `callee` has that input (MirBorrows' Receiver); a callee without it is a broken contract (InternalInvariant_Kd).
-    internal PlaceKey ReceiverKey(BoundType callee)
-        => Closure(callee) is { } closure
-            ? PlaceKey.Root(binding.ClosureReceiver((FunctionKoto)closure.Symbol!.Declaration!, this.ClosureReceiverIn(closure), closure))
-            : PlaceKey.Root(this.BoundedReceiver(callee) ?? throw new InvalidOperationException($"{Binding.DiagnosticTypeName(callee)} has no call receiver input (InternalInvariant)."));
-
-    // SPEC 16.3.1, 15.6.4 (DECISIONS BU-47): a destruction's receiver key, the root key of its destruction receiver (DestructionReceiver:
-    // `uniq/P` without an Origin, its retention's input 0); nothing there is Hidden. A function of the part.
-    internal PlaceKey DestructionReceiverKey(BoundType part) => PlaceKey.Root(this.DestructionReceiver(part));
-
-    // SPEC 16.3.3 (DECISIONS R4-M52, BU-47, BU-297): an erased destruction's receiver key, DestructionReceiverKey marked with its part
-    // (PlaceKey.ErasedPart): OwnLayers past its borrow lists P first, one Abstract part, Kept Erase(P). Allocates nothing warm.
-    internal PlaceKey ErasedReceiverKey(BoundType part) => this.DestructionReceiverKey(part) with { ErasedPart = part };
-
     // SPEC 8.15: the complete Type a Type takes in one Semantics case (Binding.CaseType): each pair layer of a binder the cases name the
     // Type of its Semantics over its direct target, other Types' components mapped by the case, a Struct's or Enum's pair-slot component
     // kept as formed; the MIR's case views give every Type by it.
@@ -275,17 +245,12 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
         return this.InternCases(count);
     }
 
-    // The same key over a Place key (A5's key path, MirBorrows.Key): the binders its Type, Written and Holder read.
-    internal PairCase[] CasesOf(in PlaceKey key, ReadOnlySpan<PairCase> cases)
-        => cases.IsEmpty ? [] : this.InternCases(this.Restrict(key.Holder, cases, this.Restrict(key.Written, cases, this.Restrict(key.Type, cases, 0))));
-
     // A Type parameter's own Type, which no interning shares: a generic parameter's whole Type and a pair parameter's target
     // projection (Binding.Indexing), a Contract's Self (Binding.ContractSelfType), a made selector's target projection (Selector); each is
     // made once and kept on its symbol.
     internal BoundType Parameter(string name, BoundTypeKind kind, BindingSymbol symbol) => new(++this.typeCount, name, kind, symbol);
 
-    // A Type by its parts, one instance per parts. `origin` is the layer's stated Origin, whose role the Semantics decides: a raw layer's raw
-    // Origin (BoundType.RawOrigin; Pointer and Rebuild write it), any other layer's Origin (DECISIONS BU-24).
+    // A Type by its parts, one instance per parts. `origin` is the layer's Origin; a raw layer states none (SPEC 5.7).
     internal BoundType Intern(BoundTypeKind kind, BindingSymbol? symbol, SemanticsKind semantics, ReadOnlySpan<BoundType> components, long length = 0, BoundOrigin? origin = null, ReadOnlySpan<BoundOrigin> originArguments = default, BoundLength? lengthExpression = null, Subst? instanceContext = null, ReadOnlySpan<BoundLength?> lengthArguments = default, Koto? binder = null, Koto? rest = null)
     {
         // SPEC 8.10: a Function Type keeps its per-call binder only while its inputs name an Origin that it quantifies, so equal Types
@@ -387,7 +352,7 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
             for (var i = 0; i < bucket.Count; i++)
             {
                 var type = bucket[i];
-                if (type.Kind != kind || type.Symbol != symbol || !ReferenceEquals(type.InstanceContext, instanceContext) || !ReferenceEquals(type.Binder, binder) || !ReferenceEquals(type.Rest, rest) || type.Semantics != semantics || type.Length != length || !ReferenceEquals(type.LengthExpression, lengthExpression) || !lengthArguments.SequenceEqual(type.LengthArguments) || type.Components.Count != components.Length || !ReferenceEquals(type.Origin ?? type.RawOrigin, origin) || type.OriginArguments.Count != originArguments.Length)
+                if (type.Kind != kind || type.Symbol != symbol || !ReferenceEquals(type.InstanceContext, instanceContext) || !ReferenceEquals(type.Binder, binder) || !ReferenceEquals(type.Rest, rest) || type.Semantics != semantics || type.Length != length || !ReferenceEquals(type.LengthExpression, lengthExpression) || !lengthArguments.SequenceEqual(type.LengthArguments) || type.Components.Count != components.Length || !ReferenceEquals(type.Origin, origin) || type.OriginArguments.Count != originArguments.Length)
                 {
                     continue;
                 }
@@ -426,15 +391,8 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
     // SPEC 3.4: the reference of a Semantics kind (ref, uniq, objref, objuniq) to a referent; a null Origin is the ownership analysis's to infer.
     internal BoundType Reference(SemanticsKind semantics, BoundType referent, BoundOrigin? origin = null) => this.Intern(BoundTypeKind.Semantics, null, semantics, [referent], origin: origin);
 
-    // SPEC 5.2, 5.7: the raw pointer to a pointee, stating `rawOrigin` (null: unstated).
-    internal BoundType Pointer(BoundType referent, BoundOrigin? rawOrigin = null)
-        => this.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Raw, [referent], origin: rawOrigin);
-
-    // SPEC 8.1.1, 8.1.2: the binding a pair slot holds for a Type argument, which the slot's original `s/T` denotes and from which `s/U`
-    // is formed: a raw layer states no Origin in a pair (`raw{o}/T` fits by dropping it); any other argument is itself, its
-    // components' Origins kept.
-    internal BoundType PairBinding(BoundType whole)
-        => whole is { IsPointer: true, RawOrigin: not null } ? this.Pointer(whole.Components[0]) : whole;
+    // SPEC 5.2, 5.7: the raw pointer to a pointee.
+    internal BoundType Pointer(BoundType referent) => this.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Raw, [referent]);
 
     // SPEC 8.1.2, 8.2.3 (DECISIONS R7-M841): the selector of an abstract binding `whole`, the symbol that every layer formed under it names: a pair
     // layer's own Symbol (its pair, or the selector that it names already); an abstract Type's is made here, one per Type over both levels.
@@ -475,11 +433,11 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
         whole = this.Unrested(whole);
         var selector = this.Selector(whole);
         whole = whole.Origin is null ? whole : this.Rebuild(whole, (BoundType[])whole.Components, null, (BoundOrigin[])whole.OriginArguments);
-        return whole.CarriesAnyOrigin ? this.Intern(BoundTypeKind.TargetProjection, selector, SemanticsKind.Owner, [whole]) : selector.Type!;
+        return whole.CarriesOrigin ? this.Intern(BoundTypeKind.TargetProjection, selector, SemanticsKind.Owner, [whole]) : selector.Type!;
     }
 
-    // The same Type with these components, Origin and Origin arguments, every other part kept, a raw layer's Origin included: the one form
-    // of a rebuild that keeps a Type's shape (DECISIONS BU-24). A raw layer takes no `origin` (its role's getter gives none).
+    // The same Type with these components, Origin and Origin arguments, every other part kept: the one form of a rebuild that keeps a Type's
+    // shape (DECISIONS BU-24).
     internal BoundType Rebuild(BoundType type, ReadOnlySpan<BoundType> components, BoundOrigin? origin, ReadOnlySpan<BoundOrigin> originArguments)
         => this.Intern(
             type.Kind,
@@ -487,7 +445,7 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
             type.Semantics,
             components,
             type.Length,
-            origin ?? type.RawOrigin,
+            origin,
             originArguments,
             type.LengthExpression,
             type.InstanceContext,

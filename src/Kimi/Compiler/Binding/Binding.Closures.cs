@@ -166,7 +166,7 @@ public sealed partial class Binding
     // and results written over a fixed Origin of the enclosing body stay as written.
     private BoundType ClosureExpectation(FunctionKoto function, BoundType expected)
     {
-        if (expected.Kind != BoundTypeKind.Function || !expected.CarriesAnyOrigin || expected.Binder is null || ReferenceEquals(expected.Binder, function))
+        if (expected.Kind != BoundTypeKind.Function || !expected.CarriesOrigin || expected.Binder is null || ReferenceEquals(expected.Binder, function))
         {
             return expected;
         }
@@ -404,7 +404,7 @@ public sealed partial class Binding
     {
         var scope = this.ClosureHeaderScope(function);
         var symbol = this.symbols[function];
-        _ = expected is { CarriesAnyOrigin: true } ? this.OriginDeclarationFor(function) : null;
+        _ = expected is { CarriesOrigin: true } ? this.OriginDeclarationFor(function) : null;
         var originDeclaration = this.BeginOriginDeclaration(function, scope);
         for (var i = 0; i < function.Parameters.Count; i++)
         {

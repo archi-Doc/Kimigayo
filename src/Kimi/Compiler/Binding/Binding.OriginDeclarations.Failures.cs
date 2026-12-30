@@ -67,7 +67,7 @@ public sealed partial class Binding
     // The part that the first resting Origin of `type` rests on, or none.
     private Koto? RestingPart(BoundType? type)
     {
-        for (var i = 0; type is { CarriesAnyOrigin: true } && i < this.SummaryOf(type).Nodes.Length; i++)
+        for (var i = 0; type is { CarriesOrigin: true } && i < this.SummaryOf(type).Nodes.Length; i++)
         {
             if (this.RestingPart(this.SummaryOf(type).Nodes[i]) is { } part)
             {

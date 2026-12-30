@@ -18,12 +18,9 @@ public sealed partial class Binding
 
     // The stored Types of a struct or enum instance: its declaration's base, Fields and Case payloads under the instance's
     // substitution. They are substituted once per pass after PrepareStorage refilled the declaration, and on every request before; an
-    // instance first requested after the last pass on that request. One substitution, two forms (DECISIONS BU-41): the kept parts
-    // (Parts, PartsBase; TyCtxt.StoredParts) with the raw Origins it gives, `self` as Holder (KeptType), each associated projection
-    // completed as its subject specifies (CompleteProjections, DECISIONS BU-50), which the hold walk reads, and AdtDef's view, the same Types
-    // WithoutRawOrigins (DECISIONS BU-24; design-final §15): an erased instance is often the user's own
-    // Type (no Origins, or only `static`), so the erasure of an AdtDef stored Type is the stored Type of the erased instance only then
-    // (R5-M39). The formation owns its height refusals inside the instance collector's answer frame (Binding.TypeHeight, R7-T1) and,
+    // instance first requested after the last pass on that request. Each is its kept part (KeptType), an associated projection
+    // completed as its subject specifies (CompleteProjections, DECISIONS BU-50). An erased instance is often the user's own Type (no Origins, or
+    // only `static`), so the erasure of a stored Type is the stored Type of the erased instance only then (R5-M39). The formation owns its height refusals inside the instance collector's answer frame (Binding.TypeHeight, R7-T1) and,
     // after Binding's run, under every after-run owner (PLAN G651 U2b): a stored Type past IMPL A.4's height leaves its part null and the
     // instance's HeightLimit set, the cause every reader of the instance reads (Binding's storage walk a limit, Layout its HeightLimit),
     // so no record is made here; each return of a refused instance outside a storage walk is a read answered to the innermost after-run
@@ -178,17 +175,16 @@ public sealed partial class Binding
         if (type.Symbol!.Declaration is StructKoto declaration)
         {
             // DECISIONS BU-37 (PLAN G651 a2, R13.2): a base clause with a recorded failure gives no stored base part (AdtDef.BaseNotStored).
-            (instance.PartsBase, instance.Base) = declaration.BaseClause is { } clause && this.RecordedState(clause) != BindingState.Invalid
-                ? this.KeptPart(clause, type) : default;
+            instance.Base = declaration.BaseClause is { } clause && this.RecordedState(clause) != BindingState.Invalid ? this.StoredType(clause, type) : null;
             var count = adt?.Fields.Length ?? 0;
             if (instance.Fields.Length != count)
             {
-                (instance.Fields, instance.Parts) = (new BoundType?[count], new BoundType?[count]);
+                instance.Fields = new BoundType?[count];
             }
 
             for (var i = 0; i < count; i++)
             {
-                (instance.Parts[i], instance.Fields[i]) = this.KeptPart(adt!.Fields[i], type);
+                instance.Fields[i] = this.StoredType(adt!.Fields[i], type);
             }
 
             return;
@@ -197,32 +193,22 @@ public sealed partial class Binding
         var cases = adt?.Cases ?? [];
         if (instance.Cases.Length != cases.Length)
         {
-            (instance.Cases, instance.Parts) = (new BoundType?[cases.Length], new BoundType?[cases.Length]);
+            instance.Cases = new BoundType?[cases.Length];
         }
 
         for (var i = 0; i < cases.Length; i++)
         {
-            instance.Parts[i] = cases[i] is { } selected ? this.PayloadTuple(selected, type) : null;
-            instance.Cases[i] = this.WithoutRawOrigins(instance.Parts[i]);
+            instance.Cases[i] = cases[i] is { } selected ? this.PayloadTuple(selected, type) : null;
         }
     }
 
     // SPEC 6.3.3 (G651 a2-2): the base a constructor's selection reads: the base clause under the struct's Self as Substitute forms Base
-    // (KeptPart's view), also where the instance does not store it, so an independent selection failure stays judged, as LookupMember's
+    // (StoredType), also where the instance does not store it, so an independent selection failure stays judged, as LookupMember's
     // base step reads a failed clause (R7-N3b, R7-N2c); none where the clause names no Type, or the
     // struct lies on an inline cycle (AdtDef.Base's reading), which no selection reads past.
     private BoundType? SelectionBase(StructKoto declaration)
         => declaration.BaseClause is { } clause && HirTables.Symbol(declaration)!.Adt is not { InlineCycle: true }
-            ? this.KeptPart(clause, this.SelfType(HirTables.Symbol(declaration)!)).View : null;
-
-    // A declared Field's or base clause's two stored forms under an instance (AdtDef.InstanceStorage): its kept part with the raw Origins
-    // it gives (KeptType: Parts, PartsBase) and AdtDef's view of it without them (WithoutRawOrigins: Fields, Base). The one formula
-    // Substitute's struct lines and SelectionBase read.
-    private (BoundType? Part, BoundType? View) KeptPart(Koto syntax, BoundType owner)
-    {
-        var part = this.StoredType(syntax, owner);
-        return (part, this.WithoutRawOrigins(part));
-    }
+            ? this.StoredType(clause, this.SelfType(HirTables.Symbol(declaration)!)) : null;
 
     // The kept part of a declared Field, Case payload or base clause (Substitute; DECISIONS BU-50): its written Type with its completable
     // projections completed (CompleteProjections), then under the instance's substitution, completed again for the projections whose
@@ -258,13 +244,9 @@ public sealed partial class Binding
         => WrittenType(syntax) is { } written ? this.PartTypeIn(written, owner, scope) : null;
 
     // SPEC 5.7, 8.2.3, 18.2.2: the Type a member access `node` of `symbol`, or a static's bare name, reads in `scope`: the stored part of
-    // the declaring Type its selection or its import gives (DeclaringOccurrence), as a body reads it (PartTypeIn), else the symbol's Type;
-    // its `raw{own}` layer read as `raw/T` (ReadHolder).
+    // the declaring Type its selection or its import gives (DeclaringOccurrence), as a body reads it (PartTypeIn), else the symbol's Type.
     private BoundType? MemberRead(Koto node, BindingSymbol symbol, BindingScope scope)
-    {
-        var type = symbol.Type is { } declared && this.DeclaringOccurrence(node, symbol, scope) is { } owner ? this.PartTypeIn(declared, owner, scope) : symbol.Type;
-        return type is null ? null : this.ReadHolder(type);
-    }
+        => symbol.Type is { } declared && this.DeclaringOccurrence(node, symbol, scope) is { } owner ? this.PartTypeIn(declared, owner, scope) : symbol.Type;
 
     // SPEC 8.6.1 (DECISIONS BU-50): a part with each associated projection replaced by ProjectionSpecification's outcome: a builtin output
     // or fixed-array iterator Type as it is, a subject's conformance binding as a kept part of the subject (KeptType); a pending
@@ -379,7 +361,7 @@ public sealed partial class Binding
         return this.KeptType(specified, subject);
     }
 
-    // A Case's payload Types under an instance's substitution, with the raw Origins it gives, as one Tuple; null when one does not
+    // A Case's payload Types under an instance's substitution, as one Tuple; null when one does not
     // substitute.
     private BoundType? PayloadTuple(BoundEnumCase selected, BoundType type)
     {
@@ -635,22 +617,14 @@ public sealed partial class Binding
 
     // SPEC 15.3.4 (RR-1 c2 design 2.4; PLAN G2243, G2248): whether substituting `type` (SubstituteStoredOrigins with these images) keeps
     // an atom of `binder` at the binder's own level, an Origin parameter or an input, for want of its SlotImage, since the result cannot
-    // tell a kept slot from an image that names the binder's own slot (PLAN G458). The Type's Origin summary answers "no" and, for a raw
-    // layer's atom (the raw Origin role stays at its sites), "yes"; any other "yes" is decided by one walk of the parts as
+    // tell a kept slot from an image that names the binder's own slot (PLAN G458). The Type's Origin summary answers "no"; a "yes" is decided by one walk of the parts as
     // SubstituteStoredOrigins reads them, which stops at a Function Type quantifying `binder`'s inputs (QuantifiesInputsOf: a nested copy's
     // atoms are its own). A rigid atom is passed over (BoundOrigin.IsRigid: a required side's atom of the same syntax, fixed at this level).
     private bool LacksImage(BoundType type, Koto binder, ReadOnlySpan<BoundOrigin> arguments, PerCallImages images = default)
     {
-        var summary = this.SummaryOf(type);
-        if (QuantifiesInputsOf(type, binder))
+        if (QuantifiesInputsOf(type, binder) || !Any(this, this.SummaryOf(type).Nodes, binder, arguments, images))
         {
             return false;
-        }
-
-        var raw = Any(this, summary.RawNodes, binder, arguments, images);
-        if (raw || !Any(this, summary.Nodes, binder, arguments, images))
-        {
-            return raw;
         }
 
         var parts = this.PartsOf(type);
@@ -862,17 +836,12 @@ public sealed partial class Binding
     {
         // Without a corresponding binder this rewrites Origins only, so an Origin-free
         // subtree is already its own result; skip its scratch frames and recursion.
-        if (!type.CarriesAnyOrigin && correspondingBinder is null)
+        if (!type.CarriesOrigin && correspondingBinder is null)
         {
             return type;
         }
 
         var origin = type.Origin is { } outer ? this.SubstituteStoredOrigin(outer, binder, arguments, images) : null;
-        if (type.RawOrigin is { } raw)
-        {
-            origin = this.SubstituteStoredOrigin(raw, binder, arguments, images);
-        }
-
         var length = correspondingBinder is null ? type.LengthExpression : this.CorrespondingLength(type.LengthExpression, binder, correspondingBinder);
         var parts = this.PartsOf(type);
         var components = this.RentTypes(parts.Types.Count);
@@ -880,7 +849,7 @@ public sealed partial class Binding
         var lengths = correspondingBinder is null ? type.LengthArguments : this.lengthScratch.Rent(type.LengthArguments.Length);
         try
         {
-            var changed = !ReferenceEquals(origin, type.Origin ?? type.RawOrigin) || !ReferenceEquals(length, type.LengthExpression);
+            var changed = !ReferenceEquals(origin, type.Origin) || !ReferenceEquals(length, type.LengthExpression);
             if (correspondingBinder is not null)
             {
                 for (var i = 0; i < type.LengthArguments.Length; i++)

@@ -29,10 +29,6 @@ public enum OriginKind : byte
     // destination like static (SPEC 15.6.5). Ownership analysis checks the borrow's Loan and those derived from it under the anchor.
     Anchor,
 
-    // SPEC 5.7 (DECISIONS BU-24): `self` on a raw layer in inline storage, the holding value; only in declared Field and payload
-    // Types, never in an instance's stored Types; every read replaces it (Binding.ReadHolder).
-    Holder,
-
     // SPEC 15.3.4 (DECISIONS BU-100): the Origin that a conformance clause declares and no relation fixes, its Binder and Name the written Name's. A
     // fixed Origin about which only its declaration's clauses say anything: no caller, conformance or nested signature substitutes it, and storage
     // and the Type's other Constraints reject it.
@@ -484,8 +480,6 @@ public sealed class BoundOrigin
 
     /// <summary>Gets the value input carrying this Origin; distinct from its inference slot.</summary>
     public int InputIndex { get; internal init; }
-
-    internal static BoundOrigin Holder { get; } = new(OriginKind.Holder, name: "self");
 
     // SPEC 15.2.3, 15.3.4 (DECISIONS BU-73, R7-M561): what a Type as a borrow layer stores it (Binding.StoredSignature, its one writer) holds in the
     // place of each per-call Origin. It is `static` to every relation and every meet, which read the Kind, but no Origin that a Type stores:

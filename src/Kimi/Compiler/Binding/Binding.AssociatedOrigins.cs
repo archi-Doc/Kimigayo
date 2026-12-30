@@ -94,7 +94,7 @@ public sealed partial class Binding
     // states, they are given Origins there: the clause holds at every Origin beside them, so its family stands at the next depth of its parameters.
     private BoundConstraint ClauseOver(BoundConstraint clause, BoundType self)
     {
-        if (!self.CarriesAnyOrigin)
+        if (!self.CarriesOrigin)
         {
             return clause;
         }

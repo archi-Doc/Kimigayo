@@ -153,7 +153,7 @@ public sealed partial class MirBorrowsTest
             struct Shown<T>
                 Self is Copy
                 let at: raw/T
-                public init(at: raw/T) => self.at = at
+                public init(at: raw/T) => unsafe => self.at = at
                 public func show(self: Self, label: T)
                     unsafe => *self.at = label@move
                 public func label(self: ref/Self) -> ref{self}/T
@@ -199,7 +199,7 @@ public sealed partial class MirBorrowsTest
     // A read-only view of somebody else's elements is compared with a value that ends before the view gives an element again. The declaration of a `raw/T` beside
     // a `Loan` does not say that the view only reads, so `mine` may stand in it, whose text ends (6:9); a `Raw.Ref` says it.
     [Theory]
-    [InlineData("raw/T", "self.at = first@follow@raw", "self.at", "6:9")]
+    [InlineData("raw/T", "unsafe => self.at = first@follow@raw", "self.at", "6:9")]
     [InlineData("Raw.Ref<T>{s}", "unsafe => self.at = Raw.lend(first@follow@raw)", "self.at.pointer", "")]
     public void AViewThatOnlyReadsKeepsARawRef(string field, string set, string pointer, string expected)
         => Assert.Equal(expected, Cells($$"""

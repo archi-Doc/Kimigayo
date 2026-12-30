@@ -46,9 +46,7 @@
 // carrier. Per storage (SPEC 15.6.4 read as (iii) with (β′), DECISIONS R4-M154): a position retains the input's own value (Value) only
 // where its Type can hold, Origins fitted, a value of the input's Type, of a part it holds by value, or a borrow formed through it (a
 // borrowed input's parts are its layer; its referent's parts, and those reached through its exclusive layers before a shared one, are
-// reads or borrows formed through it; a raw input has none), an abstract part taking any value whose Origin reaches it, and raw storage
-// a value holds (`raw{own}` content) any Type, so a borrow formed within it, punned or not, is formed
-// through its holder (SPEC 5.7, 5.2; DECISIONS BU-91); any other
+// reads or borrows formed through it; a raw input has none), an abstract part taking any value whose Origin reaches it; any other
 // occurrence of the input it reaches is Content. Where the fit relates two Origins of the call's Type arguments,
 // Self or declaring Type that the premises do not prove, it is the call's solved Origins' to decide (Revision 2): the storage lists the
 // pair, under which the input is Value, and A5 judges it with the caller's Origin classes. An erased callable, one whose implementation
@@ -64,15 +62,14 @@
 // behind a view at its base clause's arguments, all `static` (SPEC 15.8.1), which a struct's variance keeps exact (SPEC 15.3.5, Virtual
 // slots), and at `static` no argument carries a Loan of the calling body: no `uniq` has that Origin (SPEC 15.2.3).
 // An unproven absence of retention is a row. Raw layers (SPEC 5.7 Calls, 15.6.4; D6, D10, D15; DECISIONS BU-24, R4-M116): a raw layer
-// stating no Origin is no borrow (SPEC 15.6.4): in an input nothing past it gives a row, and in an output no storage past it is
-// retained; a result or storage holds a value through a raw layer only at an owning raw layer's pointee (`raw{own}` content).
-// Nothing is written past a shared layer; a raw layer steps Own (`raw{own}`) or Address, never Shared or Exclusive (raw-c C1b, C1c).
-// A raw input's own value is a Value row only of an output that can hold it where the call may write it (a raw layer stating no Origin
+// is no borrow (SPEC 15.6.4): in an input nothing past it gives a row, and in an output no storage past it is
+// retained. No value that has a Loan is written past a shared layer (SPEC 5.2.1 condition 5).
+// A raw input's own value is a Value row only of an output that can hold it where the call may write it (a raw layer that
 // the call writes, not lent; or an abstract part where a callable the call may run may retain it there, DECISIONS BU-66; each at or
 // below a position of the output's writable storage: a value stored there brings its
 // whole Type, every layer but a callable's, a struct's or enum's stored content included), or of a result the call forms within its
-// storage (Raw.slice); never of its own pointee. A raw result layer with an Origin retains as that borrow would. A raw layer stating
-// no Origin or `static`, in the result or in storage the call may write, unties nothing: it reaches no storage the body does not own
+// storage (Raw.slice); never of its own pointee. A raw layer in the result or
+// in storage the call may write unties nothing: it reaches no storage the body does not own
 // (SPEC 15.6, S2-h4); only a result position stating a non-static Origin no input reaches unties (DECISIONS BU-278). An
 // operation of SPEC 4.6 to 4.9 (keyed by declaring identity in Binding.Retention.Transfers.cs) writes the store at its borrowed
 // receiver only in the storage that receiver refers to (ReferentStores; 4.9.6).
@@ -111,13 +108,12 @@ internal enum RetentionKind : byte
     Content = 2,
 
     /// <summary>What any chain of reads through the argument carries (SPEC 15.6.4: through a borrowed layer anywhere in its value, then
-    /// in each value read): a safe layer's referent, an owning raw layer's pointee, or a raw layer stating an Origin, which retains as
-    /// that borrow would; never through a raw layer stating no Origin, which is no borrow. A5 closes it over every read (DECISIONS
+    /// in each value read): a safe layer's referent, never what lies past a raw layer, which is no borrow. A5 closes it over every read (DECISIONS
     /// R4-M138).</summary>
     Chain = 4,
 }
 
-/// <summary>The untie a storage's record states (SPEC 15.6.4, 5.2.1 condition 3; design A3's Φ_E; DECISIONS BU-278): whether the storage may
+/// <summary>The untie a storage's record states (SPEC 15.6.4; design A3's Φ_E; DECISIONS BU-278): whether the storage may
 /// receive a pointer tied to no input, and with which authority. Ordered so that the result's untie is the greatest of its positions'
 /// (Binding.Retention.Rows; only the result's record unties, S2-h4).</summary>
 internal enum RetentionUntie : byte
@@ -126,7 +122,7 @@ internal enum RetentionUntie : byte
     None,
 
     /// <summary>It may receive one tied to no input that it reached only through a shared layer (an rc or arc handle's payload included),
-    /// through which no write has authority (SPEC 5.2.1 condition 3).</summary>
+    /// past which a body stores only values whose Type is proven `Owned` (SPEC 5.2.1 condition 5).</summary>
     ReadOnly,
 
     /// <summary>It may receive one tied to no input that may carry write authority.</summary>
@@ -136,7 +132,7 @@ internal enum RetentionUntie : byte
 /// <summary>What a call may retain in one storage (DECISIONS R4-M154): per input its kinds (<see cref="Kinds"/>, by the input slots
 /// <see cref="TyCtxt.Signature"/> numbers, the receiver at its written slot, a Callable signature's input positions, or a destruction's
 /// input 0), whether it may receive a pointer tied to no input and with which authority (<see cref="Untie"/>, where it
-/// is not None: for the result only, a position stating a non-static Origin reached from no input, outside a `raw{own}` storage,
+/// is not None: for the result only, a position stating a non-static Origin reached from no input,
 /// design A3's Φ_E), and the conditions under which an input not
 /// Value in <see cref="Kinds"/> is Value (<see cref="Pairs"/>: conjunctions, each of an input and the pairs of two Origins of the call's
 /// Type arguments, Self or declaring Type whose relations `Longer outlives Shorter` the fit needs and the premises do not prove, one per
@@ -193,7 +189,7 @@ internal sealed class StorageRetention(RetentionKind[] kinds, (int Input, BoundO
 /// its entry, also where it retains nothing; a call has no OutputRetention for an output none of whose storages retains anything.
 /// <see cref="Kept"/>: the called function, where this output was read in its terms (SPEC 15.6.4's abstract-storage sentence; PLAN
 /// G935): a storage past a layer that lies in the binding of that function's own kept abstract Type then has its entry under that
-/// Type, a part of a mixed storage included (<c>TyCtxt.EntryType</c> names a storage's entry); null for a callee whose rows SPEC
+/// Type, a part of a mixed storage included; null for a callee whose rows SPEC
 /// states, an erased callee and a by-value input that is the kept Type itself, which are read instantiated. A kept Type's entry and
 /// an instantiated Type's are one entry only where the call's Subst names the callee's own Types (a self-recursive generic call, a
 /// Closure or a nested function inside the callee): the Types are then one and their rows are joined. <see cref="Handed"/>: where
@@ -210,13 +206,13 @@ internal sealed class OutputRetention(int output, StorageRetention own, BoundTyp
 
     internal FunctionKoto? Kept { get; } = kept;
 
-    /// <summary>Gets the kept Types this output's walk meets (Origins erased, as <c>TyCtxt.EntryType</c> names a kept storage's entry)
+    /// <summary>Gets the kept Types this output's walk meets (Origins erased, as <see cref="Reached"/> names a kept storage's entry)
     /// through whose binding a callable the called function's declaration hands its body (a Callable bound, a requirement of a Contract
     /// premise, a Self receiver's included, or a callable value an input holds; the list Binding's fills read in a kept binding) writes:
     /// one of its parameters reaches a value of that Type through no shared layer (Binding's Writes). A call through such a callable
     /// writes past that binding's references by SPEC 15.6.4's routes, so "a raw layer the binding holds adds no reach of its own" is not
     /// the whole of the call's reach in that Type's binding; it stays so in the binding of a kept Type not listed (the owner's O-398 (a):
-    /// a writer of T leaves U's hidden layers hidden). A reader asks for the kept Type at its key (<c>EntryType</c>'s). The walk meets a
+    /// a writer of T leaves U's hidden layers hidden). The walk meets a
     /// kept Type at any position it enters, also one the call does not write (a by-value input's part, as <c>Bx&lt;T&gt;</c>'s item): this
     /// is no claim that the kept Type lies in written storage. Empty where <see cref="Kept"/> is null. Input-agnostic: a writer that takes
     /// only the kept Type still writes what the value holds.</summary>
@@ -348,7 +344,7 @@ internal sealed class CallRetention(StorageRetention? result, OutputRetention[] 
     /// Callable argument's calls) is the callers' to compose (4.9.6): this states the row alone, and A5 guards a destruction it does not
     /// compose (PLAN G264). User code such an operation runs inside itself other than the destruction it composes, equality and
     /// comparison witnesses (<c>ref/Self</c>) and Callable-bounded callbacks (Shared, SPEC 8.10), reaches what an element holds only
-    /// through a pointer read past a shared layer, which SPEC 5.2.1 condition 3's first limit gives no write authority (5.7: no error is
+    /// past a shared layer, where a body stores only a value whose Type is proven `Owned` (SPEC 5.2.1 condition 5: no error is
     /// required; a writing closure is Exclusive by 7.7.3 and does not bind), or through a pointer it cannot trace (static storage, an
     /// integer round trip; 5.2.1 (5), 5.5); destruction, whose <c>drop</c> has exclusive access, is the only such user code with
     /// authority, and A5 keeps W there. A witness or callback copying an element's pointer into static storage is open (DECISIONS
