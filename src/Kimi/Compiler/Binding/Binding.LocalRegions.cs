@@ -1723,15 +1723,14 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.8.2 (PLAN G2722, G2601): what the body's published inferred result (publishedType, whichever root of the body is resolved) asks of
-    // an argument at `region`, where a contravariant or an invariant position, a captured value's included, names it, a region that is it in
-    // turn, or a meet that has it as an operand: what the region itself publishes at that position (PositionValue), met, whatever its value in
-    // another case, or the region itself where it has none there or the position is the located limit; null where no such position names it or the body publishes no
-    // result yet. A source of what comes out
-    // (SourcesAbove), never of what an input publishes (LeadsTo; PLAN G2877). What comes in at a meet outlives the meet, not an operand, so the
-    // meet's value is given to none. Collected at the first question of a root's query (argumentOrigins, the collection's scratch); a published
-    // position's read made meanwhile is not stored (collectingArguments; DECISIONS R7-M524), and the finished readings of SourcesAbove made
-    // meanwhile are dropped, as they read what stands above a region before every argument is known.
+    // SPEC 15.8.2 (PLAN G2722, G2601): what the body's published inferred result (publishedType, whichever root of the body is resolved) asks of an argument
+    // at `region`, where a contravariant or an invariant position, a captured value's included, names it, a region that is it in turn, or a meet that has it
+    // as an operand: what the region itself publishes at that position (PositionValue), met, whatever its value in another case, or the region itself where
+    // it has none there or the position is the located limit; null where no such position names it or the body publishes no result yet. A source of what
+    // comes out (SourcesAbove), never of what an input publishes (LeadsTo; PLAN G2877). What comes in at a meet outlives the meet, not an operand, so the
+    // meet's value is given to none. Collected at the first question of a root's query (argumentOrigins, the collection's scratch); a published position's
+    // read made meanwhile is not stored (collectingArguments; DECISIONS R7-M524), and the finished readings of SourcesAbove made meanwhile are dropped, as
+    // they read what stands above a region before every argument is known.
     private BoundOrigin? ArgumentOrigin(BoundOrigin region, ExecutableBody body)
     {
         if (this.publishedType is { } root)
@@ -1869,11 +1868,11 @@ public sealed partial class Binding
     // gives the anchor itself no candidate and says nothing of a region above it. An anchor's walk reads its way in place and starts no other walk but
     // through ArgumentOrigin's first question, the one way a walk meets an anchor whose own walk is open: it reads it in place, as a region in a cycle,
     // so the regions above it with their candidates (no program of the review's 60 reaches it; PLAN G2722 keeps it open).
-    // Beside either stands what a region publishes where the Closure takes an argument (ArgumentOrigin): an argument that outlives that comes out below
-    // it, and no bound of the body says so. The walk notes it (Brought), a region without a value too (ReachedSources), and goes no further, so that LeadsTo reads the same walk without it; here each
-    // region that it names is read after the walk, by its own reading, so a ring of regions without a source, which are one variable (15.3.6), is one
-    // per-call Origin whichever way it is reached. Each entry read through a region joins that region's cases to
-    // its own (R7-M507, as ReadEntries joins them), so a reader of its presence in a case (EntryIn) reads both; so does what an argument brings.
+    // Beside either stands what a region publishes where the Closure takes an argument (ArgumentOrigin): an argument that outlives that comes out below it,
+    // and no bound of the body says so. The walk notes it (Brought), a region without a value too (ReachedSources), and goes no further, so that LeadsTo
+    // reads the same walk without it; here each region that it names is read after the walk, by its own reading, so a ring of regions without a source, which
+    // are one variable (15.3.6), is one per-call Origin whichever way it is reached. Each entry read through a region joins that region's cases to its own
+    // (R7-M507, as ReadEntries joins them), so a reader of its presence in a case (EntryIn) reads both; so does what an argument brings.
     // Each region is read once per root, `borrows`, joined cases (sourcesAbove): a walk that does not start at a raw anchor takes the reading of
     // each region on its way whole, as that region's own walk is the rest of its walk, and reads in its place only one being read, so relations that
     // lead back to a region end (the Front's review B1: a chain of n regions read n times each was cubic).
@@ -2278,9 +2277,10 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.8.2 (DECISIONS Q110; PLAN G3966, G4053): `value`, what a published position that names `named` reads, without the regions of `body` in it where another Origin
-    // is a source: a region that no value reached "is no source, unless an argument enters at it or at a meet that names it" (ArgumentOrigin), here or on the way to
-    // `named` (Brought). The sources are the walk's, as a meet leaves `static` out.
+    // SPEC 15.8.2 (DECISIONS Q110; PLAN G3966, G4053): `value`, what a published position that names `named` reads, without the regions of `body` in it where
+    // another Origin is a source: a region that no value reached "is no source, unless an argument enters at it or at a meet that names it" (ArgumentOrigin),
+    // here or on the way to `named` (Brought). The sources are the walk's, as a meet leaves `static` out. A literal inside a local's initializer asks without
+    // a published result (PublishedBound), so no argument enters there.
     private BoundOrigin ReachedSources(BoundOrigin named, BoundOrigin value, ExecutableBody body)
     {
         var region = false;
