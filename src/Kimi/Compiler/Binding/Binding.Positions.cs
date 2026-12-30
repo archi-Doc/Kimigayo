@@ -53,8 +53,9 @@ internal readonly record struct OriginPlace(
     /// both. Null for every other position.</summary>
     internal BoundType? Part => this.Hidden ?? this.Naming;
 
-    /// <summary>Gets a value indicating whether only shared layers stand there, by what the declarations show.</summary>
-    internal bool Shared => (this.Layers & PositionLayers.Exclusive) == 0;
+    /// <summary>Gets a value indicating whether only shared layers stand there, by what the declarations show: a raw layer past a shared one is none that is written
+    /// through (SPEC 15.6.2), a `uniq` is one at any depth.</summary>
+    internal bool Shared => (this.Layers & (PositionLayers.Exclusive | PositionLayers.Written)) == 0;
 
     /// <summary>Gets a value indicating whether a value has a Loan that stands there: not at what the declarations name in the signature of a stored
     /// callable alone, which no storage has. A call still passes Loans on at it.</summary>
@@ -68,7 +69,7 @@ internal readonly record struct OriginPlace(
     internal bool Takes => this.Exclusive && !this.PastShared;
 
     /// <summary>Gets a value indicating whether a callable that is given the whole may write there (SPEC 15.6.4): <see cref="Takes"/> where one way to the
-    /// place is both written through, by an unsafe body behind a raw layer too, and past no shared layer (<see cref="PositionLayers.Written"/>).</summary>
+    /// place is both written through and past no shared layer (<see cref="PositionLayers.Written"/>).</summary>
     internal bool Written => this.Takes && (this.Layers & (PositionLayers.Written | PositionLayers.Gives)) != PositionLayers.None;
 
     /// <summary>Gets a value indicating whether it stands past a shared layer alone, where no call keeps anything (SPEC 15.6).</summary>
@@ -333,15 +334,14 @@ public sealed partial class Binding
 
     // What a declaration puts above an argument of its slot (SPEC 15.6), by the ways to it that its storage shows: one past an exclusive layer
     // first decides; then one with no layer first, below which the argument's own layers count; past a shared layer first is then each one.
-    // A signature that names the slot stays beside them (Named); where it alone does, it is all there is. What a raw layer has written (BehindRaw) stays
-    // but where every way that the storage shows is past a shared layer.
+    // A signature that names the slot stays beside them (Named); where it alone does, it is all there is.
     private static PositionLayers AtSlot(PositionLayers slot)
     {
         var kept = slot & WrittenThrough;
         kept |= (slot & PositionLayers.Signature) != 0 ? (slot & Signed) | PositionLayers.Named : PositionLayers.None;
         return (slot & PositionLayers.BelowExclusive) != 0 ? kept | PositionLayers.BelowExclusive
             : (slot & PositionLayers.Inline) != 0 ? kept
-            : (slot & PositionLayers.BelowShared) != 0 ? (kept & ~PositionLayers.Written) | PositionLayers.BelowShared : slot;
+            : (slot & PositionLayers.BelowShared) != 0 ? kept | PositionLayers.BelowShared : slot;
     }
 
     // Whether a Type has a position, which its list is not formed for: a place of its own is one, else a part's.

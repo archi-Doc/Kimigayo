@@ -15,6 +15,15 @@ public class AssociatedIdentityTest(ITestOutputHelper output)
 {
     private const string StoredElement = "contract Source\n    associate Element\nstruct Src\n    Self is Source\n    associate Source.Element is i32\nstruct W<S>\n    S is Source\n    public let e: S.Element\n";
 
+    private const string FunctionOverProjection = "contract Q\n    associate B\nstruct M\n    Self is Q\n    associate Q.B is i32\nstruct M2\n    Self is Q\n    associate Q.B is i32\nstruct N\n    Self is Q\n    associate Q.B is string\n" +
+        "func one(x: i32) -> i32 => x\nlet g: (i32) -> i32 = one\nfunc f<F>(f: ref/F) -> i32\n";
+
+    private const string ConditionsOverProjection = "contract Port\n    associate Item\ncontract Gives: Port\n    func give(self: ref/Self) -> Self.Item\ncontract Takes: Port\n    func take(self: ref/Self, item: Self.Item) -> i32\n" +
+        "func pass<T>(port: ref/T) -> i32\n    T is Gives and Takes\n    return port.take(port.give())\nstruct Hook<F, X>\n    F is (i32) -> M.(Q).B\n    public init() => ()\n" +
+        "    Self is Takes when X is Owned\n        associate Port.Item is (i64,)\n        public func take(self: ref/Self, item: (i64,)) -> i32 => 7\n" +
+        "    Self is Gives when F is (i32) -> M2.(Q).B\n        associate Port.Item is (i64,)\n        public func give(self: ref/Self) -> (i64,) => (4096,)\n" +
+        "let hook = Hook<(i32) -> i32, i32>.init()\nlet n = pass(hook)\n";
+
     private const string CyclicBaseA = "open struct BaseA\n    Self is HasItem\n    associate HasItem.Item is BaseA.Item\n";
     private const string CyclicBaseG = "open struct BaseG<T>\n    Self is HasItem\n    associate HasItem.Item is BaseG<T>.Item\n    var t: T\n";
     private const string Candidates = "contract C<E>\n    associate Item is E\ncontract Q<U>: C<i32>, C<U>\nstruct Gx<A>\n    Self is Q<A>\n" +
@@ -504,6 +513,10 @@ public class AssociatedIdentityTest(ITestOutputHelper output)
     [InlineData("guard", "g187", StoredElement + "func g(w: W<Src>) -> i32 => w.e\n", "")]
     [InlineData("guard", "g187r", StoredElement + "func g(w: ref/W<Src>) -> i32\n    let v: i32 = w.e\n    return v\n", "")]
     [InlineData("guard", "g187n", StoredElement + "func g(w: W<Src>) -> u8 => w.e\n", "TypeMismatch_Kd: func g(w: W<Src>) -> u8 => w.e")]
+    // The result of a Constraint's Function Type, and of the conditions of two conformances that then agree.
+    [InlineData("guard", "function", FunctionOverProjection + "    F is (i32) -> M.(Q).B\n    return 1\nlet r = f(g)\n", "")]
+    [InlineData("guard", "function-other", FunctionOverProjection + "    F is (i32) -> N.(Q).B\n    return 1\nlet r = f(g)\n", "NoApplicableOverload_Kd: let r = f(g)")]
+    [InlineData("guard", "conditions", FunctionOverProjection + "    return 1\n" + ConditionsOverProjection, "")]
     public void AnInstancesStoredProjectionIsItsBinding(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
 
