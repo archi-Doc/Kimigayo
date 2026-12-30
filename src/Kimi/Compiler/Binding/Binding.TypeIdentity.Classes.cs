@@ -55,6 +55,7 @@ public sealed partial class Binding
         private readonly List<int> familyNext = new();
         private readonly Dictionary<int, BoundType?> familyMembers = new(); // per class root: FamilyMember's answer
         private readonly Dictionary<BoundType, BoundType> applied = new(ReferenceEqualityComparer.Instance); // Applied's answers
+        private readonly List<BoundType> readOn = new(); // the forms that Applied is reading on from, one range a reading, as they nest; reused
         private readonly List<int> order = new(); // the class graph's strongly connected components (MarkCycles)
         private readonly List<int> low = new();
         private readonly List<int> component = new();
@@ -691,9 +692,10 @@ public sealed partial class Binding
         // Item`). Close publishes each family node at its own binder parameters (the clause a `T is C` premise supplies; IsFamily) by its
         // FamilyKey (the head and its components' classes, no Origin arguments). Once closed, an application with Origin arguments of no
         // node of its own whose FamilyKey has an entry in a final One class reads as that class's least non-family member by Order
-        // (else, a class of families only, its least family member: H) instanced at the application's Origin arguments; every other
-        // Type reads as itself, and so does an application whose form leads back to it (LeadsBack). Every answer reads it (ClassOf, Same,
-        // Refuted; Binding's ClassForm and ClassKey); no class joins after Close; kept per table.
+        // (else, a class of families only, its least family member: H) instanced at the application's Origin arguments, and that one on in
+        // the same way to the end, of a circle its least by Order; every other Type reads as itself, and so does an application whose form
+        // leads back to it (LeadsBack). Every answer reads it (ClassOf, Same, Refuted; Binding's ClassForm and ClassKey); no class joins
+        // after Close; kept per table.
         internal BoundType Applied(BoundType type)
         {
             if (!this.IsApplied(type))
@@ -703,9 +705,19 @@ public sealed partial class Binding
 
             if (!this.applied.TryGetValue(type, out var answer))
             {
-                HashSet<BoundType>? met = null;
-                var form = this.FamilyForm(type);
-                this.applied[type] = answer = !ReferenceEquals(form, type) && this.LeadsBack(form, type, ref met) ? type : form;
+                var start = this.readOn.Count;
+                for (answer = type; this.readOn.IndexOf(answer, start) < 0 && this.FamilyForm(answer) is var form && !this.LeadsBack(form, answer); answer = form)
+                {
+                    this.readOn.Add(answer);
+                }
+
+                for (var i = this.readOn.IndexOf(answer, start); i >= 0 && i < this.readOn.Count; i++)
+                {
+                    answer = Order(this.readOn[i], answer) < 0 ? this.readOn[i] : answer;
+                }
+
+                this.readOn.RemoveRange(start, this.readOn.Count - start);
+                this.applied[type] = answer;
             }
 
             return answer;
@@ -900,13 +912,14 @@ public sealed partial class Binding
                 BoundType? family = null;
                 for (var m = this.head[root]; own is null && m >= 0; m = this.next[m])
                 {
-                    family = family is null || Order(this.types[m], family) < 0 ? this.types[m] : family; // a class of families only
+                    family = !this.selected.Contains(m) && (family is null || Order(this.types[m], family) < 0) ? this.types[m] : family; // a class of families only
                 }
 
                 answer = own ?? family;
                 if (this.closed)
                 {
-                    this.familyMembers[root] = answer;
+                    this.familyMembers[root] = answer; // what a part's form reads where it comes to this class again
+                    this.familyMembers[root] = answer = answer is null ? null : binding.FormParts(answer, this);
                 }
             }
 
@@ -941,15 +954,17 @@ public sealed partial class Binding
 
         // Whether a form, read part by part with each application in its own form, comes to `type` again (`associate X{origin o} is S<Self.X{o}>`
         // makes X{o} its own N): it says nothing of `type`, and no walk through it would end (SPEC 8.2.3, Cycles: no error).
-        private bool LeadsBack(BoundType form, BoundType type, ref HashSet<BoundType>? met)
+        private bool LeadsBack(BoundType form, BoundType type, HashSet<BoundType>? met = null)
         {
-            for (var i = 0; i < form.Components.Count; i++)
+            for (var i = 0; !ReferenceEquals(form, type) && i < form.Components.Count; i++)
             {
-                var part = this.Target(form.Components[i]);
-                if (ReferenceEquals(part, type) || (!this.node.ContainsKey(part) && (met ??= new(ReferenceEqualityComparer.Instance)).Add(part) &&
-                    this.LeadsBack(this.FamilyForm(part), type, ref met)))
+                for (var part = this.Target(form.Components[i]); !this.node.ContainsKey(part) && (met ??= new(ReferenceEqualityComparer.Instance)).Add(part); part = this.FamilyForm(part))
                 {
-                    return true;
+                    // The parts first: the form of one that names `type` would be read by `type`'s own (FamilyKey).
+                    if (ReferenceEquals(part, type) || this.LeadsBack(part, type, met))
+                    {
+                        return true;
+                    }
                 }
             }
 
@@ -1262,13 +1277,14 @@ public sealed partial class Binding
             }
         }
 
-        // A class's least non-family member by Order (FamilyGrounds; FamilyMember answers this once closed).
+        // A class's least non-family member by Order (FamilyGrounds; FamilyMember answers this once closed); a projection joined with its
+        // binding is that binding (SPEC 8.2.3 Projections), which an instance of it, no node, would not have.
         private BoundType? OwnMember(int root)
         {
             BoundType? own = null;
             for (var m = this.head[root]; m >= 0; m = this.next[m])
             {
-                if (!IsFamily(this.types[m]) && (own is null || Order(this.types[m], own) < 0))
+                if (!this.selected.Contains(m) && !IsFamily(this.types[m]) && (own is null || Order(this.types[m], own) < 0))
                 {
                     own = this.types[m];
                 }
