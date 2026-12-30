@@ -554,8 +554,8 @@ public sealed partial class Binding
     // record's node (Refusal.Use) once the run has recorded it (settled here or earlier: Refusal.Recorded), which a check failing on
     // the refused reading rests on (rule W, RecordTypeMismatch); null while it is held (a candidate trial's, a proof's limit: no node
     // state rests on a refusal that may be dropped, G1406-16 C4) and after the pass. Its callers are ReadIdentityLimit, RefuseCut (a supply
-    // cut at LinkRowLimit, which then records it whatever the proof or the trial answers), TypeHeightLimit and ContractTypeCore's closed
-    // read past PremiseClosureLimit (ReadIdentityLimit's third exception) alone (ArchitectureRulesTest).
+    // cut at LinkRowLimit, which then records it whatever the proof or the trial answers), TypeHeightLimit, ProveWays (a proof past ProofLimit)
+    // and ContractTypeCore's closed read past PremiseClosureLimit (ReadIdentityLimit's third exception) alone (ArchitectureRulesTest).
     private Koto? RefuseProof(BindingScope scope, BindingRequirement limit)
     {
         if (!this.producing)

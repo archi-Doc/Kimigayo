@@ -131,6 +131,53 @@ public partial class TypeDagScalingTest
         Assert.Equal((shape, size, proofs, 0), (shape, size, c.Binding.RequestProofWork, CompilationTestHelper.PublishedErrors(c).Length));
     }
 
+    // SPEC 8.3.3 Limits (PLAN G3461): each step asks for a taller Type, one (`one`) or two (`two`, 2^n of them below the height of a Type), without an end, also
+    // where the use forms the associated Type that grows (`form`). The proof ends at the located limit once it has asked ProofLimit conformances (no answer in 60 s before).
+    [Theory(Timeout = 60000)]
+    [InlineData(
+        "one",
+        "contract C\n    associate X\ncontract D\n    associate Y\nstruct P<T>\n    T is C\n    T.(C).X is D\n    Self is D\n    associate Y is T.(C).X.(D).Y\nstruct K<U>\n    Self is C\n    associate X is P<K<Option<U>>>\nstruct Z\n    public let z: Option<P<K<i32>>.(D).Y>\n()",
+        "AnalysisLimit_Kd: associate X is P<K<Option<U>>> | AnalysisLimit_Kd: public let z: Option<P<K<i32>>.(D).Y> | TypeHeightLimit_Kd: public let z: Option<P<K<i32>>.(D).Y>")]
+    [InlineData(
+        "two",
+        "contract E\ncontract Has0\n    associate Item0\ncontract Has1\n    associate Item1\nstruct P<T>\n    Self is Has0\n    associate Has0.Item0 is W<P<Option<T>>>\n    Self is Has1\n    associate Has1.Item1 is W<P<(T, T)>>\nstruct W<T>\n    T is Has0\n    T is Has1\n    T.(Has0).Item0 is E\n    T.(Has1).Item1 is E\n    Self is E\nstruct Z\n    public let z: Option<W<P<i32>>>\n()",
+        "AnalysisLimit_Kd: associate Has0.Item0 is W<P<Option<T>>> | AnalysisLimit_Kd: public let z: Option<W<P<i32>>>")]
+    [InlineData(
+        "form",
+        "contract Holder\n    associate Element\ncontract Mk\n    associate Next\nstruct G<T>\n    T is Mk\n    T.(Mk).Next is Holder\n    Self is Holder\n    associate Element is Option<T.(Mk).Next.(Holder).Element>\nstruct S<T>\n    Self is Mk\n    associate Next is G<S<Option<T>>>\nfunc use<X>(x: ref/X)\n    X is Holder\n    let o: Option<X.Element> = .None\n    ()\nfunc f(x: ref/G<S<i32>>) => use(x)\n()",
+        "AnalysisLimit_Kd: associate Next is G<S<Option<T>>> | AnalysisLimit_Kd: func f(x: ref/G<S<i32>>) => use(x)")]
+    public async Task AProofThatGrowsWithoutAnEndIsALimit(string form, string program, string records)
+    {
+        var found = await Task.Run(() => CompilationTestHelper.RecordsAtLines(program), TestContext.Current.CancellationToken);
+        Assert.Equal((form, records), (form, string.Join(" | ", found)));
+    }
+
+    // A condition that asks n conformances of one Type is a proof of n + 1, and ProofLimit is the most (valid by SPEC 8.8.1, the longer one past the limit).
+    [Theory]
+    [InlineData(Kimi.Compiler.Binding.ProofLimit - 1, "")]
+    [InlineData(Kimi.Compiler.Binding.ProofLimit, "AnalysisLimit_Kd: func use(w: ref/W<L>) => need(w)")]
+    public void AProofAsksNoMoreConformancesThanItsLimit(int asked, string records)
+    {
+        var all = Enumerable.Range(0, asked).ToArray();
+        var program = string.Concat(all.Select(static i => $"contract C{i}\n")) + "contract K\nstruct L\n" + string.Concat(all.Select(static i => $"    Self is C{i}\n")) +
+            $"struct W<T>\n    Self is K when {string.Join(", ", all.Select(static i => $"T is C{i}"))}\nfunc need<T>(t: ref/T)\n    T is K\n    ()\nfunc use(w: ref/W<L>) => need(w)\n()";
+        CompilationTestHelper.AssertRecordsAtLines($"{asked}", program, records);
+    }
+
+    // SPEC 8.3.3: whether a limit is reached never depends on the order of checks. Each definition of a chain asks the next one's conformance, which is
+    // verified on the way where it is not yet: a verification counts its own proofs, so a chain longer than ProofLimit is accepted in both orders.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AVerificationOnTheWayCountsItsOwnProofs(bool reversed)
+    {
+        const int Length = Kimi.Compiler.Binding.ProofLimit + 50;
+        var definitions = Enumerable.Range(0, Length).Select(static i => $"struct N{i}\n    Self is T{i}\n    associate T{i}.Child is N{i + 1}\n");
+        var program = string.Concat(Enumerable.Range(0, Length).Select(static i => $"contract T{i}\n    associate Child is T{i + 1}\n")) + $"contract T{Length}\nstruct N{Length}\n    Self is T{Length}\n" +
+            string.Concat(reversed ? definitions.Reverse() : definitions) + "()";
+        CompilationTestHelper.AssertRecordsAtLines($"{reversed}", program, string.Empty);
+    }
+
     [Fact]
     public void AChainOfTenThousandDefinitionsStaysWithinTheStack()
         => CompilationTestHelper.AssertBindingRecordsAtLines("chain 10000", Verification.AssociatedInferenceWorkloads.OneValueChain(10000), string.Empty);

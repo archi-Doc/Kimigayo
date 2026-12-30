@@ -8,6 +8,10 @@ namespace Kimi.Compiler;
 
 public sealed partial class Binding
 {
+    /// <summary>The most conformances that the proof of one may evaluate, itself included; one that is kept counts once (SPEC 8.3.3 Limits; PLAN G3461): a Type that
+    /// grows at each step by several associated Types asks for a new one without an end, 2^n of them where it is n steps tall (TypeHeightLimit).</summary>
+    internal const int ProofLimit = 1 << 10;
+
     // SPEC 8.3.3 Finality, 15.3.6 (R7-O2 A1+A2; the owner's O-471 (a)): whether the answers in progress read a bound body's binding,
     // apart from the open obligations that they read (dependence), since no body moves inside an inference request (ProofInRequest). An
     // answer that read a local region with no answer yet (StaticOrigin, through ValueIn's deferral fact), an Unknown, or a Proven by the
@@ -32,6 +36,10 @@ public sealed partial class Binding
     // not the requester, and a declaration path while VerifyConformance verifies it (every instance), keyed by the path. A request
     // reaching an open one reads no evidence (Unknown).
     private readonly Dictionary<Obligation, int> openObligations = new();
+
+    // The conformances that the outermost proof in progress has asked so far (ProveWays), 0 outside every proof. A verification of a declaration's path
+    // begins at 0: it is a question of its own, asked once for the path, by whichever proof comes first.
+    private int proofSteps;
 
     /// <summary>Gets the proofs of <c>T is C</c> evaluated in this compilation where proofs are kept (KeepsProofs, ProofInRequest), which the scaling checks read.</summary>
     internal int RequestProofWork { get; private set; }
@@ -254,7 +262,7 @@ public sealed partial class Binding
             _ = this.EndAnswer(mark, proof);
             this.RequestProofWork++;
             var caused = this.failedCause != cause || (proof == ConstraintProof.Error && known.Reads.Error is null);
-            if (!open && !caused && !this.GivenUp && this.ProvisionalReads + this.unsettledReads == provisional)
+            if (!open && !caused && !this.GivenUp && this.proofSteps < ProofLimit && this.ProvisionalReads + this.unsettledReads == provisional)
             {
                 this.requestProofs.Add(key, known);
             }
@@ -292,9 +300,17 @@ public sealed partial class Binding
             return ConstraintProof.Unknown;
         }
 
+        var asked = this.proofSteps;
         try
         {
             this.BeginProof(site); // The ways are one disjunction (DECISIONS BU-22).
+            if (asked == ProofLimit)
+            {
+                this.RefuseProof(scope, BindingRequirement.AnalysisLimit);
+                return this.EndProof(ConstraintProof.Unknown);
+            }
+
+            this.proofSteps++;
             this.ScopeReads.Conformance = selected; // The R fact a Refuted answer hands on (PLAN G1386), before any the paths' proofs read.
             var result = ConstraintProof.Refuted;
             foreach (var identity in new ConformancesTo(this, type, contract.Declaration))
@@ -324,6 +340,7 @@ public sealed partial class Binding
         }
         finally
         {
+            this.proofSteps = asked == 0 ? 0 : this.proofSteps;
             this.openObligations.Remove(key);
             this.EndProofs();
         }
@@ -477,19 +494,21 @@ public sealed partial class Binding
     // VerifyInheritedConformance); false when it is open already. Its body is a formation read (a specification's identity atom, the
     // signatures' formation: judged where written, after the conformance holds), so it holds no obligation pending (`held`, the enclosing
     // count, which EndVerification restores); its requirements' evidence and each implementation's identification and compatibility do
-    // (BeginEvidence).
-    private bool BeginVerification(BoundConformancePath path, out (int Held, uint Evidence) held)
+    // (BeginEvidence). Its proofs count from 0 (proofSteps).
+    private bool BeginVerification(BoundConformancePath path, out ((int Held, uint Evidence) Formation, int Steps) held)
     {
         var opened = this.OpenObligation(new(null, null, path));
-        held = opened ? this.BeginFormation() : (this.heldObligations, this.evidenceQuery);
+        held = (opened ? this.BeginFormation() : (this.heldObligations, this.evidenceQuery), this.proofSteps);
+        this.proofSteps = opened ? 0 : this.proofSteps;
         return opened;
     }
 
-    private void EndVerification(BoundConformancePath path, (int Held, uint Evidence) held)
+    private void EndVerification(BoundConformancePath path, ((int Held, uint Evidence) Formation, int Steps) held)
     {
         this.openObligations.Remove(new(null, null, path));
+        this.proofSteps = held.Steps;
         this.EndProofs();
-        this.EndFormation(held);
+        this.EndFormation(held.Formation);
     }
 
     // SPEC 8.6.3: a formation read inside whatever answer reads it (a verification's body, the binding cache's formation, the inferred
