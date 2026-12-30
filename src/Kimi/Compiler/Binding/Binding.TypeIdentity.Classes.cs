@@ -1261,8 +1261,10 @@ public sealed partial class Binding
             }
         }
 
-        // A class's least non-family member by Order (FamilyGrounds; FamilyMember answers this once closed); a projection joined with its
-        // binding is that binding (SPEC 8.2.3 Projections), which an instance of it, no node, would not have.
+        // A class's least non-family member by Order (FamilyGrounds; FamilyMember answers this once closed). Where that is an application of a family of this class, a law
+        // about the family's own applications, it is the one that covers most (SPEC 8.2.3, Equivalents): `X{p, o}` ranks before `X{o and p, o and p}`, which reads both
+        // orders as one, and stands in some tables of a view alone. A projection joined with its binding is that binding (Projections), which an instance of it, no
+        // node, would not have.
         private BoundType? OwnMember(int root)
         {
             BoundType? own = null;
@@ -1274,7 +1276,26 @@ public sealed partial class Binding
                 }
             }
 
+            var family = own is { Kind: BoundTypeKind.AssociatedProjection, OriginArguments.Count: > 1 } ? this.head[root] : -1;
+            while (family >= 0 && !(binding.IsFamily(this.types[family]) && this.SameFamily(this.types[family], own!)))
+            {
+                family = this.next[family];
+            }
+
+            for (var m = family >= 0 ? this.head[root] : -1; m >= 0; m = this.next[m])
+            {
+                var type = this.types[m];
+                if (this.SameFamily(type, own!) && !this.selected.Contains(m) && !binding.IsFamily(type) && Covers(type, own!) && !Covers(own!, type))
+                {
+                    own = type;
+                }
+            }
+
             return own;
+
+            // Whether `x` is one Type at every two applications at which `y` is: each of its Origins is a meet of Origins of `y`.
+            static bool Covers(BoundType x, BoundType y) => x.OriginArguments.All(origin => Enumerable.Range(0, OperandCount(origin)).All(i =>
+                y.OriginArguments.Any(from => HasOperand(from, Operand(origin, i)) && Enumerable.Range(0, OperandCount(from)).All(k => HasOperand(origin, Operand(from, k))))));
         }
 
         // O-639 (e) A1c (r8 §4.4; design §3.2): grounded per (node, instance), so a node whose second selected path passes its gate in a

@@ -18,9 +18,9 @@ public partial class TypeIdentityTest
     private const string Joiner = "contract Joiner\n    associate Out{origin a, origin b}\n    func join(self: ref/Self, x: ref{origin a}/Array<i32>, y: ref{origin b}/Array<i32>) -> Self.(Joiner).Out{a, b}\n";
     private const string LongerFirst = "    if x.length < y.length\n        let r = j.join(y, x)\n        return r@move\n    return j.join(x, y)\n";
 
-    // Pickers that hand on: turned once more in a struct (Swap), for one number twice (Once), a slot's own (Slot).
+    // Pickers that hand on: turned once more in a struct (Swap), for one number twice (Once), a slot's own (Slot). What Either gives is one of the two, whatever their order.
     private const string Handed = Mirror + "contract Asks<U>: Picker\n    U is Picker\n    associate Picker.Out{origin o, origin p} is U.(Picker).Out{o, p}\n" +
-        "contract Once<U>: Picker\n    U is Picker\n    associate Picker.Out{origin o, _} is U.(Picker).Out{o, o}\n" +
+        "contract Either: Picker\n    associate Picker.Out{origin o, origin p} is Self.(Picker).Out{o and p, o and p}\ncontract Once<U>: Picker\n    U is Picker\n    associate Picker.Out{origin o, _} is U.(Picker).Out{o, o}\n" +
         "struct Swap<T>\n    public var value: T\n    public init(value: T) => self.value = value@move\n    Self is Picker when T is Picker\n        associate Picker.Out{origin o, origin p} is T.(Picker).Out{p, o}\n" +
         "        public func pick(self: ref/Self, x: ref{origin a}/i32, y: ref{origin b}/i32) -> T.(Picker).Out{b, a} => self.value.pick(y, x)\n" +
         "struct Slot<T>\n    Self is Picker\n    associate Picker.Out{_, _} is T\n    let make: () -> T\n    public init(make: () -> T) => self.make = make@move\n" +
@@ -180,6 +180,9 @@ public partial class TypeIdentityTest
     [InlineData("T, X", "X is Picker;T is Asks<Swap<X>>", "X.(Picker).Out{b, a}", "X.(Picker).Out{a, b}")] // Through a struct's binding, which gives no form of its own.
     [InlineData("T, X", "X is Picker;T is Mirror<Swap<Swap<X>>>", "X.(Picker).Out{b, a}", "X.(Picker).Out{a, b}")]
     [InlineData("T, U", "T is Nest<U>", "U.(Picker).Out{a, b}", "U.(Picker).Out{b, a}")] // A binding whose Type names the law's own Origins.
+    [InlineData("T, U, V, W", "V is Mirror<W>;W is U;T is V;U is Either;T is Picker", "T.(Picker).Out{b, a}", "T.(Picker).Out{a, a}")] // The equivalent that covers both orders, in each table of the view.
+    [InlineData("U, Z, T, Y", "Z is Mirror<Y>;Y is T;Z is U;Y is Either;T is Picker", "U.(Picker).Out{a, b}", "U.(Picker).Out{b, b}")]
+    [InlineData("T, Y, Z, U", "T is Z;Y is Picker;T is Mirror<U>;U is Y;U is Mirror<Z>;Z is Either", "Y.(Picker).Out{b, a}", "Y.(Picker).Out{a, a}")]
     public void LawsGiveTheirEquivalentReadToItsEnd(string parameters, string premises, string right, string wrong)
         => AssertPicked(Handed, parameters, premises, right, wrong);
 
