@@ -55,12 +55,30 @@ public class NamedAliasTest
     [InlineData("group Kimi")]
     [InlineData("public alias A = Kimi.Console")]
     [InlineData("group G\n    alias A = Kimi.Console")]
-    [InlineData("let x = 1\nalias A = Kimi.Console")]
     public void InvalidAliasesAndRemovedNamesAreRejected(string source)
     {
         var c = Parse(source);
         var result = c.Bind();
         Assert.True(TestDiagnostics.Of(c, "Aliases.kimi").Any(x => x.Severity == Kimi.Diagnostics.DiagnosticSeverity.Error) || !result.IsComplete, source);
+    }
+
+    // SPEC F.6.1: a named alias stands at the root, in a group and in a struct, at any place among the items, and is written as it is read:
+    // its access word and its target's `::` included. An opening one may follow it (DECISIONS Q109).
+    [Theory]
+    [InlineData("public alias Output = Kimi.Console", "Output public Kimi.Console")]
+    [InlineData("alias Output = Kimi.Console\nalias Kimi.Time", "Output  Kimi.Console")]
+    [InlineData("group G\n    public func f() => ()\n    internal alias Output = ::Kimi.Console", "Output internal ::Kimi.Console")]
+    [InlineData("open struct S<T>\n    var x: T\n    protected internal alias Output = Other<T>.G", "Output protected internal Other<T>.G")]
+    [InlineData("group G\n    #if true\n        alias Output = Kimi.Console", "Output  Kimi.Console")]
+    [InlineData("()\nalias alias = Kimi.Console", "alias  Kimi.Console")]
+    public void ANamedAliasIsWrittenAsItIsRead(string source, string expected)
+    {
+        var tree = ParseTestHelper.ParseSuccess(source);
+        Assert.Equal([expected], Aliases(tree));
+        Assert.Equal([expected], Aliases(ParseTestHelper.ParseSuccess(ParseTestHelper.Unparse(tree))));
+
+        static string[] Aliases(Kotonoha tree)
+            => [.. KotoTree.Walk(tree.RootKoto).OfType<AliasKoto>().Where(static x => x.Name is not null).Select(static x => $"{x.Name} {x.Modifier.ToText()} {x.TargetSyntax}")];
     }
 
     // SPEC 18.2.1: `=` precedes a named alias's target. The former arrow is one record beside the target's own, and the candidate is
@@ -73,7 +91,7 @@ public class NamedAliasTest
     [InlineData("alias O\n    => Kimi.Console\nO.writeLine(\"x\")", false)]
     [InlineData("alias O =>\n    Kimi.Console", false, "MissingSyntax_Kd")]
     [InlineData("alias O =>", false, "MissingSyntax_Kd")]
-    [InlineData("let x = 1\nalias O => Kimi.Console", true, "TopLevelKeywordAfterCode_Kd")]
+    [InlineData("let x = 1\nalias O => Kimi.Console", true)]
     public void TheFormerArrowIsOneRecord(string source, bool repaired, params string[] others)
     {
         var check = DiagnosticCorpus.Check(source);
@@ -94,10 +112,11 @@ public class NamedAliasTest
     // Type arguments too. An inherited member, an associated Type (by its Contract, by its Name or as a family's application) and a Name
     // that only another alias opens are errors there: one record, at the first such component (a projection by its Contract with its
     // Name), and a use of what the alias opens rests on it. `declared` is the path that names the declaration itself. An opening and a
-    // named alias read one rule; a configured one is ModuleBindingTest's.
+    // named alias read one rule; a configured one is ModuleBindingTest's. `named`: the record of a named one where it differs: its target
+    // keeps its `::` (its scopes may hide a root's name), so the record shows it, as in any other Type.
     [Theory]
     [InlineData("D.G", "UnresolvedBinding_Kd D.G", "Base.G")]
-    [InlineData("::D.G", "UnresolvedBinding_Kd D.G", "::Base.G")]
+    [InlineData("::D.G", "UnresolvedBinding_Kd D.G", "::Base.G", "UnresolvedBinding_Kd ::D.G")]
     [InlineData("D.Mid.G", "UnresolvedBinding_Kd D.Mid", "Base.Mid.G")]
     [InlineData("Heir.In.G", "UnresolvedBinding_Kd Heir.In", "Box<i32>.In.G")]
     [InlineData("Box<D.N>.G", "UnresolvedBinding_Kd D.N", "Box<Base.N>.G")]
@@ -111,13 +130,13 @@ public class NamedAliasTest
     [InlineData("Box<(Kimi.Array<i32>.(Kimi.Iterable).IteratorType{static}, i32)>.G", "UnresolvedBinding_Kd Kimi.Array<i32>.(Kimi.Iterable).IteratorType", "Box<(Kimi.ArrayIterator<i32>{static}, i32)>.G")]
     [InlineData("Shown.G", "UnresolvedBinding_Kd Shown", "Names.Shown.G")]
     [InlineData("Box<Shown>.G", "UnresolvedBinding_Kd Shown", "Box<Names.Shown>.G")]
-    public void ATargetNamesDirectMembersAlone(string target, string record, string declared)
+    public void ATargetNamesDirectMembersAlone(string target, string record, string declared, string? named = null)
     {
         const string declarations = "contract C\n    associate Item\nopen struct Base\n    public group G\n        public func one() -> i32 => 1\n    public group Mid\n        public group G\n            public func one() -> i32 => 2\n    public struct N\n" +
             "struct D: Base\nstruct S\n    Self is C\n    associate C.Item is Base\nopen struct Box<T>\n    public group G\n        public func one() -> i32 => 3\n    public open struct In\n        public group G\n            public func one() -> i32 => 4\nstruct Heir: Box<i32>\n" +
             "group Names\n    public struct Shown\n        public group G\n            public func one() -> i32 => 5\n";
         Assert.Equal([record], Records(target, "one()"));
-        Assert.Equal([record], Records("X = " + target, "0"));
+        Assert.Equal([named ?? record], Records("X = " + target, "0"));
         Assert.Empty(Records(declared, "one()"));
         Assert.Empty(Records("X = " + declared, "X.one()"));
 
