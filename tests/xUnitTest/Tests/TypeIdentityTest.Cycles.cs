@@ -982,9 +982,9 @@ public partial class TypeIdentityTest
     // uses: never an acceptance of an invalid program, nor a Language record a dropped premise answers. fan-*: a finite chain of Contracts
     // (Fan), the largest supply within the limit (in: its answers stand) and one level more (out, and every other row). Labels: -v valid
     // (refused at the limit, which 8.3.3 allows), the others invalid. recursive-*: a Contract over its own argument is its declaration's
-    // error, CyclicBinding_Kd at each such Contract (SPEC 8.3.3, PLAN G2978). The link's walk (SupplyOf) reads no clause's state, so it
-    // still meets the limit where one link repeats: the record at f, which goes with the walk (PLAN G170). It ends whatever the growth:
-    // one argument, a shared one (dag), two links by turns (swing), three Contracts in either order of their clauses (flip).
+    // error, CyclicBinding_Kd at each such Contract (SPEC 8.3.3, PLAN G2978), whose refused Constraint supplies nothing at a link (SupplyOf;
+    // PLAN G3606), so no such supply meets the limit, whatever the growth: one argument, a shared one (dag), two links by turns (swing), three
+    // Contracts in either order of their clauses (flip).
     public static TheoryData<string, string, string> LinkRowRows => new()
     {
         { "fan-in-v", Fan(-1, "G") + NeedG + FanOf("T", "T"), string.Empty },
@@ -1000,12 +1000,12 @@ public partial class TypeIdentityTest
         { "fan-call-v", Fan(0) + TwoBelow("Callable<() -> i32>") + NeedCall + "func f<T>(x: ref/T) -> i32\n    T is F0<T, i32>\n    T is Two<T>\n    return need(x)\n", "AnalysisLimit_Kd: func f<T>(x: ref/T) -> i32" },
         { "fan-call-i", Fan(0) + TwoBelow("Callable<() -> i64>") + NeedCall + "func f<T>(x: ref/T) -> i32\n    T is F0<T, i32>\n    T is Two<T>\n    return need(x)\n", "AnalysisLimit_Kd: func f<T>(x: ref/T) -> i32" },
         { "fan-silent-v", Fan(0) + "group K\n    public func needs<X>(x: ref/X)\n        X is G\n        ()\nstruct S<T>\n    T is F0<T, i32>\n    T is G\n    public func a(self: ref/Self, x: ref/T) => K.needs(x)\n    public func b(self: ref/Self, x: ref/T) => K.needs(x)\n", "AnalysisLimit_Kd: struct S<T> | AnalysisLimit_Kd: public func a(self: ref/Self, x: ref/T) => K.needs(x) | AnalysisLimit_Kd: public func b(self: ref/Self, x: ref/T) => K.needs(x)" }, // Q-1562 p3: a and b read the view of S, and the limit is each one's own, though its answer is proven
-        { "recursive-own-i", "contract F0<A, B>\n    A is F0<Self, Option<B>>\ncontract G\n" + NeedG + FanOf("T", "T"), "CyclicBinding_Kd: contract F0<A, B> | AnalysisLimit_Kd: func f<T>() -> i32" },
-        { "recursive-dag-i", "contract F0<A, B>\n    A is F0<Self, (B, B)>\ncontract G\n" + NeedG + FanOf("T", "T"), "CyclicBinding_Kd: contract F0<A, B> | AnalysisLimit_Kd: func f<T>() -> i32" },
-        { "recursive-swing-i", Swing("A, B", "Self.(H).N.(H).N is K2<A, (Self, B)>", "U, E"), "CyclicBinding_Kd: contract K2<A, B>: H | CyclicBinding_Kd: contract K3<A, B>: H | AnalysisLimit_Kd: func f<U, E>() -> i32" },
-        { "recursive-swing-param-i", Swing("A, B, C", "C is K2<A, (Self, B), Self>", "U, E, U"), "CyclicBinding_Kd: contract K2<A, B, C>: H | CyclicBinding_Kd: contract K3<A, B, C>: H | AnalysisLimit_Kd: func f<U, E>() -> i32" },
-        { "recursive-flip-i", Flip(true), "CyclicBinding_Kd: contract D0<A, B> | CyclicBinding_Kd: contract D1<A, B> | CyclicBinding_Kd: contract D2<A, B> | AnalysisLimit_Kd: func f<T>() -> i32" },
-        { "recursive-flip-back-i", Flip(false), "CyclicBinding_Kd: contract D0<A, B> | CyclicBinding_Kd: contract D1<A, B> | CyclicBinding_Kd: contract D2<A, B> | AnalysisLimit_Kd: func f<T>() -> i32" },
+        { "recursive-own-i", "contract F0<A, B>\n    A is F0<Self, Option<B>>\ncontract G\n" + NeedG + FanOf("T", "T"), "CyclicBinding_Kd: contract F0<A, B>" },
+        { "recursive-dag-i", "contract F0<A, B>\n    A is F0<Self, (B, B)>\ncontract G\n" + NeedG + FanOf("T", "T"), "CyclicBinding_Kd: contract F0<A, B>" },
+        { "recursive-swing-i", Swing("A, B", "Self.(H).N.(H).N is K2<A, (Self, B)>", "U, E"), "CyclicBinding_Kd: contract K2<A, B>: H | CyclicBinding_Kd: contract K3<A, B>: H" },
+        { "recursive-swing-param-i", Swing("A, B, C", "C is K2<A, (Self, B), Self>", "U, E, U"), "CyclicBinding_Kd: contract K2<A, B, C>: H | CyclicBinding_Kd: contract K3<A, B, C>: H" },
+        { "recursive-flip-i", Flip(true), "CyclicBinding_Kd: contract D0<A, B> | CyclicBinding_Kd: contract D1<A, B> | CyclicBinding_Kd: contract D2<A, B>" },
+        { "recursive-flip-back-i", Flip(false), "CyclicBinding_Kd: contract D0<A, B> | CyclicBinding_Kd: contract D1<A, B> | CyclicBinding_Kd: contract D2<A, B>" },
     };
 
     // A reader that finds one candidate has an answer, not a miss: with the second candidate behind the cut (`cut`) its use has the limit's

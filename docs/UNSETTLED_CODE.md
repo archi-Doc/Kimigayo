@@ -576,6 +576,7 @@ let mk = func [] ()
 - **Today** (dev 44cc09a38): 33 steps take 8 CPU seconds, 34 take 39, and with `1.5` 57 to 72; with `Self.(Pq).Next.(Pq).Next.(Pq).Up` in place of `Self.(Pq).Next.(Pq).Up`, 50 steps take 14 and 70 take 296. A tree, with `Left` and `Right` in place of `Next`, takes 0.6 seconds at four levels, 4.5 at five and 40 at six (`t/trint-<levels>`).
 - **Cause:** from 34 steps on the closure of Up's class ends at its 32 rounds (SPEC 8.3.3), and a Limited reading keeps no rows. The check of the operators' directions (13.3.4: Binding, `OppositeRow`) asks the rows of the class again for every operator of every Type in it, and each time the walk goes over the whole class (`Enumerate`, `EnumerateMates`: 98 % of the time, `OppositeRow` 80 %). In the tree the class has 2^n Types, below any limit.
 - **Why it is not fixed:** no line says what a program of 34 Contracts one over the other does; 33 of them are judged in 8 CPU seconds, a tree of four levels in 0.6. Without the integer bound 36 steps take 1.5 CPU seconds.
+- **Also** (G3308 `r7-c2c3/k-32/chain{34,35,36}-i`): A contradiction behind the 32 rounds is seen up to 34 Contracts and not from 35 on: accepted, no caller can meet the premises.
 
 ## UC25 A region whose only lower end is an exclusive borrow of a raw Place
 
@@ -649,7 +650,7 @@ let mk = func [] ()
       associate Picker.Out{origin o, origin p} is Self.(Picker).Out{p, o}
   public func main() => ()
   ```
-  (2) an equivalent that stands in no clause (`b/p/shift-three-v`, `d/rest-cover-v`), or that covers the two when it is read from one of them only, so that the order of the clauses decides (`rv/p/ord-last-213-v` is refused, `ord-last-123-v`, the same three clauses in another order, accepted), and (3) no equivalent, where neither side stands at Origin parameters alone (`d/rest-static-i`):
+  (2) an equivalent that stands in no clause (`b/p/shift-three-v`, `d/rest-cover-v`), and (3) no equivalent, where neither side stands at Origin parameters alone (`d/rest-static-i`):
 
   ```kimi
   contract Fam
@@ -666,7 +667,7 @@ let mk = func [] ()
   ```
 - **Right by SPEC** (8.2.3, Equivalents; the author's labels): (1) valid: `o` and `p` are proven equal by the clauses of `Out`. (2) `Shift` is valid: `Y{o, p}` is `Y{p, q}` for every Origin, so `Y{static, static}` is an equivalent. (3) `Half` is an Error: `Y{o, static}` is `Y{static, o}` for every `o`, and nothing covers both.
 - **Today** (Q-1760): (1) and (2) have `UnprovenConstraint_Kd` at the Contract, `Half` has none. dev before Q-1760 accepted all three; it refused already the program of (1) with `Out{origin o, _} is ref{o}/i32` and `Out{_, origin p} is ref{p}/i32` in place of the last clause (`b/p/law-equal-elem-v`).
-- **Cause:** (1) the Origin clauses of an associated Type are read where a binding or an application is formed (`associate Rows.Cell{origin o, origin p} is ref{p}/ref{o}/i32` with `a outlives b` is accepted), not where two Origins are compared for equality (`Binding.OriginsAgree` at the Contract's scope). (2), (3) `IdentityClasses.Covered` reads the members of the one class, not what follows from them at other Origins; it puts the arguments of one application in the place of the other's parameters, not the other way round too where both stand at parameters; and it asks only where one application stands at Origin parameters alone.
+- **Cause:** (1) the Origin clauses of an associated Type are read where a binding or an application is formed (`associate Rows.Cell{origin o, origin p} is ref{p}/ref{o}/i32` with `a outlives b` is accepted), not where two Origins are compared for equality (`Binding.OriginsAgree` at the Contract's scope). (2), (3) `IdentityClasses.Covered` reads the members of the one class, not what follows from them at other Origins; and it asks only where one application stands at Origin parameters alone.
 - **Why it is not fixed:** no line says what such a Contract is for: two Origins that are always equal are one Origin (`Out{origin k}`), and an associated Type that is itself at every shifted Origin names none. (1) and (2) only refuse; (3) relates no more than the clause says. No harm.
 
 ## UC29 A bound repeated in one Semantics case between two regions that are one in every case
@@ -917,6 +918,7 @@ public func main()
 - **Cause:** a `let` local's region without a candidate has more than one answer in `Binding.LocalRegions`, by who reads it: the graph of its declaration, another region's candidate, or the record of a relation. The six rows of PLAN are six readers.
 - **Why it is not fixed:** each program states relations between regions at which no value stands, so no line says what it does. No harm: a region without a candidate has no lender, and 128 pairs with a real lender (`artifacts/units/repairs/nocand/page.md`, 4) are refused, as is `g3185-ret-i`. Two repairs failed (Q-1674, held 12-27; the last was over +223 lines).
 - **Further programs:** `artifacts/units/f-repairs/faults/class1/s/g2900-c-i` (PLAN G2900; with a real text, `g2900-d-i`, refused), `artifacts/units/m-conv/p/g2276/review-b/p/g54-clo-eq-v` (PLAN G3949, first program; with a value, `g3949-a-i`, refused). VALID and refused beside them by the located limit: `artifacts/units/m-conv/p/init-regions/stack-f/words15/p/{b9,b9l,b13,b14}-v` (PLAN G3029).
+- **Also** (G3542 `m-conv/p/f155/form/g1`; G3625 `m-conv/p/f155/ask/p/clo`): In a nested function that is called where it stands: accepted, prints the right number (2).
 
 ## UC46 A call whose region is bounded by a local that is `.None` and stays so
 
@@ -925,6 +927,7 @@ public func main()
 - **Today** (dev W-728): accepted; the twins `ld-cn-cap-v` and `ch-nc-ctlv-i` get `UnprovenOriginRelation_Kd`, the first of them though it is valid.
 - **Cause:** Binding's call relations read the empty local's region as the call's bound (G3578), or leave the call's region without a value (G3556).
 - **Why it is not fixed:** every callee in them ends in `$abort("none")` and every tied value is empty, so no line says what the call is for. Three forms with a real lender (`g3556-a-i`, `g3556-b-i`, `g3578-a-i`) are refused.
+- **Also** (G3777 `openmeet/g3721/n/call-direct-i`): With a `main` that calls it: 7, right; refused with `let e` for `var e`.
 
 ## UC47 A borrow of a borrow as an optional parameter that is given `.None`, whose layer alone relates two Origins
 
@@ -1102,6 +1105,7 @@ public func main()
 - **Today:** accepted (dev f587e67bd, and with Q-1781).
 - **Cause:** `Binding.SupplyConditions` and `SupplyInput` supply what a callee may store by; these callees are told the relation and cannot use it (DECISIONS R7-M813, R7-M610).
 - **Why it is not fixed:** nothing is stored, so each program runs right (each prints 2 at O0 and O2). No line says what such a program does: a function that is given a slot, a value and a Type that relates the two, and does nothing with them. The wider rule also refuses `AContractThatStoresNothingSuppliesNothing`'s view.
+- **Also** (G3638 `re2-i`, `rt3-i`; G3639 `mt2-i`; G3641 `p8-eq-i`; G3689 `jm-orc-i` and three more (`artifacts/units/b-rows/conv/p/g3471/gives/{rv3,rv4,pair}/p/`)): The same with a Constraint `E is P<X, Y>` whose evidence relates the slot and the value: by a second conformance, by a meet, by an equality, under an `or`. With a `main` that calls them: 7, right. **With a requirement that does store, dev refuses the call** (`ComparisonLoanConflict_Kd`: `artifacts/units/b-rows/p/{g3639,g3641}-put-i`).
 
 ## UC43 A condition of a Type that rests on the conformance being verified frees its way
 
@@ -1339,6 +1343,7 @@ public func main()
 - **Today:** accepted, prints 7; with `let b` the located limit.
 - **Cause:** the region of a `var` in the input of a returned Closure's signature is not taken for one of the body (Binding, LocalRegions).
 - **Why it is not fixed:** nobody asks for an argument that cannot be given after the return, and does not read it. Where the input is read or kept (`g3025-a-i`, `g3025-b-i`) it is refused.
+- **Also** (G3871 `simplify-nested/step2b/p/i-locc`, `simplify-nested/rs/p/{q4-locv,q4-lock}`; G3593 `b-rows/conv/p/f155/tw/rd/p/{m-plain-no,m-own-no}-i`): With `let` and an `i32` it is accepted as well; run, 0, as computed. Also as a slot of the returned value that only takes in (`Cb0{r}`).
 
 ## UC68 A check made in a callback over a local of that callback, handed out
 
@@ -1770,46 +1775,6 @@ public func main() => ()
 - **Cause:** whether a body's result is Unit is asked of the Type as written, not through the premises.
 - **Why it is not fixed:** a generic step whose result Type is fixed as () by a Constraint; the one who writes the Constraint can write `()` as the result. A refusal without harm.
 
-## UC41 A projection of a Type with one part of the Contract's and one of the call's, by a bound that does not say which
-
-- **Program:** `artifacts/units/m-conv/p/repairs/grdm/rs/p/kg4u-i`:
-
-  ```kimi
-  contract Src
-      associate Item
-  contract Srg<T>
-      associate Item
-  struct Kv<A, B>
-      Self is Srg<i32>
-      Self is Srg<bool>
-      associate Srg<i32>.Item is A
-      associate Srg<bool>.Item is B
-      public init() => ()
-  contract Give<E, W, D>
-      func mk<S, Q, Z, K>(self: ref/Self, e: E, k: ref{origin u}/i32, j: ref{origin u2}/i32) -> S
-          W is Src
-          Z is Kv<D, Q>
-          Z is Srg<K>
-          S is Z.(Srg<K>).Item
-  func see<V>(v: V) -> () => ()
-  func mid<X, W, D, S, Q, Z, K>(x: X, m: uniq{origin a}/Array<i32>, k: ref{origin b}/i32, j: ref{origin b2}/i32) -> ()
-      X is Give<ref{a}/Array<i32>, W, D>
-      W is Src
-      Z is Kv<D, Q>
-      Z is Srg<K>
-      S is Z.(Srg<K>).Item
-      let e: ref{a}/Array<i32> = m@follow@ref
-      let r = x.mk<S, Q, Z, K>(e, k, j)
-      m@follow = []
-      see(r@move)
-  public func main() => ()
-  ```
-
-- **Right by SPEC:** invalid (15.6.4, 8.2.3; blind .70): `S` is an associated Type of `Kv<D, Q>` and no premise says which one, so it may be `D`, an argument of the Contract as `E` is; the result may hold what `e` brings, and the write to `m` should be a `ComparisonLoanConflict_Kd`.
-- **Today:** accepted (dev f587e67bd, and before it).
-- **Cause:** `Binding.WithWays` goes on through a projection where its body knows the whole subject; `Kv<D, Q>` has a part, `Q`, that the call chooses. To count a subject with one known part refuses four valid programs in which the projection is that chosen part.
-- **Why it is not fixed:** no line says what such a program does: one associated Type of a pair, picked by a third own parameter `K` that nothing else names. The requirement has no callable that hands a value over, so no body can return a `D` made of `e` in a program that runs; no run shows harm.
-
 ## UC93 A `for` over an iterable that never completes gives its Unit all the same
 
 - **Program:** `artifacts/units/ifnever/stub/for-unit`: `let u: () = for i in items(fail()) => ()`, then a read of `u`, where `fail()` never returns.
@@ -1876,3 +1841,372 @@ public func main() => ()
 - **Today:** accepted, as nine more generated ones were before RegionSolution's landing II (PLAN G3248); 18 others are refused since.
 - **Cause:** not looked for.
 - **Why it is not fixed:** the called function aborts and every slot holds `.None`, so no run can go wrong. Of the 28 programs none but this one is written in today's notation: an Origin can no longer be declared in an expression's Type.
+
+## UC92 An empty pair around a generic borrow, filled in a second statement
+
+- **Programs:** `artifacts/units/g3966/nine/p/{k10,k11,k20,k21}-q`: `let b: (Option<D{origin y}>, Box<Option<s{y}/ref{q}/i32>>) = (.None, Box.init(.None))` in a function whose `s` admits `ref`, then a `Box.init(.Some(w@move))` with an Origin of its own.
+- **Right by SPEC:** split (blind .65, leaning invalid): 15.3.6, "No candidate", says both "it is read as what the row forms from them as recorded" and "to another variable's candidate it still gives nothing".
+- **Today:** refused since Q-1770 (W-740), `UnprovenOriginRelation_Kd`; accepted before.
+- **Why it is not settled:** nobody can say in one line what such a program does, and there is no harm.
+
+## UC94 One failure told twice at a call with an expected result
+
+- **Programs:** `artifacts/units/g3966/fam/{let-I-litp-p-i,tup-I-litp-p-i,if-I-plit-p-i}`.
+- **Right by SPEC:** the programs are invalid, and each record is true; the argument's record and the call's own rest on the same relation (23.1.2).
+- **Today:** since Q-1770 (W-740) two `UnprovenOriginRelation_Kd` where there was one.
+- **Why it is not fixed:** no wrong verdict and no harm; to tell the two apart would need an analysis that decides dependence, which AGENTS (Diagnostics) excludes.
+
+## UC99 An associated Type that names an Origin of another conformance clause
+
+- **Program:**
+  ```kimi
+  contract Src
+      associate Item
+  contract Keep<X>
+  struct Note
+      Self is Keep<ref{origin n}/string>
+      Self is Src
+      associate Item is ref{n}/string
+  ```
+- **Right by SPEC:** invalid (15.2.3, 8.5.1): every Origin of a binding is, at a use, `static`, a parameter of the associated Type or one of the conforming Type, and Src's reference does not name `n`. An error at the conformance (blind .88, twice: `o03-assoc-hidden-other-i`, `u2-other-clause-v`).
+- **Today:** accepted (dev 2728a7c9f and before it).
+- **Cause:** `CheckDeclaredConformance` (Binding.ContractMatching) compares a binding with the requirement, never with the reference that declares the associated Type. A patch of 21 lines that refuses it: `artifacts/units/f-repairs/g3854/t8-part2.patch`.
+- **Why it is not fixed:** nobody can write what the binding is for: only a static text can be a `ref{n}/string`, for which `ref{static}/string` is the word. 38 programs that try to bring a shorter one in are refused at the call (`n` is one fixed name, no caller proves a relation to it: PLAN G3678; three of the 38 for a fault of their own text); four that give a static text print it, natively at O0 and O2 (`artifacts/units/f-repairs/g3854/{w7,w8,w9,w10,w11}.txt`, `nat11.tsv`).
+
+## UC100 A conformance to a Contract inside a generic Type that is well formed only by this conformance
+
+(PLAN G3061)
+
+- **Program** (`artifacts/units/k-owner/g3061/p/circ-encl-i`); `circ-encl2-i` there with `T is G<T>.K`:
+
+  ```kimi
+  struct B
+      Self is G<B>.K
+      public init() => ()
+      public func num(self: ref/Self) -> i32 => 1
+  struct G<T>
+      T is G<B>.K
+      public contract K
+          func num(self: ref/Self) -> i32
+  public func main() => ()
+  ```
+- **Right by SPEC:** invalid (8.3.3, 8.6.1: a conformance is no evidence for itself). The blind label, .63, is of a longer form; the short one has none.
+- **Today:** accepted.
+- **Cause:** not traced.
+- **Why it is not fixed:** a struct conforms to a rule that is written inside a box which only this struct may fill: nobody can say what for. `B` has the member that the Contract asks, so a call of it runs right.
+
+## UC101 An override whose inherited clause fails only by the lifetime of a family's parameter
+
+(PLAN G3138 with G3198, one entry for both)
+
+- **Program** (`artifacts/units/b-rows/conv/p/joint3/o1128-read/p7/ovr-first-i`); 17 more under `joint3/attack3/p/{v-ov,x-ov}*-i`:
+
+  ```kimi
+  open struct Gv<T>
+      public init() => ()
+      public virtual func m(self: objref/Self) -> i32
+          T is C
+          return 1
+  struct Hv : Gv<D>
+      public init() : base() => ()
+      override func m(self: objref/Self) -> i32 => 2
+  contract Ke<Q>
+      associate W
+  struct X {origin s}
+      Self is Ke<B>
+      associate Ke<B>.W is i32
+      Self is Ke<D>
+      associate Ke<D>.W is Option<ref{static}/ref{s}/i32>
+      Self is Ke<Dd>
+      associate Ke<Dd>.W is i32
+      public let r: Option<ref{s}/i32>
+  contract C
+      associate El{origin step} is Ke<Self>
+  open struct B
+      Self is C
+      associate C.El{origin step} is X{step}
+      public init() => ()
+  open struct D : B
+      public init() : base() => ()
+  struct Dd : D
+      public init() : base() => ()
+  public func main() => ()
+  ```
+- **Right by SPEC:** split, .60 for valid (6.4.3 beside 8.6.2: "proven to fail" or "not proven").
+- **Today:** accepted; the form that fails by a Type (`ovr-dir-i`) is refused, and by the row a use that needs `D is C` is refused in one program with it. The two that call the override (`x-ov7-a-i`, `x-ove-a-i`) print the right 7.
+- **Cause:** `SettlePublishedConformances` leaves the condition Unknown at an override. One line at its end would refuse all of them, if SPEC says "not proven".
+- **Why it is not fixed:** a holder's item is a `static` borrow of a shorter one at one heir alone, and another generic struct is overridden at that heir. 684 programs of an attack gave no wrong value. The sentence of SPEC is the open question, for its next revision.
+
+## UC102 A generic function taken as a callback of a callback, over the lifetime of a `var` that starts from `static`
+
+(PLAN G3336)
+
+- **Program** (`artifacts/units/m-conv/p/r7-p4t2/rv8/cb-own-i`); 28 more: `r7-p4t2/d4`, `rv8`, `rv9`, `rv-o/g3`:
+
+  ```kimi
+  func call<F>(f: F) -> i32
+      F is Owned
+      return 0
+  func host(s: ref{static}/i32, p: ref{origin p1}/i32, q: ref{origin q1}/i32) -> i32
+      var v = s
+      let g: ((ref{v}/i32) -> i32) -> i32 = call
+      v = s
+      return 0
+  public func main() => ()
+  ```
+- **Right by SPEC:** invalid (15.3.6, 15.6.5): a `var`'s region is no `static`, so `F is Owned` is not proven. Blind labels of the kind, .77 to .80.
+- **Today:** accepted.
+- **Cause:** a slot with one Type below a `var` region alone is read at that region's candidate (Binding, call solving).
+- **Why it is not fixed:** a check that takes a check of a borrow is bound to a name and never called; what it could keep, the callee's body has no value for. Six were built and run, with an empty `main`; none with a caller.
+
+## UC103 A Contract's parent that is asked at a `static` borrow of the Contract's own parameter
+
+(PLAN G3591)
+
+- **Program** (`artifacts/units/b-rows/conv/p/repairs/rooted/rv/min/parc-i`):
+
+  ```kimi
+  contract Cg<E>
+  contract Zp<T> : Cg<Option<ref{static}/T>>
+  struct I {origin s}
+      Self is Zp<ref{s}/i32>
+  public func main() => ()
+  ```
+- **Right by SPEC:** invalid (8.6.1), .75: `s outlives static` is owed at the conformance.
+- **Today:** accepted; no body takes the relation for given either.
+- **Cause:** the condition of an argument that a Contract gives its parent has no owner (Binding, conformances; PLAN G2242 beside it).
+- **Why it is not fixed:** neither Contract has a member, so nothing asks for the borrow. Nine programs looked for a route and found none.
+
+## UC104 A premise whose only way asks for a Copy that the conformance cannot prove
+
+(PLAN G3597)
+
+- **Program** (`artifacts/units/b-rows/conv/p/rp-g3186/rv3/k-unk-none`):
+
+  ```kimi
+  contract Keyed
+      associate Key
+  struct Name {origin p}
+      Self is Keyed
+      associate Keyed.Key is ref{static}/ref{p}/i32
+  contract Lister<T>
+  contract ByRow<T>: Lister<T>
+  contract ByRank<T>: Lister<T>
+  struct Table<I, K>
+      Self is ByRow<I>
+      Self is ByRank<i32> when K is Keyed
+      public let item: Option<I>
+  struct Line<A, B>
+      Self is Keyed when A is Copy, B is Keyed
+      associate Keyed.Key is i32
+      public let a: Option<A>
+      public let b: Option<B>
+  contract Column<D>
+      func size(self: ref/Self) -> i32
+      func title(self: ref/Self) -> ref{static}/i32
+          D is Keyed
+  struct Price<I> {origin n}
+      Self is Column<Line<I, Name{n}>>
+      public let head: ref{n}/i32
+      public let k: Option<I>
+      public init(head: ref{n}/i32, k: Option<I>)
+          self.head = head
+          self.k = k@move
+      public func size(self: ref/Self) -> i32 => 8
+      public func title(self: ref/Self) -> ref{n}/i32 => self.head
+  func width<T, D>(t: ref/T, d: Option<D>) -> i32
+      T is Column<D>
+      return t.size()
+  func go(x: ref{origin q}/i32) -> i32
+      let k: Option<i32> = .None
+      let price = Price.init(x, k)
+      let d: Option<Line<i32, Name{q}>> = .None
+      return width(price@ref, d@move)
+  public func main() => ()
+  ```
+- **Right by SPEC:** not settled (8.6.1, "Only the paths available in that verification count"): refuse the conformance, or let each call owe the relation, as dev does.
+- **Today:** accepted; a call of the member that owes it is refused (`k-unk-call-i`). With a `main` that calls `go`: 8, as computed.
+- **Cause:** the comparison of the member's result stands while the premise's way is Unknown.
+- **Why it is not fixed:** a table line that is a key only where its first part may be copied, over a name whose lifetime the key keeps. What the member could give away wrongly, the call refuses.
+
+## UC105 A Constraint that denies two denials
+
+(PLAN G3637)
+
+- **Program** (`artifacts/units/b-rows/conv/p/g3471/ow/rv2/p/ng-dm-i`); `ng-type-i` there, the same at a Type:
+
+  ```kimi
+  contract K
+      associate Item
+      func mk(self: ref/Self) -> Self.Item
+  struct S {origin a, origin b}
+      Self is K
+      public let x: Option<ref{a}/i32>
+      public let y: Option<ref{b}/i32>
+      public init()
+          self.x = .None
+          self.y = .None
+      public func mk(self: ref/Self) -> Option<ref{b}/ref{a}/i32> => .None
+  contract Mark
+  contract No
+  struct Wm<Y>
+      Self is Mark when Y is K
+      public let y: Option<Y>
+      public init() => self.y = .None
+  func need<X>(x: ref/X) -> i32
+      X is not (not Mark and not No)
+      return 0
+  func f(w: ref/Wm<S{a: p, b: q}>, x: ref{origin p}/i32, y: ref{origin q}/i32) -> i32
+      return need(w)
+  public func main() => ()
+  ```
+- **Right by SPEC:** invalid (8.6.1, "directly or indirectly", 8.3.2), .82 blind: `X is Mark` alone proves the clause, so the call owes `p outlives q`.
+- **Today:** accepted; `X is Mark or No` and `X is not not Mark` owe it. With a `main` that calls `f`: 0, as computed.
+- **Cause:** the negation of `and` has a form of its own that names no evidence (`NegateConstraint`).
+- **Why it is not fixed:** `not (not Mark and not No)` says `Mark or No`, and who means that writes it.
+
+## UC106 A Loan that only the input of a callback's callback relates
+
+(PLAN G3996)
+
+- **Program** (`artifacts/units/q1727/rv3/d-q-i`); 16 more there:
+
+  ```kimi
+  func use(t: ref/i32) -> i32 => t@follow
+  func mkq(m: ref{origin q}/i32, o: (ref{q}/i32) -> i32) -> i32 => 0
+  func rgq(f: (ref{x}/i32, (ref{z}/i32) -> i32) -> i32, x: ref/i32, z: ref/i32) -> ref{z}/i32 => z
+  func g(x: ref{origin a}/i32, y: ref{origin b}/i32) -> i32
+      var v: i32 = 5
+      let t = rgq(mkq, v@ref, x)
+      v = 6
+      return use(t)
+  ```
+- **Right by SPEC:** invalid (15.6.4, "the comparison of a callable's signature with the one asked for"), .75 to .9 by one reader.
+- **Today:** accepted. With a `main` that calls `g`: 7, as computed.
+- **Cause:** the Loan is not passed on where the wanted Type stands at the input of a callback alone; the relation itself is asked (at a `return` the call is refused).
+- **Why it is not fixed:** a function is handed a function that takes a function, and none of the three is called; the value that comes back is one that lives on.
+
+## UC107 A Type that is refused a Contract only by a relation of two fixed lifetimes, handed where the Contract is excluded
+
+(PLAN G4051)
+
+- **Program** (`artifacts/units/q1754/x/f/f5`):
+
+  ```kimi
+  contract Widget
+      associate Edge{origin step} is Edged<Self>
+  contract Edged<W>
+      associate Shows
+  struct Frame {origin s}
+      Self is Edged<Base>
+      associate Edged<Base>.Shows is i32
+      Self is Edged<Panel>
+      associate Edged<Panel>.Shows is ref{static}/ref{s}/i32
+  open struct Base
+      Self is Widget
+      associate Widget.Edge{origin step} is Frame{step}
+  struct Panel: Base
+  func plain<P>(p: Option<P>) -> i32
+      P is not Widget
+      return 1
+  public func main()
+      let none: Option<Panel> = .None
+      let n = plain(none@move)
+  ```
+- **Right by SPEC:** invalid by its author (8.6.2 "proven to fail"; 15.6.5 calls the relation Unknown, never Refuted).
+- **Today:** accepted.
+- **Cause:** a path that fails by an Origin alone is read as refuted.
+- **Why it is not fixed:** `P is not Widget` is asked of a panel that is no widget by any way: the answer is the one that an author expects. Closes with UC101's sentence.
+
+## UC108 A call through a Contract whose subject and arguments name more than 1,024 Origins
+
+(PLAN G3711)
+
+- **Programs:** `artifacts/units/g3471/gives/pair/w/{tt,tu}-*-400` (a Tuple of 400 borrows at three values; 300 pass), `artifacts/units/g3471/rv/r1/{dag-16,dag-20}-v` (a Type doubled 16 and 20 times by `two<T>(p: Pr<T>) -> Pr<(T, T)>`).
+- **Right by SPEC:** valid; SPEC bounds no Type's size.
+- **Today:** `Unsupported_Kd` (the two `dag` programs run again; the others only by the row).
+- **Cause:** the places of the subject and of each argument are numbered apart (`TyCtxt.FlowBound`), up to 1,024; one number for two of them would be the leak that the unit closed.
+- **Why it is not fixed:** nobody writes a Tuple of 400 borrows; the refusal is located, and nothing runs wrong.
+
+## UC109 A chain of more than 32 names, each the item of the last, in one requirement
+
+- **Programs:** `artifacts/units/q1797/rv2/p/chain{48,64,128}-v`, `artifacts/units/m-conv/p/repairs/grdm/rv6/p/h128-i` (all generated): `P1 is P0.(C0).Item`, `P2 is P1.(C1).Item`, and so on to `P127`.
+- **Right by SPEC:** the `chain` programs are valid, `h128-i` is invalid.
+- **Today:** `OwnershipDepthLimit_Kd` at the call for all four, since Q-1797 (W-741, DECISIONS R7-M827); before it the valid ones were accepted and `h128-i` was `ComparisonLoanConflict_Kd`. Chains of 6, 28 and 32 names are accepted.
+- **Cause:** in the contract of a body that no one sees, each name reads as the projection that a clause makes it one with, so the last name holds the whole chain.
+- **Why it is not fixed:** nobody writes a chain of more than 32 names, each the item of the last; the refusal is located, and nothing runs wrong.
+
+## UC91 A line of a table that is a cell of the same line, through a struct that hands the line on
+
+- **Program:** (`artifacts/units/f-repairs/q1775/b/s/sr-con-1-2-v`; the same with two, three and six `Slot`s: `sr-con-2-3-v`, `sr-con-3-2-v`, `sr-con-6-3-v`)
+
+  ```kimi
+  contract Row
+      associate Cell{origin l, origin p}
+  contract Grid
+      associate L0{origin o, origin p} is Row
+  struct Slot<T>
+      public var value: T
+      Self is Grid when T is Grid
+          associate Grid.L0{origin o, origin p} is T.(Grid).L0{p, o}
+  contract By<V>: Grid
+      V is Grid
+      associate Grid.L0{origin o, origin p} is V.(Grid).L0{o, p}.(Row).Cell{p, o}
+  func f<T>(v: T.(Grid).L0{origin x, origin y}) -> Slot<T>.(Grid).L0{x, y}.(Row).Cell{y, x}
+      T is Grid
+      T is By<Slot<T>>
+      let r = v@move
+      return r@move
+  ```
+- **Right by SPEC:** valid (8.2.3; blind .78): the result is `By`'s law with o = x and p = y, and by Cycles a Type that a projection's subject contains is no error.
+- **Today:** `TypeMismatch_Kd` at the `return` since Q-1775; accepted before it.
+- **Cause:** T's line is a cell of the line of `Slot<T>`, which is T's line with the Origins exchanged, and so on without an end. The form of a Type is read to its end now; one whose parts lead back to it reads as itself, so the two spellings keep two forms.
+- **Why it is not fixed:** nobody can say what a table is whose line is a cell of that same line. The function has no body that a program could give a value to; no run shows harm. Of the 28 VALID programs of this shape in the unit's list, 16 were `InternalInvariant_Kd` on dev 3b585eaba and refused by a record since dev 28b0d3469; 4 of them are accepted now and 12 stay refused.
+
+## UC110 A picker with a law about its own result, given back under the name of the picker that it mirrors, where one Type has two names
+
+- **Program:** (`artifacts/units/f-repairs/q1775/ab/p8/g8-even-2173-v`; the same cause in `g8-even-483-v`, `g8-even-513-v`, `g8-even-524-v`, `g8-meet-1297-v`)
+
+  ```kimi
+  contract Picker
+      associate Out{origin a, origin b}
+      func pick(self: ref/Self, x: ref{origin a}/i32, y: ref{origin b}/i32) -> Self.(Picker).Out{a, b}
+  contract Mirror<U>: Picker
+      U is Picker
+      associate Picker.Out{origin o, origin p} is U.(Picker).Out{p, o}
+  contract Law: Picker
+      associate Picker.Out{origin o, origin p} is Self.(Picker).Out{p, o}
+      associate Picker.Out{origin o, origin p} is Self.(Picker).Out{o and p, o and p}
+  func f<U, T, Y>(w: ref/T, x: ref{origin a}/i32, y: ref{origin b}/i32) -> U.(Picker).Out{a, b}
+      U is Picker
+      Y is U
+      T is Mirror<Y>
+      T is Law
+      let r = w.pick(x, y)
+      return r@move
+  ```
+- **Right by SPEC:** valid (8.2.3, Equivalents; the label is computed, not blind): T's result is U's for the turned pair, and by `Law` the same for either order.
+- **Today:** `UnprovenOriginRelation_Kd` at the `return` since Q-1775; accepted before it.
+- **Cause:** that U's result is one for either order follows from T's law read from U's side, which no reader does (PLAN G4071). dev accepted it only through the second name: the same program with one name for U (`ab/uc/one-name-v`) is refused by dev too.
+- **Way out:** state the result as the picker's own, `-> T.(Picker).Out{a, b}` (`ab/uc/*-own-v`, all five accepted).
+- **Why it is not fixed:** no line says what such a program does for its user: a picker that states a law of its own, mirrors another, and is handed back as that other, which also has a second name. No run shows harm.
+
+## UC112 A holder each of whose parts asks the holder's own part, turned
+
+- **Program:** (`artifacts/units/f-repairs/q1775/rv3/p/alone-tu-i`; `hold-tu-i` alike)
+
+  ```kimi
+  contract Picker
+      associate Out{origin a, origin b}
+  contract Holder
+      associate Part{origin q} is Picker
+  contract Turned<U>: Picker
+      U is Holder
+      associate Picker.Out{origin o, origin p} is U.(Holder).Part{o}.(Picker).Out{p, o}
+  contract Tower: Holder
+      associate Holder.Part{_} is Turned<Self>
+  ```
+- **Right by SPEC:** invalid (8.2.3, Premise errors): by the law the part of q gives for (o, p) what the part of o gives for (p, o), and that is what the part of q gives for (p, o): two orders of one result are one, and no equivalent says so.
+- **Today:** accepted since Q-1775; `UnprovenConstraint_Kd` before it. The plainer spellings stay refused (`both-alone-i`, `fn-both-i`, `own-mirror-alone-i`).
+- **Cause:** the two orders stand at different parts only, and `Covered` is not asked across parts. The old record came from the capture that Q-1775 ends: it took the part of o for a pattern.
+- **Why it is not fixed:** nobody can say what a part gives that asks the same part again. No struct can conform to such a Contract on any compiler (`box-tu-first-i`, `box-tu-plain-i`), so no program that uses it runs. What a function over it meets besides stands in PLAN G4071, point 4.

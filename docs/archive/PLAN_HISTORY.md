@@ -1649,3 +1649,44 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G4058** (Front; internal errors with a function given back): Both causes mended (Q-1796, DECISIONS R7-M829): (a) a written signature is read in its form at its use; (b) the pair was no part of the cause: a Tuple got its class's form over a part whose Origin is not proven equal. The premise error of (b) is right: `s/V` under `s is ref` has an Origin of its own, so `pc-e3-v` is INVALID with one record; its VALID twin writes `s{b}/V`.
   - **G542** (Front) by Q-1796 (W-739): its last form, (b) `let c: () -> U = func [x] () -> U => x` under `T is Copy`, `T is Owned`, `U is T`, is accepted and prints the right value at O0 and O2 (`artifacts/units/f-repairs/surface/p/st-g542-v`).
   - **G2963** (Q-1467, W-739, DECISIONS R7-M833): an omitted Origin of a borrow layer nested in a named function's input is the input's own, `func isFive(x: Option<ref/i32>) -> bool`; with it G2631's three programs (`artifacts/units/oinherit/p/{nest,tup,one}-plain-v`). `x-same-v` moves to G2974.
+  - **G3966** (Back; class 3) by Q-1770 (W-740, DECISIONS BU-223 as amended): only the first position of an expected result gave a Type slot its Type, and none where an argument had bound it; each position gives its bound now, so a value kept beside a function of it (`func announce(log: ref/Log, title: ref/string) -> Handler<ref/Log> => Handler.init(log, write)`) is accepted, and `boq` in both orders of the result's parts. The row's sentence "and in an enclosing call, `take(mk(w), n)`; there also at an invariant position of T" was a wrong label: `mk(w)` is typed first and its Origins are closed (10.5.1, 15.3.6, 15.6.4 step 3), so the call is INVALID and stays refused (28 of `artifacts/units/g3966/fam2/en-*`, blind words, `g3966/ll/labels.md`: 5 VALID, 23 INVALID; dev and the unit answer all 28 so). Way out: state the relation of the two Origins, or give the argument in the leading-dot form, `take(mk(.Some(w)), n)`.
+  - **G3854** (Q-1794 commit A, W-740): (1) an INVALID program was accepted or ended in `CheckFaulted_Kd` alone; a completed Type is asked for hidden Origins now (R7-M825). (2) is UNSETTLED_CODE UC99.
+  - **G2323** (a VALID program refused or an internal error) closed: its programs are accepted now, `y-inv-v` (`artifacts/units/b-rows/study.md`, Back, 12-30, dev 28b0d3469).
+  - **G3069** (a VALID program refused or an internal error) closed: its programs are accepted now, its list (`artifacts/units/b-rows/study.md`, Back, 12-30, dev 28b0d3469).
+  - **G3098** (a VALID program refused or an internal error) closed: its programs are accepted now, `a22-way2-v` (`artifacts/units/b-rows/study.md`, Back, 12-30, dev 28b0d3469).
+  - **G3396** (a VALID program refused or an internal error) closed: its programs are accepted now, `pm{1,2,6,7,8}` (`artifacts/units/b-rows/study.md`, Back, 12-30, dev 28b0d3469).
+  - **G3508** (a VALID program refused or an internal error) closed: its programs are accepted now, both programs (`artifacts/units/b-rows/study.md`, Back, 12-30, dev 28b0d3469).
+  - **G3672** (INVALID accepted) closed: refused by a right record, `UnprovenOriginRelation_Kd` 55:14 (`artifacts/units/b-rows/study.md`, Back, 12-30, dev 28b0d3469).
+  - **G3692** (INVALID accepted) closed: refused by a right record, `AmbiguousBinding_Kd` 15:12 (`artifacts/units/b-rows/study.md`, Back, 12-30, dev 28b0d3469).
+  - **G3819** (INVALID accepted) closed: refused by a right record, `ArithmeticDirection_Kd` 6:1 (`artifacts/units/b-rows/study.md`, Back, 12-30, dev 28b0d3469).
+  - **G3251** (the check did not end) closed: `CyclicBinding_Kd` 2:1 and 5:1; a recursive Contract is an error (R7-M583, Q-1476) (`artifacts/units/b-rows/study.md`, Back, 12-30, dev 28b0d3469).
+  - **G2911** (the check did not end) closed: `CyclicBinding_Kd`; `grow-i` is `InvalidConstraint_Kd` 5:9 (`artifacts/units/b-rows/study.md`, Back, 12-30, dev 28b0d3469).
+  - **G3202** (a Loan brought into `static`) closed: its programs are VALID, for the callee's `unsafe` is improper (DECISIONS Q99, O-1353); `t06` and `x01-example` run right (`artifacts/units/b-rows/study.md`, Back, 12-30, dev 28b0d3469).
+  - **G2834** (VALID refused) closed: all its programs are accepted but `acc-nok-v`, which is INVALID since R7-M583 (`artifacts/units/b-rows/study.md`, Back, 12-30, dev 28b0d3469).
+  - **G3210** closed: no program shows it, by its own words; what it says of the code stands at the place or comes with the next unit there (`artifacts/units/b-rows/study.md`, Back, 12-30, dev 28b0d3469).
+  - **G3350** closed: no program shows it, by its own words; what it says of the code stands at the place or comes with the next unit there (`artifacts/units/b-rows/study.md`, Back, 12-30, dev 28b0d3469).
+  - **G2355** (VALID refused) goes into G2354: one program (`artifacts/units/b-rows/study.md`, Back, 12-30, dev 28b0d3469).
+  - **G3638** goes to UNSETTLED_CODE, UC42 (`artifacts/units/b-rows/study.md`, Back, 12-30, dev 28b0d3469).
+  - **G3639** goes to UNSETTLED_CODE, UC42 (`artifacts/units/b-rows/study.md`, Back, 12-30, dev 28b0d3469).
+  - **G3641** goes to UNSETTLED_CODE, UC42 (`artifacts/units/b-rows/study.md`, Back, 12-30, dev 28b0d3469).
+  - **G3689** goes to UNSETTLED_CODE, UC42 (`artifacts/units/b-rows/study.md`, Back, 12-30, dev 28b0d3469).
+  - **G3871** goes to UNSETTLED_CODE, UC67 (`artifacts/units/b-rows/study.md`, Back, 12-30, dev 28b0d3469).
+  - **G3593** goes to UNSETTLED_CODE, UC67 (`artifacts/units/b-rows/study.md`, Back, 12-30, dev 28b0d3469).
+  - **G3308** goes to UNSETTLED_CODE, UC24 (`artifacts/units/b-rows/study.md`, Back, 12-30, dev 28b0d3469).
+  - **G3542** goes to UNSETTLED_CODE, UC45 (`artifacts/units/b-rows/study.md`, Back, 12-30, dev 28b0d3469).
+  - **G3625** goes to UNSETTLED_CODE, UC45 (`artifacts/units/b-rows/study.md`, Back, 12-30, dev 28b0d3469).
+  - **G3777** goes to UNSETTLED_CODE, UC46 (`artifacts/units/b-rows/study.md`, Back, 12-30, dev 28b0d3469).
+  - **G3061** goes to UNSETTLED_CODE, UC100 (`artifacts/units/b-rows/study.md`, Back, 12-30, dev 28b0d3469).
+  - **G3138** goes to UNSETTLED_CODE, UC101 (`artifacts/units/b-rows/study.md`, Back, 12-30, dev 28b0d3469).
+  - **G3198** goes to UNSETTLED_CODE, UC101 (`artifacts/units/b-rows/study.md`, Back, 12-30, dev 28b0d3469).
+  - **G3336** goes to UNSETTLED_CODE, UC102 (`artifacts/units/b-rows/study.md`, Back, 12-30, dev 28b0d3469).
+  - **G3591** goes to UNSETTLED_CODE, UC103 (`artifacts/units/b-rows/study.md`, Back, 12-30, dev 28b0d3469).
+  - **G3597** goes to UNSETTLED_CODE, UC104 (`artifacts/units/b-rows/study.md`, Back, 12-30, dev 28b0d3469).
+  - **G3637** goes to UNSETTLED_CODE, UC105 (`artifacts/units/b-rows/study.md`, Back, 12-30, dev 28b0d3469).
+  - **G3996** goes to UNSETTLED_CODE, UC106 (`artifacts/units/b-rows/study.md`, Back, 12-30, dev 28b0d3469).
+  - **G4051** goes to UNSETTLED_CODE, UC107 (`artifacts/units/b-rows/study.md`, Back, 12-30, dev 28b0d3469).
+  - **G3711** goes to UNSETTLED_CODE, UC108 (`artifacts/units/b-rows/study.md`, Back, 12-30, dev 28b0d3469).
+  - **G3606** (class 2, harm: the check did not end) by Q-1810 (W-742, DECISIONS R7-M832): a recursive Contract with an identity on its own next one, used by a function, a struct or a Contract, ends with `CyclicBinding_Kd` at the Contract alone. A link's walk read the refused Constraint without asking (each question about the projection named a Type one link longer), and the Contract's context changed in the middle of the pass (`InternalInvariant_Kd` in a Field, a `when`, a result, a call). Shown by `artifacts/units/q1795/rows/w/g3606-{g,c}` and the 210 forms of `artifacts/units/g3606/pl-0{0,1,2}.lst`; guard: `RecursiveContractTest.AUseOfARecursiveContractEndsAndRestsOnItsRecord`.
+  - **G4048** (harm, native) by Q-1775 (W-743, DECISIONS R7-M835, rule 1): a law whose subject names its Origin speaks of that one.
+  - **G4021** by Q-1775 with Q-1776 (W-743, DECISIONS R7-M835, rule 2): the form of an application is read to its end; 718 internal errors of the unit's lists end. Its three programs whose result is returned at once go to G4071.
+  - **G4028** goes into G4071, as its first point (Q-1775, W-743).

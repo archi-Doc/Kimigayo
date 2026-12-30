@@ -601,7 +601,10 @@ public sealed partial class Binding
     // SPEC 8.2.3: that the subject of a projection has the Contract. What the subject itself needs, its Constraints and its Origin relations, is owed
     // where it is written, as any written Type's (JudgeOccurrence, StateDomains, DeclarationTypeRoot, AddTypeClauseObligations).
     private ConstraintProof CheckProjectionInputs((Koto Use, BoundType Type, BindingSymbol Contract) use, QuerySite site)
-        => this.ProveConformance(this.CompletedSubject(use.Use, use.Type), this.CompletedContract(use.Use, use.Contract), this.ConstraintScope(use.Use), site);
+    {
+        this.BeginProof(site); // One judgment: an Unknown that a failed input leaves open rests on its record (EndProof).
+        return this.EndProof(this.ProveConformance(this.CompletedSubject(use.Use, use.Type), this.CompletedContract(use.Use, use.Contract), this.ConstraintScope(use.Use), site));
+    }
 
     private void ValidateClosedTypeConstraints(BindingMode mode)
     {

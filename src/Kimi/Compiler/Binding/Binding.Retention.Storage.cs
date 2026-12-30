@@ -246,6 +246,26 @@ public sealed partial class Binding
         BoundType? Image(BoundType type) => this.Instantiated(type, types) is { } image ? this.CallableContractType(image, premises) : null;
     }
 
+    // SPEC 8.2.3: for each Type parameter the projection that the clauses of `own` make one with it, of several one that no call chooses (OwnParameters, `declared` naming what it does); else null, as
+    // for a parameter of the Contract's, which no call chooses, beside a projection that one does. Empty where the classes are undecided, which CalleeForms.Cut says.
+    internal BoundType?[] StatedProjections(BindingScope own, BoundType?[] parameters, Subst declared)
+    {
+        return HasTypeIdentity(own) && this.StatedClasses(own, parameters.OfType<BoundType>().ToHashSet()) is { } classes ? Array.ConvertAll(parameters, Projection) : [];
+
+        BoundType? Projection(BoundType? parameter)
+        {
+            var found = new List<BoundType>();
+            if (parameter is not null)
+            {
+                classes.ProjectionMembers(parameter, found);
+            }
+
+            return found.Find(x => !Chosen(x)) ?? found.Find(x => Chosen(parameter!));
+        }
+
+        bool Chosen(BoundType type) => this.OwnParameters(declared, this.OwnedOrigin(type)!) is not null;
+    }
+
     // Whether a view can give an abstract Type a form: a premise of its scope identifies Types, or the callee's identities left one bound.
     private static bool GivesForms(in RetentionView view)
         => view.Premises is { } premises && (view.Callee is { Forms.Count: > 0 } || HasTypeIdentity(premises));
