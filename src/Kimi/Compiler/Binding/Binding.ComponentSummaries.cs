@@ -129,7 +129,7 @@ public sealed partial class Binding
         {
             for (var i = 0; i < own.Components.Count; i++)
             {
-                components[i] = instance.Components[i] is { CarriesAnyOrigin: false } closed ? closed : own.Components[i]; // The Contract reference may name it (`T.(K<U>).Next`).
+                components[i] = instance.Components[i] is { CarriesOrigin: false } closed ? closed : own.Components[i]; // The Contract reference may name it (`T.(K<U>).Next`).
             }
 
             components[slot] = this.SelfType(symbol);

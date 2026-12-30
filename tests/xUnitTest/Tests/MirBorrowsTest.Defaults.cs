@@ -44,7 +44,7 @@ public sealed partial class MirBorrowsTest
             public var p: raw/ref{a}/i32
             public var r: ref{a}/i32
             public init(p: raw/ref{a}/i32, r: ref{a}/i32)
-                self.p = p
+                unsafe => self.p = p
                 self.r = r
         func putb(b: ref/RawBox{origin a}, x: ref{a}/i32, n: i32, y: i32 = label w: do
             if n == 0
@@ -579,22 +579,22 @@ public sealed partial class MirBorrowsTest
                     public var q: raw/i32
                     public init(q: raw/i32)
                         self.p = null
-                        self.q = q
+                        unsafe => self.q = q
                     drop
                         unsafe => *self.p = self.q
                 func keepDA2(z: uniq{origin a}/i32, p: raw/(raw/i32), y: i32 = label w: do
                     let rz: ref/i32 = z
                     var x = WriterI.init(q: null)
-                    x.q = rz@follow@raw
-                    x.p = p
+                    unsafe => x.q = rz@follow@raw
+                    unsafe => x.p = p
                     x = WriterI.init(q: null)
                     exit to w 0
                 ) => ()
                 func keepDE2(z: uniq{origin a}/i32, p: raw/(raw/i32), y: i32 = label w: do
                     let rz: ref/i32 = z
                     var x = WriterI.init(q: null)
-                    x.q = rz@follow@raw
-                    x.p = p
+                    unsafe => x.q = rz@follow@raw
+                    unsafe => x.p = p
                     exit to w 0
                 ) => ()
                 """));
@@ -728,9 +728,9 @@ public sealed partial class MirBorrowsTest
             "func keepBoth2(z: uniq{origin a}/i32, p: raw/(raw/i32), s: raw/(raw/i32), y: ref{a}/i32 = label w: do\n" +
             "    let rz: ref{a}/i32 = z\n    unsafe => *p = rz@follow@raw\n    unsafe => *s = rz@follow@raw\n    exit to w rz\n) => ()\n" +
             "struct WriterI\n    public var p: raw/(raw/i32)\n    public var q: raw/i32\n    public init(q: raw/i32)\n        self.p = null\n" +
-            "        self.q = q\n    drop\n        unsafe => *self.p = self.q\n" +
+            "        unsafe => self.q = q\n    drop\n        unsafe => *self.p = self.q\n" +
             "func keepDA2(z: uniq{origin a}/i32, p: raw/(raw/i32), y: i32 = label w: do\n    let rz: ref/i32 = z\n" +
-            "    var x = WriterI.init(q: null)\n    x.q = rz@follow@raw\n    x.p = p\n    x = WriterI.init(q: null)\n    exit to w 0\n) => ()\n");
+            "    var x = WriterI.init(q: null)\n    x.q = rz@follow@raw\n    unsafe => x.p = p\n    x = WriterI.init(q: null)\n    exit to w 0\n) => ()\n");
         var program = c.BuildMir();
         var stratum = new Stratum(c.Types);
         Assert.Equal(0, AllocationMeasurement.Measure(() => stratum.Run(program)));

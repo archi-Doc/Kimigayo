@@ -463,7 +463,7 @@ public sealed partial class Binding
         var match = plan.Decomposition;
         match.Reset(plan.Next); // The step's result is the Subject; the plan's Owner is the synthesized match.
         match.Mode = SubjectMode.ByValue;
-        match.SubjectBorrow = borrow; // The loop's Subject Borrow (AcquireSubject), read by HIR's and RawOrigins' ForKoto rows and MIR's For.
+        match.SubjectBorrow = borrow; // The loop's Subject Borrow (AcquireSubject), read by HIR's ForKoto row and MIR's For.
         match.SubjectType = subject; // The iterable's Type as bound, read by MIR's For (HoldSubject).
         match.Coverage = new(MatchCoverageState.Exhaustive);
         Complete(plan.Match, BoundType.Unit);

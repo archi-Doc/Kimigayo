@@ -353,7 +353,7 @@ public class StaticInitializationTest
             struct Cell
                 let name: string = "cell"
                 public var pointer: raw/Res
-                public init(pointer: raw/Res) => self.pointer = pointer
+                public init(pointer: raw/Res) => unsafe => self.pointer = pointer
             group G
                 public var circle: Circle = Circle.init()
                 public var pair: (string, (i32, i32)) = ("a", (3, 4))
@@ -387,7 +387,7 @@ public class StaticInitializationTest
                 G.handle.id = 110
                 check(G.handle.id == 110, "handle")
                 var res = Res.init(12)
-                G.cell.pointer = res@raw
+                unsafe => G.cell.pointer = res@raw
                 unsafe
                     (*G.cell.pointer).id = 120
                     check((*G.cell.pointer).id == 120, "raw")

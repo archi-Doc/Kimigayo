@@ -738,7 +738,7 @@ public sealed partial class MirBorrowsTest
         ["uPtrFieldBodyOk"] = """
                 var other: raw/u8 = null
                 var w = PS.init()
-                w.p = other@raw@raw/u16
+                unsafe => w.p = other@raw@raw/u16
                 unsafe
                     let q = *(w@raw@raw/(raw/(raw/u8)))
                     *q = spare
@@ -954,7 +954,8 @@ public sealed partial class MirBorrowsTest
             """,
         ["absEnumUniqNoWriteOk"] = """
                 var other: raw/u8 = null
-                var e: PunE = .Ptr(other@raw)
+                var e: PunE = .Ptr(null)
+                unsafe => e = .Ptr(other@raw)
                 if flag
                     e = .Num(5)
                 let m = e@uniq
@@ -965,7 +966,8 @@ public sealed partial class MirBorrowsTest
             """,
         ["absEnumUniqBad"] = """
                 var other: raw/u8 = null
-                var e: PunE = .Ptr(other@raw)
+                var e: PunE = .Ptr(null)
+                unsafe => e = .Ptr(other@raw)
                 if flag
                     e = .Num(5)
                 let m = e@uniq
@@ -1258,7 +1260,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("cycRestDecidedOk", "")]
     [InlineData("storeThenCallBad", "")] // V by S2-h3 (the stash call retains nothing); raw C A4 removes B1a's located Unsupported_Kd at the rested pun entry (S2-h17-h19), a named Q13 move (U to accepted, FIRST A4)
     [InlineData("storeThenCallOk", "")]
-    [InlineData("closureReadRestOnlyRests", "")] // V from B1a (S2-h2: a result or storage holds a value through a raw layer only at an owning raw layer's pointee)
+    [InlineData("closureReadRestOnlyRests", "")] // V from B1a (S2-h2: no result or storage holds a value through a raw layer that no Field declares)
     [InlineData("fForkParam", "")] // V (ST-2's class, raw-c ruling 81): a value read through a raw parameter carries nothing (S1-h27, S2-h13), FIRST A3b
     [InlineData("fForkParamOk", "")]
     [InlineData("fForkParamOnly", "")]
