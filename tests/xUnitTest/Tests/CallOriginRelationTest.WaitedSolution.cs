@@ -1040,6 +1040,20 @@ public partial class CallOriginRelationTest
         CompilationTestHelper.AssertRecordsAtLines(closure, program, "UnboundTypeArgument_Kd: " + call.Trim());
     }
 
+    // SPEC 23.1.2, 7.7.4: so where the closure itself fails the call, as one that keeps a borrow is no common Function value: what it gives at the call's region, which no solution ever fixes, has no record of
+    // its own. dev had the located limit there too, which told of no failure: with a `static` u, which mends the one, the program is valid.
+    [Theory]
+    [InlineData("(ref{a}/i32) -> ref{a}/i32", "func [u] (v) => u")]
+    [InlineData("(uniq/ref{a}/i32) -> i32", "func [u] (s) => put(s, u)")]
+    public void AClosureThatFailsItsCallHasOneRecord(string taken, string closure)
+    {
+        var call = $"return mk(.None, t, {closure})";
+        var program = "func put(slot: uniq/ref{origin a}/i32, value: ref{a}/i32) -> i32 => 0\n" + $"func mk(p: Option<ref{{origin b}}/ref{{origin a}}/i32>, y: ref{{b}}/i32, f: {taken}) -> i32 => 0\n" +
+            $"func k(t: ref/i32, u: ref/i32) -> i32\n    {call}\n" + Main;
+        CompilationTestHelper.AssertRecordsAtLines(closure, program, "UnprovenConstraint_Kd: " + call);
+        CompilationTestHelper.AssertRecordsAtLines($"{closure}, static", program.Replace("u: ref/i32", "u: ref{static}/i32", StringComparison.Ordinal), string.Empty);
+    }
+
     private const string LogReaders = "struct Log\n    public let name: i32\n    public init(name: i32) => self.name = name\nfunc nameOf(log: ref/Log) -> ref/i32 => log.name@ref\nfunc near(log: ref/Log) -> ref/i32 => log.name@ref\n" +
         "func same(name: ref/i32) -> ref/i32 => name\nfunc both<T, R>(first: Option<T>, f: (T) -> R, last: Option<R>) -> (T, R) => $abort(\"no\")\n";
 
