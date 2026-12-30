@@ -521,7 +521,7 @@ public sealed partial class Binding
             var definition = CalleeDefinition(callee);
             foreach (var premise in new WellFormedPremises(this, result, default, result, null, WellFormedSubject.NamedResult, definition, definition, default))
             {
-                if (NamesSlot(premise.Substituted) || (premise.Equality && NamesSlot(premise.Value)))
+                if (NamesSlot(premise.Value) || NamesSlot(premise.Substituted))
                 {
                     return true;
                 }
