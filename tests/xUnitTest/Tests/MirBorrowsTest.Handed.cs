@@ -2744,6 +2744,34 @@ public sealed partial class MirBorrowsTest
                 $"    y@follow = [8, 9]\n    let n = {at}@follow@follow\npublic func main() => ()\n").Replace("|", "\n    ", StringComparison.Ordinal);
     }
 
+    // SPEC 8.5.3, 8.5.4, 15.6.4: a law of a family holds at each application of it, so what it hands counts at every one that something names, whatever part of the law speaks of it: a
+    // Loan that such a callable may put into `k` lives while `k` does. `office`, `desk`: what the two Contracts state; `named`: what `late` says of the slot's Type.
+    [Theory]
+    [InlineData("associate View{origin a} is Desk<B>", "associate Tag|associate Hand is Out<Self.(Desk<B>).Tag, B>", "K", "T.(Office<@>).View{static}.(Desk<@>).Tag is K", "T.(Office<@>).View{static}.(Desk<@>).Hand.put(k, v@move)", "T.(Office<@>).View{static}.(Desk<@>).Tag")] // the slot's Type, by an identity
+    [InlineData("associate View{origin a} is Desk<B>", "associate Tag|associate Top is Box|associate Drawer is Box|Self.(Desk<B>).Drawer.(Box).Hand is Out<Self.(Desk<B>).Tag, B>", "T.(Office<@>).View{static}.(Desk<@>).Tag", "", "T.(Office<@>).View{static}.(Desk<@>).Drawer.(Box).Hand.put(k, v@move)", "T.(Office<@>).View{static}.(Desk<@>).Tag")] // below a second projection, whose sibling comes first
+    [InlineData("associate View{origin a} is Desk<B>", "associate Top is Slot<B>|associate Drawer is Slot<B>", "K", "T.(Office<@>).View{static}.(Desk<@>).Drawer.(Slot<@>).Tag is K", "T.(Office<@>).View{static}.(Desk<@>).Drawer.(Slot<@>).Hand.put(k, v@move)", "T.(Office<@>).View{static}.(Desk<@>).Drawer.(Slot<@>).Tag")] // two of one kind, the second named at its application
+    [InlineData("associate Tag{origin a}|associate Hand{origin a} is Out<Self.(Office<B>).Tag{a}, B>", "", "T.(Office<@>).Tag{static}", "", "T.(Office<@>).Hand{static}.put(k, v@move)", "T.(Office<@>).Tag{static}")] // the law's argument
+    [InlineData("associate Tag{origin a}|associate Hand{origin a} is Out<Self.(Office<B>).Tag{a}, B>", "", "K", "T.(Office<@>).Tag{static} is K", "T.(Office<@>).Hand{static}.put(k, v@move)", "T.(Office<@>).Tag{static}")] // the law's argument, by an identity
+    [InlineData("associate Tag{origin a}|associate Hand{origin a, origin b} is Out<Self.(Office<B>).Tag{b}, B>", "", "T.(Office<@>).Tag{static}", "", "T.(Office<@>).Hand{o, static}.put(k, v@move)", "T.(Office<@>).Tag{static}")] // one of two parameters
+    [InlineData("associate Tag{origin a}|associate Hand{origin a, origin b} is Out<Self.(Office<B>).Tag{a and b}, B>", "", "T.(Office<@>).Tag{static}", "", "T.(Office<@>).Hand{static, static}.put(k, v@move)", "T.(Office<@>).Tag{static}")] // a meet of two parameters
+    [InlineData("associate Cup{origin a}|associate Tap{origin a} is Pours<Self.(Office<B>).Cup{a}, B>|associate Hand{origin a} is Out<B, Self.(Office<B>).Cup{a}>", "", "B", "", "let c = T.(Office<@>).Tap{static}.pour(v@move)|T.(Office<@>).Hand{static}.put(k, c@move)", "")] // two laws that meet at an application which nothing names
+    public void ALawIsReadAtEachApplicationThatSomethingNames(string office, string desk, string slot, string clause, string put, string named)
+    {
+        Assert.Equal("ComparisonLoanConflict_Kd y@follow = [8, 9]", Records(Lends("y@follow[0]@ref")));
+        Assert.Equal(string.Empty, Records(Lends("first")));
+
+        string Lends(string value)
+        {
+            var (own, given) = slot == "K" ? (", K", ", ref{c}/i32") : (string.Empty, string.Empty);
+            return "contract Out<A, B>\n    func put(k: uniq/A, v: B) -> ()\ncontract Pours<A, B>\n    func pour(v: B) -> A\ncontract Box\n    associate Hand\n" +
+                $"contract Slot<B>\n    associate Tag\n    associate Hand is Out<Self.(Slot<B>).Tag, B>\ncontract Desk<B>\n{Lines(desk, 4, "a")}contract Office<B>\n{Lines(office, 4, "a")}" +
+                $"func write<T{own}, B>(t: ref{{origin o}}/T, k: uniq/{slot}, v: B) -> ()\n    T is Office<B>\n{Lines(clause, 4, "a")}{Lines(put, 4, "a")}".Replace("@>", "B>", StringComparison.Ordinal) +
+                "func late<T>(t: ref{origin o}/T, first: ref{origin c}/i32, y: uniq{c}/Array<i32>) -> i32\n    T is Office<ref{c}/i32>\n" +
+                (named.Length == 0 ? string.Empty : $"    {named.Replace("@>", "ref{c}/i32>", StringComparison.Ordinal)} is ref{{c}}/i32\n") +
+                $"    var k = first\n    write<T{given}, ref{{c}}/i32>(t, k@uniq, {value})\n    y@follow = [8, 9]\n    return k@follow\npublic func main() => ()\n";
+        }
+    }
+
     // The lines of `text`, parted by `|`, `indent` deep, with a Borrow at `origin` for @R, which declares it at its first place in a function.
     private static string Lines(string text, int indent, string origin)
         => string.Concat(Regex.Replace(text, "(?<=func [^@]*)@R", $"ref{{origin {origin}}}/i32").Replace("@R", $"ref{{{origin}}}/i32", StringComparison.Ordinal).Split('|').Select(x => $"{new string(' ', indent)}{x}\n"));
