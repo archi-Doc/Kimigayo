@@ -40,7 +40,7 @@
       "action": { "indent": "indent" }
     },
     {
-      "beforeText": "^(?!\\s*//).*\\bdo\\s*$",
+      "beforeText": "^(?!\\s*//).*\\b(?:do|unsafe)\\s*$",
       "action": { "indent": "indent" }
     }
   ]
