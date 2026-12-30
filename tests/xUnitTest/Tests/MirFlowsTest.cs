@@ -154,7 +154,7 @@ public sealed class MirFlowsTest
     }
 
     // What each position of a part stands for in the whole: an argument's own position, the one of two arguments that name one Origin, every operand of
-    // a meet, `static`, nothing behind a raw layer, and every position of an argument that a projection is normalized over.
+    // a meet, `static`, nothing behind a raw layer, and for a stored projection its own, after those of the arguments.
     [Theory]
     [InlineData("v: Pair<ref{origin a}/i32, ref{origin b}/i32>", nameof(MirProjectionKind.Field), 1, "1")]
     [InlineData("v: Pair<ref{origin a}/i32, ref{a}/i32>", nameof(MirProjectionKind.Field), 1, "0")]
@@ -169,7 +169,7 @@ public sealed class MirFlowsTest
     [InlineData("v: Two<ref{origin a}/i32, ref{origin b}/i32>", nameof(MirProjectionKind.Downcast), 1, "1|0")]
     [InlineData("v: Two<ref{origin a}/i32, ref{a}/i32>", nameof(MirProjectionKind.Downcast), 1, "0")]
     [InlineData("v: Leaf<ref{origin a}/i32, ref{origin b}/i32>", nameof(MirProjectionKind.Base), 1, "1")]
-    [InlineData("v: Kept<View>", nameof(MirProjectionKind.Field), 0, "0")]
+    [InlineData("v: Kept<View>", nameof(MirProjectionKind.Field), 0, "1")]
     [InlineData("v: Pair<View, Meet>", nameof(MirProjectionKind.Field), 1, "1|2")]
     public void APartsPositionsStandForTheWholes(string parameter, string kind, int arg, string expected)
     {
