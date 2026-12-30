@@ -30,9 +30,9 @@ public sealed partial class Binding
     // One more import that gave a use's declaration in its stage (SPEC 9.5.1).
     internal sealed record ImportWitness(AliasKoto Alias, AliasKoto? Through, ImportWitness? Next);
 
-    // An alias's target, found by its names (AliasTarget: null once Done where they select none), and the states of its search and its
-    // formation (AliasType).
-    internal readonly record struct AliasTargetRow(DeclState Finding, BindingSymbol? Target, DeclState Formation);
+    // An alias's target, found by its names (AliasTarget: null once Done where they select none), the states of its search and its
+    // formation (AliasType), and the target's failed part (FailedTarget) with whether the pass's final conformance decision was made when it was asked.
+    internal readonly record struct AliasTargetRow(DeclState Finding, BindingSymbol? Target, DeclState Formation, bool? Judged, Koto? Failed);
 
     // An alias's import, found through the one that opened its container, if any.
     private static AliasImport ImportOf(AliasKoto alias, in AliasImport opened = default)
@@ -251,6 +251,20 @@ public sealed partial class Binding
     {
         var path = this.NamePath(target, scope);
         return path.Symbol is not null || this.BindType(target, scope, this.TypeContext(target, scope)) is not null ? (path.Symbol, null) : (null, this.UnselectedTypeSite(target, out _));
+    }
+
+    // The failed part of a named alias's target (FailedPart), on which every use of the alias rests (JudgeOccurrence): asked once before the pass's final
+    // conformance decision, where an answer may still be held pending, and once from it on, so a ladder of aliases is walked once.
+    private Koto? FailedTarget(AliasKoto alias)
+    {
+        if (this.aliasTargets[alias].Judged != this.conformancesDecided)
+        {
+            this.aliasTargets[alias] = this.aliasTargets[alias] with { Judged = this.conformancesDecided };
+            var failed = this.FailedPart(alias.TargetSyntax);
+            this.aliasTargets[alias] = this.aliasTargets[alias] with { Failed = failed };
+        }
+
+        return this.aliasTargets[alias].Failed;
     }
 
     // Read only provenance that ordinary lookup actually selected in this target; no alias lookup or Type reconstruction occurs.
