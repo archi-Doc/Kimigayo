@@ -413,8 +413,9 @@ public sealed partial class Binding
         }
 
         // SPEC 15.3.6, 10.8: a Callable proof that fails only because a slot holds the open region of an argument's own per-call Origin,
-        // and holds once that per-call Origin stands in for it, is no inapplicability: the argument is reported after selection. An
-        // instantiation at a required input over a fixed Origin is the call's solve's (PLAN G2342: its evidence variables are valued there).
+        // and holds once that per-call Origin stands in for it, is no inapplicability: the argument is reported after selection. One that stands
+        // at a required input over a fixed Origin misses nothing (FitPerCall): without a value of the solve it is a region of the call, which the
+        // selected call's judgment of the Callable bounds by that Origin (PLAN G3372, G3406, G3030).
         internal readonly bool PerCallCallables(Span<BoundArgumentOperation> marks)
         {
             var count = CallOwnSlots(this.Function).Count;
@@ -880,11 +881,12 @@ public sealed partial class Binding
 
         // A slot's own validity: a length is Unknown while unbound; a Type slot is checked when bound and Proven when it is unbound only
         // because it is unsolved.
-        // Replaces the open regions of each argument whose Callable signature holds one, marking that argument.
+        // Replaces the open regions of each argument whose Callable signature holds one, marking that argument where one stands at S's own per-call input;
+        // whether it marked one.
         private readonly bool StandIns(Span<BoundType?> slots, Span<BoundArgumentOperation> targets)
         {
             var binding = this.Binding;
-            var replaced = false;
+            var marked = false;
             for (var i = 0; i < PartCount(this.Call); i++)
             {
                 var source = PartAt(this.Call, i);
@@ -905,11 +907,14 @@ public sealed partial class Binding
                     }
                 }
 
-                targets[i] = targets[i] with { MissingOrigin = true };
-                replaced = true;
+                if (binding.PerCallStandIn(binding.ReplaceOpenOrigins(required, source.Node!, required, true), source.Node!, required) is not null)
+                {
+                    targets[i] = targets[i] with { MissingOrigin = true };
+                    marked = true;
+                }
             }
 
-            return replaced;
+            return marked;
         }
     }
 
