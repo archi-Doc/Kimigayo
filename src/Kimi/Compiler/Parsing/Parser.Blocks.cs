@@ -693,18 +693,18 @@ public static partial class Parser
         return supplied;
     }
 
-    internal static CodeBlockKoto ParseRequiredBody(ref TokenReader reader, bool ifBody = false)
+    internal static CodeBlockKoto ParseRequiredBody(ref TokenReader reader)
     {
         if (reader.CurrentTokenKind != TokenKind.EqualsGreaterThan)
         {
             return ParseRequiredBlock(ref reader);
         }
 
-        var expression = ParseSingleBodyItem(ref reader, ifBody);
+        var expression = ParseSingleBodyItem(ref reader);
         return new CodeBlockKoto(ref reader, expression.Span, [expression]) { IsExpressionBody = true };
     }
 
-    internal static Koto ParseSingleBodyItem(ref TokenReader reader, bool ifBody = false)
+    internal static Koto ParseSingleBodyItem(ref TokenReader reader)
     {
         var headerEnd = reader.PreviousEnd;
         var arrow = reader.Read();
@@ -718,7 +718,7 @@ public static partial class Parser
             return supplied;
         }
 
-        var region = reader.EnterSingleBody(ifBody);
+        var region = reader.EnterSingleBody();
         reader.Depth++; // The item lies one level below its body or function (DECISIONS BU-112).
         try
         {

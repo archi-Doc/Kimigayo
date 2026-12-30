@@ -368,6 +368,7 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("T3", "func f(c: bool) -> i32\n    return (if c => undefinedName else => 1) + true\n", "NonNumericOperand_Kd (if c => undefinedName else => 1) + true; UnresolvedBinding_Kd undefinedName")]
     [InlineData("T7", "func take(v: string) -> i32 => 0\nfunc f(c: bool, s: string) -> i32\n    return other + (if c => take(s@move) + take(s@move) else => missing)\n", "MovedPlace_Kd s; UnresolvedBinding_Kd missing; UnresolvedBinding_Kd other")]
     [InlineData("D1", "func f(c: bool, d: bool) -> bool\n    let v = if c => (if d => 1 else => missing) else => missing2\n    return v\n", "TypeMismatch_Kd v; UnresolvedBinding_Kd missing; UnresolvedBinding_Kd missing2")]
+    [InlineData("P10t", "func f(c: bool, x: i64) -> bool\n    let v = if c => (x, x) else => missing\n    return v.1\n", "TypeMismatch_Kd v.1; UnresolvedBinding_Kd missing")]
     [InlineData("D1v", "func f(c: bool, d: bool) -> i32\n    let v = if c => (if d => 1 else => 2) else => 3\n    return v\n", "")]
     [InlineData("N1", "func f(c: bool, d: bool, x: i64)\n    let v = if c => (if d => x else => missing) else => 1\n", "UnresolvedBinding_Kd missing")]
     [InlineData("N1n", "func f(c: bool, d: bool, t: (i64, i32))\n    let v = if c => (if d => t.0 else => null) else => 1\n", "UnresolvedBinding_Kd null")]
@@ -379,6 +380,17 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("P11", "func f(c: bool) -> Option<i32>\n    let v: i32 = try missing()\n    return .Some(v)\n", "UnresolvedBinding_Kd missing")]
     public void ADependentJoinWithACandidateIsTypedByTheTypeItFormed(string form, string body, string records)
         => AssertRecords($"{form} [G103 C]", body, records, null);
+
+    // SPEC 14.9.1, 14.9.2, 23.1.2 (DECISIONS BU-78): a body that the parser refused is a failed source of its join, as an unknown name is, at any
+    // depth: the join has the Type that its other sources formed, so the check of a later line that reads it reports its own record (P10).
+    // Where the other arm leaves, no source supplies a candidate, and the independent failure of a later line stands as before.
+    [Theory]
+    [InlineData("a match's arm", "func rule(level: i32) -> i32\n    let strict = match level\n        0 => true\n        else => false\n    return strict\n", "ExpectedSyntax_Kd: else => false | TypeMismatch_Kd: return strict")]
+    [InlineData("an if's else", "func limit(size: i32) => ()\nfunc rule(level: i32)\n    let strict = if level == 0 => true else false\n    limit(strict)\n", "ExpectedSyntax_Kd: let strict = if level == 0 => true else false | NoApplicableOverload_Kd: limit(strict)")]
+    [InlineData("in an array's element", "func rule(level: i32, wide: i64) -> i64\n    let sizes = [if level == 0 => 1 else wide]\n    return sizes[0]\n", "ExpectedSyntax_Kd: let sizes = [if level == 0 => 1 else wide]")]
+    [InlineData("the other arm leaves", "func rule(level: i32) -> i32\n    match level\n        0 => return 1\n        else => 5\n    let text = \"a\"\n    let other: i32 = text\n    return other\n", "ExpectedSyntax_Kd: else => 5 | TypeMismatch_Kd: let other: i32 = text")]
+    public void ABodyThatTheParserRefusedIsAFailedSourceOfItsJoin(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program + "()", records);
 
     // SPEC 14.9.1, 14.9.2 step 2 (R7-I2 g-3): a source no join collects is its join's source all the same, by its form. A recovery is
     // bound without its meaning (DIAGNOSTICS §4.3): a misplaced nested `if` (MisplacedSyntax_Kd) as a body value (ra1-ra3) or a `return`
