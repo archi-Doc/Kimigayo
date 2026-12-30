@@ -568,9 +568,9 @@ public sealed partial class Binding
                 return owed;
             }
 
-            // Only a projection that stands at an Origin of the requirement's, or an own Type parameter that an identity makes one, may hide such a function.
+            // Only a projection that stands at an Origin of the requirement's, or a Type parameter that a clause of its own makes one, may hide such a function.
             if (comparison.Requirement.Declared?.Components[0].Components[i] is { } written &&
-                (CallableCore(written) is { CarriesOrigin: true, HasAbstractPart: true } || HasTypeIdentity(this.ConstraintScope(comparison.Requirement.Binder!))) &&
+                (CallableCore(written) is { CarriesOrigin: true, HasAbstractPart: true } || this.scopes.GetValueOrDefault(comparison.Requirement.Binder!)?.Constraints is { HasTypeIdentity: true }) &&
                 Decides(this.OweFunctions(i, use, comparison), comparison, ref limit) is { } passed)
             {
                 return passed;
