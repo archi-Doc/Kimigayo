@@ -605,8 +605,10 @@ internal enum TypePosition : byte
     InstanceStorage,
     StaticStorage,
 
-    // SPEC 15.4.2 ("Adaptation Target: From the operand"), 13.5.1: a conversion's target outside a local's declaration; Owner is the conversion.
-    AdaptationTarget,
+    // SPEC 15.4.2: a written Type that takes the Origins it omits from a given Type at the same position: a conversion's target outside a local's
+    // declaration, from the operand (13.5.1; Owner is the conversion), or a Type argument in a Case Pattern, from the matched Type (6.5.2; Owner is
+    // the Case reference).
+    Given,
 
     // SPEC 15.3.6, 15.4.2 (PLAN G2771): a Type written in an expression of an executable body (a function's or an accessor's), outside a
     // local and a Pattern; Owner is the expression it parameterizes or qualifies (Binding.IntroducingExpression). Every reader reads it as
