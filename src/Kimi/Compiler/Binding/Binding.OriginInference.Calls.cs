@@ -964,7 +964,7 @@ public sealed partial class Binding
             if (!ReadsLowerBounds(position, upper is not null))
             {
                 // Whether an upper bound gives something decides the side, so where only one whose value is not known yet does, the side is not known either.
-                return upper is null ? Form() : position == OriginVariance.Covariant || LowersStated(row) || this.WaitingAtoms(upper) < AtomCount(upper) ? new(upper) : new(null) { Waits = true };
+                return upper is null ? Form() : position == OriginVariance.Covariant || LowersStated(row) || this.WaitingAtoms(upper) < AtomCount(upper) || this.HoldsOpened(upper) ? new(upper) : new(null) { Waits = true };
             }
 
             var (lower, waits) = this.CallLower(at);
@@ -1488,7 +1488,8 @@ public sealed partial class Binding
     }
 
     // The solve's output for each variable. One value in every case is that Origin; none in any case is null (OpenUnsolvedOrigins gives the region). One that waits in every
-    // case alike is its region beside the one value that it has so far (J2: `(E and region)`, OriginInference.Open), and so is one whose E a run before this has kept. Any
+    // case alike is its region beside the one value that it has so far (J2: `(E and region)`, OriginInference.Open), and so is one whose E a run before this has kept; but where that
+    // value is an argument's own per-call Origin (EvidenceVariable) that nothing bounds and that stands at no other position, it is a region of the call already, shown at the argument, and the variable is that one. Any
     // other, and one that another value or a part bound at it names (callNamed) or that several Origins fix (FixedBySeveral), is its region with an entry for each case that has a value: such a region "is in
     // every case what that case solves", and a case without an entry has no candidate. The position of a variable ends with a value that does not name its region, as nothing reads that region.
     private void WriteCallValues(OriginInference inference, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues)
@@ -1514,7 +1515,12 @@ public sealed partial class Binding
                 }
             }
 
-            if (kept || (alike && waits && one is not null))
+            if (!kept && alike && waits && one is not null && this.EvidenceOf(one) is not null && inference.PositionOf(one) is >= 0 and var at && inference.Positions[at].Row == default)
+            {
+                solved = one;
+                inference.Positions[at] = (one, inference.RowOf(variable));
+            }
+            else if (kept || (alike && waits && one is not null))
             {
                 solved = this.Meet(inference.Open(region, one!), region);
             }
@@ -1565,6 +1571,20 @@ public sealed partial class Binding
         }
 
         return waiting;
+    }
+
+    // Whether an atom of `end` is a class that the call opens for a part that waits: it takes its own side after selection, so a class that it bounds from above is it.
+    private bool HoldsOpened(BoundOrigin end)
+    {
+        for (var i = 0; i < AtomCount(end); i++)
+        {
+            if (this.callIndex.TryGetValue(AtomAt(end, i), out var node) && this.callClasses[this.callClassOf[node]].Waits)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private bool NamesCall(BoundOrigin end)

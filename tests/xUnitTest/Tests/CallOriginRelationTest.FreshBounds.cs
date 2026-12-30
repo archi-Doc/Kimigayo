@@ -135,7 +135,6 @@ public partial class CallOriginRelationTest
     [InlineData("item-argument", "func g<V>(*) -> Option<ref{q}/i32>\n    return .None\nfunc two<A, B>(f: (A) -> B, g: (A) -> B) -> Option<B> => .None\n", "b: i32", "", "two(g<ref{static}/i32>, g<ref{static}/i32>)", "V")]
     [InlineData("item-argument-let", "func g<V>(*) -> Option<ref{q}/i32>\n    return .None\nfunc two<A, B>(f: (A) -> B, g: (A) -> B) -> Option<B> => .None\n", "b: i32", "    let h = g<ref{static}/i32>\n", "two(h, h)", "V")]
     [InlineData("item-arguments", "func g<V>(*) -> Option<ref{q}/i32>\n    return .None\nfunc g2<V>(*) -> Option<ref{q}/i32>\n    return .None\nfunc two<A, B>(f: (A) -> B, g: (A) -> B) -> Option<B> => .None\n", "b: i32", "", "two(g<ref{static}/i32>, g2<ref{static}/i32>)", "V")]
-    [InlineData("item-argument-called", "func g<V>(*) -> Option<ref{q}/i32>\n    return .None\nfunc two<A, B>(f: (A) -> B, g: (A) -> B, a: A) -> B => f(a@move)\n", "b: i32", "", "two(g<ref{static}/i32>, g<ref{static}/i32>, .None)", "V")]
     [InlineData("item-argument-method", "func g<V>(*) -> Option<ref{q}/i32>\n    return .None\nstruct Q\n    public let n: i32\n    public func two<A, B>(self: ref/Self, f: (A) -> B, g: (A) -> B) -> Option<B> => .None\n", "b: ref/Q", "", "b.two(g<ref{static}/i32>, g<ref{static}/i32>)", "V")]
     public void AnOriginThatTheCallMakesStaticStaysABound(string form, string callee, string parameter, string before, string call, string referent)
     {
@@ -158,6 +157,11 @@ public partial class CallOriginRelationTest
             "func ap<A>(f: ((A) -> ()) -> Option<ref{r}/i32>, x: Option<ref{origin r}/i32>) -> Option<A> => .None\n" +
             "func k() -> ()\n    let t = ap(g<ref{static}/i32>, .None)\n    needOwned(t@move)\n" + Main;
         CompilationTestHelper.AssertRecordsAtLines(written, program, string.Empty);
+
+        // PLAN G4065: so does the slot whose Type an input has, here with an argument that waits for it and gives nothing.
+        program = $"func needOwned<T>(value: T) -> ()\n    T is Owned\nfunc g<V>(u: Option<ref{{origin q}}/{written}>) -> Option<ref{{q}}/i32>\n    return .None\n" +
+            "func two<A, B>(f: (A) -> B, g: (A) -> B, a: A) -> B => f(a@move)\nfunc k() -> ()\n    let t = two(g<ref{static}/i32>, g<ref{static}/i32>, .None)\n    needOwned(t@move)\n" + Main;
+        CompilationTestHelper.AssertRecordsAtLines($"input, {written}", program, string.Empty);
     }
 
     // So do the clauses that its Types publish, a chain of them between two evidence variables included: `a outlives b` and `b outlives static` fix both.

@@ -953,4 +953,63 @@ public partial class CallOriginRelationTest
         CompilationTestHelper.AssertRecordsAtLines(form + "-i", head + body + Main, "UnprovenOriginRelation_Kd: " + record);
         CompilationTestHelper.AssertRecordsAtLines(form + "-v", head + $"    {stated}\n" + body + Main, string.Empty);
     }
+
+    // SPEC 10.8 ("each binding places it at the polarity of its position", "That fit bounds the solution's Origins as a binding does"), 15.3.6 (PLAN G4065): an argument that is typed at its
+    // parameter alone, as `.Some(m)`, bounds the Origins of the slot's Type at its own places, whatever else binds the slot: a function that takes what it holds, a value of the same Type.
+    // So what the call gives back of that slot has m's Origin and no other argument's: each program needs the relations that it states, and without any one of them it is refused where it gives the value back.
+    [Theory]
+    [InlineData("name", "", "both(.Some(m), nameOf, .Some(d))", "om")] // looks a log's name up, with a spare name, and gives the log back
+    [InlineData("spare-first", "", "both(last: .Some(d), first: .Some(m), f: nameOf)", "om")] // the same, the spare name written first
+    [InlineData("closure", "", "both(.Some(m), func [] (log: ref/Log) -> ref/i32 => log.name@ref, .Some(d))", "om")] // the same, the name read by a closure
+    [InlineData("branches", "", "both(if k => .Some(m) else => .Some(n), nameOf, .Some(d))", "om on")] // the same of one of two logs, chosen by a switch
+    [InlineData("handed", "func hand<U>(value: Option<U>) -> Option<U> => value@move\n", "both(hand(.Some(m)), nameOf, .Some(d))", "om")] // the same of a log that another call hands on
+    [InlineData("two-readers", "func pick<T, R>(first: Option<T>, f: (T) -> R, g: (T) -> R, last: Option<R>) -> (T, R) => $abort(\"no\")\n", "pick(.Some(m), nameOf, near, .Some(d))", "om")] // looks a log's name up in two ways
+    [InlineData("two-steps", "func chain<T, U, R>(first: Option<T>, f: (T) -> U, g: (U) -> R, last: Option<R>) -> (T, R) => $abort(\"no\")\n", "chain(.Some(m), nameOf, same, .Some(d))", "om")] // takes a log's name through two steps
+    [InlineData("reader-first", "func read<T, R>(f: (T) -> R, last: Option<R>, first: Option<T>) -> (T, R) => $abort(\"no\")\n", "read(nameOf, .Some(d), .Some(m))", "om")] // names the reader before the log
+    [InlineData("numbered", "func numbered<T, R>(first: (Option<T>, i32), f: (T) -> R, last: Option<R>) -> (T, R) => $abort(\"no\")\n", "numbered((.Some(m), 1), nameOf, .Some(d))", "om")] // looks a numbered log up
+    [InlineData("list", "func among<T, R>(all: Array<Option<T>>, f: (T) -> R, last: Option<R>) -> (T, R) => $abort(\"no\")\n", "among([.Some(m), .Some(n)], nameOf, .Some(d))", "om on")] // finds one of two logs in a list
+    [InlineData("beside", "func join<T, R>(one: T, other: Option<T>, f: (T) -> R) -> (T, R) => $abort(\"no\")\n", "join(m, .Some(n), nameOf)", "om on")] // keeps one of two logs beside its name
+    [InlineData("given-name", "func orElse<T, R>(first: Option<T>, f: (T) -> R, other: R) -> (T, R) => $abort(\"no\")\n", "orElse(.Some(m), nameOf, d)", "om")] // looks a log's name up, else takes a given name
+    [InlineData("method", "struct Shelf\n    public let size: i32\n    public init(size: i32) => self.size = size\n    public func find<T, R>(self: ref/Self, first: Option<T>, f: (T) -> R, last: Option<R>) -> (T, R) => $abort(\"no\")\n", "Shelf.init(1).find(.Some(m), nameOf, .Some(d))", "om")] // asks a shelf for a log
+    public void APartTypedAtItsParameterBoundsItsPlacesBesideAFunctionOfTheSlot(string form, string callee, string call, string outlive)
+    {
+        AssertEachIsNeeded(form, callee + LogReaders, call, "r.0", outlive);
+    }
+
+    // Each place alone: of a pair whose two logs one function reads together, the first one comes back with its own Origin, as the log of an entry made of a log and its name does; and the name
+    // that the function gives has both the log's Origin and the spare name's.
+    [Theory]
+    [InlineData("first-of-pair", "func eitherName(p: (ref{origin o}/Log, ref{o}/Log)) -> ref{o}/i32 => p.0.name@ref\n", "both(.Some((m, n)), eitherName, .Some(d))", "r.0.0", "om")]
+    [InlineData("entry", "struct Entry<T, R>\n    public let log: T\n    public let name: R\n    public init(first: Option<T>, f: (T) -> R, last: Option<R>)\n        self.log = $abort(\"no\")\n        self.name = $abort(\"no\")\n", "Entry.init(.Some(m), nameOf, .Some(d))", "r.log", "om")]
+    [InlineData("name-given", "", "both(.Some(m), nameOf, .Some(d))", "r.1", "om od")]
+    public void EachPlaceOfASlotThatAPartFillsHasItsOwnBounds(string form, string callee, string call, string gives, string outlive)
+    {
+        AssertEachIsNeeded(form, callee + LogReaders, call, gives, outlive);
+    }
+
+    // SPEC 23.1.2: a call that fails for a reason of its own (nothing binds S) has that one record; the closure that reads the slot, which no solution of the call ever fixes, adds none.
+    [Fact]
+    public void ACallThatFailsLeavesNoRecordAtAClosureOfItsWaitingSlot()
+    {
+        const string Call = "    let r = pick(.Some(m), func (x) => x.name@ref, nameOf, .Some(d), .None)";
+        const string Program = "func pick<S, T, R>(first: Option<T>, f: (T) -> R, g: (T) -> R, other: Option<R>, p: Option<S>) -> R => $abort(\"no\")\n" + LogReaders +
+            "func use(m: ref/Log, d: ref/i32) -> i32\n" + Call + "\n    return 0\n" + Main;
+        CompilationTestHelper.AssertRecordsAtLines("unbound", Program, "UnboundTypeArgument_Kd: " + Call.Trim());
+    }
+
+    private const string LogReaders = "struct Log\n    public let name: i32\n    public init(name: i32) => self.name = name\nfunc nameOf(log: ref/Log) -> ref/i32 => log.name@ref\nfunc near(log: ref/Log) -> ref/i32 => log.name@ref\n" +
+        "func same(name: ref/i32) -> ref/i32 => name\nfunc both<T, R>(first: Option<T>, f: (T) -> R, last: Option<R>) -> (T, R) => $abort(\"no\")\n";
+
+    // `call` over the logs m and n and the name d, whose part `gives` leaves as `ref{w}/..`: valid where each Origin of `outlive` is stated to outlive w, refused there without any one of them.
+    private static void AssertEachIsNeeded(string form, string declarations, string call, string gives, string outlive)
+    {
+        var names = outlive.Split(' ');
+        for (var without = -1; without < names.Length; without++)
+        {
+            var stated = string.Concat(names.Where((_, i) => i != without).Select(static x => $"    {x} outlives w\n"));
+            var program = declarations + $"func use(k: bool, m: ref{{origin om}}/Log, n: ref{{origin on}}/Log, d: ref{{origin od}}/i32, x: ref{{origin w}}/i32) -> ref{{w}}/{(gives == "r.1" ? "i32" : "Log")}\n{stated}" +
+                $"    let r = {call}\n    return {gives}\n" + Main;
+            CompilationTestHelper.AssertRecordsAtLines(without < 0 ? form : $"{form} without {names[without]}", program, without < 0 ? string.Empty : $"UnprovenOriginRelation_Kd: return {gives}");
+        }
+    }
 }
