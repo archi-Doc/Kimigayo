@@ -208,6 +208,21 @@ public sealed class NamedConditionTest
     public void ACastCompletesItsTarget(string declarations, params string[] records)
         => Assert.Equal(records, Records("open struct Base\n    public init() => ()\nopen struct Mid {origin m} : Base\n    public var kept: ref{m}/i32\n    public init(kept: ref{m}/i32) : base() => self.kept = kept\nstruct Low {origin o} : Mid{o}\n    public init(kept: ref{o}/i32) : base(kept) => ()\n" + declarations));
 
+    // SPEC 13.6.5, 15.8.1: that completion rests on the erasure: whatever a cast finds behind another View than its own Type is Owned. So each way that
+    // gives a handle another View asks it: here a Low over a borrowed number that a member of its base would take for one over a `static` one.
+    [Theory]
+    [InlineData("func f(low: obj/Low)\n    _ = (low@objref/Root).peek()", "UnprovenConstraint_Kd: low@objref/Root")]
+    [InlineData("func f(low: obj/Low)\n    _ = low.peek()", "UnprovenConstraint_Kd: low.peek()")]
+    [InlineData("func f(low: rc/Low)\n    _ = low.turn()", "UnprovenConstraint_Kd: low.turn()")]
+    [InlineData("    public func mine(self: objref/Self)\n        _ = base.peek()", "UnprovenConstraint_Kd: base.peek()")]
+    [InlineData("    public func mine(self: objref/Self)\n        _ = self.turn()", "UnprovenConstraint_Kd: self.turn()")]
+    [InlineData("    public func mine(self: objref/Self)\n        if self as root: objref/Root => _ = root.peek()", "UnprovenConstraint_Kd: self as root: objref/Root")]
+    [InlineData("    public func mine(self: objref/Self)\n        if self as same: objref/Low => _ = same.peek()", "UnprovenConstraint_Kd: same.peek()")]
+    [InlineData("    override func turn(self: objref/Self) -> Option<ref{static}/i32> => if self as root: objref/Root => root.peek() else => .None")]
+    [InlineData("    public func same(self: objref/Self) -> objref{self}/Low => self\n    override func turn(self: objref/Self) -> Option<ref{static}/i32> => self.same().peek()", "UnprovenConstraint_Kd: self.same().peek()")]
+    public void NoOtherViewIsGivenWithoutAnErasure(string declarations, params string[] records)
+        => Assert.Equal(records, Records("open struct Root\n    public init() => ()\n    public func peek(self: objref/Self) -> Option<ref{static}/i32> => if self as low: objref/Low => .Some(low.kept) else => .None\n    public virtual func turn(self: objref/Self) -> Option<ref{static}/i32> => .None\nstruct Low {origin o} : Root\n    public let kept: ref{o}/i32\n    public init(kept: ref{o}/i32) : base() => self.kept = kept\n" + declarations));
+
     // SPEC 14.10.2, 14.10.3: `P@move` transfers P where its term holds, so P is whole where the term fails, and may be Moved wherever it has held:
     // behind the construct, in an `else` that a later term reaches, at the next test of a `while`. Each invalid row stands behind its valid twin.
     [Theory]
@@ -273,6 +288,8 @@ public sealed class NamedConditionTest
     [InlineData("func f(p: objref/Animal) -> i32\n    let n: i32 = if p as dog: objref/Dog and dog.age > 1 => \"two\" else => 1\n    return n", "TypeMismatch_Kd: if p as dog: objref/Dog and dog.age > 1 => \"two\" else => 1")]
     [InlineData("func f(given: obj/Animal) -> i32\n    var pet = given@move\n    let n: i32 = while pet as dog: objuniq/Dog => dog.age += 1\n    return n", "TypeMismatch_Kd: while pet as dog: objuniq/Dog => dog.age += 1")]
     [InlineData("func f(p: objref/Animal) -> i32\n    require p as dog: objref/Dog else => ()\n    return dog.age", "RequireFallthrough_Kd: ()")]
+    [InlineData("contract Same\n    func same(self: ref/Self, other: ref/Self) -> bool\nstruct Bad : Animal\n    Self is Same\nfunc f(p: objref/Bad) -> bool => if p as bad: objref/Bad => true else => false", "MissingContractImplementation_Kd: Self is Same")]
+    [InlineData("contract Same\n    func same(self: ref/Self, other: ref/Self) -> bool\nstruct Bad : Animal\n    Self is Same\nfunc f(p: objref/Animal) -> bool => if p as bad: objref/Bad => true else => false", "MissingContractImplementation_Kd: Self is Same")]
     public void AFailureBesideATermIsOneRecord(string declarations, params string[] records)
         => Assert.Equal(records, Records(Jobs + Pets + declarations));
 

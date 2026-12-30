@@ -684,7 +684,8 @@ public sealed partial class Binding
     // where a judgment needs its answer). The one binding left with Owned access, a whole-Subject binding of a Subject borrowed in place
     // or of a reference-typed temporary, has a reference layer's Type, whose Copy its Semantics decides (SPEC 3.5.2): Copied for `ref/`,
     // `objref/` and raw, Moved (the Reborrow) for `uniq/` and `objuniq/`; its plan's Subject Type passed ReadSubjectTypeVerdict's
-    // recheck, so any other verdict there is a broken contract (F's C8 ruling 27, amending R4-M179). Its plan stays buildable and its
+    // recheck, so any other verdict there is a broken contract (F's C8 ruling 27, amending R4-M179). A part left with Owned access is the
+    // name of a checked cast over a stored `objref`, Copied by its Semantics whatever its View (SPEC 13.6.1). Its plan stays buildable and its
     // coverage stays the Patterns' (Invalid means a located Pattern or guard failure, or a Subject Type refuted or unproven at its
     // formation site; SPEC 14.8.4, 23.1.2).
     private void AcquireBinding(PatternPlan plan, int index)
@@ -692,6 +693,7 @@ public sealed partial class Binding
         var position = plan.PositionStorage[index];
         var acquisition = position.AccessMode != PatternAccessMode.Owned ? PatternAcquisition.Borrow
             : position.OwnedPart ? PatternAcquisition.Move
+            : position.Parent >= 0 ? PatternAcquisition.Copy
             : this.ProveCopy(position.MatchedType!, position.Source) switch
             {
                 ConstraintProof.Proven => PatternAcquisition.Copy,
