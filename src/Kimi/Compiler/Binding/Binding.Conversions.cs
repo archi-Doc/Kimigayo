@@ -348,7 +348,6 @@ public sealed partial class Binding
     {
         var syntax = ConversionTargetSyntax(conversion);
         var targetOperation = TargetOperation(syntax);
-        HirTables.WriteHolderWrite(conversion, false); // SPEC 5.7: each binding writes the fact, false until its judgment (JudgeHolderBorrow).
         if (targetOperation == Constants.FollowOperation)
         {
             // SPEC 13.5.5: E@follow selects the referent Place of a ref/uniq value, or the complete payload of a
@@ -439,12 +438,6 @@ public sealed partial class Binding
                 var borrowed = this.types.Reference(pattern.Semantics, pattern.Components[0], pattern.Origin ?? this.BorrowOrigin(conversion.Left, actual, pattern.Semantics));
                 return HoldsTargetOmission(borrowed, conversion) && this.OmissionDecides(actual, borrowed, conversion)
                     ? this.RecordLocated(conversion, conversion.Right.Span) : this.BindCaseAdaptation(conversion, scope, actual, borrowed);
-            }
-
-            // SPEC 5.7: a typed exclusive borrow is final here, before each branch below (a case adaptation's at its case row).
-            if (IsExclusive(pattern.Semantics))
-            {
-                JudgeHolderBorrow(conversion);
             }
 
             if (pattern.Semantics == SemanticsKind.ObjUniq && actual.HandleMode is { ExclusivePayload: false })
@@ -547,11 +540,6 @@ public sealed partial class Binding
             if (operandType is null)
             {
                 return this.CompleteUntyped(conversion, conversion.Left);
-            }
-
-            if (IsExclusive(semantics))
-            {
-                JudgeHolderBorrow(conversion); // SPEC 5.7: final here, before each branch below.
             }
 
             // SPEC 14.9.3: an object creation of a Never operand and a borrow of a Never value only pass it on (IsNeverValue).

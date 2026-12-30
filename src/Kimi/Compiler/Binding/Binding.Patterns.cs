@@ -355,12 +355,6 @@ public sealed partial class Binding
                     this.Record(binding, BindingRequirement.InvalidAssignment, []);
                 }
 
-                // SPEC 5.7 Writing a Field: an exclusive binding of a payload element that is an owning raw layer borrows its Place, final here.
-                var borrowsLayer = reach.Access == PatternAccessMode.Exclusive && parent >= 0 &&
-                    plan.PositionStorage[parent].Source is SyntaxFormKoto { Akind: KotoKind.CasePattern } owner && HirTables.Symbol(owner) is { EnumCase: { } holder } &&
-                    WrittenType(holder.Payload[element]) is { } declared && IsOwningLayer(declared);
-                HirTables.WriteHolderWrite(binding, borrowsLayer);
-
                 HirTables.WriteSymbol(binding.Operands[0], symbol);
                 Complete(binding.Operands[0], matched);
                 position = position with { Kind = BoundPatternKind.Binding, BodySymbol = symbol, WholePosition = true };

@@ -374,6 +374,9 @@ public class RawStorageTest
     [InlineData("()", "let c = Cell.Two(fresh, nope)", "UnresolvedBinding_Kd: nope")]
     [InlineData("()", "let c = Cell.Two(nope, 1)", "UnresolvedBinding_Kd: nope")]
     [InlineData("()", "let c = Cell.Some(nope)", "UnresolvedBinding_Kd: nope")]
+    // The same where the source has its Type and fails: a result with a failed arm, and a call whose Constraint is decided with its Origins.
+    [InlineData("()", "b.data = if true => fresh else => nope", "UnresolvedBinding_Kd: nope")]
+    [InlineData("()\nfunc owned<T>(p: T) -> raw/u8\n    T is Owned\n    return null\nfunc put(h: uniq/Block, p: ref/u8)\n    h@follow.data = owned(p)\n    let c = Cell.Some(owned(p))", "()", "UnprovenConstraint_Kd: owned(p) | UnprovenConstraint_Kd: owned(p)")]
     public void AnOwningLayerIsWrittenAndLentExclusivelyInAnUnsafeContextAlone(string construction, string use, string records)
         => Assert.Equal(records.Split(" | "), RawPointerSyntaxTest.Records(Block.Replace("{0}", construction, StringComparison.Ordinal).Replace("{1}", use, StringComparison.Ordinal)));
 

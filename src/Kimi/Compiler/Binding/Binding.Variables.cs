@@ -79,11 +79,6 @@ public sealed partial class Binding
 
     private BoundType? BindVariableCore(VariableKoto variable, BindingScope scope)
     {
-        if (variable is PropertyKoto)
-        {
-            HirTables.WriteHolderWrite(variable, false); // SPEC 5.7: each binding writes the fact, false until its judgment (JudgeHolderWrite).
-        }
-
         var symbol = this.symbols[variable];
         if (variable.InitializerKoto is NoInitKoto directive && !this.CheckNoInitDeclaration(directive, variable))
         {
@@ -141,9 +136,8 @@ public sealed partial class Binding
         // (ResolveInitializerOrigins), then its Type's (InferLocalOrigins, LocalBorrowType; SPEC 15.3.6).
         var slot = -1 - FixedRegions(this.originDeclarations.GetValueOrDefault(variable));
         // SPEC 5.7 Writing a Field (h31; DECISIONS R7-M195): a Field's initializer writes its owning raw layer, so it binds and fits at
-        // its `raw/T` (ReadHolder) and its write is judged on the declaration (JudgeHolderWrite); the Field's Type stays.
-        var holder = symbol.Property is not null && declared is not null && IsOwningLayer(declared) ? declared : null;
-        var fitted = holder is null ? null : this.ReadHolder(holder);
+        // its `raw/T` (ReadHolder); the Field's Type stays.
+        var fitted = symbol.Property is null || declared is null ? null : this.ReadHolder(declared);
         var saved = this.EnterBody(symbol.Property is null ? this.formingBody : InitializerBody(symbol));
         BoundType? inferred;
         try
@@ -177,11 +171,6 @@ public sealed partial class Binding
             {
                 var value = variable.InitializerKoto ?? variable;
                 this.FailMismatch(symbol.Property is null ? variable : value, value, inferred, target, failure);
-            }
-
-            if (holder is not null && variable.InitializerKoto is { } written)
-            {
-                this.JudgeHolderWrite(holder, written, variable);
             }
 
             // The declaration block, in the local's declaring body (SPEC 15.4.4): an annotation's rows are formed at its declaration, over

@@ -508,7 +508,7 @@ public sealed partial class Binding
             {
                 var source = PartAt(call!, i);
                 var met = this.waitingParts.Count;
-                var fit = this.FitArgumentPart(source, this.PayloadTypeAt(enumeration.Payload[i], formed, scope, out _), scope, source.Location, out _);
+                var fit = this.FitArgumentPart(source, this.PayloadTypeAt(enumeration.Payload[i], formed, scope), scope, source.Location, out _);
                 var index = PayloadSlot(formed, enumeration, i);
                 this.WaitingWithin(met, index);
 
@@ -531,11 +531,6 @@ public sealed partial class Binding
 
     private BoundType? BindEnumConstruction(Koto use, Koto reference, in ConstructionTarget target, InvocationKoto? call, BindingScope scope, BoundType? expected)
     {
-        if (call is not null)
-        {
-            HirTables.WriteHolderWrite(call, false); // SPEC 5.7: each binding writes the fact, false until its judgment (CompletePayloads).
-        }
-
         var symbol = target.Case;
         var enumeration = symbol.EnumCase!;
         if (reference is MemberAccessKoto && expected is not null && this.dependentChecks.TryGetValue((SourceRef.Written(use), expected), out var queried) &&
@@ -979,11 +974,10 @@ public sealed partial class Binding
         BoundType?[] adapted,
         SlotSet settled)
     {
-        var writes = false;
         for (var i = 0; i < payload.Length; i++)
         {
             var source = PartAt((InvocationKoto)use, i).Node!;
-            var type = this.PayloadTypeAt(payload[i], result, scope, out var stored);
+            var type = this.PayloadTypeAt(payload[i], result, scope);
             // SPEC 10.5.1: a payload checked against the expected Type that a probe prepared (a nested call or Case awaiting its call) is
             // checked at its payload Type, settled or not; any other settled payload is bound at it below (its independent binding with
             // no expected Type would publish other Origins: Kimi's `.Ok(WriteWindow.init(..))`, AF-3b phase 2).
@@ -1005,15 +999,6 @@ public sealed partial class Binding
 
             this.acquisitionFailure = null;
             var completed = fit == CandidateApplicability.Error ? null : this.PropagateBound(source, type) ?? this.BindNode(source, scope, type);
-
-            // SPEC 5.7 Writing a Field, 23.1.2 (DECISIONS R7-M195): the construction writes each payload's layers, so one putting a pointer
-            // in a layer makes it need an unsafe context (JudgeHolderWrite at the construction, its first such payload deciding; a payload
-            // that is no layer writes none, a failed part being no evidence: WritesHolder).
-            if (!writes)
-            {
-                writes = this.JudgeHolderWrite(stored, source, use);
-            }
-
             if (completed is null || this.PartFailed(source) ||
                 (type.Kind == BoundTypeKind.Function && completed is { Kind: BoundTypeKind.Closure or BoundTypeKind.FunctionItem } &&
                 !this.ErasePart(source, completed, type)))
@@ -1076,13 +1061,8 @@ public sealed partial class Binding
         return true;
     }
 
-    // SPEC 6.5.2, 5.7: a payload's Type in the constructed Type `result`: its stored Type there (`stored`), with a Case holding
-    // `raw{own}` constructed through no dereference.
-    private BoundType PayloadTypeAt(Koto payload, BoundType result, BindingScope scope, out BoundType stored)
-    {
-        stored = this.PartTypeIn(payload, result, scope)!;
-        return this.ReadHolder(stored);
-    }
+    // SPEC 6.5.2, 5.7: a payload's Type in the constructed Type `result`: its stored Type there, a `raw{own}` layer read as `raw/T`.
+    private BoundType PayloadTypeAt(Koto payload, BoundType result, BindingScope scope) => this.ReadHolder(this.PartTypeIn(payload, result, scope)!);
 
     private void CompleteEnumAcquisitions()
     {
