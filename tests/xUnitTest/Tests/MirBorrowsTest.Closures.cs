@@ -1360,6 +1360,21 @@ public sealed partial class MirBorrowsTest
                 use.Replace("@L", "func [] (t: ref{a}/string, u: ref{a}/string) => Console.writeLine(t)", StringComparison.Ordinal) +
                 "|    names@follow = [\"second\"]|    slots@follow[0].show()|    match held@follow|        .Some(let shown) => Console.writeLine(shown)|        .None => ()|public func main() => ()|").Replace('|', '\n'))));
 
+    // SPEC 15.6.5, 15.6.4 (PLAN G3545, DECISIONS R7-M815): what a Closure stores from one capture into another belongs to each of its Types, so to a `var` local's that is moved into a requirement with a Type parameter of
+    // its own, whose body no one sees: the source may change while the other capture's referent is not read again, and not before it is.
+    [Theory]
+    [InlineData("contract Sink<T>|    func put(self: uniq/Self, v: T)|struct Kept<T>|    T is Copy|    Self is Sink<T>|    public var v: T|    public init(v: T) => self.v = v|    public func put(self: uniq/Self, v: T) => self.v = v|", "m: uniq{origin a}/Array<i32>, k: ref{origin b}/i32", "a outlives b|    let e: ref{a}/Array<i32> = m@follow@ref|    var s: Kept<ref{b}/i32> = Kept<ref{b}/i32>.init(k)", "e, s@uniq", "s.put(e@follow[0]@ref)", "s.v@follow")]
+    [InlineData("", "m: uniq{origin b}/Array<i32>, k: ref{b}/i32", "let e: ref{b}/Array<i32> = m@follow@ref|    var s: ref{b}/i32 = k", "e, s@uniq", "s@follow = e@follow[0]@ref", "s@follow")]
+    [InlineData("", "h: (ref{b}/Array<i32>, uniq/ref{b}/i32) -> (), m: uniq{origin b}/Array<i32>, k: ref{b}/i32", "let e: ref{b}/Array<i32> = m@follow@ref|    var s: ref{b}/i32 = k", "e, s@uniq, h@ref", "h(e, s)", "s@follow")]
+    public void WhatAClosureOfAVarStoresOutlastsARequirementThatRunsIt(string declarations, string inputs, string locals, string captures, string store, string read)
+    {
+        string Of(string early, string late)
+            => Records(("func see(n: i32) => ()|contract Runs|    func go<F>(self: ref/Self, f: F)|        F is Callable<uniq, () -> ()>|" + declarations + $"func mid<X>(x: X, {inputs})|    X is Runs|    {locals}|    do|        var f = func [{captures}] () => {store}|" +
+                $"        x.go(f@move)|{early}    m@follow = [91, 91]|{late}public func main() => ()|").Replace('|', '\n'));
+        Assert.Equal(string.Empty, Of($"    see({read})|", string.Empty));
+        Assert.Equal("ComparisonLoanConflict_Kd m@follow = [91, 91]", Of(string.Empty, $"    see({read})|"));
+    }
+
     // The same for a clause around, of a function and of a Type whose member the body stands in, and for the well-formedness of an input's Type around. `@R` is what the body does: with the first text it
     // relates nothing, with the second it does what the declarations around let it do.
     [Theory]
