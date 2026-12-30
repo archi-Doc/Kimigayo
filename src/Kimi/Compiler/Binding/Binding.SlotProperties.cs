@@ -13,8 +13,8 @@ public sealed partial class Binding
     // What a layer that is written through, or a part that may hold one, puts below it.
     private const PositionLayers WrittenThrough = PositionLayers.Exclusive | PositionLayers.Written;
 
-    // What a raw layer that owns nothing puts at what stands behind it, whatever stands above the layer.
-    private const PositionLayers BehindRaw = PositionLayers.Named | PositionLayers.Written;
+    // What a raw layer puts below it: written through where no shared layer comes first, and only there (SPEC 15.6.2), so without Exclusive.
+    private const PositionLayers BelowRaw = PositionLayers.Written | PositionLayers.BelowExclusive;
 
     private readonly List<SlotPropertyWork> activeSlotWorks = new();
     private readonly Queue<SlotPropertyWork> slotWorkQueue = new();
@@ -22,7 +22,7 @@ public sealed partial class Binding
     private readonly List<FunctionKoto> slotOriginals = new(); // VisitSlotTypes' virtual and override members of one struct (AddSlotMembers).
     private uint slotWorkPass;
     private uint slotWorkConsumer;
-    private bool slotsSolved; // Whether every fact of the slots but Gives is final (SolveSlotProperties' last phase).
+    private int slotPhase; // SolveSlotProperties' phase: from 1 on, every way to a slot is known; in 3 every fact but Gives is final.
     private ulong positionsVersion = 1; // Of the slots' facts, which PositionsOf forms its rows on; 0 is a row's that is not formed.
     private int slotVisits;
 
@@ -82,15 +82,6 @@ public sealed partial class Binding
     // The argument at an occurrence of the pair whose own layer states the row (OriginRelation.Layer); null for any other row.
     private static BoundType? LayerArgument(in OriginRelation row, in CallSubstitution occurrence)
         => row.Layer is { } pair && occurrence.Slot(pair, out var column) is var slot && (uint)slot < (uint)column.Length ? column[slot] : null;
-
-    // SPEC 15.3.5, 15.6 (Phantom Origins; a slot no Field shows to be stored): an Origin slot once every way to it is known: a Phantom one, one
-    // that nothing reaches included, is invariant and stands where the value stands, any other where no way shows it (Unshown). Whether it changed.
-    private static bool CloseOrigin(OriginParameter origin)
-    {
-        var (variance, layers) = (origin.Variance, origin.Layers);
-        (origin.Variance, origin.Layers) = origin.Phantom ? (OriginVariance.Invariant, layers | WrittenThrough | PositionLayers.Inline) : (variance, Unshown(layers));
-        return origin.Variance != variance || origin.Layers != layers;
-    }
 
     // Whether an argument of a pair slot takes a borrow in some Semantics case it selects (SPEC 8.15.2): a pair layer in its binder's
     // admitted set, a family in a case Type, a concrete Type by its own Semantics; a Type parameter or projection, which never passes
@@ -200,34 +191,28 @@ public sealed partial class Binding
         // through all consumers using the same queue (phase 1): a Type slot no position uses, and a Type's reached Origin slot Phantom in
         // every admitted case (SPEC 15.3.5; DECISIONS BU-44) unless a stored Function Type's signature reaches it (InStoredSignature). An
         // Origin slot no position has reached stays Unused through phase 1: a position behind a Type slot phase 1 closes (SPEC 15.3.5's
-        // Tagged family) reaches it there at sign 0, so as invariant, as closing it first would; phase 2 closes the rest.
+        // Tagged family) reaches it there at sign 0, so as invariant, as closing it first would; phase 2 closes the rest. Where a slot stands
+        // (SPEC 15.6) is closed here for each: every way to it is known (Unshown).
         for (var phase = 0; phase < 4; phase++)
         {
-            this.slotsSolved = phase == 3;
+            this.slotPhase = phase;
             if (phase == 1)
             {
                 foreach (var item in this.activeSlotWorks)
                 {
                     for (var i = 0; i < item.Schema.Origins.Count; i++)
                     {
-                        if (item.Schema.Origins[i] is { Variance: not OriginVariance.Unused } origin)
-                        {
-                            CloseOrigin(origin);
-                        }
+                        var origin = item.Schema.Origins[i];
+                        origin.Layers = Unshown(origin.Layers, origin.Phantom);
+                        origin.Variance = origin.Phantom && origin.Variance != OriginVariance.Unused ? OriginVariance.Invariant : origin.Variance;
                     }
 
                     for (var i = 0; i < item.Schema.GenericSlots.Count; i++)
                     {
                         // An Unstored slot is met at sign 0 only (StoragePosition.Unstored), so this closes exactly the Unused ones.
                         var slot = item.Schema.GenericSlots[i];
-                        if (slot.Phantom)
-                        {
-                            (slot.OriginVariance, slot.Layers) = (OriginVariance.Invariant, slot.Layers | WrittenThrough | PositionLayers.Inline);
-                        }
-                        else
-                        {
-                            slot.Layers = Unshown(slot.Layers);
-                        }
+                        slot.Layers = Unshown(slot.Layers, slot.Phantom);
+                        slot.OriginVariance = slot.Phantom ? OriginVariance.Invariant : slot.OriginVariance;
                     }
 
                     item.Queued = true;
@@ -247,11 +232,15 @@ public sealed partial class Binding
                     for (var i = 0; i < item.Schema.Origins.Count; i++)
                     {
                         var origin = item.Schema.Origins[i];
-                        var unreached = origin.Variance == OriginVariance.Unused;
-                        closed |= CloseOrigin(origin);
-                        if (unreached)
+                        if (origin.Variance == OriginVariance.Unused)
                         {
                             _ = origin.AbsorbOccurrence(new SlotCases(true, default));
+                        }
+
+                        if (origin.Phantom && origin.Variance != OriginVariance.Invariant)
+                        {
+                            origin.Variance = OriginVariance.Invariant;
+                            closed = true;
                         }
                     }
 

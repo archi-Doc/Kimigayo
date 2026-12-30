@@ -390,7 +390,7 @@ Each concrete Closure has one minimum **Call Receiver Requirement**, from all re
 
 A Move on any possible path requires Consuming. Where a conditional acquisition plan ([§8.14](08-generics-constraints-and-contracts.md#814-generic-access-effects)) gives admitted cases different effects, each case has its own requirement, and every use is checked in every case ([§8.15](08-generics-constraints-and-contracts.md#815-generic-body-checking)); for example, a bare acquisition of a captured value whose Type is a pair layer makes the call Exclusive exactly in the cases where it Reborrows.
 
-The requirement comes from the operations, never from the receiver they would run under: deciding it, a path from an environment binding has no receiver layer. Exclusive access includes an exclusive Borrow or Reborrow, a `uniq/Self` receiver and a `match` or `for` Subject in Exclusive mode, which a Subject reached from an environment binding takes from that binding's own layers ([§15.1.6](15-ownership-and-lifetime-analysis.md#1516-match-and-for-subjects)), also when the arms or the loop body only read and whatever the iteration entry does. What the environment reaches ends at a raw layer: an access through a raw pointer, by the body or by a call's operation contract ([§5.2](05-raw-pointers-and-unsafe-memory.md#52-raw-places)), is no use of the environment. Whether it is defined is decided by [§5.2.1](05-raw-pointers-and-unsafe-memory.md#521-access-conditions) alone, where the environment of a Shared call lies past `ref/Self` (condition 3).
+The requirement comes from the operations, never from the receiver they would run under: deciding it, a path from an environment binding has no receiver layer. Exclusive access includes an exclusive Borrow or Reborrow, a `uniq/Self` receiver and a `match` or `for` Subject in Exclusive mode, which a Subject reached from an environment binding takes from that binding's own layers ([§15.1.6](15-ownership-and-lifetime-analysis.md#1516-match-and-for-subjects)), also when the arms or the loop body only read and whatever the iteration entry does. What the environment reaches ends at a raw layer: an access through a raw pointer, by the body or by a call's operation contract ([§5.2](05-raw-pointers-and-unsafe-memory.md#52-raw-places)), is no use of the environment. Whether it is defined is decided by [§5.2.1](05-raw-pointers-and-unsafe-memory.md#521-access-conditions) alone: in a Shared call the environment lies past `ref/Self`, so the address of a binding taken there is read-only (condition 3), while a pointer read from a binding keeps its authority.
 
 A direct call acquires the receiver like a method receiver ([§7.3.3](#733-method-calls)). An owned Closure Place is borrowed shared for a Shared call and exclusively for an Exclusive call when its lending point is exclusively writable ([§15.1.5](15-ownership-and-lifetime-analysis.md#1515-access-operations-and-acquisition)); `uniq/F` and `ref/F` values are Reborrowed, and `ref/F` cannot supply an Exclusive call. A Consuming call Copies a Copy Closure and otherwise needs `c@move()`.
 
@@ -426,8 +426,8 @@ let total = func [all] () -> i32
     for v in all => sum += v         // Exclusive: an Exclusive-mode Subject, although the body only reads.
     return sum
 let first = peek()
-poke()                              // Undefined behavior: p, read past ref/Self, has no write authority (§5.2.1 condition 3).
-fill()                              // Undefined behavior: as for poke().
+poke()                              // Valid: cell is writable, and p keeps that authority in a Shared call (§5.2.1 condition 3); no Loan of cell is live.
+fill()                              // Valid: fresh points to Raw.allocate storage, which is writable and holds no value yet.
 // let sum = total()                // Error: an Exclusive call of a let Closure.
 ```
 
