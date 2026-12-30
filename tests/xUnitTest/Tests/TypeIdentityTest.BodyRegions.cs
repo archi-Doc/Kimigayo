@@ -248,6 +248,22 @@ public partial class TypeIdentityTest
         ScalarEmissionTest.EmitFixture("TypeIdentityFormed" + name, program, "pear\nstrawberry\n");
     }
 
+    // One iterator over two lists, made and handed on by generic functions. The contract of `count` holds positions of the call beside the lending of `next`: fail-before in a Debug build, where the two atoms
+    // had no order (Binding.CompareOrigins).
+    [Fact]
+    public void TheWordsOfTwoListsAreCounted()
+    {
+        const string Clauses = "    A is Iterator\n    B is Iterator\n    A.(Iterator).Item is B.(Iterator).Item\n";
+        const string Program = $"struct Chain<A, B>\n{Clauses}    Self is Iterator\n    associate Iterator.Item is A.(Iterator).Item\n    var first: A\n    var second: B\n" +
+            "    public init(first: A, second: B)\n        self.first = first@move\n        self.second = second@move\n    public func next(self: uniq/Self) -> Option<A.(Iterator).Item>\n" +
+            "        match self.first.next()\n            .Some(let item) => return .Some(item@move)\n            .None => return self.second.next()\n" +
+            $"func chain<A, B>(first: A, second: B) -> Chain<A, B>\n{Clauses}    return Chain.init(first@move, second@move)\n" +
+            "func count<I>(items: uniq/I) -> i32\n    I is Iterator\n    var n: i32 = 0\n    loop\n        match items.next()\n            .Some(_) => n += 1\n            .None => return n\n" +
+            "public func main()\n    let fruit: Array<string> = [\"pear\", \"fig\"]\n    let trees: Array<string> = [\"oak\"]\n    var left = fruit.iterate()\n    var right = trees.iterate()\n" +
+            "    var all = chain(left@move, right@move)\n    Console.writeLine(\"\\(count(all@uniq))\")\n";
+        ScalarEmissionTest.EmitFixture("TypeIdentityFormedChain", Program, "3\n");
+    }
+
     private const string Boxes = "contract Hold<E>\n    func put(self: uniq/Self, e: E)\nstruct Box {origin c}\n    Self is Hold<ref{c}/i32>\n    public var v: ref{c}/i32\n    public init(v: ref{c}/i32) => self.v = v\n    public func put(self: uniq/Self, e: ref{c}/i32) => self.v = e\nfunc store<B, E>(b: uniq/B, e: E)\n    B is Hold<E>\n    b.put(e@move)\ncontract Sink<E>\n    func take(self: uniq/Self, e: E) -> ()\nstruct Last {origin a, origin o}\n    a outlives o\n    Self is Sink<ref{a}/i32>\n    let s: uniq{o}/ref{a}/i32\n    public init(s: uniq{o}/ref{a}/i32) => self.s = s\n    public func take(self: uniq/Self, e: ref{a}/i32) -> () => self.s@follow = e\nfunc each<F>(x: ref{origin p}/i32, cb: uniq/F) -> ()\n    F is Sink<ref{p}/i32>\n    cb.take(x)\nfunc latest<T, U>(old: T, new: U) -> U\n    T is U\n    return old@move\nstruct Cell<T>\n    public var v: T\n    public init(v: T) => self.v = v@move\n    public func put<U>(self: uniq/Self, u: U)\n        U is T\n        self.v = u@move\ncontract Same<E>\n    func same(self: ref/Self, e: E) -> bool\nstruct Key {origin c}\n    Self is Same<ref{c}/i32>\n    public let v: ref{c}/i32\n    public init(v: ref{c}/i32) => self.v = v\n    public func same(self: ref/Self, e: ref{c}/i32) -> bool => self.v@follow == e@follow\nfunc ask<B, E>(b: ref/B, e: E) -> bool\n    B is Same<E>\n    return b.same(e@move)\n";
 
     private const string Opts = "group Fixed\n    public let ten: i32 = 10\ncontract Has\n    associate Item\nstruct Opt {origin d}\n    Self is Has\n    associate Item is Option<ref{d}/i32>\n    public init() => ()\nfunc put<J>(h: ref/J, cell: uniq/J.(Has).Item, y: Option<ref{origin b}/i32>) -> ()\n    J is Has\n    J.(Has).Item is Option<ref{b}/i32>\n    cell@follow = y\nfunc st<T>(v: T) -> Option<ref{static}/i32>\n    T is Option<ref{static}/i32>\n    return v@move\ncontract Conv<X>\n    func conv(self: ref/Self, x: X) -> Option<ref{static}/i32>\nstruct Cs\n    Self is Conv<Option<ref{static}/i32>>\n    public init() => ()\n    public func conv(self: ref/Self, x: Option<ref{static}/i32>) -> Option<ref{static}/i32> => x\nfunc sc<K, T>(k: K, v: T) -> Option<ref{static}/i32>\n    K is Conv<T>\n    return k.conv(v@move)\nfunc pair<T, U>(v: T, w: U) -> i32\n    T is Option<ref{static}/i32>\n    T is U\n    return 1\nfunc fill(c: uniq/Option<ref{origin a}/i32>, x: ref{a}/i32) -> () => c@follow = .Some(x)\nstruct S\n    public var x: i32\n    public init() => self.x = 7\n";
