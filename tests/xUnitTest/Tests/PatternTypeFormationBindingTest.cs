@@ -50,6 +50,24 @@ public class PatternTypeFormationBindingTest
     public void APayloadIsMatchedInTheFormItsPremiseGives(string form, string item, string arm, string rest, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, Payload + "func use<T>(x: En<T>, o: ref{origin q}/i32) -> i32\n    T is HasItem\n    T.(HasItem).Item is " + item + "\n    match x\n        " + arm + "\n        " + rest + " => return 0\npublic func main() => ()\n", records);
 
+    // SPEC 6.5.2 item 3, 8.2.3, 15.3.4 (PLAN G4068): a written Type argument of a Case Pattern's qualifier equals the matched Type's where the two are
+    // one Type at the match: two spellings of a Function Type, each with per-call Origins of its own, or two names that a premise makes one.
+    // Fail-before: InvalidPattern_Kd at the first four rows too.
+    [Theory]
+    [InlineData("(ref/i32) -> ()", "(ref/i32) -> ()", true)]
+    [InlineData("(ref/T, ref/T) -> bool", "(ref/U, ref/U) -> bool", true)]
+    [InlineData("(string, [2 of (ref/i32) -> ref/i32])", "(string, [2 of (ref/i32) -> ref/i32])", true)]
+    [InlineData("T", "U", true)]
+    [InlineData("(ref/i32) -> ()", "(ref/i64) -> ()", false)]
+    [InlineData("(ref/i32) -> ()", "(ref{static}/i32) -> ()", false)]
+    [InlineData("(ref/i32) -> ref/i32", "(ref/i32) -> ref{static}/i32", false)]
+    [InlineData("T", "V", false)]
+    public void AWrittenCaseArgumentIsTheMatchedOne(string matched, string written, bool same)
+        => CompilationTestHelper.AssertRecordsAtLines(
+            matched + " / " + written,
+            "func f<T, U, V>(o: Option<" + matched + ">)\n    T is U\n    match o\n        Option<" + written + ">.Some(_) => ()\n        .None => ()\npublic func main() => ()\n",
+            same ? string.Empty : "InvalidPattern_Kd: Option<" + written + ">.Some(_) => ()");
+
     // A payload's form, run.
     [Fact]
     public void APayloadsFormIsMatchedAtRunTime()

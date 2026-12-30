@@ -455,7 +455,6 @@ public class ArchitectureRulesTest
         "Binding.Patterns.cs:BindPattern=1 kind",
         "Binding.Patterns.cs:BorrowsInPlace=1 kind",
         "Binding.Patterns.cs:CalculateMatchCoverage=1 kind",
-        "Binding.Patterns.cs:ResolvePatternCase=1 declared",
         "Binding.Patterns.cs:TryPatternLiteral=3 kind",
         "Binding.PlaceAuthority.cs:BorrowableTemporary=1 kind",
         "Binding.Places.cs:SameBinding=1 sufficient",
