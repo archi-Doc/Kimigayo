@@ -2209,7 +2209,7 @@ public func main() => ()
 - **Right by SPEC:** invalid (8.2.3, Premise errors): by the law the part of q gives for (o, p) what the part of o gives for (p, o), and that is what the part of q gives for (p, o): two orders of one result are one, and no equivalent says so.
 - **Today:** accepted since Q-1775; `UnprovenConstraint_Kd` before it. The plainer spellings stay refused (`both-alone-i`, `fn-both-i`, `own-mirror-alone-i`).
 - **Cause:** the two orders stand at different parts only, and `Covered` is not asked across parts. The old record came from the capture that Q-1775 ends: it took the part of o for a pattern.
-- **Why it is not fixed:** nobody can say what a part gives that asks the same part again. No struct can conform to such a Contract on any compiler (`box-tu-first-i`, `box-tu-plain-i`), so no program that uses it runs. A function over it (`self-winds-{0,1}-i`, `tower-tu-{0,1}-v`, `tower-by-i`, beside it) is accepted since Q-1666's switch (W-746), without a record: no internal error, no harm.
+- **Why it is not fixed:** nobody can say what a part gives that asks the same part again. No struct can conform to such a Contract on any compiler (`box-tu-first-i`, `box-tu-plain-i`), so no program that uses it runs. What a function over it meets besides stands in PLAN G4071, point 4.
 
 ## UC115 A Function Type whose result names only the Origin that is the meet of two omitted ones
 - **Program:** `let g: Option<() -> M3{s: origin k}> = .None`, where `M3` makes `s` equal to `(a and b)` and both are omitted (`artifacts/units/m-conv/p/ob/d1/gone-rv/p6/n/m-ms-{0,i}-{tos,need}-v`).
@@ -2239,57 +2239,6 @@ public func main() => ()
 - **Today:** `Unsupported_Kd` at each call that is given the desk, since Q-1815 (accepted before). Four times over (16 places) it is accepted. The same answer has a struct whose own storage leads to more than 64 kept projections one below the other.
 - **Cause:** `Binding.GeneralForm` writes an Origin at every place, so a part that stands twice counts twice; past `TyCtxt.FlowBound` the Type counts as one that grows (`Binding.Grows`), and a contract with it is Limited.
 - **Why it is not fixed:** nobody can say in one line what such a Tuple is for. No harm: its invalid twin (`dagstat12-i`) is refused by the same record.
-
-## UC89 A scope whose Contracts lay up more than 131,072 premises, each naming the next one twice
-
-- **Program:** one step is a Contract whose two associated Types are both the next one, and the Contract that binds them; here the last step of 14, asked at two Types (`artifacts/units/m-conv/p/f-repairs/g3285r/sz/fan14`).
-
-  ```kimi
-  contract P14
-      associate L is P13
-      associate R is P13
-  contract T14<B>: P14
-      Self.(P14).L is T13<B>
-      Self.(P14).R is T13<B>
-  func f<X, T, U, Z, Z2>(slot: uniq/X.(K<T>).Y, w: ref/X, t: T, u: U, z: ref/Z, z2: ref/Z2, y: X.(K<U>).Y)
-      X is K<T>
-      X is K<U>
-      Z is T14<T>
-      Z2 is T14<U>
-      ()
-  ```
-  Of the same kind: `lim-bound40a-v`, `lim-bound40b-v` (40 levels, over 2^40 premises; both rows of `TypeDagScalingTest.ABoundIsReadOncePerAssociatedDeclaration`), `lim-cycle20-v` (`SharedConditionInCycle(20)`), all three below `artifacts/units/f-repairs/q1666n/s/rv/p/`, and `dp40x2fk-v` (2^40 premises; `artifacts/units/m-conv/p/f-repairs/percall/port/p/`).
-- **Right by SPEC:** valid; the limit is the implementation's (8.3.3, Limits; IMPL A.4).
-- **Today:** `AnalysisLimit_Kd` at the declaration since Q-1666's switch (W-746), accepted before. `fan14` holds two premises of 81,918 each, `Z is T14<T>` and `Z2 is T14<U>`, 163,836 in one scope; with 13 steps it passes.
-- **Cause:** the premises of a scope are one whole list, each counted once, and the limit on it is 131,072 (`PremiseLimit`; DECISIONS Q104, R7-M849).
-- **Why it is not fixed:** all five are the compiler's own tests, nobody would write them, and they are past the owner's limit (Q104). Way out: a level less, or one branch at the last Contract. No harm.
-
-## UC124 An identity and its negative, both two Contracts away, used and never asked
-
-- **Program:** (`artifacts/units/f-repairs/q1777/rv/p/id-ret-i`; `id-{arg,add,pass,copy,str}-i` beside it: an argument, `+`, a pass on, a copy; and `x + x`, `x - x` with `PrimitiveInteger` and its negative, `fl-iadd-i`, `pi-sub-i`)
-
-  ```kimi
-  contract H
-      associate Y
-  contract H0
-      associate X is H
-  contract A1: H
-      Self.(H).Y is i32
-  contract A2: H
-      Self.(H).Y is not i32
-  contract K1: H0
-      Self.(H0).X is A1
-  contract K2: H0
-      Self.(H0).X is A2
-  func f<T>(x: T.X.(A1).Y) -> i32
-      T is K1
-      T is K2
-      return x@move
-  ```
-- **Right by SPEC:** invalid (8.3.2): `T is K1` gives `T.X.(A1).Y is i32`, `T is K2` gives `is not i32`, and the return asks it.
-- **Today:** accepted. dev accepted the return, the argument and `-` already by the short spelling `T.X.Y` (`sh-{ret,arg,sub}-i`); Q-1777 (W-746) opens the long one. `need(x)` with `Z is i32` is refused.
-- **Cause:** a class of identical Types reads the positive rows alone and asks nobody (DECISIONS R7-M851). Q-1666's switch does not close it.
-- **Why it is not fixed:** any Type that gives both sides is refused at its own clause (`in-*-i`), so nothing can call such a function: unrealistic, no harm.
 
 ## UC118 A stored function that lends its own slot to a callback
 
