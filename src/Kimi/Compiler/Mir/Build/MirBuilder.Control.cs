@@ -173,7 +173,7 @@ internal sealed partial class MirBuilder
     private bool TargetBody(Koto body, bool input)
     {
         ref var target = ref CollectionsMarshal.AsSpan(this.targets)[^1];
-        (target.Body, target.Ending) = (body, target.Delivery(Completes(body)));
+        (target.Body, target.Ending) = (body, target.Delivery(body, Completes(body)));
         var valued = this.Result(target.Ending.Place, body, body, input);
         this.SetBody(null);
         return valued;
@@ -184,16 +184,15 @@ internal sealed partial class MirBuilder
 
     // SPEC 16.2, 14.9.1, 14.10.3 (DECISIONS R4-M176): a target body's end, after its value (a value end) or its end arrival, leaves the
     // scopes the target opened around it through the drop tree of where it goes on, as a transfer of the same kind does (Inline): an
-    // iteration's to its next iteration (Continue); one that completes, or that ends in a value, to its delivery (Target.Ending; the edge
-    // Joins); any other to the target's Check. A value of Type Never is none, whether the body is written as one or ends behind a
-    // transfer on a line of its own: such a body completes only a construct that is a Never form itself (DECISIONS Q123). Where it goes on
-    // to no block, it is cleaned up inline: a function's end that completes before a return built its return block (Reach) returns
-    // there, and any other is a non-value end its owner ends (Close; a function's, Body). The scopes stay open for the body's owner to
-    // remove (Pop).
+    // iteration's to its next iteration (Continue); one that completes, or a value end, to its delivery (Target.Ending; the edge Joins);
+    // an end arrival that does not complete to the target's Check, where the delivery of a value of Type Never goes too, so `=> return x`
+    // and a `return x` on a line of its own are one (DECISIONS Q123). Where it goes on to no block, it is cleaned up inline: a function's
+    // end that completes before a return built its return block (Reach) returns there, and any other is a non-value end its owner ends
+    // (Close; a function's, Body). The scopes stay open for the body's owner to remove (Pop).
     private void EndAt(Koto body, bool value)
     {
         var target = this.targets[^1];
-        var joins = target.Continue < 0 && (Completes(body) || (value && !IsNeverForm(body)));
+        var joins = target.Continue < 0 && (Completes(body) || value);
         var next = target.Continue;
         if (next < 0)
         {

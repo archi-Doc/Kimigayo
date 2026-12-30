@@ -190,7 +190,8 @@ internal sealed partial class MirBuilder
         ref var target = ref CollectionsMarshal.AsSpan(this.targets)[^1];
         if (destination == target.Ending.Place)
         {
-            target.Ending = target.Delivery(Completes(block.Items.Count > 0 ? block.Items[^1] : block));
+            Koto last = block.Items.Count > 0 ? block.Items[^1] : block;
+            target.Ending = target.Delivery(last, Completes(last));
             destination = target.Ending.Place;
         }
 

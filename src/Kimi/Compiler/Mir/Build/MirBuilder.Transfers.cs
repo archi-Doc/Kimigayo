@@ -93,7 +93,8 @@ internal sealed partial class MirBuilder
     // return); for the checks it goes on to the code after it, where those calls continue with their reservations and the comparisons
     // it abandons have ended their Inspection Loans (SPEC 14.10.3, 13.4: the pending left operand of each opened since its target
     // began). SPEC 14.10.3: an explicit source counts in unreachable code, so a value that does not complete leaves an assumed
-    // delivery, secured by none, which places the value as Set places it and goes on through the drop tree to the target's join (Join).
+    // delivery, secured by none, which places the value as Set places it and goes on through the drop tree where its source does
+    // (Target.Delivery).
     private void Deliver(Koto node, int index, MirOperand value, bool completes, Koto source)
     {
         var continues = HirTables.Op(node) == HirOp.Continue;
@@ -102,7 +103,6 @@ internal sealed partial class MirBuilder
         value = secures ? this.Secure(value, source) : value;
         var info = this.Info(node);
         ref var target = ref this.Reach(index);
-        target.Joined |= !continues;
         var inner = info with { StatementStart = false };
         if (secures && !target.Delivers && this.Departs(target.At.Depth))
         {
@@ -120,7 +120,18 @@ internal sealed partial class MirBuilder
             (target.Destination, target.Break) = (result, deliver);
         }
 
-        var (place, join) = target.Delivery(completes: !assumed);
+        var (place, join) = target.Delivery(source, completes);
+        target.Joined |= !continues && join >= 0;
+        if (join < 0)
+        {
+            // SPEC 14.10.3: a value of Type Never that completes no construct ends after its cleanup; a function's goes on to its return.
+            join = target.Join;
+            if (index > 0)
+            {
+                this.body.Terminate(join = this.body.AddBlock(), MirTerminator.Unreachable(inner));
+            }
+        }
+
         var mark = target.At.Mark;
         var entry = this.Exit(target.At.Depth, continues ? target.Continue : join);
         var runtime = this.Abandon(continues ? -1 : this.body.AddBlock(), mark, inner); // The runtime edge's first block, which places the result.
@@ -333,9 +344,18 @@ internal sealed partial class MirBuilder
         // not split it.
         internal (MirPlace Place, int Continuation) Ending { get; set; } = (Destination, Join);
 
-        // SPEC 16.2.2, 14.10.3 (DECISIONS R4-M175): a delivery's place and continuation: one that completes goes into the Destination,
-        // a result temp after a departing exit, and on at its Break; an assumed one goes into Into and on at the Join.
-        internal readonly (MirPlace Place, int Continuation) Delivery(bool completes) => completes ? (this.Destination, this.Break) : (this.Into, this.Join);
+        // SPEC 16.2.2, 14.10.3 (DECISIONS R4-M175, Q123): the place and continuation of a source, a body's value or a transfer's operand: one
+        // that completes goes into the Destination, a result temp after a departing exit, and on at its Break; an assumed one goes into Into
+        // and on at the Join, but one of Type Never completes only a construct of Type Never, so it goes on at the Check.
+        internal readonly (MirPlace Place, int Continuation) Delivery(Koto source, bool completes)
+        {
+            if (completes)
+            {
+                return (this.Destination, this.Break);
+            }
+
+            return (this.Into, IsNeverForm(source) ? this.Check : this.Join);
+        }
     }
 
     // The builder's position where a construct opened: the pending operands below its transfers (Mark), the open scopes around it (Depth),
