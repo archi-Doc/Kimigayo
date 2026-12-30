@@ -147,7 +147,7 @@ public sealed partial class Binding
 
     // SPEC 10.2, 3.4.3, 15.6.1: whether what an input reaches, `below`, is the expected reference's `referent`: one Type apart from Origins. The
     // one end relation of the input's walks: SharedReferenceThroughLayers, so each of its readers (the through-layers row; ReceiverThroughLayers,
-    // StringThroughLayers and ElementRead), AdaptInput's object rows, TryPayloadProjection and ReceiverTarget. Each presents `below`, the Type
+    // StringThroughLayers and ElementRead), AdaptInput's object rows, TryPayloadProjection and TryPairReceiver. Each presents `below`, the Type
     // that the input has, never `referent`: the fit relates their Origins after selection.
     private bool ReachesReferent(BoundType below, BoundType referent)
         => ReferenceEquals(below, referent) || (this.types.SameExceptOrigins(below, referent) && this.SameCompleteType(this.types.Erase(below), this.types.Erase(referent)));
@@ -497,9 +497,8 @@ public sealed partial class Binding
         // SPEC 7.3, 9.6.1, 10.2: a receiver or a fixed ref/U argument through one pair layer (several are the through-layers row's
         // below), a receiver projected to the base declaring its member as every receiver is; an exclusive borrow of an owned argument
         // keeps its explicit spelling (SPEC 15.1.5).
-        if ((receiver || pattern.Semantics == SemanticsKind.Ref) && this.TryPairReceiver(source, fixedPattern, actual, scope, reachedBase, out adapted, out kind, recordPair))
+        if ((receiver || pattern.Semantics == SemanticsKind.Ref) && this.TryPairReceiver(source, fixedPattern, actual, scope, reachedBase, out adapted, out quality, out kind, recordPair))
         {
-            quality = ArgumentAdaptation.CrossSemanticsBorrow;
             return true;
         }
 
@@ -600,11 +599,13 @@ public sealed partial class Binding
             quality = actual.Semantics == target ? ArgumentAdaptation.SameSemanticsReborrow : ArgumentAdaptation.CrossSemanticsBorrow;
             kind = ArgumentOperationKind.Reborrow;
         }
-        else if (actual.Semantics is SemanticsKind.Owner or SemanticsKind.Raw || (explicitBorrow && TryAdaptationSelector(actual, out _)) ||
+        else if (actual.Semantics is SemanticsKind.Owner or SemanticsKind.Raw || (explicitBorrow ? TryAdaptationSelector(actual, out _) : TryPairLayer(actual, out _, out _)) ||
             (target == SemanticsKind.Ref && !receiver && actual.HandleMode is not null && this.IsOwnerValue(source, pattern)))
         {
             // SPEC 10.2 rows 1 and 2, 3.4.1 (PLAN G954): an owned handle is shared-borrowed as any owner temporary of its Type is; only a
             // Place that stores one, a handle slot, is not. A receiver's handle lends its object (7.3), by the arms above.
+            // SPEC 10.2.2 item 1: a pair layer, the original `s/T` or an application, is no borrow, so a bare one binds `U = s/X` at an open
+            // `ref/U` and its slot is borrowed; at a `ref/X` it is followed by the rows above.
             // SPEC 13.5.6: an explicit borrow of a slot storing a pair layer, an application or an adaptation family (SPEC 13.5.5,
             // TryAdaptationSelector), borrows that slot like a stored value, whatever each admitted case stores.
             // SPEC 15.1.5 lending rule (OwnedLending): an owned Place is lent exclusively by @uniq at every position other than a

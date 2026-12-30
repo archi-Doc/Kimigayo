@@ -63,8 +63,8 @@ public sealed partial class Binding
             if (TryPairLayer(type, out var whole, out var target))
             {
                 var admitted = this.AdmittedSemantics(whole, scope);
-                // Applying owner is transparent; its result can itself be a borrow or handle.
-                return type.Kind == BoundTypeKind.SemanticsApplication && (admitted & SemanticsMask.Owner) != 0
+                // Applying owner to another target is transparent; its result can itself be a borrow or handle.
+                return (admitted & SemanticsMask.Owner) != 0 && this.AppliesToOther(type, scope)
                     ? (admitted & ~SemanticsMask.Owner) | this.ResultSemantics(target, scope, site) : admitted;
             }
 
