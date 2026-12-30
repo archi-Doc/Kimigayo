@@ -29,8 +29,9 @@ internal sealed partial class MirBuilder
         this.current = next;
     }
 
-    // SPEC 14.7: the conditions in order, the first true clause's body into the destination, else the else body or, omitted, Unit; as a
-    // call's input, each body's value as Result places it (input).
+    // SPEC 14.7: the conditions in order, the first true clause's body into the destination, else the else body; an omitted one is exactly
+    // `else => ()`, assumed entered as a written one is, also after a condition that does not complete (14.9.1). As a call's input, each
+    // body's value as Result places it (input).
     private void If(MirPlace destination, IfKoto conditional, bool input)
     {
         var after = this.Open(conditional, destination);
@@ -50,7 +51,7 @@ internal sealed partial class MirBuilder
         }
         else
         {
-            this.Implicit(destination, after, conditional, conditional.Branches[^1].Condition);
+            this.Implicit(destination, after, conditional);
         }
 
         this.Close(after);
@@ -70,7 +71,8 @@ internal sealed partial class MirBuilder
         this.body.Terminate(head, MirTerminator.Goto(start, this.Info(loop), check));
     }
 
-    // SPEC 14.6.1: the condition before each iteration; a false one completes the while with Unit, as an exit does.
+    // SPEC 14.6.1: the condition before each iteration; a false one completes the while with Unit, as an exit does. Where the
+    // condition does not complete, the false path supplies none (Binding's CollectResults): it is a non-value end, which Close ends.
     private void While(MirPlace destination, WhileKoto loop)
     {
         var head = this.body.AddBlock();
@@ -83,7 +85,15 @@ internal sealed partial class MirBuilder
         this.Enter(start, test);
         this.Iterate(loop.Body);
         this.Enter(done, test);
-        this.Implicit(destination, after, loop, loop.Condition);
+        if (Completes(loop.Condition))
+        {
+            this.Implicit(destination, after, loop);
+        }
+        else
+        {
+            this.ends.Add((this.current, this.Info(loop)));
+        }
+
         this.Close(after);
     }
 
@@ -225,16 +235,10 @@ internal sealed partial class MirBuilder
         }
     }
 
-    // SPEC 14.9.1: a construct's implicit completion with Unit (an omitted else, a while's false path), at its source, after the
-    // condition that leads there: where that completes, the Unit placed and the join, else a non-value end that Close ends.
-    private void Implicit(MirPlace destination, int after, Koto construct, Koto condition)
+    // SPEC 14.9.1: a construct's implicit completion with Unit (an omitted else, a while's false path), at its source: the Unit placed
+    // and the join.
+    private void Implicit(MirPlace destination, int after, Koto construct)
     {
-        if (!Completes(condition))
-        {
-            this.ends.Add((this.current, this.Info(construct)));
-            return;
-        }
-
         this.Unit(destination, construct);
         this.Joins(MirTerminator.Goto(after, this.Info(construct)));
     }

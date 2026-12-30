@@ -711,6 +711,9 @@ public sealed partial class Binding
             return answer;
         }
 
+        // The Type that a Type is read as: a pair layer admitting exactly `owner` as its target, a Function Type its form (Spelled).
+        internal BoundType Target(BoundType type) => binding.Spelled(binding.OwnerTarget(type, this.scope!));
+
         // The one class lookup (R7-C2c2 c2-4b, design R4.2): the class of a Type's target (SPEC 8.2.3's pair row), a node's root, else, once
         // the table is closed, the root of the node it is congruent with (the table's own congruence: Signature and Congruent over its
         // components' classes, the index the last Congruence round left), else -1. Answers for Types that are no node are kept per table.
@@ -2161,9 +2164,6 @@ public sealed partial class Binding
         // key and Member, Formed; its lists, Members and ProjectionMembers; a family's form), so that a walk through classes ends (design R4.1).
         private int ListedRoot(BoundType type)
             => this.ClassOf(type) is var root && root >= 0 && this.PremiseError(root) == One && !this.incompleteClass[root] ? root : -1;
-
-        // The Type that a Type is read as: a pair layer admitting exactly `owner` as its target, a Function Type its form (Spelled).
-        private BoundType Target(BoundType type) => binding.Spelled(binding.OwnerTarget(type, this.scope!));
 
         // A node is added with its subterms; one that is read as another Type (Target) is that one from the start: joined with it, a node too,
         // and no constructor (no head, no proper part, no cycle edge).

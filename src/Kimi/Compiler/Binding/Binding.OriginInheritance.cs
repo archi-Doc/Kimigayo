@@ -138,10 +138,11 @@ public sealed partial class Binding
     // replaced (a written name of it, `{x.s}`, elsewhere too), so what was formed over it reads the inherited Origin. One place that the part's Type has
     // at two positions with two Origins takes the first; the comparison finds the other. A position is the same only where the two Types have one form
     // (SameExceptOrigins, as RestatesType asks): the parts of a projection still held are no positions of the Type that it will be. A slot that no
-    // position gives stays pending, and so does each of a nested signature, which the contract does not give: its omitted Origins are its own (SPEC 15.4.2).
+    // position gives stays pending. A nested signature's omitted Origins are its own (SPEC 15.4.2), but where the original has a Type parameter: there
+    // the specialization's Type argument gives them (SPEC 8.13.2).
     private void InheritPlaces(OriginDeclaration declaration, Koto syntax, int index, BoundType inherited, BoundType written)
     {
-        if (written.Kind == BoundTypeKind.Function || !this.types.SameExceptOrigins(inherited, written))
+        if (!this.types.SameExceptOrigins(inherited, written))
         {
             return;
         }
@@ -159,9 +160,15 @@ public sealed partial class Binding
 
         void Take(BoundOrigin? origin, BoundOrigin? place)
         {
-            var own = place is { Kind: OriginKind.Input } ? place.Slot == index && ReferenceEquals(place.Binder, declaration.Owner)
-                : place is { Kind: OriginKind.Unbound, Binder: { } use } && IsWithin(use, syntax);
-            if (own && origin is not null && !ReferenceEquals(origin, place) && declaration.Forming.Replacements.TryAdd(place!, origin))
+            var (own, nested) = place switch
+            {
+                { Kind: OriginKind.Input, Binder: FunctionTypeKoto signature } => (IsWithin(signature, syntax), true),
+                { Kind: OriginKind.Input } => (place.Slot == index && ReferenceEquals(place.Binder, declaration.Owner), false),
+                { Kind: OriginKind.Unbound, Binder: { } use } => (IsWithin(use, syntax), FormationEnd(use).Parent is FunctionTypeKoto),
+                _ => default,
+            };
+            if (own && origin is not null && (!nested || (origin.Occurrence is { } argument && ReferenceEquals(SpecializedBy(argument), declaration.Owner))) &&
+                !ReferenceEquals(origin, place) && declaration.Forming.Replacements.TryAdd(place!, origin))
             {
                 this.originStateVersion++;
             }
