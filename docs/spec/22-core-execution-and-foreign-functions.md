@@ -34,12 +34,11 @@ This table is the only list of required Kimi declarations (names relative to `Ki
 | `Slice<T> {origin source}` | Copy shared view over `ref{source}/T`; the metadata of [§4.7.3](04-arrays-indexing-and-slices.md#473-length-metadata); the operations of [§4.8.2](04-arrays-indexing-and-slices.md#482-slice-operations); `Indexable<isize>`; the iteration entries |
 | `UniqSlice<T> {origin source}` | Non-Copy exclusive view; `length`, `isEmpty`, `indices`; `UniqIndexable<isize>`; the views of [§4.8.4](04-arrays-indexing-and-slices.md#484-views-and-uniqslice) |
 | `Loan<T>` | zero-sized struct over a borrow Type `T` with outer Semantics `ref`, `uniq`, `objref` or `objuniq`; `init(value: T)`; Copy exactly when `T` is ([§15.3.5](15-ownership-and-lifetime-analysis.md#1535-variance-loan-requirements-and-phantom-origins)) |
-| `Weak<s/T>` | Non-Copy struct, `s is rc or arc` ([§13.6.3](13-operators-and-assignment.md#1363-weak-references)) |
+| `Weak<s/T>` | Non-Copy struct, `s is rc or arc`; `cyclic` ([§13.6.2](13-operators-and-assignment.md#1362-object-creation-clone-and-lifecycle), [§13.6.3](13-operators-and-assignment.md#1363-weak-references)) |
 | `LendingIterator`, `Iterator`; `Iterable`, `UniqIterable`, `IntoIterable` | [§22.2.1](#2221-iterator-contracts) |
 | `Indexable<Key>`, `UniqIndexable<Key>: Indexable<Key>` | `associate Element`; `index(self: ref/Self, key: ref/Key) -> ref{self}/Element`; `indexUniq(self: uniq/Self, key: ref/Key) -> uniq{self}/Element`; `receiver[key]` designates the referent of the returned reference ([§4.7.1](04-arrays-indexing-and-slices.md#471-index-expression-resolution)) |
 | Standard iterators | `ArrayIterator<T>`, `ArrayUniqIterator<T>`, `ArrayOwningIterator<T>`, `FixedArrayOwningIterator<T, A>`, `SliceIterator<T>`, `DictionaryIterator<K, V>`, `DictionaryUniqIterator<K, V>`, `DictionaryOwningIterator<K, V>`, `RangeIterator<T>`, `ClosedRangeIterator<T>` ([§22.2.2](#2222-standard-adapters-and-iterators)) |
 | `Iteration` group | `OwningIterator<I>`, `BorrowingIterator<I>`, `owning`, `borrowing` ([§22.2.2](#2222-standard-adapters-and-iterators)) |
-| `Intrinsics` group | non-generic; `makeObj`, `makeRc`, `makeArc`, `makeRcCyclic`, `makeArcCyclic`, `clone`, `downgrade`, `upgrade` ([§13.6.2](13-operators-and-assignment.md#1362-object-creation-clone-and-lifecycle), [§13.6.3](13-operators-and-assignment.md#1363-weak-references)); `exchange`, `swap` ([§15.7](15-ownership-and-lifetime-analysis.md#157-whole-value-updates)) |
 | `Raw` group | `allocate`, `release`, `initialize`, `slice`, `readVolatile`, `writeVolatile` ([§5.6](05-raw-pointers-and-unsafe-memory.md#56-raw-storage-operations)) |
 | `Async` group | `Cancelled`, `SendFailure`, `Raced` (arities 2–4), `Sender<T>`, `Receiver<T>`, `run`, `sleep`, `checkpoint`, `shield`, `join`, `joinOk`, `race`, `each`, `eachReceived`, `pipe`, `offload`, `offloadEach` ([§22.3](#223-asynchronous-tasks)) |
 | `Console` group | `writeLine` ([§22.7](#227-console-output)) |
@@ -56,15 +55,13 @@ Every fixed array `[N of T]`, for every element Type and length, including a len
 
 Array is Owned when `T` is, and Dictionary when `K` and `V` are. The keyword `string` denotes the built-in UTF-8 string Type: literals, interpolation, comparison and `Utf8Format`, no concatenation operator ([§13.3.2](13-operators-and-assignment.md#1332-strings-and-raw-pointers)).
 
-**Placement.** Opening `Kimi` makes its groups visible, never their members ([§18.2.3](18-modules-and-dependencies.md#1823-default-aliases)). An alias such as `alias Memory = Kimi.Intrinsics` keeps the declarations' identities. There are no root-level names such as `Kimi.exchange` or `Kimi.writeLine`. Built-in operations such as `$abort` and `$tryWrite` belong to no group.
+**Placement.** Opening `Kimi` makes its groups visible, never their members ([§18.2.3](18-modules-and-dependencies.md#1823-default-aliases)). An alias such as `alias Clock = Kimi.Time` keeps the declarations' identities. There are no root-level names such as `Kimi.Stopwatch` or `Kimi.writeLine`. Built-in operations such as `$abort`, `$tryWrite` and `@exchange` belong to no group.
 
 ```kimi
 let watch = Time.Stopwatch.init()      // Time is visible through the default alias.
 Console.writeLine("ready")
 // writeLine("ready")                 // Error: Console's members are not opened.
-var slot: i32 = 1
-let old = Intrinsics.exchange(slot@uniq, with: 2)
-// let bad = Kimi.exchange(slot@uniq, with: 3)   // Error: no root-level name.
+// let bad = Kimi.Stopwatch.init()    // Error: no root-level name.
 ```
 
 ## 22.2. Iteration
@@ -467,7 +464,7 @@ Every Abort cause of [§17.4.1](17-failure-handling.md#1741-causes) and of the K
 | `KIMI_E_DUPLICATE_KEY: Dictionary literal contains an equivalent key` | Runtime duplicate key in a Dictionary literal |
 | `KIMI_E_ARG_RANGE: Argument out of range` | A numeric argument out of range: a negative count or capacity, a negative length that no position or range is resolved against (a resolution against a negative length fails, [§4.6.3](04-arrays-indexing-and-slices.md#463-resolution)), `limit < 1`, `capacity < 0`, iteration over a reversed range |
 | `KIMI_E_FORMAT: Formatting failed` | Formatting failure ([§22.10](#2210-formatting-and-interpolation)) |
-| `KIMI_E_REF_COUNT: Reference count limit exceeded` | Strong or weak count at its maximum in `clone`, `downgrade` or `upgrade` |
+| `KIMI_E_REF_COUNT: Reference count limit exceeded` | Strong or weak count at its maximum in `@clone`, `@downgrade` or `@upgrade` |
 | `KIMI_E_STATIC_CYCLE: Static initialization cycle` | Access to a slot that the same thread is initializing |
 | `KIMI_E_STATIC_SHUTDOWN: Static storage unavailable during shutdown` | Access to a Finished slot, or a first access during shutdown that [§22.4.3](#2243-static-initialization-and-shutdown) refuses |
 | `KIMI_E_ALLOC_SIZE: Allocation size exceeds limit` | A requested size overflows or exceeds the maximum object size |

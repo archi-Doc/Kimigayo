@@ -9,7 +9,7 @@ namespace XunitTest;
 public class IteratorOriginEffectsTest
 {
     // The generic conformances of AnIteratorConformanceIsAnOrdinaryBody, which AbstractCallReachTest also instantiates (L1).
-    internal const string OrdinaryWrap = "struct Wrap<T> {origin a}\n    Self is Iterator\n    associate Iterator.Item is T\n    let counter: uniq{a}/i32\n    var pending: Option<T>\n    public func next(self: uniq/Self) -> Option<T>\n        self.counter@follow += 1\n        return Kimi.Intrinsics.exchange(self.pending@uniq, with: .None)";
+    internal const string OrdinaryWrap = "struct Wrap<T> {origin a}\n    Self is Iterator\n    associate Iterator.Item is T\n    let counter: uniq{a}/i32\n    var pending: Option<T>\n    public func next(self: uniq/Self) -> Option<T>\n        self.counter@follow += 1\n        return self.pending@exchange(.None)";
 
     internal const string OrdinaryHold = "struct Hold<I>\n    I is Iterator\n    Self is Iterator\n    associate Iterator.Item is I.(Iterator).Item\n    var inner: I\n    public func next(self: uniq/Self) -> Option<I.(Iterator).Item>\n        let first = self.inner.next()\n        return self.inner.next()";
 
@@ -19,7 +19,7 @@ public class IteratorOriginEffectsTest
         "    public func next(self: uniq/Self) -> Option<I.(Iterator).Item>\n        match self.first.next()\n            .Some(let item) => return .Some(item@move)\n            .None => return self.second.next()";
 
     internal const string OrdinaryPeek = "struct Peek<I>\n    I is Iterator\n    Self is Iterator\n    associate Iterator.Item is I.(Iterator).Item\n    var inner: I\n    var pending: Option<I.(Iterator).Item>\n" +
-        "    public func next(self: uniq/Self) -> Option<I.(Iterator).Item>\n        let following = self.inner.next()\n        return Kimi.Intrinsics.exchange(self.pending@uniq, with: following@move)";
+        "    public func next(self: uniq/Self) -> Option<I.(Iterator).Item>\n        let following = self.inner.next()\n        return self.pending@exchange(following@move)";
 
     // SPEC 8.11.2, 16.3.3: under confined, destroying a value of an abstract Type has unknown effects (G28). Iterator declares no bound
     // (22.2.1), so the analyses of these forms run over the same bodies conforming to Feed, an Iterator-shaped Contract bounded by
@@ -103,7 +103,7 @@ public class IteratorOriginEffectsTest
 
     // SPEC 8.11.2, 16.3.3: an item discarded inside next, from the stored iterator or another one, runs an unknown destructor.
     [Theory]
-    [InlineData("struct Wrapper<I> {origin a}\n    I is Iterator\n    Self is Iterator\n    associate Iterator.Item is uniq{a}/i32\n    var inner: I\n    var slot: Option<uniq{a}/i32>\n    public func next(self: uniq/Self) -> Option<uniq{a}/i32>\n        _ = self.inner.next()\n        return Kimi.Intrinsics.exchange(self.slot@uniq, with: .None)")]
+    [InlineData("struct Wrapper<I> {origin a}\n    I is Iterator\n    Self is Iterator\n    associate Iterator.Item is uniq{a}/i32\n    var inner: I\n    var slot: Option<uniq{a}/i32>\n    public func next(self: uniq/Self) -> Option<uniq{a}/i32>\n        _ = self.inner.next()\n        return self.slot@exchange(.None)")]
     [InlineData("struct Wrapper<I>\n    I is Iterator\n    Self is Iterator\n    associate Iterator.Item is I.(Iterator).Item\n    var inner: I\n    var other: I\n    public func next(self: uniq/Self) -> Option<I.(Iterator).Item>\n        _ = self.other.next()\n        return self.inner.next()")]
     public void ADiscardedItemRunsAnUnknownDestructor(string wrapper)
     {
@@ -187,7 +187,7 @@ public class IteratorOriginEffectsTest
     // block, transfers it at once, so an Iterator may number the values it hands out.
     private const string NumberedOnce = "struct NumberedOnce<T>\n    Self is Iterator\n    associate Iterator.Item is (isize, T)\n    var value: Option<T>\n    public var index: isize = 0\n" +
         "    public init(value: T) => self.value = .Some(value@move)\n    public func next(self: uniq/Self) -> Option<(isize, T)>\n" +
-        "        match Kimi.Intrinsics.exchange(self.value@uniq, with: .None)\n            ";
+        "        match self.value@exchange(.None)\n            ";
 
     [Fact]
     public void AnItemStoredInAReturnedTupleIsTransferred()
@@ -224,7 +224,7 @@ public class IteratorOriginEffectsTest
     // so a stored pair is handed out whole; the value is a string here, whose ownership reaches the caller.
     private const string StoredPair = "struct StoredPair<T>\n    Self is Iterator\n    associate Iterator.Item is (isize, T)\n    var pending: Option<(isize, T)>\n" +
         "    public init(value: T) => self.pending = .Some((41, value@move))\n    public func next(self: uniq/Self) -> Option<(isize, T)>\n" +
-        "        match Kimi.Intrinsics.exchange(self.pending@uniq, with: .None)\n            ";
+        "        match self.pending@exchange(.None)\n            ";
 
     [Fact]
     public void ANestedPatternThatTransfersItsValueIsAccepted()
@@ -446,7 +446,7 @@ public class IteratorOriginEffectsTest
     // struct item around a value it hands out.
     private const string Entries = "struct Entries<T>\n    Self is Iterator\n    associate Iterator.Item is Entry<T>\n    var value: Option<T>\n" +
         "    public init(value: T) => self.value = .Some(value@move)\n    public func next(self: uniq/Self) -> Option<Entry<T>>\n" +
-        "        match Kimi.Intrinsics.exchange(self.value@uniq, with: .None)\n            .Some(let value) => return .Some(Entry<T>.init(7, value@move))\n            .None => return .None\n";
+        "        match self.value@exchange(.None)\n            .Some(let value) => return .Some(Entry<T>.init(7, value@move))\n            .None => return .None\n";
 
     [Fact]
     public void AnItemBuiltByAConstructorIsAccepted()
@@ -559,8 +559,8 @@ public class IteratorOriginEffectsTest
     // Case, concrete or abstract: a match of a printing Res, through a temp or a held local; a `for` finishing on None (14.6.2), through
     // Gen or Lend; a match and a `try` of a Result (17.3), each arm transferring its own Case's payload.
     [Theory]
-    [InlineData(Src + "match Kimi.Intrinsics.exchange(self.slot@uniq, with: .None)\n            .Some(let r) => return .Some(r@move)\n            .None => return .None\n")]
-    [InlineData(Src + "let first = Kimi.Intrinsics.exchange(self.slot@uniq, with: .None)\n        match first@move\n            .Some(let r) => return .Some(r@move)\n            .None => return .None\n")]
+    [InlineData(Src + "match self.slot@exchange(.None)\n            .Some(let r) => return .Some(r@move)\n            .None => return .None\n")]
+    [InlineData(Src + "let first = self.slot@exchange(.None)\n        match first@move\n            .Some(let r) => return .Some(r@move)\n            .None => return .None\n")]
     [InlineData(Gen + "for r in Gen.init()\n            return .Some(r@move)\n        return .None\n")]
     [InlineData(Lend + "for item in Lend<I>.init(self.inner@uniq)\n            return .Some(item@move)\n        return .None\n")]
     [InlineData(Wrap + "match self.inner.step()\n            .Ok(let v) => return .Ok(v@move)\n            .Err(let e) => return .Err(e@move)\n")]
@@ -574,8 +574,8 @@ public class IteratorOriginEffectsTest
     // Their invalid counterparts: a Res a `_` keeps in the Subject, an initialized local replaced (no Case is tracked for `out`, 15.1.3),
     // a `for _` item taken and cleaned up (14.6.2), an error an `.Err(_)` keeps, and a value `try` extracted, then destroyed.
     [Theory]
-    [InlineData(Src + "match Kimi.Intrinsics.exchange(self.slot@uniq, with: .None)\n            .Some(_) => return .None\n            .None => return .None\n", "struct Src\n    Self is Feed", "Self is Feed")]
-    [InlineData(Src + "var out: Option<Res> = .None\n        match Kimi.Intrinsics.exchange(self.slot@uniq, with: .None)\n            .Some(let r) => out = .Some(r@move)\n            .None => self.steps += 1\n        return out@move\n", "struct Src\n    Self is Feed", "Self is Feed")]
+    [InlineData(Src + "match self.slot@exchange(.None)\n            .Some(_) => return .None\n            .None => return .None\n", "struct Src\n    Self is Feed", "Self is Feed")]
+    [InlineData(Src + "var out: Option<Res> = .None\n        match self.slot@exchange(.None)\n            .Some(let r) => out = .Some(r@move)\n            .None => self.steps += 1\n        return out@move\n", "struct Src\n    Self is Feed", "Self is Feed")]
     [InlineData(Gen + "for _ in Gen.init()\n            return .None\n        return .None\n", "struct Take\n    Self is Feed", "Self is Feed")]
     [InlineData(Lend + "for _ in Lend<I>.init(self.inner@uniq)\n            return .None\n        return .None\n", "struct First<I>\n    I is Feed\n    Self is Feed", "Self is Feed")]
     [InlineData(Wrap + "match self.inner.step()\n            .Ok(let v) => return .Ok(v@move)\n            .Err(_) => return self.inner.step()\n", "struct Wrap<S>\n    S is Step\n    Self is Step", "Self is Step")]

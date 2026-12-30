@@ -21,7 +21,7 @@ public sealed partial class HirFormsTest
     internal const string CustomSet = "struct N\n    public var w: Weak<rc/N>\n        set(value: Weak<rc/N>)\n            storage = value@move\n" +
         "    public var s: string\n    public init(w: Weak<rc/N>, s: string)\n        self.w = w@move\n        self.s = s@move\n";
 
-    internal const string CustomGet = "struct N\n    public var w: Weak<rc/N>\n        get()\n            return Kimi.Intrinsics.clone(storage)\n" +
+    internal const string CustomGet = "struct N\n    public var w: Weak<rc/N>\n        get()\n            return storage@clone\n" +
         "    public var s: string\n    public init(w: Weak<rc/N>, s: string)\n        self.w = w@move\n        self.s = s@move\n";
 
     // PLAN G1895's functions (SPEC 8.3.3, 23.1.1): Pq's path equation makes the class of `T.(Pq).Up` infinite under `T is Pq`, so f's bounded
@@ -83,7 +83,7 @@ public sealed partial class HirFormsTest
         group State
             public var tally: Tally = Tally.init()
             public var leaf: Leaf = Leaf.init()
-            public var handle: obj/Tally = Kimi.Intrinsics.makeObj<Tally>(Tally.init())
+            public var handle: obj/Tally = Tally.init()@obj
 
         """;
 
@@ -747,7 +747,7 @@ public sealed partial class HirFormsTest
     [InlineData(CustomGet, "storage", "Name - Field None Unset")]
     [InlineData(CustomGet + "func f(n: N)\n    let t = n.s@move\n    let k = n.w\n", "n.w", "Error - Value None Unset")]
     [InlineData(
-        "struct N\n    public var w: Weak<rc/N>\n    public computed c: Weak<rc/N>\n        get() => Kimi.Intrinsics.clone(self.w@ref)\n" +
+        "struct N\n    public var w: Weak<rc/N>\n    public computed c: Weak<rc/N>\n        get() => self.w@clone\n" +
         "    public init(w: Weak<rc/N>) => self.w = w@move\nfunc f(n: N)\n    let k = n.c@ref\n",
         "n.c",
         "Error - Value None Unset")]

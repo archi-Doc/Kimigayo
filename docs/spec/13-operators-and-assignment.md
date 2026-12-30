@@ -221,23 +221,28 @@ Comparing two operands of one user Type requires the Kimi Contract below, whose 
 
 ## 13.5. Explicit operations
 
-`@` is a built-in operation. It cannot be overloaded, searches no conversion chains and applies only to its direct operand. It calls no user code itself, although evaluating the operand may. Only object creation ([§13.6.2](#1362-object-creation-clone-and-lifecycle)) allocates; no form boxes, duplicates ownership or increments a count implicitly. Origin restriction fits the result ([§3.8](03-types-and-values.md#38-type-relations-and-operations)) and never substitutes another operation.
+`@` is a built-in operation. It cannot be overloaded, searches no conversion chains and applies only to its direct operand; `@exchange` and `@swap` also take one argument. It calls no user code itself, although evaluating the operand or the argument may. Only object creation ([§13.6.2](#1362-object-creation-clone-and-lifecycle)) and `@downgrade` ([§13.6.3](#1363-weak-references)) may allocate; no form boxes, duplicates ownership or increments a count implicitly. Origin restriction fits the result ([§3.8](03-types-and-values.md#38-type-relations-and-operations)) and never substitutes another operation.
 
 ### 13.5.1. Forms and adaptation targets
 
-| Form | Meaning |
-| --- | --- |
-| `E@Type`, `E@Semantics` | A defined adaptation ([§13.5.3](#1353-defined-adaptations)); shorthand takes the Core, referent Type or View Target from the operand |
-| `E@move`, `E@copy` | Transfer, or Copy of a proven-Copy value ([§13.5.3](#1353-defined-adaptations)) |
-| `E@follow` | The Place a reference or object handle points to ([§13.5.5](#1355-follow)) |
-| `E@raw`, `E@raw/U`, `E@usize` | Raw pointer forms: see [§5.4](05-raw-pointers-and-unsafe-memory.md#54-addresses-and-conversions) |
-| `E@wrap<U>`, `E@bits<U>` | Wrapping and bit conversion ([§13.5.4](#1354-numeric-wrapping-and-bit-conversions)) |
+| Kind | Forms | Rules |
+| --- | --- | --- |
+| Acquisition | `E@move`, `E@copy` | Transfer, or Copy of a proven-Copy value ([§13.5.3](#1353-defined-adaptations)) |
+| Follow | `E@follow` | The Place a reference or object handle points to ([§13.5.5](#1355-follow)) |
+| Borrow | `E@ref`, `E@uniq`, `E@objref`, `E@objuniq` | [§13.5.6](#1356-borrow-and-reborrow) |
+| Object creation | `E@obj`, `E@rc`, `E@arc` | [§13.6.2](#1362-object-creation-clone-and-lifecycle) |
+| Handle operation | `E@clone`, `E@downgrade`, `E@upgrade` | [§13.6.2](#1362-object-creation-clone-and-lifecycle), [§13.6.3](#1363-weak-references) |
+| Whole-value update | `P@exchange(v)`, `P@swap(q)` | [§15.7](15-ownership-and-lifetime-analysis.md#157-whole-value-updates) |
+| Conversion, or another adaptation to a Type | `E@Type`, `E@wrap<U>`, `E@bits<U>` | [§13.5.3](#1353-defined-adaptations), [§13.5.4](#1354-numeric-wrapping-and-bit-conversions) |
+| Raw pointer | `E@raw`, `E@raw/U`, `E@usize` | [§5.4](05-raw-pointers-and-unsafe-memory.md#54-addresses-and-conversions) |
+
+The kinds are for the reader; no rule depends on them. A target that is a Semantics word or a pair binder alone, as in `E@ref` or `E@s`, is **shorthand**: it takes the Core, referent Type or View Target from the operand. With a complete target, as in `E@Type`, `E@ref/V`, `E@s/T` or `E@rc/T`, the target and the operand select one of the adaptations of [§13.5.3](#1353-defined-adaptations), which may also be an Identity Acquisition or an upcast.
 
 An **adaptation target** gives Semantics and a Core, a complete inner Type for a borrow or pointer layer, or an object View Target. Braces that give a layer's Origin on its outer Semantics chain are an error, even through grouping; those Origins are inferred (a raw layer states none). The chain is judged after Optional expansion, so braces inside an Option payload, as in `saved@ref{a}/T?` and `saved@(ref{a}/T?)`, are kept. Everything else in the target, its Core or View Target and every Type nested in it included, is written as in an ordinary Type position: a name may carry its Origin braces, by reference, as in `d@objref/Base{static}`, an unwritten slot outside a nested signature is inferred ([§15.4.2](15-ownership-and-lifetime-analysis.md#1542-position-rules)), and an associated Type's Origin parameters are always written, as in `x@Self.LentItem{a}`.
 
 **Syntactic extent.** The extent of a target (Semantics prefixes, `/`, `<`, closed and open targets, and where postfix suffixes may follow) is defined in [§F.9.3](appendices/F-syntax-summary.md#f93-type-arguments-or-less-than) and [§F.9.4](appendices/F-syntax-summary.md#f94-adaptation-targets). Each Semantics prefix must resolve to a concrete Semantics or a declared pair binder; primitive keywords cannot be pair binders, so `x@i32 / y` is division.
 
-A grouped target is always a Type, so `x@(copy)` is no operation. Semantics shorthand takes neither `?` nor Origin braces; `?` applies to the complete target Type ([§3.2.3](03-types-and-values.md#323-optional-types)), so for `x: i32`, `x@i32?` is an error.
+A grouped target is always a Type, so `x@(copy)` and `x@(clone)` are no operations. Semantics shorthand takes neither `?` nor Origin braces; `?` applies to the complete target Type ([§3.2.3](03-types-and-values.md#323-optional-types)), so for `x: i32`, `x@i32?` is an error.
 
 ```kimi
 let n = tasks@uniq.length            // Closed target: postfix continues.
@@ -250,11 +255,11 @@ let up = d@objref/Base{static}       // So may be a slot of the View Target.
 // let p = q@raw{r}/u8               // Error: a raw layer states no Origin.
 ```
 
-**Bare target names.** In `E@X`, built-in Semantics names are recognized first; otherwise `X` is looked up separately as a Type (including aliases and Type parameters) and as a pair binder. A Type only gives `@Type`, a pair binder only gives shorthand, and both, or an ambiguity in one role, is an error that no operand or expected Type resolves.
+**Bare target names.** In `E@X`, the operation names of [§F.9.4](appendices/F-syntax-summary.md#f94-adaptation-targets) and the built-in Semantics names are recognized first; otherwise `X` is looked up separately as a Type (including aliases and Type parameters) and as a pair binder. A Type only gives `@Type`, a pair binder only gives shorthand, and both, or an ambiguity in one role, is an error that no operand or expected Type resolves.
 
 ### 13.5.2. Selection and inference
 
-The operation is chosen from the written target and the operand's Type and category; access, ownership, Loans and Origins are checked afterward, and a failure never selects another operation, getter or overload. A target may guide literal and generic inference where the ordinary inference rules permit, but never changes an established operand or result Type; a numeric, wrapping or bit conversion target guides only a direct literal ([§13.5.4](#1354-numeric-wrapping-and-bit-conversions)). An outer expected Type never cancels the operation. A numeric conversion target is not an expected Type for its operand: `(200 + 100)@u8` computes an `i32` and fails its range check, and `id(300)@u8` does not infer `id` from `u8`. Conversions and Identity Acquisition at a read Type read a reference operand by the value read ([§3.5.3](03-types-and-values.md#353-value-read)), so `number@i64` with `number: ref/i32` converts the referent; borrow, `@follow`, `@copy`, `@move` and object targets take the reference itself. Generic access effects follow [§8.14](08-generics-constraints-and-contracts.md#814-generic-access-effects). A `Never` operand prevents the operation from running but not its checks.
+The operation is chosen from the written target and the operand's Type and category; access, ownership, Loans and Origins are checked afterward, and a failure never selects another operation, getter or overload. A target may guide literal and generic inference where the ordinary inference rules permit, but never changes an established operand or result Type; a numeric, wrapping or bit conversion target guides only a direct literal ([§13.5.4](#1354-numeric-wrapping-and-bit-conversions)). An outer expected Type never cancels the operation. A numeric conversion target is not an expected Type for its operand: `(200 + 100)@u8` computes an `i32` and fails its range check, and `id(300)@u8` does not infer `id` from `u8`. Conversions and Identity Acquisition at a read Type read a reference operand by the value read ([§3.5.3](03-types-and-values.md#353-value-read)), so `number@i64` with `number: ref/i32` converts the referent; borrow, `@follow`, `@copy`, `@move`, `@exchange`, `@swap` and object targets take the reference itself; `@clone`, `@downgrade` and `@upgrade` follow its `ref` and `uniq` layers to the handle ([§13.6.2](#1362-object-creation-clone-and-lifecycle)). Generic access effects follow [§8.14](08-generics-constraints-and-contracts.md#814-generic-access-effects). A `Never` operand prevents the operation from running but not its checks.
 
 ### 13.5.3. Defined adaptations
 
@@ -270,7 +275,7 @@ The operation is chosen from the written target and the operand's Type and categ
 
 **Transfer.** `E@move` on a Movable Place ([§15.1.5](15-ownership-and-lifetime-analysis.md#1515-access-operations-and-acquisition)) transfers its value and destruction responsibility and marks it Moved, even for a Copy Type. On a borrow value it moves the reference; a Place reached through a reference is never transferred. On a Temporary Value, including a getter result, it has no effect. `holder.item@move` transfers the Field or getter result, never the receiver ([§7.3](07-functions-and-callable-values.md#73-receivers)).
 
-**Copy.** `E@copy` Copies the value and leaves a Place unchanged; a Non-Copy or Copy-unproven operand is an error, so a generic `T` needs `T is Copy`. `r@copy` Copies the reference; `r@follow@copy` Copies a Copy referent. It is the Copy counterpart of `E@move` where an owned value must be written, as for a ByValue Subject ([§15.1.6](15-ownership-and-lifetime-analysis.md#1516-match-and-for-subjects)), and names no overload candidate ([§7.4](07-functions-and-callable-values.md#74-parameter-acquisition-shape)). `move`, `copy` and `follow` take no Type, `?` or Origin braces.
+**Copy.** `E@copy` Copies the value and leaves a Place unchanged; a Non-Copy or Copy-unproven operand is an error, so a generic `T` needs `T is Copy`. `r@copy` Copies the reference; `r@follow@copy` Copies a Copy referent. It is the Copy counterpart of `E@move` where an owned value must be written, as for a ByValue Subject ([§15.1.6](15-ownership-and-lifetime-analysis.md#1516-match-and-for-subjects)), and names no overload candidate ([§7.4](07-functions-and-callable-values.md#74-parameter-acquisition-shape)). `move`, `copy`, `follow`, `clone`, `downgrade`, `upgrade`, `exchange` and `swap` take no Type, `?` or Origin braces.
 
 **Identity Acquisition** Copies a Copy Place and transfers a Temporary Value; a Non-Copy Place is an error. A target whose outer Semantics is `ref`, `uniq`, `objref` or `objuniq` selects a Borrow or Reborrow ([§13.5.6](#1356-borrow-and-reborrow)), never Identity Acquisition. Bare `@owner` is invalid. Complete owning and generic targets and the short forms `@obj`, `@rc`, `@arc` select same-Type acquisition, object creation or upcast, or are errors; none duplicates a strong owner.
 
@@ -424,6 +429,7 @@ Each operand and required receiver is evaluated once; chained operations complet
 | Undefined adaptation; Type, access, initialization, Loan or Origin violation | Compile-time error |
 | Literal fitting or required constant conversion failure | Compile-time error |
 | Failed runtime numeric conversion | Abort when evaluated, even if the value is known statically |
+| Strong or weak count at its maximum; failed allocation of object creation or `@downgrade` | Abort |
 | Broken unsafe promise | Undefined behavior ([§5](05-raw-pointers-and-unsafe-memory.md#5-raw-pointers-and-unsafe-memory)) |
 
 Other constant evaluation follows [§17.4.4](17-failure-handling.md#1744-builds-and-compile-time-evaluation).
@@ -455,25 +461,18 @@ let view = animal@objref
 
 For `s` in `obj`, `rc` and `arc`, the forms `@s` and `@s/T`, aliases and generic targets share one rule: `owner/T` to `s/T` proves `T is ObjectPayload` and creates an object; `s/T` to `s/T` is same-Type acquisition; `s/Derived` to `s/Base` is an upcast ([§13.6.1](#1361-object-upcasts)); anything else is another defined adaptation or an error. The input Type is fixed independently of the target and expected Type, so `1@obj` is `obj/i32` and `1@obj/i64` is an error; write `1@i64@obj`. Creation keeps Type arguments, lengths, internal Origins and Loans and is never combined with an upcast. There is no `obj → rc/arc`, `rc ↔ arc`, shared-to-exclusive or borrow-to-owner operation. A `Never` input creates nothing.
 
-`Kimi.Intrinsics` ([§22.1](22-core-execution-and-foreign-functions.md#221-required-kimi-declarations)) also declares these functions; their `value` and `build` labels, and the `value` label of the Weak operations ([§13.6.3](#1363-weak-references)), may be omitted, and creating through a function or `@` has the same effect. Creation requires `T is ObjectPayload`, cyclic creation also `T is Owned`; `clone` takes `<s/T>` with `s is rc or arc`.
+**Handle operations.** `h@clone` takes a strong handle, `rc/T`, `arc/T` or a pair `s/T` with `s is rc or arc`, and returns one more strong reference to the same object, with its View and mode. The operand's outer `ref` and `uniq` layers are followed to the handle, which is borrowed shared for the operation alone; a pair layer is not followed: write `@follow`. A Temporary Value is materialized ([§3.6](03-types-and-values.md#36-temporaries)). The handle stays Initialized, and the result keeps its dependencies but no Loan on its slot, so the source may be Moved or replaced afterwards. It allocates nothing. Any other operand but a Weak ([§13.6.3](#1363-weak-references)), `obj/T` included, is an error: `@clone` duplicates a handle, never a value.
 
-| Function | Input → result | Effect |
-| --- | --- | --- |
-| `makeObj<T>(value)` | `T → obj/T` | New exclusive object |
-| `makeRc<T>(value)`, `makeArc<T>(value)` | `T → rc/T`, `T → arc/T` | New shared object, strong count one; `arc` counts atomically |
-| `clone<s/T>(value)` | `ref/(s/T) → s/T` | One more strong reference to the same object, View and mode |
-| `makeRcCyclic<T, F>(build)`, `makeArcCyclic<T, F>(build)` | `F → rc/T`, `F → arc/T` | Cyclic construction, below |
-
-**Creation** acquires the input once (a Non-Copy Place needs `@move`) and Moves it into new storage without running constructors, accessors or `drop`. Creating `arc` grants no cross-thread transfer ([§D.5](appendices/D-deferred-features.md#d5-concurrency)). **Strong clone** shared-borrows the handle slot, written `clone(handle@ref)` because a handle slot is never borrowed implicitly ([§10.2](10-overload-resolution-and-inference.md#102-common-adaptation)); it allocates nothing and keeps the View, Dynamic Type and dependencies. The input stays Initialized, and the result keeps no Loan on the input handle slot, so the source handle may be Moved or replaced afterwards. Moving or borrowing an object never changes counts.
+**Creation** acquires the input once (a Non-Copy Place needs `@move`) and Moves it into new storage without running constructors, accessors or `drop`. Creating `arc` grants no cross-thread transfer ([§D.5](appendices/D-deferred-features.md#d5-concurrency)). A new `rc` or `arc` object has the strong count one; `arc` counts atomically. Moving or borrowing an object never changes counts.
 
 **Lifecycle.** An object is Building, Alive, Destroying, then Freed. Building exposes no strong or payload access. The final strong release destroys the complete Dynamic Type and frees the storage; a Weak does not keep the object alive. `obj` has the same boundaries without a count.
 
-**`arc` ordering.** For one `arc` object: initialization of the payload happens before any payload use through a strong handle; every strong release happens before the final strong release, and the final release happens before payload destruction. A successful `upgrade` happens before the final strong release; after the final release `upgrade` fails permanently. Returning a new handle to its creating thread creates no cross-thread synchronization. These guarantees cover reference counting and lifetime only, not payload mutation. The atomic orderings that implement them are implementation-defined.
+**`arc` ordering.** For one `arc` object: initialization of the payload happens before any payload use through a strong handle; every strong release happens before the final strong release, and the final release happens before payload destruction. A successful `@upgrade` happens before the final strong release; after the final release `@upgrade` fails permanently. Returning a new handle to its creating thread creates no cross-thread synchronization. These guarantees cover reference counting and lifetime only, not payload mutation. The atomic orderings that implement them are implementation-defined.
 
-**Cyclic construction.** The `rc` factory requires `F is Callable<owner, (Weak<rc/T>) -> T>` (`arc` analogously); `F` is acquired normally and called once.
+**Cyclic construction.** `Weak<s/T>.cyclic<F>(build: F) -> s/T` creates an object whose payload may hold a Weak to it. It requires `T is ObjectPayload`, `T is Owned` and `F is Callable<owner, (Weak<s/T>) -> T>`; `F` is acquired normally and called once.
 
 1. Allocate unpublished storage and one builder Weak.
-2. Pass the Weak by value to the builder. It may be Moved or cloned; `upgrade` returns `None` while Building.
+2. Pass the Weak by value to the builder. It may be Moved or cloned; `@upgrade` returns `None` while Building.
 3. After the builder returns and its call's cleanup completes, Move the result into the payload.
 4. Publish Alive with the first strong and return it.
 
@@ -481,23 +480,25 @@ An allocation failure or a count increment at the maximum Aborts before publicat
 
 ```kimi
 let shared = 7@rc
-let again = Kimi.Intrinsics.clone(shared@ref) // Strong count two.
+let again = shared@clone                      // Strong count two.
 let boxed = "sample"@obj
 // let wrong: obj/i64 = 1@obj                 // Error: the input stays i32.
-// let duplicate = shared@rc                  // Error: a Non-Copy Place needs @move; this is not clone.
+// let duplicate = shared@rc                  // Error: a Non-Copy Place needs @move; another owner is shared@clone.
 ```
 
 ### 13.6.3. Weak references
 
-Each function of `Kimi.Intrinsics` requires `s is rc or arc` and the eligibility of [§3.2.2](03-types-and-values.md#322-weak-references) for `s/T`; it evaluates its input once and leaves it Initialized:
+Each operation requires `s is rc or arc` and the eligibility of [§3.2.2](03-types-and-values.md#322-weak-references) for `s/T`; it evaluates its input once and leaves it Initialized:
 
-| Function | Input → result | Effect |
+| Operation | Handle → result | Effect |
 | --- | --- | --- |
-| `downgrade<s/T>(value)` | `ref/(s/T) → Weak<s/T>` | A Weak to the same object; the strong count is unchanged |
-| `upgrade<s/T>(value)` | `ref/Weak<s/T> → Option<s/T>` | `Some` new strong reference while the object is Alive, otherwise `None` |
-| `clone<s/T>(value)` | `ref/Weak<s/T> → Weak<s/T>` | Another Weak to the same object |
+| `h@downgrade` | `s/T → Weak<s/T>` | A Weak to the same object; the strong count is unchanged |
+| `w@upgrade` | `Weak<s/T> → Option<s/T>` | `Some` new strong reference while the object is Alive, otherwise `None` |
+| `w@clone` | `Weak<s/T> → Weak<s/T>` | Another Weak to the same object |
 
-For a `ref/Weak<…>` argument the strong `clone` binds `s = owner`, which is refuted, so the two never both apply. `downgrade` accepts only a strong `rc` or `arc` handle and may allocate; `upgrade` and Weak `clone` do not. Results keep the object, View and mode. `upgrade` competes with a final `arc` release under [§13.6.2](#1362-object-creation-clone-and-lifecycle); `None` while Building may be followed by publication, but failure after the final release is permanent. A count overflow Aborts. A Weak, its clones and an upgraded strong keep the payload's external dependencies but no lasting Loan on the source slot, so a Weak to a payload holding a local borrow cannot outlive that borrow. Moving a Weak changes no count, and destroying one never touches the payload. Payload access requires `upgrade`.
+The operand rule is that of `@clone` ([§13.6.2](#1362-object-creation-clone-and-lifecycle)).
+
+`@downgrade` accepts only a strong `rc` or `arc` handle and may allocate; `@upgrade` and `@clone` of a Weak do not. Results keep the object, View and mode. `@upgrade` competes with a final `arc` release under [§13.6.2](#1362-object-creation-clone-and-lifecycle); `None` while Building may be followed by publication, but failure after the final release is permanent. A count overflow Aborts. A Weak, its clones and an upgraded strong keep the payload's external dependencies but no lasting Loan on the source slot, so a Weak to a payload holding a local borrow cannot outlive that borrow. Moving a Weak changes no count, and destroying one never touches the payload. Payload access requires `@upgrade`.
 
 ```kimi
 struct Node
@@ -506,10 +507,10 @@ struct Node
         self.selfWeak = selfWeak@move
 
 let build = func [] (weak: Weak<rc/Node>) -> Node
-    let before = Kimi.Intrinsics.upgrade(weak) // None while Building.
+    let before = weak@upgrade // None while Building.
     return Node.init(weak@move)
-let node = Kimi.Intrinsics.makeRcCyclic(build)
-let after = Kimi.Intrinsics.upgrade(node.selfWeak) // Some after publication.
+let node = Weak<rc/Node>.cyclic(build)
+let after = node.selfWeak@upgrade // Some after publication.
 ```
 
 ### 13.6.4. Runtime is tests

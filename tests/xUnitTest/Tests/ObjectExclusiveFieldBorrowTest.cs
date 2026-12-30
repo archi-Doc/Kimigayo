@@ -21,11 +21,11 @@ public class ObjectExclusiveFieldBorrowTest(ITestOutputHelper output)
     [InlineData("Stored", "var stored = (owner@move, 1)\nlet view = stored.0@objuniq\nlet field = view.id@uniq\nfield@follow += 2", "stored.0.id")]
     [InlineData("StoredArgument", "var stored = (owner@move, 1)\nfunc edit(view: objuniq/Item, old: i32)\n    let field = view.id@uniq\n    field@follow = old + 2\nedit(stored.0@objuniq, stored.0.id)", "stored.0.id")]
     public void MutableOwningPathsLendExclusiveFieldStorage(string name, string edit, string read)
-        => NativeAllocationAudit.WriteFixture("ObjectExclusiveField" + name, Item + "var owner = Kimi.Intrinsics.makeObj(Item.init())\n" + edit + "\nrequire " + read + " == 9 else => $abort(\"edit\")", 1, 1, 20, "drop\n");
+        => NativeAllocationAudit.WriteFixture("ObjectExclusiveField" + name, Item + "var owner = Item.init()@obj\n" + edit + "\nrequire " + read + " == 9 else => $abort(\"edit\")", 1, 1, 20, "drop\n");
 
     [Theory]
-    [InlineData("let owner = Kimi.Intrinsics.makeObj(Item.init())\nlet field = owner.id@uniq")]
-    [InlineData("var owner = Kimi.Intrinsics.makeObj(Item.init())\nlet view = owner@objref\nlet field = view.id@uniq")]
+    [InlineData("let owner = Item.init()@obj\nlet field = owner.id@uniq")]
+    [InlineData("var owner = Item.init()@obj\nlet view = owner@objref\nlet field = view.id@uniq")]
     public void SharedOrImmutablePathsDoNotGainExclusiveAuthority(string use)
     {
         var c = MinimalEmissionTest.Analyze(Item + use);
@@ -36,7 +36,7 @@ public class ObjectExclusiveFieldBorrowTest(ITestOutputHelper output)
     [Fact]
     public void ExclusiveFieldLoansProtectTheOwningHandle()
     {
-        var c = MinimalEmissionTest.Analyze(Item + "var owner = Kimi.Intrinsics.makeObj(Item.init())\nlet field = owner.id@uniq\nlet moved = owner@move\nrequire field == 7 else => $abort(\"live\")");
+        var c = MinimalEmissionTest.Analyze(Item + "var owner = Item.init()@obj\nlet field = owner.id@uniq\nlet moved = owner@move\nrequire field == 7 else => $abort(\"live\")");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.Contains(c.Problems, x => x.Code.IsLoanConflict());
         Assert.DoesNotContain(c.Problems, x => x.Code == DiagnosticCode.Unsupported_Kd);
@@ -47,7 +47,7 @@ public class ObjectExclusiveFieldBorrowTest(ITestOutputHelper output)
     [Fact]
     public void WarmExclusiveFieldPlansAllocateNothing()
     {
-        var c = MinimalEmissionTest.Analyze(Item + "var owner = Kimi.Intrinsics.makeObj(Item.init())\nlet field = owner.id@uniq\nfield@follow += 2\nrequire owner.id == 9 else => $abort(\"edit\")");
+        var c = MinimalEmissionTest.Analyze(Item + "var owner = Item.init()@obj\nlet field = owner.id@uniq\nfield@follow += 2\nrequire owner.id == 9 else => $abort(\"edit\")");
         Assert.True(c.Generate(TextWriter.Null), MinimalEmissionTest.Describe(c));
         var valid = true;
         Assert.Equal(0, AllocationMeasurement.Measure(() => valid &= c.Analyze().IsVerified));
@@ -63,7 +63,7 @@ public class ObjectExclusiveFieldBorrowTest(ITestOutputHelper output)
     public void PublicOutputsDistinguishLegalBorrowsFromOwnerConflicts(bool conflict, bool layers)
     {
         var path = Path.GetFullPath("exclusive-object-field.kimi");
-        var text = Item + "var owner = Kimi.Intrinsics.makeObj(Item.init())\n" +
+        var text = Item + "var owner = Item.init()@obj\n" +
             (layers ? "let view = owner@objref\nlet slot = view@ref\nlet field = slot.id@ref\n" : "let field = owner.id@uniq\n") +
             (conflict ? "let moved = owner@move\n" : string.Empty) + "require field == 7 else => $abort(\"live\")";
         var c = MinimalEmissionTest.Analyze(text, path);
