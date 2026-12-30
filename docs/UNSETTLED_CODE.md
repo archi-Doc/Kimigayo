@@ -2893,7 +2893,7 @@ public func main()
 - **Right by SPEC:** valid (8.6.1, 13.5.5): with `t` an owner both parents are `Mark<i32>`.
 - **Today:** `Unsupported_Kd` at the Contract since Q-1836 (W-748), accepted before.
 - **Cause:** the limit of DECISIONS R7-M855, rule 3: the parents are bound before the clause that makes the pair its target, and the limit does not ask whether both readings give the same parents.
-- **Why it is not fixed:** nobody can say in one line what a Contract is for that takes one parent twice, over a pair and over its target. No harm.
+- **Why it is not fixed:** nobody can say in one line what a Contract is for that takes one parent twice, over a pair and over its target. Way out: the parent written once, `Two<i32>` (run). No harm.
 
 ## UC203 A pair whose written target differs from the pair's own in an Origin alone, given to a function that asks for a borrow
 
