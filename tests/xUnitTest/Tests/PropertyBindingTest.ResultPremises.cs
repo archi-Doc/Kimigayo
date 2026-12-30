@@ -95,7 +95,8 @@ public partial class PropertyBindingTest
     [InlineData(KeptHeader + "            $abort(\"kept\")\n        set(value: i32)\n            s outlives static\n            ()\n", "UnprovenConstraint_Kd computed kept: Keep<ref{s}/string>; UnprovenConstraint_Kd Keep<ref{s}/string>")] // the clause is the setter's
     [InlineData(KeptHeader + KeptBody + "func read()\n    let text = \"local\"\n    let tag = Tag.init(text@ref)\n    let kept = tag.kept\n", "UnsatisfiedOriginRelation_Kd tag; UnprovenConstraint_Kd tag.kept")]
     [InlineData(PartHeader + "            x outlives y\n            return 1\n", "")]
-    [InlineData(PartHeader + "            return 1\n", "UnprovenConstraint_Kd computed p: Cur{a: x, b: y}.(Has).Item")]
+    [InlineData(PartHeader + "            return 1\n", "")] // the relation that the projection needs: each read owes it
+    [InlineData(PartHeader + "            return 1\nfunc read(s: ref/S{x: origin e, y: origin f}) -> i32\n    e outlives f\n    let z = s.p\n    return 0\n", "")]
     [InlineData(CellHeader + "func write()\n    let cell = Cell<i32>.init(Names.first@ref)\n    cell.slot@follow = Names.second@ref\n", "")]
     [InlineData(CellHeader + "func write()\n    var n: i32 = 1\n    let cell = Cell<i32>.init(n@ref)\n    cell.slot@follow = Names.second@ref\n", "UnsatisfiedOriginRelation_Kd cell")]
     public void AHeadersConditionHasItsGettersClauses(string program, string records) => this.AGetterAssumesItsResultAndEachReadProvesIt(program, records);
