@@ -294,9 +294,9 @@ public enum PositionLayers : byte
     /// <summary>Shared layers alone, or none.</summary>
     None = 0,
 
-    /// <summary>A layer that is written through: `uniq`, `objuniq`, a pair layer that some case of its binder makes no shared one, or an abstract part,
-    /// which may hold one; or what the declaration does not show, which may be one: a part behind a raw layer that the value owns (`raw{own}/T`),
-    /// what an instance puts in a projection, or what a stored Closure holds.</summary>
+    /// <summary>A layer that is written through: `uniq`, `objuniq`, a pair layer that some case of its binder makes no shared one, or an abstract part, which may
+    /// hold one; or what the declaration does not show, which may be one: what an instance puts in a projection, or what a stored Closure holds. A raw layer has
+    /// Written alone, which a shared layer above it takes away.</summary>
     Exclusive = 1,
 
     /// <summary>The outermost layer above the position that lends or shares is a shared one (`ref`, `objref`, `rc`, `arc`, a Slice): nothing is written past
@@ -309,8 +309,7 @@ public enum PositionLayers : byte
     /// <summary>A callable's signature in a Field names it. Without Named, that signature alone names it, and it stands where the value stands.</summary>
     Signature = 8,
 
-    /// <summary>It is named otherwise too: behind a raw layer that owns nothing, which is no way to it that the declaration shows (then with Written), or, beside
-    /// Signature, anywhere else.</summary>
+    /// <summary>Beside Signature: it is named otherwise too.</summary>
     Named = 16,
 
     /// <summary>Of a slot alone: a way leads to it with no layer above it that lends or shares; or no Field shows it to be stored, so it stands where the
@@ -322,8 +321,7 @@ public enum PositionLayers : byte
     Gives = 64,
 
     /// <summary>One way to it is written through and past no shared layer first, so a callable that is given the whole may write there (SPEC 15.6.4; PLAN
-    /// G3404): it has an Exclusive layer above it, or a raw layer that owns nothing, whose unsafe body the declaration does not show, so that Exclusive may
-    /// be missing beside it. Without it, every such layer above it stands past a shared one, whatever other ways lead to it.</summary>
+    /// G3404). Without it, every such layer above the position stands past a shared one, whatever other ways lead to it.</summary>
     Written = 128,
 }
 
