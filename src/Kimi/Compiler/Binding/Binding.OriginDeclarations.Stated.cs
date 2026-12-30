@@ -41,9 +41,11 @@ public sealed partial class Binding
         return null;
     }
 
-    // Whether the clauses of `signature` are stated already, asked by the publication (PublishEvidence), where no signature's query runs; it
-    // states none.
-    private bool Stated(Koto signature) => HirTables.Symbol(signature) is { } symbol && !this.QueryNotStarted(symbol, DeclQueryKind.Clauses);
+    // Whether the clauses of `signature` are stated already and take their conditions from the publication (PublishEvidence, Unproven), where no
+    // signature's query runs; it states none. A library's are complete with the library pass (StateClauses): no library conformance has a condition or
+    // names a callable (KimiLibraryShapeTest), and no library signature names a program's Type, so no pass has one to add.
+    private bool Stated(Koto signature)
+        => signature.SyntaxOwner is not { Frozen: true } && HirTables.Symbol(signature) is { } symbol && !this.QueryNotStarted(symbol, DeclQueryKind.Clauses);
 
     // Whether the clauses of `signature` are complete, stated now where they can be.
     private bool StateClauses(Koto signature)
