@@ -943,7 +943,7 @@ public sealed partial class Binding
 
         CallValue Solve()
         {
-            // A contravariant variable reads no upper bound, a covariant one no lower one; any other the lower ones only where no upper one gives something.
+            // A contravariant variable reads no upper bound, a covariant one no lower one; any other the lower ones only where no upper one gives something. One that waits may take a covariant place yet.
             var position = row.Row.At(this.callAt.Fixed);
             if ((row.Tied || (this.callInference is null && position is not (OriginVariance.Covariant or OriginVariance.Contravariant))) && this.CallPartner(row) is { } partner)
             {
@@ -955,7 +955,7 @@ public sealed partial class Binding
                 return new(equal); // "The proven equality", which the part's fit to its place gives (PartRegion).
             }
 
-            var (upper, form) = position == OriginVariance.Contravariant ? default : this.CallUpper(at);
+            var (upper, form) = position == OriginVariance.Contravariant && !row.Waits ? default : this.CallUpper(at);
             if (row.Waits)
             {
                 return new(upper) { Waits = true };
@@ -964,7 +964,7 @@ public sealed partial class Binding
             if (!ReadsLowerBounds(position, upper is not null))
             {
                 // Whether an upper bound gives something decides the side, so where only one whose value is not known yet does, the side is not known either.
-                return upper is null ? Form() : position == OriginVariance.Covariant || LowersStated(row) || this.WaitingAtoms(upper) < AtomCount(upper) || this.HoldsOpened(upper) ? new(upper) : new(null) { Waits = true };
+                return upper is null ? Form() : position == OriginVariance.Covariant || LowersStated(row) || this.WaitingAtoms(upper) < AtomCount(upper) || this.HoldsOpened(upper) ? new(upper) { Static = StaticBeside(upper) } : new(null) { Waits = true };
             }
 
             var (lower, waits) = this.CallLower(at);
@@ -972,6 +972,26 @@ public sealed partial class Binding
 
             // "No candidate": "read as what the row forms from them as recorded, if it forms one", from the upper bounds alone.
             CallValue Form() => form is null ? default : new(form) { Recorded = true };
+        }
+
+        // CallValue.Static of the class, whose upper bounds give `upper`.
+        bool StaticBeside(BoundOrigin upper)
+        {
+            var open = false;
+            for (var i = 0; i < AtomCount(upper); i++)
+            {
+                open |= this.callIndex.TryGetValue(AtomAt(upper, i), out var node) && this.CallCandidate(this.callClassOf[node]) is { Waits: true, Origin: null };
+            }
+
+            for (var i = 0; open && i < row.Uppers.Count; i++)
+            {
+                if (this.ReadCallUpper(row.Uppers[i], at).Gives is { Kind: OriginKind.Static })
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         // Whether each lower end is one that the Type of the one argument that bounds the class from above states (StatedAtArgument): then it leaves the side to that bound.
@@ -1055,11 +1075,12 @@ public sealed partial class Binding
 
     // SPEC 15.3.6 ("the meet of all upper bounds"; "What a bound gives"): what the upper bounds of the class `at` give it in the case, null for nothing, and only then
     // what the row forms from them as recorded. The bounds of every case join as they are; one of some cases and a premise only where it is not proven to outlive
-    // the meet so far, so that the value names no Origin that it does not depend on (15.2.2). A premise over a Type's owned Origins only shortens a value and never
-    // is one (DECISIONS R7-M422).
+    // the meet so far, so that the value names no Origin that it does not depend on (15.2.2). A premise only shortens a value and never is one over a Type's owned Origins (DECISIONS R7-M422), and
+    // of a class that no more than a part that waits places covariantly: where that part gives nothing, the class reads no upper bound (R7-M846).
     private (BoundOrigin? Given, BoundOrigin? Form) CallUpper(int at)
     {
         var (row, given, form) = (this.callClasses[at], (BoundOrigin?)null, (BoundOrigin?)null);
+        var shortens = row.Waits && row.Row.At(this.callAt.Fixed) == OriginVariance.Contravariant;
         for (var i = 0; i < row.Uppers.Count; i++)
         {
             var (gives, recorded) = this.ReadCallUpper(row.Uppers[i], at);
@@ -1068,7 +1089,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (gives is not null && (given is not null || i < row.Bounds || !HoldsOwnedAtom(gives)))
+            if (gives is not null && (given is not null || i < row.Bounds || !(shortens || HoldsOwnedAtom(gives))))
             {
                 given = given is null ? gives : i < row.Every || !this.OutlivesInCase(gives, given) ? this.Meet(given, gives) : given;
             }
@@ -1179,7 +1200,7 @@ public sealed partial class Binding
             : this.RegionBounded(operand) ? this.OutlivesInCase(this.ValueIn(operand, this.BodyFunction(this.formingBody), this.callAt.Fixed).Read, nothing) : null;
 
     // SPEC 15.3.6 ("What a bound gives"): one atom of an upper bound of the class `at`, and whether it gives the candidate something. Another class is its candidate; it
-    // stands by its region, and gives, where it waits or is on the reading cycle of `at`. A region of the body keeps its name: it gives where its value is not known
+    // stands by its region, and gives, where it waits, `static` stands beside one that does (CallValue.Static) or it is on the reading cycle of `at`. A region of the body keeps its name: it gives where its value is not known
     // yet (Settled), else what it gives in the case.
     private (BoundOrigin? Read, bool Gives) ReadCallAtom(BoundOrigin atom, int at)
     {
@@ -1202,7 +1223,7 @@ public sealed partial class Binding
         }
 
         var value = this.CallCandidate(this.callClassOf[node]);
-        return value.Waits ? (row.Region, true) : (value.Origin ?? row.Region, value.Gives);
+        return value.Waits || value.Static ? (row.Region, true) : (value.Origin ?? row.Region, value.Gives);
     }
 
     // SPEC 15.3.6 ("a variable has a candidate ... where its row gives one from bounds that lead, each variable met followed by the bounds of its own row in turn, to a fixed or
@@ -1459,7 +1480,7 @@ public sealed partial class Binding
     }
 
     // The values of the node over the cases as entries, appended to `into`, each under the fewest numbers by which they differ (SPEC 8.15.2: a later reader asks no number that does not
-    // matter); a case without a value has none. A number matters where some case's value is not that of the same case without it, which is a case too. Returns whether the
+    // matter); a case without a value has none, and one with `static` beside its value (CallValue.Static) one for each. A number matters where some case's value is not that of the same case without it, which is a case too. Returns whether the
     // node waits in some case.
     private bool CallEntries(int node, List<RegionEntry> into)
     {
@@ -1478,7 +1499,13 @@ public sealed partial class Binding
         {
             if (this.callCases[i].Less(numbers).IsNone && Value(i) is { Origin: { } origin } value)
             {
-                into.Add(new(origin, RegionCases.Exact(this.callCases[i], numbers)) { Lower = value.Lower, Recorded = value.Recorded });
+                var cases = RegionCases.Exact(this.callCases[i], numbers);
+                if (value.Static)
+                {
+                    into.Add(new(BoundOrigin.Static, cases));
+                }
+
+                into.Add(new(origin, cases) { Lower = value.Lower, Recorded = value.Recorded });
             }
         }
 
@@ -1490,18 +1517,19 @@ public sealed partial class Binding
     // The solve's output for each variable. One value in every case is that Origin; none in any case is null (OpenUnsolvedOrigins gives the region). One that waits in every
     // case alike is its region beside the one value that it has so far (J2: `(E and region)`, OriginInference.Open), and so is one whose E a run before this has kept; but where that
     // value is an argument's own per-call Origin (EvidenceVariable) that nothing bounds and that stands at no other position, it is a region of the call already, shown at the argument, and the variable is that one. Any
-    // other, and one that another value or a part bound at it names (callNamed) or that several Origins fix (FixedBySeveral), is its region with an entry for each case that has a value: such a region "is in
+    // other, and one that another value or a part bound at it names (callNamed), that several Origins fix (FixedBySeveral) or that has `static` beside its value (CallValue.Static), is its region with an entry for each case that has a value: such a region "is in
     // every case what that case solves", and a case without an entry has no candidate. The position of a variable ends with a value that does not name its region, as nothing reads that region.
     private void WriteCallValues(OriginInference inference, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues)
     {
         for (var node = 0; node < this.callSolved; node++)
         {
             var (variable, region, entries, start) = (inference.Variables[node].Origin, this.callNodes[node].Region, this.valueAtoms, this.valueAtoms.Count);
-            var (waits, one, alike, later) = (this.CallEntries(node, entries), this.callValues[node].Origin, true, false);
+            var (waits, one, alike, later, beside) = (this.CallEntries(node, entries), this.callValues[node].Origin, true, false, false);
             for (var i = node; i < this.callValues.Count; i += this.callSolved)
             {
                 alike &= ReferenceEquals(this.callValues[i].Origin, one) && this.callValues[i].Waits == waits;
                 later |= this.callValues[i].Later;
+                beside |= this.callValues[i].Static;
             }
 
             var solved = one;
@@ -1524,7 +1552,7 @@ public sealed partial class Binding
             {
                 solved = this.Meet(inference.Open(region, one!), region);
             }
-            else if (!alike || waits || several || (one is not null && this.callNamed.Contains(node)))
+            else if (!alike || waits || several || beside || (one is not null && this.callNamed.Contains(node)))
             {
                 solved = region;
                 for (var i = start; i < entries.Count; i++)
@@ -1629,6 +1657,7 @@ public sealed partial class Binding
 
     // What a class is in a case: its candidate (Lower: from its lower bounds), or what it is only read as without one (Recorded); null for neither. Waits: it may still change, as a part of the
     // call waits or a `var`'s region decides it, so that only the evidence so far stands in Origin. Later: it names another class by its region, whose value comes later (SolveCases).
+    // Static: Origin names a class that waits and has no evidence so far, and `static` bounds this class too: it is the value where that one is given nothing, and their meet, which is that one's, does not show it.
     private readonly record struct CallValue(BoundOrigin? Origin)
     {
         public bool Lower { get; init; }
@@ -1638,6 +1667,8 @@ public sealed partial class Binding
         public bool Waits { get; init; }
 
         public bool Later { get; init; }
+
+        public bool Static { get; init; }
 
         internal bool Gives => this.Origin is not null && !this.Recorded && !this.Waits;
     }

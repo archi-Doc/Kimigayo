@@ -714,9 +714,9 @@ public sealed partial class Binding
     // SPEC 10.8 ("each binding places it at the polarity of its position"; "That the slot also appears in the result Type gives these Origins no
     // further position or polarity"), 15.3.6 ("a position's polarity is the direction of the bound it gives"): the positions of the Origins inside
     // the slots, each read from the bound that a binding gave it there (OriginInference.Bounds, no clause's), in the bound's cases: an upper bound is
-    // covariant, a lower one contravariant. The result, which only names the slot, places none. A part that waits places each covariant one covariantly, whether its fit then
-    // gives a bound or not (OriginInference.OpensRegion), but for two, which wait no more: one that is tied to an Origin (OriginInference.Tied), and one
-    // that the expected result alone bounds, which is what that asks of it.
+    // covariant, a lower one contravariant. The result, which only names the slot, places none. Nor does a part that waits (OriginInference.OpensRegion): only
+    // its fit, which is still to come, shows whether it gives a bound, so its covariant place is the region's (RecordOpenings), and the variable has here what the call without that part gives it, for a part that
+    // gives nothing leaves the call so. Two wait no more: one that is tied to an Origin (OriginInference.Tied), and one that the expected result alone bounds, which is what that asks of it.
     private void PlaceSlotVariables(OriginInference inference)
     {
         for (var i = 0; inference.SlotVariableCount != 0 && i < inference.Positions.Count; i++)
@@ -743,10 +743,6 @@ public sealed partial class Binding
                 else if (inference.Tied(variable))
                 {
                     inference.OpensRegion.Remove(variable);
-                }
-                else
-                {
-                    row = row.Join(RegionRow.Of(OriginVariance.Covariant));
                 }
             }
 
