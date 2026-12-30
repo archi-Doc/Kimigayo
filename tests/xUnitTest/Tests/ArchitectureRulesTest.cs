@@ -408,7 +408,6 @@ public class ArchitectureRulesTest
         "Binding.ObjectViews.cs:FindObjectErasure=1 declared",
         "Binding.ObjectViews.cs:FindObjectErasure=2 key",
         "Binding.OpenOrigins.cs:OpenKnownOrigins=1 unchanged",
-        "Binding.OpenOrigins.cs:OpenSlotOrigins=1 unchanged",
         "Binding.OpenOrigins.cs:PerCallStandIn=1 unchanged",
         "Binding.OpenOrigins.cs:ReplaceOpenOrigins=1 unchanged",
         "Binding.OpenSlots.cs:FillOpenSlots=1 sufficient",
