@@ -8,7 +8,6 @@ global using Arc.Unit;
 global using Kimi;
 global using Microsoft.Extensions.DependencyInjection;
 global using Tinyhand;
-global using ValueLink;
 using System.Runtime.InteropServices;
 using Kimi.Command;
 using Kimi.Unit;
