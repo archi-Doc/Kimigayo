@@ -169,7 +169,7 @@ public sealed partial class Binding
     // (IsOpenAtom; SPEC 10.8: a slot still unbound in a call is no mismatch), else none, final, whatever the reason: the projection
     // names no Type, and the records are the declarations' and the use's (SPEC 23.1.2). No subject-kind test decides pending or none.
     // W5 (ContractSolver's Completion): Complete only where no route applies (each route's static gate, no chain path naming the
-    // receiver, no registered conformance for it), Provisional past any gate.
+    // receiver, no registered conformance for it) or the selection that names the Type is final (SelectedOutcome), else Provisional.
     private ProjectionOutcome ProjectionSpecification(BoundType projection, BindingScope scope, QuerySite site)
     {
         var builtin = this.BuiltinArithmeticOutput(projection, scope, site, out var completion);
@@ -1401,14 +1401,18 @@ public sealed partial class Binding
     // row's complete Type, no Subject); else, where the selection rested (its Error: SPEC 8.3.3 Limits, 23.1.2; O-639 (e) A4-2, DECISIONS
     // R7-M275), Failed resting on that record, joined as a failed input is; else no Type. An outcome with no Type is Undecided when the
     // projection rests or a row is Undecided, and Pending when a read is not final. W5: Complete only where no chain path names the
-    // receiver (`named`) and the member has no candidate (Candidates), else Provisional.
+    // receiver (`named`) and either a row names the Type while every read of the selection is final and none failed (what a view's table
+    // rests on too, W7), or the member has no candidate (Candidates), else Provisional.
     private ProjectionOutcome SelectedOutcome(int start, BoundType receiver, in OwnRead selection, bool named)
     {
         var (pending, undecided) = (this.AssociatedEvidencePending || selection.Pending, selection.Rests || this.UndecidedRow(start));
+        var final = !named && !pending && !undecided && !selection.Limited && selection.Error is null;
         for (var k = start; k < this.bindingScratch.Count; k++)
         {
             var row = this.bindingScratch[k];
-            var invalid = row.Path is { } path && FailedPath(path) is { } failed && !this.LimitedEligibility(failed) ? failed : null;
+            var failed = row.Path is { } path ? FailedPath(path) : null;
+            var invalid = failed is not null && !this.LimitedEligibility(failed) ? failed : null;
+            final &= failed is null;
             if (invalid is not null)
             {
                 _ = this.JoinOrSettle(ConstraintProof.Error, invalid, null); // the failed input the outcome rests on (PathEvidence's join)
@@ -1423,7 +1427,7 @@ public sealed partial class Binding
         if (this.FirstInstanceRow(start) is var first && first >= 0)
         {
             var row = this.bindingScratch[first];
-            return new(row.Binding, row.Path is null ? null : receiver, false, row.Path, row.Identity, Completion.Provisional);
+            return new(row.Binding, row.Path is null ? null : receiver, false, row.Path, row.Identity, final ? Completion.Complete : Completion.Provisional);
         }
 
         if (selection.Error is { } rest)
