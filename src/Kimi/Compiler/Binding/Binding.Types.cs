@@ -522,6 +522,11 @@ public sealed partial class Binding
         }
 
         var symbol = head.Symbol;
+        if (syntax is SyntaxFormKoto { Akind: KotoKind.RootName, Operands: [{ } path] } && head.End == PathEnd.Projection)
+        {
+            return this.BindType(path, scope, context); // SPEC 9.6: the `::` is a fact of the path's head (IsRooted), so the path below it is the projection.
+        }
+
         if (syntax is MemberAccessKoto projection && head.End == PathEnd.Projection)
         {
             return this.BindAssociatedProjection(projection, scope, context, out var recorded) ?? this.FailMissing(syntax, scope, BindingRequirement.MissingType, null, recorded);

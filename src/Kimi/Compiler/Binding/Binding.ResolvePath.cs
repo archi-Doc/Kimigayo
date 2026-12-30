@@ -993,7 +993,7 @@ public sealed partial class Binding
                     this.nameSteps.Add(new(NameStepKind.RootOperand, root.Operands[0], rooted.Symbol, null, default, default, default, null, null, null));
                 }
 
-                return rooted.End == PathEnd.Projection ? new(PathEnd.Unresolved, null, root.Operands[0], null) : rooted; // Its former reads no `::` (PLAN G878, G3281).
+                return rooted;
         }
 
         if (TypeSpelling(syntax) is not { } name)
