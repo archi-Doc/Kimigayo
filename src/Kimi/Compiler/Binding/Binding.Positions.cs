@@ -161,7 +161,7 @@ public sealed partial class Binding
     internal int OwnPosition(BoundType type, int place)
     {
         var position = 0;
-        for (var wanted = AbovePart.Whole.Lift(this.OwnPlace(type, place)); place > 0 && this.Listed(type).Positions[position] with { Repeated = false } != wanted;)
+        for (var wanted = this.OwnPlace(type, place); place > 0 && this.Listed(type).Positions[position] with { Repeated = false } != wanted;)
         {
             position++; // One of the first: an own place before it, or it, has the entry.
         }
@@ -323,14 +323,13 @@ public sealed partial class Binding
 
     // What stands at a place of a part, `inner` in the part, below `outer`: the outermost layer that lends or shares stays, and past a shared one nothing is
     // Written. What stands in an argument that only a signature names, only that signature names; what only a signature in it names stands where the
-    // argument stands, and is held there where one way to the argument is Concealed.
+    // argument stands.
     private static PositionLayers Under(PositionLayers outer, PositionLayers inner)
     {
         const PositionLayers first = PositionLayers.BelowShared | PositionLayers.BelowExclusive;
         var under = outer | ((outer & first) == PositionLayers.None ? inner : inner & ~first);
         under &= (under & PositionLayers.BelowShared) == PositionLayers.None ? under : ~PositionLayers.Written;
-        return !OriginPlace.Holds(outer) ? outer : OriginPlace.Holds(inner) ? under
-            : (outer & PositionLayers.Concealed) != 0 ? under | PositionLayers.Named : under & ~(WrittenThrough | PositionLayers.Named);
+        return !OriginPlace.Holds(outer) ? outer : OriginPlace.Holds(inner) ? under : under & ~(WrittenThrough | PositionLayers.Named);
     }
 
     // What a declaration puts above an argument of its slot (SPEC 15.6), by the ways to it that its storage shows: one past an exclusive layer
@@ -338,7 +337,7 @@ public sealed partial class Binding
     // A signature that names the slot stays beside them (Named); where it alone does, it is all there is.
     private static PositionLayers AtSlot(PositionLayers slot)
     {
-        var kept = slot & (WrittenThrough | PositionLayers.Concealed);
+        var kept = slot & WrittenThrough;
         kept |= (slot & PositionLayers.Signature) != 0 ? (slot & Signed) | PositionLayers.Named : PositionLayers.None;
         return (slot & PositionLayers.BelowExclusive) != 0 ? kept | PositionLayers.BelowExclusive
             : (slot & PositionLayers.Inline) != 0 ? kept
@@ -789,7 +788,7 @@ public sealed partial class Binding
             {
                 Variance = at,
                 Exclusive = position.Exclusive || at == OriginVariance.Invariant,
-                Layers = Under(this.Layers, position.Layers) & ~PositionLayers.Concealed, // No reader of a position asks it.
+                Layers = Under(this.Layers, position.Layers),
                 ExclusiveLayers = Math.Min(this.ExclusiveLayers + position.ExclusiveLayers, 2),
             };
         }

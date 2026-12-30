@@ -787,13 +787,11 @@ public sealed partial class Binding
             above &= ~(Signed | PositionLayers.Named);
         }
 
-        if ((above & ~PositionLayers.Concealed) == PositionLayers.Exclusive)
+        if (above == PositionLayers.Exclusive)
         {
-            this.LayersPart(type, schema, above | PositionLayers.BelowShared, ref changed, query); // Two ways: one past a shared layer, one past none.
+            this.LayersPart(type, schema, PositionLayers.BelowShared | PositionLayers.Exclusive, ref changed, query); // Two ways: one past a shared layer, one past none.
             above = PositionLayers.None;
         }
-
-        above = (above & PositionLayers.Concealed) != 0 ? Under(above, Conceals) : above;
 
         var state = above switch
         {
@@ -804,12 +802,10 @@ public sealed partial class Binding
             PositionLayers.BelowExclusive | WrittenThrough => 4,
             PositionLayers.Signature => 5,
             Signed => 6,
-            Conceals => 7,
-            PositionLayers.BelowShared | PositionLayers.Exclusive | PositionLayers.Concealed => 8,
-            BelowRaw => 9,
+            BelowRaw => 7,
             _ => throw new UnreachableException(),
         };
-        if (!type.CarriesOriginOrSlot || !this.FirstVisit(type, query, (ushort)(1 << state)))
+        if (!type.CarriesOriginOrSlot || !this.FirstVisit(type, query, (byte)(1 << state)))
         {
             return;
         }
@@ -826,13 +822,12 @@ public sealed partial class Binding
             }
         }
 
-        // SPEC 8.5.4, 15.6: what an instance puts in a projection that the declaration leaves one (StoredForm), the declaration does not show, nor what a
-        // stored Closure holds: all that is named below stands there, and no slot below is asked. A Function Item's signature is read as one that gives.
-        PositionLayers? alone = (above & (Signed | PositionLayers.Concealed)) != 0 ? above
-            : type.Kind is BoundTypeKind.AssociatedProjection or BoundTypeKind.RestedProjection or BoundTypeKind.Closure ? Under(above, Conceals)
+        // SPEC 8.5.4: what an instance puts in a projection that the declaration leaves one (StoredForm), the declaration does not show, for its
+        // subject and for its Origin arguments; nor does it show what a stored Closure holds. A Function Item's signature is read as one that gives.
+        PositionLayers? alone = (above & Signed) != 0 ? above
             : type.Kind == BoundTypeKind.FunctionItem || (type.Kind == BoundTypeKind.Function && this.slotPhase == 3 && this.Gives(type, binder: null)) ? Signed
             : type.Kind == BoundTypeKind.Function ? PositionLayers.Signature : null;
-        var layers = this.LayersOf(type);
+        var layers = type.Kind is BoundTypeKind.AssociatedProjection or BoundTypeKind.RestedProjection or BoundTypeKind.Closure ? WrittenThrough : this.LayersOf(type);
         var own = alone ?? Under(above, layers);
         if (type.Origin is { } origin)
         {
