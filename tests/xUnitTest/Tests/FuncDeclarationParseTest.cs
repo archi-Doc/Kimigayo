@@ -4,6 +4,7 @@ using Kimi;
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
 using Xunit;
+using static XunitTest.ParseTestHelper;
 
 namespace XunitTest;
 
@@ -81,6 +82,36 @@ public class FuncDeclarationParseTest
         finally
         {
             builder.Dispose();
+        }
+    }
+
+    // SPEC 8.2.1, F.5: a slot's requirement is a Constraint Clause of the declaration for each operand of its top `and`, each at its own part, before
+    // the body's.
+    [Theory]
+    [InlineData("A and B and C", "T is A", "B", "C")]
+    [InlineData("A or B", "T is A or B")]
+    [InlineData("A and B or C", "T is A and B or C")]
+    [InlineData("A and (B or C)", "T is A", "(B or C)")]
+    [InlineData("(A and B) and C", "T is (A and B)", "C")]
+    [InlineData("not A", "T is not A")]
+    [InlineData("A and not B", "T is A", "not B")]
+    [InlineData("Callable<(i32) -> Option<U>> and K<T.Item>", "T is Callable<(i32) -> Option<U>>", "K<T.Item>")]
+    public void ASlotsRequirementIsAClauseForEachPart(string requirement, params string[] parts)
+    {
+        foreach (var declaration in new[]
+        {
+            "func f<U, {0}>(x: T)\n    U is D\n    U.Item is D", "struct S<U, {0}>\n    U is D\n    U.Item is D", "enum E<U, {0}>\n    U is D\n    U.Item is D\n    A",
+            "contract C<U, {0}>\n    U is D\n    U.Item is D", "contract C\n    func f<U, {0}>(x: T)\n        U is D\n        U.Item is D",
+        })
+        {
+            var source = string.Format(declaration, "T is " + requirement);
+            var tree = ParseSuccess(source);
+            VerifyParents(tree.RootKoto);
+            var slot = KotoTree.Walk(tree.RootKoto).OfType<GenericParameterKoto>().Single(static x => x.Identifier == "T");
+            var clauses = (slot.Parent is FunctionKoto function ? function.TypeConstraints : ((DeclarationContainerKoto)slot.Parent!).ConstraintNodes).Cast<IsKoto>().ToArray();
+            Assert.Equal([.. parts, "U is D", "U.Item is D"], clauses.Select(x => source.Substring(x.Span.Start, x.Span.Length)));
+            Assert.Equal(parts.Length, clauses.Count(static x => x.IsSlotConstraint));
+            Assert.All(clauses[..parts.Length], x => Assert.Equal((true, "T", slot.Span), (x.IsSlotConstraint, ((IdentifierNameKoto)x.Left).IdentifierName, x.Left.Span)));
         }
     }
 

@@ -398,10 +398,12 @@ public static partial class Parser
 
     /// <summary>Parses a declaration's Type parameters at their <c>&lt;</c> (SPEC F.5 GenericParameters).</summary>
     /// <param name="reader">The token reader.</param>
+    /// <param name="constraints">The Constraint Clauses written on the slots, in their order, or <see langword="null"/> when there is none.</param>
     /// <param name="allowLength">Whether the declaration takes length slots: a function does (SPEC 4.4), a Container does not.</param>
     /// <returns>The parameters read, or <see langword="null"/> when there is none; a failed parameter is reported and left out.</returns>
-    private static List<TypeKoto>? ParseGenericParameters(ref TokenReader reader, bool allowLength = false)
+    private static List<TypeKoto>? ParseGenericParameters(ref TokenReader reader, out List<IsKoto>? constraints, bool allowLength = false)
     {
+        constraints = null;
         Debug.Assert(reader.CurrentTokenKind == TokenKind.LessThan);
         reader.Advance();
 
@@ -415,7 +417,7 @@ public static partial class Parser
                 return list;
             }
 
-            if (ParseGenericParameter(ref reader) is not { } parameter)
+            if (ParseGenericParameter(ref reader, ref constraints) is not { } parameter)
             {
                 // The failed parameter is skipped within the list, which continues after its comma.
                 reader.SkipListItem(typeArguments: true);
@@ -444,9 +446,12 @@ public static partial class Parser
         return list;
     }
 
-    /// <summary>Parses one Type parameter (SPEC F.5 GenericParameter): a Name, a pair <c>Name / Name</c> or a length slot <c>length Name</c>.</summary>
+    /// <summary>Parses one Type parameter (SPEC F.5 GenericParameter): a Name with its requirement, a pair <c>Name / Name</c> or a length slot
+    /// <c>length Name</c>.</summary>
+    /// <param name="reader">The token reader.</param>
+    /// <param name="constraints">The list's Constraint Clauses so far, to which a slot's are added.</param>
     /// <returns>The parameter, or <see langword="null"/> where its Name is missing (reported here, by the Name read); the list skips the item.</returns>
-    private static TypeKoto? ParseGenericParameter(ref TokenReader reader)
+    private static TypeKoto? ParseGenericParameter(ref TokenReader reader, ref List<IsKoto>? constraints)
     {
         if (reader.IsCurrentIdentifier("length") && reader.PeekKind(1).IsIdentifierOrContextualKeyword())
         {
@@ -472,6 +477,11 @@ public static partial class Parser
 
         var parameter = new GenericParameterKoto(ref reader, SourceSpan.FromBounds(first.Start, reader.PreviousSyntaxEnd), name, semantics);
         reader.Hover(parameter, nameSpan);
+        if (semantics is null && reader.CurrentTokenKind == TokenKind.Is)
+        {
+            ParseSlotConstraints(ref reader, parameter, constraints ??= []);
+        }
+
         return parameter;
     }
 

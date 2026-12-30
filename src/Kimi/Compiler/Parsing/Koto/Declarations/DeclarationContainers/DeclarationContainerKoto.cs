@@ -143,6 +143,9 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
 
     private int fragmentOrdinal;
 
+    // Whether a fragment before the one last read supplied the Constraints or the Origin clauses (AddSlotConstraints; SPEC 6.1.2).
+    private bool constraintsSupplied;
+
     /// <summary>Gets Properties and functions in declaration order.</summary>
     public IReadOnlyList<Koto> Members => (IReadOnlyList<Koto>?)this.kotoList ?? [];
 
@@ -207,6 +210,25 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
 
         this.TypeConstraints.Add(constraint);
         constraint.Parent = this;
+    }
+
+    // SPEC 6.1.2: one fragment supplies the shared Constraints and Origin clauses, by its header, its body or both. Notes behind each header whether an
+    // earlier one did, for the body too (ParseMembers), and then reports this one's slot clauses at their subjects, a count that excluded syntax
+    // skips (SPEC 19.4); else they come before the body's.
+    private void AddSlotConstraints(ref TokenReader reader, List<IsKoto>? constraints)
+    {
+        this.constraintsSupplied = this.typeConstraints is { Count: > 0 } || OriginClauses.Get(this).Count != 0;
+        for (var i = 0; i < constraints?.Count; i++)
+        {
+            if (this.constraintsSupplied && !reader.InExcludedSyntax)
+            {
+                constraints[i].Left.AddDiagnostic(DiagnosticCode.DuplicateTypeConstraintDefinition_Kd);
+            }
+            else
+            {
+                this.AddTypeConstraint(constraints[i]);
+            }
+        }
     }
 
     /// <summary>Applies a parsed declaration header when the corresponding member kind is still empty.</summary>
@@ -671,7 +693,7 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
             this,
             new MemberParseState(
                 parseDeclarationContainers,
-                this.TakesConstraints && this.typeConstraints is not { Count: > 0 } && OriginClauses.Get(this).Count == 0));
+                this.TakesConstraints && !this.constraintsSupplied));
         reader.Depth++; // The members lie one level below their container (DECISIONS BU-112).
         Parser.ParseItemList(ref reader, ref list, out var markers);
         reader.Depth--;
@@ -745,6 +767,7 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
             Parser.JudgeProtectedPlacement(container, (DeclarationContainerKoto)container.Parent!);
         }
 
+        container.AddSlotConstraints(ref reader, declaration.Constraints);
         container.SetBases(declaration.Bases);
 
         if (reader.CurrentTokenKind == TokenKind.StartBlock)

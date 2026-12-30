@@ -109,11 +109,12 @@ public static partial class Parser
 
         // The header's form selects the list's production: a specialization's TypeArguments, else GenericParameters (SPEC F.6.3).
         List<TypeKoto>? genericArguments = null;
+        List<IsKoto>? slotConstraints = null;
         if (reader.CurrentTokenKind == TokenKind.LessThan)
         {
             genericArguments = form == FunctionForm.Specialization
                 ? ParseSpecializationArguments(ref reader)
-                : ParseGenericParameters(ref reader, allowLength: true);
+                : ParseGenericParameters(ref reader, out slotConstraints, allowLength: true);
         }
 
         RejectCallableOriginList(ref reader);
@@ -151,6 +152,11 @@ public static partial class Parser
             IsSpecialization = form == FunctionForm.Specialization,
         };
         functionKoto.SetCaptures(captures);
+        for (var i = 0; i < slotConstraints?.Count; i++)
+        {
+            functionKoto.AddTypeConstraint(slotConstraints[i]);
+        }
+
         if (form == FunctionForm.Expression)
         {
             if (methodName.Length != 0)
