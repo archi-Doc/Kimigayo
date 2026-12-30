@@ -242,38 +242,6 @@ public sealed partial class Binding
             }
         }
 
-        // SPEC 15.3.6, 15.2.2, 8.1.1 (PLAN G2396): the next operand of the formed premise as a solve reads it, unless it holds as declared: a longer meet
-        // that the callee states, or that a bound projection forms of its own Origin argument and its subject's Origin, is its operands, one premise each; a
-        // shorter one is read whole. An end that a Type argument gives (GivenByArgument) has no end of the callee, only its image at the use. So each longer
-        // end is the callee's or the use's, never of both. A meet of a signature holds outer Origins alone (SPEC 15.4.3), so the image of an operand is a
-        // pair's. A conformance's condition states the callee's ends alone (NextPart), and its reader maps them.
-        private bool NextOperand()
-        {
-            var premise = this.formed.Premise;
-            if (this.formed.Count > 1)
-            {
-                var atom = AtomAt(premise.Stored!, this.formed.Next);
-                premise = premise.Longer is null ? premise with { Value = atom } : premise with { Longer = atom, Value = this.pairs.Binder is null ? atom : this.binding.Substitute(atom, this.pairs) };
-            }
-
-            this.formed.Next++;
-            if (HoldsAsDeclared(premise.Longer, premise.Outer, premise.Equality))
-            {
-                return false;
-            }
-
-            if (premise.Rule is null)
-            {
-                var given = (Longer: ByArgument(premise.Longer), Outer: ByArgument(premise.Outer));
-                premise = premise with { Longer = given.Longer is null ? premise.Longer : null, Outer = given.Outer is null ? premise.Outer : null, Given = given };
-            }
-
-            this.Current = premise;
-            return true;
-
-            static BoundOrigin? ByArgument(BoundOrigin? end) => end is { GivenByArgument: true } ? end : null;
-        }
-
         // Ends the enumeration's queries: its last layer's, if any, then its own.
         public readonly void Dispose()
         {
@@ -471,6 +439,38 @@ public sealed partial class Binding
 
             var (stated, published) = (pattern is not null && this.definition is not null, this.binding.publishesConditions is not null);
             return (published ? stated : InComparison(this.comparison) && !this.binding.formingBody.IsBody) ? null : this.binding.OwedEvidence(type, new(this.binding.RelationScope(this.use, this.comparison)!, this.use, this.comparison, Stated: stated));
+        }
+
+        // SPEC 15.3.6, 15.2.2, 8.1.1 (PLAN G2396): the next operand of the formed premise as a solve reads it, unless it holds as declared: a longer meet
+        // that the callee states, or that a bound projection forms of its own Origin argument and its subject's Origin, is its operands, one premise each; a
+        // shorter one is read whole. An end that a Type argument gives (GivenByArgument) has no end of the callee, only its image at the use. So each longer
+        // end is the callee's or the use's, never of both. A meet of a signature holds outer Origins alone (SPEC 15.4.3), so the image of an operand is a
+        // pair's. A conformance's condition states the callee's ends alone (NextPart), and its reader maps them.
+        private bool NextOperand()
+        {
+            var premise = this.formed.Premise;
+            if (this.formed.Count > 1)
+            {
+                var atom = AtomAt(premise.Stored!, this.formed.Next);
+                premise = premise.Longer is null ? premise with { Value = atom } : premise with { Longer = atom, Value = this.pairs.Binder is null ? atom : this.binding.Substitute(atom, this.pairs) };
+            }
+
+            this.formed.Next++;
+            if (HoldsAsDeclared(premise.Longer, premise.Outer, premise.Equality))
+            {
+                return false;
+            }
+
+            if (premise.Rule is null)
+            {
+                var given = (Longer: ByArgument(premise.Longer), Outer: ByArgument(premise.Outer));
+                premise = premise with { Longer = given.Longer is null ? premise.Longer : null, Outer = given.Outer is null ? premise.Outer : null, Given = given };
+            }
+
+            this.Current = premise;
+            return true;
+
+            static BoundOrigin? ByArgument(BoundOrigin? end) => end is { GivenByArgument: true } ? end : null;
         }
 
         // One step of a part above a borrow layer: its Type's next clause, in the pattern part's terms (the same clause of the pattern
