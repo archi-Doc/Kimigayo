@@ -39,8 +39,7 @@ public sealed partial class Binding
     // SPEC 15.6.4 step 1: `declaring`, a selected member's declaring Type as the call's scope forms it, for a call on a value: its Origins are the call's where an argument can shorten
     // one (OpenOccurrence); as selected for a member that a Type or no receiver reaches.
     private BoundType? SelectedOccurrence(InvocationKoto call, BoundType? declaring, BindingSymbol member)
-        => declaring is { RelatesOrigin: true } && member is { ReceiverIndex: >= 0, Declaration: FunctionKoto callee, Scope.Owner: DeclarationContainerKoto container } &&
-            this.ParameterSymbol(callee, member.ReceiverIndex).Type is { } self && this.NamesOccurrence(callee, container, member.ReceiverIndex)
+        => declaring is { RelatesOrigin: true } && this.NamesOccurrence(member) && this.ParameterSymbol((FunctionKoto)member.Declaration, member.ReceiverIndex).Type is { } self
             ? this.OpenOccurrence(declaring, call, ReferenceEquals(self.Symbol, declaring.Symbol) && self.Kind == declaring.Kind ? OriginVariance.Covariant : this.PartVariance(self, 0, this, null, default), member, null)
             : declaring;
 

@@ -488,12 +488,17 @@ public sealed partial class Binding
         _ => proposition,
     };
 
-    // Whether an argument of the method `callee` can shorten an Origin of its receiver's Type: a parameter beside the receiver, or a clause, names a slot of the
+    // Whether a call of `member` can shorten an Origin of its receiver's Type: a parameter beside the receiver, or a clause, names a slot of the
     // declaring Type, or the callee states a relation, or assumes one of its result (SPEC 15.6.1), which may bound one slot by another. Any other occurrence keeps the receiver's Origins, which the receiver's fit alone gives.
     // Its limit: a slot that the receiver's own borrow names (`self: ref{s}/Self`), or that a fixed expected result bounds at an invariant position (15.3.6), could be
     // shorter than the receiver's Origin, and such a call is refused though the function that writes the receiver's Type out is accepted (PLAN G3250).
-    private bool NamesOccurrence(FunctionKoto callee, DeclarationContainerKoto container, int receiver)
+    private bool NamesOccurrence(BindingSymbol member)
     {
+        if (member is not { ReceiverIndex: >= 0 and var receiver, Declaration: FunctionKoto callee, Scope.Owner: DeclarationContainerKoto container })
+        {
+            return false;
+        }
+
         if (this.originDeclarations.TryGetValue(OriginBinder(callee), out var stated) && stated.Relations.Length != 0)
         {
             return true;
