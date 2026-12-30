@@ -1776,3 +1776,6 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G1183** by Q-1822 (W-748, DECISIONS R7-M841): `f(u0@move, mk2(mk6()), stop())` gives `UnboundTypeArgument_Kd` at `mk6()` (`artifacts/units/g3374/q/g1183-i`).
   - **G1350** by Q-1822 (W-748, DECISIONS R7-M841): the call with one part that fails at the layer has that part's record, as over a Type parameter (`artifacts/units/g3374/q/g1350-{i,x,c}`).
   - **G1019** by Q-1822 (W-748, DECISIONS R7-M841): its programs have the records of their closed twins (`artifacts/units/g3374/q/g1019-{xd2,xd2o,wr1,wr1o}`).
+  - **G3882** by Q-1787 (W-748, DECISIONS R7-M818): a named alias has left stage 5 (`artifacts/units/named-alias/rows/g3882-v`).
+  - **G3883** by Q-1787 (W-748, DECISIONS R7-M818): a use of a name with a Duplicate has no second record (rows `two-equal-i`, `two-other-i`).
+  - **G573** by Q-1787 (W-748, DECISIONS R7-M818): a `::` path has no member step of its own: `::Derived.Node` with an inherited `Node`, `::S.P` inside `S` over a private `P`, and `::B.Node` over a protected `Node` in a derived body are accepted, as without `::` (`artifacts/units/named-alias/a/mend/root-inherited-v`, `a/mend/g573-*`).
