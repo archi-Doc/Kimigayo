@@ -770,9 +770,10 @@ public sealed partial class Binding
                     {
                         // SPEC 10.8: an Origin the constructor quantifies is no bound for the construction's (as CollectOriginInference's).
                         // A premise whose shorter end a Type argument gives (no Outer) bounds no slot.
-                        // A value that a Type argument holds is the caller's (Longer none), in the same constructor's own body too, where the
-                        // caller's and the constructor's own Origin are one object (PLAN G2271).
-                        var longer = premise.Longer;
+                        // A value that a Type argument holds is the caller's (Stored none), in the same constructor's own body too, where the
+                        // caller's and the constructor's own Origin are one object (PLAN G2271); an end that a projection of the input names is
+                        // the constructor's own, as in a call (CallBound; SPEC 8.2.3).
+                        var longer = premise.Stored;
                         if (premise.Clause is not null && premise.Cases.Fixed.IsNone)
                         {
                             AddStaticClause(this.staticClauses, WrittenEnd(longer, premise.Value), WrittenEnd(premise.Outer, premise.Substituted), premise.Equality, premise.Clause);
