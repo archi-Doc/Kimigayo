@@ -250,7 +250,7 @@ public sealed partial class Binding
     // for a parameter of the Contract's, which no call chooses, beside a projection that one does. Empty where the classes are undecided, which CalleeForms.Cut says.
     internal BoundType?[] StatedProjections(BindingScope own, BoundType?[] parameters, Subst declared)
     {
-        return HasTypeIdentity(own) && this.StatedClasses(own, [.. parameters.OfType<BoundType>()]) is { } classes ? Array.ConvertAll(parameters, Projection) : [];
+        return HasTypeIdentity(own) && this.StatedClasses(own, parameters.OfType<BoundType>().ToHashSet()) is { } classes ? Array.ConvertAll(parameters, Projection) : [];
 
         BoundType? Projection(BoundType? parameter)
         {

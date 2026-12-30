@@ -521,13 +521,14 @@ internal sealed partial class TyCtxt
         var stated = binding.StatedProjections(binding.ConstraintScope(types.Target.Declaration), [.. declared.Types, .. holder is null ? [] : this.AsDeclared(holder.Symbol!, null, null).Types], declared);
         for (var i = 0; i < stated.Length; i++)
         {
-            BoundType?[] given = [.. types.Types, .. holder is null ? [] : types.Declaring!.Components];
-            given = [.. given.Select((x, k) => stated[k] is { } type ? this.Apply(type, types).Type ?? x : x)];
-            var (own, arguments) = (given[..types.Types.Length], given[types.Types.Length..]);
-            types = this.Intern(types.Target, types.Self, holder is null ? null : this.Rebuild(holder, arguments!, holder.Origin, (BoundOrigin[])holder.OriginArguments), own, types.Lengths, types.Origins, types.Inputs);
+            var own = types.Types.ToArray().Select((x, k) => Given(x, k)).ToArray();
+            var declaring = holder is null ? null : this.Rebuild(holder, types.Declaring!.Components.Select((x, k) => Given(x, k + own.Length)!).ToArray(), holder.Origin, (BoundOrigin[])holder.OriginArguments);
+            types = this.Intern(types.Target, types.Self, declaring, own, types.Lengths, types.Origins, types.Inputs);
         }
 
         return types;
+
+        BoundType? Given(BoundType? type, int parameter) => stated[parameter] is { } projection ? this.Apply(projection, types).Type ?? type : type;
     }
 
     // A numbered Closure's graph: its definition's signature and environment under the context, its call receiver at input 0.
