@@ -255,21 +255,21 @@ public sealed partial class Binding
 
     // Read only provenance that ordinary lookup actually selected in this target; no alias lookup or Type reconstruction occurs.
     private Koto? ImportedOrigin(Koto syntax)
-        => this.FirstWritten(syntax, node => this.importedContainers.TryGetValue(node, out var import) ? import.WrittenOrigin : null);
+        => this.FirstWritten(syntax, default, static (binding, _, node) => binding.importedContainers.TryGetValue(node, out var import) ? import.WrittenOrigin : null);
 
     // SPEC 9.5, 18.2.2: whether an alias that a base clause names at `use` (InBaseClause) writes a projection that would be a cycle there (ProjectsThroughItsOwnClause):
     // its target was formed outside the clause.
     private bool ProjectsThroughClause(AliasKoto alias, Koto use, BindingScope scope)
-        => this.FirstWritten(alias.TargetSyntax, node => node is MemberAccessKoto { Left: var receiver } && HirTables.LookupOf(node) == PathEnd.Projection &&
-            HirTables.TypeOf(receiver) is { } subject && this.ProjectsThroughItsOwnClause(use, subject, scope) ? node : null) is not null;
+        => this.FirstWritten(alias.TargetSyntax, (use, scope), static (binding, at, node) => node is MemberAccessKoto { Left: var receiver } && HirTables.LookupOf(node) == PathEnd.Projection &&
+            HirTables.TypeOf(receiver) is { } subject && binding.ProjectsThroughItsOwnClause(at.Use, subject, at.Scope) ? node : null) is not null;
 
-    // The first answer of `ask` over what a written Type writes, itself or in the targets of the named aliases it goes through, each once.
-    private Koto? FirstWritten(Koto syntax, Func<Koto, Koto?> ask)
+    // The first answer of `ask`, put at the use `at`, over what a written Type writes, itself or in the targets of the named aliases it goes through, each once.
+    private Koto? FirstWritten(Koto syntax, (Koto Use, BindingScope Scope) at, Func<Binding, (Koto Use, BindingScope Scope), Koto, Koto?> ask)
     {
         var visitor = this.targetVisitor ??= new(this);
         try
         {
-            visitor.Ask = ask;
+            (visitor.At, visitor.Ask) = (at, ask);
             visitor.Visit(syntax);
             return visitor.Found;
         }
@@ -282,7 +282,9 @@ public sealed partial class Binding
 
     private sealed class TargetVisitor(Binding binding) : KotoVisitor
     {
-        internal Func<Koto, Koto?> Ask { get; set; } = null!;
+        internal (Koto Use, BindingScope Scope) At { get; set; }
+
+        internal Func<Binding, (Koto Use, BindingScope Scope), Koto, Koto?> Ask { get; set; } = null!;
 
         internal Koto? Found { get; set; }
 
@@ -295,7 +297,7 @@ public sealed partial class Binding
                 return;
             }
 
-            this.Found = this.Ask(node);
+            this.Found = this.Ask(binding, this.At, node);
             if (binding.importedContainers.TryGetValue(node, out var import) && import.Declaration is { Name: not null } alias && !this.Aliases.Contains(alias))
             {
                 this.Aliases.Add(alias);
