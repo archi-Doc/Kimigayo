@@ -478,8 +478,10 @@ public sealed partial class Binding
             }
 
             // A named alias of the normal form gives its target, as at every path's step.
-            var selected = this.Handed(nested);
-            this.PublishProjectionMember(syntax, selected, nested.Declaration is AliasKoto alias ? ImportOf(alias) : default);
+            var candidates = default(TypeCandidates);
+            this.AddTypeCandidates(ref candidates, nested, scope, LookupRole.Qualifier, 0, syntax);
+            var selected = (candidates.Match ?? candidates.First)!;
+            this.PublishProjectionMember(syntax, selected, candidates.Import);
             return this.BindContainerReference(syntax, selected, scope, this.TypeContext(syntax, scope), []) is { } nestedType ? Complete(syntax.Right, nestedType) : null;
         }
 

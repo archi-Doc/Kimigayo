@@ -286,13 +286,13 @@ public sealed partial class Binding
                 return false;
             }
 
-            if (IsCore(qualifier) && IsCore(symbol) && this.AlsoAssociated(environment, TypeSpelling(member.Right)!, member, scope))
+            if (IsCore(qualifier) && symbol.Kind is BindingSymbolKind.Type or BindingSymbolKind.Alias && this.AlsoAssociated(environment, TypeSpelling(member.Right)!, member, scope))
             {
                 this.RecordPending(member, BindingRequirement.Ambiguous, []); // SPEC 9.7.3: it resolves both ways (a flag).
                 return false;
             }
 
-            if (IsCore(symbol) && this.NamedAliasOf(syntax) is not null && (environment = this.CompleteOrigins(environment!, null, member.Left, scope, context with { SuppressOuter = false })) is null)
+            if (symbol.Declaration is not GroupKoto && this.NamedAliasOf(syntax) is not null && (environment = this.CompleteOrigins(environment!, null, member.Left, scope, context with { SuppressOuter = false })) is null)
             {
                 return false; // SPEC 9.7.2: the alias's Type is read with every slot that the path leaves open completed at the use.
             }

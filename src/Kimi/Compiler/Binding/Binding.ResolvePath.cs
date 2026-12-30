@@ -942,7 +942,7 @@ public sealed partial class Binding
             return this.ClassForm(this.NormalizedProjection(this.ProjectionIdentity(type, associated, search.Reference!), environment), environment, out _);
         }
 
-        return end == PathEnd.Projection && contract is null && this.FindMember(type, name, scope, LookupRole.Qualifier).Member is { } nested && this.Handed(nested) is { } target ? this.OwnType(target) : null;
+        return end == PathEnd.Projection && contract is null && this.FindMember(type, name, scope, LookupRole.Qualifier).Member is { } nested ? this.OwnType(this.Handed(nested)) : null;
     }
 
     // How the Type walk above `mark` ended for a path's left `prefix` and what it selected (its Qualifier step), searched below `step`,

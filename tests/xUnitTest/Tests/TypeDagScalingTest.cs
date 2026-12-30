@@ -635,18 +635,21 @@ public partial class TypeDagScalingTest
         }
     }
 
-    // SPEC 8.5.5, 13.6.4, 18.2.2: a ladder of named aliases, each naming the one below twice in its arguments, is a DAG: discovery (DiscoverAlias) and
-    // the search for a written Origin (ImportedOrigin) walk each alias once. As a tree either meets 2^40 aliases, so the check has a deadline
+    // SPEC 8.5.5, 9.5, 13.6.4, 18.2.2: a ladder of named aliases, of groups and of Types, each naming the one below twice, is a DAG: discovery (DiscoverAlias)
+    // and the search for a written Origin and for a projection in a base clause (FirstWritten) walk each alias once. As a tree either meets 2^40 aliases, so the check has a deadline
     // and fails, never hangs. The Origin that the lowest one writes is found (`static`).
     [Theory]
-    [InlineData("i32", null)]
-    [InlineData("ref{static}/i32", "InvalidTypeFormation_Kd")]
-    public async Task ALadderOfNamedAliasesIsWalkedOnce(string lowest, string? record)
+    [InlineData(true, "i32", null)]
+    [InlineData(true, "ref{static}/i32", "InvalidTypeFormation_Kd")]
+    [InlineData(false, "i32", null)]
+    [InlineData(false, "ref{static}/i32", "InvalidTypeFormation_Kd")]
+    public async Task ALadderOfNamedAliasesIsWalkedOnce(bool groups, string lowest, string? record)
     {
-        var ladder = string.Concat(Enumerable.Range(1, 40).Select(static i => $"alias A{i} = Box<A{i - 1}.N, A{i - 1}.N>.G\n"));
-        var source = $"struct Box<T, U>\n    public group G\n        public struct N\nalias A0 = Box<{lowest}, i32>.G\n{ladder}" +
-            "contract C\n    associate Item\n    func get(self: ref/Self) -> Self.Item\nstruct S\n    Self is C\n    public func get(self: ref/Self) -> i32 => 1\n    func names(value: ref/A40.N) -> i32 => 1\n" +
-            "open struct Animal\nfunc f(x: objref/Animal) -> bool => x is A40.N\n";
+        var ladder = string.Concat(Enumerable.Range(1, 40).Select(i => groups ? $"alias A{i} = Box<A{i - 1}.N, A{i - 1}.N>.G\n" : $"alias A{i} = (A{i - 1}, A{i - 1})\n"));
+        var top = groups ? "A40.N" : "A40";
+        var source = $"struct Box<T, U>\n    public group G\n        public struct N\nalias A0 = {(groups ? $"Box<{lowest}, i32>.G" : lowest)}\n{ladder}" +
+            $"contract C\n    associate Item\n    func get(self: ref/Self) -> Self.Item\nstruct S\n    Self is C\n    public func get(self: ref/Self) -> i32 => 1\n    func names(value: ref/{top}) -> i32 => 1\n" +
+            $"open struct Animal\nopen struct Dog<T> : Animal\nstruct Pup : Dog<{top}>\nfunc f(x: objref/Animal) -> bool => x is Dog<{top}>\n";
         var cancel = TestContext.Current.CancellationToken;
         var c = CompilationTestHelper.ParseSuccess(source);
         var run = Task.Run(() => c.Bind(), cancel);
