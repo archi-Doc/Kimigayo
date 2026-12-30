@@ -222,4 +222,32 @@ public partial class CallOriginRelationTest
         var program = $"func k(a: ref{{origin b}}/Array<i32>, s: Slice<i32>{{origin c}}) -> ref{{c}}/i32\n    let t = {view}\n    let f = func () => t.index(0)\n    return f()\n" + Main;
         CompilationTestHelper.AssertRecordsAtLines(view, program, records);
     }
+
+    // SPEC 8.1.1, 15.3.2, 15.6.4 step 3, 15.3.6 (PLAN G4060): the formation of a parameter's Type over a pair, `o(s/T) outlives o`, bounds the callee's `o` as
+    // `OwnedOrigins(T) outlives o` does over a Type parameter: the Type argument gives both ends' Origins, so a window lent for longer than its entries' slot is
+    // read for as long as they all live, and a result that needs more is refused. Each program stands beside its twin over a Type parameter (Plain), with one
+    // verdict and one record. Fail first on 3b585eaba: each program over the pair that has no `-i`.
+    [Theory]
+    [InlineData("function", "struct Window<s/T> {origin o}\n    Self is Copy\n    s is ref or uniq\n    public let first: ref{o}/s/T\nfunc ask<s/T>(w: Window<s/T>{origin o}, like: ref/s/T) -> bool\n    s is ref or uniq\n    return true\n", "bool", "Window<ref{origin a}/i32>{origin o}", "", "ask(w, mine@ref)", "")]
+    [InlineData("function-i", "struct Window<s/T> {origin o}\n    Self is Copy\n    s is ref or uniq\n    public let first: ref{o}/s/T\nfunc ask<s/T>(w: Window<s/T>{origin o}, like: ref/s/T) -> ref{o}/s/T\n    s is ref or uniq\n    return w.first\n", "ref{o}/ref{a}/i32", "Window<ref{origin a}/i32>{origin o}", "", "ask(w, mine@ref)", "UnsatisfiedOriginRelation_Kd: return ask(w, mine@ref)")]
+    [InlineData("struct in a struct", "struct Window<s/T> {origin o}\n    Self is Copy\n    s is ref or uniq\n    public let first: ref{o}/s/T\nstruct Frame<s/T> {origin o}\n    Self is Copy\n    s is ref or uniq\n    public let win: Window<s/T>{o}\nfunc ask<s/T>(w: Frame<s/T>{origin o}, like: ref/s/T) -> bool\n    s is ref or uniq\n    return true\n", "bool", "Frame<ref{origin a}/i32>{origin o}", "", "ask(w, mine@ref)", "")]
+    [InlineData("struct in a struct-i", "struct Window<s/T> {origin o}\n    Self is Copy\n    s is ref or uniq\n    public let first: ref{o}/s/T\nstruct Frame<s/T> {origin o}\n    Self is Copy\n    s is ref or uniq\n    public let win: Window<s/T>{o}\nfunc ask<s/T>(w: Frame<s/T>{origin o}, like: ref/s/T) -> ref{o}/s/T\n    s is ref or uniq\n    return w.win.first\n", "ref{o}/ref{a}/i32", "Frame<ref{origin a}/i32>{origin o}", "", "ask(w, mine@ref)", "UnsatisfiedOriginRelation_Kd: return ask(w, mine@ref)")]
+    [InlineData("enum", "enum Slot<s/T> {origin o}\n    Self is Copy\n    s is ref or uniq\n    Some(ref{o}/s/T)\n    None\nfunc ask<s/T>(w: Slot<s/T>{origin o}, like: ref/s/T) -> bool\n    s is ref or uniq\n    return true\n", "bool", "Slot<ref{origin a}/i32>{origin o}", "", "ask(w, mine@ref)", "")]
+    [InlineData("enum-i", "enum Slot<s/T> {origin o}\n    Self is Copy\n    s is ref or uniq\n    Some(ref{o}/s/T)\n    None\nfunc ask<s/T>(w: Slot<s/T>{origin o}, like: ref/s/T) -> ref{o}/s/T\n    s is ref or uniq\n    return match w\n        .Some(let first) => first\n        .None => $abort(\"none\")\n", "ref{o}/ref{a}/i32", "Slot<ref{origin a}/i32>{origin o}", "", "ask(w, mine@ref)", "UnsatisfiedOriginRelation_Kd: return ask(w, mine@ref)")]
+    [InlineData("requirement", "struct Window<s/T> {origin o}\n    Self is Copy\n    s is ref or uniq\n    public let first: ref{o}/s/T\ncontract Rule\n    func ask<s/T>(self: ref/Self, w: Window<s/T>{origin o}, like: ref/s/T) -> bool\n        s is ref or uniq\n", "bool", "Window<ref{origin a}/i32>{origin o}, r: ref/R", "    R is Rule\n", "r.ask(w, mine@ref)", "")]
+    [InlineData("requirement-i", "struct Window<s/T> {origin o}\n    Self is Copy\n    s is ref or uniq\n    public let first: ref{o}/s/T\ncontract Rule\n    func ask<s/T>(self: ref/Self, w: Window<s/T>{origin o}, like: ref/s/T) -> ref{o}/s/T\n        s is ref or uniq\n", "ref{o}/ref{a}/i32", "Window<ref{origin a}/i32>{origin o}, r: ref/R", "    R is Rule\n", "r.ask(w, mine@ref)", "UnsatisfiedOriginRelation_Kd: return r.ask(w, mine@ref)")]
+    [InlineData("exclusive", "struct Window<s/T> {origin o}\n    Self is Copy\n    s is uniq\n    public let first: ref{o}/s/T\nfunc ask<s/T>(w: Window<s/T>{origin o}, like: ref/s/T) -> bool\n    s is uniq\n    return true\n", "bool", "Window<uniq{origin a}/i32>{origin o}", "", "ask(w, mine@ref)", "")]
+    [InlineData("exclusive-i", "struct Window<s/T> {origin o}\n    Self is Copy\n    s is uniq\n    public let first: ref{o}/s/T\nfunc ask<s/T>(w: Window<s/T>{origin o}, like: ref/s/T) -> ref{o}/s/T\n    s is uniq\n    return w.first\n", "ref{o}/uniq{a}/i32", "Window<uniq{origin a}/i32>{origin o}", "", "ask(w, mine@ref)", "UnsatisfiedOriginRelation_Kd: return ask(w, mine@ref)")]
+    [InlineData("borrow or value", "struct Window<s/T> {origin o}\n    public let first: ref{o}/s/T\nfunc ask<s/T>(w: ref/Window<s/T>{origin o}, like: ref/s/T) -> bool\n    return true\n", "bool", "ref/Window<ref{origin a}/i32>{origin o}", "", "ask(w, mine@ref)", "")]
+    [InlineData("borrow or value-i", "struct Window<s/T> {origin o}\n    public let first: ref{o}/s/T\nfunc ask<s/T>(w: ref/Window<s/T>{origin o}, like: ref/s/T) -> ref{o}/s/T\n    return w.first\n", "ref{o}/ref{a}/i32", "ref/Window<ref{origin a}/i32>{origin o}", "", "ask(w, mine@ref)", "UnsatisfiedOriginRelation_Kd: return ask(w, mine@ref)")]
+    public void APairsOuterOriginBoundsACallAsATypeParametersOriginsDo(string form, string declarations, string result, string window, string clause, string call, string records)
+    {
+        var generic = clause.Length == 0 ? string.Empty : "<R>";
+        var local = window.Contains("uniq", StringComparison.Ordinal) ? "    var c: i32 = 1\n    let mine = c@uniq\n" : "    let c: i32 = 1\n    let mine = c@ref\n";
+        var program = $"{declarations}func look{generic}(w: {window}) -> {result}\n{clause}{local}    return {call}\n" + Main;
+        CompilationTestHelper.AssertRecordsAtLines(form, program, records);
+        CompilationTestHelper.AssertRecordsAtLines(form + " over T", Plain(program), records);
+
+        static string Plain(string text) => string.Join('\n', text.Split('\n').Where(static x => !x.TrimStart().StartsWith("s is ", StringComparison.Ordinal))).Replace("s/T", "T", StringComparison.Ordinal);
+    }
 }

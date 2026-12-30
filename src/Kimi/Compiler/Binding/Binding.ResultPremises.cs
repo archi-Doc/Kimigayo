@@ -120,11 +120,11 @@ public sealed partial class Binding
     private static bool CarriesResultPremises(FunctionKoto function) => AssumedResult(CalleeDefinition(function)) is { StoresOrigin: true };
 
     // SPEC 15.6.5, 15.6.4 step 3 (RS-6h c3): a result premise bounds the call's solve only in its cases stated in the call's terms, which
-    // the walk under the call's binding (`frame`) gives. The callee's own walk states a Condition and what a Type argument gives (HoldsGiven) in the
+    // the walk under the call's binding (`frame`) gives. The callee's own walk states a Condition and what a Type argument gives (GivenByArgument) in the
     // callee's terms, so there neither a conditional premise nor one over such an Origin bounds the solve, and the selected call's obligation
     // (FormResultPremises) keeps it.
     private static bool BoundsCallSolve(in WellFormedPremise premise, BoundType? frame)
-        => frame is not null || (premise.Cases.Fixed.IsNone && !HoldsGiven(premise.Value) && !HoldsGiven(premise.Substituted));
+        => frame is not null || (premise.Cases.Fixed.IsNone && !premise.Value.GivenByArgument && !premise.Substituted.GivenByArgument);
 
     // R2' (SPEC 15.3.6; DECISIONS BU-99): a position that gives no evidence, a Signature leaf row or a default the call uses, makes each
     // Origin parameter of the callee that its instantiated Type `type` names a variable of the solve, which its premises then bound from above.
@@ -233,11 +233,11 @@ public sealed partial class Binding
     // terms) is the call's through `owner`, a member's declaring occurrence (AtCall); an own end, read inside a slot's solution (Value,
     // Substituted: no pattern end), is the call's own Origin, which in recursion is the same object as the callee's; inside a bound
     // projection the stored end is the callee's where the projection names it (WellFormedPremise.Stored). A pattern end that a Type argument
-    // gives (HoldsGiven: a Type parameter's owned atom, a pair's `o`) is the callee's, whose image is the use's end (OwnedMeet, PairOuterImage:
+    // gives (GivenByArgument: a Type parameter's owned atom, a pair's `o`) is the callee's, whose image is the use's end (OwnedMeet, PairOuterImage:
     // G2134's design §10, the call's fixed bound), so the call reads its own end there.
     private (BoundOrigin Longer, bool LongerOwn, BoundOrigin Shorter, bool ShorterOwn) CallBound(in WellFormedPremise premise, BoundType? owner)
-        => (premise.Stored is { } longer && !HoldsGiven(longer) ? this.AtCall(longer, owner) : premise.Value, premise.Stored is null || HoldsGiven(premise.Stored),
-            premise.Outer is { } outer && !HoldsGiven(outer) ? this.AtCall(outer, owner) : premise.Substituted, premise.Outer is null || HoldsGiven(premise.Outer));
+        => (premise.Stored is { } longer && !longer.GivenByArgument ? this.AtCall(longer, owner) : premise.Value, premise.Stored is null || premise.Stored.GivenByArgument,
+            premise.Outer is { } outer && !outer.GivenByArgument ? this.AtCall(outer, owner) : premise.Substituted, premise.Outer is null || premise.Outer.GivenByArgument);
 
     // An end that a member's declaration writes, of an input's or a result's premise or of a declared relation, as its use sees it (a call
     // of the member; an inherited definition's contract, BindContractOrigin): the container's stored Origins are the images that the Type
@@ -298,13 +298,14 @@ public sealed partial class Binding
         var type = HirTables.Symbol(function)!.Type!;
         foreach (var premise in new WellFormedPremises(this, type, frame is null ? default : pairs, frame ?? type, null, WellFormedSubject.Bounds, CalleeDefinition(function), inference.Use, inference.Comparison))
         {
+            var bound = this.CallBound(premise, declaringType);
             if (BoundsCallSolve(premise, frame))
             {
-                var bound = this.CallBound(premise, declaringType);
                 inference.Source = (0, inference.Binder, premise.Equality);
                 this.BoundOrigins(inference, bound, premise.Equality, result: premise.Rule != OriginPremiseRule.Evidence, premise.Cases); // A conformance's condition shortens, as an input's, and never fails the solve.
-                AddPremiseClause(inference, premise, bound);
             }
+
+            AddPremiseClause(inference, premise, bound);
         }
 
         inference.Source = default;
