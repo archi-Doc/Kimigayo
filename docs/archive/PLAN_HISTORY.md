@@ -1846,7 +1846,6 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G4146** (a question of SPEC; an everyday program refused, no harm) by a sentence of SPEC 7.4.4 (W-752; read by another agent, Agent Rule step 3): a borrowed value at a bare `T` is no common evidence where one overload reads `T` and the other does not, so `put(n, "a")` over `n: ref/i32` stays an Error. The ways out: `put(n@follow, "a")`, `put<i32>(n, "a")`; a borrowed text has no short one yet (PLAN G10). `artifacts/units/small5/spec744.md`.
   - **G3539** by Q-1847 (W-752, DECISIONS BU-314): `unsafe` is a reserved word, so the programs that used it as a Name are invalid (SPEC F.3.1).
   - **G3665** by Q-1838 (W-752, DECISIONS R7-M604, Rule 1 amended): an index leaves out a conformance whose condition is Refuted at the receiver.
-  - **G4069** (harm: safe code read freed memory) by Q-1814 (W-752, DECISIONS R7-M834): an implementation that passes on a Loan which its requirement does not state is refused.
   - **G4065** by Q-1820 (W-752, DECISIONS R7-M846): a part that waits is a binding of its slot.
   - **G3372** by Q-1825 (W-752, DECISIONS R7-M862): a handed function's per-call Origin is missing only where nothing but S's own input would name it.
   - **G3406** by Q-1825 (W-752, DECISIONS R7-M862): a handed function's per-call Origin is missing only where nothing but S's own input would name it.
