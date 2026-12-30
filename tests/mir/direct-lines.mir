@@ -552,17 +552,15 @@ fn attempt @62
       _27 = discriminant(_26) @85 s1
       switch copy _27 [0: bb18, otherwise: bb17] @85 s1
   bb16:
-      StorageDead(_27) @85 s1
-      StorageDead(_26) @86 s1
       StorageLive(_32) @85 s1
       _32 = &_25: ref/i32 @85 s1
-      _23 = write<i32>(move _24, move _32) -> bb28 @81 s1
+      _23 = write<i32>(move _24, move _32) -> bb27 @81 s1
   bb17:
       StorageLive(_29) @85 s3
       _29 = move (_26 as case 1).0 @85 s3
       StorageLive(_30) @85 s3
     * _30 = Adt case 1(move _29): Result<(), ()> @85 s3
-      goto bb26 check bb27 @85 s3
+      goto bb25 check bb26 @85 s3
   bb18:
       StorageLive(_28) @85 s2
       _28 = move (_26 as case 0).0 @85 s2
@@ -580,6 +578,8 @@ fn attempt @62
       StorageDead(_1) @67
       goto bb20 @62
   bb22:
+      StorageDead(_27) @85 s1
+      StorageDead(_26) @86 s1
       StorageDead(_25) @85 s1
       StorageDead(_24) @81 s1
       StorageDead(_23) @81 s1
@@ -603,36 +603,32 @@ fn attempt @62
       StorageDead(_4) @77 s1
       goto bb21 @62
   bb24:
-      StorageDead(_27) @85 s1
-      StorageDead(_26) @86 s1
-      goto bb22 @62
-  bb25:
       StorageDead(_30) @85 s3
       StorageDead(_29) @85 s3
-      goto bb24 @62
-  bb26:
+      goto bb22 @62
+  bb25:
       EndBorrow(_24) @85 s3
       _31 = move _30 @85 s3
-      goto bb25 @85 s3
-  bb27:
+      goto bb24 @85 s3
+  bb26:
       StorageDead(_30) @85 s3
       StorageDead(_29) @85 s3
       unreachable check bb16 @85 s1
-  bb28:
+  bb27:
       StorageLive(_33) @81 s1
       _33 = discriminant(_23) @81 s1
-      switch copy _33 [0: bb29, otherwise: bb8] @81 s1
-  bb29:
+      switch copy _33 [0: bb28, otherwise: bb8] @81 s1
+  bb28:
       _8.4 = const 11_isize @81 s1
       StorageLive(_34) @81 s1
       _34 = &uniq two-phase _8: uniq/Utf8Writer @81 s1
       StorageLive(_35) @81 s1
-      _35 = deferLiteral(move _34, const record " s=") -> bb30 @81 s1
-  bb30:
+      _35 = deferLiteral(move _34, const record " s=") -> bb29 @81 s1
+  bb29:
       StorageLive(_36) @81 s1
       _36 = discriminant(_35) @81 s1
-      switch copy _36 [0: bb31, otherwise: bb8] @81 s1
-  bb31:
+      switch copy _36 [0: bb30, otherwise: bb8] @81 s1
+  bb30:
       _8.4 = const 0_isize @81 s1
       StorageLive(_37) @81 s1
       StorageLive(_38) @81 s1
@@ -640,21 +636,21 @@ fn attempt @62
       StorageLive(_39) @90 s1
       StorageLive(_40) @91 s1
       _40 = copy _3 @91 s1
-      switch copy _40 [0: bb34, otherwise: bb33] @91 s1
-  bb32:
+      switch copy _40 [0: bb33, otherwise: bb32] @91 s1
+  bb31:
       StorageLive(_42) @90 s1
       _42 = &_39: ref/i32 @90 s1
-      _37 = write<i32>(move _38, move _42) -> bb39 @81 s1
-  bb33:
+      _37 = write<i32>(move _38, move _42) -> bb38 @81 s1
+  bb32:
       StorageDead(_40) @91 s1
       StorageLive(_41) @94 s4
     * _41 = Adt case 0(const ()): Result<(), ()> @94 s4
-      goto bb37 check bb38 @93 s4
-  bb34:
+      goto bb36 check bb37 @93 s4
+  bb33:
       StorageDead(_40) @91 s1
     * _39 = const 1_i32 @99 s5
-      goto bb32 @98 s1
-  bb35:
+      goto bb31 @98 s1
+  bb34:
       StorageDead(_39) @90 s1
       StorageDead(_38) @81 s1
       StorageDead(_37) @81 s1
@@ -664,29 +660,29 @@ fn attempt @62
       StorageDead(_33) @81 s1
       StorageDead(_32) @85 s1
       goto bb22 @62
-  bb36:
+  bb35:
       StorageDead(_41) @94 s4
-      goto bb35 @62
-  bb37:
+      goto bb34 @62
+  bb36:
       EndBorrow(_38) @93 s4
       _31 = move _41 @93 s4
-      goto bb36 @93 s4
-  bb38:
+      goto bb35 @93 s4
+  bb37:
       StorageDead(_41) @94 s4
-      unreachable check bb32 @92 s1
-  bb39:
+      unreachable check bb31 @92 s1
+  bb38:
       StorageLive(_43) @81 s1
       _43 = discriminant(_37) @81 s1
-      switch copy _43 [0: bb40, otherwise: bb8] @81 s1
+      switch copy _43 [0: bb39, otherwise: bb8] @81 s1
+  bb39:
+      switch copy _10 [0: bb40, otherwise: bb42] @81 s1
   bb40:
-      switch copy _10 [0: bb41, otherwise: bb43] @81 s1
-  bb41:
       StorageLive(_47) @81 s1
       StorageLive(_48) @81 s1
       _48 = &uniq two-phase _8: uniq/Utf8Writer @81 s1
       StorageLive(_49) @81 s1
-      _49 = finish(move _48) -> bb47 @81 s1
-  bb42:
+      _49 = finish(move _48) -> bb46 @81 s1
+  bb41:
       StorageDead(_43) @81 s1
       StorageDead(_42) @90 s1
       StorageDead(_39) @90 s1
@@ -697,6 +693,8 @@ fn attempt @62
       StorageDead(_34) @81 s1
       StorageDead(_33) @81 s1
       StorageDead(_32) @85 s1
+      StorageDead(_27) @85 s1
+      StorageDead(_26) @86 s1
       StorageDead(_25) @85 s1
       StorageDead(_24) @81 s1
       StorageDead(_23) @81 s1
@@ -709,53 +707,53 @@ fn attempt @62
       StorageDead(_16) @81 s1
       StorageDead(_15) @81 s1
       StorageDead(_14) @81 s1
-      drop _7 -> bb54 [flag f0] [clear f0] @81 s1
-  bb43:
+      drop _7 -> bb53 [flag f0] [clear f0] @81 s1
+  bb42:
       StorageLive(_44) @77 s1
       _44 = &_6: ref/FixedBuffer @77 s1
       StorageLive(_45) @77 s1
-      _45 = text(move _44) -> bb44 @77 s1
-  bb44:
+      _45 = text(move _44) -> bb43 @77 s1
+  bb43:
       StorageLive(_46) @77 s1
       _46 = discriminant(_45) @77 s1
-      switch copy _46 [0: bb45, otherwise: bb8] @77 s1
+      switch copy _46 [0: bb44, otherwise: bb8] @77 s1
+  bb44:
+      _4 = writeLine(copy (_45 as case 0).0) -> bb45 @77 s1
   bb45:
-      _4 = writeLine(copy (_45 as case 0).0) -> bb46 @77 s1
-  bb46:
       StorageDead(_46) @77 s1
       StorageDead(_45) @77 s1
       StorageDead(_44) @77 s1
-      goto bb42 @81 s1
-  bb47:
+      goto bb41 @81 s1
+  bb46:
       StorageLive(_50) @81 s1
       _50 = discriminant(_49) @81 s1
-      switch copy _50 [0: bb48, otherwise: bb8] @81 s1
-  bb48:
+      switch copy _50 [0: bb47, otherwise: bb8] @81 s1
+  bb47:
       StorageLive(_51) @81 s1
-      _51 = intoString(move _7) -> bb49 [clear f0] @81 s1
-  bb49:
+      _51 = intoString(move _7) -> bb48 [clear f0] @81 s1
+  bb48:
       StorageLive(_52) @81 s1
       _52 = discriminant(_51) @81 s1
-      switch copy _52 [0: bb50, otherwise: bb8] @81 s1
-  bb50:
+      switch copy _52 [0: bb49, otherwise: bb8] @81 s1
+  bb49:
       _47 = move (_51 as case 0).0 @81 s1
       StorageDead(_52) @81 s1
-      drop _51 -> bb51 [open ((_ as case 0) open (.0 elide))] @81 s1
-  bb51:
+      drop _51 -> bb50 [open ((_ as case 0) open (.0 elide))] @81 s1
+  bb50:
       StorageDead(_51) @81 s1
       StorageDead(_50) @81 s1
       StorageDead(_49) @81 s1
       StorageDead(_48) @81 s1
       StorageLive(_53) @81 s1
       _53 = &_47: ref/string @81 s1
-      _4 = writeLine(move _53) -> bb52 @77 s1
-  bb52:
+      _4 = writeLine(move _53) -> bb51 @77 s1
+  bb51:
       StorageDead(_53) @81 s1
-      drop _47 -> bb53 [keep] @81 s1
-  bb53:
+      drop _47 -> bb52 [keep] @81 s1
+  bb52:
       StorageDead(_47) @81 s1
-      goto bb42 @81 s1
-  bb54:
+      goto bb41 @81 s1
+  bb53:
       StorageDead(_10) @81 s1
       StorageDead(_9) @81 s1
       StorageDead(_8) @81 s1
@@ -765,14 +763,14 @@ fn attempt @62
       StorageDead(_4) @77 s1
       StorageLive(_55) @102 s1
     * _55 = Adt case 0(const ()): Result<(), ()> @102 s1
-      goto bb56 check bb57 @101 s1
-  bb55:
+      goto bb55 check bb56 @101 s1
+  bb54:
       StorageDead(_55) @102 s1
       goto bb21 @62
-  bb56:
+  bb55:
       _31 = move _55 @101 s1
-      goto bb55 @101 s1
-  bb57:
+      goto bb54 @101 s1
+  bb56:
       StorageDead(_55) @102 s1
       StorageDead(_3) @70
       StorageDead(_2) @69
