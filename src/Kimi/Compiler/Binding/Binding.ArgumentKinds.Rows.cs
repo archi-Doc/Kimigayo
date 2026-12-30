@@ -158,9 +158,9 @@ public sealed partial class Binding
     // become variables (DiscoverPremiseOrigins).
     private void CollectPositionPremises(ref SlotSolution solution)
     {
-        this.RetainChildRows(ref solution);
         for (var i = 0; i < solution.Rows.Length; i++)
         {
+            solution.Rows[i] = solution.Rows[i] with { Type = solution.Rows[i].Pattern is { } written ? solution.FrameType(written) : null };
             this.ChildGroup(solution, i, out var start, out var end);
             if (start == end)
             {

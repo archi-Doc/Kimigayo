@@ -892,9 +892,9 @@ public sealed partial class Binding
     // every Origin but a slot variable's. `forms`: the acquisition forms the Type, as a slot variable's value makes it.
     private void SolveConstructionOrigins(Koto use, ref SlotSolution solution, BoundType? expected, ref bool forms)
     {
-        solution.OpenSlotVariables(); // G1128: before the rows read the slots.
         solution.Contribute();
         this.RetainChildRows(ref solution); // R3: the payloads' composition, before their completion.
+        solution.OpenSlotVariables(); // G1128: before the rows' premises read the slots.
         var slotted = solution.OriginInference?.SlotVariableCount > 0; // G1128 R1.3 (e) 2, as SolveLate's.
         forms |= slotted;
         if (expected is null || ReferenceEquals(expected, BoundType.Never) || slotted)

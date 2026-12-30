@@ -254,7 +254,8 @@ public sealed partial class Binding
 
         if (origin.Kind != OriginKind.Intersection)
         {
-            return origin;
+            return inference.Kept(origin) is >= 0 and var kept && inference.Opened[kept].Entry.Origin is var bound && inference.SolvesSlotVariable(bound) &&
+                this.SlotValue(bound, inference, slotValues) is var value && inference.SolvesSlotVariable(value) ? value : origin;
         }
 
         var image = new SlotValueImage(this, inference, slotValues);

@@ -134,9 +134,7 @@ public sealed partial class Binding
             for (var i = 0; i < this.Mapping.Length; i++)
             {
                 var part = PartAt(this.Call, i);
-                var pattern = this.Binding.ParameterOf(this.Signature, this.Mapping[i]);
-                var type = pattern is null ? null : this.FrameType(pattern);
-                this.Rows[i] = new(i, -1, 0, part, pattern, type, this.Binding.OwnContribution(part));
+                this.Rows[i] = new(i, -1, 0, part, this.Binding.ParameterOf(this.Signature, this.Mapping[i]), null, this.Binding.OwnContribution(part));
             }
         }
 
