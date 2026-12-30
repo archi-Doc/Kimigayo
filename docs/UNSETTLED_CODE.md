@@ -1809,3 +1809,11 @@ public func main() => ()
 - **Today:** accepted (dev f587e67bd, and before it).
 - **Cause:** `Binding.WithWays` goes on through a projection where its body knows the whole subject; `Kv<D, Q>` has a part, `Q`, that the call chooses. To count a subject with one known part refuses four valid programs in which the projection is that chosen part.
 - **Why it is not fixed:** no line says what such a program does: one associated Type of a pair, picked by a third own parameter `K` that nothing else names. The requirement has no callable that hands a value over, so no body can return a `D` made of `e` in a program that runs; no run shows harm.
+
+## UC93 A `for` over an iterable that never completes gives its Unit all the same
+
+- **Program:** `artifacts/units/ifnever/stub/for-unit`: `let u: () = for i in items(fail()) => ()`, then a read of `u`, where `fail()` never returns.
+- **Right by SPEC:** invalid (14.10.3): the `for` never ends, so `u` is uninitialized. Its `while` twin (`stub/while-unit`) is refused, `UninitializedPlace_Kd`.
+- **Today:** accepted (run on dev 95fff25fe).
+- **Cause:** Binding counts the Unit of the exhaustion only where the iterable completes; `MirBuilder.For` joins always.
+- **Why it is not fixed:** nobody reads the Unit of a `for`. No harm: the program stops before the read.
