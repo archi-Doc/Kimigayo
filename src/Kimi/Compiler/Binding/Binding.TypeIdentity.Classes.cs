@@ -55,6 +55,7 @@ public sealed partial class Binding
         private readonly List<int> familyNext = new();
         private readonly Dictionary<int, BoundType?> familyMembers = new(); // per class root: FamilyMember's answer
         private readonly Dictionary<BoundType, BoundType> applied = new(ReferenceEqualityComparer.Instance); // Applied's answers
+        private readonly List<BoundType> readOn = new(); // the forms that Applied is reading on from, one range a reading, as they nest; reused
         private readonly List<int> order = new(); // the class graph's strongly connected components (MarkCycles)
         private readonly List<int> low = new();
         private readonly List<int> component = new();
@@ -257,7 +258,7 @@ public sealed partial class Binding
         // The one finality rule (W7): a class is final unless one of its meets rests on an Origin "no" from incomplete declarations or an
         // unrentable premise environment.
         internal bool Failed(BoundType type)
-            => (this.ClassOf(type) is >= 0 and var own ? own : this.FamilyClass(type)) is >= 0 and var root && this.PremiseError(root) != One && !this.incompleteClass[root];
+            => (this.ClassOf(type) is >= 0 and var own ? own : this.FamilyNode(type) is >= 0 and var family ? this.Find(family) : -1) is >= 0 and var root && this.PremiseError(root) != One && !this.incompleteClass[root];
 
         // The members of a Type's class in index order, appended to `into`, where the class is final and no premise error (ListedRoot: such a
         // class, or a provisional one, fixes no form); nothing for a Type outside the classes (PLAN G823's key walk reads them).
@@ -616,7 +617,7 @@ public sealed partial class Binding
             for (var n = 0; n < this.types.Count; n++)
             {
                 this.familyNext.Add(-1);
-                if (IsFamily(this.types[n]))
+                if (binding.IsFamily(this.types[n]))
                 {
                     var key = this.FamilyKey(this.types[n]);
                     if (this.families.TryGetValue(key, out var first))
@@ -691,9 +692,10 @@ public sealed partial class Binding
         // Item`). Close publishes each family node at its own binder parameters (the clause a `T is C` premise supplies; IsFamily) by its
         // FamilyKey (the head and its components' classes, no Origin arguments). Once closed, an application with Origin arguments of no
         // node of its own whose FamilyKey has an entry in a final One class reads as that class's least non-family member by Order
-        // (else, a class of families only, its least family member: H) instanced at the application's Origin arguments; every other
-        // Type reads as itself, and so does an application whose form leads back to it (LeadsBack). Every answer reads it (ClassOf, Same,
-        // Refuted; Binding's ClassForm and ClassKey); no class joins after Close; kept per table.
+        // (else, a class of families only, its least family member: H) instanced at the application's Origin arguments, and that one on in
+        // the same way to the end, of a circle its least by Order; every other Type reads as itself, and so does an application whose form
+        // leads back to it (LeadsBack). Every answer reads it (ClassOf, Same, Refuted; Binding's ClassForm and ClassKey); no class joins
+        // after Close; kept per table.
         internal BoundType Applied(BoundType type)
         {
             if (!this.IsApplied(type))
@@ -703,9 +705,19 @@ public sealed partial class Binding
 
             if (!this.applied.TryGetValue(type, out var answer))
             {
-                HashSet<BoundType>? met = null;
-                var form = this.FamilyForm(type);
-                this.applied[type] = answer = !ReferenceEquals(form, type) && this.LeadsBack(form, type, ref met) ? type : form;
+                var start = this.readOn.Count;
+                for (answer = type; this.readOn.IndexOf(answer, start) < 0 && this.FamilyForm(answer) is var form && !this.LeadsBack(form, answer); answer = form)
+                {
+                    this.readOn.Add(answer);
+                }
+
+                for (var i = this.readOn.IndexOf(answer, start); i >= 0 && i < this.readOn.Count; i++)
+                {
+                    answer = Order(this.readOn[i], answer) < 0 ? this.readOn[i] : answer;
+                }
+
+                this.readOn.RemoveRange(start, this.readOn.Count - start);
+                this.applied[type] = answer;
             }
 
             return answer;
@@ -796,10 +808,6 @@ public sealed partial class Binding
 
             return false;
         }
-
-        // A family node: an associated projection applied at its own declaration's Origin parameters, in order (a clause's subject).
-        private static bool IsFamily(BoundType type)
-            => type is { Kind: BoundTypeKind.AssociatedProjection, OriginArguments.Count: > 0 } && UniversalAssociatedArguments(type);
 
         // A node's components (SPEC 8.2.3's Structure): a pair layer's one component is its target (TryPairLayer), so the original `s/T`
         // is the application of `s` to its target; any other Type's are its Components. Every component walk of a node reads these.
@@ -903,13 +911,14 @@ public sealed partial class Binding
                 BoundType? family = null;
                 for (var m = this.head[root]; own is null && m >= 0; m = this.next[m])
                 {
-                    family = family is null || Order(this.types[m], family) < 0 ? this.types[m] : family; // a class of families only
+                    family = !this.selected.Contains(m) && (family is null || Order(this.types[m], family) < 0) ? this.types[m] : family; // a class of families only
                 }
 
                 answer = own ?? family;
                 if (this.closed)
                 {
-                    this.familyMembers[root] = answer;
+                    this.familyMembers[root] = answer; // what a part's form reads where it comes to this class again
+                    this.familyMembers[root] = answer = answer is null ? null : binding.FormParts(answer, this);
                 }
             }
 
@@ -922,37 +931,34 @@ public sealed partial class Binding
 
         // What the entry of an application's family gives it (Applied); the Type itself where it has none.
         private BoundType FamilyForm(BoundType type)
-        {
-            var root = this.FamilyClass(type);
-            return root >= 0 && this.ListedRoot(this.types[root]) >= 0 && this.FamilyMember(root) is { } member
-                ? binding.SubstituteStoredOrigins(member, type.Symbol!.Declaration, (BoundOrigin[])type.OriginArguments) : type;
-        }
+            => this.FamilyNode(type) is >= 0 and var family && this.ListedRoot(this.types[family]) is >= 0 and var root && this.FamilyMember(root) is { } member
+                ? binding.AtApplication(member, this.types[family], type) : type;
 
-        // The class of the entry of an application's family (IsApplied), else -1.
-        private int FamilyClass(BoundType type)
+        // The entry of an application's family (IsApplied), else -1.
+        private int FamilyNode(BoundType type)
         {
-            for (var m = this.IsApplied(type) && this.families.TryGetValue(this.FamilyKey(type), out var first) ? first : -1; m >= 0; m = this.familyNext[m])
+            var m = this.IsApplied(type) && this.families.TryGetValue(this.FamilyKey(type), out var first) ? first : -1;
+            while (m >= 0 && !this.SameFamily(this.types[m], type))
             {
-                if (this.SameFamily(this.types[m], type))
-                {
-                    return this.Find(m);
-                }
+                m = this.familyNext[m];
             }
 
-            return -1;
+            return m;
         }
 
         // Whether a form, read part by part with each application in its own form, comes to `type` again (`associate X{origin o} is S<Self.X{o}>`
         // makes X{o} its own N): it says nothing of `type`, and no walk through it would end (SPEC 8.2.3, Cycles: no error).
-        private bool LeadsBack(BoundType form, BoundType type, ref HashSet<BoundType>? met)
+        private bool LeadsBack(BoundType form, BoundType type, HashSet<BoundType>? met = null)
         {
-            for (var i = 0; i < form.Components.Count; i++)
+            for (var i = 0; !ReferenceEquals(form, type) && i < form.Components.Count; i++)
             {
-                var part = this.Target(form.Components[i]);
-                if (ReferenceEquals(part, type) || (!this.node.ContainsKey(part) && (met ??= new(ReferenceEqualityComparer.Instance)).Add(part) &&
-                    this.LeadsBack(this.FamilyForm(part), type, ref met)))
+                for (var part = this.Target(form.Components[i]); !this.node.ContainsKey(part) && (met ??= new(ReferenceEqualityComparer.Instance)).Add(part); part = this.FamilyForm(part))
                 {
-                    return true;
+                    // The parts first: the form of one that names `type` would be read by `type`'s own (FamilyKey).
+                    if (ReferenceEquals(part, type) || this.LeadsBack(part, type, met))
+                    {
+                        return true;
+                    }
                 }
             }
 
@@ -1072,7 +1078,7 @@ public sealed partial class Binding
         }
 
         // SPEC 8.2.3, Equivalents (DECISIONS Q98): whether members `i` and `j` may be one Type for every Origin argument. Two applications of one
-        // associated Type, one of them (`x`) at Origin parameters of an associated-Type declaration, each at most once, need a member that is one
+        // associated Type, one of them at Origin parameters of an associated-Type declaration, each at most once, need a member that is one
         // Type at both: an equivalent, or one of the two itself. Applications at given Origins need none, nor does an associated Type with one
         // Origin parameter, whose application at `static` is an equivalent.
         private bool Covered(int root, int i, int j)
@@ -1083,33 +1089,26 @@ public sealed partial class Binding
                 return true;
             }
 
-            (x, y) = AtParameters(x) ? (x, y) : (y, x);
-            if (!AtParameters(x))
-            {
-                return true;
-            }
+            // From `y` too, unless the two only exchange their arguments: then it asks the same again.
+            return (!AtParameters(x) && !AtParameters(y)) || OneAtBoth(x, y) || (y.OriginArguments.Except(x.OriginArguments).Any() && OneAtBoth(y, x));
 
-            var binder = x.OriginArguments[0].Binder!;
-            var at = binding.AssociatedParameters(binder).ToArray();
-            for (var p = 0; p < x.OriginArguments.Count; p++)
+            bool OneAtBoth(BoundType x, BoundType y)
             {
-                at[x.OriginArguments[p].Slot] = y.OriginArguments[p];
-            }
-
-            for (var m = this.head[root]; m >= 0; m = this.next[m])
-            {
-                if (this.MeetParts(this.types[m], binding.SubstituteStoredOrigins(this.types[m], binder, at)))
+                for (var m = AtParameters(x) ? this.head[root] : -1; m >= 0; m = this.next[m])
                 {
-                    return true;
+                    if (this.MeetParts(this.types[m], binding.AtApplication(this.types[m], x, y)))
+                    {
+                        return true;
+                    }
                 }
-            }
 
-            return false;
+                return false;
+            }
 
             // Whether every Origin argument is an Origin parameter of one associated Type, each at most once.
             bool AtParameters(BoundType type)
-                => type.OriginArguments[0].Binder is { } owner &&
-                    ((BoundOrigin[])type.OriginArguments).Intersect(binding.AssociatedParameters(owner).ToArray()).Count() == type.OriginArguments.Count;
+                => type.OriginArguments[0] is { Kind: OriginKind.Parameter, Binder: { } owner } && binding.AssociatedParameters(owner).Length != 0 &&
+                    type.OriginArguments.All(x => x.Kind == OriginKind.Parameter && ReferenceEquals(x.Binder, owner)) && type.OriginArguments.Distinct().Count() == type.OriginArguments.Count;
         }
 
         // Whether every pair of the two Types' parts meets, by its own parts alone (SameButForFreeOrigins, Covered).
@@ -1224,7 +1223,7 @@ public sealed partial class Binding
             for (var m = 0; m < count; m++)
             {
                 this.roundNext.Add(-1);
-                if (IsFamily(this.types[m]))
+                if (binding.IsFamily(this.types[m]))
                 {
                     var key = this.FamilyKey(this.types[m]);
                     this.roundNext[m] = this.roundFamilies.TryGetValue(key, out var first) ? first : -1;
@@ -1235,7 +1234,7 @@ public sealed partial class Binding
             for (var n = 0; n < count && this.roundFamilies.Count != 0; n++)
             {
                 var type = this.types[n];
-                if (type.Kind != BoundTypeKind.AssociatedProjection || type.OriginArguments.Count == 0 || IsFamily(type) || this.familyGrounded.Contains(n) ||
+                if (type.Kind != BoundTypeKind.AssociatedProjection || type.OriginArguments.Count == 0 || binding.IsFamily(type) || this.familyGrounded.Contains(n) ||
                     !this.roundFamilies.TryGetValue(this.FamilyKey(type), out var first))
                 {
                     continue;
@@ -1249,7 +1248,7 @@ public sealed partial class Binding
                     }
 
                     if (this.Find(m) != this.Find(n) && this.FamilyMember(this.Find(m)) is { } member &&
-                        binding.SubstituteStoredOrigins(member, type.Symbol!.Declaration, (BoundOrigin[])type.OriginArguments) is var instance && !ReferenceEquals(instance, type))
+                        binding.AtApplication(member, this.types[m], type) is var instance && !ReferenceEquals(instance, type))
                     {
                         this.familyGrounded.Add(n);
                         this.pending.Add((n, this.Add(instance)));
@@ -1265,19 +1264,41 @@ public sealed partial class Binding
             }
         }
 
-        // A class's least non-family member by Order (FamilyGrounds; FamilyMember answers this once closed).
+        // A class's least non-family member by Order (FamilyGrounds; FamilyMember answers this once closed). Where that is an application of a family of this class, a law
+        // about the family's own applications, it is the one that covers most (SPEC 8.2.3, Equivalents): `X{p, o}` ranks before `X{o and p, o and p}`, which reads both
+        // orders as one, and stands in some tables of a view alone. A projection joined with its binding is that binding (Projections), which an instance of it, no
+        // node, would not have.
         private BoundType? OwnMember(int root)
         {
             BoundType? own = null;
             for (var m = this.head[root]; m >= 0; m = this.next[m])
             {
-                if (!IsFamily(this.types[m]) && (own is null || Order(this.types[m], own) < 0))
+                if (!this.selected.Contains(m) && !binding.IsFamily(this.types[m]) && (own is null || Order(this.types[m], own) < 0))
                 {
                     own = this.types[m];
                 }
             }
 
+            var family = own is { Kind: BoundTypeKind.AssociatedProjection, OriginArguments.Count: > 1 } ? this.head[root] : -1;
+            while (family >= 0 && !(binding.IsFamily(this.types[family]) && this.SameFamily(this.types[family], own!)))
+            {
+                family = this.next[family];
+            }
+
+            for (var m = family >= 0 ? this.head[root] : -1; m >= 0; m = this.next[m])
+            {
+                var type = this.types[m];
+                if (this.SameFamily(type, own!) && !this.selected.Contains(m) && !binding.IsFamily(type) && Covers(type, own!) && !Covers(own!, type))
+                {
+                    own = type;
+                }
+            }
+
             return own;
+
+            // Whether `x` is one Type at every two applications at which `y` is: each of its Origins is a meet of Origins of `y`.
+            static bool Covers(BoundType x, BoundType y) => x.OriginArguments.All(origin => Enumerable.Range(0, OperandCount(origin)).All(i =>
+                y.OriginArguments.Any(from => HasOperand(from, Operand(origin, i)) && Enumerable.Range(0, OperandCount(from)).All(k => HasOperand(origin, Operand(from, k))))));
         }
 
         // O-639 (e) A1c (r8 §4.4; design §3.2): grounded per (node, instance), so a node whose second selected path passes its gate in a
