@@ -457,7 +457,6 @@ public partial class KimiLibraryShapeTest
             ["Binding.retentionWritten"] = Rule.Program, // Its answer (WrittenParts).
             ["Binding.retentionHandedTypes"] = Rule.Program, // HandedTypes' answer for the output written last.
             ["Binding.retentionWrites"] = Rule.Program, // The computation's OutputRetentions (a kept one names its library callee: PLAN G935).
-            ["Binding.ownSeen"] = Rule.Program, // OwnLayers' walk.
             ["Binding.storageSeen"] = Rule.Program, // The storage walk (BeginStorages).
             ["Binding.storageHolds"] = Rule.Program,
             ["Binding.storageTargeted"] = Rule.Program,

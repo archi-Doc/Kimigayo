@@ -109,9 +109,8 @@ public sealed partial class Binding
             else if (node is InvocationKoto invocation && this.SelectionOf(invocation) is { } call)
             {
                 // A call's verdict at its use (VerdictUse); a synthesized call rests on its failed consumer, failed before or by this verdict.
-                // DECISIONS BU-240 (G812 ruling 159): an obligation whose premise was Unknown at a split's mark rests (CallPlan.PremiseReadsMark).
                 var consumer = this.synthesizedCalls.GetValueOrDefault(invocation);
-                if ((consumer is null || this.RecordedFailure(consumer) == BindingRequirement.None) && !call.PremiseReadsMark)
+                if (consumer is null || this.RecordedFailure(consumer) == BindingRequirement.None)
                 {
                     this.RequireCallVerdicts(node, call, mode);
                 }

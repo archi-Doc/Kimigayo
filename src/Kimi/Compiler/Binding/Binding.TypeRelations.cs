@@ -140,14 +140,13 @@ public sealed partial class Binding
     private bool CallableSignatureRefuted(BoundType signature, BoundType required, BindingScope scope, out IdentityClasses? read)
         => this.IdentityRefuted(this.types.Erase(this.CompatibleSignature(signature, required)), this.types.Erase(signature), scope, out read);
 
-    // SPEC 8.1.1: the direct target of a pair binder's binding: a family's case by case, a layer's target, a Type parameter's or pair
-    // original's projection, and a value Type or an owner-proven abstract Type itself; a binding that forms no Type has none represented
-    // (Unformed, BU-240).
-    private BoundType? DirectTarget(BoundType whole)
+    // SPEC 8.1.1: the direct target of a pair binder's binding: a family's case by case, a layer's target, an abstract Type's made target
+    // (TyCtxt.TargetOf; a pair original's is its projection), and a value Type or an owner-proven abstract Type itself.
+    private BoundType DirectTarget(BoundType whole)
     {
         if (whole.Kind == BoundTypeKind.SemanticsAdaptation)
         {
-            return this.TransformFamily(whole, FamilyTransform.Target);
+            return this.TransformFamily(whole, FamilyTransform.Target)!;
         }
 
         if (whole.Kind is BoundTypeKind.Semantics or BoundTypeKind.SemanticsApplication)
@@ -155,12 +154,7 @@ public sealed partial class Binding
             return whole.Components[0];
         }
 
-        if (whole.Kind == BoundTypeKind.Parameter)
-        {
-            return this.IsAbstractBinding(whole) ? this.types.Selector(whole).Type! : whole;
-        }
-
-        return this.FormsUnder(whole) ? whole : this.Unformed();
+        return this.IsAbstractBinding(whole) ? this.types.TargetOf(whole) : whole;
     }
 
     // A Type with its binder's slots, lengths and pair Origins and the images of its Origin binder's declared slots and per-call atoms
@@ -222,7 +216,7 @@ public sealed partial class Binding
     // abstract part, BoundLength.HasAbstractPart).
     private BoundType? SubstitutePart(BoundType type, in CallSubstitution substitution, uint query)
     {
-        if (substitution.Lengths.IsEmpty && !type.HasAbstractPart && !type.CarriesAnyOrigin)
+        if (substitution.Lengths.IsEmpty && !type.HasAbstractPart && !type.CarriesOrigin)
         {
             return type;
         }
@@ -241,14 +235,19 @@ public sealed partial class Binding
         return image;
     }
 
-    // SPEC 8.1.2 (PLAN G886): whether the substitution binds `symbol`, the parameter or the selector that a parameter, a target, a layer or a
-    // family names, and its binding: a declared symbol's is its slot's argument (null: not solved), a made selector's (TyCtxt.Selector) the
-    // image of the abstract Type that it stands for, in the same one pass.
-    private bool SelectorBinding(BindingSymbol symbol, in CallSubstitution substitution, uint query, out BoundType? binding)
+    // SPEC 8.1.2: whether the substitution binds the parameter or the selector that `type`, a parameter, a target, a layer or a family, names, and
+    // its binding: a declared symbol's is its slot's argument (null: not solved), a made selector's (TyCtxt.Selector) the image of the abstract
+    // Type that it stands for, in the same one pass, for a target with the Origins that it carries (BoundType.Stands). A projection is read as what its
+    // Self states (KnownForm) before a layer is formed under it, which names no Origin of it: so neither an instance's stored part (KeptType) nor a settled
+    // Type (TyCtxt.Settled) holds a layer over one, and no walk that completes a projection forms one.
+    private bool SelectorBinding(BoundType type, in CallSubstitution substitution, uint query, out BoundType? binding)
     {
+        var symbol = type.Symbol!;
+        var stands = type.Stands;
         var slot = substitution.Slot(symbol.Root, out var column);
-        binding = symbol.Selected is { } selected ? this.SubstitutePart(selected, substitution, query) : (uint)slot < (uint)column.Length ? column[slot] : null;
-        return slot >= 0 || !ReferenceEquals(binding, symbol.Selected);
+        binding = stands is not { } selected ? (uint)slot < (uint)column.Length ? column[slot] : null
+            : this.SubstitutePart(selected, substitution, query) is { } image ? this.KnownForm(image) : null;
+        return slot >= 0 || !ReferenceEquals(binding, stands);
     }
 
     private BoundType? SubstituteTypeCore(BoundType type, in CallSubstitution substitution, uint query)
@@ -261,27 +260,18 @@ public sealed partial class Binding
 
         BoundType? whole = null;
         var bound = type.Kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection or BoundTypeKind.SemanticsApplication or BoundTypeKind.SemanticsAdaptation &&
-            this.SelectorBinding(type.Symbol!, substitution, query, out whole);
-        if (bound && type.Kind == BoundTypeKind.SemanticsAdaptation && whole is { } selection)
+            this.SelectorBinding(type, substitution, query, out whole);
+        if (bound && type.Kind == BoundTypeKind.SemanticsAdaptation && whole is { } selection && !this.IsAbstractBinding(selection))
         {
-            if (selection.Kind == BoundTypeKind.SemanticsAdaptation)
-            {
-                return this.SubstituteFamilyArgument(type, substitution, selection);
-            }
-
-            if (!this.IsAbstractBinding(selection))
-            {
-                return FamilyCase(type, selection.Semantics) is { } child ? this.SubstitutePart(child, substitution, query) : null;
-            }
+            return FamilyCase(type, selection.Semantics) is { } child ? this.SubstitutePart(child, substitution, query) : null;
         }
 
         if (bound && type.Kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection)
         {
-            // SPEC 8.1.2: an original `s/T` denotes the pair's binding (TyCtxt.PairBinding), its projection `T` the direct target, which
+            // SPEC 8.1.2: an original `s/T` denotes the pair's binding, its projection `T` the direct target, which
             // evidence can fix while the pair is unbound (CallSubstitution.Target).
             var projected = whole is null ? substitution.Target(type)
-                : type.Kind == BoundTypeKind.TargetProjection ? this.DirectTarget(whole)
-                : type.Symbol is { Kind: BindingSymbolKind.SemanticsTarget } ? this.types.PairBinding(whole) : whole;
+                : type.Kind == BoundTypeKind.TargetProjection ? this.DirectTarget(whole) : whole;
             return projected is not null && type.Origin is { } replacement ? this.AnnotatedOriginal(projected, this.SubstituteSlotOrigin(replacement, substitution)) : projected;
         }
 
@@ -349,11 +339,7 @@ public sealed partial class Binding
 
                 if (type.Kind == BoundTypeKind.SemanticsAdaptation)
                 {
-                    // The re-formed cases may be the binder's application (TypeFamily), which the argument applies as any application.
-                    var family = this.TypeFamily(type.Symbol!, (SemanticsMask)type.Length, scratch.AsSpan(0, type.Components.Count));
-                    return family.Kind == BoundTypeKind.SemanticsAdaptation ? this.SubstituteFamily(family, whole)
-                        : TryPairLayer(family, out var formed, out var target) && ReferenceEquals(formed, type.Symbol!.WholeType)
-                        ? this.ApplySemantics(whole, target, family.Origin) : family;
+                    return this.FamilyUnder(this.TypeFamily(type.Symbol!, (SemanticsMask)type.Length, scratch.AsSpan(0, type.Components.Count)), type.Symbol!, whole);
                 }
 
                 return this.ApplySemantics(whole, scratch[0], type.Origin is { } slotOrigin ? this.SubstituteSlotOrigin(slotOrigin, substitution) : null);
@@ -362,12 +348,7 @@ public sealed partial class Binding
             // SPEC 8.1.1, 8.1.2: every `o` of the binder's pairs, as an outer Origin, a meet operand or an Origin argument, is bound
             // through its Type argument.
             var origin = type.Origin is { } outer ? this.SubstituteSlotOrigin(outer, substitution) : null;
-            if (type.RawOrigin is { } raw)
-            {
-                origin = this.SubstituteSlotOrigin(raw, substitution);
-            }
-
-            changed |= !ReferenceEquals(origin, type.Origin ?? type.RawOrigin);
+            changed |= !ReferenceEquals(origin, type.Origin);
             for (var i = 0; i < parts.Origins.Count; i++)
             {
                 origins[i] = this.SubstituteSlotOrigin(parts.Origins[i], substitution);

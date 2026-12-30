@@ -13,7 +13,7 @@ namespace Kimi.Compiler;
 // selection never asks it (SPEC 10.1): a call's erased argument is judged here once the call is selected, as every other conversion is.
 // Input: the erasure's Owned proof with its rest (the subject's work, whose parts the capability engine records at every path,
 // CapabilityWork.Part; R4-M161), each leaf Origin judged by the relation judge at the use (JudgeOriginRelation with `static` as the
-// shorter end, SPEC 15.6.5); the call's retention for the result's independence of the receiver (ReceiverIndependence); the erasure's
+// shorter end, SPEC 15.6.5); the graph of the call's contract for the result's independence of the receiver (ReceiverIndependence); the erasure's
 // outcome for the converted Closure or Function Item and the required Function Type (ErasureOf), the use.
 // Output: the explaining member and the Owned fact (Refuted); the Owned record through the constraint family's recorder
 // (RecordOwned: the kept `S is Owned`, the member row, the Origin relation the erasure judged, a
@@ -95,20 +95,6 @@ public sealed partial class Binding
         }
 
         _ = this.RecordErasure(use, ConstraintFailureOf(refuted ? ConstraintProof.Refuted : ConstraintProof.Unknown), facts[..count]);
-    }
-
-    // SPEC 7.7.4, 15.2.3 (C-359 C2): the Owned part of an erasure whose signature part rests on an unformed split (DECISIONS BU-240), judged
-    // and recorded as the erasure's own is (ProveErasedOwned, FailOwnedConversion): whether the environment is not proven Owned.
-    private bool FailErasedOwned(Koto node, BoundType actual, BoundType expected)
-    {
-        if (this.ProveErasedOwned(actual, node, this.formingBody, out var owned) == ConstraintProof.Proven)
-        {
-            return false;
-        }
-
-        (this.erasureOutcomes ??= new())[(actual, expected)] = new(ErasurePart.Owned, owned);
-        this.FailOwnedConversion(actual, expected, node, node);
-        return true;
     }
 
     // SPEC 15.2.3, 8.3.3 Finality (R7-O2 A1+A2; the owner's O-471 (a)): an erasure's Owned obligation (BindingObligationKind.Owned,

@@ -53,11 +53,11 @@ public partial class Compilation
         return paths.Count == RequiredAliases.Length ? RequiredAliases : paths.Order(StringComparer.Ordinal).ToArray();
     }
 
-    // A configured path read by the Type production (F.5; the alias target's, GroupKoto) in a configuration document of its module, as
+    // A configured path read by the Type production (F.5; the alias target's, ParseAlias) in a configuration document of its module, as
     // KimiLibrary.CreateAbort forms its built-in syntax, and declared as the opening alias the configuration states (SPEC 18.2.3), so its
     // lookup row is an alias target's (UseRow: Qualifier). The document is named by its configuration file and entry and its text is
     // the path (F's ruling N1-9 (1)), so a record in it is located like any source's. A path that does not read whole is reported by
-    // the parse in that document, as a source alias's target is (GroupKoto), and gives no alias (N1-9 (4)): null. The loader refused an
+    // the parse in that document, as a source alias's target is (ParseAlias), and gives no alias (N1-9 (4)): null. The loader refused an
     // empty path; the effective path has no leading `::`. The result is the alias, whose TargetSyntax is the path's node.
     internal static AliasKoto? ParseConfiguredPath(Kotonoha module, string configuration, string path)
     {

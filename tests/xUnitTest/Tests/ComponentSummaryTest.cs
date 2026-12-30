@@ -339,7 +339,7 @@ public class ComponentSummaryTest
     // SPEC 8.8.1, 8.8.2, 8.6.3, 8.7.3, 15.2.3 (DECISIONS R7-M233, design P'): a binding node's proofs read its path's D + P, and option 2 on
     // its own formal is decided by its reader at the Subject. r1p4 (V): D<t/Z> binds EP2<t/Z> and E<u/V> binds PK<D<u/V>>, each passing its
     // pair's original, so each node maps its part to its own formal's target untested and S decides at E<Y>, Y an owner Type: no record.
-    // r1p, r1p2, r1p3 (V by SPEC): D's binding EP2<X> under `when X is ObjectPayload` is UnprovenConstraint_Kd where written (PLAN G886 (3)),
+    // r1p, r1p2, r1p3 (V by SPEC): D's binding EP2<X> under `when X is ObjectPayload` is UnprovenConstraint_Kd where written (a Constraint on a pair's target reads no premise of its use),
     // a rejected binding its readers rest on, so the capture adds none. r4e (I): Q's specification E<Box<Z>> needs `Box<Z> is C`, Unknown
     // in Q (Z is not proven D there): its record. Q's node reads `Box<Z>.(C).X` as Box's head selects it (O-639 (e) A4: the route's row,
     // no longer a Deferred route), Z, so Owned of S<W> holds under `W is D and Owned` and need(s@move) adds no dependent record (DECISIONS

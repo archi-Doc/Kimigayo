@@ -93,6 +93,12 @@ public sealed partial class Binding
         return current;
     }
 
+    // Whether the projection whose subject `node` is holds it: a clause keeps each projection that it names as written, so the walk of the Type
+    // around it forms the subject too. One that names nothing holds none.
+    private static bool HoldsSubject(Koto node)
+        => FormationEnd(node).Parent is IsKoto && node.Parent is MemberAccessKoto path &&
+            (path.Right is ParenthesizedTypeKoto ? path.Parent : path) is { } projection && HirTables.TypeOf(projection) is { Kind: BoundTypeKind.AssociatedProjection };
+
     // SPEC 15.3.2, 8.5.4, 15.3.3, 8.15.1, 8.6.1 (O-757 (A), O-819 (B), O-789 (P), O-820 (B'), O-833 (A); DECISIONS R7-M422 L1,
     // R7-M460): the root `node` is, with the struct or enum that declares it, which FormationRow's container walk reads. Its
     // formation's: a Type written directly as one of its Field's (instance storage) or payload's declared Types, as the requirement of one of
@@ -212,12 +218,18 @@ public sealed partial class Binding
 
     // A root of the declaration judge's walk, a written Type formed in a declaration frame (SPEC 15.3.3, 15.6.1): a Function Type's written
     // result, of any owner (R4-M162), or an outermost Type (its parent no Type) at no signature position (TypeContext: a parameter's or
-    // receiver's, a result's, a specialization's argument; SPEC 15.4.2), whose Types are premises; a Constraint clause's Type is one. The
-    // root's walk forms the Types below it (AddTypeClauseObligations), so each written Type is one root's.
+    // receiver's, a result's, a specialization's argument; SPEC 15.4.2), whose Types are premises; a Constraint clause's Type is one. The subject and
+    // the Contract reference of a projection are roots there too where the signature does not state what they need (StateDomains), which the Type that the
+    // projection resolves to need not name: in a nested result, which is proven where it is written (OutsideRoot; SPEC 15.3.4, 15.6.1), and in a header
+    // that found its original, whose contract it restates and is proven from (SPEC 8.13.2). A
+    // projection's path, formed itself where a list follows it, does not hold its subject (SPEC 8.5.2), so the subject is a root beside it,
+    // but in a clause (HoldsSubject). The root's walk forms the Types below it (AddTypeClauseObligations), so each written Type is one root's.
     private bool DeclarationTypeRoot(Koto node)
         => FormedTypeRows.Frame(node) == FormationFrame.Declaration && (node.Parent is FunctionTypeKoto function ? ReferenceEquals(function.ReturnType, node) :
-            node.Parent is not TypeKoto && (node.Parent is null || !FormedTypeRows.Contains(node.Parent)) &&
-            this.TypeContext(node, this.ConstraintScope(node)).Position is not (TypePosition.Parameter or TypePosition.Result));
+            node.Parent is not TypeKoto && (node.Parent is null || !FormedTypeRows.Contains(node.Parent) || HirTables.LookupOf(node.Parent) == PathEnd.Projection) && !HoldsSubject(node) &&
+            (this.TypeContext(node, this.ConstraintScope(node)).Position is not (TypePosition.Parameter or TypePosition.Result) ||
+                ((QualifiesPath(node) || ProjectionPath(node) is not null) && (OutsideRoot(node) is null ||
+                    ((FunctionSignatureOwner(node) ?? SpecializedBy(node)) is { InheritsContract: true } && this.AwaitingHeader(this.ConstraintScope(node)) is null)))));
 
     // SPEC 15.3.3: the clauses of each completed declaration that proof alone does not establish, an associated Type
     // specification's, in declaration order (JudgeDeclaredRelation). Then the declaration's rows, JudgeDeclarationRows.

@@ -70,11 +70,11 @@ public group Raw
         let loan: Loan<ref{source}/T>
         let address: raw/()
 
-        /// The pointer that `lend` was given. It is read past the receiver's shared layer, so it and every pointer derived from
-        /// it have no write authority (SPEC 5.2.1).
+        /// The pointer that `lend` was given, with read authority only, whatever authority the given pointer has: nothing may be
+        /// written through it or through a pointer derived from it (SPEC 5.6).
         public computed pointer: raw/T
             get() => self.address@raw/T
 
         internal init(storage: raw/T)
             self.loan = Loan<ref{source}/T>.init()
-            self.address = storage@raw/()
+            unsafe => self.address = storage@raw/()

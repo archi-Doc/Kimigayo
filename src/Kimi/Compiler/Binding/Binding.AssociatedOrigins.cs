@@ -77,7 +77,7 @@ public sealed partial class Binding
 
             for (var part = 0; part < type.Components.Count; part++)
             {
-                if (type.Components[part].CarriesAnyOrigin && Array.IndexOf(this.SummaryOf(type.Components[part]).Nodes, origin) >= 0)
+                if (type.Components[part].CarriesOrigin && Array.IndexOf(this.SummaryOf(type.Components[part]).Nodes, origin) >= 0)
                 {
                     return false;
                 }
@@ -198,7 +198,7 @@ public sealed partial class Binding
     // the next depth of its parameters.
     private BoundConstraint ClauseOver(BoundConstraint clause, BoundType self)
     {
-        if (!self.CarriesAnyOrigin)
+        if (!self.CarriesOrigin)
         {
             return clause;
         }

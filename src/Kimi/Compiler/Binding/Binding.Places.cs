@@ -455,7 +455,7 @@ public sealed partial class Binding
 
         if (agree || (formed is not null && this.ChecksAt(start, formed)))
         {
-            for (var i = start; formed!.CarriesAnyOrigin && i < this.positionParts.Count; i++)
+            for (var i = start; formed!.CarriesOrigin && i < this.positionParts.Count; i++)
             {
                 if (this.RecordedPart(this.positionParts[i].Node!).Alone is { } alone && this.SameAlone(alone, formed))
                 {
@@ -483,7 +483,7 @@ public sealed partial class Binding
         }
 
         this.CloseOwnTypes(own);
-        var known = other is null && one is { CarriesAnyOrigin: false } ? one : null;
+        var known = other is null && one is { CarriesOrigin: false } ? one : null;
         for (var i = start; i < this.positionParts.Count; i++)
         {
             var part = this.positionParts[i].Node!;

@@ -11,7 +11,7 @@ public partial class LocalRegionInferenceTest
     // SPEC 15.6.5, 15.6.2, 23.1.2 (R7-O1 H; H11b G1 and G2, the owner's G1 approval with R5-M192's amendment): an assignment or store
     // into a borrow-typed local is a row of its body that A5 judges, like its `let` analogue, so a valid one is accepted (it was
     // Binding's located Unsupported_Kd, the fit-failure gate) and an invalid one gets the Loan conflict or relation records the gate
-    // hid; a `{own}` layer's exclusive borrow keeps SPEC 5.7's record and its node, so the conflict at the later write stands
+    // hid; a raw layer's exclusive borrow keeps SPEC 5.7's record and its node, so the conflict at the later write stands
     // beside it. Each row: the program's published records by code and text (none: accepted).
     [Theory]
     // gate4_assign_fixed_to_borrow: valid (H11b G1): `s = a`, a fixed `a` outlives y's finite region (SPEC 15.6.5 Proven).
@@ -54,10 +54,10 @@ public partial class LocalRegionInferenceTest
     [InlineData("func g(c: bool) -> i32\n    var x = 1\n    let y = x@ref\n    var s: (ref{y}/i32, i32) = (y, 1)\n    if c\n        let z = 3\n        s = (z@ref, 2)\n    return s.0@follow\n", "ComparisonLoanConflict_Kd let z = 3")]
     // a9_generic_holder: invalid: SPEC 15.6.2, `z = 4` while a holder carrying z's Loan is read after.
     [InlineData("struct H<T>\n    public var item: T\n    public init(item: T) => self.item = item@move\nfunc g(a: ref/i32) -> i32\n    var x = 1\n    var z = 3\n    let y = x@ref\n    var s: H<ref{y}/i32> = H.init(y)\n    s = H.init(z@ref)\n    z = 4\n    return s.item@follow\n", "ComparisonLoanConflict_Kd z = 4")]
-    // hp3n: invalid twice, independent (SPEC 23.1.2): SPEC 5.7, an exclusive borrow of an owning raw layer's Place outside an
+    // hp3n: invalid twice, independent (SPEC 23.1.2): SPEC 5.7, an exclusive borrow of a Field that keeps a raw pointer outside an
     // unsafe context; SPEC 15.6.2, `b.data = null` while r holds that Loan (the borrow issues its Loan with
     // no PQ-10 limit since Z5-R1's R-B).
-    [InlineData("struct Block\n    internal var data: raw{own}/u8\n    public init() => self.data = null\n    drop => ()\nfunc f() -> i32\n    var b = Block.init()\n    let r = b.data@uniq\n    b.data = null\n    let q = r@follow\n    return 0\n", "UnsafeBlockRequired_Kd b.data@uniq; ComparisonLoanConflict_Kd b.data = null")]
+    [InlineData("struct Block\n    internal var data: raw/u8\n    public init() => self.data = null\n    drop => ()\nfunc f() -> i32\n    var b = Block.init()\n    let r = b.data@uniq\n    b.data = null\n    let q = r@follow\n    return 0\n", "UnsafeBlockRequired_Kd b.data@uniq; ComparisonLoanConflict_Kd b.data = null")]
     public void AnAssignmentIntoABorrowLocalIsJudgedByA5(string program, string records)
     {
         var source = program + "public func main() => ()\n";

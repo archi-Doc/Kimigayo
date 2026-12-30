@@ -106,7 +106,7 @@ public sealed partial class Binding
         // Worst. Read by Binding.HeadClasses.
         internal bool Cut => this.unbounded.Count != 0;
 
-        // The view the table was opened for (Open): a head's conditions read their Semantics and Origin clauses in it (Binding.HeadConditions).
+        // The view the table was opened for (Open): a head's conditions read their Semantics in it (Binding.HeadConditions).
         internal BindingScope? Scope => this.scope;
 
         // SPEC 8.2.3's Refuted at known heads (G1406-26 D1): whether `a` and `b` differ at a corresponding position where both heads are
@@ -138,7 +138,7 @@ public sealed partial class Binding
 
         // A known head (Distinct's): no abstract Type, pair layer or open position, so a check that read only the head and its arity read
         // no class (G1406-59: a written form's side, Binding.IdentityRead).
-        internal static bool Known(BoundType type) => !type.IsAbstract && !type.IsPairLayer && type.Kind is not (BoundTypeKind.Open or BoundTypeKind.OpenSlot);
+        internal static bool Known(BoundType type) => !type.IsAbstract && !type.IsPairLayer && type.Kind is not BoundTypeKind.OpenSlot;
 
         // SPEC 8.3.3's expansion step on a Type (the class graph's edges, EdgeCount and Edge): a constructor's
         // components (Arity and Component, a pair layer's one component its target) and a projection's Contract arguments (its Contract
@@ -256,7 +256,7 @@ public sealed partial class Binding
             => (this.ClassOf(type) is >= 0 and var own ? own : this.FamilyNode(type) is >= 0 and var family ? this.Find(family) : -1) is >= 0 and var root && this.PremiseError(root) != One && !this.incompleteClass[root];
 
         // The members of a Type's class in index order, appended to `into`, where the class is final and no premise error (ListedRoot: such a
-        // class, or a provisional one, fixes no form); nothing for a Type outside the classes (PLAN G823's key walk reads them).
+        // class, or a provisional one, fixes no form); nothing for a Type outside the classes (the declared counterpart's View reads them).
         internal void Members(BoundType type, List<BoundType> into)
         {
             var root = this.ListedRoot(type);

@@ -872,7 +872,7 @@ public sealed partial class Binding
             }
 
             var reference = this.Instantiated(constraints.Stated(contract.Type!), types);
-            if (types is not null && reference is not null && this.Instantiated(subject, types) is { CarriesAnyOrigin: true } self)
+            if (types is not null && reference is not null && this.Instantiated(subject, types) is { CarriesOrigin: true } self)
             {
                 var view = self.HasAbstractPart ? this.retentionViews.Instantiated.Premises! : this.EffectPremises(null);
                 this.AddDeclarationPremises(environment, CollectionsMarshal.AsSpan(this.GivenEvidence(self, reference, view, environment.Use, environment.Comparison)));
@@ -961,7 +961,7 @@ public sealed partial class Binding
     // binders mix in the constraint scope of `from` (StoredMeet), so a layer, a Field and a function's own node need no rule of their own.
     // Where j has more patterns than PairBinder.CaseBound, one every-case edge meets every slot in, which only shortens the right end. Back:
     // each Origin `other` stores outlives `atom(side)`, a pair slot only in its binder's borrow cases. The edges are of rule Identity, which
-    // identity's own Origin judgment (a class's compared attributes, a path head's Origin clause; OriginOutlivesAt) excludes, "never
+    // identity's own Origin judgment (a class's compared attributes; OriginOutlivesRead) excludes, "never
     // through that identity or what depends on it" (SPEC 8.2.3; the owner's O-792, O-793); every other judgment follows them.
     // Under a call's substitution (`types`) both sides are instantiated (OwnedAtomNode, Instantiated).
     private void IdentityPremises(OriginPremiseEnvironment environment, BoundType side, BoundType other, Koto from, Subst? types)
@@ -1005,7 +1005,7 @@ public sealed partial class Binding
             }
 
             this.AddMeetPremises(environment, node, projection.Components[0], projection.OriginArguments, OriginPremiseRule.Associated, environment.Use);
-            for (var atom = projection.CarriesAnyOrigin ? environment.AddAtom(node, this.types.Erase(projection)) : -1; atom >= 0 && environment.Atoms[atom].Node != node; atom = environment.Atoms[atom].Next)
+            for (var atom = projection.CarriesOrigin ? environment.AddAtom(node, this.types.Erase(projection)) : -1; atom >= 0 && environment.Atoms[atom].Node != node; atom = environment.Atoms[atom].Next)
             {
                 var other = environment.Atoms[atom].Node;
                 var earlier = closure.Origin(other)!.Projection!;
@@ -1190,9 +1190,10 @@ public sealed partial class Binding
     // literal of the comparison, CallableInstance.Literal; a definition's set-aside excludes the rule Result, DefinitionProves):
     // associated formation and requirements (R4), the inputs (R2, a Closure's call receiver among them), the Types its where clause names
     // (R2, WhereType) and result (R3) of each enclosing signature, a computed or requirement Property's header being its getter's result
-    // (SPEC 11.4), and the clauses of each established enclosing declaration (R1). Then the premises of the comparisons the request is
-    // made in (ContractRelations' Assume) and the law of a projection. What it gives is a contract's: no fact of a body (R5) is among it, as
-    // a call's retention reads it for a callee that may be the calling body itself (SPEC 15.6.4; PLAN G2477); a request adds R5.
+    // (SPEC 11.4), and the clauses of each established enclosing declaration, that getter's among them (R1). Then the premises of the
+    // comparisons the request is made in (ContractRelations' Assume) and the law of a projection. What it gives is a contract's: no fact of a
+    // body (R5) is among it, as a call's retention reads it for a callee that may be the calling body itself (SPEC 15.6.4; PLAN G2477); a
+    // request adds R5.
     private void ExtractOriginPremises(OriginPremiseEnvironment environment, Koto? from)
     {
         Koto? previous = null;
@@ -1212,7 +1213,8 @@ public sealed partial class Binding
 
             this.AddConformancePremises(environment, node);
             this.AddAssociatedRequirementPremises(environment, node);
-            if ((node is FunctionKoto or FunctionTypeKoto or PropertyAccessorKoto ? node : HeaderGetter(node, previous)) is { } signature)
+            var signature = node is FunctionKoto or FunctionTypeKoto or PropertyAccessorKoto ? node : HeaderGetter(node, previous);
+            if (signature is not null)
             {
                 // A Function Type quantifies well-formed inputs just as a declaration does. Their intrinsic
                 // relations are assumptions only while checking that signature, never in the enclosing body.
@@ -1244,8 +1246,8 @@ public sealed partial class Binding
             // premises before publication, and later judgments read the formation. An outer container adds its clauses alone. A local
             // relation being checked must never prove itself, and a Field's or payload's rows are its Type's formation, never an obligation
             // (PublishFormations).
-            if ((node is FunctionKoto or PropertyAccessorKoto or DeclarationContainerKoto || requirement) &&
-                this.originDeclarations.TryGetValue(node, out var declaration) && declaration.Completed)
+            if ((signature is FunctionKoto or PropertyAccessorKoto || node is DeclarationContainerKoto || requirement) &&
+                this.originDeclarations.TryGetValue(signature ?? node, out var declaration) && declaration.Completed)
             {
                 this.AddDeclarationPremises(environment, declaration.Relations);
                 if (node is DeclarationContainerKoto && own && declaration.FormationPublished)

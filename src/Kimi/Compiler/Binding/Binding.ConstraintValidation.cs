@@ -133,10 +133,7 @@ public sealed partial class Binding
     {
         if ((FunctionSignatureOwner(use) ?? SpecializedBy(use) ?? PropertySignatureOwner(use)) is { } signature)
         {
-            // SPEC 8.13.2, 15.6.1: a header that restates its original's contract is judged in every scope: what it writes, a specialization's Type
-            // arguments included, is proven from the original's contract (CheckProjectionInputs). No other function of a document's scope or a body is
-            // (PLAN G3020).
-            return signature is FunctionKoto { InheritsContract: false } function && !HasApiSignature(function) ? null : signature;
+            return signature;
         }
 
         var node = use;
@@ -532,16 +529,19 @@ public sealed partial class Binding
     }
 
     // A declaration's projection input `proof` in its frame: the declaration's requirement, what it gives the declaration's environment at
-    // Final (FailInput) and, for a conditional conformance, the block's member applicability. True when a state or a premise changed.
+    // Final (FailInput) and, for a conditional conformance, the block's member applicability. A failed premise rests on the
+    // declaration's record (FailPremise), so a part that failed its own clause (JudgeOccurrence) gives the declaration one also where the
+    // conformance itself is proven. True when a state or a premise changed.
     private bool RecordDeclarationInput((Koto Use, BoundType Type, BindingSymbol Contract, bool Proven) use, Koto declaration, ConstraintProof proof, BindingMode mode, QuerySite frame)
     {
         var state = HirTables.State(declaration);
         var given = proof == ConstraintProof.Error && this.RestsOnCycleOf(declaration) ? ConstraintProof.Unknown : proof;
         bool failed;
-        if (proof != ConstraintProof.Proven && (this.failedSignaturePartVisitor ??= new(this)).Find(use.Use, static (binding, node) => binding.HasFailureCauses(node)) is { } part)
+        if ((proof != ConstraintProof.Proven || (this.PremiseClause(use.Use, declaration) is { } clause && HirTables.Constraint(clause) is { } premise && this.ConstraintScope(clause).Constraints?.IsFailed(premise) == true)) &&
+            (this.failedSignaturePartVisitor ??= new(this)).Find(use.Use, static (binding, node) => binding.FailsAsOccurrence(node) || binding.HasFailureCauses(node)) is { } part)
         {
             this.EndSite(frame);
-            failed = this.RequireOutcome(declaration, proof, mode, part); // The use's part, judged on its own, states the same requirement.
+            failed = this.RequireOutcome(declaration, proof == ConstraintProof.Proven ? ConstraintProof.Refuted : proof, mode, part); // The use's part, judged on its own, states the same requirement.
         }
         else
         {
@@ -640,18 +640,10 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.6.1: what the subject of a projection that fixes an associated Type needs is the conformance's (PublishConformanceConditions), where the
-    // projection counts (OutsideRoot), whoever writes the clause; the subject's Constraints are judged where it is written.
+    // SPEC 8.2.3: that the subject of a projection has the Contract. What the subject itself needs, its Constraints and its Origin relations, is owed
+    // where it is written, as any written Type's (JudgeOccurrence, StateDomains, DeclarationTypeRoot, AddTypeClauseObligations).
     private ConstraintProof CheckProjectionInputs((Koto Use, BoundType Type, BindingSymbol Contract, bool Proven) use, QuerySite site)
-    {
-        var scope = this.ConstraintScope(use.Use);
-        var published = OutsideRoot(use.Use) is { } root && FormationEnd(root).Parent is IsKoto { IsAssociatedConstraint: true } clause &&
-            HirTables.Constraint(clause)?.Kind == ConstraintKind.TypeIdentity;
-
-        // SPEC 8.13.2, 15.6.1: a header that restates its original's contract is proven from that contract.
-        var subject = this.CompletedSubject(use.Use, use.Type);
-        return CombineProof(published ? ConstraintProof.Proven : this.CheckTypeConstraints(subject, scope, site, this.RestatedBy(ProjectionDeclarationOwner(use.Use))), use.Proven ? ConstraintProof.Proven : this.ProveProjection(use.Use, subject, this.CompletedContract(use.Use, use.Contract), site), true);
-    }
+        => use.Proven ? ConstraintProof.Proven : this.ProveProjection(use.Use, this.CompletedSubject(use.Use, use.Type), this.CompletedContract(use.Use, use.Contract), site);
 
     // SPEC 8.5.1, 23.1.2: that the subject of a written projection has the Contract it names. The projection is a part of each declaration that
     // it stands in (judgedPart), so none of their failures is an input of this proof: `U.(C).X` without `U is C` is reported beside another
@@ -1016,8 +1008,7 @@ public sealed partial class Binding
     // reader rests on: the part it rests on itself, or the node.
     private Koto? FailedPart(Koto type)
     {
-        this.JudgeOccurrence(type, this.capabilityMode); // The occurrence's one judgment, demanded by its first reader.
-        if (this.RecordedState(type) == BindingState.Invalid)
+        if (this.FailsAsOccurrence(type))
         {
             return this.UnresolvedPart(type) ?? type;
         }
@@ -1031,6 +1022,13 @@ public sealed partial class Binding
         }
 
         return null;
+    }
+
+    // Whether the written Type `node` failed, its own judgment demanded first (JudgeOccurrence).
+    private bool FailsAsOccurrence(Koto node)
+    {
+        this.JudgeOccurrence(node, this.capabilityMode);
+        return this.RecordedState(node) == BindingState.Invalid;
     }
 
     // SPEC 23.1.2: an unproven Definition obligation records its Language cause, a missing slot, with the binder's admitted set as its

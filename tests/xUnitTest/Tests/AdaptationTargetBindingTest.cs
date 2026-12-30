@@ -176,7 +176,7 @@ public class AdaptationTargetBindingTest
     public void AnOmissionBesideAPlainDifferenceKeepsTheGeneralVerdict(string declarations, params string[] records)
         => Assert.Equal(records, RawPointerSyntaxTest.Records(declarations));
 
-    // SPEC 15.4.2, 13.5.3 (PLAN G203 (1); RC-F76 1; S1-h44: a raw layer states no Origin but the owning mark): an omission in a raw
+    // SPEC 15.4.2, 13.5.3 (PLAN G203 (1); RC-F76 1; S1-h44: a raw layer states no Origin): an omission in a raw
     // layer's pointee takes the operand's Origin, beside no Origin of the layer's own, in a local's initializer (rawl2), outside one
     // (rawx2) and beside a pair layer (mxr2). Labels from SPEC before the run: each V.
     [Theory]
