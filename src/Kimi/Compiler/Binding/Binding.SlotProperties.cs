@@ -13,16 +13,22 @@ public sealed partial class Binding
     // What a layer that is written through, or a part that may hold one, puts below it.
     private const PositionLayers WrittenThrough = PositionLayers.Exclusive | PositionLayers.Written;
 
-    // What a raw layer that owns nothing puts at what stands behind it, whatever stands above the layer.
-    private const PositionLayers BehindRaw = PositionLayers.Named | PositionLayers.Written;
+    // What a raw layer puts below it: written through where no shared layer comes first, and only there (SPEC 15.6.2), so without Exclusive.
+    private const PositionLayers BelowRaw = PositionLayers.Written | PositionLayers.BelowExclusive;
+
+    // How many kept projections the walk of a declaration's storage (LayersPart) goes into one below the other, before the declaration keeps none (KeepNone).
+    private const int KeptLimit = 64;
 
     private readonly List<SlotPropertyWork> activeSlotWorks = new();
     private readonly Queue<SlotPropertyWork> slotWorkQueue = new();
     private readonly TypeMemo<BoundType, BoundType> storedForms = new(); // StoredForm's composite parts.
     private readonly List<FunctionKoto> slotOriginals = new(); // VisitSlotTypes' virtual and override members of one struct (AddSlotMembers).
+    private readonly HashSet<(SlotPropertyWork Work, BoundType Kept)> keptEdges = new(); // The kept Types whose edges to a work are there (KeptForm).
+    private bool keptReady; // Whether the pass's conformances say what a stored projection is (KeepProjections).
+    private bool keptAsked; // Whether a declaration of the pass stores a projection, itself or in a declared Type.
     private uint slotWorkPass;
     private uint slotWorkConsumer;
-    private bool slotsSolved; // Whether every fact of the slots but Gives is final (SolveSlotProperties' last phase).
+    private int slotPhase; // SolveSlotProperties' phase: from 1 on, every way to a slot is known; in 3 every fact but Gives is final.
     private ulong positionsVersion = 1; // Of the slots' facts, which PositionsOf forms its rows on; 0 is a row's that is not formed.
     private int slotVisits;
 
@@ -83,15 +89,6 @@ public sealed partial class Binding
     private static BoundType? LayerArgument(in OriginRelation row, in CallSubstitution occurrence)
         => row.Layer is { } pair && occurrence.Slot(pair, out var column) is var slot && (uint)slot < (uint)column.Length ? column[slot] : null;
 
-    // SPEC 15.3.5, 15.6 (Phantom Origins; a slot no Field shows to be stored): an Origin slot once every way to it is known: a Phantom one, one
-    // that nothing reaches included, is invariant and stands where the value stands, any other where no way shows it (Unshown). Whether it changed.
-    private static bool CloseOrigin(OriginParameter origin)
-    {
-        var (variance, layers) = (origin.Variance, origin.Layers);
-        (origin.Variance, origin.Layers) = origin.Phantom ? (OriginVariance.Invariant, layers | WrittenThrough | PositionLayers.Inline) : (variance, Unshown(layers));
-        return origin.Variance != variance || origin.Layers != layers;
-    }
-
     // Whether an argument of a pair slot takes a borrow in some Semantics case it selects (SPEC 8.15.2): a pair layer in its binder's
     // admitted set, a family in a case Type, a concrete Type by its own Semantics; a Type parameter or projection, which never passes
     // formation, selects no case.
@@ -131,6 +128,19 @@ public sealed partial class Binding
             }
 
             this.activeSlotWorks.Clear();
+            this.keptEdges.Clear();
+        }
+    }
+
+    // SPEC 15.3.5, 15.6 (PLAN G4072): from here on the conformances say what a stored projection is at a Type (KeptType), so each declaration keeps those of its storage
+    // (DeclarationSchema.Kept), and a position is one of theirs too. The slots are solved again where a declaration of the pass stores one; the library's have theirs.
+    private void KeepProjections()
+    {
+        this.keptReady = true;
+        this.positionsVersion++;
+        if (this.keptAsked)
+        {
+            this.ComputeSlotProperties();
         }
     }
 
@@ -157,6 +167,19 @@ public sealed partial class Binding
                 continue;
             }
 
+            // Where a slot stands is found anew by each solve: a way that the one before did not know keeps a slot from being closed as unshown (Unshown).
+            for (var k = 0; k < schema.Origins.Count; k++)
+            {
+                schema.Origins[k].Layers = PositionLayers.None;
+            }
+
+            for (var k = 0; k < schema.GenericSlots.Count; k++)
+            {
+                schema.GenericSlots[k].Layers = PositionLayers.None;
+            }
+
+            schema.Kept.Clear();
+            schema.IsKeptPast = false;
             if (ReferenceEquals(node, this.Library.Slice.Declaration) && schema.Origins.Count == 1 && schema.GenericSlots.Count == 1)
             {
                 // The validated intrinsic has compiler-managed shared storage, not a
@@ -200,34 +223,28 @@ public sealed partial class Binding
         // through all consumers using the same queue (phase 1): a Type slot no position uses, and a Type's reached Origin slot Phantom in
         // every admitted case (SPEC 15.3.5; DECISIONS BU-44) unless a stored Function Type's signature reaches it (InStoredSignature). An
         // Origin slot no position has reached stays Unused through phase 1: a position behind a Type slot phase 1 closes (SPEC 15.3.5's
-        // Tagged family) reaches it there at sign 0, so as invariant, as closing it first would; phase 2 closes the rest.
+        // Tagged family) reaches it there at sign 0, so as invariant, as closing it first would; phase 2 closes the rest. Where a slot stands
+        // (SPEC 15.6) is closed here for each: every way to it is known (Unshown).
         for (var phase = 0; phase < 4; phase++)
         {
-            this.slotsSolved = phase == 3;
+            this.slotPhase = phase;
             if (phase == 1)
             {
                 foreach (var item in this.activeSlotWorks)
                 {
                     for (var i = 0; i < item.Schema.Origins.Count; i++)
                     {
-                        if (item.Schema.Origins[i] is { Variance: not OriginVariance.Unused } origin)
-                        {
-                            CloseOrigin(origin);
-                        }
+                        var origin = item.Schema.Origins[i];
+                        origin.Layers = Unshown(origin.Layers, origin.Phantom);
+                        origin.Variance = origin.Phantom && origin.Variance != OriginVariance.Unused ? OriginVariance.Invariant : origin.Variance;
                     }
 
                     for (var i = 0; i < item.Schema.GenericSlots.Count; i++)
                     {
                         // An Unstored slot is met at sign 0 only (StoragePosition.Unstored), so this closes exactly the Unused ones.
                         var slot = item.Schema.GenericSlots[i];
-                        if (slot.Phantom)
-                        {
-                            (slot.OriginVariance, slot.Layers) = (OriginVariance.Invariant, slot.Layers | WrittenThrough | PositionLayers.Inline);
-                        }
-                        else
-                        {
-                            slot.Layers = Unshown(slot.Layers);
-                        }
+                        slot.Layers = Unshown(slot.Layers, slot.Phantom);
+                        slot.OriginVariance = slot.Phantom ? OriginVariance.Invariant : slot.OriginVariance;
                     }
 
                     item.Queued = true;
@@ -247,11 +264,15 @@ public sealed partial class Binding
                     for (var i = 0; i < item.Schema.Origins.Count; i++)
                     {
                         var origin = item.Schema.Origins[i];
-                        var unreached = origin.Variance == OriginVariance.Unused;
-                        closed |= CloseOrigin(origin);
-                        if (unreached)
+                        if (origin.Variance == OriginVariance.Unused)
                         {
                             _ = origin.AbsorbOccurrence(new SlotCases(true, default));
+                        }
+
+                        if (origin.Phantom && origin.Variance != OriginVariance.Invariant)
+                        {
+                            origin.Variance = OriginVariance.Invariant;
+                            closed = true;
                         }
                     }
 
@@ -312,7 +333,7 @@ public sealed partial class Binding
             {
                 if (HirTables.TypeOf(shape.Types[i]) is { } type)
                 {
-                    Visit(this.StoredForm(type, this.scopes[container]), 1, StoragePosition.Stored);
+                    Visit((this.keptReady ? this.KeptForm(type, HirTables.Symbol(container)!.SelfSymbol!.Type!, container) : null) ?? this.StoredForm(type, this.scopes[container]), 1, StoragePosition.Stored);
                 }
             }
 
@@ -359,15 +380,7 @@ public sealed partial class Binding
         {
             if (collectEdges)
             {
-                var query = this.visitedParts.Begin(this.storageVersion);
-                try
-                {
-                    this.CollectSlotEdges(type, work, query);
-                }
-                finally
-                {
-                    this.visitedParts.End(query);
-                }
+                this.CollectSlotEdges(type, work);
             }
             else
             {
@@ -375,7 +388,7 @@ public sealed partial class Binding
                 changed |= this.AccumulateSlots(type, work.Schema, polarity, position) | this.AccumulatePremises(type, work, polarity, position);
                 if (position == StoragePosition.Stored)
                 {
-                    changed |= this.AccumulateLayers(type, work.Schema);
+                    changed |= this.AccumulateLayers(type, work);
                 }
             }
         }
@@ -384,7 +397,7 @@ public sealed partial class Binding
     // SPEC 15.3.5 (Fixed points), 8.2.3 (PLAN G2270): a stored Type as its declaration reads it, the one Type the slot walks read: each
     // associated projection that a premise of `scope`, the declaration's own, identifies with another Type (a fixed right-hand side, a
     // child Contract's `associate`, an identity Constraint; SPEC 8.5.3, 8.5.4) is that Type, its class's form there (ClassForm), and any
-    // other stays a projection. So a slot's properties are the declaration's, never an instance's. A Type parameter stays as written, an
+    // other stays a projection; a layer over one is formed from that Type (FormedOver). So a slot's properties are the declaration's, never an instance's. A Type parameter stays as written, an
     // occurrence of its own slot. It is formed whole, not where a walk meets it, for the readers that ask a composite: the premise scan of a
     // Function Type's input (InputPremises), and a nested slot's use by its pair binder's argument (NestedUse).
     private BoundType StoredForm(BoundType type, BindingScope scope)
@@ -403,6 +416,20 @@ public sealed partial class Binding
         {
             this.storedForms.End(query);
         }
+    }
+
+    // SPEC 15.3.5, 15.6 (PLAN G4072): what a Type that the declaration of `owner` stores is at `owner` (KeptType), without raw Origins, and as the declaration `reader`, which has
+    // `owner` in its storage, reads it (StoredForm), where there is one; null where it names no Type. `owner` stands, so its Constraints hold there, and a projection has the form
+    // that its Self's conformance states whatever Origins its conditions name (KnownForm).
+    private BoundType? KeptForm(BoundType stored, BoundType owner, Koto? reader)
+    {
+        if (!stored.NamesAssociatedProjection)
+        {
+            return stored;
+        }
+
+        var kept = this.KeptType(stored, owner) is { } part ? this.WithoutRawOrigins(this.KnownForm(part, this.scopes[owner.Symbol!.Declaration])) : null;
+        return kept is null || reader is null ? kept : this.StoredForm(kept, this.scopes[reader]);
     }
 
     // One answer per distinct part in a query, as every walk of the Type has (DECISIONS BU-19, BU-55).
@@ -433,6 +460,7 @@ public sealed partial class Binding
             }
 
             formed = this.types.Rebuild(type, components.AsSpan(0, count), type.Origin, (BoundOrigin[])type.OriginArguments);
+            formed = type.Stands is { } selected ? this.FormedOver(formed, selected, this.StoredForm(selected, scope, query)) : formed;
         }
         finally
         {
@@ -445,6 +473,19 @@ public sealed partial class Binding
 
     // The edges from the declarations a Type names to their consumer, each distinct part visited once per call: a part's edge is added
     // once per consumer (its Consumer mark), so a part met again adds nothing (DECISIONS BU-55, BU-58).
+    private void CollectSlotEdges(BoundType type, SlotPropertyWork consumer)
+    {
+        var query = this.visitedParts.Begin(this.storageVersion);
+        try
+        {
+            this.CollectSlotEdges(type, consumer, query);
+        }
+        finally
+        {
+            this.visitedParts.End(query);
+        }
+    }
+
     private void CollectSlotEdges(BoundType type, SlotPropertyWork consumer, uint query)
     {
         if (type.Symbol?.Declaration is { } declaration && SlotPropertyRows.TryGetValue(declaration, out var source) &&

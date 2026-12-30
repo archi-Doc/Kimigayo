@@ -3,7 +3,7 @@
 After a whole-solution Release build, run in isolation:
 
 ```powershell
-dotnet src/Benchmark/bin/Release/net10.0/Benchmark.dll --element-places > artifacts/benchmarks/element-places.json
+dotnet src/Benchmark/bin/Release/net11.0/Benchmark.dll --element-places > artifacts/benchmarks/element-places.json
 ```
 
 Use a fresh filename for each report. `VerificationWorkloads.ElementPlaces` supplies four axes at 4 and 16 statements,

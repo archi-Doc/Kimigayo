@@ -182,11 +182,10 @@ internal sealed partial class MirBorrows
             CollectionsMarshal.AsSpan(this.graphStanding)[from.Standing..to.Standing]);
     }
 
-    // Whether an Origin of a part stands at one of the whole: it is that one, or an operand of it is. A hidden part stands wherever the whole has its
-    // root, or a part of that root: the fact by which Positions gives a projection all the positions of its argument.
+    // Whether an Origin of a part stands at one of the whole: it is that one, or an operand of it is.
     private static bool StandsAt(BoundOrigin there, BoundOrigin origin)
     {
-        var stands = ReferenceEquals(there, origin) || (origin.OwnedType?.AtomRoot is { } root && ReferenceEquals(there.OwnedType?.AtomRoot, root));
+        var stands = ReferenceEquals(there, origin);
         for (var i = 0; !stands && i < origin.Operands.Count; i++)
         {
             stands = ReferenceEquals(there, origin.Operands[i]);
@@ -326,8 +325,8 @@ internal sealed partial class MirBorrows
                 this.GatherGroup(row.Unseen.Slice(start + words, words));
                 foreach (var node in this.meeting)
                 {
-                    // None comes to a part that is Owned here.
-                    if (this.Stays(nodes[node]))
+                    // None comes to a part that is Owned here, nor to `static`; what the name of a part has it for may hold one.
+                    if (this.Stays(nodes[node]) && (types.OriginBehind(nodes[node], behind) is not { Kind: OriginKind.Static } || Named(nodes, nodes[node])))
                     {
                         this.AddGroupEnds(taker, 0, nodes[node], behind);
                     }
@@ -345,6 +344,20 @@ internal sealed partial class MirBorrows
             {
                 this.AddUnseenPairs((short)from, row, first + (~to * size));
             }
+        }
+
+        // SPEC 15.2.3: whether a part of the contract has the Origin in its name, for which it may store what has another one.
+        bool Named(ReadOnlySpan<BoundOrigin> nodes, BoundOrigin origin)
+        {
+            foreach (var part in nodes)
+            {
+                if (types.NamedOrigins(part.OwnedType).Contains(origin))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
     }
 

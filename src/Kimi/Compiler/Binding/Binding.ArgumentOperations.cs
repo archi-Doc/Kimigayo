@@ -264,7 +264,7 @@ public sealed partial class Binding
     // SPEC 10.3 (a fixed expected Type), 10.1 step 6 (DECISIONS R7-M194): whether 10.2's structural part admits a candidate's known
     // result `actual` at the fixed Type `expected` before selection, with no operation built and nothing recorded: it fits with no
     // operation, or a row adapts it (AdaptedAt: its root's erasure, or its one implicit operation). The expected-result filter's one
-    // reading: TryCandidateCore, ItemPartFails and ProbeValueCall.
+    // reading: TryCandidateCore and ProbeValueCall.
     private bool AdmitsAt(BoundType actual, BoundType expected, Koto use, BindingScope scope)
         => this.FitsStructuralPartAt(actual, expected, use, scope) || this.AdaptedAt(actual, expected, use, scope) is not null;
 

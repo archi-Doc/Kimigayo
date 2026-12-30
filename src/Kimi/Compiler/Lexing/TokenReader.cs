@@ -161,13 +161,21 @@ public ref partial struct TokenReader
         return previous;
     }
 
-    /// <summary>Enters the expression body after <c>=&gt;</c>.</summary>
-    /// <param name="ifBody">Whether the body belongs to an if.</param>
+    /// <summary>Enters the body of an if, written or missing.</summary>
     /// <returns>The region to restore after the body.</returns>
-    internal ParseRegion EnterSingleBody(bool ifBody)
+    internal ParseRegion EnterIfBody()
     {
         var previous = this.region;
-        this.region = new(true, previous.IfBody || ifBody, previous.Header);
+        this.region = previous with { IfBody = true };
+        return previous;
+    }
+
+    /// <summary>Enters the expression body after <c>=&gt;</c>.</summary>
+    /// <returns>The region to restore after the body.</returns>
+    internal ParseRegion EnterSingleBody()
+    {
+        var previous = this.region;
+        this.region = previous with { SingleBody = true };
         return previous;
     }
 
@@ -896,7 +904,7 @@ public ref partial struct TokenReader
     {
         var start = this.Position;
         var angles = 0;
-        var open = 0; // The item's ifs and requires that may still take an else.
+        var open = 0;
         while (this.CanRead && !this.EndsGroupingContent())
         {
             switch (this.currentToken.Kind)
@@ -904,17 +912,8 @@ public ref partial struct TokenReader
                 case TokenKind.Comma or TokenKind.Exclamation when angles == 0:
                     return; // A comma ends the item; so does a parameter list's '!' boundary, which is no operator elsewhere.
 
-                case TokenKind.If or TokenKind.Require:
-                    open++;
-                    break;
-
-                case TokenKind.Else when angles == 0 && this.region.IfBody && this.Position > start:
-                    if (open-- == 0)
-                    {
-                        return;
-                    }
-
-                    break;
+                case TokenKind.If or TokenKind.Require or TokenKind.Else when angles == 0 && this.EndsBranch(this.currentToken.Kind, ref open) && this.Position > start:
+                    return;
 
                 case TokenKind.LessThan when this.currentToken.OpensTypeArguments:
                     angles++;
@@ -1020,6 +1019,15 @@ public ref partial struct TokenReader
             TokenKind.Separator => this.PeekKind(1) != TokenKind.StartBlock,
             _ => false,
         };
+
+    // Whether a token of skipped syntax is an else that ends it in an if's body region: that if's, taken by none of the `open` ifs and
+    // requires of the skipped syntax that may still take one (SPEC F.4.4; SkipListItem).
+    private readonly bool EndsBranch(TokenKind kind, ref int open)
+    {
+        var own = kind == TokenKind.Else && open > 0;
+        open += kind is TokenKind.If or TokenKind.Require ? 1 : own ? -1 : 0;
+        return kind == TokenKind.Else && !own && this.region.IfBody;
+    }
 
     // The one mark a read past L leaves, over the tokens it read from `start`.
     private ErrorKoto SkipMark(int start)

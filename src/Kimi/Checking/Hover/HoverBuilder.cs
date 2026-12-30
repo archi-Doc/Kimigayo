@@ -198,7 +198,7 @@ internal sealed partial class HoverBuilder(SemanticQuery query)
         => declaration is StructKoto && query.SymbolOf(declaration) is { } symbol ? symbol.Declaration : declaration;
 
     private static bool IsDeclaration(Koto node)
-        => node is StructKoto or EnumKoto or ContractKoto or PropertyKoto or GenericParameterKoto or FunctionKoto { IsAnonymous: false };
+        => node is StructKoto or EnumKoto or ContractKoto or PropertyKoto or GenericParameterKoto or AliasKoto { Name: not null } or FunctionKoto { IsAnonymous: false };
 
     private static Koto? Name(Koto? syntax) => syntax switch
     {
@@ -292,6 +292,11 @@ internal sealed partial class HoverBuilder(SemanticQuery query)
         if (symbol is { Kind: BindingSymbolKind.Local or BindingSymbolKind.Parameter, Type: { } variableType })
         {
             return this.Variable(symbol, query.TypeOf(syntax) ?? variableType, syntax);
+        }
+
+        if ((syntax as AliasKoto ?? query.AliasOf(syntax)) is { } alias)
+        {
+            return new([this.Declaration(alias)]);
         }
 
         var declaration = IsDeclaration(syntax) ? syntax : symbol?.Declaration;
@@ -398,6 +403,7 @@ internal sealed partial class HoverBuilder(SemanticQuery query)
             PropertyKoto => "Property",
             FunctionKoto => "Function",
             GenericParameterKoto => "Type parameter",
+            AliasKoto => "Alias",
             _ => "Associated type",
         };
         var owner = this.Owner(syntax);

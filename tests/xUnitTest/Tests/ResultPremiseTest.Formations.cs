@@ -805,8 +805,9 @@ public partial class ResultPremiseTest
         "    public init() => self.u = .None\n" + Annotated;
 
     // SPEC 15.6.1 (PLAN G3020): a written Type of a body's expression owes at its own node every relation it needs, between fixed Origins too,
-    // as a local's annotation does; a premise of the body proves it. A constructor's call records the same relation at the call too, and a
-    // projection written in the signature (subject, reference) is no premise yet, so its parts between fixed Origins are not asked.
+    // as a local's annotation does; a premise of the body proves it. A constructor's call records the same relation at the call too. A
+    // projection's Type holds neither its subject nor its Contract reference: in an expression the projection owes them with that Type, one row, and in
+    // a local's annotation each owes its own.
     [Theory]
     [InlineData("whole", "s outlives q\n    let z = Option<Zn<ref{s}/i32>{q}>.None\n", "")]
     [InlineData("whole_n", "let z = Option<Zn<ref{s}/i32>{q}>.None\n", "UnprovenOriginRelation_Kd Zn<ref{s}/i32>{q}")]
@@ -837,6 +838,18 @@ public partial class ResultPremiseTest
     [InlineData("nested_input", "func g(h: Option<Zn<ref{s}/i32>{q}>) -> i32\n        let z = Option<Zn<ref{s}/i32>{q}>.None\n        return 1\n", "")]
     [InlineData("subject", "func g(h: Option<Zn<ref{s}/i32>{q}.(Kk).X>) -> i32\n        let z = Option<Zn<ref{s}/i32>{q}.(Kk).X>.None\n        return 1\n", "")]
     [InlineData("reference", "func g(h: Option<Xg<Zn<ref{s}/i32>{q}>.(Cg<Zn<ref{s}/i32>{q}>).Y>) -> i32\n        let z = Option<Xg<Zn<ref{s}/i32>{q}>.(Cg<Zn<ref{s}/i32>{q}>).Y>.None\n        return 1\n", "")]
+    [InlineData("subject", "s outlives q\n    let z = Option<Zn<ref{s}/i32>{q}.(Kk).X>.None\n", "")]
+    [InlineData("subject_n", "let z = Option<Zn<ref{s}/i32>{q}.(Kk).X>.None\n", "UnprovenOriginRelation_Kd Zn<ref{s}/i32>{q}.(Kk).X")]
+    [InlineData("subject_argument", "s outlives q\n    let z = Option<Zh<Zn<ref{s}/i32>{q}>.(Kk).X>.None\n", "")]
+    [InlineData("subject_argument_n", "let z = Option<Zh<Zn<ref{s}/i32>{q}>.(Kk).X>.None\n", "UnprovenOriginRelation_Kd Zh<Zn<ref{s}/i32>{q}>.(Kk).X")]
+    [InlineData("contract_reference", "s outlives q\n    let z = Option<Xg<Zn<ref{s}/i32>{q}>.(Cg<Zn<ref{s}/i32>{q}>).Y>.None\n", "")]
+    [InlineData("contract_reference_n", "let z = Option<Xg<Zn<ref{s}/i32>{q}>.(Cg<Zn<ref{s}/i32>{q}>).Y>.None\n", "UnprovenOriginRelation_Kd Xg<Zn<ref{s}/i32>{q}>.(Cg<Zn<ref{s}/i32>{q}>).Y")]
+    [InlineData("annotated_subject", "s outlives q\n    let z: Option<Zn<ref{s}/i32>{q}.(Kk).X> = .None\n", "")]
+    [InlineData("annotated_subject_n", "let z: Option<Zn<ref{s}/i32>{q}.(Kk).X> = .None\n", "UnprovenOriginRelation_Kd Zn<ref{s}/i32>{q}")]
+    [InlineData("annotated_subject_argument", "s outlives q\n    let z: Option<Zh<Zn<ref{s}/i32>{q}>.(Kk).X> = .None\n", "")]
+    [InlineData("annotated_subject_argument_n", "let z: Option<Zh<Zn<ref{s}/i32>{q}>.(Kk).X> = .None\n", "UnprovenOriginRelation_Kd Zh<Zn<ref{s}/i32>{q}>")]
+    [InlineData("annotated_contract_reference", "s outlives q\n    let z: Option<Xg<Zn<ref{s}/i32>{q}>.(Cg<Zn<ref{s}/i32>{q}>).Y> = .None\n", "")]
+    [InlineData("annotated_contract_reference_n", "let z: Option<Xg<Zn<ref{s}/i32>{q}>.(Cg<Zn<ref{s}/i32>{q}>).Y> = .None\n", "UnprovenOriginRelation_Kd Cg<Zn<ref{s}/i32>{q}>; UnprovenOriginRelation_Kd Xg<Zn<ref{s}/i32>{q}>")]
     public void AnExpressionsTypeOwesItsRelationsAtItsNode(string form, string local, string records)
         => OriginRelationDiagnosticTest.AssertRecords(form, Forming + "    " + local + "    return 1\n", records, null);
 

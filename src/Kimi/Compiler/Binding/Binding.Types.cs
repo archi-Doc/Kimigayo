@@ -164,9 +164,9 @@ public sealed partial class Binding
             return true;
         }
 
-        foreach (var component in (BoundType[])type.Components)
+        for (var i = 0; type.Named(i) is { } part; i++)
         {
-            if (this.PendingOutsideRest(component, cleared))
+            if (this.PendingOutsideRest(part, cleared))
             {
                 return true;
             }
@@ -208,7 +208,6 @@ public sealed partial class Binding
         {
             var originDeclaration = owner is not null and not (FunctionKoto or PropertyAccessorKoto) ? this.BeginOriginDeclaration(owner, scope) : null;
             var type = this.HeightChecked(syntax, this.BindTypeStructure(syntax, scope, context));
-            type = this.BarredBase(syntax, scope) is { } barred ? this.CompleteDependent(syntax, barred) : type;
             if (IsRecovery(syntax, out _))
             {
                 // The children were checked in their Type/length contexts; the rejected combination establishes no Type.
@@ -616,9 +615,10 @@ public sealed partial class Binding
                 ? this.scopes[contract.Declaration].Types.GetValueOrDefault(associated) : null;
         }
 
-        if (this.ProbePath(member.Left, scope, UseRow(UseNode(member.Left)), 0).Symbol is not { Declaration: StructKoto structure } left || TypeSpelling(member.Right) is not { } name)
+        if (this.ProbePath(member.Left, scope, UseRow(UseNode(member.Left)), 0).Symbol is not { Declaration: StructKoto structure } left || TypeSpelling(member.Right) is not { } name ||
+            MemberTypes(this.scopes[structure], name) is not null)
         {
-            return null;
+            return null; // One that the struct declares itself is inaccessible (ReportUnavailableQualifier).
         }
 
         return this.InheritedDeclaration(structure, name, scope, LookupRole.Qualifier) ??
