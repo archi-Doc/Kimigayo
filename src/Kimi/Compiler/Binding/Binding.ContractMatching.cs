@@ -271,7 +271,7 @@ public sealed partial class Binding
         }
 
         // SPEC 8.3.3 Recursion at the declaration's own obligation (any instance of the path), keyed by the path in the one table.
-        var otherwise = this.ReadsParentsOtherwise(conformance.RootPath);
+        var otherwise = this.RecordedFailure(conformance.RootContract.Declaration) == BindingRequirement.Unsupported || this.ReadsParentsOtherwise(conformance.RootContract, conformance.Type, conformance.Scope);
         conformance.Unsupported |= otherwise;
         if (otherwise || !this.BeginVerification(conformance, out var held))
         {

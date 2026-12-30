@@ -133,17 +133,17 @@ public sealed partial class Binding
 
     private BoundType ReferenceOf(BoundConformancePath path) => this.ReferenceOf(path.Contract, path.Type, path.Scope);
 
-    // SPEC 8.4.3, 8.6.1, 13.5.5 (PLAN G4046): whether the reference that a clause writes has other parents in the path's scope than the registered ones, which the
-    // Type's head reads: a layer in it is its target there alone, and a parent takes it apart (`contract Sub<w/Z>: Part<Z>`). No one identity states both, so the
-    // clause is a limit (CheckDeclaredConformance).
-    private bool ReadsParentsOtherwise(BoundConformancePath path)
+    // SPEC 8.4.3, 8.6.1, 13.5.5 (PLAN G4046, G4124): whether a Contract reference that `type`'s declaration writes, a conformance clause's or a Contract's parent, has other parents in
+    // `scope` than those taken from it before the scope's premises stood: a layer in it is its target there alone, and a parent takes it apart (`contract Sub<w/Z>: Part<Z>`).
+    // No one identity states both, so the clause (CheckDeclaredConformance) or the Contract (ValidateContractDeclarations) is a limit.
+    private bool ReadsParentsOtherwise(BindingSymbol contract, BindingSymbol type, BindingScope scope)
     {
-        var parents = path.Contract.Contract!.Ancestors;
-        var read = parents.Count != 0 && path.Contract.Type is { ContainsPairLayer: true } ? this.BoundContractReference(this.ReferenceOf(path)) : path.Contract;
+        var parents = contract.Contract!.Ancestors;
+        var read = parents.Count != 0 && contract.Type is { ContainsPairLayer: true } ? this.BoundContractReference(this.ReferenceOf(contract, type, scope)) : contract;
         var same = read.Contract!.Ancestors.Count == parents.Count;
-        for (var i = 0; same && !ReferenceEquals(read, path.Contract) && i < parents.Count; i++)
+        for (var i = 0; same && !ReferenceEquals(read, contract) && i < parents.Count; i++)
         {
-            same = this.IdentityProven(this.ReferenceOf(parents[i], path.Type, path.Scope), this.ReferenceOf(read.Contract.Ancestors[i], path.Type, path.Scope), path.Scope, out _);
+            same = this.IdentityProven(this.ReferenceOf(parents[i], type, scope), this.ReferenceOf(read.Contract.Ancestors[i], type, scope), scope, out _);
         }
 
         return !same;
