@@ -822,7 +822,7 @@ public sealed partial class Binding
             // prove it: values that take part in region inference (ConstrainsRegions) need bounds and classes the comparison does not
             // have yet (a later use, the Closure's classification), so the judge's Proven there fails the condition too (the owner's
             // O-661 (C); PLAN G1815) until PLAN G1100 removes the gate. A row over regions with no value at the use (`var` regions,
-            // body inference variables, an enclosing body's regions) alone needs no gate.
+            // local inputs, an enclosing body's regions) alone needs no gate.
             if (row ? !this.ValuesProve(operand, bound, use, condition, comparison) : !this.ProvesOriginOutlives(operand, shorter, use, this.formingBody, comparison, new(condition)))
             {
                 rows.RemoveRange(start, rows.Count - start);

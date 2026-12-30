@@ -456,7 +456,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.4, 15.6.1, 15.6.5 (RegionChain's end): whether `origin` is, or has as a meet operand, a pending atom or a local region
-    // (IsLocalRegion: a local's or binding's region, a body inference variable, a call's open region) that the view classes in `body` as
+    // (IsLocalRegion: a local's or binding's region, a call's open region) that the view classes in `body` as
     // its root by its forming body (BoundOrigin.Body) or as an enclosing body's atom (row 6): HasLocalRegion's set on the atoms of `body`
     // and of the bodies enclosing it. A nested body's region is another body's root there (row 9), which no relation of `body` names
     // (SPEC 15.3.4: inner per-call Origins cannot escape their binder).
