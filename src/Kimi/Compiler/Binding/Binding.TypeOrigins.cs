@@ -1202,12 +1202,9 @@ public sealed partial class Binding
                 }
             }
 
-            for (var i = 0; i < declaration.Bases.Count; i++)
+            if (declaration is StructKoto { BaseClause: { } clause } && this.Names(clause))
             {
-                if (this.Names(declaration.Bases[i]))
-                {
-                    binding.SetRecordedState(declaration.Bases[i], BindingState.Invalid); // It keeps its Type, which its own check binds again, and is no stored part (Substitute).
-                }
+                binding.SetRecordedState(clause, BindingState.Invalid); // It keeps its Type, which its own check binds again, and is no stored part (Substitute).
             }
 
             var members = new StoredSyntax(declaration);
