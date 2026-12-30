@@ -293,8 +293,9 @@ internal sealed partial class TyCtxt
         return atoms[number];
     }
 
-    // SPEC 15.6.4: a callable that a call gives, whose own contract is known, as one more call that the body makes: a Loan goes into it where its signature takes one,
-    // through it as its own contract leads, and out of it only where the signature lets any callable leave one (`shown`, Binding.CallableNodes).
+    // SPEC 15.6.4: a callable that a call gives, whose own contract is known, as one more call that the body makes: a Loan goes into it where the signature asked for
+    // (the bound's, a requirement's at the bound `Self`) takes one, through it as its own contract leads, and out of it only where the signature asked for lets any
+    // callable leave one (`shown`, Binding.CallableNodes).
     private HandedCall CallOf(ContractFlow flow, Binding.HandedCallable callable, CallableFlow shown, Binding.RetentionView view)
     {
         var own = callable.Function is { } member && (callable.Row != Binding.HandedRow.Visible || Binding.StatesClauses(member))
