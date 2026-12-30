@@ -499,7 +499,7 @@ public sealed partial class Binding
             {
                 var source = PartAt(call!, i);
                 var fit = this.PartTypeIn(enumeration.Payload[i], formed, scope) is { } stored
-                    ? this.FitArgument(source, this.ReadHolder(stored), scope, source.Location, out _) : CandidateApplicability.Pending;
+                    ? this.FitArgument(source, stored, scope, source.Location, out _) : CandidateApplicability.Pending;
 
                 // Only a misfit fails the check (Rd1); a payload whose Type is not yet known (Pending), or whose declared Type failed
                 // here, keeps it, as at a call argument.
@@ -520,11 +520,6 @@ public sealed partial class Binding
 
     private BoundType? BindEnumConstruction(Koto use, Koto reference, in ConstructionTarget target, InvocationKoto? call, BindingScope scope, BoundType? expected)
     {
-        if (call is not null)
-        {
-            HirTables.WriteHolderWrite(call, false); // SPEC 5.7: each binding writes the fact, false until its judgment (CompletePayloads).
-        }
-
         var symbol = target.Case;
         var enumeration = symbol.EnumCase!;
         if (reference is MemberAccessKoto && expected is not null && this.dependentChecks.TryGetValue((SourceRef.Written(use), expected), out var queried) &&
@@ -874,16 +869,16 @@ public sealed partial class Binding
 
     // SPEC 15.6.4 steps 1, 3, 15.3.6 (Rule C; J2, PLAN G2808 piece 3): the call's solve of the construction's Origins, which the enum's
     // clauses and each leaf row's premises over its payload's instantiated sub-Type bound (CollectPositionPremises; PLAN G1115), through
-    // the one step list of a call's solve, J2's opening included (SolveCallOrigins), as SolveLate's for a candidate. Evidence that
+    // the one step list of a call's solve (SolveCallOrigins), the opening of its Origin parameters included and that of its Type slots before it (OpenSlotVariables), as SolveLate's for a candidate. Evidence that
     // carries an Origin began the inference (InferAdapted); without it or a Signature row nothing bounds them. An own slot that is fixed
     // already (SlotSolution.Given) is a variable with that value, so the clauses, the evidence and the premises are judged at it.
     // A construction is a call (F1, DECISIONS R4-M164 U4): its one solve, once each slot but a waiting callable's F is bound. An expected Type gives
     // every Origin but a slot variable's. `forms`: the acquisition forms the Type, as a slot variable's value makes it.
     private void SolveConstructionOrigins(Koto use, ref SlotSolution solution, BoundType? expected, ref bool forms)
     {
-        solution.OpenSlotVariables(); // G1128: before the rows read the slots.
         solution.Contribute();
         this.RetainChildRows(ref solution); // R3: the payloads' composition, before their completion.
+        solution.OpenSlotVariables(); // G1128: before the rows' premises read the slots.
         var slotted = solution.OriginInference?.SlotVariableCount > 0; // G1128 R1.3 (e) 2, as SolveLate's.
         forms |= slotted;
         if (expected is null || ReferenceEquals(expected, BoundType.Never) || slotted)
@@ -968,17 +963,14 @@ public sealed partial class Binding
         BoundType?[] adapted,
         SlotSet settled)
     {
-        var writes = false;
         for (var i = 0; i < payload.Length; i++)
         {
             var source = PartAt((InvocationKoto)use, i).Node!;
-            if (this.PartTypeIn(payload[i], result, scope) is not { } stored)
+            if (this.PartTypeIn(payload[i], result, scope) is not { } type)
             {
                 this.CompleteUntyped(use, payload[i]); // SPEC 23.1.2: a declared Type that failed here (KeptType) has its own record, on which the construction rests.
                 return false;
             }
-
-            var type = this.ReadHolder(stored); // SPEC 5.7: a Case holding `raw{own}` is constructed through no dereference.
 
             // SPEC 10.5.1: a payload checked against the expected Type that a probe prepared (a nested call or Case awaiting its call) is
             // checked at its payload Type, settled or not; any other settled payload is bound at it below (its independent binding with
@@ -1001,15 +993,6 @@ public sealed partial class Binding
 
             this.acquisitionFailure = null;
             var completed = fit == CandidateApplicability.Error ? null : this.PropagateBound(source, type) ?? this.BindNode(source, scope, type);
-
-            // SPEC 5.7 Writing a Field, 23.1.2 (DECISIONS R7-M195): the construction writes each payload's layers, so one putting a pointer
-            // in a layer makes it need an unsafe context (JudgeHolderWrite at the construction, its first such payload deciding; a payload
-            // that is no layer writes none, a failed part being no evidence: WritesHolder).
-            if (!writes)
-            {
-                writes = this.JudgeHolderWrite(stored, source, use);
-            }
-
             if (completed is null || this.PartFailed(source) ||
                 (type.Kind == BoundTypeKind.Function && completed is { Kind: BoundTypeKind.Closure or BoundTypeKind.FunctionItem } &&
                 !this.ErasePart(source, completed, type)))

@@ -74,6 +74,7 @@ public enum TokenKind : byte
     Drop,
     Base,
     Do,
+    Unsafe, // unsafe; before func a modifier
     Switch, // compile-time #switch only
 
     // Contextual keywords: Names outside their contexts

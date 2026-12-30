@@ -19,7 +19,7 @@ public struct UniqSlice<T> {origin source}
     /// Views the remainder's `count` elements from its `storage`, its first untaken element, so no element's offset is
     /// read (SPEC 8.15.3).
     internal init(state: Storage.UniqRemainder<T>{source})
-        self.storage = state.storage
+        unsafe => self.storage = state.storage
         self.count = state.count
         self.loan = state.loan@move
 

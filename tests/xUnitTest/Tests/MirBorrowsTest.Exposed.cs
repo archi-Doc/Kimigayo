@@ -698,7 +698,7 @@ public sealed partial class MirBorrowsTest
                 public var q: raw/u8
                 public init(q: raw/u8)
                     self.p = null
-                    self.q = q
+                    unsafe => self.q = q
                 public func flush(self: uniq/Self, value: raw/u8) => unsafe => *self.p = value
             func dW2Bad()
                 var kk: u8 = 1
@@ -706,7 +706,7 @@ public sealed partial class MirBorrowsTest
                 var spare: raw/u8 = r@follow@raw
                 var v: u8 = 0
                 var x = W2.init(null)
-                x.p = v@raw@raw/(raw/u8)
+                unsafe => x.p = v@raw@raw/(raw/u8)
                 x.flush(spare)
                 kk = 2
                 let z = v
@@ -714,7 +714,7 @@ public sealed partial class MirBorrowsTest
         ["dCellBad"] = """
             struct Cell
                 public var p: raw/(raw/u8)
-                public init(p: raw/(raw/u8)) => self.p = p
+                public init(p: raw/(raw/u8)) => unsafe => self.p = p
                 public func put(self: uniq/Self, value: raw/u8) => unsafe => *self.p = value
             func dCellBad()
                 var kk: u8 = 1

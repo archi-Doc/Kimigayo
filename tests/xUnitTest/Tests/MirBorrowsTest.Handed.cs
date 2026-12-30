@@ -2558,14 +2558,14 @@ public sealed partial class MirBorrowsTest
     [InlineData(Rack + RackFill + RackMain + "    fill(rack@ref, once@uniq, x@ref)\n    _ = place@follow\n")]
     [InlineData(Rack + RackFill + RackMain + "    fill(rack@ref, once@uniq, x@ref)\n    x = 9\n    _ = place@follow\n", "ComparisonLoanConflict_Kd x = 9")]
     [InlineData(Rack + "func take<T, K>(slot: uniq/Option<uniq{origin u}/T>, k: ref{origin r}/K) -> Option<uniq{r}/T>\n    u outlives r\n    return slot@follow@exchange(.None)\n" + RackMain + "    var held: Option<uniq/ref/i32> = once()\n    let r = unwrap(take(held@uniq, rack@ref))\n    r@follow = x@ref\n    _ = r@follow@follow\n")]
-    [InlineData("struct Walk {origin a}\n    let at: raw/ref{a}/i32\n    let loan: Loan<uniq{a}/i64>\nstruct Shelf {origin a}\n    let items: raw{own}/ref{a}/i32\nfunc step(walk: uniq{origin u}/Walk{origin a}, shelf: ref{u}/Shelf{a}) -> uniq{u}/ref{a}/i32 => $abort(\"no\")\npublic func main() => ()\n")]
+    [InlineData("struct Walk {origin a}\n    let at: raw/ref{a}/i32\n    let loan: Loan<uniq{a}/i64>\nstruct Shelf {origin a}\n    let items: raw/ref{a}/i32\nfunc step(walk: uniq{origin u}/Walk{origin a}, shelf: ref{u}/Shelf{a}) -> uniq{u}/ref{a}/i32 => $abort(\"no\")\npublic func main() => ()\n")]
     [InlineData("func lend<T>(t: ref/T) -> uniq{t}/T\n    unsafe => return (*(t@follow@raw))@uniq\npublic func main() => ()\n")]
     public void AnExclusiveBorrowGivenBesideASharedInputIsTheCallers(string source, string expected = "")
         => Assert.Equal(expected, Records(source));
 
     // The programs above: a rack with a cellar, two ways to ask a callback for a place beside it, and a `main` whose callback gives `place`.
     private const string Rack = "func unwrap<T>(o: Option<T>) -> T\n    match o@move\n        .Some(let v) => return v@move\n        .None => $abort(\"none\")\nstruct Rack {origin a}\n" +
-        "    internal let first: ref{a}/i32\n    internal let spare: raw{own}/ref{a}/i32\n    public init(first: ref{a}/i32)\n        self.first = first\n        self.spare = null\n";
+        "    internal let first: ref{a}/i32\n    internal let spare: raw/ref{a}/i32\n    public init(first: ref{a}/i32)\n        self.first = first\n        self.spare = null\n";
 
     private const string RackPick = "func pick<F>(k: ref{origin u}/Rack{origin a}, f: uniq/F) -> uniq{u}/ref{a}/i32\n    F is Callable<uniq, () -> Option<uniq{u}/ref{a}/i32>>\n    return unwrap(f())\n";
 
@@ -2582,7 +2582,7 @@ public sealed partial class MirBorrowsTest
 
     // The lent-place family's declarations: Hr's borrow forms no ref/i32 in a body; At lends *s as a ref/G place (Ao in an Option, Ou through
     // an output), Mk as what a P hides, through which Pu writes.
-    private const string Lenders = "struct Hr\n    internal var q: raw/i32\n    public init(q: raw/i32) => self.q = q\n" +
+    private const string Lenders = "struct Hr\n    internal var q: raw/i32\n    public init(q: raw/i32) => unsafe => self.q = q\n" +
         "contract At<G>\n    G is Owned\n    func at(self: ref/Self, s: uniq{origin q}/ref{origin a}/i32) -> uniq{q}/ref{a}/G\n" +
         "contract Id<G>\n    G is Owned\n    func id(self: ref/Self, s: uniq{origin q}/ref{origin a}/G) -> uniq{q}/ref{a}/G\n" +
         "contract Ao<G>\n    G is Owned\n    func at(self: ref/Self, s: uniq{origin q}/ref{origin a}/i32) -> Option<uniq{q}/ref{a}/G>\n" +
@@ -2700,6 +2700,49 @@ public sealed partial class MirBorrowsTest
             "func put(h: uniq/ref{origin a}/i32, v: ref{a}/i32) -> i32 => 0\n" +
             $"func g<s2/U, V, W, F>(x: uniq/ref{{origin w}}/i32, d: s2/U, v: V, h: W, f: F) -> i32\n    s2 is {cases}\n" +
             $"    F is Callable<owner, ({input}, V, W) -> i32>\n    return 0\n{k}public func main() => ()\n"));
+
+    // SPEC 8.3.2, 8.2.3, 15.6.4: the identity `W.(Sub).Part.(Src).Item is S` that Contracts two steps away supply ties a requirement's own S to W, an argument of its Contract: what a call
+    // makes of an S may hold e, in a result of S, in a result that S gives, and through a function that hands the requirement on.
+    [Theory]
+    [InlineData("S", "", "x.mk<S>(m@follow@ref, q)")]
+    [InlineData("ref{u}/Array<i32>", "S is Sr<ref{u}/Array<i32>>", "x.mk<S>(m@follow@ref, q)")]
+    [InlineData("ref{u}/Array<i32>", "S is Sr<ref{u}/Array<i32>>", "feed<X, W, S>(x@ref, m@follow@ref, q)")]
+    public void AnIdentityTwoContractsAwayTiesARequirementsOwnTypeParameter(string result, string tie, string call)
+    {
+        Assert.Equal("ComparisonLoanConflict_Kd m@follow = [1, 2]", Records(Lends("m@follow = [1, 2]", "eat(r@move)")));
+        Assert.Equal(string.Empty, Records(Lends("eat(r@move)", "m@follow = [1, 2]")));
+
+        string Lends(string first, string then)
+            => "contract Src\n    associate Item\ncontract K2<V>: Src\n    Self.(Src).Item is V\ncontract Sub\n    associate Part\ncontract Kn<V>: Sub\n    Self.(Sub).Part is K2<V>\n" +
+                $"contract Sr<T>\n    func at(self: ref/Self) -> T\ncontract Give<E, W>\n    func mk<S>(self: ref/Self, e: E, q: ref{{origin u}}/Array<i32>) -> {result}\n        W is Kn<S>\n        {tie}\n" +
+                $"func feed<X, W, S>(x: ref/X, e: ref{{origin a}}/Array<i32>, q: ref{{origin u}}/Array<i32>) -> {result}\n    X is Give<ref{{a}}/Array<i32>, W>\n    W is Kn<S>\n    {tie}\n    return x.mk<S>(e, q)\n" +
+                $"func mid<X, W, S>(x: X, m: uniq{{origin a}}/Array<i32>, q: ref{{origin u}}/Array<i32>)\n    X is Give<ref{{a}}/Array<i32>, W>\n    W is Kn<S>\n    {tie}\n" +
+                $"    let r = {call}\n    {first}\n    {then}\nfunc eat<V>(v: V) => ()\npublic func main() => ()\n";
+    }
+
+    // SPEC 8.3.2, 15.6.4: of two shelves of one Contract, a book that the second one's Clerk, whom its Type alone calls, puts away is kept at the place given to him. What names the second
+    // shelf is the signature, a clause, or a clause of a Contract that a clause names, near or far: a shelf that is named answers for itself, not the first one for both.
+    // Below a family that is applied (`Day{static}`, SPEC 8.5.3), what its law supplies is read at the application.
+    [Theory]
+    [InlineData("S, D", "S is Library<@>|D is Library<@>", "D", "D.(Library<@>).Main.(Shelf<@>).Place", "w")]
+    [InlineData("S, D, W", "S is Library<@>|D is Library<@>|W is Slot<D.(Library<@>).Main.(Shelf<@>).Place>", "D", "W", "w.slot()")]
+    [InlineData("T", "T is Town<@>", "T.(Town<@>).South", "T.(Town<@>).Cart", "w.slot()")]
+    [InlineData("T", "T is Land<@>", "T.(Land<@>).Capital.(Town<@>).South", "T.(Land<@>).Capital.(Town<@>).Cart", "w.slot()")]
+    [InlineData("T", "T is Show<@>", "T.(Show<@>).Day{static}.(Town<@>).South", "T.(Show<@>).Day{static}.(Town<@>).South.(Library<@>).Main.(Shelf<@>).Place", "w")]
+    [InlineData("T", "T is Show<@>", "T.(Show<@>).Day{static}.(Town<@>).South", "T.(Show<@>).Day{static}.(Town<@>).Cart", "w.slot()")]
+    public void AShelfThatSomethingNamesAnswersForItself(string types, string clauses, string side, string place, string at)
+    {
+        Assert.Equal("ComparisonLoanConflict_Kd y@follow = [8, 9]", Records(Lends("y@follow[0]@ref")));
+        Assert.Equal(string.Empty, Records(Lends("o")));
+
+        string Lends(string book)
+            => "contract Shelf<B>\n    associate Place\n    associate Clerk is Puts<Self.(Shelf<B>).Place, B>\ncontract Puts<A, B>\n    func put(k: uniq/A, v: B) -> ()\ncontract Library<B>\n    associate Main is Shelf<B>\n" +
+                "contract Slot<X>\n    func slot(self: uniq/Self) -> uniq{self}/X\ncontract Town<B>\n    associate North is Library<B>\n    associate South is Library<B>\n" +
+                "    associate Cart is Slot<Self.(Town<B>).South.(Library<B>).Main.(Shelf<B>).Place>\ncontract Land<B>\n    associate Capital is Town<B>\ncontract Show<B>\n    associate Day{origin a} is Town<B>\n" +
+                $"func lend<{types}, B>(w: uniq/{place}, v: B)\n    {clauses}\n    {side}.(Library<@>).Main.(Shelf<@>).Clerk.put({at}, v@move)\n".Replace("@>", "B>", StringComparison.Ordinal).Replace("|", "\n    ", StringComparison.Ordinal) +
+                ($"func late<{types}>(y: uniq{{origin c}}/Array<i32>, o: ref{{c}}/i32, w: uniq/{place})\n    {clauses}\n    {side}.(Library<@>).Main.(Shelf<@>).Place is ref{{c}}/i32\n    lend<{types}, ref{{c}}/i32>(w, {book})\n".Replace("@>", "ref{c}/i32>", StringComparison.Ordinal) +
+                $"    y@follow = [8, 9]\n    let n = {at}@follow@follow\npublic func main() => ()\n").Replace("|", "\n    ", StringComparison.Ordinal);
+    }
 
     // The lines of `text`, parted by `|`, `indent` deep, with a Borrow at `origin` for @R, which declares it at its first place in a function.
     private static string Lines(string text, int indent, string origin)

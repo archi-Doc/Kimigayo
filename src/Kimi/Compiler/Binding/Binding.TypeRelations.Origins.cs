@@ -24,7 +24,7 @@ public sealed partial class Binding
     // SPEC 4.3.1 Places, 14.9.2 step 2, 10.8, 15.3.6: the common Type of two parts whose structural parts agree. Its Origins are the place's
     // variables, each taking its candidate: the meet of the parts' Origins at a covariant position and at an invariant one (a bound a
     // part's fit gives is no proven equality, so the invariant variable takes the covariant candidate), where a part's own region is that
-    // variable itself (PlaceCandidate); differing raw Origins stay unstated (5.7). The polarity is the canonical table's (ComposeVariance,
+    // variable itself (PlaceCandidate). The polarity is the canonical table's (ComposeVariance,
     // ComponentVariance, OriginArgumentVariance), entered covariant. It forms no relation: each part's use-site fit to the result does,
     // which its reader runs (FitsValueAt, RequireAtPosition).
     // A failure is the only record of a failed place: Shape for a structural difference (a presence difference FitOuterOrigins finds
@@ -75,9 +75,6 @@ public sealed partial class Binding
         return binding.PairSlotCondition(actual, ref at, comparison) is { } condition ? RequiredCondition(condition) : null;
     }
 
-    // The outer Origin that a Type states: a raw one of a pointer (SPEC 5.7).
-    private static BoundOrigin? StatedOuter(BoundType type) => type.IsPointer ? type.RawOrigin : type.Origin;
-
     // SPEC 8.1.2: a pair's conditional outer Origin participates only in admitted borrow cases. Internal Origins remain checked.
     private bool InactiveOuterOrigin(BoundType type, Binding? binding, Koto? use, QuerySite site, in CallableInstance comparison)
     {
@@ -89,8 +86,8 @@ public sealed partial class Binding
         binding ??= this;
         var scope = AdmittedScope(selector, binding.RelationScope(use, comparison));
         // An owner application preserves the target's borrow Origin, not the application's conditional slot.
-        var semantics = type.Kind == BoundTypeKind.SemanticsAdaptation ? binding.ResultSemantics(type, scope, site)
-            : binding.AdmittedSemantics(whole, scope);
+        var semantics = type.Kind == BoundTypeKind.SemanticsAdaptation ? CasesOf(binding.ResultSemantics(type, scope, site))
+            : binding.BodyCases(whole, scope);
         return (semantics & SemanticsMask.Borrow) == 0;
     }
 
@@ -98,8 +95,8 @@ public sealed partial class Binding
     // `shorter`; none unless Relation). Two written Origins relate. Two pair layers of one binder relate their slots, the implicit `o` of
     // an original `s/T` included, so the original `W` fits `s{a}/T` when `o` outlives `a`. A pair layer that stores no slot although
     // a borrow case is admitted is unformed: its formation failure is recorded where it is declared, so the fit derives from that failure
-    // instead of adding a mismatch. Any other difference in presence is structural, or unread in a contract comparison (UnreadLoan). SPEC 5.7: a raw layer states no Origin and the owning
-    // mark is its position's, so two raw layers relate none (their `Origin` is null).
+    // instead of adding a mismatch. Any other difference in presence is structural, or unread in a contract comparison (UnreadLoan). Two raw layers relate none (SPEC 5.7:
+    // a raw layer states no Origin).
     // It reads this Binding's premises, the binder's, whether or not the walk asking has a premises reader (PLAN G758).
     // RelationWalk (CheckTypeUse's, JudgeCallFit's) and a place (PlaceOuterOrigin) share this one decision; each states the comparison
     // its relation belongs to (InactiveOuterOrigin), `default` outside any comparison. It is pure.
@@ -206,14 +203,6 @@ public sealed partial class Binding
             outer = this.OwnPlaceOrigin(from, ref slots);
             outer = ReferenceEquals(outer, slot) ? own.Origin : outer;
         }
-        else if (own.IsPointer)
-        {
-            outer = StatedOuter(own);
-            for (var i = start + 1; i < end; i++)
-            {
-                outer = ReferenceEquals(outer, StatedOuter(column[i].Type)) ? outer : null;
-            }
-        }
 
         var parts = this.PartsOf(own);
         var (places, origins) = (this.RentTypes(parts.Types.Count), this.originScratch.Rent(parts.Origins.Count));
@@ -241,7 +230,7 @@ public sealed partial class Binding
                 origins[i] = this.OwnPlaceOrigin(from, ref slots);
             }
 
-            return this.RebuildParts(own, this.types.Rebuild(this.types.PairBinding(own), places.AsSpan(0, own.Components.Count), outer, origins.AsSpan(0, own.OriginArguments.Count)), places.AsSpan(0, parts.Types.Count), origins.AsSpan(0, parts.Origins.Count));
+            return this.RebuildParts(own, this.types.Rebuild(own, places.AsSpan(0, own.Components.Count), outer, origins.AsSpan(0, own.OriginArguments.Count)), places.AsSpan(0, parts.Types.Count), origins.AsSpan(0, parts.Origins.Count));
         }
         finally
         {
@@ -304,7 +293,7 @@ public sealed partial class Binding
     }
 
     // SPEC 10.8, 15.3.6: the bindings of columnWork's first row from `start` on, where one evidence bound gave them all and the regions that opened their call's
-    // slots alone set them apart (OpenSlotOrigin), are one binding, as before the opening: their meet, of lower bounds the evidence bound, which outlives each.
+    // slots alone set them apart (SkeletonOrigin), are one binding, as before the opening: their meet, of lower bounds the evidence bound, which outlives each.
     private void JoinOpened(int start)
     {
         var (column, joined, row) = (this.columnWork, this.columnWork[start].Origin, start + 1);
@@ -326,10 +315,10 @@ public sealed partial class Binding
         }
     }
 
-    // The evidence's bound E of an opened slot Origin `(E and region)` (OpenSlotOrigin), any other Origin as it is.
+    // The evidence's bound E of an opened slot Origin `(E and region)` (SkeletonOrigin), any other Origin as it is.
     private BoundOrigin EvidenceBound(BoundOrigin origin)
     {
-        var image = default(EvidenceImage);
+        var image = new EvidenceImage(this);
         return this.MeetImage(origin, ref image, out _);
     }
 
@@ -357,9 +346,9 @@ public sealed partial class Binding
         return (best, one);
     }
 
-    private readonly struct EvidenceImage : IOriginImage
+    private readonly struct EvidenceImage(Binding binding) : IOriginImage
     {
-        public BoundOrigin Of(BoundOrigin atom) => IsCallRegion(atom) && atom.Slot is <= SlotRegionKey and > CallResultKey ? BoundOrigin.Static : atom;
+        public BoundOrigin Of(BoundOrigin atom) => binding.StandsFor(atom) is { Occurrence: null } ? BoundOrigin.Static : atom;
     }
 
     // SPEC 15.3.6 (PLAN G379 (b)): the solution of a function reference's slots over the parts of S (PlaceReferenceSlots). `Body`: whose regions are variables, the
@@ -519,10 +508,10 @@ public sealed partial class Binding
                 return null;
             }
 
-            equal &= ReferenceEquals(StatedOuter(left), StatedOuter(right));
+            equal &= ReferenceEquals(left.Origin, right.Origin);
         }
 
-        return origin ?? (equal ? StatedOuter(left) : null);
+        return origin ?? (equal ? left.Origin : null);
     }
 
     // SPEC 15.3.6: a place variable's candidate from two parts' Origins: their meet at a covariant or invariant position, at a covariant one

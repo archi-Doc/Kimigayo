@@ -369,7 +369,6 @@ public sealed partial class Binding
             this.ValidateSignatures(rank, rank);
             this.ValidateContractDeclarations(rank, rank);
             this.PrepareCallableEffects(rank, rank);
-            this.ForgetUnkeptClosures(); // E27-BOUND (P): the writers above moved their scopes' views (G2588)
             settled = !this.SettlePremiseFailures(mode, rank, rank);
             this.PrepareSpecializations(rank, rank);
             this.CompleteDuplicateGroups(rank, rank);

@@ -176,8 +176,6 @@ public sealed partial class Binding
                         valid = false;
                     }
                 }
-
-                this.ExpandScopeContractPremises(scope);
             }
 
             Complete(premises, BoundType.Boolean);
@@ -522,6 +520,19 @@ public sealed partial class Binding
 
     private void EndFormation((int Held, uint Evidence) held) => (this.heldObligations, this.evidenceQuery) = held;
 
+    // One query of contractParts over a loop that forms the facts of one scope and writes no premise (ExpandScopeContractPremises, IndexNormalized): a projection
+    // of a chain is formed over the one before it, never again from its root. An evidence in progress has its own query. Returns what EndParts ends: 0, none.
+    private uint BeginParts() => this.evidenceQuery != 0 ? 0 : this.evidenceQuery = this.contractParts.Begin(this.storageVersion);
+
+    private void EndParts(uint query)
+    {
+        if (query != 0)
+        {
+            this.contractParts.End(query);
+            this.evidenceQuery = 0;
+        }
+    }
+
     // Whether a declaration path is being verified (its obligation open).
     private bool Verifying(BoundConformancePath path) => this.openObligations.ContainsKey(new(null, null, path));
 
@@ -623,6 +634,20 @@ public sealed partial class Binding
         var proof = this.ProveConformanceConditions(path, type, scope, QuerySite.Nested);
         this.JudgingFacts = judging;
         return proof == ConstraintProof.Refuted;
+    }
+
+    // Whether no use has any path of the conformance at this Type, so that a selection leaves it out (SPEC 4.7.1 step 1, 8.8.2).
+    private bool Unavailable(BoundConformance identity, BoundType type, BindingScope scope)
+    {
+        foreach (var path in this.impls.PathsOf(identity))
+        {
+            if (!this.Unavailable(path, type, scope))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     // SPEC 8.6.2, 8.9.2 (PLAN G3127): whether a use can rest on the path at all, by the question of the use's own proof (ResolveConformance): an inherited one that

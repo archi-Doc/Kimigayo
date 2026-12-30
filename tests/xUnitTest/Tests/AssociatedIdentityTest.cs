@@ -418,7 +418,7 @@ public class AssociatedIdentityTest(ITestOutputHelper output)
         Assert.Empty(c.Problems);
         Assert.Empty(c.BuildMir().Records(MirRecordClass.Collection));
         var holder = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "f").Parameters[0].Type.TypeOf()!;
-        Assert.Equal((Binding.StorageOutcome.Rejected, null), (c.Binding.PrepareTypeStorage(holder), c.Types.StoredParts(holder, out _)[0]));
+        Assert.Equal((Binding.StorageOutcome.Rejected, null), (c.Binding.PrepareTypeStorage(holder), AdtDef.FieldType(c.Types, holder, 0)));
         Assert.Empty(c.BuildMir().Findings);
     }
 
@@ -442,7 +442,7 @@ public class AssociatedIdentityTest(ITestOutputHelper output)
         Assert.Empty(c.BuildMir().Records(MirRecordClass.Collection));
         var holder = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "f").Parameters[0].Type.TypeOf()!;
         var verdict = rejected ? (Binding.StorageOutcome.Rejected, null) : (Binding.StorageOutcome.Prepared, BoundType.I32);
-        Assert.Equal(verdict, (c.Binding.PrepareTypeStorage(holder), c.Types.StoredParts(holder, out _)[0]));
+        Assert.Equal(verdict, (c.Binding.PrepareTypeStorage(holder), AdtDef.FieldType(c.Types, holder, 0)));
         Assert.Empty(c.BuildMir().Findings);
     }
 

@@ -119,7 +119,7 @@ A reserved word is never a Name. A contextual keyword is a keyword only in the c
 | --- | --- |
 | Primitive Types | `isize` `usize` `i8` `i16` `i32` `i64` `i128` `u8` `u16` `u32` `u64` `u128` `f32` `f64` `bool` `char` `string` |
 | Bindings and functions | `let` `var` `func` `as` |
-| Control, tests and literals | `if` `else` `case` `for` `while` `loop` `do` `match` `return` `exit` `continue` `yield` `try` `require` `defer` `is` `not` `and` `or` `true` `false` `null` |
+| Control, tests and literals | `if` `else` `case` `for` `while` `loop` `do` `unsafe` `match` `return` `exit` `continue` `yield` `try` `require` `defer` `is` `not` `and` `or` `true` `false` `null` |
 | Access | `public` `internal` `private` `protected` |
 | Dedicated forms | `Self` `init` `drop` `base` |
 | Compile-time selection | `switch` (only after `#`; there is no runtime switch) |
@@ -131,7 +131,7 @@ This table is exhaustive.
 | Words | Keyword context |
 | --- | --- |
 | `alias` `rootgroup` `group` `struct` `enum` `contract` `computed` `property` | As a declaration introducer. `extension` in the same position is recognized and rejected as unavailable. |
-| `unsafe` `virtual` `override` `abstract` `open` | As declaration modifiers ([§F.3.3](#f33-declaration-modifiers)). `unsafe` also at the start of an executable item when followed by `=>` or the end of the line (UnsafeStatement). |
+| `virtual` `override` `abstract` `open` | As declaration modifiers ([§F.3.3](#f33-declaration-modifiers)). |
 | `label` | At the start of a Primary when followed on the same physical line by a Name and `:` ([§14.4](../14-control-flow.md#144-labels)). |
 | `in` | After the ForBinding of a `for` header. |
 | `to` | Immediately after `exit`, `continue` or `yield`. |
@@ -143,7 +143,6 @@ This table is exhaustive.
 | `effect` `confined` | `effect` when it starts an item and is followed on the same line by `confined`, or, in a Contract item, by a ContractSelector; `confined` only after `effect`. Effect items are valid in a requirement's Constraint region, a Contract `EffectSpecification`, a Callable effect list and the leading region of an original virtual function body ([§8.11.1](../08-generics-constraints-and-contracts.md#8111-declarations)). |
 | `outlives` `static` | `outlives` between the OriginExpression with which an item begins and a token that begins an OriginAtom (a Name, `static` or `(`): there the item is an OriginRelation. `static` as an OriginAtom. |
 | `origin` | At the start of an OriginDeclaration inside an OriginHeader, OriginBraces or SpecificationParameterList ([§F.8](#f8-origins)). |
-| `own` | The only entry of OriginBraces on a raw layer, the owning mark ([§5.7](../05-raw-pointers-and-unsafe-memory.md#57-owning-raw-layers)). Inside any other OriginBraces it is an error; elsewhere it is a Name. |
 | `owner` `ref` `uniq` `obj` `rc` `arc` `objref` `objuniq` `raw` | In Semantics positions: Types, requirements, CallableReceiver, Capture operations and adaptation targets. Elsewhere they are Names, such as a Field `raw`. |
 | `value` `valueborrow` `object` `objectborrow` `borrow` `owning` `reference` | As a SemanticsCategory in a requirement. |
 | `move` `copy` `follow` `clone` `downgrade` `upgrade` `exchange` `swap` `wrap` `bits` | Immediately after `@`; `wrap` and `bits` only when directly followed by `<`, with no whitespace or comment between them; `exchange` and `swap` with or without a following `(`. |
@@ -166,7 +165,7 @@ let effect = 1              // An ordinary Name: no bound word follows
 
 ### F.3.3. Declaration modifiers
 
-A declaration header writes, in this order: Attributes, an access specification, at most one modifier, and the introducer. The modifier is `unsafe`, `virtual` or `override` before `func`, or `open` before `struct`; `abstract` is recognized in the same position and rejected as unavailable. A word among `unsafe`, `virtual`, `override`, `abstract` and `open` is a modifier when only access words and such words follow it on the same line before a declaration introducer. Any other order, a duplicate, two modifiers, or a modifier on a declaration that does not admit it is an error. Elsewhere these words are ordinary Names, as in `func virtual()`, `let override: i32` and `file.open(path)`. Which functions may be `virtual` or `override` is defined in [§6.4](../06-declarations-and-containers.md#64-virtual-members-and-overrides); compound access words follow the `Access` production ([§F.6.1](#f61-source-units-containers-and-attributes)).
+A declaration header writes, in this order: Attributes, an access specification, at most one modifier, and the introducer. The modifier is `unsafe`, `virtual` or `override` before `func`, or `open` before `struct`; `abstract` is recognized in the same position and rejected as unavailable. A word among `virtual`, `override`, `abstract` and `open` is a modifier when only access words, `unsafe` and such words follow it on the same line before a declaration introducer. Any other order, a duplicate, two modifiers, or a modifier on a declaration that does not admit it is an error. Elsewhere these words are ordinary Names, as in `func virtual()`, `let override: i32` and `file.open(path)`. Which functions may be `virtual` or `override` is defined in [§6.4](../06-declarations-and-containers.md#64-virtual-members-and-overrides); compound access words follow the `Access` production ([§F.6.1](#f61-source-units-containers-and-attributes)).
 
 ```kimi
 public open struct Shape
@@ -236,11 +235,11 @@ alias Output =          // Error: the line end does not continue the alias
 
 ### F.4.4. Header expressions and delimiter regions
 
-A **header expression** is an expression that a construct header ends with its Body or arm list: the condition of `if`, `else if`, `while` and `require`, the subject of `match`, the `in` expression of `for`, and a match-arm guard. A body-bearing expression (`if`, `match`, `for`, `while`, `loop`, `do`, a labeled construct or an anonymous function) may appear in a header expression only inside a delimiter opened within it: grouping parentheses, an argument list, or a Tuple, Array or Dictionary element. Parameter defaults are not header expressions. A header expression that continues across lines does so only inside such delimiters; grouping the whole construct does not continue its header.
+A **header expression** is an expression that a construct header ends with its Body or arm list: the condition of `if`, `else if`, `while` and `require`, the subject of `match`, the `in` expression of `for`, and a match-arm guard. A body-bearing expression (`if`, `match`, `for`, `while`, `loop`, `do`, `unsafe`, a labeled construct or an anonymous function) may appear in a header expression only inside a delimiter opened within it: grouping parentheses, an argument list, or a Tuple, Array or Dictionary element. Parameter defaults are not header expressions. A header expression that continues across lines does so only inside such delimiters; grouping the whole construct does not continue its header.
 
 A **delimiter region** starts at each grouped expression, each argument or element in parentheses or brackets (ending at its closer or separator), each item of an indented body and each match arm. Labels, transfer operands and successive `=>` tokens start no region.
 
-- Inside a single-item body, every construct with a Body in the same region (a body-bearing expression, `unsafe`, `defer` or the `else` of `require`) also uses a single-item body. A match arm list is not an executable body and each arm starts a region, so such a match may still have indented arm bodies.
+- Inside a single-item body, every construct with a Body in the same region (a body-bearing expression, `defer` or the `else` of `require`) also uses a single-item body. A match arm list is not an executable body and each arm starts a region, so such a match may still have indented arm bodies.
 - An `if` inside a single-item `if`, `else if` or `else` body, in the same region, is grouped entirely, with or without its own `else`.
 - A statement cannot be grouped as an expression. Missing required grouping and an unmatched `else` are syntax errors.
 
@@ -555,7 +554,7 @@ contract Named
 OriginHeader      := "{" TrailingList<OriginDeclaration> "}"
 OriginBraces      := "{" TrailingList<OriginEntry> "}"
 OriginEntry       := (Name ":")? OriginItem
-OriginItem        := OriginDeclaration | OriginExpression | "own"
+OriginItem        := OriginDeclaration | OriginExpression
 OriginDeclaration := "origin" Name
 OriginExpression  := OriginAtom ("and" OriginAtom)*
 OriginAtom        := Name ("." Name)? | "static" | "(" OriginExpression ")"
@@ -564,7 +563,7 @@ OriginClauses     := IndentedList<OriginRelation>
 ```
 
 - An OriginHeader follows the generic parameters of a struct or enum and the Name of an associated-Type declaration. OriginBraces follow a Semantics word or pair binder ([§3.3.2](../03-types-and-values.md#332-nested-semantics-and-origin-annotations)), a TypeSegment ([§15.3.1](../15-ownership-and-lifetime-analysis.md#1531-origin-braces)), an associated-Type name in a reference ([§8.5.4](../08-generics-constraints-and-contracts.md#854-origin-parameters)) or, in an expression, a segment that denotes a Type ([§F.9.1](#f91-productions)); an associated-Type specification uses a SpecificationParameterList ([§F.6.2](#f62-contracts-requirements-and-conformance)).
-- `Name ":"` entries are only for multi-slot Types, OriginDeclarations only where [§15.3.4](../15-ownership-and-lifetime-analysis.md#1534-names-scope-and-quantification) permits them, and `own` only as the one entry on a raw layer where [§5.7](../05-raw-pointers-and-unsafe-memory.md#57-owning-raw-layers) permits it. A Contract's own segment and an enum's own segment in a Case reference take no OriginBraces; the Containers before them keep theirs. No segment of a Case Pattern's qualifier ([§F.10](#f10-statements-bodies-and-patterns)) takes any. Types inside Type arguments keep theirs.
+- `Name ":"` entries are only for multi-slot Types, OriginDeclarations only where [§15.3.4](../15-ownership-and-lifetime-analysis.md#1534-names-scope-and-quantification) permits them. A raw layer takes no OriginBraces ([§5.7](../05-raw-pointers-and-unsafe-memory.md#57-raw-pointers-that-a-value-keeps)). A Contract's own segment and an enum's own segment in a Case reference take no OriginBraces; the Containers before them keep theirs. No segment of a Case Pattern's qualifier ([§F.10](#f10-statements-bodies-and-patterns)) takes any. Types inside Type arguments keep theirs.
 - An intersection inside braces needs no grouping. Relation operands take full OriginExpressions.
 - OriginRelations are declaration metadata, attached one level below their owner or placed in a leading region ([§15.3.3](../15-ownership-and-lifetime-analysis.md#1533-declaration-attached-relations), [§7.5](../07-functions-and-callable-values.md#75-function-constraints)).
 
@@ -616,7 +615,7 @@ Argument         := (Name ":")? Expression
 Primary          := "::"? Name | ("Self" OriginBraces? | PrimitiveType) "." Name | Literal
                   | "(" Expression ")" | TupleExpression | ArrayExpression
                   | DictionaryExpression | FunctionExpression
-                  | LabelPrefix? LabelableConstruct | Transfer
+                  | LabelPrefix? LabelableConstruct | UnsafeExpression | Transfer
                   | BaseInvocation | ConstructionExpression
                   | InferredCaseExpression | CompositionRootExpression
 BaseInvocation   := "base" "." Name AdjacentTypeArguments?
@@ -743,9 +742,7 @@ SingleItem       := Expression | Statement
 ExecutableBody   := Body<ExecutableItem>
 ExecutableItem   := Expression | LocalBinding | AttributedFunctionDefinition | Statement
                   | Directive<ExecutableItem>
-Statement        := UnsafeStatement | DeferStatement | RequireStatement | DiscardStatement
-                  | TestVerification
-UnsafeStatement  := "unsafe" ExecutableBody
+Statement        := DeferStatement | RequireStatement | DiscardStatement | TestVerification
 DeferStatement   := "defer" ExecutableBody
 RequireStatement := "require" Expression RequireJoin "else" ExecutableBody
 RequireJoin      := NEWLINE?
@@ -781,6 +778,7 @@ ForSlot            := Name | "var" Name | "_"
 WhileExpression    := "while" Expression ExecutableBody
 LoopExpression     := "loop" ExecutableBody
 DoExpression       := "do" ExecutableBody
+UnsafeExpression   := "unsafe" ExecutableBody
 Transfer           := "return" Expression?
                     | "exit" ("to" Name)? Expression?
                     | "continue" ("to" Name)?

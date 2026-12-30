@@ -73,6 +73,9 @@ public sealed partial class Binding
         // The well-formedness of a Type that an implementation's where clause names.
         WhereType,
 
+        // What a call passes on by the implementation's contract and not by its requirement's (SPEC 8.6.3).
+        Loans,
+
         // A Constraint of the definition that names one of its call Origins, for the comparison's solution (Constraint holds it): the Constraint's own record.
         Constraint,
 
@@ -388,7 +391,7 @@ public sealed partial class Binding
         {
             var (sub, sup) = Oriented(actual, expected, variance);
             var key = (sub, sup, variance == OriginVariance.Invariant);
-            var free = this.part == OriginPart.Everywhere || (!sub.CarriesAnyOrigin && !sup.CarriesAnyOrigin);
+            var free = this.part == OriginPart.Everywhere || (!sub.CarriesOrigin && !sup.CarriesOrigin);
             var once = (free || this.part == OriginPart.Structural) && sub.Components.Count != 0 && !this.Discharged(sub, sup);
             if (once && this.owner.fittingParts.TryGet(key, this.fitQuery, out var under) && under.Same(instance))
             {

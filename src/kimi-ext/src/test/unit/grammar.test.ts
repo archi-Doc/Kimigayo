@@ -225,6 +225,8 @@ test('colors contextual keywords only in their contexts', () => {
   expectScope('unsafe func release()', 'unsafe', 'storage.modifier.unsafe');
   expectScope('    unsafe', 'unsafe', 'storage.modifier.unsafe');
   expectScope('defer => unsafe => releaseRaw(pointer)', 'unsafe', 'storage.modifier.unsafe');
+  expectScope('let first = 1 + unsafe => *pointer', 'unsafe', 'storage.modifier.unsafe');
+  expectScope('if (unsafe => *pointer) > 0 => work()', 'unsafe', 'storage.modifier.unsafe');
   expectScope('    get', 'get', 'storage.type.accessor');
   expectScope('    private set', 'set', 'storage.type.accessor');
   expectScope('    private set', 'private', 'storage.modifier.access');
@@ -235,8 +237,8 @@ test('colors contextual keywords only in their contexts', () => {
   // Elsewhere the same words are ordinary Names.
   // A function result is a Type (SPEC 7.1), so `place` after `->` is an ordinary Name too.
   expectNoScope('func index(self: ref/Self) -> place ref{self}/V', 'place', 'storage');
-  const names = 'let total = origin + own + when + place + length + of + static + unsafe';
-  for (const word of ['origin', 'own', 'when', 'place', 'length', 'of', 'static', 'unsafe']) {
+  const names = 'let total = origin + own + when + place + length + of + static';
+  for (const word of ['origin', 'own', 'when', 'place', 'length', 'of', 'static']) {
     expectNoScope(names, word, 'keyword');
     expectNoScope(names, word, 'storage');
   }
@@ -261,8 +263,7 @@ test('colors Origin braces', () => {
     assert.deepEqual(covering(kimi, header, name, occurrence).flatMap(token => token.scopes), ['source.kimi']);
   }
   expectScope('struct Join<T> {origin left, origin right}', 'origin', 'keyword.other.origin', 1);
-  expectScope('let tail: raw{own}/T', 'raw', 'storage.modifier.semantics');
-  expectScope('let tail: raw{own}/T', 'own', 'keyword.other.origin');
+  expectNoScope('let tail: ref{own}/T', 'own', 'keyword');
   expectScope('func f(x: s{self}/T)', '/', 'punctuation.separator.semantics');
   expectScope('func f(x: ref{(a and b)}/T)', '/', 'punctuation.separator.semantics');
   expectScope('func f(x: s{self}/T)', 'self', 'variable.language.self');
@@ -327,7 +328,6 @@ test('colors directives, Attributes, explicit operations and Composition Root op
   expectScope('first@swap(second@uniq)', 'swap', 'keyword.operator.expression.explicit');
   expectNoScope('let copied = shelf.clone', 'clone', 'keyword');
   expectScope('let pointer = address@raw/u8', 'raw', 'storage.modifier.semantics');
-  expectScope('let pointer = address@raw{own}/u8', 'raw', 'storage.modifier.semantics');
   expectScope('let wide = self@u128', 'u128', 'support.type.primitive');
   expectScope('let wide = self@u128', '@', 'keyword.operator.explicit');
 });

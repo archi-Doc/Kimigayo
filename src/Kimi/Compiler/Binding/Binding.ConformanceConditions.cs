@@ -2111,7 +2111,7 @@ public sealed partial class Binding
 
     // SPEC 8.3.2, 8.6.1, 8.9.2 (PLAN G3160): the operands of an `or` are the ways to it as the paths of a conformance are (PathsLeave, AddWays), each with what its own evidence
     // leaves: each that is Proven at `at`, which a question that passes Loans asks at the places set apart, at a late use an Unknown one too, which is open; of what each way gives (EvidenceUse.ByEach) each that is not Refuted there, an
-    // Unknown one included, by a question that judges nothing, as a path's (Unavailable). One without a relation frees the others, or gives nothing. A premise that states the `or` is one to a use, which its caller has made (PremiseRefines).
+    // Unknown one included, by a question that judges nothing, as a path's (Unavailable). One without a relation frees the others, or gives nothing. A premise that states the `or` is one to a use, which its caller has made (Supply).
     private List<OriginRelation> AlternativeRows(BoundConstraint constraint, in EvidenceUse at)
     {
         var (rows, awaits) = (new List<OriginRelation>(), this.evidenceAwaits);
@@ -2121,7 +2121,7 @@ public sealed partial class Binding
         {
             if (alternatives[i] is { Kind: ConstraintKind.Or, Left: { } left, Right: { } right } or)
             {
-                if (!at.Given && this.Supply(this.NormalizeProofConstraint(or, at.Scope, out _), this.ViewOf(at.Scope)).Positive)
+                if (!at.Given && this.Supply(this.NormalizeProofConstraint(or, at.Scope, out _), at.Scope).Positive)
                 {
                     ways.Add(([], [], null));
                 }
@@ -2419,7 +2419,7 @@ public sealed partial class Binding
     // path, the use owes nothing (BindingObligation.OnOpenPath).
     private void AddEvidenceRows(List<OriginRelation> rows, int depth, BoundType type, BindingSymbol contract, in EvidenceUse at)
     {
-        if (contract.Contract is not { } shape || this.DeclarationFailed(contract.Declaration) || (!at.Given && this.PremiseRefines(type, contract, at.Scope)))
+        if (contract.Contract is not { } shape || this.DeclarationFailed(contract.Declaration) || (!at.Given && this.Supply(this.Proposition(type, contract), at.Scope).Positive))
         {
             return;
         }

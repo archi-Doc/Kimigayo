@@ -795,7 +795,7 @@ public sealed partial class Binding
     // stores, exactly per Semantics case (IdentityPremises), and each Origin Y stores outlives A's atom in its cases (AddStoredPremises);
     // both sides of a fact are read, so neither member a request names decides.
     // Each edge comes from a fact the scope supplies, never from a proof: a positive, top-level fact among the facts of each Constraint
-    // scope from `from` outward, stated or supplied by ExpandScopeContractPremises and AddContractPremises (a Contract premise's own
+    // scope from `from` outward, stated or supplied by ExpandScopeContractPremises (a Contract premise's own
     // premises and ancestors, an associated requirement, a Contract scope's own parent Owned). Nothing here asks the judge: a requirement
     // is not evidence for its own satisfaction (the owner's O-792, O-793), and a fact under `or`, `not` or a Semantics case is no premise. A
     // failed fact is read too: it has its own record (FailPremise). Every closure built from the environment (a request's, a body's oracle)
@@ -824,7 +824,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            this.AddContractFacts(environment, constraints, from, types, OriginPremiseRule.Declaration);
+            this.AddContractFacts(environment, scope, from, types, OriginPremiseRule.Declaration);
             for (var i = 0; types is null && i < constraints.IdentityFacts.Count; i++)
             {
                 var (subject, required) = (constraints.IdentityFacts[i].Subject!, constraints.Stated(constraints.IdentityFacts[i].RequiredType!));
@@ -861,8 +861,9 @@ public sealed partial class Binding
     // The premises of the Contract facts of one Constraint scope (AddConstraintPremises), those of `Owned` under `rule`; of a callee's, as its call
     // instantiates them by `types`, also what the conformance that proves one relates (GivenEvidence; SPEC 15.6.4, 8.6.1, the owner's O-1214 (A); PLAN G2658),
     // whatever its Contract gives the callee to call. A Self without an abstract part is read where each of its Origins is bound, else in the writer's scope.
-    private void AddContractFacts(OriginPremiseEnvironment environment, ConstraintEnvironment constraints, Koto from, Subst? types, OriginPremiseRule rule)
+    private void AddContractFacts(OriginPremiseEnvironment environment, BindingScope scope, Koto from, Subst? types, OriginPremiseRule rule)
     {
+        var constraints = scope.Constraints!;
         foreach (var fact in constraints.Facts)
         {
             if (fact is not { Kind: ConstraintKind.Contract, Subject: { } subject, Contract: { } contract } || HirTables.Symbol(contract.Declaration)?.Contract is not { } shape)
@@ -871,7 +872,7 @@ public sealed partial class Binding
             }
 
             var reference = this.Instantiated(constraints.Stated(contract.Type!), types);
-            if (types is not null && reference is not null && this.Instantiated(subject, types) is { CarriesAnyOrigin: true } self)
+            if (types is not null && reference is not null && this.Instantiated(subject, types) is { CarriesOrigin: true } self)
             {
                 var view = self.HasAbstractPart ? this.retentionViews.Instantiated.Premises! : this.EffectPremises(null);
                 this.AddDeclarationPremises(environment, CollectionsMarshal.AsSpan(this.GivenEvidence(self, reference, view, environment.Use, environment.Comparison)));
@@ -883,7 +884,8 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (shape.ImpliesOwned)
+            // SPEC 8.3.2: contradictory evidence of `Owned` is an Error where a judgment asks it, and proves nothing here.
+            if (shape.ImpliesOwned && !this.Supply(this.Proposition(subject, this.Library.Owned), scope).Negative)
             {
                 AddPremiseEdge(environment.Closure, owned, environment.Closure.Node(BoundOrigin.Static, out _), rule, RegionCases.Every);
             }
@@ -1003,7 +1005,7 @@ public sealed partial class Binding
             }
 
             this.AddMeetPremises(environment, node, projection.Components[0], projection.OriginArguments, OriginPremiseRule.Associated, environment.Use);
-            for (var atom = projection.CarriesAnyOrigin ? environment.AddAtom(node, this.types.Erase(projection)) : -1; atom >= 0 && environment.Atoms[atom].Node != node; atom = environment.Atoms[atom].Next)
+            for (var atom = projection.CarriesOrigin ? environment.AddAtom(node, this.types.Erase(projection)) : -1; atom >= 0 && environment.Atoms[atom].Node != node; atom = environment.Atoms[atom].Next)
             {
                 var other = environment.Atoms[atom].Node;
                 var earlier = closure.Origin(other)!.Projection!;
@@ -1040,7 +1042,7 @@ public sealed partial class Binding
             from++;
         }
 
-        if (from == closure.NodeCount || this.ClassesOf(scope, [], out _) is not { } classes)
+        if (from == closure.NodeCount || this.ClassesOf(scope, out _) is not { } classes)
         {
             return false;
         }

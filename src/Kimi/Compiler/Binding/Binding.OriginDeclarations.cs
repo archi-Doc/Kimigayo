@@ -1497,9 +1497,9 @@ public sealed partial class Binding
 
     // Its Contract reference, likewise.
     private BindingSymbol CompletedContract(Koto use, BindingSymbol filed)
-        => filed.Type is { CarriesAnyOrigin: true } reference ? this.BoundContractReference(this.CompletedSubject(use, reference)) : filed;
+        => filed.Type is { CarriesOrigin: true } reference ? this.BoundContractReference(this.CompletedSubject(use, reference)) : filed;
 
-    private (Koto Use, BoundType Type, BindingSymbol Contract) ProjectionUse(int index)
+    private (Koto Use, BoundType Type, BindingSymbol Contract, bool Proven) ProjectionUse(int index)
     {
         var use = this.projectionUses[index];
         return use with { Type = this.CompletedSubject(use.Use, use.Type), Contract = this.CompletedContract(use.Use, use.Contract) };
@@ -1507,7 +1507,7 @@ public sealed partial class Binding
 
     private BoundType RewriteOrigins(BoundType type, OriginDeclaration declaration)
     {
-        if (!type.CarriesAnyOrigin || declaration.Substitutions == 0)
+        if (!type.CarriesOrigin || declaration.Substitutions == 0)
         {
             return type;
         }
@@ -1528,10 +1528,6 @@ public sealed partial class Binding
             }
 
             var origin = type.Origin is { } outer ? this.ResolveOrigin(outer, declaration) : null;
-            if (type.RawOrigin is { } raw)
-            {
-                origin = this.ResolveOrigin(raw, declaration);
-            }
 
             return this.RebuildParts(type, this.types.Rebuild(type, components.AsSpan(0, type.Components.Count), origin, arguments.AsSpan(0, type.OriginArguments.Count)), components.AsSpan(0, parts.Types.Count), arguments.AsSpan(0, parts.Origins.Count));
         }

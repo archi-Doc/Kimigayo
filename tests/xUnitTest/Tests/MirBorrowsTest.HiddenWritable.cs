@@ -8,7 +8,7 @@ namespace XunitTest;
 // is storage the call may write wherever an input's walk meets the part through no shared layer and outside a callable, so a callable
 // the contract hands the body, writing through such a part, may keep an argument there, used after every point: a by-value abstract
 // part (a bare T, a Field, a Tuple element, an Option payload, a nested Type argument, a Closure's capture), a writer that takes the
-// T by value (`set: (T, E)`, also called directly), and a `{own}` layer's AnyOf content of a by-value holder or of one passed by
+// T by value (`set: (T, E)`, also called directly), and a raw layer of a by-value holder or of one passed by
 // `uniq` whose state reaches storage the body does not own only through a `ref/` parameter (the content holds the holder's Origins'
 // values, not the state's). Each invalid row has A5's one record at its later write; each valid twin (a writer through `ref/T` only or
 // past a shared layer, a writer handed nothing of y, none, a holder admitting nothing, a holder of another Origin, a holder passed by
@@ -22,18 +22,18 @@ namespace XunitTest;
 // between, and `other`, an argument that holds T by value, gets it, "one that gets the Loan is enough" (byVUniqRefFnOk); not where the premises prove
 // the part Copy, for its Origins then stand at no exclusive position (projRawArgCopyFnBad beside projRawArgFnBad).
 // A callable that takes `uniq/i32` at an Origin of each call takes nothing (byVUniqRefCallOk).
-// A stated holder whose state comes from a `ref/` parameter alone reaches what its slot addresses for reads only (SPEC 5.2.1
-// condition 3: a pointer read past a shared layer, and every pointer derived from it, has no write authority; 15.6.4's reads-only
-// sentence; 5.7 Authority: HG's `a`, bound by `peer`, caps and grants nothing; HG states no part tied to no argument, whose use is PLAN's A5/MIR
+// A stated holder whose state comes from a `ref/` parameter alone reaches what its slot addresses for no value with a Loan (SPEC 5.2.1
+// condition 5: past a shared layer a body stores only what is proven Owned; 15.6.4's reads-only
+// sentence: HG's `a`, bound by `peer`, caps and grants nothing; HG states no part tied to no argument, whose use is PLAN's A5/MIR
 // issue), so the call stores nothing through
 // `h.slot`: gStatedReadOk and bStatedUniqReadOk are valid, x04's class (MirBorrowsTest.RawPositions) through a holder, and rejected
 // on c56616439 (G415-N3 P1; the Front's consent twins). Where the body first gives HG's slot an address taken through a `uniq/`
 // parameter's exclusive path (gStatedWrittenBad: `value@follow@raw`), or HU's slot `w@follow@raw` (bStatedUniqWrittenOk), the call
-// retains nothing there: HG's and HU's slots are no owning raw layers (S2-h2; 5.7 Calls went at B1a, S1-h16), and the stored pointer
+// retains nothing there: HG's and HU's slots are raw layers (S2-h2; 5.7 Calls went at B1a, S1-h16), and the stored pointer
 // carries nothing (SPEC 5, S1-h18; S2-h5). Both are valid and accepted from raw C A3a, which removes the stated layer's lent position
 // that kept `v@follow = 5` (gStatedWrittenBad's record, and bStatedUniqWrittenOk's, PLAN G1436's over-retention). From raw C C1b-2b
-// the slots state no Origin (S1-h44: a raw layer's Origin other than the owning mark is one InvalidOriginBinding_Kd, asserted by
-// RawPointerSyntaxTest.ARawLayerStatesOnlyTheOwningMark), their verdicts unchanged.
+// the slots state no Origin (S1-h44: a raw layer's Origin is one InvalidOriginBinding_Kd, asserted by
+// RawPointerSyntaxTest.BracesOnARawLayerAreOneRecord), their verdicts unchanged.
 public sealed partial class MirBorrowsTest
 {
     private static readonly Dictionary<string, string> HiddenWritableRows = new()
@@ -83,16 +83,16 @@ public sealed partial class MirBorrowsTest
         ["byVNestedOk"] = "func f<T, E>(x: T, y: E, set: ((T) -> (), E) -> ()) -> ()\n    return\nfunc byVNestedOk<T>(value: uniq{origin o}/i32, other: T, set: ((T) -> (), uniq{o}/i32) -> ()) -> ()\n    var v = value@move\n    let child: uniq{o}/i32 = v\n    f<T, uniq{o}/i32>(other@move, child@move, set@move)\n    v@follow = 5\n",
         ["byVDirectBad"] = "func byVDirectBad<T>(value: uniq{origin o}/i32, other: T, set: (T, uniq{o}/i32) -> ()) -> ()\n    var v = value@move\n    let child: uniq{o}/i32 = v\n    set(other@move, child@move)\n    v@follow = 5\n",
         ["byVDirectRefOk"] = "func byVDirectRefOk<T>(value: uniq{origin o}/i32, other: T, set: (ref/T, uniq{o}/i32) -> ()) -> ()\n    var v = value@move\n    let child: uniq{o}/i32 = v\n    set(other@ref, child@move)\n    v@follow = 5\n",
-        ["anyByValueBad"] = "struct H {origin a}\n    public var data: raw{own}/i32\n    public var peer: ref{a}/i32\n    public init(peer: ref{a}/i32)\n        self.data = null\n        self.peer = peer\nfunc f(h: H{origin o}, y: uniq{o}/i32) => ()\nfunc anyByValueBad(value: uniq{origin o}/i32, p: ref{o}/i32) -> ()\n    var v = value@move\n    let child: uniq{o}/i32 = v\n    f(H.init(peer: p), child@move)\n    v@follow = 5\n",
-        ["anyUniqBad"] = "struct H {origin a}\n    public var data: raw{own}/i32\n    public var peer: ref{a}/i32\n    public init(peer: ref{a}/i32)\n        self.data = null\n        self.peer = peer\nfunc f(h: uniq/H{origin o}, y: uniq{o}/i32) => ()\nfunc anyUniqBad(value: uniq{origin o}/i32, p: ref{o}/i32) -> ()\n    var v = value@move\n    let child: uniq{o}/i32 = v\n    var h = H.init(peer: p)\n    f(h@uniq, child@move)\n    v@follow = 5\n",
+        ["anyByValueBad"] = "struct H {origin a}\n    public var data: raw/i32\n    public var peer: ref{a}/i32\n    public init(peer: ref{a}/i32)\n        self.data = null\n        self.peer = peer\nfunc f(h: H{origin o}, y: uniq{o}/i32) => ()\nfunc anyByValueBad(value: uniq{origin o}/i32, p: ref{o}/i32) -> ()\n    var v = value@move\n    let child: uniq{o}/i32 = v\n    f(H.init(peer: p), child@move)\n    v@follow = 5\n",
+        ["anyUniqBad"] = "struct H {origin a}\n    public var data: raw/i32\n    public var peer: ref{a}/i32\n    public init(peer: ref{a}/i32)\n        self.data = null\n        self.peer = peer\nfunc f(h: uniq/H{origin o}, y: uniq{o}/i32) => ()\nfunc anyUniqBad(value: uniq{origin o}/i32, p: ref{o}/i32) -> ()\n    var v = value@move\n    let child: uniq{o}/i32 = v\n    var h = H.init(peer: p)\n    f(h@uniq, child@move)\n    v@follow = 5\n",
         ["gStatedReadOk"] = "struct HG<T> {origin a}\n    public var peer: ref{a}/T\n    public var slot: raw/T\n    public init(peer: ref{a}/T)\n        self.peer = peer\n        self.slot = null\nfunc f(h: uniq/HG<uniq{origin k}/i32>{origin o}, y: uniq{k}/i32) => ()\nfunc gStatedReadOk(value: uniq{origin o}/uniq{origin k}/i32, p: ref{o}/uniq{k}/i32, q: uniq{k}/i32) -> ()\n    var v = q@move\n    let child: uniq{k}/i32 = v\n    var h = HG.init(peer: p)\n    f(h@uniq, child@move)\n    v@follow = 5\n",
-        ["gStatedWrittenBad"] = "struct HG<T> {origin a}\n    public var peer: ref{a}/T\n    public var slot: raw/T\n    public init(peer: ref{a}/T)\n        self.peer = peer\n        self.slot = null\nfunc f(h: uniq/HG<uniq{origin k}/i32>{origin o}, y: uniq{k}/i32) => ()\nfunc gStatedWrittenBad(value: uniq{origin o}/uniq{origin k}/i32, p: ref{o}/uniq{k}/i32, q: uniq{k}/i32) -> ()\n    var v = q@move\n    let child: uniq{k}/i32 = v\n    var h = HG.init(peer: p)\n    h.slot = value@follow@raw\n    f(h@uniq, child@move)\n    v@follow = 5\n",
+        ["gStatedWrittenBad"] = "struct HG<T> {origin a}\n    public var peer: ref{a}/T\n    public var slot: raw/T\n    public init(peer: ref{a}/T)\n        self.peer = peer\n        self.slot = null\nfunc f(h: uniq/HG<uniq{origin k}/i32>{origin o}, y: uniq{k}/i32) => ()\nfunc gStatedWrittenBad(value: uniq{origin o}/uniq{origin k}/i32, p: ref{o}/uniq{k}/i32, q: uniq{k}/i32) -> ()\n    var v = q@move\n    let child: uniq{k}/i32 = v\n    var h = HG.init(peer: p)\n    unsafe => h.slot = value@follow@raw\n    f(h@uniq, child@move)\n    v@follow = 5\n",
         ["bStatedUniqReadOk"] = "struct HU {origin a}\n    public var peer: ref{a}/i32\n    public var slot: raw/uniq{a}/i32\n    public init(peer: ref{a}/i32)\n        self.peer = peer\n        self.slot = null\nfunc f(h: uniq/HU{origin o}, y: uniq{o}/i32) => ()\nfunc bStatedUniqReadOk(value: uniq{origin o}/i32, p: ref{o}/i32) -> ()\n    var v = value@move\n    let child: uniq{o}/i32 = v\n    var h = HU.init(peer: p)\n    f(h@uniq, child@move)\n    v@follow = 5\n",
-        ["bStatedUniqWrittenOk"] = "struct HU {origin a}\n    public var peer: ref{a}/i32\n    public var slot: raw/uniq{a}/i32\n    public init(peer: ref{a}/i32)\n        self.peer = peer\n        self.slot = null\nfunc f(h: uniq/HU{origin o}, y: uniq{o}/i32) => ()\nfunc bStatedUniqWrittenOk(value: uniq{origin o}/i32, p: ref{o}/i32, w: uniq{o}/uniq{o}/i32) -> ()\n    var v = value@move\n    let child: uniq{o}/i32 = v\n    var h = HU.init(peer: p)\n    h.slot = w@follow@raw\n    f(h@uniq, child@move)\n    v@follow = 5\n",
-        ["anyByValueNoOriginOk"] = "struct H2\n    public var data: raw{own}/i32\n    public var n: i32\n    public init()\n        self.data = null\n        self.n = 0\nfunc f(h: H2, y: uniq{origin o}/i32) => ()\nfunc anyByValueNoOriginOk(value: uniq{origin o}/i32) -> ()\n    var v = value@move\n    let child: uniq{o}/i32 = v\n    f(H2.init(), child@move)\n    v@follow = 5\n",
-        ["anyByValueCopyOk"] = "struct H {origin a}\n    public var data: raw{own}/i32\n    public var peer: ref{a}/i32\n    public init(peer: ref{a}/i32)\n        self.data = null\n        self.peer = peer\nfunc f(h: H{origin o}, y: i32) => ()\nfunc anyByValueCopyOk(value: uniq{origin o}/i32, p: ref{o}/i32) -> ()\n    var v = value@move\n    let child: uniq{o}/i32 = v\n    f(H.init(peer: p), 3)\n    v@follow = 5\n",
-        ["anyRefOriginOk"] = "struct H {origin a}\n    public var data: raw{own}/i32\n    public var peer: ref{a}/i32\n    public init(peer: ref{a}/i32)\n        self.data = null\n        self.peer = peer\nfunc f(h: uniq/H{origin m}, y: uniq{origin o}/i32) => ()\nfunc anyRefOriginOk(value: uniq{origin o}/i32, p: ref{origin m}/i32) -> ()\n    var v = value@move\n    let child: uniq{o}/i32 = v\n    var h = H.init(peer: p)\n    f(h@uniq, child@move)\n    v@follow = 5\n",
-        ["anyRefHolderOk"] = "struct H {origin a}\n    public var data: raw{own}/i32\n    public var peer: ref{a}/i32\n    public init(peer: ref{a}/i32)\n        self.data = null\n        self.peer = peer\nfunc f(h: ref/H{origin o}, y: uniq{o}/i32) => ()\nfunc anyRefHolderOk(value: uniq{origin o}/i32, p: ref{o}/i32) -> ()\n    var v = value@move\n    let child: uniq{o}/i32 = v\n    var h = H.init(peer: p)\n    f(h@ref, child@move)\n    v@follow = 5\n",
+        ["bStatedUniqWrittenOk"] = "struct HU {origin a}\n    public var peer: ref{a}/i32\n    public var slot: raw/uniq{a}/i32\n    public init(peer: ref{a}/i32)\n        self.peer = peer\n        self.slot = null\nfunc f(h: uniq/HU{origin o}, y: uniq{o}/i32) => ()\nfunc bStatedUniqWrittenOk(value: uniq{origin o}/i32, p: ref{o}/i32, w: uniq{o}/uniq{o}/i32) -> ()\n    var v = value@move\n    let child: uniq{o}/i32 = v\n    var h = HU.init(peer: p)\n    unsafe => h.slot = w@follow@raw\n    f(h@uniq, child@move)\n    v@follow = 5\n",
+        ["anyByValueNoOriginOk"] = "struct H2\n    public var data: raw/i32\n    public var n: i32\n    public init()\n        self.data = null\n        self.n = 0\nfunc f(h: H2, y: uniq{origin o}/i32) => ()\nfunc anyByValueNoOriginOk(value: uniq{origin o}/i32) -> ()\n    var v = value@move\n    let child: uniq{o}/i32 = v\n    f(H2.init(), child@move)\n    v@follow = 5\n",
+        ["anyByValueCopyOk"] = "struct H {origin a}\n    public var data: raw/i32\n    public var peer: ref{a}/i32\n    public init(peer: ref{a}/i32)\n        self.data = null\n        self.peer = peer\nfunc f(h: H{origin o}, y: i32) => ()\nfunc anyByValueCopyOk(value: uniq{origin o}/i32, p: ref{o}/i32) -> ()\n    var v = value@move\n    let child: uniq{o}/i32 = v\n    f(H.init(peer: p), 3)\n    v@follow = 5\n",
+        ["anyRefOriginOk"] = "struct H {origin a}\n    public var data: raw/i32\n    public var peer: ref{a}/i32\n    public init(peer: ref{a}/i32)\n        self.data = null\n        self.peer = peer\nfunc f(h: uniq/H{origin m}, y: uniq{origin o}/i32) => ()\nfunc anyRefOriginOk(value: uniq{origin o}/i32, p: ref{origin m}/i32) -> ()\n    var v = value@move\n    let child: uniq{o}/i32 = v\n    var h = H.init(peer: p)\n    f(h@uniq, child@move)\n    v@follow = 5\n",
+        ["anyRefHolderOk"] = "struct H {origin a}\n    public var data: raw/i32\n    public var peer: ref{a}/i32\n    public init(peer: ref{a}/i32)\n        self.data = null\n        self.peer = peer\nfunc f(h: ref/H{origin o}, y: uniq{o}/i32) => ()\nfunc anyRefHolderOk(value: uniq{origin o}/i32, p: ref{o}/i32) -> ()\n    var v = value@move\n    let child: uniq{o}/i32 = v\n    var h = H.init(peer: p)\n    f(h@ref, child@move)\n    v@follow = 5\n",
         ["anyNoContentOk"] = "struct HN {origin a}\n    public var n: i32\n    public var peer: ref{a}/i32\n    public init(peer: ref{a}/i32)\n        self.n = 0\n        self.peer = peer\nfunc f(h: uniq/HN{origin o}, y: uniq{o}/i32) => ()\nfunc anyNoContentOk(value: uniq{origin o}/i32, p: ref{o}/i32) -> ()\n    var v = value@move\n    let child: uniq{o}/i32 = v\n    var h = HN.init(peer: p)\n    f(h@uniq, child@move)\n    v@follow = 5\n",
         ["anyDeclaredRawBad"] = "struct HA {origin a}\n    public var data: raw/i32\n    public var peer: ref{a}/i32\n    public init(peer: ref{a}/i32)\n        self.data = null\n        self.peer = peer\nfunc f(h: uniq/HA{origin o}, y: uniq{o}/i32) => ()\nfunc anyDeclaredRawBad(value: uniq{origin o}/i32, p: ref{o}/i32) -> ()\n    var v = value@move\n    let child: uniq{o}/i32 = v\n    var h = HA.init(peer: p)\n    f(h@uniq, child@move)\n    v@follow = 5\n",
         ["byVUniqRefFnOk"] = "func f<T, E>(x: T, y: E, ka: ref{origin a}/i32, ku: ref{origin u}/i32, set: (uniq{u}/ref{a}/T, E) -> ()) -> ()\n    return\nfunc byVUniqRefFnOk<T>(value: uniq{origin o}/i32, other: T, ka: ref{origin a}/i32, ku: ref{origin u}/i32, set: (uniq{u}/ref{a}/T, uniq{o}/i32) -> ()) -> ()\n    var v = value@move\n    let child: uniq{o}/i32 = v\n    f<T, uniq{o}/i32>(other@move, child@move, ka, ku, set@move)\n    v@follow = 5\n",
@@ -166,7 +166,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("anyRefOriginOk", "")]
     [InlineData("anyRefHolderOk", "")]
     [InlineData("anyNoContentOk", "")]
-    [InlineData("anyDeclaredRawBad", "")] // V from B1a (S2-h2: a result or storage holds a value through a raw layer only at an owning raw layer's pointee)
+    [InlineData("anyDeclaredRawBad", "")] // V from B1a (S2-h2: no result or storage holds a value through a raw layer that no Field declares)
     [InlineData("byVUniqRefFnOk", "ComparisonLoanConflict_Kd v@follow = 5")] // I by rule R
     [InlineData("byVUniqRefCallOk", "")]
     [InlineData("byVUniqUniqFnBad", "ComparisonLoanConflict_Kd v@follow = 5")]
@@ -253,14 +253,14 @@ public sealed partial class MirBorrowsTest
     [InlineData("ownThroughSharedOk", "")]
     [InlineData("ownThroughUniqUniqBad", "ComparisonLoanConflict_Kd v@follow = 5")]
     [InlineData("ownByValueOk", "")]
-    [InlineData("ownRawBad", "")] // V from B1a (S2-h2: a result or storage holds a value through a raw layer only at an owning raw layer's pointee)
+    [InlineData("ownRawBad", "")] // V from B1a (S2-h2: no result or storage holds a value through a raw layer that no Field declares)
     [InlineData("ownFieldRcBad", "ComparisonLoanConflict_Kd v@follow = 5")]
     [InlineData("ownObjBad", "ComparisonLoanConflict_Kd v@follow = 5")]
     [InlineData("ownGenericPosBad", "ComparisonLoanConflict_Kd v@follow = 5")]
     [InlineData("ownContractRcBad", "ComparisonLoanConflict_Kd v@follow = 5")]
     [InlineData("ownContractRefRcOk", "")]
 
-    [InlineData("rvRcRawBad", "")] // V from B1a (S2-h2: a result or storage holds a value through a raw layer only at an owning raw layer's pointee)
+    [InlineData("rvRcRawBad", "")] // V from B1a (S2-h2: no result or storage holds a value through a raw layer that no Field declares)
     [InlineData("rvRcUniqOk", "ComparisonLoanConflict_Kd v@follow = 5")] // I by rule R
     [InlineData("rvNestRcArcRefOk", "ComparisonLoanConflict_Kd v@follow = 5")] // I by rule R
     [InlineData("rvRefRcOk", "ComparisonLoanConflict_Kd v@follow = 5")] // I by rule R

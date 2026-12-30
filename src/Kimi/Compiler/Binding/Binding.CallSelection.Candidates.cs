@@ -712,14 +712,15 @@ public sealed partial class Binding
             return false;
         }
 
-        solution.OpenSlotVariables(); // G1128: before the rows read the slots.
+        solution.FirstSolve = !solution.FixedConstruction && !solution.ChildSlice.IsEmpty && solution.ChildSlice[1] < 0; // Before the rows are composed.
+        solution.Contribute();
+        this.RetainChildRows(ref solution);
+        solution.OpenSlotVariables(); // G1128: before the rows' premises read the slots.
         if (solution.ResultPattern is { } declared && solution.SkeletonResult(declared) is { CarriesOrigin: true } result)
         {
             this.CollectExpectedResult(solution.BeginInference(), result, solution.Expected!); // After the slots' bindings: a bound that both give is the binding's, with its position.
         }
 
-        solution.Contribute();
-        solution.FirstSolve = !solution.FixedConstruction && !solution.ChildSlice.IsEmpty && solution.ChildSlice[1] < 0; // Before the rows are composed.
         this.CollectPositionPremises(ref solution);
         solution.BeginDeclaredInference();
         for (var i = 0; solution.OriginInference is { } inference && i < function.Parameters.Count; i++)

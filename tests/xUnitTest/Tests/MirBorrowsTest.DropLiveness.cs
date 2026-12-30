@@ -58,7 +58,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("ownpast", "")]
     public void AnOwnStepOnlyViewsDropPastTheBoundGivesNoRecord(string form, string expected)
     {
-        const string Reader = "struct Reader\n    internal var p: raw/i32\n    public init(p: raw/i32) => self.p = p\n    drop\n" +
+        const string Reader = "struct Reader\n    internal var p: raw/i32\n    public init(p: raw/i32) => unsafe => self.p = p\n    drop\n" +
             "        unsafe => Raw.release(self.p)\n";
         var (declarations, setup, declaration) = form switch
         {

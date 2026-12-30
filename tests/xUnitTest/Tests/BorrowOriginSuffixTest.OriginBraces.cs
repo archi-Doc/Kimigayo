@@ -18,7 +18,8 @@ public partial class BorrowOriginSuffixTest
     [InlineData("ref{a.b}/T")]
     [InlineData("ref{a and b}/T")]
     [InlineData("ref{origin a}/T")]
-    [InlineData("raw{own}/T")]
+    [InlineData("ref{own}/T")]
+    [InlineData("Slice<T>{origin own}")]
     [InlineData("raw/ref{a}/T")]
     [InlineData("ref{a}/uniq{b}/T")]
     [InlineData("ref{a}/T?")]
@@ -52,7 +53,7 @@ public partial class BorrowOriginSuffixTest
 
     [Theory]
     [InlineData("ref{a and b}/T", "Reference|-|a and b|a and b")]
-    [InlineData("raw{own}/T", "Own|-|own|own")]
+    [InlineData("raw{own}/T", "Reference|-|own|own")]
     [InlineData("s{origin a}/T", "Declaration|-|a|origin a")]
     [InlineData("Slice<T>{static}", "Reference|-|static|static")]
     [InlineData("Pair{x, origin y}", "Reference|-|x|x; Declaration|-|y|origin y")]

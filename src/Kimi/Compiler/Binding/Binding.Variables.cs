@@ -79,11 +79,6 @@ public sealed partial class Binding
 
     private BoundType? BindVariableCore(VariableKoto variable, BindingScope scope)
     {
-        if (variable is PropertyKoto)
-        {
-            HirTables.WriteHolderWrite(variable, false); // SPEC 5.7: each binding writes the fact, false until its judgment (JudgeHolderWrite).
-        }
-
         var symbol = this.symbols[variable];
         if (variable.InitializerKoto is NoInitKoto directive && !this.CheckNoInitDeclaration(directive, variable))
         {
@@ -140,15 +135,11 @@ public sealed partial class Binding
         // equalities fix first (FixedRegions, whoever completed the declaration), then the Origins its initializer infers
         // (ResolveInitializerOrigins), then its Type's (InferLocalOrigins, LocalBorrowType; SPEC 15.3.6).
         var slot = -1 - FixedRegions(this.originDeclarations.GetValueOrDefault(variable));
-        // SPEC 5.7 Writing a Field (h31; DECISIONS R7-M195): a Field's initializer writes its owning raw layer, so it binds and fits at
-        // its `raw/T` (ReadHolder) and its write is judged on the declaration (JudgeHolderWrite); the Field's Type stays.
-        var holder = symbol.Property is not null && declared is not null && IsOwningLayer(declared) ? declared : null;
-        var fitted = holder is null ? null : this.ReadHolder(holder);
         var saved = this.EnterBody(symbol.Property is null ? this.formingBody : InitializerBody(symbol));
         BoundType? inferred;
         try
         {
-            inferred = variable.InitializerKoto is { } initializer ? this.BindExpected(initializer, scope, fitted ?? declared, variable.TypeKoto) : null;
+            inferred = variable.InitializerKoto is { } initializer ? this.BindExpected(initializer, scope, declared, variable.TypeKoto) : null;
             this.AbandonQuery(symbol, DeclQueryKind.Variable); // The initializer is bound: in a valid program nothing past it re-enters the binding (the Variable row).
             var judged = (inferred, declared); // The Types that an erasure of the initializer was judged for (HandErasure).
             if (inferred is not null && this.initializerOrigins.TryGetValue(variable, out var initializerOrigins) && !initializerOrigins.Resolves)
@@ -173,15 +164,10 @@ public sealed partial class Binding
             // The misfit fails the node that delivers the value: a Property's initializer, as a body's delivering node does (a return
             // jump, an expression body, an accessor body: BindAccessorBody), so the Property keeps its Type (SPEC 11.6, 23.1.2); a local's
             // declaration, the statement of the body that binds it.
-            if ((fitted ?? declared) is { } target && inferred is not null && !this.CheckTypeUse(inferred, target, variable, OriginVariance.Covariant, out var failure))
+            if (declared is { } target && inferred is not null && !this.CheckTypeUse(inferred, target, variable, OriginVariance.Covariant, out var failure))
             {
                 var value = variable.InitializerKoto ?? variable;
                 this.FailMismatch(symbol.Property is null ? variable : value, value, inferred, target, failure);
-            }
-
-            if (holder is not null && variable.InitializerKoto is { } written)
-            {
-                this.JudgeHolderWrite(holder, written, variable);
             }
 
             // The declaration block, in the local's declaring body (SPEC 15.4.4): an annotation's rows are formed at its declaration, over

@@ -50,11 +50,11 @@ public class DeclaredOriginSlotTest
         "struct Give<X>\n    let f: (ref/X) -> ref/X\nstruct Lend<X>\n    let x: X\n    let f: (ref/X) -> ref/X\nstruct Stock<X>\n    let x: X\n    let g: Give<X>\n" +
         "struct Pick<s/T, X>\n    s is ref or uniq\n    let k: Option<s/T>\n    let x: X\n    let f: (ref/X) -> s/X\nstruct Told<X>\n    let x: X\n    let f: ((ref/X) -> ref/X) -> ()\n" +
         "struct Cb<S, T>\n    let f: (uniq/T, S) -> ()\n    let last: Option<S>\n" +
-        "struct Cel<T>\n    let p: raw{own}/T\nstruct Bare<T>\n    let p: raw/T\nstruct Outer<T>\n    let c: Option<Cel<T>>\n" +
+        "struct Cel<T>\n    let p: raw/T\nstruct Bare<T>\n    let p: raw/T\nstruct Outer<T>\n    let c: Option<Cel<T>>\n" +
         "contract Keeper\n    associate Kept\n    associate Cell{origin q}\nstruct Key {origin k}\n    Self is Keeper\n    associate Kept is ref{k}/i32\n    associate Cell{origin q} is ref{q}/i32\n    let r: ref{k}/i32\n" +
         "struct Shelf<T>\n    T is Keeper\n    let key: T\n    let item: T.Kept\nstruct Lent<T> {origin w}\n    T is Keeper\n    let s: ref{w}/i32\n    let item: T.Cell{w}\n" +
         "struct Out {origin w}\n    let r: ref{w}/i32\n    let b: Both{w}\nstruct Mid<X> {origin w}\n    let x: X\n    let r: ref{w}/Mut<X>{w}\nstruct Low<X> {origin w}\n    let m: Mid<X>{w}\n" +
-        "struct Far<X> {origin w}\n    let p: raw{own}/ref{w}/X\n" +
+        "struct Far<X> {origin w}\n    let p: raw/ref{w}/X\n" +
         "struct Cur {origin w}\n    let s: ref{w}/i32\n    let p: raw/ref{w}/i32\nstruct Tip {origin w}\n    let r: ref{w}/Cur{w}\nstruct Curs<X> {origin w}\n    let b: Bare<ref{w}/X>\n    let x: X\n" +
         "struct Tells<X> {origin w}\n    let r: ref{w}/Bare<X>\n    let f: (X) -> ()\nstruct Hull<X> {origin w}\n    let t: Tells<X>{w}\n" +
         "struct Cased<X>\n    let b: Bare<X>\nstruct Crate<X>\n    let c: Option<Cased<X>>\nstruct Heap<X> {origin w}\n    let m: Mid<X>{w}\n    let p: raw/X\n" +

@@ -208,8 +208,8 @@ public sealed partial class Binding
         return new(path, exclusive, this.Lends(source, path, owner, scope, exclusive));
     }
 
-    // The prefix of a path's root: a root or a raw dereference (no raw Origin denies an access: SPEC 5.7 Authority; condition 3 of SPEC
-    // 5.2.1), a guard candidate (SPEC 14.8.3: shared), or a special receiver, whose path grants its row's authority (SPEC 6.3.4, 16.3.1).
+    // The prefix of a path's root: a root or a raw dereference (no access through one is an error: conditions of SPEC 5.2.1 bound it at run
+    // time), a guard candidate (SPEC 14.8.3: shared), or a special receiver, whose path grants its row's authority (SPEC 6.3.4, 16.3.1).
     private PathPrefix RootPrefix(Koto source, PathStep step)
     {
         var root = step switch
@@ -364,7 +364,7 @@ public sealed partial class Binding
             return false; // SPEC 11.5, 3.6: a getter result's Temporary Place offers no Write, whatever its Property's own permission.
         }
 
-        // SPEC 5.2, 5.7: binding mutability does not decide pointee write permission, nor does any raw Origin (condition 3 of SPEC 5.2.1
+        // SPEC 5.2, 5.7: binding mutability does not decide pointee write permission (condition 3 of SPEC 5.2.1
         // bounds the access at run time); a safe shared layer inside the pointee does.
         if (raw)
         {

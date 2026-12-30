@@ -105,17 +105,18 @@ public partial class TypeDagScalingTest
 
     // PLAN G3554 (review 2, point 3): a request proves each `T is C` once for a hold and a state of the premises, so a condition that asks one
     // conformance at 2^n occurrences takes 3n + 3 proofs over Terms and n + 3 over Contracts (42,987 at 10 each without the store, and no end at 20).
-    // In a cycle (PLAN Q-1724) the condition meets a value with no answer yet, and what it asks from there on is not proven: 8n + 18 proofs (a multiple of
-    // 2^n when it was). PLAN G3663, G3460, G1023, G2313: the proofs below an open obligation are kept too, so the checks outside a request ask each
+    // In a cycle (PLAN Q-1724) the condition meets a value with no answer yet, and what it asks from there on is not proven: 7n + 17 proofs (a multiple of
+    // 2^n when it was). 14 levels stay under the premise limit, which 16 pass (SPEC 8.3.3, DECISIONS Q104).
+    // PLAN G3663, G3460, G1023, G2313: the proofs below an open obligation are kept too, so the checks outside a request ask each
     // conformance once and count here: 10n + 4, 2n + 4 and 2n + 10 more. What a Type asks twice at each of its n layers takes 4n proofs (`pair`) and 2n (`argument`), and
     // n(3n + 1) / 2 where each of the n Types written is judged by itself (`clause`).
     [Theory]
     [InlineData("shared condition, Terms", 10, 137)]
     [InlineData("shared condition, Terms", 20, 267)]
     [InlineData("shared condition, Contracts", 10, 37)]
-    [InlineData("shared condition, Contracts", 20, 67)]
-    [InlineData("shared condition in a cycle", 10, 128)]
-    [InlineData("shared condition in a cycle", 20, 228)]
+    [InlineData("shared condition, Contracts", 14, 49)]
+    [InlineData("shared condition in a cycle", 10, 117)]
+    [InlineData("shared condition in a cycle", 14, 153)]
     [InlineData("asked twice, clause", 10, 155)]
     [InlineData("asked twice, clause", 24, 876)]
     [InlineData("asked twice, pair", 10, 40)]

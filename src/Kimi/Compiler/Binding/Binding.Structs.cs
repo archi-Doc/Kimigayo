@@ -312,7 +312,7 @@ public sealed partial class Binding
         // The kept slot is read and written first: a later column write may carve a page and move the arena it points into.
         var receiver = SpecialReceiverRows.Slot(function) ??= new("self", BindingSymbolKind.Parameter, function, scope) { Slot = ReceiverSlot };
         receiver.Scope = scope;
-        receiver.Type = (scope.Parent is { } parent ? HirTables.Symbol(parent.Owner) : null)?.Type;
+        receiver.Type = null; // BindSchemas sets it.
         if (!scope.Values.TryAdd("self", receiver))
         {
             // SPEC 9.3: the written `self` repeats the implicit receiver, which declares at the function itself (no first node). Numbered:
@@ -457,7 +457,7 @@ public sealed partial class Binding
             return this.CompleteDependent(node, recorded = premise);
         }
 
-        if (HasTypeIdentity(scope) && this.ReadIdentityLimit(node, scope, this.ClassesOf(scope, [type], out _)))
+        if (HasTypeIdentity(scope) && this.ReadIdentityLimit(node, scope, this.ClassesOf(scope, out _)))
         {
             return null;
         }
