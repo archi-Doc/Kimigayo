@@ -14,7 +14,7 @@ public sealed partial class Binding
 /// </summary>
 internal sealed class OriginProofMetrics
 {
-    private readonly long[] edges = new long[(int)OriginPremiseRule.Way + 1];
+    private readonly long[] edges = new long[(int)OriginPremiseRule.Evidence + 1];
     private long toReceiver;
     private long toStatic;
     private long unchanged;
@@ -129,7 +129,7 @@ internal sealed class OriginProofMetrics
     internal long OracleClosures { get; private set; }
 
     /// <summary>Gets the closures of the contracts' graphs (<c>Binding.FormContract</c>), which <see cref="Closures"/> does not count: one for each node,
-    /// and one more where an edge is no premise (<see cref="OriginPremiseRule.Way"/>).</summary>
+    /// and one more where a premise moves no Loan (<see cref="ContractFlow.Proven"/>).</summary>
     internal long ContractClosures { get; private set; }
 
     /// <summary>Gets the worklist insertions of all closures.</summary>

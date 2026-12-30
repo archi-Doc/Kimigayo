@@ -5,18 +5,20 @@
 // their one door.
 // Input: interned Types after Bind, a Closure Type's captures as the Type itself states them; variances (PartVariance,
 // OriginArgumentVariance); a declared Type's stored parts and its own parts as its declaration writes them (AdtDef over SelfType), and what
-// its declaration puts at each slot (GenericSlot.Layers, OriginParameter.Layers).
+// its declaration puts at each slot (GenericSlot.Layers, OriginParameter.Layers) and keeps by a projection (DeclarationSchema.Kept).
 // Output: Positions, in Type order: a borrow layer's, Slice's or pair layer's own Origin, then its target's; a declared Type's Origin arguments,
-// then its Type arguments', every written one, whatever the declaration does with it; an abstract part's one hidden position, then its Origin
-// arguments and those of the projections that its subject is (NamedArgument); every other Type's components'. None behind a raw layer or in a callable's signature. Two places with one Origin, or one abstract
+// then its Type arguments', every written one, whatever the declaration does with it, then those of what each projection that the declaration keeps is at the Type (KeptParts), as if
+// it were one argument more; an abstract part's one hidden position, then its Origin arguments and those of the projections that its subject is (NamedArgument); every other Type's
+// components'. None in a callable's signature, and none behind a raw layer but one of a kept projection (KeptPointer). Two places with one Origin, or one abstract
 // part, are one position (OriginPlace.Joins) where everything that a reader asks of an entry agrees: a fact that it is to ask is a member of the
 // entry. A Loan at one is at both, and a store into one ends none. Many: this exclusive position stands at more than one place of the Type; whoever
 // asks whether something came from another place counts the position itself as another place. PositionMap: per position of a part, the positions of
-// the whole it stands for: one, `static` (a value of its own), a meet's operands', all of an argument's where the instance normalizes a projection
-// over it or an identity premise gives the part another form, or none (behind a raw layer). PairPositions: of two Types
+// the whole it stands for: one, `static` (a value of its own), a meet's operands', all of an argument's where an identity premise gives the part another form
+// or nothing is kept for a projection over it (Grows), or none (behind a raw layer). PairPositions: of two Types
 // that agree modulo Origins (MirTypes.Agree), each position of one with each of the other at a common place: a relation, for places that are one
 // position in one Type may be several in the other (a `let` local opens a shared part once, a reassignable one at each place).
-// Invariants: each position of either Type is in a pair. A Type without a place of its own has its list from its parts' lists, which are formed first;
+// Invariants: each position of either Type is in a pair. What a declaration keeps is read only once the conformances stand (keptReady), and of no Type that grows without
+// end by it (Grows), which is read as if its declaration kept nothing. A Type without a place of its own has its list from its parts' lists, which are formed first;
 // one with a place of its own by one walk from the whole down, which carries what stands above each part (AbovePart), takes a part's list that is
 // there and forms none. Pairs and maps are found by the same walk, which asks parts' lists only where the whole has a layer that states no Origin, to
 // count those before a part (Below). No walk goes into a part without a position (HasPosition), and each takes a shared part once more where it
@@ -129,6 +131,7 @@ public sealed partial class Binding
     private TypePositions?[] typePositions = []; // By BoundType.Id.
     private ulong[] held = []; // By BoundType.Id, of a Type without a place of its own: twice the version, and one more where it has a position.
     private int rowsFormed;
+    private int growths; // How many Types have been found to grow (Grows): an answer that a Type does not is asked again once there is one more.
 
     /// <summary>Gets the parts that the walks forming the lists have taken, a whole among its parts; a list that is there already costs none.</summary>
     internal long PositionWork { get; private set; }
@@ -234,7 +237,7 @@ public sealed partial class Binding
         if (!formed)
         {
             var self = this.SelfType(type.Symbol!);
-            var written = this.OwnPartOf(self, part, index);
+            var written = this.OwnPartOf(self, part, index) is { } own ? this.KeptForm(own, self, type.Symbol!.Declaration) : null;
             this.partPairs.Clear();
             this.BeginPairs(row, this.Listed(stored));
             if (written is not null)
@@ -283,11 +286,11 @@ public sealed partial class Binding
     {
         BoundTypeKind.Primitive or BoundTypeKind.Nominal or BoundTypeKind.Constructed or BoundTypeKind.Semantics => true,
         BoundTypeKind.Tuple or BoundTypeKind.FixedArray or BoundTypeKind.Array or BoundTypeKind.Slice => true,
-        BoundTypeKind.Dictionary or BoundTypeKind.Range or BoundTypeKind.Closure => true,
+        BoundTypeKind.Dictionary or BoundTypeKind.Range or BoundTypeKind.Closure or BoundTypeKind.KeptPointer => true,
         _ => false,
     };
 
-    // How many places of its own a Type has, which come first, and how many parts its other ones are in.
+    // How many places of its own a Type has, which come first, and how many parts that it names itself its other ones are in.
     private static (int Own, int Parts) PlacesOf(BoundType type)
     {
         if (type.IsPointer || type.Kind is BoundTypeKind.Function or BoundTypeKind.FunctionItem)
@@ -317,9 +320,23 @@ public sealed partial class Binding
     // The slots of a struct's or an enum's declaration, which a Type of it gives its arguments to; null for every other Type.
     private static DeclarationSchema? DeclaredSlots(BoundType type) => type.Kind is BoundTypeKind.Nominal or BoundTypeKind.Constructed ? type.Symbol?.Schema : null;
 
-    // The slot of a declaration's own Type (SelfType) that a Type it writes names: an own parameter, or the target of an own pair; -1 for none.
-    private static int ArgumentOf(BoundType self, BoundType? written)
+    // The part of an instance that a Type which its declaration writes names: an own parameter, or the target of an own pair, or a projection that it keeps; -1 for none.
+    private int ArgumentOf(in MappedInstance whole, BoundType? written)
     {
+        var self = whole.Self;
+        if (written is { Kind: BoundTypeKind.AssociatedProjection } && this.KeptSlots(whole.Type) is { } schema)
+        {
+            for (var i = 0; i < schema.Kept.Count; i++)
+            {
+                if (ReferenceEquals(schema.Kept[i].Projection, written))
+                {
+                    return self.Components.Count + i;
+                }
+            }
+
+            throw new InvalidOperationException($"`{self}` stores `{written}`, which its declaration does not keep (InternalInvariant).");
+        }
+
         var index = self.Components.Count - 1;
         while (index >= 0 && !ReferenceEquals(self.Components[index], written) &&
             !(TryPairLayer(self.Components[index], out _, out var target) && ReferenceEquals(target, written)))
@@ -353,13 +370,126 @@ public sealed partial class Binding
             : (slot & PositionLayers.BelowShared) != 0 ? kept | PositionLayers.BelowShared : slot;
     }
 
-    // Whether a Type has a position, which its list is not formed for: a place of its own is one, else a part's.
+    // SPEC 15.3.5, 15.6 (PLAN G4072): the declaration of a Type where it keeps a projection (DeclarationSchema.Kept), each one more part of the Type, after its components; null for
+    // every other Type, for one that grows (Grows), and before the conformances stand.
+    private DeclarationSchema? KeptSlots(BoundType type)
+        => this.keptReady && DeclaredSlots(type) is { Kept.Count: > 0 } schema && !this.Grows(type, 0) ? schema : null;
+
+    // Whether what declarations keep leads from a Type to ever new ones, `kept` steps below the Type that is asked. No value of such a Type is generated: its storage has no end
+    // either. One that is met again leads to nothing new.
+    private bool Grows(BoundType type, int kept)
+    {
+        var row = this.RowOf(type);
+        if (row.GrowthVersion != this.positionsVersion || (!row.Grows && row.GrowthsSeen != this.growths))
+        {
+            (row.GrowthVersion, row.GrowthsSeen, row.Grows) = (this.positionsVersion, this.growths, kept == KeptLimit || DeclaredSlots(type) is { IsKeptPast: true });
+            for (var i = 0; !row.Grows && i < PlacesOf(type).Parts; i++)
+            {
+                row.Grows = this.Grows(Part(type, i), kept);
+            }
+
+            for (var i = 0; !row.Grows && DeclaredSlots(type) is { } schema && i < schema.Kept.Count; i++)
+            {
+                row.Grows = this.Grows(this.KeptParts(type, schema)[i], kept + 1);
+            }
+
+            this.growths += row.Grows ? 1 : 0;
+        }
+
+        return row.Grows;
+    }
+
+    // How many parts a Type has: those that it names itself, then what its declaration keeps.
+    private int PartsIn(BoundType type) => PlacesOf(type).Parts + (this.KeptSlots(type)?.Kept.Count ?? 0);
+
+    private BoundType PartOf(BoundType type, int index)
+        => this.KeptSlots(type) is { } schema && index >= type.Components.Count ? this.KeptParts(type, schema)[index - type.Components.Count] : Part(type, index);
+
+    // What the projections that the declaration keeps are at a Type of it.
+    private BoundType[] KeptParts(BoundType type, DeclarationSchema schema)
+    {
+        var row = this.RowOf(type);
+        if (row.KeptVersion != this.positionsVersion)
+        {
+            row.Kept = row.Kept.Length == schema.Kept.Count ? row.Kept : new BoundType[schema.Kept.Count];
+            for (var i = 0; i < row.Kept.Length; i++)
+            {
+                row.Kept[i] = this.KeptPart(schema.Kept[i].Projection, type, reader: null);
+            }
+
+            row.KeptVersion = this.positionsVersion;
+        }
+
+        return row.Kept;
+    }
+
+    // What a kept projection is at `type`, as the declaration `reader` reads it, where there is one: a Type without a position where it names none there. Each raw layer in it is a
+    // KeptPointer, for what stands behind it counts as what a Field writes there; one in a Type argument shows nothing.
+    private BoundType KeptPart(BoundType projection, BoundType type, Koto? reader)
+    {
+        var part = this.KeptForm(projection, this.WithRawLayers(type, BoundTypeKind.Semantics), reader);
+        return part is null ? BoundType.Unit : this.WithRawLayers(part, BoundTypeKind.KeptPointer);
+    }
+
+    // A Type with each raw layer that a value of it has as one of `kind`, a raw pointer's or KeptPointer.
+    private BoundType WithRawLayers(BoundType type, BoundTypeKind kind)
+    {
+        var query = this.rewrittenParts.Begin(this.storageVersion);
+        try
+        {
+            return this.RawLayersIn(type, kind, query);
+        }
+        finally
+        {
+            this.rewrittenParts.End(query);
+        }
+    }
+
+    private BoundType RawLayersIn(BoundType type, BoundTypeKind kind, uint query)
+    {
+        if (type.Components.Count == 0 || (type.IsAbstract && !type.IsPairLayer) || type.Kind is BoundTypeKind.Function or BoundTypeKind.FunctionItem or BoundTypeKind.Closure)
+        {
+            return type;
+        }
+
+        if (this.rewrittenParts.TryGet(type, query, out var known))
+        {
+            return known!;
+        }
+
+        var components = this.RentTypes(type.Components.Count);
+        try
+        {
+            for (var i = 0; i < type.Components.Count; i++)
+            {
+                components[i] = this.RawLayersIn(type.Components[i], kind, query);
+            }
+
+            var parts = components.AsSpan(0, type.Components.Count);
+            var result = type.IsPointer || type.Kind == BoundTypeKind.KeptPointer ? this.types.Intern(kind, null, SemanticsKind.Raw, parts)
+                : this.types.Rebuild(type, parts, type.Origin, (BoundOrigin[])type.OriginArguments);
+            this.rewrittenParts.Set(type, query, result);
+            return result;
+        }
+        finally
+        {
+            this.typeScratch.Return(components, clearArray: true);
+        }
+    }
+
+    // Whether a Type has a position, which its list is not formed for: a place of its own is one, else a part's. One whose declaration keeps a projection counts as one that
+    // has: what it keeps may hold the Type itself, and no walk ends by this answer alone.
     private bool HasPosition(BoundType type)
     {
         var (own, parts) = PlacesOf(type);
-        if (own > 0 || parts == 0)
+        if (own > 0 || this.KeptSlots(type) is not null)
         {
-            return own > 0;
+            return true;
+        }
+
+        if (parts == 0)
+        {
+            return false;
         }
 
         if (type.Id >= this.held.Length)
@@ -410,7 +540,7 @@ public sealed partial class Binding
     // PairPositions' walk of two parts, at `from` and `to` in the wholes of `givers` and `takers`; two that it has taken at such places give nothing new.
     private bool PairParts(BoundType given, in AbovePart from, BoundType taken, in AbovePart to, List<PositionPair> pairs)
     {
-        var (own, parts) = PlacesOf(given);
+        var (own, parts) = (PlacesOf(given).Own, this.PartsIn(given));
         var (gives, takes) = (this.HasPosition(given), this.HasPosition(taken));
         if (!gives || !takes)
         {
@@ -423,7 +553,7 @@ public sealed partial class Binding
         }
 
         this.PairingWork++;
-        if ((own, parts) != PlacesOf(taken))
+        if ((own, parts) != (PlacesOf(taken).Own, this.PartsIn(taken)))
         {
             this.formedFrom.Clear();
             this.formedTo.Clear();
@@ -448,7 +578,7 @@ public sealed partial class Binding
         var agree = true;
         for (var i = 0; i < parts; i++)
         {
-            agree &= this.PairParts(Part(given, i), this.Below(this.givers, from, given, i), Part(taken, i), this.Below(this.takers, to, taken, i), pairs);
+            agree &= this.PairParts(this.PartOf(given, i), this.Below(this.givers, from, given, i), this.PartOf(taken, i), this.Below(this.takers, to, taken, i), pairs);
         }
 
         return agree;
@@ -468,7 +598,7 @@ public sealed partial class Binding
         }
     }
 
-    // What stands above component `index` of a part that stands at `at` in a whole.
+    // What stands above part `index` of a part that stands at `at` in a whole.
     private AbovePart Below(WholePlaces whole, in AbovePart at, BoundType type, int index)
     {
         var below = this.Below(at, type, index);
@@ -480,7 +610,7 @@ public sealed partial class Binding
         var unstated = at.Unstated + (HasOwnPosition(type) && this.OuterOrigin(type) is null ? 1 : 0);
         for (var i = 0; i < index; i++)
         {
-            unstated += this.PositionsOf(Part(type, i)).Unstated;
+            unstated += this.PositionsOf(this.PartOf(type, i)).Unstated;
         }
 
         return below with { Unstated = unstated };
@@ -488,10 +618,10 @@ public sealed partial class Binding
 
     private AbovePart Below(in AbovePart at, BoundType type, int index)
     {
-        var pair = type.IsPairLayer;
-        var variance = !pair ? this.PartVariance(type, index, this, null, default)
-            : IsInvariantLayer(type, this, null, default) ? OriginVariance.Invariant : OriginVariance.Covariant;
-        var layers = !pair && DeclaredSlots(type) is { } schema ? AtSlot(schema.GenericSlots[index].Layers) : this.LayersOf(type);
+        var schema = type.IsPairLayer ? null : DeclaredSlots(type);
+        var (variance, layers) = index >= schema?.GenericSlots.Count ? (schema.Kept[index - schema.GenericSlots.Count].Variance, AtSlot(schema.Kept[index - schema.GenericSlots.Count].Layers))
+            : (!type.IsPairLayer ? this.PartVariance(type, index, this, null, default) : IsInvariantLayer(type, this, null, default) ? OriginVariance.Invariant : OriginVariance.Covariant,
+                schema is null ? this.LayersOf(type) : AtSlot(schema.GenericSlots[index].Layers));
         var exclusive = variance == OriginVariance.Invariant && type.Semantics != SemanticsKind.Obj ? 1 : 0; // `obj` owns its target.
         return new(ComposeVariance(at.Variance, variance), Under(at.Layers, layers), Math.Min(at.ExclusiveLayers + exclusive, 2), 0);
     }
@@ -535,14 +665,19 @@ public sealed partial class Binding
         }
     }
 
-    private TypePositions PositionsOf(BoundType type)
+    private TypePositions RowOf(BoundType type)
     {
         if (type.Id >= this.typePositions.Length)
         {
             Array.Resize(ref this.typePositions, Math.Max(type.Id + 1, this.typePositions.Length * 2));
         }
 
-        var row = this.typePositions[type.Id] ??= new();
+        return this.typePositions[type.Id] ??= new();
+    }
+
+    private TypePositions PositionsOf(BoundType type)
+    {
+        var row = this.RowOf(type);
         if (row.Version != this.positionsVersion)
         {
             this.FormList(type, row);
@@ -555,7 +690,8 @@ public sealed partial class Binding
 
     // A Type's list. One without a place of its own adds nothing to its parts' lists: these are formed first, so whoever goes down such Types, level by
     // level, has each from the one below. One with a place of its own has one more position than its part at each level, so a list for each part would
-    // cost the square of the levels: it is one walk from the whole down, where what stands above a part is known as the part is met.
+    // cost the square of the levels: it is one walk from the whole down, where what stands above a part is known as the part is met. So is what a declaration
+    // keeps, which may hold the Type itself.
     private void FormList(BoundType type, TypePositions row)
     {
         var (own, parts) = PlacesOf(type);
@@ -578,6 +714,7 @@ public sealed partial class Binding
         }
 
         row.BeginRun(parts, this.forming.List.Count);
+        this.WalkKept(type, AbovePart.Whole);
         row.Keep(this.forming.List);
         this.forming.End();
     }
@@ -590,8 +727,16 @@ public sealed partial class Binding
         }
     }
 
+    private void WalkKept(BoundType type, in AbovePart at)
+    {
+        for (var i = PlacesOf(type).Parts; i < this.PartsIn(type); i++)
+        {
+            this.WalkPart(this.PartOf(type, i), this.Below(at, type, i));
+        }
+    }
+
     // A part of the whole: a second time where it stands at a second place, for its positions then stand at two, and no more, but where a layer in it
-    // states no Origin, a position at each place. A list that it has is taken as it is.
+    // states no Origin, a position at each place. One that is met in itself stands at a second place too. A list that it has is taken as it is.
     private void WalkPart(BoundType type, in AbovePart at)
     {
         var row = this.forming.Row;
@@ -603,9 +748,9 @@ public sealed partial class Binding
         }
 
         var unstated = row.Unstated;
+        this.walked[(type.Id, at)] = again;
         if (type.Id < this.typePositions.Length && this.typePositions[type.Id] is { IsPast: false } listed && listed.Version == this.positionsVersion)
         {
-            (own, parts) = (0, 0);
             foreach (ref readonly var position in listed.Positions)
             {
                 this.forming.Add(at.Lift(position));
@@ -614,17 +759,18 @@ public sealed partial class Binding
         else
         {
             this.PositionWork++;
+            this.WalkOwn(type, at, own);
+            for (var i = 0; i < parts; i++)
+            {
+                this.WalkPart(Part(type, i), this.Below(at, type, i));
+            }
+
+            this.WalkKept(type, at);
         }
 
-        this.WalkOwn(type, at, own);
-        for (var i = 0; i < parts; i++)
+        if (row.Unstated != unstated)
         {
-            this.WalkPart(Part(type, i), this.Below(at, type, i));
-        }
-
-        if (row.Unstated == unstated)
-        {
-            this.walked[(type.Id, at)] = again;
+            this.walked.Remove((type.Id, at));
         }
     }
 
@@ -648,8 +794,8 @@ public sealed partial class Binding
     // its own parameters, of which `part` is the Type in the instance. An own parameter's are its argument's, or behind the argument's layer for a pair's
     // target; a pair layer's own position is its argument's layer's, where the instance has that layer (a pair slot keeps one in every case, which its
     // part has as the case gives it, unless that is a pair slot's too: Binding.CaseType), so an own pair whose argument is a layer goes layer by layer
-    // too: in the owner case its part is the target alone; a constructor both sides share is walked part by part. Else the
-    // instance gives the written part a form of its own, a projection's or an identity premise's: each position stands for every one of what it names.
+    // too: in the owner case its part is the target alone; a projection's are what the declaration keeps it as; a constructor both sides share is walked part by
+    // part. Else an identity premise gives the written part a form of its own in the instance: each position stands for every one of what it names.
     private void MapWritten(in MappedInstance whole, BoundType written, BoundType part, in AbovePart at)
     {
         if (!this.HasPosition(part) || !this.metParts.Add((written.Id, default, part.Id, at)))
@@ -658,9 +804,9 @@ public sealed partial class Binding
         }
 
         this.PairingWork++;
-        var argument = ArgumentOf(whole.Self, written);
-        if ((argument < 0 || whole.Type.Components[argument].IsPairLayer) &&
-            TryPairLayer(written, out var pair, out var target) && ArgumentOf(whole.Self, pair) is >= 0 and var layered)
+        var argument = this.ArgumentOf(whole, written);
+        if ((argument < 0 || this.PartOf(whole.Type, argument).IsPairLayer) &&
+            TryPairLayer(written, out var pair, out var target) && this.ArgumentOf(whole, pair) is >= 0 and var layered)
         {
             var filled = whole.Type.Components[layered];
             var cased = filled.IsPairLayer && !part.IsPairLayer ? PairCase.Of(whole.Cases, filled.Symbol!)?.Semantics : null;
@@ -675,9 +821,9 @@ public sealed partial class Binding
         }
 
         var (given, from) = (whole.Type, AbovePart.Whole);
-        if ((argument >= 0 ? argument : ArgumentOf(whole.Self, written.AtomRoot)) is >= 0 and var named)
+        if ((argument >= 0 ? argument : this.ArgumentOf(whole, written.AtomRoot)) is >= 0 and var named)
         {
-            (given, from) = (whole.Type.Components[named], this.Below(this.givers, from, whole.Type, named));
+            (given, from) = (this.PartOf(whole.Type, named), this.Below(this.givers, from, whole.Type, named));
         }
 
         if (argument >= 0)
@@ -709,9 +855,11 @@ public sealed partial class Binding
                 this.MapOrigin(whole, written.OriginArguments[i], this.Stand(this.takers, part, at, own++));
             }
 
-            for (var i = 0; i < PlacesOf(part).Parts; i++)
+            var parts = PlacesOf(part).Parts;
+            for (var i = 0; i < this.PartsIn(part); i++)
             {
-                this.MapWritten(whole, Part(written, i), Part(part, i), this.Below(this.takers, at, part, i));
+                var one = i < parts ? Part(written, i) : this.KeptPart(DeclaredSlots(written)!.Kept[i - parts].Projection, written, whole.Self.Symbol!.Declaration);
+                this.MapWritten(whole, one, this.PartOf(part, i), this.Below(this.takers, at, part, i));
             }
 
             return;
@@ -726,11 +874,6 @@ public sealed partial class Binding
             foreach (var one in this.formedFrom)
             {
                 this.partPairs.Add(new(one, to));
-            }
-
-            for (var k = 0; k < NamedArguments(written); k++)
-            {
-                this.MapOrigin(whole, NamedArgument(written, k), to);
             }
         }
     }
@@ -915,6 +1058,17 @@ public sealed partial class Binding
         private int mapCount;
 
         internal ulong Version { get; set; }
+
+        // What the projections that the Type's declaration keeps are at it (KeptParts), of the version KeptVersion.
+        internal BoundType[] Kept { get; set; } = [];
+
+        internal ulong KeptVersion { get; set; }
+
+        internal bool Grows { get; set; } // Of the version GrowthVersion.
+
+        internal ulong GrowthVersion { get; set; }
+
+        internal int GrowthsSeen { get; set; } // Binding.growths when Grows was found.
 
         // Whether the Type has more positions than the limit; its list is then not one to read.
         internal bool IsPast { get; set; }

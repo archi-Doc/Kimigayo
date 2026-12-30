@@ -239,8 +239,8 @@ public class DeclaredOriginSlotTest
     }
 
     // SPEC 15.6, 15.6.3, 15.6.4 (PLAN G3008): what stands at each position of a Type, by what its declarations put at their slots: shared layers alone,
-    // or one that is written through in some case or may be ("uniq": an abstract part, a projection's slot, one behind a raw layer of a
-    // Field, one that nothing stored shows, and such a slot of a nested declaration); `!` where a call that is given the whole may write there: not
+    // or one that is written through in some case or may be ("uniq": an abstract part, one behind a raw layer of a Field,
+    // one that nothing stored shows, and such a slot of a nested declaration); `!` where a call that is given the whole may write there: not
     // where the outermost borrow layer above it is a shared one (`rc` and `arc` too), whatever the declaration does not show below it. What stands
     // past a shared layer below an exclusive one, the Type's own or a slot's, is replaced with that layer's whole value. At a declaration's slot
     // each way to it that the Fields show counts, a nested declaration's (Pane, Chain) and a Loan's (Reach) included: all of them past a shared
@@ -319,8 +319,8 @@ public class DeclaredOriginSlotTest
     [InlineData("v: Heir", "uniq! uniq!")]
     [InlineData("v: Grand", "uniq! uniq!")]
     [InlineData("v: Leaf", "shared shared")]
-    [InlineData("v: ref{origin b}/Shelf<Key{origin a}>", "shared uniq")]
-    [InlineData("v: ref{origin c}/Lent<Key{origin a}>{origin b}", "shared uniq uniq")]
+    [InlineData("v: ref{origin b}/Shelf<Key{origin a}>", "shared shared shared")]
+    [InlineData("v: ref{origin c}/Lent<Key{origin a}>{origin b}", "shared shared shared shared")]
     [InlineData("v: ref{origin c}/Pr<ref{origin d}/ref{origin a}/i32>{origin b}", "shared uniq shared shared")]
     [InlineData("v: s/U", "uniq uniq!")]
     [InlineData("v: ref{origin b}/r/V", "shared shared uniq")]
@@ -403,17 +403,18 @@ public class DeclaredOriginSlotTest
     }
 
     // SPEC 15.3.5, 15.6 (PLAN G4072): a projection that a declaration stores stands beside its arguments, where the declaration puts it, as the Type that it is at the
-    // value's Type, and adds nothing to what its subject names: `Fill` shows `w` behind a Slice, and `Desk` an exclusive reference to it. So it does through a nested
-    // declaration (`Hall`), a base (`Heir`), an Option, a shared layer (`Lens`) and a raw one, of the Field (`Raws`) or of the Type that it is (`Pen`), which does not
-    // count in an argument (`Twin`). Of an abstract subject it is an abstract part of its own; where it is a number it is none. `*`: written, `!`: taken, `-`: not held.
+    // value's Type: `Fill` shows `w` behind a Slice, and `Desk` an exclusive reference to it. So it does through a nested declaration (`Hall`), a base (`Heir`), an
+    // Option, a shared layer (`Lens`) and a raw one, of the Field (`Raws`) or of the Type that it is (`Pen`), which does not count in an argument (`Twin`). What its
+    // subject names stands there too: where no other Field names it (`Alone`), and behind the raw layer beside its own place (`Raws`). Of an abstract subject it is an
+    // abstract part of its own; where it is a number it is none. `*`: written, `!`: taken, `-`: not held.
     [Theory]
-    [InlineData("Desk<Fill{a, w}>", "a! w a w*")]
-    [InlineData("Alone<Fill{a, w}>", "a* w a w*")]
-    [InlineData("Hall<Fill{a, w}>", "a! w a w*")]
-    [InlineData("Heir<Fill{a, w}>", "a! w a w*")]
-    [InlineData("Maybe<Fill{a, w}>", "a! w a w*")]
-    [InlineData("Lens<Fill{a, w}>{b}", "b a! w a w")]
-    [InlineData("Raws<Fill{a, w}>", "a! w a* w*")]
+    [InlineData("Desk<Fill{a: a, w: w}>", "a! w a w*")]
+    [InlineData("Alone<Fill{a: a, w: w}>", "a! w a w*")]
+    [InlineData("Hall<Fill{a: a, w: w}>", "a! w a w*")]
+    [InlineData("Heir<Fill{a: a, w: w}>", "a! w a w*")]
+    [InlineData("Maybe<Fill{a: a, w: w}>", "a! w a w*")]
+    [InlineData("Lens<Fill{a: a, w: w}>{b}", "b a! w a w")]
+    [InlineData("Raws<Fill{a: a, w: w}>", "a* w* a* w*")]
     [InlineData("Desk<Pen{w}>", "w! w*")]
     [InlineData("Twin<Pen{w}, raw/ref{w}/i32>", "w")]
     [InlineData("Desk<Count{w}>", "w-")]

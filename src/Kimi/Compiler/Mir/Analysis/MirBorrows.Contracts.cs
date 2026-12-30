@@ -182,11 +182,10 @@ internal sealed partial class MirBorrows
             CollectionsMarshal.AsSpan(this.graphStanding)[from.Standing..to.Standing]);
     }
 
-    // Whether an Origin of a part stands at one of the whole: it is that one, or an operand of it is. A hidden part stands wherever the whole has its
-    // root, or a part of that root: the fact by which Positions gives a projection all the positions of its argument.
+    // Whether an Origin of a part stands at one of the whole: it is that one, or an operand of it is.
     private static bool StandsAt(BoundOrigin there, BoundOrigin origin)
     {
-        var stands = ReferenceEquals(there, origin) || (origin.OwnedType?.AtomRoot is { } root && ReferenceEquals(there.OwnedType?.AtomRoot, root));
+        var stands = ReferenceEquals(there, origin);
         for (var i = 0; !stands && i < origin.Operands.Count; i++)
         {
             stands = ReferenceEquals(there, origin.Operands[i]);

@@ -201,6 +201,235 @@ public sealed partial class MirBorrowsTest
         """)]
     public void AStoredProjectionIsNoMoreThanWhatItIs(string source) => Assert.Equal(string.Empty, Cells(source));
 
+    // Whatever the conditions of a conformance name, an Origin that its contract names or one that a premise relates, the declaration's own Constraint says that it holds:
+    // the item is what the associated Type says (6:9, as in the first).
+    [Theory]
+    [InlineData("Work<X>", "Work<ref{w}/string>", "C, X", "C.(Work<X>).Item", "Desk<Fill{a: a, w: w, d: d}, ref{w}/string>", "")]
+    [InlineData("Work", "Work", "C", "C.Item", "Desk<Fill{a: a, w: w, d: d}>", "    d outlives a\n")]
+    public void AStoredProjectionIsReadWhateverItsConformanceNames(string contract, string given, string parameters, string item, string desk, string premise)
+    {
+        var declarations = $$"""
+            contract {{contract}}
+                associate Item
+            struct Fill {origin a, origin w, origin d}
+            {{premise}}    Self is {{given}}
+                associate {{given}}.Item is uniq{a}/ref{w}/string
+                let earlier: Slice<ref{w}/string>{d}
+                public init(earlier: Slice<ref{w}/string>{d}) => self.earlier = earlier
+            struct Desk<{{parameters}}>
+                C is {{contract}}
+                let kind: C
+                let item: {{item}}
+                public init(kind: C, item: {{item}})
+                    self.kind = kind@move
+                    self.item = item@move
+                public func open(self: Self) -> {{item}}
+                    let me = self@move
+                    return me.item@move
+            func start(lines: Slice<ref{origin w}/string>{origin d}, item: uniq{origin a}/ref{w}/string) -> {{desk}}
+            {{premise}}    return {{desk}}.init(Fill{a: a, w: w, d: d}.init(lines), item)
+            """;
+        Assert.Equal("6:9", Cells(WrittenLate("()", "Console.writeLine(shown)") + declarations));
+        Assert.Equal(string.Empty, Cells(WrittenLate("Console.writeLine(shown)", "()") + declarations));
+    }
+
+    // A read-only view of the rows of somebody's table: what a stored projection names stands where the projection stands, past the shared layer, so a call that is given the
+    // view and one more row puts nothing there, whether a function that the view keeps names the row, the table or neither. By Type arguments (`R`) the row is as free; but
+    // where no Field names the table, it stands where the view stands, and the view may keep what comes at its Origin (8:9).
+    [Theory]
+    [InlineData("<C>", "rows: Slice<C.Row>{o}", "", "<Self>", "all.slice()", "<C>(w: Good<C>, like: ref/C.Row)", "")]
+    [InlineData("<C>", "rows: Slice<C.Row>{o}", "((ref/C.Row) -> bool)", "<Self>", "all.slice()", "<C>(w: Good<C>, like: ref/C.Row)", "")]
+    [InlineData("<C>", "rows: Slice<C.Row>{o}", "((ref/C) -> bool)", "<Self>", "all.slice()", "<C>(w: Good<C>, like: ref/C.Row)", "")]
+    [InlineData("<C>", "rows: Loan<ref{o}/C.Row>", "", "<Self>", "Loan.init(self@follow.all[0]@ref)", "<C>(w: Good<C>, like: ref/C.Row)", "")]
+    [InlineData("<C, R>", "rows: Loan<ref{o}/R>", "", "<Self, ref{n}/string>", "Loan.init(self@follow.all[0]@ref)", "<C, R>(w: Good<C, R>, like: ref/R)", "")]
+    [InlineData("<C, R>", "rows: Loan<ref{o}/R>", "", "<Self, ref{n}/string>", "Loan.init(self@follow.all[0]@ref)", "<C>(w: Good<C, C.Row>, like: ref/C.Row)", "8:9")]
+    public void AViewOfStoredProjectionsKeepsNothing(string parameters, string rows, string function, string arguments, string made, string many, string conflict)
+    {
+        var (field, input, set, asked, passed) = function.Length == 0 ? (string.Empty, string.Empty, string.Empty, string.Empty, string.Empty)
+            : ($"    public let test: ref{{o}}/{function}\n", $", test: ref{{o}}/{function}", "        self.test = test\n",
+                $", test: ref{{q}}/{function.Replace("C.Row", "ref{n}/string", StringComparison.Ordinal).Replace("ref/C)", "ref/Self)", StringComparison.Ordinal)}", ", test");
+        var row = function.Contains("Row", StringComparison.Ordinal);
+        var source = $$"""
+            public func main()
+                let a = "ann \(1)"
+                var names = Names.init()
+                names.all.append(a@ref)
+                {{(function.Length == 0 ? "()" : row ? "let test: (ref/ref{origin p}/string) -> bool = isLong" : "let test: (ref/Names{origin p}) -> bool = isFull")}}
+                let w = names.good({{(function.Length == 0 ? string.Empty : "test@ref")}})
+                do
+                    let c = "ann \(1)"
+                    let mine = c@ref
+                    Console.writeLine("\(many(w, mine@ref))")
+                look(w@ref)
+            contract Table
+                associate Row
+            struct Names {origin n}
+                Self is Table
+                associate Table.Row is ref{n}/string
+                public var all: Array<ref{n}/string>
+                public init() => self.all = []
+                public func good(self: ref{origin q}/Self{{asked}}) -> Good{{arguments}}{q} => Good{{arguments}}.init({{(made == "all.slice()" ? "self@follow." + made : made)}}{{passed}})
+            struct Good{{parameters}} {origin o}
+                C is Table
+                Self is Copy
+                public let {{rows}}
+            {{field}}    public init({{rows}}{{input}})
+                    self.rows = rows
+            {{set}}func isLong(line: ref/ref{origin p}/string) -> bool => line@follow@follow != ""
+            func isFull(names: ref/Names) -> bool => names.all.length > 0
+            func look<T>(value: ref/T) => ()
+            func many{{many}} -> i32
+                C is Table
+                return 1
+            """;
+        Assert.Equal(conflict, Cells(source));
+    }
+
+    // The owner's place, past the shared layer, says nothing of the item beside it: `fill` puts the item of `bob` on the desk, whose name ends before the desk is read (6:9).
+    [Theory]
+    [InlineData("do", "    ", "6:9")]
+    [InlineData("()", "", "")]
+    public void AStoredProjectionStandsBesideItsSubject(string scope, string indent, string conflict)
+        => Assert.Equal(conflict, Cells($$"""
+            public func main()
+                let ann = "ann \(1)"
+                let first = Person.init(ann@ref)
+                var desk = Desk<Person>.init(first@ref, ann@ref)
+                {{scope}}
+                {{indent}}let bob = "bob \(2)"
+                {{indent}}let second = Person.init(bob@ref)
+                {{indent}}fill(desk@uniq, second@ref)
+                Console.writeLine(desk.item)
+            contract Source
+                associate Item
+                func take(self: ref/Self) -> Self.Item
+            struct Person {origin n}
+                Self is Source
+                associate Source.Item is ref{n}/string
+                let name: ref{n}/string
+                public init(name: ref{n}/string) => self.name = name
+                public func take(self: ref/Self) -> ref{self.n}/string => self.name
+            struct Desk<C> {origin o}
+                C is Source
+                public let owner: ref{o}/C
+                public var item: C.Item
+                public init(owner: ref{o}/C, item: C.Item)
+                    self.owner = owner
+                    self.item = item@move
+            func fill<C>(desk: uniq/Desk<C>, other: ref/C)
+                C is Source
+                desk.item = other.take()
+            """));
+
+    // What a call may leave at a stored projection by its contract alone: the example that a check keeps beside itself, the line at either of two Origins that the item names,
+    // and one in the open slot of an abstract style, at an Origin that the page shows past a Slice as well. The line ends before the holder is read.
+    [Theory]
+    [InlineData("5:9", """
+        public func main()
+            let good = "good \(0)"
+            var counted = Counted<ByLine>.init(ByLine.init(isEmpty), good@ref)
+            do
+                let line = "first \(1)"
+                if ask(counted@uniq, line@ref) => Console.writeLine("empty")
+            Console.writeLine(counted.sample)
+        contract Check
+            associate Sample
+        struct ByLine {origin w}
+            Self is Check
+            associate Check.Sample is ref{w}/string
+            public let isGood: (ref{w}/string) -> bool
+            public init(isGood: (ref{w}/string) -> bool) => self.isGood = isGood@move
+        struct Counted<C>
+            C is Check
+            public let check: C
+            public var sample: C.Sample
+            public init(check: C, sample: C.Sample)
+                self.check = check@move
+                self.sample = sample@move
+        func isEmpty(line: ref/string) -> bool => line@follow == ""
+        func ask(counted: uniq/Counted<ByLine{origin w}>, line: ref{w}/string) -> bool
+            counted.sample = line
+            return counted.check.isGood(line)
+        """)]
+    [InlineData("6:9", """
+        public func main()
+            let one = "one \(1)"
+            let two = "two \(2)"
+            var desk = Desk<Either>.init(Either.init(one@ref, two@ref), one@ref)
+            do
+                let given = "given \(2)"
+                lay(desk@uniq, given@ref)
+            Console.writeLine(desk.item)
+        contract Source
+            associate Item
+        struct Either {origin a, origin b}
+            Self is Source
+            associate Source.Item is ref{a and b}/string
+            public let left: ref{a}/string
+            public let right: ref{b}/string
+            public init(left: ref{a}/string, right: ref{b}/string)
+                self.left = left
+                self.right = right
+        struct Desk<C>
+            C is Source
+            public let owner: C
+            public var item: C.Item
+            public init(owner: C, item: C.Item)
+                self.owner = owner@move
+                self.item = item@move
+        func lay(desk: uniq/Desk<Either{a: origin a, b: origin b}>, line: ref{a and b}/string) -> () => desk.item = line
+        """)]
+    [InlineData("7:9", """
+        func run<S>(style: ref/S) -> ()
+            S is Style
+            let first = "first \(1)"
+            var shown = first@ref
+            let lines = [first@ref]
+            do
+                let given = "given \(2)"
+                let page = Page<S>.init(lines.slice(), style.open(shown@uniq))
+                write(page@move, style, given@ref)
+            Console.writeLine(shown)
+        contract Style
+            associate Slot{origin a, origin o}
+                o outlives a
+            func open(self: ref/Self, slot: uniq{origin a}/ref{origin o}/string) -> Self.Slot{a, o}
+            func write(self: ref/Self, slot: Self.Slot{origin a, origin o}, line: ref{o}/string) -> ()
+        struct Page<S> {origin a, origin o, origin k}
+            S is Style
+            public let lines: Slice<ref{o}/string>{k}
+            public let slot: S.Slot{a, o}
+            public init(lines: Slice<ref{o}/string>{k}, slot: S.Slot{a, o})
+                self.lines = lines
+                self.slot = slot@move
+        func write<S>(page: Page<S>{a: origin a, o: origin o, k: origin k}, style: ref/S, line: ref{o}/string) -> ()
+            S is Style
+            let me = page@move
+            style.write(me.slot@move, line)
+        public func main() => ()
+        """)]
+    public void ACallMayLeaveALoanAtAStoredProjection(string conflict, string source) => Assert.Equal(conflict, Cells(source));
+
+    // A Type whose storage leads to ever new projections keeps none of them (Binding.Grows): its value has no end, and the limits that say so stand alone.
+    [Fact]
+    public void ATypeThatStoresEverNewProjectionsReachesItsLimits() => Assert.Equal("2:5 GenerationResourceLimit_Kd; 2:5 OwnershipDepthLimit_Kd; 2:15 OwnershipDepthLimit_Kd; 3:26 OwnershipDepthLimit_Kd", Cells("""
+        public func main()
+            let top = Grow<Fill<i32>>.init(.None)
+            Console.writeLine(if top.isEmpty() => "empty" else => "full")
+        contract Work
+            associate Item
+        struct Two<X>
+            public let one: X
+        struct Fill<X>
+            Self is Work
+            associate Work.Item is Option<rc/Grow<Fill<Two<X>>>>
+        struct Grow<C>
+            C is Work
+            let item: C.Item
+            public init(item: C.Item) => self.item = item@move
+            public func isEmpty(self: ref/Self) -> bool => true
+        """));
+
     // What `start` opens is written with a line that ends at the end of the block; `shown` is read inside it or after it.
     private static string WrittenLate(string inside, string outside) => $$"""
         public func main()

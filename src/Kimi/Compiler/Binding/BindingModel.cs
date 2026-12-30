@@ -91,9 +91,13 @@ public enum BoundTypeKind : byte
     // met it, BoundType.Rest the record's node. Formed only by ContractTypeCore where its query leaves the projection resting on a Resource
     // record (TyCtxt.Rested; a Language rest stays the projection, with its column entry), and read as that projection on re-formation, so
     // it never nests. Read per Type (Binding.RestOf) and per part (its kind); never a published Type (TyCtxt.Unrested's four publishers,
-    // the HIR publisher's Broken check) and never lowered: its record rejects the program at Bind. Last, so the order of the other kinds
-    // (ClassKey's Order) does not move.
+    // the HIR publisher's Broken check) and never lowered: its record rejects the program at Bind. After them, so the order of the other
+    // kinds (ClassKey's Order) does not move.
     RestedProjection,
+
+    // SPEC 15.6 (PLAN G4072): a raw layer in what a declaration keeps by a projection (DeclarationSchema.Kept), whose pointee, its one component, counts as
+    // what a Field writes there, while a raw layer in a Type argument shows nothing. Formed only by Binding.KeptPart, for the walks of Binding.Positions, and never given out.
+    KeptPointer,
 }
 
 /// <summary>How an explicit capture entry initializes its environment binding, as <c>let x = x</c> or <c>let x = x@op</c> would (SPEC 7.7.2).</summary>

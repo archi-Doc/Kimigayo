@@ -121,6 +121,8 @@ public sealed partial class Binding
     private BoundOrigin?[] retentionLocals = []; // BarFinite's answers by node, reused.
     private OriginAtomKind[] retentionNodeKinds = [];
 
+    private Dictionary<BoundType, BoundType>? knownForms = new(ReferenceEqualityComparer.Instance); // KnownForm's, null while one is formed.
+
     // The views Identical judges in (SPEC 8.2.3: identity in the body the comparison stands in), set once per computation: the callee's
     // constraint scope for its kept reading (its declared Types: Parametric, OutputRetention.Handed), and for the instantiated one the
     // scope TyCtxt read the instance under, the one decision of whose premises the instance's Types are read under (TyCtxt.Retains:
@@ -1887,7 +1889,7 @@ public sealed partial class Binding
     // the projection stores may be a Borrow at any of them, so the relation is followed here although no premise states it, and the layers of
     // a source's path read direct edges (Related). Its subject is none of them: a value of it gives one of the projection only through a
     // requirement or a callable, whose signature says so, or a Field, which is walked itself (PLAN G2411). Each has the rule of the edge that
-    // it comes from, so what a contract's declarations prove rests on it where that is a premise (ContractFlow.Proven). Over the edges it adds
+    // it comes from, so what a contract's declarations prove rests on it (ContractFlow.Proven). Over the edges it adds
     // too, a nested projection's, each distinct one once; after the computation's last premise and before its regions are read (AddRegionMeet).
     // An atom is the longer end of premises alone.
     private void AddOwnedParts(OriginPremiseEnvironment environment)

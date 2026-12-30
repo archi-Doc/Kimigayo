@@ -37,14 +37,14 @@ public sealed partial class MirBorrowsTest
 
         """;
 
-    // Per hidden part of `v`, the positions of `v` that it stands at: a projection, which the whole need not show, at those of its root.
+    // Per hidden part of `v`, the positions of `v` that it stands at: a projection that a declared Type stores has one of its own, beside its subject's.
     [Theory]
     [InlineData("T", "T: 0")]
     [InlineData("Two<T, Option<T>>", "T: 0")]
-    [InlineData("Two<T, Box<I>>", "T: 0; I.Item: 1")]
-    [InlineData("Two<I.Item, Box<I>>", "I.Item: 0 1")]
-    [InlineData("Box<I.Item>", "I.Item.Item: 0")]
-    public void AHiddenPartIsDestroyedWhereItsRootStands(string type, string expected)
+    [InlineData("Two<T, Box<I>>", "T: 0; I.Item: 2")]
+    [InlineData("Two<I.Item, Box<I>>", "I.Item: 0")]
+    [InlineData("Box<I.Item>", "I.Item.Item: 1")]
+    public void AHiddenPartIsDestroyedWhereTheWholeShowsIt(string type, string expected)
         => Assert.Equal(expected, Standing(type, static (c, whole, other) =>
         {
             var parts = new List<BoundType>();
@@ -53,7 +53,7 @@ public sealed partial class MirBorrowsTest
             return parts;
         }));
 
-    // A part whose root the whole does not have either may stand anywhere in it.
+    // A part that the whole does not show may stand anywhere in it.
     [Fact]
     public void APartThatNothingPlacesStandsEverywhere()
         => Assert.Equal("I.Item: 0 1", Standing("Two<T, ref{origin a}/i32>", static (_, _, other) => [other]));
