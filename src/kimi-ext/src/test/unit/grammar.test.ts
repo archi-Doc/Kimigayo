@@ -225,6 +225,8 @@ test('colors contextual keywords only in their contexts', () => {
   expectScope('unsafe func release()', 'unsafe', 'storage.modifier.unsafe');
   expectScope('    unsafe', 'unsafe', 'storage.modifier.unsafe');
   expectScope('defer => unsafe => releaseRaw(pointer)', 'unsafe', 'storage.modifier.unsafe');
+  expectScope('let first = 1 + unsafe => *pointer', 'unsafe', 'storage.modifier.unsafe');
+  expectScope('if (unsafe => *pointer) > 0 => work()', 'unsafe', 'storage.modifier.unsafe');
   expectScope('    get', 'get', 'storage.type.accessor');
   expectScope('    private set', 'set', 'storage.type.accessor');
   expectScope('    private set', 'private', 'storage.modifier.access');
@@ -235,8 +237,8 @@ test('colors contextual keywords only in their contexts', () => {
   // Elsewhere the same words are ordinary Names.
   // A function result is a Type (SPEC 7.1), so `place` after `->` is an ordinary Name too.
   expectNoScope('func index(self: ref/Self) -> place ref{self}/V', 'place', 'storage');
-  const names = 'let total = origin + own + when + place + length + of + static + unsafe';
-  for (const word of ['origin', 'own', 'when', 'place', 'length', 'of', 'static', 'unsafe']) {
+  const names = 'let total = origin + own + when + place + length + of + static';
+  for (const word of ['origin', 'own', 'when', 'place', 'length', 'of', 'static']) {
     expectNoScope(names, word, 'keyword');
     expectNoScope(names, word, 'storage');
   }

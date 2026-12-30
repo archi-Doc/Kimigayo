@@ -65,7 +65,7 @@
 //   EnclosingContractSelf, a chain environment's sets), NegateConstraint, InternConstraint, interning and Type rewriting
 //   (TyCtxt.Rebuild, Intern, HeldContext, HeldType, InterpolationBound, WithContext, RentTypes, StoredType and SubstituteType where
 //   they return a Type), the static gates (KimiLibraryCatalog.IsArithmeticContract, WitnessGroup), SubstituteStoredOrigins (declared
-//   Origins), ConformancesTo and OnlyConformanceTo (final after the InheritedConformances query, Binding.cs's
+//   Origins), ConformancesTo (final after the InheritedConformances query, Binding.cs's
 //   RegisterInheritedConformances), and the PrepareTypeStorage memo (per storageVersion); MemberOf (ContractTypeCore meets its Completion, the
 //   table's), SelectedBindings (declarations, the table and the held agreements, O-639 (e) A1c, and the built-in head rows, static,
 //   O-639 (e) A3; an unfinished or refused instance, a held agreement or a row's unread witness is its `pending`, the row's through

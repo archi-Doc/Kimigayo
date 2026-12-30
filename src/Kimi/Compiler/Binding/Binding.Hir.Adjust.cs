@@ -130,9 +130,9 @@ public sealed partial class Binding
 
                 uses.Use(ResultOf(op is HirOp.Body or HirOp.Closure ? function.ExpressionBody : null));
                 break;
-            case PropertyAccessorKoto or CodeBlockKoto or DoKoto:
+            case PropertyAccessorKoto or CodeBlockKoto or BlockExpressionKoto:
                 uses.Use(ResultOf(node is PropertyAccessorKoto accessor ? accessor.Body
-                    : node is DoKoto scoped ? scoped.Body : ((CodeBlockKoto)node).TrailingExpression));
+                    : node is BlockExpressionKoto scoped ? scoped.Body : ((CodeBlockKoto)node).TrailingExpression));
                 break;
             case VariableKoto or PropertyKoto:
                 uses.Use(node is VariableKoto variable ? variable.InitializerKoto : ((PropertyKoto)node).InitializerKoto);
