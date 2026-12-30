@@ -20,13 +20,13 @@ public class GenericObjectFactoryTest(ITestOutputHelper output)
     [InlineData("Arc", "arc", true)]
     public void GenericFactoriesExecuteWithIndependentErrorsPreserved(string factory, string mode, bool independent)
     {
-        var source = $"func box<T>(value: T) -> {mode}/T\n    T is ObjectPayload\n    return Kimi.Intrinsics.make{factory}(value@move)\n" +
+        var source = $"func box<T>(value: T) -> {mode}/T\n    T is ObjectPayload\n    return value@move@{mode}\n" +
             $"func forward<T>(value: T) -> {mode}/T\n    T is ObjectPayload\n    return box(value@move)\n" +
             "func read(value: ref/i32) -> i32 => value\nfunc readFlag(value: ref/bool) -> bool => value\n" +
             "let number = forward(7)\nlet flag = box(true)\nrequire read(number@follow@ref) == 7 and readFlag(flag@follow@ref) else => $abort(\"payload\")";
         if (independent)
         {
-            source += "\nlet first = Kimi.Intrinsics.makeObj(1)\nlet moved = first@move\nlet again = first@move";
+            source += "\nlet first = 1@obj\nlet moved = first@move\nlet again = first@move";
         }
 
         var path = Path.GetFullPath("generic-factory.kimi");
@@ -67,7 +67,7 @@ public class GenericObjectFactoryTest(ITestOutputHelper output)
     [InlineData("Rc")]
     [InlineData("Arc")]
     public void NongenericFactoriesRemainExecutable(string factory)
-        => NativeAllocationAudit.WriteFixture("GenericObjectCounterpart" + factory, $"func box(value: i32) => Kimi.Intrinsics.make{factory}(value)\nlet boxed = box(7)", 1, 1, 20);
+        => NativeAllocationAudit.WriteFixture("GenericObjectCounterpart" + factory, $"func box(value: i32) => value@{factory.ToLowerInvariant()}\nlet boxed = box(7)", 1, 1, 20);
 
     [Theory]
     [InlineData("Obj")]
@@ -75,23 +75,23 @@ public class GenericObjectFactoryTest(ITestOutputHelper output)
     [InlineData("Arc")]
     public void ContainerParametersUseConcreteFactoryPlans(string factory)
     {
-        var source = $"struct Box<T>\n    public func create(self: ref/Self) -> {factory.ToLowerInvariant()}/i32 => Kimi.Intrinsics.make{factory}(1)\nlet box = Box<i32>.init()\nlet value = box.create()\nrequire value@follow == 1 else => $abort(\"payload\")";
+        var source = $"struct Box<T>\n    public func create(self: ref/Self) -> {factory.ToLowerInvariant()}/i32 => 1@{factory.ToLowerInvariant()}\nlet box = Box<i32>.init()\nlet value = box.create()\nrequire value@follow == 1 else => $abort(\"payload\")";
         NativeAllocationAudit.WriteFixture("GenericObjectContainer" + factory, source, 1, 1, 20);
     }
 
     [Theory]
-    [InlineData("Payload", "let root = Kimi.Intrinsics.makeRc(Outer<i32>.init())", 3, 52)]
+    [InlineData("Payload", "let root = Outer<i32>.init()@rc", 3, 52)]
     [InlineData("Local", "let root = Outer<i32>.init()", 2, 36)]
     public void DiscoveredDestructorsMayIntroduceFurtherFactories(string name, string root, int allocations, long bytes)
     {
         const string Types = """
             struct Inner<T>
                 drop
-                    let final = Kimi.Intrinsics.makeRc(3)
+                    let final = 3@rc
                     Console.writeLine("inner")
             struct Outer<T>
                 drop
-                    let middle = Kimi.Intrinsics.makeObj(Inner<T>.init())
+                    let middle = Inner<T>.init()@obj
                     Console.writeLine("outer")
             """;
         NativeAllocationAudit.WriteFixture("GenericObjectDestructorRc" + name, Types + "\n" + root, allocations, allocations, bytes, "outer\ninner\n");
@@ -105,12 +105,12 @@ public class GenericObjectFactoryTest(ITestOutputHelper output)
             struct Marker<T>
             struct Expanding<T>
                 drop
-                    let next = Kimi.Intrinsics.makeObj(Expanding<Marker<T>>.init())
+                    let next = Expanding<Marker<T>>.init()@obj
             let root = Expanding<i32>.init()
             """;
         // The creation's temp is moved into the object, so its Drop destroys nothing and asks no glue: the one record is at the object's
         // descriptor glue, the next request (PLAN G641).
-        MinimalEmissionTest.AssertGenerationResourceLimit(Source, "Kimi.Intrinsics.makeObj(Expanding<Marker<T>>.init())");
+        MinimalEmissionTest.AssertGenerationResourceLimit(Source, "Expanding<Marker<T>>.init()@obj");
     }
 
     [Trait("Purpose", "Allocation")]
@@ -119,7 +119,7 @@ public class GenericObjectFactoryTest(ITestOutputHelper output)
     [InlineData(true)]
     public void WarmGenericFactoryPlansAllocateNothing(bool atomic)
     {
-        const string Source = "func box<T>(value: T) -> rc/T\n    T is ObjectPayload\n    return Kimi.Intrinsics.makeRc(value@move)\nlet first = box(7)\nlet second = box(true)";
+        const string Source = "func box<T>(value: T) -> rc/T\n    T is ObjectPayload\n    return value@move@rc\nlet first = box(7)\nlet second = box(true)";
         var c = MinimalEmissionTest.Analyze(atomic ? SharedObjectRuntimeTest.ArcSource(Source) : Source);
         Assert.True(c.Generate(TextWriter.Null), MinimalEmissionTest.Describe(c));
         var valid = true;
@@ -141,7 +141,7 @@ public class GenericObjectFactoryTest(ITestOutputHelper output)
                 public init(value: ref{source}/i32) => self.value = value
             func box<T>(value: T) -> rc/T
                 T is ObjectPayload
-                return Kimi.Intrinsics.makeRc(value@move)
+                return value@move@rc
             var first = 7
             let second = 9
             let a = box(View.init(first@ref))
@@ -172,10 +172,10 @@ public class GenericObjectFactoryTest(ITestOutputHelper output)
                 public init(value: ref{source}/i32) => self.value = value
             func duplicate<T>(value: ref/rc/T) -> rc/T
                 T is ObjectPayload
-                return Kimi.Intrinsics.clone(value)
+                return value@clone
             let n = 7
             let copy = label result: do
-                let first = Kimi.Intrinsics.makeRc(View.init(n@ref))
+                let first = View.init(n@ref)@rc
                 exit to result duplicate(first@ref)
             require copy.value == 7 else => $abort("result")
             """;

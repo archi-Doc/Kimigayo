@@ -38,7 +38,7 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
 
     // An immutable static whose value is an rc handle, not Transferable, beside a Transferable one.
     private const string Shared = "struct Item\n    public var value: i32 = 7\n    public init() => ()\ngroup Shared\n    public let limit: i32 = 10\n" +
-        "    public let node: rc/Item = Kimi.Intrinsics.makeRc(Item.init())\n";
+        "    public let node: rc/Item = Item.init()@rc\n";
 
     // Immutable statics by their Type's Transferable verdict, each read by a copy of an i32 part: an arc handle
     // to a Sealed payload, a view of an open one, a struct that holds a Function value, a Type that grows through an arc handle, and a
@@ -49,8 +49,8 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
         "struct Nest<T>\n    public var value: T\n    var next: Option<arc/Nest<(T, T)>>\n    public init(value: T)\n        self.value = value@move\n" +
         "        self.next = .None\nstruct Slot<T>\n    public var value: i32 = 7\n    var item: Option<T> = .None\n    public init() => ()\n" +
         "struct Cache<T>\n    T is Owned\n    public group Store\n        public let slot: Slot<T> = Slot<T>.init()\n" +
-        "        public func peek() -> i32 => slot.value\ngroup Handles\n    public let item: arc/Item = Kimi.Intrinsics.makeArc(Item.init())\n" +
-        "    public let view: arc/Base = Kimi.Intrinsics.makeArc(Base.init())\n    public let hook: Hook = Hook.init(func [] () => ())\n" +
+        "        public func peek() -> i32 => slot.value\ngroup Handles\n    public let item: arc/Item = Item.init()@arc\n" +
+        "    public let view: arc/Base = Base.init()@arc\n    public let hook: Hook = Hook.init(func [] () => ())\n" +
         "    public let nest: Nest<i32> = Nest<i32>.init(1)\n";
 
     // Statics whose Type stores a binder's layer under an unknown outer Semantics (Fwd's Any<T>), where the Transferable proof meets a located
@@ -520,7 +520,7 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
         => Assert.Equal(
             Expected(expected),
             Problems(Sink + Loud + "struct S\n    Self is Sink\n    var slot: Option<Loud> = .None\n    var items: Array<Loud> = []\n" + Put +
-                "        match Kimi.Intrinsics.exchange(self.slot@uniq, with: .None)\n" + some + "            .None => ()\n        return .Ok(())\n"));
+                "        match self.slot@exchange(.None)\n" + some + "            .None => ()\n        return .Ok(())\n"));
 
     // R4-M6a: a Drop only the checks reach runs no destructor (drop elaboration applies to runtime paths only, SPEC 14.10.3), whatever its
     // group (a whole value's Keep, a partly moved one's Open: PLAN G641 kind 4), while the check-only statements' own effects count.
@@ -1247,7 +1247,7 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
     // reads whose callee has no MIR body, no published row and no Bodyless category (here: a program holding the caller alone, so
     // H.helper's body is withheld) is InternalInvariant_Kd at the call in its view, its class Derived (before Z2: no record there, the
     // obligation over it Unsupported_Kd); in an incomplete compilation (an unrelated function Binding rejects) the same call rests on
-    // Binding's records, no record (TyCtxt.BindingComplete). The solve meeting an owing definition without a body throws (BU-102's form:
+    // Binding's records, no record (MirReport.BindingIncomplete, which the builder states). The solve meeting an owing definition without a body throws (BU-102's form:
     // the check ends as CheckFaulted_Kd; before Z2: the obligation's located Unsupported_Kd).
     [Fact]
     public void ABodylessCallWithoutACategoryIsABrokenContract()
@@ -1271,6 +1271,7 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
             var caller = c.BuildMir().VersionBodies.ToArray().Single(static x => x.Key.Decl?.Name == "caller");
             var cases = new MirCases(c.Types);
             var (flow, held) = (new MirDataflow(new MirReach(), cases), new MirProgram());
+            held.Problems.BindingIncomplete = !c.Types.BindingComplete;
             var effects = new MirEffects(c.Types, cases, flow);
             effects.BeginLibrary();
             effects.BeginProgram();

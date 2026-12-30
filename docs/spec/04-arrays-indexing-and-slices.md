@@ -381,7 +381,7 @@ The receiver and index are evaluated once each in evaluation order ([§12.2](12-
 
 Element and range indexing Abort on invalid bounds; `tryGet`, `trySlice` and `trySplitAt` return `None`. `values[L..L]` and `values[^0..]` are empty; element position `L` or `^0` and a closed end `^0` are invalid. An out-of-bounds index is never by itself a compile-time error ([§17.5](17-failure-handling.md#175-warnings)).
 
-Assignment secures its right-hand side before locating the target ([§13.7.1](13-operators-and-assignment.md#1371-simple-assignment), [§13.7.2](13-operators-and-assignment.md#1372-compound-assignment)); compound assignment then checks bounds, reads, computes and writes back once each. The exclusive Loan of an element write lasts from bounds resolution through placement. Exchange operations follow [§15.7](15-ownership-and-lifetime-analysis.md#157-whole-value-updates); `Kimi.Intrinsics.swap` needs static non-overlap.
+Assignment secures its right-hand side before locating the target ([§13.7.1](13-operators-and-assignment.md#1371-simple-assignment), [§13.7.2](13-operators-and-assignment.md#1372-compound-assignment)); compound assignment then checks bounds, reads, computes and writes back once each. The exclusive Loan of an element write lasts from bounds resolution through placement. Exchange operations follow [§15.7](15-ownership-and-lifetime-analysis.md#157-whole-value-updates); `@swap` needs static non-overlap.
 
 ```kimi
 let values: [3 of i32] = [1, 2, 3]
@@ -484,7 +484,7 @@ values[0..3][0] = 40  // Error: range subscripting forms a shared view.
 ```kimi
 var values: Array<i32> = [1, 2, 3]
 match values.tryGetPairUniq(first: 0, second: ^1)
-    .Some(let pair) => Kimi.Intrinsics.swap(pair.0, pair.1)
+    .Some(let pair) => pair.0@follow@swap(pair.1)
     .None => ()
 let i: isize = 0
 let a = values[i]@uniq
