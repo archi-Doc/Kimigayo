@@ -1353,5 +1353,7 @@
   { "Name": "cast-before-less", "Source": "func f(x: i32, limit: i64) -> bool => x as i64 < limit\npublic func main() => ()\n", "Intended": "a primitive Type takes no arguments, so the '<' behind a cast compares",
     "Records": [ { "Code": "MisplacedSyntax_Kd", "Form": "NamedTermPosition", "At": "as i64", "Length": 2 } ] },
   { "Name": "cast-without-type", "Source": "func f(x: i32)\n    let a = x as\npublic func main() => ()\n", "Intended": "a line that ends at the 'as' is that one problem",
-    "Records": [ { "Code": "MisplacedSyntax_Kd", "Form": "NamedTermPosition", "At": "x as", "Skip": 2, "Length": 2 } ] }
+    "Records": [ { "Code": "MisplacedSyntax_Kd", "Form": "NamedTermPosition", "At": "x as", "Skip": 2, "Length": 2 } ] },
+  { "Name": "cast-behind-at", "Source": "func f(x: i32)\n    let a = x@as<i64>\npublic func main() => ()\n", "Intended": "'@' takes a Type, so the 'as' behind it is that one problem and names no term",
+    "Records": [ { "Code": "ExpectedSyntax_Kd", "Form": "Type", "At": "as<", "Length": 2, "Found": "as" } ] }
 ]

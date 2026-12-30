@@ -143,8 +143,8 @@ public static partial class Parser
             if (tokenKind == TokenKind.As)
             {
                 // SPEC 14.10.1: a named term is no expression. ParseCondition has taken the `as` that name a term; one read here binds as a
-                // comparison does, and its term is kept as a recovery.
-                if (minBindingPower > ComparisonBindingPower)
+                // comparison does, and its term is kept as a recovery. An `as` that an Error names already, such as the target of `@`, is none.
+                if (minBindingPower > ComparisonBindingPower || reader.Diagnostic.RecallError(reader.CurrentToken.Span))
                 {
                     return false;
                 }
