@@ -118,7 +118,7 @@ public class InferenceSlotScalingTest
         Assert.True(work[0] < work[1] && MirBorrowsTest.Grows(work, 2), $"work {string.Join(", ", work)}");
     }
 
-    // SPEC 10.8 (PLAN G886): a chain of n binders, each fixed by the argument whose layer the next binder forms (SettleSources), n = 8, 16, 32.
+    // SPEC 10.8 (DECISIONS R7-M667): a chain of n binders, each fixed by the argument whose layer the next binder forms (SettleSources), n = 8, 16, 32.
     // Written after its binder's source, every argument is read once (forward); before it, or where each link needs the expected result
     // read again, n rounds read the sources still open, so the walks (TermWalkWork) grow quadratically (backward, result). n arguments
     // whose layer inside a Tuple one binder forms are read twice, however many they are (inner).

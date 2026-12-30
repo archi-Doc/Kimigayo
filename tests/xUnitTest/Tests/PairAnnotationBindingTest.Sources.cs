@@ -85,7 +85,7 @@ public partial class PairAnnotationBindingTest
     // Semantics as evidence compared with the others in any order, the owner case included: an owner source never lets a later
     // bare slot take a borrowed or abstract actual whole (B1, the Middle's M1-M7 with their swapped twins, a construction K3, three
     // sources r3, a V another input binds v1), nor a caller's abstract Type, whose outer Semantics only a premise fixes (SPEC 8.2.3,
-    // 8.7.3): a plain parameter (p1, p1s), a pair target alone, at any depth (p3, p3s, n3, n3s; PLAN G886) or beside its own pair
+    // 8.7.3): a plain parameter (p1, p1s), a pair target alone, at any depth (p3, p3s, n3, n3s; DECISIONS BU-207) or beside its own pair
     // (pt, pts), an unresolved projection (a3, a3s), a pair target's projection (a3u, a3us); one such Type agrees with itself (pu), and
     // a premise proving it owner makes it owner evidence (the owner's O-311 (a): p1o, p1os, p2 with PrimitiveInteger, SPEC 8.7.4; p3o,
     // p3os, n3o), read where the Type's root is declared, a projection's receiver's premise or refinement included (a3o, a3os, a3c); a
@@ -391,7 +391,7 @@ public partial class PairAnnotationBindingTest
     public void AStructuredApplicationIsFormedAfterTheExactSources(string source, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
 
-    // SPEC 10.8 ("Once `s` is bound, such a layer is formed"; "Traversal order ... never"; PLAN G886): one settle reads a source again once
+    // SPEC 10.8 ("Once `s` is bound, such a layer is formed"; "Traversal order ... never"; DECISIONS R7-M667): one settle reads a source again once
     // a layer it met can be formed, whatever kind of source fixed the binder, so the arguments' order decides nothing: two binders that fix
     // each other across two arguments (cross), a layer that a signature forms and the expected result does not (wait-sig-exp), a whole met
     // only when every typed argument is at rest (whole-chain, whole-sig), the expected result read again after an argument (exp-filled,
@@ -427,7 +427,7 @@ public partial class PairAnnotationBindingTest
     public void ASourceIsReadAgainOnceItsLayerIsFormed(string form, string source, string records)
         => Assert.Equal((form, records), (form, DiagnosticCorpus.RecordProfile(source)));
 
-    // SPEC 10.8, 10.5.1 bullet 2 (PLAN G886): after selection the literals' defaults and the nested calls' own Types are such sources too: one
+    // SPEC 10.8, 10.5.1 bullet 2 (DECISIONS R7-M667): after selection the literals' defaults and the nested calls' own Types are such sources too: one
     // whose layer only a later one forms is read again (own, lit-lit). The literals come first in every order: once `7` or `(1, 2)` binds
     // `s`, `5` at `s/(ref/X)` binds X = i32, and `wrap(6)` is checked there (lit-first); with no literal at X its own Type binds it
     // (own-wrapping).
@@ -447,7 +447,7 @@ public partial class PairAnnotationBindingTest
     public void ALateSourceIsReadAgainOnceItsLayerIsFormed(string form, string source, string records)
         => Assert.Equal((form, records), (form, DiagnosticCorpus.RecordProfile(source)));
 
-    // SPEC 10.5.1 bullet 2, 10.8 ("Traversal order ... never"; PLAN G886): the literals' defaults, then the nested calls' own Types, each read
+    // SPEC 10.5.1 bullet 2, 10.8 ("Traversal order ... never"; DECISIONS R7-M667): the literals' defaults, then the nested calls' own Types, each read
     // the binders as their stage found them, so typed evidence reads a layer that one of them opens before the next own Type does, in every
     // order of the arguments, of a Tuple literal's parts and of a Case's payloads. `p` gives X = i64 before `5` takes its default (typed);
     // `5` gives X = i32 before `wrap(6)` is read, which does not fit there (own), also where the call's Type fixes one binder and waits for
@@ -973,7 +973,7 @@ public partial class PairAnnotationBindingTest
     // `s/V` under `s/W = U`, a pair target alone, is U's own layer over i32, no i32 (ex5; DECISIONS R7-M841). 843efba20
     // matched S first and compared X with i32's owner (TypeMismatch_Kd on ex1x, bx2, bx4, bx8, bx9). bx7 (`put<X, X>`, invalid) keeps
     // 843efba20's record (dev: UnprovenConstraint_Kd): S's X meets the layer `y: s/V` forms under the abstract binding X, which nothing
-    // but such a layer meets (PLAN G886's representation of an abstract binding), not this evidence rule. Controls: an explicit
+    // but such a layer meets (DECISIONS R7-M841), not this evidence rule. Controls: an explicit
     // argument S contradicts (bx3), the explicit reference as an argument (bx5) and at a call (bx6), without S (ex2), a closed binding
     // (ex1c), the pair whole (ex4), a constructed binding (ex7).
     [Theory]
