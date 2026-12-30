@@ -856,10 +856,10 @@ public func main() => ()
 
 ## UC39 Two Origins that are one only because two Types say so together
 
-- **Programs:** `artifacts/units/simp/q1703/half/pub-over-u` and `half-type-i`, `rv/p5/{pf-spec,pk-spec,pk-ovr}-*` and `t18p/ovl-{ain,anest,aproj,ares}-*-i` beside them. A signature names two Types; one states `c outlives d`, the other `d outlives c`, so `c` and `d` are one Origin.
+- **Programs:** `artifacts/units/simp/q1703/half/pub-over-u` and `half-type-i`, `rv/p5/{pf-spec,pk-spec,pk-ovr}-*` and `t18p/ovl-{ain,anest,aproj,ares}-*-i` beside them. A signature names two Types; one states `c outlives d`, the other `d outlives c`, so `c` and `d` are one Origin. One of the two may also be a clause of the function itself and the other the need of a projection's subject: `artifacts/units/f-repairs/q1716/p/simp/q1703/devfaults/spec-pjown-v` and `t18p/over-pjown-{first,late}-v` beside it, where `go` states `d outlives c` and takes a `Pj{u: c, v: d}.(Src).Item`, whose subject states `c outlives d`, and the restated header writes `Iv{c}` for `Iv{d}`.
 - **Right by SPEC (8.13.2, 15.6.1):** a restated header (an override, a specialization) may write either name; an overload that a negative Constraint on such an Origin excludes is no candidate.
-- **Today:** the header with the other name is `UnprovenOriginContract_Kd` (52 programs), the overload is called (9 programs). No harm: every program that would carry a borrow out this way is refused (about 600 programs run, natives at O0 and O2).
-- **Cause:** what the Types of a signature publish is not made an equality of its Origins, or only by the spelling (was PLAN G3904).
+- **Today:** the header with the other name is `UnprovenOriginContract_Kd` (55 programs), the overload is called (9 programs). No harm: every program that would carry a borrow out this way is refused (about 600 programs run, natives at O0 and O2).
+- **Cause:** what the Types of a signature publish is not made an equality of its Origins, or only by the spelling (was PLAN G3904 and G3892's `spec-pjown-v`).
 - **Why it is not fixed:** whoever wants one lifetime writes one name. Way out in every case: the original's own name, or no name.
 
 ## UC44 An identity over two Origins that stand in some Semantics cases of a pair only
@@ -2249,3 +2249,30 @@ public func main() => ()
 - **Today:** `InvalidPattern_Kd` stands beside `AnalysisLimit_Kd`, on dev before Q-1832 as after it; the same identity at an initializer has one record (`g-limit-let-q`).
 - **Cause:** the Pattern's comparison takes a cut closure's "not proven" for a misfit.
 - **Why it is not fixed:** nobody writes a Type of such depth. No harm.
+
+## UC52 A layer in the subject of a projection that stands in an input of a nested signature
+A layer is a borrow or a `Slice` with a written Origin; the nested signature is a Function Type, or an anonymous function whose input writes it.
+- **Programs, invalid by SPEC 15.6.1 and accepted** (the layer's relation is stated by nobody): `artifacts/units/f-repairs/q1716/p/g3020/p/{litin-lay-q-i,litin-lay-r-i,litin-fam-r-i}`, `artifacts/units/f-repairs/q1716/p/g2995/rev/p/{l-lay-i,l-lay-r-i,s-lit-slay-i,x-lit-lay-i}` (a Function Type that a body writes), `artifacts/units/f-repairs/q1716/rv1/p/cl-in-fixed-i` (an anonymous function's input), `artifacts/units/f-repairs/q1716/rv3/p/c3-lay-i` (a nested result inside such an input, `Option<() -> Slice<ref{p}/i32>{q}.(Indexable<isize>).Element>`), such as
+  `let f = func [] (d: Option<Slice<ref{p}/i32>{q}.(Indexable<isize>).Element>) -> i32 => 1`, with `p` and `q` of the function around it and unrelated.
+- **Programs, valid as declarations and refused:** `artifacts/units/f-repairs/q1716/p/g2995/rev/p/{s-field-arg-i,s-field-zn-i,s-enum-arg-i}`, `artifacts/units/f-repairs/q1716/fin/b/fin-use-v` (a Field or a payload whose Function Type writes such an input): `UnprovenOriginRelation_Kd` at the layer.
+- **A use of a struct or an enum whose Field or payload holds such an input owes nothing:** where the nested signature writes the related Type beside the projection the declaration is accepted (`artifacts/units/f-repairs/q1716/p/g2995/rev/p/s-{field,enum}-{arg,zn}-prem-i`), and `Hf{a: p, b: q}` over unrelated `p` and `q` is accepted too (`artifacts/units/f-repairs/q1716/fin/b/fprem-use-i`), as it is with the plain Type in the input (`fplain-use-i`, on dev too).
+- **Today:** the same on dev 785cb0f0f and here, but for the `-prem-i` ones and `fprem-use-i`, whose definition dev refuses (`fin/{t-all,t-more,u-b2}.tsv`).
+- **Cause** (a Function Type in a body, a Field or a payload, and an anonymous function's input; in the header of a named function or accessor `StateDomains` states the need: `artifacts/units/f-repairs/q1716/rv1/p/ns-in-v`, accepted, and each use owes it): the inputs of a nested signature are premises, and the walk that states them reads the projection resolved, so nobody judges or states what the layer of its subject needs: `CompleteOrigins` forms no layer row in such an input, nor in a nested result inside it, which is judged where it occurs (15.3.4) and is no premise, and a Type's formation takes nothing from inside a nested signature.
+- **Why it is not fixed:** no harm is shown (by reading, no premise states the relation, so no body can rest on it), and no line says what such a program does: it names a callable whose input is a projection of a borrowed host that the projection drops.
+- **Where to begin:** the condition that leaves out every such input; `TypeBindingContext.Projected` tells a subject from the rest.
+
+## UC113 A write through `has get, set` whose Type is a projection of a written `Slice` that needs a relation
+- **Program, invalid by SPEC 11.9 and 15.6.1 and accepted** (`artifacts/units/f-repairs/q1716/rv2/p/rq-plain-i`), in short:
+  ```kimi
+  contract Put<X>
+      property top: Option<Slice<X>{static}.(Indexable<isize>).Element> has get, set
+  func put<S, X>(s: uniq/S, v: X) -> ()
+      S is Put<X>
+      s.top = .Some(v@move)
+  ```
+  `X outlives static` is stated nowhere, and the write owes it. With the setter written out (`rw-plain-i`), as a method (`rm-plain-i`) and at a read (`rq-get-i`) it is refused.
+- **Program, valid and refused** (`rq-set-v`, on dev too): an implementation whose setter writes the same input and rests on it, `IncompatibleContractImplementation_Kd`.
+- **Today:** the first accepted since Q-1716; dev refused its Contract. It runs and prints what it should.
+- **Cause:** `BindImplicitSetterInput` binds the header a second time for the setter, and `SignatureOf` files both bindings by the syntax, so both at the getter.
+- **Why it is not fixed:** no harm: an implementation that rests on the relation is refused (`rq-set-i`), so no body uses what the write does not prove. No line says what such a program does: it spells `X` by a projection of a `static` `Slice`.
+- **Where to begin:** the second binding knows its accessor (`setter.Binder` in its `TypeBindingContext`): file the projection there. **Not before PLAN G4086** (a Property's use in a generic function): alone it would refuse a valid generic write too.
