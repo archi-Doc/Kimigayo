@@ -1508,7 +1508,7 @@ public sealed partial class Binding
     private BindingSymbol CompletedContract(Koto use, BindingSymbol filed)
         => filed.Type is { CarriesOrigin: true } reference ? this.BoundContractReference(this.CompletedSubject(use, reference)) : filed;
 
-    private (Koto Use, BoundType Type, BindingSymbol Contract) ProjectionUse(int index)
+    private (Koto Use, BoundType Type, BindingSymbol Contract, bool Proven) ProjectionUse(int index)
     {
         var use = this.projectionUses[index];
         return use with { Type = this.CompletedSubject(use.Use, use.Type), Contract = this.CompletedContract(use.Use, use.Contract) };

@@ -82,12 +82,33 @@ public class PrimitiveIntegerTest
         Assert.Equal(errors, string.Join(" | ", TestDiagnostics.Of(c).Where(static x => x.Severity == DiagnosticSeverity.Error).Select(static x => $"{x.Code} {x.Text}")));
     }
 
-    // SPEC 10.2.2: a Type argument constrained to PrimitiveInteger is inferred as the referent, and the argument is read.
+    // SPEC 3.5.3, 10.2.2: at a read Type, T or Wrapping<T> under the Constraint, the evidence is what the argument's reference layers end in
+    // (PLAN G3952), and the argument is read; a layer below another Type is none, and the widths of two arguments still agree.
+    [Theory]
+    [InlineData("T", "ref/i32", "keep(n)", "clean")]
+    [InlineData("Wrapping<T>", "ref/Wrapping<u32>", "keep(n)", "clean")]
+    [InlineData("Wrapping<T>", "uniq/Wrapping<u32>", "keep(n)", "clean")]
+    [InlineData("Wrapping<T>", "ref/Wrapping<u32>", "keep(n@ref)", "clean")]
+    [InlineData("Wrapping<T>", "ref/u32", "keep(n)", "1*NoApplicableOverload_Kd")]
+    [InlineData("Option<Wrapping<T>>", "Option<ref/Wrapping<u32>>", "keep(n)", "1*NoApplicableOverload_Kd")]
+    [InlineData("Wrapping<T>", "ref/Wrapping<u32>", "both(n, m)", "clean")]
+    [InlineData("Wrapping<T>", "ref/Wrapping<u64>", "both(n, m)", "1*NoApplicableOverload_Kd")]
+    public void AReferenceArgumentInfersTheIntegerType(string parameter, string argument, string call, string records)
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile(
+            $"func keep<T>(value: {parameter})\n    T is PrimitiveInteger\n    return\nfunc both<T>(a: {parameter}, b: {parameter})\n    T is PrimitiveInteger\n    return\nfunc go(n: {argument}, m: Wrapping<u32>) => {call}"));
+
+    // SPEC 10.4 (PLAN G3952): with the hash borrowed or owned the general function reads it as the fixed one does and takes the borrowed number
+    // as it is, so it is the better one; a literal that is `i64` in one and `u32` in the other leaves neither better.
     [Fact]
-    public void AReferenceArgumentInfersTheIntegerType()
+    public void ABorrowedHashSelectsAsAnOwnedOne()
     {
-        var c = MinimalEmissionTest.Analyze("func keep<T>(value: T) -> T\n    T is PrimitiveInteger\n    return value\nlet n = 1\nlet x: i32 = keep(n@ref)");
-        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+        const string Fixed = "func mix(v: Wrapping<u32>, n: i64) -> i32 => 1\n";
+        const string Every = Fixed + "func mix<T, U>(v: Wrapping<T>, n: U) -> string\n    T is PrimitiveInteger\n    return \"every\"\n";
+        const string Same = Fixed + "func mix<T>(v: Wrapping<T>, n: T) -> i32\n    T is PrimitiveInteger\n    return 2\n";
+        Assert.Equal("clean", DiagnosticCorpus.RecordProfile(Every + "func go(h: ref/Wrapping<u32>, n: ref/i64) -> string => mix(h, n)"));
+        Assert.Equal("clean", DiagnosticCorpus.RecordProfile(Every + "func go(h: Wrapping<u32>, n: ref/i64) -> string => mix(h, n)"));
+        Assert.Equal("1*AmbiguousBinding_Kd", DiagnosticCorpus.RecordProfile(Same + "func go(h: ref/Wrapping<u32>) -> i32 => mix(h, 1)"));
+        Assert.Equal("1*AmbiguousBinding_Kd", DiagnosticCorpus.RecordProfile(Same + "func go(h: Wrapping<u32>) -> i32 => mix(h, 1)"));
     }
 
     [Fact]

@@ -235,7 +235,7 @@ public sealed partial class Binding
     }
 
     private SemanticsMask PairSlotAdmitted(BoundType whole, Koto function)
-        => this.scopes.TryGetValue(function, out var scope) ? this.AdmittedSemantics(whole, scope) : SemanticsMask.All;
+        => this.scopes.TryGetValue(function, out var scope) ? this.BodyCases(whole, scope) : SemanticsMask.All;
 
     // SPEC 7.4: two keys overlap when steps 2-4 of the collision test of SPEC 8.9.1 unify them; Value and Object never meet.
     private bool KeysOverlap(in ParameterShape a, in ParameterShape b, FunctionKoto? left = null, FunctionKoto? right = null, bool shared = false)

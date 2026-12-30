@@ -406,8 +406,8 @@ public sealed partial class MirBuildTest
         static string Nest(int n) => string.Concat(Enumerable.Repeat("W<", n)) + "T" + new string('>', n);
     }
 
-    // SPEC 7.2.3, 8.3.3 (PLAN G651 U2c, G881b; the Middle's C-503 C5): a default reading an associated Type the round bound never
-    // normalizes (T.(Pq).Up), copied in a generic body: an after-pass Unknown in the copy's normalization never makes it Incomplete (no
+    // SPEC 7.2.3, 8.3.3 (PLAN G651 U2c, G881b; the Middle's C-503 C5): a default reading an associated Type that a path equation gives no
+    // form (T.(Pq).Up), copied in a generic body: an after-pass Unknown in the copy's normalization never makes it Incomplete (no
     // InternalInvariant_Kd); the copy and its written twin are accepted with no record.
     [Theory]
     [InlineData("takep(p)")]
