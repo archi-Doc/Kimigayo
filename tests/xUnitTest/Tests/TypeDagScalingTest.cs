@@ -483,18 +483,19 @@ public partial class TypeDagScalingTest
 
     // SPEC 8.3.2, 8.5.2 (R7-N1 c-b, F's N1c ruling 28: K3; Q20 B1): a member access's left through a projection chain
     // `T.(C1).X.(C2).X...(CN).X`, each level's Contract supplying the next level's requirement and the last one's clause the normal form M,
-    // is evaluated under its use scope's one kept layer (BindingScope.EvaluatedPremises), so the identity classes binding 10 uses of M's
-    // Case builds are linear in N (a layer per evaluation level was quadratic: 4,260/16,100/35,540 at N = 10/20/30 for 20 uses).
+    // is evaluated under its use scope's own premises, so the identity classes that 10 uses of M's Case add are linear in N, 62 and 122 at 30 and 60 (a layer
+    // per evaluation level was quadratic: 4,260/16,100/35,540 at N = 10/20/30 for 20 uses). Without a use each `Ci` lists what it supplies, N - i premises, once
+    // at its declaration (SPEC 8.3.2), so that part is left out.
     [Fact]
-    public void AProjectionChainInALeftIsEvaluatedUnderOneLayer()
+    public void AProjectionChainInALeftIsEvaluatedInItsScope()
     {
         // Fails fast (ruling 29, C1): the 30 -> 60 step is checked before N = 120 is built.
-        var (w30, w60) = (Work(30), Work(60));
-        Assert.True(w60 <= (2 * w30) + 400, $"{w30} {w60}");
-        var w120 = Work(120);
-        Assert.True(w120 - w60 <= (2 * (w60 - w30)) + 400, $"{w30} {w60} {w120}");
+        var (w30, w60) = (Work(30, 10) - Work(30, 0), Work(60, 10) - Work(60, 0));
+        Assert.True(w60 <= 2 * w30, $"{w30} {w60}");
+        var w120 = Work(120, 10) - Work(120, 0);
+        Assert.True(w120 - w60 <= 2 * (w60 - w30), $"{w30} {w60} {w120}");
 
-        static int Work(int n)
+        static int Work(int n, int uses)
         {
             var source = new System.Text.StringBuilder("enum M\n    A\n    public func f(self) -> i32 => 1\n");
             for (var i = 1; i <= n; i++)
@@ -504,7 +505,7 @@ public partial class TypeDagScalingTest
 
             var path = "T" + string.Concat(Enumerable.Range(1, n).Select(static i => $".(C{i}).X"));
             source.Append("func g<T>() -> i32\n    T is C1\n");
-            for (var k = 0; k < 10; k++)
+            for (var k = 0; k < uses; k++)
             {
                 source.Append($"    let x{k} = {path}.A.f()\n");
             }
@@ -537,7 +538,7 @@ public partial class TypeDagScalingTest
     }
 
     // SPEC 8.3.2, 13.3.4 (R7-C2 c3 site 12): an operator's selection reads its provider's rows (PremiseRows) in the view its premise
-    // test (PremiseRefines) read. The row guards the identity work of the whole operator path, selection and premise test together: the
+    // test (PremiseRefinesDeclaration) read. The row guards the identity work of the whole operator path, selection and premise test together: the
     // class keys the route and selection read for the provider (IdentityKeyWork) and the closure index work (ClosureIndexWork: indexed
     // entries, not link-walk steps, which no counter sees). What a function's uses of `a + b` add to the same function without them is
     // linear in the uses and in the depth of the provider's projection (measured: 4 and 4 at 16 and 64 uses, depth 1, and 4 and 4 for 4

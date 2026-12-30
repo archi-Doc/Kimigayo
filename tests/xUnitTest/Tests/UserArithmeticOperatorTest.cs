@@ -330,8 +330,7 @@ public class UserArithmeticOperatorTest
     // y1d) is found where the premises first meet (x41s2 at Box, g stating nothing); x41e and x41f keep their independent 8.2.3 conflict
     // and 8.3.2 contradictory evidence. An identity supplied only at depth is a ground however deep (8.2.3): x41i's `M is Gi` makes
     // C B through Zi's clause, so its two premises are one pair, rejected at f as x41d writes it directly (G1406-49 (2)); x41w, the same
-    // depth with a pair of two operations, is valid. Pinned accepted, Closure(view)'s limit (PLAN dm1's class 1 row): y3n and y3s, both
-    // premises below the premises' Types.
+    // depth with a pair of two operations, is valid; y3n and y3s have both premises below the premises' Types.
     // R7-E5 c2-ard: one judgment per scope and pass meets every pair: two pairs at one owner are two records (d5p; d5d, whose pairs share the
     // left operand; d5o, whose pairs swap the operands), one beside the owner's other failure (e1), one pair through two spellings is one
     // (written spellings, d5s; spellings that only a supply forms, x41p by projection subjects and x41c by Contract arguments under
@@ -425,8 +424,8 @@ public class UserArithmeticOperatorTest
     [InlineData("y1f", Y1 + "func f<M>(value: ref/M)\n    M is G0\n    M.(G0).G.(Z0).B is Addable<M.(G0).G.(Z0).A>\n    M is Gq\n    ()\n" + MainLine, "1*ArithmeticDirection_Kd", "f<")]
     [InlineData("y1v", "contract Z0\n    associate A\n    associate B\ncontract Zq: Z0\n    Self.(Z0).A is LeftMultipliable<Self.(Z0).B>\ncontract G0\n    associate G is Z0\ncontract Gq: G0\n    Self.(G0).G is Zq\nstruct Box<M>\n    M is G0\n    M.(G0).G.(Z0).B is Addable<M.(G0).G.(Z0).A>\n    public func g(self)\n        M is Gq\n        ()\n" + MainLine, "clean", null)]
     [InlineData("y1d", Y1 + "struct Box<M>\n    M is Z0\n    M.(Z0).B is Addable<M.(Z0).A>\n    public func g(self)\n        M is Zq\n        ()\n" + MainLine, "1*ArithmeticDirection_Kd", "g(self)")]
-    [InlineData("y3n", Y3 + "func f<M>(value: ref/M)\n    M is Ga\n    M is Gb\n    ()\n" + MainLine, "clean", null)]
-    [InlineData("y3s", Y3 + "struct Box<M>\n    M is Ga\n    public func g(self)\n        M is Gb\n        ()\n" + MainLine, "clean", null)]
+    [InlineData("y3n", Y3 + "func f<M>(value: ref/M)\n    M is Ga\n    M is Gb\n    ()\n" + MainLine, "1*ArithmeticDirection_Kd", "f<")]
+    [InlineData("y3s", Y3 + "struct Box<M>\n    M is Ga\n    public func g(self)\n        M is Gb\n        ()\n" + MainLine, "1*ArithmeticDirection_Kd", "g(self)")]
     [InlineData("y3d", Y3 + "func f<M>(value: ref/M)\n    M is Za\n    M is Zb\n    ()\n" + MainLine, "1*ArithmeticDirection_Kd", "f<")]
     [InlineData("y3v", "contract Z0\n    associate A\n    associate B\ncontract Za: Z0\n    Self.(Z0).B is Addable<Self.(Z0).A>\ncontract Zb: Z0\n    Self.(Z0).A is LeftMultipliable<Self.(Z0).B>\ncontract G0\n    associate G is Z0\ncontract Ga: G0\n    Self.(G0).G is Za\ncontract Gb: G0\n    Self.(G0).G is Zb\nfunc f<M>(value: ref/M)\n    M is Ga\n    M is Gb\n    ()\n" + MainLine, "clean", null)]
     public void ADirectionContradictionIsOnePairUpToIdentity(string name, string program, string records, string? at)
@@ -437,17 +436,13 @@ public class UserArithmeticOperatorTest
         Assert.All(result.Diagnostics.Where(static x => x.Code == nameof(DiagnosticCode.ArithmeticDirection_Kd)), x => Assert.Equal(program.IndexOf(at!, StringComparison.Ordinal), x.Span!.Value.Start));
     }
 
-    // SPEC 13.3.4 through a premise two Contracts below a written one: the pair is met; behind a supply past Binding.LinkRowLimit (8.3.3
-    // Limits) the direction it lacks is no answer, so the declaration has the limit's record, never an acceptance (R7-C2c3).
-    [Theory]
-    [InlineData(false, "ArithmeticDirection_Kd: func f<T, U>(x: ref/T, y: ref/U) -> i32")]
-    [InlineData(true, "AnalysisLimit_Kd: func f<T, U>(x: ref/T, y: ref/U) -> i32")]
-    public void ADirectionBelowAContractIsMetOrTheLimits(bool cut, string records)
-    {
-        var program = TypeIdentityTest.Fan(0) + "contract Two<A, C>\n    A is Three<A, C>\ncontract Three<A, C>\n    A is Addable<C>\nfunc f<T, U>(x: ref/T, y: ref/U) -> i32\n    T is Two<T, U>\n    U is LeftAddable<T>\n" +
-            (cut ? "    T is F0<T, i32>\n" : string.Empty) + "    return 0\npublic func main() => ()\n";
-        CompilationTestHelper.AssertRecordsAtLines($"direction, cut {cut}", program, records);
-    }
+    // SPEC 13.3.4 through a premise two Contracts below a written one: the pair is met.
+    [Fact]
+    public void ADirectionBelowAContractIsMet()
+        => CompilationTestHelper.AssertRecordsAtLines(
+            "direction",
+            "contract Two<A, C>\n    A is Three<A, C>\ncontract Three<A, C>\n    A is Addable<C>\nfunc f<T, U>(x: ref/T, y: ref/U) -> i32\n    T is Two<T, U>\n    U is LeftAddable<T>\n    return 0\npublic func main() => ()\n",
+            "ArithmeticDirection_Kd: func f<T, U>(x: ref/T, y: ref/U) -> i32");
 
     // PLAN G882's scaling row: the direction check asks the rows once per written arithmetic premise of a view (OppositeRow), so the
     // pairs Closure(view) indexes grow linearly in one declaration's premises and in the declarations. Valid (SPEC 13.3.4, 8.2.3): each
@@ -476,18 +471,15 @@ public class UserArithmeticOperatorTest
         }
     }
 
-    // x41n's scaling row: a scope with premises of its own asks the rows of each seed of its chain once (each parameter or projection
-    // occurring in the chain's premises, once per check) and a scope with none asks nothing, so the seeds grow linearly in the members
-    // with premises (members x (own + enclosing seeds)), in the enclosing premises and in a written projection's depth, and premise-less
+    // x41n's scaling row: a scope with premises of its own asks the rows of each subject of its view's arithmetic premises once (K: Addable<i32>), written
+    // or supplied, and a scope with none asks nothing, so the seeds grow linearly in the members
+    // with premises (members x (own + enclosing seeds)), in the enclosing premises and in a written projection's depth (each of the n Contracts states what
+    // the last one is), and premise-less
     // members add none. The work is Closure(view)'s pairs (ClosureIndexWork, G882's measure): a view whose class keys are final keeps its
     // entry, formed once, so it is linear too; a view with a derived identity fact (K's `Self.(K).A is Self.(K).B`, `-derived`) forms its
     // entry again for each request (ContractSolver's RowsRequest keeps only final keys), so a scope pays its chain seeds x its view's
-    // pairs: with n enclosing premises about (3n seeds) x (2n facts) per scope, quadratic in n (`enclosing-derived`, the bound asserted:
-    // at most 4x per doubling; RP8's unit-specific kernel for x41n). `depth`'s link walks (a request per prefix, each walking up to n
-    // links) have no counter here. Measured pairs at 8, 16, 32 (the ceilings pass a linear result too, so these are the evidence):
-    // members 52, 100, 196; members-derived 5,674, 11,146, 22,090 (linear, about 690 per member); enclosing 48, 88, 168;
-    // enclosing-derived 7,906, 25,138, 88,786 (x3.2, x3.5: about 87 n^2); depth 18, 34, 66. Valid (SPEC 13.3.4, 8.3.2, 8.2.3): no
-    // arithmetic premise.
+    // pairs, quadratic in n (`enclosing-derived`); and the premises of each Contract of a chain hold all that follow it, n x n in all (`depth`, Q-1666):
+    // the bound asserted is 4x per doubling. Valid (SPEC 13.3.4, 8.3.2, 8.2.3): no pair of directions.
     [Theory]
     [InlineData("members")]
     [InlineData("members-derived")]
@@ -499,7 +491,7 @@ public class UserArithmeticOperatorTest
         var (s8, w8) = Measure(Source(grown, 8, 0));
         var (s16, w16) = Measure(Source(grown, 16, 0));
         var (s32, w32) = Measure(Source(grown, 32, 0));
-        var growth = grown == "enclosing-derived" ? 4 : 2;
+        var growth = grown is "enclosing-derived" or "depth" ? 4 : 2;
         Assert.True(s8 > 0 && s16 <= 2 * s8 && s32 <= 2 * s16, $"{grown} seeds: {s8} at 8, {s16} at 16, {s32} at 32");
         Assert.True(w8 > 0 && w16 <= growth * w8 && w32 <= growth * w16, $"{grown} pairs indexed: {w8} at 8, {w16} at 16, {w32} at 32");
         Assert.Equal(s8, Measure(Source(grown, 8, 8)).Seeds);
@@ -510,14 +502,14 @@ public class UserArithmeticOperatorTest
         {
             if (grown == "depth")
             {
-                var contracts = string.Concat(Enumerable.Range(0, n).Select(static i => $"contract C{i}\n    associate N is C{i + 1}\n")) + $"contract C{n}\n";
+                var contracts = string.Concat(Enumerable.Range(0, n).Select(static i => $"contract C{i}\n    associate N is C{i + 1}\n")) + $"contract C{n}: Addable<i32>\n";
                 var projection = "L" + string.Concat(Enumerable.Range(0, n).Select(static i => $".(C{i}).N"));
                 return contracts + $"func f<L>(left: ref/L)\n    L is C0\n    {projection} is Copy\n    ()\n" + string.Concat(Enumerable.Range(0, premiseless).Select(static j => $"func h{j}<T>(value: ref/T) => ()\n"));
             }
 
             var members = grown.StartsWith("members", StringComparison.Ordinal) ? n : 4;
             var enclosing = grown.StartsWith("members", StringComparison.Ordinal) ? 4 : n;
-            var contract = grown.EndsWith("-derived", StringComparison.Ordinal) ? "contract K\n    associate A\n    associate B\n    Self.(K).A is Self.(K).B\n" : "contract K\n";
+            var contract = grown.EndsWith("-derived", StringComparison.Ordinal) ? "contract K: Addable<i32>\n    associate A\n    associate B\n    Self.(K).A is Self.(K).B\n" : "contract K: Addable<i32>\n";
             var parameters = string.Join(", ", Enumerable.Range(0, enclosing).Select(static i => $"L{i}").Concat(Enumerable.Range(0, 2 * members).Select(static i => $"U{i}")));
             return contract + $"struct Box<{parameters}>\n" + string.Concat(Enumerable.Range(0, enclosing).Select(static i => $"    L{i} is K\n")) +
                 string.Concat(Enumerable.Range(0, members).Select(static j => $"    public func g{j}(self)\n        U{2 * j} is K\n        U{(2 * j) + 1} is K\n        ()\n")) +

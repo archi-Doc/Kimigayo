@@ -85,7 +85,7 @@ internal sealed class MirAnalysis
         this.init = new(this.flow, this.moves, this.cases, this.drops);
         this.effects = new(types, this.cases, this.flow);
         this.origins = new(types, this.cases);
-        this.borrows = new(types, this.flow, this.moves, this.cases, this.effects); // A4's keys (R4-M92).
+        this.borrows = new(types, this.flow, this.moves, this.cases, this.effects, this.init); // A4's keys (R4-M92), A1's states (PLAN G4138).
     }
 
     /// <summary>Gets the judgments of the latest version: one per body step 1 (A3) judged and one per body step 4 (A5) judged; the library

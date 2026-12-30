@@ -59,8 +59,8 @@ public partial class KimiLibraryShapeTest
     // e3 (PLAN G3970): a selection leaves the frozen library as the empty program does, in whichever place it judges (Selections), so no row
     // that compares the layer rests on which compilation of the process came first: no field of a frozen object is written and none is added,
     // nor does the layer's dump differ. Before the fix each program formed the view of its own library scope, but for the index and the
-    // requirement item, which ask none. A scope over the library's that its pass did not form is refused where it would be formed; a premise
-    // layer stands for it, which no program asks of a library scope. On a library of its own, which a lost refusal would write.
+    // requirement item, which ask none. A scope over the library's that its pass did not form is refused where it would be formed. On a library of
+    // its own, which a lost refusal would write.
     [Fact]
     public void ASelectionWritesNoFrozenObject()
     {
@@ -79,7 +79,8 @@ public partial class KimiLibraryShapeTest
         Assert.Empty(written);
         SameLayer("the selections", layer, LibraryLayer.Dump(BoundOver(library, string.Empty)), library.Layer.TypeCount);
         var scope = reader.Binding.ConstraintScope(library.Kotonoha.RootKoto);
-        Assert.Contains("PLAN G3970", Assert.Throws<InvalidOperationException>(() => scope.EvaluatedPremises).Message, StringComparison.Ordinal);
+        var formed = typeof(BindingScope).GetMethod("SelectionLayer", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        Assert.Contains("PLAN G3970", Assert.Throws<InvalidOperationException>(() => formed.Invoke(scope, BindingFlags.DoNotWrapExceptions, null, null, null)).Message, StringComparison.Ordinal);
     }
 
     private static Compilation BoundOver(KimiLibrary library, string source)

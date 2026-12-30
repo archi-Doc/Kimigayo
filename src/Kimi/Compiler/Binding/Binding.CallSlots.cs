@@ -751,10 +751,12 @@ public sealed partial class Binding
         }
 
         // SPEC 3.1.1: the wrapping Scalar Wrapping<u8> is the instance of the pattern Wrapping<T>, so T is inferred from
-        // the Scalar's integer argument; the substituted parameter then normalizes to the same Scalar.
-        if (actual.IsWrappingInteger && pattern is { Kind: BoundTypeKind.Constructed, Components.Count: 1 } && pattern.Symbol?.LibraryDeclaration == KimiDeclarationId.Wrapping)
+        // the Scalar's integer argument; the substituted parameter then normalizes to the same Scalar. The pattern is a read Type, so the
+        // Scalar is what the argument's reference layers end in (SlotEvidence; SPEC 10.2.2 item 1).
+        if (pattern is { Kind: BoundTypeKind.Constructed, Components.Count: 1 } && pattern.Symbol?.LibraryDeclaration == KimiDeclarationId.Wrapping &&
+            SlotEvidence(actual) is { IsWrappingInteger: true } wrapping)
         {
-            return this.Infer(pattern.Components[0], actual.Underlying, binder, frame, inferOrigins, lengths, structural, evidence, relateLater, polarity);
+            return this.Infer(pattern.Components[0], wrapping.Underlying, binder, frame, inferOrigins, lengths, structural, evidence, relateLater, polarity);
         }
 
         if (pattern.Kind == BoundTypeKind.Parameter && FrameSlot(binder.SlotOwner, pattern.Symbol!) is var slot && slot >= 0)
