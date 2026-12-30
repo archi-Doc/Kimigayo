@@ -23,7 +23,7 @@ public sealed partial class Binding
     {
         node = KotoHelper.UnwrapParentheses(node);
         node = node is LabeledKoto label ? label.Target : node;
-        return node is IfKoto or MatchKoto or LoopKoto or DoKoto ? node : null;
+        return node is IfKoto or MatchKoto or LoopKoto or BlockExpressionKoto ? node : null;
     }
 
     // SPEC 14.9.1: the outermost form that delivers a result source to its target, through parentheses and a single-item body: the
@@ -49,7 +49,7 @@ public sealed partial class Binding
         {
             JumpKoto jump when jump is not ContinueKoto && ReferenceEquals(jump.Expression, node) => TransferTarget(jump),
             IfKoto or MatchKoto when KotoHelper.IsSelectionBody(node.Parent, node) => node.Parent,
-            DoKoto scoped when ReferenceEquals(scoped.Body, node) => scoped,
+            BlockExpressionKoto scoped when ReferenceEquals(scoped.Body, node) => scoped,
             FunctionKoto function when ReferenceEquals(function.ExpressionBody, node) => function,
             _ => null,
         };
@@ -140,7 +140,7 @@ public sealed partial class Binding
                 }
 
                 break;
-            case DoKoto scoped:
+            case BlockExpressionKoto scoped:
                 this.BodyEvidence(scoped.Body, scope, array, ref survey);
                 break;
         }
@@ -181,7 +181,7 @@ public sealed partial class Binding
             expression = label.Target;
         }
 
-        if (expression is IfKoto or MatchKoto or LoopKoto or DoKoto)
+        if (expression is IfKoto or MatchKoto or LoopKoto or BlockExpressionKoto)
         {
             this.FindResultEvidence(expression, scope, array, ref survey);
             return;

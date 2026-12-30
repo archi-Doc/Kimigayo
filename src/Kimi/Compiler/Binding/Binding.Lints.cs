@@ -568,18 +568,18 @@ public sealed partial class Binding
         return true;
     }
 
-    // SPEC 17.5.2: a do or a selection whose Unit result Binding inferred, rather than a declaration, a construct rule or an expected
+    // SPEC 17.5.2: a do, an Unsafe Block or a selection whose Unit result Binding inferred, rather than a declaration, a construct rule or an expected
     // Type fixing it, records a non-Unit tail it discards, with the root of the descent.
     private void LintTail(Koto node, StructuralCompletion structural)
     {
-        if (node is DoKoto or IfKoto or MatchKoto && this.InfersUnit(node))
+        if (node is BlockExpressionKoto or IfKoto or MatchKoto && this.InfersUnit(node))
         {
-            var root = node is DoKoto scoped ? scoped.Body : node;
+            var root = node is BlockExpressionKoto scoped ? scoped.Body : node;
             this.LintUnitTail(root, root, structural);
         }
     }
 
-    // Descends from the root through grouping, labels and the bodies of if, match and do that complete normally.
+    // Descends from the root through grouping, labels and the bodies of if, match, do and unsafe that complete normally.
     private void LintUnitTail(Koto body, Koto root, StructuralCompletion structural)
     {
         if (!structural.CanComplete(body))
@@ -599,7 +599,7 @@ public sealed partial class Binding
             case LabeledKoto label:
                 this.LintUnitTail(label.Target, root, structural);
                 break;
-            case DoKoto scoped:
+            case BlockExpressionKoto scoped:
                 this.LintUnitTail(scoped.Body, root, structural);
                 break;
             case IfKoto conditional:
@@ -705,14 +705,16 @@ public sealed partial class Binding
             }
         }
 
-        // SPEC 14.3: a block whose permission no operation of its Body used, nor may have used, records row 8; an unknown need also
-        // counts for the enclosing block.
+        // SPEC 14.3: a block whose permission no operation of its Body used, nor may have used, nor a write of its value (SPEC 5.7), records
+        // row 8; an unknown need also counts for the enclosing block.
         private void VisitUnsafe(UnsafeBlockKoto block)
         {
             var (used, uncertain) = (this.unsafeUsed, this.unsafeUncertain);
             (this.unsafeUsed, this.unsafeUncertain) = (false, false);
+            binding.LintNode(block);
             this.Visit(block.Body);
-            if (!this.unsafeUsed && !this.unsafeUncertain)
+            binding.LintTail(block, this.completion);
+            if (!this.unsafeUsed && !this.unsafeUncertain && !binding.FillsPointer(block))
             {
                 binding.lints.Add((block, LintRow.UnnecessaryUnsafeBlock, null));
             }

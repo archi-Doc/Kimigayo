@@ -145,6 +145,9 @@ internal sealed partial class TyCtxt
     // (Binding.StandsUnread).
     internal bool StandsUnread(BoundOrigin origin, BorrowPattern borrows) => binding.StandsUnread(origin, borrows);
 
+    // SPEC 23.1.2: whether an atom names a region of a call that failed (Binding.RestsOnCall).
+    internal bool RestsOnCall(BoundOrigin origin) => binding.RestsOnCall(origin);
+
     // SPEC 14.9.2: whether an atom is a place's region whose end valued it by a lower bound (Binding.AsksPlace).
     internal bool AsksPlace(BoundOrigin origin) => binding.AsksPlace(origin);
 

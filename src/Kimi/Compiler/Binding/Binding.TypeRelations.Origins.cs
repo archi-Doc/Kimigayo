@@ -294,7 +294,7 @@ public sealed partial class Binding
     }
 
     // SPEC 10.8, 15.3.6: the bindings of columnWork's first row from `start` on, where one evidence bound gave them all and the regions that opened their call's
-    // slots alone set them apart (OpenSlotOrigin), are one binding, as before the opening: their meet, of lower bounds the evidence bound, which outlives each.
+    // slots alone set them apart (SkeletonOrigin), are one binding, as before the opening: their meet, of lower bounds the evidence bound, which outlives each.
     private void JoinOpened(int start)
     {
         var (column, joined, row) = (this.columnWork, this.columnWork[start].Origin, start + 1);
@@ -316,10 +316,10 @@ public sealed partial class Binding
         }
     }
 
-    // The evidence's bound E of an opened slot Origin `(E and region)` (OpenSlotOrigin), any other Origin as it is.
+    // The evidence's bound E of an opened slot Origin `(E and region)` (SkeletonOrigin), any other Origin as it is.
     private BoundOrigin EvidenceBound(BoundOrigin origin)
     {
-        var image = default(EvidenceImage);
+        var image = new EvidenceImage(this);
         return this.MeetImage(origin, ref image, out _);
     }
 
@@ -347,9 +347,9 @@ public sealed partial class Binding
         return (best, one);
     }
 
-    private readonly struct EvidenceImage : IOriginImage
+    private readonly struct EvidenceImage(Binding binding) : IOriginImage
     {
-        public BoundOrigin Of(BoundOrigin atom) => IsCallRegion(atom) && atom.Slot is <= SlotRegionKey and > CallResultKey ? BoundOrigin.Static : atom;
+        public BoundOrigin Of(BoundOrigin atom) => binding.StandsFor(atom) is { Occurrence: null } ? BoundOrigin.Static : atom;
     }
 
     // SPEC 15.3.6 (PLAN G379 (b)): the solution of a function reference's slots over the parts of S (PlaceReferenceSlots). `Body`: whose regions are variables, the

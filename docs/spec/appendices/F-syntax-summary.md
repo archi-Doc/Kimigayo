@@ -119,7 +119,7 @@ A reserved word is never a Name. A contextual keyword is a keyword only in the c
 | --- | --- |
 | Primitive Types | `isize` `usize` `i8` `i16` `i32` `i64` `i128` `u8` `u16` `u32` `u64` `u128` `f32` `f64` `bool` `char` `string` |
 | Bindings and functions | `let` `var` `func` `as` |
-| Control, tests and literals | `if` `else` `case` `for` `while` `loop` `do` `match` `return` `exit` `continue` `yield` `try` `require` `defer` `is` `not` `and` `or` `true` `false` `null` |
+| Control, tests and literals | `if` `else` `case` `for` `while` `loop` `do` `unsafe` `match` `return` `exit` `continue` `yield` `try` `require` `defer` `is` `not` `and` `or` `true` `false` `null` |
 | Access | `public` `internal` `private` `protected` |
 | Dedicated forms | `Self` `init` `drop` `base` |
 | Compile-time selection | `switch` (only after `#`; there is no runtime switch) |
@@ -131,7 +131,7 @@ This table is exhaustive.
 | Words | Keyword context |
 | --- | --- |
 | `alias` `rootgroup` `group` `struct` `enum` `contract` `computed` `property` | As a declaration introducer. `extension` in the same position is recognized and rejected as unavailable. |
-| `unsafe` `virtual` `override` `abstract` `open` | As declaration modifiers ([§F.3.3](#f33-declaration-modifiers)). `unsafe` also at the start of an executable item when followed by `=>` or the end of the line (UnsafeStatement). |
+| `virtual` `override` `abstract` `open` | As declaration modifiers ([§F.3.3](#f33-declaration-modifiers)). |
 | `label` | At the start of a Primary when followed on the same physical line by a Name and `:` ([§14.4](../14-control-flow.md#144-labels)). |
 | `in` | After the ForBinding of a `for` header. |
 | `to` | Immediately after `exit`, `continue` or `yield`. |
@@ -165,7 +165,7 @@ let effect = 1              // An ordinary Name: no bound word follows
 
 ### F.3.3. Declaration modifiers
 
-A declaration header writes, in this order: Attributes, an access specification, at most one modifier, and the introducer. The modifier is `unsafe`, `virtual` or `override` before `func`, or `open` before `struct`; `abstract` is recognized in the same position and rejected as unavailable. A word among `unsafe`, `virtual`, `override`, `abstract` and `open` is a modifier when only access words and such words follow it on the same line before a declaration introducer. Any other order, a duplicate, two modifiers, or a modifier on a declaration that does not admit it is an error. Elsewhere these words are ordinary Names, as in `func virtual()`, `let override: i32` and `file.open(path)`. Which functions may be `virtual` or `override` is defined in [§6.4](../06-declarations-and-containers.md#64-virtual-members-and-overrides); compound access words follow the `Access` production ([§F.6.1](#f61-source-units-containers-and-attributes)).
+A declaration header writes, in this order: Attributes, an access specification, at most one modifier, and the introducer. The modifier is `unsafe`, `virtual` or `override` before `func`, or `open` before `struct`; `abstract` is recognized in the same position and rejected as unavailable. A word among `virtual`, `override`, `abstract` and `open` is a modifier when only access words, `unsafe` and such words follow it on the same line before a declaration introducer. Any other order, a duplicate, two modifiers, or a modifier on a declaration that does not admit it is an error. Elsewhere these words are ordinary Names, as in `func virtual()`, `let override: i32` and `file.open(path)`. Which functions may be `virtual` or `override` is defined in [§6.4](../06-declarations-and-containers.md#64-virtual-members-and-overrides); compound access words follow the `Access` production ([§F.6.1](#f61-source-units-containers-and-attributes)).
 
 ```kimi
 public open struct Shape
@@ -235,11 +235,11 @@ alias Output =          // Error: the line end does not continue the alias
 
 ### F.4.4. Header expressions and delimiter regions
 
-A **header expression** is an expression that a construct header ends with its Body or arm list: the condition of `if`, `else if`, `while` and `require`, the subject of `match`, the `in` expression of `for`, and a match-arm guard. A body-bearing expression (`if`, `match`, `for`, `while`, `loop`, `do`, a labeled construct or an anonymous function) may appear in a header expression only inside a delimiter opened within it: grouping parentheses, an argument list, or a Tuple, Array or Dictionary element. Parameter defaults are not header expressions. A header expression that continues across lines does so only inside such delimiters; grouping the whole construct does not continue its header.
+A **header expression** is an expression that a construct header ends with its Body or arm list: the condition of `if`, `else if`, `while` and `require`, the subject of `match`, the `in` expression of `for`, and a match-arm guard. A body-bearing expression (`if`, `match`, `for`, `while`, `loop`, `do`, `unsafe`, a labeled construct or an anonymous function) may appear in a header expression only inside a delimiter opened within it: grouping parentheses, an argument list, or a Tuple, Array or Dictionary element. Parameter defaults are not header expressions. A header expression that continues across lines does so only inside such delimiters; grouping the whole construct does not continue its header.
 
 A **delimiter region** starts at each grouped expression, each argument or element in parentheses or brackets (ending at its closer or separator), each item of an indented body and each match arm. Labels, transfer operands and successive `=>` tokens start no region.
 
-- Inside a single-item body, every construct with a Body in the same region (a body-bearing expression, `unsafe`, `defer` or the `else` of `require`) also uses a single-item body. A match arm list is not an executable body and each arm starts a region, so such a match may still have indented arm bodies.
+- Inside a single-item body, every construct with a Body in the same region (a body-bearing expression, `defer` or the `else` of `require`) also uses a single-item body. A match arm list is not an executable body and each arm starts a region, so such a match may still have indented arm bodies.
 - An `if` inside a single-item `if`, `else if` or `else` body, in the same region, is grouped entirely, with or without its own `else`.
 - A statement cannot be grouped as an expression. Missing required grouping and an unmatched `else` are syntax errors.
 
@@ -615,7 +615,7 @@ Argument         := (Name ":")? Expression
 Primary          := "::"? Name | ("Self" OriginBraces? | PrimitiveType) "." Name | Literal
                   | "(" Expression ")" | TupleExpression | ArrayExpression
                   | DictionaryExpression | FunctionExpression
-                  | LabelPrefix? LabelableConstruct | Transfer
+                  | LabelPrefix? LabelableConstruct | UnsafeExpression | Transfer
                   | BaseInvocation | ConstructionExpression
                   | InferredCaseExpression | CompositionRootExpression
 BaseInvocation   := "base" "." Name AdjacentTypeArguments?
@@ -742,9 +742,7 @@ SingleItem       := Expression | Statement
 ExecutableBody   := Body<ExecutableItem>
 ExecutableItem   := Expression | LocalBinding | AttributedFunctionDefinition | Statement
                   | Directive<ExecutableItem>
-Statement        := UnsafeStatement | DeferStatement | RequireStatement | DiscardStatement
-                  | TestVerification
-UnsafeStatement  := "unsafe" ExecutableBody
+Statement        := DeferStatement | RequireStatement | DiscardStatement | TestVerification
 DeferStatement   := "defer" ExecutableBody
 RequireStatement := "require" Expression RequireJoin "else" ExecutableBody
 RequireJoin      := NEWLINE?
@@ -780,6 +778,7 @@ ForSlot            := Name | "var" Name | "_"
 WhileExpression    := "while" Expression ExecutableBody
 LoopExpression     := "loop" ExecutableBody
 DoExpression       := "do" ExecutableBody
+UnsafeExpression   := "unsafe" ExecutableBody
 Transfer           := "return" Expression?
                     | "exit" ("to" Name)? Expression?
                     | "continue" ("to" Name)?

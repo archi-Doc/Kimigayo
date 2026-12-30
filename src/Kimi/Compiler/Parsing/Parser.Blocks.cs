@@ -594,9 +594,9 @@ public static partial class Parser
             return true;
         }
 
-        if (IsBlockStatementStart(ref reader))
+        if (reader.CurrentTokenKind == TokenKind.Defer)
         {
-            item = ParseBlockStatement(ref reader);
+            item = ParseDefer(ref reader);
             return true;
         }
 
@@ -638,25 +638,11 @@ public static partial class Parser
         }
     }
 
-    // unsafe is contextual: it introduces a statement only before a Body (or an obsolete body colon/missing body
-    // at statement start). A following operator, call, index, or member access keeps it an ordinary Name (SPEC F.3).
-    private static bool IsBlockStatementStart(ref TokenReader reader, bool expressionPosition = false)
-        => reader.CurrentTokenKind == TokenKind.Defer ||
-            (reader.IsCurrentIdentifier(Constants.UnsafeKeyword) &&
-                (reader.PeekKind(1) is TokenKind.EqualsGreaterThan or TokenKind.StartBlock ||
-                    (!expressionPosition && reader.PeekKind(1) == TokenKind.Colon) ||
-                    (reader.PeekKind(1) == TokenKind.Separator && reader.PeekKind(2) == TokenKind.StartBlock) ||
-                    (!expressionPosition && reader.PeekKind(1) is TokenKind.Separator or TokenKind.EndBlock or TokenKind.Invalid)));
-
-    private static BlockStatementKoto ParseBlockStatement(ref TokenReader reader)
+    private static DeferredBlockKoto ParseDefer(ref TokenReader reader)
     {
-        var isUnsafe = reader.IsCurrentIdentifier(Constants.UnsafeKeyword);
         var header = reader.Read();
         var body = ParseRequiredBody(ref reader);
-        var span = SourceSpan.FromBounds(header.Span.Start, Math.Max(header.Span.End, body.Span.End));
-        return isUnsafe
-            ? new UnsafeBlockKoto(ref reader, span, body, body.IsExpressionBody)
-            : new DeferredBlockKoto(ref reader, span, body, body.IsExpressionBody);
+        return new DeferredBlockKoto(ref reader, SourceSpan.FromBounds(header.Span.Start, Math.Max(header.Span.End, body.Span.End)), body);
     }
 
     // The required indented body after a construct's header, parsed as its owning function's block when it has one (a function expression's).
@@ -752,7 +738,7 @@ public static partial class Parser
                 return supplied;
             }
 
-            return IsBlockStatementStart(ref reader) ? ParseBlockStatement(ref reader) : ParseRequiredExpression(ref reader);
+            return reader.CurrentTokenKind == TokenKind.Defer ? ParseDefer(ref reader) : ParseRequiredExpression(ref reader);
         }
         finally
         {

@@ -330,6 +330,25 @@ public class InferenceSlotScalingTest
         }
     }
 
+    // SPEC 10.8, 15.3.6 (PLAN G4065): a Tuple doubled n times (2^n places, n distinct parts) at a slot that another argument waits for: each place has a variable of its own up to a
+    // bound, past which equal parts share theirs, so neither the variables nor the walks over them grow with n.
+    [Fact]
+    public void AWaitingSlotsEqualPartsShareTheirVariablesPastABound()
+    {
+        var (w12, v12) = Work(12);
+        var (w14, v14) = Work(14);
+        var (w16, v16) = Work(16);
+        Assert.True(v12 >= v14 && v14 >= v16 && v16 > 1, $"{v12} {v14} {v16}");
+        Assert.Equal((w12, w12, true), (w14, w16, w12 > 0));
+
+        static (int Walks, int Variables) Work(int depth)
+        {
+            var c = CompilationTestHelper.BindSuccess("func dup<T>(x: T) -> (T, T) => $abort(\"no\")\nfunc first<T>(value: T, other: Option<T>) -> T => value@move\n" +
+                $"func u(p: ref/i32) -> i32\n    let d = {string.Concat(Enumerable.Repeat("dup(", depth))}p{new string(')', depth)}\n    let r = first(d, .None)\n    return 0\n");
+            return (c.Binding.SlotWalkWork, c.Binding.SlotVariableWork);
+        }
+    }
+
     // SPEC 4.3.1 Places, 10.8 (PLAN G1421): two parts of a place in an argument, each a Tuple doubled n times (2^n leaves, n distinct parts), whose Origins
     // differ at a covariant, a contravariant and an invariant position: a call's place has one position per distinct pair of parts, so its variables,
     // which it takes at a contravariant position alone, do not grow with n, and the walks over them grow linearly. The argument's fit over the
