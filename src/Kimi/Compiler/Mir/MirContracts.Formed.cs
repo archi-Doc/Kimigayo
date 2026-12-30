@@ -321,6 +321,12 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
             }
         }
 
+        // SPEC 15.6: into an argument a call passes no Loan at an Origin that stands in it only behind a shared layer, as a body that the call is judged in reads it (MirBorrows.AddEnd).
+        for (var i = 0; i < places.Count; i++)
+        {
+            places[i] = places[i] with { Taken = places[i].Taken && contract.Leaves(places[i].Own) };
+        }
+
         var callable = call.Callee.Kind == MirCalleeKind.Value ? cases.TypeOf(call.Operand) : null;
         var behind = types.BehindContract(call.Callee.Symbol, call.Callee.Subst, callable, cases.View);
         graph.Add(contract, behind, places, graph.Refuses ? graph.Leave(contract, behind, places) : [], callable);
@@ -453,7 +459,8 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
         }
 
         // A call: the places where its contract meets the Types of this body, and each Origin of this body or of one around it that one of the contract is or
-        // stands for (TyCtxt.OriginBehind), which no operand and no result has to name (a callable's signature, a nested function's, a Type argument).
+        // stands for (TyCtxt.OriginBehind), which no operand and no result has to name (a callable's signature, a nested function's, a Type argument). What comes to
+        // a named Origin the body that owns it decides, wherever the contract has it; a hidden part takes only where the call may leave a Loan in a value of it.
         internal void Add(ContractFlow contract, in (BoundType? Closure, Subst? Subst) behind, List<HandedPlace> places, (short From, short To)[] failed, BoundType? callable = null)
         {
             for (var i = 0; i < contract.Origins.Length; i++)
@@ -462,7 +469,7 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
                 var there = own.Operands.Count == 0 && types.OriginBehind(own, behind) is { } given ? given : own;
                 if (this.Stays(there, ReferenceEquals(own, there) ? contract.Callee : null) && this.Node(there) is >= 0 and var node)
                 {
-                    places.Add(new(node, (short)i, Given: true, Taken: true));
+                    places.Add(new(node, (short)i, Given: true, Taken: own.OwnedType is null || contract.Leaves(i)));
                 }
             }
 

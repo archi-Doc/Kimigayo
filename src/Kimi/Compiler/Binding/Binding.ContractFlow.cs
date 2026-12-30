@@ -1842,6 +1842,25 @@ internal sealed class ContractFlow
     /// <returns>Whether it may.</returns>
     internal bool Exit(int input, int position) => this.exits[this.starts[this.Run(input)] + position];
 
+    /// <summary>Gets whether a call may leave a Loan at a node: at one of its positions (<see cref="Exit"/>), or, where the Types of the contract do not show it, by its name.</summary>
+    /// <param name="node">The node.</param>
+    /// <returns>Whether it may.</returns>
+    internal bool Leaves(int node)
+    {
+        var stands = false;
+        for (var i = 0; i < this.nodes.Length; i++)
+        {
+            if (this.nodes[i] == node && this.exits[i])
+            {
+                return true;
+            }
+
+            stands |= this.nodes[i] == node;
+        }
+
+        return !stands;
+    }
+
     /// <summary>Gets whether the declarations prove that one node outlives another; each does itself. A Loan at the first may then stand at the second, which
     /// is not all that <see cref="Rows"/> say.</summary>
     /// <param name="from">The node that outlives.</param>

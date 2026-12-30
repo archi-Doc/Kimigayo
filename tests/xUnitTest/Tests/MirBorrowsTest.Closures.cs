@@ -1347,6 +1347,24 @@ public sealed partial class MirBorrowsTest
         });
     }
 
+    // SPEC 15.6, 15.6.5 (DECISIONS R7-M815): a call in a nested body passes no Loan into an argument at an Origin that stands there only behind a shared layer, as a call of the body around it: a helper that has the label by
+    // `ref/Y` may read it beside the title, whatever its clause relates, and the titles may change afterwards. Given the label by `uniq/Y` it keeps the title there.
+    [Theory]
+    [InlineData("func tells<Y, V>(slot: @P, value: V) -> bool|    Y is Slot<V>|    @D|    return true|", "var count = 0|    var go = func [text, count@uniq] (slot: uniq/X)|        if tells<X, ref{a}/string>(@A, text) => count@follow += 1|    each(slots, go@uniq)")]
+    [InlineData("func report<Y, V>(slot: @P, value: V)|    Y is Slot<V>|    @D|", "var go = func [text] (slot: uniq/X) => report<X, ref{a}/string>(@A, text)|    each(slots, go@uniq)")]
+    [InlineData("func report<Y, V>(slot: @P, value: V)|    Y is Slot<V>|    @D|", "let go = func [text] (slot: uniq/X) => report<X, ref{a}/string>(@A, text)|    every(slots, go@ref)")]
+    [InlineData("", "func report<Y, V>(slot: @P, value: V)|        Y is Slot<V>|        @D|    var go = func [text] (slot: uniq/X) => report<X, ref{a}/string>(@A, text)|    each(slots, go@uniq)")]
+    public void AHelperThatHasALabelBehindASharedLayerKeepsNothingThere(string helper, string use)
+    {
+        string Of(string title, string parameter, string argument, string body)
+            => Records(Labels(helper, $"{title}|    {use}", "    names@follow = [\"second\"]|").Replace("@P", parameter, StringComparison.Ordinal).Replace("@A", argument, StringComparison.Ordinal).Replace("@D", body, StringComparison.Ordinal));
+        Assert.All(new[] { "let text = names@follow[0]@ref", "var text = names@follow[0]@ref|    if names@follow.length > 1 => text = names@follow[1]@ref" }, title =>
+        {
+            Assert.Equal(string.Empty, Of(title, "ref/Y", "slot@follow@ref", "slot.show()"));
+            Assert.Equal("ComparisonLoanConflict_Kd names@follow = [\"second\"]", Of(title, "uniq/Y", "slot", "slot.put(value@move)"));
+        });
+    }
+
     // Such a name is each callable's own: what comes to `a` in the hands of one that prints it comes to no other's that puts a text of `a` into the label, and to no value beside them that has `a` in its Type.
     // An Origin that a use gives in a Type argument is no name of the callable's (`note<ref{a}/string>`).
     [Theory]
