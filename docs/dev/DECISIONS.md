@@ -16475,6 +16475,7 @@ R8-M* and R9-M* by the stage of the recording unit.
     (BU-102's form: the check ends as `CheckFaulted_Kd`), since no program reaches it and the solve keeps no state to record it. In an
     incomplete compilation either is Derived with no record (BU-102; R5-M183: a Closure in a declaration Binding rejected has no body;
     the collector's `Report` reads the same fact, R5-M151).
+  - Amended by Q-1795 (W-737): `Broken` records in every compilation, and the report drops the record over an incomplete Binding (R5-M151 as amended). The solve's `Unsited` reads `TyCtxt.BindingComplete` still, since it throws.
   - **A4 (`MirEffects`).** Where Local meets a broken contract at a call (E1: a callee with no MIR body, no published row and no
     Bodyless category; E2: a comparison leaf with no answer, `ComparisonKind.None`), `Broken` records `InternalInvariant_Kd` under
     `Ownership.Internal` at the call in its view through `MirReport` (R4-M148's path, as A5's `Internal`), and the call's class is the
@@ -19046,6 +19047,7 @@ Closure row of `MirCases.Branch`).
     naming the earlier slots); otherwise a dependent of Binding's records (`Derived`, no record). `Defaults`' `Unsupported` call and
     its located `Unsupported_Kd` go, so G396 (3)'s B3 closes. The builder reads the premise as A4 does (R7-M57): no new member, table,
     mode or second switch over `Formation`.
+  - Amended by Q-1795 (W-737): the copy reads no premise. Its `Incomplete` is `Invariant` in every compilation, and the report drops the record over an incomplete Binding (R5-M151 as amended).
   - **The dominance (the bare length read's premise).** An interpolation term's `Values` is the Tuple of the values its body writes,
     exactly as high as the `ref/V` each write takes (SPEC 22.10.3, BU-71), and that `ref/V` is formed first: a template local
     (`Instantiates` reads locals before constants), a region local carrying the term, or the call's argument in the run; for code
