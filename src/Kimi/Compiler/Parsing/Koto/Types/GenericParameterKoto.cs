@@ -24,6 +24,9 @@ public sealed class GenericParameterKoto : TypeKoto
     /// <inheritdoc/>
     public override string? SemanticsParameter { get; }
 
+    /// <inheritdoc/>
+    public override SemanticsKind SemanticsKind => this.SemanticsParameter is null ? SemanticsKind.Owner : SemanticsKind.Parameter;
+
     /// <summary>Gets the Constraint Clauses of the slot's declaration, those written on its slots first (SPEC 8.2.1).</summary>
     internal IReadOnlyList<Koto> DeclarationConstraints => this.Parent switch
     {
@@ -31,9 +34,6 @@ public sealed class GenericParameterKoto : TypeKoto
         DeclarationContainerKoto container => container.ConstraintNodes,
         _ => [],
     };
-
-    /// <inheritdoc/>
-    public override SemanticsKind SemanticsKind => this.SemanticsParameter is null ? SemanticsKind.Owner : SemanticsKind.Parameter;
 
     /// <inheritdoc/>
     public override void WriteTo(ref IndentedStringBuilder builder)
