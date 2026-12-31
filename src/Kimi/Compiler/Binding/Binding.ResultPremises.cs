@@ -833,6 +833,15 @@ public sealed partial class Binding
         }
 
         this.LeaveFormations(type, value);
+        foreach (var origin in type.FormsClause ? this.SummaryOf(type).Nodes : [])
+        {
+            if (SlotRegion(origin) && VarRegion(origin) && ReferenceEquals(origin.Binder, owner))
+            {
+                this.AddObligation(new(BindingObligationKind.TypeFormation, value, BindingDeadline.BodyOrigins, type)); // A later use may bound its regions: its clauses are judged once every body is bound (JudgeInferredTypes).
+                break;
+            }
+        }
+
         if (type.FormsRelation)
         {
             var body = BodyOwner(value);
