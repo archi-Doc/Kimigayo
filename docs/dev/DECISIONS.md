@@ -44643,3 +44643,33 @@ Entries of the Compiler Server Protocol's stages ([part one](<../proposals/2026-
     of one library in one answer. *A replaced character in the identity of a text:* G4106. *The mark taken off where the document is
     opened:* the client's places would no longer be those of the text that the window edits. *One mark, whoever holds it, the file or the
     text:* a file with two marks, which `kimi check` refuses, would look right in every editor that takes one away.
+- **CS-M6 `kimi check --Format json` writes `kimi.check/3`: every selected unit, the selection's failure at the root, and the files read** (2026-12-31;
+  Q-1886, W-768; stage 2 of the Compiler Server Protocol, landing 2; Q158; closes G1259's part of PLAN S1015; Major) SPEC 23.2.3, 23.3, IMPL 20.3.
+  - **What a user sees.** Several projects are several units, all checked, where the command was one Blocked record "JSON output checks one project". The records of a
+    unit are those of `/2` and of the text form, which does not change. A failed selection stands at the root without a unit; before, it was
+    a unit whose project was "". A solution without a project says so. An internal failure of the selection is a Faulted document; before, nothing was written and the fault stood on standard error.
+    Each unit lists the files that its check read, an accepted unit too. A program that reads `/2` finds the unit's members under `units` and its `project` with `/`.
+  - **Owners.** `CheckUnitResult.Create` is the one published form of a unit's result, for `try` (landing 4) too: it joins the check's output, the unit's name and what its
+    reader recorded (`UnitInputs.Recorded`, the form that a `Session` keeps). `CheckDocument` is the command: `Create` aggregates outcome and acceptance, `Failed` is a selection without units. `CheckJsonOutput`
+    selects, checks one unit after another and publishes. Order, folding and `/` spelling of the paths stay `Solution`'s (`Retain`, `Spelling`; R9-M21), and
+    `unit.project` is that spelling. The paths of `sources` and `inputs` are the host's, as records and reads use them.
+  - **One execution, one `ObservedInputs`; each unit a `UnitInputs` of its own** (CS-M5), so units see one state of a shared library and each lists its own reads.
+  - **`inputs`** (optional in the schema, always written) is every recorded file that has a content, once, with `SourceContent.Digest`, in Unicode scalar order of the
+    paths as written. A listing, an absent file and a failed read have no content, so no clause names them. A unit's paths, in `sources` and in `inputs`, are spelled
+    as the unit asks for them, whatever another one of the command wrote: a listing is observed once for two spellings of its folder, and each reader puts the names into the folder
+    as it asks for it (`UnitInputs.GetFiles`). A content without a digest is no file's (a text of an open document that UTF-8 cannot hold); a command has none, and one there is a violated contract. A name that is
+    no well-formed UTF-16 is written with U+FFFD, as JSON's writer does with any text; the unit is Blocked by it (IMPL 20.1).
+  - **The selection's failure** keeps the code of R9-M17, `ProjectLoadFailed_Kd`, one record for each message, without a location: the message names the path. The selection observes no
+    token, so every other exception of it is its fault (R9-M12's rule for a unit's load), in the document and no longer `CommandExecution`'s. An invalid option writes no document, as before.
+  - **Cancellation.** A command is cancelled as a whole: the next unit's check, or `Publish`, meets the token before anything is written. `Publish` takes the whole
+    document, and its rule (the Ctrl+C action held from the last look at the token to the flush) needed no change for several units.
+  - **The schema** has the member `inputs`; it is the only change of SPEC. `CheckJsonOutputTest` validates each document that it makes against the schema file. No package of the test project
+    validates JSON against a schema, so it has a reader of the keywords that the file uses (`JsonSchema`); an unknown keyword fails the file's load.
+  - **Superseded.** R9-M17: "a count other than one gets the same record", and the unit with project "" (its removal condition is met); its rule, every command's one
+    selection, holds. R9-M12, "Open": the document of an internal selection failure is here.
+  - **Gone:** the equality of `CheckDocument`, which one test read (it compares the text now).
+  - **Rejected.** *A location for a selection's record, the solution's path:* the selection's failures are messages (`CommandInputException`), each naming its path, and one of them can
+    concern several. *A code of its own for the empty selection:* every selection failure has one code. *The empty selection refused in `Solution`:* it would change
+    what the text form writes. *Absences, listings and failures in `inputs`:* what a repeated check must look at is the Snapshot's (landing 3); a reader of the list wants the
+    files. *The command's `inputs` at the root:* the units differ, and a reader would not know which file matters to which. *A schema library:* a dependency for a dozen keywords. *Units checked side by side:* no measured need, and
+    `ObservedInputs` is one thread's.
