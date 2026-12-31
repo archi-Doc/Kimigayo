@@ -975,6 +975,7 @@ public sealed partial class Binding
             if (start == end && actuals[i] is { } actual)
             {
                 CollectEvidence(parameters.Components[i], actual);
+                this.CollectStated(parameters.Components[i], actual, ref waited, scope);
             }
             else if (solution.Rows[i].Part.Node is { } root)
             {
@@ -990,6 +991,7 @@ public sealed partial class Binding
                     this.AdaptInput(part, FixedPattern.Of(this, pattern, solution.Fixed, default), this.ArgumentType(part, typed), scope, null, null, out var adapted, out _, out _, deferAcquisition: true))
                 {
                     CollectEvidence(pattern, adapted);
+                    this.CollectStated(pattern, adapted, ref waited, scope);
                 }
                 else if (this.childRows[j] is { Pattern: { } borrowed, Part: var temporary })
                 {
