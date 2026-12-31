@@ -415,7 +415,8 @@ public sealed partial class HoverProjectionTest
     [Fact]
     public void ANamedAliasShowsItsHeaderItsTargetAndItsDocumentation()
     {
-        const string text = "group App\n    /// Where lines go.\n    public alias Output = Kimi.Console\n    func f() -> () => Output.writeLine(\"a\")\nfunc g() -> () => App.Output.writeLine(\"b\")\n";
+        const string text = "group App\n    /// Where lines go.\n    public alias Output = Kimi.Console\n    func f() -> () => Output.writeLine(\"a\")\nfunc g() -> () => App.Output.writeLine(\"b\")\n" +
+            "group Data\n    /// Two numbers.\n    public alias Pair = (i32, i32)\nfunc h(x: Data.Pair) -> i32 => x.0\n";
         var snapshot = Project(text);
         foreach (var use in new[] { "Output =", "Output.writeLine(\"a\")", "Output.writeLine(\"b\")" })
         {
@@ -423,6 +424,9 @@ public sealed partial class HoverProjectionTest
             Assert.Equal(("Alias", "App", "public alias Output = Kimi.Console"), (declaration.Kind, declaration.Owner, declaration.Header));
             Assert.Equal("Where lines go.", Extract(Assert.Single(declaration.Documentation)));
         }
+
+        var type = Assert.Single(At(snapshot, text.IndexOf("Pair)", StringComparison.Ordinal)).Declarations);
+        Assert.Equal(("Alias", "Data", "public alias Pair = (i32, i32)", "Two numbers."), (type.Kind, type.Owner, type.Header, Extract(Assert.Single(type.Documentation))));
     }
 
     private static string Extract(HoverDocumentation documentation)

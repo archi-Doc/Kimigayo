@@ -969,7 +969,7 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
 - **Q59 A Property has no Origin clause of its own** (2026-12-28, the owner in K's dialog, 19:15, O-1316, verbatim 「O-1316　無くして良いです」): neither a computed Property nor a Property that a Contract requires. The relation stands at the Type or in
   the accessor that needs it. Extends Q48 (3), (4) and R7-M761. Built as unit AR1 of [Accessor Result Contracts](../implementing/2026-10-20%20Accessor%20Result%20Contracts%20and%20Implementation%20Plan.md), in step 2 of Q57; until then SPEC 11.6 and 15.3.3 stand.
 - **Q60 After Binding the builder and the validator read published Copy answers alone; the analyses keep one named door to Binding** (2026-12-28, the owner in K's dialog, about 20:50, O-1318, verbatim 「O-1318：進めて下さい」).
-  - **The door** (`Copy`) serves the six analysis files that [Published Copy Verdicts](../implementing/2026-11-03%20Published%20Copy%20Verdicts%20Plan.md), §1, names; ArchitectureRulesTest refuses it anywhere else. No program changes its answer.
+  - **The door** (`Copy`) serves the six analysis files that [Published Copy Verdicts](../archive/Changes/2026-11-03%20Published%20Copy%20Verdicts%20Plan.md), §1, names; ArchitectureRulesTest refuses it anywhere else. No program changes its answer.
   - **Reason.** `MirEffects` asks about Types composed from its callees' effects, which stand nowhere in the caller. To publish them, Binding would compose the effects too, a second owner of that rule, with more rows than today's proofs.
   - Built with that plan's units, in step 1 of Q57; nothing begins before.
 - **Q61 The second part of Q-1694c is built now** (2026-12-28, the owner in K's dialog, 22:01, verbatim 「Q-1694c（計画書 G172、Middle）の後半も始めてください。」). Adds Q-1717 (PLAN G3554 (b) and (d), class 3) to the plan G172 of Q56, though the plan's own items do not ask for it; the order of the rest stays.
@@ -37763,6 +37763,16 @@ edges; the call-region reading (FixedAtCall) stays.
   - **Bound.** Laws that permute n parameters name n! applications: past 2^15 statements read (`SupplyLimit`) the contract is a limit (`OwnershipDepthLimit_Kd`), a resource failure and never a ruling (8.3.3); a match whose statement is read already does not count.
   - **Goes:** `ReachSupplied`, `HandedRows`, `Reach`, `Hand`, `retentionApplied`, `retentionWalk`, `retentionForms`, `retentionContracts`.
   - **Rejected:** to ask at two places more (each new place of a name is one collection more); to compare the Origins that a match has given already (26,720 matches for 596 statements remain); to stop reading in silence at the bound (accepts a Loan that goes on).
+- **R7-M819 A named alias of a Type has its own symbol, and a use forms the alias** (2026-12-31; Front; Q-1788, W-754, `claude/f-alias-b`; Major; the owner's plan Named Alias, Q107 to Q109) SPEC 9.2, 9.5, 9.7.1, 9.7.2, 18.2.1, 18.2.2. Lookup hands on a pair, as landing A built it: a symbol and the alias as the step's import. The symbol is the struct, enum or group that the target's names select; for every other target, a built-in, a Type parameter, a Tuple, `rc/Node`, a Function Type or an associated Type, it is the alias's own (`BindingSymbolKind.Alias`), which has the roles of a Type. A target that fails hands on its alias too: the use forms the alias, finds no Type and rests on the alias's record. So no candidate is "failed", and no reader asks whether an alias has a target.
+  - *One reader:* `BindContainerReference` binds an alias of a group and of a Type: the alias's Type, formed once where it is declared (`AliasType`, by `BindType`), with the bindings of its path (`QualifierEnvironment`), every slot that the path leaves open completed at the use (SPEC 9.7.2), and normalized in the use's scope. A name with all its bindings takes no list: arity zero in `AddTypeCandidates`, no expected Type, no braces, as `Self`.
+  - *An associated Type that is still to be inferred* withholds the alias as it withholds every written Type: it is formed again when it is asked again.
+  - *A base clause* that names an alias asks what SPEC 9.5 asks of a written projection (`ProjectsThroughItsOwnClause`), over what the alias's target writes and over the alias's Type as its path binds it (`AliasImage`), before normal form drops the projection. The rings through several structs are Q-1836's.
+  - *A projection behind `::`* (PLAN G878, G3281): `::S.Item`, `::P.(K).Item` and `::Outer<Node>.E.Part` are bound as the path below the `::`, since that a path is rooted is a fact of its first Name (R7-M818).
+  - *Its conditions* (Constraints of the target's Types) are judged once, where the alias is declared, for every binding that its scope admits; a use judges its path's qualifiers alone and rests on the judgment of the target (`JudgeOccurrence`), whose failed part stands in the alias's row (`FailedTarget`: asked once before the pass's final conformance decision and once from it on), so what reads the use reads a failed Type, as at a written one. Origin relations stay owed at the use.
+  - *The target of a runtime test* is read through its aliases (SPEC 13.6.4): an alias of an associated Type is refused as the written form is.
+  - *Gone:* landing A's `Unsupported_Kd` for a Type, `TypeCandidates.Failed`, the visitor that served `is` alone (`FirstWritten` serves both).
+  - *Rejected:* a symbol per alias that carries a Type, like `SelfOf`: two identities for one declaration, where member lookup compares symbols. The parameter's own symbol for `alias E = T`: its members would be T's requirements and not those of the Type that a use puts there.
+  - *Falls:* nothing (117,355 stored programs, 1a452bd603 beside dev d0010c698: 0 LOST, 11 GAINED; 68 move, each with a named alias or a path behind `::`; the same 68, row for row, as 7247b5d63b beside dev 19e166364, whose 11 were read: valid).
 - **R7-M520 Call-signature matching matches only the parts of S that hold an unbound slot (`Infer`'s Misfit)** (2026-12-21; Q-1415, D-2046; PLAN
   G2824; Front, Binding; Major; design `artifacts/units/g2824/design.md` r2.1, review ACCEPT IF C1-C6; the header route
   `artifacts/units/g2824/an/design.md` r2.1, review `an/review.md` ACCEPT IF C1-C2, met) SPEC 10.8, 10.7, 10.1, 10.5.2, 10.5.4, 8.2.3. Generalizes BU-294 (b) (an identical fixed part holds without binding) to every fixed part under a known
@@ -44182,3 +44192,46 @@ current plan's prefix (R7-M* during R7).
     Constraint, refused (PLAN G988); the hover's node-keyed tables (PLAN G1069); the interim intrinsic `formatInteger128` (RQ16 (a); PLAN G3290);
     generic code's compile time (PLAN G3366). RQ14's proposal, the inherited conformance's exclusive witness (a SPEC revision), was due at this
     exit; the Coordinator postponed it to the phase of repairs on 2026-12-24 (PLAN G3289).
+
+## Compiler server (stage 1 begun 2026-12-31)
+
+Entries of the Compiler Server Protocol's stages ([part one](<../proposals/2026-12-30 Compiler Server Protocol.md>); Q131, Q132).
+
+- **CS-M1 The compiler server's core is a component of its own, `src/Kimi/Csp`, that calls the editors' window for two answers** (2026-12-31;
+  Q-1839, landing 1, W-755; the owner's Q131; Major; no behavior of its own) SPEC 23.4, IMPL 20.3.
+  - **Components.** `Kimi.Csp` holds the check's run (`WorkspaceCheck`), its units and results, the input store, the disk's and the
+    snapshot's reading and an open document's text. `Kimi.Lsp` is the window: it speaks the client's protocol and translates. The core
+    reads no type of the window; `Kimi.Lsp` is read by its command and that command's registration alone
+    (`ArchitectureRulesTest.ANamespaceIsReadOnlyByItsReaders`). The rule goes by namespace, not by type name as
+    `ComponentIsReadOnlyByItsReaders` does, because other components use some of the window's names for something else. The state owner
+    is still `LspSession`; the core's own takes its part over in landing 2.
+  - **`ProjectSearch`, a search's answer.** A row for each project file that the search reached, whether it loads or not, and for each open
+    source that forms an implicit project: its owner; whether it is loaded, unreadable or implicit; whether the search starts from it
+    (`Root`) and whether a selected project or an open document needs it (`Needed`; false for one that does not load); its targets, each with whether the compiler has a row for it; and the target taken
+    when none is selected. A project that the inputs leave undetermined has no row, and its units stay.
+  - **Two functions of the window, given with the start of a run and called on the worker.** `CheckStart.Choose` takes the answer and gives
+    what is watched: per owner the Product targets and the Test target, by the client's settings, which `initialize` fixed. `CheckStart.Place`
+    gives the window's form of a unit's result. An exception in either is the run's failure, as it was in the code that they were cut from.
+  - **What stays the core's.** Which units exist: an unreadable project that has Product or Test units keeps them, whether it is watched or
+    not, because the window is not told of units; a `FailedRoot` unit is for a watched one without them; the Test unit is required by
+    `TestSources` or by the Product results.
+  - **`UnitResult.View`** is that form: an object with one writer (`CheckStart.Place`'s answer), one reader and one cast
+    (`LspSession.Placed`); the core keeps it and never reads it. It takes the place of `Reports` and `Repairs`, which are `PlacedResult`'s,
+    in the window. Placement stays on the worker, so no Hover waits for it, and the worker still places identity and range alone (R5-M180).
+  - **The direction of the call.** The design (part one, 2.2 and 3.7) lets the window call the core: search, open sessions, watch, and
+    choose again when it is told of a change. Here telling and choosing are one call, made at every search, and the core makes it. The
+    decision is where the design puts it: the window's rule decides, on the core's answer alone. Part one, 13.2, leaves this boundary to
+    the stage's plan. Only the editors' window watches (part one, 9.1), so no second window will need the choice.
+  - **Moved names.** `WorkspaceCheck.Place`, `Order`, `Merge` and the repair placement are `DiagnosticPlacement`'s (`Kimi.Lsp`; R5-M180 names
+    the old place). `Compilation.OptionalHoverFailure` is `HoverLimits.OptionalHoverFailure` (`Kimi.Checking`; R9-M12): its rule speaks of
+    `PendingInputException`, a type of that component, and the window reads one compiler type less by it. Of the fourteen catches that read
+    it, none changes. `Tokenizer`, `Kotonoha` and `DocumentationSource` read `HoverLimits` of `Kimi.Checking` for it, where they asked
+    `Compilation`. In the entry on Build's readers `Csp/` joins the folders that read no Build type.
+  - **Gone:** `CheckStart.Settings` and `RelatedInformation`; `DerivationDone.TestSourceOwners`, which nothing read; `UnitResult.Reports` and
+    `Repairs`.
+  - **Rejected.** *The choice made on the state owner's thread, while the run waits for it:* a second wait in the run, and today's rules for
+    refused and pending inputs written anew; its reason, that another window would form units the same way, does not hold. *Placement on the
+    state owner's thread:* the core would lose one opaque member, every Hover would wait for the placement of a result, and an exception
+    there would end the server instead of the run. *A new core beside `LspSession`, switched at the end:* two state owners for a while, and
+    no commit in between that shows unchanged behavior. *Only moving the files:* the core would still read the client's settings and the
+    LSP's diagnostics. *An interface between core and window:* one implementation.
