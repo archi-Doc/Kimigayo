@@ -148,7 +148,6 @@ public sealed partial class Binding
         this.duplicateSteps = 0;
         this.specializationReads = 0;
         this.memberWalks = 0;
-        this.unreadIdentityWork = 0;
         this.termWalks = 0;
         this.relationVisits = 0;
         this.awaitSourceVisits = 0;
