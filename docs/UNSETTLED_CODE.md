@@ -3471,3 +3471,19 @@ public func main()
 - **Why it is not fixed:** no harm, and nobody can say in one line what such a declaration is for.
 - **Beside it:** `g3180-b4-s`, the same with one binder s in both slots, VALID by its author: refused before and after with `UnprovenOriginRelation_Kd` 21:63 (dev 765); not studied.
 - **Way out:** write the Origins in place of x and y.
+
+## UC262 Two callbacks for one Type parameter, whose headers each name another of its two Origins
+
+- **Program:** `artifacts/units/q1859/falls/p/k2-v-call` (`k4-r-call` over a struct with two Origins, `k5-v-call` with `static`)
+
+  ```kimi
+  func both<T>(x: (T) -> i32, y: (T) -> i32) -> Take<T> => Take<T>.init(x@move)
+  func go(a: ref/i32, b: ref/i32) -> i32
+      a outlives b
+      let t = both(func [] (p: ref{a}/ref/i32) -> i32 => 1, func [] (p: ref/ref{b}/i32) -> i32 => 2)
+      return 0
+  ```
+- **Right by SPEC:** VALID by its author (15.3.6, 10.8): `T = ref{a}/ref{a}/i32` fits both. No blind word.
+- **Today:** refused since Q-1472 (W-763), `UnprovenOriginRelation_Kd` at the call, "requires b outlives a".
+- **Cause** (trace `artifacts/units/f-repairs/g4210/run/k2.out`): each header gives one Origin of T its lower bound and omits the other, which is the place's own; T becomes `ref{a}/ref{b}/i32`, and the layer's need, "the inner outlives the outer", is no lower bound of the inner one, only checked. No body takes part, so Q-1897's rule does not reach it.
+- **Why it is not fixed:** no one-line account of what such a pair of functions does was found; no harm. **Way out:** one of the two headers names both Origins.
