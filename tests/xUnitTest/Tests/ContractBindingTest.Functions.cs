@@ -227,19 +227,53 @@ public partial class ContractBindingTest
         Assert.Equal([string.Empty, owed + "again does not state", owed + "show does not state"], DiagnosticCorpus.Check(program).Diagnostics.Select(x => x.Label ?? string.Empty).Order(StringComparer.Ordinal));
     }
 
-    // The form that a Contract itself fixes shows its function to every caller, in a Field too; one that a refining Contract fixes is not that of the Contract which the requirement names.
+    // The form that a Contract itself fixes shows its function to every caller, in a Field, a payload and a base too (PLAN G4179); one that a refining Contract fixes is not that of the Contract which the requirement names.
     [Theory]
     [InlineData("Grp<E>", "contract Grp<E>\n    associate Place{origin o} is Rate<E>{o}", "ref/F.(Grp<E>).Place{u}", "ref/Rate<ref{y}/i32>{u}", "")]
     [InlineData("Grp<E>", "contract Grp<E>\n    associate Place{origin o} is Rate<E>{o}", "ref/Shelf<E, F>{u}", "ref/Shelf<ref{y}/i32, Fam{y}>{u}", "")]
+    [InlineData("Grp<E>", "contract Grp<E>\n    associate Place{origin o} is Rate<E>{o}", "ref/Shelf<E, F>{u}", "ref/Shelf<ref{y}/i32, Fam{y}>{u}", "", "enum Shelf<E, F> {origin o}|    F is Grp<E>|    One(%)")]
+    [InlineData("Grp<E>", "contract Grp<E>\n    associate Place{origin o} is Rate<E>{o}", "ref/Shelf<E, F>{u}", "ref/Shelf<ref{y}/i32, Fam{y}>{u}", "", "open struct Box<T>|    let at: T|struct Shelf<E, F> {origin o}: Box<%>|    F is Grp<E>|    let n: i32")]
     [InlineData("Grp<E>", "contract Grp<E>\n    associate Place{origin o}\ncontract Kid<E>: Grp<E>\n    associate Grp<E>.Place{origin o} is Rate<E>{o}", "ref/F.(Grp<E>).Place{u}", "ref/Rate<ref{y}/i32>{u}", "IncompatibleContractImplementation_Kd: Self is Turn<ref{y}/i32, Fam{y}>")]
-    public void AFormThatTheContractFixesIsNoSecret(string bound, string contracts, string requirement, string member, string records)
+    public void AFormThatTheContractFixesIsNoSecret(string bound, string contracts, string requirement, string member, string records, string shelf = "struct Shelf<E, F> {origin o}|    F is Grp<E>|    public let at: %")
     {
         var kid = contracts.Contains("Kid", StringComparison.Ordinal);
-        var program = $"struct Rate<E> {{origin o}}\n    public let rate: (ref{{o}}/i32) -> E\n{contracts}\nstruct Shelf<E, F> {{origin o}}\n    F is {bound}\n    public let at: F.({bound}).Place{{o}}\n" +
+        var program = $"struct Rate<E> {{origin o}}\n    public let rate: (ref{{o}}/i32) -> E\n{contracts}\n{shelf.Replace("%", "F.(Grp<E>).Place{o}", StringComparison.Ordinal).Replace('|', '\n')}\n" +
             $"struct Fam {{origin x}}\n    Self is {(kid ? "Kid" : "Grp")}<ref{{x}}/i32>\n    let one: ref{{x}}/i32\ncontract Turn<E, F>\n    F is {bound}\n    func turn(self: ref/Self, q: ref{{origin u}}/i32, p: {requirement}) -> E\n" +
             $"struct First {{origin y}}\n    Self is Turn<ref{{y}}/i32, Fam{{y}}>\n    public init() => ()\n    public func turn(self: ref/Self, q: ref{{origin u}}/i32, p: {member}) -> ref{{y}}/i32 => $abort(\"unused\")\npublic func main() => ()\n";
         CompilationTestHelper.AssertRecordsAtLines(requirement + kid, program, records);
     }
+
+    // SPEC 8.6.3 (PLAN G4179): an implementation that gives what the rule in its own case may give passes on a Loan that the requirement does not state, whether the case writes the rule or `F.Place{o}`, which the Contract makes one.
+    [Theory]
+    [InlineData("F.(Grp<E>).Place{o}")]
+    [InlineData("Rate<E>{o}")]
+    public void AnImplementationOwesWhatItsOwnCaseHides(string part)
+        => CompilationTestHelper.AssertRecordsAtLines(
+            part,
+            """
+            struct Rate<E> {origin o}
+                public let rate: (ref{o}/i32) -> E
+            contract Grp<E>
+                associate Place{origin o}
+            contract Kid<E>: Grp<E>
+                associate Grp<E>.Place{origin o} is Rate<E>{o}
+            enum Shelf<E, F> {origin o}
+                F is Kid<E>
+                One($part)
+            contract Desk<E>
+                associate Case{origin o}
+                func ask(self: ref/Self, p: ref/Self.Case{origin u}, q: ref{u}/i32) -> E
+            struct Clerk<T, F>
+                F is Kid<T>
+                Self is Desk<T>
+                associate Desk<T>.Case{origin o} is Shelf<T, F>{o}
+                public init() => ()
+                public func ask(self: ref/Self, p: ref/Shelf<T, F>{origin u}, q: ref{u}/i32) -> T => match p
+                    .One(let x) => x.rate(q)
+            public func main() => ()
+
+            """.Replace("$part", part, StringComparison.Ordinal),
+            "IncompatibleContractImplementation_Kd: Self is Desk<T>");
 
     // A requirement whose own contract is past the limit asks nothing here: each call of it is at that limit.
     [Fact]
