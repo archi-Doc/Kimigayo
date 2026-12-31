@@ -248,7 +248,7 @@ public sealed partial class Binding
         {
             if (IsTestTarget(current))
             {
-                return new(TypePosition.TestTarget, parent); // Wherever the test or cast stands, a local's initializer included.
+                return new(TypePosition.TestTarget, parent); // Wherever the test or cast stands, a local's initializer included; what it omits asks for no InExpression.
             }
 
             if (parent is FixedArrayTypeKoto array && ReferenceEquals(array.Length, current))
