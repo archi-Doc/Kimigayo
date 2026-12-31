@@ -324,4 +324,8 @@ public enum SyntaxForm : ushort
 
     /// <summary>An 'as' clause whose internal Name is the external one (SPEC 7.2.1).</summary>
     NonRenamingClause,
+
+    /// <summary>An 'as' that names a term where none stands: outside the condition of an if, a while or a require, or in one under anything
+    /// but its 'and's (SPEC 14.10.1).</summary>
+    NamedTermPosition,
 }

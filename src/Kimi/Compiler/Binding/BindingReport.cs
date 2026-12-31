@@ -30,6 +30,7 @@ internal enum MismatchForm : byte
     FloatingPointLiteral,
     PositionType, // A Type proven Position or PositionRange.
     FixedArray, // A fixed array a local annotation requires (SPEC 4.3.1).
+    Option, // The operand of a named term without a Type (SPEC 14.10.1).
 }
 
 /// <summary>A problem Binding found: its check key (DIAGNOSTICS 4.1) and code; its facts are in the report.</summary>
