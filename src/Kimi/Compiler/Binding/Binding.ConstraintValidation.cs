@@ -214,11 +214,10 @@ public sealed partial class Binding
         node.ReportIn(store, problem.Requirement, problem.Code, evidence: [$"{name} admits {text}, and a borrow needs an outer-Origin slot"], note: "A pair layer stores an outer Origin in its binder's borrow cases, which this occurrence does not name (SPEC 8.1.2)", condition: problem.Condition);
     }
 
-    // The argument that holds a Callable clause's slot in a selected call (HolderAt), as the trial locates it (CallableOriginFailure); else
+    // The argument that holds the Callable slot `slot` in a selected call (HolderAt), as the trial locates it (CallableOriginFailure); else
     // `use`.
-    private Koto CallableArgument(Koto use, IsKoto clause)
-        => use is InvocationKoto call && this.SelectionOf(call) is { Target.Declaration: FunctionKoto function } plan &&
-            HirTables.Constraint(clause)?.Subject is { Kind: BoundTypeKind.Parameter, Symbol: { } slot } && FrameSlot(function, slot) is >= 0 and var g
+    private Koto CallableArgument(Koto use, BindingSymbol? slot)
+        => use is InvocationKoto call && this.SelectionOf(call) is { Target.Declaration: FunctionKoto function } plan && slot is not null && FrameSlot(function, slot) is >= 0 and var g
             ? this.HolderAt(call, new(function), plan.ArgumentToParameter, g) : use;
 
     // R7-C3 (B1'; SPEC 8.2.3, 23.1.2; F's C2 rulings 250, 252, 255): the declarations' premise failures reach their fixpoint before the
@@ -1294,7 +1293,8 @@ public sealed partial class Binding
             return this.RecordConstraint(use, ConstraintProof.Unknown, proposition is null ? [] : [this.PropositionFact(use, proposition)], state);
         }
 
-        return this.RecordCallableConstraint(use, new(clause, fact.Proposition, this.ContractFact(this.CallableArgument(use, clause), fact.Failure, use)), state);
+        var slot = HirTables.Constraint(clause)?.Subject is { Kind: BoundTypeKind.Parameter, Symbol: { } subject } ? subject : null;
+        return this.RecordCallableConstraint(use, new(clause, fact.Proposition, this.ContractFact(this.CallableArgument(use, slot), fact.Failure, use)), state);
     }
 
     // A proof of a proposition from `site` (QuerySite; PLAN G651 a1), settled where it is no longer combined (EndProof).
