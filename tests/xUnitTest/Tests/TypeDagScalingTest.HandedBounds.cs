@@ -148,8 +148,8 @@ public partial class TypeDagScalingTest
         Assert.Empty(subjects);
     }
 
-    // SPEC 8.3.3 Limits (PLAN G4179): the conformance of `Fam<T>` gives a part that is a node of two larger ones, and a contract's instance gives each position an Origin of its own, so the reader's view gives
-    // that form. It is a Type past the storage limits as one that is written, never read further: twice as many Types stand at each step.
+    // SPEC 8.3.3 Limits (PLAN G4179): the conformance of `Fam<T>` gives a part that is a node of two larger ones, and a contract's instance gives each position an Origin of its own, and the part has
+    // the form that the conformance states (Binding.KeptType). It is a Type past the storage limits as one that is written, never read further, with the record that the same Type has where it is written directly: twice as many Types stand at each step.
     [Fact]
     public Task AStoredPartWhoseFormGrowsIsNotRead()
         => Ends(
@@ -158,7 +158,7 @@ public partial class TypeDagScalingTest
             "struct Fam<T>\n    Self is Grp<T>\n    associate Grp<T>.Place{origin o} is Node<Array<T>, Option<T>, Fam<Array<T>>, Fam<Option<T>>>{o}\n    let one: i32\n" +
             "func look<T, U, F, G>(n: ref/Node<T, U, F, G>, w: uniq/ref{origin a}/i32, q: ref{a}/i32) -> ()\n    F is Grp<T>\n    G is Grp<U>\n    w@follow = q\n" +
             "func pass(n: ref/Node<ref{origin b}/i32, ref{b}/i32, Fam<ref{b}/i32>, Fam<ref{b}/i32>>, w: uniq/ref{origin a}/i32, q: ref{a}/i32) -> ()\n    look(n, w, q)\npublic func main() => ()\n",
-            "Unsupported_Kd look(n, w, q)");
+            "OwnershipDepthLimit_Kd look(n, w, q)");
 
     private static async Task Ends(string source, string records)
     {

@@ -86,13 +86,12 @@ The 59 examples of SPEC that declare inside a signature are respelled in HO-C.
 three cases are followed by:
 
 > 2. It stands in the inputs exactly once, at a place that the input's Name reaches, or would reach if the input had one. The
->    input omits it there, and `{x}` or `{x.source}` stands for it everywhere else; an input without a Name, `_` or one of a
->    Function Type, gets a Name for that.
+>    input omits it there, and `{x}` or `{x.source}` stands for it everywhere else; an input of a Function Type
+>    without a Name gets one for that.
 >
 > An operand of a meet is no such place.
 
-- *The input `_`:* `func f {origin a} (_: ref{a}/i32) -> ref{a}/i32` is an error as the same Function Type is: one rule for
-  both. The settled text gave a Name to an input of a Function Type and only missed this case.
+- *An input without a Name* is one of a Function Type alone: `_` as a parameter is a syntax error everywhere (§2.5).
 - *The meet:* in `func f {origin a, origin b} (x: ref{a and b}/i32) -> ref{a}/i32`, `{x}` is `a and b`, so x's Name does not say
   a. The sentence removes a doubt.
 - Neither refuses a program that is accepted today.
@@ -190,7 +189,7 @@ programs run with that change no valid one was lost. No program of today is touc
 | --- | --- | --- |
 | Header, named callables | function, generic function, `init`, accessor, requirement and its implementation; named by a clause, a default, the body and a nested function | a bare name; empty; a name twice in one header; hiding; on a specialization, an override, a Contract |
 | Specialization, override | the original's `{a}`; the own input's Name for the original's input; an omission for the original's | another input's Name |
-| Superfluous | twice in one input; in two; in the result alone; a pair's layer at any depth; on `Self`; inside a Function Type; a setter's `value`; an operand of a meet; named by the body alone | once at a borrow, at a slot, behind borrows; once elsewhere and unnamed; once, beside another input that says `{p}`; once at an input `_` or at a Function Type's input without a Name; in no input and not in the result |
+| Superfluous | twice in one input; in two; in the result alone; a pair's layer at any depth; on `Self`; inside a Function Type; a setter's `value`; an operand of a meet; named by the body alone | once at a borrow, at a slot, behind borrows; once elsewhere and unnamed; once, beside another input that says `{p}`; once at a Function Type's input without a Name; in no input and not in the result |
 | Function Type | Names on some inputs; a header and Names; in an alias, a Field, an Array, a chain, in `Callable`, behind `is` (`F is {origin a} (..) -> ..`), in an associated Type, in a Function Type; shadowing | a Name twice; Names in a Tuple Type; a header without `->`; a label in a call; a named function inside a Closure that names an Origin of the Closure's header |
 | `{p}`, function and Function Type alike | a borrow, a borrow of a borrow, a slot, a slot behind a borrow, `Slice` | a value, an abstract Type, an `Option`, a Tuple, a pair, a Type of one slot, an unknown slot |
 | Identity | Names, order of the header, a header against an omission make no difference | another tie of inputs or result; `static` for a per-call Origin |
@@ -239,4 +238,3 @@ local or a conformance clause.
 | A specialization and an override follow their original's new text | SPEC 8.13.2: they name what the original declares |
 | No repair is offered where the author has to choose a Name | DIAGNOSTICS rule 11 |
 | An operand of a meet is no place that a Name reaches | `{x}` is the whole meet |
-| An input `_` is judged as an input with a Name, and gets one | the rule is the same for a function and a Function Type |

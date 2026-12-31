@@ -41,6 +41,7 @@ public sealed partial class Binding
         (MismatchForm.FloatingPointLiteral, _) => "floating-point literal",
         (MismatchForm.PositionType, _) => "a Type proven Position or PositionRange",
         (MismatchForm.FixedArray, _) => "a fixed array",
+        (MismatchForm.Option, _) => "an Option",
         _ => throw new ArgumentOutOfRangeException(nameof(form)),
     };
 

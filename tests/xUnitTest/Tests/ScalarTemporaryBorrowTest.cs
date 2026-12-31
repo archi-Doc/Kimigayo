@@ -74,9 +74,36 @@ public class ScalarTemporaryBorrowTest
 
     private const string OwnedPlaces = "struct Box\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc same<T>(value: T) -> T => value@move\nfunc any<T>(x: ref/T) -> i32 => 0\nfunc use(x: ref/Box) -> i32 => 0\nfunc write(x: uniq/Box) -> i32 => 0\nfunc keep(x: ref{origin a}/Box) -> ref{a}/Box => x\nfunc one(x: ref/Box) -> i32 => 0\nfunc one<T>(x: ref/T) -> i32 => 1\nfunc t(c: bool) -> i32\n    var a = Box.init(1)\n    let b = Box.init(2)\n    let u = a@uniq\n    let w = b@ref\n";
 
+    // Each function stands twice: for every Type at `ref/T`, and for Box.
+    private const string Twice = "func pick<T>(x: ref/T, k: i32) -> i32 => 1\nfunc pick(x: ref/Box, k: i64) -> i32 => 2\nfunc width<T, V>(x: ref/T, k: V) -> i64 => 100\nfunc width(x: ref/Box, k: i32) -> i32 => x.v * k\n" +
+        "func area<T>(x: ref/T) -> i32 => 1\nfunc area(x: ref/Box) -> i32 => x.v\nfunc tell<V>(k: V) => ()\nfunc tell(k: i32) => ()\n" +
+        "func visit<T, F>(x: ref/T, f: F) -> i32\n    F is Callable<(i32) -> i32>\n    return f(1)\nfunc visit(x: ref/Box, f: (i32) -> i32) -> i32 => f(x.v)\n" +
+        "func tag<T, V>(x: ref{origin a}/T, k: V) -> ref{a}/T => x\nfunc tag(x: ref/Box, k: i32) -> i32 => x.v + k\nfunc eat(x: Box) => ()\n" +
+        "func size<T>(x: ref/T) -> i64 => 1\nfunc size(x: ref/Box) -> i64 => x.v@i64\nfunc larger<T>(x: T, y: T) -> T\n    T is PrimitiveInteger\n    return if x > y => x else => y\n" +
+        OwnedPlaces + "    let m = w.v@ref\n";
+
+    private const string LentParts = "struct Box\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc eat(x: «own») => ()\nfunc read(x: «ref»/Box) -> i32 => x.v\n" +
+        "func keep<T>(x: «ref»{origin a}/T) -> «ref»{a}/T«gives»x\nfunc first<T>(x: Array<«ref»{origin a}/T>) -> «ref»{a}/T«gives»x[0]\nfunc front<T>(x: («ref»{origin a}/T, «ref»{a}/T)) -> «ref»{a}/T«gives»x.0\n" +
+        "func values<T>(x: Dictionary<string, «ref»{origin a}/T>) -> Dictionary<string, «ref»{a}/T>«gives»x@move\n";
+
+    private const string Lent = LentParts + "func t(c: bool) -> i32\n    var h = «new»\n    let b = «new»\n    let v = b@«ref»\n";
+
     private const string Drops = "struct Res\n    public let name: string\n    public init(name: string) => self.name = name@move\n    drop => Console.writeLine(self.name)\n" +
         "func mk(name: string) -> Res\n    Console.writeLine(\"+\")\n    return Res.init(name@move)\nfunc from(x: ref/Res, name: string) -> Res => Res.init(name@move)\n" +
         "func use(x: ref/Res) -> i32\n    Console.writeLine(\"use\")\n    return 1\nfunc plus(x: i32, y: i32) -> i32\n    Console.writeLine(\"plus\")\n    return x + y\nfunc t(c: bool)\n";
+
+    private const string LentPartsProgram = "contract Sized\n    func size(self: ref/Self) -> i32\nstruct Shape\n    Self is Sized\n    public let n: i32\n    public init(n: i32) => self.n = n\n    public func size(self: ref/Self) -> i32 => self.n\n    drop => Console.writeLine(\"drop \\(self.n)\")\n" +
+        "func one<T>(x: ref/T) -> i32\n    T is Sized\n    return x.size()\nfunc list<T>(x: Array<ref/T>) -> i32\n    T is Sized\n    return x[0].size() * 10 + x[1].size()\nfunc table<T>(x: Dictionary<string, ref/T>) -> i32\n    T is Sized\n    var sum = 0\n    for (_, e) in x@move => sum += e.size()\n    return sum\n" +
+        "func two<T>(x: (ref/T, ref/T)) -> i32\n    T is Sized\n    return x.0.size() * 10 + x.1.size()\nfunc larger(given: ref/Shape) -> i32\n    let plain = Shape.init(5)\n    return one(if given.size() > plain.size() => given else => plain)\n" +
+        "func t(n: i32)\n    let own = Shape.init(n)\n    let other = Shape.init(1)\n    let lent = other@ref\n    Console.writeLine(\"\\(larger(own@ref)) \\(list([own, lent])) \\(table([\"a\": lent, \"b\": own])) \\(two(if n > 5 => (own, lent) else => (lent, own)))\")\nt(8)\nt(2)";
+
+    private const string LentOverloadProgram = "struct Box\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc pick<T, V>(x: ref/T, k: V) => Console.writeLine(\"any\")\nfunc pick(x: ref/Box, k: i32) => Console.writeLine(\"number\")\n" +
+        "struct Log\n    public init() => ()\n    public func put<T, V>(self: ref/Self, x: ref/T, k: V) => Console.writeLine(\"put any\")\n    public func put(self: ref/Self, x: ref/Box, k: i32) => Console.writeLine(\"put number\")\n" +
+        "func list<T, V>(x: Array<ref/T>, k: V) => Console.writeLine(\"list any\")\nfunc list(x: Array<ref/Box>, k: i32) => Console.writeLine(\"list number\")\n" +
+        "func area<T>(x: ref/T) -> i32 => 1\nfunc area(x: ref/Box) -> i64 => x.v@i64 * 100\nfunc larger<T>(x: T, y: T) -> T\n    T is PrimitiveInteger\n    return if x > y => x else => y\n" +
+        "func t(c: bool)\n    let a = Box.init(1)\n    let b = Box.init(2)\n    let w = b@ref\n    let n = 5\n    let m = n@ref\n    let log = Log.init()\n" +
+        "    pick(if c => a else => w, m)\n    pick(a, m)\n    pick(if c => a else => w, n)\n    log.put(if c => a else => w, m)\n    log.put(a, m)\n    log.put(if c => a else => w, n)\n    list([a, w], m)\n    list([a, b], m)\n    list([a, w], n)\n" +
+        "    Console.writeLine(\"\\(larger(area(if c => a else => w), 3)) \\(larger(area(a), 3))\")\nt(true)\nt(false)";
 
     // SPEC 10.2: an owner scalar temporary is materialized once and shared-borrowed for a ref/T argument.
     [Theory]
@@ -120,6 +147,12 @@ public class ScalarTemporaryBorrowTest
     [InlineData("DropHandleJoin", Holds + Drops + "    let h = mk(\"h\")@obj\n    let r = hold(if c => h@move else => mk(\"b\")@obj)\n    Console.writeLine(\"after\")\nt(true)", "+\nhold\nh\nafter\n")]
     [InlineData("DropHandleEdge", Holds + Drops + "    var i = 0\n    while i < 2\n        i = i + 1\n        let r = plus(hold(mk(\"t\")@obj), if i == 1 => continue else => i)\n        Console.writeLine(\"body\")\n    Console.writeLine(\"after\")\nt(true)", "+\nhold\nt\n+\nhold\nplus\nt\nbody\nafter\n")]
     [InlineData("NoDropSources", Holds + Drops + "    var x = mk(\"x\")\n    let y = mk(\"y\")\n    let u = x@uniq\n    let r = plus(use(if c => y else => u), use(if c => u else => y@ref))\n    Console.writeLine(\"after\")\nt(true)", "+\n+\nuse\nuse\nplus\nafter\ny\nx\n")]
+    // SPEC 10.5.1 paragraph 2, 10.2: at an open `ref/T` an owned value beside a borrow of its Type is lent for the call, in a choice, a list, a Dictionary and a Tuple; each value is
+    // dropped once, after the borrow has ended.
+    [InlineData("LentParts", LentPartsProgram, "drop 5\n8 81 9 81\ndrop 1\ndrop 8\ndrop 5\n5 21 3 12\ndrop 1\ndrop 2\n")]
+    // SPEC 10.5.1 paragraph 2, 10.4 step 1 (DECISIONS Q153, Q156): the generic candidate applies as it does where the argument is one part, and a value that it takes as it is makes it the better one in both
+    // calls, of a function, of a method and with a list; of the two `area` the one whose result fits `3` at i32 runs in both.
+    [InlineData("LentOverload", LentOverloadProgram, "any\nany\nnumber\nput any\nput any\nput number\nlist any\nlist any\nlist number\n3 3\nany\nany\nnumber\nput any\nput any\nput number\nlist any\nlist any\nlist number\n3 3\n")]
     // SPEC 10.4 step 1 (PLAN G3619): the call chooses among the overloads as with typed sources: `5` fits `i32` directly, `ref/i64` by a borrow.
     [InlineData("ChosenObject", Pairs + "func t(c: bool) -> ()\n    Console.writeLine(pair(if c => cell(5) else => cell(five()), 5))\nt(true)\nt(false)", "object\nobject\n")]
     public void ExecutesScalarTemporaryBorrows(string name, string source, string output)
@@ -332,8 +365,8 @@ public class ScalarTemporaryBorrowTest
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "    return 0\n()", records);
 
     // SPEC 14.9.2 step 3, 10.4 step 1, 10.5.1 (PLAN G1967): a join argument without an owner value among its sources is no value: each source is
-    // borrowed, read or passed at `ref/U` as it would be there. At a slot that the candidate leaves open the sources meet first, by their own
-    // Types, and these have none in common; an owner value among them makes the join one value, which a borrow value beside it does not fit.
+    // borrowed, read or passed at `ref/U` as it would be there, also at a slot that the candidate leaves open, where the sources meet as the
+    // borrows that they are there; an owner value among them makes the join one value, which a borrow value beside it does not fit.
     [Theory]
     [InlineData("ref-uniq", OwnedPlaces + "    let r = use(if c => w else => u)\n    u.v = 3\n", "")]
     [InlineData("uniq-ref", OwnedPlaces + "    let r = use(if c => u else => w)\n", "")]
@@ -346,7 +379,29 @@ public class ScalarTemporaryBorrowTest
     [InlineData("value-call", OwnedPlaces + "    let g = use\n    let r = g(if c => w else => u)\n", "")]
     [InlineData("overload", OwnedPlaces + "    let r = one(if c => w else => u)\n", "")]
     [InlineData("kept-write", OwnedPlaces + "    let k = keep(if c => w else => u)\n    a.v = 3\n    let r = use(k)\n", "ComparisonLoanConflict_Kd: a.v = 3")]
-    [InlineData("slot", OwnedPlaces + "    let r = any(if c => w else => b)\n", "NoApplicableOverload_Kd: let r = any(if c => w else => b)")]
+    [InlineData("slot", OwnedPlaces + "    let r = any(if c => w else => b)\n", "")]
+    // SPEC 10.5.1 paragraph 2, 10.4 (DECISIONS Q153, Q156): the generic candidate applies as it does where the argument is one part, so each call answers as its twin `-one` does. A literal
+    // that fits both widths, a Closure and a call that fit both functions are ambiguous; the generic candidate takes `m` as it is, so its result Type and its Loan count; a call that waits
+    // lets the literal beside it take i32 first. With the Type of the literal or of the Function value written, `m` read, or the inner call in a `let` (`-typed`), the function for Box is called.
+    [InlineData("slot-overload", Twice + "    let r = pick(if c => a else => w, 5)\n", "AmbiguousBinding_Kd: let r = pick(if c => a else => w, 5)")]
+    [InlineData("slot-overload-one", Twice + "    let r = pick(a, 5)\n", "AmbiguousBinding_Kd: let r = pick(a, 5)")]
+    [InlineData("slot-overload-typed", Twice + "    let r = pick(if c => a else => w, 5@i64)\n", "")]
+    [InlineData("slot-overload-closure", Twice + "    let r = visit(if c => a else => w, func [] (k: i32) -> i32 => k + 1)\n", "AmbiguousBinding_Kd: let r = visit(if c => a else => w, func [] (k: i32) -> i32 => k + 1)")]
+    [InlineData("slot-overload-closure-one", Twice + "    let r = visit(a, func [] (k: i32) -> i32 => k + 1)\n", "AmbiguousBinding_Kd: let r = visit(a, func [] (k: i32) -> i32 => k + 1)")]
+    [InlineData("slot-overload-closure-typed", Twice + "    let f: (i32) -> i32 = func [] (k: i32) -> i32 => k + 1\n    let r = visit(if c => a else => w, f@move)\n", "")]
+    [InlineData("slot-overload-call", Twice + "    tell(area(if c => a else => w))\n", "AmbiguousBinding_Kd: tell(area(if c => a else => w))")]
+    [InlineData("slot-overload-call-one", Twice + "    tell(area(a))\n", "AmbiguousBinding_Kd: tell(area(a))")]
+    [InlineData("slot-overload-call-typed", Twice + "    let r = area(if c => a else => w)\n    tell(r)\n", "")]
+    [InlineData("slot-overload-result", Twice + "    var sum = 0\n    let r = width(if c => a else => w, m)\n    sum += r\n", "TypeMismatch_Kd: sum += r")]
+    [InlineData("slot-overload-result-one", Twice + "    var sum = 0\n    let r = width(a, m)\n    sum += r\n", "TypeMismatch_Kd: sum += r")]
+    [InlineData("slot-overload-result-typed", Twice + "    var sum = 0\n    let r = width(if c => a else => w, m@follow)\n    sum += r\n", "")]
+    [InlineData("slot-overload-loan", Twice + "    let r = tag(if c => a else => w, m)\n    eat(a@move)\n    _ = r\n", "ComparisonLoanConflict_Kd: eat(a@move)")]
+    [InlineData("slot-overload-loan-one", Twice + "    let r = tag(a, m)\n    eat(a@move)\n    _ = r\n", "ComparisonLoanConflict_Kd: eat(a@move)")]
+    [InlineData("slot-overload-loan-typed", Twice + "    let r = tag(if c => a else => w, m@follow)\n    eat(a@move)\n    _ = r\n", "")]
+    [InlineData("slot-overload-waiting", Twice + "    let r = larger(size(if c => a else => w), 300)\n", "NoApplicableOverload_Kd: let r = larger(size(if c => a else => w), 300)")]
+    [InlineData("slot-overload-waiting-one", Twice + "    let r = larger(size(a), 300)\n", "NoApplicableOverload_Kd: let r = larger(size(a), 300)")]
+    [InlineData("slot-overload-waiting-typed", Twice + "    let r = larger(size(if c => a else => w), 300@i64)\n", "")]
+    [InlineData("slot-owner", OwnedPlaces + "    let r = any(if c => w else => Box.init(3))\n", "NoApplicableOverload_Kd: let r = any(if c => w else => Box.init(3))")]
     [InlineData("slot-waiting", OwnedPlaces + "    let n: i64 = 1\n    let r = any(if c => same(1) else => n@ref)\n", "")]
     [InlineData("slot-given", OwnedPlaces + "    let r = any<Box>(if c => w else => b)\n", "")]
     [InlineData("owner", OwnedPlaces + "    let r = use(if c => w else => Box.init(3))\n", "NoApplicableOverload_Kd: let r = use(if c => w else => Box.init(3))")]
@@ -355,6 +410,40 @@ public class ScalarTemporaryBorrowTest
     [InlineData("exclusive", OwnedPlaces + "    let r = write(if c => w else => u)\n", "NoApplicableOverload_Kd: let r = write(if c => w else => u)")]
     public void AJoinArgumentWithoutAnOwnerValueIsFittedSourceBySource(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "    return 0\n()", records);
+
+    // SPEC 10.5.1 paragraph 2, 10.2: the parts at one position of an argument meet as the borrows that they are there, so an owned
+    // value beside a borrow of its Type binds T, at `ref/T` as at `objref/T`. What the call gives back is a borrow of each part (15.6): it ends
+    // before the owned one is moved, written or dropped, whatever form holds the parts or the result.
+    [Theory]
+    [InlineData("choice", Lent + "    let r = read(keep(if c => h else => v))\n", "")]
+    [InlineData("nested", Lent + "    let r = read(keep(if c => (do => h) else => (if c => v else => h)))\n", "")]
+    [InlineData("exclusive", Lent + "    let u = h@«uniq»\n    let r = read(keep(if c => u else => b))\n", "")]
+    [InlineData("list", Lent + "    let r = read(first([h, v]))\n", "")]
+    [InlineData("list-temporary", Lent + "    let r = read(first([«new», v]))\n", "")]
+    [InlineData("dictionary", Lent + "    let r = values([\"h\": h, \"v\": v])\n", "")]
+    [InlineData("tuple-choice", Lent + "    let r = read(front(if c => (h, v) else => (v, h)))\n", "")]
+    [InlineData("read-moved", Lent + "    let k = keep(if c => h else => v)\n    let r = read(k)\n    eat(h@move)\n", "")]
+    [InlineData("moved", Lent + "    let k = keep(if c => h else => v)\n    eat(h@move)\n    let r = read(k)\n", "ComparisonLoanConflict_Kd: eat(h@move)")]
+    [InlineData("moved-list", Lent + "    let k = first([v, h])\n    eat(h@move)\n    let r = read(k)\n", "ComparisonLoanConflict_Kd: eat(h@move)")]
+    [InlineData("moved-dictionary", Lent + "    let k = values([\"h\": h, \"v\": v])\n    eat(h@move)\n    let r = k@move\n", "ComparisonLoanConflict_Kd: eat(h@move)")]
+    [InlineData("moved-closure", Lent + "    let k = keep(if c => h else => v)\n    let f = func [k] () -> i32 => read(k)\n    eat(h@move)\n    let r = f()\n", "ComparisonLoanConflict_Kd: eat(h@move)")]
+    [InlineData("written", Lent + "    let k = keep(if c => h else => v)\n    h.v = 7\n    let r = read(k)\n", "ComparisonLoanConflict_Kd: h.v = 7")]
+    [InlineData("dropped-block", Lent + "    var k = v\n    if c\n        let g = «new»\n        k = keep(if c => g else => v)\n    let r = read(k)\n", "ComparisonLoanConflict_Kd: let g = «new»")]
+    [InlineData("dropped-temporary", Lent + "    let k = first([«new», v])\n    let r = read(k)\n", "ComparisonLoanConflict_Kd: let k = first([«new», v])")]
+    [InlineData("dropped-return", LentParts + "func pass(c: bool, v: «ref»{origin a}/Box) -> «ref»{a}/Box\n    let h = «new»\n    return keep(if c => h else => v)\nfunc t() -> i32\n", "ComparisonLoanConflict_Kd: let h = «new» | UnsatisfiedOriginRelation_Kd: return keep(if c => h else => v)")]
+    public void TheOwnedAndTheLentPartsOfOnePositionMeetAsBorrows(string form, string program, string records)
+    {
+        Check("ref", "uniq", "Box", "Box.init(3)", " => ");
+        Check("objref", "objuniq", "obj/Box", "Box.init(3)@obj", "\n    T is ObjectPayload\n    return ");
+
+        void Check(string shared, string exclusive, string owned, string made, string body)
+        {
+            CompilationTestHelper.AssertRecordsAtLines($"{form}, {shared}", Fill(program) + "    return 0\n()", Fill(records));
+
+            string Fill(string text) => text.Replace("«ref»", shared, StringComparison.Ordinal).Replace("«uniq»", exclusive, StringComparison.Ordinal)
+                .Replace("«own»", owned, StringComparison.Ordinal).Replace("«new»", made, StringComparison.Ordinal).Replace("«gives»", body, StringComparison.Ordinal);
+        }
+    }
 
     // SPEC 14.9.2 step 3, 3.6, 10.3, 14.9.1 (PLAN G3581, G3582): what a source of a join gives at `objref/U` as at `ref/U` is an owner value by its
     // result, also a call's that waits for its Type or whose candidates the position alone decides, and the Unit of an omitted operand or a

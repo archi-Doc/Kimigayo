@@ -55,11 +55,13 @@ public ref partial struct TokenReader
     }
 
     /// <summary>
-    /// After a complete statement or header, reports the first token that remains on the line and skips the rest of the line.
-    /// An indented body that follows is reported as misplaced and skipped as well, unless the caller parses it next.
+    /// After a complete statement or header, reports the first token that remains on the line and skips the rest of the line with the
+    /// indented body behind it: what that line was is not known, so the body is no item of the enclosing one, unless the caller parses
+    /// it next. A body at the current token, whose line did end, is reported as misplaced and skipped.
     /// </summary>
     /// <param name="bodyMayFollow">Whether an indented body may follow the header; the reader then stops at its start.</param>
-    public void ExpectLineEnd(bool bodyMayFollow = false)
+    /// <returns>The key of the Error of the token that remained, or <see langword="null"/>.</returns>
+    internal DiagnosticKey? ExpectLineEnd(bool bodyMayFollow = false)
     {
         if (this.currentToken.Kind == TokenKind.Sharp)
         {
@@ -68,7 +70,7 @@ public ref partial struct TokenReader
 
         if (!this.CanRead || this.currentToken.Kind is TokenKind.Separator or TokenKind.EndBlock)
         {
-            return;
+            return null;
         }
 
         if (this.currentToken.Kind == TokenKind.StartBlock)
@@ -80,11 +82,40 @@ public ref partial struct TokenReader
                 this.SkipCurrentBlock();
             }
 
-            return;
+            return null;
         }
 
-        this.Expect(SyntaxForm.LineEnd);
-        this.SkipUntil(bodyMayFollow ? TokenKind.StartBlock : TokenKind.Separator, TokenKind.Separator, TokenKind.EndBlock);
+        var cause = this.Expect(SyntaxForm.LineEnd);
+        if (bodyMayFollow)
+        {
+            this.SkipUntil(TokenKind.StartBlock, TokenKind.Separator, TokenKind.EndBlock);
+        }
+        else
+        {
+            this.SkipLine();
+        }
+
+        return cause;
+    }
+
+    /// <summary>Skips the rest of a line whose form is not known and the indented body behind it, to the line boundary after them.</summary>
+    internal void SkipLine()
+    {
+        do
+        {
+            if (this.currentToken.Kind != TokenKind.StartBlock)
+            {
+                this.SkipUntil(TokenKind.Separator, TokenKind.EndBlock);
+            }
+
+            if (!this.TrySkipSeparatorsTo(TokenKind.StartBlock))
+            {
+                return;
+            }
+
+            this.SkipCurrentBlock();
+        }
+        while (this.CanRead && this.currentToken.Kind is not (TokenKind.Separator or TokenKind.EndBlock)); // A body inside a grouping: its closer is the line's.
     }
 
     /// <summary>Gets whether an indented body follows the line of a token left on a header's line; the reader is unchanged.</summary>
