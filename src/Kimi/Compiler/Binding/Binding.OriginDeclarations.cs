@@ -264,13 +264,13 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.1, 23.1.2: whether a Type whose braces declare or reference Origins failed at them, in the parser or in the pass's gate
-    // (PrepareOriginDeclarations): the names that it declares, and what its Origins apply to, rest on it.
-    private bool RefusedOrigins(TypeSemanticsKoto annotation) => this.RecordedFailure(annotation) != BindingRequirement.None || IsRecovery(annotation, out _);
+    // (PrepareOriginDeclarations): the names that it declares, and what its Origins apply to, rest on it. A failure of the Type itself is none of theirs.
+    private bool RefusedOrigins(TypeSemanticsKoto annotation) => this.RecordedFailure(annotation) == BindingRequirement.InvalidOrigin || IsRecovery(annotation, out _);
 
     // SPEC 15.3.4, 23.1.2: the node whose record refuses a declared Name, or null where the Name is good: the Name, which repeats or hides another
-    // (RecordReusedName) or stands where none is declared (DeclaresNone), or its Type (RefusedOrigins).
+    // (RecordReusedName) or stands where none is declared (DeclaresNone, IntroduceHeader), or its Type (RefusedOrigins).
     private Koto? RefusalOf(IdentifierNameKoto declared)
-        => this.RecordedFailure(declared) != BindingRequirement.None ? declared : this.RefusedOrigins((TypeSemanticsKoto)declared.Parent!) ? declared.Parent : null;
+        => this.RecordedFailure(declared) != BindingRequirement.None ? declared : declared.Parent is TypeSemanticsKoto written && this.RefusedOrigins(written) ? written : null;
 
     // The annotation of the local that declares `name`, where it failed: it forms no Type, so the Name's Origin is not inferred. One that its local still binds
     // has no failure yet. Another declaration's Name has its Origin whatever its Type.
@@ -657,6 +657,11 @@ public sealed partial class Binding
             if (OriginClauses.Get(node).Count != 0)
             {
                 this.OriginDeclarationFor(node);
+            }
+
+            if (HeaderOf(node) is { } header)
+            {
+                this.IntroduceHeader(header, node);
             }
 
             if (node is not TypeSemanticsKoto { OriginEntries: { } entries } annotation)
@@ -1423,7 +1428,8 @@ public sealed partial class Binding
         }
     }
 
-    // Whether an Origin is, through the declaration's equalities, the borrow that an input itself is: the name declared at that layer, or the input's Origin.
+    // Whether an Origin is, through the declaration's equalities, the borrow that an input itself is: the name declared at that layer, or a header's that
+    // stands there, or the input's Origin.
     private bool IsOwnBorrow(OriginDeclaration declaration, BindingScope scope, BoundOrigin origin)
     {
         for (var i = 0; i < InputCount(declaration.Owner); i++)
@@ -1431,7 +1437,9 @@ public sealed partial class Binding
             var own = this.OriginAtom(declaration.Owner, OriginKind.Input, i);
             for (var type = InputType(declaration.Owner, i); type is not null; type = TypeKoto.TransparentInner(type))
             {
-                own = type is TypeSemanticsKoto { Type: not null, IsTransparentWrapper: false, DeclaredOrigin: { } name } ? scope.Origins?.GetValueOrDefault(name) ?? own : own;
+                own = type is TypeSemanticsKoto layer && IsLayer(layer) && (HeaderOf(declaration.Owner) is null ? layer.DeclaredOrigin : layer.OriginName) is { } name
+                    ? scope.Origins?.GetValueOrDefault(name) ?? own
+                    : own;
             }
 
             if (ReferenceEquals(this.ResolveOrigin(own, declaration), origin))

@@ -518,7 +518,7 @@ public class DeclaredOriginSlotTest
     [Fact]
     public void AVirtualsConstraintsRebindWithoutAllocating()
     {
-        var c = CompilationTestHelper.BindSuccess(VirtualSlots(reverse: false) + "func f(h: objref/Mid<(ref/i32) -> ref{static}/i32>, x: ref{origin w}/i32) -> objref/Mid<(ref/i32) -> ref{w}/i32> => h\n" + Main);
+        var c = CompilationTestHelper.BindSuccess(VirtualSlots(reverse: false) + "func f(h: objref/Mid<(ref/i32) -> ref{static}/i32>, x: ref{origin w}/i32) -> objref{h and w}/Mid<(ref/i32) -> ref{w}/i32> => h\n" + Main);
         var valid = true;
         Assert.Equal(0, AllocationMeasurement.Measure(() => valid &= c.Bind().IsComplete));
         Assert.True(valid);

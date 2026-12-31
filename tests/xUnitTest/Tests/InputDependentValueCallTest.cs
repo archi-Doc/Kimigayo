@@ -14,7 +14,7 @@ public class InputDependentValueCallTest
     private const string Box = "struct Box<T>\n    var item: T\n\n    public init(item: T)\n        self.item = item@move\n\n" +
         "    public func get(self) -> ref{self}/T => self.item@ref\n";
 
-    private const string Pick = "func pick(a: ref/i32, b: ref/i32) -> ref/i32 => a\n";
+    private const string Pick = "func pick(a: ref/i32, b: ref/i32) -> ref{a and b}/i32 => a\n";
 
     private const string Bump = "func bump(value: uniq/i32) -> uniq/i32 => value\n";
 

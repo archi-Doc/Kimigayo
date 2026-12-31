@@ -96,6 +96,7 @@ internal sealed partial class HoverBuilder
                 case FunctionKoto function:
                     Attachments(function);
                     this.VisitMany(function.GenericArguments);
+                    Header(function.OriginHeader);
                     foreach (var parameter in function.Parameters)
                     {
                         this.Visit(parameter.Type);
@@ -131,6 +132,7 @@ internal sealed partial class HoverBuilder
                     break;
                 case PropertyAccessorKoto accessor:
                     Attachments(accessor);
+                    Header(accessor.OriginHeader);
                     if (accessor.ReceiverType is { } receiver)
                     {
                         this.Visit(receiver);
@@ -164,6 +166,14 @@ internal sealed partial class HoverBuilder
                 }
 
                 this.VisitMany(OriginClauses.Get(declaration));
+            }
+
+            void Header(OriginEntries? origins)
+            {
+                foreach (var entry in origins?.Items ?? [])
+                {
+                    this.Visit(entry.Value);
+                }
             }
 
             void Members(IReadOnlyList<Koto> members)
