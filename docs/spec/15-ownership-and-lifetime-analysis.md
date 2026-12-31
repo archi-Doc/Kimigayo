@@ -322,7 +322,7 @@ func caller(local: ref/i32)
 
 ## 15.3. Origin schemas, names and relations
 
-Origins are written in braces after the layer or Type name they bind to ([§15.3.1](#1531-origin-braces)). There are no function Origin parameter lists; a multi-slot Type names its slots in its braces, and associated Types may declare Origin parameters ([§8.5.4](08-generics-constraints-and-contracts.md#854-origin-parameters)).
+Origins are written in braces after the layer or Type name they bind to ([§15.3.1](#1531-origin-braces)). An **Origin header** declares Origins, one `origin` for each name, as `{origin a, origin b}`: a struct's or an enum's declares the slots of the Type, and that of a named callable signature Origins of the signature ([§15.3.4](#1534-names-scope-and-quantification)). A multi-slot Type names its slots in its braces, and associated Types may declare Origin parameters ([§8.5.4](08-generics-constraints-and-contracts.md#854-origin-parameters)).
 
 ### 15.3.1. Origin braces
 
@@ -439,11 +439,44 @@ func rename(slot: uniq/ref{origin p}/i32, x: ref{origin q}/i32) -> uniq{slot}/re
 
 ### 15.3.4. Names, scope and quantification
 
-A bare name in Origin braces or in an Origin clause only references an Origin. A declaration `origin a`, which stands only in Origin braces, introduces `a` ([§15.3.1](#1531-origin-braces)); each name is declared once in its scope, and within that scope references may precede the declaration. In a named callable signature, that is a function's, constructor's, explicit accessor's, function requirement's or Property requirement's, a declared Origin is universally quantified, also when it appears only in the result, as in `func empty<T>() -> Slice<T>{origin s}`. The Contract reference of a conformance clause (`Self is C` in a Type, [§8.6.1](08-generics-constraints-and-contracts.md#861-conformance-declarations-and-identity)), its path included, and a local's annotation may declare Origins too. No Origin is named `origin`, and a value so named is no Origin; `self` may be declared where no receiver is visible. An Origin clause is a premise in every Semantics case ([§8.15.2](08-generics-constraints-and-contracts.md#8152-semantics-cases)), also where an Origin that it names belongs to a pair layer that is no borrow in the case, and a use proves it there. In such a case the Origin is still one of the declaration's, a fixed Origin in its body ([§15.6.5](#1565-judging-origin-relations)): only the layer that is no borrow gives no relation of it, while its clauses and the other Types that name it do, and a meet that names it keeps it ([§15.2.2](#1522-ordering-and-intersection)). So `d outlives (c and m)` proves `d outlives c` there only where `m outlives c` is proven. Specializations and inherited stored accessors keep the original contract; a specialization or override header references the inherited names and declares none ([§8.13.2](08-generics-constraints-and-contracts.md#8132-inherited-contract)).
+A bare name in Origin braces or in an Origin clause only references an Origin. A declaration `origin a` introduces `a` ([§15.3.1](#1531-origin-braces)); each name is declared once in its scope, and within that scope references may precede the declaration. In a named callable signature, that is a function's, constructor's, explicit accessor's, function requirement's or Property requirement's, a declared Origin is universally quantified, also when it appears only in the result, as in `func empty<T> {origin s} () -> Slice<T>{s}`. The Contract reference of a conformance clause (`Self is C` in a Type, [§8.6.1](08-generics-constraints-and-contracts.md#861-conformance-declarations-and-identity)), its path included, and a local's annotation may declare Origins too. No Origin is named `origin`, and a value so named is no Origin; `self` may be declared where no receiver is visible. An Origin clause is a premise in every Semantics case ([§8.15.2](08-generics-constraints-and-contracts.md#8152-semantics-cases)), also where an Origin that it names belongs to a pair layer that is no borrow in the case, and a use proves it there. In such a case the Origin is still one of the declaration's, a fixed Origin in its body ([§15.6.5](#1565-judging-origin-relations)): only the layer that is no borrow gives no relation of it, while its clauses and the other Types that name it do, and a meet that names it keeps it ([§15.2.2](#1522-ordering-and-intersection)). So `d outlives (c and m)` proves `d outlives c` there only where `m outlives c` is proven. Specializations and inherited stored accessors keep the original contract; a specialization or override header references the inherited names and declares none ([§8.13.2](08-generics-constraints-and-contracts.md#8132-inherited-contract)).
+
+The **Origin header** of a named callable signature stands right before the `(` of its inputs, behind the Name and the generic parameters where there are any. A specialization and an override have none: their original declares the Origins ([§8.13.2](08-generics-constraints-and-contracts.md#8132-inherited-contract)).
+
+The Name of an input, a receiver's `self` included, **reaches** its outer layer where that is written with `ref`, `uniq`, `objref` or `objuniq`, as `{x}`, and a slot of its own struct or enum Type, also behind consecutive safe-borrow layers, as `{x.source}` ([§15.2.1](#1521-origin-expressions), [§15.3.1](#1531-origin-braces)). It reaches no other place: no outer layer of a pair, no deeper layer, no Type argument, Tuple or array element, and no Origin argument of an associated Type.
+
+**Superfluous declarations.** An Origin that the header of a named callable signature declares is an error in these cases, which are read from the declaration alone, by the places where its name stands for it; what a specialization or an override names does not count.
+
+1. It stands in no input and not in the result.
+2. It stands in the inputs exactly once, at a place that the input's Name reaches. The input omits it there, and `{x}` or `{x.source}` stands for it wherever else the input is visible.
+3. It stands in the inputs exactly once, at another place where an Origin may be omitted ([§15.4.2](#1542-position-rules)), and nowhere else in the declaration, its result, clauses, Constraints and body included. The input omits it.
+
+No place of case 2 or 3 is an operand of a meet, or one where the omission means another Origin: inside a nested signature in the input, where it is that signature's own; a slot written on `Self`, which keeps the binding of `Self` ([§15.3.1](#1531-origin-braces)); the outer layer of an original `s/T`, which keeps its own ([§15.4.2](#1542-position-rules)); and the `value` of a stored Property's setter ([§11.6](11-properties.md#116-property-types-and-origins)).
+
+```kimi
+struct Prices
+    public let milk: i32
+    public init(milk: i32) => self.milk = milk
+
+func milkOf(p: ref/Prices, name: ref/string) -> ref{p}/i32 => p.milk@ref
+// func milkOf {origin a} (p: ref{a}/Prices, name: ref/string) -> ref{a}/i32 => p.milk@ref   // Error: p's Name says it.
+
+func first {origin a} (shops: ref/Array<ref{a}/Prices>) -> ref{a}/i32 => shops[0]@follow.milk@ref
+                                                                      // Valid: no Name reaches an element.
+func clearAll {origin a} (listeners: uniq/Array<(ref{a}/string) -> ()>) => listeners.clear()
+                                                                      // Valid: `(ref/string) -> ()` is another Type, new for each call.
+func note {origin a} (list: uniq/Array<ref{a}/i32>, p: ref{a}/Prices) => list.append(p.milk@ref)
+                                                                      // Valid: two inputs share a.
+func same<s/T> {origin a} (x: s{a}/T, n: ref{static}/i32) -> ref{a}/i32   // Valid: where s is owner, x is no borrow.
+    s is owner or ref
+    return n
+// func count {origin a} (list: ref/Array<ref{a}/i32>) -> isize => list.length                // Error: `ref/Array<ref/i32>` means the same.
+// func add {origin a} (x: i32, y: i32) -> i32 => x + y                                       // Error: a stands nowhere.
+```
 
 | Declared in | Visible in |
 | --- | --- |
-| A named callable signature, also inside its Function Types | Its signature, clauses and body, in any order |
+| A named callable signature, in its header or its Types, also inside its Function Types | Its signature, clauses and body, in any order |
 | A struct or enum header (a Type slot) | Type declaration. A base clause brings no slot name of the base into the derived struct; in an inherited member the base path gives what stands for them |
 | An associated-Type declaration or specification (an Origin parameter) | Its right-hand side, formation Type and clauses ([§8.5.4](08-generics-constraints-and-contracts.md#854-origin-parameters)) |
 | A conformance clause's Contract reference | Type declaration, nested Containers included; for a conditional conformance, that conformance with its `when` list and its implementation block ([§8.8.1](08-generics-constraints-and-contracts.md#881-conditions-and-implementation-blocks)) |

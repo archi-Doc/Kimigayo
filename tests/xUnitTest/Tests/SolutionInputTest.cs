@@ -199,7 +199,7 @@ public sealed class SolutionInputTest : IDisposable
         var console = new DiagnosticContractTest.DiagnosticConsole();
         var solution = new Solution(new Kimigayo(console));
         solution.LoadForBuild(null, new(), [source]);
-        solution.PrepareProject(null);
+        solution.PrepareProject(null, new(DiskReader.Read));
         if (TargetProfile.Host is { } host)
         {
             Assert.Equal(host.Target, Assert.Single(Assert.Single(solution.Projects).Value.ProjectFile.Targets));
@@ -228,7 +228,7 @@ public sealed class SolutionInputTest : IDisposable
         var console = new DiagnosticContractTest.DiagnosticConsole();
         var solution = new Solution(new Kimigayo(console));
         solution.LoadForBuild(null, new() { Target = TargetProfile.Windows.Target }, [source]);
-        solution.PrepareProject(null);
+        solution.PrepareProject(null, new(DiskReader.Read));
         Assert.True(solution.PrepareRun());
         Assert.Equal(1, await solution.Run(TestContext.Current.CancellationToken)); // The toolchain's failure before launch (IMPL 20.3).
         Assert.Contains("Run 'kimi build' first", console.Text, StringComparison.Ordinal);
@@ -251,13 +251,16 @@ public sealed class SolutionInputTest : IDisposable
     }
 
     // SPEC 23.2.3 (IMPL 20.3.1, 20.3.2; PLAN G1621): a selected input that cannot be loaded is a failed unit, its record, and the remaining
-    // units still load: a solution's missing source before another (L1) and before a project file that does not load (L2).
+    // units still load: a solution's missing source before another (L1), before a folder of a source's name, which is no source file, and before a
+    // project file that does not load (L2).
     [Theory]
     [InlineData("Z.kimi", "Source file not found: ")]
+    [InlineData("Folder.kimi", "Source file not found: ")]
     [InlineData("C.kimiproj", "Invalid project configuration '")]
     public void AFailedUnitDoesNotEndLoading(string second, string record)
     {
         this.Write("C.kimiproj", "OutputKind=\"Invalid\"");
+        Directory.CreateDirectory(this.Full("Folder.kimi"));
         this.Write("S.kimisln", $"Projects={{\"A.kimi\" \"{second}\"}}");
         var console = new DiagnosticContractTest.DiagnosticConsole();
         var solution = this.Load(new Kimigayo(console), this.Full("S.kimisln"));
@@ -346,7 +349,7 @@ public sealed class SolutionInputTest : IDisposable
         this.Write("S.kimisln", "Projects={\"A.kimiproj\" \"B.kimi\"} LangVersion=\"0.0.2\"");
         var solution = new Solution(Compilation.CreateForTest().Kimigayo);
         solution.LoadForBuild(null, new() { Target = TargetProfile.Windows.Target, Debug = true }, [this.Full("S.kimisln")]);
-        solution.PrepareProject(null);
+        solution.PrepareProject(null, new(DiskReader.Read));
         Assert.Equal(2, solution.Projects.Count);
         foreach (var project in solution.Projects.Values)
         {
@@ -592,6 +595,44 @@ public sealed class SolutionInputTest : IDisposable
         Assert.False(await solution.Check(TestContext.Current.CancellationToken));
     }
 
+    // SPEC 23.2.1: what an execution of a command observed of an input counts for each of its projects and each question about it, so a file and a
+    // listing are read once, also where two projects use one library; and each project lists what it read alone.
+    [Fact]
+    public async Task OneExecutionObservesAnInputOnceForAllItsProjects()
+    {
+        const string Dependency = "Dependencies={Lib={PackageId=\"lib\" PackageVersion=\"1\" Project=\"../Lib/Lib.kimiproj\"}}";
+        foreach (var (name, settings) in new[] { ("Lib", "PackageId=\"lib\" PackageVersion=\"1\""), ("A", Dependency), ("B", Dependency) })
+        {
+            Directory.CreateDirectory(this.Full(name));
+            var project = this.Write($"{name}/{name}.kimiproj", $"OutputKind=\"Library\" Targets={{\"{TargetProfile.Windows.Target}\"}} {settings}");
+            this.Write($"{name}/main.kimi", "public group Api\n    public func value() => ()");
+            var resolution = DependencyResolver.Resolve(project, TestInputs.Disk(), TargetProfile.Windows.Target, Compilation.CurrentLanguageVersion, TestContext.Current.CancellationToken);
+            DependencyLock.Update(DependencyLock.PathForProject(project), resolution, TestContext.Current.CancellationToken);
+        }
+
+        var reads = new List<string>();
+        var solution = new Solution(Compilation.CreateForTest().Kimigayo);
+        solution.LoadForBuild(null, new() { Target = TargetProfile.Windows.Target }, [this.Full("A/A.kimiproj"), this.Full("B/B.kimiproj")]);
+        solution.PrepareProject(null, new(key =>
+        {
+            reads.Add(Relative(key));
+            return DiskReader.Read(key);
+        }));
+        Assert.True(await solution.Check(TestContext.Current.CancellationToken));
+
+        string[] library = ["Lib/*.kimi", "Lib/Lib.kimiproj", "Lib/main.kimi"];
+        string[] a = ["A/*.kimi", "A/A.kimi.lock.json", "A/A.kimiproj", "A/main.kimi"];
+        string[] b = ["B/*.kimi", "B/B.kimi.lock.json", "B/B.kimiproj", "B/main.kimi"];
+        Assert.Equal([.. a, .. b, .. library], reads.Order(StringComparer.Ordinal));
+        Assert.Equal([.. a, .. library], Inputs("A/A.kimiproj"));
+        Assert.Equal([.. b, .. library], Inputs("B/B.kimiproj"));
+
+        string Relative(InputKey key) => Path.GetRelativePath(this.directory, key.ToString()).Replace('\\', '/');
+
+        IEnumerable<string> Inputs(string project)
+            => Assert.IsType<UnitInputs>(solution.Projects[this.Full(project)].InputSource).Recorded.Keys.Select(Relative).Order(StringComparer.Ordinal);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -606,7 +647,7 @@ public sealed class SolutionInputTest : IDisposable
         Assert.False(await solution.Check(TestContext.Current.CancellationToken));
         Assert.False(await solution.Generate(TestContext.Current.CancellationToken));
         Assert.Equal("corrupt lock", File.ReadAllText(lockPath));
-        var resolution = DependencyResolver.Resolve(path, TargetProfile.Windows.Target, Compilation.CurrentLanguageVersion, TestContext.Current.CancellationToken);
+        var resolution = DependencyResolver.Resolve(path, TestInputs.Disk(), TargetProfile.Windows.Target, Compilation.CurrentLanguageVersion, TestContext.Current.CancellationToken);
         DependencyLock.Update(lockPath, resolution, TestContext.Current.CancellationToken);
         Assert.True(await solution.Check(TestContext.Current.CancellationToken));
         var bytes = File.ReadAllBytes(lockPath);
@@ -630,7 +671,7 @@ public sealed class SolutionInputTest : IDisposable
         Assert.False(await solution.Check(TestContext.Current.CancellationToken));
         var lockPath = DependencyLock.PathForProject(path);
         Assert.False(File.Exists(lockPath));
-        var resolution = DependencyResolver.Resolve(path, TargetProfile.Windows.Target, Compilation.CurrentLanguageVersion, TestContext.Current.CancellationToken);
+        var resolution = DependencyResolver.Resolve(path, TestInputs.Disk(), TargetProfile.Windows.Target, Compilation.CurrentLanguageVersion, TestContext.Current.CancellationToken);
         Assert.True(resolution.Product.IsResolved);
         Assert.False(resolution.Test.IsResolved);
         DependencyLock.Update(lockPath, resolution, TestContext.Current.CancellationToken);
@@ -664,7 +705,12 @@ public sealed class SolutionInputTest : IDisposable
     {
         var solution = new Solution(kimigayo);
         solution.LoadForBuild(null, new() { Target = TargetProfile.Windows.Target }, paths);
-        solution.PrepareProject(null);
+        solution.PrepareProject(null, new(DiskReader.Read));
+        foreach (var project in solution.Projects.Values)
+        {
+            project.InputSource = TestInputs.Disk(); // A test may check the solution again after a change, which no command's execution does.
+        }
+
         return solution;
     }
 

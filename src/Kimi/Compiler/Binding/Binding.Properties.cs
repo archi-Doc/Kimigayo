@@ -141,6 +141,11 @@ public sealed partial class Binding
         var syntax = accessor.Declaration;
         var declaredAccess = syntax is null ? ModifierKind.NoModifier : syntax.Modifier.ExtractAccessibilityModifiers();
         accessor.Access = declaredAccess == ModifierKind.NoModifier ? DeclarationAccess(property.Symbol) : declaredAccess;
+        if (syntax is not null)
+        {
+            this.BindOriginHeader(syntax, this.scopes[syntax]);
+        }
+
         if (accessor.IsStandard)
         {
             return;

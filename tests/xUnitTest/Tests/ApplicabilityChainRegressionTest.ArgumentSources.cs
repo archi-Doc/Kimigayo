@@ -1557,14 +1557,14 @@ public partial class ApplicabilityChainRegressionTest
     // SPEC 10.8, 15.3.6 (PLAN G3966): a value kept beside a function of it. The function's Type accepts any region and the value outlives the one that the
     // expected Type names, so the slot takes that region; a value that does not outlive it is refused at the argument.
     [Theory]
-    [InlineData("either-value", "func of(quiet: bool, main: ref/Log, spare: ref/Log) -> Handler<ref/Log>\n    if quiet\n        return Handler.init(spare, write)\n    return Handler.init(main, write)", "")]
-    [InlineData("function", "func of(log: ref/Log, title: ref/string) -> Handler<ref/Log> => Handler.init(log, write)", "")]
+    [InlineData("either-value", "func of(quiet: bool, main: ref/Log, spare: ref/Log) -> Handler<ref{main and spare}/Log>\n    if quiet\n        return Handler.init(spare, write)\n    return Handler.init(main, write)", "")]
+    [InlineData("function", "func of(log: ref/Log, title: ref/string) -> Handler<ref{log and title}/Log> => Handler.init(log, write)", "")]
     [InlineData("method", "struct App {origin l}\n    public let log: ref{l}/Log\n    public func handler(self: ref/Self) -> Handler<ref/Log> => Handler.init(self.log, Logs.show)\ngroup Logs\n    public func show(log: ref/Log) -> i32 => log.name", "")]
     [InlineData("array", "func of(main: ref/Log, spare: ref/Log) -> i32\n    let table: Array<Handler<ref{main and spare}/Log>> = [Handler.init(main, write), Handler.init(spare, write)]\n    return 0", "")]
     [InlineData("argument", "func add(table: uniq/Array<Handler<ref{origin t}/Log>>, log: ref{origin l}/Log)\n    l outlives t\n    let h: Handler<ref{t}/Log> = Handler.init(log, write)\n    table.append(h@move)", "")]
-    [InlineData("comparer", "struct Nearer<T>\n    public let pivot: T\n    public let distance: (T, T) -> i32\nfunc nearerTo<T>(pivot: T, distance: (T, T) -> i32) -> Nearer<T> => $abort(\"no\")\nfunc order(logs: ref/Array<Log>, pivot: ref/Log) -> Nearer<ref/Log> => nearerTo(pivot, apart)", "")]
+    [InlineData("comparer", "struct Nearer<T>\n    public let pivot: T\n    public let distance: (T, T) -> i32\nfunc nearerTo<T>(pivot: T, distance: (T, T) -> i32) -> Nearer<T> => $abort(\"no\")\nfunc order(logs: ref/Array<Log>, pivot: ref/Log) -> Nearer<ref{logs and pivot}/Log> => nearerTo(pivot, apart)", "")]
     [InlineData("callback", "func job<T>(on: T, run: (T) -> i32) -> ((T) -> i32, T) => (run@move, on@move)\nfunc of(main: ref/Log, spare: ref/Log) -> ((ref{main and spare}/Log) -> i32, ref{main and spare}/Log) => job(main, write)", "")]
-    [InlineData("pair", "func any<W>(w: W) -> i32 => 1\nfunc keep<s/T>(x: s/T) -> Handler<s/T> => Handler.init(x@move, any)\nfunc of(log: ref/Log, title: ref/string) -> Handler<ref/Log> => keep(log)", "")]
+    [InlineData("pair", "func any<W>(w: W) -> i32 => 1\nfunc keep<s/T>(x: s/T) -> Handler<s/T> => Handler.init(x@move, any)\nfunc of(log: ref/Log, title: ref/string) -> Handler<ref{log and title}/Log> => keep(log)", "")]
     [InlineData("method-of-a-generic", "struct Store<K>\n    public let key: K\n    public func handler<U>(self: ref/Self, value: U, run: (U) -> i32) -> (Handler<U>, ref{self}/K) => (Handler.init(value@move, run@move), self.key@ref)\nfunc of(s: ref/Store<i32>, a: ref/Log) -> (Handler<ref{a and s}/Log>, ref{s}/i32) => s.handler(a, write)", "")]
     [InlineData("another-value", "func of(main: ref/Log, spare: ref/Log) -> Handler<ref{spare}/Log> => Handler.init(main, write)", "UnprovenOriginRelation_Kd: func of(main: ref/Log, spare: ref/Log) -> Handler<ref{spare}/Log> => Handler.init(main, write)")]
     public void AValueIsKeptBesideAFunctionOfItForTheExpectedRegion(string form, string declarations, string records)

@@ -577,7 +577,7 @@ public partial class AssociatedInferenceTest
     // PLAN G3554 (SPEC 8.2.3, 8.5.5, 8.6.3): D<B>'s X, GIVEN below, is VALUE by b, whose condition is B's conformance to K, and K's requirement
     // and B's function name GIVEN: one Type on both sides, so the conformance holds without its value, whatever is asked of it once it is
     // known: the loans written on it, evidence that names it, a family's domain. Each is judged then, B's own (-i). A closed part keeps its
-    // Origins (closed-*); an input that holds GIVEN gives the defaults of a result, by its value where it is one (default-*, function-*); and a
+    // Origins (closed-*); an input that holds GIVEN gives the defaults of a result, by its value where it is one (default-*, function-*), and lends to a written meet (meet-other-i); and a
     // relation that B's function assumes for its own Types is owed (assumed-i). Another projection is another Type, whatever both turn out to be
     // (two-values-i).
     [Theory]
@@ -600,7 +600,7 @@ public partial class AssociatedInferenceTest
     [InlineData("closed-result-i", "i32", "k(self: ref/Self, v: GIVEN) -> ref{static}/i32", "k(self: ref/Self, v: GIVEN) -> ref/i32", "", "AssociatedTypeInferenceFailed_Kd: Self is C | IncompatibleContractImplementation_Kd: Self is C2 when T is W{a}.K | IncompatibleContractImplementation_Kd: Self is W{a}.K")]
     [InlineData("default", "i32", "k(v: ref/GIVEN) -> ref{v}/i32", "k(v: ref/GIVEN) -> ref/i32", "", "")]
     [InlineData("default-i", "i32", "k(v: ref/GIVEN) -> ref{static}/i32", "k(v: ref/GIVEN) -> ref/i32", "", "IncompatibleContractImplementation_Kd: Self is C2 when T is W{a}.K | IncompatibleContractImplementation_Kd: Self is W{a}.K | Unsupported_Kd: Self is C")]
-    [InlineData("default-other-i", "i32", "k(v: ref/GIVEN, w: ref/i32) -> ref{w}/i32", "k(v: ref/GIVEN, w: ref/i32) -> ref/i32", "", "IncompatibleContractImplementation_Kd: Self is C2 when T is W{a}.K | IncompatibleContractImplementation_Kd: Self is W{a}.K | Unsupported_Kd: Self is C")]
+    [InlineData("meet-other-i", "i32", "k(v: ref/GIVEN, w: ref/i32) -> ref{w}/i32", "k(v: ref/GIVEN, w: ref/i32) -> ref{v and w}/i32", "", "IncompatibleContractImplementation_Kd: Self is C2 when T is W{a}.K | IncompatibleContractImplementation_Kd: Self is W{a}.K | Unsupported_Kd: Self is C")]
     [InlineData("default-value-i", "ref{a}/i32", "k(v: GIVEN) -> ref{static}/i32", "k(v: GIVEN) -> ref/i32", "", "Unsupported_Kd: Self is C")]
     [InlineData("default-slot-i", "i32", "k(v: ref/GIVEN) -> Option<ref{static}/i32>", "k(v: ref/GIVEN) -> Option<ref/i32>", "", "IncompatibleContractImplementation_Kd: Self is C2 when T is W{a}.K | IncompatibleContractImplementation_Kd: Self is W{a}.K | Unsupported_Kd: Self is C")]
     [InlineData("function-input-i", "i32", "k(self: ref/Self, v: (ref/GIVEN) -> ref/i32) -> i32", "k(self: ref/Self, v: (ref/GIVEN) -> ref{static}/i32) -> i32", "", "IncompatibleContractImplementation_Kd: Self is C2 when T is W{a}.K | IncompatibleContractImplementation_Kd: Self is W{a}.K | Unsupported_Kd: Self is C")]
@@ -635,13 +635,13 @@ public partial class AssociatedInferenceTest
     }
 
     // PLAN G3554 (SPEC 15.4.3, 8.5.5): the default of a result is the one that the value of an input gives, though D's X, which the input holds, is
-    // inferred: of a function, of a Function Type written as an input, a result or a Property, for each layer and slot, a named input's too. A
+    // inferred, and a written meet names it (two-inputs-meet-i): of a function, of a Function Type written as an input, a result or a Property, for each layer and slot, a named input's too. A
     // borrowed receiver lends alone, whatever the other inputs hold, and an input that failed lends nothing.
     [Theory]
     [InlineData("loan", "func c(v: ref/Self.X) -> ref/i32", "public func c(v: ref/Self.X) -> ref/i32 => v", "", "")]
     [InlineData("loan-i", "func c(v: ref/Self.X) -> ref{static}/i32", "public func c(v: ref/Self.X) -> ref/i32 => $abort(\"x\")", "", "IncompatibleContractImplementation_Kd: Self is C2")]
     [InlineData("exclusive", "func c(v: uniq/Self.X) -> uniq/i32", "public func c(v: uniq/Self.X) -> uniq/i32 => $abort(\"x\")", "", "")]
-    [InlineData("two-inputs-i", "func c(v: ref/Self.X, w: ref/i32) -> ref{w}/i32", "public func c(v: ref/Self.X, w: ref/i32) -> ref/i32 => w", "", "IncompatibleContractImplementation_Kd: Self is C2")]
+    [InlineData("two-inputs-meet-i", "func c(v: ref/Self.X, w: ref/i32) -> ref{w}/i32", "public func c(v: ref/Self.X, w: ref/i32) -> ref{v and w}/i32 => w", "", "IncompatibleContractImplementation_Kd: Self is C2")]
     [InlineData("named", "func c(v: ref/Self.X) -> ref{v}/i32", "public func c(v: ref/Self.X) -> ref/i32 => v", "", "")]
     [InlineData("receiver", "func c(self: ref/Self, v: ref/Self.X) -> ref/i32", "public func c(self: ref/Self, v: ref/Self.X) -> ref{self}/i32 => $abort(\"x\")", "", "")]
     [InlineData("receiver-i", "func c(self: ref/Self, v: ref/Self.X) -> ref/i32", "public func c(self: ref/Self, v: ref/Self.X) -> ref/i32 => v", "", "UnprovenOriginRelation_Kd: public func c(self: ref/Self, v: ref/Self.X) -> ref/i32 => v")]
