@@ -135,7 +135,7 @@ public partial class VirtualOverrideContractTest(ITestOutputHelper output)
     [InlineData("g: (ref/i32) -> i32) -> i32")]
     [InlineData("g: ref/((ref/i32) -> i32)) -> i32")]
     [InlineData("g: (uniq/i32) -> ()) -> i32")]
-    [InlineData("g: (ref/i32, ref/i32) -> ref/i32) -> i32")]
+    [InlineData("g: (a: ref/i32, b: ref/i32) -> ref{a and b}/i32) -> i32")]
     [InlineData("g: Option<(ref/i32) -> i32>, h: [2 of (i32, (ref/i32) -> i32)]) -> i32")]
     [InlineData("g: ((ref/i32) -> i32) -> i32) -> i32")]
     [InlineData("g: ((ref/i32) -> i32, ref/i32) -> ref/i32) -> i32")]

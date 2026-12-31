@@ -556,7 +556,7 @@ func firstAge(pets: ref/Array<obj/Animal>) -> i32
 | `D` is proven to be neither | Every fixed Origin binding is `static`; the completed `D` must be Owned | Success holds the completed `D` |
 | Undecided (only in a generic body) | None | Error |
 
-An `is` test is valid in every row. The second row relies on single inheritance ([§6.2.2](06-declarations-and-containers.md#622-inheritance-and-open-structures)): success requires a strictly more derived Dynamic Type, whose erasure proved the payload Owned ([§15.8.1](15-ownership-and-lifetime-analysis.md#1581-object-payload-erasure)). A generic body proves Owned from its Constraints. Non-static bindings are never created. A Function Type in the target has the per-call Origins it has elsewhere ([§15.3.4](15-ownership-and-lifetime-analysis.md#1534-names-scope-and-quantification)); its other Origins follow the table.
+An `is` test is valid in every row. The second row relies on single inheritance ([§6.2.2](06-declarations-and-containers.md#622-inheritance-and-open-structures)): success requires a strictly more derived Dynamic Type, whose erasure proved the payload Owned ([§15.8.1](15-ownership-and-lifetime-analysis.md#1581-object-payload-erasure)). A generic body proves Owned from its Constraints. Non-static bindings are never created. A Function Type in the target has the per-call Origins it has elsewhere ([§15.3.4](15-ownership-and-lifetime-analysis.md#1534-names-scope-and-quantification)), and its result, where it omits an Origin, the one that its inputs give ([§15.4.3](15-ownership-and-lifetime-analysis.md#1543-result-defaults)); its other Origins follow the table.
 
 ```kimi
 open struct Base
