@@ -1965,3 +1965,4 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G3774** (harm, `CheckFaulted_Kd` beside the right record) by Q-1842 (W-759, DECISIONS R7-M857): an Owned record names a meet without its operands that rest.
   - **G3872** (harm, `CheckFaulted_Kd` on a valid program) by Q-1842 (W-759, DECISIONS R7-M857): `Unsupported_Kd` at the call. What stays, a valid program refused, is UC238.
   - **G3448, G3746, G3114** (time alone, no harm) by Q-1842 (W-759, DECISIONS R7-M857): to UNSETTLED_CODE UC148.
+  - **G3111** by Q-1866 (W-760, DECISIONS R7-M868): a short Case, an anonymous function and a reference that needs the place's Type wait at a list's or a table's element without an expected Type, so `[State.On, .Off]` is accepted.

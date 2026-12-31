@@ -3317,3 +3317,12 @@ public func main()
 - **Right by SPEC:** INVALID (8.2.3 with 15.3.6: the two borrows are finished and are not one Origin), as its contravariant twin is refused (a blind reader .85, the third reviewer .7).
 - **Today** (dev and Q-1860 alike): accepted.
 - **Why it is not fixed:** no harm: the Loan of m goes into j, and each of eleven programs that would misuse it has its `ComparisonLoanConflict_Kd` (`artifacts/units/f-repairs/g4031/w756/loan.tsv`, `artifacts/units/f-repairs/g4031/rv3/cov-*`). A mend would refuse programs that dev accepts and that do no harm, so it is a candidate for a revision of the text, not of the compiler.
+
+## UC242 A table that forms nothing, whose value is a choice between rows of short Cases, has one record too many
+
+- **Program:** `artifacts/units/f-repairs/g3111/p/none-joinrowtable-i`: `let xs = [1: (if true => [.On] else => [.Off]), 2: []]`.
+- **Right by SPEC:** INVALID, with one record at each Case.
+- **Today** (Q-1866): one at each Case, and `UnresolvedBinding_Kd` at the table, which rests on them; the same in a list has the two alone.
+- **Cause:** `BindWithoutType` binds the choice a second time under the failed table, and its row then rests on itself.
+- **A second program, the same kind:** `let xs = if c => func () => [.Off] else => func () => [.On]` (`artifacts/units/f-repairs/g3111/review/`): one `UnresolvedBinding_Kd` at each Case, right, and one more at the `let`, which rests on them (before Q-1866: two, at the lists); the same with `else => return`, and in `[func () => [func () => [.Off]]]` at the outer list. With `[missing]` in the place of `[.Off]` there is none too many. Cause, by reading: the inner list rests on its Case and has no failure of its own, and `PartFailed` reads a literal by its own failure alone.
+- **Why it is not fixed:** the program is refused rightly; no harm, and nobody writes it.
