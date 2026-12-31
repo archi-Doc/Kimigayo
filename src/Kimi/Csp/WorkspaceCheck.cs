@@ -144,7 +144,7 @@ internal sealed class WorkspaceCheck
     /// <summary>Runs the check to completion; every product goes to the state owner's queue. The run's cancellation (its token, which
     /// every unit check is given; DiagnosticFaults.IsCancellation) ends it silently, and any other exception is its failure, posted with
     /// <see cref="CheckDone"/>. A commit the state owner refuses (<c>TrySetCanceled</c>) is the run's cancellation: it refuses one only
-    /// after <c>shutdown</c> has cancelled the token (LspSession.OnCommit).</summary>
+    /// after <see cref="Workspace.Stop"/> has cancelled the token (Workspace.OnCommit).</summary>
     public void Run()
     {
         Exception? failure = null;

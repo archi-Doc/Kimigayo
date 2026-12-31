@@ -293,6 +293,7 @@ public class UserArithmeticOperatorTest
     // Site 12's rows (R7-C2 c3): a Contract refining Addable and a Contract whose associated Type is bound by it.
     private const string MyNum = "contract MyNum: Addable<Self>\n";
     private const string HasNum = "contract HasNum\n    associate N is MyNum\n";
+    private const string Counter = "contract Lender\n    associate Item\n    associate Lent{origin o} is Addable<Self.(Lender).Item>\nstruct Counter\n    Self is Addable<i32>\n    associate Addable<i32>.Output is i32\n    let value: i32 = 40\n    public func added(self: ref/Self, right: ref/i32) -> i32 => self.value + right\n";
 
     // G1554's rows: V2 conforms to MyNum, so to Addable<V2> (SPEC 8.4.3), and Box<T> to Pairs<T>.
     private const string V2Members = "    public let x: i32\n    public init(x: i32)\n        self.x = x\n    public func added(self: ref/Self, right: ref/V2) -> V2\n        return V2.init(self.x + right.x)\n";
@@ -632,7 +633,9 @@ public class UserArithmeticOperatorTest
     // premise (ar-inh), written beside it as one conformance (ar-inh-dup, 8.3.1), unary `-` two links down (ar-neg-proj2) and a Left
     // premise a Contract supplies (ar-left-d1) are accepted; a `string` T contradicts the inherited premise (ar-str-n, 13.3.3, 8.2.3).
     // Under `U is V`, `T is Addable<U>` and `T is Addable<V>` are one conformance (8.3.1): an operand of either spelling fits it (al-u,
-    // al-v, the guards of the row's Alias choice), and so does a literal (al-lit, was ArithmeticSelection_Kd: both fit).
+    // al-v, the guards of the row's Alias choice), and so does a literal (al-lit, was ArithmeticSelection_Kd: both fit). A family's law states its
+    // `Addable<T.(Lender).Item>` of the declared Counter too (8.5.3), which `T.(Lender).Item is i32` makes the declared `Addable<i32>`, also where a
+    // block asks about Counter before anything asks about an abstract Type (ar-family, ar-family-r: the clauses in the other order).
     [Theory]
     [InlineData("ar-inh", MyNum + "func sum<T>(a: ref/T, b: ref/T) -> T.(Addable<T>).Output\n    T is MyNum\n    return a + b\n", "clean")]
     [InlineData("ar-inh-dup", MyNum + "func sum<T>(a: ref/T, b: ref/T) -> T.(Addable<T>).Output\n    T is MyNum\n    T is Addable<T>\n    return a + b\n", "clean")]
@@ -645,6 +648,8 @@ public class UserArithmeticOperatorTest
     [InlineData("al-u", "func f<T, U, V>(a: ref/T, b: ref/U) -> T.(Addable<U>).Output\n    T is Addable<U>\n    T is Addable<V>\n    U is V\n    return a + b\n", "clean")]
     [InlineData("al-v", "func f<T, U, V>(a: ref/T, b: ref/V) -> T.(Addable<V>).Output\n    T is Addable<U>\n    T is Addable<V>\n    U is V\n    return a + b\n", "clean")]
     [InlineData("al-lit", "func f<T, U, V>(a: ref/T, b: ref/U) -> T.(Addable<U>).Output\n    T is Addable<U>\n    T is Addable<V>\n    U is V\n    U is PrimitiveInteger\n    return a + 1\n", "clean")]
+    [InlineData("ar-family", Counter + "func total<T>(lender: ref{origin a}/T, counter: ref/Counter, more: ref/i32, wanted: bool) -> i32\n    T is Lender\n    T.(Lender).Item is i32\n    T.(Lender).Lent{a} is Counter\n    if wanted\n        return counter + more\n    return 0\n", "clean")]
+    [InlineData("ar-family-r", Counter + "func total<T>(lender: ref{origin a}/T, counter: ref/Counter, more: ref/i32, wanted: bool) -> i32\n    T.(Lender).Lent{a} is Counter\n    T.(Lender).Item is i32\n    T is Lender\n    if wanted\n        return counter + more\n    return 0\n", "clean")]
     public void AnOperatorSelectsAmongTheRowsThePremisesSupply(string name, string program, string records)
     {
         _ = name;
