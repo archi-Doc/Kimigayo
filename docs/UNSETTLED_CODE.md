@@ -3379,14 +3379,6 @@ public func main()
 - **Cause:** Hover writes a Type out in full, and its limits (`HoverLimits`: 65,536 characters for an answer, 1,048,576 steps for a name) take away the whole answer and the whole file's index, not the Type alone.
 - **Why it is not fixed:** 13 steps are a Type of 8,192 parts, which nobody writes. The check itself is not touched: 16 and 17 steps have the same records.
 
-## UC249 A direct call in a pair body, where a relation that only the callee's owner case needs is asked in the caller's ref case
-
-- **Program:** `artifacts/units/f-repairs/hang/tw/{0703-dir,1655-dir}`, generated programs; the concrete twin `artifacts/units/f-repairs/hang/tw/concdir` is accepted.
-- **Right by SPEC:** VALID by the reading of Q-1891's builder, not blind.
-- **Today** (dev 763; dev's own, not Q-1891's): `ComparisonLoanConflict_Kd`.
-- **Cause:** a direct call in a pair body is read at the slot's argument as formed, so a relation that only the callee's owner case needs is asked in the caller's ref case.
-- **Why it is not fixed:** no harm; generated programs, no everyday form known.
-
 ## UC250 A relation of a requirement over seven pair binders, each of which may be `owner`
 
 - **Program:** `artifacts/units/f-repairs/q1848/rd1/p/bld-7-v`: `func r<s1/T1, .., s7/T7, U>(z1: ref{origin p}/s1{origin c1}/i32, .., z7: ref{p}/s7{origin c7}/i32, h: (i32) -> Option<ref{p}/U>) -> i32` in a contract, with `s1 is owner or ref` to `s7 is owner or ref` and `U is (s1{c1}/i32, .., s7{c7}/i32)`; one step for each binder, seven steps.
