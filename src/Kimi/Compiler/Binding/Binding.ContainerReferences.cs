@@ -293,9 +293,9 @@ public sealed partial class Binding
                 return false;
             }
 
-            // SPEC 9.2, 9.7: a Contract is meant alone where its role admits no associated Type, where the name has Type arguments and in a conformance's clause.
+            // SPEC 9.2, 9.7: a Contract is meant alone where its role admits no associated Type and where the name has Type arguments.
             if (IsCore(qualifier) && symbol.Kind is BindingSymbolKind.Type or BindingSymbolKind.Alias &&
-                !(symbol.IsContract && (UseRow(UseNode(syntax)) == LookupRole.ContractReference || ContractApplication(syntax) is not null || InConformanceClause(syntax))) &&
+                !(symbol.IsContract && (UseRow(UseNode(syntax)) == LookupRole.ContractReference || ContractApplication(syntax) is not null)) &&
                 this.AlsoAssociated(environment, TypeSpelling(member.Right)!, member, scope))
             {
                 this.RecordPending(member, BindingRequirement.Ambiguous, []); // SPEC 9.7.3: it resolves both ways (a flag).
