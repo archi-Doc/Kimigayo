@@ -1012,7 +1012,7 @@ public partial class ApplicabilityChainRegressionTest
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
 
     // SPEC 7.4.4, 10.5.1, 23.1.2 (PLAN G2353): a contract that no expected result can establish, `w3`'s (its result holds no T) or
-    // `ad`'s (ad#2's `b` is an extra evidence source for T, so the correlation fails), makes the call no expected-Type check: it records at
+    // `ad`'s (ad#2's `b` is an extra evidence source for T beside an `a` that waits, so the correlation fails), makes the call no expected-Type check: it records at
     // once, also at a classified position, so its record stands where its outer call fails or rests on it (`nope` unresolved, idt's X
     // unbound, `ch2` and `bad` resting on their failed part, `chs` ambiguous). A deferral there would never be judged: nothing completes
     // a waiting call of a failed outer call. With three candidates (g3, h3 in both declaration orders) the pair whose result holds no T
@@ -1022,9 +1022,9 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("G2353", "d-noexp-w3", ContractRecords + "    let r = idt(.Some(w3(.Some(5))))\n    return 0\n", "UnboundTypeArgument_Kd: let r = idt(.Some(w3(.Some(5)))) | UnprovenAcquisitionCorrelation_Kd: let r = idt(.Some(w3(.Some(5))))")]
     [InlineData("G2353", "a-ch2", ContractRecords + "    let k = ch2(w3(.Some(5)), 4)\n    return k\n", "UnprovenAcquisitionCorrelation_Kd: let k = ch2(w3(.Some(5)), 4) | ...")]
     [InlineData("G2353", "a-chs", ContractRecords + "    let k = chs(.Some(w3(.Some(5))))\n    return k\n", "UnprovenAcquisitionCorrelation_Kd: let k = chs(.Some(w3(.Some(5)))) | ...")]
-    [InlineData("G2353", "d-nope-ad", ContractRecords + "    let r = nope(ad(m, mo))\n    return 0\n", "UnresolvedBinding_Kd: let r = nope(ad(m, mo)) | UnprovenAcquisitionCorrelation_Kd: let r = nope(ad(m, mo))")]
-    [InlineData("G2353", "d-noexp-ad", ContractRecords + "    let r = idt(.Some(ad(m, mo)))\n    return 0\n", "UnboundTypeArgument_Kd: let r = idt(.Some(ad(m, mo))) | UnprovenAcquisitionCorrelation_Kd: let r = idt(.Some(ad(m, mo)))")]
-    [InlineData("G2353", "d-bad-ad", ContractRecords + "    let k = bad(ad(m, mo), \"s\")\n    return k\n", "UnprovenAcquisitionCorrelation_Kd: let k = bad(ad(m, mo), \"s\") | ...")]
+    [InlineData("G2353", "d-nope-ad", ContractRecords + "    let r = nope(ad(idt(5), mo))\n    return 0\n", "UnresolvedBinding_Kd: let r = nope(ad(idt(5), mo)) | UnprovenAcquisitionCorrelation_Kd: let r = nope(ad(idt(5), mo))")]
+    [InlineData("G2353", "d-noexp-ad", ContractRecords + "    let r = idt(.Some(ad(idt(5), mo)))\n    return 0\n", "UnboundTypeArgument_Kd: let r = idt(.Some(ad(idt(5), mo))) | UnprovenAcquisitionCorrelation_Kd: let r = idt(.Some(ad(idt(5), mo)))")]
+    [InlineData("G2353", "d-bad-ad", ContractRecords + "    let k = bad(ad(idt(5), mo), \"s\")\n    return k\n", "UnprovenAcquisitionCorrelation_Kd: let k = bad(ad(idt(5), mo), \"s\") | ...")]
     [InlineData("G2353", "t-h3-nope", ContractRecords + "    let r = nope(h3(.Some(5)))\n    return 0\n", "UnresolvedBinding_Kd: let r = nope(h3(.Some(5))) | UnprovenAcquisitionCorrelation_Kd: let r = nope(h3(.Some(5)))")]
     [InlineData("G2353", "t-h3-noexp", ContractRecords + "    let r = idt(.Some(h3(.Some(5))))\n    return 0\n", "UnboundTypeArgument_Kd: let r = idt(.Some(h3(.Some(5)))) | UnprovenAcquisitionCorrelation_Kd: let r = idt(.Some(h3(.Some(5))))")]
     [InlineData("G2353", "t-g3-nope", ContractRecords + "    let r = nope(g3(.Some(5)))\n    return 0\n", "UnresolvedBinding_Kd: let r = nope(g3(.Some(5))) | UnprovenAcquisitionCorrelation_Kd: let r = nope(g3(.Some(5)))")]

@@ -1056,9 +1056,9 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     [InlineData("reference-i", "func show<T, F>(job: ref/Job<F>) -> ()\n    F is Callable<() -> T>\n    T is Utf8Format\n    Console.writeLine(\"\\(job.work())\")\n", "    let f: (ref/Job<() -> Job<i32>>) -> () = show\n", "*: let f: (ref/Job<() -> Job<i32>>) -> () = show")]
     [InlineData("reference-direct-v", "func show<T, F>(f: F) -> ()\n    F is Callable<() -> T>\n    T is Utf8Format\n    Console.writeLine(\"\\(f())\")\n", "    let f: (() -> i32) -> () = show\n", "")]
 
-    // 7.4.4: a signature in one candidate alone is an additional source of T.
+    // 7.4.4: a signature in one candidate alone is an additional source of T, no common one.
     [InlineData("correlation-v", "func over<T, F>(job: ref/Job<F>, other: T, ready: bool) -> i32\n    F is Callable<() -> T>\n    return 1\nfunc over<T, F>(job: ref/Job<F>, other: T) -> i32\n    F is Callable<() -> T>\n    return 2\n", "    let n = over(Job.init(five), 7, true)\n", "")]
-    [InlineData("correlation-i", "func over<T, F>(job: ref/Job<F>, other: T, ready: bool) -> i32\n    F is Callable<() -> T>\n    return 1\nfunc over<T, F>(job: ref/Job<F>, other: T) -> i32 => 2\n", "    let n = over(Job.init(five), 7, true)\n", "UnprovenAcquisitionCorrelation_Kd: let n = over(Job.init(five), 7, true)")]
+    [InlineData("correlation-i", "func again<V>(v: V) -> V => v@move\nfunc over<T, F>(job: ref/Job<F>, other: T, ready: bool) -> i32\n    F is Callable<() -> T>\n    return 1\nfunc over<T, F>(job: ref/Job<F>, other: T) -> i32 => 2\n", "    let n = over(Job.init(five), again(7), true)\n", "UnprovenAcquisitionCorrelation_Kd: let n = over(Job.init(five), again(7), true)")]
     public void AKeptFunctionBindsWhatItsConstraintSaysOfIt(string form, string declarations, string body, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, declarations + Kept + body, records);
 
