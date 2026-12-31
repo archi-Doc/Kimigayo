@@ -38,13 +38,13 @@ public group Raw
     ///   before reading noinit elements through this view.
     #Lang("RawSlice")
     #Intrinsic("RawSlice")
-    public unsafe func slice<T>(storage: raw/T, length: isize) -> Slice<T>{origin s}
+    public unsafe func slice<T> {origin s} (storage: raw/T, length: isize) -> Slice<T>{s}
     /// Keeps `storage` as a pointer into storage that is borrowed for `s` and only read, without reading it; the caller fixes
     /// the result Origin `s`. `storage` may be any pointer, null included.
     ///
     /// - safety: for `s`, each Place read through the result's `pointer`, or through a pointer derived from it, is live and
     ///   holds a complete value when it is read, and nothing writes it (SPEC 5.6).
-    public unsafe func lend<T>(storage: raw/T) -> Ref<T>{origin s} => Ref<T>.init(storage)
+    public unsafe func lend<T> {origin s} (storage: raw/T) -> Ref<T>{s} => Ref<T>.init(storage)
     /// Reads the value of `T` at `storage` with a volatile access (SPEC 5.6), which the compiler never merges, removes,
     /// duplicates, splits further or reorders with another volatile access.
     ///

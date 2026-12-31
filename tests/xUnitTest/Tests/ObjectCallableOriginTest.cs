@@ -23,17 +23,17 @@ public class ObjectCallableOriginTest
         ScalarEmissionTest.EmitFixture("ObjectCallableOrigin" + mode, source, string.Empty);
     }
 
-    // SPEC 15.4.3 (2), 15.6, 3.6 (DECISIONS Q34, superseding R4-M154): with its result's Origin omitted, `apply` gives a result at the meet of `f`
-    // and `value`, which has the Loans of both, so `direct` keeps the Loan on the Function Item temporary `identity`, which ends with its
-    // statement. `erased` is a local of the whole body and adds no record.
+    // SPEC 15.6, 3.6 (DECISIONS Q34, superseding R4-M154): where its result names the meet of `f` and `value`, the result has the Loans of both,
+    // so `direct` keeps the Loan on the Function Item temporary `identity`, which ends with its statement. `erased` is a local of the whole body and
+    // adds no record. The omission over the two lenders is an error since Q-1848 (15.4.3 (2)).
     [Theory]
     [InlineData("ref")]
     [InlineData("uniq")]
     [InlineData("objref")]
     [InlineData("objuniq")]
-    public void AnOmittedResultOriginKeepsTheBorrowedCalleesTemporary(string mode)
+    public void AResultAtTheMeetKeepsTheBorrowedCalleesTemporary(string mode)
     {
-        var c = MinimalEmissionTest.Analyze(Program(mode, string.Empty));
+        var c = MinimalEmissionTest.Analyze(Program(mode, "{f and value}"));
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         MirTargetSide.Check(c, (DiagnosticCode.ComparisonLoanConflict_Kd, MirTargetSide.At("apply(identity, n@", "identity")));
     }
