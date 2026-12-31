@@ -832,7 +832,7 @@ public sealed partial class Binding
             (qualifier.Declaration is GroupKoto { IsRoot: false } or StructKoto || (qualifier.Declaration is EnumKoto && missing == BindingRequirement.MissingType)))
         {
             HirTables.WriteSymbol(member.Left, qualifier);
-            this.BindContainerQualifier(member.Left, qualifier, scope, this.TypeContext(member.Left, scope));
+            this.BindContainerQualifier(member.Left, qualifier, scope, this.TypeContext(member.Left));
         }
 
         if (first is null || accessible is not null)

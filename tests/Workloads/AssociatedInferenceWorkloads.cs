@@ -169,6 +169,23 @@ internal static class AssociatedInferenceWorkloads
         => SharedContracts(n, "E.(Kind).Tag") + "contract Kind\n    associate Tag\n    func t(self: ref/Self) -> Self.Tag\n    func t2(self: ref/Self) -> Self.Tag\n" +
             "struct E\n    Self is Kind\n    public func t(self: ref/Self) -> D<B0>.(C).X => $abort(\"t\")\n    public func t2(self: ref/Self) -> i32 => 0\n()";
 
+    // PLAN G3460, G1023, G2313 (valid by SPEC 8.3.2, 8.8.1), with no inference: a Type n layers deep that states a clause and conditions its own
+    // conformance on the same one (`clause`), or that is A_k where the layer below is A_(k-1) and B_(k-1), and B_k alike (`pair`), or whose two
+    // arguments are one Type, the associated Type of the layer below (`argument`). Each layer asks the one below twice.
+    internal static string TwiceAsked(string shape, int n)
+    {
+        var (head, bottom, layer) = shape switch
+        {
+            "clause" => ("contract F0\nstruct Leaf\n    Self is F0\nstruct W<S>\n    S is F0\n    Self is F0 when S is F0\n", "Leaf", "W<#>"),
+            "pair" => (string.Concat(Enumerable.Range(0, n + 1).Select(static k => $"contract F{k}\ncontract G{k}\n")) + "struct Leaf\n    Self is F0\n    Self is G0\nstruct W<S>\n" +
+                string.Concat(Enumerable.Range(1, n).Select(static k => $"    Self is F{k} when S is F{k - 1}, S is G{k - 1}\n    Self is G{k} when S is F{k - 1}, S is G{k - 1}\n")), "Leaf", "W<#>"),
+            _ => ("contract F0\ncontract D\n    associate Y\nstruct Leaf\n    Self is F0\nstruct Op<A, B>\n    Self is F0 when A is F0, B is F0\nstruct W<S>\n    Self is D\n    associate D.Y is Op<S, S>\n",
+                "Leaf", "W<#>.(D).Y"),
+        };
+        var type = Enumerable.Range(0, n).Aggregate(bottom, (x, _) => layer.Replace("#", x, StringComparison.Ordinal));
+        return head + $"func need<T>(t: ref/T)\n    T is F{(shape == "pair" ? n : 0)}\n    ()\nfunc use(t: ref/{type}) => need(t)\n()";
+    }
+
     // O-639 (e) A1e C2 (twin c2-form; valid by SPEC 8.5.4, 8.6.2, 8.9.2, 8.5.5: X is Option<bool>, E's Tag bool): D's two paths to C
     // (its explicit one and B's inherited one), whose closure names E's hole only in C's `associate V{origin a} is K for ref{a}/E`, so D's
     // paths are entries only when discovery walks an is-form associated declaration's formation Type.
