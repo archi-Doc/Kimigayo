@@ -32,8 +32,9 @@ namespace Kimi.Compiler;
 //   inference's view, RS (the resting projection nodes, RestingPass), with the internal readers 8.9.1's unifier and the gate's Rests
 //   read (ClassOf, ConstructedMember, TypeOf, RestingClass; O-639 (e) A1c, R7-M271).
 // - Inputs: the view's chain of valid Constraint environments: positive identity premises and their availability (R7-C2e1's
-//   Completion), its written projection facts (DirectFacts; a supplied fact seeds nothing, R7-M248) and a head scope's Types; the Origin declarations'
-//   relations and completion; the pairs' admitted sets; the images ContractTypes left unresolved on a record, a reached limit's as its
+//   Completion), its written projection facts (DirectFacts; a supplied fact seeds nothing, R7-M248, but for the subject of a Semantics fact) and a head scope's Types; the Origin declarations'
+//   relations and completion; the pairs' admitted sets, which read the view's Semantics facts by this very table as it stands (SemanticsClasses), so a pair
+//   that they leave owner alone is a ground of its rounds (IdentityClasses.PairGrounds; PLAN G4070); the images ContractTypes left unresolved on a record, a reached limit's as its
 //   rested projection (BoundTypeKind.RestedProjection), a Language record's in its column (contractRests), which IdentityPremiseErrorRead
 //   reads as a failed input (ContractRestRead; O-639 (e) A2, A4-2; the owner's O-690 (a) and O-691 (a); DECISIONS R7-M271, R7-M275).
 // - Outputs: per view and pass, the classes (ClassesOf) and their Completion (DECISIONS R7-M20's W7); Proven; the premise error; the
@@ -245,11 +246,12 @@ public sealed partial class Binding
     // cut (CutAt), which its judge alone reads (ReadIdentityLimit). A re-entered build answers nothing (Provisional).
     private IdentityClasses? ClassesOf(BindingScope scope, out Completion completion) => this.ReadingOf(scope, false, out completion);
 
-    // SPEC 8.2.3, 8.3.4: the classes by which a Semantics fact of the view speaks of another Type than its own (SpeaksOf): none where no fact can. The view's
-    // own table is read as it stands while it is built, whose rounds ask again (IdentityClasses.PairGrounds), or read.
+    // SPEC 8.2.3, 8.3.4: the classes by which a Semantics fact of the view speaks of another Type than its own (SpeaksOf): none where no fact can. A table
+    // that asks (InUse), the view's or its head's cut one, is read as it stands: its rounds ask again (IdentityClasses.PairGrounds).
     private IdentityClasses? SemanticsClasses(BindingScope scope)
         => !HasClassDomain(scope) || !StatesSemantics(scope, SpeaksByClass) ? null
-            : this.identityClasses.GetValueOrDefault((scope, false)).Classes is { } held && (held.Reading || this.identityBuilding.Contains(scope)) ? held
+            : this.identityClasses.GetValueOrDefault((scope, true)).Classes is { InUse: true } cut ? cut
+            : this.identityClasses.GetValueOrDefault((scope, false)).Classes is { } held && (held.InUse || this.identityBuilding.Contains(scope)) ? held
             : this.ClassesOf(scope, out _);
 
     // W4: the Completion of what a pair layer's set makes of it in `scope` (OwnerTarget, WithoutOwnerLayer): that of the classes that the set is read by.

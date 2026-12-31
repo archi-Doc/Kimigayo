@@ -91,6 +91,16 @@ public partial class TypeIdentityTest
             "let item = source.read()\n    viewer.show(item)\n    viewer.show(first)\n    if again\n        twice(item, source, viewer, false)\n        twice(first, source, viewer, false)\n"));
     }
 
+    // SPEC 8.5.1, 8.9.1: a head reads its atoms so too: `t is owner` is said of the one Type of `s/U` and `t/W`, so the bound Type `U` is `T`, and two references are one.
+    [Fact]
+    public void ATypesHeadReadsTheSetOfItsPair()
+    {
+        const string Head = "struct Two<T, s/U, t/W>\n    T is Copy\n    T is s/U\n    T is t/W\n    t is owner\n";
+        const string Mine = "    let mine: T\n    public init(mine: T) => self.mine = mine\n";
+        Assert.Equal(string.Empty, PairSetCodes(Head + "    Self is Source\n    associate Source.Element is U\n" + Mine + "    public func read(self: ref/Self) -> T => self.mine\n"));
+        Assert.Equal("DuplicateBinding_Kd", PairSetCodes("contract Hold<E>\n    func put(self: ref/Self, e: E) -> ()\n" + Head + "    Self is Hold<T>\n    Self is Hold<U>\n" + Mine + "    public func put(self: ref/Self, e: T) -> () => ()\n"));
+    }
+
     // SPEC 15.6: what the set gives is judged as before: a copy of a lent thing holds its Loan, and so does a whole thing that is taken as `U`.
     [Fact]
     public void AnElementReadByItsSetExecutes()

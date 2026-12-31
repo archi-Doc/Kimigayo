@@ -98,6 +98,9 @@ public sealed partial class Binding
         // Whether a reader's meet is in progress (Same, Refuted, SameButForFreeOrigins), which reads this table's lists: Binding.ReadingOf never opens it then.
         internal bool Reading => this.reading != 0;
 
+        // Whether it is built or read now, so that what is asked of its view is asked by it (Binding.SemanticsClasses).
+        internal bool InUse => !this.closed || this.Reading;
+
         internal int Work { get; private set; }
 
         // G1406-11 C-a: whether this is a Limited reading's table (Binding.ReadingOf, its one writer by MarkLimited: a scope of the
