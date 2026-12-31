@@ -127,6 +127,29 @@ See the [transitive source dependency example](docs/examples/SourceDependencies/
 
 The [UTF-8 formatting example](docs/examples/Utf8Formatting/README.md) covers owning interpolation, user formatters, short-circuit writes and allocation-free fixed buffers.
 
+### Let an AI agent check your project
+
+`kimi csp --Mcp` serves AI agents over the Model Context Protocol (revisions 2026-07-28 and 2025-11-25) on standard input and output. It has one tool, `try`, which checks a project
+as `kimi check` does, with its tests, on the files as they are on the disk at that moment. It only reads: it changes, builds and runs nothing.
+
+Tell the agent's program to start the command in your project's folder. For Claude Code, run there once:
+
+```text
+claude mcp add kimi -- kimi csp --Mcp
+```
+
+Another client needs the same command, `kimi`, with the arguments `csp` and `--Mcp`. From a source checkout, give the full path of `Kimi.dll` behind `dotnet` in place of `kimi`.
+
+`try` answers with
+
+- the verdict, and a list of what was **not** checked: other targets, the other `--Debug` setting where the code asks for it, projects that use this one, and that nothing was built or run;
+- each diagnostic once, with its place, its source line and its repairs;
+- the files that changed since the agent asked last;
+- a number for the state of the files that were checked. With this number as `base` the agent can check the same files again with another `target`, `mode` or `debug`, whatever was changed since. The eight states last asked for are kept.
+
+A long answer is cut at 20,000 characters and names the request for the rest. The server ends when its input is closed, without waiting for a check that is still running; so a shell pipe such as
+`echo … | kimi csp --Mcp` shows no answer of a longer check: keep the input open until the answer has come.
+
 ### Native library requirements
 
 A module declares the native libraries its `#LibraryImport` functions need per target.

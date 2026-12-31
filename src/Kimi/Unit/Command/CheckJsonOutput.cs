@@ -64,7 +64,7 @@ internal static class CheckJsonOutput
         try
         {
             solution.LoadForBuild(null, options, args);
-            failures = solution.SolutionFile.Projects.Count == 0 ? ["The selection is empty: the solution's Projects lists no project."] : [];
+            failures = solution.SolutionFile.Projects.Count == 0 ? [Solution.EmptySelection] : [];
         }
         catch (CommandInputException ex)
         {

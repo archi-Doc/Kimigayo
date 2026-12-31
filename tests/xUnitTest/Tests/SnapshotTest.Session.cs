@@ -39,12 +39,12 @@ public sealed partial class SnapshotTest
         var session = new Session(SourceIdentity.FromPath(project));
         var snapshot = session.Take();
         var units = Units(project).ToArray();
-        var results = units.Select(x => session.Check(snapshot, x.Target, x.Mode, x.Debug)).ToArray();
+        var results = units.Select(x => session.Check(snapshot, x.Target, x.Mode, x.Debug, TestContext.Current.CancellationToken)).ToArray();
         Assert.Equal(8, results.Distinct(ReferenceEqualityComparer.Instance).Count());
         Assert.All(units.Zip(results), x =>
         {
             AssertSame(OnTheDisk(project, x.First.Target, x.First.Mode, x.First.Debug).Output, x.Second.Output);
-            Assert.Same(x.Second, session.Check(session.Take(), x.First.Target, x.First.Mode, x.First.Debug));
+            Assert.Same(x.Second, session.Check(session.Take(), x.First.Target, x.First.Mode, x.First.Debug, TestContext.Current.CancellationToken));
             Assert.Equal(!x.First.Debug && x.First.Target != linux, x.Second.Output.Accepted);
         });
     }
@@ -73,7 +73,7 @@ public sealed partial class SnapshotTest
             var snapshot = session.Take();
             return Array.ConvertAll([CheckMode.Product, CheckMode.Test], mode =>
             {
-                var result = session.Check(snapshot, Target, mode, false);
+                var result = session.Check(snapshot, Target, mode, false, TestContext.Current.CancellationToken);
                 AssertSame(OnTheDisk(project, Target, mode, false).Output, result.Output);
                 return result;
             });
@@ -86,9 +86,9 @@ public sealed partial class SnapshotTest
     {
         var project = this.WriteProject("App", $"Dependencies={{{Lib}}}", ("main.kimi", Valid));
         var session = new Session(SourceIdentity.FromPath(project));
-        var missingFolder = session.Check(session.Take(), Target, CheckMode.Product, false);
+        var missingFolder = session.Check(session.Take(), Target, CheckMode.Product, false, TestContext.Current.CancellationToken);
         Directory.CreateDirectory(Path.Combine(this.directory, "Lib"));
-        var missingFile = session.Check(session.Take(), Target, CheckMode.Product, false);
+        var missingFile = session.Check(session.Take(), Target, CheckMode.Product, false, TestContext.Current.CancellationToken);
         AssertSame(OnTheDisk(project, Target, CheckMode.Product, false).Output, missingFile.Output);
         Assert.NotEqual(missingFolder.Output.Diagnostics, missingFile.Output.Diagnostics);
     }
@@ -102,10 +102,10 @@ public sealed partial class SnapshotTest
         // A state that says neither a content nor a failure: the compiler's own fault, met by the check with every input given.
         var snapshot = Close(project, static key => key.Identity.Value.EndsWith("main.kimi", StringComparison.Ordinal) ? new() : DiskReader.Read(key));
         var session = new Session(snapshot.Input);
-        var first = session.Check(snapshot, Target, CheckMode.Product, false);
+        var first = session.Check(snapshot, Target, CheckMode.Product, false, TestContext.Current.CancellationToken);
         Assert.Equal(CheckOutcome.Faulted, first.Output.Outcome);
         Assert.True(snapshot.Gives(first.Inputs));
-        Assert.NotSame(first, session.Check(snapshot, Target, CheckMode.Product, false));
+        Assert.NotSame(first, session.Check(snapshot, Target, CheckMode.Product, false, TestContext.Current.CancellationToken));
     }
 
     // A held Snapshot keeps its results, for itself, for the same content that comes back, and for another Snapshot with the unit's inputs; one that
@@ -119,15 +119,15 @@ public sealed partial class SnapshotTest
         var session = new Session(SourceIdentity.FromPath(project));
         var first = session.Take();
         session.Hold(first);
-        var result = session.Check(first, Target, CheckMode.Product, false);
+        var result = session.Check(first, Target, CheckMode.Product, false, TestContext.Current.CancellationToken);
         this.Write("App/main.kimi", Broken);
-        Assert.False(session.Check(session.Take(), Target, CheckMode.Product, false).Output.Accepted);
+        Assert.False(session.Check(session.Take(), Target, CheckMode.Product, false, TestContext.Current.CancellationToken).Output.Accepted);
         if (!hold)
         {
             session.Release(first);
         }
 
-        Assert.Equal(hold, ReferenceEquals(result, session.Check(first, Target, CheckMode.Product, false)));
+        Assert.Equal(hold, ReferenceEquals(result, session.Check(first, Target, CheckMode.Product, false, TestContext.Current.CancellationToken)));
         this.Write("App/main.kimi", Valid);
         var again = session.Take();
         Assert.Equal(first.Id, again.Id);
@@ -135,7 +135,7 @@ public sealed partial class SnapshotTest
 
         this.Write("App/t.kimi", Broken);
         session.Release(first); // It is not Current any more where it was held, and unknown otherwise.
-        Assert.Equal(hold, ReferenceEquals(result, session.Check(session.Take(), Target, CheckMode.Product, false)));
+        Assert.Equal(hold, ReferenceEquals(result, session.Check(session.Take(), Target, CheckMode.Product, false, TestContext.Current.CancellationToken)));
     }
 
     // SPEC 23.2.2: Binding alone accepts nothing: a violation that a later phase finds rejects the unit; and the tests' errors are the Test unit's.
@@ -145,14 +145,14 @@ public sealed partial class SnapshotTest
         const string moved = "func f()\n    let s = \"a\"\n    _ = s@move\n    _ = s@move\n";
         var project = this.WriteProject("App", "TestSources={\"t.kimi\"}", ("main.kimi", moved), ("t.kimi", Broken));
         var session = new Session(SourceIdentity.FromPath(project));
-        var output = session.Check(session.Take(), Target, CheckMode.Product, false).Output;
+        var output = session.Check(session.Take(), Target, CheckMode.Product, false, TestContext.Current.CancellationToken).Output;
         Assert.Equal((CheckOutcome.Completed, false), (output.Outcome, output.Accepted));
         Assert.Equal(nameof(DiagnosticCode.MovedPlace_Kd), Assert.Single(output.Diagnostics).Code);
 
         this.Write("App/main.kimi", Valid);
         var snapshot = session.Take();
-        Assert.True(session.Check(snapshot, Target, CheckMode.Product, false).Output.Accepted);
-        Assert.Equal([("t.kimi", nameof(DiagnosticCode.MissingSyntax_Kd))], Located(session.Check(snapshot, Target, CheckMode.Test, false).Output));
+        Assert.True(session.Check(snapshot, Target, CheckMode.Product, false, TestContext.Current.CancellationToken).Output.Accepted);
+        Assert.Equal([("t.kimi", nameof(DiagnosticCode.MissingSyntax_Kd))], Located(session.Check(snapshot, Target, CheckMode.Test, false, TestContext.Current.CancellationToken).Output));
     }
 
     // SPEC 23.4, 23.5: a Snapshot closed over the state of an editor's server, open documents in place of their files, is what the server has checked:
@@ -194,7 +194,7 @@ public sealed partial class SnapshotTest
         foreach (var (key, unit) in harness.Workspace.Units)
         {
             var snapshot = snapshots[key];
-            var output = new Session(key.Owner).Check(snapshot, key.Target, key.Kind == UnitKind.Test ? CheckMode.Test : CheckMode.Product, false).Output;
+            var output = new Session(key.Owner).Check(snapshot, key.Target, key.Kind == UnitKind.Test ? CheckMode.Test : CheckMode.Product, false, TestContext.Current.CancellationToken).Output;
             AssertSame(unit.Result!.Output, output);
             expected.UnionWith(output.Diagnostics.Select(x => (output.Sources[x.Source].Path, x.Code, Range(x.Display?.Range ?? default))));
         }
