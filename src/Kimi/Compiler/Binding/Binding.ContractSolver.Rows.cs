@@ -261,13 +261,14 @@ public sealed partial class Binding
 
     private BoundType RequestKey(BoundType subject, IdentityClasses? classes) => classes is null ? subject : this.ClassKey(subject, classes);
 
-    // An entered request's preparation: the view's entry in Closure(view) and, for an outermost request whose entry is not Kept, the
-    // view's readings in it, after which the entry is Kept when every reading the preparation formed was kept and the request's class
+    // An entered request's preparation: the view's entry in Closure(view) and, for an outermost request, the view's readings in it, unless it is Kept
+    // and they may be read (an entry's readings are read only in KeptRegion, R7-M20: outside it an outermost request forms its own). The entry is Kept
+    // when every reading the preparation formed was kept and the request's class
     // keys are final (R7-C2e2-1's N1). Returns the entry and whether the rows may be kept: the outermost request's, in the kept region, with
     // final keys and a preparation that formed no reading (every reading it read was a kept one).
     private (ViewIndex Index, bool Keep) PrepareRows(RowsTerms request)
     {
-        var index = this.IndexOf(request.View, request.Serial);
+        var index = this.IndexOf(request.View, request.Serial, request.Final);
 
         // The look-up demands nothing, so a nested demand comes from a reading that is being formed (FormReading): it reads the written facts alone. The
         // request's premises are the view it took: a demand of its preparation that moved them is a builder's broken contract. A Kept entry needs no preparation.
@@ -277,8 +278,9 @@ public sealed partial class Binding
         }
 
         var keep = this.KeptRegion && request.Final;
-        if (!index.Kept)
+        if (!index.Kept || (index.Readings && !this.KeptRegion))
         {
+            index.DropReadings();
             var (formations, stores) = (this.readingFormations, this.readingStores);
             if (this.IndexNormalized(index, request.View) != request.Serial)
             {
@@ -304,7 +306,7 @@ public sealed partial class Binding
         if (sited && !request.Own)
         {
             var own = this.AtOwnView(request);
-            index = this.IndexOf(own.View, own.Serial);
+            index = this.IndexOf(own.View, own.Serial, own.Final);
             index.Kept = true; // Outside the class domain: the written facts alone, no key and no reading.
         }
 
@@ -325,26 +327,21 @@ public sealed partial class Binding
     }
 
     // The entry of the view value in Closure(view): when the view has none at its serial, its entry is formed in place with the written
-    // facts, owned by the outermost request until Kept.
-    private ViewIndex IndexOf(EvidenceView view, int serial)
+    // facts and, where the asker's classes are the view's, their keys; it goes with the outermost request unless those are final (`final`).
+    private ViewIndex IndexOf(EvidenceView view, int serial, bool final)
     {
-        if (this.EntryOf(view, serial) is { } entry)
+        if (this.enumerateIndex.TryGetValue(view, out var index) && index.Serial == serial)
         {
-            return entry;
+            return index;
         }
 
-        var index = this.enumerateIndex.GetValueOrDefault(view) ?? (this.enumerateIndexPool.Count != 0 ? this.enumerateIndexPool.Pop() : new());
-        index.Open(serial);
+        index ??= this.enumerateIndexPool.Count != 0 ? this.enumerateIndexPool.Pop() : new();
+        index.Open(serial, final);
         this.enumerateIndex[view] = index;
         this.enumerateOwned.Add(view);
         this.IndexWritten(index, view);
         return index;
     }
-
-    // The view's entry where one serves the asker at its serial, else null. An entry's readings are read only in KeptRegion (R7-M20):
-    // outside it an outermost request forms its own, and the entry again; a nested demand reads written facts alone, so any entry serves it.
-    private ViewIndex? EntryOf(EvidenceView view, int serial)
-        => this.enumerateIndex.TryGetValue(view, out var index) && index.Serial == serial && (!index.Readings || this.readingForms || this.KeptRegion) ? index : null;
 
     // The view's facts as written into its entry, each row's under its subject and a fact with a row atom (RowAtom) under its atom's
     // subject, then under the open table's keys (IndexClassKeys). A bucket's order is Add's, whatever the filing order of the two.
@@ -413,7 +410,7 @@ public sealed partial class Binding
             throw new InvalidOperationException("A closure validator's read was entered from a request or another read (InternalInvariant; R7-C2e2-2).");
         }
 
-        var index = this.IndexOf(this.ViewOf(scope), SerialOf(scope));
+        var index = this.IndexOf(this.ViewOf(scope), SerialOf(scope), false);
         this.enumerateWalking++;
         return index;
     }
@@ -425,12 +422,12 @@ public sealed partial class Binding
         this.DropOwnedEntries();
     }
 
-    // The outermost request returned: the entries it formed go back to the pool unless Kept.
+    // The outermost request returned: the entries it formed go back to the pool unless their keys are final.
     private void DropOwnedEntries()
     {
         foreach (var key in this.enumerateOwned)
         {
-            if (this.enumerateIndex.TryGetValue(key, out var index) && !index.Kept)
+            if (this.enumerateIndex.TryGetValue(key, out var index) && !index.Final)
             {
                 this.enumerateIndex.Remove(key);
                 this.enumerateIndexPool.Push(index);
@@ -508,20 +505,26 @@ public sealed partial class Binding
         internal bool Own => ReferenceEquals(this.View.Premises, this.Scope);
     }
 
-    // An entry of Closure(view) (the class header's): the serial it was formed at, whether it is Kept, its buckets by (chain scope,
+    // An entry of Closure(view) (the class header's): the serial it was formed at, whether its keys are Final and it is Kept, its buckets by (chain scope,
     // kind, SubjectKey) and its kept rows by subject. Its lists stay with it, capacity kept.
     internal sealed class ViewIndex
     {
         private readonly List<List<(BoundConstraint Raw, BoundConstraint Fact)>> lists = new();
         private readonly List<List<PremiseRow>> rowLists = new();
+        private readonly HashSet<List<(BoundConstraint Raw, BoundConstraint Fact)>> read = new(); // the buckets with a reading
         private int used;
         private int rowsUsed;
+        private bool writtenPatterns;
 
         internal int Serial { get; private set; }
 
+        // Whether the keys of its written facts are final (RowsTerms.Final): the facts and the keys then stay as long as the serial and the publication.
+        internal bool Final { get; private set; }
+
+        // Whether its readings stay with them: each is a kept one.
         internal bool Kept { get; set; }
 
-        internal bool Readings { get; private set; }
+        internal bool Readings => this.read.Count != 0;
 
         // Whether a fact is filed under a family's pattern (Binding.IsFamilyPattern), which each application of it may state.
         internal bool Patterns { get; private set; }
@@ -535,16 +538,29 @@ public sealed partial class Binding
         // A publication started: the entry is formed again in place at its view's next read.
         internal void Forget() => this.Serial = -1;
 
-        internal void Open(int serial)
+        internal void Open(int serial, bool final)
         {
             this.Serial = serial;
+            this.Final = final;
             this.Kept = false;
-            this.Readings = false;
-            this.Patterns = false;
+            this.read.Clear();
+            this.Patterns = this.writtenPatterns = false;
             this.Buckets.Clear();
             this.used = 0;
             this.Rows.Clear();
             this.rowsUsed = 0;
+        }
+
+        // The readings of an earlier request go out: the written facts are left as they were filed.
+        internal void DropReadings()
+        {
+            foreach (var list in this.read)
+            {
+                list.RemoveAll(static pair => !ReferenceEquals(pair.Raw, pair.Fact));
+            }
+
+            this.read.Clear();
+            this.Patterns = this.writtenPatterns;
         }
 
         // A look-up's rows, copied into a pooled list; a subject already kept keeps its first copy, but for a sited one, which gives way.
@@ -603,8 +619,15 @@ public sealed partial class Binding
             }
 
             list.Insert(position, (raw, fact));
-            this.Readings |= !ReferenceEquals(raw, fact);
             this.Patterns |= binding.IsFamilyPattern(FilingAtom(fact).Subject);
+            if (ReferenceEquals(raw, fact))
+            {
+                this.writtenPatterns = this.Patterns;
+            }
+            else
+            {
+                this.read.Add(list);
+            }
 
             bool Before(BoundType subject, BoundType other) => Own(subject) != Own(other) ? Own(subject) : Order(subject, other) < 0;
 
