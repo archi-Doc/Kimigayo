@@ -93,6 +93,18 @@ public sealed partial class Binding
         return current;
     }
 
+    // The root of the written Type that holds `node`, outside every nested signature.
+    private static Koto WrittenRoot(Koto node)
+    {
+        var end = FormationEnd(node);
+        while (end.Parent is FunctionTypeKoto signature)
+        {
+            end = FormationEnd(signature);
+        }
+
+        return end;
+    }
+
     // Whether the projection whose subject `node` is holds it: a clause keeps each projection that it names as written, so the walk of the Type
     // around it forms the subject too. One that names nothing holds none.
     private static bool HoldsSubject(Koto node)

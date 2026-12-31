@@ -286,7 +286,7 @@ public partial class ResultPremiseTest
     // record back to Binding at the same site.
     [Theory]
     [InlineData("cl1", "func pin1(q: ref/i32) -> Option<ref{static}/ref{q}/i32>\n    q outlives static\n    return .None\nfunc mk() -> i32\n    let g: (ref/i32) -> Option<ref{static}/(ref/i32)> = pin1\n    return 0\n", "UnprovenOriginRelation_Kd ref{static}/(ref/i32)")]
-    [InlineData("rk4", "func leak(p: ref/i32, q: ref/i32) -> (Option<ref{p}/ref{q}/i32>, ref{p}/i32)\n    return (.None, q)\nfunc use(x: ref/i32) -> i32\n    let local: i32 = 5\n    let g: (ref/i32, ref/i32) -> (Option<ref/(ref/i32)>, ref/i32) = leak\n    return g(x, local@ref).1@follow\n", "")]
+    [InlineData("rk4", "func leak(p: ref/i32, q: ref/i32) -> (Option<ref{p}/ref{q}/i32>, ref{p}/i32)\n    return (.None, q)\nfunc use(x: ref/i32) -> i32\n    let local: i32 = 5\n    let g: (a: ref/i32, b: ref/i32) -> (Option<ref{a and b}/(ref{a and b}/i32)>, ref{a and b}/i32) = leak\n    return g(x, local@ref).1@follow\n", "")]
     public void AnItemsClauseHoldsByItsTargetClausesTheTargetGives(string form, string body, string records)
         => OriginRelationDiagnosticTest.AssertRecords(form, body, records, null);
 }

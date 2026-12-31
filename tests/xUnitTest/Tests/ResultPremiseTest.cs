@@ -38,9 +38,9 @@ public partial class ResultPremiseTest
     // conversions to a common Function Type, and a Callable argument. The top-level result part keeps the Loan on `other`.
     private const string ItemUses = LeakItem +
         "func leakWritten(p: ref/i32, q: ref/i32) -> (Option<ref{p}/ref{q}/i32>, ref{p}/i32)\n    q outlives p\n    return (.None, q)\n\n" +
-        "func apply<F>(f: ref/F, x: ref/i32, y: ref/i32) -> i32\n    F is Callable<(ref/i32, ref/i32) -> (Option<ref/(ref/i32)>, ref/i32)>\n    return f(x, y).1@follow\n\n" +
+        "func apply<F>(f: ref/F, x: ref/i32, y: ref/i32) -> i32\n    F is Callable<(a: ref/i32, b: ref/i32) -> (Option<ref{a and b}/(ref{a and b}/i32)>, ref{a and b}/i32)>\n    return f(x, y).1@follow\n\n" +
         "func run(x: ref/i32) -> i32\n    let local: i32 = 5\n    let fr = leak\n    let g = fr@ref\n    let written = leakWritten\n" +
-        "    let erased: (ref/i32, ref/i32) -> (Option<ref/(ref/i32)>, ref/i32) = fr\n    let referenced: (ref/i32, ref/i32) -> (Option<ref/(ref/i32)>, ref/i32) = leak\n" +
+        "    let erased: (a: ref/i32, b: ref/i32) -> (Option<ref{a and b}/(ref{a and b}/i32)>, ref{a and b}/i32) = fr\n    let referenced: (a: ref/i32, b: ref/i32) -> (Option<ref{a and b}/(ref{a and b}/i32)>, ref{a and b}/i32) = leak\n" +
         "    return fr(x, local@ref).1@follow + g(x, local@ref).1@follow + written(x, local@ref).1@follow + erased(x, local@ref).1@follow + referenced(x, local@ref).1@follow + apply(leak@ref, x, local@ref)\n\n" +
         "let a: i32 = 7\nvar other: i32 = 3\nlet top = leak\nlet pair = top(a@ref, other@ref)\nlet second = pair.1\n" +
         "require second@follow == 3 else => $abort(\"second\")\nConsole.writeLine(\"\\(run(a@ref)) \\(second@follow)\")\n";
@@ -58,7 +58,7 @@ public partial class ResultPremiseTest
         "func leakg<T>(p: ref/T, q: ref/T) -> (Option<ref{p}/ref{q}/T>, ref{p}/T)\n    return (.None, q)\n\n" +
         "func leakw<T>(p: ref/T, q: ref/T) -> (Option<ref{p}/ref{q}/T>, ref{p}/T)\n    q outlives p\n    return (.None, q)\n\n" +
         "func run(x: ref/i32) -> i32\n    let local: i32 = 5\n    let plain = idg<i32>\n    let premise = leakg<i32>\n    let written = leakw<i32>\n" +
-        "    let erased: (ref/i32, ref/i32) -> (Option<ref/(ref/i32)>, ref/i32) = premise\n    let make = pairOf<i32>\n    let made = make(x, local@ref)\n" +
+        "    let erased: (a: ref/i32, b: ref/i32) -> (Option<ref{a and b}/(ref{a and b}/i32)>, ref{a and b}/i32) = premise\n    let make = pairOf<i32>\n    let made = make(x, local@ref)\n" +
         "    let extra = match made.second\n        .Some(let r) => r@follow\n        .None => 0\n" +
         "    return plain(x, local@ref).1@follow + premise(x, local@ref).1@follow + written(x, local@ref).1@follow + erased(x, local@ref).1@follow + made.first@follow + extra\n\n" +
         "let a: i32 = 7\nConsole.writeLine(\"\\(run(a@ref))\")\n";
@@ -118,9 +118,9 @@ public partial class ResultPremiseTest
     // Stores beside a second invariant slot, which fixes p.
     private const string StoresHeld = "func mk(p: ref/i32, q: ref/i32, slot: uniq/ref{q}/i32, held: uniq/ref{p}/i32) -> Option<D{a: p, b: q}>\n    slot@follow = p\n    return .None\n";
 
-    private const string Converted = "let f: (ref{e}/i32, ref{c}/i32, uniq/ref{c}/i32) -> Option<D> = mk";
+    private const string Converted = "let f: (ref{e}/i32, ref{c}/i32, a: uniq/ref{c}/i32) -> Option<D{a: e and c and a, b: e and c and a}> = mk";
 
-    private const string ConvertedHeld = "let f: (ref{e}/i32, ref{c}/i32, uniq/ref{c}/i32, uniq/ref{e}/i32) -> Option<D> = mk";
+    private const string ConvertedHeld = "let f: (ref{e}/i32, ref{c}/i32, a: uniq/ref{c}/i32, b: uniq/ref{e}/i32) -> Option<D{a: e and c and a and b, b: e and c and a and b}> = mk";
 
     private const string Give = "contract K\n    associate Item\n    func give(self: ref/Self) -> Self.Item\n";
 
@@ -350,7 +350,7 @@ public partial class ResultPremiseTest
     public void AConversionProvesTheImplementationsConditions()
     {
         // The premise shapes the instantiation, as the written clause does (the premise-only form blamed the 1st parameter).
-        var erased = LeakItem + "func escape(x: ref/i32) -> i32\n    let local: i32 = 99\n    let fr: (ref/i32, ref/i32) -> (Option<ref/(ref/i32)>, ref/i32) = leak\n    let pair = fr(x, local@ref)\n    return pair.1@follow\n" + Main;
+        var erased = LeakItem + "func escape(x: ref/i32) -> i32\n    let local: i32 = 99\n    let fr: (a: ref/i32, b: ref/i32) -> (Option<ref{a and b}/(ref{a and b}/i32)>, ref{a and b}/i32) = leak\n    let pair = fr(x, local@ref)\n    return pair.1@follow\n" + Main;
         Assert.True(DiagnosticCorpus.Check(erased).Accepted);
 
         var item = Pin + "func forward(x: ref{static}/i32) -> ref{static}/i32\n    let fr = pin\n    let g: (ref/i32) -> ref{static}/i32 = fr\n    return g(x)\n" + Main;
@@ -703,10 +703,10 @@ public partial class ResultPremiseTest
         // A Function Item converted to a nested Function Type assumes that Type's own well-formedness (the owner's (a)), so leak's
         // premise adds no conversion record; mk's result Type relates a per-call input to `b`, which is mk's record where it is written
         // (SPEC 15.3.4, DECISIONS R4-M162). Writing the input over `b` converts.
-        var converted = LeakItem + "func mk(b: ref/i32) -> (ref{b}/i32, ref/i32) -> (Option<ref{b}/(ref/i32)>, ref{b}/i32)\n    return leak\n" + Main;
+        var converted = LeakItem + "func mk(b: ref/i32) -> (ref{b}/i32, a: ref/i32) -> (Option<ref{b}/(ref{b and a}/i32)>, ref{b}/i32)\n    return leak\n" + Main;
         var record = Assert.Single(DiagnosticCorpus.Check(converted).Diagnostics);
-        Assert.Equal((nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "ref{b}/(ref/i32)"), (record.Code, Text(converted, record.Span)));
-        Assert.True(DiagnosticCorpus.Check(converted.Replace("(ref{b}/i32, ref/i32) ->", "(ref{b}/i32, ref{b}/i32) ->", StringComparison.Ordinal)).Accepted);
+        Assert.Equal((nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "ref{b}/(ref{b and a}/i32)"), (record.Code, Text(converted, record.Span)));
+        Assert.True(DiagnosticCorpus.Check(converted.Replace("a: ref/i32) -> (Option<ref{b}/(ref{b and a}/i32)>", "ref{b}/i32) -> (Option<ref{b}/(ref/i32)>", StringComparison.Ordinal)).Accepted);
     }
 
     // SPEC 15.3.4, 15.6.1 (DECISIONS R4-M162): a nested signature's result is a written Type of the declaration that contains it, judged
