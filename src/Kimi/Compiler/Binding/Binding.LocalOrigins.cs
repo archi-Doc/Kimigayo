@@ -48,10 +48,10 @@ public sealed partial class Binding
     // never met, with `condition` clipped to the case of its binders (PairMask); HandOmittedBounds hands it to the Origin's region once both
     // of the local's declarations are resolved, where the declaration's one solver reads it by its row. A bound that the graph takes moves the Origin
     // state too: its row may be one that stands already, which moves nothing (PLAN G3371).
-    private void RecordInitializerBound(BoundOrigin variable, BoundOrigin bound, Koto use, BorrowPattern condition)
+    private void RecordInitializerBound(BoundOrigin variable, BoundOrigin bound, Koto use, BorrowPattern condition, bool own)
     {
         var version = this.regionVersion;
-        this.RecordBound(bound, variable, use, condition & this.PairMask(variable), variable.Body, false);
+        this.RecordBound(bound, variable, use, condition & this.PairMask(variable), variable.Body, own);
         this.originStateVersion += this.regionVersion - version;
     }
 
@@ -126,7 +126,7 @@ public sealed partial class Binding
             if (this.obligations[i] is { Kind: BindingObligationKind.OriginOutlives, OnlyChecks: false, Longer: { } longer, Shorter: { } shorter, Body.IsBody: true } row &&
                 row.Body != shorter.Body && this.InitializerInfers(shorter, row.Use, local) && this.PublishedBound(longer, row.Body, shorter) is { } published)
             {
-                this.RecordInitializerBound(shorter, published, row.Use, row.Cases.Fixed);
+                this.RecordInitializerBound(shorter, published, row.Use, row.Cases.Fixed, row.Own);
             }
         }
 

@@ -23,7 +23,7 @@ public class GenericFunctionReferenceTest
     private const string FirstOf = "func firstOf<T>(a: T, b: ref/i32) -> T => a@move\n";
     private const string Pick = "func pick<T>(a: T, b: T) -> T => a@move\n";
     private const string ResultOnly = "func g<T>(a: ref/i32, b: ref/i32) -> T => $abort(\"never\")\n";
-    private const string ApplyTwo = "func apply<F>(action: ref/F, a: ref/i32, b: ref/i32) -> ref{a and b}/i32\n    F is Callable<(ref/i32, ref/i32) -> ref/i32>\n    return action(a, b)\n";
+    private const string ApplyTwo = "func apply<F>(action: ref/F, a: ref/i32, b: ref/i32) -> ref{a and b}/i32\n    F is Callable<(a: ref/i32, b: ref/i32) -> ref{a and b}/i32>\n    return action(a, b)\n";
     private const string Counter = "struct Counter\n    var value: i32\n\n    public init(value: i32)\n        self.value = value\n\n    public func pick<T>(self, other: T) -> T => other@move\n";
     private const string Tagged = "func tagged<T>(a: T, s: string) -> T => a@move\n";
     private const string OwnedBox = "struct Box\n    var value: string\n\n    public init(value: string)\n        self.value = value@move\n\n    public func pick<T>(self: Self, other: T) -> T => other@move\n";
@@ -78,9 +78,9 @@ public class GenericFunctionReferenceTest
     [InlineData("PerCallWrappedCallable", "func apply<F>(action: ref/F, x: ref/i32) -> ref{x}/i32\n    F is Callable<(ref/i32) -> ref/i32>\n    return action(x)\n" + Identity + "let x: i32 = 5\nrequire apply(func (value) => identity(value), x@ref)@follow == 5 else => $abort(\"callable\")", "")]
     [InlineData("PerCallWrappedNamed", "func both<T>(first: T ! count as second: i32) -> T => first@move\nlet g: (ref/i32, i32) -> ref/i32 = func (first, second) => both(first, count: second)\nlet n: i32 = 6\nrequire g(n@ref, 1)@follow == 6 else => $abort(\"named\")", "")]
     [InlineData("PerCallWrappedExclusive", "func second<T>(count: i32, value: T) -> T => value@move\nlet s: (i32, uniq/i32) -> uniq/i32 = func (count, value) => second(count, value)\nvar n: i32 = 7\nrequire s(1, n@uniq)@follow == 7 else => $abort(\"exclusive\")", "")]
-    [InlineData("PerCallWrappedTwoInputs", FirstOf + "let f: (ref/i32, ref/i32) -> ref/i32 = func (a, b) => firstOf(a, b)\nlet x: i32 = 1\nlet y: i32 = 2\nrequire f(x@ref, y@ref)@follow == 1 else => $abort(\"two\")", "")]
-    [InlineData("PerCallWrappedMember", Counter + "let f: (ref/Counter, ref/i32) -> ref/i32 = func (p1, other) => Counter.pick(p1, other)\nlet c = Counter.init(value: 1)\nlet n: i32 = 4\nrequire f(c@ref, n@ref)@follow == 4 else => $abort(\"member\")", "")]
-    [InlineData("PerCallWrappedMeet", Pick + "let f: (ref/i32, ref/i32) -> ref/i32 = func (a, b) => pick(a, b)\nlet x: i32 = 1\nlet y: i32 = 2\nrequire f(x@ref, y@ref)@follow == 1 else => $abort(\"meet\")", "")]
+    [InlineData("PerCallWrappedTwoInputs", FirstOf + "let f: (a: ref/i32, b: ref/i32) -> ref{a and b}/i32 = func (a, b) => firstOf(a, b)\nlet x: i32 = 1\nlet y: i32 = 2\nrequire f(x@ref, y@ref)@follow == 1 else => $abort(\"two\")", "")]
+    [InlineData("PerCallWrappedMember", Counter + "let f: (a: ref/Counter, b: ref/i32) -> ref{a and b}/i32 = func (p1, other) => Counter.pick(p1, other)\nlet c = Counter.init(value: 1)\nlet n: i32 = 4\nrequire f(c@ref, n@ref)@follow == 4 else => $abort(\"member\")", "")]
+    [InlineData("PerCallWrappedMeet", Pick + "let f: (a: ref/i32, b: ref/i32) -> ref{a and b}/i32 = func (a, b) => pick(a, b)\nlet x: i32 = 1\nlet y: i32 = 2\nrequire f(x@ref, y@ref)@follow == 1 else => $abort(\"meet\")", "")]
     [InlineData("PerCallWrappedShadowed", "func identity<T>(identity: T) -> T => identity@move\nlet h: (ref/i32) -> ref/i32 = func (p1) => identity(p1)\nlet n: i32 = 8\nrequire h(n@ref)@follow == 8 else => $abort(\"shadowed\")", "")]
     [InlineData("PerCallWrappedCallableTwoInputs", ApplyTwo + FirstOf + "let x: i32 = 5\nrequire apply(func (a, b) => firstOf(a, b), x@ref, x@ref)@follow == 5 else => $abort(\"callable\")", "")]
     [InlineData("PerCallWrappedMoved", Tagged + "let f: (ref/i32, string) -> ref/i32 = func (a, s) => tagged(a, s@move)\nlet n: i32 = 2\nrequire f(n@ref, \"x\")@follow == 2 else => $abort(\"moved\")", "")]
@@ -181,8 +181,8 @@ public class GenericFunctionReferenceTest
     [InlineData("SecondParameter", "func second<T>(count: i32, value: T) -> T => value@move\nlet s: (i32, uniq/i32) -> uniq/i32 = second", "second", "2nd", "uniq/i32")]
     [InlineData("Named", "func both<T>(first: T ! count as second: i32) -> T => first@move\nlet g: (ref/i32, i32) -> ref/i32 = both", "both", "1st", "ref/i32")]
     // The elided result of S is the meet of both inputs, which the slot bound from the 1st parameter fits.
-    [InlineData("TwoInputs", FirstOf + "let f: (ref/i32, ref/i32) -> ref/i32 = firstOf", "firstOf", "1st", "ref/i32")]
-    [InlineData("Member", Counter + "let f: (ref/Counter, ref/i32) -> ref/i32 = Counter.pick", "Counter.pick", "2nd", "ref/i32")]
+    [InlineData("TwoInputs", FirstOf + "let f: (a: ref/i32, b: ref/i32) -> ref{a and b}/i32 = firstOf", "firstOf", "1st", "ref/i32")]
+    [InlineData("Member", Counter + "let f: (a: ref/Counter, b: ref/i32) -> ref{a and b}/i32 = Counter.pick", "Counter.pick", "2nd", "ref/i32")]
     [InlineData("CallableTwoInputs", ApplyTwo + FirstOf + "let x: i32 = 5\nlet r = apply(firstOf, x@ref, x@ref)", "firstOf", "1st", "ref/i32")]
     // A written Type argument's omitted Origin is solved by local inference, which only the per-call Origin would satisfy.
     [InlineData("Explicit", Identity + "let f: (ref/i32) -> ref/i32 = identity<ref/i32>", "identity<ref/i32>", "1st", "ref/i32")]
@@ -235,8 +235,8 @@ public class GenericFunctionReferenceTest
     // SPEC 10.6, 15.3.6: a slot that only the meet of several parameters' per-call Origins would satisfy names them all and relates each
     // written parameter of S. The Callable form was accepted with that meet in the bound argument before (2026-10-05).
     [Theory]
-    [InlineData("Meet", Pick + "let f: (ref/i32, ref/i32) -> ref/i32 = pick", "pick")]
-    [InlineData("ResultOnly", ResultOnly + "let h: (ref/i32, ref/i32) -> ref/i32 = g", "g")]
+    [InlineData("Meet", Pick + "let f: (a: ref/i32, b: ref/i32) -> ref{a and b}/i32 = pick", "pick")]
+    [InlineData("ResultOnly", ResultOnly + "let h: (a: ref/i32, b: ref/i32) -> ref{a and b}/i32 = g", "g")]
     [InlineData("CallableResultOnly", ApplyTwo + ResultOnly + "let x: i32 = 5\nlet r = apply(g, x@ref, x@ref)", "g")]
     public void PerCallOriginsOfSeveralParametersAreNamedTogether(string name, string source, string reference)
     {
@@ -261,7 +261,7 @@ public class GenericFunctionReferenceTest
     // SPEC 10.5: failed slot binding keeps TypeMismatch_Kd at the reference, the declaration's own signature against S.
     // A reached constraint failure is tested separately with its actual obligation.
     [Theory]
-    [InlineData(FirstOf + "let f: (ref/i32, ref/i64) -> ref/i32 = firstOf", "firstOf", "expected (ref/i32, ref/i64) -> ref/i32, found (T, ref/i32) -> T")]
+    [InlineData(FirstOf + "let f: (a: ref/i32, b: ref/i64) -> ref{a and b}/i32 = firstOf", "firstOf", "expected (a: ref/i32, b: ref/i64) -> ref/i32, found (T, ref/i32) -> T")]
 
     // A slot no position binds is no substituted signature, whether or not its contract would fit (InternalInvariant_Kd and
     // UnprovenOriginContract_Kd before PLAN G490).
@@ -287,7 +287,7 @@ public class GenericFunctionReferenceTest
     [InlineData("explicit-v", "func identity<T>(v: T) -> T => v@move\nfunc host() -> i32\n    let f: (ref{static}/i32) -> ref{static}/i32 = identity<ref{static}/i32>\n    return 0\npublic func main() => ()\n", "")]
     // A clause over such a slot adds no record of its own: T has no Type at which `T is Owned` could be asked.
     [InlineData("keep-owned-i", "func keep<T>(value: T) -> T\n    T is Owned\n    return value@move\nlet h: (ref/i32) -> ref/i32 = keep\n", "MissingOriginBinding_Kd 4:31")]
-    [InlineData("first-owned-i", "func firstOf<T>(a: T, b: ref/i32) -> T\n    T is Owned\n    return a@move\nlet f: (ref/i32, ref/i32) -> ref/i32 = firstOf\n", "MissingOriginBinding_Kd 4:40")]
+    [InlineData("first-owned-i", "func firstOf<T>(a: T, b: ref/i32) -> T\n    T is Owned\n    return a@move\nlet f: (a: ref/i32, b: ref/i32) -> ref{a and b}/i32 = firstOf\n", "MissingOriginBinding_Kd 4:55")]
     [InlineData("expl-omit-i", "func idt<T>(v: T) -> i32 => 0\nfunc host() -> i32\n    let f: (ref/i32) -> i32 = idt<ref/i32>\n    return 0\npublic func main() => ()\n", "MissingOriginBinding_Kd 3:31")]
     [InlineData("expl-omit-v", "func idt<T>(v: T) -> i32 => 0\nfunc host(p: ref/i32) -> i32\n    p outlives static\n    let f: (ref{p}/i32) -> i32 = idt<ref/i32>\n    return 0\npublic func main() => ()\n", "")]
     [InlineData("expl-part-v", "func idt<T>(v: T) -> i32 => 0\nfunc host(w: ref{origin q}/ref{origin p}/i32) -> i32\n    p outlives static\n    q outlives static\n    let f: (ref{q}/ref{p}/i32) -> i32 = idt<ref/ref{static}/i32>\n    return 0\npublic func main() => ()\n", "")]
@@ -298,10 +298,10 @@ public class GenericFunctionReferenceTest
     [InlineData("expl-nest-v", "struct Sink<T>\n    public let g: Option<(T) -> i32>\n    public init() => self.g = .None\nfunc sk<T>(a: Sink<T>) -> i32 => 0\nfunc host() -> i32\n    let f: (Sink<ref/i32>) -> i32 = sk<ref{static}/i32>\n    return 0\npublic func main() => ()\n", "")]
     [InlineData("contfix-v", "struct Box<T>\n    public init() => ()\n    public func g<U>(a: T, b: U) -> i32 => 0\nfunc host(p: ref/i32) -> i32\n    p outlives static\n    let h: (ref{p}/i32, i32) -> i32 = Box<ref{static}/i32>.g\n    return 0\npublic func main() => ()\n", "")]
     [InlineData("contfix-i", "struct Box<T>\n    public init() => ()\n    public func g<U>(a: T, b: U) -> i32 => 0\nfunc host(p: ref/i32) -> i32\n    let h: (ref{p}/i32, i32) -> i32 = Box<ref{static}/i32>.g\n    return 0\npublic func main() => ()\n", "UnprovenOriginContract_Kd 5:39")]
-    [InlineData("inf-res2-v", "func fst<T>(a: ref/i32, b: T) -> T => b@move\nfunc host() -> i32\n    let f: (ref/i32, ref{static}/i32) -> ref/i32 = fst<ref{static}/i32>\n    return 0\npublic func main() => ()\n", "")]
+    [InlineData("inf-res2-v", "func fst<T>(a: ref/i32, b: T) -> T => b@move\nfunc host() -> i32\n    let f: (a: ref/i32, ref{static}/i32) -> ref{a}/i32 = fst<ref{static}/i32>\n    return 0\npublic func main() => ()\n", "")]
     [InlineData("ctl-res-v", "func con(a: ref/i32) -> Option<ref{static}/i32> => .None\nfunc host() -> i32\n    let f: (ref/i32) -> Option<ref/i32> = con\n    return 0\npublic func main() => ()\n", "")]
     [InlineData("ctl-res-i", "func con(a: ref/i32) -> Option<ref/i32> => .None\nfunc host() -> i32\n    let f: (ref/i32) -> Option<ref{static}/i32> = con\n    return 0\npublic func main() => ()\n", "UnprovenOriginContract_Kd 3:51")]
-    [InlineData("ctl-res2-v", "func fst(a: ref/i32, b: ref{static}/i32) -> ref{static}/i32 => b\nfunc host() -> i32\n    let f: (ref/i32, ref{static}/i32) -> ref/i32 = fst\n    return 0\npublic func main() => ()\n", "")]
+    [InlineData("ctl-res2-v", "func fst(a: ref/i32, b: ref{static}/i32) -> ref{static}/i32 => b\nfunc host() -> i32\n    let f: (a: ref/i32, ref{static}/i32) -> ref{a}/i32 = fst\n    return 0\npublic func main() => ()\n", "")]
     [InlineData("ctl-nest-v", "struct Sink<T>\n    public let g: Option<(T) -> i32>\n    public init() => self.g = .None\nfunc sk(a: Sink<ref{static}/i32>) -> i32 => 0\nfunc host() -> i32\n    let f: (Sink<ref/i32>) -> i32 = sk\n    return 0\npublic func main() => ()\n", "")]
     [InlineData("fn-two-v", "func f<T>(a: T, b: T) -> i32 => 0\nfunc host() -> i32\n    let g: ((ref/i32) -> i32, (ref/i32) -> i32) -> i32 = f\n    return 0\npublic func main() => ()\n", "")]
     [InlineData("fn-two-i", "func f<T>(a: T, b: T) -> i32 => 0\nfunc host() -> i32\n    let g: ((ref/i32) -> i32, (i32) -> i32) -> i32 = f\n    return 0\npublic func main() => ()\n", "TypeMismatch_Kd 3:54")]
@@ -675,7 +675,7 @@ public class GenericFunctionReferenceTest
     [InlineData("con-own-i", "struct Sink<T>\n    public let g: Option<(T) -> i32>\n    public init() => self.g = .None\nfunc f<T>(a: T, b: T) -> i32\n    T is Owned\n    return 0\nfunc host(p: ref/i32, q: ref/i32) -> i32\n    let g: (Sink<ref{p}/i32>, Sink<ref{q}/i32>) -> i32 = f\n    return 0\npublic func main() => ()\n", "Unsupported_Kd 8:58")]
     [InlineData("cie-ord1-v", "struct CI<A, B>\n    public let a: Option<A>\n    public let h: Option<(B) -> B>\n    public init()\n        self.a = .None\n        self.h = .None\nfunc apply<F, X, Y>(f: F, x: X, y: Y) -> i32\n    F is Callable<(X, Y) -> i32>\n    return 0\nfunc f<T>(a: T, b: T) -> i32 => 0\nfunc host(x: CI<ref{origin p}/i32, ref{origin r}/i32>, y: CI<ref{origin q}/i32, ref{origin s}/i32>) -> i32\n    p outlives static\n    r outlives static\n    s outlives static\n    return apply(f, x@move, y@move)\npublic func main() => ()\n", "Unsupported_Kd 15:18")]
     [InlineData("cie-ord2-v", "struct CI<A, B>\n    public let a: Option<A>\n    public let h: Option<(B) -> B>\n    public init()\n        self.a = .None\n        self.h = .None\nfunc apply<F, X, Y>(f: F, x: X, y: Y) -> i32\n    F is Callable<(X, Y) -> i32>\n    return 0\nfunc f<T>(a: T, b: T) -> i32 => 0\nfunc host(x: CI<ref{origin p}/i32, ref{origin r}/i32>, y: CI<ref{origin q}/i32, ref{origin s}/i32>) -> i32\n    p outlives static\n    r outlives static\n    s outlives static\n    return apply(f, y@move, x@move)\npublic func main() => ()\n", "Unsupported_Kd 15:18")]
-    [InlineData("inf-res-v", "func fst<T>(a: ref/i32, b: T) -> T => b@move\nfunc host() -> i32\n    let f: (ref/i32, ref{static}/i32) -> ref/i32 = fst\n    return 0\npublic func main() => ()\n", "MissingOriginBinding_Kd 3:52")]
+    [InlineData("inf-res-v", "func fst<T>(a: ref/i32, b: T) -> T => b@move\nfunc host() -> i32\n    let f: (a: ref/i32, ref{static}/i32) -> ref{a}/i32 = fst\n    return 0\npublic func main() => ()\n", "MissingOriginBinding_Kd 3:58")]
     public void AChoiceOfASlotIsTheLimitOfTheSelectedFunction(string id, string program, string records)
         => Assert.Equal((id, records), (id, string.Join(" | ", DiagnosticCorpus.LocatedRecords(program).Select(static x => string.Join(' ', x.Split(' ').Take(2))))));
 
@@ -842,7 +842,7 @@ public class GenericFunctionReferenceTest
     // temporary: invalid, where the earlier text bound `T = ref/i32` and accepted both (mk2_bare's move in another form; a declared
     // `ref/T` result is matched against `ref/U`, mk2_ref).
     [Theory]
-    [InlineData(ResultOnly + "let h: (ref/i32, ref/i32) -> ref/i32 = func (a, b) => g(a, b)")]
+    [InlineData(ResultOnly + "let h: (a: ref/i32, b: ref/i32) -> ref{a and b}/i32 = func (a, b) => g(a, b)")]
     [InlineData(ApplyTwo + ResultOnly + "let x: i32 = 5\nlet r = apply(func (a, b) => g(a, b), x@ref, x@ref)")]
     public void AResultOnlySlotAtAnExpectedReferenceIsAReturnedValue(string source)
     {
@@ -968,15 +968,15 @@ public class GenericFunctionReferenceTest
     [Trait("Purpose", "Allocation")]
     [Theory]
     [InlineData(Identity + "let h: (ref/i32) -> ref/i32 = identity\nlet n: i32 = 1\nlet m = h(n@ref)", nameof(DiagnosticCode.MissingOriginBinding_Kd))]
-    [InlineData(FirstOf + "let f: (ref/i32, ref/i32) -> ref/i32 = firstOf", nameof(DiagnosticCode.MissingOriginBinding_Kd))]
-    [InlineData(Pick + "let f: (ref/i32, ref/i32) -> ref/i32 = pick", nameof(DiagnosticCode.MissingOriginBinding_Kd))]
+    [InlineData(FirstOf + "let f: (a: ref/i32, b: ref/i32) -> ref{a and b}/i32 = firstOf", nameof(DiagnosticCode.MissingOriginBinding_Kd))]
+    [InlineData(Pick + "let f: (a: ref/i32, b: ref/i32) -> ref{a and b}/i32 = pick", nameof(DiagnosticCode.MissingOriginBinding_Kd))]
     [InlineData(Identity + "let h: (ref/i32) -> ref{static}/i32 = identity", nameof(DiagnosticCode.UnprovenOriginContract_Kd))]
     [InlineData("struct Inv<T>\n    public let g: Option<(T) -> T>\n    public init() => self.g = .None\nfunc f<T>(a: T, b: T) -> i32\n    T is not Owned\n    return 0\nfunc f<U, V>(a: Inv<ref{origin x}/U>, b: Inv<ref{origin y}/V>) -> i32 => 1\nfunc host(p: ref/i32, q: ref/i32) -> i32\n    p outlives static\n    let g: (Inv<ref{p}/i32>, Inv<ref{q}/i32>) -> i32 = f\n    return 0\npublic func main() => ()", nameof(DiagnosticCode.AmbiguousBinding_Kd))]
     [InlineData("struct Inv<T>\n    public let g: Option<(T) -> T>\n    public init() => self.g = .None\nfunc f<T>(a: T, b: T) -> i32\n    T is not Owned\n    return 0\nfunc f<U, V>(a: Inv<ref{origin x}/U>, b: Inv<ref{origin y}/V>) -> i32 => 1\nfunc host(p: ref{static}/i32, b: ref{origin b1}/i32) -> i32\n    var v = p\n    var w = p\n    let g: (Inv<ref{v}/i32>, Inv<ref{w}/i32>) -> i32 = f\n    v = b\n    w = p\n    return 0\npublic func main() => ()", nameof(DiagnosticCode.AmbiguousBinding_Kd))]
     [InlineData("func pick2<T>(x: T, y: T) -> i32 => 0\nfunc u(w: ref{origin a}/i32, w2: ref{origin b}/i32) -> i32\n    let f: (ref{a}/i32, ref{b}/i32) -> i32 = pick2\n    return 0\npublic func main() => ()", nameof(DiagnosticCode.Unsupported_Kd))]
     [InlineData(Tagged + "let f: (ref/i32, string) -> ref/i32 = tagged", nameof(DiagnosticCode.MissingOriginBinding_Kd))] // The @move proof.
     [InlineData("func tag<T, M>(a: T) -> T => a@move\nlet f: (ref/i32) -> ref/i32 = tag<ref/i32, i64>", nameof(DiagnosticCode.MissingOriginBinding_Kd))]
-    [InlineData("func firstOf<T>(a: T, b: ref/i32) -> T\n    T is Owned\n    return a@move\nlet f: (ref/i32, ref/i32) -> ref/i32 = firstOf", nameof(DiagnosticCode.MissingOriginBinding_Kd))]
+    [InlineData("func firstOf<T>(a: T, b: ref/i32) -> T\n    T is Owned\n    return a@move\nlet f: (a: ref/i32, b: ref/i32) -> ref{a and b}/i32 = firstOf", nameof(DiagnosticCode.MissingOriginBinding_Kd))]
     [InlineData("func keep<T>(value: T) -> T\n    T is Owned\n    return value@move\nfunc host(p: ref/i32) -> i32\n    let h: (ref{p}/i32) -> ref{p}/i32 = keep\n    return 0\npublic func main() => ()", nameof(DiagnosticCode.UnprovenConstraint_Kd))]
     [InlineData("func keep<T>(value: T) -> T\n    T is Owned\n    return value@move\nfunc host(p: ref/i32) -> i32\n    var v = p\n    let k = keep(v)\n    return 0\npublic func main() => ()", nameof(DiagnosticCode.UnprovenConstraint_Kd))] // A clause at an open region.
     [InlineData("func id(x: ref/i32) -> ref/i32 => x\nlet h: (ref/i32) -> ref{static}/i32 = id", nameof(DiagnosticCode.UnprovenOriginContract_Kd))] // No slot: the contract's record names its member by position (ContractMember).

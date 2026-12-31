@@ -211,8 +211,9 @@ public sealed partial class Binding
 
     // SPEC 15.4.3 rule 2, 23.1.3: a result that omits its Origin where `signature`'s inputs lend several (LendsOneOrigin's record, its facts for each lender), at the
     // omitted layer or Type name. A candidate writes each lent Origin that has a name and, where all have one and none is it already, their meet; a Type of
-    // several slots gets none. Each ends this record: what the body gives is a requirement of its own. The Note says what a choice promises, and how a pair takes a name.
-    private static void ReportUnwrittenOrigin(Koto slot, DiagnosticCollection? store, in BindingProblem problem, FunctionKoto signature, ReadOnlySpan<ProblemFact> facts)
+    // several slots gets none. Each ends this record: what the body gives is a requirement of its own. The Note says what a choice promises, and how an input
+    // without a name takes one.
+    private static void ReportUnwrittenOrigin(Koto slot, DiagnosticCollection? store, in BindingProblem problem, Koto signature, ReadOnlySpan<ProblemFact> facts)
     {
         if (store is null)
         {
@@ -220,31 +221,37 @@ public sealed partial class Binding
         }
 
         var (lenders, related) = (new string[facts.Length], new (string Role, Koto In, SourceSpan Span, string? Label)[facts.Length]);
-        var (origins, unnamed, notes) = (new List<string>(), new List<FunctionParameterKoto>(), new List<string>());
+        var (origins, unnamed, notes) = (new List<string>(), new List<(string Input, Koto Type, string Way)>(), new List<string>());
         var (every, least) = (true, false);
         for (var i = 0; i < facts.Length; i++)
         {
-            var parameter = signature.Parameters[(int)(facts[i].Value >> 3)];
-            lenders[i] = parameter.InternalName;
-            related[i] = ("parameter", signature, SourceSpan.FromBounds(parameter.InternalNameSpan.Start, Math.Max(parameter.InternalNameSpan.End, parameter.Type.Span.End)), null);
+            var input = (int)(facts[i].Value >> 3);
+            var (name, type) = (InputName(signature, input), InputType(signature, input)!);
+            var start = signature is FunctionKoto function ? function.Parameters[input].InternalNameSpan : name.Length == 0 ? type.Span : ((FunctionTypeKoto)signature).InputNames![input].Span;
+            lenders[i] = name.Length == 0 ? $"input {input + 1}" : name;
+            related[i] = ("parameter", signature, SourceSpan.FromBounds(start.Start, Math.Max(start.End, type.Span.End)), null);
             least |= (facts[i].Value & 2) != 0;
 
-            // What the input's own braces write, else the parameter's name (SPEC 15.2.1); an input `s/T` without braces has none (8.1.1).
-            if ((UseNode(parameter.Type) is TypeSemanticsKoto { Type: not null, OriginExpression: { } written } ? written.ToString()
-                : (facts[i].Value & 4) != 0 ? null : parameter.InternalName) is { } origin)
+            // What the input's own braces write, else its Name (SPEC 15.2.1), which a Function Type's may lack (15.3.4); an input `s/T` without braces has none (8.1.1).
+            var pair = (facts[i].Value & 4) != 0;
+            if ((UseNode(type) is TypeSemanticsKoto { Type: not null, OriginExpression: { } written } ? written.ToString() : pair ? string.Empty : name) is { Length: > 0 } origin)
             {
                 origins.Add(origin);
                 if (notes.Count == 0 && origin != "static")
                 {
-                    notes.Add($"{{{origin}}} promises a value that lives as long as {parameter.InternalName}");
+                    notes.Add($"{{{origin}}} promises a value that lives as long as {lenders[i]}");
                 }
             }
             else
             {
                 every = false;
-                if ((facts[i].Value & 1) != 0)
+                if (!pair)
                 {
-                    unnamed.Add(parameter);
+                    unnamed.Add((lenders[i], type, $"a Name, as in name: {type},"));
+                }
+                else if ((facts[i].Value & 1) != 0 && type is TypeSemanticsKoto { SemanticsParameter: { } semantics })
+                {
+                    unnamed.Add((lenders[i], type, type.ToString().Insert(semantics.Length, "{q}") + " with {origin q} in the header"));
                 }
             }
         }
@@ -255,10 +262,10 @@ public sealed partial class Binding
             notes.Add($"{meet} promises the {(facts.Length == 2 ? "shorter of the two" : "shortest of them")}");
         }
 
-        if (unnamed is [{ Type: TypeSemanticsKoto { SemanticsParameter: { } semantics } pair } first, ..])
+        if (unnamed is [var first, ..])
         {
             var several = unnamed.Count > 1;
-            notes.Add($"{string.Join(" and ", unnamed.Select(static x => $"{x.InternalName}: {x.Type}"))} name{(several ? string.Empty : "s")} no Origin; {pair.ToString().Insert(semantics.Length, "{origin q}")} gives {(several ? first.InternalName : "it")} one");
+            notes.Add($"{string.Join(" and ", unnamed.Select(static x => $"{x.Input}: {x.Type}"))} name{(several ? string.Empty : "s")} no Origin; {first.Way} gives {(several ? first.Input : "it")} one");
         }
 
         DiagnosticRepairFact[]? repairs = null;
