@@ -248,7 +248,7 @@ public sealed partial class Binding
                 foreach (var bound in row.Parents)
                 {
                     var stated = !this.NamesCall(bound.Origin) || (bound.Formed && IsDeclaringSlot(bound.Origin) && IsDeclaringSlot(node.Region));
-                    RelateRead(Recorded(bound.Origin) with { Argument = stated ? bound.Evidence : null }, new(node.Region), varying is null ? default : bound.Cases, bound.Formed && ReferenceEquals(bound.Evidence, call));
+                    RelateRead(Recorded(bound.Origin) with { Argument = stated ? bound.Evidence : null }, new(node.Region), varying is null ? default : bound.Cases, bound.Formed && ReferenceEquals(bound.Evidence, call) && IsSlotVariable(node.Region));
                 }
 
                 for (var i = 0; i < row.BelowCount; i++)
