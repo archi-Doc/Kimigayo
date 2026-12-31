@@ -70,8 +70,8 @@ public class OriginSyntaxRevisionTest
     [InlineData("struct Outer {origin a}\n    public struct Inner {origin b}\nfunc f(value: Outer{static}.Inner{static})\n    ()")]
     [InlineData("func f<s/T, U>(first: s/T, second: s/U)\n    s is ref\n    ()\nlet value: i32 = 1\nf(value@ref, value@ref)")]
     [InlineData("func f<s/T, U>(first: s/T, second: s/U)\n    s is owner\n    ()\nf<i32, i32>(1, 2)")]
-    [InlineData("func f<s/T, U>(first: s/T, second: s/U) -> s/U\n    s is ref\n    return second")]
-    [InlineData("func f<s/T, U>(first: s/T, second: s/U) -> s/U\n    s is uniq\n    return second")]
+    [InlineData("func f<s/T, U>(first: s{origin firstOrigin}/T, second: s{origin secondOrigin}/U) -> s{firstOrigin and secondOrigin}/U\n    s is ref\n    return second")]
+    [InlineData("func f<s/T, U>(first: s{origin firstOrigin}/T, second: s{origin secondOrigin}/U) -> s{firstOrigin and secondOrigin}/U\n    s is uniq\n    return second")]
     [InlineData("func f<s/T, U>(first: s/T, second: s/U)\n    s is ref\n    let local: s/U = second")]
     [InlineData("func origin(from: i32) -> i32 => from")]
     public void NewDeclarationAndApplicationFormsBind(string source)
