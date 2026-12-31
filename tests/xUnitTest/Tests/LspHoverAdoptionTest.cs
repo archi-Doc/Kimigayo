@@ -183,6 +183,47 @@ public sealed class LspHoverAdoptionTest
         }
     }
 
+    // SPEC 23.4: an event reaches the Hover before the next check. A new source beside the open one leaves it with the notice "previous"; a
+    // repeated open and a changed project file leave none.
+    [Fact]
+    public async Task AnEventReachesTheHoverBeforeTheNextCheck()
+    {
+        var directory = Directory.CreateTempSubdirectory("kimi-hover-").FullName;
+        try
+        {
+            var project = Path.Combine(directory, "App.kimiproj");
+            File.WriteAllText(project, "OutputKind=\"Library\" Targets={\"x86_64-pc-windows-msvc\"}");
+            var source = SourceIdentity.FromPath(Path.Combine(directory, "Main.kimi"));
+            await using var h = new CheckSchedulerTest.SchedulerHarness();
+            h.Workspace.Runner = (_, _, _, _, _) => new(CheckOutcome.Completed, true, TestPresence.No, DiagnosticResult.Empty) { Hover = Facts(source, "struct Sample\n") };
+            h.At(0).Open(source.Value, "struct Sample\n");
+            h.At(250);
+            await h.RunCheckAsync();
+            var current = LspTestClient.HoverText(await HoverAsync());
+
+            h.At(300).Open(Path.Combine(directory, "New.kimi"), string.Empty);
+            Assert.Equal(HoverRenderer.PreviousNotice + "\n\n" + current, LspTestClient.HoverText(await HoverAsync()));
+            h.At(310).Open(source.Value, "struct Sample\n");
+            Assert.Equal(JsonValueKind.Null, (await HoverAsync()).ValueKind);
+
+            h.At(560);
+            await h.RunCheckAsync();
+            Assert.Equal(current, LspTestClient.HoverText(await HoverAsync()));
+            h.At(600).Watched(project);
+            Assert.Equal(JsonValueKind.Null, (await HoverAsync()).ValueKind);
+
+            async Task<JsonElement> HoverAsync()
+            {
+                h.Message($"{{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"textDocument/hover\",\"params\":{{\"textDocument\":{{\"uri\":\"{source.ToUri()}\"}},\"position\":{{\"line\":0,\"character\":8}}}}}}");
+                return (await h.FramesAsync())[^1].GetProperty("result");
+            }
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
     private static HoverSnapshot Facts(SourceIdentity source, string text, SourceSpan? span = null, ConstraintProof copy = ConstraintProof.Proven)
         => new([]) { Documents = new Dictionary<SourceIdentity, HoverDocument> { [source] = new(new(source.Value, text), [new(span ?? new(7, 6), new([new("Type", "App", "struct Sample", [], [])], Copy: copy))]) } };
 

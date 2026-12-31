@@ -262,6 +262,19 @@ public sealed class CheckSchedulerTest : IDisposable
     }
 
     [Fact]
+    public async Task ARepeatedOpenResynchronizesTheDocument()
+    {
+        await using var harness = new SchedulerHarness();
+        var path = this.PathOf("A.kimi");
+        harness.At(0).Open(path, "fine");
+        harness.Message($"{{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{{\"textDocument\":{{\"uri\":\"{LspTestClient.Uri(path)}\",\"version\":2}},\"contentChanges\":[{LspTestClient.Range(9, 0, 9, 0, "x")}]}}}}");
+        harness.At(100).Open(path, "error");
+        harness.At(350);
+        await harness.RunCheckAsync();
+        Assert.Equal(["Fake_Kd"], Codes(Assert.Single(await harness.PublishesAsync(path))));
+    }
+
+    [Fact]
     public async Task AnotherSpellingOfTheUriFindsTheOpenDocument()
     {
         await using var harness = new SchedulerHarness();
@@ -355,6 +368,7 @@ public sealed class CheckSchedulerTest : IDisposable
         harness.At(0).Open(this.PathOf("A.kimi"), "fine");
         harness.At(250);
         Assert.Same(exception, (await harness.CheckAsync()).Failure);
+        Assert.Contains(await harness.FramesAsync(), static x => LspTestClient.IsLog(x, "The workspace check failed: "));
     }
 
     // SPEC 23.4: a project file that does not load is the state of its project: the units it had stay, and each reports the load's failure
