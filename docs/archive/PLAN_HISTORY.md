@@ -1908,3 +1908,29 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G4035** is one with G2211 (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
   - **G3676** is one with G1913 (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
   - **G2200** is one with G1913 (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC14: **G1908** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC10: **G1909** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC150: **G2478** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC209: **G1169**, **G1612**, **G1917**, **G1601**, **G1887**, **G1906**, **G1907**, **G1918**, **G1919**, **G2627** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC210: **G3261**, **G2402**, **G3448**, **G3462**, **G3930**, **G1896**, **G3609**, **G2319**, **G2322**, **G3084**, **G3203**, **G3213**, **G3535**, **G3798**, **G3880**, **G3951** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC211: **G3816** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC212: **G3807** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC213: **G2652** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC214: **G2702** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC215: **G1825** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC216: **G1905** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC217: **G1934** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC218: **G2207** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC219: **G2645** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC220: **G3260**, **G1898**, **G1910**, **G2172**, **G3820** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC221: **G2183**, **G2184**, **G3271**, **G3772**, **G3852**, **G3870**, **G3886** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC222: **G3112**, **G3702**, **G3307**, **G3276**, **G3328** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC223: **G3531** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC224: **G3520** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC225: **G3851** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC226: **G3699** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC227: **G3985** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC228: **G1131**, **G2817**, **G2941**, **G1864**, **G1876**, **G1871**, **G3253**, **G2317**, **G2920** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC229: **G2425** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC230: **G3110** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC231: **G1891** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
