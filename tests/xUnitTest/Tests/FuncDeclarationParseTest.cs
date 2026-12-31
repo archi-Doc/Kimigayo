@@ -122,7 +122,9 @@ public class FuncDeclarationParseTest
     [Theory]
     [InlineData("func f<T is Copy>(x: T) -> T => x")]
     [InlineData("func f<F is Copy>(f: F) -> i32\n    F is Callable<() -> i32>\n        effect confined\n    return 1")]
+    [InlineData("func f<F is Callable<{origin b} (ref{b}/i32, ref{b}/i32) -> ref{b}/i32> and Copy> {origin a} (f: F, x: ref{a}/i32, y: ref{a}/i32) -> ref{a}/i32 => f(x, y)")]
     [InlineData("struct S<T is Copy and D, U is T>")]
+    [InlineData("struct S<T is Copy and Keeper<ref{s}/i32>> {origin s} : B<T>")]
     [InlineData("contract C<T is Copy>\n    func f<U is T>(x: U)")]
     public void ASlotsRequirementIsWrittenOnTheSlotAlone(string source)
         => Assert.Equal(source, Unparse(ParseSuccess(source)).Replace("\r\n", "\n", StringComparison.Ordinal).Trim());
