@@ -212,11 +212,12 @@ public class ConditionalConformanceBindingTest
 
     // SPEC 8.2.3 ("Other contradictory evidence is an Error only for a proposition obtained directly or queried"), 8.3.2: the Type's own
     // Constraint is obtained directly, and a path's condition refutes each of its alternatives, whatever D is. That 8.8.2 verifies a path
-    // "even if no Type satisfies `P`" keeps such an error; it does not excuse it. The last row's path can hold.
+    // "even if no Type satisfies `P`" keeps such an error; it does not excuse it. The last row's path can hold. The conformance rests on the path's failed
+    // condition, in which its implementation stands (SPEC 23.1.2).
     [Theory]
-    [InlineData("string or bool", "i32", "1*IncompatibleContractImplementation_Kd 2*InvalidConstraint_Kd")]
-    [InlineData("string or bool", "Option<D>", "1*IncompatibleContractImplementation_Kd 2*InvalidConstraint_Kd")]
-    [InlineData("string or ((ref/i32) -> i32) -> string", "(D) -> i32", "1*IncompatibleContractImplementation_Kd 2*InvalidConstraint_Kd")]
+    [InlineData("string or bool", "i32", "2*InvalidConstraint_Kd")]
+    [InlineData("string or bool", "Option<D>", "2*InvalidConstraint_Kd")]
+    [InlineData("string or ((ref/i32) -> i32) -> string", "(D) -> i32", "2*InvalidConstraint_Kd")]
     [InlineData("string or ((ref/i32) -> i32) -> i32", "(D) -> i32", "clean")]
     public void APathThatRefutesItsTypesConstraintIsAnError(string constraint, string condition, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile("contract Base\n    associate A\ncontract L: Base\n    func make(self: ref/Self) -> Self.A\n" +

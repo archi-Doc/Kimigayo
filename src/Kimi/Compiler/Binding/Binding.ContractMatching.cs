@@ -574,21 +574,15 @@ public sealed partial class Binding
                 var (error, failed) = (this.ScopeReads.Error, this.failedCause);
                 (this.ScopeReads.Error, this.failedCause) = (null, null); // This requirement's own.
                 var (compatibility, bound, failure) = this.CompatibleRequirement(conformance, function, (FunctionKoto)selected.Declaration, self, scope, selection);
-                var limiting = compatibility == ConstraintProof.Error && (this.ScopeReads.Error ?? this.failedCause) is { Use: { } cause } &&
-                    this.RestHolding(cause, static (binding, node) => binding.LimitRecord(node)) is not null;
+                var cause = compatibility == ConstraintProof.Error ? (this.ScopeReads.Error ?? this.failedCause)?.Use : null; // SPEC 23.1.2: what an Error rests on, a value at a limit too.
                 (this.ScopeReads.Error, this.failedCause) = (error ?? this.ScopeReads.Error, failed ?? this.failedCause);
-                if (limiting)
-                {
-                    proof = Part(proof, compatibility); // SPEC 8.3.3 Limits, 23.1.2: what failed rests on a value at a limit, whose record is the only one.
-                    continue;
-                }
-
                 if (compatibility is ConstraintProof.Error or ConstraintProof.Refuted)
                 {
                     // SPEC 8.11.4: an implementation's bounded Callable clause the requirement's premises do not declare (Related, role 0)
                     // and the requirement (role 1); the requirement and the Origin condition that fails (SPEC 15.3.7); any other names the requirement alone.
                     ProblemFact[] facts = bound is not null ? [new(ProblemFactKind.Related, this.FactSite(bound), 0), Rel(function)]
                         : failure.IsCondition ? [Rel(function), this.OriginFact(conformance.Use, new(null, this.ContractFact(conformance.Use, failure, conformance.Use)))]
+                        : cause is not null ? [Rel(function), this.Cause(cause)]
                         : [Rel(function)];
                     var incompatible = Invalid(BindingRequirement.IncompatibleImplementation, facts);
                     proof = CombineProof(proof, incompatible, true);
@@ -831,7 +825,7 @@ public sealed partial class Binding
     // identification), one evidence (BeginEvidence): Refuted where the generic shape, a parameter's role or name, or a parameter's Type
     // (SignatureRelation: identity first, an undecided projection Unknown, so a mismatched sibling still refutes) differs; Unknown where a
     // parameter's Type is not bound yet or reads an undecided part, with `held` when it depends on an obligation the evidence holds pending
-    // (EndEvidence: a held part); Error where the implementation's failed, resting on it; else Proven. The parameters are conjoined (CombineProof), and the first Refuted answers. Read in the
+    // (EndEvidence: a held part); Error where one of the two failed, resting on it; else Proven. The parameters are conjoined (CombineProof), and the first Refuted answers. Read in the
     // conformance scope (path.Scope) at the conformance's use (path.Use, 8.5.5's site). Its caller binds the candidate's header first
     // (BindHeader, a formation read).
     private ConstraintProof MatchesRequirement(FunctionKoto requirement, FunctionKoto implementation, BoundType self, BoundConformancePath path, MemberSelection selection, out bool held)
@@ -877,9 +871,10 @@ public sealed partial class Binding
                 }
 
                 // Both inputs as written, formed under the frozen premises (SPEC 8.5.5; design R3.3.2 B1, CC-62: reqfi's identification).
-                if (this.WrittenSignaturePart(demanded, i) is not { } required || this.WrittenSignaturePart(declared, i) is not { } actual)
+                var (demand, given) = (this.WrittenSignaturePart(demanded, i), this.WrittenSignaturePart(declared, i));
+                if (demand is not { } required || given is not { } actual)
                 {
-                    proof = CombineProof(proof, this.UnreadPart(implementation.Parameters[i].Type), true);
+                    proof = CombineProof(proof, this.UnreadPart((demand is null ? a : b).Type), true);
                     continue;
                 }
 
@@ -919,9 +914,10 @@ public sealed partial class Binding
         => (this.Combined ? this.FailedStoredType(syntax, null) : null) is not { } failed ? ConstraintProof.Unknown
             : this.LimitRecord(failed) ? this.JoinOrSettle(ConstraintProof.Unknown, this.ConstraintScope(failed).FailedCause(failed), null) : this.ErrorFrom(failed);
 
-    // SPEC 8.3.1: a requirement or an implementation whose declaration failed supplies no evidence, a function's or an accessor's alike.
-    private bool SuppliesNoEvidence(FnSig requirement, FnSig implementation)
-        => this.InvalidDeclarationContext(requirement.Binder) || this.InvalidDeclarationContext(implementation.Binder);
+    // SPEC 8.3.1, 23.1.2: a requirement or an implementation whose declaration failed supplies no evidence, a function's or an accessor's
+    // alike: an Error that rests on it (ReadFailedDeclaration). The two are compared all the same, since a Signature that does not fit is a failure of its own.
+    private ConstraintProof FailedDeclarations(FnSig requirement, FnSig implementation)
+        => this.InvalidDeclarationContext(requirement.Binder) || this.InvalidDeclarationContext(implementation.Binder) ? ConstraintProof.Error : ConstraintProof.Proven;
 
     // An implementation's compatibility with a requirement, and with a Refuted verdict the first of the implementation's bounded Callable
     // clauses its requirement's premises refute (SPEC 8.11.4; an Unknown effect answer is the limit's, 8.3.3), or else the condition that its
@@ -939,11 +935,6 @@ public sealed partial class Binding
             return (ConstraintProof.Refuted, null, default); // SPEC 8.6.3: the implementation's own fault, whatever a value is that its header names.
         }
 
-        if (this.SuppliesNoEvidence(new(requirement), new(implementation)))
-        {
-            return (ConstraintProof.Error, null, default); // It rests on the failed declaration (ReadFailedDeclaration).
-        }
-
         var identity = new BoundRequirement(HirTables.Symbol(requirement)!, conformance.Contract);
         var premises = WitnessScope(conformance, identity, requirement);
         premises.Reset();
@@ -956,7 +947,7 @@ public sealed partial class Binding
         Array.Clear(origins, 0, implementation.Origins.Count);
         Array.Clear(inputs, 0, InputOriginCount(implementation));
         var mark = this.BeginEvidence();
-        var proof = ConstraintProof.Proven;
+        var proof = this.FailedDeclarations(new(requirement), new(implementation)); // The first part of the conjunction.
         var rests = default((int Rank, ICheckCause? Limit));
         var outer = this.SetAsideLimit(); // An enclosing conjunction's (VerifyInheritedConformance), joined at the end.
         IsKoto? bound = null;
@@ -1003,16 +994,20 @@ public sealed partial class Binding
             var substitution = SubstitutionOf(implementation, selection.DeclaringType, arguments.AsSpan(0, requirement.GenericArguments.Count), default, origins, inputs);
             for (var i = 0; i < implementation.TypeConstraints.Count; i++)
             {
-                if (HirTables.Constraint((IsKoto)implementation.TypeConstraints[i]) is not { } constraint)
+                var clause = (IsKoto)implementation.TypeConstraints[i];
+                if (HirTables.Constraint(clause) is not { } constraint)
                 {
                     proof = CombineProof(proof, ConstraintProof.Unknown, true); // An unbound clause: no evidence; the others are judged.
                     continue;
                 }
 
-                var substituted = this.SubstituteConstraint(constraint, substitution);
+                if (constraint.HasError && this.FindConformanceDiagnosticCause(implementation, constraint) is { } input)
+                {
+                    this.ErrorFrom(input); // What the clause's Error rests on.
+                }
 
+                var substituted = this.SubstituteConstraint(constraint, substitution);
                 proof = this.JoinPart(proof, this.ProveConstraint(this.ContractConstraint(substituted, premises, null), premises, conformance.Use), ref rests);
-                var clause = (IsKoto)implementation.TypeConstraints[i];
                 if (clause.EffectBounds.Count != 0 && substituted.Kind == ConstraintKind.Callable)
                 {
                     var normalized = this.ContractConstraint(substituted, premises, null);

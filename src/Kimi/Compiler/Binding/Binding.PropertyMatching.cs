@@ -85,11 +85,6 @@ public sealed partial class Binding
             return ConstraintProof.Refuted;
         }
 
-        if (this.SuppliesNoEvidence(new(requirement), new(implementation)))
-        {
-            return ConstraintProof.Refuted; // As a function's (VerifyConformance): the clause's own record. An Error is a part's, whose record is its cause.
-        }
-
         if (requirement.Receiver is not { } receiver || requirement.Result is not { } result)
         {
             return this.UnreadPart(requirement.Property.Declaration.TypeKoto); // An early answer (R2.1): every later part reads the receiver and the result.
@@ -165,6 +160,11 @@ public sealed partial class Binding
             }
 
             proof = proof == ConstraintProof.Refuted && this.AwaitsConditions(Bridge()) ? ConstraintProof.Unknown : proof;
+        }
+
+        if (proof != ConstraintProof.Refuted && this.FailedDeclarations(new(requirement), new(implementation)) == ConstraintProof.Error)
+        {
+            proof = ConstraintProof.Error; // An operation states no clause: what is not proven beside a failed declaration rests on it.
         }
 
         if (proof == ConstraintProof.Proven)

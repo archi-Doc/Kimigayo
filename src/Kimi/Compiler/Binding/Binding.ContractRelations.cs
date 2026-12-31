@@ -755,7 +755,7 @@ public sealed partial class Binding
     {
         // The comparison rests on a failure reported elsewhere (a held pair, a part that formed no Type, a result one side lacks, a
         // result naming an identity no Type fills): Unknown, with no failure of its own.
-        internal static readonly OwedContract Rests = new OwedContract(ConstraintProof.Unknown, default);
+        internal static readonly OwedContract Rests = Rest(ConstraintProof.Unknown);
 
         // Refuted before any comparison: an arity, a kind, a Shared receiver, an identification, a part without its counterpart.
         internal static readonly OwedContract Refused = new OwedContract(ConstraintProof.Refuted, ComparisonFailure.Shape);
@@ -771,11 +771,14 @@ public sealed partial class Binding
             (this.proof, this.Failure, this.owed) = (proof, failure, true);
         }
 
-        // Proven, Unknown or Refuted.
+        // Proven, Unknown or Refuted; Error where it rests on a part whose written Type failed (UnreadPart).
         internal ConstraintProof Proof => this.owed ? this.proof : throw new InvalidOperationException("A contract comparison's verdict is read only once given (InternalInvariant).");
 
         // The failure a Refuted verdict publishes for its record (the solve's first unsatisfied bound, the walk's failure, Shape); none otherwise.
         internal ComparisonFailure Failure { get; }
+
+        // As Rests, with what the comparison answers for the part it rests on.
+        internal static OwedContract Rest(ConstraintProof proof) => new OwedContract(proof, default);
     }
 
     // RR-1 c2 design 1.2: the implementation of one comparison, the walk's Function arm's operand (RelationWalk.FunctionFits): its signature,
