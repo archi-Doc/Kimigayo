@@ -251,7 +251,7 @@ public sealed partial class Binding
             HirOp.Name or HirOp.Field or HirOp.Index or HirOp.Deref => true, // A Place expression.
             HirOp.Call => kind == HirPlaceKind.CallResult, // A subscript's selected call: the referent of the reference it returns.
             HirOp.Group => true, // A parenthesized Place: its operand's.
-            HirOp.Syntax => kind is HirPlaceKind.Field or HirPlaceKind.Downcast, // A Pattern binding: an element's Field or a payload's Downcast.
+            HirOp.Syntax => kind is HirPlaceKind.Field or HirPlaceKind.Downcast or HirPlaceKind.Deref, // A Pattern binding: an element's, a payload's, a cast's object's.
             _ => false,
         };
 

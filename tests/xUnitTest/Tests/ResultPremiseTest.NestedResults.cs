@@ -191,6 +191,8 @@ public partial class ResultPremiseTest
     // nested input counts as one outside every nested signature, in an expression too, so no input proves its condition, a condition's, a layer's,
     // its evidence's or a family application's (input_n, input_other_n, evidence_input_n, premise_*_n); in a nested result an input does
     // (premise_result), and a declared Type's own condition in an input is the signature's premise (input_whole).
+    // Such a condition on a per-call Origin follows from the inputs of its signature alone, which the resolved projection is one of (SPEC 15.6.1): from Ph<T>{b},
+    // which keeps the Origin (call_kept), never from i32 (call_dropped_n, call_layer_n). A literal's input is one of a nested signature too (closure_*).
     // What Zc's `associate` needs stands at the projection, as Zo's (evidence_n), and what Zn's Field needs at the subject (drop_n): SPEC
     // 8.6.1 "These conditions belong to the conformance and do not become well-formedness conditions of the conforming Type" (the owner's
     // O-820 (B'), PLAN G2242); G2995 wrote the rows when a specification still counted as its Type's formation.
@@ -241,10 +243,43 @@ public partial class ResultPremiseTest
     [InlineData("premise_result_input_n", "let r = x\n    let z: Option<(Option<Zn<ref{s}/i32>{r}>) -> Option<(Option<Zn<ref{s}/i32>{r}.(Kk).X>) -> i32>> = .None\n", "UnprovenOriginRelation_Kd Zn<ref{s}/i32>{r}")]
     [InlineData("premise_layer_n", "let r = x\n    let z: Option<(Option<Zn<ref{s}/i32>{r}>, Option<Zh<ref{r}/ref{s}/i32>.(Kk).X>) -> i32> = .None\n", "UnprovenOriginRelation_Kd ref{r}/ref{s}/i32")]
     [InlineData("premise_family_n", "let r = x\n    let z = Option<(Option<Zn<ref{s}/i32>{r}>, Option<Zv.(Vw).V{s, r}>) -> i32>.None\n", "UnprovenOriginRelation_Kd Zv.(Vw).V{s, r}")]
+    [InlineData("own_layer", "let r = x\n    let z: Option<(Option<Zh<ref{r}/ref{q}/i32>.(Kk).X>) -> i32> = .None\n", "")]
+    [InlineData("own_layer_n", "let r = x\n    let z: Option<(Option<Zh<ref{r}/ref{s}/i32>.(Kk).X>) -> i32> = .None\n", "UnprovenOriginRelation_Kd ref{r}/ref{s}/i32")]
+    [InlineData("own_family", "let z: Option<(Option<Zv.(Vw).V{q, q}>) -> i32> = .None\n", "")]
+    [InlineData("own_family_n", "let z: Option<(Option<Zv.(Vw).V{s, q}>) -> i32> = .None\n", "InvalidOriginBinding_Kd Zv.(Vw).V{s, q}")]
+    [InlineData("closure_layer", "let z = func [] (p: Option<Zh<ref{q}/ref{q}/i32>.(Kk).X>) -> i32 => 1\n", "")]
+    [InlineData("closure_layer_n", "let z = func [] (p: Option<Zh<ref{q}/ref{s}/i32>.(Kk).X>) -> i32 => 1\n", "UnprovenOriginRelation_Kd ref{q}/ref{s}/i32")]
+    [InlineData("call_kept", "let z: Option<(Option<Zc<ref{s}/i32>.(Kk).X>) -> i32> = .None\n", "")]
+    [InlineData("call_dropped_n", "let z: Option<(Option<Zn<ref{s}/i32>.(Kk).X>) -> i32> = .None\n", "UnprovenOriginRelation_Kd Zn<ref{s}/i32>")]
+    [InlineData("call_layer_n", "let z: Option<(Option<Zh<ref/ref{s}/i32>.(Kk).X>) -> i32> = .None\n", "UnprovenOriginRelation_Kd ref/ref{s}/i32")]
     [InlineData("premise_result", "let z: (Option<(Option<Zn<ref{s}/i32>{origin m}>) -> Option<Zn<ref{s}/i32>{q}.(Kk).X>>, Option<Eql{a: m, b: q}>) = (.None, .None)\n", "")]
     [InlineData("family_input", "let z: (Option<(Option<Zf<(ref/i32) -> ref/i32>.(Fam).V{q}>) -> i32>, Option<W{origin k}>, Option<Eql{a: k, b: q}>) = (.None, .None, .None)\n", "")]
     public void AnAnnotationIsFormedByItsDeclaration(string form, string local, string records)
         => OriginRelationDiagnosticTest.AssertRecords(form, LocalOriginClauseTest.EqlType + Annotated + "    " + local + "    return 1\n", records, null);
+
+    // PLAN G2974 beside G3905 (SPEC 15.3.2, 15.3.4, 15.6.1): what a projection in a nested signature's input needs is stated by the signature that writes it, or owed where
+    // a Type's storage does, but for a condition on a per-call Origin of that nested signature: no call of the outer one could prove it, so it is judged there.
+    [Theory]
+    [InlineData("stated", "func g(x: ref{origin q}/i32, y: ref{origin s}/i32, z: Option<(Option<Zn<ref{s}/i32>{q}.(Kk).X>) -> i32>) -> i32 => 1\nfunc go(x: ref/i32, y: ref/i32) -> i32 => g(x, y, .None)\n", "")]
+    [InlineData("kept", "func g(y: ref{origin s}/i32, z: Option<(Option<Zc<ref{s}/i32>.(Kk).X>) -> i32>) -> i32 => 1\nfunc go(y: ref/i32) -> i32 => g(y, .None)\n", "")]
+    [InlineData("dropped_n", "func g(y: ref{origin s}/i32, z: Option<(Option<Zn<ref{s}/i32>.(Kk).X>) -> i32>) -> i32 => 1\nfunc go(y: ref/i32) -> i32 => g(y, .None)\n", "UnprovenOriginRelation_Kd Zn<ref{s}/i32>")]
+    [InlineData("field", "struct Host {origin q, origin s}\n    public let z: Option<(Option<Zn<ref{s}/i32>{q}.(Kk).X>) -> i32>\n    public init() => self.z = .None\nfunc go(x: ref{origin q}/i32, y: ref{origin s}/i32) -> i32\n    let h: Option<Host{q: q, s: q}> = .None\n    return 1\n", "")]
+    [InlineData("field_n", "struct Host {origin q, origin s}\n    public let z: Option<(Option<Zn<ref{s}/i32>{q}.(Kk).X>) -> i32>\n    public init() => self.z = .None\nfunc go(x: ref{origin q}/i32, y: ref{origin s}/i32) -> i32\n    let h: Option<Host{q: q, s: s}> = .None\n    return 1\n", "UnprovenOriginRelation_Kd Option<Host{q: q, s: s}>")]
+    [InlineData("field_beside_n", "struct Host {origin q, origin s}\n    public let z: Option<(Option<Zn<ref{s}/i32>{q}>, Option<Zn<ref{s}/i32>{q}.(Kk).X>) -> i32>\n    public init() => self.z = .None\nfunc go(x: ref{origin q}/i32, y: ref{origin s}/i32) -> i32\n    let h: Option<Host{q: q, s: s}> = .None\n    return 1\n", "UnprovenOriginRelation_Kd Option<Host{q: q, s: s}>")]
+    [InlineData("field_evidence", "struct Host {origin q, origin s}\n    public let z: Option<(Option<Zc<ref{s}/i32>{q}.(Kk).X>) -> i32>\n    public init() => self.z = .None\nfunc go(x: ref{origin q}/i32, y: ref{origin s}/i32) -> i32\n    let h: Option<Host{q: q, s: q}> = .None\n    return 1\n", "")]
+    [InlineData("field_evidence_n", "struct Host {origin q, origin s}\n    public let z: Option<(Option<Zc<ref{s}/i32>{q}.(Kk).X>) -> i32>\n    public init() => self.z = .None\nfunc go(x: ref{origin q}/i32, y: ref{origin s}/i32) -> i32\n    let h: Option<Host{q: q, s: s}> = .None\n    return 1\n", "UnprovenOriginRelation_Kd Option<Host{q: q, s: s}>")]
+    [InlineData("clause", "func g<T>(y: ref{origin s}/i32, t: ref/T) -> i32\n    T is Callable<(Option<Zc<ref{s}/i32>.(Kk).X>) -> i32>\n    return 1\n", "")]
+    [InlineData("getter", "struct Get {origin q, origin s}\n    public let x: ref{q}/i32\n    public let y: ref{s}/i32\n    public init(x: ref{q}/i32, y: ref{s}/i32)\n        self.x = x\n        self.y = y\n    public computed z: Option<(Option<Zn<ref{s}/i32>{q}.(Kk).X>) -> i32>\n        get() => .None\n", "")]
+    [InlineData("getter_n", "struct Get {origin q, origin s}\n    public let x: ref{q}/i32\n    public let y: ref{s}/i32\n    public init(x: ref{q}/i32, y: ref{s}/i32)\n        self.x = x\n        self.y = y\n    public computed z: Option<(Option<Zn<ref{s}/i32>.(Kk).X>) -> i32>\n        get() => .None\n", "UnprovenOriginRelation_Kd Zn<ref{s}/i32>")]
+    [InlineData("method_n", "struct Sb\n    public init() => ()\n    public func m(self: ref/Self, y: ref{origin s}/i32, z: Option<(Option<Zn<ref{s}/i32>.(Kk).X>) -> i32>) -> i32 => 1\n", "UnprovenOriginRelation_Kd Zn<ref{s}/i32>")]
+    [InlineData("requirement_n", "contract Kb\n    func m(self: ref/Self, y: ref{origin s}/i32, z: Option<(Option<Zn<ref{s}/i32>.(Kk).X>) -> i32>) -> i32\n", "UnprovenOriginRelation_Kd Zn<ref{s}/i32>")]
+    [InlineData("payload", "enum Ev {origin q, origin s}\n    One(ref{q}/i32)\n    Two(ref{s}/i32)\n    Hand(Option<(Option<Zn<ref{s}/i32>{q}.(Kk).X>) -> i32>)\nfunc go(x: ref{origin q}/i32, y: ref{origin s}/i32) -> i32\n    let h: Option<Ev{q: q, s: q}> = .None\n    return 1\n", "")]
+    [InlineData("payload_n", "enum Ev {origin q, origin s}\n    One(ref{q}/i32)\n    Two(ref{s}/i32)\n    Hand(Option<(Option<Zn<ref{s}/i32>{q}.(Kk).X>) -> i32>)\nfunc go(x: ref{origin q}/i32, y: ref{origin s}/i32) -> i32\n    let h: Option<Ev{q: q, s: s}> = .None\n    return 1\n", "UnprovenOriginRelation_Kd Option<Ev{q: q, s: s}>")]
+    [InlineData("base_n", "open struct Bs<T>\n    public init() => ()\nstruct Dv {origin q, origin s} : Bs<Option<(Option<Zn<ref{s}/i32>{q}.(Kk).X>) -> i32>>\n    public let x: ref{q}/i32\n    public let y: ref{s}/i32\n    public init(x: ref{q}/i32, y: ref{s}/i32) : base()\n        self.x = x\n        self.y = y\nfunc go(x: ref{origin q}/i32, y: ref{origin s}/i32) -> i32\n    let h: Option<Dv{q: q, s: s}> = .None\n    return 1\n", "UnprovenOriginRelation_Kd Option<Dv{q: q, s: s}>")]
+    [InlineData("static", "group Kept\n    public var z: Option<(Option<Zh<ref/ref{static}/i32>.(Kk).X>) -> i32> = .None\n", "")]
+    [InlineData("static_n", "group Kept\n    public var z: Option<(Option<Zh<ref{static}/ref/i32>.(Kk).X>) -> i32> = .None\n", "UnprovenOriginRelation_Kd ref{static}/ref/i32")]
+    public void AProjectionInANestedInputIsStatedAroundItAndItsPerCallConditionsAreItsOwn(string form, string program, string records)
+        => OriginRelationDiagnosticTest.AssertRecords(form, LocalOriginClauseTest.EqlType + Annotated + "    return 1\n" + program, records, null);
 
     // An Item whose declared clause a conversion target would give (cl1): the target's result relates its per-call Origin to `static`
     // beyond its input, so it is recorded where it is written (DECISIONS R4-M162); the erased Item of ItemUses stays valid when called (rk4).

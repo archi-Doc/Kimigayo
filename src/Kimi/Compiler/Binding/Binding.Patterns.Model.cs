@@ -20,6 +20,10 @@ public enum BoundPatternKind : byte
     Literal,
     Case,
     Tuple,
+
+    /// <summary>The object handle that a checked cast tests (SPEC 13.6.5), in the place where the operand stands; its one child is the Binding
+    /// of the name, which takes the object where the test holds. Never a written Pattern.</summary>
+    Cast,
 }
 
 public enum PatternAcquisition : byte
@@ -83,7 +87,7 @@ public sealed class PatternPlan
 {
     public bool IsCurrent { get; internal set; }
 
-    /// <summary>Gets the Subject's expression: a match's, or a for loop's step call.</summary>
+    /// <summary>Gets the Subject's expression: a match's, a named term's, or a for loop's step call.</summary>
     public Koto Expression { get; private set; } = null!;
 
     /// <summary>Gets the construct of the plan, the parent of its Subject's expression: the plan's scope, records and Subject Place name it.</summary>
@@ -108,7 +112,9 @@ public sealed class PatternPlan
     internal bool Invalid { get; set; }
 
     /// <summary>Gets or sets the borrow that acquires the Subject (SPEC 15.1.6 subject rule): the borrow of a bare Place in its mode,
-    /// such as the exclusive Reborrow of a bare exclusive borrow value; null when the written Subject value itself is acquired.</summary>
+    /// such as the exclusive Reborrow of a bare exclusive borrow value; null when the written Subject value itself is acquired. Of a checked cast
+    /// that borrows from a bare Place, the borrow of the object in the View it has there, which the name takes where the test holds
+    /// (<see cref="BoundPatternKind.Cast"/>).</summary>
     internal BoundType? SubjectBorrow { get; set; }
 
     /// <summary>Gets or sets the Type the Subject value was bound at (SPEC 15.1.6): a match's Subject or a for loop's iterable as its
@@ -118,17 +124,21 @@ public sealed class PatternPlan
     /// value is then derived). Null exactly where the Subject failed at binding, whose positions are resting leaves (BU-251).</summary>
     internal BoundType? SubjectType { get; set; }
 
+    /// <summary>Gets or sets the Place P of a named term's Subject <c>P@move</c> (SPEC 14.10.2): the term tests P in place and moves it into
+    /// the Subject only where it holds; null for any other Subject, which is acquired before the tests.</summary>
+    internal Koto? MovedPlace { get; set; }
+
     /// <summary>Gets or sets the Subject mode: the access that the Subject Place grants (SPEC 15.1.6).</summary>
     internal SubjectMode Mode { get; set; }
 
-    /// <summary>Gets the Pattern plan (plan 5.3) the current pass made for a match, or the Some/None decomposition
+    /// <summary>Gets the Pattern plan (plan 5.3) the current pass made for a match or a named term, or the Some/None decomposition
     /// of a for loop over a user iteration entry, whose positions bind its iteration bindings; null for another node or loop.</summary>
     /// <param name="binding">The reader's Binding, whose pass made the plan.</param>
-    /// <param name="node">The match or for loop.</param>
+    /// <param name="node">The match, named term or for loop.</param>
     /// <returns>The plan, or null.</returns>
     internal static PatternPlan? Of(Binding binding, Koto node) => node switch
     {
-        MatchKoto match => binding.TryGetMatch(match, out var plan) ? plan : null,
+        MatchKoto or SyntaxFormKoto { Akind: KotoKind.NamedTerm } => binding.TryGetMatch(node, out var plan) ? plan : null,
         ForKoto loop when HirTables.Iteration(loop) is { Decomposition: { IsCurrent: true } decomposition } => decomposition,
         _ => null,
     };
@@ -140,6 +150,7 @@ public sealed class PatternPlan
         this.Coverage = default;
         this.Invalid = false;
         this.SubjectBorrow = this.SubjectType = null;
+        this.MovedPlace = null;
         this.Mode = SubjectMode.Shared;
         this.PositionStorage.Clear();
         this.ArmStorage.Clear();
