@@ -3370,3 +3370,11 @@ public func main()
 - **Cause** (by its twins, not traced): the elements of a literal that never comes to be do not shrink to the header's Type, so the header's own Origin is taken as w's.
 - **Why it is not fixed:** nobody writes a literal with an element that never returns; no harm.
 - **Way out:** call `stop()` as a statement.
+
+## UC248 An alias whose Type, written out, is longer than an answer of Hover
+
+- **Program:** a ladder of doubling aliases: `alias A0 = i32`, then `alias A1 = (A0, A0)`, `alias A2 = (A1, A1)` and so on, each the pair of the one before (`artifacts/units/f-repairs/q1863/ladder.py`).
+- **Right by SPEC:** valid (18.2.1), and accepted. Hover is a service that the language server may offer (23.4), so no answer is wrong; what is wrong is that Hover is silent where it could show the alias's header.
+- **Today** (Q-1863): from 13 steps on, Hover over the highest alias answers nothing (`Hover output limit exceeded`), as over a parameter of that Type; before Q-1863 it showed the header. From 17 steps on, the whole file has no Hover (`Hover work limit exceeded`), before Q-1863 too: a Tuple written in a target has a Hover of its own, which writes the same Type out.
+- **Cause:** Hover writes a Type out in full, and its limits (`HoverLimits`: 65,536 characters for an answer, 1,048,576 steps for a name) take away the whole answer and the whole file's index, not the Type alone.
+- **Why it is not fixed:** 13 steps are a Type of 8,192 parts, which nobody writes. The check itself is not touched: 16 and 17 steps have the same records.
