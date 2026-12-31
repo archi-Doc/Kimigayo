@@ -48,7 +48,7 @@ public sealed class CommandExecutionTest : IDisposable
     //   An OperationCanceledException the command's token did not cause (build's project line) is such an exception, not cancellation
     //   (IMPL 20.3: the command's token owns 130; PLAN G1650): fail-before 130 and "Command cancelled.".
     // - CheckFaulted_Kd, a failed write of a record the command's own result writes (PLAN G1744; DIAGNOSTICS §6): the reader's error
-    //   (an unknown command; lsp's unknown option, before any protocol stream), an Input error's message (a missing input) and the
+    //   (an unknown command; csp's unknown option, before any protocol stream), an Input error's message (a missing input) and the
     //   fault's record after the selected project's line failed; when the reader step's record fails as well, the fault arm records it
     //   once more, the reader step running inside the try. Fail-before, each exception left the command.
     // No production seam: the console is the host's.
@@ -88,7 +88,7 @@ public sealed class CommandExecutionTest : IDisposable
     [InlineData("unknown command, record", "Unknown command", true, null)]
     [InlineData("missing input", "Input not found", true, null)]
     [InlineData("selection, record", "Project: ", true, null)]
-    [InlineData("lsp", "Unknown option: ", true, null)]
+    [InlineData("csp", "Unknown option: ", true, null)]
     public async Task ACommandFailsByItsInputItsToolchainOrItsOwnFault(string origin, string? failingLine, bool faulted, string? message)
     {
         Assert.SkipUnless(origin != "no build" || TargetProfile.Host == TargetProfile.Windows, "The run needs a host that runs the Windows target.");
@@ -439,8 +439,8 @@ public sealed class CommandExecutionTest : IDisposable
             case "unknown command, record":
                 await new DefaultCommand(kimigayo).Execute(["bulid"], token);
                 break;
-            case "lsp":
-                await new LspCommand(null!, kimigayo).Execute(["--bogus"], token);
+            case "csp":
+                await new CspCommand(null!, kimigayo).Execute(["--bogus"], token);
                 break;
             case "restore without input":
                 await new RestoreCommand(kimigayo).Execute([], token);
@@ -568,8 +568,8 @@ public sealed class CommandExecutionTest : IDisposable
         [Theory]
         [InlineData("build <lib> --ToolchainRoot C:\\tc", "--ToolchainRoot")]
         [InlineData("toolchain verify --ToolchainRoot x", "--ToolchainRoot")]
-        [InlineData("lsp --ToolchainRoot x", "--ToolchainRoot")]
-        [InlineData("lsp --LlvmBin x --ToolchainRoot y", "--LlvmBin", "--ToolchainRoot")]
+        [InlineData("csp --ToolchainRoot x", "--ToolchainRoot")]
+        [InlineData("csp --LlvmBin x --ToolchainRoot y", "--LlvmBin", "--ToolchainRoot")]
         [InlineData("run <lib> --LlvmBin x", "--LlvmBin")]
         [InlineData("build <lib> -ToolchainRoot x", "--ToolchainRoot")]
         [InlineData("build <lib> --TOOLCHAINROOT x", "--ToolchainRoot")]
@@ -687,8 +687,9 @@ public sealed class CommandExecutionTest : IDisposable
         // word is an option (a line's words unquote it, TataraCommand.Words, as the C runtime does a shell's); command names ignore case
         // (the Middle's R4). Every word after a command's name is its reader's (R9-M20): --help is an option no command takes, help an
         // input, which the synopsis takes or reports (IMPL 20.3, 20.3.1). A | word is a word like any other, as a value, an input or the
-        // command word (the owner's O-627 (a)), and lsp takes no option (IMPL 20.3: --debugwait is unknown).
-        // On kimi's own line the first word, an input, is an unknown command beside the invalid options (IMPL 20.3; PLAN G1703).
+        // command word (the owner's O-627 (a)), and csp takes no option (IMPL 20.3: --debugwait is unknown).
+        // On kimi's own line the first word, an input, is an unknown command beside the invalid options (IMPL 20.3; PLAN G1703); lsp is
+        // one, since csp alone names the server and has no second name (DECISIONS Q132).
         // A command's usage check (build's --Manifest and --Native forms, restore's one input) is reported beside the invalid options,
         // over every value (SPEC 23.1.2; DECISIONS R9-M12): a word an unknown option leaves is an input restore counts (the owner's
         // O-623 (a)), and a repeated --Debug's later true is a Debug option with --Manifest.
@@ -726,17 +727,18 @@ public sealed class CommandExecutionTest : IDisposable
         [InlineData("CHECK <lib>", 0, "console", "")]
         [InlineData("build --help", 1, "report", "Unknown option: --help")]
         [InlineData("test --help", 2, "report", "Unknown option: --help", "Selected 0; exit 2.")]
-        [InlineData("lsp --help", 1, "report", "Unknown option: --help")]
+        [InlineData("csp --help", 1, "report", "Unknown option: --help")]
         [InlineData("toolchain help", 1, "report", "Unexpected input: help. Use kimi help toolchain.")]
         [InlineData("tatara Help", 1, "report", "Unexpected input: Help. Use kimi help tatara.")]
-        [InlineData("lsp help", 1, "report", "Unexpected input: help. Use kimi help lsp.")]
+        [InlineData("csp help", 1, "report", "Unexpected input: help. Use kimi help csp.")]
         [InlineData("build help", 1, "console", "Input not found")]
         [InlineData("Default", 1, "console", "Unknown command 'Default'. Use kimi help to list the commands.")]
         [InlineData("check <lib> --Format |", 1, "report", "Invalid value: --Format |")]
         [InlineData("| build <lib>", 1, "console", "Unknown command '|'. Use kimi help to list the commands.")]
         [InlineData("--Target x | --Debug true", 1, "report", "Unknown option: --Target\nUnknown option: --Debug")]
-        [InlineData("lsp --ToolchainRoot x | y", 1, "report", "--ToolchainRoot was removed: Kimi carries its toolchain.\nUnexpected input: x. Use kimi help lsp.\nUnexpected input: |. Use kimi help lsp.\nUnexpected input: y. Use kimi help lsp.")]
-        [InlineData("lsp --debugwait true --bogus", 1, "report", "Unknown option: --debugwait\nUnknown option: --bogus\nUnexpected input: true. Use kimi help lsp.")]
+        [InlineData("csp --ToolchainRoot x | y", 1, "report", "--ToolchainRoot was removed: Kimi carries its toolchain.\nUnexpected input: x. Use kimi help csp.\nUnexpected input: |. Use kimi help csp.\nUnexpected input: y. Use kimi help csp.")]
+        [InlineData("lsp", 1, "report", "Unknown command 'lsp'. Use kimi help to list the commands.")]
+        [InlineData("csp --debugwait true --bogus", 1, "report", "Unknown option: --debugwait\nUnknown option: --bogus\nUnexpected input: true. Use kimi help csp.")]
         [InlineData("test <lib> --list --allow-empty --Format json --filter Arith<D800>", 2, "stdout", "\"Invalid argument 7: not well-formed UTF-16\"")]
         [InlineData("test <lib> --list --results-dir R<D800>", 2, "report", "Invalid argument 4: not well-formed UTF-16", "Selected 0; exit 2.")]
         [InlineData("check <lib> --Format json --Target x<D800>", 1, "report", "Invalid argument 5: not well-formed UTF-16")]

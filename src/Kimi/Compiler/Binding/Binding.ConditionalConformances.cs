@@ -22,8 +22,8 @@ public sealed partial class Binding
     private bool readsBodyBinding;
 
     // One proof of `T is C` kept while others are open (KeepsProofs, ProofInRequest): its evidence, the facts it left in its proof scope and what it
-    // rests on.
-    private readonly record struct RequestProof(ConstraintProof Proof, BoundConformancePath? Evidence, ProofReads Reads, bool Body, bool Unbounded, bool Unready, bool Unkeyed, bool Given);
+    // rests on. One that met a state with no answer (AwaitState) is kept for that evaluation alone, GivenUpIn its number (InferenceEvaluations).
+    private readonly record struct RequestProof(ConstraintProof Proof, BoundConformancePath? Evidence, ProofReads Reads, bool Body, bool Unbounded, bool Unready, bool Unkeyed, bool Given, int? GivenUpIn);
 
     // What such a proof may rest on beside its proposition and its scope: the scope's premises (Serial), the hold of the open request (-1 outside one), the states of the Origins and of the region graph, by which
     // a premise environment is versioned too (BeginRequest), the kind of read (FormationRead; Reading: below a reading that forms, where each look-up reads the written facts alone, FormReading), and the question that it is a part of: whether a Type's given conditions are read, a conformance checked (PathsProof), a closure's receiver permitted, an opened receiver asked for, and in which body.
@@ -234,19 +234,21 @@ public sealed partial class Binding
     // SPEC 8.3.3 Finality, 8.5.5 Completion (PLAN G3554, G3923, G3460): ProveWays where proofs are kept (KeepsProofs), each `T is C` evaluated once for
     // a state of what it may rest on (ProofState): a Type whose parts recur, or Contracts that meet again, ask it at every occurrence, a walk at each
     // conformance that rests on it, and a Type that states a clause and conditions its conformance on it for both. An answer that rests on an
-    // obligation open around it is not kept, nor one on a table of classes that forms around it (formingRead), nor one of an evaluation given up (GivenUp; only a request's is), nor one whose cause is in the channel
-    // alone (failedCause); one that rests on the body's binding is, in the state of its Origins. The key leaves out the running site: a reader
+    // obligation open around it is not kept, nor one on a table of classes that forms around it (formingRead), nor one past a limit (inferenceLimited, only a request's;
+    // ProofLimit), nor one whose cause is in the channel alone (failedCause); one that rests on the body's binding is, in the state of its Origins. The key leaves out the running site: a reader
     // asks it only where a premise or a source has failed, so it moves a cause, no answer. A kept answer and a computed one leave the same facts:
     // what the proof read (ProofReads) and what it rests on; its `evidence` may be another path of the disjunction, which none of its askers reads
     // (ConformanceEvidence). While the evaluation waits (inferenceWaits) nothing is proven: no answer would be kept, so each occurrence would prove
-    // its conformance again, 2^n times for n Contracts that each ask the next one twice.
+    // its conformance again, 2^n times for n Contracts that each ask the next one twice. The proof that met the state with no answer is kept for that
+    // evaluation (GivenUpIn), so a later source of the run (NextSource) waits where the first one did: the state gets its answer in an evaluation of its
+    // own alone, a later one (AnswerStates). There the proof is made again, since it may then have an answer.
     private ConstraintProof ProofInRequest(BoundType type, BindingSymbol contract, BoundConformance? selected, int candidates, BindingScope scope, QuerySite site, out BoundConformancePath? evidence)
     {
         this.BeginProof(site); // First, as it may open the site that the key names.
         var (hold, asking) = (this.InferenceRequestOpen ? this.inferenceOpen.Hold : -1, this.openingCall is { } call ? SourceRef.Of(call) : default);
         var state = new ProofState(SerialOf(scope), hold, this.originStateVersion, this.regionVersion, this.FormationRead, this.readingForms, this.readsGiven, this.conformanceChecks != 0, this.permitClosureReceivers, asking, this.formingBody, this.capabilityConsumer is null ? 0 : this.CapabilityEvaluationWork);
         var key = (type, contract, scope, state);
-        if (!this.requestProofs.TryGetValue(key, out var known))
+        if (!this.requestProofs.TryGetValue(key, out var known) || (known.GivenUpIn is { } evaluation && evaluation != this.InferenceEvaluations))
         {
             if (this.inferenceWaits)
             {
@@ -259,21 +261,22 @@ public sealed partial class Binding
             this.formingRead = int.MaxValue;
             var (unready, unkeyed, given, provisional) = (this.unreadyReads, this.unkeyedReads, this.givenReads, this.ProvisionalReads + this.unsettledReads);
             var proof = this.ProveWays(type, contract, selected, candidates, scope, QuerySite.Nested, out evidence);
-            known = new(proof, evidence, this.ScopeReads, this.readsBodyBinding, this.readsUnboundedRegion, this.unreadyReads != unready, this.unkeyedReads != unkeyed, this.givenReads != given);
+            known = new(proof, evidence, this.ScopeReads, this.readsBodyBinding, this.readsUnboundedRegion, this.unreadyReads != unready, this.unkeyedReads != unkeyed, this.givenReads != given, this.inferenceWaits ? this.InferenceEvaluations : null);
             var open = (proof == ConstraintProof.Unknown && this.dependence < mark.Depth) || this.formingRead <= mark.Depth;
             this.formingRead = Math.Min(forming, this.formingRead);
             _ = this.EndAnswer(mark, proof);
             this.RequestProofWork++;
             var caused = this.failedCause != cause || (proof == ConstraintProof.Error && known.Reads.Error is null);
-            if (!open && !caused && !this.GivenUp && this.proofSteps < ProofLimit && this.ProvisionalReads + this.unsettledReads == provisional)
+            if (!open && !caused && !this.inferenceLimited && this.proofSteps < ProofLimit && this.ProvisionalReads + this.unsettledReads == provisional)
             {
-                this.requestProofs.Add(key, known);
+                this.requestProofs[key] = known;
             }
 
             return this.EndProof(proof);
         }
 
         evidence = known.Evidence;
+        this.inferenceWaits |= known.GivenUpIn is not null;
         this.readsBodyBinding |= known.Body;
         this.readsUnboundedRegion |= known.Unbounded;
         this.unreadyReads += known.Unready ? 1 : 0;
