@@ -418,7 +418,6 @@ internal sealed class Workspace : IDisposable
             this.store.Unregister(project!);
         }
 
-        var productOwners = new HashSet<SourceIdentity>();
         foreach (var key in derivation.Required)
         {
             if (this.undeterminedOwners.Contains(key.Owner))
@@ -430,19 +429,12 @@ internal sealed class Workspace : IDisposable
             {
                 this.units.Add(key, new(key));
             }
-
-            if (key.Kind == UnitKind.Product)
-            {
-                productOwners.Add(key.Owner);
-            }
         }
 
         List<UnitKey>? retired = null;
         foreach (var key in this.units.Keys)
         {
-            // A test unit of an owner with product units is decided when its product results are adopted.
-            if (!derivation.Required.Contains(key) && !this.undeterminedOwners.Contains(key.Owner) &&
-                !(key.Kind == UnitKind.Test && productOwners.Contains(key.Owner)))
+            if (!derivation.Required.Contains(key) && !this.undeterminedOwners.Contains(key.Owner))
             {
                 (retired ??= []).Add(key);
             }

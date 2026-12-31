@@ -400,7 +400,7 @@ public sealed partial class Binding
     internal ulong CarriedIn(BoundOrigin region, Parsing.Koto? function, out BorrowPattern varying)
     {
         (varying, var cases) = (BorrowPattern.None, 0UL);
-        if (!RegionVariable(region) || ClosurePlan(function) is not { } plan)
+        if (!SlotRegion(region) || ClosurePlan(function) is not { } plan)
         {
             return 0;
         }
@@ -471,7 +471,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.4, 15.6.1, 15.6.5 (RegionChain's end): whether `origin` is, or has as a meet operand, a pending atom or a local region
-    // (IsLocalRegion: a local's or binding's region, a body inference variable, a call's open region) that the view classes in `body` as
+    // (IsLocalRegion: a local's or binding's region, a call's open region) that the view classes in `body` as
     // its root by its forming body (BoundOrigin.Body) or as an enclosing body's atom (row 6): HasLocalRegion's set on the atoms of `body`
     // and of the bodies enclosing it. A nested body's region is another body's root there (row 9), which no relation of `body` names
     // (SPEC 15.3.4: inner per-call Origins cannot escape their binder).
@@ -667,7 +667,7 @@ public sealed partial class Binding
                     this.ReadWith(region, varying, borrows, scratch.Reads, path);
                     for (var i = start; i < path.Count; i++)
                     {
-                        if (RegionVariable(path[i]))
+                        if (SlotRegion(path[i]))
                         {
                             Carry(carried, path[i], pattern, ref at);
                         }

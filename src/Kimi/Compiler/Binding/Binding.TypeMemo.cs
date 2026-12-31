@@ -53,7 +53,7 @@ public sealed partial class Binding
     // ContainsAssociatedProjection, TypeAccessCovers, ProveTypeLengths, HasLocalRegion, HasRegionBounds, CarrierOf, TypeHole,
     // InferenceTypeInScope, HasRuntimeTypeDependency and MentionsSlots, and the walks whose revisit only repeats what they add,
     // CollectSlotEdges, StoredOrigins (a bit inside a held Function Type, one outside), ClosureType's Collect,
-    // LocalInputRows, LocalBorrowType's MarkMerged (one query per opening, begun at its first part met again),
+    // LocalBorrowType's MarkMerged (one query per opening, begun at its first part met again),
     // AccumulateSlots (a bit per polarity and StoragePosition), AccumulateLayers (its comment says which bits), ScanPremises, OccurrenceOf's Occurrences and the call
     // positions' AddNames (a bit per polarity), and AddTypeClauseObligations, whose clauses' proofs walk premise environments in frames
     // above its own (DECISIONS BU-19). HasRuntimeTypeDependency, MentionsSlots and AddNames begin one query per call, its inputs (the
