@@ -1,5 +1,6 @@
 ﻿// Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using Kimi.Checking;
 using SimpleCommandLine;
 
 namespace Kimi.Command;
@@ -31,7 +32,7 @@ public class RunCommand : ISimpleCommand
                 }
 
                 this.solution.LoadForBuild(this.logger, options, args);
-                this.solution.PrepareProject(this.logger);
+                this.solution.PrepareProject(this.logger, new(DiskReader.Read));
                 if (!this.solution.PrepareRun() || (!options.NoBuild && !await this.solution.Build(cancellationToken)))
                 {
                     return 1;

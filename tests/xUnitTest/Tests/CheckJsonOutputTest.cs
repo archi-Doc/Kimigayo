@@ -33,7 +33,7 @@ public sealed class CheckJsonOutputTest : IDisposable
     }
 
     // SPEC 23.2.2: a selected project whose sources cannot be listed does not load, a Blocked document with the read's reason
-    // (Project.TryCreate). Selection reads the disk (PLAN G1259); the input source supplies the project's reads.
+    // (Project.TryCreate). Selection reads the disk (PLAN G1259); the supplier gives the project's inputs.
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -41,7 +41,7 @@ public sealed class CheckJsonOutputTest : IDisposable
     {
         var project = this.WriteProject("App", "main.kimi", "()");
         var failure = accessDenied ? (Exception)new UnauthorizedAccessException("Directory access denied.") : new IOException("Directory disappeared.");
-        var document = CheckJsonOutput.Create(new KimiOptions(), [Path.GetDirectoryName(project)!], TestContext.Current.CancellationToken, new FailingDirectoryInput(failure));
+        var document = CheckJsonOutput.Create(new KimiOptions(), [Path.GetDirectoryName(project)!], FailingDirectory(project, failure), TestContext.Current.CancellationToken);
         AssertBlockedInput(document, project, failure.Message);
     }
 
@@ -74,7 +74,7 @@ public sealed class CheckJsonOutputTest : IDisposable
             File.WriteAllText(Path.Combine(this.directory, name, file[..separator]), file[(separator + 1)..]);
         }
 
-        var document = CheckJsonOutput.Create(Windows, [.. inputs.Split('|').Select(x => Path.Combine(this.directory, x))], TestContext.Current.CancellationToken);
+        var document = CheckJsonOutput.Create(Windows, [.. inputs.Split('|').Select(x => Path.Combine(this.directory, x))], DiskReader.Read, TestContext.Current.CancellationToken);
         Assert.Equal(project.Length == 0 ? string.Empty : Path.GetFullPath(Path.Combine(this.directory, project)), document.Unit.Project);
         Assert.Equal(code is null ? CheckOutcome.Completed : CheckOutcome.Blocked, document.Outcome);
         Assert.Equal(code is null, document.Accepted);
@@ -89,7 +89,7 @@ public sealed class CheckJsonOutputTest : IDisposable
     [Fact]
     public void InvalidPathsProduceBlockedDocuments()
     {
-        var document = CheckJsonOutput.Create(new KimiOptions(), ["invalid\0.kimiproj"], TestContext.Current.CancellationToken);
+        var document = CheckJsonOutput.Create(new KimiOptions(), ["invalid\0.kimiproj"], DiskReader.Read, TestContext.Current.CancellationToken);
         AssertBlockedInput(document, string.Empty, null);
     }
 
@@ -101,9 +101,9 @@ public sealed class CheckJsonOutputTest : IDisposable
     {
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
-        Assert.Throws<OperationCanceledException>(() => CheckJsonOutput.Create(new KimiOptions(), [], cancellation.Token));
+        Assert.Throws<OperationCanceledException>(() => CheckJsonOutput.Create(new KimiOptions(), [], DiskReader.Read, cancellation.Token));
         var project = this.WriteProject("App", "main.kimi", "()");
-        var document = CheckJsonOutput.Create(new KimiOptions(), [Path.GetDirectoryName(project)!], TestContext.Current.CancellationToken, new FailingDirectoryInput(new OperationCanceledException()));
+        var document = CheckJsonOutput.Create(new KimiOptions(), [Path.GetDirectoryName(project)!], FailingDirectory(project, new OperationCanceledException()), TestContext.Current.CancellationToken);
         Assert.Equal(CheckOutcome.Faulted, document.Outcome);
         var record = Assert.Single(document.Diagnostics);
         Assert.Equal(nameof(DiagnosticCode.CheckFaulted_Kd), record.Code);
@@ -136,7 +136,7 @@ public sealed class CheckJsonOutputTest : IDisposable
         [Fact]
         public void ThePublicationHoldsTheCtrlCAction()
         {
-            var document = CheckJsonOutput.Create(new KimiOptions(), ["invalid\0.kimiproj"], TestContext.Current.CancellationToken);
+            var document = CheckJsonOutput.Create(new KimiOptions(), ["invalid\0.kimiproj"], DiskReader.Read, TestContext.Current.CancellationToken);
             var previous = Program.CancelKey;
             var pressed = 0;
             Action action = () => pressed++;
@@ -174,35 +174,11 @@ public sealed class CheckJsonOutputTest : IDisposable
         }
     }
 
-    // The disk's file reads, and a listing that fails.
-    private sealed class FailingDirectoryInput(Exception failure) : CheckInputSource
-    {
-        public override bool Exists(string path) => File.Exists(path);
-
-        public override byte[] ReadAllBytes(string path) => File.ReadAllBytes(path);
-
-        public override SourceContent ReadSource(string path) => throw new InvalidOperationException("No source should be read.");
-
-        public override string[] GetFiles(string directory, string pattern) => throw failure;
-    }
-
-    // The disk, but one file's reads throw (its bytes and its source: the document reads a source through the bytes).
-    private sealed class FailingReadInput(string failing, Exception failure) : CheckInputSource
-    {
-        public override bool Exists(string path) => Disk.Exists(path);
-
-        public override byte[] ReadAllBytes(string path) => SourceIdentity.PathComparer.Equals(path, failing) ? throw failure : Disk.ReadAllBytes(path);
-
-        public override SourceContent ReadSource(string path) => SourceIdentity.PathComparer.Equals(path, failing) ? throw failure : Disk.ReadSource(path);
-
-        public override string[] GetFiles(string directory, string pattern) => Disk.GetFiles(directory, pattern);
-    }
-
     [Fact]
     public void TheDocumentHoldsTheUnitItsSourcesAndTheRecords()
     {
         var project = this.WriteProject("App", "main.kimi", Broken);
-        var document = CheckJsonOutput.Create(new KimiOptions(), [project], TestContext.Current.CancellationToken);
+        var document = CheckJsonOutput.Create(new KimiOptions(), [project], DiskReader.Read, TestContext.Current.CancellationToken);
         Assert.Equal(CheckDocument.SchemaName, document.Schema);
         Assert.Equal(Compilation.CompilerVersion, document.Compiler);
         Assert.Equal(new CheckUnitDescription(project, TargetProfile.Windows.Target, CheckMode.Product, false), document.Unit);
@@ -217,9 +193,9 @@ public sealed class CheckJsonOutputTest : IDisposable
 
         // The entry is shared, so the records are those the check service publishes for the same inputs.
         Assert.True(
-            Project.TryCreate(Kimigayo.CreateSilent(), null, project, CheckInputSource.Disk, out var loaded, out var failures),
+            Project.TryCreate(Kimigayo.CreateSilent(), null, project, TestInputs.Disk(), out var loaded, out var failures),
             string.Join(", ", failures));
-        var expected = CheckService.Run(loaded, TargetProfile.Windows.Target, CheckMode.Product, false, CheckInputSource.Disk, TestContext.Current.CancellationToken);
+        var expected = CheckService.Run(loaded, TargetProfile.Windows.Target, CheckMode.Product, false, TestInputs.Disk(), TestContext.Current.CancellationToken);
         Assert.Equal(expected.Diagnostics, document.Diagnostics);
         var record = Assert.Single(document.Diagnostics);
         Assert.Equal(nameof(DiagnosticCode.TransferRequired_Kd), record.Code);
@@ -243,7 +219,7 @@ public sealed class CheckJsonOutputTest : IDisposable
         var project = Path.Combine(folder, "App.kimiproj");
         File.WriteAllText(project, $"OutputKind=\"Application\" Targets={{{targets}}}");
         File.WriteAllText(Path.Combine(folder, "main.kimi"), "::Kimi.Console.writeLine(\"Hello\")");
-        var document = CheckJsonOutput.Create(new KimiOptions { Target = selected }, [project], TestContext.Current.CancellationToken);
+        var document = CheckJsonOutput.Create(new KimiOptions { Target = selected }, [project], DiskReader.Read, TestContext.Current.CancellationToken);
         Assert.Equal(new CheckUnitDescription(project, target, CheckMode.Product, false), document.Unit);
         Assert.Equal(note is null ? CheckOutcome.Completed : CheckOutcome.Blocked, document.Outcome);
         Assert.Equal(note is null, document.Accepted);
@@ -255,7 +231,7 @@ public sealed class CheckJsonOutputTest : IDisposable
     public void TheJsonFormFollowsTheSchemaAndRoundTrips()
     {
         var project = this.WriteProject("App", "main.kimi", Broken);
-        var document = CheckJsonOutput.Create(new KimiOptions(), [project], TestContext.Current.CancellationToken);
+        var document = CheckJsonOutput.Create(new KimiOptions(), [project], DiskReader.Read, TestContext.Current.CancellationToken);
         var json = JsonSerializer.Serialize(document, DiagnosticJsonContext.Default.CheckDocument);
         Assert.StartsWith("{\"schema\":\"kimi.check/2\",\"compiler\":\"", json, StringComparison.Ordinal);
         Assert.Contains("\"unit\":{\"project\":", json, StringComparison.Ordinal);
@@ -278,7 +254,7 @@ public sealed class CheckJsonOutputTest : IDisposable
         var path = Path.Combine(this.directory, folder);
         Directory.CreateDirectory(path);
         var input = file.Length == 0 ? path : Path.Combine(path, file);
-        var document = CheckJsonOutput.Create(new KimiOptions(), [input], TestContext.Current.CancellationToken);
+        var document = CheckJsonOutput.Create(new KimiOptions(), [input], DiskReader.Read, TestContext.Current.CancellationToken);
         Assert.Equal(CheckOutcome.Blocked, document.Outcome);
         Assert.False(document.Accepted);
         var record = Assert.Single(document.Diagnostics);
@@ -292,7 +268,7 @@ public sealed class CheckJsonOutputTest : IDisposable
     {
         var project = this.WriteProject("App", "main.kimi", "()");
         File.AppendAllText(project, " PackageId=\"Bad\" PackageVersion=\"1\" Alias={\" \"}");
-        var document = CheckJsonOutput.Create(new KimiOptions(), [project], TestContext.Current.CancellationToken);
+        var document = CheckJsonOutput.Create(new KimiOptions(), [project], DiskReader.Read, TestContext.Current.CancellationToken);
         Assert.Equal(CheckOutcome.Blocked, document.Outcome);
         Assert.All(document.Diagnostics, static x => Assert.Equal(nameof(DiagnosticCode.ProjectLoadFailed_Kd), x.Code));
         Assert.Equal(2, document.Diagnostics.Length);
@@ -321,7 +297,7 @@ public sealed class CheckJsonOutputTest : IDisposable
         }
 
         var failure = thrown is null ? null : thrown == "held" ? new IOException(thrown) : (Exception)new InvalidOperationException(thrown);
-        var document = CheckJsonOutput.Create(new KimiOptions(), [project], TestContext.Current.CancellationToken, failure is null ? null : new FailingInputSource(project, failure));
+        var document = CheckJsonOutput.Create(new KimiOptions(), [project], failure is null ? DiskReader.Read : TestInputs.Failing(project, failure), TestContext.Current.CancellationToken);
         Assert.Equal(code == nameof(DiagnosticCode.CheckFaulted_Kd) ? CheckOutcome.Faulted : CheckOutcome.Blocked, document.Outcome);
         Assert.False(document.Accepted);
         Assert.Equal(notes.Length, document.Diagnostics.Length);
@@ -342,8 +318,16 @@ public sealed class CheckJsonOutputTest : IDisposable
         var source = Path.Combine(this.directory, "Single.kimi");
         File.WriteAllText(source, "()");
         var failure = new InvalidOperationException("outer", new FormatException("inner"));
-        CheckInputSource inputs = check ? new FailingReadInput(source, failure) : new FailingInputSource(source, failure);
-        var document = CheckJsonOutput.Create(Windows, [source], TestContext.Current.CancellationToken, inputs);
+        var failing = TestInputs.Failing(source, failure);
+        var loaded = !check; // The load asks whether the source exists, the check then for its text.
+        InputState Supply(InputKey key)
+        {
+            var state = loaded ? failing(key) : DiskReader.Read(key);
+            loaded = true;
+            return state;
+        }
+
+        var document = CheckJsonOutput.Create(Windows, [source], Supply, TestContext.Current.CancellationToken);
         Assert.Equal(CheckOutcome.Faulted, document.Outcome);
         Assert.False(document.Accepted);
         var record = Assert.Single(document.Diagnostics);
@@ -381,6 +365,13 @@ public sealed class CheckJsonOutputTest : IDisposable
     }
 
     private static string Hash(string path) => Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(path)));
+
+    // The disk's files, and a project directory whose listing fails, so that no source is read.
+    private static Func<InputKey, InputState> FailingDirectory(string project, Exception failure)
+    {
+        var supply = TestInputs.Failing(Path.GetDirectoryName(project)!, failure);
+        return key => key.Identity.Value.EndsWith(".kimi", StringComparison.Ordinal) ? throw new InvalidOperationException("No source should be read.") : supply(key);
+    }
 
     private static string? Location(CheckDocument document, CheckDiagnostic record) => record.Source < 0 ? null : document.Sources[record.Source].Path;
 
