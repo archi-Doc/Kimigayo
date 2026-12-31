@@ -1934,3 +1934,6 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - moved to UNSETTLED_CODE UC229: **G2425** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
   - moved to UNSETTLED_CODE UC230: **G3110** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
   - moved to UNSETTLED_CODE UC231: **G1891** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - **G2974** by Q-1472 (W-756, DECISIONS BU-312): an omitted nested Origin of an input is one of the call in every signature (a Function Type, `Callable`, an anonymous function); what its row said of the notation, the projection's subject, `x-same-v`, `cspec-v`, `cexp-v`, `by-b-q`, the 25 programs of `g2974/review/p` and `CongruentKey` holds: `artifacts/units/f-repairs/q1472/design.md` 6.
+  - **G3377** by Q-1472 (W-756, DECISIONS BU-312): a written input of a function expression that omits its Origin takes the one that stands there in the expected Type (SPEC 7.7.1; `ctx-keep-v`, `g3377-a-v`).
+  - **G3759** by Q-1472 (W-756, DECISIONS BU-312): an input of an anonymous function that names a slot of another input is refused (SPEC 15.3.4).
