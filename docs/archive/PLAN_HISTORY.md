@@ -1997,3 +1997,4 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G3715** by Q-1865 (W-764, DECISIONS BU-316): a Function Type no longer stops at its first failed part.
   - **G3285** (a wrong record on a refused program) by Q-1890 (DECISIONS BU-238, its amendment): `UnreadIdentity`, `SuppliesIdentity` and their counter are gone; a member that is missing over a projection has the name's own record. `artifacts/units/f-repairs/q1762/now/p/unread-id-i`: `UnresolvedBinding_Kd` 13:14, `Unsupported_Kd` before.
   - **G4209** (harm: a use after free in safe code) by Q-1892 (W-765, DECISIONS BU-312): `ReplaceOpenOrigin` asks `IsPerCall`, so a callback's own Origin is told by its binder, never by its place. Guard: `CallbackOriginTest`.
+  - **G3063** (an internal error on two valid programs of nested Closures) closes by its own text: `artifacts/units/nin/m-attack/p/{cfn-3b-v,cfc-3b-v}` are accepted since W-734 (12-31).
