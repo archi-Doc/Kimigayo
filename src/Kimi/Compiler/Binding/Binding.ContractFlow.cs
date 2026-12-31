@@ -149,7 +149,7 @@ public sealed partial class Binding
         var shown = origins.Count; // A clause is a part of the contract, so what it names is one of these.
         var callables = Array.ConvertAll(handed.ToArray(), callable => this.CallableNodes(callable, Node, shown, meets, ClausesOf(callable), copies, view));
         var related = origins.Count; // By these declarations: what those around a handed callable state of its names is no part of the contract (SPEC 15.6.4), so its own alone relates them.
-        var names = Array.ConvertAll(handed.ToArray(), callable => Array.ConvertAll(callable.Row == HandedRow.Visible && CallableCore(callable.Instance) is { } core ? this.NamesGiven(core, view) : [], Name));
+        var given = Array.ConvertAll(handed.ToArray(), callable => Array.ConvertAll(callable.Row == HandedRow.Visible ? this.NamesGiven(CallableCore(callable.Instance)!, view) : [], Name));
         if (unstated || origins.Count > TyCtxt.FlowBound)
         {
             return ContractFlow.PastNodes;
@@ -178,7 +178,7 @@ public sealed partial class Binding
             }
             else if (callables[i].Nodes.Length >= 2)
             {
-                known.Add((handed[i] with { Names = names[i] }, callables[i]));
+                known.Add((handed[i] with { Given = given[i] }, callables[i]));
             }
         }
 
@@ -875,6 +875,14 @@ public sealed partial class Binding
 
     private static bool Chosen(BoundOrigin? origin, Koto? binder, Koto? inner) => NamesPerCall(origin, binder) || NamesPerCall(origin, inner);
 
+    // The Origins that no call chooses; no hidden part and not `static`.
+    private static BoundOrigin[] Unchosen(IEnumerable<BoundOrigin?> names, IEnumerable<Koto?> binders)
+    {
+        return [.. names.OfType<BoundOrigin>().Where(x => x is { OwnedType: null, Kind: not OriginKind.Static } && !Chosen(x))];
+
+        bool Chosen(BoundOrigin origin) => (origin.Binder is { } binder && binders.Contains(binder)) || origin.Operands.Any(Chosen);
+    }
+
     // Whether what a callable is given at a position of its signature may come out of a call of it there: by the result, or by what it may write in an input.
     private static bool Leaves(in OriginPlace place, bool result) => place.Held && (result || place.Written);
 
@@ -1074,10 +1082,10 @@ public sealed partial class Binding
         return origins;
     }
 
-    // SPEC 15.6.4: the names of the calling body that the Type of a given callable has for its own contract: those that a Function value's signature writes, and those that a function item gives
-    // its function; a Closure's own stand in the signature asked for, and its names of the bodies around it in its own row (ContractFlow.Numbers). What was asked for in the place of one may be another Origin, which outlives it.
+    // SPEC 15.6.4: the names of the calling body that the Type of a given callable has for its own contract: those that a Function value's signature writes, each once, for it is one Origin there,
+    // and what a function item gives its function, each place's own. What the signature asked for has there may be another Origin, which outlives it. A Closure's stand in its Type, or by number in its row (Numbers).
     private BoundOrigin[] NamesGiven(BoundType callable, RetentionView view)
-        => callable.Kind == BoundTypeKind.Function ? Unchosen(this.CallableOrigins(this.InView(callable, view)), this.Binders([callable])) : Unchosen(this.types.GivenByItem(callable, view.Cases), []);
+        => callable.Kind == BoundTypeKind.Function ? Unchosen(this.CallableOrigins(this.InView(callable, view)).Distinct(), this.Binders([callable])) : Unchosen(this.types.GivenByItem(callable, view.Cases), []);
 
     // SPEC 15.6.4: the names of the bodies around a nested callable that its own clauses have.
     private List<BoundOrigin> NamedInClauses(FunctionKoto function, BindingSymbol definition, RetentionView view)
@@ -1090,14 +1098,6 @@ public sealed partial class Binding
 
     // What binds the Origins that a call of a Function part of the Types chooses.
     private IEnumerable<Koto?> Binders(BoundType[] types) => types.SelectMany(type => this.types.HandedCallables(type, out _).ToArray()).Select(static x => x.Binder);
-
-    // The Origins, each once, that no call chooses; no hidden part and not `static`.
-    private static BoundOrigin[] Unchosen(IEnumerable<BoundOrigin?> names, IEnumerable<Koto?> binders)
-    {
-        return [.. names.OfType<BoundOrigin>().Distinct().Where(x => x is { OwnedType: null, Kind: not OriginKind.Static } && !Chosen(x))];
-
-        bool Chosen(BoundOrigin origin) => (origin.Binder is { } binder && binders.Contains(binder)) || origin.Operands.Any(Chosen);
-    }
 
     // SPEC 15.6.4, a body that the call does not see: the nodes of a callable's whole signature, the signatures inside it included, without the
     // Origins that it quantifies itself: those that it chooses per call, and those of what a call gives for a member's own Type parameters (Quantifies). An

@@ -2136,8 +2136,8 @@ public sealed partial class Binding
     // Origins of its inputs (ErasedCallee.Relates), both decided for every entry it reads, also one with no record. Function: the Member
     // where it names a function; a Property's accessor has no declaration that a direct call's contract reads, so its Member is its erased
     // signature's substitution alone (ErasedCallee.Types). Ways: what the declared signature of a requirement names and relates whatever a call gives (WithWays), of the one that its own
-    // contract hands where the call gives it Types; null for any other, each of whose parameters stands for itself. Names: what a nested callable names of the bodies around it (NamesAround),
-    // each with its node in the contract that hands it (FormContract).
+    // contract hands where the call gives it Types; null for any other, each of whose parameters stands for itself. Given: what the
+    // callable's own Type has of the calling body (NamesGiven), each with its node in the contract that hands it (FormContract).
     // HandedSignatures lists the Callable bounds and requirements and the Function parts of the declared Types and of the bounds, in the callee's terms, which TyCtxt instantiates
     // (HandedInstances); TyCtxt.InstanceParts then adds the Function parts of the instance's Types that no entry's Signature is, Declared
     // null: a part only the instance shows (`T := (A) -> B`), which the body cannot call by its declaration; a Closure's own (PLAN
@@ -2149,7 +2149,7 @@ public sealed partial class Binding
 
         internal DeclaredWays? Ways { get; init; }
 
-        internal (BoundOrigin Name, short Node)[]? Names { get; init; }
+        internal (BoundOrigin Name, short Node)[]? Given { get; init; }
     }
 
     // SPEC 15.6.4, 8.6.1 (design-t 13.3, 14.4; T3's c0): the row of a handed callable's record, TyCtxt.RecordOf's one decision, which
