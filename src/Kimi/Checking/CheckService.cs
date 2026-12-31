@@ -85,7 +85,7 @@ internal static class CheckService
         string? hoverFault = null;
         var hover = collectHover ? TryCreateHover(compilation, static c => HoverBuilder.Create(c), out hoverFault) : null;
         hoverFault ??= compilation.DocumentationFailure;
-        return new(CheckOutcome.Completed, accepted, presence, result) { Hover = hover, HoverFault = hoverFault };
+        return new(CheckOutcome.Completed, accepted, presence, result) { Hover = hover, HoverFault = hoverFault, ReadsDebug = compilation.ReadsDebug };
     }
 
     // SPEC 23.4: optional projection has no authority to alter finalized diagnostics, acceptance or TestPresence.

@@ -850,6 +850,49 @@ public sealed partial class CheckServiceTest : IDisposable
         Assert.Equal(presence, this.Run(project).Presence);
     }
 
+    // SPEC 23.4: a server checks the tests of a project with TestSources, and where the Product's check found a #Test or could not tell.
+    [Theory]
+    [InlineData(false, TestPresence.No, false)]
+    [InlineData(false, TestPresence.Yes, true)]
+    [InlineData(false, TestPresence.Unknown, true)]
+    [InlineData(true, TestPresence.No, true)]
+    public void TestsAreCheckedWhereTheyMayBe(bool testSources, TestPresence presence, bool tests)
+        => Assert.Equal(tests, CheckService.ChecksTests(testSources, presence));
+
+    // SPEC 23.4: a check that names no target takes the project's only one, whatever it is, else the host's among several, else none.
+    [Fact]
+    public void TheDefaultTargetIsTheOnlyOneOrTheHosts()
+    {
+        const string other = "unknown-none-elf";
+        var host = TargetProfile.Host?.Target;
+        Assert.Null(new ProjectFile().DefaultTarget());
+        Assert.Equal(other, new ProjectFile { Targets = [other] }.DefaultTarget());
+        Assert.Null(new ProjectFile { Targets = [other, "x86_64-unknown-none"] }.DefaultTarget());
+        Assert.Equal(host, new ProjectFile { Targets = [other, TargetProfile.Windows.Target, "x86_64-unknown-linux-musl"] }.DefaultTarget());
+    }
+
+    // SPEC 19.2.1, 23.2.1: a check says whether a Condition named its Debug setting, in excluded syntax too and in a dependency's source, so that
+    // the unit with the other setting may be another program; of a check that parsed nothing it says nothing.
+    [Theory]
+    [InlineData("#if debug\n    func two() -> i32 => 2\n", Valid, false, true)]
+    [InlineData("#if false\n    #if not release\n        func two() -> i32 => 2\n", Valid, false, true)]
+    [InlineData(Valid, "#if release\n    func two() -> i32 => 2\n", false, true)]
+    [InlineData("#if windows and pointerWidth == 64\n    func debug() -> i32 => 2\n", Valid, false, false)]
+    [InlineData("#if debug\n    func two() -> i32 => 2\n", Valid, true, null)]
+    public void ACheckSaysWhetherItNamesItsDebugSetting(string source, string library, bool blocked, bool? named)
+    {
+        this.WriteLibrary("Lib", "lib", library);
+        var project = this.WriteProject("App", ("main.kimi", source), dependencies: "Lib={PackageId=\"lib\" PackageVersion=\"1\" Project=\"../Lib/Lib.kimiproj\"}");
+        if (!blocked)
+        {
+            DependencyLock.Update(DependencyLock.PathForProject(project), DependencyResolver.Resolve(project, TestInputs.Disk(), TargetProfile.Windows.Target, Compilation.CurrentLanguageVersion, TestContext.Current.CancellationToken), TestContext.Current.CancellationToken);
+        }
+
+        var output = this.Run(project);
+        Assert.Equal(blocked ? CheckOutcome.Blocked : CheckOutcome.Completed, output.Outcome);
+        Assert.Equal(named, output.ReadsDebug);
+    }
+
     [Fact]
     public void TestModeChecksTestSources()
     {
