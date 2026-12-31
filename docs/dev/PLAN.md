@@ -61,7 +61,7 @@ rc/arc for P40 and the nonnull Option representation before P41. Design and the 
 
 ### Toolchain track (after P43, or earlier when instructed)
 
-The Compiler Server Protocol has a settled design, [part one](<../proposals/2026-12-30 Compiler Server Protocol.md>); its stage 1 begins when Q-1666 has landed (DECISIONS Q131). T1–T7 below are pending.
+The Compiler Server Protocol has a settled design, [part one](<../proposals/2026-12-30 Compiler Server Protocol.md>), and is built in its stages (there, 11). Stage 1, the core apart from the LSP behind the one command `kimi csp`, has landed (Q-1839; DECISIONS CS-M1 to CS-M3); the stages after it have no unit yet. T1–T7 below are pending.
 
 | ID | Subject | Acceptance |
 | --- | --- | --- |

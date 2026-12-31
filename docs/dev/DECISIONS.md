@@ -44370,3 +44370,16 @@ Entries of the Compiler Server Protocol's stages ([part one](<../proposals/2026-
     result of each contributor kept in the window:* a second copy of what the core knows. *Edits by offset (`Apply(from, to, text)`) beside or
     in place of `TryApply`:* the edit needs the lines, which the position has and an offset must search, and the refusal of a reversed range
     would stand twice.
+- **CS-M3 `kimi csp` is the one server command; `kimi lsp` is gone** (2026-12-31; Q-1839, landing 3, W-761; the owner, 2026-12-30, to
+  "サーバーを起動するコマンドを `kimi csp` 一つにしてよいですか？", verbatim 「一つにして」, and Q132) SPEC 23.4, 23.5, IMPL 20.3.
+  - **The command.** `CspCommand` takes the place of `LspCommand`, in the same row of `KimiOptions.Commands`; the usage text, the order of
+    the commands and the console's silence (`Program.SuppressConsoleOutput`) follow from the row. It takes no option and no input, as
+    before. `LspServer` keeps its name: it is the host of the language server, which is the Compiler Server Protocol's part for editors.
+  - **No alias.** `kimi lsp` is an unknown command: exit 1 and the text that every unknown command has. The name `lsp` in the R9 entries
+    (R9-M12, R9-M13, R9-M20, R9-M25, R9-M32) and in T-M15 is superseded; their rules hold for `csp` as they stand.
+  - **Whom it troubles.** Whoever has set `kimi lsp` in an editor of their own must write `kimi csp`; until then that editor has no server,
+    and standard error says that the command is unknown. The repository's extension passes `csp` from 0.0.13 on, so it needs a compiler that
+    has the command, and an older extension needs an older compiler.
+  - **SPEC is ahead of the compiler.** Until stage 5 of part one SPEC 23.5 asks for more than `kimi csp` gives; STATUS says what is missing.
+  - **Rejected.** *`lsp` as a second name:* two forms for one operation (AGENTS, Principle 1), and the owner decided for one. *A text of its
+    own for `lsp`:* a rule for one word; the common text names `kimi help`, which lists `csp`.

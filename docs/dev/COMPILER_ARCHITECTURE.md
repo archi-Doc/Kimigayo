@@ -40,7 +40,7 @@ what it does not see: a type reached without its name, a delegate type the folde
 name).
 No file of `Compiler/`, `Csp/`, `Testing/` or `Diagnostics/` reads a Documentation type; its readers are hover's projection in `Checking`
 and the LSP's rendering (`ArchitectureRulesTest.ComponentIsReadOnlyByItsReaders`).
-The editors' window (`src/Kimi/Lsp`, `Kimi.Lsp`) is read by its command, `LspCommand`, and that command's registration alone
+The editors' window (`src/Kimi/Lsp`, `Kimi.Lsp`) is read by its command, `CspCommand`, and that command's registration alone
 (`ArchitectureRulesTest.ANamespaceIsReadOnlyByItsReaders`, by namespace, since other components use some of its names for something else), so the
 compiler server core knows no type of it (DECISIONS CS-M1). In the other direction the window reads no part of the compiler
 (`ArchitectureRulesTest.TheEditorsWindowReadsNoCompiler`; review reads what it does not see: a member whose type is the compiler's, reached
