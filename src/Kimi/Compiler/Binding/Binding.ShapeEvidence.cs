@@ -261,7 +261,7 @@ public sealed partial class Binding
         {
             var sa = a is null ? null : this.ExpectedCallSignature(left, a);
             var sb = b is null ? null : this.ExpectedCallSignature(right, b);
-            var same = closure.ReturnType is null || HirTables.TypeOf(closure.ReturnType) is null || Paths(SignaturePart(sa, -1), SignaturePart(sb, -1), null);
+            var same = closure.ReturnType is null || HirTables.TypeOf(closure.ReturnType) is not { } returns || ReferenceEquals(returns, BoundType.Never) || Paths(SignaturePart(sa, -1), SignaturePart(sb, -1), null);
             for (var p = 0; p < closure.Parameters.Count; p++)
             {
                 same &= HirTables.TypeOf(closure.Parameters[p].Type) is null || Paths(SignaturePart(sa, p), SignaturePart(sb, p), null);

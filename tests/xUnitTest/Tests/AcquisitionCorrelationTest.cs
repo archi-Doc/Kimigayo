@@ -587,8 +587,9 @@ public class AcquisitionCorrelationTest
     [InlineData("whole-v", Take + Main + "    let a = take([n, same(1)], k)\n", "")]
     [InlineData("whole-i", Take + Main + "    let a = take([n, same(1)], k, [1])\n", "UnprovenAcquisitionCorrelation_Kd: let a = take([n, same(1)], k, [1])")]
 
-    // A signature whose result is Never gives the slot nothing (10.8), at F and at a common Function Type.
+    // A signature whose result is Never gives the slot nothing (10.8), at F, written in a header and at a common Function Type.
     [InlineData("never-i", Task + Main + "    let a = task(stop, last, n)\n", "UnprovenAcquisitionCorrelation_Kd: let a = task(stop, last, n)")]
+    [InlineData("never-header-i", Task + Main + "    let a = task(func () -> Never => $abort(\"stop\"), last, n)\n", "UnprovenAcquisitionCorrelation_Kd: let a = task(func () -> Never => $abort(\"stop\"), last, n)")]
     [InlineData("never-erased-i", Task + Main + "    let a = erased(stop, last, n)\n", "UnprovenAcquisitionCorrelation_Kd: let a = erased(stop, last, n)")]
     [InlineData("erased-v", Task + Main + "    let a = erased(five, last, 7)\n", "")]
 
