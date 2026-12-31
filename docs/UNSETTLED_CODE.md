@@ -2505,9 +2505,16 @@ A layer is a borrow or a `Slice` with a written Origin; the nested signature is 
   - a parameter whose Type is a projection doubled at each level (was PLAN G2674): `g2447/r4/p/dag{12,16,20,22}`: 4.5; 4.9; 6.0; 7.2
   - 80 Constraints of one struct, 80 references of one child (was PLAN G3189): `joint3/stop/read/p/pf-{one,sig}-o80`: 12.8; 12.4
   - a list of 400, 800, 1,200 calls, each of which gives a holder of a callback at a lifetime that nothing names (was PLAN G3347): `r7-i2rest/proto/many-gf-{400,800,1200}`: 7.1; 13.0; 26.2
+- **Four more** (Q-1842, W-759; CPU seconds, an empty program 2.6 to 4):
+  - a premise of n projections nested in one another, each a Tuple of twice the last (was PLAN G3448; G3462 is a like): `artifacts/units/h5/p/full{12,16,18,20}-v`: 4.9; 11; 21; no answer in 60 s. `Binding.ContractTypeCore`, `SelectedBindings`: the normal form of a projection is read again for each one below it.
+  - a borrow in a Tuple doubled n times, in a generic body (was PLAN G3746): `artifacts/units/h5/p/td{20,24,30}-v`: 5; 12; no answer in 60 s. `MirBorrows.Show` walks the two equal parts one after the other. From 12 on refused, `Unsupported_Kd` (UC122).
+  - a signature nested n deep whose two halves at each level have inputs that the other lacks (was PLAN G3114): `artifacts/units/b-rows2/conv/p/joint3/late/b34/an-{8,16}-v`: 4.7; no answer in 60 s. `Binding.PublishedTypes` lists a nested result once for each set of inputs around it (traced: every sample stands there).
+  - two layers over one Element at each of n levels (was in PLAN G4139): `artifacts/units/g3374/rv/p2/w5-two-{10,14,18}`: 3.2; 4.6; 20. `Binding.KnownForm` takes a table of its own for each layer that a substitution forms. It is no proof, so R7-M857's count does not reach it, and needs none: a table kept across the layers would end it.
+  - Beside them the machine-made text `artifacts/units/rewrite/b-q1831-8d6a3fa/simplify-nested~rf~p~mr10~proj2` (a generated text, cleaned away since; the rewriting check makes it again from `simplify-nested`): no answer in 60 s, not traced.
+  - An INVALID chain of nine heirs, each with a premise on its own inherited associated Type and resting on the heir before: `artifacts/units/h5/rvk/p/hc-8-i-d`: with Q-1842 the right records (`UnprovenConstraint_Kd`) after 54 s beside other runs; its VALID twin `artifacts/units/h5/rvk/p/hc-8-v-d` 2.8 s. What repeats is a chain through verifications of paths, each a question of its own that counts from 0 (DECISIONS R7-M857, rule (4)). Dev before it has no answer to five such heirs in 15 s.
 - **Right by SPEC:** valid.
 - **Today:** accepted, slowly.
-- **Why it is not fixed:** nobody writes such lengths, and each check ends. No harm.
+- **Why it is not fixed:** nobody writes such lengths, and each check ends or its work is finite. No harm.
 - **Nine more** (were PLAN G2319, G2322, G3084, G3203, G3213, G3535, G3798, G3880, G3951; W-756): their programs stand in UC210, among its lengths.
 
 ## UC200 An identity over two Origins that stand in some Semantics cases of a pair only
@@ -3013,7 +3020,6 @@ public func main()
   | a call over a Tuple of Tuples (G2402) | `root-relations/rr1c2/fix2/p/lkv-refleaf-n20`, `lk-n26` | 20, 26 levels: 2.8, 18.4 |
   | a premise over a chain of projections (G3448) | `b-1225n/dag/full-14`, `-17` | 14, 17 levels: 3.3, 5.3 |
   | a pair's result handed through nested calls (G3462) | `f-repairs/f-pairres/rv/p/na20-v`, `nb20-v` | 20 levels: 16.2, 29.7 |
-  | a join in a join (G3930) | `f-repairs/literal/join/p/ch-c-22-0` | 22 levels: 32.2 |
   | conformances that ask one another (G1896) | `f-repairs/rows2/pb/t-cross-8`, `-12` | 8, 12: 3.5, 6.7 |
   | `match` in `match`, a text that does not parse (G3609) | `f-repairs/rows2/pb/t-omatch-n*` | 14, 18, 22 levels: 2.7, 4.2, 10.5 |
 - **Programs, a length** (for UC148): a circle of 400 raw borrows, each asked for `Owned` (G2319: 28 s when written); 200 and 400 of one projection, callback or call (G2322: 7 to 9 % slower); 100 and 200 supplies of one Closure (G3084: 25 s when written); 64 exclusive captures (G3203); a circle of 800 regions (G3213: 9.6 s when written); 800 and 1,600 definitions, each bound to the last one's item (G3535: 7.4; 11.1); 2,048 slots of one `let` (G3798: 1.5 s when written); 500 specializations of one function (G3880: 10 ms); 64 nested calls whose overloads are all refused (G3951: 1.17 times).
@@ -3181,6 +3187,17 @@ public func main()
 - **Right by SPEC:** the two never meet (8.9.1 step 2). **Today:** (dev 1c10f4b8a) `MayUnify` answers "may meet"; whether a record follows is not known (my `r12-twoconf-v` fails for two `put` of its own).
 - **Why it is not fixed:** no line says what the struct is for. No harm.
 
+## UC206 Beside the limit of proofs the order of two declarations decides
+
+- **Program:** `artifacts/units/h5/rv/p/ord-req1-q` (accepted) and `artifacts/units/h5/rv/p/ord-req2-q` (`AnalysisLimit_Kd` 2417:5): a Contract of about 1,000 associated Types; only the order of two `associate` lines differs.
+- **Right by SPEC:** 8.3.3: whether a limit is reached "never depends on the order of checks".
+- **Why it is not fixed:** the longest everyday chain asks 64 proofs, the limit is 1,024; an emptied table for each proof would cost every program.
+
+## UC207 Two false `TransferRequired_Kd` beside the limit of proofs
+
+- **Program:** `artifacts/units/h5/rv/p/lim-ord1-q`: a Copy answer that was made at the limit is kept for the pass. Dev does the same at its height limit.
+- **Why it is not fixed:** the program has its true record beside them and stays refused.
+
 ## UC232 A function value whose clause ties an Origin that none of its inputs names
 
 - **Program** (was PLAN G3956; `artifacts/units/f-repairs/q1720/sd/d2-v`):
@@ -3285,6 +3302,14 @@ public func main()
 - **Today** (dev a14210727 and Q-1864 alike): the right records, but 1.2 GB of memory (1.7 GB with 30 levels, which dev could not end).
 - **Cause:** each record keeps its whole texts until the end of the check.
 - **Why it is not fixed:** as UC236; it ends in seconds with the right records. No harm.
+
+## UC238 A rule that a maker makes and a helper fetches, for borrows of a local of the maker
+
+- **Program** (was PLAN G3872): `artifacts/units/simplify-nested/rs/p/q4-run-static`: `let mk = func [p, q] ()` with `let n: i32 = 1`, `let r = n@ref`, `return func [] (x: ref{r}/i32) -> i32 => 0`; `let h = run(mk@move)`, `return h(p)`, where `run<F, R>(f: F) -> R` calls `f()`.
+- **Right by SPEC:** valid (15.8.2, 15.6.4): the static `p` outlives `r`.
+- **Today:** `Unsupported_Kd` at `h(p)` since Q-1842, an internal error before; accepted with `let h = mk()`, or where `h` is not called.
+- **Cause:** a Callable clause gives R the maker's Type with the result Origin of the maker's own call in it, which a direct call replaces by a region of the caller (`Binding.OpenKnownOrigins`, and the comparison of the signatures, `SolveComparison`).
+- **Why it is not fixed:** nobody can say why a rule should be made for borrows of a local that has ended; the everyday forms are accepted (`artifacts/units/b-rows/p/g3872-{run,kept,gen}-v`). No harm since Q-1842. It ends with PLAN G1982 (1).
 
 ## UC240 A clause that makes two Types one, between two finished borrows, at a place that may be shortened
 
