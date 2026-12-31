@@ -86,21 +86,20 @@
 //   the view (the forming request's classes, which are the view's), and, where its reading can differ from it, each fact as the view reads it (Reading) too. The
 //   TypeIdentity and Semantics rows hold each fact as written under its written subject alone, in its environment's order, with no class key and no reading: a
 //   bucket of theirs holds the facts of one written subject key, so a reader that pairs by bucket pairs no other subject's fact.
-// - Kept: an entry is Kept when its content is Complete: written facts in every phase (a function of the chain's environments, which
-//   the serial counts), their class keys when the view has no identity premise or its identity table is Final (W7, the rule the kept
-//   rows ask: a table that is not is rebuilt per read), readings where KeptRegion kept them (the one rule), so an entry whose keys
-//   are not final or whose preparation formed a reading that was not kept stays owned by its outermost request and goes when that
-//   returns. A Kept entry lasts its publication (forgotten in place at the next one's start, ForgetKeptTables; emptied by ClearClosure
-//   in ResetCapabilities) and spares a later outermost request its preparation;
-//   its readings are read only in KeptRegion, so outside it an outermost request forms its own (R7-M20) and the entry again. A
-//   nested demand reads an entry's written facts and their keys alone (the leaf rule), so it reads any entry.
+// - Final and Kept, what of an entry stays. Its written facts are a function of the chain's environments, which the serial counts, in every phase; their
+//   class keys are final when the view has no identity premise or its identity table is Final (W7, the rule the kept rows ask: a table that is not is
+//   rebuilt per read). A Final entry, both, lasts its publication (forgotten in place at the next one's start, ForgetKeptTables; emptied by ClearClosure in
+//   ResetCapabilities); any other goes when its outermost request returns. Its readings are the outermost request's that formed them, and the next
+//   preparation takes them out (DropReadings), unless each is a kept one (Reading, in KeptRegion, the one rule): the entry is then Kept too and spares a later
+//   outermost request its preparation. Readings are read only in KeptRegion, so outside it an outermost request forms its own (R7-M20) over the facts that
+//   stand. A nested demand reads an entry's written facts and their keys alone (the leaf rule), so it reads any entry.
 // - Readers: a request (FirstRows) and a closure validator's read (BeginClosureRead to EndClosureRead), which is
 //   outside any request and reads the TypeIdentity and Semantics rows. Whoever holds an entry starts no request, since a request's
 //   return drops the entries it does not keep: a request entered from a look-up or from a validator's read is InternalInvariant, so a
 //   validator takes what it needs from the entry before it judges. An entry a validator's read forms is the read's: formed outside a
 //   request, its row kinds' rows have no class key and no reading, so no request may read it, and it goes back to the pool when the
 //   read ends. A Kept entry serves a read as it is.
-// - Retained memory is the pool's high water: an entry keeps the largest buckets and lists any view gave it, flat across warm
+// - Retained memory is an entry for each view asked, and the pool's high water: an entry keeps the largest buckets and lists any view gave it, flat across warm
 //   rebinds. The readings stay (the owner's O-1029 (A)). A view whose identity table is not
 //   Final has its entry formed per request: an identity premise read Provisional (W6: a supplied fact not found available, even
 //   when every source it read was final; a failed or unresolved source context), or a class W7's finality rule leaves open (an
@@ -108,8 +107,7 @@
 //
 // Kept rows (DECISIONS R7-C2a1, the owner's O-206 (a)), a column of the view's Kept entry in Closure(view) (ViewIndex.Rows).
 // - What and key: the rows of each subject that an outermost request looked up, in the entry of its view scope at the entry's serial, with the first proof limit
-//   the look-up wrote (W6, Not replayed below). Rows are kept only in a Kept entry (both need final keys and every reading kept), so a row lives no longer
-//   than its entry.
+//   the look-up wrote (W6, Not replayed below). Rows are kept only over final keys and kept readings, and a row lives no longer than its entry.
 // - Where: the kept region (KeptRegion, R7-M20's rule, which Reading asks and, for the keeper, FirstRows,
 //   ReadKept and PrepareRows ask), an outermost request, a preparation that formed no reading, final keys (no identity premise, or a Final
 //   identity table), and a Complete look-up: every availability read it made was Complete (W6, W8). Nested demands never read or fill
@@ -254,20 +252,31 @@ public sealed partial class Binding
     // no more projections long: a class may name a constructed Type by a projection of itself (`W<T>.(C).E is W<T>`), and no way down leads through that. It
     // holds no Contract argument and no Origin of a projection, so a projection meets itself by another name of an argument (SPEC 8.2.3) and a family's
     // pattern its applications (8.5.3): too wide, never too narrow. Who reads under a key confirms the fact (FactAt, SameClass; the readers of a pair of
-    // facts by their subjects).
+    // facts by their subjects). A projection's key is formed once from the key of what it stands on: as written it is the interned Type's (TyCtxt.SubjectKeys),
+    // by the classes the open table's (IdentityClasses.SubjectKeys).
     private (int Chain, BoundType Type) SubjectKey(BoundType type, IdentityClasses? classes = null)
     {
-        var (chain, at) = (0, classes is null ? type : this.ClassKey(type, classes));
-        while (at.Kind == BoundTypeKind.AssociatedProjection)
-        {
-            (chain, at) = (HashCode.Combine(chain, at.Symbol), at.Components[0]);
-            if (classes is not null && this.ClassKey(at, classes) is var named && ProjectionDepth(named) <= ProjectionDepth(at))
-            {
-                at = named;
-            }
-        }
+        var kept = classes?.SubjectKeys ?? this.types.SubjectKeys;
+        return KeyOf(classes is null ? type : this.ClassKey(type, classes));
 
-        return (chain, chain == 0 ? at : this.types.Erase(at));
+        (int Chain, BoundType Type) KeyOf(BoundType at)
+        {
+            if (at.Kind != BoundTypeKind.AssociatedProjection)
+            {
+                return (0, at);
+            }
+
+            var key = kept.GetValueOrDefault(at);
+            if (key.Type is null)
+            {
+                var on = at.Components[0];
+                var named = classes is null ? on : this.ClassKey(on, classes);
+                var (chain, first) = KeyOf(named.ProjectionDepth <= on.ProjectionDepth ? named : on);
+                kept[at] = key = (HashCode.Combine(chain, at.Symbol), this.types.Erase(first));
+            }
+
+            return key;
+        }
     }
 
     // O28 (PLAN G949 S1-1, E7): every scope of the pass's modules, with its view for selection, which this step forms where no selection has
@@ -299,7 +308,7 @@ public sealed partial class Binding
     // raised once per pass after every Contract clause is bound) keeps readings, entries with their rows, identity tables and head
     // depths for one publication of the source states: PublishSourceStates asks this fact and forgets them in place at each
     // publication's start (ForgetKeptTables). Before the phase, and in a Container declaration's header that binds after it, no reading,
-    // row or head depth outlives an outermost request (the class header's Kept rows); what else was kept before it (a Kept entry's written facts and keys, a Complete identity table)
+    // row or head depth outlives an outermost request (the class header's Kept rows); what else was kept before it (a Final entry's written facts and keys, a Complete identity table)
     // the phase's first publication forgets.
     private bool KeepsAcrossRequests => this.ProofsAnswer;
 
@@ -461,6 +470,7 @@ public sealed partial class Binding
     // proven equal. No judge is asked where a row is a refinement by itself. A leaf row (a Callable one, a negation's; R7-C2c2 c2-3b, c2-5b): its atom,
     // re-subjected to the atom's subject, whose rows matched it, and read as the proposition's intake reads it (NormalizeProofConstraint: each Type and
     // the Contract reference's arguments in their class's form, a Callable signature as the Callable selection reads it), is the atom (SameProofPremise).
+    // A Callable one states more than itself: each condition that a callable of its signature and receiver satisfies (Satisfies), as its negation denies each that would satisfy it.
     private bool RowStates(PremiseRow row, BoundConstraint atom, BindingScope scope, IdentityClasses? classes)
     {
         if (row.Symbol is { } contract)
@@ -469,10 +479,30 @@ public sealed partial class Binding
                 (classes?.Same(contract.Type!, asked.Type!) ?? this.IdentityProven(contract.Type!, asked.Type!, scope, out _))));
         }
 
-        return RowAtom(row.Clause!) is { } clause && clause.Kind == atom.Kind && clause.Mask == atom.Mask &&
+        return RowAtom(row.Clause!) is { } clause && clause.Kind == atom.Kind &&
             this.NormalizeProofConstraint(this.InternConstraint(new(clause.Kind, atom.Subject, clause.RequiredType, clause.Contract, clause.Mask)), scope, out _) is var read &&
-            (this.SameProofPremise(read, atom) || (scope.ReadsNoOrigin && read.Contract is { } x && atom.Contract is { } y && HasArguments(y) &&
+            (this.SameProofPremise(read, atom) || (row.Clause!.Kind == ConstraintKind.Not ? this.Satisfies(atom, read, scope) : this.Satisfies(read, atom, scope)) ||
+                (scope.ReadsNoOrigin && read.Contract is { } x && atom.Contract is { } y && HasArguments(y) &&
                 ReferenceEquals(x.Declaration, y.Declaration) && this.IdentityProven(x.Type!, y.Type!, scope, out _)));
+    }
+
+    // SPEC 8.10, 10.7, 15.3.7: whether a callable that satisfies the Callable condition `held` satisfies `asked`: its receiver serves and its signature is compatible, in the body of `scope`.
+    private bool Satisfies(BoundConstraint held, BoundConstraint asked, BindingScope scope)
+    {
+        if (held is not { Kind: ConstraintKind.Callable, RequiredType: { } signature } || asked.RequiredType is not { } required || !CallableReceiverFits(CallableReceiver(held.Mask), asked.Mask))
+        {
+            return false;
+        }
+
+        var saved = this.EnterBody(scope.Body);
+        try
+        {
+            return this.CallableSignatureFits(signature, required, JudgedAt(scope), out _);
+        }
+        finally
+        {
+            this.formingBody = saved;
+        }
     }
 
     // R7-C3 (F's C2 ruling 278; SPEC 8.3.2 "evidence for both polarities ... is contradictory evidence", 8.2.3 "never again at uses"):

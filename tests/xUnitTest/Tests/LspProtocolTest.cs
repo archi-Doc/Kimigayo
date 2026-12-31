@@ -166,7 +166,7 @@ public sealed class LspProtocolTest
     {
         var entered = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
         var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        await using var client = new LspTestClient(configure: session => session.Runner = (_, _, _, _, token) =>
+        await using var client = new LspTestClient(configure: workspace => workspace.Runner = (_, _, _, _, token) =>
         {
             entered.SetResult(token);
             try
