@@ -338,8 +338,9 @@ public sealed partial class Binding
                 return new(atom, OriginAtomKind.Fixed, ProjectionRole.None);
             case OriginKind.ConstraintSet:
                 // DECISIONS BU-100: fixed in every body; its conformance holds for every choice, so only `static` can carry it into one. A Closure
-                // result's (PLAN G1982) is fixed outside the literal's body, whose check holds for every choice, `static` among them.
-                return new(atom, OriginAtomKind.Fixed, ProjectionRole.None);
+                // result's (PLAN G1982) is fixed outside the literal's body, whose check holds for every choice, `static` among them. One that each call of
+                // the Closure gives a meaning stands in another body only where that was handed on, uncalled, which reads no value of it (EnclosingUnread).
+                return new(atom, OriginAtomKind.Fixed, ProjectionRole.None, SolvedAtCalls(atom) && !RunsIn(atom, slice.Body));
             case OriginKind.Parameter or OriginKind.Input:
                 return this.ForeignDeclarationAtom(atom, slice.Body) ? null : new(atom, OriginAtomKind.Fixed, ProjectionRole.None);
             case OriginKind.Intersection:

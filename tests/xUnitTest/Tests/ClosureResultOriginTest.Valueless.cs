@@ -212,7 +212,8 @@ public partial class ClosureResultOriginTest
     // raw Borrow, "no source at its own Origin" (raw-var, raw-let, raw-ret, raw-call), which bounds nothing that a local around leaves out (raw-init). A caller may
     // take a raw Borrow's at `static` (raw-conv; refused before), but it is not Owned (raw-own). A finite Origin that leads to the input "counts for nothing", so each
     // call takes what stands there anew (in-static, in-called; sample, a Function value; the owner's O-1430); a Closure that is handed on is not called by its Type's
-    // reader, for whom only `static` outlives it (in-handed, valid: temporary, PLAN G1982).
+    // reader, for whom only `static` outlives it: any other argument is the located limit (in-handed; none-handed, a region that nothing was given to, and own-handed, at an
+    // invariant position; valid: temporary, PLAN G1982).
     [Theory]
     [InlineData("helper-i", "func run<R>(f: () -> R) -> R => f()\nfunc g()\n    let make = func [] ()\n        let k: i32 = 5\n        return k@ref\n    var best = run(make)\n    _ = peek(best)\n", "UnsatisfiedOriginRelation_Kd: return k@ref")]
     [InlineData("helper-v", "func run<R>(f: () -> R) -> R => f()\nfunc five() -> ref{static}/i32 => $abort(\"none\")\nfunc g()\n    let make = func [] ()\n        let f = C.init(func [] (w) => 1)\n        let probe: i32 = 2\n        _ = f.call(probe@ref)\n        return f@move\n    var r = run(make)\n    _ = r.call(five())\n", "")]
@@ -225,7 +226,9 @@ public partial class ClosureResultOriginTest
     [InlineData("raw-own-i", "func g(p: raw/i32)\n    let n: i32 = 1\n    let f = func [p] (x: ref/i32)\n        unsafe => return (*p)@ref\n    hold(app(n@ref, f))\n", "UnprovenConstraint_Kd: hold(app(n@ref, f))")]
     [InlineData("in-var-v", "func g()\n    let n: i32 = 1\n    let f = func [] (x: ref/i32)\n        let k: i32 = 5\n        let u = k@ref\n        return func [] (w: ref{u}/i32) -> i32 => 1\n    var y = app(n@ref, f)\n    _ = peek(y)\n", "")]
     [InlineData("in-static-v", "func five() -> ref{static}/i32 => $abort(\"none\")\nfunc g()\n    let n: i32 = 1\n    let f = func [] (x: ref/i32)\n        let k: i32 = 5\n        let u = k@ref\n        return func [] (w: ref{u}/i32) -> i32 => 1\n    let y = app(n@ref, f)\n    _ = y(five())\n    let z = f(n@ref)\n    _ = z(five())\n", "")]
-    [InlineData("in-handed-temporary", "func g()\n    let n: i32 = 1\n    let f = func [] (x: ref/i32)\n        let k: i32 = 5\n        let u = k@ref\n        return func [] (w: ref{u}/i32) -> i32 => 1\n    let y = app(n@ref, f)\n    _ = y(n@ref)\n", "UnsatisfiedOriginRelation_Kd: _ = y(n@ref)")]
+    [InlineData("in-handed-limit", "func g()\n    let n: i32 = 1\n    let f = func [] (x: ref/i32)\n        let k: i32 = 5\n        let u = k@ref\n        return func [] (w: ref{u}/i32) -> i32 => 1\n    let y = app(n@ref, f)\n    _ = y(n@ref)\n", "Unsupported_Kd: _ = y(n@ref)")]
+    [InlineData("none-handed-limit", "func g(a: ref/i32)\n    let f = func [] (x: ref/i32)\n        let none: Option<C{origin m}> = .None\n        return func [] (w: ref{m}/i32) -> i32 => 1\n    let y = app(a, f)\n    _ = y(a)\n", "Unsupported_Kd: _ = y(a)")]
+    [InlineData("own-handed-limit", "func g(a: ref/i32)\n    let f = func [] (x: ref/i32)\n        let none: Option<C{origin m}> = .None\n        return func [] (w: uniq/ref{m}/i32) -> i32 => 1\n    let y = app(a, f)\n    var b = a\n    _ = y(b@uniq)\n", "Unsupported_Kd: _ = y(b@uniq)")]
     [InlineData("in-called-v", "func g()\n    let n: i32 = 1\n    let f = func [] (x: ref/i32)\n        let k: i32 = 5\n        let u = k@ref\n        return func [] (w: ref{u}/i32) -> i32 => 1\n    let y = f(n@ref)\n    _ = y(n@ref)\n", "")]
     [InlineData("sample-v", "func sizer<T>(sample: T) -> (T) -> i32 => func [] (w: T) -> i32 => 1\nfunc g(n: ref/i32) -> i32\n    let make = func [] ()\n        let k: i32 = 5\n        return sizer(k@ref)\n    let f = make()\n    return f(n)\n", "")]
     public void WhatABodyFormedItselfIsAFixedOriginWhereTheClosureIsHandedOn(string form, string program, string records)
