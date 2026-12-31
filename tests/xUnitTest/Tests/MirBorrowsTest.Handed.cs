@@ -2793,6 +2793,37 @@ public sealed partial class MirBorrowsTest
                 $"func late<T>(s: ref/Step<T>{{i: origin i, o: origin o}}, line: uniq{{i}}/Array<i32>)\n    T is {knows}\n    let r = word(s, line@follow@ref)\n{end}public func main() => ()\n";
     }
 
+    // SPEC 8.2.3 (Equivalents), 15.6.4 (PLAN G4179): the Contract makes the part of a holder that is written `F.Place{o}` a rule from a number to an `E`, so the body of `give` may call it, wherever
+    // the part stands, and what the call gives, or what the rule writes into `out`, may be the number: that is written once `out` has ended. A part written as the rule itself answers alike.
+    [Theory]
+    [InlineData("struct Shelf$|    public let at: %|    public init(at: %) => self.at = at@move", "Shelf<E, Fam<E>>.init(r@move)", "s.at.rate#")]
+    [InlineData("enum Shelf$|    One(%)", ".One(r@move)", "match s|        .One(let x) => x.rate#")]
+    [InlineData("open struct Box<T>|    public let at: T|    public init(at: T) => self.at = at@move|struct Shelf<E, F> {origin o}: Box<%>|    F is Kid<E>|    public init(at: %) : base(at@move) => ()", "Shelf<E, Fam<E>>.init(r@move)", "s.at.rate#")]
+    [InlineData("enum Shelf$|    One((%, i32))", ".One((r@move, 3))", "match s|        .One((let x, let n)) => x.rate#")]
+    [InlineData("enum Inner$|    Two(%)|enum Shelf$|    One(Inner<E, F>{o})", ".One(.Two(r@move))", "match s|        .One(let y) => match y|            .Two(let x) => x.rate#")]
+    [InlineData("enum Shelf$|    One(ref{o}/%)", ".One(r)", "match s|        .One(let x) => x.rate#")]
+    [InlineData("enum Shelf$|    One(Option<%>)", ".One(.Some(r@move))", "match s|        .One(let y) => match y|            .Some(let x) => x.rate#|            .None => $abort(\"x\")")]
+    public void AStoredPartIsWhatTheBodyKnowsOfIt(string holder, string make, string call)
+    {
+        foreach (var part in new[] { "F.(Grp<E>).Place{o}", "Rate<E>{o}" })
+        {
+            var shelf = holder.Replace("$", "<E, F> {origin o}|    F is Kid<E>", StringComparison.Ordinal).Replace("%", part, StringComparison.Ordinal);
+            Lends(false, shelf, make, $"func give<E, F>(s: ref/Shelf<E, F>{{origin u}}, q: ref{{u}}/i32) -> E|    F is Kid<E>|    return {call.Replace("#", "(q)", StringComparison.Ordinal)}|", "give(s@ref, @)");
+            Lends(true, shelf, make, $"func give<E, F>(s: ref/Shelf<E, F>{{origin u}}, w: uniq/E, q: ref{{u}}/i32) -> ()|    F is Kid<E>|    {call.Replace("#", "(w, q)", StringComparison.Ordinal)}|", "give(s@ref, @)");
+        }
+    }
+
+    // SPEC 15.6.4 (PLAN G4179), as above, by the way in which the body gets the holder: its own method, a requirement of a Contract, a Closure; and by where the body knows the part from: its own
+    // premise at the Origin, or that of the holder too.
+    [Theory]
+    [InlineData("Kid<E>|    One(%)|    public func ask(self: ref/Self, q: ref{o}/i32) -> E|        return match self|            .One(let x) => x.rate(q)", "", "s.ask(@)")]
+    [InlineData("Kid<E>|    One(%)", "contract Runner<E, F>|    F is Kid<E>|    func take(self: ref/Self, s: ref/Shelf<E, F>{origin u}, q: ref{u}/i32) -> E|struct Go<E, F>|    F is Kid<E>|    Self is Runner<E, F>|    public init() => ()|    public func take(self: ref/Self, s: ref/Shelf<E, F>{origin u}, q: ref{u}/i32) -> E => match s|        .One(let x) => x.rate(q)|func going<E, F>(s: ref/Shelf<E, F>) -> Go<E, F>|    F is Kid<E>|    return Go<E, F>.init()|func on<X, E, F>(x: ref/X, s: ref/Shelf<E, F>{origin u}, q: ref{u}/i32) -> E|    F is Kid<E>|    X is Runner<E, F>|    return x.take(s, q)|", "on(going(s@ref)@ref, s@ref, @)")]
+    [InlineData("Kid<E>|    One(%)", "func give<E, F>(s: ref/Shelf<E, F>{origin u}, q: ref{u}/i32) -> E|    F is Kid<E>|    let ask = func [s] (z: ref{u}/i32) -> E => match s|        .One(let x) => x.rate(z)|    return ask(q)|", "give(s@ref, @)")]
+    [InlineData("Grp<E>|    F.(Grp<E>).Place{o} is Rate<E>{o}|    One(%)", "func give<E, F>(s: ref/Shelf<E, F>{origin u}, q: ref{u}/i32) -> E|    F is Grp<E>|    F.(Grp<E>).Place{u} is Rate<E>{u}|    return match s|        .One(let x) => x.rate(q)|", "give(s@ref, @)")]
+    [InlineData("Grp<E>|    One(%)", "func give<E, F>(s: ref/Shelf<E, F>{origin u}, q: ref{u}/i32) -> E|    F is Grp<E>|    F.(Grp<E>).Place{u} is Rate<E>{u}|    return match s|        .One(let x) => x.rate(q)|", "give(s@ref, @)")]
+    public void AStoredPartIsWhatTheBodyKnowsOfItOnEachWay(string holder, string given, string call)
+        => Lends(false, "enum Shelf<E, F> {origin o}|    F is " + holder.Replace("%", "F.(Grp<E>).Place{o}", StringComparison.Ordinal), ".One(r@move)", given, call);
+
     // SPEC 8.5.4: a law whose family has a formation condition (`for`) hands nothing at an application that the premises do not form, for no body can name it: a Loan given to `write` ends with it.
     [Theory]
     [InlineData("", "return", "", "")]
@@ -2826,6 +2857,27 @@ public sealed partial class MirBorrowsTest
             $"public func main() -> ()\n    var y: i32 = 7\n    let x: i32 = 3\n    let r = straight<Plain, Hall, First>(Plain.init()@ref, x@ref, y@ref)\n{end}"));
 
     // A Loan that `write` is given with `value` and may put into `k` by a law of Office or Desk, whose own statements are `office` and `desk`; `late` says that `named` is the slot's Type.
+    // A number is lent to `call`, `@` in it, whose holder `shelf` keeps a rule from a number to an `E`, made by `make`; `writes`: the rule puts what it gives into its first argument. What the call
+    // gives or writes is read after the number is written, and before.
+    private static void Lends(bool writes, string shelf, string make, string given, string call)
+    {
+        const string Write = "    n = 9\n", Read = "    let end = out@follow\n";
+        Assert.Equal("ComparisonLoanConflict_Kd n = 9", Records(Lent(Write + Read)));
+        Assert.Equal(string.Empty, Records(Lent(Read + Write)));
+
+        string Lent(string end)
+        {
+            var (rule, into) = (writes ? "(uniq/E, ref{o}/i32) -> ()" : "(ref{o}/i32) -> E", writes ? "out@uniq, n@ref" : "n@ref");
+            return $"struct Rate<E> {{origin o}}\n    public let rate: {rule}\n    public init(rate: {rule}) => self.rate = rate@move\n" +
+                "contract Grp<E>\n    associate Place{origin o}\ncontract Kid<E>: Grp<E>\n    associate Grp<E>.Place{origin o} is Rate<E>{o}\n" +
+                "struct Fam<T>\n    Self is Kid<T>\n    associate Grp<T>.Place{origin o} is Rate<T>{o}\n    let one: T\n" + $"{shelf}|{given}".Replace('|', '\n') +
+                $"func make<E>(r: {(make == ".One(r)" ? "ref{origin o}/Rate<E>{o}" : "Rate<E>{origin o}")}) -> Shelf<E, Fam<E>>{{o}} => {make}\n" +
+                (writes ? "func same(w: uniq/ref{origin c}/i32, r: ref{c}/i32) -> () => w@follow = r\n" : "func same(r: ref{origin c}/i32) -> ref{c}/i32 => r\n") +
+                $"public func main()\n    let f = same\n    var n: i32 = 5\n    let r = Rate.init(f)\n    let s = make({(make == ".One(r)" ? "r@ref" : "r@move")})\n" +
+                (writes ? "    let long: i32 = 7\n    var out: ref/i32 = long@ref\n    " : "    let out = ") + call.Replace("@)", into + ")", StringComparison.Ordinal) + "\n" + end;
+        }
+    }
+
     private static string LendsByALaw(string office, string desk, string slot, string clause, string put, string named, string value)
     {
         var (own, given) = slot == "K" ? (", K", ", ref{c}/i32") : (string.Empty, string.Empty);
