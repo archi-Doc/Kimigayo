@@ -367,22 +367,23 @@ public class ConformanceConditionTest
     }
 
     // SPEC 8.3.3, 8.6.1, 8.9.2 (PLAN G3021; DECISIONS Q89): Rr's requirement needs `c outlives static` or that Ry is Rum, Ry's that or that Rr is Run: conditions on an
-    // Origin of the call, which each requirement proves. Neither frees the other, also where Ry's states it and stands by that: its other way leads back
-    // to Rr. The order of the two structs decides nothing.
+    // Origin of the call, which each requirement proves. Neither frees the other, also where Ry's states it: its other way leads back to Rr. So each
+    // requirement that does not state it fails, and the conformance of one that does rests on the other's (SPEC 23.1.2). The order of the two structs decides nothing.
     [Theory]
-    [InlineData("", "", false)]
-    [InlineData("", "        c outlives static\n", false)]
-    [InlineData("        c outlives static\n", "", false)]
-    [InlineData("        c outlives static\n", "        c outlives static\n", true)]
-    public void ARequirementIsReadInNoOrderOfTheConformances(string run, string rum, bool proven)
+    [InlineData("", "")]
+    [InlineData("", "        c outlives static\n")]
+    [InlineData("        c outlives static\n", "")]
+    [InlineData("        c outlives static\n", "        c outlives static\n")]
+    public void ARequirementIsReadInNoOrderOfTheConformances(string run, string rum)
     {
         static string Choice(string name, string contract) => $"struct {name}<X, Y>\n    Self is MA when Y is Ks\n    Self is MB when X is {contract}\n    public let x: Option<X>\n    public let y: Option<Y>\n";
         static string Requirement(string name, string use, string given) => $"contract {name}\n    func run<U>(self: ref/Self, u: ref/U, z: ref{{origin c}}/i32) -> i32\n        U is {use}\n{given}";
         static string Struct(string name, string contract) => $"struct {name}\n    Self is {contract}\n    public let n: i32\n    public func run<U>(self: ref/Self, u: ref/U, z: ref{{origin c}}/i32) -> i32\n        U is Mark\n        return 0\n";
         var head = Ks + "contract Mark\ncontract MA: Mark\ncontract MB: Mark\n" + Requirement("Run", "Wq<Ry, S{c}>", run) + Requirement("Rum", "Wy<Rr, S{c}>", rum) + Choice("Wq", "Rum") + Choice("Wy", "Run");
-        var (rr, ry, failed) = (Struct("Rr", "Run"), Struct("Ry", "Rum"), "IncompatibleContractImplementation_Kd Self is ");
-        OriginRelationDiagnosticTest.AssertRecords($"{run} {rum}", head + rr + ry, proven ? string.Empty : $"{failed}Rum; {failed}Run", null);
-        OriginRelationDiagnosticTest.AssertRecords($"{run} {rum}, Ry first", head + ry + rr, proven ? string.Empty : $"{failed}Rum; {failed}Run", null);
+        var (rr, ry) = (Struct("Rr", "Run"), Struct("Ry", "Rum"));
+        var records = string.Join("; ", new[] { (Name: "Rum", Given: rum), (Name: "Run", Given: run) }.Where(static x => x.Given.Length == 0).Select(static x => "IncompatibleContractImplementation_Kd Self is " + x.Name));
+        OriginRelationDiagnosticTest.AssertRecords($"{run} {rum}", head + rr + ry, records, null);
+        OriginRelationDiagnosticTest.AssertRecords($"{run} {rum}, Ry first", head + ry + rr, records, null);
     }
 
     // SPEC 8.6.3, 15.6.5 (PLAN G3021, G2957): a condition that an implementation uses is read in the comparison with its requirement, whose own pair t/

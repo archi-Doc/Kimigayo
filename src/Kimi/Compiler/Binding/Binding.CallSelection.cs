@@ -451,6 +451,7 @@ public sealed partial class Binding
             var solution = this.TrialSolution(evaluation, index);
             declaringType = solution.DeclaringType;
             this.TryCandidate(solution, evaluation.Expected, operations, ref row);
+            row.State = this.OverDuplicate(function, row.State);
         }
 
         // The refusal the trial held (the owner's O-335 (a)): settled only if this candidate is selected (Binding.Calls).
@@ -492,7 +493,7 @@ public sealed partial class Binding
         }
 
         evaluation.Error |= state == CandidateApplicability.Error;
-        evaluation.InvalidDeclaration ??= state == CandidateApplicability.Error ? this.InvalidDeclarationContextCause(function) : null;
+        evaluation.InvalidDeclaration ??= state == CandidateApplicability.Error ? this.FailedCandidate(function) : null;
         if (state is not (CandidateApplicability.Applicable or CandidateApplicability.Waiting))
         {
             evaluation.IncompleteSignature ??= state == CandidateApplicability.Inapplicable ? IncompleteSignature(function) : null;
