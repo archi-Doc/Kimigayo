@@ -1995,3 +1995,4 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G3901** by Q-1865 (W-764, DECISIONS BU-316): a misplaced Constraint is a Constraint (G3911 was one with it).
   - **G2211** by Q-1865 (W-764, DECISIONS BU-316): a clause rests on any failed part of its requirement (G3258 and G3790 were one with it). The program of G4035, once folded into it, keeps its answer.
   - **G3715** by Q-1865 (W-764, DECISIONS BU-316): a Function Type no longer stops at its first failed part.
+  - **G4188** (harm: an internal error, `CheckFaulted_Kd`; safe code reached it too) by Q-1877 (W-765, DECISIONS R7-M880): what a Closure's result publishes for a raw Borrow or, at an input, for a local's Borrow is a fixed Origin in every body, so a body that hands the Closure on relates it. Regression: `ClosureResultOriginTest.WhatABodyFormedItselfIsAFixedOriginWhereTheClosureIsHandedOn`, `ClosureResultOriginTest.APartOfAResultLeavesAnotherPartsOriginAlone`.
