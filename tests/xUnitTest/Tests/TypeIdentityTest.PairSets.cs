@@ -44,7 +44,8 @@ public partial class TypeIdentityTest
 
     // SPEC 8.3.4: only what is said counts; that `s/U` is `U` never proves its own ground (`V is U`, `V` a whole thing), the head of a constructed Type (a
     // struct's, also as the Element that a binding selects, or another pair's) is a compared attribute (8.2.3), and a set that two Contracts empty is the declaration's Error.
-    // Fail-before: the fourth and third rows from the end were accepted. The rows of Card and Shelf<i32> pass before and must: an earlier form of the rule accepted them.
+    // The third row from the end is one of the Errors that nothing tells since DECISIONS Q170 (UC265): what is said of `V` leaves `ref`, so `Stock<s/U>` is read as `Stock<ref/U>`.
+    // Fail-before: the fourth row from the end was accepted. The rows of Card and Shelf<i32> pass before and must: an earlier form of the rule accepted them.
     [Theory]
     [InlineData("<s/U, S, V>(source: ref/S, viewer: ref/V) -> (s/U, s/U)", "S is Source\n    S.(Source).Element is s/U\n    V is Lent<S.(Source).Element>\n    let item: s/U = source.read()\n    return (item, item)", "ComparisonLoanConflict_Kd")]
     [InlineData("<s/U, S, V>(source: ref/S, viewer: ref/V)", ViewedElement + "var item: s/U = source.read()\n    let below: uniq/U = item@follow@uniq\n    _ = below", "SharedPathAccess_Kd")]
@@ -54,7 +55,7 @@ public partial class TypeIdentityTest
     [InlineData("<s/U, S, V>(source: ref/S, keeper: ref/V) -> U", "S is Source\n    S.(Source).Element is s/U\n    S.(Source).Element is i32\n    V is Keeper<Shelf<i32>.(Source).Element>\n    return source.read()", "UnprovenConstraint_Kd UnprovenConstraint_Kd NoApplicableOverload_Kd")]
     [InlineData("<A, s/U, t/W, V>(a: ref/A, x: s/U, viewer: ref/V) -> (s/U, s/U)", "A is s/U\n    A is t/W\n    V is Viewer<t/W>\n    return (x, x)", "UnprovenConstraint_Kd")]
     [InlineData("<s/U, S, V, W>(source: ref/S, viewer: ref/V, keeper: ref/W)", ViewedElement + "W is Keeper<S.(Source).Element>\n    ()", "InvalidConstraint_Kd")]
-    [InlineData("<s/U, V, T, W>(x: s/i32, like: ref/V, shown: ref/T, stock: ref/W) -> i32", "V is s/U\n    T is Show<V>\n    W is Stock<s/U>\n    let y: i32 = x\n    return y", "TypeMismatch_Kd")]
+    [InlineData("<s/U, V, T, W>(x: s/i32, like: ref/V, shown: ref/T, stock: ref/W) -> i32", "V is s/U\n    T is Show<V>\n    W is Stock<s/U>\n    let y: i32 = x\n    return y", "")] // INVALID (docs/UNSETTLED_CODE.md UC265)
     [InlineData("<s/U, V, T, W>(x: s/i32, like: ref/V, shown: ref/T, stock: ref/W) -> i32", "V is s/U\n    T is Show<s/U>\n    W is Stock<V>\n    let y: i32 = x\n    return y", "TypeMismatch_Kd")]
     [InlineData("<s/U, V, T, W>(x: s/i32, like: ref/V, shown: ref/T, stock: ref/W) -> i32", "V is s/U\n    T is Show<V>\n    W is Stock<V>\n    let y: i32 = x\n    return y", "TypeMismatch_Kd")]
     public void WhatIsSaidOfAnElementIsNoMoreThanThat(string signature, string body, string codes)

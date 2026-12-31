@@ -340,22 +340,20 @@ public static partial class Parser
         {
             reader.Advance();
         }
-        else if (length is ErrorKoto failed)
+        else if (length is ErrorKoto || reader.CurrentTokenKind is TokenKind.OpenBrace or TokenKind.LessThan)
         {
-            // The head supplied no length, so do not guess another interpretation of the remainder or report
-            // 'of'/element failures caused by that guess. Recovery stays inside this bracket pair.
+            // The head supplied no length: it failed, or it is followed by what a ConstantName does not take (F.5). So do not guess another
+            // interpretation of the remainder or report 'of'/element failures caused by that guess. Recovery stays inside this bracket pair.
+            cause = length is ErrorKoto failed ? failed.Cause : reader.Expect(SyntaxForm.OfKeyword);
+            RecoverItem(ref reader, length, cause);
             reader.SkipListItem();
-            element = new ErrorKoto(ref reader, reader.InsertionSpan) { Cause = failed.Cause };
+            element = new ErrorKoto(ref reader, reader.InsertionSpan) { Cause = cause };
             reader.ExpectCloser(TokenKind.CloseBracket, out var end);
             return new FixedArrayTypeKoto(ref reader, SourceSpan.FromBounds(start, Math.Max(start, end.End)), length, element);
         }
         else
         {
             cause = reader.Expect(SyntaxForm.OfKeyword);
-            if (reader.CurrentTokenKind is TokenKind.OpenBrace or TokenKind.LessThan)
-            {
-                RecoverItem(ref reader, length, cause); // A ConstantName takes neither (F.5), so the name read so far is no length.
-            }
         }
 
         if (reader.AllowArrayElementInference && reader.CurrentTokenKind == TokenKind.Underscore)
@@ -717,7 +715,7 @@ public static partial class Parser
     private static Koto ParseRequire(ref TokenReader reader)
     {
         var start = reader.Read().Span.Start;
-        var condition = ParseHeaderExpression(ref reader);
+        var condition = ParseCondition(ref reader);
         reader.TrySkipSeparatorsTo(TokenKind.Else);
         reader.Expect(TokenKind.Else);
         var parsedBody = ParseRequiredBody(ref reader);

@@ -67,7 +67,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("fwr", "func put<T>(s: uniq/ref{origin a}/T, e: ref{a}/i32, o: ref{a}/T) => ()\nspecialize func put<i32>(s: uniq/ref{a}/i32, e: ref{a}/i32, o: ref{a}/i32) => s@follow = {0}\nfunc mid<W>(s: uniq/ref{origin a}/W, e: ref{a}/i32, o: ref{a}/W) => put(s, e, o)\nfunc g<K>(values: uniq/Array<i32>, o: ref/K, p: (ref/K) -> i32) -> i32\n    var r = o\n    mid(r@uniq, values@follow[0]@ref, o)\n    let z9 = p(r)\n    values@follow = [1]\n    return z9\n", "e", "o", "IncompatibleContractImplementation_Kd s@follow = e")]
     [InlineData("ln", "func pick<length M>(e: ref{origin q}/[2 of i32], o: ref{q}/[M of i32]) -> ref{q}/[M of i32] => o\nspecialize func pick<2>(e: ref{q}/[2 of i32], o: ref{q}/[2 of i32]) -> ref{q}/[2 of i32] => {0}\n", "e", "o", "IncompatibleContractImplementation_Kd e")]
     [InlineData("ln2", "func pick<length M>(o: ref{origin q}/[M of i32], e: ref{q}/[2 of i32]) -> ref{q}/[2 of i32] => e\nspecialize func pick<2>(o: ref{q}/[2 of i32], e: ref{q}/[2 of i32]) -> ref{q}/[2 of i32] => {0}\n", "o", "e", "IncompatibleContractImplementation_Kd o")]
-    [InlineData("el", "func find<T>(xs: ref/Array<T>, probe: ref/i32) -> ref/T => xs@follow[0]@ref\nspecialize func find<i32>(xs: ref/Array<i32>, probe: ref/i32) -> ref/i32 => {0}\n", "probe", "xs@follow[probe@follow@isize]@ref", "IncompatibleContractImplementation_Kd probe")]
+    [InlineData("el", "func find<T>(xs: ref/Array<T>, probe: ref/i32) -> ref{xs and probe}/T => xs@follow[0]@ref\nspecialize func find<i32>(xs: ref/Array<i32>, probe: ref/i32) -> ref/i32 => {0}\n", "probe", "xs@follow[probe@follow@isize]@ref", "IncompatibleContractImplementation_Kd probe")]
     public void ASpecializationsBodyKeepsWithinItsOriginalsAbstractContract(string name, string program, string kept, string within, string record)
     {
         _ = name;
@@ -148,6 +148,8 @@ public sealed partial class MirBorrowsTest
     [InlineData("owner or ref", "()")]
     [InlineData("owner", "()")]
     [InlineData("uniq", "()")]
+    [InlineData("uniq", "self.slot = .Some(v@move)")]
+    [InlineData("ref", "self.slot = .Some(v@move)")]
     public void AModeSlotInputIsReadInTheCaseChecked(string admitted, string original)
     {
         string Of(string body)
@@ -206,6 +208,30 @@ public sealed partial class MirBorrowsTest
         string Of(string first, string second) => Records("struct Tag<U>\n    public var n: i32\n    public init(n: i32) => self.n = n\nstruct Bx<T>\n    public var v: T\n" +
             $"    public init(v: T) => self.v = v@move\n{first}{second}public func main() => ()\n");
         Assert.Equal((records, records), (Of(original, specialization + "\n"), Of(specialization + "\n", original)));
+    }
+
+    // SPEC 8.2.3, 8.13.2 (Q-1889): a specialization's own statement of its Types and its original's are read as the premises make them, as the Places of
+    // its body are, so each row answers as its twin that writes the Type: what the method is given, it may keep where the contract does, by whichever
+    // name each of them writes, and `v` at `to`, which the contract gives `o` alone, stays the error (on dev all but the plain rows were the limit).
+    [Theory]
+    [InlineData("<T>", "T is ref{q}/i32", "T", "T", "self.slot = .Some(v)", "")]
+    [InlineData("<T>", "T is ref{q}/i32", "ref{q}/i32", "T", "self.slot = .Some(v)", "")]
+    [InlineData("<T>", "T is ref{q}/i32", "T", "T", "to@follow = v", "IncompatibleContractImplementation_Kd to@follow = v")]
+    [InlineData("<T, V>", "T is (V, i32)", "T", "(V, i32)", "self.slot = .Some(v@move)", "")]
+    [InlineData("<T, V>", "T is V", "V", "T", "self.slot = .Some(v@move)", "")]
+    [InlineData("<T>", "T is i32", "ref{q}/T", "ref{q}/i32", "self.slot = .Some(v)", "")]
+    [InlineData("<T>", "T is i32", "ref{q}/T", "ref{q}/i32", "to@follow = v", "IncompatibleContractImplementation_Kd to@follow = v")]
+    [InlineData("<s/T>", "s is uniq", "s/T", "s/T", "self.slot = .Some(v@move)", "")]
+    [InlineData("<s/T>", "s is obj", "s/T", "s/T", "self.slot = .Some(v@move)", "")]
+    [InlineData("<s/T>", "s is ref", "s{q}/i32", "ref{q}/i32", "self.slot = .Some(v)", "")]
+    [InlineData("<s/T>", "s is ref", "s{q}/i32", "ref{q}/i32", "to@follow = o", "")]
+    [InlineData("<s/T>", "s is ref", "s{q}/i32", "ref{q}/i32", "to@follow = v", "IncompatibleContractImplementation_Kd to@follow = v")]
+    [InlineData("<s/T>", "s is uniq", "s{q}/i32", "s{q}/i32", "to@follow = v@follow@ref", "IncompatibleContractImplementation_Kd to@follow = v@follow@ref")]
+    public void ASpecializationsStatedTypesAreReadAsItsBodysPlaces(string slots, string premise, string given, string kept, string body, string records)
+    {
+        string Put(string at) => $"func put<{at}>(self: uniq/Self, v: {given}, o: ref{{q}}/{at}, to: uniq/ref{{q}}/{at})";
+        Assert.Equal(records, Records($"struct Holder{slots} {{origin q}}\n    {premise}\n    public var slot: Option<{kept}> = .None\n    var mark: Option<ref{{q}}/i32> = .None\n" +
+            $"    public {Put("U")} => ()\n    specialize {Put("i32")} => {body}\npublic func main() => ()\n"));
     }
 
     // SPEC 8.2.3 (Q-1666): Mk's `Self.(Mk).Next.(Mk).Up is Self` states T again at each of its 40 levels; the one table holds them all, so what f states of `T` and of `i32` is read whole.

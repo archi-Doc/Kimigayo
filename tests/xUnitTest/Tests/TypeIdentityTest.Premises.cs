@@ -240,6 +240,91 @@ public partial class TypeIdentityTest
             "contract Sink<R>\n    func put(self: ref/Self, row: R) -> R\nfunc keep<R>(row: R) -> R => row@move\nfunc look<S, R>(s: ref/S, n: ref{origin a}/i32) -> R\n" +
             $"    S is Sink<R>\n    R is (ref{{a}}/i32, i32)\n    let m: i32 = 7\n    let k = {function}\n    ()\n    return k{arguments}\n"));
 
+    // PLAN G3450 (SPEC 8.2.3): a value written at a parameter whose whole Type a premise makes another («P»: a Type parameter or a projection) is
+    // fitted, chosen and built at that Type, where the caller states the premise (before: no applicable overload for every VALID row).
+    [Theory]
+    [InlineData("(i32) -> i32", "func (x: i32) -> i32 => x", "func (x: bool) -> i32 => 1")]
+    [InlineData("(i32) -> i32", "func (x) => x", "func (x, y) => x")]
+    [InlineData("(i32) -> i32", "same", "wide")]
+    [InlineData("(i32) -> i32", "kept", "other")]
+    [InlineData("Option<i32>", ".Some(1)", ".Some(true)")]
+    [InlineData("Option<i32>", ".None", ".Nothing")]
+    [InlineData("(i32, bool)", "(1, true)", "(true, 1)")]
+    [InlineData("((i32) -> i32, i32)", "(same, 1)", "(wide, 1)")]
+    [InlineData("[2 of i32]", "[1, 2]", "[1, 2, 3]")]
+    [InlineData("Option<(i32, bool)>", ".Some((1, true))", ".Some((true, 1))")]
+    [InlineData("(i32, bool)", "(if flag => (1, true) else => (2, false))", "(if flag => (1, true) else => (false, 2))")]
+    public void AnArgumentFitsAParameterAsItsPremiseMakesIt(string type, string value, string wrong)
+    {
+        foreach (var part in new[] { "T", "S.(Items).Item" })
+        {
+            Assert.Equal(string.Empty, PremiseRecords(Program(part, value, part + " is " + type)));
+            Assert.Equal("NoApplicableOverload_Kd@14", PremiseRecords(Program(part, wrong, part + " is " + type)));
+            Assert.Equal("NoApplicableOverload_Kd@14", PremiseRecords(Program(part, value, "()"))); // The caller states no premise.
+        }
+
+        string Program(string part, string argument, string premise)
+            => "contract Items\n    associate Item\nfunc same(x: i32) -> i32 => x\nfunc wide(x: bool) -> i32 => 1\nfunc take<T, S>(v: «P»)\n    S is Items\n".Replace("«P»", part, StringComparison.Ordinal) +
+                $"    {part} is {type}\n    ()\nfunc give<T, S>(flag: bool)\n    S is Items\n    {premise}\n    let kept = func (x: i32) -> i32 => x\n    let other = func (x: bool) -> i32 => 1\n" +
+                $"    take<T, S>({argument})\n";
+    }
+
+    // PLAN G3450 (SPEC 8.2.3, 15.6.1): a value lent at a parameter that a premise makes a borrow owes the Origin of that borrow, at the argument
+    // (before: no applicable overload for the local, whatever it outlives).
+    [Theory]
+    [InlineData("n", "")]
+    [InlineData("n@follow", "")]
+    [InlineData("m", "UnsatisfiedOriginRelation_Kd@5")]
+    public void ALentArgumentOwesTheOriginOfItsPremise(string argument, string records)
+        => Assert.Equal(records, PremiseRecords(
+            "func keep<R>(seen: R) -> R => seen@move\nfunc look<R>(n: ref{origin a}/i32) -> R\n    R is ref{a}/i32\n" +
+            $"    let m: i32 = 7\n    return keep<R>({argument})\n"));
+
+    // PLAN G3450 (SPEC 8.2.3, 10.2): an argument that has its Type reaches the referent of a parameter through its layers, as where the call writes the Type that the premise names (before: no
+    // applicable overload under the name).
+    [Theory]
+    [InlineData("ref/ref/T", "ref/T", "T", "")]
+    [InlineData("ref/ref/T", "ref/T", "Cell", "")]
+    [InlineData("ref/uniq/T", "uniq/T", "T", "NoApplicableOverload_Kd@7")]
+    [InlineData("ref/uniq/T", "uniq/T", "Cell", "NoApplicableOverload_Kd@7")]
+    public void ALayeredArgumentReachesTheTypeThatItsPremiseNames(string given, string parameter, string written, string records)
+        => Assert.Equal(records, PremiseRecords($"struct Cell\n    public init() => ()\nfunc see<T>(x: {parameter})\n    ()\nfunc give<T>(z: {given})\n    T is Cell\n    see<{written}>(z)\n"));
+
+    // PLAN G3450 (SPEC 6.3, 8.2.3, 15.3.6): an argument that fits a constructor's parameter only as the premise makes it leaves the constructed Type's Origin a region of the call, which its row bounds: the
+    // holder keeps no longer than what it was given (before: no applicable overload for every row).
+    [Theory]
+    [InlineData("(ref{a}/i32, T.(Items).Item)", "(n, (1, true))", "")]
+    [InlineData("(ref{a}/i32, T.(Items).Item)", "(m@ref, (1, true))", "UnsatisfiedOriginRelation_Kd@11")]
+    [InlineData("ref{a}/T.(Items).Item", "y", "")]
+    [InlineData("ref{a}/T.(Items).Item", "z", "UnprovenOriginRelation_Kd@11")]
+    public void AConstructorKeepsAnArgumentAsItsPremiseMakesIt(string parameter, string argument, string records)
+        => Assert.Equal(records, PremiseRecords(
+            $"contract Items\n    associate Item\nstruct Keep<T>{{origin a}}\n    T is Items\n    public let kept: {parameter}\n    public init(given: {parameter}) => self.kept = given@move\n" +
+            "func f<T>(n: ref{origin o}/i32, y: ref{o}/ref{origin b}/(i32, bool), z: ref{origin e}/ref{b}/(i32, bool)) -> Keep<T>{o}\n    T is Items\n    T.(Items).Item is (i32, bool)\n" +
+            $"    let m: i32 = 7\n    return Keep<T>.init({argument})\n"));
+
+    // PLAN G3450 (SPEC 15.3.7, 15.6.1): what a call's result owes is read in the form that the caller's premise gives it, a borrow, a parameter or another projection, and is the relation that
+    // the callee's own Type owes: the caller has it through an input under either name, or the call has its record, by a function's name, kept in a local, and of a requirement alike.
+    [Theory]
+    [InlineData("ref{b}/i32", "ref{b}/i32")]
+    [InlineData("V", "V")]
+    [InlineData("W.(Other).Part", "W.(Other).Part")]
+    [InlineData("(V, i32)", "V")]
+    public void AResultOwesWhatItsPremiseMakesIt(string type, string part)
+    {
+        foreach (var call in new[] { "let w = pick<U>(s)", "let g = pick<U>\n    let w = g(s)", "let w = s.look()", "let g = U.look\n    let w = g(s)" })
+        {
+            Assert.Equal("UnprovenOriginRelation_Kd@" + (13 + call.Count(static x => x == '\n')), PremiseRecords(Program(call, string.Empty)));
+            Assert.Equal(string.Empty, PremiseRecords(Program(call, $", h: Option<ref{{static}}/{part}>")));
+            Assert.Equal(string.Empty, PremiseRecords(Program(call, ", h: Option<ref{static}/U.(Source).Item>")));
+        }
+
+        string Program(string call, string input)
+            => "contract Source\n    associate Item\n    func look(self: ref/Self) -> Option<ref{static}/Self.(Source).Item>\ncontract Other\n    associate Part\n" +
+                "func pick<T>(t: ref/T) -> Option<ref{static}/T.(Source).Item>\n    T is Source\n    return .None\n" +
+                $"func give<U, V, W>(s: ref/U, x: ref{{origin b}}/i32{input})\n    U is Source\n    W is Other\n    U.(Source).Item is {type}\n    {call}\n";
+    }
+
     // PLAN G4058 (SPEC 8.2.3, Compared attributes): two holders that premises make one, over parts («P») whose Origins are not proven equal, are
     // the declaration's one error, and a value of the first keeps its own part (before, its Type took the other's part: an internal error).
     // Where the Origins are stated equal the parts are one Type.
@@ -605,10 +690,10 @@ public partial class TypeIdentityTest
     [InlineData("ea5-conv", "struct Leaf\n    public var v: i32\n    public init(v: i32) => self.v = v\nstruct Leaf2\n    public var v: i32\n    public init(v: i32) => self.v = v\ncontract Conv<X>\nfunc needNotConv<V, X>(v: ref/V)\n    V is not Conv<X>\n    ()\nfunc needConv<V, X>(v: ref/V)\n    V is Conv<X>\n    ()\nstruct H<X>\n    Self is Conv<X>\n    public var n: i32\nfunc g<s/A>(x: ref/H<s/Leaf>)\n    s is obj\n    s is ref\n    needNotConv<H<s/Leaf>, obj/Leaf>(x)\npublic func main() -> ()\n    Console.writeLine(\"ok\")\n", "InvalidConstraint_Kd: func g<s/A>(x: ref/H<s/Leaf>) | MissingOriginBinding_Kd: needNotConv<H<s/Leaf>, obj/Leaf>(x)")] // Q-1780: under an empty set each Semantics is a case (SPEC 8.15.2), so `ref` asks its Origin; omitted in the input it is the input's own
     [InlineData("ea9-posq", "struct Leaf\n    public var v: i32\n    public init(v: i32) => self.v = v\nstruct Leaf2\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc needId<X, Y>()\n    X is Y\n    ()\nfunc needDiff<X, Y>()\n    X is not Y\n    ()\nfunc g<s/A>()\n    s is obj\n    s is ref\n    needId<(s/A) -> i32, (obj/Leaf) -> i32>()\npublic func main() -> ()\n    Console.writeLine(\"ok\")\n", "InvalidConstraint_Kd: func g<s/A>()")]
     [InlineData("ea11-alone-q", "struct Leaf\n    public var v: i32\n    public init(v: i32) => self.v = v\nstruct Leaf2\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc needId<X, Y>()\n    X is Y\n    ()\nfunc needDiff<X, Y>()\n    X is not Y\n    ()\nfunc g<s/A>()\n    s is obj\n    s is ref\n    needDiff<i32, bool>()\npublic func main() -> ()\n    Console.writeLine(\"ok\")\n", "InvalidConstraint_Kd: func g<s/A>()")]
-    // PLAN G925, C-365 C3 M6 (the Middle's consent rows, each at its SPEC label): C-365 C1 (a): valid, rejected by O2's body-fit open issue (a pair layer's application is not read as its one Type in a body fit), widened by G925 to any single-Semantics pair layer; the SPEC verdict. c5-one-app-obj and bf1-app-fit are Explicit until PLAN G1008 closes.
+    // PLAN G925, C-365 C3 M6 (the Middle's consent rows, each at its SPEC label): C-365 C1 (a): valid: a pair layer's application is read as its one Type in a body fit too (PLAN G1696).
     [InlineData("c3-call-obj", "struct Leaf\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc h<s/A, T>(x: ref/T) -> i32\n    s is obj\n    T is () -> s/Leaf\n    T is () -> obj/Leaf\n    let o: obj/Leaf = x()\n    return o.v\npublic func main() -> ()\n    Console.writeLine(\"ok\")\n", "")] // V
-    [InlineData("c5-one-app-obj", "struct Leaf\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc h<s/A, T>(x: ref/T) -> i32\n    s is obj\n    T is () -> s/Leaf\n    let o: obj/Leaf = x()\n    return o.v\npublic func main() -> ()\n    Console.writeLine(\"ok\")\n", "", Explicit = true)] // V; rejected today (O2)
-    [InlineData("bf1-app-fit", "struct Leaf\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc h<s/A>(x: s/Leaf) -> i32\n    s is obj\n    let o: obj/Leaf = x@move\n    return o.v\npublic func main() -> ()\n    Console.writeLine(\"ok\")\n", "", Explicit = true)] // V; rejected today (O2)
+    [InlineData("c5-one-app-obj", "struct Leaf\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc h<s/A, T>(x: ref/T) -> i32\n    s is obj\n    T is () -> s/Leaf\n    let o: obj/Leaf = x()\n    return o.v\npublic func main() -> ()\n    Console.writeLine(\"ok\")\n", "")] // V
+    [InlineData("bf1-app-fit", "struct Leaf\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc h<s/A>(x: s/Leaf) -> i32\n    s is obj\n    let o: obj/Leaf = x@move\n    return o.v\npublic func main() -> ()\n    Console.writeLine(\"ok\")\n", "")] // V
     public void AnOriginalMeetsAsItsPairApplication(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [G925]", program, records);
 

@@ -133,6 +133,9 @@ public readonly struct SourceIdentity : IEquatable<SourceIdentity>, IComparable<
     public static bool operator !=(SourceIdentity left, SourceIdentity right)
         => !left.Equals(right);
 
+    // A path with '/' separators (SPEC 23.2.3), as a published result and an AI client's answer write it; the selection orders its projects by it.
+    internal static string Spelling(string path) => path.Replace(Path.DirectorySeparatorChar, '/');
+
     /// <summary>Gets where a fully qualified path's remainder under a base directory starts, or 0 when the base does not contain it:
     /// without allocation, the host's separators compare equal, letters as the host's paths do, and the prefix ends at a separator
     /// (<c>C:\p\App</c> holds no <c>C:\p\AppX</c>). No path makes it throw. The rule of a source's logical name

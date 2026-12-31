@@ -169,6 +169,7 @@ public sealed partial class Binding
     {
         var (column, end) = (this.columnTypes, this.columnTypes.Count);
         var (own, at) = column[start];
+        own = own is { Kind: BoundTypeKind.Function, Binder: { } first } ? this.RestatedSignature(own, first, 0) : own;
         var (settled, open) = (true, own.ContainsOpenSlot);
         for (var i = start + 1; i < end; i++)
         {
@@ -368,12 +369,18 @@ public sealed partial class Binding
             => ReferenceEquals(longer, shorter) || binding.ProvesOriginOutlives(longer, shorter, use, this.Body, contract);
     }
 
-    // PlaceCommonType over all the parts of a place at once.
+    // PlaceCommonType over all the parts of a place at once; the node of a place whose Type none of them has owes that Type's formation (EndPlace), also where nobody owns the place (PlaceAt).
     private BoundType? PlaceCommonType(Span<BoundType> parts, PlaceSite site, out ComparisonFailure failure)
     {
         try
         {
-            return this.PlaceCommonType(parts, OriginVariance.Covariant, site, out failure);
+            var common = this.PlaceCommonType(parts, OriginVariance.Covariant, site, out failure);
+            if (common is not null && site is { Site.Node: { } node, Solve: null } && !parts.Contains(common))
+            {
+                CollectionsMarshal.GetValueRefOrAddDefault(this.placeRoots, SourceRef.Of(node), out _).Formed = true;
+            }
+
+            return common;
         }
         finally
         {

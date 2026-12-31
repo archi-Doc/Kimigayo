@@ -444,6 +444,9 @@ public sealed partial class Binding
             case BindingRequirement.AccessorReceiverShape when node is PropertyAccessorKoto { ReceiverType: { } written } accessor:
                 this.ReportAccessorReceiverShape(accessor, store, written, problem.Requirement);
                 break;
+            case BindingRequirement.InvalidOrigin when node is IdentifierNameKoto declared && this.FactOf(index, ProblemFactKind.Reason) is { } fault:
+                this.ReportHeaderName(declared, store, index, problem, (HeaderFault)fault.Value);
+                break;
             case BindingRequirement.InvalidOrigin when this.FactOf(index, ProblemFactKind.Related) is { Value: 1 } typeDeclaration:
                 ReportAbsentSlot(node, store, problem, this.compilation.SyntaxOf(typeDeclaration.Site)); // Role 1: the Type that declares no such slot.
                 break;
@@ -458,6 +461,9 @@ public sealed partial class Binding
                 break;
             case BindingRequirement.MissingOrigin when this.FactOf(index, ProblemFactKind.Related) is { Value: 2 } original: // Role 2: the restated declaration.
                 node.ReportIn(store, problem.Requirement, problem.Code, evidence: ["the original's contract has no Origin at this place"], related: [("declaration", this.compilation.SyntaxOf(original.Site), "the original")], condition: problem.Condition);
+                break;
+            case BindingRequirement.MissingOrigin when this.FactOf(index, ProblemFactKind.Related) is { Value: 3 } signature: // Role 3: the function that must write its result's Origin.
+                ReportUnwrittenOrigin(node, store, problem, (FunctionKoto)this.compilation.SyntaxOf(signature.Site), this.report.Facts(index)[1..]);
                 break;
             case BindingRequirement.MissingOrigin when this.FactOf(index, ProblemFactKind.Related) is null && this.FactOf(index, ProblemFactKind.Reason) is { } formation:
                 ReportFormationCause(node, store, problem, formation.Value); // SPEC 8.1.2: FailTypeRole's Language cause, at the occurrence.

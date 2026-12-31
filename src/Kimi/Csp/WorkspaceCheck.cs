@@ -144,7 +144,7 @@ internal sealed class WorkspaceCheck
     /// <summary>Runs the check to completion; every product goes to the state owner's queue. The run's cancellation (its token, which
     /// every unit check is given; DiagnosticFaults.IsCancellation) ends it silently, and any other exception is its failure, posted with
     /// <see cref="CheckDone"/>. A commit the state owner refuses (<c>TrySetCanceled</c>) is the run's cancellation: it refuses one only
-    /// after <c>shutdown</c> has cancelled the token (LspSession.OnCommit).</summary>
+    /// after <see cref="Workspace.Stop"/> has cancelled the token (Workspace.OnCommit).</summary>
     public void Run()
     {
         Exception? failure = null;
@@ -168,7 +168,7 @@ internal sealed class WorkspaceCheck
         this.start.Post(new CheckDone(failure));
     }
 
-    private static LoadedProject CreateLoaded(SourceIdentity path, Project project, SnapshotInputSource source)
+    private static LoadedProject CreateLoaded(SourceIdentity path, Project project, RecordedInput[] recorded)
     {
         var directory = Path.GetDirectoryName(path.Value)!;
         var members = new HashSet<SourceIdentity>();
@@ -192,42 +192,17 @@ internal sealed class WorkspaceCheck
             Project = project,
             Members = members,
             ProductMembers = productMembers,
-            ProductReferences = References(project.ProjectFile.Dependencies, directory),
-            TestReferences = References(project.ProjectFile.TestDependencies, directory),
+            ProductReferences = DependencyConfiguration.AcceptedProjects(project.ProjectFile.Dependencies, directory),
+            TestReferences = DependencyConfiguration.AcceptedProjects(project.ProjectFile.TestDependencies, directory),
             HasTestSources = project.ProjectFile.TestSources.Length != 0,
-            Inputs = source.GetRecorded(),
+            Inputs = recorded,
         };
-    }
-
-    // The project files discovery follows: only references the configuration accepts (DependencyConfiguration.ValidateReference, which the
-    // load applies to Dependencies and test resolution to TestDependencies), so every path discovery loads is a project file.
-    private static string[] References(Dictionary<string, DependencyReference> references, string directory)
-    {
-        var paths = new List<string>(references.Count);
-        foreach (var (name, reference) in references)
-        {
-            List<string>? invalid = null;
-            DependencyConfiguration.ValidateReference(name, reference, ref invalid);
-            if (invalid is null && reference.Project is { } project)
-            {
-                try
-                {
-                    paths.Add(Path.GetFullPath(project, directory));
-                }
-                catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
-                {
-                    // The check reports the invalid reference.
-                }
-            }
-        }
-
-        return paths.ToArray();
     }
 
     // Lists the project files in a directory and in every ancestor; false when a listing is pending or unreadable, or lists a name that
     // is not well-formed UTF-16 (DECISIONS R9-M12's G1624 amendment; SPEC 23.4: that name is no candidate), which leaves membership
     // undetermined, so it cannot establish an implicit project.
-    private static bool TryListCandidates(SnapshotInputSource record, string directory, List<SourceIdentity> list)
+    private static bool TryListCandidates(UnitInputs record, string directory, List<SourceIdentity> list)
     {
         var determined = true;
         for (string? current = directory; !string.IsNullOrEmpty(current); current = Path.GetDirectoryName(current))
@@ -245,7 +220,7 @@ internal sealed class WorkspaceCheck
                     list.Add(SourceIdentity.FromPath(path));
                 }
             }
-            catch (Exception ex) when (ex is PendingInputException or IOException)
+            catch (Exception ex) when (ex is PendingInputException || CheckInputSource.IsReadFailure(ex))
             {
                 determined = false;
             }
@@ -323,7 +298,7 @@ internal sealed class WorkspaceCheck
                 return null;
             }
 
-            var disk = reusable ? previous! : DiskReader.ReadListing(path, key.Pattern);
+            var disk = reusable ? previous! : DiskReader.Read(key);
             return DiskReader.MergeListing(key, disk, CollectionsMarshal.AsSpan(this.openByDirectory.GetValueOrDefault(path)));
         }
 
@@ -332,7 +307,7 @@ internal sealed class WorkspaceCheck
             var (fileStamp, length) = DiskReader.Stat(path);
             var bom = !watched && previous?.Content is { } content && previous.Stamp == fileStamp && previous.Length == length ? content.HasBom : DiskReader.HasBom(path);
             return text is null
-                ? InputState.Unestablished(DesynchronizedInputException.Failure, fileStamp, true, length)
+                ? InputState.Unestablished(new(new DesynchronizedInputException()), fileStamp, true, length)
                 : new() { Content = SourceContent.FromText(text, bom), Overlay = true, Stamp = fileStamp, Length = length };
         }
 
@@ -352,14 +327,16 @@ internal sealed class WorkspaceCheck
 
         if (!marked && previous is { Established: true, Overlay: false })
         {
+            // An absent file is unchanged while its folder is there, or missing, as before: the two are different failures.
             var (fileStamp, length) = DiskReader.Stat(path);
-            if (previous.Absent ? length < 0 : previous.Stamp == fileStamp && previous.Length == length)
+            if (previous.Absent ? length < 0 && (DiskReader.DirectoryStamp(Path.GetDirectoryName(path)!) == 0) == (previous.Failure!.Exception is DirectoryNotFoundException) :
+                previous.Stamp == fileStamp && previous.Length == length)
             {
                 return null;
             }
         }
 
-        return DiskReader.ReadFile(path);
+        return DiskReader.Read(key);
     }
 
     // SPEC 23.4 and 23.4: grow the loaded projects to a fixed point, let the window choose what is watched of them, then derive the required
@@ -368,7 +345,7 @@ internal sealed class WorkspaceCheck
     {
         var loaded = new Dictionary<SourceIdentity, LoadedProject?>();
         var newProjects = new List<LoadedProject>();
-        var record = new SnapshotInputSource(inputs);
+        var record = new UnitInputs(inputs.Read);
         var openSources = new List<SourceIdentity>();
         var openProjects = new HashSet<SourceIdentity>();
         foreach (var document in this.start.Documents)
@@ -454,8 +431,7 @@ internal sealed class WorkspaceCheck
             else
             {
                 var file = item.Project.ProjectFile;
-                var defaultTarget = file.SelectTarget(null).Target ?? (TargetProfile.Host is { } host && file.Targets.Contains(host.Target, StringComparer.Ordinal) ? host.Target : null);
-                projects.Add(new(path, ProjectState.Loaded, roots.Contains(path), active.Contains(path), Array.ConvertAll(file.Targets, static x => new SearchedTarget(x, TargetProfile.Find(x) is not null)), defaultTarget));
+                projects.Add(new(path, ProjectState.Loaded, roots.Contains(path), active.Contains(path), Array.ConvertAll(file.Targets, static x => new SearchedTarget(x, TargetProfile.Find(x) is not null)), file.DefaultTarget()));
             }
         }
 
@@ -522,9 +498,13 @@ internal sealed class WorkspaceCheck
                 {
                     var testKey = new UnitKey(path, UnitKind.Test, testTarget);
                     plans.Add(new(testKey, item, path, CheckMode.Test, members));
-                    if (item?.HasTestSources == true)
+
+                    // The product results decide whether the planned unit is required and a former one stays (ProductsDone); before them
+                    // TestSources alone require it.
+                    required.UnionWith(this.start.Units.Keys.Where(x => x.Owner == path && x.Kind == UnitKind.Test));
+                    if (CheckService.ChecksTests(item?.HasTestSources == true, TestPresence.No))
                     {
-                        required.Add(testKey); // Otherwise the product results decide (ProductsDone).
+                        required.Add(testKey);
                     }
                 }
             }
@@ -534,7 +514,7 @@ internal sealed class WorkspaceCheck
         {
             NewProjects = newProjects,
             Reached = new(loaded.Keys),
-            Record = new DiscoveryRecord { Inputs = record.GetRecorded() },
+            Record = new DiscoveryRecord { Inputs = inputs.Recorded(record) },
             Required = required,
             KeepOwners = keepOwners,
         });
@@ -585,12 +565,13 @@ internal sealed class WorkspaceCheck
             return;
         }
 
-        var source = new SnapshotInputSource(inputs);
+        var source = new UnitInputs(inputs.Read);
         LoadedProject item;
         try
         {
             var failed = Project.Load(this.start.Kimigayo, null, path.Value, source, null, out var project);
-            item = project is not null ? CreateLoaded(path, project, source) : new LoadedProject { Path = path, Failed = failed, Inputs = source.GetRecorded() };
+            var recorded = inputs.Recorded(source);
+            item = project is not null ? CreateLoaded(path, project, recorded) : new LoadedProject { Path = path, Failed = failed, Inputs = recorded };
         }
         catch (PendingInputException)
         {
@@ -631,7 +612,7 @@ internal sealed class WorkspaceCheck
 
                 var presence = this.VisitUnit(inputs, plan);
                 decided &= presence is not null;
-                requiresTest |= presence is TestPresence.Yes or TestPresence.Unknown;
+                requiresTest |= presence is { } found && CheckService.ChecksTests(plan.Project?.HasTestSources == true, found);
             }
 
             if (testPlan is null || !decided)
@@ -639,7 +620,6 @@ internal sealed class WorkspaceCheck
                 continue;
             }
 
-            requiresTest |= testPlan.Project?.HasTestSources == true;
             if (testPlan.Project is { Project: null })
             {
                 this.VisitUnit(inputs, testPlan); // The test unit shares the project load outcome (Blocked or Faulted).
@@ -668,7 +648,7 @@ internal sealed class WorkspaceCheck
             return previous.Output.Presence;
         }
 
-        var source = new SnapshotInputSource(inputs);
+        var source = new UnitInputs(inputs.Read);
         CheckOutput output;
         try
         {
@@ -684,13 +664,13 @@ internal sealed class WorkspaceCheck
             Key = plan.Key,
             Output = output,
             View = this.start.Place(output, source.Sources, plan.Display),
-            Inputs = source.GetRecorded(plan.Project?.Inputs),
+            Inputs = inputs.Recorded(source, plan.Project?.Inputs),
         };
         this.start.Post(new UnitDone(result));
         return output.Presence;
     }
 
-    private CheckOutput Check(CheckInputs inputs, UnitPlan plan, SnapshotInputSource source)
+    private CheckOutput Check(CheckInputs inputs, UnitPlan plan, UnitInputs source)
     {
         if (plan.Project?.Failed is { } failed)
         {

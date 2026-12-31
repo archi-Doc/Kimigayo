@@ -8,6 +8,7 @@ using System.Text.Json.Serialization.Metadata;
 using Kimi.Checking;
 using Kimi.Compiler;
 using Kimi.Diagnostics;
+using Kimi.JsonRpc;
 using Kimi.Lsp;
 using Xunit;
 
@@ -166,7 +167,7 @@ public sealed class LspProtocolTest
     {
         var entered = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
         var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        await using var client = new LspTestClient(configure: session => session.Runner = (_, _, _, _, token) =>
+        await using var client = new LspTestClient(configure: workspace => workspace.Runner = (_, _, _, _, token) =>
         {
             entered.SetResult(token);
             try
@@ -326,6 +327,19 @@ public sealed class LspProtocolTest
         var error = await client.ReceiveAsync(static x => x.TryGetProperty("error", out _));
         Assert.Equal(JsonValueKind.Null, error.GetProperty("id").ValueKind);
         Assert.Equal(-32600, error.GetProperty("error").GetProperty("code").GetInt32());
+        Assert.True((await client.RequestAsync("initialize", "{}")).TryGetProperty("result", out _));
+    }
+
+    [Theory]
+    [InlineData("\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"{0}\"")]
+    [InlineData("\"jsonrpc\":\"{0}\",\"id\":1,\"method\":\"initialize\"")]
+    [InlineData("\"{0}\":1,\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\"")]
+    public async Task AMessageWhoseNamesAreNoTextIsAnInvalidRequestAndTheServerGoesOn(string members)
+    {
+        // The reader compares a method or a member's name with the known ones, and an escaped lone surrogate is no text to compare: it ended the server.
+        await using var client = new LspTestClient();
+        await client.SendAsync("{" + members.Replace("{0}", Escape + "d800", StringComparison.Ordinal) + "}");
+        Assert.Equal(-32600, (await client.ReceiveAsync(static x => x.TryGetProperty("error", out _))).GetProperty("error").GetProperty("code").GetInt32());
         Assert.True((await client.RequestAsync("initialize", "{}")).TryGetProperty("result", out _));
     }
 

@@ -1,4 +1,4 @@
-// Milestone 39: exclusive objects, base views, refinement and complete payload updates.
+// Milestone 39: exclusive objects, base views, checked casts and complete payload updates.
 struct Resource
     public let id: i32
     public init(id: i32) => self.id = id
@@ -26,11 +26,10 @@ struct Other : Base
 
 func inspect(view: objref/Base)
     require view.baseValue == 10 else => $abort("Base view read failed")
-    // Short-circuit refinement permits the Leaf-only standard Field on the right.
-    require view is Leaf and view.extra == 20 else => $abort("Leaf refinement failed")
+    // A later term uses the name of an earlier one.
+    require view as leaf: objref/Leaf and leaf.extra == 20 else => $abort("Leaf cast failed")
     require view is not Other else => $abort("Unrelated Type test succeeded")
-    let narrowed = view // Its inferred declaration Type is objref/Leaf.
-    let payload = narrowed@follow@ref // Leaf is Sealed; this is the complete payload.
+    let payload = leaf@follow@ref // Leaf is Sealed; this is the complete payload.
     require payload.extra == 20 else => $abort("Shared payload projection failed")
     Console.writeLine("Base view refined to Leaf.")
 
@@ -39,13 +38,13 @@ func observe(view: objref/Base) -> objref{view}/Base
     return view
 
 func replacePayload(view: objuniq/Base)
-    // A stable parameter refines without gaining authority: it was already exclusive.
-    require view is Leaf else => $abort("Exclusive view refinement failed")
+    // The cast reborrows the exclusive view it is given.
+    require view as leaf: objuniq/Leaf else => $abort("Exclusive cast failed")
     do
-        let old = view@follow@exchange(Leaf.init(30, 40, 2))
+        let old = leaf@follow@exchange(Leaf.init(30, 40, 2))
         require old.baseValue == 10 and old.extra == 20 else => $abort("Old payload lost")
-        // Dynamic Type refinement survives, but old let-Field contents do not.
-        require view.baseValue == 30 and view.extra == 40 else => $abort("Payload contents were cached")
+        // The object keeps its Dynamic Type, but the old let-Field contents are gone.
+        require leaf.baseValue == 30 and leaf.extra == 40 else => $abort("Payload contents were cached")
         Console.writeLine("Complete payload replaced.")
         // The old complete Leaf is destroyed independently of the living object.
     require view is Leaf else => $abort("Payload update changed Dynamic Type")
@@ -62,7 +61,7 @@ public func main()
         replacePayload(owner@objuniq/Base)
         require owner.baseValue == 30 and owner.extra == 40 else => $abort("Owner lost updated contents")
         let moved: obj/Base = owner@move@obj/Base // Move the whole object through its base view.
-        require moved is Leaf and moved.extra == 40 else => $abort("Owning upcast lost Dynamic Type")
+        require moved as leaf: objref/Leaf and leaf.extra == 40 else => $abort("Owning upcast lost Dynamic Type")
         Console.writeLine("Owning base view retains the complete Leaf.")
         // Destroy Leaf, its Resource and Base before releasing the original object storage.
     Console.writeLine("Exclusive object run finished.")

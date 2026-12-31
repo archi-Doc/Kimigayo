@@ -273,13 +273,10 @@ public sealed partial class Binding
                 // normalized. Two Types whose only inputs are Origins differ where they do without them (Erase), whatever these are and
                 // whatever failed elsewhere. Of two with another input, one that may still make them one is no difference, and a part that
                 // rests on a recorded failure, as a projection whose binding failed, has no Type to differ in (IdentityPremiseErrorRead).
-                // TEMPORARY, until PLAN G2974 (C) with G3422: a nested signature that omits an Origin in a projection's subject holds another
-                // declaration's Origin there and not its own, so a difference that is gone without the Origins is left unproven, never read
-                // as one.
                 var (left, right) = (this.types.Erase(subject), this.types.Erase(required));
-                if (this.IdentityRefuted(left, right, scope, out _) && ((!this.DependentType(left) && !this.DependentType(right)) ||
+                if ((!this.DependentType(left) && !this.DependentType(right) && this.IdentityRefuted(left, right, scope, out _)) ||
                     (this.IdentityRefuted(subject, required, scope, out _) &&
-                    this.IdentityPremiseErrorRead(scope, this.ContractType(subject, scope), this.ContractType(required, scope)) is null)))
+                    this.IdentityPremiseErrorRead(scope, this.ContractType(subject, scope), this.ContractType(required, scope)) is null))
                 {
                     return ConstraintProof.Refuted;
                 }
@@ -874,10 +871,9 @@ public sealed partial class Binding
         // from here. Closed propositions are independently checked declaration obligations.
         // SPEC 8.7.1, 8.7.3: inside a Contract, `Self is not ObjectPayload` is a Self-dependent implementation requirement: a premise for
         // the Contract's own signatures, derived for every Type that the Contract is available for, and an obligation of every conformer.
-        // A guessed requirement holds nothing against the subject: the two propositions that read it are taken to hold.
-        var guess = RequirementIsGuess(clause, requirement);
-        var contractSelfClause = scope.Owner is ContractKoto && IsSelfConstraint(clause) && (guess || IsObjectPayloadNegation(requirement));
-        var typeInput = scope.Owner is StructKoto or EnumKoto && !IsSelfConstraint(clause) && (guess || requirement.ReadsInput);
+        // A requirement that failed (a guessed one included), or waits, holds nothing against the subject: the two propositions that read it are taken to hold.
+        var contractSelfClause = scope.Owner is ContractKoto && IsSelfConstraint(clause) && (requirement.HasError || requirement.HasUnresolved || IsObjectPayloadNegation(requirement));
+        var typeInput = scope.Owner is StructKoto or EnumKoto && !IsSelfConstraint(clause) && (requirement.Kind == ConstraintKind.Error || requirement.ReadsInput);
         var input = symbol is { IsGenericInput: true } || (subject?.Kind == BoundTypeKind.AssociatedProjection && root?.Kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection);
         input |= typeInput || contractSelfClause;
         var closedSubject = closedScope && subject is not null && !this.DependentType(subject, unresolvedProjection: false);
@@ -1150,44 +1146,62 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.5.4: whether a specification uses its Origin parameter `name`: in its right-hand side or a clause attached to it. By the text
-    // (OriginParts), since no declaration inside it may hide the name (SPEC 15.3.4); a part that the parser refused counts as a use.
+    // SPEC 8.5.4, 15.3.4: where a part of a declaration writes the Name `name` of one of its Origins, in Origin braces and in clauses. By the text
+    // (OriginParts): what each such Name finds is the caller's question.
     private sealed class OriginUseWalk : KotoVisitor
     {
+        private readonly List<Koto> uses = [];
         private string name = string.Empty;
-        private bool used;
+        private bool refused;
 
         public override void Visit(Koto node)
         {
-            this.used |= IsRecovery(node, out _);
+            this.refused |= IsRecovery(node, out _);
             foreach (ref readonly var entry in EntriesOf(node))
             {
                 this.Read(entry.Value);
             }
 
-            if (!this.used)
+            if (node is OriginRelationKoto clause)
             {
-                node.VisitChildren(this);
+                this.Read(clause.Left);
+                this.Read(clause.Right);
             }
+
+            node.VisitChildren(this);
         }
 
+        // SPEC 8.5.4: whether a specification uses its Origin parameter `name`: in its right-hand side or a clause attached to it. No declaration inside it
+        // may hide the name (SPEC 15.3.4), and what the parser refused counts as a use.
         internal bool Uses(IsKoto clause, string name)
         {
-            (this.name, this.used) = (name, false);
-            this.Visit(clause.Right);
+            var used = this.Find(name, clause.Right) is not { Count: 0 };
             var relations = OriginClauses.Get(clause);
-            for (var i = 0; i < relations.Count; i++)
+            for (var i = 0; i < relations.Count && !used; i++)
             {
-                this.Read(relations[i].Left);
-                this.Read(relations[i].Right);
+                used = this.Find(name, relations[i]) is not { Count: 0 };
             }
 
-            return this.used;
+            return used;
+        }
+
+        // The places, or null where the parser refused some of the part, which may hold any. The next question empties the list.
+        internal List<Koto>? Find(string name, Koto part)
+        {
+            this.uses.Clear();
+            (this.name, this.refused) = (name, false);
+            this.Visit(part);
+            return this.refused ? null : this.uses;
         }
 
         private void Read(Koto expression)
         {
-            this.used |= OriginParts(expression, out var first, out var second, out _) == this.name || IsRecovery(expression, out _);
+            if (OriginParts(expression, out var first, out var second, out _) == this.name)
+            {
+                this.uses.Add(expression);
+                return;
+            }
+
             if (first is not null)
             {
                 this.Read(first);

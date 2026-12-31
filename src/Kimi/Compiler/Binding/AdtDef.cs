@@ -214,7 +214,7 @@ internal sealed class AdtDef
         // instance's readers read it as a limit (Binding's storage walk, Layout's HeightLimit), never Rejected.
         internal bool HeightLimit { get; set; }
 
-        // The pass that substituted these Types; not current otherwise.
+        // The pass that substituted these Types, twice, and 1 more where the forms of its projections were ready (Binding.Instance); not current otherwise.
         internal ulong Version { get; set; }
     }
 }

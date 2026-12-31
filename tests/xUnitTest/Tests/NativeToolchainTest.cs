@@ -479,7 +479,7 @@ public sealed class NativeToolchainTest : IDisposable
         File.WriteAllText(file, "Targets = { \"x86_64-pc-windows-msvc\" }\nOutputKind = \"Library\"\nTestSources = { \"tests.kimi\" }");
         File.WriteAllText(Path.Combine(this.directory, "product.kimi"), "public group Example");
         File.WriteAllText(Path.Combine(this.directory, "tests.kimi"), "let broken =");
-        Assert.True(Project.TryCreate(new Kimigayo(this.console), null, file, out var project));
+        Assert.True(TestInputs.TryCreate(new Kimigayo(this.console), file, out var project));
         project.KimiOptions.Debug = true;
         Assert.True(await project.Build(TestContext.Current.CancellationToken));
         var paths = ArtifactPaths.Create(project, TargetProfile.Windows);
@@ -2052,7 +2052,7 @@ public sealed class NativeToolchainTest : IDisposable
             File.Copy(Path.Combine(this.directory, file), Path.Combine(copy, file));
         }
 
-        Assert.True(Project.TryCreate(new Kimigayo(this.console), null, Path.Combine(copy, "Hello.kimiproj"), out var second));
+        Assert.True(TestInputs.TryCreate(new Kimigayo(this.console), Path.Combine(copy, "Hello.kimiproj"), out var second));
         Assert.True(await second.Build(TestContext.Current.CancellationToken), this.console.Text);
         Assert.Same(first, NativeToolchain.LinkInputs[hash]);
         Assert.Same(kernel32, NativeToolchain.LinkInputs[ToolchainIdentity.Kernel32Sha256]);
@@ -2651,7 +2651,7 @@ public sealed class NativeToolchainTest : IDisposable
         }));
         var file = Path.Combine(this.directory, "Hello.kimiproj");
         File.WriteAllText(file, $"Targets={{\"{TargetProfile.Windows.Target}\"}} OutputPath=\"out/Hello.ll\" Optimization=\"{level}\"\nNativeLibraries=\n  \"{TargetProfile.Windows.Target}\"=\n{supplies}");
-        Assert.True(Project.TryCreate(new Kimigayo(this.console), null, file, out var project));
+        Assert.True(TestInputs.TryCreate(new Kimigayo(this.console), file, out var project));
         return project;
 
         // native/<library>.lib: each member's C source compiled by the pinned clang (rows 27 and 28 keep their linker directives:
@@ -2808,7 +2808,7 @@ public sealed class NativeToolchainTest : IDisposable
         var file = Path.Combine(this.directory, "Hello.kimiproj");
         File.WriteAllText(file, $"Targets={{\"{TargetProfile.Windows.Target}\"}} OutputPath=\"out/Hello.ll\"");
         File.WriteAllText(Path.Combine(this.directory, "main.kimi"), source);
-        Assert.True(Project.TryCreate(new Kimigayo(this.console), null, file, out var project));
+        Assert.True(TestInputs.TryCreate(new Kimigayo(this.console), file, out var project));
         return project;
     }
 
@@ -2816,7 +2816,7 @@ public sealed class NativeToolchainTest : IDisposable
     // project file's project.
     private Project Load(string input)
     {
-        Assert.Null(Project.Load(new Kimigayo(this.console), null, Path.Combine(this.directory, input), CheckInputSource.Disk, null, out var project));
+        Assert.Null(TestInputs.Load(new Kimigayo(this.console), Path.Combine(this.directory, input), null, out var project));
         return project!;
     }
 

@@ -3,7 +3,7 @@
   "publisher": "archi-Doc",
   "displayName": "Kimi Extension",
   "description": "Kimi language syntax highlighting, diagnostics, build, run, and check commands for Visual Studio Code.",
-  "version": "0.0.12",
+  "version": "0.0.13",
   "license": "MIT",
   "repository": {
     "type": "git",

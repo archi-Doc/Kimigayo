@@ -119,13 +119,36 @@ For a source checkout, replace `kimi` in these examples with `dotnet src/Kimi/bi
 
 `check` accepts the same input paths as `emit` and requires no LLVM installation. It checks source semantics, including all Project dependency bodies, without generating artifacts or running the program. Direct dependency names and aliases resolve in each defining module's environment.
 
-`check <project> --Format json` checks one project through the same entry the language server uses and writes a single JSON document (`kimi.check/1`, schema in [docs/spec/schemas/check-output.schema.json](docs/spec/schemas/check-output.schema.json)) to standard output: the outcome, the source table with the SHA-256 of every input that was read, and the diagnostic records with their repair candidates, which are structured edits with their verified and required conditions. Everything else goes to standard error, and the exit code follows acceptance as in the text form.
+`check <input> --Format json` checks every selected project, whatever another gives, through the same entry the language server uses and writes a single JSON document (`kimi.check/3`, schema in [docs/spec/schemas/check-output.schema.json](docs/spec/schemas/check-output.schema.json)) to standard output: the command's outcome and acceptance, then for each project its outcome, the files that its check read with their SHA-256, and the diagnostic records with their source table and their repair candidates, which are structured edits with their verified and required conditions. Everything else goes to standard error, and the exit code follows the command's acceptance as in the text form.
 
 Run `restore <project.kimiproj>` before checking a project with dependencies. Restore resolves exact local Project references and writes deterministic product/test partitions to `<project>.kimi.lock.json`. Source commands validate the required lock and never rewrite it; `--locked` is supported. Source edits require rechecking, but no restore. Supported source-module bodies share final Application generation. Library `build` records successful product checks; Library `emit` produces inspection IR with no OS entry. Source `run` and `build --Manifest` require Applications. Package inputs and full module/native supply records remain unfinished.
 
 See the [transitive source dependency example](docs/examples/SourceDependencies/README.md).
 
 The [UTF-8 formatting example](docs/examples/Utf8Formatting/README.md) covers owning interpolation, user formatters, short-circuit writes and allocation-free fixed buffers.
+
+### Let an AI agent check your project
+
+`kimi csp --Mcp` serves AI agents over the Model Context Protocol (revisions 2026-07-28 and 2025-11-25) on standard input and output. It has one tool, `try`, which checks a project
+as `kimi check` does, with its tests, on the files as they are on the disk at that moment. It only reads: it changes, builds and runs nothing.
+
+Tell the agent's program to start the command in your project's folder. For Claude Code, run there once:
+
+```text
+claude mcp add kimi -- kimi csp --Mcp
+```
+
+Another client needs the same command, `kimi`, with the arguments `csp` and `--Mcp`. From a source checkout, give the full path of `Kimi.dll` behind `dotnet` in place of `kimi`.
+
+`try` answers with
+
+- the verdict, and a list of what was **not** checked: other targets, the other `--Debug` setting where the code asks for it, projects that use this one, and that nothing was built or run;
+- each diagnostic once, with its place, its source line and its repairs;
+- the files that changed since the agent asked last;
+- a number for the state of the files that were checked. With this number as `base` the agent can check the same files again with another `target`, `mode` or `debug`, whatever was changed since. The eight states last asked for are kept.
+
+A long answer is cut at 20,000 characters and names the request for the rest. The server ends when its input is closed, without waiting for a check that is still running; so a shell pipe such as
+`echo … | kimi csp --Mcp` shows no answer of a longer check: keep the input open until the answer has come.
 
 ### Native library requirements
 

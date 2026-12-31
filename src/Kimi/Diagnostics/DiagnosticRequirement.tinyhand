@@ -226,6 +226,10 @@
     Description="the internal Name after 'as' differs from the external Name"
     Phrase="'as' clause that repeats the parameter's Name"
 
+  + Name="Syntax.NamedTermPosition"
+    Description="'as' names a term of the condition of an if, a while or a require, whose terms 'and' alone joins"
+    Phrase="'as' outside the terms of a condition"
+
   + Name="Syntax.FunctionExpressionParameter"
     Description="a function expression parameter is a plain Name and Type"
     Phrase="external Name, default value or attribute on a function expression parameter"
@@ -337,6 +341,10 @@
   + Name="Syntax.FunctionParameterList"
     Description="a Function Type has a Function Parameter List"
     Phrase="Function Parameter List before '->'"
+
+  + Name="Syntax.FunctionArrow"
+    Description="only a Function Type has an Origin header or Names of its inputs"
+    Phrase="'->' after a Function Type's inputs"
 
   + Name="Syntax.LengthParameter"
     Description="a length slot is declared in a function's Type parameter list"

@@ -176,13 +176,13 @@ internal static class CompileTimeConditionEvaluator
         return false;
     }
 
-    // A recovered form's parts, each checked on its own; the recovery is the cause.
+    // A recovered form's parts, each checked on its own; the recovery is the cause. A named term's Pattern has no value to check.
     private sealed class RecoveredParts(Compilation compilation) : KotoVisitor
     {
         public override void Visit(Koto node)
         {
             Koto? cause = null;
-            _ = TryEvaluateValue(compilation, node, out _, ref cause);
+            _ = node.SelectionRole == SelectionRole.Pattern || TryEvaluateValue(compilation, node, out _, ref cause);
         }
     }
 }

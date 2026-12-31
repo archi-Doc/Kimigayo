@@ -359,20 +359,16 @@ fn cast @200
   _0: () return @208
   _1: raw/i32 arg pointer @205
   _2: usize arg address @207
-  _3: s/u8 temp @211 s1
-  _4: s/u8 temp @216 s1
+  _3: raw/u8 temp @211 s1
+  _4: raw/u8 temp @216 s1
   s1: lexical in s0 @209
   b0: T Raw
   bb0:
       StorageLive(_3) @211 s1
-    * _3 = adapt(copy _1, const type raw/i32): s/u8 @211 s1
-      drop _3 -> bb1 [elide] @211 s1
-  bb1:
+    * _3 = copy _1 as raw/u8 (Pointer) proven @211 s1
       StorageDead(_3) @211 s1
       StorageLive(_4) @216 s1
-    * _4 = adapt(copy _2, const type usize): s/u8 @216 s1
-      drop _4 -> bb2 [elide] @216 s1
-  bb2:
+    * _4 = copy _2 as raw/u8 (IntToPointer) proven @216 s1
       StorageDead(_4) @216 s1
       _0 = const () @209 s1
       StorageDead(_2) @207

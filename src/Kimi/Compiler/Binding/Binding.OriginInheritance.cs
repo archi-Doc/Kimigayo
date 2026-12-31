@@ -103,7 +103,7 @@ public sealed partial class Binding
 
         if (required.Binder is { } signature && written.Binder is not null && !IsWithin(signature, function))
         {
-            written = this.RestatedSignature(written, signature, 0);
+            (required, written) = (this.RestatedSignature(required, signature, 0), this.RestatedSignature(written, signature, 0));
         }
 
         if (required.Origin is { } outer && written.Origin is { } other && !Agree(outer, other))
@@ -163,7 +163,7 @@ public sealed partial class Binding
             var (own, nested) = place switch
             {
                 { Kind: OriginKind.Input, Binder: FunctionTypeKoto signature } => (IsWithin(signature, syntax), true),
-                { Kind: OriginKind.Input } => (place.Slot == index && ReferenceEquals(place.Binder, declaration.Owner), false),
+                { Kind: OriginKind.Input } => (place.InputIndex == index && ReferenceEquals(place.Binder, declaration.Owner), false),
                 { Kind: OriginKind.Unbound, Binder: { } use } => (IsWithin(use, syntax), FormationEnd(use).Parent is FunctionTypeKoto),
                 _ => default,
             };
@@ -216,40 +216,10 @@ public sealed partial class Binding
     {
         binders.Clear();
         inputs.Clear();
-        for (var i = 0; i < definition.Parameters.Count; i++)
+        for (var i = 0; i < inputs.Length; i++)
         {
-            inputs[i] = this.OriginAtom(function, OriginKind.Input, i);
-        }
-
-        if (HirTables.Symbol(definition)!.AggregateInputOrigins is { } aggregate)
-        {
-            var slots = HirTables.Symbol(function)!.AggregateInputOrigins ??= new();
-            for (var i = 0; i < aggregate.Count; i++)
-            {
-                var original = aggregate[i];
-                BoundOrigin? inherited = null;
-                for (var j = 0; j < slots.Count; j++)
-                {
-                    if (ReferenceEquals(slots[j].Occurrence, original.Occurrence) && slots[j].TargetSlot == original.TargetSlot)
-                    {
-                        inherited = slots[j];
-                        break;
-                    }
-                }
-
-                if (inherited is null)
-                {
-                    inherited = new(OriginKind.Input, function, function.Parameters.Count + slots.Count)
-                    {
-                        InputIndex = original.InputIndex,
-                        Occurrence = original.Occurrence,
-                        TargetSlot = original.TargetSlot,
-                    };
-                    slots.Add(inherited);
-                }
-
-                inputs[original.Slot] = inherited;
-            }
+            var original = this.OriginAtom(definition, OriginKind.Input, i);
+            inputs[i] = original.Occurrence is { } place ? this.InnerInput(function, original.InputIndex, place, original.TargetSlot) : this.OriginAtom(function, OriginKind.Input, i);
         }
 
         var written = this.scopes[function].Origins; // A mark (UnboundOrigin).
@@ -324,33 +294,16 @@ public sealed partial class Binding
                 }
             }
 
-            // What the first binding filed of its projections names that binding's Origins, as its obligations do (Reset): each part files them again.
-            for (var i = this.projectionUses.Count - 1; i >= 0; i--)
-            {
-                if (InHeaderType(HeaderPart(this.projectionUses[i].Use, function), function))
-                {
-                    this.projectionUses.RemoveAt(i);
-                }
-            }
-
-            for (var i = this.writtenProjections.Count - 1; i >= 0; i--)
-            {
-                if (ReferenceEquals(this.writtenProjections[i].Signature, function))
-                {
-                    this.writtenProjections.RemoveAt(i);
-                }
-            }
-
             // Every input's preliminary Type, and the result's, goes before any part, a Type argument included, is bound again, and every part is bound before one is
             // compared, so an Origin that a part names through an input or through the result, a later one included, is that part's inherited one.
             for (var i = 0; i < definition.Parameters.Count; i++)
             {
-                Reset(function.Parameters[i].Type);
+                this.Unbind(function.Parameters[i].Type);
             }
 
             if (function.ReturnType is { } returnSyntax)
             {
-                Reset(returnSyntax);
+                this.Unbind(returnSyntax);
             }
 
             // The names in the Type arguments are looked up again as well; an override has none. An argument is bound for its slots, as the parts below: each
@@ -361,7 +314,7 @@ public sealed partial class Binding
                 if (arguments[i] is { } called)
                 {
                     var argument = function.GenericArguments[i];
-                    Reset(argument);
+                    this.Unbind(argument);
                     if (this.BindType(argument, scope) is { } shown)
                     {
                         this.InheritPlaces(inheritedDeclaration, argument, -1, called, shown);
@@ -597,44 +550,61 @@ public sealed partial class Binding
                 _ = this.BindType(syntax!, this.scopes[function]);
             }
         }
+    }
 
-        void Reset(Koto syntax)
+    // Takes back what binding a Type of a header gave: its nodes, its obligations and what its projections and its layers filed, which name that binding's Origins. It is bound again.
+    private void Unbind(Koto syntax)
+    {
+        Remove(this.projectionUses, static x => x.Use, syntax);
+        Remove(this.writtenProjections, static x => x.Use, syntax);
+        Remove(this.associatedApplications, static x => x.Use, syntax);
+        Remove(this.deferredLayers, static x => x.Use, syntax);
+
+        // Preliminary elision is only a structural probe. Its obligations
+        // mention different binders and must be regenerated with the inherited
+        // contract, including obligations on explicitly written annotations.
+        for (var i = this.obligations.Count - 1; i >= 0; i--)
         {
-            // Preliminary elision is only a structural probe. Its obligations
-            // mention different binders and must be regenerated with the inherited
-            // contract, including obligations on explicitly written annotations.
-            for (var i = this.obligations.Count - 1; i >= 0; i--)
+            for (var use = this.obligations[i].Use; use is not null && use is not FunctionKoto; use = use.Parent)
             {
-                for (var use = this.obligations[i].Use; use is not null && use is not FunctionKoto; use = use.Parent)
+                if (ReferenceEquals(use, syntax))
                 {
-                    if (ReferenceEquals(use, syntax))
-                    {
-                        this.obligationSet.Remove(new(this.obligations[i]));
-                        this.obligations.RemoveAt(i);
-                        break;
-                    }
+                    this.obligationSet.Remove(new(this.obligations[i]));
+                    this.obligations.RemoveAt(i);
+                    break;
                 }
             }
+        }
 
-            var visitor = this.propertyTypeVisitor ??= new(this);
-            var start = visitor.Snapshots.Count;
-            visitor.Visit(syntax);
-            for (var i = start; i < visitor.Snapshots.Count; i++)
+        var visitor = this.propertyTypeVisitor ??= new(this);
+        var start = visitor.Snapshots.Count;
+        visitor.Visit(syntax);
+        for (var i = start; i < visitor.Snapshots.Count; i++)
+        {
+            // A path is looked up again, for its lookup published states and records of its own (ResolvePath), which are gone with the rest; only a
+            // declared name that the pass refused before any binding (DeclaresNone) is recorded by none.
+            var saved = visitor.Snapshots[i];
+            HirTables.Of(saved.Node).Lookups[saved.Node.SyntaxId] = PathEnd.None;
+            if (saved.Node is IdentifierNameKoto && EntryKindOf(saved.Node) == OriginEntryKind.Declaration)
             {
-                // A path is looked up again, for its lookup published states and records of its own (ResolvePath), which are gone with the rest; only a
-                // declared name that the pass refused before any binding (DeclaresNone) is recorded by none.
-                var saved = visitor.Snapshots[i];
-                HirTables.Of(saved.Node).Lookups[saved.Node.SyntaxId] = PathEnd.None;
-                if (saved.Node is IdentifierNameKoto && EntryKindOf(saved.Node) == OriginEntryKind.Declaration)
+                HirTables.WriteState(saved.Node, saved.State);
+                this.RestoreProblems(saved.Node, saved.Problems);
+            }
+        }
+
+        // These preliminary signatures supplied only input structure. Retain
+        // the newly completed contract instead of restoring old elision.
+        visitor.Snapshots.RemoveRange(start, visitor.Snapshots.Count - start);
+
+        static void Remove<T>(List<T> filed, Func<T, Koto> use, Koto syntax)
+        {
+            for (var i = filed.Count - 1; i >= 0; i--)
+            {
+                if (IsWithin(use(filed[i]), syntax))
                 {
-                    HirTables.WriteState(saved.Node, saved.State);
-                    this.RestoreProblems(saved.Node, saved.Problems);
+                    filed.RemoveAt(i);
                 }
             }
-
-            // These preliminary signatures supplied only input structure. Retain
-            // the newly completed contract instead of restoring old elision.
-            visitor.Snapshots.RemoveRange(start, visitor.Snapshots.Count - start);
         }
     }
 

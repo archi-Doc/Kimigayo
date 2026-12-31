@@ -132,6 +132,32 @@ internal static class DependencyConfiguration
         }
     }
 
+    // The project files that references name, as full paths: only those that the configuration accepts (ValidateReference, which the load applies to
+    // Dependencies and test resolution to TestDependencies), so each is a project file. Readers: the watch's discovery (WorkspaceCheck), which loads
+    // them, and the walk for a project's users (ProjectsBelow).
+    internal static string[] AcceptedProjects(Dictionary<string, DependencyReference> references, string directory)
+    {
+        var paths = new List<string>(references.Count);
+        foreach (var (name, reference) in references)
+        {
+            List<string>? invalid = null;
+            ValidateReference(name, reference, ref invalid);
+            if (invalid is null && reference.Project is { } project)
+            {
+                try
+                {
+                    paths.Add(Path.GetFullPath(project, directory));
+                }
+                catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+                {
+                    // The check reports the invalid reference.
+                }
+            }
+        }
+
+        return paths.ToArray();
+    }
+
     private static bool ValidTestSource(string? path)
         => !string.IsNullOrWhiteSpace(path) && !Path.IsPathRooted(path) && path.AsSpan().IndexOfAny('\0', '*', '?') < 0;
 

@@ -63,7 +63,7 @@ public class UseLookupTest
     // An inherited `N` needs a qualifier (9.5): one record for one stop, at a projection's receiver (t09, t12) and a requirement (v05).
     [InlineData(Inherited + "struct Derived : Base\n    func f(v: N.Item) -> i32 => 0", "QualificationRequired_Kd N.Item")]
     [InlineData(Inherited + "struct Derived : Base\n    func f(v: N.(HasItem).Item) -> i32 => 0", "QualificationRequired_Kd N.(HasItem).Item")]
-    [InlineData(Inherited + "struct Derived : Base\n    func f<T>(x: T) -> i32\n        T is N.Item\n        return 0", "InvalidConstraint_Kd func f<T>(x: T) -> i32\n    T is N.Item\n    return 0|QualificationRequired_Kd N.Item")]
+    [InlineData(Inherited + "struct Derived : Base\n    func f<T>(x: T) -> i32\n        T is N.Item\n        return 0", "QualificationRequired_Kd N.Item")]
     [InlineData(Inherited + "struct Derived : Base\n    func f(v: Base.N.Item) -> i32 => 0", "")]
     // A pattern qualifier is a qualifier (9.6, 9.7): a nearer group stops it (p14), and so does stage 4's reference name (w02).
     [InlineData("enum E\n    A\n    B\ngroup G\n    group E\n        func z() -> i32 => 0\n    func f(e: E) -> i32\n        let n = match e\n            E.A => 1\n            E.B => 2\n        return n", "InvalidPattern_Kd E.A|InvalidPattern_Kd E.B")]
@@ -289,12 +289,12 @@ public class UseLookupTest
     // 8.2.3), and the use reads M's members through the view's identity closure, the common rule, in every form: the arguments (S5a,
     // S5b, S5k, sh5v with its D path), a local (S5l), a Type function (S5c) and the left of `.f` (sh11v, sh9v). The supply includes
     // every Contract the bound inherits (F's N1c ruling 44's B1): the identity declared one level up (pq01v, D2: D1, D1's clause) or in
-    // the bound two levels below the qualifier (pq02v). dev records the closure's limit at depth here (Unsupported_Kd, UnreadIdentity's
-    // verdict, or UnresolvedBinding_Kd at `X.A.f`); E27's closure accepts them (Q13 A). Without the ground the program is decidably
-    // invalid and keeps its Language record at the access: D states no identity for X (the argument, `.f` and Type-function forms),
-    // the identity is stated by a Contract the bound does not inherit (D3), Item has no bound (dq12i: its UnresolvedBinding_Kd beside
-    // the unproven `T.(C).Item is D`), or a failed clause in the supply (pq04i: `is Missing`) gives no identity and the use rests on it
-    // (its own records only). dq7i, AProjectionInTheLeftIsEvaluatedBeforeItsReading's row, is the direct qualifier's twin.
+    // the bound two levels below the qualifier (pq02v). Without the ground the program is decidably invalid and keeps its Language
+    // record at the access: D states no identity for X (the argument, `.f` and Type-function forms) or one that leaves it abstract
+    // (`is Self.(D0).Y`), the identity is stated by a Contract the bound does not inherit (D3), Item has no bound (dq12i: its
+    // UnresolvedBinding_Kd beside the unproven `T.(C).Item is D`), or a clause of the supply failed (pq04i: `is Missing`, of X or of
+    // another associated Type) and gives no identity, beside its own record, as under `T is D`. dq7i,
+    // AProjectionInTheLeftIsEvaluatedBeforeItsReading's row, is the direct qualifier's twin.
     [Theory]
     [InlineData(CaseM + "contract D0\n    associate X\ncontract D: D0\n    associate Z\n    Self.(D).Z is M\n    Self.(D0).X is M\ncontract C\n    associate Item is D\nfunc h(p: M, q: M) -> i32 => 1\nfunc k(p: M) -> i32 => 1\nfunc g<T>(c: bool) -> i32\n    T is C\n    return h(T.(C).Item.(D0).X.A, T.(C).Item.(D0).X.A)\n", "")]
     [InlineData(CaseM + "contract D0\n    associate X\ncontract D: D0\n    associate Z\n    Self.(D).Z is M\n    Self.(D0).X is M\ncontract C\n    associate Item is D\nfunc h(p: M, q: M) -> i32 => 1\nfunc k(p: M) -> i32 => 1\nfunc g<T>(c: bool) -> i32\n    T is C\n    return h(T.(C).Item.(D0).X.A, M.A)\n", "")]
@@ -307,7 +307,9 @@ public class UseLookupTest
     [InlineData(CaseM + "contract D\n    associate X\n    Self.(D).X is M\ncontract C\n    associate Item\nfunc g<T>() -> i32\n    T is C\n    return T.(C).Item.(D).X.A.f()\n", "UnprovenConstraint_Kd T.(C).Item.(D).X|UnprovenConstraint_Kd T.(C).Item.(D).X.A.f()")] // the member rests on the projection, whose conformance is unproven (SPEC 23.1.2, rule W)
     [InlineData(CaseM + "contract D0\n    associate X\ncontract D1: D0\n    Self.(D0).X is M\ncontract D2: D1\ncontract C\n    associate Item is D2\nfunc k(p: M) -> i32 => 1\nfunc g<T>() -> i32\n    T is C\n    return k(T.(C).Item.(D0).X.A)\n", "")]
     [InlineData(CaseM + "contract D0\n    associate X\ncontract D1: D0\ncontract D2: D1\n    Self.(D0).X is M\ncontract C\n    associate Item is D2\nfunc k(p: M) -> i32 => 1\nfunc g<T>() -> i32\n    T is C\n    return k(T.(C).Item.(D0).X.A)\n", "")]
-    [InlineData(CaseM + "contract D0\n    associate X\ncontract D: D0\n    Self.(D0).X is Missing\ncontract C\n    associate Item is D\nfunc k(p: M) -> i32 => 1\nfunc g<T>() -> i32\n    T is C\n    return k(T.(C).Item.(D0).X.A)\n", "UnresolvedBinding_Kd Missing")]
+    [InlineData(CaseM + "contract D0\n    associate X\ncontract D: D0\n    Self.(D0).X is Missing\ncontract C\n    associate Item is D\nfunc k(p: M) -> i32 => 1\nfunc g<T>() -> i32\n    T is C\n    return k(T.(C).Item.(D0).X.A)\n", "UnresolvedBinding_Kd Missing|UnresolvedBinding_Kd T.(C).Item.(D0).X.A")]
+    [InlineData(CaseM + "contract D0\n    associate X\ncontract D: D0\n    associate Z\n    Self.(D).Z is Missing\ncontract C\n    associate Item is D\nfunc k(p: M) -> i32 => 1\nfunc g<T>() -> i32\n    T is C\n    return k(T.(C).Item.(D0).X.A)\n", "UnresolvedBinding_Kd Missing|UnresolvedBinding_Kd T.(C).Item.(D0).X.A")]
+    [InlineData(CaseM + "contract D0\n    associate X\n    associate Y\ncontract D: D0\n    Self.(D0).X is Self.(D0).Y\ncontract C\n    associate Item is D\nfunc k(p: M) -> i32 => 1\nfunc g<T>() -> i32\n    T is C\n    return k(T.(C).Item.(D0).X.A)\n", "UnresolvedBinding_Kd T.(C).Item.(D0).X.A")]
     [InlineData(CaseM + "contract D0\n    associate X\ncontract D: D0\n    associate Z\n    Self.(D).Z is M\ncontract C\n    associate Item is D\nfunc k(p: M) -> i32 => 1\nfunc g<T>() -> i32\n    T is C\n    return k(T.(C).Item.(D0).X.A)\n", "UnresolvedBinding_Kd T.(C).Item.(D0).X.A")]
     [InlineData(CaseM + "contract D0\n    associate X\ncontract D: D0\n    associate Z\n    Self.(D).Z is M\ncontract C\n    associate Item is D\nfunc k(p: M) -> i32 => 1\nfunc g<T>() -> i32\n    T is C\n    return T.(C).Item.(D0).X.A.f()\n", "UnresolvedBinding_Kd T.(C).Item.(D0).X.A.f")]
     [InlineData(CaseM + "contract D0\n    associate X\ncontract D: D0\n    associate Z\n    Self.(D).Z is M\ncontract C\n    associate Item is D\nfunc k(p: M) -> i32 => 1\nfunc g<T>() -> i32\n    T is C\n    return T.(C).Item.(D0).X.make()\n", "UnresolvedBinding_Kd T.(C).Item.(D0).X.make")]

@@ -833,6 +833,17 @@ public sealed partial class Binding
         }
 
         this.LeaveFormations(type, value);
+        var formed = ReferenceEquals(owner, value) && this.placeRoots.GetValueOrDefault(SourceRef.Written(value)).Formed;
+        foreach (var origin in type.FormsClause ? this.SummaryOf(type).Nodes : [])
+        {
+            // No source had it: a place formed it of parts that differ, or a later use may bound a region of it. Its clauses are judged once every body is bound (JudgeInferredTypes).
+            if (formed || (SlotRegion(origin) && VarRegion(origin) && ReferenceEquals(origin.Binder, owner)))
+            {
+                this.AddObligation(new(BindingObligationKind.TypeFormation, KotoHelper.UnwrapParentheses(value), BindingDeadline.BodyOrigins, type));
+                break;
+            }
+        }
+
         if (type.FormsRelation)
         {
             var body = BodyOwner(value);
@@ -1014,16 +1025,12 @@ public sealed partial class Binding
         this.PlacePositions(inference, result, result: true);
 
         // J2 (SPEC 15.3.6, 15.2.2; PLAN G936; R7-O1 b1, the Middle's ruling of 2026-11-19): the direct call's rule, one member for both
-        // paths (SlotSolution.OpenWaited): an Origin parameter that a waiting part's position names is a variable the waiting part's
+        // paths (SlotSolution.OpenWaited): an Origin that a waiting part's position names is a variable the waiting part's
         // check bounds too, solved as `(E and region)` with the call's region, so the waiting part is completed over the region and its
-        // Type's clauses are the call's rows (RequireClause), never a second judgment of its formation. Only a function binds Origin
-        // parameters (a Function Type's Origins are per-call inputs, SPEC 15.3.4). A value call has no Type slot to open: its callee's
+        // Type's clauses are the call's rows (RequireClause), never a second judgment of its formation. A Function Type's per-call Origin is one
+        // too: another input may stand at it (SPEC 15.3.4). A value call has no Type slot to open: its callee's
         // reference fixed them, and a Type parameter that its signature names is the caller's, also where the callee is the caller.
-        if (function is not null)
-        {
-            waited.OpenWaited();
-        }
-
+        waited.OpenWaited();
         this.SolveCall(inference, origins, inputs, []);
         this.RecordOpenings(waited.Call, waited);
 

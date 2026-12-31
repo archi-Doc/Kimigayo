@@ -34,7 +34,7 @@ namespace Kimi.Compiler;
 // - Inputs: the view's chain of valid Constraint environments: positive identity premises and their availability (R7-C2e1's
 //   Completion), its written projection facts (DirectFacts; a supplied fact seeds nothing, R7-M248, but for the abstract subject of a Semantics fact) and a head scope's Types; the Origin declarations'
 //   relations and completion; the pairs' admitted sets, which read the view's Semantics facts by this very table as it stands (SemanticsClasses), so a pair
-//   that they leave owner alone is a ground of its rounds (IdentityClasses.PairGrounds; PLAN G4070); the images ContractTypes left unresolved on a record, a reached limit's as its
+//   that they leave one Semantics is a ground of its rounds (IdentityClasses.PairGrounds; PLAN G4070); the images ContractTypes left unresolved on a record, a reached limit's as its
 //   rested projection (BoundTypeKind.RestedProjection), a Language record's in its column (contractRests), which IdentityPremiseErrorRead
 //   reads as a failed input (ContractRestRead; O-639 (e) A2, A4-2; the owner's O-690 (a) and O-691 (a); DECISIONS R7-M271, R7-M275).
 // - Outputs: per view and pass, the classes (ClassesOf) and their Completion (DECISIONS R7-M20's W7); Proven; the premise error; the
@@ -183,14 +183,14 @@ public sealed partial class Binding
     // declarations alone, a Type declared in a body included (a nested signature reads the region itself, SPEC 15.3.4).
     private static Koto? ScopeBody(BindingScope scope) => scope.Body.IsBody && JudgedAt(scope) is not FunctionKoto and var at ? at : null;
 
-    // Whether the view holds a Semantics fact about an abstract Type, so one that can speak of a pair by its class (SpeaksOf), whose set is `asked`.
-    private static bool StatesSemantics(BindingScope scope, Func<SemanticsMask, bool> asked)
+    // Whether the view holds a Semantics fact about an abstract Type, so one that can speak of a pair by its class (SpeaksOf).
+    private static bool StatesSemantics(BindingScope scope)
     {
         for (var current = scope; current is not null; current = current.Parent)
         {
             for (var i = 0; current.Constraints is { } environment && i < environment.SemanticsFacts.Count; i++)
             {
-                if (SemanticsSubject(environment.SemanticsFacts[i])!.IsAbstractType && asked(SemanticsSet(environment.SemanticsFacts[i])))
+                if (SemanticsSubject(environment.SemanticsFacts[i])!.IsAbstractType)
                 {
                     return true;
                 }
@@ -232,7 +232,7 @@ public sealed partial class Binding
     // that the view's own table asks (Reading), or that its rounds ask, which ask again (IdentityClasses.PairGrounds), opens nothing (ReadingOf): it reads the
     // table as it stands.
     private IdentityClasses? SemanticsClasses(BindingScope scope)
-        => !HasClassDomain(scope) || !StatesSemantics(scope, static _ => true) ? null
+        => !HasClassDomain(scope) || !StatesSemantics(scope) ? null
             : this.ClassesOf(scope, out _) ?? this.identityClasses.GetValueOrDefault((scope, false)).Classes;
 
     // The Types of `type` with an abstract part (each once, appended to identityParts from `start`), among them its dependent abstract
@@ -468,7 +468,7 @@ public sealed partial class Binding
     // answer resting on a premise error (IdentityPremiseErrorRead: the error, not the limit). Its readers are the judges (IdentityProven,
     // IdentityRefuted), whose verdicts read the table itself, and the mismatch writer (RecordTypeMismatch).
     private IdentityClasses? IdentityRead(BindingScope scope, BoundType? a, BoundType b, IdentityClasses? classes)
-        => classes is null || (a is null ? IdentityClasses.Known(b) : this.SameCompleteType(a, b) || IdentityClasses.Distinct(this.types, a, b)) ||
+        => classes is null || (a is null ? IdentityClasses.Known(b) : this.SameCompleteType(a, b) || IdentityClasses.Distinct(this, a, b)) ||
             this.IdentityPremiseErrorRead(scope, a, b) is not null ? null : classes;
 
     // SPEC 8.2.3: `a is b` holds in the view when the two are one complete Type, or the classes of its reading make them one (Verdict's
@@ -644,7 +644,7 @@ public sealed partial class Binding
     // only where known heads differ (IdentityClasses.Distinct: the answer reads no closure; SPEC 8.3.3, G1406-26 D1). The one copy of
     // that rule; its readers are IdentityRefuted and HeadIdentityReading.
     private bool ClassesRefuted(IdentityClasses classes, BoundType a, BoundType b)
-        => (!classes.Limited || IdentityClasses.Distinct(this.types, a, b)) && classes.Refuted(a, b);
+        => (!classes.Limited || IdentityClasses.Distinct(this, a, b)) && classes.Refuted(a, b);
 
     // SPEC 8.2.3 ("an abstract Type ... takes the form its binding, a completed projection or its admitted set fixes"): the members of a
     // Type's identity class in the view, appended to `into`; none without a premise or where the class is erroneous or provisional. The

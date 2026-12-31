@@ -69,7 +69,7 @@ public sealed partial class Binding
     // A solve's frame: a function's own slots, then its declaring container's effective slots (FrameSlot); a constructor's are its
     // structure's.
     private static int CallSlotCount(Koto binder)
-        => binder is FunctionKoto { IsConstructor: false } function
+        => binder is FunctionTypeKoto ? 0 : binder is FunctionKoto { IsConstructor: false } function
             ? function.GenericArguments.Count + ((DeclaringContainer(function) is { } declaring ? HirTables.Symbol(declaring) : null)?.Schema?.GenericSlots.Count ?? 0)
             : HirTables.Symbol(CallSlotOwner(binder))!.Schema!.GenericSlots.Count;
 
@@ -87,14 +87,21 @@ public sealed partial class Binding
                 ? ((FunctionKoto)binder).GenericArguments.Count + outer
             : binder is FunctionKoto { IsRequirement: true } && IsContractSelf(parameter.Type) ? CallSlotCount(binder) : -1;
 
+    // The generic input at a slot of a solve's frame, FrameSlot's inverse below CallSlotCount.
+    private static BindingSymbol SlotSymbol(Koto binder, int slot)
+    {
+        var own = binder is FunctionKoto { IsConstructor: false } function ? function.GenericArguments : [];
+        return slot < own.Count ? HirTables.Symbol(own[slot])! : HirTables.Symbol(DeclaringContainer(binder) ?? CallSlotOwner(binder))!.Schema!.GenericSlots[slot - own.Count].Symbol;
+    }
+
     // The container whose slots follow a function's own in its frame (FrameSlot): a method's or a requirement's declaring container; null
     // for a constructor (its slots are its structure's, CallSlotOwner), a nested function and a binder that is none.
     private static DeclarationContainerKoto? DeclaringContainer(Koto binder)
         => binder is FunctionKoto { IsConstructor: false } function && HirTables.Symbol(function) is { Scope.Owner: DeclarationContainerKoto container } ? container : null;
 
-    // The Origins a binder binds, a function's or a declaration's: the width of its solve's Origin span, which every measure and clear of a
+    // The Origins a binder binds, a function's or a declaration's (a Function Type's are its inputs', 15.3.4): the width of its solve's Origin span, which every measure and clear of a
     // candidate's span and every index over it reads (MeasureCandidates, RequireOriginWidths, OriginNameIndex).
-    private static int CallOriginCount(Koto binder) => binder is FunctionKoto function ? function.Origins.Count : HirTables.Symbol(binder)!.Schema!.Origins.Count;
+    private static int CallOriginCount(Koto binder) => binder is FunctionTypeKoto ? 0 : binder is FunctionKoto function ? function.Origins.Count : HirTables.Symbol(binder)!.Schema!.Origins.Count;
 
     // SPEC 10.8.1, 9.7.1: the slots a declaring Type fixes: its components, an open own slot as its own parameter. The one producer of a
     // declaring occurrence's fixed span, with two uses: the framed seeding copies it into the candidate's frame after the callee's own
@@ -259,12 +266,12 @@ public sealed partial class Binding
         var now = SourcedSlots(sources.Frame);
         for (var stage = 0; stage < sources.Stages;)
         {
-            var (began, before) = (now, -1);
+            var (began, before, first, end) = (now, -1, sources.First(stage), sources.First(stage + 1));
             while (now != before)
             {
                 before = now;
                 var read = false;
-                for (var source = sources.First(stage); source < sources.First(stage + 1); source++)
+                for (var source = first; source < end; source++)
                 {
                     if (!open.Contains(source))
                     {
@@ -483,15 +490,35 @@ public sealed partial class Binding
         }
 
         var fitted = this.FittedPattern(target, function, frame, part, ref formed);
-        if (pattern.Kind == BoundTypeKind.SemanticsApplication && FrameSlot(function, pattern.Symbol!.Root) is >= 0 and var slot &&
-            (literal || !IsExactSource(pattern, function, frame)) && this.FormedUnder(frame, function, pattern.Symbol!, fitted, pattern.Origin) is { } formedType)
+        if (pattern.Kind == BoundTypeKind.SemanticsApplication && FrameSlot(function, pattern.Symbol!.Root) is >= 0 and var slot)
         {
-            formed.Add(slot);
-            return formedType;
+            if ((literal || !IsExactSource(pattern, function, frame) || this.CalleeHead(pattern, function) is not null) &&
+                this.FormedUnder(frame, function, pattern.Symbol!, fitted, pattern.Origin) is { } formedType)
+            {
+                formed.Add(slot);
+                return formedType;
+            }
         }
 
         return ReferenceEquals(fitted, target) ? pattern : this.types.Rebuild(pattern, [fitted], pattern.Origin, (BoundOrigin[])pattern.OriginArguments);
     }
+
+    // SPEC 13.5.5, 10.8 (DECISIONS Q170): where the callee's clauses leave a binder one Semantics, a layer of it is that layer, and whatever an argument gives
+    // there is evidence of it: told before any source is read, for each exact source among the outer layers of an argument's `pattern`.
+    private void TellHeads(BoundType pattern, Koto function, SlotFrame frame)
+    {
+        for (; pattern is { Kind: BoundTypeKind.SemanticsApplication or BoundTypeKind.Semantics, HasAbstractPart: true, Components: [var target] }; pattern = target)
+        {
+            if (pattern.Kind == BoundTypeKind.SemanticsApplication && FrameSlot(function, pattern.Symbol!.Root) is >= 0 and var slot &&
+                IsExactSource(pattern, function, frame) && this.CalleeHead(pattern, function) is { } head)
+            {
+                _ = this.IsSource(frame, slot, head, target); // The first: the others are the same clauses'.
+            }
+        }
+    }
+
+    // The layer that the callee's own clauses make `layer`, or null.
+    private BoundType? CalleeHead(BoundType layer, Koto function) => this.WithHead(layer, this.ConstraintScope(function)) is var head && !ReferenceEquals(head, layer) ? head : null;
 
     // SPEC 10.8: whether a pattern still holds an application whose pair binder no source has fixed, read as FormedApplication forms
     // (a bound application's target is still in the callee's terms). Such an input waits until every source of its binder is in.
@@ -589,9 +616,9 @@ public sealed partial class Binding
                 ? image : null;
 
     // SPEC 8.1.2, 13.5.5 (PLAN G2467): the layer that a caller's `whole` forms over a callee's `target` (ApplySemantics), as the caller's scope `view`
-    // reads it (WithoutOwnerLayer), which the call's signature is read in too (DeclaredImage). `target` itself, an owner binding's, is not the caller's.
+    // reads it (WithHead), which the call's signature is read in too (DeclaredImage). `target` itself, an owner binding's, is not the caller's.
     private BoundType LayerUnder(BoundType whole, BoundType target, BoundOrigin? origin, BindingScope view)
-        => this.ApplySemantics(whole, target, origin) is var formed && ReferenceEquals(formed, target) ? formed : this.WithoutOwnerLayer(formed, view);
+        => this.ApplySemantics(whole, target, origin) is var formed && ReferenceEquals(formed, target) ? formed : this.WithHead(formed, view);
 
     // SPEC 8.1.2, 10.8: the Type an application pattern forms against `actual`, in two phases whatever the order of the sources: an
     // exact source (IsExactSource) first stands as one (IsSource; false when it disagrees with the binder's other exact sources); then
@@ -779,7 +806,7 @@ public sealed partial class Binding
             {
                 if (frame.EnvironmentJudgment(slot) is null)
                 {
-                    frame.SetEnvironmentJudgment(slot, new(PendingJudgmentKind.EnvironmentResult, evidence!.Value.Source, pattern.Symbol));
+                    frame.SetEnvironmentJudgment(slot, new(PendingJudgmentKind.EnvironmentResult, evidence!.Value.Place, pattern.Symbol));
                 }
 
                 return true;

@@ -7,6 +7,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Kimi.Checking;
 using Kimi.Diagnostics;
+using Kimi.JsonRpc;
 
 #pragma warning disable SA1402 // The wire model is one vocabulary.
 
@@ -309,13 +310,13 @@ public sealed record LspDiagnostic(SourceRange Range, int Severity, string Code,
 /// <param name="Message">The alternative text of the location.</param>
 public sealed record LspRelatedInformation(LspLocation Location, string Message);
 
-/// <summary>A range in a document: the worker places it by the document's identity, and the state owner gives it the URI it is sent
+/// <summary>A range in a document: the worker places it by the document's identity, and the window gives it the URI it is sent
 /// under, the spelling the client opened the document with (<c>LspSession.UriOf</c>).</summary>
 /// <param name="Document">The document.</param>
 /// <param name="Range">The range.</param>
 public sealed record LspLocation([property: JsonIgnore] SourceIdentity Document, SourceRange Range)
 {
-    /// <summary>Gets the URI the location is sent under; null until the state owner spells it.</summary>
+    /// <summary>Gets the URI the location is sent under; null until the window spells it.</summary>
     public string? Uri { get; init; }
 }
 
@@ -342,26 +343,6 @@ internal static class LspMethods
     public const string PublishDiagnostics = "textDocument/publishDiagnostics";
     public const string LogMessage = "window/logMessage";
     public const string RegisterCapability = "client/registerCapability";
-}
-
-/// <summary>A JSON-RPC request ID, which LSP limits to an integer or a string.</summary>
-/// <param name="Number">The integer, when <paramref name="Text"/> is null.</param>
-/// <param name="Text">The string, or null for an integer.</param>
-internal readonly record struct RequestId(int Number, string? Text)
-{
-    /// <summary>Writes the ID as it was received.</summary>
-    /// <param name="writer">The writer.</param>
-    public void WriteTo(Utf8JsonWriter writer)
-    {
-        if (this.Text is { } text)
-        {
-            writer.WriteStringValue(text);
-        }
-        else
-        {
-            writer.WriteNumberValue(this.Number);
-        }
-    }
 }
 
 /// <summary>One incoming JSON-RPC message, whose parameters of a known method the receive loop has already read.</summary>

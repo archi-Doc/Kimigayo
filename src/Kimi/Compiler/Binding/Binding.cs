@@ -366,6 +366,7 @@ public sealed partial class Binding
                 continue;
             }
 
+            this.JudgeHeaderDefaults();
             this.ValidateSignatures(rank, rank);
             this.ValidateContractDeclarations(rank, rank);
             this.PrepareCallableEffects(rank, rank);
@@ -492,6 +493,7 @@ public sealed partial class Binding
         this.PruneMatchPlans();
         this.ClearCapabilityResults();
         this.ValidateOriginRelations();
+        this.JudgeOriginHeaders();
         this.ValidateAssociatedApplications();
         this.ValidateCopyDeclarations(mode);
         this.ValidateStaticStorage();

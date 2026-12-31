@@ -391,7 +391,7 @@ public class ConstraintBindingTest
     [InlineData("group G\n    contract Never\n        func g(self: ref/Self) -> ()\n    func f<T>(a: T) -> ()\n        T is Never\n        ()", "clean")]
     [InlineData("func f<T>(a: T) -> ()\n    T is Never\n    ()\nfunc use() -> () => f(1)", "1*UnsatisfiedConstraint_Kd")]
     [InlineData("func f<T>(a: ref/T) -> i32\n    T is Never\n    return a.v", "1*UnresolvedBinding_Kd")]
-    [InlineData("func f<T>(a: T) -> ()\n    T is Never<i32>\n    ()", "1*InvalidConstraint_Kd 1*InvalidTypeFormation_Kd")]
+    [InlineData("func f<T>(a: T) -> ()\n    T is Never<i32>\n    ()", "1*InvalidTypeFormation_Kd")]
     [InlineData("func f<Never, T>(a: T, b: Never) -> ()\n    T is Never\n    ()\nfunc use() -> () => f<string, i32>(1, \"s\")", "1*NoApplicableOverload_Kd")]
     public void NeverInARequirementIsFoundByOrdinaryLookup(string source, string records) => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
 
@@ -737,8 +737,9 @@ public class ConstraintBindingTest
     }
 
     // SPEC 8.2.3, 8.3.2: a constructed Type has only the conformances its head declares, and a Semantics layer, a Tuple and a function declare
-    // none: absence of another Contract is Refuted, and a comparison composed of its parts stays Proven by them. A fixed array is Unknown: its
-    // UniqIndexable<isize> (SPEC 4.7.1) has no row yet (PLAN G715 (b)), so neither its presence nor its absence is known.
+    // none: absence of another Contract is Refuted, and a comparison composed of its parts stays Proven by them. So is a fixed array, whose
+    // UniqIndexable<isize> (SPEC 4.7.1, 22.1) is a row at that key alone. While a key that a row fixes is a parameter, neither the presence of the Contract
+    // nor its absence is known (SPEC 8.3.2: an unbound Type is no negative result), for an arithmetic row as for this one.
     [Theory]
     [InlineData("contract C\nfunc absent<T>(x: ref/T)\n    T is not C\n    ()\nstruct N\nfunc use(x: obj/N) => absent(x@ref)", null)]
     [InlineData("contract C\nfunc absent<T>(x: ref/T)\n    T is not C\n    ()\nstruct N\nfunc use(x: (obj/N, i32)) => absent(x@ref)", null)]
@@ -746,7 +747,15 @@ public class ConstraintBindingTest
     [InlineData("contract C\nfunc absent<T>(x: ref/T)\n    T is not C\n    ()\nfunc use<T>(x: (T, i32)) => absent(x@ref)", null)]
     [InlineData("contract C\nfunc absent<T>(x: ref/T)\n    T is not C\n    ()\nfunc use<T>(x: T) => absent(x@ref)", DiagnosticCode.UnprovenConstraint_Kd)]
     [InlineData("func absent<T>(x: ref/T)\n    T is not Equatable\n    ()\nfunc use(x: (i32, i32)) => absent(x@ref)", DiagnosticCode.NoApplicableOverload_Kd)]
-    [InlineData("func absent<T>(x: ref/T)\n    T is not Indexable<isize>\n    ()\nfunc use(x: [2 of i32]) => absent(x@ref)", DiagnosticCode.UnprovenConstraint_Kd)]
+    [InlineData("contract C\nfunc absent<T>(x: ref/T)\n    T is not C\n    ()\nfunc use(x: [2 of i32]) => absent(x@ref)", null)]
+    [InlineData("contract C: Indexable<isize>\nfunc absent<T>(x: ref/T)\n    T is not C\n    ()\nfunc use(x: [2 of i32]) => absent(x@ref)", null)]
+    [InlineData("func absent<T>(x: ref/T)\n    T is not UniqIndexable<isize>\n    ()\nfunc use(x: [2 of i32]) => absent(x@ref)", DiagnosticCode.NoApplicableOverload_Kd)]
+    [InlineData("func absent<T>(x: ref/T)\n    T is not Indexable<isize>\n    ()\nfunc use(x: [2 of i32]) => absent(x@ref)", DiagnosticCode.NoApplicableOverload_Kd)]
+    [InlineData("func absent<T>(x: ref/T)\n    T is not Indexable<string>\n    ()\nfunc use(x: [2 of i32]) => absent(x@ref)", null)]
+    [InlineData("func absent<T, K>(x: ref/T, k: ref/K)\n    T is not Indexable<K>\n    ()\nfunc use<K>(x: [2 of i32], k: ref/K) => absent(x@ref, k)", DiagnosticCode.UnprovenConstraint_Kd)]
+    [InlineData("func absent<T, K>(x: ref/T, k: ref/K)\n    T is not Indexable<K>\n    ()\nfunc use<K>(x: [2 of i32], k: ref/K)\n    K is string\n    absent(x@ref, k)", null)]
+    [InlineData("func absent<T, K>(x: ref/T, k: ref/K)\n    T is not Addable<K>\n    ()\nfunc use<K>(x: i32, k: ref/K) => absent(x@ref, k)", DiagnosticCode.UnprovenConstraint_Kd)]
+    [InlineData("func absent<T, K>(x: ref/T, k: ref/K)\n    T is not Addable<K>\n    ()\nfunc use(x: i32, k: ref/string) => absent(x@ref, k)", null)]
     [InlineData("func premise<T>(x: ref/T)\n    T is [2 of i32]\n    T is Indexable<isize>\n    ()", null)]
     public void ATypeWithoutADeclaringHeadConformsToNoOtherContract(string source, DiagnosticCode? code)
     {

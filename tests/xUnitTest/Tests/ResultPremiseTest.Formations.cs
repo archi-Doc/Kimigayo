@@ -508,22 +508,22 @@ public partial class ResultPremiseTest
     }
 
     // M's o757 ruling 47 (SPEC 8.15.2, 15.6.1, 15.6.5): a relation required in every case is proven in each case by that case's premises. A
-    // pair's own Origin `o` is absent where its binder is owner: a result's omitted Origin is (o and p) there and p here, and `w:
-    // ref{p}/s/T` gives o outlives p where s is ref alone. Read by A5's class (oc), the declaration judge (decl-oc) and a call's retention
+    // pair's own Origin `o` is absent where its binder is owner: a result's omitted Origin is o where s is ref and `static` where s is owner, and `w:
+    // Option<ref{p}/(s/T)>`, which lends nothing, gives o outlives p where s is ref alone. Read by A5's class (oc), the declaration judge (decl-oc) and a call's retention
     // (ret5), which keeps the Loan wherever the proof holds: ret5-oc-i conflicts in both cases.
     [Theory]
-    [InlineData("func f<s/T, U>(x: s/T, w: ref{origin p}/(s/T)) -> Option<ref/U>\n    s is owner or ref\n    let v: Option<ref{p}/U> = .None\n    return .None\npublic func main() => ()\n", "")] // oc-res-v (V)
-    [InlineData("func f<s/T, U>(x: s/T, w: ref{origin p}/T) -> Option<ref/U>\n    s is owner or ref\n    let v: Option<ref{p}/U> = .None\n    return .None\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@ref{p}/U")] // oc-res-i (I)
-    [InlineData("func f<s/T, U>(x: s/T, w: ref{origin p}/(s/T), h: (i32) -> Option<ref{p}/U>) -> Option<ref/U>\n    s is owner or ref\n    return .None\npublic func main() => ()\n", "")] // decl-oc-v (V)
-    [InlineData("func f<s/T, U>(x: s/T, w: ref{origin p}/T, h: (i32) -> Option<ref{p}/U>) -> Option<ref/U>\n    s is owner or ref\n    return .None\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@ref{p}/U")] // decl-oc-i (I)
-    [InlineData("func one<k/V>(x: k/V, z: ref{static}/i32) -> ref/i32\n    k is owner or ref\n    return z\nfunc f<s/T>(x: s/T, w: ref{origin q}/(s/T), z: ref{static}/i32) -> ref{q}/i32\n    s is owner or ref\n    return one(x@move, z)\npublic func main() => ()\n", "")] // oc-one-v (V)
-    [InlineData("func one<k/V>(x: k/V, z: ref{static}/i32) -> ref/i32\n    k is owner or ref\n    return z\nfunc f<s/T>(x: s/T, w: ref{origin q}/T, z: ref{static}/i32) -> ref{q}/i32\n    s is owner or ref\n    return one(x@move, z)\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@one(x@move, z)")] // oc-one-i (I)
-    [InlineData("func f<s/T>(x: s/T, w: ref{origin p}/(s/T), y: Option<ref{origin a}/i32>) -> Option<ref/ref{a}/i32>\n    s is owner or ref\n    let v: Option<ref{p}/ref{a}/i32> = .None\n    return .None\npublic func main() => ()\n", "")] // oc-named-v (V)
-    [InlineData("func f<s/T>(x: s/T, w: ref{origin p}/T, y: Option<ref{origin a}/i32>) -> Option<ref/ref{a}/i32>\n    s is owner or ref\n    let v: Option<ref{p}/ref{a}/i32> = .None\n    return .None\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@ref{p}/ref{a}/i32")] // oc-named-i (I)
+    [InlineData("func f<s/T, U>(x: s/T, w: Option<ref{origin p}/(s/T)>) -> Option<ref/U>\n    s is owner or ref\n    let v: Option<ref{p}/U> = .None\n    return .None\npublic func main() => ()\n", "")] // oc-res-v (V)
+    [InlineData("func f<s/T, U>(x: s/T, w: Option<ref{origin p}/T>) -> Option<ref/U>\n    s is owner or ref\n    let v: Option<ref{p}/U> = .None\n    return .None\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@ref{p}/U")] // oc-res-i (I)
+    [InlineData("func f<s/T, U>(x: s/T, w: Option<ref{origin p}/(s/T)>, h: (i32) -> Option<ref{p}/U>) -> Option<ref/U>\n    s is owner or ref\n    return .None\npublic func main() => ()\n", "")] // decl-oc-v (V)
+    [InlineData("func f<s/T, U>(x: s/T, w: Option<ref{origin p}/T>, h: (i32) -> Option<ref{p}/U>) -> Option<ref/U>\n    s is owner or ref\n    return .None\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@ref{p}/U")] // decl-oc-i (I)
+    [InlineData("func one<k/V>(x: k{origin xOrigin}/V, z: ref{static}/i32) -> ref{xOrigin}/i32\n    k is owner or ref\n    return z\nfunc f<s/T>(x: s/T, w: ref{origin q}/(s/T), z: ref{static}/i32) -> ref{q}/i32\n    s is owner or ref\n    return one(x@move, z)\npublic func main() => ()\n", "")] // oc-one-v (V)
+    [InlineData("func one<k/V>(x: k{origin xOrigin}/V, z: ref{static}/i32) -> ref{xOrigin}/i32\n    k is owner or ref\n    return z\nfunc f<s/T>(x: s/T, w: ref{origin q}/T, z: ref{static}/i32) -> ref{q}/i32\n    s is owner or ref\n    return one(x@move, z)\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@one(x@move, z)")] // oc-one-i (I)
+    [InlineData("func f<s/T>(x: s/T, w: Option<ref{origin p}/(s/T)>, y: Option<ref{origin a}/i32>) -> Option<ref/ref{a}/i32>\n    s is owner or ref\n    let v: Option<ref{p}/ref{a}/i32> = .None\n    return .None\npublic func main() => ()\n", "")] // oc-named-v (V)
+    [InlineData("func f<s/T>(x: s/T, w: Option<ref{origin p}/T>, y: Option<ref{origin a}/i32>) -> Option<ref/ref{a}/i32>\n    s is owner or ref\n    let v: Option<ref{p}/ref{a}/i32> = .None\n    return .None\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@ref{p}/ref{a}/i32")] // oc-named-i (I)
     [InlineData("func putAny<U>(t: uniq/U, v: U) => ()\nfunc f<s/T>(x0: s/T, p: uniq{origin c}/i32, z: ref{origin b}/ref{c}/i32, t: uniq{origin w}/ref{b}/i32)\n    s is owner or ref\n    p@follow = 5\n    putAny(t, p@follow@ref)\npublic func main() => ()\n", "")] // ret5-v (V)
     [InlineData("func putAny<U>(t: uniq/U, v: U) => ()\nfunc f<s/T>(x0: s/T, p: uniq{origin c}/i32, z: ref{origin b}/ref{c}/i32, t: uniq{origin w}/ref{b}/i32)\n    s is owner or ref\n    putAny(t, p@follow@ref)\n    p@follow = 5\npublic func main() => ()\n", "ComparisonLoanConflict_Kd@p@follow = 5")] // ret5-i (I)
-    [InlineData("func putAny<U>(t: uniq/U, v: U) => ()\nfunc f<s/T>(x0: s/T, w0: ref{origin b}/(s/T), q: (uniq{origin c}/i32, uniq{origin w}/ref{b}/i32)) -> Option<ref/ref{c}/i32>\n    s is owner or ref\n    q.0@follow = 5\n    putAny(q.1, q.0@follow@ref)\n    return .None\npublic func main() => ()\n", "")] // ret5-oc-v (V)
-    [InlineData("func putAny<U>(t: uniq/U, v: U) => ()\nfunc f<s/T>(x0: s/T, w0: ref{origin b}/(s/T), q: (uniq{origin c}/i32, uniq{origin w}/ref{b}/i32)) -> Option<ref/ref{c}/i32>\n    s is owner or ref\n    putAny(q.1, q.0@follow@ref)\n    q.0@follow = 5\n    return .None\npublic func main() => ()\n", "ComparisonLoanConflict_Kd@q.0@follow = 5")] // ret5-oc-i (I)
+    [InlineData("func putAny<U>(t: uniq/U, v: U) => ()\nfunc f<s/T>(x0: s/T, w0: Option<ref{origin b}/(s/T)>, q: (uniq{origin c}/i32, uniq{origin w}/ref{b}/i32)) -> Option<ref/ref{c}/i32>\n    s is owner or ref\n    q.0@follow = 5\n    putAny(q.1, q.0@follow@ref)\n    return .None\npublic func main() => ()\n", "")] // ret5-oc-v (V)
+    [InlineData("func putAny<U>(t: uniq/U, v: U) => ()\nfunc f<s/T>(x0: s/T, w0: Option<ref{origin b}/(s/T)>, q: (uniq{origin c}/i32, uniq{origin w}/ref{b}/i32)) -> Option<ref/ref{c}/i32>\n    s is owner or ref\n    putAny(q.1, q.0@follow@ref)\n    q.0@follow = 5\n    return .None\npublic func main() => ()\n", "ComparisonLoanConflict_Kd@q.0@follow = 5")] // ret5-oc-i (I)
     // An identity over a mixing pair slot (Identity edges), whose atom is related in each case by that case's edges: read by identity itself,
     // which excludes them in every part (ov-split-i: where s is owner only V's own edges relate a and b), by the declaration judge, the formation
     // proof in a body, a call's solve, a Closure's body, an associated formation and an exclusive raw borrow.
@@ -651,16 +651,17 @@ public partial class ResultPremiseTest
     // SPEC 8.15.2, 23.1.1 (M's o757 ruling 48, B's on req7): a relation only its Semantics cases prove, over more pair binders than
     // PairBinder.CaseBound admits, is undecided. In a signature without parts it is the located limit, also where it fails in some case; in a
     // definition it rests on the CaseLimit record, the only one (a declaration's relation and a body's formation). Within the bound it is
-    // decided: accepted, or an Origin relation record where the last pair's borrow case (`proven` false) has no premise. The limit sits where
+    // decided: accepted, or an Origin relation record where no case proves it (`proven` false: over q). The result
+    // omits the meet of every pair's own Origin and p, which are one wherever they are stored: `T is ref{p}/i32` gives p outlives o, `w` the reverse. The limit sits where
     // that record does: a formation's (`H<U>{p}`) at the written Type's root, `Option<H<U>{p}>`, where the declaration judge forms
     // its rows (DeclarationTypeRoot).
     [Theory]
     [InlineData("requirement", 6, true, "")]
-    [InlineData("requirement", 6, false, "UnprovenOriginRelation_Kd@ref{p}/U")]
+    [InlineData("requirement", 6, false, "UnprovenOriginRelation_Kd@ref{q}/U")]
     [InlineData("requirement", 7, true, "Unsupported_Kd@ref{p}/U")]
-    [InlineData("requirement", 7, false, "Unsupported_Kd@ref{p}/U")]
+    [InlineData("requirement", 7, false, "Unsupported_Kd@ref{q}/U")]
     [InlineData("formation", 6, true, "")]
-    [InlineData("formation", 6, false, "UnprovenOriginRelation_Kd@Option<H<U>{p}>")]
+    [InlineData("formation", 6, false, "UnprovenOriginRelation_Kd@Option<H<U>{q}>")]
     [InlineData("formation", 7, true, "Unsupported_Kd@Option<H<U>{p}>")]
     [InlineData("associated", 6, true, "")]
     [InlineData("associated", 7, true, "Unsupported_Kd@U.(Lend).Item{p}")]
@@ -671,10 +672,11 @@ public partial class ResultPremiseTest
     {
         var every = Enumerable.Range(1, pairs).ToArray();
         var generics = string.Join(", ", every.Select(static i => $"s{i}/T{i}"));
-        var inputs = string.Join(", ", every.Select(i => $"x{i}: s{i}/T{i}" + (proven || i < pairs ? $", w{i}: ref{{{(i == 1 ? "origin p" : "p")}}}/(s{i}/T{i})" : string.Empty)));
-        var held = form switch { "formation" => "H<U>{p}", "associated" => "U.(Lend).Item{p}", _ => "ref{p}/U" };
+        var inputs = string.Join(", ", every.Select(static i => $"x{i}: s{i}/T{i}, w{i}: ref{{{(i == 1 ? "origin p" : "p")}}}/(s{i}/T{i})")) + (proven ? string.Empty : ", y: Option<ref{origin q}/i32>");
+        var asked = proven ? "p" : "q";
+        var held = form switch { "formation" => $"H<U>{{{asked}}}", "associated" => $"U.(Lend).Item{{{asked}}}", _ => $"ref{{{asked}}}/U" };
         var signature = $"r<{generics}, U>({inputs}, h: (i32) -> Option<{held}>) -> Option<ref/U>";
-        var clauses = string.Concat(every.Select(static i => $"        s{i} is owner or ref\n")) + (form == "associated" ? "        U is Lend\n" : string.Empty);
+        var clauses = string.Concat(every.Select(static i => $"        s{i} is owner or ref\n        T{i} is ref{{p}}/i32\n")) + (form == "associated" ? "        U is Lend\n" : string.Empty);
         var program = "struct H<X> {origin k}\n    public let v: Option<ref{k}/X>\ncontract Lend\n    associate Item{origin step} for ref{step}/Self\n" +
             (form == "function" ? "struct S\n" : "contract K\n") + $"    func {signature}\n{clauses}" +
             (form == "function" ? "        let n: Option<H<U>{p}> = .None\n        return .None\n" : string.Empty) + "public func main() => ()\n";

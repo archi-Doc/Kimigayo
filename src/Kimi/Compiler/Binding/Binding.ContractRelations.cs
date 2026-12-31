@@ -364,8 +364,8 @@ public sealed partial class Binding
         var pairs = implementation.Pairs;
         foreach (var row in new RelationImages(this, SubstitutionOf(implementation.Definition!, implementation.Declaring, pairs.Types, pairs.Lengths, implementation.Origins, implementation.Inputs!), clauses, use, comparison))
         {
-            var condition = RequiredCondition(row.Cases.Fixed);
-            if (!this.HoldsInItsCases(row, use, comparison) && (!Holds(row.Longer, row.Shorter, comparison) || (row.Equality && !Holds(row.Shorter, row.Longer, comparison))))
+            var (condition, needed) = (RequiredCondition(row.Cases.Fixed), comparison.Needing(row.Syntax));
+            if (!this.HoldsInItsCases(row, use, comparison) && (!Holds(row.Longer, row.Shorter, needed) || (row.Equality && !Holds(row.Shorter, row.Longer, needed))))
             {
                 var kind = this.ComparedRegionLimit(row.Longer, row.Shorter, row.Equality, use, comparison, condition) ? ComparisonFailureKind.Limit : ComparisonFailureKind.Clause;
                 if (Decides(new(kind, row.Longer, row.Shorter, row.Equality, comparison) { Clause = row.Syntax }, comparison, ref limit) is { } failure)
@@ -377,7 +377,7 @@ public sealed partial class Binding
             this.PublishSupply(row.Longer, row.Shorter, row.Equality, use, comparison, condition);
 
             bool Holds(BoundOrigin longer, BoundOrigin shorter, in CallableInstance comparison)
-                => this.LeavesBodyRows(longer, shorter, use, comparison, condition, row.Syntax) || this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, comparison, new(condition)) ||
+                => this.LeavesBodyRows(longer, shorter, use, comparison, condition) || this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, comparison, new(condition)) ||
                     this.HoldsResting(longer, shorter, condition, new ProofLeaf(this, use, this.formingBody, comparison));
         }
 
@@ -437,7 +437,7 @@ public sealed partial class Binding
             for (var direction = 0; direction < (premise.Equality ? 2 : 1); direction++)
             {
                 var (longer, shorter) = direction == 0 ? (premise.Value, premise.Substituted) : (premise.Substituted, premise.Value);
-                if (!this.ComparedFit(longer, shorter, use, comparison, premise.Cases.Fixed, premise.Clause))
+                if (!this.ComparedFit(longer, shorter, use, comparison.Needing(premise.Clause), premise.Cases.Fixed))
                 {
                     if (comparison.Scope is { } scope && longer.OwnedType is { Kind: BoundTypeKind.AssociatedProjection } value &&
                         this.HeldSide(this.ContractType(value, scope), this.UndecidedProjection(value, scope, use), scope))
@@ -476,11 +476,11 @@ public sealed partial class Binding
     // Temporary: it goes when FitOrigin reads these so at every comparison with 0 moves. Measured on 12-17: FitOrigin alone as the members'
     // leaf moves OriginRelationDiagnosticTest's def, eq and con (a deferred pair layer's per-call Origin in a result's meet) from
     // UnprovenOriginContract_Kd to a fit that bounds an open initializer.
-    private bool ComparedFit(BoundOrigin longer, BoundOrigin shorter, Koto use, in CallableInstance comparison, BorrowPattern condition, Koto? clause)
+    private bool ComparedFit(BoundOrigin longer, BoundOrigin shorter, Koto use, in CallableInstance comparison, BorrowPattern condition)
     {
         var (from, to) = (this.ComparedEnd(longer, use, comparison, condition), this.ComparedEnd(shorter, use, comparison, condition));
         (longer, shorter) = (this.OriginAtUse(from, use, comparison, new(condition)), this.OriginAtUse(to, use, comparison, new(condition)));
-        if (ReferenceEquals(from, to) || longer.Kind == OriginKind.Static || ((!ReferenceEquals(from, longer) || !ReferenceEquals(to, shorter)) && this.LeavesBodyRows(from, to, use, comparison, condition, clause)))
+        if (ReferenceEquals(from, to) || longer.Kind == OriginKind.Static || ((!ReferenceEquals(from, longer) || !ReferenceEquals(to, shorter)) && this.LeavesBodyRows(from, to, use, comparison, condition)))
         {
             return true;
         }
@@ -498,8 +498,8 @@ public sealed partial class Binding
 
         if (shorter.Kind != OriginKind.Intersection && longer.Kind != OriginKind.Intersection)
         {
-            return comparison.IsRequiredSlot(longer) || comparison.IsRequiredSlot(shorter)
-                ? this.LeavesBodyRows(longer, shorter, use, comparison, condition, clause) || this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, comparison, new(condition)) ||
+            return this.IsRequiredSlot(longer, comparison) || this.IsRequiredSlot(shorter, comparison)
+                ? this.LeavesBodyRows(longer, shorter, use, comparison, condition) || this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, comparison, new(condition)) ||
                     this.HoldsResting(longer, shorter, condition, new ProofLeaf(this, use, this.formingBody, comparison))
                 : this.FitOrigin(longer, shorter, use, comparison, condition);
         }
@@ -508,7 +508,7 @@ public sealed partial class Binding
         {
             for (var i = 0; i < longer.Operands.Count; i++)
             {
-                if (!this.ComparedFit(longer.Operands[i], shorter, use, comparison, condition, clause))
+                if (!this.ComparedFit(longer.Operands[i], shorter, use, comparison, condition))
                 {
                     return false;
                 }
@@ -517,7 +517,7 @@ public sealed partial class Binding
             return true;
         }
 
-        if (this.LeavesBodyRows(longer, shorter, use, comparison, condition, clause))
+        if (this.LeavesBodyRows(longer, shorter, use, comparison, condition))
         {
             return true;
         }
@@ -525,7 +525,7 @@ public sealed partial class Binding
         var operand = comparison with { MeetOperand = true };
         for (var i = 0; i < shorter.Operands.Count; i++)
         {
-            if (this.ComparedFit(longer, shorter.Operands[i], use, operand, condition, clause))
+            if (this.ComparedFit(longer, shorter.Operands[i], use, operand, condition))
             {
                 return true;
             }
@@ -606,7 +606,7 @@ public sealed partial class Binding
         // conformance does not publish as its Type's own: as read when its column stood (PartRows), never by which conformances are verified by now.
         foreach (var (requirement, row) in CollectionsMarshal.AsSpan(comparison.Requirement.Conformance?.PlacedConditions))
         {
-            if (ReferenceEquals(requirement, comparison.ExpectedBinder) && !this.HoldsInItsCases(row, use, comparison) && !this.ComparedFit(row.Longer, row.Shorter, use, comparison, RequiredCondition(row.Cases.Fixed), row.Syntax))
+            if (ReferenceEquals(requirement, comparison.ExpectedBinder) && !this.HoldsInItsCases(row, use, comparison) && !this.ComparedFit(row.Longer, row.Shorter, use, comparison.Needing(row.Syntax), RequiredCondition(row.Cases.Fixed)))
             {
                 if (row.Counted && comparison.Requirement.Conformance!.InheritedFrom is not null)
                 {
@@ -755,7 +755,7 @@ public sealed partial class Binding
     {
         // The comparison rests on a failure reported elsewhere (a held pair, a part that formed no Type, a result one side lacks, a
         // result naming an identity no Type fills): Unknown, with no failure of its own.
-        internal static readonly OwedContract Rests = new OwedContract(ConstraintProof.Unknown, default);
+        internal static readonly OwedContract Rests = Rest(ConstraintProof.Unknown);
 
         // Refuted before any comparison: an arity, a kind, a Shared receiver, an identification, a part without its counterpart.
         internal static readonly OwedContract Refused = new OwedContract(ConstraintProof.Refuted, ComparisonFailure.Shape);
@@ -771,11 +771,14 @@ public sealed partial class Binding
             (this.proof, this.Failure, this.owed) = (proof, failure, true);
         }
 
-        // Proven, Unknown or Refuted.
+        // Proven, Unknown or Refuted; Error where it rests on a part whose written Type failed (UnreadPart).
         internal ConstraintProof Proof => this.owed ? this.proof : throw new InvalidOperationException("A contract comparison's verdict is read only once given (InternalInvariant).");
 
         // The failure a Refuted verdict publishes for its record (the solve's first unsatisfied bound, the walk's failure, Shape); none otherwise.
         internal ComparisonFailure Failure { get; }
+
+        // As Rests, with what the comparison answers for the part it rests on.
+        internal static OwedContract Rest(ConstraintProof proof) => new OwedContract(proof, default);
     }
 
     // RR-1 c2 design 1.2: the implementation of one comparison, the walk's Function arm's operand (RelationWalk.FunctionFits): its signature,

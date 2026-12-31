@@ -492,9 +492,10 @@ public sealed partial class Binding
     private bool GivesNoPolarity(OriginInference inference, BoundOrigin parameter, BoundOrigin value)
         => inference.SolvesSlotVariable(value) && !inference.SolvesSlotVariable(parameter) && this.EvidenceOf(value) is not null;
 
-    // SPEC 15.3.6: whether `end` is an Origin that the annotation of the local that `use` initializes omits, which the initializer gives a value.
+    // SPEC 15.3.6: whether `end` is an Origin that the annotation of the local that `use` initializes omits, which the initializer gives a value; a Name in an input
+    // of a Function Type there is none, which the initializer's value has to take as it stands (OpensAsLocalInput).
     private bool OmittedByDestination(BoundOrigin end, Koto use)
-        => end is { Kind: OriginKind.Inference, Open: false } && this.OpenInitializer(end, use) is not null && !this.InitializerForms(end);
+        => end is { Kind: OriginKind.Inference, Open: false } && this.OpenInitializer(end, use) is not null && !this.InitializerForms(end) && !this.OpensAsLocalInput(end, use);
 
     // A clean solve state for `binder`'s solve at `use` (OriginInference.Use, Binder), from the pool or new.
     private OriginInference RentInference(Koto use, Koto binder)
@@ -656,6 +657,18 @@ public sealed partial class Binding
             // polarity its bound would give.
             inference.Discover(parameter, given);
             return;
+        }
+
+        // SPEC 7.7.1, 10.8: an Origin that a written header's input omits is the one that stands there, where the call solves that one, and so is the header's own,
+        // which its result may name. So the bound that its position gives holds the other way too, which is no second position (PlaceSlotVariables).
+        if (sign != 0 && inference.SolvesSlotVariable(value) && this.HeaderPlace(value) is { Header: var header, Key: var key })
+        {
+            var (source, below, own) = (inference.Source, (sign > 0) != result, this.EvidenceVariable(inference.Use, header, key));
+            inference.SlotVariableCount = Math.Max(inference.SlotVariableCount, this.EvidenceVariableCount(inference.Use));
+            inference.Source = (0, header, false);
+            inference.Add(below ? parameter : value, below ? value : parameter, cases: cases);
+            inference.Source = source;
+            this.AddOriginBound(inference, own, value, 0, cases, false, null);
         }
 
         if (sign > 0 && !result)
@@ -867,18 +880,19 @@ public sealed partial class Binding
     // SPEC 15.3.6 (DECISIONS BU-221): of `lowers` in their order, the lower bound proven to outlive every other: each one proven to outlive
     // the one held so far replaces it; once a pair is incomparable (`conflict`: the one held and the first lower bound that neither outlives
     // nor is outlived by it, as indices; (-1, -1) with none), the first one proven to outlive every lower bound, whatever the order, none
-    // when none is. Proofs at `use` in `comparison`, whose cases are folded into one (SPEC 15.6.5; a call's: StrongestOf).
+    // when none is. Proofs at `use` in `comparison`, whose cases are folded into one (SPEC 15.6.5; a call's: StrongestOf); an end that rests is
+    // comparable with every other (SPEC 23.1.2, rule W; HoldsResting).
     private BoundOrigin? StrongestLowerBound(ReadOnlySpan<BoundOrigin> lowers, Koto use, in CallableInstance comparison, out (int Lower, int Floor) conflict)
     {
         conflict = (-1, -1);
         var held = -1;
         for (var i = 0; i < lowers.Length; i++)
         {
-            if (held < 0 || this.ProvesOriginOutlives(lowers[i], lowers[held], use, this.formingBody, comparison, RegionCases.Every))
+            if (held < 0 || Outlives(lowers[i], lowers[held], comparison))
             {
                 held = i;
             }
-            else if (conflict.Floor < 0 && !this.ProvesOriginOutlives(lowers[held], lowers[i], use, this.formingBody, comparison, RegionCases.Every))
+            else if (conflict.Floor < 0 && !Outlives(lowers[held], lowers[i], comparison))
             {
                 conflict = (held, i);
             }
@@ -894,7 +908,7 @@ public sealed partial class Binding
             var every = true;
             for (var k = 0; every && k < lowers.Length; k++)
             {
-                every = this.ProvesOriginOutlives(lowers[i], lowers[k], use, this.formingBody, comparison, RegionCases.Every);
+                every = Outlives(lowers[i], lowers[k], comparison);
             }
 
             if (every)
@@ -904,6 +918,10 @@ public sealed partial class Binding
         }
 
         return null;
+
+        bool Outlives(BoundOrigin longer, BoundOrigin shorter, in CallableInstance comparison)
+            => this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, comparison, RegionCases.Every) ||
+                this.HoldsResting(longer, shorter, RegionCases.Every.Fixed, new ProofLeaf(this, use, this.formingBody, comparison));
     }
 
     // SPEC 15.3.4, 10.7, 10.8 (DECISIONS BU-221): the Function Type pairs that a walk over a callee's Type and an actual one is inside, as the
@@ -968,7 +986,7 @@ public sealed partial class Binding
 
         // Each bound with its source (SPEC 15.6.1): the comparison's member whose position collected it (a parameter n + 1, the result
         // ComparisonFailure.ResultStep), else its Clause, the declared clause or, for a premise that the binder's result publishes, the
-        // binder itself (IsResultPremise), or, for a bound that the expected result gives, the call; neither, an argument's bound of a call. Its Cases are those of the pair
+        // binder itself (IsResultPremise), or, for a bound that the expected result gives, the call, for a place that a header omits, the header (InferHeaderInput); neither, an argument's bound of a call. Its Cases are those of the pair
         // binders that it holds in (SPEC 15.6.5, 8.15.2: PairSlotCondition), a comparison's the Condition alone (Add). A bound's cases are
         // the union of its entries' (Add), so it exists in every case exactly when one entry does. It bounds both of its ends: the shorter from
         // above, the longer from below.

@@ -22,7 +22,7 @@ namespace Kimi.Compiler;
 // - Work (PLAN Q-1724; SPEC 8.3.3 Limits, IMPL A.4): no state is evaluated inside the evaluation of another, so no program is too deep for
 //   the host stack. The request keeps the states with no answer on one list (inferenceStates), and AnswerStates evaluates its top. An
 //   evaluation that reads such a state puts it on the list (AwaitState), reads it as pending and is given up (GivenUp): what it computes
-//   from there on is kept nowhere. A run gives up only the source it is at and goes on with the next one (NextSource), so one evaluation
+//   from there on is kept nowhere beyond it. A run gives up only the source it is at and goes on with the next one (NextSource), so one evaluation
 //   names what each of its sources waits for. The states named are answered first, in the order read, then the evaluation is made again:
 //   once more at most for each state that it reads. On the list a state waits (HeldState.Waiting) until its own evaluation begins, and is
 //   open from then on (HeldState.Open), below the states that it named. So each open state waits for the one at the top: a waiting state
@@ -146,7 +146,7 @@ public sealed partial class Binding
     // first): `GA.R0` before `GB.R0` (C4 ruling 17 C1), whichever is declared first; the module's name breaks a tie.
     private static string FullName(Koto declaration)
     {
-        var name = ((DeclarationContainerKoto)declaration).Name;
+        var name = HirTables.Symbol(declaration)!.Name;
         for (var outer = declaration.Parent; outer is not null; outer = outer.Parent)
         {
             if (outer is DeclarationContainerKoto { Parent: not null, Name.Length: > 0 } enclosing)
@@ -1069,7 +1069,7 @@ public sealed partial class Binding
                 if (match.State is not (RequirementMatchState.Unique or RequirementMatchState.Unknown) && run.Records && identity.Symbol.Type is { } waitingResult)
                 {
                     run.Pairs.Clear();
-                    Koto? input = null;
+                    var input = match.State == RequirementMatchState.Ambiguous ? match.Member?.Declaration : null;
                     var undecided = match.State is RequirementMatchState.Pending or RequirementMatchState.Failed;
                     if (undecided)
                     {
