@@ -1995,5 +1995,4 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G3901** by Q-1865 (W-764, DECISIONS BU-316): a misplaced Constraint is a Constraint (G3911 was one with it).
   - **G2211** by Q-1865 (W-764, DECISIONS BU-316): a clause rests on any failed part of its requirement (G3258 and G3790 were one with it). The program of G4035, once folded into it, keeps its answer.
   - **G3715** by Q-1865 (W-764, DECISIONS BU-316): a Function Type no longer stops at its first failed part.
-  - **G3285** (a wrong record on a refused program) by Q-1890 (DECISIONS BU-238, its amendment): `UnreadIdentity`, `SuppliesIdentity` and their counter are gone; a member that is missing over a projection has the name's own record. `artifacts/units/f-repairs/q1762/now/p/unread-id-i`: `UnresolvedBinding_Kd` 13:14, `Unsupported_Kd` before.
   - **G4209** (harm: a use after free in safe code) by Q-1892 (W-765, DECISIONS BU-312): `ReplaceOpenOrigin` asks `IsPerCall`, so a callback's own Origin is told by its binder, never by its place. Guard: `CallbackOriginTest`.

@@ -4373,7 +4373,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     state and, after the last of them, at most P a limit presence, for P Pending declarations, so a publication ends within 2P + 1
     rounds; a chain settles in at most five rounds in either declaration order, three without a limit. Forward rounds took N rounds on
     a top-down chain, O(N²) checks. Alternation changes no record or verdict against forward rounds. Any remaining quadratic case
-    (dependencies running against both directions) keeps its cost: no scheduler comes (amended by Q-1890, below). `SourceCheckWork` publishes a pass's
+    (dependencies running against both directions) is C3's, removed by its scheduler (PLAN G170). `SourceCheckWork` publishes a pass's
     checks to the scaling test.
   - Amended by R7-M100 (R7-C2e2 e2-6, PLAN G838): the Order bullet's alternation (and the heading's "each in the reverse of the
     previous round's order") is replaced: the first round runs in declaration order, each later one in the post-order of the Pending
@@ -4408,10 +4408,6 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
   - Rejected: forward rounds (quadratic chains); a Provisional capability node (above); the state in `EvidenceView` (the owner);
     keeping the per-read check with a re-entry set (the order-dependent records above); rounds until the limit itself (the cause
     object) stops changing, which need not end.
-  - Amended by Q-1890 (2026-12-31; R7-M849, R7-M852): R7-C3 ended with one finite list of premises for each scope and without a
-    scheduler, so what this entry leaves to C3 stays as it is: the rounds with their bound of 2P + 1, the order's record (R7-M100), and
-    a conformance that is not settled yet, verified again at each read (`VerifyConformance`). It is a cost, never a result; no stored program
-    is named for it. PLAN G170 is closed.
 - **BU-61 A projection use is published under its Type and the scope that judges it, `Binding.ProjectionUseOf`; a check that fails only
   because its Type is a projection rests on the use judged on its own scope chain, at publication (`AddPendingPrerequisite`)**
   (2026-10-30; PLAN G293's BU part, bu78 fix rounds 1 to 3; the owner's (round 3: 「すべて推奨どおり」) decisions) SPEC 23.1.2. Binding keeps a
@@ -11390,12 +11386,6 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     applied or proved; a failed declaration in that supply gives no identity, and the use rests on it (`CompleteDependent`). Removal:
     R7-C3's order-free step (PLAN G1196). Rejected: P1, every missing member over an unidentified projection (it turns the decidably
     invalid dq7i's Language record into `Unsupported_Kd`).
-    Superseded by Q-1890 (2026-12-31): since R7-M849 every identity that a bound supplies stands in the scope's one list before a use
-    is judged, so a member that is missing over a projection is missing, whatever the written qualifier: `UnresolvedBinding_Kd` at its
-    name. `UnreadIdentity`, `SuppliesIdentity` and `UnreadIdentityWork` are gone, and with them the rest on a failed Contract of the
-    supply: it held for this one spelling alone (`T is D` itself, a value's member, `X.A.f()` and `.None` had both records), and it hid
-    a missing member beside an unrelated error of the Contract. Moves (Q13): refused programs only; one expectation of a dependent
-    record's absence (`UseLookupTest`, `is Missing`).
   - A projection qualifier (c4; PLAN G724 (a)-(c)) is a Type whose members are its normal form's and its Constraints' requirements:
     `Member`'s projection arm forms it (`BindAssociatedProjection`) and selects over it (`QualifierSelection`), so a Type function, a
     Case or a requirement member through it is selected and a private one is `InaccessibleBinding_Kd`; a member missing through a
@@ -19109,10 +19099,10 @@ Closure row of `MirCases.Branch`).
     check hides that answer's reads, and a read can appear only after another source settles, since `AvailableContractPremise` returns
     at the first Contract or ancestor not Proven (a later ancestor's read appears once the earlier ones are Proven). The quadratic case
     BU-59 left to C3 therefore narrows to a chain of reads that each appear only after another source settles and a limit presence
-    carried around a cycle of Pending reads; each can still take a round per link, and that stays (BU-59 as amended by Q-1890). The ordering
+    carried around a cycle of Pending reads; each can still take a round per link, and C3's scheduler removes both. The ordering
     costs O(P + reads) per round; its lists and table are cleared and reused, so a warm Bind allocates nothing.
-  - **No removal.** The order's record (`sourceOrder`, `sourceReads`, `sourceReadStarts`, `sourceWalk`, `sourceReader`) stays with the
-    rounds: no scheduler replaces them (BU-59 as amended by Q-1890).
+  - **Removal.** The order's record (`sourceOrder`, `sourceReads`, `sourceReadStarts`, `sourceWalk`, `sourceReader`) goes with the
+    rounds when C3's scheduler replaces them (BU-59, PLAN G170).
   - **Records.** BU-59's order-freedom argument does not use the order: every Pending declaration is checked in every round, an
     answer computed from a Pending read dies with its round, and the last round changes nothing, so the result is the least
     fixpoint in any order, as BU-59 argues, its one unconstructed exception (contradictory evidence hidden by a Pending premise)
@@ -43545,8 +43535,8 @@ current plan's prefix (R7-M* during R7).
     (`recursiveClauses`, by source); `FailedClauseRead` asks it first, so what misses it rests on that record, also where another premise
     error keeps the Contract's context (`KeepsPremiseErrorContext`). Rejected: `FailPremise` for the clause (the Contract then keeps its
     context for each use, and `grow-self` does not end); no context for a cycle (a Contract's own clauses gain dependent records). Three
-    readers take one step of a clause without asking its state and walk no further (a link's walk `SupplyOf`, `SuppliesIdentity`, gone with Q-1890,
-    and `AddClauseParts`): refused programs only.
+    readers take one step of a clause without asking its state and walk no further (a link's walk `SupplyOf`, `SuppliesIdentity`,
+    `AddClauseParts`): refused programs only (PLAN G3285).
   - **What follows.** A recursive Contract is refused like one with a failed parent, so none of its facts is supplied, a premise's supply
     names finitely many Contracts, and a projection's Contracts end. Removed: the pass graph of expanding recursion
     (`Binding.Contracts.Expansion.cs`, `AnalysisBound.PassPairs`, `PassPairLimit`), the recursive-base view (`TyCtxt.RecursiveContracts`,
@@ -44226,7 +44216,7 @@ current plan's prefix (R7-M* during R7).
   - **Rule.** (1) `SupplyOf`, the supply that every walk over a link reads, leaves out a clause that forms a cycle (`recursiveClauses`, complete before any supply is read). The kept supply names the cycle's record, and each reader's walk rests on it as its limit. (2) `CyclicBinding_Kd` at a Contract is its premise error (8.3.3; a cycle of parents, 8.4.3, alike), so `KeepsPremiseErrorContext` holds from that record on: what the Contract states beside the refused Constraint holds in it and for its uses, as at every other premise error. (3) The two checks of a projection's inputs (`CheckProjectionInputs`, `ValidateConformances`) are one judgment each (`BeginProof`, `EndProof`), so an Unknown that misses the refused Constraint rests on the Contract's record.
   - **Why R7-M583's reasons no longer hold.** It let `SupplyOf` read a clause without its state because it "takes one step": a question about a projection asks its component, whose Type is one link longer, so the steps have no end (G3606). It kept the context away because "`grow-self` does not end": that was the same reader. In fact the context came back in the middle of the pass whenever another premise of the Contract failed for want of the refused Constraint, so a Type formed before and after had two forms.
   - **Rejected.** `SupplyOf` alone (it ends; a `when` keeps an internal error, a `match` a dependent record). No context for a recursive Contract, whatever else fails (its own clauses gain dependent records). `FailedClauseRead` in `SupplyOf` (a premise can fail later in the pass, and the kept supply is a function of the shape, the root and the scope alone). A depth or a step bound.
-  - **Settled by Q-1890.** `SuppliesIdentity` is gone; `AddClauseParts` does not ask a clause's state: the Contract has the clause's record, so only refused programs meet it (seven tried, `artifacts/units/f-repairs/g3285/unread/p/acp-*`: the VALID twin is accepted, the six INVALID ones have the record at the Contract's clause or at the conformer, all as on dev).
+  - **Open.** `SuppliesIdentity` and `AddClauseParts` still do not ask a clause's state (PLAN G3285).
   - **What follows.** A Contract over its own argument (`A is K<Self, Option<B>>`) no longer meets `LinkRowLimit`: R7-M654's rule stands, and what reaches it is a finite supply that doubles at each Contract of a chain. By (3) a premise that is written proves a projection's input also where a second path to it rests on a failed premise: dev answered by the path that it settled first.
   - **Moves (Q13), refused programs only.** Losses: internal errors, `AnalysisLimit_Kd` at a use of a recursive Contract, and dependent `UnprovenConstraint_Kd`, `InvalidConstraint_Kd`. Added, each independent and given by dev for the same program with a valid Contract: `InvalidAssociatedType_Kd` at a conformer that contradicts the Contract's identity, the Contract's own `InvalidConstraint_Kd`. Added and dependent: `UnresolvedBinding_Kd` at a member of the next one's item, and `TypeMismatch_Kd` at an operator, a range or a View over it, which the refused Constraint alone would give (`artifacts/units/g3606/rv/own/{u4-field,g2-unread}`; PLAN G4080).
   - **Tests.** `RecursiveContractTest.AUseOfARecursiveContractEndsAndRestsOnItsRecord`, `ARecursiveContractKeepsItsOtherErrors`; `TypeDagScalingTest.OnlyASupplyPastTheRowLimitIsCut`.
