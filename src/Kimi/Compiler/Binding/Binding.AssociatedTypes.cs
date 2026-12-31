@@ -303,7 +303,7 @@ public sealed partial class Binding
         this.nameHolders.Add(holder);
         for (var i = 0; i < this.projectionUses.Count; i++)
         {
-            if (this.ProjectionUse(i) is var found && (ReferenceEquals(found.Type, type) || identities?.OneClass(found.Type, type) == true) && ShortName(found.Use) == name && NameHolder(found.Use) is { } other)
+            if (this.ProjectionUse(i) is var found && ShortName(found.Use) == name && NameHolder(found.Use) is { } other && OneType(found.Type, type))
             {
                 this.nameHolders.Add(other);
             }
@@ -331,6 +331,8 @@ public sealed partial class Binding
         this.askedPremises.Clear();
         this.standingPremises.Clear();
 
+        bool OneType(BoundType left, BoundType right) => ReferenceEquals(left, right) || identities?.OneClass(left, right) == true;
+
         bool Stands(BoundConstraint premise)
             => this.standingPremises.Contains(premise) || (this.askedPremises.Add(premise) && (Given(premise) || GivenOtherwise(premise)) && this.standingPremises.Add(premise));
 
@@ -351,13 +353,13 @@ public sealed partial class Binding
         bool Given(BoundConstraint premise)
         {
             // A Contract states `Self is C` of each parent (SPEC 8.4.3).
-            if (HirTables.Symbol(scope.Owner) is { Contract: not null } owner && ReferenceEquals(premise.Subject, this.ContractSelfType(owner)))
+            if (HirTables.Symbol(scope.Owner) is { Contract: not null } owner && OneType(premise.Subject!, this.ContractSelfType(owner)))
             {
-                var stated = ReferenceEquals(premise.Contract, owner);
-                foreach (var parent in ((ContractKoto)scope.Owner).Bases)
+                var (stated, parents) = (ReferenceEquals(premise.Contract, owner), ((ContractKoto)scope.Owner).Bases);
+                for (var i = 0; !stated && i < parents.Count; i++)
                 {
-                    stated = stated || (this.ContractReferenceOf(parent) is { } reference && IsRefinement(reference, premise.Contract!) &&
-                        this.Proposition(premise.Subject!, reference) is var written && !Held(written) && EvidenceStands(written));
+                    stated = this.ContractReferenceOf(parents[i]) is { } reference && IsRefinement(reference, premise.Contract!) &&
+                        this.Proposition(premise.Subject!, reference) is var written && !Held(written) && EvidenceStands(written);
                 }
 
                 return stated;
@@ -433,7 +435,7 @@ public sealed partial class Binding
                 }
 
                 var stands = part is not { Kind: BoundTypeKind.AssociatedProjection, Components: [var subject, var contract] } || !OfInput(subject) ||
-                    (ReferenceEquals(subject, premise.Subject) && IsRefinement(premise.Contract!, this.BoundContractReference(contract))) || Stands(this.Proposition(subject, this.BoundContractReference(contract)));
+                    (this.BoundContractReference(contract) is var needed && ((OneType(subject, premise.Subject!) && IsRefinement(premise.Contract!, needed)) || Stands(this.Proposition(subject, needed))));
                 for (var i = 0; stands && i < part.Components.Count; i++)
                 {
                     stands = PartStands(part.Components[i]);

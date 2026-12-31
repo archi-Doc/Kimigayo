@@ -367,6 +367,7 @@ public sealed partial class Binding
 
         var valid = HirTables.State(contract) != BindingState.Invalid;
         Koto? failed = null; // The first base, parent Contract or member that failed.
+        var own = shape.AssociatedStorage.Count; // Its own associated Types (DeclareAssociatedType): each inherited one goes before them.
         var start = this.stepParents.Count;
         this.stepParents.AddRange(contract.Bases);
         for (var waited = 0; this.stepParents.Count != start;)
@@ -559,7 +560,7 @@ public sealed partial class Binding
         {
             if (shape.SeenRequirements.Add(requirement))
             {
-                shape.AssociatedStorage.Add(requirement);
+                shape.AssociatedStorage.Insert(shape.AssociatedStorage.Count - own, requirement);
             }
         }
 
