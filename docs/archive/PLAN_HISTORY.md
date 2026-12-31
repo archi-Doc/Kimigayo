@@ -1956,3 +1956,4 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G1993** closed by the owner's O-1408 (DECISIONS Q146): the `match` that is not exhaustive is an argument of the call whose misfit waits, one expression.
   - **G3288** closed by the owner's O-1408 (DECISIONS Q146): both clauses are asked of one call; the second is told once the first is mended.
   - **G3271** closed by the owner's O-1408 (DECISIONS Q146) and out of UNSETTLED_CODE UC221: the misspelt argument and the second slip stand in one written Type.
+  - **G4167** with **G4134** by Q-1861 (W-757, DECISIONS R7-M864, widened): what a declared Type states begins with what it stores, so a value of a family that a struct, an enum or an object holds tells what it passes on. A converter's law is read where a struct holds it too: `q1814/x/p/conv3-i` is refused in its body, `q1814/rv3/p/conv2-i` at the conformance.
