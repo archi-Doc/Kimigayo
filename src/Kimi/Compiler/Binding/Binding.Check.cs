@@ -311,9 +311,11 @@ public sealed partial class Binding
         }
     }
 
-    // Whether `proof`, Unknown, of `type`, which names regions of a body, is no verdict before these have closed: the Type's obligation asks it again (ProduceFailures, JudgeInferredTypes).
+    // Whether `proof`, Unknown, of `type`, which names a region of a body or a meet, is no verdict before the regions have closed, when both are read as what they are (ClosedOrigins): the Type's
+    // obligation asks it again (ProduceFailures, JudgeInferredTypes).
     private bool AwaitsRegions(ConstraintProof proof, BoundType type)
-        => proof == ConstraintProof.Unknown && this.closedRegions < 0 && (this.NamesRegion(type) || type.OriginArguments.Contains(null!));
+        => proof == ConstraintProof.Unknown && this.closedRegions < 0 &&
+            (type.OriginArguments.Contains(null!) || Array.Exists(this.SummaryOf(type).Nodes, static origin => origin.Kind == OriginKind.Intersection || FollowedKind(origin)));
 
     // What a clause says in `scope` as it is formed, or else, once every region has closed, with each region of the body read as its candidate, in each Semantics case (SPEC 8.2.1, 15.2.3, 15.3.6).
     private ConstraintProof ProveClause(BoundConstraint clause, BindingScope scope)
