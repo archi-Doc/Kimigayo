@@ -102,8 +102,10 @@ public sealed partial class Binding
         }
     }
 
-    // The Type a Field or Case payload declaration writes, before any instance substitutes it; null for none.
-    private static BoundType? WrittenType(Koto? declaration) => (declaration is null ? null : HirTables.TypeOf(declaration)) ?? (declaration is PropertyKoto property ? HirTables.Symbol(property)?.Type : null);
+    // SPEC 8.2.3 (PLAN G2300): the Type that a stored part's declaration writes, with its Origins, before any instance substitutes it: a Field's is its header's, since its node has the form
+    // that the declaration's own premises give it (ClassForm), which holds at the declaration's Origins alone; null for none.
+    private static BoundType? WrittenType(Koto? declaration)
+        => declaration is PropertyKoto property ? HirTables.Symbol(property)?.Type : declaration is null ? null : HirTables.TypeOf(declaration);
 
     private static bool IsStoredVariable(Koto node)
         => node is VariableKoto && node is not PropertyKoto { DeclarationKind: PropertyDeclarationKind.Computed or PropertyDeclarationKind.Requirement };
