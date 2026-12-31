@@ -117,7 +117,7 @@ public static partial class Parser
                 : ParseGenericParameters(ref reader, allowLength: true);
         }
 
-        var originHeader = form == FunctionForm.Expression ? null : ParseSignatureHeader(ref reader); // A named callable's alone.
+        var originHeader = ParseSignatureHeader(ref reader);
         if (!reader.TryConsume(TokenKind.OpenParenthesis, out _, true) || ParseParameterList(ref reader, form) is not { } list)
         {
             return Omitted(ref reader, form);
@@ -248,7 +248,7 @@ public static partial class Parser
         }
 
         var token = reader.CurrentToken;
-        if (form == FunctionForm.Expression && token.Kind == TokenKind.OpenParenthesis)
+        if (form == FunctionForm.Expression && token.Kind is TokenKind.OpenParenthesis or TokenKind.OpenBrace)
         {
             name = string.Empty;
             return true;
