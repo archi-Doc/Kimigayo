@@ -128,7 +128,7 @@ public sealed partial class CheckServiceTest
         new Kimigayo(console).Render(new(output.Diagnostics, output.Sources), string.Empty);
         Assert.Equal(1, console.Text.Split(nameof(DiagnosticCode.InvalidTestDefinition_Kd), StringSplitOptions.None).Length - 1);
         var identity = SourceIdentity.FromPath(this.PathOf("Attribute", "main.kimi"));
-        var sent = Assert.Single(WorkspaceCheck.Place(output, [identity], identity)[identity]);
+        var sent = Assert.Single(DiagnosticPlacement.Place(output, [identity], identity)[identity]);
         Assert.Equal(error.Display!.Range, sent.Range);
         Assert.Equal(error.Code, sent.Code);
     }

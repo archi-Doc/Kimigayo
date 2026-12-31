@@ -78,7 +78,7 @@ public class InheritedAccessorEmissionTest
         var identity = SourceIdentity.FromPath(result.Sources[record.Source].Path);
         foreach (var related in new[] { false, true })
         {
-            var sent = Assert.Single(WorkspaceCheck.Place(result, [identity], identity, related)[identity]);
+            var sent = Assert.Single(DiagnosticPlacement.Place(result, [identity], identity, related)[identity]);
             Assert.Equal((record.Display!.Range, record.Code), (sent.Range, sent.Code));
         }
     }

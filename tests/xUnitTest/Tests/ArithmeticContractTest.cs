@@ -179,7 +179,7 @@ public class ArithmeticContractTest(ITestOutputHelper output)
         var identity = SourceIdentity.FromPath(path);
         foreach (var related in new[] { false, true })
         {
-            var sent = Assert.Single(WorkspaceCheck.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, related)[identity], x => x.Code == error.Code);
+            var sent = Assert.Single(DiagnosticPlacement.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, related)[identity], x => x.Code == error.Code);
             Assert.Equal(error.Code, sent.Code);
             Assert.Equal(error.Display!.Range, sent.Range);
             Assert.Contains("excluding string", sent.Message, StringComparison.Ordinal);

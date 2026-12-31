@@ -184,7 +184,7 @@ public class VirtualOverrideBindingTest(ITestOutputHelper output)
         var identity = SourceIdentity.FromPath(path);
         foreach (var related in new[] { false, true })
         {
-            var sent = Assert.Single(WorkspaceCheck.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, related)[identity], x => x.Code == record.Code);
+            var sent = Assert.Single(DiagnosticPlacement.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, related)[identity], x => x.Code == record.Code);
             Assert.Equal(record.Display!.Range, sent.Range);
             Assert.Contains(required, sent.Message, StringComparison.Ordinal);
             Assert.Contains(actual, sent.Message, StringComparison.Ordinal);
@@ -224,7 +224,7 @@ public class VirtualOverrideBindingTest(ITestOutputHelper output)
         var identity = SourceIdentity.FromPath(path);
         foreach (var related in new[] { false, true })
         {
-            var sent = Assert.Single(WorkspaceCheck.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, related)[identity]);
+            var sent = Assert.Single(DiagnosticPlacement.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, related)[identity]);
             Assert.Equal(record.Display!.Range, sent.Range);
             Assert.Contains(record.Label!, sent.Message, StringComparison.Ordinal);
             Assert.Contains("i32", sent.Message, StringComparison.Ordinal);

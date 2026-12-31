@@ -133,7 +133,7 @@ public class DictionaryLiteralTest
         Assert.Contains(record.Label ?? record.Message, console.Text, StringComparison.Ordinal);
         var identity = SourceIdentity.FromPath(path);
         var check = new CheckOutput(CheckOutcome.Completed, false, TestPresence.No, result);
-        var sent = Assert.Single(WorkspaceCheck.Place(check, [identity], identity, true)[identity]);
+        var sent = Assert.Single(DiagnosticPlacement.Place(check, [identity], identity, true)[identity]);
         Assert.Equal(record.Display!.Range, sent.Range);
         Assert.Equal(record.Code, sent.Code);
         Assert.Contains(record.Label ?? record.Message, sent.Message, StringComparison.Ordinal);

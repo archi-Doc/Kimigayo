@@ -54,7 +54,7 @@ public class GenericObjectFactoryTest(ITestOutputHelper output)
         var identity = SourceIdentity.FromPath(path);
         foreach (var related in new[] { false, true })
         {
-            var sent = WorkspaceCheck.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, related)[identity];
+            var sent = DiagnosticPlacement.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, related)[identity];
             var diagnostic = Assert.Single(sent);
             Assert.Equal(error.Display!.Range, diagnostic.Range);
             output.WriteLine(System.Text.Json.JsonSerializer.Serialize(diagnostic));

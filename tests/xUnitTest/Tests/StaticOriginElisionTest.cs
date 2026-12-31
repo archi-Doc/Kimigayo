@@ -226,7 +226,7 @@ public class StaticOriginElisionTest(ITestOutputHelper output)
         var identity = SourceIdentity.FromPath(path);
         foreach (var related in new[] { false, true })
         {
-            var records = WorkspaceCheck.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, related)[identity];
+            var records = DiagnosticPlacement.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, related)[identity];
             Assert.Equal(code, records[0].Code);
             Assert.Equal(record.Display!.Range!.Value, records[0].Range);
             output.WriteLine(System.Text.Json.JsonSerializer.Serialize(records));
