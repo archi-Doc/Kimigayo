@@ -233,12 +233,13 @@ public sealed class LspProjectDiagnosticTest : IDisposable
     }
 
     // SPEC 23.4: a diagnostic is the one that kimi check gives for the same inputs, its Note included where an input cannot be read: a
-    // source, a project file and a dependency's project file that another program holds, and a dependency whose file or whose folder is
-    // missing, which the host words differently.
+    // source, a project file, a dependency's project file and a lock that another program holds, and a dependency whose file or whose folder
+    // is missing, which the host words differently.
     [Theory]
     [InlineData("App/main.kimi", true)]
     [InlineData("App/App.kimiproj", true)]
     [InlineData("Lib/Lib.kimiproj", true)]
+    [InlineData("App/App.kimi.lock.json", true)]
     [InlineData("Lib/Lib.kimiproj", false)]
     [InlineData("Lib", false)]
     public async Task AnUnreadableInputHasTheNoteOfTheCommand(string input, bool held)

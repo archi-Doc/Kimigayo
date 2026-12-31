@@ -178,14 +178,14 @@ public sealed class LspInputTest
     public void AFailedReadIsIdentifiedWithoutItsText()
     {
         var folder = Path.GetTempPath();
-        var missing = DiskReader.ReadFile(Path.Combine(folder, "kimi-missing-1.kimi"));
-        var another = DiskReader.ReadFile(Path.Combine(folder, "kimi-missing-2.kimi"));
-        var noFolder = DiskReader.ReadFile(Path.Combine(folder, "kimi-missing", "1.kimi"));
+        var missing = DiskReader.Read(InputKey.File(Path.Combine(folder, "kimi-missing-1.kimi")));
+        var another = DiskReader.Read(InputKey.File(Path.Combine(folder, "kimi-missing-2.kimi")));
+        var noFolder = DiskReader.Read(InputKey.File(Path.Combine(folder, "kimi-missing", "1.kimi")));
         Assert.All([missing, another, noFolder], static x => Assert.True(x is { Absent: true, Established: true }));
         Assert.NotEqual(missing.Failure!.Exception.Message, another.Failure!.Exception.Message);
         Assert.True(missing.SameIdentity(another));
         Assert.False(missing.SameIdentity(noFolder));
-        Assert.False(missing.SameIdentity(DiskReader.ReadFile(folder)));
+        Assert.False(missing.SameIdentity(DiskReader.Read(InputKey.File(folder))));
         Assert.False(missing.SameIdentity(new() { Content = SourceContent.FromBytes([]) }));
         Assert.False(new InputState { Content = SourceContent.FromBytes([]) }.SameIdentity(missing));
     }
@@ -194,7 +194,7 @@ public sealed class LspInputTest
     [Fact]
     public void AKeptFailureIsThrownAgainWithoutGrowing()
     {
-        var state = DiskReader.ReadFile(Path.Combine(Path.GetTempPath(), "kimi-missing-1.kimi"));
+        var state = DiskReader.Read(InputKey.File(Path.Combine(Path.GetTempPath(), "kimi-missing-1.kimi")));
         var unit = new UnitInputs(_ => state);
         var traces = new HashSet<int>();
         for (var i = 0; i < 100; i++)

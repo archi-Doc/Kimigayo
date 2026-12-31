@@ -24,23 +24,23 @@ internal sealed class UnitInputs(Func<InputKey, InputState> supply) : CheckInput
 
     /// <inheritdoc/>
     public override byte[] ReadAllBytes(string path)
-        => this.Established(InputKey.File(path)).Content!.GetBytes();
+        => this.Require(InputKey.File(path)).Content!.GetBytes();
 
     /// <inheritdoc/>
     public override SourceContent ReadSource(string path)
     {
         var identity = SourceIdentity.FromPath(path);
-        var state = this.Established(InputKey.File(identity));
+        var state = this.Require(InputKey.File(identity));
         this.sources.Add(identity);
         return state.Content!;
     }
 
     /// <inheritdoc/>
     public override string[] GetFiles(string directory, string pattern)
-        => this.Established(InputKey.Listing(directory, pattern)).Names!;
+        => this.Require(InputKey.Listing(directory, pattern)).Names!;
 
     // The state of an input that a reader needs; its failure, an absence's included, is thrown as the host raised it.
-    private InputState Established(InputKey key)
+    private InputState Require(InputKey key)
     {
         var state = this.Read(key);
         return state.Failure is { } failure ? throw failure.Exception : state;

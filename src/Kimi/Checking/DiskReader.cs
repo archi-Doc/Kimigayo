@@ -62,57 +62,6 @@ internal static class DiskReader
     public static InputState Read(InputKey key)
         => key.Kind == InputKind.File ? ReadFile(key.Identity.Value) : ReadListing(key.Identity.Value, key.Pattern);
 
-    /// <summary>Reads a file.</summary>
-    /// <param name="path">The path.</param>
-    /// <returns>The state.</returns>
-    public static InputState ReadFile(string path)
-    {
-        try
-        {
-            var info = new FileInfo(path);
-            var stamp = info.LastWriteTimeUtc.Ticks;
-            var bytes = File.ReadAllBytes(path);
-            return new() { Content = SourceContent.FromBytes(bytes), Stamp = stamp, Length = bytes.Length };
-        }
-        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
-        {
-            return new() { Absent = true, Failure = new(ex) };
-        }
-        catch (Exception ex) when (CheckInputSource.IsReadFailure(ex))
-        {
-            return new() { Established = false, Failure = new(ex), Absent = !File.Exists(path) };
-        }
-    }
-
-    /// <summary>Reads a directory listing.</summary>
-    /// <param name="directory">The directory.</param>
-    /// <param name="pattern">The pattern.</param>
-    /// <returns>The state, with the disk names in ordinal order.</returns>
-    public static InputState ReadListing(string directory, string pattern)
-    {
-        try
-        {
-            // Unix reports ENOTDIR as DirectoryNotFoundException; an existing file is not an absent directory.
-            if ((File.GetAttributes(directory) & FileAttributes.Directory) == 0)
-            {
-                return InputState.Unestablished(new(new IOException("The listing path is not a directory.")));
-            }
-
-            var stamp = Directory.GetLastWriteTimeUtc(directory).Ticks;
-            var files = Directory.GetFiles(directory, pattern, SearchOption.TopDirectoryOnly);
-            Array.Sort(files, StringComparer.Ordinal);
-            return new() { DiskNames = files, Names = files, Stamp = stamp };
-        }
-        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
-        {
-            return new() { DiskNames = [], Names = [] };
-        }
-        catch (Exception ex) when (CheckInputSource.IsReadFailure(ex))
-        {
-            return InputState.Unestablished(new(ex));
-        }
-    }
-
     /// <summary>Reads the disk stamp of a file.</summary>
     /// <param name="path">The path.</param>
     /// <returns>The timestamp ticks and length, or zero and -1 when the file is absent or unreadable.</returns>
@@ -158,6 +107,50 @@ internal static class DiskReader
         catch (Exception ex) when (CheckInputSource.IsReadFailure(ex))
         {
             return false;
+        }
+    }
+
+    private static InputState ReadFile(string path)
+    {
+        try
+        {
+            var info = new FileInfo(path);
+            var stamp = info.LastWriteTimeUtc.Ticks;
+            var bytes = File.ReadAllBytes(path);
+            return new() { Content = SourceContent.FromBytes(bytes), Stamp = stamp, Length = bytes.Length };
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return new() { Absent = true, Failure = new(ex) };
+        }
+        catch (Exception ex) when (CheckInputSource.IsReadFailure(ex))
+        {
+            return new() { Established = false, Failure = new(ex), Absent = !File.Exists(path) };
+        }
+    }
+
+    private static InputState ReadListing(string directory, string pattern)
+    {
+        try
+        {
+            // Unix reports ENOTDIR as DirectoryNotFoundException; an existing file is not an absent directory.
+            if ((File.GetAttributes(directory) & FileAttributes.Directory) == 0)
+            {
+                return InputState.Unestablished(new(new IOException("The listing path is not a directory.")));
+            }
+
+            var stamp = Directory.GetLastWriteTimeUtc(directory).Ticks;
+            var files = Directory.GetFiles(directory, pattern, SearchOption.TopDirectoryOnly);
+            Array.Sort(files, StringComparer.Ordinal);
+            return new() { DiskNames = files, Names = files, Stamp = stamp };
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return new() { DiskNames = [], Names = [] };
+        }
+        catch (Exception ex) when (CheckInputSource.IsReadFailure(ex))
+        {
+            return InputState.Unestablished(new(ex));
         }
     }
 

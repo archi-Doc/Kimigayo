@@ -697,12 +697,12 @@ public sealed class CheckSchedulerTest : IDisposable
     [Fact]
     public void UnreadableInputsAreNotReportedAsAbsent()
     {
-        Assert.False(DiskReader.ReadFile(this.directory).Established);
+        Assert.False(DiskReader.Read(InputKey.File(this.directory)).Established);
         var path = this.PathOf("not-a-directory");
         File.WriteAllText(path, "file");
-        Assert.False(DiskReader.ReadListing(path, InputKey.SourcePattern).Established);
-        Assert.True(DiskReader.ReadFile(this.PathOf("missing.kimi")).Absent);
-        Assert.Empty(DiskReader.ReadListing(this.PathOf("missing"), InputKey.SourcePattern).Names!);
+        Assert.False(DiskReader.Read(InputKey.Listing(path, InputKey.SourcePattern)).Established);
+        Assert.True(DiskReader.Read(InputKey.File(this.PathOf("missing.kimi"))).Absent);
+        Assert.Empty(DiskReader.Read(InputKey.Listing(this.PathOf("missing"), InputKey.SourcePattern)).Names!);
     }
 
     private static string?[] Codes(JsonElement publish)
