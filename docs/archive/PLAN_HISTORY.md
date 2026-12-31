@@ -1987,3 +1987,4 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G1041** (a member at a deeper identical Type) by Q-1666's switch (W-751, R7-M849): the bound of rounds is gone; `TypeIdentityTest`, `PathEquationRows` `dg-{2,3,8}`, `dm-{2,3,8}` and their `-solo` forms are clean.
   - **G1004** by Q-1666's switch (W-751, R7-M849): the round bound that the row speaks of is gone; `cr.ov2-octl4` has a Contract that supplies itself, an Error today, and no program shows the row any more.
   - **G1038** by Q-1666's switch (W-751, R7-M849): the round bound that the row speaks of is gone; its four programs are accepted (rows `pqmovev`, `pqletv`, `pqcallv`, `pqrefv`).
+  - **G3695** by Q-1875 (W-764, DECISIONS R7-M871; the owner's O-1412 and O-1418): an owned part beside a borrowed one binds T at `ref/T` as at `objref/T`.
