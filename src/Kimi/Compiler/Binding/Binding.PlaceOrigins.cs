@@ -12,7 +12,7 @@ namespace Kimi.Compiler;
 // through the one containment walk over a path's steps
 // (ContainedOrigin, MeetLayers) and a root's containment (EnvironmentContainment); the binder and Projection slot naming a Place's own
 // atom (PlaceOriginSource, PlaceOriginBinder, PlaceOriginSlot, SymbolOriginSlot, CandidateOriginBinder), that atom (PlaceAtom) and the
-// reserved Projection slots (EnvironmentSlot, CallResultSlot, ClosureValueSlot, HelperSlot, ReceiverSlot, ClosureTemporarySlot,
+// reserved Projection slots (EnvironmentSlot, ClosureValueSlot, HelperSlot, ReceiverSlot, ClosureTemporarySlot,
 // PreparedPositionSlot); and the static Field that anchors a Place (AnchoringStatic).
 // - Inputs: the bound syntax and its path steps (NextPathStep), the recorded adaptations and pair-layer facts, the helper borrow
 //   (HelperOrigin), the indexer calls.
@@ -56,9 +56,6 @@ public sealed partial class Binding
     // the closure as binder; the i-th binding's Projection slot is -2 - i.
     internal static int EnvironmentSlot(int index) => -2 - index;
 
-    // The Projection slot of a closure's call result, a display end only (SPEC 23.1).
-    internal const int CallResultSlot = -1;
-
     // The Projection slot of a Closure's call receiver's Origin ρ, in its contract and body (SPEC 15.8.2; EnvironmentContainment); a
     // call on the literal substitutes it by the receiver acquisition's image (ReceiverImage). Never the literal's own temporary
     // (ClosureTemporarySlot).
@@ -76,7 +73,7 @@ public sealed partial class Binding
     // The Projection slot of a Closure literal's own temporary value (SPEC 3.6, 15.6.5; DECISIONS BU-17's pattern: a reserved slot whose
     // one binder kind its role reads): a Place of the body that evaluates the literal, as any temporary (RoleOf), apart from ρ, so no
     // Closure's receiver rule reads it. Its binder is always the literal, which owns no other unsited atom at this slot (parameters 0
-    // and up, CallResultSlot, EnvironmentSlot and the three slots above).
+    // and up, EnvironmentSlot and the three slots above).
     internal const int ClosureTemporarySlot = int.MinValue + 3;
 
     // The Projection slot of a call's prepared input (CallPlan.Prepared; SPEC 3.6, 13.5.6; DECISIONS R9-M37), a temporary that a Borrow at

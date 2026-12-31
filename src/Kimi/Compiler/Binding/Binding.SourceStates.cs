@@ -1,6 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
-// SourceStates (PLAN G170 N6, C1 §5; DECISIONS BU-57, BU-59): the published state of each premise source's own check, its declaration's
+// SourceStates (DECISIONS BU-57, BU-59): the published state of each premise source's own check, its declaration's
 // closed clauses, which proof reads and never runs.
 // - Inputs: a declaration container's Constraint clauses (SPEC 8.2.1), bound in its scope; proof (CheckTypeConstraints for a clause's
 //   subject, ProveConstraint); the pass's readiness (bound clauses; Contract headers and capabilities).

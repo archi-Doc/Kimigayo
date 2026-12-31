@@ -87,6 +87,13 @@ public sealed partial class Binding
                 ? ((FunctionKoto)binder).GenericArguments.Count + outer
             : binder is FunctionKoto { IsRequirement: true } && IsContractSelf(parameter.Type) ? CallSlotCount(binder) : -1;
 
+    // The generic input at a slot of a solve's frame, FrameSlot's inverse below CallSlotCount.
+    private static BindingSymbol SlotSymbol(Koto binder, int slot)
+    {
+        var own = binder is FunctionKoto { IsConstructor: false } function ? function.GenericArguments : [];
+        return slot < own.Count ? HirTables.Symbol(own[slot])! : HirTables.Symbol(DeclaringContainer(binder) ?? CallSlotOwner(binder))!.Schema!.GenericSlots[slot - own.Count].Symbol;
+    }
+
     // The container whose slots follow a function's own in its frame (FrameSlot): a method's or a requirement's declaring container; null
     // for a constructor (its slots are its structure's, CallSlotOwner), a nested function and a binder that is none.
     private static DeclarationContainerKoto? DeclaringContainer(Koto binder)
@@ -259,12 +266,12 @@ public sealed partial class Binding
         var now = SourcedSlots(sources.Frame);
         for (var stage = 0; stage < sources.Stages;)
         {
-            var (began, before) = (now, -1);
+            var (began, before, first, end) = (now, -1, sources.First(stage), sources.First(stage + 1));
             while (now != before)
             {
                 before = now;
                 var read = false;
-                for (var source = sources.First(stage); source < sources.First(stage + 1); source++)
+                for (var source = first; source < end; source++)
                 {
                     if (!open.Contains(source))
                     {
@@ -779,7 +786,7 @@ public sealed partial class Binding
             {
                 if (frame.EnvironmentJudgment(slot) is null)
                 {
-                    frame.SetEnvironmentJudgment(slot, new(PendingJudgmentKind.EnvironmentResult, evidence!.Value.Source, pattern.Symbol));
+                    frame.SetEnvironmentJudgment(slot, new(PendingJudgmentKind.EnvironmentResult, evidence!.Value.Place, pattern.Symbol));
                 }
 
                 return true;
