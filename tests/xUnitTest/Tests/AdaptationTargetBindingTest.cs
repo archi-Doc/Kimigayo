@@ -143,7 +143,7 @@ public class AdaptationTargetBindingTest
     [InlineData("func keep<T>(x: T) => ()\nfunc g<s/T, t/U>(c: ref/i32, x: s/Option<t{c}/i32>, m: s/T, n: t/U)\n    s is ref\n    t is owner or ref\n    keep(x@s/Option<t/i32>)", "TypeMismatch_Kd: x@s/Option<t/i32>")] // n2r2
     [InlineData("func keep<T>(x: T) => ()\nfunc g<s/T>(b: ref/i32, c: ref/i32, x: s/(Option<s{c}/i32>, ref{b}/i32), m: s/T)\n    s is owner or ref\n    keep(x@s/(Option<s/i32>, ref/i32))", "TypeMismatch_Kd: x@s/(Option<s/i32>, ref/i32)")] // n2mr
     [InlineData("func keep<T>(x: T) => ()\nfunc g<s/T>(b: ref/i32, c: ref/i32, x: s/(Option<s{c}/i32>, ref{b}/i32), m: s/T)\n    s is owner\n    keep(x@s/(Option<s/i32>, ref/i32))")] // n2m
-    [InlineData("func g<s/T>(b: ref/i32, c: ref/i32, x: s/(Option<s{c}/i32>, ref{b}/i32), m: s/T) -> s/(Option<s{c}/i32>, ref{c}/i32)\n    s is owner\n    return x@s/(Option<s/i32>, ref/i32)", "UnprovenOriginRelation_Kd: x@s/(Option<s/i32>, ref/i32)")] // n2mi
+    [InlineData("func g<s/T>(b: ref/i32, c: ref/i32, x: s/(Option<s{c}/i32>, ref{b}/i32), m: s/T) -> s{b and c}/(Option<s{c}/i32>, ref{c}/i32)\n    s is owner\n    return x@s/(Option<s/i32>, ref/i32)", "UnprovenOriginRelation_Kd: x@s/(Option<s/i32>, ref/i32)")] // n2mi
     [InlineData("func g<s/T>(b: ref/i32, c: ref/i32, p: Option<ref{b}/i32>, m: s/T) -> Option<ref{b}/i32>\n    s is owner\n    return p@s/Option<ref/i32>")] // ctv
     [InlineData("func g<s/T>(b: ref/i32, c: ref/i32, p: Option<ref{b}/i32>, m: s/T) -> Option<ref{c}/i32>\n    s is owner\n    return p@s/Option<ref/i32>", "UnprovenOriginRelation_Kd: p@s/Option<ref/i32>")] // cti
     [InlineData("func g<s/T>(b: ref/i32, x: s/Option<ref{b}/i32>, m: s/T) -> Option<ref{b}/i32>\n    s is owner\n    return x@s/Option<ref/i32>")] // mctr

@@ -1114,7 +1114,7 @@ public sealed class TataraExecutorTest : IDisposable
         var project = Path.Combine(row, stem + ".kimiproj");
         File.WriteAllText(project, $"Targets=\n  \"{Triple}\"\nOutputKind=\"Application\"\nOptimization=\"{level}\"\n{supply}\n");
         var console = new DiagnosticContractTest.DiagnosticConsole();
-        Assert.True(Project.TryCreate(new Kimigayo(console), null, project, out var loaded), console.Text);
+        Assert.True(TestInputs.TryCreate(new Kimigayo(console), project, out var loaded), console.Text);
         loaded.KimiOptions.Debug = debug;
         Assert.True(await loaded.Generate(TestContext.Current.CancellationToken), console.Text);
         return row;

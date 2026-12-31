@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using Kimi.Checking;
 using Kimi.Compiler;
 using Kimi.Diagnostics;
 using SimpleCommandLine;
@@ -26,7 +27,9 @@ public sealed class RestoreCommand : ISimpleCommand
                 throw new CommandInputException("Restore requires a .kimiproj input.");
             }
 
-            var resolution = DependencyResolver.Resolve(path, options.Target, Compilation.CurrentLanguageVersion, cancellationToken);
+            var resolution = DependencyResolver.Resolve(path, new UnitInputs(new ObservedInputs(DiskReader.Read).Read), options.Target, Compilation.CurrentLanguageVersion, cancellationToken);
+
+            // The lock is written below, and nothing here reads it as an input before or after that; Update compares the disk itself.
             var lockPath = DependencyLock.PathForProject(path);
             bool changed;
             try

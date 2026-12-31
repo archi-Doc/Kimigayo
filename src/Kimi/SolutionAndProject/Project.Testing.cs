@@ -14,7 +14,7 @@ public partial class Project
     /// <summary>Prepares and checks the test build through the shared check entry (SPEC 23.2.2): the test unit's own result
     /// (<c>OwnResult</c>), each failure before the front end its own record.</summary>
     /// <param name="cancellationToken">Cancels dependency resolution.</param>
-    /// <param name="context">The check context, or null for the command, which reads the disk.</param>
+    /// <param name="context">The check context, or null for the command.</param>
     /// <returns>The accepted test compilation, or null.</returns>
     internal Compilation? PrepareTests(CancellationToken cancellationToken, CheckContext? context)
     {
@@ -30,7 +30,8 @@ public partial class Project
     // unit on every host.
     private Compilation? PrepareTests(CancellationToken cancellationToken, CheckContext? context, DiagnosticOwner diagnostics)
     {
-        if (!this.ValidateConfiguration(diagnostics, out var sources))
+        var inputs = this.InputsOf(CheckMode.Test, context, cancellationToken);
+        if (this.Reported(diagnostics, inputs.Invalid))
         {
             return null;
         }
@@ -54,6 +55,6 @@ public partial class Project
         }
 
         Compilation? result = null;
-        return this.BuildTarget(row.Target, valid, false, null, sources, cancellationToken, c => result = c, context) ? result : null;
+        return this.BuildTarget(row.Target, valid, false, null, inputs, cancellationToken, c => result = c, context) ? result : null;
     }
 }

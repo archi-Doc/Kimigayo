@@ -82,14 +82,14 @@ that SPEC's examples, which are test inputs, always compile:
 
 The 59 examples of SPEC that declare inside a signature are respelled in HO-C.
 
-**Two sentences beside the settled ones,** both in **Superfluous declarations** (§15.3.4), with HO-A. Case 2 becomes, and the
-three cases are followed by:
+**Two sentences beside the settled ones,** both in **Superfluous declarations** (§15.3.4). With HO-A case 2 reads as SPEC has
+it, and the meet's sentence stands in the paragraph behind the three cases. The words on an input without a Name come with HO-B:
 
 > 2. It stands in the inputs exactly once, at a place that the input's Name reaches, or would reach if the input had one. The
->    input omits it there, and `{x}` or `{x.source}` stands for it everywhere else; an input of a Function Type
->    without a Name gets one for that.
+>    input omits it there, and `{x}` or `{x.source}` stands for it wherever else the input is visible; an input of a Function
+>    Type without a Name gets one for that.
 >
-> An operand of a meet is no such place.
+> No place of case 2 or 3 is an operand of a meet.
 
 - *An input without a Name* is one of a Function Type alone: `_` as a parameter is a syntax error everywhere (§2.5).
 - *The meet:* in `func f {origin a, origin b} (x: ref{a and b}/i32) -> ref{a}/i32`, `{x}` is `a and b`, so x's Name does not say
@@ -172,6 +172,9 @@ programs run with that change no valid one was lost. No program of today is touc
 | HO-E (Q-1882) — Q136 for Function Types | Q-1848's exception falls | its rows; 135 places of tests respelled | HO-B, Q-1848 |
 | HO-F (Q-1883) — The check of every item | somebody who built none of it reads §2 to §8 against dev, item by item ([rules](../implementing/README.md), 4) | every item is done or settled otherwise, and the owner has the result; the plan moves to the archive | HO-D, HO-E |
 
+- **HO-B takes over** the reader's words W1 to W6 of `artifacts/units/f-repairs/q1873/a/spec-reading.md`; §3's table names no
+  landing yet for §15.3.1 (Layers, Multi-slot Types, `tail`), the example in chapter 15 (§15.4.3), F.9.1, and the exceptions
+  "outside the header of a nested signature" in §6.2, §15.3.2 and §18.
 - **Landing.** HO-A and HO-B may share a window; then SPEC changes once. HO-C takes several. Between HO-A and HO-D both forms
   are read, and new texts are written in the new one.
 - **Not at the same time** as the respelling of tests by the plan Introduction-Site Requirements (DECISIONS Q133): both rewrite
@@ -189,7 +192,7 @@ programs run with that change no valid one was lost. No program of today is touc
 | --- | --- | --- |
 | Header, named callables | function, generic function, `init`, accessor, requirement and its implementation; named by a clause, a default, the body and a nested function | a bare name; empty; a name twice in one header; hiding; on a specialization, an override, a Contract |
 | Specialization, override | the original's `{a}`; the own input's Name for the original's input; an omission for the original's | another input's Name |
-| Superfluous | twice in one input; in two; in the result alone; a pair's layer at any depth; on `Self`; inside a Function Type; a setter's `value`; an operand of a meet; named by the body alone | once at a borrow, at a slot, behind borrows; once elsewhere and unnamed; once, beside another input that says `{p}`; once at a Function Type's input without a Name; in no input and not in the result |
+| Superfluous | twice in one input; in two; in the result alone; the layer of an original pair `s/T` at any depth; on `Self`; inside a Function Type; a setter's `value`; an operand of a meet; named by the body alone | once at a borrow, at a slot, behind borrows; once elsewhere and unnamed; once, beside another input that says `{p}`; once at a Function Type's input without a Name; in no input and not in the result |
 | Function Type | Names on some inputs; a header and Names; in an alias, a Field, an Array, a chain, in `Callable`, behind `is` (`F is {origin a} (..) -> ..`), in an associated Type, in a Function Type; shadowing | a Name twice; Names in a Tuple Type; a header without `->`; a label in a call; a named function inside a Closure that names an Origin of the Closure's header |
 | `{p}`, function and Function Type alike | a borrow, a borrow of a borrow, a slot, a slot behind a borrow, `Slice` | a value, an abstract Type, an `Option`, a Tuple, a pair, a Type of one slot, an unknown slot |
 | Identity | Names, order of the header, a header against an omission make no difference | another tie of inputs or result; `static` for a per-call Origin |
