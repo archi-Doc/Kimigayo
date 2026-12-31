@@ -275,7 +275,7 @@ public sealed partial class Binding
     // (SPEC 15.6.1: "is no such region, but is read as that Origin"), and a region of a body around this one that this one does not carry is
     // fixed with no premise (15.6.5). Two qualifiers: one that the body carries stays open, since 15.6.5 makes it "a fixed Origin equal to its
     // candidate" and the comparison does not read that candidate (MayCarryRegion; PLAN G2397's second form is to read it); and a longer end
-    // that no relation of the body names, operand by operand (ClassedIn), is decided, since 15.6.1 says of the required signature's per-call
+    // that no relation of the body names, operand by operand (OneIn), is decided, since 15.6.1 says of the required signature's per-call
     // Origin: "it follows from premises alone". Nor does the comparison decide a direction that fails only at an Origin that stands for one not
     // inferred: at the shorter end the literal's own result Origin (FixedByResult), which is only too long, and at the longer end a conformance
     // clause's that the call took as a bound (BoundByQuantified), which is only too short. Every other direction is decided here: its failure
@@ -318,7 +318,7 @@ public sealed partial class Binding
             }
 
             var judgment = this.JudgeCompared(operand, bound!, use, comparison, condition);
-            if (!this.ClassedIn(operand, this.formingBody) || judgment == OriginJudgment.Refuted || (judgment is OriginJudgment.Unknown or OriginJudgment.Undecided && !carried))
+            if (!this.OneIn(operand, this.formingBody) || judgment == OriginJudgment.Refuted || (judgment is OriginJudgment.Unknown or OriginJudgment.Undecided && !carried))
             {
                 return false;
             }
@@ -839,9 +839,9 @@ public sealed partial class Binding
 
         // A conjunct the body judges: its ends chain (RegionChain; the longer end alone where the shorter end reads as its value; a local input
         // takes the row at its declaration, RecordReplacedRows), a
-        // longer end the view classes (the shorter end's class is the guard's, above), and the requirement's own premises do not prove it.
+        // longer end that is one Origin there (OneIn; the shorter end's class is the guard's, above), and the requirement's own premises do not prove it.
         bool Chained(BoundOrigin end) => RegionChain(end, valued ? end : shorter, this.formingBody) || this.Anchored(end) || (!valued && this.Anchored(shorter)) || this.OpensAsLocalInput(end, use);
-        bool Row(BoundOrigin operand) => Chained(operand) && this.ClassedIn(operand, this.formingBody) && !this.ProvesOriginOutlives(operand, shorter, use, this.formingBody, requirement, new(condition));
+        bool Row(BoundOrigin operand) => Chained(operand) && this.OneIn(operand, this.formingBody) && !this.ProvesOriginOutlives(operand, shorter, use, this.formingBody, requirement, new(condition));
     }
 
     // SPEC 15.6.5: a raw Borrow's Origin is an inferred region of the body that formed it, so it chains as a local region does (PLAN G2005), and what a comparison

@@ -72,6 +72,7 @@ public sealed partial class Binding
             }
             else
             {
+                this.DeclareNestedHeader(node);
                 continue;
             }
 
