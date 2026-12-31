@@ -196,7 +196,7 @@ internal struct PagedColumn<T>
 
 // KeyedRow (DECISIONS BU-220): the form of a composite column's row for an ordered key (originAtoms', openOrigins'), beside the column.
 // - Responsibility: a row's entries in ascending key, then room (null) that doubles when filled; each operation once: Find and Put, each
-//   by binary search, so a row of N entries takes about log N probes and about 2N slots in all.
+//   by binary search, so a row of N entries takes about log N probes and about 2N slots in all; Between gives the entries of a range of keys.
 // - Inputs: the row (null when it has none), a key and the entries' key (keyOf: one order for every Find and Put of the row), and the
 //   caller's probe counter. Outputs: the entry at a key, or the row with an entry put at its key in place of the one there.
 // - Prohibitions: an identity-keyed row (a key with no order, as Documents' SourceDocument) stays scanned by its accessor; no entry is
@@ -241,6 +241,25 @@ internal static class KeyedRow
         }
 
         row![i] = entry;
+    }
+
+    /// <summary>Gets the entries from one key up to another, the second not included.</summary>
+    /// <typeparam name="T">The row's entry type, a class (null is room).</typeparam>
+    /// <typeparam name="TKey">The key type, ordered.</typeparam>
+    /// <param name="row">The row.</param>
+    /// <param name="from">The first key.</param>
+    /// <param name="to">The key after the last.</param>
+    /// <param name="keyOf">An entry's key.</param>
+    /// <returns>The entries, in ascending key.</returns>
+    internal static ReadOnlySpan<T?> Between<T, TKey>(T?[]? row, TKey from, TKey to, Func<T, TKey> keyOf)
+        where T : class
+        where TKey : IComparable<TKey>
+    {
+        var probes = 0L;
+        var count = Count(row, ref probes);
+        var (first, end) = (Index(row, count, from, keyOf, ref probes), Index(row, count, to, keyOf, ref probes));
+        first = first < 0 ? ~first : first;
+        return row.AsSpan(first, (end < 0 ? ~end : end) - first);
     }
 
     // The index of the entry at a key among a row's first count entries, else the bitwise complement of the index it goes at.

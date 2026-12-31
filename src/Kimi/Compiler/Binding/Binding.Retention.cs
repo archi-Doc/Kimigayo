@@ -785,11 +785,12 @@ public sealed partial class Binding
     // SPEC 8.10, 15.6.4 (design-t 13.2): the entry of a Callable condition's signature on its subject F, a premise's (ReadPremise) and that of an atom of the
     // evidence (AddEvidence): its Declared and Signature have the call receiver at parameter 0, read once from the mask (CallableReceiver): `uniq/F` or
     // `ref/F`, F itself under `owner`; then the signature's parameters. Its Instance is F, the value the receiver acquires.
+    // The signature has the receiver before the inputs, so it is no writing of the callable's: the entry alone carries the Binder.
     private HandedCallable HandedCallableOf(BoundType subject, BoundType callable, SemanticsMask mask)
     {
         var kind = CallableReceiver(mask);
         var receiver = kind == SemanticsKind.Owner ? subject : this.types.Reference(kind, subject);
-        var signature = this.types.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [this.types.Tuple([receiver, .. TyCtxt.Inputs(callable)]), callable.Components[1]], binder: callable.Binder);
+        var signature = this.types.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [this.types.Tuple([receiver, .. TyCtxt.Inputs(callable)]), callable.Components[1]]);
         return new(signature, signature, callable.Binder, subject, null, null);
     }
 

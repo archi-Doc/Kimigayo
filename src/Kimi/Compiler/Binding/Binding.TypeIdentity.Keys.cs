@@ -322,6 +322,7 @@ public sealed partial class Binding
     // Type would take that Origin for its own, and restated back it is another Type.
     private BoundType Spelled(BoundType type)
     {
+        type = type.Binder is { } written ? Over(this, type, written) : type; // Its Origins by their numbers (InputNumber).
         for (var choice = 0; type.Binder is { } own && this.types.SignatureBinder(type, choice) is var binder && !ReferenceEquals(binder, own); choice++)
         {
             var restated = Over(this, type, binder);
