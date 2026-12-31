@@ -152,11 +152,12 @@ public partial class TypeIdentityTest
     [InlineData("b")]
     [InlineData("c")]
     public void AClauseStatedAtAnEqualOriginServes(string stated)
-        => CompilationTestHelper.AssertRecordsAtLines(
-            stated,
+    {
+        var program =
             Holding(string.Empty, "    show<Word>(short, short)\n", "e") + $"struct Card<P> {{origin a}}\n    P is Kind\n    P.(Kind).Part{{a}} is Show\n    public var text: ref{{a}}/i32\n    public init(text: ref{{a}}/i32) => self.text = text\n" +
-                $"func show<P>(x: ref{{origin b}}/i32, y: ref{{origin c}}/i32) -> ()\n    P is Kind\n    b outlives c\n    c outlives b\n    P.(Kind).Part{{{stated}}} is Show\n    var v = Card<P>.init(x)\n    v.text = y\n",
-            string.Empty);
+                $"func show<P>(x: ref{{origin b}}/i32, y: ref{{origin c}}/i32) -> ()\n    P is Kind\n    b outlives c\n    c outlives b\n    P.(Kind).Part{{{stated}}} is Show\n    var v = Card<P>.init(x)\n    v.text = y\n";
+        CompilationTestHelper.AssertRecordsAtLines(stated, program, string.Empty);
+    }
 
     [Fact]
     public void AJobLogsTheLongNumber()
