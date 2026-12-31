@@ -22636,7 +22636,7 @@ Closure row of `MirCases.Branch`).
     covers both); for A5's stored raw layer, waiting for A3a (it delays plainEndOk's wrong-code fix by at least three windows plus
     B1b) and gating on WrittenAt (a symptom fix).
   - **Amended by R7-M473:** a Closure that an instance holds is read in no case, and its declared Types are its definition's.
-  - Amended by R7-M881 (Q-1891, W-765): an Item's pair slot keeps its argument as formed where its case's Type says no case.
+  - Amended by R7-M881 (Q-1891, W-766): an Item's pair slot keeps its argument as formed where its case's Type says no case.
 - **R7-M209 A receiver whose terminal below safe layers is an object kind takes the object-kind row there** (Back, 2026-12-02;
   PLAN G1137's object half, G179 (5); R7-P9 U10b; Major, an acceptance mover; design `artifacts/units/r7p9/design-u10b.md`) SPEC
   7.3.3, 3.4.3, 13.5.5, 15.6.3. Closes R7-M72's Left (C2).
