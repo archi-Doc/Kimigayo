@@ -887,7 +887,7 @@ names, with the owner's package approval (R4-M74 OQ2) or under BU's planning.
   T3 → 2b-8; PLAN G124's note and G174. 2b-4 and 2b-5 follow 2b-D (the step 2 plan's prerequisites), whose package needs the
   owner's approval, so neither starts before it; R4-M86's interim hold ends with this evaluation; whether they also wait for
   G170's supply (the rolled-back R4-M83) goes to the owner in that package. Its §§2–4 stay replaced by G170 PlanB.
-- [G170 PlanB](../implementing/2026-10-20%20G170%20Premise%20Dependencies%20and%20Inference%20PlanB.md) — useful (BU; R4 reviews the
+- [G170 PlanB](Changes/2026-10-20%20G170%20Premise%20Dependencies%20and%20Inference%20PlanB.md) — useful (BU; R4 reviews the
   A1/A4 consumers). The defect is broader than dev's PLAN G170 said: Binding's `ProveCopy` is Unknown or false for the deep
   projection, so the default pipeline rejects `(value, value)` too (`TransferRequired_Kd`, `MovedPlace_Kd`); the unused stronger
   spelling makes both pipelines accept; a non-recursive Contract shows the same; §2's cause sites and the six callers exist as
@@ -2607,3 +2607,11 @@ An agent that did not work on the plan checked it on dev 3f3115072 (`artifacts/u
 
 - `Changes/2026-10-16 Named Alias Declarations.md`: 取り込み済み (closed 2026-12-31), moved from `implementing/` with a status line added; the whole file is now frozen. Its rules are in SPEC, the declaration in 18.2.1. Its units: landing A Q-1787 (W-748; DECISIONS R7-M818), landing B Q-1788 (W-754; R7-M819), Q-1863 (W-765).
 - Otherwise than the plan: DECISIONS Q107 to Q109 depart from its 2.7; the form with Origin clauses of its 2.1 went with Origin Brace Notation (W-700).
+
+## 2027-01-01 — G170 Premise Dependencies and Inference closed
+
+An agent that did not work on the plan checked it on dev de6a395c6 (`artifacts/units/k-owner/plan-check/g170.md`), with 35 programs of its own and 20 stored ones: 113 items, 78 done (9 of them with a part still open), 25 settled otherwise by a decision or by SPEC (D6 a has no entry), 10 open, which were seven things, and no harm. Done since: the two false sentences of STATUS and COMPILER_ARCHITECTURE and the items of DECISIONS R7-M852 (Q-1762, W-764); the test row one premise past the limit, the numbers of today's premise supply in `src/Benchmark/Premises.md` and PLAN G3285 (Q-1890, W-767); the amendments of BU-59 and R7-M100. The last run of Front (the leak generator, natives, Debug and the rewriting check, the programs beside dev d3ca78470f): `<n>`.
+
+- `Changes/2026-10-20 G170 Premise Dependencies and Inference PlanB.md`: 取り込み済み (closed 2027-01-01), moved from `implementing/` with its status line changed; the whole file is now frozen. Its units: Q-1476 (W-685), Q-1612 with Q-1637 (W-672), Q-1609 and Q-1613 (W-678), Q-1655 (W-681), Q-1759 and Q-1765 (W-725, W-726), Q-1761 and Q-1767 (W-727), Q-1760 and Q-1766 (W-728), Q-1482 and Q-1768 (W-730), Q-1796 (W-739), Q-1774, Q-1777, Q-1780 and Q-1666 (W-751), Q-1762 (W-764), Q-1890 (W-767).
+- Otherwise than the plan: the owner's design of 2026-12-29 (DECISIONS Q95) replaced its sections 4 and 6 in part (R7-M849, R7-M852; Q70, Q98, Q104).
+- Left: PLAN G3913 and G4041, which the check counts as not done, and G776, G3284, G3899 and G4071.
