@@ -44192,3 +44192,46 @@ current plan's prefix (R7-M* during R7).
     Constraint, refused (PLAN G988); the hover's node-keyed tables (PLAN G1069); the interim intrinsic `formatInteger128` (RQ16 (a); PLAN G3290);
     generic code's compile time (PLAN G3366). RQ14's proposal, the inherited conformance's exclusive witness (a SPEC revision), was due at this
     exit; the Coordinator postponed it to the phase of repairs on 2026-12-24 (PLAN G3289).
+
+## Compiler server (stage 1 begun 2026-12-31)
+
+Entries of the Compiler Server Protocol's stages ([part one](<../proposals/2026-12-30 Compiler Server Protocol.md>); Q131, Q132).
+
+- **CS-M1 The compiler server's core is a component of its own, `src/Kimi/Csp`, that calls the editors' window for two answers** (2026-12-31;
+  Q-1839, landing 1, W-755; the owner's Q131; Major; no behavior of its own) SPEC 23.4, IMPL 20.3.
+  - **Components.** `Kimi.Csp` holds the check's run (`WorkspaceCheck`), its units and results, the input store, the disk's and the
+    snapshot's reading and an open document's text. `Kimi.Lsp` is the window: it speaks the client's protocol and translates. The core
+    reads no type of the window; `Kimi.Lsp` is read by its command and that command's registration alone
+    (`ArchitectureRulesTest.ANamespaceIsReadOnlyByItsReaders`). The rule goes by namespace, not by type name as
+    `ComponentIsReadOnlyByItsReaders` does, because other components use some of the window's names for something else. The state owner
+    is still `LspSession`; the core's own takes its part over in landing 2.
+  - **`ProjectSearch`, a search's answer.** A row for each project file that the search reached, whether it loads or not, and for each open
+    source that forms an implicit project: its owner; whether it is loaded, unreadable or implicit; whether the search starts from it
+    (`Root`) and whether a selected project or an open document needs it (`Needed`; false for one that does not load); its targets, each with whether the compiler has a row for it; and the target taken
+    when none is selected. A project that the inputs leave undetermined has no row, and its units stay.
+  - **Two functions of the window, given with the start of a run and called on the worker.** `CheckStart.Choose` takes the answer and gives
+    what is watched: per owner the Product targets and the Test target, by the client's settings, which `initialize` fixed. `CheckStart.Place`
+    gives the window's form of a unit's result. An exception in either is the run's failure, as it was in the code that they were cut from.
+  - **What stays the core's.** Which units exist: an unreadable project that has Product or Test units keeps them, whether it is watched or
+    not, because the window is not told of units; a `FailedRoot` unit is for a watched one without them; the Test unit is required by
+    `TestSources` or by the Product results.
+  - **`UnitResult.View`** is that form: an object with one writer (`CheckStart.Place`'s answer), one reader and one cast
+    (`LspSession.Placed`); the core keeps it and never reads it. It takes the place of `Reports` and `Repairs`, which are `PlacedResult`'s,
+    in the window. Placement stays on the worker, so no Hover waits for it, and the worker still places identity and range alone (R5-M180).
+  - **The direction of the call.** The design (part one, 2.2 and 3.7) lets the window call the core: search, open sessions, watch, and
+    choose again when it is told of a change. Here telling and choosing are one call, made at every search, and the core makes it. The
+    decision is where the design puts it: the window's rule decides, on the core's answer alone. Part one, 13.2, leaves this boundary to
+    the stage's plan. Only the editors' window watches (part one, 9.1), so no second window will need the choice.
+  - **Moved names.** `WorkspaceCheck.Place`, `Order`, `Merge` and the repair placement are `DiagnosticPlacement`'s (`Kimi.Lsp`; R5-M180 names
+    the old place). `Compilation.OptionalHoverFailure` is `HoverLimits.OptionalHoverFailure` (`Kimi.Checking`; R9-M12): its rule speaks of
+    `PendingInputException`, a type of that component, and the window reads one compiler type less by it. Of the fourteen catches that read
+    it, none changes. `Tokenizer`, `Kotonoha` and `DocumentationSource` read `HoverLimits` of `Kimi.Checking` for it, where they asked
+    `Compilation`. In the entry on Build's readers `Csp/` joins the folders that read no Build type.
+  - **Gone:** `CheckStart.Settings` and `RelatedInformation`; `DerivationDone.TestSourceOwners`, which nothing read; `UnitResult.Reports` and
+    `Repairs`.
+  - **Rejected.** *The choice made on the state owner's thread, while the run waits for it:* a second wait in the run, and today's rules for
+    refused and pending inputs written anew; its reason, that another window would form units the same way, does not hold. *Placement on the
+    state owner's thread:* the core would lose one opaque member, every Hover would wait for the placement of a result, and an exception
+    there would end the server instead of the run. *A new core beside `LspSession`, switched at the end:* two state owners for a while, and
+    no commit in between that shows unchanged behavior. *Only moving the files:* the core would still read the client's settings and the
+    LSP's diagnostics. *An interface between core and window:* one implementation.
