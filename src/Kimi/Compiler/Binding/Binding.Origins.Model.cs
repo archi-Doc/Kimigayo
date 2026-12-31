@@ -634,7 +634,7 @@ internal enum TypePosition : byte
     // the Case reference).
     Given,
 
-    // SPEC 13.6.4, 13.6.5: the target of a runtime Type test or a checked cast, which writes no Origin: each one is `static` (Target
+    // SPEC 13.6.4, 13.6.5: the target of a runtime Type test or a checked cast, which writes no Origin: each one is `static`, but a Function Type's own (15.3.4) (Target
     // completion's second row; Binding.CompleteTarget gives the first row's); Owner is the test or the cast's name (IsTestTarget).
     TestTarget,
 

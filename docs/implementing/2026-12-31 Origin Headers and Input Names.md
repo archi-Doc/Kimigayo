@@ -12,7 +12,7 @@ Independent review: GO WITH ROWS, 2026-12-31; its eleven rows are applied.
 - **Scope.** Origin headers on every callable signature, names for the inputs of a Function Type, the end of `origin`
   inside a signature, and DECISIONS Q136 for Function Types and `Callable` (a result over several borrowed inputs writes its
   Origin; unit Q-1848 builds it for functions).
-- **Start gate.** HO-A waits for nothing. HO-B waits for HO-A and for unit Q-1472 (PLAN G2974: every omitted Origin of an
+- **Start gate.** HO-A waits for nothing. HO-B waits for HO-A; unit Q-1472, on which it stands, lands with W-763 (DECISIONS BU-312: every omitted Origin of an
   input, also a nested one, is one of the call in every signature).
 
 **In one sentence:** a callable's signature, a Function Type's included, names what its result borrows from by the names
@@ -214,7 +214,7 @@ programs run with that change no valid one was lost. No program of today is touc
 
 | Document | Change at landing |
 | --- | --- |
-| PLAN | the rows of this plan; G2974 loses its last sentence on Function Types when HO-B lands |
+| PLAN | the rows of this plan |
 | STATUS | with HO-A: "an Origin declaration inside a signature is still read"; with HO-D it goes |
 | DECISIONS | one entry a unit |
 | DIAGNOSTICS | the Reasons of §5.2; `CallableOriginList_Kd` goes |

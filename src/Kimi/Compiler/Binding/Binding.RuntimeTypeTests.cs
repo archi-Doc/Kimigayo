@@ -11,7 +11,7 @@ namespace Kimi.Compiler;
 // Runtime Type tests and checked casts (SPEC 13.6.4, 13.6.5).
 // - Responsibility: the target of either, its form and its completion; the handle that the operand of either has below its safe reference
 //   layers; what a cast makes of that handle: the View it gives, its access and its Origins.
-// - Inputs: the operand as bound and the target as the Type binder forms it, each omitted Origin `static` (TypePosition.TestTarget).
+// - Inputs: the operand as bound and the target as the Type binder forms it, each omitted Origin `static` (TypePosition.TestTarget), but a Function Type's own (15.3.4).
 // - Outputs: a test's BoundRuntimeTypeTest; a cast's positions in its term's PatternPlan, the borrow its name takes and its erasure evidence.
 // - Invariants: a target or an operand that a Type parameter leaves undecided is the located limit, never an Error; one record for a test or cast.
 
@@ -281,7 +281,7 @@ public sealed partial class Binding
         return true;
     }
 
-    // SPEC 13.6.5 Target completion: the View that a cast of a handle over `core` gives, `target` as formed with each Origin `static`: `core` or the
+    // SPEC 13.6.5 Target completion: the View that a cast of a handle over `core` gives, `target` as formed (TypePosition.TestTarget): `core` or the
     // base of it that the target names has the bindings that `core` gives there, its erasure judged (15.8.1); any other target keeps its
     // own, with which it is Owned, as the payload of an object that has it is. Null once it failed the term.
     private BoundType? CompleteTarget(SyntaxFormKoto term, Koto operand, BoundType core, BoundType target)
