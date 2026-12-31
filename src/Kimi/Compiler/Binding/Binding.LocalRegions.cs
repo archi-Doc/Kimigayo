@@ -5052,7 +5052,7 @@ public sealed partial class Binding
     // with the entry's (8.15.2). What was supplied at `region`, or at a meet that names it and not the source, goes on to that value too (15.8.2; RecordSupply), as what only checks `region` does at either end (RecordChecked). Must not: leave a bound on `region` alone, where no
     // walk from another region reaches it (BoundAtoms, CaseStrongest and ChainsOf read a published value). A comparison's later bound names the
     // value itself where `region` equals it (EqualValue), and is handed on where it is recorded where `region` may lie inside it
-    // (RecordRegionTarget). Of a call's region that waited for its body's end, the Origins that outlive it are those that the call recorded (AtCall): a later relation is judged against its value.
+    // (RecordRegionTarget). Of a call's region that waited for its body's end, a later bound stands beside those that the call recorded (AtCall): HandUnread hands it on.
     private void HandBounds(BoundOrigin region, LocalRegion record, params ReadOnlySpan<RegionEntry> values)
     {
         foreach (var value in values)
@@ -5073,7 +5073,7 @@ public sealed partial class Binding
             this.HandBound(region, values, above[i], this.formingBody);
         }
 
-        this.HandMeets(record);
+        this.HandUnread(record);
         foreach (var value in values)
         {
             if (record.OnlyChecked)
@@ -6085,6 +6085,10 @@ public sealed partial class Binding
     // (J2, RecordRegionBound) and a bound of the region itself, the solution where E is `static` (RecordLocalRegionBound).
     private bool TakesNoLaterBound(BoundOrigin origin) => this.Region(origin) is { FixedBy: RegionFixing.Call };
 
+    // SPEC 15.6.5 ("a relation on the Origin so obtained"; PLAN G3234): whether `origin` is such a region whose value its body's end gives (LocalRegion.AtCall), so that a later bound,
+    // which its call's value never takes, has no Origin to go to yet and is held (HoldUnread).
+    private bool HoldsLaterBound(BoundOrigin origin) => this.Region(origin) is { FixedBy: RegionFixing.Call, AtCall: not null };
+
     // SPEC 15.3.6, 15.4.4: whether `origin` is a `let` region whose declaration fixed neither a candidate nor what it is read as without one (PublishRegionValue): no
     // later bound gives it one, so its own body reads the region itself, which counts as reached, and any other body a fixed Origin
     // with no premise (15.6.5). A `let` fact: a `var` slot that PublishRegionValue fixes with no value (FixedRegion's equality) stays a
@@ -6597,10 +6601,19 @@ public sealed partial class Binding
     }
 
     // The target's side of the relation `source outlives target` formed in `body` (RecordRowParent), where `body`
-    // may bound it (BoundableIn) and it takes a later bound (TakesNoLaterBound); the source's side is RecordRegionTarget's.
+    // may bound it (BoundableIn) and it takes a later bound (TakesNoLaterBound), or holds it for its value (HoldsLaterBound); the source's side is RecordRegionTarget's.
     private void RecordRegionParent(RegionBound bound, BoundOrigin target, ExecutableBody body)
     {
-        if (this.BoundableIn(bound.Origin, target, body) && !this.TakesNoLaterBound(target))
+        if (!this.BoundableIn(bound.Origin, target, body))
+        {
+            return;
+        }
+
+        if (this.HoldsLaterBound(target))
+        {
+            this.HoldUnread(target, bound, target);
+        }
+        else if (!this.TakesNoLaterBound(target))
         {
             this.RecordBound(bound, target, body);
         }
@@ -7047,8 +7060,8 @@ public sealed partial class Binding
         // the outlives cycles read: such a bound counts only for a region that has a candidate without it, and is read by TakenBounds alone.
         internal List<RegionBound>? MeetParents { get; set; }
 
-        // The bounds of meets that name this region, taken before it had its value (RecordOperands), each beside its meet (RegionBound.Beside), null before the first: read again
-        // once it is published (HandMeets), and no bound of the region, so no walk and no candidate reads them.
+        // The bounds of this region, where its call waits (RecordRegionParent), and of meets that name it (RecordOperands), taken before it had its value, each beside that end
+        // (RegionBound.Beside), null before the first: read again once it is published (HandUnread), and no bound of the region, so no walk and no candidate reads them.
         internal List<RegionBound>? Unread { get; set; }
 
         internal List<RegionEntry> Targets { get; } = new();
