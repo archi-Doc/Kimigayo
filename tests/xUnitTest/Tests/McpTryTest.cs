@@ -193,7 +193,7 @@ public sealed class McpTryTest : IDisposable
         var (old, oldText) = await client.TryAsync(new { project = "App", @base = Number(first) });
         Assert.True(old.GetProperty("accepted").GetBoolean());
         Assert.False(old.TryGetProperty("changed", out _));
-        Assert.Contains("as you saw it before; its files were not read again, so what was changed since is not in it.", oldText, StringComparison.Ordinal);
+        Assert.Contains("as you saw it before; its files were not read again, so a later change is not in it.", oldText, StringComparison.Ordinal);
         this.Write("App/main.kimi", Valid);
         File.Delete(this.At("App/new.kimi"));
         var (back, _) = await client.TryAsync(new { project = "App" });

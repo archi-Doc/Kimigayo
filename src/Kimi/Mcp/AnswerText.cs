@@ -39,7 +39,7 @@ internal static class AnswerText
             _ => $"REJECTED: {counts}.",
         });
         Line($"Project {answer.Project}, {(answer.Target is { } target ? "target " + target : "no target")}, Debug {(answer.Debug ? "true" : "false")}. Files are named from {answer.Project[..answer.Project.LastIndexOf('/')]}.");
-        Line($"State {answer.State.Number}: {(answer.State.Now ? "the files on the disk now" : "as you saw it before; its files were not read again, so what was changed since is not in it")}.");
+        Line($"State {answer.State.Number}: {(answer.State.Now ? "the files on the disk now" : "as you saw it before; its files were not read again, so a later change is not in it")}.");
         foreach (var unit in answer.Units)
         {
             Line($"{unit.Mode}: {(unit.Outcome != CheckOutcome.Completed ? unit.Outcome.ToString() : unit.Accepted ? "accepted" : "rejected")}, {Number(unit.Errors, "error")}, {Number(unit.Warnings, "warning")}.");

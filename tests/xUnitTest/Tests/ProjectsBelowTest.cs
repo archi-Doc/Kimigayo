@@ -1,9 +1,11 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using Kimi;
 using Kimi.Checking;
 using Kimi.Csp;
+using Microsoft.Win32.SafeHandles;
 using Xunit;
 
 namespace XunitTest;
@@ -48,6 +50,24 @@ public sealed class ProjectsBelowTest : IDisposable
         Assert.Equal(["Root.kimiproj", "a/deep/D.kimiproj"], new[] { this.Names(below.Projects)[0], this.Names(below.Projects)[^1] });
         Assert.Null(below.Stopped);
         Assert.Empty(below.Unread);
+    }
+
+    // Not every folder with the reparse attribute is a link: one of OneDrive whose files are fetched on demand has it, too. No driver knows the tag of this
+    // one, so it cannot be looked into, and the walk says so; it would leave out a link in silence.
+    [Fact]
+    public void AFolderWithTheReparseAttributeAloneIsNoLink()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "The attribute is Windows'.");
+        var folder = Directory.CreateDirectory(Path.Combine(this.directory, "demand")).FullName;
+        using (var handle = CreateFileW(folder, 0x4000_0000, 7, 0, 3, 0x0220_0000, 0)) // GENERIC_WRITE, shared, OPEN_EXISTING, the folder itself.
+        {
+            byte[] point = [0x99, 0, 0, 0, 4, 0, 0, 0, .. Guid.NewGuid().ToByteArray(), 1, 2, 3, 4]; // A maker's tag, the length of the data, the maker, the data.
+            Assert.True(DeviceIoControl(handle, 0x900A4, point, point.Length, 0, 0, out _, 0), Marshal.GetLastPInvokeErrorMessage()); // FSCTL_SET_REPARSE_POINT.
+        }
+
+        var below = this.Look();
+        Directory.Delete(folder); // Dispose cannot look into it either.
+        Assert.Equal([folder], below.Unread);
     }
 
     // The project may be named by the Product's dependencies or by the tests', in another spelling of its path; a package is no project file.
@@ -130,6 +150,15 @@ public sealed class ProjectsBelowTest : IDisposable
 
         string[] Selected(string? word) => this.Names(ProjectSelection.Select(this.directory, word).Projects);
     }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern SafeFileHandle CreateFileW(string path, uint access, uint share, nint security, uint disposition, uint flags, nint template);
+
+    [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool DeviceIoControl(SafeFileHandle handle, uint code, byte[] input, int inputLength, nint output, int outputLength, out int returned, nint overlapped);
 
     private static string Dependency(string project) => $"Lib={{PackageId=\"lib\" PackageVersion=\"1\" Project=\"{project}\"}}";
 
