@@ -96,7 +96,7 @@ public partial class CallOriginRelationTest
     // SPEC 15.8.2 ("a relation that a Type .. only states bounds the region; it supplies a source only as part of the contract of a callable"): a helper that makes a chooser and
     // leaves its result Type out gives each call a fresh Origin, which the call's use decides; the layer's own relation is no source of it, however the result comes to it. A value
     // supplied there is one, also at a meet that names it (`made-meet-i`).
-    // Fail-before: every caller read the helper's result at one fixed Origin, so that each valid row was refused.
+    // Fail-before: every caller read the helper's result at one fixed Origin, so that each valid row but `made-local` and `made-meet` was refused.
     [Theory]
     [InlineData("made", "func go(rows: ref{origin s}/Array<Row{s}>) -> i32\n    let make = func [] () => " + Better + "    let better = make()\n    return better.f(rows[0]@ref, rows[1]@ref).score\n", "")]
     [InlineData("made-if", "func go(rows: ref{origin s}/Array<Row{s}>) -> i32\n    let make = func [] (last: bool) => if last => chooser(func [] (p: ref/Row{s}, q: ref/Row{s}) -> ref/Row{s} => q) else => " + Better + "    let better = make(true)\n    return better.f(rows[0]@ref, rows[1]@ref).score\n", "")]
