@@ -228,14 +228,14 @@ public sealed partial class Binding
         var (every, least) = (true, false);
         for (var i = 0; i < facts.Length; i++)
         {
-            var parameter = signature.Parameters[(int)(facts[i].Value >> 2)];
+            var parameter = signature.Parameters[(int)(facts[i].Value >> 3)];
             lenders[i] = parameter.InternalName;
             related[i] = ("parameter", signature, SourceSpan.FromBounds(parameter.InternalNameSpan.Start, Math.Max(parameter.InternalNameSpan.End, parameter.Type.Span.End)), null);
             least |= (facts[i].Value & 2) != 0;
 
             // What the input's own braces write, else the parameter's name (SPEC 15.2.1); an input `s/T` without braces has none (8.1.1).
             if ((UseNode(parameter.Type) is TypeSemanticsKoto { Type: not null, OriginExpression: { } written } ? written.ToString()
-                : TryPairLayer(HirTables.TypeOf(parameter.Type), out _, out _) ? null : parameter.InternalName) is { } origin)
+                : (facts[i].Value & 4) != 0 ? null : parameter.InternalName) is { } origin)
             {
                 origins.Add(origin);
                 if (notes.Count == 0 && origin != "static")
