@@ -1180,9 +1180,9 @@ public sealed partial class Binding
             }
 
             var (a, b) = (clause.Longer, clause.Shorter);
-            if (this.AwaitsPublication(cursor)) // A row of `type`'s formation, for the one that PublishFormations builds.
+            if (this.AwaitsPublication(cursor))
             {
-                // SPEC 15.3.6: a longer meet is a condition for each operand, so the others stay; one that `b` or an equality loses would state another relation.
+                // A row of `type`'s formation, for the one that PublishFormations builds. SPEC 15.3.6: a longer meet is a condition for each operand, so the others stay; one that `b` or an equality loses would state another relation.
                 if (Given(a) is not { } given || (clause.Equality && !ReferenceEquals(given, a)) || !ReferenceEquals(Given(b), b))
                 {
                     continue;
