@@ -811,8 +811,8 @@ public sealed partial class Binding
     }
 
     // SPEC 8.5.1, 8.6.2 (PLAN G3588): an `associate` line of an heir about a binding that it inherits is judged on the inherited path as a declared
-    // conformance's is on its own (ProveSpecification), and recorded at the line; a conformance that the heir does not inherit has no binding to
-    // speak of (Refuted).
+    // conformance's is on its own (ProveSpecification), and recorded at the line; a conformance that the heir does not inherit, by the base's condition
+    // or its mapping, has no binding to speak of (Refuted).
     private void JudgeHeirSpecifications(BoundConformancePath path, BindingMode mode)
     {
         foreach (var member in ((DeclarationContainerKoto)path.Type.Declaration).Members)
@@ -821,7 +821,7 @@ public sealed partial class Binding
             {
                 var self = this.ConformanceSelf(path);
                 var frame = this.BeginSite(clause);
-                var proof = this.ProveConstraint(self, path.Contract, path.Scope, clause);
+                var proof = this.ProveConstraint(self, path.Contract, this.scopes[path.Type.Declaration], clause);
                 proof = proof == ConstraintProof.Refuted ? proof : this.ProveSpecification(HirTables.Constraint(clause)!, path.Scope, self, null, clause);
                 this.RequireConstraintInFrame(clause, proof, mode, frame);
             }
