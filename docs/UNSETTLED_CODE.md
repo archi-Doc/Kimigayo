@@ -3180,3 +3180,10 @@ public func main()
 - **Program** (was PLAN G1891, by reading): `struct G<A, C>` with `C is Option<A>`, `Self is Box<A>` and `Self is Box<Pair<i32, C>>`.
 - **Right by SPEC:** the two never meet (8.9.1 step 2). **Today:** (dev 1c10f4b8a) `MayUnify` answers "may meet"; whether a record follows is not known (my `r12-twoconf-v` fails for two `put` of its own).
 - **Why it is not fixed:** no line says what the struct is for. No harm.
+
+## UC235 Two contradictory Callable premises, of which none can be met
+
+- **Program:** `artifacts/units/g4100/q1855/rv1/p/c-contra-q`: `F is Callable<() -> ref{a}/i32>` with `F is not Callable<() -> ref{b}/i32>` where `a outlives b`.
+- **Right by SPEC:** no callable can satisfy both (8.10, DECISIONS R7-M867), so nobody can write a call of it.
+- **Today:** (with Q-1855) `InvalidConstraint_Kd` 1:6; dev before it accepts the declaration.
+- **Why it is not fixed:** unrealistic. No harm.
