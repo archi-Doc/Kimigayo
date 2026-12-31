@@ -833,11 +833,13 @@ public sealed partial class Binding
         }
 
         this.LeaveFormations(type, value);
+        var formed = ReferenceEquals(owner, value) && this.placeRoots.GetValueOrDefault(SourceRef.Written(value)).Formed;
         foreach (var origin in type.FormsClause ? this.SummaryOf(type).Nodes : [])
         {
-            if (SlotRegion(origin) && VarRegion(origin) && ReferenceEquals(origin.Binder, owner))
+            // No source had it: a place formed it of parts that differ, or a later use may bound a region of it. Its clauses are judged once every body is bound (JudgeInferredTypes).
+            if (formed || (SlotRegion(origin) && VarRegion(origin) && ReferenceEquals(origin.Binder, owner)))
             {
-                this.AddObligation(new(BindingObligationKind.TypeFormation, value, BindingDeadline.BodyOrigins, type)); // A later use may bound its regions: its clauses are judged once every body is bound (JudgeInferredTypes).
+                this.AddObligation(new(BindingObligationKind.TypeFormation, value, BindingDeadline.BodyOrigins, type));
                 break;
             }
         }
