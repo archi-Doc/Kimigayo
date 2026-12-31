@@ -438,7 +438,7 @@ conditional designs/estimates are planning inputs, not adopted representations. 
 
 ## 2026-10-16 — Named alias declarations
 
-- [Named Alias Declarations](Changes/2026-10-16%20Named%20Alias%20Declarations.md): 一部取り込み (open).
+- [Named Alias Declarations](Changes/2026-10-16%20Named%20Alias%20Declarations.md): 取り込み済み (closed 2026-12-31, W-765).
   Intake: the owner requested an English specification-change and implementation plan after approving ordinary named
   alias declarations and their boundary rules. No section is integrated or frozen; implementation is unverified.
 - By the owner's explicit instruction, this plan takes precedence over SPEC and its references for its stated changes;
@@ -451,6 +451,8 @@ conditional designs/estimates are planning inputs, not adopted representations. 
   rule decides an opening target that reaches a named alias through a base clause; documentation comments and the owning
   mark are covered; implementation units of at most one hour a phase. The owner answered its §6's three questions with (A) on 2026-12-26. Added to
   the mapping: SPEC §§1.2, 2.3, 5.7, 9.5.1, 15.3.4, 22.1. Its landing A waits for PLAN G3309's closer.
+- Closed 2026-12-31: landing A (W-748), landing B (W-754) and the rest of its check (W-765) are on dev; the check of all
+  103 items is `artifacts/units/k-owner/plan-check/named-alias.md`. The owner's DECISIONS Q107 to Q109 depart from its 2.7.
 - Planned mapping: §2.1–2.2 → SPEC §§1, 6.1, 6.7, 9.1–9.3, 9.7.1, 18.2 and Appendix F; §2.3 → §§9.2, 9.5–9.6,
   18.1–18.2, 18.4.1; §2.4 → §§3.3.2, 8.1, 9.7.2, 15.3–15.4 and Appendix F; §2.5 → §§6.3.2, 6.5.2, 9.1, 9.7, 10.8;
   §2.6 → §§9.4, 18.2–18.3 and Appendix D; §2.7 → §§18.2.1, 19.1, 19.4; §3 → affected examples; §§4–5 → implementation,
