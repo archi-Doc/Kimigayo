@@ -308,8 +308,8 @@ public sealed partial class Binding
         }
     }
 
-    // Whether `proof`, Unknown, of `type`, which names a region of a body or a meet, is no verdict yet: JudgeInferredTypes reads both as what they are once the regions have closed (ClosedOrigins), and
-    // records there what stays unproven.
+    // Whether `proof`, Unknown, of `type`, which names a region of a body or a meet, is no verdict yet: a Type that a body infers is read once more when the regions have closed (JudgeInferredTypes,
+    // ClosedOrigins), and what stays unproven has its record there; that of a call's result (RequireCallTypes) or of a written Type is recorded at its own site at Final.
     private bool AwaitsRegions(ConstraintProof proof, BoundType type)
         => proof == ConstraintProof.Unknown && Array.Exists(this.SummaryOf(type).Nodes, static origin => origin.Kind == OriginKind.Intersection || FollowedKind(origin));
 
