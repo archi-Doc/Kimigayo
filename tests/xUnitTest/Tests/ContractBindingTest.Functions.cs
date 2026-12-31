@@ -243,6 +243,36 @@ public partial class ContractBindingTest
         CompilationTestHelper.AssertRecordsAtLines(requirement + kid, program, records);
     }
 
+    // SPEC 8.6.3 (PLAN G4179): an implementation that gives what the rule in its own case may give passes on a Loan that the requirement does not state, whether the case writes the rule or `F.Place{o}`, which the Contract makes one.
+    [Theory]
+    [InlineData("F.(Grp<E>).Place{o}")]
+    [InlineData("Rate<E>{o}")]
+    public void AnImplementationOwesWhatItsOwnCaseHides(string part)
+        => CompilationTestHelper.AssertRecordsAtLines(part, """
+            struct Rate<E> {origin o}
+                public let rate: (ref{o}/i32) -> E
+            contract Grp<E>
+                associate Place{origin o}
+            contract Kid<E>: Grp<E>
+                associate Grp<E>.Place{origin o} is Rate<E>{o}
+            enum Shelf<E, F> {origin o}
+                F is Kid<E>
+                One($part)
+            contract Desk<E>
+                associate Case{origin o}
+                func ask(self: ref/Self, p: ref/Self.Case{origin u}, q: ref{u}/i32) -> E
+            struct Clerk<T, F>
+                F is Kid<T>
+                Self is Desk<T>
+                associate Desk<T>.Case{origin o} is Shelf<T, F>{o}
+                public init() => ()
+                public func ask(self: ref/Self, p: ref/Shelf<T, F>{origin u}, q: ref{u}/i32) -> T => match p
+                    .One(let x) => x.rate(q)
+            public func main() => ()
+
+            """.Replace("$part", part, StringComparison.Ordinal),
+            "IncompatibleContractImplementation_Kd: Self is Desk<T>");
+
     // A requirement whose own contract is past the limit asks nothing here: each call of it is at that limit.
     [Fact]
     public void ARequirementPastTheLimitAsksNothing()
