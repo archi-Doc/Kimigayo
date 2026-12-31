@@ -175,6 +175,16 @@ test('colors declarations, Types and calls', () => {
   expectScope('alias Output = ::Kimi.Console', 'Output', 'entity.name.type.alias');
   expectScope('alias Output=Kimi.Console', 'Output', 'entity.name.type.alias');
   expectNoScope('alias Output => ::Kimi.Console', 'Output', 'entity.name.type.alias');
+  const items = 'public alias Items = Array<S.Item>';
+  expectScope(items, 'public', 'storage.modifier.access');
+  expectScope(items, 'alias', 'storage.type.alias');
+  expectScope(items, 'Items', 'entity.name.type.alias');
+  expectScope(items, 'Array', 'entity.name.type');
+  const nested = 'struct Point\n    alias Number = ref{static}/f64';
+  expectScope(nested, 'alias', 'storage.type.alias');
+  expectScope(nested, 'Number', 'entity.name.type.alias');
+  expectScope(nested, 'ref', 'storage.modifier.semantics');
+  expectScope(nested, 'f64', 'support.type.primitive');
   expectScope('func scale(value: i32 ! by as factor: i32) -> i32 => value * factor', 'as', 'keyword.other.naming');
   expectScope('alias Kimi.Windows', 'alias', 'storage.type.alias');
   expectScope('self.insertAt(position, value@move)', 'insertAt', 'entity.name.function.call');
