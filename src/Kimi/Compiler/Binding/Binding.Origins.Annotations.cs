@@ -635,7 +635,16 @@ public sealed partial class Binding
             }
 
             var (syntax, waiting) = (InputType(current.Owner, target.Input), this.withheldTypes);
-            carrier = this.BoundInputType(current.Owner, target.Input) ?? (syntax is null ? null : this.BindType(syntax, current));
+            carrier = this.BoundInputType(current.Owner, target.Input);
+            if (carrier is null && syntax is not null)
+            {
+                carrier = this.BindType(syntax, current);
+                if (this.bindingConstraintTypes && carrier?.NamesAssociatedProjection == true)
+                {
+                    this.Unbind(syntax); // SPEC 8.5.5 (PLAN G3943): a clause keeps its projections as written and reads this Type for its Origin alone; the header, which gives them their values, binds it.
+                }
+            }
+
             if (Withheld(syntax, carrier) && !this.AwaitsValue(carrier!))
             {
                 this.withheldTypes = waiting; // The input's value has failed, so the node that names it does not wait (BindType).

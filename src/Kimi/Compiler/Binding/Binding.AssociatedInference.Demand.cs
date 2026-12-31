@@ -1069,7 +1069,7 @@ public sealed partial class Binding
                 if (match.State is not (RequirementMatchState.Unique or RequirementMatchState.Unknown) && run.Records && identity.Symbol.Type is { } waitingResult)
                 {
                     run.Pairs.Clear();
-                    Koto? input = null;
+                    var input = match.State == RequirementMatchState.Ambiguous ? match.Member?.Declaration : null;
                     var undecided = match.State is RequirementMatchState.Pending or RequirementMatchState.Failed;
                     if (undecided)
                     {
