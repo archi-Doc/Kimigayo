@@ -115,6 +115,11 @@ internal static class CheckService
             : TestPresence.No;
     }
 
+    // SPEC 23.4: whether a project's Test unit is checked beside its Product: with TestSources, or where a Product check found a #Test or
+    // could not tell.
+    internal static bool ChecksTests(bool hasTestSources, TestPresence product)
+        => hasTestSources || product != TestPresence.No;
+
     // SPEC 23.2.2: exactly one CheckFaulted_Kd Error explains a Faulted result; earlier records are kept only when collection stayed intact.
     private static CheckOutput Faulted(DiagnosticFault fault, Exception exception, string? location, DiagnosticResult? kept = null)
         => new(CheckOutcome.Faulted, false, TestPresence.Unknown, DiagnosticFaults.Create(fault, exception, location, kept));
