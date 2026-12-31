@@ -12,6 +12,11 @@ namespace XunitTest;
 
 public class InheritedConformanceTest
 {
+    private const string ObjectReader = "contract Reader: ObjectPayload\n    func score(self: objref/Self) -> i32\nfunc call<T>(value: objref/T) -> i32\n    T is Reader\n    return value.score()\n";
+    private const string ObjectBase = "open struct Base\n    public init() => ()\n    public virtual func score(self: objref/Self) -> i32 => 1\n";
+    private const string ObjectConforming = "open struct Base\n    Self is Reader\n    public init() => ()\n    public virtual func score(self: objref/Self) -> i32 => 1\n";
+    private const string ObjectExclusive = "contract Bumps: ObjectPayload\n    func bump(self: objuniq/Self) -> ()\nfunc up<T>(x: objuniq/T) -> ()\n    T is Bumps\n    x.bump()\n";
+
     private const string InheritedNamesItsBase = """
         contract C
             func m(self: ref/Self, other: ref/Box<B>) -> i32
@@ -306,7 +311,9 @@ public class InheritedConformanceTest
     [InlineData(Bumps + "open struct Base\n    Self is Bumps\n    public var count: i32 = 1\n    public init() => ()\n    public func bump(self: uniq/Self) -> () => self.count += 1\nstruct Leaf: Base\n    public init() => ()\nfunc up<T>(x: uniq/T) -> ()\n    T is Bumps\n    x.bump()\nvar x = Leaf.init()\nup(x@uniq)\nup(x@uniq)\n", "struct Leaf: |Base")]
     [InlineData(Bumps + "open struct Base\n    Self is Bumps\n    public var count: i32 = 1\n    public init() => ()\n    public func bump(self: uniq/Self) -> () => self.count += 1\nstruct Leaf: Base\n    public init() => ()\nfunc up<T>(x: uniq/T) -> ()\n    T is Bumps\n    x.bump()\nfunc up(x: uniq/Leaf) -> () => ()\nvar x = Leaf.init()\nup(x@uniq)\n", "struct Leaf: |Base")] // Reduction regression: no longer selected past the limit (STATUS).
     [InlineData(Bumps + "open struct Base\n    Self is Bumps\n    public var count: i32 = 1\n    public init() => ()\n    public func bump(self: uniq/Self) -> () => self.count += 1\nstruct Leaf: Base\n    public init() => ()\nstruct Box<T>\n    T is Bumps\n    var item: T\nfunc peek(b: ref/Box<Leaf>) -> () => ()\nvar x = Leaf.init()\n", "struct Leaf: |Base")]
-    [InlineData("contract Reader: ObjectPayload\n    func score(self: objref/Self, bias: i32) -> i32\nopen struct Base\n    Self is Reader\n    public init() => ()\n    public virtual func score(self: objref/Self, bias: i32 = 1) -> i32 => bias\nfunc call<T>(value: objref/T) -> i32\n    T is Reader\n    return value.score(1)\nstruct Leaf: Base\n    public init() : base() => ()\n    override func score(self: objref/Self, bias: i32) -> i32 => base.score(bias) + 1\nlet value = Leaf.init()@obj\n_ = call(value@objref)\n", "struct Leaf: |Base")] // An object receiver projection is the same kind of limit (R1g; it refuted the conformance).
+    [InlineData("contract Reader: ObjectPayload\n    func score(self: objref/Self, bias: i32) -> i32\nopen struct Base\n    Self is Reader\n    public init() => ()\n    public virtual func score(self: objref/Self, bias: i32 = 1) -> i32 => bias\nfunc call<T>(value: objref/T) -> i32\n    T is Reader\n    return value.score(1)\nstruct Leaf: Base\n    public init() : base() => ()\n    override func score(self: objref/Self, bias: i32) -> i32 => base.score(bias) + 1\nlet value = Leaf.init()@obj\n_ = call(value@objref)\n", null)] // PLAN G83: a shared object receiver is projected; an exclusive one is the limit of a value's.
+    [InlineData(ObjectExclusive + "open struct Base\n    Self is Bumps\n    public var count: i32 = 1\n    public init() => ()\n    public func bump(self: objuniq/Self) -> () => self.count += 1\nstruct Leaf: Base\n    public init() => ()\nvar x = Leaf.init()@obj\nup(x@objuniq)\n", "struct Leaf: |Base")]
+    [InlineData(ObjectExclusive + "open struct Base\n    public var count: i32 = 1\n    public init() => ()\n    public func bump(self: objuniq/Self) -> () => self.count += 1\nstruct Leaf: Base\n    Self is Bumps\n    public init() => ()\nvar x = Leaf.init()@obj\nup(x@objuniq)\n", "|Self is Bumps")]
     public void AnUncomputedExclusiveWitnessIsOneLimitAtItsConformance(string source, string? at)
     {
         var diagnostics = DiagnosticCorpus.Check(source).Diagnostics;
@@ -324,6 +331,28 @@ public class InheritedConformanceTest
         // The limit is published from its recorded cause only; an independent error is still reported.
         var independent = DiagnosticCorpus.Check(source + "let bad: bool = 1\n").Diagnostics;
         Assert.Equal([nameof(DiagnosticCode.TypeMismatch_Kd), nameof(DiagnosticCode.Unsupported_Kd)], independent.Select(static x => x.Code).Order());
+    }
+
+    // SPEC 6.4.5, 8.6.2, 9.6.1 (PLAN G83, G3685): a member of a base implements a requirement with an `objref/Self` receiver for a derived Type that
+    // its own declaration proves Owned: at the call where the conformance is inherited, at the clause where the Type declares it. An
+    // override is no member of its own, a member of its own is not projected, and a `ref/Self` receiver erases nothing.
+    [Theory]
+    [InlineData("borrowed", ObjectConforming + "struct Leaf {origin a}: Base\n    public let r: ref{a}/i32\n    public init(r: ref{a}/i32) : base() => self.r = r\nfunc run(n: ref/i32) -> i32\n    let x = Leaf.init(n)@obj\n    return call(x@objref)\n", "UnprovenConstraint_Kd: call(x@objref)")]
+    [InlineData("borrowed-declared", ObjectBase + "struct Leaf {origin a}: Base\n    Self is Reader\n    public let r: ref{a}/i32\n    public init(r: ref{a}/i32) : base() => self.r = r\n", "UnprovenConstraint_Kd: Self is Reader")]
+    [InlineData("borrowed-override", ObjectBase + "struct Leaf {origin a}: Base\n    Self is Reader\n    public let r: ref{a}/i32\n    public init(r: ref{a}/i32) : base() => self.r = r\n    override func score(self: objref/Self) -> i32 => self.r@follow\n", "UnprovenConstraint_Kd: Self is Reader")]
+    [InlineData("borrowed-own", "open struct Base\n    public init() => ()\nstruct Leaf {origin a}: Base\n    Self is Reader\n    public let r: ref{a}/i32\n    public init(r: ref{a}/i32) : base() => self.r = r\n    public func score(self: objref/Self) -> i32 => self.r@follow\nfunc run(n: ref/i32) -> i32\n    let x = Leaf.init(n)@obj\n    return call(x@objref)\n", "")]
+    [InlineData("borrowed-unused", ObjectConforming + "struct Leaf {origin a}: Base\n    public let r: ref{a}/i32\n    public init(r: ref{a}/i32) : base() => self.r = r\n", "")]
+    [InlineData("generic", ObjectConforming + "struct Leaf<T>: Base\n    public let t: T\n    public init(t: T) : base() => self.t = t@move\nfunc run() -> i32\n    let x = Leaf.init(1)@obj\n    return call(x@objref)\n", "UnprovenConstraint_Kd: call(x@objref)")]
+    [InlineData("generic-owned", ObjectConforming + "struct Leaf<T>: Base\n    T is Owned\n    public let t: T\n    public init(t: T) : base() => self.t = t@move\nfunc run() -> i32\n    let x = Leaf.init(1)@obj\n    return call(x@objref)\n", "")]
+    [InlineData("generic-declared", ObjectBase + "struct Leaf<T>: Base\n    Self is Reader\n    public let t: T\n    public init(t: T) : base() => self.t = t@move\n", "UnprovenConstraint_Kd: Self is Reader")]
+    [InlineData("generic-when", ObjectBase + "struct Leaf<T>: Base\n    Self is Reader when T is Owned\n    public let t: T\n    public init(t: T) : base() => self.t = t@move\nfunc run() -> i32\n    let x = Leaf.init(1)@obj\n    return call(x@objref)\n", "")]
+    [InlineData("generic-middle", ObjectConforming + "open struct Middle<T>: Base\n    public let t: T\n    public init(t: T) : base() => self.t = t@move\nstruct Leaf: Middle<i32>\n    public init() : base(1) => ()\nfunc run() -> i32\n    let x = Leaf.init()@obj\n    return call(x@objref)\n", "UnprovenConstraint_Kd: call(x@objref)")]
+    [InlineData("other-self", "contract Pairs: ObjectPayload\n    func with(self: objref/Self, other: objref/Self) -> i32\nopen struct Base\n    Self is Pairs\n    public init() => ()\n    public func with(self: objref/Self, other: objref/Self) -> i32 => 1\nstruct Leaf: Base\n    public init() => ()\nfunc use<T>(value: objref/T) -> i32\n    T is Pairs\n    return value.with(value)\nfunc run() -> i32\n    let x = Leaf.init()@obj\n    return use(x@objref)\n", "UnsatisfiedConstraint_Kd: use(x@objref)")]
+    public void AnInheritedObjectReceiverNeedsAnOwnedType(string form, string program, string records)
+    {
+        var source = ObjectReader + program;
+        var actual = string.Join(" | ", DiagnosticCorpus.Check(source).Diagnostics.Select(x => $"{x.Code}: {source.Substring(x.Span!.Value.Start, x.Span.Value.Length)}"));
+        Assert.True(records == actual, $"{form}: {actual}");
     }
 
     // SPEC 8.3.2, 8.3.3 Limits, 12.7, 23.1.1, 23.1.2 (G1585's guards): a judgment that depends on an OCC-X limit alone is that limit's one

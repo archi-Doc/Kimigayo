@@ -347,15 +347,6 @@ public sealed partial class Binding
 
                     if (matches != ConstraintProof.Proven)
                     {
-                        // Object receiver projection is a separate implementation limit of the conformance, as OCC-X is
-                        // (UnsupportedProof), not evidence of a Self mismatch.
-                        var receiver = HirTables.Symbol(requirement)!.ReceiverIndex;
-                        if (receiver >= 0 && HirTables.TypeOf(requirement.Parameters[receiver].Type)?.Semantics is SemanticsKind.ObjRef or SemanticsKind.ObjUniq)
-                        {
-                            path.Unsupported = true;
-                            continue;
-                        }
-
                         path.RejectedSelfSignature = witness.Implementation;
                         return matches; // Refuted: the path is decided.
                     }

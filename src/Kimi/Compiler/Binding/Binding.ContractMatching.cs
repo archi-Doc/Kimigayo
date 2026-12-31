@@ -1045,6 +1045,11 @@ public sealed partial class Binding
             witness.RequirementReceiver = HirTables.Symbol(requirement)!.ReceiverIndex is var receiverIndex && receiverIndex >= 0 ? this.RequirementPart(HirTables.TypeOf(requirement.Parameters[receiverIndex].Type)!, conformance, premises, self) : null;
             witness.ImplementationReceiver = HirTables.Symbol(implementation)!.ReceiverIndex is var implementationIndex && implementationIndex >= 0 ? this.CallType(HirTables.TypeOf(implementation.Parameters[implementationIndex].Type)!, implementation, arguments, premises, null, origins, inputs, selection.DeclaringType) : null;
             witness.SetOrigins(origins.AsSpan(0, implementation.Origins.Count), inputs.AsSpan(0, InputOriginCount(implementation)));
+            if (witness is { BasePath: not null, RequirementReceiver.IsObjectBorrow: true })
+            {
+                proof = this.JoinPart(proof, this.ProveOwned(self, premises, conformance.Use), ref rests); // SPEC 8.6.2, 6.4.5: its base view of the object is an erasure.
+            }
+
             witness.ObjectCompatibility = selection.Path is not null && receiverIndex >= 0 ? ProjectedReceiverProof(HirTables.Symbol(implementation)!) : ConstraintProof.Proven;
             if (witness.ObjectCompatibility == ConstraintProof.Unknown)
             {
