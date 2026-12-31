@@ -109,7 +109,7 @@ internal sealed partial class HoverBuilder(SemanticQuery query)
                         }
                     }
                 }
-                catch (Exception ex) when (Compilation.OptionalHoverFailure(ex))
+                catch (Exception ex) when (HoverLimits.OptionalHoverFailure(ex))
                 {
                     compilation.RecordDocumentationFailure(source.Source, ex.Message);
                     this.documentationErrorSources.Add(source.Source.Path);
@@ -494,7 +494,7 @@ internal sealed partial class HoverBuilder(SemanticQuery query)
             });
             return documentation.ToArray();
         }
-        catch (Exception ex) when (Compilation.OptionalHoverFailure(ex))
+        catch (Exception ex) when (HoverLimits.OptionalHoverFailure(ex))
         {
             query.Compilation.RecordDocumentationFailure(syntax.CodeContext.SourceDocument, ex.Message, invalidateSource: false);
             failed = true;

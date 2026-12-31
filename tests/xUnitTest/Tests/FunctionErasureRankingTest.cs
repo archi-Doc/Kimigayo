@@ -125,7 +125,7 @@ public class FunctionErasureRankingTest(ITestOutputHelper output)
         var identity = SourceIdentity.FromPath(path);
         foreach (var related in new[] { false, true })
         {
-            var placed = WorkspaceCheck.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, related)[identity];
+            var placed = DiagnosticPlacement.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, related)[identity];
             Assert.Equal(result.Diagnostics.Length, placed.Length);
             var sent = Assert.Single(placed, x => x.Message.Contains(error.Label!, StringComparison.Ordinal));
             Assert.Equal(error.Display!.Range, sent.Range);

@@ -42,11 +42,6 @@ public partial class Compilation
 
     private IReadOnlyList<HoverAnchor> OwnHoverAnchors => this.hoverAnchors ?? (IReadOnlyList<HoverAnchor>)Array.Empty<HoverAnchor>();
 
-    // SPEC 23.4: an optional projection's (hover's, documentation's) own failure is any exception but a pending input. No projection is
-    // given a token, so an OperationCanceledException in one is its failure too (DECISIONS R9-M12: an operation given no token has no
-    // cancellation). The one predicate of every projection catch, the compiler's, the check entry's and the language server's.
-    internal static bool OptionalHoverFailure(Exception ex) => ex is not PendingInputException;
-
     internal void RecordHover(Koto syntax, SourceDocument source, SourceSpan token)
     {
         if (this.CollectHover && this.HoverFailure is null && token.Length != 0)
@@ -61,7 +56,7 @@ public partial class Compilation
                 (this.hoverAnchors ??= []).Add(new(syntax, source, token));
                 this.composedAnchors = null;
             }
-            catch (Exception ex) when (OptionalHoverFailure(ex))
+            catch (Exception ex) when (HoverLimits.OptionalHoverFailure(ex))
             {
                 this.HoverFailure = ex.Message;
                 (this.hoverAnchors, this.composedAnchors) = (null, null);

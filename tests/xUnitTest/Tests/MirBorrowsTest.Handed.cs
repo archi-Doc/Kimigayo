@@ -2776,6 +2776,38 @@ public sealed partial class MirBorrowsTest
         Assert.Equal(string.Empty, Records(LendsByALaw(office, desk, slot, clause, put, named, "first")));
     }
 
+    // SPEC 15.6.4 ("itself or in a value that holds it"), 8.5.3 (PLAN G4167, G4134): a law counts at each application that a declared Type of the contract stores, at any depth: `word` is given a
+    // step that holds a rule from a line to a word of it, so its result may be of the line. A rule at the line's Origin alone relates it with no word, nor does a Type that only knows the family.
+    [Theory]
+    [InlineData("struct Step@|    public let r: T.R{i, o}")]
+    [InlineData("struct Step@|    public let r: (i32, Option<T.R{i, o}>)")]
+    [InlineData("struct Cell<V>|    public let v: V|struct Step@|    public let r: Cell<T.R{i, o}>")]
+    [InlineData("enum Step@|    By(i32, T.R{i, o})|    Not")]
+    [InlineData("struct Inner@|    public let r: T.R{i, o}|struct Step@|    public let s: Inner<T>{i: i, o: o}")]
+    [InlineData("struct Inner@|    public let r: T.R{i, o}|struct Step@|    public let s: Array<obj/Inner<T>{i: i, o: o}>")]
+    [InlineData("open struct Inner@|    public let r: T.R{i, o}|struct Step<T> {origin i, origin o}: Inner<T>{i: i, o: o}|    T is Rules|    public let n: i32")]
+    [InlineData("struct Step@|    public let r: T.R{i, o}|    public let next: Option<obj/Step<T>{i: i, o: o}>")]
+    [InlineData(
+        "contract Make<V>|    func make(self: ref/Self) -> V|contract Makers: Rules|    associate M{origin i, origin o} is Make<Inner<Self>{i: i, o: o}>|" +
+        "struct Inner@|    public let r: T.R{i, o}|struct Step<T> {origin i, origin o}|    T is Makers|    public let m: T.M{i, o}",
+        "ComparisonLoanConflict_Kd line@follow = [8, 9]",
+        "Makers")] // what the law's value gives stores the rule
+    [InlineData("struct Step@|    public let r: T.R{i, i}|    public let o: ref{o}/i32", "")]
+    [InlineData("struct Inner@|    public let r: T.R{i, o}|struct Step@|    public let s: Inner<T>{i: i, o: i}|    public let o: ref{o}/i32", "")]
+    [InlineData("struct Step@|    public let r: ref{i}/T.Mark|    public let o: ref{o}/i32", "")]
+    public void ALawIsReadAtEachApplicationThatADeclaredTypeStores(string step, string records = "ComparisonLoanConflict_Kd line@follow = [8, 9]", string knows = "Rules")
+    {
+        const string Write = "    line@follow = [8, 9]\n", Read = "    let n = r@follow\n";
+        Assert.Equal(records, Records(Taken(Write + Read)));
+        Assert.Equal(string.Empty, Records(Taken(Read + Write)));
+
+        string Taken(string end)
+            => "contract Rule<A, B>\n    func apply(self: ref/Self, a: A) -> B\ncontract Rules\n    associate Mark\n    associate R{origin i, origin o} is Rule<ref{i}/Array<i32>, ref{o}/i32>\n" +
+                $"{step.Replace("@", "<T> {origin i, origin o}|    T is Rules", StringComparison.Ordinal).Replace('|', '\n')}\n" +
+                $"func word<T>(s: ref/Step<T>{{i: origin i, o: origin o}}, line: ref{{i}}/Array<i32>) -> ref{{o}}/i32\n    T is {knows}\n    $abort(\"x\")\n" +
+                $"func late<T>(s: ref/Step<T>{{i: origin i, o: origin o}}, line: uniq{{i}}/Array<i32>)\n    T is {knows}\n    let r = word(s, line@follow@ref)\n{end}public func main() => ()\n";
+    }
+
     // SPEC 8.5.4: a law whose family has a formation condition (`for`) hands nothing at an application that the premises do not form, for no body can name it: a Loan given to `write` ends with it.
     [Theory]
     [InlineData("", "return", "", "")]

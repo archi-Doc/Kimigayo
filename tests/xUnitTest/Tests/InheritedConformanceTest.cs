@@ -405,7 +405,7 @@ public class InheritedConformanceTest
             new Kimigayo(console).Render(new(result.Diagnostics, result.Sources), string.Empty);
             Assert.Contains("Base.same keeps Base as Self", console.Text, StringComparison.Ordinal);
             var identity = SourceIdentity.FromPath(result.Sources[error.Source].Path);
-            var sent = Assert.Single(WorkspaceCheck.Place(result, [identity], identity, true)[identity]);
+            var sent = Assert.Single(DiagnosticPlacement.Place(result, [identity], identity, true)[identity]);
             Assert.Equal(error.Display!.Range, sent.Range);
             Assert.Contains("Base.same keeps Base as Self", sent.Message, StringComparison.Ordinal);
             var independent = DiagnosticCorpus.Check(source + "\nlet bad: bool = 1");

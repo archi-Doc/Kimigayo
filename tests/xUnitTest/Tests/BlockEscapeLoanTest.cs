@@ -349,11 +349,11 @@ public class BlockEscapeLoanTest(ITestOutputHelper output)
         Assert.DoesNotContain("Note: ", console.Text, StringComparison.Ordinal);
 
         var identity = SourceIdentity.FromPath(checkOutput.Sources[record.Source].Path);
-        var plain = Assert.Single(WorkspaceCheck.Place(checkOutput, [identity], identity, false)[identity]);
+        var plain = Assert.Single(DiagnosticPlacement.Place(checkOutput, [identity], identity, false)[identity]);
         Assert.Equal((record.Code, record.Display!.Range), (plain.Code, plain.Range));
         Assert.Contains(BorrowLabel, plain.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("note: ", plain.Message, StringComparison.Ordinal);
-        var related = Assert.Single(WorkspaceCheck.Place(checkOutput, [identity], identity, true)[identity]);
+        var related = Assert.Single(DiagnosticPlacement.Place(checkOutput, [identity], identity, true)[identity]);
         Assert.Equal(record.Related!.Select(static x => x.Range), related.RelatedInformation!.Select(static x => (SourceRange?)x.Location.Range));
 
         var json = JsonSerializer.Serialize(result, DiagnosticJsonContext.Default.DiagnosticResult);
