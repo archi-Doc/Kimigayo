@@ -801,25 +801,25 @@ public sealed partial class Binding
     // callable's own signature is no part of it.
     private void DeclaredParts(BindingScope scope, ReadOnlySpan<BoundType> signature, List<HandedCallable> handed, List<(BoundType? Type, PairCase[] Cases)> subjects, PairCase[] cases)
     {
-        var views = HasTypeIdentity(scope);
+        var (views, kept) = (HasTypeIdentity(scope), new RetentionView(scope, cases, ShownTypes.Kept));
         var bounds = handed.Count;
         foreach (var type in signature)
         {
-            this.DeclaredPart(views ? this.ViewedDeclared(type, subjects, cases) : type, handed, subjects, cases);
+            this.DeclaredPart(views ? this.ViewedDeclared(type, subjects, cases) : type, handed, subjects, kept);
         }
 
         for (var i = 0; i < bounds; i++)
         {
             var viewed = views ? this.ViewedDeclared(handed[i].Declared!, subjects, cases) : handed[i].Declared!;
             handed[i] = handed[i] with { Declared = viewed };
-            TyCtxt.Given(viewed).ForEach(part => this.DeclaredPart(part, handed, subjects, cases));
+            TyCtxt.Given(viewed).ForEach(part => this.DeclaredPart(part, handed, subjects, kept));
         }
     }
 
-    // The Function parts of a declared Type into the list, each once among the Declared (DeclaredParts).
-    private void DeclaredPart(BoundType type, List<HandedCallable> handed, List<(BoundType? Type, PairCase[] Cases)> subjects, PairCase[] cases)
+    // The Function parts of a declared Type in a view into the list, each once among the Declared (DeclaredParts).
+    private void DeclaredPart(BoundType type, List<HandedCallable> handed, List<(BoundType? Type, PairCase[] Cases)> subjects, RetentionView view)
     {
-        foreach (var part in this.types.HandedFunctions(type, subjects, cases))
+        foreach (var part in this.types.HandedFunctions(type, subjects, view))
         {
             var listed = false;
             for (var k = 0; !listed && k < handed.Count; k++)
@@ -1213,7 +1213,7 @@ public sealed partial class Binding
         foreach (var callable in evidence.Callables)
         {
             List<HandedCallable> handed = [this.HandedCallableOf(callable.Subject!, callable.RequiredType!, callable.Mask)];
-            this.DeclaredPart(handed[0].Signature, handed, this.retentionPast, this.retentionViews.Instantiated.Cases);
+            this.DeclaredPart(handed[0].Signature, handed, this.retentionPast, this.retentionViews.Instantiated);
             handed.ForEach(x => this.AddErasedSignature(environment, x, rule));
         }
     }

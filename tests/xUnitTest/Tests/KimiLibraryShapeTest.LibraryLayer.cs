@@ -468,7 +468,7 @@ public partial class KimiLibraryShapeTest
             ["Binding.retentionOccurred"] = Rule.Program,
             ["Binding.types.handedFound"] = Rule.Program, // HandedCallables' walk.
             ["Binding.types.handedSeen"] = Rule.Program,
-            ["Binding.types.handedHeld"] = Rule.Program, // HandedFunctions' held Closures and its answer.
+            ["Binding.types.handedRead"] = Rule.Program, // The Types that HandedFunctions read, and its answer.
             ["Binding.types.handedFunctions"] = Rule.Program,
             ["Binding.types.handedPast"] = Rule.Program, // HandedPast's answers, per HandedCallables query (G408-B).
             ["Binding.types.retentionBounds"] = Rule.Program, // A retention computation's handed callables (HandedSignatures, HandedInstances, InstanceParts).
