@@ -50,6 +50,8 @@ internal sealed record TryAnswer
 
     public LookedBelow? LookedBelow { get; init; }
 
+    public AnswerList<EditedItem>? Edited { get; init; }
+
     public required AnswerList<DiagnosticItem> Diagnostics { get; init; }
 
     public AnswerList<ChangedItem>? Changed { get; init; }
@@ -122,7 +124,13 @@ internal sealed record TryAnswer
 
 internal sealed record AnswerPart(string From, TryArguments? Next);
 
-internal readonly record struct CheckedState(string Number, bool Now);
+/// <summary>The state that was checked: what the request makes of it, and what is known of it besides.</summary>
+/// <param name="Number">The state's number.</param>
+/// <param name="Now">Whether it was read from the disk for this answer.</param>
+/// <param name="Candidate">Whether it was made by edits, by this request or by an earlier one; null for no.</param>
+/// <param name="From">The state that this request edited; null without edits.</param>
+/// <param name="Seen">Of a candidate, whether an earlier answer showed it as the disk's; null for no.</param>
+internal readonly record struct CheckedState(string Number, bool Now, bool? Candidate = null, string? From = null, bool? Seen = null);
 
 internal readonly record struct StateName(string Project, string Number);
 
@@ -144,6 +152,33 @@ internal sealed record AnswerList<T>(int Count, T[]? Items, int? First = null, s
     }
 }
 
+/// <summary>A change that edits made: of a document as a whole, or of the lines that edits touch.</summary>
+/// <param name="At">The place in the base.</param>
+/// <param name="Change">What became of it.</param>
+/// <param name="Taken">The base's lines there; null for none, and for what is no text that is known.</param>
+/// <param name="Given">The candidate's lines there; null for none.</param>
+internal sealed record EditedItem(Place At, DocumentChange Change, ShownText? Taken, ShownText? Given)
+{
+    /// <summary>Forms the entries of the changes.</summary>
+    /// <param name="changes">The changes.</param>
+    /// <param name="folder">The project's folder.</param>
+    /// <returns>The entries.</returns>
+    public static IEnumerable<EditedItem> Of(IEnumerable<PathChange> changes, string folder)
+        => changes.SelectMany(x => x.Parts().Select(y => new EditedItem(Place.Of(TryAnswer.Name(x.File.Value, folder), y.At), y.Change, ShownText.Of(y.Taken, y.Offset), ShownText.Of(y.Given, y.Offset))));
+}
+
+/// <summary>A text of an answer, as many of its first lines as an entry shows.</summary>
+/// <param name="Text">The lines with their ends.</param>
+/// <param name="LinesLeftOut">How many lines are left out or cut; null for none.</param>
+internal sealed record ShownText(string Text, int? LinesLeftOut)
+{
+    private const int MaximumLines = 12;
+    private const int MaximumLength = 1_000;
+
+    public static ShownText? Of(string? text, int place)
+        => text is null ? null : TextEdits.FirstLines(text, MaximumLines, MaximumLength, place) is var (shown, left) ? new(shown, left == 0 ? null : left) : null;
+}
+
 internal readonly record struct NotCheckedItem(UncheckedKind What, string? Name, bool? Known);
 
 internal readonly record struct ChangedItem(string File, FileChange Change);
@@ -158,7 +193,11 @@ internal sealed record LookedBelow(string Folder, int Projects, bool ToTheEnd, P
             : new(SourceIdentity.Spelling(below.Folder), below.Projects.Count(), below.Stopped is null, below.Stopped, null, null);
 }
 
-internal sealed record Place(string File, int? Line, int? Character, int? EndLine, int? EndCharacter);
+internal sealed record Place(string File, int? Line, int? Character, int? EndLine, int? EndCharacter)
+{
+    public static Place Of(string file, SourceRange? range)
+        => new(file, range?.Start.Line + 1, range?.Start.Character + 1, range?.End.Line + 1, range?.End.Character + 1);
+}
 
 internal sealed record RelatedItem(string Role, Place? At, string? Label, DiagnosticExcerptLine? Excerpt);
 
@@ -192,6 +231,6 @@ internal sealed record DiagnosticItem(string Code, DiagnosticSeverity Severity, 
             x.Repairs?.Select(y => new RepairItem(y.Kind, y.Title, y.Facts, [.. y.Edits.Select(z => new EditItem(At(z.Source, z.Range)!, z.Text, z.Replaced))], y.Verified, y.Required)).ToArray());
 
         Place? At(int source, SourceRange? range)
-            => source < 0 ? null : new(TryAnswer.Name(sources[source].Path, folder), range?.Start.Line + 1, range?.Start.Character + 1, range?.End.Line + 1, range?.End.Character + 1);
+            => source < 0 ? null : Place.Of(TryAnswer.Name(sources[source].Path, folder), range);
     }
 }

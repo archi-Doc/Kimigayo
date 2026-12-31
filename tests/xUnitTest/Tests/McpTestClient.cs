@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO.Pipelines;
 using System.Text;
 using System.Text.Json;
+using Kimi.Csp;
 using Kimi.Mcp;
 using Xunit;
 
@@ -83,6 +84,10 @@ internal sealed class McpTestClient : IAsyncDisposable
                 case JsonValueKind.Object when name == "next":
                     Contains(value.GetRawText());
                     break;
+                case JsonValueKind.Object when name is "taken" or "given":
+                    Assert.All(TextEdits.Lines(value.GetProperty("text").GetString()!)[..^1], x => Contains(x.Length == 0 ? name == "taken" ? "\n-" : "\n+" : $"\n{(name == "taken" ? '-' : '+')} {x}\n"));
+                    Contains(value.TryGetProperty("linesLeftOut", out var left) ? $"\\ {(name == "taken" ? '-' : '+')}: {left.GetInt32().ToString("N0", CultureInfo.InvariantCulture)} line" : string.Empty);
+                    break;
                 case JsonValueKind.Object:
                     foreach (var member in value.EnumerateObject())
                     {
@@ -109,15 +114,17 @@ internal sealed class McpTestClient : IAsyncDisposable
                     {
                         ("accepted", "True") => json.GetProperty("accepted").GetBoolean() ? "ACCEPTED" : "accepted",
                         ("accepted", _) or ("outcome", "Completed") => string.Empty,
-                        ("now", "True") => ": the files on the disk now.",
-                        ("now", _) => "as you saw it before",
+                        ("now", "True") => ": the files on the disk now",
+                        ("now", _) => json.GetProperty("state").TryGetProperty("candidate", out _) ? "no file was changed" : "as you saw it before",
+                        ("candidate", _) => "candidate",
+                        ("seen", _) => "The same files were on the disk when you asked for them before.",
                         ("debug", var x) => "Debug " + x.ToLowerInvariant(),
                         ("toTheEnd", "True") => ", to the end",
                         ("toTheEnd", _) => "not to the end",
                         ("stoppedBy", _) => "is the most",
                         ("tests", var x) => x == "No" ? "Tests: the project has none." : "Tests: whether the project has any is not known.",
-                        ("change", var x) => x switch { "Added" => ": new", "Removed" => ": gone", _ => ": changed" },
-                        ("failure", var x) => x switch { "InvalidRequest" => "invalid request (", "NoLongerKept" => "no longer kept", _ => "too large" },
+                        ("change", var x) => x switch { "Added" => ": new", "Removed" => ": gone", "Changed" => ": changed", "Unchanged" => ": the edit leaves it as it is", "ReplacedWhole" => ": replaced whole", _ => ": " + x.ToLowerInvariant() },
+                        ("failure", var x) => x switch { "InvalidRequest" => "invalid request (", "NoLongerKept" => "no longer kept", "PlaceNotDecided" => "place not decided", "Conflict" => "conflict", "InvalidChangeSet" => "invalid edits", _ => "too large" },
                         ("severity", var x) => x.ToLowerInvariant(),
                         (_, var x) => x.Replace("\r", "\\r", StringComparison.Ordinal).Replace("\n", "\\n", StringComparison.Ordinal).Replace("\t", "\\t", StringComparison.Ordinal),
                     });

@@ -165,10 +165,15 @@ public sealed class McpAnswerTest
         var names = schema.GetProperty("properties").EnumerateObject().Select(static x => x.Name).ToArray();
         var every = new TryArguments("p", "t", true, CheckMode.Test, new string('a', 64), "changed:12");
         var json = JsonSerializer.Serialize(every, McpJsonContext.Plain.TryArguments);
-        Assert.Equal(names, JsonElement.Parse(json).EnumerateObject().Select(static x => x.Name));
+        Assert.Equal(names.Except(["edits"]), JsonElement.Parse(json).EnumerateObject().Select(static x => x.Name)); // No answer names a request with edits.
         Assert.Empty(new JsonSchema(schema.GetRawText()).Errors(json));
         Assert.Equal(every, TryArguments.Read(JsonElement.Parse(json)));
-        foreach (var list in (string[])["notChecked", "diagnostics", "changed", "files"])
+
+        const string edits = """{"base":"0123456789ab","edits":[[{"document":"a","quote":"b","new":"c"},{"document":"a","content":"b"},{"document":"a","create":"b"},{"document":"a","delete":true},{"document":"a","as":"0123456789ab"}]]}""";
+        Assert.Empty(new JsonSchema(schema.GetRawText()).Errors(edits));
+        Assert.Equal([new("a", "b", "c"), new("a", Content: "b"), new("a", Create: "b"), new("a", Delete: true), new("a", As: "0123456789ab")], TryArguments.Read(JsonElement.Parse(edits)).Edits!);
+        Assert.Equal(["document", "quote", "new", "content", "create", "delete", "as"], schema.GetProperty("properties").GetProperty("edits").GetProperty("items").GetProperty("items").GetProperty("properties").EnumerateObject().Select(static x => x.Name));
+        foreach (var list in (string[])["notChecked", "edited", "diagnostics", "changed", "files"])
         {
             Assert.Equal(list + ":7", AnswerPlace.Read(list + ":7").ToString());
         }

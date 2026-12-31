@@ -1,0 +1,428 @@
+// Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
+
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Kimi.Mcp;
+using Xunit;
+
+namespace XunitTest;
+
+// SPEC 23.5: the tool `try` with edits, as an AI client uses it: a state that it has seen, edited in memory, checked, and edited further. No file is written.
+public sealed class McpEditTest : IDisposable
+{
+    private const string Main = "public group G\n    public func one() -> i32 => 1\n    public func two() -> i32 => 2\n";
+    private const string Tests = "#Test\nfunc works()\n    $expect(G.one() == 1)\n";
+    private const string Util = "public group U\n    public func three() -> i32 => 3\n";
+
+    private readonly string directory = Path.Combine(Path.GetTempPath(), "kimi-edit-" + Guid.NewGuid().ToString("N"));
+
+    public McpEditTest() => Directory.CreateDirectory(this.directory);
+
+    public void Dispose() => Directory.Delete(this.directory, true);
+
+    // The whole text of a candidate that is accepted, as an AI reads it, and what its JSON says of the edits.
+    [Fact]
+    public async Task AnAcceptedCandidateReadsSo()
+    {
+        await using var client = this.Client();
+        var state = await this.Take(client);
+        var (json, text) = await Edit(client, state, new { document = "main.kimi", quote = "one() -> i32 => 1", @new = "one() -> i32 => 4 - 3" }, new { document = "Util.kimi", create = Util });
+        Assert.Equal(
+            """
+            ACCEPTED as far as it was checked, Product and Test: 0 errors, 0 warnings. What NOT CHECKED lists was not looked at.
+            State #2: a candidate made from state #1; no file was changed.
+            Project C:/work/App/App.kimiproj, target x86_64-pc-windows-msvc, Debug false. Files are named from C:/work/App.
+            Product: accepted, 0 errors, 0 warnings.
+            Test: accepted, 0 errors, 0 warnings.
+
+            NOT CHECKED (1):
+            - Nothing was built or run.
+            Looked for projects that use this one below C:/work (without bin, obj, links and names that begin with '.'), to the end: 1 project file looked at.
+
+            EDITED (2), places and lines with - as in state #1:
+            main.kimi:2:17 to 2:34: edited
+            -     public func one() -> i32 => 1
+            +     public func one() -> i32 => 4 - 3
+            Util.kimi: created
+            + public group U
+            +     public func three() -> i32 => 3
+
+            DIAGNOSTICS: none.
+
+            FILES READ (4): not listed. For their names and SHA-256 call try with {"project":"C:/work/App/App.kimiproj","base":"#2","start":"files:1"}
+
+            """.ReplaceLineEndings("\n"),
+            this.Neutral(text, state));
+        Assert.Equal(
+            """{"count":2,"items":[{"at":{"file":"main.kimi","line":2,"character":17,"endLine":2,"endCharacter":34},"change":"Edited","taken":{"text":"    public func one() -> i32 => 1\n"},"given":{"text":"    public func one() -> i32 => 4 - 3\n"}},{"at":{"file":"Util.kimi"},"change":"Created","given":{"text":"public group U\n    public func three() -> i32 => 3\n"}}],"since":"#1"}""",
+            this.Neutral(json.GetProperty("edited").GetRawText(), state));
+        Assert.Equal("""{"number":"#2","now":false,"candidate":true,"from":"#1"}""", this.Neutral(json.GetProperty("state").GetRawText(), state));
+        Assert.Equal(["App.kimiproj", "main.kimi", "t.kimi"], this.Files());
+        Assert.Equal(Main, File.ReadAllText(this.At("App/main.kimi")));
+    }
+
+    // The whole text of a candidate that is rejected: the edited lines beside the error that they make.
+    [Fact]
+    public async Task ARejectedCandidateReadsSo()
+    {
+        await using var client = this.Client();
+        var state = await this.Take(client);
+        var (_, text) = await Edit(client, state, new { document = "main.kimi", quote = "=> 2", @new = "=> none" });
+        Assert.Equal(
+            """
+            REJECTED: 1 error, 0 warnings.
+            State #2: a candidate made from state #1; no file was changed.
+            Project C:/work/App/App.kimiproj, target x86_64-pc-windows-msvc, Debug false. Files are named from C:/work/App.
+            Product: rejected, 1 error, 0 warnings.
+            Test: rejected, 1 error, 0 warnings.
+
+            NOT CHECKED (1):
+            - Nothing was built or run.
+            Looked for projects that use this one below C:/work (without bin, obj, links and names that begin with '.'), to the end: 1 project file looked at.
+
+            EDITED (1), places and lines with - as in state #1:
+            main.kimi:3:30 to 3:34: edited
+            -     public func two() -> i32 => 2
+            +     public func two() -> i32 => none
+
+            DIAGNOSTICS (1), each once, with the units that gave it:
+            1. error UnresolvedBinding_Kd, Language, in Product and Test
+            main.kimi:3:33 to 3:37
+            Required Name or Type information remains unresolved after final Binding
+            3 |     public func two() -> i32 => none
+              |                                 ^^^^
+
+            FILES READ (3): not listed. For their names and SHA-256 call try with {"project":"C:/work/App/App.kimiproj","base":"#2","start":"files:1"}
+
+            """.ReplaceLineEndings("\n"),
+            this.Neutral(text, state));
+    }
+
+    // The whole text and data of a quotation that is there three times: nothing is made, and each place has its line.
+    [Fact]
+    public async Task APlaceThatIsNotDecidedReadsSo()
+    {
+        await using var client = this.Client();
+        var state = await this.Take(client);
+        var (json, text) = await Edit(client, state, new { document = "main.kimi", quote = "public ", @new = string.Empty });
+        Assert.Equal(
+            """
+            FAILED, place not decided (argument "edits"): 1 of 1 edits cannot be made on state #1, so none was.
+            Nothing was checked.
+            Edit 1, place not decided (SeveralPlaces): main.kimi has this quotation 3 times, and it must stand there exactly once. Quote more of the text around the place that you mean.
+            searched: main.kimi:1:1 to 4:1
+            main.kimi:1:1 to 1:8
+            1 | public group G
+              | ^^^^^^^
+            main.kimi:2:5 to 2:12
+            2 |     public func one() -> i32 => 1
+              |     ^^^^^^^
+            main.kimi:3:5 to 3:12
+            3 |     public func two() -> i32 => 2
+              |     ^^^^^^^
+
+            """.ReplaceLineEndings("\n"),
+            this.Neutral(text, state));
+        Assert.Equal(
+            """{"failure":"PlaceNotDecided","message":"1 of 1 edits cannot be made on state #1, so none was.","argument":"edits","edits":{"count":1,"items":[{"edit":1,"failure":"PlaceNotDecided","reason":"SeveralPlaces","file":"main.kimi","message":"main.kimi has this quotation 3 times, and it must stand there exactly once. Quote more of the text around the place that you mean.","searched":{"file":"main.kimi","line":1,"character":1,"endLine":4,"endCharacter":1},"places":{"count":3,"items":[{"at":{"file":"main.kimi","line":1,"character":1,"endLine":1,"endCharacter":8},"excerpt":{"line":1,"text":"public group G","start":0,"length":7}},{"at":{"file":"main.kimi","line":2,"character":5,"endLine":2,"endCharacter":12},"excerpt":{"line":2,"text":"    public func one() -> i32 => 1","start":4,"length":7}},{"at":{"file":"main.kimi","line":3,"character":5,"endLine":3,"endCharacter":12},"excerpt":{"line":3,"text":"    public func two() -> i32 => 2","start":4,"length":7}}]}}]}}""",
+            this.Neutral(json.GetRawText(), state));
+    }
+
+    // The whole text and data of a conflict: a new document whose name is taken. Every failed edit of the call is told, whatever its kind; none is made.
+    [Fact]
+    public async Task AConflictReadsSo()
+    {
+        await using var client = this.Client();
+        var state = await this.Take(client);
+        var (json, text) = await Edit(client, state, new { document = "main.kimi", create = Util }, new { document = "Util.kimi", create = Util }, new { document = "main.kimi", quote = "three", @new = "four" }, new { document = "App.kimiproj", delete = true });
+        Assert.Equal(
+            """
+            FAILED, conflict (argument "edits"): 3 of 4 edits cannot be made on state #1, so none was.
+            Nothing was checked.
+            Edit 1, conflict (AlreadyThere): main.kimi is there already. "create" makes a new document; to replace this one whole send "content".
+            Edit 3, place not decided (NoPlace): main.kimi does not have this quotation. It must stand there character by character, blanks too; only the kinds of line ends count as one. No similar place was looked for.
+            searched: main.kimi:1:1 to 4:1
+            Edit 4, invalid edits (ProjectOrLockFile): App.kimiproj is no source, and only sources are edited here. Change it on the disk, then call try without "base".
+
+            """.ReplaceLineEndings("\n"),
+            this.Neutral(text, state));
+        Assert.Equal("""{"edit":1,"failure":"Conflict","reason":"AlreadyThere","file":"main.kimi","message":"main.kimi is there already. \"create\" makes a new document; to replace this one whole send \"content\"."}""", json.GetProperty("edits").GetProperty("items")[0].GetRawText());
+
+        // Nothing is remembered of it, and the state can be edited as before.
+        Assert.Equal("NoLongerKept", (await client.TryAsync(new { project = "App", @base = "0123456789ab" })).Json.GetProperty("failure").GetString());
+        Assert.True((await Edit(client, state, new { document = "Util.kimi", create = Util })).Json.GetProperty("accepted").GetBoolean());
+    }
+
+    // The shape of the edits is refused before anything is looked at, by the number of the edit, with what it should be; an unknown member by its name.
+    [Theory]
+    [InlineData("[]", "BadArgument", "needs one proposal")]
+    [InlineData("[[]]", "BadArgument", "each a list of at least one edit")]
+    [InlineData("{}", "BadArgument", "needs a list of proposals")]
+    [InlineData("[{\"document\":\"a\",\"delete\":true}]", "BadArgument", "[[{\"document\":")]
+    [InlineData("[[{\"document\":\"a\",\"delete\":true}],[{\"document\":\"a\",\"content\":\"\"}]]", "BadArgument", "several in one call are not yet taken")]
+    [InlineData("[[1]]", "BadArgument", "Edit 1 is an object.")]
+    [InlineData("[[{\"document\":\"a\",\"delete\":true},{\"delete\":true}]]", "BadArgument", "Edit 2 names no \"document\".")]
+    [InlineData("[[{\"document\":\"\",\"delete\":true}]]", "BadArgument", "Edit 1 names no \"document\".")]
+    [InlineData("[[{\"document\":\"a\"}]]", "BadArgument", "Edit 1 says not exactly one thing")]
+    [InlineData("[[{\"document\":\"a\",\"content\":\"\",\"delete\":true}]]", "BadArgument", "says not exactly one thing")]
+    [InlineData("[[{\"document\":\"a\",\"quote\":\"a\",\"new\":\"b\",\"content\":\"c\"}]]", "BadArgument", "says not exactly one thing")]
+    [InlineData("[[{\"document\":\"a\",\"new\":\"b\",\"create\":\"c\"}]]", "BadArgument", "says not exactly one thing")]
+    [InlineData("[[{\"document\":\"a\",\"new\":\"b\"}]]", "BadArgument", "To replace the whole document send \"content\".")]
+    [InlineData("[[{\"document\":\"a\",\"quote\":\"b\"}]]", "BadArgument", "an empty text to delete it")]
+    [InlineData("[[{\"document\":\"a\",\"quote\":\"\",\"new\":\"b\"}]]", "BadArgument", "has an empty \"quote\"")]
+    [InlineData("[[{\"document\":\"a\",\"delete\":false}]]", "BadArgument", "\"delete\":true")]
+    [InlineData("[[{\"document\":\"a\",\"as\":\"1\"}]]", "BadArgument", "the number of a state")]
+    [InlineData("[[{\"document\":1,\"delete\":true}]]", "BadArgument", "needs a text in \"document\"")]
+    [InlineData("[[{\"document\":\"a\",\"declaration\":\"G.one\",\"new\":\"\"}]]", "UnknownArgument", "Edit 1 has a member \"declaration\", which try does not know")]
+    [InlineData("[[{\"document\":\"a\",\"start\":3}]]", "UnknownArgument", "has a member \"start\"")]
+    public void AWrongEditIsRefusedByItsNumber(string edits, string reason, string said)
+    {
+        var failure = Assert.Throws<TryException>(() => TryArguments.Read(JsonElement.Parse($"{{\"base\":\"0123456789ab\",\"edits\":{edits}}}"))).Failure;
+        Assert.Equal((TryFailureKind.InvalidRequest, reason, "edits"), (failure.Failure, failure.Reason.ToString(), failure.Argument));
+        Assert.Contains(said, failure.Message, StringComparison.Ordinal);
+    }
+
+    // Settled design 2.4: edits name the state that was seen, never what the files are now; the rest of an answer is asked for on the candidate.
+    [Fact]
+    public async Task EditsNeedAStateAndNoPlaceToGoOn()
+    {
+        await using var client = this.Client();
+        var state = await this.Take(client);
+        object[][] edits = [[new { document = "main.kimi", delete = true }]];
+        Assert.Equal("EditsWithoutBase", (await client.TryAsync(new { project = "App", edits })).Json.GetProperty("reason").GetString());
+        Assert.Equal("EditsWithStart", (await client.TryAsync(new { project = "App", @base = state, edits, start = "diagnostics:1" })).Json.GetProperty("reason").GetString());
+        foreach (var (document, reason) in new[] { ("compiler://Kimi/Array.kimi", "DependencyFile"), ("../Other/x.kimi", "OutsideTheProject"), (this.At("App/main.kimi"), null), ("./main.kimi", null) })
+        {
+            var (json, _) = await Edit(client, state, new { document, content = Main });
+            Assert.Equal(reason, json.TryGetProperty("edits", out var failed) ? failed.GetProperty("items")[0].GetProperty("reason").GetString() : null);
+            Assert.True(reason is not null || json.GetProperty("edited").GetProperty("items")[0].GetProperty("change").GetString() == "Unchanged");
+        }
+
+        Assert.Equal("BadArgument", (await Edit(client, state, new { document = "a\0.kimi", content = Main })).Json.GetProperty("reason").GetString());
+        var gone = (await Edit(client, state, new { document = "main.kimi", @as = "0123456789ab" })).Json;
+        Assert.Equal(("NoLongerKept", "as"), (gone.GetProperty("failure").GetString(), gone.GetProperty("argument").GetString()));
+    }
+
+    // A document with Japanese, characters outside the BMP and CRLF is edited by a quotation of several lines with LF; only the place changes, and the new lines end
+    // as the others do. The same edits sent again are the same candidate.
+    [Fact]
+    public async Task ADocumentWithCrlfIsEditedByLinesWithLf()
+    {
+        var main = ("// 日本 😀\n" + Main).ReplaceLineEndings("\r\n");
+        await using var client = this.Client();
+        this.Write("App/main.kimi", "\uFEFF" + main);
+        var state = await this.Take(client);
+        object[] edits = [new { document = "main.kimi", quote = "😀\npublic group G\n    public func one()", @new = "😀 二\n// 三\npublic group G\n    public func one()" }];
+        var (json, text) = await Edit(client, state, edits);
+        Assert.True(json.GetProperty("accepted").GetBoolean(), text);
+        Assert.Equal("// 日本 😀 二\r\n// 三\r\npublic group G\r\n    public func one() -> i32 => 1\r\n", json.GetProperty("edited").GetProperty("items")[0].GetProperty("given").GetProperty("text").GetString());
+        Assert.Contains("main.kimi:1:7 to 3:22: edited\n- // 日本 😀\n- public group G\n-     public func one() -> i32 => 1\n+ // 日本 😀 二\n+ // 三\n", text, StringComparison.Ordinal);
+        Assert.Equal(Number(json), Number((await Edit(client, state, edits)).Json));
+
+        this.Write("App/main.kimi", "\uFEFF" + main.Replace("😀", "😀 二\r\n// 三", StringComparison.Ordinal));
+        Assert.Equal(Number(json), Number((await client.TryAsync(new { project = "App" })).Json));
+    }
+
+    // Edit after edit without a file: a rejected candidate is kept and can be mended, a later one makes what an earlier one deleted, and one that comes back to the
+    // state in which it began is that state. What a user writes in between is in no candidate.
+    [Fact]
+    public async Task ACandidateIsEditedFurther()
+    {
+        await using var client = this.Client();
+        var first = await this.Take(client);
+        var rejected = await Edit(client, first, new { document = "t.kimi", delete = true });
+        Assert.Contains("t.kimi", rejected.Text, StringComparison.Ordinal);
+        Assert.False(rejected.Json.GetProperty("accepted").GetBoolean());
+        this.Write("App/main.kimi", "the user writes");
+        this.Write("App/App.kimiproj", "Targets={");
+        var mended = await Edit(client, Number(rejected.Json), new { document = "t.kimi", create = Tests.Replace("one", "two", StringComparison.Ordinal).Replace("1", "2", StringComparison.Ordinal) });
+        Assert.True(mended.Json.GetProperty("accepted").GetBoolean(), mended.Text);
+        Assert.Contains("+     $expect(G.two() == 2)\n", mended.Text, StringComparison.Ordinal);
+        var back = await Edit(client, Number(mended.Json), new { document = "t.kimi", @as = first });
+        Assert.Equal(first, Number(back.Json));
+        Assert.Contains($"State {first}: a candidate made from state {Number(mended.Json)}; no file was changed. The same files were on the disk when you asked for them before.", back.Text, StringComparison.Ordinal);
+
+        // The last source may go; a state in which a document is not there takes it away.
+        var none = await Edit(client, first, new { document = "main.kimi", delete = true });
+        Assert.Contains("main.kimi: deleted\n- public group G\n", none.Text, StringComparison.Ordinal);
+        var away = await Edit(client, first, new { document = "main.kimi", @as = Number(none.Json) });
+        Assert.Equal(Number(none.Json), Number(away.Json));
+    }
+
+    // What a state is follows from the request: a candidate that somebody has written is the disk's state, too, and the answer says that both are the same.
+    [Fact]
+    public async Task ACandidateThatIsWrittenIsTheDisks()
+    {
+        await using var client = this.Client();
+        var first = await this.Take(client);
+        var (made, _) = await Edit(client, first, new { document = "main.kimi", content = Main + "// more\n" });
+        var number = Number(made);
+        Assert.Contains($"State {number}: a candidate that you made before; no file was changed for it.", (await client.TryAsync(new { project = "App", @base = number })).Text, StringComparison.Ordinal);
+        Assert.Contains($"State {first}: as you saw it before; its files were not read again", (await client.TryAsync(new { project = "App", @base = first })).Text, StringComparison.Ordinal);
+
+        this.Write("App/main.kimi", Main + "// more\n");
+        var (json, text) = await client.TryAsync(new { project = "App" });
+        Assert.StartsWith($"ACCEPTED as far as it was checked, Product and Test: 0 errors, 0 warnings. What NOT CHECKED lists was not looked at.\nState {number}: the files on the disk now, the same as the candidate of this number.\n", text, StringComparison.Ordinal);
+        Assert.Contains($"CHANGED (1) since state {first}, the last one shown as the disk's now:\nmain.kimi: changed\n", text, StringComparison.Ordinal);
+        Assert.Equal((true, true), (json.GetProperty("state").GetProperty("now").GetBoolean(), json.GetProperty("state").GetProperty("candidate").GetBoolean()));
+        Assert.False(json.TryGetProperty("edited", out _));
+        (json, text) = await client.TryAsync(new { project = "App", @base = number });
+        Assert.Contains("a candidate that you made before; no file was changed for it. The same files were on the disk when you asked for them before.", text, StringComparison.Ordinal);
+        Assert.True(json.GetProperty("state").GetProperty("seen").GetBoolean());
+        Assert.Contains($"State {number}: a candidate made from state {number}; no file was changed.", (await Edit(client, number, new { document = "main.kimi", quote = "// more", @new = "// more" })).Text, StringComparison.Ordinal);
+    }
+
+    // Among the eight states a request keeps what it names: the candidate first, then its base, so a base that was asked for longest ago does not go; then the states
+    // from which documents are taken.
+    [Fact]
+    public async Task ACandidateDoesNotReleaseItsBase()
+    {
+        await using var client = this.Client();
+        var states = new List<string> { await this.Take(client) };
+        for (var i = 1; i < 8; i++)
+        {
+            this.Write("App/main.kimi", Main + $"// {i}\n");
+            states.Add(await this.Take(client));
+        }
+
+        var (ninth, _) = await Edit(client, states[0], new { document = "main.kimi", content = Main + "// 9\n" });
+        Assert.Equal([states[1]], ninth.GetProperty("released").EnumerateArray().Select(static x => x.GetProperty("number").GetString()));
+        var (tenth, _) = await Edit(client, states[3], new { document = "main.kimi", @as = states[2] }, new { document = "Util.kimi", create = Util });
+        Assert.Equal([states[4]], tenth.GetProperty("released").EnumerateArray().Select(static x => x.GetProperty("number").GetString()));
+        var kept = (await client.TryAsync(new { project = "App", @base = states[1] })).Json.GetProperty("states").EnumerateArray().Select(static x => x.GetProperty("number").GetString());
+        Assert.Equal([Number(tenth), states[3], states[2], Number(ninth), states[0], states[7], states[6], states[5]], kept);
+    }
+
+    // A long text shows its first lines and a long line the part around the place; the number of what is left out stands behind them. Empty texts, a last line without
+    // an end and what is no text are said in words that are none of the lines.
+    [Fact]
+    public async Task WhatIsEditedIsShownInBounds()
+    {
+        await using var client = this.Client();
+        this.Write("App/long.kimi", string.Concat(Enumerable.Range(0, 1_500).Select(static i => $"// {i}\n")) + "// end");
+        this.Write("App/wide.kimi", $"// {new string('a', 5_000)}here{new string('b', 5_000)}\n");
+        File.WriteAllBytes(this.At("App/bytes.kimi"), [0x2F, 0x2F, 0xFF, 0x0A]);
+        this.Write("App/empty.kimi", string.Empty);
+        var state = await this.Take(client);
+        var (json, text) = await Edit(
+            client,
+            state,
+            new { document = "long.kimi", content = "// 1" },
+            new { document = "wide.kimi", quote = "here", @new = "there" },
+            new { document = "bytes.kimi", content = "// 2\n" },
+            new { document = "empty.kimi", delete = true },
+            new { document = "new.kimi", create = string.Empty });
+        Assert.Contains($"long.kimi: replaced whole\n{string.Concat(Enumerable.Range(0, 12).Select(static i => $"- // {i}\n"))}\\ -: 1,489 lines left out or cut\n+ // 1\n\\ No newline at end of file\n", text, StringComparison.Ordinal);
+        Assert.Contains($"wide.kimi:1:5004 to 1:5008: edited\n- …{new string('a', 40)}here{new string('b', 956)}…\n\\ -: 1 line left out or cut\n+ …{new string('a', 40)}there{new string('b', 955)}…\n\\ +: 1 line left out or cut\n", text, StringComparison.Ordinal);
+        Assert.Contains("bytes.kimi: replaced whole\n\\ -: what is not UTF-8 or could not be read\n+ // 2\n", text, StringComparison.Ordinal);
+        Assert.Contains("empty.kimi: deleted\n\\ -: an empty file\nnew.kimi: created\n\\ +: an empty file\n", text, StringComparison.Ordinal);
+        Assert.Equal(1_489, json.GetProperty("edited").GetProperty("items")[0].GetProperty("taken").GetProperty("linesLeftOut").GetInt32());
+    }
+
+    // An answer about many edits is cut as any other is, and goes on with the candidate's number; so are the failures of many edits.
+    [Fact]
+    public async Task ManyEditsAreShownInParts()
+    {
+        const int count = 200;
+        await using var client = this.Client();
+        this.Write("App/many.kimi", string.Concat(Enumerable.Range(0, count).Select(static i => $"// old {i:000}\n\n")));
+        var state = await this.Take(client);
+        object[] edits = [.. Enumerable.Range(0, count).Select(static i => new { document = "many.kimi", quote = $"// old {i:000}", @new = $"// new {i:000}" })];
+        var (part, text) = await Edit(client, state, edits);
+        Assert.StartsWith("PART of an answer, cut at 20,000 characters. Here: NOT CHECKED (all 1), EDITED (1 to ", text, StringComparison.Ordinal);
+        var lines = new List<int>();
+        while (true)
+        {
+            Assert.Equal(count, part.GetProperty("edited").GetProperty("count").GetInt32());
+            lines.AddRange(part.GetProperty("edited").TryGetProperty("items", out var items) ? items.EnumerateArray().Select(static x => x.GetProperty("at").GetProperty("line").GetInt32()) : []);
+            if (!part.GetProperty("part").TryGetProperty("next", out var next))
+            {
+                break;
+            }
+
+            Assert.False(next.TryGetProperty("edits", out _));
+            (part, _) = await client.TryAsync(next);
+        }
+
+        Assert.Equal(Enumerable.Range(0, count).Select(static i => (2 * i) + 1), lines);
+
+        var (failed, failedText) = await Edit(client, state, [.. Enumerable.Range(0, count).Select(static i => new { document = "many.kimi", quote = "old " + (i / 100), @new = "x" })]);
+        var told = failed.GetProperty("edits").GetProperty("items").GetArrayLength();
+        Assert.Equal(count, failed.GetProperty("edits").GetProperty("count").GetInt32());
+        Assert.InRange(told, 10, count - 1);
+        Assert.EndsWith($"99 more places.\n{count - told} more edits cannot be made.\n", failedText, StringComparison.Ordinal);
+        var (one, oneText) = await Edit(client, state, new { document = "many.kimi", quote = "old", @new = "x" });
+        Assert.Equal(count, one.GetProperty("edits").GetProperty("items")[0].GetProperty("places").GetProperty("count").GetInt32());
+        Assert.InRange(one.GetProperty("edits").GetProperty("items")[0].GetProperty("places").GetProperty("items").GetArrayLength(), 50, 100);
+        Assert.Matches("\n1[0-9][0-9] more places\\.\n$", oneText);
+    }
+
+    // A request that is cancelled while its candidate is made or checked leaves nothing: neither the candidate nor another order of what is kept.
+    [Fact]
+    public void ACancelledRequestLeavesNoCandidate()
+    {
+        this.WriteApp();
+        var tool = new TryTool(this.directory);
+        var (_, first, _, sent) = tool.Call(JsonElement.Parse("{\"project\":\"App\"}"), CancellationToken.None);
+        sent!();
+        var state = Number(JsonElement.Parse(first));
+        var edit = JsonElement.Parse($"{{\"project\":\"App\",\"base\":\"{state}\",\"edits\":[[{{\"document\":\"main.kimi\",\"delete\":true}}]]}}");
+        Assert.Throws<OperationCanceledException>(() => tool.Call(edit, new(true)));
+
+        // Answered, but not sent: the same.
+        var (_, candidate, failed, _) = tool.Call(edit, CancellationToken.None);
+        Assert.False(failed);
+        var (_, asked, _, _) = tool.Call(JsonElement.Parse($"{{\"project\":\"App\",\"base\":\"{Number(JsonElement.Parse(candidate))}\"}}"), CancellationToken.None);
+        Assert.Equal([state], JsonElement.Parse(asked).GetProperty("states").EnumerateArray().Select(static x => x.GetProperty("number").GetString()));
+    }
+
+    // A lone .kimi is edited, too, and is its project's only source.
+    [Fact]
+    public async Task ALoneSourceIsEdited()
+    {
+        this.Write("lone.kimi", "let x = 1\n_ = x\n");
+        await using var client = new McpTestClient(this.directory);
+        var (first, _) = await client.TryAsync(new { project = "lone.kimi", target = "x86_64-unknown-linux-musl" });
+        var (json, text) = await client.TryAsync(new { project = "lone.kimi", target = "x86_64-unknown-linux-musl", @base = Number(first), edits = new object[][] { [new { document = "lone.kimi", quote = "= x", @new = "= y" }] } });
+        Assert.Contains("- _ = x\n+ _ = y\n", text, StringComparison.Ordinal);
+        Assert.False(json.GetProperty("accepted").GetBoolean());
+        var (second, _) = await client.TryAsync(new { project = "lone.kimi", target = "x86_64-unknown-linux-musl", @base = Number(first), edits = new object[][] { [new { document = "other.kimi", create = string.Empty }] } });
+        Assert.Equal("SecondFileOfALoneSource", second.GetProperty("edits").GetProperty("items")[0].GetProperty("reason").GetString());
+    }
+
+    private static string Number(JsonElement json) => json.GetProperty("state").GetProperty("number").GetString()!;
+
+    private static Task<(JsonElement Json, string Text)> Edit(McpTestClient client, string state, params object[] edits) => client.TryAsync(new { project = "App", @base = state, edits = new[] { edits } });
+
+    private McpTestClient Client()
+    {
+        this.WriteApp();
+        return new(this.directory);
+    }
+
+    // App has a source and one of its tests.
+    private void WriteApp()
+    {
+        this.Write("App/App.kimiproj", "OutputKind=\"Library\" Targets={\"x86_64-pc-windows-msvc\"} TestSources={\"t.kimi\"}");
+        this.Write("App/main.kimi", Main);
+        this.Write("App/t.kimi", Tests);
+    }
+
+    private async Task<string> Take(McpTestClient client) => Number((await client.TryAsync(new { project = "App" })).Json);
+
+    private string[] Files() => [.. Directory.GetFiles(this.At("App")).Select(static x => Path.GetFileName(x)).Order(StringComparer.Ordinal)];
+
+    // The folder as C:/work, the state that was edited as #1 and the candidate as #2.
+    private string Neutral(string text, string state)
+        => Regex.Replace(text.Replace(this.At(string.Empty).Replace('\\', '/').TrimEnd('/'), "C:/work", StringComparison.Ordinal).Replace(state, "#1", StringComparison.Ordinal), "\\b[0-9a-f]{12}\\b", "#2");
+
+    private string At(string file) => Path.GetFullPath(Path.Combine(this.directory, file));
+
+    private void Write(string file, string text)
+    {
+        var path = this.At(file);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, text, new UTF8Encoding(false));
+    }
+}

@@ -23,6 +23,7 @@ internal static class AnswerText
         {
             var (here, elsewhere) = (new List<string>(), new List<string>());
             Tell("NOT CHECKED", answer.NotChecked, here, elsewhere);
+            Tell("EDITED", answer.Edited, here, elsewhere);
             Tell("DIAGNOSTICS", answer.Diagnostics, here, elsewhere);
             Tell("CHANGED", answer.Changed, here, elsewhere);
             Tell("FILES READ", answer.Files, here, elsewhere);
@@ -38,8 +39,8 @@ internal static class AnswerText
             { Accepted: true } => $"ACCEPTED as far as it was checked, {string.Join(" and ", answer.Units.Select(static x => x.Mode))}: {counts}. What NOT CHECKED lists was not looked at.",
             _ => $"REJECTED: {counts}.",
         });
+        Line($"State {answer.State.Number}: {Of(answer.State)}.");
         Line($"Project {answer.Project}, {(answer.Target is { } target ? "target " + target : "no target")}, Debug {(answer.Debug ? "true" : "false")}. Files are named from {answer.Project[..answer.Project.LastIndexOf('/')]}.");
-        Line($"State {answer.State.Number}: {(answer.State.Now ? "the files on the disk now" : "as you saw it before; its files were not read again, so a later change is not in it")}.");
         foreach (var unit in answer.Units)
         {
             Line($"{unit.Mode}: {(unit.Outcome != CheckOutcome.Completed ? unit.Outcome.ToString() : unit.Accepted ? "accepted" : "rejected")}, {Number(unit.Errors, "error")}, {Number(unit.Warnings, "warning")}.");
@@ -64,6 +65,11 @@ internal static class AnswerText
         if (answer.LookedBelow is { } below)
         {
             Line($"Looked for projects that use this one {Below(below, "looked at")}.");
+        }
+
+        if (answer.Edited is { } edited)
+        {
+            List(edited, Invariant($"EDITED ({edited.Count}), places and lines with - as in state {edited.Since}:"), string.Empty, static (x, _) => Of(x));
         }
 
         var found = answer.Diagnostics;
@@ -106,8 +112,8 @@ internal static class AnswerText
         var text = new StringBuilder("FAILED, ").Append(failure.Failure switch
         {
             TryFailureKind.InvalidRequest => $"invalid request ({failure.Reason}, argument \"{failure.Argument}\")",
-            TryFailureKind.NoLongerKept => $"no longer kept (argument \"{failure.Argument}\")",
-            _ => "too large",
+            TryFailureKind.TooLarge => "too large",
+            var kind => $"{Of(kind)} (argument \"{failure.Argument}\")",
         }).Append(": ").Append(failure.Message).Append("\nNothing was checked.\n");
         text.Append(failure.Targets is { } targets ? $"Its targets: {string.Join(", ", targets)}.\n" : string.Empty);
         if (failure.States is { } states)
@@ -122,7 +128,44 @@ internal static class AnswerText
             text.Append(projects.Length == list.Count ? ".\n" : Invariant($", of which the first {projects.Length} are listed.\n")).AppendJoin(string.Empty, projects.Select(static x => x + "\n"));
         }
 
+        foreach (var edit in failure.Edits?.Items ?? [])
+        {
+            text.Append(Invariant($"Edit {edit.Edit}, {Of(edit.Failure)} ({edit.Reason}): {edit.Message}\n")).Append(edit.Searched is { } range ? $"searched: {At(range)}\n" : string.Empty);
+            foreach (var place in edit.Places?.Items ?? [])
+            {
+                text.Append(At(place.At));
+                Excerpt(text, place.Excerpt, place.Excerpt.Line);
+                text.Append('\n');
+            }
+
+            text.Append(edit.Places is { } places && places.Count > places.Items!.Length ? Number(places.Count - places.Items.Length, "more place") + ".\n" : string.Empty);
+        }
+
+        text.Append(failure.Edits is { } all && all.Count > all.Items!.Length ? Number(all.Count - all.Items.Length, "more edit") + " cannot be made.\n" : string.Empty);
         return text.Append(failure.Next is { } next ? $"For what stands behind it call try with {Request(next)}\n" : string.Empty).ToString();
+    }
+
+    private static string Of(TryFailureKind kind) => kind switch
+    {
+        TryFailureKind.PlaceNotDecided => "place not decided",
+        TryFailureKind.Conflict => "conflict",
+        TryFailureKind.InvalidChangeSet => "invalid edits",
+        _ => "no longer kept",
+    };
+
+    // What the state is by the request, which may be a candidate and the disk's at once.
+    private static string Of(CheckedState state)
+    {
+        return (state.Now, state.Candidate, state.From) switch
+        {
+            (true, null, _) => "the files on the disk now",
+            (true, _, _) => "the files on the disk now, the same as the candidate of this number",
+            (_, _, { } from) => $"a candidate made from state {from}; no file was changed{Seen()}",
+            (_, null, _) => "as you saw it before; its files were not read again, so a later change is not in it",
+            _ => $"a candidate that you made before; no file was changed for it{Seen()}",
+        };
+
+        string Seen() => state.Seen is null ? string.Empty : ". The same files were on the disk when you asked for them before";
     }
 
     // What kimi check prints of a record, in its order and nearly its form, with the places' ends and the facts.
@@ -133,7 +176,7 @@ internal static class AnswerText
         Line(item.Message);
         foreach (var line in item.Excerpt ?? [])
         {
-            Excerpt(line, item.Excerpt![^1].Line);
+            Excerpt(text, line, item.Excerpt![^1].Line);
         }
 
         text.Append(item.Label is null ? string.Empty : item.Excerpt is { Length: > 0 } ? " " + item.Label : "\n" + item.Label);
@@ -143,7 +186,7 @@ internal static class AnswerText
             Line($"{related.Role}:{(related.At is { } at ? " " + At(at) : string.Empty)}{(related.Label is { } label ? ", " + label : string.Empty)}");
             if (related.Excerpt is { } line)
             {
-                Excerpt(line, line.Line);
+                Excerpt(text, line, line.Line);
             }
         }
 
@@ -171,12 +214,47 @@ internal static class AnswerText
         return text.ToString();
 
         void Line(string? line) => text.Append(line is null ? string.Empty : "\n" + line);
+    }
 
-        void Excerpt(DiagnosticExcerptLine line, int last)
+    // A line of a source on a line of its own, with the marks below it; the number of the last one of its group gives the width.
+    private static void Excerpt(StringBuilder text, DiagnosticExcerptLine line, int last)
+    {
+        var width = Invariant($"{last}").Length;
+        text.Append($"\n{Invariant($"{line.Line}").PadLeft(width)} | {line.Text}\n{new string(' ', width)} | {new string(' ', line.Start)}{new string(Constants.CaretChar, line.Length)}");
+    }
+
+    // A change as a difference of texts shows it: the lines taken, then those given.
+    private static string Of(EditedItem item)
+    {
+        var text = new StringBuilder(At(item.At)).Append(item.Change switch
         {
-            var width = Invariant($"{last}").Length;
-            Line($"{Invariant($"{line.Line}").PadLeft(width)} | {line.Text}");
-            Line($"{new string(' ', width)} | {new string(' ', line.Start)}{new string(Constants.CaretChar, line.Length)}");
+            DocumentChange.Edited => ": edited",
+            DocumentChange.ReplacedWhole => ": replaced whole",
+            DocumentChange.Created => ": created",
+            DocumentChange.Deleted => ": deleted",
+            _ => ": the edit leaves it as it is",
+        });
+        Lines('-', item.Taken, item.Change is DocumentChange.ReplacedWhole or DocumentChange.Deleted);
+        Lines('+', item.Given, item.Change is DocumentChange.ReplacedWhole or DocumentChange.Created);
+        return text.ToString();
+
+        // What is said of the lines, and is none of them, stands behind a backslash, as differences of texts are written.
+        void Lines(char mark, ShownText? shown, bool whole)
+        {
+            string[] lines = shown is null ? [] : TextEdits.Lines(shown.Text);
+            var ended = lines is [] or [.., ""];
+            foreach (var line in ended && lines.Length != 0 ? lines[..^1] : lines)
+            {
+                text.Append('\n').Append(mark).Append(line.Length == 0 ? string.Empty : " " + line);
+            }
+
+            text.Append(shown switch
+            {
+                null => whole ? $"\n\\ {mark}: what is not UTF-8 or could not be read" : string.Empty,
+                { Text: "" } => $"\n\\ {mark}: an empty file",
+                { LinesLeftOut: { } left } => $"\n\\ {mark}: {Number(left, "line")} left out or cut",
+                _ => ended ? string.Empty : "\n\\ No newline at end of file",
+            });
         }
     }
 
