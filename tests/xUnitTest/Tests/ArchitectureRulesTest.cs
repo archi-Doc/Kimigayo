@@ -1018,12 +1018,13 @@ public class ArchitectureRulesTest
             => unit.DescendantTokens().Any(x => x.IsKind(SyntaxKind.IdentifierToken) && types.Contains(x.ValueText)) || Opens(unit, name);
     }
 
-    // Q-1839: a component whose type names other components use too is ruled by its namespace. The editors' window (Kimi.Lsp) is read by
-    // its command and that command's registration alone, so the core that it calls (Kimi.Csp) knows no type of it. A reader is a file of
+    // Q-1839: a component whose type names other components use too is ruled by its namespace. The windows, the editors' (Kimi.Lsp) and
+    // the AI clients' (Kimi.Mcp), are read by their command and its registration alone, so the core that they call (Kimi.Csp) knows no type of them. A reader is a file of
     // src/Kimi outside the namespace's folder that imports or declares the namespace (Opens) or writes a name qualified through it, in full
     // or from Kimi on (Kimi.Lsp.X, Lsp.X). Roslyn reads the syntax, so comments and strings do not count.
     [Theory]
     [InlineData("Kimi.Lsp", "Unit/Command/CspCommand.cs;Unit/CommandUnit.cs")]
+    [InlineData("Kimi.Mcp", "Unit/Command/CspCommand.cs")]
     public void ANamespaceIsReadOnlyByItsReaders(string name, string readers)
     {
         var last = name["Kimi.".Length..];
@@ -1035,9 +1036,9 @@ public class ArchitectureRulesTest
             $"{name}: {string.Join(";", actual)}; the readers are {readers}.");
     }
 
-    // The other direction (Q-1839): the editors' window asks the core and reads no part of the compiler itself, neither its namespace nor the
-    // Types by which a check is run. A file of src/Kimi/Lsp reads one where Reads says so or where it writes the last part of the name alone or
-    // at the beginning of another (Project, Project.Load), so DocumentRole.Project and Hover's member Project are none. Not seen, so review
+    // The other direction (Q-1839): a window asks the core and reads no part of the compiler itself, neither its namespace nor the Types by which a
+    // check is run. A file of src/Kimi/Lsp or src/Kimi/Mcp reads one where Reads says so or where it writes the last part of the name alone or at the
+    // beginning of another (Project, Project.Load), so DocumentRole.Project and a member of the window's own that is named Project are none. Not seen, so review
     // reads them: a member whose Type is the compiler's, reached without that name (HoverDocument.Source, HoverDocumentation.Source and
     // HoverInfo.Copy, until the projection goes in stage 3b).
     [Theory]
@@ -1045,14 +1046,18 @@ public class ArchitectureRulesTest
     [InlineData("Kimi.Kimigayo")]
     [InlineData("Kimi.Project")]
     [InlineData("Kimi.Checking.CheckService")]
-    public void TheEditorsWindowReadsNoCompiler(string name)
+    public void NoWindowReadsTheCompiler(string name)
     {
         var last = name[(name.LastIndexOf('.') + 1)..];
-        var actual = KimiFiles().Where(static x => x.Name.StartsWith("Lsp/", StringComparison.Ordinal))
+        var actual = KimiFiles().Where(static x => x.Name.StartsWith("Lsp/", StringComparison.Ordinal) || x.Name.StartsWith("Mcp/", StringComparison.Ordinal))
             .Where(x => CSharpSyntaxTree.ParseText(File.ReadAllText(x.Path)).GetRoot() is var unit && (Reads(unit, name) ||
-                unit.DescendantTokens().Any(y => y.IsKind(SyntaxKind.IdentifierToken) && y.ValueText == last && !y.GetPreviousToken().IsKind(SyntaxKind.DotToken))))
+                unit.DescendantTokens().Any(y => y.IsKind(SyntaxKind.IdentifierToken) && y.ValueText == last && !y.GetPreviousToken().IsKind(SyntaxKind.DotToken) && !NamesAMember(y))))
             .Select(static x => x.Name).ToArray();
         Assert.True(actual.Length == 0, $"{name}: read by {string.Join(";", actual)}.");
+
+        // Where a member is declared or set, not a Type written.
+        static bool NamesAMember(SyntaxToken token) => token.Parent is PropertyDeclarationSyntax or ParameterSyntax ||
+            (token.Parent is IdentifierNameSyntax { Parent: AssignmentExpressionSyntax { Parent: InitializerExpressionSyntax } assignment } written && assignment.Left == written);
     }
 
     // R7-N1e2-1R (the owner's O-111 (a)): a written Type name is evaluated only by name resolution's own file (ResolvePath) and named

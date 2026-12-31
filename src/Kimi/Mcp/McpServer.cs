@@ -1,0 +1,244 @@
+// Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
+
+using System.Buffers;
+using System.IO.Pipelines;
+using System.Text;
+using System.Text.Json;
+using System.Text.Unicode;
+using System.Threading.Channels;
+using Kimi.JsonRpc;
+
+#pragma warning disable SA1402 // A request and its error belong to the host.
+
+namespace Kimi.Mcp;
+
+/// <summary>A request that waits for its answer.</summary>
+/// <param name="Id">The ID.</param>
+/// <param name="Method">The method.</param>
+/// <param name="Params">The parameters; undefined when the request has none.</param>
+/// <param name="Stop">Cancels the request.</param>
+internal sealed record McpRequest(RequestId Id, string Method, JsonElement Params, CancellationToken Stop);
+
+/// <summary>A request that is answered with a JSON-RPC error.</summary>
+/// <param name="code">The code.</param>
+/// <param name="message">The message.</param>
+/// <param name="data">The JSON of <c>data</c>, or null for none.</param>
+internal sealed class McpException(int code, string message, string? data = null) : Exception(message)
+{
+    /// <summary>Gets the JSON of the error.</summary>
+    public string Json => $$"""{"code":{{code}},"message":{{McpProtocol.Json(this.Message)}}{{(data is null ? string.Empty : ",\"data\":" + data)}}}""";
+}
+
+/// <summary>
+/// The window of AI clients over a pair of streams (SPEC 23.4): one JSON-RPC message a line, and nothing else on the output. One loop reads all the
+/// time, so that a cancellation is seen while a check runs; another answers the requests in their order, one at a time. The gate guards the output and
+/// the requests in progress, so a request is either answered and remembered, or cancelled and nothing of it is.
+/// </summary>
+/// <param name="output">The protocol output; nothing else may write to it.</param>
+/// <param name="folder">The full path of the folder in which the client's words are read.</param>
+internal sealed class McpServer(Stream output, string folder)
+{
+    /// <summary>The longest accepted line, in bytes.</summary>
+    public const int MaximumLine = 64 * 1024 * 1024;
+
+    private readonly Lock gate = new();
+    private readonly Dictionary<RequestId, CancellationTokenSource> pending = [];
+    private readonly Channel<McpRequest> requests = Channel.CreateUnbounded<McpRequest>(new() { SingleReader = true });
+    private readonly McpProtocol protocol = new(folder);
+    private bool ended;
+
+    /// <summary>Serves one client until its input ends or it is gone. What is not answered then is cancelled, and no running check is waited for.</summary>
+    /// <param name="input">The client's messages.</param>
+    /// <param name="cancellationToken">Ends the server.</param>
+    /// <returns>The process exit code: 0, or 130 where the token ended the server.</returns>
+    public async Task<int> Run(Stream input, CancellationToken cancellationToken)
+    {
+        try
+        {
+            // A console's read ignores cancellation, so the token ends the wait and not the loops.
+            await (await Task.WhenAny(this.Receive(input), Task.Run(this.Work, CancellationToken.None)).WaitAsync(cancellationToken).ConfigureAwait(false)).ConfigureAwait(false);
+            return 0;
+        }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException)
+        {
+            return 0; // A stream broke: the client is gone.
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return 130;
+        }
+        finally
+        {
+            this.requests.Writer.Complete();
+            lock (this.gate)
+            {
+                this.ended = true;
+                foreach (var stop in this.pending.Values)
+                {
+                    stop.Cancel();
+                }
+            }
+        }
+    }
+
+    // Decided once for the whole message, so that no reader of it meets a name or a text that .NET cannot give: bytes that are no UTF-8, or an escaped
+    // lone surrogate.
+    private static bool IsText(ReadOnlySpan<byte> message)
+    {
+        if (!Utf8.IsValid(message))
+        {
+            return false;
+        }
+
+        try
+        {
+            for (var reader = new Utf8JsonReader(message); reader.Read();)
+            {
+                _ = reader.ValueIsEscaped ? reader.GetString() : null; // It throws where the escapes are no text.
+            }
+
+            return true;
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
+    private async Task Receive(Stream input)
+    {
+        var reader = PipeReader.Create(input, new(bufferSize: 64 * 1024));
+        for (long searched = 0; ;)
+        {
+            var read = await reader.ReadAsync().ConfigureAwait(false);
+            var buffer = read.Buffer;
+            while (buffer.Slice(searched).PositionOf((byte)'\n') is { } end)
+            {
+                this.Take(buffer.Slice(0, end).ToArray());
+                buffer = buffer.Slice(buffer.GetPosition(1, end));
+                searched = 0;
+            }
+
+            searched = buffer.Length;
+            if (searched > MaximumLine)
+            {
+                this.Refuse(null, -32700, $"Parse error: a line holds more than {MaximumLine} bytes.");
+                return;
+            }
+
+            reader.AdvanceTo(buffer.Start, buffer.End);
+            if (read.IsCompleted)
+            {
+                return; // What stands behind the last line feed is no message.
+            }
+        }
+    }
+
+    // One line of the client.
+    private void Take(byte[] line)
+    {
+        if (line.AsSpan().IndexOfAnyExcept(" \t\r"u8) < 0)
+        {
+            return;
+        }
+
+        var invalid = JsonRpcMessage.Read(line, [], long.MaxValue, out var message);
+        var text = invalid is null && IsText(line);
+        if (invalid is not null || (message.HasId && (message.Id is null || !text)))
+        {
+            this.Refuse(message.Id, invalid?.Code ?? -32600, invalid?.Message ?? "Invalid request: an id is a string or an integer, and every name and text of a message is well-formed Unicode.");
+            return;
+        }
+
+        if (!text)
+        {
+            return; // A notification has no answer.
+        }
+
+        var parameters = message.Params.Length == 0 ? default : JsonElement.Parse(line.AsSpan(message.Params.Start, message.Params.Length));
+        if (message is not { Method: { } method, Id: { } id })
+        {
+            // A notification, of which this server uses one, or a response, and it asks nothing.
+            if (message.Method == "notifications/cancelled" && McpProtocol.CancelledRequest(parameters) is { } cancelled)
+            {
+                this.Finish(cancelled)?.Cancel();
+            }
+
+            return;
+        }
+
+        if (method == "ping" && !McpProtocol.NamesRevision(parameters))
+        {
+            this.Send(id, "result", "{}"); // It asks whether the server lives, so it passes the requests that wait.
+            return;
+        }
+
+        var stop = new CancellationTokenSource();
+        lock (this.gate)
+        {
+            if (!this.pending.TryAdd(id, stop))
+            {
+                this.Refuse(id, -32600, "Invalid request: a request with this id is in progress.");
+                return;
+            }
+        }
+
+        this.requests.Writer.TryWrite(new(id, method, parameters, stop.Token));
+    }
+
+    private async Task Work()
+    {
+        await foreach (var request in this.requests.Reader.ReadAllAsync().ConfigureAwait(false))
+        {
+            var (kind, json, sent) = ("result", string.Empty, default(Action));
+            try
+            {
+                request.Stop.ThrowIfCancellationRequested();
+                (json, sent) = this.protocol.Answer(request);
+            }
+            catch (OperationCanceledException) when (request.Stop.IsCancellationRequested)
+            {
+                continue;
+            }
+            catch (Exception ex)
+            {
+                (kind, json) = ("error", (ex as McpException ?? new(-32603, $"Internal error: {ex.GetType().Name}: {ex.Message}")).Json);
+            }
+
+            lock (this.gate)
+            {
+                if (this.Finish(request.Id) is not null)
+                {
+                    sent?.Invoke();
+                    this.Send(request.Id, kind, json);
+                }
+            }
+        }
+    }
+
+    // Takes a request out of those in progress; null where it was not among them.
+    private CancellationTokenSource? Finish(RequestId id)
+    {
+        lock (this.gate)
+        {
+            return this.pending.Remove(id, out var stop) ? stop : null;
+        }
+    }
+
+    private void Refuse(RequestId? id, int code, string message) => this.Send(id, "error", new McpException(code, message).Json);
+
+    // An id that could not be read is left out. JSON escapes a line feed, so the message is one line.
+    private void Send(RequestId? id, string kind, string json)
+    {
+        var known = id is { } x ? $"\"id\":{(x.Text is { } text ? McpProtocol.Json(text) : x.Number)}," : string.Empty;
+        var line = Encoding.UTF8.GetBytes($$"""{"jsonrpc":"2.0",{{known}}"{{kind}}":{{json}}}""" + "\n");
+        lock (this.gate)
+        {
+            if (!this.ended)
+            {
+                output.Write(line);
+                output.Flush();
+            }
+        }
+    }
+}

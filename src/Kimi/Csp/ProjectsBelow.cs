@@ -53,13 +53,10 @@ internal sealed class ProjectsBelow
         this.Folder = folder;
     }
 
-    /// <summary>What ends a walk early.</summary>
+    /// <summary>What ends a walk early: <see cref="MaximumFolders"/> or <see cref="MaximumProjects"/>.</summary>
     public enum Bound : byte
     {
-        /// <summary><see cref="MaximumFolders"/>.</summary>
         Folders,
-
-        /// <summary><see cref="MaximumProjects"/>.</summary>
         Projects,
     }
 
@@ -149,7 +146,7 @@ internal sealed class ProjectsBelow
         try
         {
             var file = ProjectFile.Load(new UnitInputs(DiskReader.Read).ReadAllBytes(path));
-            string[] named = [.. WorkspaceCheck.References(file.Dependencies, folder), .. WorkspaceCheck.References(file.TestDependencies, folder)];
+            string[] named = [.. DependencyConfiguration.AcceptedProjects(file.Dependencies, folder), .. DependencyConfiguration.AcceptedProjects(file.TestDependencies, folder)];
             if (named.Length < file.Dependencies.Values.Concat(file.TestDependencies.Values).Count(static x => x.Project is not null))
             {
                 this.unread.Add(path);

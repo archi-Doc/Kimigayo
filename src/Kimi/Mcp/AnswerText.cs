@@ -1,0 +1,227 @@
+// Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
+
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using Kimi.Checking;
+using Kimi.Csp;
+using Kimi.Diagnostics;
+
+namespace Kimi.Mcp;
+
+/// <summary>The text form of an answer, for a client that shows its model the text alone. It is written from the JSON form's data, so it says the same.</summary>
+internal static class AnswerText
+{
+    /// <summary>Writes an answer or a part of one.</summary>
+    /// <param name="answer">The answer.</param>
+    /// <param name="maximum">The most characters of an answer.</param>
+    /// <returns>The text.</returns>
+    public static string Of(TryAnswer answer, int maximum)
+    {
+        var text = new StringBuilder();
+        if (answer.Part is { } part)
+        {
+            var (here, elsewhere) = (new List<string>(), new List<string>());
+            Tell("NOT CHECKED", answer.NotChecked, here, elsewhere);
+            Tell("DIAGNOSTICS", answer.Diagnostics, here, elsewhere);
+            Tell("CHANGED", answer.Changed, here, elsewhere);
+            Tell("FILES READ", answer.Files, here, elsewhere);
+            Line($"{(part.From == new AnswerPlace(0, 1).ToString() ? "PART" : "NEXT PART")} of an answer, cut at {Number(maximum, "character")}. Here: {string.Join(", ", here)}. Not here: {string.Join(", ", elsewhere)}.");
+            Line(part.Next is { } next ? $"For the rest call try with {Request(next)}\n" : "This is the last part.\n");
+        }
+
+        var counts = $"{Number(answer.Errors, "error")}, {Number(answer.Warnings, "warning")}";
+        Line(answer switch
+        {
+            { Outcome: CheckOutcome.Faulted } => $"NOT ACCEPTED (Faulted): the compiler itself failed, which says nothing about the program. {counts}.",
+            { Outcome: CheckOutcome.Blocked } => $"NOT ACCEPTED (Blocked): an input or the configuration could not be established, so the program was not checked. {counts}.",
+            { Accepted: true } => $"ACCEPTED as far as it was checked, {string.Join(" and ", answer.Units.Select(static x => x.Mode))}: {counts}. What NOT CHECKED lists was not looked at.",
+            _ => $"REJECTED: {counts}.",
+        });
+        Line($"Project {answer.Project}, {(answer.Target is { } target ? "target " + target : "no target")}, Debug {(answer.Debug ? "true" : "false")}. Files are named from {answer.Project[..answer.Project.LastIndexOf('/')]}.");
+        Line($"State {answer.State.Number}: {(answer.State.Now ? "the files on the disk now" : "as you saw it before; its files were not read again")}.");
+        foreach (var unit in answer.Units)
+        {
+            Line($"{unit.Mode}: {(unit.Outcome != CheckOutcome.Completed ? unit.Outcome.ToString() : unit.Accepted ? "accepted" : "rejected")}, {Number(unit.Errors, "error")}, {Number(unit.Warnings, "warning")}.");
+        }
+
+        text.Append(answer.Tests is null ? string.Empty : "Tests: the project has none.\n");
+        if (answer.Released is { } released)
+        {
+            Line($"No longer kept: {string.Join(", ", released.Select(static x => $"state {x.Number} of {x.Project}"))}.");
+        }
+
+        List(answer.NotChecked, $"NOT CHECKED ({answer.NotChecked.Count}):", string.Empty, static (x, _) => "- " + (x.What, x.Known) switch
+        {
+            (UncheckedKind.Target, _) => $"Target {x.Name}.",
+            (UncheckedKind.Mode, null) => $"{x.Name}: this request asked for the other mode alone.",
+            (UncheckedKind.Mode, _) => $"{x.Name}: whether the project has tests is not known.",
+            (UncheckedKind.Debug, null) => $"Debug {x.Name}. The code asks for `debug` or `release`, so other code is selected there.",
+            (UncheckedKind.Debug, _) => $"Debug {x.Name}. Whether it selects other code is not known.",
+            (UncheckedKind.Project, _) => $"{x.Name}, which names this project as a dependency.",
+            _ => "Nothing was built or run.",
+        });
+        if (answer.LookedBelow is { } below)
+        {
+            Line($"Looked for projects that use this one {Below(below)}.");
+        }
+
+        var found = answer.Diagnostics;
+        List(found, $"DIAGNOSTICS ({found.Count}){(answer.Units.Length == 1 ? string.Empty : ", each once, with the units that gave it")}:", "DIAGNOSTICS: none.", (x, i) => $"{(i == (found.First ?? 1) ? string.Empty : "\n")}{i}. {Of(x)}");
+        if (answer.Changed is { } changed)
+        {
+            var since = $"since state {changed.Since}, the last one shown as the disk's now";
+            List(changed, $"CHANGED ({changed.Count}) {since}:", $"CHANGED {since}: none.", static (x, _) => $"{x.File}: {(x.Change == FileChange.Added ? "new" : x.Change == FileChange.Removed ? "gone" : "changed")}");
+        }
+
+        List(answer.Files, $"FILES READ ({answer.Files.Count}), with their SHA-256:", string.Empty, (x, _) => $"{x.File} {x.Sha256}{(x.Units.Length == answer.Units.Length ? string.Empty : $" ({x.Units[0]} alone)")}");
+        if (answer.Files.Next is { } list)
+        {
+            Line($"\nFILES READ ({answer.Files.Count}): not listed. For their names and SHA-256 call try with {Request(list)}");
+        }
+
+        return text.ToString();
+
+        void Line(string line) => text.Append(line).Append('\n');
+
+        // A list that this part shows: its title, or what stands for an empty one, and each entry by its number.
+        void List<T>(AnswerList<T> list, string title, string empty, Func<T, int, string> entry)
+        {
+            if (list.Items is { } items)
+            {
+                Line("\n" + (list.Count == 0 ? empty : title));
+                for (var i = 0; i < items.Length; i++)
+                {
+                    Line(entry(items[i], (list.First ?? 1) + i));
+                }
+            }
+        }
+    }
+
+    /// <summary>Writes a failure.</summary>
+    /// <param name="failure">The failure.</param>
+    /// <returns>The text.</returns>
+    public static string Of(TryFailure failure)
+    {
+        var text = new StringBuilder("FAILED, ").Append(failure.Failure switch
+        {
+            TryFailureKind.InvalidRequest => $"invalid request ({failure.Reason}, argument \"{failure.Argument}\")",
+            TryFailureKind.NoLongerKept => $"no longer kept (argument \"{failure.Argument}\")",
+            _ => "too large",
+        }).Append(": ").Append(failure.Message).Append("\nNothing was checked.\n");
+        text.Append(failure.Targets is { } targets ? $"Its targets: {string.Join(", ", targets)}.\n" : string.Empty);
+        if (failure.States is { } states)
+        {
+            text.Append(states.Length == 0 ? "No state of it is kept.\n" : "Kept, and perhaps meant:\n").AppendJoin(string.Empty, states.Select(static x => $"state {x.Number} of {x.Project}\n"));
+            text.Append(CultureInfo.InvariantCulture, $"The {HeldStates.Maximum} states last asked for are kept, over all projects. Send a state's \"project\" with its number as \"base\", or leave out \"base\" and \"start\" to check the files as they are now.\n");
+        }
+
+        if (failure.Projects is { Items: { } projects } list)
+        {
+            text.Append(failure.LookedBelow is { } below ? $"Looked for projects {Below(below)}" : $"Selected: {Number(list.Count, "project")}");
+            text.Append(projects.Length == list.Count ? ".\n" : $", of which the first {projects.Length} are listed.\n").AppendJoin(string.Empty, projects.Select(static x => x + "\n"));
+        }
+
+        return text.Append(failure.Next is { } next ? $"For what stands behind it call try with {Request(next)}\n" : string.Empty).ToString();
+    }
+
+    // What kimi check prints of a record, in its order and nearly its form, with the places' ends and the facts.
+    private static string Of(DiagnosticItem item)
+    {
+        var text = new StringBuilder(item.Severity == DiagnosticSeverity.Error ? "error" : "warning").Append($" {item.Code}, {item.Category}, in {string.Join(" and ", item.Units)}");
+        Line(item.At is { } place ? At(place) : null);
+        Line(item.Message);
+        foreach (var line in item.Excerpt ?? [])
+        {
+            Excerpt(line, item.Excerpt![^1].Line);
+        }
+
+        text.Append(item.Label is null ? string.Empty : item.Excerpt is { Length: > 0 } ? " " + item.Label : "\n" + item.Label);
+        Line(item.Reason is { } reason ? "facts: " + Facts(reason) : null);
+        foreach (var related in item.Related ?? [])
+        {
+            Line($"{related.Role}:{(related.At is { } at ? " " + At(at) : string.Empty)}{(related.Label is { } label ? ", " + label : string.Empty)}");
+            if (related.Excerpt is { } line)
+            {
+                Excerpt(line, line.Line);
+            }
+        }
+
+        foreach (var omission in item.Omissions ?? [])
+        {
+            Line(omission.ToString());
+        }
+
+        Line(item.Note is { } note ? "note: " + note : null);
+        foreach (var repair in item.Repairs ?? [])
+        {
+            Line($"repair {repair.Kind}: {repair.Title}{(repair.Facts is { } facts ? $" ({Facts(facts)})" : string.Empty)}");
+            foreach (var edit in repair.Edits)
+            {
+                Line($"  {At(edit.At)}: {(edit.Replaced is null ? $"insert '{Escape(edit.Text)}'" : edit.Text.Length == 0 ? $"delete '{Escape(edit.Replaced)}'" : $"replace '{Escape(edit.Replaced)}' with '{Escape(edit.Text)}'")}");
+            }
+
+            Line(repair.Verified.Length == 0 ? null : $"  verified: {string.Join(", ", repair.Verified)}");
+            foreach (var required in repair.Required)
+            {
+                Line($"  requires: {required.Condition}, {required.Phrase}");
+            }
+        }
+
+        return text.ToString();
+
+        void Line(string? line) => text.Append(line is null ? string.Empty : "\n" + line);
+
+        void Excerpt(DiagnosticExcerptLine line, int last)
+        {
+            var width = last.ToString(CultureInfo.InvariantCulture).Length;
+            Line($"{line.Line.ToString(CultureInfo.InvariantCulture).PadLeft(width)} | {line.Text}");
+            Line($"{new string(' ', width)} | {new string(' ', line.Start)}{new string(Constants.CaretChar, line.Length)}");
+        }
+    }
+
+    // Which entries of a list a part shows, and which it does not.
+    private static void Tell<T>(string name, AnswerList<T>? list, List<string> here, List<string> elsewhere)
+    {
+        if (list is { Count: > 0 })
+        {
+            var first = list.First ?? 1;
+            var behind = first + (list.Items?.Length ?? 0);
+            Range(here, first, behind - 1);
+            Range(elsewhere, 1, first - 1);
+            Range(elsewhere, behind, list.Count);
+        }
+
+        void Range(List<string> ranges, int from, int to)
+        {
+            if (from <= to)
+            {
+                ranges.Add(from == 1 && to == list.Count ? $"{name} (all {list.Count})" : $"{name} ({from} to {to} of {list.Count})");
+            }
+        }
+    }
+
+    private static string Below(LookedBelow below)
+    {
+        var stopped = below.StoppedBy switch
+        {
+            ProjectsBelow.Bound.Folders => $"; {Number(ProjectsBelow.MaximumFolders, "folder")} is the most that is looked into",
+            ProjectsBelow.Bound.Projects => $"; {Number(ProjectsBelow.MaximumProjects, "project file")} is the most that is looked at",
+            _ => string.Empty,
+        };
+        var unread = below.Unread is { } count ? $"; folders and project files that could not be read: {count}, the first {below.FirstUnread}" : string.Empty;
+        return $"below {below.Folder} (without bin, obj, links and names that begin with '.'), {(below.ToTheEnd ? "to the end" : "not to the end")}: {Number(below.Projects, "project file")} found{stopped}{unread}";
+    }
+
+    private static string Facts(DiagnosticValue[] facts) => string.Join(", ", facts.Select(static x => $"{x.Name} = {x.Value}{(x.Origin is null ? string.Empty : $" ({x.Origin})")}"));
+
+    private static string At(Place place) => place.Line is null ? place.File : $"{place.File}:{place.Line}:{place.Character} to {place.EndLine}:{place.EndCharacter}";
+
+    private static string Number(int count, string name) => string.Create(CultureInfo.InvariantCulture, $"{count:N0} {name}{(count == 1 ? string.Empty : "s")}");
+
+    private static string Request(TryArguments next) => JsonSerializer.Serialize(next, McpJsonContext.Plain.TryArguments);
+
+    // An edit's text stands on one line.
+    private static string Escape(string text)
+        => text.Replace("\r", "\\r", StringComparison.Ordinal).Replace("\n", "\\n", StringComparison.Ordinal).Replace("\t", "\\t", StringComparison.Ordinal);
+}

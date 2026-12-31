@@ -192,36 +192,11 @@ internal sealed class WorkspaceCheck
             Project = project,
             Members = members,
             ProductMembers = productMembers,
-            ProductReferences = References(project.ProjectFile.Dependencies, directory),
-            TestReferences = References(project.ProjectFile.TestDependencies, directory),
+            ProductReferences = DependencyConfiguration.AcceptedProjects(project.ProjectFile.Dependencies, directory),
+            TestReferences = DependencyConfiguration.AcceptedProjects(project.ProjectFile.TestDependencies, directory),
             HasTestSources = project.ProjectFile.TestSources.Length != 0,
             Inputs = recorded,
         };
-    }
-
-    // The project files discovery follows, and those that the walk for a project's users reads (ProjectsBelow): only references the configuration accepts (DependencyConfiguration.ValidateReference, which the
-    // load applies to Dependencies and test resolution to TestDependencies), so every path discovery loads is a project file.
-    internal static string[] References(Dictionary<string, DependencyReference> references, string directory)
-    {
-        var paths = new List<string>(references.Count);
-        foreach (var (name, reference) in references)
-        {
-            List<string>? invalid = null;
-            DependencyConfiguration.ValidateReference(name, reference, ref invalid);
-            if (invalid is null && reference.Project is { } project)
-            {
-                try
-                {
-                    paths.Add(Path.GetFullPath(project, directory));
-                }
-                catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
-                {
-                    // The check reports the invalid reference.
-                }
-            }
-        }
-
-        return paths.ToArray();
     }
 
     // Lists the project files in a directory and in every ancestor; false when a listing is pending or unreadable, or lists a name that

@@ -130,7 +130,7 @@ public sealed partial class SnapshotTest
     {
         const string lent = "func f()\n    var total = 1\n    let read = total@ref\n    total = 2\n    let again = read@copy\n    _ = again\n";
         var session = new Session(SourceIdentity.FromPath(this.WriteProject("App", string.Empty, ("main.kimi", lent))));
-        var record = Assert.Single(session.Check(session.Take(), Target, CheckMode.Product, false).Output.Diagnostics);
+        var record = Assert.Single(session.Check(session.Take(), Target, CheckMode.Product, false, TestContext.Current.CancellationToken).Output.Diagnostics);
         Assert.Equal(["borrow", "loan"], record.Related!.Select(static x => x.Role));
         Assert.Equal([new(3, "    let read = total@ref", 15, 9), new(5, "    let again = read@copy", 16, 4)], record.RelatedLines!.Select(static x => x!.Value));
     }

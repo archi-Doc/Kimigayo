@@ -15,22 +15,14 @@ namespace Kimi.Csp;
 /// <param name="Inputs">Every input that the check asked for, with the state that it was given.</param>
 internal sealed record CheckedUnit(string Target, CheckMode Mode, bool Debug, CheckOutput Output, IReadOnlyDictionary<InputKey, InputState?> Inputs);
 
-/// <summary>What a check of a Snapshot did not look at.</summary>
+/// <summary>What a check of a Snapshot did not look at: a configured target, the Product or the Test unit, the other <c>Debug</c> setting, a project that
+/// names this one as a dependency, and what only a build or a run shows.</summary>
 internal enum UncheckedKind : byte
 {
-    /// <summary>A configured target.</summary>
     Target,
-
-    /// <summary>The Product or the Test unit.</summary>
     Mode,
-
-    /// <summary>The other <c>Debug</c> setting.</summary>
     Debug,
-
-    /// <summary>A project that names this one as a dependency.</summary>
     Project,
-
-    /// <summary>What only a build or a run shows.</summary>
     Execution,
 }
 
