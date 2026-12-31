@@ -54,8 +54,8 @@ public sealed partial class OriginSyntaxDiagnosticTest
     public void MalformedBracesAreOneRecord(string type, string code, string? message)
         => OneRecord("func f(x: " + type + ") => ()", code, message);
 
-    // SPEC 15.3.2, 15.3.4, F.8 OriginHeader: the header of a struct, an enum or a named callable holds `origin` declarations alone; any other entry is one
-    // record, whatever stands beside it. A Contract and a group read none, nor do a Function Type and an anonymous function.
+    // SPEC 15.3.2, 15.3.4, F.8 OriginHeader: the header of a struct, an enum or a callable signature holds `origin` declarations alone; any other entry is one
+    // record, whatever stands beside it. A Contract and a group read none.
     [Theory]
     [InlineData("struct S {§}§", "Expected Name")]
     [InlineData("struct S {origin§}§", "Expected Name")]
@@ -87,8 +87,9 @@ public sealed partial class OriginSyntaxDiagnosticTest
     [InlineData("func f {§static§} (x: i32) => ()", "Expected Origin declaration 'origin Name'")]
     [InlineData("struct S\n    public init {§_§} (x: i32) => ()", "Expected Origin declaration 'origin Name'")]
     [InlineData("struct S\n    public computed n: i32\n        get {§a§} (self: ref/Self) => 0", "Expected Origin declaration 'origin Name'")]
-    [InlineData("let f = func [] §{§origin a} (x: i32) => ()", null)]
-    [InlineData("func f(g: §{§origin a} (ref/ref{a}/i32) -> ()) => ()", null)]
+    [InlineData("let f = func [] {§a§} (x: ref/ref{a}/i32) => ()", "Expected Origin declaration 'origin Name'")]
+    [InlineData("func f(g: {§a§} (ref/ref{a}/i32) -> ()) => ()", "Expected Origin declaration 'origin Name'")]
+    [InlineData("func f(g: {origin a, §b§} (ref/ref{a}/i32) -> ()) => ()", "Expected Origin declaration 'origin Name'")]
     public void HeaderBracesAreOneRecord(string marked, string? message) => OneRecord(marked, "ExpectedSyntax_Kd", message);
 
     // SPEC F.5, F.6, F.8, F.9: no word and no parentheses after a Type give an Origin, and no group with an Origin heads a path: what stands there is

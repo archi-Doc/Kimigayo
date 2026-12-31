@@ -2432,7 +2432,7 @@ public sealed partial class Binding
             return;
         }
 
-        if ((at.Given ? ImplTable.Builtin(type, contract) : this.BuiltinConformance(type, contract, at.Scope, at.Use)).Kind == ImplTable.BuiltinKind.Composed)
+        if ((at.Given ? ImplTable.Builtin(type, contract) : this.BuiltinConformance(type, contract, at.Scope, at.Use, out _)).Kind == ImplTable.BuiltinKind.Composed)
         {
             for (var i = 0; i < type.Components.Count; i++)
             {

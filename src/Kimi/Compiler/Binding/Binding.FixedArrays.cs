@@ -8,20 +8,6 @@ namespace Kimi.Compiler;
 // witness's result in the library witness table (Binding.LibraryWitnesses) of its entry conformance.
 public sealed partial class Binding
 {
-    // `T.(Iterable).IteratorType{a}` with `T = [N of E]`: the binding the Type's built-in Library row of the projection's Contract gives
-    // (ImplTable.Builtin, BuiltinBinding). Null for any other projection. No closure: this runs on every associated-projection
-    // normalization. W5 (ContractSolver's Completion): Complete at the static gate (no Library row, or no binding the row gives),
-    // Provisional past it (the witness is read and substituted, or not read yet: `pending`).
-    private BoundType? FixedArrayIteratorType(BoundType projection, out Completion completion)
-    {
-        var self = projection.Components[0];
-        var pending = false;
-        var binding = projection.Symbol is { } associated && HirTables.Symbol(associated.Scope.Owner) is { } contract &&
-            ImplTable.Builtin(self, contract) is { Kind: ImplTable.BuiltinKind.Library } row ? this.BuiltinBinding(row, self, associated, projection.OriginArguments, out pending) : null;
-        completion = binding is null && !pending ? Completion.Complete : Completion.Provisional;
-        return binding;
-    }
-
     // SPEC 22.1, 22.2.1: a Library row's `associated` (its IteratorType) at `self`: the group's witness's result Type at the row's
     // arguments (`E` and `N`) and at the projection's (`origins`), which is its receiver's Origin (`iterate(self: ref/Self) ->
     // Self.IteratorType{self}`): the image of the slot that the receiver's Type holds there, one the witness declares or its input's own, as

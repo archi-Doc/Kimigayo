@@ -254,6 +254,17 @@ public sealed partial class Binding
             var declared = flow.Itself is null ? null : handed[^1].Ways;
             var requirement = declared is null ? default : handed[^1];
             this.Relate(environment.Closure, at, flow, declared is null ? null : x => this.GivesFor(requirement, x) && !declared.Names(x));
+            for (var node = 0; node < flow.Origins.Length; node++)
+            {
+                // SPEC 8.1.1, 15.6.4: a direct target is a part of its Type. Of an abstract one that no premise here gives a form, nothing shows which: a Loan at either may stand at the other.
+                if (flow.Origins[node].OwnedType is { Kind: BoundTypeKind.TargetProjection, Stands: { } whole } && flow.Node(this.OwnedOrigin(whole)!) is >= 0 and var holder)
+                {
+                    flow.Relate(node, holder);
+                    flow.Relate(holder, node);
+                    flow.Close();
+                }
+            }
+
             flow.ClausePlaces = flow.Itself is not null && (handed.Length > 1 || clauses.Count > 0 || declared is not null) ? this.ClausePlaces(handed, callables, inputs, result, flow) : []; // What premises alone lead there ChosenAt has.
             return flow;
         }
@@ -1882,7 +1893,8 @@ internal sealed class ContractFlow
     /// <returns>Whether it may.</returns>
     internal bool Exit(int input, int position) => this.exits[this.starts[this.Run(input)] + position];
 
-    /// <summary>Gets whether a call may leave a Loan at a node: at one of its positions (<see cref="Exit"/>), or, where the Types of the contract do not show it, by its name.</summary>
+    /// <summary>Gets whether a call may bring a Loan to a node. A named Origin gets what the relations of the call lead there, past a shared layer too (SPEC 15.6.4), and the body that owns it decides; a hidden part
+    /// only what the call may leave in a value of it: at one of its positions (<see cref="Exit"/>), or, where the Types of the contract do not show it, by its name.</summary>
     /// <param name="node">The node.</param>
     /// <returns>Whether it may.</returns>
     internal bool Leaves(int node)
@@ -1898,7 +1910,7 @@ internal sealed class ContractFlow
             stands |= this.nodes[i] == node;
         }
 
-        return !stands;
+        return !stands || this.Origins[node].OwnedType is null;
     }
 
     /// <summary>Gets whether the declarations prove that one node outlives another; each does itself. A Loan at the first may then stand at the second, which

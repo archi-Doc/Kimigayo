@@ -233,7 +233,7 @@ internal static partial class MirTypes
     // without an abstract part is its own, as premises change only abstract parts (the Contract environment's rewrite of its Origins alone
     // is not applied: no reader's answer reads Origins, MirTypes.Agree ignores them). Read by MirBody's three points where a Type enters a
     // Place (AddLocal, Static and Selects), by MirBuilder.FollowTo's target, by Agrees, by IsNever (a call's published result) and by the validator's compared operand
-    // (MirValidator.Types, whose operands include Consts).
+    // (MirValidator.Types, whose operands include Consts), and by A5's stated signature (MirBorrows.Stated), which it compares with those Places.
     [return: NotNullIfNotNull(nameof(type))]
     internal static BoundType? Premised(TyCtxt types, MirBody body, BoundType? type)
         => type is { HasAbstractPart: true } && body.Key.Decl is { } definition ? types.Premised(definition, type) : type;

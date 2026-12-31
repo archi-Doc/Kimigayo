@@ -144,11 +144,11 @@ internal sealed partial class MirBorrows
         }
     }
 
-    // An input's or the result's declared Type, as the body states it beside the original's, read with the original's premises (Binding), each in
-    // the view checked.
+    // An input's or the result's declared Type, as the body states it, read as the body's Places are (MirTypes.Premised), beside the original's, read
+    // so by the original's own body (Binding.StatedSignature), each in the view checked.
     private StatedPart? Stated(int slot)
     {
-        if (types.Signature(this.body.Key.Decl!, null, slot, out _) is not { } type)
+        if (MirTypes.Premised(types, this.body, types.Signature(this.body.Key.Decl!, null, slot, out _)) is not { } type)
         {
             return null;
         }
