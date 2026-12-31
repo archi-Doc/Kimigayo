@@ -953,7 +953,7 @@ public partial class ApplicabilityChainRegressionTest
     [Theory]
     [InlineData("literal", "list([n, nn, 1])", true)]
     [InlineData("literal-i", "list([n, nn, true])", false)]
-    [InlineData("one-owner", "list([x, 1])", true)] // one part of a Type of its own beside literals: they meet at its read Type (10.5.1 paragraph 2, DECISIONS Q156)
+    [InlineData("one-owner", "list([x, 1])", true)] // one part of a Type of its own beside literals: they meet at its read Type (10.5.1 paragraph 2, 4.3.1)
     [InlineData("one-reference", "list([1, n, 2])", true)]
     [InlineData("one-deeper", "list([nn, 1])", true)]
     [InlineData("one-i", "list([n, true])", false)]

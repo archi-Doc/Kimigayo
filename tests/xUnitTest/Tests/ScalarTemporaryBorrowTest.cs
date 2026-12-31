@@ -92,6 +92,19 @@ public class ScalarTemporaryBorrowTest
         "func mk(name: string) -> Res\n    Console.writeLine(\"+\")\n    return Res.init(name@move)\nfunc from(x: ref/Res, name: string) -> Res => Res.init(name@move)\n" +
         "func use(x: ref/Res) -> i32\n    Console.writeLine(\"use\")\n    return 1\nfunc plus(x: i32, y: i32) -> i32\n    Console.writeLine(\"plus\")\n    return x + y\nfunc t(c: bool)\n";
 
+    private const string LentPartsProgram = "contract Sized\n    func size(self: ref/Self) -> i32\nstruct Shape\n    Self is Sized\n    public let n: i32\n    public init(n: i32) => self.n = n\n    public func size(self: ref/Self) -> i32 => self.n\n    drop => Console.writeLine(\"drop \\(self.n)\")\n" +
+        "func one<T>(x: ref/T) -> i32\n    T is Sized\n    return x.size()\nfunc list<T>(x: Array<ref/T>) -> i32\n    T is Sized\n    return x[0].size() * 10 + x[1].size()\nfunc table<T>(x: Dictionary<string, ref/T>) -> i32\n    T is Sized\n    var sum = 0\n    for (_, e) in x@move => sum += e.size()\n    return sum\n" +
+        "func two<T>(x: (ref/T, ref/T)) -> i32\n    T is Sized\n    return x.0.size() * 10 + x.1.size()\nfunc larger(given: ref/Shape) -> i32\n    let plain = Shape.init(5)\n    return one(if given.size() > plain.size() => given else => plain)\n" +
+        "func t(n: i32)\n    let own = Shape.init(n)\n    let other = Shape.init(1)\n    let lent = other@ref\n    Console.writeLine(\"\\(larger(own@ref)) \\(list([own, lent])) \\(table([\"a\": lent, \"b\": own])) \\(two(if n > 5 => (own, lent) else => (lent, own)))\")\nt(8)\nt(2)";
+
+    private const string LentOverloadProgram = "struct Box\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc pick<T, V>(x: ref/T, k: V) => Console.writeLine(\"any\")\nfunc pick(x: ref/Box, k: i32) => Console.writeLine(\"number\")\n" +
+        "struct Log\n    public init() => ()\n    public func put<T, V>(self: ref/Self, x: ref/T, k: V) => Console.writeLine(\"put any\")\n    public func put(self: ref/Self, x: ref/Box, k: i32) => Console.writeLine(\"put number\")\n" +
+        "func list<T, V>(x: Array<ref/T>, k: V) => Console.writeLine(\"list any\")\nfunc list(x: Array<ref/Box>, k: i32) => Console.writeLine(\"list number\")\n" +
+        "func area<T>(x: ref/T) -> i32 => 1\nfunc area(x: ref/Box) -> i64 => x.v@i64 * 100\nfunc larger<T>(x: T, y: T) -> T\n    T is PrimitiveInteger\n    return if x > y => x else => y\n" +
+        "func t(c: bool)\n    let a = Box.init(1)\n    let b = Box.init(2)\n    let w = b@ref\n    let n = 5\n    let m = n@ref\n    let log = Log.init()\n" +
+        "    pick(if c => a else => w, m)\n    pick(a, m)\n    pick(if c => a else => w, n)\n    log.put(if c => a else => w, m)\n    log.put(a, m)\n    log.put(if c => a else => w, n)\n    list([a, w], m)\n    list([a, b], m)\n    list([a, w], n)\n" +
+        "    Console.writeLine(\"\\(larger(area(if c => a else => w), 3)) \\(larger(area(a), 3))\")\nt(true)\nt(false)";
+
     // SPEC 10.2: an owner scalar temporary is materialized once and shared-borrowed for a ref/T argument.
     [Theory]
     [InlineData("Call", Read + "require read(one()) else => $abort(\"value\")", "called\n")]
@@ -136,21 +149,10 @@ public class ScalarTemporaryBorrowTest
     [InlineData("NoDropSources", Holds + Drops + "    var x = mk(\"x\")\n    let y = mk(\"y\")\n    let u = x@uniq\n    let r = plus(use(if c => y else => u), use(if c => u else => y@ref))\n    Console.writeLine(\"after\")\nt(true)", "+\n+\nuse\nuse\nplus\nafter\ny\nx\n")]
     // SPEC 10.5.1 paragraph 2, 10.2: at an open `ref/T` an owned value beside a borrow of its Type is lent for the call, in a choice, a list, a Dictionary and a Tuple; each value is
     // dropped once, after the borrow has ended.
-    [InlineData("LentParts", "contract Sized\n    func size(self: ref/Self) -> i32\nstruct Shape\n    Self is Sized\n    public let n: i32\n    public init(n: i32) => self.n = n\n    public func size(self: ref/Self) -> i32 => self.n\n    drop => Console.writeLine(\"drop \\(self.n)\")\n" +
-        "func one<T>(x: ref/T) -> i32\n    T is Sized\n    return x.size()\nfunc list<T>(x: Array<ref/T>) -> i32\n    T is Sized\n    return x[0].size() * 10 + x[1].size()\nfunc table<T>(x: Dictionary<string, ref/T>) -> i32\n    T is Sized\n    var sum = 0\n    for (_, e) in x@move => sum += e.size()\n    return sum\n" +
-        "func two<T>(x: (ref/T, ref/T)) -> i32\n    T is Sized\n    return x.0.size() * 10 + x.1.size()\nfunc larger(given: ref/Shape) -> i32\n    let plain = Shape.init(5)\n    return one(if given.size() > plain.size() => given else => plain)\n" +
-        "func t(n: i32)\n    let own = Shape.init(n)\n    let other = Shape.init(1)\n    let lent = other@ref\n    Console.writeLine(\"\\(larger(own@ref)) \\(list([own, lent])) \\(table([\"a\": lent, \"b\": own])) \\(two(if n > 5 => (own, lent) else => (lent, own)))\")\nt(8)\nt(2)",
-        "drop 5\n8 81 9 81\ndrop 1\ndrop 8\ndrop 5\n5 21 3 12\ndrop 1\ndrop 2\n")]
+    [InlineData("LentParts", LentPartsProgram, "drop 5\n8 81 9 81\ndrop 1\ndrop 8\ndrop 5\n5 21 3 12\ndrop 1\ndrop 2\n")]
     // SPEC 10.5.1 paragraph 2, 10.4 step 1 (DECISIONS Q153, Q156): the generic candidate applies as it does where the argument is one part, and a value that it takes as it is makes it the better one in both
     // calls, of a function, of a method and with a list; of the two `area` the one whose result fits `3` at i32 runs in both.
-    [InlineData("LentOverload", "struct Box\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc pick<T, V>(x: ref/T, k: V) => Console.writeLine(\"any\")\nfunc pick(x: ref/Box, k: i32) => Console.writeLine(\"number\")\n" +
-        "struct Log\n    public init() => ()\n    public func put<T, V>(self: ref/Self, x: ref/T, k: V) => Console.writeLine(\"put any\")\n    public func put(self: ref/Self, x: ref/Box, k: i32) => Console.writeLine(\"put number\")\n" +
-        "func list<T, V>(x: Array<ref/T>, k: V) => Console.writeLine(\"list any\")\nfunc list(x: Array<ref/Box>, k: i32) => Console.writeLine(\"list number\")\n" +
-        "func area<T>(x: ref/T) -> i32 => 1\nfunc area(x: ref/Box) -> i64 => x.v@i64 * 100\nfunc larger<T>(x: T, y: T) -> T\n    T is PrimitiveInteger\n    return if x > y => x else => y\n" +
-        "func t(c: bool)\n    let a = Box.init(1)\n    let b = Box.init(2)\n    let w = b@ref\n    let n = 5\n    let m = n@ref\n    let log = Log.init()\n" +
-        "    pick(if c => a else => w, m)\n    pick(a, m)\n    pick(if c => a else => w, n)\n    log.put(if c => a else => w, m)\n    log.put(a, m)\n    log.put(if c => a else => w, n)\n    list([a, w], m)\n    list([a, b], m)\n    list([a, w], n)\n" +
-        "    Console.writeLine(\"\\(larger(area(if c => a else => w), 3)) \\(larger(area(a), 3))\")\nt(true)\nt(false)",
-        "any\nany\nnumber\nput any\nput any\nput number\nlist any\nlist any\nlist number\n3 3\nany\nany\nnumber\nput any\nput any\nput number\nlist any\nlist any\nlist number\n3 3\n")]
+    [InlineData("LentOverload", LentOverloadProgram, "any\nany\nnumber\nput any\nput any\nput number\nlist any\nlist any\nlist number\n3 3\nany\nany\nnumber\nput any\nput any\nput number\nlist any\nlist any\nlist number\n3 3\n")]
     // SPEC 10.4 step 1 (PLAN G3619): the call chooses among the overloads as with typed sources: `5` fits `i32` directly, `ref/i64` by a borrow.
     [InlineData("ChosenObject", Pairs + "func t(c: bool) -> ()\n    Console.writeLine(pair(if c => cell(5) else => cell(five()), 5))\nt(true)\nt(false)", "object\nobject\n")]
     public void ExecutesScalarTemporaryBorrows(string name, string source, string output)
