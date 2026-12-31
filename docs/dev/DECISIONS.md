@@ -4421,6 +4421,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     scheduler, so what this entry leaves to C3 stays as it is: the rounds with their bound of 2P + 1, the order's record (R7-M100), and
     a conformance that is not settled yet, verified again at each read (`VerifyConformance`). It is a cost, never a result; no stored program
     is named for it. PLAN G170 is closed.
+  - Amended (Q-1762, 2027-01-01): the rounds stay; no scheduler ends them (R7-M852).
 - **BU-61 A projection use is published under its Type and the scope that judges it, `Binding.ProjectionUseOf`; a check that fails only
   because its Type is a projection rests on the use judged on its own scope chain, at publication (`AddPendingPrerequisite`)**
   (2026-10-30; PLAN G293's BU part, bu78 fix rounds 1 to 3; the owner's (round 3: 「すべて推奨どおり」) decisions) SPEC 23.1.2. Binding keeps a
@@ -19153,6 +19154,7 @@ Closure row of `MirCases.Branch`).
     ruling E26-5; `ErasureOwnedDiagnosticTest` passes on the head, ch2 included).
   - Rejected: a worklist over changed readers (above); a Provisional node per kept answer (BU-59); another fixed or random order
     (no fixed order bounds a chain whose direction turns at every link); leaving the case to C3 (the plan gives it to e2-6).
+  - Amended (Q-1762, 2027-01-01): the rounds stay; no scheduler ends them (R7-M852).
 - **R7-M101 B1: a value call images its Closure's call result atom as its own call result region** (Middle, 2026-11-25; Z9 cause B,
   C-488; the Front's design, carried by the Middle; Major, Binding, an acceptance mover both ways; F's R1-a rulings 1 (e), 2, 4; the owner's
   O-523 (a); RP17 consent 11-25 03:05) SPEC 15.8.2, 15.6.4, 15.3.6, 10.1, 8.3.1, 5.2.2, 23.1.2.
