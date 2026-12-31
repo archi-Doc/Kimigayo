@@ -3783,3 +3783,10 @@ public func main()
 - **Today:** accepted, before Q-1905 and after it; the executable ends normally at O0 and O2.
 - **Cause:** by reading, `AddInlinePart` leaves out a projection without evidence as a dependent of an error, though an identity alone tells here that `Box<U>` has the Contract (`artifacts/units/next/dual/design.md`, section 10).
 - **Why it is not fixed:** nobody can say in one line what the program does. No harm has been shown. (Q-1905, 2027-01-01)
+
+## UC292 The direction of an arithmetic Contract is not asked where one side is read through a projection
+
+- **Programs:** `artifacts/units/f-repairs/g170c2/c5/q/ar-proj{,-mk}{,-rev}-i`, `artifacts/units/f-repairs/g170c2/c5/r/sum{,-beside}{,-rev}-i` (eight): a struct with `S<V>.(Q).Z is Addable<W>` beside `S<W>.(Q).Z is LeftAddable<V>`.
+- **Right by SPEC:** invalid: both directions of one pair are stated. The plain twin `ar-plain-i` has `ArithmeticDirection_Kd`, and in a function the same clauses are refused.
+- **Today:** accepted since the switch of G170 (W-751; Q-1666); before it `ArithmeticDirection_Kd`.
+- **Why it is not fixed:** no caller can meet both directions: two Types that conform so are refused at the second conformance (`InvalidArithmeticConformance_Kd`), so no harm can come of it, and nobody can say what such a program is for. (G170's last run, 2027-01-01)
