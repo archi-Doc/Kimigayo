@@ -1354,6 +1354,10 @@ internal sealed class BindingScope(Koto owner)
 
     internal FunctionKoto? Function { get; set; }
 
+    // SPEC 15.3.4, 15.6.1: the executable body that this scope stands in, whose rows prove what is asked here and whose regions are read here as that body reads them: the index
+    // walk's (IndexNode), whatever the body's kind; no body for a declaration's scope, where a region or a Borrow's Origin is fixed in none. A scope lent over another has that one's.
+    internal ExecutableBody Body { get => this.ReadsNoOrigin ? this.Parent!.Body : field; set; }
+
     // The scope's Type-namespace members: never a formal parameter (Parameters).
     internal Dictionary<string, BindingSymbol> Types { get; } = new(StringComparer.Ordinal);
 

@@ -20,6 +20,10 @@ internal static class DiagnosticLimits
     /// <summary>The characters of one displayed Type, Constraint or name.</summary>
     internal const int ValueLength = 96;
 
+    /// <summary>The characters written of one Type before its display is bounded, Hover's work for one: a Type is a DAG and its text a tree,
+    /// so each Type that would begin past them is the elision mark.</summary>
+    internal const int TypeText = Checking.HoverLimits.Work;
+
     /// <summary>The characters of a Note formed from facts, such as the text of an input failure.</summary>
     internal const int NoteLength = 320;
 

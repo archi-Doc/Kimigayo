@@ -177,28 +177,10 @@ public sealed partial class Binding
         return null;
     }
 
-    // SPEC 15.6.5, DECISIONS R8-M56 (PLAN G2790 A): the body that holds `scope`, at which its identity table reads its Origins, one per table
-    // (a function of the scope): a function's own scope, named or anonymous, its Body or ExpressionBody (as JudgedAt reads it; never the
-    // function, whose BodyOwner is the body around it), and an owner inside a body that owner; none for a declaration's frame (a Type, a
-    // Contract, a bodyless function, a conditional conformance, a clause of a declaration), which reads the declarations alone, a Type
-    // declared in a body included (a nested signature reads the region itself, SPEC 15.3.4).
-    private static Koto? ScopeBody(BindingScope scope)
-    {
-        if (scope.Owner is FunctionKoto function)
-        {
-            return (Koto?)function.Body ?? function.ExpressionBody;
-        }
-
-        for (var (child, node) = (scope.Owner, scope.Owner.Parent); child is not DeclarationKoto && node is not null; (child, node) = (node, node.Parent))
-        {
-            if (node is FunctionKoto holder)
-            {
-                return ReferenceEquals(child, holder.Body) || ReferenceEquals(child, holder.ExpressionBody) ? scope.Owner : null;
-            }
-        }
-
-        return null;
-    }
+    // SPEC 15.6.5, DECISIONS R8-M56 (PLAN G2790 A): where in its body (BindingScope.Body) `scope` reads its Origins, one per table; none for a
+    // declaration's frame (a Type, a Contract, a bodyless function, a conditional conformance, a clause of a declaration), which reads the
+    // declarations alone, a Type declared in a body included (a nested signature reads the region itself, SPEC 15.3.4).
+    private static Koto? ScopeBody(BindingScope scope) => scope.Body.IsBody && JudgedAt(scope) is not FunctionKoto and var at ? at : null;
 
     // A publication starts (ContractSolver's ForgetKeptTables): every memoized table is rebuilt in place at its view's next read.
     private void ForgetIdentityClasses()
@@ -1017,7 +999,7 @@ public sealed partial class Binding
         {
             var body = ScopeBody(scope);
             (a, b) = (this.IdentityEnd(a, scope.Owner, body, ref valued), this.IdentityEnd(b, scope.Owner, body, ref valued));
-            judged = body is null ? default : this.JudgedBody(scope);
+            judged = body is null ? default : scope.Body;
         }
 
         if (valued)

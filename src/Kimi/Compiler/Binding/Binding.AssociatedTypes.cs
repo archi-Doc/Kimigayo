@@ -432,7 +432,7 @@ public sealed partial class Binding
             return null;
         }
 
-        var type = this.SubjectType(receiver, receiverSymbol, scope, this.TypeContext(receiver, scope) with { Projected = true });
+        var type = this.SubjectType(receiver, receiverSymbol, scope, this.TypeContext(receiver) with { Projected = true });
         if (AliasAround(syntax, scope) is { Name: null })
         {
             // SPEC 18.2.1 (O-1292): a target names no projection, a family's application (ApplyFamily) included. Its Contract and
@@ -489,7 +489,7 @@ public sealed partial class Binding
             this.AddTypeCandidates(ref candidates, nested, scope, LookupRole.Qualifier, 0, syntax);
             var selected = (candidates.Match ?? candidates.First)!;
             this.PublishProjectionMember(syntax, selected, candidates.Import);
-            return this.BindContainerReference(syntax, selected, scope, this.TypeContext(syntax, scope), []) is { } nestedType ? Complete(syntax.Right, nestedType) : null;
+            return this.BindContainerReference(syntax, selected, scope, this.TypeContext(syntax), []) is { } nestedType ? Complete(syntax.Right, nestedType) : null;
         }
 
         if (this.UnappliedFamily(syntax, associated.Declaration))
@@ -518,7 +518,7 @@ public sealed partial class Binding
         {
             // SPEC 15.6.1: in a body the subject and the Contract reference are owed here, whole, since the projection's Type holds neither: in an
             // expression where that Type is, so that a relation both need is one row, elsewhere each at its own node.
-            var owing = StandsInExpression(syntax, this.TypeContext(syntax, scope)) ? OwingNode(syntax) : null;
+            var owing = StandsInExpression(syntax, this.TypeContext(syntax)) ? OwingNode(syntax) : null;
             this.FormAtSite(type, owing ?? receiver, static (binding, subject, site) => binding.AddTypeClauseObligations(subject, site));
             if (written is not null)
             {

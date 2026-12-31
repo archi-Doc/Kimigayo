@@ -382,7 +382,7 @@ public sealed partial class Binding
                 // One no lookup selects is the resolver's miss, which an inaccessible qualifier explains (FailMissing, SPEC 9.4, 9.5; PLAN
                 // G1207), at the site a Type use's miss takes (UnselectedTypeSite), on which the Name rests; a selected declaration that is
                 // no Contract is no parent (SPEC 8.4.3).
-                this.BindUnappliedArguments(generic, this.scopes[contract], this.TypeContext(syntax, this.scopes[contract]).Nested);
+                this.BindUnappliedArguments(generic, this.scopes[contract], this.TypeContext(syntax).Nested);
                 if (parent is null)
                 {
                     var site = this.UnselectedTypeSite(name, out var recorded);
