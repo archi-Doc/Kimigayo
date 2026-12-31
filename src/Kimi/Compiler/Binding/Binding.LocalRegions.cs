@@ -142,7 +142,7 @@ public sealed partial class Binding
     // sourceCases (Next: the node's next stored one, -1 at its end); scratches reused per walk.
     private readonly List<RegionEntry> sourceWork = new();
     private readonly Dictionary<BoundOrigin, int> sourceReached = new(ReferenceEqualityComparer.Instance);
-    private readonly List<(RegionCases Cases, int Next)> sourceCases = new();
+    private readonly List<(RegionCases Cases, bool Own, int Next)> sourceCases = new();
 
     // The bound atoms with their Conditions (BoundEntries' and the entries' readers) and the chain ends being compared, one range per
     // reader, read by index and removed, as runs nest; reused.
@@ -436,9 +436,10 @@ public sealed partial class Binding
                     continue;
                 }
 
-                if ((ReferenceEquals(current, origin) || this.FollowsRow(current, origin)) && this.Region(current) is not null)
+                if ((ReferenceEquals(current, origin) || this.FollowsRow(current, origin)) && this.Region(current) is { } parents)
                 {
-                    var bounds = this.TakenBounds(current); // An own relation is no source where the region has no candidate (15.3.6, 15.8.2).
+                    // A call's region reads a node met past its start by its candidate (SourcesAreValue), so by the bounds that form it.
+                    var bounds = !ReferenceEquals(current, origin) && this.SourcesAreValue(origin) ? this.TakenBounds(current) : CollectionsMarshal.AsSpan(parents.Parents);
                     for (var i = bounds.Length - 1; i >= 0; i--)
                     {
                         this.FollowUnder(item, bounds[i].Entry, this.sourceWork);
@@ -1017,7 +1018,20 @@ public sealed partial class Binding
     // bound whose chain leads to a fixed or finite Origin or to a meet (LowersLead). PublishedResult's per-call table reads them for the regions
     // its fixed Origin stands for.
     internal RegionBounds BoundsOf(BoundOrigin region)
-        => this.Region(region) is { } graph ? new(graph.BoundAbove, this.LocalRegionSources(region).Length != 0 || this.IsSupplied(region, region.Body), this.LowersLead(region)) : default;
+    {
+        if (this.Region(region) is not { } graph)
+        {
+            return default;
+        }
+
+        var source = this.IsSupplied(region, region.Body);
+        foreach (var entry in this.LocalRegionSources(region))
+        {
+            source |= !entry.Own;
+        }
+
+        return new(graph.Parents.Count != 0, source, this.LowersLead(region));
+    }
 
     // A region's bounds for the per-call table (BoundsOf); With joins several regions', Meets reads whether one of `any` is a bound of a row.
     internal readonly record struct RegionBounds(bool Upper, bool Source, bool Lower)
@@ -2648,7 +2662,7 @@ public sealed partial class Binding
     // no case has both (LocalRegionSources, RawValue).
     private void FollowUnder(RegionEntry item, RegionEntry above, List<RegionEntry> work)
     {
-        var next = new RegionEntry(this.ResolveReceiver(this.CompletedOrigin(above.Origin)), item.Cases.And(above.Cases));
+        var next = new RegionEntry(this.ResolveReceiver(this.CompletedOrigin(above.Origin)), item.Cases.And(above.Cases)) { Own = item.Own || above.Own };
         if (next.Cases.StandsFrom(BorrowPattern.None))
         {
             work.Add(next);
@@ -2664,21 +2678,21 @@ public sealed partial class Binding
         for (var at = head; at >= 0; at = this.sourceCases[at].Next)
         {
             var stored = this.sourceCases[at];
-            if (item.Cases.Within(stored.Cases))
+            if (item.Cases.Within(stored.Cases) && (item.Own || !stored.Own))
             {
                 return false;
             }
 
-            if (stored.Cases.Within(item.Cases))
+            if (stored.Cases.Within(item.Cases) && (stored.Own || !item.Own))
             {
-                (this.sourceCases[at], replaced) = ((item.Cases, stored.Next), true);
+                (this.sourceCases[at], replaced) = ((item.Cases, item.Own, stored.Next), true);
             }
         }
 
         if (!replaced)
         {
             this.sourceReached[item.Origin] = this.sourceCases.Count;
-            this.sourceCases.Add((item.Cases, head));
+            this.sourceCases.Add((item.Cases, item.Own, head));
         }
 
         return true;

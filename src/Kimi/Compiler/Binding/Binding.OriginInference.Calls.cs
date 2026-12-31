@@ -971,7 +971,7 @@ public sealed partial class Binding
             }
 
             var (lower, waits) = this.CallLower(at);
-            return waits || (held && lower is null) ? new(null) { Waits = true } : lower is null ? Form() : new(lower) { Lower = true };
+            return waits ? new(null) { Waits = true } : lower is null ? Form() : new(lower) { Lower = true };
 
             // "No candidate": "read as what the row forms from them as recorded, if it forms one", from the upper bounds alone.
             CallValue Form() => form is null ? default : new(form) { Recorded = true };

@@ -401,7 +401,7 @@ public sealed partial class Binding
 
             if (nested && premise.Clause is { } clause)
             {
-                this.FormBodyRelation(ClauseRow(use, new(premise.Value, premise.Substituted, premise.Equality, clause, premise.Cases, premise.Rule) { OnOpenPath = premise.OnOpenPath }));
+                this.FormBodyRelation(ClauseRow(use, new(premise.Value, premise.Substituted, premise.Equality, clause, premise.Cases, premise.Rule) { OnOpenPath = premise.OnOpenPath }) with { Own = true });
             }
             else
             {
