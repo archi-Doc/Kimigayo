@@ -330,7 +330,7 @@ public sealed partial class Binding
         var wildcard = syntax is IdentifierNameKoto { IdentifierName: "_" };
         var structural = !wildcard && syntax is not SyntaxFormKoto { Akind: KotoKind.BindingPattern };
         var layers = 0;
-        var type = wildcard ? matched : this.SelectLayers(plan, matched, structural, outer, ref reach, out layers);
+        var type = structural ? this.SelectLayers(plan, matched, outer, ref reach, out layers) : matched; // SPEC 14.8.1: a Binding takes what it is reached with.
 
         if (structural && type.Semantics != SemanticsKind.Owner)
         {

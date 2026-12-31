@@ -25,13 +25,13 @@ namespace Kimi.Compiler;
 //   selected and judge it.
 public sealed partial class Binding
 {
-    private BoundType SelectLayers(PatternPlan plan, BoundType matched, bool structural, BindingScope scope, ref PatternReach reach, out int layers)
+    private BoundType SelectLayers(PatternPlan plan, BoundType matched, BindingScope scope, ref PatternReach reach, out int layers)
     {
         var type = matched;
         layers = 0;
         while (true)
         {
-            if (structural && type.SafeReferent is { } referent)
+            if (type.SafeReferent is { } referent)
             {
                 // SPEC 10.2: a ref layer is a Copy that restarts the dependency at its own Origin; a uniq layer below it
                 // is Reborrowed, so its Origin is met with the dependency reached so far.
@@ -41,13 +41,6 @@ public sealed partial class Binding
                 type = referent;
                 layers++;
                 continue;
-            }
-
-            // SPEC 13.5.5, 14.8.1: a Binding selects nothing, except the qualifying pair layer of a Place it would take by value,
-            // since the layer offers no Take.
-            if (!structural && reach.Access != PatternAccessMode.Owned)
-            {
-                return type;
             }
 
             // A layer admitting no case selects nothing (stopped: the pattern would have to rest; PLAN G750).
