@@ -8,6 +8,7 @@ using System.Text.Json.Serialization.Metadata;
 using Kimi.Checking;
 using Kimi.Compiler;
 using Kimi.Diagnostics;
+using Kimi.JsonRpc;
 using Kimi.Lsp;
 using Xunit;
 

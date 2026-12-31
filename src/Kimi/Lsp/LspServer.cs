@@ -3,6 +3,7 @@
 using System.Buffers;
 using System.Threading.Channels;
 using Kimi.Csp;
+using Kimi.JsonRpc;
 
 #pragma warning disable SA1402 // The queue items belong to the host.
 
@@ -134,11 +135,6 @@ public sealed class LspServer
         }
     }
 }
-
-/// <summary>A frame that could not be parsed; the window answers with a JSON-RPC error.</summary>
-/// <param name="Code">The error code.</param>
-/// <param name="Message">The message.</param>
-internal sealed record InvalidFrame(int Code, string Message);
 
 /// <summary>The input ended.</summary>
 internal sealed class EndOfInput
