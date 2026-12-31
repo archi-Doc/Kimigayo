@@ -356,6 +356,90 @@ public sealed partial class Binding
     private BoundType? BindConversionTarget(Koto target, BindingScope scope, TypeBindingContext context)
         => this.BindType(target, scope, context) is { } bound ? this.ClassForm(bound, scope, out _) : null;
 
+    // SPEC 13.5.6, 13.6.1: a typed borrow of the operand as `pattern`, its written target, whose outer Origin is null where none is written.
+    private BoundType? BindTypedBorrow(ConversionKoto conversion, BindingScope scope, BoundType? pattern)
+    {
+        var actual = this.BindNode(conversion.Left, scope);
+        if (pattern is null || actual is null)
+        {
+            return this.CompleteUntyped(conversion, conversion.Right, conversion.Left);
+        }
+
+        if (this.IsNeverValue(conversion.Left, actual))
+        {
+            HirTables.WriteConversion(conversion, ConversionBinding.Abrupt);
+            return Complete(conversion, actual);
+        }
+
+        // SPEC 13.5.6, 15.4.2: a typed borrow names exactly the stored Type of the written slot, both read at the use, the target's
+        // omissions taken from it (NamesOperand); it selects no referent, copies no same-Type reference and never Reborrows. A decided V
+        // takes them: the stored Type where it names it, otherwise each omission NamesOperand compared (TakeOmissions); an undecided V
+        // keeps them. So a pair operand's case route judges a complete V per case (8.15.2), and its guard (OmissionDecides, the general
+        // path guard's second site) meets only an omission that no decision takes and that every case's operation leaves deciding.
+        var named = pattern.SafeReferent;
+        bool? names = named is null ? true : this.NamesOperand(named, actual, conversion);
+        if (names is { } decided && named is not null)
+        {
+            pattern = this.types.Rebuild(pattern, [decided ? actual : this.TakeOmissions(named, this.AgreeingCase(named, actual, scope), conversion)], pattern.Origin, (BoundOrigin[])pattern.OriginArguments);
+        }
+
+        if (TryAdaptationSelector(actual, out _) && IsBorrow(pattern.Semantics))
+        {
+            var borrowed = this.types.Reference(pattern.Semantics, pattern.Components[0], pattern.Origin ?? this.BorrowOrigin(conversion.Left, actual, pattern.Semantics));
+            return HoldsTargetOmission(borrowed, conversion) && this.OmissionDecides(actual, borrowed, conversion)
+                ? this.RecordLocated(conversion, conversion.Right.Span) : this.BindCaseAdaptation(conversion, scope, actual, borrowed);
+        }
+
+        if (pattern.Semantics == SemanticsKind.ObjUniq && actual.HandleMode is { ExclusivePayload: false })
+        {
+            return this.FailObjectAuthority(conversion, conversion.Left);
+        }
+
+        if (pattern.IsObjectBorrow && (actual.HandleMode is not null || actual.IsObjectBorrow) &&
+            !this.SameStructuralPart(actual.Components[0], pattern.Components[0]))
+        {
+            return this.BindObjectUpcast(conversion, scope, actual, pattern);
+        }
+
+        // SPEC 13.5.6: once no pair case was selected, a written V that is not the stored Type (NamesOperand above), or an
+        // undecided pair (PLAN G203 (4)).
+        if (names != true && named is not null)
+        {
+            return names is null ? this.RecordLocated(conversion, conversion.Right.Span) : this.FailTarget(conversion, actual, named, ComparisonFailure.Shape);
+        }
+
+        if (pattern.SafeReferent is not null && pattern.Origin is null && this.IsRawRooted(conversion.Left))
+        {
+            return this.BorrowRawPlace(conversion, pattern.Semantics, actual);
+        }
+
+        if (pattern.SafeReferent is not null && pattern.Origin is null && this.LendsPlace(conversion.Left, scope, pattern.Semantics == SemanticsKind.Uniq))
+        {
+            var storage = this.types.Reference(pattern.Semantics, actual, this.SlotOrigin(conversion.Left));
+            Complete(conversion.Right, storage);
+            HirTables.WriteConversion(conversion, ConversionBinding.Borrow);
+            return Complete(conversion, storage);
+        }
+
+        BoundType adapted;
+        var failure = default(ComparisonFailure);
+        var fits = pattern.IsObjectBorrow
+            ? this.AdaptObjectBorrow(conversion.Left, pattern, actual, scope, true, out adapted, out _, out _)
+            : this.AdaptInput(conversion.Left, FixedPattern.Open(pattern), actual, scope, null, null, out adapted, out _, out _, explicitBorrow: true);
+        if (!fits ||
+            !this.FitsResult(ConversionBinding.Borrow, actual, pattern, conversion.Left, out failure) ||
+            (pattern.Origin is not null && !this.CheckTypeUse(adapted, pattern, conversion, OriginVariance.Covariant, out failure)))
+        {
+            return failure.IsCondition ? this.RecordMismatch(conversion, conversion, adapted, pattern, failure)
+                : this.RecordWrite(conversion, this.BorrowFailure(conversion.Left, pattern.Semantics is SemanticsKind.Uniq or SemanticsKind.ObjUniq), conversion.Left);
+        }
+
+        var result = pattern.Origin is null ? adapted : pattern;
+        Complete(conversion.Right, result);
+        HirTables.WriteConversion(conversion, ConversionBinding.Borrow);
+        return Complete(conversion, result);
+    }
+
     private BoundType? BindConversion(ConversionKoto conversion, BindingScope scope, BoundType? expected = null)
     {
         var syntax = ConversionTargetSyntax(conversion);
@@ -420,86 +504,7 @@ public sealed partial class Binding
 
         if (IsBorrowTarget(syntax))
         {
-            var pattern = this.BindConversionTarget(conversion.Right, scope, this.TypeContext(conversion.Right) with { SuppressOuter = true });
-            var actual = this.BindNode(conversion.Left, scope);
-            if (pattern is null || actual is null)
-            {
-                return this.CompleteUntyped(conversion, conversion.Right, conversion.Left);
-            }
-
-            if (this.IsNeverValue(conversion.Left, actual))
-            {
-                HirTables.WriteConversion(conversion, ConversionBinding.Abrupt);
-                return Complete(conversion, actual);
-            }
-
-            // SPEC 13.5.6, 15.4.2: a typed borrow names exactly the stored Type of the written slot, both read at the use, the target's
-            // omissions taken from it (NamesOperand); it selects no referent, copies no same-Type reference and never Reborrows. A decided V
-            // takes them: the stored Type where it names it, otherwise each omission NamesOperand compared (TakeOmissions); an undecided V
-            // keeps them. So a pair operand's case route judges a complete V per case (8.15.2), and its guard (OmissionDecides, the general
-            // path guard's second site) meets only an omission that no decision takes and that every case's operation leaves deciding.
-            var named = pattern.SafeReferent;
-            bool? names = named is null ? true : this.NamesOperand(named, actual, conversion);
-            if (names is { } decided && named is not null)
-            {
-                pattern = this.types.Rebuild(pattern, [decided ? actual : this.TakeOmissions(named, this.AgreeingCase(named, actual, scope), conversion)], pattern.Origin, (BoundOrigin[])pattern.OriginArguments);
-            }
-
-            if (TryAdaptationSelector(actual, out _) && IsBorrow(pattern.Semantics))
-            {
-                var borrowed = this.types.Reference(pattern.Semantics, pattern.Components[0], pattern.Origin ?? this.BorrowOrigin(conversion.Left, actual, pattern.Semantics));
-                return HoldsTargetOmission(borrowed, conversion) && this.OmissionDecides(actual, borrowed, conversion)
-                    ? this.RecordLocated(conversion, conversion.Right.Span) : this.BindCaseAdaptation(conversion, scope, actual, borrowed);
-            }
-
-            if (pattern.Semantics == SemanticsKind.ObjUniq && actual.HandleMode is { ExclusivePayload: false })
-            {
-                return this.FailObjectAuthority(conversion, conversion.Left);
-            }
-
-            if (pattern.IsObjectBorrow && (actual.HandleMode is not null || actual.IsObjectBorrow) &&
-                !this.SameStructuralPart(actual.Components[0], pattern.Components[0]))
-            {
-                return this.BindObjectUpcast(conversion, scope, actual, pattern);
-            }
-
-            // SPEC 13.5.6: once no pair case was selected, a written V that is not the stored Type (NamesOperand above), or an
-            // undecided pair (PLAN G203 (4)).
-            if (names != true && named is not null)
-            {
-                return names is null ? this.RecordLocated(conversion, conversion.Right.Span) : this.FailTarget(conversion, actual, named, ComparisonFailure.Shape);
-            }
-
-            if (pattern.SafeReferent is not null && pattern.Origin is null && this.IsRawRooted(conversion.Left))
-            {
-                return this.BorrowRawPlace(conversion, pattern.Semantics, actual);
-            }
-
-            if (pattern.SafeReferent is not null && pattern.Origin is null && this.LendsPlace(conversion.Left, scope, pattern.Semantics == SemanticsKind.Uniq))
-            {
-                var storage = this.types.Reference(pattern.Semantics, actual, this.SlotOrigin(conversion.Left));
-                Complete(conversion.Right, storage);
-                HirTables.WriteConversion(conversion, ConversionBinding.Borrow);
-                return Complete(conversion, storage);
-            }
-
-            BoundType adapted;
-            var failure = default(ComparisonFailure);
-            var fits = pattern.IsObjectBorrow
-                ? this.AdaptObjectBorrow(conversion.Left, pattern, actual, scope, true, out adapted, out _, out _)
-                : this.AdaptInput(conversion.Left, FixedPattern.Open(pattern), actual, scope, null, null, out adapted, out _, out _, explicitBorrow: true);
-            if (!fits ||
-                !this.FitsResult(ConversionBinding.Borrow, actual, pattern, conversion.Left, out failure) ||
-                (pattern.Origin is not null && !this.CheckTypeUse(adapted, pattern, conversion, OriginVariance.Covariant, out failure)))
-            {
-                return failure.IsCondition ? this.RecordMismatch(conversion, conversion, adapted, pattern, failure)
-                    : this.RecordWrite(conversion, this.BorrowFailure(conversion.Left, pattern.Semantics is SemanticsKind.Uniq or SemanticsKind.ObjUniq), conversion.Left);
-            }
-
-            var result = pattern.Origin is null ? adapted : pattern;
-            Complete(conversion.Right, result);
-            HirTables.WriteConversion(conversion, ConversionBinding.Borrow);
-            return Complete(conversion, result);
+            return this.BindTypedBorrow(conversion, scope, this.BindConversionTarget(conversion.Right, scope, this.TypeContext(conversion.Right) with { SuppressOuter = true }));
         }
 
         if (targetOperation == Constants.MoveOperation)
