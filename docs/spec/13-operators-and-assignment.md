@@ -548,11 +548,11 @@ func firstAge(pets: ref/Array<obj/Animal>) -> i32
     return 0
 ```
 
-**Target completion.** Runtime `is` tests and checked casts complete the bindings of a target that writes no Origin. Let `S` be the operand's View Target and `D` the target. The relation is judged by `Supports` ([§3.3.1](03-types-and-values.md#331-object-views-and-identity)) with every Origin erased, per-call ones too, because a shared view may show a per-call Origin as a fixed one ([§3.8](03-types-and-values.md#38-type-relations-and-operations)); a generic body judges it for every admitted binding.
+**Target completion.** Runtime `is` tests and checked casts complete the bindings of a target that writes no Origin. Let `S` be the operand's View Target and `D` the target. The relation is judged by `Supports` ([§3.3.1](03-types-and-values.md#331-object-views-and-identity)) with every Origin erased, per-call ones too, because a shared view may show a per-call Origin as a fixed one, and two as one ([§3.8](03-types-and-values.md#38-type-relations-and-operations)); a generic body judges it for every admitted binding.
 
 | Relation of `S` and `D` | Bindings of `D` | Checked cast |
 | --- | --- | --- |
-| `D` is proven to be `S` or a base of `S` | Those `S` gives at that position | As the upcast; succeeds always, unless `S` has a fixed Origin where `D` has a per-call one: then as the test |
+| `D` is proven to be `S` or a base of `S` | Those `S` gives at that position | As the upcast; succeeds always, unless a Function Type in `D` has a per-call Origin: then as the test, since `S` may show another quantification structure ([§8.2.3](08-generics-constraints-and-contracts.md#823-type-identity-and-identity-premises)) than the Dynamic Type has |
 | `D` is proven to be neither | Every fixed Origin binding is `static`; the completed `D` must be Owned | Success holds the completed `D` |
 | Undecided (only in a generic body) | None | Error |
 

@@ -5,16 +5,32 @@ using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
-// The Origin header of a named callable's signature (SPEC 15.3.4): `func f {origin a} (..)`, a constructor's, a requirement's, an accessor's.
+// The Origin header of a callable signature (SPEC 15.3.4): `func f {origin a} (..)`, a constructor's, a requirement's, an accessor's, and a nested one's, an anonymous
+// function's and a Function Type's.
 // - Responsibility: its Names join the names that the signature declares (IntroduceHeader, PrepareOriginDeclarations' step), are bound as a
-//   declared Name of a Type is (BindOriginHeader), and are Errors where the signature says the same without them (JudgeOriginHeaders).
+//   declared Name of a Type is (BindOriginHeader), and are Errors where the signature says the same without them (JudgeOriginHeaders). A Function Type's inputs have
+//   different Names (RepeatsInputName).
 // - Inputs: the written header (HeaderOf); the names that the pass kept of a signature (discoveredOrigins); the written uses (OriginUseWalk) that find
 //   the header's Name (OriginTargetOf).
-// - Outputs: each Name's Origin, a slot of the signature's schema (BindSchemas), or its record.
+// - Outputs: each Name's Origin, a slot of the signature's schema (BindSchemas) or, in a nested signature, a per-call Origin at no input (HeaderOrigin), or its record.
 // - Prohibitions: no second place that declares, and no reading of a bound Origin for the superfluous rule, which is about what is written: a
 //   clause may make two Origins one where the text names one of them once.
 public sealed partial class Binding
 {
+    // The Name that a header declares as `name`, the first of two, or null.
+    private static IdentifierNameKoto? HeaderName(OriginEntries header, string name)
+    {
+        foreach (var entry in header.Items)
+        {
+            if (entry.Value is IdentifierNameKoto declared && declared.IdentifierName == name)
+            {
+                return declared;
+            }
+        }
+
+        return null;
+    }
+
     // Why a Name of a header is an Error (InvalidOriginBinding_Kd's Reason fact, ReportHeaderName).
     private enum HeaderFault : byte
     {
@@ -57,7 +73,7 @@ public sealed partial class Binding
     private static bool MayOmit(TypeSemanticsKoto place, Koto type, Koto signature)
         => (IsLayer(place) ? place.SemanticsParameter is null || HirTables.TypeOf(place)?.Kind == BoundTypeKind.SemanticsApplication
                 : OwnOrigins(place).Count != 0 && UseNode(place) is not TypeKoto { Identifier: "Self" } && HirTables.Symbol(UseNode(PathFrom(place)))?.Declaration is not ContractKoto) &&
-            FormationEnd(place).Parent is not FunctionTypeKoto &&
+            !(FormationEnd(place).Parent is FunctionTypeKoto nested && !ReferenceEquals(nested, signature)) &&
             !(signature is PropertyAccessorKoto accessor && ReferenceEquals(RestatedType(Accessor(accessor)), type));
 
     // The signature declares the Names of its header, each once (Introduce); the header of a specialization or an override declares none.
@@ -78,12 +94,44 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 15.3.4: the header of a nested signature declares its good Names (DiscoverOriginNames), an anonymous function's in its scope; a use in a Function Type
+    // finds them in its header (OriginTargetOf).
+    private void DeclareNestedHeader(Koto signature)
+    {
+        if (HeaderOf(signature) is not { } header)
+        {
+            return;
+        }
+
+        var scope = signature is FunctionKoto ? this.scopes[signature] : this.ConstraintScope(signature);
+        var names = this.DiscoverOriginNames(signature, [], scope);
+        for (var i = 0; signature is FunctionKoto && i < names.Count; i++)
+        {
+            (scope.Origins ??= new(StringComparer.Ordinal)).TryAdd(names[i], this.HeaderOrigin(signature, HeaderName(header, names[i])!));
+        }
+    }
+
     private void BindOriginHeader(Koto signature, BindingScope scope)
     {
         foreach (var entry in HeaderOf(signature)?.Items ?? [])
         {
             _ = this.WrittenOrigin(entry, scope);
         }
+    }
+
+    // SPEC 15.3.4: whether two inputs of a Function Type have one Name: one Error at the first Name that repeats another. A lookup finds the first (InputNamed).
+    private bool RepeatsInputName(FunctionTypeKoto signature)
+    {
+        for (var i = 1; i < (signature.InputNames?.Length ?? 0); i++)
+        {
+            if (signature.InputNames![i] is { Name: { } name } repeated && InputNamed(signature, name) is var first && first < i)
+            {
+                this.Record(signature, BindingRequirement.Duplicate, [new(ProblemFactKind.Related, this.FactSite(InputType(signature, first)!), 0), LocatedFact(signature, repeated.Span)]);
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // SPEC 15.3.4 (Superfluous declarations): the headers' good Names, judged behind the bodies, which may use one.
@@ -107,8 +155,8 @@ public sealed partial class Binding
     private List<Koto>? UsesOf(IdentifierNameKoto name, Koto part)
     {
         var uses = (this.originUseWalk ??= new()).Find(name.IdentifierName, part);
-        uses?.RemoveAll(use => this.OriginTargetOf(name.IdentifierName, use, this.ConstraintScope(use)) is not { Kind: OriginTargetKind.Scalar or OriginTargetKind.Duplicate, Scope.Owner: var owner } ||
-            !ReferenceEquals(owner, name.Parent));
+        uses?.RemoveAll(use => this.OriginTargetOf(name.IdentifierName, use, this.ConstraintScope(use)) is not { Kind: OriginTargetKind.Scalar or OriginTargetKind.Duplicate } found ||
+            !ReferenceEquals(found.Signature ?? found.Scope!.Owner, name.Parent));
         return uses;
     }
 
@@ -138,7 +186,7 @@ public sealed partial class Binding
 
         if (count == 0)
         {
-            if (signature is not FunctionKoto { ReturnType: { } result } || this.UsesOf(name, result) is { Count: 0 })
+            if (ResultType(signature) is not { } result || this.UsesOf(name, result) is { Count: 0 })
             {
                 this.Record(name, BindingRequirement.InvalidOrigin, [new(ProblemFactKind.Reason, site, (long)HeaderFault.Unplaced)]);
             }
