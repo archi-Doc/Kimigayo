@@ -591,7 +591,7 @@ else => pet.rest()                                   // Error: pet may be Moved.
 
 ### 14.10.3. Unreachable code
 
-An item that no Runtime Reachability path reaches is still checked, in a state built from assumed paths. On an assumed path, these Never forms are taken to complete normally: a transfer, `$abort` and a call whose result Type is Never continue after their operands are evaluated and before any cleanup, at their own lexical scope; any other expression of Type Never continues after it is evaluated, its explicit acquisition taking effect (`x@move` Moves `x`); a `loop` without a self-targeted `exit` continues with its iteration-entry state. Such a form still has no value, so its assumed completion initializes nothing it is placed into: after `let y: i32 = fail()`, `y` is uninitialized. Cleanup is checked the same way, so a transfer whose delivery a cleanup blocks is also assumed delivered. An item with at least one real incoming path uses only real paths; otherwise it uses the join of its assumed incoming paths, keeping only what holds on all of them. Loans that only a comparison abandoned by a control transfer ([§14.5](#145-control-transfers)) needed end before that transfer's assumed continuation. All checks apply in this state: reading an uninitialized or Moved value, a second Move and a Loan conflict are errors. Assumed paths add no implicit result, no normal completion and no Runtime Reachability edge; explicit result sources in unreachable code still count ([§14.9.1](#1491-result-sources)).
+An item that no Runtime Reachability path reaches is still checked, in the state of its **assumed paths**: paths of reached code ([§14.9.3](#1493-reachability)), cleanup included, on which Never forms are also taken to complete. A transfer, `$abort` and a call whose result Type is Never continue after their operands are evaluated and before any cleanup, at their own lexical scope; any other expression of Type Never continues after it is evaluated, its explicit acquisition taking effect (`x@move` Moves `x`); a `loop` without a self-targeted `exit` continues with its iteration-entry state. Such a form still has no value, so its assumed completion initializes nothing it is placed into: after `let y: i32 = fail()`, `y` is uninitialized. A selection, `do` or `loop` that is not of Type Never is completed only by its result sources ([§14.9.1](#1491-result-sources)) that are not of Type Never either. An item uses its incoming paths with the fewest assumed completions, joined as real paths are, so real ones alone where it has any; a selection, `do` or `loop` completed by a Never form inside it adds none. Loans that only a comparison abandoned by a control transfer ([§14.5](#145-control-transfers)) needed end before that transfer's assumed continuation. All checks apply in this state: reading an uninitialized or Moved value, a second Move and a Loan conflict are errors. Assumed paths add no implicit result, no normal completion and no Runtime Reachability edge; explicit result sources in unreachable code still count ([§14.9.1](#1491-result-sources)).
 
 ```kimi
 func scoreInBranch(animal: objref/Animal) -> i32
@@ -603,6 +603,11 @@ func scoreAfterReturn(animal: objref/Animal) -> i32
     return 0
     require animal as dog: objref/Dog else => return 1
     return dog.score()       // Valid: bound in the unreachable region.
+
+func title(label: string, numbers: Array<i32>) -> string
+    $abort("not written yet")
+    for n in numbers => return join(label@move, n)
+    return label@move   // Valid: behind one Never form alone, checked as where it is reached.
 
 var p: i32
 label w: do

@@ -1102,7 +1102,7 @@ public sealed partial class FunctionCodegenTest
         var create = Assert.Single(CallsOf(put), static x => x.Callee!.Signature == "internal void (ptr, i32, i64, ptr, i64)");
         Assert.Matches(@"^call void @\(ptr %, i32 %, i64 0, ptr @, i64 \d+\)$", create.Shape);
         Assert.Contains(Constant(LocationText(Creations, "x@s")), Generate(c));
-        Assert.DoesNotContain(put.Instructions, static x => x.Shape == "store i32 %, ptr %, align 4" && x.Operands[^1].Shape == "alloca [8 x i8], align 8");
+        Assert.DoesNotContain(put.Instructions, static x => x.Shape == "store i32 %, ptr %, align 4" && x.Operands[^1].Shape == "alloca { [0 x i64], [8 x i8] }, align 8");
     }
 
     // DECISIONS R5-M89, R5-M110, R5-M111: a creating adaptation passes its payload as a creation call does, a Copy of a value in memory

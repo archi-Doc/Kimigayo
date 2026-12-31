@@ -746,7 +746,7 @@ public class ArchitectureRulesTest
     // substitutes no Contract reference, whose Provisional it met.
     // O-639 (e) U6 c2: NormalizeProofTypeCore's start went with its member, a removed subject (Constraints.cs 2 -> 1): J1 reads a
     // proposition's Type as ContractType's answer (W4) in its class's form (W7).
-    // PLAN G3285, Q-1666 c: TypeIdentity.cs's one, ClassesOver's premise of a row that StatedClasses says: a fact available in a view whose table is Final
+    // Q-1666 c: TypeIdentity.cs's one, ClassesOver's premise of a row that StatedClasses says: a fact available in a view whose table is Final
     // (TypeIdentity.Supply.cs's three went with the supply that it read by itself).
     // PLAN G4151: AssociatedTypes.Specification.cs's second, SelectedOutcome's selection that names a Type over final reads alone.
     [InlineData("Answers given Complete", "src/Kimi/Compiler", @"\bCompletion\.Complete\b|\(Completion\)", "Binding/Binding.AssociatedTypes.Specification.cs=2;Binding/Binding.BoundContracts.cs=1;Binding/Binding.BuiltinArithmetic.cs=1;Binding/Binding.Constraints.cs=1;Binding/Binding.ContractSolver.Rows.cs=2;Binding/Binding.ContractSolver.cs=5;Binding/Binding.ContractTypes.cs=4;Binding/Binding.FixedArrays.cs=1;Binding/Binding.SourceStates.cs=1;Binding/Binding.TypeIdentity.Classes.cs=1;Binding/Binding.TypeIdentity.Keys.cs=2;Binding/Binding.TypeIdentity.cs=1")]
@@ -782,7 +782,7 @@ public class ArchitectureRulesTest
     // is ClassForm's own recursion. J2 reads the classes, no form. NormalizedForm, J1's reading through ClassForm, is counted with it, so its callers
     // are reviewed rows too (G563-C's implementation review N2, F's G563C-6): Constraints.cs 5 (NormalizedForm's declaration and its
     // ClassForm, NormalizeProofConstraint's subject and required Type, NormalizedContract's reference).
-    // And (x) SPEC 15.6.4's Types that a contract states (PLAN G3285: Retention.Storage.cs, CalleeFormsOf): the form of each abstract one in the
+    // And (x) SPEC 15.6.4's Types that a contract states (Retention.Storage.cs, CalleeFormsOf): the form of each abstract one in the
     // classes that the callee's own premises give at any depth (StatedClasses).
     // And (xi) SPEC 10.4 step 2's two parameter Types at one argument (Q-1638: CandidateEvaluation.cs, BetterCandidate): identical by a premise of the rows' scope as by
     // their spelling (SelectionViewTest, yz-over-y-v), as each candidate's fit read them.
@@ -961,11 +961,11 @@ public class ArchitectureRulesTest
     // || form, two typed catches and a copy followed by "or X".
     [InlineData("The file-failure predicates' one spelling", "src/Kimi", @"\bIOException or UnauthorizedAccessException\b(?! or\b)|HResult & 0x[Ff]{4}\) is 32 or 33", "Checking/CheckInputSource.cs=1;Misc/FileFailures.cs=2;SolutionAndProject/DependencyLock.cs=1")]
     // SPEC 23.2.1: a check reads through the source that it is given, and the disk is asked for an input's state where one execution begins
-    // alone: a command's ObservedInputs, one a command, and the watch's re-validation and first reads (Kimi.Csp). A further site is a second
-    // observation of an input. The second row counts the host's own reads: DiskReader's, and those of what is no input of a check, the
-    // selection (Solution), the lock that restore writes (DependencyLock) and artifacts (Build). A further site is a read past the supplier.
-    [InlineData("The disk's observations", "src/Kimi", @"\bDiskReader\.Read\b", "Csp/CheckInputs.cs=2;Csp/WorkspaceCheck.cs=2;Unit/Command/BuildCommand.cs=1;Unit/Command/CheckCommand.cs=1;Unit/Command/CheckJsonOutput.cs=1;Unit/Command/EmitCommand.cs=1;Unit/Command/RestoreCommand.cs=1;Unit/Command/RunCommand.cs=1;Unit/Command/TestCommand.cs=1")]
-    [InlineData("The host's reads", "src/Kimi", @"\bFile\.(?:Read|Open)\w*\(|\bDirectory\.(?:Get|Enumerate)(?:Files|Directories|FileSystemEntries)\(", "Build/ArtifactFiles.cs=1;Build/NativeToolchain.Build.cs=6;Build/NativeToolchain.cs=1;Checking/DiskReader.cs=2;SolutionAndProject/DependencyLock.cs=2;SolutionAndProject/Solution.cs=2")]
+    // alone: a command's ObservedInputs, one a command, and in Kimi.Csp the watch's re-validation and first reads and a Session's taking. A further
+    // site is a second observation of an input. The second row counts the host's own reads: DiskReader's, and those of what is no input of a check, the
+    // selection (Solution), the lock that restore writes (DependencyLock) and artifacts (Build, Testing). A further site is a read past the supplier.
+    [InlineData("The disk's observations", "src/Kimi", @"\bDiskReader\.Read\b", "Csp/CheckInputs.cs=2;Csp/Session.cs=1;Csp/WorkspaceCheck.cs=2;Unit/Command/BuildCommand.cs=1;Unit/Command/CheckCommand.cs=1;Unit/Command/CheckJsonOutput.cs=1;Unit/Command/EmitCommand.cs=1;Unit/Command/RestoreCommand.cs=1;Unit/Command/RunCommand.cs=1;Unit/Command/TestCommand.cs=1")]
+    [InlineData("The host's reads", "src/Kimi", @"\bFile\.(?:Read|Open)\w*\(|\bnew FileStream\([^;]*\bFileAccess\.Read\b|\bDirectory\.(?:Get|Enumerate)(?:Files|Directories|FileSystemEntries)\(", "Build/ArtifactFiles.cs=1;Build/NativeToolchain.Build.cs=6;Build/NativeToolchain.cs=1;Checking/DiskReader.cs=3;SolutionAndProject/DependencyLock.cs=2;SolutionAndProject/Solution.cs=2;Testing/TestCatalog.cs=1;Unit/Command/TestCommand.cs=1")]
     // DECISIONS BU-88: the proof of a Type's Copy after Binding is the analyses' alone, one question a file; the builder, the validator and the
     // Backend read what a body's nodes Copy (TyCtxt.Copied).
     [InlineData("The analyses' door to the Copy proof", "src/Kimi", @"(?i:types)\.Copies\(", "Compiler/Binding/Binding.ContractFlow.cs=1;Compiler/Mir/Analysis/MirBorrows.Checks.cs=1;Compiler/Mir/Analysis/MirBorrows.Deliveries.cs=1;Compiler/Mir/Analysis/MirBorrows.Reaching.cs=1;Compiler/Mir/Analysis/MirEffects.Solve.cs=1;Compiler/Mir/MirContracts.Formed.cs=1;Compiler/Mir/MirTypes.Destruction.cs=1")]

@@ -114,9 +114,11 @@ internal static class DiskReader
     {
         try
         {
-            var info = new FileInfo(path);
-            var stamp = info.LastWriteTimeUtc.Ticks;
-            var bytes = File.ReadAllBytes(path);
+            // One open file gives the stamp and the bytes: asking the path for its stamp is a second question to the disk for each source.
+            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1, FileOptions.SequentialScan);
+            var stamp = File.GetLastWriteTimeUtc(file.SafeFileHandle).Ticks;
+            var bytes = file.Length <= Array.MaxLength ? new byte[file.Length] : throw new IOException("The file is too long.");
+            file.ReadExactly(bytes);
             return new() { Content = SourceContent.FromBytes(bytes), Stamp = stamp, Length = bytes.Length };
         }
         catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)

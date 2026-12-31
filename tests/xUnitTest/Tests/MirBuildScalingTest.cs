@@ -58,41 +58,25 @@ public class MirBuildScalingTest(ITestOutputHelper output)
         Assert.Equal(perPair * 20 * 20, blocks[2] - (2 * blocks[1]) + blocks[0]);
     }
 
-    // The nested shape: K overwrites, each a label block's exit with an arm without a value, each in the previous one's defer. A
-    // cleanup is built once per route out of its scope, and a wanting target with a value-less delivery adds one route (its Apart) to
-    // the two of the base (its Break and the body's end), so main's blocks at depth K + 1 are at most 3 times those at depth K (the
-    // base: 2 times), and the body budget (IMPL 21.3.2) bounds the growth: depth 6 is analyzed without a Resource record (the budget is
-    // reached at depth 8; STATUS). Every depth is valid.
+    // The nested shape: K overwrites, each a label block's exit with an arm that leaves, each in the previous one's defer. A cleanup is
+    // built once per route out of its scope, and such an arm ends with its arm (SPEC 14.10.3; DECISIONS Q123), so a level has the two
+    // routes of its value (its Break and the body's end) and main's blocks at depth K + 1 are at most 2 times those at depth K. Every
+    // depth up to 10 is valid, within the body budget (IMPL 21.3.2). Fail-before: a third route, the value-less paths' own, reached the
+    // budget at depth 8 (ExpansionLimit_Kd and OwnershipStorageLimit_Kd).
     [Fact]
-    public void NestedCleanupsWithValueLessOverwritesGrowAtMostThreefoldPerLevel()
+    public void NestedCleanupsOfOverwritesGrowAtMostTwofoldPerLevel()
     {
-        var blocks = new long[7];
-        for (var depth = 1; depth <= 6; depth++)
+        var blocks = new long[11];
+        for (var depth = 1; depth <= 10; depth++)
         {
             blocks[depth] = Blocks(Nested(depth));
         }
 
-        output.WriteLine($"depth 1-6: blocks {string.Join(", ", blocks[1..])}");
-        for (var depth = 2; depth < 6; depth++)
+        output.WriteLine($"depth 1-10: blocks {string.Join(", ", blocks[1..])}");
+        for (var depth = 2; depth < 10; depth++)
         {
-            Assert.True(blocks[depth + 1] <= (3 * blocks[depth]) + 8, $"blocks {string.Join(", ", blocks[1..])}");
+            Assert.True(blocks[depth + 1] <= (2 * blocks[depth]) + 8, $"blocks {string.Join(", ", blocks[1..])}");
         }
-    }
-
-    // G5's named move (the design's R3.5; STATUS): the nested shape reaches the body budget (IMPL 21.3.2) at depth 8, so the valid
-    // depths 8, 9 and 10, which dev accepts, get only the Resource records ExpansionLimit_Kd and OwnershipStorageLimit_Kd: no Language
-    // record and no finding.
-    [Theory]
-    [InlineData(8)]
-    [InlineData(9)]
-    [InlineData(10)]
-    public void NestedCleanupsPastTheBodyBudgetGetOnlyResourceRecords(int depth)
-    {
-        var program = MirBuildTest.Compile(Nested(depth)).BuildMir();
-        Assert.Empty(program.Findings);
-        Assert.Equal(
-            [DiagnosticCode.ExpansionLimit_Kd, DiagnosticCode.OwnershipStorageLimit_Kd],
-            program.Problems.All.ToArray().Select(static x => x.Code).Distinct().OrderBy(static x => x.ToString()));
     }
 
     // R7 plan Z23 (SPEC 8.14, 4.7.4; the design's §4.4, B2): a case branch opens only where a decision splits the views of the side being

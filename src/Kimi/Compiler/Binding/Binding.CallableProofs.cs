@@ -83,7 +83,7 @@ public sealed partial class Binding
     // the comparison is the located limit instead (ComparedRegionLimit) and its clause is the one that the trial's verdict rests on
     // (`clauseFailure`, ClauseFact.Rank), so nothing else of the trial is Unknown on its own.
     private CallableConstraintFact? CallableOriginFailure(
-        InvocationKoto call, in FnSig signature, FunctionKoto function, ReadOnlySpan<int> mapping, in ReferenceConstraintFailure? clauseFailure, out bool limit)
+        InvocationKoto call, in FnSig signature, ReadOnlySpan<int> mapping, in ReferenceConstraintFailure? clauseFailure, out bool limit)
     {
         var fact = this.trialUnknown;
         this.trialUnknown = null;
@@ -99,22 +99,7 @@ public sealed partial class Binding
             return null;
         }
 
-        var at = ArgumentBinding(call, signature, function, mapping, slot) ?? call;
-        return new(clause, fact.Proposition, this.ContractFact(at, fact.Failure, call));
-
-        Koto? ArgumentBinding(InvocationKoto call, in FnSig signature, FunctionKoto function, ReadOnlySpan<int> mapping, BindingSymbol slot)
-        {
-            for (var a = 0; a < PartCount(call); a++)
-            {
-                if (this.ParameterOf(signature, mapping[a]) is { } pattern &&
-                    ReferenceEquals(CallableSlotType(pattern, CallSlotOwner(function))?.Symbol, slot))
-                {
-                    return PartAt(call, a).Location;
-                }
-            }
-
-            return null;
-        }
+        return new(clause, fact.Proposition, this.ContractFact(this.HolderAt(call, signature, mapping, slot), fact.Failure, call));
     }
 
     // SPEC 8.3, 15.6.1, 23.1 (R7-E4 E4e): a Callable Constraint Unknown only in its Origin part, recorded at `use` through the constraint

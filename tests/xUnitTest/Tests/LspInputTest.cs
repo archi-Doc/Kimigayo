@@ -62,6 +62,22 @@ public sealed class LspInputTest
         Assert.Same(stored.Digest, stored.Digest);
     }
 
+    // SPEC 23.2.1, 23.2.2: closed inputs give what was asked for before and observe nothing more; a further question is the compiler's fault and no
+    // failure to read an input.
+    [Fact]
+    public void ClosedInputsObserveNothingMore()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "kimi-closed");
+        var observed = 0;
+        var inputs = new ObservedInputs(_ => new() { Stamp = ++observed });
+        var state = inputs.Read(InputKey.File(folder));
+        Assert.Same(state, Assert.Single(inputs.Close()).Value);
+        Assert.Same(state, inputs.Read(InputKey.File(folder)));
+        var ex = Assert.Throws<InvalidOperationException>(() => inputs.Read(InputKey.Listing(folder, InputKey.SourcePattern)));
+        Assert.False(CheckInputSource.IsReadFailure(ex));
+        Assert.Equal(1, observed);
+    }
+
     [Fact]
     public void AnExistingOverlayReusesTheDiskListing()
     {
@@ -188,6 +204,25 @@ public sealed class LspInputTest
         Assert.False(missing.SameIdentity(DiskReader.Read(InputKey.File(folder))));
         Assert.False(missing.SameIdentity(new() { Content = SourceContent.FromBytes([]) }));
         Assert.False(new InputState { Content = SourceContent.FromBytes([]) }.SameIdentity(missing));
+    }
+
+    // A file is read again only where its stamp or its length moved: the read and the question without a read give the same of both.
+    [Fact]
+    public void AReadHasTheStampOfTheQuestion()
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(path, "text");
+            File.SetLastWriteTimeUtc(path, new DateTime(2020, 1, 2, 3, 4, 5, DateTimeKind.Utc).AddTicks(1234567));
+            var state = DiskReader.Read(InputKey.File(path));
+            Assert.Equal(DiskReader.Stat(path), (state.Stamp, state.Length));
+            Assert.Equal(4, state.Length);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 
     // A kept failure is thrown to every reader that asks: the one exception, whose stack trace begins anew each time.
