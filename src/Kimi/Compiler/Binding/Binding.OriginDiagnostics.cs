@@ -3,9 +3,9 @@
 // Origin failure explanations (SPEC 5.7, 10.6, 15.3.2, 15.4.3, 23.1): the parts of an Origin failure's record beyond the
 // typed facts its check records.
 // - Responsibility: the records of a per-call slot (ReportPerCallSlot), a per-call Origin (ReportPerCallOrigin), an undeclared
-//   storage Origin name (ReportUndeclaredStorageOrigin over Binding.Storage's StorageType, TypeNameSpan), an absent
-//   slot (ReportAbsentSlot), a name barred to a named nested function (ReportBarredOrigin) and a Name of a callable's header (ReportHeaderName, with
-//   its repair, WithoutHeaderName), each a ReportProblem row; the omitted-result Note
+//   storage Origin name (ReportUndeclaredStorageOrigin over Binding.Storage's StorageType, TypeNameSpan), a result that must write its
+//   Origin (ReportUnwrittenOrigin), an absent slot (ReportAbsentSlot), a name barred to a named nested function (ReportBarredOrigin) and a
+//   Name of a callable's header (ReportHeaderName, with its repair, WithoutHeaderName), each a ReportProblem row; the omitted-result Note
 //   (OmittedResultNote); an Origin relation record's end displays (OriginDisplay, SlotProjection, OriginIncludes), the atom that
 //   supplied a row's record's end (RowSupplier) and the Borrow that supplies an end (BorrowSource, LocalBorrow), which the records of
 //   Binding.Diagnostics.cs and A5's through the publication's Relation row show and relate.
@@ -46,27 +46,32 @@ public sealed partial class Binding
         return offset < 0 ? type.Span : new(type.Span.Start + keyword + offset, type.Name.Length);
     }
 
-    // SPEC 15.2.1: the omitted slot `slot` of a function parameter's Type, written directly or under one borrow layer, is the projection
-    // `p.slot`, a named function's as an anonymous one's (SPEC 15.4.2); any other omitted slot has no name.
+    // SPEC 15.3.4: the Name that says an Origin of a signature: its header's, or that of the input whose own Origin it is; null for one that no Name says.
+    private static string? NameOf(BoundOrigin origin)
+        => origin is not { Kind: OriginKind.Input, Binder: { } binder } ? null
+            : origin.InputIndex < 0 ? (origin.Occurrence as IdentifierNameKoto)?.IdentifierName
+            : origin.Occurrence is null && origin.InputIndex < InputCount(binder) && InputName(binder, origin.InputIndex) is { Length: > 0 } name ? name : null;
+
+    // SPEC 15.2.1: the omitted slot `slot` of an input's Type, written directly or under one borrow layer, is the projection
+    // `p.slot`, a named function's as an anonymous one's and a Function Type's (SPEC 15.4.2); any other omitted slot has no name.
     private static string? SlotProjection(Koto occurrence, int slot)
     {
-        var function = occurrence.Parent;
-        while (function is not null and not FunctionKoto)
+        var owner = occurrence.Parent;
+        while (owner is not (null or FunctionKoto or FunctionTypeKoto))
         {
-            function = function.Parent;
+            owner = owner.Parent;
         }
 
-        if (function is not FunctionKoto owner || HirTables.TypeOf(occurrence)?.Symbol?.Schema?.Origins is not { } slots || (uint)slot >= (uint)slots.Count)
+        if (owner is null || HirTables.TypeOf(occurrence)?.Symbol?.Schema?.Origins is not { } slots || (uint)slot >= (uint)slots.Count)
         {
             return null;
         }
 
-        for (var i = 0; i < owner.Parameters.Count; i++)
+        for (var i = 0; i < InputCount(owner); i++)
         {
-            var parameter = owner.Parameters[i];
-            if (ReferenceEquals(parameter.Type, occurrence) || (parameter.Type is TypeSemanticsKoto { Type: { } target } && ReferenceEquals(target, occurrence)))
+            if (WrittenInput(owner, i) is var type && (ReferenceEquals(type, occurrence) || (type is TypeSemanticsKoto { Type: { } target } && ReferenceEquals(target, occurrence))))
             {
-                return parameter.InternalName + "." + slots[slot].Name;
+                return InputName(owner, i) is { Length: > 0 } name ? name + "." + slots[slot].Name : null;
             }
         }
 
@@ -118,11 +123,11 @@ public sealed partial class Binding
                 // NameKoto's: its symbol, keyed by the declaration, keeps its first name when an edit replaces the NameKoto (Indexing
                 // redeclares only a renamed Pattern binding, and a for slot's name is its own key).
                 return new("omitted", local is VariableKoto declared ? declared.NameKoto.IdentifierName : HirTables.Symbol(local)!.Name);
+            case OriginKind.Input when NameOf(origin) is { } name:
+                return new("expression", name);
             case OriginKind.Input or OriginKind.Inference when OmittedAt(origin, node) is { } occurrence:
                 return SlotProjection(occurrence, origin.Kind == OriginKind.Input ? origin.TargetSlot : origin.Slot) is { } projection
                     ? new("expression", projection) : new("omitted", occurrence.ToString());
-            case OriginKind.Input when origin.Binder is { } binder && origin.InputIndex >= 0 && origin.InputIndex < InputCount(binder):
-                return new("expression", InputName(binder, origin.InputIndex));
             case OriginKind.Projection when origin is { Binder: FunctionKoto { IsAnonymous: true }, Slot: ClosureValueSlot } && value is null: // ρ, unless a Borrow supplies it.
                 return new("closure", "call receiver");
             case OriginKind.Projection or OriginKind.Anchor:
@@ -204,6 +209,101 @@ public sealed partial class Binding
         node.ReportIn(store, requirement, code, note: note, at: slot, evidence: [$"{symbol.Name} has no Origin slot {slot.IdentifierName}"], condition: problem.Condition, relatedSpans: related);
     }
 
+    // SPEC 15.4.3 rule 2, 23.1.3: a result that omits its Origin where `signature`'s inputs lend several (LendsOneOrigin's record, its facts for each lender), at the
+    // omitted layer or Type name. A candidate writes each lent Origin that has a name and, where all have one and none is it already, their meet; a Type of
+    // several slots gets none. Each ends this record: what the body gives is a requirement of its own. The Note says what a choice promises, and how an input
+    // without a name takes one.
+    private static void ReportUnwrittenOrigin(Koto slot, DiagnosticCollection? store, in BindingProblem problem, Koto signature, ReadOnlySpan<ProblemFact> facts)
+    {
+        if (store is null)
+        {
+            return;
+        }
+
+        var (lenders, related) = (new string[facts.Length], new (string Role, Koto In, SourceSpan Span, string? Label)[facts.Length]);
+        var (origins, unnamed, notes) = (new List<string>(), new List<(string Input, Koto Type, string Way)>(), new List<string>());
+        var (every, least) = (true, false);
+        for (var i = 0; i < facts.Length; i++)
+        {
+            var input = (int)(facts[i].Value >> 3);
+            var (name, type) = (InputName(signature, input), InputType(signature, input)!);
+            var start = signature is FunctionKoto function ? function.Parameters[input].InternalNameSpan : name.Length == 0 ? type.Span : ((FunctionTypeKoto)signature).InputNames![input].Span;
+            lenders[i] = name.Length == 0 ? $"input {input + 1}" : name;
+            related[i] = ("parameter", signature, SourceSpan.FromBounds(start.Start, Math.Max(start.End, type.Span.End)), null);
+            least |= (facts[i].Value & 2) != 0;
+
+            // What the input's own braces write, else its Name (SPEC 15.2.1), which a Function Type's may lack (15.3.4); an input `s/T` without braces has none (8.1.1).
+            var pair = (facts[i].Value & 4) != 0;
+            if ((UseNode(type) is TypeSemanticsKoto { Type: not null, OriginExpression: { } written } ? written.ToString() : pair ? string.Empty : name) is { Length: > 0 } origin)
+            {
+                origins.Add(origin);
+                if (notes.Count == 0 && origin != "static")
+                {
+                    notes.Add($"{{{origin}}} promises a value that lives as long as {lenders[i]}");
+                }
+            }
+            else
+            {
+                every = false;
+                if (!pair)
+                {
+                    unnamed.Add((lenders[i], type, $"a Name, as in name: {type},"));
+                }
+                else if ((facts[i].Value & 1) != 0 && type is TypeSemanticsKoto { SemanticsParameter: { } semantics })
+                {
+                    unnamed.Add((lenders[i], type, type.ToString().Insert(semantics.Length, "{q}") + " with {origin q} in the header"));
+                }
+            }
+        }
+
+        var meet = every && !least ? $"{{{string.Join(" and ", origins.Where(x => x != "static"))}}}" : null;
+        if (meet is not null)
+        {
+            notes.Add($"{meet} promises the {(facts.Length == 2 ? "shorter of the two" : "shortest of them")}");
+        }
+
+        if (unnamed is [var first, ..])
+        {
+            var several = unnamed.Count > 1;
+            notes.Add($"{string.Join(" and ", unnamed.Select(static x => $"{x.Input}: {x.Type}"))} name{(several ? string.Empty : "s")} no Origin; {first.Way} gives {(several ? first.Input : "it")} one");
+        }
+
+        DiagnosticRepairFact[]? repairs = null;
+        if (BracesAt(slot) is var at and >= 0)
+        {
+            var document = slot.CodeContext.SourceDocument;
+            var exclusive = slot is TypeSemanticsKoto layer && IsExclusive(layer.SemanticsKind); // SPEC 15.2.3: such a layer takes no `static`.
+            repairs = [.. origins.Where(x => !exclusive || x != "static").Select(x => $"{{{x}}}").Concat(meet is null ? [] : [meet])
+                .Select(x => new DiagnosticRepairFact(RepairKind.InsertToken, [x], [store.Edit(new(at, 0), x, document)], RepairConditionSet.None))];
+        }
+
+        var note = notes.Count == 0 ? null : string.Join("; ", notes) + " (SPEC 15.4.3)";
+        slot.ReportIn(store, problem.Requirement, problem.Code, note: note, evidence: [$"{string.Join(", ", lenders[..^1])} and {lenders[^1]} can each lend to this result"], condition: problem.Condition, relatedSpans: related, repairs: repairs);
+    }
+
+    // SPEC 15.3.1: where the braces of an omitted layer or Type name stand: behind its Semantics word, or behind the segment of its path whose declaration has the
+    // one slot; -1 for a Type of several slots, each of which is written by itself (15.4.1).
+    private static int BracesAt(Koto slot)
+    {
+        if (slot is TypeSemanticsKoto { Type: not null, IsTransparentWrapper: false } layer)
+        {
+            return layer.Span.Start + (layer.SemanticsParameter ?? layer.SemanticsKind.ToText()).Length;
+        }
+
+        if (HirTables.Symbol(UseNode(slot))?.Schema?.Origins.Count != 1)
+        {
+            return -1;
+        }
+
+        var name = slot;
+        while (ContainerPath(name) is MemberAccessKoto path && HirTables.Symbol(UseNode(name))?.Declaration is DeclarationContainerKoto { OriginNames.Count: 0 })
+        {
+            name = path.Left;
+        }
+
+        return name.Span.End;
+    }
+
     // SPEC 15.3.4: a name in a named nested function whose candidate is a local's or a Closure's (FindOriginCandidate's record: role 2 or 3), with
     // the declaration it finds related, at its part where the record has a Span fact.
     private void ReportBarredOrigin(Koto use, DiagnosticCollection? store, int index, in BindingProblem problem, ProblemFact found)
@@ -219,7 +319,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.4, 8.13.2: a Name of a callable's Origin header that its signature does not need or may not declare (HeaderFault), with the one place in
-    // the inputs that says the same related.
+    // the inputs that says the same related. An input of a Function Type may have no Name yet (`input` is empty).
     private void ReportHeaderName(IdentifierNameKoto name, DiagnosticCollection? store, int index, in BindingProblem problem, HeaderFault fault)
     {
         var place = this.FactOf(index, ProblemFactKind.Related) is { } at ? (TypeSemanticsKoto)this.compilation.SyntaxOf(at.Site) : null;
@@ -228,6 +328,7 @@ public sealed partial class Binding
         var reason = fault switch
         {
             HeaderFault.Unplaced => $"{name.IdentifierName} stands in no input and not in the result",
+            HeaderFault.Named when input.Length == 0 => "a Name of its one input says this Origin: give the input a Name",
             HeaderFault.Named => $"the Name {input} says this Origin: {{{said}}}",
             HeaderFault.Omitted => "an omitted Origin is new for each call too",
             HeaderFault.Inherited => "the original declares the Origins",
@@ -240,7 +341,7 @@ public sealed partial class Binding
             evidence: [reason],
             condition: problem.Condition,
             relatedSpans: place is null ? null : [("origin", place, place.BorrowOriginSpan, null)],
-            repairs: store is null || place is null ? null : this.WithoutHeaderName(store, name, place, input, said));
+            repairs: store is null || place is null || (fault == HeaderFault.Named && input.Length == 0) ? null : this.WithoutHeaderName(store, name, place, input, said));
     }
 
     // SPEC 23.1.3, 15.3.4: the one text that says the same without a header's Name: the input omits the Origin at `place`, and each other use is `said`.
@@ -249,7 +350,7 @@ public sealed partial class Binding
     {
         var (signature, entries) = (name.Parent!, place.OriginEntries!);
         if (name.CodeContext.SourceDocument is not { SourceText: var source } document || signature is FunctionKoto { IsVirtual: true } ||
-            this.Specializations(HirTables.Symbol(signature)!) is not null || this.UsesOf(name, signature) is not { } uses)
+            (HirTables.Symbol(signature) is { } symbol && this.Specializations(symbol) is not null) || this.UsesOf(name, signature) is not { } uses)
         {
             return null;
         }
@@ -257,8 +358,9 @@ public sealed partial class Binding
         var (header, braces) = (Without(HeaderOf(signature)!, name), Without(entries, name));
         if (HeaderOf(signature)!.Items.Length == 1)
         {
-            // The white space around the header goes with it.
-            header = SourceSpan.FromBounds(source.AsSpan(0, header.Start).TrimEnd().Length, source.Length - source.AsSpan(header.End).TrimStart().Length);
+            // The white space around the header goes with it, but for what stands before a nested signature's.
+            var start = signature is FunctionTypeKoto or FunctionKoto { IsAnonymous: true } ? header.Start : source.AsSpan(0, header.Start).TrimEnd().Length;
+            header = SourceSpan.FromBounds(start, source.Length - source.AsSpan(header.End).TrimStart().Length);
         }
 
         List<DiagnosticEditFact> edits = [store.Edit(header, string.Empty, document), store.Edit(braces, string.Empty, document)];
@@ -269,7 +371,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (this.OriginTargetOf(input, use, this.ConstraintScope(use)) is not { Kind: OriginTargetKind.Input, Scope.Owner: var owner } || !ReferenceEquals(owner, signature))
+            if (this.OriginTargetOf(input, use, this.ConstraintScope(use)) is not { Kind: OriginTargetKind.Input } found || !ReferenceEquals(found.Signature ?? found.Scope!.Owner, signature))
             {
                 return null;
             }
@@ -277,8 +379,8 @@ public sealed partial class Binding
             edits.Add(store.Edit(use.Span, said, document));
         }
 
-        var (start, end) = (place.Span.Start, Math.Max(place.Span.End, place.BorrowOriginSpan.End));
-        return [new(RepairKind.ReplaceToken, [source[start..end], source[start..braces.Start] + source[braces.End..end]], [.. edits], RepairConditionSet.None)];
+        var (from, end) = (place.Span.Start, Math.Max(place.Span.End, place.BorrowOriginSpan.End));
+        return [new(RepairKind.ReplaceToken, [source[from..end], source[from..braces.Start] + source[braces.End..end]], [.. edits], RepairConditionSet.None)];
 
         // What a list loses with one of its entries: the entry and a comma, or the whole list with its only one.
         static SourceSpan Without(OriginEntries list, IdentifierNameKoto name)

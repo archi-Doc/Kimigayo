@@ -80,14 +80,14 @@ A reading aid, sorted alphabetically. The linked section owns each definition.
 | Origin | A symbolic lifetime denoting a region. | [§15.2.1](../15-ownership-and-lifetime-analysis.md#1521-origin-expressions) |
 | Origin braces / Origin projection | The Origins written after a layer, a Type name or an associated Type's name, as references or `origin` declarations / selecting a slot of a value's Type. | [§15.3.1](../15-ownership-and-lifetime-analysis.md#1531-origin-braces) |
 | Origin clause | A line `a outlives b` of a declaration, which states an Origin relation. | [§15.3.3](../15-ownership-and-lifetime-analysis.md#1533-declaration-attached-relations) |
-| Origin header | Braces that declare Origins: a Type's slots, an associated Type's parameters or Origins of a named callable signature. | [§15.3](../15-ownership-and-lifetime-analysis.md#153-origin-schemas-names-and-relations) |
+| Origin header | Braces that declare Origins: a Type's slots, an associated Type's parameters or Origins of a callable signature. | [§15.3](../15-ownership-and-lifetime-analysis.md#153-origin-schemas-names-and-relations) |
 | Origin parameter | An Origin binder of an associated Type, as in `LentItem{origin step}`. | [§8.5.4](../08-generics-constraints-and-contracts.md#854-origin-parameters) |
 | Origin relation | A required `outlives` between Origins. | [§15.6.1](../15-ownership-and-lifetime-analysis.md#1561-origin-relations-and-well-formedness) |
 | Overlap | Identical Places, a Place and an inline part of it, or Places that share a byte. | [§3.4](../03-types-and-values.md#34-places-and-storage) |
 | Override | A derived body implementing one inherited virtual slot; it adds no lookup layer, overload or public function. | [§6.4.2](../06-declarations-and-containers.md#642-override-target-selection) |
 | Owned | Independence from non-static Origins. | [§15.2.3](../15-ownership-and-lifetime-analysis.md#1523-static-and-owned) |
 | Pair binder / pair target | In a pair parameter `<s/T>`: `s` / `T`. | [§8.1.1](../08-generics-constraints-and-contracts.md#811-type-slots-and-pair-parameters) |
-| Pair layer | A Type whose outer Semantics is a pair binder. | [§13.5.5](../13-operators-and-assignment.md#1355-follow) |
+| Pair layer | A Type whose outer Semantics is a pair binder that admits more than one Semantics. | [§13.5.5](../13-operators-and-assignment.md#1355-follow) |
 | Parameter acquisition shape | One acquisition mode for overlapping parameters of one function group. | [§7.4](../07-functions-and-callable-values.md#74-parameter-acquisition-shape) |
 | Parameter-dependent effect | An effect a summary keeps in terms of a Type parameter or associated-Type projection, composed by callers with the actual Type. | [§15.6.4](../15-ownership-and-lifetime-analysis.md#1564-calls) |
 | Path head | A conformance path's conforming Type and bound Contract reference with its head scope's premises; it selects the path's bindings. | [§8.2.3](../08-generics-constraints-and-contracts.md#823-type-identity-and-identity-premises) |

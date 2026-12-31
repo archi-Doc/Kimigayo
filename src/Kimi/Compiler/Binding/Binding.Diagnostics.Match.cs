@@ -1,8 +1,9 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 // Converts a failed match's coverage record to its diagnostic. Binding.Patterns alone judges coverage and records what the match lacks
-// as a Reason, the Case's declaration index plus one packed above its byte (R7-E3 E3c-2); this adapter reads that Reason without visiting
-// Patterns or proving coverage again. Its Notes are pinned (PatternBindingTest.CoverageUsesOnlyTheSpecifiedProofs' console row).
+// as a Reason, the Case's declaration index plus one packed above its byte (R7-E3 E3c-2), and as a Related fact the Case Pattern in whose
+// payload it lacks it; this adapter reads those facts without visiting Patterns or proving coverage again. Its Notes are pinned
+// (PatternBindingTest.CoverageUsesOnlyTheSpecifiedProofs' console row).
 
 using Kimi.Compiler.Parsing;
 using Kimi.Diagnostics;
@@ -11,7 +12,7 @@ namespace Kimi.Compiler;
 
 public sealed partial class Binding
 {
-    private static void ReportMatchCoverage(Koto node, DiagnosticCollection? store, in BindingProblem problem, long reason)
+    private void ReportMatchCoverage(Koto node, DiagnosticCollection? store, int index, in BindingProblem problem, long reason)
     {
         var requirement = (MatchCoverageReason)(byte)reason;
         var caseIndex = (int)(reason >> 8) - 1;
@@ -23,6 +24,7 @@ public sealed partial class Binding
             _ => "An unguarded whole-position catch-all is required.",
         };
         object[] evidence = requirement is MatchCoverageReason.MissingCase or MatchCoverageReason.WholePayloadRequired ? [requirement, caseIndex] : [requirement];
-        node.ReportIn(store, problem.Requirement, problem.Code, note: note, evidence: evidence, condition: problem.Condition);
+        (string Role, Koto At, string? Label)[]? related = this.FactOf(index, ProblemFactKind.Related) is { } within ? [("context", this.compilation.SyntaxOf(within.Site), "in the payload of this Case")] : null;
+        node.ReportIn(store, problem.Requirement, problem.Code, note: note, evidence: evidence, related: related, condition: problem.Condition);
     }
 }

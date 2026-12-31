@@ -662,7 +662,7 @@ public sealed partial class Binding
         var result = region.Binder is { } binder ? HirTables.TypeOf(binder) : null;
         return IsCallRegion(region) && result is not null && row is not { FixedBy: RegionFixing.Call } && this.OccurrenceVariance(result, region, null) switch
         {
-            OriginVariance.Covariant => !this.HasRecordedBound(region),
+            OriginVariance.Covariant => !this.HasBoundAbove(region),
             OriginVariance.Contravariant => row is not { BelowCount: not 0 },
             _ => false,
         };
@@ -1104,7 +1104,7 @@ public sealed partial class Binding
         public BoundOrigin Origin(BoundOrigin origin, OriginVariance row, int place = -1)
         {
             var image = this;
-            return binding.MeetImage(origin, ref image, out _);
+            return kept.TryGetValue(origin, out var whole) ? whole : binding.MeetImage(origin, ref image, out _);
         }
 
         public BoundType Part(BoundType current, OriginVariance variance, in PartSite at = default)

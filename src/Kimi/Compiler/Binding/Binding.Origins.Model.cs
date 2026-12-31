@@ -478,7 +478,8 @@ public sealed class BoundOrigin
 
     public IReadOnlyList<BoundOrigin> Operands { get; }
 
-    /// <summary>Gets the value input carrying this Origin; distinct from its inference slot.</summary>
+    /// <summary>Gets the value input carrying this Origin; distinct from its inference slot. Below 0: an Origin of a signature at no input, as one that the
+    /// header of a nested signature declares.</summary>
     public int InputIndex { get; internal init; }
 
     // SPEC 15.2.3, 15.3.4 (DECISIONS BU-73, R7-M561): what a Type as a borrow layer stores it (Binding.StoredSignature, its one writer) holds in the
@@ -487,8 +488,11 @@ public sealed class BoundOrigin
     // compares the atom, so a Type closed to it is never one that a premise names: the question `is Owned` closes to `static` itself.
     internal static BoundOrigin Closed { get; } = new(OriginKind.Static, name: "static");
 
-    // SPEC 8.2.3, 8.10, 15.3.4: whether a Function Type quantifies the Origin, or an operand of the meet that it is (a result's omitted Origin is the
-    // meet of the per-call inputs, 15.4.3): the quantification structure of 8.2.3's Function row.
+    // The bit of the input in a set over a signature's inputs; none for an Origin at no input and past the 64th.
+    internal ulong InputBit => (uint)this.InputIndex < 64 ? 1UL << this.InputIndex : 0;
+
+    // SPEC 8.2.3, 8.10, 15.3.4: whether a Function Type quantifies the Origin, or an operand of the meet that it is (a result's `{a and b}` over
+    // two inputs, 15.3.1): the quantification structure of 8.2.3's Function row.
     internal bool IsPerCall { get; }
 
     // SPEC 15.6.4: whether this is what a part of a callable's signature that a contract shows at some choice of the callable (Binding.ChoiceOf, its one asker)
@@ -609,6 +613,10 @@ public readonly record struct BindingObligation(BindingObligationKind Kind, Koto
     // SPEC 15.6.4 step 3: a clause of the called signature (FormCallClauses), a Contract's that the signature reads included, or what a parameter's Type needs where no argument's own
     // Type stands (RequireInputPremises: a literal, a default): the call owes it, and no Type of an argument states it.
     internal bool OfSignature { get; init; }
+
+    // SPEC 15.3.6: an own relation that its producer alone knows as one, since other rows name the same regions: of a Type argument of a call, which its solution owes
+    // (RequireFormation; what the callee writes gives none), or what a compared Type needs of an Origin that an initializer infers (Binding.BoundInitializerOrigin).
+    internal bool Own { get; init; }
 
     // SPEC 15.8.2 ("a callable that either calls, hands on or converts may supply, a callable by its contract"): a relation of a comparison that holds, whatever
     // proves it (Binding.PublishSupply). It is no row and no premise: only the reader that forms the comparison's rows takes it (FormComparisonRows, AddHandedBy), as a supply. A premise of a callee's input is one too (SupplyInput), which FormBodyRelation records.
@@ -796,6 +804,9 @@ internal readonly struct CallableInstance
     internal Koto? Clause { get; private init; }
 
     internal bool WellFormed { get; private init; }
+
+    // Whether it asks what a Type needs of itself, an own relation of a Type with inference variables of its own (SPEC 15.3.6).
+    internal bool IsNeed => this.WellFormed || this.Clause is not null;
 
     // The same comparison, asked for `clause`, or without one for a Type's well-formedness (WellFormedPremise.Clause).
     internal CallableInstance Needing(Koto? clause) => this with { Clause = clause, WellFormed = clause is null };

@@ -104,9 +104,8 @@ public partial class ResultPremiseTest
     // Origin (cl2e, cl2e_c), a nested Closure's (cl2r), a generic body's (cl2g, once), at a failed header fit (cl2m) and over a value
     // call's region (cl2v, J2's cl1, its input `Option<ref/i32>` a body variable); a premise of k gives no per-call Origin (pc1); a
     // body-local Borrow's Origin (esc1) is the walk's body-chain side; a clause every per-call Origin satisfies (cl2q, `static outlives
-    // a`; r10l on the Function Type side, newly accepted) or one the signature's inputs entail (cl2yr, over k's p) forms no row. No input
-    // names the signature's own per-call Origin (PLAN G972, the owner's O-403 (b)), so a per-call clause the inputs entail has no such
-    // spelling: cl2y's input is invalid at `x`. cl2, cl2n, cl2o, cl2g, cl2m, cl2v and pc1 were A5's located Unsupported_Kd at the written
+    // a`; r10l on the Function Type side, newly accepted) or one the signature's inputs entail (cl2y, over the
+    // per-call Origin of x, which y names; cl2yr, over k's p) forms no row. cl2, cl2n, cl2o, cl2g, cl2m, cl2v and pc1 were A5's located Unsupported_Kd at the written
     // result (F-a, the owner's O-2) until R7-O3's U-O3 formed the per-call relation as the nested signature's declaration row (below).
     [InlineData("cl2", StaticClause + "func k(p: ref/i32) -> i32\n    let c = func [] (x: ref/i32) -> T{x} => $abort(\"no\")\n    let t = c(p)\n    return 0\n", "UnprovenOriginRelation_Kd T{x}")]
     [InlineData("cl2n", StaticClause + "func k(p: ref/i32) -> i32\n    let c = func [] (x: ref/i32) -> T{x} => $abort(\"no\")\n    return 0\n", "UnprovenOriginRelation_Kd T{x}")]
@@ -115,7 +114,7 @@ public partial class ResultPremiseTest
     [InlineData("cl2e_c", StaticClause + "func k(p: ref/i32) -> i32\n    p outlives static\n    let c = func [] () -> T{p} => $abort(\"no\")\n    let t = c()\n    return 0\n", "")]
     [InlineData("cl2s", StaticClause + "func k(p: ref/i32) -> i32\n    let c = func [] (x: ref/i32) -> T{static} => $abort(\"no\")\n    let t = c(p)\n    return 0\n", "")]
     [InlineData("cl2q", AllClause + "func k(p: ref/i32) -> i32\n    let c = func [] (x: ref/i32) -> Q{x} => $abort(\"no\")\n    return 0\n", "")]
-    [InlineData("cl2y", StaticClause + "func k(p: ref/i32) -> i32\n    let c = func [] (x: ref/i32, y: ref{static}/ref{x}/i32) -> T{x} => $abort(\"no\")\n    return 0\n", "InvalidOriginBinding_Kd x")]
+    [InlineData("cl2y", StaticClause + "func k(p: ref/i32) -> i32\n    let c = func [] (x: ref/i32, y: ref{static}/ref{x}/i32) -> T{x} => $abort(\"no\")\n    return 0\n", "")]
     [InlineData("cl2yr", StaticClause + "func k(p: ref/i32) -> i32\n    let c = func [] (y: ref{static}/ref{p}/i32) -> T{p} => $abort(\"no\")\n    return 0\n", "")]
     [InlineData("cl2r", StaticClause + "func k(p: ref/i32) -> i32\n    let c = func [] (y: ref/i32) -> i32\n        let d = func [] () -> T{y} => $abort(\"no\")\n        return 0\n    let n = c(p)\n    return 0\n", "UnprovenOriginRelation_Kd T{y}")]
     [InlineData("cl2g", StaticClause + "func mk2<U>(u: ref/U) -> i32\n    let c = func [] (x: ref/U) -> T{x} => $abort(\"no\")\n    return 0\n" + "func k(p: ref/i32) -> i32\n    let a = mk2(p)\n    let bv: bool = true\n    let b = mk2(bv@ref)\n    return 0\n", "UnprovenOriginRelation_Kd T{x}")]
@@ -287,7 +286,7 @@ public partial class ResultPremiseTest
     // record back to Binding at the same site.
     [Theory]
     [InlineData("cl1", "func pin1(q: ref/i32) -> Option<ref{static}/ref{q}/i32>\n    q outlives static\n    return .None\nfunc mk() -> i32\n    let g: (ref/i32) -> Option<ref{static}/(ref/i32)> = pin1\n    return 0\n", "UnprovenOriginRelation_Kd ref{static}/(ref/i32)")]
-    [InlineData("rk4", "func leak(p: ref/i32, q: ref/i32) -> (Option<ref{p}/ref{q}/i32>, ref{p}/i32)\n    return (.None, q)\nfunc use(x: ref/i32) -> i32\n    let local: i32 = 5\n    let g: (ref/i32, ref/i32) -> (Option<ref/(ref/i32)>, ref/i32) = leak\n    return g(x, local@ref).1@follow\n", "")]
+    [InlineData("rk4", "func leak(p: ref/i32, q: ref/i32) -> (Option<ref{p}/ref{q}/i32>, ref{p}/i32)\n    return (.None, q)\nfunc use(x: ref/i32) -> i32\n    let local: i32 = 5\n    let g: (a: ref/i32, b: ref/i32) -> (Option<ref{a and b}/(ref{a and b}/i32)>, ref{a and b}/i32) = leak\n    return g(x, local@ref).1@follow\n", "")]
     public void AnItemsClauseHoldsByItsTargetClausesTheTargetGives(string form, string body, string records)
         => OriginRelationDiagnosticTest.AssertRecords(form, body, records, null);
 }

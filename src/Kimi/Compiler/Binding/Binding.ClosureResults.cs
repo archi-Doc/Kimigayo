@@ -195,8 +195,8 @@ public sealed partial class Binding
     // over regions with no upper bound, invariant ones alone over regions with no source, each with no lower bound that leads to a fixed or finite
     // Origin). It stands for every caller where a fixed Origin leads to a region it stands for at a contravariant position (15.8.2: only
     // `static` outlives it). Temporary in any other result, each remainder with one owner: PLAN G2769 (its chain read and fits-only source) for a
-    // contravariant region whose upper bounds lead from no fixed Origin and an invariant region whose only source is a well-formedness
-    // bound; PLAN G1982 (1) for positions of several variances, where each call solves the region too (15.8.2), and an invariant region with a fixed
+    // contravariant region whose upper bounds lead from no fixed Origin (an invariant region whose only source is a well-formedness
+    // bound is published as that source, HeldValue); PLAN G1982 (1) for positions of several variances, where each call solves the region too (15.8.2), and an invariant region with a fixed
     // lower end, which it is (15.3.6). What a callee writes through a Closure that such a result gives is
     // lost at its caller, so no argument but one at `static` may reach it (removal: PLAN G1982, once both PLAN G2433, a Closure's own storage,
     // and PLAN G2664 have landed).
@@ -271,7 +271,7 @@ public sealed partial class Binding
         for (var i = 0; i < Math.Max(bound.Operands.Count, 1); i++)
         {
             var operand = bound.Kind == OriginKind.Intersection ? bound.Operands[i] : bound;
-            if (!ReferenceEquals(operand, omitted) && this.ClassedIn(operand, omitted.Body) && (RoleOf(operand) != ProjectionRole.ClosureValue || RunsIn(operand, omitted.Body)))
+            if (!ReferenceEquals(operand, omitted) && this.OneIn(operand, omitted.Body))
             {
                 named = named is null ? operand : this.Meet(named, operand);
             }

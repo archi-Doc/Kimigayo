@@ -265,6 +265,9 @@ public sealed partial class Binding
             ((role == ProjectionRole.ClosureValue && PendingAtom(origin)) || OwnCallAtom(origin, body) || RootOf(origin, role, body) || EnclosingAtom(origin, body));
     }
 
+    // Whether `atom` is one Origin in `body`, classed there: not the receiver of a Closure's value, which each call of it there chooses (RunsIn; SPEC 8.10: a result cannot borrow the hidden callable receiver).
+    internal bool OneIn(BoundOrigin atom, ExecutableBody body) => this.ClassedIn(atom, body) && (RoleOf(atom) != ProjectionRole.ClosureValue || RunsIn(atom, body));
+
     // SPEC 15.3.3, 15.3.4: whether `origin` is one that a conformance clause outside `body`'s contract declares and that a relation there puts above another. The
     // solve of a call takes it as a bound of that other (CollectDeclaredRelations), though the relation bounds nothing at a use, so a value that meets it is shorter than what
     // the use gives, and a relation that fails at it alone, at the longer end, is not decided (ComparedAtRegion; A5's located limit). Temporary: goes when no use reads such a
@@ -589,7 +592,7 @@ public sealed partial class Binding
                 work.Add(value.Origin);
             }
 
-            var lowers = ReadsLowerBounds(row.Row.At(BorrowPattern.All), row.Parents.Exists(static x => !x.Own));
+            var lowers = ReadsLowerBounds(row.Row.At(BorrowPattern.All), row.BoundAbove);
             for (var i = 0; i < (lowers ? row.BelowCount : row.Parents.Count); i++)
             {
                 work.Add(this.ResolveReceiver(this.CompletedOrigin(lowers ? row.Below(i).Origin : row.Parents[i].Origin)));

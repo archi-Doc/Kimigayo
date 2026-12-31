@@ -53,15 +53,18 @@ public partial class TypeDagScalingTest
 
     // SPEC 8.2.3 (Refuted), 8.3.2 (PLAN G3390): two diamonds of depth 40 over T and over U may be one Type, and i32 beside string is the known
     // difference, so `is not` holds. The refutation judges each pair of parts once and reads each Type once for a proper part (IdentityClasses.
-    // Refuted, ProperPart); as a tree either walk meets 2^40 pairs, so the check has a deadline and fails, never hangs. The diamonds stand under
-    // a pair layer, where the walk over known heads (IdentityClasses.Distinct, a tree still) ends.
-    [Fact]
-    public async Task ARefutationJudgesEachPairOfSharedPartsOnce()
+    // Refuted, ProperPart), and so does the walk over known heads (IdentityClasses.Distinct), which goes below `obj` and, where `s` has more
+    // than one Semantics, not below `s`; as a tree each walk meets 2^40 pairs, so the check has a deadline and fails, never hangs.
+    [Theory]
+    [InlineData("s/A", "s", "s is obj or rc")]
+    [InlineData("s/A", "s", "s is obj")]
+    [InlineData("A", "obj", "A is ObjectPayload")]
+    public async Task ARefutationJudgesEachPairOfSharedPartsOnce(string parameter, string layer, string clause)
     {
         var source = "contract D\n    associate Y\nstruct L0<X>\n    Self is D\n    associate D.Y is X\n" +
             string.Concat(Enumerable.Range(1, 40).Select(static k => $"struct L{k}<X>\n    Self is D\n    associate D.Y is (L{k - 1}<X>.(D).Y, L{k - 1}<X>.(D).Y)\n")) +
-            "func need<F, G>(f: ref/F)\n    F is not G\n    ()\nfunc f<s/A, T, U>(a: ref/(s/A), x: ref/(s/L40<T>.(D).Y, i32))\n    s is obj\n" +
-            "    need<(s/L40<T>.(D).Y, i32), (s/L40<U>.(D).Y, string)>(x)\nlet present = 1";
+            $"func need<F, G>(f: ref/F)\n    F is not G\n    ()\nfunc f<{parameter}, T, U>(a: ref/({layer}/A), x: ref/({layer}/L40<T>.(D).Y, i32))\n    {clause}\n" +
+            $"    need<({layer}/L40<T>.(D).Y, i32), ({layer}/L40<U>.(D).Y, string)>(x)\nlet present = 1";
         var cancel = TestContext.Current.CancellationToken;
         var run = Task.Run(() => MinimalEmissionTest.Analyze(source), cancel);
         Assert.Same(run, await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(60), cancel)));

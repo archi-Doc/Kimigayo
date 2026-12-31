@@ -68,9 +68,9 @@ public sealed partial class Binding
                 return;
             }
 
-            if (origin.IsRigid && origin.InputIndex < 64 && Array.IndexOf(named, origin) >= 0)
+            if (origin.IsRigid && origin.InputBit != 0 && Array.IndexOf(named, origin) >= 0)
             {
-                perCall |= 1UL << origin.InputIndex;
+                perCall |= origin.InputBit;
             }
             else if (!(nested && origin.Binder is FunctionTypeKoto && !origin.IsRigid) && !(origin.Declaration is FunctionKoto owner && IsWithin(use, owner)))
             {
@@ -580,6 +580,7 @@ public sealed partial class Binding
 
     private BoundType? BindFunctionType(FunctionTypeKoto function, BindingScope scope)
     {
+        this.BindOriginHeader(function, scope);
         var tuple = function.Parameters as TupleTypeKoto;
         var count = tuple?.ElementNodes.Count ?? 1;
         var scratch = this.RentTypes(count);
@@ -601,7 +602,8 @@ public sealed partial class Binding
 
             // The result is formed where it is written (FormNestedResult); the inputs add no obligation here (R4-M137).
             var result = this.FormNestedResult(this.BindType(function.ReturnType, scope, new(TypePosition.Result, function, Inputs: parameters)), function.ReturnType);
-            return parameters is null || result is null ? null : this.types.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [parameters, result], binder: function);
+            return this.RepeatsInputName(function) || parameters is null || result is null ? null
+                : this.types.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [parameters, result], binder: function);
         }
         finally
         {

@@ -131,51 +131,44 @@ public partial class OriginRelationDiagnosticTest
     public void APlanG277FormHasItsVerdict(string unit, string form, string body, string records)
         => AssertRecords($"{form} [{unit}]", body, records, null);
 
-    // PLAN G972 (SPEC 15.3.4 "Nested signatures", 8.10, 3; the owner's O-403 (b)): no written Origin in a nested signature's input names
-    // that signature's per-call Origin, an anonymous function's (its direct borrowed input's omitted Origin, named through the input) or
-    // a Function Type's: not in an aggregate slot (n1, n2, n3, r6, in a meet's operand n9, in any order n10), not in a nested or written
-    // direct borrow layer (g216: G216's OriginRowsTest row; n5, n6), not in a Function Type inside an input (n7, n7r), also under a local
-    // annotation (n8), a header probe (n11b), a generic body (n15, once), with a local clause (loc: LocalOriginClauseTest's row), as the
-    // slot that an input omits (n4, lens, lens-value; v4 names one that is written) and in
-    // a converted literal (g905: PLAN G905's f2v, labelled valid before (b); a15 at a call argument). One InvalidOriginBinding_Kd at the
-    // written Origin; it stays bound, so independent records stay. The conversion's comparison solves the literal's per-call Origin
-    // (SPEC 15.3.6-15.3.7, board D-822) and holds for n8, g905 and a15, so G972's record is their only one (F's G972 ruling 6 (1) (i):
-    // their UnprovenOriginContract_Kd came from the old instantiation; DECISIONS supersedes R4-M212's parenthetical on the conversion
-    // record). Valid: an outer Origin (v1; v1t, whose clause is a premise of
-    // the literal), x's own slot, and the per-call Origin where it is visible: the literal's result (r1), its body
-    // (r14, v10's inner literal), a named signature (v7); v12b is n11b's twin, h2 a Function Type's sibling input over a set fixed by
-    // equality to an outer Origin (8.10).
+    // SPEC 15.3.4 (Nested signatures), 8.10 (DECISIONS Q152, in place of O-403 (b) and PLAN G972): an input of an anonymous function or of a Function Type may name the
+    // per-call Origin of another input: in an aggregate slot (n1, whose clause is the body's premise; n2, n3, r6, in a meet's operand n9, in any order n10), in a nested or
+    // written direct borrow layer (g216, n5, n6), in a Function Type inside an input (n7, n7r), under a local annotation (n8), in an argument (n11b), in a generic body (n15),
+    // with a local clause (loc), as the slot that an input omits (n4, lens, lens-value, whose bodies return it for `static`; v4 names one that is written) and in a converted
+    // literal (g905; a15 at a call argument), whose comparison solves the Origin (SPEC 15.3.6-15.3.7, board D-822). Also an outer Origin (v1; v1t), and the per-call Origin in
+    // the literal's result (r1), in its body (r14, v10's inner literal) and in a named signature (v7); v12b is n11b's twin, h2 a Function Type's sibling input over a set
+    // fixed by equality to an outer Origin. What such an input asks of its takers is InputPremiseTest's.
     [Theory]
-    [InlineData("n1", ClauseStruct + LiteralHead + "    let c = func [] (x: ref/i32, y: T{x}) -> i32 => 0\n    return 0\n", "InvalidOriginBinding_Kd x")]
-    [InlineData("n2", FreeStruct + LiteralHead + "    let c = func [] (x: ref/i32, y: U{x}) -> i32 => 0\n    return 0\n", "InvalidOriginBinding_Kd x")]
-    [InlineData("n3", FreeStruct + LiteralHead + "    let c = func [] (x: ref/i32, y: Option<U{x}>) -> i32 => 0\n    return 0\n", "InvalidOriginBinding_Kd x")]
-    [InlineData("r6", FreeStruct + LiteralHead + "    let c = func [] (x: ref/U, y: U{x}) -> i32 => 0\n    return 0\n", "InvalidOriginBinding_Kd x")]
-    [InlineData("n9", FreeStruct + LiteralHead + "    let c = func [] (x: ref/i32, y: U{x and p}) -> i32 => 0\n    return 0\n", "InvalidOriginBinding_Kd x")]
-    [InlineData("n10", FreeStruct + LiteralHead + "    let c = func [] (y: U{x}, x: ref/i32) -> i32 => 0\n    return 0\n", "InvalidOriginBinding_Kd x")]
-    [InlineData("g216", "func g() -> i32\n    let h = func [] (p: ref/i32, r: ref/ref{p}/i32) -> i32 => 1\n    return 0\n", "InvalidOriginBinding_Kd p")]
-    [InlineData("n5", LiteralHead + "    let c = func [] (x: ref/i32, y: Option<ref{x}/i32>) -> i32 => 0\n    return 0\n", "InvalidOriginBinding_Kd x")]
-    [InlineData("n6", LiteralHead + "    let c = func [] (x: ref/i32, y: ref{x}/i32) -> i32 => 0\n    return 0\n", "InvalidOriginBinding_Kd x")]
-    [InlineData("n7", FreeStruct + LiteralHead + "    let c = func [] (x: ref/i32, f: (U{x}) -> i32) -> i32 => 0\n    return 0\n", "InvalidOriginBinding_Kd x")]
-    [InlineData("n7r", LiteralHead + "    let c = func [] (x: ref/i32, f: () -> ref{x}/i32) -> i32 => 0\n    return 0\n", "InvalidOriginBinding_Kd x")]
-    [InlineData("n8", FreeStruct + LiteralHead + "    let c: (ref/i32, U) -> i32 = func [] (x: ref/i32, y: U{x}) -> i32 => 0\n    return 0\n", "InvalidOriginBinding_Kd x")] // G972's record alone: the comparison holds under the solve (F's G972 ruling 6 (1) (i); board D-822)
-    [InlineData("n11b", FreeStruct + StaticApp + LiteralHead + "    let r = app(func [] (x: ref/i32, y: U{x}) -> i32 => 0)\n    return 0\n", "InvalidOriginBinding_Kd x")]
-    [InlineData("n15", FreeStruct + "func mk<V>(v: ref/V) -> i32\n    let c = func [] (x: ref/V, y: U{x}) -> i32 => 0\n    return 0\n\n" + LiteralHead + "    let a = mk(p)\n    let bv: bool = true\n    let b = mk(bv@ref)\n    return 0\n", "InvalidOriginBinding_Kd x")]
-    [InlineData("loc", "struct H {origin s}\n    public let item: ref{s}/i32\n    public init(item: ref{s}/i32) => self.item = item\n\nfunc f() -> i32\n    let g = func (a: ref{b}/i32, b: ref/i32) -> i32\n        let h0 = H.init(a)\n        let h: H{origin x} = h0@move\n        let b0: Option<ref{b}/ref{x}/i32> = .None\n        return h.item@follow\n    return 0\n", "InvalidOriginBinding_Kd b")]
-    [InlineData("g905", "func f(c: ref/i32) -> i32\n    let k: (ref{c}/i32, uniq/((ref{c}/i32) -> i32)) -> i32 = func (b: ref/i32, u: uniq/((ref{b}/i32) -> i32)) => 0\n    return 0\n", "InvalidOriginBinding_Kd b")] // G972's record alone: the comparison holds under the solve (F's G972 ruling 6 (1) (i); board D-822)
-    [InlineData("a15", FreeStruct + "func apply(q: ref/i32, f: (ref/i32, U{q}) -> i32) -> i32 => 0\n\n" + LiteralHead + "    return apply(p, func [] (x: ref/i32, y: U{x}) -> i32 => 0)\n", "InvalidOriginBinding_Kd x")] // G972's record alone: the comparison holds under the solve (F's G972 ruling 6 (1) (i); board D-822)
+    [InlineData("n1", ClauseStruct + LiteralHead + "    let c = func [] (x: ref/i32, y: T{x}) -> i32 => 0\n    return 0\n", "")]
+    [InlineData("n2", FreeStruct + LiteralHead + "    let c = func [] (x: ref/i32, y: U{x}) -> i32 => 0\n    return 0\n", "")]
+    [InlineData("n3", FreeStruct + LiteralHead + "    let c = func [] (x: ref/i32, y: Option<U{x}>) -> i32 => 0\n    return 0\n", "")]
+    [InlineData("r6", FreeStruct + LiteralHead + "    let c = func [] (x: ref/U, y: U{x}) -> i32 => 0\n    return 0\n", "")]
+    [InlineData("n9", FreeStruct + LiteralHead + "    let c = func [] (x: ref/i32, y: U{x and p}) -> i32 => 0\n    return 0\n", "")]
+    [InlineData("n10", FreeStruct + LiteralHead + "    let c = func [] (y: U{x}, x: ref/i32) -> i32 => 0\n    return 0\n", "")]
+    [InlineData("g216", "func g() -> i32\n    let h = func [] (p: ref/i32, r: ref/ref{p}/i32) -> i32 => 1\n    return 0\n", "")]
+    [InlineData("n5", LiteralHead + "    let c = func [] (x: ref/i32, y: Option<ref{x}/i32>) -> i32 => 0\n    return 0\n", "")]
+    [InlineData("n6", LiteralHead + "    let c = func [] (x: ref/i32, y: ref{x}/i32) -> i32 => 0\n    return 0\n", "")]
+    [InlineData("n7", FreeStruct + LiteralHead + "    let c = func [] (x: ref/i32, f: (U{x}) -> i32) -> i32 => 0\n    return 0\n", "")]
+    [InlineData("n7r", LiteralHead + "    let c = func [] (x: ref/i32, f: () -> ref{x}/i32) -> i32 => 0\n    return 0\n", "")]
+    [InlineData("n8", FreeStruct + LiteralHead + "    let c: (ref/i32, U) -> i32 = func [] (x: ref/i32, y: U{x}) -> i32 => 0\n    return 0\n", "")]
+    [InlineData("n11b", FreeStruct + StaticApp + LiteralHead + "    let r = app(func [] (x: ref/i32, y: U{x}) -> i32 => 0)\n    return 0\n", "")]
+    [InlineData("n15", FreeStruct + "func mk<V>(v: ref/V) -> i32\n    let c = func [] (x: ref/V, y: U{x}) -> i32 => 0\n    return 0\n\n" + LiteralHead + "    let a = mk(p)\n    let bv: bool = true\n    let b = mk(bv@ref)\n    return 0\n", "")]
+    [InlineData("loc", "struct H {origin s}\n    public let item: ref{s}/i32\n    public init(item: ref{s}/i32) => self.item = item\n\nfunc f() -> i32\n    let g = func (a: ref{b}/i32, b: ref/i32) -> i32\n        let h0 = H.init(a)\n        let h: H{origin x} = h0@move\n        let b0: Option<ref{b}/ref{x}/i32> = .None\n        return h.item@follow\n    return 0\n", "")]
+    [InlineData("g905", "func f(c: ref/i32) -> i32\n    let k: (ref{c}/i32, uniq/((ref{c}/i32) -> i32)) -> i32 = func (b: ref/i32, u: uniq/((ref{b}/i32) -> i32)) => 0\n    return 0\n", "")]
+    [InlineData("a15", FreeStruct + "func apply(q: ref/i32, f: (ref/i32, U{q}) -> i32) -> i32 => 0\n\n" + LiteralHead + "    return apply(p, func [] (x: ref/i32, y: U{x}) -> i32 => 0)\n", "")]
     [InlineData("v1", FreeStruct + LiteralHead + "    let c = func [] (x: ref/i32, y: U{p}) -> i32 => 0\n    return 0\n", "")]
     [InlineData("v1t", ClauseStruct + LiteralHead + "    let c = func [] (x: ref/i32, y: T{p}) -> i32 => 0\n    return 0\n", "")]
-    [InlineData("n4", FreeStruct + LiteralHead + "    let c = func [] (x: ref/U, y: U{x.a}) -> i32 => 0\n    return 0\n", "InvalidOriginBinding_Kd x.a")]
+    [InlineData("n4", FreeStruct + LiteralHead + "    let c = func [] (x: ref/U, y: U{x.a}) -> i32 => 0\n    return 0\n", "")]
     [InlineData("v4", FreeStruct + LiteralHead + "    let c = func [] (x: ref/U{p}, y: U{x.a}) -> i32 => 0\n    return 0\n", "")]
-    [InlineData("lens", Lens + "func g() -> i32\n    let f = func (l: ref/Lens<i32>, p: ref{l.source}/i32) -> ref{static}/i32 => p\n    return 0\n", "InvalidOriginBinding_Kd l.source; UnprovenOriginRelation_Kd p")]
-    [InlineData("lens-value", Lens + "func g() -> i32\n    let f = func (l: Lens<i32>, p: ref{l.source}/i32) -> ref{static}/i32 => p\n    return 0\n", "InvalidOriginBinding_Kd l.source; UnprovenOriginRelation_Kd p")]
+    [InlineData("lens", Lens + "func g() -> i32\n    let f = func (l: ref/Lens<i32>, p: ref{l.source}/i32) -> ref{static}/i32 => p\n    return 0\n", "UnprovenOriginRelation_Kd p")]
+    [InlineData("lens-value", Lens + "func g() -> i32\n    let f = func (l: Lens<i32>, p: ref{l.source}/i32) -> ref{static}/i32 => p\n    return 0\n", "UnprovenOriginRelation_Kd p")]
     [InlineData("r1", FreeStruct + LiteralHead + "    let c = func [] (x: ref/i32) -> ((U{x}) -> i32) => $abort(\"no\")\n    return 0\n", "")]
     [InlineData("r14", FreeStruct + LiteralHead + "    let c = func [] (x: ref/i32) -> i32\n        let g: Option<(U{x}) -> i32> = .None\n        return 0\n    return 0\n", "")]
     [InlineData("v10", FreeStruct + LiteralHead + "    let c = func [] (x: ref/i32) -> i32\n        let d = func [] (y: U{x}) -> i32 => 0\n        return 0\n    return 0\n", "")]
     [InlineData("v7", FreeStruct + LiteralHead + "    func inner(x: ref/i32, y: U{x}) -> i32 => 0\n    return 0\n", "")]
     [InlineData("v12b", FreeStruct + StaticApp + LiteralHead + "    let r = app(func [] (x: ref/i32, y: U{static}) -> i32 => 0)\n    return 0\n", "")]
     [InlineData("h2", FreeStruct + "func h2(x: ref/i32, cb: (U{x}, ref{x}/i32) -> ())\n    return\n\n" + LiteralHead + "    return 0\n", "")]
-    public void ANestedSignaturesInputNamesNoPerCallOriginOfItsSignature(string form, string body, string records)
+    public void ANestedSignaturesInputNamesAnotherInputsOrigin(string form, string body, string records)
         => AssertRecords(form, body, records, null);
 
     // SPEC 15.3.7 "Compatibility", 15.4.4, 15.6.1: in a whole-contract comparison an Origin that the implementation quantifies is solved (t4-short, the text's example:

@@ -473,7 +473,7 @@ public class ConditionalConformanceBindingTest
     [InlineData("        t is ref\n", "        t is ref\n", "r", "clean")]
     [InlineData("        t is ref or uniq\n", "        t is ref or uniq\n", "static", "1*IncompatibleContractImplementation_Kd")]
     [InlineData("", "        t is ref\n", "static", "1*IncompatibleContractImplementation_Kd 1*UnprovenConstraint_Kd")]
-    [InlineData("        t is ref\n", "", "static", "1*IncompatibleContractImplementation_Kd 1*UnprovenConstraint_Kd")]
+    [InlineData("        t is ref\n", "", "static", "1*UnprovenConstraint_Kd")] // in the comparison the binder is the requirement's, `ref`, so the target is covariant there too (8.6.3)
     public void ARequirementsOwnBinderIsReadAtItsSignaturesClauses(string requirementClause, string implementationClause, string required, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(
             $"contract M\n    func put<t/U>(self: uniq/Self, r: ref/i32, value: t{{r}}/ref{{{required}}}/i32) -> i32\n{requirementClause}" +
