@@ -174,7 +174,7 @@ public sealed partial class MirEffectsTest
         var c = MirBuildTest.Compile("func peel<s/U>(a: Option<U>, d: i32) -> i32\n    if d == 0 => return 1\n    " + body);
         Assert.All(c.Binding.Issues, static x => Assert.Equal(DiagnosticCode.UnprovenConstraint_Kd, x.Code));
         var (effects, _, program) = Analyzed(c);
-        Assert.InRange(effects.Items(program.Bodies.Single(static x => x.Key.Decl?.Name == "peel"), 0, out var classes).Length, 2, MirTypes.Bound + 1);
+        Assert.InRange(effects.Items(program.Bodies.ToArray().Single(static x => x.Key.Decl?.Name == "peel"), 0, out var classes).Length, 2, MirTypes.Bound + 1);
         Assert.NotEqual(0, classes & MirEffects.Deep);
     }
 
