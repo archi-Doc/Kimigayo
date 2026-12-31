@@ -154,7 +154,7 @@ public class RangeDiagnosticTest(ITestOutputHelper output)
         var check = new CheckOutput(CheckOutcome.Completed, c.Binding.Result.IsComplete, TestPresence.No, result);
         foreach (var related in new[] { false, true })
         {
-            var sent = Assert.Single(WorkspaceCheck.Place(check, [identity], identity, related)[identity]);
+            var sent = Assert.Single(DiagnosticPlacement.Place(check, [identity], identity, related)[identity]);
             Assert.Equal(record.Display!.Range, sent.Range);
             Assert.Equal(record.Code, sent.Code);
             Assert.Contains(record.Label ?? record.Message, sent.Message, StringComparison.Ordinal);

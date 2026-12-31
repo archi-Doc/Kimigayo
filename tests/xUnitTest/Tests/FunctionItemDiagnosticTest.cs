@@ -46,7 +46,7 @@ public class FunctionItemDiagnosticTest
         var identity = SourceIdentity.FromPath(path);
         foreach (var related in new[] { false, true })
         {
-            var sent = Assert.Single(WorkspaceCheck.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, related)[identity]);
+            var sent = Assert.Single(DiagnosticPlacement.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, related)[identity]);
             Assert.Equal(error.Code, sent.Code);
             Assert.Equal(error.Display!.Range, sent.Range);
             Assert.Contains("function item " + actual, sent.Message, StringComparison.Ordinal);

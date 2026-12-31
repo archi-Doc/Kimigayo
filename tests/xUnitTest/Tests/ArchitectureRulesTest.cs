@@ -990,12 +990,8 @@ public class ArchitectureRulesTest
     [InlineData("src/Kimi/Documentation", "Kimi.Documentation", DocumentationReaders)]
     public void ComponentIsReadOnlyByItsReaders(string folder, string name, string readers)
     {
-        var root = Path.Combine(Repository.Root, "src/Kimi");
-        var inside = Path.GetRelativePath(root, Path.Combine(Repository.Root, folder)).Replace(Path.DirectorySeparatorChar, '/') + "/";
-        var files = SourceFiles("src/Kimi", "*.cs")
-            .Select(x => (Name: Path.GetRelativePath(root, x).Replace(Path.DirectorySeparatorChar, '/'), Path: x))
-            .Where(static x => !x.Name.StartsWith("bin/", StringComparison.Ordinal) && !x.Name.StartsWith("obj/", StringComparison.Ordinal))
-            .ToArray();
+        var inside = Path.GetRelativePath(Path.Combine(Repository.Root, "src/Kimi"), Path.Combine(Repository.Root, folder)).Replace(Path.DirectorySeparatorChar, '/') + "/";
+        var files = KimiFiles();
         var types = files.Where(x => x.Name.StartsWith(inside, StringComparison.Ordinal))
             .SelectMany(static x => CSharpSyntaxTree.ParseText(File.ReadAllText(x.Path)).GetRoot().DescendantNodes().OfType<BaseTypeDeclarationSyntax>())
             .Where(static x => x.Parent is BaseNamespaceDeclarationSyntax or CompilationUnitSyntax)
@@ -1012,17 +1008,28 @@ public class ArchitectureRulesTest
             $"{folder}: {string.Join(";", actual)}; the readers are {readers}.");
 
         bool Reads(SyntaxNode unit)
-            => unit.DescendantTokens().Any(x => x.IsKind(SyntaxKind.IdentifierToken) && types.Contains(x.ValueText)) ||
-                unit.DescendantNodes().OfType<UsingDirectiveSyntax>().Any(x => Within(x.NamespaceOrType.ToString())) ||
-                unit.DescendantNodes().OfType<BaseNamespaceDeclarationSyntax>().Any(x => Within(string.Join(
-                    ".", x.AncestorsAndSelf().OfType<BaseNamespaceDeclarationSyntax>().Reverse().Select(static y => y.Name.ToString()))));
+            => unit.DescendantTokens().Any(x => x.IsKind(SyntaxKind.IdentifierToken) && types.Contains(x.ValueText)) || Opens(unit, name);
+    }
 
-        bool Within(string written)
-        {
-            written = written.Replace(" ", string.Empty, StringComparison.Ordinal);
-            written = written.StartsWith("global::", StringComparison.Ordinal) ? written["global::".Length..] : written;
-            return written == name || written.StartsWith(name + ".", StringComparison.Ordinal);
-        }
+    // Q-1839: a component whose type names other components use too is ruled by its namespace. The editors' window (Kimi.Lsp) is read by
+    // its command and that command's registration alone, so the core that it calls (Kimi.Csp) knows no type of it. A reader is a file of
+    // src/Kimi outside the namespace's folder that imports or declares the namespace (Opens) or writes a name qualified through it, in full
+    // or from Kimi on (Kimi.Lsp.X, Lsp.X). Roslyn reads the syntax, so comments and strings do not count.
+    [Theory]
+    [InlineData("Kimi.Lsp", "Unit/Command/LspCommand.cs;Unit/CommandUnit.cs")]
+    public void ANamespaceIsReadOnlyByItsReaders(string name, string readers)
+    {
+        var last = name["Kimi.".Length..];
+        var actual = KimiFiles().Where(x => !x.Name.StartsWith(last.Replace('.', '/') + "/", StringComparison.Ordinal))
+            .Where(x => File.ReadAllText(x.Path) is var text && text.Contains(last, StringComparison.Ordinal) && Reads(CSharpSyntaxTree.ParseText(text).GetRoot()))
+            .Select(static x => x.Name).Order(StringComparer.Ordinal).ToArray();
+        Assert.True(
+            readers.Split(';').Order(StringComparer.Ordinal).SequenceEqual(actual),
+            $"{name}: {string.Join(";", actual)}; the readers are {readers}.");
+
+        bool Reads(SyntaxNode unit)
+            => Opens(unit, name) || Opens(unit, last) ||
+                unit.DescendantNodes().Any(x => x is QualifiedNameSyntax or MemberAccessExpressionSyntax && x.ToString() is var written && (Within(written, name) || Within(written, last)));
     }
 
     // R7-N1e2-1R (the owner's O-111 (a)): a written Type name is evaluated only by name resolution's own file (ResolvePath) and named
@@ -1508,6 +1515,29 @@ public class ArchitectureRulesTest
                 };
             }
         }
+    }
+
+    // Whether a file imports a namespace, or a part of it, or declares it.
+    private static bool Opens(SyntaxNode unit, string name)
+        => unit.DescendantNodes().OfType<UsingDirectiveSyntax>().Any(x => Within(x.NamespaceOrType.ToString(), name)) ||
+            unit.DescendantNodes().OfType<BaseNamespaceDeclarationSyntax>().Any(x => Within(
+                string.Join(".", x.AncestorsAndSelf().OfType<BaseNamespaceDeclarationSyntax>().Reverse().Select(static y => y.Name.ToString())), name));
+
+    private static bool Within(string written, string name)
+    {
+        written = written.Replace(" ", string.Empty, StringComparison.Ordinal);
+        written = written.StartsWith("global::", StringComparison.Ordinal) ? written["global::".Length..] : written;
+        return written == name || written.StartsWith(name + ".", StringComparison.Ordinal);
+    }
+
+    // The files of src/Kimi, named from there; build output (bin, obj) is not source.
+    private static (string Name, string Path)[] KimiFiles()
+    {
+        var root = Path.Combine(Repository.Root, "src/Kimi");
+        return SourceFiles("src/Kimi", "*.cs")
+            .Select(x => (Name: Path.GetRelativePath(root, x).Replace(Path.DirectorySeparatorChar, '/'), Path: x))
+            .Where(static x => !x.Name.StartsWith("bin/", StringComparison.Ordinal) && !x.Name.StartsWith("obj/", StringComparison.Ordinal))
+            .ToArray();
     }
 
     // A directory that does not exist (deleted, or not yet created) has no files.
