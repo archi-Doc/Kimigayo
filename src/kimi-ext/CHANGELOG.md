@@ -1,5 +1,9 @@
 # Change Log
 
+## 0.0.13
+
+- Start the language server with `kimi csp`, the compiler's one server command. This version needs a compiler that has it: an older one, which has `kimi lsp` instead, answers that the command is unknown.
+
 ## 0.0.12
 
 - Color Origin braces: `origin`, `own` and `static` inside them, the Semantics word before them, and a Type name after `}.`. `during` is no longer a keyword.

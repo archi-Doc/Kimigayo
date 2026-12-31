@@ -3,7 +3,6 @@
 using System.Globalization;
 using System.Text;
 using Kimi.Checking;
-using Kimi.Compiler;
 using Kimi.Documentation;
 
 namespace Kimi.Lsp;
@@ -84,10 +83,10 @@ internal sealed class HoverRenderer(bool markdown, Func<SourceIdentity, string?>
                 this.CodeBlock(use, string.Empty, string.Empty);
             }
 
-            if (info.Copy is { } copy)
+            if (info.CopyText is { } copy)
             {
                 this.Append("Copy: ");
-                this.Append(copy switch { ConstraintProof.Proven => "Yes", ConstraintProof.Refuted => "No", ConstraintProof.Unknown => "Unknown", _ => "Error" });
+                this.Append(copy);
                 if (info.CopyType is { } type)
                 {
                     this.Append(" (");
@@ -138,7 +137,7 @@ internal sealed class HoverRenderer(bool markdown, Func<SourceIdentity, string?>
                         throw new HoverLimitException("Documentation stopped: input limit");
                     }
 
-                    var text = DocumentationComment.Extract(documentation.Source, documentation.Span, documentation.Indent).Text;
+                    var text = documentation.Text();
                     this.budget.Charge(text.Length);
                     var parsed = DocumentationMarkdownDocument.Parse(text, maximumDepth: HoverLimits.Depth);
                     DocumentationMarkdownNode? parameterItem = null;
