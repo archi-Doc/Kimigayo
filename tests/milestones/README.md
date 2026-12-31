@@ -198,6 +198,9 @@ Specification respellings:
   UniqSlice's holder carries its own exclusive Loan on `references` beside the elements' Loans, and a read through the
   Slice carries both, so the copy kept that Loan and `references = [copied]` conflicted. The copy through a shared
   view keeps the section's intent (the outer dependency dropped, the element Origins kept); the output is unchanged.
+- Programs 39 and 43 (2026-12-31, Named Conditions, SPEC §13.6.5 and §14.10): the refinement of a name after `is` became
+  checked casts, `view as leaf: objref/Leaf`; Program 39's exchange is `leaf@follow@exchange(..)` (At Operations, SPEC §15.7).
+  The outputs are unchanged.
 
 Earlier specification respellings and authoring corrections remain in Git and PLAN_HISTORY.
 No target was simplified to fit an implementation limit. In particular, the Weak

@@ -260,6 +260,8 @@ public sealed class NamedConditionTest
     [InlineData("    public func mine(self: objref/Self)\n        if self as same: objref/Low => _ = same.peek()", "UnprovenConstraint_Kd: same.peek()")]
     [InlineData("    override func turn(self: objref/Self) -> Option<ref{static}/i32> => if self as root: objref/Root => root.peek() else => .None")]
     [InlineData("    public func same(self: objref/Self) -> objref{self}/Low => self\n    override func turn(self: objref/Self) -> Option<ref{static}/i32> => self.same().peek()", "UnprovenConstraint_Kd: self.same().peek()")]
+    [InlineData("    override func turn(self: objref/Self) -> Option<ref{static}/i32> => if self as me: objref/Low => (me@objref/Root).peek() else => .None")]
+    [InlineData("open struct Mid {origin m} : Root\n    public let held: ref{m}/i32\n    public init(held: ref{m}/i32) : base() => self.held = held\nstruct Deep {origin o} : Mid{o}\n    public init(held: ref{o}/i32) : base(held) => ()\n    override func turn(self: objref/Self) -> Option<ref{static}/i32> => if self as mid: objref/Mid => (mid@objref/Root).peek() else => .None")]
     public void NoOtherViewIsGivenWithoutAnErasure(string declarations, params string[] records)
         => Assert.Equal(records, Records("open struct Root\n    public init() => ()\n    public func peek(self: objref/Self) -> Option<ref{static}/i32> => if self as low: objref/Low => .Some(low.kept) else => .None\n    public virtual func turn(self: objref/Self) -> Option<ref{static}/i32> => .None\nstruct Low {origin o} : Root\n    public let kept: ref{o}/i32\n    public init(kept: ref{o}/i32) : base() => self.kept = kept\n" + declarations));
 
@@ -288,6 +290,7 @@ public sealed class NamedConditionTest
 
     // SPEC 15.6.2, 14.10.2: the Loan of a term's Subject ends where the term fails and with the last use of its name; a temporary ends with the
     // condition, so no name keeps a borrow of one past it. P of `P@move`, whole where the term fails, keeps there the Loans that its Type holds.
+    // Each name has the Origins of its own Subject (15.1.6).
     [Theory]
     [InlineData("func f(jobs: uniq/Array<Job>)\n    if jobs.tryGetUniq(0) as job => look(job)\n    else => jobs.append(Job.init(5))")]
     [InlineData("func f(jobs: uniq/Array<Job>)\n    if jobs.tryGetUniq(0) as job\n        look(job)\n        jobs.append(Job.init(5))")]
@@ -297,6 +300,8 @@ public sealed class NamedConditionTest
     [InlineData("func f(jobs: uniq/Array<Job>)\n    let view: Option<uniq/Job> = jobs.tryGetUniq(0)\n    if view@move as job => look(job)\n    else => jobs.append(Job.init(5))")]
     [InlineData("struct Guard {origin q}\n    let jobs: uniq{q}/Array<Job>\n    public init(jobs: uniq{q}/Array<Job>) => self.jobs = jobs\n    drop => ()\nfunc f(jobs: uniq/Array<Job>)\n    let held: Option<Guard> = .Some(Guard.init(jobs))\n    if held@move as guard => ()\n    else => jobs.append(Job.init(5))", "ComparisonLoanConflict_Kd: jobs")]
     [InlineData("func f(o: ref/Option<Job>, other: ref/Job) -> ref{o}/Job\n    other outlives o\n    return if o as job => job else => other")]
+    [InlineData("func elder(mine: ref/Option<Job>, spare: ref/Option<Job>) -> Option<ref{mine and spare}/Job>\n    if mine as a and spare as b and a.id > b.id => return .Some(a)\n    if spare as b => return .Some(b)\n    return .None")]
+    [InlineData("func elder(mine: ref/Option<Job>, spare: ref/Option<Job>) -> Option<ref{mine}/Job>\n    if mine as a and spare as b and a.id > b.id => return .Some(a)\n    if spare as b => return .Some(b)\n    return .None", "UnprovenOriginRelation_Kd: b")]
     public void ALoanEndsWithItsTermsEdge(string declarations, params string[] records)
         => Assert.Equal(records, Records(Jobs + declarations));
 
@@ -314,6 +319,9 @@ public sealed class NamedConditionTest
     [InlineData("func f(pet: obj/Animal) -> i32\n    if pet as dog: objref/Dog\n        let age = func () => dog.age\n        take(pet@move)\n        return age()\n    return 0", "ComparisonLoanConflict_Kd: pet")]
     [InlineData("func f()\n    if Dog.init(2)@obj@obj/Animal as dog: objuniq/Dog and dog.age > 1 => Console.writeLine(\"old\")")]
     [InlineData("func f() -> i32\n    if Dog.init(2)@obj@obj/Animal as dog: objuniq/Dog => return dog.age\n    return 0", "ComparisonLoanConflict_Kd: Dog.init(2)@obj@obj/Animal")]
+    [InlineData("func grow(pets: uniq/Array<obj/Animal>)\n    var found: Array<objuniq/Dog> = []\n    for at in 0..pets.length\n        if pets[at] as dog: objuniq/Dog => found.append(dog)\n    for dog in found@uniq => dog.age += 1", "ComparisonLoanConflict_Kd: pets[at]", "ComparisonLoanConflict_Kd: pets[at] as dog: objuniq/Dog")]
+    [InlineData("func f(first: obj/Animal, second: obj/Animal, third: obj/Animal)\n    let ageOf = func [first@move] () -> i32\n        if first as dog: objref/Dog => return dog.age\n        return 0\n    var grow = func [var second@move] () -> i32\n        if second as dog: objuniq/Dog\n            dog.age += 1\n            return dog.age\n        return 0\n    let give = func [third@move] () -> i32\n        if third@move as dog: obj/Dog => return dog.age\n        return 0\n    _ = ageOf() + ageOf() + grow() + grow() + give@move()")]
+    [InlineData("func f(pet: obj/Animal) -> i32\n    let grow = func [var pet@move] () -> i32\n        if pet as dog: objuniq/Dog\n            dog.age += 1\n            return dog.age\n        return 0\n    return grow()", "InvalidAssignment_Kd: grow")]
     public void ACastsLoanIsThatOfItsObject(string declarations, params string[] records)
         => Assert.Equal(records, Records(Pets + "func take(pet: obj/Animal) => ()\n" + declarations));
 
@@ -347,7 +355,8 @@ public sealed class NamedConditionTest
     }
 
     // SPEC 14.10.2, 16.2.1: where a term fails, the condition's temporaries go in reverse order and then the names, before the `else` or the failure
-    // body; where all hold, the names of an `if` and a `while` go with the Body, and those of a `require` with the block, in its order.
+    // body; where all hold, the names of an `if` and a `while` go with the Body, and those of a `require` with the block, in its order. A `try` that
+    // leaves a later term destroys the names before it.
     [Theory]
     [InlineData(
         "Clauses",
@@ -365,6 +374,10 @@ public sealed class NamedConditionTest
         "Moves",
         "struct Desk\n    public var last: Option<Job>\n    public init(last: Option<Job>) => self.last = last@move\nfunc run(id: i32)\n    var desk = Desk.init(open(id))\n    if desk.last@move as job and job.id > 1 => look(job)\n    else => Console.writeLine(\"no\")\n    desk.last = open(id + 1)\n    if (desk.last@move) as job => look(job)\n    else => check(desk.last)\nrun(2)\nrun(1)\nrun(-1)",
         "see 2\ngone 2\nsee 3\ngone 3\ngone 1\nno\nsee 2\ngone 2\nno\nempty\n")]
+    [InlineData(
+        "Try",
+        "func weight(known: bool) -> Option<i32> => if known => .Some(3) else => .None\nfunc load(known: bool) -> Option<i32>\n    if open(1) as job and try weight(known) > 2\n        Console.writeLine(\"load\")\n        return .Some(job.id)\n    return .None\n_ = load(true)\n_ = load(false)",
+        "load\ngone 1\ngone 1\n")]
     public void ConditionsCleanUpInOrder(string name, string source, string expected)
         => ScalarEmissionTest.EmitFixture("NamedCondition" + name, Jobs + source, expected);
 
