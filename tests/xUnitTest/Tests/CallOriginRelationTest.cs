@@ -140,7 +140,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
 
     // PLAN G2000's callees and caller: `t`'s Origin is `(p and r)`, r the region j1's call opened for the waiting `.None`, so both of a
     // later generic call's bindings hold r; `q` is unrelated to m unless a row states `q outlives m`.
-    private const string JoinCallees = "func j1(x: ref{origin q}/i32, y: Option<ref{q}/i32>) -> ref{q}/i32 => x\nfunc both(a: ref/i32, b: ref/i32) -> ref/i32 => b\n" +
+    private const string JoinCallees = "func j1(x: ref{origin q}/i32, y: Option<ref{q}/i32>) -> ref{q}/i32 => x\nfunc both(a: ref/i32, b: ref/i32) -> ref{a and b}/i32 => b\n" +
         "func pick<T>(x: T, y: T) -> T => y@move\nfunc pickw<T>(x: T, y: T, z: Option<T>) -> T => y@move\n";
 
     private const string JoinCall = JoinCallees + "func f(p: ref/i32, q: ref/i32, n: ref/i32, m: ref/i32) -> ref{m}/i32\n    p outlives m\n    n outlives m\n";
@@ -2048,16 +2048,17 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     {
         var (c, d) = (TypeDagScalingTest.RefLayers(layers, "i32", "c", true), TypeDagScalingTest.RefLayers(layers, "i32", "d", true));
         var inputs = $"x: {TypeDagScalingTest.RefLayers(layers, "i32", "c")}, y: {TypeDagScalingTest.RefLayers(layers, "i32", "origin d", true)}";
+        static string OfBoth(string type) => "ref{x and y}" + type["ref".Length..];
         foreach (var result in valid ? new[] { c, d } : [d])
         {
             var (declarations, body, at) = form switch
             {
                 "deep" => (string.Empty, "    return x\n", "x"),
-                "call" => ($"func first({inputs}) -> {c}\n    return x\n", "    return first(x, y)\n", "first(x, y)"),
+                "call" => ($"func first({inputs}) -> {OfBoth(c)}\n    return x\n", "    return first(x, y)\n", "first(x, y)"),
                 "id" => ("func id<T>(v: T) -> T\n    return v@move\n", "    return id(x)\n", "id(x)"),
                 _ => (string.Empty, $"    let v: {result} = x\n    return v\n", "x"), // At the initializer (H11b D5, R7-O1 H).
             };
-            var source = declarations + $"func f({inputs}) -> {result}\n" + body + Main;
+            var source = declarations + $"func f({inputs}) -> {OfBoth(result)}\n" + body + Main;
             var records = DiagnosticCorpus.Check(source).Diagnostics;
             if (ReferenceEquals(result, c))
             {
@@ -2267,7 +2268,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // wst-i
     [InlineData("func runab1(x: ref{origin a}/i32, y: uniq/ref{origin b}/i32, f: (ref{a}/i32) -> ref{b}/i32) -> i32\n    y@follow = f(x)\n    return 0\nfunc use(p: ref{origin b1}/i32, q: uniq/ref{origin b2}/i32) -> i32\n    return runab1(p, q, func [] (z) => z)\n", "UnprovenOriginRelation_Kd@z)")]
     // choose2-i
-    [InlineData("func choose(x: ref/i32, y: ref/i32) -> ref/i32 => x\nfunc use(p: ref{origin b1}/i32, q: ref{origin b2}/i32, r: ref{origin b3}/i32) -> ref{b3}/i32\n    return choose(p, q)\n", "UnprovenOriginRelation_Kd@choose(p, q)|UnprovenOriginRelation_Kd@choose(p, q)")]
+    [InlineData("func choose(x: ref/i32, y: ref/i32) -> ref{x and y}/i32 => x\nfunc use(p: ref{origin b1}/i32, q: ref{origin b2}/i32, r: ref{origin b3}/i32) -> ref{b3}/i32\n    return choose(p, q)\n", "UnprovenOriginRelation_Kd@choose(p, q)|UnprovenOriginRelation_Kd@choose(p, q)")]
     public void AWaitedVariableKeepsItsOtherBounds(string body, string records)
     {
         var source = body + Main;
