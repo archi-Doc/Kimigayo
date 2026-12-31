@@ -181,6 +181,63 @@ public class ExcludedSyntaxTest
         Assert.Empty(TestDiagnostics.Of(c));
     }
 
+    // SPEC 9.1, 19.4: a body is read by the kind that its own header writes, whatever kinds below other directives share its Name: one Name for each of
+    // three systems, each triple of the four kinds, in every list that nests Containers, in one that is itself excluded elsewhere, and in two documents.
+    [Theory]
+    [InlineData("", "")]
+    [InlineData("", "#switch\n")]
+    [InlineData("group Outer\n", "")]
+    [InlineData("group Outer\n", "    #switch\n")]
+    [InlineData("struct Outer\n", "")]
+    [InlineData("struct Outer\n", "    #switch\n")]
+    [InlineData("#if linux\ngroup Outer\n", "")]
+    [InlineData("#if windows\ngroup Outer\n", "    #switch\n")]
+    [InlineData("", null)]
+    public void OneNameHasAKindForEachSystem(string place, string? group)
+    {
+        string[] kinds = ["group", "struct", "enum", "contract"];
+        string[] systems = ["linux", "macos", "windows"];
+        var triples = kinds.SelectMany(a => kinds.SelectMany(b => kinds.Select(c => new[] { a, b, c }))).ToArray();
+        var parts = triples.Select((x, i) => systems.Select((system, at) => Part(system, $"{x[at]} H{i}", x[at])).ToArray()).ToArray();
+        string[] documents = group is null ?
+            [string.Concat(parts.Select(static x => x[0] + x[1])), string.Concat(parts.Select(static x => x[2]))] :
+            [place + string.Concat(parts.Select(x => group + string.Concat(x)))];
+        foreach (var (target, at) in new[] { (Windows, 2), (Linux, 0) })
+        {
+            var c = Parse(documents[0], target);
+            foreach (var document in documents.Skip(1))
+            {
+                c.Kotonoha.AddSource(new SourceDocument("second.kimi", document));
+            }
+
+            _ = c.Bind();
+            Assert.Empty(TestDiagnostics.Of(c));
+            var root = c.Kotonoha.RootKoto;
+            var list = place.Length == 0 ? root : root.NestedContainers.SingleOrDefault();
+            Assert.Equal(!place.StartsWith("#if", StringComparison.Ordinal) || place.Contains(systems[at], StringComparison.Ordinal), list is not null);
+            Assert.Equal(list is null ? [] : triples.Select((x, i) => $"{x[at]} H{i}"), list?.NestedContainers.Select(static x => x.ToString()) ?? []);
+        }
+
+        string Part(string system, string header, string kind)
+        {
+            var indent = (place.Length == 0 ? string.Empty : "    ") + (string.IsNullOrEmpty(group) ? string.Empty : "    ");
+            var body = kind switch
+            {
+                "group" => "public func limit() -> i32 => 1",
+                "struct" => $"public let value: i32\n{indent}    public init(value: i32) => self.value = value\n{indent}    drop => ()",
+                "enum" => $"Closed\n{indent}    Open(i32)",
+                _ => "func read(self: ref/Self) -> i32",
+            };
+            return $"{indent}{(string.IsNullOrEmpty(group) ? "#if" : "#case")} {system}\n{indent}    {header}\n{indent}        {body.Replace("\n", "\n    ", StringComparison.Ordinal)}\n";
+        }
+    }
+
+    [Theory]
+    [InlineData(Windows)]
+    [InlineData(Linux)]
+    public void AnotherKindsMemberIsMisplacedBesideAKindThatTakesIt(string target)
+        => Assert.Equal([nameof(DiagnosticCode.MisplacedSyntax_Kd)], Codes(Parse("#if linux\nstruct Handle\n    let value: i32\n#if macos\nenum Handle\n    let state: i32\nlet a = 1", target)));
+
     [Fact]
     public void ExcludedDiagnosticsNameTheExcludingDirective()
     {
