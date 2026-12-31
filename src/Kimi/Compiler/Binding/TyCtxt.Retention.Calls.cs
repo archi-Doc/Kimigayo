@@ -1265,10 +1265,11 @@ internal sealed partial class TyCtxt
     // one declaration, so two calls share a key exactly when they share the callee or signature, the instantiation, the scope or owner, the
     // receiver and the state: the hits and misses a key by the owner's node would give. An erased callable also keys its call receiver input
     // (Bounded, BoundedReceiver; PLAN G2296): a Function value and Callable-bounded values of one signature differ in it. A callee that a
-    // body is handed keys the handing callee by its symbol (Host, ContractRetains) where that decides its record.
+    // body is handed keys the handing callee by its symbol (Host, ContractRetains) where that decides its record. A contract's graph that a call has for itself alone keys the call's Subst
+    // (Asker): what its body proves Owned it proves at its own Origins, which the numbered one does not name (Contract); null for the graph that every call of the shape shares.
     // A record being computed (Record's stack): its key, the core an Owner key's computation reads (ValueRetention), its
     // current record, the lowest frame its computation reached, and whether one asked it open.
     private record struct RecordFrame(RetentionKey Key, BoundType? Core, CallRetention Approximation, int Low, bool Asked);
 
-    private readonly record struct RetentionKey(BindingSymbol? Callee, BoundType? Signature, Subst? Types, Binding.RetentionView View, BindingSymbol? Owner, int State, SemanticsKind? Receiver, BoundType? Bounded, BindingSymbol? Host);
+    private readonly record struct RetentionKey(BindingSymbol? Callee, BoundType? Signature, Subst? Types, Binding.RetentionView View, BindingSymbol? Owner, int State, SemanticsKind? Receiver, BoundType? Bounded, BindingSymbol? Host, Subst? Asker = null);
 }

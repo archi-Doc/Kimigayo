@@ -215,6 +215,286 @@ public sealed partial class MirBorrowsTest
 
             """));
 
+    // SPEC 15.2.3, 15.6.4 (PLAN G4178): the implementation of a requirement and a specialization know what a projection is, `ref{i}/i32` here, so where a contract
+    // places one above an Origin, as `Cursor<L>{at}` does, a Loan that its subject holds may come there. Not where the contract places none above it, nor where a
+    // premise gives the projection a Type that names no Origin of its subject (`Plain`) or makes it Owned (`Kept`, `Whole`); one that is another projection of the
+    // subject says nothing less (`Twin`). Fail-before on dev bfb6af037: no row had a record.
+    [Theory]
+    [InlineData("Listing", "mark(t@ref, c@uniq)", "ComparisonLoanConflict_Kd y = 5")]
+    [InlineData("Listing", "both(t@ref, c@uniq)", "ComparisonLoanConflict_Kd y = 5")]
+    [InlineData("Listing", "d.mark(t@ref, c@uniq)", "ComparisonLoanConflict_Kd y = 5")]
+    [InlineData("Twin", "mark(t@ref, c@uniq)", "ComparisonLoanConflict_Kd y = 5")]
+    [InlineData("Twin", "both(t@ref, c@uniq)", "ComparisonLoanConflict_Kd y = 5")]
+    [InlineData("Listing", "c.label = near(t@ref, page@ref)", "")]
+    [InlineData("Plain", "mark(t@ref, c@uniq)", "")]
+    [InlineData("Plain", "d.mark(t@ref, c@uniq)", "")]
+    [InlineData("Kept", "mark(t@ref, c@uniq)", "")]
+    [InlineData("Whole", "mark(t@ref, c@uniq)", "")]
+    public void WhatAProjectionOutlivesTakesWhatItsSubjectHolds(string family, string call, string records)
+        => Assert.Equal(records, Records($$"""
+            contract Listing
+                associate Item
+            contract Plain: Listing
+                Self.Item is i32
+            contract Twin: Listing
+                associate Other
+                Self.Item is Self.Other
+            contract Kept: Listing
+                Self.Item is Owned
+            contract Whole: Listing
+                Self.Item is PrimitiveInteger
+            struct Names {origin b}
+                Self is Listing
+                associate Listing.Item is ref{b}/i32
+                public let first: ref{b}/i32
+            struct Cursor<L> {origin at}
+                L is Listing
+                public var label: ref{at}/i32
+                public var current: Option<ref{at}/L.(Listing).Item>
+                public init(label: ref{at}/i32)
+                    self.label = label
+                    self.current = .None
+            contract Maker
+                associate E{origin i} is {{family}}
+                func make(self: ref/Self, x: ref{origin i}/i32) -> Self.E{i}
+                func mark(self: ref/Self, list: ref/Self.E{origin i}, c: uniq/Cursor<Self.E{i}>{origin at}) -> ()
+            func mark<L>(list: ref/L, c: uniq/Cursor<L>) -> ()
+                L is Listing
+                ()
+            specialize func mark<Names>(list: ref/Names, c: uniq/Cursor<Names>) -> () => c.label = list.first
+            func both<L>(list: ref/L, c: uniq/Cursor<L>) -> ()
+                L is Listing
+                mark(list, c)
+            func near<L>(list: ref/L, page: ref{origin p}/i32) -> ref{p}/i32
+                L is Listing
+                return page
+            func job<D>(d: ref/D) -> i32
+                D is Maker
+                let page = 1
+                var y = 2
+                var h = page@ref
+                do
+                    let r = y@ref
+                    let t = d.make(r)
+                    var c = Cursor<D.E{r}>.init(page@ref)
+                    {{call}}
+                    h = c.label
+                y = 5
+                return h@follow
+            public func main() => ()
+
+            """));
+
+    // Who states what the item of a list is, and what (PLAN G4178): each cell of the table `artifacts/units/repairs/g4178/table`. `job` keeps the label of a cursor after what its list borrows at `w` has
+    // a new value. The Loan is in the label unless `job` proves the item Owned, by its own Constraint or a Contract's; whatever else is stated, a callee's own Constraint too, takes none away: `ref{v}/i32`
+    // may be `ref{w}/i32`, since `v` and `w` may be one. Two of these are harmless always, and refused: Copy, which a borrow is too, and `Fixed<T>`, which gives the lists at every Origin one item.
+    public static TheoryData<string, string, string, bool> ItemStatements
+    {
+        get
+        {
+            const string List = "D.(Maker<T>).E{w}", Item = $"{List}.(Listing).Item";
+            var (rows, doors) = (new TheoryData<string, string, string, bool>(), new[] { "d.mark(t@ref, c@uniq)", "mark(t@ref, c@uniq)", $"via(mark<{List}>, t@ref, c@uniq)", "helper<D, T>(d, t@ref, c@uniq)" });
+            (string What, bool Owned)[] stated = [("", false), ("i32", true), ("Owned", true), ("T; T is Owned", true), ("Copy", false), ("D.(Maker<T>).K{w}", false), ("T", false), ("ref{v}/i32", false)];
+            foreach (var (what, owned) in stated)
+            {
+                Array.ForEach(doors, door => rows.Add("Listing", what.Length == 0 ? "" : $"{Item} is {what}", door, !owned)); // The caller's statement alone.
+                rows.Add("Listing", what.Length == 0 ? "" : $"{Item} is {what}", what switch
+                {
+                    "" => $"both<{List}, {Item}>(t@ref, c@uniq)",
+                    "Owned" or "Copy" => $"both{what}(t@ref, c@uniq)",
+                    _ => $"both<{List}, {what.Split(';')[0]}>(t@ref, c@uniq)",
+                }, !owned); // The callee's own beside it, or alone.
+                if (what is not ("" or "Owned" or "Copy"))
+                {
+                    var one = what.Split(';')[0]; // The callee's Types name the item by what is one with it alone.
+                    rows.Add("Listing", $"{Item} is {what}", $"var s = Slot<{one}>.init(page); bothSlots<{List}, {one}>(t@ref, s@uniq); c.label = s.label", !owned);
+                }
+            }
+
+            foreach (var (family, more, owned) in new[] { ("Plain", "", true), ("Kept", "", true), ("Fixed<T>", "T is Owned", true), ("Copied", "", false), ("Twin", "", false), ("Fixed<T>", "", false) })
+            {
+                Array.ForEach(doors, door => rows.Add(family, more, door, !owned)); // The Contract's.
+            }
+
+            return rows;
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(ItemStatements))]
+    public void OnlyWhatACallerProvesOwnedTakesNothingOfItsSubject(string family, string stated, string call, bool keeps)
+    {
+        Assert.Equal(keeps ? "ComparisonLoanConflict_Kd y@follow = 5" : "", Records(Text("y@follow = 5", "use(h)")));
+        Assert.Equal("", Records(Text("use(h)", "y@follow = 5")));
+
+        string Text(string first, string second) => $$"""
+            contract Listing
+                associate Item
+            contract Plain: Listing
+                Self.Item is i32
+            contract Kept: Listing
+                Self.Item is Owned
+            contract Copied: Listing
+                Self.Item is Copy
+            contract Fixed<T>: Listing
+                Self.Item is T
+            contract Twin: Listing
+                associate Other
+                Self.Item is Self.Other
+            struct Names {origin b}
+                Self is Listing
+                associate Listing.Item is ref{b}/i32
+                public let first: ref{b}/i32
+            struct Cursor<L> {origin at}
+                L is Listing
+                public var label: ref{at}/i32
+                public var current: Option<ref{at}/L.(Listing).Item>
+                public init(label: ref{at}/i32)
+                    self.label = label
+                    self.current = .None
+            struct Slot<X> {origin at}
+                public var label: ref{at}/i32
+                public var current: Option<ref{at}/X>
+                public init(label: ref{at}/i32)
+                    self.label = label
+                    self.current = .None
+            contract Maker<T>
+                associate E{origin i} is {{family}}
+                associate K{origin i}
+                func make(self: ref/Self, x: ref{origin i}/i32) -> Self.E{i}
+                func mark(self: ref/Self, list: ref/Self.E{origin i}, c: uniq/Cursor<Self.E{i}>{origin at}) -> ()
+            func mark<L>(list: ref/L, c: uniq/Cursor<L>) -> ()
+                L is Listing
+                ()
+            specialize func mark<Names>(list: ref/Names, c: uniq/Cursor<Names>) -> () => c.label = list.first
+            func both<L, T>(list: ref/L, c: uniq/Cursor<L>) -> ()
+                L is Listing
+                L.(Listing).Item is T
+                mark(list, c)
+            func bothOwned<L>(list: ref/L, c: uniq/Cursor<L>) -> ()
+                L is Listing
+                L.(Listing).Item is Owned
+                mark(list, c)
+            func bothCopy<L>(list: ref/L, c: uniq/Cursor<L>) -> ()
+                L is Listing
+                L.(Listing).Item is Copy
+                mark(list, c)
+            func markSlot<L>(list: ref/L, s: uniq/Slot<L.(Listing).Item>) -> ()
+                L is Listing
+                var c = Cursor<L>.init(s.label)
+                mark(list, c@uniq)
+                s.label = c.label
+            func bothSlots<L, T>(list: ref/L, s: uniq/Slot<T>) -> ()
+                L is Listing
+                L.(Listing).Item is T
+                markSlot(list, s)
+            func via<F, L>(f: F, list: ref/L, c: uniq/Cursor<L>) -> ()
+                F is Callable<(ref/L, uniq/Cursor<L>) -> ()>
+                L is Listing
+                f(list, c)
+            func helper<D, T>(d: ref/D, list: ref/D.(Maker<T>).E{origin i}, c: uniq/Cursor<D.(Maker<T>).E{i}>) -> ()
+                D is Maker<T>
+                d.mark(list, c)
+            func use(h: ref/i32) -> () => ()
+            func job<D, T>(d: ref/D, page: ref/i32, z: ref{origin v}/i32, y: uniq{origin w}/i32) -> ()
+                D is Maker<T>
+                {{(stated.Length == 0 ? "D is Maker<T>" : stated.Replace("; ", "\n    "))}}
+                var h = page
+                do
+                    let t: D.(Maker<T>).E{w} = d.make(y@follow@ref)
+                    var c = Cursor<D.(Maker<T>).E{w}>.init(page)
+                    {{call.Replace("; ", "\n        ")}}
+                    h = c.label
+                {{first}}
+                {{second}}
+            public func main() => ()
+
+            """;
+    }
+
+    // SPEC 15.6.4 (PLAN G4259): a callee that states what the item of a list is may put one where that Type is, for it may call a function whose specialization knows the list. The caller is told of it as
+    // it is of a callee that writes the item itself, whatever stands for the Type in the signature; by one that states nothing of the item, none comes there. On dev fd02acf8b a function of the first two rows left no record.
+    [Theory]
+    [InlineData("ref{origin v}/i32", "ref{v}/i32", "L.(Listing).Item is ref{v}/i32", true)]
+    [InlineData("ref{origin v}/i32", "L.(Listing).Item", "L.(Listing).Item is ref{v}/i32", true)]
+    [InlineData("T", "T", "L.(Listing).Item is T", true)]
+    [InlineData("ref{origin v}/i32", "ref{v}/i32", "T is Copy", false)]
+    public void WhatACalleeStatesOfAnItemPlacesItThere(string page, string result, string stated, bool keeps)
+    {
+        foreach (var call in new[] { "given", "q.given" })
+        {
+            Assert.Equal(keeps ? "ComparisonLoanConflict_Kd y@follow = 5" : "", Records(Text(call, "y@follow = 5", "use(h)")));
+            Assert.Equal("", Records(Text(call, "use(h)", "y@follow = 5")));
+        }
+
+        string Text(string call, string first, string second) => $$"""
+            contract Listing
+                associate Item
+            contract Maker
+                associate E{origin i} is Listing
+                func make(self: ref/Self, x: ref{origin i}/i32) -> Self.E{i}
+            func given<L, T>(list: ref/L, page: {{page}}) -> {{result}}
+                L is Listing
+                T is Copy
+                {{stated}}
+                return page
+            contract Giver
+                func given<L, T>(self: ref/Self, list: ref/L, page: {{page}}) -> {{result}}
+                    L is Listing
+                    T is Copy
+                    {{stated}}
+            func use(h: ref/i32) -> () => ()
+            func job<D, Q>(d: ref/D, q: ref/Q, page: ref{w}/i32, y: uniq{origin w}/i32) -> ()
+                D is Maker
+                Q is Giver
+                D.(Maker).E{w}.(Listing).Item is ref{w}/i32
+                var h = page
+                do
+                    let t: D.(Maker).E{w} = d.make(y@follow@ref)
+                    h = {{call}}<D.(Maker).E{w}, ref{w}/i32>(t@ref, page)
+                {{first}}
+                {{second}}
+            public func main() => ()
+
+            """;
+    }
+
+    // A requirement is asked for a key of a bag that the caller knows: the item is no projection there, but the key's Type, so this rule tells nothing (PLAN G<n>: an implementation may give back one of the
+    // bag's all the same). With the result written as the item the caller is told.
+    [Theory]
+    [InlineData("Option<K>", "")]
+    [InlineData("Option<S.(Bag<K>).All.(Items<K>).Item>", "ComparisonLoanConflict_Kd m@follow = 5")]
+    public void AKeyThatAKnownBagGivesBackIsTheCallers(string result, string records)
+        => Assert.Equal(records, Records($$"""
+            contract Items<X>
+                associate Item
+                Self.Item is X
+            struct Run<W>
+                Self is Items<W>
+                associate Item is W
+            contract Bag<X>
+                associate All is Items<X>
+                func has(self: ref/Self, x: ref/Self.All.Item) -> bool
+            struct One<W>
+                W is Copy
+                Self is Bag<W>
+                associate All is Run<W>
+                public var v: W
+                public init(v: W) => self.v = v
+                public func has(self: ref/Self, x: ref/W) -> bool => true
+            contract Ask<K>
+                func count<S>(self: ref/Self, s: ref/S, key: K, old: Option<K>) -> {{result}}
+                    S is Bag<K>
+            func mid<Q>(q: Q, m: uniq{origin a}/i32, k: ref{a}/i32) -> ()
+                Q is Ask<ref{a}/i32>
+                let s = One<ref{a}/i32>.init(m@follow@ref)
+                let r = q.count<One<ref{a}/i32>>(s@ref, k, .None)
+                m@follow = 5
+                let n = r@move
+            public func main() => ()
+
+            """));
+
     // SPEC 15.2.3, 15.6.4: what comes to a projection by an Origin that its Type names goes on by that one alone, not by those of its root, which are fixed
     // in the body: so a guard that is gone leaves nothing in what it was made from.
     [Theory]
