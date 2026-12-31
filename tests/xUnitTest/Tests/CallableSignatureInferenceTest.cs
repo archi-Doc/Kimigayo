@@ -408,7 +408,7 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
         var identity = SourceIdentity.FromPath(path);
         foreach (var related in new[] { false, true })
         {
-            var sent = Assert.Single(WorkspaceCheck.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, related)[identity]);
+            var sent = Assert.Single(DiagnosticPlacement.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, related)[identity]);
             Assert.Equal(error.Display!.Range, sent.Range);
             Assert.Contains(error.Message, sent.Message, StringComparison.Ordinal);
             output.WriteLine(System.Text.Json.JsonSerializer.Serialize(sent));
@@ -718,9 +718,9 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
         Assert.Contains(" = argument: ", console.Text, StringComparison.Ordinal);
 
         var identity = SourceIdentity.FromPath(check.Sources[record.Source].Path);
-        var plain = Assert.Single(WorkspaceCheck.Place(check, [identity], identity, false)[identity]);
+        var plain = Assert.Single(DiagnosticPlacement.Place(check, [identity], identity, false)[identity]);
         Assert.Equal((record.Code, record.Display!.Range), (plain.Code, plain.Range));
-        var withRelated = Assert.Single(WorkspaceCheck.Place(check, [identity], identity, true)[identity]);
+        var withRelated = Assert.Single(DiagnosticPlacement.Place(check, [identity], identity, true)[identity]);
         Assert.Equal(record.Related![0].Range, Assert.Single(withRelated.RelatedInformation!).Location.Range);
 
         var json = System.Text.Json.JsonSerializer.Serialize(result, DiagnosticJsonContext.Default.DiagnosticResult);

@@ -4,7 +4,7 @@ using System.Buffers;
 using Kimi.Compiler;
 using Kimi.Diagnostics;
 
-namespace Kimi.Lsp;
+namespace Kimi.Csp;
 
 /// <summary>
 /// Holds the text of one open document in a pooled gap buffer (SPEC 23.4).

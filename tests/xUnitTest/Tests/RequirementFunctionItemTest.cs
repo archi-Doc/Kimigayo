@@ -165,7 +165,7 @@ public class RequirementFunctionItemTest
         var identity = SourceIdentity.FromPath(check.Sources[record.Source].Path);
         foreach (var related in new[] { false, true })
         {
-            var sent = Assert.Single(WorkspaceCheck.Place(check, [identity], identity, related)[identity]);
+            var sent = Assert.Single(DiagnosticPlacement.Place(check, [identity], identity, related)[identity]);
             Assert.Equal(record.Code, sent.Code);
             Assert.Contains("i32", sent.Message, StringComparison.Ordinal);
             Assert.Contains("i64", sent.Message, StringComparison.Ordinal);

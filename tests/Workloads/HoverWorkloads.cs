@@ -3,6 +3,7 @@
 using System.Text.Json;
 using Kimi.Checking;
 using Kimi.Compiler;
+using Kimi.Csp;
 using Kimi.Diagnostics;
 using Kimi.Lsp;
 
@@ -112,14 +113,14 @@ internal sealed class HoverSessionWorkload : IDisposable
         this.Session.Process(new CommitRequest([(file, new() { Content = SourceContent.FromText(source, false), Overlay = true })], new()), 0);
         var owner = participants[0].Key.Owner;
         var project = new LoadedProject { Path = owner, Members = [HoverWorkloads.Source], ProductMembers = [HoverWorkloads.Source] };
-        this.Session.Process(new DerivationDone { NewProjects = [project], Reached = [owner], Record = new(), Required = new(participants.Select(static p => p.Key)), KeepOwners = [], TestSourceOwners = [] }, 0);
+        this.Session.Process(new DerivationDone { NewProjects = [project], Reached = [owner], Record = new(), Required = new(participants.Select(static p => p.Key)), KeepOwners = [] }, 0);
         foreach (var participant in participants)
         {
             var result = new UnitResult
             {
                 Key = participant.Key,
                 Output = new(CheckOutcome.Completed, true, TestPresence.No, DiagnosticResult.Empty) { Hover = new([]) { Documents = new Dictionary<SourceIdentity, HoverDocument> { [HoverWorkloads.Source] = participant.Document } } },
-                Reports = [],
+                View = new PlacedResult([], []),
                 Inputs = [new(file, this.Session.Store.Find(file)!.Revision, null)],
             };
             this.Session.Process(new UnitDone(result), 0);

@@ -130,7 +130,7 @@ public sealed class StringDiagnosticTest(ITestOutputHelper output)
         var identity = SourceIdentity.FromPath(path);
         foreach (var capability in new[] { false, true })
         {
-            var sent = Assert.Single(WorkspaceCheck.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, capability)[identity]);
+            var sent = Assert.Single(DiagnosticPlacement.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, capability)[identity]);
             Assert.Equal(error.Display!.Range, sent.Range);
             Assert.Equal(error.Code, sent.Code);
             Assert.Contains(error.Message, sent.Message, StringComparison.Ordinal);
@@ -166,7 +166,7 @@ public sealed class StringDiagnosticTest(ITestOutputHelper output)
         var identity = SourceIdentity.FromPath(path);
         foreach (var capability in new[] { false, true })
         {
-            var sent = Assert.Single(WorkspaceCheck.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, capability)[identity]);
+            var sent = Assert.Single(DiagnosticPlacement.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, capability)[identity]);
             Assert.Equal(error.Display.Range, sent.Range);
         }
     }
@@ -280,7 +280,7 @@ public sealed class StringDiagnosticTest(ITestOutputHelper output)
         var identity = SourceIdentity.FromPath(path);
         foreach (var capability in new[] { false, true })
         {
-            var sent = WorkspaceCheck.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, capability)[identity];
+            var sent = DiagnosticPlacement.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, capability)[identity];
             Assert.Equal(result.Diagnostics.Select(static x => x.Display!.Range!.Value), sent.Select(static x => x.Range));
             Assert.Equal(result.Diagnostics.Select(static x => x.Message), sent.Select(static x => x.Message));
             output.WriteLine(System.Text.Json.JsonSerializer.Serialize(sent));

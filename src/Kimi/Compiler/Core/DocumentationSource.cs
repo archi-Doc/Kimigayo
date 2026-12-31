@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using Kimi.Checking;
 using Kimi.Compiler.Lexing;
 using Kimi.Compiler.Parsing;
 using Kimi.Diagnostics;
@@ -58,7 +59,7 @@ public sealed partial class DocumentationSource
 
             return result;
         }
-        catch (Exception ex) when (optionalOwner is not null && Compilation.OptionalHoverFailure(ex))
+        catch (Exception ex) when (optionalOwner is not null && HoverLimits.OptionalHoverFailure(ex))
         {
             optionalOwner.RecordDocumentationFailure(document, ex.Message);
             return null;
@@ -80,7 +81,7 @@ public sealed partial class DocumentationSource
 
             return result;
         }
-        catch (Exception ex) when (this.optionalOwner is not null && Compilation.OptionalHoverFailure(ex))
+        catch (Exception ex) when (this.optionalOwner is not null && HoverLimits.OptionalHoverFailure(ex))
         {
             this.Fail(ex);
             return [];
@@ -173,7 +174,7 @@ public sealed partial class DocumentationSource
         {
             this.AssociateCore(declaration, headerPosition, headerEnd, attributes, tokens);
         }
-        catch (Exception ex) when (this.optionalOwner is not null && Compilation.OptionalHoverFailure(ex))
+        catch (Exception ex) when (this.optionalOwner is not null && HoverLimits.OptionalHoverFailure(ex))
         {
             this.Fail(ex);
         }
@@ -190,7 +191,7 @@ public sealed partial class DocumentationSource
         {
             collect(this, value);
         }
-        catch (Exception ex) when (this.optionalOwner is not null && Compilation.OptionalHoverFailure(ex))
+        catch (Exception ex) when (this.optionalOwner is not null && HoverLimits.OptionalHoverFailure(ex))
         {
             this.Fail(ex);
         }

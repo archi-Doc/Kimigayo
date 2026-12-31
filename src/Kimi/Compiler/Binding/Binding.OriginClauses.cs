@@ -227,7 +227,7 @@ public sealed partial class Binding
     private bool DeclarationTypeRoot(Koto node)
         => FormedTypeRows.Frame(node) == FormationFrame.Declaration && (node.Parent is FunctionTypeKoto function ? ReferenceEquals(function.ReturnType, node) :
             node.Parent is not TypeKoto && (node.Parent is null || !FormedTypeRows.Contains(node.Parent) || HirTables.LookupOf(node.Parent) == PathEnd.Projection) && !HoldsSubject(node) &&
-            (this.TypeContext(node, this.ConstraintScope(node)).Position is not (TypePosition.Parameter or TypePosition.Result) ||
+            (this.TypeContext(node).Position is not (TypePosition.Parameter or TypePosition.Result) ||
                 ((QualifiesPath(node) || ProjectionPath(node) is not null) && (OutsideRoot(node) is null ||
                     ((FunctionSignatureOwner(node) ?? SpecializedBy(node)) is { InheritsContract: true } && this.AwaitingHeader(this.ConstraintScope(node)) is null)))));
 

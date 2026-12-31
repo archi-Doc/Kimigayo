@@ -876,8 +876,8 @@ public class ArchitectureRulesTest
     // record writer refuses, over the reading its own answer read, a judge in the proof channel, and a requirement's own judge outside a
     // proof (ContractAgreement's KeyRefused: no node, no frame open, so the refusal settles at once at the declaration as that requirement's
     // record); no reader or search step does. RefuseProof's
-    // callers are ReadIdentityLimit, ExpandScopeContractPremises (the list that is cut at PremiseLimit, one place for every reader), TypeHeightLimit and
-    // ContractTypeCore's closed read past PremiseClosureLimit alone. A further caller fails here until its row is reviewed.
+    // callers are ReadIdentityLimit, ExpandScopeContractPremises (the list that is cut at PremiseLimit, one place for every reader), TypeHeightLimit,
+    // ProveWays (a proof past ProofLimit) and ContractTypeCore's closed read past PremiseClosureLimit alone. A further caller fails here until its row is reviewed.
     // O-639 (e) A2 (the owner's O-652 (a)): ContractTypes 0 -> 1, ContractTypeCore's Member arm refuses through RefuseProof at the query's scope
     // where its closed table's own-selection read passed PremiseClosureLimit (no table to record the limit; ReadIdentityLimit's third exception).
     // O-639 (e) A1b (F's review, OE-193 item 4): ContractAgreement 1 -> 4 (VerifyCollisions, ValidateBoundConformanceAgreement's pair
@@ -891,7 +891,8 @@ public class ArchitectureRulesTest
     // PLAN G2646, Q-1666: ContractSolver.Rows' is PremiseRefinesDeclaration, the question by declaration; ContractSolver's are Supply, the one entrance, and
     // ExpandScopeContractPremises, the list's limit. Retention's walk reads its forms as they are and refuses nothing (1 -> 0).
     // Q-1612 (PLAN G3389): Structs 0 -> 1, FailConstructorAbsence: a Type parameter has no constructor only where its reading is whole.
-    [InlineData("Callers of the identity limit", "src/Kimi/Compiler/Binding", @"\bthis\.(?:ReadIdentityLimit|RefuseProof)\(", "Binding.AssociatedTypes.Specification.cs=1;Binding.AssociatedTypes.cs=3;Binding.CallableEffects.cs=1;Binding.CallableSelection.cs=1;Binding.Calls.cs=2;Binding.ConditionalConformances.cs=1;Binding.Constraints.cs=3;Binding.ContractAgreement.cs=5;Binding.ContractSolver.Rows.cs=1;Binding.ContractSolver.cs=2;Binding.ContractTypes.cs=1;Binding.Diagnostics.cs=1;Binding.EffectDeclarations.cs=1;Binding.InferenceBoundaries.cs=1;Binding.Problems.cs=1;Binding.Structs.cs=1;Binding.TypeHeight.cs=1;Binding.TypeIdentity.cs=1;Binding.Types.cs=1")]
+    // Q-1842 (PLAN G3461): ConditionalConformances 1 -> 2, ProveWays: the proof of one conformance has asked as many as it may.
+    [InlineData("Callers of the identity limit", "src/Kimi/Compiler/Binding", @"\bthis\.(?:ReadIdentityLimit|RefuseProof)\(", "Binding.AssociatedTypes.Specification.cs=1;Binding.AssociatedTypes.cs=3;Binding.CallableEffects.cs=1;Binding.CallableSelection.cs=1;Binding.Calls.cs=2;Binding.ConditionalConformances.cs=2;Binding.Constraints.cs=3;Binding.ContractAgreement.cs=5;Binding.ContractSolver.Rows.cs=1;Binding.ContractSolver.cs=2;Binding.ContractTypes.cs=1;Binding.Diagnostics.cs=1;Binding.EffectDeclarations.cs=1;Binding.InferenceBoundaries.cs=1;Binding.Problems.cs=1;Binding.Structs.cs=1;Binding.TypeHeight.cs=1;Binding.TypeIdentity.cs=1;Binding.Types.cs=1")]
     // IMPL A.4, 21.3.2 (Binding.TypeHeight): a Type past the height limit is refused at two calls: a substitution's, which names its binder for
     // the run's last owner, and a refused conformance's reader, which asks only where a site runs. So every refusal has an owner, and a new step
     // of a pass needs none of its own. The limit is read by the substitution, a node's Type (HeightChecked) and a written Type (BindType); a
@@ -986,12 +987,8 @@ public class ArchitectureRulesTest
     [InlineData("src/Kimi/Documentation", "Kimi.Documentation", DocumentationReaders)]
     public void ComponentIsReadOnlyByItsReaders(string folder, string name, string readers)
     {
-        var root = Path.Combine(Repository.Root, "src/Kimi");
-        var inside = Path.GetRelativePath(root, Path.Combine(Repository.Root, folder)).Replace(Path.DirectorySeparatorChar, '/') + "/";
-        var files = SourceFiles("src/Kimi", "*.cs")
-            .Select(x => (Name: Path.GetRelativePath(root, x).Replace(Path.DirectorySeparatorChar, '/'), Path: x))
-            .Where(static x => !x.Name.StartsWith("bin/", StringComparison.Ordinal) && !x.Name.StartsWith("obj/", StringComparison.Ordinal))
-            .ToArray();
+        var inside = Path.GetRelativePath(Path.Combine(Repository.Root, "src/Kimi"), Path.Combine(Repository.Root, folder)).Replace(Path.DirectorySeparatorChar, '/') + "/";
+        var files = KimiFiles();
         var types = files.Where(x => x.Name.StartsWith(inside, StringComparison.Ordinal))
             .SelectMany(static x => CSharpSyntaxTree.ParseText(File.ReadAllText(x.Path)).GetRoot().DescendantNodes().OfType<BaseTypeDeclarationSyntax>())
             .Where(static x => x.Parent is BaseNamespaceDeclarationSyntax or CompilationUnitSyntax)
@@ -1008,17 +1005,28 @@ public class ArchitectureRulesTest
             $"{folder}: {string.Join(";", actual)}; the readers are {readers}.");
 
         bool Reads(SyntaxNode unit)
-            => unit.DescendantTokens().Any(x => x.IsKind(SyntaxKind.IdentifierToken) && types.Contains(x.ValueText)) ||
-                unit.DescendantNodes().OfType<UsingDirectiveSyntax>().Any(x => Within(x.NamespaceOrType.ToString())) ||
-                unit.DescendantNodes().OfType<BaseNamespaceDeclarationSyntax>().Any(x => Within(string.Join(
-                    ".", x.AncestorsAndSelf().OfType<BaseNamespaceDeclarationSyntax>().Reverse().Select(static y => y.Name.ToString()))));
+            => unit.DescendantTokens().Any(x => x.IsKind(SyntaxKind.IdentifierToken) && types.Contains(x.ValueText)) || Opens(unit, name);
+    }
 
-        bool Within(string written)
-        {
-            written = written.Replace(" ", string.Empty, StringComparison.Ordinal);
-            written = written.StartsWith("global::", StringComparison.Ordinal) ? written["global::".Length..] : written;
-            return written == name || written.StartsWith(name + ".", StringComparison.Ordinal);
-        }
+    // Q-1839: a component whose type names other components use too is ruled by its namespace. The editors' window (Kimi.Lsp) is read by
+    // its command and that command's registration alone, so the core that it calls (Kimi.Csp) knows no type of it. A reader is a file of
+    // src/Kimi outside the namespace's folder that imports or declares the namespace (Opens) or writes a name qualified through it, in full
+    // or from Kimi on (Kimi.Lsp.X, Lsp.X). Roslyn reads the syntax, so comments and strings do not count.
+    [Theory]
+    [InlineData("Kimi.Lsp", "Unit/Command/LspCommand.cs;Unit/CommandUnit.cs")]
+    public void ANamespaceIsReadOnlyByItsReaders(string name, string readers)
+    {
+        var last = name["Kimi.".Length..];
+        var actual = KimiFiles().Where(x => !x.Name.StartsWith(last.Replace('.', '/') + "/", StringComparison.Ordinal))
+            .Where(x => File.ReadAllText(x.Path) is var text && text.Contains(last, StringComparison.Ordinal) && Reads(CSharpSyntaxTree.ParseText(text).GetRoot()))
+            .Select(static x => x.Name).Order(StringComparer.Ordinal).ToArray();
+        Assert.True(
+            readers.Split(';').Order(StringComparer.Ordinal).SequenceEqual(actual),
+            $"{name}: {string.Join(";", actual)}; the readers are {readers}.");
+
+        bool Reads(SyntaxNode unit)
+            => Opens(unit, name) || Opens(unit, last) ||
+                unit.DescendantNodes().Any(x => x is QualifiedNameSyntax or MemberAccessExpressionSyntax && x.ToString() is var written && (Within(written, name) || Within(written, last)));
     }
 
     // R7-N1e2-1R (the owner's O-111 (a)): a written Type name is evaluated only by name resolution's own file (ResolvePath) and named
@@ -1504,6 +1512,29 @@ public class ArchitectureRulesTest
                 };
             }
         }
+    }
+
+    // Whether a file imports a namespace, or a part of it, or declares it.
+    private static bool Opens(SyntaxNode unit, string name)
+        => unit.DescendantNodes().OfType<UsingDirectiveSyntax>().Any(x => Within(x.NamespaceOrType.ToString(), name)) ||
+            unit.DescendantNodes().OfType<BaseNamespaceDeclarationSyntax>().Any(x => Within(
+                string.Join(".", x.AncestorsAndSelf().OfType<BaseNamespaceDeclarationSyntax>().Reverse().Select(static y => y.Name.ToString())), name));
+
+    private static bool Within(string written, string name)
+    {
+        written = written.Replace(" ", string.Empty, StringComparison.Ordinal);
+        written = written.StartsWith("global::", StringComparison.Ordinal) ? written["global::".Length..] : written;
+        return written == name || written.StartsWith(name + ".", StringComparison.Ordinal);
+    }
+
+    // The files of src/Kimi, named from there; build output (bin, obj) is not source.
+    private static (string Name, string Path)[] KimiFiles()
+    {
+        var root = Path.Combine(Repository.Root, "src/Kimi");
+        return SourceFiles("src/Kimi", "*.cs")
+            .Select(x => (Name: Path.GetRelativePath(root, x).Replace(Path.DirectorySeparatorChar, '/'), Path: x))
+            .Where(static x => !x.Name.StartsWith("bin/", StringComparison.Ordinal) && !x.Name.StartsWith("obj/", StringComparison.Ordinal))
+            .ToArray();
     }
 
     // A directory that does not exist (deleted, or not yet created) has no files.

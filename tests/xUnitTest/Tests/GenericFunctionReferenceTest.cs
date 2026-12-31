@@ -226,7 +226,7 @@ public class GenericFunctionReferenceTest
         var identity = Kimi.Checking.SourceIdentity.FromPath(path);
         foreach (var capability in new[] { false, true })
         {
-            var sent = Assert.Single(Kimi.Lsp.WorkspaceCheck.Place(new(Kimi.Checking.CheckOutcome.Completed, false, Kimi.Checking.TestPresence.No, result), [identity], identity, capability)[identity]);
+            var sent = Assert.Single(Kimi.Lsp.DiagnosticPlacement.Place(new(Kimi.Checking.CheckOutcome.Completed, false, Kimi.Checking.TestPresence.No, result), [identity], identity, capability)[identity]);
             Assert.Equal(record.Code, sent.Code);
             Assert.Equal(record.Display!.Range, sent.Range);
         }
@@ -907,7 +907,7 @@ public class GenericFunctionReferenceTest
         var identity = Kimi.Checking.SourceIdentity.FromPath(path);
         foreach (var capability in new[] { false, true })
         {
-            var sent = Assert.Single(Kimi.Lsp.WorkspaceCheck.Place(new(Kimi.Checking.CheckOutcome.Completed, false, Kimi.Checking.TestPresence.No, result), [identity], identity, capability)[identity]);
+            var sent = Assert.Single(Kimi.Lsp.DiagnosticPlacement.Place(new(Kimi.Checking.CheckOutcome.Completed, false, Kimi.Checking.TestPresence.No, result), [identity], identity, capability)[identity]);
             Assert.Equal(record.Code, sent.Code);
             Assert.Equal(record.Display!.Range, sent.Range);
         }

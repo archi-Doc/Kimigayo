@@ -201,9 +201,9 @@ public class CallableConstraintRecordTest(ITestOutputHelper output)
         Assert.Contains("the closure's call receiver outlives static", console.Text, StringComparison.Ordinal);
 
         var identity = SourceIdentity.FromPath(check.Sources[record.Source].Path);
-        var plain = Assert.Single(WorkspaceCheck.Place(check, [identity], identity, false)[identity]);
+        var plain = Assert.Single(DiagnosticPlacement.Place(check, [identity], identity, false)[identity]);
         Assert.Equal((record.Code, record.Display!.Range), (plain.Code, plain.Range));
-        var withRelated = Assert.Single(WorkspaceCheck.Place(check, [identity], identity, true)[identity]);
+        var withRelated = Assert.Single(DiagnosticPlacement.Place(check, [identity], identity, true)[identity]);
         Assert.Equal(record.Related!.Length, withRelated.RelatedInformation!.Length);
 
         var json = System.Text.Json.JsonSerializer.Serialize(result, DiagnosticJsonContext.Default.DiagnosticResult);
