@@ -98,6 +98,7 @@ public class TypeArgumentRecognitionTest
     // One read judges the '<' after it only as far as it may: a list inside a comparison stays one.
     [Theory]
     [InlineData("let r = g(a<T<i32>.n, b>d)", 1, 1)]
+    [InlineData("let r = g(T<i32>.n<b, c>-1)", 1, 1)]
     [InlineData("let r = g(a<b, c<T<i32>.n, b>d)", 2, 1)]
     [InlineData("let r = g(a<b, f<i32>(1), a<b, c>d)", 2, 1)]
     [InlineData("let r = g(a<(f<i32>(1)), c<b)", 2, 1)]
@@ -147,17 +148,22 @@ public class TypeArgumentRecognitionTest
     [InlineData("struct S <T,\n    U>\n    public init() => ()")]
     [InlineData("let a: Dictionary <i32,\n    i32> = b")]
     [InlineData("let a: (i32, Array <\n        i32>) = b")]
+    [InlineData("func f() -> (i32, Dictionary <\n        i32,\n        i32>) => b")]
+    [InlineData("contract C\n    property p: ref{static}/Dictionary<\n        i32,\n        i32> has get")]
+    [InlineData("let a: ref{static}/Dictionary<\n    i32,\n    Array<i32>>= b")]
+    [InlineData("let a: V<Array<i32>>.W<\n    i32,\n    Array<i32>>= b")]
+    [InlineData("let a: S.(C).V{b}.W<\n    i32,\n    Array<i32>>= b")]
     public void AListOfADeclarationGoesOnOverLines(string source)
         => Assert.DoesNotContain(KotoTree.Walk(ParseSuccess(source).RootKoto), static x => x.Akind == KotoKind.LessThan);
 
-    // PLAN G1498: each text is read once, whatever its lists and comparisons nest or repeat; read again at each '<' it took minutes.
+    // PLAN G1498: nested lists and repeated comparisons are read once; read again at each '<' such a line took minutes.
     [Theory]
     [InlineData("let a: ", "Box<", "i32", ">", true)]
     [InlineData("let a = f(", "i<n, ", "true)", "", false)]
     [InlineData("let a = f(", "Box<", "i32)", "", false)]
     [InlineData("let a = f(", "i<n, c>d, ", "true)", "", false)]
     [InlineData("let a = f(", "i<n, ", "c>d)", "", false)]
-    public async Task EveryTextIsReadOnce(string start, string open, string middle, string close, bool lists)
+    public async Task NestedListsAndRepeatedComparisonsAreReadOnce(string start, string open, string middle, string close, bool lists)
     {
         const int Count = 300_000;
         var source = new SourceDocument("t.kimi", start + string.Concat(Enumerable.Repeat(open, Count)) + middle + string.Concat(Enumerable.Repeat(close, Count)));

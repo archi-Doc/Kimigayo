@@ -1064,7 +1064,8 @@ EndOfFile:
     /// <summary>
     /// Determines whether the '&lt;' at the current position opens Type arguments or parameters (SPEC F.9.3): it follows a Name, adjacent
     /// to it but in a Type or a declaration, and the text after it reads as a list (<see cref="ReadsAsTypeArguments"/>). Otherwise it is a comparison.
-    /// One read answers for every '&lt;' up to where it has judged the text, so none is read again.
+    /// One read answers for every '&lt;' up to where it has judged the text: nested lists and repeated comparisons are read once, but a
+    /// comparison before a list that closes is read again.
     /// </summary>
     private bool IsGenericOpen()
     {
@@ -1123,16 +1124,20 @@ EndOfFile:
                 case Constants.SlashChar when next == Constants.SlashChar:
                     // The content continues on the next effective line when it is indented deeper than the line of the '<', or when the
                     // closer stands at that line's indentation; any other line starts a new item, so no '>' there matches. A '<' with a
-                    // space before it that may still compare, as in `f(x: (a < b,`, continues only when its line ends after it.
+                    // space before it that may still compare, as in `f(x: (a < b,`, continues only when its own line ends after it.
                     if (openingIndent < 0)
                     {
+                        if (last != Constants.LessThanChar && this.tokens[this.tokenCount - 1].Span.End != this.position && !this.IsTypePosition())
+                        {
+                            return false;
+                        }
+
                         var lineStart = this.sourceText[..this.position].LastIndexOfAny(Constants.CrChar, Constants.LfChar) + 1;
                         _ = CountIndentation(this.sourceText[lineStart..], out openingIndent, out _);
                     }
 
                     var line = this.NextEffectiveLine(i, out var indent);
-                    if (line < 0 || !(indent > openingIndent || (indent == openingIndent && this.span[line] == Constants.GreaterThanChar)) ||
-                        (last != Constants.LessThanChar && this.tokens[this.tokenCount - 1].Span.End != this.position && !this.IsTypePosition()))
+                    if (line < 0 || !(indent > openingIndent || (indent == openingIndent && this.span[line] == Constants.GreaterThanChar)))
                     {
                         return false;
                     }
@@ -1235,7 +1240,7 @@ EndOfFile:
             case Constants.PlusChar or Constants.MinusChar or Constants.AsteriskChar or Constants.CaretChar when next is not (Constants.EqualsChar or Constants.GreaterThanChar):
             case Constants.DotChar when next == Constants.DotChar:
             case Constants.OpenBracketChar:
-                return this.KindBeforePath() is TokenKind.At or TokenKind.GreaterThan; // `x@V<..>.W<..>` too.
+                return this.KindBeforePath() == TokenKind.At;
 
             case Constants.ColonChar:
                 return next != Constants.ColonChar;
@@ -1269,12 +1274,26 @@ EndOfFile:
     }
 
     // The token before the path that ends at the current position and a `not` before that, as '@' in `x@ref/A.B`, or the word that declares it.
+    // A path may hold Origins, lists and groups, as `ref{a}/V<i32>.(C).W` does.
     private readonly TokenKind KindBeforePath()
     {
+        var depth = 0;
         for (var i = this.tokenCount - 1; i >= 0; i--)
         {
             var kind = this.tokens[i].Kind;
-            if (kind is TokenKind.Struct or TokenKind.Enum || !(IsTypeName(kind) || kind is TokenKind.Dot or TokenKind.ColonColon or TokenKind.Slash or TokenKind.Not))
+            var closes = kind switch
+            {
+                TokenKind.CloseBrace or TokenKind.CloseParenthesis or TokenKind.CloseBracket or TokenKind.GreaterThan => 1,
+                TokenKind.GreaterThanGreaterThan => 2,
+                TokenKind.OpenBrace or TokenKind.OpenParenthesis or TokenKind.OpenBracket => -1,
+                TokenKind.LessThan when this.tokens[i].OpensTypeArguments => -1,
+                _ => 0,
+            };
+            if (depth > 0 || (closes > 0 && this.tokens[i + 1].Kind is TokenKind.Dot or TokenKind.Slash or TokenKind.OpenBrace))
+            {
+                depth += closes;
+            }
+            else if (kind is TokenKind.Struct or TokenKind.Enum || !(IsTypeName(kind) || kind is TokenKind.Dot or TokenKind.ColonColon or TokenKind.Slash or TokenKind.Not))
             {
                 return kind;
             }
@@ -1284,7 +1303,8 @@ EndOfFile:
     }
 
     // Whether the path before the '<' is a whole annotation or result, the operand of `is` or a declared Name, where every '<' begins a list
-    // (SPEC F.9.3). An argument's label looks like an annotation, but `f(x: a<b,` with a positional `c>=d)` behind it is no valid call.
+    // (SPEC F.9.3). An argument's label looks like an annotation, but `f(x: a<b,` with a positional `c>=d)` behind it is no valid call; a
+    // Dictionary's key does too, and only a comparison as the next key would be read wrong.
     private readonly bool IsTypePosition()
         => this.KindBeforePath() is TokenKind.Colon or TokenKind.MinusGreaterThan or TokenKind.Is or TokenKind.Func or TokenKind.Struct or TokenKind.Enum;
 
