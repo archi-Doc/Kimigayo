@@ -1027,11 +1027,10 @@ public sealed partial class Binding
         if (this.EvidenceOf(origin) is { } found && ReferenceEquals(found.Occurrence, source))
         {
             var slot = found.Key;
-            // A required input's own per-call Origin is the outer Origin of a direct borrow that the signature's binder
-            // (BoundType.Binder) quantifies at that position (SPEC 8.10); any other Origin there is fixed.
+            // An Origin that the required signature quantifies, the input's own or one that a projection puts at its outer layer, is new for each call of the callback
+            // (SPEC 8.10, 15.3.4), so it is no solution of a slot (10.8); any other Origin there is fixed.
             var inputs = signature.Components[0];
-            return slot >= 0 && slot < inputs.Components.Count && inputs.Components[slot].Origin is { Open: false } perCall &&
-                !(fixedOnly && perCall is { Kind: OriginKind.Input, Occurrence: null } && ReferenceEquals(perCall.Binder, signature.Binder) && perCall.Slot == slot) ? perCall : origin;
+            return slot >= 0 && slot < inputs.Components.Count && inputs.Components[slot].Origin is { Open: false } outer && !(fixedOnly && outer.IsPerCall) ? outer : origin;
         }
 
         if (origin.Kind == OriginKind.Intersection && origin.Operands.Count != 0)

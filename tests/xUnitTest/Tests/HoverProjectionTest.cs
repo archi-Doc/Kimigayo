@@ -429,6 +429,68 @@ public sealed partial class HoverProjectionTest
         Assert.Equal(("Alias", "Data", "public alias Pair = (i32, i32)", "Two numbers."), (type.Kind, type.Owner, type.Header, Extract(Assert.Single(type.Documentation))));
     }
 
+    // SPEC 18.2.1 (the plan Named Alias, 4.4): below its header an alias of a Type shows that Type as every Type's Hover does, completed: at the declaration as its target stands there, at a use
+    // with the bindings of the use's path. A group or a Kotonoha is no Type, and its alias shows its header alone.
+    [Fact]
+    public void AnAliasOfATypeShowsTheTypeThatItsTargetCompletesTo()
+    {
+        const string text = "contract Source\n    associate Item\nstruct Numbers\n    Self is Source\n    associate Item is i32\nstruct Reader<S>\n    S is Source\n    public alias Items = Array<S.Item>\n" +
+            "struct Outer<T> {origin a}\n    public alias Id = ref{a}/T\nstruct Cell<s/T>\n    public alias Held = s/T\nalias Number = i32\nalias Size = Number\nalias Fixed = ref{static}/Size\nalias Ask = (Size) -> bool\n" +
+            "alias Output = Kimi.Console\nalias K = Kimi\nfunc f(a: Size, b: ref/Reader<Numbers>.Items, c: Fixed) -> Number => a\nfunc g(x: ref/i32) -> Outer<i32>{x}.Id => x\nfunc h() -> () => K.Console.writeLine(\"a\")\n" +
+            "func i() -> () => Output.writeLine(\"b\")\ncontract Reads\n    associate Part\n    func get(self: ref/Self) -> Self.Part\nstruct Book\n    Self is Reads\n    public func get(self: ref/Self) -> i32 => 1\n" +
+            "alias Read = Book.Part\nfunc j(x: Read) -> () => ()\n";
+        const string owner = "Semantics: owner — Direct ownership of a value.";
+        const string shared = "Semantics: ref — Shared, non-owning access to a value.";
+        var snapshot = Project(text);
+        foreach (var (at, header, type, semantics, copy) in new (string, string, string?, string?, ConstraintProof?)[]
+        {
+            ("Number = ", "alias Number = i32", "i32", owner, ConstraintProof.Proven),
+            ("Number\nalias Fixed", "alias Number = i32", "i32", owner, ConstraintProof.Proven),
+            ("Size = ", "alias Size = Number", "i32", owner, ConstraintProof.Proven),
+            ("Size, b", "alias Size = Number", "i32", owner, ConstraintProof.Proven),
+            ("Number => a", "alias Number = i32", "i32", owner, ConstraintProof.Proven),
+            ("Items = ", "public alias Items = Array<S.Item>", "Kimi.Array<S.Item>", owner, ConstraintProof.Refuted),
+            ("Items, c", "public alias Items = Array<S.Item>", "Kimi.Array<i32>", owner, ConstraintProof.Refuted),
+            ("Fixed = ", "alias Fixed = ref{static}/Size", "ref{static}/i32", shared, ConstraintProof.Proven),
+            ("Fixed) ->", "alias Fixed = ref{static}/Size", "ref{static}/i32", shared, ConstraintProof.Proven),
+            ("Id = ", "public alias Id = ref{a}/T", "ref{a}/T", shared, ConstraintProof.Proven),
+            ("Id => x", "public alias Id = ref{a}/T", "ref{x}/i32", shared, ConstraintProof.Proven),
+            ("Ask = ", "alias Ask = (Size) -> bool", "(i32,) -> bool", owner, ConstraintProof.Refuted),
+            ("Read = ", "alias Read = Book.Part", "i32", owner, ConstraintProof.Proven),
+            ("Read) ->", "alias Read = Book.Part", "i32", owner, ConstraintProof.Proven),
+            ("Held = ", "public alias Held = s/T", "s/T", "Semantics: s — Semantics parameter.", ConstraintProof.Unknown),
+            ("Output = ", "alias Output = Kimi.Console", null, null, null),
+            ("Output.w", "alias Output = Kimi.Console", null, null, null),
+            ("K = ", "alias K = Kimi", null, null, null),
+            ("K.C", "alias K = Kimi", null, null, null),
+        })
+        {
+            var info = At(snapshot, text.IndexOf(at, StringComparison.Ordinal));
+            Assert.Equal(("Alias", header), (Assert.Single(info.Declarations).Kind, info.Declarations[0].Header));
+            Assert.Equal((type is null ? null : $"Type: {type}\n{semantics}", type, copy), (info.Use, info.CopyType, info.Copy));
+        }
+    }
+
+    // A target that failed (a missing Name, a circle, a generic declaration without its arguments, a refused argument), an alias that is a second declaration of its Name, and a target whose associated
+    // Type nothing determines have no Type to show: the header stands alone.
+    [Theory]
+    [InlineData("alias Bad = Missing\n")]
+    [InlineData("alias Bad = Bad\n")]
+    [InlineData("alias Bad = Array\n")]
+    [InlineData("alias Bad = Array<Missing>\n")]
+    [InlineData("struct Bad\nalias Bad = i32\n")]
+    [InlineData("struct Only<T>\n    T is Copy\nalias Bad = (Only<Array<i32>>, i32)\n")]
+    [InlineData("contract Source\n    associate Item\nstruct Numbers\n    Self is Source\n    associate Item is Bad\nalias Bad = Numbers.Item\n")]
+    [InlineData("contract Source\n    associate Item\n    func get(self: ref/Self) -> Self.Item\nstruct Numbers\n    Self is Source\nalias Bad = Numbers.Item\n")]
+    public void AnAliasWithoutACompletedTargetShowsItsHeaderAlone(string text)
+    {
+        var compilation = Create(text);
+        Assert.False(compilation.Bind().IsComplete);
+        var info = At(HoverBuilder.Create(compilation), text.IndexOf("Bad =", StringComparison.Ordinal));
+        Assert.Equal(("Alias", text[text.IndexOf("alias", StringComparison.Ordinal)..].TrimEnd()), (Assert.Single(info.Declarations).Kind, info.Declarations[0].Header));
+        Assert.Equal((null, null, null), (info.Use, info.CopyType, info.Copy));
+    }
+
     private static string Extract(HoverDocumentation documentation)
         => documentation.Text();
 
