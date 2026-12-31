@@ -747,17 +747,14 @@ public sealed partial class Binding
 
             // The implementation under the comparison's solution (RR-1 c2 design 2.2 step 2): with a Binding, wherever the walk compares
             // Origins, its solve (ContractRelations.Solved), at every depth as at a root; else the positional proposals, P := R (Image).
-            var unsolved = default(ComparisonFailure);
-            var actual = this.part == OriginPart.Everywhere ? this.Image(implementation, expected, out _)
-                : this.binding is { } judge ? judge.Solved(implementation, instance, this.use!, this.Site, out unsolved)
-                : this.Image(implementation, expected, out var one) is { } image && one ? image : null;
-            if (actual is null)
+            var (outer, outerLimit) = (this.part, this.limit);
+            var (everywhere, one, unsolved) = (outer == OriginPart.Everywhere, true, default(ComparisonFailure));
+            var actual = !everywhere && this.binding is { } judge ? judge.Solved(implementation, instance, this.use!, this.Site, out unsolved) : this.Image(implementation, expected, out one);
+            if (actual is null || !(one || everywhere))
             {
-                return this.Fail(this.binding is null ? ComparisonFailure.Shape with { Actual = this.Image(implementation, expected, out _), Expected = expected } : unsolved);
+                return this.Fail(actual is null ? unsolved : ComparisonFailure.Shape with { Actual = actual, Expected = expected });
             }
 
-            var (outer, outerLimit) = (this.part, this.limit);
-            var everywhere = outer == OriginPart.Everywhere;
             this.part = outer is OriginPart.Everywhere or OriginPart.Contract ? outer : OriginPart.Judged;
             this.limit = default;
             var fits = this.MembersFit(invariant, actual, instance);

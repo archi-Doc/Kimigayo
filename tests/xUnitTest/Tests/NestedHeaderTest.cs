@@ -125,5 +125,50 @@ public class NestedHeaderTest
         Assert.Equal(shown, c.Binding.HoverTypeName(function.Parameters[0].Type.TypeOf()!));
     }
 
+    // SPEC 7.7.1, 10.7: a literal under its own header has the expected result as its inputs read it, and is compared then, wherever an expected signature (%S) meets it (%F).
+    [Theory]
+    [InlineData("func f()\n    let g: %S = %F")]
+    [InlineData("func run(g: %S) => ()\nfunc f() => run(%F)")]
+    [InlineData("func run(g: %S) => ()\nfunc run(g: (i32) -> i32) => ()\nfunc f() => run(%F)")]
+    [InlineData("func run<F>(g: F)\n    F is Callable<%S>\n    let h = g@move\nfunc f() => run(%F)")]
+    [InlineData("func run(g: %S = %F) => ()")]
+    [InlineData("func run(g: (i32) -> (%S)) => ()\nfunc f() => run(func [] (i: i32) => %F)")]
+    [InlineData("func f() -> (%S) => %F")]
+    [InlineData("struct S\n    public let g: %S\n    public init(g: %S) => self.g = g@move\nfunc f() -> S => S.init(%F)")]
+    [InlineData("func f()\n    let g: Array<%S> = [%F]")]
+    [InlineData("func f(c: bool)\n    let g: %S = if c => %F else => func [] (x, y) => x")]
+    public void AnExpectedResultIsReadUnderTheLiteralsHeader(string source)
+    {
+        Assert.Equal(string.Empty, At("{origin a} (ref{a}/i32, ref{a}/i32) -> ref{a}/i32"));
+        Assert.Matches(@"^UnprovenOriginRelation_Kd \d+:\d+ y$", At("(x: ref/i32, y: ref/i32) -> ref{x}/i32"));
+
+        string At(string signature) => Records(source.Replace("%S", signature, StringComparison.Ordinal).Replace("%F", "func [] {origin e} (x: ref{e}/i32, y: ref{e}/i32) => y", StringComparison.Ordinal));
+    }
+
+    // What an Origin of the header is given at all its places decides: one tied beyond the expected inputs gives no result there, a fixed one stands beside it.
+    [Theory]
+    [InlineData("let g: (ref/i32, ref/i32) -> ref/i32 = func [] {origin e} (x: ref{e}/i32, y: ref{e}/i32) => y", "")]
+    [InlineData("let g: (ref/i32, ref/i32) -> ref/i32 = func [] (x: ref{y}/i32, y: ref/i32) => x", "")]
+    [InlineData("let g: (ref{p}/i32, ref{p}/i32) -> ref{p}/i32 = func [] {origin e} (x: ref{e}/i32, y: ref{e}/i32) => y", "")]
+    [InlineData("let g: (ref{p}/i32, ref{q}/i32) -> ref{p}/i32 = func [] {origin e} (x: ref{e}/i32, y: ref{e}/i32) => y", "UnprovenOriginRelation_Kd 2:106 y")]
+    [InlineData("let g: {origin a} (ref{a}/i32, ref{a}/i32) -> Option<ref{a}/i32> = func [] {origin e} (x: ref{e}/i32, y: ref{e}/i32) => .None", "")]
+    [InlineData("let g: {origin a} (Array<ref{a}/i32>, ref{a}/i32) -> Array<ref{a}/i32> = func [] {origin e} (x: Array<ref{e}/i32>, y: ref{e}/i32) => x@move", "")]
+    [InlineData("let g: {origin a} (ref{a}/i32, ref{a}/i32, ref{a}/i32) -> ref{a}/i32 = func [] {origin e} (x: ref{e}/i32, y: ref{e}/i32, z) => if x@follow > 0 => y else => z", "")]
+    [InlineData("let g: {origin a} (x: ref/i32, ref{a}/i32, ref{a}/i32) -> ref{a}/i32 = func [] {origin e} (x: ref{e}/i32, y: ref{e}/i32, z: ref/i32) => z", "")]
+    [InlineData("let g: {origin a} (x: ref/i32, ref{a}/i32, ref{a}/i32) -> ref{a}/i32 = func [] {origin e} (x: ref{e}/i32, y: ref{e}/i32, z: ref/i32) => y", "UnprovenOriginRelation_Kd 2:141 y")]
+    public void AnOriginOfTheHeaderHasWhatItsPlacesHave(string body, string records) => Assert.Equal(records, Records("func f(p: ref/i32, q: ref/i32)\n    " + body));
+
+    // SPEC 10.5.1, 15.3.6: an argument without a Type of its own bounds the Origin that it shares with another input, as at a named function.
+    [Theory]
+    [InlineData("g: {origin a} (ref/Array<ref{a}/i32>, ref{a}/i32) -> ref{a}/i32", "g([p], q)")]
+    [InlineData("g: {origin a} (ref{a}/i32, ref/Array<ref{a}/i32>) -> ref{a}/i32", "g(q, [p])")]
+    [InlineData("g: (x: ref/i32, xs: ref/Array<ref{x}/i32>) -> ref{x}/i32", "g(q, [p, q])")]
+    [InlineData("g: {origin a} (ref/Array<ref{a}/i32>, ref/Array<ref{a}/i32>) -> ref{a}/i32", "g([p], [q])")]
+    public void AnArgumentThatWaitsBoundsTheSharedOrigin(string input, string call)
+    {
+        Assert.Equal(string.Empty, Records($"func f({input}, p: ref/i32, q: ref/i32) -> ref{{p and q}}/i32 => {call}"));
+        Assert.NotEqual(string.Empty, Records($"func f({input}, p: ref/i32, q: ref/i32) -> ref{{q}}/i32 => {call}"));
+    }
+
     private static string Records(string source) => string.Join(" | ", DiagnosticCorpus.LocatedRecords(source + Main));
 }

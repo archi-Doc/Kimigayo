@@ -92,7 +92,8 @@ public sealed partial class Binding
     // The input of a signature that has the Name `name`, the first of two; -1 where none has it.
     private static int InputNamed(Koto owner, string name)
     {
-        for (var i = 0; i < InputCount(owner); i++)
+        var count = owner is FunctionTypeKoto { InputNames: null } ? 0 : InputCount(owner);
+        for (var i = 0; i < count; i++)
         {
             if (InputName(owner, i) == name)
             {
