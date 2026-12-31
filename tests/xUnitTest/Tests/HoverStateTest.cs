@@ -3,6 +3,7 @@
 using System.Runtime.CompilerServices;
 using Kimi.Checking;
 using Kimi.Compiler;
+using Kimi.Csp;
 using Kimi.Diagnostics;
 using Kimi.Documentation;
 using Kimi.Lsp;

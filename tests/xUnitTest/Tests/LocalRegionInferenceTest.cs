@@ -185,7 +185,7 @@ public partial class LocalRegionInferenceTest(ITestOutputHelper output)
         var identity = SourceIdentity.FromPath(check.Sources[record.Source].Path);
         foreach (var related in new[] { false, true })
         {
-            var sent = Assert.Single(WorkspaceCheck.Place(check, [identity], identity, related)[identity]);
+            var sent = Assert.Single(DiagnosticPlacement.Place(check, [identity], identity, related)[identity]);
             Assert.Equal((record.Code, record.Display!.Range), (sent.Code, sent.Range));
         }
 

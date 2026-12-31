@@ -21,7 +21,7 @@ internal static class DiagnosticOutputTestHelper
         Assert.Contains(text, console.Text, StringComparison.Ordinal);
         foreach (var related in new[] { false, true })
         {
-            var sent = Assert.Single(WorkspaceCheck.Place(check, [identity], identity, related)[identity]);
+            var sent = Assert.Single(DiagnosticPlacement.Place(check, [identity], identity, related)[identity]);
             Assert.Equal(record.Display!.Range, sent.Range);
             Assert.Equal(record.Code, sent.Code);
             Assert.Contains(text, sent.Message, StringComparison.Ordinal);

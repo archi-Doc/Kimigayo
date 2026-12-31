@@ -977,7 +977,7 @@ public partial class ApplicabilityChainRegressionTest
         var identity = SourceIdentity.FromPath(check.Sources[declaration.Source].Path);
         foreach (var related in new[] { false, true })
         {
-            var sent = WorkspaceCheck.Place(check, [identity], identity, related)[identity];
+            var sent = DiagnosticPlacement.Place(check, [identity], identity, related)[identity];
             Assert.Equal(check.Diagnostics.Select(x => (x.Code, x.Display!.Range!.Value)), sent.Select(x => (x.Code, x.Range)));
         }
 
