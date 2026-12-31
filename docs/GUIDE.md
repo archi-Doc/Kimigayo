@@ -228,7 +228,7 @@ func tail<T>(values: Slice<T>) -> Slice<T>{values.source} => values[1..]
 func either<T>(useLeft: bool, left: ref/T, right: ref/T) -> ref{left and right}/T
     return if useLeft => left else => right
 
-func addFirst<T>(target: uniq/Array<ref{origin item}/T>, source: ref/Array<ref{item}/T>)
+func addFirst<T> {origin item} (target: uniq/Array<ref{item}/T>, source: ref/Array<ref{item}/T>)
     target.append(source[0])
 
 struct View<T> {origin source}
@@ -243,7 +243,8 @@ struct View<T> {origin source}
   `Slice<T>{a}`, or `Join{left: a, right: b}` for several slots. A borrowed parameter or `self` names the Origin
   of its borrow; `x.source` is the slot `source` of `x`'s Type; `{a and b}` is valid only where both are.
 - `{origin a}` declares an Origin. A struct or enum declares its slots in its header; every stored borrow names a
-  slot or `static`, and initializers infer none. A function declares one only where no value supplies it, as `item`.
+  slot or `static`, and initializers infer none. A function declares one in its header, before its inputs, and only
+  where no input's Name says it, as `item`.
 - A relation is a line at the start of the body: `a outlives b` (a lasts at least as long as b). The body relies on
   it and each call proves it; both directions together make the two equal.
 - An omitted input Origin is independent of all others (inside another Type, as in `Option<ref/T>`, see STATUS).

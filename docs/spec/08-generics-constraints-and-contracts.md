@@ -185,10 +185,10 @@ contract Together: Picker
     associate Both{origin k}
     associate Picker.Out{origin o, origin p} is Self.(Together).Both{o and p}   // Valid: Out{a, b} and Out{b, a} have one equivalent.
 
-func walk<C, J>(x: ref{origin a}/C, y: ref{origin b}/C) -> (J, J)
+func walk<C, J>(x: ref/C, y: ref/C) -> (J, J)
     C is Iterable
-    C.(Iterable).IteratorType{a} is J
-    C.(Iterable).IteratorType{b} is J       // Valid: a and b are two given Origins.
+    C.(Iterable).IteratorType{x} is J
+    C.(Iterable).IteratorType{y} is J       // Valid: x's and y's are two given Origins.
     return (x.iterate(), y.iterate())
 ```
 
@@ -203,9 +203,9 @@ func conflict<T, U>(value: T) -> i32
     T is Array<U>                   // Error: two different nominal Types are identified.
     return 0
 
-func otherView<T, U>(first: ref{origin a}/U, second: ref{origin b}/i32, value: T) -> i32
-    T is ref{a}/U
-    T is ref{b}/i32                 // Error: a and b are not proven equal; a repair adds a outlives b and b outlives a.
+func otherView<T, U>(first: ref/U, second: ref/i32, value: T) -> i32
+    T is ref{first}/U
+    T is ref{second}/i32            // Error: first's and second's Origins are not proven equal; a repair adds first outlives second and second outlives first.
     return 0
 
 func independent<T, U>(left: T, right: U) -> i32
@@ -366,10 +366,10 @@ func only<K>(k: Option<K>)
     _ = k@move
 func good(late: Option<Late{static}>)
     only(late@move)               // Valid
-func bad(late: Option<Late{origin q}>)
-    only(late@move)               // Error: q outlives static is not proven.
-func bound(chapter: Option<Chapter{origin q}>)
-    only(chapter@move)            // Error: q outlives static is not proven.
+func bad(late: Option<Late>)
+    only(late@move)               // Error: the omitted Origin of Late is not proven to outlive static.
+func bound(chapter: Option<Chapter>)
+    only(chapter@move)            // Error: that of Chapter is not proven to outlive static.
 ```
 
 ```kimi
@@ -761,9 +761,9 @@ Bounds are checked against each implementation's effect summary ([§15.6.4](15-o
 ```kimi
 contract Desk
     associate Finder{origin o}
-    func show(self: ref/Self, find: ref/Self.Finder{origin u}) -> ref{u}/string
-    // With `associate Finder{origin o} for ref{o}/Self` and `func show(self: ref{origin u}/Self, find: ref/Self.Finder{u}) -> ref{u}/string` Names is valid:
-    // then the requirement states that the Origins of Self outlive u, and each caller counts it.
+    func show {origin u} (self: ref/Self, find: ref/Self.Finder{u}) -> ref{u}/string
+    // With `associate Finder{origin o} for ref{o}/Self` and `func show(self: ref/Self, find: ref/Self.Finder{self}) -> ref{self}/string` Names is valid:
+    // then the requirement states that the Origins of Self outlive that of self, and each caller counts it.
 
 struct Find {origin x, origin o}
     public let first: (ref{x}/Array<string>) -> ref{o}/string
@@ -772,7 +772,7 @@ struct Names {origin x}
     Self is Desk                                       // Error: `first` passes Loans from x to u, and a caller of show is told of none: show does not state that x outlives u.
     associate Finder{origin o} is Find{x: x, o: o}     // Valid: the specification owes nothing for the function.
     let all: ref{x}/Array<string>
-    public func show(self: ref/Self, find: ref/Find{x: x, o: origin u}) -> ref{u}/string => find.first(self.all)
+    public func show(self: ref/Self, find: ref/Find{x: x}) -> ref{find.o}/string => find.first(self.all)
 ```
 
 ```kimi
@@ -1424,11 +1424,11 @@ struct Free {origin a, origin b}
     Self is Kept
     associate Item is View{a}                 // Shows no b.
 
-func keep<T>(x: T, v: View{origin a}) -> View{a} => v@move
-specialize func keep<i8>(x: i8, v: View) -> View => v@move      // Valid: keep has a there.
-// specialize func keep<i32>(x: i32, v: Free{a: a}.(Kept).Item) -> View => v@move
+func keep<T> {origin a} (x: T, v: View{a}, w: View{a}) -> View{a} => v@move
+specialize func keep<i8>(x: i8, v: View, w: View) -> View => v@move      // Valid: keep has a there.
+// specialize func keep<i32>(x: i32, v: Free{a: a}.(Kept).Item, w: View) -> View => v@move
                                               // Error: keep has no position for b; write it, or View as keep does.
-specialize func keep<i32>(x: i32, v: Free{a: a, b: static}.(Kept).Item) -> View => v@move
+specialize func keep<i32>(x: i32, v: Free{a: a, b: static}.(Kept).Item, w: View) -> View => v@move
 ```
 
 ### 8.13.3. Selection
@@ -1468,8 +1468,8 @@ func invalid<T>(value: T)
 
 ```text
 Conceptual cases of inspectLocal:
-  s = owner: func inspectOwner<T>(value: T)                // local is a Copy of T.
-  s = uniq:  func inspectUniq<T>(value: uniq{origin o}/T)  // local is a Reborrow within o.
+  s = owner: func inspectOwner<T>(value: T)     // local is a Copy of T.
+  s = uniq:  func inspectUniq<T>(value: uniq/T) // local is a Reborrow within value's Origin.
 ```
 
 ## 8.15. Generic body checking

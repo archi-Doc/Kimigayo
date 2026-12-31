@@ -54,7 +54,7 @@ let e = a + c        // Error: i64 and i32 do not mix.
 ```
 
 ```kimi
-// identity<T>(value: T) -> T; takeEntry(entry: (i64, ref{origin a}/Dictionary<string, i64>)).
+// identity<T>(value: T) -> T; takeEntry(entry: (i64, ref/Dictionary<string, i64>)).
 let wide: ref/[2 of i64] = [2 of identity(1)] // The fill is checked against [2 of i64]: identity<i64>.
 takeEntry((1, ["a": identity(1)]))            // The Dictionary at the ref element is checked against Dictionary<string, i64>.
 ```
