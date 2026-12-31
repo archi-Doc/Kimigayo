@@ -165,7 +165,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            this.TakeInitializerRegion(failed ??= this.PlaceInitializerOrigins(type, local, scope), declaration, local, pending, slot--);
+            this.TakeInitializerRegion(failed ??= this.PlaceInitializerOrigins(type, local), declaration, local, pending, slot--);
             Debug.Assert(ReferenceEquals(this.originRowsType, type), "The local's rows are read before the next RowsOf, a call's included (InternalInvariant).");
             this.obligationSet.Remove(new(inference));
             this.obligations.RemoveAt(i);
@@ -247,14 +247,14 @@ public sealed partial class Binding
     // written in its initializer that the position rule binds at the local (DeclarationContext: a construction's or a Case's qualifier, a
     // literal's written Type, a call's Type argument; none of a nested signature), each position in the cases that have it, each Type walked
     // once. Returns the written ones with no bound Type, which place nothing, in one reused list.
-    private List<Koto> PlaceInitializerOrigins(BoundType type, VariableKoto local, BindingScope scope)
+    private List<Koto> PlaceInitializerOrigins(BoundType type, VariableKoto local)
     {
         _ = this.RowsOf(type, SlotScope.In(this.formingBody));
         var walk = this.writtenTypeWalk ??= new(this);
         walk.Failed.Clear();
-        (walk.Local, walk.Scope) = (local, scope);
+        walk.Local = local;
         walk.Visit(local.InitializerKoto!);
-        (walk.Local, walk.Scope) = (null, null);
+        walk.Local = null;
         return walk.Failed;
     }
 
@@ -544,15 +544,13 @@ public sealed partial class Binding
 
         internal VariableKoto? Local { get; set; }
 
-        internal BindingScope? Scope { get; set; }
-
         public override void Visit(Koto node)
         {
             if (!IsWrittenType(node))
             {
                 node.VisitChildren(this);
             }
-            else if (binding.DeclarationContext(node, this.Scope!) is not { Position: TypePosition.Local } context || !ReferenceEquals(context.Owner, this.Local))
+            else if (binding.DeclarationContext(node) is not { Position: TypePosition.Local } context || !ReferenceEquals(context.Owner, this.Local))
             {
                 return;
             }

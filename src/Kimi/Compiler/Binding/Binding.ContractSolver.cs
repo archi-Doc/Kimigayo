@@ -485,7 +485,7 @@ public sealed partial class Binding
             return false;
         }
 
-        var saved = this.EnterBody(this.JudgedBody(scope));
+        var saved = this.EnterBody(scope.Body);
         try
         {
             return this.CallableSignatureFits(signature, required, JudgedAt(scope), out _);

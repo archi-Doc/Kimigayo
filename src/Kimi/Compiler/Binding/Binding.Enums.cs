@@ -166,14 +166,14 @@ public sealed partial class Binding
         BoundType? type;
         if (qualifier is TypeSemanticsKoto { Type: not null } || this.NamedAliasOf(qualifier) is not null || (symbol.SelfOf is not null && BracedName(qualifier) is not null))
         {
-            type = this.BindType(qualifier, scope, this.TypeContext(qualifier, scope) with { SuppressOuter = true });
+            type = this.BindType(qualifier, scope, this.TypeContext(qualifier) with { SuppressOuter = true });
         }
         else if (WritesOwnList(qualifier))
         {
             // Only nested complete Type arguments carry annotations here. Enum Origin slots
             // are determined by the construction's expected Type and payloads. The written list forms the qualifier's Type (FormedTypeRows).
             FormedTypeRows.Add(qualifier, this.formingBody);
-            type = this.BindTypeStructure(qualifier, scope, this.TypeContext(qualifier, scope));
+            type = this.BindTypeStructure(qualifier, scope, this.TypeContext(qualifier));
         }
         else if (symbol.SelfOf is not null)
         {

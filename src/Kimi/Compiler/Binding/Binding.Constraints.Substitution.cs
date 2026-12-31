@@ -84,7 +84,7 @@ public sealed partial class Binding
     private ConstraintProof CheckConstraints(IReadOnlyList<Koto> clauses, in CallSubstitution substitution, BindingScope scope, QuerySite site, bool incomplete = false, bool skipUnresolved = false, int? only = null, ExecutableBody? body = null)
     {
         var binder = substitution.Binder;
-        body ??= this.owedRows.Count == 0 ? default(ExecutableBody) : this.JudgedBody(scope);
+        body ??= this.owedRows.Count == 0 ? default(ExecutableBody) : scope.Body;
         this.BeginProof(site); // A clause list is one conjunction (DECISIONS BU-22).
         var result = ConstraintProof.Proven;
         ClauseFact? best = null;

@@ -390,7 +390,7 @@ public sealed partial class Binding
             }
 
             var (region, value) = binding.ClosedValue(origin, function, borrows);
-            if (ReferenceEquals(value, region))
+            if (ReferenceEquals(value, region) && region.Kind != OriginKind.Intersection)
             {
                 return region;
             }
