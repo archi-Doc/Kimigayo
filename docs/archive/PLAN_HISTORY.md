@@ -1988,3 +1988,4 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G1004** by Q-1666's switch (W-751, R7-M849): the round bound that the row speaks of is gone; `cr.ov2-octl4` has a Contract that supplies itself, an Error today, and no program shows the row any more.
   - **G1038** by Q-1666's switch (W-751, R7-M849): the round bound that the row speaks of is gone; its four programs are accepted (rows `pqmovev`, `pqletv`, `pqcallv`, `pqrefv`).
   - **G3695** by Q-1875 (W-764, DECISIONS R7-M871; the owner's O-1412 and O-1418): an owned part beside a borrowed one binds T at `ref/T` as at `objref/T`.
+  - **G2300** by Q-1852 part 1 (W-764, DECISIONS R7-M877): a part of a holder that stands in a `var` local, where the holder's declaration says what the part is; ordinary VALID programs ended in internal errors. Its INVALID programs by Q-1869.

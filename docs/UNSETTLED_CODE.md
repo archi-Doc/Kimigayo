@@ -3354,3 +3354,10 @@ public func main()
 - **Today:** `AnalysisLimit_Kd` since W-759 (Q-1842, dev 951fa3e47); accepted up to W-758. Its INVALID twin `artifacts/units/m-conv/p/rp-g3188/atk2/wide10-i` has the limit too, in the place of its own record.
 - **Cause:** the proof of one conformance asks at most 1,024, itself counted (SPEC 8.3.3, Limits; DECISIONS R7-M857).
 - **Why it is not fixed:** no harm, and unrealistic code (Agent Rule): an attacker wrote it, and nobody can say in one line what it does. Found by Back, 12-31.
+
+## UC246 An heir that names one key by two Origins, asked for its base's associated Type or a Contract over the hidden part
+
+- **Program:** `artifacts/units/q1852/rv-p1/p/{h1-assoc-hid-v,h2-assoc-hid-v,h2-gives-hid-v}`: an heir that names one key by two Origins (`a outlives b`, `b outlives a`).
+- **Right by SPEC:** VALID by their author (the first review of Q-1852 part 1), not blind.
+- **Today:** `NoApplicableOverload_Kd`, dev's own: refused for its base's associated Type or for a Contract over the hidden part. The everyday shape (`v-assoc-hid-v`, `v-gives-hid-v`) is accepted.
+- **Why it is not fixed:** no harm, and unrealistic code (Agent Rule): nobody writes such an heir.
