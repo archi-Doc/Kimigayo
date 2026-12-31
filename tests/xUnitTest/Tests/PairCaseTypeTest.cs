@@ -66,30 +66,30 @@ public class PairCaseTypeTest
         Assert.Same(projection, c.Binding.CaseType(projection, uniq));
     }
 
-    // SPEC 8.15.2 (DECISIONS R4-M246, R7-M208; PLAN G4202): a pair slot holds its binder's whole Type, so in a case its argument stays as formed,
-    // an Item's as a Struct's; a plain slot's is the case's (fail-before: the Item's was `T` too, whose own direct target is another Type).
+    // SPEC 8.15.2 (DECISIONS R4-M246, R7-M208; PLAN G4202): a pair slot holds its binder's whole Type. In the owner case `T` alone says no case, so
+    // the argument stays as formed, an Item's as a Struct's (fail-before: the Item's was `T`, whose own direct target is another Type); in the uniq
+    // case an Item's is the case's Type, and a Struct's stays as its storage was formed. A plain slot's is the case's in each.
     [Theory]
-    [InlineData("two<s/T, s/T>")]
-    [InlineData("Two<s/T, s/T>.make")]
-    [InlineData("Two<s/T, s/T>.make()")]
-    public void APairSlotsArgumentStaysAsFormed(string value)
+    [InlineData("two<s/T, s/T>", false)]
+    [InlineData("Two<s/T, s/T>.make", true)]
+    [InlineData("Two<s/T, s/T>.make()", true)]
+    public void APairSlotsArgumentStaysAsFormed(string value, bool stored)
     {
         var c = Parse($"struct Two<h/V, W>\n    public init() => ()\n    public func make() -> Two<h/V, W> => Two<h/V, W>.init()\nfunc two<h/V, W>(a: h/V, b: W) -> () => ()\n" +
             $"func f<s/T>(value: s/T) -> ()\n    s is owner or uniq\n    let v = {value}\n    ()");
         Assert.True(c.Bind().IsComplete, Describe(c));
         var target = Function(c, "f").SymbolOf()!.Schema!.GenericSlots[0].Symbol;
-        ReadOnlySpan<PairCase> owner = [new(target, SemanticsKind.Owner)];
         var type = KotoTree.Walk(Function(c, "f")).OfType<VariableKoto>().Single(static x => x.NameKoto.IdentifierName == "v").SymbolOf()!.Type!;
-        var formed = c.Binding.CaseType(type, owner);
-        Assert.Same(formed, c.Binding.CaseType(formed, owner));
-        if (type.Components.Count == 1)
+        foreach (var semantics in new[] { SemanticsKind.Owner, SemanticsKind.Uniq })
         {
-            (type, formed) = (type.Components[0], formed.Components[0]); // A member's Item: its declaring Type.
+            ReadOnlySpan<PairCase> cases = [new(target, semantics)];
+            var formed = c.Binding.CaseType(type, cases);
+            Assert.Same(formed, c.Binding.CaseType(formed, cases));
+            var (whole, instance) = type.Components.Count == 1 ? (type.Components[0], formed.Components[0]) : (type, formed); // A member's Item: its declaring Type.
+            Assert.True(whole.Components[0].IsPairLayer);
+            Assert.Same(stored || semantics == SemanticsKind.Owner ? whole.Components[0] : c.Binding.CaseType(whole.Components[0], cases), instance.Components[0]);
+            Assert.Same(c.Binding.CaseType(whole.Components[1], cases), instance.Components[1]);
         }
-
-        Assert.True(type.Components[0].IsPairLayer);
-        Assert.Same(type.Components[0], formed.Components[0]);
-        Assert.Same(target.Type, formed.Components[1]);
     }
 
     [Fact]

@@ -167,8 +167,8 @@ internal sealed class MirCases(TyCtxt types)
     /// <returns>The case Type.</returns>
     internal BoundType Type(BoundType type) => types.CaseType(type, this.View);
 
-    /// <summary>Gets whether a position of a case Type is there under the selected view: a Type's or an Item's pair slot keeps its layer in every
-    /// case (<see cref="TyCtxt.CaseType"/>), whose own Origin only a borrow case has (SPEC 8.1.2, 8.15.2).</summary>
+    /// <summary>Gets whether a position of a case Type is there under the selected view: a Struct's or Enum's pair slot keeps its layer in every
+    /// case and an Item's in the owner case (<see cref="TyCtxt.CaseType"/>), whose own Origin only a borrow case has (SPEC 8.1.2, 8.15.2).</summary>
     /// <param name="position">A position of a Type of the selected body.</param>
     /// <returns>Whether the view has it; every case of a binder the view does not give one.</returns>
     internal bool Has(in OriginPlace position)
