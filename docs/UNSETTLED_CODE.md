@@ -3097,7 +3097,7 @@ public func main()
 ## UC221 A lifetime's name that is refused, or that hangs on a misspelt Type, met again
 
 - **Paths** (a path without `artifacts/`): below `artifacts/units/f-repairs/rows2/conv/p/`; those that begin with `f-repairs/rows2/pb/`, and the `.lst` and `.txt` lists, below `artifacts/units/`.
-- **Programs** (rows of PLAN): G2183 with G2184 (a slot named through the Name of a local, a function or a declaration whose Type failed; one rule) `r7-start/p/set-failed-i`, G3271 `r7-start/p-w3{n,g}/*`, G3772 `ob/c3/rv5/p/ofp-0`, G3852 `simp/q1702/rv/p/field-refused-fail-i`, G3870 `simplify-nested/rv/p/v05`, G3886 `simp/rows/rv4/p/{j-E-restate,g-out-two}`, `simp/q1701/rv/p/r1-duplicate-i`.
+- **Programs** (rows of PLAN): G2183 with G2184 (a slot named through the Name of a local, a function or a declaration whose Type failed; one rule) `r7-start/p/set-failed-i`, G3271 `r7-start/p-w3{n,g}/*`, G3772 `ob/c3/rv5/p/ofp-0`, G3870 `simplify-nested/rv/p/v05`, G3886 `simp/rows/rv4/p/{j-E-restate,g-out-two}`, `simp/q1701/rv/p/r1-duplicate-i`.
 - **Right by SPEC:** each independent slip has its record (23.1.2).
 - **Today:** (dev 1c10f4b8a) a second `InvalidOriginBinding_Kd` or `MissingOriginBinding_Kd` that rests on the first record, or the second of two slips is told after the first repair.
 - **Why it is not fixed:** in everyday form each has one record (`k23-slot-i`, `k23-holder-i`, `k17-override-i`). Every program is refused with a true record.
