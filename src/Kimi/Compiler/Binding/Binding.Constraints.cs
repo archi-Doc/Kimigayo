@@ -309,11 +309,6 @@ public sealed partial class Binding
                     return ConstraintProof.Refuted; // No function, whatever its Origins are.
                 }
 
-                if (this.LeftToBody(proposition, scope))
-                {
-                    return ConstraintProof.Proven;
-                }
-
                 // G1406-65 12a (i) (SPEC 8.3.3): the judge's own Unknown reads the subject's reading, the one MemberOf formed above (a memo
                 // hit: ClassesOf's), on this arm alone; a Limited one is refused.
                 this.ReadIdentityLimit(null, scope, HasTypeIdentity(scope) ? this.ClassesOf(scope, out _) : null);
