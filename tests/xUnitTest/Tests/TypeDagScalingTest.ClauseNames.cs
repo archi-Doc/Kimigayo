@@ -8,8 +8,8 @@ namespace XunitTest;
 public partial class TypeDagScalingTest
 {
     // SPEC 8.5.2 (PLAN G3899): n Type parameters with three clauses each, of which each names what the one before supplies, in the order that supplies every name first and
-    // turned. The clauses are walked from their start and from their end in turn (Binding.BindClauses), so the look-ups' work in the bad order stays within a constant of
-    // the good one's; the time is printed.
+    // turned. A walk of the list binds at least every clause whose suppliers stand (Binding.BindClauses), so the look-ups' work in the bad order stays within a constant of the
+    // good one's; the time is printed.
     [Fact]
     public void ClausesInTheOtherOrderCostAConstantMore()
     {

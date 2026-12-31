@@ -354,7 +354,7 @@ public sealed partial class Binding
             {
                 foreach (var fact in environment.Facts)
                 {
-                    given = given || (fact is { Kind: ConstraintKind.Contract, Contract: { } contract } && One(contract) && classes.OneClass(fact.Subject!, premise.Subject!) && Stands(fact));
+                    given = given || (fact is { Kind: ConstraintKind.Contract, Contract: { } contract } && classes.OneClass(fact.Subject!, premise.Subject!) && One(contract) && Stands(fact));
                 }
             }
 
