@@ -533,11 +533,11 @@ public sealed partial class Binding
     {
         if (type is { Kind: BoundTypeKind.FunctionItem, Symbol.Declaration: FunctionKoto function })
         {
-            foreach (var slot in function.GenericArguments)
+            for (var slot = 0; slot < function.GenericArguments.Count; slot++)
             {
-                if (slot is not LengthParameterKoto && index-- == 0)
+                if (function.GenericArguments[slot] is not LengthParameterKoto && index-- == 0)
                 {
-                    return HirTables.Symbol(slot);
+                    return HirTables.Symbol(function.GenericArguments[slot]);
                 }
             }
 
