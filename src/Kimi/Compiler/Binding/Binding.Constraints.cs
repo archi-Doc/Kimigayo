@@ -1150,9 +1150,9 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.5.4, 15.3.4: how often a part of a declaration names the declaration's Origin `name`, in Origin braces and in clauses. By the text
-    // (OriginParts), since no declaration inside it may hide the name (SPEC 15.3.4). A part that the parser refused may hold any uses, so it counts as
-    // two: neither "never" nor "once" is said of it.
+    // SPEC 8.5.4, 15.3.4: how often parts of a declaration name its Origin `name`, in Origin braces and in clauses. By the text (OriginParts), since
+    // no declaration inside it may hide the name (SPEC 15.3.4). What the parser refused may hold any uses, so it counts as two: neither "never" nor
+    // "once" is said of it.
     private sealed class OriginUseWalk : KotoVisitor
     {
         private string name = string.Empty;
@@ -1178,11 +1178,15 @@ public sealed partial class Binding
             node.VisitChildren(this);
         }
 
-        internal int Count(string name, Koto part)
+        internal int Count(string name, params ReadOnlySpan<Koto> parts)
         {
             this.Uses.Clear();
             (this.name, this.count) = (name, 0);
-            this.Visit(part);
+            foreach (var part in parts)
+            {
+                this.Visit(part);
+            }
+
             return this.count;
         }
 

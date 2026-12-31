@@ -1419,7 +1419,8 @@ public sealed partial class Binding
         }
     }
 
-    // Whether an Origin is, through the declaration's equalities, the borrow that an input itself is: the name declared at that layer, or the input's Origin.
+    // Whether an Origin is, through the declaration's equalities, the borrow that an input itself is: the name declared at that layer, or a header's that
+    // stands there, or the input's Origin.
     private bool IsOwnBorrow(OriginDeclaration declaration, BindingScope scope, BoundOrigin origin)
     {
         for (var i = 0; i < InputCount(declaration.Owner); i++)
@@ -1427,7 +1428,9 @@ public sealed partial class Binding
             var own = this.OriginAtom(declaration.Owner, OriginKind.Input, i);
             for (var type = InputType(declaration.Owner, i); type is not null; type = TypeKoto.TransparentInner(type))
             {
-                own = type is TypeSemanticsKoto { Type: not null, IsTransparentWrapper: false, DeclaredOrigin: { } name } ? scope.Origins?.GetValueOrDefault(name) ?? own : own;
+                own = type is TypeSemanticsKoto layer && IsLayer(layer) && (HeaderOf(declaration.Owner) is null ? layer.DeclaredOrigin : layer.OriginName) is { } name
+                    ? scope.Origins?.GetValueOrDefault(name) ?? own
+                    : own;
             }
 
             if (ReferenceEquals(this.ResolveOrigin(own, declaration), origin))

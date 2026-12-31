@@ -132,8 +132,8 @@ public static partial class Parser
         return header;
     }
 
-    // A header whose Names or uses are not all known, since its own list or an input of its signature is lost: the Names rest on `cause`, the Error, or on
-    // none, so that no check that counts them judges one.
+    // The Names of a header rest on `cause`, the Error that left the header or an input of its signature unread, if there is one: how often the signature
+    // uses such a Name is then not known.
     private static void RestHeader(ref TokenReader reader, OriginEntries? header, DiagnosticKey? cause)
     {
         foreach (var name in header?.Items ?? [])

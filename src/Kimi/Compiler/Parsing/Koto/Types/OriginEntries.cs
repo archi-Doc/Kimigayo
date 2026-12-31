@@ -40,7 +40,8 @@ public struct OriginEntry(OriginEntryKind kind, SourceSpan span, Koto value, str
 
 /// <summary>
 /// The Origins written in braces at one place: after a Semantics word or a Type name (<see cref="TypeSemanticsKoto"/>), after an
-/// associated Type's Name (<see cref="OriginApplicationKoto"/>) or before the inputs of a named callable, its header. It is syntax and no node: its values are children of its owner, which
+/// associated Type's Name (<see cref="OriginApplicationKoto"/>) or before the inputs of a named callable, as its header
+/// (<see cref="FunctionKoto"/>, <see cref="PropertyAccessorKoto"/>). It is syntax and no node: its values are children of its owner, which
 /// attaches and walks them through it. Entries without a slot name come first. Input: the parser's entries; output: the entries, their
 /// spans and spelling. It never says what a name denotes, nor which slot or parameter an entry fills (Binding). The names that a header or
 /// a signature declares are its <see cref="OriginNameList"/>. A place without Origins has no list and pays nothing.

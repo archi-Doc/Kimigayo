@@ -44,8 +44,8 @@ public sealed partial class Binding
     private static bool IsLayer(TypeSemanticsKoto written) => written is { Type: not null, IsTransparentWrapper: false };
 
     // SPEC 15.4.2, 15.3.4: whether an omission at `place`, in the input `type` of `signature`, means what a header's Name there does: one Origin for each
-    // call of the signature. It means another in a nested signature, at a slot written on `Self`, at a pair's layer, which keeps its own, and in the
-    // `value` of a stored Property's setter; an argument of an associated Type may not be omitted.
+    // call of the signature. It means another in a nested signature, at a slot of `Self`, at a pair's layer and in the `value` of a stored Property's
+    // setter; an argument of an associated Type may not be omitted.
     private static bool MayOmit(TypeSemanticsKoto place, Koto type, Koto signature)
         => (IsLayer(place) ? place.SemanticsParameter is null : OwnOrigins(place).Count != 0 && UseNode(place) is not TypeKoto { Identifier: "Self" }) &&
             FormationEnd(place).Parent is not FunctionTypeKoto &&
