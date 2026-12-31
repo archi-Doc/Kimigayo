@@ -2,6 +2,7 @@
 
 Specification change and implementation plan — 2026-10-16; revised 2026-10-17 and 2026-12-26 (§7). Baseline: dev
 `9aecf1dfde`.
+Status: 取り込み済み (closed 2026-12-31; dispositions in `docs/archive/INTEGRATED.md`).
 
 ## 1. Authority and purpose
 
