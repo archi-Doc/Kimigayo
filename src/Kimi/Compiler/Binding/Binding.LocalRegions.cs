@@ -14,7 +14,7 @@ namespace Kimi.Compiler;
 // recorded to outlive (RecordRegionTarget; itself or as a meet's operand), their finite
 // sources (LocalRegionSources) and the value that brought a source in
 // (LocalRegionSourceUse), and the relations judged through those sources (RegionContains, JudgeLocalRegion). A row is read through one
-// find (Region) and written through one create (WrittenRegion); whether a bound is recorded on it is one read (HasRecordedBound).
+// find (Region) and written through one create (WrittenRegion); whether a bound that is no own relation is recorded on it is one read (LocalRegion.BoundAbove; HasBoundAbove).
 // The rows are a pass part's (PassPart.Regions; DECISIONS BU-220's D-9 line): the find reads the library layer's part first, then the
 // running pass's, and a new row goes into the running pass's. The Types that carry the regions are Binding.LocalRegions.Types.cs's.
 // Output (PLAN G492-a (ii); R7-O2 A1, A4-L): a `let` local's region has a value, the Origin its declaration fixes for the slot
@@ -474,7 +474,7 @@ public sealed partial class Binding
             ? new RegionEntry(this.ResolveReceiver(this.CompletedOrigin(region.Parents[index].Origin)), region.Parents[index].Cases) : null;
 
     internal bool HasRegionBounds(BoundOrigin origin)
-        => IsLocalRegion(origin) || this.HasRecordedBound(origin);
+        => IsLocalRegion(origin) || this.HasBoundAbove(origin);
 
     // SPEC 15.6.5 ("A region whose candidate a Closure body ... takes as its value outlives that candidate in its own body"; BU-303; PLAN
     // G2167): `region`, a region the entries of the Closure `literal` carry (CarryRegions), where its value is fixed: a `let` region's
@@ -2340,9 +2340,10 @@ public sealed partial class Binding
     }
 
     // SPEC 15.8.2 ("Each such Origin is published from the sources"): what an invariant position publishes for `region`, one without a candidate where a
-    // nested body supplies a source (SuppliedEnds), or a callable that the body calls by its contract (15.6.4: what a Type bound to its parameter needs, an own relation, 15.3.6), in the case whose borrows are `borrows` (null: every case): the meet of its sources, which the place that a caller gives
-    // there then holds, where one is no region read in turn (ReachesAny); else null, the region an Origin of its own. One with lower bounds is the
-    // located limit, as a position that names it alone is (LowerWithoutCandidate).
+    // nested body supplies a source (SuppliedEnds), or a callable that the body calls by its contract (15.6.4: what a Type bound to its parameter needs, an own relation, 15.3.6), in the case whose
+    // borrows are `borrows` (null: every case): the meet of its sources, which the place that a caller gives there then holds, where one is no region read in turn (ReachesAny); else null, the region an
+    // Origin of its own. One with lower bounds is the located limit, as a position that names it alone is (LowerWithoutCandidate). LocalRegionSources also holds what a Type alone states, no source by
+    // 15.8.2: that makes no Origin too long, as each value that enters the region is a source of its own in the meet, and at most fixes here what a use could have decided.
     private BoundOrigin? HeldValue(BoundOrigin region, BorrowPattern? borrows, ExecutableBody body)
     {
         if ((!this.IsSupplied(region, body) && this.LocalRegionSources(region).IsEmpty) || this.SourcesInCase(region, borrows, body) is not { } held || !this.ReachesAny(held, body, borrows ?? BorrowPattern.All))
@@ -2377,7 +2378,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.8.2, 5.2.2 (the owner's O-1024 (B); PLAN G2769): whether `sources`, what leads in a case to a region that stands (PresentLeads), are raw
-    // Borrows that `body` formed alone (KeepBounds keeps them only so), one of them under a recorded bound (HasRecordedBound). A raw Borrow gives
+    // Borrows that `body` formed alone (KeepBounds keeps them only so), one of them under a recorded bound (HasBoundAbove). A raw Borrow gives
     // no bound and its walk reads no candidate above it, but O-1024 (B)'s contravariant chain reads the fixed Origins that lead to the region through
     // those bounds and the candidates on the way, so the position has no end that the walk can name. A raw Borrow with no bound above it leads
     // nothing (`launret-i`): the reading stands.
@@ -2392,7 +2393,7 @@ public sealed partial class Binding
                 return false;
             }
 
-            bound |= this.HasRecordedBound(atom);
+            bound |= this.HasBoundAbove(atom);
         }
 
         return bound;
@@ -6055,9 +6056,9 @@ public sealed partial class Binding
         return region;
     }
 
-    // SPEC 15.3.6: whether a bound is recorded on `origin`'s row (LocalRegion.Parents, whose one writer is RecordRegionBound). The one
-    // read of that fact: HasRegionBounds and CallRegionComplete (Binding.OpenOrigins) at a use read it.
-    private bool HasRecordedBound(BoundOrigin origin) => this.Region(origin) is { BoundAbove: true };
+    // SPEC 15.3.6: whether a relation that can give `origin` a candidate is recorded on its row as a bound (LocalRegion.BoundAbove): own relations, which give none, do not count. HasRegionBounds,
+    // CallRegionComplete (Binding.OpenOrigins) at a use and RawUnderBound read it.
+    private bool HasBoundAbove(BoundOrigin origin) => this.Region(origin) is { BoundAbove: true };
 
     // R7-M256 (amended; SPEC 15.3.6, 15.4.4, 8.15.2; PLAN G1862): whether `origin` is a call's region fixed at its call (LocalRegion.FixedBy,
     // Call, which only FixCallRegions writes, with the key test) or valued there by its evidence (Valued, RecordOpenings): in each

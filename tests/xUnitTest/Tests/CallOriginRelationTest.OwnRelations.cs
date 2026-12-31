@@ -96,7 +96,8 @@ public partial class CallOriginRelationTest
     // SPEC 15.8.2 ("A callable that the body .. calls .. also supplies each Origin from which the relations of its contract (15.6.4) lead to the region"), 15.6.4 ("also the relations that a Type
     // bound to a parameter declares or publishes"): a helper that makes a chooser and leaves its result Type out publishes the chooser's Origin as s, which `chooser`'s own result needs above it, however
     // the result comes to it. What a value supplies at a meet that names the region is a source too (`made-meet-i`).
-    // Fail-before: the result had an Origin of its own that only `static` outlives, so that each valid row but `made-local` and `made-meet` was refused.
+    // Fail-before, on this unit's first head (b8cf002dec), not on the dev before it: the result had an Origin of its own that only `static` outlives, so that each valid row but `made-local` and
+    // `made-meet` was refused.
     [Theory]
     [InlineData("made", "func go(rows: ref{origin s}/Array<Row{s}>) -> i32\n    let make = func [] () => " + Better + "    let better = make()\n    return better.f(rows[0]@ref, rows[1]@ref).score\n", "")]
     [InlineData("made-if", "func go(rows: ref{origin s}/Array<Row{s}>) -> i32\n    let make = func [] (last: bool) => if last => chooser(func [] (p: ref/Row{s}, q: ref/Row{s}) -> ref/Row{s} => q) else => " + Better + "    let better = make(true)\n    return better.f(rows[0]@ref, rows[1]@ref).score\n", "")]
@@ -113,7 +114,7 @@ public partial class CallOriginRelationTest
 
     // SPEC 10.8, 15.6.4 step 3 (the owner's O-831 (B)): what a conformance needs as evidence for a Type argument bounds none of its Origins and shortens none, so it is no own relation and
     // only checks: `a outlives b`, which `Pair is Keeper` needs, is asked of c and d as they are, while a Type that publishes it itself has b shortened to (c and d).
-    // Fail-before: `evidence` was accepted.
+    // Fail-before, on this unit's first heads (b8cf002dec), not on the dev before it: `evidence` was accepted.
     [Theory]
     [InlineData("evidence", "contract Keeper\n    associate Kept\nstruct Pair {origin a, origin b}\n    Self is Keeper\n    associate Kept is ref{b}/ref{a}/i32\n    public let first: ref{a}/i32\n    public let second: ref{b}/i32\nstruct Shelf<T>\n    T is Keeper\n    public let item: Option<T>\nfunc g(u: (Option<Shelf<Pair{a: x, b: y}>>) -> (), xx: Option<ref{origin x}/i32>, yy: Option<ref{origin y}/i32>) -> Option<ref{y}/i32>\n    return .None\nfunc ae<A>(f: ((A) -> (), Option<ref{m}/i32>, Option<ref{n}/i32>) -> Option<ref{r}/i32>, xx: Option<ref{origin m}/i32>, yy: Option<ref{origin n}/i32>, zz: Option<ref{origin r}/i32>) -> Option<A> => .None\nfunc k(p: ref{origin c}/i32, q: ref{origin d}/i32) -> ()\n    let t = ae(g, .Some(p), .Some(q), .None)\n", "UnprovenOriginRelation_Kd: let t = ae(g, .Some(p), .Some(q), .None)")]
     [InlineData("evidence-proven", "contract Keeper\n    associate Kept\nstruct Pair {origin a, origin b}\n    Self is Keeper\n    associate Kept is ref{b}/ref{a}/i32\n    public let first: ref{a}/i32\n    public let second: ref{b}/i32\nstruct Shelf<T>\n    T is Keeper\n    public let item: Option<T>\nfunc g(u: (Option<Shelf<Pair{a: x, b: y}>>) -> (), xx: Option<ref{origin x}/i32>, yy: Option<ref{origin y}/i32>) -> Option<ref{y}/i32>\n    return .None\nfunc ae<A>(f: ((A) -> (), Option<ref{m}/i32>, Option<ref{n}/i32>) -> Option<ref{r}/i32>, xx: Option<ref{origin m}/i32>, yy: Option<ref{origin n}/i32>, zz: Option<ref{origin r}/i32>) -> Option<A> => .None\nfunc k(p: ref{origin c}/i32, q: ref{origin d}/i32) -> ()\n    c outlives d\n    let t = ae(g, .Some(p), .Some(q), .None)\n", "")]
