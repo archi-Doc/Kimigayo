@@ -41,6 +41,11 @@ public sealed partial class Binding
     // operation arms dispatch on it.
     private static string? TargetOperation(Koto syntax) => syntax is TypeSemanticsKoto { HasOrigin: false } bare ? bare.BareOperation : null;
 
+    // SPEC 13.5.6: the Semantics of a borrow written as a bare word, `n@ref` or `n@uniq`; null for any other expression.
+    private static SemanticsKind? WrittenBorrow(Koto node)
+        => node is ConversionKoto conversion && TargetOperation(ConversionTargetSyntax(conversion)) is { } word && AtWords.KindOf(word) == AtWordKind.Semantics &&
+            AtWords.SemanticsOf(word) is (SemanticsKind.Ref or SemanticsKind.Uniq) and { } borrow ? borrow : null;
+
     // SPEC 13.5.1, 13.5.4, F.9.4 (R9-M39): the Type syntax a conversion's target writes. An operation target `wrap<...>` or `bits<...>`
     // holds its word and its Type arguments as written (a GenericsKoto, never a Type use): it writes its one argument U, or no Type for
     // another number, the operation's own failure. Any other target writes itself. BindConversion's operation arm reads it, so no binder
@@ -543,12 +548,9 @@ public sealed partial class Binding
 
         if (targetOperation is not null && AtWords.SemanticsOf(targetOperation) is { } semantics)
         {
-            // SPEC 10.8: an expected borrow of the same Semantics fits an untyped literal operand to its referent
-            // Type. A typed operand keeps its own Type: the borrow or reborrow forms from its Place, never from a read.
-            var operandExpectation = semantics is not (SemanticsKind.Obj or SemanticsKind.Rc or SemanticsKind.Arc) &&
-                this.KindOf(conversion.Left) == PartKind.Literal &&
-                expected is { Kind: BoundTypeKind.Semantics, Components: [var referent] } && expected.Semantics == semantics ? referent : null;
-            var operandType = this.BindNode(conversion.Left, scope, operandExpectation);
+            // SPEC 10.8: a borrow's operand without a Type of its own takes one from the borrow's position, or waits for it (BindBorrowed). A
+            // typed operand keeps its own Type: the borrow or reborrow forms from its Place, never from a read.
+            var operandType = WrittenBorrow(conversion) is { } borrow ? this.BindBorrowed(conversion, borrow, scope, expected) : this.BindNode(conversion.Left, scope);
             if (operandType is null)
             {
                 return this.CompleteUntyped(conversion, conversion.Left);
