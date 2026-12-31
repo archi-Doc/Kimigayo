@@ -25,8 +25,9 @@ internal sealed class Snapshot
     /// <summary>Gets the catalogue: the state of every input.</summary>
     public IReadOnlyDictionary<InputKey, InputState> States { get; }
 
-    /// <summary>Gets the lowercase hexadecimal SHA-256 of the catalogue, computed when it is first asked for. Two Snapshots with one identity give
-    /// the same check results; it holds no time, no size, no absolute path but of an input on another drive, and no word of the host.</summary>
+    /// <summary>Gets the lowercase hexadecimal SHA-256 of the catalogue, computed when it is first asked for. Two Snapshots of one project with one
+    /// identity give the same check results; those of two folders differ in the paths that the records name. It holds no time, no size, no absolute
+    /// path but of an input on another drive, and no word of the host.</summary>
     public string Id => field ??= this.ComputeId();
 
     /// <summary>Closes a project's inputs: loads the project and reads every part of its inputs (<see cref="ProjectInputs.ReadAll"/>) for every

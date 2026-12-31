@@ -115,7 +115,7 @@ internal static class CheckService
             : TestPresence.No;
     }
 
-    // SPEC 23.4: whether a project's Test unit is checked beside its Product: with TestSources, or where a Product check found a #Test or
+    // DECISIONS CS-M7: whether a project's Test unit is checked beside its Product: with TestSources, or where a Product check found a #Test or
     // could not tell.
     internal static bool ChecksTests(bool hasTestSources, TestPresence product)
         => hasTestSources || product != TestPresence.No;

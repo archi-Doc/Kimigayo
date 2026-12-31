@@ -130,7 +130,7 @@ public partial record class ProjectFile
             this.Targets.Contains(selected, StringComparer.Ordinal) ? (selected, null) :
             (null, "The selected target is not configured in this project.");
 
-    // The target of a check that names none (SPEC 23.4): the sole configured one, else the host's among several; null where there is
+    // The target of a check that names none (DECISIONS CS-M7): the sole configured one, else the host's among several; null where there is
     // neither. A command takes the sole one alone (SelectTarget). An implicit project's is Project.ImplicitTarget.
     internal string? DefaultTarget()
         => this.SelectTarget(null).Target ?? (TargetProfile.Host is { } host && this.Targets.Contains(host.Target, StringComparer.Ordinal) ? host.Target : null);
