@@ -221,7 +221,7 @@ public static partial class Parser
     {
         var accessorToken = header.Keyword;
         var accessorKind = header.Kind;
-        RejectCallableOriginList(ref reader);
+        var originHeader = ParseSignatureHeader(ref reader);
         AccessorParameters? parameters = reader.CurrentTokenKind == TokenKind.OpenParenthesis ? ParseAccessorParameters(ref reader, accessorKind) : null;
         var hasSignature = parameters is not null;
 
@@ -245,6 +245,8 @@ public static partial class Parser
         {
             ParameterNames = parameters?.Names ?? default,
         };
+        accessor.SetOriginHeader(originHeader);
+        RestHeader(ref reader, originHeader, hasSignature && accessorKind == PropertyAccessorKind.Set && accessor.ValueType is null ? reader.Diagnostic.LastError : null);
         Koto? body = default;
         if (reader.CurrentTokenKind == TokenKind.EqualsGreaterThan)
         {
@@ -259,11 +261,11 @@ public static partial class Parser
             body = ParseFunctionBlock(ref reader, null, accessor);
         }
 
-        // An accessor that needs a signature, or that carries a body, lacks its parameter list right after the keyword.
+        // An accessor that needs a signature, or that carries a body or a header, lacks its parameter list right after the keyword.
         if (!hasSignature &&
-            (body is not null || property.IsContractRequirement || property.DeclarationKind == PropertyDeclarationKind.Computed))
+            (body is not null || originHeader is not null || property.IsContractRequirement || property.DeclarationKind == PropertyDeclarationKind.Computed))
         {
-            reader.Missing(SyntaxForm.AccessorParameters, accessorToken.Span.End);
+            RestHeader(ref reader, originHeader, reader.Missing(SyntaxForm.AccessorParameters, accessorToken.Span.End));
         }
 
         if (property.IsContractRequirement)

@@ -1150,44 +1150,51 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.5.4: whether a specification uses its Origin parameter `name`: in its right-hand side or a clause attached to it. By the text
-    // (OriginParts), since no declaration inside it may hide the name (SPEC 15.3.4); a part that the parser refused counts as a use.
+    // SPEC 8.5.4, 15.3.4: how often a part of a declaration names the declaration's Origin `name`, in Origin braces and in clauses. By the text
+    // (OriginParts), since no declaration inside it may hide the name (SPEC 15.3.4). A part that the parser refused may hold any uses, so it counts as
+    // two: neither "never" nor "once" is said of it.
     private sealed class OriginUseWalk : KotoVisitor
     {
         private string name = string.Empty;
-        private bool used;
+        private int count;
+
+        // The uses that the latest count met.
+        internal List<Koto> Uses { get; } = [];
 
         public override void Visit(Koto node)
         {
-            this.used |= IsRecovery(node, out _);
+            this.count += IsRecovery(node, out _) ? 2 : 0;
             foreach (ref readonly var entry in EntriesOf(node))
             {
                 this.Read(entry.Value);
             }
 
-            if (!this.used)
+            if (node is OriginRelationKoto clause)
             {
-                node.VisitChildren(this);
+                this.Read(clause.Left);
+                this.Read(clause.Right);
             }
+
+            node.VisitChildren(this);
         }
 
-        internal bool Uses(IsKoto clause, string name)
+        internal int Count(string name, Koto part)
         {
-            (this.name, this.used) = (name, false);
-            this.Visit(clause.Right);
-            var relations = OriginClauses.Get(clause);
-            for (var i = 0; i < relations.Count; i++)
-            {
-                this.Read(relations[i].Left);
-                this.Read(relations[i].Right);
-            }
-
-            return this.used;
+            this.Uses.Clear();
+            (this.name, this.count) = (name, 0);
+            this.Visit(part);
+            return this.count;
         }
 
         private void Read(Koto expression)
         {
-            this.used |= OriginParts(expression, out var first, out var second, out _) == this.name || IsRecovery(expression, out _);
+            if (OriginParts(expression, out var first, out var second, out _) == this.name)
+            {
+                this.count++;
+                this.Uses.Add(expression);
+                return;
+            }
+
             if (first is not null)
             {
                 this.Read(first);

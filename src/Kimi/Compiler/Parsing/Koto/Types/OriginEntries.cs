@@ -39,8 +39,8 @@ public struct OriginEntry(OriginEntryKind kind, SourceSpan span, Koto value, str
 }
 
 /// <summary>
-/// The Origins written in braces at one place: after a Semantics word or a Type name (<see cref="TypeSemanticsKoto"/>) or after an
-/// associated Type's Name (<see cref="OriginApplicationKoto"/>). It is syntax and no node: its values are children of its owner, which
+/// The Origins written in braces at one place: after a Semantics word or a Type name (<see cref="TypeSemanticsKoto"/>), after an
+/// associated Type's Name (<see cref="OriginApplicationKoto"/>) or before the inputs of a named callable, its header. It is syntax and no node: its values are children of its owner, which
 /// attaches and walks them through it. Entries without a slot name come first. Input: the parser's entries; output: the entries, their
 /// spans and spelling. It never says what a name denotes, nor which slot or parameter an entry fills (Binding). The names that a header or
 /// a signature declares are its <see cref="OriginNameList"/>. A place without Origins has no list and pays nothing.
@@ -73,6 +73,15 @@ public sealed class OriginEntries
         {
             this.Items[i].Value = slots.Slot(this.Items[i].Value);
         }
+    }
+
+    /// <summary>Writes the header of a callable's signature between what stands before it and the inputs.</summary>
+    /// <param name="builder">The destination builder.</param>
+    internal void WriteHeaderTo(ref IndentedStringBuilder builder)
+    {
+        builder.AppendSpace();
+        this.WriteTo(ref builder);
+        builder.AppendSpace();
     }
 
     internal void WriteTo(ref IndentedStringBuilder builder)

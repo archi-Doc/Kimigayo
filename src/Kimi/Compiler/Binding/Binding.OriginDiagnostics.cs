@@ -4,7 +4,8 @@
 // typed facts its check records.
 // - Responsibility: the records of a per-call slot (ReportPerCallSlot), a per-call Origin (ReportPerCallOrigin), an undeclared
 //   storage Origin name (ReportUndeclaredStorageOrigin over Binding.Storage's StorageType, TypeNameSpan), an absent
-//   slot (ReportAbsentSlot) and a name barred to a named nested function (ReportBarredOrigin), each a ReportProblem row; the omitted-result Note
+//   slot (ReportAbsentSlot), a name barred to a named nested function (ReportBarredOrigin) and a Name of a callable's header (ReportHeaderName, with
+//   its repair, WithoutHeaderName), each a ReportProblem row; the omitted-result Note
 //   (OmittedResultNote); an Origin relation record's end displays (OriginDisplay, SlotProjection, OriginIncludes), the atom that
 //   supplied a row's record's end (RowSupplier) and the Borrow that supplies an end (BorrowSource, LocalBorrow), which the records of
 //   Binding.Diagnostics.cs and A5's through the publication's Relation row show and relate.
@@ -218,6 +219,93 @@ public sealed partial class Binding
             condition: problem.Condition,
             relatedSpans: [("declaration", at, this.LocatedPart(index) ?? DuplicateSpan(at), null)]);
     }
+
+    // SPEC 15.3.4, 8.13.2: a Name of a callable's Origin header that its signature does not need or may not declare (HeaderFault), with the one place in
+    // the inputs that says the same related.
+    private void ReportHeaderName(IdentifierNameKoto name, DiagnosticCollection? store, int index, in BindingProblem problem, HeaderFault fault)
+    {
+        var place = this.FactOf(index, ProblemFactKind.Related) is { } at ? (TypeSemanticsKoto)this.compilation.SyntaxOf(at.Site) : null;
+        var input = place is null ? string.Empty : InputName(name.Parent!, (int)this.FactOf(index, ProblemFactKind.Count)!.Value.Value);
+        var said = place is null || IsLayer(place) ? input : $"{input}.{place.OriginEntries!.Items[EntryOf(place.OriginEntries, name.IdentifierName)].Slot ?? OwnOrigins(place)[0]}";
+        var reason = fault switch
+        {
+            HeaderFault.Unplaced => $"{name.IdentifierName} stands in no input and not in the result",
+            HeaderFault.Named => $"the Name {input} says this Origin: {{{said}}}",
+            HeaderFault.Omitted => "an omitted Origin is new for each call too",
+            HeaderFault.Inherited => "the original declares the Origins",
+            _ => throw new InvalidOperationException("A header's Name has no fault (InternalInvariant)."),
+        };
+        name.ReportIn(
+            store,
+            problem.Requirement,
+            problem.Code,
+            evidence: [reason],
+            condition: problem.Condition,
+            relatedSpans: place is null ? null : [("origin", place, place.BorrowOriginSpan, null)],
+            repairs: store is not null && place is not null ? this.WithoutHeaderName(store, name, place, input, said) : null);
+    }
+
+    // SPEC 23.1.3, 15.3.4: the one text that says the same without a header's Name: the input omits the Origin at `place`, and each other use is `said`.
+    // None where a use has another meaning of the Name `input`, or where another header may name the Origin: an override's, a specialization's.
+    private DiagnosticRepairFact[]? WithoutHeaderName(DiagnosticCollection store, IdentifierNameKoto name, TypeSemanticsKoto place, string input, string said)
+    {
+        var signature = name.Parent!;
+        if (name.CodeContext.SourceDocument is not { SourceText: var source } document || signature is FunctionKoto { IsVirtual: true } ||
+            this.Specializations(HirTables.Symbol(signature)!) is not null)
+        {
+            return null;
+        }
+
+        var (header, braces) = (Without(HeaderOf(signature)!, name.IdentifierName), Without(place.OriginEntries!, name.IdentifierName));
+        if (header == HeaderOf(signature)!.Span)
+        {
+            var (start, end) = (header.Start, header.End);
+            while (char.IsWhiteSpace(source[start - 1]))
+            {
+                start--;
+            }
+
+            while (char.IsWhiteSpace(source[end]))
+            {
+                end++;
+            }
+
+            header = SourceSpan.FromBounds(start, end);
+        }
+
+        List<DiagnosticEditFact> edits = [store.Edit(header, string.Empty, document), store.Edit(braces, string.Empty, document)];
+        _ = this.originUseWalk!.Count(name.IdentifierName, signature);
+        foreach (var use in this.originUseWalk.Uses)
+        {
+            if (place.BorrowOriginSpan.Start <= use.Span.Start && use.Span.End <= place.BorrowOriginSpan.End)
+            {
+                continue;
+            }
+
+            if (this.OriginTargetOf(input, use, this.ConstraintScope(use)) is not { Kind: OriginTargetKind.Input, Scope.Owner: var owner } || !ReferenceEquals(owner, signature))
+            {
+                return null;
+            }
+
+            edits.Add(store.Edit(use.Span, said, document));
+        }
+
+        var written = SourceSpan.FromBounds(place.Span.Start, Math.Max(place.Span.End, place.BorrowOriginSpan.End));
+        return [new(RepairKind.ReplaceToken, [source[written.Start..written.End], source[written.Start..braces.Start] + source[braces.End..written.End]], [.. edits], RepairConditionSet.None)];
+
+        // What a list loses with one of its entries: the entry and a comma, or the whole list with its only one.
+        static SourceSpan Without(OriginEntries list, string name)
+            => (EntryOf(list, name), list.Items) switch
+            {
+                (_, [_]) => list.Span,
+                (var i, var items) when i + 1 < items.Length => SourceSpan.FromBounds(items[i].Span.Start, items[i + 1].Span.Start),
+                (var i, var items) => SourceSpan.FromBounds(items[i - 1].Span.End, items[i].Span.End),
+            };
+    }
+
+    // The entry of a list that names or declares the Origin `name` alone, once in the list.
+    private static int EntryOf(OriginEntries list, string name)
+        => Array.FindIndex(list.Items, x => KotoHelper.UnwrapParentheses(x.Value) is IdentifierNameKoto value && value.IdentifierName == name);
 
     // The part of RowSupplier's `supplied` whose receiver resolution (ResolveReceiver, the step after SuppliedAtUse; DECISIONS R4-M133)
     // holds `resolved`, or null.

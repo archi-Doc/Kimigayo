@@ -257,9 +257,9 @@ public sealed partial class Binding
     private bool RefusedOrigins(TypeSemanticsKoto annotation) => this.RecordedFailure(annotation) != BindingRequirement.None || IsRecovery(annotation, out _);
 
     // SPEC 15.3.4, 23.1.2: the node whose record refuses a declared Name, or null where the Name is good: the Name, which repeats or hides another
-    // (RecordReusedName) or stands where none is declared (DeclaresNone), or its Type (RefusedOrigins).
+    // (RecordReusedName) or stands where none is declared (DeclaresNone, IntroduceHeader), or its Type (RefusedOrigins).
     private Koto? RefusalOf(IdentifierNameKoto declared)
-        => this.RecordedFailure(declared) != BindingRequirement.None ? declared : this.RefusedOrigins((TypeSemanticsKoto)declared.Parent!) ? declared.Parent : null;
+        => this.RecordedFailure(declared) != BindingRequirement.None ? declared : declared.Parent is TypeSemanticsKoto written && this.RefusedOrigins(written) ? written : null;
 
     // The annotation of the local that declares `name`, where it failed: it forms no Type, so the Name's Origin is not inferred. One that its local still binds
     // has no failure yet. Another declaration's Name has its Origin whatever its Type.
@@ -646,6 +646,11 @@ public sealed partial class Binding
             if (OriginClauses.Get(node).Count != 0)
             {
                 this.OriginDeclarationFor(node);
+            }
+
+            if (HeaderOf(node) is { } header)
+            {
+                this.IntroduceHeader(header, node);
             }
 
             if (node is not TypeSemanticsKoto { OriginEntries: { } entries } annotation)
