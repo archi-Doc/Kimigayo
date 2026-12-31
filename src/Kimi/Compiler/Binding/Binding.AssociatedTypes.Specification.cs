@@ -737,7 +737,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            var admitted = whole.IsAbstract ? this.AdmittedSemantics(whole, view) : whole.Semantics.ToMask(); // a closed subject: its own Semantics
+            var admitted = whole.IsAbstract ? classes.Admitted(whole) : whole.Semantics.ToMask(); // a closed subject: its own Semantics
             if (admitted == SemanticsMask.None || (admitted & ~fact.Mask) != 0)
             {
                 kind &= ~HeadMatchKind.Matched; // an admitted Semantics outside the atom's set, or none at all: not proven
@@ -1276,7 +1276,7 @@ public sealed partial class Binding
     }
 
     // A head premise (SPEC 8.2.3 revised (4), 8.3.4, 8.9.1 step 1 and 8.9.2 (14b) as revised): an identity or Semantics atom as written;
-    // a Semantics premise written with and, or or not over one subject as the one Semantics atom of its admitted set (SemanticsPremise,
+    // a Semantics premise written with and, or or not over one subject as the one Semantics atom of its admitted set (SemanticsSubject,
     // SemanticsSet, as ProveProposition reads it), so DisjointConformanceFacts, which compares Semantics atoms by mask, reads it; a
     // connective all of whose atoms are identity atoms (IdentityConnective: `A is i32 or u8`, `A is not i32`) as written: no ground
     // (8.2.3: atoms under or or not are none; IdentityClasses.SeedTypes stops at an identity atom, so no table changes), read only by the
@@ -1284,7 +1284,7 @@ public sealed partial class Binding
     // (AddAtomTypes); anything else is none (a connective with a Contract, capability or Callable atom: a judgment).
     private BoundConstraint? HeadPremise(BoundConstraint fact)
         => fact.Kind is ConstraintKind.TypeIdentity or ConstraintKind.Semantics ? fact :
-            fact.Kind is ConstraintKind.And or ConstraintKind.Or or ConstraintKind.Not && ClauseSubject(fact) is { } whole && SemanticsPremise(fact, whole)
+            fact.Kind is ConstraintKind.And or ConstraintKind.Or or ConstraintKind.Not && SemanticsSubject(fact) is { } whole
                 ? this.InternConstraint(new(ConstraintKind.Semantics, whole, mask: SemanticsSet(fact))) : IdentityConnective(fact) ? fact : null;
 
     // SPEC 8.9.2 (14b): a pair's joint head scope, no parent: both paths' head premises and, where two references meet, the overlap's

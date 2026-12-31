@@ -501,8 +501,8 @@ public sealed partial class Binding
     // facts. A Failed premise of the view speaks to the proposition it would decide: read in the view, the proposition or its negation
     // (its polarity); an identity premise of the same subject (identical through the classes, a constructed Type included), which
     // would decide every proposition about it; or an admitted-set premise on the binder of a pair layer of the subject (SPEC 8.3.4,
-    // F's C2 ruling 281: `s is obj` decides `s/A`). The last two give no verdict of their own. Unless the valid facts give the verdict
-    // the speaking premises give, the answer is Error resting on the declaration's record, and so is an Error that rests on nothing yet; where
+    // F's C2 ruling 281: `s is obj` decides `s/A`), but for an identity whose two sides are one, which reads no set (PLAN G4070). The last two give
+    // no verdict of their own. Unless the valid facts give the verdict the speaking premises give, the answer is Error resting on the declaration's record, and so is an Error that rests on nothing yet; where
     // none speaks, the valid facts decide. It answers the verdict at once while nothing failed (premiseFailures, the Failed state's census).
     private ConstraintProof SpokenVerdict(BoundConstraint proposition, BindingScope scope, ConstraintProof verdict)
     {
@@ -513,6 +513,7 @@ public sealed partial class Binding
 
         var view = this.ViewOf(scope).Premises;
         var (positive, negative, subject) = (false, false, ClauseSubject(proposition));
+        var reflexive = proposition.Kind == ConstraintKind.TypeIdentity && ReferenceEquals(proposition.Subject, proposition.RequiredType);
         BoundConstraint? negation = null;
         PremiseFailure? failure = null;
         int? serial = null;
@@ -528,7 +529,7 @@ public sealed partial class Binding
                 var reading = this.Reading(fact, view, ref serial);
                 var states = this.SameProofPremise(reading, proposition);
                 var refutes = this.SameProofPremise(reading, negation ??= this.NegateConstraint(proposition));
-                if (states || refutes || (subject is not null && ((reading.Kind == ConstraintKind.TypeIdentity && ReferenceEquals(reading.Subject, subject)) || DecidesPairLayer(reading, subject))))
+                if (states || refutes || (subject is not null && ((reading.Kind == ConstraintKind.TypeIdentity && ReferenceEquals(reading.Subject, subject)) || (!reflexive && DecidesPairLayer(reading, subject)))))
                 {
                     (positive, negative) = (positive | states | !refutes, negative | refutes | !states);
                     failure ??= environment.FailedPremise;
@@ -539,10 +540,10 @@ public sealed partial class Binding
         var spoken = positive ? (negative ? ConstraintProof.Error : ConstraintProof.Proven) : ConstraintProof.Refuted;
         return failure is null || (verdict == spoken && verdict != ConstraintProof.Error) ? verdict : this.JoinOrSettle(ConstraintProof.Error, failure, null);
 
-        // An admitted-set premise (SemanticsPremise) on the binder of a pair layer of `type` or of one of its parts.
+        // An admitted-set premise (SemanticsSubject) on the binder of a pair layer of `type` or of one of its parts.
         static bool DecidesPairLayer(BoundConstraint premise, BoundType type)
         {
-            if (TryPairLayer(type, out var whole, out _) && SemanticsPremise(premise, whole))
+            if (TryPairLayer(type, out var whole, out _) && ReferenceEquals(SemanticsSubject(premise), whole))
             {
                 return true;
             }
