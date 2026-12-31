@@ -539,7 +539,6 @@ public class ArchitectureRulesTest
         "TyCtxt.Comparison.cs:OperatorCompares=1 kind",
         "TyCtxt.Comparison.cs:OperatorTableRuns=2 kind",
         "TyCtxt.ContractFlow.cs:AddRunning=1 key", // PLAN G3008: a stated requirement is told by its symbol and its Self as written; under an identity premise by its symbol alone.
-        "TyCtxt.ContractFlow.cs:HandedBy=1 unchanged", // PLAN G2484: an input that Kept replaced, for which the call gives a callable.
         "TyCtxt.Formatting.cs:FormatBound=5 kind",
         "TyCtxt.Instances.cs:EraseParts=1 representation", // R7-P7b-2 commit 2 (design-b2a D): a held instance against Self, both erased.
         "TyCtxt.Retention.Callables.cs:LeavesCallable=1 unchanged", // The walk marks a part that it left past its depth by the walked Type itself (StatedParts).

@@ -501,7 +501,8 @@ internal sealed partial class TyCtxt
                 this.retentionBounds.Clear();
                 this.retentionSubjects.Clear();
                 taken = erased ? null : taken;
-                var stated = erased || binding.HandedSignatures(this.StatedScope(callee), Kept(this.Declared(callee), taken), [], this.retentionBounds, this.retentionSubjects, Binding.KeptCases(declaration, types, key.View.Cases));
+                var declared = this.Declared(callee);
+                var stated = erased || binding.HandedSignatures(this.StatedScope(callee), taken is null ? declared : [], taken is null ? [] : declared, this.retentionBounds, this.retentionSubjects, Binding.KeptCases(declaration, types, key.View.Cases));
                 var view = this.InstanceView(declaration, declaration.IsDestructor ? [AdtDef.ReceiverType(binding, declaration)!] : this.Declared(callee), types, key.View);
                 if (stated && this.HandedInstances(types, view))
                 {
@@ -594,17 +595,18 @@ internal sealed partial class TyCtxt
     // arguments (AddStated), and the callee itself where its call does not see what runs (Unseen): then what the list begins with, its own
     // Constraints, is read by the signatures they state, since its body alone sees what the call gives for them. The Type parameters of its own that a
     // requirement's clauses name stand for themselves there (Open). `given`: the callable that the call gives an input of a Function Type (Premises), which stands in the list for that
-    // input's own part (Kept), as one that a Callable bound names does (SPEC 15.6.4): it does what its own signature says, met by the one asked for, and a call of it may give what that shows (InstanceParts).
-    private Binding.HandedCallable[] HandedBy(BoundType[] asked, BoundType result, BoundType? declaring, Binding.HandedCallable? callee, Binding.RetentionView view, BoundType? given = null)
+    // input's own part, as one that a Callable bound names does (SPEC 15.6.4): it does what its own signature says, met by the one asked for, and a call of it may give what that shows (InstanceParts).
+    private Binding.HandedCallable[] HandedBy(ReadOnlySpan<BoundType> asked, BoundType result, BoundType? declaring, Binding.HandedCallable? callee, Binding.RetentionView view, BoundType? given = null)
     {
         var handed = this.retentionBounds;
         var unseen = callee is null ? 0 : handed.Count;
-        var inputs = Kept(asked, given);
-        for (var i = 0; i < inputs.Length; i++)
+        BoundType[] inputs = [.. asked];
+        for (var i = 0; i < given?.Components.Count && i < inputs.Length; i++)
         {
-            if (!ReferenceEquals(inputs[i], asked[i]) && Binding.CallableCore(asked[i]) is { } signature)
+            if (given.Components[i] is { Kind: not BoundTypeKind.Primitive } value && Binding.CallableCore(inputs[i]) is { Kind: BoundTypeKind.Function } signature)
             {
-                handed.Add(new(null, signature, signature.Binder, given!.Components[i], null, null));
+                handed.Add(new(null, signature, signature.Binder, value, null, null));
+                inputs[i] = BoundType.Unit;
             }
         }
 
@@ -626,10 +628,6 @@ internal sealed partial class TyCtxt
 
         return [.. read];
     }
-
-    // The Types of a contract, its inputs first, without the Function Types for which the call gives a callable (Premises).
-    private static BoundType[] Kept(BoundType[] types, BoundType? given)
-        => given is null ? types : [.. types.Select((x, i) => i < given.Components.Count && given.Components[i].Kind != BoundTypeKind.Primitive && Binding.CallableCore(x) is { Kind: BoundTypeKind.Function } ? BoundType.Unit : x)];
 
     // The callee of a contract as one that it hands its body: its whole signature, whose per-call Origins `binder` binds; `value`: the Function Type that the
     // call shows for it, null for a requirement and for a value of an abstract Type.
