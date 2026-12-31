@@ -254,6 +254,9 @@ public class Solution
         return UnicodeNameHelper.IsWellFormed(full) ? full : throw new CommandInputException("Invalid path: the invocation directory is not well-formed UTF-16");
     }
 
+    // A path with '/' separators (SPEC 23.2.3): Retain's key, and the unit's name in its published result (CheckUnitResult).
+    internal static string Spelling(string path) => path.Replace(Path.DirectorySeparatorChar, '/');
+
     /// <summary>Loads discovered project files or creates implicit single-source projects. A unit that cannot be loaded is a failed unit
     /// (SPEC 23.2.3): its records, no entry in <see cref="Projects"/>, and the remaining units still load.</summary>
     /// <param name="logger">The project-load logger.</param>
@@ -354,9 +357,9 @@ public class Solution
     // SPEC 23.2.3 (IMPL 20.3.1): the selection's one retained set, after every branch. Paths are absolute without '.' or '..' segments
     // (links unresolved); paths the host compares equal (SourceIdentity.PathComparer) select one unit under the smallest '/' spelling
     // (Spelling) in Unicode scalar order (UnicodeNameHelper.ScalarOrder), and the retained paths are sorted in that order. The kept text
-    // is the native spelling, which records, project names and reads use; the '/' spelling is only the key (S1015's /3 reads it for
-    // unit.project). Unit order reaches Build through the Projects dictionary's insertion order, which .NET does not guarantee; a consumer
-    // that depends on that order reads SolutionFile.Projects.
+    // is the native spelling, which records, project names and reads use; the '/' spelling is only the key. Unit order reaches Build
+    // through the Projects dictionary's insertion order, which .NET does not guarantee; a consumer that depends on that order reads
+    // SolutionFile.Projects.
     private static void Retain(List<string> paths)
     {
         var kept = new Dictionary<string, string>(paths.Count, SourceIdentity.PathComparer);
@@ -371,8 +374,6 @@ public class Solution
         paths.Clear();
         paths.AddRange(kept.Values.OrderBy(Spelling, UnicodeNameHelper.ScalarOrder));
     }
-
-    private static string Spelling(string path) => path.Replace(Path.DirectorySeparatorChar, '/');
 
     private static bool TryGetAttributes(string path, out FileAttributes attributes)
     {
