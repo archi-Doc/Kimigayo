@@ -1,7 +1,7 @@
 # Published Copy Verdicts Plan (R6-check Q8-3b)
 
-Status: 一部取り込み (open): a working plan for the compiler. No section maps to SPEC or IMPL and no text is frozen. Nothing of it is built; adoption
-establishes no support. Revised on 2026-12-28 ([Revision](#revision-2026-12-28)).
+Status: 取り込み済み (closed 2026-12-31; dispositions in `docs/archive/INTEGRATED.md`).
+Revised on 2026-12-28 ([Revision](#revision-2026-12-28)).
 Request: 2026-11-03, the owner on Q8-3's cost, verbatim 「Binding の判定結果を公開して、検証器はそれを読むだけにする」, then 「R9後でもいい？そしたら、draft/Proposalに計画書を書いて、今後の予定としてください。」.
 2026-12-28, the owner on joining the paper "Published Copy Verdicts とコンパイラーの簡素化" (2026-12-27, written against 15a16105ca) with this plan, verbatim
 「推奨の通り（「項目ごとの判断」の通り）追記して、統合した計画書としてください。」.
@@ -247,7 +247,7 @@ alone); dev against the unit over the whole program collection with **0** progra
 | --- | --- |
 | U1 | `CopyOperationTest`, the capability classes, `MirValidatorTest`, `ArchitectureRulesTest` (it pins `TryLeafCapability=2 kind`). A table test: the rule against `ProveCopy` for every row of SPEC §3.5.2, yes and no, for each kind of Type, and for each way of §4.1 to a composed Copy premise, with a Tuple, a fixed array and a conditional instance, and through a projection. G2181's programs, a failed `Self is Copy` clause |
 | U2 | `MirBuildTest`, `MirValidatorTest`, `KimiLibraryShapeTest` (it wants a rule for each store of `PassPart` and names `types.copies`), the freeze tests. Two tests that tell the failures apart: a valid body whose `Move` of a struct without Copy is made a `Copy` gives `MirViolation.Operation`; a row taken away, a leaf's or a composed Type's, gives the new finding. Each source and each kind of definition of §4.2 once, among them a literal Pattern on `T`, on `ref/T` and inside `.Some(1)` of an `Option<T>`; the premises of U1; a definition with a match arm; an override with premises of its own; a discarded Place, `x` and `(x)`. An edit followed by a Bind, a `CheckBound` after a Bind, and a program whose transfer check publishes twice. An allocation test (`Purpose=Allocation`), 0 B warm. Hand-made MIR and tests that ask about a Type no node Copies use the analyses' door or publish their row |
-| U3 | `FunctionCodegenTest`, `PipelineObjectTest`, `StoredObjectViewTest`, the native object families, the O2 A/B of [VERIFICATION](../dev/VERIFICATION.md) |
+| U3 | `FunctionCodegenTest`, `PipelineObjectTest`, `StoredObjectViewTest`, the native object families, the O2 A/B of [VERIFICATION](../../dev/VERIFICATION.md) |
 | U4 | A declaration with specializations has the same edges as before; a scaling test: 2,000 specializations of one function |
 
 Measurement, on a quiet machine, before and after in turn (U1, U2): Bind, MIR and the whole check for Hello, Milestone26, the milestones and the program collection, cold, warm after an edit and
@@ -263,8 +263,8 @@ warm without one; the library pass alone (U2). The comparison of the old proof w
 
 ## 6. Schedule and dependencies
 
-- **Not before** the SPEC simplification (Q-1701 to Q-1707 and Q-1713) and the three plans of [docs/implementing](README.md) have landed (the owner's order of
-  2026-12-28). Its place against [At Operations](../archive/Changes/2026-12-28%20At%20Operations%20and%20Implementation%20Plan.md), which waits for the same, is the owner's to state. When the owner orders it built, this file moves to `docs/implementing`.
+- **Not before** the SPEC simplification (Q-1701 to Q-1707 and Q-1713) and the three plans of [docs/implementing](../../implementing/README.md) have landed (the owner's order of
+  2026-12-28). Its place against [At Operations](2026-12-28%20At%20Operations%20and%20Implementation%20Plan.md), which waits for the same, is the owner's to state. When the owner orders it built, this file moves to `docs/implementing`.
 - The number Q-1608 in PLAN G406 is this plan's; no part of it has begun.
 - U0 reads the sites again on that day's base. The names in §1 and §4 may have moved; the rule (one rule, published answers, no proof in the builder and the validator) stays.
 - G375 (repeated records of a failed signature), G382 and G79 (a setter's input bound again) are works of their own: their records may change.
