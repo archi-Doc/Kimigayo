@@ -640,12 +640,12 @@ public sealed partial class Binding
     }
 
     // SPEC 8.3.2, 8.5.2: binds the listed clauses from `start` on. A short name is asked of all of them, whatever their order, so a clause waits while one of
-    // its names finds nothing (AwaitsName); one whose suppliers stand before it keeps its turn. The list is walked from its start and from its end in turn, so a
-    // chain in either order takes one walk. When a walk binds none, the rest names what nothing supplies, or what it would supply itself, and is bound in order,
-    // for its records. No clause is bound inside another. ValidateConstraintProjectionAccess judges each name once more by the whole list.
+    // its names finds nothing (AwaitsName); one whose suppliers stand before it keeps its turn. When a walk binds none, the rest names what nothing supplies, or
+    // what it would supply itself, and is bound in order, for its records. No clause is bound inside another. ValidateConstraintProjectionAccess judges each name
+    // once more by the whole list.
     private void BindClauses(int start)
     {
-        var (clauses, turned, rest) = (this.stepClauses, false, false);
+        var (clauses, rest) = (this.stepClauses, false);
         while (clauses.Count != start)
         {
             rest |= clauses.Count == start + 1;
@@ -665,11 +665,6 @@ public sealed partial class Binding
 
             rest = kept == clauses.Count;
             clauses.RemoveRange(kept, clauses.Count - kept);
-            if (!rest || turned)
-            {
-                clauses.Reverse(start, kept - start);
-                turned = !turned;
-            }
         }
     }
 

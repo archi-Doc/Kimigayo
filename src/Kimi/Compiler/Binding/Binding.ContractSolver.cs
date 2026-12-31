@@ -28,8 +28,8 @@
 //   (TryCallable, SelectValueCall, AvailableCallableEffects, AvailableEffectBounds); retention's HandedSignatures.
 // - Order: innermost scope first; in one environment a fact on the subject as written before a class mate's or a reading's, then Binding.TypeIdentity's Order of
 //   the facts' subjects (ViewIndex.Add); the subject's rows before its class key's. A row met again keeps the first available one's Source (AddPremiseRow), so it
-//   depends on no order of facts, clauses or checks. A Contract row's Source decides whether a name's own Constraint is all that gives it (StatedByHolder), and is
-//   the editor's evidence (AvailableEffectBounds); a leaf row's is its own fact's, whose bound list (SPEC 8.11.4) is the union over the fact's Statements in that environment.
+//   depends on no order of facts, clauses or checks. A Contract row's Source decides no verdict (its reader is the editor's evidence, AvailableEffectBounds);
+//   a leaf row's is its own fact's, whose bound list (SPEC 8.11.4) is the union over the fact's Statements in that environment.
 // - A look-up calls no judgment while its entry or its rows are open. What it demands, it demands while it prepares its view (ClassesOf, IndexNormalized), what a
 //   reading asks (FormReading) being a request over its own view that reads that view's written facts and keys alone, and while it compares what it found (AddRows),
 //   where the one question is what a pair layer is (IdentityClasses.Target). A request entered from the rows or from a closure validator's read is
@@ -811,51 +811,6 @@ public sealed partial class Binding
 
         completion = open ? Completion.Provisional : Completion.Complete;
         return false;
-    }
-
-    // SPEC 8.5.2, 8.3.3 Finality: whether the Constraint that holds the name `use` is all that gives `row`: it states nothing before the name is known. It is the
-    // requirement in which the name stands, each part of an `and` being one (SPEC 8.3.2), or for a name in the subject the whole clause. The row's Source is followed up to
-    // what the scope writes or, in a Contract's own scope, to the clause that a row instantiates (Origin); each premise is asked once (premisePath).
-    private bool StatedByHolder(in PremiseRow row, Koto? use)
-    {
-        var holder = use?.Parent;
-        while (holder is not (null or IsKoto))
-        {
-            holder = holder.Parent;
-        }
-
-        if (holder is not IsKoto clause || HirTables.Constraint(clause) is not { } constraint || row.Raw is not { } raw || !ReferenceEquals(row.Stated, this.ConstraintScope(clause)))
-        {
-            return false;
-        }
-
-        var part = IsWithin(use!, clause.Left) ? null : clause.Right;
-        while (part is ParenthesizedKoto or BinaryKoto { Akind: KotoKind.And })
-        {
-            part = part is not BinaryKoto both ? ((ParenthesizedKoto)part).Operand : IsWithin(use!, both.Left) ? both.Left : both.Right;
-        }
-
-        var (environment, reference, asked) = (row.Stated.Constraints!, part is null ? null : this.ContractReferenceOf(part), this.premisePath.Count);
-        var given = GivenBeside(raw);
-        this.premisePath.RemoveRange(asked, this.premisePath.Count - asked);
-        return !given;
-
-        bool GivenBeside(BoundConstraint fact)
-        {
-            var own = part is null || ReferenceEquals(fact.Contract, reference);
-            var given = environment.DirectFacts.Contains(fact) && !(own && HoldsConjunct(constraint, fact));
-            for (var at = environment.FirstRow(fact); !given && at >= 0; at = environment.NextRow(at))
-            {
-                var supply = environment.DerivedFacts[at];
-                if (!(own && ReferenceEquals(supply.Origin, clause)) && this.premisePath.IndexOf(supply.From, asked) < 0)
-                {
-                    this.premisePath.Add(supply.From);
-                    given = !environment.Facts.Contains(supply.From) || GivenBeside(supply.From);
-                }
-            }
-
-            return given;
-        }
     }
 
     // SPEC 8.3.2, 8.3.3 Limits: the scopes' premises, once every Contract's clauses are bound and checked: the Contracts first, each behind those that its

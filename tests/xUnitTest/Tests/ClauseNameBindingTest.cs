@@ -4,8 +4,8 @@ using Xunit;
 
 namespace XunitTest;
 
-// SPEC 8.3.2, 8.5.2 (PLAN G3899): a name written in a Constraint is asked of the other Constraints of its declaration and of those around it, so neither the order of
-// the clauses nor the order of the declarations decides anything. Every row is checked in every order, with one answer.
+// SPEC 8.3.2, 8.3.3, 8.5.2 (PLAN G3899): a short name in a Constraint is asked of the Constraints of its declaration and of those around it, in any order, without what stands
+// only once the name is known. So neither the order of the clauses nor that of the declarations decides anything. Every row is checked in every order, with one answer.
 public class ClauseNameBindingTest
 {
     private const string Contracts = "contract Source\n    associate Item\ncontract Mid<K>\n    associate M\ncontract Own<K>\n    associate M\ncontract Other<K>\n    associate Item\ncontract Deep<K>: Source\n" +
@@ -41,6 +41,11 @@ public class ClauseNameBindingTest
     [InlineData("T is Source|T.Item is Given<T>|T is Other<i32>", "AmbiguousBinding_Kd@T.Item")]
     [InlineData("T is Other<i32>|T is Source and Late<T.Item>", "AmbiguousBinding_Kd@T.Item")] // Each part of an `and` is a Constraint of its own.
     [InlineData("T is Deep<T.Item>", "UnresolvedBinding_Kd@T.Item")]
+    [InlineData("T is Source|T is Mid<T.Item>|T is Late<T.M>", "clean")] // Nor does what stands only through the name, at any distance,
+    [InlineData("T is Source|U is Mid<T.Item>|U is Own<U.M>|T is Late<U.(Mid<T.Item>).M>", "clean")] // with a long name too,
+    [InlineData("T is Source|T is Mid<T.Item>|T is Late<T.(Mid<T.(Source).Item>).M>", "clean")]
+    [InlineData("T is Source|T is Mid<T.Item>|T is Late<T.(Source).Item>", "AmbiguousBinding_Kd@T.Item")] // and what stands without it does,
+    [InlineData("T is U|U is Source|T is Deep<T.Item>|T is Late<T.(Source).Item>", "AmbiguousBinding_Kd@T.Item")] // stated of another name of the Type or not.
     [InlineData("T is Source|T is Mid<T.Item>|T is Mid<i32>|T.M is Marked", "AmbiguousBinding_Kd@T.M")]
     [InlineData("T is Source|T is Keeper<T.M>", "UnresolvedBinding_Kd@T.M")]
     [InlineData("T is Source|T is Keeper<T.M>|T is Mid<T.Index>", "UnresolvedBinding_Kd@T.Index | UnresolvedBinding_Kd@T.M")]
@@ -76,11 +81,23 @@ public class ClauseNameBindingTest
         }
     }
 
+    // What an enclosing declaration states counts, though the Constraint that holds the name gives it too.
+    [Theory]
+    [InlineData("T is Deep<T.Item>|T is Late<T.(Source).Item>", "AmbiguousBinding_Kd@T.Item")]
+    [InlineData("T is Deep<T.Item>|T is Mid<T.(Source).Item>", "clean")]
+    public void AnEnclosingDeclarationSuppliesTheName(string clauses, string records)
+    {
+        foreach (var order in Orders(clauses.Split('|')))
+        {
+            Check(Contracts + "struct S<T>\n    T is Source\n    public init() => ()\n    public func f(self: ref/Self, x: ref/T) -> i32\n        " + string.Join("\n        ", order) + "\n        return 1\n", records);
+        }
+    }
+
     [Trait("Purpose", "Allocation")]
     [Fact]
     public void AWarmBindOfWaitingClausesAllocatesNothing()
     {
-        var c = MinimalEmissionTest.Analyze(Contracts + Places[1].Replace("#", "T is Keeper<T.M>\n    T is Mid<T.Item>\n    T is Source", StringComparison.Ordinal));
+        var c = MinimalEmissionTest.Analyze(Contracts + Places[1].Replace("#", "T is Late<T.M>\n    T is Keeper<T.M>\n    T is Mid<T.Item>\n    T is Source", StringComparison.Ordinal));
         Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
         Assert.Equal(0, AllocationMeasurement.Measure(() => c.Bind()));
     }
