@@ -25,9 +25,7 @@ public class AcquisitionCorrelationTest
     private const string Choice = Record + "func k(c: bool, x: i32) -> ()\n";
     private const string Make = "func make<U>() -> U => $abort(\"no value\")\n";
     private const string Two = "func h<T>(a: T, b: T, code: i32) -> () => ()\nfunc h<T>(a: T, b: T, name: string) -> () => ()\nstruct Node\n    public init() => ()\n";
-    private const string Conflict = "func g<A, T>(a: ref/Array<i32>, b: ref/Array<i64>, w: T, code: i32) -> (T, A) => $abort(\"no value\")\nfunc g<A, T>(a: ref/A, b: ref/A, w: T, code: i32) -> (A, T) => $abort(\"no value\")\nfunc k(x: i32, z: i64) -> ()\n";
     private const string ConflictHang = "func g<A, s/T>(a: ref/Array<i32>, b: ref/Array<i64>, w: s/T, spare: s/Option<i32>, code: i32) -> (s/T, A)\n    s is owner or ref\n    return $abort(\"no value\")\nfunc g<A, s/T>(a: ref/A, b: ref/A, w: s/T, spare: s/Option<i32>, code: i32) -> (A, s/T)\n    s is owner or ref\n    return $abort(\"no value\")\nfunc k(x: i32, z: i64) -> ()\n";
-    private const string Pair = "func pair<T>(a: T, b: T, code: i32) -> (T, i32) => (a@move, code)\nfunc pair<T>(a: T, b: T, name: string) -> (i64, T) => (0, a@move)\n";
     private const string PairHang = "func pair<s/T>(a: s/T, b: s/T, spare: s/Option<i32>, code: i32) -> (s/T, i32)\n    s is owner or ref\n    return $abort(\"no value\")\nfunc pair<s/T>(a: s/T, b: s/T, spare: s/Option<i32>, name: string) -> (i64, s/T)\n    s is owner or ref\n    return $abort(\"no value\")\nfunc k(x: i32) -> ()\n";
     private const string Refusable = "func f<U>(value: (U, i32), code: i32) => ()\nfunc f<U>(value: ref/(i64, U), name: string) => ()\nfunc k(x: (i64, i32)) -> ()\n";
     private const string Items = "struct Item<T>\n    public init(value: T, code: i32) => ()\n    public init(value: T, name: string) => ()\n";
@@ -123,7 +121,8 @@ public class AcquisitionCorrelationTest
 
     // SPEC 7.4.4 ("before candidates are filtered"; "candidate elimination ... never establish[es] a correlation"), 10.8: a candidate that
     // an argument refuses still takes T from the parts after the misfit (an element, a Field's Type, a length, a call signature or a
-    // closure's header), as the other candidate does, so the expected result fills T in neither; two refused candidates likewise.
+    // closure's header), as the other candidate does, so the expected result fills T in neither; two refused candidates likewise. `make()`
+    // awaits its call, so that part, compared past the misfit, is the one source of T.
     [Theory]
     [InlineData("value: (i32, T)", "value: (i64, T)", "t")]
     [InlineData("value: (i32, T)", "value: (i64, T)", "(x, x)")]
@@ -139,8 +138,8 @@ public class AcquisitionCorrelationTest
     public void ARefusedCandidateTakesTheEvidencePastItsMisfit(string fits, string misfits, string argument)
     {
         const string End = " => $abort(\"no value\")\n";
-        var source = $"func g<T>(v: T, {fits}, code: i32) -> (T, i32){End}func g<T>(v: T, {misfits}, code: i32) -> (i32, T){End}func one(a: i32) -> i32 => a\n" +
-            $"func k(c: bool, x: i32, t: (i32, i32), a: [2 of i32]) -> ()\n    let r: (i32, i32) = g(1, {argument}, 0)";
+        var source = Make + $"func g<T>(v: T, {fits}, code: i32) -> (T, i32){End}func g<T>(v: T, {misfits}, code: i32) -> (i32, T){End}func one(a: i32) -> i32 => a\n" +
+            $"func k(c: bool, x: i32, t: (i32, i32), a: [2 of i32]) -> ()\n    let r: (i32, i32) = g(make(), {argument}, 0)";
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
     }
@@ -154,8 +153,8 @@ public class AcquisitionCorrelationTest
     public void RefusedCandidatesCompareTheSameEvidence(string code, string first, string second, string third, string argument)
     {
         const string End = " => $abort(\"no value\")\n";
-        var source = $"func g<T>(v: T, value: {first}, code: i32) -> (T, i32){End}func g<T>(v: T, value: {second}, code: i32) -> (i32, T){End}" +
-            $"func g<T>(v: T, value: {third}, code: i32) -> (T, i32){End}func k(t: (i32, i32), a: [2 of i32]) -> ()\n    let r: (i32, i32) = g(1, {argument}, 0)";
+        var source = Make + $"func g<T>(v: T, value: {first}, code: i32) -> (T, i32){End}func g<T>(v: T, value: {second}, code: i32) -> (i32, T){End}" +
+            $"func g<T>(v: T, value: {third}, code: i32) -> (T, i32){End}func k(t: (i32, i32), a: [2 of i32]) -> ()\n    let r: (i32, i32) = g(make(), {argument}, 0)";
         var c = MinimalEmissionTest.Analyze(source);
         c.Binding.ReportDiagnostics();
         Assert.Equal(code, string.Join(", ", TestDiagnostics.Of(c).Select(static x => x.Code)));
@@ -199,11 +198,11 @@ public class AcquisitionCorrelationTest
     // alone, in a whole whose every place holds one, across the wholes of two arguments, or past the wholes another slot's conflict refuses.
     [Theory]
     [InlineData(Choice + "    let r: (i32, i32) = record(x, 0)")]
-    [InlineData(Choice + "    let r: (Array<i32>, i32) = record([x], 0)")]
-    [InlineData(Choice + "    let r: (Array<i32>, i32) = record([x, 1], 0)")]
-    [InlineData(Choice + "    let r: ((i32, i32), i32) = record((x, x), 0)")]
-    [InlineData(Pair + "func k(x: i32, y: i32) -> ()\n    let r: ((i32, i32), i32) = pair((x, 1), (2, y), 0)")]
-    [InlineData(Conflict + "    let r: (Array<i32>, Array<i32>) = g([x], [z], [x], 0)")]
+    [InlineData(HangChoice + "    let r: (Array<i32>, i32) = f([x], .None, 0)")]
+    [InlineData(HangChoice + "    let r: (Array<i32>, i32) = f([x, 1], .None, 0)")]
+    [InlineData(HangChoice + "    let r: ((i32, i32), i32) = f((x, x), .None, 0)")]
+    [InlineData(PairHang + "    let r: ((i32, i32), i32) = pair((x, 1), (2, x), .None, 0)")]
+    [InlineData(ConflictHang + "    let r: (Array<i32>, Array<i32>) = g([x], [z], [x], .None, 0)")]
     public void AnExpectedResultFillsOnlyWhatNoTypedEvidenceBinds(string source)
     {
         var c = MinimalEmissionTest.Analyze(source);

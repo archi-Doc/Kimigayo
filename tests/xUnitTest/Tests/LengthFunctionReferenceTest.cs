@@ -90,7 +90,7 @@ public sealed class LengthFunctionReferenceTest
     [InlineData("return twopq(Tag.init(put<2>), Hold.init(put<3>), b)", "NoApplicableOverload_Kd")]
     [InlineData("return Pair2.init(Hold.init(put<3>), Hold.init(put<2>)).v", "NoApplicableOverload_Kd")]
     [InlineData("return Pair2q.init(Hold.init(put<2>), Hold.init(put<3>)).v", "NoApplicableOverload_Kd")]
-    [InlineData("return two(Hold.init(put<M>), Hold.init(put<N>), a)", "NoApplicableOverload_Kd")] // K has two sources (SPEC 10.8): a and the kept item's signature.
+    [InlineData("return two(Hold.init(put<M>), Hold.init(put<N>), a)", "NoApplicableOverload_Kd")] // K has sources that disagree (SPEC 10.8): a, and the signature of put<M>, which P answers by `P is Q`.
     [InlineData("return twoq(Hold.init(put<N>), Hold.init(put<M>), a)", "NoApplicableOverload_Kd")]
     [InlineData("return need(Hold.init(put<M>), Hold.init(put<N>))", "UnprovenConstraint_Kd")]
     [InlineData("return need(Hold.init(put<N>), Hold.init(put<M>))", "UnprovenConstraint_Kd")]

@@ -83,7 +83,7 @@ public sealed partial class Binding
     // the comparison is the located limit instead (ComparedRegionLimit) and its clause is the one that the trial's verdict rests on
     // (`clauseFailure`, ClauseFact.Rank), so nothing else of the trial is Unknown on its own.
     private CallableConstraintFact? CallableOriginFailure(
-        InvocationKoto call, in FnSig signature, FunctionKoto function, ReadOnlySpan<int> mapping, in ReferenceConstraintFailure? clauseFailure, out bool limit)
+        InvocationKoto call, in FnSig signature, ReadOnlySpan<int> mapping, in ReferenceConstraintFailure? clauseFailure, out bool limit)
     {
         var fact = this.trialUnknown;
         this.trialUnknown = null;
