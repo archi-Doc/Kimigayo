@@ -1121,6 +1121,33 @@ public partial class CallOriginRelationTest
         CompilationTestHelper.AssertRecordsAtLines($"{form}, written again", program + "    v = two@move\n    return count(s@ref)\n" + Main, "ComparisonLoanConflict_Kd: v = two@move");
     }
 
+    // SPEC 10.8, 15.3.6, 15.6.1: the same of what a declared Type needs of itself: by a borrow that it stores, itself, in a Case or in its base, or by a clause that it writes. A Type of a local's borrow that is put on such a
+    // shelf later is lent. Fail-before: the row that the comparison left did not say that a clause asks it, so it was read as evidence and T's outer Origin was b.
+    [Theory]
+    [InlineData("struct", "Box<ref{b}/i32>", "Box<ref{origin c}/i32>{origin z}", "Box.init(q@ref)")]
+    [InlineData("clause", "Pair{far: b}", "Pair{near: origin z, far: origin c}", "Pair.init(q@ref)")]
+    [InlineData("Case", "Pick<ref{b}/i32>", "Pick<ref{origin c}/i32>{origin z}", ".One(q@ref)")]
+    [InlineData("base", "Crate<ref{b}/i32>", "Crate<ref{origin c}/i32>{origin z}", "Crate.init(q@ref)")]
+    [InlineData("Tuple", "(Box<ref{b}/i32>, i32)", "(Box<ref{origin c}/i32>{origin z}, i32)", "(Box.init(q@ref), 1)")]
+    public void WhatADeclaredTypeInAHeaderNeedsGivesItsSlotNoOrigin(string form, string read, string held, string value)
+    {
+        var reader = $"func [] (v: {read}) -> bool => true";
+        var holders = Views + Holders + $"func asks(s: ref/Shelf<{held}>, y: uniq/ref{{z}}/i32) => ()\nfunc put(s: uniq/Shelf<{held}>, v: {held.Replace("origin ", string.Empty, StringComparison.Ordinal)}) => ()\n";
+        foreach (var (parameters, arguments, maker) in (ReadOnlySpan<(string, string, string)>)[
+            ("last: Option<T>, fits: (T) -> bool", $".None, {reader}", string.Empty), ("fits: (T) -> bool, last: Option<T>", $"{reader}, .None", string.Empty),
+            ("last: Option<T>, more: (T) -> bool, fits: (T) -> bool", $".None, {reader}, {reader}", string.Empty), ("self: ref/Self, last: Option<T>, fits: (T) -> bool", $".None, {reader}", "Maker.init().")])
+        {
+            var name = $"{form}: {maker}{arguments}";
+            var program = holders + (maker.Length == 0 ? string.Empty : "struct Maker\n    public init() => ()\n    public ") + $"func shelf<T>({parameters}) -> Shelf<T> => Shelf.init(fits@move)\n";
+            var asked = $"    let s = {maker}shelf({arguments})\n    asks(s@ref, y)\n" + Main;
+            CompilationTestHelper.AssertRecordsAtLines(name, program + "func use(x: ref{origin b}/i32, y: uniq/ref{origin e}/i32)\n    b outlives e\n" + asked, string.Empty);
+            CompilationTestHelper.AssertRecordsAtLines($"{name}, longer", program + "func use(x: ref{origin b}/i32, y: uniq/ref{origin e}/i32)\n" + asked, "UnprovenOriginRelation_Kd: asks(s@ref, y)");
+            var lent = $"func use(one: ref{{origin b}}/i32, two: ref{{b}}/i32) -> i32\n    var q = one\n    var s = {maker}shelf({arguments})\n    put(s@uniq, {value})\n";
+            CompilationTestHelper.AssertRecordsAtLines($"{name}, lent", program + lent + "    let n = s.size\n    q = two\n    return n\n" + Main, string.Empty);
+            CompilationTestHelper.AssertRecordsAtLines($"{name}, written again", program + lent + "    q = two\n    return s.size\n" + Main, "ComparisonLoanConflict_Kd: q = two");
+        }
+    }
+
     // SPEC 15.3.6 ("the meet of all upper bounds"), 10.8: what the header needs shortens what evidence gives, and gives way to it. `given`: the view on the shelf has T's outer Origin m, and the reader's header
     // needs its own b to outlive that, which nothing else proves; `chosen`: a function that gives a view of its own back, at b, makes T's outer Origin b, though b is what its header needs too.
     [Theory]
@@ -1163,6 +1190,10 @@ public partial class CallOriginRelationTest
 
     private const string Views = "struct View {origin a}\n    public let name: ref{a}/i32\nstruct Shelf<T>\n    public let size: i32\n    public var last: Option<T>\n    let fits: (T) -> bool\n" +
         "    public init(fits: (T) -> bool)\n        self.size = 0\n        self.last = .None\n        self.fits = fits@move\nfunc want(s: ref/Shelf<ref{origin z}/View{origin c}>, y: uniq/ref{z}/i32) => ()\n";
+
+    private const string Holders = "struct Box<T> {origin a}\n    public let x: ref{a}/T\n    public init(x: ref{a}/T) => self.x = x\nstruct Pair {origin near, origin far}\n    far outlives near\n    public let x: Option<ref{near}/i32>\n    public let y: Option<ref{far}/i32>\n" +
+        "    public init(x: ref{near}/ref{far}/i32)\n        self.x = .None\n        self.y = .None\nenum Pick<T> {origin a}\n    One(ref{a}/T)\n    No\nopen struct Base<T> {origin a}\n    public let x: ref{a}/T\n    public init(x: ref{a}/T) => self.x = x\n" +
+        "struct Crate<T> {origin a} : Base<T>{a}\n    public init(x: ref{a}/T) : base(x) => ()\n";
 
     private const string ReadsView = "func [] (v: ref/View{b}) -> bool => true";
 

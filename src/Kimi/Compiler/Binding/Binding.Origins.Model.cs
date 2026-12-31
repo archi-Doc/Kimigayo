@@ -786,6 +786,16 @@ internal readonly struct CallableInstance
     // BeginRequest builds it from Assume alone.
     internal bool RequirementOnly { get; private init; }
 
+    // What the request asks for (BindingObligation's marks): neither, a fit of two parts, which is evidence of a region that it bounds; or what a Type needs of itself, a clause that a callable or
+    // its Type declares, or a layer's or a stored part's well-formedness, which gives a region nothing (SPEC 10.8, 15.3.6). Who asks says it (Needing), and each row that the request leaves
+    // to the body carries it (Binding.LeavesBodyRows, their one writer).
+    internal Koto? Clause { get; private init; }
+
+    internal bool WellFormed { get; private init; }
+
+    // The same comparison, asked for `clause`, or without one for a Type's well-formedness (WellFormedPremise.Clause).
+    internal CallableInstance Needing(Koto? clause) => this with { Clause = clause, WellFormed = clause is null };
+
     // The enclosing premises of a comparison nested in this one: this comparison's required signature before its own enclosing ones.
     // A signature that carries no Origin has no well-formedness, so it adds no node.
     internal ComparisonPremises? Enclosing => this.expected is { CarriesOrigin: true } required ? new(required, this.expectedBinder, this.outer) : this.outer;
@@ -1040,5 +1050,8 @@ public sealed partial class Binding
 
         // Whether the row is one that a Callable condition leaves to the body (Binding.CallableRows; BindingObligation.Compared): what makes a way available, and none that the way leaves (AddWays).
         internal bool Compared { get; init; }
+
+        // Such a row's BindingObligation.WellFormed.
+        internal bool WellFormed { get; init; }
     }
 }

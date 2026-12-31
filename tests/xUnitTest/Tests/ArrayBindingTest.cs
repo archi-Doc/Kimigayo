@@ -203,6 +203,73 @@ public class ArrayBindingTest
     public void ALiteralWithoutAnArrayExpectationTakesItsOwnType(string source, string records)
         => Assert.Equal(records, Records(source));
 
+    // SPEC 4.3.1 Places, 6.5.2, 10.5.3, 10.5.4, 14.9.2 step 3 (PLAN G3111): a part that has no Type of its own, a Case, an anonymous function or a
+    // reference that needs S, waits for its place's Type in a collecting literal as in a selection, in any order, at any depth. Where no part
+    // gives a Type, each such part has its own record (step 4), and the literal none.
+    [Theory]
+    [InlineData("[State.On, .Off]", "")]
+    [InlineData("[.Off, State.On]", "")]
+    [InlineData("[find(1), .None]", "")]
+    [InlineData("[.None, find(1)]", "")]
+    [InlineData("[Option.Some(1), .Some(2), .None]", "")]
+    [InlineData("[1: State.On, 2: .Off]", "")]
+    [InlineData("[1: .Off, 2: State.On]", "")]
+    [InlineData("[(\"ann\", Option.Some(3)), (\"bob\", .None)]", "")]
+    [InlineData("[(.Off, find(1)), (State.On, .None)]", "")]
+    [InlineData("[[.Off], [State.On, .On], []]", "")]
+    [InlineData("[if c => .On else => .Off, State.On]", "")]
+    [InlineData("[Option.Some(State.On), .Some(.Off)]", "")]
+    [InlineData("[maker(), func (v) => v * 2]", "")]
+    [InlineData("[func (v: i32) => v * 2, maker()]", "")]
+    [InlineData("[1: maker(), 2: func (v) => v * 2]", "")]
+    [InlineData("[maker(), twice]", "")]
+    [InlineData("[twice, maker()]", "")]
+    [InlineData("[maker(), same]", "")]
+    [InlineData("[func (v: i32) => v]", "")]
+    [InlineData("[.Off, .On]", "UnresolvedBinding_Kd .Off; UnresolvedBinding_Kd .On")]
+    [InlineData("[1: .Off]", "UnresolvedBinding_Kd .Off")]
+    [InlineData("[[.Off], [.On]]", "UnresolvedBinding_Kd .Off; UnresolvedBinding_Kd .On")]
+    [InlineData("[.Off, []]", "UnresolvedBinding_Kd .Off")]
+    [InlineData("[(if c => .On else => .Off)]", "UnresolvedBinding_Kd .On; UnresolvedBinding_Kd .Off")]
+    [InlineData("[1: [.Off], 2: [.On]]", "UnresolvedBinding_Kd .Off; UnresolvedBinding_Kd .On")]
+    [InlineData("[twice]", "AmbiguousBinding_Kd twice")]
+    [InlineData("[func (v) => v]", "UnresolvedBinding_Kd v")]
+    [InlineData("[State.On, .Busy]", "UnresolvedBinding_Kd .Busy")]
+    [InlineData("[.Busy, State.On, .Idle]", "UnresolvedBinding_Kd .Busy; UnresolvedBinding_Kd .Idle")]
+    [InlineData("[State.On, find(1), .Off]", "TypeMismatch_Kd [State.On, find(1), .Off]; UnresolvedBinding_Kd .Off")]
+    [InlineData("[1, .Off]", "UnresolvedBinding_Kd .Off")]
+    [InlineData("[Option.Some(1), .Some(\"x\")]", "TypeMismatch_Kd .Some(\"x\")")]
+    [InlineData("[Option.Some(1), .Some(missing)]", "UnresolvedBinding_Kd missing")]
+    [InlineData("[missing, .Off]", "UnresolvedBinding_Kd missing; UnresolvedBinding_Kd .Off")]
+    [InlineData("[func (v: i32) => v, func (v: i32) => v]", "TypeMismatch_Kd [func (v: i32) => v, func (v: i32) => v]")]
+    public void APartWithoutATypeOfItsOwnWaitsForItsPlace(string literal, string records)
+        => Assert.Equal(records, Records("enum State\n    On\n    Off\nfunc find(n: i32) -> Option<i32> => .Some(n)\nfunc maker() -> (i32) -> i32 => func (v) => v\n" +
+            "func twice(v: i32) -> i32 => v * 2\nfunc twice(v: i64) -> i64 => v * 2\nfunc same<T>(v: T) -> T => v@move\nlet c = true\nlet x = " + literal + "\n"));
+
+    // SPEC 15.3.6, 15.6.1 (PLAN G3111): what such a part borrows is a Loan of the literal's Type, as a typed part's is.
+    [Theory]
+    [InlineData("[Option.Some(a@ref), .Some(b@ref)]")]
+    [InlineData("[.Some(b@ref), Option.Some(a@ref)]")]
+    [InlineData("[1: Option.Some(a@ref), 2: .Some(b@ref)]")]
+    [InlineData("[[Option.Some(a@ref)], [.Some(b@ref)]]")]
+    public void AWaitingPartsBorrowIsHeldByTheLiteral(string literal)
+    {
+        const string Before = "var a = 1\nvar b = 2\nlet x = ";
+        Assert.Equal(string.Empty, Records(Before + literal + "\nlet n = x.length\nb = 5\n"));
+        Assert.Equal("ComparisonLoanConflict_Kd b = 5", Records(Before + literal + "\nb = 5\nlet n = x.length\n"));
+    }
+
+    // The same values by run: short Cases, one with an owned payload, and functions, each converted to its place's Type.
+    [Fact]
+    public void WaitingPartsRunNatively()
+    {
+        const string Source =
+            "enum State\n    On\n    Off\nfunc say(s: ref/State) -> string => match s\n    .On => \"on\"\n    .Off => \"off\"\nfunc maker() -> (i32) -> i32 => func (v) => v + 10\nfunc twice(v: i32) -> i32 => v * 2\nfunc twice(v: i64) -> i64 => v * 2\n" +
+            "let states = [.Off, State.On]\nfor s in states => Console.writeLine(say(s))\nlet table = [1: State.On, 2: .Off]\nConsole.writeLine(say(table[2]@ref))\nlet name = \"ann\"\nlet marks = [(1, Option.Some(\"bob\")), (2, .Some(name@move)), (3, .None)]\n" +
+            "for m in marks\n    match m.1@ref\n        .Some(let n) => Console.writeLine(n)\n        .None => Console.writeLine(\"-\")\nlet steps = [func (v) => v - 1, maker(), twice]\nvar n = 1\nfor f in steps => n = f(n)\nConsole.writeLine(\"\\(n)\")";
+        ScalarEmissionTest.EmitFixture("ArrayWaitingParts", Source, "off\non\noff\nbob\nann\n-\n20\n");
+    }
+
     // Each inferred inner Array owns its own buffer, destroyed recursively with the outer Array.
     [Fact]
     public void NestedIndependentLiteralsHaveRecursiveStorage()

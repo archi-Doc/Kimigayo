@@ -721,7 +721,7 @@ public sealed partial class Binding
         // the premises at the use prove it, unless the requirement's own premises do: LeavesBodyRows decides it for every conjunct, and
         // the premises decide only one that leaves no row. An open initializer's bound keeps its place (BoundedInitializer; PLAN G74 U1,
         // G2269): that bound is the fit's one row.
-        if (fit != ConjunctFit.Initializer && this.LeavesBodyRows(writtenLonger, writtenShorter, use, comparison, condition, null))
+        if (fit != ConjunctFit.Initializer && this.LeavesBodyRows(writtenLonger, writtenShorter, use, comparison, condition))
         {
             return true;
         }
@@ -788,7 +788,7 @@ public sealed partial class Binding
     // declaration's end as written is that signature's declaration row (Stamped). A deferred slot's provisional Origin is its meet with its
     // pending atom, so a call images the meet's operands and the completion names no other declaration's atom (one that did is BU-102's
     // broken contract). The ends arrive as written; the comparison reads them here (ComparedEnd), as ComparedRegionLimit classes a failure.
-    private bool LeavesBodyRows(BoundOrigin longer, BoundOrigin shorter, Koto use, in CallableInstance comparison, BorrowPattern condition, Koto? clause)
+    private bool LeavesBodyRows(BoundOrigin longer, BoundOrigin shorter, Koto use, in CallableInstance comparison, BorrowPattern condition)
     {
         if (comparison.Rows is not { } rows || comparison.MeetOperand)
         {
@@ -799,7 +799,7 @@ public sealed partial class Binding
         shorter = this.ComparedEnd(shorter, use, comparison, condition);
         if (this.formingBody.IsBody && (this.DeferredIn(longer) is not null || this.DeferredIn(shorter) is not null))
         {
-            rows.Add(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, longer, shorter, Clause: clause) { Cases = new(condition), Compared = true });
+            rows.Add(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, longer, shorter, Clause: comparison.Clause, WellFormed: comparison.WellFormed) { Cases = new(condition), Compared = true });
             return true;
         }
 
@@ -831,7 +831,7 @@ public sealed partial class Binding
 
             if (row)
             {
-                rows.Add(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, operand, bound, Clause: clause) { Cases = new(condition), Compared = true });
+                rows.Add(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, operand, bound, Clause: comparison.Clause, WellFormed: comparison.WellFormed) { Cases = new(condition), Compared = true });
             }
         }
 

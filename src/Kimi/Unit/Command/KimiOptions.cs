@@ -41,7 +41,7 @@ public class KimiOptions
         (TataraCommand.Name, string.Empty, static x => ActivatorUtilities.CreateInstance<TataraCommand>(x)),
         (TestCommand.Name, "<input>", static x => ActivatorUtilities.CreateInstance<TestCommand>(x)),
         (ToolchainCommand.Name, "verify", static x => ActivatorUtilities.CreateInstance<ToolchainCommand>(x)),
-        (LspCommand.Name, string.Empty, static x => ActivatorUtilities.CreateInstance<LspCommand>(x)),
+        (CspCommand.Name, string.Empty, static x => ActivatorUtilities.CreateInstance<CspCommand>(x)),
     ];
 
     private static readonly string[] Compiling = [CheckCommand.Name, EmitCommand.Name, BuildCommand.Name, RunCommand.Name, TestCommand.Name];

@@ -130,7 +130,7 @@ internal static class HoverMeasurements
         return new { iterations, milliseconds, bytes };
     }
 
-    // Model an already queued FIFO burst on the real state owner. The interval ends after didChange is applied;
+    // Model an already queued FIFO burst on the real core and window. The interval ends after didChange is applied;
     // Response construction/enqueue is inside it. Parsing, transport and asynchronous serialization/drain are outside it.
     private static object Queued(HoverParticipant[] participants, int requests, bool cached, string source, SourcePosition position)
     {
@@ -141,7 +141,7 @@ internal static class HoverMeasurements
             using var workload = HoverWorkloads.Session(participants, source, position);
             if (cached)
             {
-                workload.Session.Process(workload.Hover, 0);
+                workload.Process(workload.Hover);
                 workload.Sender.FlushAsync().GetAwaiter().GetResult();
             }
 
@@ -149,10 +149,10 @@ internal static class HoverMeasurements
             var start = Stopwatch.GetTimestamp();
             for (var request = 0; request < requests; request++)
             {
-                workload.Session.Process(workload.Hover, 0);
+                workload.Process(workload.Hover);
             }
 
-            workload.Session.Process(workload.Edit, 0);
+            workload.Process(workload.Edit);
             var elapsed = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
             workload.Sender.FlushAsync().GetAwaiter().GetResult();
             if (sample >= 0)

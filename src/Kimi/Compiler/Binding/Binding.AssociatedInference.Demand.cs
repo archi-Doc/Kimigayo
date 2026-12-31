@@ -22,7 +22,7 @@ namespace Kimi.Compiler;
 // - Work (PLAN Q-1724; SPEC 8.3.3 Limits, IMPL A.4): no state is evaluated inside the evaluation of another, so no program is too deep for
 //   the host stack. The request keeps the states with no answer on one list (inferenceStates), and AnswerStates evaluates its top. An
 //   evaluation that reads such a state puts it on the list (AwaitState), reads it as pending and is given up (GivenUp): what it computes
-//   from there on is kept nowhere. A run gives up only the source it is at and goes on with the next one (NextSource), so one evaluation
+//   from there on is kept nowhere beyond it. A run gives up only the source it is at and goes on with the next one (NextSource), so one evaluation
 //   names what each of its sources waits for. The states named are answered first, in the order read, then the evaluation is made again:
 //   once more at most for each state that it reads. On the list a state waits (HeldState.Waiting) until its own evaluation begins, and is
 //   open from then on (HeldState.Open), below the states that it named. So each open state waits for the one at the top: a waiting state
