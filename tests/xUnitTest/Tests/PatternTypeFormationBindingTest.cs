@@ -35,6 +35,13 @@ public class PatternTypeFormationBindingTest
         "struct Near {origin long, origin short}\n    long outlives short\n    public let far: ref{long}/i32\n    public let near: ref{short}/i32\n    public init(far: ref{long}/i32, near: ref{short}/i32)\n        self.far = far\n        self.near = near\n" +
         "func read(x: ref{origin a}/i32, y: ref{origin b}/i32) -> ref{a}/i32\n";
 
+    // AMatchOverAWaitingTypeIsAskedForEveryArm's Types and the heads of its functions: a clause of each holds for a region of the body only once the body's regions have closed.
+    private const string Waiting = "contract Kind\n    associate Part{origin s}\ncontract Show\n    func show(self: ref/Self) -> i32\nenum Slot<P> {origin a}\n    P is Kind\n    P.(Kind).Part{a} is Show\n    Full(ref{a}/i32)\n    Empty\n" +
+        "struct Desk<P> {origin a}\n    P is Kind\n    P.(Kind).Part{a} is Show\n    public var slot: Slot<P>{a}\n    public init(slot: Slot<P>{a}) => self.slot = slot@move\nenum Keep<T>\n    T is Owned\n    Full(T)\n    Empty\n";
+
+    private const string WaitingHead = "func read<P>(e: ref{static}/i32, near: ref/i32) -> i32\n    P is Kind\n    P.(Kind).Part{static} is Show\n";
+    private const string WaitingSlot = "    var v = Slot<P>.Full(e)\n    v = .Empty\n";
+
     // PLAN G464 (SPEC 15.6.1, 15.3.4): a pattern's Type holding a Function Type is formed without the nested signature, whose input is
     // its premise, so the plan is Proven (dev: UnprovenConstraint_Kd at each pattern and Unsupported_Kd at each arm of the Pending plan).
     [Theory]
@@ -161,6 +168,45 @@ public class PatternTypeFormationBindingTest
             "PatternPayloadOpenSemantics",
             Slot.Replace("<s/T, V>", "<s/T>", StringComparison.Ordinal) + "    T is ref{a}/i32\n" + SlotMatch + "public func main()\n    let n: i32 = 7\n    let m = n@ref\n    Console.writeLine(\"\\(f(m@ref, m))\")\n",
             "7\n");
+
+    // SPEC 14.8.4, 15.3.6, 23.1.2 (PLAN G4231): a match over a Type whose clause is proven only once the regions of the body have closed needs every arm, as one over a
+    // Type proven before does. Fail-before: no record at any row, and the match read the payload of a Case that the value has not.
+    [Theory]
+    [InlineData("inferred", WaitingSlot + "    match v\n        .Full(let y) => return y@follow\n<arm>", "        .Empty => return 0\n", "match v")]
+    [InlineData("value", WaitingSlot + "    return match v\n        .Full(let y) => y@follow\n<arm>", "        .Empty => 0\n", "return match v")]
+    [InlineData("moved", WaitingSlot + "    match v@move\n        let w if e@follow > 9 => return 1\n<arm>", "        let w => return 0\n", "match v@move")]
+    [InlineData("option", "    var v = Option.Some(Slot<P>.Full(e))\n    v = .None\n    match v@ref\n        .Some(let s) => return 1\n<arm>", "        .None => return 0\n", "match v@ref")]
+    [InlineData("nested", WaitingSlot + "    var o = Option.Some(v@move)\n    match o@ref\n        .None => return 0\n        .Some(let s) => match s\n            .Full(let y) => return y@follow@follow\n<arm>", "            .Empty => return 1\n", ".Some(let s) => match s")]
+    [InlineData("part", "    var d = Desk<P>.init(Slot<P>.Full(e))\n    d.slot = .Empty\n    match d.slot\n        .Full(let y) => return y@follow\n<arm>", "        .Empty => return 0\n", "match d.slot")]
+    [InlineData("element", "    var row = [Slot<P>.Full(e)]\n    row[0] = .Empty\n    match row[0]\n        .Full(let y) => return y@follow\n<arm>", "        .Empty => return 0\n", "match row[0]")]
+    [InlineData("choice", WaitingSlot + "    var u = Slot<P>.Full(e)\n    let w = if e@follow > 9 => u@move else => v@move\n    match w\n        .Full(let y) => return y@follow\n<arm>", "        .Empty => return 0\n", "match w")]
+    [InlineData("closure", WaitingSlot + "    let f = func [v@ref] () -> i32\n        match v\n            .Full(let y) => return y@follow@follow\n<arm>    return f()\n", "            .Empty => return 0\n", "match v")]
+    [InlineData("let", "    let v = Slot<P>.Full(e)\n    match v\n        .Full(let y) => return y@follow\n<arm>", "        .Empty => return 0\n", "match v")]
+    [InlineData("owned", "    var v: Keep<ref/i32> = .Full(e)\n    v = .Empty\n    match v\n        .Full(let y) => return y@follow\n<arm>", "        .Empty => return 0\n", "match v")]
+    public void AMatchOverAWaitingTypeIsAskedForEveryArm(string form, string body, string arm, string match)
+    {
+        var program = Waiting + WaitingHead + body + "public func main() => ()\n";
+        CompilationTestHelper.AssertRecordsAtLines(form, program.Replace("<arm>", arm, StringComparison.Ordinal), string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines(form + " without its last arm", program.Replace("<arm>", string.Empty, StringComparison.Ordinal), "NonExhaustiveMatch_Kd: " + match);
+    }
+
+    // SPEC 23.1.2: where the clause fails at last, the Type's record and the match's are two failures.
+    [Fact]
+    public void AMatchOverATypeThatFailsAtLastIsAskedForEveryArm()
+        => CompilationTestHelper.AssertRecordsAtLines(
+            "late",
+            Waiting + WaitingHead + "    var v = Slot<P>.Full(e)\n    v = .Full(near)\n    match v\n        .Full(let y) => return y@follow\npublic func main() => ()\n",
+            "UnprovenConstraint_Kd: var v = Slot<P>.Full(e) | NonExhaustiveMatch_Kd: match v");
+
+    // Each arm of such a match, run, a whole-Subject binding's too.
+    [Fact]
+    public void AMatchOverAWaitingTypeRuns()
+    {
+        const string Source = Waiting + "struct Tag\n    Self is Show\n    public func show(self: ref/Self) -> i32 => 1\nstruct Word\n    Self is Kind\n    associate Part{origin s} is Tag\n" + WaitingHead +
+            "    var v = Slot<P>.Full(e)\n    if e@follow > 9 => v = .Empty\n    match v@move\n        let w => match w@ref\n            .Full(let y) => return y@follow@follow\n            .Empty => return 0\n" +
+            "group Store\n    public let small: i32 = 7\n    public let large: i32 = 10\npublic func main() => Console.writeLine(\"\\(read<Word>(Store.small@ref, Store.small@ref)) \\(read<Word>(Store.large@ref, Store.small@ref))\")\n";
+        ScalarEmissionTest.EmitFixture("PatternWaitingType", Source, "7 0\n");
+    }
 
     [Theory]
     [InlineData("Box<string>", "_")]

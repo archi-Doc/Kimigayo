@@ -627,15 +627,16 @@ public sealed partial class Binding
 
     // The plan's one reading of its Subject Type's formation verdict, at its root position `syntax` (BindMatch; its recheck,
     // CompletePatternAcquisitions). The Subject carries that Type (PLAN G1278), so a refuted or unproven one records nothing here: its
-    // record is at the Type's formation site; the plan is Invalid. Invariant: this proof is never less decided than the judgment that
-    // records the Type's formation, a written site's in the same or an enclosing declaration, whose premises the match's scope includes,
-    // or, for a call result (its site is in the callee), the call's own proof at the call; so an Invalid plan's unproven root rests on an
-    // Unknown recorded at Final there.
+    // record is at the Type's formation site; the plan is Invalid. Invariant: but for one that waits for the regions of the body
+    // (AwaitsRegions), which fails no plan, this proof is never less decided than the judgment that records the Type's formation, a written
+    // site's in the same or an enclosing declaration, whose premises the match's scope includes, or, for a call result (its site is in the
+    // callee), the call's own proof at the call; so an Invalid plan's unproven root rests on an Unknown recorded at Final there.
     private bool ReadSubjectTypeVerdict(PatternPlan plan, Koto syntax, BoundType type, BindingScope scope)
     {
         var proof = this.CheckTypeConstraints(type, scope, syntax);
-        plan.Invalid |= proof != ConstraintProof.Proven;
-        return proof == ConstraintProof.Proven;
+        var failed = proof != ConstraintProof.Proven && !this.AwaitsRegions(proof, type);
+        plan.Invalid |= failed;
+        return !failed;
     }
 
     private void CompletePatternAcquisitions()
