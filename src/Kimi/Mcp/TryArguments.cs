@@ -81,7 +81,7 @@ internal sealed record WrittenEdit(string? Document = null, string? Quote = null
     public static WrittenEdit Read(JsonElement edit, int number)
     {
         var read = new WrittenEdit();
-        foreach (var member in edit.ValueKind == JsonValueKind.Object ? edit.EnumerateObject() : throw Bad("is an object"))
+        foreach (var member in edit.ValueKind == JsonValueKind.Object ? edit.EnumerateObject() : throw Bad("must be an object"))
         {
             var (name, value) = (member.Name, member.Value);
             read = name switch
@@ -91,7 +91,7 @@ internal sealed record WrittenEdit(string? Document = null, string? Quote = null
                 "new" => read with { New = Text() },
                 "content" => read with { Content = Text() },
                 "create" => read with { Create = Text() },
-                "delete" => value.ValueKind == JsonValueKind.True ? read with { Delete = true } : throw Bad("has \"delete\":true or no \"delete\""),
+                "delete" => value.ValueKind == JsonValueKind.True ? read with { Delete = true } : throw Bad($"has \"delete\":{DiagnosticText.Bound(value.GetRawText()).Text}: send \"delete\":true, or leave it out"),
                 "as" => read with { As = TryArguments.IsNumber(Text()) ? value.GetString() : throw Bad("needs in \"as\" the number of a state that an answer showed") },
                 _ => throw TryException.Refuse(RefusalReason.UnknownArgument, "edits", Invariant($"Edit {number} has a member \"{DiagnosticText.Bound(name).Text}\", which try does not know; an edit has document with quote and new, content, create, delete or as.")),
             };
@@ -106,7 +106,7 @@ internal sealed record WrittenEdit(string? Document = null, string? Quote = null
             { Quote: null, New: not null } when whole == 0 => throw Bad("has \"new\" without \"quote\": \"new\" takes the place of a quotation. To replace the whole document send \"content\""),
             { Quote: not null, New: null } when whole == 0 => throw Bad("has \"quote\" without \"new\": say what takes its place, an empty text to delete it"),
             { Quote: "" } => throw Bad("has an empty \"quote\", which stands everywhere: quote some text"),
-            _ when whole + (read.Quote is null && read.New is null ? 0 : 1) != 1 => throw Bad("says not exactly one thing: \"quote\" with \"new\", \"content\", \"create\", \"delete\" or \"as\""),
+            _ when whole + (read.Quote is null && read.New is null ? 0 : 1) != 1 => throw Bad("must do exactly one thing: \"quote\" with \"new\", \"content\", \"create\", \"delete\" or \"as\""),
             _ => read,
         };
 

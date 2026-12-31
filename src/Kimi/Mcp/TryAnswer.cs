@@ -130,7 +130,8 @@ internal sealed record AnswerPart(string From, TryArguments? Next);
 /// <param name="Candidate">Whether it was made by edits, by this request or by an earlier one; null for no.</param>
 /// <param name="From">The state that this request edited; null without edits.</param>
 /// <param name="Seen">Of a candidate, whether an earlier answer showed it as the disk's; null for no.</param>
-internal readonly record struct CheckedState(string Number, bool Now, bool? Candidate = null, string? From = null, bool? Seen = null);
+/// <param name="NotCandidate">Of the disk's state, the newest kept candidate that was never seen on the disk, and which it is not; null for none.</param>
+internal readonly record struct CheckedState(string Number, bool Now, bool? Candidate = null, string? From = null, bool? Seen = null, string? NotCandidate = null);
 
 internal readonly record struct StateName(string Project, string Number);
 
@@ -155,28 +156,43 @@ internal sealed record AnswerList<T>(int Count, T[]? Items, int? First = null, s
 /// <summary>A change that edits made: of a document as a whole, or of the lines that edits touch.</summary>
 /// <param name="At">The place in the base.</param>
 /// <param name="Change">What became of it.</param>
-/// <param name="Taken">The base's lines there; null for none, and for what is no text that is known.</param>
-/// <param name="Given">The candidate's lines there; null for none.</param>
-internal sealed record EditedItem(Place At, DocumentChange Change, ShownText? Taken, ShownText? Given)
+/// <param name="ShownFrom">The base's line at which the lines shown begin; null where it is the first one of the place.</param>
+/// <param name="Taken">The base's lines that differ; null for none.</param>
+/// <param name="Given">The candidate's lines that differ; null for none.</param>
+internal sealed record EditedItem(Place At, DocumentChange Change, int? ShownFrom, ShownText? Taken, ShownText? Given)
 {
     /// <summary>Forms the entries of the changes.</summary>
     /// <param name="changes">The changes.</param>
     /// <param name="folder">The project's folder.</param>
     /// <returns>The entries.</returns>
     public static IEnumerable<EditedItem> Of(IEnumerable<PathChange> changes, string folder)
-        => changes.SelectMany(x => x.Parts().Select(y => new EditedItem(Place.Of(TryAnswer.Name(x.File.Value, folder), y.At), y.Change, ShownText.Of(y.Taken, y.Offset), ShownText.Of(y.Given, y.Offset))));
+        => changes.SelectMany(x => x.Parts().Select(y =>
+        {
+            // A line that is too long is shown around the first difference.
+            var place = y.Taken?.Text.AsSpan().CommonPrefixLength(y.Given?.Text) ?? 0;
+            var from = (y.Taken ?? y.Given) is null || y.Line == (y.At?.Start.Line ?? 0) ? (int?)null : y.Line + 1;
+            return new EditedItem(Place.Of(TryAnswer.Name(x.File.Value, folder), y.At), y.Change, from, ShownText.Of(y.Taken, place), ShownText.Of(y.Given, place));
+        }));
 }
 
 /// <summary>A text of an answer, as many of its first lines as an entry shows.</summary>
-/// <param name="Text">The lines with their ends.</param>
+/// <param name="Text">The lines with their ends; null for what is not UTF-8 or could not be read.</param>
 /// <param name="LinesLeftOut">How many lines are left out or cut; null for none.</param>
-internal sealed record ShownText(string Text, int? LinesLeftOut)
+internal sealed record ShownText(string? Text, int? LinesLeftOut)
 {
     private const int MaximumLines = 12;
     private const int MaximumLength = 1_000;
 
-    public static ShownText? Of(string? text, int place)
-        => text is null ? null : TextEdits.FirstLines(text, MaximumLines, MaximumLength, place) is var (shown, left) ? new(shown, left == 0 ? null : left) : null;
+    public static ShownText? Of(ChangedLines? lines, int place)
+    {
+        if (lines?.Text is not { } text)
+        {
+            return lines is null ? null : new(null, null);
+        }
+
+        var (shown, left) = TextEdits.FirstLines(text, MaximumLines, MaximumLength, place);
+        return new(shown, left == 0 ? null : left);
+    }
 }
 
 internal readonly record struct NotCheckedItem(UncheckedKind What, string? Name, bool? Known);

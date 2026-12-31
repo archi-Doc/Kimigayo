@@ -22,14 +22,14 @@ public sealed partial class SnapshotTest
     [InlineData("a\r\nb\r\nc\r\n", "a\nb", "x\ny", "x\r\ny\r\nc\r\n", "0:0-1:1|a\\r\\nb\\r\\n|x\\r\\ny\\r\\n")]
     [InlineData("a\rb\r", "a\r\nb", "x\ny", "x\ry\r", "0:0-1:1|a\\rb\\r|x\\ry\\r")]
     [InlineData("a\nb\r\nc\r", "b\nc", "x\r\ny", "a\nx\ny\r", "1:0-2:1|b\\r\\nc\\r|x\\ny\\r")]
-    [InlineData("a\r\nb", "\nb", "\n\nb", "a\r\n\r\nb", "0:1-1:1|a\\r\\nb|a\\r\\n\\r\\nb")]
+    [InlineData("a\r\nb", "\nb", "\n\nb", "a\r\n\r\nb", "0:1-1:1||\\r\\n")]
     [InlineData("a\r\nb\r\n", "a\n", "", "b\r\n", "0:0-1:0|a\\r\\n|")]
     [InlineData("  a\nb\nc\n", "a\n", "", "  b\nc\n", "0:2-1:0|  a\\nb\\n|  b\\n")]
     [InlineData("  a\nb\nc\n", "a\n", "x", "  xb\nc\n", "0:2-1:0|  a\\nb\\n|  xb\\n")]
     [InlineData("  a\nb\nc\n", "a\n", "x\n", "  x\nb\nc\n", "0:2-1:0|  a\\n|  x\\n")]
     [InlineData("a\nb", "a\nb", "", "", "0:0-1:1|a\\nb|")]
     [InlineData("one", "one", "a\r\nb\rc\n", "a\nb\nc\n", "0:0-0:3|one|a\\nb\\nc\\n")]
-    [InlineData("a\r\n\r\nb", "\n\n", "\n", "a\r\nb", "0:1-2:0|a\\r\\n\\r\\n|a\\r\\n")]
+    [InlineData("a\r\n\r\nb", "\n\n", "\n", "a\r\nb", "0:1-2:0|\\r\\n|")]
     [InlineData("a\r\n\r\nb", "\n\n", "", "ab", "0:1-2:0|a\\r\\n\\r\\nb|ab")]
     [InlineData(Japanese, "\"😀\"", "\"語\"", "// 日本 😀\nlet a = \"語\"\n", "1:8-1:12|let a = \"😀\"\\n|let a = \"語\"\\n")]
     [InlineData("a\u2028b\nc", "b\nc", "d", "a\u2028d", "0:2-1:1|a\u2028b\\nc|a\u2028d")]
@@ -43,7 +43,7 @@ public sealed partial class SnapshotTest
             Assert.Empty(changes.Failures);
             Assert.Equal(Encoding.UTF8.GetBytes(mark + expected), candidate!.States[InputKey.File(this.In("main.kimi"))].Content!.GetBytes());
             var part = Assert.Single(Assert.Single(changes.Changes).Parts());
-            Assert.Equal(told, $"{Ranged(part.At!.Value)}|{Shown(part.Taken)}|{Shown(part.Given)}");
+            Assert.Equal(told, $"{Ranged(part.At!.Value)}|{Shown(part.Taken?.Text)}|{Shown(part.Given?.Text)}");
             Assert.Equal(text == expected ? DocumentChange.Unchanged : DocumentChange.Edited, part.Change);
             Assert.Equal(text == expected, ReferenceEquals(state, candidate));
         }
@@ -134,13 +134,44 @@ public sealed partial class SnapshotTest
         ];
         var (changes, candidate) = session.Prepare(state, edits);
         Assert.Equal("one\nab2c\nx\nthree\nfour\n5\n", Encoding.UTF8.GetString(candidate!.States[InputKey.File(main)].Content!.GetBytes()));
-        Assert.Equal(["1:0-2:0|two\\n|ab2c\\nx\\n", "4:0-4:4|five\\n|5\\n"], Assert.Single(changes.Changes).Parts().Select(static x => $"{Ranged(x.At!.Value)}|{Shown(x.Taken)}|{Shown(x.Given)}"));
+        Assert.Equal(["1:0-2:0|two\\n|ab2c\\nx\\n", "4:0-4:4|five\\n|5\\n"], Assert.Single(changes.Changes).Parts().Select(static x => $"{Ranged(x.At!.Value)}|{Shown(x.Taken?.Text)}|{Shown(x.Given?.Text)}"));
 
         // A line that is only added takes none.
         Assert.Equal("0:0-0:0||x\\n", Told(new DocumentEdit.Splice(main, new(0, 0), "x\n")));
         Assert.Equal("5:0-5:0||x", Told(new DocumentEdit.Splice(main, new(24, 0), "x")));
 
-        string Told(DocumentEdit edit) => string.Join(' ', Assert.Single(session.Prepare(state, [edit]).Changes.Changes).Parts().Select(static x => $"{Ranged(x.At!.Value)}|{Shown(x.Taken)}|{Shown(x.Given)}"));
+        string Told(DocumentEdit edit) => string.Join(' ', Assert.Single(session.Prepare(state, [edit]).Changes.Changes).Parts().Select(static x => $"{Ranged(x.At!.Value)}|{Shown(x.Taken?.Text)}|{Shown(x.Given?.Text)}"));
+    }
+
+    // Told are the lines that differ, from the line of the base at which they begin; the equal ones at both ends are not. An empty document is told as one, and
+    // where only the kind of line ends or the mark differs, no line is.
+    [Theory]
+    [InlineData("1\n2\n3\n", "1\nx\n3\n", "1|2\\n|x\\n")]
+    [InlineData("1\n2\n", "1\n2\nx\n", "2|-|x\\n")]
+    [InlineData("1\n1\n1\n", "1\n1\n", "2|1\\n|-")]
+    [InlineData("1\n1\n", "1\n1\n1\n", "2|-|1\\n")]
+    [InlineData("1\n2", "1\n2\n", "1|2|2\\n")]
+    [InlineData("1\r\n2\n3\r\n", "1\n2\nx\n", "2|3\\r\\n|x\\r\\n")]
+    [InlineData("1\r\n2\n", "1\n2\n", "2|-|-")]
+    [InlineData("", "1", "0||1")]
+    [InlineData("1\n", "", "0|1\\n|")]
+    public void TheEqualLinesAtBothEndsAreNotTold(string text, string written, string told)
+    {
+        var (session, state) = this.Edited("main.kimi", Encoding.UTF8.GetBytes("\uFEFF" + text));
+        session.Hold(state);
+        var main = this.In("main.kimi");
+        Assert.Equal(told, Told(session.Prepare(state, [new DocumentEdit.Write(main, written)])));
+
+        // The same document without its mark.
+        var other = session.Prepare(session.Prepare(state, [new DocumentEdit.Delete(main)]).Candidate!, [new DocumentEdit.Create(main, text)]).Candidate!;
+        Assert.EndsWith("|-|-", Told(session.Prepare(other, [new DocumentEdit.Restore(main, state)])), StringComparison.Ordinal);
+
+        static string Told((ChangeSet Changes, Snapshot? Candidate) made)
+        {
+            var part = Assert.Single(Assert.Single(made.Changes.Changes).Parts());
+            Assert.Equal(DocumentChange.ReplacedWhole, part.Change);
+            return $"{part.Line}|{(part.Taken is null ? "-" : Shown(part.Taken.Text))}|{(part.Given is null ? "-" : Shown(part.Given.Text))}";
+        }
     }
 
     // Edits that do not go together, and a text that no file can hold, are no change; each is told with the edit with which it collides.
@@ -150,7 +181,8 @@ public sealed partial class SnapshotTest
         var (session, state) = this.Edited("main.kimi", "a😀bcd"u8.ToArray());
         var main = this.In("main.kimi");
         Assert.Equal("2 Overlap 1", Failed(new DocumentEdit.Replace(main, "bc", "x"), new DocumentEdit.Replace(main, "cd", "y")));
-        Assert.Equal("2 Overlap 1", Failed(new DocumentEdit.Replace(main, "cd", "x"), new DocumentEdit.Replace(main, "bc", "y")));
+        Assert.Equal("1 Overlap 2", Failed(new DocumentEdit.Replace(main, "cd", "x"), new DocumentEdit.Replace(main, "bc", "y")));
+        Assert.Equal("2 Overlap 1, 3 Overlap 1", Failed(new DocumentEdit.Replace(main, "bcd", "x"), new DocumentEdit.Replace(main, "b", "y"), new DocumentEdit.Replace(main, "d", "z")));
         Assert.Equal("2 Overlap 1", Failed(new DocumentEdit.Replace(main, "bcd", "x"), new DocumentEdit.Splice(main, new(4, 0), "y")));
         Assert.Equal("2 Overlap 1", Failed(new DocumentEdit.Replace(main, "b", "x"), new DocumentEdit.Replace(main, "b", "x")));
         Assert.Equal("2 EditedTwice 1", Failed(new DocumentEdit.Write(main, "x"), new DocumentEdit.Replace(main, "b", "y")));
@@ -193,7 +225,7 @@ public sealed partial class SnapshotTest
         var (changes, candidate) = session.Prepare(state, [new DocumentEdit.Write(main, written)]);
         Assert.Equal(Encoding.UTF8.GetBytes(expected), candidate!.States[InputKey.File(main)].Content!.GetBytes());
         var part = Assert.Single(Assert.Single(changes.Changes).Parts());
-        Assert.Equal((DocumentChange.ReplacedWhole, null, before.StartsWith("b:", StringComparison.Ordinal)), (part.Change, part.At, part.Taken is not null));
+        Assert.Equal((DocumentChange.ReplacedWhole, null, before.StartsWith("b:", StringComparison.Ordinal)), (part.Change, part.At, part.Taken!.Text is not null));
 
         Assert.Equal(before switch { "unread" => "NotRead", "utf16" or "marked" => "NotUtf8", "b:" => "NoPlace", _ => null }, Refused(session, state, new DocumentEdit.Replace(main, "x", "y"))?.ToString());
         if (before == "unread")
@@ -355,6 +387,11 @@ public sealed partial class SnapshotTest
         this.WriteProject("App", "TestSources={\"sub/t.kimi\"}", ("sub/t.kimi", Tests));
         var third = session.Take();
         Assert.Equal(EditReason.NotKnownThere, Refused(session, third, new DocumentEdit.Restore(this.In("sub/t.kimi"), first)));
+
+        // What is absent before, too, stays as it was read: here its folder is not there.
+        Directory.Delete(Path.GetDirectoryName(this.In("sub/t.kimi").Value)!, true);
+        var fourth = session.Take();
+        Assert.Same(fourth, session.Prepare(fourth, [new DocumentEdit.Restore(this.In("sub/t.kimi"), fourth)]).Candidate);
 
         // Of one in its own folder it says by the listing that it is absent; the candidate, whose project names the file, has the absence that a read finds.
         var tests = this.In("t.kimi");

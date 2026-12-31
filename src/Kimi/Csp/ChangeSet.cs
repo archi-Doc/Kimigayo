@@ -84,6 +84,10 @@ internal readonly record struct FoundPlace(SourceRange Range, DiagnosticExcerptL
 /// <param name="Places">The first of these places.</param>
 internal sealed record EditFailure(int Edit, EditReason Reason, SourceIdentity File, int Other = 0, SourceRange? Searched = null, int Found = 0, FoundPlace[]? Places = null);
 
+/// <summary>The lines of a document that a change takes or gives.</summary>
+/// <param name="Text">The lines with their ends; null where the document is no UTF-8 text or could not be read.</param>
+internal sealed record ChangedLines(string? Text);
+
 /// <summary>The change of one document: the state that it has in the base, and the one that it has afterwards.</summary>
 /// <param name="File">The document, as its project spells it.</param>
 /// <param name="Before">The base's state.</param>
@@ -97,20 +101,25 @@ internal sealed record PathChange(SourceIdentity File, InputState Before, InputS
     public static SourceDocument? TextOf(SourceContent? content)
         => content is null || (content.Text is null && !Utf8.IsValid(content.GetBytes())) ? null : content.CreateDocument(string.Empty);
 
-    /// <summary>Tells the change in whole lines, as a difference of texts does: the document's, or that of the lines which edits touch, neighboring ones as one.</summary>
-    /// <returns>For each part, what became of it; its exact place in the base, null for the whole document; the base's lines and the later ones, null for
-    /// none and for what is no text; and where in the first line the first edit begins.</returns>
-    public List<(DocumentChange Change, SourceRange? At, string? Taken, string? Given, int Offset)> Parts()
+    /// <summary>Tells the change in whole lines, as a difference of texts does: the document's, or that of the lines which edits touch, neighboring ones as one;
+    /// the equal lines at both ends are left out.</summary>
+    /// <returns>For each part, what became of it; its exact place in the base, null for the whole document; the base's line, counted from 0, at which the lines
+    /// told begin; and these lines, the base's and the later ones, null for none. An edited part without either differs in line ends or the mark alone.</returns>
+    public List<(DocumentChange Change, SourceRange? At, int Line, ChangedLines? Taken, ChangedLines? Given)> Parts()
     {
         var document = TextOf(this.Before.Content);
         if (this.Edits is null)
         {
             var change = this.Before.SameIdentity(this.After) || (this.Before.Absent && this.After.Absent) ? DocumentChange.Unchanged :
                 this.After.Absent ? DocumentChange.Deleted : this.Before.Absent ? DocumentChange.Created : DocumentChange.ReplacedWhole;
-            return [change == DocumentChange.Unchanged ? (change, null, null, null, 0) : (change, null, document?.SourceText, TextOf(this.After.Content)?.SourceText, 0)];
+            return
+            [
+                change == DocumentChange.Unchanged ? (change, null, 0, null, null) :
+                    Part(change, null, 0, this.Before.Absent ? null : new(document?.SourceText), this.After.Absent ? null : new(TextOf(this.After.Content)?.SourceText)),
+            ];
         }
 
-        var parts = new List<(DocumentChange Change, SourceRange? At, string? Taken, string? Given, int Offset)>();
+        var parts = new List<(DocumentChange Change, SourceRange? At, int Line, ChangedLines? Taken, ChangedLines? Given)>();
         for (var i = 0; i < this.Edits.Length;)
         {
             var begin = i;
@@ -124,11 +133,24 @@ internal sealed record PathChange(SourceIdentity File, InputState Before, InputS
             var taken = document.SourceText[start..(last + 1 < document.LineCount ? document.LineStarts[last + 1] : document.SourceText.Length)];
             var given = TextEdits.Apply(taken, this.Edits[begin..i], start);
             var at = document.GetSourceRange(SourceSpan.FromBounds(this.Edits[begin].Start, this.Edits[i - 1].End));
-            parts.Add(taken == given ? (DocumentChange.Unchanged, at, null, null, 0) :
-                (DocumentChange.Edited, at, taken.Length == 0 ? null : taken, given.Length == 0 ? null : given, this.Edits[begin].Start - start));
+            parts.Add(taken == given ? (DocumentChange.Unchanged, at, first, null, null) : Part(DocumentChange.Edited, at, first, new(taken), new(given)));
         }
 
         return parts;
+    }
+
+    private static (DocumentChange Change, SourceRange? At, int Line, ChangedLines? Taken, ChangedLines? Given) Part(DocumentChange change, SourceRange? at, int line, ChangedLines? taken, ChangedLines? given)
+    {
+        if (taken?.Text is not { } before || given?.Text is not { } after)
+        {
+            return (change, at, line, taken, given);
+        }
+
+        // That a whole document was or is empty is told; a part without lines has none.
+        var (equal, removed, added) = TextEdits.Differing(before, after);
+        return (change, at, line + equal, Lines(before, removed, added), Lines(after, added, removed));
+
+        ChangedLines? Lines(string text, string own, string other) => own.Length != 0 || (change == DocumentChange.ReplacedWhole && text.Length == 0 && other.Length != 0) ? new(own) : null;
     }
 
     // The lines that an edit takes from or gives to. One that ends at the beginning of a line leaves this line alone where what it gives ends there, too.
@@ -177,7 +199,7 @@ internal sealed record ChangeSet(IReadOnlyList<PathChange> Changes, IReadOnlyLis
             var (number, _, edit, before, _) = all[0];
             if (all.Length == 1 && all[0].Part is null)
             {
-                changes.Add(new(group.Key, before!, Whole(edit, group.Key, before!.Content), null));
+                changes.Add(new(group.Key, before!, Whole(edit, group.Key, before!), null));
             }
             else if (Array.FindIndex(all, static x => x.Part is null) is >= 0 and var whole)
             {
@@ -187,8 +209,17 @@ internal sealed record ChangeSet(IReadOnlyList<PathChange> Changes, IReadOnlyLis
             {
                 // Insertions at one place keep their order, before a text that takes the place.
                 var parts = all.OrderBy(static x => x.Part!.Value.Start).ThenBy(static x => x.Part!.Value.Length > 0).ToArray();
-                failures.AddRange(parts.Zip(parts.Skip(1)).Where(static x => x.First.Part!.Value.End > x.Second.Part!.Value.Start)
-                    .Select(x => new EditFailure(Math.Max(x.First.Number, x.Second.Number), EditReason.Overlap, group.Key, Math.Min(x.First.Number, x.Second.Number))));
+                var furthest = parts[0];
+                foreach (var next in parts[1..])
+                {
+                    if (furthest.Part!.Value.End > next.Part!.Value.Start)
+                    {
+                        failures.Add(new(next.Number, EditReason.Overlap, group.Key, furthest.Number));
+                    }
+
+                    furthest = next.Part.Value.End > furthest.Part.Value.End ? next : furthest;
+                }
+
                 if (failures.Count == 0)
                 {
                     var made = Array.ConvertAll(parts, static x => x.Part!.Value);
@@ -261,18 +292,20 @@ internal sealed record ChangeSet(IReadOnlyList<PathChange> Changes, IReadOnlyLis
     }
 
     // The later state of a document that is changed as a whole.
-    private static InputState Whole(DocumentEdit edit, SourceIdentity file, SourceContent? before)
+    private static InputState Whole(DocumentEdit edit, SourceIdentity file, InputState before)
     {
         switch (edit)
         {
-            case DocumentEdit.Write when before is not null:
+            case DocumentEdit.Write when before.Content is { } content:
                 // U+FEFF at the beginning is the mark, which is the document's to have. What is no text gives no line end: a UTF-16 file's would be CR.
                 var written = edit.Text is ['\uFEFF', ..] ? edit.Text[1..] : edit.Text;
-                return Content(PathChange.TextOf(before) is { } text ? TextEdits.Fit(written, text) : written, before.Marked);
+                return Content(PathChange.TextOf(content) is { } text ? TextEdits.Fit(written, text) : written, content.Marked);
             case DocumentEdit.Write or DocumentEdit.Create:
                 return Content(edit.Text, false);
             case DocumentEdit.Restore x when x.State.StateOf(file) is { Content: not null } state:
                 return state;
+            case DocumentEdit.Restore when before.Absent:
+                return before;
             default:
                 return DiskReader.Absent(file.Value);
         }

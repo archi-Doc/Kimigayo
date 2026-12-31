@@ -69,7 +69,7 @@ internal static class AnswerText
 
         if (answer.Edited is { } edited)
         {
-            List(edited, Invariant($"EDITED ({edited.Count}), places and lines with - as in state {edited.Since}:"), string.Empty, static (x, _) => Of(x));
+            List(edited, Invariant($"EDITED ({edited.Count}), places and - lines are those of state {edited.Since}, + lines the candidate's:"), string.Empty, static (x, _) => Of(x));
         }
 
         var found = answer.Diagnostics;
@@ -119,7 +119,7 @@ internal static class AnswerText
         if (failure.States is { } states)
         {
             text.Append(states.Length == 0 ? "No state of it is kept.\n" : "Kept, and perhaps meant:\n").AppendJoin(string.Empty, states.Select(static x => $"state {x.Number} of {x.Project}\n"));
-            text.Append(Invariant($"The {HeldStates.Maximum} states last asked for are kept, over all projects. Send a state's \"project\" with its number as \"base\", or leave out \"base\" and \"start\" to check the files as they are now.\n"));
+            text.Append(Invariant($"The {HeldStates.Maximum} states last asked for are kept, over all projects. Send a state's \"project\" with its number as \"base\", or in \"as\" of an edit, or leave out \"base\" and \"start\" to check the files as they are now.\n"));
         }
 
         if (failure.Projects is { Items: { } projects } list)
@@ -158,7 +158,7 @@ internal static class AnswerText
     {
         return (state.Now, state.Candidate, state.From) switch
         {
-            (true, null, _) => "the files on the disk now",
+            (true, null, _) => "the files on the disk now" + (state.NotCandidate is { } other ? $"; they are not candidate {other}" : string.Empty),
             (true, _, _) => "the files on the disk now, the same as the candidate of this number",
             (_, _, { } from) => $"a candidate made from state {from}; no file was changed{Seen()}",
             (_, null, _) => "as you saw it before; its files were not read again, so a later change is not in it",
@@ -233,15 +233,15 @@ internal static class AnswerText
             DocumentChange.Created => ": created",
             DocumentChange.Deleted => ": deleted",
             _ => ": the edit leaves it as it is",
-        });
-        Lines('-', item.Taken, item.Change is DocumentChange.ReplacedWhole or DocumentChange.Deleted);
-        Lines('+', item.Given, item.Change is DocumentChange.ReplacedWhole or DocumentChange.Created);
-        return text.ToString();
+        }).Append(item.ShownFrom is { } line ? Invariant($", shown from line {line}") : string.Empty);
+        Lines('-', item.Taken);
+        Lines('+', item.Given);
+        return text.Append(item is { Change: DocumentChange.Edited or DocumentChange.ReplacedWhole, Taken: null, Given: null } ? "\n\\ No line differs: only line ends or the byte order mark do" : string.Empty).ToString();
 
         // What is said of the lines, and is none of them, stands behind a backslash, as differences of texts are written.
-        void Lines(char mark, ShownText? shown, bool whole)
+        void Lines(char mark, ShownText? shown)
         {
-            string[] lines = shown is null ? [] : TextEdits.Lines(shown.Text);
+            string[] lines = shown?.Text is { } known ? TextEdits.Lines(known) : [];
             var ended = lines is [] or [.., ""];
             foreach (var line in ended && lines.Length != 0 ? lines[..^1] : lines)
             {
@@ -250,7 +250,8 @@ internal static class AnswerText
 
             text.Append(shown switch
             {
-                null => whole ? $"\n\\ {mark}: what is not UTF-8 or could not be read" : string.Empty,
+                null => string.Empty,
+                { Text: null } => $"\n\\ {mark}: not shown: it is not UTF-8, or could not be read",
                 { Text: "" } => $"\n\\ {mark}: an empty file",
                 { LinesLeftOut: { } left } => $"\n\\ {mark}: {Number(left, "line")} left out or cut",
                 _ => ended ? string.Empty : "\n\\ No newline at end of file",

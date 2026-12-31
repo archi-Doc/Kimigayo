@@ -22,7 +22,7 @@
         "errors": { "$ref": "#/$defs/count", "description": "Errors of all units, each once." },
         "warnings": { "$ref": "#/$defs/count" },
         "state": {
-          "description": "The files that were checked. now: read from the disk for this answer; else as an earlier answer showed them, or a candidate, which no file holds because of try.",
+          "description": "The files that were checked. now: read from the disk for this answer; else as an earlier answer showed them, or a candidate, which try made in memory and wrote nowhere.",
           "type": "object",
           "required": ["number", "now"],
           "additionalProperties": false,
@@ -31,7 +31,8 @@
             "now": { "type": "boolean" },
             "candidate": { "const": true, "description": "The state was made by edits. With now: the disk is the same as that candidate." },
             "from": { "$ref": "#/$defs/number", "description": "The state that this call edited." },
-            "seen": { "const": true, "description": "An earlier answer showed the same files as the disk's." }
+            "seen": { "const": true, "description": "An earlier answer showed the same files as the disk's." },
+            "notCandidate": { "$ref": "#/$defs/number", "description": "With now: the newest kept candidate that was never seen on the disk. The files on the disk are not it, and this answer is not about it." }
           }
         },
         "project": { "type": "string", "description": "The full path. Files below its folder are named from there, others by their full path or as compiler://..." },
@@ -90,8 +91,9 @@
                 "properties": {
                   "at": { "$ref": "#/$defs/place", "description": "The exact place in the state that was edited." },
                   "change": { "enum": ["Edited", "ReplacedWhole", "Created", "Deleted", "Unchanged"] },
-                  "taken": { "$ref": "#/$defs/shownText", "description": "The lines that stood there. Absent where none did, and for what is not UTF-8 or could not be read." },
-                  "given": { "$ref": "#/$defs/shownText", "description": "The lines that stand there now." }
+                  "shownFrom": { "type": "integer", "minimum": 1, "description": "The line of the edited state at which taken and given begin; absent where it is the first line of at, or of the document." },
+                  "taken": { "$ref": "#/$defs/shownText", "description": "The lines that stood there, without those at both ends that are equal in given. Absent where none is left." },
+                  "given": { "$ref": "#/$defs/shownText", "description": "The lines that stand there in the candidate, likewise. Edited or ReplacedWhole without taken and given: only line ends or the byte order mark differ." }
                 }
               }
             }
@@ -255,9 +257,8 @@
     },
     "shownText": {
       "type": "object",
-      "required": ["text"],
       "additionalProperties": false,
-      "properties": { "text": { "type": "string" }, "linesLeftOut": { "type": "integer", "minimum": 1, "description": "Lines that are left out behind the text, or cut." } }
+      "properties": { "text": { "type": "string", "description": "Absent for what is not UTF-8 or could not be read." }, "linesLeftOut": { "type": "integer", "minimum": 1, "description": "Lines that are left out behind the text, or cut." } }
     },
     "facts": {
       "type": "array",

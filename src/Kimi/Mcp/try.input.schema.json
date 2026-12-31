@@ -7,7 +7,7 @@
     "target": { "type": "string", "description": "One of the project's targets, such as x86_64-pc-windows-msvc. Without it: the project's only one, else this machine's." },
     "debug": { "type": "boolean", "description": "The Debug setting. Without it: false." },
     "mode": { "enum": ["Product", "Test"], "description": "Checks this unit alone. Without it: the Product, and the tests where the project has any." },
-    "base": { "type": "string", "pattern": "^[0-9a-f]{12,64}$", "description": "The number of a state that an answer showed, to check the same files again or to edit them. Without it: the files as they are on the disk now." },
+    "base": { "type": "string", "pattern": "^[0-9a-f]{12,64}$", "description": "The number of a state that an answer showed, to check the same files again or to edit them. Without it: the files as they are on the disk now. The eight states last asked for are kept." },
     "edits": {
       "type": "array",
       "minItems": 1,
@@ -21,13 +21,13 @@
           "required": ["document"],
           "additionalProperties": false,
           "properties": {
-            "document": { "type": "string", "description": "A source of the project, as answers name it: main.kimi." },
+            "document": { "type": "string", "description": "A source of the project, named from the project's folder, as answers name it: main.kimi." },
             "quote": { "type": "string", "description": "Text that stands in the document exactly once, character by character; it may have several lines. new takes its place." },
             "new": { "type": "string", "description": "The text that takes the place of quote, as it is written: nothing is indented for you. Empty: the quotation is deleted." },
             "content": { "type": "string", "description": "A new text for the whole document, which must be there." },
             "create": { "type": "string", "description": "The text of a new document, whose name must be free." },
             "delete": { "const": true, "description": "Deletes the document." },
-            "as": { "type": "string", "pattern": "^[0-9a-f]{12,64}$", "description": "The number of a kept state: the document becomes what it is there, or goes where it is not there." }
+            "as": { "type": "string", "pattern": "^[0-9a-f]{12,64}$", "description": "The number of a kept state: the document becomes what it is there, or is deleted, if that state does not have it." }
           }
         }
       }

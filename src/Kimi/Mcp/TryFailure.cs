@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using Kimi.Checking;
 using Kimi.Csp;
 using Kimi.Diagnostics;
 using static System.FormattableString;
@@ -69,8 +70,9 @@ internal sealed record FailedEdit(int Edit, TryFailureKind Failure, EditReason R
     /// <summary>Forms the entry of a failure.</summary>
     /// <param name="x">The failure.</param>
     /// <param name="folder">The project's folder.</param>
+    /// <param name="number">The number of the state that is edited.</param>
     /// <returns>The entry.</returns>
-    public static FailedEdit Create(EditFailure x, string folder)
+    public static FailedEdit Create(EditFailure x, string folder, string number)
     {
         var file = DiagnosticText.Bound(TryAnswer.Name(x.File.Value, folder), DiagnosticLimits.NoteLength).Text;
         return new(
@@ -78,14 +80,14 @@ internal sealed record FailedEdit(int Edit, TryFailureKind Failure, EditReason R
             x.Reason switch { <= EditReason.SeveralPlaces => TryFailureKind.PlaceNotDecided, <= EditReason.NotRead => TryFailureKind.Conflict, _ => TryFailureKind.InvalidChangeSet },
             x.Reason,
             file,
-            Sentence(x, file),
+            Sentence(x, file, SourceIdentity.Spelling(folder), number),
             x.Searched is { } range ? Place.Of(file, range) : null,
             x.Found == 0 ? null : new(x.Found, Array.ConvertAll(x.Places!, y => new PlaceItem(Place.Of(file, y.Range), y.Line))));
     }
 
-    private static string Sentence(EditFailure x, string file) => x.Reason switch
+    private static string Sentence(EditFailure x, string file, string folder, string number) => x.Reason switch
     {
-        EditReason.NoPlace => $"{file} does not have this quotation. It must stand there character by character, blanks too; only the kinds of line ends count as one. No similar place was looked for.",
+        EditReason.NoPlace => $"In state {number} {file} does not have this quotation. It must stand there character by character, blanks too; only the kinds of line ends count as one. No similar place was looked for.",
         EditReason.SeveralPlaces => Invariant($"{file} has this quotation {x.Found} times, and it must stand there exactly once. Quote more of the text around the place that you mean."),
         EditReason.AlreadyThere => $"{file} is there already. \"create\" makes a new document; to replace this one whole send \"content\".",
         EditReason.NotThere => $"{file} is not there. \"create\" makes a new document.",
@@ -95,7 +97,7 @@ internal sealed record FailedEdit(int Edit, TryFailureKind Failure, EditReason R
         EditReason.ProjectOrLockFile => $"{file} is no source, and only sources are edited here. Change it on the disk, then call try without \"base\".",
         EditReason.DependencyFile => $"{file} belongs to a dependency or to the library, not to this project, so it is only read here.",
         EditReason.OutsideTheProject => $"{file} lies outside the project's folder.",
-        EditReason.NoSource => $"{file} is no source of this project. Its sources are the .kimi files that lie directly in its folder, and what TestSources lists.",
+        EditReason.NoSource => $"{file} is no source of this project. Its sources are the .kimi files that lie directly in its folder, and what TestSources lists. Documents are named from {folder}.",
         EditReason.SecondFileOfALoneSource => $"{file} is no source here: a lone .kimi is the only source of its project.",
         EditReason.BehindALink => $"{file} is a link or lies behind one, so the file itself is elsewhere; it is not edited here.",
         EditReason.DiskNotAsked => $"The disk could not be asked whether {file} lies behind a link, so it is not edited.",

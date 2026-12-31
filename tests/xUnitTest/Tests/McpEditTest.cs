@@ -42,7 +42,7 @@ public sealed class McpEditTest : IDisposable
             - Nothing was built or run.
             Looked for projects that use this one below C:/work (without bin, obj, links and names that begin with '.'), to the end: 1 project file looked at.
 
-            EDITED (2), places and lines with - as in state #1:
+            EDITED (2), places and - lines are those of state #1, + lines the candidate's:
             main.kimi:2:17 to 2:34: edited
             -     public func one() -> i32 => 1
             +     public func one() -> i32 => 4 - 3
@@ -83,7 +83,7 @@ public sealed class McpEditTest : IDisposable
             - Nothing was built or run.
             Looked for projects that use this one below C:/work (without bin, obj, links and names that begin with '.'), to the end: 1 project file looked at.
 
-            EDITED (1), places and lines with - as in state #1:
+            EDITED (1), places and - lines are those of state #1, + lines the candidate's:
             main.kimi:3:30 to 3:34: edited
             -     public func two() -> i32 => 2
             +     public func two() -> i32 => none
@@ -143,7 +143,7 @@ public sealed class McpEditTest : IDisposable
             FAILED, conflict (argument "edits"): 3 of 4 edits cannot be made on state #1, so none was.
             Nothing was checked.
             Edit 1, conflict (AlreadyThere): main.kimi is there already. "create" makes a new document; to replace this one whole send "content".
-            Edit 3, place not decided (NoPlace): main.kimi does not have this quotation. It must stand there character by character, blanks too; only the kinds of line ends count as one. No similar place was looked for.
+            Edit 3, place not decided (NoPlace): In state #1 main.kimi does not have this quotation. It must stand there character by character, blanks too; only the kinds of line ends count as one. No similar place was looked for.
             searched: main.kimi:1:1 to 4:1
             Edit 4, invalid edits (ProjectOrLockFile): App.kimiproj is no source, and only sources are edited here. Change it on the disk, then call try without "base".
 
@@ -161,7 +161,7 @@ public sealed class McpEditTest : IDisposable
     [Fact]
     public void EachReasonHasItsKindAndItsSentence()
     {
-        var failures = Array.ConvertAll(Enum.GetValues<EditReason>(), x => FailedEdit.Create(new(1, x, SourceIdentity.FromPath(this.At("App/main.kimi")), 2), this.At("App")));
+        var failures = Array.ConvertAll(Enum.GetValues<EditReason>(), x => FailedEdit.Create(new(1, x, SourceIdentity.FromPath(this.At("App/main.kimi")), 2), this.At("App"), "0123456789ab"));
         Assert.Equal(["NoPlace", "SeveralPlaces"], failures.Where(static x => x.Failure == TryFailureKind.PlaceNotDecided).Select(static x => x.Reason.ToString()));
         Assert.Equal(["AlreadyThere", "NotThere", "NotRead"], failures.Where(static x => x.Failure == TryFailureKind.Conflict).Select(static x => x.Reason.ToString()));
         Assert.All(failures.Skip(5), static x => Assert.Equal(TryFailureKind.InvalidChangeSet, x.Failure));
@@ -175,17 +175,17 @@ public sealed class McpEditTest : IDisposable
     [InlineData("{}", "BadArgument", "needs a list of proposals")]
     [InlineData("[{\"document\":\"a\",\"delete\":true}]", "BadArgument", "[[{\"document\":")]
     [InlineData("[[{\"document\":\"a\",\"delete\":true}],[{\"document\":\"a\",\"content\":\"\"}]]", "BadArgument", "several in one call are not yet taken")]
-    [InlineData("[[1]]", "BadArgument", "Edit 1 is an object.")]
+    [InlineData("[[1]]", "BadArgument", "Edit 1 must be an object.")]
     [InlineData("[[{\"document\":\"a\",\"delete\":true},{\"delete\":true}]]", "BadArgument", "Edit 2 names no \"document\".")]
     [InlineData("[[{\"document\":\"\",\"delete\":true}]]", "BadArgument", "Edit 1 names no \"document\".")]
-    [InlineData("[[{\"document\":\"a\"}]]", "BadArgument", "Edit 1 says not exactly one thing")]
-    [InlineData("[[{\"document\":\"a\",\"content\":\"\",\"delete\":true}]]", "BadArgument", "says not exactly one thing")]
-    [InlineData("[[{\"document\":\"a\",\"quote\":\"a\",\"new\":\"b\",\"content\":\"c\"}]]", "BadArgument", "says not exactly one thing")]
-    [InlineData("[[{\"document\":\"a\",\"new\":\"b\",\"create\":\"c\"}]]", "BadArgument", "says not exactly one thing")]
+    [InlineData("[[{\"document\":\"a\"}]]", "BadArgument", "Edit 1 must do exactly one thing")]
+    [InlineData("[[{\"document\":\"a\",\"content\":\"\",\"delete\":true}]]", "BadArgument", "must do exactly one thing")]
+    [InlineData("[[{\"document\":\"a\",\"quote\":\"a\",\"new\":\"b\",\"content\":\"c\"}]]", "BadArgument", "must do exactly one thing")]
+    [InlineData("[[{\"document\":\"a\",\"new\":\"b\",\"create\":\"c\"}]]", "BadArgument", "must do exactly one thing")]
     [InlineData("[[{\"document\":\"a\",\"new\":\"b\"}]]", "BadArgument", "To replace the whole document send \"content\".")]
     [InlineData("[[{\"document\":\"a\",\"quote\":\"b\"}]]", "BadArgument", "an empty text to delete it")]
     [InlineData("[[{\"document\":\"a\",\"quote\":\"\",\"new\":\"b\"}]]", "BadArgument", "has an empty \"quote\"")]
-    [InlineData("[[{\"document\":\"a\",\"delete\":false}]]", "BadArgument", "\"delete\":true")]
+    [InlineData("[[{\"document\":\"a\",\"delete\":false}]]", "BadArgument", "Edit 1 has \"delete\":false: send \"delete\":true, or leave it out.")]
     [InlineData("[[{\"document\":\"a\",\"as\":\"1\"}]]", "BadArgument", "the number of a state")]
     [InlineData("[[{\"document\":1,\"delete\":true}]]", "BadArgument", "needs a text in \"document\"")]
     [InlineData("[[{\"document\":\"a\",\"declaration\":\"G.one\",\"new\":\"\"}]]", "UnknownArgument", "Edit 1 has a member \"declaration\", which try does not know")]
@@ -230,8 +230,8 @@ public sealed class McpEditTest : IDisposable
         object[] edits = [new { document = "main.kimi", quote = "😀\npublic group G\n    public func one()", @new = "😀 二\n// 三\npublic group G\n    public func one()" }];
         var (json, text) = await Edit(client, state, edits);
         Assert.True(json.GetProperty("accepted").GetBoolean(), text);
-        Assert.Equal("// 日本 😀 二\r\n// 三\r\npublic group G\r\n    public func one() -> i32 => 1\r\n", json.GetProperty("edited").GetProperty("items")[0].GetProperty("given").GetProperty("text").GetString());
-        Assert.Contains("main.kimi:1:7 to 3:22: edited\n- // 日本 😀\n- public group G\n-     public func one() -> i32 => 1\n+ // 日本 😀 二\n+ // 三\n", text, StringComparison.Ordinal);
+        Assert.Equal("// 日本 😀 二\r\n// 三\r\n", json.GetProperty("edited").GetProperty("items")[0].GetProperty("given").GetProperty("text").GetString());
+        Assert.Contains("main.kimi:1:7 to 3:22: edited\n- // 日本 😀\n+ // 日本 😀 二\n+ // 三\n", text, StringComparison.Ordinal);
         Assert.Equal(Number(json), Number((await Edit(client, state, edits)).Json));
 
         this.Write("App/main.kimi", "\uFEFF" + main.Replace("😀", "😀 二\r\n// 三", StringComparison.Ordinal));
@@ -287,6 +287,58 @@ public sealed class McpEditTest : IDisposable
         Assert.Contains($"State {number}: a candidate made from state {number}; no file was changed.", (await Edit(client, number, new { document = "main.kimi", quote = "// more", @new = "// more" })).Text, StringComparison.Ordinal);
     }
 
+    // Settled design 2.4: where the disk is not the candidate that the client has not written yet, or has written otherwise, the answer says so.
+    [Fact]
+    public async Task ADiskThatIsNotTheCandidateSaysSo()
+    {
+        var main = Main.ReplaceLineEndings("\r\n");
+        await using var client = this.Client();
+        this.Write("App/main.kimi", main);
+        var (first, _) = await client.TryAsync(new { project = "App" });
+        Assert.False(first.GetProperty("state").TryGetProperty("notCandidate", out _));
+        var number = Number((await Edit(client, Number(first), new { document = "main.kimi", quote = "=> 2", @new = "=> 3" })).Json);
+
+        // Written with LF into a document with CRLF.
+        this.Write("App/main.kimi", Main.Replace("=> 2", "=> 3", StringComparison.Ordinal));
+        var (json, text) = await client.TryAsync(new { project = "App" });
+        Assert.Contains($"\nState {Number(json)}: the files on the disk now; they are not candidate {number}.\n", text, StringComparison.Ordinal);
+        Assert.Equal(number, json.GetProperty("state").GetProperty("notCandidate").GetString());
+        Assert.False((await client.TryAsync(new { project = "App", @base = Number(json) })).Json.GetProperty("state").TryGetProperty("notCandidate", out _));
+
+        // The newest one is named; and one that was on the disk has been written, whatever comes after it.
+        var newest = Number((await Edit(client, number, new { document = "Util.kimi", create = Util })).Json);
+        Assert.Equal(newest, (await client.TryAsync(new { project = "App" })).Json.GetProperty("state").GetProperty("notCandidate").GetString());
+        this.Write("App/main.kimi", main.Replace("=> 2", "=> 3", StringComparison.Ordinal));
+        Assert.Equal(number, Number((await client.TryAsync(new { project = "App" })).Json));
+        this.Write("App/Util.kimi", Util);
+        Assert.Equal(newest, Number((await client.TryAsync(new { project = "App" })).Json));
+        this.Write("App/main.kimi", main);
+        Assert.False((await client.TryAsync(new { project = "App" })).Json.GetProperty("state").TryGetProperty("notCandidate", out _));
+    }
+
+    // A quotation or a whole text of many lines is told by the lines that differ, however many equal ones stand before them, with the line at which they begin.
+    [Fact]
+    public async Task ALongEditIsToldByTheLinesThatDiffer()
+    {
+        await using var client = this.Client();
+        var text = string.Concat(Enumerable.Range(1, 40).Select(static i => $"// line {i}\n"));
+        this.Write("App/long.kimi", text);
+        this.Write("App/whole.kimi", text + "// end\n");
+        this.Write("App/ends.kimi", "// 1\r\n// 2\n");
+        var state = await this.Take(client);
+        var quote = string.Concat(Enumerable.Range(11, 20).Select(static i => $"// line {i}\n"));
+        var (json, answer) = await Edit(
+            client,
+            state,
+            new { document = "long.kimi", quote, @new = quote.Replace("line 28", "row 28", StringComparison.Ordinal) },
+            new { document = "whole.kimi", content = text.Replace("line 33\n", "row 33\n// more\n", StringComparison.Ordinal) + "// end\n" },
+            new { document = "ends.kimi", content = "// 1\n// 2\n" });
+        Assert.Contains("\nlong.kimi:11:1 to 31:1: edited, shown from line 28\n- // line 28\n+ // row 28\nwhole.kimi: replaced whole, shown from line 33\n- // line 33\n+ // row 33\n+ // more\nends.kimi: replaced whole\n\\ No line differs: only line ends or the byte order mark do\n", answer, StringComparison.Ordinal);
+        Assert.Equal(
+            """[{"at":{"file":"long.kimi","line":11,"character":1,"endLine":31,"endCharacter":1},"change":"Edited","shownFrom":28,"taken":{"text":"// line 28\n"},"given":{"text":"// row 28\n"}},{"at":{"file":"whole.kimi"},"change":"ReplacedWhole","shownFrom":33,"taken":{"text":"// line 33\n"},"given":{"text":"// row 33\n// more\n"}},{"at":{"file":"ends.kimi"},"change":"ReplacedWhole"}]""",
+            json.GetProperty("edited").GetProperty("items").GetRawText());
+    }
+
     // Among the eight states a request keeps what it names: the candidate first, then its base, so a base that was asked for longest ago does not go; then the states
     // from which documents are taken.
     [Fact]
@@ -329,7 +381,7 @@ public sealed class McpEditTest : IDisposable
             new { document = "new.kimi", create = string.Empty });
         Assert.Contains($"long.kimi: replaced whole\n{string.Concat(Enumerable.Range(0, 12).Select(static i => $"- // {i}\n"))}\\ -: 1,489 lines left out or cut\n+ // 1\n\\ No newline at end of file\n", text, StringComparison.Ordinal);
         Assert.Contains($"wide.kimi:1:5004 to 1:5008: edited\n- …{new string('a', 40)}here{new string('b', 956)}…\n\\ -: 1 line left out or cut\n+ …{new string('a', 40)}there{new string('b', 955)}…\n\\ +: 1 line left out or cut\n", text, StringComparison.Ordinal);
-        Assert.Contains("bytes.kimi: replaced whole\n\\ -: what is not UTF-8 or could not be read\n+ // 2\n", text, StringComparison.Ordinal);
+        Assert.Contains("bytes.kimi: replaced whole\n\\ -: not shown: it is not UTF-8, or could not be read\n+ // 2\n", text, StringComparison.Ordinal);
         Assert.Contains("empty.kimi: deleted\n\\ -: an empty file\nnew.kimi: created\n\\ +: an empty file\n", text, StringComparison.Ordinal);
         Assert.Equal(1_489, json.GetProperty("edited").GetProperty("items")[0].GetProperty("taken").GetProperty("linesLeftOut").GetInt32());
     }

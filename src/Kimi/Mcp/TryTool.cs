@@ -91,7 +91,7 @@ internal sealed class TryTool(string folder)
             "The answer gives the verdict, what was not checked, each diagnostic with its place and source line, and a state number. " +
             "Send that number as \"base\" to check the same files again with another target, mode or debug setting, whatever changed since. " +
             "With \"base\" and \"edits\" it checks edits before they are written: they are made in memory, no file is changed, and the answer shows the edited lines and the number of the candidate, which you can edit further. " +
-            "When you have written a candidate with your own editor, a call without \"base\" tells whether the disk is the same as it.")}},"inputSchema":{{Schema("input")}},"outputSchema":{{Schema("output")}},"annotations":{"readOnlyHint":true,"openWorldHint":false} }
+            "When you have written a candidate with your own editor, a call without \"base\" tells whether the disk is the same as it. The eight states last asked for are kept.")}},"inputSchema":{{Schema("input")}},"outputSchema":{{Schema("output")}},"annotations":{"readOnlyHint":true,"openWorldHint":false} }
         """;
 
     /// <summary>Answers one call.</summary>
@@ -129,7 +129,11 @@ internal sealed class TryTool(string folder)
                 Edited = changes is null ? null : AnswerList<EditedItem>.Of(changes) with { Since = edited },
             };
             var candidate = state.Candidate || changes is not null;
-            var (text, json) = AnswerPage.Cut(whole with { State = new(number, now, candidate ? true : null, edited, candidate && !now && state.Seen ? true : null), Released = released.Length == 0 ? null : after.Names(released) }, asked with { Project = whole.Project, Base = number });
+
+            // One who mends a candidate must not take the disk's verdict for the candidate's.
+            var unwritten = now && !candidate ? Array.Find(after.States, x => x.Project == project && x.Candidate && !x.Seen) : null;
+            var stated = new CheckedState(number, now, candidate ? true : null, edited, candidate && !now && state.Seen ? true : null, unwritten is null ? null : after.Number(project, unwritten.Id));
+            var (text, json) = AnswerPage.Cut(whole with { State = stated, Released = released.Length == 0 ? null : after.Names(released) }, asked with { Project = whole.Project, Base = number });
             return (text, json, false, () =>
             {
                 this.held = after;
@@ -229,10 +233,10 @@ internal sealed class TryTool(string folder)
     // The candidate that edits of a state make, with its changes as the answer tells them.
     private (HeldState State, IEnumerable<EditedItem>? Changes) Prepare(WrittenEdit[] edits, HeldState from)
     {
-        var folder = Path.GetDirectoryName(from.Project.Input.Value)!;
+        var (folder, number) = (Path.GetDirectoryName(from.Project.Input.Value)!, this.held.Number(from.Project, from.Id));
         var (changes, candidate) = from.Project.Session.Prepare(from.Snapshot, Array.ConvertAll(edits, Edit));
         return candidate is not null ? (this.StateOf(candidate, from.Project), EditedItem.Of(changes.Changes, folder)) :
-            throw new TryException(new([.. changes.Failures.Select(x => FailedEdit.Create(x, folder))], edits.Length, this.held.Number(from.Project, from.Id)));
+            throw new TryException(new([.. changes.Failures.Select(x => FailedEdit.Create(x, folder, number))], edits.Length, number));
 
         DocumentEdit Edit(WrittenEdit x)
         {
@@ -243,7 +247,7 @@ internal sealed class TryTool(string folder)
                 { Quote: { } quotation } => new DocumentEdit.Replace(file, quotation, x.New!),
                 { Content: { } text } => new DocumentEdit.Write(file, text),
                 { Create: { } text } => new DocumentEdit.Create(file, text),
-                { As: { } number } => new DocumentEdit.Restore(file, this.Find(number, "as", from.Project).Snapshot),
+                { As: { } state } => new DocumentEdit.Restore(file, this.Find(state, "as", from.Project).Snapshot),
                 _ => new DocumentEdit.Delete(file),
             };
         }

@@ -85,7 +85,9 @@ internal sealed class McpTestClient : IAsyncDisposable
                     Contains(value.GetRawText());
                     break;
                 case JsonValueKind.Object when name is "taken" or "given":
-                    Assert.All(TextEdits.Lines(value.GetProperty("text").GetString()!)[..^1], x => Contains(x.Length == 0 ? name == "taken" ? "\n-" : "\n+" : $"\n{(name == "taken" ? '-' : '+')} {x}\n"));
+                    var known = value.TryGetProperty("text", out var shown);
+                    Contains(known ? string.Empty : $"\n\\ {(name == "taken" ? '-' : '+')}: not shown");
+                    Assert.All(TextEdits.Lines(known ? shown.GetString()! : string.Empty)[..^1], x => Contains(x.Length == 0 ? name == "taken" ? "\n-" : "\n+" : $"\n{(name == "taken" ? '-' : '+')} {x}\n"));
                     Contains(value.TryGetProperty("linesLeftOut", out var left) ? $"\\ {(name == "taken" ? '-' : '+')}: {left.GetInt32().ToString("N0", CultureInfo.InvariantCulture)} line" : string.Empty);
                     break;
                 case JsonValueKind.Object:
