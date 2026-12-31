@@ -9,6 +9,7 @@ namespace XunitTest;
 public class NamedAliasTypeTest
 {
     private const string OneSlotAliases = "struct Keep<T> {origin z}\n    public group Gr\n        public let size: i32 = 3\n        public let max: isize = 3\n        public struct Part\n            public let r: T\n            public let s: ref{z}/i32\n            public init(r: T, s: ref{z}/i32)\n                self.r = r@move\n                self.s = s\nopen struct El {origin o}\n    public init() => ()\n    public enum Kind\n        No\n        So(ref{o}/i32)\n    public struct Mark\n        public let r: ref{o}/i32\n        public init(r: ref{o}/i32) => self.r = r\n    public group Lim\n        public let max: isize = 3\n    public alias Id = ref{o}/i32\n    public alias Kd = Kind\n    public alias Mk = Mark\n    public alias Nm = i32\n    public alias Lm = Lim\n    public alias Ar = Array<ref{o}/i32>\n    public alias Dp = Keep<ref{o}/i32>{static}.Gr\n    public alias On = Keep<i32>{o}.Gr\nopen struct He {origin d} : El{d}\n    public init() : base() => ()\nfunc rank(k: El.Kind) -> i32\n    match k\n        .No => return 1\n        .So(let r) => return r@follow\n";
+    private const string GroupAliases = "struct Keep<T>\n    public group Parts\n        public open struct Mark\n            public let text: T\n            public init(text: T) => self.text = text@move\n        public group Sub\n            public open struct Mark\n                public let text: T\n                public init(text: T) => self.text = text@move\nstruct Two {origin y, origin z}\n    public group Parts\n        public open struct Mark\n            public let text: ref{y}/i32\n            public init(text: ref{y}/i32) => self.text = text@move\nopen struct Sheet {origin o}\n    public group Own\n        public open struct Mark\n            public let text: ref{o}/i32\n            public init(text: ref{o}/i32) => self.text = text@move\n    public alias Mine = Own\n    public alias Once = Two{y: o, z: static}.Parts\n    public alias Tied = Two{y: o, z: o}.Parts\n    public alias Deep = Keep<ref{o}/i32>.Parts\n    public alias Under = Keep<ref{o}/i32>.Parts.Sub\n    public alias Again = Deep\n    public group Box\n        public alias Deep = Keep<ref{o}/i32>.Parts\nstruct Gen<T> {origin g}\n    public alias Deep = Keep<ref{g}/T>.Parts\ngroup G\n    public let k: i32 = 7\n";
 
     // SPEC 9.1, 18.2.2: a name for a Type in every place that takes one: a signature, a part, a Field, a payload, a length, a conversion, a call's Type argument, a
     // qualifier of a construction, a Case or a nested declaration. It is no Type of its own and no value.
@@ -202,6 +203,25 @@ public class NamedAliasTypeTest
         foreach (var segment in (ReadOnlySpan<string>)["El", "He"])
         {
             CompilationTestHelper.AssertRecordsAtLines($"{form} {segment}", OneSlotAliases + program.Replace("$", segment) + "\npublic func main() => ()\n", records.Replace("$", segment));
+        }
+    }
+
+    // SPEC 9.7.2, 15.3.1 (PLAN G3771): a base clause that goes through an alias of a group owes the slot of the segment before the alias, however the alias's Type has it: by the
+    // group's own scope, alone, twice, in a part, in a group below, by another alias, in a group of the segment, in a generic struct. The base call is judged by what is written there.
+    [Theory]
+    [InlineData("Sheet", ".Mine.Mark")]
+    [InlineData("Sheet", ".Once.Mark")]
+    [InlineData("Sheet", ".Tied.Mark")]
+    [InlineData("Sheet", ".Deep.Mark")]
+    [InlineData("Sheet", ".Under.Mark")]
+    [InlineData("Sheet", ".Again.Mark")]
+    [InlineData("Sheet", ".Box.Deep.Mark")]
+    [InlineData("Gen<i32>", ".Deep.Mark")]
+    public void ABaseThroughAnAliasOfAGroupOwesTheSegmentsSlot(string segment, string rest)
+    {
+        foreach (var (path, records) in (ReadOnlySpan<(string, string)>)[(segment + rest, "MissingOriginBinding_Kd: struct P : " + segment + rest), (segment + "{static}" + rest, string.Empty)])
+        {
+            CompilationTestHelper.AssertRecordsAtLines(path, $"{GroupAliases}struct P : {path}\n    public init() : base(G.k@ref) => ()\npublic func main() => ()\n", records);
         }
     }
 
