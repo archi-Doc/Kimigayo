@@ -884,7 +884,7 @@ func store(target: uniq/(ref/i32), value: ref/i32)
 Each remaining omitted result Origin is completed independently:
 
 1. With a borrowed receiver (`ref/Self`, `uniq/Self`, `objref/Self` or `objuniq/Self`, at any position; `self: Self` and `rc/Self` are none), use its outer Origin alone, for every omitted layer and slot of the result.
-2. Otherwise, with direct borrowed inputs (`s/T` and `s/U` alike, in the cases where `s` is a borrow) whose outer Origins the declaration's premises, the well-formedness of its result apart ([§15.4.1](#1541-explicit-result-relations)), prove equal ([§15.2.2](#1522-ordering-and-intersection)), use that Origin. Where two of them are not proven equal, a signature that names its inputs (a function's, a function requirement's or an anonymous function's) must write the result's Origin, as in `ref{x}/T`, `ref{x and y}/T` or `s{o}/U`; a Function Type and a `Callable` signature use the meet of them all. The Origins of nested layers and aggregate slots are never used.
+2. Otherwise, with direct borrowed inputs (`s/T` and `s/U` alike, in the cases where `s` is a borrow) whose outer Origins the declaration's premises, the well-formedness of its result apart ([§15.4.1](#1541-explicit-result-relations)), prove equal ([§15.2.2](#1522-ordering-and-intersection)), use that Origin. Where two of them are not proven equal, the signature must write the result's Origin, as in `ref{x}/T`, `ref{x and y}/T` or `s{o}/U`; an input of a Function Type or of a `Callable` signature gets a Name for that ([§15.3.4](#1534-names-scope-and-quantification)). Only a Function Type in the target of a runtime test or a checked cast, which writes no Origin ([§13.6.4](13-operators-and-assignment.md#1364-runtime-is-tests)), uses the meet of them all; one that stands for a Type parameter of the original, in the header of a specialization, its Type arguments included, or of an override, has the Origin given there ([§8.13.2](08-generics-constraints-and-contracts.md#8132-inherited-contract)). The Origins of nested layers and aggregate slots are never used.
 3. Otherwise a shared layer defaults to `static`, and an exclusive layer needs an explicit contract.
 4. Otherwise an aggregate slot defaults to `static` only when every input Type is provably `Owned` (true with no inputs); else it needs an explicit contract.
 
@@ -897,7 +897,7 @@ Conditional direct-borrow inputs are evaluated in every admitted Semantics case.
 ```kimi
 func first<T>(x: ref/T) -> ref/T => x                 // {x}
 func choose<T>(x: ref/T, y: ref/T) -> ref{x and y}/T => y      // ref/T is an error: x and y have different Origins.
-func call(f: (ref/i32, ref/i32) -> ref/i32, x: ref/i32, y: ref/i32) -> ref{x and y}/i32 => f(x, y)   // f's omitted result Origin is the meet of its inputs'.
+func call(f: (a: ref/i32, b: ref/i32) -> ref{a and b}/i32, x: ref/i32, y: ref/i32) -> ref{x and y}/i32 => f(x, y)   // (ref/i32, ref/i32) -> ref/i32 is an error too.
 func same<T>(x: ref/T, y: ref{x}/T) -> ref/T => y              // {x}
 func view<T>(x: ref/T) -> View<T> => makeView(x)      // source: x
 func invalid<T>(x: View<T>) -> View<T> => x@move      // Error: the result needs an explicit Origin, as in View<T>{x.source}.
