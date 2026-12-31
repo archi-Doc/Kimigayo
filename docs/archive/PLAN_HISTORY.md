@@ -1859,3 +1859,4 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G1029** by Q-1788 (W-754, DECISIONS R7-M819): `alias N = i32` and its like: a Type as the target of a named alias is supported.
   - **G878** by Q-1788 (W-754, DECISIONS R7-M819): a projection behind `::` (`::P.(K).Item`) is bound as the path below the `::`.
   - **G3281** by Q-1788 (W-754, DECISIONS R7-M819): a projection behind `::` (`::S.Item`) is bound as the path below the `::`.
+  - **G4134** is one with G4167 (2026-12-31, the Middle's study `artifacts/units/repairs/g4134/page.md`: the same cause); its programs stand there.
