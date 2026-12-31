@@ -869,7 +869,7 @@ public sealed partial class Binding
     private BoundType StoredSignature(BoundType type) => this.OwnedForm(type, BoundOrigin.Closed) ?? type;
 
     // SPEC 15.2.3, 15.8.2 (DECISIONS BU-73): a callable signature is Owned when it is with its own per-call Origins closed (to `static`): its
-    // direct inputs, its receiver and the fixed Origin that its inferred result publishes (SPEC 15.8.2: "a per-call Origin of
+    // direct inputs, its receiver, its call result and the fixed Origin that its inferred result publishes (SPEC 15.8.2: "a per-call Origin of
     // the internal call contract"), also another literal's that it names, unless that literal encloses it (PerCallImages); every other Origin it
     // names is fixed. The closed signature is the part Owned judges, and, closed to BoundOrigin.Closed, a held Function Type's part of a borrow layer's
     // well-formedness (StoredSignature, SPEC 15.6.1). A signature nested in it is closed where its reader visits it as a part.
@@ -880,7 +880,7 @@ public sealed partial class Binding
         try
         {
             inputs.AsSpan(0, count).Fill(closed);
-            var images = new PerCallImages(inputs.AsSpan(0, count), closed, published: closed);
+            var images = new PerCallImages(inputs.AsSpan(0, count), closed, closed, published: closed);
             return this.SubstituteSignature(signature, binder, images);
         }
         finally

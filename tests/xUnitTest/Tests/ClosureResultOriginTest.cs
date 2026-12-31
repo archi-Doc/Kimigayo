@@ -150,7 +150,7 @@ public partial class ClosureResultOriginTest
     // SPEC 15.8.2, 15.3.6, 15.6.5 (rs-6g D-1; BU-303, O-766 (B), O-768 (a); labels rs-6j/attack-cyc5/labels.md, re-read V by O-768 (a)): a
     // Closure's result that names a raw anchor of its body through a meet (a call's result, `choose(u, y)`, or a `let` region's) gets no bound
     // from the anchor: a covariant position publishes the meet of the sources above the region (SourcesAbove, PLAN G2722), where a raw
-    // Borrow the body forms gives no bound (15.8.2) and stands only where raw Borrows alone lead there, as the result's fixed Origin, and a
+    // Borrow the body forms gives no bound (15.8.2) and stands only where raw Borrows alone lead there, as the call's own region, and a
     // later bound on the anchor takes no part in its candidate (15.6.5). Each is accepted.
     [Theory]
     [InlineData("e3-meetcall-v", "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\nfunc choose<T>(x: ref/T, y: ref/T) -> ref/T => x\nfunc clobber(a: i32) -> i32\n    var b: i32 = a * 3\n    var c: i32 = b + 1000\n    return b + c\nfunc f(w: ref/i32, y: ref/i32, p: raw/i32) -> ref{w}/i32\n    y outlives w\n    let c = func ()\n        var h: Option<C{origin x}> = .None\n        let k2: Option<ref{w}/ref{x}/i32> = .None\n        let k3: Option<ref{x}/ref{y}/i32> = .None\n        unsafe\n            let u = (*p)@ref\n            let b0: Option<ref{u}/ref{x}/i32> = .None\n            return choose(u, y)\n    let r: ref{w}/i32 = c()\n    return r\nfunc outer(y: ref/i32) -> i32\n    let short: i32 = 7\n    let d = f(short@ref, y, short@raw)\n    return d@follow\npublic func main()\n    let one: i32 = 1\n    let d1 = outer(one@ref)\n    let x1: i32 = clobber(11)\n    Console.writeLine(\"local7 \\(d1) \\(x1)\")\n")]
@@ -166,8 +166,8 @@ public partial class ClosureResultOriginTest
     // (review 2's B1: v2, a08, f03 = G273's p8_param_bad, f04, f07; each with its block-form twin). A reader reaching a closure through its
     // Type reads its definition (ClosureDef.Of), whatever its literal's creation outcome. The record is A5's one, at the literal in either
     // form (R7-O1 H; its twin at the literal or the block form's `return`, H5, R4-M108, went with Binding's). P8's relation is A5's
-    // record, so Binding is complete, and the call solves the result's fixed Origin, a per-call Origin (SPEC 15.8.2; PLAN G4188), as its
-    // own region in the calling body (P9's Unbound image went with R7-O1 H): a value read in place, called after its `let` or
+    // record, so Binding is complete, and P9 images the Closure's call result atom, a per-call Origin (SPEC 15.8.2), as its call's own
+    // call result region in the calling body (B1; P9's Unbound image went with R7-O1 H): a value read in place, called after its `let` or
     // called directly (`outer(3)()`, whose inner call's result names that region, not the maker's atom: F1 is not reached) gives no
     // record beside the literal's (23.1.2; the direct call's located limit went with B1). Nor does the maker's parameter where its storage
     // ends: the Loan of the literal's `@ref` capture is in the returned value alone, and the failed relation passes none (15.6.5, 15.8.2).
@@ -204,8 +204,8 @@ public partial class ClosureResultOriginTest
     // inapplicable Repair at a `() -> i32` parameter (review 3's h1, BU's d3), no InvalidConstraint_Kd from the failed-context walk, where
     // the literal keeps its signature (h4, d4, and eff1, whose MIR keeps its independent UnsatisfiedEffectBound_Kd). The literal's record
     // is A5's one (R7-O1 H; its twin at the literal or the block form's `return`, H0b §5.4, R4-M108, went with Binding's), and eff1's
-    // UnsatisfiedEffectBound_Kd is published at `f@move` (R5-M184). B1 (C-488; SPEC 15.8.2, 15.6.4): the call solves the result's
-    // fixed Origin in the environment's Borrow as its own region, which has no source: `apply(a)`'s Owned proof over it is
+    // UnsatisfiedEffectBound_Kd is published at `f@move` (R5-M184). B1 (C-488; SPEC 15.8.2, 15.6.4): P9 images the Closure's call result
+    // atom in the environment's Borrow as the call's own call result region, which has no source: `apply(a)`'s Owned proof over it is
     // Unknown, never Refuted (8.3.1), so the candidate stays applicable (10.1) and the erasure's Constraint failure is recorded after
     // selection at the argument, `UnprovenConstraint_Kd a` (BU-107; R1-a reads the complete region at once; F's R1-a ruling 1 (e), the
     // Middle's agreement on C-488: dev's NoApplicableOverload_Kd at the call came from the maker's atom refuted at step 5, another body's
@@ -246,8 +246,8 @@ public partial class ClosureResultOriginTest
     }
 
     // SPEC 5.2.2, 15.8.2 (R7-O1 H; the Front's review C1; R7-M66 Open r01, closed by B1): a raw Place's Borrow `(*q)@ref` captured by a
-    // returned literal is valid (its Origin is fitted to its destination and may be static); its Anchor is left out, so the
-    // published result names the Closure's fixed Origin (PLAN G4188), which each call solves as its own region in the calling body
+    // returned literal is valid (its Origin is fitted to its destination and may be static); P8's BodyLocalIn leaves its Anchor out, so the
+    // published result names the Closure's call result atom, which each call images as its own call result region in the calling body
     // (B1), and the use `applyG(a@ref)` relates that region there: accepted (dev's located limit at `a@ref`, the view's row 9, went).
     [Fact]
     public void ARawPlaceBorrowInAReturnedEnvironmentFitsItsUse()

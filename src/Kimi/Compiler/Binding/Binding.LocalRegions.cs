@@ -1851,8 +1851,8 @@ public sealed partial class Binding
     // read has them. A raw anchor the body formed is a source that gives no bound: a raw Borrow "gives the published Origin no bound and is
     // not judged against it" (15.8.2). The reading every consumer gets (KeepBounds: PublishedEnd, SourcesInCase, SourcesOutlive, AnchorSources,
     // FittedSource through the resolved Type, and LeadsTo's) names none beside another source, and where raw Borrows are all that leads there,
-    // for each Condition they are reached under the first the walk meets, which ClosureResults publishes as the result's
-    // fixed Origin (PLAN G4188) as it would each of them: in every case a raw Borrow stands in the reading where one of them does, so a reader that keeps the case's
+    // for each Condition they are reached under the first the walk meets, which ClosureResults publishes as the call's own region
+    // (R7-M307) as it would each of them: in every case a raw Borrow stands in the reading where one of them does, so a reader that keeps the case's
     // entries alone (SourcesInCase's PresentMeet) reads one where the whole reading would. The cached walk (ReadAbove) keeps them all, so a walk that
     // meets a region whose sources are raw Borrows alone reaches a source. So no reader walks each anchor again (round 3: the anchors that the reading
     // kept were each walked again by AnchorSources, n^2/2 steps for a chain of n anchors).

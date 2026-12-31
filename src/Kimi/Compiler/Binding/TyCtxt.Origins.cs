@@ -58,6 +58,7 @@ internal enum ProjectionRole : byte
     Helper,
     Environment,
     ClosureValue,
+    CallResult,
     Storage,
 }
 

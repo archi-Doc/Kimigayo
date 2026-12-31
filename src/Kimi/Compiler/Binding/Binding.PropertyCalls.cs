@@ -361,7 +361,7 @@ public sealed partial class Binding
                 this.MatchInputOrigins(receiverContract, acquired, accessor.Binder, origins, inputs);
                 operations[count - 1] = receiverOperation with
                 {
-                    ParameterType = this.SubstituteStoredOrigins(receiverContract, accessor.Binder, origins.AsSpan(0, originCount), new(inputs.AsSpan(0, inputCount), null, call: call)),
+                    ParameterType = this.SubstituteStoredOrigins(receiverContract, accessor.Binder, origins.AsSpan(0, originCount), new(inputs.AsSpan(0, inputCount), null, null, call: call)),
                     AdaptedType = acquired,
                 };
             }
@@ -372,7 +372,7 @@ public sealed partial class Binding
                 return false;
             }
 
-            result = this.SubstituteStoredOrigins(result, accessor.Binder, origins.AsSpan(0, originCount), new(inputs.AsSpan(0, inputCount), null, call: call));
+            result = this.SubstituteStoredOrigins(result, accessor.Binder, origins.AsSpan(0, originCount), new(inputs.AsSpan(0, inputCount), null, null, call: call));
 
             var plan = HirTables.CallStorage(call)!;
             plan.Set(this, HirTables.Symbol(function)!, result, null, mapping[..count], [], conformingType: requirement?.Self, declaringType: declaringType, origins: origins.AsSpan(0, originCount), inputOrigins: inputs.AsSpan(0, inputCount), operations: operations.AsSpan(0, count));

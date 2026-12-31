@@ -783,8 +783,9 @@ public sealed partial class Binding
     }
 
     // A call's images of its callee binder's per-call atoms (SPEC 15.6.4, 15.8.2; DECISIONS R4-M152, R4-M159): its inputs, in parameter-slot
-    // order, and its reserved atom's, the call receiver ρ (a value call's receiver acquisition's Origin, built only where the result
-    // names ρ; a closed signature's caller's atom, DECISIONS BU-73); a missing image keeps its atom.
+    // order, and its two reserved atoms', the call receiver ρ (a value call's receiver acquisition's Origin, built only where the result
+    // names ρ) and the call result (a closed signature closes it to its caller's atom, DECISIONS BU-73; a value call to its own call result
+    // region, CallResultRegion, B1); a missing image keeps its atom.
     // A Closure Type's Origin arguments are the images of its definition's (DECISIONS R4-M159): `definition[i]` becomes `value[i]`.
     // `call`: SPEC 15.6.4, 23.1.2: the call that takes an Origin which failed in its callee's signature as its own, as it would a good one: what one call
     // gives such an Origin never reaches another call's result. It is no image that IsEmpty counts: only a Type that holds one is asked for it.
@@ -793,6 +794,7 @@ public sealed partial class Binding
     private readonly ref struct PerCallImages(
         ReadOnlySpan<BoundOrigin> inputs,
         BoundOrigin? receiver,
+        BoundOrigin? result,
         ReadOnlySpan<BoundOrigin> definition = default,
         ReadOnlySpan<BoundOrigin> value = default,
         BoundOrigin? published = null,
@@ -803,11 +805,11 @@ public sealed partial class Binding
 
         internal ReadOnlySpan<BoundOrigin> Inputs { get; } = inputs;
 
-        internal bool IsEmpty => this.Inputs.IsEmpty && receiver is null && this.definition.IsEmpty && published is null;
+        internal bool IsEmpty => this.Inputs.IsEmpty && receiver is null && result is null && this.definition.IsEmpty && published is null;
 
-        public static implicit operator PerCallImages(ReadOnlySpan<BoundOrigin> inputs) => new(inputs, null);
+        public static implicit operator PerCallImages(ReadOnlySpan<BoundOrigin> inputs) => new(inputs, null, null);
 
-        public static implicit operator PerCallImages(Span<BoundOrigin> inputs) => new(inputs, null);
+        public static implicit operator PerCallImages(Span<BoundOrigin> inputs) => new(inputs, null, null);
 
         internal BoundOrigin? Published => published;
 
@@ -828,7 +830,12 @@ public sealed partial class Binding
         }
 
         // The image of the binder's reserved atom at a Projection slot, null for any other slot.
-        internal BoundOrigin? Reserved(int slot) => slot == ClosureValueSlot ? receiver : null;
+        internal BoundOrigin? Reserved(int slot) => slot switch
+        {
+            ClosureValueSlot => receiver,
+            CallResultSlot => result,
+            _ => null,
+        };
     }
 
     // A container's members in declaration order with the syntax each stores (SPEC 11.7: layout, Copy derivation and destruction use

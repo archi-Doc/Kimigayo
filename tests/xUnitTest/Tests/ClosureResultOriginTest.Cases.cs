@@ -497,13 +497,13 @@ public partial class ClosureResultOriginTest
     // its Type, over a limit's image (RegionLimit: P1's `let` limit, p1-ret-v, and rv-nest2 one Closure deeper; R7-M254's meet limit,
     // pub-meet-inv-v) with no source the body formed left out publishes the image (case 4), a Dependent end: its fit forms nothing, so
     // no relation the fit or a use of the result reads through it is reported beside the limit. Where such a source was left out beside
-    // the image (case 6), the position is the fixed Origin (PLAN G4188), the left-out source's one judged end, so SPEC's record at the
+    // the image (case 6), the position stays the call result atom, the left-out source's one judged end, so SPEC's record at the
     // returned value stays. rv-sib2's slot `(x and m)` is two published positions: x's is the image, and m's is the meet of the image
-    // and m's borrow, which is the fixed Origin. Five programs lose the two UnprovenOriginRelation_Kd naming the closure's call result
+    // and m's borrow, which is the call result atom. Five programs lose the two UnprovenOriginRelation_Kd naming the closure's call result
     // (fail-first): p1-ret-v, p1-ret-indep, rv-nest2, rv-sib2 and rc-split (z2's m is case 2: the same record at the return). An
     // independent failure stays (p1-ret-indep's `t`; rt-p1-use's `a outlives a2` at `u@move`, beside the image's own position);
     // pub-meet-inv-v and pub-meet-inv are guards (pub-meet-inv's use reads the limited slot, tw-inv-st's form). Case 6's fit relates the
-    // image to the fixed Origin only from the image's side (MeetNode), so a fixed Origin's row into the image is still judged
+    // image to the call result atom only from the image's side (MeetNode), so a fixed Origin's row into the image is still judged
     // against it: rt-c6-use's UnprovenOriginRelation_Kd at the return ("t outlives the closure's call result") is a record SPEC does not
     // give, pinned until PLAN G1920 closes. Twins `artifacts/units/rlp/twins/`, without their LABEL line. O-757 C1 (owner O-877 (4)): `let
     // b`'s fit of w owes OwnedOrigins(T) outlives t where s is ref (SPEC 15.6.1), so each row records that fit's UnprovenOriginContract_Kd

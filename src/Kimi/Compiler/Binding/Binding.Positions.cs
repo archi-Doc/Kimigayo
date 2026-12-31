@@ -262,7 +262,7 @@ public sealed partial class Binding
 
     // Whether an Origin that a call's signature names (its callee's declared Types under the call's Subst) is the callee's own: an Origin of the
     // callee's declaration, also where the call is in that declaration's body (a recursive one, whose own Origins are other ones than the call's),
-    // the call receiver or solved result Origin (SolvedResultOrigins) of a Closure that neither is `body` nor encloses it, or one
+    // the call receiver, call result or solved result Origin (SolvedResultOrigins) of a Closure that neither is `body` nor encloses it, or one
     // that the view of `body` gives no class (another declaration's or a Function Type's); a meet when an operand is.
     internal bool IsCalleeOrigin(BoundOrigin origin, BindingSymbol? callee, ExecutableBody body)
     {
@@ -275,7 +275,7 @@ public sealed partial class Binding
         }
 
         return (origin.Declaration is { } declaration && ReferenceEquals(declaration, callee?.Declaration)) || !this.ClassedIn(origin, body) ||
-            ((RoleOf(origin) == ProjectionRole.ClosureValue || SolvedAtCalls(origin)) && !RunsIn(origin, body));
+            ((RoleOf(origin) is ProjectionRole.ClosureValue or ProjectionRole.CallResult || SolvedAtCalls(origin)) && !RunsIn(origin, body));
     }
 
     // Whether a Type is a borrow or a pair layer, whose position a pair binder's own Origin is where the Type is the binder's argument.

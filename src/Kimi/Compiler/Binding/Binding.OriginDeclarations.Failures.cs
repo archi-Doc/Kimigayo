@@ -48,7 +48,8 @@ public sealed partial class Binding
     // failed (OmittedOrigin, path b), or the failed annotation of the local that declares it (UnknownCause). The declaration is the atom's
     // binder's owner (PendingOrigin made it there).
     // Null when nothing failed (a pending atom of a declaration still in State 1): such an atom rests on nothing and its relation is
-    // independent. A call's open region at a Closure's published slot does where that slot is the located limit (LocalRegions'
+    // independent. A value call makes no Unbound image of a Closure's call result atom (P9 images it as the call's own result region,
+    // DECISIONS R7-M101); a call's open region at a Closure's published slot does where that slot is the located limit (LocalRegions'
     // RegionLimit, DECISIONS R7-M251), and the image rests on the call's own failure. An image a Closure publishes (R7-M277) rests on its
     // binder's failure, and so does each call's own of an Unbound atom of its callee's signature (SlotImage).
     private Koto? UnboundCause(BoundOrigin atom)

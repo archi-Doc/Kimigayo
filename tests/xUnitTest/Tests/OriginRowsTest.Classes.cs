@@ -301,6 +301,7 @@ public sealed partial class OriginRowsTest
         var environment = Atom(c, closure.Key.Body, new(OriginKind.Projection, literal, Binding.EnvironmentSlot(0)), literal);
         Assert.Equal((OriginAtomKind.Fixed, ProjectionRole.ClosureValue), (environment.Kind, environment.Role));
         Assert.Equal(OriginAtomKind.Finite, Atom(c, g, value, literal).Kind);
+        Assert.Equal(OriginAtomKind.Fixed, Atom(c, closure.Key.Body, new(OriginKind.Projection, literal, Binding.CallResultSlot), literal).Kind);
         var init = bodies.First(IsProgramConstructor);
         var constructor = (FunctionKoto)init.Key.Decl!.Declaration;
         var receiver = Atom(c, init.Key.Body, new(OriginKind.Projection, constructor, Binding.ReceiverSlot), constructor);
