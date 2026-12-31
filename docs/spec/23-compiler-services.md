@@ -27,7 +27,7 @@ Exceeding a resource limit is reported as Resource, never as Language or Proof, 
 
 ### 23.1.2. Reporting
 
-Each independent failed requirement is reported, even when another check fails. How failures are grouped into diagnostic records (including one failure found under several Semantics cases or instantiations), and whether a failure caused only by another reported failure is also reported, are implementation-defined; grouping never changes acceptance.
+Each independent failed requirement is reported, even when another check fails. Of several such failures inside one expression, one written Type or one clause, at least one is reported; whether the others are reported with it or only once it is repaired is implementation-defined. A Body's item ([§14.2.1](14-control-flow.md#1421-body-forms)) inside an expression belongs to it only where the item supplies the expression's value; any other item stands for itself. How failures are grouped into diagnostic records (including one failure found under several Semantics cases or instantiations), and whether a failure caused only by another reported failure is also reported, are implementation-defined; grouping never changes acceptance.
 
 A diagnostic names a source and, optionally, a span in it, or no source for a problem outside every source. Lines and columns shown to people follow [§2.1](02-source-and-lexical-structure.md#21-source-text-and-lines); a tool protocol uses the positions its contract states.
 
@@ -41,6 +41,15 @@ func setup() -> i32
     prepare()              // Warning: Result discarded; a Warning rejects nothing.
     let text: string = 1   // Error: 1 does not fit string (Language).
     return missing         // Error: reported as well; it is independent (Language).
+```
+
+```kimi
+// total(values: Array<i32>) -> i32; run(body: () -> ()) -> ()
+let text: string = total([1, missing])   // Error: `missing`; that i32 does not fit string may be reported only after the repair.
+run(func ()
+    first(missing)                       // Error.
+    second(absent)                       // Error: reported as well; it is another item of the body.
+)
 ```
 
 ### 23.1.3. Repair candidates
@@ -57,7 +66,7 @@ A check reads the project file, the `*.kimi` listing of the project directory ([
 
 ### 23.2.2. Results and acceptance
 
-A Completed result reports every Language and Proof error of its unit, including those found in the concrete instances of its checked set ([§8.15](08-generics-constraints-and-contracts.md#815-generic-body-checking)); a Blocked result reports the Input error that stopped it. This covers concrete layouts and representation obligations.
+A Completed result reports the Language and Proof errors of its unit as [§23.1.2](#2312-reporting) states, including those found in the concrete instances of its checked set ([§8.15](08-generics-constraints-and-contracts.md#815-generic-body-checking)); a Blocked result reports the Input error that stopped it. This covers concrete layouts and representation obligations.
 
 A result has one **outcome**:
 
