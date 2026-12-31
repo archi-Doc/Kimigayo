@@ -65,14 +65,29 @@ internal readonly record struct InputKey(InputKind Kind, SourceIdentity Identity
     public override string ToString() => this.Kind == InputKind.File ? this.Identity.Value : Path.Combine(this.Identity.Value, this.Pattern);
 }
 
+/// <summary>A failed read as data (SPEC 23.2.1): the exception that the host raised, which every reader of the input throws again, so each record of it has
+/// the host's own words; and its identity, the exception's type and its code, which hold no path and no language of the host.</summary>
+/// <param name="exception">The exception.</param>
+internal sealed class ReadFailure(Exception exception)
+{
+    /// <summary>Gets the exception; <c>throw</c> begins its stack trace anew each time.</summary>
+    public Exception Exception { get; } = exception;
+
+    /// <summary>Compares the identities of two failures.</summary>
+    /// <param name="other">The other failure.</param>
+    /// <returns><see langword="true"/> when both are of one type and one code.</returns>
+    public bool SameIdentity(ReadFailure? other)
+        => other is not null && this.Exception.GetType() == other.Exception.GetType() && this.Exception.HResult == other.Exception.HResult;
+}
+
 /// <summary>An immutable observation of one input: its identity (SPEC 23.2.1) and the disk facts that drive re-validation.</summary>
 internal sealed class InputState
 {
     /// <summary>Gets a value indicating whether the input is established: readable and synchronized.</summary>
     public bool Established { get; init; } = true;
 
-    /// <summary>Gets the observed failure of an unestablished input: its kind and message.</summary>
-    public string? Failure { get; init; }
+    /// <summary>Gets the failure of a read that gave nothing: an unestablished input's, and an absent file's, whose file or whose folder is missing.</summary>
+    public ReadFailure? Failure { get; init; }
 
     /// <summary>Gets a value indicating whether an established file is absent.</summary>
     public bool Absent { get; init; }
@@ -96,32 +111,27 @@ internal sealed class InputState
     public long Length { get; init; } = -1;
 
     /// <summary>Creates the state of an unestablished input.</summary>
-    /// <param name="failure">The failure kind and message.</param>
+    /// <param name="failure">The failure.</param>
     /// <param name="stamp">The disk timestamp, if known.</param>
     /// <param name="overlay">Whether an open document overrides the file.</param>
     /// <param name="length">The disk length, if known.</param>
     /// <returns>The state.</returns>
-    public static InputState Unestablished(string failure, long stamp = 0, bool overlay = false, long length = -1)
+    public static InputState Unestablished(ReadFailure failure, long stamp = 0, bool overlay = false, long length = -1)
         => new() { Established = false, Failure = failure, Stamp = stamp, Overlay = overlay, Length = length };
 
-    /// <summary>Compares the whole identity: establishment and failure, or bytes, names or absence.</summary>
+    /// <summary>Compares the whole identity: the failure, an absence's included, or the bytes or the names.</summary>
     /// <param name="other">The other state.</param>
     /// <returns><see langword="true"/> when a check would observe the same input.</returns>
     public bool SameIdentity(InputState? other)
     {
-        if (other is null || this.Established != other.Established)
+        if (other is null)
         {
             return false;
         }
 
-        if (!this.Established)
+        if (this.Failure is not null || other.Failure is not null)
         {
-            return string.Equals(this.Failure, other.Failure, StringComparison.Ordinal);
-        }
-
-        if (this.Absent || other.Absent)
-        {
-            return this.Absent == other.Absent;
+            return this.Failure?.SameIdentity(other.Failure) == true;
         }
 
         if (this.Names is { } names)

@@ -245,7 +245,7 @@ internal sealed class WorkspaceCheck
                     list.Add(SourceIdentity.FromPath(path));
                 }
             }
-            catch (Exception ex) when (ex is PendingInputException or IOException)
+            catch (Exception ex) when (ex is PendingInputException || CheckInputSource.IsReadFailure(ex))
             {
                 determined = false;
             }
@@ -332,7 +332,7 @@ internal sealed class WorkspaceCheck
             var (fileStamp, length) = DiskReader.Stat(path);
             var bom = !watched && previous?.Content is { } content && previous.Stamp == fileStamp && previous.Length == length ? content.HasBom : DiskReader.HasBom(path);
             return text is null
-                ? InputState.Unestablished(DesynchronizedInputException.Failure, fileStamp, true, length)
+                ? InputState.Unestablished(new(new DesynchronizedInputException()), fileStamp, true, length)
                 : new() { Content = SourceContent.FromText(text, bom), Overlay = true, Stamp = fileStamp, Length = length };
         }
 
@@ -352,8 +352,10 @@ internal sealed class WorkspaceCheck
 
         if (!marked && previous is { Established: true, Overlay: false })
         {
+            // An absent file is unchanged while its folder is there, or missing, as before: the two are different failures.
             var (fileStamp, length) = DiskReader.Stat(path);
-            if (previous.Absent ? length < 0 : previous.Stamp == fileStamp && previous.Length == length)
+            if (previous.Absent ? length < 0 && (DiskReader.DirectoryStamp(Path.GetDirectoryName(path)!) == 0) == (previous.Failure!.Exception is DirectoryNotFoundException) :
+                previous.Stamp == fileStamp && previous.Length == length)
             {
                 return null;
             }

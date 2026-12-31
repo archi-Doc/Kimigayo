@@ -24,46 +24,26 @@ internal sealed class UnitInputs(Func<InputKey, InputState> supply) : CheckInput
 
     /// <inheritdoc/>
     public override byte[] ReadAllBytes(string path)
-        => this.ReadFile(InputKey.File(path), path).Content!.GetBytes();
+        => this.Established(InputKey.File(path)).Content!.GetBytes();
 
     /// <inheritdoc/>
     public override SourceContent ReadSource(string path)
     {
         var identity = SourceIdentity.FromPath(path);
-        var state = this.ReadFile(InputKey.File(identity), path);
+        var state = this.Established(InputKey.File(identity));
         this.sources.Add(identity);
         return state.Content!;
     }
 
     /// <inheritdoc/>
     public override string[] GetFiles(string directory, string pattern)
-    {
-        var state = this.Read(InputKey.Listing(directory, pattern));
-        if (!state.Established)
-        {
-            throw Unreadable(state);
-        }
+        => this.Established(InputKey.Listing(directory, pattern)).Names!;
 
-        return state.Names!;
-    }
-
-    private static IOException Unreadable(InputState state)
-        => state.Failure == DesynchronizedInputException.Failure ? new DesynchronizedInputException() : new IOException(state.Failure);
-
-    private InputState ReadFile(InputKey key, string path)
+    // The state of an input that a reader needs; its failure, an absence's included, is thrown as the host raised it.
+    private InputState Established(InputKey key)
     {
         var state = this.Read(key);
-        if (!state.Established)
-        {
-            throw Unreadable(state);
-        }
-
-        if (state.Absent)
-        {
-            throw new FileNotFoundException("Could not find file '" + path + "'.", path);
-        }
-
-        return state;
+        return state.Failure is { } failure ? throw failure.Exception : state;
     }
 
     private InputState Read(InputKey key)

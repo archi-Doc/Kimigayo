@@ -140,11 +140,46 @@ public sealed class LspInputTest
         Assert.Equal(["shared", "shared", "product", "test"], merged.Select(static x => x.Message));
     }
 
+    // SPEC 23.2.1: a failed read is identified by the exception's type and code, never by its text, which holds the path: two missing files are
+    // one failure, a missing file and a missing folder two, both absences.
+    [Fact]
+    public void AFailedReadIsIdentifiedWithoutItsText()
+    {
+        var folder = Path.GetTempPath();
+        var missing = DiskReader.ReadFile(Path.Combine(folder, "kimi-missing-1.kimi"));
+        var another = DiskReader.ReadFile(Path.Combine(folder, "kimi-missing-2.kimi"));
+        var noFolder = DiskReader.ReadFile(Path.Combine(folder, "kimi-missing", "1.kimi"));
+        Assert.All([missing, another, noFolder], static x => Assert.True(x is { Absent: true, Established: true }));
+        Assert.NotEqual(missing.Failure!.Exception.Message, another.Failure!.Exception.Message);
+        Assert.True(missing.SameIdentity(another));
+        Assert.False(missing.SameIdentity(noFolder));
+        Assert.False(missing.SameIdentity(DiskReader.ReadFile(folder)));
+        Assert.False(missing.SameIdentity(new() { Content = SourceContent.FromBytes([]) }));
+        Assert.False(new InputState { Content = SourceContent.FromBytes([]) }.SameIdentity(missing));
+    }
+
+    // A kept failure is thrown to every reader that asks: the one exception, whose stack trace begins anew each time.
+    [Fact]
+    public void AKeptFailureIsThrownAgainWithoutGrowing()
+    {
+        var state = DiskReader.ReadFile(Path.Combine(Path.GetTempPath(), "kimi-missing-1.kimi"));
+        var unit = new UnitInputs(_ => state);
+        var traces = new HashSet<int>();
+        for (var i = 0; i < 100; i++)
+        {
+            var thrown = Assert.Throws<FileNotFoundException>(() => unit.ReadAllBytes("kimi-missing-1.kimi"));
+            Assert.Same(state.Failure!.Exception, thrown);
+            traces.Add(thrown.StackTrace!.Length);
+        }
+
+        Assert.Single(traces);
+    }
+
     [Fact]
     public void AnUnreadableListingStaysUnestablished()
     {
         var directory = Path.Combine(Path.GetTempPath(), "kimi-listing");
-        var disk = InputState.Unestablished("unreadable");
+        var disk = InputState.Unestablished(new(new IOException("unreadable")));
         Assert.Same(disk, DiskReader.MergeListing(InputKey.Listing(directory, InputKey.SourcePattern), disk, [Path.Combine(directory, "A.kimi")]));
     }
 }

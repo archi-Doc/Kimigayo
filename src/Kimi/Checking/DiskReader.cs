@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 
 namespace Kimi.Checking;
 
-/// <summary>Reads disk inputs as observations (SPEC 23.2.1): absence, content or the failure kind and message.</summary>
+/// <summary>Reads disk inputs as observations (SPEC 23.2.1): absence, content or the failure.</summary>
 internal static class DiskReader
 {
     /// <summary>Merges matching open documents into a retained disk listing, preserving canonical disk spellings.</summary>
@@ -70,11 +70,11 @@ internal static class DiskReader
         }
         catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
         {
-            return new() { Absent = true };
+            return new() { Absent = true, Failure = new(ex) };
         }
         catch (Exception ex) when (CheckInputSource.IsReadFailure(ex))
         {
-            return InputState.Unestablished(ex.GetType().Name + ": " + ex.Message);
+            return InputState.Unestablished(new(ex));
         }
     }
 
@@ -89,7 +89,7 @@ internal static class DiskReader
             // Unix reports ENOTDIR as DirectoryNotFoundException; an existing file is not an absent directory.
             if ((File.GetAttributes(directory) & FileAttributes.Directory) == 0)
             {
-                return InputState.Unestablished("IOException: The listing path is not a directory.");
+                return InputState.Unestablished(new(new IOException("The listing path is not a directory.")));
             }
 
             var stamp = Directory.GetLastWriteTimeUtc(directory).Ticks;
@@ -103,7 +103,7 @@ internal static class DiskReader
         }
         catch (Exception ex) when (CheckInputSource.IsReadFailure(ex))
         {
-            return InputState.Unestablished(ex.GetType().Name + ": " + ex.Message);
+            return InputState.Unestablished(new(ex));
         }
     }
 

@@ -48,8 +48,8 @@ internal abstract class CheckInputSource
     /// <summary>Reads a source for the front end to establish (SPEC 23.2.2): its content, or its read failure kept as data, an I/O or
     /// access failure as <see cref="ReadSource"/> documents (a desynchronized document's included). The path is a full path already
     /// named (a listing's entry or a resolved TestSources entry), so any other exception is the caller's broken contract and
-    /// propagates, as a pending input does (SPEC 23.4; DECISIONS R9-M12, R9-M33). Readers: Project's product and TestSources reads and
-    /// a graph's resolution.</summary>
+    /// propagates, as a pending input does (SPEC 23.4; DECISIONS R9-M12, R9-M33). Readers: a project's own sources and TestSources
+    /// (ProjectInputs) and a graph's resolution.</summary>
     /// <param name="path">The full path.</param>
     /// <returns>The content or the failure; exactly one is set.</returns>
     public (SourceContent? Content, Exception? Failure) ReadSourceOrFailure(string path)
@@ -183,12 +183,9 @@ internal sealed class SourceContent
 /// <summary>Signals a read of an open document that is out of sync (SPEC 23.4); the front end reports it as <c>DocumentDesynchronized_Kd</c>.</summary>
 internal sealed class DesynchronizedInputException : IOException
 {
-    /// <summary>The observed failure of a desynchronized document, which is its unestablished identity.</summary>
-    public const string Failure = "DocumentDesynchronized: the editor document is out of sync";
-
     /// <summary>Initializes a new instance of the <see cref="DesynchronizedInputException"/> class.</summary>
     public DesynchronizedInputException()
-        : base(Failure)
+        : base("DocumentDesynchronized: the editor document is out of sync")
     {
     }
 }

@@ -1,6 +1,8 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using System.Buffers;
+using System.Runtime.Versioning;
+using System.Security.AccessControl;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Channels;
@@ -598,6 +600,50 @@ public sealed class CheckSchedulerTest : IDisposable
             {
                 harness.Process(EndOfInput.Instance);
             }
+        }
+    }
+
+    // SPEC 23.4: a dependency whose folder is missing is another failure than one whose file is missing, so a check after the folder came to be
+    // sees the change, though no event names the file.
+    [Fact]
+    public async Task AMissingFolderThatAppearsChangesTheFailure()
+    {
+        var project = this.WriteProject("App", "Dependencies={Lib={PackageId=\"lib\" PackageVersion=\"1\" Project=\"../Lib/Lib.kimiproj\"}}");
+        var library = InputKey.File(this.PathOf("Lib/Lib.kimiproj"));
+        await using var harness = new SchedulerHarness();
+        harness.At(0).Open(this.PathOf("App/Main.kimi"), "fine");
+        harness.At(250);
+        await harness.RunCheckAsync();
+        Assert.IsType<DirectoryNotFoundException>(harness.Workspace.Store.Find(library)!.State!.Failure!.Exception);
+
+        Directory.CreateDirectory(this.PathOf("Lib"));
+        harness.At(300).Watched(project);
+        harness.At(550);
+        await harness.RunCheckAsync();
+        Assert.IsType<FileNotFoundException>(harness.Workspace.Store.Find(library)!.State!.Failure!.Exception);
+    }
+
+    // SPEC 23.4: a folder above an open document that the user may not list leaves open to which projects the document belongs; the run goes on.
+    [Fact]
+    [SupportedOSPlatform("windows")]
+    public async Task AFolderThatCannotBeListedDoesNotEndTheRun()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Access rules are Windows'.");
+        var folder = Directory.CreateDirectory(this.PathOf("Denied"));
+        var path = this.PathOf("Denied/Main.kimi");
+        await using var harness = new SchedulerHarness();
+        var allow = TestFolder.Deny(folder, FileSystemRights.ListDirectory);
+        try
+        {
+            harness.At(0).Open(path, "fine");
+            harness.At(250);
+            await harness.RunCheckAsync();
+            Assert.IsType<UnauthorizedAccessException>(harness.Workspace.Store.Find(InputKey.Listing(folder.FullName, InputKey.ProjectPattern))!.State!.Failure!.Exception);
+            Assert.Empty(harness.Workspace.Units);
+        }
+        finally
+        {
+            allow();
         }
     }
 

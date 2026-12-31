@@ -2,6 +2,7 @@
 
 using System.Text.Json;
 using Kimi;
+using Kimi.Command;
 using Kimi.Compiler;
 using Xunit;
 
@@ -228,6 +229,38 @@ public sealed class LspProjectDiagnosticTest : IDisposable
 
         await client.ChangeAsync(main, 3, LspTestClient.Range(0, 0, 1, 0, string.Empty));
         Assert.Equal(0, (await client.PublishAsync(main)).GetArrayLength());
+    }
+
+    // SPEC 23.4: a diagnostic is the one that kimi check gives for the same inputs, its Note included where an input cannot be read: a
+    // source, a project file and a dependency's project file that another program holds, and a dependency whose file or whose folder is
+    // missing, which the host words differently.
+    [Theory]
+    [InlineData("App/main.kimi", true)]
+    [InlineData("App/App.kimiproj", true)]
+    [InlineData("Lib/Lib.kimiproj", true)]
+    [InlineData("Lib/Lib.kimiproj", false)]
+    [InlineData("Lib", false)]
+    public async Task AnUnreadableInputHasTheNoteOfTheCommand(string input, bool held)
+    {
+        this.WriteProject("Lib", ("main.kimi", Valid), "PackageId=\"lib\" PackageVersion=\"1\"");
+        var project = this.WriteProject("App", ("main.kimi", Valid), string.Empty, "Lib={PackageId=\"lib\" PackageVersion=\"1\" Project=\"../Lib/Lib.kimiproj\"}");
+        var resolution = DependencyResolver.Resolve(project, TargetProfile.Windows.Target, Compilation.CurrentLanguageVersion, TestContext.Current.CancellationToken);
+        DependencyLock.Update(DependencyLock.PathForProject(project), resolution, TestContext.Current.CancellationToken);
+        var path = this.PathOf(input.Split('/'));
+        using var hold = held ? new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None) : null;
+        if (!held)
+        {
+            Directory.Delete(this.PathOf("Lib"), true);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        }
+
+        var record = Assert.Single(CheckJsonOutput.Create(new KimiOptions(), [project], TestContext.Current.CancellationToken).Diagnostics);
+        Assert.NotNull(record.Note);
+        await using var client = new LspTestClient();
+        await client.InitializeAsync($"{{\"checkQuietPeriodMs\":0,\"selectedProjects\":[{JsonSerializer.Serialize(project)}]}}");
+        var sent = Assert.Single((await client.PublishAsync(input.EndsWith(".kimi", StringComparison.Ordinal) ? path : project)).EnumerateArray());
+        Assert.Equal(record.Code, sent.GetProperty("code").GetString());
+        Assert.Equal($"{record.Message}\nnote: {record.Note}", sent.GetProperty("message").GetString());
     }
 
     [Fact]
