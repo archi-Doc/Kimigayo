@@ -155,8 +155,8 @@ public partial class ResultPremiseTest
     // well-formed inputs for every choice of its per-call Origins; a per-call relation must follow from those inputs): a relation with a
     // per-call end is the nested signature's declaration row, judged by Binding where it is written, not a row of the evaluating body (A5's
     // located Unsupported_Kd before, valid or not). A Closure's and a local Function Type's result at the input's per-call Origin
-    // (u1, u2), over a body local's Origin (u1loc), by the enclosing clause's chain (u4), the result's meet of two inputs (umeet, SPEC
-    // 15.4.3 rule 2 and 15.3.6), a result over a body local's region (usl: no bound of the region), a Closure in a Closure body chaining
+    // (u1, u2), over a body local's Origin (u1loc), by the enclosing clause's chain (u4), the result at a meet of two inputs (umeet, SPEC
+    // 15.3.6), a result over a body local's region (usl: no bound of the region), a Closure in a Closure body chaining
     // both inputs (uin_chain), its own input (uin_okin) or neither (uin_bad), and a Function value input (ufn): each valid one accepted.
     [InlineData("u1", "func k(q: ref/i32) -> i32\n    let h = func [q] (p: ref/ref{q}/i32) -> Option<ref/ref{q}/i32> => Option.Some(p)\n    let o = h(q@ref)\n    return 0\n", "")]
     [InlineData("u1_n", "func k(q: ref/i32) -> i32\n    let n = 1\n    let h = func [q] (p: ref/i32) -> Option<ref/ref{q}/i32> => Option.None\n    let o = h(n@ref)\n    return 0\n", "UnprovenOriginRelation_Kd ref/ref{q}/i32")]
@@ -166,8 +166,8 @@ public partial class ResultPremiseTest
     [InlineData("u1loc_n", "func k() -> i32\n    let x = 5\n    let q = x@ref\n    let n = 1\n    let h = func [q] (p: ref/i32) -> Option<ref/ref{q}/i32> => Option.None\n    let o = h(n@ref)\n    return 0\n", "UnprovenOriginRelation_Kd ref/ref{q}/i32")]
     [InlineData("u4", "func k(q: ref/i32, r: ref/i32) -> i32\n    q outlives r\n    let h = func [] (p: ref/ref{r}/i32) -> Option<ref/ref{q}/i32> => Option.None\n    let o = h(r@ref)\n    return 0\n", "")]
     [InlineData("u4_n", "func k(q: ref/i32, r: ref/i32) -> i32\n    r outlives q\n    let h = func [] (p: ref/ref{r}/i32) -> Option<ref/ref{q}/i32> => Option.None\n    let o = h(r@ref)\n    return 0\n", "UnprovenOriginRelation_Kd ref/ref{q}/i32")]
-    [InlineData("umeet", "func k(q: ref/i32) -> i32\n    let h = func [] (p: ref/ref{q}/i32, s: ref/ref{q}/i32) -> Option<ref/ref{q}/i32> => Option.None\n    return 0\n", "")]
-    [InlineData("umeet_n", "func k(q: ref/i32) -> i32\n    let h = func [] (p: ref/i32, s: ref/i32) -> Option<ref/ref{q}/i32> => Option.None\n    return 0\n", "UnprovenOriginRelation_Kd ref/ref{q}/i32")]
+    [InlineData("umeet", "func k(q: ref/i32) -> i32\n    let h = func [] (p: ref/ref{q}/i32, s: ref/ref{q}/i32) -> Option<ref{p and s}/ref{q}/i32> => Option.None\n    return 0\n", "")]
+    [InlineData("umeet_n", "func k(q: ref/i32) -> i32\n    let h = func [] (p: ref/i32, s: ref/i32) -> Option<ref{p and s}/ref{q}/i32> => Option.None\n    return 0\n", "UnprovenOriginRelation_Kd ref{p and s}/ref{q}/i32")]
     [InlineData("usl_n", "func k() -> i32\n    let x = 5\n    let q = x@ref\n    let h = func [] (p: ref/i32) -> Option<ref{q}/ref{p}/i32> => Option.None\n    return 0\n", "UnprovenOriginRelation_Kd ref{q}/ref{p}/i32")]
     [InlineData("uin_chain", "func k(q: ref/i32) -> i32\n    let h = func [] (p: ref/ref{q}/i32) -> i32\n        let h2 = func [] (r: ref/ref{p}/i32) -> Option<ref/ref{q}/i32> => Option.None\n        return 0\n    return 0\n", "")]
     [InlineData("uin_okin", "func k(q: ref/i32) -> i32\n    let h = func [] (p: ref/ref{q}/i32) -> i32\n        let h2 = func [] (r: ref/ref{p}/i32) -> Option<ref/ref{p}/i32> => Option.Some(r)\n        return 0\n    return 0\n", "")]

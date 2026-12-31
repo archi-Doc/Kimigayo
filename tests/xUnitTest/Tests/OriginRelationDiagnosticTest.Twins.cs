@@ -13,12 +13,12 @@ public partial class OriginRelationDiagnosticTest
 {
     // A fit's twin (SPEC 15.6.5's `bad`), a mixed fit whose first recorded chain is fixed-fixed (BU's `fncomp`) and an all-fixed-fixed fit.
     private const string TwinFits = "func bad(x: ref/i32) -> ref{x}/i32\n    let local: i32 = 1\n    return local@ref\n" +
-        "func mixed(x: ref/i32, y: ref/i32, g: ref/((ref{y}/i32) -> i32)) -> (ref/((ref{x}/i32) -> i32), ref{x}/i32)\n" +
+        "func mixed(x: ref/i32, y: ref/i32, g: ref/((ref{y}/i32) -> i32)) -> (ref{x and y and g}/((ref{x}/i32) -> i32), ref{x}/i32)\n" +
         "    let local = 1\n    let t = (g, local@ref)\n    return t\n" +
         "func fixed(x: ref/i32, y: ref/i32) -> ref{y}/i32 => x\n";
 
     // TwinFits with the mixed Tuple's parts swapped: the same records at `t` in either order (G216 (a) U2.1, design-r2 Amendment 1).
-    private const string TwinFitsSwapped = "func mixed(x: ref/i32, y: ref/i32, g: ref/((ref{y}/i32) -> i32)) -> (ref{x}/i32, ref/((ref{x}/i32) -> i32))\n" +
+    private const string TwinFitsSwapped = "func mixed(x: ref/i32, y: ref/i32, g: ref/((ref{y}/i32) -> i32)) -> (ref{x}/i32, ref{x and y and g}/((ref{x}/i32) -> i32))\n" +
         "    let local = 1\n    let t = (local@ref, g)\n    return t\n";
 
     // A Type's relation over a local's slot whose record is a body chain (finite over fixed) and one whose record is fixed-fixed.

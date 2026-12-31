@@ -164,7 +164,7 @@ public partial class OriginRelationDiagnosticTest
         "    return (pick(y@move), a)\n",
 
         // A meet's other operand at the longer end (SPEC 15.3.6).
-        "func meet2(x: ref/i32, y: ref/i32) -> ref/i32\n    return x\n" +
+        "func meet2(x: ref/i32, y: ref/i32) -> ref{x and y}/i32\n    return x\n" +
         "func useM(y: V, a: ref{origin p}/i32, b: ref{origin q}/i32) -> ref{q}/i32\n    y.source outlives q\n" +
         "    let z = pick(y@move)\n    return meet2(z.value, a)\n",
 
