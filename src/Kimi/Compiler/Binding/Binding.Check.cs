@@ -37,6 +37,8 @@ public sealed partial class Binding
     // - Removal: it goes with the column if SettleSynthesizedCalls stops walking the calls; otherwise it is the pass's working order.
     private readonly List<InvocationKoto> synthesizedOrder = [];
 
+    private readonly List<(BoundOrigin Region, BoundOrigin Value, RegionCases Cases)> closedReads = new(); // The regions that the clauses being proven read as their candidates (ProveClause).
+
     // Whether a node failed now is this pass's failure: from a pass's start (RunPass: the library pass's and the program pass's) or a
     // re-check's (CheckBound) until Check has counted the node states. After it the pass is published: its lints, MIR, emission and the
     // editor's queries fail no node.
@@ -44,7 +46,6 @@ public sealed partial class Binding
 
     // The version of the region bounds with which Final closed them, every body bound (ProduceFailures): from there each region's candidate is what it stays. Negative before.
     private int closedRegions = -1;
-    private readonly List<(BoundOrigin Region, BoundOrigin Value, RegionCases Cases)> closedReads = new(); // The regions that the clauses being proven read as their candidates (ProveClause).
 
     private void Check(BindingMode mode)
     {
@@ -329,7 +330,7 @@ public sealed partial class Binding
 
     // What a clause says in `scope` as it is formed, or else, once every region has closed, with each region of a body read as its candidate, in each Semantics case (SPEC 8.2.1, 15.2.3, 15.3.6). So proven it
     // rests on each region that it reads being one with its candidate (8.2.3), a relation of the region's own body that passes Loans (15.6.4, 15.6.5: also where a body nested in it asks): what the region holds
-    // goes on to the candidate, a row that only checks, as OwePlaces leaves it where the Types agree as they are formed. The candidate bounds the region, so the other half asks nothing.
+    // goes on to the candidate, a row that only checks, as OwePlaces leaves it where the Types agree as they are formed. The candidate bounds the region, so the other half asks nothing. A question after the pass adds none: whoever owes the clause was asked in it.
     private ConstraintProof ProveClause(BoundConstraint clause, BindingScope scope)
     {
         var facts = this.JudgingFacts;
@@ -349,7 +350,7 @@ public sealed partial class Binding
         if (proof == ConstraintProof.Proven)
         {
             var (saved, completed) = (this.formingBody, this.completedBody);
-            for (var i = start; this.producing && i < this.closedReads.Count; i++) // A question after the pass adds no row: whoever owes the clause was asked in it.
+            for (var i = start; this.producing && i < this.closedReads.Count; i++)
             {
                 var (region, value, cases) = this.closedReads[i];
                 var use = this.runningSite.Node ?? JudgedAt(scope);
