@@ -2,10 +2,11 @@
 
 Specification change and implementation plan — 2026-10-16; revised 2026-10-17 and 2026-12-26 (§7). Baseline: dev
 `9aecf1dfde`.
+Status: 取り込み済み (closed 2026-12-31; dispositions in `docs/archive/INTEGRATED.md`).
 
 ## 1. Authority and purpose
 
-By the owner's instruction, this plan takes precedence over [SPEC](../../docs/SPEC.md) and its referenced documents
+By the owner's instruction, this plan takes precedence over [SPEC](../../SPEC.md) and its referenced documents
 for the changes stated here; existing rules govern everything else. In particular, transparency relaxes no Type
 formation, access, Constraint, borrowing, construction or dependency rule. The owner approved ordinary named alias
 declarations, including public ones, and the boundary rules below, and on 2026-12-26 the separator `=`. The owner
@@ -14,7 +15,7 @@ implementation support; formal integration requires a later instruction.
 
 **Start gate and order.** R7, which was to carry this change, ended on 2026-12-25 without it, and R9 is complete. Work
 starts when the owner moves this plan to `docs/implementing` with the instruction to change SPEC
-(DECISIONS Q42), after the [As Naming plan](../archive/Changes/2026-10-20%20As%20Naming%20Syntax%20and%20Implementation%20Plan.md) has
+(DECISIONS Q42), after the [As Naming plan](2026-10-20%20As%20Naming%20Syntax%20and%20Implementation%20Plan.md) has
 landed: that plan changes the separators and keeps today's meaning, this one changes the meaning. Landing A also waits
 for the closer of PLAN G3309 (§4.2, Resting).
 
@@ -41,7 +42,7 @@ AliasTarget           := Type | ContainerReference
 
 `=` introduces a target; it is no initialization or assignment, and the target is not an expression. A target that is a
 named path, with or without Type arguments, is looked up once with the Core and Qualifier roles together
-([§9.5](../../docs/spec/09-names-signatures-and-access.md#95-unqualified-lookup) stops at the first stage with either);
+([§9.5](../../spec/09-names-signatures-and-access.md#95-unqualified-lookup) stops at the first stage with either);
 it is never retried as the other kind. Any other target is ordinary Type syntax.
 
 A named alias targets exactly one of:
@@ -71,24 +72,24 @@ alias Items<T> = Kimi.Array<T>                   // Error: an alias has no own p
 ### 2.2. Placement, access and identity
 
 - **Placement.** A named alias may appear wherever a nested Container may
-  ([§6.1.1](../../docs/spec/06-declarations-and-containers.md#611-source-root-and-nested-containers)): at the source
+  ([§6.1.1](../../spec/06-declarations-and-containers.md#611-source-root-and-nested-containers)): at the source
   root and in a group or struct, also inside a selected compile-time directive there; never in an enum, Contract,
   executable Block or conditional-conformance Block. It is an ordinary Type-namespace declaration, visible before its
   declaration. A root alias belongs to the project root, not to the document execution scope.
 - **Access.** It takes one access specification under
-  [§9.4.1](../../docs/spec/09-names-signatures-and-access.md#941-access-levels-and-domains): `private` by default, which
+  [§9.4.1](../../spec/09-names-signatures-and-access.md#941-access-levels-and-domains): `private` by default, which
   at the root means `Kotonoha(K)`; protected forms only as a struct member. No other modifier or Attribute applies.
 - **Documentation.** A named alias can carry a documentation block, as every other named declaration can
-  ([§2.3](../../docs/spec/02-source-and-lexical-structure.md#23-documentation-comments)); an opening alias cannot.
+  ([§2.3](../../spec/02-source-and-lexical-structure.md#23-documentation-comments)); an opening alias cannot.
 - **Shape.** It has no Body, storage, receiver, own `Self`, members or conformances, and no own Type, Semantics, length
   or Origin parameters or specializations. It is not a Declaration Container: it receives no fragments, and a
   `rootgroup` path through it is a kind conflict.
 - **Identity and conflicts.** Its identity is its originating Kotonoha, parent, Name, kind and zero arity. Under
-  [§9.1](../../docs/spec/09-names-signatures-and-access.md#91-signatures), `alias` is a Type-namespace kind that never
+  [§9.1](../../spec/09-names-signatures-and-access.md#91-signatures), `alias` is a Type-namespace kind that never
   forms fragments: a second same-name alias in one scope is a duplicate even with an equal target, and any other
   same-name Type-namespace declaration there is a kind conflict, whatever its arity. The Value namespace stays
   independent.
-- **Inheritance.** [§9.7.1](../../docs/spec/09-names-signatures-and-access.md#971-bound-container-paths)'s ancestor rule
+- **Inheritance.** [§9.7.1](../../spec/09-names-signatures-and-access.md#971-bound-container-paths)'s ancestor rule
   covers aliases: a nested Container or alias conflicts with an accessible ancestor Container or alias of the same
   Type-namespace Name, whatever its arity or target. An inherited alias is reached only by qualification and keeps its
   defining declaration and bound environment.
@@ -123,7 +124,7 @@ public struct Buffer<T>
 - **Roles.** Role filtering of an alias uses its completed target, so the alias is completed first; a failure or cycle
   while completing it is an error, never its absence. A group or Kotonoha alias has only the Qualifier role and, like a
   group, does not stop Core lookup. A Type alias is eligible in the Core, Object View Target, Requirement and Qualifier
-  roles of [§9.2](../../docs/spec/09-names-signatures-and-access.md#92-namespaces-and-lookup-roles), whatever its
+  roles of [§9.2](../../spec/09-names-signatures-and-access.md#92-namespaces-and-lookup-roles), whatever its
   target; neither kind has the Contract Reference or Type Semantics role. The rules of the position then judge the
   target after the selection, so `rc/M`, `M is Copy` and `Shared.init()` never pass over an alias. Constraints, expected
   Types, arguments and later members never select an alias or reopen lookup.
@@ -152,7 +153,7 @@ assumptions.
 Attached `origin` clauses resolve in the target and its enclosing environment. They fix bindings through equalities and
 introduce no quantified parameters or premises; every formation and input condition must hold for every binding the
 enclosing contract admits
-([§15.3.3](../../docs/spec/15-ownership-and-lifetime-analysis.md#1533-declaration-attached-relations): assume nothing).
+([§15.3.3](../../spec/15-ownership-and-lifetime-analysis.md#1533-declaration-attached-relations): assume nothing).
 A symbolic associated projection stays symbolic; declaring an alias infers no conformance.
 
 `A{v}` names the existing bindings of A's expanded target only when that target is directly a named Type with a nonempty
@@ -160,7 +161,7 @@ Origin schema. It creates no slots and completes nothing, and it never looks thr
 elements or signatures. On a use's `A{v}`, a clause such as `origin v.source == x` checks the fixed binding and never
 rebinds it. Set names declared in a named alias belong to its target and clauses only; opening-alias set names keep
 their existing scope
-([§15.3.4](../../docs/spec/15-ownership-and-lifetime-analysis.md#1534-names-scope-and-quantification)).
+([§15.3.4](../../spec/15-ownership-and-lifetime-analysis.md#1534-names-scope-and-quantification)).
 
 ```kimi
 alias R = ref/i32 during static
@@ -197,7 +198,7 @@ constructible, and `A.init()` with `A = rc/Node` constructs no object.
 
 Adaptation targets, bases, runtime tests, casts, Constraints and associated-Type syntax keep their admissibility rules
 after expansion; an alias does not evade the ban on written Origins in runtime-test targets
-([§13.6.4](../../docs/spec/13-operators-and-assignment.md#1364-runtime-is-tests)).
+([§13.6.4](../../spec/13-operators-and-assignment.md#1364-runtime-is-tests)).
 
 ```kimi
 alias Number = i32
@@ -215,7 +216,7 @@ let node = Node.init()@Shared           // Valid: the adaptation creates the obj
 ### 2.6. Access and dependencies
 
 A named alias is a declaration under
-[§9.4.4](../../docs/spec/09-names-signatures-and-access.md#944-api-signature-accessibility), whatever its access: its
+[§9.4.4](../../spec/09-names-signatures-and-access.md#944-api-signature-accessibility), whatever its access: its
 API signature is its expanded target with the concrete arguments it contains, group-reference qualifiers included, after
 recursive alias expansion. An intermediate alias is not exposed. The declaration checks access and formation along its
 target path; a use needs access to the alias, and a member selected through it needs its own access. An alias never
@@ -235,7 +236,7 @@ public alias Bytes = Raw               // Valid: Raw is not exposed.
 
 A public alias may target a public Type, group or Kotonoha reference reached through its Kotonoha's direct dependencies.
 A consumer reaching the alias through a direct dependency reaches the target by that path (Name Reachability,
-[§18.3](../../docs/spec/18-modules-and-dependencies.md#183-name-reachability-across-kotonoha)) but gains no reference
+[§18.3](../../spec/18-modules-and-dependencies.md#183-name-reachability-across-kotonoha)) but gains no reference
 name for the target's Kotonoha. The target keeps its defining environment, version and specialization set. The alias is
 its own Kotonoha's declaration, not a re-export, which stays deferred (Appendix D). Changing the normalized target
 changes the public API.
@@ -252,16 +253,16 @@ func lose(value: Units.Meter) -> () => ()   // Error: Units is not a direct depe
 ### 2.7. Opening aliases
 
 An opening alias keeps its document-local effect and the rules of
-[§18.2](../../docs/spec/18-modules-and-dependencies.md#182-aliases), which this plan changes as follows:
+[§18.2](../../spec/18-modules-and-dependencies.md#182-aliases), which this plan changes as follows:
 
 - **Placement.** It precedes every ordinary declaration and executable item of its SourceDocument, judged over selected
-  and excluded syntax ([§19.4](../../docs/spec/19-compile-time-directives.md#194-excluded-syntax)). A named alias is an
+  and excluded syntax ([§19.4](../../spec/19-compile-time-directives.md#194-excluded-syntax)). A named alias is an
   ordinary declaration for this rule.
 - **Target.** The whole target, Type arguments included, still resolves from the Compilation root without source or
   default aliases, and a path segment that resolves to a named alias is an error.
 - **Dependencies.** A target that reaches an inherited member also needs the base clause that supplies it, and that
   clause keeps its own lookup: it may name a named alias, whose target may need stage 5 or 6.
-  [§9.5.1](../../docs/spec/09-names-signatures-and-access.md#951-aliases)'s rule decides these cases, extended by one
+  [§9.5.1](../../spec/09-names-signatures-and-access.md#951-aliases)'s rule decides these cases, extended by one
   sentence: when a lookup on which an opening alias rests examines a named alias, the opening alias also rests on the
   lookups that complete it. The rest of the rule is unchanged, its error for several fitting choices included.
 - **A base clause's own struct.** A base clause is an unresolvable dependency cycle when completing an alias that it
@@ -301,7 +302,7 @@ let x = one()
 This is an intentional pre-alpha change, with no compatibility mode or version bump. Existing named aliases become
 ordinary declarations: their scope widens from the document to the declaring Container or Kotonoha, their lookup moves
 from stage 5 to the stage of that scope, same-name aliases in one scope become duplicates, the reserved root names of
-[§18.4.1](../../docs/spec/18-modules-and-dependencies.md#1841-identities-and-reference-names) apply, and an opening
+[§18.4.1](../../spec/18-modules-and-dependencies.md#1841-identities-and-reference-names) apply, and an opening
 alias may no longer follow them. Hidden-named-alias warnings give way to ordinary conflicts and lexical lookup. Migrate
 sources and expectations by these rules, never by weakening checks: qualify names or move aliases into their owning
 Containers where per-file names collide. No file-private modifier and no old lookup route remain.
@@ -320,7 +321,7 @@ These are the later integration targets, not edits authorized now:
 | §4 | DECISIONS, COMPILER_ARCHITECTURE, CODEMAP and the affected DIAGNOSTICS and HOVER contracts, under their maintenance conditions |
 
 Translations, guides and historical proposals are out of scope; the frozen [earlier named-alias
-proposal](../archive/Changes/2026-09-17%20Kimi%20Library%20and%20Named%20Aliases.md) is not edited. The SETTLED
+proposal](2026-09-17%20Kimi%20Library%20and%20Named%20Aliases.md) is not edited. The SETTLED
 decisions on inherited lookup and signature Origin names are preserved.
 
 ## 4. Implementation design
@@ -410,13 +411,13 @@ Deletions: `namedAliases` and its stage-5 arm, the same-target duplicate excepti
 them. Compile time, allocations and retained memory are unmeasured, so no speedup is promised.
 
 `BindingSymbolKind` and `DeclQueryKind` are no closed vocabularies of
-[COMPILER_ARCHITECTURE](../../docs/dev/COMPILER_ARCHITECTURE.md); DECISIONS records both entries when they land. A
+[COMPILER_ARCHITECTURE](../../dev/COMPILER_ARCHITECTURE.md); DECISIONS records both entries when they land. A
 `BindingRequirement` entry would need the owner's approval: its limit is reached, so failures use existing rows.
 
 ### 4.3. Implementation units
 
 The Front (Binding, Parsing) plans every unit except the documents (the Coordinator). Each phase of a unit is sized to
-at most one hour of working time ([limit](../../docs/dev/WORKFLOW.md#working-time-limit)); long checks do not count.
+at most one hour of working time ([limit](../../dev/WORKFLOW.md#working-time-limit)); long checks do not count.
 Minutes are planning estimates, corrected at NA0 and NB0. "D" is design, "I" implementation.
 
 **Landing A — named aliases are declarations.** Groups and Kotonoha are supported as targets; every Type target is a
@@ -476,7 +477,7 @@ let x = one()
   would disagree with the compiler. NB1–NB10 land together with their `Unsupported_Kd` rows removed. NA3, NA7 and NA8
   can run in parallel after their predecessors, and so can NB4, NB8 and NB9; two units never edit one file at once.
 - **Restructuring.** Where a unit first needs a move of code without a change of behavior, that move is its own first
-  commit ([VERIFICATION](../../docs/dev/VERIFICATION.md#behavior-preserving-commits)).
+  commit ([VERIFICATION](../../dev/VERIFICATION.md#behavior-preserving-commits)).
 - **Unsupported forms.** A consumer that NB0 finds beyond a unit keeps its whole form at the located `Unsupported_Kd`,
   with a PLAN row and a STATUS line. No unit accepts a narrow part of a form.
 - **Review.** One design review per gate and one implementation review per landing over the joint difference, then
@@ -497,7 +498,7 @@ no second resolver.
 ## 5. Verification and completion
 
 This revision is documentation only: diff, reference and independent review. Implementation follows
-[VERIFICATION](../../docs/dev/VERIFICATION.md) at the lowest observing layer:
+[VERIFICATION](../../dev/VERIFICATION.md) at the lowest observing layer:
 
 | Rule or risk | Required distinguishing evidence | Units |
 | --- | --- | --- |

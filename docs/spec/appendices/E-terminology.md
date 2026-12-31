@@ -80,6 +80,7 @@ A reading aid, sorted alphabetically. The linked section owns each definition.
 | Origin | A symbolic lifetime denoting a region. | [§15.2.1](../15-ownership-and-lifetime-analysis.md#1521-origin-expressions) |
 | Origin braces / Origin projection | The Origins written after a layer, a Type name or an associated Type's name, as references or `origin` declarations / selecting a slot of a value's Type. | [§15.3.1](../15-ownership-and-lifetime-analysis.md#1531-origin-braces) |
 | Origin clause | A line `a outlives b` of a declaration, which states an Origin relation. | [§15.3.3](../15-ownership-and-lifetime-analysis.md#1533-declaration-attached-relations) |
+| Origin header | Braces that declare Origins: a Type's slots, an associated Type's parameters or Origins of a named callable signature. | [§15.3](../15-ownership-and-lifetime-analysis.md#153-origin-schemas-names-and-relations) |
 | Origin parameter | An Origin binder of an associated Type, as in `LentItem{origin step}`. | [§8.5.4](../08-generics-constraints-and-contracts.md#854-origin-parameters) |
 | Origin relation | A required `outlives` between Origins. | [§15.6.1](../15-ownership-and-lifetime-analysis.md#1561-origin-relations-and-well-formedness) |
 | Overlap | Identical Places, a Place and an inline part of it, or Places that share a byte. | [§3.4](../03-types-and-values.md#34-places-and-storage) |
