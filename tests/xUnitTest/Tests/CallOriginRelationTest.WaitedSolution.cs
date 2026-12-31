@@ -1109,6 +1109,18 @@ public partial class CallOriginRelationTest
         CompilationTestHelper.AssertRecordsAtLines($"{form}, longer", program.Replace("    b outlives e\n", string.Empty, StringComparison.Ordinal) + made + Main, "UnprovenOriginRelation_Kd: want(s@ref, y)");
     }
 
+    // SPEC 15.6: a view that is put on such a shelf later is lent as long as the shelf is read: its holder is written again behind the last read, not before it. Fail-before: the shelf's T had b, so no local's view fitted.
+    [Theory]
+    [InlineData("none", "last: Option<T>, fits: (T) -> bool", ".None, " + ReadsView)]
+    [InlineData("behind", "fits: (T) -> bool, last: Option<T>", ReadsView + ", .None")]
+    public void AViewPutOnAShelfWhoseReadersHeaderNamesItIsLent(string form, string parameters, string arguments)
+    {
+        var program = Views + $"func shelf<T>({parameters}) -> Shelf<T> => Shelf.init(fits@move)\nfunc put(s: uniq/Shelf<ref{{origin z}}/View{{origin c}}>, v: ref{{z}}/View{{c}}) => ()\nfunc count(s: ref/Shelf<ref/View>) -> i32 => s.size\n" +
+            $"func use(one: View{{origin b}}, two: View{{b}}) -> i32\n    var v = one@move\n    var s = shelf({arguments})\n    put(s@uniq, v@ref)\n";
+        CompilationTestHelper.AssertRecordsAtLines(form, program + "    let n = count(s@ref)\n    v = two@move\n    return n\n" + Main, string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines($"{form}, written again", program + "    v = two@move\n    return count(s@ref)\n" + Main, "ComparisonLoanConflict_Kd: v = two@move");
+    }
+
     // SPEC 15.3.6 ("the meet of all upper bounds"), 10.8: what the header needs shortens what evidence gives, and gives way to it. `given`: the view on the shelf has T's outer Origin m, and the reader's header
     // needs its own b to outlive that, which nothing else proves; `chosen`: a function that gives a view of its own back, at b, makes T's outer Origin b, though b is what its header needs too.
     [Theory]
