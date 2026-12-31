@@ -388,7 +388,7 @@ public class RawPlaceAccessTest
     // shared borrow, also read at `static`, and with an exclusive one where the binder admits borrows alone; a pair layer's borrow at a named
     // Origin; the Origin a pair layer stores, which outlives the layer's where the binder is a borrow while that one is `static` where it is
     // none, under one binder and two, also where the second admits borrows alone or stands beside a borrowed input of every case, whose Origin
-    // the omitted result then has (SPEC 15.4.3 rule 2); a call beside an Array of references, `static` or at a named Origin, whose signature
+    // the result then names beside its own (SPEC 15.4.1); a call beside an Array of references, `static` or at a named Origin, whose signature
     // relates the two inputs in nothing and so passes no Loan (SPEC 15.6.4; DECISIONS Q34).
     [Theory]
     [InlineData(Wrap + "func g(p: raw/i32, t: bool, s: ref{static}/i32) -> i32\n    unsafe\n        let v = if t => (*p)@ref else => s\n        return wrap(v)()")]

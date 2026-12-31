@@ -71,8 +71,7 @@ public partial class OriginRedesignTest
         string Open(int count) => c.Binding.HoverTypeName(c.Types.Intern(type.Kind, type.Symbol, type.Semantics, (BoundType[])type.Components, originArguments: [.. Enumerable.Repeat<BoundOrigin>(null!, count), .. type.OriginArguments.Skip(count)]));
     }
 
-    // A record's Type shows the Origin of the borrow layer that failed, a projection its arguments; an Origin without a name has a sign that no
-    // program can write.
+    // A record's Type shows the Origin of the borrow layer that failed, a projection its arguments; a layer whose Origin has no name has no braces.
     [Theory]
     [InlineData("the layer", "func f(p: ref/i32, q: ref/i32) -> i32\n    let r: ref{p}/i32 = q\n    return 0", "ref{p}/i32")]
     [InlineData("static", "func f(q: ref/i32) -> ref{static}/i32 => q", "ref{static}/i32")]
@@ -83,17 +82,19 @@ public partial class OriginRedesignTest
     [InlineData("a slot of the receiver", TwoSlots + "    func f(self: ref/Self, x: ref/i32) -> ref{self.a}/i32 => x", "ref{self.a}/i32")]
     [InlineData("a Function Type", "func f(a: ref/((i32) -> i32), b: ref/i32) -> i32\n    let c: ref{b}/((i32) -> i32) = a\n    return 0", "ref{b}/((i32) -> i32)")]
     [InlineData("a meet with a pair's Origin", "func f<s/T>(x: s{origin xOrigin}/T, y: ref/i32) -> ref{xOrigin and y}/i32\n    s is ref\n    let l = 1\n    return l@ref", "ref{xOrigin and y}/i32")]
+    [InlineData("an unnamed Origin", "func f<s/T>(x: s/T) -> ref/i32\n    s is ref\n    let l = 1\n    return l@ref", "ref/i32")]
     public void ARecordShowsTheOriginOfTheFailedLayer(string form, string source, string destination)
     {
         var record = Assert.Single(DiagnosticCorpus.Check(source + Main).Diagnostics);
         Assert.Equal((form, destination), (form, record.Reason!.Single(static x => x.Name == "destination").Value));
     }
 
-    // SPEC 8.5: the arguments of a projection by their names, never by the kind of an atom.
+    // SPEC 8.5: the arguments of a projection by their names, never by the kind of an atom; one without a name has a sign that no program can write.
     [Theory]
     [InlineData("a: ref/T", "a.peek()", "T.Item{a}")]
     [InlineData("a: ref/T, b: ref/T, c: bool", "(if c => a else => b).peek()", "T.Item{a and b}")]
     [InlineData("a: ref{static}/T", "a.peek()", "T.Item{static}")]
+    [InlineData("a: ref/ref/T", "a@follow.peek()", "T.Item{<omitted origin: ref/T>}")]
     public void ARecordShowsTheArgumentsOfAProjection(string inputs, string call, string actual)
     {
         var record = Assert.Single(DiagnosticCorpus.Check(Peek + "func f<T>(" + inputs + ") -> i32\n    T is Peek\n    let v = " + call + "\n    let y: i32 = v\n    return 0" + Main).Diagnostics);

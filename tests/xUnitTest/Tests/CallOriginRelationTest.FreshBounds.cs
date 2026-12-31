@@ -282,9 +282,8 @@ public partial class CallOriginRelationTest
         }
     }
 
-    // SPEC 15.4.3 rule 2, 8.1.1 (PLAN G4060, G2396): an Origin of a result is the meet of `a`'s Origin and of the pair's `o`. A Type argument gives one
-    // operand of it alone. As a shorter end it stays the callee's, and the solve takes no bound from it: `mixed`, which guards what 3b585eaba answers. As a longer
-    // end it is its operands, each a bound (SPEC 15.3.6): `layer` and `clause`, which d883725b0 refuses.
+    // SPEC 15.4.1, 8.1.2 (PLAN G4060, G2396): an Origin of a result is the meet of `a`'s Origin and of a named Origin of the pair's layer. As a shorter end it
+    // stays the callee's, and the solve takes no bound from it: `mixed`. As a longer end it is its operands, each a bound (SPEC 15.3.6): `layer` and `clause`.
     [Theory]
     [InlineData("mixed", "func find<s/T>(a: ref/i32, v: s{origin vOrigin}/T) -> Option<ref{a and vOrigin}/ref{origin x}/i32>\n    s is ref or uniq\n    return .None\nfunc keep(p: ref/i32, q: ref/i32) -> i32\n    let r = find(p, q)\n    return 0\n", "")]
     [InlineData("mixed-i", "func find<s/T>(a: ref/i32, v: s{origin vOrigin}/T) -> Option<ref{a and vOrigin}/ref{origin x}/i32>\n    s is ref or uniq\n    return .None\nfunc keep(p: ref/i32) -> i32\n    var best: Option<ref/ref/i32> = .None\n    do\n        let c: i32 = 2\n        best = find(p, c@ref)\n    match best\n        .Some(let r) => return r@follow@follow\n        .None => return 0\n", "ComparisonLoanConflict_Kd: let c: i32 = 2")]

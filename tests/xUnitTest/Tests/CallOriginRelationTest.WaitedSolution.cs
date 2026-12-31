@@ -281,8 +281,8 @@ public partial class CallOriginRelationTest
     [InlineData("func f<q/R>(n: q/R) -> ref/i32\n    return $abort(\"no\")\nfunc call() -> ()\n    let r: ref/i32 = f(1)\n")]
     // res-own-make-v (q is ref; the call opens for T)
     [InlineData("func make<U>() -> U => $abort(\"no value\")\nfunc f<q/R, T>(n: q/R, t: T) -> (ref/i32, T)\n    q is ref\n    return $abort(\"no\")\nfunc call(x: ref/i32) -> ()\n    let r: (ref/i32, i64) = f(x, make())\n")]
-    // r6-ref-slot (the pair's Type argument read through another input `q/V`; T waits for make())
-    [InlineData("func make<U>() -> U => $abort(\"no value\")\nfunc h<s/Q, q/R, T, V>(m: s/Q, n: q{origin nOrigin}/R, value: T, other: q{origin otherOrigin}/V) -> (q{nOrigin and otherOrigin}/V, s{nOrigin and otherOrigin}/T)\n    s is owner\n    q is ref\n    return $abort(\"no\")\nfunc call(x: ref/i32, y: ref/i64) -> ()\n    let v: (ref/i64, i32) = h(1, x, make(), y)\n")]
+    // r6-one-v (the pair's Type argument read through another input `Option<q/V>`, which lends nothing; T waits for make())
+    [InlineData("func make<U>() -> U => $abort(\"no value\")\nfunc h<s/Q, q/R, T, V>(m: s/Q, n: q/R, value: T, other: Option<q/V>) -> (q/V, s/T)\n    s is owner\n    q is ref\n    return $abort(\"no\")\nfunc call(x: ref/i32, y: Option<ref/i64>) -> ()\n    let v: (ref/i64, i32) = h(1, x, make(), y)\n")]
     public void AWaitedVariablesSolutionIsOneValueForEveryReader(string body)
     {
         var check = DiagnosticCorpus.Check(body + Main);
