@@ -267,7 +267,7 @@ public sealed partial class Binding
                 this.ReportArrayInference(node, store, index, problem);
                 break;
             case BindingRequirement.NonExhaustiveMatch when this.FactOf(index, ProblemFactKind.Reason) is { } coverage:
-                ReportMatchCoverage(node, store, problem, coverage.Value);
+                this.ReportMatchCoverage(node, store, index, problem, coverage.Value);
                 break;
             case BindingRequirement.Cycle when this.report.Facts(index) is [{ Kind: ProblemFactKind.Related }, ..]:
                 this.ReportRecursiveContract(node, store, index, problem);
