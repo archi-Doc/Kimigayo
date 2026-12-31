@@ -876,8 +876,8 @@ public class ArchitectureRulesTest
     // record writer refuses, over the reading its own answer read, a judge in the proof channel, and a requirement's own judge outside a
     // proof (ContractAgreement's KeyRefused: no node, no frame open, so the refusal settles at once at the declaration as that requirement's
     // record); no reader or search step does. RefuseProof's
-    // callers are ReadIdentityLimit, ExpandScopeContractPremises (the list that is cut at PremiseLimit, one place for every reader), TypeHeightLimit and
-    // ContractTypeCore's closed read past PremiseClosureLimit alone. A further caller fails here until its row is reviewed.
+    // callers are ReadIdentityLimit, ExpandScopeContractPremises (the list that is cut at PremiseLimit, one place for every reader), TypeHeightLimit,
+    // ProveWays (a proof past ProofLimit) and ContractTypeCore's closed read past PremiseClosureLimit alone. A further caller fails here until its row is reviewed.
     // O-639 (e) A2 (the owner's O-652 (a)): ContractTypes 0 -> 1, ContractTypeCore's Member arm refuses through RefuseProof at the query's scope
     // where its closed table's own-selection read passed PremiseClosureLimit (no table to record the limit; ReadIdentityLimit's third exception).
     // O-639 (e) A1b (F's review, OE-193 item 4): ContractAgreement 1 -> 4 (VerifyCollisions, ValidateBoundConformanceAgreement's pair
@@ -891,7 +891,8 @@ public class ArchitectureRulesTest
     // PLAN G2646, Q-1666: ContractSolver.Rows' is PremiseRefinesDeclaration, the question by declaration; ContractSolver's are Supply, the one entrance, and
     // ExpandScopeContractPremises, the list's limit. Retention's walk reads its forms as they are and refuses nothing (1 -> 0).
     // Q-1612 (PLAN G3389): Structs 0 -> 1, FailConstructorAbsence: a Type parameter has no constructor only where its reading is whole.
-    [InlineData("Callers of the identity limit", "src/Kimi/Compiler/Binding", @"\bthis\.(?:ReadIdentityLimit|RefuseProof)\(", "Binding.AssociatedTypes.Specification.cs=1;Binding.AssociatedTypes.cs=3;Binding.CallableEffects.cs=1;Binding.CallableSelection.cs=1;Binding.Calls.cs=2;Binding.ConditionalConformances.cs=1;Binding.Constraints.cs=3;Binding.ContractAgreement.cs=5;Binding.ContractSolver.Rows.cs=1;Binding.ContractSolver.cs=2;Binding.ContractTypes.cs=1;Binding.Diagnostics.cs=1;Binding.EffectDeclarations.cs=1;Binding.InferenceBoundaries.cs=1;Binding.Problems.cs=1;Binding.Structs.cs=1;Binding.TypeHeight.cs=1;Binding.TypeIdentity.cs=1;Binding.Types.cs=1")]
+    // Q-1842 (PLAN G3461): ConditionalConformances 1 -> 2, ProveWays: the proof of one conformance has asked as many as it may.
+    [InlineData("Callers of the identity limit", "src/Kimi/Compiler/Binding", @"\bthis\.(?:ReadIdentityLimit|RefuseProof)\(", "Binding.AssociatedTypes.Specification.cs=1;Binding.AssociatedTypes.cs=3;Binding.CallableEffects.cs=1;Binding.CallableSelection.cs=1;Binding.Calls.cs=2;Binding.ConditionalConformances.cs=2;Binding.Constraints.cs=3;Binding.ContractAgreement.cs=5;Binding.ContractSolver.Rows.cs=1;Binding.ContractSolver.cs=2;Binding.ContractTypes.cs=1;Binding.Diagnostics.cs=1;Binding.EffectDeclarations.cs=1;Binding.InferenceBoundaries.cs=1;Binding.Problems.cs=1;Binding.Structs.cs=1;Binding.TypeHeight.cs=1;Binding.TypeIdentity.cs=1;Binding.Types.cs=1")]
     // IMPL A.4, 21.3.2 (Binding.TypeHeight): a Type past the height limit is refused at two calls: a substitution's, which names its binder for
     // the run's last owner, and a refused conformance's reader, which asks only where a site runs. So every refusal has an owner, and a new step
     // of a pass needs none of its own. The limit is read by the substitution, a node's Type (HeightChecked) and a written Type (BindType); a

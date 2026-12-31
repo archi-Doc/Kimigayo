@@ -447,14 +447,14 @@ public sealed partial class Binding
         var selector = effect.Selector!;
         if (this.TypeName(selector, scope) is not { IsContract: true, Declaration: ContractKoto } found || WrittenReference(selector) is not { } syntax)
         {
-            this.BindUnappliedArguments(ContractApplication(UnwrapTransparentType(selector)!), scope, this.TypeContext(selector, scope).Nested);
+            this.BindUnappliedArguments(ContractApplication(UnwrapTransparentType(selector)!), scope, this.TypeContext(selector).Nested);
             return new(EffectRejection.NotContract);
         }
 
         named = found;
         if (WritesOrigins(selector))
         {
-            this.BindUnappliedArguments(ContractApplication(UnwrapTransparentType(syntax)!), scope, this.TypeContext(selector, scope).Nested);
+            this.BindUnappliedArguments(ContractApplication(UnwrapTransparentType(syntax)!), scope, this.TypeContext(selector).Nested);
             return new(EffectRejection.NotReference, Symbol: found);
         }
 

@@ -31,7 +31,7 @@
 // Rejected: a declaration with InlineCycle, a stored part Binding did not resolve, a Field's or a Case's null Type (BU-37) or a base the
 // instance does not store (AdtDef.BaseNotStored), a fixed array with Length < 0, or an abstract Type (Inputs).
 // Invariants: no alignment exceeds 16, the heap's (SPEC 21.4.3; DECISIONS R5-M92): a row's is at most 16 and a placement takes its parts'
-// maximum; an answer depends only on the Type and the program version, never on query order; one record per representation
+// maximum; an answer depends only on the Type and the program version, never on query order, up to MaximumTypes Types; one record per representation
 // within a program version; Oversized only for Outcome Oversized and an oversized CLayout; every memo entry's size is exact or a lower
 // bound, 2^63 for any size above 2^63 - 1; warm calls allocate 0 B; at most 65 placement levels per call and 65 memo entries per Type;
 // the complete base is a prefix of a derived struct, its tail padding included (X1); Never is zero-sized, laid out as Unit (IMPL 21.1.3).
@@ -49,6 +49,10 @@ internal sealed partial class Layout
     /// array or enum 1 more than its highest base, Field, component, element or Case payload Tuple.</summary>
     internal const int MaximumHeight = 64;
 
+    /// <summary>IMPL 21.3.2's bound on instantiation growth where a Type is stored and no function is instantiated: the most Types that one program
+    /// version lays out. A struct that stores another at two arguments, n deep, has 2^n of them.</summary>
+    internal const int MaximumTypes = 1 << 20;
+
     /// <summary>A Type's verdict (S2-S4 X18, refined by DECISIONS R5-M37).</summary>
     internal enum Outcome : byte
     {
@@ -58,8 +62,8 @@ internal sealed partial class Layout
         /// <summary>A size or offset exceeds 2^31 - 1, none 2^63 - 1 (IMPL 21.3.2).</summary>
         SizeLimit,
 
-        /// <summary>A fixed array holds more than 2^31 - 1 elements, zero-sized ones included, and the size does not exceed 2^63 - 1
-        /// (IMPL 21.3.2).</summary>
+        /// <summary>A fixed array holds more than 2^31 - 1 elements, zero-sized ones included, and the size does not exceed 2^63 - 1, or the
+        /// program version lays out more than <see cref="MaximumTypes"/> Types (IMPL 21.3.2).</summary>
         CountLimit,
 
         /// <summary>The placement height exceeds <see cref="MaximumHeight"/> and no CLayout lies in the window (IMPL 21.3.2).</summary>
