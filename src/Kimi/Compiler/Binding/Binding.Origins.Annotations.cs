@@ -677,10 +677,12 @@ public sealed partial class Binding
             if (carrier is null && syntax is not null)
             {
                 // SPEC 15.3.4: the bare Name reaches the borrow layer that the input writes, whatever stands below it, so a clause does not ask for the Type: it may stand before what says that Type, a
-                // conformance or another clause (SPEC 7.5). Where the layer has no Origin, or names itself, the Type has the record.
+                // conformance or another clause (SPEC 7.5). A written Origin is bound here once: its node keeps the answer. Where it has none, or the layer names itself, the Type has the record.
                 if (this.ClausesOpen && use is not MemberAccessKoto && WrittenBorrow(syntax) is { } layer && this.resolvingTypes.Add(syntax))
                 {
-                    scalar = layer.HasOrigin ? this.WrittenOrigin(layer.OriginEntries!.Items[0], current) : this.OmittedOrigin(syntax, current, this.TypeContext(syntax), IsExclusive(layer.SemanticsKind), -1);
+                    scalar = layer.OriginEntries?.Items[0] is not { } entry ? this.OmittedOrigin(syntax, current, this.TypeContext(syntax), IsExclusive(layer.SemanticsKind), -1)
+                        : HirTables.State(entry.Value) == BindingState.Unvisited ? this.WrittenOrigin(entry, current)
+                        : HirTables.State(entry.Value) == BindingState.Resolved ? HirTables.Meaning(entry.Value) as BoundOrigin : null;
                     this.resolvingTypes.Remove(syntax);
                     if (scalar is not null)
                     {
