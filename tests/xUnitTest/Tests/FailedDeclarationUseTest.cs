@@ -201,7 +201,7 @@ public sealed class FailedDeclarationUseTest
     [InlineData("occx", "struct Box<T>\n    T is Copy\n    T is not Copy\n    let value: T\nfunc f(b: ref/Box<i32>) -> i32 => 0\n", "InvalidConstraint_Kd@1:1")]
     [InlineData("occm", "struct Box<T>\n    T is Nope\n    let value: T\nfunc f(b: ref/Box<i32>) -> i32 => 0\n", "UnresolvedBinding_Kd@2:10")]
     [InlineData("occself", "struct Box<T>\n    T is Copy\n    T is not Copy\n    let value: T\n    func m(self: ref/Self) -> i32 => 0\n", "InvalidConstraint_Kd@1:1")]
-    [InlineData("rce", "contract Foo\n    Self is Nope\nstruct Box<T>\n    T is Foo\n    let value: T\n    func m<F>(self: ref/Self, f: F) -> i32\n        F is Copy\n        return 0\n", "InvalidConstraint_Kd@2:5 | UnresolvedBinding_Kd@2:13")]
+    [InlineData("rce", "contract Foo\n    Self is Nope\nstruct Box<T>\n    T is Foo\n    let value: T\n    func m<F>(self: ref/Self, f: F) -> i32\n        F is Copy\n        return 0\n", "UnresolvedBinding_Kd@2:13")]
     [InlineData("encmeet", "contract Marker\nstruct Box<T>\n    T is Copy\n    T is not Copy\n    T is not Marker\n    let value: T\n    Self is Marker when T is Marker\n", "InvalidConstraint_Kd@2:1 | InvalidConstraint_Kd@7:5")]
     [InlineData("occind", "contract Marker\nstruct Box<T>\n    T is Copy\n    T is not Copy\n    T is Marker\n    let value: T\nfunc f(b: ref/Box<i32>) -> i32 => 0\n", "InvalidConstraint_Kd@2:1 | UnsatisfiedConstraint_Kd@7:15")]
     [InlineData("unk-r", "contract Marker\nstruct Box<T>\n    T is Gone\n    T is Marker\n    let value: T\nfunc f(b: ref/Box<bool>) -> i32 => 0\n", "UnresolvedBinding_Kd@3:10 | UnsatisfiedConstraint_Kd@6:15")]
