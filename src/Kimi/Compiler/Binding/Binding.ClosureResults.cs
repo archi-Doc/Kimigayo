@@ -48,7 +48,7 @@ public sealed partial class Binding
 
     // Whether `origin` is a fixed Origin of a literal's result to which each call of the Closure gives a meaning: the one it solves (SolvedResultOrigins), or
     // the one it images.
-    private static bool SolvedAtCalls(BoundOrigin origin)
+    internal static bool SolvedAtCalls(BoundOrigin origin)
         => IsCallResult(origin) || (FixedByResult(origin) && origin.Slot == 0 && ((FunctionKoto)origin.Binder!).Origins.Count != 0);
 
     // SPEC 15.8.2, 15.6.5: the inferred result a classified Closure publishes for `inferred`, with the regions of its body resolved
@@ -365,13 +365,6 @@ public sealed partial class Binding
     private PositionCases? PublishedCases(BoundType part, in RelationPosition position)
         => position.Index >= 0 && this.formingBody.IsBody && this.formingBody == this.completedBody && FirstRegionIn(position.Equality ? position.Longer : position.Shorter, this.formingBody) is not null
             ? this.WeakestCases(this.OriginArgumentOccurrence(part, position.Index).Every.Pairs, SlotScope.In(this.formingBody)) : null;
-
-    // SPEC 15.8.2 ("only the sources and the lower bounds are judged against it: it is no end of a chain of a region that the result names"): whether the longer end of `position` is
-    // a region of the body whose result is fitted that has no source, and the shorter one the per-call Origin published for it: nothing is asked there. What bounds the region without
-    // giving it a value, its own relations (RegionBound.Own), each call asks of its result (FormResultPremises).
-    private bool PublishedWithoutSource(in RelationPosition position)
-        => this.formingBody.IsBody && this.formingBody == this.completedBody && SolvedAtCalls(position.Shorter) && RunsIn(position.Shorter, this.formingBody) &&
-            RegionIn(position.Longer, this.formingBody) && !this.BoundsOf(position.Longer).Source;
 
     // SPEC 15.8.2, 15.6.5 (DECISIONS R7-M311): a returned value's Type as its fit reads it: as written, so that each region of the body it
     // names is itself related to the published Origin, and the body's chains and meets ask there what they ask of an annotated result.

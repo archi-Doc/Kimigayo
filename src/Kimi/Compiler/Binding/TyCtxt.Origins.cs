@@ -65,7 +65,8 @@ internal enum ProjectionRole : byte
 /// indices in the body's atom table; <c>Cases</c>, the Semantics cases it is required in (BindingObligation.Cases), by the body's pair binders
 /// (<c>MirBody.Binders</c>' numbering). <c>Clause</c>, <c>Destination</c>, <c>FixedBy</c> (the input whose equality fixed a call's fresh Origin, SPEC 15.6.1) and
 /// <c>Supplier</c> (the longer end as Binding formed it, before the view resolved it, a Closure's receiver resolution included: the record shows
-/// the Borrow that supplied its end from it, DECISIONS R4-M133) are the diagnostics adapter's: MirOrigins reads none of them.</summary>
+/// the Borrow that supplied its end from it, DECISIONS R4-M133) are the diagnostics adapter's: MirOrigins reads none of them. <c>Own</c>: whether it is an own
+/// relation (SPEC 15.3.6; Binding.OwnRelation), which supplies no source.</summary>
 internal readonly record struct OriginRow(
     SourceRef Site,
     int Longer,
@@ -76,7 +77,8 @@ internal readonly record struct OriginRow(
     BoundType? Destination,
     RegionCases Cases,
     Koto? FixedBy,
-    BoundOrigin Supplier);
+    BoundOrigin Supplier,
+    bool Own);
 
 /// <summary>An atom of a body's table with its class there; <c>EnclosingUnread</c>: the atom is an enclosing body's region whose value only
 /// that body decides, a call region still forming (Binding.FormingCallRegion), the published Origin of a Closure that was handed on, which a
@@ -149,6 +151,9 @@ internal sealed partial class TyCtxt
 
     // SPEC 14.9.2: whether an atom is a place's region whose end valued it by a lower bound (Binding.AsksPlace).
     internal bool AsksPlace(BoundOrigin origin) => binding.AsksPlace(origin);
+
+    // SPEC 15.8.2: whether an atom is an Origin that the inferred result of `body`, or of a body around it, publishes per call (Binding.SolvedAtCalls).
+    internal static bool PublishedPerCall(BoundOrigin origin, ExecutableBody body) => Binding.SolvedAtCalls(origin) && Binding.RunsIn(origin, body);
 
     // SPEC 15.3.3: whether an atom is a quantified Origin of another declaration that a call took as a bound (Binding.BoundByQuantified).
     internal bool BoundByQuantified(BoundOrigin origin, ExecutableBody body) => binding.BoundByQuantified(origin, body);
