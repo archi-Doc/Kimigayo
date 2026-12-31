@@ -72,7 +72,7 @@ internal static class DiagnosticPlacement
             }
 
             // A related location in a recorded input with a range is sent as a location when the client accepts one, placed by its
-            // document's identity (the state owner spells it as it is sent); the text of every other related location is appended
+            // document's identity (the window spells it as it is sent); the text of every other related location is appended
             // to the message.
             List<LspRelatedInformation>? sent = null;
             List<string>? appended = null;

@@ -150,6 +150,7 @@ public sealed partial class Binding
 
         if (mode == BindingMode.Final)
         {
+            this.JudgeInferredTypes(); // As the loop judged each call's own Types.
             this.JudgeOpenUses(); // It reads which uses the loop refused.
         }
 
@@ -276,6 +277,123 @@ public sealed partial class Binding
         var frame = this.BeginSite(use);
         this.RequireClauses(use, this.CheckCallTypes(call, this.ConstraintScope(node), use), mode, this.Library.PresentedTarget(target));
         this.EndSite(frame);
+    }
+
+    // SPEC 8.2.1, 15.6.1, 15.3.6: the clauses of each Type that a body infers over regions of its own (FormInferredType), asked where a call's own Types are (RequireCallTypes), once those regions
+    // have closed.
+    private void JudgeInferredTypes()
+    {
+        for (var i = 0; i < this.obligations.Count; i++)
+        {
+            if (this.obligations[i] is not { Kind: BindingObligationKind.TypeFormation, Deadline: BindingDeadline.BodyOrigins, Type: { } type, Use: var use, Body: var body } || this.Refused(use))
+            {
+                continue;
+            }
+
+            var (frame, function, proof) = (this.BeginSite(use), this.BodyFunction(body), ConstraintProof.Proven);
+            this.BeginProof(use);
+            foreach (var part in new WellFormedPremises(this, type, default, type, null, WellFormedSubject.InferredType, null, use, default).Parts)
+            {
+                for (var holder = part.FormsClause ? part.Symbol?.Declaration as DeclarationContainerKoto : null; holder is { IsRoot: false }; holder = holder.Parent as DeclarationContainerKoto)
+                {
+                    for (var clause = 0; clause < holder.ConstraintNodes.Count; clause++)
+                    {
+                        proof = CombineProof(proof, this.CheckInferredClause(part, holder.ConstraintNodes, clause, use, function), true);
+                    }
+                }
+            }
+
+            this.RequireClauses(use, this.EndCallProof(proof), BindingMode.Final);
+            this.EndSite(frame);
+        }
+    }
+
+    // One clause of `part`, a Type that the body of `function` infers at `use`: as the part is formed, by the rows that it left (NotOwed, LeftToBody), or else with each region of the body read as its
+    // candidate, in each Semantics case.
+    private ConstraintProof CheckInferredClause(BoundType part, IReadOnlyList<Koto> clauses, int clause, Koto use, Koto? function)
+    {
+        var (scope, facts) = (this.ConstraintScope(use), this.JudgingFacts);
+        var proof = Ask(part);
+        if (proof == ConstraintProof.Unknown)
+        {
+            var (varying, borrows) = (this.VaryingBinders(use) ?? BorrowPattern.None, BorrowPattern.None);
+            do
+            {
+                this.JudgingFacts = facts; // What the clause left as it is formed is no answer.
+                proof = Ask(Closed(borrows));
+            }
+            while (proof == ConstraintProof.Proven && !(borrows = borrows.Next(varying)).IsNone);
+        }
+
+        return proof;
+
+        ConstraintProof Ask(BoundType at)
+            => this.CheckConstraints(clauses, new CallSubstitution(at.Symbol!.Declaration, (BoundType[])at.Components, origins: (BoundOrigin[])at.OriginArguments), scope, QuerySite.Nested, only: clause);
+
+        BoundType Closed(BorrowPattern borrows)
+        {
+            var query = this.rewrittenParts.Begin(this.storageVersion);
+            try
+            {
+                return new ClosedOrigins(this, function, scope.Owner, borrows, query).Part(part, OriginVariance.Covariant);
+            }
+            finally
+            {
+                this.rewrittenParts.End(query);
+            }
+        }
+    }
+
+    // A Type with each region of the body of `function` read as its candidate in the case whose borrows are `borrows`, each distinct part once (`query`, a rewrittenParts query); each region so read
+    // outlives it (SPEC 15.6.5; Take).
+    private struct ClosedOrigins(Binding binding, Koto? function, Koto owner, BorrowPattern borrows, uint query) : IPartRewrite
+    {
+        public BoundOrigin Origin(BoundOrigin origin, OriginVariance variance, int place = -1)
+        {
+            if (origin.IsPerCall || (binding.ValueIn(origin, function, borrows).Read is var read && ReferenceEquals(read, origin) && origin.Kind != OriginKind.Intersection))
+            {
+                return origin;
+            }
+
+            binding.Take(origin, borrows);
+            return binding.LeastMeet(read, owner);
+        }
+
+        public BoundType Part(BoundType part, OriginVariance variance, in PartSite at = default)
+        {
+            if (!binding.rewrittenParts.TryGet(part, query, out var closed))
+            {
+                closed = part.CarriesOrigin ? binding.RebuildEachPart(part, variance, ref this) : part;
+                binding.rewrittenParts.Set(part, query, closed);
+            }
+
+            return closed!;
+        }
+    }
+
+    // SPEC 15.2.2, 15.6.1: the meet without each operand that the premises of `owner` prove to outlive `static` or another one, of two that are equal the later, so that a premise that names what is left
+    // answers.
+    private BoundOrigin LeastMeet(BoundOrigin meet, Koto owner)
+    {
+        var least = BoundOrigin.Static;
+        for (var i = 0; i < AtomCount(meet); i++)
+        {
+            var (atom, stands) = (AtomAt(meet, i), !Outlives(AtomAt(meet, i), BoundOrigin.Static));
+            for (var j = 0; stands && j < AtomCount(meet); j++)
+            {
+                stands = i == j || !Outlives(atom, AtomAt(meet, j)) || (i < j && Outlives(AtomAt(meet, j), atom));
+            }
+
+            least = stands ? this.Meet(least, atom) : least;
+        }
+
+        return least;
+
+        bool Outlives(BoundOrigin longer, BoundOrigin shorter)
+        {
+            var rests = false;
+            return this.OriginOutlivesRead(longer, shorter, owner, ref rests);
+        }
     }
 
     // SPEC 23.1.2, 11.3 (PLAN G214): the node a call's verdict (its Type's formation, its step five) is recorded at, failed with its
