@@ -97,9 +97,9 @@ internal sealed partial class MirBuilder
         this.Close(after);
     }
 
-    // SPEC 14.3: the body once into the destination, where an exit to the do places its value too; as a call's input, the body's
+    // SPEC 14.3: a do's or an Unsafe Block's body once into the destination, where an exit to a do places its value too; as a call's input, the body's
     // value as Result places it (input).
-    private void Do(MirPlace destination, DoKoto scoped, bool input)
+    private void Do(MirPlace destination, BlockExpressionKoto scoped, bool input)
     {
         var after = this.Open(scoped, destination);
         this.Arm(scoped.Body, input);

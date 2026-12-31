@@ -259,7 +259,9 @@ public partial class OriginRelationDiagnosticTest
     // Origins (DECISIONS BU-99, R1; a soundness move from their former acceptance, the Case's own derivation removed, DECISIONS
     // R7-M132 j). O-757 C1 (o757 ruling 9.1, group A, counted by code; SPEC 15.3.2, 15.3.3): the payload `Option<ref{static}/T>`
     // publishes `T outlives static` as the enum's formation, so cx2, cx2q, cx2e, cx2c, c3a, c3m, wf and wt also record it where the
-    // enum's Type is formed (the written Type, the construction or, for mkw's result, the input that gives T's Origin), beside `.None`'s record.
+    // enum's Type is formed (the written Type, the construction or, for mkw's result, the input that gives T's Origin), beside `.None`'s record. c3m has none at
+    // `.None`: the part waits, so T's Origin is a region of the call (15.3.6), which its layer `ref{static}/T` bounds from below; `static` alone is one, and `q` does not
+    // outlive it: one failure, recorded at the input (23.1.2; DECISIONS Q13, rule W; PLAN G4065).
     [Theory]
     [InlineData("j02", EmptyStruct + "func put8(slot: uniq/ref{origin a}/i32, v: ref{origin b}/i32, w: E<Option<ref{a}/ref{b}/i32>>)\n    slot@follow = v\n" + ShortBody + "    put8(p, sr, E.init())\n    return 0\n", "UnsatisfiedOriginRelation_Kd E.init()", null)]
     [InlineData("j02_ok", EmptyStruct + "func put8(slot: uniq/ref{origin a}/i32, v: ref{origin b}/i32, w: E<Option<ref{a}/ref{b}/i32>>)\n    slot@follow = v\n" + LongBody + "    put8(p, v, E.init())\n    return 0\n", "", null)]
@@ -275,7 +277,7 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("c3q_ok", "enum W<T>\n    Make(T, Option<ref{static}/T>)\n    Empty\nfunc ok(q: ref/i32) -> i32\n    q outlives static\n    let w = W<ref{q}/i32>.Make(q, .None)\n    return 0\n", "", null)]
     [InlineData("c3a", "enum W<T>\n    Make(T, Option<ref{static}/T>)\n    Empty\nfunc bad(q: ref/i32) -> i32\n    let w: W<ref{q}/i32> = W.Make(q, .None)\n    return 0\n", "UnprovenOriginRelation_Kd .None; UnprovenOriginRelation_Kd W<ref{q}/i32>", null)]
     [InlineData("c3a_ok", "enum W<T>\n    Make(T, Option<ref{static}/T>)\n    Empty\nfunc ok(q: ref/i32) -> i32\n    q outlives static\n    let w: W<ref{q}/i32> = W.Make(q, .None)\n    return 0\n", "", null)]
-    [InlineData("c3m", "enum W<T>\n    Make(T, Option<ref{static}/T>)\n    Empty\nfunc mkw<T>(t: T, w: Option<ref{static}/T>) -> W<T>\n    return W.Make(t@move, w@move)\nfunc bad(q: ref/i32) -> i32\n    let w: W<ref{q}/i32> = mkw(q, .None)\n    return 0\n", "UnprovenOriginRelation_Kd .None; UnprovenOriginRelation_Kd W<ref{q}/i32>; UnprovenOriginRelation_Kd q", null)]
+    [InlineData("c3m", "enum W<T>\n    Make(T, Option<ref{static}/T>)\n    Empty\nfunc mkw<T>(t: T, w: Option<ref{static}/T>) -> W<T>\n    return W.Make(t@move, w@move)\nfunc bad(q: ref/i32) -> i32\n    let w: W<ref{q}/i32> = mkw(q, .None)\n    return 0\n", "UnprovenOriginRelation_Kd W<ref{q}/i32>; UnprovenOriginRelation_Kd q", null)]
     [InlineData("cx2q", "enum W<T>\n    Make(T, Option<ref{static}/T>)\n    Empty\nfunc bad() -> i32\n    let short = 2\n    let w = W<ref/i32>.Make(short@ref, .None)\n    return 0\n", "UnsatisfiedOriginRelation_Kd .None; UnsatisfiedOriginRelation_Kd W<ref/i32>", null)]
     [InlineData("cx2q_ok", "enum W<T>\n    Make(T, Option<ref{static}/T>)\n    Empty\nfunc ok(p: ref/i32) -> i32\n    p outlives static\n    let w = W<ref/i32>.Make(p, .None)\n    return 0\n", "", null)]
     [InlineData("cx2e", "enum W<T>\n    Make(T, Option<ref{static}/T>)\n    Empty\nfunc bad() -> i32\n    let short = 2\n    let w: W<ref/i32> = W.Make(short@ref, .None)\n    return 0\n", "UnsatisfiedOriginRelation_Kd .None; UnsatisfiedOriginRelation_Kd W<ref/i32>", null)]
@@ -348,11 +350,12 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("guard", "nd_ok", NnHead + "    q outlives r\n" + NdInner + "    return inner(if c => (if d => .None else => .None) else => (if d => .None else => .None), q)\n", "")]
 
     // SPEC 15.6.1, 10.8.1 (DECISIONS R7-M132 j): wf and wt above have their valid twins here, and their named calls (wfm, wtm)
-    // judge the same layer. wfm's call also forms WF<ref{q}/i32> as mkf's result, whose payload's condition is WF's published
-    // formation (O-757 (A); o757 ruling 9.1: a use record, counted): its UnprovenConstraint_Kd at the call.
+    // judge the same layer. mkf's T is ref{static}/i32 by its layer (15.3.6: a function of ref{q}/i32 takes that too), as without the
+    // written Type (wfm_alone); wfm's result does not fit the written Type, which T places invariantly, and no record rests on T = ref{q}/i32 (PLAN G4065).
     [InlineData("guard", "wf_ok", WfEnum + "func ok(q: ref/i32) -> i32\n    q outlives static\n    let w: WF<ref{q}/i32> = WF.Make(func [] (x: ref{q}/i32) -> i32 => 0, .None)\n    return 0\n", "")]
     [InlineData("guard", "wt_ok", WtEnum + "func ok(q: ref/i32) -> i32\n    q outlives static\n    let w: WT<ref{q}/i32> = WT.Make((q, 1), .None)\n    return 0\n", "")]
-    [InlineData("guard", "wfm", WfEnum + "func bad(q: ref/i32) -> i32\n    let w: WF<ref{q}/i32> = mkf(func [] (x: ref{q}/i32) -> i32 => 0, .None)\n    return 0\n", "UnprovenOriginRelation_Kd: let w: WF<ref{q}/i32> = mkf(func [] (x: ref{q}/i32) -> i32 => 0, .None) | UnprovenConstraint_Kd: let w: WF<ref{q}/i32> = mkf(func [] (x: ref{q}/i32) -> i32 => 0, .None)")]
+    [InlineData("guard", "wfm", WfEnum + "func bad(q: ref/i32) -> i32\n    let w: WF<ref{q}/i32> = mkf(func [] (x: ref{q}/i32) -> i32 => 0, .None)\n    return 0\n", "UnprovenOriginRelation_Kd: let w: WF<ref{q}/i32> = mkf(func [] (x: ref{q}/i32) -> i32 => 0, .None)")]
+    [InlineData("G4065", "wfm_alone", WfEnum + "func ok(q: ref/i32) -> i32\n    let w = mkf(func [] (x: ref{q}/i32) -> i32 => 0, .None)\n    return 0\n", "")]
     [InlineData("guard", "wfm_ok", WfEnum + "func ok(q: ref/i32) -> i32\n    q outlives static\n    let w: WF<ref{q}/i32> = mkf(func [] (x: ref{q}/i32) -> i32 => 0, .None)\n    return 0\n", "")]
     [InlineData("guard", "wtm", WtEnum + "func bad(q: ref/i32) -> i32\n    let w: WT<ref{q}/i32> = mkt((q, 1), .None)\n    return 0\n", "UnprovenOriginRelation_Kd: let w: WT<ref{q}/i32> = mkt((q, 1), .None)")]
     [InlineData("guard", "wtm_ok", WtEnum + "func ok(q: ref/i32) -> i32\n    q outlives static\n    let w: WT<ref{q}/i32> = mkt((q, 1), .None)\n    return 0\n", "")]

@@ -12,7 +12,7 @@ fn f @0
   _10: Base var @0
   _11: Never temp @0
   _12: () temp @0
-  s1: unsafe in s0 @0
+  s1: lexical in s0 @0
   b0: T Value, Uniq
   static0: f: i32
   opaque 0 @0: _3 _1.0

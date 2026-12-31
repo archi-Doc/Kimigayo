@@ -7,6 +7,7 @@
 - Color `as` between a parameter's two Names as a keyword, no longer as an operator, and the Name of an alias before `=`.
 - `place`, `++` and `--` are no longer colored.
 - Color `@clone`, `@downgrade`, `@upgrade`, `@exchange` and `@swap` as explicit operations.
+- Color `unsafe` wherever it stands, now that an Unsafe Block is an expression, and indent after a line that ends with it, as after `do`.
 
 ## 0.0.11
 

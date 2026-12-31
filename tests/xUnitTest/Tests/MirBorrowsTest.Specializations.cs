@@ -13,6 +13,8 @@ public sealed partial class MirBorrowsTest
     private const string Prefer = "    public func prefer<T>(self: ref/Self, score: ref{origin q}/i32, item: ref{q}/T) -> ref{q}/T => item\n" +
         "    specialize func prefer<i32>(self: ref/Self, score: ref{q}/i32, item: ref{q}/i32) -> ref{q}/i32 => score\n";
 
+    private const string Out = "struct Out<T>\n    public struct In\n        public var n: i32\n        public init(n: i32) => self.n = n\n";
+
     private const string Put = "func put<T>(s: uniq/ref{origin a}/T, e: ref{a}/i32, o: ref{a}/T) => ()\nspecialize func put<i32>(s: uniq/ref{a}/i32, e: ref{a}/i32, o: ref{a}/i32) => s@follow = e\n" +
         "func mid<W>(s: uniq/ref{origin a}/W, e: ref{a}/i32, o: ref{a}/W) => put(s, e, o)\n";
 
@@ -61,6 +63,8 @@ public sealed partial class MirBorrowsTest
     [InlineData("requirement", "contract Ranker\n    func prefer<T>(self: ref/Self, score: ref{origin q}/i32, item: ref{q}/T) -> ref{q}/T\nstruct Rk\n    Self is Ranker\n    public init() => ()\n" + Prefer)]
     [InlineData("length", "func pick<length M>(e: ref{origin q}/[2 of i32], o: ref{q}/[M of i32]) -> ref{q}/[M of i32] => o\nspecialize func pick<2>(e: ref{q}/[2 of i32], o: ref{q}/[2 of i32]) -> ref{q}/[2 of i32] => e\n")]
     [InlineData("lengths", "func pick<length M, T>(o: ref{origin q}/[M of T], e: ref{q}/[2 of i32]) -> ref{q}/[2 of i32] => e\nspecialize func pick<2, i32>(o: ref{q}/[2 of i32], e: ref{q}/[2 of i32]) -> ref{q}/[2 of i32] => o\n")]
+    [InlineData("nested key", Out + "func pick<T>(o: ref{origin q}/T, e: ref{q}/Out<i32>.In) -> ref{q}/Out<i32>.In => e\nspecialize func pick<Out<i32>.In>(o: ref{q}/Out<i32>.In, e: ref{q}/Out<i32>.In) -> ref{q}/Out<i32>.In => o\n")]
+    [InlineData("nested in the key's Container", Out + "func pick<T>(o: ref{origin q}/Out<T>.In, e: ref{q}/Out<i32>.In) -> ref{q}/Out<i32>.In => e\nspecialize func pick<i32>(o: ref{q}/Out<i32>.In, e: ref{q}/Out<i32>.In) -> ref{q}/Out<i32>.In => o\n")]
     [InlineData("omitted", "func find<T>(xs: ref/Array<T>, e: ref/i32) -> ref/T => xs@follow[0]@ref\nspecialize func find<i32>(xs: ref/Array<i32>, e: ref/i32) -> ref/i32 => e\n")]
     [InlineData("call", "func pickI32(e: ref{origin q}/i32, o: ref{q}/i32) -> ref{q}/i32 => o\n" + Pick + PickI32 + " => pickI32(e, o)\n")]
     [InlineData("store", "func put<T>(e: ref{origin q}/i32, o: ref{q}/T, b: uniq/Option<ref{q}/i32>, a: uniq/Option<ref{q}/T>, c: bool) => a@follow = .Some(o)\nspecialize func put<i32>(e: ref{q}/i32, o: ref{q}/i32, b: uniq/Option<ref{q}/i32>, a: uniq/Option<ref{q}/i32>, c: bool)\n    var p = b\n    if c => p = a\n    p@follow = .Some(e)\n")]

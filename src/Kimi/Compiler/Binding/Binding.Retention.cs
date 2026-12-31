@@ -79,20 +79,14 @@ public sealed partial class Binding
     // signature and where the declaration's parameters are not the contract's inputs (a `drop`'s receiver). Reused.
     private readonly List<BoundType> retentionDeclared = new();
 
-    // The (subject, Contract) premises whose requirement signatures HandedSignatures has listed, and the Types the contract reaches
-    // (Reach), as a set and in the order reached (the walk's list: the signature's first), and the forms in the callee's view of the
-    // Types the walk has walked (its set key only, never read outside the walk), reused.
-    private readonly HashSet<(BoundType Subject, BindingSymbol Contract)> retentionContracts = new();
-
-    // The premises that walk has read, for each Contract reference the subject that answers for those that nothing names (Answers), and every
-    // part, with its form, of the Types that it has read (Name).
+    // HandedSignatures' walk: the premises that it has read; for each Contract reference the subject that answers for those that nothing names (Answers);
+    // every part of the Types that it has read, with its form, at its form without Origins, where all applications of a family stand (Name); and the laws of
+    // families among the premises (HandedLaw).
     private readonly HashSet<BoundConstraint> retentionFacts = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<BindingSymbol, BoundType> retentionOne = new(ReferenceEqualityComparer.Instance);
-    private readonly HashSet<BoundType> retentionNamedParts = new(ReferenceEqualityComparer.Instance);
-    private readonly List<(BoundType Subject, BindingSymbol Contract)> retentionApplied = new(); // The premises that it has read of an application of a family, by the family's law.
-    private readonly HashSet<BoundType> retentionReached = new(ReferenceEqualityComparer.Instance);
-    private readonly List<BoundType> retentionWalk = new();
-    private readonly HashSet<BoundType> retentionForms = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<BoundType, List<BoundType>> retentionNamedParts = new(ReferenceEqualityComparer.Instance);
+    private readonly List<HandedLaw> retentionLaws = new();
+    private readonly HashSet<BoundType> retentionReached = new(ReferenceEqualityComparer.Instance); // AddStoredForms' visits, once per Type.
 
     // The positions the atom walk of the contract or erased signature being walked has met (RetentionWalk), so each is walked once.
     private readonly HashSet<(BoundType Type, RetentionAtom At, OriginVariance Variance, bool Callable)> retentionPositions = new();
@@ -133,6 +127,10 @@ public sealed partial class Binding
 
     // Whether the running pass's bodies are bound and checked (RunPass after Check; StartPass clears it): true between Binds.
     private bool retentionComplete;
+
+    // HandedSignatures' walk: how many parts it has named, and the family at whose parameters it reads every law, the first law's (HandedPremise).
+    private int retentionNames;
+    private Koto? retentionFamily;
 
     // The key field of TyCtxt's retention memo (DECISIONS G570): until the pass's bodies are bound and checked, the region graph's version,
     // which only rises within a run, so distinct states have distinct keys; Complete afterwards, which no mid-binding answer has.
@@ -312,15 +310,11 @@ public sealed partial class Binding
     // in its constraint scope and those enclosing it, each available Callable fact's signature and each requirement signature of each
     // available Contract fact on its subject (TyCtxt.RequirementSignatures: those the Contract itself declares; an inherited one is its
     // ancestor's fact's, which the premises supply too), any subject: the list holds what the premises supply at every depth (SPEC 8.3.2), so also a
-    // requirement without `self`, which the Type alone calls (IsHanded says which of the supplied ones). Then, by the premises' rows (FirstRows;
-    // R7-C2c2 c2-3c), of each Type the contract reaches: each available Contract row's requirement signatures there and each available Callable row's signature, as the Type names them (through an
-    // identity, at a family's arguments; a row of a listed fact is the fact's). The contract reaches its own Types (`signature`, its declared inputs and
-    // result) and those of each signature it hands, each component at any depth (Reach): a body holds a value of a Type only from them; and the
-    // Types that the clauses of a contract without a body name (`named`). The premises are a finite list (SPEC 8.3.3), so few Types have rows and the
-    // walk ends. O-639 (e) S1-R (SPEC 8.2.3; DECISIONS R7-M255): a reached Type is walked only when its form in the callee's view (ClassForm in
-    // its constraint scope, its Completion discarded) is new (retentionForms, the form's one reader here and the set's key only: no form
-    // leaves the walk): a Type the view identifies with a walked one has the class's rows (FirstRows) and its signatures are the walked
-    // one's in every view that reads them. Each (subject, Contract) once; whether each substitutes (false: CallRetention.Limit). A list cut at its
+    // requirement without `self`, which the Type alone calls (IsHanded says which of the supplied ones). A law of a
+    // family is read at each application of it that something names (SPEC 8.5.3; HandedApplications). What names a Type: the contract's own Types (`signature`, its
+    // declared inputs and result) and each signature that it hands, each component at any depth (Parts), for a body holds a value of a Type only from them;
+    // the Types that the clauses of a contract without a body name (`named`); and what the premises read say. The premises are a finite list (SPEC
+    // 8.3.3), so the walk ends. Whether each substitutes (false: CallRetention.Limit). A list cut at its
     // limit lacks facts, and its declaration has the record. Then the callee's declared Types (`signature`, its declared inputs and result) and the callables found are
     // viewed (DeclaredParts) and their Function parts listed; a Closure's environment is listed as its instance shows it
     // (TyCtxt.InstanceParts). It returns its callables in `handed`, each in the callee's terms (Signature; Declared in its view: TyCtxt
@@ -348,24 +342,20 @@ public sealed partial class Binding
     {
         handed.Clear();
         subjects.Clear();
-        this.retentionContracts.Clear();
-        this.retentionReached.Clear();
-        this.retentionWalk.Clear();
-        this.retentionForms.Clear();
         this.retentionFacts.Clear();
         this.retentionOne.Clear();
         this.retentionNamedParts.Clear();
-        this.retentionApplied.Clear();
+        this.retentionLaws.Clear();
+        (this.retentionNames, this.retentionFamily) = (0, null);
         foreach (var type in (BoundType[])[.. signature, .. named])
         {
-            this.Reach(type, scope);
+            this.Parts(type, scope, this.Name);
         }
 
-        var (walked, steps, read) = (0, 0, -1);
-        while (read != this.retentionNamedParts.Count + this.retentionContracts.Count + this.retentionWalk.Count)
+        var (steps, read, applied) = (0, -1, 0);
+        while (read != (read = this.retentionNames + this.retentionFacts.Count))
         {
-            // Again while what the walk read since, a name, a Contract of a reached Type or a Type of an application, can hand another premise.
-            read = this.retentionNamedParts.Count + this.retentionContracts.Count + this.retentionWalk.Count;
+            // Again while what the walk read since, a name or a premise, can hand another premise.
             for (var current = scope; current is not null; current = current.Parent)
             {
                 if (current.Constraints is not { } constraints)
@@ -391,17 +381,12 @@ public sealed partial class Binding
                 }
             }
 
-            for (; walked < this.retentionWalk.Count; walked++)
+            for (var i = 0; i < this.retentionLaws.Count; i++)
             {
-                if (!this.HandedRows(this.retentionWalk[walked], scope, handed))
+                if (!this.HandedApplications(this.retentionLaws[i], scope, handed, ref applied))
                 {
                     return false;
                 }
-            }
-
-            foreach (var (subject, contract) in this.retentionApplied)
-            {
-                this.ReachSupplied(subject, contract, scope);
             }
         }
 
@@ -580,30 +565,144 @@ public sealed partial class Binding
         }
     }
 
-    // A premise of a scope that HandedSignatures reads, once: what it names, and its callables. A supplied one is about its subject and does not name it.
+    // A premise of a scope that HandedSignatures reads. A law (SPEC 8.5.3) holds at every Origin of its families' parameters: it is read at parameters that
+    // are the same for all laws, so that what two of them say of one family meets, and at each application that something names (HandedApplications).
     // False as HandedContract.
     private bool HandedPremise(ConstraintEnvironment constraints, BoundConstraint fact, BindingScope scope, List<HandedCallable> handed)
     {
-        if (!this.retentionFacts.Add(fact) || !this.AvailableConstraintFact(constraints, fact, out _))
+        if (this.retentionFacts.Contains(fact) || !this.AvailableConstraintFact(constraints, fact, out _))
         {
             return true;
         }
 
-        foreach (var type in (BoundType?[])[fact.Kind == ConstraintKind.TypeIdentity || constraints.Holds(fact) ? fact.Subject : null, RequiredBy(fact)])
+        var start = this.familyParameters.Count;
+        this.Number(fact);
+        var names = (BoundType?[])[fact.Kind == ConstraintKind.TypeIdentity || constraints.Holds(fact) ? fact.Subject : null, RequiredBy(fact)];
+        var read = this.ReadPremise(fact, [.. names.OfType<BoundType>().Select(constraints.Stated)], start, scope, handed);
+        this.retentionFacts.Add(fact);
+        return read;
+    }
+
+    // Gives the parameters of the families that `fact` names those of the walk, in the order in which they stand (familyParameters, familyOrigins).
+    private void Number(BoundConstraint fact)
+    {
+        var (start, forming) = (this.familyParameters.Count, this.formingBody);
+        this.formingBody = default; // As ClauseOver. The subject's first family has the first parameters, so laws below one family agree on it.
+        foreach (var origin in (BoundOrigin[])[.. Enumerable.Reverse(this.NamedOrigins(fact.Subject).ToArray()), .. this.NamedOrigins(RequiredBy(fact))])
         {
-            if (type is not null)
+            if (origin.Kind == OriginKind.Parameter && this.NamesFamilyParameter(origin) && this.familyParameters.IndexOf(origin, start) < 0)
             {
-                this.Name(constraints.Stated(type), scope);
+                this.familyParameters.Add(origin);
+                this.familyOrigins.Add(this.OriginAtom(this.retentionFamily ??= origin.Binder!, OriginKind.Parameter, this.familyOrigins.Count - start));
             }
+        }
+
+        this.formingBody = forming;
+    }
+
+    // What a premise names (a supplied one is about its subject and does not name it), and its callables, once, at the Origins that stand behind `start` for
+    // its parameters (familyParameters, familyOrigins). False as HandedContract.
+    private bool ReadPremise(BoundConstraint fact, BoundType[] names, int start, BindingScope scope, List<HandedCallable> handed)
+    {
+        var law = this.familyParameters.Count != start;
+        if (law)
+        {
+            var binder = this.familyParameters[start].Binder!;
+            fact = this.ConstraintAt(fact, binder, [], this.FamilyImages(start));
+            names = Array.ConvertAll(names, x => this.SubstituteStoredOrigins(x, binder, [], this.FamilyImages(start)));
+            this.LeaveFamily(start);
+        }
+
+        if (!this.retentionFacts.Add(fact))
+        {
+            return true;
+        }
+
+        if (law)
+        {
+            // One that is a law but for the names of its parameters is read, for it may meet another there, but applies nowhere that the law does not.
+            this.Number(fact);
+            var form = this.familyParameters.Count == start ? fact : this.ConstraintAt(fact, this.familyParameters[start].Binder!, [], this.FamilyImages(start));
+            this.LeaveFamily(start);
+            if (!this.retentionLaws.Exists(x => ReferenceEquals(x.Form, form)))
+            {
+                var parts = new HashSet<BoundType>(ReferenceEqualityComparer.Instance);
+                foreach (var type in (BoundType?[])[fact.Subject, RequiredBy(fact)])
+                {
+                    if (type is not null)
+                    {
+                        this.Parts(type, scope, parts.Add);
+                    }
+                }
+
+                if (!parts.All(x => this.MayForm(x, scope)))
+                {
+                    return true; // No body names what the law speaks of there.
+                }
+
+                this.retentionLaws.AddRange(parts.Where(x => x.Kind == BoundTypeKind.AssociatedProjection && x.OriginArguments.Any(this.NamesFamilyParameter)).Select(x => new HandedLaw(fact, form, names, x)));
+            }
+        }
+
+        foreach (var type in names)
+        {
+            this.Parts(type, scope, this.Name);
         }
 
         if (fact.Kind == ConstraintKind.Callable)
         {
-            this.Hand(fact.Subject!, fact, scope, handed);
+            handed.Add(this.HandedCallableOf(fact.Subject!, fact.RequiredType!, fact.Mask));
         }
 
         return fact is not { Kind: ConstraintKind.Contract, Contract: { } contract } || this.HandedContract(fact.Subject!, contract, scope, handed);
     }
+
+    // SPEC 8.5.3, 8.5.4: a law read at each application that something names of a family that it speaks of: a named projection of the same subject gives the
+    // parameters that stand in the law's part the Origins that stand there. A family below another one is met when the law has been read at that one's
+    // application, whose projections name it. False as HandedContract, or past SupplyLimit readings (`applied`): laws that permute their parameters name
+    // n! applications.
+    private bool HandedApplications(HandedLaw law, BindingScope scope, List<HandedCallable> handed, ref int applied)
+    {
+        for (var named = this.retentionNamedParts.GetValueOrDefault(this.types.Erase(law.Part)); law.Read < named?.Count; law.Read++)
+        {
+            var (part, at, start, one, other) = (law.Part, named[law.Read], this.familyParameters.Count, true, false);
+            for (var i = 0; ReferenceEquals(part.Components[0], at.Components[0]) && i < part.OriginArguments.Count; i++)
+            {
+                var (given, origin) = (part.OriginArguments[i], at.OriginArguments[i]);
+                for (var o = -1; o < given.Operands.Count; o++)
+                {
+                    var parameter = o < 0 ? given : given.Operands[o]; // At a meet, each of its operands too.
+                    var known = this.familyParameters.IndexOf(parameter, start);
+                    one &= known < 0 || ReferenceEquals(this.familyOrigins[known], origin);
+                    if (known < 0 && parameter.Kind == OriginKind.Parameter && this.NamesFamilyParameter(parameter))
+                    {
+                        this.familyParameters.Add(parameter);
+                        this.familyOrigins.Add(origin);
+                        other |= !ReferenceEquals(parameter, origin);
+                    }
+                }
+            }
+
+            if (one && other)
+            {
+                var read = this.retentionFacts.Count;
+                if (!this.ReadPremise(law.Fact, law.Names, start, scope, handed) || (applied += this.retentionFacts.Count - read) > SupplyLimit)
+                {
+                    return false;
+                }
+            }
+
+            this.LeaveFamily(start);
+        }
+
+        return true;
+    }
+
+    // SPEC 8.5.4: whether a body in `scope` may form an application: the premises prove its family's formation conditions; at a parameter of the walk's laws the
+    // body chooses an Origin that is short enough.
+    private bool MayForm(BoundType type, BindingScope scope)
+        => type is not { Kind: BoundTypeKind.AssociatedProjection, OriginArguments: { Count: > 0 } origins } || origins.Any(this.NamesFamilyParameter) ||
+            this.AppliedFormation(type, scope) is not { } formation || this.CheckAssociatedFormation(formation, scope.Owner, default) != OriginEntailment.Unproven;
 
     // SPEC 8.3.2, 15.6.4: whether HandedSignatures reads a supplied premise. What a written one supplies, and what a handed one says of its own subject or
     // identifies, it reads; what one says of another subject, where the handed one's subject answers (Answers). `steps`: the premises read so.
@@ -615,7 +714,7 @@ public sealed partial class Binding
             return true;
         }
 
-        var handed = this.retentionContracts.Contains((from.Subject!, from.Contract!));
+        var handed = this.retentionFacts.Contains(from);
         if (!handed || fact.Kind == ConstraintKind.TypeIdentity || ReferenceEquals(fact.Subject, from.Subject))
         {
             return handed;
@@ -626,91 +725,45 @@ public sealed partial class Binding
         return handed;
     }
 
-    // Whether what a premise `subject is contract` supplies of other subjects is read: each subject that a Type which the walk has read names (Name) answers for
-    // itself; of the others, one answers for all at a Contract reference: no node speaks of them, and their number can be 2^n (`associate L is C`,
+    // Whether what a premise `subject is contract` supplies of other subjects is read: each subject that a Type which the walk has read names (Name), a law's
+    // at some application of it, answers for itself; of the others, one answers for all at a Contract reference: no node speaks of them, and their number can be 2^n (`associate L is C`,
     // `associate R is C` at each level).
     private bool Answers(BoundType subject, BindingSymbol contract, BindingScope scope)
-        => this.retentionNamedParts.Contains(this.ClassForm(subject, scope, out _)) || this.retentionOne.TryAdd(contract, subject) || ReferenceEquals(this.retentionOne[contract], subject);
+        => this.retentionNamedParts.ContainsKey(this.types.Erase(this.ClassForm(subject, scope, out _))) || this.retentionOne.TryAdd(contract, subject) || ReferenceEquals(this.retentionOne[contract], subject);
 
-    // SPEC 8.5.3, 8.3.2: a law of a family stands in the list at the family's own Origins, and so does what its premise supplies. Where the law says `contract` of an
-    // application `type` (HandedRows), that is read at the application: the walk goes on to the associated Types there, whose rows the laws give in turn.
-    private void ReachSupplied(BoundType type, BindingSymbol contract, BindingScope scope)
+    // Something names a part of a Type (IsHanded, HandedApplications). Whether nothing did before.
+    private bool Name(BoundType part)
     {
-        var shape = contract.Contract!;
-        for (var i = 0; i < shape.AssociatedTypes.Count && this.Answers(type, contract, scope); i++)
+        ref var named = ref CollectionsMarshal.GetValueRefOrAddDefault(this.retentionNamedParts, this.types.Erase(part), out _);
+        if ((named ??= new()).Contains(part))
         {
-            var associated = shape.AssociatedTypes[i];
-            var there = this.types.Intern(BoundTypeKind.AssociatedProjection, associated.Symbol, SemanticsKind.Owner, [type, contract.Type!], originArguments: this.AssociatedParameters(associated.Symbol.Declaration));
-            if (shape.Declares(associated) && this.retentionReached.Add(there))
-            {
-                this.retentionWalk.Add(there);
-            }
-        }
-    }
-
-    // Every part of a Type that the walk reads, a premise's (HandedPremise) or one that the contract reaches (Reach), the subject of each projection among
-    // them, as it is and by its form in `scope`: something names it (IsHanded).
-    private void Name(BoundType type, BindingScope scope)
-    {
-        if (type.ContainsParameter && this.retentionNamedParts.Add(type))
-        {
-            this.Name(this.ClassForm(type, scope, out _), scope);
-            for (var i = 0; i < type.Components.Count; i++)
-            {
-                this.Name(type.Components[i], scope);
-            }
-        }
-    }
-
-    // The callables of a reached Type's rows (HandedSignatures). False as HandedContract.
-    private bool HandedRows(BoundType type, BindingScope scope, List<HandedCallable> handed)
-    {
-        // A Type rooted in no parameter has no row (a closed proposition is never a premise); one the callee's view identifies
-        // with a walked Type has its rows and signatures (SPEC 8.2.3: FirstRows reads the class's rows).
-        // The form is claimed after the skip test, so a Type the walk skips claims none (F's OE-110).
-        if (!type.ContainsParameter || !this.retentionForms.Add(this.ClassForm(type, scope, out _)))
-        {
-            return true;
+            return false;
         }
 
-        var start = this.premiseRows.Count;
-        this.FirstRows(type, scope);
-        var end = this.premiseRows.Count; // A nested request's range is above it and gone when the request returns.
-        try
-        {
-            for (var r = start; r < end; r++)
-            {
-                var row = this.premiseRows[r];
-                if (row is { Available: true, Symbol: { } contract } && !this.HandedContract(type, contract, scope, handed))
-                {
-                    return false;
-                }
-
-                if (row is { Available: true, Symbol: { } given, Raw.Subject: { } law } && !ReferenceEquals(law, type) && this.IsFamilyPattern(law))
-                {
-                    this.Name(given.Type!, scope);
-                    this.retentionApplied.Add((type, given));
-                }
-
-                if (row is { Available: true, Raw: null, Clause: { Kind: ConstraintKind.Callable } clause })
-                {
-                    this.Hand(type, clause, scope, handed);
-                }
-            }
-        }
-        finally
-        {
-            this.premiseRows.RemoveRange(start, this.premiseRows.Count - start);
-        }
-
+        named.Add(part);
+        this.retentionNames++;
         return true;
     }
 
-    // A Contract premise's requirement signatures on its subject (HandedSignatures), once per (subject, Contract), each reached;
-    // whether each substitutes.
+    // Every part of a Type that a Type parameter roots, the subject of each projection among them, as it is and by its form in `scope`; nothing below a part
+    // that `add` had.
+    private void Parts(BoundType type, BindingScope scope, Func<BoundType, bool> add)
+    {
+        if (type.ContainsParameter && add(type))
+        {
+            this.Parts(this.ClassForm(type, scope, out _), scope, add);
+            for (var i = 0; i < type.Components.Count; i++)
+            {
+                this.Parts(type.Components[i], scope, add);
+            }
+        }
+    }
+
+    // A Contract premise's requirement signatures on its subject (HandedSignatures), whose Types are named; whether each
+    // substitutes.
     private bool HandedContract(BoundType subject, BindingSymbol contract, BindingScope scope, List<HandedCallable> handed)
     {
-        if (contract.Contract is null || !this.retentionContracts.Add((subject, contract)))
+        if (contract.Contract is null)
         {
             return true;
         }
@@ -723,22 +776,15 @@ public sealed partial class Binding
 
         for (var i = start; i < handed.Count; i++)
         {
-            this.Reach(handed[i].Signature!, scope);
+            this.Parts(handed[i].Signature!, scope, this.Name);
         }
 
         return true;
     }
 
-    // SPEC 8.10, 15.6.4 (design-t 13.2): a Callable premise's signature on its subject F (HandedSignatures), reached, as one entry whose
-    // Declared and Signature have the call receiver at parameter 0, read once from the fact's mask (CallableReceiver): `uniq/F` or `ref/F`,
-    // F itself under `owner`; then the signature's parameters. Its Instance is F, the value the receiver acquires.
-    private void Hand(BoundType subject, BoundConstraint fact, BindingScope scope, List<HandedCallable> handed)
-    {
-        handed.Add(this.HandedCallableOf(subject, fact.RequiredType!, fact.Mask));
-        this.Reach(fact.RequiredType!, scope);
-    }
-
-    // The entry of the callable `subject` under a Callable condition's signature and mask: a premise's (Hand) and that of an atom of the evidence (AddEvidence).
+    // SPEC 8.10, 15.6.4 (design-t 13.2): the entry of a Callable condition's signature on its subject F, a premise's (ReadPremise) and that of an atom of the
+    // evidence (AddEvidence): its Declared and Signature have the call receiver at parameter 0, read once from the mask (CallableReceiver): `uniq/F` or
+    // `ref/F`, F itself under `owner`; then the signature's parameters. Its Instance is F, the value the receiver acquires.
     private HandedCallable HandedCallableOf(BoundType subject, BoundType callable, SemanticsMask mask)
     {
         var kind = CallableReceiver(mask);
@@ -965,7 +1011,7 @@ public sealed partial class Binding
             this.Restore(site);
         }
 
-        if (declaring is not null)
+        if (declaring is not null && !environment.Nested)
         {
             this.AddTypePremises(environment, declaring, OriginPremiseRule.Input);
         }
@@ -1067,9 +1113,14 @@ public sealed partial class Binding
     // read under `held`, the Type instance that holds it (TyCtxt.HeldType; null: as written): the frames inside that Type state their
     // premises over its Origin slots (an enclosing Type's too, SlotImage), while the contract names the instance's Origin arguments. The
     // instance itself is well formed, as an input is, which brings what no frame states: its Type arguments' clauses (`H<T>` with
-    // T := `Eq{t.a, t.b}` makes t.a and t.b one).
+    // T := `Eq{t.a, t.b}` makes t.a and t.b one). None in the graph of a nested body's contract, for its own declarations and for those of what it holds.
     private void ExtractHeldPremises(OriginPremiseEnvironment environment, Koto? from, BoundType? held)
     {
+        if (environment.Nested)
+        {
+            return;
+        }
+
         if (held is not null)
         {
             this.AddTypePremises(environment, held, OriginPremiseRule.Input);
@@ -1080,28 +1131,12 @@ public sealed partial class Binding
         environment.Instance = null;
     }
 
-    // The Types a contract's Type reaches, each component at any depth (a projection's base among them), into retentionReached and the
-    // walk's list (HandedSignatures).
-    private void Reach(BoundType type, BindingScope scope)
-    {
-        if (this.retentionReached.Add(type))
-        {
-            this.Name(type, scope);
-            this.retentionWalk.Add(type);
-            for (var i = 0; i < type.Components.Count; i++)
-            {
-                var component = type.Components[i];
-                this.Reach(component, scope);
-            }
-        }
-    }
-
     // An erased signature's own atoms, walked after the contract's, its relations added under `rule`, then dropped with its raw sources,
     // which are no inputs of the contract: OriginPremiseRule.Handed for an entry with a record, which Compose reads in their place (a
     // contract's Own closure leaves them out, its Whole closure, the gate's, follows them), else Input, as an erased callee's own (an entry
     // with no Declared, or one through which nothing that can carry a Loan passes: design-t section 4). Its per-call Origins are
     // `entry`'s Binder's; `callee`: the Binder of the Origins of the callee that hands it; a bound's call receiver is its Signature's
-    // parameter 0 (Hand). A requirement read at its conformance (HandedRow.Conformance, its record's row) relates its Contract
+    // parameter 0 (HandedCallableOf). A requirement read at its conformance (HandedRow.Conformance, its record's row) relates its Contract
     // arguments to those of the conformance its reference selects (KnownConformance, ConformanceArguments) and assumes what that evidence
     // owes (EvidenceAt, reading G2389's PathConditions and SupplyPremises), in place of an erased callee's relations (R4-M52's,
     // AddErasedRelations and, as for a direct call, JoinLent where its implementation may relate its inputs, HandedCallable.Relates;
@@ -1273,7 +1308,7 @@ public sealed partial class Binding
     private void AddInstancePremises(OriginPremiseEnvironment environment, Koto? callee, Subst? types)
     {
         this.AddConstraintPremises(environment, callee, types);
-        if (types is null || TyCtxt.HasAbstractPart(types))
+        if (!environment.Nested && (types is null || TyCtxt.HasAbstractPart(types)))
         {
             for (var scope = this.retentionWriter; scope is not null; scope = scope.Parent)
             {
@@ -2100,7 +2135,8 @@ public sealed partial class Binding
     // Origins of its inputs (ErasedCallee.Relates), both decided for every entry it reads, also one with no record. Function: the Member
     // where it names a function; a Property's accessor has no declaration that a direct call's contract reads, so its Member is its erased
     // signature's substitution alone (ErasedCallee.Types). Ways: what the declared signature of a requirement names and relates whatever a call gives (WithWays), of the one that its own
-    // contract hands where the call gives it Types; null for any other, each of whose parameters stands for itself.
+    // contract hands where the call gives it Types; null for any other, each of whose parameters stands for itself. Names: what a nested callable names of the bodies around it (NamesAround),
+    // each with its node in the contract that hands it (FormContract).
     // HandedSignatures lists the Callable bounds and requirements and the Function parts of the declared Types and of the bounds, in the callee's terms, which TyCtxt instantiates
     // (HandedInstances); TyCtxt.InstanceParts then adds the Function parts of the instance's Types that no entry's Signature is, Declared
     // null: a part only the instance shows (`T := (A) -> B`), which the body cannot call by its declaration; a Closure's own (PLAN
@@ -2111,6 +2147,8 @@ public sealed partial class Binding
         internal Subst? Function => this.Member is { Target.Property: null } ? this.Member : null;
 
         internal DeclaredWays? Ways { get; init; }
+
+        internal (BoundOrigin Name, short Node)[]? Names { get; init; }
     }
 
     // SPEC 15.6.4, 8.6.1 (design-t 13.3, 14.4; T3's c0): the row of a handed callable's record, TyCtxt.RecordOf's one decision, which
@@ -2229,6 +2267,13 @@ public sealed partial class Binding
     // use's walk (evidenceSupplies), one met again within its supply at a Type that is no smaller was verified without itself, and a reading
     // that followed it need not end.
     private sealed record EvidenceSupply(BoundConformance Identity, int Height, EvidenceSupply? Outer);
+
+    // A law as HandedSignatures' walk has read it; it with its own numbers for its parameters (Number); the Types that it names; a family's projection in it at
+    // a parameter; and how many of the Types named at that part's form without Origins it has met (HandedApplications).
+    private sealed record HandedLaw(BoundConstraint Fact, BoundConstraint Form, BoundType[] Names, BoundType Part)
+    {
+        internal int Read { get; set; }
+    }
 
     // An atom (a BoundConstraint, judged in the BindingScope At), a conformance (a BoundConformance at the Type At) or a Type's clauses (the
     // BoundType, TypeClauses) in the evidence at a record's key (EvidenceAt), its Ways null until it is read, in the Supplies in which it was

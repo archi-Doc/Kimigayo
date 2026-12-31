@@ -129,6 +129,17 @@ public partial class TypeIdentityTest
         CompilationTestHelper.AssertRecordsAtLines("itself", Source, string.Empty);
     }
 
+    // SPEC 8.1.1, 8.2.3: two premises of one name at two arguments, of which one holds a pair layer over what an application of a family is. To compare them the look-up asks the premises whether
+    // that layer is its target, a request beside its own (InternalInvariant_Kd before). `T.(Key<i32>).Of is Has` says nothing of the other one.
+    [Fact]
+    public void ALookUpAsksWhatALayerIsBesideItsRows()
+    {
+        const string Source = "struct Box\n    public let v: i32\n    public init(v: i32) => self.v = v\ncontract Has\n    associate Element\nstruct Cv<s/W> {origin q}\n    Self is Has\n    associate Element is s{q}/Box\n    public init(k: ref{q}/i32) => ()\n" +
+            "contract Lender\n    associate Lent{origin o}\ncontract Num: Lender\n    associate Lender.Lent{origin o} is ref{o}/i32\ncontract Key<X>\n    associate Of\nfunc need<Z>(z: ref/Z)\n    Z is Has\n    ()\n" +
+            "func g<Y, T>(k: ref{origin c}/Y, z: ref/T.(Key<Cv<Y.Lent{c}>{origin d}.Element>).Of)\n    Y is Num\n    T is Key<Cv<Y.Lent{c}>{d}.Element>\n    T is Key<i32>\n    T.(Key<i32>).Of is Has\n    need(z)\npublic func main() => ()\n";
+        CompilationTestHelper.AssertRecordsAtLines("layer", Source, "UnprovenConstraint_Kd: need(z)");
+    }
+
     // SPEC 8.2.3: a class may name a constructed Type by a projection of it: C says that its E is the Type itself, so `W<T>.(C).E` is W<T>, also where W<T> is no C and D has the record.
     [Theory]
     [InlineData("struct W<A>\n    public var a: A\nstruct D<T>\n    Give<W<T>>.(Q).Z is C\n    public var t: T\n", "InvalidConstraint_Kd: struct D<T>")]

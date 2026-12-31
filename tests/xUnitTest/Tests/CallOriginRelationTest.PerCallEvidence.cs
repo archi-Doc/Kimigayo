@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using Kimi;
 using Xunit;
 
 namespace XunitTest;
@@ -17,6 +18,17 @@ public partial class CallOriginRelationTest
     private const string Eat = "func eat(w: Option<ref{origin q}/ref{origin p}/i32>) -> i32 => 0\n";
 
     private const string EatAndHeader = "eat, func [] (w: Option<ref{e}/ref{b}/i32>) -> i32 => 0";
+
+    // A value whose Type argument its methods hand to a function: alone, beside another's, beside a borrow of the method's own.
+    private const string Held = "struct Held<A>\n    let x: A\n    public init(x: A) => self.x = x@move\n" +
+        "    public func map<B, F>(self: owner/Self, f: F) -> B\n        F is Callable<(A) -> B>\n        return f(self.x@move)\n" +
+        "    public func with<B, C, F>(self: owner/Self, y: C, f: F) -> B\n        F is Callable<(A, C) -> B>\n        return f(self.x@move, y@move)\n" +
+        "    public func beside<B, F>(self: owner/Self, f: F) -> B\n        F is Callable<(A, ref/i32) -> B>\n        let k: i32 = 0\n        return f(self.x@move, k@ref)\n" +
+        "    public func two<B, C, F, G>(self: owner/Self, f: F, g: G) -> B\n        F is Callable<(A) -> B>\n        G is Callable<(ref/i32) -> C>\n        return f(self.x@move)\n";
+
+    // Functions whose results are during an input, their Origins omitted.
+    private const string Given = "func id(p: ref/i32) -> ref/i32 => p\nfunc bump(p: uniq/i32) -> uniq/i32 => p@move\n" +
+        "func first(p: ref/i32, q: ref/i32) -> ref{p}/i32 => p\nfunc either(p: ref/i32, q: ref/i32) -> ref{p and q}/i32 => p\n";
 
     // SPEC 10.8 ("A per-call Origin never solves an Origin inside a slot"), 15.3.4, 15.3.6 (DECISIONS BU-221; PLAN G269 (C)): `(ref/i32) ->
     // i32` fits `(ref{c}/i32) -> i32` for every c, so the argument's own per-call Origin gives c no value, at any depth and by any
@@ -204,4 +216,58 @@ public partial class CallOriginRelationTest
     [InlineData("f1-sw-i", "func idr(n: ref{origin p}/i32) -> ref{p}/i32 => n\nfunc pick2(h2: (ref{r}/i32) -> ref{q}/i32, h1: (ref{q}/i32) -> i32, b: ref{origin r}/i32) -> ref{origin q}/i32\n    return h2(b)\nfunc k(f: (ref{o}/i32) -> i32, v: ref{origin o}/i32) -> i32\n    var m: Array<i32> = [7, 8]\n    let z = pick2(idr, f@move, m[0]@ref)\n    m = [1, 2]\n    return z@follow\n", "ComparisonLoanConflict_Kd m = [1, 2]; UnprovenOriginContract_Kd f@move")] // SPEC 15.6.5, "the relation that leads into its last end fails": as f1-res-i, two independent failures (blind .95, m-sa)
     public void APerCallOriginsInstantiationBoundsTheSolveInEitherOrder(string form, string body, string records)
         => OriginRelationDiagnosticTest.AssertRecords(form, body, records, null);
+
+    // SPEC 15.3.4, 15.3.6, 10.8 (PLAN G3372, G3406, G3030): an Origin that a handed function omits is the one that it could write. Where S has a fixed Origin at that input, the
+    // call's region is bounded by it and nothing is missing, whether the solve gave the region a value or not: beside a Closure that waits, at a receiver's Type argument, at an
+    // Origin that S names, at an iterator's item. The result borrows what stands at `held`, and nothing else.
+    [Theory]
+    [InlineData("pipe", "func keep<A, B, F>(x: A, f: F, g: (ref/B) -> i32) -> B\n    F is Callable<(A) -> B>\n    let y = f(x@move)\n    _ = g(y@ref)\n    return y@move\n", "keep(n@ref, id, func [] (w) => 0)", "n = 7")]
+    [InlineData("pipe-choice", "func keep<A, B, F>(x: A, y: A, f: F, g: (ref/B) -> i32) -> B\n    F is Callable<(A, A) -> B>\n    let z = f(x@move, y@move)\n    _ = g(z@ref)\n    return z@move\n", "keep(n@ref, m@ref, either, func [] (w) => 0)", "n = 7 | m = 7")]
+    [InlineData("method", Held, "Held.init(n@ref)@move.map(id)", "n = 7")]
+    [InlineData("method-closure", Held, "Held.init(n@ref)@move.map(c)", "n = 7")]
+    [InlineData("method-uniq", Held, "Held.init(n@uniq)@move.map(bump)", "n = 7")]
+    [InlineData("method-first", Held, "Held.init(n@ref)@move.with(m@ref, first)", "n = 7")]
+    [InlineData("method-own", Held, "Held.init(n@ref)@move.beside(first)", "n = 7")]
+    [InlineData("named", "func app<T, F>(f: F, x: ref{origin a}/i32, y: ref{origin b}/i32) -> T\n    F is Callable<(ref{a}/i32, ref{b}/i32) -> T>\n    return f(x, y)\n", "app(first, n@ref, m@ref)", "n = 7")]
+    [InlineData("item", "struct Walk<I>\n    I is Iterator\n    var it: I\n    public init(it: I) => self.it = it@move\n    public func firstBy<B, F>(self: owner/Self, f: F) -> B\n        F is Callable<(I.Item) -> B>\n        var it = self.it@move\n        match it.next()\n            .Some(let x) => return f(x@move)\n            .None => $abort(\"none\")\n", "Walk.init(ns.iterate())@move.firstBy(id)", "ns = [7]")]
+    public void AHandedFunctionGivesTheBorrowThatItIsGiven(string form, string callee, string call, string held)
+    {
+        const string Written = "func id(p: ref{origin t}/i32) -> ref{t}/i32 => p\nfunc bump(p: uniq{origin t}/i32) -> uniq{t}/i32 => p@move\n" +
+            "func first(p: ref{origin t}/i32, q: ref{origin u}/i32) -> ref{t}/i32 => p\nfunc either(p: ref{origin t}/i32, q: ref{origin u}/i32) -> ref{t and u}/i32 => p\n";
+        foreach (var functions in (string[])[Given, Written])
+        {
+            foreach (var write in (string[])["n = 7", "m = 7", "ns = [7]"])
+            {
+                var program = functions + callee + $"func k() -> i32\n    var n: i32 = 5\n    var m: i32 = 6\n    var ns: Array<i32> = [1]\n    let c = func [] (p: ref/i32) => p\n    let r = {call}\n    {write}\n    return r@follow\n" + Main;
+                CompilationTestHelper.AssertRecordsAtLines($"{form}: {write}", program, held.Split(" | ").Contains(write) ? $"ComparisonLoanConflict_Kd: {write}" : string.Empty);
+            }
+        }
+    }
+
+    // At S's own per-call input the Origin has no name outside the function's call, so it is missing, and the function that asks for it is named, not the one beside it.
+    [Theory]
+    [InlineData("beside(either)", "either would satisfy B")]
+    [InlineData("two(id, id)", "id would satisfy C")]
+    [InlineData("two(c, id)", "id would satisfy C")]
+    public void AnOriginOfTheRequiredSignatureStaysMissing(string call, string label)
+    {
+        var program = Given + Held + $"func k(n: ref/i32) -> i32\n    let c = func [] (p: ref/i32) => p\n    let r = Held.init(n)@move.{call}\n    return r@follow\n" + Main;
+        var error = Assert.Single(DiagnosticCorpus.Check(program).Diagnostics);
+        Assert.Equal((nameof(DiagnosticCode.MissingOriginBinding_Kd), "only a per-call Origin of " + label), (error.Code, error.Label));
+    }
+
+    // SPEC 10.8.1, 15.6.4: a construction is solved once more at the Type that its call has formed. A region of the call in that Type is the call's own answer and bounds no Origin of
+    // the function given, so the item of a lazy map keeps the Loan on the list.
+    [Theory]
+    [InlineData("", "")]
+    [InlineData("    consume(ws@move)\n", "ComparisonLoanConflict_Kd: consume(ws@move)")]
+    public void AConstructionsOwnRegionIsNoEvidence(string between, string records)
+    {
+        var program = "func consume<T>(value: T) => ()\nstruct Shop {origin a}\n    public let owner: ref{a}/string\n    public let sign: string\n    public init(owner: ref{a}/string, sign: string)\n        self.owner = owner\n        self.sign = sign@move\n" +
+            "struct Map<I, Y>\n    I is Iterator\n    var it: I\n    let f: (I.Item) -> Y\n    public init(it: I, f: (I.Item) -> Y)\n        self.it = it@move\n        self.f = f@move\n" +
+            "    public func next(self: uniq/Self) -> Option<Y>\n        match self.it.next()\n            .Some(let x) => return .Some(self.f(x@move))\n            .None => return .None\n" +
+            "func signOf(w: ref{origin t}/Shop{origin a}) -> ref{t}/string => w.sign@ref\n" +
+            "func k(n: ref/string)\n    var ws: Array<Shop> = [Shop.init(n, \"Inn\")]\n    var m = Map.init(ws.iterate(), signOf)\n    let s = match m.next()\n        .Some(let t) => t@move\n        .None => $abort(\"none\")\n" + between + "    Console.writeLine(\"\\(s@follow)\")\n" + Main;
+        CompilationTestHelper.AssertRecordsAtLines(between, program, records);
+    }
 }
