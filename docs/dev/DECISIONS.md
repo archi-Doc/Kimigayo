@@ -44542,3 +44542,51 @@ Entries of the Compiler Server Protocol's stages ([part one](<../proposals/2026-
     planned, so the former unit stays until the results decide.
   - **Rejected.** *An undetermined source holds the projects that contained it before:* a second rule for what a refused search does by
     itself. *`ProductsDone` for every owner:* a message whose Test key does not exist.
+- **CS-M5 An input is observed once, in one form, by commands and by the server; no check reads the disk by itself** (2026-12-31; Q-1885, W-766;
+  stage 2 of the Compiler Server Protocol, landing 1; Q158; closes PLAN G4106; Major) SPEC 2.1, 23.2.1, 23.4, IMPL 20.1.
+  - **What a user sees.** In an editor the Note of an input that cannot be read is the one that `kimi check` gives, without the exception's
+    type before it, and an input in a missing folder, a dependency or a TestSources entry, has the host's words for that. An open text with a lone surrogate is checked where
+    its file has U+FFFD there. An open text that begins with U+FEFF, over a file without a byte order mark, is what the file with these bytes is. A command reads each
+    input once, so two projects of one command see one state of a shared library, and the Note of one that cannot be read names it as the
+    first project spelled it, where two spell it in two cases. A solution's entry that is a link to nothing is a missing source file
+    (`ProjectLoadFailed_Kd`) and no failed read. No program's verdict changes in a command.
+  - **Owners.** `Kimi.Checking` says what an input is (`InputKey`), what was observed of it (`InputState`, `ReadFailure`), how the disk is
+    observed (`DiskReader`), that the first observation counts (`ObservedInputs`) and what one unit read (`UnitInputs`, which was
+    `SnapshotInputSource`). `Kimi.Csp` keeps what is the watch's: revisions and the store (`InputStore`), and a run's supplier, `CheckInputs`,
+    with the open documents over the disk. A unit's reader knows no revision: `CheckInputs.Recorded` adds those of its own snapshot
+    to what the reader recorded, a key whose supplier threw among them (CS-M4).
+  - **The seam is a supplier,** a function from key to state, below `UnitInputs`. `CheckInputSource` stays the contract of the five questions that a
+    check asks; the tests' own sources implement it.
+  - **A read failure is data.** `ReadFailure` holds the exception of the host, and every reader throws that one, so each record has the host's own
+    words; `throw` begins its stack trace anew, so it does not grow. Its identity is the exception's type and `HResult`: no path, no word of
+    the host's language. A missing file and a missing folder are two failures, both absences; re-validation reads an absent file again when
+    its folder came or went. A failed read is absent where no file is at the path (a folder), as `File.Exists` says.
+  - **One content.** A `SourceContent` is the bytes that the compiler reads. A text's own leading U+FEFF is the byte order mark where the file has
+    none; one is dropped, a second one stays and is refused. A text that UTF-8 cannot hold has no such bytes: it equals the same text alone
+    and has no digest. The digest is computed when it is first asked for, and kept.
+  - **One execution, one `ObservedInputs`,** a local of the command's `Execute`; nothing static holds one, so the next line of `kimi tatara` sees what
+    changed. `Project.InputSource` is the unit's reader for a command's checks and builds, set with the selection's settings; the server sets none, since it would
+    keep a run's snapshot. A project with input files and no source is a contract violation, no read of the disk. `restore` resolves
+    through one and compares and writes the lock past it: it asks for no input after the write.
+  - **Which inputs a check has** is `ProjectInputs`: for a target and a mode the lock, the graph with its sources, the project's sources and its
+    TestSources. The check keeps every verdict and its record, and the lock's read (`DependencyLock.Read`) stands apart from its judgement
+    (`Validate`).
+  - **A check asks for a part where it judges it, and does not read everything first.** A unit counts for each document whose
+    source it read, and a quick fix is offered only where all of these offer it. A Test unit that ends before its sources (a target that `kimi test` does not support) would
+    take the Product's fix away. A closed catalogue loads the project through the same supplier first, then asks
+    `ProjectInputs` for every part, for every target in both modes, and once without a target where the project has none, and so has whatever
+    a check can ask for.
+  - **Superseded.** R9-M12: the catch of `DependencyLock.Validate` no longer spans the lock's comparison, which stood there as a limit; `DiskReader` is
+    everybody's. R9-M30: the disk's own source and `HashingInputSource` are gone; `PrepareProject` and `build --Native` pass a reader over the
+    execution's observations; `Exists` reads the file and is recorded, for a command too. R9-M33's readers `Project.ReadSources` and
+    `ReadTestSources` are `ProjectInputs.ReadSources`.
+  - **Gone:** `CheckInputSource.Disk`, `DiskInputSource`, `HashingInputSource`, every default that read the disk, `Project.TryCreate` without a source,
+    `DesynchronizedInputException.Failure`.
+  - **Cost.** A command keeps the bytes of its sources until it ends, beside their texts, which the compilation holds in any case: 3 KB for
+    the largest project stored here, 5 MB for 1,000 files of 5 KB.
+  - **Rejected.** *A failure's text with the path cut out:* the host's words differ by language, and cutting is guessing. *An interface for the
+    supplier:* one member, one form. *The revision in the unit's reader:* a command has none. *The commands on a full, closed catalogue:* it
+    gathers inputs that a Product check does not read (part one, 8.1). *Each project of a command with observations of its own:* two states
+    of one library in one answer. *A replaced character in the identity of a text:* G4106. *The mark taken off where the document is
+    opened:* the client's places would no longer be those of the text that the window edits. *One mark, whoever holds it, the file or the
+    text:* a file with two marks, which `kimi check` refuses, would look right in every editor that takes one away.
