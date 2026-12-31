@@ -49,7 +49,7 @@ public class InheritedObjectCallTest(ITestOutputHelper output)
     [InlineData("let kept = look<Leaf>(owner)\nowner@objuniq.word = \"later\"\nConsole.writeLine(kept)\n")]
     [InlineData("let kept = shown<Leaf>(owner)\nowner@objuniq.word = \"later\"\nConsole.writeLine(kept)\n")]
     public void AnInheritedConformancesResultKeepsTheObjectLent(string body)
-        => Assert.Equal("1*ComparisonLoanConflict_Kd", DiagnosticCorpus.RecordProfile(Conforming + Override + Uses + "var owner = Leaf.init()@obj\n" + body));
+        => Assert.Equal("1*ComparisonLoanConflict_Kd", DiagnosticCorpus.RecordProfile(Conforming + Override + Uses + "var owner = Leaf.init()@obj\n" + body, "Application"));
 
     // SPEC 3.4.3, 9.6.1, 13.5.5 (E9, PLAN U7's R1; DECISIONS R5-M114): an inherited base getter and ref/Self method reached through
     // reference layers read the base subobject of the value or object below them, and a virtual call there dispatches on that object.

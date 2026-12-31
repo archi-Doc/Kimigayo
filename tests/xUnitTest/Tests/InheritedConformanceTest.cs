@@ -351,7 +351,7 @@ public class InheritedConformanceTest
     public void AnInheritedObjectReceiverNeedsAnOwnedType(string form, string program, string records)
     {
         var source = ObjectReader + program;
-        var actual = string.Join(" | ", DiagnosticCorpus.Check(source).Diagnostics.Select(x => $"{x.Code}: {source.Substring(x.Span!.Value.Start, x.Span.Value.Length)}"));
+        var actual = string.Join(" | ", DiagnosticCorpus.Check(source, "Library").Diagnostics.Select(x => $"{x.Code}: {source.Substring(x.Span!.Value.Start, x.Span.Value.Length)}"));
         Assert.True(records == actual, $"{form}: {actual}");
     }
 
