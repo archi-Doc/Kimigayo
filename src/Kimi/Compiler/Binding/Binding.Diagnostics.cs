@@ -223,6 +223,16 @@ public sealed partial class Binding
         _ => origin.Text,
     };
 
+    // SPEC 8.6.3, 23.1.2: a requirement as its conformance's record names it: the Contract, the Name and a function's input Types, since several
+    // requirements fail at one clause, overloads among them.
+    private static string RequirementText(Koto requirement)
+    {
+        var symbol = HirTables.Symbol(requirement)!;
+        var inputs = requirement is not FunctionKoto function ? null
+            : "(" + string.Join(", ", function.Parameters.Select(static x => HirTables.TypeOf(x.Type) is { } type ? DiagnosticTypeName(type) : x.InternalName)) + ")";
+        return $"{HirTables.Symbol(symbol.Scope.Owner)!.Name}.{symbol.Name}{inputs}";
+    }
+
     // SPEC 15.6.1, 23.1: an Origin relation record at the value that supplies the longer end, with both ends as Origin
     // displays, the relation's source and the destination Type, in which only the Origin at the failed position is shown; a
     // borrow end is related at its syntax; the SPEC 15.4.3 elision Note follows an omitted result Origin.
@@ -905,16 +915,6 @@ public sealed partial class Binding
 
     // The unsupported form a node holds or rests on through failures resting on it.
     private Koto? UnsupportedRest(Koto node) => this.RestHolding(node, static (binding, x) => binding.RecordedFailure(x) == BindingRequirement.Unsupported);
-
-    // SPEC 8.6.3, 23.1.2: a requirement as its conformance's record names it: the Contract, the Name and a function's input Types, since several
-    // requirements fail at one clause, overloads among them.
-    private static string RequirementText(Koto requirement)
-    {
-        var symbol = HirTables.Symbol(requirement)!;
-        var inputs = requirement is not FunctionKoto function ? null
-            : "(" + string.Join(", ", function.Parameters.Select(static x => HirTables.TypeOf(x.Type) is { } type ? DiagnosticTypeName(type) : x.InternalName)) + ")";
-        return $"{HirTables.Symbol(symbol.Scope.Owner)!.Name}.{symbol.Name}{inputs}";
-    }
 
     // SPEC 8.6.3, 23.1: an implementation whose comparison with its requirement fails in an Origin condition: the member and both ends, as a contract's record shows them, and the requirement.
     private void ReportUnmetCondition(Koto node, DiagnosticCollection? store, int index, in BindingProblem problem, OriginContractFact contract)
