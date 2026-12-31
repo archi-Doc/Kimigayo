@@ -1674,7 +1674,7 @@ public sealed partial class Binding
         internal bool Gives => this.Origin is not null && !this.Recorded && !this.Waits;
     }
 
-    // The row of a class in a case: the region of its first member, its positions, its upper bounds (Uppers: those of every case, Every; then those of some, Bounds in all; then the premises)
+    // The row of a class in a case: the region of the first place that waits, else of its first variable, its positions, its upper bounds (Uppers: those of every case, Every; then those of some, Bounds in all; then the premises)
     // and its lower ones; the reading cycle that it lies on (CloseCallReadings; its own number where none was asked) with whether it has a candidate there (Leads; CallLeads) and its value once read, or the one that stood before (Given).
     private sealed class CallClass
     {
