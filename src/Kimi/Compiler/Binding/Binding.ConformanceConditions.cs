@@ -1486,6 +1486,20 @@ public sealed partial class Binding
     // Whether `type` names, at any depth, an Origin whose recorded relations are followed (FollowedKind).
     private bool NamesRegion(BoundType type) => Array.Exists(this.SummaryOf(type).Nodes, FollowedKind);
 
+    // Whether `type` names, at any depth, an Origin that is an inner node of a chain of the body being formed (InnerNodeIn): one of its regions, or a Borrow's own.
+    private bool NamesInner(BoundType type)
+    {
+        foreach (var origin in this.SummaryOf(type).Nodes)
+        {
+            if (InnerNodeIn(origin, this.formingBody))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     // SPEC 15.6.4 step 3, 10.8 (the owner's O-983; DECISIONS R7-M390): the conditions of the conformances that the formation of `occurrence`, the Type whose member `call` selected, uses, where the call opened that Type
     // for its receiver (OpenOccurrence), and what a Callable condition of a path or of an `or` needs (CallableRows). They bound no Origin of a Type argument, so the call owes them against its fixed solution, as those of its
     // own clauses. A Type that keeps the receiver's Origins owes no condition, since whoever formed it did, but its clauses at those Origins (LeaveFormation), which the call proves again (StepFiveConjunction).
@@ -2213,16 +2227,22 @@ public sealed partial class Binding
     // asks whether the use did (LeftToBody). One that names no such region and supplies nothing is not asked: its proof stands alone.
     private bool LeavesCallable(BoundConstraint constraint, BindingScope scope, Koto use)
         => constraint is { Kind: ConstraintKind.Callable, Subject: { } held, RequiredType: { } required } && this.formingBody.IsBody &&
-            this.MemberOf(held, scope, out _, out _) is { Kind: BoundTypeKind.Function or BoundTypeKind.FunctionItem or BoundTypeKind.Closure } subject &&
-            (this.NamesRegion(subject) || this.NamesRegion(required) || this.Supplies(required, this.comparisonRows, subject)) &&
+            this.ComparedCallable(this.MemberOf(held, scope, out _, out _), constraint.Mask, scope) is { } subject &&
+            (this.NamesInner(subject) || this.NamesInner(required) || this.Supplies(required, this.comparisonRows, subject)) &&
             (subject.Kind == BoundTypeKind.Function ? new RelationWalk(this, this, use, OriginPart.Judged).Compare(new(subject), this.ContractComparison(required, use, this.comparisonRows))
                 : this.DefinitionContractFits(subject, required, use, this.comparisonRows).Proof == ConstraintProof.Proven);
+
+    // What a Callable condition compares with the signature that it asks for: a callable's own Type, or the one signature that the premises of `scope` state of an abstract one (SPEC 8.10), where its receiver
+    // serves `asked`.
+    private BoundType? ComparedCallable(BoundType held, SemanticsMask asked, BindingScope scope)
+        => held.Kind is BoundTypeKind.Function or BoundTypeKind.FunctionItem or BoundTypeKind.Closure ? held
+            : held.IsAbstractType && this.TryCallable(held, scope, out var signature, out var receiver, out var several, out _, out _) && !several && CallableReceiverFits(receiver, asked) ? signature : null;
 
     // Whether the Callable condition `constraint`, not proven from the premises of `scope`, holds in its body by the rows that a use of it left there (CallableRows): each
     // relation that its comparison leaves is one that still stands, so that A5 judges it.
     private bool LeftToBody(BoundConstraint constraint, BindingScope scope)
     {
-        if (this.callableRows.Count == 0 || this.JudgedBody(scope) is not { IsBody: true } body)
+        if (this.JudgedBody(scope) is not { IsBody: true } body)
         {
             return false;
         }

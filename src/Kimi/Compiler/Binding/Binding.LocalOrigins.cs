@@ -70,6 +70,46 @@ public sealed partial class Binding
         return origin;
     }
 
+    // SPEC 15.4.4: what `origin` is where a Type written in a local's declaration omits it: a region of the local where it is an Origin of the local's own Type. One of the annotation or of a Type
+    // argument is resolved with the declaration (DeclaredAtUse). One of the Type that a construction names (DeclaringSlotRegion; a Case has no Origin of its own) or that the expected Type alone gives
+    // (IsSlotVariable; SPEC 15.3.6) is a region of that call, which outlives the local's region alone, beside a join's meet that names itself.
+    private BoundOrigin OmittedOrigin(BoundOrigin origin)
+    {
+        if (origin is not { Kind: OriginKind.Inference, Binder: { } written })
+        {
+            return origin;
+        }
+
+        if (!IsLocalRegion(origin))
+        {
+            return this.DeclaredAtUse(origin, written);
+        }
+
+        if (!IsDeclaringSlot(origin) && !IsSlotVariable(origin) && !(IsCallRegion(origin) && this.enumConstructions.TryGetValue(written, out _)))
+        {
+            return origin;
+        }
+
+        BoundOrigin? slot = null;
+        for (var i = 0; this.Region(origin) is { } row && i < row.BelowCount; i++)
+        {
+            var end = row.Below(i).Origin;
+            if (end.Operands.Contains(origin))
+            {
+                continue;
+            }
+
+            if (!SlotRegion(end) || (slot is not null && !ReferenceEquals(slot, end)))
+            {
+                return origin;
+            }
+
+            slot = end;
+        }
+
+        return slot ?? origin;
+    }
+
     // Whether `origin` is an Origin that `local`'s open initializer infers (OpenInitializer) at `use`, a variable no call opened.
     private bool InitializerInfers(BoundOrigin origin, Koto use, VariableKoto local)
         => origin is { Kind: OriginKind.Inference, Open: false } && ReferenceEquals(this.OpenInitializer(origin, use), local);

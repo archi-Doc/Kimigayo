@@ -173,7 +173,7 @@ public sealed partial class Binding
         var limit = this.ScopeReads.Limit;
         this.ScopeReads.Conformance = null; // The R fact is the clause's own proof's (PLAN G1386), taken below: the list hands none on.
         var proof = this.FailedClauseRead(clause, written) is { } failed ? this.JoinOrSettle(ConstraintProof.Error, failed, null)
-            : this.NotOwed(substituted, scope, body) is { } asked ? this.ProveConstraint(asked, scope, QuerySite.Nested) : ConstraintProof.Proven;
+            : this.NotOwed(substituted, scope, body) is { } asked ? this.ProveClause(asked, scope) : ConstraintProof.Proven;
         var conformance = this.ScopeReads.Conformance;
         this.ScopeReads.Conformance = null;
         if (waits && proof == ConstraintProof.Unknown)

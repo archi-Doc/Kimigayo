@@ -15,6 +15,9 @@ public sealed partial class Binding
     // The written occurrences JudgeOccurrence judged in the running pass, its per-pass query's memo.
     private readonly JudgedOccurrenceRows judgedOccurrences;
 
+    // The written Type occurrences whose answer the regions of a body kept open (AwaitsRegions): judged once these have closed (ProduceFailures).
+    private readonly List<Koto> awaitingOccurrences = new();
+
     // Conformance verifications and agreements in progress: a limit context, not an obligation (the obligation table holds the paths
     // being verified), read by ResolveConformance alone: inside them a conformance limited by OCC-X stays Unknown.
     private int conformanceChecks;
@@ -845,8 +848,14 @@ public sealed partial class Binding
             result = this.JoinOrSettle(ConstraintProof.Error, refused, null); // SPEC 8.3.2: the clause itself supplies what its reference requires, but it is refused.
         }
 
-        if (this.EndAnswer(mark, result) && !this.conformancesDecided)
+        var awaits = mode == BindingMode.Final && this.AwaitsRegions(result, read);
+        if ((this.EndAnswer(mark, result) && !this.conformancesDecided) || awaits)
         {
+            if (awaits)
+            {
+                this.awaitingOccurrences.Add(node);
+            }
+
             this.judgedOccurrences.Set(node, false);
             this.EndSite(frame);
             return;
@@ -931,7 +940,7 @@ public sealed partial class Binding
             type.Components.Count == schema.GenericSlots.Count && FormedTypeRows.Contains(this.OccurrenceTypeNode(node)) ? type : null;
 
     // PLAN G1418-B1 (SPEC 15.3.4, 15.3.6): whether the occurrence `type` leaves to its body's inference an Origin slot of its declaration
-    // `container` (an omitted Origin argument, as a construction qualifier's; or an Inference atom with no value at the use) that a
+    // `container` (an omitted Origin argument, as a construction qualifier's; or an Inference atom that has no value once the regions have closed) that a
     // clause's Formed part names (ConditionNames). Per declaration, not per failing clause: where such a slot exists, an Unknown from a
     // Type-argument clause at the occurrence is the limit too, and the program is still rejected.
     private bool InfersConditionOrigin(BoundType type, DeclarationContainerKoto container)
@@ -943,7 +952,7 @@ public sealed partial class Binding
 
         for (var i = 0; i < origins.Count; i++)
         {
-            if (i < type.OriginArguments.Count && type.OriginArguments[i] is { Kind: not OriginKind.Inference })
+            if (i < type.OriginArguments.Count && type.OriginArguments[i] is { } argument && (argument.Kind != OriginKind.Inference || !FollowedKind(this.ClosedValue(argument, null, BorrowPattern.None).Value)))
             {
                 continue;
             }
