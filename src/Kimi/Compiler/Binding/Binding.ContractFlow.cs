@@ -1893,7 +1893,8 @@ internal sealed class ContractFlow
     /// <returns>Whether it may.</returns>
     internal bool Exit(int input, int position) => this.exits[this.starts[this.Run(input)] + position];
 
-    /// <summary>Gets whether a call may leave a Loan at a node: at one of its positions (<see cref="Exit"/>), or, where the Types of the contract do not show it, by its name.</summary>
+    /// <summary>Gets whether a call may bring a Loan to a node. A named Origin gets what the relations of the call lead there, past a shared layer too (SPEC 15.6.4), and the body that owns it decides; a hidden part
+    /// only what the call may leave in a value of it: at one of its positions (<see cref="Exit"/>), or, where the Types of the contract do not show it, by its name.</summary>
     /// <param name="node">The node.</param>
     /// <returns>Whether it may.</returns>
     internal bool Leaves(int node)
@@ -1909,7 +1910,7 @@ internal sealed class ContractFlow
             stands |= this.nodes[i] == node;
         }
 
-        return !stands;
+        return !stands || this.Origins[node].OwnedType is null;
     }
 
     /// <summary>Gets whether the declarations prove that one node outlives another; each does itself. A Loan at the first may then stand at the second, which

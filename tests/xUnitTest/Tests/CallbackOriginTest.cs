@@ -89,6 +89,32 @@ public class CallbackOriginTest
         Assert.Empty(Records(fixedCallee + Run + fixedCall + "\n"));
     }
 
+    // SPEC 15.3.4: a header, an input's Name or a meet ties inputs of the callback to one Origin, which is new for each call all the same. The twin has an Origin that is one for
+    // the call of `apply` there, p's.
+    [Theory]
+    [InlineData("{origin a} (ref{a}/i32, ref{a}/i32)", "(ref{p}/i32, ref{p}/i32)", "f(n, n)", "first")]
+    [InlineData("{origin a} (ref{a}/i32, ref{a}/i32)", "(ref{p}/i32, ref{p}/i32)", "f(n, n)", "less")]
+    [InlineData("{origin a} (ref{a}/i32, ref{a}/i32)", "(ref{p}/i32, ref{p}/i32)", "f(n, n)", "stored")]
+    [InlineData("(x: ref/i32, y: ref{x}/i32)", "(ref{p}/i32, y: ref{p}/i32)", "f(n, n)", "first")]
+    [InlineData("(x: ref/i32, y: ref{x}/i32)", "(ref{p}/i32, y: ref{p}/i32)", "f(n, n)", "less")]
+    [InlineData("(x: ref/i32, y: ref/i32, z: ref{x and y}/i32)", "(x: ref/i32, y: ref/i32, z: ref{p}/i32)", "f(n, n, n)", "third")]
+    [InlineData("{origin a, origin b} (ref{a}/i32, ref{b}/i32, ref{a and b}/i32)", "(ref/i32, ref/i32, ref{p}/i32)", "f(n, n, n)", "third")]
+    [InlineData("{origin a} (ref/Array<ref{a}/i32>, ref{a}/i32)", "(ref/Array<ref/i32>, ref{p}/i32)", "f([n@ref], n)", "element")]
+    public void AnOriginThatTiesInputsEntersNoInferredType(string inputs, string fixedInputs, string call, string callback)
+    {
+        const string Run = "\nfunc first(x: ref/i32, y: ref/i32) -> ref{x}/i32 => x\nfunc less(x: ref/i32, y: ref/i32) -> ref{x and y}/i32 => if x@follow < y@follow => x else => y\n" +
+            "func third(x: ref/i32, y: ref/i32, z: ref/i32) -> ref{z}/i32 => z\nfunc element(x: ref/Array<ref/i32>, y: ref/i32) -> ref{y}/i32 => y\n" +
+            "func run(q: ref/i32)\n    let stored = func [] (x: ref/i32, y: ref/i32) -> ref{x}/i32 => x\n";
+        foreach (var (generic, form) in new[] { ("T", "f: {0} -> T"), ("F, T", "f: ref/F") })
+        {
+            var clause = generic == "T" ? string.Empty : "\n    F is Callable<{0} -> T>";
+            Assert.Equal(
+                [$"MissingOriginBinding_Kd apply({callback})"],
+                Records($"func apply<{generic}>({form.Replace("{0}", inputs)}) -> T{clause.Replace("{0}", inputs)}\n    let n: i32 = 5\n    return {call}" + Run + $"    let r = apply({callback})\n"));
+            Assert.Empty(Records($"func apply<{generic}>(p: ref/i32, {form.Replace("{0}", fixedInputs)}) -> T{clause.Replace("{0}", fixedInputs)}\n    return {call.Replace("n@ref", "p").Replace("n", "p")}" + Run + $"    let r = apply(q, {callback})\n"));
+        }
+    }
+
     // Each record's code and text.
     private static IEnumerable<string> Records(string source)
         => DiagnosticCorpus.Check(Library + source + "\npublic func main() => ()\n").Diagnostics.Select(x => $"{x.Code} {(Library + source).AsSpan(x.Span!.Value.Start, x.Span.Value.Length)}");
