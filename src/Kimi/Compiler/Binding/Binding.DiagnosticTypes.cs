@@ -257,7 +257,27 @@ public sealed partial class Binding
 
             if (current.Kind == BoundTypeKind.Function && current.Components.Count == 2)
             {
-                Emit(current.Components[0], " -> ", current.Components[1]);
+                // SPEC 15.3.4, F.5: the header where Origins are shown, and the inputs' Names.
+                for (var i = 0; complete && current.Binder is { } signature && HeaderOf(signature) is { } header && i < header.Items.Length; i++)
+                {
+                    Emit(i == 0 ? "{origin " : ", origin ", ((IdentifierNameKoto)header.Items[i].Value).IdentifierName, i == header.Items.Length - 1 ? "} " : null);
+                }
+
+                if (current.Binder is FunctionTypeKoto { InputNames: { } names })
+                {
+                    for (var i = 0; i < names.Length; i++)
+                    {
+                        Emit(i == 0 ? "(" : ", ", names[i].Name, names[i].Name is null ? null : ": ", current.Components[0].Components[i]);
+                    }
+
+                    Emit(")");
+                }
+                else
+                {
+                    Emit(current.Components[0]);
+                }
+
+                Emit(" -> ", current.Components[1]);
                 return;
             }
 

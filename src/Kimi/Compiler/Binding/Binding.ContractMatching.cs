@@ -1104,11 +1104,13 @@ public sealed partial class Binding
     // `known` is the binder of an argument's known call signature (SPEC 10.8): the Origins it quantifies, such as per-call inputs,
     // lie beyond the call and are no evidence for the callee's own Origins. Nor are those that a Function Type pair at any depth
     // quantifies per call (PairQuantifiers); `known` adds the Origins that the signature's declaration names, an Item's or a Closure's.
-    private void MatchInputOrigins(BoundType pattern, BoundType actual, Koto binder, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Koto? known = null)
+    // Returns whether each Origin of the binder that stands at two places met one Origin at both.
+    private bool MatchInputOrigins(BoundType pattern, BoundType actual, Koto binder, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Koto? known = null)
     {
+        var one = true;
         if (!pattern.CarriesOrigin || !actual.CarriesOrigin)
         {
-            return;
+            return one;
         }
 
         if (pattern.Kind == BoundTypeKind.SemanticsApplication)
@@ -1121,46 +1123,48 @@ public sealed partial class Binding
             {
                 if (pattern.Origin is { } slot && actual.Origin is { } supplied)
                 {
-                    this.MatchInputOrigin(slot, supplied, binder, origins, inputs, known);
+                    one &= this.MatchInputOrigin(slot, supplied, binder, origins, inputs, known);
                 }
 
-                this.MatchInputOrigins(pattern.Components[0], target, binder, origins, inputs, known);
+                one &= this.MatchInputOrigins(pattern.Components[0], target, binder, origins, inputs, known);
             }
 
-            return;
+            return one;
         }
 
         if (pattern.Origin is { } p && actual.Origin is { } a)
         {
-            this.MatchInputOrigin(p, a, binder, origins, inputs, known);
+            one &= this.MatchInputOrigin(p, a, binder, origins, inputs, known);
         }
 
         for (var i = 0; i < Math.Min(pattern.OriginArguments.Count, actual.OriginArguments.Count); i++)
         {
-            this.MatchInputOrigin(pattern.OriginArguments[i], actual.OriginArguments[i], binder, origins, inputs, known);
+            one &= this.MatchInputOrigin(pattern.OriginArguments[i], actual.OriginArguments[i], binder, origins, inputs, known);
         }
 
         var enclosing = this.matchedPairs.Enter(pattern, actual);
         for (var i = 0; i < Math.Min(pattern.Components.Count, actual.Components.Count); i++)
         {
-            this.MatchInputOrigins(pattern.Components[i], actual.Components[i], binder, origins, inputs, known);
+            one &= this.MatchInputOrigins(pattern.Components[i], actual.Components[i], binder, origins, inputs, known);
         }
 
         this.matchedPairs.Leave(enclosing);
+        return one;
     }
 
-    private void MatchInputOrigin(BoundOrigin pattern, BoundOrigin actual, Koto binder, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Koto? known = null)
+    private bool MatchInputOrigin(BoundOrigin pattern, BoundOrigin actual, Koto binder, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Koto? known = null)
     {
+        var one = true;
         if ((known is not null && QuantifiedBy(actual, known)) || this.matchedPairs.Quantifies(actual))
         {
-            return;
+            return one;
         }
 
         if (pattern.Kind == OriginKind.Intersection)
         {
             for (var i = 0; i < pattern.Operands.Count; i++)
             {
-                this.MatchInputOrigin(pattern.Operands[i], actual, binder, origins, inputs, known);
+                one &= this.MatchInputOrigin(pattern.Operands[i], actual, binder, origins, inputs, known);
             }
         }
         else if (IsOwnVariable(pattern, binder))
@@ -1170,7 +1174,8 @@ public sealed partial class Binding
             var target = pattern.Kind == OriginKind.Parameter ? origins : inputs;
             if ((uint)pattern.Slot < (uint)target.Length)
             {
-                target[pattern.Slot] = target[pattern.Slot] is { } previous ? this.Meet(previous, actual) : actual;
+                one = target[pattern.Slot] is not { } previous || ReferenceEquals(previous, actual);
+                target[pattern.Slot] = one ? actual : this.Meet(target[pattern.Slot], actual);
             }
         }
         else if (pattern.Kind == OriginKind.Parameter && binder is DeclarationContainerKoto && HirTables.Symbol(binder)?.Schema is { } schema)
@@ -1184,6 +1189,8 @@ public sealed partial class Binding
                 }
             }
         }
+
+        return one;
     }
 
     private bool ConformanceAccessible(BoundConformancePath conformance, FunctionKoto implementation)

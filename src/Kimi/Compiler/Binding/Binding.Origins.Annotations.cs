@@ -76,10 +76,33 @@ public sealed partial class Binding
 
     private static Koto? InputType(Koto owner, int index) => owner is FunctionKoto f ? f.Parameters[index].Type : owner is PropertyAccessorKoto a ? index == 0 ? a.ReceiverType : a.ValueType : owner is FunctionTypeKoto t ? t.Parameters is TupleTypeKoto tuple ? tuple.ElementNodes[index] : t.Parameters : null;
 
-    // SPEC 15.3.4: the Origin header that the signature of a named callable writes, or null: the one reader of where a signature writes one.
-    private static OriginEntries? HeaderOf(Koto owner) => owner switch { FunctionKoto f => f.OriginHeader, PropertyAccessorKoto a => a.OriginHeader, _ => null };
+    private static Koto? ResultType(Koto owner) => owner is FunctionKoto f ? f.ReturnType : (owner as FunctionTypeKoto)?.ReturnType;
 
-    private static string InputName(Koto owner, int index) => owner is FunctionKoto f ? f.Parameters[index].InternalName : index == 0 ? "self" : "value";
+    // SPEC 15.3.4: the Origin header that a callable signature writes, or null: the one reader of where a signature writes one.
+    private static OriginEntries? HeaderOf(Koto owner) => owner switch { FunctionKoto f => f.OriginHeader, FunctionTypeKoto t => t.OriginHeader, PropertyAccessorKoto a => a.OriginHeader, _ => null };
+
+    // The Name of a signature's input; empty for one of a Function Type without a Name.
+    private static string InputName(Koto owner, int index) => owner switch
+    {
+        FunctionKoto f => f.Parameters[index].InternalName,
+        FunctionTypeKoto t => t.InputNames?[index].Name ?? string.Empty,
+        _ => index == 0 ? "self" : "value",
+    };
+
+    // The input of a signature that has the Name `name`, the first of two; -1 where none has it.
+    private static int InputNamed(Koto owner, string name)
+    {
+        var count = owner is FunctionTypeKoto { InputNames: null } ? 0 : InputCount(owner);
+        for (var i = 0; i < count; i++)
+        {
+            if (InputName(owner, i) == name)
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
 
     // SPEC 15.3.4: the slot a projection's name selects in the Type of its value past that Type's borrow layers (`type` becomes that
     // Type); -1 when the Type declares none.
@@ -223,6 +246,9 @@ public sealed partial class Binding
 
         return this.OriginAtom(owner, OriginKind.Input, InputOriginCount(owner), at: (input, use, slot));
     }
+
+    // SPEC 15.3.4: the per-call Origin that the header of a nested signature declares as `name`: as an inner input's, but at no input, and its place is the Name.
+    private BoundOrigin HeaderOrigin(Koto signature, IdentifierNameKoto name) => this.InnerInput(signature, -1, name, 0);
 
     private BoundType? BoundInputType(Koto owner, int index)
         => ReferenceEquals(owner, this.closureHeader) && InputType(owner, index) is SyntaxFormKoto { Akind: KotoKind.InferredType }
@@ -634,8 +660,9 @@ public sealed partial class Binding
                 HirTables.WriteSymbol(nameNode, parameter);
             }
 
-            var (syntax, waiting) = (InputType(current.Owner, target.Input), this.withheldTypes);
-            carrier = this.BoundInputType(current.Owner, target.Input);
+            var signature = target.Signature ?? current.Owner;
+            var (syntax, waiting) = (InputType(signature, target.Input), this.withheldTypes);
+            carrier = this.BoundInputType(signature, target.Input);
             if (carrier is null && syntax is not null)
             {
                 carrier = this.BindType(syntax, current);
@@ -650,6 +677,7 @@ public sealed partial class Binding
                 this.withheldTypes = waiting; // The input's value has failed, so the node that names it does not wait (BindType).
             }
 
+            refused = carrier is null && target.Signature is not null ? syntax : null; // An input of a Function Type has no symbol to rest on (FailedTypeSource).
             return true;
         }
 
@@ -700,7 +728,7 @@ public sealed partial class Binding
     }
 
     // FindOriginCandidate's lookup, which demands and writes nothing: the candidate a name finds and the scope it finds it in, by OriginCandidate's
-    // rule. A name that the use's own Origin owner declares; else, from the innermost scope out: a candidate that a named function between it and
+    // rule. A Name of a Function Type around the use (Signature); else a name that the use's own Origin owner declares; else, from the innermost scope out: a candidate that a named function between it and
     // the use may not name (Barred), a same-scope conflict (Duplicate), a scalar Origin, a declared name (Symbol: the local that a local's one
     // demands), an input of the scope's owner (Symbol: the scope's binding of the name), or a visible local, parameter or capture; else none. While a root
     // specialization awaits its inherited names, the lookup ends at its scope: they are nearer than a local around it (SPEC 8.13.2). Around a member's
@@ -708,6 +736,27 @@ public sealed partial class Binding
     private OriginTarget OriginTargetOf(string name, Koto use, BindingScope scope)
     {
         var owner = OriginOwner(use);
+        for (var node = use.Parent; node is not null && !ReferenceEquals(node, owner); node = node.Parent)
+        {
+            // SPEC 15.3.4: the Function Types around the use, from the inside; each is searched as a scope is, its header before its inputs' Names.
+            if (node is not FunctionTypeKoto signature)
+            {
+                continue;
+            }
+
+            if (HeaderOf(signature) is { } header && HeaderName(header, name) is { } declared)
+            {
+                // One that repeats or hides another declares nothing; one that the signature does not need is an Error that still declares.
+                return this.RecordedFailure(declared) != BindingRequirement.Duplicate ? new(OriginTargetKind.Scalar, scope, Scalar: this.HeaderOrigin(signature, declared), Signature: signature)
+                    : new(OriginTargetKind.Declared, scope, declared);
+            }
+
+            if (InputNamed(signature, name) is >= 0 and var input)
+            {
+                return new(OriginTargetKind.Input, scope, Input: input, Signature: signature);
+            }
+        }
+
         if (owner is not null && !ReferenceEquals(owner, scope.Owner) &&
             this.originDeclarations.GetValueOrDefault(owner)?.DeclaredAt(name) is { } own && Sees(owner))
         {
@@ -750,6 +799,7 @@ public sealed partial class Binding
                     : visibleValue && competing!.Kind == BindingSymbolKind.Local ? (competing.Declaration, null, 2)
                     : literal is null ? null
                     : declared is not null ? (declared, null, 3)
+                    : origin is not null ? (HeaderName(HeaderOf(literal)!, name)!, null, 3)
                     : visibleValue ? (literal, literal.Parameters[competing!.Slot].InternalNameSpan, 3) : null;
                 if (barred is not null)
                 {
@@ -781,13 +831,9 @@ public sealed partial class Binding
                 continue;
             }
 
-            var count = InputCount(current.Owner);
-            for (var i = 0; i < count; i++)
+            if (InputNamed(current.Owner, name) is >= 0 and var at)
             {
-                if (InputName(current.Owner, i) == name)
-                {
-                    return new(OriginTargetKind.Input, current, Symbol: current.Values.GetValueOrDefault(name), Input: i);
-                }
+                return new(OriginTargetKind.Input, current, Symbol: current.Values.GetValueOrDefault(name), Input: at);
             }
 
             if (visibleValue)
@@ -1157,9 +1203,9 @@ public sealed partial class Binding
         return null;
     }
 
-    // A lookup's answer (OriginTargetOf): its kind, the scope it ends in and what it names there. A barred candidate has the declaration its
+    // A lookup's answer (OriginTargetOf): its kind, the scope it ends in and what it names there, or in the Function Type `Signature`. A barred candidate has the declaration its
     // record relates (HiddenBy's form, with the role that ReportBarredOrigin reads).
-    private readonly record struct OriginTarget(OriginTargetKind Kind, BindingScope? Scope = null, IdentifierNameKoto? Declared = null, BindingSymbol? Symbol = null, BoundOrigin? Scalar = null, int Input = 0, (Koto At, SourceSpan? Part, int Role)? Barred = null);
+    private readonly record struct OriginTarget(OriginTargetKind Kind, BindingScope? Scope = null, IdentifierNameKoto? Declared = null, BindingSymbol? Symbol = null, BoundOrigin? Scalar = null, int Input = 0, Koto? Signature = null, (Koto At, SourceSpan? Part, int Role)? Barred = null);
 
     /// <summary>The `deferredDefaults` family's one accessor (DECISIONS BU-220): a pass family, a result slot's deferred default
     /// (ProveDefaultOwned), kept in its node's module's NodeColumns at its SyntaxId; absent after a pass until the column's first write.</summary>
