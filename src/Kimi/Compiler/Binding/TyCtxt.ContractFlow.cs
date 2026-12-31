@@ -331,22 +331,23 @@ internal sealed partial class TyCtxt
 
         this.Meet(callable.Signature.Components[1], own.Type(ContractFlow.Result), OriginVariance.Contravariant, own, Stated, places);
         places = places.ConvertAll(x => x with { Taken = x.Taken && Takes(x.Node) });
-        var behind = callable.Names is { Length: > 0 } ? this.BehindContract(null, null, callable.Instance, view.Cases) : default;
         foreach (var (name, node) in callable.Names ?? [])
         {
-            var met = places.Count;
-            for (var i = 0; i < own.Origins.Length; i++)
-            {
-                var origin = own.Origins[i];
-                if (own.Node(origin) == i && ReferenceEquals(name, behind.Subst is null || origin.Operands.Count > 0 ? origin : this.OriginBehind(origin, behind)))
-                {
-                    places.Add(new(node, (short)i, Given: true, Taken: true));
-                }
-            }
+            var at = own.Node(name) is >= 0 and var there ? there : throw new InvalidOperationException($"`{name.Name}` of a handed callable has no node in its own contract (InternalInvariant).");
+            places.Add(new(node, (short)at, Given: true, Taken: true));
+        }
 
-            if (places.Count == met && behind.Subst is null)
+        // The body decides by these what a callable does that this one's own contract hands it; without such a one the places above say all that it relates.
+        var given = own is { StatedUnseen.IsEmpty: true, Unread: null, Handed.Length: 0, Itself: null } ? [] : new List<(BoundOrigin Name, short Node)>(callable.Given ?? []);
+        var behind = given.Count > 0 ? this.BehindContract(null, null, callable.Instance, view.Cases) : default;
+        for (var i = 0; i < own.Origins.Length && given.Count > 0; i++)
+        {
+            var origin = own.Origins[i];
+            var name = own.Node(origin) != i ? null : behind.Subst is null || origin.Operands.Count > 0 ? origin : this.OriginBehind(origin, behind);
+            if (given.FindIndex(x => ReferenceEquals(x.Name, name)) is >= 0 and var met)
             {
-                throw new InvalidOperationException($"`{name.Name}` of a handed callable has no node in its own contract (InternalInvariant).");
+                places.Add(new(given[met].Node, (short)i, Given: true, Taken: true));
+                given.RemoveAt(met);
             }
         }
 

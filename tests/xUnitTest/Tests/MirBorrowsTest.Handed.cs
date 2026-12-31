@@ -2688,6 +2688,27 @@ public sealed partial class MirBorrowsTest
         Assert.Equal(keeps ? "ComparisonLoanConflict_Kd y@follow = [4]" : string.Empty, Records(source).Split("; ")[0]);
     }
 
+    // SPEC 15.6.4, 15.6.5 (PLAN G4228, harm): a Closure gives its title, whose region the body around it chose, where the Type of the callable that it hands on says `ref{a}`: by that name the
+    // callable may bring it to the slot, whose Type the caller chose at `a`. So the names change while the slot has one. Fail-before on ff3e35e85: each row but the last; the Closure pins.
+    [Theory]
+    [InlineData("let g: (uniq/X, ref{a}/i32) -> () = func [] (s: uniq/X, t: ref{a}/i32) => s.put(t)\n        apply(slot, title, g@move)")]
+    [InlineData("let g: (uniq/X, ref{a}/i32) -> () = func [] (s: uniq/X, t: ref{a}/i32) => s.put(t)\n        ask(slot, title, g@move)")]
+    [InlineData("let g: (uniq/X, ref{a}/i32) -> () = func [] (s: uniq/X, t: ref{a}/i32) => s.put(t)\n        bring(slot, title, g@move)")]
+    [InlineData("apply(slot, title, into<X, ref{a}/i32>)")]
+    [InlineData("apply(slot, title, X.put)")]
+    [InlineData("apply(slot, title, func [] (s: uniq/X, t: ref{a}/i32) => s.put(t))")]
+    public void AGivenCallableBringsATitleByTheNameThatItsTypeHas(string fill)
+    {
+        foreach (var write in new[] { string.Empty, "\n    names@follow = [4]" })
+        {
+            Assert.Equal(write.Length > 0 ? "ComparisonLoanConflict_Kd names@follow = [4]" : string.Empty, Records(
+                "contract Slot<V>\n    func put(self: uniq/Self, value: V)\nfunc apply<S, T, G>(s: S, t: T, g: G)\n    G is Callable<(S, T) -> ()>\n    g(s@move, t@move)\n" +
+                "func ask<S, T>(s: S, t: T, g: (S, T) -> ()) => g(s@move, t@move)\nfunc bring<S, T, G>(s: S, t: T, g: G)\n    G is Callable<(S, T) -> ()>\n    apply(s@move, t@move, g@move)\n" +
+                "func into<Y, V>(s: uniq/Y, v: V)\n    Y is Slot<V>\n    s.put(v@move)\nfunc relabel<X>(slots: uniq/Array<X>, names: uniq{origin a}/Array<i32>)\n    X is Slot<ref{a}/i32>\n" +
+                $"    var title = names@follow[0]@ref\n    var fill = func [title] (slot: uniq/X)\n        {fill}\n    fill(slots@follow[0]@uniq){write}\npublic func main() => ()\n"));
+        }
+    }
+
     // SPEC 15.6.4 ("These rules compose through any number of such calls"; PLAN G2484): what is read through an argument stays where its own
     // value cannot stand: r keeps y's borrow, which g copies from two reads below b beside an i32 (the first), and which rd returns from
     // behind the T that hides it, where set put it (the second). Pins: each row has these records on 209a83e99 too.
