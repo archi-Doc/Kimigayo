@@ -293,7 +293,8 @@ public sealed partial class Binding
                 return false;
             }
 
-            // SPEC 9.2, 9.7: a Contract is meant alone where its role admits no associated Type and where the name has Type arguments.
+            // SPEC 9.2, 9.7: a nested Contract is meant alone in the Contract Reference role, which admits Contracts alone, and where its name has Type arguments, which an
+            // associated Type does not take.
             if (IsCore(qualifier) && symbol.Kind is BindingSymbolKind.Type or BindingSymbolKind.Alias &&
                 !(symbol.IsContract && (UseRow(UseNode(syntax)) == LookupRole.ContractReference || ContractApplication(syntax) is not null)) &&
                 this.AlsoAssociated(environment, TypeSpelling(member.Right)!, member, scope))

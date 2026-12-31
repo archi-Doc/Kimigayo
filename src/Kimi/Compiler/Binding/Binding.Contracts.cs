@@ -815,9 +815,10 @@ public sealed partial class Binding
     // or its mapping, has no binding to speak of (Refuted).
     private void JudgeHeirSpecifications(BoundConformancePath path, BindingMode mode)
     {
-        foreach (var member in ((DeclarationContainerKoto)path.Type.Declaration).Members)
+        var members = ((DeclarationContainerKoto)path.Type.Declaration).Members;
+        for (var i = 0; i < members.Count; i++)
         {
-            if (member is IsKoto clause && HirTables.State(clause) != BindingState.Invalid && this.Specified(path, clause, out _) is { } identity && path.Contract.Contract!.Declares(identity))
+            if (members[i] is IsKoto clause && HirTables.State(clause) != BindingState.Invalid && this.Specified(path, clause, out _) is { } identity && path.Contract.Contract!.Declares(identity))
             {
                 var self = this.ConformanceSelf(path);
                 var frame = this.BeginSite(clause);
