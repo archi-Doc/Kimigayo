@@ -3355,6 +3355,13 @@ public func main()
 - **Cause:** the proof of one conformance asks at most 1,024, itself counted (SPEC 8.3.3, Limits; DECISIONS R7-M857).
 - **Why it is not fixed:** no harm, and unrealistic code (Agent Rule): an attacker wrote it, and nobody can say in one line what it does. Found by Back, 12-31.
 
+## UC246 An heir that names one key by two Origins, asked for its base's associated Type or a Contract over the hidden part
+
+- **Program:** `artifacts/units/q1852/rv-p1/p/{h1-assoc-hid-v,h2-assoc-hid-v,h2-gives-hid-v}`: an heir that names one key by two Origins (`a outlives b`, `b outlives a`).
+- **Right by SPEC:** VALID by their author (the first review of Q-1852 part 1), not blind.
+- **Today:** `NoApplicableOverload_Kd`, dev's own: refused for its base's associated Type or for a Contract over the hidden part. The everyday shape (`v-assoc-hid-v`, `v-gives-hid-v`) is accepted.
+- **Why it is not fixed:** no harm, and unrealistic code (Agent Rule): nobody writes such an heir.
+
 ## UC247 A literal with an element that never returns, beside a callback whose header names an inner Origin
 
 - **Program:** `artifacts/verify/g216a-oracle/progs/{s9_adyn_wev_never,s9_afix_wev_never}`: `run(func [] (p: Array<ref/ref{a}/i32>) -> i32 => 0, [w, stop()])` with `w: ref/ref{b}/i32`, `b outlives a` and `func stop() -> Never`; the same as a Tuple, `(w, stop())` (`artifacts/units/f-repairs/q1472/w763/{n2,m2}`).
