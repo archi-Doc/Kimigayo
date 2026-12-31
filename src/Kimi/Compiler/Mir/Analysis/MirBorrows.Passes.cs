@@ -7,7 +7,7 @@ namespace Kimi.Compiler.Mir;
 // every path to the block's terminator.
 // Input: the view's Loans (MirBorrows.Loans' Issue: a Direct Loan whose Place is a static's, its storage, a part of it or the payload it
 // owns, by block, whose slot A4 numbers, MirEffects.Initialization) and MirDataflow's edges and
-// phases (the selected view's CaseSwitch side, SPEC 14.10.3's P1 and P2).
+// phases (the selected view's CaseSwitch side, SPEC 14.10.3's phases).
 // Output: Passed(block), the slot bits clear on every path, valid for the Run, where the effect rule can run (an effect root or a Drop of
 // a mutable static); over the analyses' byte limit (R4-M15a) one OwnershipStorageLimit_Kd at the body, table Loans (the stratum whose
 // arena it is), and the body is unverified.

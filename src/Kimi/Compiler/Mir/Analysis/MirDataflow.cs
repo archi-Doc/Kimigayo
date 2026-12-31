@@ -6,19 +6,20 @@
 // and ReplayBackward, which give each chain its state once, and the edges the last forward solve carried a state along (Predecessors,
 // Carries).
 // Blocks form chains: a block whose only edge is a runtime edge into a block that has no other predecessor and is not the entry continues
-// into it, so a chain shares one stored state, held only at its head. Begin decides each chain's phase: P1 where the runtime edges from the
-// entry reach it, else P2 (SPEC 14.10.3). One edge rule (Flows) serves both directions and Carries, which A5's Store witness reads: under
-// the selected view a CaseSwitch's edge to the side the view selects only (MirUses.Successor), so the other side's heads stay unreached.
-// Forward: P1 follows runtime edges from the entry; P2 the edges into P2 heads, P1's states frozen. Backward is its transpose: a chain joins the
-// states of the successors its state flows into, from the boundary state (R4-M158). The transfer joins (A1: union). A solve's worklist
+// into it, so a chain shares one stored state, held only at its head. Begin decides each chain's phase, one more than the fewest stops (a
+// Never form, whose block has a CheckTarget) on a way to it: P1 is what the runtime edges from the entry reach (SPEC 14.10.3). One edge rule
+// (Flows) serves both directions and Carries, which A5's Store witness reads: a runtime edge within a phase and a stop's CheckTarget into the
+// next, so what only the checks reach has the paths a run would take from there; under the selected view a CaseSwitch's edge to the side
+// the view selects only (MirUses.Successor), so the other side's heads stay unreached. Forward starts from the entry; Backward is its
+// transpose: a chain joins the states of the successors its state flows into, from the boundary state (R4-M158). The transfer joins
+// (A1: union). A solve's worklist
 // holds every head at first and takes the pending head first in its direction's order, reverse postorder forward and postorder backward, so
 // growth along a loop's back edge settles the loop before the code after it is applied again (R4-M65). States are word-major (the lanes of
 // 64 paths per word group), and only a problem's first words are stored; the scratch holds the rest. One arena stores both problems' words;
 // its byte size is the one Resource limit of the analyses (OwnershipStorageLimit_Kd), which StorageLimit records for every arena with its
 // arguments as facts (G213, DECISIONS R4-M132). Storage is pooled and reset by counts.
-// Invariants: a state flows along any edge into a P2 head and along a P1 chain's runtime edges into a P1 head, never otherwise into a P1
-// head.
-// Must not interpret statements, read syntax or HIR, merge a P2 state into a P1 head, or walk all edges in one pass.
+// Invariants: no state flows into an earlier phase, so P1's states are the run's alone.
+// Must not interpret statements, read syntax or HIR, or decide which form is a stop (the builder's CheckTarget does).
 
 #pragma warning disable SA1402 // The transfer's interface and the arenas of the limit belong to the dataflow.
 
@@ -67,9 +68,10 @@ internal interface IMirFlow
 
 /// <summary>The bit-set dataflow of the MIR analyses (plan 5.6.3, DECISIONS R4-M20): <see cref="Begin"/> orders a body's blocks and decides
 /// their phases once, <see cref="Prepare"/> sizes the states of a backward and a forward problem, <see cref="Forward"/> solves a forward one
-/// in the two phases of SPEC 14.10.3 and <see cref="Backward"/> a backward one, and <see cref="Replay"/> and <see cref="ReplayBackward"/>
+/// along the phases of SPEC 14.10.3 and <see cref="Backward"/> a backward one, and <see cref="Replay"/> and <see cref="ReplayBackward"/>
 /// give each chain its converged state, where the checks run.</summary>
-/// <param name="reach">The one reachability walk, whose post-order over every edge orders the blocks and whose runtime walk decides P1.</param>
+/// <param name="reach">The one reachability walk, whose post-order over every edge orders the blocks and whose runtime walks decide the
+/// phases.</param>
 /// <param name="cases">The analyses' case views, a view of the body selected for each solve: a CaseSwitch flows into the side the view
 /// selects only, so the other side's heads are not reached; null only for bodies without a case branch.</param>
 internal sealed class MirDataflow(MirReach reach, MirCases? cases)
@@ -86,8 +88,8 @@ internal sealed class MirDataflow(MirReach reach, MirCases? cases)
     private int[] tails = []; // Each head's chain's last block.
     private int[] starts = []; // Each block's first predecessor edge in predecessors, and the end after the last block's.
     private int[] predecessors = []; // The source block of each edge, grouped by its target block.
-    private byte[] phases = []; // Each head's phase: 1 where the runtime edges from the entry reach it, else 2.
-    private bool[] reached = []; // Whether the forward solve reached each head in its phase.
+    private int[] phases = []; // Each head's phase: 1 where the runtime edges from the entry reach it, else one more than the nearest stop's.
+    private bool[] reached = []; // Whether the forward solve reached each head.
     private ulong[] pending = []; // The worklist: a bit per pending head at its place in the solve's order (Next).
     private ulong[] arena = []; // The stored states of each head: the backward problem's words, then the forward problem's.
     private ulong[] scratch = [];
@@ -205,7 +207,7 @@ internal sealed class MirDataflow(MirReach reach, MirCases? cases)
         return report.Add(new(DiagnosticCode.OwnershipStorageLimit_Kd, requirement, body.Source, body.Ordinal, views), facts);
     }
 
-    /// <summary>Gets whether the runtime edges from the entry reach a block (P1); every other block only the checks reach (P2).</summary>
+    /// <summary>Gets whether the runtime edges from the entry reach a block (P1); every other block only the checks reach.</summary>
     /// <param name="block">A block of the body.</param>
     /// <returns>Whether it is in P1.</returns>
     internal bool Runtime(int block) => this.phases[this.head[block]] == 1;
@@ -273,9 +275,11 @@ internal sealed class MirDataflow(MirReach reach, MirCases? cases)
 
         this.Predecessors();
         Array.Fill(this.previous, -1, 0, blocks.Length);
+        var stops = false;
         for (var b = 0; b < blocks.Length; b++)
         {
             var terminator = blocks[b].Terminator;
+            stops |= terminator.CheckTarget >= 0;
             var successor = MirUses.Successors(terminator) == 1 && terminator.CheckTarget < 0 ? MirUses.Successor(body, terminator, 0) : 0;
             this.next[b] = successor > 0 && this.starts[successor + 1] - this.starts[successor] == 1 ? successor : -1;
             if (this.next[b] >= 0)
@@ -284,8 +288,6 @@ internal sealed class MirDataflow(MirReach reach, MirCases? cases)
             }
         }
 
-        reach.Clear(blocks.Length);
-        reach.Walk(body, 0, checks: false); // P1: the runtime edges from the entry.
         this.headCount = 0;
         Array.Fill(this.head, -1, 0, blocks.Length);
         foreach (var block in this.Order)
@@ -293,7 +295,6 @@ internal sealed class MirDataflow(MirReach reach, MirCases? cases)
             if (this.head[block] < 0)
             {
                 this.heads[this.headCount] = block;
-                this.phases[this.headCount] = reach[block] ? (byte)1 : (byte)2;
                 this.head[block] = this.headCount++;
             }
 
@@ -301,6 +302,30 @@ internal sealed class MirDataflow(MirReach reach, MirCases? cases)
             if (this.next[block] >= 0)
             {
                 this.head[this.next[block]] = this.head[block];
+            }
+        }
+
+        Array.Fill(this.phases, 1, 0, this.headCount); // A body without a stop is P1 whole.
+        if (!stops)
+        {
+            return;
+        }
+
+        // The runtime walk from the entry, then one from each stop's CheckTarget, a phase's stops after all its blocks: each block once.
+        reach.Clear(blocks.Length);
+        reach.Walk(body, 0, checks: false);
+        for (int i = 0, phase = 1, end = reach.Postorder.Length; i < reach.Postorder.Length; i++)
+        {
+            if (i == end)
+            {
+                (phase, end) = (phase + 1, reach.Postorder.Length);
+            }
+
+            var block = reach.Postorder[i];
+            this.phases[this.head[block]] = phase;
+            if (blocks[block].Terminator.CheckTarget is >= 0 and var next)
+            {
+                reach.Walk(body, next, checks: false);
             }
         }
     }
@@ -328,8 +353,9 @@ internal sealed class MirDataflow(MirReach reach, MirCases? cases)
         return this.scratch;
     }
 
-    /// <summary>Solves a forward problem from the body's entry: P1 over runtime edges, then P2 over runtime and CheckTarget edges into the
-    /// heads P1 did not reach (SPEC 14.10.3).</summary>
+    /// <summary>Solves a forward problem from the body's entry to its least fixed point along the edges Flows admits (SPEC 14.10.3): each edge
+    /// carries the scratch, or the state the transfer narrowed for it (<see cref="IMirFlow.Edge"/>). The worklist takes heads in reverse
+    /// postorder, so acyclic code converges in one sweep, and a head whose state grows is pending again (R4-M65).</summary>
     /// <typeparam name="TFlow">The transfer's struct type.</typeparam>
     /// <param name="flow">The transfer.</param>
     internal void Forward<TFlow>(ref TFlow flow)
@@ -339,8 +365,26 @@ internal sealed class MirDataflow(MirReach reach, MirCases? cases)
         flow.Entry();
         this.scratch.AsSpan(0, this.forward).CopyTo(this.arena.AsSpan(this.backward));
         this.reached[0] = true;
-        this.Solve(ref flow, phase: 1);
-        this.Solve(ref flow, phase: 2);
+        this.Seed();
+        var edge = this.edge.AsSpan(0, this.forward);
+        for (var h = this.Next(); h >= 0; h = this.Next())
+        {
+            if (!this.reached[h])
+            {
+                continue;
+            }
+
+            this.Chain(ref flow, h);
+            var terminator = this.body.Blocks[this.tails[h]].Terminator;
+            for (var i = -1; i < MirUses.Successors(terminator); i++)
+            {
+                if (this.Flows(h, terminator, i) is >= 0 and var target &&
+                    this.Join(ref flow, target, flow.Edge(this.tails[h], i, edge) ? edge : this.scratch.AsSpan(0, this.forward)))
+                {
+                    this.Queue(target);
+                }
+            }
+        }
     }
 
     /// <summary>Applies each reached chain once, in reverse postorder, from its head's converged forward state.</summary>
@@ -445,43 +489,14 @@ internal sealed class MirDataflow(MirReach reach, MirCases? cases)
     }
 
     // The head a state flows into from head h along its chain's edge i (-1 the CheckTarget), or -1 where none does, the one edge rule of
-    // both directions (R4-M158): the edge's successor's head, a P2 head along any edge, a P1 head only along a P1 chain's runtime edge
-    // (SPEC 14.10.3: an assumed continuation continues from its Never form's state; an item with a real incoming path uses only real paths).
+    // both directions (R4-M158): the edge's successor's head, along a runtime edge within a phase and along a CheckTarget into the next
+    // (SPEC 14.10.3: a stop is assumed to complete, and from there an item has the paths of reached code; an item with a path of an earlier
+    // phase, a real one first, uses only those).
     private int Flows(int h, in MirTerminator terminator, int i)
     {
         var s = MirUses.Successor(this.body, terminator, i, cases) is >= 0 and var successor ? this.head[successor] : -1;
-        return s >= 0 && (this.phases[s] == 2 || (this.phases[h] == 1 && i >= 0)) ? s : -1;
-    }
-
-    // The heads reached in a phase until their states stop growing, along the edges Flows admits into the phase's heads: P1 from the entry
-    // over runtime edges; P2 into P2 heads, a P1 head passing its frozen state once along its CheckTarget. Each edge carries the scratch, or
-    // the state the transfer narrowed for it (IMirFlow.Edge). The worklist takes heads in reverse postorder, so acyclic code converges in
-    // one sweep, and a head whose state grows is pending again (R4-M65).
-    private void Solve<TFlow>(ref TFlow flow, byte phase)
-        where TFlow : struct, IMirFlow
-    {
-        this.Seed();
-        var edge = this.edge.AsSpan(0, this.forward);
-        for (var h = this.Next(); h >= 0; h = this.Next())
-        {
-            var frozen = this.phases[h] == 1 && phase == 2;
-            var terminator = this.body.Blocks[this.tails[h]].Terminator;
-            if (!this.reached[h] || (frozen ? terminator.CheckTarget < 0 || this.phases[this.head[terminator.CheckTarget]] == 1 : this.phases[h] != phase))
-            {
-                continue;
-            }
-
-            this.Chain(ref flow, h);
-            for (var i = -1; i < (frozen ? 0 : MirUses.Successors(terminator)); i++)
-            {
-                var target = this.Flows(h, terminator, i);
-                if (target >= 0 && this.phases[target] == phase &&
-                    this.Join(ref flow, target, flow.Edge(this.tails[h], i, edge) ? edge : this.scratch.AsSpan(0, this.forward)))
-                {
-                    this.Queue(target);
-                }
-            }
-        }
+        var phase = i < 0 ? this.phases[h] + 1 : this.phases[h];
+        return s >= 0 && this.phases[s] == phase ? s : -1;
     }
 
     // Makes every head pending.

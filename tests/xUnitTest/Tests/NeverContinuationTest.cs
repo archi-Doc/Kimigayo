@@ -17,6 +17,8 @@ public class NeverContinuationTest
     private const string Joins = "struct P\n    public var x: i64 = 5\nfunc g(t: (i64, i64)) => ()\nfunc id<T>(value: T) -> T => value@move\n" +
         "func f(c: bool, d: bool, a: i64, p: P) -> i64\n    ";
 
+    private const string Animals = "open struct Animal\n    public init() => ()\nstruct Dog : Animal\n    public init() : base() => ()\n    public func score(self: ref/Self) -> i32 => 1\n";
+
     // Owned fixed arrays whose element a diverging key selects, and the start of their function f.
     private const string Elements = "struct S\n    public var n: i32 = 0\n    public init() => ()\n    public func inc(self: uniq/Self) => self.n += 1\n" +
         "struct Counter\n    Self is Addable<Counter>\n    associate Output is Counter\n    public let value: i32\n    public init(value: i32) => self.value = value\n" +
@@ -539,13 +541,152 @@ public class NeverContinuationTest
         Assert.Equal([(DiagnosticCode.TransferRequired_Kd, "a"), (DiagnosticCode.TransferRequired_Kd, "a")], c.Binding.Issues.Select(static x => (x.Code, x.Node.ToString())));
     }
 
+    // SPEC 14.10.3 (DECISIONS Q123): the item after a stop is checked as if it were reached, and from there the code has the paths of
+    // reached code, so each body has behind an `$abort` the records that it has without it. An arm of an if or a match, a try's failure
+    // path, a require's failure body, a yield or an exit of a value that never completes, a right operand of `and` or `or` and a loop's
+    // body that leaves end there, in either spelling: a value placed, a local assigned, a value Moved in the arm (fail-before: a record at
+    // each of them behind the `$abort` alone). Where every path is behind a stop of its own, all of them join, however deep each one
+    // lies in its construct, and so do both sides of a condition that never completes. What is wrong in reached code stays wrong: a second
+    // Move, a value read where a path gives none, a Loan conflict.
+    [Theory]
+    [InlineData("    let v = if c => 80 else => return 100\n    return v\n", "")]
+    [InlineData("    let v = if c\n        yield 80\n    else\n        return 100\n    return v\n", "")]
+    [InlineData("    let v = if c => 80 else => fail()\n    return v\n", "")]
+    [InlineData("    let v = match o\n        .Some(let n) => n\n        .None => return 100\n    return v\n", "")]
+    [InlineData("    let v = try h(c)\n    return .Ok(v)\n", "")]
+    [InlineData("    var v: i32\n    v = try h(c)\n    return .Ok(v)\n", "")]
+    [InlineData("    var v: i32\n    require c else => return 0\n    v = 1\n    return v\n", "")]
+    [InlineData("    var v: i32\n    if c => v = 1 else => return 0\n    return v\n", "")]
+    [InlineData("    let v = if c => 1 else => give(s@move)\n    eat(s@move)\n    return v\n", "")]
+    [InlineData("    let v = if c => len(s@move) else => return 0\n    eat(s@move)\n    return v\n", "MovedPlace_Kd s")]
+    [InlineData("    let v = if c\n        eat(s@move)\n        yield fail()\n    else => 100\n    return v\n", "")]
+    [InlineData("    let v = loop\n        if c => exit 1\n        exit fail()\n    return v\n", "")]
+    [InlineData("    let v = c or return 0\n    return if v => 1 else => 2\n", "")]
+    [InlineData("    let v = c and fail()\n    return if v => 1 else => 2\n", "")]
+    [InlineData("    var v: bool\n    v = c or return 0\n    return if v => 1 else => 2\n", "")]
+    [InlineData("    let v = fail() or c\n    return if v => 1 else => 2\n", "UninitializedPlace_Kd v")]
+    [InlineData("    for n in [1, 2]\n        return len(s@move) + n\n    return len(s@move)\n", "")]
+    [InlineData("    while c\n        return len(s@move)\n    return len(s@move)\n", "")]
+    [InlineData("    let v = loop\n        if c => return 0\n        exit len(s@move)\n    return v\n", "")]
+    [InlineData("    var v: i32\n    loop\n        v = 1\n        exit\n    return v\n", "")]
+    [InlineData("    for n in [1, 2]\n        eat(s@move)\n    return 0\n", "MovedPlace_Kd s")]
+    [InlineData("    if c => return 0\n    else\n        eat(s@move)\n        return 1\n    eat(s@move)\n    return 2\n", "MovedPlace_Kd s")]
+    [InlineData("    if c => return 0\n    else\n        do\n            eat(s@move)\n            return 1\n    eat(s@move)\n    return 2\n", "MovedPlace_Kd s")]
+    [InlineData("    match o\n        .Some(let n)\n            if n > 3\n                eat(s@move)\n                return 0\n            else => fail()\n        .None => return 1\n    eat(s@move)\n    return 2\n", "MovedPlace_Kd s")]
+    [InlineData("    var v: i32\n    if c\n        v = 1\n        return 0\n    else\n        do => return 1\n    return v\n", "UninitializedPlace_Kd v")]
+    [InlineData("    let v: (i32, i32) = if c => (1, (return 1)) else => (do => (do => ((return 2), 1)))\n    return v.0\n", "UninitializedPlace_Kd v.0")]
+    [InlineData("    var v: i32\n    if (return 1) => v = 1 else => ()\n    return v\n", "UninitializedPlace_Kd v")]
+    [InlineData("    let v = if (return 1) => fail() else => 2\n    return v\n", "")]
+    [InlineData("    eat(s@move)\n    eat(s@move)\n    return 0\n", "MovedPlace_Kd s")]
+    [InlineData("    var v: i32\n    if c => v = 1\n    return v\n", "UninitializedPlace_Kd v")]
+    [InlineData("    var v = 1\n    let r = v@ref\n    v = 2\n    return r@follow\n", "ComparisonLoanConflict_Kd v = 2")]
+    public void CodeBehindAStopHasThePathsOfReachedCode(string body, string records)
+    {
+        var result = body.Contains(".Ok(", StringComparison.Ordinal) ? "Result<i32, string>" : "i32";
+        foreach (var stop in new[] { string.Empty, "    $abort(\"not written yet\")\n" })
+        {
+            var c = MinimalEmissionTest.Analyze(
+                "func fail() -> Never => fail()\nfunc give(s: string) -> Never => fail()\nfunc eat(s: string) => ()\nfunc len(s: string) -> i32 => 1\n" +
+                "func h(c: bool) -> Result<i32, string> => if c => .Ok(1) else => .Err(\"e\")\n" +
+                $"func f(c: bool, s: string, o: Option<i32>) -> {result}\n{stop}{body}",
+                output: OutputKind.Library);
+            Assert.Empty(c.Binding.Issues);
+            Assert.Equal(records, MinimalEmissionTest.Problems(c));
+        }
+    }
+
+    // SPEC 14.10.3 (DECISIONS Q123): a source of Type Never completes no construct of another Type, whether a body is written `=> return x`,
+    // ends behind a `return x` on a line of its own or yields a value that never comes, a `yield fail()` or a loop's `exit fail()`
+    // (Target.Delivery), so beside an arm that gives its value behind a stop it does not reach the construct's end:
+    // an overwrite whose value Moves the target, a let, a match arm, a reference pointed elsewhere (fail-before: a record in the first
+    // spelling alone). Where no arm completes, the construct is of Type Never itself and each arm is a way on, so what one of them lacks or
+    // Moved counts, in both spellings; and so does a Never part of a Tuple, which is not of Type Never. Each body has no record without its
+    // `$abort`.
+    [Theory]
+    [InlineData("    var t = \"t\"\n    t = if c\n        $abort(\"x\")\n        yield same(t@move)\n    else => return 0\n    return len(t@move)\n", "")]
+    [InlineData("    var t = \"t\"\n    t = if c\n        $abort(\"x\")\n        yield same(t@move)\n    else\n        return 0\n    return len(t@move)\n", "")]
+    [InlineData("    var t = \"t\"\n    t = if c => fail() else\n        $abort(\"x\")\n        yield same(t@move)\n    return len(t@move)\n", "")]
+    [InlineData("    var t = \"t\"\n    t = if c\n        $abort(\"x\")\n        yield same(t@move)\n    else\n        yield fail()\n    return len(t@move)\n", "")]
+    [InlineData("    var t = \"t\"\n    t = loop\n        if c\n            $abort(\"x\")\n            exit same(t@move)\n        exit fail()\n    return len(t@move)\n", "")]
+    [InlineData("    let v = if c\n        $abort(\"x\")\n        yield 80\n    else\n        yield (return 100)\n    return v\n", "")]
+    [InlineData("    let v = if c\n        $abort(\"x\")\n        yield 80\n    else => return 100\n    return v\n", "")]
+    [InlineData("    let v = if c\n        $abort(\"x\")\n        yield 80\n    else\n        return 100\n    return v\n", "")]
+    [InlineData("    let v = match o\n        .Some(let n)\n            $abort(\"x\")\n            yield n\n        .None => return 0\n    return v\n", "")]
+    [InlineData("    var a = 1\n    var b = 2\n    var r = a@ref\n    r = if c\n        $abort(\"x\")\n        yield b@ref\n    else => return 0\n    a = 3\n    return r@follow\n", "")]
+    [InlineData("    var v: i32\n    if c\n        $abort(\"x\")\n        v = 80\n    else => return 100\n    return v\n", "UninitializedPlace_Kd v")]
+    [InlineData("    var v: i32\n    if c\n        $abort(\"x\")\n        v = 80\n    else\n        return 100\n    return v\n", "UninitializedPlace_Kd v")]
+    [InlineData("    if c\n        eat(s@move)\n        return 0\n    else\n        $abort(\"x\")\n        ()\n    eat(s@move)\n    return 1\n", "MovedPlace_Kd s")]
+    [InlineData("    let v = if c\n        $abort(\"x\")\n        yield (1, 2)\n    else => (1, (return 2))\n    return v.1\n", "UninitializedPlace_Kd v.1")]
+    public void ASourceOfTypeNeverCompletesNoOtherConstruct(string body, string records)
+    {
+        var reached = string.Join('\n', body.Split('\n').Where(static x => !x.Contains("$abort", StringComparison.Ordinal)));
+        foreach (var (source, expected) in new[] { (reached, string.Empty), (body, records) })
+        {
+            var c = MinimalEmissionTest.Analyze(
+                "func fail() -> Never => fail()\nfunc eat(s: string) => ()\nfunc same(s: string) -> string => s@move\nfunc len(s: string) -> i32 => 1\n" +
+                $"func f(c: bool, s: string, o: Option<i32>) -> i32\n{source}",
+                output: OutputKind.Library);
+            Assert.Empty(c.Binding.Issues);
+            Assert.Equal(expected, MinimalEmissionTest.Problems(c));
+        }
+    }
+
+    // SPEC 14.10.3, 16.1.2 (DECISIONS Q123): a transfer whose value is of Type Never delivers nothing, so it leaves no scope and ends where it
+    // stands: the cleanup that a real path runs has that path's state alone, as where the value stands on a line of its own ({0} empty). A
+    // transfer that comes there has its own (fail-before: the record of each defer).
+    [Theory]
+    [InlineData("    label work: do\n        defer => show(s)\n        if c => {0}lose(s@move)\n        use(1)\n", "exit to work ", "")]
+    [InlineData("    var total: i32\n    label work: do\n        defer => use(total)\n        if c => {0}fail()\n        total = 3\n", "exit to work ", "")]
+    [InlineData("    label work: if c\n        defer => show(s)\n        if d => {0}lose(s@move)\n        use(1)\n    else => ()\n", "yield to work ", "")]
+    [InlineData("    label work: do\n        defer => show(s)\n        if c => {0}lose(s@move)\n        use(1)\n", "return ", "")]
+    [InlineData("    $abort(\"x\")\n    label work: do\n        defer => show(s)\n        if c => {0}lose(s@move)\n        use(1)\n", "exit to work ", "")]
+    [InlineData("    var total: i32\n    label work: do\n        defer => use(total)\n        if find(1) as n => {0}fail()\n        total = 3\n", "exit to work ", "")]
+    [InlineData("    defer => show(s)\n    require find(1) as n else => {0}lose(s@move)\n    use(n)\n", "return ", "")]
+    [InlineData("    var total: i32\n    label work: do\n        defer => use(total)\n        if c => exit to work\n        if d => {0}fail()\n        total = 3\n", "exit to work ", "UninitializedPlace_Kd use(total)")]
+    public void ATransferOfANeverValueLeavesNoScope(string body, string transfer, string records)
+    {
+        foreach (var head in new[] { string.Empty, transfer })
+        {
+            var c = MinimalEmissionTest.Analyze(
+                "func fail() -> Never => fail()\nfunc lose(s: string) -> Never => fail()\nfunc show(s: ref/string) => ()\nfunc use(n: i32) => ()\n" +
+                "func find(n: i32) -> Option<i32> => .None\nfunc f(c: bool, d: bool, s: string)\n" + body.Replace("{0}", head, StringComparison.Ordinal),
+                output: OutputKind.Library);
+            Assert.Empty(c.Binding.Issues);
+            Assert.Equal(records, MinimalEmissionTest.Problems(c));
+        }
+    }
+
+    // SPEC 14.10.3's examples, and those of 14.9.2 that rest on it, each with its comment's answer.
+    [Theory]
+    [InlineData("func f(label: string, numbers: Array<i32>) -> string\n    $abort(\"not written yet\")\n    for n in numbers => return join(label@move, n)\n    return label@move\n", "")]
+    [InlineData("func f()\n    var p: i32\n    label w: do\n        defer => loop => ()\n        exit to w\n    use(p)\n", "UninitializedPlace_Kd use(p)")]
+    [InlineData("func f(x: string)\n    consume(x@move)\n    fail()\n    consume(x@move)\n", "MovedPlace_Kd x")]
+    [InlineData("func f()\n    let y: i32 = fail()\n    use(y)\n", "UninitializedPlace_Kd use(y)")]
+    [InlineData("func pass(x: Never, y: Never) => ()\nfunc absurd(x: Never)\n    pass(x@move, x)\n", "MovedPlace_Kd x")]
+    [InlineData("func f() -> i32\n    var s = \"s\"\n    _ = s == pick((return 1), poke(s@uniq))\n    return 0\n", "")]
+    [InlineData("func f() -> i32\n    var s = \"s\"\n    _ = s == pick(fail(), poke(s@uniq))\n    return 0\n", "CallActivationConflict_Kd poke(s@uniq)")]
+    [InlineData("func f(ready: bool, large: i64) -> i64\n    let both = if ready => (large, (return 1)) else => ((return 2), large)\n    return both.0\n", "UninitializedPlace_Kd both.0")]
+    [InlineData("func f(ready: bool, large: i64) -> i64\n    let fills = if ready => [2 of (large, (return 1))] else => [2 of ((return 2), large)]\n    return fills[0].0\n", "UninitializedPlace_Kd fills[0].0")]
+    [InlineData(Animals + "func scoreInBranch(animal: objref/Animal) -> i32\n    if animal as dog: objref/Dog\n        return 0\n        return dog.score()\n    return 0\n", "")]
+    [InlineData(Animals + "func scoreAfterReturn(animal: objref/Animal) -> i32\n    return 0\n    require animal as dog: objref/Dog else => return 1\n    return dog.score()\n", "")]
+    [InlineData(Animals + "func f()\n    if fail() as dog: objref/Dog => use(dog.score())\n", "UninitializedPlace_Kd dog")]
+    public void TheExamplesOfUnreachableCodeHold(string source, string records)
+    {
+        var c = MinimalEmissionTest.Analyze(
+            "func fail() -> Never => fail()\nfunc use(n: i32) => ()\nfunc consume(s: string) => ()\nfunc join(label: string, n: i32) -> string => label@move\n" +
+            "func pick(a: string, b: string) -> string => a@move\nfunc poke(s: uniq/string) -> string => \"\"\n" + source,
+            output: OutputKind.Library);
+        Assert.Empty(c.Binding.Issues);
+        Assert.Equal(records, MinimalEmissionTest.Problems(c));
+    }
+
     // SPEC 14.9.1, 14.10.3 (the owner's 「SPEC's letter」; DECISIONS R4-M175): an explicit source in unreachable code counts and is assumed
     // delivered, and a construct that is no Never form gets no completion from its body's end arrival, so a do and a loop whose bodies end
     // after a transfer or a Never call initialize their local through their exits (fail-before: UninitializedPlace_Kd at `r`). An
     // assumed completion initializes nothing: a value end or a delivery of a Never value places nothing, and a Never form (a `loop` or an
     // `if` whose condition diverges) nothing it is placed into, so each read below is UninitializedPlace_Kd; an exit's drop tree runs.
-    // After `return`, a loop whose other exit's operand does not complete initializes its local only on the completing exit's path, as
-    // a labeled do does (fail-before: accepted, the Never exit built no transfer); its reachable twin is accepted.
+    // A source that leaves beside one that completes ends there, after `return` as where it is reached (DECISIONS Q123): an
+    // arm (the `if` after `return 0`), a loop's exit of a Never value, a right operand of `and`.
     [Theory]
     [InlineData("func f() -> i32\n    let r = label w: do\n        return 1\n        exit to w 3\n    return r\n", "")]
     [InlineData("func f() -> i32\n    let r = loop\n        return 1\n        exit 3\n    return r\n", "")]
@@ -554,13 +695,13 @@ public class NeverContinuationTest
     [InlineData("func f() -> i32\n    let r: i32 = label w: do\n        return 1\n    return r\n", "UninitializedPlace_Kd r")]
     [InlineData("func f(c: bool) -> i32\n    let r: i32 = label w: do\n        exit to w fail()\n    return r\n", "UninitializedPlace_Kd r")]
     [InlineData("func g()\n    let r = loop => fail()\n    let s = r\n", "UninitializedPlace_Kd r")]
-    [InlineData("func f(c: bool, a: i64) -> i64\n    return 9\n    let t = loop\n        if c => exit a\n        exit fail()\n    let u = t\n    return u\n", "UninitializedPlace_Kd t")]
+    [InlineData("func f(c: bool, a: i64) -> i64\n    return 9\n    let t = loop\n        if c => exit a\n        exit fail()\n    let u = t\n    return u\n", "")]
     [InlineData("func f(c: bool, a: i64) -> i64\n    let t = loop\n        if c => exit a\n        exit fail()\n    let u = t\n    return u\n", "")]
-    [InlineData("func f() -> i32\n    let r = if (return 1) => fail() else => 2\n    return r\n", "UninitializedPlace_Kd r")]
-    [InlineData("func f() -> i32\n    let r = if fail() => fail() else => 2\n    return r\n", "UninitializedPlace_Kd r")]
-    [InlineData("func f(c: bool) -> i32\n    return 0\n    let r = if c => fail() else => 2\n    return r\n", "UninitializedPlace_Kd r")]
-    [InlineData("func g(c: bool) -> i32\n    let r = match fail()\n        _ if c => fail()\n        _ => 2\n    return r\n", "UninitializedPlace_Kd r")]
-    [InlineData("func f(c: bool) -> bool\n    return true\n    let b = c and fail()\n    return b\n", "UninitializedPlace_Kd b")]
+    [InlineData("func f() -> i32\n    let r = if (return 1) => fail() else => 2\n    return r\n", "")]
+    [InlineData("func f() -> i32\n    let r = if fail() => fail() else => 2\n    return r\n", "")]
+    [InlineData("func f(c: bool) -> i32\n    return 0\n    let r = if c => fail() else => 2\n    return r\n", "")]
+    [InlineData("func g(c: bool) -> i32\n    let r = match fail()\n        _ if c => fail()\n        _ => 2\n    return r\n", "")]
+    [InlineData("func f(c: bool) -> bool\n    return true\n    let b = c and fail()\n    return b\n", "")]
     [InlineData(
         "struct T\n    drop => ()\nfunc take(x: T) => ()\nfunc f(x: T) -> i32\n    label w: do\n        defer => take(x@move)\n        exit to w fail()\n" +
         "    take(x@move)\n    return 1\n",
@@ -581,20 +722,20 @@ public class NeverContinuationTest
     // Array incomplete, so `t[1]`, an element without a Move Path, is UninitializedPlace_Kd (SPEC 15.1.3; PLAN D-661: dev accepted it, the
     // stated limit). A construct nested in an aggregate gives its component what each path placed (the
     // owner's 「修正して進める」): on a real path the read is valid (fail-before at 878717d52: UninitializedPlace_Kd, the parts applied on every
-    // path); after `return` the Never part's read is UninitializedPlace_Kd, also through a part of the construct's value (dev: accepted).
+    // path); after `return` it is valid too beside a source that completes (DECISIONS Q123).
     [Theory]
     [InlineData("return 9\n    let t = loop\n        if c => exit (a, a)\n        exit (a, (return 1))\n    return t.0", "")]
-    [InlineData("return 9\n    let t = loop\n        if c => exit (a, a)\n        exit (a, (return 1))\n    return t.1", "UninitializedPlace_Kd t.1")]
+    [InlineData("return 9\n    let t = loop\n        if c => exit (a, a)\n        exit (a, (return 1))\n    return t.1", "")]
     [InlineData("return 9\n    let t = loop\n        if c => exit (a, a)\n        exit ((return 2), a)\n    return t.1", "")]
     [InlineData("return 9\n    let t = loop\n        if c => exit (a, a)\n        exit (a, fail())\n    return t.0", "")]
     [InlineData("return 9\n    let t = label w: do\n        if c => exit to w (a, a)\n        exit to w (a, (return 1))\n    return t.0", "")]
-    [InlineData("return 9\n    let t = label w: do\n        if c => exit to w (a, a)\n        exit to w (a, (return 1))\n    return t.1", "UninitializedPlace_Kd t.1")]
+    [InlineData("return 9\n    let t = label w: do\n        if c => exit to w (a, a)\n        exit to w (a, (return 1))\n    return t.1", "")]
     [InlineData("return 9\n    let t = label w: do\n        if c => exit to w (a, (return 1))\n        exit to w (a, (return 2))\n    return t.0", "")]
     [InlineData("return 9\n    let t = label w: do\n        if c => exit to w (a, (return 1))\n        exit to w (a, (return 2))\n    return t.1", "UninitializedPlace_Kd t.1")]
     [InlineData("return 9\n    let t = if c => (a, a) else => (a, (return 1))\n    return t.0", "")]
-    [InlineData("return 9\n    let t = if c => (a, a) else => (a, (return 1))\n    return t.1", "UninitializedPlace_Kd t.1")]
+    [InlineData("return 9\n    let t = if c => (a, a) else => (a, (return 1))\n    return t.1", "")]
     [InlineData("return 9\n    let t = match c\n        true => (a, a)\n        false => ((return 2), a)\n    return t.1", "")]
-    [InlineData("return 9\n    let t = match c\n        true => (a, a)\n        false => ((return 2), a)\n    return t.0", "UninitializedPlace_Kd t.0")]
+    [InlineData("return 9\n    let t = match c\n        true => (a, a)\n        false => ((return 2), a)\n    return t.0", "")]
     [InlineData("let t = if c => (a, (return 1)) else => (a, (return 2))\n    return t.0", "")]
     [InlineData("let t = if c => (a, (return 1)) else => (a, (return 2))\n    return t.1", "UninitializedPlace_Kd t.1")]
     [InlineData("return 9\n    let t = ((return 1), a, a)\n    return t.1 + t.2", "")]
@@ -617,14 +758,14 @@ public class NeverContinuationTest
     [InlineData("let t = ((label w: do\n        if c => exit to w (a, (return 1))\n        exit to w (a, a)\n    ), a)\n    return t.0.1", "")]
     [InlineData("let t = (a, (if c => (a, (return 1)) else => (a, a)))\n    return t.1.1", "")]
     [InlineData("return 9\n    let t = ((if c => (a, (return 1)) else => (a, a)), a)\n    return t.0.0", "")]
-    [InlineData("return 9\n    let t = ((if c => (a, (return 1)) else => (a, a)), a)\n    return t.0.1", "UninitializedPlace_Kd t.0.1")]
+    [InlineData("return 9\n    let t = ((if c => (a, (return 1)) else => (a, a)), a)\n    return t.0.1", "")]
     [InlineData("return 9\n    let t = [2 of (if c => (a, (return 1)) else => (a, a))]\n    return t[1].0", "")]
-    [InlineData("return 9\n    let t = [2 of (if c => (a, (return 1)) else => (a, a))]\n    return t[1].1", "UninitializedPlace_Kd t[1].1")]
-    [InlineData("return 9\n    let t = [" + Joined + "]\n    return t[0].0", "UninitializedPlace_Kd t[0]")]
-    [InlineData("return 9\n    let t = [" + Joined + "]\n    return t[0].1", "UninitializedPlace_Kd t[0]")]
-    [InlineData("return 9\n    let t = ((label w: do\n        if c => exit to w (a, (return 1))\n        exit to w (a, a)\n    ), a)\n    return t.0.1", "UninitializedPlace_Kd t.0.1")]
-    [InlineData("return 9\n    let t = (a, (if c => (a, (return 1)) else => (a, a)))\n    return t.1.1", "UninitializedPlace_Kd t.1.1")]
-    [InlineData("return 9\n    let t = (if c => (a, (return 1)) else => (a, a)).1\n    return t", "UninitializedPlace_Kd ( | UninitializedPlace_Kd t")]
+    [InlineData("return 9\n    let t = [2 of (if c => (a, (return 1)) else => (a, a))]\n    return t[1].1", "")]
+    [InlineData("return 9\n    let t = [" + Joined + "]\n    return t[0].0", "")]
+    [InlineData("return 9\n    let t = [" + Joined + "]\n    return t[0].1", "")]
+    [InlineData("return 9\n    let t = ((label w: do\n        if c => exit to w (a, (return 1))\n        exit to w (a, a)\n    ), a)\n    return t.0.1", "")]
+    [InlineData("return 9\n    let t = (a, (if c => (a, (return 1)) else => (a, a)))\n    return t.1.1", "")]
+    [InlineData("return 9\n    let t = (if c => (a, (return 1)) else => (a, a)).1\n    return t", "")]
     public void AConstructionHoldingANeverPartPlacesItsOtherParts(string body, string records)
     {
         var c = MinimalEmissionTest.Analyze("func fail() -> Never => fail()\nfunc f(c: bool, a: i64) -> i64\n    " + body + "\n", output: OutputKind.Library);
@@ -639,31 +780,32 @@ public class NeverContinuationTest
     // value, `d["j"] = X`) uses it (the owner's O-319 (a)). The reachable twins and the Never value consumed directly
     // (M's Q2) stay valid; a part read of a temp absent on one assumed path is rejected as its Var twin is (SPEC 14.10.3's
     // `let y: i32 = fail()`); a Dictionary literal received whole while an entry's value holds an unplaced part is incomplete, as an
-    // aggregate is (its insertion's carries, MirMoveData; SPEC 12.4.3), while an unused one and its later entries stay valid.
+    // aggregate is (its insertion's carries, MirMoveData; SPEC 12.4.3), while an unused one and its later entries stay valid. An arm that
+    // leaves beside one that completes gives the temp nothing to lack (SPEC 14.10.3; DECISIONS Q123): those rows are valid.
     [Theory]
-    [InlineData("return 9\n    g(" + Joined + ")", "UninitializedPlace_Kd g((")]
+    [InlineData("return 9\n    g(" + Joined + ")", "")]
     [InlineData("g(" + Joined + ")", "")]
-    [InlineData("return 9\n    let b = " + Joined + " == (a, a)", "UninitializedPlace_Kd (")]
+    [InlineData("return 9\n    let b = " + Joined + " == (a, a)", "")]
     [InlineData("let b = " + Joined + " == (a, a)", "")]
     [InlineData("g((a, (return 1)))", "UninitializedPlace_Kd g((a, (return 1)))")]
     [InlineData("return 9\n    h(" + Joined + ".0)", "")]
-    [InlineData("return 9\n    h(" + Joined + ".1)", "UninitializedPlace_Kd h((")]
+    [InlineData("return 9\n    h(" + Joined + ".1)", "")]
     [InlineData("h(" + Joined + ".1)", "")]
-    [InlineData("return 9\n    return " + Joined + ".1", "UninitializedPlace_Kd (")]
+    [InlineData("return 9\n    return " + Joined + ".1", "")]
     [InlineData("return 9\n    h((return 1))", "")]
     [InlineData("return 9\n    h(if c => a else => (return 1))", "")]
-    [InlineData("return 9\n    h((if c => (a, a) else => fail()).0)", "UninitializedPlace_Kd h((")]
+    [InlineData("return 9\n    h((if c => (a, a) else => fail()).0)", "")]
     [InlineData("h((if c => (a, a) else => fail()).0)", "")]
-    [InlineData("return 9\n    _ = d.tryInsert(\"j\", " + Joined + ")", "UninitializedPlace_Kd d.tryInsert(\"j\", (")]
-    [InlineData("return 9\n    _ = d.insertOrReplace(\"j\", " + Joined + ")", "UninitializedPlace_Kd d.insertOrReplace(\"j\", (")]
-    [InlineData("return 9\n    d[\"j\"] = " + Joined, "UninitializedPlace_Kd d[\"j\"] = (")]
+    [InlineData("return 9\n    _ = d.tryInsert(\"j\", " + Joined + ")", "")]
+    [InlineData("return 9\n    _ = d.insertOrReplace(\"j\", " + Joined + ")", "")]
+    [InlineData("return 9\n    d[\"j\"] = " + Joined, "")]
     [InlineData("let x: Dictionary<(i64, i64), i64> = [(a, (return 4)): 1]", "")]
     [InlineData("let x: Dictionary<(i64, i64), i64> = [(a, a): 1, (a, (return 4)): 2]", "UninitializedPlace_Kd (a, (return 4))")]
     [InlineData("let x = [\"j\": (a, (return 4)), \"k\": (a, a)]", "")]
     [InlineData("let x: Dictionary<string, Dictionary<string, (i64, i64)>> = [\"j\": [\"k\": (a, (return 4))], \"m\": [\"n\": (a, a)]]", "")]
     [InlineData("return 9\n    let x = if c => [\"j\": " + Joined + "] else => [\"j\": (a, a)]", "")]
-    [InlineData("return 9\n    let x = [\"j\": g2(" + Joined + ")]", "UninitializedPlace_Kd g2((")]
-    [InlineData("return 9\n    let x = [\"j\": " + Joined + ".1]", "UninitializedPlace_Kd (")]
+    [InlineData("return 9\n    let x = [\"j\": g2(" + Joined + ")]", "")]
+    [InlineData("return 9\n    let x = [\"j\": " + Joined + ".1]", "")]
     [InlineData("return 9\n    take([\"j\": (a, (return 4))])", "UninitializedPlace_Kd take([\"j\": (a, (return 4))])")]
     [InlineData("return 9\n    let x = [" + Joined + "]", "")]
     [InlineData("let x = [" + Joined + "]", "")] // R7-I2 e1 (SPEC 4.3.1 Places, 14.9.2 steps 2-3): under a collecting literal a join waits for the literal's root, which forms its places (the root `(i64, i64)`) and binds it there; its twins follow.
