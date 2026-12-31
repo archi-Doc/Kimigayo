@@ -234,6 +234,7 @@ public class ArchitectureRulesTest
         "Binding.ArgumentKinds.Evidence.cs:InferBoundary=1 kind",
         "Binding.ArgumentKinds.Evidence.cs:InferClosureHeader=1 kind",
         "Binding.ArgumentKinds.Evidence.cs:InferComposite=1 unchanged",
+        "Binding.ArgumentKinds.Evidence.cs:InferHeaderInput=1 unchanged",
         "Binding.ArgumentKinds.Fit.cs:ProbeRangeBoundary=1 formed",
         "Binding.ArgumentKinds.Fit.cs:ProbeRangeBoundary=1 kind",
         "Binding.ArgumentKinds.Positions.cs:LiteralInputType=1 unchanged",
@@ -544,9 +545,11 @@ public class ArchitectureRulesTest
         "TyCtxt.Instances.cs:EraseParts=1 representation", // R7-P7b-2 commit 2 (design-b2a D): a held instance against Self, both erased.
         "TyCtxt.Retention.Callables.cs:LeavesCallable=1 unchanged", // The walk marks a part that it left past its depth by the walked Type itself (StatedParts).
         "TyCtxt.Retention.Callables.cs:Opens=1 declared", // PLAN G2475: one open part as the two signatures state it, erased; stated otherwise it is the limit.
+        "TyCtxt.Retention.Calls.cs:HandedFunctions=1 unchanged", // PLAN G4179: a stored part whose form in the reader's view is the part itself is not read again.
         "TyCtxt.Retention.Calls.cs:Inputs=1 kind",
-        "TyCtxt.Retention.Calls.cs:InstancePart=1 key", // PLAN G2301: the list's scan of its Signatures (T1's instantiated Handed scan, moved before the computation).
+        "TyCtxt.Retention.Calls.cs:InstancePart=2 key", // PLAN G2301: the list's scan of its Signatures (T1's instantiated Handed scan, moved before the computation).
         "TyCtxt.Retention.Calls.cs:RecordOf=1 key", // G2401 (design-t 13.2): a bound's entry is the one whose Instance is not its Signature (Binding.Hand), the list's own Types, no verdict.
+        "TyCtxt.Retention.Calls.cs:RowOf=1 key", // PLAN G2484: the same test for a Function value: a part of a Type is no value that is given where another signature is asked for.
         "TyCtxt.Retention.cs:Same=3 record", // PLAN G2301, O-869 (A): TyCtxt.Record's rounds compare two records' kept Types, storage entries and Own's storage Types (OwnTypes), no verdict; stays while retention records are memoized by value.
         "TyCtxt.Substitutions.cs:HeldContext=1 representation",
         "TyCtxt.Substitutions.cs:Intern=3 representation",
@@ -746,7 +749,8 @@ public class ArchitectureRulesTest
     // proposition's Type as ContractType's answer (W4) in its class's form (W7).
     // PLAN G3285, Q-1666 c: TypeIdentity.cs's one, ClassesOver's premise of a row that StatedClasses says: a fact available in a view whose table is Final
     // (TypeIdentity.Supply.cs's three went with the supply that it read by itself).
-    [InlineData("Answers given Complete", "src/Kimi/Compiler", @"\bCompletion\.Complete\b|\(Completion\)", "Binding/Binding.AssociatedTypes.Specification.cs=1;Binding/Binding.BoundContracts.cs=1;Binding/Binding.BuiltinArithmetic.cs=1;Binding/Binding.Constraints.cs=1;Binding/Binding.ContractSolver.Rows.cs=2;Binding/Binding.ContractSolver.cs=5;Binding/Binding.ContractTypes.cs=4;Binding/Binding.FixedArrays.cs=1;Binding/Binding.SourceStates.cs=1;Binding/Binding.TypeIdentity.Classes.cs=1;Binding/Binding.TypeIdentity.Keys.cs=2;Binding/Binding.TypeIdentity.cs=1")]
+    // PLAN G4151: AssociatedTypes.Specification.cs's second, SelectedOutcome's selection that names a Type over final reads alone.
+    [InlineData("Answers given Complete", "src/Kimi/Compiler", @"\bCompletion\.Complete\b|\(Completion\)", "Binding/Binding.AssociatedTypes.Specification.cs=2;Binding/Binding.BoundContracts.cs=1;Binding/Binding.BuiltinArithmetic.cs=1;Binding/Binding.Constraints.cs=1;Binding/Binding.ContractSolver.Rows.cs=2;Binding/Binding.ContractSolver.cs=5;Binding/Binding.ContractTypes.cs=4;Binding/Binding.FixedArrays.cs=1;Binding/Binding.SourceStates.cs=1;Binding/Binding.TypeIdentity.Classes.cs=1;Binding/Binding.TypeIdentity.Keys.cs=2;Binding/Binding.TypeIdentity.cs=1")]
     // R7-C2c2 c2-4a (design §4's Owner row, review-impl-c24a N4): an identity class's Member reaches the judgments only through
     // MemberOf, which the Contract judge, the capability judge, JudgeConstraintAtom's other arms and ContractTypeCore's (E) arm read;
     // IdentityClasses.Member's other reader is Refuted; R7-C3 C7: the capability works' key reads it once more (JudgedCapabilityKey, the
@@ -1014,20 +1018,36 @@ public class ArchitectureRulesTest
     // src/Kimi outside the namespace's folder that imports or declares the namespace (Opens) or writes a name qualified through it, in full
     // or from Kimi on (Kimi.Lsp.X, Lsp.X). Roslyn reads the syntax, so comments and strings do not count.
     [Theory]
-    [InlineData("Kimi.Lsp", "Unit/Command/LspCommand.cs;Unit/CommandUnit.cs")]
+    [InlineData("Kimi.Lsp", "Unit/Command/CspCommand.cs;Unit/CommandUnit.cs")]
     public void ANamespaceIsReadOnlyByItsReaders(string name, string readers)
     {
         var last = name["Kimi.".Length..];
         var actual = KimiFiles().Where(x => !x.Name.StartsWith(last.Replace('.', '/') + "/", StringComparison.Ordinal))
-            .Where(x => File.ReadAllText(x.Path) is var text && text.Contains(last, StringComparison.Ordinal) && Reads(CSharpSyntaxTree.ParseText(text).GetRoot()))
+            .Where(x => File.ReadAllText(x.Path) is var text && text.Contains(last, StringComparison.Ordinal) && Reads(CSharpSyntaxTree.ParseText(text).GetRoot(), name))
             .Select(static x => x.Name).Order(StringComparer.Ordinal).ToArray();
         Assert.True(
             readers.Split(';').Order(StringComparer.Ordinal).SequenceEqual(actual),
             $"{name}: {string.Join(";", actual)}; the readers are {readers}.");
+    }
 
-        bool Reads(SyntaxNode unit)
-            => Opens(unit, name) || Opens(unit, last) ||
-                unit.DescendantNodes().Any(x => x is QualifiedNameSyntax or MemberAccessExpressionSyntax && x.ToString() is var written && (Within(written, name) || Within(written, last)));
+    // The other direction (Q-1839): the editors' window asks the core and reads no part of the compiler itself, neither its namespace nor the
+    // Types by which a check is run. A file of src/Kimi/Lsp reads one where Reads says so or where it writes the last part of the name alone or
+    // at the beginning of another (Project, Project.Load), so DocumentRole.Project and Hover's member Project are none. Not seen, so review
+    // reads them: a member whose Type is the compiler's, reached without that name (HoverDocument.Source, HoverDocumentation.Source and
+    // HoverInfo.Copy, until the projection goes in stage 3b).
+    [Theory]
+    [InlineData("Kimi.Compiler")]
+    [InlineData("Kimi.Kimigayo")]
+    [InlineData("Kimi.Project")]
+    [InlineData("Kimi.Checking.CheckService")]
+    public void TheEditorsWindowReadsNoCompiler(string name)
+    {
+        var last = name[(name.LastIndexOf('.') + 1)..];
+        var actual = KimiFiles().Where(static x => x.Name.StartsWith("Lsp/", StringComparison.Ordinal))
+            .Where(x => CSharpSyntaxTree.ParseText(File.ReadAllText(x.Path)).GetRoot() is var unit && (Reads(unit, name) ||
+                unit.DescendantTokens().Any(y => y.IsKind(SyntaxKind.IdentifierToken) && y.ValueText == last && !y.GetPreviousToken().IsKind(SyntaxKind.DotToken))))
+            .Select(static x => x.Name).ToArray();
+        Assert.True(actual.Length == 0, $"{name}: read by {string.Join(";", actual)}.");
     }
 
     // R7-N1e2-1R (the owner's O-111 (a)): a written Type name is evaluated only by name resolution's own file (ResolvePath) and named
@@ -1220,7 +1240,7 @@ public class ArchitectureRulesTest
         [
             "Add", "AddFactRow", "AddPremiseRow", "AddSpellings", "Applied", "AsSpan", "AvailableConstraintFact", "AvailableContractPremise", "ChecksOwnSite", "ClassKey", "Clear",
             "Combine", "CongruentKey", "Contains", "Erase", "FactAt", "FindFacts", "FirstRow", "GetValueOrDefault", "GetValueRefOrAddDefault", "Holds", "IndexOf", "Intern", "InvalidDeclarationContext", "IsContractSelf",
-            "IsFailed", "KeyOf", "Meet", "NextRow", "OneClass", "Over", "ProjectionDepth", "ProjectionMembers", "ReadSourceState", "Rebuild", "ReferenceEquals", "RefusedSupply", "RemoveRange", "RentTypes", "Representative",
+            "IsFailed", "KeyOf", "Meet", "NextRow", "OneClass", "Over", "ProjectionMembers", "ReadSourceState", "Rebuild", "ReferenceEquals", "RefusedSupply", "RemoveRange", "RentTypes", "Representative",
             "RestatedSignature", "Return", "RowAtom", "SameClass", "SetKey", "SignatureBinder", "Spelled", "StandingPremise", "SubjectKey", "Symbol", "UnresolvedTypeDeclarationContext", "WalkAvailable",
         ];
         var members = new[] { "Binding.ContractSolver.cs", "Binding.TypeIdentity.Keys.cs" }
@@ -1513,6 +1533,14 @@ public class ArchitectureRulesTest
                 };
             }
         }
+    }
+
+    // Whether a file imports or declares a name, or writes a name qualified through it, in full or from Kimi on.
+    private static bool Reads(SyntaxNode unit, string name)
+    {
+        var last = name["Kimi.".Length..];
+        return Opens(unit, name) || Opens(unit, last) ||
+            unit.DescendantNodes().Any(x => x is QualifiedNameSyntax or MemberAccessExpressionSyntax && x.ToString() is var written && (Within(written, name) || Within(written, last)));
     }
 
     // Whether a file imports a namespace, or a part of it, or declares it.

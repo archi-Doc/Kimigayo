@@ -113,7 +113,7 @@ Every operation also checks access, Origins and Loan conflicts. The first initia
 **Lending rule.**
 
 - `@move` requires a Movable Place and transfers even a Copy value: it marks the source Moved and transfers the complete Type, dependencies and responsibility. Moving a reference moves its capability, not its referent. Restoring a Moved `var` needs write permission. An owned temporary transfers without a spelling.
-- A new exclusive borrow is written `@uniq` or `@objuniq`, whatever the access path, except for a Receiver Expression, which is acquired implicitly ([§7.3](07-functions-and-callable-values.md#73-receivers)), and the Place of `@exchange` and `@swap` ([§15.7](#157-whole-value-updates)).
+- A new exclusive borrow is written `@uniq` or `@objuniq`, whatever the access path, except for a Receiver Expression, which is acquired implicitly ([§7.3](07-functions-and-callable-values.md#73-receivers)), the Place of `@exchange` and `@swap` ([§15.7](#157-whole-value-updates)) and the operand of a checked cast to `objuniq` ([§13.6.5](13-operators-and-assignment.md#1365-checked-casts-and-target-completion)).
 - A borrow value needs no spelling: it is Reborrowed in the mode a fixed expected Type requires, or acquired by bare acquisition, never stronger than its own mode or its path's authority. `@ref` or `@uniq` on it borrows its slot ([§13.5.6](13-operators-and-assignment.md#1356-borrow-and-reborrow)).
 - Elsewhere (arguments, initializers, assignment sources, results, defaults, elements, payloads) a value is acquired by the common adaptation ([§10.2](10-overload-resolution-and-inference.md#102-common-adaptation)) when the expected Type is fixed and by bare acquisition ([§3.5](03-types-and-values.md#35-copy-and-move)) otherwise. Getter results are acquired as results, never by moving hidden storage.
 
@@ -139,7 +139,7 @@ consume(tasks@move)
 
 ### 15.1.6. Match and for Subjects
 
-`match E` and `for` evaluate `E` once into an internal **Subject Place** by ordinary acquisition ([§3.5](03-types-and-values.md#35-copy-and-move), [§13.5](13-operators-and-assignment.md#135-explicit-operations)), except that a bare Place is borrowed in place:
+`match E`, `for` and the term `E as x` ([§14.10.1](14-control-flow.md#14101-named-terms)) evaluate `E` once into an internal **Subject Place** by ordinary acquisition ([§3.5](03-types-and-values.md#35-copy-and-move), [§13.5](13-operators-and-assignment.md#135-explicit-operations)), except that a bare Place is borrowed in place:
 
 | Subject `E` | Subject Place |
 | --- | --- |
@@ -165,7 +165,7 @@ The **Subject mode** is the access the Subject Place grants past its safe-refere
 - Binding a whole borrowed Subject binds a reference to the original Place; for a Subject that Reborrows a stored `ref/E` or `uniq/E`, that Place is the referent, bound as `ref/E` in a Shared Subject and `uniq/E` in an Exclusive Subject. Binding a whole owned Subject transfers it.
 - Through a reference, parts are bound with that path's capability and never Moved out. Unbound parts of an owned Subject stay with the Subject. Payload Copy capability changes no binding Type.
 
-**Lifetime.** Subject temporaries live until the construct finishes ([§3.6](03-types-and-values.md#36-temporaries)). A result or outward transfer value is secured first, then the arm scope is cleaned up (body bindings in reverse order), then the Subject's remaining parts are destroyed; of an enum for which the arm's Pattern names a Case, the Subject or a part of it, these are the remaining payloads of that Case alone. An outward transfer from a guard cleans guard temporaries before the Subject ([§16.2.1](16-scope-exit-and-destruction.md#1621-cleanup-order)). A borrow through a borrowed Subject depends on the referent and the original Loan, not the internal slot. A new borrow into an owned Subject's payload cannot escape the match.
+**Lifetime.** Subject temporaries live until the construct finishes ([§3.6](03-types-and-values.md#36-temporaries)). Those of a named term, and what is left of its Subject, live until its condition ends ([§14.10.2](14-control-flow.md#14102-evaluation-transfer-and-cleanup)). A result or outward transfer value is secured first, then the arm scope is cleaned up (body bindings in reverse order), then the Subject's remaining parts are destroyed; of an enum for which the arm's Pattern names a Case, the Subject or a part of it, these are the remaining payloads of that Case alone. An outward transfer from a guard cleans guard temporaries before the Subject ([§16.2.1](16-scope-exit-and-destruction.md#1621-cleanup-order)). A borrow through a borrowed Subject depends on the referent and the original Loan, not the internal slot. A new borrow into an owned Subject's payload cannot escape the match.
 
 ```kimi
 match message                        // Shared borrow; Message is Non-Copy.
@@ -1653,7 +1653,7 @@ These rules apply to every whole-value update of a Place: `=`, compound assignme
 - Every Loan and Origin needed by incoming, returned or surviving values, and the operation's exclusive Loan and parent chain, must be kept.
 - An update that would invalidate live borrows anchored in the old contents is an error; placing a new value at the same address never restores them. Independent external dependencies survive: a Copy of a stored `ref/Data` keeps only its external Loan, whereas a borrow of the Field depends on the Field.
 - Updating an object payload keeps the object's Identity, allocation, Dynamic Type and ownership mode; it is not final release. An empty or destroying payload is never exposed. An exchanged old value carries its own destruction obligation.
-- Facts about the old contents are invalidated; object Identity and Dynamic Type refinements are kept ([§14.10.1](14-control-flow.md#14101-refinable-bindings-and-effective-types)). Handle replacement follows [§16.3.3](16-scope-exit-and-destruction.md#1633-handles-and-object-release).
+- Facts about the old contents are invalidated; the object's Identity and Dynamic Type are kept. Handle replacement follows [§16.3.3](16-scope-exit-and-destruction.md#1633-handles-and-object-release).
 
 ```kimi
 var data = makeData()

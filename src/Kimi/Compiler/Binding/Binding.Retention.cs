@@ -785,11 +785,12 @@ public sealed partial class Binding
     // SPEC 8.10, 15.6.4 (design-t 13.2): the entry of a Callable condition's signature on its subject F, a premise's (ReadPremise) and that of an atom of the
     // evidence (AddEvidence): its Declared and Signature have the call receiver at parameter 0, read once from the mask (CallableReceiver): `uniq/F` or
     // `ref/F`, F itself under `owner`; then the signature's parameters. Its Instance is F, the value the receiver acquires.
+    // The signature has the receiver before the inputs, so it is no writing of the callable's: the entry alone carries the Binder.
     private HandedCallable HandedCallableOf(BoundType subject, BoundType callable, SemanticsMask mask)
     {
         var kind = CallableReceiver(mask);
         var receiver = kind == SemanticsKind.Owner ? subject : this.types.Reference(kind, subject);
-        var signature = this.types.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [this.types.Tuple([receiver, .. TyCtxt.Inputs(callable)]), callable.Components[1]], binder: callable.Binder);
+        var signature = this.types.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [this.types.Tuple([receiver, .. TyCtxt.Inputs(callable)]), callable.Components[1]]);
         return new(signature, signature, callable.Binder, subject, null, null);
     }
 
@@ -801,25 +802,25 @@ public sealed partial class Binding
     // callable's own signature is no part of it.
     private void DeclaredParts(BindingScope scope, ReadOnlySpan<BoundType> signature, List<HandedCallable> handed, List<(BoundType? Type, PairCase[] Cases)> subjects, PairCase[] cases)
     {
-        var views = HasTypeIdentity(scope);
+        var (views, kept) = (HasTypeIdentity(scope), new RetentionView(scope, cases, ShownTypes.Kept));
         var bounds = handed.Count;
         foreach (var type in signature)
         {
-            this.DeclaredPart(views ? this.ViewedDeclared(type, subjects, cases) : type, handed, subjects, cases);
+            this.DeclaredPart(views ? this.ViewedDeclared(type, subjects, cases) : type, handed, subjects, kept);
         }
 
         for (var i = 0; i < bounds; i++)
         {
             var viewed = views ? this.ViewedDeclared(handed[i].Declared!, subjects, cases) : handed[i].Declared!;
             handed[i] = handed[i] with { Declared = viewed };
-            TyCtxt.Given(viewed).ForEach(part => this.DeclaredPart(part, handed, subjects, cases));
+            TyCtxt.Given(viewed).ForEach(part => this.DeclaredPart(part, handed, subjects, kept));
         }
     }
 
-    // The Function parts of a declared Type into the list, each once among the Declared (DeclaredParts).
-    private void DeclaredPart(BoundType type, List<HandedCallable> handed, List<(BoundType? Type, PairCase[] Cases)> subjects, PairCase[] cases)
+    // The Function parts of a declared Type in a view into the list, each once among the Declared (DeclaredParts).
+    private void DeclaredPart(BoundType type, List<HandedCallable> handed, List<(BoundType? Type, PairCase[] Cases)> subjects, RetentionView view)
     {
-        foreach (var part in this.types.HandedFunctions(type, subjects, cases))
+        foreach (var part in this.types.HandedFunctions(type, subjects, view))
         {
             var listed = false;
             for (var k = 0; !listed && k < handed.Count; k++)
@@ -1213,7 +1214,7 @@ public sealed partial class Binding
         foreach (var callable in evidence.Callables)
         {
             List<HandedCallable> handed = [this.HandedCallableOf(callable.Subject!, callable.RequiredType!, callable.Mask)];
-            this.DeclaredPart(handed[0].Signature, handed, this.retentionPast, this.retentionViews.Instantiated.Cases);
+            this.DeclaredPart(handed[0].Signature, handed, this.retentionPast, this.retentionViews.Instantiated);
             handed.ForEach(x => this.AddErasedSignature(environment, x, rule));
         }
     }
@@ -2153,7 +2154,7 @@ public sealed partial class Binding
 
     // SPEC 15.6.4, 8.6.1 (design-t 13.3, 14.4; T3's c0): the row of a handed callable's record, TyCtxt.RecordOf's one decision, which
     // AddErasedSignature reads: Erased, 15.6.4's erased reading by the entry's signature (R4-M52's relations), every entry RecordOf does not
-    // read; Visible, a Closure's or a Function Item's own signature (the Value path's record); Conformance, a function requirement at a Self
+    // read; Visible, the own signature of a Closure, a Function Item (the Value path's record) or a Function value that is given where another is asked for; Conformance, a function requirement at a Self
     // with no abstract part whose atom has evidence (HasHandedEvidence), read by the Contract's signature at that Self (ContractRetains)
     // and related by its conformance, not as an erased callee.
     internal enum HandedRow : byte

@@ -1,6 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
-// The Adjust column's rule (Binding.Hir.Adjust) for a match or for (SPEC 15.1.6): how its Subject is acquired or borrowed in place, and how
+// The Adjust column's rule (Binding.Hir.Adjust) for a match, a named term or a for (SPEC 15.1.6): how its Subject is acquired or borrowed in place, and how
 // each Pattern binding its plan borrows or acquires designates its Place; given to AdjustChildren's record of the uses.
 
 using Kimi.Compiler.Parsing;
@@ -31,7 +31,7 @@ public sealed partial class Binding
 
     // A Pattern binding its plan borrows, below a reference layer, designates the payload of its Case position or an element of its Tuple
     // position (SPEC 15.1.6), followed by the pair layer its plan selects (SPEC 13.5.5, DECISIONS BU-14); a binding of the whole Subject
-    // acquires it.
+    // acquires it, and the name of a checked cast designates the object of the handle that its position tests (SPEC 13.6.5).
     private static void Bindings<T>(PatternPlan? plan, ref T uses)
         where T : IHirUses
     {
@@ -39,8 +39,12 @@ public sealed partial class Binding
         {
             if (plan.Positions[i] is { Kind: BoundPatternKind.Binding } position && HirAdjust.Of(position.Acquisition, position.AccessMode) is var adjust)
             {
-                var place = adjust.Acquire != HirAcquire.None || position.Parent < 0 ? HirPlaceKind.Unset
-                    : plan.Positions[position.Parent].Kind == BoundPatternKind.Case ? HirPlaceKind.Downcast : HirPlaceKind.Field;
+                var place = adjust.Acquire != HirAcquire.None || position.Parent < 0 ? HirPlaceKind.Unset : plan.Positions[position.Parent].Kind switch
+                {
+                    BoundPatternKind.Case => HirPlaceKind.Downcast,
+                    BoundPatternKind.Cast => HirPlaceKind.Deref,
+                    _ => HirPlaceKind.Field,
+                };
                 uses.FixAdjust(position.Source, adjust, new(place, (ushort)position.ImplicitFollows));
             }
         }

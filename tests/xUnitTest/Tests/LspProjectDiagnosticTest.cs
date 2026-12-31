@@ -289,6 +289,18 @@ public sealed class LspProjectDiagnosticTest : IDisposable
     }
 
     [Fact]
+    public async Task TheDebugSettingReachesTheCheck()
+    {
+        const string Source = "#if debug\n    func one() -> i32 => true\n";
+        var project = this.WriteProject("App", ("main.kimi", Source));
+        await using var client = new LspTestClient();
+        await client.InitializeAsync("{\"checkQuietPeriodMs\":0,\"debug\":true}");
+        await client.OpenAsync(this.PathOf("App", "main.kimi"), Source);
+        await client.ReceiveAsync(x => LspTestClient.IsLog(x, $"{project} (Product {TargetProfile.Windows.Target}): Completed"));
+        Assert.Equal([[1]], await ListsAsync(client, this.PathOf("App", "main.kimi")));
+    }
+
+    [Fact]
     public async Task ProjectsWithTestsGetATestUnit()
     {
         var project = this.WriteProject("App", ("main.kimi", Valid + "#Test\nfunc check()\n    $expect(true)\n"));
@@ -499,6 +511,45 @@ public sealed class LspProjectDiagnosticTest : IDisposable
         await client.ReceiveAsync(x => LspTestClient.IsLog(x, $"{project} (Product {Linux}): Completed"));
         var lists = await ListsAsync(client, main);
         Assert.Equal([[1], []], lists);
+    }
+
+    // SPEC 23.4: the former target's Test unit stays until the new target's Product unit has reported, so an error of both is not sent anew.
+    [Fact]
+    public async Task AnErrorOfBothUnitsIsNotSentAgainWhenTheTargetIsReplaced()
+    {
+        const string Linux = "x86_64-unknown-linux-musl";
+        const string Source = "func one() -> i32 => true\n\n#Test\nfunc checks()\n    $expect(one() == 1)\n";
+        var project = this.WriteProject("App", ("main.kimi", Source));
+        var main = this.PathOf("App", "main.kimi");
+        await using var client = new LspTestClient();
+        await client.InitializeAsync();
+        await client.OpenAsync(main, Source);
+        await client.ReceiveAsync(x => LspTestClient.IsLog(x, $"{project} (Test {TargetProfile.Windows.Target}): Completed"));
+
+        this.WriteProject("App", ("main.kimi", Source), $"Targets={{\"{Linux}\"}}");
+        await client.NotifyAsync("workspace/didChangeWatchedFiles", $"{{\"changes\":[{{\"uri\":\"{LspTestClient.Uri(project)}\",\"type\":2}}]}}");
+        await client.ReceiveAsync(x => LspTestClient.IsLog(x, $"{project} (Test {Linux}): "));
+        Assert.Equal([[0]], await ListsAsync(client, main));
+    }
+
+    // SPEC 23.4 (PLAN G4187): when the project file names no target any more, its Test unit goes as its Product unit does, and their list with
+    // them: without a target nothing decides later whether the Test unit stays.
+    [Fact]
+    public async Task AProjectWithoutATargetRetiresItsTestUnitAndItsList()
+    {
+        const string Source = "func one( -> i32\n";
+        var project = this.WriteProject("App", ("main.kimi", Source));
+        var main = this.PathOf("App", "main.kimi");
+        await using var client = new LspTestClient();
+        await client.InitializeAsync();
+        await client.OpenAsync(main, Source);
+        await client.ReceiveAsync(x => LspTestClient.IsLog(x, $"{project} (Test {TargetProfile.Windows.Target}): Completed"));
+
+        this.WriteProject("App", ("main.kimi", Source), "Targets={}");
+        await client.NotifyAsync("workspace/didChangeWatchedFiles", $"{{\"changes\":[{{\"uri\":\"{LspTestClient.Uri(project)}\",\"type\":2}}]}}");
+        await client.ReceiveAsync(x => LspTestClient.IsLog(x, $"{project} (Product): Blocked"));
+        var lists = await ListsAsync(client, main);
+        Assert.Equal([[0, 0], []], lists);
     }
 
     // The start lines of each list sent for a document so far; the answer to a request follows every list of the results adopted before it.

@@ -153,7 +153,11 @@ public sealed class GroupKoto : DeclarationContainerKoto
             item = Parser.ParseBlockItem(ref reader);
         }
 
-        reader.ExpectLineEnd();
+        if (reader.ExpectLineEnd() is { } cause && item is IdentifierNameKoto && !reader.InExcludedSyntax)
+        {
+            // A Name before more text stands where a declaration's first word does (`pubic struct`): what the line declares is not known.
+            this.Kotonoha.RecordOmission(cause, item);
+        }
 
         if (item is not null)
         {

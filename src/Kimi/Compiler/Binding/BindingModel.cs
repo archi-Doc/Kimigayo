@@ -538,8 +538,6 @@ public sealed class BindingSymbol
     // Intrinsic, a built-in target's Shim (PrepareBuiltinTargets); otherwise Body.
     internal IntrinsicDisposition Definition { get; init; }
 
-    internal List<BoundOrigin>? AggregateInputOrigins { get; set; }
-
     internal BoundType? WholeType { get; set; }
 
     // SPEC 8.1.2, 8.2.3 (DECISIONS R7-M841): the abstract Type that a layer selector stands for, whose outer Semantics the layers that name it take
@@ -859,6 +857,7 @@ public sealed class BoundType : IEquatable<BoundType?>
         this.namedInputs = inputs;
         this.namesAssociatedProjection = projection;
         this.height = height;
+        this.ProjectionDepth = subjectOnly ? this.Components[0].ProjectionDepth + (kind == BoundTypeKind.AssociatedProjection ? 1 : 0) : 0;
         this.HoldsPerCall = perCall;
         this.IdentityVaries = varies;
         this.Nesting = nesting + (kind == BoundTypeKind.Function ? 1 : 0);
@@ -1025,6 +1024,9 @@ public sealed class BoundType : IEquatable<BoundType?>
     /// <remarks>SPEC-neutral: a measure of the term, which no language rule reads; the instance collector bounds Type growth by it (PLAN
     /// G332). Its children are not <see cref="ContainsParameter"/>'s, which reads only a held context's instance (BU-60).</remarks>
     internal int Height => this.height;
+
+    /// <summary>Gets how many projections stand on this Type's first subject; a rested one counts as the projection it stands for (O-690 (a)).</summary>
+    internal int ProjectionDepth { get; }
 
     /// <summary>Gets a value indicating whether an Origin of this Type, of a component or of a Type its context binds is per call
     /// (<see cref="BoundOrigin.IsPerCall"/>), which the runtime identity keeps (SPEC 3.3.1; <see cref="TyCtxt.Settled(BoundType)"/>).</summary>

@@ -56,15 +56,11 @@ public class LocalRegionCompletionTest
         Assert.DoesNotContain(errors, x => x.Category == DiagnosticCategory.Unsupported);
     }
 
+    // SPEC 15.4.2, row 1: an Origin that an input omits is its signature's own, so no initializer has to give it.
     [Theory]
     [InlineData("var f: ((ref/i32, i32)) -> i32")]
     [InlineData("func use(f: ((ref/i32, i32)) -> i32) => ()\npublic func main() => ()")]
-    public void InputOmissionStillNeedsAnInitializedLocalContext(string source)
-    {
-        var errors = DiagnosticCorpus.Check(source).Diagnostics;
-        Assert.Contains(errors, x => x.Code == nameof(DiagnosticCode.MissingOriginBinding_Kd));
-        Assert.DoesNotContain(errors, x => x.Category == DiagnosticCategory.Unsupported);
-    }
+    public void AnInputsOmissionNeedsNoInitializer(string source) => Assert.Empty(DiagnosticCorpus.Check(source).Diagnostics);
 
     // SPEC 15.3.6, 15.4.4 (DECISIONS R4-M112 (c)): a variable of the local's Type that no fit reaches, here the slot of a projection
     // base that the projection's normalization drops (`Item` is i32), has no candidate and is the local's region; no Inference atom of

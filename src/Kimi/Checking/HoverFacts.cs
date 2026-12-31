@@ -21,7 +21,16 @@ internal sealed record HoverDocumentation(
     int AdditionOrder,
     SourceSpan DeclarationSpan,
     DocumentationMarkdownParameter[] Parameters,
-    HoverPlacement? Placement = null);
+    HoverPlacement? Placement = null)
+{
+    internal string SourcePath => this.Source.Path;
+
+    // The comment as it is written, its markers included.
+    internal ReadOnlySpan<char> Written => this.Source.AsSpan().Slice(this.Span.Start, this.Span.Length);
+
+    // The comment's text without its markers, made at each call.
+    internal string Text() => DocumentationComment.Extract(this.Source, this.Span, this.Indent).Text;
+}
 
 internal sealed record HoverDeclaration(
     string Kind,
@@ -42,7 +51,10 @@ internal sealed record HoverInfo(
     ConstraintProof? Copy = null,
     string? Effects = null,
     HoverKey? TypeIdentity = null,
-    HoverVariable? Variable = null);
+    HoverVariable? Variable = null)
+{
+    internal string? CopyText => this.Copy switch { null => null, ConstraintProof.Proven => "Yes", ConstraintProof.Refuted => "No", ConstraintProof.Unknown => "Unknown", _ => "Error" };
+}
 
 internal sealed record HoverVariable(HoverDeclaration Declaration, string Semantics, string? Referent, string Target);
 

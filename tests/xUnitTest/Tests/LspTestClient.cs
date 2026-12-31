@@ -5,6 +5,7 @@ using System.IO.Pipelines;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
+using Kimi.Csp;
 using Kimi.Lsp;
 using Xunit;
 
@@ -24,7 +25,7 @@ internal sealed class LspTestClient : IAsyncDisposable
     private readonly CancellationTokenSource timeout;
     private int nextId;
 
-    public LspTestClient(Func<long>? clock = null, Action<LspSession>? configure = null)
+    public LspTestClient(Func<long>? clock = null, Action<Workspace>? configure = null)
     {
         this.timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         this.timeout.CancelAfter(Patience);

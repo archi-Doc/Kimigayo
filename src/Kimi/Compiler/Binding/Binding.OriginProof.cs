@@ -721,7 +721,7 @@ public sealed partial class Binding
         // the premises at the use prove it, unless the requirement's own premises do: LeavesBodyRows decides it for every conjunct, and
         // the premises decide only one that leaves no row. An open initializer's bound keeps its place (BoundedInitializer; PLAN G74 U1,
         // G2269): that bound is the fit's one row.
-        if (fit != ConjunctFit.Initializer && this.LeavesBodyRows(writtenLonger, writtenShorter, use, comparison, condition, null))
+        if (fit != ConjunctFit.Initializer && this.LeavesBodyRows(writtenLonger, writtenShorter, use, comparison, condition))
         {
             return true;
         }
@@ -788,7 +788,7 @@ public sealed partial class Binding
     // declaration's end as written is that signature's declaration row (Stamped). A deferred slot's provisional Origin is its meet with its
     // pending atom, so a call images the meet's operands and the completion names no other declaration's atom (one that did is BU-102's
     // broken contract). The ends arrive as written; the comparison reads them here (ComparedEnd), as ComparedRegionLimit classes a failure.
-    private bool LeavesBodyRows(BoundOrigin longer, BoundOrigin shorter, Koto use, in CallableInstance comparison, BorrowPattern condition, Koto? clause)
+    private bool LeavesBodyRows(BoundOrigin longer, BoundOrigin shorter, Koto use, in CallableInstance comparison, BorrowPattern condition)
     {
         if (comparison.Rows is not { } rows || comparison.MeetOperand)
         {
@@ -799,7 +799,7 @@ public sealed partial class Binding
         shorter = this.ComparedEnd(shorter, use, comparison, condition);
         if (this.formingBody.IsBody && (this.DeferredIn(longer) is not null || this.DeferredIn(shorter) is not null))
         {
-            rows.Add(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, longer, shorter, Clause: clause) { Cases = new(condition), Compared = true });
+            rows.Add(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, longer, shorter, Clause: comparison.Clause, WellFormed: comparison.WellFormed) { Cases = new(condition), Compared = true });
             return true;
         }
 
@@ -822,7 +822,7 @@ public sealed partial class Binding
             // prove it: values that take part in region inference (ConstrainsRegions) need bounds and classes the comparison does not
             // have yet (a later use, the Closure's classification), so the judge's Proven there fails the condition too (the owner's
             // O-661 (C); PLAN G1815) until PLAN G1100 removes the gate. A row over regions with no value at the use (`var` regions,
-            // body inference variables, an enclosing body's regions) alone needs no gate.
+            // local inputs, an enclosing body's regions) alone needs no gate.
             if (row ? !this.ValuesProve(operand, bound, use, condition, comparison) : !this.ProvesOriginOutlives(operand, shorter, use, this.formingBody, comparison, new(condition)))
             {
                 rows.RemoveRange(start, rows.Count - start);
@@ -831,15 +831,17 @@ public sealed partial class Binding
 
             if (row)
             {
-                rows.Add(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, operand, bound, Clause: clause) { Cases = new(condition), Compared = true });
+                rows.Add(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, operand, bound, Clause: comparison.Clause, WellFormed: comparison.WellFormed) { Cases = new(condition), Compared = true });
             }
         }
 
         return true;
 
-        // A conjunct the body judges: its ends chain (RegionChain; the longer end alone where the shorter end reads as its value), a
+        // A conjunct the body judges: its ends chain (RegionChain; the longer end alone where the shorter end reads as its value; a local input
+        // takes the row at its declaration, RecordReplacedRows), a
         // longer end the view classes (the shorter end's class is the guard's, above), and the requirement's own premises do not prove it.
-        bool Chained(BoundOrigin end) => RegionChain(end, valued ? end : shorter, this.formingBody) || this.Anchored(end) || (!valued && (this.Anchored(shorter) || (this.formingBody.IsBody && BodyLocalIn(shorter, this.formingBody))));
+        bool Chained(BoundOrigin end) => RegionChain(end, valued ? end : shorter, this.formingBody) || this.Anchored(end) || this.OpensAsLocalInput(end, use) ||
+            (!valued && (this.Anchored(shorter) || (this.formingBody.IsBody && BodyLocalIn(shorter, this.formingBody))));
         bool Row(BoundOrigin operand) => Chained(operand) && this.ClassedIn(operand, this.formingBody) && !this.ProvesOriginOutlives(operand, shorter, use, this.formingBody, requirement, new(condition));
     }
 
@@ -885,13 +887,18 @@ public sealed partial class Binding
     {
         if (shorter.Kind != OriginKind.Intersection)
         {
-            return comparison.IsRequiredSlot(shorter) ? this.RequiredSlotBound(shorter, use, comparison, condition) : this.ClassedIn(shorter, this.formingBody) ? shorter : null;
+            return this.IsRequiredSlot(shorter, comparison) ? this.RequiredSlotBound(shorter, use, comparison, condition) : this.ClassedIn(shorter, this.formingBody) ? shorter : null;
         }
 
         var image = new LiftedImage(this, use, comparison, condition);
         var lifted = this.MeetImage(shorter, ref image, out var none);
         return none ? null : lifted;
     }
+
+    // Whether `origin` is a per-call Origin of the comparison's required signature, which its inputs name; an enclosing comparison's is not this one's.
+    private bool IsRequiredSlot(BoundOrigin origin, in CallableInstance comparison)
+        => origin.Kind == OriginKind.Input && comparison.Expected is { } required && ReferenceEquals(origin.Binder, comparison.ExpectedBinder) &&
+            Array.IndexOf(this.SummaryOf(required.Components[0]).Nodes, origin) >= 0;
 
     private readonly struct LiftedImage(Binding binding, Koto use, in CallableInstance comparison, BorrowPattern condition) : IOriginImage
     {

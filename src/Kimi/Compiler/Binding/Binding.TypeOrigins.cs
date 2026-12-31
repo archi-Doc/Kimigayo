@@ -322,7 +322,7 @@ public sealed partial class Binding
             {
                 var at = new UseScope(use);
                 if (type.Kind == BoundTypeKind.SemanticsApplication && !context.Direct && context.Position is not (TypePosition.Local or TypePosition.Result) &&
-                    !(WithinNamedInput(context) && this.PairSlotCases(type, ref at, default) != SlotPresence.Never) &&
+                    !(context.Position == TypePosition.Parameter && this.PairSlotCases(type, ref at, default) != SlotPresence.Never) &&
                     !(context.Position == TypePosition.Given && SuppliesOrigin(use, -1, context.Owner)))
                 {
                     // Definition proof must show this position needs no borrow Origin. A Local, a Result, an input whose layer is a borrow in
@@ -364,13 +364,15 @@ public sealed partial class Binding
             // A conditional pair slot exists only in admitted borrow cases. Its payload keeps its own Origins
             // in every case, but value/object cases impose no outlives relation to an inactive outer slot. A nested signature's input (an
             // anonymous function's or a Function Type's parameter) forms none: its well-formedness is a premise of that signature (R2) and
-            // an obligation of each call (RequireInputPremises), never a relation of the body it is written in (SPEC 15.3.4, 15.6.1).
+            // an obligation of each call (RequireInputPremises), never a relation of the body it is written in (SPEC 15.3.4, 15.6.1), but for
+            // a part of a projection (Projected), which no call can see: it is owed outside that signature (OutsideInputs).
             // A transparent wrapper returns its inner node's Type, whose well-formedness that node formed: it forms the relation only
             // when it supplies the outer Origin itself (SPEC 23.1.2: one requirement, one record), and a layer whose wrapper supplies its
-            // outer Origin (none written, SuppressOuter) has none to relate. This is the one site rule of a layer's rows (PLAN G412);
+            // outer Origin (none written, SuppressOuter) has none to relate; nor has a layer of a test's or cast's target, completed as `static`
+            // over a Type that is `static` too, or left undecided (SPEC 13.6.5). This is the one site rule of a layer's rows (PLAN G412);
             // when they are formed is FormAtSite's.
-            if (origin is not null && (supplied || TypeKoto.TransparentInner(use) is null) &&
-                context is not { Position: TypePosition.Parameter, Owner: FunctionKoto { IsAnonymous: true } or FunctionTypeKoto })
+            if (origin is not null && (supplied || TypeKoto.TransparentInner(use) is null) && context.Position != TypePosition.TestTarget &&
+                context is not { Position: TypePosition.Parameter, Owner: FunctionKoto { IsAnonymous: true } or FunctionTypeKoto, Projected: false })
             {
                 // SPEC 8.1.2, 15.6.4: a direct borrowed input of a struct, or a pair layer whose outer slot is active only for a borrow
                 // binding, guarantees its own stored Origins outlive the borrow: each call judges them as the instantiated input's
@@ -586,7 +588,12 @@ public sealed partial class Binding
     private BoundOrigin? WrittenOrigin(in OriginEntry entry, BindingScope scope)
         => (entry.Kind == OriginEntryKind.Unused ? null :
                 entry.Kind == OriginEntryKind.Declaration && !this.Declares(entry.Value) ? this.UnknownOrigin(entry.Value as IdentifierNameKoto) : this.BindOrigin(entry.Value, scope)) ??
-            (this.FormsOverFailure(entry.Value, scope) && this.ReportedRecord(entry.Value) is { } record ? this.OriginAtom(record, OriginKind.Unbound, 0) : null);
+            this.OriginOverFailure(entry.Value, scope);
+
+    // SPEC 23.1.2: the Origin that is not known in the place of `failed`, a written entry or a Type that omits an Origin it owes (OmittedOrigin): it rests on
+    // the record there. Null where that has no record, or where the Type does not form over it.
+    private BoundOrigin? OriginOverFailure(Koto failed, BindingScope scope)
+        => this.FormsOverFailure(failed, scope) && this.ReportedRecord(failed) is { } record ? this.OriginAtom(record, OriginKind.Unbound, 0) : null;
 
     // SPEC 23.1.2: whether a Type forms over an entry of it that failed, so that what does not read the entry is still judged: where it is bound once and not
     // compared whole. That is a stored Type (a Field's, a payload's, a base), a specification's right-hand side, an alias's target and a literal's header; and
@@ -942,7 +949,7 @@ public sealed partial class Binding
     // What a projection that a nested declaration keeps is at `type`, a Type of it, for the declaration of `work`, which is visited again as the declarations that it names gain facts.
     private BoundType? KeptForm(BoundType projection, BoundType type, SlotPropertyWork work)
     {
-        var form = this.KeptForm(projection, type, work.Owner);
+        var form = this.KeptType(projection, type) is { } kept ? this.StoredForm(kept, this.scopes[work.Owner]) : null;
         if (form is not null && this.keptEdges.Add((work, form)))
         {
             this.slotWorkConsumer++;
