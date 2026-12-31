@@ -393,12 +393,11 @@ public sealed partial class Binding
 
         void Part(BoundType type, OwnPart own, int index, int depth)
         {
-            if (this.OwnPartOf(type, own, index) is not { } stored)
+            if (this.OwnPartOf(type, own, index) is not { } part)
             {
                 return;
             }
 
-            var part = this.KnownForm(stored, this.scopes[type.Symbol!.Declaration]); // The form of what the declaration keeps (KeptForm).
             for (var i = 0; i < this.Positions(part).Length; i++)
             {
                 if (this.PlaceOrigin(this.Positions(part)[i]) is not { Operands.Count: > 1 } meet)

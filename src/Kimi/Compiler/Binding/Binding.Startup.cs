@@ -193,7 +193,7 @@ public sealed partial class Binding
             else if (issue.Code == DiagnosticCode.MissingStartupBody_Kd && this.compilation.Kotonoha.OmittedDeclarations is { Count: > 0 } omitted)
             {
                 // The member set is incomplete where the parser skipped a declaration; whether a startup body exists rests on those Errors.
-                issue.Node.ReportDerived(DiagnosticRequirement.Startup, [.. omitted]);
+                issue.Node.ReportDerived(DiagnosticRequirement.Startup, [.. omitted.Select(static x => x.Cause)]);
             }
             else if (issue.Code == DiagnosticCode.Unsupported_Kd && this.platformCandidates.Count == 0 && this.PlatformCauses() is { } causes)
             {
@@ -267,8 +267,9 @@ public sealed partial class Binding
                 continue;
             }
 
-            // Never inspect declaration bodies, initializer attributes, or failed compile-time selection.
-            if (item is DeclarationContainerKoto or AliasKoto or CompileTimeSwitchKoto)
+            // Never inspect declaration bodies, initializer attributes, or failed compile-time selection. A Name that an omitted
+            // declaration's line began with is no runtime item: what a check of the startup lacks rests on that line's Error.
+            if (item is DeclarationContainerKoto or AliasKoto or CompileTimeSwitchKoto || item.Kotonoha.BeginsOmission(item))
             {
                 continue;
             }
@@ -337,7 +338,7 @@ public sealed partial class Binding
             return null;
         }
 
-        var causes = omitted is null ? new List<DiagnosticKey>() : new List<DiagnosticKey>(omitted);
+        var causes = omitted is null ? new List<DiagnosticKey>() : new List<DiagnosticKey>(omitted.Select(static x => x.Cause));
         for (var i = 0; i < this.platformUnresolved.Count; i++)
         {
             causes.AddRange(this.CauseKeys(this.platformUnresolved[i]));

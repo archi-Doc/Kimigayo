@@ -228,7 +228,7 @@ public static partial class Parser
         if (finishLine)
         {
             RecoverUngroupedNegation(ref reader, constraint);
-            reader.ExpectLineEnd();
+            reader.ExpectLineEnd(bodyMayFollow: true);
             ParseCallableEffects(ref reader, constraint);
         }
 

@@ -7,7 +7,7 @@ namespace Kimi.Compiler;
 
 public sealed partial class Binding
 {
-    private readonly List<VariableKoto> objectErasureAliases = new();
+    private readonly List<Koto> objectErasureAliases = new();
 
     // One base-view operation's proof, or an immutable alias's: at a conversion or an alias it speaks of that node's own value, at a call of
     // the call's receiver, never of its result.
@@ -106,8 +106,8 @@ public sealed partial class Binding
                 return true;
             }
 
-            if (operand is IdentifierNameKoto aliased && HirTables.Symbol(aliased) is { } value && this.ImmutableObjectAlias(value) is { InitializerKoto: { } initializer } alias &&
-                HirTables.TypeOf(initializer) is { IsObjectBorrow: true })
+            if (operand is IdentifierNameKoto aliased && HirTables.Symbol(aliased) is { } value && this.ImmutableObjectAlias(value, out var initializer) is { } alias &&
+                HirTables.TypeOf(initializer!) is { IsObjectBorrow: true })
             {
                 if (this.TryGetObjectErasure(alias, out var cached) && ReferenceEquals(source, cached.Target))
                 {
@@ -116,7 +116,7 @@ public sealed partial class Binding
                 }
 
                 this.objectErasureAliases.Add(alias);
-                operand = KotoHelper.UnwrapParentheses(initializer);
+                operand = KotoHelper.UnwrapParentheses(initializer!);
             }
             else if (operand is ConversionKoto conversion && HirTables.Conversion(conversion) is ConversionBinding.Identity or ConversionBinding.Transfer or ConversionBinding.Borrow or ConversionBinding.ObjectUpcast &&
                 HirTables.TypeOf(conversion.Left) is { IsObjectBorrow: true })
@@ -148,13 +148,21 @@ public sealed partial class Binding
         return false;
     }
 
-    private VariableKoto? ImmutableObjectAlias(BindingSymbol value)
+    // The immutable name of another name's object, and what gives it that object: a `let` and its initializer, or a checked cast and its operand
+    // (SPEC 13.6.5), whose evidence is the cast's own.
+    private Koto? ImmutableObjectAlias(BindingSymbol value, out Koto? initializer)
     {
         for (var depth = 0; depth <= this.nodes.Count && !value.MutableCapture; depth++)
         {
-            if (value is { Kind: BindingSymbolKind.Local, Declaration: VariableKoto { VariableKind: VariableKind.Let, InitializerKoto: not null } alias })
+            initializer = value switch
             {
-                return alias;
+                { Kind: BindingSymbolKind.Local, Declaration: VariableKoto { VariableKind: VariableKind.Let } local } => local.InitializerKoto,
+                { Kind: BindingSymbolKind.Local, Declaration.Parent: SyntaxFormKoto { Akind: KotoKind.NamedTerm } cast } => cast.Operands[0],
+                _ => null,
+            };
+            if (initializer is not null)
+            {
+                return value.Declaration is VariableKoto ? value.Declaration : value.Declaration.Parent;
             }
 
             if (value is not { Kind: BindingSymbolKind.Capture, Declaration: FunctionKoto declaration } || HirTables.ClosureStorage(declaration) is not { } closure)
@@ -180,60 +188,64 @@ public sealed partial class Binding
             value = source;
         }
 
+        initializer = null;
+        return null;
+    }
+
+    // SPEC 13.6.1, 13.6.5: the View Target `core` or the base of it that a target names, as `core` has it; null where the target names none, or
+    // where a declaration on the way to it is `invalid`.
+    private BoundType? NamedBase(BoundType core, BoundType target, out Koto? invalid)
+    {
+        invalid = null;
+        for (var parent = core; parent is not null; parent = AdtDef.Base(this.types, parent))
+        {
+            if (parent.Symbol is { } symbol && HirTables.State(symbol.Declaration) == BindingState.Invalid)
+            {
+                invalid = symbol.Declaration;
+                return null;
+            }
+
+            if (this.SameStructuralPart(parent, target))
+            {
+                return parent;
+            }
+        }
+
         return null;
     }
 
     // SPEC 13.6.2: an object upcast: its Types (ObjectUpcastFits), then the handle it moves or the object it borrows (ObjectUpcastResult).
     private BoundType? BindObjectUpcast(ConversionKoto conversion, BindingScope scope, BoundType actual, BoundType target)
-        => this.ObjectUpcastFits(conversion, actual, target) ? this.ObjectUpcastResult(conversion, scope, actual, target) : null;
+        => this.ObjectUpcastFits(conversion, conversion.Left, actual, target) ? this.ObjectUpcastResult(conversion, scope, actual, target) : null;
 
-    // Whether the target's View Target is a base of the operand's object Type that fits the target and whose erasure holds; false once
-    // a failure is recorded or depends on an invalid declaration.
-    private bool ObjectUpcastFits(ConversionKoto conversion, BoundType actual, BoundType target)
+    // Whether the target's View Target is a base of the operand's object Type that fits the target and whose erasure holds, a requirement
+    // of `use`; false once a failure is recorded or depends on an invalid declaration.
+    private bool ObjectUpcastFits(Koto use, Koto operand, BoundType actual, BoundType target)
     {
         var core = actual.Components[0];
-        for (var parent = core; parent is not null; parent = AdtDef.Base(this.types, parent))
+        if (this.NamedBase(core, target.Components[0], out var invalid) is not { } parent)
         {
-            if (parent.Symbol is { } symbol && HirTables.State(symbol.Declaration) == BindingState.Invalid)
-            {
-                this.CompleteUntyped(conversion, symbol.Declaration);
-                return false;
-            }
-
-            if (this.SameStructuralPart(parent, target.Components[0]))
-            {
-                // SPEC 13.6.1, 15.8.1, 23.1.2: the matched base under the target's layer fits the target, and the payload's erasure
-                // holds; both are judged, their inputs independent.
-                var fits = this.FitsResult(ConversionBinding.ObjectUpcast, parent, target, conversion.Left, out var failure);
-                if (!fits)
-                {
-                    this.FailMismatch(conversion, conversion, actual, target, failure);
-                }
-
-                return this.RequireObjectErasure(conversion, conversion.Left, core, target.Components[0]) && fits;
-            }
+            _ = invalid is null ? this.FailMismatch(use, use, actual, target, ComparisonFailure.Shape) : this.CompleteUntyped(use, invalid);
+            return false;
         }
 
-        this.FailMismatch(conversion, conversion, actual, target, ComparisonFailure.Shape);
-        return false;
+        // SPEC 13.6.1, 15.8.1, 23.1.2: the matched base under the target's layer fits the target, and the payload's erasure
+        // holds; both are judged, their inputs independent.
+        var fits = this.FitsResult(ConversionBinding.ObjectUpcast, parent, target, operand, out var failure);
+        if (!fits)
+        {
+            this.FailMismatch(use, use, actual, target, failure);
+        }
+
+        return this.RequireObjectErasure(use, operand, core, target.Components[0]) && fits;
     }
 
     // An upcast whose Types fit: the handle a Place gives up, or the object it borrows, named by BorrowFailure when the Place does not lend.
     private BoundType? ObjectUpcastResult(ConversionKoto conversion, BindingScope scope, BoundType actual, BoundType target)
     {
         BoundType result;
-        if (target.HandleMode is { } targetMode)
+        if (target.HandleMode is not null)
         {
-            if (actual.HandleMode is not { } actualMode || actualMode != targetMode)
-            {
-                return this.FailMismatch(conversion, conversion, actual, target, ComparisonFailure.Shape);
-            }
-
-            if (HirTables.Symbol(KotoHelper.UnwrapParentheses(conversion.Left))?.Kind == BindingSymbolKind.PatternCandidate)
-            {
-                return this.Record(conversion, BindingRequirement.InvalidAssignment, []);
-            }
-
             if (this.IsBarePlace(conversion.Left) && this.ProveCopy(actual, this.ConstraintScope(conversion), conversion) is not ConstraintProof.Proven and var copyProof)
             {
                 return this.ProofRestsOnLimit(conversion, copyProof) ? null : this.FailAcquisition(conversion, BindingRequirement.TransferRequired, conversion.Left);
