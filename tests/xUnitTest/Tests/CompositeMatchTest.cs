@@ -7,6 +7,23 @@ namespace XunitTest;
 
 public class CompositeMatchTest
 {
+    private const string NestedCasesMoved = """
+        struct Token
+            public let id: i32
+            public init(id: i32) => self.id = id
+            drop => Console.writeLine("drop \(self.id)")
+        func make(n: i32) -> Result<Option<Token>, Token>
+            if n < 0 => return .Err(Token.init(n))
+            return if n == 0 => .Ok(.None) else => .Ok(.Some(Token.init(n)))
+        func use(n: i32) => match make(n)
+            .Ok(.Some(let t)) => Console.writeLine("\(t.id)")
+            .Ok(.None) => Console.writeLine("none")
+            .Err(_) => Console.writeLine("err")
+        use(1)
+        use(0)
+        use(-1)
+        """;
+
     [Theory]
     [InlineData("Tuple", "let x: (i32, bool) = (7, true)\nlet y = match x\n    (let n, true) if n > 0 => n\n    (_, _) => 0\nrequire y == 7 else => $abort(\"bad\")")]
     [InlineData("Enum", "enum E<T>\n    A(T)\n    B\nlet x: E<(i32, bool)> = .A((7, true))\nlet y = match x@move\n    .A((let n, true)) if n > 0 => n\n    .A(_) => 0\n    .B => -1\nrequire y == 7 else => $abort(\"bad\")")]
@@ -33,22 +50,7 @@ public class CompositeMatchTest
     // SPEC 14.8.4, 15.1.6: what a match takes apart is destroyed once, whichever of its nested Cases holds it.
     [Fact]
     public void WhatNestedCasesMoveIsDestroyedOnce()
-        => ScalarEmissionTest.EmitFixture("CompositePatternNestedMoved", """
-            struct Token
-                public let id: i32
-                public init(id: i32) => self.id = id
-                drop => Console.writeLine("drop \(self.id)")
-            func make(n: i32) -> Result<Option<Token>, Token>
-                if n < 0 => return .Err(Token.init(n))
-                return if n == 0 => .Ok(.None) else => .Ok(.Some(Token.init(n)))
-            func use(n: i32) => match make(n)
-                .Ok(.Some(let t)) => Console.writeLine("\(t.id)")
-                .Ok(.None) => Console.writeLine("none")
-                .Err(_) => Console.writeLine("err")
-            use(1)
-            use(0)
-            use(-1)
-            """, "1\ndrop 1\nnone\nerr\ndrop -1\n");
+        => ScalarEmissionTest.EmitFixture("CompositePatternNestedMoved", NestedCasesMoved, "1\ndrop 1\nnone\nerr\ndrop -1\n");
 
     [Theory]
     [InlineData("func f(x: (i32, bool)) -> i32 => match x\n    (let n, true) if n > 0 => n\n    (_, _) => 0")]
