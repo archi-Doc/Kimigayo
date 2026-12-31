@@ -120,7 +120,7 @@ export async function activate(context: ExtensionContext): Promise<void> {
           reportError(`Language server "${executable}" (kimi.serverPath): ${message}`);
         }
       };
-      const serverOptions: ServerOptions = { command: executable, args: ['lsp'] };
+      const serverOptions: ServerOptions = { command: executable, args: ['csp'] };
       const clientOptions: LanguageClientOptions = {
         documentSelector: [
           { scheme: 'file', language: 'kimi' },

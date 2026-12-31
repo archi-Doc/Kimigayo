@@ -384,6 +384,7 @@ public partial class KimiLibraryShapeTest
             ["Binding.types.witnesses"] = Rule.Memo, // A requirement's target by requirement, Contract and Subst.
             ["Binding.types.erasedTypes"] = Rule.Memo, // A Type's erased form, structural.
             ["Binding.types.erasedSubsts"] = Rule.Memo, // A substitution's erased form, structural.
+            ["Binding.types.SubjectKeys"] = Rule.Memo, // A projection's key as a subject as written, structural: its associated Types' symbols and its first subject erased; no reset, as erasedTypes.
             ["Binding.types.settledTypes"] = Rule.Memo, // A Type's settled form (TyCtxt.Settled): a function of the Type until an edit (ResetDispatch), an open one of its query.
             ["Binding.types.settledSubsts"] = Rule.Memo, // A substitution's settled form, with the same lifetime.
             ["Binding.types.substs"] = Rule.Memo, // The substitution interner: a row is its own key, keyed by no Type (constraints' class).

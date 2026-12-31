@@ -11,7 +11,7 @@ using Xunit;
 
 namespace XunitTest;
 
-// SPEC 23.4 at the process boundary: `kimi lsp` writes only protocol frames to standard output and owns the exit code.
+// SPEC 23.4 at the process boundary: `kimi csp` writes only protocol frames to standard output and owns the exit code.
 public sealed class LspProcessTest : IDisposable
 {
     private readonly string directory = Path.Combine(Path.GetTempPath(), "kimi-lsp-process-" + Guid.NewGuid().ToString("N"));
@@ -26,7 +26,7 @@ public sealed class LspProcessTest : IDisposable
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         timeout.CancelAfter(LspTestClient.Patience);
         var token = timeout.Token;
-        var start = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "Kimi.exe" : "Kimi"), "lsp")
+        var start = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "Kimi.exe" : "Kimi"), "csp")
         {
             UseShellExecute = false,
             CreateNoWindow = true,

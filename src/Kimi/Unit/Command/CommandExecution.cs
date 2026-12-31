@@ -5,7 +5,7 @@ using Kimi.Diagnostics;
 
 namespace Kimi.Command;
 
-// The command layer's one entry for every command but test and lsp (PLAN G984). Each failure is classified where it is decided: the
+// The command layer's one entry for every command but test and csp (PLAN G984). Each failure is classified where it is decided: the
 // command's own Input error (CommandInputException, SPEC 23.2.3: each of its messages, one record per independent failure) and a
 // toolchain call's failure (Toolchain, around the call only; SPEC 23.2.2: a toolchain, output or launch failure) print their message
 // and fail the command (IMPL 20.3: exit 1); Project's results
