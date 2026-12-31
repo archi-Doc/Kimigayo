@@ -952,7 +952,7 @@ public sealed partial class Binding
 
         for (var i = 0; i < origins.Count; i++)
         {
-            if (i < type.OriginArguments.Count && type.OriginArguments[i] is { } argument && (argument.Kind != OriginKind.Inference || !FollowedKind(this.ClosedValue(argument, null, BorrowPattern.None).Value)))
+            if (i < type.OriginArguments.Count && type.OriginArguments[i] is { } argument && (argument.Kind != OriginKind.Inference || !NamesFollowed(this.ClosedValue(argument, null, BorrowPattern.None).Value)))
             {
                 continue;
             }
