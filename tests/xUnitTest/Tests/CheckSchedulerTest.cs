@@ -52,7 +52,7 @@ public sealed class CheckSchedulerTest : IDisposable
         harness.At(1000);
         await harness.RunCheckAsync(block: true, whileBlocked: () => harness.At(1210).Change(path, 2, "error error"));
         Assert.Empty(await harness.PublishesAsync(path));
-        Assert.Equal(2210, harness.Session.Deadline);
+        Assert.Equal(2210, harness.Workspace.Deadline);
 
         harness.At(2210);
         await harness.RunCheckAsync();
@@ -122,7 +122,7 @@ public sealed class CheckSchedulerTest : IDisposable
         Assert.Equal(2, publishes.Count);
         Assert.Equal(0, publishes[1].GetProperty("diagnostics").GetArrayLength());
         Assert.False(publishes[1].TryGetProperty("version", out _));
-        Assert.Empty(harness.Session.Units);
+        Assert.Empty(harness.Workspace.Units);
     }
 
     [Fact]
@@ -134,7 +134,7 @@ public sealed class CheckSchedulerTest : IDisposable
         harness.At(250);
         await harness.RunCheckAsync();
         Assert.Empty(await harness.PublishesAsync(path));
-        Assert.Single(harness.Session.Units, static x => x.Key.Kind == UnitKind.Product);
+        Assert.Single(harness.Workspace.Units, static x => x.Key.Kind == UnitKind.Product);
     }
 
     [Fact]
@@ -144,7 +144,7 @@ public sealed class CheckSchedulerTest : IDisposable
         var path = this.PathOf("A.kimi");
         harness.At(0).Open(path, "error");
         harness.Message("{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"shutdown\"}");
-        Assert.Null(harness.Session.Deadline);
+        Assert.Null(harness.Workspace.Deadline);
         harness.At(1000);
         Assert.Equal(0, harness.Starts);
         Assert.Contains(await harness.FramesAsync(), static x => x.TryGetProperty("id", out var id) && id.GetInt32() == 9 && x.GetProperty("result").ValueKind == JsonValueKind.Null);
@@ -158,17 +158,17 @@ public sealed class CheckSchedulerTest : IDisposable
         harness.At(0).Open(path, "test error");
         harness.At(250);
         await harness.RunCheckAsync();
-        var test = Assert.Single(harness.Session.Units, static x => x.Key.Kind == UnitKind.Test).Value.Result;
+        var test = Assert.Single(harness.Workspace.Units, static x => x.Key.Kind == UnitKind.Test).Value.Result;
 
         harness.At(300).Change(path, 2, "error");
         harness.At(550);
         await harness.RunCheckAsync(block: true, whileBlocked: () => harness.At(600).Change(path, 3, "test error"));
-        Assert.Same(test, Assert.Single(harness.Session.Units, static x => x.Key.Kind == UnitKind.Test).Value.Result);
+        Assert.Same(test, Assert.Single(harness.Workspace.Units, static x => x.Key.Kind == UnitKind.Test).Value.Result);
         Assert.Single(await harness.PublishesAsync(path));
 
         harness.At(850);
         await harness.RunCheckAsync();
-        Assert.Single(harness.Session.Units, static x => x.Key.Kind == UnitKind.Test);
+        Assert.Single(harness.Workspace.Units, static x => x.Key.Kind == UnitKind.Test);
     }
 
     [Fact]
@@ -177,7 +177,7 @@ public sealed class CheckSchedulerTest : IDisposable
         await using var harness = new SchedulerHarness();
         var shared = this.PathOf("Shared.kimi");
         var identity = SourceIdentity.FromPath(shared);
-        harness.Session.Runner = (_, _, plan, source, _) =>
+        harness.Workspace.Runner = (_, _, plan, source, _) =>
         {
             var text = source.ReadSource(plan.Key.Owner.Value).Text!;
             return new(
@@ -214,20 +214,20 @@ public sealed class CheckSchedulerTest : IDisposable
     public async Task DesynchronizationSurvivesUnrelatedChecksAndDiskChanges()
     {
         await using var harness = new SchedulerHarness();
-        harness.Session.Runner = static (_, _, plan, source, token) => WorkspaceCheck.RunCheck(Kimigayo.CreateSilent(), plan, false, source, token);
+        harness.Workspace.Runner = static (_, _, plan, source, token) => WorkspaceCheck.RunCheck(Kimigayo.CreateSilent(), plan, false, source, token);
         var path = this.PathOf("A.kimi");
         File.WriteAllText(path, "let x = 1\n");
         harness.At(0).Open(path, "let x = 1\n");
         harness.Message($"{{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{{\"textDocument\":{{\"uri\":\"{LspTestClient.Uri(path)}\",\"version\":2}},\"contentChanges\":[{LspTestClient.Range(10, 0, 10, 0, "x")}]}}}}");
         harness.At(250);
         await harness.RunCheckAsync();
-        Assert.False(harness.Session.Store.Find(InputKey.File(path))!.State!.Established);
+        Assert.False(harness.Workspace.Store.Find(InputKey.File(path))!.State!.Established);
 
         File.WriteAllText(path, "let x = 1234\n");
         harness.At(300).Open(this.PathOf("B.kimi"), "let y = 2\n");
         harness.At(550);
         await harness.RunCheckAsync();
-        var state = harness.Session.Store.Find(InputKey.File(path))!.State!;
+        var state = harness.Workspace.Store.Find(InputKey.File(path))!.State!;
         Assert.False(state.Established);
         Assert.True(state.Overlay);
         Assert.Single(await harness.PublishesAsync(path));
@@ -235,7 +235,7 @@ public sealed class CheckSchedulerTest : IDisposable
         harness.At(600).Change(path, 3, "let x = 1\n");
         harness.At(850);
         await harness.RunCheckAsync();
-        Assert.True(harness.Session.Store.Find(InputKey.File(path))!.State!.Established);
+        Assert.True(harness.Workspace.Store.Find(InputKey.File(path))!.State!.Established);
         Assert.Equal(0, (await harness.PublishesAsync(path))[1].GetProperty("diagnostics").GetArrayLength());
     }
 
@@ -244,13 +244,13 @@ public sealed class CheckSchedulerTest : IDisposable
     {
         // The client applied every change, so dropping the notification would leave the server's text silently stale.
         await using var harness = new SchedulerHarness();
-        harness.Session.Runner = static (_, _, plan, source, token) => WorkspaceCheck.RunCheck(Kimigayo.CreateSilent(), plan, false, source, token);
+        harness.Workspace.Runner = static (_, _, plan, source, token) => WorkspaceCheck.RunCheck(Kimigayo.CreateSilent(), plan, false, source, token);
         var path = this.PathOf("A.kimi");
         harness.At(0).Open(path, "let x = 1\n");
         harness.Message($"{{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{{\"textDocument\":{{\"uri\":\"{LspTestClient.Uri(path)}\",\"version\":2}},\"contentChanges\":[{LspTestClient.Range(0, 0, 0, 0, "x")},{{\"text\":null}}]}}}}");
         harness.At(250);
         await harness.RunCheckAsync();
-        Assert.False(harness.Session.Store.Find(InputKey.File(path))!.State!.Established);
+        Assert.False(harness.Workspace.Store.Find(InputKey.File(path))!.State!.Established);
         var frames = await harness.FramesAsync();
         Assert.Contains(frames, static x => LspTestClient.IsLog(x, "Invalid params"));
         Assert.Contains(frames, static x => LspTestClient.IsLog(x, "out of sync"));
@@ -258,7 +258,20 @@ public sealed class CheckSchedulerTest : IDisposable
         harness.At(300).Change(path, 3, "let x = 1\n");
         harness.At(550);
         await harness.RunCheckAsync();
-        Assert.True(harness.Session.Store.Find(InputKey.File(path))!.State!.Established);
+        Assert.True(harness.Workspace.Store.Find(InputKey.File(path))!.State!.Established);
+    }
+
+    [Fact]
+    public async Task ARepeatedOpenResynchronizesTheDocument()
+    {
+        await using var harness = new SchedulerHarness();
+        var path = this.PathOf("A.kimi");
+        harness.At(0).Open(path, "fine");
+        harness.Message($"{{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{{\"textDocument\":{{\"uri\":\"{LspTestClient.Uri(path)}\",\"version\":2}},\"contentChanges\":[{LspTestClient.Range(9, 0, 9, 0, "x")}]}}}}");
+        harness.At(100).Open(path, "error");
+        harness.At(350);
+        await harness.RunCheckAsync();
+        Assert.Equal(["Fake_Kd"], Codes(Assert.Single(await harness.PublishesAsync(path))));
     }
 
     [Fact]
@@ -276,7 +289,7 @@ public sealed class CheckSchedulerTest : IDisposable
         harness.At(300).Message($"{{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didClose\",\"params\":{{\"textDocument\":{{\"uri\":\"{spelling}\"}}}}}}");
         harness.At(550);
         await harness.RunCheckAsync();
-        Assert.Empty(harness.Session.Units);
+        Assert.Empty(harness.Workspace.Units);
 
         // The close released the first spelling too, so a reopened document receives its changes.
         harness.At(600).Open(path, "fine");
@@ -295,13 +308,13 @@ public sealed class CheckSchedulerTest : IDisposable
         var source = this.PathOf("Lib/Nested/Test.kimi");
         Directory.CreateDirectory(Path.GetDirectoryName(source)!);
         await using var harness = new SchedulerHarness();
-        harness.Session.Runner = static (_, _, _, _, _) => new(CheckOutcome.Completed, true, TestPresence.No, DiagnosticResult.Empty);
+        harness.Workspace.Runner = static (_, _, _, _, _) => new(CheckOutcome.Completed, true, TestPresence.No, DiagnosticResult.Empty);
         harness.At(0).Open(app, File.ReadAllText(app));
         harness.At(1).Open(source, "test");
         harness.At(251);
         await harness.RunCheckAsync();
-        Assert.Contains(harness.Session.Units.Keys, key => key.Owner == SourceIdentity.FromPath(leaf) && key.Kind == UnitKind.Product);
-        Assert.DoesNotContain(harness.Session.Units.Keys, key => key.Owner == SourceIdentity.FromPath(source));
+        Assert.Contains(harness.Workspace.Units.Keys, key => key.Owner == SourceIdentity.FromPath(leaf) && key.Kind == UnitKind.Product);
+        Assert.DoesNotContain(harness.Workspace.Units.Keys, key => key.Owner == SourceIdentity.FromPath(source));
     }
 
     [Fact]
@@ -309,16 +322,16 @@ public sealed class CheckSchedulerTest : IDisposable
     {
         var project = this.WriteProject("App");
         await using var harness = new SchedulerHarness();
-        harness.Session.Runner = static (_, _, _, _, _) => new(CheckOutcome.Completed, true, TestPresence.No, DiagnosticResult.Empty);
+        harness.Workspace.Runner = static (_, _, _, _, _) => new(CheckOutcome.Completed, true, TestPresence.No, DiagnosticResult.Empty);
         harness.At(0).Open(project, File.ReadAllText(project));
         harness.At(250);
         await harness.RunCheckAsync(beforeCommit: () => harness.At(260).Open(this.PathOf("App/New.kimi"), "new"));
-        Assert.Empty(harness.Session.Units);
+        Assert.Empty(harness.Workspace.Units);
         Assert.Empty(await harness.PublishesAsync(project));
 
         harness.At(510);
         await harness.RunCheckAsync();
-        Assert.Single(harness.Session.Units, static x => x.Key.Kind == UnitKind.Product);
+        Assert.Single(harness.Workspace.Units, static x => x.Key.Kind == UnitKind.Product);
     }
 
     // SPEC 23.4 (G1624, O-593 (a)): a listing naming a project file that is not well-formed UTF-16 (<D800>, a lone surrogate, on a host
@@ -336,12 +349,12 @@ public sealed class CheckSchedulerTest : IDisposable
         File.WriteAllText(project, $"OutputKind=\"Library\" Targets={{\"{TargetProfile.Windows.Target}\"}}");
         File.WriteAllText(source, "main");
         await using var harness = new SchedulerHarness();
-        harness.Session.Runner = static (_, _, _, _, _) => new(CheckOutcome.Completed, true, TestPresence.No, DiagnosticResult.Empty);
+        harness.Workspace.Runner = static (_, _, _, _, _) => new(CheckOutcome.Completed, true, TestPresence.No, DiagnosticResult.Empty);
         harness.At(0).Open(source, "main");
         harness.At(250);
         await harness.RunCheckAsync();
-        Assert.Equal(planned, harness.Session.Units.Keys.Any(key => key.Owner == SourceIdentity.FromPath(project)));
-        Assert.Equal(planned, harness.Session.Units.Count != 0);
+        Assert.Equal(planned, harness.Workspace.Units.Keys.Any(key => key.Owner == SourceIdentity.FromPath(project)));
+        Assert.Equal(planned, harness.Workspace.Units.Count != 0);
     }
 
     // SPEC 23.2.3 (DECISIONS R9-M12, PLAN G1717): only the run's token decides its cancellation, so an OperationCanceledException that
@@ -351,10 +364,11 @@ public sealed class CheckSchedulerTest : IDisposable
     {
         await using var harness = new SchedulerHarness();
         var exception = new OperationCanceledException();
-        harness.Session.Runner = (_, _, _, _, _) => throw exception;
+        harness.Workspace.Runner = (_, _, _, _, _) => throw exception;
         harness.At(0).Open(this.PathOf("A.kimi"), "fine");
         harness.At(250);
         Assert.Same(exception, (await harness.CheckAsync()).Failure);
+        Assert.Contains(await harness.FramesAsync(), static x => LspTestClient.IsLog(x, "The workspace check failed: "));
     }
 
     // SPEC 23.4: a project file that does not load is the state of its project: the units it had stay, and each reports the load's failure
@@ -369,20 +383,20 @@ public sealed class CheckSchedulerTest : IDisposable
         harness.At(1).Open(source, "test error");
         harness.At(251);
         await harness.RunCheckAsync();
-        var units = harness.Session.Units.Keys.ToHashSet();
+        var units = harness.Workspace.Units.Keys.ToHashSet();
         Assert.Equal([UnitKind.Product, UnitKind.Test], units.Select(static x => x.Kind).Order());
 
         harness.At(300).Change(project, 2, "OutputKind=");
         harness.At(550);
         await harness.RunCheckAsync();
-        Assert.Equal(units, harness.Session.Units.Keys.ToHashSet());
+        Assert.Equal(units, harness.Workspace.Units.Keys.ToHashSet());
         Assert.Equal(["ProjectLoadFailed_Kd"], Codes(Assert.Single(await harness.PublishesAsync(project))));
         Assert.Empty(Codes((await harness.PublishesAsync(source))[^1]));
 
         harness.At(600).Change(project, 3, File.ReadAllText(project));
         harness.At(850);
         await harness.RunCheckAsync();
-        Assert.Equal(units, harness.Session.Units.Keys.ToHashSet());
+        Assert.Equal(units, harness.Workspace.Units.Keys.ToHashSet());
         Assert.Empty(Codes((await harness.PublishesAsync(project))[^1]));
         Assert.Equal(["Fake_Kd"], Codes((await harness.PublishesAsync(source))[^1]));
     }
@@ -403,7 +417,7 @@ public sealed class CheckSchedulerTest : IDisposable
         harness.At(600).Close(this.PathOf("Lib/Lib.kimi"));
         harness.At(850);
         await harness.RunCheckAsync();
-        Assert.Contains(harness.Session.Units.Keys, key => key.Owner == SourceIdentity.FromPath(library) && key.Kind == UnitKind.Product);
+        Assert.Contains(harness.Workspace.Units.Keys, key => key.Owner == SourceIdentity.FromPath(library) && key.Kind == UnitKind.Product);
         Assert.Single(await harness.PublishesAsync(library));
     }
 
@@ -417,13 +431,13 @@ public sealed class CheckSchedulerTest : IDisposable
         harness.At(0).Open(source, "error");
         harness.At(250);
         await harness.RunCheckAsync();
-        Assert.Equal(SourceIdentity.FromPath(source), Assert.Single(harness.Session.Units.Keys).Owner);
+        Assert.Equal(SourceIdentity.FromPath(source), Assert.Single(harness.Workspace.Units.Keys).Owner);
 
         var project = this.WriteProject("App");
         harness.At(300).Watched(project);
         harness.At(550);
         await harness.RunCheckAsync();
-        Assert.Equal(SourceIdentity.FromPath(project), Assert.Single(harness.Session.Units.Keys).Owner);
+        Assert.Equal(SourceIdentity.FromPath(project), Assert.Single(harness.Workspace.Units.Keys).Owner);
         Assert.Equal([1, 0, 1], (await harness.PublishesAsync(source)).Select(static x => Codes(x).Length));
     }
 
@@ -439,7 +453,7 @@ public sealed class CheckSchedulerTest : IDisposable
         harness.At(0).Open(source, "error");
         harness.At(250);
         await harness.RunCheckAsync();
-        Assert.Equal(new(SourceIdentity.FromPath(project), UnitKind.FailedRoot, string.Empty), Assert.Single(harness.Session.Units.Keys));
+        Assert.Equal(new(SourceIdentity.FromPath(project), UnitKind.FailedRoot, string.Empty), Assert.Single(harness.Workspace.Units.Keys));
         Assert.Equal(["ProjectLoadFailed_Kd"], Codes(Assert.Single(await harness.PublishesAsync(project))));
         Assert.Empty(await harness.PublishesAsync(source));
     }
@@ -449,7 +463,7 @@ public sealed class CheckSchedulerTest : IDisposable
     public async Task ARemovedLastTestRetiresTheTestUnitAndItsList()
     {
         await using var harness = new SchedulerHarness();
-        harness.Session.Runner = static (_, _, plan, source, _) =>
+        harness.Workspace.Runner = static (_, _, plan, source, _) =>
         {
             var path = plan.Key.Owner.Value;
             var presence = source.ReadSource(path).Text!.Contains("test", StringComparison.Ordinal) ? TestPresence.Yes : TestPresence.No;
@@ -460,13 +474,13 @@ public sealed class CheckSchedulerTest : IDisposable
         harness.At(0).Open(path, "test");
         harness.At(250);
         await harness.RunCheckAsync();
-        Assert.Contains(harness.Session.Units.Keys, static x => x.Kind == UnitKind.Test);
+        Assert.Contains(harness.Workspace.Units.Keys, static x => x.Kind == UnitKind.Test);
         Assert.Equal(["Fake_Kd"], Codes(Assert.Single(await harness.PublishesAsync(path))));
 
         harness.At(300).Change(path, 2, "fine");
         harness.At(550);
         await harness.RunCheckAsync();
-        Assert.Equal(UnitKind.Product, Assert.Single(harness.Session.Units.Keys).Kind);
+        Assert.Equal(UnitKind.Product, Assert.Single(harness.Workspace.Units.Keys).Kind);
         Assert.Empty(Codes((await harness.PublishesAsync(path))[^1]));
     }
 
@@ -484,14 +498,14 @@ public sealed class CheckSchedulerTest : IDisposable
         harness.At(1).Open(kept, "error");
         harness.At(251);
         await harness.RunCheckAsync();
-        var units = harness.Session.Units.Keys.ToHashSet();
+        var units = harness.Workspace.Units.Keys.ToHashSet();
 
         harness.At(300).Close(closed);
         harness.At(301).Change(kept, 2, "error error");
         harness.At(302).Open(added, "error");
         harness.At(552);
         await harness.RunCheckAsync(beforeAdoption: () => harness.At(560).Watched(this.PathOf("App.kimiproj")));
-        Assert.Equal(units, harness.Session.Units.Keys.ToHashSet());
+        Assert.Equal(units, harness.Workspace.Units.Keys.ToHashSet());
         Assert.Single(await harness.PublishesAsync(closed));
         Assert.Equal([1, 2], (await harness.PublishesAsync(kept)).Select(static x => Codes(x).Length));
         Assert.Empty(await harness.PublishesAsync(added));
@@ -515,7 +529,7 @@ public sealed class CheckSchedulerTest : IDisposable
         harness.At(300).Close(source);
         harness.At(550);
         await harness.RunCheckAsync(beforeCommit: () => harness.At(560).Watched(library));
-        Assert.DoesNotContain(harness.Session.Units.Keys, key => key.Owner == SourceIdentity.FromPath(library));
+        Assert.DoesNotContain(harness.Workspace.Units.Keys, key => key.Owner == SourceIdentity.FromPath(library));
         Assert.Empty(Codes((await harness.PublishesAsync(source))[^1]));
     }
 
@@ -549,7 +563,7 @@ public sealed class CheckSchedulerTest : IDisposable
             }
             else
             {
-                harness.Session.Process(EndOfInput.Instance, harness.Now);
+                harness.Process(EndOfInput.Instance);
             }
         }
     }
@@ -608,13 +622,16 @@ public sealed class CheckSchedulerTest : IDisposable
         public SchedulerHarness(int? quietPeriod = 250)
         {
             this.Sender = new(this.output);
-            this.Session = new(this.Sender, this.Start, item => this.posted.Writer.TryWrite(item)) { Runner = this.Run };
+            this.Workspace = new(this.Start, item => this.posted.Writer.TryWrite(item)) { Runner = this.Run };
+            this.Session = new(this.Sender, this.Workspace);
             var period = quietPeriod is { } value ? $"\"checkQuietPeriodMs\":{value}," : string.Empty;
             this.Message($"{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{{\"capabilities\":{{}},\"initializationOptions\":{{{period}\"target\":\"{TargetProfile.Windows.Target}\"}}}}}}");
             this.Message("{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}");
         }
 
         public LspSender Sender { get; }
+
+        public Workspace Workspace { get; }
 
         public LspSession Session { get; }
 
@@ -627,12 +644,15 @@ public sealed class CheckSchedulerTest : IDisposable
         public SchedulerHarness At(long now)
         {
             this.Now = now;
-            this.Session.Tick(now);
+            this.Workspace.Tick(now);
             return this;
         }
 
+        public void Process(object item)
+            => LspServer.Process(item, this.Now, this.Workspace, this.Session);
+
         public void Message(string json)
-            => this.Session.Process(LspMessageReader.Parse(Encoding.UTF8.GetBytes(json)), this.Now);
+            => this.Process(LspMessageReader.Parse(Encoding.UTF8.GetBytes(json)));
 
         public void Open(string path, string text)
             => this.Message($"{{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{{\"textDocument\":{{\"uri\":\"{LspTestClient.Uri(path)}\",\"languageId\":\"kimi\",\"version\":1,\"text\":{JsonSerializer.Serialize(text)}}}}}}}");
@@ -686,7 +706,7 @@ public sealed class CheckSchedulerTest : IDisposable
                     beforeAdoption?.Invoke();
                 }
 
-                this.Session.Process(item, this.Now);
+                this.Process(item);
                 if (item is CheckDone done)
                 {
                     await worker;

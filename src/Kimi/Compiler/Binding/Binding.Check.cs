@@ -350,7 +350,7 @@ public sealed partial class Binding
     {
         public BoundOrigin Origin(BoundOrigin origin, OriginVariance variance, int place = -1)
         {
-            if (origin.IsPerCall || (binding.ValueIn(origin, function, borrows).Read is var read && ReferenceEquals(read, origin)))
+            if (origin.IsPerCall || (binding.ValueIn(origin, function, borrows).Read is var read && ReferenceEquals(read, origin) && origin.Kind != OriginKind.Intersection))
             {
                 return origin;
             }
