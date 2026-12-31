@@ -1400,7 +1400,8 @@ public sealed partial class Binding
                 }
                 else if (this.ChainsOf(end, region, body, borrows) is { Open: false } set)
                 {
-                    if (this.LowersExist(end, body, borrows)) // Determined without own relations.
+                    // Determined without own relations.
+                    if (this.LowersExist(end, body, borrows))
                     {
                         this.GatheredEnds(set, borrows, work); // Each is read as any other: the class itself, reached through a recorded value, is none.
                     }
