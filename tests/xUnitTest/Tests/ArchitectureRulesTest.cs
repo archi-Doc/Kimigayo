@@ -400,6 +400,7 @@ public class ArchitectureRulesTest
         "Binding.Lints.cs:HasValue=2 kind",
         "Binding.LocalOrigins.cs:InferLocalOrigins=1 key", // PLAN G2842: an assertion that the kept rows are those of the declared Type, no verdict
         "Binding.LocalOrigins.cs:ResolveInitializerOrigins=1 key", // PLAN G2842: the same for the local's own Type
+        "Binding.LocalRegions.Exclusion.cs:GivesBesideNone=1 sufficient", // Q-1859: a part equal to the giving one gives nothing more; for any other JoinOwnRelations asks the relations
         "Binding.Materialization.cs:TemporaryAt=1 unchanged", // PLAN G2095: Materialization's position test, moved with its comparison.
         "Binding.NumericConversions.cs:BindBitConversion=3 kind",
         "Binding.NumericConversions.cs:BindWrapConversion=1 kind",

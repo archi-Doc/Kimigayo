@@ -614,6 +614,10 @@ public readonly record struct BindingObligation(BindingObligationKind Kind, Koto
     // Type stands (RequireInputPremises: a literal, a default): the call owes it, and no Type of an argument states it.
     internal bool OfSignature { get; init; }
 
+    // SPEC 15.3.6: an own relation that its producer alone knows as one, since other rows name the same regions: of a Type argument of a call, which its solution owes
+    // (RequireFormation; what the callee writes gives none), or what a compared Type needs of an Origin that an initializer infers (Binding.BoundInitializerOrigin).
+    internal bool Own { get; init; }
+
     // SPEC 15.8.2 ("a callable that either calls, hands on or converts may supply, a callable by its contract"): a relation of a comparison that holds, whatever
     // proves it (Binding.PublishSupply). It is no row and no premise: only the reader that forms the comparison's rows takes it (FormComparisonRows, AddHandedBy), as a supply. A premise of a callee's input is one too (SupplyInput), which FormBodyRelation records.
     internal bool SupplyOnly { get; init; }
@@ -800,6 +804,9 @@ internal readonly struct CallableInstance
     internal Koto? Clause { get; private init; }
 
     internal bool WellFormed { get; private init; }
+
+    // Whether it asks what a Type needs of itself, an own relation of a Type with inference variables of its own (SPEC 15.3.6).
+    internal bool IsNeed => this.WellFormed || this.Clause is not null;
 
     // The same comparison, asked for `clause`, or without one for a Type's well-formedness (WellFormedPremise.Clause).
     internal CallableInstance Needing(Koto? clause) => this with { Clause = clause, WellFormed = clause is null };

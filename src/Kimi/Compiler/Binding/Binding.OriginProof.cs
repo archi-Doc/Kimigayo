@@ -663,7 +663,7 @@ public sealed partial class Binding
     {
         if (this.BoundedInitializer(longer, shorter, use) is { } local)
         {
-            this.BoundInitializerOrigin(local, shorter, longer, use, condition);
+            this.BoundInitializerOrigin(local, shorter, longer, use, condition, comparison.IsNeed);
             return ConjunctFit.Initializer;
         }
 
@@ -679,7 +679,7 @@ public sealed partial class Binding
         {
             if (this.collectingFits)
             {
-                this.BoundInitializerOrigin(local, shorter, longer, use, condition);
+                this.BoundInitializerOrigin(local, shorter, longer, use, condition, comparison.IsNeed);
             }
 
             return ConjunctFit.Initializer;
@@ -977,15 +977,15 @@ public sealed partial class Binding
     // Records `bound` for the Origin `variable` that `local`'s initializer infers, on its record (RecordInitializerBound). The obligation is
     // the fit's one row and keeps the bound whole. What a body inside the initializer publishes of it is known only once that body is bound
     // and its receiver classified, so the local's declaration takes it from the obligation then (ResolveInitializerOrigins).
-    private void BoundInitializerOrigin(VariableKoto local, BoundOrigin variable, BoundOrigin bound, Koto use, BorrowPattern condition)
+    private void BoundInitializerOrigin(VariableKoto local, BoundOrigin variable, BoundOrigin bound, Koto use, BorrowPattern condition, bool own)
     {
         this.InitializerDeclaration(local);
         if (this.formingBody == variable.Body)
         {
-            this.RecordInitializerBound(variable, bound, use, condition);
+            this.RecordInitializerBound(variable, bound, use, condition, own);
         }
 
-        this.AddObligation(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, bound, variable) { Cases = new(condition) });
+        this.AddObligation(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, bound, variable) { Cases = new(condition), Own = own });
     }
 
     // SPEC 15.3.2, 15.3.3, 6.1.3, 6.1.4 (DECISIONS R7-M320, PLAN G2014): the one enumeration of the clauses that a use of `type` owes and
