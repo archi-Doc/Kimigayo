@@ -66,6 +66,32 @@ public class PairCaseTypeTest
         Assert.Same(projection, c.Binding.CaseType(projection, uniq));
     }
 
+    // SPEC 8.15.2 (DECISIONS R4-M246, R7-M208; PLAN G4202): a pair slot holds its binder's whole Type. In the owner case `T` alone says no case, so
+    // the argument stays as formed, an Item's as a Struct's (fail-before: the Item's was `T`, whose own direct target is another Type); in the uniq
+    // case an Item's is the case's Type, and a Struct's stays as its storage was formed. A plain slot's is the case's in each.
+    [Theory]
+    [InlineData("two<s/T, s/T>", false)]
+    [InlineData("Two<s/T, s/T>.make", true)]
+    [InlineData("Two<s/T, s/T>.make()", true)]
+    public void APairSlotsArgumentStaysAsFormed(string value, bool stored)
+    {
+        var c = Parse($"struct Two<h/V, W>\n    public init() => ()\n    public func make() -> Two<h/V, W> => Two<h/V, W>.init()\nfunc two<h/V, W>(a: h/V, b: W) -> () => ()\n" +
+            $"func f<s/T>(value: s/T) -> ()\n    s is owner or uniq\n    let v = {value}\n    ()");
+        Assert.True(c.Bind().IsComplete, Describe(c));
+        var target = Function(c, "f").SymbolOf()!.Schema!.GenericSlots[0].Symbol;
+        var type = KotoTree.Walk(Function(c, "f")).OfType<VariableKoto>().Single(static x => x.NameKoto.IdentifierName == "v").SymbolOf()!.Type!;
+        foreach (var semantics in new[] { SemanticsKind.Owner, SemanticsKind.Uniq })
+        {
+            ReadOnlySpan<PairCase> cases = [new(target, semantics)];
+            var formed = c.Binding.CaseType(type, cases);
+            Assert.Same(formed, c.Binding.CaseType(formed, cases));
+            var (whole, instance) = type.Components.Count == 1 ? (type.Components[0], formed.Components[0]) : (type, formed); // A member's Item: its declaring Type.
+            Assert.True(whole.Components[0].IsPairLayer);
+            Assert.Same(stored || semantics == SemanticsKind.Owner ? whole.Components[0] : c.Binding.CaseType(whole.Components[0], cases), instance.Components[0]);
+            Assert.Same(c.Binding.CaseType(whole.Components[1], cases), instance.Components[1]);
+        }
+    }
+
     [Fact]
     public void NestedPairLayersFormInnerFirst()
     {
@@ -154,13 +180,10 @@ public class PairCaseTypeTest
         Assert.Equal(3, binders.Count);
         Assert.Equal("H", binders[0].Target.Name);
         Assert.Equal(SemanticsMask.Owner | SemanticsMask.ValueBorrow, binders[0].Admitted);
-        Assert.True(binders[0].Resolved);
         Assert.Equal("T", binders[1].Target.Name);
         Assert.Equal(SemanticsMask.Owner | SemanticsMask.Uniq, binders[1].Admitted);
-        Assert.True(binders[1].Resolved);
         Assert.Equal("V", binders[2].Target.Name);
         Assert.Equal(SemanticsMask.Owner | SemanticsMask.Rc, binders[2].Admitted);
-        Assert.True(binders[2].Resolved);
         Assert.Equal(12, PairBinder.CaseProduct(binders));
 
         // The numbers (SPEC 8.15.2, 15.6.5): the binders that mix a borrow with another Semantics in their declaring scopes, outer first.
@@ -178,16 +201,32 @@ public class PairCaseTypeTest
         Assert.Equal([BorrowPattern.None, BorrowPattern.None, BorrowPattern.OtherOf(2)], binders.Select(static x => x.Other));
     }
 
-    // SPEC 8.3.4, 8.15 (PLAN G750, C-285): a binder that admits no case makes the product 0, read before any division, even after the
-    // product saturated; the product of the others saturates as before.
+    // SPEC 8.15.2: the product of the binders' cases, saturated; a scope without a binder has one case.
     [Fact]
-    public void CaseProductIsZeroWhenABinderAdmitsNoCase()
+    public void CaseProductSaturates()
     {
-        var none = new PairBinder(null!, SemanticsMask.None, BorrowPattern.None, BorrowPattern.None);
-        var all = none with { Admitted = SemanticsMask.All };
-        Assert.Equal(0, PairBinder.CaseProduct([all, none, all]));
-        Assert.Equal(0, PairBinder.CaseProduct([.. Enumerable.Repeat(all, 30), none]));
+        var all = new PairBinder(null!, SemanticsMask.All, BorrowPattern.None, BorrowPattern.None);
+        Assert.Equal(1, PairBinder.CaseProduct([]));
+        Assert.Equal(18, PairBinder.CaseProduct([all, all with { Admitted = SemanticsMask.Owner | SemanticsMask.Ref }]));
         Assert.Equal(long.MaxValue, PairBinder.CaseProduct([.. Enumerable.Repeat(all, 30)]));
+    }
+
+    // SPEC 8.3.4, 8.15.2: a body always has cases. Where the premises empty a pair binder's set, the binder lists the nine Semantics
+    // (BodyCases), while a reader that asks a requirement on them reads the empty set (AdmittedSemantics).
+    [Theory]
+    [InlineData("    s is owner\n    s is ref\n", SemanticsMask.None, SemanticsMask.All)]
+    [InlineData("    s is owner or ref\n", SemanticsMask.Owner | SemanticsMask.Ref, SemanticsMask.Owner | SemanticsMask.Ref)]
+    [InlineData("", SemanticsMask.All, SemanticsMask.All)]
+    public void ABodyAlwaysHasCases(string premises, SemanticsMask admitted, SemanticsMask cases)
+    {
+        var c = Parse("func f<s/T>(x: s/T) -> ()\n" + premises + "    ()\n");
+        c.Bind();
+        var f = Function(c, "f");
+        var binders = new List<PairBinder>();
+        PairBinder.Collect(c.Binding, f, binders);
+        var binder = Assert.Single(binders);
+        Assert.Equal(cases, binder.Admitted);
+        Assert.Equal(admitted, c.Binding.AdmittedSemantics(binder.Target.WholeType!, c.Binding.ConstraintScope(f)));
     }
 
     // SPEC 8.15.2 (RS-1): Next walks each borrow pattern within a given one once, from None up in ascending order, then None again.
@@ -336,7 +375,7 @@ public class PairCaseTypeTest
     [InlineData("contract C\n    func size(self: ref/Self) -> i32\n\nstruct H<s/T>\n    s is owner or uniq\n    let n: i32\n    Self is C when s is uniq\n        public func size(self: ref/Self) -> i32\n            return self.n\n        public func apply<F>(self: ref/Self, f: F) -> i32\n            F is Callable<owner, (s/T) -> uniq/i32>\n            return self.n\n", "")] // tw-when-v: V, fail-first: a conditional block member reads the conformance scope, where `when s is uniq` narrows s
     [InlineData("contract C\n\nstruct H<s/T, F>\n    s is owner or uniq\n    Self is C when F is Callable<owner, (s/T) -> uniq/i32>, s is uniq\n    let f: F\n", "")] // tw-wcall-v: V, fail-first: a `when` Callable atom written before the Semantics atom that narrows its binder
     [InlineData("func g<s/U, F>(d: s/U, f: F) -> ref/i32\n    s is owner\n    F is Callable<owner, (s/U) -> ref/i32>\n    return f@move(d@move)\n", "")] // tw-own-use2-v: V, fail-first: no borrow case, so S's result is static, as the body's use needs
-    [InlineData("struct View<T> {origin source}\n    let data: ref{source}/T\n\ncontract K<W>\n\nfunc g<s/U, X>(d: s/U, x: ref{origin v}/i32, y: X) -> ref/i32\n    s is ref or uniq\n    X is K<View<i32>{v}>\n    return x\n", "")] // tw-e5-v: V, fail-first: an Origin named in a Constraint demands g's header during clause binding (E5)
+    [InlineData("struct View<T> {origin source}\n    let data: ref{source}/T\n\ncontract K<W>\n\nfunc g<s/U, X>(d: s/U, x: Option<ref{origin v}/i32>, y: X) -> ref/i32\n    s is ref or uniq\n    X is K<View<i32>{v}>\n    return $abort(\"no\")\n", "")] // e5-one-v: V: an Origin named in a Constraint demands g's header during clause binding (E5)
     [InlineData("contract Peek<s/T, U>\n    s is valueborrow\n\nfunc g<s2/V, U, X, F>(d: s2/V, x: X, f: F) -> i32\n    s2 is uniq\n    X is Peek<s2/V, U>\n    F is Callable<owner, (s2/V) -> uniq/i32>\n    return 0\n", "")] // tw-peek-cl-v: V, fail-first: every case is settled whatever a Contract premise supplies later
     [InlineData("contract C\n\nstruct Holder<s/T, F>\n    s is owner or ref\n    Self is C\n    F is Callable<owner, (s/T) -> ref/i32>\n    let f: F\n", "")] // tw-sconf-v: V, fail-first: a conformance declaration names a declared Contract but is no premise, so W holds (no NamesContract row)
     [InlineData("func g<s/U, F>(d: s/U, f: F) -> i32\n    s is owner or uniq\n    F is Callable<owner, (s/U) -> uniq/i32>\n    return 0\n", "MissingOriginBinding_Kd 3:35")] // sw-ex-i: I, fail-first: the owner case has no direct borrowed input for the exclusive result (SPEC 15.4.3 rule 2)
@@ -434,10 +473,10 @@ public class PairCaseTypeTest
     // SPEC 8.1.2, 10.8, 13.5.5, 15.6.4 step 3: a callee's layer formed under such a pair of the caller is its target too, for every reader of the call: the
     // evidence, the parameter that an argument fits, the slot below the layer, and the relations that the layer's Type stores.
     [Theory]
-    [InlineData("func far<s/T>(p: s/i32, k: s/T) -> s/i32\n    s is owner or uniq\n    return p@move\nfunc two<t/Y>(p: t/(i32), k: t/Y) -> t/(i32)\n    t is owner\n    return far(p, k@move)\n", "")] // V
-    [InlineData("func far<s/T>(p: s/i32, k: s/T) -> s/i32\n    s is owner or uniq\n    return p@move\nfunc two<t/Y>(p: t/(bool), k: t/Y) -> i32\n    t is owner\n    return far(p, k@move)\n", "NoApplicableOverload_Kd 6:12")] // I
-    [InlineData("func far<s/T>(p: s/i32, k: s/T) -> s/i32\n    s is owner or uniq\n    return p@move\nfunc two<t/Y>(k: t/Y) -> t/(i32)\n    t is owner\n    return far(7, k@move)\n", "")] // V: a literal
-    [InlineData("func far<s/T>(p: s/i32, k: s/T) -> s/i32\n    s is owner or uniq\n    return p@move\nfunc two<t/Y>(p: t/(i32), k: t/Y) -> i32\n    t is owner\n    let g: (t/(i32), t/Y) -> t/(i32) = far\n    return g(p, k@move)\n", "")] // V: a function reference
+    [InlineData("func far<s/T>(p: s{origin pOrigin}/i32, k: s{origin kOrigin}/T) -> s{pOrigin and kOrigin}/i32\n    s is owner or uniq\n    return p@move\nfunc two<t/Y>(p: t/(i32), k: t/Y) -> t/(i32)\n    t is owner\n    return far(p, k@move)\n", "")] // V
+    [InlineData("func far<s/T>(p: s{origin pOrigin}/i32, k: s{origin kOrigin}/T) -> s{pOrigin and kOrigin}/i32\n    s is owner or uniq\n    return p@move\nfunc two<t/Y>(p: t/(bool), k: t/Y) -> i32\n    t is owner\n    return far(p, k@move)\n", "NoApplicableOverload_Kd 6:12")] // I
+    [InlineData("func far<s/T>(p: s{origin pOrigin}/i32, k: s{origin kOrigin}/T) -> s{pOrigin and kOrigin}/i32\n    s is owner or uniq\n    return p@move\nfunc two<t/Y>(k: t/Y) -> t/(i32)\n    t is owner\n    return far(7, k@move)\n", "")] // V: a literal
+    [InlineData("func far<s/T>(p: s{origin pOrigin}/i32, k: s{origin kOrigin}/T) -> s{pOrigin and kOrigin}/i32\n    s is owner or uniq\n    return p@move\nfunc two<t/Y>(p: t/(i32), k: t/Y) -> i32\n    t is owner\n    let g: (t/(i32), t/Y) -> t/(i32) = far\n    return g(p, k@move)\n", "")] // V: a function reference
     [InlineData("func far<s/T, U>(a: s/T, b: Option<s{origin o}/U>, c: U) -> i32\n    s is owner or ref\n    return 3\nfunc two<t/Y>(a: t/Y, b: Option<t/(i32)>, c: i32) -> i32\n    t is owner\n    return far(a@move, b, c)\n", "")] // V: below another Type, and the slot under it
     [InlineData("func far<s/T, U>(a: s/T, b: s/U, c: ref/U) -> i32\n    s is owner or uniq\n    return 3\nfunc two<t/Y>(a: t/Y, b: t/Y, c: ref/Y) -> i32\n    t is owner\n    return far(a@move, b@move, c)\n", "")] // V: an original of the binding's own pair gives U its target
     [InlineData("struct G<t/Y> {origin h}\n    t is owner or ref\n    public let y: t{h}/Y\n    public init(y: t{h}/Y) => self.y = y@move\n    public func far(self: ref/Self, p: Option<t{h}/i32>) -> i32 => 3\n    public func two(self: ref/Self, p: Option<t{h}/(i32)>) -> i32\n        t is owner\n        return self.far(p)\n", "")] // V: a member under its own clause
@@ -476,11 +515,42 @@ public class PairCaseTypeTest
     [InlineData("contract Bag<V>\n    associate Item\n    func bag(self: ref/Self) -> Self.Item\nstruct S<t/Y>\n    public init() => ()\n    Self is Bag<t{static}/(i32)> when t is owner\n        associate Bag<i32>.Item is i64\n        public func bag(self: ref/Self) -> i64 => 4\n", "")] // V: by its target
     [InlineData("contract Bag<V>\n    associate Item\n    func bag(self: ref/Self) -> Self.Item\ncontract Sub<V>: Bag<V>\n    func sub(self: ref/Self) -> i32\nstruct S<t/Y>\n    t is owner or ref\n    public init() => ()\n    Self is Sub<t{static}/(i32)> when t is owner\n        associate Bag<t{static}/(i32)>.Item is i64\n        public func bag(self: ref/Self) -> i64 => 4\n        public func sub(self: ref/Self) -> i32 => 4\n", "")] // V: a parent's
     [InlineData("contract Bag<V>\n    associate Item\n    func bag(self: ref/Self) -> Self.Item\nstruct S<t/Y>\n    t is owner or ref\n    public init() => ()\n    Self is Bag<t{static}/(i32)> when t is owner\n        associate Bag<i64>.Item is i64\n        public func bag(self: ref/Self) -> i64 => 4\n", "InvalidAssociatedType_Kd 8:19")] // I: no conformance
+    [InlineData("contract Only<w/Z>\n    w is owner\nopen struct E<Q>\n    public init() => ()\n    public func e(self: ref/Self) -> Q => $abort(\"no\")\nopen struct F<s2/T2>: E<T2>\n    s2 is owner or ref\n    public init() : base() => ()\nstruct H<t/Y, X> {origin c}: F<t{static}/(ref{c}/i32)>\n    X is Only<t/Y>\n    public init(w: ref{c}/i32) : base() => ()\n    public func take(self: ref/Self) -> ref{c}/i32 => self.e()\n", "ComparisonLoanConflict_Kd 12:55 | UnsatisfiedOriginRelation_Kd 12:55")] // I (PLAN G4046): a base's argument, before the base's own base takes it apart
+    [InlineData("contract Only<w/Z>\n    w is owner\nopen struct E<Q>\n    public init() => ()\n    public func e(self: ref/Self) -> Q => $abort(\"no\")\nopen struct F<s2/T2>: E<T2>\n    s2 is owner or ref\n    public init() : base() => ()\nstruct H<t/Y, X> {origin c}: F<t{static}/(ref{c}/i32)>\n    X is Only<t/Y>\n    public init(w: ref{c}/i32) : base() => ()\n    public func take(self: ref/Self) -> i32 => self.e()\n", "")] // V
+    [InlineData("contract Only<w/Z>\n    w is owner\ncontract Part<V>\n    func part(self: ref/Self) -> V\nopen struct F<s2/T2>\n    s2 is owner or ref\n    public init() => ()\n    Self is Part<T2>\n    public func part(self: ref/Self) -> T2 => $abort(\"no\")\nstruct H<t/Y, X> {origin c}: F<t{static}/(ref{c}/i32)>\n    X is Only<t/Y>\n    public init(w: ref{c}/i32) : base() => ()\nfunc ask<P>(p: ref/P) -> i32\n    P is Part<i32>\n    return p.part()\nfunc go<t/Y, X>(h: ref/H<t/Y, X>{static}) -> i32\n    X is Only<t/Y>\n    return ask(h)\n", "")] // V: before a conformance of the base is inherited
+    [InlineData("contract Only<w/Z>\n    w is owner\ncontract Part<V>\n    func part(self: ref/Self) -> V\nopen struct F<s2/T2>\n    s2 is owner or ref\n    public init() => ()\n    Self is Part<T2>\n    public func part(self: ref/Self) -> T2 => $abort(\"no\")\nstruct H<t/Y, X> {origin c}: F<t{static}/(ref{c}/i32)>\n    X is Only<t/Y>\n    public init(w: ref{c}/i32) : base() => ()\nstruct W\n    public init() => ()\n    Self is Only<bool>\nfunc ask<P>(p: ref/P) -> i32\n    P is Part<i32>\n    return p.part()\nfunc go(h: ref/H<bool, W>{static}) -> i32 => ask(h)\n", "")] // V
+    [InlineData("contract Only<w/Z>\n    w is owner\ncontract Part<V>\n    func part(self: ref/Self) -> V\nopen struct F<s2/T2>\n    s2 is owner or ref\n    public init() => ()\n    Self is Part<T2>\n    public func part(self: ref/Self) -> T2 => $abort(\"no\")\nstruct H<t/Y, X> {origin c}: F<t{static}/(ref{c}/i32)>\n    X is Only<t/Y>\n    public init(w: ref{c}/i32) : base() => ()\nstruct W\n    public init() => ()\n    Self is Only<bool>\nfunc ask<P>(p: ref/P) -> ref{static}/i32\n    P is Part<ref{static}/i32>\n    return p.part()\nfunc go(h: ref/H<bool, W>{static}) -> ref{static}/i32 => ask(h)\n", "NoApplicableOverload_Kd 19:58")] // I
     public void ALayerOfTheHeadIsReadInANarrowerScope(string source, string records)
     {
         Assert.Equal(records, Records(source));
         Assert.Equal(DiagnosticCorpus.RecordProfile(source + Main), DiagnosticCorpus.RecordProfile(source.Replace("t{static}/(", "(", StringComparison.Ordinal) + Main));
     }
+
+    // SPEC 8.4.3, 8.6.1 (PLAN G4046): where a parent takes such a layer apart (`contract Sub<w/Z>: Part<Z>`), the conformance has one parent as the Type's head reads its
+    // identity and another in its path's scope, and no one identity states both: a limit at the clause, for valid programs (V) and invalid ones (I) alike. So has a Contract
+    // whose own parent holds the layer (PLAN G4124): a limit at the Contract, at one below it and at the clause of each Type that conforms.
+    [Theory]
+    [InlineData("contract Part<V>\n    func part(self: ref/Self) -> V\ncontract Sub<w/Z>: Part<Z>\n    w is owner or ref\n    func tag(self: ref/Self) -> i32\nstruct S<s/T> {origin c}\n    s is owner or ref\n    public let r: ref{c}/i32\n    public init(r: ref{c}/i32) => self.r = r\n    Self is Sub<s{static}/(ref{c}/i32)> when s is owner\n        public func part(self: ref/Self) -> ref{c}/i32 => self.r\n        public func tag(self: ref/Self) -> i32 => 1\n", "Unsupported_Kd 10:5")] // I
+    [InlineData("contract Part<V>\n    func part(self: ref/Self) -> V\ncontract Sub<w/Z>: Part<Z>\n    w is owner or ref\n    func tag(self: ref/Self) -> i32\nstruct S<s/T> {origin c}\n    s is owner or ref\n    public let r: ref{c}/i32\n    public init(r: ref{c}/i32) => self.r = r\n    Self is Sub<s{static}/(ref{c}/i32)> when s is owner\n        public func part(self: ref/Self) -> i32 => 7\n        public func tag(self: ref/Self) -> i32 => 1\n", "Unsupported_Kd 10:5")] // V
+    [InlineData("contract Part<V>\n    func part(self: ref/Self) -> V\ncontract Sub<w/Z>: Part<Z>\n    w is owner or ref\n    func tag(self: ref/Self) -> i32\nstruct S<s/T> {origin c}\n    s is owner or ref\n    public let r: ref{c}/i32\n    public init(r: ref{c}/i32) => self.r = r\n    Self is Sub<s{static}/(ref{c}/i32)> when s is owner\n        public func part(self: ref/Self) -> ref{c}/i32 => self.r\n        public func tag(self: ref/Self) -> i32 => 1\nfunc ask<P>(p: ref/P) -> i32\n    P is Sub<ref{static}/i32>\n    return p.part()\nfunc go(s: ref/S<bool>{static}) -> i32 => ask(s)\n", "Unsupported_Kd 10:5")] // I: an internal error before, at the call
+    [InlineData("contract Only<w/Z>\n    w is owner\ncontract Part<V>\n    func part(self: ref/Self) -> V\ncontract Sub<w/Z>: Part<Z>\n    w is owner or ref\n    func tag(self: ref/Self) -> i32\nstruct S<s/T, X> {origin c}\n    public let r: ref{c}/i32\n    public init(r: ref{c}/i32) => self.r = r\n    Self is Sub<s{static}/(ref{c}/i32)> when X is Only<s/T>\n        public func part(self: ref/Self) -> ref{c}/i32 => self.r\n        public func tag(self: ref/Self) -> i32 => 1\n", "Unsupported_Kd 11:5")] // I: a supplied premise
+    [InlineData("contract Only<w/Z>\n    w is owner\ncontract Part<V>\n    func part(self: ref/Self) -> V\ncontract Sub<w/Z>: Part<Z>\n    w is owner or ref\n    func tag(self: ref/Self) -> i32\nstruct S<s/T, X> {origin c}\n    public let r: ref{c}/i32\n    public init(r: ref{c}/i32) => self.r = r\n    Self is Sub<s{static}/(ref{c}/i32)> when X is Only<s/T>\n        public func part(self: ref/Self) -> i32 => 7\n        public func tag(self: ref/Self) -> i32 => 1\n", "Unsupported_Kd 11:5")] // V
+    [InlineData("contract Only<w/Z>\n    w is owner\ncontract Part<V>\n    func part(self: ref/Self) -> V\ncontract Sub<w/Z>: Part<Z>\n    w is owner or ref\n    func tag(self: ref/Self) -> i32\nstruct S<s/T, X> {origin c}\n    X is Only<s/T>\n    public let r: ref{c}/i32\n    public init(r: ref{c}/i32) => self.r = r\n    Self is Sub<s{static}/(ref{c}/i32)>\n    public func part(self: ref/Self) -> ref{c}/i32 => self.r\n    public func tag(self: ref/Self) -> i32 => 1\n", "Unsupported_Kd 12:5")] // I: the declaration's own
+    [InlineData("contract Only<w/Z>\n    w is owner\ncontract Part<V>\n    func part(self: ref/Self) -> V\ncontract Sub<w/Z>: Part<Z>\n    w is owner or ref\n    func tag(self: ref/Self) -> i32\nstruct S<s/T, X> {origin c}\n    X is Only<s/T>\n    public let r: ref{c}/i32\n    public init(r: ref{c}/i32) => self.r = r\n    Self is Sub<s{static}/(ref{c}/i32)>\n    public func part(self: ref/Self) -> i32 => 7\n    public func tag(self: ref/Self) -> i32 => 1\n", "Unsupported_Kd 12:5")] // V
+    [InlineData("contract Only<w/Z>\n    w is owner\ncontract Part<V>\n    func part(self: ref/Self) -> V\ncontract Sub<w2/Z>: Part<Z>\n    w2 is owner or ref\ncontract D<t/Y>: Sub<t{static}/ref{static}/i32>\n    t is owner\nfunc ask<P, t/Y>(p: ref/P, k: ref/Y) -> ref{static}/i32\n    t is owner\n    P is D<t/Y>\n    return p.part()\nstruct Tag\n    Self is Only<bool>\n    public init() => ()\nstruct W\n    Self is D<bool>\n    public init() => ()\n    public func part(self: ref/Self) -> i32 => 7\nfunc go()\n    let w = W.init()\n    let b = true\n    let r = ask<W, bool>(w@ref, b@ref)\n    Console.writeLine(\"got \\(r@follow)\")\n", "Unsupported_Kd 7:1 | Unsupported_Kd 17:5")] // I: a Contract's own parent; this and the next four were an internal error
+    [InlineData("contract Only<w/Z>\n    w is owner\ncontract Part<V>\n    func part(self: ref/Self) -> V\ncontract Sub<w2/Z>: Part<Z>\n    w2 is owner or ref\ncontract D<t/Y>: Sub<t{static}/ref{static}/i32>\n    t is owner\nfunc ask<P, t/Y>(p: ref/P, k: ref/Y) -> i32\n    t is owner\n    P is D<t/Y>\n    return p.part()\nstruct Tag\n    Self is Only<bool>\n    public init() => ()\nstruct W\n    Self is D<bool>\n    public init() => ()\n    public func part(self: ref/Self) -> i32 => 7\nfunc go()\n    let w = W.init()\n    let b = true\n    let r = ask<W, bool>(w@ref, b@ref)\n    Console.writeLine(\"got \\(r)\")\n", "Unsupported_Kd 7:1 | Unsupported_Kd 17:5")] // V
+    [InlineData("contract Only<w/Z>\n    w is owner\ncontract Part<V>\n    func part(self: ref/Self) -> V\ncontract Sub<w2/Z>: Part<Z>\n    w2 is owner or ref\ncontract D<t/Y, X>: Sub<t{static}/ref{static}/i32>\n    X is Only<t/Y>\nstruct Tag\n    Self is Only<bool>\n    public init() => ()\nstruct W\n    Self is D<bool, Tag>\n    public init() => ()\n    public func part(self: ref/Self) -> i32 => 7\n", "Unsupported_Kd 7:1 | Unsupported_Kd 13:5")] // V: a supplied premise
+    [InlineData("contract Only<w/Z>\n    w is owner\ncontract Part<V>\n    func part(self: ref/Self) -> V\ncontract Sub<w2/Z>: Part<Z>\n    w2 is owner or ref\ncontract D<t/Y>: Sub<t{static}/ref{static}/i32>\n    t is owner\ncontract E<t/Y>: D<t/Y>\n    t is owner\nstruct W\n    Self is E<bool>\n    public init() => ()\n    public func part(self: ref/Self) -> i32 => 7\n", "Unsupported_Kd 7:1 | Unsupported_Kd 9:1 | Unsupported_Kd 12:5")] // V: a Contract below it
+    [InlineData("contract Only<w/Z>\n    w is owner\ncontract Part<V>\n    func part(self: ref/Self) -> V\ncontract Sub<w2/Z>: Part<Z>\n    w2 is owner or ref\ncontract D<t/Y>: Sub<t{static}/ref{static}/i32>\n    t is owner\nopen struct W\n    Self is D<bool>\n    public init() => ()\n    public func part(self: ref/Self) -> i32 => 7\nstruct X : W\n    public init(): base() => ()\nfunc need<T>(t: ref/T) -> i32\n    T is Part<i32>\n    return t.part()\nfunc f(x: ref/X) -> i32 => need(x)\n", "Unsupported_Kd 7:1 | Unsupported_Kd 10:5 | NoApplicableOverload_Kd 18:28")] // V: an heir of the conforming struct
+    [InlineData("contract Only<w/Z>\n    w is owner\ncontract Part<V>\n    func part(self: ref/Self) -> V\ncontract Sub<w2/Z>: Part<Z>\n    w2 is owner or ref\ncontract D<t/Y>: Sub<t{static}/ref{static}/i32>\n    t is owner\nfunc ask<P, t/Y>(p: ref/P, k: ref/Y) -> ref{static}/i32\n    t is owner\n    P is D<t/Y>\n    return p.part()\n", "Unsupported_Kd 7:1")] // I: no Type conforms
+    [InlineData("contract Only<w/Z>\n    w is owner\ncontract Part<V>\n    func part(self: ref/Self) -> V\ncontract Sub<w2/Z>: Part<Z>\n    w2 is owner or ref\ncontract D<t/Y>: Sub<t{static}/ref{static}/i32>\n    t is owner\nfunc ask<P, t/Y>(p: ref/P, k: ref/Y) -> i32\n    t is owner\n    P is D<t/Y>\n    return p.part()\n", "Unsupported_Kd 7:1")] // V
+    [InlineData("contract Only<w/Z>\n    w is owner\ncontract Part<V>\n    func part(self: ref/Self) -> V\ncontract Sub<w2/Z>: Part<Z>\n    w2 is owner or ref\ncontract D<t/Y, X>: Sub<t{static}/ref{static}/i32>\n    X is Only<t/Y>\nfunc ask<P, t/Y, X>(p: ref/P, k: ref/Y) -> ref{static}/i32\n    X is Only<t/Y>\n    P is D<t/Y, X>\n    return p.part()\n", "Unsupported_Kd 7:1")] // I: a supplied premise
+    [InlineData("contract Only<w/Z>\n    w is owner\ncontract Part<V>\n    func part(self: ref/Self) -> V\ncontract Sub<w2/Z>: Part<Z>\n    w2 is owner or ref\ncontract D<t/Y, X>: Sub<t{static}/ref{static}/i32>\n    X is Only<t/Y>\nfunc ask<P, t/Y, X>(p: ref/P, k: ref/Y) -> i32\n    X is Only<t/Y>\n    P is D<t/Y, X>\n    return p.part()\n", "Unsupported_Kd 7:1")] // V
+    [InlineData("contract Only<w/Z>\n    w is owner\ncontract Part<V>\n    func part(self: ref/Self) -> V\ncontract Sub<w2/Z>: Part<Z>\n    w2 is owner or ref\ncontract D<t/Y>: Sub<t{static}/i32>\n    t is owner\nstruct W\n    Self is D<bool>\n    public init() => ()\n    public func part(self: ref/Self) -> i32 => 7\n", "")] // V, no limit: the target is an owner Type, which no split takes apart
+    [InlineData("contract Get<u/V>\n    u is owner or ref\n    func get(self: ref/Self) -> u{static}/V\ncontract Sub<w/Z>: Get<w/Z>\n    w is owner or ref\ncontract D<t/Y>: Sub<t{static}/ref{static}/i32>\n    t is owner\nfunc ask<P, t/Y>(p: ref/P, k: ref/Y) -> i32\n    t is owner\n    P is D<t/Y>\n    return 1\n", "")] // V: the parent takes the reference whole
+    [InlineData("contract Part<V>\n    func part(self: ref/Self) -> V\ncontract D<t/Y>: Part<t{static}/ref{static}/i32>\n    t is owner\nstruct W\n    Self is D<bool>\n    public init() => ()\n    public func part(self: ref/Self) -> ref{static}/i32 => $abort(\"no\")\n", "")] // V: no parent above the parent
+    [InlineData("contract Part<V>\n    func part(self: ref/Self) -> V\ncontract Sub<w2/Z>: Part<Z>\n    w2 is owner or ref\ncontract D<t/Y>: Sub<t/Y>\n    t is owner or ref\nstruct W\n    Self is D<bool>\n    public init() => ()\n    public func part(self: ref/Self) -> bool => true\n", "")] // V: the binder admits more
+    public void AParentThatTakesANarrowerLayerApartIsALimit(string source, string records) => Assert.Equal(records, string.Join(" | ", Records(source).Split(" | ").Where(static x => !x.StartsWith("DeclarationOrder", StringComparison.Ordinal))));
 
     // SPEC 7.4.4, 10.8 (DECISIONS Q102), 13.5.5: what a parameter `s/U` of a pair that admits owner alone matches is evidence owner for `s`.
     [Theory]

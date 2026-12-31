@@ -2,6 +2,7 @@
 
 using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -28,14 +29,9 @@ namespace Kimi.Compiler;
 // (AddConformingPremises), never another conformance's; and its place, the conforming declaration's clauses and formation. A root
 // comparison (ContractFits, CompareCallableContracts) forms the implementation's signature (ComparedContract) and starts the walk at its
 // Function arm, which fits the members and owes the rows (Owe); its verdict is one OwedContract, which only this component's files make
-// (CompareContracts, Unsolved, RestsOnSplit and the named values; ArchitectureRulesTest).
+// (CompareContracts, Unsolved and the named values; ArchitectureRulesTest).
 public sealed partial class Binding
 {
-    // DECISIONS BU-240 (temporary, PLAN G886; removed with (R)): an Item whose signature formed a Type no binding represents rests on its
-    // split (RestsOnSplitCases, ItemSignatureFits): one that some combination of its cases fits fits here, its writes kept; one that none
-    // fits fails by itself, with no failure of the comparison's own.
-    private static OwedContract RestsOnSplit(bool fitsSomeCase) => fitsSomeCase ? new OwedContract(ConstraintProof.Proven, default) : OwedContract.Rests;
-
     // SPEC 8.3.3 Limits: the order of what `comparison` owes: `owed` where it ends the search, a failure, but in a Constraint's proof
     // (CallableInstance.Proof) no limit, of which `limit` keeps the first (RelationWalk.PastLimit's rule for the members); none where it holds.
     private static ComparisonFailure? Decides(in ComparisonFailure owed, in CallableInstance comparison, ref ComparisonFailure limit)
@@ -368,8 +364,8 @@ public sealed partial class Binding
         var pairs = implementation.Pairs;
         foreach (var row in new RelationImages(this, SubstitutionOf(implementation.Definition!, implementation.Declaring, pairs.Types, pairs.Lengths, implementation.Origins, implementation.Inputs!), clauses, use, comparison))
         {
-            var condition = RequiredCondition(row.Cases.Fixed);
-            if (!this.HoldsInItsCases(row, use, comparison) && (!Holds(row.Longer, row.Shorter, comparison) || (row.Equality && !Holds(row.Shorter, row.Longer, comparison))))
+            var (condition, needed) = (RequiredCondition(row.Cases.Fixed), comparison.Needing(row.Syntax));
+            if (!this.HoldsInItsCases(row, use, comparison) && (!Holds(row.Longer, row.Shorter, needed) || (row.Equality && !Holds(row.Shorter, row.Longer, needed))))
             {
                 var kind = this.ComparedRegionLimit(row.Longer, row.Shorter, row.Equality, use, comparison, condition) ? ComparisonFailureKind.Limit : ComparisonFailureKind.Clause;
                 if (Decides(new(kind, row.Longer, row.Shorter, row.Equality, comparison) { Clause = row.Syntax }, comparison, ref limit) is { } failure)
@@ -381,7 +377,7 @@ public sealed partial class Binding
             this.PublishSupply(row.Longer, row.Shorter, row.Equality, use, comparison, condition);
 
             bool Holds(BoundOrigin longer, BoundOrigin shorter, in CallableInstance comparison)
-                => this.LeavesBodyRows(longer, shorter, use, comparison, condition, row.Syntax) || this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, comparison, new(condition)) ||
+                => this.LeavesBodyRows(longer, shorter, use, comparison, condition) || this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, comparison, new(condition)) ||
                     this.HoldsResting(longer, shorter, condition, new ProofLeaf(this, use, this.formingBody, comparison));
         }
 
@@ -441,7 +437,7 @@ public sealed partial class Binding
             for (var direction = 0; direction < (premise.Equality ? 2 : 1); direction++)
             {
                 var (longer, shorter) = direction == 0 ? (premise.Value, premise.Substituted) : (premise.Substituted, premise.Value);
-                if (!this.ComparedFit(longer, shorter, use, comparison, premise.Cases.Fixed, premise.Clause))
+                if (!this.ComparedFit(longer, shorter, use, comparison.Needing(premise.Clause), premise.Cases.Fixed))
                 {
                     if (comparison.Scope is { } scope && longer.OwnedType is { Kind: BoundTypeKind.AssociatedProjection } value &&
                         this.HeldSide(this.ContractType(value, scope), this.UndecidedProjection(value, scope, use), scope))
@@ -480,11 +476,11 @@ public sealed partial class Binding
     // Temporary: it goes when FitOrigin reads these so at every comparison with 0 moves. Measured on 12-17: FitOrigin alone as the members'
     // leaf moves OriginRelationDiagnosticTest's def, eq and con (a deferred pair layer's per-call Origin in a result's meet) from
     // UnprovenOriginContract_Kd to a fit that bounds an open initializer.
-    private bool ComparedFit(BoundOrigin longer, BoundOrigin shorter, Koto use, in CallableInstance comparison, BorrowPattern condition, Koto? clause)
+    private bool ComparedFit(BoundOrigin longer, BoundOrigin shorter, Koto use, in CallableInstance comparison, BorrowPattern condition)
     {
         var (from, to) = (this.ComparedEnd(longer, use, comparison, condition), this.ComparedEnd(shorter, use, comparison, condition));
         (longer, shorter) = (this.OriginAtUse(from, use, comparison, new(condition)), this.OriginAtUse(to, use, comparison, new(condition)));
-        if (ReferenceEquals(from, to) || longer.Kind == OriginKind.Static || ((!ReferenceEquals(from, longer) || !ReferenceEquals(to, shorter)) && this.LeavesBodyRows(from, to, use, comparison, condition, clause)))
+        if (ReferenceEquals(from, to) || longer.Kind == OriginKind.Static || ((!ReferenceEquals(from, longer) || !ReferenceEquals(to, shorter)) && this.LeavesBodyRows(from, to, use, comparison, condition)))
         {
             return true;
         }
@@ -502,8 +498,8 @@ public sealed partial class Binding
 
         if (shorter.Kind != OriginKind.Intersection && longer.Kind != OriginKind.Intersection)
         {
-            return comparison.IsRequiredSlot(longer) || comparison.IsRequiredSlot(shorter)
-                ? this.LeavesBodyRows(longer, shorter, use, comparison, condition, clause) || this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, comparison, new(condition)) ||
+            return this.IsRequiredSlot(longer, comparison) || this.IsRequiredSlot(shorter, comparison)
+                ? this.LeavesBodyRows(longer, shorter, use, comparison, condition) || this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, comparison, new(condition)) ||
                     this.HoldsResting(longer, shorter, condition, new ProofLeaf(this, use, this.formingBody, comparison))
                 : this.FitOrigin(longer, shorter, use, comparison, condition);
         }
@@ -512,7 +508,7 @@ public sealed partial class Binding
         {
             for (var i = 0; i < longer.Operands.Count; i++)
             {
-                if (!this.ComparedFit(longer.Operands[i], shorter, use, comparison, condition, clause))
+                if (!this.ComparedFit(longer.Operands[i], shorter, use, comparison, condition))
                 {
                     return false;
                 }
@@ -521,7 +517,7 @@ public sealed partial class Binding
             return true;
         }
 
-        if (this.LeavesBodyRows(longer, shorter, use, comparison, condition, clause))
+        if (this.LeavesBodyRows(longer, shorter, use, comparison, condition))
         {
             return true;
         }
@@ -529,7 +525,7 @@ public sealed partial class Binding
         var operand = comparison with { MeetOperand = true };
         for (var i = 0; i < shorter.Operands.Count; i++)
         {
-            if (this.ComparedFit(longer, shorter.Operands[i], use, operand, condition, clause))
+            if (this.ComparedFit(longer, shorter.Operands[i], use, operand, condition))
             {
                 return true;
             }
@@ -610,7 +606,7 @@ public sealed partial class Binding
         // conformance does not publish as its Type's own: as read when its column stood (PartRows), never by which conformances are verified by now.
         foreach (var (requirement, row) in CollectionsMarshal.AsSpan(comparison.Requirement.Conformance?.PlacedConditions))
         {
-            if (ReferenceEquals(requirement, comparison.ExpectedBinder) && !this.HoldsInItsCases(row, use, comparison) && !this.ComparedFit(row.Longer, row.Shorter, use, comparison, RequiredCondition(row.Cases.Fixed), row.Syntax))
+            if (ReferenceEquals(requirement, comparison.ExpectedBinder) && !this.HoldsInItsCases(row, use, comparison) && !this.ComparedFit(row.Longer, row.Shorter, use, comparison.Needing(row.Syntax), RequiredCondition(row.Cases.Fixed)))
             {
                 if (row.Counted && comparison.Requirement.Conformance!.InheritedFrom is not null)
                 {
@@ -623,6 +619,109 @@ public sealed partial class Binding
         }
 
         return Decides(this.OweResult(function, implementation.Pairs, actual.Components[1], use, comparison), comparison, ref limit) ?? limit;
+    }
+
+    // SPEC 8.6.3 (Loans that a caller is not told of): where the contract graph of an implementation (FormContract) passes Loans from one Origin to another, and that of its requirement, which is all that a caller of it
+    // has, does not, the first owes to outlive the second. Where the requirement's own graph is past a limit, so is each call of it, and nothing is asked; nor is it where the
+    // implementation's is, which no caller of the requirement needs, unless a projection in an input, which has a form at the conformance, hides what lies past the bound.
+    private void OweLoans(BoundConformancePath path, in BoundWitness witness)
+    {
+        var (requirement, function, self) = (witness.Requirement.Declaration, witness.Implementation, this.ConformanceSelf(path));
+        var contract = this.EnclosingContractSelf(this.ConstraintScope(requirement))!;
+        var asked = this.types.Premises(witness.Requirement, this.types.AsDeclared(witness.Requirement, contract, contract.Symbol!.SelfOf!.Type), null, []);
+        var runs = this.types.Premises(function, null, function, []);
+        if (asked.State != FlowState.Whole || runs.State != FlowState.Whole)
+        {
+            var hidden = asked.State == FlowState.Whole && (runs.State == FlowState.Deep || runs.Origins.IsEmpty) && path.IsVerified &&
+                Enumerable.Range(0, asked.Inputs).Any(i => Array.Exists(this.Positions(asked.Type(i)).ToArray(), x => x.Naming is { } part && !this.RequirementPart(part, path, path.Scope, self).IsAbstractType));
+            _ = hidden ? this.RecordNumbered(path.Use, BindingRequirement.Unsupported, []) : null;
+            return;
+        }
+
+        var copies = this.CopiesIn(new(path.Scope, []));
+        var (told, passed) = (this.LoansOf(asked, x => copies.Copy(this.RequirementPart(x, path, path.Scope, self))), this.LoansOf(runs, copies.Copy));
+        var places = new List<(short Asked, short Runs, bool Given, bool Left, BoundOrigin[] Named)>();
+        for (var i = 0; i <= asked.Inputs; i++)
+        {
+            var at = i < asked.Inputs ? i : ContractFlow.Result;
+            this.placePairs.Clear();
+            _ = this.PairPositions(asked.Type(at), runs.Type(at), behind: false, this.placePairs);
+            foreach (var (x, y) in this.placePairs)
+            {
+                // What stands in a projection's Type at an Origin that the projection names is beside the projection itself.
+                if (this.Positions(asked.Type(at))[x].Naming is null && asked.Nodes(at)[x] is >= 0 and var node && runs.Nodes(at)[y] is >= 0 and var there &&
+                    runs.Origins[there] is { Kind: not OriginKind.Static } origin && (origin.OwnedType is not { } part || this.types.Carries(part, function)))
+                {
+                    // What the call leaves shows in its result, and in an input past an exclusive layer. A projection in the result has what the result has at each Origin that it names; no other part of it does.
+                    places.Add((node, there, at >= 0, runs.Exit(at, y) && (at < 0 || this.Positions(runs.Type(at))[y].ExclusiveLayers > 0), at >= 0 ? [] : [.. this.NamedOrigins(asked.Origins[node].OwnedType)]));
+                }
+            }
+        }
+
+        foreach (var from in places)
+        {
+            foreach (var to in places)
+            {
+                if (from.Given && to.Left && from.Runs != to.Runs && runs.Has(passed, from.Runs, to.Runs) && !asked.Has(told, from.Asked, to.Asked) &&
+                    !Array.Exists(to.Named, x => asked.Node(x) is >= 0 and var named && asked.Has(told, from.Asked, named)))
+                {
+                    var owed = this.ContractFact(path.Use, new(ComparisonFailureKind.Loans, runs.Origins[from.Runs], runs.Origins[to.Runs], false, default), path.Use);
+                    this.RecordNumbered(path.Use, BindingRequirement.IncompatibleImplementation, [new(ProblemFactKind.Related, this.FactSite(requirement), 1), this.OriginFact(path.Use, new(null, owed))]);
+                    return;
+                }
+            }
+        }
+    }
+
+    // Whether an input of a requirement may hide what passes Loans on: by a projection that stands at an Origin of its own, or by a Type parameter of its own that a clause of it makes one. What the Type of a result
+    // alone holds the implementation's body has made, whose own relations are proven.
+    private bool HidesLoans(FunctionKoto requirement)
+    {
+        var hides = false;
+        if (this.scopes.GetValueOrDefault(requirement)?.Constraints is { HasTypeIdentity: true } clauses)
+        {
+            foreach (var fact in clauses.DirectFacts)
+            {
+                hides |= fact.Kind == ConstraintKind.TypeIdentity && (Names(fact.Subject) || Names(fact.RequiredType));
+            }
+        }
+
+        for (var i = 0; !hides && i < requirement.Parameters.Count; i++)
+        {
+            hides = Names(CallableCore(this.ParameterOf(new FnSig(requirement), i)));
+        }
+
+        return hides;
+
+        static bool Names(BoundType? type) => type is { CarriesOrigin: true, HasAbstractPart: true };
+    }
+
+    // Where a Loan at each node of a contract may stand after a call for one who does not see what runs, whatever the call decides: by the graph; by each callable of which it does not know the contract, the
+    // requirement itself among them; and from an Origin that an abstract part names, at which the call leaves something, in that part. Of a part that a caller may know to be Copy it has another one, in which nothing
+    // stands that comes to such an Origin.
+    private ulong[] LoansOf(ContractFlow flow, Predicate<BoundType> copy)
+    {
+        _ = this.types.Handed(flow);
+        var (groups, linked) = (new List<ulong>(flow.StatedUnseen.ToArray()), flow.Closed(flow.Links ?? flow.Rows, flow.StatedUnseen));
+        flow.AddItself(groups, (from, to) => flow.Has(linked, from, to));
+        for (var i = 0; i < flow.Inputs; i++)
+        {
+            for (var at = 0; at < flow.Nodes(i).Length; at++)
+            {
+                if (this.Positions(flow.Type(i))[at].Naming is { } part && flow.Nodes(i)[at] is >= 0 and var named)
+                {
+                    var (into, copied) = (flow.Node(this.OwnedOrigin(part)!), copy(part));
+                    for (var start = 0; copied && start < groups.Count; start += flow.GroupWords)
+                    {
+                        groups[start + (named >> 6)] &= (groups[start + (2 * flow.Words) + (into >> 6)] & (1UL << into)) != 0 ? ~(1UL << named) : ulong.MaxValue;
+                    }
+
+                    groups.AddRange(!copied && flow.Exit(i, at) ? flow.GroupOf([named], [], [(short)into]) : []);
+                }
+            }
+        }
+
+        return flow.Closed(flow.Rows, groups.ToArray());
     }
 
     // RR-1 c2 design 1.2, 2.3: a root comparison after its solve (ContractFits, CompareCallableContracts): the walk's Function arm fits the
@@ -648,7 +747,7 @@ public sealed partial class Binding
     private OwedContract Unsolved(int heldMark, in ComparisonFailure failure)
         => this.heldPairs != heldMark || failure.Kind == ComparisonFailureKind.None ? OwedContract.Rests : new OwedContract(ConstraintProof.Refuted, failure);
 
-    // RR-1 c2 design 1.2: a root comparison's verdict (CompareContracts, Unsolved, RestsOnSplit), which its publisher reads in place of a
+    // RR-1 c2 design 1.2: a root comparison's verdict (CompareContracts, Unsolved), which its publisher reads in place of a
     // flag and a failure: an erasure's outcome (DecideErasure), a function reference's row, a requirement Item, a Callable proof, a
     // requirement's witness. Only this component's files name its constructor (ArchitectureRulesTest), so no reader makes or changes one.
     // `default` is no verdict: reading its Proof is an internal invariant's violation.
@@ -656,7 +755,7 @@ public sealed partial class Binding
     {
         // The comparison rests on a failure reported elsewhere (a held pair, a part that formed no Type, a result one side lacks, a
         // result naming an identity no Type fills): Unknown, with no failure of its own.
-        internal static readonly OwedContract Rests = new OwedContract(ConstraintProof.Unknown, default);
+        internal static readonly OwedContract Rests = Rest(ConstraintProof.Unknown);
 
         // Refuted before any comparison: an arity, a kind, a Shared receiver, an identification, a part without its counterpart.
         internal static readonly OwedContract Refused = new OwedContract(ConstraintProof.Refuted, ComparisonFailure.Shape);
@@ -672,11 +771,14 @@ public sealed partial class Binding
             (this.proof, this.Failure, this.owed) = (proof, failure, true);
         }
 
-        // Proven, Unknown or Refuted.
+        // Proven, Unknown or Refuted; Error where it rests on a part whose written Type failed (UnreadPart).
         internal ConstraintProof Proof => this.owed ? this.proof : throw new InvalidOperationException("A contract comparison's verdict is read only once given (InternalInvariant).");
 
         // The failure a Refuted verdict publishes for its record (the solve's first unsatisfied bound, the walk's failure, Shape); none otherwise.
         internal ComparisonFailure Failure { get; }
+
+        // As Rests, with what the comparison answers for the part it rests on.
+        internal static OwedContract Rest(ConstraintProof proof) => new OwedContract(proof, default);
     }
 
     // RR-1 c2 design 1.2: the implementation of one comparison, the walk's Function arm's operand (RelationWalk.FunctionFits): its signature,

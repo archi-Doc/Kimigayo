@@ -106,10 +106,10 @@ public partial class OriginRelationDiagnosticTest
     // SPEC 15.6.3, 22.2.3: an Iterator's item Reborrowed through `self` from an exclusive Field is contained in the receiver's Origin;
     // no effect bound exempts it (the adopted proposal Abstract Calls Reach by Paths removed `preserves results`' exemption, PLAN G193).
     [InlineData(Cursor + "    public func next(self: uniq/Self) -> Option<ref{source}/i32> => .Some(self.value)\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "self.value", "requires self outlives self.source, which is not proven", null)]
-    // SPEC 15.2.1, 15.3.4, 15.6.5: an anonymous function's omitted parameter slot is a body inference variable of its evaluating body,
-    // fixed in the Closure body, and is shown by its projection as a named function's input slot is.
-    [InlineData(Lens + "func g() -> i32\n    let f = func (l: ref/Lens<i32>, p: ref{l.source}/i32) -> ref{static}/i32 => p\n    return 0\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "p", "requires l.source outlives static, which is not proven", null)]
-    [InlineData(Lens + "func g() -> i32\n    let f = func (l: Lens<i32>, p: ref{l.source}/i32) -> ref{static}/i32 => p\n    return 0\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "p", "requires l.source outlives static, which is not proven", null)]
+    // SPEC 15.2.1, 15.3.4, 15.4.2: the slot that an anonymous function's parameter omits is that function's own, and is shown by its projection as a named
+    // function's input slot is.
+    [InlineData(Lens + "func g() -> i32\n    let f = func (l: ref/Lens<i32>) -> ref{static}/i32 => l.at\n    return 0\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "l.at", "requires l.source outlives static, which is not proven", null)]
+    [InlineData(Lens + "func g() -> i32\n    let f = func (l: Lens<i32>) -> ref{static}/i32 => l.at\n    return 0\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "l.at", "requires l.source outlives static, which is not proven", null)]
     public void AnOriginOnlyFailureIsOneRelationRecord(string body, string code, string text, string label, string? origin)
     {
         var source = body + Main;
@@ -584,18 +584,15 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("enum E {origin a}\n    a outlives static\n    One(ref{a}/i32)\nfunc take(e: E{origin b}) -> () => ()\nfunc bad(r: ref/i32) -> () => take(E.One(r))\n", "UnprovenOriginRelation_Kd r")]
     // H24b: a body use in a local's initializer: the same.
     [InlineData("enum E {origin a}\n    a outlives static\n    One(ref{a}/i32)\nfunc take(e: E{origin b}) -> () => ()\nfunc bad(r: ref/i32) -> ()\n    let e = E.One(r)\n", "UnprovenOriginRelation_Kd r")]
-    // O-757 C1 (o757 rulings 27, 29 F1; DECISIONS R7-M422 L1; PLAN G2182): a formation root held back before PublishFormations (the
-    // projection normalizes only under Host's published formation) is the located limit at the root, and its declaration rests on it.
+    // SPEC 15.3.2, 15.6.1: a payload or a Property states what the subject of the projection in its Type needs (`b outlives static`), so its
+    // declaration is valid.
     // A1: an enum Case's projection.
-    [InlineData("contract Source\n    associate Item\nstruct Hold {origin s}\n    s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nstruct Host {origin a}\n    a outlives static\n    Self is Source\n    associate Item is Hold{a}\n    public init() => ()\nenum E {origin b}\n    One(Host{b}.Item)\n", "Unsupported_Kd Host{b}.Item")]
-    // O-757 C1 (o757 rulings 27, 29 F1; DECISIONS R7-M422 L1; PLAN G2182): a formation root held back before PublishFormations (the
-    // projection normalizes only under Host's published formation) is the located limit at the root, and its declaration rests on it.
+    [InlineData("contract Source\n    associate Item\nstruct Hold {origin s}\n    s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nstruct Host {origin a}\n    a outlives static\n    Self is Source\n    associate Item is Hold{a}\n    public init() => ()\nenum E {origin b}\n    One(Host{b}.Item)\n", "")]
     // A4: a Property Type's projection.
-    [InlineData("contract Source\n    associate Item\nstruct Hold {origin s}\n    s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nstruct Host {origin a}\n    a outlives static\n    Self is Source\n    associate Item is Hold{a}\n    public init() => ()\nstruct Other {origin b}\n    public let x: Host{b}.Item\n    public init(x: Host{b}.Item) => self.x = x@move\n", "Unsupported_Kd Host{b}.Item")]
-    // rf-fi-v (PLAN G2426): such a root is formed once, by its header; formed again after PublishFormations, its inner layer would give the
-    // row `e outlives c`, which the publication no longer reads. The limit stays its one record, and an invalid use of S rests on it.
-    [InlineData("contract Source\n    associate Item\nstruct Host<T> {origin a}\n    a outlives static\n    Self is Source\n    associate Item is T\n    public init() => ()\nstruct S {origin b, origin e, origin c}\n    public let x: Option<ref{c}/(Host<ref{e}/i32>{b}.Item)> = .None\n", "Unsupported_Kd Option<ref{c}/(Host<ref{e}/i32>{b}.Item)>")]
-    [InlineData("contract Source\n    associate Item\nstruct Host<T> {origin a}\n    a outlives static\n    Self is Source\n    associate Item is T\n    public init() => ()\nstruct S {origin b, origin e, origin c}\n    public let x: Option<ref{c}/(Host<ref{e}/i32>{b}.Item)> = .None\nfunc g(p: ref{origin e0}/i32, r: ref{origin c0}/i32) -> i32\n    let w: Option<S{b: static, e: e0, c: c0}> = .None\n    return 0\n", "Unsupported_Kd Option<ref{c}/(Host<ref{e}/i32>{b}.Item)>")]
+    [InlineData("contract Source\n    associate Item\nstruct Hold {origin s}\n    s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nstruct Host {origin a}\n    a outlives static\n    Self is Source\n    associate Item is Hold{a}\n    public init() => ()\nstruct Other {origin b}\n    public let x: Host{b}.Item\n    public init(x: Host{b}.Item) => self.x = x@move\n", "")]
+    // The same of a layer whose target is a projection: the struct states `e outlives c` with it, and a use of the struct owes both.
+    [InlineData("contract Source\n    associate Item\nstruct Host<T> {origin a}\n    a outlives static\n    Self is Source\n    associate Item is T\n    public init() => ()\nstruct S {origin b, origin e, origin c}\n    public let x: Option<ref{c}/(Host<ref{e}/i32>{b}.Item)> = .None\n", "")]
+    [InlineData("contract Source\n    associate Item\nstruct Host<T> {origin a}\n    a outlives static\n    Self is Source\n    associate Item is T\n    public init() => ()\nstruct S {origin b, origin e, origin c}\n    public let x: Option<ref{c}/(Host<ref{e}/i32>{b}.Item)> = .None\nfunc g(p: ref{origin e0}/i32, r: ref{origin c0}/i32) -> i32\n    let w: Option<S{b: static, e: e0, c: c0}> = .None\n    return 0\n", "UnprovenOriginRelation_Kd Option<S{b: static, e: e0, c: c0}> / relation ref{c}/(Host<ref{e}/i32>{b}.Item)")]
     // rf-fam-v (PLAN G2426): the root's limit rests on its part that failed, as its header read it (SPEC 23.1.2).
     [InlineData("contract Lend\n    associate LentItem{origin step} for uniq{step}/Self\nstruct Host<T> {origin a}\n    a outlives static\n    Self is Lend\n    associate Lend.LentItem{_} is T\n    public init() => ()\nstruct S {origin b, origin e, origin c}\n    public let x: Option<Host<ref{e}/i32>{b}.LentItem{c}>\n", "InvalidOriginBinding_Kd Host<ref{e}/i32>{b}.LentItem{c}")]
     // A3: a Closure's nested result one level deeper, its body's (A5).
@@ -971,10 +968,10 @@ public partial class OriginRelationDiagnosticTest
         Assert.Contains(" = origin: ", console.Text, StringComparison.Ordinal);
 
         var identity = SourceIdentity.FromPath(output.Sources[record.Source].Path);
-        var plain = WorkspaceCheck.Place(output, [identity], identity, false)[identity];
+        var plain = DiagnosticPlacement.Place(output, [identity], identity, false)[identity];
         Assert.Equal(output.Diagnostics.Select(static x => (x.Code, x.Display!.Range)), plain.Select(static x => (x.Code, (SourceRange?)x.Range)));
         Assert.All(plain, static x => Assert.Null(x.RelatedInformation));
-        var related = WorkspaceCheck.Place(output, [identity], identity, true)[identity];
+        var related = DiagnosticPlacement.Place(output, [identity], identity, true)[identity];
         Assert.Equal(
             output.Diagnostics.Select(static x => string.Join(", ", x.Related!.Select(static y => y.Range))),
             related.Select(static x => string.Join(", ", x.RelatedInformation!.Select(static y => y.Location.Range))));

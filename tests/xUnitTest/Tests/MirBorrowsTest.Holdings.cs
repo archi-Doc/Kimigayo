@@ -4,7 +4,7 @@ using Xunit;
 
 namespace XunitTest;
 
-// A5 over what a value holds (TyCtxt.Holdings, G416 U2): the rows the entry table must keep, each form labelled from SPEC.
+// A5 over what a value holds (Binding.Holdings, G416 U2): the rows the entry table must keep, each form labelled from SPEC.
 public sealed partial class MirBorrowsTest
 {
     private const string HoldingShapes = """

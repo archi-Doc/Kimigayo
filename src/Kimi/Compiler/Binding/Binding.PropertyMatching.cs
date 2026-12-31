@@ -48,6 +48,11 @@ public sealed partial class Binding
             return ConstraintProof.Refuted;
         }
 
+        if (this.IsDuplicate(implementation.Declaration))
+        {
+            return this.ErrorFrom(implementation.Declaration); // SPEC 9.1, 23.1.2: a Property is found by its Name, so which of the two is meant is open.
+        }
+
         this.BindHeader(implementation.Symbol);
         var mark = this.BeginEvidence();
         var proof = ConstraintProof.Unknown;
@@ -85,11 +90,6 @@ public sealed partial class Binding
             return ConstraintProof.Refuted;
         }
 
-        if (this.SuppliesNoEvidence(new(requirement), new(implementation)))
-        {
-            return ConstraintProof.Refuted; // As a function's (VerifyConformance): the clause's own record. An Error is a part's, whose record is its cause.
-        }
-
         if (requirement.Receiver is not { } receiver || requirement.Result is not { } result)
         {
             return this.UnreadPart(requirement.Property.Declaration.TypeKoto); // An early answer (R2.1): every later part reads the receiver and the result.
@@ -117,13 +117,10 @@ public sealed partial class Binding
         {
             var signature = new FnSig(implementation);
             if (selection.DeclaringType is null || this.WrittenSignaturePart(signature, signature.InputCount + 1) is not { } storageType || // the Field, as written
-                this.PartTypeIn(storageType, selection.DeclaringType, scope) is not { } stored)
+                this.PartTypeIn(storageType, selection.DeclaringType, scope) is not { } field)
             {
                 return this.UnreadPart(implementation.Property.Declaration.TypeKoto); // An early answer (R2.1): every later part reads the Field's Type.
             }
-
-            // SPEC 5.7 Reading and Writing a Field: a bridge reads and writes the Field's Place as `raw/T`, whatever layer it holds.
-            var field = this.ReadHolder(stored);
 
             var getter = requirement.Kind == PropertyAccessorKind.Get;
             var held = this.heldPairs; // The held sink's mark (RestsOnHeld): a bridge fit that read a held pair is Unknown.
@@ -140,10 +137,10 @@ public sealed partial class Binding
             if (!getter)
             {
                 kind = PropertyWitnessKind.StorageSet;
-                // SPEC 11.9.2, 5.7 Writing a Field: the bridge writes its input where no unsafe context can enclose it, so a write that
-                // needs one (WritesHolder, the unsafe-context write rule's judgment) refutes it.
+                // SPEC 11.9.2, 5.7: the bridge writes its input, any pointer, where no unsafe context can enclose it, so a Field that keeps one
+                // refutes it.
                 proof = input is not null && implementation.Property.Declaration.DeclarationKind == PropertyDeclarationKind.Var &&
-                    !this.WritesHolder(stored, null) && this.SignatureRelation(input, field, requirement.Binder, implementation.Binder, scope, conformance.Use) != ConstraintProof.Refuted &&
+                    implementation.Property.Type is not { KeepsPointer: true } && this.SignatureRelation(input, field, requirement.Binder, implementation.Binder, scope, conformance.Use) != ConstraintProof.Refuted &&
                     this.IsSubtypeAt(input, field, conformance.Use, Bridge()) && ReferenceEquals(result, BoundType.Unit) ?
                     this.RestsOnHeld(held, ConstraintProof.Proven) : ConstraintProof.Refuted;
             }
@@ -168,6 +165,11 @@ public sealed partial class Binding
             }
 
             proof = proof == ConstraintProof.Refuted && this.AwaitsConditions(Bridge()) ? ConstraintProof.Unknown : proof;
+        }
+
+        if (proof != ConstraintProof.Refuted && this.FailedDeclarations(new(requirement), new(implementation)) == ConstraintProof.Error)
+        {
+            proof = ConstraintProof.Error; // An operation states no clause: what is not proven beside a failed declaration rests on it.
         }
 
         if (proof == ConstraintProof.Proven)

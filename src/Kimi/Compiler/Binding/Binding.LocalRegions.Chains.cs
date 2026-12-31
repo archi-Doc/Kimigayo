@@ -187,7 +187,7 @@ public sealed partial class Binding
         for (var i = 0; i < (candidate.Kind == OriginKind.Intersection ? candidate.Operands.Count : 1); i++)
         {
             var atom = candidate.Kind == OriginKind.Intersection ? candidate.Operands[i] : candidate;
-            if (RegionVariable(atom))
+            if (SlotRegion(atom))
             {
                 into.Add(atom);
             }
@@ -210,7 +210,7 @@ public sealed partial class Binding
                 {
                     this.regionVisited.Add(next);
                     work.Add(next);
-                    if (RegionVariable(next))
+                    if (SlotRegion(next))
                     {
                         into.Add(next);
                     }
@@ -1432,7 +1432,7 @@ public sealed partial class Binding
 
         foreach (var member in CollectionsMarshal.AsSpan(this.endStack)[own..])
         {
-            open |= member.IsOpenStandIn && !this.RegionBounded(member);
+            open |= member.Open && !this.RegionBounded(member);
         }
 
         this.endStack.RemoveRange(own, this.endStack.Count - own);

@@ -30,20 +30,10 @@
     Message="This declaration-attached block admits only Origin relation clauses"
     Label="expected an Origin relation here"
 
-  + Name="CallableOriginList_Kd"
-    Category="Language"
-    Message="A callable declaration has no Origin parameter list"
-    Label="Origin list is not permitted on this callable"
-
   + Name="OriginBracesTarget_Kd"
     Category="Language"
     Message="Origin braces must attach directly to a Semantics word or a named Type"
     Label="this Type form cannot carry Origin braces"
-
-  + Name="HiddenNamedAlias_Kd"
-    Severity="Warning"
-    Category="Language"
-    Message="A project-root qualifier or direct reference hides this named alias; choose another name"
 
   + Name="ConditionMustBeBool_Kd"
     Category="Language"
@@ -269,7 +259,7 @@
 
   + Name="BlockStatementInExpression_Kd"
     Category="Language"
-    Message="Unsafe and Deferred Blocks are statements and cannot be used as expressions"
+    Message="A Deferred Block is a statement and cannot be used as an expression"
 
   + Name="SemicolonNotAllowed_Kd"
     Category="Language"

@@ -53,7 +53,7 @@ public sealed partial class RetentionTest
     // What the callee is: a Closure, a local function, a Function Item, two functions deep, a requirement on a known Self, a constructor, a
     // method whose receiver is kept; its abstract Type an enclosing Type's, a length, a projection.
     [Theory]
-    [InlineData(ForK + "    let c = func (x: ref/i32, y: ref/K) -> ref/K => y\n    let r = c" + OfValues)]
+    [InlineData(ForK + "    let c = func (x: ref/i32, y: ref/K) -> ref{x and y}/K => y\n    let r = c" + OfValues)]
     [InlineData(ForK + "    func pk(x: ref{origin q}/i32, y: ref{q}/K) -> ref{q}/K => y\n    let r = pk" + OfValues)]
     [InlineData(PickT + ForK + "    let f = pick<K>\n    let r = f" + OfValues)]
     [InlineData(PickT + "func keyOf<K>(values: ref{origin q}/Array<i32>, k: ref{q}/K) -> ref{q}/K => pick(values@follow[0]@ref, k)\n" + ForK + "    let r = keyOf(values@follow@ref, k@ref)\n")]
@@ -261,7 +261,7 @@ public sealed partial class RetentionTest
     {
         var layer = $"ref{{{origins.Split("origin ")[1]}}}/i32";
         var program = $"func nop(n: i32) => ()\nstruct Sh {{origin {origins}}}\n    public let p: ref{{e}}/i32\n    public let q: {layer}\n" +
-            $"    public init(p: ref{{e}}/i32, q: {layer})\n        self.p = p\n        self.q = q\n" +
+            $"    public init(p: ref{{e}}/i32, q: {layer})\n        self.p = p\n        unsafe => self.q = q\n" +
             $"    public func put(self: ref/Self, s: uniq/ref{{origin c}}/i32, {inputs})\n        {clauses}\n        s@follow = x\n" +
             $"func use(w: ref{{origin a}}/i32, z: ref{{origin d}}/i32)\n    a outlives d\n    let loc: i32 = 5\n    var v: i32 = 1\n    var s: ref/i32 = loc@ref\n    Sh.init({holder}).put(s@uniq, {arguments})\n";
         Assert.Equal("ComparisonLoanConflict_Kd v = 2", Ordered(program, "v = 2", "see(s)", "    "));

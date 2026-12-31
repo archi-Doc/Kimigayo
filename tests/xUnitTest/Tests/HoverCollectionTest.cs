@@ -63,7 +63,7 @@ public sealed class HoverCollectionTest : IDisposable
 
         files.Add(root, Encoding.UTF8.GetBytes($"OutputKind=\"Library\" {target} Dependencies={{{dependencies}}}"));
         var cancellation = TestContext.Current.CancellationToken;
-        var resolution = DependencyResolver.Resolve(root, TargetProfile.Windows.Target, Compilation.CurrentLanguageVersion, cancellation, null, false, new MemoryInputSource(files));
+        var resolution = DependencyResolver.Resolve(root, new MemoryInputSource(files), TargetProfile.Windows.Target, Compilation.CurrentLanguageVersion, cancellation, null, false);
         files.Add(DependencyLock.PathForProject(root), DependencyLock.Serialize(resolution));
         var inputs = new MemoryInputSource(files);
         var plain = Run(root, false, inputs);
@@ -130,8 +130,8 @@ public sealed class HoverCollectionTest : IDisposable
         Assert.Null(CheckService.TryCreateHover(exception, static x => throw x, out var fault));
         Assert.Equal(exception.Message, fault);
         Assert.Throws<PendingInputException>(() => CheckService.TryCreateHover(0, static _ => throw new PendingInputException("changed.kimi"), out _));
-        Assert.True(Compilation.OptionalHoverFailure(exception));
-        Assert.False(Compilation.OptionalHoverFailure(new PendingInputException("changed.kimi")));
+        Assert.True(HoverLimits.OptionalHoverFailure(exception));
+        Assert.False(HoverLimits.OptionalHoverFailure(new PendingInputException("changed.kimi")));
     }
 
     [Theory]
@@ -262,7 +262,7 @@ public sealed class HoverCollectionTest : IDisposable
 
     private static CheckOutput Run(string path, bool collect, CheckInputSource? inputs = null)
     {
-        inputs ??= CheckInputSource.Disk;
+        inputs ??= TestInputs.Disk();
         Assert.True(Project.TryCreate(Kimigayo.CreateSilent(), null, path, inputs, out var project, out _));
         return CheckService.Run(project, TargetProfile.Windows.Target, CheckMode.Product, false, inputs, TestContext.Current.CancellationToken, collectHover: collect);
     }

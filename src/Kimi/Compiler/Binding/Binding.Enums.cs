@@ -111,16 +111,16 @@ public sealed partial class Binding
         => qualifier is TypeSemanticsKoto { Type: not null } or GenericsKoto ||
             (qualifier is SyntaxFormKoto { Akind: KotoKind.RootName } root && root.Operands.Length == 1 && UnwrapTypeSyntax(root.Operands[0]) is GenericsKoto);
 
-    // SPEC 6.5.2 steps 2-3, 9.1, 9.7: whether a construction qualifier omits its own Type-argument list, so the expected owned Type of the
-    // same enum supplies it: it writes none and its symbol is no Self (a Self names its declaration with all its bindings, 9.1; Binding
-    // publishes it as the symbol's SelfOf).
-    private static bool OmitsOwnList(Koto qualifier, BindingSymbol symbol) => !WritesOwnList(qualifier) && symbol.SelfOf is null;
-
-    // SPEC 9.7, 9.7.1: whether such a qualifier keeps an environment from its path (ConstructionTargetType): a structure, a member access,
+    // SPEC 9.7, 9.7.1: whether a qualifier that omits its own list (OmitsOwnList) keeps an environment from its path (ConstructionTargetType): a structure, a member access,
     // or a nested Container with slots or Origins; otherwise it is the supplied Type or, open in every slot, its declaration Type.
     private static bool FormedByPath(Koto qualifier, BindingSymbol symbol)
         => symbol.Declaration is StructKoto || qualifier is MemberAccessKoto ||
             (symbol.Schema is { GenericSlots.Count: > 0 } or { Origins.Count: > 0 } && symbol.Declaration.Parent is DeclarationContainerKoto { IsRoot: false });
+
+    // SPEC 6.5.2 steps 2-3, 9.1, 9.7: whether a construction qualifier omits its own Type-argument list, so the expected owned Type of the
+    // same enum supplies it: it writes none and is no Self and no named alias, which have all their bindings (SPEC 9.1, 18.2.2; Binding publishes a
+    // Self as the symbol's SelfOf).
+    private bool OmitsOwnList(Koto qualifier, BindingSymbol symbol) => !WritesOwnList(qualifier) && symbol.SelfOf is null && this.NamedAliasOf(qualifier) is null;
 
     // SPEC 6.5.2, 9.7.2, 15.3.1, 15.4.4: whether the path of the construction `use` omits a slot of the Type that it forms, in which the slot has
     // `origin`: such a slot is inferred. It has none; or an Origin that a local's initializer infers for an omitted slot of a segment, itself or in a
@@ -164,16 +164,16 @@ public sealed partial class Binding
     private BoundType? EnumQualifierType(Koto qualifier, BindingSymbol symbol, BindingScope scope, BoundType? expected)
     {
         BoundType? type;
-        if (qualifier is TypeSemanticsKoto { Type: not null } || (symbol.SelfOf is not null && BracedName(qualifier) is not null))
+        if (qualifier is TypeSemanticsKoto { Type: not null } || this.NamedAliasOf(qualifier) is not null || (symbol.SelfOf is not null && BracedName(qualifier) is not null))
         {
-            type = this.BindType(qualifier, scope, this.TypeContext(qualifier, scope) with { SuppressOuter = true });
+            type = this.BindType(qualifier, scope, this.TypeContext(qualifier) with { SuppressOuter = true });
         }
         else if (WritesOwnList(qualifier))
         {
             // Only nested complete Type arguments carry annotations here. Enum Origin slots
             // are determined by the construction's expected Type and payloads. The written list forms the qualifier's Type (FormedTypeRows).
             FormedTypeRows.Add(qualifier, this.formingBody);
-            type = this.BindTypeStructure(qualifier, scope, this.TypeContext(qualifier, scope));
+            type = this.BindTypeStructure(qualifier, scope, this.TypeContext(qualifier));
         }
         else if (symbol.SelfOf is not null)
         {
@@ -201,7 +201,7 @@ public sealed partial class Binding
     private BoundType? QualifiedEnumAt(Koto qualifier, BindingSymbol symbol, BoundType expected)
     {
         var published = HirTables.TypeOf(qualifier);
-        if (!OmitsOwnList(qualifier, symbol) || this.SuppliedOwner(symbol, expected) is not { } supplied)
+        if (!this.OmitsOwnList(qualifier, symbol) || this.SuppliedOwner(symbol, expected) is not { } supplied)
         {
             return published;
         }
@@ -448,7 +448,7 @@ public sealed partial class Binding
     // expected Type, as a query that writes nothing (Binding.ArgumentKinds.Checked): at the construction's expected result (U at
     // `ref/U`, 10.8.1) its target (CaseAt, QualifiedEnumAt), its arguments (CaseTakes), its result formed from the fixed slots
     // (FixConstructionSlots, FormConstruction) and fitted structurally, and each payload fitted at its payload Type (PartTypeIn,
-    // FitArgumentPart: a payload awaiting its own call recurses through the memo). Origin relations, the payloads' own errors and the
+    // FitArgument: a payload awaiting its own call recurses through the memo). Origin relations, the payloads' own errors and the
     // Constraints are judged by the selected candidate's completion (SPEC 10.1, 15.6.1). A Case construction is an owner value.
     private CheckedVerdict FitConstructionAt(Koto node, BoundType expected, BindingScope scope)
     {
@@ -465,14 +465,8 @@ public sealed partial class Binding
         var query = this.BeginSelectionQuery(); // A payload's fit may defer an acquisition or query its own parts.
         try
         {
-            var misfit = ComponentPath.AtShape; // SPEC 6.5.2: the Case does not resolve in the Type's enum or take its arguments.
-            if (target is not { } found || !this.CaseTakes(reference, found.Case, call, out _) || !this.FitsConstructionAt(found, call, result, scope, node, out misfit))
-            {
-                return new(CallSelection.NoneApplicable, default, Selection: CallSelection.NoneApplicable, Misfit: misfit);
-            }
-
-            var (selection, below) = this.UnprovenWaiting() is { } unproven ? (CallSelection.Unproven, unproven.Unproven) : default;
-            return new(null, OwnsResult: true, reference is MemberAccessKoto ? found.Owner : null, selection, below);
+            return target is { } found && this.CaseTakes(reference, found.Case, call, out _) && this.FitsConstructionAt(found, call, result, scope, node)
+                ? new(null, OwnsResult: true, reference is MemberAccessKoto ? found.Owner : null) : new(CallSelection.NoneApplicable, default);
         }
         finally
         {
@@ -480,12 +474,9 @@ public sealed partial class Binding
         }
     }
 
-    // The result and payload steps of FitConstructionAt, over a rented frame returned before it returns: `misfit` the components down to
-    // a failing payload's failure, within its slot of the enum (PayloadSlot), else none (the formed result's own). The waiting parts the
-    // payloads' fits meet are kept (FitArgumentPart) within their payload's slot, for the obligations below the Case (UnprovenWaiting).
-    private bool FitsConstructionAt(in ConstructionTarget target, InvocationKoto? call, BoundType result, BindingScope scope, Koto use, out ComponentPath misfit)
+    // The result and payload steps of FitConstructionAt, over a rented frame returned before it returns.
+    private bool FitsConstructionAt(in ConstructionTarget target, InvocationKoto? call, BoundType result, BindingScope scope, Koto use)
     {
-        misfit = default;
         var enumeration = target.Case.EnumCase!;
         var schema = enumeration.Owner.Schema!;
         var frame = this.infer.Rent(schema.GenericSlots.Count, use, scope);
@@ -507,17 +498,13 @@ public sealed partial class Binding
             for (var i = 0; i < enumeration.Payload.Length; i++)
             {
                 var source = PartAt(call!, i);
-                var met = this.waitingParts.Count;
                 var fit = this.PartTypeIn(enumeration.Payload[i], formed, scope) is { } stored
-                    ? this.FitArgumentPart(source, this.ReadHolder(stored), scope, source.Location, out _) : CandidateApplicability.Pending;
-                var index = PayloadSlot(formed, enumeration, i);
-                this.WaitingWithin(met, index);
+                    ? this.FitArgument(source, stored, scope, source.Location, out _) : CandidateApplicability.Pending;
 
                 // Only a misfit fails the check (Rd1); a payload whose Type is not yet known (Pending), or whose declared Type failed
                 // here, keeps it, as at a call argument.
                 if (fit == CandidateApplicability.Inapplicable)
                 {
-                    misfit = index >= 0 ? this.argumentMisfit.Within(index) : default;
                     return false;
                 }
             }
@@ -533,11 +520,6 @@ public sealed partial class Binding
 
     private BoundType? BindEnumConstruction(Koto use, Koto reference, in ConstructionTarget target, InvocationKoto? call, BindingScope scope, BoundType? expected)
     {
-        if (call is not null)
-        {
-            HirTables.WriteHolderWrite(call, false); // SPEC 5.7: each binding writes the fact, false until its judgment (CompletePayloads).
-        }
-
         var symbol = target.Case;
         var enumeration = symbol.EnumCase!;
         if (reference is MemberAccessKoto && expected is not null && this.dependentChecks.TryGetValue((SourceRef.Written(use), expected), out var queried) &&
@@ -887,16 +869,16 @@ public sealed partial class Binding
 
     // SPEC 15.6.4 steps 1, 3, 15.3.6 (Rule C; J2, PLAN G2808 piece 3): the call's solve of the construction's Origins, which the enum's
     // clauses and each leaf row's premises over its payload's instantiated sub-Type bound (CollectPositionPremises; PLAN G1115), through
-    // the one step list of a call's solve, J2's opening included (SolveCallOrigins), as SolveLate's for a candidate. Evidence that
+    // the one step list of a call's solve (SolveCallOrigins), the opening of its Origin parameters included and that of its Type slots before it (OpenSlotVariables), as SolveLate's for a candidate. Evidence that
     // carries an Origin began the inference (InferAdapted); without it or a Signature row nothing bounds them. An own slot that is fixed
     // already (SlotSolution.Given) is a variable with that value, so the clauses, the evidence and the premises are judged at it.
     // A construction is a call (F1, DECISIONS R4-M164 U4): its one solve, once each slot but a waiting callable's F is bound. An expected Type gives
     // every Origin but a slot variable's. `forms`: the acquisition forms the Type, as a slot variable's value makes it.
     private void SolveConstructionOrigins(Koto use, ref SlotSolution solution, BoundType? expected, ref bool forms)
     {
-        solution.OpenSlotVariables(); // G1128: before the rows read the slots.
         solution.Contribute();
         this.RetainChildRows(ref solution); // R3: the payloads' composition, before their completion.
+        solution.OpenSlotVariables(); // G1128: before the rows' premises read the slots.
         var slotted = solution.OriginInference?.SlotVariableCount > 0; // G1128 R1.3 (e) 2, as SolveLate's.
         forms |= slotted;
         if (expected is null || ReferenceEquals(expected, BoundType.Never) || slotted)
@@ -949,7 +931,7 @@ public sealed partial class Binding
     private bool InferPayloads(Koto use, ReadOnlySpan<Koto> payload, ref SlotSolution solution, SlotSet settled, ref SlotSet sources, bool late)
     {
         solution.Late = late;
-        solution.OpenArguments(ref sources, late ? 2 : 0, settled);
+        solution.OpenArguments(ref sources, late ? 1 : 0, settled);
         var inferred = this.SettleSources(ref solution, ref sources, out _);
         for (var i = 0; inferred && i < payload.Length; i++)
         {
@@ -981,17 +963,14 @@ public sealed partial class Binding
         BoundType?[] adapted,
         SlotSet settled)
     {
-        var writes = false;
         for (var i = 0; i < payload.Length; i++)
         {
             var source = PartAt((InvocationKoto)use, i).Node!;
-            if (this.PartTypeIn(payload[i], result, scope) is not { } stored)
+            if (this.PartTypeIn(payload[i], result, scope) is not { } type)
             {
                 this.CompleteUntyped(use, payload[i]); // SPEC 23.1.2: a declared Type that failed here (KeptType) has its own record, on which the construction rests.
                 return false;
             }
-
-            var type = this.ReadHolder(stored); // SPEC 5.7: a Case holding `raw{own}` is constructed through no dereference.
 
             // SPEC 10.5.1: a payload checked against the expected Type that a probe prepared (a nested call or Case awaiting its call) is
             // checked at its payload Type, settled or not; any other settled payload is bound at it below (its independent binding with
@@ -1014,15 +993,6 @@ public sealed partial class Binding
 
             this.acquisitionFailure = null;
             var completed = fit == CandidateApplicability.Error ? null : this.PropagateBound(source, type) ?? this.BindNode(source, scope, type);
-
-            // SPEC 5.7 Writing a Field, 23.1.2 (DECISIONS R7-M195): the construction writes each payload's layers, so one putting a pointer
-            // in a layer makes it need an unsafe context (JudgeHolderWrite at the construction, its first such payload deciding; a payload
-            // that is no layer writes none, a failed part being no evidence: WritesHolder).
-            if (!writes)
-            {
-                writes = this.JudgeHolderWrite(stored, source, use);
-            }
-
             if (completed is null || this.PartFailed(source) ||
                 (type.Kind == BoundTypeKind.Function && completed is { Kind: BoundTypeKind.Closure or BoundTypeKind.FunctionItem } &&
                 !this.ErasePart(source, completed, type)))

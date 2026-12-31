@@ -145,7 +145,7 @@ public sealed partial class Binding
         _ = this.BindNode(conversion.Left, scope);
         for (var i = 0; i < arguments.Count; i++)
         {
-            _ = this.BindConversionTarget(arguments[i], scope, this.TypeContext(arguments[i], scope));
+            _ = this.BindConversionTarget(arguments[i], scope, this.TypeContext(arguments[i]));
         }
 
         return IsRecovery(arguments[^1], out _) ? this.CompleteUntyped(conversion, arguments[^1])
@@ -156,7 +156,7 @@ public sealed partial class Binding
     // or generic, without a check. A direct integer literal is wrapped at compile time from its exact value; it never fails.
     private BoundType? BindWrapConversion(ConversionKoto conversion, BindingScope scope, Koto argument, string operation)
     {
-        var target = this.BindConversionTarget(argument, scope, this.TypeContext(argument, scope));
+        var target = this.BindConversionTarget(argument, scope, this.TypeContext(argument));
         var operand = KotoHelper.UnwrapParentheses(conversion.Left);
         var number = KotoHelper.SignedNumber(operand, out var negative);
         if (operation != Constants.WrapOperation)

@@ -54,8 +54,8 @@ namespace Kimi.Compiler;
 //   relation (RecordPart keeps Taken; SlotSolution.Default records a Literal's default through RecordPart); a record TakeArgument
 //   creates reads as an absent one; a producer records every part that awaits its call or its join's step 3 and a Literal control-flow
 //   part: P1
-//   (PrepareArgument) a Function, Case or Reference, P2 a Function or Case result or operand (AwaitsCallAtResult) or a Reference one
-//   (AtArgumentPosition), P3 (DeferNestedCall) a Call and its Join, P4 (ClassifiedByCall, ConflictWaits) a Join, or a Literal
+//   (PrepareArgument) a Function, Case or Reference, P2 a Function or Case at a classified position (AwaitsCallAtResult) or a Reference
+//   there (AtArgumentPosition), P3 (DeferNestedCall) a Call and its Join, P4 (ClassifiedByCall, ConflictWaits) a Join, or a Literal
 //   (ClassifiedByCall); ClassifyPart derives Literal, Aggregate, Function, Case and Typed; KindOf alone
 //   combines the two, and PrepareArgument reads it before any probe, so a Join or a deferred Call is probed once per pass; a
 //   deferred part (WasDeferred, a recorded Call) stays so after its
@@ -174,11 +174,11 @@ public sealed partial class Binding
     // Whether a part takes its own Type in a row of OwnTypeSteps or JoinOwnTypeRows.
     private bool TakesOwnType(Koto part, OwnTypeRow row) => this.KindOf(part) == row.Kind && (!row.Defaults || this.TypedByDefaults(part));
 
-    // SPEC 10.5.1, 14.9.2 step 3, 13.4 (DECISIONS BU-43, R7-M221), P2: whether an anonymous function or a contextual Case reached without
-    // an expected Type is a result of control flow at a classified position (CallableTarget, AtClassifiedPosition), or an operand its
-    // operation decides (collectingElements): it then awaits the Type its decider fixes, its kind recorded once, and its call completes it
-    // as a waiting argument (TakeWaiting), its join's step 3 binds it at step 2's Type (BindWaitedSources) or its operation at the other
-    // operand's (BindOperands); a Case's payloads are prepared there (PreparePayloads). Elsewhere no form is classified.
+    // SPEC 10.5.1, 14.9.2 step 3, 4.3.1, 13.4 (DECISIONS BU-43, R7-M221), P2: whether an anonymous function or a contextual Case reached
+    // without an expected Type is at a classified position (AtClassifiedPosition): a result of control flow, a part of a collecting literal
+    // or an operand. It then awaits the Type its decider fixes, its kind recorded once, and its call completes it as a waiting argument
+    // (TakeWaiting), its join's step 3 (BindWaitedSources) or its literal's root (RootType) binds it at its place's Type, or its operation
+    // at the other operand's (BindOperands); a Case's payloads are prepared there (PreparePayloads). Elsewhere no form is classified.
     private bool AwaitsCallAtResult(Koto node, BindingScope scope, BoundType? expected)
     {
         if (expected is not null || HirTables.State(node) != BindingState.Unvisited)
@@ -187,7 +187,7 @@ public sealed partial class Binding
         }
 
         var kind = ClassifyPart(node);
-        if (kind is not (PartKind.Function or PartKind.Case) || (CallableTarget(node) is null && !this.AsksOperands) || !this.AtClassifiedPosition(node))
+        if (kind is not (PartKind.Function or PartKind.Case) || !this.AtClassifiedPosition(node))
         {
             return false;
         }
@@ -432,10 +432,9 @@ public sealed partial class Binding
     }
 
     // SPEC 10.5: a function name that is a call argument or the part under the argument probe is not bound as its Item without an
-    // expectation; PrepareArgument decides whether it is evidence or waits for S. P2 (SPEC 10.5.3, 14.9.2): a function name that is a
-    // result of control flow at a classified position (CallableTarget, AtClassifiedPosition), stays unbound as a Reference when it
-    // needs S (NeedsCallSignature, P1's predicate); one that needs none, an explicit reference included, is bound as its Function Item,
-    // a typed part.
+    // expectation; PrepareArgument decides whether it is evidence or waits for S. P2 (SPEC 10.5.3, 14.9.2, 4.3.1): a function name at a
+    // classified position (AtClassifiedPosition) stays unbound as a Reference when it needs S (NeedsCallSignature, P1's predicate); one
+    // that needs none, an explicit reference included, is bound as its Function Item, a typed part.
     private bool AtArgumentPosition(Koto node, BindingSymbol item, BindingScope scope)
     {
         if ((TryNameRoot(node, out var root) && root.Parent is InvocationKoto) || ReferenceEquals(this.argumentProbe, node))
@@ -443,7 +442,7 @@ public sealed partial class Binding
             return true;
         }
 
-        if (CallableTarget(node) is null || !this.AtClassifiedPosition(node) || !this.NeedsCallSignature(node, item, scope))
+        if (!this.AtClassifiedPosition(node) || !this.NeedsCallSignature(node, item, scope))
         {
             return false;
         }
@@ -464,46 +463,6 @@ public sealed partial class Binding
         }
 
         return valid;
-    }
-
-    // SPEC 6.5.2, 10.5.1 (G812 ruling 123): prepares the payloads of each contextual Case awaiting its call that a value call on the
-    // split meets in `part` (the part, a literal's parts (LiteralPart), a join's results, a Case's payloads), as a call's arguments
-    // are prepared (PrepareCallArguments), before the call's search, so that no run of it binds. A Case whose payload fails is left
-    // there: it rests on that payload's record.
-    private void PrepareWaitingCases(Koto part, BindingScope scope)
-    {
-        var node = PartCore(KotoHelper.UnwrapParentheses(part));
-        if (NeedsEnumContext(node))
-        {
-            if (node is InvocationKoto call && this.PrepareCallArguments(call, scope, callableContext: true))
-            {
-                for (var i = 0; i < PartCount(call); i++)
-                {
-                    this.PrepareWaitingCases(PartAt(call, i), scope);
-                }
-            }
-
-            return;
-        }
-
-        if (LiteralPartCount(node) is var count and >= 0)
-        {
-            for (var i = 0; i < count; i++)
-            {
-                this.PrepareWaitingCases(LiteralPart(node, i, out _), scope);
-            }
-        }
-        else if (this.KindOf(node) == PartKind.Join && ControlFlowExpression(node) is { } join)
-        {
-            var start = this.positionParts.Count;
-            this.AddResults(join);
-            for (var i = start; i < this.positionParts.Count; i++)
-            {
-                this.PrepareWaitingCases(this.positionParts[i], scope);
-            }
-
-            this.ClosePosition(start);
-        }
     }
 
     // SPEC 10.5.1: prepares an argument part once per pass, by its kind. An anonymous function waits for a candidate's signature; an

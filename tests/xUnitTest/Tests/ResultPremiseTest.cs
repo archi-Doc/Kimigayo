@@ -273,7 +273,7 @@ public partial class ResultPremiseTest
         new Kimigayo(console).Render(new DiagnosticResult(output.Diagnostics, output.Sources), string.Empty);
         Assert.Contains("requires x outlives s, which is not proven", console.Text, StringComparison.Ordinal);
         var identity = SourceIdentity.FromPath(output.Sources[error.Source].Path);
-        var published = Assert.Single(WorkspaceCheck.Place(output, [identity], identity, true)[identity]);
+        var published = Assert.Single(DiagnosticPlacement.Place(output, [identity], identity, true)[identity]);
         Assert.Equal((error.Code, error.Display!.Range), (published.Code, published.Range));
 
         // An independent Loan conflict in the same body stays visible beside it.
@@ -595,7 +595,7 @@ public partial class ResultPremiseTest
         new Kimigayo(console).Render(new DiagnosticResult(output.Diagnostics, output.Sources), string.Empty);
         Assert.All(relations, x => Assert.Contains($"requires {x}, which is not proven", console.Text, StringComparison.Ordinal));
         var identity = SourceIdentity.FromPath(output.Sources[output.Diagnostics[0].Source].Path);
-        var published = WorkspaceCheck.Place(output, [identity], identity, true)[identity];
+        var published = DiagnosticPlacement.Place(output, [identity], identity, true)[identity];
         Assert.Equal(relations.Length, published.Count(x => x.Code == nameof(DiagnosticCode.UnprovenOriginRelation_Kd) && x.Range == output.Diagnostics[0].Display!.Range));
         var header = text.IndexOf('\n', text.LastIndexOf("\nfunc ", StringComparison.Ordinal) + 1);
         var repaired = text.Insert(header + 1, string.Concat(relations.Select(static x => $"    {x}\n")));
@@ -787,7 +787,7 @@ public partial class ResultPremiseTest
     [InlineData(HeldPair + PairUse, nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd) + "|t.1|requires the borrow local@ref outlives x, which is false")] // ret_use: and ret_use_ctl's
     [InlineData(StoredPair + PairUse, nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd) + "|t.1|requires the borrow local@ref outlives x, which is false")] // ret_use_ctl
     [InlineData("func mk(v: ref{origin b}/i32, q: ref/i32) -> (Option<ref{q}/((ref{b}/i32) -> i32)>, ref{q}/i32) => (.None, v)\n\nfunc k(o: ref/i32, e: ref/i32, g: ref/i32) -> i32\n    g outlives o\n    g outlives e\n    let f: (ref{o}/i32, ref{e}/i32) -> (Option<ref{e}/((ref{g}/i32) -> i32)>, ref{e}/i32) = mk\n    return 0\n\n", nameof(DiagnosticCode.UnprovenOriginContract_Kd) + "|mk|the result requires (o and e and g) outlives e, which is not proven")] // rp_conv: the conversion's record
-    [InlineData("contract M\n    func mk(self: ref/Self, v: ref{origin b}/i32, q: ref{origin e}/i32, y: ref{origin g}/i32) -> (Option<ref{e}/((ref{g}/i32) -> i32)>, ref{e}/i32)\n        g outlives b\n\nstruct H\n    Self is M\n    public init() => ()\n    public func mk(self: ref/Self, v: ref{origin c}/i32, q: ref{origin d}/i32, y: ref/i32) -> (Option<ref{d}/((ref{c}/i32) -> i32)>, ref{d}/i32) => (.None, v)\n\n", nameof(DiagnosticCode.IncompatibleContractImplementation_Kd) + "|Self is M|")] // rp_con: the conformance's record
+    [InlineData("contract M\n    func mk(self: ref/Self, v: ref{origin b}/i32, q: ref{origin e}/i32, y: ref{origin g}/i32) -> (Option<ref{e}/((ref{g}/i32) -> i32)>, ref{e}/i32)\n        g outlives b\n\nstruct H\n    Self is M\n    public init() => ()\n    public func mk(self: ref/Self, v: ref{origin c}/i32, q: ref{origin d}/i32, y: ref/i32) -> (Option<ref{d}/((ref{c}/i32) -> i32)>, ref{d}/i32) => (.None, v)\n\n", nameof(DiagnosticCode.IncompatibleContractImplementation_Kd) + "|Self is M|the result requires (b and e and g) outlives e, which mk does not state")] // rp_con: the conformance's record
     public void AHeldFunctionTypeInADefinitionsResultIsAPremiseEachUseProves(string program, params string[] records)
     {
         var text = program + Main;

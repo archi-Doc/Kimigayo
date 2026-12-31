@@ -37,9 +37,9 @@ public sealed partial class Binding
     // of its body (CallableRows), with the key of that row. Its one reader is the clause's proof, which forms no row (LeftToBody).
     private readonly Dictionary<(ExecutableBody Body, BoundOrigin Longer, BoundOrigin Shorter, RegionCases Cases), ObligationKey> callableRows = new();
 
-    // SPEC 8.2.3, 15.3.6: the relations over a region that an identity or a Contract's arguments of a use left as rows of its body (OwePlaces), by that use and the condition as its proof normalizes it:
-    // a range of the rows' keys. Its one reader is that proof at that use, which forms no row (LeftAtUse).
-    private readonly Dictionary<(ExecutableBody Body, SourceRef Use, BoundConstraint Clause), (int Start, int Count)> owedRows = new();
+    // SPEC 8.2.3, 15.3.6: the relations over a region that an identity or a Contract's arguments of a use left as rows of its body (OwePlaces), by that body and the condition as its proof normalizes it:
+    // a range of the rows' keys. Its one reader is the step of a clause list of that body, which forms no row (JudgeClause, NotOwed).
+    private readonly Dictionary<(ExecutableBody Body, BoundConstraint Clause), (int Start, int Count)> owedRows = new();
     private readonly List<ObligationKey> owedKeys = new();
 
     // The places of the two Types that PlacesAgree compares, reused.
@@ -275,7 +275,7 @@ public sealed partial class Binding
     // (SPEC 15.6.1: "is no such region, but is read as that Origin"), and a region of a body around this one that this one does not carry is
     // fixed with no premise (15.6.5). Two qualifiers: one that the body carries stays open, since 15.6.5 makes it "a fixed Origin equal to its
     // candidate" and the comparison does not read that candidate (MayCarryRegion; PLAN G2397's second form is to read it); and a longer end
-    // that no relation of the body names, operand by operand (ClassedIn), is decided, since 15.6.1 says of the required signature's per-call
+    // that no relation of the body names, operand by operand (OneIn), is decided, since 15.6.1 says of the required signature's per-call
     // Origin: "it follows from premises alone". Nor does the comparison decide a direction that fails only at an Origin that stands for one not
     // inferred: at the shorter end the literal's own result Origin (FixedByResult), which is only too long, and at the longer end a conformance
     // clause's that the call took as a bound (BoundByQuantified), which is only too short. Every other direction is decided here: its failure
@@ -318,7 +318,7 @@ public sealed partial class Binding
             }
 
             var judgment = this.JudgeCompared(operand, bound!, use, comparison, condition);
-            if (!this.ClassedIn(operand, this.formingBody) || judgment == OriginJudgment.Refuted || (judgment is OriginJudgment.Unknown or OriginJudgment.Undecided && !carried))
+            if (!this.OneIn(operand, this.formingBody) || judgment == OriginJudgment.Refuted || (judgment is OriginJudgment.Unknown or OriginJudgment.Undecided && !carried))
             {
                 return false;
             }
@@ -721,7 +721,7 @@ public sealed partial class Binding
         // the premises at the use prove it, unless the requirement's own premises do: LeavesBodyRows decides it for every conjunct, and
         // the premises decide only one that leaves no row. An open initializer's bound keeps its place (BoundedInitializer; PLAN G74 U1,
         // G2269): that bound is the fit's one row.
-        if (fit != ConjunctFit.Initializer && this.LeavesBodyRows(writtenLonger, writtenShorter, use, comparison, condition, null))
+        if (fit != ConjunctFit.Initializer && this.LeavesBodyRows(writtenLonger, writtenShorter, use, comparison, condition))
         {
             return true;
         }
@@ -788,7 +788,7 @@ public sealed partial class Binding
     // declaration's end as written is that signature's declaration row (Stamped). A deferred slot's provisional Origin is its meet with its
     // pending atom, so a call images the meet's operands and the completion names no other declaration's atom (one that did is BU-102's
     // broken contract). The ends arrive as written; the comparison reads them here (ComparedEnd), as ComparedRegionLimit classes a failure.
-    private bool LeavesBodyRows(BoundOrigin longer, BoundOrigin shorter, Koto use, in CallableInstance comparison, BorrowPattern condition, Koto? clause)
+    private bool LeavesBodyRows(BoundOrigin longer, BoundOrigin shorter, Koto use, in CallableInstance comparison, BorrowPattern condition)
     {
         if (comparison.Rows is not { } rows || comparison.MeetOperand)
         {
@@ -799,7 +799,7 @@ public sealed partial class Binding
         shorter = this.ComparedEnd(shorter, use, comparison, condition);
         if (this.formingBody.IsBody && (this.DeferredIn(longer) is not null || this.DeferredIn(shorter) is not null))
         {
-            rows.Add(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, longer, shorter, Clause: clause) { Cases = new(condition), Compared = true });
+            rows.Add(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, longer, shorter, Clause: comparison.Clause, WellFormed: comparison.WellFormed) { Cases = new(condition), Compared = true });
             return true;
         }
 
@@ -822,7 +822,7 @@ public sealed partial class Binding
             // prove it: values that take part in region inference (ConstrainsRegions) need bounds and classes the comparison does not
             // have yet (a later use, the Closure's classification), so the judge's Proven there fails the condition too (the owner's
             // O-661 (C); PLAN G1815) until PLAN G1100 removes the gate. A row over regions with no value at the use (`var` regions,
-            // body inference variables, an enclosing body's regions) alone needs no gate.
+            // local inputs, an enclosing body's regions) alone needs no gate.
             if (row ? !this.ValuesProve(operand, bound, use, condition, comparison) : !this.ProvesOriginOutlives(operand, shorter, use, this.formingBody, comparison, new(condition)))
             {
                 rows.RemoveRange(start, rows.Count - start);
@@ -831,16 +831,17 @@ public sealed partial class Binding
 
             if (row)
             {
-                rows.Add(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, operand, bound, Clause: clause) { Cases = new(condition), Compared = true });
+                rows.Add(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, operand, bound, Clause: comparison.Clause, WellFormed: comparison.WellFormed) { Cases = new(condition), Compared = true });
             }
         }
 
         return true;
 
-        // A conjunct the body judges: its ends chain (RegionChain; the longer end alone where the shorter end reads as its value), a
-        // longer end the view classes (the shorter end's class is the guard's, above), and the requirement's own premises do not prove it.
-        bool Chained(BoundOrigin end) => RegionChain(end, valued ? end : shorter, this.formingBody) || this.Anchored(end) || (!valued && this.Anchored(shorter));
-        bool Row(BoundOrigin operand) => Chained(operand) && this.ClassedIn(operand, this.formingBody) && !this.ProvesOriginOutlives(operand, shorter, use, this.formingBody, requirement, new(condition));
+        // A conjunct the body judges: its ends chain (RegionChain; the longer end alone where the shorter end reads as its value; a local input
+        // takes the row at its declaration, RecordReplacedRows), a
+        // longer end that is one Origin there (OneIn; the shorter end's class is the guard's, above), and the requirement's own premises do not prove it.
+        bool Chained(BoundOrigin end) => RegionChain(end, valued ? end : shorter, this.formingBody) || this.Anchored(end) || (!valued && this.Anchored(shorter)) || this.OpensAsLocalInput(end, use);
+        bool Row(BoundOrigin operand) => Chained(operand) && this.OneIn(operand, this.formingBody) && !this.ProvesOriginOutlives(operand, shorter, use, this.formingBody, requirement, new(condition));
     }
 
     // SPEC 15.6.5: a raw Borrow's Origin is an inferred region of the body that formed it, so it chains as a local region does (PLAN G2005), and what a comparison
@@ -885,13 +886,18 @@ public sealed partial class Binding
     {
         if (shorter.Kind != OriginKind.Intersection)
         {
-            return comparison.IsRequiredSlot(shorter) ? this.RequiredSlotBound(shorter, use, comparison, condition) : this.ClassedIn(shorter, this.formingBody) ? shorter : null;
+            return this.IsRequiredSlot(shorter, comparison) ? this.RequiredSlotBound(shorter, use, comparison, condition) : this.ClassedIn(shorter, this.formingBody) ? shorter : null;
         }
 
         var image = new LiftedImage(this, use, comparison, condition);
         var lifted = this.MeetImage(shorter, ref image, out var none);
         return none ? null : lifted;
     }
+
+    // Whether `origin` is a per-call Origin of the comparison's required signature, which its inputs name; an enclosing comparison's is not this one's.
+    private bool IsRequiredSlot(BoundOrigin origin, in CallableInstance comparison)
+        => origin.Kind == OriginKind.Input && comparison.Expected is { } required && ReferenceEquals(origin.Binder, comparison.ExpectedBinder) &&
+            Array.IndexOf(this.SummaryOf(required.Components[0]).Nodes, origin) >= 0;
 
     private readonly struct LiftedImage(Binding binding, Koto use, in CallableInstance comparison, BorrowPattern condition) : IOriginImage
     {
@@ -988,7 +994,7 @@ public sealed partial class Binding
     // the members of its nested Types assume (AddDeclarationPremises), so each use of a nested Type supplies it, as it does the
     // containers' Constraints (EndTypeFormation). The obligations and the premises read it here alike: a premise read without its
     // obligation is a leak. A Type without Origin arguments inherits no slot, and a symbol that is no container (an associated Type, a
-    // function's Item) has no container's clause; only the Type's own path head reads its declaration alone (HeadConditions, SPEC 8.2.3).
+    // function's Item) has no container's clause.
     // SPEC 15.3.2, 15.6.1, 8.5.4 (O-757 (A); DECISIONS R7-M422): after its own declaration's clauses, its formation (PublishFormations),
     // each read at the occurrence (RelationAt), its pair slots after the row (cursor.Slot). A container's formation is no condition of a
     // nested Type's use. SPEC 15.6.1, 8.6.1 (O-820 (B'), O-826 (A); DECISIONS R7-M460; PLAN G2242): last, the Origin conditions of the

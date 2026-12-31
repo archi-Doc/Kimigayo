@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
 using Kimi.Diagnostics;
 
@@ -10,6 +11,8 @@ public sealed partial class Binding
 {
     private readonly AssociatedOriginRows associatedOrigins;
     private readonly List<(Koto Use, BoundType Projection, ExecutableBody Body)> associatedApplications = new();
+    private readonly List<BoundOrigin> familyParameters = new(); // a match's parameters of a pattern's families (AppliesFamily), a stack of ranges
+    private readonly List<BoundOrigin> familyOrigins = new(); // the Origin that stands for each
 
     // SPEC 8.5.1, 8.5.4: a Contract's associated Type declaration with Origin parameters, read from where the parser placed it
     // (Parser.ParseAssociatedTypeItem): one without a requirement is a member form, one with a requirement is among the Contract's
@@ -48,22 +51,16 @@ public sealed partial class Binding
                 return written.OriginEntries;
             }
 
-            if (writer.Parent is not (ParenthesizedTypeKoto or TypeSemanticsKoto { IsTransparentWrapper: true }))
+            if (writer.Parent is not (ParenthesizedTypeKoto or TypeSemanticsKoto { IsTransparentWrapper: true } or SyntaxFormKoto { Akind: KotoKind.RootName }))
             {
                 return null;
             }
         }
     }
 
-    private bool AssociatedIdentityMatches(BoundType? pattern, BoundType type)
-        => ReferenceEquals(pattern, type) ||
-        (pattern is { Kind: BoundTypeKind.AssociatedProjection, OriginArguments.Count: > 0 } && type.Kind == BoundTypeKind.AssociatedProjection &&
-         ReferenceEquals(pattern.Symbol, type.Symbol) && ReferenceEquals(pattern.Components[0], type.Components[0]) &&
-         pattern.Components.Count == type.Components.Count && (pattern.Components.Count < 2 || ReferenceEquals(pattern.Components[1], type.Components[1])) &&
-         pattern.OriginArguments.Count == type.OriginArguments.Count && this.IsFamily(pattern));
-
-    // SPEC 8.5.3, 8.5.4: whether a projection is its family's pattern: at Origin parameters of the family alone, in order and at one depth of them (ClauseOver),
-    // which its subject and its Contract's arguments name none of. What states it holds at every Origin; what states one that names them does at those given there.
+    // SPEC 8.5.3, 8.5.4: whether a projection's outermost link is its family at Origin parameters of the family alone, in order and at one depth of them
+    // (ClauseOver), which its subject and its Contract's arguments name none of: what states it holds at every Origin; what states one that names them does
+    // at those given there.
     private bool IsFamily(BoundType type)
     {
         if (type is not { Kind: BoundTypeKind.AssociatedProjection, OriginArguments: { Count: > 0 } arguments } || arguments[0].Slot % arguments.Count != 0)
@@ -80,7 +77,7 @@ public sealed partial class Binding
 
             for (var part = 0; part < type.Components.Count; part++)
             {
-                if (Array.IndexOf(this.SummaryOf(type.Components[part]).Nodes, origin) >= 0)
+                if (type.Components[part].CarriesOrigin && Array.IndexOf(this.SummaryOf(type.Components[part]).Nodes, origin) >= 0)
                 {
                     return false;
                 }
@@ -90,46 +87,15 @@ public sealed partial class Binding
         return true;
     }
 
-    // SPEC 8.5.3, 8.3.2: a Contract's clause as the premise `self is C` supplies it. Where `self` names Origin parameters of the family that the clause
-    // states, they are given Origins there: the clause holds at every Origin beside them, so its family stands at the next depth of its parameters.
-    private BoundConstraint ClauseOver(BoundConstraint clause, BoundType self)
+    // Whether `type` is a family's pattern, a chain of projections with such a link: a fact of it holds at every application of it (FactAt).
+    private bool IsFamilyPattern(BoundType? type)
     {
-        if (!self.CarriesAnyOrigin)
+        while (type is { Kind: BoundTypeKind.AssociatedProjection, CarriesOrigin: true } && !this.IsFamily(type))
         {
-            return clause;
+            type = type.Components[0];
         }
 
-        if (clause.Left is { } left)
-        {
-            return this.InternConstraint(new(clause.Kind, left: this.ClauseOver(left, self), right: clause.Right is { } right ? this.ClauseOver(right, self) : null));
-        }
-
-        if (clause.Subject is not { } subject || !this.IsFamily(subject))
-        {
-            return clause;
-        }
-
-        var (family, first) = (subject.Symbol!.Declaration, 0);
-        foreach (var origin in this.SummaryOf(self).Nodes)
-        {
-            first = origin.Kind == OriginKind.Parameter && ReferenceEquals(origin.Binder, family) ? Math.Max(first, origin.Slot + 1) : first;
-        }
-
-        if (first == 0)
-        {
-            return clause;
-        }
-
-        var (parameters, forming) = (this.AssociatedParameters(family).ToArray(), this.formingBody);
-        first = (first + parameters.Length - 1) / parameters.Length * parameters.Length;
-        this.formingBody = default; // a declaration's parameters, whichever body asks for them first
-        for (var i = 0; i < parameters.Length; i++)
-        {
-            parameters[i] = this.OriginAtom(family, OriginKind.Parameter, first + i, parameters[i].Name);
-        }
-
-        this.formingBody = forming;
-        return this.ConstraintAt(clause, this.types.Rebuild(subject, (BoundType[])subject.Components, subject.Origin, parameters));
+        return type is { Kind: BoundTypeKind.AssociatedProjection, CarriesOrigin: true };
     }
 
     private bool HasUnsupportedAssociatedIdentity(BoundConstraint constraint)
@@ -153,9 +119,8 @@ public sealed partial class Binding
 
         // SPEC 8.1.2, 8.5: an original, annotated or applied pair layer whose binder admits only value or valueborrow Semantics is a
         // conditional borrow of its target, supported when its target is; object families and raw layers wait for their tracks.
-        if (type.Kind != BoundTypeKind.SemanticsAdaptation && TryPairLayer(type, out var whole, out var target) && type.Symbol is { Scope: { } scope } &&
-            this.AdmittedSemantics(whole, scope) is var admitted && admitted != SemanticsMask.None &&
-            (admitted & ~(SemanticsMask.Owner | SemanticsMask.ValueBorrow)) == 0)
+        if (type.Kind != BoundTypeKind.SemanticsAdaptation && TryPairLayer(type, out _, out var target) &&
+            (this.LayerAdmitted(type) & ~(SemanticsMask.Owner | SemanticsMask.ValueBorrow)) == 0)
         {
             return this.HasSupportedAssociatedFormation(target);
         }
@@ -179,70 +144,126 @@ public sealed partial class Binding
         return false;
     }
 
-    // SPEC 8.5, 8.3: whether a fact states `type`: its own subject, or a universal family pattern that holds at every
-    // application, including the Origins of `type`. `required` is the fact's Type at those Origins.
-    private bool FactStates(BoundConstraint fact, BoundType type, out BoundType? required)
+    // SPEC 8.5.3, 8.3.2, the one match of a fact with a Type: `fact` as it states `type`, or null where it does not. It states its own subject, a
+    // negation its atom's, and one of a family's pattern each application of the pattern, where it is read whole at the Origins there; in a look-up each Type
+    // of the application's class (SPEC 8.2.3; SameClass), such as one whose Contract argument an identity gives another name.
+    private BoundConstraint? FactAt(BoundConstraint fact, BoundType type)
     {
-        required = fact.RequiredType;
-        if (ReferenceEquals(fact.Subject, type))
+        var pattern = fact.Kind == ConstraintKind.Not ? fact.Left!.Subject : fact.Subject;
+        if (ReferenceEquals(pattern, type) || !this.IsFamilyPattern(pattern))
         {
-            return true;
+            return ReferenceEquals(pattern, type) ? fact : null;
         }
 
-        if (!this.AssociatedIdentityMatches(fact.Subject, type))
-        {
-            return false;
-        }
-
-        if (required is not null)
-        {
-            required = this.AtApplication(required, fact.Subject!, type);
-        }
-
-        return true;
+        var start = this.familyParameters.Count;
+        var application = this.ApplicationOf(pattern!, type);
+        var stated = application is null ? null : this.ConstraintAt(fact, type.Symbol!.Declaration, [], this.FamilyImages(start));
+        this.LeaveFamily(start);
+        return application is not null && this.SameClass(application, type) ? stated : null;
     }
 
-    // SPEC 8.5.3: `fact`, whose subject is a family's pattern, at the application of that pattern to `arguments`.
-    private BoundConstraint FactAt(BoundConstraint fact, ReadOnlySpan<BoundOrigin> arguments)
-        => this.ConstraintAt(fact, this.types.Rebuild(fact.Subject!, (BoundType[])fact.Subject!.Components, fact.Subject.Origin, arguments));
+    // `pattern` at the Origins that stand in `type`, null where a family link of it has none there: the parameters of the pattern's family links and the
+    // Origins there are appended to familyParameters and familyOrigins, which the caller leaves (LeaveFamily). Whether it is `type` the classes say.
+    private BoundType? ApplicationOf(BoundType pattern, BoundType type)
+    {
+        var start = this.familyParameters.Count;
+        var (link, at) = (pattern, type);
+        for (; link.Kind == BoundTypeKind.AssociatedProjection && at.Kind == BoundTypeKind.AssociatedProjection && ReferenceEquals(link.Symbol, at.Symbol); (link, at) = (link.Components[0], at.Components[0]))
+        {
+            if (this.IsFamily(link) && link.OriginArguments.Count == at.OriginArguments.Count)
+            {
+                this.familyParameters.AddRange((BoundOrigin[])link.OriginArguments);
+                this.familyOrigins.AddRange((BoundOrigin[])at.OriginArguments);
+            }
+        }
 
-    // SPEC 8.5.3: a fact of a family (IsFamily) as it states `application`, one of the family's applications.
-    private BoundConstraint ConstraintAt(BoundConstraint fact, BoundType application)
-        => this.InternConstraint(new(fact.Kind, application, fact.RequiredType is { } required ? this.AtApplication(required, fact.Subject!, application) : null, fact.Contract is null ? null : this.AppliedAssociatedContract(fact, application), fact.Mask));
+        return !this.IsFamilyPattern(link) ? this.SubstituteStoredOrigins(pattern, pattern.Symbol!.Declaration, [], this.FamilyImages(start)) : null;
+    }
+
+    private PerCallImages FamilyImages(int start)
+        => new([], null, null, CollectionsMarshal.AsSpan(this.familyParameters)[start..], CollectionsMarshal.AsSpan(this.familyOrigins)[start..]);
+
+    private void LeaveFamily(int start)
+    {
+        this.familyParameters.RemoveRange(start, this.familyParameters.Count - start);
+        this.familyOrigins.RemoveRange(start, this.familyOrigins.Count - start);
+    }
 
     // What a fact or a class says beside a family, at the family's application `type`: `type`'s Origins for the parameters that `family` stands at.
     private BoundType AtApplication(BoundType stated, BoundType family, BoundType type)
         => this.SubstituteStoredOrigins(stated, type.Symbol!.Declaration, [], new PerCallImages([], null, null, (BoundOrigin[])family.OriginArguments, (BoundOrigin[])type.OriginArguments));
+
+    // SPEC 8.5.3, 8.3.2: a Contract's clause as the premise `self is C` supplies it. Where `self` names Origin parameters of a family that the clause
+    // states, they are given Origins there, or a link's of the pattern that `self` is: the clause holds at every Origin beside them, so its family stands at
+    // the next depth of its parameters.
+    private BoundConstraint ClauseOver(BoundConstraint clause, BoundType self)
+    {
+        if (!self.CarriesOrigin)
+        {
+            return clause;
+        }
+
+        var (start, forming) = (this.familyParameters.Count, this.formingBody);
+        this.formingBody = default; // a declaration's parameters, whichever body asks for them first
+        Shift(clause);
+        this.formingBody = forming;
+        var fresh = this.familyParameters.Count == start ? clause : this.ConstraintAt(clause, self.Symbol!.Declaration, [], this.FamilyImages(start));
+        this.LeaveFamily(start);
+        return fresh;
+
+        void Shift(BoundConstraint? part)
+        {
+            for (var link = part?.Subject; link is { Kind: BoundTypeKind.AssociatedProjection }; link = link.Components[0])
+            {
+                if (!this.IsFamily(link))
+                {
+                    continue;
+                }
+
+                var (family, count, depth) = (link.Symbol!.Declaration, link.OriginArguments.Count, 0);
+                foreach (var origin in this.SummaryOf(self).Nodes)
+                {
+                    depth = origin.Kind == OriginKind.Parameter && ReferenceEquals(origin.Binder, family) ? Math.Max(depth, (origin.Slot / count) + 1) : depth;
+                }
+
+                for (var i = 0; depth != 0 && i < count; i++)
+                {
+                    var origin = link.OriginArguments[i];
+                    this.familyParameters.Add(origin);
+                    this.familyOrigins.Add(this.OriginAtom(family, OriginKind.Parameter, origin.Slot + (depth * count), origin.Name));
+                }
+            }
+
+            if (part is not null)
+            {
+                Shift(part.Left);
+                Shift(part.Right);
+            }
+        }
+    }
 
     // Whether `origin` is an Origin parameter of a family or a meet with one: it stands for every Origin and is none itself (SPEC 8.5.4).
     private bool NamesFamilyParameter(BoundOrigin origin)
         => origin.Kind == OriginKind.Intersection ? origin.Operands.Any(this.NamesFamilyParameter)
             : origin is { Kind: OriginKind.Parameter, Binder: { } binder } && this.AssociatedParameters(binder).Length != 0;
 
-    // A universal family capability is applied at the same Origins as its subject projection.
-    private BindingSymbol AppliedAssociatedContract(BoundConstraint fact, BoundType subject)
-        => fact is { Subject: { Kind: BoundTypeKind.AssociatedProjection, OriginArguments.Count: > 0 } pattern, Contract: { } contract } && IsBoundContractReference(contract) &&
-            subject.Kind == BoundTypeKind.AssociatedProjection && subject.OriginArguments.Count != 0
-            ? this.BoundContractReference(this.AtApplication(contract.Type!, pattern, subject)) : fact.Contract!;
-
-    // A bound Contract reference with `origins` for the Origins that `binder` declares.
-    private BindingSymbol ContractAt(BindingSymbol contract, Koto binder, ReadOnlySpan<BoundOrigin> origins)
-        => IsBoundContractReference(contract) ? this.BoundContractReference(this.SubstituteStoredOrigins(contract.Type!, binder, origins)) : contract;
-
     private ReadOnlySpan<BoundOrigin> AssociatedParameters(Koto declaration)
         => this.associatedOrigins.TryGetValue(declaration, out var origins) && AssociatedHead(declaration) is OriginApplicationKoto ? origins : [];
 
-    // SPEC 8.5.3: what a clause of a family says in the family's own Origin parameters, for those that the clause binds (`associate
-    // Fam.X{origin o} is S<Self.(Fam).Z{o}>`): in its Type, in its Contract's arguments and in each operand.
-    private BoundConstraint CanonicalAssociatedOrigins(BoundConstraint constraint, Koto binder, ReadOnlySpan<BoundOrigin> parameters)
+    // A constraint with Origins substituted in each of its Types, its Contract's arguments and each operand (SubstituteStoredOrigins). SPEC 8.5.3: a fact
+    // of a family at an application (FactAt), a supplied clause at the next depth of its parameters (ClauseOver), and what a clause of a family says in the
+    // family's parameters, for those that the clause binds (`associate Fam.X{origin o} is S<Self.(Fam).Z{o}>`).
+    private BoundConstraint ConstraintAt(BoundConstraint constraint, Koto binder, ReadOnlySpan<BoundOrigin> arguments, PerCallImages images = default)
     {
-        var required = constraint.RequiredType is { } type ? this.SubstituteStoredOrigins(type, binder, parameters) : null;
-        var contract = constraint.Contract is { } bound ? this.ContractAt(bound, binder, parameters) : null;
-        var left = constraint.Left is { } a ? this.CanonicalAssociatedOrigins(a, binder, parameters) : null;
-        var right = constraint.Right is { } b ? this.CanonicalAssociatedOrigins(b, binder, parameters) : null;
-        return ReferenceEquals(required, constraint.RequiredType) && ReferenceEquals(contract, constraint.Contract) &&
+        var subject = constraint.Subject is { } self ? this.SubstituteStoredOrigins(self, binder, arguments, images) : null;
+        var required = constraint.RequiredType is { } type ? this.SubstituteStoredOrigins(type, binder, arguments, images) : null;
+        var contract = constraint.Contract is { } bound && IsBoundContractReference(bound)
+            ? this.BoundContractReference(this.SubstituteStoredOrigins(bound.Type!, binder, arguments, images)) : constraint.Contract;
+        var left = constraint.Left is { } a ? this.ConstraintAt(a, binder, arguments, images) : null;
+        var right = constraint.Right is { } b ? this.ConstraintAt(b, binder, arguments, images) : null;
+        return ReferenceEquals(subject, constraint.Subject) && ReferenceEquals(required, constraint.RequiredType) && ReferenceEquals(contract, constraint.Contract) &&
             ReferenceEquals(left, constraint.Left) && ReferenceEquals(right, constraint.Right)
-            ? constraint : this.InternConstraint(new(constraint.Kind, constraint.Subject, required, contract, constraint.Mask, left, right));
+            ? constraint : this.InternConstraint(new(constraint.Kind, subject, required, contract, constraint.Mask, left, right));
     }
 
     private void PrepareAssociatedOrigins()
@@ -381,7 +402,7 @@ public sealed partial class Binding
     {
         _ = ListOf(name.Parent!, out var application);
         var scope = this.ConstraintScope(application);
-        var context = this.TypeContext(application, scope);
+        var context = this.TypeContext(OutsideRoot(application) ?? application);
         if (context.Position == TypePosition.Parameter || (context.Position == TypePosition.Result && AssumesResult(context.Owner)))
         {
             return;

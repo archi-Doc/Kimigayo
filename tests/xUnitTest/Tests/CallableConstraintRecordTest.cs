@@ -61,6 +61,26 @@ public class CallableConstraintRecordTest(ITestOutputHelper output)
         Assert.Equal(new SourceSpan(source.IndexOf("view =", StringComparison.Ordinal), 4), Assert.Single(error.Related!, static x => x.Role == "origin").Span);
     }
 
+    // SPEC 23.1, 15.6.1: a per-call Origin of a known signature has no name, so the record shows it at the argument that gives the function: the
+    // function itself, the object that keeps it, or the call where the receiver keeps it; never at the callee's F.
+    [Theory]
+    [InlineData("take(bounded)", "bounded")]
+    [InlineData("give(Job.init(bounded))", "Job.init(bounded)")]
+    [InlineData("Job.init(bounded).lend()", "Job.init(bounded).lend()")]
+    [InlineData("Shelf.init(Job.init(bounded))", "Job.init(bounded)")]
+    public void AnOriginOfAKeptFunctionIsNamedAtItsHolder(string use, string holder)
+    {
+        const string Clause = "F is Callable<(ref/i32) -> T>\n", End = "return $abort(\"never\")\n";
+        var source = "struct Job<F>\n    public let work: F\n    public init(work: F) => self.work = work@move\n    public func lend<T>(self: ref/Self) -> T\n        " + Clause + "        " + End +
+            "struct Shelf<T, F>\n    " + Clause + "    public let job: Job<F>\n    public init(job: Job<F>) => self.job = job@move\n" +
+            "func give<T, F>(job: ref/Job<F>) -> T\n    " + Clause + "    " + End + "func take<T, F>(job: F) -> T\n    " + Clause + "    " + End +
+            "func bounded(n: ref/i32) -> ref{origin s}/i32\n    n outlives s\n    return n\npublic func main() -> ()\n    let r = " + use + "\n";
+        var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
+        Assert.Equal(nameof(DiagnosticCode.UnprovenConstraint_Kd), error.Code);
+        Assert.Contains($"outlives the omitted Origin of {holder};", error.Note, StringComparison.Ordinal);
+        Assert.Contains(error.Related!, x => x.Role == "origin" && x.Span == new SourceSpan(source.LastIndexOf(holder, StringComparison.Ordinal), holder.Length));
+    }
+
     // SPEC 10.5, 8.3: an Unknown Constraint proves neither applicability nor its negation, so another applicable candidate is not selected;
     // the one pending candidate's record explains the call.
     [Fact]
@@ -201,9 +221,9 @@ public class CallableConstraintRecordTest(ITestOutputHelper output)
         Assert.Contains("the closure's call receiver outlives static", console.Text, StringComparison.Ordinal);
 
         var identity = SourceIdentity.FromPath(check.Sources[record.Source].Path);
-        var plain = Assert.Single(WorkspaceCheck.Place(check, [identity], identity, false)[identity]);
+        var plain = Assert.Single(DiagnosticPlacement.Place(check, [identity], identity, false)[identity]);
         Assert.Equal((record.Code, record.Display!.Range), (plain.Code, plain.Range));
-        var withRelated = Assert.Single(WorkspaceCheck.Place(check, [identity], identity, true)[identity]);
+        var withRelated = Assert.Single(DiagnosticPlacement.Place(check, [identity], identity, true)[identity]);
         Assert.Equal(record.Related!.Length, withRelated.RelatedInformation!.Length);
 
         var json = System.Text.Json.JsonSerializer.Serialize(result, DiagnosticJsonContext.Default.DiagnosticResult);

@@ -25,6 +25,10 @@ public sealed class SyntaxFormKoto : ExpressionKoto, IOriginClauseOwner
         this.suffix = suffix;
         this.children = children;
         this.Adopt(children);
+        if (kind == KotoKind.NamedTerm)
+        {
+            this.Adopt(children[1], SelectionRole.Pattern, 0);
+        }
     }
 
     internal SyntaxFormKoto(FunctionKoto constructor)
@@ -48,6 +52,9 @@ public sealed class SyntaxFormKoto : ExpressionKoto, IOriginClauseOwner
 
     /// <summary>Gets the ordered operands without allocating an iterator.</summary>
     public ReadOnlySpan<Koto> Operands => this.children;
+
+    /// <summary>Gets the ordered operands as a list, which the conditions of a conditional declaration are.</summary>
+    internal IReadOnlyList<Koto> OperandList => this.children;
 
     internal bool IsMutablePattern => this.kind == KotoKind.BindingPattern && this.prefix == TokenKind.Var.ToText();
 

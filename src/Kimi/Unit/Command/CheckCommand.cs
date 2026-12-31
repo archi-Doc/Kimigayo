@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using Kimi.Checking;
 using SimpleCommandLine;
 
 namespace Kimi.Command;
@@ -25,12 +26,12 @@ public sealed class CheckCommand : ISimpleCommand
         {
             if (options.Format == "json")
             {
-                // SPEC 23.3: one check unit through the shared check entry, written as one JSON document.
+                // SPEC 23.3: every selected unit through the shared check entry, written as one JSON document.
                 return CheckJsonOutput.Run(options, args, cancellationToken);
             }
 
             this.solution.LoadForBuild(this.logger, options, args);
-            this.solution.PrepareProject(this.logger);
+            this.solution.PrepareProject(this.logger, new(DiskReader.Read));
             return await this.solution.Check(cancellationToken) ? 0 : 1;
         });
     }

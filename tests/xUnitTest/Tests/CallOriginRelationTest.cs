@@ -140,7 +140,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
 
     // PLAN G2000's callees and caller: `t`'s Origin is `(p and r)`, r the region j1's call opened for the waiting `.None`, so both of a
     // later generic call's bindings hold r; `q` is unrelated to m unless a row states `q outlives m`.
-    private const string JoinCallees = "func j1(x: ref{origin q}/i32, y: Option<ref{q}/i32>) -> ref{q}/i32 => x\nfunc both(a: ref/i32, b: ref/i32) -> ref/i32 => b\n" +
+    private const string JoinCallees = "func j1(x: ref{origin q}/i32, y: Option<ref{q}/i32>) -> ref{q}/i32 => x\nfunc both(a: ref/i32, b: ref/i32) -> ref{a and b}/i32 => b\n" +
         "func pick<T>(x: T, y: T) -> T => y@move\nfunc pickw<T>(x: T, y: T, z: Option<T>) -> T => y@move\n";
 
     private const string JoinCall = JoinCallees + "func f(p: ref/i32, q: ref/i32, n: ref/i32, m: ref/i32) -> ref{m}/i32\n    p outlives m\n    n outlives m\n";
@@ -1352,11 +1352,11 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
 
         var identity = SourceIdentity.FromPath(check.Sources[record.Source].Path);
         var index = Array.IndexOf(check.Diagnostics, record);
-        var placed = WorkspaceCheck.Place(check, [identity], identity, false)[identity];
+        var placed = DiagnosticPlacement.Place(check, [identity], identity, false)[identity];
         Assert.Equal(check.Diagnostics.Length, placed.Length);
         var plain = placed[index];
         Assert.Equal((record.Code, record.Display!.Range), (plain.Code, plain.Range));
-        var withRelated = WorkspaceCheck.Place(check, [identity], identity, true)[identity][index];
+        var withRelated = DiagnosticPlacement.Place(check, [identity], identity, true)[identity][index];
         Assert.Equal(record.Related![0].Range, Assert.Single(withRelated.RelatedInformation!).Location.Range);
 
         var json = JsonSerializer.Serialize(result, DiagnosticJsonContext.Default.DiagnosticResult);
@@ -2048,16 +2048,17 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     {
         var (c, d) = (TypeDagScalingTest.RefLayers(layers, "i32", "c", true), TypeDagScalingTest.RefLayers(layers, "i32", "d", true));
         var inputs = $"x: {TypeDagScalingTest.RefLayers(layers, "i32", "c")}, y: {TypeDagScalingTest.RefLayers(layers, "i32", "origin d", true)}";
+        static string OfBoth(string type) => "ref{x and y}" + type["ref".Length..];
         foreach (var result in valid ? new[] { c, d } : [d])
         {
             var (declarations, body, at) = form switch
             {
                 "deep" => (string.Empty, "    return x\n", "x"),
-                "call" => ($"func first({inputs}) -> {c}\n    return x\n", "    return first(x, y)\n", "first(x, y)"),
+                "call" => ($"func first({inputs}) -> {OfBoth(c)}\n    return x\n", "    return first(x, y)\n", "first(x, y)"),
                 "id" => ("func id<T>(v: T) -> T\n    return v@move\n", "    return id(x)\n", "id(x)"),
                 _ => (string.Empty, $"    let v: {result} = x\n    return v\n", "x"), // At the initializer (H11b D5, R7-O1 H).
             };
-            var source = declarations + $"func f({inputs}) -> {result}\n" + body + Main;
+            var source = declarations + $"func f({inputs}) -> {OfBoth(result)}\n" + body + Main;
             var records = DiagnosticCorpus.Check(source).Diagnostics;
             if (ReferenceEquals(result, c))
             {
@@ -2169,8 +2170,8 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // its one record at the result (one UnprovenOriginContract_Kd at h@move before G942). Where the call fixes its region (PLAN G1921),
     // the waiting fit holds against its value (15.3.6: `x outlives (x and y)`), so k3i, o2i, o3i, o4i and rv09 lose the second record at
     // the waiting part that SPEC does not give (rule W (2)); af1 and af1i (invalid by 7.7.4: the Closure's environment `a` is not Owned)
-    // keep SPEC's UnprovenConstraint_Kd, and the Closure's `a`, now judged against T's opened region, is the located Unsupported_Kd
-    // where UnprovenOriginRelation_Kd stood before: a Language record replaced by the limit on an invalid program, counted (DECISIONS Q13).
+    // have SPEC's UnprovenConstraint_Kd alone: the Closure's `a` is judged against T's region, which the failed call leaves open, so it rests on that
+    // record (23.1.2; DECISIONS Q13, rule W; PLAN G4065).
     [Theory]
     // k3i
     [InlineData("func keep<T>(x: Option<ref{origin c}/T>, y: ref{c}/T) -> T => $abort(\"no\")\nfunc use(p: ref/i32) -> i32\n    var a = p\n    let f = func [a] (q: ref/(ref/i32)) -> ref{q}/i32\n        return keep(.Some(a@ref), q)\n    return 0\n", "UnprovenOriginRelation_Kd@keep(.Some(a@ref), q")]
@@ -2217,12 +2218,11 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     [InlineData("func keepO<T>(x: Option<T>, y: T) -> i32\n    T is Owned\n    return 0\nfunc one() -> ref{static}/i32 => $abort(\"no\")\nfunc use(p: ref/i32) -> i32\n    return keepO(.Some(p), one())\n", "UnprovenOriginRelation_Kd@p), one())")]
     // rv09
     [InlineData("func fwr(x: Option<() -> ref{k}/i32>, y: ref{origin k}/i32) -> ref{k}/i32 => $abort(\"no\")\nfunc use(p: ref/i32, q: ref/i32) -> ref{q}/i32\n    let h: () -> ref{p}/i32 = func () => $abort(\"no\")\n    return fwr(.Some(h@move), q)\n", "UnprovenOriginRelation_Kd@fwr(.Some(h@move), q")]
-    // af1
-    [InlineData("func app<T>(g: () -> T, y: T) => ()\nfunc use(p: ref/i32, q: ref/i32) -> i32\n    let a = p\n    app(func [a] () => a, q)\n    return 0\n", "UnprovenConstraint_Kd@func [a] () => a, q)|Unsupported_Kd@a, q)")]
-    // af1i
-    [InlineData("func appr<T>(g: () -> T, y: T) -> T => $abort(\"no\")\nfunc use(p: ref/i32, q: ref/i32) -> ref{q}/i32\n    let a = p\n    return appr(func [a] () => a, q)\n", "UnprovenConstraint_Kd@func [a] () => a, q)|Unsupported_Kd@a, q)")]
+    // af1, af1i
+    [InlineData("func app<T>(g: () -> T, y: T) => ()\nfunc use(p: ref/i32, q: ref/i32) -> i32\n    let a = p\n    app(func [a] () => a, q)\n    return 0\n", "UnprovenConstraint_Kd@func [a] () => a, q)")]
+    [InlineData("func appr<T>(g: () -> T, y: T) -> T => $abort(\"no\")\nfunc use(p: ref/i32, q: ref/i32) -> ref{q}/i32\n    let a = p\n    return appr(func [a] () => a, q)\n", "UnprovenConstraint_Kd@func [a] () => a, q)")]
     // rv-slot-fn (valid: T's Origin at its Function result, covariant, is (p and q); PLAN G942's remaining slot form, class 3): a Type
-    // slot whose solution is a Function Type keeps the evidence's binding (OpenSlotOrigins), as before G942.
+    // slot whose solution is a Function Type keeps the evidence's binding (SkeletonOrigin), as before G942.
     [InlineData("func fun<T>(x: Option<T>, y: T) => ()\nfunc use(p: ref/i32, q: ref/i32, h: () -> ref{p}/i32, g: () -> ref{q}/i32) -> i32\n    fun(.Some(h@move), g@move)\n    return 0\n", "UnprovenOriginContract_Kd@h@move), g@move)")]
     // PLAN G2352 (SPEC 15.3.4 Nested signatures, 15.6.5; DECISIONS BU-28): the waiting Closure's body is bound against the call's
     // solution `(b1 and region)`, a meet of enclosing atoms, fixed in that body, so the Closure's return relation never bounds the call's
@@ -2268,7 +2268,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // wst-i
     [InlineData("func runab1(x: ref{origin a}/i32, y: uniq/ref{origin b}/i32, f: (ref{a}/i32) -> ref{b}/i32) -> i32\n    y@follow = f(x)\n    return 0\nfunc use(p: ref{origin b1}/i32, q: uniq/ref{origin b2}/i32) -> i32\n    return runab1(p, q, func [] (z) => z)\n", "UnprovenOriginRelation_Kd@z)")]
     // choose2-i
-    [InlineData("func choose(x: ref/i32, y: ref/i32) -> ref/i32 => x\nfunc use(p: ref{origin b1}/i32, q: ref{origin b2}/i32, r: ref{origin b3}/i32) -> ref{b3}/i32\n    return choose(p, q)\n", "UnprovenOriginRelation_Kd@choose(p, q)|UnprovenOriginRelation_Kd@choose(p, q)")]
+    [InlineData("func choose(x: ref/i32, y: ref/i32) -> ref{x and y}/i32 => x\nfunc use(p: ref{origin b1}/i32, q: ref{origin b2}/i32, r: ref{origin b3}/i32) -> ref{b3}/i32\n    return choose(p, q)\n", "UnprovenOriginRelation_Kd@choose(p, q)|UnprovenOriginRelation_Kd@choose(p, q)")]
     public void AWaitedVariableKeepsItsOtherBounds(string body, string records)
     {
         var source = body + Main;

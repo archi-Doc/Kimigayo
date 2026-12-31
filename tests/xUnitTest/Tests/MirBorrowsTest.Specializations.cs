@@ -67,7 +67,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("fwr", "func put<T>(s: uniq/ref{origin a}/T, e: ref{a}/i32, o: ref{a}/T) => ()\nspecialize func put<i32>(s: uniq/ref{a}/i32, e: ref{a}/i32, o: ref{a}/i32) => s@follow = {0}\nfunc mid<W>(s: uniq/ref{origin a}/W, e: ref{a}/i32, o: ref{a}/W) => put(s, e, o)\nfunc g<K>(values: uniq/Array<i32>, o: ref/K, p: (ref/K) -> i32) -> i32\n    var r = o\n    mid(r@uniq, values@follow[0]@ref, o)\n    let z9 = p(r)\n    values@follow = [1]\n    return z9\n", "e", "o", "IncompatibleContractImplementation_Kd s@follow = e")]
     [InlineData("ln", "func pick<length M>(e: ref{origin q}/[2 of i32], o: ref{q}/[M of i32]) -> ref{q}/[M of i32] => o\nspecialize func pick<2>(e: ref{q}/[2 of i32], o: ref{q}/[2 of i32]) -> ref{q}/[2 of i32] => {0}\n", "e", "o", "IncompatibleContractImplementation_Kd e")]
     [InlineData("ln2", "func pick<length M>(o: ref{origin q}/[M of i32], e: ref{q}/[2 of i32]) -> ref{q}/[2 of i32] => e\nspecialize func pick<2>(o: ref{q}/[2 of i32], e: ref{q}/[2 of i32]) -> ref{q}/[2 of i32] => {0}\n", "o", "e", "IncompatibleContractImplementation_Kd o")]
-    [InlineData("el", "func find<T>(xs: ref/Array<T>, probe: ref/i32) -> ref/T => xs@follow[0]@ref\nspecialize func find<i32>(xs: ref/Array<i32>, probe: ref/i32) -> ref/i32 => {0}\n", "probe", "xs@follow[probe@follow@isize]@ref", "IncompatibleContractImplementation_Kd probe")]
+    [InlineData("el", "func find<T>(xs: ref/Array<T>, probe: ref/i32) -> ref{xs and probe}/T => xs@follow[0]@ref\nspecialize func find<i32>(xs: ref/Array<i32>, probe: ref/i32) -> ref/i32 => {0}\n", "probe", "xs@follow[probe@follow@isize]@ref", "IncompatibleContractImplementation_Kd probe")]
     public void ASpecializationsBodyKeepsWithinItsOriginalsAbstractContract(string name, string program, string kept, string within, string record)
     {
         _ = name;
@@ -167,7 +167,7 @@ public sealed partial class MirBorrowsTest
     // only where the contract keeps the argument there at every key that may select the specialization. At a key argument that is one name
     // (`i32`) each such key holds it or a whole open Type. One that has an open form (`[M of i32]`, `Tag<U>`, a nested `Out<i32>.In`, whose
     // enclosing argument a caller may leave open), a slot beside another that may stay open (`Pr<i32, P>`, `[M of T]`) or a length: a caller
-    // of that form keeps no Loan, so the limit. (A nested Type in a specialization's header is dev's own PrerequisiteUnavailable_Kd.)
+    // of that form keeps no Loan, so the limit.
     [Theory]
     [InlineData("T", "i32", "T", "i32", "")]
     [InlineData("T", "i32", "Pr<T, T>", "Pr<i32, i32>", "")]
@@ -175,8 +175,8 @@ public sealed partial class MirBorrowsTest
     [InlineData("T", "Tag<i32>", "T", "Tag<i32>", "Unsupported_Kd o")]
     [InlineData("T, P", "i32, u8", "Pr<T, P>", "Pr<i32, u8>", "Unsupported_Kd o")]
     [InlineData("length M, T", "2, i32", "[M of T]", "[2 of i32]", "Unsupported_Kd o")]
-    [InlineData("T", "Out<i32>.In", "T", "Out<i32>.In", "PrerequisiteUnavailable_Kd In; Unsupported_Kd o")]
-    [InlineData("T", "i32", "Out<T>.In", "Out<i32>.In", "PrerequisiteUnavailable_Kd In; Unsupported_Kd o")]
+    [InlineData("T", "Out<i32>.In", "T", "Out<i32>.In", "Unsupported_Kd o")]
+    [InlineData("T", "i32", "Out<T>.In", "Out<i32>.In", "Unsupported_Kd o")]
     public void AWrittenPartTakesAValueOfOpenTypeWhereEveryKeyKeepsIt(string slots, string key, string open, string written, string records)
         => Assert.Equal(records, Records("struct Tag<U>\n    public var n: i32\n    public init(n: i32) => self.n = n\nstruct Pr<T, P>\n    public var n: T\n    public init(n: T) => self.n = n@move\n" +
             "struct Out<T>\n    public struct In\n        public var n: i32\n        public init(n: i32) => self.n = n\n" +
@@ -208,17 +208,14 @@ public sealed partial class MirBorrowsTest
         Assert.Equal((records, records), (Of(original, specialization + "\n"), Of(specialization + "\n", original)));
     }
 
-    // SPEC 8.3.3, 8.2.3 (F's re-read of revision 3, C1): an identity reading that the closure bound cuts may miss a member of a class, and
-    // View reads no flag, so StatedSignature names no position there and what rests on it is at most the limit. Mk's
-    // `Self.(Mk).Next.(Mk).Up is Self` gives T a closure the round limit cuts (TypeIdentityTest's `recn`); a Type with no abstract part reads
-    // no closure.
+    // SPEC 8.2.3 (Q-1666): Mk's `Self.(Mk).Next.(Mk).Up is Self` states T again at each of its 40 levels; the one table holds them all, so what f states of `T` and of `i32` is read whole.
     [Fact]
-    public void AStatedTypeOverALimitedIdentityReadingNamesNoPosition()
+    public void AStatedTypeUnderAPathEquationIsReadWhole()
     {
         var c = MirBuildTest.Compile(ContractChain.Expand("contract Mk[40]\n    associate Next is Mk\n    associate Up\n    Self.(Mk).Next.(Mk).Up is Self\n" +
             "func f<T>(t: ref/T, u: ref/i32)\n    T is Mk\n    T.(Mk).Up is T\n    return\npublic func main() => ()\n"));
         var f = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "f").SymbolOf()!;
-        Assert.Equal((true, false), (c.Types.StatedSignature(f, 0) is null, c.Types.StatedSignature(f, 1) is null));
+        Assert.Equal((false, false), (c.Types.StatedSignature(f, 0) is null, c.Types.StatedSignature(f, 1) is null));
     }
 
     // SPEC 8.13.2, 15.6.4: what a callable that a helper is handed may give counts for the helper's result, held by a Tuple, a struct or an
@@ -251,13 +248,12 @@ public sealed partial class MirBorrowsTest
         Assert.Equal(records, Records(TypeHeightLimitTest.Doubling(12) + growing + "func g<T>" + Header("T") + $"o\nspecialize func g<{key}>" + Header(key) + given + "\npublic func main() => ()\n"));
     }
 
-    // The same where the original's contract passes the premise budget (Unsupported, DECISIONS R7-M306): the located Unsupported_Kd at the
-    // store, none for a body that gives nothing or what the stated Types alone let it give.
+    // SPEC 8.13.2, 15.6.4 (Q-1666): an original whose premises supply a thousand facts is read whole as any other: the store that its contract does not let is the specialization's error.
     [Theory]
     [InlineData("o", "")]
-    [InlineData("e", "Unsupported_Kd e")]
+    [InlineData("e", "IncompatibleContractImplementation_Kd e")]
     [InlineData("$abort(\"x\")", "")]
-    public void AContractPastThePremiseBudgetIsRecordedAtTheStoreItWouldDecide(string given, string records)
+    public void AnOriginalWithAWideSupplyIsReadWhole(string given, string records)
     {
         const int n = 10;
         var supply = RetentionTest.FiniteSupply("fan", n);

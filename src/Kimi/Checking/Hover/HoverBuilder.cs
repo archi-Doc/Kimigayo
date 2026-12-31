@@ -109,7 +109,7 @@ internal sealed partial class HoverBuilder(SemanticQuery query)
                         }
                     }
                 }
-                catch (Exception ex) when (Compilation.OptionalHoverFailure(ex))
+                catch (Exception ex) when (HoverLimits.OptionalHoverFailure(ex))
                 {
                     compilation.RecordDocumentationFailure(source.Source, ex.Message);
                     this.documentationErrorSources.Add(source.Source.Path);
@@ -198,7 +198,7 @@ internal sealed partial class HoverBuilder(SemanticQuery query)
         => declaration is StructKoto && query.SymbolOf(declaration) is { } symbol ? symbol.Declaration : declaration;
 
     private static bool IsDeclaration(Koto node)
-        => node is StructKoto or EnumKoto or ContractKoto or PropertyKoto or GenericParameterKoto or FunctionKoto { IsAnonymous: false };
+        => node is StructKoto or EnumKoto or ContractKoto or PropertyKoto or GenericParameterKoto or AliasKoto { Name: not null } or FunctionKoto { IsAnonymous: false };
 
     private static Koto? Name(Koto? syntax) => syntax switch
     {
@@ -294,6 +294,12 @@ internal sealed partial class HoverBuilder(SemanticQuery query)
             return this.Variable(symbol, query.TypeOf(syntax) ?? variableType, syntax);
         }
 
+        if ((syntax as AliasKoto ?? query.AliasOf(syntax)) is { } alias)
+        {
+            var written = this.Declaration(alias);
+            return query.AliasTypeOf(alias, syntax) is { } completed ? this.TypeDescription(written, completed, syntax) : new([written]);
+        }
+
         var declaration = IsDeclaration(syntax) ? syntax : symbol?.Declaration;
         if (symbol?.Kind == BindingSymbolKind.AssociatedType && syntax.Parent is IsKoto { IsAssociatedConstraint: true } specification &&
             ReferenceEquals(specification.Left, syntax))
@@ -360,8 +366,13 @@ internal sealed partial class HoverBuilder(SemanticQuery query)
         var declared = declaration is null || (declaration is not (StructKoto or EnumKoto or GenericParameterKoto) && symbol?.Kind != BindingSymbolKind.AssociatedType)
             ? this.Builtin(type)
             : this.Declaration(declaration);
-        var copy = this.Copy(type, syntax);
+        return this.TypeDescription(declared, type, syntax);
+    }
 
+    // The completed Type of `syntax` below the declaration that names it.
+    private HoverInfo TypeDescription(HoverDeclaration declared, BoundType type, Koto syntax)
+    {
+        var copy = this.Copy(type, syntax);
         if (!this.typeDescriptions.TryGetValue((declared, type, copy), out var info))
         {
             var spelling = this.TypeName(type);
@@ -398,6 +409,7 @@ internal sealed partial class HoverBuilder(SemanticQuery query)
             PropertyKoto => "Property",
             FunctionKoto => "Function",
             GenericParameterKoto => "Type parameter",
+            AliasKoto => "Alias",
             _ => "Associated type",
         };
         var owner = this.Owner(syntax);
@@ -488,7 +500,7 @@ internal sealed partial class HoverBuilder(SemanticQuery query)
             });
             return documentation.ToArray();
         }
-        catch (Exception ex) when (Compilation.OptionalHoverFailure(ex))
+        catch (Exception ex) when (HoverLimits.OptionalHoverFailure(ex))
         {
             query.Compilation.RecordDocumentationFailure(syntax.CodeContext.SourceDocument, ex.Message, invalidateSource: false);
             failed = true;

@@ -107,16 +107,15 @@ public sealed partial class MirDropTest
         Assert.Contains("drop _3 -> bb9 [open ((_ as case 0) open (.0 elide))]", Lines(Decomposed, "f"));
     }
 
-    // SPEC 13.7.1, 14.10.3 (DECISIONS R4-M62; the owner's O-336 (a), O-371 (a)): a path on which an overwrite's value holds nothing goes
-    // around the overwrite and keeps its target's state, so a later check-only Drop sees the old state joined with the placed one: a
-    // Field moved before `return` and overwritten after it by such a value is maybe moved at the scope end (the O-336 unit's row ev3u),
-    // its check-only Flag row read as Keep, where the overwrite's Drop took it before (dev, the redesign's step 5: `[keep]`).
+    // SPEC 13.7.1, 14.10.3 (DECISIONS R4-M62, Q123): an arm that leaves beside one that completes ends with its arm, so an overwrite its
+    // construct gives the value of is reached with one on every path: a Field moved before `return` and overwritten after it is placed at
+    // the scope end (the O-336 unit's row ev3u, whose `fail()` arm went around the overwrite before: `[open (.1 keep)]`).
     [Fact]
-    public void AnOverwriteWhoseValueHoldsNothingKeepsTheOldGroup()
+    public void AnOverwriteBesideAnArmThatLeavesPlacesItsTarget()
     {
         const string Source = "func fail() -> Never => $abort(\"no\")\nfunc takeA(a: Array<i32>) => ()\nfunc f(y: i32, c: bool)\n" +
             "    var t: (i32, Array<i32>) = (y, [y])\n    takeA(t.1@move)\n    return\n    t.1 = if c => [y] else => fail()\n";
-        Assert.Contains("drop _3 -> bb19 [open (.1 keep)]", Lines(Source, "f"));
+        Assert.EndsWith(" [keep]", Lines(Source, "f").Last(static x => x.StartsWith("drop _3 ", StringComparison.Ordinal)), StringComparison.Ordinal);
     }
 
     // SPEC 15.1.3, 16.3.2: a layer whose Type declares a drop must be complete wherever that drop runs: a Partial Move not restored on every
@@ -554,7 +553,7 @@ public sealed partial class MirDropTest
         {
             for (var i = 0; i < rows; i++)
             {
-                table.Rows.Add(new(body, 1, MirDropVerdict.Keep, -1, 0, default, 0));
+                table.Rows.Add(new(body, 1, MirDropVerdict.Keep, -1, 0, default, 0, 0));
             }
 
             table.Close(body, flags, 1, null);

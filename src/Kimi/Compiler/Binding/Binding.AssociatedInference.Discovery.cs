@@ -77,6 +77,8 @@ public sealed partial class Binding
 
     private readonly List<BoundContract> declarationContracts = new();
 
+    private readonly List<(AliasKoto Alias, bool Subject)> discoveredAliases = new(); // Of the running DiscoverAlias alone.
+
     // The rows of the eligibility closure (O-639 (e) A1e; design §2.5 items 1-6): per declaration of the pass the closure reached (RowOf),
     // the rows its parts' Heads name (WalkRow: an edge range of declarationRowEdges), its SCC under them (ConnectGraph, emission order) and
     // per SCC its rows (a range of declarationSccRows), whether it or an SCC it names holds a hole or a range entry (Hole) and its reader
@@ -1219,6 +1221,11 @@ public sealed partial class Binding
         if (use is MemberAccessKoto { Right: not ParenthesizedTypeKoto } or GenericsKoto or SyntaxFormKoto { Akind: KotoKind.RootName } || (use is not null && TypeSpelling(use) is not null))
         {
             var path = this.NamePath(use!, scope);
+            if (use is SyntaxFormKoto { Operands: [{ } rooted] } && path.End == PathEnd.Projection)
+            {
+                return this.DiscoverWritten(source, rooted, scope, subject);
+            }
+
             if (use is MemberAccessKoto member && path.End == PathEnd.Projection)
             {
                 var receiver = member.Left is MemberAccessKoto { Right: ParenthesizedTypeKoto } qualified ? qualified.Left : member.Left;
@@ -1250,25 +1257,20 @@ public sealed partial class Binding
             }
 
             // The generic arguments the path writes are its reads: the use's own, then each qualifier's of a nested Type
-            // (`Outer<E.(EC).W>.Inner`, `Outer<E.(EC).W>.Inner<U>`), which BindContainerReference binds from its ContainerPath's left. The last
-            // one is the path's head (the use itself when it has none).
-            var head = use!;
+            // (`Outer<E.(EC).W>.Inner`, `Outer<E.(EC).W>.Inner<U>`), which BindContainerReference binds from its ContainerPath's left.
             for (var step = use; step is not null; step = ContainerPath(step) is MemberAccessKoto outer ? UseNode(outer.Left) : null)
             {
-                head = step;
                 for (var i = 0; ContractApplication(step) is { } written && i < written.TypeArguments.Count; i++)
                 {
                     this.DiscoverWritten(source, written.TypeArguments[i], scope, subject);
                 }
-            }
 
-            // SPEC 18.2.2 (the parts table's alias row; O-639 (e) A1b): an alias fixes its target's declaration and argument bindings, so a
-            // head an alias opened or named (its import, published on the head's name where the target binds arguments) has the target,
-            // as written and resolved from the alias's Compilation root, as its qualifier. Its definitions and Type arguments are the path's,
-            // as a written qualifier's are. A target names no alias (18.2.1), so this walk reaches no further alias.
-            if (this.ImportedContainer(head).Declaration is { } alias)
-            {
-                this.DiscoverWritten(source, alias.TargetSyntax, this.ModuleScope(alias), subject);
+                // SPEC 18.2.2 (the parts table's alias row; O-639 (e) A1b): an alias fixes its target's declaration and argument bindings, so a
+                // component that an alias gives has the target as written, in the alias's scope (TargetScope), as its qualifier: its
+                // definitions and Type arguments are the path's, as a written qualifier's are.
+                var import = this.ImportedContainer(step!);
+                this.DiscoverAlias(source, import.Declaration, subject);
+                this.DiscoverAlias(source, import.Through, subject);
             }
 
             return named;
@@ -1280,6 +1282,24 @@ public sealed partial class Binding
         }
 
         return null;
+    }
+
+    // An alias's target as written (DiscoverWritten), each alias that it goes through once. One that gives no Type may name itself in its
+    // arguments, so it is not walked.
+    private void DiscoverAlias(Koto source, AliasKoto? alias, bool subject)
+    {
+        var walked = this.discoveredAliases;
+        if (alias is null || this.AliasType(alias) is null || walked.Contains((alias, subject)))
+        {
+            return;
+        }
+
+        walked.Add((alias, subject));
+        this.DiscoverWritten(source, alias.TargetSyntax, this.TargetScope(alias), subject);
+        if (walked[0] == (alias, subject))
+        {
+            walked.Clear();
+        }
     }
 
     // The associated Type a written projection on the Type `type` (an inferring definition) names (SPEC 8.5.2), by the binder's one use

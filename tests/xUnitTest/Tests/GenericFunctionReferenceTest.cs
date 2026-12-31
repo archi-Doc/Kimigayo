@@ -226,7 +226,7 @@ public class GenericFunctionReferenceTest
         var identity = Kimi.Checking.SourceIdentity.FromPath(path);
         foreach (var capability in new[] { false, true })
         {
-            var sent = Assert.Single(Kimi.Lsp.WorkspaceCheck.Place(new(Kimi.Checking.CheckOutcome.Completed, false, Kimi.Checking.TestPresence.No, result), [identity], identity, capability)[identity]);
+            var sent = Assert.Single(Kimi.Lsp.DiagnosticPlacement.Place(new(Kimi.Checking.CheckOutcome.Completed, false, Kimi.Checking.TestPresence.No, result), [identity], identity, capability)[identity]);
             Assert.Equal(record.Code, sent.Code);
             Assert.Equal(record.Display!.Range, sent.Range);
         }
@@ -549,7 +549,7 @@ public class GenericFunctionReferenceTest
     [InlineData("mw-e-id-i", "struct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nstruct Inv<T>\n    public let g: Option<(T) -> T>\n    public init() => self.g = .None\nfunc f<T, U>(a: Inv<T>, c: Inv<U>, n: i32) -> i32\n    T is not U\n    return 0\nfunc f<A, B, N>(a: Inv<A>, c: Inv<B>, n: N) -> i32\n    N is i32\n    return 1\nfunc host(s: ref{static}/i32, p: ref{origin p1}/i32, q: ref{origin q1}/i32) -> i32\n    p1 outlives static\n    var j: Option<D{origin x}> = .None\n    let g: (Inv<ref{x and p1}/i32>, Inv<ref{p1}/i32>, i32) -> i32 = f\n    return 0\npublic func main() => ()\n", "")]
     [InlineData("mw-d-own-i", "struct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nstruct Inv<T>\n    public let g: Option<(T) -> T>\n    public init() => self.g = .None\nstruct Sink<T>\n    public let g: Option<(T) -> i32>\n    public init() => self.g = .None\nfunc f<T>(a: Sink<T>, n: i32) -> i32\n    T is Owned\n    return 0\nfunc host(s: ref{static}/i32, p: ref{origin p1}/i32, q: ref{origin q1}/i32) -> i32\n    var j: Option<D{origin x}> = .None\n    let g: (Sink<ref{x and static}/i32>, i32) -> i32 = f\n    return 0\npublic func main() => ()\n", "UnprovenConstraint_Kd 15:56")]
     [InlineData("mw-d-not-i", "struct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nstruct Inv<T>\n    public let g: Option<(T) -> T>\n    public init() => self.g = .None\nstruct Sink<T>\n    public let g: Option<(T) -> i32>\n    public init() => self.g = .None\nfunc f<T>(a: Sink<T>, n: i32) -> i32\n    T is not Owned\n    return 0\nfunc f<U, N>(a: Sink<U>, n: N) -> i32\n    N is i32\n    return 1\nfunc host(s: ref{static}/i32, p: ref{origin p1}/i32, q: ref{origin q1}/i32) -> i32\n    var j: Option<D{origin x}> = .None\n    let g: (Sink<ref{x and static}/i32>, i32) -> i32 = f\n    return 0\npublic func main() => ()\n", "AmbiguousBinding_Kd 18:56")]
-    [InlineData("s5x-id-i", "struct Inv<T>\n    public let g: Option<(T) -> T>\n    public init() => self.g = .None\nfunc apply<F, X, Y>(f: F, x: X, y: Y) -> i32\n    F is Callable<(X, Y) -> i32>\n    return 0\nfunc two<s/T>(a: s{origin r}/T, b: ref{r}/i32) -> Inv<ref{r}/i32>\n    s is owner or ref\n    T is Owned\n    return Inv<ref{r}/i32>.init()\nfunc f<T, U>(a: Inv<T>, b: Inv<U>) -> i32\n    T is U\n    return 0\nfunc host<s/W>(x: s{origin o}/W, q: ref{static}/i32, w: Inv<ref{static}/i32>) -> i32\n    s is owner or ref\n    W is Owned\n    let z = two(x@move, q)\n    let y = apply(f, z@move, w@move)\n    return 0\npublic func main() => ()\n", "UnprovenConstraint_Kd 18:19")]
+    [InlineData("s5x-id-i", "struct Inv<T>\n    public let g: Option<(T) -> T>\n    public init() => self.g = .None\nfunc apply<F, X, Y>(f: F, x: X, y: Y) -> i32\n    F is Callable<(X, Y) -> i32>\n    return 0\nfunc two<s/T>(a: s{origin r}/T, b: ref{r}/i32) -> Inv<ref{r}/i32>\n    s is owner or ref\n    T is Owned\n    return Inv<ref{r}/i32>.init()\nfunc f<T, U>(a: Inv<T>, b: Inv<U>) -> i32\n    T is U\n    return 0\nfunc host<s/W>(x: s{origin o}/W, q: ref{static}/i32, w: Inv<ref{static}/i32>) -> i32\n    s is owner or ref\n    W is Owned\n    let z = two(x@move, q)\n    let y = apply(f, z@move, w@move)\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd 18:19")]
     [InlineData("s5b-ref-ord1-i", "struct Inv<T>\n    public let g: Option<(T) -> T>\n    public init() => self.g = .None\nfunc apply<F, X, Y>(f: F, x: X, y: Y) -> i32\n    F is Callable<(X, Y) -> i32>\n    return 0\nfunc f<T>(a: Inv<T>, b: Inv<T>) -> i32\n    T is not Owned\n    return 2\nfunc f<U, V>(a: Inv<U>, b: Inv<V>) -> i32 => 1\nfunc wrap<T>(x: T) -> Inv<T> => Inv<T>.init()\nfunc host<s/W>(x: s{origin o}/W, y: Inv<s{static}/W>) -> i32\n    s is ref or uniq\n    W is Owned\n    var v = x@move\n    let z = wrap(v@move)\n    let y2 = apply(f, z@move, y@move)\n    return 0\npublic func main() => ()\n", "AmbiguousBinding_Kd 17:20")]
     [InlineData("noccyc-ord1-v", "struct Inv<T>\n    public let g: Option<(T) -> T>\n    public init() => self.g = .None\nstruct D {origin s}\n    public let v: ref{s}/i32\nfunc f<T, U>(a: T, b: T, c: U) -> i32\n    T is not U\n    return 0\nfunc f<A, B, C>(a: Inv<ref{origin oa}/A>, b: Inv<ref{origin ob}/B>, c: Inv<ref{origin oc}/C>) -> i32 => 1\nfunc host(p: ref{origin p1}/i32) -> i32\n    var j: Option<D{origin x}> = .None\n    var k: Option<D{origin y}> = .None\n    let g: (Inv<ref{x}/i32>, Inv<ref{y}/i32>, Inv<ref{y}/i32>) -> i32 = f\n    j = k@move\n    k = j@move\n    return 0\npublic func main() => ()\n", "")]
     [InlineData("noccyc-ord2-v", "struct Inv<T>\n    public let g: Option<(T) -> T>\n    public init() => self.g = .None\nstruct D {origin s}\n    public let v: ref{s}/i32\nfunc f<T, U>(a: T, b: T, c: U) -> i32\n    T is not U\n    return 0\nfunc f<A, B, C>(a: Inv<ref{origin oa}/A>, b: Inv<ref{origin ob}/B>, c: Inv<ref{origin oc}/C>) -> i32 => 1\nfunc host(p: ref{origin p1}/i32) -> i32\n    var j: Option<D{origin x}> = .None\n    var k: Option<D{origin y}> = .None\n    let g: (Inv<ref{y}/i32>, Inv<ref{x}/i32>, Inv<ref{y}/i32>) -> i32 = f\n    j = k@move\n    k = j@move\n    return 0\npublic func main() => ()\n", "")]
@@ -667,7 +667,7 @@ public class GenericFunctionReferenceTest
 
     // SPEC 10.8, 15.3.6 (PLAN G379 (b), G1128 R1.3 (h)): a covariant or contravariant place whose bindings differ is a choice of the slot, the
     // located limit of the selected function, valid or not and in either order of S's parameters (TypeMismatch_Kd at a contravariant place
-    // and at an `F` before). A slot that a per-call Origin of S reaches from the result has no value yet (inf-res-v, valid: PLAN G2974).
+    // and at an `F` before). A slot that a per-call Origin of S reaches from the result has no value yet (inf-res-v, valid).
     [Theory]
     [InlineData("slot-meet-v", "func f<T>(a: T, b: T) -> i32 => 0\nfunc host(p: ref/i32, q: ref/i32) -> i32\n    p outlives static\n    q outlives static\n    let g: (ref{p}/i32, ref{q}/i32) -> i32 = f\n    return 0\npublic func main() => ()\n", "Unsupported_Kd 5:46")]
     [InlineData("slot-meet-i", "func f<T>(a: T, b: T) -> i32 => 0\nfunc host(p: ref/i32, q: ref/i32) -> i32\n    let g: (ref{p}/i32, ref{q}/i32) -> i32 = f\n    return 0\npublic func main() => ()\n", "Unsupported_Kd 3:46")]
@@ -681,8 +681,8 @@ public class GenericFunctionReferenceTest
 
     // SPEC 10.8, 15.3.6 (PLAN G3958): slots of a call that one evidence bound gave their Types, each opened with a region of its own, bind a reference's
     // slot once, at their meet: a part that bounds one of them further is accepted (r2o-yy-v; at the evidence's bound it would be refused) and stays in the
-    // result (rrs-y-i), and a Constraint of the reference is asked of the meet (owned-y-i: `static` alone would prove it). Bounds of two evidences (apart-v),
-    // and an omitted Origin of S beside another, which S gives for each call (p-on-let-i; PLAN G2974), stay the limit.
+    // result (rrs-y-i), and a Constraint of the reference is asked of the meet (owned-y-i: `static` alone would prove it). Bounds of two evidences (apart-v)
+    // stay the limit. An omitted Origin of S, which S gives for each call, is no binding of a slot at all (p-on-let-i; 10.8).
     [Theory]
     [InlineData("lit-v", "func lend<V>(v: V) -> ref{static}/V => $abort(\"no\")\nfunc f<W>(m: W) -> W => m@move\nfunc run<T>(p: (ref{static}/i32) -> T, x: T) -> () => ()\nfunc host() -> ()\n    run(f, lend(1))\npublic func main() => ()", "")]
     [InlineData("zip-bb-v", "struct Zip<X, Y>\n    public let f: (X, Y) -> i32\n    public init(f: (X, Y) -> i32) => self.f = f@move\nfunc same<W>(m: W, n: W) -> i32 => 0\nfunc host(y: ref{origin b}/i32) -> i32\n    let z: Zip<ref{b}/i32, ref{b}/i32> = Zip.init(same)\n    return z.f(y, y)\npublic func main() => ()", "")]
@@ -692,9 +692,21 @@ public class GenericFunctionReferenceTest
     [InlineData("owned-v", OpenedSlots + "i32\n    let r = both(owned, lend(1), lend(1), .Some(lend(2)))\n    return 0\npublic func main() => ()", "")]
     [InlineData("owned-y-i", OpenedSlots + "i32\n    let r = both(owned, lend(1), lend(1), .Some(y))\n    return 0\npublic func main() => ()", "UnprovenConstraint_Kd 8:18")]
     [InlineData("apart-v", OpenedSlots + "i32\n    let r = both(same, x, y, .None)\n    return 0\npublic func main() => ()", "Unsupported_Kd 8:18")]
-    [InlineData("p-on-let-i", "func on<W>(m: Option<W>, n: W) -> i32 => 0\nfunc host() -> i32\n    let h: (Option<ref/i32>, ref{static}/i32) -> i32 = on\n    return 0\npublic func main() => ()", "Unsupported_Kd 3:56")]
+    [InlineData("p-on-let-i", "func on<W>(m: Option<W>, n: W) -> i32 => 0\nfunc host() -> i32\n    let h: (Option<ref/i32>, ref{static}/i32) -> i32 = on\n    return 0\npublic func main() => ()", "MissingOriginBinding_Kd 3:56")]
     public void SlotsThatOneEvidenceBoundOpensBindAReferenceOnce(string id, string program, string records)
         => Assert.Equal((id, records), (id, string.Join(" | ", DiagnosticCorpus.LocatedRecords(program).Select(static x => string.Join(' ', x.Split(' ').Take(2))))));
+
+    private const string OptionFunctions = "func one<T>(o: Option<T>) -> i32 => 1\nfunc inner<T>(o: Option<ref/T>) -> i32 => 1\n";
+
+    // SPEC 10.8 (its example `g`): no Type slot of a reference holds a per-call Origin, at the outer layer of an input or below it: the function's own layer over T
+    // takes it, a written or a declared Origin does not vary.
+    [Theory]
+    [InlineData("own-layer-v", OptionFunctions + "func use(f: (Option<ref/i32>) -> i32) -> i32 => f(.None)\nfunc go() -> i32 => use(inner)\n", "")]
+    [InlineData("slot-i", OptionFunctions + "func use(f: (Option<ref/i32>) -> i32) -> i32 => f(.None)\nfunc go() -> i32 => use(one)\n", "MissingOriginBinding_Kd: func go() -> i32 => use(one)")]
+    [InlineData("local-v", OptionFunctions + "func go()\n    let h: (Option<ref/i32>) -> i32 = inner\n    let s: (Option<ref{static}/i32>) -> i32 = one\n    let n: (Option<ref{origin k}/i32>) -> i32 = one\n", "")]
+    [InlineData("local-i", OptionFunctions + "func go()\n    let h: (Option<ref/i32>) -> i32 = one\n", "MissingOriginBinding_Kd: let h: (Option<ref/i32>) -> i32 = one")]
+    public void NoSlotOfAReferenceHoldsAPerCallOrigin(string name, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(name, program + "public func main() => ()\n", records);
 
     // G1128 R1.3 (h) (SPEC 10.5.3, 10.8; F's G147 ruling 16): a reference has no late solve, so a slot whose bindings from S differ in
     // Origins that would be slot variables is the located Unsupported_Kd at the reference, its one record; dev's TypeMismatch_Kd (a
@@ -907,7 +919,7 @@ public class GenericFunctionReferenceTest
         var identity = Kimi.Checking.SourceIdentity.FromPath(path);
         foreach (var capability in new[] { false, true })
         {
-            var sent = Assert.Single(Kimi.Lsp.WorkspaceCheck.Place(new(Kimi.Checking.CheckOutcome.Completed, false, Kimi.Checking.TestPresence.No, result), [identity], identity, capability)[identity]);
+            var sent = Assert.Single(Kimi.Lsp.DiagnosticPlacement.Place(new(Kimi.Checking.CheckOutcome.Completed, false, Kimi.Checking.TestPresence.No, result), [identity], identity, capability)[identity]);
             Assert.Equal(record.Code, sent.Code);
             Assert.Equal(record.Display!.Range, sent.Range);
         }

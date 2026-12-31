@@ -130,9 +130,9 @@ public sealed partial class Binding
 
                 uses.Use(ResultOf(op is HirOp.Body or HirOp.Closure ? function.ExpressionBody : null));
                 break;
-            case PropertyAccessorKoto or CodeBlockKoto or DoKoto:
+            case PropertyAccessorKoto or CodeBlockKoto or BlockExpressionKoto:
                 uses.Use(ResultOf(node is PropertyAccessorKoto accessor ? accessor.Body
-                    : node is DoKoto scoped ? scoped.Body : ((CodeBlockKoto)node).TrailingExpression));
+                    : node is BlockExpressionKoto scoped ? scoped.Body : ((CodeBlockKoto)node).TrailingExpression));
                 break;
             case VariableKoto or PropertyKoto:
                 uses.Use(node is VariableKoto variable ? variable.InitializerKoto : ((PropertyKoto)node).InitializerKoto);
@@ -218,6 +218,11 @@ public sealed partial class Binding
                     uses.Use(ResultOf(match.Arms[i].Body));
                 }
 
+                break;
+            case SyntaxFormKoto { Akind: KotoKind.NamedTerm } term:
+                var tested = PatternPlan.Of(this, term);
+                Subject(term.Operands[0], tested, ref uses);
+                Bindings(tested, ref uses);
                 break;
             case ForKoto loop:
                 var iteration = PatternPlan.Of(this, loop);
@@ -356,7 +361,7 @@ public sealed partial class Binding
 
     // Binding's bare acquisition of a Place (BareAcquire) as it is: a Move there is the explicit Move a Place whose Copy is unproven needs
     // (SPEC 3.5, TransferRequired); a Place without a Type, or whose Move rests on an Error Copy proof, failed (SPEC 23.1.2; DECISIONS
-    // BU-103); a value that is not a Place is a Temporary.
+    // BU-103), and CheckTransfers records that Error at it; a value that is not a Place is a Temporary.
     private HirAcquire BareOf(Koto child)
     {
         if (!this.IsPlace(child))
@@ -392,7 +397,7 @@ public sealed partial class Binding
     // exclusively in some admitted case (BorrowsExclusively: an exclusive borrow, an object view upcast, a case adaptation), an assignment
     // or update target (its form's write role, IsWriteTarget, whatever Binding's verdict on the write: a write or update whose destination
     // resolves is a resolved operation, SPEC 7.7.3, whatever its permission or route; R7-M151; the path walk that reaches the target
-    // decides its resolution), or an Exclusive-mode `for` or `match` Subject. The HIR publisher reads it for indexUniq (ExclusiveUse),
+    // decides its resolution), or an Exclusive-mode `for`, `match` or named term's Subject. The HIR publisher reads it for indexUniq (ExclusiveUse),
     // ClosureEffects for a Closure's receiver (DECISIONS R7-Y2); neither decides a use's need itself.
     private PlaceUse UseOf(Koto child, HirAdjust last, HirAdjust earlier, Koto? parent)
     {
@@ -400,7 +405,7 @@ public sealed partial class Binding
         {
             ConversionKoto conversion => ReferenceEquals(conversion.Left, child) && this.BorrowsExclusively(conversion),
             ForKoto loop => ReferenceEquals(loop.Iterable, child) && HirTables.Mode(loop) == SubjectMode.Exclusive,
-            MatchKoto match => ReferenceEquals(match.Expression, child) && PatternPlan.Of(this, match) is { Mode: SubjectMode.Exclusive },
+            MatchKoto or SyntaxFormKoto { Akind: KotoKind.NamedTerm } => PatternPlan.Of(this, parent) is { Mode: SubjectMode.Exclusive } plan && ReferenceEquals(plan.Expression, child),
             _ => !IsGroup(parent) && IsWriteTarget(child, out _),
         };
 

@@ -5,9 +5,10 @@ using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler.Mir;
 
-// Control flow (SPEC 14): selections, iterations, do and require, their conditions, the bodies whose values they take and the joins
-// after them; where a body's continuation ends is its HIR Completion, and where a construct's non-value end goes on is whether it is
-// a Never form (SPEC 14.10.3). Transfers, their targets and the joins' edges are MirBuilder.Transfers.cs's.
+// Control flow (SPEC 14): selections, iterations, do and require, their conditions, named ones included (SPEC 14.10: Chain), the bodies
+// whose values they take and the joins after them; where a body's continuation ends is its HIR Completion, and where a construct's
+// non-value end goes on is whether it is a Never form (SPEC 14.10.3). Transfers, their targets and the joins' edges are
+// MirBuilder.Transfers.cs's.
 internal sealed partial class MirBuilder
 {
     // Whether a node's evaluation can complete normally (its HIR Completion).
@@ -39,9 +40,11 @@ internal sealed partial class MirBuilder
         {
             var then = this.body.AddBlock();
             var next = this.body.AddBlock();
+            var names = this.scopes.Count;
             var test = this.Test(conditional.Branches[i].Condition, next, then);
             this.Enter(then, test);
             this.Arm(conditional.Branches[i].Body, input);
+            this.Pop(names);
             this.Enter(next, test);
         }
 
@@ -81,9 +84,11 @@ internal sealed partial class MirBuilder
         this.body.Terminate(this.current, MirTerminator.Goto(head, this.Info(loop)));
         var after = this.Open(loop, destination, head);
         this.current = head;
+        var names = this.scopes.Count;
         var test = this.Test(loop.Condition, done, start);
         this.Enter(start, test);
         this.Iterate(loop.Body);
+        this.Pop(names);
         this.Enter(done, test);
         if (Completes(loop.Condition))
         {
@@ -97,9 +102,9 @@ internal sealed partial class MirBuilder
         this.Close(after);
     }
 
-    // SPEC 14.3: the body once into the destination, where an exit to the do places its value too; as a call's input, the body's
+    // SPEC 14.3: a do's or an Unsafe Block's body once into the destination, where an exit to a do places its value too; as a call's input, the body's
     // value as Result places it (input).
-    private void Do(MirPlace destination, DoKoto scoped, bool input)
+    private void Do(MirPlace destination, BlockExpressionKoto scoped, bool input)
     {
         var after = this.Open(scoped, destination);
         this.Arm(scoped.Body, input);
@@ -110,12 +115,16 @@ internal sealed partial class MirBuilder
     // its row says no runtime path from its entry may reach its end (SPEC 14.11), which A3 checks. The failure body, a single item or a
     // block, is the scope its defers register in (SPEC 14.2, 16.1), cleaned up before its end, as a function's or a match arm's body is.
     // Its row names the nodes Binding guessed its completion rests on (DECISIONS R5-M186), asked only where it can complete: its HIR
-    // Completion is the guess rule's own structural completion, which rests on no guess where it cannot complete.
+    // Completion is the guess rule's own structural completion, which rests on no guess where it cannot complete. The names of its condition,
+    // which the failure body does not hold, go on in the enclosing block behind it (SPEC 14.10.1).
     private void Require(RequireKoto require)
     {
         var fail = this.body.AddBlock();
         var pass = this.body.AddBlock();
+        var depth = this.scopes.Count;
         var test = this.Test(require.Condition, fail, pass);
+        var names = this.scopes.Count > depth ? this.scopes[depth] : default;
+        this.Pop(depth);
         this.Enter(fail, test);
         var failure = this.OpenScope(block: true);
         this.Statement(require.ElseBody);
@@ -129,11 +138,20 @@ internal sealed partial class MirBuilder
 
         this.body.AddMustNotComplete(new(fail, this.current, SourceRef.Of(require.ElseBody), start, this.body.GuessedSites.Length - start));
         this.Enter(pass, test);
+        this.Extend(names);
     }
 
-    // SPEC 14.2.3, 3.6: evaluate a condition once, clean its temporaries, then branch; Enter ends the bool's storage in each successor.
-    private MirPlace Test(Koto condition, int whenFalse, int whenTrue)
+    // SPEC 14.2.3, 3.6: evaluate a condition once, clean its temporaries, then branch; Enter ends the bool's storage in each successor. One
+    // that names a term branches at each term and leaves no bool, and its names' scope, above the scopes open here, to its construct.
+    private MirPlace? Test(Koto condition, int whenFalse, int whenTrue)
     {
+        if (KotoHelper.NamesTerm(condition))
+        {
+            this.Chain(condition, whenFalse);
+            this.body.Terminate(this.current, MirTerminator.Goto(whenTrue, this.Info(condition)));
+            return null;
+        }
+
         var tested = this.OpenScope(block: false);
         var test = this.Hold(BoundType.Boolean, condition);
         var temporaries = this.OpenScope(block: false);
@@ -147,14 +165,112 @@ internal sealed partial class MirBuilder
         return test;
     }
 
-    // The branch on a tested bool; a condition that does not complete has no value, and the checks continue into both successors.
+    // SPEC 14.10.2: the terms of a condition left to right, each `E` once, its names in a scope of their own, which stays open where all of them
+    // hold; a term that does not hold goes on where the condition is false.
+    private void Chain(Koto condition, int whenFalse)
+    {
+        var names = this.OpenScope(block: true);
+        var temporaries = this.OpenScope(block: false);
+        this.Term(condition, whenFalse, names);
+        this.CloseScope(temporaries);
+    }
+
+    // SPEC 14.10.2: one term, or the terms that an `and` joins. Where it does not hold, the condition's temporaries and then its names are cleaned
+    // up as they stand there, through the drop tree of where the condition is false; so no Drop stands behind a join that a path without the
+    // value reaches. A term that a failure replaced is its derived bool, and its names are derived locals.
+    private void Term(Koto term, int whenFalse, int names)
+    {
+        switch (HirTables.Op(term))
+        {
+            case HirOp.Logical when term is BinaryKoto { Akind: KotoKind.And } and:
+                this.Term(and.Left, whenFalse, names);
+                this.Term(and.Right, whenFalse, names);
+                break;
+            case HirOp.Match when term is SyntaxFormKoto:
+                this.NamedTerm(term, whenFalse, names);
+                break;
+            default:
+                var test = this.Hold(BoundType.Boolean, term);
+                this.Assign(test, term);
+                this.Made(test);
+                var pass = this.body.AddBlock();
+                this.Branch(test, term, this.Exit(names, whenFalse), pass);
+                this.current = pass;
+                this.DerivedNames(term);
+                break;
+        }
+    }
+
+    // SPEC 14.10.1, 14.10.2, 15.1.6: `E as x` tests its Subject by its plan as a match's first arm does, then binds the payload, in the names'
+    // scope. `P@move` is tested in P, which the Subject takes where the term holds; the tested Places are then the Subject's. A checked cast's
+    // Place is tested where it is too, and its object borrowed there by the name (SPEC 13.6.5: a failed cast acquires nothing).
+    private void NamedTerm(Koto term, int whenFalse, int names)
+    {
+        var plan = PatternPlan.Of(compilation.Binding, term)!;
+        var moved = plan.MovedPlace is { } place && HirTables.AdjustOf(place).Acquire == HirAcquire.Move ? place : null; // A refused Move is `E`'s derived value.
+        var borrows = plan is { SubjectBorrow: not null, Positions: [.., { Kind: BoundPatternKind.Cast }, _] };
+        var subject = moved is not null || borrows ? this.Place(moved ?? plan.Expression) : this.HoldSubject(plan.SubjectBorrow ?? plan.SubjectType, plan.Expression);
+        var start = this.selected.Count;
+        CollectionsMarshal.SetCount(this.selected, start + plan.Positions.Count);
+        var miss = this.body.AddBlock();
+        this.Pattern(plan, 0, subject, start, miss);
+        this.body.Terminate(miss, MirTerminator.Goto(this.Exit(names, whenFalse), this.Info(term)));
+        if (moved is not null)
+        {
+            var mark = this.located.Count;
+            this.located.Add((moved, subject)); // P, evaluated once.
+            var taken = this.HoldSubject(plan.SubjectType, plan.Expression);
+            CollectionsMarshal.SetCount(this.located, mark);
+            for (var i = start; i < this.selected.Count; i++)
+            {
+                this.selected[i] = this.Within(this.selected[i], subject, taken);
+            }
+        }
+
+        this.Bind(plan, 0, start);
+        CollectionsMarshal.SetCount(this.selected, start);
+    }
+
+    // SPEC 23.1.2: the value of a condition that names a term, which a refused construct or `and` keeps (KeptParts): whether it holds. Its names
+    // end with it, and what follows reads them as derived locals: the refused `and`'s right operand, the block behind a refused `require`.
+    private MirPlace Condition(Koto condition)
+    {
+        var value = this.Hold(BoundType.Boolean, condition);
+        var names = this.scopes.Count;
+        var fail = this.body.AddBlock();
+        var join = this.body.AddBlock();
+        this.Chain(condition, fail);
+        this.Use(value, MirOperand.Const(this.body.Const(new(MirConstKind.Bool, BoundType.Boolean, 1))), condition);
+        this.CloseScope(names);
+        this.body.Terminate(this.current, MirTerminator.Goto(join, this.Info(condition)));
+        this.current = fail;
+        this.Use(value, MirOperand.Const(this.body.Const(new(MirConstKind.Bool, BoundType.Boolean))), condition);
+        this.body.Terminate(this.current, MirTerminator.Goto(join, this.Info(condition)));
+        this.current = join;
+        this.DerivedNames(condition);
+        return this.Made(value);
+    }
+
+    // SPEC 23.1.2: the names of a condition's terms, each a derived local of its Type; one that Binding gave no Type rests on its term.
+    private void DerivedNames(Koto condition)
+    {
+        for (; condition is BinaryKoto { Akind: KotoKind.And } and; condition = and.Left)
+        {
+            this.DerivedNames(and.Right);
+        }
+
+        if (condition is SyntaxFormKoto { Akind: KotoKind.NamedTerm } term && HirTables.Symbol(term.Operands[1]) is { Type: not null } name)
+        {
+            this.DerivedLocal(name, term.Operands[1]);
+        }
+    }
+
+    // The branch on a tested bool; one that does not complete has no value, and the checks go on into both successors as a run would.
     private void Branch(MirPlace test, Koto condition, int whenFalse, int whenTrue)
     {
-        var info = this.Info(condition);
-        var terminator = Completes(condition)
-            ? MirTerminator.SwitchInt(MirOperand.Copy(test), this.body.AddCase(0, whenFalse), 1, whenTrue, info)
-            : MirTerminator.Goto(whenTrue, info, whenFalse);
-        this.body.Terminate(this.current, terminator);
+        this.body.Terminate(
+            this.current,
+            MirTerminator.SwitchInt(MirOperand.Copy(test), this.body.AddCase(0, whenFalse), 1, whenTrue, this.Info(condition)));
     }
 
     // An if clause's or a do's body whose value its construct takes, as a call's input as Result places it (input), in a scope of its
@@ -175,7 +291,7 @@ internal sealed partial class MirBuilder
     private bool TargetBody(Koto body, bool input)
     {
         ref var target = ref CollectionsMarshal.AsSpan(this.targets)[^1];
-        (target.Body, target.Ending) = (body, target.Delivery(Completes(body)));
+        (target.Body, target.Ending) = (body, target.Delivery(body, Completes(body)));
         var valued = this.Result(target.Ending.Place, body, body, input);
         this.SetBody(null);
         return valued;
@@ -186,34 +302,19 @@ internal sealed partial class MirBuilder
 
     // SPEC 16.2, 14.9.1, 14.10.3 (DECISIONS R4-M176): a target body's end, after its value (a value end) or its end arrival, leaves the
     // scopes the target opened around it through the drop tree of where it goes on, as a transfer of the same kind does (Inline): an
-    // iteration's to its next iteration (Continue); one that completes, or a value end, to its delivery (Target.Ending; the edge Joins),
-    // a Never value for the checks only (R4-M62); an end arrival that does not complete to the target's Check for the checks only. Where
-    // it goes on to no block, it is cleaned up inline: a function's end that completes before a return built its return block (Reach)
-    // returns there, and any other is a non-value end its owner ends (Close; a function's, Body). The scopes stay open for the body's
-    // owner to remove (Pop). Where the target's consumer takes its value-less paths apart (Target.Wants), a value end whose value has
-    // no value path (TakeLeft) goes on at the target's Apart, not its delivery, which it does not join, and the value-less paths the
-    // value's own form left leave the scopes through the Apart's drop tree, so their cleanups are checked on their own path (SPEC
-    // 14.10.3, 16.1.2).
+    // iteration's to its next iteration (Continue); one that completes, or a value end, to its delivery (Target.Ending; the edge Joins);
+    // an end arrival that does not complete to the target's Check, where the delivery of a value of Type Never goes too, so `=> return x`
+    // and a `return x` on a line of its own are one (DECISIONS Q123). Where it goes on to no block, it is cleaned up inline: a function's
+    // end that completes before a return built its return block (Reach) returns there, and any other is a non-value end its owner ends
+    // (Close; a function's, Body). The scopes stay open for the body's owner to remove (Pop).
     private void EndAt(Koto body, bool value)
     {
         var target = this.targets[^1];
-        var rest = this.TakeLeft(body);
-        if (rest.Block >= 0)
-        {
-            this.body.Terminate(rest.Block, MirTerminator.Unreachable(this.Info(body), this.Exit(target.At.Depth, this.Aside(this.targets.Count - 1))));
-        }
-
         var joins = target.Continue < 0 && (Completes(body) || value);
-        var valueless = joins && value && target.Wants && rest.Valueless;
-        var delivery = valueless ? this.Aside(this.targets.Count - 1) : target.Ending.Continuation;
-        int next;
-        if (target.Continue >= 0)
+        var next = target.Continue;
+        if (next < 0)
         {
-            next = target.Continue;
-        }
-        else
-        {
-            next = joins ? delivery : target.Check;
+            next = joins ? target.Ending.Continuation : target.Check;
         }
 
         var entry = this.Inline(target.At.Depth, next);
@@ -225,9 +326,9 @@ internal sealed partial class MirBuilder
         {
             this.ends.Add((this.current, this.Info(body)));
         }
-        else if (joins && !valueless)
+        else if (joins)
         {
-            this.Joins(this.Edge(entry, body));
+            this.Joins(entry, body);
         }
         else
         {
@@ -240,7 +341,7 @@ internal sealed partial class MirBuilder
     private void Implicit(MirPlace destination, int after, Koto construct)
     {
         this.Unit(destination, construct);
-        this.Joins(MirTerminator.Goto(after, this.Info(construct)));
+        this.Joins(after, construct);
     }
 
     // An iteration: the body for its effect, a statement's value (Evaluated) set as its target's Body, then its end to the next iteration
@@ -257,14 +358,7 @@ internal sealed partial class MirBuilder
         this.Pop(temporaries);
     }
 
-    // The end of a body: a runtime edge to the block where the body completes, else only its check-only continuation ends there (plan
-    // 5.6.3: the body's Completion decides).
-    private void Join(int block, Koto body) => this.body.Terminate(this.current, this.Edge(block, body));
-
-    // That edge (Join).
-    private MirTerminator Edge(int block, Koto body)
-    {
-        var info = this.Info(body);
-        return Completes(body) ? MirTerminator.Goto(block, info) : MirTerminator.Unreachable(info, block);
-    }
+    // The end of a node, which goes on at a block. Where the node does not complete, only the checks reach this end, past the Never form's
+    // CheckTarget, and they go on as a run would.
+    private void Join(int block, Koto node) => this.body.Terminate(this.current, MirTerminator.Goto(block, this.Info(node)));
 }

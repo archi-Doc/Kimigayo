@@ -69,23 +69,6 @@ public sealed partial class Binding
         return this.EndProof(proof);
     }
 
-    // SPEC 3.5.2, 8.7.2, 8.7.3: what a set of outer Semantics, other than owner alone, states of an intrinsic capability of a layer
-    // whatever its target: a shared or raw layer Copies and an exclusive or object layer does not; a Sealed or ObjectPayload Type has
-    // an owner case. DECISIONS BU-240 (temporary, removed with (R)): read by the case set of a binding that forms no Type alone
-    // (SplitCases); a formed pair layer is judged over its admitted cases by the engine (the owner's O-417 (a)), which gives these
-    // verdicts case by case.
-    private static ConstraintProof LayerEvidence(IntrinsicKind intrinsic, SemanticsMask mask)
-    {
-        const SemanticsMask copy = SemanticsMask.Ref | SemanticsMask.ObjRef | SemanticsMask.Raw;
-        const SemanticsMask nonCopy = SemanticsMask.Uniq | SemanticsMask.ObjUniq | SemanticsMask.Object;
-        return intrinsic switch
-        {
-            IntrinsicKind.Copy => (mask & ~copy) == 0 ? ConstraintProof.Proven : (mask & ~nonCopy) == 0 ? ConstraintProof.Refuted : ConstraintProof.Unknown,
-            IntrinsicKind.Sealed or IntrinsicKind.ObjectPayload when (mask & SemanticsMask.Owner) == 0 => ConstraintProof.Refuted,
-            _ => ConstraintProof.Unknown,
-        };
-    }
-
     // SPEC 15.2.4, 3.3.1: the View Target whose Sealed Transferable needs of an object layer beside the target's own Transferable, one
     // rule for a concrete and an abstract target: only a Sealed one proves the payload complete, and a base-object view refutes. Null for
     // every other Type and judgment.
@@ -284,7 +267,7 @@ public sealed partial class Binding
         }
 
         // SPEC 8.2.3, 8.7.3 Proof, 8.3.2 (DECISIONS R7-M224): an abstract Type (a Type parameter, a pair target, a Contract's Self, an
-        // unresolved projection) has no structure of its own: its only evidence is a premise or its refinement (PremiseRefines), a leaf of
+        // unresolved projection) has no structure of its own: its only evidence is a premise or its refinement (Supply), a leaf of
         // the judgment graph (BU-199), so its request forms no work and a reader inside an evaluation (a component summary) reads its final
         // verdict. It answers in the request's own frame, which settles a limit the premises rest on as a work's request does, and keeps
         // the Error of a failed operand context, as CapabilityByStructure does for a work. A pair layer keeps its work (SymbolicCapability).
@@ -298,8 +281,7 @@ public sealed partial class Binding
                 this.ScopeReads.Limit ??= this.ConstraintScope(type.Rest!).FailedCause(type.Rest!);
             }
 
-            var proof = this.EndProof(this.OperandContexts(type).Invalid ? ConstraintProof.Error
-                : this.PremiseRefines(type, intrinsic, scope) ? ConstraintProof.Proven : ConstraintProof.Unknown);
+            var proof = this.EndProof(this.OperandContexts(type).Invalid ? ConstraintProof.Error : this.Supply(this.Proposition(type, intrinsic), scope).Verdict(scope));
 
             // SPEC 15.2.3, Unresolved projections (DECISIONS R7-M595): in a proof of `is Owned`, a projection `P.(C).A(o...)` in a call signature
             // counts as Owned also when every Origin in OwnedOrigins(P) and every `o...` is `static` (those that the signature quantifies
@@ -683,7 +665,7 @@ public sealed partial class Binding
     // world by PremiseJoin; every answer of the capability judge for a constructed Type passes here (the leaf shortcuts and the
     // computed work). An abstract Type reads its premises at the request boundary (RequestCapability), a pair layer in SymbolicCapability.
     private ConstraintProof WithClassPremises(ConstraintProof proof, BoundType type, BindingSymbol intrinsic, BindingScope scope)
-        => PremiseJoin(proof != ConstraintProof.Error && !type.IsAbstract && HasTypeIdentity(scope) && this.PremiseRefines(type, intrinsic, scope), proof);
+        => PremiseJoin(proof != ConstraintProof.Error && !type.IsAbstract && HasTypeIdentity(scope) && this.Supply(this.Proposition(type, intrinsic), scope).Positive, proof);
 
     private ConstraintProof CapabilityByStructure(CapabilityWork work)
     {
@@ -910,13 +892,13 @@ public sealed partial class Binding
     // SPEC 3.5.2, 8.6.3, 15.2.3, 23.1.2 (DECISIONS R7-M233; G2204): the node a read of a written Type rests on where that Type failed, the
     // one test of Copy's derivation (StoredCapability), a component summary's walk (WalkStored) and a requirement's match over an
     // implementation's parameter (MatchesRequirement; no Type to read): its syntax when Invalid,
-    // or when it is missing information (a missing name or Type, Unsupported_Kd, or a rest on a reported record, `S<Missing>`:
-    // IsMissingInformation, R7-M62's one test) the Final pass left Unresolved; else the failed operand context its Type names
+    // or when a reported record explains it (FailureReported: its own, or one it rests on, `S<Missing>`) and the Final pass left it
+    // Unresolved; else the failed operand context its Type names
     // (InvalidOperandContext, an Invalid node: DECISIONS BU-75). Null where it formed, or where a Provisional pass may still resolve it; a
     // binding node's Type has no syntax.
     private Koto? FailedStoredType(Koto? syntax, BoundType? type)
         => syntax is not null && HirTables.State(syntax) is var state && (state == BindingState.Invalid ||
-            (state == BindingState.Unresolved && this.capabilityMode == BindingMode.Final && this.IsMissingInformation(syntax))) ? syntax
+            (state == BindingState.Unresolved && this.capabilityMode == BindingMode.Final && this.FailureReported(syntax))) ? syntax
             : type is not null && this.OperandContexts(type).Invalid ? this.InvalidOperandContext(type) : null;
 
     // Copy's derivation over the stored Types of a declaration's Self (SPEC 3.5.2); Owned and Transferable read component summaries. A stored Type that
@@ -930,11 +912,6 @@ public sealed partial class Binding
             var type = this.StoredType(shape.Types[i], work.Type);
             var proof = this.FailedStoredType(shape.Types[i], type) is { } failed ? this.ErrorFrom(failed)
                 : type is null ? ConstraintProof.Unknown : this.ProveConstraint(type, work.Intrinsic, work.Scope, QuerySite.Nested);
-            if (work.Intrinsic.Intrinsic == IntrinsicKind.Copy && type is not null && IsOwningLayer(type))
-            {
-                proof = ConstraintProof.Refuted; // SPEC 5.7: a `raw{own}` layer makes its Type non-Copy.
-            }
-
             result = CombineProof(result, proof, true);
         }
 
@@ -945,17 +922,22 @@ public sealed partial class Binding
     // its premises alone.
     private ConstraintProof SymbolicCapability(CapabilityWork work)
     {
-        var negative = false;
-        var subject = work.Type; // its class's Member and rows reach it through RequestCapability's MemberOf and the supply's keys
-        var positive = this.PremiseRefines(subject, work.Intrinsic, work.Scope); // SPEC 8.3.2's refinement row (ContractSolver).
-        if (TryPairLayer(work.Type, out var pair, out _) && this.AdmittedSemantics(pair, work.Scope) is not SemanticsMask.None and var admitted)
+        var evidence = this.Supply(this.Proposition(work.Type, work.Intrinsic), work.Scope); // SPEC 8.3.2: both polarities; ContractSolver's refinement row.
+        if (TryPairLayer(work.Type, out var pair, out _))
         {
+            var admitted = this.AdmittedSemantics(pair, work.Scope);
+            if (admitted == SemanticsMask.None)
+            {
+                // SPEC 8.3.4: a requirement over an empty set is an Error, that of the premises which emptied it where they are one.
+                return this.EmptyingOwner(work.Scope, pair) is { } emptier ? this.ErrorFrom(emptier) : ConstraintProof.Error;
+            }
+
             // SPEC 8.15.2, 8.3.4, 15.6.1 (the owner's O-417 (a)): a pair layer is judged once over every case its binder admits here,
             // each case's complete Type (CaseType) a part, member its Semantics' order (read by no explanation: a pair layer's work is
             // never an erasure's subject). The verdict common to every case (CommonVerdict, a family's rule) is the layer's one
             // Semantics evidence (no premise row reads a Semantics fact's mask); cases that differ give none: Unknown Copy is never
             // Non-Copy (SPEC 8.14), and Owned's refuted case reaches the erasure through its part (OwnedMember). So Copy in every case
-            // is the engine's Proven. A binder that admits no case has a failed environment, whose Error the premise loop returns.
+            // is the engine's Proven.
             // A borrow case's own Origin stands at the layer's slot, so Owned asks of it with the slot's Condition (CapabilityKey); its
             // target, and any other case, is in every case of the layer.
             var use = new UseScope(JudgedAt(work.Scope));
@@ -983,12 +965,9 @@ public sealed partial class Binding
                 cases = CommonVerdict(cases, proof);
             }
 
-            positive |= cases == ConstraintProof.Proven;
-            negative |= cases == ConstraintProof.Refuted;
+            evidence = new() { Positive = evidence.Positive || cases == ConstraintProof.Proven, Negative = evidence.Negative || cases == ConstraintProof.Refuted };
         }
 
-        // SPEC 10.1: evidence for and against in a selection's view may be of two Types, so it leaves the answer Unknown; what one Type's premises contradict, the
-        // proposition's own proof reads (ProveProposition) and the selected candidate owes.
-        return positive && negative ? work.Scope.ReadsNoOrigin ? ConstraintProof.Unknown : ConstraintProof.Error : positive ? ConstraintProof.Proven : negative ? ConstraintProof.Refuted : ConstraintProof.Unknown;
+        return evidence.Verdict(work.Scope);
     }
 }

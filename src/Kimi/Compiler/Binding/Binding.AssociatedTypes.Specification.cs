@@ -169,7 +169,7 @@ public sealed partial class Binding
     // (IsOpenAtom; SPEC 10.8: a slot still unbound in a call is no mismatch), else none, final, whatever the reason: the projection
     // names no Type, and the records are the declarations' and the use's (SPEC 23.1.2). No subject-kind test decides pending or none.
     // W5 (ContractSolver's Completion): Complete only where no route applies (each route's static gate, no chain path naming the
-    // receiver, no registered conformance for it), Provisional past any gate.
+    // receiver, no registered conformance for it) or the selection that names the Type is final (SelectedOutcome), else Provisional.
     private ProjectionOutcome ProjectionSpecification(BoundType projection, BindingScope scope, QuerySite site)
     {
         var builtin = this.BuiltinArithmeticOutput(projection, scope, site, out var completion);
@@ -717,12 +717,9 @@ public sealed partial class Binding
     // it or sets Excluded, so the Limited bit reaches OpenOn:
     // - each Semantics atom: kept where the view admits only Semantics within the atom's set (AdmittedSemantics, fixed per scope, 8.3.4;
     //   a closed subject admits its own Semantics alone, as ProveProposition's closed arm reads it), Excluded where they share none, else
-    //   Open;
-    // - each Origin clause of the member's declaration under the member's Origins (OccurrenceOrigins): kept where the view's Owner entails it
-    //   (OriginOutlivesAt, both ways for `==`), Excluded at a final "no", Open with `pending` at a provisional one (W7). None in the header of a
-    //   specialization or an override, whose Origins are the original's only later: CheckProjectionInputs judges them then (SPEC 8.13.2). Each
-    //   holds in a selection's view (SPEC 10.1). One that names a region or an anchor of a body is the row that each site that forms the member
-    //   owes there (RequireClause): A5 judges it, and no reader outside that body can, so it is kept.
+    //   Open, a view that admits none included (the Error of who asks it, 8.3.4).
+    // An Origin clause of the member's declaration is none of them: every path of the Type shares it, and it is the member's own formation, which
+    // the place that writes the member owes (StateDomains, AddTypeClauseObligations; SPEC 15.6.1).
     private HeadMatchKind HeadConditions(BindingScope head, BoundType member, IdentityClasses classes, HeadMatchKind kind, ref bool pending)
     {
         var view = classes.Scope!;
@@ -741,36 +738,10 @@ public sealed partial class Binding
             }
 
             var admitted = whole.IsAbstract ? this.AdmittedSemantics(whole, view) : whole.Semantics.ToMask(); // a closed subject: its own Semantics
-            if ((admitted & ~fact.Mask) != 0)
+            if (admitted == SemanticsMask.None || (admitted & ~fact.Mask) != 0)
             {
-                kind &= ~HeadMatchKind.Matched; // an admitted Semantics outside the atom's set: not proven
-                kind |= (admitted & fact.Mask) == 0 ? HeadMatchKind.Excluded : 0; // none inside it: the path does not apply
-            }
-        }
-
-        var declaration = member.Symbol!.Declaration;
-        if (view.ReadsNoOrigin || !this.originDeclarations.TryGetValue(declaration, out var origins) || (!this.formingBody.IsBody && view.Owner is FunctionKoto { InheritsContract: true }))
-        {
-            return kind;
-        }
-
-        Span<BoundOrigin> single = [BoundOrigin.Static];
-        var arguments = OccurrenceOrigins(member, single);
-        foreach (var relation in origins.Relations)
-        {
-            var longer = this.SubstituteStoredOrigin(relation.Longer, declaration, arguments);
-            var shorter = this.SubstituteStoredOrigin(relation.Shorter, declaration, arguments);
-            if (NamesFollowed(longer) || NamesFollowed(shorter))
-            {
-                continue; // The forming site owes it: a row of its body, or, for an Origin of an enclosing one, its verdict (CheckTypeOriginRelations).
-            }
-
-            var provisional = false;
-            if (!this.OriginOutlivesAt(longer, shorter, view.Owner, ref provisional) || (relation.Equality && !this.OriginOutlivesAt(shorter, longer, view.Owner, ref provisional)))
-            {
-                pending |= provisional;
-                kind &= ~HeadMatchKind.Matched;
-                kind |= provisional ? 0 : HeadMatchKind.Excluded; // a final "no": the path does not apply
+                kind &= ~HeadMatchKind.Matched; // an admitted Semantics outside the atom's set, or none at all: not proven
+                kind |= admitted != SemanticsMask.None && (admitted & fact.Mask) == 0 ? HeadMatchKind.Excluded : 0; // none inside it: the path does not apply
             }
         }
 
@@ -1408,7 +1379,7 @@ public sealed partial class Binding
             }
         }
 
-        if ((HasTypeIdentity(scope) ? this.ClassesOf(scope, [receiver], out _) : this.ClassesOf(scope, [], out _)) is not { } classes)
+        if (this.ClassesOf(scope, out _) is not { } classes)
         {
             return new(null, null, true, null, default, Completion.Provisional); // a re-entered build answers nothing (ClassesOf's contract)
         }
@@ -1430,14 +1401,20 @@ public sealed partial class Binding
     // row's complete Type, no Subject); else, where the selection rested (its Error: SPEC 8.3.3 Limits, 23.1.2; O-639 (e) A4-2, DECISIONS
     // R7-M275), Failed resting on that record, joined as a failed input is; else no Type. An outcome with no Type is Undecided when the
     // projection rests or a row is Undecided, and Pending when a read is not final. W5: Complete only where no chain path names the
-    // receiver (`named`) and the member has no candidate (Candidates), else Provisional.
+    // receiver (`named`) and either a row names the Type, no read of the selection is pending, limited or failed, the table that it read is
+    // final (W7) and no inference request is open (its answers are its hold's), or the member has no candidate (Candidates), else Provisional.
+    // What can still move such an answer in its publication: a selected path fails, a record of its own that refuses the program (ContractSolver's
+    // Inputs outside the key, (i)). A head selects or excludes more as the view grows, never less, and two selected paths agree.
     private ProjectionOutcome SelectedOutcome(int start, BoundType receiver, in OwnRead selection, bool named)
     {
         var (pending, undecided) = (this.AssociatedEvidencePending || selection.Pending, selection.Rests || this.UndecidedRow(start));
+        var final = !named && !pending && !undecided && !selection.Limited && selection.Error is null && selection.Classes.Final && !this.InferenceRequestOpen;
         for (var k = start; k < this.bindingScratch.Count; k++)
         {
             var row = this.bindingScratch[k];
-            var invalid = row.Path is { } path && FailedPath(path) is { } failed && !this.LimitedEligibility(failed) ? failed : null;
+            var failed = row.Path is { } path ? FailedPath(path) : null;
+            var invalid = failed is not null && !this.LimitedEligibility(failed) ? failed : null;
+            final &= failed is null;
             if (invalid is not null)
             {
                 _ = this.JoinOrSettle(ConstraintProof.Error, invalid, null); // the failed input the outcome rests on (PathEvidence's join)
@@ -1452,7 +1429,7 @@ public sealed partial class Binding
         if (this.FirstInstanceRow(start) is var first && first >= 0)
         {
             var row = this.bindingScratch[first];
-            return new(row.Binding, row.Path is null ? null : receiver, false, row.Path, row.Identity, Completion.Provisional);
+            return new(row.Binding, row.Path is null ? null : receiver, false, row.Path, row.Identity, final ? Completion.Complete : Completion.Provisional);
         }
 
         if (selection.Error is { } rest)
@@ -1492,7 +1469,7 @@ public sealed partial class Binding
     // Origins excluded) has none: its reader relates it structurally, Origins included. Outside a comparison's scope no side has an image.
     // `held` (SPEC 8.2.3 Refuted, 8.3.2, 8.3.3 Limits and Finality, 23.1.2; O-639 (e) A4-2, DECISIONS R7-M275): a side
     // with no image that no evidence decides (HeldSide, which counts it in the held sink) holds the pair: its reader holds it and binds
-    // nothing (rule W's failed part, as the relation walk's arm for a split binding), never Refuted for looking different. Per pair: another pair of the comparison that
+    // nothing (rule W's failed part), never Refuted for looking different. Per pair: another pair of the comparison that
     // fails on its own keeps its record (23.1.2). Every relation walk's pair, a comparison's or not (OE-414): outside a comparison's scope
     // no evidence is in progress, so only a rested side holds (its walk's root reads the count, RelationWalk.Held).
     private void HeldPair(BoundType actual, BoundType expected, in CallableInstance comparison, QuerySite site, out BoundType? actualImage, out BoundType? expectedImage, out bool held)

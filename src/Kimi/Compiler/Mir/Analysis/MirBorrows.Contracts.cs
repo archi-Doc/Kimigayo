@@ -31,7 +31,7 @@ internal sealed partial class MirBorrows
     private readonly List<PositionPair> standPairs = []; // AddStands' and AddRetained's.
     private readonly List<(int Member, int Choice, BoundOrigin? Origin)> groupEnds = []; // What the nodes of a group stand for in this body, then ~n for its entry n, whose nodes above do.
     private readonly List<(int From, int To)> groupPairs = []; // Which of them bring a Loan to which entry.
-    private readonly List<(BoundOrigin From, BoundOrigin To)> formedPairs = []; // What the nested bodies form, once a group asks (formedRead).
+    private readonly List<(BoundOrigin From, BoundOrigin To, BoundOrigin With)> formedPairs = []; // What the nested bodies form, once a group asks (formedRead).
     private bool formedRead;
 
     // What the original's contract is worth to the implementation bound: past the depth limit it decides nothing (DECISIONS R7-M306).
@@ -325,8 +325,8 @@ internal sealed partial class MirBorrows
                 this.GatherGroup(row.Unseen.Slice(start + words, words));
                 foreach (var node in this.meeting)
                 {
-                    // None comes to a part that is Owned here.
-                    if (this.Stays(nodes[node]))
+                    // None comes to a part that is Owned here, nor to `static`; what the name of a part has it for may hold one.
+                    if (this.Stays(nodes[node]) && (types.OriginBehind(nodes[node], behind) is not { Kind: OriginKind.Static } || Named(nodes, nodes[node])))
                     {
                         this.AddGroupEnds(taker, 0, nodes[node], behind);
                     }
@@ -344,6 +344,20 @@ internal sealed partial class MirBorrows
             {
                 this.AddUnseenPairs((short)from, row, first + (~to * size));
             }
+        }
+
+        // SPEC 15.2.3: whether a part of the contract has the Origin in its name, for which it may store what has another one.
+        bool Named(ReadOnlySpan<BoundOrigin> nodes, BoundOrigin origin)
+        {
+            foreach (var part in nodes)
+            {
+                if (types.NamedOrigins(part.OwnedType).Contains(origin))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
     }
 

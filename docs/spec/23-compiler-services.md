@@ -2,7 +2,7 @@
 
 [Specification index](../SPEC.md)
 
-This chapter defines diagnostic categories, what checking a program means and the external contracts of `kimi check` and the language server, and the requirements on an optional Compiler Server Protocol. These contracts never change which programs are valid ([§1.3](01-overview.md#13-normative-status-and-wording)). Editor diagnostics are advisory and never affect a build.
+This chapter defines diagnostic categories, what checking a program means and the external contracts of `kimi check` and the language server, and the requirements on the Compiler Server Protocol. These contracts never change which programs are valid ([§1.3](01-overview.md#13-normative-status-and-wording)). Editor diagnostics are advisory and never affect a build.
 
 ## 23.1. Diagnostics
 
@@ -27,7 +27,7 @@ Exceeding a resource limit is reported as Resource, never as Language or Proof, 
 
 ### 23.1.2. Reporting
 
-Each independent failed requirement is reported, even when another check fails. How failures are grouped into diagnostic records (including one failure found under several Semantics cases or instantiations), and whether a failure caused only by another reported failure is also reported, are implementation-defined; grouping never changes acceptance.
+Each independent failed requirement is reported, even when another check fails. Of several such failures inside one expression, one written Type or one clause of a declaration, an implementation may report only some, but at least one, until those are repaired. A Body's item ([§14.2.1](14-control-flow.md#1421-body-forms)) is a part of the expression around it only where it supplies the value of a selection, `do` or `loop` there; every other item, such as an anonymous function's, stands for itself. How failures are grouped into diagnostic records (including one failure found under several Semantics cases or instantiations), and whether a failure caused only by another reported failure is also reported, are implementation-defined; grouping never changes acceptance.
 
 A diagnostic names a source and, optionally, a span in it, or no source for a problem outside every source. Lines and columns shown to people follow [§2.1](02-source-and-lexical-structure.md#21-source-text-and-lines); a tool protocol uses the positions its contract states.
 
@@ -41,6 +41,15 @@ func setup() -> i32
     prepare()              // Warning: Result discarded; a Warning rejects nothing.
     let text: string = 1   // Error: 1 does not fit string (Language).
     return missing         // Error: reported as well; it is independent (Language).
+```
+
+```kimi
+// total(values: Array<i32>) -> i32; run(body: () -> ()) -> (); first(value: i32); second(value: i32)
+let text: string = total([1, missing])   // Error: `missing`; that i32 does not fit string may be reported only after the repair.
+run(func ()
+    first(missing)                       // Error.
+    second(absent)                       // Error: reported as well; it is another item of the body.
+)
 ```
 
 ### 23.1.3. Repair candidates
@@ -57,7 +66,7 @@ A check reads the project file, the `*.kimi` listing of the project directory ([
 
 ### 23.2.2. Results and acceptance
 
-A Completed result reports every Language and Proof error of its unit, including those found in the concrete instances of its checked set ([§8.15](08-generics-constraints-and-contracts.md#815-generic-body-checking)); a Blocked result reports the Input error that stopped it. This covers concrete layouts and representation obligations.
+A Completed result reports the Language and Proof errors of its unit as [§23.1.2](#2312-reporting) states, including those found in the concrete instances of its checked set ([§8.15](08-generics-constraints-and-contracts.md#815-generic-body-checking)); a Blocked result reports the Input error that stopped it. This covers concrete layouts and representation obligations.
 
 A result has one **outcome**:
 
@@ -119,7 +128,7 @@ The schema version changes when a field or enumeration value is removed, renamed
 
 ## 23.4. Language server
 
-`kimi lsp` serves the Language Server Protocol over standard input and output. It publishes check diagnostics (positions in UTF-16 code units), may offer repair candidates as quick-fix code actions and may offer Hover; its other capabilities, settings and scheduling are implementation-defined. It never writes files, restores packages or runs code.
+`kimi csp` serves the Language Server Protocol over standard input and output. This language server is the part of the Compiler Server Protocol ([§23.5](#235-compiler-server-protocol)) that editors use. It publishes check diagnostics (positions in UTF-16 code units), may offer repair candidates as quick-fix code actions and may offer Hover; its other capabilities, settings and scheduling are implementation-defined. It never writes files, restores packages or runs code; an explicit request outside this part, which the same process may serve, can change files and run code ([§23.5](#235-compiler-server-protocol)).
 
 For the projects of open documents, the server publishes the diagnostics of check units. Each equals the `kimi check` or test-preparation result for the same unit on the inputs the server read, where an open document's text replaces its file on disk. Which units it checks, when it checks them and when it retires them are implementation-defined.
 
@@ -127,12 +136,14 @@ An open document belongs to the projects whose product sources or `TestSources` 
 
 ## 23.5. Compiler Server Protocol
 
-The Compiler Server Protocol (CSP) is an optional structured interface to the compiler for programs, including AI agents. Its wire protocol is implementation-defined. An implementation that provides it must:
+The Compiler Server Protocol (CSP) is a structured interface to the compiler for programs, including AI agents. `kimi csp` serves it. Its part for editors follows [§23.4](#234-language-server); its other operations and wire protocols are implementation-defined. Outside that part, it must:
 
 - identify every source snapshot by durable content identity, so that each edit, result and piece of evidence names the inputs it rests on;
-- apply edits, including repair candidates, only to the snapshot that produced them, and return reviewable source changes, never silent file writes; a repair's undecided conditions are established by checking the edited input;
-- report diagnostics in the form of [§23.3](#233-json-check-output);
-- give stable handles to syntax nodes, including excluded syntax with its innermost excluding directive ([§19.4](19-compile-time-directives.md#194-excluded-syntax)), and to semantic nodes of selected syntax;
+- apply edits, including repair candidates, only to the snapshot they name, and return reviewable source changes; a repair's undecided conditions are established by checking the edited input;
+- write files, restore packages and run code only on an explicit request, and create, change or delete a source file only after checking that its content, or its absence, is still what the change was made from;
+- give every fact that [§23.3](#233-json-check-output) states about a diagnostic;
+- give handles, stable within their snapshot, to syntax nodes, including excluded syntax with its innermost excluding directive ([§19.4](19-compile-time-directives.md#194-excluded-syntax)), and to semantic nodes of selected syntax;
 - bind every check, test and measurement to its exact source and configuration, with its outcome and remaining uncertainty;
 - list the unsafe promises (Unsafe Blocks with the operations that use them, unsafe calls, `#LibraryImport` declarations and a platform's conformance, [§22.4.5](22-core-execution-and-foreign-functions.md#2245-platform)) with their obligations ([§5](05-raw-pointers-and-unsafe-memory.md#5-raw-pointers-and-unsafe-memory)), and the suspension points ([§24.1](24-suspension-and-asynchronous-tasks.md#241-tasks-and-task-frames)) with their task slot and the Loans and owned values live across them;
+- state what an answer leaves out or could not decide, and never report an unknown as an absence;
 - never narrow a language rule.

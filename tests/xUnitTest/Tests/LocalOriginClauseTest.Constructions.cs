@@ -345,12 +345,12 @@ public partial class LocalOriginClauseTest
 
         // The same shortening of a callable's context at a common Function Type: the call erases the argument at the construction's final
         // Type, whatever its spelling, in parentheses too, where it was accepted and read a dead value on native. A header that the old
-        // context fixed does not fit the new one (bar, par: an error at both reads; SPEC 10.8.1, "another context"); a written header and an
-        // overload set do.
+        // context fixed does not fit the new one (bar, par: an error at both reads; SPEC 10.8.1, "another context"), nor does a written one whose input omits
+        // its Origin, which the same context gives (pat; SPEC 7.7.1; ctx-pat-v is VALID, as ctx-par-m: UNSETTLED_CODE UC120); an overload set does.
         { "ctx-bar-m", LateContext.Replace("«a»", "func [o] (v: i32) => v + o@follow, func (w) => w").Replace("«r»", "e and b"), Contract + "let s = S.init(func [o] (v: i32) => v + o@follow, func (w) => w, p: p, r: r)" },
         { "ctx-par-m", LateContext.Replace("«a»", "func [o] (v: i32) => v + o@follow, (func (w) => w)").Replace("«r»", "e and b"), Contract + "let s = S.init(func [o] (v: i32) => v + o@follow, (func (w) => w), p: p, r: r)" },
         { "ctx-par-i", LateContext.Replace("«a»", "func [o] (v: i32) => v + o@follow, (func (w) => w)").Replace("«r»", "e"), Contract + "let s = S.init(func [o] (v: i32) => v + o@follow, (func (w) => w), p: p, r: r)" },
-        { "ctx-pat-v", LateContext.Replace("«a»", "func [o] (v: i32) => v + o@follow, (func (w: ref/i32) -> ref/i32 => w)").Replace("«r»", "e and b"), string.Empty },
+        { "ctx-pat-v", LateContext.Replace("«a»", "func [o] (v: i32) => v + o@follow, (func (w: ref/i32) -> ref/i32 => w)").Replace("«r»", "e and b"), Contract + "let s = S.init(func [o] (v: i32) => v + o@follow, (func (w: ref/i32) -> ref/i32 => w), p: p, r: r)" },
         { "ctx-pat-i", LateContext.Replace("«a»", "func [o] (v: i32) => v + o@follow, (func (w: ref/i32) -> ref/i32 => w)").Replace("«r»", "e"), Contract + "let s = S.init(func [o] (v: i32) => v + o@follow, (func (w: ref/i32) -> ref/i32 => w), p: p, r: r)" },
         { "ctx-ovp-v", LateContext.Replace("«a»", "func [o] (v: i32) => v + o@follow, (ovi)").Replace("«r»", "e and b"), string.Empty },
         { "ctx-ovp-i", LateContext.Replace("«a»", "func [o] (v: i32) => v + o@follow, (ovi)").Replace("«r»", "e"), Contract + "let s = S.init(func [o] (v: i32) => v + o@follow, (ovi), p: p, r: r)" },
@@ -362,10 +362,11 @@ public partial class LocalOriginClauseTest
         { "ctx-do-v", LateContext.Replace("    let s", "    let c = func (w: ref/i32) -> ref/i32 => w\n    let s").Replace("«a»", "func [o] (v: i32) => v + o@follow, (do => c)").Replace("«r»", "e and b"), string.Empty }, // Erased at its source, not at the argument.
         { "ctx-do-i", LateContext.Replace("    let s", "    let c = func (w: ref/i32) -> ref/i32 => w\n    let s").Replace("«a»", "func [o] (v: i32) => v + o@follow, (do => c)").Replace("«r»", "e"), Contract + "let s = S.init(func [o] (v: i32) => v + o@follow, (do => c), p: p, r: r)" },
         // A `.None` completed at T as the first consumer gives it; the header then gives T its Origins, which the clause relates.
-        // ctx-none-i's one record is the call's: its instantiated T (`Option<ref{e}/ref{b}/i32>`) must be well formed, and
-        // b outlives e is unproven (SPEC 15.6.4 step 3, 15.6.1); eat's comparison takes that as the required signature's premise (15.3.4).
+        // ctx-none-i's one record is the closure's: its header needs b outlives e, and T's Origins are regions of the call while its part waits (DECISIONS R7-M846),
+        // so the required signature gives no such premise and no chain through a region proves one (SPEC 15.6.1, `layerFromPremises`). T without that part is
+        // `Option<ref{e}/ref{b}/i32>`, and the call has the same one failure, there as T's well-formedness (15.6.4 step 3).
         { "ctx-none-v", "func eat(w: Option<ref{origin q}/ref{origin p}/i32>) -> i32 => 0\nstruct N<T>\n    public let n: i32\n    public init(h: Option<T>, f: (T) -> i32, g: (T) -> i32) => self.n = 1\nfunc k(x: ref{origin b}/i32, o: ref{origin e}/i32) -> i32\n    b outlives e\n    return N.init(.None, eat, func [] (w: Option<ref{e}/ref{b}/i32>) -> i32 => 0).n\n", string.Empty },
-        { "ctx-none-i", "func eat(w: Option<ref{origin q}/ref{origin p}/i32>) -> i32 => 0\nstruct N<T>\n    public let n: i32\n    public init(h: Option<T>, f: (T) -> i32, g: (T) -> i32) => self.n = 1\nfunc k(x: ref{origin b}/i32, o: ref{origin e}/i32) -> i32\n    return N.init(.None, eat, func [] (w: Option<ref{e}/ref{b}/i32>) -> i32 => 0).n\n", Unproven + "return N.init(.None, eat, func [] (w: Option<ref{e}/ref{b}/i32>) -> i32 => 0).n" },
+        { "ctx-none-i", "func eat(w: Option<ref{origin q}/ref{origin p}/i32>) -> i32 => 0\nstruct N<T>\n    public let n: i32\n    public init(h: Option<T>, f: (T) -> i32, g: (T) -> i32) => self.n = 1\nfunc k(x: ref{origin b}/i32, o: ref{origin e}/i32) -> i32\n    return N.init(.None, eat, func [] (w: Option<ref{e}/ref{b}/i32>) -> i32 => 0).n\n", Contract + "return N.init(.None, eat, func [] (w: Option<ref{e}/ref{b}/i32>) -> i32 => 0).n" },
 
         // PLAN G1957, G2017: an explicit construction whose constructor states `b outlives x`, given w at the meet (the written way; w
         // itself as the argument is valid and rejected, since b has no value before the trial).

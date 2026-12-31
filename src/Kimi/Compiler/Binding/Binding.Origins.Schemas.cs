@@ -72,6 +72,7 @@ public sealed partial class Binding
             }
             else
             {
+                this.DeclareNestedHeader(node);
                 continue;
             }
 
@@ -122,6 +123,13 @@ public sealed partial class Binding
             if (symbol.SelfSymbol is { } self)
             {
                 self.Type = this.DeclarationSelf(symbol); // SPEC 9.1: Self is the declaration applied to its own slots (DeclareSelf).
+            }
+
+            // SPEC 6.3.1, 7.5, 15.3.1: a constructor's or destructor's clauses, inputs and body see the complete Self, as an explicit receiver shows it: a slot is named through it (`ref{self.t}/..`).
+            // The walk meets the Type before what it holds.
+            if (node is FunctionKoto special && this.SpecialReceiver(special) is { } receiver && HirTables.Symbol(symbol.Scope.Owner) is { Schema: not null } owner)
+            {
+                receiver.Type = this.DeclarationSelf(owner);
             }
 
             for (var i = 0; i < schema!.GenericSlots.Count; i++)

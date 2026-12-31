@@ -14,13 +14,13 @@ namespace XunitTest;
 public class RawPlaceAccessTest
 {
     // SPEC 5.7's Lens, whose slot keeps a shared Loan, its exclusive twin ULens (each `at` states no Origin, S1-h44), a struct pointee
-    // and a `{own}` holder.
+    // and a holder of a raw Field.
     internal const string Lenses = "struct P\n    public var f: i32\n    public init() => self.f = 0\n" +
         "struct Lens<T> {origin source}\n    internal let loan: Loan<ref{source}/T>\n    internal let at: raw/T\n" +
-        "    internal init(target: ref{source}/T, at: raw/T)\n        self.at = at\n        self.loan = Loan.init(target)\n" +
+        "    internal init(target: ref{source}/T, at: raw/T)\n        unsafe => self.at = at\n        self.loan = Loan.init(target)\n" +
         "struct ULens<T> {origin source}\n    internal let loan: Loan<uniq{source}/T>\n    internal let at: raw/T\n" +
-        "    internal init(target: uniq{source}/T, at: raw/T)\n        self.at = at\n        self.loan = Loan.init(target)\n" +
-        "struct B\n    internal var data: raw{own}/i32\n    public init() => self.data = null\n";
+        "    internal init(target: uniq{source}/T, at: raw/T)\n        unsafe => self.at = at\n        self.loan = Loan.init(target)\n" +
+        "struct B\n    internal var data: raw/i32\n    public init() => self.data = null\n";
 
     private const string Resource = "struct Resource\n    public var value: i32\n    public init(value: i32) => self.value = value\n    drop => Console.writeLine(\"drop\")\n";
     private const string View = "struct View {origin source}\n    public let item: ref{source}/Resource\n    public init(item: ref{source}/Resource) => self.item = item\n";
@@ -388,7 +388,7 @@ public class RawPlaceAccessTest
     // shared borrow, also read at `static`, and with an exclusive one where the binder admits borrows alone; a pair layer's borrow at a named
     // Origin; the Origin a pair layer stores, which outlives the layer's where the binder is a borrow while that one is `static` where it is
     // none, under one binder and two, also where the second admits borrows alone or stands beside a borrowed input of every case, whose Origin
-    // the omitted result then has (SPEC 15.4.3 rule 2); a call beside an Array of references, `static` or at a named Origin, whose signature
+    // the result then names beside its own (SPEC 15.4.1); a call beside an Array of references, `static` or at a named Origin, whose signature
     // relates the two inputs in nothing and so passes no Loan (SPEC 15.6.4; DECISIONS Q34).
     [Theory]
     [InlineData(Wrap + "func g(p: raw/i32, t: bool, s: ref{static}/i32) -> i32\n    unsafe\n        let v = if t => (*p)@ref else => s\n        return wrap(v)()")]
@@ -407,7 +407,7 @@ public class RawPlaceAccessTest
     [InlineData("func at<s/T>(x: s/ref{origin b}/i32, y: ref/T, p: raw/i32) -> ref{b}/i32\n    s is owner or ref\n    unsafe\n        let e = (*p)@uniq\n        return e@follow@ref")]
     [InlineData("func at<s/T, t/U>(x: s/ref{origin b}/i32, z: t/ref{b}/i32, y: ref/T, w: ref/U, p: raw/i32) -> ref{b}/i32\n    s is owner or ref\n    t is owner or uniq\n    unsafe\n        let e = (*p)@uniq\n        return e@follow@ref")]
     [InlineData(Two + "-> (ref{origin n}/i32, Option<ref/Box<s{n}/T>>)\n    s is owner or ref\n    t is ref or uniq\n    unsafe\n        let e = (*p)@uniq\n        return (e@follow@ref, .None)")]
-    [InlineData(Two + "-> ref/Box<s{origin n}/T>\n    s is owner or ref\n    t is owner or ref\n    $abort(\"no\")\nfunc h<s/T, t/V>(x: t/V, p: raw/i32, o: uniq/ref{origin n}/i32) -> ref/Box<s{n}/T>\n    s is owner or ref\n    t is owner or ref\n    unsafe\n        let e = (*p)@uniq\n        o@follow = e@follow@ref\n    $abort(\"no\")")]
+    [InlineData(Two + "-> ref/Box<s{origin n}/T>\n    s is owner or ref\n    t is owner or ref\n    $abort(\"no\")\nfunc h<s/T, t/V>(x: t{origin xOrigin}/V, p: raw/i32, o: uniq/ref{origin n}/i32) -> ref{xOrigin and o}/Box<s{n}/T>\n    s is owner or ref\n    t is owner or ref\n    unsafe\n        let e = (*p)@uniq\n        o@follow = e@follow@ref\n    $abort(\"no\")")]
     [InlineData(Look + "func g(p: raw/i32, a: uniq/Array<ref{static}/i32>) -> usize\n    unsafe\n        let e = (*p)@uniq\n        look(a, e@follow@ref)\n        e@follow = 5\n        return a@follow.length@usize")]
     [InlineData(Look + "func g(p: raw/i32, a: uniq/Array<ref{origin b}/i32>) -> usize\n    unsafe\n        let e = (*p)@uniq\n        look(a, e@follow@ref)\n        e@follow = 5\n        return a@follow.length@usize")]
     public void ASharedRawBorrowOrAReadJoinFitsStatic(string declarations)
@@ -542,7 +542,7 @@ public class RawPlaceAccessTest
     // SPEC 5.7 (Authority; DECISIONS BU-24, the owner's 「静的な権限判定をやめる (推奨)」): no access through a raw pointer is a
     // compile-time error for the Origin it states. A write, Take, in-place destruction or exclusive borrow through a pointer whose Origin
     // keeps only shared Loans (a Lens's `at`, which states no Origin, beside its shared Loan, a `ref` input's Origin, `choose`'s meet, a
-    // typed path through a shared borrow, a pair follow admitting `ref`) is undefined behavior by condition 3 of SPEC 5.2.1, not an
+    // typed path through a shared borrow, a pair follow admitting `ref`) is bounded by the conditions of SPEC 5.2.1, at run time: no
     // error; reads, shared borrows and exclusive Origins stay valid as before. (ULens' rows, whose contrast was its stated exclusive
     // Origin, went with raw C C1b-2b: S1-h44.)
     [Theory]
@@ -553,27 +553,27 @@ public class RawPlaceAccessTest
     [InlineData("func f(lens: uniq/Lens<P>) -> uniq{lens}/P\n    unsafe => return (*lens.at)@uniq")]
     [InlineData("func f(lens: uniq/Lens<obj/P>)\n    unsafe => _ = (*lens.at)@objuniq")]
     [InlineData("func dataOf(b: ref/Lens<i32>) -> raw/i32 => b.at\nfunc f(y: uniq/Lens<i32>)\n    unsafe => *dataOf(y) = 1")]
-    [InlineData("func choose(c: bool, a: ref/B, b: ref/B) -> ref/B => if c => a else => b\nfunc f(c: bool, x: ref/B, y: ref/B)\n    unsafe => *choose(c, x, y).data = 1")]
+    [InlineData("func choose(c: bool, a: ref/B, b: ref/B) -> ref{a and b}/B => if c => a else => b\nfunc f(c: bool, x: ref/B, y: ref/B)\n    unsafe => *choose(c, x, y).data = 1")]
     [InlineData("func f(x: ref/i32)\n    unsafe => *(x@follow@raw) = 1")]
     [InlineData("func f(y: uniq/i32)\n    let r = y@follow@ref\n    unsafe => *(r@follow@raw) = 3")]
-    [InlineData("func choose(c: bool, a: ref/i32, b: ref/i32) -> ref/i32 => if c => a else => b\nfunc f(c: bool, x: ref/i32, y: ref/i32)\n    unsafe => *(choose(c, x, y)@follow@raw) = 1")]
+    [InlineData("func choose(c: bool, a: ref/i32, b: ref/i32) -> ref{a and b}/i32 => if c => a else => b\nfunc f(c: bool, x: ref/i32, y: ref/i32)\n    unsafe => *(choose(c, x, y)@follow@raw) = 1")]
     [InlineData("func f<s/T>(x: s/i32)\n    s is ref or uniq\n    let p = x@follow@raw\n    unsafe => *p = 1")]
     [InlineData("func f(lens: ref/Lens<i32>) -> i32\n    unsafe => return *lens.at")]
     [InlineData("func f(lens: uniq/Lens<P>) -> ref{lens}/P\n    unsafe => return (*lens.at)@ref")]
 
     [InlineData("func f(y: uniq/B)\n    unsafe => *y.data = 1")]
-    [InlineData("func choose(c: bool, a: uniq/B, b: uniq/B) -> uniq/B => if c => a else => b\nfunc f(c: bool, x: uniq/B, y: uniq/B)\n    unsafe => *choose(c, x, y).data = 1")]
+    [InlineData("func choose(c: bool, a: uniq/B, b: uniq/B) -> uniq{a and b}/B => if c => a else => b\nfunc f(c: bool, x: uniq/B, y: uniq/B)\n    unsafe => *choose(c, x, y).data = 1")]
     [InlineData("func f()\n    var number: i32 = 1\n    let r = number@uniq\n    let q = r@follow@raw\n    unsafe => *q = 2\n    r@follow += 1")]
     [InlineData("func f(y: uniq/i32)\n    unsafe => *(y@follow@raw) = 3")]
-    [InlineData("func choose(c: bool, a: uniq/i32, b: uniq/i32) -> uniq/i32 => if c => a else => b\nfunc f(c: bool, x: uniq/i32, y: uniq/i32)\n    unsafe => *(choose(c, x, y)@follow@raw) = 1")]
+    [InlineData("func choose(c: bool, a: uniq/i32, b: uniq/i32) -> uniq{a and b}/i32 => if c => a else => b\nfunc f(c: bool, x: uniq/i32, y: uniq/i32)\n    unsafe => *(choose(c, x, y)@follow@raw) = 1")]
     [InlineData("func f<s/T>(x: s/T) -> raw/T\n    s is ref or uniq\n    return x@follow@raw")]
     [InlineData("func f<s/T>(x: s/i32)\n    s is uniq\n    let p = x@follow@raw\n    unsafe => *p = 1")]
     [InlineData("func f<s/T>(x: s/i32) -> i32\n    s is ref or uniq\n    let p = x@follow@raw\n    unsafe => return *p")]
-    public void NoRawOriginDeniesAnAccess(string declarations)
+    public void NoRawLayerDeniesAnAccess(string declarations)
         => Assert.Empty(RawPointerSyntaxTest.Records(Lenses + declarations));
 
     // SPEC 15.6.2: a safe shared layer inside a pointee still grants Read only: the write through the pointee's `ref` Field is denied by
-    // that layer, not by a raw Origin.
+    // that layer, not by the raw one.
     [Fact]
     public void ASafeSharedLayerInsideAPointeeStillDenies()
         => Assert.Equal(
@@ -581,15 +581,15 @@ public class RawPlaceAccessTest
             RawPointerSyntaxTest.Records("struct Q {origin s}\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\n" +
                 "func f(a: ref/i32, p: raw/Q{a})\n    unsafe => (*p).r@follow = 1"));
 
-    // SPEC 5.7 (Reading a Field), 5.4 (`P@raw`), 13.5.5: a `{own}` read or a typed path through a pair follow admitting a non-borrow
-    // case gives a raw value that states no Origin, as through a borrow (NoRawOriginDeniesAnAccess, APairFollowWriteAdmittingOnlyBorrowsIsAccepted).
+    // SPEC 5.7 (Reading a Field), 5.4 (`P@raw`), 13.5.5: a read of a raw Field or a typed path through a pair follow admitting a non-borrow
+    // case gives a raw value that states no Origin, as through a borrow (NoRawLayerDeniesAnAccess, APairFollowWriteAdmittingOnlyBorrowsIsAccepted).
     [Theory]
     [InlineData("func f<s/T>(x: s/B) -> raw/i32\n    s is value or ref\n    return x.data")]
     [InlineData("func f<s/T>(x: s/T) -> raw/T\n    s is value or valueborrow\n    return x@follow@raw")]
     public void APairFollowReadStatesNoOrigin(string declarations)
         => Assert.Empty(RawPointerSyntaxTest.Records(Lenses + declarations));
 
-    // A `{own}` Field written through a pair follow admitting only borrows. The old analysis read no Field through a pair layer
+    // A raw Field written through a pair follow admitting only borrows. The old analysis read no Field through a pair layer
     // (its located Unsupported_Kd at `data`); that went with the MIR deciding acceptance (R6-check H5; H3b T15, 1a, the owner
     // 2026-11-03): check accepts the program with no record, and a Library build whose main reaches every function generates f's
     // instance for each case.

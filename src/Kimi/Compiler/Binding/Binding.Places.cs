@@ -192,7 +192,7 @@ public sealed partial class Binding
             }
         }
 
-        return row.Minted ? this.FormInferredType(type, root, root) : type;
+        return row.Formed ? this.FormInferredType(type, root, root) : type;
     }
 
     // The Type of the place [start, end) of a slot's wholes, or of a join's typed place beside an aggregate (FormPlaces, which
@@ -455,7 +455,7 @@ public sealed partial class Binding
 
         if (agree || (formed is not null && this.ChecksAt(start, formed)))
         {
-            for (var i = start; formed!.CarriesAnyOrigin && i < this.positionParts.Count; i++)
+            for (var i = start; formed!.CarriesOrigin && i < this.positionParts.Count; i++)
             {
                 if (this.RecordedPart(this.positionParts[i].Node!).Alone is { } alone && this.SameAlone(alone, formed))
                 {
@@ -483,7 +483,7 @@ public sealed partial class Binding
         }
 
         this.CloseOwnTypes(own);
-        var known = other is null && one is { CarriesAnyOrigin: false } ? one : null;
+        var known = other is null && one is { CarriesOrigin: false } ? one : null;
         for (var i = start; i < this.positionParts.Count; i++)
         {
             var part = this.positionParts[i].Node!;
@@ -682,7 +682,8 @@ public sealed partial class Binding
     /// <summary>A root's places in the pass (placeRoots).</summary>
     /// <param name="Count">The count of its paths (ChildOf).</param>
     /// <param name="Minted">Whether a position has a region (PlaceRegion).</param>
+    /// <param name="Formed">Whether the place formed a Type that none of its parts has (PlaceCommonType).</param>
     /// <param name="Ended">Whether its end has fixed them (EndPlace).</param>
     /// <param name="Asked">Whether a waited part's candidate was formed with an Origin of the place before its end (PlaceEnd).</param>
-    private record struct PlaceRoot(int Count, bool Minted, bool Ended, bool Asked);
+    private record struct PlaceRoot(int Count, bool Minted, bool Formed, bool Ended, bool Asked);
 }

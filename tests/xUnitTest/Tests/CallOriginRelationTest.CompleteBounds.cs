@@ -369,6 +369,8 @@ public partial class CallOriginRelationTest
 
     // SPEC 15.2.3, 15.3.6 (PLAN G2990): a body reads its own `var` regions as their candidates whatever its kind, a function's, top-level statements',
     // an initializer's, a default argument's, an accessor's or a Closure's in one of them: one Type, one answer, by an argument, a written Type and an operator.
+    // SPEC 8.2.3 ("a use in an executable body"), 15.6.1 (PLAN G4031, G4033): a clause over two of them, an identity of a function or of a struct and a Contract's
+    // argument, is proven by relations of that body, so the Loan of `cell` that z may keep refuses the write.
     [Theory]
     [InlineData("function", 1, "func k() -> i32\n#    return 0\n" + Main)]
     [InlineData("top", 0, "#")]
@@ -377,20 +379,44 @@ public partial class CallOriginRelationTest
     [InlineData("field", 2, "struct F\n    public let n: i32 = label w: do\n#        exit to w 0\n    public init() => ()\n" + Main)]
     [InlineData("default", 1, "func d(n: i32 = label w: do\n#    exit to w 0\n) -> i32 => n\n" + Main)]
     [InlineData("accessor", 3, "struct A\n    public init() => ()\n    public computed n: i32\n        get()\n#            return 0\n" + Main)]
+    [InlineData("setter", 3, "struct A\n    public init() => ()\n    public computed n: i32\n        get() => 0\n        set(value: i32)\n#            return\n" + Main)]
     [InlineData("closure-top", 1, "let c = func [] () -> i32\n#    return 0\n")]
     [InlineData("closure-static", 3, "group G\n    public let n: i32 = label w: do\n        let c = func [] () -> i32\n#            return 0\n        exit to w c()\n" + Main)]
     public void ABodyOfEveryKindReadsItsOwnRegions(string form, int depth, string body)
     {
         const string Head = "group H\n    public func need<T>(t: T) -> i32\n        T is Owned\n        return 1\n    public func st() -> ref{static}/i32 => $abort(\"s\")\n" +
             "    public struct E<T>\n        Self is Equatable when T is Owned\n        public let v: T\n        public init(v: T) => self.v = v@move\n" +
-            "        public func equals(self: ref/Self, other: ref/Self) -> bool => true\n";
+            "        public func equals(self: ref/Self, other: ref/Self) -> bool => true\n" +
+            "    public func first<A, B>(a: A, b: B) -> A\n        A is B\n        return a@move\n    public struct Same<A, B>\n        A is B\n        public var a: A\n        public var b: B\n" +
+            "        public init(a: A, b: B)\n            self.a = a@move\n            self.b = b@move\n    public contract Put<T>\n        func put(self: uniq/Self, t: T)\n" +
+            "    public struct Last {origin w}\n        Self is Put<ref{w}/i32>\n        public var v: ref{w}/i32\n        public init(v: ref{w}/i32) => self.v = v\n" +
+            "        public func put(self: uniq/Self, t: ref{w}/i32) => self.v = t\n    public func store<L, T>(l: uniq/L, t: T)\n        L is Put<T>\n        l.put(t@move)\n";
         foreach (var use in new[] { "let z = H.need(r)", "let z = H.need<ref{r}/i32>(r)", "let z = if H.E.init(r) == H.E.init(r) => 1 else => 2" })
         {
             CompilationTestHelper.AssertRecordsAtLines(form, Head + Placed("var cell: i32 = 1", "var r = cell@ref", use), "UnprovenConstraint_Kd: " + use);
             CompilationTestHelper.AssertRecordsAtLines(form + "-v", Head + Placed("var r = H.st()", use), string.Empty);
         }
 
+        foreach (var use in new[] { "let z = H.first(s, r)", "let z = H.Same.init(s, r)", "var z = H.Last.init(s)|H.store(z@uniq, r)" })
+        {
+            string Clause(string then) => Head + Placed($"var cell: i32 = 1|let other: i32 = 2|var r = cell@ref|var s = other@ref|{use}|{then}|let u = z@ref".Split('|'));
+            CompilationTestHelper.AssertRecordsAtLines($"{form}: {use}", Clause("cell = 2"), "ComparisonLoanConflict_Kd: cell = 2");
+            CompilationTestHelper.AssertRecordsAtLines($"{form}-v: {use}", Clause("let k = cell"), string.Empty);
+        }
+
         string Placed(params string[] lines) => body.Replace("#", string.Concat(lines.Select(x => new string(' ', 4 * depth) + x + "\n")));
+    }
+
+    // SPEC 8.2.3 ("between two finite Origins"), 15.6.5 (PLAN G4031): a block in a local's initializer stands in the body of the local: its `let`s are read there as their values, two finite Origins that never agree,
+    // and its `var`s are regions of that body, which the clause makes one.
+    [Theory]
+    [InlineData("let", "UnprovenConstraint_Kd: exit H.first(x, y)@follow")]
+    [InlineData("var", "")]
+    public void ABlockInALocalsInitializerReadsTheRegionsOfItsBody(string local, string records)
+    {
+        var program = "group H\n    public func first<A, B>(a: A, b: B) -> A\n        A is B\n        return a@move\n" +
+            $"public func main()\n    let a = 3\n    let b = 4\n    let r = do\n        {local} x = a@ref\n        {local} y = b@ref\n        exit H.first(x, y)@follow\n";
+        CompilationTestHelper.AssertRecordsAtLines(local, program, records);
     }
 
     // SPEC 8.15.2, 15.2.3 (PLAN G3963; `g3963/mend/p/ow-*`): an initializer without a block has its struct's scope alone, and is judged in each case of its Property as a method is:
@@ -874,5 +900,46 @@ public partial class CallOriginRelationTest
             "    var b2: Option<ref/i32> = .None\n    var vc: Option<K{origin h}> = .None\n    let l4 = pg(w@move, b2, vc@move)\n    let l2: Option<K{origin m}> = if n => l4@move else => .Some(hd@move)\n" +
             "    let t = pk(.None, l2@move)\n    vc = .Some(hc@move)\n    b2 = .Some(d2)\n" + end + Main;
         CompilationTestHelper.AssertRecordsAtLines(form, source, records);
+    }
+
+    // SPEC 15.6.5 ("a relation on the Origin so obtained"), 15.3.6 (PLAN G3234): checked's call waits, as what `kept` gives is complete with the body alone, and its region is then kept's. So
+    // `next`, put at the result's Origin meanwhile, bounds kept's region, and a Closure reads (best and next). With that bound dropped, kept-line-i ran and printed the text of a later string.
+    [Theory]
+    [InlineData("kept-line-v", "    q outlives c\n", "    let answer = func [kept] () -> ref{c}/string => kept\n    return answer()\n", "")]
+    [InlineData("kept-line-i", "", "    let answer = func [kept] () -> ref{c}/string => kept\n    return answer()\n", "UnprovenOriginRelation_Kd: let answer = func [kept] () -> ref{c}/string => kept")]
+    [InlineData("kept-line-direct-i", "", "    return kept\n", "UnprovenOriginRelation_Kd: return kept")]
+    public void AClosureReadsWhatWasPutAtTheResultOfACallThatWaited(string form, string premise, string end, string records)
+    {
+        var source = "struct Rule {origin s}\n    public let skips: Option<(ref{s}/string) -> bool>\n    public init(skips: Option<(ref{s}/string) -> bool>) => self.skips = skips@move\n" +
+            "func size(line: ref/string) -> isize => Text.utf8(line).length\nfunc checked(line: ref{origin a}/string, rule: Rule{a}) -> ref{a}/string => line\n" +
+            "func longest(best: ref{origin c}/string, next: ref{origin q}/string, rule: Rule{origin b}) -> ref{c}/string\n    c outlives b\n    q outlives b\n" + premise +
+            "    var kept = best\n    let seen = checked(kept, rule@move)\n    let other: ref{seen}/string = next\n    if size(other) > size(seen) => kept = other\n" + end + Main;
+        CompilationTestHelper.AssertRecordsAtLines(form, source, records);
+    }
+
+    // The same rule by an oracle of its own: a call that waits (w: beside a value that holds a function) answers as the plain call of the same contract (n). clo-set-n-i ran and gave back a
+    // dead local. meet: the relation names a meet with the call's region, which is y's region alone in the end; two: the meet of two calls that wait; hook: the relation comes from a
+    // contravariant place; behind: it stands behind the Closure (15.6.5: "Statements after the nested body count for a candidate"). Each -v differs by `q outlives w` alone.
+    [Theory]
+    [InlineData("clo-set-n-i", "w(y, p@move)", "    let k: ref{r}/i32 = q0\n    y = k\n#")]
+    [InlineData("let", "w(y, p@move)", "    let k: ref{r}/i32 = q0\n#")]
+    [InlineData("let-n", "n(y)", "    let k: ref{r}/i32 = q0\n#")]
+    [InlineData("meet", "w(y, p@move)", "    let k: ref{r and y}/i32 = q0\n#")]
+    [InlineData("meet-n", "n(y)", "    let k: ref{r and y}/i32 = q0\n#")]
+    [InlineData("two", "w(y, p@move)", "    let r2 = w(y, p2@move)\n    let k: ref{r and r2}/i32 = q0\n#")]
+    [InlineData("hook", "h(y, p@move)", "    let k: C{q} = r@move\n#")]
+    [InlineData("hook-n", "hn(y)", "    let k: C{q} = r@move\n#")]
+    [InlineData("behind", "w(y, p@move)", "#    let k: ref{r}/i32 = q0\n")]
+    public void ACallThatWaitsHandsALaterBoundOnAsAPlainCallDoes(string form, string call, string body)
+    {
+        const string Read = "    let g = func [y] () -> ref{w}/i32 => y\n";
+        foreach (var (premise, records) in new[] { ("    q outlives w\n", string.Empty), (string.Empty, "UnprovenOriginRelation_Kd: let g = func [y] () -> ref{w}/i32 => y") })
+        {
+            var source = "struct C {origin s}\n    public let call: Option<(ref{s}/i32) -> i32>\n    public init(call: Option<(ref{s}/i32) -> i32>) => self.call = call@move\n" +
+                "func w(x: ref{origin a}/i32, z: C{a}) -> ref{a}/i32 => x\nfunc n(x: ref{origin a}/i32) -> ref{a}/i32 => x\nfunc h(x: ref{origin a}/i32, z: C{a}) -> C{a} => z@move\n" +
+                "func hn(x: ref{origin a}/i32) -> C{a} => C.init(.None)\nfunc f(v0: ref{origin c}/i32, p: C{origin b}, p2: C{b}, q0: ref{origin q}/i32, w0: ref{origin w}/i32) -> ref{w}/i32\n" +
+                "    c outlives b\n    q outlives b\n    c outlives w\n" + premise + "    var y = v0\n    let r = " + call + "\n" + body.Replace("#", Read) + "    return g()\n" + Main;
+            CompilationTestHelper.AssertRecordsAtLines(form, source, records);
+        }
     }
 }

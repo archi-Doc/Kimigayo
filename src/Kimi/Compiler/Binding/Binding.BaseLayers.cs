@@ -12,7 +12,7 @@ namespace Kimi.Compiler;
 // - Found: the clause's path evaluated in the struct's scope at its position (InBaseHead): the first name without any base layer or access that
 //   a derivation gives (Accessible's `underived`), each later one a direct member whatever its access (AddTypeCandidates), no projection and no
 //   inherited member (ResolveMember). It reads no base, alias Type, argument or length, so its query is never asked while it runs.
-// - Formed: by BindType, which judges the rest: the access of the later names (BarredBase), the arguments and the Constraints. What fails there
+// - Formed: by BindType, which judges the rest: the access of the later names (AddTypeCandidates), the arguments and the Constraints. What fails there
 //   never changes which declaration the base is.
 // - A clause's own names, its arguments' too, resolve without its struct's layers (SPEC 9.5): asked at a site in a clause that is being
 //   bound, that struct's chain ends there. Another declaration's names, bound meanwhile, read them.
@@ -23,7 +23,6 @@ namespace Kimi.Compiler;
 // - Prohibited: a guard, depth bound or visited set in a reader; a judgment of a base here (ValidateBaseDeclaration owns them).
 public sealed partial class Binding
 {
-    private readonly List<(BoundType Type, BindingSymbol Evidence, BindingScope Scope, Koto Use)> heldSupplies = new(); // SupplyUse, SupplyHeld.
     private bool clausesBindable;
     private bool bindingLaterClauses; // BindBodyFunctionConstraints or SupplyOwnPremises runs, outside what they demand (StateClauses, BindVariable).
 

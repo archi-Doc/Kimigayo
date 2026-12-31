@@ -1,6 +1,9 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Security.Cryptography;
+using System.Text;
 using Kimi.Checking;
+using Kimi.Csp;
 using Kimi.Diagnostics;
 using Kimi.Lsp;
 using Xunit;
@@ -27,6 +30,52 @@ public sealed class LspInputTest
         var reused = new DiscoveryRecord { Inputs = item.Inputs };
         Assert.True(store.TryRegister(reused, store.Begin()));
         Assert.Same(item.Inputs, reused.Inputs); // Committed records need no copy.
+    }
+
+    // SPEC 23.2.1, 2.1: a content is the bytes that the compiler reads. An open text is its UTF-8 bytes behind the file's byte order mark; its own
+    // leading U+FEFF is that mark where the file has none. A text that UTF-8 cannot hold is equal to the same text alone and has no digest.
+    [Theory]
+    [InlineData("x", false, "x")]
+    [InlineData("x", true, "\uFEFFx")]
+    [InlineData("\uFEFFx", false, "\uFEFFx")]
+    [InlineData("\uFEFFx", true, "\uFEFF\uFEFFx")]
+    [InlineData("\uFFFD", false, "\uFFFD")]
+    [InlineData("<D800>", false, null)]
+    [InlineData("<D800>", true, null)]
+    public void AnOpenTextIsTheContentOfItsBytes(string text, bool hasBom, string? file)
+    {
+        text = text.Replace("<D800>", "\uD800", StringComparison.Ordinal);
+        var open = SourceContent.FromText(text, hasBom);
+        Assert.True(open.SameBytes(SourceContent.FromText(new string(text), hasBom)));
+        Assert.False(open.SameBytes(SourceContent.FromText(text + "y", hasBom)));
+        Assert.False(open.SameBytes(SourceContent.FromText(text.Replace('\uD800', '\uD801') + (file is null ? string.Empty : "y"), hasBom)));
+
+        // The same content as another version of the document gives it: the mark in the file, or in the text.
+        Assert.True(open.SameBytes(hasBom ? SourceContent.FromText("\uFEFF" + text, false) : text[0] == '\uFEFF' ? SourceContent.FromText(text[1..], true) : open));
+        Assert.False(open.SameBytes(SourceContent.FromText(text, !hasBom)));
+
+        var stored = SourceContent.FromBytes(Encoding.UTF8.GetBytes(file ?? (hasBom ? "\uFEFF" : string.Empty) + "\uFFFD"));
+        Assert.Equal(file is not null, open.SameBytes(stored));
+        Assert.Equal(file is not null, stored.SameBytes(open));
+        Assert.Equal(file is null ? null : Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(file))), open.Digest);
+        Assert.Equal(file is not null, open.Digest == stored.Digest);
+        Assert.Same(stored.Digest, stored.Digest);
+    }
+
+    // SPEC 23.2.1, 23.2.2: closed inputs give what was asked for before and observe nothing more; a further question is the compiler's fault and no
+    // failure to read an input.
+    [Fact]
+    public void ClosedInputsObserveNothingMore()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "kimi-closed");
+        var observed = 0;
+        var inputs = new ObservedInputs(_ => new() { Stamp = ++observed });
+        var state = inputs.Read(InputKey.File(folder));
+        Assert.Same(state, Assert.Single(inputs.Close()).Value);
+        Assert.Same(state, inputs.Read(InputKey.File(folder)));
+        var ex = Assert.Throws<InvalidOperationException>(() => inputs.Read(InputKey.Listing(folder, InputKey.SourcePattern)));
+        Assert.False(CheckInputSource.IsReadFailure(ex));
+        Assert.Equal(1, observed);
     }
 
     [Fact]
@@ -83,13 +132,13 @@ public sealed class LspInputTest
         var output = new CheckOutput(CheckOutcome.Completed, false, TestPresence.No, diagnostics, sources);
 
         // SPEC 23.4: distinct problems of one result never merge; a record outside a recorded input moves to the project file.
-        var reports = WorkspaceCheck.Place(output, [clean, broken, clean, builtIn], project);
+        var reports = DiagnosticPlacement.Place(output, [clean, broken, clean, builtIn], project);
         Assert.Equal(3, reports.Count);
         Assert.Empty(reports[clean]);
         Assert.Equal(["first", "second", "second"], reports[broken].Select(static x => x.Message));
         Assert.Equal(["built-in\nat compiler://src/Kimi/Core.kimi:3:1", "unlocated"], reports[project].Select(static x => x.Message));
         Assert.All(reports[project], static x => Assert.Equal(default, x.Range));
-        Assert.Same(reports[clean], WorkspaceCheck.Place(new(CheckOutcome.Completed, true, TestPresence.No, DiagnosticResult.Empty), [clean], project)[clean]);
+        Assert.Same(reports[clean], DiagnosticPlacement.Place(new(CheckOutcome.Completed, true, TestPresence.No, DiagnosticResult.Empty), [clean], project)[clean]);
 
         static CheckDiagnostic Record(string code, string message, int source, SourceRange? range)
             => new(code, DiagnosticSeverity.Error, DiagnosticCategory.Language, message, source, range is null ? null : new SourceSpan(0, 1)) { Display = range is null ? null : new(range, []) };
@@ -114,7 +163,7 @@ public sealed class LspInputTest
         };
         var output = new CheckOutput(CheckOutcome.Completed, false, TestPresence.No, [record], sources);
 
-        var diagnostic = Assert.Single(WorkspaceCheck.Place(output, [main], project, accepted)[main]);
+        var diagnostic = Assert.Single(DiagnosticPlacement.Place(output, [main], project, accepted)[main]);
         var builtIn = "prerequisite: compiler://src/Kimi/Core.kimi:2:5";
         if (accepted)
         {
@@ -135,15 +184,69 @@ public sealed class LspInputTest
         LspDiagnostic At(int line, string message) => new(new(new(line, 0), new(line, 1)), 1, "A_Kd", "kimigayo", message);
 
         // The product unit sends one "shared" and the test unit two: two remain, in range and contributor order.
-        var merged = WorkspaceCheck.Merge([[At(0, "shared"), At(1, "product")], [At(0, "shared"), At(0, "shared"), At(1, "test")]]);
+        var merged = DiagnosticPlacement.Merge([[At(0, "shared"), At(1, "product")], [At(0, "shared"), At(0, "shared"), At(1, "test")]]);
         Assert.Equal(["shared", "shared", "product", "test"], merged.Select(static x => x.Message));
+    }
+
+    // SPEC 23.2.1: a failed read is identified by the exception's type and code, never by its text, which holds the path: two missing files are
+    // one failure, a missing file and a missing folder two, both absences.
+    [Fact]
+    public void AFailedReadIsIdentifiedWithoutItsText()
+    {
+        var folder = Path.GetTempPath();
+        var missing = DiskReader.Read(InputKey.File(Path.Combine(folder, "kimi-missing-1.kimi")));
+        var another = DiskReader.Read(InputKey.File(Path.Combine(folder, "kimi-missing-2.kimi")));
+        var noFolder = DiskReader.Read(InputKey.File(Path.Combine(folder, "kimi-missing", "1.kimi")));
+        Assert.All([missing, another, noFolder], static x => Assert.True(x is { Absent: true, Established: true }));
+        Assert.NotEqual(missing.Failure!.Exception.Message, another.Failure!.Exception.Message);
+        Assert.True(missing.SameIdentity(another));
+        Assert.False(missing.SameIdentity(noFolder));
+        Assert.False(missing.SameIdentity(DiskReader.Read(InputKey.File(folder))));
+        Assert.False(missing.SameIdentity(new() { Content = SourceContent.FromBytes([]) }));
+        Assert.False(new InputState { Content = SourceContent.FromBytes([]) }.SameIdentity(missing));
+    }
+
+    // A file is read again only where its stamp or its length moved: the read and the question without a read give the same of both.
+    [Fact]
+    public void AReadHasTheStampOfTheQuestion()
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(path, "text");
+            File.SetLastWriteTimeUtc(path, new DateTime(2020, 1, 2, 3, 4, 5, DateTimeKind.Utc).AddTicks(1234567));
+            var state = DiskReader.Read(InputKey.File(path));
+            Assert.Equal(DiskReader.Stat(path), (state.Stamp, state.Length));
+            Assert.Equal(4, state.Length);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    // A kept failure is thrown to every reader that asks: the one exception, whose stack trace begins anew each time.
+    [Fact]
+    public void AKeptFailureIsThrownAgainWithoutGrowing()
+    {
+        var state = DiskReader.Read(InputKey.File(Path.Combine(Path.GetTempPath(), "kimi-missing-1.kimi")));
+        var unit = new UnitInputs(_ => state);
+        var traces = new HashSet<int>();
+        for (var i = 0; i < 100; i++)
+        {
+            var thrown = Assert.Throws<FileNotFoundException>(() => unit.ReadAllBytes("kimi-missing-1.kimi"));
+            Assert.Same(state.Failure!.Exception, thrown);
+            traces.Add(thrown.StackTrace!.Length);
+        }
+
+        Assert.Single(traces);
     }
 
     [Fact]
     public void AnUnreadableListingStaysUnestablished()
     {
         var directory = Path.Combine(Path.GetTempPath(), "kimi-listing");
-        var disk = InputState.Unestablished("unreadable");
+        var disk = InputState.Unestablished(new(new IOException("unreadable")));
         Assert.Same(disk, DiskReader.MergeListing(InputKey.Listing(directory, InputKey.SourcePattern), disk, [Path.Combine(directory, "A.kimi")]));
     }
 }

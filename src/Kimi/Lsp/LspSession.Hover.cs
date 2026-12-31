@@ -1,74 +1,33 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Checking;
-using Kimi.Compiler;
+using Kimi.Csp;
 
 namespace Kimi.Lsp;
 
 internal sealed partial class LspSession
 {
-    private readonly HashSet<SourceIdentity> hoverTestDecisions = [];
-    private readonly List<UnitState> hoverParticipants = [];
+    private readonly List<Workspace.UnitState> hoverParticipants = [];
     private bool hoverMarkdown;
-    private bool hoverDirty;
-
-    private void DiscardHover()
-    {
-        foreach (var document in this.documents.Values)
-        {
-            document.Hover = null;
-        }
-    }
 
     // Refresh eligibility only on applied state changes. Requests do no membership scans, validity scans or compiler work.
-    private void RefreshHover()
+    internal void RefreshHover()
     {
-        this.hoverDirty = false;
         try
         {
-            var pending = this.checkBase >= 0 || this.eligibleAt is not null;
+            var pending = this.workspace.Pending;
             foreach (var document in this.documents.Values)
             {
-                if (document.Role != DocumentRole.Source || document.Desynchronized)
+                var open = document.Open;
+                if (open.Role != DocumentRole.Source || open.Desynchronized)
                 {
                     document.Hover = null;
                     continue;
                 }
 
                 var members = this.hoverParticipants;
-                members.Clear();
-                var determined = this.discovery is { Valid: true } && this.undeterminedOwners.Count == 0;
-                foreach (var project in this.projects.Values)
+                if (this.workspace.TryGetHoverUnits(open, members))
                 {
-                    if (project.Members.Contains(document.Identity) && !project.Valid)
-                    {
-                        determined = false;
-                    }
-                }
-
-                foreach (var unit in this.units.Values)
-                {
-                    var project = this.projects.GetValueOrDefault(unit.Key.Owner);
-                    var owns = project is null ? unit.Key.Owner == document.Identity : project.Members.Contains(document.Identity);
-                    if (!owns)
-                    {
-                        continue; // Reading a source as a dependency never makes a consumer participate.
-                    }
-
-                    if (project?.HasTestSources != true && !this.hoverTestDecisions.Contains(unit.Key.Owner))
-                    {
-                        determined = false;
-                    }
-
-                    if (unit.Key.Kind != UnitKind.Product || project is null || project.ProductMembers.Contains(document.Identity))
-                    {
-                        members.Add(unit);
-                    }
-                }
-
-                if (determined)
-                {
-                    members.Sort(static (a, b) => a.Key.CompareTo(b.Key));
                     var previous = document.Hover;
                     var sameMembers = previous is not null && previous.Participants.Length == members.Count;
                     if (sameMembers)
@@ -88,7 +47,7 @@ internal sealed partial class LspSession
                     foreach (var unit in members)
                     {
                         ready &= unit.Result is { Valid: true, Output.Outcome: CheckOutcome.Completed, Output.Hover: { } data } &&
-                            data.Documents.ContainsKey(document.Identity);
+                            data.Documents.ContainsKey(open.Identity);
                     }
 
                     if (ready)
@@ -109,7 +68,7 @@ internal sealed partial class LspSession
                             for (var i = 0; i < members.Count; i++)
                             {
                                 var unit = members[i];
-                                adopted[i] = new(unit.Key, unit.Result!.Id, unit.Result.Output.Hover!.Documents[document.Identity]);
+                                adopted[i] = new(unit.Key, unit.Result!.Id, unit.Result.Output.Hover!.Documents[open.Identity]);
                             }
 
                             document.Hover = new(adopted, this.hoverMarkdown, this.UriOf);
@@ -129,7 +88,7 @@ internal sealed partial class LspSession
                 }
             }
         }
-        catch (Exception ex) when (Compilation.OptionalHoverFailure(ex))
+        catch (Exception ex) when (HoverLimits.OptionalHoverFailure(ex))
         {
             this.DiscardHover();
             this.Log(2, "Hover adoption failed: " + ex.Message);
@@ -137,6 +96,14 @@ internal sealed partial class LspSession
         finally
         {
             this.hoverParticipants.Clear(); // The scratch list must never retain retired results or closed-file indexes.
+        }
+    }
+
+    private void DiscardHover()
+    {
+        foreach (var document in this.documents.Values)
+        {
+            document.Hover = null;
         }
     }
 }

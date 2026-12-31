@@ -140,6 +140,7 @@ internal enum MirCastKind : byte
     Pointer, // Between raw pointer Types, or a raw pointer to usize (SPEC 5.4).
     IntToPointer, // An integer to a raw pointer, an environment effect (SPEC 8.11.2).
     Upcast, // An object handle to one of its base (SPEC 13.6).
+    ObjectDowncast, // An object handle to one of another View, which a test proved its object to have (SPEC 13.6.5).
     Erasure, // A Closure or function item to its Function Type (SPEC 10.2).
 }
 
@@ -193,13 +194,12 @@ internal enum MirLocalRole : byte
     Subject, // A match subject.
     Result, // The body's result in transit: the temp a transfer delivers whole into _0 after the Scope Exit (SPEC 16.2.2, R5-M50).
     Receiver, // A constructor's _0 or a destructor's _1, or a layer body's _0: its construction or destruction receiver (SPEC 6.3.4, 16.3.1), storage made elsewhere.
-    Assigned, // An assignment's value in transit: the temp its Use moves into the target, which every path into that Use placed (SPEC 13.7.1, 14.10.3).
+    Assigned, // An assignment's value in transit: the temp its Use moves into the target (SPEC 13.7.1).
 }
 
 internal enum MirScopeKind : byte
 {
     Lexical,
-    Unsafe,
     Guard,
     Deferred,
     Inlined, // An inline default expanded at the call its source names.

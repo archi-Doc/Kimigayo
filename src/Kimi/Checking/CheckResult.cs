@@ -68,6 +68,10 @@ public sealed record CheckOutput(CheckOutcome Outcome, bool Accepted, TestPresen
     /// <summary>Gets an optional editor-generation failure for logging, without changing the check outcome.</summary>
     internal string? HoverFault { get; init; }
 
+    /// <summary>Gets a value indicating whether a Condition named the unit's Debug setting (<see cref="Compiler.Compilation.ReadsDebug"/>), so that the
+    /// unit with the other setting may select other source; null where the check parsed nothing or is not Completed.</summary>
+    internal bool? ReadsDebug { get; init; }
+
     /// <summary>Creates the output of a check that an input or its configuration blocked before the check entry ran (SPEC 23.2.2).</summary>
     /// <param name="location">The input it concerns, such as the project file, or the default value for none.</param>
     /// <param name="reasons">The independent failures (SPEC 23.1.2), each its own record: the <c>Input</c> Error its classifier gives,

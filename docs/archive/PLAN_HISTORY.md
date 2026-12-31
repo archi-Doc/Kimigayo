@@ -1634,7 +1634,7 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G3527** (class 2), not by this unit: dev W-734 itself gives `UnresolvedBinding_Kd` alone. `u8` in today's spelling is `artifacts/units/q1795/rows/w/g3527-u8` (12:54); two shorter forms the same (`g3527-{a,b}`).
   - **G3154** (class 2, an internal error) goes into **G772** (12-30, Middle): one cause, a clause that names a pair layer's target is not read below the layer.
   - **G4056** (Back; class 3) by Q-1799 (W-738, DECISIONS R7-M73 as amended): a slot variable without a value was read by a later solve of its call as another place's, because the variables were numbered as they were made. A place of a slot has one variable in every solve of its call now, so `let r: ref/i32 = pick(a, .Some(b), .Some(m), nameOf, nameOf, .Some(d))`, then `return r`, is accepted, and an INVALID twin has its one record (192 of the 1,080 VALID programs of `artifacts/units/g3966/os.py` were refused by dev, none now).
-  - **G4067** (an internal error beside the right record, `else => k` in a `match`) by Q-1795 (W-737): run on dev f51722958, 0 internal errors in 558 programs of the form, 51 on the dev before it (Q-1813, Front).
+  - **G4067** (an internal error beside the right record, `else => k` in a `match`) by Q-1795 (W-737): run on dev f51722958, 0 internal errors in 558 programs of the form, 51 on the dev before it. Its cause ended with Q-1813 (W-748, Front; DECISIONS BU-78): a body that the parser refused stood in its join as a source that waits for its call, so the join withheld the Type that its other arms formed, and a later line's own record was lost (`let v = match n` with `0 => true` and `else => true`, then `return v` at `i32`). It is a failed source now, as an unknown name is. With it went two false second records beside one slip: (a) the parser skipped an `else` with the rest of a refused body's line, and the join read it as omitted (`return if a 1 else => 2`: "found ()"); (b) inside a grouping the refused tokens stayed and were read as a suffix of the `if` (`take(if n == 0 => .Some(k) else .Some(k), n)`: a false `UnresolvedBinding_Kd`). Left: G4087, G4088, G4092. Rows: `MirPublicationTest.RejectedParts`; `OriginRelationDiagnosticTest.ABodyThatTheParserRefusedIsAFailedSourceOfItsJoin`; `LayoutRecoveryTest.ARefusedBranchBodyLeavesTheElseToItsIf`.
   - **G4062** (harm, an internal error on ordinary code) by Q-1809 (W-738, DECISIONS R4-M175 as amended): an `if` without `else` whose condition never completes (`if fail() => return`) is built as its written twin with `else => ()`.
   - **G3967** (Front): to UNSETTLED_CODE UC96 (12-30, `artifacts/units/f-repairs/rows/study.md`): nobody writes it, no harm.
   - **G3019** (Front): to UNSETTLED_CODE UC97 with G3055 (12-30): locals that are all `.None`, no harm; `Binding.StandsUnread` stays with it.
@@ -1709,3 +1709,338 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G2396** (harm: an internal error; valid programs refused) by Q-1818 (W-745, DECISIONS R7-M839): a solve reads each relation of a Type as a layer, operand by operand. What the row and Q-1807's page left open is accepted now (`artifacts/units/g2396/blind.md`).
   - **G1354** (class 3) with its everyday form G4007 by Q-1826 (W-745): a declaration takes its prefix and hands it to its node (`VariableKoto` gets the `TokenContext`, as `FunctionKoto` and the Containers do), and a Property's prefix no longer waits while its accessors are read.
   - **G4072** (harm: safe code read freed memory) by Q-1815 (W-745, DECISIONS R7-M847, Q128; the owner's O-1378): what a Field `C.Item` keeps, and where, is judged as one Type argument more.
+  - **G3490** (valid programs refused) by Q-1666's switch (W-751, DECISIONS R7-M849): `bu5_5 bt4_2 bt3_5 {gQ3_15,gQ4_8,gQ4_15,gQ5_12,gQ5_20}-v`, the larger ones of these shapes in `step.list`, `cross9`, `ho-abs-v` are accepted, their INVALID twins refused by their conflict; `gT8-v` is refused by its recursive Contract, `CyclicBinding_Kd`, as on dev.
+  - **G819, G1740** by Q-1780 (W-751, DECISIONS BU-311): a pair binder gives a body the nine cases where the premises leave its set empty. What is left of G1740's `e02` is G4112.
+  - **G3252** (valid programs refused) by Q-1666's switch (W-751, DECISIONS R7-M849): `artifacts/units/f-repairs/capident/t/{o2,o2-both,o6,o7}` and `artifacts/units/r7-c2c3/p-c33/u-n-2` are accepted, whatever the order of the Type parameters; `u-n-1` keeps its one `ComparisonLoanConflict_Kd`.
+  - **G3311** by Q-1774 (W-751, DECISIONS R7-M850): `artifacts/units/r7-c2c3/p-c5rc/{ds,dl,du}-i-s`: `InvalidConstraint_Kd` 47:5, 47:13, 47:9; dev accepted them.
+  - **G3284, its part on the arithmetic-direction check** by Q-1666's switch (W-751, DECISIONS R7-M849): `y3n`, `y3s` (`UserArithmeticOperatorTest`) are refused now, two and three Contracts deep.
+  - **G4071, the internal errors of its point 4** by Q-1666's switch (W-751, DECISIONS R7-M849): `artifacts/units/f-repairs/q1775/rv3/p/{even-0,even-1,lean-1,lean-2}-v` accepted, `tower-tu-{0,1}-v`, `tower-by-i`, `self-winds-{0,1}-i` accepted (invalid, UC112: no record, no harm), `winds-3-v` (valid) refused by `TypeMismatch_Kd 37:12` in its place; the eleven spellings under two names of `artifacts/units/f-repairs/q1775/ab/found27.list` (`run/m-found27.tsv`: 13 of the list's 15 VALID ones accepted, the 12 INVALID ones refused by their conflict).
+  - **G4039** (never a row of PLAN: the exception of Q-1777, DECISIONS R7-M851, a premise on a pair's Semantics judged at any distance) by Q-1666's switch (W-751, DECISIONS R7-M849), in the same window.
+  - **G3731**: no harm. Every `unsafe` body of its programs is improper by SPEC 5.2.1 (condition 5) or 5.2.3 (`artifacts/units/f-repairs/g3731/harm.md`); SPEC says so since W-746 (DECISIONS Q130), and the unit Q-1819 ended without a landing.
+  - **G3399**: cured before W-744; its program, written in today's notation, is accepted (`artifacts/units/next/p/none-cov-v`, run by the Coordinator on dev b018c958d, 12-30).
+  - **G4049** by Q-1806 (W-746, DECISIONS R7-M836): an accessor's call opens its receiver's Origins as a method's does; a getter's clause has the method's verdict.
+  - **G1003** by Q-1806 (W-746, DECISIONS R7-M836): a call also opens where its callee assumes a relation of its result, at either end; a method, a getter and a function by name have one verdict.
+  - **G2989** by Q-1806 (W-746, DECISIONS R7-M836): the name of a conditional Property judges nothing; its accessor's call does.
+  - **G4068** by Q-1832 (W-746): a Case Pattern's written Type argument is compared by Type identity (SPEC 6.5.2, item 3; 8.2.3): two spellings of a Function Type, two Names or two Origins that a premise makes one.
+  - **G4061** by Q-1833 (W-746, DECISIONS R7-M843): a plain member of a local whose struct holds a function over a borrow has the verdict of the function with the same clause, a getter and a changed `var` too (`artifacts/units/g4068/q*/`, `artifacts/units/g4049/lost/p/min-*`).
+  - **G4093** by Q-1831 (W-746, DECISIONS R7-M842, Q122): an ordinary valid length no longer ends in `CheckFaulted_Kd`.
+  - **G3859** by Q-1831 (W-746, DECISIONS R7-M842, Q122): a length that names a group beside an outer local is built (`artifacts/units/simplify-nested/again/p/{h09,h10,b04,b05}`).
+  - **G3687** by Q-1831 (W-746, DECISIONS R7-M842, Q122): `artifacts/units/simplify-nested/{sw/p/{B08,B13,G06},rf/p/{t18,x08}}` are accepted; H03, H06, F10 there are in an old notation.
+  - **G3875** by Q-1831 (W-746, DECISIONS R7-M842, Q122): its eleven programs and `simp/rows/rv/m1/dp-con-v` are accepted.
+  - **G2497** by Q-1831 (W-746, DECISIONS R7-M842, Q122): no program shows its limit any more; the code that served it stands in G3869.
+  - **G2051** (harm: an internal error) by Q-1824 (W-746): `LateType` judged a failed part that supplies no Type as one that does not fit; a choice, a Tuple or a list that holds a failed part rests on that part's record now (BU-79, rule W).
+  - **G2298, its `let` half** (harm: an internal error on valid programs) by Q-1823, step A (W-746, DECISIONS R7-M845): the part taken out of a `let` holder is what the premise says. Its `var` half stands in G2300, with G2299.
+  - **G3632** (harm: safe code read freed memory) by Q-1828 (W-746, DECISIONS R7-M854): a contract is read once more at each choice of its Origins at which an identity names a place of it.
+  - **G3437** (harm) by Q-1828 (W-746, DECISIONS R7-M854): a member of a Type parameter is read at the choice that the premise names (`artifacts/units/m-conv/p/repairs/gua/rd/p/{rdm,rdi}-i` refused, their twins accepted).
+  - **G1592** (Q-1805, W-746): the second copy of the Origin rule is deleted; nothing had read its result since R6-check H10b, and the test has no result that carries an Origin.
+  - **G3905, G3903, G3906, G2528, G3868, G3020** (its rest is UC52) by Q-1716 (W-746, DECISIONS R7-M816, Q126; no harm known): what the subject of a projection needs is stated where it is written, and no Origin clause chooses a path.
+  - **G3892** by Q-1716 (W-746): an input whose projection needs a relation is accepted, in a function and a `specialize` alike (`artifacts/units/f-repairs/q1716/p/simp/q1703/rv/p5/n-rn-cd-p` and its like); its own program `spec-pjown-v` stands in UC39 (UNSETTLED_CODE).
+  - **G3800** by Q-1716 (W-746): its header is valid: what `W<ref{y.s}/i32>{x.s}.(C).Item` needs is a premise of the method, as of a function (15.6.1), and each call proves it. `artifacts/units/f-repairs/q1716/g3800/use-same` is accepted (dev refused it), `use-short`, whose lender ends, is refused at the lender. A second binding gives the first one's answer: 729 programs bound three times and once more with a source added, 0 moved, on dev f51722958 and on the unit's head 22109ec24d (`artifacts/units/f-repairs/q1716/rv1/twice/`; no program is known that moves, so this shows no more than that). The method form stands in `AWrittenProjectionIsAPremiseOfItsSignature` ("a method"), the second binding in `ApplicationStatesPublishedRelations`.
+  - Closed by the second study of Back's rows (W-747; every program run on dev W-745, 12-30; `artifacts/units/b-rows2/verdicts.tsv`):
+    - **G514**: `loc-i` UnprovenOriginContract 5:56, `u2-i` 4:16: the right code at the right place. t3b, t3q and r11b have no program (its own words).
+    - **G912**: own `g912-alias-i` (the row's program): one record, InvalidTypeFormation 1:16.
+    - **G1111**: own `g1111-arr200-v`: one GenerationResourceLimit 2:5 for the 200 levels (136 records when the row was written).
+    - **G1991**: `tj4n`, `tj5`, `tj5c`, `tj5n` accepted.
+    - **G2210**: its programs are gone; mine of its words (own `g2210-own{6,12,20}-v`, `T is D<n><i32>.(Has).Item`, `T` asked for Owned): 4.6 s of CPU at 6, 12 and 20, as an empty program (12.6 s at 11 when the row was written).
+    - **G2259**: `e-pair`, `c-pair-premise` accepted.
+    - **G2327**: `dag-12`, `dag-20`, `dag-26`: 4.6, 4.5, 4.5 s of CPU, as an empty program (over 60 s when the row was written).
+    - **G2487**: `sh-fn-v` accepted.
+    - **G2524**: `kp-int-0-v` to `kp-int-3-v` accepted.
+    - **G2525**: `args-wla-v` accepted.
+    - **G2531**: `blind-b2/04` (the row's call) accepted.
+    - **G2552**: own `g2552-lits-v` accepted; `blind-b2/01`, the same form, is VALID .85 by a blind reader: close, SPEC's sentence stays with the Coordinator's list.
+    - **G2624**: `s-call32`, `64`, `128`: 4.6, 4.3, 5.4 s of CPU, an empty program 4.3 (7.9 at 128 when the row was written).
+    - **G2966**: `idst-v`, `fw-as-v` accepted.
+    - **G2983**: `hc-fun-i` (VALID in spite of its name) and `hc-case-i` accepted.
+    - **G3054**: `wr-two-exp` accepted.
+    - **G3215**: `t2-t-inv-v` accepted; `153-arg-cap-v`, `158-arg-nolow-v` are refused by the owner's O-1124 (A).
+    - **G3238**: `e1-turned-v`, `e4-v`, `row-above-v`, `sp-hz4-146` accepted.
+    - **G3265**: `hs1` ends with TypeHeightLimit 48:17, the limit that the row asks for.
+    - **G3306**: `omit-blk-v` accepted, `omit-blk-i` UC 8:22.
+    - **G3400**: `assoc-v`, `assoc2-v`, `cl-item-typed-v` accepted.
+    - **G3428**: `cy-arg-qp-i` AmbiguousBinding 30:12, the answer that the row calls right; `item-pq`, `item-qp` are gone: close, the sentence of SPEC 10.1 stays a question.
+    - **G3456**: `pair-one-v`, `pair-open-v` accepted.
+    - **G3516**: `u05-past`, `t4-use`: CyclicBinding 1:1 alone (a recursive Contract is an error now).
+    - **G3617**: `fq-both-v` accepted once its slot is written in today's words (`Cast{a: a, b: b and step}`).
+    - **G3801**: `fa-fn`, `fa-let`: MissingOriginBinding 7:25 alone; `fa-specom` two of that code; `dv-a` UC 21:17 alone (that is G3802's).
+    - **G3823**: `lim-spec-om-v`, `lim-opt-om-v` accepted; the other two names are gone.
+    - **G3955**: `g-only-owner`, `typed`, `plain-T`, `explicit` accepted.
+    - **G2027**: its program is INVALID (blind .93).
+  - **G2476**: no defect (W-747; `artifacts/units/g2476/study.md`): `res-v` is INVALID since rule R (SPEC 15.6.4's own example `pick`); with an Origin for each input dev accepts it.
+  - **G4057** by Q-1836 (W-748, DECISIONS R7-M855): two base clauses that each take the other's associated Type end in `CyclicBinding_Kd`; they overflowed the stack.
+  - **G4046** by Q-1836 (W-748, DECISIONS R7-M855): a base bound before the premise that a clause supplies is read once more; what is left of it, (c), is UNSETTLED_CODE UC38.
+  - **G4011** by Q-1836 (W-748, DECISIONS R7-M855): closed with it.
+  - **G4017** by Q-1836 (W-748, DECISIONS R7-M855): closed with it.
+  - **G4124** (never a row of PLAN; harm, dev's own: `CheckFaulted_Kd`) by Q-1836 (W-748, DECISIONS R7-M855): a Contract whose own parent is written with a pair layer of owner alone is a limit at the Contract (`artifacts/units/f-repairs/last/p/par-{run-i,run-v,sup-run-v,below-v,heir-v}`).
+  - **G4012, G4014** by Q-1792 (W-748, DECISIONS R7-M824): a clause asked where a body forms a Type, or takes a function as a value, is judged with the body as a call's is (`artifacts/units/f-repairs/g4012/p/{12-chain-var,12-reader,12-job-fix,14-fold}`).
+  - **G3363** by Q-1822 (W-748, DECISIONS R7-M841): its programs are accepted, their INVALID twins (`2u-s4`, `2e-s4`) are refused.
+  - **G3364** by Q-1822 (W-748, DECISIONS R7-M841): as G3363.
+  - **G3374** by Q-1822 (W-748, DECISIONS R7-M841): as G3363; the regression of valid programs is gone.
+  - **G886** by Q-1822 (W-748, DECISIONS R7-M841): the split that no Type formed is gone; what is left for a Constraint on a pair's target is G4140.
+  - **G1183** by Q-1822 (W-748, DECISIONS R7-M841): `f(u0@move, mk2(mk6()), stop())` gives `UnboundTypeArgument_Kd` at `mk6()` (`artifacts/units/g3374/q/g1183-i`).
+  - **G1350** by Q-1822 (W-748, DECISIONS R7-M841): the call with one part that fails at the layer has that part's record, as over a Type parameter (`artifacts/units/g3374/q/g1350-{i,x,c}`).
+  - **G1019** by Q-1822 (W-748, DECISIONS R7-M841): its programs have the records of their closed twins (`artifacts/units/g3374/q/g1019-{xd2,xd2o,wr1,wr1o}`).
+  - **G3882** by Q-1787 (W-748, DECISIONS R7-M818): a named alias has left stage 5 (`artifacts/units/named-alias/rows/g3882-v`).
+  - **G3883** by Q-1787 (W-748, DECISIONS R7-M818): a use of a name with a Duplicate has no second record (rows `two-equal-i`, `two-other-i`).
+  - **G573** by Q-1787 (W-748, DECISIONS R7-M818): a `::` path has no member step of its own: `::Derived.Node` with an inherited `Node`, `::S.P` inside `S` over a private `P`, and `::B.Node` over a protected `Node` in a derived body are accepted, as without `::` (`artifacts/units/named-alias/a/mend/root-inherited-v`, `a/mend/g573-*`).
+  - Closed by the second study of Front's rows, part A (W-749; every program run on dev W-745, 12-31; `artifacts/units/f-repairs/rows2/verdicts-a.tsv`):
+    - **G1892**: the row's program in today's notation (own `g1892-row-v`) is accepted: close; the stored text is in the old one.
+    - **G1989**: `nc-v`, `nc3-v`, `nc7-v`, own `f09-twice-v`, `f09-later-v` accepted.
+    - **G2018**: own `g2018-case-v` (the row's form, a Case of an enum inside a struct that borrows) and its struct twin accepted.
+    - **G2023**: `==` is no clause any more (SPEC 15.3.3); with the two relations, today's only spelling, accepted (own `g2023-out-v`).
+    - **G2028**: own `g2028-put-v`, `g2028-arr-v` (a slot, a list and a second value beside it) accepted, the INVALID twins CLC.
+    - **G2088**: as G2023: the two relations are the only spelling and are accepted (own `g2088-eqd-v`).
+    - **G2093**: own `g2093-moved-v` (moves the parameter, then names its lifetime) accepted without a MovedPlace.
+    - **G2111**: its two programs are gone; mine of its words (`g2111-res-v`) accepted.
+    - **G2136**: all six names accepted.
+    - **G2239**: `evres-v`, `meet-v` accepted, `evres-i` UOR.
+    - **G2251**: the sampled program accepted with its slots written; a set in a header is no text of today.
+    - **G2254**: all five accepted (`r-set-inh3-v`, `-inh3l-v`, `b-typecl-conf-v`, `or-pw-v`, `or-wp-v`).
+    - **G2261**: a set in a specialization's header is no text of today; with the slots written (own `g2261-slots-v`) accepted.
+    - **G2262**: all four accepted.
+    - **G2292**: all four accepted.
+    - **G2332**: all nine `lc-un2-*` accepted.
+    - **G2370**: `fld-spec` (SPEC's own example), three more and own `f08-word-v` accepted, the INVALID use refused.
+    - **G2371**: accepted.
+    - **G2488**: both accepted.
+    - **G2545**: the five that I ran accepted.
+    - **G2616**: accepted.
+    - **G2837**: all three accepted.
+    - **G2891**: an expression declares no lifetime (SPEC 15.3.4), so `tk<Con{n}>(fill)` is no text of today: MissingOriginBinding, rightly.
+    - **G2924**: all four accepted.
+    - **G3072**: the three VALID ones accepted: close. `rt-var-callcyc-non-i` (INVALID by its author) is accepted; run natively it prints `read 0`, its only value: G3068's matter.
+    - **G3129**: accepted.
+    - **G3179**: all eight accepted.
+    - **G3835**: the relation below a local is no text of today, and what replaces it, `C{static}`, is the row's own way out.
+    - **G3964**: its programs are an error by the owner's Q80 (DuplicateBinding 8:6), the lone forms accepted.
+    - **G3931**: both accepted.
+    - **G3263**: a Container's body does not see a function of the document (SPEC 6.1.1), so its `pass` is rightly unresolved; with the function in a group (own `f32-group-v`) accepted.
+    - **G3369**: accepted.
+    - **G3425**: today a named nested function names no lifetime of an outer local (SPEC 15.3.4): InvalidOriginBinding is right.
+    - **G3432**: both accepted.
+    - **G3465**: both accepted.
+    - **G3468**: accepted.
+    - **G3476**: `a1-v` to `a5-v`, and SPEC 8.10's own `each` with a caller (own `f02-each-v`), accepted; its INVALID twin USR: close. The stored `callable` slips in its `main`.
+    - **G3589**: both accepted.
+    - **G3623**: accepted.
+    - **G3679**: accepted.
+    - **G3732**: both accepted.
+    - **G3747**: `o9-v`, `h6` accepted.
+    - **G3751**: own `f41-code-i`: InvalidOriginBinding 4:10 at the braces, and the test's three rows ask that code today.
+    - **G3776**: a Constraint declares no lifetime today, so the stored text is none; own `f42-better-v` (a chooser whose result names its first view) accepted.
+    - **G3812**: the stored texts as at G3776; own `f43-handon-v` (a callback handed on by a helper, then run) accepted.
+  - **G3035** stands in UNSETTLED_CODE UC68 (W-749).
+  - **G2599** by Q-1773 (W-749, DECISIONS R7-M858): each instance's stored Types are kept once.
+  - **G1158** by Q-1773 (W-749, DECISIONS R7-M858): `OwnLayers`, `PlaceKeys` and `HoldStep.Unsupported` are gone.
+  - **G1366** by Q-1773 (W-749, DECISIONS R7-M858): `MirTypes.HoldsLoans` is gone, so one publisher is left, `Binding.CanCarryLoan`.
+  - **G3133** by Q-1845 (W-749): `BindSchemas`, which gives each Type its `Self`, gives the `self` of a constructor and of a destructor its Type too, so a constructor's Constraint Clause names a slot of its Type through `self` as its inputs and its body do (SPEC 7.5, 15.3.1; `artifacts/units/g2476/p/{c1-v,c2-v,c3-v}`).
+  - **G772** with G3154 (harm: internal errors on valid programs) by Q-1816 (W-750, DECISIONS R7-M838): a clause that names a pair layer's target is read in the layer's Type.
+  - **G4099** by Q-1844 (W-750, DECISIONS BU-313, Q130): a known callable leaves nothing where its signature lets none leave anything.
+  - **G4095** by Q-1835 (W-750, DECISIONS Q124, R7-M848): an Origin omitted in a Case Pattern's written argument is the matched Type's at the same position (`artifacts/units/g4095/p*/`).
+  - **G4133** (harm: a value was never destroyed) by Q-1843 (W-751, DECISIONS R7-M859): a value put into a case-tested Subject through an exclusive name was never destroyed where the arm that found the Case had left before the join.
+  - **G4138** (never a row of PLAN; an everyday valid program refused) by Q-1843 (W-751, DECISIONS R7-M859): an arm whose Case holds nothing could not use the lock beside an arm that keeps the payload and goes on (`match one(queue@uniq)`, `.Some(_) => ()`, `.None => queue.jobs.append(..)`).
+  - **G3380** by Q-1849 (W-751, DECISIONS R7-M860): `Slice.firstIndexWhere` is declared.
+  - **G3824** by Q-1849 (W-751, DECISIONS R7-M860): a stored setter's `value` is one Type with its Property's by the relation both ways.
+  - **G3952** by Q-1849 (W-751, DECISIONS R7-M860): at `Wrapping<T>` the evidence is what the argument's reference layers end in.
+  - **G4132** by Q-1849 (W-751, DECISIONS R7-M860): a slot read in one candidate is one evidence where nothing is read.
+  - **G4146** (a question of SPEC; an everyday program refused, no harm) by a sentence of SPEC 7.4.4 (W-752; read by another agent, Agent Rule step 3): a borrowed value at a bare `T` is no common evidence where one overload reads `T` and the other does not, so `put(n, "a")` over `n: ref/i32` stays an Error. The ways out: `put(n@follow, "a")`, `put<i32>(n, "a")`; a borrowed text has no short one yet (PLAN G10). `artifacts/units/small5/spec744.md`.
+  - **G3539** by Q-1847 (W-752, DECISIONS BU-314): `unsafe` is a reserved word, so the programs that used it as a Name are invalid (SPEC F.3.1).
+  - **G3665** by Q-1838 (W-752, DECISIONS R7-M604, Rule 1 amended): an index leaves out a conformance whose condition is Refuted at the receiver.
+  - **G4065** by Q-1820 (W-752, DECISIONS R7-M846): a part that waits is a binding of its slot.
+  - **G3372** by Q-1825 (W-752, DECISIONS R7-M862): a handed function's per-call Origin is missing only where nothing but S's own input would name it.
+  - **G3406** by Q-1825 (W-752, DECISIONS R7-M862): a handed function's per-call Origin is missing only where nothing but S's own input would name it.
+  - **G3030** by Q-1825 (W-752, DECISIONS R7-M862): a handed function's per-call Origin is missing only where nothing but S's own input would name it.
+  - **G3982** (harm: safe code read freed memory) by Q-1784 (W-753, DECISIONS R7-M815): a nested body's contract is its own signature and what its body forms, wherever its callable goes; with it the forms `artifacts/units/repairs/g3982/s3/h/{hand-var-i,handlet-var-i,two-var-i}`, `s3/n/{cons-wrap-i,inclo-i}`, `bread/p/{inner-hand-i,inner-fn-i}`.
+  - **G3545** (harm) by Q-1784 (W-753, DECISIONS R7-M815): what a body forms belongs to each Type of its Closure, so a store from a capture is read at the regions of the `var` that is handed on.
+  - **G2556** by Q-1857 (W-753, DECISIONS R7-M863): the header of every specialization and every override may name a Type by a path (`override func show(self: objref/Self, r: ref/Shop.Row)` was refused too).
+  - **G4116** (harm: safe code read freed memory; it had come with the switch, W-751) by Q-1840 (W-753, DECISIONS R7-M864): a family's law is read at each application that something names, also where two laws meet at one that nothing names.
+  - **G4117** (harm) by Q-1840 (W-753, DECISIONS R7-M864), as G4116.
+  - **G4159** (harm: an internal error, `CheckFaulted_Kd`; it had come with the switch, W-751) by the first commit of Q-1854 (W-753, DECISIONS R7-M849): a look-up began a second one inside itself.
+  - **G1029** by Q-1788 (W-754, DECISIONS R7-M819): `alias N = i32` and its like: a Type as the target of a named alias is supported.
+  - **G878** by Q-1788 (W-754, DECISIONS R7-M819): a projection behind `::` (`::P.(K).Item`) is bound as the path below the `::`.
+  - **G3281** by Q-1788 (W-754, DECISIONS R7-M819): a projection behind `::` (`::S.Item`) is bound as the path below the `::`.
+  - **G4134** is one with G4167 (2026-12-31, the Middle's study `artifacts/units/repairs/g4134/page.md`: the same cause); its programs stand there.
+  - **G4166** is one with G4164 (2026-12-31, Front's study `artifacts/units/f-repairs/q1666n/rest/study.md`).
+  - **G1084** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): at a call's argument too the record is `UnprovenOriginContract_Kd` and names the clause.
+  - **G1442** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): the second failure depends on the capture entry that is not written, so the record that stands is true.
+  - **G1600** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): by reading: its witness is accepted, its programs are gone, and reaching it needs a chain of 64 projections.
+  - **G1811** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): 2.4 s of CPU, as an empty program.
+  - **G1816** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): one true record at the conformance; its code is the implementation's own (SPEC 23.1.1).
+  - **G1855** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): the second record is gone.
+  - **G1877** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): the `PrerequisiteUnavailable_Kd` is gone and two true records stand.
+  - **G1863** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): one true record at the value; its kind is the implementation's own (SPEC 23.1.1).
+  - **G1873** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): by reading: both test rows pin one record now.
+  - **G1875** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): by reading: its programs are gone, no test names them, and which records depend is the implementation's own (SPEC 23.1.2).
+  - **G1969** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): 2.7 s of CPU (18.7 when written).
+  - **G2009** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): 400 calls take 3.8 s of CPU (34 when written).
+  - **G2086** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): the shared borrow is accepted and its exclusive twin refused.
+  - **G2099** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): one relation twice at one place; how failures are grouped is the implementation's own (SPEC 23.1.2).
+  - **G2161** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): the record names the call, no longer the pair's own words.
+  - **G2204** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): each of the programs has one record.
+  - **G2222** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): every named program has the record that it lacked.
+  - **G2253** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): 200 conformances take 2.8 s of CPU, 20 of them 2.3.
+  - **G2326** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): the second record is gone.
+  - **G2350** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): no cost that can be measured (2.6 s of CPU, an empty program 2.4) and no wrong answer.
+  - **G2400** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): the message names each lifetime by its name.
+  - **G2851** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): by reading: since 5b4619423 the test hands over a body, as the assertion asks.
+  - **G2816** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): closed for the cased region; for the call's region no witness is known.
+  - **G3131** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): DECISIONS R7-M617 holds it, SPEC leaves it to the implementation (23.1.2) and four tests pin it.
+  - **G2870** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): one relation twice at one place, in a generated program; SPEC 23.1.2 leaves it.
+  - **G2940** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): the program is accepted.
+  - **G3034** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): the kind of a true record is the implementation's own (SPEC 23.1.1).
+  - **G3876** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): the record is there now (`UnprovenOriginRelation_Kd`).
+  - **G3280** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): one record, `InaccessibleBinding_Kd`.
+  - **G3331** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): by reading: no program in a week of stock-taking; the limit is located and DECISIONS R4-M152 holds it.
+  - **G3495** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): 2.5 s of CPU; circles of Contracts are refused since Q83.
+  - **G3635** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): the second record is no echo: a branch lends its own value; without such a branch one record.
+  - **G3648** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): two relations at one place, both false, so both records are true.
+  - **G3756** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): by SPEC 7.5 the subject is rooted in no parameter, so the clause is no Constraint and is refused rightly.
+  - **G3787** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): both records are there.
+  - **G2087** is one with G2063 (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - **G2861** is one with G2860 (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - **G3184** is one with G3143 (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - **G3289** is one with G2608 (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - **G3902** is one with G3412 (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - **G3911** is one with G3901 (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - **G3327** is one with G1141 (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - **G3258** is one with G2211 (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - **G3790** is one with G2211 (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - **G4035** is one with G2211 (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - **G3676** is one with G1913 (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - **G2200** is one with G1913 (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC14: **G1908** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC10: **G1909** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC150: **G2478** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC209: **G1169**, **G1612**, **G1917**, **G1601**, **G1887**, **G1906**, **G1907**, **G1918**, **G1919**, **G2627** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC210: **G3261**, **G2402**, **G3448**, **G3462**, **G3930**, **G1896**, **G3609**, **G2319**, **G2322**, **G3084**, **G3203**, **G3213**, **G3535**, **G3798**, **G3880**, **G3951** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC211: **G3816** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC212: **G3807** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC213: **G2652** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC214: **G2702** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC215: **G1825** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC216: **G1905** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC217: **G1934** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC218: **G2207** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC219: **G2645** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC220: **G3260**, **G1898**, **G1910**, **G2172**, **G3820** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC221: **G2183**, **G2184**, **G3271**, **G3772**, **G3852**, **G3870**, **G3886** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC222: **G3112**, **G3702**, **G3307**, **G3276**, **G3328** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC223: **G3531** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC224: **G3520** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC225: **G3851** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC226: **G3699** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC227: **G3985** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC228: **G1131**, **G2817**, **G2941**, **G1864**, **G1876**, **G1871**, **G3253**, **G2317**, **G2920** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC229: **G2425** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC230: **G3110** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC231: **G1891** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - **G2974** by Q-1472 (W-763, DECISIONS BU-312): an omitted nested Origin of an input is one of the call in every signature (a Function Type, `Callable`, an anonymous function); what its row said of the notation, the projection's subject, `x-same-v`, `cspec-v`, `cexp-v`, `by-b-q`, the 25 programs of `g2974/review/p` and `CongruentKey` holds: `artifacts/units/f-repairs/q1472/design.md` 6.
+  - **G3377** by Q-1472 (W-763, DECISIONS BU-312): a written input of a function expression that omits its Origin takes the one that stands there in the expected Type (SPEC 7.7.1; `ctx-keep-v`, `g3377-a-v`).
+  - **G3759** by Q-1472 (W-763, DECISIONS BU-312): an input of an anonymous function that names a slot of another input is refused (SPEC 15.3.4).
+  - **G4185** by Q-1472 (W-763, DECISIONS BU-312): the inner Origin that a local's written Function Type omits, `let own: (uniq/ref/i32, ref/i32) -> () = nothing`, is one of each call and no region of the body (SPEC 15.3.4, 15.4.2; cause (C) of Back's `artifacts/units/callables/study.md`; `artifacts/units/g2476/rv1/p/d6-v`). Accepted with every other VALID program of that cause (`artifacts/units/callables/p/{c20-clear,c22-peek,c24-show,c27-field,c28-given,e3-clo}-v`; `artifacts/units/f-repairs/q1472/b/g4185.tsv`, 44 programs), its INVALID ones stay refused, and `e4-own-i`, which dev accepted, is refused. Test: `MirOriginsTest.ALocalsFunctionTypeIsThatOfEveryPlace`, row `by-a-bound-v`. G4152 and G4156 do not move with it.
+  - **G3771** by Q-1794 B (W-763, DECISIONS R7-M825): a path's segment that goes on by its base clause completes its own slots, so `Heading.Mark` has in each position the answer of `Element.Mark`; the `CheckFaulted_Kd` of a stored mark (`artifacts/units/f-repairs/g3854/p/b-field-i`), of a function that lends one (`p/v-proj-v`) and of a base through an alias of a group (`p/ga-*-base-i`, `p/bh-galias-i`) are records or accepted programs.
+  - **G4170** by Q-1794 B (W-763, DECISIONS R7-M825): a segment before a named alias is asked as before the alias's Type written out; `rank(El.Kd.No)` with `alias Kd = Kind` is what `rank(El.Kind.No)` is.
+  - **G4031** by Q-1860 (W-758, DECISIONS R7-M865): a clause over a region of the body is proven in a getter, a setter, an initializer, a default and a module's top-level statements as in a function.
+  - **G4033** by Q-1860 (W-758, DECISIONS R7-M865): accepted in functions already on dev d0010c698; `q1769/p/a15` is INVALID by 8.2.3 (two finite Origins).
+  - moved to UNSETTLED_CODE UC232: **G3956** (2026-12-31, Front's draft `artifacts/units/f-repairs/g4031/docs.md`).
+  - **G3275** closed by the owner's O-1408 (DECISIONS Q146): the missing name and the result that does not fit stand in one initializer.
+  - **G1837**, part (a), closed by the owner's O-1408 (DECISIONS Q146): the missing `@move` stands in a source of the selection that fails; part (b), a statement in a block, stays.
+  - **G3852** closed by the owner's O-1408 (DECISIONS Q146) and out of UNSETTLED_CODE UC221: the three slips stand in one written Type.
+  - **G852** closed by the owner's O-1408 (DECISIONS Q146): the two failed parts are parts of one erasure, one expression.
+  - **G885** closed by the owner's O-1408 (DECISIONS Q146): the misspelt argument stands in the Contract's one base clause (`GC<Missing>?`), the missing member in one written Type.
+  - **G977** closed by the owner's O-1408 (DECISIONS Q146): the failed argument and the `U` that nothing binds stand in one call; `U` is told once the argument is mended.
+  - **G1088** closed by the owner's O-1408 (DECISIONS Q146): `nope` and `true` stand in one call.
+  - **G1102** closed by the owner's O-1408 (DECISIONS Q146): `m1` and `true` stand in one Tuple.
+  - **G1437** closed, not by O-1408 (the late value is another statement): cured. `T-rl` and `T-rl2` have both records, `DuplicateBinding_Kd` at the repeated entry and `InvalidCaptureBinding_Kd` at `v = w.buffer@ref` (run on dev a14210727, 12-31).
+  - **G1439**, `T-L2n`, closed by the owner's O-1408 (DECISIONS Q146): its third record would stand at the same `w.buffer@ref` as the two that are told; `T-L2d`, a second statement, stays.
+  - **G1458** and **G1479** (one program) closed by the owner's O-1408 (DECISIONS Q146): the parameter's and the result's names stand in one written Type; that `BindFunctionType` stops at the first failed part stands in G3715 (Q-1865).
+  - **G1467** closed by the owner's O-1408 (DECISIONS Q146): the Owned part and the Origin contract are asked of one reference in one expression.
+  - **G1472** closed by the owner's O-1408 (DECISIONS Q146): the missing `f` and the second move of `s` stand in one call; dev a14210727 tells both.
+  - **G1833**, the unreported `x`, closed by the owner's O-1408 (DECISIONS Q146): `x` and `y` stand in one default expression; the wrong advice stays.
+  - **G1836** closed by the owner's O-1408 (DECISIONS Q146): the literal that does not fit and `am` stand in one call; `am` is told once the literal is mended.
+  - **G1980** closed by the owner's O-1408 (DECISIONS Q146): the Loan conflict at `u` stands in the join or the call that fails, one expression; it is told once that is mended.
+  - **G1993** closed by the owner's O-1408 (DECISIONS Q146): the `match` that is not exhaustive is an argument of the call whose misfit waits, one expression.
+  - **G3288** closed by the owner's O-1408 (DECISIONS Q146): both clauses are asked of one call; the second is told once the first is mended.
+  - **G3271** closed by the owner's O-1408 (DECISIONS Q146) and out of UNSETTLED_CODE UC221: the misspelt argument and the second slip stand in one written Type.
+  - **G4167** with **G4134** by Q-1861 (W-757, DECISIONS R7-M864, widened): what a declared Type states begins with what it stores, so a value of a family that a struct, an enum or an object holds tells what it passes on. A converter's law is read where a struct holds it too: `q1814/x/p/conv3-i` is refused in its body, `q1814/rv3/p/conv2-i` at the conformance.
+  - **G3126** by Q-1864 (W-758, DECISIONS BU-315): a record's text of a Type is bounded where it is written, so a Type that names a part twice at each level no longer ends in `CheckFaulted_Kd`; its twin in the C layout stays open as G4175.
+  - **G3460, G3663, G3930, G1023, G2313** (compile time; 2^n proofs) by Q-1842 (W-759, DECISIONS R7-M857): a proof of `T is C` is kept while any obligation is open, so what a Type or a condition asks twice at each layer is proven once.
+  - **G3461** (harm: no end; its second half, `artifacts/units/f-repairs/last/p/use-grow-i`, too) by Q-1842 (W-759, R7-M857): the proof of one conformance evaluates at most 1,024; past it `AnalysisLimit_Kd`. A Type that grows by one associated Type (`artifacts/units/h5/p/ga1-q`), which took two minutes to its height limit, ends so too.
+  - **G4139** (harm, open by Q125) by Q-1842 (W-759, R7-M857): `artifacts/units/g3374/rv/p2/{w6-grow-lay,w6-grow-plain}` end in 3.7 and 3.3 s (an empty program 2.6) with `AnalysisLimit_Kd` 22:23 and 28:30. Traced on Q-1822's compiler: the walk without an end was `ProveWays` below the Type's clauses, not `KnownForm`. Its second part, `w5-two-<n>` (time alone), goes to UC148.
+  - **G3775** (harm: the memory filled) by Q-1842 (W-759, R7-M857): one program version lays out at most 2^20 Types; past it `GenerationResourceLimit_Kd`.
+  - **G3774** (harm, `CheckFaulted_Kd` beside the right record) by Q-1842 (W-759, DECISIONS R7-M857): an Owned record names a meet without its operands that rest.
+  - **G3872** (harm, `CheckFaulted_Kd` on a valid program) by Q-1842 (W-759, DECISIONS R7-M857): `Unsupported_Kd` at the call. What stays, a valid program refused, is UC238.
+  - **G3448, G3746, G3114** (time alone, no harm) by Q-1842 (W-759, DECISIONS R7-M857): to UNSETTLED_CODE UC148.
+  - **G3111** by Q-1866 (W-760, DECISIONS R7-M868): a short Case, an anonymous function and a reference that needs the place's Type wait at a list's or a table's element without an expected Type, so `[State.On, .Off]` is accepted.
+  - **G4157** by Q-1855 (W-760, DECISIONS R7-M866): what a holder states of itself with `Owned` is asked again at the region of the `var` that holds it, when every body is bound. Regressions: `TypeIdentityTest.InferredHolders.cs`, `TypeIdentityTest.StatedElsewhere.cs`.
+  - **G4158** by Q-1855 (W-760, DECISIONS R7-M866): the same where the clause is a Contract with an argument, in a generic body. Regressions: `TypeIdentityTest.InferredHolders.cs`, `TypeIdentityTest.StatedElsewhere.cs`.
+  - **G4147** by Q-1855 (W-760, DECISIONS R7-M866): a generic holder keeps no dead reference: each clause of the Type that a `var` infers is asked at the `var`'s own regions. Regressions: `TypeIdentityTest.InferredHolders.cs`, `TypeIdentityTest.StatedElsewhere.cs`.
+  - **G4131** by Q-1855 (W-760, DECISIONS R7-M866): the leak out of safe code through a Type that a body infers is refused: that Type owes its clauses once more. Regressions: `TypeIdentityTest.InferredHolders.cs`, `TypeIdentityTest.StatedElsewhere.cs`.
+  - **G4151**, its two first parts (cost, no harm) by Q-1854 (W-761, DECISIONS R7-M869): the time of 2^14 premises in one scope with an identity, and of a long chain of Contracts, each naming the next for its associated Type; what remains is G4151's row.
+  - **G4176** by Q-1869 (W-761, DECISIONS R7-M866): a `let` that takes one of two holders whose Origins differ owes the clauses of the Type so formed, so an unproven one has its record in the place of an internal error. Regressions: `TypeIdentityTest.AChosenHolderHasNoPartThatNoPremiseGives`, `TypeIdentityTest.APlaceFormsNoHolderThatNoPremiseGives`.
+  - **G4182** by Q-1876 (W-762): a base clause that names an alias which another struct inherits (`struct P : Heir.Mk`) has the record of `struct P : Heir.Own`, `InvalidTypeFormation_Kd`, in the place of an internal error: `Binding.FullName` reads the name of the declaration's symbol, for an alias is no container.
+  - **G4179** by Q-1872 (W-762, DECISIONS R7-M870): the walk of handed functions reads a stored part in its reader's view, so a caller is told of a function in a payload, a base, a Tuple's element or a nested holder; safe code read freed memory.
+  - **G4174** by Q-1878 (W-763, DECISIONS CS-M4): a project file that is saved, opened or closed while a check runs no longer empties the lists of its sources until the next check.
+  - **G4187** by Q-1878 (W-763, DECISIONS CS-M4): while a project has no target, or several and none is chosen, the errors of its sources go, mended or not.
+  - **G4064** by Q-1800 (W-764, DECISIONS R7-M875): the target's omitted Origins are completed.
+  - **G3500** (a VALID program refused) by Q-1666's switch (W-751, DECISIONS R7-M849): `artifacts/units/f-repairs/g170/rv/p/{s4-v,s5-v,s6-v,s7-v}` are accepted, in the Debug build of the compiler too, where `s3-v` stopped before.
+  - **G1041** (a member at a deeper identical Type) by Q-1666's switch (W-751, R7-M849): the bound of rounds is gone; `TypeIdentityTest`, `PathEquationRows` `dg-{2,3,8}`, `dm-{2,3,8}` and their `-solo` forms are clean.
+  - **G1004** by Q-1666's switch (W-751, R7-M849): the round bound that the row speaks of is gone; `cr.ov2-octl4` has a Contract that supplies itself, an Error today, and no program shows the row any more.
+  - **G1038** by Q-1666's switch (W-751, R7-M849): the round bound that the row speaks of is gone; its four programs are accepted (rows `pqmovev`, `pqletv`, `pqcallv`, `pqrefv`).
+  - **G3695** by Q-1875 (W-764, DECISIONS R7-M871; the owner's O-1412 and O-1418): an owned part beside a borrowed one binds T at `ref/T` as at `objref/T`.
+  - **G2484** by Q-1846 (W-764, DECISIONS R7-M878): a callable that a call gives is read by its own signature, so a place lent to such a call no longer stays lent to the end of the body; everyday VALID programs were refused.
+  - **G2300** by Q-1852 part 1 (W-764, DECISIONS R7-M877): a part of a holder that stands in a `var` local, where the holder's declaration says what the part is; ordinary VALID programs ended in internal errors. Its INVALID programs by Q-1869.
+  - **G3540** by Q-1865 (W-764, DECISIONS BU-316): a line that does not end where its item does takes its indented body.
+  - **G3278** by Q-1865 (W-764, DECISIONS BU-316): a `for` is judged before its body.
+  - **G3901** by Q-1865 (W-764, DECISIONS BU-316): a misplaced Constraint is a Constraint (G3911 was one with it).
+  - **G2211** by Q-1865 (W-764, DECISIONS BU-316): a clause rests on any failed part of its requirement (G3258 and G3790 were one with it). The program of G4035, once folded into it, keeps its answer.
+  - **G3715** by Q-1865 (W-764, DECISIONS BU-316): a Function Type no longer stops at its first failed part.
+  - **G3285** (a wrong record on a refused program) by Q-1890 (DECISIONS BU-238, its amendment): `UnreadIdentity`, `SuppliesIdentity` and their counter are gone; a member that is missing over a projection has the name's own record. `artifacts/units/f-repairs/q1762/now/p/unread-id-i`: `UnresolvedBinding_Kd` 13:14, `Unsupported_Kd` before.
+  - **G4209** (harm: a use after free in safe code) by Q-1892 (W-765, DECISIONS BU-312): `ReplaceOpenOrigin` asks `IsPerCall`, so a callback's own Origin is told by its binder, never by its place. Guard: `CallbackOriginTest`.
+  - **G3063** (an internal error on two valid programs of nested Closures) closes by its own text: `artifacts/units/nin/m-attack/p/{cfn-3b-v,cfc-3b-v}` are accepted since W-734 (12-31).
+  - **G4202** (harm: the compiler did not end) by Q-1891 (W-767, DECISIONS R7-M881): a function over a pair that keeps itself in a local and calls it ends; an Item's pair slot keeps its argument as formed where its case's Type says no case, and a summary's atom past `MirTypes.Bound` is Deep.
+  - **G4106** by Q-1885 (W-766, DECISIONS CS-M5): an input has one content, the bytes that the compiler reads, so an editor's text with a lone surrogate equals a file only where that is what the file has.
+  - **G4195** by Q-1873 part A (W-766, DECISIONS BU-317): a function, a requirement, a constructor and an accessor take an Origin header.
+- **Run through on 12-31 (dev W-764, W-765):** each was run for harm and closes (runs: `artifacts/units/harm-rows/table.md`).
+  - **G2216** both supply steps are followed, in both orientations: `artifacts/units/o757/impl/c1/fixp/{id-deep-v,id-deep-rev-v}` are accepted (the second since W-751 to W-757).
+  - **G2219** `artifacts/units/g2215/trace-probes/{t3,t7,t45,t48}` and `as-body-v`, `as-sig-v` of `artifacts/units/g2215/p/` are accepted; `t39`, `t42` have `TransferRequired_Kd` 7:39, the record that the row asks for.
+  - **G2443** its programs `envo-req-i`, `envo2-req-i` are gone, and by the row's own words nothing dangles; a program written after its words is accepted and VALID, native 5.
+  - **G2459** its programs `env-drop-*` are gone, and by the row's own words nothing dangles.
+  - **G2491** `artifacts/units/retention-structure/p/deep{20,31}-hand-v` have the located `OwnershipDepthLimit_Kd`, as the direct twin does: one of the two ends that the row names. A line of UC209 keeps the limit.
+  - **G2502** `artifacts/units/g2409/attack-o1/p/fx-own-as-n-v` has `OwnershipDepthLimit_Kd` 46:13 and no internal error. A line of UC209 keeps the limit.
+  - **G2604** `artifacts/units/absrecv/p/g-ref-v` is accepted, native 3 (before W-751 already).
+  - **G3257** all eight programs of `artifacts/units/r7-start/g402/att/p` and `artifacts/units/g2948/` are accepted since W-757 at the latest, `ev-v` native 6, and so are the two Explicit rows of `ContractSelfTest` run as programs (`artifacts/units/harm-rows/p/g3257-exp{1,2}-v`). The two Explicit rows of `ContractSelfTest` run with the class since Q-1895 (W-768).
+  - **G3279** `artifacts/units/r7-c6a/a4r/s3-192` has `TypeHeightLimit_Kd` 20:13, the one record that the row asks for.
+  - **G3419** `artifacts/units/rp-g2134/red5/only-isu-v`, its last refused program, is accepted.
+  - **G3459** `artifacts/units/g2931/r2/pilot/{c1,c2,c3,c6}` are accepted (Q-1472).
+  - **G3664** `artifacts/units/b-rows2/p/g3664-{qn,over}-v` are accepted (Q-1472); its three old programs are INVALID by Q80.
+  - **G3735** `artifacts/units/openmeet/at2/p/g3-1-0489` in today's notation ends with `UnprovenOriginRelation_Kd` at each place, and the three VALID programs beside it (`artifacts/units/harm-rows/p/g3735-{nom,sort,two}-v`) are accepted, two of them run (5 7 9; ant ant).
+  - **G3799** its form (`artifacts/units/ob/n18/pd/sp-*`) is accepted today and the clause that faulted has a record; `artifacts/units/next/ice/p/g3799-top-st` is accepted on dev W-764.
+  - **G4074** `artifacts/units/q1727/rv3/{l2e-sk,l2e-way2}-v` and `artifacts/units/g3966/rv/p2/r12-two-parameters-v` are accepted, the last one prints b.
+  - **G3631** no stack overflow on dev W-764: `artifacts/units/next/ice/p/g3631-crash` has `MisplacedSyntax_Kd` at its clauses (a local takes none today), and the same relations written by braces or by values (`artifacts/units/next/ice/p/d-{meet,brace}-v`) are accepted. (run: `artifacts/units/next/ice/{b,c}.tsv`)
+  - **G3709** no internal error on dev W-764: `artifacts/units/next/ice/p/{g3709-r1,g3709-r4,g3709-rec2b}` have the located `GenerationResourceLimit_Kd` (`rec2b` beside a Loan record). (run: `artifacts/units/next/ice/{b,c}.tsv`)
+  - **G3714** no internal error on dev W-764: `artifacts/units/next/ice/p/g3714-{q2,q3}` are accepted, `g3714-q1` has `MissingOriginBinding_Kd` 5:24. (run: `artifacts/units/next/ice/{b,c}.tsv`)
+  - **G3733** no internal error on dev W-764: `artifacts/units/next/ice/p/g3733-q-rel` and `g3733-path-{omit,res,local,group,arg}` are accepted. (run: `artifacts/units/next/ice/{b,c}.tsv`)
+  - **G3226** no internal error on dev W-764: `artifacts/units/next/ice/p/g3226-refine-{p,t}` have `MissingOriginBinding_Kd`. (run: `artifacts/units/next/ice/{b,c}.tsv`)
+  - **G3688** closes by Back's run of 12-31 and Front's word: what is left of its kind stands in G3859 (`artifacts/units/harm-rows/table.md`).
+  - **G4073** by Q-1817 (W-767, DECISIONS Q123, R4-M255): code behind a stop has the paths of reached code: arms, a `try`'s failure path, an `exit` or `yield` of a value that never completes, the right side of `and` and `or`, and a loop's body that leaves (`artifacts/units/q1817/rule.md`).
+  - **G4188** (harm: an internal error, `CheckFaulted_Kd`; everyday safe code reached it) by Q-1877 (W-767, DECISIONS R7-M880): what a Closure's body formed itself is published as a fixed Origin in every body, so a body that hands the Closure on relates it. Regression: `ClosureResultOriginTest.WhatABodyFormedItselfIsAFixedOriginWhereTheClosureIsHandedOn`, `ClosureResultOriginTest.APartOfAResultLeavesAnotherPartsOriginAlone`.
+  - **G3320** (VALID programs refused) by Q-1853 (W-767, DECISIONS Q141, R7-M882): the Type bound to `F` gives the `T` of `F is Callable<() -> T>`, whatever binds `F`. Accepted: `artifacts/units/r7-i2rest/rp3-o1158/{t-one,t-arr,t-clo,n-tup-i,n-arr-i,q-tup-clo}`, `artifacts/units/r7-i2rest/rv5-o1158/box-sig`, `artifacts/units/b-rows2/p/{e02-map,e02-job}-v`. Its `or-sig` stands in UNSETTLED_CODE UC258. Regression: `CallableSignatureInferenceTest.AKeptFunctionBindsWhatItsConstraintSaysOfIt`, `CallableSignatureInferenceTest.KeptFunctionsRunAtTheTypesTheyBind`.
+  - **G4156** (a VALID program refused; found by the first review of Q-1849) by Q-1853 (W-767, DECISIONS Q155, R7-M882): a listener kept under its Type is evidence as one given by its name. Accepted: `artifacts/units/small5/rv/p/o-sigvalue`, the eleven of `artifacts/units/callables/famb.lst` (`b4`, `b5`, `b6`, `b7`, `b8`, `b10-lent`, `b10-item`, `b11b`, `b15b`, `b18`, `b19`) and `b17-path-i`, INVALID by the old sentence of SPEC 7.4.4, VALID by the new one. Regression: `AcquisitionCorrelationTest.OneCommonSourceThatFixesTheSlotIsEnough`.
+  - **G3590** (class 2, harm: an internal error in everyday code) by Q-1893 (W-767): a path from a module's root (`Kimi.X`, `Lib.X`, an alias of one) in a list of Type and length arguments was asked for a constant in a Type that a root does not have. `func q<Z>() -> i32 => 1` called as `q<Kimi.End>()` prints 1, `q<Kimi.Missing>()` has the missing name's record; both ended in `CheckFaulted_Kd` before (`artifacts/units/k-owner/w766/ice/{a,c}`, `artifacts/units/next/ice/rv.md`). A constant behind `::` stays G4107.
+  - **G4220** (compile time) by Q-1894 (W-767; DECISIONS CS-M5, "Cost"): a file's stamp and its bytes come from one open file. `kimi check` over 1,000 files beside dev W-764 (T-437, 20 rounds, 21:34): 4,024.8 ms to 4,039.8 ms, 0.996, dev beside itself 0.994 (`artifacts/units/k-owner/csp/stage2/speed-436/q1894.txt`).
+  - **G4230** (harm: an internal error, `CheckFaulted_Kd`, at a forgotten `origin`) by Q-1903 (W-768): a Contract's clause that applies a family to an Origin which nothing declares, beside a conforming Type; the publication of the conformance conditions passes over a projection that has no Type. `artifacts/units/f-repairs/p764/p/cslip2` has `MissingOriginBinding_Kd` 7:11, and `artifacts/units/m-conv/p/repairs/vir/p/a-cbl-{v,i}` have their records and no internal error.
+  - **G4175** (harm in unrealistic code) by Q-1895 (W-768): the storage text of a C-layout struct holds no other placement's text; each placed part is `{ [0 x iA], [N x i8] }`. `artifacts/units/f-repairs/q1864/rv/p/clayout-27-v` is accepted and takes 0.08 GB (before: out of memory).
+  - **G4229** (harm: memory of a neighbour overwritten in everyday safe code) by Q-1902 (W-768): every row's storage text has the row's own size and alignment for LLVM, held for all rows by one test (`LayoutTest.EveryRowsTextHasTheRowsSizeAndAlignment`). `artifacts/units/g4175/rv1/p/handle-{static,nested,func}-v` are right at O0 and O2.
+  - **G2428's part `rfi-unres-i`** (harm: an internal error, `CheckFaulted_Kd`, at a slip) by Q-1893 (W-768): a method taken as a value, `T.read`, whose signature names a Type that does not exist. `artifacts/units/harm-rows-m/conv/p/g2428/triage/p/rfi-unres-i` has one record, `UnresolvedBinding_Kd` 2:34. The row stays open for its other parts.
+  - **G3180** (an internal error, `CheckFaulted_Kd`) by Q-1893 (W-768): two `let` slots that name each other in different Semantics cases. `artifacts/units/g3180/att/p/{a0-s,n-ring-third-s}` have the located `Unsupported_Kd`; the form stands in UNSETTLED_CODE UC261.
+  - **G4231** (harm: safe code crashed; a `match` with a forgotten arm was accepted without a record) by Q-1904 (W-769, DECISIONS R7-M340 amended): an Unknown that waits for the regions of the body is no verdict. `artifacts/units/g710/rv/x/mgap-inf-i` has `NonExhaustiveMatch_Kd` 29:5. Eighteen programs with a forgotten arm were accepted, ten of the fifteen that ran ended in an access violation at O0; three VALID programs with a whole-value arm ended in `InternalInvariant_Kd` at the build.
+  - **G4228** (harm: freed memory was read in safe code; a Closure inside a callback put a title that a `var` of two sources holds into a slot that outlives it) by Q-1899 (W-769, DECISIONS R7-M883): the contract that is given a callable has a node for each name of the calling body in the callable's own Type. `artifacts/units/repairs/g3982/s3/k/erase-var-i` and `erasein-var-i`, which printed garbage, are refused. Q-1846 uncovered the hole rather than brought it in: `artifacts/units/q1899/p/{gen-i,each-i,mitem-i}` printed garbage on dev W-763 too (natives at O0 and O2: `artifacts/units/q1899/nat2.tsv`, `artifacts/units/q1899/nat3-k-dev763.tsv`).
+  - **G3234** (harm: safe code printed the text of a later string; a later bound on a call's region that waited for its body's end was recorded nowhere) by Q-1900 (W-769, DECISIONS R7-M884): the bound is held until the call has its value. `artifacts/units/harm-rows-m/p/g3234/kept-line-i` and `artifacts/units/harm-rows-m/conv/p/region-solution/land2/step-c/ol-p/clo-set-n-i` are refused at the Closure.
+  - **G4010** (false records on INVALID programs inside a duplicated function) by Q-1830 (W-770, DECISIONS R7-M885): a Duplicate is no failed context. `artifacts/units/f-repairs/q1745/rv2/p/{i-body-d,i-body-w}` have no false `NotCallable_Kd` beside the Duplicate.
+  - **G893** (a dependent `IncompatibleContractImplementation_Kd` beside an unknown Attribute on an implementation) by Q-1830 (W-770, DECISIONS R7-M885): the program r05x keeps the attribute's record, and its conformance records nothing of its own.
+  - **G1352** (a dependent `IncompatibleContractImplementation_Kd` beside the witness's own record, in everyday form beside a duplicate) by Q-1830 (W-770, DECISIONS R7-M885): the clause's record rests on what failed. `artifacts/units/f-repairs/q1745/rv2/p/f-impl-d` has no such record beside its Duplicate.
+  - **G3943** (harm since W-765, brought in by Q-1852 part 2a: an everyday VALID program ended in `InternalInvariant_Kd`) by Q-1901 (W-770, DECISIONS R7-M886): a clause that names an input reads its Origin alone and leaves its Type to the header. `artifacts/units/harm-rows-m/conv/p/q1717/o17/{l-mem-clo,inn-m,inn-n,l-inn-param}` are accepted; none of 117,352 stored programs moves.
+  - **G4243** (harm: freed text was read; a regression of W-753, Q-1784: a struct holds the callback that writes a title into each slot, made and called inside a callback) by Q-1907 (W-771, DECISIONS R7-M887): a call in a nested body dropped the way to a named Origin behind a shared layer (`ContractFlow.Leaves`). `artifacts/units/repairs/g4160/at/sg-field-dir-i`, 13 more there and `artifacts/units/repairs/g4243/p/free-i` are refused. Refused again with them, harmless and INVALID by a blind reader: `artifacts/units/repairs/g4243/p/{print-g,const-g}`.
+  - **G4247** (harm: a wrong number, and freed memory where the closure holds an Array: a loop keeps a borrow of a closure's own environment in a `var`; on dev since W-750 at least) by Q-1910 (W-771, DECISIONS R7-M894): a relation is left to the body only where its longer end is one Origin of that body. `artifacts/units/q1898/r/{base,slice,owner}-i` and `artifacts/units/q1898/h2/env-loop-i` are refused; of its family no VALID program falls.
+  - **G4196** by Q-1879 (W-771, DECISIONS R7-M888, R7-M889): a Function Type, a `Callable` and an anonymous function take an Origin header and Names for their inputs. Both holes of the plan's 7 have a class: `InputPremiseTest` (a premise between two inputs), `CallbackOriginTest` (an Origin that leaves through what a caller infers; landed first as Q-1892, G4209). An internal error of dev is mended here (`artifacts/units/f-repairs/q1873/b/p/x-old-i`, `x-oldrev-i`, `x-oldarg-i`, today's spelling): a named function whose result names one Origin twice, taken by a Function Type of which one Origin's name is refused already, gave `CheckFaulted_Kd` beside the right record; an end that rests is comparable with every other in a comparison's solve now (`HoldsResting`). Two stored programs are newly accepted, both VALID by Q152 (an input's Name stands for its Origin inside its own signature, 15.3.4): `artifacts/units/f-repairs/faults/b/p/w2-cloret-v` and `artifacts/units/f-repairs/q1472/p/tt-ansinnpcooisure-167`.

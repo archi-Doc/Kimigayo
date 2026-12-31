@@ -666,7 +666,7 @@ public class ClosureEnvironmentOriginTest
     // beside `static` (rwm-s) or by `a` beside a parameter's Origin (rwm-q; G1526-20: an assignment's fit is the row). Valid: the anchor's
     // own body (ow1), no anchor (t5; t10, whose group Field is immutable, so its Borrow is `static`, SPEC 11.8), and one atom at both ends (rw1, rwl, rwlb, rwlb-c, rwc, sv1, sv2). A pointer stating `static` (rw2s, carried
     // twice in rw2s2; rw2, one atom at both ends) or a parameter's Origin (rw2q) is I from raw C C1b-2b (S1-h44: a raw layer states no
-    // Origin but the owning mark): one InvalidOriginBinding_Kd at the layer, the Closure's resting on it in rw2 dependent (SPEC 23.1.2).
+    // Origin): one InvalidOriginBinding_Kd at the layer, the Closure's resting on it in rw2 dependent (SPEC 23.1.2).
     // A Borrow past a stored borrow lies within the borrow's Origin, with no Origin stated on the pointer, so `b` reads as `a` (SPEC
     // 15.6.3, 15.6.5; G1526-27, labels before the runs, temp\g1526-p2a-ra): a Tuple element's (rwsb-t) as a Member step's (rwsb), an
     // ordinary reborrow and no anchor (PLAN G672). Its region's candidate in f is that Origin y, so a value held during it must outlive y
@@ -934,7 +934,7 @@ public class ClosureEnvironmentOriginTest
     [InlineData(PropertyLocal + "        let h = func [] (x: ref{r}/i32, q: ref/i32) -> ref{q}/i32 => x\n        return 0\n    )\n    func run(f: () -> i32) -> i32 => f()\npublic func main()\n    let n = K.v\n", "UnprovenOriginRelation_Kd x\n")] // pi_inv3
     [InlineData("group G\n    public func read(x: ref/i32) -> i32 => x@follow\n" + GetterLocal + "            let h = func [] (x: ref{r}/i32) -> i32 => G.read(x@follow@ref)\n            return h(r)\npublic func main() => ()\n")] // T2b_group
     [InlineData(RootLocal + "func keep(x: ref/i32) -> i32 => x@follow\nlet peek = func [] (v: ref{r}/i32) -> i32\n    let w = v\n    return keep(w)\nlet k = peek(r)\n")] // T3
-    [InlineData("func outer(p: ref/i32) -> i32\n    let y: i32 = 1\n    let r = y@ref\n    let h = func [] (a: ref{r}/i32, b: ref/i32) -> ref/i32 => b\n    return h(r, p)@follow\npublic func main() => ()\n")] // x1_meet
+    [InlineData("func outer(p: ref/i32) -> i32\n    let y: i32 = 1\n    let r = y@ref\n    let h = func [] (a: ref{r}/i32, b: ref/i32) -> ref{r and b}/i32 => b\n    return h(r, p)@follow\npublic func main() => ()\n")] // x1_meet
     [InlineData("func outer(p: ref/i32) -> i32\n    let y: i32 = 1\n    let r = y@ref\n    let h = func [] (a: ref{r}/i32, b: ref/i32) -> ref{a}/i32 => b\n    return h(r, p)@follow\npublic func main() => ()\n", "UnprovenOriginRelation_Kd b\n")] // x1i_meet
     [InlineData("func f(p: ref/i32) -> i32\n    let r = p\n    let outer = func [] (v: ref{r}/i32) -> i32\n        let inner = func [] (w: ref{r}/i32) -> ref{r}/i32 => w\n        return inner(v)@follow\n    return outer(r)\npublic func main() => ()\n")] // a_nf_nest2
     [InlineData("func f(p: ref/i32) -> i32\n    let r = p\n    let outer = func [] (v: ref{r}/i32) -> i32\n        let inner = func [] (w: ref{r}/i32) -> ref{p}/i32 => w\n        return inner(v)@follow\n    return outer(r)\npublic func main() => ()\n")] // a_nf_lift_nest2: PLAN G2514, V by the blind label

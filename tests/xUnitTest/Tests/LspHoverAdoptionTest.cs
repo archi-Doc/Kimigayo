@@ -4,6 +4,7 @@ using System.Buffers;
 using System.Text.Json;
 using Kimi.Checking;
 using Kimi.Compiler;
+using Kimi.Csp;
 using Kimi.Diagnostics;
 using Kimi.Lsp;
 using Xunit;
@@ -147,10 +148,90 @@ public sealed class LspHoverAdoptionTest
         Assert.Equal(JsonValueKind.Null, (await h.Hover()).ValueKind);
     }
 
+    // SPEC 23.4: a project file that changes after the base keeps its project's former load for this run's search, so the search decides a
+    // document of another project, whose Hover comes without the notice "previous" while the next check is due.
+    [Fact]
+    public async Task AnotherProjectsPendingFileLeavesTheHoverCurrent()
+    {
+        const string Settings = "OutputKind=\"Library\" Targets={\"x86_64-pc-windows-msvc\"}";
+        var directory = Directory.CreateTempSubdirectory("kimi-hover-").FullName;
+        try
+        {
+            var edited = Path.Combine(Directory.CreateDirectory(Path.Combine(directory, "Edited")).FullName, "Edited.kimiproj");
+            var other = Directory.CreateDirectory(Path.Combine(directory, "Other")).FullName;
+            File.WriteAllText(edited, Settings);
+            File.WriteAllText(Path.Combine(other, "Other.kimiproj"), Settings);
+            var source = SourceIdentity.FromPath(Path.Combine(other, "Main.kimi"));
+            await using var h = new CheckSchedulerTest.SchedulerHarness();
+            h.Workspace.Runner = (_, _, _, _, _) => new(CheckOutcome.Completed, true, TestPresence.No, DiagnosticResult.Empty) { Hover = Facts(source, "struct Sample\n") };
+            h.At(0).Open(edited, Settings);
+            h.At(1).Open(source.Value, "struct Sample\n");
+            h.At(251);
+            await h.RunCheckAsync();
+
+            h.At(300).Change(edited, 2, Settings + " ");
+            h.At(550);
+            await h.RunCheckAsync(beforeCommit: () => h.At(560).Change(edited, 3, Settings));
+            Assert.NotNull(h.Workspace.Deadline);
+            h.Message($"{{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"textDocument/hover\",\"params\":{{\"textDocument\":{{\"uri\":\"{source.ToUri()}\"}},\"position\":{{\"line\":0,\"character\":8}}}}}}");
+            var hover = LspTestClient.HoverText((await h.FramesAsync())[^1].GetProperty("result"));
+            Assert.DoesNotContain(HoverRenderer.PreviousNotice, hover);
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    // SPEC 23.4: an event reaches the Hover before the next check. A new source beside the open one leaves it with the notice "previous"; a
+    // repeated open and a changed project file leave none.
+    [Fact]
+    public async Task AnEventReachesTheHoverBeforeTheNextCheck()
+    {
+        var directory = Directory.CreateTempSubdirectory("kimi-hover-").FullName;
+        try
+        {
+            var project = Path.Combine(directory, "App.kimiproj");
+            File.WriteAllText(project, "OutputKind=\"Library\" Targets={\"x86_64-pc-windows-msvc\"}");
+            var source = SourceIdentity.FromPath(Path.Combine(directory, "Main.kimi"));
+            await using var h = new CheckSchedulerTest.SchedulerHarness();
+            h.Workspace.Runner = (_, _, _, _, _) => new(CheckOutcome.Completed, true, TestPresence.No, DiagnosticResult.Empty) { Hover = Facts(source, "struct Sample\n") };
+            h.At(0).Open(source.Value, "struct Sample\n");
+            h.At(250);
+            await h.RunCheckAsync();
+            var current = LspTestClient.HoverText(await HoverAsync());
+
+            h.At(300).Open(Path.Combine(directory, "New.kimi"), string.Empty);
+            Assert.Equal(HoverRenderer.PreviousNotice + "\n\n" + current, LspTestClient.HoverText(await HoverAsync()));
+            h.At(310).Open(source.Value, "struct Sample\n");
+            Assert.Equal(JsonValueKind.Null, (await HoverAsync()).ValueKind);
+
+            h.At(560);
+            await h.RunCheckAsync();
+            Assert.Equal(current, LspTestClient.HoverText(await HoverAsync()));
+            h.At(600).Watched(project);
+            Assert.Equal(JsonValueKind.Null, (await HoverAsync()).ValueKind);
+
+            async Task<JsonElement> HoverAsync()
+            {
+                h.Message($"{{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"textDocument/hover\",\"params\":{{\"textDocument\":{{\"uri\":\"{source.ToUri()}\"}},\"position\":{{\"line\":0,\"character\":8}}}}}}");
+                return (await h.FramesAsync())[^1].GetProperty("result");
+            }
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    private static HoverSnapshot Facts(SourceIdentity source, string text, SourceSpan? span = null, ConstraintProof copy = ConstraintProof.Proven)
+        => new([]) { Documents = new Dictionary<SourceIdentity, HoverDocument> { [source] = new(new(source.Value, text), [new(span ?? new(7, 6), new([new("Type", "App", "struct Sample", [], [])], Copy: copy))]) } };
+
     private sealed class Harness : IAsyncDisposable
     {
         private readonly MemoryStream output = new();
         private readonly LspSender sender;
+        private readonly Workspace workspace;
         private readonly LspSession session;
         private readonly SourceIdentity source = SourceIdentity.FromPath("temp/hover-session/main.kimi");
         private readonly SourceIdentity owner = SourceIdentity.FromPath("temp/hover-session/App.kimiproj");
@@ -169,7 +250,8 @@ public sealed class LspHoverAdoptionTest
         internal Harness(string format = "plaintext")
         {
             this.sender = new(this.output);
-            this.session = new(this.sender, static _ => { }, static _ => { });
+            this.workspace = new(static _ => { }, static _ => { });
+            this.session = new(this.sender, this.workspace);
             using var options = JsonDocument.Parse("{\"checkQuietPeriodMs\":0}");
             this.Message(LspMethods.Initialize, new InitializeParams
             {
@@ -183,8 +265,8 @@ public sealed class LspHoverAdoptionTest
         internal void Begin(string text)
         {
             this.text = text;
-            this.session.Tick(0);
-            this.session.Process(new CommitRequest([(InputKey.File(this.source), new() { Content = SourceContent.FromText(text, false), Overlay = true })], new()), 0);
+            this.workspace.Tick(0);
+            this.Process(new CommitRequest([(InputKey.File(this.source), new() { Content = SourceContent.FromText(text, false), Overlay = true })], new()));
         }
 
         internal void Derive(int count, bool testOnly = false)
@@ -201,25 +283,24 @@ public sealed class LspHoverAdoptionTest
             }
 
             var project = new LoadedProject { Path = this.owner, Members = [this.source], ProductMembers = testOnly ? [] : [this.source], HasTestSources = testOnly };
-            this.session.Process(new DerivationDone { NewProjects = [project], Reached = [this.owner], Record = new(), Required = new(this.keys), KeepOwners = [], TestSourceOwners = testOnly ? [this.owner] : [] }, 0);
+            this.Process(new DerivationDone { NewProjects = [project], Reached = [this.owner], Record = new(), Required = new(this.keys), KeepOwners = [] });
         }
 
         internal void Complete(int index, SourceSpan? span = null, ConstraintProof copy = ConstraintProof.Proven, CheckOutcome outcome = CheckOutcome.Completed, bool missing = false)
         {
-            var data = new HoverDocument(new(this.source.Value, this.text), [new(span ?? new(7, 6), new([new("Type", "App", "struct Sample", [], [])], Copy: copy))]);
             var result = new UnitResult
             {
                 Key = this.keys[index],
-                Output = new(outcome, true, TestPresence.No, DiagnosticResult.Empty) { Hover = missing ? null : new([]) { Documents = new Dictionary<SourceIdentity, HoverDocument> { [this.source] = data } } },
-                Inputs = [new(InputKey.File(this.source), this.session.Store.Find(InputKey.File(this.source))!.Revision, null)],
-                Reports = [],
+                Output = new(outcome, true, TestPresence.No, DiagnosticResult.Empty) { Hover = missing ? null : Facts(this.source, this.text, span, copy) },
+                Inputs = [new(InputKey.File(this.source), this.workspace.Store.Find(InputKey.File(this.source))!.Revision, null)],
+                View = new PlacedResult([], []),
             };
-            this.session.Process(new UnitDone(result), 0);
+            this.Process(new UnitDone(result));
         }
 
-        internal void Decide() => this.session.Process(new ProductsDone(this.owner, true, false, new(this.owner, UnitKind.Test, "target0")), 0);
+        internal void Decide() => this.Process(new ProductsDone(this.owner, true, false, new(this.owner, UnitKind.Test, "target0")));
 
-        internal void Finish() => this.session.Process(new CheckDone(null), 0);
+        internal void Finish() => this.Process(new CheckDone(null));
 
         internal void Adopt(int count = 1)
         {
@@ -242,7 +323,7 @@ public sealed class LspHoverAdoptionTest
         internal async Task<JsonElement> Hover(int line = 0, int character = 8)
         {
             var id = ++this.id;
-            this.session.Process(new LspMessage { Method = LspMethods.Hover, Id = new(id, null), Params = new HoverParams { TextDocument = new() { Uri = this.source.ToUri() }, Position = new(line, character) } }, 0);
+            this.Process(new LspMessage { Method = LspMethods.Hover, Id = new(id, null), Params = new HoverParams { TextDocument = new() { Uri = this.source.ToUri() }, Position = new(line, character) } });
             await this.sender.FlushAsync();
             using var stream = new MemoryStream(this.output.ToArray());
             var reader = new LspFrameReader(stream);
@@ -259,7 +340,9 @@ public sealed class LspHoverAdoptionTest
             throw new InvalidOperationException("Missing Hover response");
         }
 
+        private void Process(object item) => LspServer.Process(item, 0, this.workspace, this.session);
+
         private void Message(string method, object parameters)
-            => this.session.Process(new LspMessage { Method = method, Params = parameters, Id = method == LspMethods.Initialize ? new(1, null) : null }, 0);
+            => this.Process(new LspMessage { Method = method, Params = parameters, Id = method == LspMethods.Initialize ? new(1, null) : null });
     }
 }

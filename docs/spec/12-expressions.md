@@ -8,7 +8,7 @@ Expressions produce values or transfer control. Their syntax is in [§F.9](appen
 
 A normally completing expression produces a typed result, possibly Unit ([§3.1.3](03-types-and-values.md#313-unit-and-never)). Value and Discard Contexts ([§14.2](14-control-flow.md#142-bodies-and-evaluation-contexts)) decide how a result is used; a discarded result keeps its effects and all Type, ownership and destruction checks.
 
-An indented body is not an expression; use a selection or `do` expression to get a value from several operations. `unsafe`, `defer`, `require` and `_ = expression` are statements. `let` and `var` declarations are neither expressions nor condition bindings ([§14.2.3](14-control-flow.md#1423-conditions)).
+An indented body is not an expression; use a selection or `do` expression to get a value from several operations. `defer`, `require` and `_ = expression` are statements. `let` and `var` declarations are neither expressions nor condition bindings ([§14.2.3](14-control-flow.md#1423-conditions)).
 
 ```kimi
 _ = compute()           // Discard: effects and checks are kept.
@@ -178,7 +178,7 @@ let d = Point(1, 2)    // Error: write Point.init(1, 2).
 
 ## 12.6. Object member calls
 
-The member, overload, access and public contract are selected from the receiver's Effective Type ([§14.10.1](14-control-flow.md#14101-refinable-bindings-and-effective-types)). A nonvirtual call uses that implementation; a virtual call uses the Dynamic Type's implementation of the same slot ([§6.4.3](06-declarations-and-containers.md#643-calls-and-conditional-slots)). The receiver is adjusted to the selected declaration's subobject ([§9.6.1](09-names-signatures-and-access.md#961-base-subobject-receiver-projection)). A projection to an `objref/Self` or `objuniq/Self` receiver that hides the complete derived Type needs the Owned erasure proof of a View upcast, checked after selection, except for operations on lexical `self` in an override body ([§6.4.5](06-declarations-and-containers.md#645-receiver-safety)).
+The member, overload, access and public contract are selected from the receiver's Type. A nonvirtual call uses that implementation; a virtual call uses the Dynamic Type's implementation of the same slot ([§6.4.3](06-declarations-and-containers.md#643-calls-and-conditional-slots)). The receiver is adjusted to the selected declaration's subobject ([§9.6.1](09-names-signatures-and-access.md#961-base-subobject-receiver-projection)). A projection to an `objref/Self` or `objuniq/Self` receiver that hides the complete derived Type needs the Owned erasure proof of a View upcast, checked after selection, except for operations on lexical `self` in an override body ([§6.4.5](06-declarations-and-containers.md#645-receiver-safety)).
 
 A call through an object borrow or base-subobject projection needs ObjectCallCompatible Proven ([§12.7](#127-object-receiver-compatibility)), except on a **complete Sealed payload**: when the View Target is exactly the receiver's complete Sealed Type, a `ref/Self` or `uniq/Self` receiver is acquired by the payload follow ([§13.5.5](13-operators-and-assignment.md#1355-follow)), implicitly ([§7.3](07-functions-and-callable-values.md#73-receivers)) or as `handle@follow.method()`, for an ordinary complete-value call (an exclusive one also needs [§15.1.5](15-ownership-and-lifetime-analysis.md#1515-access-operations-and-acquisition)). An argument always needs an explicit `@follow`. Open Views and base subobjects never undergo whole-value replacement or a Move that leaves them incomplete.
 

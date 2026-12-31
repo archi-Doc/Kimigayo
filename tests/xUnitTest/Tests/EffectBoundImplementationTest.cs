@@ -299,7 +299,7 @@ public partial class EffectBoundImplementationTest
     public void AnInstructionIsAnEnvironmentEffect(string triple, string body)
     {
         const string Probe = "contract Probe\n    func read(self: uniq/Self) -> u32\n        effect confined\n" +
-            "struct Register\n    Self is Probe\n    internal let p: raw/u32\n    public init(p: raw/u32) => self.p = p\n    public func read(self: uniq/Self) -> u32\n        ";
+            "struct Register\n    Self is Probe\n    internal let p: raw/u32\n    public init(p: raw/u32) => unsafe => self.p = p\n    public func read(self: uniq/Self) -> u32\n        ";
         AssertBound(MinimalEmissionTest.Analyze(TargetProfile.Find(triple)!, Probe + body + "\n", "Hello.kimi", OutputKind.Library), false, "Self is Probe");
     }
 

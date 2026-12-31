@@ -103,7 +103,7 @@ public sealed partial class Binding
     }
 
     private BoundType? BindType(Koto syntax, BindingScope scope)
-        => this.BindType(syntax, scope, this.TypeContext(syntax, scope));
+        => this.BindType(syntax, scope, this.TypeContext(syntax));
 
     // SPEC 8.5.5 (C4 rulings 8-9): a Type-expression node's Type value is published here, once, and only Complete: after the gate a Type
     // holding a pending projection (HoldsPendingProjection) stays unpublished and is returned for a partial header to inspect, so the
@@ -164,9 +164,9 @@ public sealed partial class Binding
             return true;
         }
 
-        foreach (var component in (BoundType[])type.Components)
+        for (var i = 0; type.Named(i) is { } part; i++)
         {
-            if (this.PendingOutsideRest(component, cleared))
+            if (this.PendingOutsideRest(part, cleared))
             {
                 return true;
             }
@@ -208,7 +208,6 @@ public sealed partial class Binding
         {
             var originDeclaration = owner is not null and not (FunctionKoto or PropertyAccessorKoto) ? this.BeginOriginDeclaration(owner, scope) : null;
             var type = this.HeightChecked(syntax, this.BindTypeStructure(syntax, scope, context));
-            type = this.BarredBase(syntax, scope) is { } barred ? this.CompleteDependent(syntax, barred) : type;
             if (IsRecovery(syntax, out _))
             {
                 // The children were checked in their Type/length contexts; the rejected combination establishes no Type.
@@ -523,6 +522,14 @@ public sealed partial class Binding
         }
 
         var symbol = head.Symbol;
+        if (syntax is SyntaxFormKoto { Akind: KotoKind.RootName, Operands: [{ } path] } && head.End == PathEnd.Projection)
+        {
+            // SPEC 9.6: the `::` is a fact of the path's head (IsRooted), so the path below it is the projection.
+            var type = this.BindType(path, scope, context);
+            HirTables.WriteSymbol(syntax, HirTables.Symbol(UseNode(path)));
+            return type;
+        }
+
         if (syntax is MemberAccessKoto projection && head.End == PathEnd.Projection)
         {
             return this.BindAssociatedProjection(projection, scope, context, out var recorded) ?? this.FailMissing(syntax, scope, BindingRequirement.MissingType, null, recorded);
@@ -585,7 +592,7 @@ public sealed partial class Binding
             return symbol.Type;
         }
 
-        return symbol.Declaration is DeclarationContainerKoto
+        return symbol.Declaration is DeclarationContainerKoto or AliasKoto
             ? this.BindContainerReference(syntax, symbol, scope, context, [])
             : symbol.Type;
     }
@@ -616,9 +623,10 @@ public sealed partial class Binding
                 ? this.scopes[contract.Declaration].Types.GetValueOrDefault(associated) : null;
         }
 
-        if (this.ProbePath(member.Left, scope, UseRow(UseNode(member.Left)), 0).Symbol is not { Declaration: StructKoto structure } left || TypeSpelling(member.Right) is not { } name)
+        if (this.ProbePath(member.Left, scope, UseRow(UseNode(member.Left)), 0).Symbol is not { Declaration: StructKoto structure } left || TypeSpelling(member.Right) is not { } name ||
+            MemberTypes(this.scopes[structure], name) is not null)
         {
-            return null;
+            return null; // One that the struct declares itself is inaccessible (ReportUnavailableQualifier).
         }
 
         return this.InheritedDeclaration(structure, name, scope, LookupRole.Qualifier) ??
@@ -633,8 +641,9 @@ public sealed partial class Binding
             // A missing Name, a head that is no Type or a wrong arity (the symbol's own: a Self has none) forms no application (SPEC 9.5,
             // 9.7), and each is its own record.
             this.BindUnappliedArguments(generic, scope, context.Nested);
-            return definition is null ? this.FailTypeName(generic, scope, null)
-                : container is null or ContractKoto ? this.Record(generic, BindingRequirement.InvalidTypeFormation, [])
+            return this.NamedAliasOf(generic) is not null ? this.BindContainerReference(generic, definition!, scope, context, []) // It has failed (AddTypeCandidates).
+                : definition is null ? this.FailTypeName(generic, scope, null)
+                : container is null or ContractKoto && definition.Declaration is not AliasKoto ? this.Record(generic, BindingRequirement.InvalidTypeFormation, [])
                 : this.RecordArity(generic, definition, definition.GenericArity, generic.TypeArguments.Count);
         }
 

@@ -2,6 +2,8 @@
 
 using System.Text.Json;
 using Kimi;
+using Kimi.Checking;
+using Kimi.Command;
 using Kimi.Compiler;
 using Xunit;
 
@@ -196,7 +198,7 @@ public sealed class LspProjectDiagnosticTest : IDisposable
         if (dependency)
         {
             this.WriteProject("Lib", ("main.kimi", Valid), "PackageId=\"lib\" PackageVersion=\"1\"");
-            var resolution = DependencyResolver.Resolve(project, TargetProfile.Windows.Target, Compilation.CurrentLanguageVersion, TestContext.Current.CancellationToken);
+            var resolution = DependencyResolver.Resolve(project, TestInputs.Disk(), TargetProfile.Windows.Target, Compilation.CurrentLanguageVersion, TestContext.Current.CancellationToken);
             DependencyLock.Update(DependencyLock.PathForProject(project), resolution, TestContext.Current.CancellationToken); // A check never restores.
         }
 
@@ -228,6 +230,39 @@ public sealed class LspProjectDiagnosticTest : IDisposable
 
         await client.ChangeAsync(main, 3, LspTestClient.Range(0, 0, 1, 0, string.Empty));
         Assert.Equal(0, (await client.PublishAsync(main)).GetArrayLength());
+    }
+
+    // SPEC 23.4: a diagnostic is the one that kimi check gives for the same inputs, its Note included where an input cannot be read: a
+    // source, a project file, a dependency's project file and a lock that another program holds, and a dependency whose file or whose folder
+    // is missing, which the host words differently.
+    [Theory]
+    [InlineData("App/main.kimi", true)]
+    [InlineData("App/App.kimiproj", true)]
+    [InlineData("Lib/Lib.kimiproj", true)]
+    [InlineData("App/App.kimi.lock.json", true)]
+    [InlineData("Lib/Lib.kimiproj", false)]
+    [InlineData("Lib", false)]
+    public async Task AnUnreadableInputHasTheNoteOfTheCommand(string input, bool held)
+    {
+        this.WriteProject("Lib", ("main.kimi", Valid), "PackageId=\"lib\" PackageVersion=\"1\"");
+        var project = this.WriteProject("App", ("main.kimi", Valid), string.Empty, "Lib={PackageId=\"lib\" PackageVersion=\"1\" Project=\"../Lib/Lib.kimiproj\"}");
+        var resolution = DependencyResolver.Resolve(project, TestInputs.Disk(), TargetProfile.Windows.Target, Compilation.CurrentLanguageVersion, TestContext.Current.CancellationToken);
+        DependencyLock.Update(DependencyLock.PathForProject(project), resolution, TestContext.Current.CancellationToken);
+        var path = this.PathOf(input.Split('/'));
+        using var hold = held ? new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None) : null;
+        if (!held)
+        {
+            Directory.Delete(this.PathOf("Lib"), true);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        }
+
+        var record = Assert.Single(Assert.Single(CheckJsonOutput.Create(new KimiOptions(), [project], DiskReader.Read, TestContext.Current.CancellationToken).Units).Diagnostics);
+        Assert.NotNull(record.Note);
+        await using var client = new LspTestClient();
+        await client.InitializeAsync($"{{\"checkQuietPeriodMs\":0,\"selectedProjects\":[{JsonSerializer.Serialize(project)}]}}");
+        var sent = Assert.Single((await client.PublishAsync(input.EndsWith(".kimi", StringComparison.Ordinal) ? path : project)).EnumerateArray());
+        Assert.Equal(record.Code, sent.GetProperty("code").GetString());
+        Assert.Equal($"{record.Message}\nnote: {record.Note}", sent.GetProperty("message").GetString());
     }
 
     [Fact]
@@ -289,6 +324,18 @@ public sealed class LspProjectDiagnosticTest : IDisposable
     }
 
     [Fact]
+    public async Task TheDebugSettingReachesTheCheck()
+    {
+        const string Source = "#if debug\n    func one() -> i32 => true\n";
+        var project = this.WriteProject("App", ("main.kimi", Source));
+        await using var client = new LspTestClient();
+        await client.InitializeAsync("{\"checkQuietPeriodMs\":0,\"debug\":true}");
+        await client.OpenAsync(this.PathOf("App", "main.kimi"), Source);
+        await client.ReceiveAsync(x => LspTestClient.IsLog(x, $"{project} (Product {TargetProfile.Windows.Target}): Completed"));
+        Assert.Equal([[1]], await ListsAsync(client, this.PathOf("App", "main.kimi")));
+    }
+
+    [Fact]
     public async Task ProjectsWithTestsGetATestUnit()
     {
         var project = this.WriteProject("App", ("main.kimi", Valid + "#Test\nfunc check()\n    $expect(true)\n"));
@@ -324,6 +371,19 @@ public sealed class LspProjectDiagnosticTest : IDisposable
         var diagnostics = await client.PublishAsync(project);
         Assert.Contains(diagnostics.EnumerateArray(), x => x.GetProperty("code").GetString() == code);
         Assert.Contains(client.Received, x => LspTestClient.IsLog(x, $"{project} (Test {target}): Blocked"));
+    }
+
+    // SPEC 23.4 (PLAN G1617): of several product targets, the Test unit takes the first with a row in the target table, not the first.
+    [Fact]
+    public async Task ATestUnitPassesOverATargetWithoutARow()
+    {
+        var source = Valid + "#Test\nfunc check()\n    $expect(true)\n";
+        var project = this.WriteProject("App", ("main.kimi", source), $"Targets={{\"x86_64-unknown-linux-gnu\", \"{TargetProfile.Windows.Target}\"}}");
+        await using var client = new LspTestClient();
+        await client.InitializeAsync("{\"checkQuietPeriodMs\":0,\"allTargets\":true}");
+        await client.OpenAsync(this.PathOf("App", "main.kimi"), source);
+        var log = await client.ReceiveAsync(x => LspTestClient.IsLog(x, $"{project} (Test"));
+        Assert.Equal($"{project} (Test {TargetProfile.Windows.Target}): Completed", log.GetProperty("params").GetProperty("message").GetString());
     }
 
     // SPEC 23.4, IMPL 20.3 and 20.6.1 (PLAN G1617): a Test unit is test preparation of its target, the session's or the first product
@@ -432,7 +492,7 @@ public sealed class LspProjectDiagnosticTest : IDisposable
     {
         var library = this.WriteProject("Lib", ("main.kimi", "func two() -> i32 => 2 +\n"), "PackageId=\"lib\" PackageVersion=\"1\"");
         var project = this.WriteProject("App", ("main.kimi", Valid), string.Empty, "Lib={PackageId=\"lib\" PackageVersion=\"1\" Project=\"../Lib/Lib.kimiproj\"}");
-        var resolution = DependencyResolver.Resolve(project, TargetProfile.Windows.Target, Compilation.CurrentLanguageVersion, TestContext.Current.CancellationToken);
+        var resolution = DependencyResolver.Resolve(project, TestInputs.Disk(), TargetProfile.Windows.Target, Compilation.CurrentLanguageVersion, TestContext.Current.CancellationToken);
         DependencyLock.Update(DependencyLock.PathForProject(project), resolution, TestContext.Current.CancellationToken); // A check never restores.
         await using var client = new LspTestClient();
         await client.InitializeAsync();
@@ -440,6 +500,100 @@ public sealed class LspProjectDiagnosticTest : IDisposable
         Assert.NotEqual(0, (await client.PublishAsync(this.PathOf("Lib", "main.kimi"))).GetArrayLength());
         Assert.Contains(client.Received, x => LspTestClient.IsLog(x, $"{project} (Product"));
         Assert.DoesNotContain(client.Received, x => LspTestClient.IsLog(x, $"{library} (Product"));
+    }
+
+    // SPEC 23.4: a document of two projects has one list, in which an error of both stands once beside an error of one; when a project goes,
+    // the other's list stays.
+    [Fact]
+    public async Task ADocumentOfTwoProjectsHasOneMergedList()
+    {
+        const string Linux = "x86_64-unknown-linux-musl";
+        const string Source = "func one() -> i32 => true\n#if linux\n    func two() -> i32 => true\n";
+        var project = this.WriteProject("App", ("main.kimi", Source));
+        var other = this.PathOf("App", "Other.kimiproj");
+        File.WriteAllText(other, $"OutputKind=\"Library\" Targets={{\"{Linux}\"}}");
+        var main = this.PathOf("App", "main.kimi");
+        await using var client = new LspTestClient();
+        await client.InitializeAsync();
+        await client.OpenAsync(main, Source);
+        await client.ReceiveAsync(x => LspTestClient.IsLog(x, $"{project} (Product {TargetProfile.Windows.Target}): Completed"));
+        await client.ReceiveAsync(x => LspTestClient.IsLog(x, $"{other} (Product {Linux}): Completed"));
+        var lists = await ListsAsync(client, main);
+        Assert.Equal([0, 2], lists[^1]);
+
+        File.Delete(other);
+        await client.NotifyAsync("workspace/didChangeWatchedFiles", $"{{\"changes\":[{{\"uri\":\"{LspTestClient.Uri(other)}\",\"type\":3}}]}}");
+        await client.PublishAsync(main);
+        lists = await ListsAsync(client, main);
+        Assert.Equal([0], lists[^1]);
+    }
+
+    // SPEC 23.4: when the project file names another target, the unit of the former target goes, and its list with it.
+    [Fact]
+    public async Task ARewrittenTargetRetiresItsUnitAndItsList()
+    {
+        const string Linux = "x86_64-unknown-linux-musl";
+        const string Source = "#if windows\n    func one() -> i32 => true\n";
+        var project = this.WriteProject("App", ("main.kimi", Source));
+        var main = this.PathOf("App", "main.kimi");
+        await using var client = new LspTestClient();
+        await client.InitializeAsync();
+        await client.OpenAsync(main, Source);
+        await client.ReceiveAsync(x => LspTestClient.IsLog(x, $"{project} (Product {TargetProfile.Windows.Target}): Completed"));
+
+        this.WriteProject("App", ("main.kimi", Source), $"Targets={{\"{Linux}\"}}");
+        await client.NotifyAsync("workspace/didChangeWatchedFiles", $"{{\"changes\":[{{\"uri\":\"{LspTestClient.Uri(project)}\",\"type\":2}}]}}");
+        await client.ReceiveAsync(x => LspTestClient.IsLog(x, $"{project} (Product {Linux}): Completed"));
+        var lists = await ListsAsync(client, main);
+        Assert.Equal([[1], []], lists);
+    }
+
+    // SPEC 23.4: the former target's Test unit stays until the new target's Product unit has reported, so an error of both is not sent anew.
+    [Fact]
+    public async Task AnErrorOfBothUnitsIsNotSentAgainWhenTheTargetIsReplaced()
+    {
+        const string Linux = "x86_64-unknown-linux-musl";
+        const string Source = "func one() -> i32 => true\n\n#Test\nfunc checks()\n    $expect(one() == 1)\n";
+        var project = this.WriteProject("App", ("main.kimi", Source));
+        var main = this.PathOf("App", "main.kimi");
+        await using var client = new LspTestClient();
+        await client.InitializeAsync();
+        await client.OpenAsync(main, Source);
+        await client.ReceiveAsync(x => LspTestClient.IsLog(x, $"{project} (Test {TargetProfile.Windows.Target}): Completed"));
+
+        this.WriteProject("App", ("main.kimi", Source), $"Targets={{\"{Linux}\"}}");
+        await client.NotifyAsync("workspace/didChangeWatchedFiles", $"{{\"changes\":[{{\"uri\":\"{LspTestClient.Uri(project)}\",\"type\":2}}]}}");
+        await client.ReceiveAsync(x => LspTestClient.IsLog(x, $"{project} (Test {Linux}): "));
+        Assert.Equal([[0]], await ListsAsync(client, main));
+    }
+
+    // SPEC 23.4 (PLAN G4187): when the project file names no target any more, its Test unit goes as its Product unit does, and their list with
+    // them: without a target nothing decides later whether the Test unit stays.
+    [Fact]
+    public async Task AProjectWithoutATargetRetiresItsTestUnitAndItsList()
+    {
+        const string Source = "func one( -> i32\n";
+        var project = this.WriteProject("App", ("main.kimi", Source));
+        var main = this.PathOf("App", "main.kimi");
+        await using var client = new LspTestClient();
+        await client.InitializeAsync();
+        await client.OpenAsync(main, Source);
+        await client.ReceiveAsync(x => LspTestClient.IsLog(x, $"{project} (Test {TargetProfile.Windows.Target}): Completed"));
+
+        this.WriteProject("App", ("main.kimi", Source), "Targets={}");
+        await client.NotifyAsync("workspace/didChangeWatchedFiles", $"{{\"changes\":[{{\"uri\":\"{LspTestClient.Uri(project)}\",\"type\":2}}]}}");
+        await client.ReceiveAsync(x => LspTestClient.IsLog(x, $"{project} (Product): Blocked"));
+        var lists = await ListsAsync(client, main);
+        Assert.Equal([[0, 0], []], lists);
+    }
+
+    // The start lines of each list sent for a document so far; the answer to a request follows every list of the results adopted before it.
+    private static async Task<int[][]> ListsAsync(LspTestClient client, string path)
+    {
+        await client.HoverAsync(path, 0, 0);
+        return client.Received.Where(x => LspTestClient.IsPublish(x, LspTestClient.Uri(path)))
+            .Select(static x => x.GetProperty("params").GetProperty("diagnostics").EnumerateArray()
+                .Select(static y => y.GetProperty("range").GetProperty("start").GetProperty("line").GetInt32()).ToArray()).ToArray();
     }
 
     private string PathOf(params string[] parts) => Path.Combine([this.directory, .. parts]);

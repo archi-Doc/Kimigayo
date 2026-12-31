@@ -117,6 +117,8 @@ public sealed partial class Binding
                 return HirTables.Symbol(syntax)?.Pair is { } pair ? this.WithoutOwnerLayer(this.PairApplication(pair, this.Written(target, scope), null), scope) : this.Written(target, scope);
             case TypeSemanticsKoto { Type: not null } when bound.Components.Count == 1:
                 return this.Composed(bound, syntax, 0, scope, null);
+            case MemberAccessKoto or SyntaxFormKoto { Akind: KotoKind.RootName } when this.NamedAliasOf(syntax) is not null:
+                return this.WrittenEnvironment(syntax, bound, scope) ?? bound; // SPEC 18.2.2: the whole Type is the alias's, with the bindings of its path.
             case MemberAccessKoto or SyntaxFormKoto { Akind: KotoKind.RootName } when bound.Symbol?.Declaration is DeclarationContainerKoto:
                 return this.Composed(bound, syntax, syntax.TypeComponentCount, scope, this.WrittenEnvironment(syntax, bound, scope));
         }
@@ -204,15 +206,12 @@ public sealed partial class Binding
     {
         if (ContainerPath(syntax) is not MemberAccessKoto member || HirTables.TypeOf(member.Left) is not { } qualifierType ||
             this.Written(member.Left, scope) is not { } qualifier || ReferenceEquals(qualifier, qualifierType) ||
-            bound.Symbol!.Declaration is not DeclarationContainerKoto declaration ||
             (HirTables.Symbol(member.Left) ?? qualifierType.Symbol)?.Declaration is not DeclarationContainerKoto container)
         {
             return null;
         }
 
-        var parent = declaration.Parent as DeclarationContainerKoto;
-        return ReferenceEquals(container, parent) ? qualifier
-            : this.QualifierEnvironment(this.SelfType(HirTables.Symbol(container)!), bound.Symbol, container, parent, scope, syntax, out _) is { } declared
-                ? this.StoredType(declared, qualifier) : throw new InvalidOperationException($"`{qualifier}` selects no `{bound.Symbol.Name}` (InternalInvariant; SPEC 9.6).");
+        return this.QualifierEnvironment(this.SelfType(HirTables.Symbol(container)!), bound.Symbol!, container, scope, syntax, UseRow(UseNode(syntax)), out _) is { } declared
+            ? this.StoredType(declared, qualifier) : throw new InvalidOperationException($"`{qualifier}` selects no `{bound.Symbol!.Name}` (InternalInvariant; SPEC 9.6).");
     }
 }

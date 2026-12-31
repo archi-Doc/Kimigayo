@@ -109,7 +109,7 @@ public sealed partial class Binding
 
         iteration.Decomposition.Reset(null);
         iteration.Scope.Parent = scope;
-        iteration.Scope.Function = scope.Function;
+        (iteration.Scope.Function, iteration.Scope.Body) = (scope.Function, scope.Body);
         this.ResetSynthetic(iteration.Subject);
 
         // SPEC 15.1.6, 14.6.2: the Subject acquired by the match's rule; one borrowed in place is the Subject Place `$for.subject`, the
@@ -146,7 +146,7 @@ public sealed partial class Binding
         {
             var name = source.Bindings[i];
             duplicate ??= HirTables.Symbol(name)!.Next is not null ? name : null;
-            var slot = source.IsTupleBinding && tuple?.Kind == BoundTypeKind.Tuple && i < tuple.Components.Count ? tuple.Components[i] : element;
+            var slot = !source.IsTupleBinding ? element : tuple?.Kind == BoundTypeKind.Tuple && i < tuple.Components.Count ? tuple.Components[i] : null;
             var slotReach = reach;
             var slotLayers = 0;
             var selected = decomposition is not null && source.IsTupleBinding && slot is not null && name.IdentifierName != "_"
@@ -179,11 +179,23 @@ public sealed partial class Binding
             this.AcquireReferenceBindings(decomposition); // Before the body, which states the item bindings' atoms.
         }
 
+        // The Subject and the item's shape are judged before the names and the body, which rest on them (SPEC 23.1.2).
+        var failed = iterable is null || !userEntry;
+        if (iterable is not null && !userEntry)
+        {
+            this.FailIterationSubject(source, scope, iterable);
+        }
+        else if (!failed && source.IsTupleBinding && (tuple?.Kind != BoundTypeKind.Tuple || tuple.Components.Count != source.Bindings.Count))
+        {
+            this.Record(source, BindingRequirement.TypeMismatch, []);
+            failed = true;
+        }
+
         for (var i = 0; i < source.Bindings.Count; i++)
         {
-            // SPEC 23.1.2: a binding of a failed iterable rests on it, as a local rests on a failed initializer (BindReference).
+            // SPEC 23.1.2: a binding of a failed iterable or loop rests on it, as a local rests on a failed initializer (BindReference).
             _ = iterable is null ? this.CompleteDependent(source.Bindings[i], source.Iterable)
-                : HirTables.Symbol(source.Bindings[i])!.Type is { } item ? Complete(source.Bindings[i], item) : this.CompleteUntyped(source.Bindings[i], source.Iterable);
+                : HirTables.Symbol(source.Bindings[i])!.Type is { } item ? Complete(source.Bindings[i], item) : this.CompleteUntyped(source.Bindings[i], source.Iterable, source);
         }
 
         this.BindNode(source.Body, scope);
@@ -193,28 +205,13 @@ public sealed partial class Binding
             return this.CompleteDependent(source, duplicate);
         }
 
-        if (iterable is null)
-        {
-            return this.CompleteUntyped(source, source.Iterable);
-        }
-
-        if (!userEntry)
-        {
-            return this.FailIterationSubject(source, scope, iterable);
-        }
-
-        if (source.IsTupleBinding && (tuple?.Kind != BoundTypeKind.Tuple || tuple.Components.Count != source.Bindings.Count))
-        {
-            return this.Record(source, BindingRequirement.TypeMismatch, []);
-        }
-
-        return this.FinishResult(source, result);
+        return failed ? this.CompleteUntyped(source, source.Iterable) : this.FinishResult(source, result);
     }
 
     // SPEC 14.6.2: a missing entry conformance is an error of the Subject, decided like any other Contract requirement:
     // refuted for a Type that lacks it, unproven for one whose conformance is not established, such as an unconstrained Type
     // parameter. A proven conformance whose entry or step did not bind remains an implementation boundary of the loop.
-    private BoundType? FailIterationSubject(ForKoto source, BindingScope scope, BoundType subject)
+    private void FailIterationSubject(ForKoto source, BindingScope scope, BoundType subject)
     {
         var entry = this.IterationEntry(source, scope, ref subject);
         var proposition = this.Proposition(subject, entry);
@@ -223,7 +220,8 @@ public sealed partial class Binding
         {
             // SPEC 23.1.2: the boundary's input is the entry or step call that did not bind.
             var input = this.FailedInput(HirTables.EntryCall(source)) ?? this.FailedInput(HirTables.Iteration(source)!.Next);
-            return this.Record(source, BindingRequirement.Unsupported, input is { } failed ? [failed] : []);
+            this.Record(source, BindingRequirement.Unsupported, input is { } failed ? [failed] : []);
+            return;
         }
 
         // SPEC 4.6.4: a range Subject's record relates its selected entry (role 2, "entry") and keeps the proposition, whose boundary Types
@@ -234,7 +232,6 @@ public sealed partial class Binding
             proof,
             proof != ConstraintProof.Error && IsRangeShape(subject) ? [new(ProblemFactKind.Related, this.FactSite(entry.Declaration), 2), this.PropositionFact(source.Iterable, proposition)] : [],
             BindingState.Invalid);
-        return this.CompleteUntyped(source, source.Iterable);
     }
 
     // SPEC 14.6.2, 3.4.3: the Subject mode selects the entry, which a borrowing mode searches at the referent of every
@@ -265,20 +262,20 @@ public sealed partial class Binding
         var nominal = library || (subject.Symbol is { Declaration: StructKoto or EnumKoto } && this.SelectConformance(subject, entry.Type!, scope, source, out _) is not null &&
                 this.ProveConstraint(subject, entry, scope, source) is var proof &&
                 (proof == ConstraintProof.Proven || (proof != ConstraintProof.Refuted && !IsRangeShape(subject))));
-        if (!nominal && !this.PremiseRefines(subject, entry, scope))
+        if (!nominal && !this.Supply(this.Proposition(subject, entry), scope).Positive)
         {
             return false;
         }
 
         // The entry call is bound in the loop's scope, as its next call is (BindIterationNext): its input may be the Subject Place.
-        this.projectionUses.Add((source, subject, entry));
+        this.projectionUses.Add((source, subject, entry, false));
         var loop = HirTables.Iteration(source)!.Scope;
         if ((library ? this.BindEntryRequirement(source, loop, subject, operand, entry) : this.BindEntryMember(source, loop, operand, method)) is not { } iterator)
         {
             return false;
         }
 
-        this.projectionUses.Add((source, iterator, this.Library.LendingIterator));
+        this.projectionUses.Add((source, iterator, this.Library.LendingIterator, false));
         if (this.BindIterationNext(source, iterator) is not { Components.Count: 1 } option || !ReferenceEquals(option.Symbol, this.Library.Option))
         {
             return false;
@@ -463,7 +460,7 @@ public sealed partial class Binding
         var match = plan.Decomposition;
         match.Reset(plan.Next); // The step's result is the Subject; the plan's Owner is the synthesized match.
         match.Mode = SubjectMode.ByValue;
-        match.SubjectBorrow = borrow; // The loop's Subject Borrow (AcquireSubject), read by HIR's and RawOrigins' ForKoto rows and MIR's For.
+        match.SubjectBorrow = borrow; // The loop's Subject Borrow (AcquireSubject), read by HIR's ForKoto row and MIR's For.
         match.SubjectType = subject; // The iterable's Type as bound, read by MIR's For (HoldSubject).
         match.Coverage = new(MatchCoverageState.Exhaustive);
         Complete(plan.Match, BoundType.Unit);

@@ -791,6 +791,70 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
         return true;
     }
 
+    /// <summary>Parses an alias declaration at its word (SPEC F.6.1): <c>alias Name = Target</c> of the source root, a group or a struct,
+    /// or the root's <c>alias Path</c>. It takes no attribute, and an opening one no access word: a pending one is reported and attaches
+    /// to nothing.</summary>
+    /// <param name="reader">The token reader.</param>
+    /// <param name="named">Whether it writes a Name (<see cref="Parser.IsNamedAliasStart"/>).</param>
+    /// <returns>The alias, or null where its target failed: that alias declares nothing.</returns>
+    private protected AliasKoto? ParseAlias(ref TokenReader reader, bool named)
+    {
+        Parser.ReportPendingAttributes(ref reader);
+        if (!named)
+        {
+            Parser.RejectAccessWord(ref reader);
+        }
+
+        // The prefix is taken before the target is read, so nothing lands there.
+        var access = reader.TakeContext().ModifierKind.ExtractAccessibilityModifiers();
+        var start = reader.Read().Span;
+        var name = reader.CurrentToken.Span;
+        var text = named ? reader.GetIdentifier(reader.Read()) : null;
+        var separator = named ? reader.Read() : default;
+
+        // SPEC F.6.1: a target is read by the Type production, a named one as any Type (a Function Type too). An opening one starts at the root with or
+        // without `::` (18.2.1); a named one keeps it, since its scopes may hide a root's name.
+        var targetStart = reader.CurrentTokenRange.Start;
+        if (!named)
+        {
+            reader.TryConsume(TokenKind.ColonColon);
+        }
+
+        var target = Parser.ParseType(ref reader, named ? Parser.TypeContext.Type : Parser.TypeContext.AnnotatedType);
+        var failed = target is ErrorKoto || reader.CodeContext.RecoveryCause(target) is not null;
+        var failure = reader.Diagnostic.LastError;
+        if (separator.Kind == TokenKind.EqualsGreaterThan)
+        {
+            // The former arrow is reported once and the alias is read as written; '=' takes its place only before a target on its line.
+            var repairs = !failed && reader.SameLine(name.End, targetStart) ? reader.ReplaceToken(separator.Span, TokenKind.Equals.ToText()) : null;
+            reader.Unexpected(SyntaxForm.NamingArrow, separator.Span, repairs);
+        }
+
+        if (failed)
+        {
+            // A target whose Name failed declares no alias; the declaration is skipped with what it would attach.
+            Parser.OmitDeclaration(ref reader, failure);
+            return null;
+        }
+
+        var alias = new AliasKoto(ref reader, target, text, start) { NameSpan = name, Modifier = access };
+        if (named)
+        {
+            reader.Document(alias, reader.PreviousSyntaxEnd);
+            reader.Hover(alias, name);
+            Parser.JudgeProtectedPlacement(alias, this);
+        }
+
+        // The line ends after the target; an indented block under it is one record, skipped whole.
+        reader.ExpectLineEnd();
+        if (reader.TrySkipSeparatorsTo(TokenKind.StartBlock))
+        {
+            reader.ExpectLineEnd();
+        }
+
+        return alias;
+    }
+
     /// <summary>Attempts to parse one Property or function declaration.</summary>
     /// <param name="reader">The token reader.</param>
     /// <param name="declarationOrder">The current declaration-order state.</param>
@@ -1149,7 +1213,7 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
             }
 
             CheckDeclarationOrder(ref reader, ref state.DeclarationOrder, DeclarationOrder.TypeConstraint, subject);
-            reader.ExpectLineEnd();
+            reader.ExpectLineEnd(bodyMayFollow: true);
             if (constraint is not null)
             {
                 Parser.ParseCallableEffects(ref reader, constraint);
@@ -1164,6 +1228,21 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
         {
             // An indented block that no member header introduces is skipped whole; it never ends the Container (SPEC F.4.1).
             Parser.OmitDeclaration(ref reader, reader.Unexpected(SyntaxForm.IndentedBody));
+            return;
+        }
+
+        if (Parser.IsAliasStart(ref reader))
+        {
+            // A named alias stands where a Container nests (SPEC 6.1.1), but in no conditional conformance's block.
+            if (!state.ParseDeclarationContainers || list.IsDetached || !Parser.IsNamedAliasStart(ref reader))
+            {
+                Parser.OmitDeclaration(ref reader, reader.Unexpected(SyntaxForm.AliasDeclaration, token.Span));
+            }
+            else if (this.ParseAlias(ref reader, named: true) is { } alias)
+            {
+                this.AddLast(alias);
+            }
+
             return;
         }
 

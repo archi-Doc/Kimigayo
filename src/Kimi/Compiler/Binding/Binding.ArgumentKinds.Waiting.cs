@@ -10,13 +10,13 @@ namespace Kimi.Compiler;
 // its position's Type under the solution (SPEC 10.5.1, 10.5.2, 7.7.4). A position is an argument's or a payload's, or that of a literal's part within
 // one (a Tuple or array literal's element, a Dictionary literal's key or value). TakeWaiting is the one walk that finds such
 // callables, through the forms LiteralPart defines, which also decide where an anonymous function among a call's join results waits
-// for its call (CallableTarget; DECISIONS BU-43), and CallableSlotType the one test of F; they read a pattern and a slot owner only,
+// for its call (PartHolder; DECISIONS BU-43), and CallableSlotType the one test of F; they read a pattern and a slot owner only,
 // so the queries of a call and of a Case construction (UnsolvedSlots, WaitingPartsBind) and the completions
 // over a SlotSolution share them. Whether such an F is fixed with no outer expectation, so that a nested call's or construction's
 // result is typed without one, is FixesWithoutExpectation, read through OpenWaitingSlots by both (DECISIONS BU-2, D4). The part
 // path through the same forms is here too: PartCore, down to the part a form delivers, the one key of a part's recorded kind
 // (Binding.ArgumentKinds.cs); PartParent and PartHolder, up toward its argument, the walk by which a part finds its argument probe
-// (UnderArgumentProbe) and the result target its call completes it at (CallableTarget).
+// (UnderArgumentProbe) and its decider (PositionTarget).
 public sealed partial class Binding
 {
     // A consumer of TakeWaiting: it takes each waiting callable at its position and slot F, and stops the walk by returning false.
@@ -35,10 +35,9 @@ public sealed partial class Binding
     // SPEC 7.4.4, 10.5.1, 12.4.1, 12.4.3 (DECISIONS BU-43, G980): a literal argument's parts, each classified as an argument at its own
     // position, where its call completes a waiting callable in it: a Tuple or array literal's elements, a Dictionary literal's keys and
     // values (entry by entry, key first). LiteralPartCount is their number, -1 for any other form; LiteralPart gives part `index` and
-    // the `child` it is checked at (LiteralPartChild): the component of the aggregate's Type (ExpectedChild's index, the ComponentPath
-    // step of WaitingWithin and Within), a Tuple element's its index, an array element's 0, a key's 0 and a value's 1. It is not the
+    // the `child` it is checked at (LiteralPartChild): the component of the aggregate's Type (ExpectedChild's index), a Tuple element's its index, an array element's 0, a key's 0 and a value's 1. It is not the
     // walks' child position (IndexedChildren, AddIndexedChild: by index for arrays). The one definition of the forms the part walks
-    // (TakeWaiting, the fit, the preparation, the completion) and the part path (PartHolder, CallableTarget) pass.
+    // (TakeWaiting, the fit, the preparation, the completion) and the part path (PartHolder, PositionTarget) pass.
     private static int LiteralPartCount(Koto node) => node switch
     {
         TupleLiteralKoto tuple => tuple.Elements.Count,
@@ -71,18 +70,6 @@ public sealed partial class Binding
         _ => throw new InvalidOperationException("A literal part belongs to a Tuple, array or Dictionary literal (InternalInvariant)."),
     };
 
-    // The result target at whose position its call completes a waiting callable: the first result target on the part path (PartParent).
-    private static Koto? CallableTarget(Koto node)
-    {
-        var source = node;
-        while (PartHolder(source) is { } holder)
-        {
-            source = holder;
-        }
-
-        return ResultTarget(source);
-    }
-
     // The part path, down (SPEC 10.5.1, 14.4, 14.9.1): the part a form delivers, through parentheses, a label and an expression body
     // (DeliveredOperand), the one key of a part's recorded kind.
     private static Koto PartCore(Koto node)
@@ -98,6 +85,9 @@ public sealed partial class Binding
     // The part path, up: the next node from a part toward its argument, the form that delivers it or the literal it is a part of
     // (PartHolder), else the result target it is a source of (ResultTarget: a selection body, a transfer's operand, a `do` body).
     private static Koto? PartParent(Koto node) => PartHolder(node) ?? ResultTarget(node);
+
+    // The end of the part path up from a node: the argument, payload or other whole that it is, or is a part of.
+    private static Koto WholeOf(Koto node) => PartParent(node) is { } parent ? WholeOf(parent) : node;
 
     // The form delivering the part or the aggregate whose part it is (LiteralPartCount), or null.
     private static Koto? PartHolder(Koto node)

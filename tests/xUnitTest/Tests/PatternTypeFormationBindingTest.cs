@@ -30,6 +30,18 @@ public class PatternTypeFormationBindingTest
     private const string Slot = "enum Slot<s2/U> {origin c}\n    s2 is owner or ref\n    Both(s2{c}/U, ref{c}/i32)\nfunc f<s/T, V>(v: s{origin b}/T, x: ref{origin a}/i32) -> i32\n    s is owner or ref\n";
     private const string SlotMatch = "    match Slot<s/T>.Both(v@move, x)\n        .Both(let p, let r)\n            return r@follow\n";
 
+    // AnOmittedCaseArgumentsOriginIsTheMatchedOne's Types and the head of its function.
+    private const string Matched = "enum Side<A, B>\n    Left(A)\n    Right(B)\nstruct Keep<T>\n    T is Owned\n    public let item: T\n    public init(item: T) => self.item = item@move\nstruct Bus<T>\n    public init() => ()\n    public enum Event\n        Heard(T)\n        Closed\n" +
+        "struct Near {origin long, origin short}\n    long outlives short\n    public let far: ref{long}/i32\n    public let near: ref{short}/i32\n    public init(far: ref{long}/i32, near: ref{short}/i32)\n        self.far = far\n        self.near = near\n" +
+        "func read(x: ref{origin a}/i32, y: ref{origin b}/i32) -> ref{a}/i32\n";
+
+    // AMatchOverAWaitingTypeIsAskedForEveryArm's Types and the heads of its functions: a clause of each holds for a region of the body only once the body's regions have closed.
+    private const string Waiting = "contract Kind\n    associate Part{origin s}\ncontract Show\n    func show(self: ref/Self) -> i32\nenum Slot<P> {origin a}\n    P is Kind\n    P.(Kind).Part{a} is Show\n    Full(ref{a}/i32)\n    Empty\n" +
+        "struct Desk<P> {origin a}\n    P is Kind\n    P.(Kind).Part{a} is Show\n    public var slot: Slot<P>{a}\n    public init(slot: Slot<P>{a}) => self.slot = slot@move\nenum Keep<T>\n    T is Owned\n    Full(T)\n    Empty\n";
+
+    private const string WaitingHead = "func read<P>(e: ref{static}/i32, near: ref/i32) -> i32\n    P is Kind\n    P.(Kind).Part{static} is Show\n";
+    private const string WaitingSlot = "    var v = Slot<P>.Full(e)\n    v = .Empty\n";
+
     // PLAN G464 (SPEC 15.6.1, 15.3.4): a pattern's Type holding a Function Type is formed without the nested signature, whose input is
     // its premise, so the plan is Proven (dev: UnprovenConstraint_Kd at each pattern and Unsupported_Kd at each arm of the Pending plan).
     [Theory]
@@ -49,6 +61,64 @@ public class PatternTypeFormationBindingTest
     [InlineData("cover-i", "bool", ".A(true) => return 1", ".B", "NonExhaustiveMatch_Kd: match x")]
     public void APayloadIsMatchedInTheFormItsPremiseGives(string form, string item, string arm, string rest, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, Payload + "func use<T>(x: En<T>, o: ref{origin q}/i32) -> i32\n    T is HasItem\n    T.(HasItem).Item is " + item + "\n    match x\n        " + arm + "\n        " + rest + " => return 0\npublic func main() => ()\n", records);
+
+    // SPEC 6.5.2 item 3, 8.2.3, 15.3.4 (PLAN G4068): a written Type argument of a Case Pattern's qualifier equals the matched Type's where the two are
+    // one Type at the match: two spellings of a Function Type, each with per-call Origins of its own, or two names that a premise makes one.
+    // Fail-before: InvalidPattern_Kd at the first four rows too. SPEC 6.5.2 item 3, 15.4.2 (PLAN G4095): an Origin that it omits outside a nested signature is
+    // the matched Type's at the same position, so another Type there is the one InvalidPattern_Kd. Fail-before, from `ref/i32`: MissingOriginBinding_Kd at each.
+    [Theory]
+    [InlineData("(ref/i32) -> ()", "(ref/i32) -> ()", true)]
+    [InlineData("(ref/T, ref/T) -> bool", "(ref/U, ref/U) -> bool", true)]
+    [InlineData("(string, [2 of (ref/i32) -> ref/i32])", "(string, [2 of (ref/i32) -> ref/i32])", true)]
+    [InlineData("T", "U", true)]
+    [InlineData("(ref/i32) -> ()", "(ref/i64) -> ()", false)]
+    [InlineData("(ref/i32) -> ()", "(ref{static}/i32) -> ()", false)]
+    [InlineData("(ref/i32) -> ref/i32", "(ref/i32) -> ref{static}/i32", false)]
+    [InlineData("T", "V", false)]
+    [InlineData("ref/i32", "ref/i32", true)]
+    [InlineData("uniq/ref/string", "uniq/ref/string", true)]
+    [InlineData("(T, Option<ref/i32>)", "(U, Option<ref/i32>)", true)]
+    [InlineData("((ref/i32) -> (), Slice<i32>)", "((ref/i32) -> (), Slice<i32>)", true)]
+    [InlineData("ref/i32", "ref/i64", false)]
+    [InlineData("ref/i32", "uniq/i32", false)]
+    [InlineData("ref/i32", "ref/ref/i32", false)]
+    [InlineData("(ref/i32, ref/i32)", "(ref/i64, ref/i32)", false)]
+    [InlineData("((ref/i32) -> (), ref/i32)", "((uniq/i32) -> (), ref/i32)", false)]
+    public void AWrittenCaseArgumentIsTheMatchedOne(string matched, string written, bool same)
+        => CompilationTestHelper.AssertRecordsAtLines(
+            matched + " / " + written,
+            "func f<T, U, V>(o: Option<" + matched + ">)\n    T is U\n    match o\n        Option<" + written + ">.Some(_) => ()\n        .None => ()\npublic func main() => ()\n",
+            same ? string.Empty : "InvalidPattern_Kd: Option<" + written + ">.Some(_) => ()");
+
+    // SPEC 6.5.2 item 3, 8.2.3, 15.2.2: the same for an Origin: under `a outlives b` the meet `{a and b}` is b, the matched one; without the premise
+    // it is another. Fail-before: InvalidPattern_Kd with the premise too.
+    [Theory]
+    [InlineData("    a outlives b\n", "")]
+    [InlineData("", "InvalidPattern_Kd: Option<ref{a and b}/i32>.Some(let n) => return n@follow")]
+    public void AWrittenCaseArgumentsOriginIsTheMatchedOne(string premise, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(
+            premise,
+            "func read(x: ref{origin a}/i32, o: Option<ref{origin b}/i32>) -> i32\n" + premise + "    match o@move\n        Option<ref{a and b}/i32>.Some(let n) => return n@follow\n        .None => return x@follow\npublic func main() => ()\n",
+            records);
+
+    // SPEC 6.5.2 item 3, 14.8.1, 15.4.2 (PLAN G4095): the omitted Origin is the matched Type's wherever the match stands and whatever Origin that is, an enclosing
+    // Container's argument's included, beside a written one, which stays what it says; the payload keeps it. Fail-before: MissingOriginBinding_Kd and
+    // InvalidPattern_Kd at each Pattern (InvalidPattern_Kd alone in the initializer).
+    [Theory]
+    [InlineData("half", "    let side: Side<ref{a}/i32, ref{b}/i32> = .Left(x)\n    match side@move\n        Side<ref{a}/i32, ref/i32>.Left(let n) => return n\n        _ => return x\n", "")]
+    [InlineData("half-other", "    let side: Side<ref{a}/i32, ref{b}/i32> = .Left(x)\n    match side@move\n        Side<ref{b}/i32, ref/i32>.Left(let n) => return n\n        _ => return x\n", "InvalidPattern_Kd: Side<ref{b}/i32, ref/i32>.Left(let n) => return n")]
+    [InlineData("kept", "    let side: Side<ref{b}/i32, i32> = .Left(y)\n    match side@move\n        Side<ref/i32, i32>.Left(let n) => return n\n        _ => return x\n", "UnprovenOriginRelation_Kd: Side<ref/i32, i32>.Left(let n) => return n")]
+    [InlineData("outer", "    let event: Bus<ref{a}/i32>.Event = .Heard(x)\n    match event@move\n        Bus<ref/i32>.Event.Heard(let n) => return n\n        _ => return x\n", "")]
+    [InlineData("outer-other", "    let event: Bus<ref{a}/i32>.Event = .Heard(x)\n    match event@move\n        Bus<ref/i64>.Event.Heard(_) => return x\n        _ => return x\n", "InvalidPattern_Kd: Bus<ref/i64>.Event.Heard(_) => return x")]
+    [InlineData("inferred", "    var found = Option.Some(x)\n    match found@move\n        Option<ref/i32>.Some(let n) => return n\n        .None => return x\n", "")]
+    [InlineData("initializer", "    let kept = match Option.Some(x)\n        Option<ref/i32>.Some(let n) => n\n        .None => x\n    return kept\n", "")]
+    [InlineData("owned", "    let lasting: Option<Keep<ref{static}/i32>> = .None\n    match lasting@move\n        Option<Keep<ref/i32>>.Some(let v) => return v.item\n        .None => return x\n", "")]
+    [InlineData("related", "    let pair: Option<Near{long: a, short: a}> = .None\n    match pair@move\n        Option<Near{short: a}>.Some(let v) => return v.far\n        .None => return x\n", "")]
+    public void AnOmittedCaseArgumentsOriginIsTheMatchedOne(string form, string body, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(
+            form,
+            Matched + body + "public func main() => ()\n",
+            records);
 
     // A payload's form, run.
     [Fact]
@@ -98,6 +168,45 @@ public class PatternTypeFormationBindingTest
             "PatternPayloadOpenSemantics",
             Slot.Replace("<s/T, V>", "<s/T>", StringComparison.Ordinal) + "    T is ref{a}/i32\n" + SlotMatch + "public func main()\n    let n: i32 = 7\n    let m = n@ref\n    Console.writeLine(\"\\(f(m@ref, m))\")\n",
             "7\n");
+
+    // SPEC 14.8.4, 15.3.6, 23.1.2 (PLAN G4231): a match over a Type whose clause is proven only once the regions of the body have closed needs every arm, as one over a
+    // Type proven before does. Fail-before: no record at any row, and the match read the payload of a Case that the value has not.
+    [Theory]
+    [InlineData("inferred", WaitingSlot + "    match v\n        .Full(let y) => return y@follow\n<arm>", "        .Empty => return 0\n", "match v")]
+    [InlineData("value", WaitingSlot + "    return match v\n        .Full(let y) => y@follow\n<arm>", "        .Empty => 0\n", "return match v")]
+    [InlineData("moved", WaitingSlot + "    match v@move\n        let w if e@follow > 9 => return 1\n<arm>", "        let w => return 0\n", "match v@move")]
+    [InlineData("option", "    var v = Option.Some(Slot<P>.Full(e))\n    v = .None\n    match v@ref\n        .Some(let s) => return 1\n<arm>", "        .None => return 0\n", "match v@ref")]
+    [InlineData("nested", WaitingSlot + "    var o = Option.Some(Slot<P>.Full(e))\n    o = .Some(v@move)\n    match o@ref\n        .None => return 0\n        .Some(let s) => match s\n            .Full(let y) => return y@follow@follow\n<arm>", "            .Empty => return 1\n", ".Some(let s) => match s")]
+    [InlineData("part", "    var d = Desk<P>.init(Slot<P>.Full(e))\n    d.slot = .Empty\n    match d.slot\n        .Full(let y) => return y@follow\n<arm>", "        .Empty => return 0\n", "match d.slot")]
+    [InlineData("element", "    var row = [Slot<P>.Full(e)]\n    row[0] = .Empty\n    match row[0]\n        .Full(let y) => return y@follow\n<arm>", "        .Empty => return 0\n", "match row[0]")]
+    [InlineData("choice", WaitingSlot + "    var u = Slot<P>.Full(e)\n    let w = if e@follow > 9 => u@move else => v@move\n    match w\n        .Full(let y) => return y@follow\n<arm>", "        .Empty => return 0\n", "match w")]
+    [InlineData("closure", WaitingSlot + "    let f = func [v@ref] () -> i32\n        match v\n            .Full(let y) => return y@follow@follow\n<arm>    return f()\n", "            .Empty => return 0\n", "match v")]
+    [InlineData("let", "    let v = Slot<P>.Full(e)\n    match v\n        .Full(let y) => return y@follow\n<arm>", "        .Empty => return 0\n", "match v")]
+    [InlineData("owned", "    var v: Keep<ref/i32> = .Full(e)\n    v = .Empty\n    match v\n        .Full(let y) => return y@follow\n<arm>", "        .Empty => return 0\n", "match v")]
+    public void AMatchOverAWaitingTypeIsAskedForEveryArm(string form, string body, string arm, string match)
+    {
+        var program = Waiting + WaitingHead + body + "public func main() => ()\n";
+        CompilationTestHelper.AssertRecordsAtLines(form, program.Replace("<arm>", arm, StringComparison.Ordinal), string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines(form + " without its last arm", program.Replace("<arm>", string.Empty, StringComparison.Ordinal), "NonExhaustiveMatch_Kd: " + match);
+    }
+
+    // SPEC 23.1.2: where the clause fails at last, the Type's record and the match's are two failures.
+    [Fact]
+    public void AMatchOverATypeThatFailsAtLastIsAskedForEveryArm()
+        => CompilationTestHelper.AssertRecordsAtLines(
+            "late",
+            Waiting + WaitingHead + "    var v = Slot<P>.Full(e)\n    v = .Full(near)\n    match v\n        .Full(let y) => return y@follow\npublic func main() => ()\n",
+            "UnprovenConstraint_Kd: var v = Slot<P>.Full(e) | NonExhaustiveMatch_Kd: match v");
+
+    // Each arm of such a match, run, a whole-Subject binding's too.
+    [Fact]
+    public void AMatchOverAWaitingTypeRuns()
+    {
+        const string Source = Waiting + "struct Tag {origin c}\n    Self is Show\n    public let n: ref{c}/i32\n    public init(n: ref{c}/i32) => self.n = n\n    public func show(self: ref/Self) -> i32 => self.n@follow\nstruct Word\n    Self is Kind\n    associate Part{origin s} is Tag{s}\n" + WaitingHead +
+            "    var v = Slot<P>.Full(e)\n    if e@follow > 9 => v = .Empty\n    match v@move\n        let w => match w@ref\n            .Full(let y) => return y@follow@follow\n            .Empty => return 0\n" +
+            "group Store\n    public let small: i32 = 7\n    public let large: i32 = 10\npublic func main() => Console.writeLine(\"\\(read<Word>(Store.small@ref, Store.small@ref)) \\(read<Word>(Store.large@ref, Store.small@ref))\")\n";
+        ScalarEmissionTest.EmitFixture("PatternWaitingType", Source, "7 0\n");
+    }
 
     [Theory]
     [InlineData("Box<string>", "_")]

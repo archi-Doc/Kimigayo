@@ -132,6 +132,17 @@ public class IndexableContractTest
     private const string Num = "struct Num\n    Self is Addable<Num>\n    associate Addable<Num>.Output is Num\n    public init() => ()\n" +
         "    public func added(self: ref/Self, right: ref/Num) -> Num => Num.init()\n";
 
+    // A table read by an i32 where its rows are counted and by an i64 where they are named (PLAN G3665), its heir, and one whose two keys may be one.
+    private const string Tables = "contract Counted\ncontract Named\nstruct Shelf\n    Self is Counted\nstruct Person\n    Self is Named\nstruct Both\n    Self is Counted\n    Self is Named\n" +
+        "open struct Table<R>\n    Self is UniqIndexable<i32> when R is Counted\n        associate Indexable<i32>.Element is i32\n" +
+        "        public func index(self: ref/Self, key: ref/i32) -> ref{self}/i32 => self.count@ref\n        public func indexUniq(self: uniq/Self, key: ref/i32) -> uniq{self}/i32 => self.count@uniq\n" +
+        "    Self is UniqIndexable<i64> when R is Named\n        associate Indexable<i64>.Element is string\n" +
+        "        public func index(self: ref/Self, key: ref/i64) -> ref{self}/string => self.name@ref\n        public func indexUniq(self: uniq/Self, key: ref/i64) -> uniq{self}/string => self.name@uniq\n" +
+        "    public var count: i32 = 12\n    public var name: string = \"ann\"\n    public init() => ()\nstruct Shelves: Table<Shelf>\n    public init(): base() => ()\n" +
+        "contract First<K>: Indexable<K>\ncontract Last<K>: Indexable<K>\nstruct Keys<R, X, Y>\n    Self is First<X> when R is i32\n    Self is Last<Y> when R is string\n" +
+        "    associate Indexable<X>.Element is i32\n    associate Indexable<Y>.Element is i32\n    let a: i32 = 1\n    let b: i32 = 2\n    public init() => ()\n" +
+        "    public func index(self: ref/Self, key: ref/X) -> ref{self}/i32 => self.a@ref\n    public func index(self: ref/Self, key: ref/Y) -> ref{self}/i32 => self.b@ref\n";
+
     public static TheoryData<string, string, string> Fixtures => new()
     {
         { "CopyRead", Pair + "var pair = Pair<i32>.init(1, 2)\nlet second = pair[1]\nlet key: isize = 0\nrequire second == 2 and pair[key] == 1 else => $abort(\"read\")\npair[key] = 5\nrequire pair[0] == 5 else => $abort(\"write\")\nConsole.writeLine(\"ok\")", "ok\n" },
@@ -145,6 +156,7 @@ public class IndexableContractTest
         { "GenericArray", FirstPlace + FirstUniq + "var values: Array<i32> = [1, 2]\nfirstUniq(values@uniq)@follow = 40\nrequire firstPlace(values) == 40 and values.index(1)@follow == 2 and values[0] == 40 else => $abort(\"array\")\nConsole.writeLine(\"ok\")", "ok\n" },
         { "GenericSlice", FirstPlace + "func pick(values: ref{origin a}/Array<string>) -> ref{a}/string\n    let view = values.slice()\n    return view.index(1)\nlet names: Array<string> = [\"a\", \"b\"]\nlet all = names.slice()\nConsole.writeLine(firstPlace(all))\nConsole.writeLine(pick(names))\nlet counts: Array<i32> = [7, 8]\nlet view = counts[1..]\nrequire firstPlace(view) == 8 and view.index(0)@follow == 8 and view[0] == 8 else => $abort(\"slice\")\nConsole.writeLine(\"ok\")", "a\nb\nok\n" },
         { "PlaceComparison", Pair + FirstPlace + "var names = Pair<string>.init(\"a\", \"b\")\nlet held = names[1]@ref\nrequire firstPlace(names) == \"a\" and names[1] == held and firstPlace(names) != held and held == names[1] else => $abort(\"compare\")\nConsole.writeLine(\"ok\")", "ok\n" },
+        { "ConditionalKeys", Tables + "var shelves = Table<Shelf>.init()\nvar people = Table<Person>.init()\nConsole.writeLine(\"\\(shelves[0]) \\(people[0])\")\nshelves[0] += 30\npeople[0] = \"bob\"\nlet keys = Keys<string, isize, isize>.init()\nConsole.writeLine(\"\\(shelves[0]) \\(people[0]) \\(Shelves.init()[0]) \\(keys[0])\")", "12 ann\n42 bob 12 2\n" },
     };
 
     [Theory]
@@ -212,12 +224,12 @@ public class IndexableContractTest
 
     // SPEC 8.2.3, 3.4.3, 8.3.2, 4.7.1: a Type parameter indexes through every Contract its premises supply for it, here through an identity
     // premise (`U is S` makes S one Type with U, whose Indexable row is S's): the indexer's gate, the synthesized call and the projection
-    // S.Element read the same rows (c2r, r14: rejected before R7-C2c2 c2-3a). A refinement naming a failed Contract supplies no evidence
-    // (8.3.1): the index is rejected beside the clause's own records (c1u, R2-4's unavailable refinement through an indexer).
+    // S.Element read the same rows (c2r, r14: rejected before R7-C2c2 c2-3a). An index through a refinement whose
+    // Contract has a failed clause has no record beside that of the clause's failed part (23.1.2; c1u).
     [Theory]
     [InlineData("func firstPlace<S, U>(items: ref/S) -> ref{items}/U.Element\n    U is Indexable<isize>\n    U is S\n    return items[0]@ref", "")]
     [InlineData("func firstPlace<S, U>(items: ref/S) -> ref{items}/S.Element\n    U is Indexable<isize>\n    U is S\n    return items[0]@ref", "")]
-    [InlineData("contract Seq: Indexable<isize>\n    Self is Missing\nfunc firstPlace<S>(items: ref/S) -> ref{items}/S.Element\n    S is Seq\n    return items[0]@ref", "InvalidConstraint_Kd NotIndexable_Kd UnresolvedBinding_Kd")]
+    [InlineData("contract Seq: Indexable<isize>\n    Self is Missing\nfunc firstPlace<S>(items: ref/S) -> ref{items}/S.Element\n    S is Seq\n    return items[0]@ref", "UnresolvedBinding_Kd")]
     // SPEC 4.7.1, 8.2.3 (PLAN G401): any abstract Type indexes through its premise: a pair target, under any restriction of `s`, through a
     // `ref` layer or the pair's original, and a projection; without the premise the index is rejected (and an unrestricted `s` keeps `ref/T`'s
     // role record, 8.1.1).
@@ -532,6 +544,26 @@ public class IndexableContractTest
             $"    b = {assigned}\n    return r\npublic func main() => ()\n";
         CompilationTestHelper.AssertRecordsAtLines($"b = {assigned}", program, records);
     }
+
+    // SPEC 4.7.1 step 1, 8.8.2, 10.1 (PLAN G3665): of the conformances that a Type states, one whose condition is Refuted at the receiver is none, so
+    // a literal key, which has no Type to choose by, takes the one left. One that is only unproven counts. Before, the index asked no condition, and
+    // each row without a record was AmbiguousBinding_Kd.
+    [Theory]
+    [InlineData("a read", "func f(t: ref/Table<Shelf>) -> i32 => t[0]\n", "")]
+    [InlineData("a read by the other key", "func f(t: ref/Table<Person>) -> ref{t}/string => t[0]@ref\n", "")]
+    [InlineData("a write", "func f(t: uniq/Table<Shelf>) -> () => t[0] = 5\n", "")]
+    [InlineData("an exclusive borrow", "func f(t: uniq/Table<Person>) -> uniq{t}/string => t[0]@uniq\n", "")]
+    [InlineData("an heir", "func f(t: ref/Shelves) -> i32 => t[0]\n", "")]
+    [InlineData("one key for two parameters", "func f(t: ref/Keys<string, isize, isize>) -> i32 => t[0]\n", "")]
+    [InlineData("refuted by a premise", "func f<R>(t: ref/Table<R>) -> i32\n    R is Counted\n    R is not Named\n    return t[0]\n", "")]
+    [InlineData("both hold", "func f(t: ref/Table<Both>) -> i32 => t[0]\n", "AmbiguousBinding_Kd: func f(t: ref/Table<Both>) -> i32 => t[0]")]
+    [InlineData("both hold, a write", "func f(t: uniq/Table<Both>) -> () => t[0] = 5\n", "AmbiguousBinding_Kd: func f(t: uniq/Table<Both>) -> () => t[0] = 5")]
+    [InlineData("one holds, one is unproven", "func f<R>(t: ref/Table<R>) -> i32\n    R is Counted\n    return t[0]\n", "AmbiguousBinding_Kd: return t[0]")]
+    [InlineData("both are unproven", "func f<R>(t: ref/Table<R>) -> i32\n    return t[0]\n", "AmbiguousBinding_Kd: return t[0]")]
+    [InlineData("one is refuted, one is unproven", "func f<R>(t: ref/Table<R>) -> i32\n    R is not Named\n    return t[0]\n", "UnprovenConstraint_Kd: return t[0]")]
+    [InlineData("none holds", "func f(t: ref/Table<i32>) -> string\n    return t[0]@clone\n", "NoApplicableOverload_Kd: return t[0]@clone")]
+    public void AnIndexLeavesOutAConformanceWhoseConditionIsRefuted(string form, string use, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, Tables + use + "public func main() => ()\n", records);
 
     // SPEC 4.7.1 step 3 (PLAN G3032): the index calls the member that the selected conformance maps index or indexUniq to. An overload for
     // another key implements nothing: its indexUniq need not agree with its index (`Option<ref{static}/i32>` against `{a}`), so a

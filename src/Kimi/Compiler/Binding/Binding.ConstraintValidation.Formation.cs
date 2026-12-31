@@ -46,9 +46,8 @@ public sealed partial class Binding
     /// <summary>Gets the walks the SignatureVerdict row ran in the latest pass, which a scaling check reads.</summary>
     internal int SignatureWalkWork => this.signatureWalks;
 
-    // The innermost per-use walk running: its scope and query (no scope outside every per-use walk), and the signature that its Origin relations assume
-    // beside the premises of the scope (OriginDeclaration.Restated; null: none).
-    private (BindingScope? Scope, uint Query, BoundType? Restated) openFormation;
+    // The innermost per-use walk running: its scope and query (no scope outside every per-use walk).
+    private (BindingScope? Scope, uint Query) openFormation;
 
     // The reads of a part not decided on settled verdicts: a part whose computation read one rests on a provisional verdict through it.
     // Temporary with Settled and ProvisionalReads; removal: PLAN G3284 (a part's Completion meets its parts').
@@ -63,10 +62,10 @@ public sealed partial class Binding
     // has decided, so a nested instance is not formed again per enclosing level. It runs inside a clause's proof, at a deeper obligation
     // than the walk's, so it reads only a part decided on settled verdicts (an assumption or a re-entry read holds only at the depth it
     // was read at), and it stores nothing in that walk's query: what it computes there may rest on provisional verdicts and is decided in
-    // a query of its own, which ends with it. A walk that assumes a signature (openFormation) shares no part with any other.
-    private ConstraintProof CheckTypeConstraints(BoundType type, BindingScope scope, QuerySite site, BoundType? restated = null)
+    // a query of its own, which ends with it.
+    private ConstraintProof CheckTypeConstraints(BoundType type, BindingScope scope, QuerySite site)
     {
-        if (ReferenceEquals(this.openFormation.Scope, scope) && (restated ?? this.openFormation.Restated) is null && this.formedParts.TryGet(type, this.openFormation.Query, out var decided) && decided.Settled)
+        if (ReferenceEquals(this.openFormation.Scope, scope) && this.formedParts.TryGet(type, this.openFormation.Query, out var decided) && decided.Settled)
         {
             this.BeginProof(site);
             return this.ReadPart(decided);
@@ -74,7 +73,7 @@ public sealed partial class Binding
 
         var outer = this.openFormation;
         var query = this.formedParts.Begin(this.storageVersion);
-        this.openFormation = (scope, query, restated);
+        this.openFormation = (scope, query);
         try
         {
             return this.CheckTypeConstraints(type, scope, query, site);
@@ -88,7 +87,7 @@ public sealed partial class Binding
 
     private ConstraintProof CheckTypeConstraints(BoundType type, BindingScope scope, uint query, QuerySite site)
     {
-        if (this.BeginTypeFormation(type, scope, site, this.openFormation.Restated) is not { } proof)
+        if (this.BeginTypeFormation(type, scope, site) is not { } proof)
         {
             return ConstraintProof.Error;
         }
@@ -141,8 +140,8 @@ public sealed partial class Binding
     }
 
     // The step's opening: a part whose declaration context failed is Error with no component entered (null); otherwise its proof scope
-    // opens with its unresolved declaration context and its Origin clauses; `site` is the walk's (a part's: Nested), `restated` the per-use walk's.
-    private ConstraintProof? BeginTypeFormation(BoundType type, BindingScope scope, QuerySite site, BoundType? restated = null)
+    // opens with its unresolved declaration context and its Origin clauses; `site` is the walk's (a part's: Nested).
+    private ConstraintProof? BeginTypeFormation(BoundType type, BindingScope scope, QuerySite site)
     {
         if (type.Symbol is { } symbol && this.InvalidDeclarationContextCause(symbol.Declaration) is { } failed)
         {
@@ -167,7 +166,7 @@ public sealed partial class Binding
             return proof;
         }
 
-        var relations = this.CheckTypeOriginRelations(type, scope.Owner, this.JudgedBody(scope), new(restated, null, null)) switch
+        var relations = this.CheckTypeOriginRelations(type, scope.Owner, scope.Body, default) switch
         {
             OriginEntailment.Proven => ConstraintProof.Proven,
             OriginEntailment.Undecided when this.CaseLimitOf(Definition(JudgedAt(scope))) is { } definition => this.ReadVerdict(ConstraintProof.Unknown, this.ConstraintScope(definition).FailedCause(definition), null),

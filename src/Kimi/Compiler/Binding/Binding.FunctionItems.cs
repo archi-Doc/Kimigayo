@@ -322,8 +322,8 @@ public sealed partial class Binding
     }
 
     // SPEC 10.5, 8.3.3 Finality, 15.3.6: the Item of a reference whose declaration is known, its declared signature and its Constraints
-    // proven over the bound arguments. While a body is bound, an Unknown that read a region with no answer yet (ValueIn's deferral fact) is
-    // no verdict, as an erasure's Owned part is none (DecideErasure): the Item stands, and the reference that waits owes its obligation
+    // proven over the bound arguments. While a body is bound, an Unknown that read a region with no answer yet (ValueIn's deferral fact), or that a relation of the body may prove (RelatesOrigins; the Item
+    // leaves it, OweMemberEvidence), is no verdict, as an erasure's Owned part is none (DecideErasure): the Item stands, and the reference that waits owes its obligation
     // whatever its Type names (AddRow keeps one), so its arguments are judged once every body is bound (JudgeErasedOwned,
     // ProveItemArguments; PLAN G2331). That judgment leaves its own facts, so this one's are dropped.
     private BoundType? FormFunctionItem(Koto use, BindingSymbol symbol, ReadOnlySpan<BoundType?> arguments, ReadOnlySpan<BoundLength?> lengths, BindingScope scope)
@@ -335,7 +335,7 @@ public sealed partial class Binding
         var held = this.readsUnboundedRegion;
         this.readsUnboundedRegion = false;
         proof = CombineProof(proof, this.ReferenceArgumentProof(function, arguments, scope, container, use, lengths), true);
-        var waits = signed && proof == ConstraintProof.Unknown && this.readsUnboundedRegion && this.formingBody.IsBody;
+        var waits = signed && proof == ConstraintProof.Unknown && this.formingBody.IsBody && (this.readsUnboundedRegion || this.RelatesOrigins(symbol));
         this.readsUnboundedRegion = held;
         if (waits)
         {
@@ -371,6 +371,7 @@ public sealed partial class Binding
 
         var count = 0;
         FunctionKoto? only = null;
+        FunctionKoto? duplicate = null;
         foreach (var candidate in group)
         {
             this.BindHeader(candidate);
@@ -380,7 +381,12 @@ public sealed partial class Binding
                 return this.RecordPending(use, BindingRequirement.Unsupported, []);
             }
 
-            (only, count) = (function, count + 1);
+            (only, count, duplicate) = this.RepeatsAnother(function) ? (only, count, function) : (function, count + 1, duplicate);
+        }
+
+        if (duplicate is not null && count <= 1 && only is not { GenericArguments.Count: > 0 })
+        {
+            return this.CompleteDependent(use, duplicate); // SPEC 9.1, 23.1.2: without the Duplicate it names the one that is left.
         }
 
         if (count == 1)
@@ -434,6 +440,7 @@ public sealed partial class Binding
         var declaring = this.ReferenceDeclaringType(use);
         var count = explicitReference.TypeArguments.Count;
         BindingSymbol? selected = null;
+        FunctionKoto? duplicate = null;
         var candidates = 0;
         foreach (var candidate in this.GroupOf(use, symbol))
         {
@@ -448,8 +455,12 @@ public sealed partial class Binding
                 return this.Record(use, BindingRequirement.Unsupported, []);
             }
 
-            selected = candidate;
-            candidates++;
+            (selected, candidates, duplicate) = this.RepeatsAnother(function) ? (selected, candidates, function) : (candidate, candidates + 1, duplicate);
+        }
+
+        if (duplicate is not null && candidates <= 1)
+        {
+            return this.CompleteDependent(use, duplicate); // SPEC 9.1, 23.1.2: as FailUnfixedReference's.
         }
 
         if (candidates != 1)

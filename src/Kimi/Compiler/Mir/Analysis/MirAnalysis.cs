@@ -85,7 +85,7 @@ internal sealed class MirAnalysis
         this.init = new(this.flow, this.moves, this.cases, this.drops);
         this.effects = new(types, this.cases, this.flow);
         this.origins = new(types, this.cases);
-        this.borrows = new(types, this.flow, this.moves, this.cases, this.effects); // A4's keys (R4-M92).
+        this.borrows = new(types, this.flow, this.moves, this.cases, this.effects, this.init); // A4's keys (R4-M92), A1's states (PLAN G4138).
     }
 
     /// <summary>Gets the judgments of the latest version: one per body step 1 (A3) judged and one per body step 4 (A5) judged; the library
@@ -249,7 +249,7 @@ internal sealed class MirAnalysis
     }
 
     // Whether a body is a nested function's or a Closure's, whose relations count in the bodies that name it (SPEC 15.6.4).
-    private bool IsNested(MirBody body) => body.Key is { Kind: MirBodyKind.Fn or MirBodyKind.Closure, Decl: { } definition } && MirFormed.IsNested(this.types, definition);
+    private bool IsNested(MirBody body) => body.Key is { Kind: MirBodyKind.Fn or MirBodyKind.Closure, Decl: { } definition } && this.types.IsNested(definition);
 
     // Steps 1 and 2 of each body built since the last step, in build order (the version's: the library step steps the library list's);
     // a lookup in step 2 appends a body the loop reaches, so A2's table holds each body the loop has passed (MirDropTable.Holds).

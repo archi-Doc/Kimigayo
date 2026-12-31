@@ -410,7 +410,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         }
     }
 
-    // SPEC 15.3.6, 15.4.4 (PLAN G3166): a bound of a meet is read again when a region that the meet names is published (Binding.HandMeets), once per publication: n meets that name one region of
+    // SPEC 15.3.6, 15.4.4 (PLAN G3166): a bound of a meet is read again when a region that the meet names is published (Binding.HandUnread), once per publication: n meets that name one region of
     // their declaration, each with a bound of its own (`meets`); one meet over n regions of it (`regions`); a chain of n calls, each with a meet of its own two regions (`calls`). The walks grow
     // linearly (n = 16 to 128, asserted; every counter and the time are printed). Each program is valid as n outlives e.
     [Theory]
@@ -555,6 +555,44 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         var text = $"nodes in one literal, n {string.Join(", ", sizes)}: unions {string.Join(' ', rows)}, {ms} ms";
         output.WriteLine(text);
         Assert.True(MirBorrowsTest.Grows(rows, 2.5) && ms <= 10_000, text);
+    }
+
+    // SPEC 15.4.2 (row 1), 8.2.3, 15.2.2: a signature whose inputs omit n Origins, restated by a header, by a function and by a local, and one whose Type names n of
+    // them again in one meet: each is found among its signature's own, and compared by its number. The largest is timed, the less of two runs.
+    [Theory]
+    [InlineData("inputs")]
+    [InlineData("meet")]
+    public void ASignatureOfManyOmittedOriginsIsReadInTime(string form)
+    {
+        int[] sizes = [32, 64, 128];
+        var ms = sizes.Select(n => Math.Min(Time(ManyOmitted(form, n)), Time(ManyOmitted(form, n)))).ToArray();
+        var text = $"omitted Origins of one signature, {form}, n {string.Join(", ", sizes)}: {string.Join(' ', ms)} ms";
+        output.WriteLine(text);
+        Assert.True(ms[^1] <= 10_000, text);
+
+        static long Time(string source)
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var c = MinimalEmissionTest.Analyze(source);
+            var ms = watch.ElapsedMilliseconds;
+            Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+            return ms;
+        }
+
+        static string ManyOmitted(string form, int n)
+        {
+            string Each(string separator, Func<int, string> text) => string.Join(separator, Enumerable.Range(0, n).Select(text));
+            if (form == "inputs")
+            {
+                var (types, header) = (Each(", ", static _ => "Option<ref/i32>"), Each(", ", static i => $"a{i}: Option<ref/i32>"));
+                return $"func use(on: ({types}) -> i32) -> i32 => on({Each(", ", static _ => ".None")})\nfunc each({header}) -> i32 => 1\n" +
+                    $"func go() -> i32\n    let f: ({types}) -> i32 = each\n    return use(f@move) + use(func [] ({header}) -> i32 => 2)\npublic func main() => ()\n";
+            }
+
+            return $"struct Many {{{Each(", ", static i => $"origin s{i}")}, origin m}}\n    public let v: (Option<ref{{m}}/i32>, {Each(", ", static i => $"Option<ref{{s{i}}}/i32>")})\ncontract K\n    associate A\n" +
+                $"struct Src {{{Each(", ", static i => $"origin o{i}")}}}\n    Self is K\n    associate K.A is Many{{{Each(", ", i => $"s{i}: o{n - 1 - i}")}, m: {Each(" and ", static i => $"o{i}")}}}\n" +
+                "func use(on: (Src.(K).A) -> i32) => ()\nfunc go(f: (Src.(K).A) -> i32)\n    let g: (Src.(K).A) -> i32 = f@move\n    use(g@move)\npublic func main() => ()\n";
+        }
     }
 
     // PLAN G2199 (SPEC 15.3.6: "without passing that other", in each case the case variable that the bound is recorded on): n `var` regions that are one
@@ -1964,7 +2002,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         {
             var inner = "P" + string.Concat(Enumerable.Repeat(".(C<ref{y}/i32>).N", n - 1));
             var chain = inner + ".(C<ref{y}/i32>).N";
-            var c = Carried(ContractChain.Expand("contract C[33]<A>\n    associate N is C<A>\nfunc see<Q>(x: ref{origin c}/(Q.(C<ref{z}/i32>).N), z: ref/i32) -> ()\n    Q is C[0]<ref{z}/i32>\n    return\n" +
+            var c = Carried(ContractChain.Expand($"contract C[{n + 1}]<A>\n    associate N is C<A>\n" + "func see<Q>(x: ref{origin c}/(Q.(C<ref{z}/i32>).N), z: ref/i32) -> ()\n    Q is C[0]<ref{z}/i32>\n    return\n" +
                 $"func f<P>(t: ref{{origin b}}/({chain}), y: ref/i32) -> ref{{b}}/({chain})\n    P is C<ref{{y}}/i32>\n    y outlives b\n" +
                 $"    see<{inner}>(t, y)\n    var r: ref/({chain}) = t\n    return r\npublic func main() => ()\n"));
             var parts = CarriedMetrics(c).WellFormedParts;

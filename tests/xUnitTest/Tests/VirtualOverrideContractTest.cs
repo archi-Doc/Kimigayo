@@ -142,6 +142,8 @@ public partial class VirtualOverrideContractTest(ITestOutputHelper output)
     [InlineData("n: i32) -> (ref/i32) -> i32")]
     [InlineData("x: ref{origin a}/i32, g: (ref{a}/i32, ref/i32) -> i32) -> i32", "x: ref{a}/i32, g: (ref{a}/i32, ref/i32) -> i32) -> i32")]
     [InlineData("x: View, g: (View{x.s}, ref/i32) -> i32) -> i32")]
+    [InlineData("g: (View) -> i32, h: (Option<ref/i32>, ref/i32) -> i32) -> i32")]
+    [InlineData("g: ((View) -> i32) -> i32) -> i32")]
     [InlineData("g: T) -> i32", "g: (ref/i32) -> i32) -> i32")]
     [InlineData("g: P.(Holds).Item) -> i32", "g: (ref/i32) -> i32) -> i32")]
     [InlineData("x: ref{origin a}/i32, y: ref{origin b}/i32, g: (ref/i32, ref{a}/i32) -> i32) -> i32\n        a outlives b\n        b outlives a\n        return 1", "x: ref{a}/i32, y: ref{b}/i32, g: (ref/i32, ref{b}/i32) -> i32) -> i32")]
@@ -159,6 +161,7 @@ public partial class VirtualOverrideContractTest(ITestOutputHelper output)
     [InlineData("g: (ref/i32, ref/i32) -> i32) -> i32", "g: (ref/i32, ref{static}/i32) -> i32) -> i32", "the omitted Origin of ref/i32 == static")]
     [InlineData("g: (ref/i32) -> i32, h: (uniq/i32, ref/i32) -> i32) -> i32", "g: (ref/i32) -> i32, h: (uniq/i32, ref{static}/i32) -> i32) -> i32", "the omitted Origin of ref/i32 == static")]
     [InlineData("g: ((ref/i32) -> i32) -> i32) -> i32", "g: ((ref{static}/i32) -> i32) -> i32) -> i32", "the omitted Origin of ref/i32 == static")]
+    [InlineData("g: (Option<ref/i32>) -> i32) -> i32", "g: (Option<ref{static}/i32>) -> i32) -> i32", "the omitted Origin of ref/i32 == static")]
     [InlineData("g: (ref/i32) -> ref/i32) -> i32", "g: (ref/i32) -> ref{static}/i32) -> i32", "the omitted Origin of ref/i32 == static")]
     [InlineData("g: (ref/i32) -> ref{static}/i32) -> i32", "g: (ref/i32) -> ref/i32) -> i32", "static == the omitted Origin of ref/i32")]
     [InlineData("n: i32) -> (ref/i32) -> i32", "n: i32) -> (ref{static}/i32) -> i32", "the omitted Origin of ref/i32 == static")]
@@ -210,7 +213,7 @@ public partial class VirtualOverrideContractTest(ITestOutputHelper output)
         var identity = SourceIdentity.FromPath(path);
         foreach (var related in new[] { false, true })
         {
-            var sent = Assert.Single(WorkspaceCheck.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, related)[identity], x => x.Code == record.Code);
+            var sent = Assert.Single(DiagnosticPlacement.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, related)[identity], x => x.Code == record.Code);
             Assert.Equal(record.Display!.Range, sent.Range);
             Assert.Contains("not proven", sent.Message, StringComparison.Ordinal);
             output.WriteLine(System.Text.Json.JsonSerializer.Serialize(sent));

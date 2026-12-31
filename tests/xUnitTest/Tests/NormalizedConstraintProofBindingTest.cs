@@ -8,11 +8,15 @@ namespace XunitTest;
 
 public class NormalizedConstraintProofBindingTest
 {
+    internal const string SlotSubjects = "contract K\n    associate A\nstruct Slot {origin a}\n    Self is K\n    associate K.A is ref{a}/i32\nstruct SlotIn {origin a}\n    Self is K\n    associate K.A is (ref{a}/i32) -> i32\nstruct Drop2<C, D>\n    public init() => ()\n    Self is K\n    associate K.A is C\nfunc is1<X>(v: ref/X)\n    X is (ref/i32) -> i32\n    ()\nfunc isStatic<X>(v: ref/X)\n    X is ((ref{static}/i32) -> i32) -> i32\n    ()\nfunc isNotStatic<X>(v: ref/X)\n    X is not ((ref{static}/i32) -> i32) -> i32\n    ()\n";
+
     private const string Head = "public contract Origin\n    associate Item\npublic struct Source\n    Self is Origin\n    associate Origin.Item is i32\n";
 
     private const string Takes = "group G\n    func take<T>()\n        T is Copy\n        ()\n";
 
     private const string CopyTrees = "contract Tree[9]\n    associate Child is Tree\ncontract CopyTree[9]: Tree, Copy\n    Self.(Tree).Child is CopyTree\n";
+
+    private const string MeetSubjects = "contract K\n    associate A\nstruct Three {origin m, origin a, origin b}\n    public let x: ref{m}/i32\n    public init(x: ref{m}/i32, y: ref{a}/i32, z: ref{b}/i32) => self.x = x\nstruct One {origin a, origin b}\n    Self is K\n    associate K.A is Three{m: a and b, a: a, b: b}\nstruct Turned {origin a, origin b}\n    Self is K\n    associate K.A is Three{m: a and b, a: b, b: a}\n";
 
     private const string Trees = CopyTrees +
         "contract K\n    associate X\n    Self.(K).X is i32\n";
@@ -71,36 +75,12 @@ public class NormalizedConstraintProofBindingTest
     }
 
     // DECISIONS R7-C2e2-1: the pairs the entries index for Moved (the fill moves its view: the entry is formed again at the new serial)
-    // and Derived (an identity view with the derived identity fact of `T is K`: K's state is Proven, so the fact's availability is
-    // Complete (W6, R7-C2e2 e2-3a), the table Final and the entry Kept; 1,416 while W6 kept every derived fact Provisional and each
-    // request formed the entry again), less the library's: exact, over the publications that form the entries again. Every row counts.
-    // PLAN G949 S1-1c (the environments are judged again only after a failure) leaves this count: the entry is
-    // formed once and Kept (dev's count, W6 Provisional: 1,416 before S1-1c, 912 after it).
-    // R7-C3 (C7, design §13.1): one outermost request per proof and the readings under the class key: 220 -> 172 (1,416 -> 736 before
-    // e2-3a's W6 kept the entry).
-    // R7-C2c2 c2-5b2 (F's CC-27 (1), CC-15 Q5 (a)): Supply's rows reader (ExactAssumption) makes one FirstRows request for every atom
-    // proposition, and each request outside a Kept region forms its view's entry again: 172 -> 286, the reader's own requests.
-    // R7-C2c2 c2-5c (F's CC-35): IndexNormalized files the reading of a Contract fact over a projection in a view with no identity
-    // premise too (the per-fact domain), and such an entry outside a Kept region indexes those readings at each formation (plan
-    // section 2's cost): 286 -> 306.
-    // R7-C2e2 e2-7 (G1406-49 (4), G1406-50): the requests' pairs stay dev's (325 - 19 = 306), and the view's identity closure forms
-    // one T(G) entry per view per serial (GroundsEntry: the view's facts as written and under T(G)'s keys, then its readings), 5 more
-    // formations than the library's, 48 pairs and 4 readings: 306 -> 358.
-    // R7-C2 c3 K4' (k32fix; F's C2C3-42 item 1): FileClosure files a root's closure under each abstract link on its Dec members'
-    // chains in T(G), and a later request at such a link reads the filed closure (identityRoots) instead of closing it again, so the
-    // entries that closure's rounds formed are not formed. Only a view with a projection identity premise falls (Derived's
-    // `T.(K).X is i32`, supplied by `T is K`): 358 -> 350 (inferred from which rows move, not traced pair by pair).
-    // PLAN G2588 (R7-M525): a root function binds its header and Constraints after every step of the Container declarations, after the
-    // capability phase's publication (PublishSourceStates' ForgetKeptTables), so it forms no entry there for the publication to forget
-    // and a later read to form again; its readings form once after it. Traced by publication phase (pairs before the capability
-    // publication / between it and ValidateConformances' / after; dev -> head): 298 + 33 + 19 -> 0 + 76 + 19: 350 -> 95. The
-    // document-local cut (E27-BOUND (P)) forgets the headers' filings before SettlePremiseFailures, so Check forms no reading keyed by a
-    // closure the final publication forgets (after it: 33 without the cut, 19 with it; artifacts/units/g2588/land/phases-*.txt).
-    // PLAN G2978 (SPEC 8.3.3): Trees' Contracts are finite chains, so the numbers above are history: 44, measured alike with this text on
-    // the compiler before G2978 and after it.
+    // and Derived (an identity view with the derived identity fact of `T is K`: K's state is Proven, so the table is Final and the entry Kept), less the
+    // library's: exact, over the publications that form the entries again (Q-1666: 249, since a view's entry holds what its premises supply at every depth, once).
+    // Every row counts.
     [Fact]
     public void AViewsIndexIsFormedAtEachSerialUntilComplete()
-        => Assert.Equal(44, ClosureWork(ContractChain.Expand(Trees + Moved + Derived)) - ClosureWork(ContractChain.Expand(Trees)));
+        => Assert.Equal(249, ClosureWork(ContractChain.Expand(Trees + Moved + Derived)) - ClosureWork(ContractChain.Expand(Trees)));
 
     // R7-C2e2 e2-3a's coverage rows (`coverage-e23.md`): a published read's Completion (W8), W6 the meet of every source read, the
     // walk's Completion admitting its rows, every kept table for one publication. Each program's records, exact (equal under dev's
@@ -150,77 +130,38 @@ public class NormalizedConstraintProofBindingTest
     // The pairs x1's entries index over the library's, exact (a fact of the identity view also under its class key; the table is Final,
     // so the entry is Kept): the request inside the normalization indexes the view again, so reading the Kept entry there, without
     // IndexOf's rebuild branch, indexes 68, as does an entry Kept with readings that were not kept.
-    // R7-C3 (C7, design §13.1): the written pairs are dev's; the normalized readings are filed under the class key T, not the loop's
-    // U (5 + 6 against 12 + 18): 98 -> 79.
-    // R7-C2c2 c2-5b2 (F's CC-27 (1), CC-15 Q5 (a)): the rows reader's own requests for every atom proposition: 87 -> 134.
-    // R7-C2e2 e2-7 (G1406-49 (4), G1406-50): the requests' pairs stay dev's (134), and the view's identity closure forms one T(G) entry
-    // per view per serial (GroundsEntry), 3 formations, 26 pairs and 4 readings: 134 -> 164.
-    // O-639 (e) A4-2 (DECISIONS R7-M275; design-a4-2 §2, P1): the route proves no path conditions (PathConditions, PathEvidence,
-    // InstanceFormation) inside the normalization's request: 164 -> 140.
-    // PLAN G2588 (R7-M525): a root function binds its header and Constraints after every step of the Container declarations, after the
-    // capability phase's publication (PublishSourceStates' ForgetKeptTables), so it forms no entry there for the publication to forget
-    // and a later read to form again; its readings form once after it. Traced by publication phase (pairs before the capability
-    // publication / between it and ValidateConformances' / after; dev -> head): 84 + 35 + 21 -> 0 + 53 + 21: 140 -> 74 (after it 33
-    // without the document-local cut, as AViewsIndexIsFormedAtEachSerialUntilComplete's).
-    // Q-1562 p3: a scope that states no fact reads the nearest stating scope's view (ContractSolver's Stating): the scope of Box over its
-    // conditional conformance's (`T is C`) formed that view's one pair again in each of two publications: 74 -> 72 (traced).
-    // PLAN G2978 (SPEC 8.3.3): CopyTrees' Contracts are finite chains, so the numbers above are history: 37 beside those Contracts, measured
-    // alike with this text on the compiler before G2978 and after it.
+    // Q-1562 p3: a scope that states no fact reads the nearest stating scope's view (ContractSolver's Stating). Q-1666: 106, since a view's entry holds what
+    // its premises supply at every depth, once.
     [Fact]
     public void ARequestInsideANormalizationIndexesItsViewAgain()
-        => Assert.Equal(35, ClosureWork(Boxed("    U is C\n")) - ClosureWork(ContractChain.Expand(CopyTrees))); // dev 106 (98; 108 before f6324930d, below); R7-C3 C7 -19; c2-5b2 +47; e2-7 T(G) +30; A4-2 the route -24; G2588 -66; p3 -2 (to 72); G2978: the Contracts beside
+        => Assert.Equal(106, ClosureWork(Boxed("    U is C\n")) - ClosureWork(ContractChain.Expand(CopyTrees)));
 
     // DECISIONS R7-C2e2-2: a closure validator's read forms its view's entry when it has a fact to pair, and the entry goes back when
     // the read ends. The agreement reads f's view (three identities of one projection through K<U>, K<V> and K<i32>, SPEC 8.9.2);
     // disjointness reads the scopes of S's two conditional conformances (`T is i32` against `T is string`, SPEC 8.9.1). The pairs their
     // entries and the requests' index over the library's: exact.
-    // R7-C3 (B2', C7, design §13.1): f's identity facts are filed once (the agreement's input proofs read CollisionScope, one request
-    // per proof), the Contract facts' readings under T (9): 89 -> 71.
-    // PLAN x41n (F's C2 ruling 321 (D), counted by a temporary probe): the direction check asks the rows of T in each of S's two
+    // Q-1666: 46, since a view's entry holds what its premises supply at every depth, once. What it holds beside f's:
+    // PLAN x41n (F's C2 ruling 321 (D)): the direction check asks the rows of T in each of S's two
     // conditional conformance scopes, a scope with premises of its own (`T is i32`, `T is string`); each request forms that view's entry
-    // with its one written pair and does not keep it, so disjointness's read forms it again as before: 77 -> 79. Its other seed requests
-    // (f's, Left's and Right's) form entries other readers form anyway (0).
-    // R7-C2c2 c2-5b2 (F's CC-27 (1), CC-15 Q5 (a)): the rows reader's own requests for every atom proposition: 79 -> 133.
-    // R7-C2e2 e2-7 (G1406-49 (4), G1406-50): the requests' pairs stay dev's (133), and the view's identity closure forms one T(G) entry
-    // per view per serial (GroundsEntry), 15 formations, 52 pairs and 8 readings: 133 -> 193.
-    // PLAN G2588 (R7-M525): a root function binds its header and Constraints after every step of the Container declarations, after the
-    // capability phase's publication (PublishSourceStates' ForgetKeptTables), so it forms no entry there for the publication to forget
-    // and a later read to form again; its readings form once after it. Traced by publication phase (pairs before the capability
-    // publication / between it and ValidateConformances' / after; dev -> head): 162 + 20 + 11 -> 0 + 62 + 11: 193 -> 73 (re-traced with
-    // the document-local cut: unchanged).
+    // with its one written pair and does not keep it, so disjointness's read forms it again.
     // PLAN G2607 (f1d12270e4): the identification of a requirement reads both sides in their class's form in the conformance's scope (SPEC
     // 8.8.2). In each of S's two conditional scopes the overload that is not the implementation asks whether U is i32 there, and the request
-    // forms that view's entry with its one written pair (as x41n's): 73 -> 75.
+    // forms that view's entry with its one written pair (as x41n's).
     // R7-C9 F5 (R7-M644): S's two paths to P (P<i32>, P<U>) prove their conditions in the pair's two overlap scopes, each a view of its own,
-    // before disjointness answers (`T is i32` against `T is string`), which was asked first: 75 -> 82 (traced: 75 with it asked first).
-    // At most a fixed number of views for each pair of paths.
+    // before disjointness answers (`T is i32` against `T is string`). At most a fixed number of views for each pair of paths.
     [Fact]
     public void AValidatorsReadIndexesItsViewOncePerRead()
-        => Assert.Equal(82, ClosureWork(Validated) - ClosureWork(string.Empty)); // dev 77 (95; 89; 97 before f6324930d, below); R7-C3 C7 -18; x41n +2; c2-5b2 +54; e2-7 T(G) +60; G2588 -120; G2607 +2; F5 +7
+        => Assert.Equal(46, ClosureWork(Validated) - ClosureWork(string.Empty));
 
     // R7-C2c2 c2-3b at R7-C2e2-2's merge (merge review N1): a Callable fact is a row kind's fact, so a request's entry files it under its
     // subject and its class key, and a validator's read (no classes) under its subject alone. In f's view (`U is T`, whose class key is T)
-    // the entry is formed by three outermost requests (one more since R7-C2e2 e2-3a: a publication's start forgets the Kept entry, so
-    // a request after it forms the entry again) and by the agreement's one read (SPEC 8.9.2, `T.(K).E is i32`): the fact on the class
-    // mate U adds 2 + 2 + 2 + 1 pairs, on the key T 1 + 1 + 1 + 1 (no class-key copy), on U without the projection identity 2 + 2 + 2
-    // (no read). The pairs the fact adds, exact; valid without the fact too (`(a, a)` is a Copy request through T, SPEC 8.2.3).
-    // R7-C2c2 c2-5b2 (F's CC-27 (1), CC-15 Q5 (a)): the rows reader's own requests for every atom proposition: 7, 4, 6 -> 9, 5, 8.
-    // R7-C2e2 e2-7 (G1406-49 (4), G1406-50): the requests' pairs stay dev's (9, 5, 8), and f's view's identity closure forms one T(G)
-    // entry per view per serial (GroundsEntry), 2 formations with or without the fact, each filing the fact on U under its subject and
-    // its class key T (2 + 2), on T under T alone (1 + 1): 9, 5, 8 -> 13, 7, 12.
-    // R7-C2 c3 K4' (k32fix; F's C2C3-42 item 1): FileClosure files a root's closure under each abstract link on its Dec members'
-    // chains in T(G), and a later request at such a link reads the filed closure (identityRoots) instead of closing it again, so the
-    // entries that closure's rounds formed are not formed. Only the rows with the projection identity premise `T.(K).E is i32`
-    // (read) fall: 13, 7, 12 -> 11, 6, 12 (inferred from which rows move, not traced pair by pair).
-    // PLAN G2588 (R7-M525): a root function binds its header and Constraints after every step of the Container declarations, after the
-    // capability phase's publication (PublishSourceStates' ForgetKeptTables), so it forms no entry there for the publication to forget
-    // and a later read to form again; its readings form once after it. Traced by publication phase (pairs before the capability
-    // publication / between it and ValidateConformances' / after; dev -> head): 7 + 2 + 2 -> 0 + 4 + 2, 4 + 1 + 1 -> 0 + 2 + 1,
-    // 6 + 2 + 4 -> 0 + 4 + 4: 11, 6, 12 -> 6, 3, 8 (re-traced with the document-local cut: unchanged).
+    // the entry is formed by two outermost requests (a publication's start forgets the Kept entry) and by the agreement's one read (SPEC 8.9.2,
+    // `T.(K).E is i32`): the fact on the class mate U adds 2 + 2 + 1 pairs, on the key T 1 + 1 + 1 (no class-key copy), on U without the
+    // projection identity 2 + 2 (no read). The pairs the fact adds, exact; valid without the fact too (`(a, a)` is a Copy request through T, SPEC 8.2.3).
     [Theory]
-    [InlineData("U", true, 6)] // 5, 3 and 4 before e2-3a's publication lifetime (with ForgetKeptTables skipped)
+    [InlineData("U", true, 5)]
     [InlineData("T", true, 3)]
-    [InlineData("U", false, 8)]
+    [InlineData("U", false, 4)]
     public void ACallableFactIsFiledUnderItsClassKeyOnlyInARequestsEntry(string subject, bool read, int pairs)
     {
         var head = "contract K\n    associate E\nfunc f<T, U>(a: U, b: T.(K).E) -> (U, U)\n    U is T\n    T is Copy\n    T is K\n" + (read ? "    T.(K).E is i32\n" : string.Empty);
@@ -236,27 +177,12 @@ public class NormalizedConstraintProofBindingTest
     // consistent: with `{joined} is i32` (R7-C2e2-2's l2, l2r) the struct's premise meets i32's closed world in L1's scope, N9's premise
     // error (the owner's O-296 (a); RecursiveContractTest's l2 rows). Q joins the class where i32 did and its own conformance forms no
     // view entry, so the pairs are l2's and l2r's. The pairs over the library's: exact.
-    // These three counts under e2-3a (each publication forgets the Kept entries, ForgetKeptTables, so a walk after one forms its views'
-    // entries again): dev's f6324930d (PLAN G949 S1-1c) skips the program pass's certificate round when its validation walk recorded no
-    // failure, and with it that round's entries: 108 -> 106, 97 -> 95, 28/26 -> 24/22 (dev, whose entries live for the epoch: 98, 89,
-    // 22/20 either way). With the skip disabled the counts are e2-3a's again. R7-C3 (F's C2 ruling 282 (1), the owner's O-296 (a); SPEC
-    // 8.2.3: a premise error is reported where the premises first meet): each conformance scope with premises judges the struct's
-    // premises in its own view (ValidateConstraintEnvironments), whose entries add 6 and 5: 30 and 27.
-    // R7-C2c2 c2-5b2 (F's CC-27 (1)): one pair fewer each with the rows reader's requests for every atom proposition, observed and not
-    // located: 30 -> 29, 27 -> 26.
-    // R7-C2e2 e2-7 (G1406-49 (4), G1406-50): the requests' pairs stay dev's (29, 26), and the views' identity closures form one T(G)
-    // entry per view per serial (GroundsEntry), 6 formations, 18 pairs on t-q and 15 with the roles swapped, no reading:
-    // 29 -> 47, 26 -> 41.
     // R7-C9 F5 (R7-M644): each pair of paths proves its conditions in its two overlap scopes, each a view of its own over one path's scope,
-    // in place of the paths' own scopes, whose entries other readers form too, and asks the Type's inputs there: 47 -> 71, 41 -> 61 (traced:
-    // 47 and 41 with the paths' own scopes read and no input asked). At most a fixed number of views for each pair of paths.
-    // Q-1562 p3: the scope of L3's clause, which states nothing over its conformance's (`T is C`, the struct's `U is C`), formed that view's
-    // two pairs again twice: 71 -> 67, 61 -> 57 (traced; `read`'s scope now forms the struct's own entry, one pair as before).
-    // G3390: `T is string`, an identity that no premise states, asks the identity judge whether the two are known to differ (the Contract
-    // `T is C` may supply T an identity), so L2's overlap scope forms its view's T(G) entry, four pairs, once: 67 -> 71, 57 -> 61 (traced).
+    // in place of the paths' own scopes, and asks the Type's inputs there: at most a fixed number of views for each pair of paths. A scope that states nothing
+    // over another reads that one's view (Q-1562 p3). Q-1666: 39 and 34, since a view's entry holds what its premises supply at every depth, once.
     [Theory]
-    [InlineData("T", "U", 71)]
-    [InlineData("U", "T", 61)]
+    [InlineData("T", "U", 39)]
+    [InlineData("U", "T", 34)]
     public void AValidatorsReadEntryGoesBackWhenTheReadEnds(string joined, string premised, int pairs)
     {
         var source = "struct Q\n    Self is C\n    public var v: i32\n    public init(v: i32) => self.v = v\n" +
@@ -378,19 +304,35 @@ public class NormalizedConstraintProofBindingTest
             "struct Arr<A>\n    Self is Q when A is i64\n        associate Q.B is i32\nfunc need<F, G>(f: ref/F) -> i32\n    F is not G\n    return 1\n" +
             $"func f<J, K, T>(f: ref/({first})) -> i32\n    J is Q\n    J is Opt<T>\n    K is Q\n    K is Arr<T>\n    return need<{first}, {second}>(f)\n"));
 
-    // SPEC 15.3.4, 15.4.2: `Slot.(K).A` in a nested signature omits an Origin of that signature, so each Type is the one that the callee
-    // refuses, and the call is an error. Binding still completes the slot with an Origin from outside the signature (PLAN G2974, G3422), so a
-    // difference in Origins alone is left unproven until then; the last row, VALID, waits for it too.
+    // SPEC 8.2.3, 15.3.4, 15.4.2: `Slot.(K).A` in a nested signature omits an Origin of that signature, so each Type is the one that the callee
+    // refuses, and the call is an error; the last, over a fixed Origin, is another Type.
     [Theory]
-    [InlineData("func f(g: ref/((Slot.(K).A) -> i32)) => need<(Slot.(K).A) -> i32>(g)", "1*MissingOriginBinding_Kd")]
-    [InlineData("func f(g: ref/((Slot.(K).A) -> i32)) => need(g)", "1*UnprovenConstraint_Kd")]
-    [InlineData("func f(g: ref/((Slot.(K).A) -> i32, i32)) => need(g.0@ref)", "1*UnprovenConstraint_Kd")]
-    [InlineData("func make(x: ref/i32) -> ((Slot.(K).A) -> i32) => any\nfunc f(x: ref/i32)\n    let g = make(x)\n    need(g@ref)", "1*UnprovenConstraint_Kd")]
-    [InlineData("func f()\n    let g: (Slot.(K).A) -> i32 = any\n    need(g@ref)", "1*UnprovenConstraint_Kd")]
-    [InlineData("func f(g: ref/((ref{static}/i32) -> i32)) => need(g)", "1*UnprovenConstraint_Kd")]
-    public void ADifferenceInOriginsAloneIsLeftUnproven(string use, string records)
+    [InlineData("func f(g: ref/((Slot.(K).A) -> i32)) => need<(Slot.(K).A) -> i32>(g)", "1*NoApplicableOverload_Kd")]
+    [InlineData("func f(g: ref/((Slot.(K).A) -> i32)) => need(g)", "1*NoApplicableOverload_Kd")]
+    [InlineData("func f(g: ref/((Slot.(K).A) -> i32, i32)) => need(g.0@ref)", "1*NoApplicableOverload_Kd")]
+    [InlineData("func make(x: ref/i32) -> ((Slot.(K).A) -> i32) => any\nfunc f(x: ref/i32)\n    let g = make(x)\n    need(g@ref)", "1*NoApplicableOverload_Kd")]
+    [InlineData("func f()\n    let g: (Slot.(K).A) -> i32 = any\n    need(g@ref)", "1*NoApplicableOverload_Kd")]
+    [InlineData("func f(g: ref/((ref{static}/i32) -> i32)) => need(g)", "clean")]
+    public void ADifferenceInOriginsIsThatOfWhatASignatureQuantifies(string use, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile("contract K\n    associate A\nstruct Slot {origin a}\n    Self is K\n    associate K.A is ref{a}/i32\n" +
             "func any(x: ref/i32) -> i32 => 0\nfunc need<X>(v: ref/X)\n    X is not (ref/i32) -> i32\n    ()\n" + use + "\n"));
+
+    // SPEC 8.2.3, 15.2.2, 15.3.4: two Function Types are one where the same signature quantifies the Origins at the same places, also through a projection and with
+    // a meet's operands exchanged, never for converting into each other. A projection that may drop its Origin decides nothing until its Type is known (8.3.2).
+    [Theory]
+    [InlineData("each-v", SlotSubjects + "func f(g: ref/((Slot.(K).A) -> i32)) => is1(g)\n", "")]
+    [InlineData("each-i", SlotSubjects + "func f(g: ref/((ref{static}/i32) -> i32)) => is1(g)\n", "NoApplicableOverload_Kd: func f(g: ref/((ref{static}/i32) -> i32)) => is1(g)")]
+    [InlineData("outer-v", SlotSubjects + "func f(g: ref/((SlotIn.(K).A) -> i32)) => isNotStatic(g)\n", "")]
+    [InlineData("outer-i", SlotSubjects + "func f(g: ref/((SlotIn.(K).A) -> i32)) => isStatic(g)\n", "NoApplicableOverload_Kd: func f(g: ref/((SlotIn.(K).A) -> i32)) => isStatic(g)")]
+    [InlineData("outer-static-v", SlotSubjects + "func f(g: ref/((SlotIn{static}.(K).A) -> i32)) => isStatic(g)\n", "")]
+    [InlineData("inner-own-i", SlotSubjects + "func f(g: ref/(((ref/i32) -> i32) -> i32)) => isStatic(g)\n", "NoApplicableOverload_Kd: func f(g: ref/(((ref/i32) -> i32) -> i32)) => isStatic(g)")]
+    [InlineData("premise-i", SlotSubjects + "func f<T>(t: ref/T)\n    T is (SlotIn.(K).A) -> i32\n    isStatic(t)\n", "NoApplicableOverload_Kd: isStatic(t)")]
+    [InlineData("dropped-v", SlotSubjects + "func not2<X>(y: i32)\n    X is not (string) -> i32\n    ()\nfunc f<T>(y: i32)\n    T is (Drop2<i32, ref/i32>.(K).A) -> i32\n    not2<T>(y)\n", "")]
+    [InlineData("dropped-unknown-i", SlotSubjects + "func not2<X>(y: i32)\n    X is not (i32) -> i32\n    ()\nfunc f<T, U>(y: i32)\n    T is (Drop2<U, ref/i32>.(K).A) -> i32\n    not2<T>(y)\n", "UnprovenConstraint_Kd: not2<T>(y)")]
+    [InlineData("meet-v", MeetSubjects + "func turn(f: (One.(K).A) -> i32) -> (Turned.(K).A) -> i32 => f@move\nfunc is2<X>(v: ref/X)\n    X is (Turned.(K).A) -> i32\n    ()\nfunc f(g: ref/((One.(K).A) -> i32)) => is2(g)\n", "")]
+    [InlineData("meet-i", MeetSubjects + "contract Has<T>\n    associate Item\nstruct S\n    Self is Has<(One.(K).A) -> i32>\n    associate Has<(One.(K).A) -> i32>.Item is i32\n    Self is Has<(Turned.(K).A) -> i32>\n    associate Has<(Turned.(K).A) -> i32>.Item is string\n", "DuplicateBinding_Kd: Self is Has<(Turned.(K).A) -> i32>")]
+    public void AFunctionTypeIsWhatItQuantifies(string name, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(name, program + "public func main() => ()\n", records);
 
     // SPEC 23.1.2: `a` and `b` name no T, and two Types whose only inputs are Origins differ whatever these are, so the premises' own error
     // hides no record of the call.

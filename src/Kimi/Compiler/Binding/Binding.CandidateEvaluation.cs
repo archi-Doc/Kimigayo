@@ -29,12 +29,11 @@ public sealed partial class Binding
         FailedSignature, // A reference's candidate that fails only at its own signature, Refuted where written (rule W): never selected.
     }
 
-    // DECISIONS BU-86: the closed vocabulary of PendingJudgment (UnformedSplit: the temporary BU-240 fact, PLAN G886).
+    // DECISIONS BU-86: the closed vocabulary of PendingJudgment.
     private enum PendingJudgmentKind : byte
     {
         FailedTypeArgument,
         EnvironmentResult,
-        UnformedSplit,
     }
 
     // Comparisons read fixed facts and are asymmetric; they need not be transitive.
@@ -93,6 +92,15 @@ public sealed partial class Binding
 
     private int SelectBest(ReadOnlySpan<EvaluatedCandidate> candidates, BoundArgumentOperation[] operations, int stride)
         => StrictBest(candidates.Length, new CandidateOrder(candidates, operations, stride, this, false));
+
+    // SPEC 9.1, 23.1.2: the state of a candidate that repeats another one's Signature. A use that it may apply to cannot tell which of the two it
+    // means, so the selection rests on the Duplicate (FailedCandidate); one that it does not apply to is judged by its Signature (KeepsSignature),
+    // unless it repeats an inherited Name (no row), whose other declaration the use does not find.
+    private CandidateApplicability OverDuplicate(FunctionKoto function, CandidateApplicability state)
+        => this.IsDuplicate(function) && (state != CandidateApplicability.Inapplicable || this.duplicateDeclarations[function].Parent is null) ? CandidateApplicability.Error : state;
+
+    // What a selection rests on over a candidate whose row is an Error at its declaration.
+    private Koto? FailedCandidate(FunctionKoto function) => this.InvalidDeclarationContextCause(function) ?? (this.IsDuplicate(function) ? function : null);
 
     // The solution of a row's trial (TryRow, LeaveView), from the declaring Type that each one starts from: a construction's before a trial filled
     // the slots in (SPEC 10.8.1), none where its arguments do not map.
@@ -264,7 +272,7 @@ public sealed partial class Binding
 
                 if (!operation.Made)
                 {
-                    continue; // The part stands at a parameter that rests or forms no Type (RestedPart, UnformedPart): it has no slot to compare.
+                    continue; // The part stands at a parameter that rests (RestedPart): it has no slot to compare.
                 }
 
                 var function = (FunctionKoto)candidates[candidate].Symbol!.Declaration;
@@ -492,7 +500,7 @@ public sealed partial class Binding
     // (EvaluateCallCandidate) ArgumentMap and the facts after the trial, the trial (TryCandidate) its verdict and facts. A
     // continuation's trial (CheckDefaulted, the waiting re-trial) writes a local row; CheckDefaulted takes back only State and Unsolved.
     // The fixed-binding query (ValidateFixedConstruction, R7-M181) writes the rows of its own evaluation, never the call's.
-    private record struct EvaluatedCandidate(BindingSymbol? Symbol, CandidateApplicability State, BoundType? DeclaringType, int DefaultsUsed, bool Unsolved = false, ClosureReceiverRefutation? ClosureReceiver = null, CallArgumentMap ArgumentMap = default, bool Accessible = true, bool StableConstruction = false, bool IndependentRejection = false, ReferenceConstraintFailure? ConstraintFailure = null, bool PremiseUnknown = false, bool PremiseReadsMark = false)
+    private record struct EvaluatedCandidate(BindingSymbol? Symbol, CandidateApplicability State, BoundType? DeclaringType, int DefaultsUsed, bool Unsolved = false, ClosureReceiverRefutation? ClosureReceiver = null, CallArgumentMap ArgumentMap = default, bool Accessible = true, bool StableConstruction = false, bool IndependentRejection = false, ReferenceConstraintFailure? ConstraintFailure = null, bool PremiseUnknown = false)
     {
         // The candidate's declared signature, the view its inputs are read through (ParameterOf; DECISIONS R7-M132): written for every
         // function row, an inaccessible one's included.
@@ -534,17 +542,14 @@ public sealed partial class Binding
     private readonly record struct ClosureReceiverRefutation(int Parameter, SemanticsKind Actual, SemanticsKind Required);
 
     // SPEC 7.4.4, 10.1 (DECISIONS R7-M441): a candidate trial's first refusal, held while steps 3 and 4 run (TryCandidate): the facts a
-    // selection reads of an inapplicable candidate, as they stood there: its row, its operations (a scratch copy), whether the split
-    // refused it (refusedOnSplit) and the cause a proof had left (failedCause).
-    private readonly record struct FirstRefusal(EvaluatedCandidate Row, BoundArgumentOperation[] Operations, bool OnSplit, ICheckCause? Cause);
+    // selection reads of an inapplicable candidate, as they stood there: its row, its operations (a scratch copy) and the cause
+    // a proof had left (failedCause).
+    private readonly record struct FirstRefusal(EvaluatedCandidate Row, BoundArgumentOperation[] Operations, ICheckCause? Cause);
 
     // DECISIONS BU-86: a judgment that leaves a candidate Pending before its proof, written once where TryCandidateCore decides it.
     // FailedTypeArgument: an explicit Type argument that did not bind (Part), on which the selection rests (SPEC 23.1.2).
     // EnvironmentResult: the argument (Part) whose known signature's result over its closure's environment is no evidence for Slot
     // (SPEC 8.10, 7.7.4), a slot that no other evidence binds (SPEC 10.8).
-    // UnformedSplit (DECISIONS BU-240, temporary until PLAN G886's representation): the candidate trial of Part rests on a formation under a
-    // binding whose split no Type represents (Binding.Unformed's count), every check reading no unformed Type having passed; only
-    // TryCandidate's verdict publishes it, and its call is then one located Unsupported_Kd.
     private readonly record struct PendingJudgment(PendingJudgmentKind Kind, Koto? Part, BindingSymbol? Slot = null)
     {
         // The epoch of the innermost open frame it is read in (design-r2 Amendment 5).

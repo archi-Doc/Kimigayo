@@ -30,6 +30,10 @@ internal sealed partial class MirBuilder
             case HirOp.Require:
                 this.Require((RequireKoto)item);
                 break;
+            case HirOp.Error when item is RequireKoto refused:
+                this.Evaluated(item);
+                this.DerivedNames(refused.Condition); // The enclosing block holds them, whatever its `require` came to.
+                break;
             case HirOp.Defer:
                 this.Register(Cleanup.Defer, -1, item, this.lexical);
                 break;
@@ -166,16 +170,16 @@ internal sealed partial class MirBuilder
     private bool CodeBlock(MirPlace destination, CodeBlockKoto block)
         => this.EndingTarget(block) >= 0 ? this.TargetBlock(destination, block) : this.Block(destination, block);
 
-    // SPEC 14.2.1, 16.2: a Body no target ends (an unsafe body, SPEC 14.3; a require failure body, SPEC 14.11), its items cleaned up
+    // SPEC 14.2.1, 16.2: a Body no target ends (a require failure body, SPEC 14.11), its items cleaned up
     // where it completes. A target body reaching it breaks the builder's contract (TargetBlock builds those).
-    private bool Block(MirPlace destination, CodeBlockKoto block, MirScopeKind kind = MirScopeKind.Lexical)
+    private bool Block(MirPlace destination, CodeBlockKoto block)
     {
         if (this.EndingTarget(block) >= 0)
         {
             this.Record(block, DiagnosticCode.InternalInvariant_Kd);
         }
 
-        var valued = this.Last(destination, block, this.Lead(block, kind));
+        var valued = this.Last(destination, block, this.Lead(block, MirScopeKind.Lexical));
         this.CloseScope(this.lexical);
         return valued;
     }
@@ -190,7 +194,8 @@ internal sealed partial class MirBuilder
         ref var target = ref CollectionsMarshal.AsSpan(this.targets)[^1];
         if (destination == target.Ending.Place)
         {
-            target.Ending = target.Delivery(Completes(block.Items.Count > 0 ? block.Items[^1] : block));
+            Koto last = block.Items.Count > 0 ? block.Items[^1] : block;
+            target.Ending = target.Delivery(last, Completes(last));
             destination = target.Ending.Place;
         }
 
@@ -236,35 +241,40 @@ internal sealed partial class MirBuilder
         return valued;
     }
 
-    // SPEC 6.6: a local of its symbol's Type (none where Binding failed it, PLAN G1073), visible after its declaration, initialized as its
-    // initializer's Adjust takes it. A
+    // SPEC 6.6: a local, visible after its declaration, initialized as its initializer's Adjust takes it. A
     // declaration Binding rejected, whose symbol it typed, declares its local too, so every use of the name is that one storage (SPEC
     // 3.6), and its initializer, which the HIR replaced, gives the declaration's derived value (SPEC 23.1.2; DECISIONS R4-M125), whose
     // site names no earlier build's local of the name (a defer body is built at each exit).
     private void LetAt(VariableKoto variable)
     {
         var symbol = HirTables.Symbol(variable)!;
-        var local = this.Live(
-            this.body.AddLocal(
-                compilation.Types,
-                new(
-                symbol.Type,
-                MirLocalKind.Var,
-                this.Info(variable, local: true),
-                Binding.Reassignable(symbol),
-                symbol.Name)),
-            this.lexical);
         var initializer = variable.InitializerKoto;
         if (initializer is not null && HirTables.Op(variable) == HirOp.Error)
         {
-            this.locals.Remove(symbol); // The name its site's syntax declares is bound to no earlier build's local (a defer body, at each exit).
-            this.Opaque(variable, new MirPlace(local));
+            this.DerivedLocal(symbol, variable);
+            return;
         }
-        else if (initializer is not null)
+
+        var local = this.Local(symbol, variable);
+        if (initializer is not null)
         {
             this.Assign(new(local), initializer);
         }
 
         this.locals[symbol] = local;
     }
+
+    // SPEC 23.1.2: the local of a symbol whose value a failure at its declaration replaced, given the declaration's derived value. The name
+    // that the value's site declares is bound to no earlier build's local (a defer body, at each exit).
+    private void DerivedLocal(BindingSymbol symbol, Koto declaration)
+    {
+        var local = this.Local(symbol, declaration);
+        this.locals.Remove(symbol);
+        this.Opaque(declaration, new MirPlace(local));
+        this.locals[symbol] = local;
+    }
+
+    // A local of a symbol's Type (none where Binding failed it, PLAN G1073), declared here and live to the end of the innermost block.
+    private int Local(BindingSymbol symbol, Koto declaration)
+        => this.Live(this.body.AddLocal(compilation.Types, new(symbol.Type, MirLocalKind.Var, this.Info(declaration, local: true), Binding.Reassignable(symbol), symbol.Name)), this.lexical);
 }

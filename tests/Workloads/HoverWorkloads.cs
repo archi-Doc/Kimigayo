@@ -3,6 +3,7 @@
 using System.Text.Json;
 using Kimi.Checking;
 using Kimi.Compiler;
+using Kimi.Csp;
 using Kimi.Diagnostics;
 using Kimi.Lsp;
 
@@ -94,6 +95,8 @@ internal sealed class HoverSessionWorkload : IDisposable
 {
     internal LspSender Sender { get; } = new(Stream.Null);
 
+    internal Workspace Workspace { get; } = new(static _ => { }, static _ => { });
+
     internal LspSession Session { get; }
 
     internal LspMessage Hover { get; }
@@ -103,32 +106,34 @@ internal sealed class HoverSessionWorkload : IDisposable
     internal HoverSessionWorkload(HoverParticipant[] participants, string source, SourcePosition? position)
     {
         this.Hover = new() { Method = LspMethods.Hover, Id = new(2, null), Params = new HoverParams { TextDocument = new() { Uri = HoverWorkloads.Source.ToUri() }, Position = position ?? new(0, 8) } };
-        this.Session = new(this.Sender, static _ => { }, static _ => { });
+        this.Session = new(this.Sender, this.Workspace);
         using var settings = JsonDocument.Parse("{\"checkQuietPeriodMs\":0}");
-        this.Session.Process(new LspMessage { Method = LspMethods.Initialize, Id = new(1, null), Params = new InitializeParams { InitializationOptions = settings.RootElement.Clone(), Capabilities = new() { TextDocument = new() { Hover = new() { ContentFormat = ["markdown"] } } } } }, 0);
-        this.Session.Process(new LspMessage { Method = LspMethods.DidOpen, Params = new DidOpenTextDocumentParams { TextDocument = new() { Uri = HoverWorkloads.Source.ToUri(), Text = source, Version = 1 } } }, 0);
-        this.Session.Tick(0);
+        this.Process(new LspMessage { Method = LspMethods.Initialize, Id = new(1, null), Params = new InitializeParams { InitializationOptions = settings.RootElement.Clone(), Capabilities = new() { TextDocument = new() { Hover = new() { ContentFormat = ["markdown"] } } } } });
+        this.Process(new LspMessage { Method = LspMethods.DidOpen, Params = new DidOpenTextDocumentParams { TextDocument = new() { Uri = HoverWorkloads.Source.ToUri(), Text = source, Version = 1 } } });
+        this.Workspace.Tick(0);
         var file = InputKey.File(HoverWorkloads.Source);
-        this.Session.Process(new CommitRequest([(file, new() { Content = SourceContent.FromText(source, false), Overlay = true })], new()), 0);
+        this.Process(new CommitRequest([(file, new() { Content = SourceContent.FromText(source, false), Overlay = true })], new()));
         var owner = participants[0].Key.Owner;
         var project = new LoadedProject { Path = owner, Members = [HoverWorkloads.Source], ProductMembers = [HoverWorkloads.Source] };
-        this.Session.Process(new DerivationDone { NewProjects = [project], Reached = [owner], Record = new(), Required = new(participants.Select(static p => p.Key)), KeepOwners = [], TestSourceOwners = [] }, 0);
+        this.Process(new DerivationDone { NewProjects = [project], Reached = [owner], Record = new(), Required = new(participants.Select(static p => p.Key)), KeepOwners = [] });
         foreach (var participant in participants)
         {
             var result = new UnitResult
             {
                 Key = participant.Key,
                 Output = new(CheckOutcome.Completed, true, TestPresence.No, DiagnosticResult.Empty) { Hover = new([]) { Documents = new Dictionary<SourceIdentity, HoverDocument> { [HoverWorkloads.Source] = participant.Document } } },
-                Reports = [],
-                Inputs = [new(file, this.Session.Store.Find(file)!.Revision, null)],
+                View = new PlacedResult([], []),
+                Inputs = [new(file, this.Workspace.Store.Find(file)!.Revision, null)],
             };
-            this.Session.Process(new UnitDone(result), 0);
+            this.Process(new UnitDone(result));
         }
 
-        this.Session.Process(new ProductsDone(owner, true, false, new(owner, UnitKind.Test, "target0")), 0);
-        this.Session.Process(new CheckDone(null), 0);
+        this.Process(new ProductsDone(owner, true, false, new(owner, UnitKind.Test, "target0")));
+        this.Process(new CheckDone(null));
         this.Sender.FlushAsync().GetAwaiter().GetResult();
     }
+
+    internal void Process(object item) => LspServer.Process(item, 0, this.Workspace, this.Session);
 
     public void Dispose()
     {

@@ -142,7 +142,7 @@ public sealed partial class RetentionTest
         "func g(b: uniq/Box, nb: Box, y: ref/uniq{origin o}/Array<i64>)\n    var r = f(b@follow@uniq, y, samex)\n")] // l-uqsh: an exclusive borrow behind a shared one
     [InlineData(Behind + "func f<T, K>(x: ref{origin t}/T, y: ref{origin u}/uniq{t}/Array<i64>, " + Peek +
         "func g(b: uniq/Box, nb: Box, y: ref/uniq{origin o}/Array<i64>)\n    let r = f(b@follow@ref, y, same)\n")] // l-uqref: what is formed through it lasts u alone
-    [InlineData(Behind + "struct Own\n    let cell: raw{own}/u8\n    public init() => self.cell = null\nfunc f<T, K>(x: ref{origin t}/T, y: ref{t}/Own, " + Peek +
+    [InlineData(Behind + "struct Own\n    let cell: raw/u8\n    public init() => self.cell = null\nfunc f<T, K>(x: ref{origin t}/T, y: ref{t}/Own, " + Peek +
         OfBox + "    let y = Own.init()\n    let r = f(b@follow@ref, y@ref, same)\n")] // r-own: storage that no Type shows
     [InlineData(Behind + "func run(g: ((i64) -> ref{q}/Array<i64>, i64), z: ref{origin q}/i64) -> i64 => 1\n" +
         "func f<T, K>(x: ref{origin t}/T, hh: (((i64) -> ref{t}/Array<i64>, i64), ref{t}/i64) -> i64, " + Peek + OfBox + "    let r = f(b@follow@ref, run, same)\n")] // c-inner: a callable that a hand takes, in a Tuple
@@ -168,10 +168,19 @@ public sealed partial class RetentionTest
     [InlineData("struct Ho {origin s, origin r}\n    public let y: ref{r}/Array<i64>\n    public let n: ref{s}/i32\n    public init(y: ref{r}/Array<i64>, n: ref{s}/i32)\n        self.y = y\n        self.n = n\n    public func run<T, K>(self: ref/Self, x: ref{s}/T, k: (ref{s}/Array<i64>) -> K) -> K => k(Fx.peek(x))\nfunc g(o: ref{origin w}/Array<i64>, n: ref{w}/i32, b: uniq{w}/Box, nb: Box)\n    let h = Ho.init(o, n)\n    let r = h.run(b@follow@ref, same)\n")] // a-slots: two slots of the declaring struct that this call makes one
     public void AProofOfSomeCasesFillsNoPlace(string program) => InBothOrders(Behind + program, OverBox);
 
-    // One hand, one verdict (the owner's principle: same Type, same contract, same verdict): its callee a declared function, which composes the hand's record, a
-    // requirement or a virtual, whose implementation is erased and may keep any argument; K is the caller's.
+    // SPEC 15.6.4 (text of 12-29; PLAN G2484): k's own signature gives a K for a borrow whose Origin each call of it chooses, so K, which g's caller chose, holds nothing of the borrow, and r keeps
+    // none. Through a requirement or a virtual (the next test), whose signature is read as it is declared, the same is refused still.
+    [Fact]
+    public void AHandKeepsWhatItsOwnSignatureSays()
+    {
+        const string program = Behind + "func f<U, K>(x: ref{origin t}/U, k: (ref{t}/Array<i64>) -> K) -> K => k(Fx.peek(x))\nfunc g<U, K>(b: uniq/U, nb: U, k: (ref/Array<i64>) -> K)\n    K is Copy\n    var r = f(b@follow@ref, k@move)\n";
+        Assert.Equal(string.Empty, Ordered(program, OverBox, "see(r@ref)", "    "));
+        Assert.Equal(string.Empty, Ordered(program, "see(r@ref)", OverBox, "    "));
+    }
+
+    // One hand, one verdict (the owner's principle: same Type, same contract, same verdict): its callee a requirement or a virtual, whose implementation is erased and may keep any argument; K is
+    // the caller's.
     [Theory]
-    [InlineData("func f<U, K>(x: ref{origin t}/U, k: (ref{t}/Array<i64>) -> K) -> K => k(Fx.peek(x))\nfunc g<U, K>(b: uniq/U, nb: U, k: (ref/Array<i64>) -> K)\n    K is Copy\n    var r = f(b@follow@ref, k@move)\n")]
     [InlineData("contract Runs<T, K>\n    func f(self: ref/Self, x: ref{origin t}/T, k: (ref{t}/Array<i64>) -> K) -> K\nfunc g<R, U, K>(h: ref/R, b: uniq/U, nb: U, k: (ref/Array<i64>) -> K)\n    R is Runs<U, K>\n    K is Copy\n    var r = h.f(b@follow@ref, k@move)\n")]
     [InlineData("open struct Base<U, K>\n    public init() => ()\n    public virtual func f(self: objref/Self, x: ref{origin t}/U, k: (ref{t}/Array<i64>) -> K) -> K => k(Fx.peek(x))\n" +
         "func g<U, K>(h: objref/Base<U, K>, b: uniq/U, nb: U, k: (ref/Array<i64>) -> K)\n    K is Copy\n    var r = h.f(b@follow@ref, k@move)\n")]

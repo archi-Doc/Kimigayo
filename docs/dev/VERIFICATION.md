@@ -19,7 +19,7 @@ Explicit toolchain verification checks cached installations too.
 The archive fetch is one composite action, `.github/actions/llvm-archive`, which publishes the extracted root as its output:
 the Windows job runs it on a toolchain-cache miss, the `kimi` job on every run. A red `kimi` job is the Back's to
 answer; a break from a `src/Tatara`-only change is found at the next `main` push, not in its window. The job checks the
-runner's SDK (setup-dotnet 10.0.x), not a local one.
+runner's SDK (setup-dotnet 11.0.x), not a local one.
 The archive's version and SHA-256 are `profile.json`'s `llvmVersion` and `llvmArchiveSha256`; change them together. Logs, source manifests and result records are uploaded even
 when a later step fails. A configured lane is not evidence of a successful hosted run; inspect that run's results.
 
@@ -67,7 +67,7 @@ During edits, build the test project incrementally with warnings as errors and r
 
 ```powershell
 dotnet build tests/xUnitTest/xUnitTest.csproj --no-restore -c Release -warnaserror
-dotnet tests/xUnitTest/bin/Release/net10.0/xUnitTest.dll -method XunitTest.FunctionCodegenTest.OnlyRuntimeReachedBlocksAreGenerated -failSkips
+dotnet tests/xUnitTest/bin/Release/net11.0/xUnitTest.dll -method XunitTest.FunctionCodegenTest.OnlyRuntimeReachedBlocksAreGenerated -failSkips
 ```
 
 Choose an existing method from the test source or runner discovery (`-list methods`). For fast functional feedback within a class, use `-class <class> -trait- Purpose=Allocation`. A direct runner selection of a class or method holds no nested class: name it too (`<outer-class>+<nested-class>`, `<outer-class>+AllocationTests.<method>`).
@@ -273,7 +273,7 @@ Test code is reviewed and maintained like compiler code.
 - **Analysis entry points.** Run and read analysis and generation through `Compilation` (`Analyze`, `Analysis`, `Problems` with `SyntaxOf`, `ReportAnalysis`, `Generate`). A Comparison Loan conflict or an unproven Origin, each reported under several codes, is matched with `IsLoanConflict` or `IsUnprovenOrigin` (`CompilationTestHelper`).
 - **Shared helpers.** Use `CompilationTestHelper` (`Parse`, `BindSuccess`, `Reload`, `WriteIr`), `DiagnosticCorpus.Check`, `TestDiagnostics.Of`, `MinimalEmissionTest.Analyze`/`Describe`, `ScalarEmissionTest.EmitFixture` and `AllocationMeasurement.Measure`. Do not copy a helper or an inlined `Reload` round trip into a test class; extend a shared helper, or move a helper needed by two classes into a shared file.
 - **Semantic facts.** Read Binding facts of a node through `SemanticQueryTestExtensions` (`TypeOf`, `SymbolOf`, `CallOf`, `StateOf`, `FailureOf` and the other `Compilation.Semantics` forwards), never through Koto semantic slots; stage a state Binding would not publish only with its `SetType`, `SetSymbol` or `SetConversion`. `ArchitectureRulesTest` counts the direct slot references that remain.
-- **One layer per rule.** Assert each rule at the lowest public layer that observes it (acceptance, diagnostics, IR or MIR). A diagnostic case checks its code, category, span and the label or Related specific to that case. Console rendering and LSP placement (`Finalize`, `DiagnosticConsole`, `WorkspaceCheck.Place`) are shared contracts covered by `DiagnosticContractTest`; repeat them only when a change affects that path or a case's own Related publication is in question.
+- **One layer per rule.** Assert each rule at the lowest public layer that observes it (acceptance, diagnostics, IR or MIR). A diagnostic case checks its code, category, span and the label or Related specific to that case. Console rendering and LSP placement (`Finalize`, `DiagnosticConsole`, `DiagnosticPlacement.Place`) are shared contracts covered by `DiagnosticContractTest`; repeat them only when a change affects that path or a case's own Related publication is in question.
 - **Coverage.** Beside the case itself, test another form under the same rule and an invalid counterpart where relevant, and add scaling checks for affected analyses. Tag an allocation or reuse test as [Three purposes](#three-purposes) states.
 - **Native fixtures.** Emit a fixture only when the behavior depends on generated code: runtime results, layout, ABI or cleanup order. Choose representative combinations under the dimensions above rather than a fixture per case.
 - **No duplicates.** Before adding a case, search for one with the same source and expectation. Do not add a case that differs only in details irrelevant to the rule.
@@ -328,7 +328,7 @@ Measurement commands and fixed conditions belong to their dedicated documents be
 something else. It is a tool with its own exit code and no test class: 0; 1 for a finding; 2 where the tool itself failed (a wrong argument, the toolchain, a control that did not read
 poison).
 
-| Command (`dotnet tests/Soundness/bin/Release/net10.0/Soundness.dll ...`) | What it does | Time |
+| Command (`dotnet tests/Soundness/bin/Release/net11.0/Soundness.dll ...`) | What it does | Time |
 | --- | --- | --- |
 | `run [--base <results.tsv>] [--out <folder>]` | the whole covering set and the Singles, checked and run natively with `PoisonsDeadStorage`; compares with the base's results; reduces each leak that `known.tsv` does not cover to its smallest form | 81 to 117 s beside light runs, 111 to 190 s beside three to five heavy ones; alone not measured |
 | `basic` | each row of each table once, three twins; after a change of the tables or of the language | 6 s |

@@ -55,14 +55,15 @@ public sealed partial class Binding
     // SPEC 11.3: the written Type in which a stored `set` restates its Property's, its input's.
     private static Koto? RestatedType(BoundAccessor accessor) => accessor.Property.IsStored ? accessor.Declaration!.ValueType : null;
 
-    // SPEC 11.3: the Type that a stored `set` takes is its Property's Type. A mismatch is judged between formed Types only (one whose formation
-    // fails or that holds a value a limit left open judges nothing), once per pass, so the declaration check that reports it (ValidateAccessor) and
-    // the uses that take the Property's Type instead (BindPropertyCall) agree. Where an Origin of either rests on a failed entry (FormsOverFailure),
-    // that position holds and every other is compared, both ways (FitOrigin; SPEC 23.1.2).
+    // SPEC 11.3, 3.8: the Type that a stored `set` takes is its Property's Type, the relation both ways: two spellings of one Function Type
+    // quantify their own omitted Origins, and a clause makes two names one Origin. A mismatch is judged between formed Types only (one whose
+    // formation fails or that holds a value a limit left open judges nothing), once per pass, so the declaration check that reports it
+    // (ValidateAccessor) and the uses that take the Property's Type instead (BindPropertyCall) agree. Where an Origin of either rests on a
+    // failed entry (FormsOverFailure), that position holds and every other is compared (FitOrigin; SPEC 23.1.2).
     private bool AccessorTypeMismatch(BoundAccessor accessor)
         => accessor.TypeMismatch ??= accessor is { Property.IsStored: true, Declaration: { } syntax, Input: { } used } &&
             accessor.Property.Type is { } type && !ReferenceEquals(used, type) &&
-            (!(this.Rests(type) || this.Rests(used)) || !this.IsSubtypeAt(used, type, syntax, default) || !this.IsSubtypeAt(type, used, syntax, default)) &&
+            (!this.IsSubtypeAt(used, type, syntax, default) || !this.IsSubtypeAt(type, used, syntax, default)) &&
             !this.ContractType(used, this.scopes[syntax]).ContainsRested && !this.ContractType(type, this.scopes[syntax]).ContainsRested &&
             this.CheckTypeConstraints(used, this.scopes[syntax], syntax) == ConstraintProof.Proven && this.CheckTypeConstraints(type, this.scopes[syntax], syntax) == ConstraintProof.Proven;
 
@@ -140,6 +141,11 @@ public sealed partial class Binding
         var syntax = accessor.Declaration;
         var declaredAccess = syntax is null ? ModifierKind.NoModifier : syntax.Modifier.ExtractAccessibilityModifiers();
         accessor.Access = declaredAccess == ModifierKind.NoModifier ? DeclarationAccess(property.Symbol) : declaredAccess;
+        if (syntax is not null)
+        {
+            this.BindOriginHeader(syntax, this.scopes[syntax]);
+        }
+
         if (accessor.IsStandard)
         {
             return;
@@ -229,7 +235,7 @@ public sealed partial class Binding
     private BoundType? BindImplicitSetterInput(BoundProperty property, BoundAccessor setter, BindingScope scope)
     {
         var syntax = property.Declaration.TypeKoto!;
-        if (property.Type is { } completed && !completed.CarriesAnyOrigin)
+        if (property.Type is { } completed && !completed.CarriesOrigin)
         {
             return completed;
         }
@@ -261,8 +267,8 @@ public sealed partial class Binding
 
     private void ValidateProperties(BindingMode mode)
     {
-        // Projection normalization must not erase signature access or input constraints.
-        // Check before publishing Property verification or building conformance witnesses.
+        // Projection normalization must not erase signature access: checked before publishing Property verification or building conformance
+        // witnesses. What a projection's subject needs is its own node's to judge.
         for (var i = 0; i < this.projectionUses.Count; i++)
         {
             var use = this.ProjectionUse(i);
@@ -278,8 +284,6 @@ public sealed partial class Binding
             {
                 this.RecordAccess(declaration!, inaccessible, use.Use);
             }
-
-            this.RequireOutcome(declaration!, this.CheckTypeConstraints(use.Type, this.ConstraintScope(use.Use), declaration!), mode, use.Use); // The projection states its subject's requirement.
         }
 
         for (var i = 0; i < this.nodes.Count; i++)

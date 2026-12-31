@@ -6,6 +6,8 @@ namespace XunitTest;
 
 public partial class SpecializationBindingTest
 {
+    private const string Shop = "group Shop\n    public struct Row\n        public let n: i32 = 0\n        public init() => ()\n    public struct Item\n";
+
     private const string Ordinary = "func weight<T>(value: ref/T) -> i32 => 1\n";
     private const string FailedPath = "struct Outer<T>\n    public contract C\n        associate X\nstruct S\nfunc g<T>(x: ref/T) -> i32 => 1\n";
 
@@ -205,7 +207,7 @@ public partial class SpecializationBindingTest
     // pair's argument, under `T is Owned` (Z7: an Origin-free raw layer is Owned); a call writes any Origin). The Middle's rows
     // (G888 Tn, C-340): the valid twins of the rejected forms (a parameter beside it, nested, a Function Type input, the original's
     // binder, the `?` spelling, `T is Owned`, a raw layer's Type argument); a written Origin argument the bound Type does not use
-    // (T52). From raw C C1b-2b a raw layer states no Origin but the owning mark (SPEC 5.7, S1-h44): R27 and T56, which stated one,
+    // (T52). From raw C C1b-2b a raw layer states no Origin (SPEC 5.7, S1-h44): R27 and T56, which stated one,
     // went with that rule.
     private const string Box = "struct Box {origin source}\n    public let value: ref{source}/i32\n    public init(value: ref{source}/i32) => self.value = value\nstruct W {origin source}\n    public let data: uniq{source}/i32\n    public init(data: uniq{source}/i32) => self.data = data\nstruct Wrap<T>\n    public let inner: T\n    public init(inner: T) => self.inner = inner@move\nfunc f<T>(x: ref/T) -> i32 => 0\n";
 
@@ -315,7 +317,7 @@ public partial class SpecializationBindingTest
     // Origin-carrying argument still meets the target search, the inherited Constraints (q1i: q1n's Origin-free control) and the one
     // key. The review's rows (G888 Xn): a borrow's at a Function Type input (X19: any variance); the Origin-free twin X24 under a
     // refuted inherited Constraint, and at a fixed array, undecided until PLAN G715 (b) (the Constraint's record). Each row lists its
-    // records' nodes in source order. From raw C C1b-2b a raw layer states no Origin but the owning mark (SPEC 5.7, S1-h44): PLAN G888's
+    // records' nodes in source order. From raw C C1b-2b a raw layer states no Origin (SPEC 5.7, S1-h44): PLAN G888's
     // rows stating a raw layer's Origin went with that rule (each such layer is one InvalidOriginBinding_Kd,
     // ARawLayerStatesOnlyTheOwningMark); R16 states a pointee's slot. A restated callback (the callback rows): another Origin written where
     // the Type argument's stands, and the signature's own omission where the original writes `static` or a name.
@@ -342,7 +344,7 @@ public partial class SpecializationBindingTest
     [InlineData("C23 i6", "specialize func f<Box>(x: ref/Box) -> i32 => 1\nspecialize func f<Box>(x: ref/Box) -> i32 => 2", "specialize func f<Box>(x: ref/Box) -> i32 => 2", Kimi.DiagnosticCode.DuplicateBinding_Kd)]
     [InlineData("G888 R16", "func h<T>(x: T) -> i32 => 0\nspecialize func h<raw/Box{static}>(x: raw/Box{static}) -> i32 => 1", "specialize func h<raw/Box{static}>(x: raw/Box{static}) -> i32 => 1", Kimi.DiagnosticCode.IncompatibleContractImplementation_Kd)]
     [InlineData("G888 X24", "contract Marker\nfunc tr<T>(x: T) -> i32\n    T is Marker\n    return 0\nspecialize func tr<raw/i32>(x: raw/i32) -> i32 => 1", "specialize func tr<raw/i32>(x: raw/i32) -> i32 => 1", Kimi.DiagnosticCode.UnsatisfiedConstraint_Kd)]
-    [InlineData("G888 X24 array", "contract Marker\nfunc tr<T>(x: T) -> i32\n    T is Marker\n    return 0\nspecialize func tr<[2 of i32]>(x: [2 of i32]) -> i32 => 1", "specialize func tr<[2 of i32]>(x: [2 of i32]) -> i32 => 1", Kimi.DiagnosticCode.UnprovenConstraint_Kd)]
+    [InlineData("G888 X24 array", "contract Marker\nfunc tr<T>(x: T) -> i32\n    T is Marker\n    return 0\nspecialize func tr<[2 of i32]>(x: [2 of i32]) -> i32 => 1", "specialize func tr<[2 of i32]>(x: [2 of i32]) -> i32 => 1", Kimi.DiagnosticCode.UnsatisfiedConstraint_Kd)]
     [InlineData("G888 X19", "func apply<T>(f: T) -> i32 => 0\nspecialize func apply<(ref{static}/i32) -> i32>(f: (ref{static}/i32) -> i32) -> i32 => 1", "specialize func apply<(ref{static}/i32) -> i32>(f: (ref{static}/i32) -> i32) -> i32 => 1", Kimi.DiagnosticCode.IncompatibleContractImplementation_Kd)]
     [InlineData("G3420 input", "func with<T>(t: T, g: (ref/i32) -> i32) -> i32 => 0\nspecialize func with<i32>(t: i32, g: (ref{static}/i32) -> i32) -> i32 => 1", "specialize func with<i32>(t: i32, g: (ref{static}/i32) -> i32) -> i32 => 1", Kimi.DiagnosticCode.UnprovenOriginContract_Kd)]
     [InlineData("G3420 T", "func mk<T>(x: T) -> T => x@move\nspecialize func mk<(ref/i32) -> ref/i32>(x: (ref/i32) -> ref/i32) -> (ref/i32) -> ref/i32 => x@move", "specialize func mk<(ref/i32) -> ref/i32>(x: (ref/i32) -> ref/i32) -> (ref/i32) -> ref/i32 => x@move", Kimi.DiagnosticCode.UnprovenOriginContract_Kd)]
@@ -381,9 +383,9 @@ public partial class SpecializationBindingTest
     // gives its own record beside it (SPEC 23.1.2): the located limit where the key argument has an argument of its own (e2, s2; e1, nested
     // under a borrow, which its twin accepts, has that limit alone: O-956 (A)) or the value comes from a call (c2), and the Language error
     // where an input is given whole to a result that the original, its slots abstract, keeps nothing of it in (b2). SPEC 5.7, 15.3.2 (G888
-    // R18): `self` on a raw layer of a Type argument is no owning mark, an error at each layer, in the argument and the restated input; the
+    // R18): `self` on a raw layer of a Type argument is an error at each layer, in the argument and the restated input; the
     // header's closedness verdict rests on the failed argument (SPEC 23.1.2), as T50's.
-    // SPEC 5.7 (G888 T50): a written raw Origin is one atom, so a meet is invalid at each layer that writes it.
+    // SPEC 5.7 (G888 T50): a raw layer takes no braces, so a meet is invalid at each layer that writes it.
     [Theory]
     [InlineData("q1n C-331", "contract Marker\nfunc tr<T>(x: ref/T) -> i32\n    T is Marker\n    return 0\nspecialize func tr<Box>(x: ref/Box) -> i32 => 1", "UnsatisfiedConstraint_Kd: specialize func tr<Box>(x: ref/Box) -> i32 => 1")] // O-344 (a): Box declares no Marker, Refuted whatever its uncompleted Origins
     [InlineData("C3 i5", "func w<T>(d: uniq/T) -> i32 => 0\nspecialize func w<W{static}>(d: uniq/W) -> i32 => 1", "IncompatibleContractImplementation_Kd: specialize func w<W{static}>(d: uniq/W) -> i32 => 1")]
@@ -459,6 +461,13 @@ public partial class SpecializationBindingTest
             [(Kimi.DiagnosticCode.IncompatibleContractImplementation_Kd, "specialize func w<Lw{static}>(d: uniq/Lw) -> i32 => 1")],
             c.Binding.Issues.Select(x => (x.Code, x.Node.ToString())));
     }
+
+    // SPEC 8.13.2, 8.2.3: a callback restated with its Origins omitted is the original's; one that fixes an Origin is another Function Type.
+    [Theory]
+    [InlineData("v", OriginRedesignTest.TokenStruct + "func visit<T>(value: ref/T, on: (Option<T>, Token) -> ()) => ()\nspecialize func visit<i32>(value: ref/i32, on: (Option<i32>, Token) -> ()) => ()\nfunc go(n: ref/i32) => visit<i32>(n, func [] (v, t) => ())\n", "")]
+    [InlineData("i", OriginRedesignTest.TokenStruct + "func visit<T>(value: ref/T, on: (Token) -> ()) => ()\nspecialize func visit<i32>(value: ref/i32, on: (Token{static}) -> ()) => ()\n", "UnprovenOriginContract_Kd: specialize func visit<i32>(value: ref/i32, on: (Token{static}) -> ()) => ()")]
+    public void ACallbackIsRestatedByWhatItQuantifies(string name, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(name, program + "public func main() => ()\n", records);
 
     // SPEC 8.13.3: specializations never enter the candidate set; an invalid one does not fail calls to the original.
     [Fact]
@@ -536,6 +545,27 @@ public partial class SpecializationBindingTest
         var c = MinimalEmissionTest.Analyze("func pick<T>(a: ref{origin x}/T, b: ref{x}/T) -> ref{x}/T => a\n" + specialization + "\n()");
         Assert.True(c.Binding.Result.IsComplete && c.Analysis.IsVerified, MinimalEmissionTest.Describe(c));
     }
+
+    // SPEC 8.13.1, 8.13.2, 6.4.1, 9.6 (PLAN G2556): a specialization's and an override's header, bound a second time under the inherited contract, names a
+    // Type by a path as every other header does, and a path that selects nothing has the record that it has there. A record stands at its line.
+    [Theory]
+    [InlineData("argument", Shop + "func show<T>(v: ref/T) => ()\nspecialize func show<Shop.Row>(v: ref/Shop.Row) => ()", "")]
+    [InlineData("argument-first", "specialize func show<Shop.Row>(v: ref/Shop.Row) => ()\nfunc show<T>(v: ref/T) => ()\n" + Shop, "")]
+    [InlineData("parameter", Shop + "func show<T>(v: T, r: ref/Shop.Row) => ()\nspecialize func show<i32>(v: i32, r: ref/Shop.Row) => ()", "")]
+    [InlineData("result", Shop + "func make<T>(v: T) -> Shop.Row => Shop.Row.init()\nspecialize func make<i32>(v: i32) -> Shop.Row => Shop.Row.init()", "")]
+    [InlineData("root", Shop + "func show<T>(v: ref/T) => ()\nspecialize func show<::Shop.Row>(v: ref/::Shop.Row) => ()", "")]
+    [InlineData("root-one", "struct Row\nfunc show<T>(v: ref/T) => ()\nspecialize func show<::Row>(v: ref/::Row) => ()", "")]
+    [InlineData("nested-in-generic", "struct Table<T>\n    public struct Row\nfunc show<T>(v: ref/T) => ()\nspecialize func show<Table<i32>.Row>(v: ref/Table<i32>.Row) => ()", "")]
+    [InlineData("heir", "open struct Base<T>\n    public struct Node\nstruct Tree : Base<i32>\nfunc show<T>(v: ref/T) => ()\nspecialize func show<Tree.Node>(v: ref/Tree.Node) => ()", "")]
+    [InlineData("override", Shop + "open struct Printer\n    public virtual func show(self: objref/Self, r: ref/Shop.Row) -> Shop.Row => Shop.Row.init()\nstruct Loud : Printer\n    override func show(self: objref/Self, r: ref/Shop.Row) -> Shop.Row => Shop.Row.init()", "")]
+    [InlineData("parameter-other", Shop + "func show<T>(v: T, r: ref/Shop.Row) => ()\nspecialize func show<i32>(v: i32, r: ref/Shop.Item) => ()", "SpecializationInputMismatch_Kd: specialize func show<i32>(v: i32, r: ref/Shop.Item) => ()")]
+    [InlineData("nested-in-generic-other", "struct Table<T>\n    public struct Row\nfunc show<T>(v: ref/T) => ()\nspecialize func show<Table<i32>.Row>(v: ref/Table<i64>.Row) => ()", "SpecializationInputMismatch_Kd: specialize func show<Table<i32>.Row>(v: ref/Table<i64>.Row) => ()")]
+    [InlineData("result-other", Shop + "func make<T>(v: T) -> Shop.Row => Shop.Row.init()\nspecialize func make<i32>(v: i32) -> Shop.Item => $abort(\"\")", "IncompatibleContractImplementation_Kd: specialize func make<i32>(v: i32) -> Shop.Item => $abort(\"\")")]
+    [InlineData("result-missing", Shop + "func make<T>(v: T) -> Shop.Row => Shop.Row.init()\nspecialize func make<i32>(v: i32) -> Shop.Rwo => $abort(\"\")", "UnresolvedBinding_Kd: specialize func make<i32>(v: i32) -> Shop.Rwo => $abort(\"\")")]
+    [InlineData("result-ambiguous", "alias Shop\nalias Store\n" + Shop + "group Store\n    public struct Row\nfunc make<T>(v: T) -> Shop.Row => Shop.Row.init()\nspecialize func make<i32>(v: i32) -> Row => $abort(\"\")", "AmbiguousBinding_Kd: specialize func make<i32>(v: i32) -> Row => $abort(\"\")")]
+    [InlineData("override-ambiguous", "alias Shop\nalias Store\n" + Shop + "group Store\n    public struct Row\nopen struct Printer\n    public virtual func show(self: objref/Self) -> Shop.Row => Shop.Row.init()\nstruct Loud : Printer\n    override func show(self: objref/Self) -> Row => $abort(\"\")", "AmbiguousBinding_Kd: override func show(self: objref/Self) -> Row => $abort(\"\")")]
+    public void ARestatedHeaderNamesATypeByAPath(string form, string program, string records)
+        => CompilationTestHelper.AssertBindingRecordsAtLines(form, program + "\n()", records);
 
     // SPEC 8.13.2: "Origin relations are never written under a specialization": the clause belongs to no declaration (F.6.3).
     [Theory]

@@ -212,10 +212,8 @@ internal sealed class StructuralCompletion(Binding binding, Func<Koto, bool>? is
                 return this.Visit(label.Target);
             case CodeBlockKoto body:
                 return isGuess?.Invoke(body) == true ? new(false, 0) : this.Sequence(body.Items, 0, body.Items.Count);
-            case DoKoto scoped:
+            case BlockExpressionKoto scoped:
                 return this.Visit(scoped.Body);
-            case UnsafeBlockKoto permission:
-                return this.Visit(permission.Body);
             case JumpKoto jump:
                 result = jump.Expression is { } operand ? this.Visit(operand) : new(true, 0);
                 return result.Normal ? new(false, Completes(jump) is { } target ? this.With(result.Outward, target.SyntaxId) : result.Outward) : result;
@@ -241,6 +239,8 @@ internal sealed class StructuralCompletion(Binding binding, Func<Koto, bool>? is
                 return result.Normal && verification.Message is { } message ? this.Merge(result, this.Visit(message) with { Normal = false }) : result;
             case IsKoto { IsRuntimeTest: true } test:
                 return this.Visit(test.Left);
+            case SyntaxFormKoto { Akind: KotoKind.NamedTerm } term:
+                return this.Visit(term.Operands[0]);
             case BinaryKoto { Akind: KotoKind.And or KotoKind.Or } logical:
                 result = this.Visit(logical.Left);
                 return result.Normal ? this.Merge(result, this.Visit(logical.Right)) : result;

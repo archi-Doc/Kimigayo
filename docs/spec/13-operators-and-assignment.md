@@ -517,31 +517,46 @@ let after = node.selfWeak@upgrade // Some after publication.
 
 In an ordinary expression, `value is T` and `value is not T` test the runtime object. The context decides the meaning of `is` before lookup: Constraint Clauses, including the leading region of a body ([§7.5](07-functions-and-callable-values.md#75-function-constraints)), and associated-Type conditions use the requirement test ([§8.2](08-generics-constraints-and-contracts.md#82-constraints-and-requirement-expressions)); compile-time directives reject every `is` test. An `is` test ends after its one target, so `value is Dog or Cat` is `(value is Dog) or Cat`.
 
-The target is one named struct Core, optionally qualified, without Semantics, binding name or composition. Its Type arguments are complete Types; no Origin braces are written anywhere in it, also after alias expansion, and target completion ([§13.6.5](#1365-checked-casts-and-target-completion)) supplies its bindings. The target itself must not be a Type parameter, an associated Type or a non-struct Core; its Type arguments may contain enclosing Type parameters and associated Types (`value is Slot<T>`). The target's object form under the left side's Semantics must be formable ([§8.7.3](08-generics-constraints-and-contracts.md#873-objectpayload)).
+The target is one named struct Core, optionally qualified, without Semantics, binding name or composition. Its Type arguments are complete Types; no Origin braces are written anywhere in it, also after alias expansion, and target completion ([§13.6.5](#1365-checked-casts-and-target-completion)) supplies its bindings. The target itself must not be a Type parameter, an associated Type or a non-struct Core; its Type arguments may contain enclosing Type parameters and associated Types (`value is Slot<T>`). The target's object form under the Semantics of the handle that the left side selects must be formable ([§8.7.3](08-generics-constraints-and-contracts.md#873-objectpayload)).
 
-The left side has Type `obj/S`, `rc/S`, `arc/S`, `objref/S` or `objuniq/S` with a struct Core `S`. It is evaluated once, and the result is `Supports(D, T)` over runtime identity ([§3.3.1](03-types-and-values.md#331-object-views-and-identity)) for the Dynamic Type `D` of `value`, or its negation, generic arguments included. The test Copies, Moves and acquires nothing and changes no count. A test with a statically known result is still valid and evaluates its operand. Refinement follows [§14.10](14-control-flow.md#1410-type-refinement).
+The left side selects an object handle through safe value-reference layers ([§3.4.3](03-types-and-values.md#343-reference-path-selection)): there its Type is `obj/S`, `rc/S`, `arc/S`, `objref/S` or `objuniq/S` with a struct Core `S`. It is evaluated once, and the result is `Supports(D, T)` over runtime identity ([§3.3.1](03-types-and-values.md#331-object-views-and-identity)) for the Dynamic Type `D` of `value`, or its negation, generic arguments included. The test Copies, Moves and acquires nothing, changes no count and changes the Type of no name; a named term binds the tested object at its Type ([§14.10.1](14-control-flow.md#14101-named-terms)). A test with a statically known result is still valid and evaluates its operand.
 
 ```kimi
-require value is Dog and value.isHealthy() else => return
-value.bark()
+var dogs = 0
+for pet in pets                    // pet: ref/(obj/Animal)
+    if pet is Dog => dogs += 1
 // if value is T => () // Error: a Type parameter is not a struct Core.
 ```
 
 ### 13.6.5. Checked casts and target completion
 
-A checked cast to `V` succeeds exactly when the test of [§13.6.4](#1364-runtime-is-tests) is true; its validity includes forming the result Type, and failure is an absence or error value, never an Abort. This revision defines its meaning but no source spelling; view-support tests for Contract Views and exact-Type tests likewise have no source syntax ([§D](appendices/D-deferred-features.md#appendix-d-deferred-features)).
+A **checked cast** is the named term `E as x: T` ([§14.10.1](14-control-flow.md#14101-named-terms)), its one spelling. `T` is any Type that is `s/D` once its aliases are expanded, where `s` is `obj`, `rc`, `arc`, `objref` or `objuniq` and `D` is a target of [§13.6.4](#1364-runtime-is-tests); like `D`, `s` writes no Origin. Tests and casts for Contract Views and exact-Type tests have no source syntax ([§D](appendices/D-deferred-features.md#appendix-d-deferred-features)).
 
-An `objref/A` source gives `Option<objref/B>` and stays usable; an `objuniq/A` source gives `Option<objuniq/B>` by a child Reborrow, and a failure keeps no child Loan; an `obj`, `rc` or `arc` source `s/A` is Moved once into `Result<s/B, s/A>`, a failure holding the original View.
+**Operand.** The operand is an object handle, selected from `E` through safe value-reference layers as the left side of `is` is. When the selection ends at an `Option` instead, the operand is selected from its payload in the same way, one `Option` deep, and `None` fails the cast. Any other `E` is an error: a Type is written in a named term only for a cast. A `Never` expression is valid, as for `is`; its target is completed as an unrelated one.
 
-**Target completion.** Runtime `is` tests, refinement and checked casts complete the bindings of a target that writes no Origin. Let `S` be the operand's View Target (for a refined name, that of its Effective Type, [§14.10.1](14-control-flow.md#14101-refinable-bindings-and-effective-types)) and `D` the target. The relation is judged by `Supports` ([§3.3.1](03-types-and-values.md#331-object-views-and-identity)) with every Origin erased, per-call ones too, because a shared view may show a per-call Origin as a fixed one ([§3.8](03-types-and-values.md#38-type-relations-and-operations)); a generic body judges it for every admitted binding.
+**Result.** The cast succeeds exactly when the `is` test of the operand for `D` is true. It is then the upcast to `s/D` of [§13.6.1](#1361-object-upcasts) with the test in place of the static proof: the row for the operand and `s` decides the operation, its access and its Loans, and a cast to a base of the operand's View Target erases the payload and is checked for it. When `D` is that View Target itself, the operation is the same one without a change of target ([§13.5.6](#1356-borrow-and-reborrow)). The operand's own path gives the access; a bare Place is not first borrowed shared as a Subject ([§15.1.6](15-ownership-and-lifetime-analysis.md#1516-match-and-for-subjects)). An object that `s` cannot take with the access its path grants is an error, never a weaker borrow. An owning `s` takes a temporary or `P@move`, which stays in `P` when the cast fails ([§14.10.2](14-control-flow.md#14102-evaluation-transfer-and-cleanup)). The operation is done, and its Loans begin, only where the cast succeeds: a failed cast acquires nothing, keeps no Loan and never Aborts.
 
-| Relation of `S` and `D` | Bindings of `D` | `is` test | Checked cast |
-| --- | --- | --- | --- |
-| `D` is proven to be `S` or a base of `S` | Those `S` gives at that position | Adds no fact | As the upcast; succeeds always, unless `S` has a fixed Origin where `D` has a per-call one: then as the test |
-| `D` is proven to be neither | Every fixed Origin binding is `static`; the completed `D` must be Owned | Refines ([§14.10.2](14-control-flow.md#14102-condition-facts-and-joins)) | Success holds the completed `D` |
-| Undecided (only in a generic body) | None | Adds no fact | Error |
+```kimi
+func grow(pets: uniq/Array<obj/Animal>)
+    if pets[0] as dog: objuniq/Dog => dog.legs += 1   // Exclusive borrow of the object.
+    var slot: obj/Animal? = pets.pop()
+    if slot as dog: objuniq/Dog => dog.legs += 1      // The same, one Option deep.
+func firstAge(pets: ref/Array<obj/Animal>) -> i32
+    if pets.tryGet(0) as dog: objref/Dog => return dog.age // tryGet gives Option<ref/(obj/Animal)>.
+    // if pets[0] as dog: objuniq/Dog => ()                // Error: a shared path.
+    // if pets[0] as dog: obj/Dog => ()                    // Error: a Place needs @move.
+    return 0
+```
 
-The second row relies on single inheritance ([§6.2.2](06-declarations-and-containers.md#622-inheritance-and-open-structures)): success requires a strictly more derived Dynamic Type, whose erasure proved the payload Owned ([§15.8.1](15-ownership-and-lifetime-analysis.md#1581-object-payload-erasure)). A generic body proves Owned from its Constraints. Non-static bindings are never created, and the handle's Semantics, outer Origin and Loans are kept. A Function Type in the target has the per-call Origins it has elsewhere ([§15.3.4](15-ownership-and-lifetime-analysis.md#1534-names-scope-and-quantification)); its other Origins follow the table.
+**Target completion.** Runtime `is` tests and checked casts complete the bindings of a target that writes no Origin. Let `S` be the operand's View Target and `D` the target. The relation is judged by `Supports` ([§3.3.1](03-types-and-values.md#331-object-views-and-identity)) with every Origin erased, per-call ones too, because a shared view may show a per-call Origin as a fixed one, and two as one ([§3.8](03-types-and-values.md#38-type-relations-and-operations)); a generic body judges it for every admitted binding.
+
+| Relation of `S` and `D` | Bindings of `D` | Checked cast |
+| --- | --- | --- |
+| `D` is proven to be `S` or a base of `S` | Those `S` gives at that position | As the upcast; succeeds always, unless a Function Type in `D` has a per-call Origin: then as the test, since `S` may show another quantification structure ([§8.2.3](08-generics-constraints-and-contracts.md#823-type-identity-and-identity-premises)) than the Dynamic Type has |
+| `D` is proven to be neither | Every fixed Origin binding is `static`; the completed `D` must be Owned | Success holds the completed `D` |
+| Undecided (only in a generic body) | None | Error |
+
+An `is` test is valid in every row. The second row relies on single inheritance ([§6.2.2](06-declarations-and-containers.md#622-inheritance-and-open-structures)): success requires a strictly more derived Dynamic Type, whose erasure proved the payload Owned ([§15.8.1](15-ownership-and-lifetime-analysis.md#1581-object-payload-erasure)). A generic body proves Owned from its Constraints. Non-static bindings are never created. A Function Type in the target has the per-call Origins it has elsewhere ([§15.3.4](15-ownership-and-lifetime-analysis.md#1534-names-scope-and-quantification)); its other Origins follow the table.
 
 ```kimi
 open struct Base
@@ -552,13 +567,13 @@ struct Slot<U> : Base
     public init(value: U) : base() => self.value = value@move
 
 func readValue(view: objref/Base) -> ref{static}/i32
-    require view is Slot<ref/i32> else => $abort("Not a slot")
-    // require view is Slot<ref{static}/i32> else => $abort("Not a slot") // Error: a target writes no Origin.
-    return view.value // view is objref/Slot<ref{static}/i32>.
+    require view as slot: objref/Slot<ref/i32> else => $abort("Not a slot")
+    // require view as slot: objref/Slot<ref{static}/i32> else => $abort("Not a slot") // Error: a target writes no Origin.
+    return slot.value // slot is objref/Slot<ref{static}/i32>.
 
 func callValue(view: objref/Base, x: ref/i32)
-    require view is Slot<(ref/i32) -> ()> else => return
-    view.value(x)     // Valid: x has a per-call Origin.
+    require view as slot: objref/Slot<(ref/i32) -> ()> else => return
+    slot.value(x)     // Valid: x has a per-call Origin.
 ```
 
 ## 13.7. Assignment
@@ -617,7 +632,7 @@ holder.item += delta            // OK: the shared get and the Addable call only 
 
 ## 13.8. Reserved syntax and the Composition Root
 
-Operator symbols, precedence and associativity are fixed. User code extends only comparison ([§13.4.1](#1341-contract-comparison-mapping)) and arithmetic ([§13.3.3](#1333-arithmetic-contracts)); a same-named method grants neither. `and`, `or`, `not`, `=`, `@`, `is`, Ranges and control transfers cannot be redefined. There are no custom operators and no `!`, `&&`, `||`, `++`, `--` (write `+= 1` and `-= 1`), `~`, `**`, `??`, `?.`, ternary `?:`, unary `&` (use `@ref`), prefix `move` or `<-`; `as` only renames a parameter ([§7.2.1](07-functions-and-callable-values.md#721-argument-name-boundary)). User arithmetic operators are never evaluated as constants. `#Name` is an Attribute and `#if`/`#switch` are directives, not operators.
+Operator symbols, precedence and associativity are fixed. User code extends only comparison ([§13.4.1](#1341-contract-comparison-mapping)) and arithmetic ([§13.3.3](#1333-arithmetic-contracts)); a same-named method grants neither. `and`, `or`, `not`, `=`, `@`, `is`, Ranges and control transfers cannot be redefined. There are no custom operators and no `!`, `&&`, `||`, `++`, `--` (write `+= 1` and `-= 1`), `~`, `**`, `??`, `?.`, ternary `?:`, unary `&` (use `@ref`), prefix `move` or `<-`; `as` is no operator: it renames a parameter ([§7.2.1](07-functions-and-callable-values.md#721-argument-name-boundary)) and names a term ([§14.10.1](14-control-flow.md#14101-named-terms)). User arithmetic operators are never evaluated as constants. `#Name` is an Attribute and `#if`/`#switch` are directives, not operators.
 
 **Composition Root.** `$` selects a language-provided operation, independently of Name lookup; recognition of the operation name is defined by the keyword table ([§F.3](appendices/F-syntax-summary.md#f3-keywords)). The operations are `$tryWrite(writer, literal)` ([§22.10.4](22-core-execution-and-foreign-functions.md#22104-trywrite)), `$abort(...)` ([§17.4](17-failure-handling.md#174-abort-termination)), and the test operations `$expect(...)` and `$require(...)` ([§17.6](17-failure-handling.md#176-test-verification-operations)). They cannot be replaced, overloaded or used as function values; any other `$` operation is an error.
 

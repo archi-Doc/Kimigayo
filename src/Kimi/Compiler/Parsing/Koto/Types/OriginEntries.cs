@@ -14,11 +14,8 @@ public enum OriginEntryKind : byte
     /// <summary>A declaration <c>origin a</c>, whose value is its Name.</summary>
     Declaration = 2,
 
-    /// <summary>The owning mark <c>own</c> of a raw layer (SPEC 5.7), whose value is that word and no Origin.</summary>
-    Own = 4,
-
     /// <summary>An unused parameter <c>_</c> of an associated Type's specification (SPEC 8.5.4), whose value is that token and no Origin.</summary>
-    Unused = 8,
+    Unused = 4,
 }
 
 /// <summary>One entry of a written Origin list.</summary>
@@ -42,8 +39,9 @@ public struct OriginEntry(OriginEntryKind kind, SourceSpan span, Koto value, str
 }
 
 /// <summary>
-/// The Origins written in braces at one place: after a Semantics word or a Type name (<see cref="TypeSemanticsKoto"/>) or after an
-/// associated Type's Name (<see cref="OriginApplicationKoto"/>). It is syntax and no node: its values are children of its owner, which
+/// The Origins written in braces at one place: after a Semantics word or a Type name (<see cref="TypeSemanticsKoto"/>), after an
+/// associated Type's Name (<see cref="OriginApplicationKoto"/>) or before the inputs of a callable signature, as its header
+/// (<see cref="FunctionKoto"/>, <see cref="PropertyAccessorKoto"/>, <see cref="FunctionTypeKoto"/>). It is syntax and no node: its values are children of its owner, which
 /// attaches and walks them through it. Entries without a slot name come first. Input: the parser's entries; output: the entries, their
 /// spans and spelling. It never says what a name denotes, nor which slot or parameter an entry fills (Binding). The names that a header or
 /// a signature declares are its <see cref="OriginNameList"/>. A place without Origins has no list and pays nothing.
@@ -76,6 +74,15 @@ public sealed class OriginEntries
         {
             this.Items[i].Value = slots.Slot(this.Items[i].Value);
         }
+    }
+
+    /// <summary>Writes the header of a callable's signature between what stands before it and the inputs.</summary>
+    /// <param name="builder">The destination builder.</param>
+    internal void WriteHeaderTo(ref IndentedStringBuilder builder)
+    {
+        builder.AppendSpace();
+        this.WriteTo(ref builder);
+        builder.AppendSpace();
     }
 
     internal void WriteTo(ref IndentedStringBuilder builder)

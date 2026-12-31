@@ -18,6 +18,7 @@
 // the internal-invariant form.
 
 using Arc.Collections;
+using Kimi.Checking;
 using Kimi.Compiler.Lexing;
 using Kimi.Compiler.Parsing;
 using Kimi.Diagnostics;
@@ -91,9 +92,10 @@ public sealed partial class Kotonoha
     [IgnoreMember]
     public IReadOnlyList<SourceDocument> SourceDocuments => this.sourceDocuments;
 
-    /// <summary>Gets the syntax Errors at which the parser skipped a declaration of this source unit; a check over the member set rests on them.</summary>
+    /// <summary>Gets the syntax Errors at which the parser skipped a declaration of this source unit, each with the Name that it read of
+    /// a root one, if any; a check over the member set rests on them.</summary>
     [IgnoreMember]
-    internal IReadOnlyList<DiagnosticKey>? OmittedDeclarations => this.omittedDeclarations;
+    internal IReadOnlyList<(DiagnosticKey Cause, Koto? Read)>? OmittedDeclarations => this.omittedDeclarations;
 
     /// <summary>Gets the marker of this module's first directive outside excluded syntax whose selection did not complete because a
     /// Condition is an Error only through parts the syntax depth limit cut (IMPL 21.3.2, SPEC 19.3): its Compilation analyzes no
@@ -242,7 +244,7 @@ public sealed partial class Kotonoha
     private DiagnosticCollection? diagnosticCollection;
 
     [IgnoreMember]
-    private List<DiagnosticKey>? omittedDeclarations;
+    private List<(DiagnosticKey Cause, Koto? Read)>? omittedDeclarations;
 
     [IgnoreMember]
     private CompileTimeSwitchKoto? restingSelection;
@@ -263,7 +265,7 @@ public sealed partial class Kotonoha
             {
                 (this.documentationSources ??= new()).Add(documentation);
             }
-            catch (Exception ex) when (this.Compilation.CollectHover && Compilation.OptionalHoverFailure(ex))
+            catch (Exception ex) when (this.Compilation.CollectHover && HoverLimits.OptionalHoverFailure(ex))
             {
                 this.Compilation.RecordDocumentationFailure(documentation.Source, ex.Message);
             }
@@ -442,8 +444,25 @@ public sealed partial class Kotonoha
 
     /// <summary>Records that the parser skipped a declaration at a syntax Error, so the member set of this source unit is incomplete.</summary>
     /// <param name="cause">The key of the syntax Error.</param>
-    internal void RecordOmission(DiagnosticKey cause)
-        => (this.omittedDeclarations ??= []).Add(cause);
+    /// <param name="read">The Name that a root declaration's line began with, in its introducer's place, which stands among the root's items.</param>
+    internal void RecordOmission(DiagnosticKey cause, Koto? read = null)
+        => (this.omittedDeclarations ??= []).Add((cause, read));
+
+    /// <summary>Gets whether a root item is the Name that an omitted declaration's line began with (<see cref="RecordOmission"/>).</summary>
+    /// <param name="item">The item.</param>
+    /// <returns><see langword="true"/> when what the item's line declares is not known.</returns>
+    internal bool BeginsOmission(Koto item)
+    {
+        for (var i = 0; i < this.omittedDeclarations?.Count; i++)
+        {
+            if (ReferenceEquals(this.omittedDeclarations[i].Read, item))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>Records a directive whose selection did not complete because of a cut Condition; the first one is kept.</summary>
     /// <param name="marker">The directive's marker.</param>

@@ -20,7 +20,8 @@ namespace Kimi.Compiler;
 // Prohibitions: the forms of an item belong to their own parts and lists; the selection of a directive to Parser.Directives.
 public static partial class Parser
 {
-    /// <summary>Parses an indentation-delimited expression block.</summary>
+    /// <summary>Parses an indentation-delimited block inside a body: it has no leading region, so its function reads a Constraint there
+    /// as a misplaced one (SPEC 7.5).</summary>
     /// <param name="reader">The token reader positioned at <see cref="TokenKind.StartBlock"/>.</param>
     /// <returns>The parsed block.</returns>
     public static CodeBlockKoto ParseBlock(ref TokenReader reader)
@@ -38,11 +39,15 @@ public static partial class Parser
         // The items of an indented body are regions of their own (SPEC F.4.1, F.4.4), whichever construct owns the body.
         var region = reader.EnterRegion();
         var blockContext = reader.TakeContext();
-        var list = new ExecutableItems(function, originOwner);
+        var enclosing = reader.BodyFunction;
+        var nested = function is null && originOwner is null;
+        reader.BodyFunction = nested ? enclosing : function;
+        var list = new ExecutableItems(reader.BodyFunction, originOwner, nested);
         reader.Advance(); // StartBlock
         reader.Depth++; // Its items lie one level below the block (DECISIONS BU-112).
         var end = ParseItemList(ref reader, ref list, out var markers);
         reader.Depth--;
+        reader.BodyFunction = enclosing;
         reader.RestoreContext(blockContext);
         reader.RestoreRegion(region);
         var block = new CodeBlockKoto(
@@ -243,11 +248,12 @@ public static partial class Parser
     /// <summary>The items of an executable body (SPEC F.10.1): excluded syntax extends its Constraint prefix and goes to its directive's marker.</summary>
     /// <param name="function">The function whose body this is, if any.</param>
     /// <param name="originOwner">The declaration that owns leading Origin relations, if not the function.</param>
-    private ref struct ExecutableItems(FunctionKoto? function, Koto? originOwner) : IItemList
+    /// <param name="nested">Whether this is a block inside that body, which has no leading region.</param>
+    private ref struct ExecutableItems(FunctionKoto? function, Koto? originOwner, bool nested) : IItemList
     {
         public TemporaryKotoList Items;
 
-        private ExecutableItemState state = new(function, originOwner);
+        private ExecutableItemState state = new(function, originOwner) { SeenExecutableItem = nested };
 
         public readonly bool RequiresItem => true;
 
@@ -306,8 +312,8 @@ public static partial class Parser
         {
             ReportPendingAttributes(ref reader);
             RejectAccessWord(ref reader);
-            var misplaced = MisplacedConstraint(ref reader, state, function, reader.CurrentTokenRange);
-            AddBodyConstraint(ref reader, function, ParseTypeConstraint(ref reader), misplaced);
+            JudgeConstraintPlace(ref reader, state, function, reader.CurrentTokenRange);
+            AddBodyConstraint(ref reader, function, ParseTypeConstraint(ref reader));
             return;
         }
 
@@ -327,8 +333,8 @@ public static partial class Parser
             if (KindAfterOrigins(ref reader, 0) == TokenKind.Is && (!state.SeenExecutableItem || rooted) && IsAssociatedTypeReference(operand))
             {
                 var subject = ParseTypeOrigin(ref reader, operand); // AssociatedTypeReference := .. OriginBraces? (SPEC F.6.2).
-                var misplaced = MisplacedConstraint(ref reader, state, function, start);
-                AddBodyConstraint(ref reader, function, FinishConstraint(ref reader, subject, lastError, finishLine: true), misplaced);
+                JudgeConstraintPlace(ref reader, state, function, start);
+                AddBodyConstraint(ref reader, function, FinishConstraint(ref reader, subject, lastError, finishLine: true));
                 return;
             }
 
@@ -373,12 +379,17 @@ public static partial class Parser
     }
 
     // SPEC 7.5: a Constraint after the leading region, or in a destructor's or an accessor's body, which takes none, is misplaced.
-    private static DiagnosticKey? MisplacedConstraint(ref TokenReader reader, in ExecutableItemState state, FunctionKoto? function, SourceSpan subject)
-        => state.SeenExecutableItem || function is not { IsDestructor: false } ? reader.Unexpected(SyntaxForm.ConstraintPrefix, subject) : null;
+    private static void JudgeConstraintPlace(ref TokenReader reader, in ExecutableItemState state, FunctionKoto? function, SourceSpan subject)
+    {
+        if (state.SeenExecutableItem || function is not { IsDestructor: false })
+        {
+            reader.Unexpected(SyntaxForm.ConstraintPrefix, subject);
+        }
+    }
 
-    // The prefix stays a Constraint of the function (SPEC 7.5); a misplaced one is a recovery, so Binding's own judgement of it is derived.
-    // Excluded syntax registers no recovery, and its directive's marker keeps the Constraint (SPEC 19.4).
-    private static void AddBodyConstraint(ref TokenReader reader, FunctionKoto? function, IsKoto constraint, DiagnosticKey? misplaced)
+    // The prefix stays a Constraint of the function (SPEC 7.5), a misplaced one too: it is well formed, and its place has its record, so the
+    // body and every call read it as one that stands in front. Excluded syntax's is its directive's marker's (SPEC 19.4).
+    private static void AddBodyConstraint(ref TokenReader reader, FunctionKoto? function, IsKoto constraint)
     {
         if (function is not { IsDestructor: false })
         {
@@ -392,10 +403,6 @@ public static partial class Parser
         }
 
         function.AddTypeConstraint(constraint);
-        if (misplaced is { } cause && !reader.InExcludedSyntax)
-        {
-            reader.CodeContext.RecordRecovery(constraint, cause);
-        }
     }
 
     /// <summary>
@@ -420,6 +427,19 @@ public static partial class Parser
             _ => InfixLeftBindingPower[(byte)next] == 0 && !IsPostfixOperator[(byte)next],
         };
     }
+
+    /// <summary>Whether an alias declaration starts here (SPEC F.6.1): <c>alias</c> before a Name or <c>::</c>, which no expression
+    /// and no Case has there.</summary>
+    /// <param name="reader">The token reader.</param>
+    /// <returns><see langword="true"/> at an alias declaration.</returns>
+    internal static bool IsAliasStart(ref TokenReader reader)
+        => reader.CurrentTokenKind == TokenKind.Alias && (reader.PeekKind(1).IsIdentifierOrContextualKeyword() || reader.PeekKind(1) == TokenKind.ColonColon);
+
+    /// <summary>Whether <c>alias Name = Target</c> starts here, in its form or in the one with the former arrow.</summary>
+    /// <param name="reader">The token reader.</param>
+    /// <returns><see langword="true"/> at a named alias.</returns>
+    internal static bool IsNamedAliasStart(ref TokenReader reader)
+        => IsAliasStart(ref reader) && reader.PeekKind(2) is TokenKind.Equals or TokenKind.EqualsGreaterThan;
 
     // Whether a declaration follows an executable item's modifiers: the header table's introducers (Appendix F.6.1), a Container
     // word and `func` only where their declaration starts, and a SpecializationDeclaration's `specialize func` (F.6.3).
@@ -464,11 +484,11 @@ public static partial class Parser
     }
 
     /// <summary>Whether a named function definition starts here (Appendix F.6.1 FunctionDeclaration, F.10 LocalFunction): <c>func</c>
-    /// before a Name. <c>func</c> before a parameter or generic parameter list is an anonymous function, an expression (SPEC 9.4).</summary>
+    /// before a Name. <c>func</c> before a Capture List, an Origin header or a parameter list is an anonymous function, an expression (SPEC 9.4, F.6.3).</summary>
     /// <param name="reader">The token reader.</param>
     /// <returns><see langword="true"/> at a named function definition.</returns>
     internal static bool IsFunctionDefinitionStart(ref TokenReader reader)
-        => reader.CurrentTokenKind == TokenKind.Func && reader.PeekKind(1) is not (TokenKind.OpenParenthesis or TokenKind.OpenBracket);
+        => reader.CurrentTokenKind == TokenKind.Func && reader.PeekKind(1) is not (TokenKind.OpenParenthesis or TokenKind.OpenBracket or TokenKind.OpenBrace);
 
     /// <summary>Parses a named function definition of the execution scope or of a body, with its Body.</summary>
     /// <param name="reader">The token reader at <c>func</c> (<see cref="IsFunctionDefinitionStart"/>).</param>
@@ -581,9 +601,9 @@ public static partial class Parser
             return true;
         }
 
-        if (IsBlockStatementStart(ref reader))
+        if (reader.CurrentTokenKind == TokenKind.Defer)
         {
-            item = ParseBlockStatement(ref reader);
+            item = ParseDefer(ref reader);
             return true;
         }
 
@@ -592,6 +612,12 @@ public static partial class Parser
         {
             // No Container nests in an executable block (SPEC 6.1.1); the declaration is skipped with its body.
             OmitDeclaration(ref reader, reader.Unexpected(token.Kind == TokenKind.Extension ? SyntaxForm.ExtensionDeclaration : SyntaxForm.ContainerDeclaration, token.Span));
+            return true;
+        }
+
+        if (IsAliasStart(ref reader))
+        {
+            OmitDeclaration(ref reader, reader.Unexpected(SyntaxForm.AliasDeclaration, token.Span)); // No executable body takes an alias (SPEC F.6.1).
             return true;
         }
 
@@ -619,25 +645,11 @@ public static partial class Parser
         }
     }
 
-    // unsafe is contextual: it introduces a statement only before a Body (or an obsolete body colon/missing body
-    // at statement start). A following operator, call, index, or member access keeps it an ordinary Name (SPEC F.3).
-    private static bool IsBlockStatementStart(ref TokenReader reader, bool expressionPosition = false)
-        => reader.CurrentTokenKind == TokenKind.Defer ||
-            (reader.IsCurrentIdentifier(Constants.UnsafeKeyword) &&
-                (reader.PeekKind(1) is TokenKind.EqualsGreaterThan or TokenKind.StartBlock ||
-                    (!expressionPosition && reader.PeekKind(1) == TokenKind.Colon) ||
-                    (reader.PeekKind(1) == TokenKind.Separator && reader.PeekKind(2) == TokenKind.StartBlock) ||
-                    (!expressionPosition && reader.PeekKind(1) is TokenKind.Separator or TokenKind.EndBlock or TokenKind.Invalid)));
-
-    private static BlockStatementKoto ParseBlockStatement(ref TokenReader reader)
+    private static DeferredBlockKoto ParseDefer(ref TokenReader reader)
     {
-        var isUnsafe = reader.IsCurrentIdentifier(Constants.UnsafeKeyword);
         var header = reader.Read();
         var body = ParseRequiredBody(ref reader);
-        var span = SourceSpan.FromBounds(header.Span.Start, Math.Max(header.Span.End, body.Span.End));
-        return isUnsafe
-            ? new UnsafeBlockKoto(ref reader, span, body, body.IsExpressionBody)
-            : new DeferredBlockKoto(ref reader, span, body, body.IsExpressionBody);
+        return new DeferredBlockKoto(ref reader, SourceSpan.FromBounds(header.Span.Start, Math.Max(header.Span.End, body.Span.End)), body);
     }
 
     // The required indented body after a construct's header, parsed as its owning function's block when it has one (a function expression's).
@@ -674,18 +686,18 @@ public static partial class Parser
         return supplied;
     }
 
-    internal static CodeBlockKoto ParseRequiredBody(ref TokenReader reader, bool ifBody = false)
+    internal static CodeBlockKoto ParseRequiredBody(ref TokenReader reader)
     {
         if (reader.CurrentTokenKind != TokenKind.EqualsGreaterThan)
         {
             return ParseRequiredBlock(ref reader);
         }
 
-        var expression = ParseSingleBodyItem(ref reader, ifBody);
+        var expression = ParseSingleBodyItem(ref reader);
         return new CodeBlockKoto(ref reader, expression.Span, [expression]) { IsExpressionBody = true };
     }
 
-    internal static Koto ParseSingleBodyItem(ref TokenReader reader, bool ifBody = false)
+    internal static Koto ParseSingleBodyItem(ref TokenReader reader)
     {
         var headerEnd = reader.PreviousEnd;
         var arrow = reader.Read();
@@ -699,7 +711,7 @@ public static partial class Parser
             return supplied;
         }
 
-        var region = reader.EnterSingleBody(ifBody);
+        var region = reader.EnterSingleBody();
         reader.Depth++; // The item lies one level below its body or function (DECISIONS BU-112).
         try
         {
@@ -733,7 +745,7 @@ public static partial class Parser
                 return supplied;
             }
 
-            return IsBlockStatementStart(ref reader) ? ParseBlockStatement(ref reader) : ParseRequiredExpression(ref reader);
+            return reader.CurrentTokenKind == TokenKind.Defer ? ParseDefer(ref reader) : ParseRequiredExpression(ref reader);
         }
         finally
         {

@@ -191,14 +191,15 @@ public sealed partial class Binding
             a.Kind == b.Kind && (ReferenceEquals(a, b) || (sameGenerics && PermittedSlotSharing(fa, fb) && this.SignatureEquals(a, b, CallSlotOwner(fa), CallSlotOwner(fb))));
 
     // SPEC 7.3, 7.4: a shape violation is an error of the group, not of the declaration's own signature or conditions, so the
-    // declaration stays a candidate and the calls that select it are checked normally. SPEC 8.15, 23.1.1: a definition
+    // declaration stays a candidate and the calls that select it are checked normally; so is a Duplicate (SPEC 9.1), over which a selection rests on
+    // the pair (OverDuplicate). SPEC 8.15, 23.1.1: a definition
     // beyond the case bound keeps its signature, and its parts are bound but not verified per case (Binding.CaseLimits). SPEC 15.8.2,
     // 23.1.2 (DECISIONS R5-M63 (1), R4-M152): a Closure literal whose creation failed after its definition was bound, such as a
     // returned value P8 fails, keeps its definition and so its signature.
     private bool KeepsSignature(Koto declaration)
         => declaration is DeclarationKoto declared && HirTables.State(declared) == BindingState.Invalid &&
             (this.RecordedFailure(declaration) is var failure && (failure == BindingRequirement.CaseLimit ||
-            (declaration is FunctionKoto && failure is BindingRequirement.ParameterShapeMismatch or BindingRequirement.ReceiverShapeMismatch) ||
+            (declaration is FunctionKoto && failure is BindingRequirement.ParameterShapeMismatch or BindingRequirement.ReceiverShapeMismatch or BindingRequirement.Duplicate) ||
             (declaration is FunctionKoto { IsAnonymous: true } literal && ClosureDef.Of(literal) is not null)));
 
     // SPEC 7.4: the acquisition modes a parameter may require (one per admitted case) and its matching key.
@@ -235,7 +236,7 @@ public sealed partial class Binding
     }
 
     private SemanticsMask PairSlotAdmitted(BoundType whole, Koto function)
-        => this.scopes.TryGetValue(function, out var scope) ? this.AdmittedSemantics(whole, scope) : SemanticsMask.All;
+        => this.scopes.TryGetValue(function, out var scope) ? this.BodyCases(whole, scope) : SemanticsMask.All;
 
     // SPEC 7.4: two keys overlap when steps 2-4 of the collision test of SPEC 8.9.1 unify them; Value and Object never meet.
     private bool KeysOverlap(in ParameterShape a, in ParameterShape b, FunctionKoto? left = null, FunctionKoto? right = null, bool shared = false)

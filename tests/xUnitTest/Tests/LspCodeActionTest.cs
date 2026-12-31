@@ -99,6 +99,22 @@ public sealed class LspCodeActionTest : IDisposable
         Assert.Equal(published.GetRawText(), Assert.Single(action.GetProperty("diagnostics").EnumerateArray()).GetProperty("relatedInformation").GetRawText());
     }
 
+    // SPEC 23.4: a quick fix is one that every unit that read the document offers. A Test unit whose target kimi test does not support ends
+    // before it reads a source (IMPL 20.6.1), so it says nothing of the document and the Product's quick fix stands.
+    [Fact]
+    public async Task AUnitThatEndsBeforeItsSourcesLeavesTheQuickFix()
+    {
+        const string Tested = Source + "#Test\nfunc check()\n    $expect(true)\n";
+        var main = this.WriteProject("App", "main.kimi", Tested, "x86_64-unknown-linux-gnu");
+        await using var client = new LspTestClient();
+        await client.InitializeAsync(capabilities: Capabilities);
+        await client.OpenAsync(main, Tested);
+        Assert.Equal(1, (await client.PublishAsync(main)).GetArrayLength());
+        var unsupported = Assert.Single((await client.PublishAsync(Path.ChangeExtension(Path.Combine(Path.GetDirectoryName(main)!, "App"), ".kimiproj"))).EnumerateArray());
+        Assert.Equal("Unsupported_Kd", unsupported.GetProperty("code").GetString());
+        Assert.Equal(1, (await this.Request(client, main, 7, 15, 7, 15)).GetArrayLength());
+    }
+
     [Fact]
     public async Task WithoutClientSupportTheRequestReturnsNothing()
     {
@@ -117,11 +133,11 @@ public sealed class LspCodeActionTest : IDisposable
         return response.GetProperty("result");
     }
 
-    private string WriteProject(string name, string file, string text)
+    private string WriteProject(string name, string file, string text, string? target = null)
     {
         var folder = Path.Combine(this.directory, name);
         Directory.CreateDirectory(folder);
-        File.WriteAllText(Path.Combine(folder, name + ".kimiproj"), $"OutputKind=\"Application\" Targets={{\"{TargetProfile.Windows.Target}\"}}");
+        File.WriteAllText(Path.Combine(folder, name + ".kimiproj"), $"OutputKind=\"Application\" Targets={{\"{target ?? TargetProfile.Windows.Target}\"}}");
         var path = Path.Combine(folder, file);
         File.WriteAllText(path, text);
         return path;

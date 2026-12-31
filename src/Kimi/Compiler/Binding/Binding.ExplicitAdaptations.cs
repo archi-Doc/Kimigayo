@@ -119,11 +119,6 @@ public sealed partial class Binding
         }
 
         this.PairBinders(conversion, this.caseBinders ??= new()); // A row selects at most one case of each binder in scope.
-        if (PairBinder.CaseProduct(this.caseBinders) == 0)
-        {
-            return this.RestOnEmptiedSet(conversion, scope); // SPEC 8.3.4: no case, so no row; the binders' definition has none either.
-        }
-
         uint operations = 0;
         BoundType? creationSource = null;
         BoundType? creationTarget = null;
@@ -200,7 +195,13 @@ public sealed partial class Binding
         if ((TryAdaptationSelector(source, out var whole) ? source : TryAdaptationSelector(target, out whole) ? target : null) is { } layer)
         {
             var admitted = this.AdmittedSemantics(whole, scope);
-            if (admitted == SemanticsMask.None || caseCount == cases.Length)
+            if (admitted == SemanticsMask.None)
+            {
+                this.RestOnEmptiedSet(conversion, whole, scope);
+                return false;
+            }
+
+            if (caseCount == cases.Length)
             {
                 this.Record(conversion, BindingRequirement.UnprovenConstraint, []);
                 return false;
@@ -291,7 +292,7 @@ public sealed partial class Binding
                 return false;
             }
 
-            var proof = this.RequestCapability(source, this.Library.ObjectPayload, scope, conversion);
+            var proof = this.ProveConstraint(source, this.Library.ObjectPayload, scope, conversion);
             if (proof != ConstraintProof.Proven)
             {
                 this.RequireConstraint(conversion, proof, this.capabilityMode);
@@ -300,7 +301,7 @@ public sealed partial class Binding
         }
 
         // An upcast's Types are judged before its Borrow, whose Place may only be unsupported (null), and its result after.
-        if (operation == ConversionBinding.ObjectUpcast && !this.ObjectUpcastFits(conversion, source, target))
+        if (operation == ConversionBinding.ObjectUpcast && !this.ObjectUpcastFits(conversion, conversion.Left, source, target))
         {
             return false;
         }
@@ -316,12 +317,6 @@ public sealed partial class Binding
 
         if (AdaptationBorrow(operation, target) is { } exclusive)
         {
-            // SPEC 5.7: an exclusive case's borrow is final here, the adaptation family's one site; one such case decides.
-            if (exclusive)
-            {
-                JudgeHolderBorrow(conversion);
-            }
-
             // SPEC 13.5.6, 15.1.5: a borrowing case, shared or exclusive, Reborrows an object view that lends its object in its mode
             // (LendsView), as the concrete @objref and @objuniq do (AdaptObjectBorrow), and otherwise borrows a Place that lends in its
             // mode or a Temporary Value (OwnedLending's written form).

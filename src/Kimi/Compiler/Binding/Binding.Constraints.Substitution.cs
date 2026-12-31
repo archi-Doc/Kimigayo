@@ -18,7 +18,7 @@ public sealed partial class Binding
             constraint.Kind,
             this.RewriteOrigins(constraint.Subject!, declaration),
             constraint.RequiredType is { } required ? this.RewriteOrigins(required, declaration) : null,
-            constraint.Contract?.Type is { CarriesAnyOrigin: true } reference ? this.BoundContractReference(this.RewriteOrigins(reference, declaration)) : constraint.Contract,
+            constraint.Contract?.Type is { CarriesOrigin: true } reference ? this.BoundContractReference(this.RewriteOrigins(reference, declaration)) : constraint.Contract,
             constraint.Mask)),
     };
 
@@ -71,18 +71,21 @@ public sealed partial class Binding
     // declaration's environment: a failed one is the obligation's Error resting on the declaration's record (JoinOrSettle), which yields to
     // the list's independent obligations (CombineProof's conjunction, DECISIONS R7-M286: `S<i32>.f(1)` over f's `U is Missing`). It is no
     // limit of the list, as a premise consult's is (AvailableConstraintFact), so another clause's Unknown keeps its own record.
-    // A clause that forms a cycle of Contracts is refused as a whole, whatever it says (SPEC 8.3.3; FailRecursive).
+    // A clause that forms a cycle of Contracts is refused as a whole, whatever it says (SPEC 8.3.3; FailRecursive). A condition's declaration is the
+    // conditional one, whose list of conditions the clause stands in (SPEC 8.8.1).
     // None at once while nothing failed (premiseFailures, the Failed state's census).
     private PremiseFailure? FailedClauseRead(IsKoto clause, BoundConstraint fact)
         => this.premiseFailures == 0 ? null : this.recursiveClauses.TryGetValue(SourceRef.Written(clause), out var recursive) ? recursive :
-            clause.Parent is { } declaration && this.scopes.TryGetValue(declaration, out var scope) &&
+            (clause.Parent is SyntaxFormKoto conditions ? conditions.Parent : clause.Parent) is { } declaration && this.scopes.TryGetValue(declaration, out var scope) &&
                 scope.Constraints is { } environment && environment.IsFailed(fact) ? environment.FailedPremise : null;
 
     // With `skipUnresolved`, a clause whose judgment needs an unbound slot, and that is not otherwise refuted, is not judged (SPEC 10.8):
     // it contributes Proven, so only the clauses that can be judged decide. `only`: the one clause that is asked (ProveCallOriginClauses).
-    private ConstraintProof CheckConstraints(IReadOnlyList<Koto> clauses, in CallSubstitution substitution, BindingScope scope, QuerySite site, bool incomplete = false, bool skipUnresolved = false, int? only = null)
+    // `body`: whose rows may prove a clause (NotOwed): the body of `scope`, unless the caller names another or none.
+    private ConstraintProof CheckConstraints(IReadOnlyList<Koto> clauses, in CallSubstitution substitution, BindingScope scope, QuerySite site, bool incomplete = false, bool skipUnresolved = false, int? only = null, ExecutableBody? body = null)
     {
         var binder = substitution.Binder;
+        body ??= this.owedRows.Count == 0 ? default(ExecutableBody) : scope.Body;
         this.BeginProof(site); // A clause list is one conjunction (DECISIONS BU-22).
         var result = ConstraintProof.Proven;
         ClauseFact? best = null;
@@ -95,8 +98,8 @@ public sealed partial class Binding
             // declaration's input conditions and specifications, never its closed conditions or conformances, its own obligations. An
             // unbound clause, or one that failed without a subject, has no condition to read: it is judged (as Error) where its subject
             // published a generic input or a projection, unless it is a Contract's `associate` (by its form). Removal condition: BindConstraint
-            // keeps the formed subject on those paths (an open PLAN item).
-            if (binder is DeclarationContainerKoto && (bound is null or { Kind: ConstraintKind.Error, Subject: null }
+            // keeps the formed subject on those paths (an open PLAN item). A conditional declaration's conditions are judged as written.
+            if (constraint.Parent is DeclarationContainerKoto && (bound is null or { Kind: ConstraintKind.Error, Subject: null }
                 ? (constraint.IsAssociatedConstraint && constraint.Parent is ContractKoto) ||
                     (HirTables.Symbol(constraint.Left) is not { IsGenericInput: true } && HirTables.TypeOf(constraint.Left)?.Kind != BoundTypeKind.AssociatedProjection)
                 : (bound = this.RolePart(constraint, bound!, RoleColumn.Formed)) is null))
@@ -107,7 +110,7 @@ public sealed partial class Binding
             // Associated identities also need normalization for calls without a receiver.
             var asked = bound is null ? null : this.ContractConstraint(this.SubstituteConstraint(bound, substitution, incomplete), scope, null);
             var waits = asked is not null && ((skipUnresolved && asked.HasUnresolved && !bound!.HasUnresolved) || (substitution.OpensCallOrigins && this.NamesCallOrigin(bound, binder)));
-            var judged = this.JudgeClause(constraint, bound, asked, scope, waits);
+            var judged = this.JudgeClause(constraint, bound, asked, scope, body.Value, waits);
             best = FirstAtVerdict(best, judged with { Order = i });
             result = CombineProof(result, judged.Outcome, true);
         }
@@ -154,12 +157,12 @@ public sealed partial class Binding
 
     private bool NamesCallOrigin(BoundType? type, Koto binder) => type is not null && this.LacksImage(type, binder, []);
 
-    // SPEC 8.3.2: the one step of a clause list (CheckConstraints; a conditional declaration's conditions, ProveConditionalPremises): what the
+    // SPEC 8.3.2: the one step of a clause list (CheckConstraints): what the
     // clause says in `scope`, as the fact the list keeps where it is not Proven (FirstAtVerdict). `written` is its bound Constraint, none
     // for a clause that is not bound, and `substituted` the same under the list's own substitution. The step joins into the list's scope the
     // clause's limit or cause and the list's U fact, and hands on no R fact. `waits`: a clause over what is not solved yet, an unbound slot (SPEC 10.8) or an
     // open call Origin (15.3.7: owed by each fit and each call, ProveCallOriginClauses), is not judged unless it is refuted.
-    private ClauseFact JudgeClause(IsKoto clause, BoundConstraint? written, BoundConstraint? substituted, BindingScope scope, bool waits = false)
+    private ClauseFact JudgeClause(IsKoto clause, BoundConstraint? written, BoundConstraint? substituted, BindingScope scope, in ExecutableBody body, bool waits = false)
     {
         if (written is null || substituted is null)
         {
@@ -170,7 +173,8 @@ public sealed partial class Binding
         this.ScopeReads.Unknown = null; // The clause's own, taken below.
         var limit = this.ScopeReads.Limit;
         this.ScopeReads.Conformance = null; // The R fact is the clause's own proof's (PLAN G1386), taken below: the list hands none on.
-        var proof = this.FailedClauseRead(clause, written) is { } failed ? this.JoinOrSettle(ConstraintProof.Error, failed, null) : this.ProveConstraint(substituted, scope, QuerySite.Nested);
+        var proof = this.FailedClauseRead(clause, written) is { } failed ? this.JoinOrSettle(ConstraintProof.Error, failed, null)
+            : this.NotOwed(substituted, scope, body) is { } asked ? this.ProveConstraint(asked, scope, QuerySite.Nested) : ConstraintProof.Proven;
         var conformance = this.ScopeReads.Conformance;
         this.ScopeReads.Conformance = null;
         if (waits && proof == ConstraintProof.Unknown)

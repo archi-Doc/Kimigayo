@@ -33,6 +33,11 @@ public sealed partial class Binding
         return -1;
     }
 
+    /// <summary>Gets the named alias that a use's own component selected.</summary>
+    /// <param name="use">The use.</param>
+    /// <returns>The alias, or null.</returns>
+    internal AliasKoto? NamedAliasOf(Koto use) => this.ImportedContainer(use).Declaration is { Name: not null } alias ? alias : null;
+
     // SPEC 12.5.2: the member is the called function of its invocation, possibly with explicit Type arguments and inside
     // parentheses, as in (Holder.twice)(n@ref).
     private static bool IsCallee(MemberAccessKoto member)
@@ -65,6 +70,9 @@ public sealed partial class Binding
     // A container's slot at an occurrence (OccurrenceOrigins: a Slice keeps its one slot as the Type's own Origin, Binding.TypeOrigins).
     private static BoundOrigin? QualifierSlot(BoundType qualified, int slot)
         => OccurrenceOrigins(qualified, [BoundOrigin.Static]) is var origins && slot < origins.Length ? origins[slot] : null;
+
+    // The Origin slots of the Type that an alias stands in, those of the Types around it included.
+    private static IReadOnlyList<OriginParameter> ScopeSlots(AliasKoto alias) => HirTables.Symbol(alias.Parent!)?.Schema?.Origins ?? [];
 
     private static BoundOrigin? InferenceAtom(BoundOrigin origin)
     {
@@ -187,7 +195,7 @@ public sealed partial class Binding
     {
         var own = ((DeclarationContainerKoto)symbol.Declaration).GenericParameterNodes.Count;
         var arguments = own == 0 ? default : ((BoundType[])(supplied ?? this.SelfType(symbol)).Components).AsSpan(0, own);
-        var type = this.BindContainerReference(syntax, symbol, scope, this.TypeContext(syntax, scope), arguments);
+        var type = this.BindContainerReference(syntax, symbol, scope, this.TypeContext(syntax), arguments);
         if (type is not null && BracedName(syntax) is { } written)
         {
             type = this.FillSlots(type, written, syntax, scope); // SPEC 15.3.1: `Gen{r}.init(r)`; a slot that the list leaves is inferred.
@@ -207,55 +215,36 @@ public sealed partial class Binding
 
     private BoundType? BindContainerReference(Koto syntax, BindingSymbol symbol, BindingScope scope, TypeBindingContext context, ReadOnlySpan<BoundType> own)
     {
-        var declaration = (DeclarationContainerKoto)symbol.Declaration;
-        var parent = declaration.Parent as DeclarationContainerKoto;
-        var inherited = (parent is null ? null : HirTables.Symbol(parent))?.Schema;
-        if (own.Length != declaration.GenericParameterNodes.Count)
+        BoundType? environment = null;
+        var alias = this.NamedAliasOf(syntax);
+        if (alias is null && own.Length != ((DeclarationContainerKoto)symbol.Declaration).GenericParameterNodes.Count)
         {
-            return this.RecordArity(syntax, symbol, declaration.GenericParameterNodes.Count, own.Length);
+            return this.RecordArity(syntax, symbol, ((DeclarationContainerKoto)symbol.Declaration).GenericParameterNodes.Count, own.Length);
         }
 
-        BoundType? environment = null;
         if (this.ImportedContainer(syntax) is { Declaration: not null } import && (environment = this.ImportEnvironment(syntax, import, BindingRequirement.Ambiguous)) is null)
         {
             return null;
         }
 
-        if (ReferenceEquals(environment?.Symbol, symbol) && own.IsEmpty)
+        if (alias is null && ReferenceEquals(environment?.Symbol, symbol) && own.IsEmpty)
         {
             return environment;
         }
 
-        if (ContainerPath(syntax) is MemberAccessKoto member)
+        if (!this.PathEnvironment(syntax, symbol, scope, context, ref environment))
         {
-            var qualifier = this.TypeName(member.Left, scope);
-            if (qualifier?.Declaration is DeclarationContainerKoto container && (!container.IsRoot || BracedName(member.Left) is not null))
-            {
-                environment = this.BindContainerQualifier(member.Left, qualifier, scope, context);
-                if (environment is null)
-                {
-                    return this.CompleteDependent(syntax, member.Left); // SPEC 23.1.2 (rule W): the qualifier's formation record.
-                }
-
-                if (IsCore(qualifier) && symbol.Kind == BindingSymbolKind.Type && this.AlsoAssociated(environment, symbol.Name, member, scope))
-                {
-                    return this.RecordPending(member, BindingRequirement.Ambiguous, []); // SPEC 9.7.3: it resolves both ways (a flag).
-                }
-
-                environment = this.QualifierEnvironment(environment, symbol, container, parent, scope, syntax, out var ended);
-                if (ended is not null)
-                {
-                    return this.CompleteDependent(syntax, ended); // SPEC 23.1.2 (rule W): a layer's own clause gave no Type.
-                }
-            }
-            else if (qualifier is null && HirTables.LookupOf(UseNode(member.Left)) == PathEnd.Projection && HirTables.TypeOf(UseNode(member.Left)) is { Symbol: { } formed } projected)
-            {
-                // SPEC 9.6, 8.5.2 (PLAN G724 (b)): after a projection the qualifier is its formed normal form (BindAssociatedProjection).
-                var selected = ReferenceEquals(formed.Declaration, parent) ? default : this.LookupMember(projected, symbol.Name, scope, LookupRole.Qualifier);
-                environment = ReferenceEquals(formed.Declaration, parent) ? projected : ReferenceEquals(selected.Member, symbol) ? selected.DeclaringType : null;
-            }
+            return null;
         }
 
+        if (alias is not null)
+        {
+            // SPEC 18.2.2: the alias's Type with the bindings of its path, normalized in the use's scope.
+            return InBaseClause(syntax) && this.ProjectsThroughClause(syntax, scope) ? this.RecordPending(syntax, BindingRequirement.Cycle, []) : environment is null ? null : this.ContractType(environment, scope);
+        }
+
+        var parent = symbol.Declaration.Parent as DeclarationContainerKoto;
+        var inherited = (parent is null ? null : HirTables.Symbol(parent))?.Schema;
         if (inherited is not { GenericSlots.Count: > 0 } and not { Origins.Count: > 0 })
         {
             return this.FormReference(symbol, own, default, default);
@@ -279,6 +268,51 @@ public sealed partial class Binding
         }
 
         return this.FormReference(symbol, own, (BoundType[])environment.Components, (BoundOrigin[])environment.OriginArguments);
+    }
+
+    // SPEC 9.7.1: what a reference's written qualifier gives `symbol` (QualifierEnvironment); the given one stands where the reference writes none.
+    // False where it fails, with its record.
+    private bool PathEnvironment(Koto syntax, BindingSymbol symbol, BindingScope scope, TypeBindingContext context, ref BoundType? environment)
+    {
+        if (ContainerPath(syntax) is not MemberAccessKoto member)
+        {
+            return true;
+        }
+
+        var qualifier = this.TypeName(member.Left, scope);
+        if (qualifier?.Declaration is DeclarationContainerKoto container && (!container.IsRoot || BracedName(member.Left) is not null))
+        {
+            // SPEC 9.7.2, 15.3.1, 15.4.2: a slot that the segment leaves open is completed here, at the path's position, where no slot of the component states it: one that
+            // leads on by a base clause, or an alias's Type. In an expression the use completes it (PLAN G2771), but one that an alias's Type hides (LeavesToUse).
+            var alias = this.NamedAliasOf(syntax);
+            var completes = context.InExpression ? alias is not null && !this.LeavesToUse(alias) : alias is not null || !ReferenceEquals(container, symbol.Declaration.Parent);
+            environment = this.BindContainerQualifier(member.Left, qualifier, scope, context with { SuppressOuter = !completes });
+            if (environment is null)
+            {
+                this.CompleteDependent(syntax, member.Left); // SPEC 23.1.2 (rule W): the qualifier's formation record.
+                return false;
+            }
+
+            if (IsCore(qualifier) && symbol.Kind is BindingSymbolKind.Type or BindingSymbolKind.Alias && this.AlsoAssociated(environment, TypeSpelling(member.Right)!, member, scope))
+            {
+                this.RecordPending(member, BindingRequirement.Ambiguous, []); // SPEC 9.7.3: it resolves both ways (a flag).
+                return false;
+            }
+
+            environment = this.QualifierEnvironment(environment, symbol, container, scope, syntax, UseRow(UseNode(syntax)), out var ended);
+            if (ended is not null)
+            {
+                this.CompleteDependent(syntax, ended); // SPEC 23.1.2 (rule W): a layer's own clause gave no Type.
+                return false;
+            }
+        }
+        else if (qualifier?.Declaration is null or AliasKoto && HirTables.TypeOf(UseNode(member.Left)) is { Symbol: { } formed } projected)
+        {
+            // SPEC 9.6, 8.5.2 (PLAN G724 (b)): after a projection, and an alias of no container, the qualifier is its formed Type (BindAssociatedProjection).
+            environment = this.QualifierEnvironment(projected, symbol, formed.Declaration, scope, syntax, LookupRole.Qualifier, out _);
+        }
+
+        return true;
     }
 
     // SPEC 9.7, 9.7.1: a container reference's Type from its own arguments and its environment's components and Origin arguments, the
@@ -312,21 +346,54 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 6.1.3, 9.6: a qualified nested Type's environment from its qualifier's Type: the qualifier when it declares the nested Type, else
-    // the declaring Type (a base layer's, substituted) of the member the qualifier's lookup selects in the row the use's path selected it in,
-    // or none, with the base clause at which that lookup `ended` (EndingClause).
-    private BoundType? QualifierEnvironment(BoundType qualifier, BindingSymbol symbol, DeclarationContainerKoto container, DeclarationContainerKoto? parent, BindingScope scope, Koto use, out Koto? ended)
+    // SPEC 6.1.3, 9.6, 9.7.1: what a path's qualifier, a Type of `container`, gives the component `symbol`: for a nested Container the Type that declares
+    // it, the qualifier or a base layer's (substituted), of the member that the qualifier's lookup selects in `role`; for one that a named alias
+    // gives (NamedAliasOf), the alias's own Type with that of the scope it stands in. None where the lookup selects another, with the base
+    // clause at which it `ended` (EndingClause). The one map of a path to its environment, for a Type as bound (PathEnvironment) and as
+    // written (WrittenEnvironment).
+    private BoundType? QualifierEnvironment(BoundType qualifier, BindingSymbol symbol, Koto container, BindingScope scope, Koto use, LookupRole role, out Koto? ended)
     {
         ended = null;
-        if (ReferenceEquals(container, parent))
+        var alias = this.NamedAliasOf(use);
+        var declared = alias is null ? symbol : HirTables.Symbol(alias)!;
+        var environment = qualifier;
+        if (!ReferenceEquals(container, declared.Declaration.Parent))
         {
-            return qualifier;
+            var selected = this.LookupMember(qualifier, declared.Name, scope, role);
+            ended = EndingClause(selected);
+            environment = ReferenceEquals(selected.Member, declared) ? selected.DeclaringType : null;
         }
 
-        var selected = this.LookupMember(qualifier, symbol.Name, scope, UseRow(UseNode(use)));
-        ended = EndingClause(selected);
-        return ReferenceEquals(selected.Member, symbol) ? selected.DeclaringType : null;
+        return alias is null || environment is null ? environment : this.AliasAt(alias, environment);
     }
+
+    // SPEC 9.7.2, 18.2.2: an alias's Type at `environment`, that of the scope it stands in. A slot of it that is an open one there is open too, as in a component that the
+    // scope declares (FormReference): the use completes it (temporary: PLAN G2771). A group's is kept, since no use completes it: a static is read through the group, and a
+    // length needs none. Without an environment every slot of the scope is open.
+    private BoundType? AliasAt(AliasKoto alias, BoundType? environment)
+    {
+        if (this.AliasType(alias) is not { } type || this.MemberType(type, environment) is not { } formed)
+        {
+            return null;
+        }
+
+        BoundOrigin[]? slots = null;
+        var scope = ScopeSlots(alias);
+        for (var i = 0; type.Symbol?.Declaration is not GroupKoto && i < scope.Count; i++)
+        {
+            if (Array.IndexOf((BoundOrigin[])type.OriginArguments, scope[i].Origin) is >= 0 and var at && (environment is null || QualifierSlot(environment, i) is null))
+            {
+                (slots ??= [.. formed.OriginArguments])[at] = null!;
+            }
+        }
+
+        return slots is null ? formed : this.WithOrigins(formed, formed.Origin, slots);
+    }
+
+    // SPEC 9.7.2, 15.4.4: whether an expression leaves open what a path to `alias` does: the alias's Type names each slot of its scope as one of its own, once, or not at all, so
+    // that the use completes it, or is a group. One that it names elsewhere, in a part of it or a second time, is hidden from the use (temporary: PLAN G2771).
+    private bool LeavesToUse(AliasKoto alias)
+        => this.AliasAt(alias, null) is not { } open || open.Symbol?.Declaration is GroupKoto || !ScopeSlots(alias).Any(x => this.MentionsOrigin(open, x.Origin));
 
     private BoundType? BindContainerQualifier(Koto syntax, BindingSymbol symbol, BindingScope scope, TypeBindingContext context)
     {
@@ -347,7 +414,7 @@ public sealed partial class Binding
 
             // The qualifier names its group, as BindType names a struct qualifier, so no consumer takes the group's Type as a value.
             HirTables.WriteSymbol(syntax, symbol);
-            return result is null ? null : this.PublishType(syntax, this.CompleteOrigins(result, syntax as TypeSemanticsKoto, syntax, scope, context with { SuppressOuter = true }));
+            return result is null ? null : this.PublishType(syntax, this.CompleteOrigins(result, syntax as TypeSemanticsKoto, syntax, scope, context));
         }
 
         if (symbol.Declaration is ContractKoto)
@@ -357,30 +424,11 @@ public sealed partial class Binding
             return this.BindContractReference(syntax, symbol, scope) is { } contract ? this.PublishType(syntax, contract.Type) : null;
         }
 
-        return this.BindType(syntax, scope, context with { SuppressOuter = true });
+        return this.BindType(syntax, scope, context);
     }
 
-    // The alias import a container reference's syntax took (PublishPath's row on its head step), read below a Constructed Type's head and the
-    // transparent wrappers, or default (no Declaration) when no row holds: the binder's environment and discovery's alias row
-    // (DiscoverWritten) read it.
-    private AliasImport ImportedContainer(Koto syntax)
-    {
-        for (; ;)
-        {
-            if (this.importedContainers.TryGetValue(syntax, out var import))
-            {
-                return import;
-            }
-
-            var next = syntax is GenericsKoto generic ? generic.Identifier : UnwrapTypeSyntax(syntax);
-            if (ReferenceEquals(next, syntax))
-            {
-                return default;
-            }
-
-            syntax = next;
-        }
-    }
+    // The alias import that a container reference's own component took (PublishImport), or default (no Declaration).
+    private AliasImport ImportedContainer(Koto syntax) => this.importedContainers.TryGetValue(ContainerPath(syntax), out var import) ? import : default;
 
     /// <summary>The `inferredConstructionTargets` family's one accessor (DECISIONS BU-220): a working-state family, the construction
     /// qualifiers that leave their own slots open (ConstructionTargetType), which the construction completes with its solved Type; a

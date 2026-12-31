@@ -238,8 +238,7 @@ public partial class KimiLibraryShapeTest
         => $"{s.Kind}:{s.Name} type={printer.Type(s.Type)} whole={printer.Type(s.WholeType)} self={Where(s.SelfSymbol)}:{printer.Type(s.SelfSymbol?.Type)} receiver={s.ReceiverIndex}" +
             $" next={Where(s.Next)} selfOf={Where(s.SelfOf)} pair={Where(s.Pair)} optOut={Where(s.ObjectPayloadOptOut)} scope={Where(s.Scope.Owner)}" +
             $" contract={s.Contract is not null} property={s.Property is not null} case={s.EnumCase?.Ordinal} schema={s.Schema is not null}" +
-            $" adt={s.Adt is not null} source={s.SourceState} slot={s.Slot}" +
-            $" aggregate=[{string.Join(',', s.AggregateInputOrigins?.Select(Printer.Origin) ?? [])}]";
+            $" adt={s.Adt is not null} source={s.SourceState} slot={s.Slot}";
 
     // A scope's members and facts: a program pass that added to a library scope would show here.
     private static string Scope(BindingScope scope)

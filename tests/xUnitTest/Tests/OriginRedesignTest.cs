@@ -64,7 +64,7 @@ public partial class OriginRedesignTest
     [InlineData("struct Bound {origin a, origin b}\n    a outlives b\n    let source: ref{a}/i32\n    let view: V<i32>{a}")]
     [InlineData("func f(x: ref{origin a}/i32, y: ref{origin b}/i32)\n    a outlives b\n    b outlives a\n    ()")]
     [InlineData("func f<F>(x: V<i32>, callback: F)\n    F is Callable<(V<i32>{x.source}) -> ()>\n    ()")]
-    [InlineData("func f(x: uniq/ref{origin a}/i32, y: ref{origin b}/i32) -> uniq/ref{b}/i32\n    a outlives b\n    b outlives a\n    return x")]
+    [InlineData("func f(x: uniq/ref{origin a}/i32, y: ref{origin b}/i32) -> uniq{x and b}/ref{b}/i32\n    a outlives b\n    b outlives a\n    return x")]
     [InlineData("func f(x: ref{origin a}/i32, y: ref{origin b}/i32) -> ref{b}/i32\n    (a) outlives b\n    return x")]
     [InlineData("struct S {origin source}\n    let value: ref{source}/i32\n    let source: i32\n    func f(x: V<i32>) -> ref{source}/i32 => $abort(\"unused\")")]
     [InlineData("func identity<T>(x: T) -> T => x@move\nfunc f(x: V<i32>)\n    let y = identity<V<i32>{x.source}>(x@move)\n")]
@@ -392,20 +392,18 @@ public partial class OriginRedesignTest
         Assert.Contains(constraint, lines);
     }
 
-    // SPEC 5.7, 15.3.2: a raw layer's owning mark names the holding value on a layer that is the whole Type of a struct's Field or of a
-    // payload element, read from the one storage predicate (StorageType), and nothing elsewhere in storage: a Tuple element, a Field's
-    // Type argument or Function Type, a payload's Function Type and a base clause all get InvalidOriginBinding_Kd.
+    // SPEC 5.7, 15.3.2: braces on a raw layer in storage, a base clause's included, are one record at the layer, and no missing Origin beside it.
     [Theory]
-    [InlineData("struct S\n    public let p: raw{own}/i32", "")]
-    [InlineData("struct S\n    public let p: (raw{own}/i32, i32)", "InvalidOriginBinding_Kd")]
-    [InlineData("enum E\n    One(raw{own}/i32)\n    Two", "")]
-    [InlineData("open struct Box<T>\n    public let v: i32\nstruct S\n    public let p: Box<raw{own}/i32>", "InvalidOriginBinding_Kd")]
-    [InlineData("enum E\n    One((raw{own}/i32) -> ())\n    Two", "InvalidOriginBinding_Kd")]
-    [InlineData("struct S\n    public let f: (raw{own}/i32) -> ()", "InvalidOriginBinding_Kd")]
-    [InlineData("open struct Box<T>\n    public let v: i32\nstruct D : Box<raw{own}/i32>\n    public let w: i32", "InvalidOriginBinding_Kd")]
-    public void TheOwningMarkNamesOnlyAWholeFieldOrPayloadElement(string declaration, string codes)
+    [InlineData("struct S\n    public let p: raw{own}/i32")]
+    [InlineData("struct S\n    public let p: (raw{own}/i32, i32)")]
+    [InlineData("enum E\n    One(raw{own}/i32)\n    Two")]
+    [InlineData("open struct Box<T>\n    public let v: i32\nstruct S\n    public let p: Box<raw{own}/i32>")]
+    [InlineData("enum E\n    One((raw{own}/i32) -> ())\n    Two")]
+    [InlineData("struct S\n    public let f: (raw{own}/i32) -> ()")]
+    [InlineData("open struct Box<T>\n    public let v: i32\nstruct D : Box<raw{own}/i32>\n    public let w: i32")]
+    public void BracesOnAStoredRawLayerAreOneRecord(string declaration)
     {
         var records = ContextualCaptureTest.PublishedRecords(RegionPrelude + declaration + "\n").Select(static x => x.Code).ToArray();
-        Assert.Equal(codes, string.Join(' ', records.Where(static x => x is nameof(DiagnosticCode.InvalidOriginBinding_Kd) or nameof(DiagnosticCode.MissingOriginBinding_Kd))));
+        Assert.Equal(nameof(DiagnosticCode.InvalidOriginBinding_Kd), string.Join(' ', records.Where(static x => x is nameof(DiagnosticCode.InvalidOriginBinding_Kd) or nameof(DiagnosticCode.MissingOriginBinding_Kd))));
     }
 }

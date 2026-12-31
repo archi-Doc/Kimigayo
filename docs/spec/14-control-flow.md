@@ -2,7 +2,7 @@
 
 [Specification index](../SPEC.md)
 
-The control-flow expressions are `if`, `match`, `for`, `while`, `loop`, `do` and the transfers `return`, `exit`, `continue` and `yield`. `unsafe`, `defer`, `require` and explicit discard are statements: they cannot be initializers, arguments or operands. Test bodies also admit `$expect` and `$require` ([§17.6](17-failure-handling.md#176-test-verification-operations)).
+The control-flow expressions are `if`, `match`, `for`, `while`, `loop`, `do`, `unsafe` and the transfers `return`, `exit`, `continue` and `yield`. `defer`, `require` and explicit discard are statements: they cannot be initializers, arguments or operands. Test bodies also admit `$expect` and `$require` ([§17.6](17-failure-handling.md#176-test-verification-operations)).
 
 An **Iteration Construct** is a `for`, `while` or `loop`; an **iteration** is one execution of its body. A **selection** is one `if` chain or one `match`. Parentheses only group: they create no scope, transfer target or lookup barrier.
 
@@ -69,9 +69,9 @@ The direct expressions of an indented body, including the last, are discarded; *
 | Owner | Single-item expression | Result transfer |
 | --- | --- | --- |
 | Function, `get` | Return Type fixed as Unit: discard and complete with Unit; otherwise return the value | `return` |
-| `if`, `match`, `do` | Use the value in Value Context; discard it and complete with Unit in Discard Context | `yield`; `exit` for `do` |
+| `if`, `match`, `do`, `unsafe` | Use the value in Value Context; discard it and complete with Unit in Discard Context | `yield`; `exit` for `do`; none for `unsafe` |
 | `for`, `while`, `loop` | Discard; continue the iteration | `exit` |
-| `unsafe`, `defer`, `set`, `init`, `drop` | Discard; complete with Unit | `exit` (`defer`), `return` (`set`, `init`, `drop`) |
+| `defer`, `set`, `init`, `drop` | Discard; complete with Unit | `exit` (`defer`), `return` (`set`, `init`, `drop`) |
 | `require` failure | Discard; must not continue ([§14.11](#1411-require)) | none |
 
 A statement in a single-item body supplies Unit only if it can complete normally. Discarded values need no common Type, but every value supplied to a target must fit its **Target Result Type** ([§14.9.2](#1492-target-result-type-and-expression-type)), even when the target's result is discarded. It is Unit for `for`, `while`, `defer`, `set`, `init`, `drop`, and for `if`, `match`, `do` and `loop` in Discard Context. Receiving a transfer supplies no implicit body result.
@@ -96,9 +96,9 @@ func show(count: i32, r: uniq/i32, title: string)
 
 ### 14.2.3. Conditions
 
-The conditions of `if`, `else if`, `while` and `require` and match guards are `bool` expressions; there is no `if let`, `var` condition or condition Pattern. A body-bearing expression in a header expression follows the header-expression rule of [§F.4.4](appendices/F-syntax-summary.md#f44-header-expressions-and-delimiter-regions).
+The condition of `if`, `else if`, `while` and `require` is a `bool` expression or a named condition ([§14.10.1](#14101-named-terms)); a match guard is a `bool` expression. There is no `if let`, `var` condition or condition Pattern. A body-bearing expression in a header expression follows the header-expression rule of [§F.4.4](appendices/F-syntax-summary.md#f44-header-expressions-and-delimiter-regions).
 
-A test evaluates its condition once, secures the `bool`, destroys the remaining condition temporaries in reverse creation order, ends guard-local temporary Loans and then branches; cleanup effects do not reevaluate it. A transfer, divergence or Abort ends the test on that path. Match Subjects, iterators and bindings keep their own scopes.
+A test evaluates its condition once, secures the `bool`, or the outcome and the names of a named condition, destroys the remaining condition temporaries in reverse creation order, ends guard-local temporary Loans and then branches; cleanup effects do not reevaluate it. A transfer, divergence or Abort ends the test on that path. Match Subjects, iterators and bindings keep their own scopes.
 
 ```kimi
 let guard = registry.lock()
@@ -123,7 +123,9 @@ _ = r                  // r: uniq/Node; r stays usable.
 
 `do Body` is an expression that runs once, under [§14.2.2](#1422-evaluation-contexts-and-body-results). An `exit` that targets it completes it with the operand ([§14.5.2](#1452-targets-and-barriers)). In Discard Context only a named `exit` may target it.
 
-`unsafe` and `defer` are statements of executable scopes. `defer` registers its Body for Scope Exit ([§16.1](16-scope-exit-and-destruction.md#161-deferred-blocks)). An **Unsafe Block** (`unsafe` with a Body; `unsafe func` is a modifier) runs at once with lexical permission for the unsafe operations of [§5](05-raw-pointers-and-unsafe-memory.md#5-raw-pointers-and-unsafe-memory) and for `noinit` ([§4.3.4](04-arrays-indexing-and-slices.md#434-noinit)), which uses the permission even when nothing is read. The permission reaches nested deferred bodies but not across Function Boundaries; an operation uses the innermost Unsafe Block. An `unsafe func` grants none inside itself ([§7.6](07-functions-and-callable-values.md#76-unsafe-functions)). An Unsafe Block is no transfer target or barrier and relaxes no Type, ownership or Loan check. One whose permission no operation uses is the warning `UnnecessaryUnsafeBlock_Kd`.
+An **Unsafe Block**, `unsafe Body` (`unsafe func` is a modifier), is a `do` whose Body has lexical permission for the unsafe operations of [§5](05-raw-pointers-and-unsafe-memory.md#5-raw-pointers-and-unsafe-memory) and for `noinit` ([§4.3.4](04-arrays-indexing-and-slices.md#434-noinit)), which uses the permission even when nothing is read. It takes no label and is no transfer target or barrier: a transfer in it goes to a construct around it, so an indented Body supplies only the Unit of its end. Whatever else this specification says of a `do` holds for it. The permission ends with the Body; it reaches nested deferred bodies but not across Function Boundaries, and it relaxes no Type, ownership or Loan check. An operation uses the innermost Unsafe Block. An `unsafe func` grants none inside itself ([§7.6](07-functions-and-callable-values.md#76-unsafe-functions)). An Unsafe Block whose permission no operation uses is the warning `UnnecessaryUnsafeBlock_Kd`.
+
+`defer` is a statement of executable scopes: it registers its Body for Scope Exit ([§16.1](16-scope-exit-and-destruction.md#161-deferred-blocks)).
 
 ```kimi
 let result = do
@@ -139,7 +141,14 @@ label scope: do
 defer => unsafe => releaseRaw(pointer)
 unsafe
     let address = pointer@usize        // Warning: nothing needs unsafe permission.
-// let x = unsafe => readRaw(pointer)  // Error: unsafe is a statement.
+let sum = 1 + unsafe => p[0] + p[1]    // The Body reaches as far as an expression can: 1 + (p[0] + p[1]).
+if (unsafe => *p) > 0 => work()        // In a header it is grouped (§F.4.4).
+let last = do
+    unsafe
+        let end = p + (count - 1)
+        exit *end                      // Completes the do: an Unsafe Block is no target.
+// let bad: i32 = unsafe
+//     *p                              // Error: the indented Body discards *p, and its Unit does not fit i32.
 ```
 
 ## 14.4. Labels
@@ -214,7 +223,7 @@ Each iteration has a fresh body scope, cleaned up before the next. The body's no
 
 ### 14.6.1. `for` and `while`
 
-`for` acquires its Subject once and takes successive items; `while` tests its `bool` condition before each iteration. Both complete with Unit on exhaustion, a false condition or a self-targeted `exit`. `while` keeps a static false path even for `true` ([§14.9.3](#1493-reachability)); use `loop` to repeat unconditionally.
+`for` acquires its Subject once and takes successive items; `while` tests its condition before each iteration. Both complete with Unit on exhaustion, a false condition or a self-targeted `exit`. `while` keeps a static false path even for `true` ([§14.9.3](#1493-reachability)); use `loop` to repeat unconditionally.
 
 A `for` binding is one slot or a parenthesized Tuple of slots (grammar: `ForBinding`, [§F.10](appendices/F-syntax-summary.md#f10-statements-bodies-and-patterns)), never a general Pattern: `(a, b)` decomposes a pair, `(a,)` a one-element Tuple, and `(x)` is invalid. A slot is a Name (immutable), `var Name` (a reassignable local; [§15.1.6](15-ownership-and-lifetime-analysis.md#1516-match-and-for-subjects) covers reference items) or `_` (an unnamed binding that cannot be used). `var _` is invalid; named slots are distinct.
 
@@ -229,7 +238,7 @@ while ready => process()
 
 ### 14.6.2. Iteration protocol
 
-`for` uses only `LendingIterator` ([§22.2.1](22-core-execution-and-foreign-functions.md#2221-iterator-contracts)) and the three iteration entries ([§22.2.1](22-core-execution-and-foreign-functions.md#2221-iterator-contracts)). The Subject is acquired under [§15.1.6](15-ownership-and-lifetime-analysis.md#1516-match-and-for-subjects); its mode selects the entry, called once on a receiver acquired by reference-path selection ([§3.4.3](03-types-and-values.md#343-reference-path-selection)). Each step calls `LendingIterator.next` on a short exclusive reborrow of the iterator, finishes on `None` and binds the `Some` payload.
+`for` uses only `LendingIterator` ([§22.2.1](22-core-execution-and-foreign-functions.md#2221-iterator-contracts)) and the three iteration entries ([§22.2.1](22-core-execution-and-foreign-functions.md#2221-iterator-contracts)). The Subject is acquired under [§15.1.6](15-ownership-and-lifetime-analysis.md#1516-match-and-for-subjects); its mode selects the entry, called once on a receiver acquired by reference-path selection ([§3.4.3](03-types-and-values.md#343-reference-path-selection)), which bounds the Origins of the conforming Type by its fit, as any receiver does ([§15.6.4](15-ownership-and-lifetime-analysis.md#1564-calls)). Each step calls `LendingIterator.next` on a short exclusive reborrow of the iterator, finishes on `None` and binds the `Some` payload.
 
 | Subject mode | Typical Subjects | Entry |
 | --- | --- | --- |
@@ -413,7 +422,7 @@ match value
 
 ## 14.9. Result validation
 
-After directive selection, three responsibilities apply. **Result-source collection** gathers every value supplied to a target. **Structural Completion** finds normal-completion candidates from syntax ([§14.9.3](#1493-reachability)). **Runtime Reachability** applies initialization, Move, Loans, refinement and cleanup to the same paths. Unreachable items are checked in the assumed-path state ([§14.10.3](#14103-unreachable-code)).
+After directive selection, three responsibilities apply. **Result-source collection** gathers every value supplied to a target. **Structural Completion** finds normal-completion candidates from syntax ([§14.9.3](#1493-reachability)). **Runtime Reachability** applies initialization, Move, Loans and cleanup to the same paths. Unreachable items are checked in the assumed-path state ([§14.10.3](#14103-unreachable-code)).
 
 ### 14.9.1. Result sources
 
@@ -536,66 +545,69 @@ let stopped: i32 = label work: do
     exit to work 1               // Type i32; the cleanup blocks delivery.
 ```
 
-## 14.10. Type refinement
+## 14.10. Named conditions and unreachable code
 
-### 14.10.1. Refinable bindings and Effective Types
+### 14.10.1. Named terms
 
-Runtime `is` tests refine local `let` bindings and non-reassignable parameters of object Type with struct Core targets, named bare or parenthesized. `var` bindings, Fields, Properties, indexing and calls are not refined, and facts do not pass to aliases.
+A **named condition** joins terms with `and`, and at least one of them is **named**: `E as x` or `E as x: T` (grammar: `Condition`, [§F.10.2](appendices/F-syntax-summary.md#f102-control-constructs)). Every other term is a `bool` expression. A named term is no expression and has no value: it never stands under `or`, `not` or parentheses, in a match guard, in a test verification or in another expression.
 
-The **Effective Type** of such a name is its declaration Type with the View Target replaced by the **Effective Core**, the most derived Core guaranteed there; a derived Core's Origin bindings come from Target completion ([§13.6.5](13-operators-and-assignment.md#1365-checked-casts-and-target-completion)). Everything else about the binding is unchanged. Reassignment ends its facts; member mutation does not; a complete payload update ends facts about old Field contents ([§15.7.3](15-ownership-and-lifetime-analysis.md#1573-storage-update-dependencies)).
+| Named term | Holds when | `x` |
+| --- | --- | --- |
+| `E as x` | `E` is `Some` | The payload, as the arm `.Some(let x)` of `match E` binds it ([§14.8.1](#1481-patterns), [§15.1.6](15-ownership-and-lifetime-analysis.md#1516-match-and-for-subjects)) |
+| `E as x: T` | The checked cast of `E` to `T` succeeds ([§13.6.5](13-operators-and-assignment.md#1365-checked-casts-and-target-completion)) | The object, at the Type `T` |
 
-Every value use of the name uses its Effective Type, including lookup, overloads, inference, explicit operations ([§13.5](13-operators-and-assignment.md#135-explicit-operations)) and receiver acquisition ([§7.3](07-functions-and-callable-values.md#73-receivers)); each overload candidate is fitted against it by the ordinary rules, without a retry with the declaration Type. The slot operations `@ref`, `@uniq` and `@raw` ([§13.5.6](13-operators-and-assignment.md#1356-borrow-and-reborrow), [§5.4](05-raw-pointers-and-unsafe-memory.md#54-addresses-and-conversions)) and captures use the declaration Type. Refinement never adds an implicit Move, and it never changes which layer an existing member Name selects ([§6.2.2](06-declarations-and-containers.md#622-inheritance-and-open-structures)).
+In `E as x`, `E` is an `Option`, also behind safe value references; a `Result` is an error (use `match` or `try`), and so is a `Never` expression, which gives `x` no Type.
+
+`x` is a `let` local. It is visible in the later terms and in the Body; after a `require`, in the following items of the enclosing block, whose Names it joins ([§9.3](09-names-signatures-and-access.md#93-local-scopes-and-contextual-names)). Its own `E`, an `else` and a failure body see the outer scope. The names of one condition are distinct, and the Body cannot redeclare them, though a nested block may shadow them.
 
 ```kimi
-func handle(value: objref/Animal) -> ()
-    let alias = value
-    require value is Dog else => return
-    let dog = value          // objref/Dog
-    let slot = value@ref     // ref/(objref/Animal)
-    alias.bark()             // Error: alias has no Dog guarantee.
+if find(id) as user and user.active => greet(user)   // find: (i32) -> Option<ref/User>
+if pet as pet: objref/Dog => pet.bark()              // Valid: the inner pet shadows the outer one.
+let age = if find(id) as user => user.age else => 0
+// if pet as dog => dog.bark()                       // Error: pet: objref/Animal is no Option.
+// if find(id) as user or ready => ()                // Error: a named term joins with `and` only.
+// if (find(id) as user) => ()                       // Error: a named term is no expression.
+// if not ready as user => ()                        // Error: `not ready` is a bool, no Option.
 ```
 
-### 14.10.2. Condition facts and joins
+### 14.10.2. Evaluation, transfer and cleanup
 
-| Condition | True path | False path |
-| --- | --- | --- |
-| `x is T` | add `x is T` | keep |
-| `x is not T` | keep | add `x is T` |
-| `not C`, `(C)` | false / true path of `C` | true / false path of `C` |
-| other | nothing new | nothing new |
+Terms are evaluated left to right, each `E` once; the first term that does not hold ends the condition as false.
 
-In `A and B`, `B` is checked on `A`'s true path; the false paths join. `A or B` is the dual. This holds at every expression position. Facts are not tracked through stored Booleans or calls.
+In `P@move as x` and `P@move as x: T`, where `P` is a Place, the term tests `P` in place and transfers it only when the term holds; otherwise `P` is unchanged. A later term that fails returns nothing, so `P` may be Moved where the condition is false.
 
-A fact `x is D` on Effective Core `S`, judged as in Target completion ([§13.6.5](13-operators-and-assignment.md#1365-checked-casts-and-target-completion)) and for every admitted binding of a generic body ([§8.15](08-generics-constraints-and-contracts.md#815-generic-body-checking)), narrows `x` to `D` when `D` is proven strictly derived from `S`. When `D` is proven unrelated, no Dynamic Type remains: `x` is checked with its declaration Type on that reachable path, later tests add nothing there, and a warning is allowed. Otherwise nothing is added.
-
-At a join, the most derived base guaranteed by every incoming path that still has possible Dynamic Types is kept; when no incoming path has a possible Dynamic Type, neither does the join. Only paths kept by Runtime Reachability ([§14.9.3](#1493-reachability)) join. `if` and `while` pass true facts to the body and false facts onward (an `else if` starts from the preceding false facts); `require` passes true facts to the following statements. Loop entries join every back edge; the result is the most refined stable solution. A `defer` body keeps the facts of its registration point ([§16.1.2](16-scope-exit-and-destruction.md#1612-deferred-evaluation-and-ownership)); functions and captures import none.
+When the condition ends, its temporaries are destroyed ([§14.2.3](#1423-conditions)), so a name cannot keep a borrow from one past the condition. When it is false, the names already bound are destroyed next, in reverse order, before the `else` or the failure body. A transfer out of a term cleans up in the same order. When the condition is true, the names live until the exit of the Body or, after a `require`, of the enclosing block. Each test of a `while` binds new names.
 
 ```kimi
-// Dog and Cat derive from Animal; only Dog declares score() -> i32.
-func afterDeadBranch(animal: objref/Animal) -> i32
-    require animal is Dog else => return 0
-    if animal is Cat => log("dead")   // animal is checked as Animal here.
-    return animal.score()             // Valid: the contradicted path constrains nothing.
-func insideContradiction(animal: objref/Animal) -> i32
-    require animal is Dog else => return 0
-    require animal is Cat else => return 1
-    return animal.score()             // Error: animal is checked as Animal.
+func keep(pet: obj/Animal, kennel: uniq/Array<obj/Dog>)
+    if pet@move as dog: obj/Dog
+        kennel.append(dog@move)
+    else => pet.rest()                               // Valid: pet still owns the object.
+if queue.lock().pop() as job => run(job@move)        // Valid: the lock is released before run.
+if registry.lock().find(id) as user => greet(user)   // Error: user borrows from the released lock.
+if pet@move as dog: obj/Dog and dog.legs > 2 => ()
+else => pet.rest()                                   // Error: pet may be Moved.
 ```
 
 ### 14.10.3. Unreachable code
 
-An item that no Runtime Reachability path reaches is still checked, in a state built from assumed paths. On an assumed path, these Never forms are taken to complete normally: a transfer, `$abort` and a call whose result Type is Never continue after their operands are evaluated and before any cleanup, at their own lexical scope; any other expression of Type Never continues after it is evaluated, its explicit acquisition taking effect (`x@move` Moves `x`); a `loop` without a self-targeted `exit` continues with its iteration-entry state. Such a form still has no value, so its assumed completion initializes nothing it is placed into: after `let y: i32 = fail()`, `y` is uninitialized. Cleanup is checked the same way, so a transfer whose delivery a cleanup blocks is also assumed delivered. An item with at least one real incoming path uses only real paths; otherwise it uses the join of its assumed incoming paths, keeping only what holds on all of them. Loans that only a comparison abandoned by a control transfer ([§14.5](#145-control-transfers)) needed end before that transfer's assumed continuation. All checks apply in this state: reading an uninitialized or Moved value, a second Move and a Loan conflict are errors, and Effective Types and condition facts carry over as on real paths. Assumed paths add no implicit result, no normal completion and no Runtime Reachability edge; explicit result sources in unreachable code still count ([§14.9.1](#1491-result-sources)).
+An item that no Runtime Reachability path reaches is still checked, in the state of its **assumed paths**: paths of reached code ([§14.9.3](#1493-reachability)), cleanup included, on which Never forms are also taken to complete. A transfer, `$abort` and a call whose result Type is Never continue after their operands are evaluated and before any cleanup, at their own lexical scope; any other expression of Type Never continues after it is evaluated, its explicit acquisition taking effect (`x@move` Moves `x`); a `loop` without a self-targeted `exit` continues with its iteration-entry state. Such a form still has no value, so its assumed completion initializes nothing it is placed into: after `let y: i32 = fail()`, `y` is uninitialized. A selection, `do` or `loop` that is not of Type Never is completed only by its result sources ([§14.9.1](#1491-result-sources)) that are not of Type Never either. An item uses its incoming paths with the fewest assumed completions, joined as real paths are, so real ones alone where it has any; a selection, `do` or `loop` completed by a Never form inside it adds none. Loans that only a comparison abandoned by a control transfer ([§14.5](#145-control-transfers)) needed end before that transfer's assumed continuation. All checks apply in this state: reading an uninitialized or Moved value, a second Move and a Loan conflict are errors. Assumed paths add no implicit result, no normal completion and no Runtime Reachability edge; explicit result sources in unreachable code still count ([§14.9.1](#1491-result-sources)).
 
 ```kimi
 func scoreInBranch(animal: objref/Animal) -> i32
-    if animal is Dog
+    if animal as dog: objref/Dog
         return 0
-        return animal.score()   // Valid: unreachable, but keeps the Dog refinement.
+        return dog.score()   // Valid: unreachable, but dog is bound here.
     return 0
 func scoreAfterReturn(animal: objref/Animal) -> i32
     return 0
-    require animal is Dog else => return 1
-    return animal.score()   // Valid: refined in the unreachable region.
+    require animal as dog: objref/Dog else => return 1
+    return dog.score()       // Valid: bound in the unreachable region.
+
+func title(label: string, numbers: Array<i32>) -> string
+    $abort("not written yet")
+    for n in numbers => return join(label@move, n)
+    return label@move   // Valid: behind one Never form alone, checked as where it is reached.
 
 var p: i32
 label w: do
@@ -608,6 +620,7 @@ fail()                 // fail: () -> Never
 consume(x@move)        // Error: x was Moved.
 let y: i32 = fail()
 use(y)                 // Error: y is uninitialized; fail() places no value.
+if fail() as dog: objref/Dog => dog.bark() // Error: dog is uninitialized, as y is.
 
 func pass(x: Never, y: Never) => ()
 func absurd(x: Never)
@@ -626,7 +639,7 @@ func compareAbandoned() -> i32
 
 ## 14.11. `require`
 
-`require Expression else Body` evaluates its `bool` condition once ([§14.2.3](#1423-conditions)), continues when it is true and runs its failure body when it is false. The `else` is on the condition's last line or the next line, aligned with `require`. `require` has no result, label, target or barrier; it is not an `if`.
+`require Condition else Body` evaluates its condition once ([§14.2.3](#1423-conditions)), continues when it is true and runs its failure body when it is false. The `else` is on the condition's last line or the next line, aligned with `require`. `require` has no result, label, target or barrier; it is not an `if`.
 
 The failure body is always assumed entered, and a `false` condition keeps the static true path. No path through the failure body, including cleanup, may continue normally after the statement. Outward transfers, Never calls, divergence and Abort satisfy this; nothing is inserted implicitly.
 

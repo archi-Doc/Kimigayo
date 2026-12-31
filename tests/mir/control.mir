@@ -323,7 +323,7 @@ fn iterate @48
   bb35:
       StorageDead(_20) @95 s6
       StorageDead(_19) @93 s1
-      unreachable check bb28 @93 s1
+      goto bb28 @93 s1
   bb36:
       return @48
   bb37:
@@ -371,7 +371,7 @@ fn statements @98
   s2: lexical in s1 @107
   s3: lexical in s2 @110
   s4: lexical in s1 @117
-  s5: unsafe in s1 @124
+  s5: lexical in s1 @124
   must not complete bb22 from bb11 @117
   flags 1 [set f0]
   bb0:
@@ -432,10 +432,7 @@ fn statements @98
       StorageDead(_14) @131 s5
       _12 = const () @124 s5
       StorageDead(_13) @125 s5
-      StorageDead(_12) @123 s1
-      StorageLive(_16) @137 s1
-    * _16 = move _2 [clear f0] @138 s1
-      drop _16 -> bb23 [keep] @137 s1
+      goto bb23 @124 s1
   bb13:
       return @98
   bb14:
@@ -468,21 +465,26 @@ fn statements @98
       StorageDead(_8) @117 s1
       unreachable @115 s1
   bb23:
+      StorageDead(_12) @123 s1
+      StorageLive(_16) @137 s1
+    * _16 = move _2 [clear f0] @138 s1
+      drop _16 -> bb24 [keep] @137 s1
+  bb24:
       StorageDead(_16) @137 s1
       StorageLive(_17) @141 s1
     * _17 = copy _3 @141 s1
-      goto bb25 check bb26 @140 s1
-  bb24:
+      goto bb26 check bb27 @140 s1
+  bb25:
       StorageDead(_17) @141 s1
       goto bb17 @98
-  bb25:
-      _11 = move _17 @140 s1
-      goto bb24 @140 s1
   bb26:
+      _11 = move _17 @140 s1
+      goto bb25 @140 s1
+  bb27:
       StorageDead(_17) @141 s1
       StorageDead(_3) @103 s1
-      drop _2 -> bb27 [elide] @100
-  bb27:
+      drop _2 -> bb28 [elide] @100
+  bb28:
       StorageDead(_2) @100
       StorageDead(_1) @99
       unreachable @102
@@ -549,7 +551,7 @@ fn short @152
       _3 = const false @158
       goto bb7 @158
   bb9:
-      unreachable check bb3 @157
+      goto bb3 @157
 fn deadTail @160
   _0: () return @160
   _1: bool arg c @161
@@ -619,12 +621,12 @@ fn deadTail @160
       _7 = const () @172 s2
       goto bb8 @172 s2
   bb10:
-      unreachable check bb1 @168 s1
+      goto bb1 @168 s1
   bb11:
       _7 = const () @177 s3
       goto bb8 @177 s3
   bb12:
-      unreachable check bb1 @173 s1
+      goto bb1 @173 s1
   bb13:
       StorageDead(_12) @182 s1
       drop _11 -> bb14 [keep] @182 s1

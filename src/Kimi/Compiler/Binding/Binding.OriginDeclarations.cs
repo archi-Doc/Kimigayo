@@ -109,26 +109,16 @@ public sealed partial class Binding
         _ => node.Akind is KotoKind.EnumCase or KotoKind.AssociatedType,
     };
 
-    // SPEC 15.3.4, 8.10 (PLAN G972, the owner's O-403 (b)): where a written Origin may name a nested signature's per-call Origin, a
-    // Function Type's or an anonymous function's (the omitted Origin of a direct borrowed input): inside its binder only (inner per-call
-    // Origins cannot escape their binder), and there not in its inputs, whose every slot and borrow layer is fixed by a complete Type or
-    // an outer Origin expression (nested Origins stay fixed), so in its result and body.
+    // SPEC 15.3.4, 8.10: where a written Origin may name a nested signature's per-call Origin, a Function Type's or an anonymous function's: inside its binder
+    // only, since a per-call Origin never escapes it, and there also in the Type of another input. An input that names itself, or one that leads back to it, is a
+    // circle, which the demand of its Type refuses (BindType).
     private static bool OriginVisible(BoundOrigin origin, Koto use)
     {
         if (origin.Binder is FunctionTypeKoto || origin is { Kind: OriginKind.Input, Binder: FunctionKoto { IsAnonymous: true } })
         {
-            var binder = origin.Binder;
-            if (!IsWithin(use, binder))
+            if (!IsWithin(use, origin.Binder))
             {
                 return false;
-            }
-
-            for (var i = 0; i < InputCount(binder); i++)
-            {
-                if (InputType(binder, i) is { } input && IsWithin(use, input))
-                {
-                    return false;
-                }
             }
         }
 
@@ -178,7 +168,7 @@ public sealed partial class Binding
             }
         }
 
-        return ReferenceEquals(node, (callable as FunctionKoto)?.ReturnType);
+        return ReferenceEquals(node, ResultType(callable));
     }
 
     // SPEC 15.3.4: the named callable whose signature a written Type stands in, which owns the Origins that the Type declares; null outside every
@@ -252,14 +242,25 @@ public sealed partial class Binding
 
     private static bool CountsOutside(BoundType type, byte at) => at != NestedResult && type.Kind == BoundTypeKind.AssociatedProjection;
 
+    // SPEC 15.4.4: whether `name`, declared in a local's annotation, stands in an input of the innermost Function Type around it.
+    private static bool NamedInInput(Koto name)
+    {
+        while (name.Parent is { } parent and not (FunctionTypeKoto or VariableKoto))
+        {
+            name = parent;
+        }
+
+        return name.Parent is FunctionTypeKoto signature && !ReferenceEquals(signature.ReturnType, name);
+    }
+
     // SPEC 15.3.1, 23.1.2: whether a Type whose braces declare or reference Origins failed at them, in the parser or in the pass's gate
-    // (PrepareOriginDeclarations): the names that it declares, and what its Origins apply to, rest on it.
-    private bool RefusedOrigins(TypeSemanticsKoto annotation) => this.RecordedFailure(annotation) != BindingRequirement.None || IsRecovery(annotation, out _);
+    // (PrepareOriginDeclarations): the names that it declares, and what its Origins apply to, rest on it. A failure of the Type itself is none of theirs.
+    private bool RefusedOrigins(TypeSemanticsKoto annotation) => this.RecordedFailure(annotation) == BindingRequirement.InvalidOrigin || IsRecovery(annotation, out _);
 
     // SPEC 15.3.4, 23.1.2: the node whose record refuses a declared Name, or null where the Name is good: the Name, which repeats or hides another
-    // (RecordReusedName) or stands where none is declared (DeclaresNone), or its Type (RefusedOrigins).
+    // (RecordReusedName) or stands where none is declared (DeclaresNone, IntroduceHeader), or its Type (RefusedOrigins).
     private Koto? RefusalOf(IdentifierNameKoto declared)
-        => this.RecordedFailure(declared) != BindingRequirement.None ? declared : this.RefusedOrigins((TypeSemanticsKoto)declared.Parent!) ? declared.Parent : null;
+        => this.RecordedFailure(declared) != BindingRequirement.None ? declared : declared.Parent is TypeSemanticsKoto written && this.RefusedOrigins(written) ? written : null;
 
     // The annotation of the local that declares `name`, where it failed: it forms no Type, so the Name's Origin is not inferred. One that its local still binds
     // has no failure yet. Another declaration's Name has its Origin whatever its Type.
@@ -289,7 +290,7 @@ public sealed partial class Binding
     // Whether a written Name declares its Origin: the list of its signature holds it, or its declaration's names do. A refused or repeated one
     // declares none; only a Name that one of them holds is asked for its refusal (RefusalOf), never a Type's.
     private bool Declares(Koto name)
-        => name is IdentifierNameKoto declared && OriginOwner(name) is { } owner &&
+        => name is IdentifierNameKoto declared && (name.Parent is FunctionTypeKoto signature ? signature : OriginOwner(name)) is { } owner &&
             ((this.discoveredOrigins.TryGetValue(owner, out var names) && ((OriginNameList)names).DeclaredBy(declared)) ||
             ReferenceEquals(this.originDeclarations.GetValueOrDefault(owner)?.DeclaredAt(declared.IdentifierName), declared)) &&
             this.RefusalOf(declared) is null;
@@ -648,6 +649,11 @@ public sealed partial class Binding
                 this.OriginDeclarationFor(node);
             }
 
+            if (HeaderOf(node) is { } header)
+            {
+                this.IntroduceHeader(header, node);
+            }
+
             if (node is not TypeSemanticsKoto { OriginEntries: { } entries } annotation)
             {
                 continue;
@@ -738,8 +744,8 @@ public sealed partial class Binding
             return known;
         }
 
-        var context = this.DeclaredContext(name, scope);
-        var frame = this.EnterBody(context.Owner is FunctionTypeKoto ? this.FormingBodyOf(OriginOwner(name)) : default); // A local input is its body's.
+        var context = this.DeclaredContext(name);
+        var frame = this.EnterBody(default);
         try
         {
             var origin = this.OmittedOrigin(name, scope, context, exclusive: false, 0);
@@ -756,24 +762,17 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.3.4, 15.4.2, 15.4.4: the declaration row of a declared Name's place: in the annotation of a local with an initializer, an input of the innermost
-    // Function Type around the Name, never direct, since a declared Origin is fixed for every call, also as the input's own borrow, whose omitted Origin is
-    // per call (BindFunctionType); DeclarationContext's elsewhere.
-    private TypeBindingContext DeclaredContext(IdentifierNameKoto name, BindingScope scope)
+    // SPEC 15.3.4, 15.4.2, 15.4.4: the declaration row of a declared Name's place: that of the outermost Function Type around it, since the Origin is the
+    // enclosing declaration's, fixed for every call.
+    private TypeBindingContext DeclaredContext(IdentifierNameKoto name)
     {
-        var context = this.DeclarationContext(name, scope);
-        if (context.Owner is VariableKoto { InitializerKoto: not null, TypeKoto: { } annotation } && context.Position == TypePosition.Local)
+        Koto place = name;
+        for (Koto current = name; !IsOriginOwner(current); current = current.Parent!)
         {
-            for (Koto current = name; !ReferenceEquals(current, annotation); current = current.Parent!)
-            {
-                if (current.Parent is FunctionTypeKoto function)
-                {
-                    return ReferenceEquals(function.ReturnType, current) ? context : new(TypePosition.Parameter, function);
-                }
-            }
+            place = current is FunctionTypeKoto ? current : place;
         }
 
-        return context;
+        return this.DeclarationContext(place);
     }
 
     // SPEC 15.3.4: the declaration whose conformance clause declares a name forms before the name is read, since its clauses fix the name in any order;
@@ -854,13 +853,17 @@ public sealed partial class Binding
             {
                 var declared = (IdentifierNameKoto)places[i].Name!;
                 this.RecordReusedName(declared, hidden);
-                this.MakeKnown(declared, owner);
+                if (owner is not FunctionTypeKoto)
+                {
+                    this.MakeKnown(declared, owner); // A Function Type is no scope: a use in it finds the Name in its header (OriginTargetOf).
+                }
+
                 names.RemoveAt(i);
                 places.RemoveAt(i);
             }
         }
 
-        if (owner is FunctionKoto function)
+        if (owner is FunctionKoto { IsAnonymous: false } function)
         {
             function.SetOrigins(names);
         }
@@ -884,6 +887,23 @@ public sealed partial class Binding
     // selects nothing, so it fails where it is written. A captured variable is met where it is declared: an environment forms after every signature.
     private (Koto At, SourceSpan? Part, int Role)? HiddenBy(string name, Koto owner, BindingScope scope)
     {
+        // The Function Types around a Function Type's header, its own inputs' Names first (SPEC 15.3.4).
+        for (var node = owner; !IsOriginOwner(node); node = node.Parent!)
+        {
+            if (node is FunctionTypeKoto around)
+            {
+                if (!ReferenceEquals(around, owner) && HeaderOf(around) is { } header && HeaderName(header, name) is { } outer)
+                {
+                    return (outer, null, 1);
+                }
+
+                if (InputNamed(around, name) is >= 0 and var input)
+                {
+                    return (InputType(around, input)!, around.InputNames![input].Span, 1);
+                }
+            }
+        }
+
         for (var current = scope; current is not null; current = current.Parent)
         {
             if (current.Origins?.TryGetValue(name, out var origin) == true)
@@ -974,9 +994,9 @@ public sealed partial class Binding
     {
         var owner = OriginOwner(use);
         if (owner is null || !this.originDeclarations.TryGetValue(owner, out var declaration) || declaration.Forming.State != 1 ||
-            (context.Position == TypePosition.Parameter && slot < 0 && context.Direct))
+            (context.Position == TypePosition.Parameter && ((slot < 0 && context.Direct) || context.Owner is FunctionTypeKoto)))
         {
-            return null;
+            return null; // An input's own Origin, or one of a Function Type's inputs, which no clause can name (SPEC 15.3.4).
         }
 
         for (var i = 0; i < declaration.Forming.Pending.Count; i++)
@@ -1087,6 +1107,10 @@ public sealed partial class Binding
     // use's Type arguments select need not name the Origins that it relates (once a use's substitution has resolved an application,
     // no call of the callable can see its domain). A step of the signature's stated clauses (StateInOrder); a Closure literal's parts stay
     // abstract in the one body that forms it.
+    // SPEC 15.6.1, 8.2.3 (PLAN G3905): so is what each projection that the signature writes needs (writtenProjections), which the Type that it
+    // resolves to need not name: the domain of its own application and the well-formedness of its subject and of its Contract reference's
+    // arguments (the walk by which a call owes an input's), where the projection counts outside every nested result (OutsideRoot). A header that
+    // restates its original's contract states nothing of its own: it takes the original's relations (CompleteImplementationOrigins).
     private void StateDomains(Koto signature)
     {
         this.domains.Clear();
@@ -1107,6 +1131,14 @@ public sealed partial class Binding
                     this.AddDomains(WhereType(fact), Outside, signature, query);
                 }
             }
+
+            foreach (var projection in this.writtenProjections)
+            {
+                if (ReferenceEquals(projection.Signature, signature) && StatesPremise(projection) && OutsideRoot(projection.Use) is not null)
+                {
+                    this.AddProjectionPremises(projection, signature, query);
+                }
+            }
         }
         finally
         {
@@ -1115,9 +1147,43 @@ public sealed partial class Binding
 
         foreach (var domain in this.domains)
         {
+            if (QuantifiedBy(domain.Longer, null) || QuantifiedBy(domain.Shorter, null))
+            {
+                continue; // A condition on a per-call Origin of a nested signature is judged there (DeclarationTypeRoot), and no call of this one could prove it.
+            }
+
             var declaration = this.FormationDeclaration(signature);
             declaration.Forming.Relations.Add(domain with { Longer = this.ResolveOrigin(domain.Longer, declaration), Shorter = this.ResolveOrigin(domain.Shorter, declaration), Rule = OriginPremiseRule.Domain });
             this.originStateVersion++;
+        }
+    }
+
+    // Adds to `domains` what `projection` needs where it is written (StateDomains), each distinct Type of a signature once.
+    private void AddProjectionPremises(in (Koto Use, BoundType Subject, BindingSymbol Contract, Koto? Signature) projection, Koto signature, uint query)
+    {
+        this.AddDomains(HirTables.TypeOf(((MemberAccessKoto)projection.Use).Right), Outside, signature, query);
+        this.AddFormation(this.CompletedSubject(projection.Use, projection.Subject), projection.Use, query);
+        for (var (arguments, i) = (this.CompletedContract(projection.Use, projection.Contract).Type?.Components, 0); i < arguments?.Count; i++)
+        {
+            this.AddFormation(arguments[i], projection.Use, query);
+        }
+    }
+
+    // Adds to `domains` the relations by which `type`, written at `use`, is well formed, once in `query` (visitedParts, a bit of its own). A
+    // subject that is a projection itself is a use of its own, which states them.
+    private void AddFormation(BoundType type, Koto use, uint query)
+    {
+        const byte Formed = 4;
+        this.visitedParts.TryGet(type, query, out var met);
+        if (!type.StoresOrigin || type.Kind == BoundTypeKind.AssociatedProjection || (met & Formed) != 0)
+        {
+            return;
+        }
+
+        this.visitedParts.Set(type, query, (byte)(met | Formed));
+        foreach (var premise in new WellFormedPremises(this, type, default, type, null, WellFormedSubject.Requirement, null, use, default))
+        {
+            this.domains.Add(new(premise.Value, premise.Substituted, premise.Equality, premise.Clause ?? use, premise.Cases, Layer: premise.Layer));
         }
     }
 
@@ -1373,7 +1439,8 @@ public sealed partial class Binding
         }
     }
 
-    // Whether an Origin is, through the declaration's equalities, the borrow that an input itself is: the name declared at that layer, or the input's Origin.
+    // Whether an Origin is, through the declaration's equalities, the borrow that an input itself is: the name declared at that layer, or a header's that
+    // stands there, or the input's Origin.
     private bool IsOwnBorrow(OriginDeclaration declaration, BindingScope scope, BoundOrigin origin)
     {
         for (var i = 0; i < InputCount(declaration.Owner); i++)
@@ -1381,7 +1448,9 @@ public sealed partial class Binding
             var own = this.OriginAtom(declaration.Owner, OriginKind.Input, i);
             for (var type = InputType(declaration.Owner, i); type is not null; type = TypeKoto.TransparentInner(type))
             {
-                own = type is TypeSemanticsKoto { Type: not null, IsTransparentWrapper: false, DeclaredOrigin: { } name } ? scope.Origins?.GetValueOrDefault(name) ?? own : own;
+                own = type is TypeSemanticsKoto layer && IsLayer(layer) && (HeaderOf(declaration.Owner) is null ? layer.DeclaredOrigin : layer.OriginName) is { } name
+                    ? scope.Origins?.GetValueOrDefault(name) ?? own
+                    : own;
             }
 
             if (ReferenceEquals(this.ResolveOrigin(own, declaration), origin))
@@ -1456,9 +1525,9 @@ public sealed partial class Binding
 
     // Its Contract reference, likewise.
     private BindingSymbol CompletedContract(Koto use, BindingSymbol filed)
-        => filed.Type is { CarriesAnyOrigin: true } reference ? this.BoundContractReference(this.CompletedSubject(use, reference)) : filed;
+        => filed.Type is { CarriesOrigin: true } reference ? this.BoundContractReference(this.CompletedSubject(use, reference)) : filed;
 
-    private (Koto Use, BoundType Type, BindingSymbol Contract) ProjectionUse(int index)
+    private (Koto Use, BoundType Type, BindingSymbol Contract, bool Proven) ProjectionUse(int index)
     {
         var use = this.projectionUses[index];
         return use with { Type = this.CompletedSubject(use.Use, use.Type), Contract = this.CompletedContract(use.Use, use.Contract) };
@@ -1466,7 +1535,7 @@ public sealed partial class Binding
 
     private BoundType RewriteOrigins(BoundType type, OriginDeclaration declaration)
     {
-        if (!type.CarriesAnyOrigin || declaration.Substitutions == 0)
+        if (!type.CarriesOrigin || declaration.Substitutions == 0)
         {
             return type;
         }
@@ -1487,10 +1556,6 @@ public sealed partial class Binding
             }
 
             var origin = type.Origin is { } outer ? this.ResolveOrigin(outer, declaration) : null;
-            if (type.RawOrigin is { } raw)
-            {
-                origin = this.ResolveOrigin(raw, declaration);
-            }
 
             return this.RebuildParts(type, this.types.Rebuild(type, components.AsSpan(0, type.Components.Count), origin, arguments.AsSpan(0, type.OriginArguments.Count)), components.AsSpan(0, parts.Types.Count), arguments.AsSpan(0, parts.Origins.Count));
         }

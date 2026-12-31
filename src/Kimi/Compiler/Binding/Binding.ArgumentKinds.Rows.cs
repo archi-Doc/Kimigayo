@@ -158,9 +158,9 @@ public sealed partial class Binding
     // become variables (DiscoverPremiseOrigins).
     private void CollectPositionPremises(ref SlotSolution solution)
     {
-        this.RetainChildRows(ref solution);
         for (var i = 0; i < solution.Rows.Length; i++)
         {
+            solution.Rows[i] = solution.Rows[i] with { Type = solution.Rows[i].Pattern is { } written ? solution.FrameType(written) : null };
             this.ChildGroup(solution, i, out var start, out var end);
             if (start == end)
             {
@@ -251,12 +251,12 @@ public sealed partial class Binding
     // candidate's positions without evidence name, a Type slot g at index g, an Origin parameter k at CallSlotCount + k and a per-call
     // input i at CallSlotCount + CallOriginCount + i (SPEC 15.3.4: both are abstract Origins of the callee, the call's fresh regions), in
     // one walk of the retained rows: a Signature leaf row, or a Signature root without child rows, names every variable it holds into
-    // `waiting` (a pair layer's outer Origin only where the call binds the pair to a borrow: PLAN G2905). `blocked` is O-368 (a)'s set,
+    // `waiting`, but a Type slot that stands only where its fit bounds the slot from below, as in a function's parameter (AddNames) (a pair layer's outer Origin only where the call binds the pair to a borrow: PLAN G2905). `blocked` is O-368 (a)'s set,
     // narrowed to J2's variables (G944). A variable in `waiting` and not in `blocked` (WaitedNames) is one that a bound the solve does not
     // see in every case bounds as well as those it holds, which the candidate opens as a region of the call (SlotSolution.OpenWaited).
-    // A Type slot is so only by a position that waits (Waits), and in a later solve once an earlier one opened it (OriginInference.Kept), so
-    // that every solve of the call opens the same slots. What bounds it already is no fact of the rows: an Origin parameter's or an
-    // input's polarity in the solve decides (`Openable`; PLAN G441), and the bounds of each Origin inside a Type slot do (OriginInference.KeptInSlot; PLAN G3966).
+    // A Type slot is so only by a position that waits (Waits), and in a later solve once an earlier one opened it (KeepsSlot), so that every solve of the call opens
+    // the same slots: a part completed at the slot's regions names them, and its bound is recorded on them. What bounds it already is no fact of the rows: an Origin
+    // parameter's or an input's polarity in the solve decides (`Openable`; PLAN G441), and the bounds of each Origin inside a Type slot do (PlaceSlotVariables; PLAN G3966).
     private void CollectPositionNames(in SlotSolution solution, ref SlotSet waiting, ref SlotSet blocked)
     {
         var slots = this.RentSlotSet(OriginNameCount(solution.Binder));
@@ -268,10 +268,10 @@ public sealed partial class Binding
                 var row = start == end ? solution.Rows[i] : this.childRows[j];
                 if (row is { Pattern: { } pattern, Contribution: Contribution.Signature } && (start == end || this.IsLeaf(solution.ChildSlice[0], j, end)))
                 {
-                    this.AddNames(pattern, solution, ref waiting);
+                    this.AddNames(pattern, 1, solution, ref waiting);
                     if (this.Waits(row, solution))
                     {
-                        this.AddNames(pattern, solution, ref slots);
+                        this.AddNames(pattern, 1, solution, ref slots);
                     }
                 }
             }
@@ -279,7 +279,7 @@ public sealed partial class Binding
 
         for (var g = CallSlotCount(solution.Binder) - 1; g >= 0; g--)
         {
-            if (waiting.Contains(g) && !slots.Contains(g) && (solution.FirstSolve || !solution.KeptInference().KeepsSlot(g)))
+            if (waiting.Contains(g) && !slots.Contains(g) && (solution.FirstSolve || !this.KeepsSlot(solution.KeptInference(), g)))
             {
                 waiting.Remove(g);
             }
@@ -312,6 +312,20 @@ public sealed partial class Binding
         }
     }
 
+    // Whether an earlier solve of the call opened an Origin inside its Type slot `slot` (OriginInference.OpensRegion).
+    private bool KeepsSlot(OriginInference inference, int slot)
+    {
+        foreach (var region in inference.OpensRegion)
+        {
+            if (this.StandsFor(region) is { Occurrence: null } place && place.Key == slot)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     // The callee variables a Constraint's Types name (its subject, its required Type, its operands'), all into `blocked`. It is proven
     // as declared, from premises (SPEC 8.3, 10.1 step 5), so its Types are read without the call's frame: a pair layer names its outer
     // Origin whatever the call binds. Its Contract reference is not read (PLAN G1834, the Front's open issue).
@@ -326,7 +340,7 @@ public sealed partial class Binding
         {
             if (type is not null)
             {
-                this.AddNames(type, solution with { Frame = default }, ref blocked);
+                this.AddNames(type, 0, solution with { Frame = default }, ref blocked);
             }
         }
 
@@ -334,14 +348,15 @@ public sealed partial class Binding
         this.AddConstraintNames(constraint.Right, solution, ref blocked);
     }
 
-    // Every callee variable `type` names, whatever its position's polarity, into `names` (CollectPositionNames' indices). One query of
-    // visitedParts per call, its solution and set fixed, so each distinct part is visited once (DECISIONS BU-19, BU-63; PLAN G140 U3).
-    private void AddNames(BoundType type, in SlotSolution solution, ref SlotSet names)
+    // The callee variables that `type`, a position of `polarity`, names, into `names` (CollectPositionNames' indices): every Origin variable, whose polarity its reader
+    // asks, and each Type slot that a binding there would bound from above ("each binding places it at the polarity of its position", SPEC 10.8), so none that a function's
+    // parameter alone names. One query of visitedParts per call, its solution and set fixed, so each distinct part is visited once per polarity (DECISIONS BU-19, BU-63; PLAN G140 U3).
+    private void AddNames(BoundType type, int polarity, in SlotSolution solution, ref SlotSet names)
     {
         var query = this.visitedParts.Begin(this.storageVersion);
         try
         {
-            this.AddNames(type, solution, ref names, query);
+            this.AddNames(type, polarity, solution, ref names, query);
         }
         finally
         {
@@ -349,9 +364,9 @@ public sealed partial class Binding
         }
     }
 
-    private void AddNames(BoundType type, in SlotSolution solution, ref SlotSet names, uint query)
+    private void AddNames(BoundType type, int polarity, in SlotSolution solution, ref SlotSet names, uint query)
     {
-        if (OwnSlot(type, solution.SlotOwner) is >= 0 and var slot)
+        if (polarity >= 0 && OwnSlot(type, solution.SlotOwner) is >= 0 and var slot)
         {
             names.Add(slot);
         }
@@ -370,9 +385,10 @@ public sealed partial class Binding
 
         for (var i = 0; i < parts.Types.Count; i++)
         {
-            if (this.FirstVisit(parts.Types[i], query))
+            var at = this.ComponentPolarity(type, i, polarity, default);
+            if (this.FirstVisit(parts.Types[i], query, (byte)(1 << (at + 1))))
             {
-                this.AddNames(parts.Types[i], solution, ref names, query);
+                this.AddNames(parts.Types[i], at, solution, ref names, query);
             }
         }
     }

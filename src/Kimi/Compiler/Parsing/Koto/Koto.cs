@@ -278,7 +278,7 @@ public enum KotoKind : byte
     /// <summary>A tuple value expression.</summary>
     TupleLiteral,
 
-    /// <summary>An unsafe statement with a scoped body.</summary>
+    /// <summary>An Unsafe Block, an expression.</summary>
     UnsafeBlock,
 
     /// <summary>A deferred cleanup statement with a scoped body.</summary>
@@ -314,6 +314,9 @@ public enum KotoKind : byte
 
     /// <summary>A Tuple Pattern.</summary>
     TuplePattern,
+
+    /// <summary>A named term of a condition, <c>E as x</c> or <c>E as x: T</c>: its operand and its binding Pattern.</summary>
+    NamedTerm,
 
     /// <summary>A requirement statement.</summary>
     Require,

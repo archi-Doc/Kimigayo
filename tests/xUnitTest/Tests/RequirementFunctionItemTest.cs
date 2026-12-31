@@ -165,7 +165,7 @@ public class RequirementFunctionItemTest
         var identity = SourceIdentity.FromPath(check.Sources[record.Source].Path);
         foreach (var related in new[] { false, true })
         {
-            var sent = Assert.Single(WorkspaceCheck.Place(check, [identity], identity, related)[identity]);
+            var sent = Assert.Single(DiagnosticPlacement.Place(check, [identity], identity, related)[identity]);
             Assert.Equal(record.Code, sent.Code);
             Assert.Contains("i32", sent.Message, StringComparison.Ordinal);
             Assert.Contains("i64", sent.Message, StringComparison.Ordinal);
@@ -177,7 +177,8 @@ public class RequirementFunctionItemTest
     // those readers reads the requirement's signature verdict: the failed part is a wildcard of a function-group reference alone, which
     // reads its candidate's verdict. So the Item's records are as without the rule: no applicable requirement (rq1, 9:42), the valid
     // one selected beside the failed one (rq2), the erasure's mismatch (rq3, 10:39), and through a conforming instance (rq1c: the
-    // implementation's own failed Type, 9:41, and 13:42), never an internal error. Each valid twin is accepted.
+    // implementation's own failed Type, 9:41, and 13:42), never an internal error. Each valid twin is accepted. A name that is not found gives the
+    // parameter no Type at all, and the Item no signature: the reference and its call rest on the name's record (rq4, rq4call; PLAN G2428).
     [Theory]
     [InlineData("rq1", "contract Readable\n    func read(self: ref/Self, x: Box<string>) -> i32\n\nfunc host<T>(value: ref/T) -> i32\n    T is Readable and Owned\n    let operation: (ref/T, i32) -> i32 = T.read\n    return 0\n\npublic func main() => ()\n", "UnsatisfiedConstraint_Kd 5:34 | NoApplicableOverload_Kd 9:42")]
     [InlineData("rq1ok", "contract Readable\n    func read(self: ref/Self, x: i32) -> i32\n\nfunc host<T>(value: ref/T) -> i32\n    T is Readable and Owned\n    let operation: (ref/T, i32) -> i32 = T.read\n    return 0\n\npublic func main() => ()\n", "")]
@@ -186,6 +187,8 @@ public class RequirementFunctionItemTest
     [InlineData("rq3", "contract Readable\n    func read(self: ref/Self, x: Box<string>) -> i32\n\nfunc host<T>(value: ref/T) -> i32\n    T is Readable and Owned\n    let operation = T.read\n    let erased: (ref/T, i32) -> i32 = operation\n    return 0\n\npublic func main() => ()\n", "UnsatisfiedConstraint_Kd 5:34 | TypeMismatch_Kd 10:39")]
     [InlineData("rq3ok", "contract Readable\n    func read(self: ref/Self, x: i32) -> i32\n\nfunc host<T>(value: ref/T) -> i32\n    T is Readable and Owned\n    let operation = T.read\n    let erased: (ref/T, i32) -> i32 = operation\n    return 0\n\npublic func main() => ()\n", "")]
     [InlineData("rq1c", "contract Readable\n    func read(self: ref/Self, x: Box<string>) -> i32\n\nstruct Value\n    Self is Readable\n    public func read(self: ref/Self, x: Box<string>) -> i32 => 42\n\nfunc host<T>(value: ref/T) -> i32\n    T is Readable and Owned\n    let operation: (ref/T, i32) -> i32 = T.read\n    return operation(value, 1)\n\npublic func main()\n    let value = Value.init()\n    require host(value) == 42 else => $abort(\"read\")\n", "UnsatisfiedConstraint_Kd 5:34 | UnsatisfiedConstraint_Kd 9:41 | NoApplicableOverload_Kd 13:42")]
+    [InlineData("rq4", "contract Readable\n    func read(self: ref/Self, x: Missing) -> i32\n\nfunc host<T>(value: ref/T) -> i32\n    T is Readable\n    let operation = T.read\n    return 0\n\npublic func main() => ()\n", "UnresolvedBinding_Kd 5:34")]
+    [InlineData("rq4call", "contract Readable\n    func read(self: ref/Self, x: Missing) -> i32\n\nfunc host<T>(value: ref/T) -> i32\n    T is Readable\n    let operation = T.read\n    return operation(value, 1)\n\npublic func main() => ()\n", "UnresolvedBinding_Kd 5:34")]
     public void ARequirementsFailedPartIsComparedAsWritten(string id, string program, string records)
     {
         var located = DiagnosticCorpus.LocatedRecords("struct Box<T>\n    T is i32\n\n" + program);

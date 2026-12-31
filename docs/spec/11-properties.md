@@ -199,7 +199,7 @@ let view = object.position@ref
 
 A stored Property states its Type, and its declaration initializer is checked against that Type. Nothing is inferred from the initializer, an accessor or an assignment.
 
-Storage binds every required Origin explicitly ([§15.4](15-ownership-and-lifetime-analysis.md#154-origin-completion-and-elision)); `self` creates no self-borrowing storage. Accessors declare per-call Origins with `origin` in their signatures' braces ([§15.3.4](15-ownership-and-lifetime-analysis.md#1534-names-scope-and-quantification)), not an Origin list. Attached Origin clauses precede an accessor's executable items, in source order including excluded syntax ([§19.4](19-compile-time-directives.md#194-excluded-syntax)). Inherited Origin names cannot be redeclared.
+Storage binds every required Origin explicitly ([§15.4](15-ownership-and-lifetime-analysis.md#154-origin-completion-and-elision)); `self` creates no self-borrowing storage. An accessor may have an Origin header before its parameter list ([§15.3.4](15-ownership-and-lifetime-analysis.md#1534-names-scope-and-quantification)). Attached Origin clauses precede an accessor's executable items, in source order including excluded syntax ([§19.4](19-compile-time-directives.md#194-excluded-syntax)). Inherited Origin names cannot be redeclared.
 
 A stored custom setter's `value` inherits omitted Origins from the storage Type `T` (not from `self`), before function elision; written bindings are checked against it. No accessor parameter may narrow the calls the storage allows. The inputs of computed and required accessors use ordinary function elision.
 
@@ -233,7 +233,7 @@ else
 
 ## 11.8. Static storage
 
-A group or rootgroup stored Property needs an initializer and an Owned complete storage Type ([§15.2.3](15-ownership-and-lifetime-analysis.md#1523-static-and-owned)). Each slot initializes on first actual access ([§22.4](22-core-execution-and-foreign-functions.md#224-program-startup-and-static-storage)); an accessor call initializes only the slots its execution touches.
+A group or rootgroup stored Property needs an initializer and an Owned complete storage Type ([§15.2.3](15-ownership-and-lifetime-analysis.md#1523-static-and-owned)). Each slot initializes on first actual access ([§22.4](22-core-execution-and-foreign-functions.md#224-program-startup-and-static-storage)); an accessor call initializes only the slots its execution touches. The initializer runs before any other code reads the slot and needs no unsafe context for a raw pointer that it puts there ([§5.7](05-raw-pointers-and-unsafe-memory.md#57-raw-pointers-that-a-value-keeps)).
 
 A shared borrow anchored in initialized immutable static storage ([§15.6](15-ownership-and-lifetime-analysis.md#156-borrow-checking)), the payload of an owning handle stored there included, has the Origin `static`. A borrow anchored in mutable static storage has a finite Origin bounded by the body that forms it ([§15.6.5](15-ownership-and-lifetime-analysis.md#1565-judging-origin-relations)); a parameter's default is such a body ([§7.2.3](07-functions-and-callable-values.md#723-default-evaluation)). Copying a reference stored in mutable static storage is not a borrow of that storage; the Copy keeps the stored referent and Origin.
 
@@ -272,7 +272,7 @@ Standard access to a Field of Type `F` implements a requirement only through the
 | --- | --- |
 | Shared receiver -> `F` | Copy, if `F` is proven Copy |
 | Shared receiver -> `ref/F` | Shared borrow of the Field |
-| Exclusive receiver, input `F` -> Unit | Accessible standard `set` of a `var` |
+| Exclusive receiver, input `F` -> Unit | Accessible standard `set` of a `var` whose Field keeps no raw pointer ([§5.7](05-raw-pointers-and-unsafe-memory.md#57-raw-pointers-that-a-value-keeps)), since the bridge has no unsafe context |
 
 Each bridge needs the standard accessors that the operation needs under [§11.2](#112-standard-access) to be accessible where the conformance is declared, and its result Origin is bounded by the receiver.
 

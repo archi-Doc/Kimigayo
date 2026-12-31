@@ -15,7 +15,7 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
     private const string Main = "public func main() => ()\n";
 
     private const string Declarations =
-        "struct Own<T>\n    public var p: raw/T\n    public init(p: raw/T) => self.p = p\n" +
+        "struct Own<T>\n    public var p: raw/T\n    public init(p: raw/T) => unsafe => self.p = p\n" +
         "struct Cell<T>\n    public var item: T\n    public init(item: T) => self.item = item@move\n" +
         "struct Pair<T, U>\n    public let first: T\n    public let second: U\n    public init(first: T, second: U)\n" +
         "        self.first = first@move\n        self.second = second@move\n" +
@@ -28,7 +28,7 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
         "contract Mark<E>\nstruct Mk<Y> {origin c}\n    Self is Copy\n    Self is Mark<ref{c}/Y>\n    public init() => ()\n";
 
     private const string Nested =
-        "func same(v: ref/i32) -> ref/i32 => v\nfunc show(v: ref/i32) => ()\n" +
+        "func same(v: ref/i32) -> ref/i32 => v\nfunc show(v: ref/i32) => ()\nfunc held<T>(v: T) => ()\n" +
         "func made(u: ref{origin i}/i32, v: ref{origin j}/i32) -> (ref{i}/i32, ref{j}/i32) -> ref{j}/i32\n    return func (y: ref{i}/i32, w: ref{j}/i32) -> ref{j}/i32 => w\n" +
         "func tied(u: ref{origin i}/i32, v: ref{origin j}/i32) -> (ref{i}/i32, ref{j}/i32) -> ref{j}/i32\n    i outlives j\n    return func (y: ref{i}/i32, w: ref{j}/i32) -> ref{j}/i32 => y\n" +
         "struct Later {origin x, origin y, origin o}\n    y outlives x\n    let out: uniq{o}/ref{x}/i32\n    public var value: ref{y}/i32\n    public init(out: uniq{o}/ref{x}/i32, value: ref{y}/i32)\n        self.out = out@move\n        self.value = value\n    drop => self.out@follow = self.value\n";
@@ -321,19 +321,20 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
     // SPEC 15.6.4 (PLAN G3008), stage 2: a callable that the contract hands its body is one more call. A requirement at a Self that is known is
     // read by its Contract (`K is Mark<T>`: what `k.put(b)` stores), so the edge that numbering took from stage 1 is its own row's; at an
     // abstract Self it is a group, below a shared receiver too: a body may give back what an earlier call gave S. A requirement whose scope hands
-    // itself ends; an Item and a Closure have their own rows; one that relates nothing adds nothing; an Origin that only handed signatures name
-    // joins two of them; a Type that an argument reaches hands what its declaration states (Late, whose `drop` could put one Field into the other:
+    // itself ends; an Item, a Closure and a Function value (PLAN G2484) have their own rows; one that relates nothing adds nothing; an Origin that only handed signatures name
+    // joins two of them; a name that a Closure has of the bodies around it, `a` in four rows, is a node of that Closure alone, at which it gives
+    // and takes (SPEC 15.6.5, DECISIONS R7-M815); a Type that an argument reaches hands what its declaration states (Late, whose `drop` could put one Field into the other:
     // at one Origin the two are two positions all the same).
     [Theory]
     [InlineData("func g<T, K>(k: uniq/K, b: T)\n    K is Mark<T>\n    $abort(\"x\")\n", "(k: uniq/Cell{origin a}, b: ref{a}/i32)", "g(k, b)", "#1>Input | #1>Input #0>Input #0>#1")]
     [InlineData("func g<T, K>(k: ref/K, b: T)\n    K is Mark<T>\n    $abort(\"x\")\n", "(k: ref/Cell{origin a}, b: ref{a}/i32)", "g(k, b)", "#1>Input | #1>Input #0>Input #0>#1")]
     [InlineData("func g<T, K>(k: uniq/K, b: T)\n    K is Mark<T>\n    $abort(\"x\")\n", "<J, S>(k: uniq/J, b: S)\n    J is Mark<S>", "g(k, b@move)", "J>Input | J>Input {J S}")]
     [InlineData("contract Look<K>\n    func g(self: ref/Self, key: K) -> bool\n", "<S>(s: ref/S, x: ref{origin a}/i32)\n    S is Look<ref{a}/i32>", "_ = s.g(x)", "S>Input | S>Input {S #1}")]
-    [InlineData("func g<T, U, F>(f: F, b: T) -> U\n    F is Callable<(T) -> U>\n    return f(b@move)\n", "(h: (ref{a}/i32) -> ref{a}/i32, b: ref{origin a}/i32)", "_ = g(h@move, b)", " |  {#0 #1 a}")]
-    [InlineData("func g<T, U, F>(f: F, b: T) -> U\n    F is Callable<(T) -> U>\n    return f(b@move)\n", "(b: ref{origin a}/i32)\n    let h = func [] (z: ref{a}/i32) -> ref{a}/i32 => z", "_ = g(h@move, b)", " | #0>#1")]
-    [InlineData("func g<F, H, A, B, C>(f: F, h: H, a: A) -> B\n    F is Callable<(A) -> C>\n    H is Callable<(C) -> B>\n    return h(f(a@move))\n", "(b: ref{origin a}/i32)\n    let h = func [] (z: ref{a}/i32) -> ref{a}/i32 => z\n    let k = func [] (z: ref{a}/i32) -> ref{a}/i32 => z", "_ = g(h@move, k@move, b)", " | #0>#1 #0>#2 #2>#1")]
-    [InlineData("func g<T, F>(xs: uniq/T, f: F)\n    F is Callable<uniq, (uniq/T) -> ()>\n    $abort(\"x\")\n", "(n: uniq{origin c}/i32, v: uniq/ref{origin a}/i32)\n    let h = func [n@move] (x: uniq/ref{a}/i32) => n@follow += 1", "g(v, h@move)", "#0>Input | #0>Input")]
-    [InlineData("func g<F, T>(h: uniq/F, v: T)\n    F is Callable<uniq, (T) -> i32>\n    let n = h(v@move)\n", "(x: ref{origin a}/i32, v: ref{origin b}/i32)\n    b outlives a\n    var last: ref{a}/i32 = x\n    var h = func [var last] (value: ref{a}/i32) -> i32\n        let old = last@follow\n        last = value\n        return old", "g(h@uniq, v)", "#0>Input | #0>Input #1>Input #1>#0")]
+    [InlineData("func g<T, U, F>(f: F, b: T) -> U\n    F is Callable<(T) -> U>\n    return f(b@move)\n", "(h: (ref{a}/i32) -> ref{a}/i32, b: ref{origin a}/i32)", "_ = g(h@move, b)", " | #0>#1")]
+    [InlineData("func g<T, U, F>(f: F, b: T) -> U\n    F is Callable<(T) -> U>\n    return f(b@move)\n", "(b: ref{origin a}/i32)\n    let h = func [] (z: ref{a}/i32) -> ref{a}/i32 => z", "_ = g(h@move, b)", " | #0>#1 #0>a a>#1")]
+    [InlineData("func g<F, H, A, B, C>(f: F, h: H, a: A) -> B\n    F is Callable<(A) -> C>\n    H is Callable<(C) -> B>\n    return h(f(a@move))\n", "(b: ref{origin a}/i32)\n    let h = func [] (z: ref{a}/i32) -> ref{a}/i32 => z\n    let k = func [] (z: ref{a}/i32) -> ref{a}/i32 => z", "_ = g(h@move, k@move, b)", " | #0>#1 #0>#2 #0>a #0>a #2>#1 #2>a a>#1 a>#2 a>a a>#1")]
+    [InlineData("func g<T, F>(xs: uniq/T, f: F)\n    F is Callable<uniq, (uniq/T) -> ()>\n    $abort(\"x\")\n", "(n: uniq{origin c}/i32, v: uniq/ref{origin a}/i32)\n    let h = func [n@move] (x: uniq/ref{a}/i32) => n@follow += 1", "g(v, h@move)", "#0>Input | #0>Input #0>a a>Input a>#0")]
+    [InlineData("func g<F, T>(h: uniq/F, v: T)\n    F is Callable<uniq, (T) -> i32>\n    let n = h(v@move)\n", "(x: ref{origin a}/i32, v: ref{origin b}/i32)\n    b outlives a\n    var last: ref{a}/i32 = x\n    var h = func [var last] (value: ref{a}/i32) -> i32\n        let old = last@follow\n        last = value\n        return old", "g(h@uniq, v)", "#0>Input | #0>Input #0>a #1>Input #1>#0 #1>a a>Input a>#0")]
     [InlineData("func g<T>(t: T) => ()\n", "(l: Late<Cell{origin a}, ref{a}/i32>)", "g(l@move)", " | #1>#0")]
     [InlineData("func g<T>(t: T) => ()\n", "<J, S>(l: Late<J, S>)\n    J is Mark<S>", "g(l@move)", " |  {J S}")]
     public void AHandedCallableIsOneMoreCall(string callee, string signature, string call, string row)
@@ -361,19 +362,19 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
     }
 
     // SPEC 15.6.4, 8.8.2, 8.9.2: what runs for a requirement at a known Self may call what the premises of its conformance's scope state, which the
-    // requirement does not: here to give what a Closure captured, #0, in its result, the last (each other is the same argument at a place of the Type). The premises are a condition of the path, of a base's path or of
+    // requirement does not: here to give what a Closure captured, #0, in its result, the last (each other is the same argument at a place of the Type, which `g` has behind a `ref` alone, so nothing comes there). The premises are a condition of the path, of a base's path or of
     // the evidence that a condition rests on. One member serves every path, so it calls what each of them states, also by another Contract that has the
     // requirement (Left), and nothing where one of two states no callable.
     [Theory]
-    [InlineData("struct W<F, R>\n    Self is Src<R> when F is " + Gives + Holder, "W.init(h@move, n)", "#0>#1 #0>#2 #1>#2")]
+    [InlineData("struct W<F, R>\n    Self is Src<R> when F is " + Gives + Holder, "W.init(h@move, n)", "#0>#2 #1>#2")]
     [InlineData(
         "open struct B<E, G>\n    Self is Src<E> when G is Callable<ref, () -> E>\n    public init() => ()\n    public func get(self: ref/Self) -> E\n        $abort(\"x\")\n" +
         "struct W<F, R>: B<R, F>\n    public var f: F\n    public init(f: F, n: Option<R>): base() => self.f = f@move\n",
         "W.init(h@move, n)",
-        "#0>#1 #0>#2 #1>#2")]
-    [InlineData("struct V<F, R>\n    Self is Src<R> when F is " + Gives + Holder + "struct W<F, R>\n    Self is Src<R> when F is Src<R>\n" + Holder, "W.init(V.init(h@move, n), n)", "#0>#1 #0>#2 #0>#3 #1>#2 #1>#3 #2>#1 #2>#3")]
-    [InlineData("struct W<F, R>\n    Self is Left<R> when F is " + Gives + "    Self is Right<R> when F is " + Gives + Holder, "W.init(h@move, n)", "#0>#1 #0>#2 #1>#2")]
-    [InlineData("struct V<F, R>\n    Self is Left<R> when F is " + Gives + Holder + "struct W<F, R>\n    Self is Left<R> when F is Src<R>\n    Self is Right<R> when F is Left<R>\n" + Holder, "W.init(V.init(h@move, n), n)", "#0>#1 #0>#2 #0>#3 #1>#2 #1>#3 #2>#1 #2>#3")]
+        "#0>#2 #1>#2")]
+    [InlineData("struct V<F, R>\n    Self is Src<R> when F is " + Gives + Holder + "struct W<F, R>\n    Self is Src<R> when F is Src<R>\n" + Holder, "W.init(V.init(h@move, n), n)", "#0>#3 #1>#3 #2>#3")]
+    [InlineData("struct W<F, R>\n    Self is Left<R> when F is " + Gives + "    Self is Right<R> when F is " + Gives + Holder, "W.init(h@move, n)", "#0>#2 #1>#2")]
+    [InlineData("struct V<F, R>\n    Self is Left<R> when F is " + Gives + Holder + "struct W<F, R>\n    Self is Left<R> when F is Src<R>\n    Self is Right<R> when F is Left<R>\n" + Holder, "W.init(V.init(h@move, n), n)", "#0>#3 #1>#3 #2>#3")]
     [InlineData("struct W<F, R>\n    Self is Left<R> when F is " + Gives + "    Self is Right<R>\n" + Holder, "W.init(h@move, n)", "#1>#2")]
     public void WhatRunsMayCallWhatItsConformanceStates(string declarations, string made, string edges)
     {
@@ -414,7 +415,7 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
     [InlineData("func g<I>(it: ref{origin s}/I, v: I.Item) -> Box<I>\n    I is Src\n    return Box<I>.init(v@move)\n", "(z: ref{origin a}/Zp{a: origin qA, b: origin qB}, v: ref{qA and qB}/i32)", "_ = g(z, v)", "s #0 #1; #0 and #1; #0 #1 #0 and #1 | #0>s #0>#0 and #1 #1>s #1>#0 and #1 #0 and #1>s")]
     [InlineData("func g<I>(it: ref{origin s}/I, v: I.Item) -> Two<I, I.Item>\n    I is Src\n    return Two<I, I.Item>.init(v@move)\n", "(z: ref{origin a}/Zp{a: origin qA, b: origin qB}, v: ref{qA and qB}/i32)", "_ = g(z, v)", "s #0 #1; #0 and #1; #0 #1 #0 and #1 | #0>s #0>#0 and #1 #1>s #1>#0 and #1 #0 and #1>s")] // The twin of the row above: the item as a Type argument.
     [InlineData("func put(t: uniq/Meet{m: origin qM, n: origin qN}, v: ref{qM and qN}/i32) => ()\nfunc g<F, T, U>(f: F, t: uniq/T, v: U)\n    F is Callable<(uniq/T, U) -> ()>\n    f(t, v@move)\n", "(t: uniq/Meet{m: origin qM2, n: origin qN2}, v: ref{qM2 and qN2}/i32)", "g(put, t, v)", "; Input #0 #1; #2;  | #0>Input #0>#0 and #1 #1>Input #1>#0 and #1 #0 and #1>Input #0 and #1>#0 #0 and #1>#1 #2>Input #2>#0 #2>#1 #2>#0 and #1")]
-    [InlineData("func g<F, A>(h: uniq/F, a: A) -> Option<A>\n    F is Callable<uniq, (A) -> Option<A>>\n    return h(a@move)\n", "(v: ref{origin a}/i32, w: ref{origin b}/i32)\n    var last: Option<ref{a and b}/i32> = .None\n    var h = func [var last] (z: ref{a and b}/i32) -> Option<ref{a and b}/i32>\n        let old = last\n        last = .Some(z)\n        return old", "_ = g(h@uniq, v)", "Input #0; #1; #1 | #0>Input #0>#1 #1>Input #1>#0")]
+    [InlineData("func g<F, A>(h: uniq/F, a: A) -> Option<A>\n    F is Callable<uniq, (A) -> Option<A>>\n    return h(a@move)\n", "(v: ref{origin a}/i32, w: ref{origin b}/i32)\n    var last: Option<ref{a and b}/i32> = .None\n    var h = func [var last] (z: ref{a and b}/i32) -> Option<ref{a and b}/i32>\n        let old = last\n        last = .Some(z)\n        return old", "_ = g(h@uniq, v)", "Input #0; #1; #1 | #0>Input #0>#1 #0>a and b #1>Input #1>#0 #1>a and b a and b>Input a and b>#0 a and b>#1")]
     [InlineData("func take(t: Meet, o: uniq/ref{origin k}/i32)\n    t.m outlives k\n    t.n outlives k\n    o@follow = t.r\nfunc g<F, K>(h: F, t: Meet, v: ref{t.m and t.n}/i32, o: uniq/K)\n    F is Callable<(Meet{m: t.m, n: t.n}, uniq/K) -> ()>\n    $abort(\"x\")\n", "(t: Meet, v: ref{t.m and t.n}/i32, o: uniq/ref{origin k}/i32)\n    t.m outlives k\n    t.n outlives k", "g(take, t@move, v, o)", "; Input Input; Input and Input; Input #0;  | Input>Input and Input Input>Input Input>#0 Input>Input and Input Input>Input Input>#0 Input and Input>Input Input and Input>Input Input and Input>Input Input and Input>#0 #0>Input")]
     [InlineData("", "(t: uniq{origin z}/Meet, v: ref{t.m and t.n}/i32)", "func g(s: uniq{origin k}/Meet, w: ref{s.m and s.n}/i32) => ()\n    g(t, v)", "k Input Input; Input and Input;  | Input>k Input>Input and Input Input>k Input>Input and Input Input and Input>k Input and Input>Input Input and Input>Input")] // A nested function, whose body names the same meet.
     public void WhatEntersAtAStoredMeetOfAnInstanceEntersEachSlot(string callee, string signature, string call, string row)
@@ -434,7 +435,7 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
     {
         foreach (var n in new[] { 1, 8, 32, 40 })
         {
-            string[] requirements = [.. Enumerable.Range(0, n).Select(static i => $"    func r{i}(self: uniq/Self, {(i % 2 == 0 ? "e: E" : "h: (E) -> ref{static}/i32")}) -> ()\n")];
+            string[] requirements = [.. Enumerable.Range(0, n).Select(static i => $"    func r{i}(self: uniq/Self, {(i % 2 == 0 ? "e: E" : "h: (E) -> ref{static}/i32, o: uniq/E")}) -> ()\n")];
             var contracts = chain ? string.Concat(Enumerable.Range(0, n).Select(i => $"contract C{i}<E>{(i + 1 < n ? $": C{i + 1}<E>" : string.Empty)}\n{requirements[i]}")) : $"contract C0<E>\n{string.Concat(requirements)}";
             var members = string.Concat(requirements.Select(static x => $"    public {x[4..^1].Replace("E", "ref{c}/i32", StringComparison.Ordinal)} => ()\n"));
             var (c, body) = Built($"{contracts}struct Tab {{origin c}}\n    Self is C0<ref{{c}}/i32>\n    public var at: ref{{c}}/i32\n    public init(at: ref{{c}}/i32) => self.at = at\n{members}" +
@@ -450,7 +451,7 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
             }
 
             var (rows, work) = Ask(asked);
-            Assert.StartsWith(n == 1 ? "#1>Input #0>Input #0>#1" : "#1>Input #1>#0 #0>Input #0>#1", rows, StringComparison.Ordinal); // `h` is given what Self holds.
+            Assert.StartsWith(n == 1 ? "#1>Input #0>Input #0>#1" : "#1>Input #1>#0 #0>Input #0>#1", rows, StringComparison.Ordinal); // `o` is given what Self holds; `h`, a Function value, would keep nothing of it (DECISIONS Q130).
             Assert.Equal(rows, Ask(asked.Reverse()).Rows);
             var handed = asked.Sum(x => c.Types.Handed(x).Length);
             Assert.True(work <= 2 * handed, $"{n}: {work} of {handed}");
@@ -471,8 +472,8 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
     }
 
     // SPEC 15.6.5: what a body nested in `f` may move between the Origins `b`, `c` and `d` that `f` declares: by its flows, what it calls and what it
-    // destroys, the callables that it converts, and those whose Type it changes at any depth. Each call is one of its own, so what a function
-    // is given at one of them does not come out of another. Bodies that call each other have one answer, whichever is asked first. A callable
+    // destroys, the callables that it converts, and those whose Type it changes at any depth; what a Type argument of a call names counts, also where no operand shows it (`held`).
+    // Each call is one of its own, so what a function is given at one of them does not come out of another. Bodies that call each other have one answer, whichever is asked first. A callable
     // that the body does not see, or that it hands on or is given back, makes a group, which `f` decides. `-` is a Closure.
     [Theory]
     [InlineData("pass", "    func pass(x: ref{b}/i32) -> ref{c}/i32 => x\n    _ = pass(p)\n", "b>c")]
@@ -493,6 +494,8 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
     [InlineData("pass", "    func pass(x: ref{b}/i32, z: ref{c}/i32) -> ref{c}/i32\n        let r = x\n        let g: (ref{b}/i32) -> ref{r}/i32 = func (y: ref{b}/i32) -> ref{r}/i32 => y\n        let h = made(r, z)\n        return h(g(x), z)\n    _ = pass(p, q)\n", "{b c}")]
     [InlineData("pass", "    func pass(x: ref{b}/i32, z: ref{c}/i32) -> ref{c}/i32\n        var r = x\n        let h = made(r, z)\n        return h(r, z)\n    _ = pass(p, q)\n", "")]
     [InlineData("pass", "    func pass(x: ref{b}/i32, z: ref{c}/i32) -> ref{c}/i32\n        let r = x\n        let h = tied(r, z)\n        return h(x, z)\n    _ = pass(p, q)\n", "b>c {b c}")]
+    [InlineData("pass", "    func pass(x: ref{b}/i32) => held<ref{c}/i32>(x)\n    pass(p)\n", "b>c")]
+    [InlineData("pass", "    func pass(x: ref{b}/i32)\n        let g: (ref{b}/i32) -> () = held<ref{c}/i32>\n        g(x)\n    pass(p)\n", "b>c")]
     public void ANestedBodyFormsRelationsOfTheBodiesAroundIt(string definitions, string body, string formed)
     {
         var (c, f) = Built($"{Nested}func f(p: ref{{origin b}}/i32, q: ref{{origin c}}/i32, s: ref{{origin d}}/i32, n: i32)\n    b outlives c\n    c outlives d\n{body}");

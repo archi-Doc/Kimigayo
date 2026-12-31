@@ -23,7 +23,7 @@ public sealed partial class Binding
             return 0;
         }
 
-        var c = Depth(x).CompareTo(Depth(y));
+        var c = x.ProjectionDepth.CompareTo(y.ProjectionDepth);
         c = c != 0 ? c : ((int)x.Kind).CompareTo((int)y.Kind);
         c = c != 0 ? c : SymbolOrder(x.Symbol, y.Symbol);
         c = c != 0 ? c : ((int)x.Semantics).CompareTo((int)y.Semantics);
@@ -39,16 +39,10 @@ public sealed partial class Binding
             c = CompareOrigins(x.OriginArguments[i], y.OriginArguments[i]);
         }
 
-        c = c != 0 ? c : OriginOrder(x.Origin, y.Origin); // a raw Origin is no class member's: members are parameters and projections
+        c = c != 0 ? c : OriginOrder(x.Origin, y.Origin);
         c = c != 0 ? c : x.Length.CompareTo(y.Length);
         return c != 0 ? c : string.CompareOrdinal(x.Name, y.Name);
 
-        static int Depth(BoundType type) => type.Kind switch
-        {
-            BoundTypeKind.AssociatedProjection => 1 + Depth(type.Components[0]),
-            BoundTypeKind.RestedProjection => Depth(type.Components[0]), // ranks where its projection ranks (O-690 (a))
-            _ => 0,
-        };
         static int OriginOrder(BoundOrigin? a, BoundOrigin? b) => a is null || b is null ? (b is null).CompareTo(a is null) : CompareOrigins(a, b);
     }
 
@@ -95,9 +89,10 @@ public sealed partial class Binding
     // table, Provisional). A Member whose operand contexts are unresolved (a concrete prerequisite still pending) stands for nothing
     // yet: the Type itself is judged, Unknown as before (UnresolvedCapabilityProofBindingTest's pending `Target`). ContractTypeCore's
     // (E) arm meets the Completion (W4); the judges (ProveConformance, RequestCapability, JudgeConstraintAtom's other arms) read it
-    // unthreaded, as PremiseRefines' (ContractSolver's header), until PLAN G3284 carries Completion through the judgments' answers.
+    // unthreaded (ContractSolver's header), until PLAN G3284 carries Completion through the judgments' answers.
     // `table`: the table the Member was read in (O-639 (e) A1c), so non-null wherever the Member differs from `type`: ContractTypeCore's
-    // (E) arm hands it to SelectedBindings' gate, so exclusion reads the view's identity.
+    // (E) arm hands it to SelectedBindings' gate, so exclusion reads the view's identity. The Type is asked as the view's body reads it, a
+    // `let` region as its value (RegionValuesAt; SPEC 15.3.6, 15.6.5; PLAN G2298), as IdentityProven asks it: a premise names the value's Origin.
     private BoundType MemberOf(BoundType type, BindingScope scope, out Completion completion, out IdentityClasses? table)
     {
         completion = Completion.Complete;
@@ -107,18 +102,19 @@ public sealed partial class Binding
             return type;
         }
 
-        if (this.ClassesOf(scope, [type], out completion) is not { } classes)
+        var read = this.RegionValuesAt(type, JudgedAt(scope));
+        if (this.ClassesOf(scope, out completion) is not { } classes)
         {
             return type;
         }
 
-        if (classes.Member(type) is { } member && !this.OperandContexts(member).Unresolved)
+        if (classes.Member(read) is { } member && !this.OperandContexts(member).Unresolved)
         {
             table = classes;
             return member;
         }
 
-        this.ReadIdentityPremiseError(scope, type); // R7-C3 (F's C2 ruling 276 (4)): a Type of an erroneous class is a failed input
+        this.ReadIdentityPremiseError(scope, read); // R7-C3 (F's C2 ruling 276 (4)): a Type of an erroneous class is a failed input
         return type;
     }
 
@@ -148,7 +144,7 @@ public sealed partial class Binding
     //   receiver Type, in the use's view, and EvaluateProjection's normal form, in the left evaluation's view (its kept layer); each form
     //   is read by its step alone. (vi), SPEC 15.6.4's handed callables (Binding.Retention: HandedSignatures; O-639 (e) S1-R):
     //   which reached Type the walk walks, one per form in the callee's view; the form is the walk's set key only, so the walk skips
-    //   same-form duplicates and the signatures Recurs leaves out for an identical Type. (vii), SPEC 8.5.5's evidence in a path's head
+    //   same-form duplicates. (vii), SPEC 8.5.5's evidence in a path's head
     //   (Binding.AssociatedInference's HeadForm, in the head the evidence is formed in; O-639 (e) AD): the extraction walk, InferredEvidence's
     //   pairing and an inferred binding's stored representative (SameEvidence). (viii), SPEC 15.3.5's storage of a declaration
     //   (Binding.SlotProperties: StoredForm; PLAN G2270), in the declaration's scope: the slot walks read each stored projection's form, a
@@ -161,8 +157,8 @@ public sealed partial class Binding
     //   TargetProjection and array-length-hole branches compare as written (open issue D-779, PLAN G999: rv.hd-dec). Any other reader
     //   compares Types as written.
     // - Readings: each judgment reads its pair formed in its one view (J1's request and facts, J3's two sides, J4's binding and
-    //   evidence); Enumerate's row (2) Contract references are not formed (SupplyOf reads with normalize off: the producer rule
-    //   below) and meet J1's formed request through J2 (RowsRefine: IdentityClasses.Same in the request's classes, R7-C2c3 P4),
+    //   evidence); a supplied Contract reference is not formed (ContractSupply reads with normalize off: the producer rule
+    //   below) and meet J1's formed request through J2 (RowStates: IdentityClasses.Same in the request's classes, R7-C2c3 P4),
     //   never by a second comparison; a first binding reads Types as given; a pattern's decomposition reads them as given, which is
     //   sound only where its evidence is formed (an unformed header is the open issue); a reader of a published Type forms what it
     //   reads in its own view.
@@ -197,10 +193,11 @@ public sealed partial class Binding
     }
 
     // ClassForm past its inlined domain test (F's C2 ruling 317 (3)): a Type with an abstract part in a view with an identity premise,
-    // in the view's classes.
+    // in the view's classes, asked as the view's body reads it (MemberOf).
     private BoundType AbstractClassForm(BoundType type, BindingScope scope, out Completion completion)
     {
-        if (this.ClassesOf(scope, [type], out completion) is not { } classes)
+        type = this.RegionValuesAt(type, JudgedAt(scope));
+        if (this.ClassesOf(scope, out completion) is not { } classes)
         {
             return type;
         }
@@ -210,7 +207,7 @@ public sealed partial class Binding
     }
 
     // Terminates on every table (design R4.1): from a Type of a class ClassForm descends only into its Member's components (an original
-    // `s/T` has none), each a class graph edge: from a class with a finite expansion they lead to classes that ended before it
+    // `s/T`'s is its target, as IdentityClasses.Component reads it), each a class graph edge: from a class with a finite expansion they lead to classes that ended before it
     // (EndClasses), and one without, on a cycle, has no Member here (ListedRoot); a class met again within one formation is the table's broken contract (InternalInvariant_Kd).
     private BoundType ClassForm(BoundType type, IdentityClasses classes)
     {
@@ -256,17 +253,18 @@ public sealed partial class Binding
 
     // A Type rebuilt over its parts' forms: a projection's subject by its class key (SPEC 8.3.3: the expansion never enters a
     // projection's subject), every other component and BU-60's held context by ClassForm. It prepares no storage (PLAN G4006): a storage
-    // walk normalizes a Field's Type through here, and a reader of the formed Type's storage asks for it.
+    // walk normalizes a Field's Type through here, and a reader of the formed Type's storage asks for it. An original `s/T`, interned
+    // without a component, is `s` applied to its target (8.1.2, 8.2.3): under `T is X` its form is `s{o}/X`, of its own outer Origin.
     private BoundType FormParts(BoundType type, IdentityClasses classes)
     {
-        var count = type.Components.Count;
+        var count = IdentityClasses.Arity(type);
         var components = this.RentTypes(count);
         try
         {
             var changed = false;
             for (var i = 0; i < count; i++)
             {
-                var part = type.Components[i];
+                var part = IdentityClasses.Component(type, i);
                 components[i] = i == 0 && type.Kind == BoundTypeKind.AssociatedProjection ? this.ClassKey(part, classes) : this.ClassForm(part, classes);
                 changed |= !ReferenceEquals(components[i], part);
             }
@@ -278,7 +276,9 @@ public sealed partial class Binding
                 return type;
             }
 
-            return this.WithContext(this.types.Rebuild(type, components.AsSpan(0, count), type.Origin, (BoundOrigin[])type.OriginArguments), context);
+            return type.Components.Count < count
+                ? this.PairApplication(type.Symbol!, components[0], this.OuterOrigin(type))
+                : this.WithContext(this.types.Rebuild(type, components.AsSpan(0, count), type.Origin, (BoundOrigin[])type.OriginArguments), context);
         }
         finally
         {
@@ -322,6 +322,7 @@ public sealed partial class Binding
     // Type would take that Origin for its own, and restated back it is another Type.
     private BoundType Spelled(BoundType type)
     {
+        type = type.Binder is { } written ? Over(this, type, written) : type; // Its Origins by their numbers (InputNumber).
         for (var choice = 0; type.Binder is { } own && this.types.SignatureBinder(type, choice) is var binder && !ReferenceEquals(binder, own); choice++)
         {
             var restated = Over(this, type, binder);
@@ -350,6 +351,9 @@ public sealed partial class Binding
         private readonly Dictionary<int, (int Start, int Count)> projections = new(); // ProjectionMembers' range per class root (G881)
         private readonly List<BoundType> projectionMembers = new();
 
+        // Per projection, its key as a subject by the classes (Binding.SubjectKey).
+        internal Dictionary<BoundType, (int Chain, BoundType Type)> SubjectKeys { get; } = new(ReferenceEqualityComparer.Instance);
+
         // PLAN G881: the projection members of a Type's class in Order, appended to `into`, where Members lists the class (ContractSolver's
         // row (5) walks them). Each class is scanned and sorted once per table, so a link of a parameter-only class costs a lookup.
         internal void ProjectionMembers(BoundType type, List<BoundType> into)
@@ -365,7 +369,6 @@ public sealed partial class Binding
                 var start = this.projectionMembers.Count;
                 for (var m = this.head[root]; m >= 0; m = this.next[m])
                 {
-                    binding.IdentityMateWork++;
                     if (this.types[m].Kind == BoundTypeKind.AssociatedProjection)
                     {
                         this.projectionMembers.Add(this.types[m]);

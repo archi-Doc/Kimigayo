@@ -5,29 +5,24 @@
 // Owns the Type facts needed by MIR construction and analyses.
 // Input: published Types, their stored shapes, a body's identity premises (the compilation's TyCtxt.Premised, read through Premised), Binding's Copy and
 // Sealed proofs and the Type statements the operator domain composes (TyCtxt.HasBuiltinArithmetic, TyCtxt.OperatorCompares,
-// BoundType.IsPointer). Output: the destruction walk and the drop, observation, Loan-holding with what a call may write past a value
-// (its guard), exclusivity, shared-layer, selection, view-start, premised (Premised: the one premising MIR reads, only an abstract
-// part), agreement, Never (IsNever), borrow-kind, pointer-cast, integer and
+// BoundType.IsPointer). Output: the destruction walk and the drop, observation, exclusivity, shared-layer, selection, view-start, premised
+// (Premised: the one premising MIR reads, only an abstract part), agreement, Never (IsNever), borrow-kind, pointer-cast, integer and
 // operator-domain facts (Operates, the operator table's domain, which the Backend's operator columns read too), and the pairing of the
 // arithmetic Contracts with MIR's operators (ArithmeticOperations, read by Contract through ArithmeticOperation).
 // Inline storage is traversed under each fact's documented bounds and Type rules; what destroying a value does is the one Destruction walk
 // (in which a fixed array of constant length 0 has no part: SPEC 4.1, it destroys nothing).
-// The walks share one depth bound (Bound): past it the guard and the Destruction walk answer Deep, the fact that the part is unknown
-// (DECISIONS R4-M153). Their answers at a verdict are one value, MirOutcome, combined only by
-// its Join: decided outranks Limit, Limit outranks Deep, Deep outranks none. A decided answer is the verdict whatever an unknown part is
+// The walk has a depth bound (Bound), past which it answers Deep, the fact that the part is unknown (DECISIONS R4-M153). The answers at a
+// verdict are one value, MirOutcome, combined only by its Join: decided outranks Limit, Limit outranks Deep, Deep outranks none. A decided answer is the verdict whatever an unknown part is
 // (SPEC 23.1.1: a decided Language violation is not "may be valid"); an unsupported or abstract part (Limit, R4-M147) leaves the verdict
 // undecided even past any bound, so it outranks Deep, and a verdict both leave undecided is one failure with one record (SPEC 23.1.2), the
 // located Unsupported_Kd. A walk composes its parts' outcomes only by Join and stops early only where no other part changes its answer
-// (decided, the outcome's top; the holding walk's LoanOnly mode, which reads no outcome, at Loan; a disjunction at yes), and its memo
-// enters a Type at the shallowest depth it meets it (MirDepths; the holding walk keys a stored part's inline parts by what their facts
-// read, MirHoldingKey), so the answer is the same in every order of the parts; a reader asks the published answer and never ranks two
-// outcomes itself.
+// (decided, the outcome's top; a disjunction at yes), and its memo enters a Type at the shallowest depth it meets it (MirDepths), so the
+// answer is the same in every order of the parts; a reader asks the published answer and never ranks two outcomes itself.
 // Must not inspect source syntax or substitute new Binding decisions.
 // Its concerns: the destruction walk and the facts over it, with the order of a level's parts (LevelCount, LevelPart: the direct parts
 // of a Type in destruction order, SPEC 16.3.2's one statement, which A2's walk and the builder's Field cleanup read)
-// (MirTypes.Destruction.cs), what a value may hold (MirTypes.Holding.cs), and
-// here the reference, view, shared-layer, selection, view-start, borrow-kind, pointer-cast, integer, operator-domain, agreement and Never
-// facts.
+// (MirTypes.Destruction.cs), and here the reference, view, shared-layer, selection, view-start, borrow-kind, pointer-cast, integer,
+// operator-domain, agreement and Never facts.
 
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
@@ -39,10 +34,10 @@ namespace Kimi.Compiler.Mir;
 /// a struct's Fields and base and an enum's Case payloads (plan 5.5).</summary>
 internal static partial class MirTypes
 {
-    // The deepest part the walks of a Type enter, the holding walks and the destruction walk alike: past it a part may be anything (SPEC
-    // 15.3.5's growing recursion). The guard and the destruction walk answer it as its own outcome (Deep), never as a value they did not
-    // establish; a check whose verdict rests on such a part records OwnershipDepthLimit_Kd (DECISIONS R4-M153).
-    private const int Bound = 32;
+    // The deepest part the destruction walk of a Type enters: past it a part may be anything (SPEC 15.3.5's growing recursion). The walk
+    // answers it as its own outcome (Deep), never as a value it did not establish; a check whose verdict rests on such a part records
+    // OwnershipDepthLimit_Kd (DECISIONS R4-M153). An abstract part that a summary keeps is no higher (MirEffects.AddAtom).
+    internal const int Bound = 32;
 
     // SPEC 13.3.3 (DECISIONS R5-M126): each arithmetic Contract's built-in witness as its MIR operator, the one pairing of the two
     // vocabularies: Operates' arithmetic rows read it by operator, the Backend's arithmetic shim and its capability check by Contract
@@ -251,6 +246,20 @@ internal static partial class MirTypes
     internal static bool IsNever(TyCtxt types, MirBody body, BoundType? type)
         => ReferenceEquals(type, BoundType.Never) || (type is { IsAbstract: true } && ReferenceEquals(Premised(types, body, type), BoundType.Never));
 
+    // SPEC 6.2.2, 13.6.1: the Base steps from a struct Type up to the base that `named` names, 0 where it names the Type itself; -1 where it names none.
+    internal static int BaseDepth(TyCtxt types, MirBody body, BoundType? type, BoundType? named)
+    {
+        for (var depth = 0; type is not null; depth++, type = AdtDef.Base(types, type))
+        {
+            if (Agrees(types, body, named, type))
+            {
+                return depth;
+            }
+        }
+
+        return -1;
+    }
+
     // SPEC 8.2: the one agreement under premises: Types agree as they are (Agree) or as the body's premises make them (E and S under
     // `E is S`), which the validator checks every Type by.
     internal static bool Agrees(TyCtxt types, MirBody body, BoundType? expected, BoundType? actual)
@@ -320,7 +329,7 @@ internal static partial class MirTypes
     // Symbol, lengths and arity are equal and the Closure contexts the same (TyCtxt.SameContext: a held instance modulo its Origins).
     private static bool AgreeShallow(TyCtxt types, BoundType left, BoundType right)
     {
-        if ((!left.CarriesAnyOrigin && !right.CarriesAnyOrigin) || left.Kind != right.Kind || left.Semantics != right.Semantics ||
+        if ((!left.CarriesOrigin && !right.CarriesOrigin) || left.Kind != right.Kind || left.Semantics != right.Semantics ||
             !ReferenceEquals(left.Symbol, right.Symbol))
         {
             return false;
@@ -415,7 +424,7 @@ internal readonly struct MirOutcome
 }
 
 /// <summary>The outcome walks' one depth policy (DECISIONS R4-M58, R4-M153's revision 3), over a walk's per-query slot for a Type (the
-/// destruction walk's) or a Type in a mode (the holding walk's): 0 never met, else one more than the depth it was entered at, or
+/// destruction walk's): 0 never met, else one more than the depth it was entered at, or
 /// <see cref="Past"/>, met only past the bound. A Type is entered at the shallowest depth the query meets it at, again where it is met
 /// shallower than before (at most once per depth within the bound), so the walk's answer is the same in every order of the parts; a part
 /// past the bound is Deep only where its slot stays <see cref="Past"/> at the walk's end, its Type never entered within the bound, since a
@@ -425,19 +434,15 @@ internal static class MirDepths
     /// <summary>The slot of a Type met only past the bound: deeper than every depth within it, so a later meeting within enters it.</summary>
     internal const byte Past = byte.MaxValue;
 
-    /// <summary>Gets whether a slot was entered at the depth of a meeting or shallower.</summary>
-    /// <param name="at">The slot.</param>
-    /// <param name="depth">The depth of the meeting.</param>
-    /// <returns>Whether it was entered there or shallower.</returns>
-    internal static bool Entered(byte at, int depth) => at != 0 && at <= depth + 1;
-
-    /// <summary>Gets whether the walk enters a slot it meets within the bound: never entered, or entered deeper than this meeting.</summary>
-    /// <param name="at">The slot, set to this meeting where entered; read before any recursion, which may move it.</param>
+    /// <summary>Gets whether the walk enters a Type it meets within the bound: never entered, or entered deeper than this meeting.</summary>
+    /// <param name="slots">The walk's slots by Type (by interned identity), the Type's added where never met.</param>
+    /// <param name="type">The Type met.</param>
     /// <param name="depth">The depth of the meeting.</param>
     /// <returns>Whether the walk enters it.</returns>
-    internal static bool Enter(ref byte at, int depth)
+    internal static bool Enter(Dictionary<BoundType, byte> slots, BoundType type, int depth)
     {
-        if (Entered(at, depth))
+        ref var at = ref CollectionsMarshal.GetValueRefOrAddDefault(slots, type, out _);
+        if (at != 0 && at <= depth + 1)
         {
             return false;
         }
@@ -446,24 +451,14 @@ internal static class MirDepths
         return true;
     }
 
-    /// <summary>Notes a meeting past the bound, where the walk does not enter the slot's Type.</summary>
-    /// <param name="at">The slot, Past where never met.</param>
-    internal static void Meet(ref byte at) => at = at == 0 ? Past : at;
-
-    /// <summary>Gets whether the walk enters a Type it meets within the bound (<see cref="Enter(ref byte, int)"/>), over the destruction
-    /// walk's per-query slots, one for each Type it meets.</summary>
-    /// <param name="slots">The walk's slots by Type (by interned identity), the Type's added where never met.</param>
-    /// <param name="type">The Type met.</param>
-    /// <param name="depth">The depth of the meeting.</param>
-    /// <returns>Whether the walk enters it.</returns>
-    internal static bool Enter(Dictionary<BoundType, byte> slots, BoundType type, int depth)
-        => Enter(ref CollectionsMarshal.GetValueRefOrAddDefault(slots, type, out _), depth);
-
-    /// <summary>Notes a meeting past the bound (<see cref="Meet(ref byte)"/>), over the destruction walk's per-query slots.</summary>
+    /// <summary>Notes a meeting past the bound, where the walk does not enter the Type.</summary>
     /// <param name="slots">The walk's slots by Type (by interned identity), the Type's added where never met.</param>
     /// <param name="type">The Type met past the bound.</param>
     internal static void Meet(Dictionary<BoundType, byte> slots, BoundType type)
-        => Meet(ref CollectionsMarshal.GetValueRefOrAddDefault(slots, type, out _));
+    {
+        ref var at = ref CollectionsMarshal.GetValueRefOrAddDefault(slots, type, out _);
+        at = at == 0 ? Past : at;
+    }
 
     /// <summary>Gets, at the walk's end, whether a slot stays <see cref="Past"/>: a Type met past the bound is never entered within it, so
     /// the parts past the bound give Deep, which the walk's reader joins (DECISIONS R4-M153's revision 3).</summary>

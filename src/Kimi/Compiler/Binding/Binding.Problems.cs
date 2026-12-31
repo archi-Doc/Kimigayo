@@ -117,7 +117,7 @@ public sealed partial class Binding
         var (failingActual, failingExpected) = (failure.Actual ?? actual.Type, failure.Expected ?? expected.Type);
         var scope = this.ConstraintScope(node);
         var read = HasTypeIdentity(scope)
-            ? this.IdentityRead(scope, failingExpected is null ? null : failingActual, failingExpected ?? failingActual!, this.ClassesOf(scope, [failingActual, failingExpected], out _))
+            ? this.IdentityRead(scope, failingExpected is null ? null : failingActual, failingExpected ?? failingActual!, this.ClassesOf(scope, out _))
             : null;
         var frame = this.OpenQuerySite(node);
         var limited = this.ReadIdentityLimit(node, scope, read);
@@ -359,6 +359,9 @@ public sealed partial class Binding
             case BindingRequirement.InvalidAssociatedType or BindingRequirement.IncompatibleImplementation when this.FactOf(index, ProblemFactKind.Instance) is not null:
                 this.ReportDisagreement(node, store, index, problem);
                 break;
+            case BindingRequirement.IncompatibleImplementation when this.FactOf(index, ProblemFactKind.OriginRecord) is { } condition:
+                this.ReportUnmetCondition(node, store, index, problem, this.report.Origin(condition).Contract!.Value);
+                break;
             case BindingRequirement.IncompatibleImplementation when this.FactOf(index, ProblemFactKind.Related) is not null:
                 this.ReportCallablePremise(node, store, index, problem);
                 break;
@@ -440,6 +443,9 @@ public sealed partial class Binding
                 break;
             case BindingRequirement.AccessorReceiverShape when node is PropertyAccessorKoto { ReceiverType: { } written } accessor:
                 this.ReportAccessorReceiverShape(accessor, store, written, problem.Requirement);
+                break;
+            case BindingRequirement.InvalidOrigin when node is IdentifierNameKoto declared && this.FactOf(index, ProblemFactKind.Reason) is { } fault:
+                this.ReportHeaderName(declared, store, index, problem, (HeaderFault)fault.Value);
                 break;
             case BindingRequirement.InvalidOrigin when this.FactOf(index, ProblemFactKind.Related) is { Value: 1 } typeDeclaration:
                 ReportAbsentSlot(node, store, problem, this.compilation.SyntaxOf(typeDeclaration.Site)); // Role 1: the Type that declares no such slot.

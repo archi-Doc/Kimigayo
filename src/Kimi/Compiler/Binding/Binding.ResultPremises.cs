@@ -235,10 +235,11 @@ public sealed partial class Binding
     // bound projection the stored end is the callee's where the projection names it (WellFormedPremise.Stored). A shorter end that is a meet of both stays
     // the callee's, unknown to the solve (KnownToInference), so it bounds nothing (SPEC 15.3.6: a meet on the right is never split).
     private (BoundOrigin Longer, bool LongerOwn, BoundOrigin Shorter, bool ShorterOwn) CallBound(in WellFormedPremise premise, BoundType? owner)
-    {
-        var (longer, shorter) = (premise.Stored, premise.Outer);
-        return (longer is null ? premise.Value : this.AtCall(longer, owner), longer is null, shorter is null ? premise.Substituted : this.AtCall(shorter, owner), shorter is null);
-    }
+        => this.CallBound((premise.Stored, premise.Outer), (premise.Value, premise.Substituted), owner);
+
+    // The same of a relation that the callee states over `declared`, whose image at the use is `own`: an end that a Type argument gives is null there.
+    private (BoundOrigin Longer, bool LongerOwn, BoundOrigin Shorter, bool ShorterOwn) CallBound(in (BoundOrigin? Longer, BoundOrigin? Shorter) declared, in (BoundOrigin Longer, BoundOrigin Shorter) own, BoundType? owner)
+        => (declared.Longer is { } longer ? this.AtCall(longer, owner) : own.Longer, declared.Longer is null, declared.Shorter is { } shorter ? this.AtCall(shorter, owner) : own.Shorter, declared.Shorter is null);
 
     // An end that a member's declaration writes, of an input's or a result's premise or of a declared relation, as its use sees it (a call
     // of the member; an inherited definition's contract, BindContractOrigin): the container's stored Origins are the images that the Type
@@ -328,6 +329,7 @@ public sealed partial class Binding
     // RequireResultPremises, and a value call whose result names its Closure's call result Origin (ValueCallResult).
     private void FormResultPremises(FunctionKoto function, BoundType pattern, BoundType result, Koto use, in CallSubstitution pairs)
     {
+        this.LeaveFormations(result, use);
         var definition = CalleeDefinition(function);
         foreach (var premise in new WellFormedPremises(this, pattern, pairs, result, null, WellFormedSubject.CallResult, AssumesResult(definition) ? definition : null, use, default))
         {
@@ -478,24 +480,12 @@ public sealed partial class Binding
         }
     }
 
-    // Those of a Type that stands in a projection (TypeBindingContext.Projected): the relations of the body and the conditions of the
-    // conformances that it uses (RequireClause). A clause between fixed Origins is asked under a call's method only
-    // (ValidateExpressionProjectionInputs), PLAN G3020's limit until a signature's projection is a premise of its body: no Type of a value
-    // holds it, so no reader trusts it.
-    private void FormProjectedClauses(BoundType formed, Koto use)
-    {
-        if (this.formingBody.IsBody)
-        {
-            this.FormOwnClauses(formed, use, stated: true);
-        }
-    }
-
     // A Type's clause at the site `use` that forms the Type, where a formation proof reads the Type too: a row of the body where it is a
     // relation of the body (ConstrainsRegions: an end is a region, a finite Origin or an anchor of it), which that proof leaves exactly
-    // (CheckTypeOriginRelations). The sites: a selected call's result (FormResultPremises), a construction (FormOwnClauses) and a Type that
-    // stands in a projection (FormProjectedClauses). Every clause is a row of the other sites: a written occurrence's
-    // (FormWrittenClauses), of a path the node that forms its Type alone; an input's (RequireInputPremises), a written Type's of a local
-    // or a nested result (AddTypeClauseObligations), an inferred nested result's (RequireFormation) and an inferred binding's (PLAN G1995).
+    // (CheckTypeOriginRelations). The sites: a selected call's result (FormResultPremises) and a construction (FormOwnClauses).
+    // Every clause is a row of the other sites: a written occurrence's
+    // (FormWrittenClauses), of a path the node that forms its Type alone; an input's (RequireInputPremises), a written Type's of a local,
+    // a nested result or a projection's part (AddTypeClauseObligations), an inferred nested result's (RequireFormation) and an inferred binding's (PLAN G1995).
     // Every other Type of a body holds its Origins through one of these, so no derived position asks again. A conformance's condition is no
     // formation proof's (it takes no part in applicability; SPEC 8.6.1), so it is owed here whole.
     private void RequireClause(Koto use, in OriginRelation clause, bool stated)
@@ -842,6 +832,18 @@ public sealed partial class Binding
             return type;
         }
 
+        this.LeaveFormations(type, value);
+        var formed = ReferenceEquals(owner, value) && this.placeRoots.GetValueOrDefault(SourceRef.Written(value)).Formed;
+        foreach (var origin in type.FormsClause ? this.SummaryOf(type).Nodes : [])
+        {
+            // No source had it: a place formed it of parts that differ, or a later use may bound a region of it. Its clauses are judged once every body is bound (JudgeInferredTypes).
+            if (formed || (SlotRegion(origin) && VarRegion(origin) && ReferenceEquals(origin.Binder, owner)))
+            {
+                this.AddObligation(new(BindingObligationKind.TypeFormation, KotoHelper.UnwrapParentheses(value), BindingDeadline.BodyOrigins, type));
+                break;
+            }
+        }
+
         if (type.FormsRelation)
         {
             var body = BodyOwner(value);
@@ -1023,16 +1025,12 @@ public sealed partial class Binding
         this.PlacePositions(inference, result, result: true);
 
         // J2 (SPEC 15.3.6, 15.2.2; PLAN G936; R7-O1 b1, the Middle's ruling of 2026-11-19): the direct call's rule, one member for both
-        // paths (SlotSolution.OpenWaited): an Origin parameter that a waiting part's position names is a variable the waiting part's
+        // paths (SlotSolution.OpenWaited): an Origin that a waiting part's position names is a variable the waiting part's
         // check bounds too, solved as `(E and region)` with the call's region, so the waiting part is completed over the region and its
-        // Type's clauses are the call's rows (RequireClause), never a second judgment of its formation. Only a function binds Origin
-        // parameters (a Function Type's Origins are per-call inputs, SPEC 15.3.4). A value call has no Type slot to open: its callee's
+        // Type's clauses are the call's rows (RequireClause), never a second judgment of its formation. A Function Type's per-call Origin is one
+        // too: another input may stand at it (SPEC 15.3.4). A value call has no Type slot to open: its callee's
         // reference fixed them, and a Type parameter that its signature names is the caller's, also where the callee is the caller.
-        if (function is not null)
-        {
-            waited.OpenWaited();
-        }
-
+        waited.OpenWaited();
         this.SolveCall(inference, origins, inputs, []);
         this.RecordOpenings(waited.Call, waited);
 

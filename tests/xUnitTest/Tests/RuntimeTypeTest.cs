@@ -98,8 +98,12 @@ public class RuntimeTypeTest
     [InlineData("i32", "0")]
     [InlineData("Dog", "x")]
     [InlineData("ref/Dog", "x")]
-    [InlineData("ref/obj/Dog", "x")]
+    [InlineData("uniq/Dog", "x")]
+    [InlineData("ref/Option<obj/Dog>", "x")]
+    [InlineData("ref/Array<obj/Dog>", "x")]
     [InlineData("raw/Dog", "x")]
+    [InlineData("raw/(obj/Dog)", "x")]
+    [InlineData("ref/(raw/(obj/Dog))", "x")]
     [InlineData("(i32, i32)", "x")]
     [InlineData("Choice", "x")]
     public void NonObjectOperandsAreRejected(string type, string operand)
@@ -108,6 +112,242 @@ public class RuntimeTypeTest
         Assert.False(c.Bind().IsComplete);
         Assert.Null(Test(c).RuntimeTestOf());
         Assert.Contains(c.Binding.Issues, x => x.Node == Test(c) && x.Code == DiagnosticCode.TypeMismatch_Kd);
+    }
+
+    // SPEC 13.6.4, 3.4.3: the operand selects its handle through ref, uniq and qualifying pair layers, in any number: Binding judges the
+    // handle and the publisher counts the layers down to it, also where a clause names the operand's Type (8.2.3). A checked cast selects the
+    // same one (13.6.5), whose layers its plan counts.
+    [Theory]
+    [InlineData("pet: obj/Animal", 0)]
+    [InlineData("pet: ref/(obj/Animal)", 1)]
+    [InlineData("pet: ref/(rc/Animal)", 1)]
+    [InlineData("pet: ref/(arc/Animal)", 1)]
+    [InlineData("pet: ref/(objref{origin a}/Animal)", 1)]
+    [InlineData("pet: ref/(objuniq{origin a}/Animal)", 1)]
+    [InlineData("pet: uniq/(obj/Animal)", 1)]
+    [InlineData("pet: uniq/(rc/Animal)", 1)]
+    [InlineData("pet: uniq/(arc/Animal)", 1)]
+    [InlineData("pet: uniq/(objref{origin a}/Animal)", 1)]
+    [InlineData("pet: uniq/(objuniq{origin a}/Animal)", 1)]
+    [InlineData("pet: ref/(ref{origin a}/(obj/Animal))", 2)]
+    [InlineData("pet: ref/(ref{origin a}/(objuniq{origin b}/Animal))", 2)]
+    [InlineData("pet: ref/(uniq{origin a}/(rc/Animal))", 2)]
+    [InlineData("pet: uniq/(ref{origin a}/(arc/Animal))", 2)]
+    [InlineData("pet: s/(obj/Animal), price: s/T", 1, "<s/T>", "s is ref or uniq")]
+    [InlineData("pet: s/(obj/Animal), price: s/T", 1, "<s/T>", "s is value or valueborrow")]
+    [InlineData("pet: ref/(s{origin a}/(obj/Animal)), price: s/T", 2, "<s/T>", "s is ref or uniq")]
+    [InlineData("pet: s/(ref{origin a}/(obj/Animal)), price: s/T", 2, "<s/T>", "s is value or valueborrow")]
+    [InlineData("pet: P", 0, "<P>", "P is obj/Animal")]
+    [InlineData("pet: ref/P", 1, "<P>", "P is obj/Animal")]
+    [InlineData("like: ref{origin a}/i32, pet: P", 1, "<P>", "P is ref{a}/(obj/Animal)")]
+    [InlineData("like: ref{origin a}/i32, pet: ref/P", 2, "<P>", "P is ref{a}/(obj/Animal)")]
+    [InlineData("like: ref/P, pet: ref/(obj/P)", 1, "<P>", "P is Animal")]
+    public void AnOperandSelectsItsHandleThroughValueReferences(string parameters, int layers, string generics = "", string clause = "()")
+    {
+        var c = MinimalEmissionTest.Analyze($"open struct Animal\nstruct Dog: Animal\nfunc f{generics}({parameters}) -> bool\n    {clause}\n    if pet as dog: objref/Dog => return true\n    return pet is Dog\npublic func main() => ()\n");
+        var test = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<IsKoto>().Single(static x => x.IsRuntimeTest);
+        Assert.Equal(layers, HirTables.PlaceOf(test.Left).Layers);
+        Assert.Same(test.Left.TypeOf(), test.RuntimeTestOf()!.Value.OperandType);
+        Assert.True(c.Binding.TryGetMatch(KotoTree.Walk(c.Kotonoha.RootKoto).Single(static x => x.Akind == KotoKind.NamedTerm), out var plan));
+        Assert.Equal((BoundPatternKind.Cast, layers), (plan!.Positions[0].Kind, plan.Positions[0].ImplicitFollows));
+    }
+
+    // SPEC 13.6.4, 15.6.2, 15.1.1: the test reads the object by a shared access that ends with it. Each invalid row's record is that of its
+    // access and stands alone; its valid counterpart differs in the order of the test and the conflicting operation, or in the Loan's mode.
+    [Theory]
+    [InlineData("func f(pet: uniq/(obj/Animal)) -> bool\n    let view = pet@follow@objuniq\n    let dog = pet is Dog\n    view.legs += 1\n    return dog", "ComparisonLoanConflict_Kd: pet is Dog")]
+    [InlineData("func f(pet: uniq/(obj/Animal)) -> bool\n    let dog = pet is Dog\n    let view = pet@follow@objuniq\n    view.legs += 1\n    return dog")]
+    [InlineData("func f(pet: uniq/(objuniq{origin a}/Animal)) -> bool\n    let view = pet@follow@objuniq\n    let dog = pet is Dog\n    view.legs += 1\n    return dog", "ComparisonLoanConflict_Kd: pet is Dog")]
+    [InlineData("func f(pet: ref/(obj/Animal)) -> i32\n    let view = pet@follow@objref\n    return if pet is Dog => view.legs else => 0")]
+    [InlineData("func f(pets: uniq/Array<obj/Animal>) -> bool\n    let pet = pets[0]@ref\n    pets.clear()\n    return pet is Dog", "CallActivationConflict_Kd: pets.clear()")]
+    [InlineData("func f(pets: uniq/Array<obj/Animal>) -> bool\n    let pet = pets[0]@ref\n    let dog = pet is Dog\n    pets.clear()\n    return dog")]
+    [InlineData("func give(pet: obj/Animal) => ()\nfunc f(pet: obj/Animal) -> bool\n    let card = pet@ref\n    give(pet@move)\n    return card is Dog", "ComparisonLoanConflict_Kd: pet")]
+    [InlineData("func treat(pet: uniq/(obj/Animal)) => pet.legs += 1\nfunc f(pet: uniq/(obj/Animal)) -> bool\n    treat(pet@move)\n    return pet is Dog", "MovedPlace_Kd: pet is Dog")]
+    [InlineData("func f(like: ref{origin a}/(obj/Animal)) -> bool\n    let pet: ref{a}/(obj/Animal)\n    return pet is Dog", "UninitializedPlace_Kd: pet is Dog")]
+    public void AReferencedOperandIsReadByASharedAccess(string function, params string[] records)
+        => Assert.Equal(records, RawPointerSyntaxTest.Records("open struct Animal\n    public var legs: i32 = 4\nstruct Dog: Animal\n" + function));
+
+    // The selection's boundaries: a pair layer that admits object Semantics or raw is no safe value-reference layer, and a handle whose Core
+    // depends on a Type parameter is a limit below a reference as without one; a tested reference names no object, so nothing is refined (14.10.1).
+    [Theory]
+    [InlineData("func f<s/T>(pet: s/Animal, other: s/T) -> bool\n    s is objref or objuniq\n    return pet is Dog", "Unsupported_Kd: pet is Dog")]
+    [InlineData("func f<s/T>(pet: ref/(s{origin a}/Animal), other: s/T) -> bool\n    s is objref or objuniq\n    return pet is Dog", "Unsupported_Kd: pet is Dog")]
+    [InlineData("func f<s/T>(pet: s/(obj/Animal), other: s/T) -> bool\n    s is owner or raw\n    return pet is Dog", "Unsupported_Kd: pet is Dog")]
+    [InlineData("func f<T>(pet: ref/T) -> bool => pet is Dog", "Unsupported_Kd: pet is Dog")]
+    [InlineData("open struct Box<T>\nstruct Gift<T>: Box<T>\nfunc f<T>(box: ref/(obj/Box<T>)) -> bool => box is Gift<T>", "Unsupported_Kd: box is Gift<T>")]
+    [InlineData("func f(pet: ref/(obj/Animal)) -> i32\n    if pet is Dog => return pet.age\n    return 0", "UnresolvedBinding_Kd: pet.age")]
+    [InlineData("struct Loose\n    Self is not ObjectPayload\nfunc f(pet: ref/(obj/Animal)) -> bool => pet is Loose", "NotObjectPayload_Kd: pet is Loose")]
+    public void AReferencedOperandKeepsTheTestsLimits(string function, string record)
+        => Assert.Equal([record], RawPointerSyntaxTest.Records("open struct Animal\nstruct Dog: Animal\n    public var age: i32 = 3\n" + function));
+
+    // SPEC 13.6.5 Target completion (PLAN G4064): a target writes no Origin; each one that it omits is `static`, wherever the test stands, but for the
+    // bindings that a base of the View Target has there. A target that a Type parameter leaves undecided stays a limit, never an Error.
+    [Theory]
+    [InlineData("view: objref/Base", "view is Slot<ref/i32>")]
+    [InlineData("view: objref/Base", "view is Mid")]
+    [InlineData("view: objref/Base", "view is Slot<Slot<ref/i32>>")]
+    [InlineData("view: objref/Base", "view is Slot<(ref/i32) -> ()>")]
+    [InlineData("view: objref/Mid", "view is Mid")]
+    [InlineData("view: objref/Mid", "view is Base")]
+    [InlineData("view: objref/Base", "view is Slot<ref{static}/i32>", "MisplacedSyntax_Kd: ref{static}/i32")]
+    [InlineData("view: objref/Base, like: ref/T", "view is Slot<ref/T>", "Unsupported_Kd: view is Slot<ref/T>")]
+    public void ATargetsOriginsAreCompleted(string parameters, string test, params string[] records)
+    {
+        const string Types = "open struct Base\n    public init() => ()\nstruct Slot<U> : Base\n    public var value: U\n    public init(value: U) : base() => self.value = value@move\nopen struct Mid {origin m} : Base\n    public let kept: ref{m}/i32\n    public init(kept: ref{m}/i32) : base() => self.kept = kept\n";
+        var generics = parameters.Contains("/T", StringComparison.Ordinal) ? "<T>" : string.Empty;
+        Assert.Equal(records, RawPointerSyntaxTest.Records($"{Types}func f{generics}({parameters}) -> bool => {test}"));
+        Assert.Equal(records, RawPointerSyntaxTest.Records($"{Types}func f{generics}({parameters}) -> bool\n    let found = {test}\n    return found"));
+    }
+
+    // SPEC 13.6.4 at each position and operand form: a value of a call or `try`, a Field, an element, a written borrow, a capture, a loop's,
+    // match's and guard's name, under `not`, `and`, `while` and `require`. A test through layers is the test of the handle they lead to, so its
+    // IR is that of the same program with `@follow` written.
+    [Fact]
+    public void ATestThroughReferencesIsTheTestOfTheFollowedHandle()
+    {
+        const string Source = """
+            open struct Animal
+                public var legs: i32
+                public init(legs: i32) => self.legs = legs
+            struct Dog : Animal
+                public var age: i32
+                public init(age: i32) : base(4) => self.age = age
+            struct Cat : Animal
+                public init() : base(4) => ()
+            struct Visit {origin a}
+                public let pet: ref{a}/(obj/Animal)
+                public init(pet: ref{a}/(obj/Animal)) => self.pet = pet
+                public func isDog(self: ref/Self) -> bool => self.pet$ is Dog
+            contract House
+                associate Pet
+                func first(self: ref/Self) -> ref{self}/Self.Pet
+            struct Kennel
+                Self is House
+                associate House.Pet is obj/Animal
+                var pet: obj/Animal
+                public init(pet: obj/Animal) => self.pet = pet@move
+                public func first(self: ref/Self) -> ref{self}/(obj/Animal) => self.pet@ref
+            func home() -> Array<obj/Animal>
+                var pets: Array<obj/Animal> = []
+                pets.append(Dog.init(3)@obj@obj/Animal)
+                pets.append(Cat.init()@obj@obj/Animal)
+                pets.append(Dog.init(7)@obj@obj/Animal)
+                return pets@move
+            func dogs(pets: ref/Array<obj/Animal>) -> i32
+                var n = 0
+                for pet in pets
+                    if pet$ is Dog
+                        n += 1
+                return n
+            func treat(pets: uniq/Array<obj/Animal>)
+                for pet in pets
+                    if pet$ is not Cat
+                        pet.legs += 1
+            func relieve(slot: uniq/(rc/Animal), other: rc/Animal)
+                if slot$ is Dog
+                    slot@follow = other@move
+            func shown(views: ref/Array<objref{origin a}/Animal>, chosen: ref/Array<ref{origin b}/(arc/Animal)>) -> i32
+                var n = 0
+                for view in views
+                    if view$ is Dog
+                        n += 1
+                for pet in chosen
+                    if pet$$ is Dog
+                        n += 10
+                return n
+            func patient(slot: uniq/(objuniq{origin a}/Animal)) -> bool
+                let dog = slot$ is Dog
+                let pet = slot@follow@objuniq
+                pet.legs += 1
+                return dog
+            func lent<s/T>(pet: s/(obj/Animal), price: s/T) -> bool
+                s is value or valueborrow
+                return pet$ is Dog
+            func lentAll<s/T>(pets: ref/Array<s{origin a}/(obj/Animal)>, prices: ref/Array<s/T>) -> i32
+                s is ref or uniq
+                var n = 0
+                for pet in pets
+                    if pet$$ is Dog
+                        n += 1
+                return n
+            func first(pets: ref/Array<obj/Animal>) -> ref{pets}/(obj/Animal) => pets[0]@ref
+            func other(visit: ref/Visit) -> bool => not (visit.pet$ is Dog)
+            func kind(pets: ref/Array<obj/Animal>, i: isize) -> string => match pets.tryGet(i)
+                .Some(let pet) if pet$$ is Dog => "dog"
+                .Some(let pet) => if pet$ is Cat => "cat" else => "pet"
+                .None => "none"
+            func leading(pets: ref/Array<obj/Animal>) -> isize
+                var at: isize = 0
+                var pet = pets[0]@ref
+                while at + 1 < pets.length and pet$ is Dog
+                    at += 1
+                    pet = pets[at]@ref
+                return at
+            func legs(pet: ref/(obj/Animal)) -> i32
+                require pet$ is Dog else => return 0
+                return pet.legs
+            func named<P>(like: ref{origin a}/(obj/Animal), pet: P, card: ref/P) -> bool
+                P is ref{a}/(obj/Animal)
+                return pet$ is Dog and card$$ is Dog
+            func housed<H>(house: ref/H) -> bool
+                H is House
+                H.Pet is obj/Animal
+                return house.first()$ is Dog
+            func registered(book: ref/Dictionary<string, obj/Animal>) -> i32
+                var n = 0
+                for (name, pet) in book
+                    if pet$ is Dog
+                        n += 1
+                return n
+            func entered(book: ref/Dictionary<string, obj/Animal>, name: ref/string) -> bool => match book.tryGet(name)
+                .Some(let pet) => pet$ is Dog
+                .None => false
+            func firstIsDog(pets: ref/Array<obj/Animal>) -> Option<bool>
+                let dog = (try pets.tryGet(0))$ is Dog
+                return .Some(dog)
+            func led(pets: ref/Array<obj/Animal>) -> bool => match firstIsDog(pets)
+                .Some(let dog) => dog
+                .None => true
+            func asked<s/T>(pet: s/(obj/Animal), price: s/T) -> bool
+                s is ref or uniq
+                let question = func [pet] () => pet$ is Dog
+                return question()
+            public func main()
+                var pets = home()
+                treat(pets@uniq)
+                Console.writeLine("\(dogs(pets@ref)) \(pets[0].legs) \(pets[1].legs)")
+                var guard: rc/Animal = Dog.init(1)@rc@rc/Animal
+                relieve(guard@uniq, Cat.init()@rc@rc/Animal)
+                var rex: obj/Animal = Dog.init(3)@obj@obj/Animal
+                var tom: obj/Animal = Cat.init()@obj@obj/Animal
+                let fay: arc/Animal = Dog.init(9)@arc@arc/Animal
+                let views: Array<objref/Animal> = [rex@objref, tom@objref]
+                let chosen: Array<ref/(arc/Animal)> = [fay@ref]
+                Console.writeLine("\(guard is Cat) \(shown(views@ref, chosen@ref))")
+                var view: objuniq/Animal = rex@objuniq
+                let sick = patient(view@uniq)
+                Console.writeLine("\(sick) \(rex.legs)")
+                var price = 5
+                let prices: Array<uniq/i32> = [price@uniq]
+                let borrowed: Array<uniq/(obj/Animal)> = [rex@uniq, tom@uniq]
+                Console.writeLine("\(lentAll(borrowed@ref, prices@ref)) \(lent(rex@ref, price@ref)) \(lent(Cat.init()@obj@obj/Animal, 5))")
+                let visit = Visit.init(tom@ref)
+                let card = rex@ref
+                let ask = func () => card$ is Dog
+                Console.writeLine("\(first(pets@ref)$ is Dog) \(other(visit@ref)) \(ask()) \((card)$ is not Dog)")
+                let held = tom@uniq
+                let heldIsDog = func [held] () => held$ is Dog
+                Console.writeLine("\(heldIsDog()) \(kind(pets@ref, 0)) \(kind(pets@ref, 1)) \(kind(pets@ref, 9))")
+                Console.writeLine("\(leading(pets@ref)) \(legs(card)) \(legs(pets[1]@ref)) \(named(card, card, card@ref))")
+                let kennel = Kennel.init(Dog.init(2)@obj@obj/Animal)
+                pets.removeAll(matching: func (pet) => pet$ is Dog)
+                Console.writeLine("\(housed(kennel@ref)) \(pets.length)")
+                Console.writeLine("\(Visit.init(card).isDog()) \(asked(card, price@ref)) \(led(pets@ref)) \((pets[0]@ref)$ is Dog)")
+                let book: Dictionary<string, obj/Animal> = ["ann": Dog.init(5)@obj@obj/Animal, "bob": Cat.init()@obj@obj/Animal]
+                Console.writeLine("\(registered(book)) \(entered(book, "ann")) \(entered(book, "bob")) \(entered(book, "eve"))")
+            """;
+        var ir = ScalarEmissionTest.EmitFixture("RuntimeTestThroughReferences", Source.Replace("$", string.Empty, StringComparison.Ordinal), "2 5 4\ntrue 11\ntrue 5\n1 true false\ntrue true true false\nfalse dog cat none\n1 5 0 true\ntrue 1\ntrue true false false\n1 true false false\n");
+        Assert.Equal(CompilationTestHelper.WriteIr(MinimalEmissionTest.Analyze(Source.Replace("$", "@follow", StringComparison.Ordinal))), ir);
     }
 
     [Theory]
@@ -380,12 +620,13 @@ public class RuntimeTypeTest
 
     [Trait("Purpose", "Allocation")]
     [Theory]
-    [InlineData(1)]
-    [InlineData(32)]
-    [InlineData(128)]
-    public void WarmBindingReusesRetainedTypesWithoutAllocation(int count)
+    [InlineData(1, "objref/Dog<i32>")]
+    [InlineData(32, "objref/Dog<i32>")]
+    [InlineData(128, "objref/Dog<i32>")]
+    [InlineData(128, "ref/(uniq{origin a}/(objref{origin b}/Dog<i32>))")]
+    public void WarmBindingReusesRetainedTypesWithoutAllocation(int count, string operand)
     {
-        var source = new StringBuilder("struct Dog<T>\nfunc f(x: objref/Dog<i32>)\n");
+        var source = new StringBuilder("struct Dog<T>\nfunc f(x: " + operand + ")\n");
         for (var i = 0; i < count; i++)
         {
             source.Append("    let b").Append(i).Append(" = x is not Dog<i32>\n");
@@ -405,7 +646,7 @@ public class RuntimeTypeTest
     }
 
     // A written Origin selected through an alias is the test's InvalidTypeFormation_Kd. Raw C C1b-2b (SPEC 5.7, S1-h44; record
-    // selection): a raw layer stating an Origin other than the owning mark is one InvalidOriginBinding_Kd at the layer, on which the
+    // selection): a raw layer stating an Origin is one InvalidOriginBinding_Kd at the layer, on which the
     // test's record rests (SPEC 23.1.2).
     [Theory]
     [InlineData("ref{static}/i32", DiagnosticCode.InvalidTypeFormation_Kd)]
@@ -439,7 +680,7 @@ public class RuntimeTypeTest
     [InlineData("alias H = Box<raw{static}/i32>.Helpers", "H.Inner", "InvalidOriginBinding_Kd: raw{static}/i32")]
     [InlineData("alias Box<raw{static}/i32>.Helpers", "Slot<Inner>", "InvalidOriginBinding_Kd: raw{static}/i32")]
     [InlineData("alias Box<raw{static}/i32>.Helpers\nalias Box<raw{static}/i32>.Helpers", "Inner", "InvalidOriginBinding_Kd: raw{static}/i32 | InvalidOriginBinding_Kd: raw{static}/i32")]
-    [InlineData("alias H = Box<raw{static}/i32>.Helpers\nalias H = Box<raw{static}/i32>.Helpers", "H.Inner", "InvalidOriginBinding_Kd: raw{static}/i32 | InvalidOriginBinding_Kd: raw{static}/i32")]
+    [InlineData("alias H = Box<raw{static}/i32>.Helpers\nalias H = Box<raw{static}/i32>.Helpers", "H.Inner", "InvalidOriginBinding_Kd: raw{static}/i32 | DuplicateBinding_Kd: alias H = Box<raw{static}/i32>.Helpers | InvalidOriginBinding_Kd: raw{static}/i32")]
     public void NamedNestedAndMergedAliasTargetsKeepTheSelectedWitness(string aliases, string target, string records)
     {
         var c = CompilationTestHelper.ParseSuccess($"{aliases}\nstruct Box<T>\n    public group Helpers\n        public struct Inner\nstruct Slot<T>\nstruct Animal\nfunc f(x: objref/Animal) -> bool => x is not {target}");

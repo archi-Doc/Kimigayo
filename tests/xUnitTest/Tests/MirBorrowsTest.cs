@@ -1920,19 +1920,15 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                     value = 99
                 """));
 
-    // SPEC 13.7.1, 14.10.3, 15.6 (DECISIONS R4-M62, per value and so per path; the owner's O-371 (a)): on a path on which an assignment's
-    // right side has no value nothing is destroyed and nothing is written, as for the static `x = fail()` (n1s), so the builder sends
-    // that path around the overwrite's Drop and Use and A5 sees neither there. A Loan of the target that is live after the assignment
-    // conflicts only on the paths that hold the value: where the value path first points the reference elsewhere, the program is valid
-    // (n1, an i32 target; n2, an Array target, with its Drop; fail-before: a conflict at the assignment), and where the value path
-    // writes the borrowed target the conflict stays (n1c, n2c). A reference the assignment replaces on the value path keeps its Loan on
-    // the value-less path, so a write of its referent while it is used afterwards conflicts (k1; fail-before: accepted), not where the
-    // use comes first (k1v). At run time, where the path without a value is no incoming path of the code after (SPEC 14.10.3), n1r and
-    // k1r stay valid.
+    // SPEC 13.7.1, 14.10.3, 15.6 (DECISIONS R4-M62, Q123; the owner's O-371 (a)): a source of an assignment's right side that leaves
+    // ends there, behind a stop as where it is reached, so A5 sees the overwrite only on the paths that hold the value. A Loan of the
+    // target that is live after the assignment conflicts where the value path writes the borrowed target (n1c, n2c), not where it first
+    // points the reference elsewhere (n1, an i32 target; n2, an Array target, with its Drop), and a reference the assignment replaces
+    // keeps no Loan after it (k1). A static `x = fail()` writes nothing (n1s). n1r and k1r are the reached twins.
     [Fact]
     public void AnOverwriteWritesOnlyOnThePathsThatHoldItsValue()
         => Assert.Equal(
-            ["n1c: x = if c => 2", "n2c: a = (", "k1: a = 3"],
+            ["n1c: x = if c => 2", "n2c: a = ("],
             Problems("""
                 func fail() -> Never => $abort("no")
                 func peekI(r: ref/i32) => ()
@@ -3947,8 +3943,8 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
     // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing, so x's replacement keeps short's Loan nowhere).
     [InlineData(
         "struct WriterI\n    public var p: raw/(raw/i32)\n    public var q: raw/i32\n    public init(q: raw/i32)\n" +
-        "        self.p = null\n        self.q = q\n    drop\n        unsafe => *self.p = self.q\nfunc bad(p: raw/(raw/i32)) -> i32\n" +
-        "    var short = 2\n    let r: ref/i32 = short@ref\n    var x = WriterI.init(q: null)\n    x.q = r@follow@raw\n    x.p = p\n" +
+        "        self.p = null\n        unsafe => self.q = q\n    drop\n        unsafe => *self.p = self.q\nfunc bad(p: raw/(raw/i32)) -> i32\n" +
+        "    var short = 2\n    let r: ref/i32 = short@ref\n    var x = WriterI.init(q: null)\n    unsafe => x.q = r@follow@raw\n    x.p = p\n" +
         "    x = WriterI.init(q: null)\n    short = 3\n    return 0\n",
         "")]
     [InlineData(
@@ -4212,10 +4208,10 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
     }
 
     // V16: A5 on a program version it checked before allocates nothing: its sets, tables, call rows (an intrinsic's too), a raw Ref's
-    // and a `{own}` layer's reads (selfRead's beside a Loan, ownStepOnly's alone), a Chain row's closure and the dataflow keep their
+    // and a raw layer's reads (selfRead's beside a Loan, ownStepOnly's alone), a Chain row's closure and the dataflow keep their
     // storage. The record count is the form's precondition, not the allocation assertion: 7 from raw C A3a, whose raw pointer value
     // carries no Loan and no address (SPEC 5, S1-h18; S2-h5), so addressed's `y = 2` went (V, FIRST A3a; p = w@raw kept w's holder used
-    // until then). selfRead's `y = 2` stays until A3b: p, a Copy of b's `{own}` layer, still carries b's state (V by S1-h26 and
+    // until then). selfRead's `y = 2` stays until A3b: p, a Copy of b's raw layer, still carries b's state (V by S1-h26 and
     // S2-h13, ra2f's class; ST-2), and went at A3b: 6.
     [Trait("Purpose", "Allocation")]
     [Fact]
@@ -4482,7 +4478,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
             this.flow = new(new MirReach(), this.cases);
             this.effects = new(types, this.cases, this.flow);
             this.origins = new(types, this.cases);
-            this.Borrows = new(types, this.flow, this.moves, this.cases, this.effects);
+            this.Borrows = new(types, this.flow, this.moves, this.cases, this.effects, new(this.flow, this.moves, this.cases, new(types, this.moves, this.cases)));
         }
 
         internal MirBorrows Borrows { get; }

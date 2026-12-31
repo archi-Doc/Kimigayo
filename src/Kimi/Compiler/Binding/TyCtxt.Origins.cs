@@ -58,7 +58,6 @@ internal enum ProjectionRole : byte
     Helper,
     Environment,
     ClosureValue,
-    CallResult,
     Storage,
 }
 
@@ -80,8 +79,8 @@ internal readonly record struct OriginRow(
     BoundOrigin Supplier);
 
 /// <summary>An atom of a body's table with its class there; <c>EnclosingUnread</c>: the atom is an enclosing body's region whose value only
-/// that body decides, a call region still forming (Binding.FormingCallRegion), or a meet with such an operand (row 6), which A5's failing
-/// chains read (the nested-body limit);
+/// that body decides, a call region still forming (Binding.FormingCallRegion), the published Origin of a Closure that was handed on, which a
+/// call of it solves (Binding.SolvedAtCalls; PLAN G1982), or a meet with such an operand, which A5's failing chains read (the nested-body limit);
 /// <c>ByValue</c>: the atom is read by value (RS-6b rule 7; PLAN G492-a (ii), G2146; DECISIONS BU-127, O-422 (a)), a region the body
 /// carries (row 6) or one of its own regions fixed at its call (row 5), or a meet naming one: its kind and value are its class's
 /// (TyCtxt.ClassKind), and <c>Kind</c> is its kind where the class gives it no value.</summary>
@@ -144,6 +143,9 @@ internal sealed partial class TyCtxt
     // SPEC 15.3.6: whether a region that `origin` names has no value in the case of `borrows` though it has bounds there
     // (Binding.StandsUnread).
     internal bool StandsUnread(BoundOrigin origin, BorrowPattern borrows) => binding.StandsUnread(origin, borrows);
+
+    // SPEC 23.1.2: whether an atom names a region of a call that failed (Binding.RestsOnCall).
+    internal bool RestsOnCall(BoundOrigin origin) => binding.RestsOnCall(origin);
 
     // SPEC 14.9.2: whether an atom is a place's region whose end valued it by a lower bound (Binding.AsksPlace).
     internal bool AsksPlace(BoundOrigin origin) => binding.AsksPlace(origin);

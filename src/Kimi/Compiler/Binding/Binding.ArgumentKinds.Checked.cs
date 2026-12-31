@@ -14,23 +14,17 @@ namespace Kimi.Compiler;
 //   part's scope. Its verdict at E is its own resolution's, as a query that publishes nothing: a call's selection (SelectCallAt,
 //   Binding.CallSelection) and a Case construction's fit (FitConstructionAt, Binding.Enums).
 // - Outputs: Inapplicable where the part's resolution at E has no applicable candidate or is ambiguous (Rd1), with the failed check
-//   as the trial's fact (LeaveChecked, CheckedPartFailure) and its components (argumentMisfit); otherwise Waiting with the class that
-//   its result has there (OwnsResult, CheckedClass), a Pending premise, a nested declaration or signature failure and a correlation failure
-//   included (O-335 (a): a refusal read in a losing candidate's trial never decides the call; the selected candidate's completion binds the
-//   part at E and reports them), the part kept (waitingParts) with its selection there (Unproven: an obligation, SPEC 10.1).
-// - Readers (ArgFlow ruling 146, one judge): a candidate trial reads Inapplicable and the failed check (SPEC 10.5.1, R1.7); a value
-//   call's run on BU-240's split, whose Item is the selected candidate, reads the same failure and the kept parts' Unproven as the
-//   run's failure at that part (RunFitFails); neither judges the part again.
+//   as the trial's fact (LeaveChecked, CheckedPartFailure); otherwise Waiting with the class that its result has there (OwnsResult,
+//   CheckedClass), a Pending premise, a nested declaration or signature failure and a correlation failure included (O-335 (a): a refusal
+//   read in a losing candidate's trial never decides the call; the selected candidate's completion binds the part at E and reports them).
+// - Reader (ArgFlow ruling 146, one judge): a candidate trial reads Inapplicable and the failed check (SPEC 10.5.1, R1.7) and never judges
+//   the part again.
 // - Invariants: dependentChecks keys a part by its core's syntax identity (SourceRef, kindRecords' key) and E by reference (an
 //   interned Type); it lives for one pass (ResetPass) and a query starts only on a miss, so each part is checked once per distinct E;
-//   the queries one outermost resolution starts are counted (resolutionWork; BeginResolution: a named call's selection with every run
-//   of it on BU-240's split, or a check with no evaluation open) and past ResolutionWorkLimit (IMPL A.4) no query runs: the part is
-//   kept unchecked and the resolution's outermost call, or the part whose check began it, is refused (ResolutionWorkLimit_Kd,
-//   RefusesResolution), never selected. A verdict is
-//   a function of (part, E) only: one whose query read a split layer (ReadSplitSince: a binding of the open combination, or a
-//   formation that formed none) is its run's, which E does not hold, and is not kept (DECISIONS BU-240, removed with its (R); ArgFlow
-//   ruling 152 C1), so a later run at the same E queries again. SPEC 10.4 step 1's exception (an unbound slot takes the argument
-//   whole) and step 2's MetOpenSlot read the candidates' declared patterns and the pair at the comparison, never a stored verdict, so
+//   the queries one outermost resolution starts are counted (resolutionWork; BeginResolution: a named call's selection, or a check
+//   with no evaluation open) and past ResolutionWorkLimit (IMPL A.4) no query runs: the part is kept unchecked and the resolution's
+//   outermost call, or the part whose check began it, is refused (ResolutionWorkLimit_Kd, RefusesResolution), never selected. A verdict
+//   is a function of (part, E) only. SPEC 10.4 step 1's exception (an unbound slot takes the argument whole) and step 2's MetOpenSlot read the candidates' declared patterns and the pair at the comparison, never a stored verdict, so
 //   the key stays (part, E) at an open E too (Binding.OpenSlots: no owner is carried into a query).
 // - Prohibitions: no binding, record or node write; no reader decides a checked part's fit but through FitArgument.
 public sealed partial class Binding
@@ -62,13 +56,11 @@ public sealed partial class Binding
         if (verdict.Failure is { } failure)
         {
             operation = default;
-            this.argumentMisfit = verdict.Misfit; // The enclosing arms add their components (ComponentPath.Within).
             this.LeaveChecked(new(node, type, failure));
             return CandidateApplicability.Inapplicable;
         }
 
         operation = new(part, null, type, ArgumentOperationKind.Value, this.CheckedClass(type, verdict.OwnsResult));
-        this.waitingParts.Add(new(part, type, default, verdict.Selection, verdict.Misfit));
         return CandidateApplicability.Waiting;
     }
 
@@ -99,7 +91,6 @@ public sealed partial class Binding
         }
 
         CheckedVerdict verdict;
-        var (stamp, mark) = (this.splitReads, this.unformedWrites);
         this.candidateTrials++;
         try
         {
@@ -118,12 +109,7 @@ public sealed partial class Binding
             return new(null, null); // The part's own Resource record, on which its consumer rests.
         }
 
-        if (!this.ReadSplitSince(stamp, mark))
-        {
-            this.dependentChecks[key] = verdict;
-        }
-
-        return verdict;
+        return this.dependentChecks[key] = verdict;
     }
 
     // SPEC 12.3.1, 13.3.1, 4.6.2, 10.5.1: whether a waiting operation (IsOperation) checks at an expected Type, as a query that writes
@@ -140,16 +126,14 @@ public sealed partial class Binding
 
         if (!this.OperandTypesAt(operation, type, scope, out var left, out var right))
         {
-            return new(CallSelection.NoneApplicable, default, Selection: CallSelection.NoneApplicable, Misfit: ComponentPath.AtShape);
+            return new(CallSelection.NoneApplicable, default);
         }
 
         var query = this.BeginSelectionQuery(); // As a Case's payloads (FitConstructionAt): an operand's fit may query its own parts.
         try
         {
             var (first, second) = OperandsOf(operation);
-            return !Fits(first, left) || !Fits(second, right)
-                ? new(CallSelection.NoneApplicable, default, Selection: CallSelection.NoneApplicable, Misfit: this.argumentMisfit)
-                : verdict with { Selection = this.UnprovenWaiting() is null ? CallSelection.Selected : CallSelection.Unproven };
+            return Fits(first, left) && Fits(second, right) ? verdict : new(CallSelection.NoneApplicable, default);
         }
         finally
         {
@@ -160,9 +144,9 @@ public sealed partial class Binding
     }
 
     // SPEC 10.6 (ArgFlow ruling 188): an outermost resolution begins where no evaluation is open, its count afresh: a named call's
-    // (BindCallCore, around its selection and, on BU-240's split, every run of it, which opens no resolution of its own: SelectAt begins
-    // none), or a part checked with no evaluation open (CheckedAt: a construction's payload, a value call's argument, a run of an Item
-    // on the split). True when this entry began it: it reads the limit where its resolution ends (RefusesResolution).
+    // (BindCallCore, around its selection, which opens no resolution of its own: SelectAt begins none), or a part checked with no evaluation
+    // open (CheckedAt: a construction's payload, a value call's argument). True when this entry began it: it reads the limit where its
+    // resolution ends (RefusesResolution).
     private bool BeginResolution()
     {
         if (this.candidateTrials > 0)
@@ -198,14 +182,9 @@ public sealed partial class Binding
     // SPEC 10.5.1: the outcome of a part's check against an expected Type: Failure, the part's own resolution there has no applicable
     // candidate or is ambiguous (NoneApplicable, Ambiguous), or null with whether its result there is an owner value (OwnsResult, SPEC
     // 3.4.1; null where it decided nothing), from which a candidate's fit takes its class (CheckedClass) and a join whether it is one
-    // value (HoldsOwnerValue); for a
-    // qualified Case construction, the enum Type its qualifier fixes there (Owner), which its publisher must reach too
-    // (BindEnumConstruction). Selection is the resolution's own classification before Rd6' compares unproven candidates (SelectCallAt):
-    // Unproven where the selected candidate's obligation is unproven (SPEC 10.1), a construction's where a part below it is; Misfit the
-    // components from the part down to its failure or to that unproven part (ComponentPath: AtShape where the Case does not resolve or
-    // take its arguments at the Type; a payload's within its slot of the enum; none where the failure is the part's own).
-    private readonly record struct CheckedVerdict(
-        CallSelection? Failure, bool? OwnsResult, BoundType? Owner = null, CallSelection Selection = CallSelection.Selected, ComponentPath Misfit = default);
+    // value (HoldsOwnerValue); for a qualified Case construction, the enum Type its qualifier fixes there (Owner), which its publisher
+    // must reach too (BindEnumConstruction).
+    private readonly record struct CheckedVerdict(CallSelection? Failure, bool? OwnsResult, BoundType? Owner = null);
 
     // SPEC 10.5.1 (design-af3 R1.5): the part checked against its expected Type that made a candidate inapplicable, that Type and its own
     // resolution's outcome there (NoneApplicable or Ambiguous), diagnostic payload only (the record's Checked fact, CheckedFact).

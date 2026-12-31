@@ -88,7 +88,7 @@ internal sealed partial class MirBuilder
                 this.While(destination, (WhileKoto)node);
                 break;
             case HirOp.Do:
-                this.Do(destination, (DoKoto)node, input);
+                this.Do(destination, (BlockExpressionKoto)node, input);
                 break;
             case HirOp.Require:
                 this.Require((RequireKoto)node);
@@ -107,9 +107,6 @@ internal sealed partial class MirBuilder
                 break;
             case HirOp.Closure:
                 this.Closure(destination, (FunctionKoto)node);
-                break;
-            case HirOp.Unsafe:
-                this.Block(destination, ((UnsafeBlockKoto)node).Body, MirScopeKind.Unsafe);
                 break;
             case HirOp.NoInit: // SPEC 4.3.4: the array constructed from no operand, its elements not stored.
                 this.Set(destination, MirRvalue.Aggregate(MirAggregateKind.FixedArray, this.body.Operands.Length, 0, this.body.TypeOf(destination)!), node);
@@ -323,10 +320,8 @@ internal sealed partial class MirBuilder
 
     // SPEC 13.7.1: the value secured first, then the target located, its old value dropped where its Type may need it, and the value placed;
     // a target that is not a Place is a Property's, designated through its parentheses, whose setter (its last call, after any getter)
-    // takes the value, evaluated first. SPEC 14.10.3 (DECISIONS R4-M62): only a value is delivered, so the paths on which the right
-    // side has no value (AssignApart) go around the old value's Drop and the Use: they locate the target and go on after the Use, and a
-    // right side with no value path (a Never form, or a form no value reaches the join of) only locates it. The value's temp is
-    // published as the assignment's value in transit (MirLocalRole.Assigned), which every path into the Use placed.
+    // takes the value, evaluated first. SPEC 14.10.3 (DECISIONS R4-M62): only a value is delivered, so a right side that is a Never form
+    // only locates the target (Overwrite). The value's temp is published as the assignment's value in transit (MirLocalRole.Assigned).
     private void Replace(MirPlace destination, BinaryKoto assignment)
     {
         if (HirTables.PlaceOf(assignment.Left).Kind is HirPlaceKind.Unset or HirPlaceKind.Value)
@@ -349,26 +344,9 @@ internal sealed partial class MirBuilder
         // unknown (KnownType).
         var source = ReferenceEquals(KnownType(assignment.Right), BoundType.Never) ? assignment.Right : assignment.Left;
         var value = this.Hold(KnownType(source), source, MirLocalRole.Assigned);
-        var rest = this.AssignApart(value, assignment.Right);
+        this.Assign(value, assignment.Right);
         this.Made(value);
-        var target = this.Place(assignment.Left);
-        if (!rest.Valueless)
-        {
-            this.Overwrite(target, value, assignment);
-        }
-
-        if (rest.Block >= 0)
-        {
-            // SPEC 13.7.1, 14.10.3: a path on which the right side has no value locates the target and neither destroys nor places.
-            var info = this.Info(assignment) with { StatementStart = false };
-            var next = this.body.AddBlock();
-            this.body.Terminate(this.current, MirTerminator.Goto(next, info));
-            this.current = rest.Block;
-            this.Place(assignment.Left);
-            this.body.Terminate(this.current, MirTerminator.Unreachable(info, next));
-            this.current = next;
-        }
-
+        this.Overwrite(this.Place(assignment.Left), value, assignment);
         this.Unit(destination, assignment);
     }
 

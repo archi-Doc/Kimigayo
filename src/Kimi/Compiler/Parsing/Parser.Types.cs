@@ -57,22 +57,27 @@ public static partial class Parser
             context = TypeContext.Type;
         }
 
-        var type = ParseAnnotatedType(ref reader, context, out var parameterList);
-        if (context != TypeContext.Type || reader.CurrentTokenKind != TokenKind.MinusGreaterThan)
+        if (context != TypeContext.Type)
         {
-            return type;
+            return ParseAnnotatedType(ref reader, context, out _, out _);
+        }
+
+        var head = ParseFunctionTypeHead(ref reader);
+        if (reader.CurrentTokenKind != TokenKind.MinusGreaterThan)
+        {
+            return EndType(ref reader, head);
         }
 
         // A Function Type's result is a Type, so `->` nests to the right: the links are read in this loop and nested from the last, as
         // a recursive read would build them, so a chain takes no recursion (PLAN G444 U2b).
-        (Koto Parameters, SourceSpan Arrow)? link = null;
-        Stack<(Koto Parameters, SourceSpan Arrow)>? outer = null;
+        (FunctionTypeHead Head, SourceSpan Arrow)? link = null;
+        Stack<(FunctionTypeHead Head, SourceSpan Arrow)>? outer = null;
         do
         {
-            if (!parameterList)
+            if (!head.IsList)
             {
                 // A bare or Semantics-applied Type cannot replace the Function Parameter List: ref/(T) -> U is invalid (SPEC 3.2).
-                type.Expected(SyntaxForm.FunctionParameterList);
+                head.Inputs.Expected(SyntaxForm.FunctionParameterList);
             }
 
             if (link is { } enclosing)
@@ -80,20 +85,21 @@ public static partial class Parser
                 (outer ??= new()).Push(enclosing);
             }
 
-            link = (type, reader.CurrentTokenRange);
+            link = (head, reader.CurrentTokenRange);
             reader.Advance();
             reader.Depth++; // The rest of the chain lies one level below its link (DECISIONS BU-112).
-            type = ParseAnnotatedType(ref reader, TypeContext.Type, out parameterList);
+            head = ParseFunctionTypeHead(ref reader);
         }
         while (reader.CurrentTokenKind == TokenKind.MinusGreaterThan);
 
+        var type = EndType(ref reader, head);
         while (link is { } frame)
         {
             reader.Depth--;
             var functionType = new FunctionTypeKoto(
                 ref reader,
-                SourceSpan.FromBounds(frame.Parameters.Span.Start, Math.Max(frame.Arrow.End, type.Span.End)),
-                frame.Parameters,
+                SourceSpan.FromBounds(frame.Head.OriginHeader?.Span.Start ?? frame.Head.Inputs.Span.Start, Math.Max(frame.Arrow.End, type.Span.End)),
+                frame.Head,
                 type);
             reader.Hover(functionType, frame.Arrow);
             type = functionType;
@@ -101,12 +107,33 @@ public static partial class Parser
         }
 
         return type;
+
+        // SPEC F.5: without an arrow a Type is the AnnotatedType alone. A header and Names belong to a Function Type, whose arrow and result are then missing: it keeps them.
+        static Koto EndType(ref TokenReader reader, in FunctionTypeHead head)
+        {
+            if (head is { OriginHeader: null, Names: null } or { Inputs: ErrorKoto })
+            {
+                return head.Inputs;
+            }
+
+            RestHeader(ref reader, head.OriginHeader, reader.Expect(SyntaxForm.FunctionArrow));
+            var result = reader.NewErrorKoto();
+            return new FunctionTypeKoto(ref reader, SourceSpan.FromBounds(head.OriginHeader?.Span.Start ?? head.Inputs.Span.Start, head.Inputs.Span.End), head, result);
+        }
+    }
+
+    // SPEC F.5: FunctionType := OriginHeader? FunctionParameters "->" Type, up to the arrow, or an AnnotatedType.
+    private static FunctionTypeHead ParseFunctionTypeHead(ref TokenReader reader)
+    {
+        var header = ParseSignatureHeader(ref reader);
+        return new(header, ParseAnnotatedType(ref reader, TypeContext.Type, out var parameterList, out var names), names, parameterList);
     }
 
     // SPEC F.5: AnnotatedType := SemanticsType "?"*, with the parts its context admits; parameterList reports a bare group,
-    // which can be a Function Type's FunctionParameters.
-    private static Koto ParseAnnotatedType(ref TokenReader reader, TypeContext context, out bool parameterList)
+    // which can be a Function Type's FunctionParameters, with the Names of its inputs.
+    private static Koto ParseAnnotatedType(ref TokenReader reader, TypeContext context, out bool parameterList, out FunctionInputName[]? names)
     {
+        names = null;
         var start = reader.CurrentTokenRange.Start;
         var target = context is TypeContext.Target or TypeContext.TargetOperand;
         Koto type;
@@ -118,7 +145,7 @@ public static partial class Parser
         if (grouped)
         {
             // SPEC F.5: a grouped head takes suffixes only as ContinuesGroupedType allows.
-            type = ParseBareParenthesizedType(ref reader);
+            type = ParseBareParenthesizedType(ref reader, context == TypeContext.Type, out names);
             parameterList = true;
             if (!delimitedTarget && ContinuesGroupedType(ref reader, type))
             {
@@ -182,7 +209,7 @@ public static partial class Parser
 
                 // A group, a fixed array or a second '::' written there is read as the Type it writes, so nothing of it is left to the
                 // enclosing construct, and that Type is a written Type outside its grammar: '::' roots only a TypeSegment.
-                var written = ParseAnnotatedType(ref reader, target ? TypeContext.TargetOperand : TypeContext.SemanticsOperand, out _);
+                var written = ParseAnnotatedType(ref reader, target ? TypeContext.TargetOperand : TypeContext.SemanticsOperand, out _, out _);
                 return RecoverRejectedPart(ref reader, SourceSpan.FromBounds(rootStart, written.Span.End), written, cause);
             }
 
@@ -244,7 +271,7 @@ public static partial class Parser
             }
 
             reader.Advance(); // The slash that selected this path.
-            var type = ParseAnnotatedType(ref reader, target ? TypeContext.TargetOperand : TypeContext.SemanticsOperand, out _);
+            var type = ParseAnnotatedType(ref reader, target ? TypeContext.TargetOperand : TypeContext.SemanticsOperand, out _, out _);
             if (cause is { } operationCause)
             {
                 return RecoverRejectedPart(ref reader, SourceSpan.FromBounds(token.Span.Start, type.Span.End), type, operationCause);
@@ -345,8 +372,12 @@ public static partial class Parser
     /// optional suffix follows it here, because the caller continues the enclosing form (an AnnotatedType, or a
     /// Contract-qualified projection such as <c>I.(LendingIterator).LentItem</c>, SPEC 8.5).
     /// </summary>
-    private static Koto ParseBareParenthesizedType(ref TokenReader reader)
+    /// <param name="reader">The token reader at the opening parenthesis.</param>
+    /// <param name="asInputs">Whether an <c>-&gt;</c> may follow, so that an element may be a FunctionInput (SPEC F.5).</param>
+    /// <param name="names">The elements' Names by their places, or null where none has one.</param>
+    private static Koto ParseBareParenthesizedType(ref TokenReader reader, bool asInputs, out FunctionInputName[]? names)
     {
+        List<FunctionInputName>? named = null;
         // Each element is a delimiter region of its own, as an element in parentheses is (SPEC F.4.4), so an enclosing if body's
         // else ends none of them; the nesting levels are unchanged.
         var region = reader.EnterRegion();
@@ -360,6 +391,14 @@ public static partial class Parser
         reader.Depth++; // The elements lie one level below their group (DECISIONS BU-112).
         while (reader.CanRead && reader.CurrentTokenKind is not (TokenKind.CloseParenthesis or TokenKind.Separator or TokenKind.EndBlock))
         {
+            if (asInputs && NamesSlot(ref reader))
+            {
+                // SPEC F.5: FunctionInput := (Name ":")? Type, also a Name that F.3.2 lists.
+                NameUpTo(elements.Count);
+                named!.Add(new(reader.GetIdentifier(reader.CurrentToken), reader.CurrentToken.Span));
+                reader.Advance(2);
+            }
+
             var element = reader.PastLimit ? reader.SkipPastLimit() : ParseType(ref reader, TypeContext.Type);
             firstElement ??= element;
             lastEnd = element.Span.End;
@@ -384,7 +423,12 @@ public static partial class Parser
         reader.ExpectCloser(TokenKind.CloseParenthesis, out var closeRange);
         reader.RestoreRegion(region);
         var end = Math.Max(Math.Max(openRange.End, lastEnd), closeRange.End);
+        if (named is not null)
+        {
+            NameUpTo(elements.Count);
+        }
 
+        names = named?.ToArray();
         var range = SourceSpan.FromBounds(openRange.Start, end);
         if (elements.Count == 1 && !hasComma)
         {
@@ -394,6 +438,16 @@ public static partial class Parser
         var tuple = new TupleTypeKoto(ref reader, range, elements.ToArray());
         reader.Hover(tuple, openRange);
         return tuple;
+
+        // The elements before `count` that write no Name have none.
+        void NameUpTo(int count)
+        {
+            named ??= new();
+            while (named.Count < count)
+            {
+                named.Add(default);
+            }
+        }
     }
 
     /// <summary>Parses a declaration's Type parameters at their <c>&lt;</c> (SPEC F.5 GenericParameters).</summary>

@@ -267,9 +267,9 @@ public class UnboundCallSlotTest(ITestOutputHelper output)
         Assert.Contains(" = declaration: ", console.Text, StringComparison.Ordinal);
 
         var identity = SourceIdentity.FromPath(check.Sources[record.Source].Path);
-        var plain = Assert.Single(WorkspaceCheck.Place(check, [identity], identity, false)[identity]);
+        var plain = Assert.Single(DiagnosticPlacement.Place(check, [identity], identity, false)[identity]);
         Assert.Equal((record.Code, record.Display!.Range), (plain.Code, plain.Range));
-        var withRelated = Assert.Single(WorkspaceCheck.Place(check, [identity], identity, true)[identity]);
+        var withRelated = Assert.Single(DiagnosticPlacement.Place(check, [identity], identity, true)[identity]);
         Assert.Equal(2, withRelated.RelatedInformation!.Length);
 
         var json = System.Text.Json.JsonSerializer.Serialize(result, DiagnosticJsonContext.Default.DiagnosticResult);

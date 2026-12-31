@@ -418,7 +418,7 @@ public class ConstraintBindingTest
     [InlineData("group G\n    contract Never\n        func g(self: ref/Self) -> ()\n    func f<T>(a: T) -> ()\n        T is Never\n        ()", "clean")]
     [InlineData("func f<T>(a: T) -> ()\n    T is Never\n    ()\nfunc use() -> () => f(1)", "1*UnsatisfiedConstraint_Kd")]
     [InlineData("func f<T>(a: ref/T) -> i32\n    T is Never\n    return a.v", "1*UnresolvedBinding_Kd")]
-    [InlineData("func f<T>(a: T) -> ()\n    T is Never<i32>\n    ()", "1*InvalidConstraint_Kd 1*InvalidTypeFormation_Kd")]
+    [InlineData("func f<T>(a: T) -> ()\n    T is Never<i32>\n    ()", "1*InvalidTypeFormation_Kd")]
     [InlineData("func f<Never, T>(a: T, b: Never) -> ()\n    T is Never\n    ()\nfunc use() -> () => f<string, i32>(1, \"s\")", "1*NoApplicableOverload_Kd")]
     public void NeverInARequirementIsFoundByOrdinaryLookup(string source, string records) => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
 
@@ -764,8 +764,8 @@ public class ConstraintBindingTest
     }
 
     // SPEC 8.2.3, 8.3.2: a constructed Type has only the conformances its head declares, and a Semantics layer, a Tuple and a function declare
-    // none: absence of another Contract is Refuted, and a comparison composed of its parts stays Proven by them. A fixed array is Unknown: its
-    // UniqIndexable<isize> (SPEC 4.7.1) has no row yet (PLAN G715 (b)), so neither its presence nor its absence is known.
+    // none: absence of another Contract is Refuted, and a comparison composed of its parts stays Proven by them. So is a fixed array, but for its
+    // UniqIndexable<isize> (SPEC 4.7.1), which has no row yet (PLAN G715 (b)): neither the presence of the two Contracts nor their absence is known.
     [Theory]
     [InlineData("contract C\nfunc absent<T>(x: ref/T)\n    T is not C\n    ()\nstruct N\nfunc use(x: obj/N) => absent(x@ref)", null)]
     [InlineData("contract C\nfunc absent<T>(x: ref/T)\n    T is not C\n    ()\nstruct N\nfunc use(x: (obj/N, i32)) => absent(x@ref)", null)]
@@ -773,6 +773,9 @@ public class ConstraintBindingTest
     [InlineData("contract C\nfunc absent<T>(x: ref/T)\n    T is not C\n    ()\nfunc use<T>(x: (T, i32)) => absent(x@ref)", null)]
     [InlineData("contract C\nfunc absent<T>(x: ref/T)\n    T is not C\n    ()\nfunc use<T>(x: T) => absent(x@ref)", DiagnosticCode.UnprovenConstraint_Kd)]
     [InlineData("func absent<T>(x: ref/T)\n    T is not Equatable\n    ()\nfunc use(x: (i32, i32)) => absent(x@ref)", DiagnosticCode.NoApplicableOverload_Kd)]
+    [InlineData("contract C\nfunc absent<T>(x: ref/T)\n    T is not C\n    ()\nfunc use(x: [2 of i32]) => absent(x@ref)", null)]
+    [InlineData("contract C: Indexable<isize>\nfunc absent<T>(x: ref/T)\n    T is not C\n    ()\nfunc use(x: [2 of i32]) => absent(x@ref)", null)]
+    [InlineData("func absent<T>(x: ref/T)\n    T is not UniqIndexable<isize>\n    ()\nfunc use(x: [2 of i32]) => absent(x@ref)", DiagnosticCode.UnprovenConstraint_Kd)]
     [InlineData("func absent<T>(x: ref/T)\n    T is not Indexable<isize>\n    ()\nfunc use(x: [2 of i32]) => absent(x@ref)", DiagnosticCode.UnprovenConstraint_Kd)]
     [InlineData("func premise<T>(x: ref/T)\n    T is [2 of i32]\n    T is Indexable<isize>\n    ()", null)]
     public void ATypeWithoutADeclaringHeadConformsToNoOtherContract(string source, DiagnosticCode? code)
@@ -893,7 +896,7 @@ public class ConstraintBindingTest
     // SPEC 7.5, 8.4.2, 23.1.2 (G507): a body's leading Constraint Clause is a Constraint whatever its subject names, and one invalid subject
     // is one record: never one on a later premise, on the clause over a failed subject or on a valid requirement. Each valid twin has none.
     [Theory]
-    [InlineData("func f<T, U>(value: ref/U)\n    Box<U>.(C).X is Copy\n    T is D\n    ()\n", "InvalidConstraint_Kd@Box<U>.(C).X is Copy")]
+    [InlineData("func f<T, U>(value: ref/U)\n    Box<U>.(C).X is Copy\n    T is D\n    ()\n", "UnprovenConstraint_Kd@Box<U>.(C).X InvalidConstraint_Kd@Box<U>.(C).X is Copy")] // Q-1774 (Q13, added): `Box<U> is C` is unproven whatever the clause says of `X`
     [InlineData("func f<T, U>(value: ref/U)\n    U.(C).X is Copy\n    U is C\n    T is D\n    ()\n", "")]
     [InlineData("func f<T, U>(value: ref/U)\n    S.(C).X is Copy\n    T is D\n    ()\n", "InvalidConstraint_Kd@S.(C).X is Copy")]
     [InlineData("struct W<E>\n    public var item: i32\n    public func m(self)\n        Box<E>.(C).X is Copy\n        E is D\n        ()\n", "InvalidConstraint_Kd@Box<E>.(C).X is Copy")]
@@ -902,7 +905,7 @@ public class ConstraintBindingTest
     [InlineData("func f<U>(value: U)\n    U is D\n    U is Copy\n    ()\n", "")]
     [InlineData("func f<U>(value: U)\n    value is Nope\n    ()\n", "UnresolvedBinding_Kd@value UnresolvedBinding_Kd@Nope")]
     [InlineData("contract K\n    func g<U>()\n        Q is D\n", "UnresolvedBinding_Kd@Q")]
-    [InlineData("contract K\n    func g<U>(v: U)\n        Box<U>.(C).X is Copy\n", "InvalidConstraint_Kd@Box<U>.(C).X is Copy")]
+    [InlineData("contract K\n    func g<U>(v: U)\n        Box<U>.(C).X is Copy\n", "UnprovenConstraint_Kd@Box<U>.(C).X InvalidConstraint_Kd@Box<U>.(C).X is Copy")] // Q-1774 (Q13, added): as the first row
     [InlineData("contract K\n    func g<U>(v: U)\n        U.(C).X is Copy\n        U is C\n", "")]
     [InlineData("func f<U>()\n    U.Nope is D\n    ()\n", "UnresolvedBinding_Kd@U.Nope")]
     [InlineData("func f<U>(value: U)\n    U is C\n    U.(C).Nope is Copy\n    ()\n", "UnresolvedBinding_Kd@U.(C).Nope")]
@@ -911,7 +914,18 @@ public class ConstraintBindingTest
     [InlineData("struct W<U>\n    Box<Nope>.(C).X is Copy\n    U is D\n    public var item: i32\n", "UnresolvedBinding_Kd@Nope")]
     [InlineData("struct W<U>\n    Box<U>.(C).X is Copy\n    U is D\n    public var item: i32\n", "")]
     [InlineData("func f<U>(value: U)\n    S.(C).X is U.(C).X\n    ()\n", "InvalidConstraint_Kd@S.(C).X is U.(C).X UnprovenConstraint_Kd@U.(C).X")] // R7-C3 C3-1b (F's C2 rulings 284 (3), 287; DECISIONS Q13, code): `U.(C).X`'s input `U is C` is unproven, its own record (ruling 255)
-    [InlineData("func f<U>(value: U)\n    S.(C).X is Box<U>.(C).X\n    ()\n", "InvalidConstraint_Kd@S.(C).X is Box<U>.(C).X")] // the use reads the failed premise (SPEC 8.2.3; R7-E5 c2-rw)
+    [InlineData("func f<U>(value: U)\n    S.(C).X is Box<U>.(C).X\n    ()\n", "InvalidConstraint_Kd@S.(C).X is Box<U>.(C).X UnprovenConstraint_Kd@Box<U>.(C).X")] // Q-1774 (Q13, added): as the row before
+    // SPEC 23.1.2 (Q-1774): a projection in a header or a body is a part of each declaration around it, so its missing `U is C` is reported beside the clause of one that failed.
+    [InlineData("func f<U>(value: U, y: ref/U.(C).X)\n    Nope is Copy\n    ()\n", "UnprovenConstraint_Kd@U.(C).X UnresolvedBinding_Kd@Nope")]
+    [InlineData("func f<U>(value: U)\n    Nope is Copy\n    let y: Option<U.(C).X> = .None\n", "UnresolvedBinding_Kd@Nope UnprovenConstraint_Kd@U.(C).X")]
+    [InlineData("struct W<U>\n    Nope is Copy\n    let y: Option<U.(C).X>\n    public init() => self.y = .None\n    public func m<V>(self: ref/Self, v: ref/V.(C).X)\n        ()\n", "UnresolvedBinding_Kd@Nope UnprovenConstraint_Kd@U.(C).X UnprovenConstraint_Kd@V.(C).X")]
+    [InlineData("func f<U>(value: U, y: ref/U.(C).X)\n    U is Nope\n    ()\n", "UnprovenConstraint_Kd@U.(C).X UnresolvedBinding_Kd@Nope")]
+    // The same in an identity premise beside a refuted or a misspelt clause: a failed premise that the reading of the identity met is none of the projection's.
+    [InlineData("func f<U, V>(u: U, v: V)\n    U.(C).X is V.(C).X\n    V is C\n    S is D\n    ()\n", "UnprovenConstraint_Kd@U.(C).X InvalidConstraint_Kd@S is D")]
+    [InlineData("func f<U, V, W>(u: U, v: V, w: W)\n    U.(C).X is V.(C).X\n    V is C\n    W is Nope\n    ()\n", "UnprovenConstraint_Kd@U.(C).X UnresolvedBinding_Kd@Nope")]
+    // SPEC 8.2.3, 23.1.2 (Q-1774; Q13, added): a method's premises that contradict each other are reported beside a failure of the struct; a Contract's own supply rests on its failed clause.
+    [InlineData("struct W<U>\n    Nope is Copy\n    public init() => ()\n    public func m<V>(self: ref/Self, v: ref/V)\n        V is D\n        V is S\n        ()\n", "UnresolvedBinding_Kd@Nope InvalidConstraint_Kd")]
+    [InlineData("contract K: C\n    Nope is Copy\n    func m(self: ref/Self, v: ref/Self.(C).X)\n", "UnresolvedBinding_Kd@Nope")]
     [InlineData("func f<U>(value: U)\n    (U, i32).(C).X is Copy\n    U is D\n    ()\n", "ExpectedSyntax_Kd@i32")] // G507: the expression parser's record (Q13)
     [InlineData("func f<U>(value: U)\n    ().(C).X is Copy\n    U is D\n    ()\n", "UnresolvedBinding_Kd@()")] // G507: Binding forms no Unit-head Type (Q13)
     public void OneInvalidSubjectIsOneRecord(string declaration, string expected)

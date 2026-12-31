@@ -8,88 +8,21 @@ public sealed partial class Binding
 {
     // SPEC 10.5.3, 10.4 step 1 (PLAN G814; rulings G814-1 O3, G814-7 C3): the class of a waiting callable (an awaited anonymous function
     // or function reference) at a slot of its candidate that no evidence binds, its own F, `ref/F` or `uniq/F` (TryCandidateCore's callable
-    // row) or a bare atom of an open Type (the place rule, FitArgumentPart): it keeps its own Function Item or closure Type there, which F
+    // row) or a bare atom of an open Type (the place rule, FitArgument): it keeps its own Function Item or closure Type there, which F
     // binds without erasure, so it is Exact. The one class source of both rows; at a Function Type the callable's fit is an erasure.
     private const ArgumentAdaptation CallableAtSlotClass = ArgumentAdaptation.Exact;
-
-    // SPEC 10.5.1 (G812 rulings 122, 123; ArgFlow ruling 146): the parts awaiting their call (a contextual Case, a named Call, a Case
-    // construction) that the last argument fit kept, each with the Type at its position, the components down to it from the argument
-    // and its checked verdict's classification there (WaitingPart). The outermost fit (FitArgument) starts it; a part's fit within it
-    // (FitArgumentPart) adds to it, and the arms that add a step add it to these too. A value call's run on the split reads it right
-    // after the fit (RunFitFails), and a construction's check below its payloads (FitConstructionAt): UnprovenWaiting.
-    private readonly List<WaitingPart> waitingParts = new();
-
-    // Where the current fit's waiting parts start: those below are an enclosing fit's, which a query inside it keeps
-    // (SuspendJudge sets it, ResumeJudge restores it).
-    private int waitingBase;
-
-    // DECISIONS BU-240 (the owner's O-392 (c), G812 rulings 109, 111; temporary, removed with (R)): the components down to the part
-    // where the last argument fit failed (FitArgument's Inapplicable): a literal's part at its component (ProbeAggregateArgument)
-    // or a join's child position (FitsPosition), below the layer it is borrowed at (FitComposite, FitsPosition), then, below a typed
-    // part, the components its structural fit names (FitTyped), below a part awaiting its call, its checked verdict's (FitChecked,
-    // CheckedVerdict.Misfit); none where the failure is the argument's own. A value call on the split reads it right after the fit and
-    // blames that part's bindings (ArgumentPartFails).
-    private ComponentPath argumentMisfit;
-
-    // The component of `type` (an instance of the Case's enum) that payload `i` of Case `found` takes: its slot where the payload's
-    // declared Type is the enum's slot, else -1 (the position no component path names: ComponentPath).
-    private static int PayloadSlot(BoundType type, BoundEnumCase found, int i)
-        => i < found.Payload.Length && HirTables.TypeOf(found.Payload[i]) is { Kind: BoundTypeKind.Parameter, Symbol: { } slot }
-            ? ContainerSlot(type.Symbol!.Declaration, slot) : -1;
-
-    // The waiting parts met below a part's position (from `from` on), as the enclosing position sees them: within its component
-    // `index`; none (the part's own position, -1) where the part is no component of it.
-    private void WaitingWithin(int from, int index)
-    {
-        for (var i = from; i < this.waitingParts.Count; i++)
-        {
-            this.waitingParts[i] = this.waitingParts[i] with { Path = index < 0 ? default : this.waitingParts[i].Path.Within(index) };
-        }
-    }
-
-    // SPEC 10.1 (ArgFlow ruling 146): the first waiting part the current fit kept (from waitingBase) whose selection at its Type is
-    // Unproven, its own or a part's below it (CheckedVerdict.Selection): an obligation of the selected candidate there; else null.
-    private WaitingPart? UnprovenWaiting()
-    {
-        for (var i = this.waitingBase; i < this.waitingParts.Count; i++)
-        {
-            if (this.waitingParts[i].Selection == CallSelection.Unproven)
-            {
-                return this.waitingParts[i];
-            }
-        }
-
-        return null;
-    }
-
-    // SPEC 3.8 (G812 ruling 116): whether a literal's or a join position's own shape fits its Type; a shape that does not is the
-    // position's own failure (ComponentPath.AtShape), as the structural fit's is.
-    private bool ShapeFits(bool fits)
-    {
-        this.argumentMisfit = fits ? this.argumentMisfit : ComponentPath.AtShape;
-        return fits;
-    }
 
     // SPEC 10.1, 10.2, 10.5.1: whether an argument part fits a candidate's closed Type at its position, by the part's kind, and the
     // operation that adapts it (unset when it does not fit, but for a literal's range shape). A part that awaits its call as a Call or
     // Case is checked against the Type by its own resolution there, once per distinct Type (FitChecked; PLAN G924 AF-3b), and stays
-    // Waiting for the selected candidate's completion, the fit publishing it (waitingParts); an anonymous function (Function) fits by
-    // its signature and a function group (Reference) by its own selection there (SelectReferenceAt). An Aggregate or Join fits by its
+    // Waiting for the selected candidate's completion; an anonymous function (Function) fits by its signature and a function group (Reference) by its own selection there (SelectReferenceAt). An Aggregate or Join fits by its
     // shape and parts; a Literal by its Type (SPEC 12.3), shared-borrowed at ref/T as an owner temporary; a typed part by erasure or the common
     // adaptation, structurally (SPEC 15.6.1). Fitting publishes nothing else. Every site that decides whether an awaiting part fits a
     // closed Type calls this one (FitsPosition, ProbeRangeBoundary, LateType).
     private CandidateApplicability FitArgument(in ArgumentPart part, BoundType type, BindingScope scope, Koto use, out BoundArgumentOperation operation)
     {
-        this.waitingParts.RemoveRange(this.waitingBase, this.waitingParts.Count - this.waitingBase);
-        return this.FitArgumentPart(part, type, scope, use, out operation);
-    }
-
-    // FitArgument within an enclosing fit: a literal's element, a Case's payload, a join's late part.
-    private CandidateApplicability FitArgumentPart(in ArgumentPart part, BoundType type, BindingScope scope, Koto use, out BoundArgumentOperation operation)
-    {
         var core = Core(part);
         operation = default;
-        this.argumentMisfit = default;
         var kind = this.KindOf(core);
         switch (kind)
         {
@@ -154,12 +87,13 @@ public sealed partial class Binding
             // SPEC 4.3: a call-argument array literal fits the candidate's owned fixed array of exactly its length, or its owned Array:
             // the shape it constructs there (ConstructsAt, the one array length rule); SPEC 3.8: a Tuple literal a Tuple of its length;
             // SPEC 12.4.3: a Dictionary literal, the remaining form of LiteralPartCount, a Dictionary (ExpectedChild).
-            if (!this.ShapeFits(source switch
+            var shaped = source switch
             {
                 ArrayLiteralKoto array => expected.Semantics == SemanticsKind.Owner && this.ConstructsAt(array, expected),
                 TupleLiteralKoto tuple => TupleShapeAt(tuple, expected),
                 _ => ExpectedChild(source, 0, expected) is not null,
-            }))
+            };
+            if (!shaped)
             {
                 return CandidateApplicability.Inapplicable;
             }
@@ -167,13 +101,10 @@ public sealed partial class Binding
             var first = this.positionOperations.Count;
             for (var i = 0; i < count; i++)
             {
-                var met = this.waitingParts.Count;
                 var part = LiteralPart(source, i, out var child);
                 var result = this.FitElement(part, ExpectedChild(source, child, expected)!, scope);
-                this.WaitingWithin(met, child);
                 if (result != CandidateApplicability.Applicable)
                 {
-                    this.argumentMisfit = this.argumentMisfit.Within(child);
                     return result;
                 }
             }
@@ -190,7 +121,7 @@ public sealed partial class Binding
         {
             // SPEC 4.6.2: the candidate's range of this shape supplies each literal-only boundary's S or E; a typed boundary
             // must supply exactly its Type argument, through a value read.
-            if (!this.ShapeFits(this.IsRangeShape(range, expected)))
+            if (!this.IsRangeShape(range, expected))
             {
                 return CandidateApplicability.Inapplicable;
             }
@@ -208,7 +139,7 @@ public sealed partial class Binding
     // waiting one that checks there is Applicable here; the selected candidate completes it.
     private CandidateApplicability FitElement(Koto part, BoundType type, BindingScope scope)
     {
-        var fit = this.FitArgumentPart(part, type, scope, part, out var operation);
+        var fit = this.FitArgument(part, type, scope, part, out var operation);
         if (fit is CandidateApplicability.Applicable or CandidateApplicability.Waiting)
         {
             this.positionOperations.Add(operation);
@@ -335,11 +266,7 @@ public sealed partial class Binding
         var inner = ArgumentAdaptation.Exact; // A value's parts: it ranks by its own fit.
         if (shape is not null && this.Materialization(shape, type, this.PartScope(shape, scope)) is { } value)
         {
-            var met = this.waitingParts.Count;
-            var fits = this.FitsPosition(start, value, value, scope, ref inner); // At U, Materialization gives null: one level.
-            this.WaitingWithin(met, 0); // The position is the layer's target, as FitComposite's literal is.
-            this.argumentMisfit = fits ? this.argumentMisfit : this.argumentMisfit.Within(0);
-            return fits;
+            return this.FitsPosition(start, value, value, scope, ref inner); // At U, Materialization gives null: one level.
         }
 
         var held = false;
@@ -352,11 +279,11 @@ public sealed partial class Binding
                 _ when this.PartFailed(part) => true, // SPEC 23.1.2: what only a failed part would cause is dependent.
                 (_, var node) when type.ContainsOpenSlot && this.PlacedAtOpenSlot(node, this.KindOf(node), type, this.PartScope(part, scope)) =>
                     held = true, // SPEC 10.5.1, 10.8 (the place rule; PLAN G814 R): a part placed at a bare atom holds whole, walked no further.
-                _ when this.AwaitsParameterType(part) => this.FitArgumentPart(
+                _ when this.AwaitsParameterType(part) => this.FitArgument(
                     part, target ?? this.WaitedTypeAt(part, type, common) ?? type, this.PartScope(part, scope), part, out operation) != CandidateApplicability.Inapplicable,
-                (PartKind.Aggregate, TupleLiteralKoto tuple) => this.ShapeFits(TupleShapeAt(tuple, type)),
-                (PartKind.Aggregate, ArrayLiteralKoto array) => this.ShapeFits(this.ArrayShapeAt(array, type)),
-                (PartKind.Aggregate, DictionaryLiteralKoto dictionary) => this.ShapeFits(ExpectedChild(dictionary, 0, type) is not null),
+                (PartKind.Aggregate, TupleLiteralKoto tuple) => TupleShapeAt(tuple, type),
+                (PartKind.Aggregate, ArrayLiteralKoto array) => this.ArrayShapeAt(array, type),
+                (PartKind.Aggregate, DictionaryLiteralKoto dictionary) => ExpectedChild(dictionary, 0, type) is not null,
                 (_, var node) when this.TypedPositionPart(part) is not null =>
                     this.FitTyped(part, node, type, this.PartScope(part, scope), part, out operation) == CandidateApplicability.Applicable,
                 _ when this.IsAggregatePart(part) => this.FitsWholeAt(part, type, scope),
@@ -379,17 +306,10 @@ public sealed partial class Binding
         for (var i = 0; i < children; i++)
         {
             var child = this.positionParts.Count;
-            var met = this.waitingParts.Count;
             var fits = this.AddChildPosition(start, end, i, type) is { } element && this.FitsPosition(child, element, element, scope, ref inner);
             this.ClosePosition(child);
-            var component = LiteralPartChild(shape!, i); // LiteralPart's `child`; the shape's row above fitted `type`.
-            this.WaitingWithin(met, component);
             if (!fits)
             {
-                // ComponentPath (G812 rulings 112, 114): the failing child leaves the position at its component, a Tuple's element,
-                // an array's element or a Dictionary's key or value (ExpectedChild), as a literal's part does (ProbeAggregateArgument),
-                // so the path is the argument's.
-                this.argumentMisfit = this.argumentMisfit.Within(component);
                 return false;
             }
         }
@@ -409,20 +329,13 @@ public sealed partial class Binding
     {
         var valueType = this.ExpectedValueType(node, type, scope, out var temporary, out var borrow);
         var first = this.positionOperations.Count;
-        var met = this.waitingParts.Count;
         var least = ArgumentAdaptation.Exact;
         var join = this.KindOf(node) == PartKind.Join ? ControlFlowExpression(node) : null;
         var result = join is null ? this.ProbeAggregateArgument(node, valueType, scope)
             : this.FitsJoin(join, valueType, scope, out least) ? CandidateApplicability.Applicable : CandidateApplicability.Inapplicable;
-        if (temporary is not null)
-        {
-            this.WaitingWithin(met, 0); // The literal is the layer's target, the owner temporary of U at `ref/U` (Materialization).
-        }
-
         if (result != CandidateApplicability.Applicable)
         {
             this.positionOperations.RemoveRange(first, this.positionOperations.Count - first);
-            this.argumentMisfit = temporary is not null ? this.argumentMisfit.Within(0) : this.argumentMisfit; // The literal is the layer's target.
         }
 
         operation = result != CandidateApplicability.Applicable ? default : new(
@@ -440,8 +353,7 @@ public sealed partial class Binding
     // SPEC 10.2 row 2, 10.2.2, 3.6: a composite checked against its expected Type `type`: its value Type, the owner temporary's U at
     // `ref/U` (Materialization, `temporary`) else `type` itself, and at `ref/U` that temporary's shared borrow (TemporaryBorrow, `borrow`:
     // the operation's AdaptedType). FitComposite's Types at the trial's parameter Type, and the call's completion of them at the completed
-    // one (CompleteOperationTypes), so a callee Origin the solve opened only after the trial is the call's own region there, never the
-    // callee's atom (15.6.4 step 1, 15.3.6), and nothing is substituted twice.
+    // one (CompleteOperationTypes), so nothing is substituted twice.
     private BoundType ExpectedValueType(Koto part, BoundType type, BindingScope scope, out BoundType? temporary, out BoundType? borrow)
     {
         var node = KotoHelper.UnwrapParentheses(part);
@@ -499,20 +411,12 @@ public sealed partial class Binding
 
         if (!this.AdaptInput(
                 core, FixedPattern.Open(type), actual, scope, null, null, out var adapted, out var quality, out var kind, recordPair: false, deferAcquisition: true) ||
-            !this.FitsStructuralPartAt(adapted, type, use, scope, out _, out this.argumentMisfit))
+            !this.FitsStructuralPartAt(adapted, type, use, scope))
         {
             return CandidateApplicability.Inapplicable;
         }
 
         operation = new(part.Node, actual, type, kind, quality, AdaptedType: adapted);
         return CandidateApplicability.Applicable;
-    }
-
-    // A part awaiting its call that a fit met: the part, the Type at its position and the components down to it, with its checked
-    // verdict's classification there and the components from it down to an unproven part (CheckedVerdict.Selection, Misfit).
-    private readonly record struct WaitingPart(Koto Part, BoundType Type, ComponentPath Path, CallSelection Selection = CallSelection.Selected, ComponentPath Misfit = default)
-    {
-        // The components from the fitted argument down to the unproven part.
-        internal ComponentPath Unproven => this.Misfit.Within(this.Path);
     }
 }

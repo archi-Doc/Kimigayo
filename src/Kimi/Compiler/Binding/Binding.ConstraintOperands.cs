@@ -1,13 +1,13 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
 // Owns the facts of a constraint's operand Types: whether a part of an operand names a declaration whose context failed (Invalid) or is not
 // yet resolved (Unresolved), which a proof reads before it judges the proposition (JudgeConstraintAtom, the capability requests),
-// whether a part is an associated projection (an interned constraint's HasAssociatedProjection), and the parameters and projections
-// occurring in the operand Types (AbstractParts, the arithmetic direction check's seeds). Each walk visits a distinct part once per
+// and whether a part is an associated projection (an interned constraint's HasAssociatedProjection). Each walk visits a distinct part once per
 // query (DECISIONS BU-19). Reads binding states and their retained part causes; never binds or reports.
 public sealed partial class Binding
 {
@@ -79,12 +79,14 @@ public sealed partial class Binding
         return cause;
     }
 
-    // That nearest failed declaration (or conditional conformance) itself, which is Invalid (InvalidDeclarationCause).
+    // That nearest failed declaration (or conditional conformance) itself, which is Invalid (InvalidDeclarationCause). A Duplicate is a failure of the
+    // pair (SPEC 9.1), so it is no failed context of what stands inside either of the two.
     private Koto? FailedDeclarationContext(Koto declaration)
     {
         for (Koto? node = declaration; node is not null; node = node.Parent)
         {
-            if ((node is DeclarationKoto or SyntaxFormKoto { Akind: KotoKind.ConditionalConformance }) && this.InvalidDeclarationCause(node) is not null)
+            if ((node is DeclarationKoto or SyntaxFormKoto { Akind: KotoKind.ConditionalConformance }) && this.InvalidDeclarationCause(node) is { } cause &&
+                (ReferenceEquals(node, declaration) || this.RecordedFailure(cause) != BindingRequirement.Duplicate))
             {
                 return node;
             }
@@ -108,15 +110,14 @@ public sealed partial class Binding
         return null;
     }
 
-    // SPEC 23.1.2: whether a declaration is failed for the check reading it: Invalid, but not the declaration whose own validation step
-    // runs, whatever that step recorded against it (validationStep: a self-read is no failed input). Every read of a declaration's
-    // failure in a proof goes through it. Its readers (F's C2 ruling 328): InvalidDeclarationCause, the context's owner, which a leaf
-    // capability's Type reads (Capabilities' ObjectPayload and Sealed: a declaration whose own failure is its premise error keeps its
-    // context, SPEC 8.2.3, so k2n's own parent ObjectPayload is judged); and the raw failure of a
-    // conformance's Contract (ConformanceEvidence, ResolveConformance; uses of a failed Contract rest on its record,
-    // RecursiveContractTest's `Missing is Copy` rows).
+    // SPEC 23.1.2: whether a declaration is failed for the check reading it: Invalid, and none that the part whose own judgment runs is or
+    // stands in (judgedPart). Every read of a declaration's failure in a proof goes through it. Its readers
+    // (F's C2 ruling 328): InvalidDeclarationCause, the context's owner, which a leaf capability's Type reads (Capabilities' ObjectPayload
+    // and Sealed: a declaration whose own failure is its premise error keeps its context, SPEC 8.2.3, so k2n's own parent ObjectPayload is
+    // judged); and the raw failure of a conformance's Contract (ConformanceEvidence, ResolveConformance; uses of a failed Contract rest on
+    // its record, RecursiveContractTest's `Missing is Copy` rows).
     private bool DeclarationFailed(Koto declaration)
-        => HirTables.State(declaration) == BindingState.Invalid && !ReferenceEquals(declaration, this.validationStep);
+        => HirTables.State(declaration) == BindingState.Invalid && !(this.judgedPart is { } part && IsWithin(part, declaration));
 
     private Koto? InvalidDeclarationCause(Koto declaration)
     {
@@ -148,7 +149,7 @@ public sealed partial class Binding
     // evaluation to its settle (BeginClearParts, EndClearParts), so a chain of works whose Types share their parts walks each part once,
     // not once per work. Its fixed inputs are the declaration contexts' states, which change during a request only through the change
     // signal's writer (Invalidated: AddProblem, FailPremise), so a moved signal begins a new query; the request binds no declaration (the
-    // engine runs after declarations are bound, ProofsAnswer) and runs inside one validation step (validationStep). Only a clear
+    // engine runs after declarations are bound, ProofsAnswer) and runs inside one check (judgedPart). Only a clear
     // answer is kept, so a failed context is read, and joins the proof (ReadFailedDeclaration), at every query. Outside a request
     // the query is 0: no part is kept. A request begun inside another ends both queries (the outer one walks on without the memo).
     private uint ClearQuery()
@@ -291,46 +292,6 @@ public sealed partial class Binding
         }
 
         return null;
-    }
-
-    // The parameters and projections (BoundType.IsAbstractType: a Semantics binder, the whole `s/T`, has no Contract row) occurring in a
-    // constraint's operand Types, appended to `into`: in its subject, its required Type and its Contract's arguments, at every part (a
-    // constructed Type's components, a projection's subject and Contract arguments), and in an And's, Or's or Not's operands. One query
-    // may span several constraints; each distinct part is met once in it, a leaf too (the list is the walk's answer, so a leaf is
-    // recorded rather than answered again).
-    private void AbstractParts(BoundConstraint constraint, uint query, List<BoundType> into)
-    {
-        this.AbstractParts(constraint.Subject, query, into);
-        this.AbstractParts(constraint.RequiredType, query, into);
-        this.AbstractParts(constraint.Contract?.Type, query, into);
-        if (constraint.Left is { } left)
-        {
-            this.AbstractParts(left, query, into);
-        }
-
-        if (constraint.Right is { } right)
-        {
-            this.AbstractParts(right, query, into);
-        }
-    }
-
-    private void AbstractParts(BoundType? type, uint query, List<BoundType> into)
-    {
-        if (type is not { HasAbstractPart: true } || this.visitedParts.TryGet(type, query, out _))
-        {
-            return;
-        }
-
-        this.visitedParts.Set(type, query, 1);
-        if (type.IsAbstractType)
-        {
-            into.Add(type);
-        }
-
-        for (var i = 0; i < type.Components.Count; i++)
-        {
-            this.AbstractParts(type.Components[i], query, into);
-        }
     }
 
     private bool ProjectionPart(BoundType type, uint query)

@@ -1,12 +1,12 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Checking;
-using Kimi.Compiler;
+using Kimi.Csp;
 using Kimi.Diagnostics;
 
 namespace Kimi.Lsp;
 
-#pragma warning disable SA1201, SA1202, SA1204, SA1402, SA1600, SA1649 // Internal state-owner vocabulary.
+#pragma warning disable SA1201, SA1202, SA1204, SA1402, SA1600, SA1649 // Internal window vocabulary.
 
 internal readonly record struct HoverParticipant(UnitKey Key, long Generation, HoverDocument Document);
 
@@ -58,7 +58,7 @@ internal sealed class HoverState(HoverParticipant[] participants, bool markdown,
         {
             return this.FindCore(text, position);
         }
-        catch (Exception ex) when (Compilation.OptionalHoverFailure(ex))
+        catch (Exception ex) when (HoverLimits.OptionalHoverFailure(ex))
         {
             return new(null, default, "Hover request failed: " + ex.Message);
         }
@@ -170,7 +170,7 @@ internal sealed class HoverState(HoverParticipant[] participants, bool markdown,
         {
             return new(null, ex.Message);
         }
-        catch (Exception ex) when (Compilation.OptionalHoverFailure(ex))
+        catch (Exception ex) when (HoverLimits.OptionalHoverFailure(ex))
         {
             return new(null, "Hover request failed: " + ex.Message, false);
         }

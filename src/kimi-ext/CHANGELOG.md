@@ -1,5 +1,9 @@
 # Change Log
 
+## 0.0.13
+
+- Start the language server with `kimi csp`, the compiler's one server command. This version needs a compiler that has it: an older one, which has `kimi lsp` instead, answers that the command is unknown.
+
 ## 0.0.12
 
 - Color Origin braces: `origin`, `own` and `static` inside them, the Semantics word before them, and a Type name after `}.`. `during` is no longer a keyword.
@@ -7,6 +11,7 @@
 - Color `as` between a parameter's two Names as a keyword, no longer as an operator, and the Name of an alias before `=`.
 - `place`, `++` and `--` are no longer colored.
 - Color `@clone`, `@downgrade`, `@upgrade`, `@exchange` and `@swap` as explicit operations.
+- Color `unsafe` wherever it stands, now that an Unsafe Block is an expression, and indent after a line that ends with it, as after `do`.
 
 ## 0.0.11
 

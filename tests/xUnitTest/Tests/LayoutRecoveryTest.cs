@@ -98,11 +98,24 @@ public class LayoutRecoveryTest(ITestOutputHelper output)
         var identity = SourceIdentity.FromPath(path);
         foreach (var capability in new[] { false, true })
         {
-            var sent = WorkspaceCheck.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, capability)[identity];
+            var sent = DiagnosticPlacement.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, capability)[identity];
             Assert.Equal(result.Diagnostics.Select(static x => x.Display!.Range!.Value), sent.Select(static x => x.Range));
             output.WriteLine(System.Text.Json.JsonSerializer.Serialize(sent));
         }
     }
+
+    // SPEC 14.7, F.4.4, 23.1.2: a branch body that the parser refused ends before its if's else, so that no other branch is lost with it and
+    // no else is read as omitted; one that is truly omitted gives its own record. Inside a grouping the rest of the item goes with the body, so
+    // that `(2 + 3)` is no call of the if.
+    [Theory]
+    [InlineData("if first 1 else => 2", "ExpectedSyntax_Kd: let size = if first 1 else => 2")]
+    [InlineData("if first => 1 else if second 2 else => 3", "ExpectedSyntax_Kd: let size = if first => 1 else if second 2 else => 3")]
+    [InlineData("if first 1 else => true", "ExpectedSyntax_Kd: let size = if first 1 else => true | TypeMismatch_Kd: return size")]
+    [InlineData("if first 1 else => missing", "ExpectedSyntax_Kd: let size = if first 1 else => missing | UnresolvedBinding_Kd: let size = if first 1 else => missing")]
+    [InlineData("(if first => sizeOf(second, first) else (2 + 3))", "ExpectedSyntax_Kd: let size = (if first => sizeOf(second, first) else (2 + 3))")]
+    [InlineData("if first 1", "ExpectedSyntax_Kd: let size = if first 1 | TypeMismatch_Kd: return size")]
+    public void ARefusedBranchBodyLeavesTheElseToItsIf(string value, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(value, $"func sizeOf(first: bool, second: bool) -> i32\n    let size = {value}\n    return size\n()", records);
 
     [Trait("Purpose", "Allocation")]
     [Fact]

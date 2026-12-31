@@ -74,7 +74,7 @@ public class AnonymousArgumentInferenceTest(ITestOutputHelper output)
     [InlineData("Exclusive", "func bump<F>(action: ref/F, x: uniq/i32) -> ()\n    F is Callable<(uniq/i32) -> ()>\n    action(x)\n", "var y: i32 = 4\nbump(func (n: uniq/i32) => n@follow += 1, y@uniq)\nrequire y == 5 else => $abort(\"bump\")")]
     [InlineData("SlotFromHeader", "func run<T, F>(action: ref/F) -> i32\n    F is Callable<(ref/T) -> i32>\n    return 7\n", "require run(func (n: ref/i32) -> i32 => n@follow) == 7 else => $abort(\"run\")")]
     [InlineData("GenericCommon", "func run<T>(value: ref/T, action: (ref/T) -> i32) -> i32\n    return action(value)\n", "require run(x@ref, func (n: ref/i32) => n@follow) == 5 else => $abort(\"run\")")]
-    [InlineData("TwoInputs", "func both<F>(action: ref/F, p: ref/i32, q: ref/i32) -> i32\n    F is Callable<(ref/i32, ref/i32) -> ref/i32>\n    return action(p, q)@follow\n", "let w: i32 = 6\nrequire both(func (a: ref/i32, b: ref/i32) -> ref/i32 => a, x@ref, w@ref) == 5 else => $abort(\"both\")")]
+    [InlineData("TwoInputs", "func both<F>(action: ref/F, p: ref/i32, q: ref/i32) -> i32\n    F is Callable<(ref/i32, ref/i32) -> ref/i32>\n    return action(p, q)@follow\n", "let w: i32 = 6\nrequire both(func (a: ref/i32, b: ref/i32) -> ref{a and b}/i32 => a, x@ref, w@ref) == 5 else => $abort(\"both\")")]
     [InlineData("SlotStructure", "func run<T, F>(action: ref/F) -> i32\n    F is Callable<(T) -> ()>\n    return 7\n", "require run(func (n: ref/i32) => ()) == 7 else => $abort(\"slot\")")]
     [InlineData("FixedInput", "", "let r: ref/i32 = x@ref\nlet g: (ref{r}/i32) -> i32 = func (n: ref/i32) => n@follow\nrequire g(r) == 5 else => $abort(\"fixed\")")]
     public void WrittenPerCallHeadersAreSignatureEvidence(string name, string declarations, string use)
@@ -146,7 +146,7 @@ public class AnonymousArgumentInferenceTest(ITestOutputHelper output)
         var identity = SourceIdentity.FromPath(path);
         foreach (var related in new[] { false, true })
         {
-            var sent = Assert.Single(WorkspaceCheck.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, related)[identity]);
+            var sent = Assert.Single(DiagnosticPlacement.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, related)[identity]);
             Assert.Equal(error.Display!.Range, sent.Range);
             Assert.Contains(error.Label, sent.Message, StringComparison.Ordinal);
             output.WriteLine(System.Text.Json.JsonSerializer.Serialize(sent));
@@ -167,7 +167,7 @@ public class AnonymousArgumentInferenceTest(ITestOutputHelper output)
         Assert.NotNull(closure.ClosureOf());
     }
 
-    // SPEC 10.5.4, 10.8 (PLAN G886): the parts a header writes are sources as a known signature's are, read again once another part of the
+    // SPEC 10.5.4, 10.8 (DECISIONS R7-M667): the parts a header writes are sources as a known signature's are, read again once another part of the
     // header, another header or an argument fixes the binder of a layer they met, in either order.
     [Theory]
     [InlineData("head-one-v", "func apply<F, s/T, X>(f: ref/F) -> i32\n    s is owner or ref\n    F is Callable<(s/Option<X>, s/T) -> i32>\n    return 0\nfunc use() -> i32 => apply(func (a: Option<i32>, b: i64) -> i32 => 0)\n", "clean")]

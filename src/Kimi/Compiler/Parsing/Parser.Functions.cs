@@ -63,7 +63,8 @@ public static partial class Parser
     /// <param name="Parameters">The parameters, or <see langword="null"/> when none was kept.</param>
     /// <param name="NameBoundary">The index of the first named parameter, or -1 without a boundary.</param>
     /// <param name="Close">The closing parenthesis.</param>
-    private readonly record struct ParameterList(List<FunctionParameterKoto>? Parameters, int NameBoundary, SourceSpan Close);
+    /// <param name="Lost">The Error of a parameter that was not kept, or <see langword="null"/>.</param>
+    private readonly record struct ParameterList(List<FunctionParameterKoto>? Parameters, int NameBoundary, SourceSpan Close, DiagnosticKey? Lost);
 
     /// <summary>Parses a function header after its keyword: the Name, Type parameters, parameters and result (SPEC 7.1, Appendix F FunctionHeader).</summary>
     /// <param name="reader">The token reader; at <c>init</c> for a Constructor.</param>
@@ -117,7 +118,7 @@ public static partial class Parser
                 : ParseGenericParameters(ref reader, out slotConstraints, allowLength: true);
         }
 
-        RejectCallableOriginList(ref reader);
+        var originHeader = ParseSignatureHeader(ref reader);
         if (!reader.TryConsume(TokenKind.OpenParenthesis, out _, true) || ParseParameterList(ref reader, form) is not { } list)
         {
             return Omitted(ref reader, form);
@@ -157,6 +158,8 @@ public static partial class Parser
             functionKoto.AddTypeConstraint(slotConstraints[i]);
         }
 
+        functionKoto.SetOriginHeader(originHeader);
+        RestHeader(ref reader, originHeader, list.Lost);
         if (form == FunctionForm.Expression)
         {
             if (methodName.Length != 0)
@@ -251,7 +254,7 @@ public static partial class Parser
         }
 
         var token = reader.CurrentToken;
-        if (form == FunctionForm.Expression && token.Kind == TokenKind.OpenParenthesis)
+        if (form == FunctionForm.Expression && token.Kind is TokenKind.OpenParenthesis or TokenKind.OpenBrace)
         {
             name = string.Empty;
             return true;
@@ -307,6 +310,7 @@ public static partial class Parser
         var nameBoundary = -1;
         var afterComma = false;
         var precedingComma = default(SourceSpan);
+        DiagnosticKey? lost = null;
         while (reader.CanRead)
         {
             // Attributes precede a parameter's Name, and the one boundary precedes the named section; either may follow the other.
@@ -378,6 +382,10 @@ public static partial class Parser
             {
                 (parameters ??= new(4)).Add(parameter);
             }
+            else
+            {
+                lost = reader.Diagnostic.LastError;
+            }
 
             reader.SkipSeparators();
             if (reader.CurrentTokenKind == TokenKind.Comma)
@@ -420,7 +428,7 @@ public static partial class Parser
             reader.Diagnostic.Add(close, DiagnosticCode.EmptyNamedParameterSection_Kd);
         }
 
-        return new(parameters, nameBoundary, close);
+        return new(parameters, nameBoundary, close, lost);
     }
 
     /// <summary>

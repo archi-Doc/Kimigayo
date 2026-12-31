@@ -516,8 +516,8 @@ public partial class ResultPremiseTest
     [InlineData("func f<s/T, U>(x: s/T, w: ref{origin p}/T) -> Option<ref/U>\n    s is owner or ref\n    let v: Option<ref{p}/U> = .None\n    return .None\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@ref{p}/U")] // oc-res-i (I)
     [InlineData("func f<s/T, U>(x: s/T, w: ref{origin p}/(s/T), h: (i32) -> Option<ref{p}/U>) -> Option<ref/U>\n    s is owner or ref\n    return .None\npublic func main() => ()\n", "")] // decl-oc-v (V)
     [InlineData("func f<s/T, U>(x: s/T, w: ref{origin p}/T, h: (i32) -> Option<ref{p}/U>) -> Option<ref/U>\n    s is owner or ref\n    return .None\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@ref{p}/U")] // decl-oc-i (I)
-    [InlineData("func one<k/V>(x: k/V, z: ref{static}/i32) -> ref/i32\n    k is owner or ref\n    return z\nfunc f<s/T>(x: s/T, w: ref{origin q}/(s/T), z: ref{static}/i32) -> ref{q}/i32\n    s is owner or ref\n    return one(x@move, z)\npublic func main() => ()\n", "")] // oc-one-v (V)
-    [InlineData("func one<k/V>(x: k/V, z: ref{static}/i32) -> ref/i32\n    k is owner or ref\n    return z\nfunc f<s/T>(x: s/T, w: ref{origin q}/T, z: ref{static}/i32) -> ref{q}/i32\n    s is owner or ref\n    return one(x@move, z)\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@one(x@move, z)")] // oc-one-i (I)
+    [InlineData("func one<k/V>(x: k{origin xOrigin}/V, z: ref{static}/i32) -> ref{xOrigin}/i32\n    k is owner or ref\n    return z\nfunc f<s/T>(x: s/T, w: ref{origin q}/(s/T), z: ref{static}/i32) -> ref{q}/i32\n    s is owner or ref\n    return one(x@move, z)\npublic func main() => ()\n", "")] // oc-one-v (V)
+    [InlineData("func one<k/V>(x: k{origin xOrigin}/V, z: ref{static}/i32) -> ref{xOrigin}/i32\n    k is owner or ref\n    return z\nfunc f<s/T>(x: s/T, w: ref{origin q}/T, z: ref{static}/i32) -> ref{q}/i32\n    s is owner or ref\n    return one(x@move, z)\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@one(x@move, z)")] // oc-one-i (I)
     [InlineData("func f<s/T>(x: s/T, w: ref{origin p}/(s/T), y: Option<ref{origin a}/i32>) -> Option<ref/ref{a}/i32>\n    s is owner or ref\n    let v: Option<ref{p}/ref{a}/i32> = .None\n    return .None\npublic func main() => ()\n", "")] // oc-named-v (V)
     [InlineData("func f<s/T>(x: s/T, w: ref{origin p}/T, y: Option<ref{origin a}/i32>) -> Option<ref/ref{a}/i32>\n    s is owner or ref\n    let v: Option<ref{p}/ref{a}/i32> = .None\n    return .None\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@ref{p}/ref{a}/i32")] // oc-named-i (I)
     [InlineData("func putAny<U>(t: uniq/U, v: U) => ()\nfunc f<s/T>(x0: s/T, p: uniq{origin c}/i32, z: ref{origin b}/ref{c}/i32, t: uniq{origin w}/ref{b}/i32)\n    s is owner or ref\n    p@follow = 5\n    putAny(t, p@follow@ref)\npublic func main() => ()\n", "")] // ret5-v (V)
@@ -805,8 +805,9 @@ public partial class ResultPremiseTest
         "    public init() => self.u = .None\n" + Annotated;
 
     // SPEC 15.6.1 (PLAN G3020): a written Type of a body's expression owes at its own node every relation it needs, between fixed Origins too,
-    // as a local's annotation does; a premise of the body proves it. A constructor's call records the same relation at the call too, and a
-    // projection written in the signature (subject, reference) is no premise yet, so its parts between fixed Origins are not asked.
+    // as a local's annotation does; a premise of the body proves it. A constructor's call records the same relation at the call too. A
+    // projection's Type holds neither its subject nor its Contract reference: in an expression the projection owes them with that Type, one row, and in
+    // a local's annotation each owes its own.
     [Theory]
     [InlineData("whole", "s outlives q\n    let z = Option<Zn<ref{s}/i32>{q}>.None\n", "")]
     [InlineData("whole_n", "let z = Option<Zn<ref{s}/i32>{q}>.None\n", "UnprovenOriginRelation_Kd Zn<ref{s}/i32>{q}")]
@@ -837,6 +838,18 @@ public partial class ResultPremiseTest
     [InlineData("nested_input", "func g(h: Option<Zn<ref{s}/i32>{q}>) -> i32\n        let z = Option<Zn<ref{s}/i32>{q}>.None\n        return 1\n", "")]
     [InlineData("subject", "func g(h: Option<Zn<ref{s}/i32>{q}.(Kk).X>) -> i32\n        let z = Option<Zn<ref{s}/i32>{q}.(Kk).X>.None\n        return 1\n", "")]
     [InlineData("reference", "func g(h: Option<Xg<Zn<ref{s}/i32>{q}>.(Cg<Zn<ref{s}/i32>{q}>).Y>) -> i32\n        let z = Option<Xg<Zn<ref{s}/i32>{q}>.(Cg<Zn<ref{s}/i32>{q}>).Y>.None\n        return 1\n", "")]
+    [InlineData("subject", "s outlives q\n    let z = Option<Zn<ref{s}/i32>{q}.(Kk).X>.None\n", "")]
+    [InlineData("subject_n", "let z = Option<Zn<ref{s}/i32>{q}.(Kk).X>.None\n", "UnprovenOriginRelation_Kd Zn<ref{s}/i32>{q}.(Kk).X")]
+    [InlineData("subject_argument", "s outlives q\n    let z = Option<Zh<Zn<ref{s}/i32>{q}>.(Kk).X>.None\n", "")]
+    [InlineData("subject_argument_n", "let z = Option<Zh<Zn<ref{s}/i32>{q}>.(Kk).X>.None\n", "UnprovenOriginRelation_Kd Zh<Zn<ref{s}/i32>{q}>.(Kk).X")]
+    [InlineData("contract_reference", "s outlives q\n    let z = Option<Xg<Zn<ref{s}/i32>{q}>.(Cg<Zn<ref{s}/i32>{q}>).Y>.None\n", "")]
+    [InlineData("contract_reference_n", "let z = Option<Xg<Zn<ref{s}/i32>{q}>.(Cg<Zn<ref{s}/i32>{q}>).Y>.None\n", "UnprovenOriginRelation_Kd Xg<Zn<ref{s}/i32>{q}>.(Cg<Zn<ref{s}/i32>{q}>).Y")]
+    [InlineData("annotated_subject", "s outlives q\n    let z: Option<Zn<ref{s}/i32>{q}.(Kk).X> = .None\n", "")]
+    [InlineData("annotated_subject_n", "let z: Option<Zn<ref{s}/i32>{q}.(Kk).X> = .None\n", "UnprovenOriginRelation_Kd Zn<ref{s}/i32>{q}")]
+    [InlineData("annotated_subject_argument", "s outlives q\n    let z: Option<Zh<Zn<ref{s}/i32>{q}>.(Kk).X> = .None\n", "")]
+    [InlineData("annotated_subject_argument_n", "let z: Option<Zh<Zn<ref{s}/i32>{q}>.(Kk).X> = .None\n", "UnprovenOriginRelation_Kd Zh<Zn<ref{s}/i32>{q}>")]
+    [InlineData("annotated_contract_reference", "s outlives q\n    let z: Option<Xg<Zn<ref{s}/i32>{q}>.(Cg<Zn<ref{s}/i32>{q}>).Y> = .None\n", "")]
+    [InlineData("annotated_contract_reference_n", "let z: Option<Xg<Zn<ref{s}/i32>{q}>.(Cg<Zn<ref{s}/i32>{q}>).Y> = .None\n", "UnprovenOriginRelation_Kd Cg<Zn<ref{s}/i32>{q}>; UnprovenOriginRelation_Kd Xg<Zn<ref{s}/i32>{q}>")]
     public void AnExpressionsTypeOwesItsRelationsAtItsNode(string form, string local, string records)
         => OriginRelationDiagnosticTest.AssertRecords(form, Forming + "    " + local + "    return 1\n", records, null);
 

@@ -30,7 +30,7 @@ Each line names a feature outside this revision ([§1.3](../01-overview.md#13-no
 - Partial or conditional explicit specialization, specialization priorities, generic Container specialization. [§8.13](../08-generics-constraints-and-contracts.md#813-explicit-full-function-specialization)
 - Overload ranking of a direct match against callable erasure. [§10.7](../10-overload-resolution-and-inference.md#107-callable-signature-compatibility)
 - Release comparison of ObjectCallCompatible status against a previously published Package version. [§12.7](../12-expressions.md#127-object-receiver-compatibility)
-- Transparent source Type aliases. [§18.2](../18-modules-and-dependencies.md#182-aliases)
+(nothing)
 - Composition Root Entry/Provider declarations and selection, including test composition. [§13.8](../13-operators-and-assignment.md#138-reserved-syntax-and-the-composition-root)
 
 ## D.3. Enums, Patterns and failure
@@ -39,12 +39,13 @@ Each line names a feature outside this revision ([§1.3](../01-overview.md#13-no
 - Guard candidate capture syntax; Pattern-local acquisition selectors such as a per-binding `@move` or `@ref`. [§14.8.3](../14-control-flow.md#1483-guards), [§15.1.6](../15-ownership-and-lifetime-analysis.md#1516-match-and-for-subjects)
 - Refutable Patterns in further binding constructs. [§14.8](../14-control-flow.md#148-match)
 - Public non-exhaustive enums, empty enums, enum representation and ABI guarantees. [§6.5.1](../06-declarations-and-containers.md#651-cases-and-payloads)
+- `var` and `_` in a named term, a named term in a match guard, and Patterns in conditions. [§14.10.1](../14-control-flow.md#14101-named-terms)
 - User-defined try support and try blocks. [§17.3](../17-failure-handling.md#173-try-propagation)
 
 ## D.4. Ownership, lifetimes and effects
 
 - Additional dynamic Move Paths. [§15.1.3](../15-ownership-and-lifetime-analysis.md#1513-move-paths-and-partial-move)
-- Non-static erased views (existential object views hiding non-static payload dependencies), static-Place Origins, and higher-ranked Origins beyond omitted per-call Origins and Origin-parameterized associated Types: names and Origin clauses for the per-call Origins of a Function Type or `Callable` (a name declared with `origin` inside a Function Type belongs to the enclosing declaration, [§15.3.4](../15-ownership-and-lifetime-analysis.md#1534-names-scope-and-quantification)).
+- Non-static erased views (existential object views hiding non-static payload dependencies), static-Place Origins, and higher-ranked Origins beyond per-call Origins and Origin-parameterized associated Types: Origin clauses in a nested signature ([§15.3.4](../15-ownership-and-lifetime-analysis.md#1534-names-scope-and-quantification)).
 - Destruction lifetime relaxation. [§15.6.6](../15-ownership-and-lifetime-analysis.md#1566-destruction-lifetime-checking)
 - Effect bounds on non-virtual concrete functions, Property requirements, Function Types and the `drop` of open structures (so that erased destruction can have known effects); effect vocabularies beyond `confined`; general effect systems. [§8.11](../08-generics-constraints-and-contracts.md#811-effect-bounds), [§16.3.3](../16-scope-exit-and-destruction.md#1633-handles-and-object-release)
 

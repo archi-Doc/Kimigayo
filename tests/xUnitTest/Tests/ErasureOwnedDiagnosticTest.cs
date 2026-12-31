@@ -72,7 +72,7 @@ public class ErasureOwnedDiagnosticTest
     // decides before independence is read: Unknown in a nested body where the atom is the enclosing body's (s2r, a borrow of the enclosing
     // Closure's entry `h`: a Closure literal awaits its call (10.5.1) and is judged at its value after selection). Label: originpub
     // labels-s.txt s2r (I). The rows whose atom the address in `h` stated (o1, o2, s2) went at raw C C1b-2b: an address states no Origin
-    // and no raw Origin is an Owned Origin (S1-h39, S1-h40, S2-h22), so each was V (AnAddressAddsNoOwnedOrigin).
+    // and no raw layer has an Owned Origin (S1-h39, S1-h40, S2-h22), so each was V (AnAddressAddsNoOwnedOrigin).
     [Theory]
     [InlineData("    let outer = func [h@move] () => g(func [h@ref] () => ())\n", "UnprovenConstraint_Kd func [h@ref] () => ()")]
     public void TheOwnedPartDecidesAnErasureOverABodyAtom(string tail, string expected)
@@ -88,6 +88,21 @@ public class ErasureOwnedDiagnosticTest
     [Fact]
     public void AnAddressAddsNoOwnedOrigin()
         => Assert.Empty(Records(AddressInWrap + "    let f: () -> () = func [h@move] () => ()\n    f()\n"));
+
+    // SPEC 15.2.3, 23.1.2 (PLAN G3774): h rests on the header that names no slot. The capture names the meet of h and o, whose conjunct of h holds and whose
+    // conjunct of o fails by itself, at any depth of the capture: its record names o alone (an internal error before), so too the borrow m of a local, which cannot be static. Of h
+    // alone nothing is left to fail.
+    [Theory]
+    [InlineData("Option<ref{h and o}/i32>", "InvalidOriginBinding_Kd x.q | UnprovenConstraint_Kd func [e] () => (): the capture e depends on o, which is not static")]
+    [InlineData("Option<ref{h and m}/i32>", "InvalidOriginBinding_Kd x.q | UnsatisfiedConstraint_Kd func [e] () => (): the capture e depends on the borrow n, which is not static")]
+    [InlineData("Option<(i32, Option<ref{h and m}/i32>)>", "InvalidOriginBinding_Kd x.q | UnsatisfiedConstraint_Kd func [e] () => (): the capture e depends on the borrow n, which is not static")]
+    [InlineData("Option<ref{h}/i32>", "InvalidOriginBinding_Kd x.q")]
+    public void AnOwnedRecordNamesNoOriginThatRests(string captured, string expected)
+    {
+        var source = "func id(x: ref/i32) -> ref{x.q}/i32 => x\nfunc k(o: ref/i32)\n    let n = 1\n    let m = n@ref\n    let h: ref/i32 = id(o)\n" + $"    let e: {captured} = .None\n    let f: () -> () = func [e] () => ()\n" + Main + "    return\n";
+        var output = DiagnosticCorpus.Check(source);
+        Assert.Equal(expected, string.Join(" | ", output.Diagnostics.Select(x => $"{x.Code} {Text(source, x.Span)}" + (x.Note?.Split("; ") is [_, var member] ? ": " + member : string.Empty))));
+    }
 
     // SPEC 7.7.4, 15.2.3 (PLAN G148 (1), the Origin-atom borrows read while a body binds; G147 rulings 11, 36): a named Closure erased at
     // a call's applicability in a nested body, whose environment holds an enclosing body's Borrow atom (Owned Unknown there), is judged by
@@ -355,13 +370,13 @@ public class ErasureOwnedDiagnosticTest
     public void AMixedChainReadsEachBindingAsItsNode(string id, string declarations, string records)
         => Assert.Equal((id, records), (id, string.Join(" | ", Records(declarations + "\n" + Main + "    return\n"))));
 
-    // SPEC 15.2.3 (S2-h22): OwnedOrigins are the outer Origin and the Semantics target, so no raw layer adds one: a `{own}` struct
-    // over an Owned T is Owned. A parameter's raw layer stating any other Origin is one InvalidOriginBinding_Kd at the layer (SPEC 5.7,
+    // SPEC 15.2.3 (S2-h22): OwnedOrigins are the outer Origin and the Semantics target, so no raw layer adds one: a struct with a raw Field
+    // over an Owned T is Owned. A raw layer stating an Origin is one InvalidOriginBinding_Kd at the layer (SPEC 5.7,
     // S1-h44): record selection where the erasure was UnprovenConstraint_Kd, V -> I for `static` (raw C C1b-2b).
     [Theory]
     [InlineData("func f(r: ref/i32, p: raw{r}/i32) => keep(p)", "InvalidOriginBinding_Kd: raw{r}/i32")]
     [InlineData("func f(p: raw{static}/i32) => keep(p)", "InvalidOriginBinding_Kd: raw{static}/i32")]
-    [InlineData("struct B<T>\n    let data: raw{own}/T\n    public init() => self.data = null\nfunc f() => keep(B<i32>.init())", null)]
+    [InlineData("struct B<T>\n    let data: raw/T\n    public init() => self.data = null\nfunc f() => keep(B<i32>.init())", null)]
     public void ARawLayerAddsNoOwnedOrigin(string declarations, string? record)
         => Assert.Equal(record is null ? [] : [record], RawPointerSyntaxTest.Records("func keep<T>(value: T)\n    T is Owned\n    _ = value@move\n" + declarations));
 

@@ -141,10 +141,10 @@ public partial class AssociatedOriginBindingTest
     public void ANameAndItsOriginsFailApart(string type, string records)
         => Assert.Equal(records, Unplaced(Families + $"func f<T, U>(x: ref{{origin a}}/i32, y: {type}) -> i32\n    T is L\n    T is Source\n    return 0\n"));
 
-    // SPEC 5.7, 23.1.2: a raw layer in storage states `own` alone, whatever its operand's own failure.
+    // SPEC 5.7, 23.1.2: a raw layer takes no braces, whatever its operand's own failure.
     [Theory]
     [InlineData("raw{o}/Nosuch", "InvalidOriginBinding_Kd raw{o}/Nosuch | UnresolvedBinding_Kd Nosuch")]
-    [InlineData("raw{own}/Nosuch", "UnresolvedBinding_Kd Nosuch")]
+    [InlineData("raw/Nosuch", "UnresolvedBinding_Kd Nosuch")]
     public void ARawLayersOriginFailsApartFromItsOperand(string type, string records)
         => Assert.Equal(records, Unplaced($"struct H {{origin o}}\n    public let v: {type}\n    public let w: ref{{o}}/i32\n"));
 
@@ -324,6 +324,18 @@ public partial class AssociatedOriginBindingTest
         Assert.Same(local, region.Binder);
         Assert.Same(f, c.Binding.RegionValueAtUse(region, local, RegionCases.Every).Binder);
     }
+
+    // SPEC 8.2.3, 8.6: two writings of one Function Type are one Type to a requirement, a Contract's argument, a condition and a base; one conformance of them is
+    // written once, and a condition that a Type quantifying otherwise does not meet gives no conformance.
+    [Theory]
+    [InlineData("requirement-v", OriginRedesignTest.TokenStruct + "contract Source\n    func visit(self: ref/Self, on: (Token) -> ())\nstruct Words\n    Self is Source\n    let words: Array<string>\n    public init(words: Array<string>) => self.words = words@move\n    public func visit(self: ref/Self, on: (Token) -> ())\n        for word in self.words => on(Token.init(word))\nfunc run<S>(source: ref/S, on: (Token) -> ())\n    S is Source\n    source.visit(on@move)\nfunc go(words: ref/Words) => run(words, func [] (t) => ())\n", "")]
+    [InlineData("argument-v", OriginRedesignTest.TokenStruct + "contract Sink<H>\n    func take(self: ref/Self, on: H)\nstruct Hub\n    Self is Sink<(Token) -> ()>\n    public init() => ()\n    public func take(self: ref/Self, on: (Token) -> ()) => ()\nfunc feed<S>(s: ref/S)\n    S is Sink<(Token) -> ()>\n    s.take(func [] (t) => ())\nfunc go(hub: ref/Hub) => feed(hub)\n", "")]
+    [InlineData("twice-i", OriginRedesignTest.TokenStruct + "contract Sink<H>\n    func take(self: ref/Self, on: H)\nstruct Hub\n    Self is Sink<(Token) -> ()>\n    Self is Sink<(Token) -> ()>\n    public init() => ()\n    public func take(self: ref/Self, on: (Token) -> ()) => ()\n", "DuplicateBinding_Kd: Self is Sink<(Token) -> ()>")]
+    [InlineData("condition-i", NormalizedConstraintProofBindingTest.SlotSubjects + "contract Named\n    func num(self: ref/Self) -> i32\nstruct W<T>\n    public init() => ()\n    Self is Named when T is ((ref{static}/i32) -> i32) -> i32\n        public func num(self: ref/Self) -> i32 => 4096\nfunc show<T>(t: ref/T) -> i32\n    T is Named\n    return t.num()\nfunc go(w: ref/W<(SlotIn.(K).A) -> i32>) -> i32 => show(w)\n", "NoApplicableOverload_Kd: func go(w: ref/W<(SlotIn.(K).A) -> i32>) -> i32 => show(w)")]
+    [InlineData("base-v", OriginRedesignTest.TokenStruct + "open struct Source<H>\n    public let on: H\n    public init(on: H) => self.on = on@move\nstruct Keys : Source<(Token) -> ()>\n    public init(on: (Token) -> ()) : base(on@move) => ()\nfunc send(s: objref/Source<(Token) -> ()>, text: ref/string) => s.on(Token.init(text))\nfunc go(text: ref/string)\n    let keys = Keys.init(func [] (t) => ())@obj@move@obj/Source<(Token) -> ()>\n    send(keys@objref, text)\n", "")]
+    [InlineData("base-contract-v", OriginRedesignTest.TokenStruct + "contract Sends<H>\n    func send(self: ref/Self, to: H)\nopen struct Net\n    Self is Sends<(Token) -> ()>\n    public init() => ()\n    public func send(self: ref/Self, to: (Token) -> ()) => ()\nstruct Wifi : Net\n    public init() : base() => ()\nfunc go<S>(s: ref/S)\n    S is Sends<(Token) -> ()>\n    s.send(func [] (t: Token) => ())\nfunc run(net: ref/Wifi) => go(net)\n", "")]
+    public void TwoWritingsOfACallbackAreOneTypeToAContract(string name, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(name, program + "public func main() => ()\n", records);
 
     private static TheoryData<string, bool> Spellings(params string[] sources)
     {

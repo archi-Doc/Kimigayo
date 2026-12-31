@@ -338,7 +338,7 @@ public sealed class EmissionArtifactsTest : IDisposable
         File.WriteAllText(file, $"Targets={{\"{TargetProfile.Windows.Target}\"}} OutputPath=\"out/Hello.ll\"");
         File.WriteAllText(Path.Combine(this.directory, "Hello.kimi"), "::Kimi.Console.writeLine(\"Hello, world!\")");
         var console = new DiagnosticContractTest.DiagnosticConsole();
-        Assert.True(Project.TryCreate(new Kimigayo(console), null, file, out var project));
+        Assert.True(TestInputs.TryCreate(new Kimigayo(console), file, out var project));
         Assert.False(await project.Generate(TestContext.Current.CancellationToken));
         Assert.Contains("ArtifactPublicationFailed_Kd", console.Text, StringComparison.Ordinal);
         Assert.Contains("The build artifacts cannot be published", console.Text, StringComparison.Ordinal);
@@ -347,7 +347,7 @@ public sealed class EmissionArtifactsTest : IDisposable
 
         File.WriteAllText(Path.Combine(this.directory, "bin"), "a file where the output directory goes");
         var implicitConsole = new DiagnosticContractTest.DiagnosticConsole();
-        Assert.Null(Project.Load(new Kimigayo(implicitConsole), null, Path.Combine(this.directory, "Hello.kimi"), CheckInputSource.Disk, TargetProfile.Windows.Target, out var unit));
+        Assert.Null(TestInputs.Load(new Kimigayo(implicitConsole), Path.Combine(this.directory, "Hello.kimi"), TargetProfile.Windows.Target, out var unit));
         Assert.NotNull(unit);
         Assert.False(await unit.Generate(TestContext.Current.CancellationToken));
         Assert.Contains($" : {nameof(DiagnosticCode.ArtifactPublicationFailed_Kd)}\n --> Hello.kimi\n", implicitConsole.Text, StringComparison.Ordinal);
@@ -431,7 +431,7 @@ public sealed class EmissionArtifactsTest : IDisposable
         Action fail = phase == "report, not cancelled" ? static () => throw new OperationCanceledException() : DiagnosticContractTest.DiagnosticConsole.Fail;
         var console = new DiagnosticContractTest.DiagnosticConsole { LineAction = phase.Contains("report", StringComparison.Ordinal) ? ("Generated LLVM inputs", fail) : null };
         var input = phase == "implicit report" ? Path.Combine(this.directory, "main.kimi") : file;
-        Assert.Null(Project.Load(new Kimigayo(console), null, input, CheckInputSource.Disk, TargetProfile.Windows.Target, out var project));
+        Assert.Null(TestInputs.Load(new Kimigayo(console), input, TargetProfile.Windows.Target, out var project));
         Assert.NotNull(project);
         if (phase.EndsWith("project checks", StringComparison.Ordinal))
         {
@@ -474,7 +474,7 @@ public sealed class EmissionArtifactsTest : IDisposable
         var file = Path.Combine(this.directory, "Hello.kimiproj");
         File.WriteAllText(file, $"Targets={{\"{TargetProfile.Windows.Target}\"}} OutputPath=\"out/Hello.ll\"");
         var console = new DiagnosticContractTest.DiagnosticConsole();
-        Assert.True(Project.TryCreate(new Kimigayo(console), null, file, out var project));
+        Assert.True(TestInputs.TryCreate(new Kimigayo(console), file, out var project));
         var c = this.Create("var x: i32 = 1\nx = x + 1\nrequire x == 2 else => $abort(\"two\")\n", Path.Combine(this.directory, "He\0llo.kimi"));
         Assert.True(project.PublishArtifacts(c, null, null), console.Text);
         Assert.Equal("He\\u{0}llo.kimi:3:24", c.Locations.Text(SourceRef.Of(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<MacroKoto>().Single())));
@@ -588,7 +588,7 @@ public sealed class EmissionArtifactsTest : IDisposable
         const string Call = "    var e: u32 = 0\n    unsafe => e = Native.lastError()\n";
         File.WriteAllText(Path.Combine(this.directory, "main.kimi"), "group Native\n    #LibraryImport(\"kernel32\", \"GetLastError\")\n    public unsafe func lastError() -> u32\npublic func main()\n" + Call);
         File.WriteAllText(Path.Combine(this.directory, "t.kimi"), "#Test\nfunc lastErrorIsRead()\n" + Call + "    $expect(true)\n");
-        Assert.True(Project.TryCreate(Kimigayo.CreateSilent(), null, file, out var project));
+        Assert.True(TestInputs.TryCreate(Kimigayo.CreateSilent(), file, out var project));
         var paths = ArtifactPaths.Create(Path.Combine(this.directory, "out", "tests.ll"), project.ProjectFile.Optimization, TargetProfile.Windows);
         Assert.True(test
             ? project.PublishArtifacts(Assert.IsType<Compilation>(project.PrepareTests(TestContext.Current.CancellationToken)), paths, null)

@@ -50,11 +50,11 @@ public class DeclaredOriginSlotTest
         "struct Give<X>\n    let f: (ref/X) -> ref/X\nstruct Lend<X>\n    let x: X\n    let f: (ref/X) -> ref/X\nstruct Stock<X>\n    let x: X\n    let g: Give<X>\n" +
         "struct Pick<s/T, X>\n    s is ref or uniq\n    let k: Option<s/T>\n    let x: X\n    let f: (ref/X) -> s/X\nstruct Told<X>\n    let x: X\n    let f: ((ref/X) -> ref/X) -> ()\n" +
         "struct Cb<S, T>\n    let f: (uniq/T, S) -> ()\n    let last: Option<S>\n" +
-        "struct Cel<T>\n    let p: raw{own}/T\nstruct Bare<T>\n    let p: raw/T\nstruct Outer<T>\n    let c: Option<Cel<T>>\n" +
+        "struct Cel<T>\n    let p: raw/T\nstruct Bare<T>\n    let p: raw/T\nstruct Outer<T>\n    let c: Option<Cel<T>>\n" +
         "contract Keeper\n    associate Kept\n    associate Cell{origin q}\nstruct Key {origin k}\n    Self is Keeper\n    associate Kept is ref{k}/i32\n    associate Cell{origin q} is ref{q}/i32\n    let r: ref{k}/i32\n" +
         "struct Shelf<T>\n    T is Keeper\n    let key: T\n    let item: T.Kept\nstruct Lent<T> {origin w}\n    T is Keeper\n    let s: ref{w}/i32\n    let item: T.Cell{w}\n" +
         "struct Out {origin w}\n    let r: ref{w}/i32\n    let b: Both{w}\nstruct Mid<X> {origin w}\n    let x: X\n    let r: ref{w}/Mut<X>{w}\nstruct Low<X> {origin w}\n    let m: Mid<X>{w}\n" +
-        "struct Far<X> {origin w}\n    let p: raw{own}/ref{w}/X\n" +
+        "struct Far<X> {origin w}\n    let p: raw/ref{w}/X\n" +
         "struct Cur {origin w}\n    let s: ref{w}/i32\n    let p: raw/ref{w}/i32\nstruct Tip {origin w}\n    let r: ref{w}/Cur{w}\nstruct Curs<X> {origin w}\n    let b: Bare<ref{w}/X>\n    let x: X\n" +
         "struct Tells<X> {origin w}\n    let r: ref{w}/Bare<X>\n    let f: (X) -> ()\nstruct Hull<X> {origin w}\n    let t: Tells<X>{w}\n" +
         "struct Cased<X>\n    let b: Bare<X>\nstruct Crate<X>\n    let c: Option<Cased<X>>\nstruct Heap<X> {origin w}\n    let m: Mid<X>{w}\n    let p: raw/X\n" +
@@ -216,7 +216,7 @@ public class DeclaredOriginSlotTest
     [InlineData("c2c/erroth-i", "23.1.2 independent of another premise error", "I", "InvalidConstraint_Kd@11:5", "struct Lent<I> {origin k}\n    I is LendingIterator\n    I is Owned\n    let item: Option<I.(LendingIterator).LentItem{k}>\n\nfunc g<J, K>(x: Lent<J>{static}, k: Option<K>)\n    J is LendingIterator\n    J is Owned\n    K is Iterator\n    K.(Iterator).Item is i32\n    K.(Iterator).Item is u8\n    return\n\npublic func main() => ()\n")]
     [InlineData("c2c/errp-i", "23.1.2 a failed refinement", "I", "UnresolvedBinding_Kd@1:35", "contract BadPar: LendingIterator, Bogus\n\nstruct Lent<I> {origin k}\n    I is LendingIterator\n    I is Owned\n    let item: Option<I.(LendingIterator).LentItem{k}>\n\nfunc g<J>(x: Lent<J>{static})\n    J is BadPar\n    J is Owned\n    return\n\npublic func main() => ()\n")]
     [InlineData("c/c-fty-r", "15.2.3 reader: a Function Type Field's parameter (reach probe, no projection)", "V", "", "struct U {origin k}\n    let r: uniq{k}/i32\n\nstruct S\n    let f: (U{static}) -> i32\n\npublic func main() => ()\n")]
-    [InlineData("c/c-nmf-i", "15.3.5 SP (c) a premise with a formation Type", "I", "InvalidConstraint_Kd@9:6 InvalidOriginBinding_Kd@12:25", "contract FF\n    associate P{origin a} for ref{a}/Self\n\nstruct HoldF<I> {origin k}\n    I is FF\n    I is Owned\n    let item: Option<I.(FF).P{k}>\n\nfunc f<J>(x: HoldF<J>{static})\n    J is FF\n    J is Owned\n    J.(FF).P{static} is uniq{static}/i32\n    return\n\npublic func main() => ()\n")]
+    [InlineData("c/c-nmf-i", "15.3.5 SP (c) a premise with a formation Type", "I", "InvalidOriginBinding_Kd@12:25", "contract FF\n    associate P{origin a} for ref{a}/Self\n\nstruct HoldF<I> {origin k}\n    I is FF\n    I is Owned\n    let item: Option<I.(FF).P{k}>\n\nfunc f<J>(x: HoldF<J>{static})\n    J is FF\n    J is Owned\n    J.(FF).P{static} is uniq{static}/i32\n    return\n\npublic func main() => ()\n")]
     public void StoredProjectionCoverageRowsKeepTheirCells(string row, string section, string label, string cell, string source)
     {
         Assert.True(row.Length > 0 && section.Length > 0 && label is "V" or "I");
@@ -518,7 +518,7 @@ public class DeclaredOriginSlotTest
     [Fact]
     public void AVirtualsConstraintsRebindWithoutAllocating()
     {
-        var c = CompilationTestHelper.BindSuccess(VirtualSlots(reverse: false) + "func f(h: objref/Mid<(ref/i32) -> ref{static}/i32>, x: ref{origin w}/i32) -> objref/Mid<(ref/i32) -> ref{w}/i32> => h\n" + Main);
+        var c = CompilationTestHelper.BindSuccess(VirtualSlots(reverse: false) + "func f(h: objref/Mid<(ref/i32) -> ref{static}/i32>, x: ref{origin w}/i32) -> objref{h and w}/Mid<(ref/i32) -> ref{w}/i32> => h\n" + Main);
         var valid = true;
         Assert.Equal(0, AllocationMeasurement.Measure(() => valid &= c.Bind().IsComplete));
         Assert.True(valid);

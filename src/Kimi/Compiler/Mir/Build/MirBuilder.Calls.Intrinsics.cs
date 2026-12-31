@@ -45,22 +45,30 @@ internal sealed partial class MirBuilder
     // (MirUses), without storage, whose markers the statement's other paths would end without beginning (SPEC 3.6).
     private MirPlace Unwritten(Koto node) => new(this.body.AddLocal(compilation.Types, new(BoundType.Never, MirLocalKind.Temp, this.Info(node, local: true))));
 
-    // SPEC 13.6.4: a runtime Type test is the intrinsic typeTest of a shared view of the handle's payload and the target Type's token, and
-    // `is not` is its negation, the Not of its result (as a `!=` call's); the Never value has no payload to view, so it tests nothing.
+    // SPEC 13.6.4: a runtime Type test is the intrinsic typeTest of the handle its operand selects (Place, below the layers followed), and `is not`
+    // is its negation, the Not of its result (as a `!=` call's); the Never value has no payload to view, so it tests nothing.
     private void TypeTest(MirPlace destination, IsKoto test)
     {
-        var handle = HirTables.AdjustOf(test.Left).Acquire == HirAcquire.Temporary ? this.Value(test.Left) : this.Place(test.Left);
+        var handle = this.Place(test.Left);
         if (!this.IsNever(handle))
         {
-            var start = this.arguments.Count;
-            this.arguments.Add(this.Borrow(SemanticsKind.ObjRef, this.body.Project(compilation.Types, handle, MirProjectionKind.Deref, 0), test));
-            this.arguments.Add(MirOperand.Const(this.body.Const(new(MirConstKind.TypeToken, TypeOf(test.Right)))));
-            var result = test.IsNegated ? this.Temp(BoundType.Boolean, test) : destination;
-            this.Invoke(result, MirCallee.Intrinsic(IntrinsicId.TypeTest), start, test);
+            var result = this.TypeTest(handle, TypeOf(test.Right), test, test.IsNegated ? null : destination);
             if (test.IsNegated)
             {
                 this.Set(destination, MirRvalue.Unary(MirUnaryOp.Not, this.body.AddOperand(MirOperand.Move(result)), proven: true), test);
             }
         }
+    }
+
+    // SPEC 13.6.4, 13.6.5: the intrinsic typeTest of a shared view of the payload of a handle and the token of the target Type, into the place given
+    // or a temp.
+    private MirPlace TypeTest(MirPlace handle, BoundType target, Koto node, MirPlace? into = null)
+    {
+        var start = this.arguments.Count;
+        this.arguments.Add(this.Borrow(SemanticsKind.ObjRef, this.body.Project(compilation.Types, handle, MirProjectionKind.Deref, 0), node));
+        this.arguments.Add(MirOperand.Const(this.body.Const(new(MirConstKind.TypeToken, target))));
+        var result = into ?? this.Temp(BoundType.Boolean, node);
+        this.Invoke(result, MirCallee.Intrinsic(IntrinsicId.TypeTest), start, node);
+        return result;
     }
 }

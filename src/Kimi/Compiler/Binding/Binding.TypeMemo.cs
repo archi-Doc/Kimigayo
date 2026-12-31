@@ -37,7 +37,7 @@ public sealed partial class Binding
 
     private readonly TypeMemo<BoundType, BoundType?> closedParts = new(); // CloseNestedTypes' images.
 
-    // The images of the leaf rewrites, WithoutRawOrigins, SubstituteStoredOrigins, PublishedResult, ResolveLocalResultOrigins and
+    // The images of the leaf rewrites, SubstituteStoredOrigins, PublishedResult, ResolveLocalResultOrigins and
     // FittedSource (DECISIONS BU-58, BU-63; PLAN G492-a (ii)), RegionValuesAt, and LocalBorrowType's opening of a `let` local, whose answer mints a
     // part's regions the first time the query meets it (a function of the part within its query).
     private readonly TypeMemo<BoundType, BoundType?> rewrittenParts = new();
@@ -52,8 +52,8 @@ public sealed partial class Binding
     // The states in which a walk met a part, one bit per state (DECISIONS BU-63): the existence walks OperandContexts,
     // ContainsAssociatedProjection, TypeAccessCovers, ProveTypeLengths, HasLocalRegion, HasRegionBounds, CarrierOf, TypeHole,
     // InferenceTypeInScope, HasRuntimeTypeDependency and MentionsSlots, and the walks whose revisit only repeats what they add,
-    // CollectSlotEdges, StoredOrigins (a bit inside a held Function Type, one outside), ClosureType's Collect, AbstractParts (a
-    // leaf recorded too), LocalInputRows, LocalBorrowType's MarkMerged (one query per opening, begun at its first part met again),
+    // CollectSlotEdges, StoredOrigins (a bit inside a held Function Type, one outside), ClosureType's Collect,
+    // LocalBorrowType's MarkMerged (one query per opening, begun at its first part met again),
     // AccumulateSlots (a bit per polarity and StoragePosition), AccumulateLayers (its comment says which bits), ScanPremises, OccurrenceOf's Occurrences and the call
     // positions' AddNames (a bit per polarity), and AddTypeClauseObligations, whose clauses' proofs walk premise environments in frames
     // above its own (DECISIONS BU-19). HasRuntimeTypeDependency, MentionsSlots and AddNames begin one query per call, its inputs (the

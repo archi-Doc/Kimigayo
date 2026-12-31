@@ -11,7 +11,7 @@ using Xunit;
 
 namespace XunitTest;
 
-public class ContractBindingTest
+public partial class ContractBindingTest
 {
     private const string Labels = "    func f(self: ref/Self, x: i32) -> i32\n    func f(self: ref/Self, y: i32) -> i32\n";
     private const string OuterC = "struct Outer<T>\n    public contract C\n        associate X\n";
@@ -29,6 +29,27 @@ public class ContractBindingTest
         "    associate Indexable<Option<S.(HasItem).Item>>.Element is i32\n    associate Indexable<Name>.Element is i64\n    var small: i32 = 3\n" +
         "    var large: i64 = 4\n    public func index(self, key: ref/Option<S.(HasItem).Item>) -> ref{self}/i32 => self.small@ref\n" +
         "    public func index(self, key: ref/Name) -> ref{self}/i64 => self.large@ref";
+
+    private const string ShowWide = "contract Shown\n    func show(self, wide: bool) -> i32";
+    private const string SizedGet = "contract Sized\n    property size: i32 has get";
+    private const string PutRef = "contract Puts\n    func put<T>(self, x: ref/T) -> i32";
+
+    // Two requirements; `hide` is implemented with a clause that ShowHide does not give (SPEC 8.4.2), a failure of its own.
+    private const string ShowHide = ShowWide + "\n    func hide<T>(self, x: ref/T) -> i32";
+
+    private const string HideCopy = "public func hide<T>(self, x: ref/T) -> i32\n        T is Copy\n        return 1";
+
+    // A conformance of Box<T> under `T is i32`, which two overloads of its own meet; S conforms to None alone.
+    private const string BoxTakes = "contract Taker\n    func take(self, x: ref/i32) -> i32\ncontract None\npublic struct Box<T>\n    Self is Taker when T is i32\n    ";
+
+    // A conditional conformance whose condition names no Contract, with the member that the block holds.
+    private const string Conditional = "contract Shown\n    func show(self) -> i32\n    func hide(self) -> i32\ncontract None\npublic struct Held<T>\n    Self is Shown when T is Wrong\n        public func show(self) -> i32 => 1\n        ";
+
+    private const string TakeT = "public func take(self, x: ref/T) -> i32 => 1";
+
+    private const string TakeInt = "public func take(self, x: ref/i32) -> i32 => 2";
+
+    private const string HiddenType = "public group Api\n    struct Hidden\n        public init() => ()\n    public contract Give\n        REQUIREMENT\n    public struct S\n        Self is Give\n        public init() => ()\n        IMPLEMENTATION\n";
 
     private const string Get32 = "\n    public func get(self: ref/Self) -> i32 => 0";
     private const string Get64 = "\n    public func get(self: ref/Self) -> i64 => 0";
@@ -1106,6 +1127,75 @@ public class ContractBindingTest
     [InlineData("contract Marker\ncontract C\n    associate Item\n    func f(self: ref/Self) -> i32\nstruct S\n    Self is C\n    associate C.Item is i32 and Marker\n    var x: i32\n    public func f(self: ref/Self) -> i32 => 1", "UnsatisfiedConstraint_Kd")] // c1-spec
     [InlineData("contract C: Copy\n    func f(self: ref/Self) -> i32\nstruct S\n    Self is Copy\n    Self is C\n    var x: i32", "MissingContractImplementation_Kd")] // c1-k-m-copy
     public void ARefutedPartKeepsItsRecordBesideTheChecksOwnRecords(string source, string codes) => AssertBindingCodes(source, codes);
+
+    // SPEC 8.3.1, 8.6.3, 23.1.2 (Q-1830; PLAN G893, G1352): a conformance whose comparison with a requirement is an Error rests on what failed, and has
+    // no record beside it: an attribute that is not read, on the declaration, on a parameter or on a Property; a misspelled Type or Contract name in the
+    // implementation, in the requirement or in the condition; a Type that is less accessible; a failed Field. A Signature that does not fit is a failure of its own, whatever
+    // else failed at the declaration (the rows with -r), and so are a clause that the requirement does not give, a missing requirement and an error in the body.
+    // What rests is silent for itself alone: beside it another part of the conformance that is unproven keeps its record (the rows own clause*).
+    [Theory]
+    [InlineData("w-attr", ShowWide, "Shown", "#Wrong\n    public func show(self, wide: bool) -> i32 => 1", "1*UnresolvedBinding_Kd")]
+    [InlineData("w-attr-r", ShowWide, "Shown", "#Wrong\n    public func show(self, wide: bool) -> string => \"\"", "1*IncompatibleContractImplementation_Kd 1*UnresolvedBinding_Kd")]
+    [InlineData("w-attr-2", ShowWide + "\n    func hide(self) -> i32", "Shown", "#Wrong\n    public func show(self, wide: bool) -> i32 => 1", "1*MissingContractImplementation_Kd 1*UnresolvedBinding_Kd")]
+    [InlineData("two, one attribute", ShowWide + "\n    func hide(self) -> i32", "Shown", "#Wrong\n    public func show(self, wide: bool) -> i32 => 1\n    public func hide(self) -> string => \"\"", "1*IncompatibleContractImplementation_Kd 1*UnresolvedBinding_Kd")]
+    [InlineData("recursive", ShowWide, "Shown", "#Wrong\n    public func show(self, wide: bool) -> i32 => if wide => self.show(false) else => 1", "1*UnresolvedBinding_Kd")]
+    [InlineData("parameter", ShowWide, "Shown", "public func show(self, #Wrong wide: bool) -> i32 => 1", "1*UnresolvedBinding_Kd")]
+    [InlineData("parameter-r", ShowWide, "Shown", "public func show(self, #Wrong wide: bool) -> string => \"\"", "1*IncompatibleContractImplementation_Kd 1*UnresolvedBinding_Kd")]
+    [InlineData("Property", SizedGet, "Sized", "#Wrong\n    public computed size: i32\n        get() => 1", "1*UnresolvedBinding_Kd")]
+    [InlineData("Property-r", SizedGet, "Sized", "#Wrong\n    public computed size: string\n        get() => \"\"", "1*IncompatibleContractImplementation_Kd 1*UnresolvedBinding_Kd")]
+    [InlineData("Field", SizedGet, "Sized", "#Wrong\n    public var size: i32 = 0", "1*UnresolvedBinding_Kd")]
+    [InlineData("Field-r", SizedGet, "Sized", "#Wrong\n    public var size: string = \"\"", "1*IncompatibleContractImplementation_Kd 1*UnresolvedBinding_Kd")]
+    [InlineData("w-res", ShowWide, "Shown", "public func show(self, wide: bool) -> Wrong => 1", "1*UnresolvedBinding_Kd")]
+    [InlineData("own clause", ShowHide, "Shown", "public func show(self, wide: bool) -> Wrong => 1\n    " + HideCopy, "1*UnprovenConstraint_Kd 1*UnresolvedBinding_Kd")]
+    [InlineData("own clause, first", ShowHide, "Shown", HideCopy + "\n    public func show(self, wide: bool) -> Wrong => 1", "1*UnprovenConstraint_Kd 1*UnresolvedBinding_Kd")]
+    [InlineData("own clause, refined", ShowWide + "\ncontract Told: Shown\n    func hide<T>(self, x: ref/T) -> i32", "Told", "public func show(self, wide: bool) -> Wrong => 1\n    " + HideCopy, "1*UnprovenConstraint_Kd 1*UnresolvedBinding_Kd")]
+    [InlineData("own clause, attribute", ShowHide, "Shown", "#Wrong\n    public func show(self, wide: bool) -> i32 => 1\n    " + HideCopy, "1*UnprovenConstraint_Kd 1*UnresolvedBinding_Kd")]
+    [InlineData("own clause of an associated Type", "contract Src\n    associate Item is Copy\n    func read(self) -> i32\ncontract None\npublic struct Held<T>\n    Self is Src\n    associate Src.Item is T\n    public func read(self) -> Wrong => 1", "None", "public init() => ()", "1*UnprovenConstraint_Kd 1*UnresolvedBinding_Kd")]
+    [InlineData("condition", Conditional + "public func hide(self) -> i32 => 2", "None", "public init() => ()", "1*UnresolvedBinding_Kd")]
+    [InlineData("condition-r", Conditional + "public func hide(self) -> string => \"\"", "None", "public init() => ()", "1*IncompatibleContractImplementation_Kd 1*UnresolvedBinding_Kd")]
+    [InlineData("condition, one missing", Conditional + "public func other(self) -> i32 => 2", "None", "public init() => ()", "1*MissingContractImplementation_Kd 1*UnresolvedBinding_Kd")]
+    [InlineData("w-prop-r", SizedGet, "Sized", "public computed size: Wrong\n        get() => 1", "1*UnresolvedBinding_Kd")]
+    [InlineData("clause", PutRef, "Puts", "public func put<T>(self, x: ref/T) -> i32\n        T is Wrong\n        return 1", "1*UnresolvedBinding_Kd")]
+    [InlineData("clause-r", PutRef, "Puts", "public func put<T>(self, x: ref/T) -> string\n        T is Wrong\n        return \"\"", "1*IncompatibleContractImplementation_Kd 1*UnresolvedBinding_Kd")]
+    [InlineData("clause not given", PutRef, "Puts", "#Wrong\n    public func put<T>(self, x: ref/T) -> i32\n        T is Copy\n        return 1", "1*UnprovenConstraint_Kd 1*UnresolvedBinding_Kd")]
+    [InlineData("requirement's result", "contract Shown\n    func show(self, wide: bool) -> Wrong", "Shown", "public func show(self, wide: bool) -> i32 => 1", "1*UnresolvedBinding_Kd")]
+    [InlineData("requirement's input", "contract Shown\n    func show(self, wide: Wrong) -> i32", "Shown", "public func show(self, wide: bool) -> i32 => 1", "1*UnresolvedBinding_Kd")]
+    [InlineData("and the body", "contract Shown\n    func show(self, wide: bool) -> Wrong", "Shown", "public func show(self, wide: bool) -> i32 => \"\"", "1*TypeMismatch_Kd 1*UnresolvedBinding_Kd")]
+    [InlineData("one Type twice", "contract Pairs<K, V>\n    func pick(self, k: ref/K, v: V) -> i32", "Pairs<i32, i32>", "#Wrong\n    public func pick(self, k: ref/i32, v: i32) -> i32 => v", "1*UnresolvedBinding_Kd")]
+    [InlineData("a Field's Constraint", "public contract C7\n    property b: Box7<Self> has get\npublic struct Box7<T>\n    T is C7\n    Self is Copy", "C7", "public var b: Box7<S>", "1*UnprovenConstraint_Kd")]
+    public void AConformanceRestsOnAFailedImplementation(string form, string contract, string reference, string members, string records)
+        => Assert.Equal(form + ": " + records, form + ": " + DiagnosticCorpus.RecordProfile($"{contract}\npublic struct S\n    Self is {reference}\n    {members}\n"));
+
+    // SPEC 9.1, 23.1.2 (PLAN G4010, G1352): as above over a Duplicate. Two implementations that match rest on it, what infers an associated Type too; one that
+    // matches is judged by its Signature, so one that does not fit and one that is missing keep their records; so does a requirement that is a duplicate. What
+    // is ambiguous without the later of the pair too (a third*), or beside another failure of one of the two (not a pair), is no Duplicate's doing.
+    [Theory]
+    [InlineData("w-dup", ShowWide, "Shown", "public func show(self, wide: bool) -> i32 => 1\n    public func show(self, wide: bool) -> i32 => 2", "1*DuplicateBinding_Kd")]
+    [InlineData("w-dup-d", ShowWide, "Shown", "public func show(self, wide: bool) -> i32 => 1\n    public func show(self, wide: bool, deep: bool = false) -> i32 => 2", "1*DuplicateBinding_Kd")]
+    [InlineData("w-dup-d-r", ShowWide, "Shown", "public func show(self, wide: bool) -> string => \"\"\n    public func show(self, wide: bool, deep: bool = false) -> i32 => 2", "1*DuplicateBinding_Kd 1*IncompatibleContractImplementation_Kd")]
+    [InlineData("w-dup-2", ShowWide, "Shown", "public func show(self, wide: string) -> i32 => 1\n    public func show(self, wide: string) -> i32 => 2", "1*DuplicateBinding_Kd 1*MissingContractImplementation_Kd")]
+    [InlineData("w-dup-hide", ShowWide + "\n    func hide(self) -> i32", "Shown", "public func show(self, wide: bool) -> i32 => 1\n    public func show(self, wide: bool) -> i32 => 2", "1*DuplicateBinding_Kd 1*MissingContractImplementation_Kd")]
+    [InlineData("w-dup-as", "contract Src\n    associate Item\n    func read(self) -> Self.Item", "Src", "public func read(self) -> i32 => 1\n    public func read(self) -> i32 => 2", "1*DuplicateBinding_Kd")]
+    [InlineData("w-dup-req", ShowWide + "\n    func show(self, wide: bool) -> i32", "Shown", "public func show(self, wide: bool) -> i32 => 1", "1*DuplicateBinding_Kd")]
+    [InlineData("w-dup-req-r", ShowWide + "\n    func show(self, wide: bool) -> i32", "Shown", "public func show(self, wide: bool) -> string => \"\"", "1*DuplicateBinding_Kd 2*IncompatibleContractImplementation_Kd")]
+    [InlineData("w-dup-cl", ShowHide, "Shown", "public func show(self, wide: bool) -> i32 => 1\n    public func show(self, wide: bool) -> i32 => 2\n    " + HideCopy, "1*DuplicateBinding_Kd 1*UnprovenConstraint_Kd")]
+    [InlineData("a third", BoxTakes + TakeT + "\n    " + TakeInt + "\n    " + TakeInt, "None", "public init() => ()", "1*AmbiguousBinding_Kd 1*DuplicateBinding_Kd")]
+    [InlineData("a third, last", BoxTakes + TakeInt + "\n    " + TakeInt + "\n    " + TakeT, "None", "public init() => ()", "1*AmbiguousBinding_Kd 1*DuplicateBinding_Kd")]
+    [InlineData("not a pair", BoxTakes + "#Wrong\n    " + TakeT + "\n    " + TakeInt, "None", "public init() => ()", "1*AmbiguousBinding_Kd 1*UnresolvedBinding_Kd")]
+    [InlineData("not a pair, last", BoxTakes + TakeT + "\n    #Wrong\n    " + TakeInt, "None", "public init() => ()", "1*AmbiguousBinding_Kd 1*UnresolvedBinding_Kd")]
+    [InlineData("w-prop", SizedGet, "Sized", "public computed size: i32\n        get() => 1\n    public computed size: i32\n        get() => 2", "1*DuplicateBinding_Kd")]
+    [InlineData("w-prop, one fits", SizedGet, "Sized", "public computed size: string\n        get() => \"\"\n    public computed size: i32\n        get() => 2", "1*DuplicateBinding_Kd")]
+    [InlineData("w-prop, the other fits", SizedGet, "Sized", "public var size: i32 = 0\n    public var size: string = \"\"", "1*DuplicateBinding_Kd")]
+    [InlineData("one Type twice", "contract Pairs<K, V>\n    func pick(self, k: ref/K, v: V) -> i32", "Pairs<i32, i32>", "public func pick(self, k: ref/i32, v: i32) -> i32 => v\n    public func pick(self, a: ref/i32, b: i32) -> i32 => b", "1*DuplicateBinding_Kd")]
+    public void AConformanceRestsOnADuplicatedImplementation(string form, string contract, string reference, string members, string records)
+        => this.AConformanceRestsOnAFailedImplementation(form, contract, reference, members, records);
+
+    // As above: a Type of the implementation that is less accessible than its member.
+    [Theory]
+    [InlineData("x-acc-w", "func give(self, h: ref/Hidden) -> i32", "public func give(self, h: ref/Hidden) -> i32 => 1", "2*InaccessibleBinding_Kd")]
+    [InlineData("x-acc-wr", "func give(self, h: i32) -> i32", "public func give(self, h: i32) -> Hidden => Hidden.init()", "1*InaccessibleBinding_Kd 1*IncompatibleContractImplementation_Kd")]
+    public void AConformanceRestsOnALessAccessibleType(string form, string requirement, string implementation, string records)
+        => Assert.Equal(form + ": " + records, form + ": " + DiagnosticCorpus.RecordProfile(HiddenType.Replace("REQUIREMENT", requirement).Replace("IMPLEMENTATION", implementation)));
 
     // SPEC 8.8.3, 23.1.2 (DECISIONS R7-M650): a parent's path through a child Contract "has its own verification, which does not rest on the
     // child's, while the child's conformance rests on it". So where a child's clause fails, by a missing implementation (8.6.3), as a duplicate

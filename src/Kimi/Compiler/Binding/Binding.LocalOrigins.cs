@@ -74,6 +74,21 @@ public sealed partial class Binding
     private bool InitializerInfers(BoundOrigin origin, Koto use, VariableKoto local)
         => origin is { Kind: OriginKind.Inference, Open: false } && ReferenceEquals(this.OpenInitializer(origin, use), local);
 
+    // SPEC 15.4.4: whether `origin`, or an operand of the meet that it is, is a Name of an annotation whose initializer is open, a local input from the declaration
+    // on (DeclaredRegion): what a comparison requires of it bounds it, as every later relation does, where another Origin of the annotation takes its declaration's fit.
+    private bool OpensAsLocalInput(BoundOrigin origin, Koto use)
+    {
+        for (var i = 0; i < origin.Operands.Count; i++)
+        {
+            if (this.OpensAsLocalInput(origin.Operands[i], use))
+            {
+                return true;
+            }
+        }
+
+        return this.OpenInitializer(origin, use) is not null && NamedInInput(origin.Binder!) && this.Declares(origin.Binder!);
+    }
+
     // Whether an open initializer, whichever local's, infers `origin`, an Origin written in it (OpenInitializer at its own binder): it still gives it bounds.
     private bool InitializerForms(BoundOrigin origin)
         => origin is { Kind: OriginKind.Inference, Open: false, Binder: { } binder } && this.OpenInitializer(origin, binder) is not null;
@@ -125,7 +140,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            this.TakeInitializerRegion(failed ??= this.PlaceInitializerOrigins(type, local, scope), declaration, local, pending, slot--);
+            this.TakeInitializerRegion(failed ??= this.PlaceInitializerOrigins(type, local), declaration, local, pending, slot--);
             Debug.Assert(ReferenceEquals(this.originRowsType, type), "The local's rows are read before the next RowsOf, a call's included (InternalInvariant).");
             this.obligationSet.Remove(new(inference));
             this.obligations.RemoveAt(i);
@@ -185,11 +200,12 @@ public sealed partial class Binding
 
     // SPEC 15.3.6, 15.4.4: the region `slot` of `local`, with its row, that `variable`, an Origin its declaration leaves open, becomes: an
     // Origin its initializer infers, a slot its annotation omits or one an equality fixes (FixedRegion). The one formation of such a region,
-    // which publishes whether a declared Name stands for it (LocalRegion.Named).
+    // which publishes whether a declared Name stands for it (LocalRegion.Named), and whether that Name stands in an input (BoundOrigin.IsLocalInput).
     private BoundOrigin DeclaredRegion(Koto local, int slot, RegionRow row, BoundOrigin variable)
     {
-        var region = this.LocalRegionSlot(local, slot, row);
-        this.Region(region)!.Named = this.Declares(variable.Binder!);
+        var named = this.Declares(variable.Binder!);
+        var region = this.LocalRegionSlot(local, named && NamedInInput(variable.Binder!) ? BoundOrigin.LocalInputSlot(slot) : slot, row);
+        this.Region(region)!.Named = named;
         return region;
     }
 
@@ -207,14 +223,14 @@ public sealed partial class Binding
     // written in its initializer that the position rule binds at the local (DeclarationContext: a construction's or a Case's qualifier, a
     // literal's written Type, a call's Type argument; none of a nested signature), each position in the cases that have it, each Type walked
     // once. Returns the written ones with no bound Type, which place nothing, in one reused list.
-    private List<Koto> PlaceInitializerOrigins(BoundType type, VariableKoto local, BindingScope scope)
+    private List<Koto> PlaceInitializerOrigins(BoundType type, VariableKoto local)
     {
         _ = this.RowsOf(type, SlotScope.In(this.formingBody));
         var walk = this.writtenTypeWalk ??= new(this);
         walk.Failed.Clear();
-        (walk.Local, walk.Scope) = (local, scope);
+        walk.Local = local;
         walk.Visit(local.InitializerKoto!);
-        (walk.Local, walk.Scope) = (null, null);
+        walk.Local = null;
         return walk.Failed;
     }
 
@@ -504,15 +520,13 @@ public sealed partial class Binding
 
         internal VariableKoto? Local { get; set; }
 
-        internal BindingScope? Scope { get; set; }
-
         public override void Visit(Koto node)
         {
             if (!IsWrittenType(node))
             {
                 node.VisitChildren(this);
             }
-            else if (binding.DeclarationContext(node, this.Scope!) is not { Position: TypePosition.Local } context || !ReferenceEquals(context.Owner, this.Local))
+            else if (binding.DeclarationContext(node) is not { Position: TypePosition.Local } context || !ReferenceEquals(context.Owner, this.Local))
             {
                 return;
             }

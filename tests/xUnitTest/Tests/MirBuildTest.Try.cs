@@ -11,28 +11,32 @@ public sealed partial class MirBuildTest
 {
     // SPEC 17.3 (M's A5 consent plan 3, C1-C3): one test of the Subject's success Case; the success payload moved into `$try.value` and
     // used; the failure value an Aggregate of the plan's failure Type, `.Err` holding `$try.error` as its ErrorFit converts it (an erased
-    // error's Erasure), delivered to the target, whose check continuation is `unreachable check`; a Never payload or error read so
-    // (NeverRead), its path ending there. Rows: Option; Result with droppable T and E; T Never; E Never; an erased error (errerase-v);
-    // one erased where the value and the error are one Type and its Owned part is deferred (same-def-v).
+    // error's Erasure; a read one's Copy below its layers), delivered to the target, past which only the checks go on to the join; a Never
+    // payload or error read so (NeverRead), its path ending there, an `unreachable check`. Rows: Option; Result with droppable T and E; T
+    // Never; E Never; a read error; an erased one (errerase-v); one erased where the value and the error are one Type and its Owned part is
+    // deferred (same-def-v).
     [Theory]
     [InlineData(
         "func source() -> i32? => .Some(7)\nfunc run() -> i32?\n    let n = try source()\n    return .Some(n + 1)\n",
-        "S = source() ->|_ = discriminant(S)|_ = Adt case 1(): Option<i32>|v = move (S as case 0).0|_ = move v|unreachable check")]
+        "S = source() ->|_ = discriminant(S)|_ = Adt case 1(): Option<i32>|v = move (S as case 0).0|_ = move v")]
     [InlineData(
         "func source() -> Result<string, string> => .Ok(\"a\")\nfunc run() -> Result<string, string>\n    let s = try source()\n    return .Ok(s@move)\n",
-        "S = source() ->|_ = discriminant(S)|e = move (S as case 1).0|_ = Adt case 1(move e): Result<string, string>|v = move (S as case 0).0|_ = move v|unreachable check")]
+        "S = source() ->|_ = discriminant(S)|e = move (S as case 1).0|_ = Adt case 1(move e): Result<string, string>|v = move (S as case 0).0|_ = move v")]
     [InlineData(
         "func source() -> Result<Never, i32> => .Err(1)\nfunc run() -> Result<(), i32>\n    let x = try source()\n    return .Ok(())\n",
-        "S = source() ->|_ = discriminant(S)|e = move (S as case 1).0|_ = Adt case 1(move e): Result<(), i32>|v = move (S as case 0).0|_ = move v|unreachable check|unreachable check")]
+        "S = source() ->|_ = discriminant(S)|e = move (S as case 1).0|_ = Adt case 1(move e): Result<(), i32>|v = move (S as case 0).0|_ = move v|unreachable check")]
     [InlineData(
         "func source() -> Result<i32, Never> => .Ok(1)\nfunc run() -> Result<bool, i32> => .Ok((try source()) == 1)\n",
-        "S = source() ->|_ = discriminant(S)|e = move (S as case 1).0|_ = move e|unreachable check|v = move (S as case 0).0|_ = move v|_ = Adt case 1(move _): Result<bool, i32>|unreachable check")]
+        "S = source() ->|_ = discriminant(S)|e = move (S as case 1).0|_ = move e|unreachable check|v = move (S as case 0).0|_ = move v|_ = Adt case 1(move _): Result<bool, i32>")]
+    [InlineData(
+        "func source(n: ref/i32) -> Result<(), ref{n}/i32> => .Err(n)\nfunc run(n: ref/i32) -> Result<(), i32>\n    try source(n)\n    return .Ok(())\n",
+        "S = source(copy _) ->|_ = discriminant(S)|e = move (S as case 1).0|_ = Adt case 1(copy (*e)): Result<(), i32>|v = move (S as case 0).0|_ = move v")]
     [InlineData(
         "func fail<E>(error: E) -> Result<i32, E> => .Err(error@move)\nfunc run() -> Result<i32, () -> ()>\n    let c = func () => ()\n    return .Ok(try fail(c@move))\n",
-        "S = fail<closure () -> ()>(move _) ->|_ = discriminant(S)|e = move (S as case 1).0|_ = move e as () -> () (Erasure) proven|_ = Adt case 1(move _): Result<i32, () -> ()>|v = move (S as case 0).0|_ = move v|unreachable check")]
+        "S = fail<closure () -> ()>(move _) ->|_ = discriminant(S)|e = move (S as case 1).0|_ = move e as () -> () (Erasure) proven|_ = Adt case 1(move _): Result<i32, () -> ()>|v = move (S as case 0).0|_ = move v")]
     [InlineData(
         "func same<X>(x: X) -> Result<X, X> => .Err(x@move)\nfunc run(p: ref{static}/i32) -> Result<i32, () -> i32>\n    let n: i32 = 1\n    var r = p\n    let c = func [r] () -> i32 => r@follow\n    let f = try same(c@move)\n    r = p\n    return .Ok(f())\n",
-        "S = same<closure () -> i32>(move _) ->|_ = discriminant(S)|e = move (S as case 1).0|_ = move e as () -> i32 (Erasure) proven|_ = Adt case 1(move _): Result<i32, () -> i32>|v = move (S as case 0).0|_ = move v|unreachable check")]
+        "S = same<closure () -> i32>(move _) ->|_ = discriminant(S)|e = move (S as case 1).0|_ = move e as () -> i32 (Erasure) proven|_ = Adt case 1(move _): Result<i32, () -> i32>|v = move (S as case 0).0|_ = move v")]
     public void ATryLowersFromItsPlan(string source, string expected)
     {
         var c = Compile(source);

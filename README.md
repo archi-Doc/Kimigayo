@@ -57,18 +57,18 @@ Each .NET project keeps its standard `bin/` and `obj/` directories. Kimi applica
 
 ## Getting started
 
-Install the .NET 10 SDK selected by [global.json](global.json). Run the following commands from the repository root:
+Install the .NET 11 SDK. Run the following commands from the repository root:
 
 ```powershell
 dotnet restore Kimigayo.slnx
 dotnet build src/Kimi/Kimi.csproj -c Release
-dotnet src/Kimi/bin/Release/net10.0/Kimi.dll check docs/examples/Strings/main.kimi --Target x86_64-pc-windows-msvc
+dotnet src/Kimi/bin/Release/net11.0/Kimi.dll check docs/examples/Strings/main.kimi --Target x86_64-pc-windows-msvc
 ```
 
 Checking source and emitting LLVM IR do not need LLVM installed. To build and run a native program, prepare the [Windows x64 toolchain](#toolchain-windows-x64), then run:
 
 ```powershell
-dotnet src/Kimi/bin/Release/net10.0/Kimi.dll run docs/examples/Hello/Hello.kimiproj
+dotnet src/Kimi/bin/Release/net11.0/Kimi.dll run docs/examples/Hello/Hello.kimiproj
 ```
 
 ## Using kimi
@@ -113,13 +113,13 @@ Each loaded project prints a one-line summary of its name, project/source file,
 Targets, OutputKind, and Optimization before the command proceeds. Implicit projects
 are marked `implicit`; an explicit `--Target` selection is shown separately.
 
-For a source checkout, replace `kimi` in these examples with `dotnet src/Kimi/bin/Release/net10.0/Kimi.dll`.
+For a source checkout, replace `kimi` in these examples with `dotnet src/Kimi/bin/Release/net11.0/Kimi.dll`.
 
 ### Check source and restore dependencies
 
 `check` accepts the same input paths as `emit` and requires no LLVM installation. It checks source semantics, including all Project dependency bodies, without generating artifacts or running the program. Direct dependency names and aliases resolve in each defining module's environment.
 
-`check <project> --Format json` checks one project through the same entry the language server uses and writes a single JSON document (`kimi.check/1`, schema in [docs/spec/schemas/check-output.schema.json](docs/spec/schemas/check-output.schema.json)) to standard output: the outcome, the source table with the SHA-256 of every input that was read, and the diagnostic records with their repair candidates, which are structured edits with their verified and required conditions. Everything else goes to standard error, and the exit code follows acceptance as in the text form.
+`check <input> --Format json` checks every selected project, whatever another gives, through the same entry the language server uses and writes a single JSON document (`kimi.check/3`, schema in [docs/spec/schemas/check-output.schema.json](docs/spec/schemas/check-output.schema.json)) to standard output: the command's outcome and acceptance, then for each project its outcome, the files that its check read with their SHA-256, and the diagnostic records with their source table and their repair candidates, which are structured edits with their verified and required conditions. Everything else goes to standard error, and the exit code follows the command's acceptance as in the text form.
 
 Run `restore <project.kimiproj>` before checking a project with dependencies. Restore resolves exact local Project references and writes deterministic product/test partitions to `<project>.kimi.lock.json`. Source commands validate the required lock and never rewrite it; `--locked` is supported. Source edits require rechecking, but no restore. Supported source-module bodies share final Application generation. Library `build` records successful product checks; Library `emit` produces inspection IR with no OS entry. Source `run` and `build --Manifest` require Applications. Package inputs and full module/native supply records remain unfinished.
 
@@ -322,14 +322,14 @@ The [kimi-ext](src/kimi-ext/) extension provides syntax highlighting, diagnostic
 
 ### QuickStart
 
-1. Install .NET 10, Node.js LTS and VS Code 1.138 or later (1.x). From the repository root, [prepare the toolchain](#toolchain-windows-x64) for native builds and build the compiler (in this order: the build copies `toolchain/tatara.dll` beside `Kimi.dll`):
+1. Install .NET 11, Node.js LTS and VS Code 1.138 or later (1.x). From the repository root, [prepare the toolchain](#toolchain-windows-x64) for native builds and build the compiler (in this order: the build copies `toolchain/tatara.dll` beside `Kimi.dll`):
 
    ```powershell
    ./src/backend/windows-x64/setup.ps1 -LlvmRoot 'C:/path/to/clang+llvm-22.1.8-x86_64-pc-windows-msvc'
    dotnet build src/Kimi/Kimi.csproj -c Release
    ```
 
-   Use `src/Kimi/bin/Release/net10.0/Kimi.exe` with its accompanying files, `tatara.dll` among them. Diagnostics and Check need no LLVM tools.
+   Use `src/Kimi/bin/Release/net11.0/Kimi.exe` with its accompanying files, `tatara.dll` among them. Diagnostics and Check need no LLVM tools.
 
 2. Package and install the extension from the repository root:
 
@@ -343,7 +343,7 @@ The [kimi-ext](src/kimi-ext/) extension provides syntax highlighting, diagnostic
 
    ```json
    {
-     "kimi.serverPath": "C:/path/to/Kimigayo/src/Kimi/bin/Release/net10.0/Kimi.exe"
+     "kimi.serverPath": "C:/path/to/Kimigayo/src/Kimi/bin/Release/net11.0/Kimi.exe"
    }
    ```
 
@@ -397,7 +397,7 @@ Run from the repository root:
 ```powershell
 npm --prefix src/kimi-ext ci
 npm --prefix src/kimi-ext test
-$env:KIMI_TEST_SERVER_PATH = (Resolve-Path src/Kimi/bin/Release/net10.0/Kimi.exe).Path
+$env:KIMI_TEST_SERVER_PATH = (Resolve-Path src/Kimi/bin/Release/net11.0/Kimi.exe).Path
 npm --prefix src/kimi-ext run test:integration
 ```
 

@@ -62,9 +62,8 @@ public class GenericIdentityAdaptationTest(ITestOutputHelper output)
         NativeAllocationAudit.WriteFixture("GenericIdentityOptedOutOwner", Source, 1, 1, 20);
     }
 
-    // Without owner evidence `U.(C).Item` binds keep's pair alone, which forms no Type (PLAN G886): the call's verdict rests on that
-    // unformed split, so its one record is the located Unsupported_Kd at the call (DECISIONS BU-240, the owner's O-332 (a)) until the
-    // representation lands; 2f4bec489 gave the unproven `s is owner` for U.Item (UnprovenConstraint_Kd).
+    // SPEC 8.15.1 (DECISIONS R7-M841): keep's pair binds `U.(C).Item` as it would a Type parameter, and without owner evidence its `s is owner`
+    // is not proven at the call.
     [Theory]
     [InlineData("", false)]
     [InlineData(" and ObjectPayload", true)]
@@ -91,7 +90,7 @@ public class GenericIdentityAdaptationTest(ITestOutputHelper output)
         {
             c.Binding.ReportDiagnostics();
             var error = Assert.Single(TestDiagnostics.Of(c), x => x.Severity == DiagnosticSeverity.Error);
-            Assert.Equal(nameof(DiagnosticCode.Unsupported_Kd), error.Code);
+            Assert.Equal(nameof(DiagnosticCode.UnprovenConstraint_Kd), error.Code);
             Assert.Equal("keep(value)", error.Text);
             c.Diagnostics.AddInput(c.Diagnostics.FindDocument(path)!, c.Kotonoha);
             var result = c.Diagnostics.Finalize(rejected: true);
@@ -103,7 +102,7 @@ public class GenericIdentityAdaptationTest(ITestOutputHelper output)
             var identity = SourceIdentity.FromPath(path);
             foreach (var related in new[] { false, true })
             {
-                var sent = Assert.Single(WorkspaceCheck.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, related)[identity]);
+                var sent = Assert.Single(DiagnosticPlacement.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, related)[identity]);
                 Assert.Equal(record.Code, sent.Code);
                 Assert.Equal(record.Display.Range, sent.Range);
                 output.WriteLine(System.Text.Json.JsonSerializer.Serialize(sent));

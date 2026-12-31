@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Text;
 using Kimi.Checking;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -40,6 +41,7 @@ public sealed partial class Binding
         (MismatchForm.FloatingPointLiteral, _) => "floating-point literal",
         (MismatchForm.PositionType, _) => "a Type proven Position or PositionRange",
         (MismatchForm.FixedArray, _) => "a fixed array",
+        (MismatchForm.Option, _) => "an Option",
         _ => throw new ArgumentOutOfRangeException(nameof(form)),
     };
 
@@ -78,6 +80,9 @@ public sealed partial class Binding
             budget?.At(part.Depth);
             switch (part.Value)
             {
+                case BoundType when budget is null && text.Length > DiagnosticLimits.TypeText: // Hover is interrupted there (HoverBudget).
+                    text.Append(DiagnosticText.Elision);
+                    break;
                 case BoundType inner:
                     Show(inner);
                     break;
@@ -137,10 +142,9 @@ public sealed partial class Binding
 
         void ShowForm(BoundType current)
         {
-            if (current is { Kind: BoundTypeKind.Open or BoundTypeKind.RestedProjection, Components: [var formed] })
+            if (current is { Kind: BoundTypeKind.RestedProjection, Components: [var formed] })
             {
-                // DECISIONS BU-240: a position a split binding decides shows the canonical case's Type; a rested projection shows its
-                // projection as written (SPEC 8.2.3; the owner's O-690 (a)).
+                // A rested projection shows its projection as written (SPEC 8.2.3; the owner's O-690 (a)).
                 Show(formed);
                 return;
             }
@@ -157,17 +161,26 @@ public sealed partial class Binding
 
             if (current.Kind is BoundTypeKind.Semantics or BoundTypeKind.SemanticsApplication && current.Components.Count == 1)
             {
-                // SPEC 5.7: a raw layer shows its owning mark.
                 var group = current.Components[0].Kind == BoundTypeKind.Function;
-                Emit(current.Kind == BoundTypeKind.Semantics ? current.Semantics.ToText() : current.Symbol?.Pair?.Name ?? current.Symbol?.Name ?? current.Name);
-                Braces(current.Origin ?? current.RawOrigin);
+                if (current.Kind == BoundTypeKind.Semantics)
+                {
+                    Emit(current.Semantics.ToText());
+                }
+                else
+                {
+                    Selector(current.Symbol!);
+                }
+
+                Braces(current.Origin);
                 Emit(group ? "/(" : "/", current.Components[0], group ? ")" : null);
                 return;
             }
 
             if (current.Kind == BoundTypeKind.SemanticsAdaptation)
             {
-                Emit("case ", current.Symbol?.Pair?.Name ?? current.Symbol?.Name, " { ");
+                Emit("case ");
+                Selector(current.Symbol!);
+                Emit(" { ");
                 var index = 0;
                 foreach (var mode in SemanticsOrder)
                 {
@@ -244,7 +257,27 @@ public sealed partial class Binding
 
             if (current.Kind == BoundTypeKind.Function && current.Components.Count == 2)
             {
-                Emit(current.Components[0], " -> ", current.Components[1]);
+                // SPEC 15.3.4, F.5: the header where Origins are shown, and the inputs' Names.
+                for (var i = 0; complete && current.Binder is { } signature && HeaderOf(signature) is { } header && i < header.Items.Length; i++)
+                {
+                    Emit(i == 0 ? "{origin " : ", origin ", ((IdentifierNameKoto)header.Items[i].Value).IdentifierName, i == header.Items.Length - 1 ? "} " : null);
+                }
+
+                if (current.Binder is FunctionTypeKoto { InputNames: { } names })
+                {
+                    for (var i = 0; i < names.Length; i++)
+                    {
+                        Emit(i == 0 ? "(" : ", ", names[i].Name, names[i].Name is null ? null : ": ", current.Components[0].Components[i]);
+                    }
+
+                    Emit(")");
+                }
+                else
+                {
+                    Emit(current.Components[0]);
+                }
+
+                Emit(" -> ", current.Components[1]);
                 return;
             }
 
@@ -299,6 +332,25 @@ public sealed partial class Binding
             }
 
             Braces(complete ? current.Origin : null);
+        }
+
+        // SPEC 8.1.2: the selector of a layer or a family: a pair's binder, or the abstract Type that a made one stands for (TyCtxt.Selector), a
+        // projection without the Origins it was written with, of which the selector knows none.
+        void Selector(BindingSymbol selector)
+        {
+            if (selector.Selected is not { } selected)
+            {
+                Emit(selector.Pair?.Name ?? selector.Name);
+                return;
+            }
+
+            var start = parts.Count;
+            for (; selected is { Kind: BoundTypeKind.AssociatedProjection, Components: [var subject, ..] }; selected = subject)
+            {
+                parts.Insert(start, new("." + selected.Name, depth));
+            }
+
+            parts.Insert(start, new(selected, depth));
         }
 
         // SPEC 15.3.1: an Origin in the braces of the word or name before it. An ordinary display writes the one the record names, once.
@@ -398,7 +450,7 @@ public sealed partial class Binding
         }
 
         // An input's Origin has a text only where its binder has that input: a function reference's own (ReferenceSlots.None) shows its place.
-        if (origin.Kind is OriginKind.Parameter or OriginKind.Holder || (origin.Kind == OriginKind.ConstraintSet && !IsPlaceApart(origin)) ||
+        if (origin.Kind == OriginKind.Parameter || (origin.Kind == OriginKind.ConstraintSet && !IsPlaceApart(origin)) ||
             (origin.Kind == OriginKind.Input && (origin.Occurrence is not null || (uint)origin.InputIndex < (uint)InputCount(origin.Binder!))))
         {
             return Braced(origin, null, typeLevel: true, null);

@@ -13,16 +13,12 @@ public sealed partial class Binding
     private readonly MemberSelectionRows memberSelections;
     private readonly Dictionary<BindingSymbol, byte> inheritanceStates = new(ReferenceEqualityComparer.Instance);
     private int memberWalks;
-    private int unreadIdentityWork;
 
     /// <summary>Gets the layers LookupMember searched in the latest pass, read by the scaling tests.</summary>
     internal int MemberWalkWork => this.memberWalks;
 
     /// <summary>Gets the number of interned member paths, read by the scaling and removal tests.</summary>
     internal int MemberPathCount => this.memberPaths.Count;
-
-    /// <summary>Gets the clauses UnreadIdentity read in the latest pass, read by the scaling tests.</summary>
-    internal int UnreadIdentityWork => this.unreadIdentityWork;
 
     // SPEC 6.2.2: the base clause that gave a member lookup no further layer (Pending: LookupMember); null for a lookup that ended otherwise.
     private static Koto? EndingClause(in MemberSelection selection)
@@ -178,17 +174,21 @@ public sealed partial class Binding
 
     private bool ValidateInheritedNames(StructKoto structure, BoundType baseType, BindingScope scope)
     {
-        for (var i = 0; i < structure.NestedContainers.Count; i++)
+        foreach (var entry in scope.Types)
         {
-            var nested = structure.NestedContainers[i];
-
-            // Any inherited Type member reserves the name (Qualifier: every Type member but a pair binder, which no struct declares).
-            // SPEC 6.1, 9.6: the later is the nested Container, related to the inherited declaration; the struct fails with it, and its
-            // record rests on the member's (Cause; SPEC 23.1.2).
-            if (this.LookupMember(baseType, nested.Name, scope, LookupRole.Qualifier).Member is { } inherited)
+            var nested = entry.Value;
+            while (nested.Next is { } earlier)
             {
-                this.RecordNumbered(nested, BindingRequirement.Duplicate, [new(ProblemFactKind.Related, this.FactSite(inherited.Declaration), 0)]);
-                this.RecordNumbered(structure, BindingRequirement.Duplicate, this.FailedInput(nested) is { } input ? [input] : []);
+                nested = earlier;
+            }
+
+            // Any inherited Type member reserves the name (Qualifier: every Type member but a pair binder, which no struct declares) against a
+            // nested Container and an alias, whatever its arity. SPEC 9.7.1: the later is the nested one, related to the inherited declaration;
+            // the struct fails with it, and its record rests on the member's (Cause; SPEC 23.1.2).
+            if (this.LookupMember(baseType, entry.Key, scope, LookupRole.Qualifier).Member is { } inherited)
+            {
+                this.RecordNumbered(nested.Declaration, BindingRequirement.Duplicate, [new(ProblemFactKind.Related, this.FactSite(inherited.Declaration), 0)]);
+                this.RecordNumbered(structure, BindingRequirement.Duplicate, this.FailedInput(nested.Declaration) is { } input ? [input] : []);
                 return false;
             }
         }
@@ -248,7 +248,7 @@ public sealed partial class Binding
             case LeftReading.Value:
                 if (this.ValueSideMember(member, name, scope) is not { } valueSide)
                 {
-                    recorded = this.EmptyingEnvironment(scope)?.Use; // The access rests on the emptied set's record (RestOnEmptiedSet).
+                    recorded = member; // The access rests on the emptied set's record (RestOnEmptiedSet).
                     return null;
                 }
 
@@ -270,9 +270,38 @@ public sealed partial class Binding
                 return null;
         }
 
+        // SPEC 9.7.2: an expression's group forms its Type, whose containers' clauses the member assumes; a slot that the path leaves unwritten is completed
+        // first: valid, not read yet (temporary: PLAN G2771). The constant of a length needs no Origin, so its path asks none of it (BindLengthName).
+        if (qualifierPath.Symbol is { Declaration: GroupKoto container } group && (!container.IsRoot || BracedName(member.Left) is not null))
+        {
+            recorded = member.Left;
+            if (this.BindContainerQualifier(member.Left, group, scope, this.TypeContext(member.Left) with { SuppressOuter = true }) is not { } formed)
+            {
+                return null;
+            }
+
+            if (formed.OriginArguments.Count != (group.Schema?.Origins.Count ?? 0) || formed.OriginArguments.Contains(null!))
+            {
+                this.Record(member.Left, BindingRequirement.Unsupported, []);
+                return null;
+            }
+
+            this.FormWrittenClauses(formed, member.Left);
+        }
+
+        return this.TypePath(member, name, qualifierPath, scope, expected, out recorded);
+    }
+
+    // SPEC 9.6: the member of `member` by its Type path, selected and published: an expression's whose left has that reading (Member), and the one path
+    // of a length's constant (SPEC 4.2, BindLengthName). `recorded` is Member's.
+    private BindingSymbol? TypePath(MemberAccessKoto member, string name, in ResolvedPath qualifierPath, BindingScope scope, BoundType? expected, out Koto? recorded)
+    {
+        recorded = null;
         var qualifier = qualifierPath.Symbol;
-        Koto? projectionRecorded = null;
-        if (qualifierPath.End == PathEnd.Projection && UseNode(member.Left) is MemberAccessKoto projection && this.BindAssociatedProjection(projection, scope, this.TypeContext(projection, scope), out projectionRecorded) is { } projected)
+        var aliased = qualifier?.Declaration is AliasKoto; // A named alias of a Type that no container is: its members are read as a projection's.
+        var projectionRecorded = aliased ? member.Left : null;
+        if ((aliased ? this.BindType(member.Left, scope) : qualifierPath.End == PathEnd.Projection && UseNode(member.Left) is MemberAccessKoto projection
+            ? this.BindAssociatedProjection(projection, scope, this.TypeContext(projection), out projectionRecorded) : null) is { } projected)
         {
             // SPEC 8.5.2, 9.6 (PLAN G724 (a)): a projection qualifier is a Type whose members are its normal form's and its Constraints'
             // requirements: the Type path over the formed projection; construction (`.init`) is ConstructorMember's. A member missing
@@ -282,7 +311,7 @@ public sealed partial class Binding
             var selected = this.SelectMember(member, null, this.QualifierSelection(member, null, name, scope, projected), default, scope, out recorded);
             if (selected is null && projected.Kind == BoundTypeKind.AssociatedProjection)
             {
-                recorded ??= projection;
+                recorded ??= UseNode(member.Left);
             }
 
             return selected;
@@ -307,7 +336,7 @@ public sealed partial class Binding
         {
             // SPEC 15.3.1: such a left forms no Type for its member; the lists on its path are read all the same.
             return qualifier is not null && HasBracedSegment(member.Left) &&
-                this.BindContainerQualifier(member.Left, qualifier, scope, this.TypeContext(member.Left, scope)) is null
+                this.BindContainerQualifier(member.Left, qualifier, scope, this.TypeContext(member.Left) with { SuppressOuter = true }) is null
                 ? null : this.QualifierSelection(member, qualifier, name, scope, null);
         }
 
@@ -316,7 +345,7 @@ public sealed partial class Binding
             var originQualifier = qualifier.Declaration is not EnumKoto && qualifier.Named.Schema is { Origins.Count: > 0 };
             var callQualifier = originQualifier && IsCallee(member);
             if ((qualifier.Declaration is EnumKoto ? this.EnumQualifierType(member.Left, qualifier, scope, expected)
-                : this.BindType(member.Left, scope, this.TypeContext(member.Left, scope) with { CallQualifier = callQualifier })) is not { } qualifiedType)
+                : this.BindType(member.Left, scope, this.TypeContext(member.Left) with { CallQualifier = callQualifier })) is not { } qualifiedType)
             {
                 return null;
             }
@@ -335,20 +364,7 @@ public sealed partial class Binding
 
         if (qualifier.Declaration is GroupKoto group && (!group.IsRoot || BracedName(member.Left) is not null))
         {
-            if (this.BindContainerQualifier(member.Left, qualifier, scope, this.TypeContext(member.Left, scope)) is not { } groupType)
-            {
-                return null;
-            }
-
-            if (groupType.OriginArguments.Count != (qualifier.Schema?.Origins.Count ?? 0) || groupType.OriginArguments.Contains(null!))
-            {
-                // SPEC 9.7.2: a slot that the path leaves unwritten is completed first, or a group's constant asks none: valid, not read yet (temporary: PLAN G2771).
-                this.Record(member.Left, BindingRequirement.Unsupported, []);
-                return null;
-            }
-
-            this.FormWrittenClauses(groupType, member.Left); // A group's member assumes its containers' clauses.
-            return this.QualifierSelection(member, qualifier, name, scope, groupType);
+            return this.BindContainerQualifier(member.Left, qualifier, scope, this.TypeContext(member.Left) with { SuppressOuter = true }) is { } groupType ? this.QualifierSelection(member, qualifier, name, scope, groupType) : null;
         }
 
         return this.QualifierSelection(member, qualifier, name, scope, null);
@@ -362,7 +378,7 @@ public sealed partial class Binding
     {
         var side = this.QualifierFinding(member, qualifier, name, scope, type);
         var formed = this.Formed(side.Selection, side.Over);
-        return new(side.Selection.Member is null ? side.Member : formed.Member, formed, side.Over);
+        return new(side.Selection.Member is null ? side.Member : formed.Member, formed);
     }
 
     // The same, its member found and no layer formed: what a Type path's verdict reads (TypePathMember).
@@ -389,9 +405,9 @@ public sealed partial class Binding
         var receiverType = this.BindNode(member.Left, scope);
         this.ReceiverElement(member.Left, receiverType, this.ReceiverThroughLayers(member.Left, receiverType));
         var side = this.ReceiverMember(member, name, scope, receiverType, out var emptied);
-        if (emptied)
+        if (emptied is not null)
         {
-            this.RestOnEmptiedSet(member, scope);
+            this.RestOnEmptiedSet(member, emptied, scope);
             return null;
         }
 
@@ -399,10 +415,10 @@ public sealed partial class Binding
     }
 
     // SPEC 9.6, 3.4.3: a member of a receiver Type: at the referent of each safe value-reference layer, the payload of an object handle
-    // or view and the target of a qualifying pair layer; `emptied` when it rests on an emptied admitted set.
-    private SideSelection ReceiverMember(MemberAccessKoto member, string name, BindingScope scope, BoundType? receiverType, out bool emptied)
+    // or view and the target of a qualifying pair layer; `emptied` is the whole of the pair layer whose emptied admitted set it rests on.
+    private SideSelection ReceiverMember(MemberAccessKoto member, string name, BindingScope scope, BoundType? receiverType, out BoundType? emptied)
     {
-        emptied = false;
+        emptied = null;
         BindingSymbol? valueMember = null;
         MemberSelection valueSelection = default;
         while (true)
@@ -435,7 +451,7 @@ public sealed partial class Binding
 
             if (followed == SemanticsMask.None)
             {
-                emptied = true;
+                _ = TryPairLayer(receiverType, out emptied, out _);
                 return default;
             }
 
@@ -463,15 +479,6 @@ public sealed partial class Binding
             {
                 this.PublishHiddenMember(member, hidden);
             }
-            else if (this.TypePathFailure(typeSide, scope, out var restsOn) == BindingRequirement.Unsupported)
-            {
-                this.Record(member, BindingRequirement.Unsupported, []); // TypePathFailure's unread identity: the located Unsupported_Kd.
-            }
-            else if (restsOn is not null)
-            {
-                this.CompleteDependent(member, restsOn); // A failed clause of the bound's supply might give it: the use rests on it.
-                recorded = restsOn;
-            }
             else
             {
                 // SPEC 23.1.2 (G144-6): the value lookup read the qualifier's container (a Type path's: PublishUse); the miss records. Its
@@ -497,8 +504,8 @@ public sealed partial class Binding
         if (typeMember is not null && selected.EnumCase is null && qualifier?.Declaration is EnumKoto)
         {
             // Only Case construction may infer the enum qualifier's missing arguments.
-            var qualifiedType = this.BindTypeStructure(member.Left, scope, this.TypeContext(member.Left, scope));
-            if (qualifiedType is null || this.CompleteOrigins(qualifiedType, member.Left as TypeSemanticsKoto, member.Left, scope, this.TypeContext(member.Left, scope)) is not { } completeType)
+            var qualifiedType = this.BindTypeStructure(member.Left, scope, this.TypeContext(member.Left));
+            if (qualifiedType is null || this.CompleteOrigins(qualifiedType, member.Left as TypeSemanticsKoto, member.Left, scope, this.TypeContext(member.Left)) is not { } completeType)
             {
                 recorded = member.Left;
                 return null;
@@ -509,7 +516,7 @@ public sealed partial class Binding
         }
 
         // Each side's verdict is its path's (TypePathFailure, ValuePathFailure), which PickReading reads too.
-        var failure = typeMember is not null ? this.TypePathFailure(typeSide, scope, out _) : this.ValuePathFailure(valueSide, member, HirTables.TypeOf(member.Left), scope);
+        var failure = typeMember is not null ? this.TypePathFailure(typeSide, scope) : this.ValuePathFailure(valueSide, member, HirTables.TypeOf(member.Left), scope);
         if (failure == BindingRequirement.QualificationRequired)
         {
             // SPEC 9.6 ¶2 (F's N1c rulings 38, 41, 44; O-569 (a)): a member its path cannot use, an instance member a Type path reaches (no
@@ -549,17 +556,12 @@ public sealed partial class Binding
     // failure the path stops at, else None. An ambiguous member (Ambiguous), none (MissingName), a member that needs a receiver and is no
     // function (its static or instance use: the path supplies no receiver, QualificationRequired; a Type-qualified instance function
     // takes its receiver as an argument), an inaccessible member that is no function (Access).
-    // A member missing over a projection whose identity this use does not read (UnreadIdentity) is the located Unsupported (F's N1c
-    // rulings 42-44); where only a failed clause of the bound's supply might give it, the use rests on that clause (`restsOn`).
-    private BindingRequirement TypePathFailure(SideSelection side, BindingScope scope, out Koto? restsOn)
-    {
-        restsOn = null;
-        return side.Selection.Ambiguous ? BindingRequirement.Ambiguous
-            : side.Member is not { } found ? (this.UnreadIdentity(side.Over, scope, out restsOn) ? BindingRequirement.Unsupported : BindingRequirement.MissingName)
+    private BindingRequirement TypePathFailure(SideSelection side, BindingScope scope)
+        => side.Selection.Ambiguous ? BindingRequirement.Ambiguous
+            : side.Member is not { } found ? BindingRequirement.MissingName
             : IsInstanceMember(found) && found.Kind != BindingSymbolKind.Function ? BindingRequirement.QualificationRequired
             : found.Kind != BindingSymbolKind.Function && !this.Accessible(found, scope) ? BindingRequirement.Access
             : BindingRequirement.None;
-    }
 
     // SPEC 9.6 ¶2, 7.3.2 (O-569 (a)): a value path's verdict at a member step over `receiver`, the Type of the step's left (published or
     // declared), the one rule ValueStepMember (PickReading's, LeftValue's and ValueWalk's evaluation) and SelectMember's value branch
@@ -573,62 +575,6 @@ public sealed partial class Binding
             : found.Kind == BindingSymbolKind.Function && this.GroupOf(step, found).ReceiverShape is null ? BindingRequirement.QualificationRequired
             : found.Kind != BindingSymbolKind.Function && !this.Accessible(found, scope, receiverType: receiver) ? BindingRequirement.Access
             : BindingRequirement.None;
-
-    // SPEC 8.3.2, 8.4, 8.5.3 (O-441 (a)'s L1 class; F's N1c rulings 42-44): whether a Type path's receiver is a projection `S.(Q).X` still
-    // in its class form whose identity a declared Contract bound of its subject may give but this use's evaluation does not read: S is an
-    // associated Type whose declaring Contract bounds it by a Contract B (`associate Item is B`) that strictly refines Q, and B's supply
-    // (ContractSupply: B and every Contract it inherits, each Self-dependent clause as S makes it) holds a Type identity of S's X. Reads
-    // declared facts only, applying and proving nothing. A Contract of that supply whose declaration failed (its clause set's published
-    // failure, InvalidConstraint) gives no identity; the use rests on the first one (`restsOn`, SPEC 23.1.2) when no identity is found. Removal: PLAN G3285's order-free
-    // step, in which every use reads its subject's bounds' supply whatever the written qualifier, so the class is accepted (PLAN's L1 row).
-    private bool UnreadIdentity(BoundType? receiver, BindingScope scope, out Koto? restsOn)
-    {
-        restsOn = null;
-        if (receiver is not { Kind: BoundTypeKind.AssociatedProjection, Symbol: { } associated, Components: [{ Kind: BoundTypeKind.AssociatedProjection, Symbol: { } subject } self, { Symbol: { } written }] } ||
-            subject.Scope.Owner is not ContractKoto declaring)
-        {
-            return false;
-        }
-
-        var qualifier = HirTables.Symbol(written.Declaration) ?? written;
-        var bounds = declaring.ConstraintNodes;
-        for (var i = 0; i < bounds.Count; i++)
-        {
-            this.unreadIdentityWork++;
-            if (HirTables.Constraint(bounds[i]) is { Kind: ConstraintKind.Contract, Subject.Symbol: { } boundSubject, Contract: { Contract: { } shape } refined } &&
-                ReferenceEquals(boundSubject, subject) && HirTables.Symbol(refined.Declaration) is { } child && !ReferenceEquals(child, qualifier) &&
-                RefinesDeclaration(child, qualifier.Declaration) && this.SuppliesIdentity(shape, self, associated, scope, ref restsOn))
-            {
-                restsOn = null;
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    // Whether a Contract premise `self is shape` supplies a Type identity of self's associated Type (UnreadIdentity's second fact), read
-    // through ContractSupply, the one enumeration of the shape and its ancestors; the first failed declaration met is kept in `failed`.
-    private bool SuppliesIdentity(BoundContract shape, BoundType self, BindingSymbol associated, BindingScope scope, ref Koto? failed)
-    {
-        foreach (var (_, declaration, premise, _) in new ContractSupply(this, shape, self, scope))
-        {
-            this.unreadIdentityWork++;
-            if (premise is null)
-            {
-                failed ??= this.RecordedFailure(declaration.Symbol.Declaration) != BindingRequirement.None ? declaration.Symbol.Declaration : null;
-            }
-            else if (premise.Kind == ConstraintKind.TypeIdentity && (OfSubject(premise.Subject) || OfSubject(premise.RequiredType)))
-            {
-                return true;
-            }
-        }
-
-        return false;
-
-        bool OfSubject(BoundType? side) => side is { Kind: BoundTypeKind.AssociatedProjection, Components: [{ } owner, ..] } && ReferenceEquals(side.Symbol, associated) &&
-            ReferenceEquals(owner, self);
-    }
 
     // SPEC 9.6: the layer walk of a member lookup in a role (SPEC 9.2), its namespace the role's: the first layer with accessible,
     // role-compatible declarations. Receiver/argument/accessor checks never reopen it.
@@ -682,7 +628,7 @@ public sealed partial class Binding
             var scope = this.scopes[symbol.Declaration];
             for (var candidate = (values ? scope.Values : scope.Types).GetValueOrDefault(name); candidate is not null; candidate = candidate.Next)
             {
-                if (!HasLookupRole(candidate, role))
+                if (!this.HasLookupRole(candidate, role))
                 {
                     continue;
                 }
@@ -723,8 +669,8 @@ public sealed partial class Binding
     internal readonly record struct MemberSelection(BindingSymbol? Member, BoundType? DeclaringType, BoundMemberPath? Path, bool Ambiguous = false, bool Pending = false, BindingSymbol? Hidden = null, int Layers = 0);
 
     // One path of a member access (SPEC 9.6): the member it found (a requirement member or a nested declaration when its lookup found
-    // none), its member lookup and, for a Type path's lookup over a Type, that Type in its class form (Over); default when the path is not
-    // formed.
+    // none), its member lookup and, for a Type path's finding over a Type (QualifierFinding), that Type in its class form (Over); default when
+    // the path is not formed.
     private readonly record struct SideSelection(BindingSymbol? Member, MemberSelection Selection, BoundType? Over = null);
 
     // A member access's side (PLAN G724, B4): its qualifier is a Type, with no receiver, or a value, the call's receiver.
@@ -752,7 +698,7 @@ public sealed partial class Binding
 
     /// <summary>The `memberSelections` family's one accessor (DECISIONS BU-220): a working-state family, each member access whose member
     /// was selected, published by PublishPath's MemberAccess step of the former that selected it (SelectMember, BaseMember,
-    /// ConstructorMember, a length argument's group member) and read by the pass's later steps; a row in the access's module's
+    /// ConstructorMember) and read by the pass's later steps; a row in the access's module's
     /// NodeColumns at its SyntaxId with two slots (PLAN G724, B4): its side, and its lookup's selection, absent for a constructor access,
     /// which has a side and no selection. A row of an earlier pass reads none, and the library's rows are released at its freeze
     /// (NodeColumns.Freeze). Its selection members keep the names its readers use. The column's slot is the row's index in the pass's

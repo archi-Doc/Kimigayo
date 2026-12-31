@@ -4,15 +4,14 @@ using Xunit;
 
 namespace XunitTest;
 
-/// <summary>A call's result at its raw layers (SPEC 15.6.4 and 5.7 Calls as S2 h3 revises them, raw C plan unit A2): a call stores
-/// nothing through a pointer of its own at a raw layer without an Origin of its result, so a result holds a value through a raw layer
-/// only at an owning raw layer's pointee, and a raw layer the result's Type expression writes or its declaration states (a Tuple or
-/// array element, an Option payload, a Type argument an instance's Field holds, a nominal Type's Field or Case payload) keeps nothing
-/// of the call's inputs in storage the body does not own, whether the result is used, discarded or passed on. A safe layer of the
-/// result (a `uniq` or `ref` layer) keeps what it carries while the result is used (kr2u). A layer behind a borrow in the result is
-/// lent, not written. A record Binding's raw retention gives stays until S2 h2 removes it (B1a: prc2Bad's `o`). The rows are the
-/// unit's coverage table, each labelled from SPEC (I invalid, V valid) before any run, with the records the head gives (SPEC
-/// 23.1.2).</summary>
+/// <summary>A call's result at its raw layers (SPEC 15.6.4 and 5.7 Calls as S2 h3 revises them, raw C plan unit A2): a call stores nothing
+/// through a pointer of its own at a raw layer of its result, so a result holds no value through a raw layer, and a raw layer the result's
+/// Type expression writes or its declaration states (a Tuple or array element, an Option payload, a Type argument an instance's Field
+/// holds, a nominal Type's Field or Case payload) keeps nothing of the call's inputs in storage the body does not own, whether the result
+/// is used, discarded or passed on. A safe layer of the result (a `uniq` or `ref` layer) keeps what it carries while the result is used
+/// (kr2u). A layer behind a borrow in the result is lent, not written. A record Binding's raw retention gives stays until S2 h2 removes it
+/// (B1a: prc2Bad's `o`). The rows are the unit's coverage table, each labelled from SPEC (I invalid, V valid) before any run, with the
+/// records the head gives (SPEC 23.1.2).</summary>
 public sealed partial class MirBorrowsTest
 {
     private const string ErasedPick = "contract K\n    func pick(self: ref/Self, e: uniq{origin b}/i32, o: ref{origin q}/i32) -> ref{q}/i32\n";
@@ -28,7 +27,7 @@ public sealed partial class MirBorrowsTest
     // SPEC 5.6's Buffer and BufferView in S1 E12's text (the raw C corpus's e12-buffer and e12-view).
     private const string E12Buffer = """
         public struct Buffer<T>
-            internal let data: raw{own}/T
+            internal let data: raw/T
             internal var length: isize
             let capacity: isize
 
@@ -65,7 +64,7 @@ public sealed partial class MirBorrowsTest
             let length: isize
 
             internal init(buffer: ref{source}/Buffer<T>)
-                self.data = buffer.data
+                unsafe => self.data = buffer.data
                 self.length = buffer.length
                 self.loan = Loan.init(buffer)
 
@@ -95,7 +94,7 @@ public sealed partial class MirBorrowsTest
             struct Box2
                 public var p: raw/(raw/u8)
                 public init(p: raw/(raw/u8))
-                    self.p = p
+                    unsafe => self.p = p
             func mkB(value: raw/u8) -> Box2 => Box2.init(p: null)
             func resultStruct(y: uniq/i32)
                 let w = y@follow@ref
@@ -106,7 +105,7 @@ public sealed partial class MirBorrowsTest
             struct Box4
                 public var p: raw/u8
                 public init(p: raw/u8)
-                    self.p = p
+                    unsafe => self.p = p
             func mkB4(value: raw/u8) -> Box4 => Box4.init(p: null)
             func resultStructU8(y: uniq/i32)
                 let w = y@follow@ref
@@ -117,7 +116,7 @@ public sealed partial class MirBorrowsTest
             struct Box4
                 public var p: raw/u8
                 public init(p: raw/u8)
-                    self.p = p
+                    unsafe => self.p = p
             func valueStructU8(y: uniq/i32, g: (raw/u8) -> Box4)
                 let w = y@follow@ref
                 let r = g(w@raw@raw/u8)
@@ -265,7 +264,7 @@ public sealed partial class MirBorrowsTest
         ["prc2Bad"] = """
             func usep(p: raw/u8) => ()
             struct Packet
-                internal var data: raw{own}/u8
+                internal var data: raw/u8
                 internal var pair: (raw/u8, i32)
                 public init()
                     self.data = null
@@ -285,7 +284,7 @@ public sealed partial class MirBorrowsTest
         ["prc2vBad"] = """
             func usep(p: raw/u8) => ()
             struct Packet
-                internal var data: raw{own}/u8
+                internal var data: raw/u8
                 internal var pair: (raw/u8, i32)
                 public init()
                     self.data = null
@@ -308,7 +307,7 @@ public sealed partial class MirBorrowsTest
                 public var q: raw/u8
                 public init(q: raw/u8)
                     self.p = null
-                    self.q = q
+                    unsafe => self.q = q
             func ctorMin(y: uniq/i32)
                 let w = y@follow@ref
                 var x = Quiet.init(q: w@raw@raw/u8)
@@ -375,7 +374,7 @@ public sealed partial class MirBorrowsTest
                 let length: isize
                 public init(values: ref{source}/[3 of T])
                     self.loan = Loan<ref{source}/T>.init(values[0]@ref)
-                    self.data = values[0]@raw@raw/()
+                    unsafe => self.data = values[0]@raw@raw/()
                     self.length = 3
                 public func get(self: ref/Self, index: isize) -> ref{source}/T
                     require 0 <= index and index < self.length else => $abort("index")
@@ -571,7 +570,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("contract K\n    func pick<Q, R>(self: ref/Self, f: ref/((ref/Q, Option<R>) -> ref/i32), a: ref{origin q}/Q, b: R) -> ref{q}/i32\nfunc g<V>(h: ref/V, f: ref/((ref/ref{c}/i32, Option<uniq{w}/i32>) -> ref/i32), t: ref/ref{origin c}/i32, y: uniq{origin w}/i32) -> i32\n    V is K\n    let r = h.pick(f, t, y@follow@uniq)\n", "y@follow = 5", "r@follow")] // the own Q and R are opaque, the Function value's bindings of them are not
     [InlineData("contract K<E, F>\n    func run(self: ref/Self, f: ref/((ref/E, Option<F>) -> ref/i32), a: ref{origin q}/E, b: F) -> ref{q}/i32\nfunc g<V>(h: ref/V, f: ref/((ref/ref{c}/i32, Option<uniq{w}/i32>) -> ref/i32), t: ref/ref{origin c}/i32, y: uniq{origin w}/i32) -> i32\n    V is K<ref{c}/i32, uniq{w}/i32>\n    let r = h.run(f, t, y@follow@uniq)\n", "y@follow = 5", "r@follow")] // an erased callee handed another
     [InlineData("contract K<E>\n    func pick(self: ref{origin q}/Self, e: E) -> Option<(i32, ref{q}/i32)>\nfunc see(x: Option<(i32, ref{origin q}/i32)>) -> i32 => 1\nfunc g<V>(h: ref/V, y: uniq{origin w}/i32) -> i32\n    V is K<uniq{w}/i32>\n    let r = h.pick(y@follow@uniq)\n", "y@follow = 5", "see(r)")] // the per-call Origin inside an aggregate
-    [InlineData("contract K<E, F>\n    func pick(a: ref/F, o: ref/i32, e: E) -> ref/i32\nfunc out<V>(a: ref{origin q}/ref{origin v}/i32, o: ref{q}/i32, e: uniq{origin z}/i32) -> ref{q}/i32\n    V is K<uniq{z}/i32, ref{v}/i32>\n    return V.pick(a, o, e@move)\nfunc g<V>(a: ref/ref{origin v}/i32, o: ref/i32, y: uniq{origin w}/i32) -> i32\n    V is K<uniq{w}/i32, ref{v}/i32>\n    let r = out<V>(a, o, y@follow@uniq)\n", "y@follow = 5", "r@follow")] // an elided result, a meet
+    [InlineData("contract K<E, F>\n    func pick(a: ref/F, o: ref/i32, e: E) -> ref{a and o}/i32\nfunc out<V>(a: ref{origin q}/ref{origin v}/i32, o: ref{q}/i32, e: uniq{origin z}/i32) -> ref{q}/i32\n    V is K<uniq{z}/i32, ref{v}/i32>\n    return V.pick(a, o, e@move)\nfunc g<V>(a: ref/ref{origin v}/i32, o: ref/i32, y: uniq{origin w}/i32) -> i32\n    V is K<uniq{w}/i32, ref{v}/i32>\n    let r = out<V>(a, o, y@follow@uniq)\n", "y@follow = 5", "r@follow")] // a result at a meet
     [InlineData("contract K<E>\n    func pick(self: ref{origin q}/Self, e: E) -> ref{q}/i32\nfunc out<V>(h: ref{origin q}/V, e: uniq{origin z}/i32) -> ref{q}/i32\n    V is K<uniq{z}/i32>\n    return h.pick(e@move)\nfunc g<V>(h: ref/V, y: uniq{origin w}/i32) -> i32\n    V is K<uniq{w}/i32>\n    let r = out<V>(h, y@follow@uniq)\n", "y@follow = 5", "r@follow")] // the requirement handed to a visible body
     [InlineData("contract K<E>\n    func pick(self: ref{origin q}/Self, e: E) -> ref{q}/i32\nstruct S {origin c}\n    Self is K<uniq{c}/i32>\n    public let v: ref{c}/i32\n    public init(v: ref{c}/i32) => self.v = v\n    public func pick(self: ref{origin q}/Self, e: uniq{c}/i32) -> ref{q}/i32 => e@follow@ref\nfunc out<V>(h: ref{origin q}/V, e: uniq{origin z}/i32) -> ref{q}/i32\n    V is K<uniq{z}/i32>\n    return h.pick(e@move)\nfunc outer<V>(h: ref{origin q}/V, e: uniq{origin z}/i32) -> ref{q}/i32\n    V is K<uniq{z}/i32>\n    return out<V>(h, e@move)\nfunc g(h: ref/S{origin w}, y: uniq{w}/i32) -> i32\n    let r = outer(h, y@follow@uniq)\n", "y@follow = 5", "r@follow")] // through two bodies
     [InlineData("contract L<E>\n    func lend(self: ref{origin p}/Self, f: ref{origin q}/E) -> ref{q}/i32\nstruct S {origin c}\n    Self is L<ref{c}/i32>\n    public let v: ref{c}/i32\n    public init(v: ref{c}/i32) => self.v = v\n    public func lend(self: ref{origin p}/Self, f: ref{origin q}/ref{c}/i32) -> ref{q}/i32 => self.v\nfunc g<V>(s: ref{origin p}/V, f: ref{origin q}/ref{origin w}/i32) -> ref{q}/i32\n    V is L<ref{w}/i32>\n    return s.lend(f)\nfunc k(y: uniq{origin w}/i32, m: ref{w}/i32) -> i32\n    let s: S{w} = S.init(y@follow@ref)\n    let f = m\n    let r = g<S{w}>(s@ref, f@ref)\n", "y@follow = 5", "r@follow")] // self beside an input's layer
@@ -582,7 +581,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("func k(f: ref/((ref/ref{c}/i32, Option<uniq{w}/i32>) -> ref/i32), t: ref/ref{origin c}/i32, y: uniq{origin w}/i32) -> i32\n    let r = f(t, .Some(y@follow@uniq))\n", "y@follow = 5", "r@follow")] // a Function value
     [InlineData("func g(f: ref/((ref/ref{c}/i32, Option<uniq{w}/i32>) -> ref/i32), t: ref{origin q}/ref{origin c}/i32, y: uniq{origin w}/i32) -> i32\n    let cl = func [f] (a: ref{q}/ref{c}/i32, b: Option<uniq{w}/i32>) -> ref{q}/i32 => f(a, b@move)\n    let r = cl(t, .Some(y@follow@uniq))\n", "y@follow = 5", "r@follow")] // a Closure over one
     [InlineData("func out(t: ref{origin q}/ref{origin c}/i32, y: Option<uniq{origin z}/i32>) -> ref{q}/i32\n    z outlives c\n    match y@move\n        .Some(let p) => return p@follow@ref\n        .None => return t@follow\nfunc use<F, T, U>(f: ref/F, t: ref{origin q}/T, u: U) -> ref{q}/i32\n    F is Callable<(ref/T, Option<U>) -> ref/i32>\n    return f(t, .Some(u@move))\nfunc g(t: ref{origin d}/ref{origin c}/i32, y: uniq{origin w}/i32) -> i32\n    w outlives c\n    let f: (ref/ref{c}/i32, Option<uniq{w}/i32>) -> ref/i32 = out\n    let r = use(f@ref, t, y@follow@uniq)\n", "y@follow = 5", "r@follow")] // a Callable bound
-    [InlineData("func out(t: ref/ref{origin c}/i32, o: ref/i32, y: Option<uniq{origin z}/i32>) -> ref/i32\n    z outlives c\n    match y@move\n        .Some(let p) => return p@follow@ref\n        .None => return o\nfunc use<F, T, U>(f: ref/F, t: ref{origin q}/T, o: ref{q}/i32, u: U) -> ref{q}/i32\n    F is Callable<(ref/T, ref/i32, Option<U>) -> ref/i32>\n    return f(t, o, .Some(u@move))\nfunc g(t: ref/ref{origin c}/i32, o: ref/i32, y: uniq{origin w}/i32) -> i32\n    w outlives c\n    let f: (ref/ref{c}/i32, ref/i32, Option<uniq{w}/i32>) -> ref/i32 = out\n    let r = use(f@ref, t, o, y@follow@uniq)\n", "y@follow = 5", "r@follow")] // a Callable bound's meet
+    [InlineData("func out(t: ref/ref{origin c}/i32, o: ref/i32, y: Option<uniq{origin z}/i32>) -> ref{t and o}/i32\n    z outlives c\n    match y@move\n        .Some(let p) => return p@follow@ref\n        .None => return o\nfunc use<F, T, U>(f: ref/F, t: ref{origin q}/T, o: ref{q}/i32, u: U) -> ref{q}/i32\n    F is Callable<(ref/T, ref/i32, Option<U>) -> ref/i32>\n    return f(t, o, .Some(u@move))\nfunc g(t: ref/ref{origin c}/i32, o: ref/i32, y: uniq{origin w}/i32) -> i32\n    w outlives c\n    let f: (ref/ref{c}/i32, ref/i32, Option<uniq{w}/i32>) -> ref/i32 = out\n    let r = use(f@ref, t, o, y@follow@uniq)\n", "y@follow = 5", "r@follow")] // a Callable bound's meet
     [InlineData("struct Row {origin s}\n    public let id: i32\n    public let name: ref{s}/i32\n    public init(id: i32, name: ref{s}/i32)\n        self.id = id\n        self.name = name\nfunc keyOf(x: ref{origin d}/Row{origin s}, k: ref{s}/i32) -> ref{d}/i32 => k\nfunc at<F, T, U>(t: ref{origin q}/T, u: U, f: ref/F) -> ref{q}/i32\n    F is Callable<(ref/T, U) -> ref/i32>\n    return f(t, u@move)\nfunc g(a: ref/Row{origin s}, y: uniq{origin w}/i32) -> i32\n    w outlives s\n    let r = at(a, y@follow@ref, keyOf)\n", "y@follow = 5", "r@follow")] // a Borrow of a parameter's referent is no local's
     [InlineData("struct Row {origin s}\n    public let id: i32\n    public let name: ref{s}/i32\n    public init(id: i32, name: ref{s}/i32)\n        self.id = id\n        self.name = name\nfunc at<F, T, U>(t: ref{origin q}/T, u: U, f: ref/F) -> ref{q}/i32\n    F is Callable<(ref/T, U) -> ref/i32>\n    return f(t, u@move)\nfunc keyU(x: ref{origin d}/Row{origin s}, k: uniq{s}/i32) -> ref{d}/i32 => k@follow@ref\nfunc g(a: ref/Row{origin s}, y: uniq{origin w}/i32) -> i32\n    w outlives s\n    let r = at(a, y@follow@uniq, keyU)\n", "y@follow = 5", "r@follow")] // nor a Reborrow of one
     [InlineData("struct Row {origin s}\n    public let id: i32\n    public let name: ref{s}/i32\n    public init(id: i32, name: ref{s}/i32)\n        self.id = id\n        self.name = name\nfunc keyOf(x: ref{origin d}/Row{origin s}, k: ref{s}/i32) -> ref{d}/i32 => k\nfunc at<F, T, U>(t: ref{origin q}/T, u: U, f: ref/F) -> ref{q}/i32\n    F is Callable<(ref/T, U) -> ref/i32>\n    return f(t, u@move)\nfunc g(a: ref/Row{origin s}, y: uniq{origin w}/i32) -> i32\n    w outlives s\n    let k: ref{s}/i32 = y@follow@ref\n    let r = at(a, k, keyOf)\n", "y@follow = 5", "r@follow")] // nor a local whose annotation names a fixed Origin
@@ -710,7 +709,7 @@ public sealed partial class MirBorrowsTest
     [Fact]
     public void AResultAndInputLayersWorkStaysLinearInCallsAndLayers()
     {
-        const string Shape = "struct BoxK\n    public var p: raw/(raw/u8)\n    public init(p: raw/(raw/u8))\n        self.p = p\n" +
+        const string Shape = "struct BoxK\n    public var p: raw/(raw/u8)\n    public init(p: raw/(raw/u8))\n        unsafe => self.p = p\n" +
             "func mkK(slot: («K:raw/(raw/u8), »i32), value: raw/u8) -> BoxK => BoxK.init(p: null)\n" +
             "func shape(v: raw/u8)\n«K:    var c{0}: raw/u8 = null\n»    let t = («K:c{0}@raw, »0)\n«N:    mkK(t, v)\n»";
         long[] inN = [.. new[] { 8, 16, 32 }.Select(n => Measured(Prelude + Expand(Shape, n, 8)).Work)];

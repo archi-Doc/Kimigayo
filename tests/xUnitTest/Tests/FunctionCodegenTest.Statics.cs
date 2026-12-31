@@ -94,7 +94,7 @@ public sealed partial class FunctionCodegenTest
             "let t = (G.pair.1, G.late.1, G.pair.1)\nrequire t.0 == 7 and t.1 == 5 and t.2 == 9 else => $abort(\"order\")\n" +
             "var seen = 0\nvar going = true\nwhile going\n    match G.phase\n        .Some(let n)\n            let v = n@follow\n            seen += v\n" +
             "            G.next(v)\n        .None => going = false\nrequire seen == 6 else => $abort(\"phase\")\n" +
-            "var local: (i32, i64) = (1, 2)\nG.pointer = local@raw\nunsafe => (*G.pointer).1 = 6\nrequire local.0 == 1 and local.1 == 6 else => $abort(\"raw\")\n" +
+            "var local: (i32, i64) = (1, 2)\nunsafe => G.pointer = local@raw\nunsafe => (*G.pointer).1 = 6\nrequire local.0 == 1 and local.1 == 6 else => $abort(\"raw\")\n" +
             "G.mixed.1 = 0x0102030405060708\nrequire G.mixed.0 == 1 and G.mixed.1 == 0x0102030405060708 else => $abort(\"mixed\")\n" +
             "G.held.1.at = (30, [40, 50])\nrequire G.held.0 == 1 and G.held.1.tag == 2 and G.held.1.at.0 == 30 and G.held.1.at.1[1] == 50 and G.held.2 else => $abort(\"held\")\n" +
             "let a = G.mark\nlet b = G.mark\nlet u = G.unit\nConsole.writeLine(\"done\")\n",

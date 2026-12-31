@@ -60,7 +60,7 @@ public sealed partial class MirOriginsTest
     // A holder whose region is contravariant, so that its candidate is its strongest lower bound.
     private const string Lower = "struct D {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n";
 
-    private const string Both = "func both(a: ref/i32, b: ref/i32) -> ref/i32 => a\n";
+    private const string Both = "func both(a: ref/i32, b: ref/i32) -> ref{a and b}/i32 => a\n";
 
     // A holder whose region equals the call region q, which an owner-or-ref argument beside it bounds in one Semantics case alone (G2033).
     private const string EqualMk = Slot + "func mk<s/T>(n: ref{origin q}/i32, x: Option<s{q}/T>) -> D{q}\n    s is owner or ref\n    return D.init(n)\n";
@@ -369,7 +369,7 @@ public sealed partial class MirOriginsTest
     // (TwoBounds); the meet on the right records no bound, so x stays p and c.v outlives p where a outlives q alone (cand-v); and what
     // the region itself outlives holds by its candidate (selfturn-v, r's value within x). A candidate that is or holds a local's borrow
     // gives no choice (pushfin, pushmix), one that holds a gives a (pusha), one slot takes a later value as its bound (push1loc), as the
-    // exclusive borrow of a join's local does (letuniq), and a well-formedness relation whose shorter end is a call's omitted meet holds
+    // exclusive borrow of a join's local does (letuniq), and a well-formedness relation whose shorter end is the meet of a call's result holds
     // (wf, wfarr); a call's open region whose one bound is a local's borrow gives no choice either (callfin).
     [Theory]
     [InlineData(TwoBounds)]
@@ -378,17 +378,17 @@ public sealed partial class MirOriginsTest
     [InlineData(Merge + "func f() -> i32\n    let m: i32 = 1\n    let n: i32 = 2\n    var h = Merge.init(l: m@ref, r: m@ref)\n    h.push(n@ref)\n    return h.last@follow\n")]
     [InlineData(Merge + "func f(p: ref/i32) -> i32\n    let m: i32 = 1\n    let n: i32 = 2\n    var h = Merge.init(l: p, r: m@ref)\n    h.push(n@ref)\n    return h.last@follow\n")]
     [InlineData(Merge + "func f(p: ref/i32, q: ref/i32, a: ref/i32) -> i32\n    var h = Merge.init(l: p, r: q)\n    h = Merge.init(l: a, r: q)\n    h.push(a)\n    return h.last@follow\n")]
-    [InlineData(Slot + "func pick2<T>(x: ref/T, y: ref/T) -> ref/T => x\nfunc f(bx: ref/D, by: ref/D) -> i32\n    var m1 = bx\n    var m2 = by\n    let t = pick2(m1, m2)\n    return t@follow.v@follow\n")]
+    [InlineData(Slot + "func pick2<T>(x: ref/T, y: ref/T) -> ref{x and y}/T => x\nfunc f(bx: ref/D, by: ref/D) -> i32\n    var m1 = bx\n    var m2 = by\n    let t = pick2(m1, m2)\n    return t@follow.v@follow\n")]
     [InlineData("struct Cell {origin s}\n    public var v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n    public func set(self: uniq/Self, w: ref{s}/i32) => self.v = w\nfunc f(p: ref/i32) -> i32\n    let n: i32 = 1\n    var h = Cell.init(v: p)\n    h.set(n@ref)\n    return h.v@follow\n")]
-    [InlineData("func both(a: ref/i32, b: ref/i32) -> ref/i32 => a\nfunc f(p: ref/i32, q: ref/i32, a: ref/i32) -> i32\n    var r = p\n    var slot = both(r, q)\n    let w = slot@uniq\n    w@follow = a\n    return slot@follow\n")]
-    [InlineData("func pick2<T>(x: ref/T, y: ref/T) -> ref/T => x\nfunc f(xs: ref{origin a}/Array<ref{origin s}/i32>, ys: ref{origin b}/Array<ref{origin t}/i32>) -> i32\n    s outlives a\n    t outlives b\n    var m1 = xs\n    var m2 = ys\n    var t = pick2(m1, m2)\n    t = m2\n    return t@follow.length@i32\n")]
+    [InlineData("func both(a: ref/i32, b: ref/i32) -> ref{a and b}/i32 => a\nfunc f(p: ref/i32, q: ref/i32, a: ref/i32) -> i32\n    var r = p\n    var slot = both(r, q)\n    let w = slot@uniq\n    w@follow = a\n    return slot@follow\n")]
+    [InlineData("func pick2<T>(x: ref/T, y: ref/T) -> ref{x and y}/T => x\nfunc f(xs: ref{origin a}/Array<ref{origin s}/i32>, ys: ref{origin b}/Array<ref{origin t}/i32>) -> i32\n    s outlives a\n    t outlives b\n    var m1 = xs\n    var m2 = ys\n    var t = pick2(m1, m2)\n    t = m2\n    return t@follow.length@i32\n")]
     [InlineData(First + "func f(r: ref/i32, n: ref/i32) -> i32\n    let one: i32 = 1\n    let t = j1(one@ref, .None)\n    let u: ref{t and r}/i32 = n\n    return u@follow\n")]
     public void ACandidateIsNoBoundOfItsRegion(string source)
         => Assert.Empty(Origins(MirBuildTest.Compile(source + Main)));
 
     // The nested-body limit (U3-design.md's N4): an enclosing body's call region is Fixed in a Closure's body, where only the enclosing
     // body's rows decide it, so a failing chain with such an end is the located Unsupported_Kd at the chain's site: Refuted at a target
-    // region (a literal's Borrow through pick into the Closure's result) and Unknown at a target region (a captured parameter returned).
+    // region (a literal's Borrow through pick into the Closure's result). One at a region of a call that failed rests on that call (CallOriginRelationTest.AClosureThatFailsItsCallHasOneRecord).
     // Unknown at a source region (hole9's `a outlives static` in the Closure's body) left this theory with PLAN G1862, which fixes hole9's
     // `a` at its call (AFailingChainAtAFixedCallRegionIsItsOwnRecord); no row reaches that path now. No valid program reached it since
     // PLAN G942: its valid witness, h9h (hole9_ok with `d` and `e` also named inside a Function Type `h`), opens them by the direction of
@@ -396,7 +396,6 @@ public sealed partial class MirOriginsTest
     // variant tried in its place, with a fixed input on `a`, `b`, `d` or `e`.
     [Theory]
     [InlineData(RegionMk + "func pick(x: ref{origin s}/i32, y: ref{s}/i32) -> ref{s}/i32 => x\nfunc k(t: ref/i32, u: ref/i32) -> i32\n    return mk(.None, t, func [] (v) => pick(v, 7@ref))\n", "Unsupported_Kd pick(v, 7@ref)")]
-    [InlineData(RegionMk + "func k(t: ref/i32, u: ref/i32) -> i32\n    return mk(.None, t, func [u] (v) => u)\n", "Unsupported_Kd u")]
     public void AFailingChainAtAnEnclosingCallRegionIsTheLocatedLimit(string source, string problem)
         => Assert.Equal([problem], Origins(MirBuildTest.Compile(source + Main)));
 

@@ -13,7 +13,7 @@ namespace Kimi.Compiler;
 //   body owes where it stands.
 // - Invariants: a projection among the inputs of the innermost nested signature around it counts as one outside every nested signature; one in its
 //   result, and one that no contract publishes (an alias's), is proven where it is written (SPEC 15.3.4, 15.6.1).
-// - Must not: form or judge the projection or its subject (a written Type of its own).
+// - Must not: form or judge the projection or its subject (a written Type of its own, StateDomains).
 public sealed partial class Binding
 {
     // Each with the signature that it is written in (SignatureOf), whose statement publishes what it uses (StateProjections).
@@ -77,9 +77,10 @@ public sealed partial class Binding
                 continue;
             }
 
+            var at = OutsideInputs(projection.Use); // No other input of a nested signature gives what its projection needs (SPEC 15.6.1).
             if (!conformance)
             {
-                this.AddProjectionParts(projection, null, owner, projection.Use);
+                this.AddProjectionParts(projection, null, owner, at);
                 continue;
             }
 
@@ -89,7 +90,7 @@ public sealed partial class Binding
                 {
                     if (path.InheritedFrom is null && !path.Invalid && this.Writes(path, projection.Use))
                     {
-                        this.AddProjectionParts(projection, path, owner, projection.Use);
+                        this.AddProjectionParts(projection, path, owner, at);
                     }
                 }
             }
@@ -108,10 +109,6 @@ public sealed partial class Binding
         return writes;
     }
 
-    // The signature beside which what a projection of `signature` needs is proven (OriginDeclaration.Restated); null where that states its own contract.
-    private BoundType? RestatedBy(Koto? signature)
-        => signature is FunctionKoto { InheritsContract: true } ? this.originDeclarations.GetValueOrDefault(signature)?.Restated : null;
-
     // Those of `signature`, as its Types' (StateEvidence), or at the publication (null) of each signature stated by then; any other waits for its
     // own signature's statement, which reads that signature's complete premises. One in a nested result, or in no signature, is owed where it
     // is written, at the publication (HoldEvidence), or at once after it. Each written projection is stated once.
@@ -129,33 +126,36 @@ public sealed partial class Binding
             }
 
             var root = OutsideRoot(projection.Use);
-            if (root is not null && FormationOwner(root) is not null)
-            {
-                continue;
-            }
-
+            var stated = root is not null && FormationOwner(root) is not null; // With its root's own (AddProjectionParts).
             this.evidenceParts.Clear();
-            if (root is not null && owner is not null && StatesPremise(projection))
+            if (!stated && root is not null && owner is not null && StatesPremise(projection))
             {
                 var clauses = this.FormingEvidence(owner, false);
                 var count = clauses.Count;
                 this.AddProjectionParts(projection, null, owner, owner);
                 this.StateParts();
                 this.FormingEvidence(owner, true).AddRange(clauses.Skip(count)); // What a call's solve takes as bounds (CollectDeclaredRelations).
+                this.evidenceParts.Clear();
+                stated = true;
+            }
+
+            // One in a nested signature's input is owed where it stands too: what is on a per-call Origin of that signature is stated by none (PartRows).
+            if (stated && FormationEnd(projection.Use).Parent is not FunctionTypeKoto)
+            {
                 continue;
             }
 
-            var (scope, beside) = (this.ConstraintScope(projection.Use), new CallableInstance(this.RestatedBy(owner), null, null));
+            var scope = this.ConstraintScope(projection.Use);
             this.AddProjectionParts(projection, null, projection.Use, projection.Use);
             foreach (var (_, _, use, part, proven, _, _) in this.evidenceParts.ToArray()) // An owe may state another signature, whose parts take the list (StateEvidence).
             {
                 if (this.publishesConditions is null)
                 {
-                    this.HoldEvidence(proven, proven is null ? part : null, new(scope, use, beside));
+                    this.HoldEvidence(proven, proven is null ? part : null, new(scope, use));
                 }
                 else
                 {
-                    this.OweHeld(proven, proven is null ? part : null, new(scope, use, beside)); // Written after the publication.
+                    this.OweHeld(proven, proven is null ? part : null, new(scope, use)); // Written after the publication.
                 }
             }
         }

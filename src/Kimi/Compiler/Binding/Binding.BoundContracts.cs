@@ -67,15 +67,15 @@ public sealed partial class Binding
         return syntax is ParenthesizedTypeKoto ? null : syntax;
     }
 
-    // Whether the Contract reference `syntax` is the `(C)` of a projection `X.(C).A`, whose Type does not hold it (SPEC 8.2.3).
-    private static bool QualifiesProjection(Koto syntax)
+    // The path `X.(C)` where the Contract reference `syntax` is the `(C)` of a projection `X.(C).A`, whose Type does not hold it (SPEC 8.2.3); null elsewhere.
+    private static MemberAccessKoto? ProjectionPath(Koto syntax)
     {
         while (syntax.Parent is TypeSemanticsKoto { IsTransparentWrapper: true } wrapper)
         {
             syntax = wrapper;
         }
 
-        return syntax.Parent is ParenthesizedTypeKoto { Parent: MemberAccessKoto path } reference && ReferenceEquals(path.Right, reference);
+        return syntax.Parent is ParenthesizedTypeKoto { Parent: MemberAccessKoto path } reference && ReferenceEquals(path.Right, reference) ? path : null;
     }
 
     // The bound Contract reference a Contract use names: the one its Type is (BindContractReference, CompleteQualifier), else its selection.
@@ -122,7 +122,7 @@ public sealed partial class Binding
         var generic = ContractApplication(unwrapped);
         if ((generic?.TypeArguments.Count ?? 0) != container.GenericParameterNodes.Count)
         {
-            this.BindUnappliedArguments(generic, scope, this.TypeContext(syntax, scope).Nested);
+            this.BindUnappliedArguments(generic, scope, this.TypeContext(syntax).Nested);
             this.Record(syntax, BindingRequirement.TypeMismatch, []);
             return null;
         }
@@ -165,7 +165,7 @@ public sealed partial class Binding
     // part, or a check of its own recorded at `syntax`: BindContractReference, its one caller, gives `syntax` the outcome.
     private BoundType? FormContractReference(Koto syntax, Koto unwrapped, GenericsKoto? generic, BindingSymbol declaration, BindingScope scope)
     {
-        var context = this.TypeContext(syntax, scope) with { SuppressOuter = true, Projected = QualifiesProjection(syntax) };
+        var context = this.TypeContext(syntax) with { SuppressOuter = true, Projected = ProjectionPath(syntax) is not null };
         BoundType? own = null;
         if (generic is not null)
         {

@@ -474,7 +474,6 @@ public class DiagnosticPrecisionTest
     [InlineData("i07v", "alias A\nalias B\ngroup A\n    public func pick(value: bool) -> i32 => 1\ngroup B\n    public func pick(value: i32) -> i32 => value\nlet f: (i32) -> i32 = pick\nConsole.writeLine(\"ok\")\n")]
     [InlineData("i08v", "alias B\nalias A\ngroup A\n    public func pick(value: bool) -> i32 => 1\ngroup B\n    public func pick(value: i32) -> i32 => value\nlet f: (i32) -> i32 = pick\nConsole.writeLine(\"ok\")\n")]
     // Invalid by another rule, where no `#Unsupported` declaration is selected: the records are that rule's.
-    [InlineData("g13x", "alias W = Weak\nfunc f(w: ref/W<rc/i32>) => ()\nConsole.writeLine(\"ok\")\n", "UnresolvedBinding_Kd 1:11 x4", "UnresolvedBinding_Kd 2:15 x1")]
     [InlineData("g14x", "alias D = Kimi.Raw.allocate\nConsole.writeLine(\"ok\")\n", "UnresolvedBinding_Kd 1:11 x17")]
     // The class F3 belongs to (N2): programs the base accepted only because the library lacked a required declaration (SPEC 22.1),
     // now rejected by the rule that reads it: 9.5.1's gathered-group check above, or 9.7's Type ambiguity (tw18x: `Weak<i32>` has
@@ -483,10 +482,12 @@ public class DiagnosticPrecisionTest
     [InlineData("tw19v", "alias Kimi\nalias Mine\ngroup Mine\n    public struct Weak\n        public let x: i32\nfunc f(w: ref/Weak) -> i32 => w.x\nConsole.writeLine(\"ok\")\n")]
     // Moved by R8-G1-3b-2 to `Unsupported_Kd` at the use from a Language record on the miss (q03x at the `Kimi.Weak` member 1:13). An
     // alias target's walk records where it fails, as every Type use's does, and the alias rests on that record (F's rulings N1-5 (4),
-    // N1-7 (2), (3)): g15x at the target 1:11, h03x the target's 1:7 alone, g13x and g14x at their missing component.
+    // N1-7 (2), (3)): g15x at the target 1:11, h03x the target's 1:7 alone, g14x at its missing component; g13x at the name that the mandatory
+    // default alias gives its target, and its use rests on the alias.
     [InlineData("r12x", "func f(w: ref/Kimi.Weak<rc/i32>) => ()\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 1:15")]
     [InlineData("g08x", "struct Weak\n    public let x: i32\nfunc f(w: ref/Kimi.Weak<rc/i32>) => ()\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 3:15")]
     [InlineData("g09x", "func f(w: ref/::Kimi.Weak<rc/i32>) => ()\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 1:17")]
+    [InlineData("g13x", "alias W = Weak\nfunc f(w: ref/W<rc/i32>) => ()\nConsole.writeLine(\"ok\")\n", "InvalidTypeFormation_Kd 2:15", "Unsupported_Kd 1:11 x4")] // An alias takes no list, whatever its target is (SPEC 18.2.2).
     [InlineData("g15x", "alias W = Kimi.Weak\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 1:11 x9")]
     [InlineData("h03x", "alias Kimi.Weak<rc/i32>\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 1:7")]
     [InlineData("h04x", "let w = Weak<rc/i32>.init()\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 1:9")]

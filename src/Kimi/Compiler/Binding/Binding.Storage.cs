@@ -17,13 +17,10 @@ public sealed partial class Binding
     private HiddenOrigins? hiddenOrigins; // PrepareStorage's walk, one per Binding; none before a conformance clause declares an Origin (OmittedOrigin).
 
     // The stored Types of a struct or enum instance: its declaration's base, Fields and Case payloads under the instance's
-    // substitution. They are substituted once per pass after PrepareStorage refilled the declaration, and on every request before; an
-    // instance first requested after the last pass on that request. One substitution, two forms (DECISIONS BU-41): the kept parts
-    // (Parts, PartsBase; TyCtxt.StoredParts) with the raw Origins it gives, `self` as Holder (KeptType), each associated projection
-    // completed as its subject specifies (CompleteProjections, DECISIONS BU-50), which the hold walk reads, and AdtDef's view, the same Types
-    // WithoutRawOrigins (DECISIONS BU-24; design-final §15): an erased instance is often the user's own
-    // Type (no Origins, or only `static`), so the erasure of an AdtDef stored Type is the stored Type of the erased instance only then
-    // (R5-M39). The formation owns its height refusals inside the instance collector's answer frame (Binding.TypeHeight, R7-T1) and,
+    // substitution. They are substituted once per pass after PrepareStorage refilled the declaration, once more where the conformances have said
+    // since what a stored projection is (KeepProjections), and on every request before; an instance first requested after the last pass on that
+    // request. Each is its kept part (KeptType, DECISIONS BU-50). An erased instance is often the user's own Type (no Origins, or
+    // only `static`), so the erasure of a stored Type is the stored Type of the erased instance only then (R5-M39). The formation owns its height refusals inside the instance collector's answer frame (Binding.TypeHeight, R7-T1) and,
     // after Binding's run, under every after-run owner (PLAN G651 U2b): a stored Type past IMPL A.4's height leaves its part null and the
     // instance's HeightLimit set, the cause every reader of the instance reads (Binding's storage walk a limit, Layout its HeightLimit),
     // so no record is made here; each return of a refused instance outside a storage walk is a read answered to the innermost after-run
@@ -37,7 +34,8 @@ public sealed partial class Binding
             this.instances.Add(type, instance = new());
         }
 
-        if (adt is null || instance.Version != this.storageVersion || !Current(adt.Version, this.storageVersion))
+        var stage = (this.storageVersion * 2) + (this.keptReady ? 1UL : 0);
+        if (adt is null || instance.Version < stage || !Current(adt.Version, this.storageVersion))
         {
             // An instance is current exactly when the ADT it was formed from is: one formed from a stale ADT (before PrepareStorage
             // refreshes it in this run) is never current, so the refreshed ADT forms it again.
@@ -51,7 +49,7 @@ public sealed partial class Binding
                 instance.HeightLimit = this.CloseAnswer(formation); // No throw leaves it open (as InstanceCollector.Run's frame).
             }
 
-            instance.Version = adt is not null && Current(adt.Version, this.storageVersion) ? this.storageVersion : 0;
+            instance.Version = adt is not null && Current(adt.Version, this.storageVersion) ? stage : 0;
         }
 
         if (instance.HeightLimit && this.storageStack.Count == 0)
@@ -66,6 +64,23 @@ public sealed partial class Binding
     // outside a body reads it (a body reads PartTypeIn): its kept part, so every reader gets the one producer's Type (KeptType, its
     // projections completed); null where it does not substitute.
     internal BoundType? StoredType(Koto syntax, BoundType owner) => WrittenType(syntax) is { } written ? this.KeptType(written, owner) : null;
+
+    // SPEC 8.10: whether a part of a signature, its inputs or its result, names an Origin that it quantifies, its `binder`'s at its own level.
+    internal bool Quantifies(BoundType part, Koto binder) => this.LacksImage(part, binder, []);
+
+    // SPEC 8.2.3 (Common Function Type), 15.3.4: the number of a per-call Origin of `signature` that every writing of the Type gives it: that of the input whose
+    // outer layer it stands at, also where a projection put it there; the others follow (InnerOrigins). Of none: their count.
+    internal int InputNumber(BoundType signature, BoundOrigin? atom)
+    {
+        var inputs = signature.Components[0].Components;
+        if (atom is not null && OuterInput(inputs, atom) is >= 0 and var outer)
+        {
+            return outer;
+        }
+
+        var inner = this.InnerOrigins(signature);
+        return inputs.Count + (inner.IndexOf(atom!) is >= 0 and var at ? at : inner.Count);
+    }
 
     // SPEC 15.3.2, 5.7: the struct or enum whose storage contains a node: a stored Field's Type, an enum Case's payload or a base
     // clause, read from OriginOwner and the owners' published members; null for any other position, such as an accessor signature or
@@ -105,8 +120,10 @@ public sealed partial class Binding
         }
     }
 
-    // The Type a Field or Case payload declaration writes, before any instance substitutes it; null for none.
-    private static BoundType? WrittenType(Koto? declaration) => (declaration is null ? null : HirTables.TypeOf(declaration)) ?? (declaration is PropertyKoto property ? HirTables.Symbol(property)?.Type : null);
+    // SPEC 8.2.3 (PLAN G2300): the Type that a stored part's declaration writes, with its Origins, before any instance substitutes it: a Field's is its header's, since its node has the form
+    // that the declaration's own premises give it (ClassForm), which holds at the declaration's Origins alone; null for none.
+    private static BoundType? WrittenType(Koto? declaration)
+        => declaration is PropertyKoto property ? HirTables.Symbol(property)?.Type : declaration is null ? null : HirTables.TypeOf(declaration);
 
     private static bool IsStoredVariable(Koto node)
         => node is VariableKoto && node is not PropertyKoto { DeclarationKind: PropertyDeclarationKind.Computed or PropertyDeclarationKind.Requirement };
@@ -126,6 +143,19 @@ public sealed partial class Binding
 
         payload = null!;
         return false;
+    }
+
+    private static int OuterInput(IReadOnlyList<BoundType> inputs, BoundOrigin atom)
+    {
+        for (var i = 0; i < inputs.Count; i++)
+        {
+            if (ReferenceEquals(inputs[i].Origin, atom))
+            {
+                return i;
+            }
+        }
+
+        return -1;
     }
 
     // PLAN G949 S1-1's freeze of a library Type's storage shape (FreezeLibrary): an ADT, and its dispatch table, that the run refilled
@@ -148,17 +178,16 @@ public sealed partial class Binding
         if (type.Symbol!.Declaration is StructKoto declaration)
         {
             // DECISIONS BU-37 (PLAN G651 a2, R13.2): a base clause with a recorded failure gives no stored base part (AdtDef.BaseNotStored).
-            (instance.PartsBase, instance.Base) = declaration.BaseClause is { } clause && this.RecordedState(clause) != BindingState.Invalid
-                ? this.KeptPart(clause, type) : default;
+            instance.Base = declaration.BaseClause is { } clause && this.RecordedState(clause) != BindingState.Invalid ? this.StoredType(clause, type) : null;
             var count = adt?.Fields.Length ?? 0;
             if (instance.Fields.Length != count)
             {
-                (instance.Fields, instance.Parts) = (new BoundType?[count], new BoundType?[count]);
+                instance.Fields = new BoundType?[count];
             }
 
             for (var i = 0; i < count; i++)
             {
-                (instance.Parts[i], instance.Fields[i]) = this.KeptPart(adt!.Fields[i], type);
+                instance.Fields[i] = this.StoredType(adt!.Fields[i], type);
             }
 
             return;
@@ -167,37 +196,28 @@ public sealed partial class Binding
         var cases = adt?.Cases ?? [];
         if (instance.Cases.Length != cases.Length)
         {
-            (instance.Cases, instance.Parts) = (new BoundType?[cases.Length], new BoundType?[cases.Length]);
+            instance.Cases = new BoundType?[cases.Length];
         }
 
         for (var i = 0; i < cases.Length; i++)
         {
-            instance.Parts[i] = cases[i] is { } selected ? this.PayloadTuple(selected, type) : null;
-            instance.Cases[i] = this.WithoutRawOrigins(instance.Parts[i]);
+            instance.Cases[i] = cases[i] is { } selected ? this.PayloadTuple(selected, type) : null;
         }
     }
 
     // SPEC 6.3.3 (G651 a2-2): the base a constructor's selection reads: the base clause under the struct's Self as Substitute forms Base
-    // (KeptPart's view), also where the instance does not store it, so an independent selection failure stays judged, as LookupMember's
+    // (StoredType), also where the instance does not store it, so an independent selection failure stays judged, as LookupMember's
     // base step reads a failed clause (R7-N3b, R7-N2c); none where the clause names no Type, or the
     // struct lies on an inline cycle (AdtDef.Base's reading), which no selection reads past.
     private BoundType? SelectionBase(StructKoto declaration)
         => declaration.BaseClause is { } clause && HirTables.Symbol(declaration)!.Adt is not { InlineCycle: true }
-            ? this.KeptPart(clause, this.SelfType(HirTables.Symbol(declaration)!)).View : null;
-
-    // A declared Field's or base clause's two stored forms under an instance (AdtDef.InstanceStorage): its kept part with the raw Origins
-    // it gives (KeptType: Parts, PartsBase) and AdtDef's view of it without them (WithoutRawOrigins: Fields, Base). The one formula
-    // Substitute's struct lines and SelectionBase read.
-    private (BoundType? Part, BoundType? View) KeptPart(Koto syntax, BoundType owner)
-    {
-        var part = this.StoredType(syntax, owner);
-        return (part, this.WithoutRawOrigins(part));
-    }
+            ? this.StoredType(clause, this.SelfType(HirTables.Symbol(declaration)!)) : null;
 
     // The kept part of a declared Field, Case payload or base clause (Substitute; DECISIONS BU-50): its written Type with its completable
     // projections completed (CompleteProjections), then under the instance's substitution, completed again for the projections whose
     // subjects the substitution closes, then its closures closed in the instance (a stored Field initializer's closure holds it,
-    // DECISIONS BU-60: the closing step is last, on the completed instance); null where it does not substitute or names no Type (a
+    // DECISIONS BU-60: the closing step is last, on the completed instance). SPEC 8.2.3, 15.3.5 (PLAN G2300, G4072): `owner` stands, so its Constraints hold there, and a
+    // projection that stays has the form that its Self's conformance states whatever Origins its conditions name (KnownForm), once the conformances say it (keptReady); null where it does not substitute or names no Type (a
     // projection that finally names none, whatever its subject: a dependent of Binding's records, so the instance's storage is Rejected,
     // DECISIONS BU-38).
     private BoundType? KeptType(BoundType written, BoundType owner)
@@ -214,6 +234,7 @@ public sealed partial class Binding
         }
 
         var stored = this.StoredType(declared, owner) is { } substituted ? this.CompleteProjections(substituted, declaration) : null;
+        stored = this.keptReady && stored is { NamesAssociatedProjection: true } ? this.KnownForm(stored, this.scopes[declaration]) : stored;
         return stored is { ContainsNested: true } ? this.CloseHeldNested(stored, owner) : stored;
     }
 
@@ -228,13 +249,9 @@ public sealed partial class Binding
         => WrittenType(syntax) is { } written ? this.PartTypeIn(written, owner, scope) : null;
 
     // SPEC 5.7, 8.2.3, 18.2.2: the Type a member access `node` of `symbol`, or a static's bare name, reads in `scope`: the stored part of
-    // the declaring Type its selection or its import gives (DeclaringOccurrence), as a body reads it (PartTypeIn), else the symbol's Type;
-    // its `raw{own}` layer read as `raw/T` (ReadHolder).
+    // the declaring Type its selection or its import gives (DeclaringOccurrence), as a body reads it (PartTypeIn), else the symbol's Type.
     private BoundType? MemberRead(Koto node, BindingSymbol symbol, BindingScope scope)
-    {
-        var type = symbol.Type is { } declared && this.DeclaringOccurrence(node, symbol, scope) is { } owner ? this.PartTypeIn(declared, owner, scope) : symbol.Type;
-        return type is null ? null : this.ReadHolder(type);
-    }
+        => symbol.Type is { } declared && this.DeclaringOccurrence(node, symbol, scope) is { } owner ? this.PartTypeIn(declared, owner, scope) : symbol.Type;
 
     // SPEC 8.6.1 (DECISIONS BU-50): a part with each associated projection replaced by ProjectionSpecification's outcome: a builtin output
     // or fixed-array iterator Type as it is, a subject's conformance binding as a kept part of the subject (KeptType); a pending
@@ -349,7 +366,7 @@ public sealed partial class Binding
         return this.KeptType(specified, subject);
     }
 
-    // A Case's payload Types under an instance's substitution, with the raw Origins it gives, as one Tuple; null when one does not
+    // A Case's payload Types under an instance's substitution, as one Tuple; null when one does not
     // substitute.
     private BoundType? PayloadTuple(BoundEnumCase selected, BoundType type)
     {
@@ -567,7 +584,7 @@ public sealed partial class Binding
             return published;
         }
 
-        if (origin.Kind == OriginKind.Projection && ReferenceEquals(origin.Binder, binder) && images.Reserved(origin.Slot) is { } reserved)
+        if (ReferenceEquals(origin.Binder, binder) && images.Reserved(origin) is { } reserved)
         {
             return reserved;
         }
@@ -605,22 +622,14 @@ public sealed partial class Binding
 
     // SPEC 15.3.4 (RR-1 c2 design 2.4; PLAN G2243, G2248): whether substituting `type` (SubstituteStoredOrigins with these images) keeps
     // an atom of `binder` at the binder's own level, an Origin parameter or an input, for want of its SlotImage, since the result cannot
-    // tell a kept slot from an image that names the binder's own slot (PLAN G458). The Type's Origin summary answers "no" and, for a raw
-    // layer's atom (the raw Origin role stays at its sites), "yes"; any other "yes" is decided by one walk of the parts as
+    // tell a kept slot from an image that names the binder's own slot (PLAN G458). The Type's Origin summary answers "no"; a "yes" is decided by one walk of the parts as
     // SubstituteStoredOrigins reads them, which stops at a Function Type quantifying `binder`'s inputs (QuantifiesInputsOf: a nested copy's
     // atoms are its own). A rigid atom is passed over (BoundOrigin.IsRigid: a required side's atom of the same syntax, fixed at this level).
     private bool LacksImage(BoundType type, Koto binder, ReadOnlySpan<BoundOrigin> arguments, PerCallImages images = default)
     {
-        var summary = this.SummaryOf(type);
-        if (QuantifiesInputsOf(type, binder))
+        if (QuantifiesInputsOf(type, binder) || !Any(this, this.SummaryOf(type).Nodes, binder, arguments, images))
         {
             return false;
-        }
-
-        var raw = Any(this, summary.RawNodes, binder, arguments, images);
-        if (raw || !Any(this, summary.Nodes, binder, arguments, images))
-        {
-            return raw;
         }
 
         var parts = this.PartsOf(type);
@@ -701,12 +710,12 @@ public sealed partial class Binding
     // SubstituteStoredOrigins of a call signature's own per-call atoms, entered at its parts: the result quantifies none of the inputs it
     // images (BoundType.Binder); a signature nested in it keeps its own. A Function Item's declared signature, an environment
     // Tuple that ItemForm closes, enters here too, so the parts are the Type's, never two members.
-    private BoundType SubstituteSignature(BoundType signature, Koto binder, PerCallImages images)
+    private BoundType SubstituteSignature(BoundType signature, Koto binder, PerCallImages images, ReadOnlySpan<BoundOrigin> arguments = default)
     {
         var query = this.rewrittenParts.Begin(this.storageVersion);
         try
         {
-            return this.StoredOriginParts(signature, binder, [], images, null, query);
+            return this.StoredOriginParts(signature, binder, arguments, images, null, query);
         }
         finally
         {
@@ -714,19 +723,96 @@ public sealed partial class Binding
         }
     }
 
-    // A signature that quantifies an input, its own per-call Origins restated as `owner`'s input atoms at `level` (BoundOrigin.InputSlot).
+    // The per-call Origins of `signature` that stand at no input's outer layer, by the places at which each stands in it: first place first. The operands of a
+    // meet, which is commutative (SPEC 15.2.2), share its place, and the next one at which not both stand decides; two that share every place are one to the Type.
+    private List<BoundOrigin> InnerOrigins(BoundType signature)
+    {
+        var (inner, meets) = (this.innerOrigins, false);
+        inner.Clear();
+        Add(signature.Components[0]);
+        Add(signature.Components[1]); // One that a header declares may stand in the result alone (SPEC 15.3.4).
+        return inner;
+
+        void Add(BoundType part)
+        {
+            foreach (var named in this.NamedOrigins(part))
+            {
+                meets |= named.Kind == OriginKind.Intersection;
+                if (IsOwnVariable(named, signature.Binder!) && OuterInput(signature.Components[0].Components, named) < 0 && !inner.Contains(named))
+                {
+                    var at = inner.Count;
+                    while (meets && at > 0 && this.StandsFirst(signature, named, inner[at - 1]))
+                    {
+                        at--;
+                    }
+
+                    inner.Insert(at, named);
+                }
+            }
+        }
+    }
+
+    // Whether `one` stands at the first place of `type` at which not both stand; a part met again has no new one.
+    private bool StandsFirst(BoundType type, BoundOrigin one, BoundOrigin other)
+    {
+        var query = this.visitedParts.Begin(this.storageVersion);
+        try
+        {
+            return First(type) ?? false;
+        }
+        finally
+        {
+            this.visitedParts.End(query);
+        }
+
+        bool? First(BoundType part)
+        {
+            var parts = this.PartsOf(part);
+            var first = part.Origin is { } outer ? At(outer) : null;
+            for (var i = 0; first is null && i < parts.Origins.Count; i++)
+            {
+                first = At(parts.Origins[i]);
+            }
+
+            for (var i = 0; first is null && i < parts.Types.Count; i++)
+            {
+                first = this.FirstVisit(parts.Types[i], query) ? First(parts.Types[i]) : null;
+            }
+
+            return first;
+        }
+
+        bool? At(BoundOrigin place) => HoldsOrigin(place, one) is var stands && stands != HoldsOrigin(place, other) ? stands : null;
+    }
+
+    // A signature that quantifies an input, its own per-call Origins restated as `owner`'s input atoms at `level` (BoundOrigin.InputSlot), each by its number
+    // (InputNumber). An anonymous function, whose header has Origins of its own too, takes one below an input's outer layer by its place (InnerInput) at level 0.
     private BoundType RestatedSignature(BoundType signature, Koto owner, int level)
     {
-        var count = signature.Components[0].Components.Count;
+        var (binder, number) = (signature.Binder!, signature.Components[0].Components.Count);
+        var count = InputOriginCount(binder);
         var inputs = this.originScratch.Rent(count);
         try
         {
-            for (var i = 0; i < count; i++)
+            for (var i = number - 1; i >= 0; i--)
             {
                 inputs[i] = this.OriginAtom(owner, OriginKind.Input, BoundOrigin.InputSlot(level, i));
+                if (signature.Components[0].Components[i].Origin is { Occurrence: not null } outer && IsOwnVariable(outer, binder))
+                {
+                    inputs[outer.Slot] = inputs[i];
+                }
             }
 
-            return this.SubstituteSignature(signature, signature.Binder!, inputs.AsSpan(0, count));
+            foreach (var named in this.InnerOrigins(signature))
+            {
+                if (named.Occurrence is { } place)
+                {
+                    inputs[named.Slot] = owner is FunctionKoto && level == 0 ? this.InnerInput(owner, named.InputIndex, place, named.TargetSlot)
+                        : this.OriginAtom(owner, OriginKind.Input, BoundOrigin.InputSlot(level, number++), at: (named.InputIndex, place, named.TargetSlot));
+                }
+            }
+
+            return this.SubstituteSignature(signature, binder, inputs.AsSpan(0, count));
         }
         finally
         {
@@ -760,17 +846,12 @@ public sealed partial class Binding
     {
         // Without a corresponding binder this rewrites Origins only, so an Origin-free
         // subtree is already its own result; skip its scratch frames and recursion.
-        if (!type.CarriesAnyOrigin && correspondingBinder is null)
+        if (!type.CarriesOrigin && correspondingBinder is null)
         {
             return type;
         }
 
         var origin = type.Origin is { } outer ? this.SubstituteStoredOrigin(outer, binder, arguments, images) : null;
-        if (type.RawOrigin is { } raw)
-        {
-            origin = this.SubstituteStoredOrigin(raw, binder, arguments, images);
-        }
-
         var length = correspondingBinder is null ? type.LengthExpression : this.CorrespondingLength(type.LengthExpression, binder, correspondingBinder);
         var parts = this.PartsOf(type);
         var components = this.RentTypes(parts.Types.Count);
@@ -778,7 +859,7 @@ public sealed partial class Binding
         var lengths = correspondingBinder is null ? type.LengthArguments : this.lengthScratch.Rent(type.LengthArguments.Length);
         try
         {
-            var changed = !ReferenceEquals(origin, type.Origin ?? type.RawOrigin) || !ReferenceEquals(length, type.LengthExpression);
+            var changed = !ReferenceEquals(origin, type.Origin) || !ReferenceEquals(length, type.LengthExpression);
             if (correspondingBinder is not null)
             {
                 for (var i = 0; i < type.LengthArguments.Length; i++)
@@ -860,13 +941,9 @@ public sealed partial class Binding
             return null;
         }
 
-        // The image of the binder's reserved atom at a Projection slot, null for any other slot.
-        internal BoundOrigin? Reserved(int slot) => slot switch
-        {
-            ClosureValueSlot => receiver,
-            CallResultSlot => result,
-            _ => null,
-        };
+        // The image of a reserved atom of the binder, null for any other atom.
+        internal BoundOrigin? Reserved(BoundOrigin origin)
+            => origin is { Kind: OriginKind.Projection, Slot: ClosureValueSlot } ? receiver : IsCallResult(origin) ? result : null;
     }
 
     // A container's members in declaration order with the syntax each stores (SPEC 11.7: layout, Copy derivation and destruction use

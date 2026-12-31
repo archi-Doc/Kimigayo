@@ -20,18 +20,18 @@
 // Each placing location's facts (SPEC 14.10.3; DECISIONS R4-M175), which A1 applies: an Assign's Never parts, the components of its
 // destination that its construction leaves unplaced, as their operand is the Never value, and its carries, the paths of a temp it takes
 // whose own state A1 copies onto the destination's counterpart on each path: the temp's tracked parts and, for a whole temp that may hold
-// nothing there (Absent), the temp itself (a Use's counterpart is its destination, of whatever kind: A1 keeps its state, exact for a
-// first placement, and an overwrite's Use takes a MirLocalRole.Assigned temp, placed on every path), a Fill's components being the elements a Place can
-// name alone and, for the others, the destination's Unplaced lane (Elements); a Places Call's, at the construction it inserts into
+// nothing there (Absent), the temp itself (a Use's counterpart is its destination, of whatever kind: A1 keeps its state, MirInit), a
+// Fill's components being the elements a Place can name alone and, for the others, the destination's Unplaced lane (Elements); a Places Call's, at the construction it inserts into
 // (its entry not inserted, SPEC 12.4.3). Only Move Paths are numbered: a root, a constructor's Field or base, a path a Place of the body
 // resolves to, and on the source side of a carry the counterpart of the destination's nearest Move Path at or below the component
 // (closed upward and backward through the carries), so a source's parts whose counterparts lie under different Move Paths have
 // different owners. A fact on a component no Place names goes to its owner, the nearest Move Path above it, as "its value lacks a part"
 // (A1's Unplaced lane); a fact on a Move Path is its initialization (MaybeUninit), and a Places Call's is its construction's lacking
 // entry. A published fact is a path's number, or its complement for the Unplaced lane. Each case test, a block whose SwitchInt reads a
-// temp its last statement defines as the Discriminant of a Place with a Move Path (MirBuilder.CaseTest), lists that Place's Downcast
+// temp its last statement defines as the Discriminant of a temp's Place with a Move Path (MirBuilder.CaseTest), lists that Place's Downcast
 // paths whose payload may need a drop (MirTypes.MayNeedDrop of the body Type, which a view only narrows), created there beside those its
-// Places name, which A1 makes vacuous on the edges excluding their Case (SPEC 15.1.6, 16.3.2; PLAN G220).
+// Places name, which A1 makes vacuous on the edges excluding their Case (SPEC 15.1.6, 16.3.2; PLAN G220). A test of a program's own Place
+// (a named term's `P@move`, SPEC 14.10.2) lists none: the program may give that Place a new value through a borrow, and moves it whole.
 // Invariants: a carry's source lies in a run recorded before the carry's (a temp is defined at a location the walk visits before the
 // one that takes it, and runs are appended) and differs from its destination (MirValidator: no placing location takes its own
 // destination temp, no insertion's value holds its construction), so one reverse pass over the carries closes them.
@@ -344,13 +344,10 @@ internal sealed class MirMoveData(TyCtxt types)
     // (Elements). A carry pairs each tracked path below the temp Place an operand or a Use takes (whole or a part) with the same path at
     // the component, so A1 copies the temp's state there on each path, and a whole temp that may hold nothing (Absent) with the component
     // itself: a form without a value on an assumed path places nothing, into every element of a Fill (SPEC 4.3.3). A Use's component is
-    // its destination, whatever it is, which then keeps its state (MirInit): a first placement's, a destination the value's construct
-    // cannot touch (a temp, which then may hold nothing too, so the Use does not place it for its chain, a let or var initialization or
-    // binding, the return local), as an overwrite's Use is reached only by the paths that placed its value (MirBuilder.Replace,
-    // MirLocalRole.Assigned, which MirInit checks); no kind of destination is read here. A temp's tracked paths are those its
-    // Never parts and carries created below it (its runs): structure only; a Closure environment has no component path. An Array
-    // literal's element has one, as a fixed array's, which no Place names (an Array's Index ends the path), so a whole use or an indexed
-    // one sees it (SPEC 15.1.2, 15.1.3).
+    // its destination, whatever it is, which then keeps its state (MirInit; a temp then may hold nothing too, so the Use does not place
+    // it for its chain); no kind of destination is read here. A temp's tracked paths are those its Never parts and carries created below
+    // it (its runs): structure only; a Closure environment has no component path. An Array literal's element has one, as a fixed array's,
+    // which no Place names (an Array's Index ends the path), so a whole use or an indexed one sees it (SPEC 15.1.2, 15.1.3).
     private void Nevers(int statement, int chain, MirPlace destination, in MirRvalue rvalue)
     {
         var kind = (MirAggregateKind)rvalue.Op;
@@ -587,8 +584,8 @@ internal sealed class MirMoveData(TyCtxt types)
     }
 
     // A case test (MirBuilder.CaseTest): the block's SwitchInt reads a whole temp its last statement defines as the Discriminant of a Place
-    // with a Move Path (a borrowed Subject's Deref Place and a static's have none); its run lists the Place's Downcast paths whose payload
-    // may need a drop.
+    // with a Move Path in a temp (a borrowed Subject's Deref Place and a static's have no path; a local, a parameter and the return Place are
+    // the program's, whose Case may change behind the test); its run lists the Place's Downcast paths whose payload may need a drop.
     private void Tested(int block)
     {
         var data = this.body.Blocks[block];
@@ -605,8 +602,10 @@ internal sealed class MirMoveData(TyCtxt types)
         }
 
         // MirValidator: a Discriminant's Place is an enum, but one of no Type (a dependent of Binding's rejection), which has no Case path.
-        var found = this.Resolve(last.Rvalue.Place);
-        if ((found & 3) != Direct || this.body.TypeOf(last.Rvalue.Place) is not { } type || AdtDef.CaseTypes(types, type) is not { } payloads)
+        var place = last.Rvalue.Place;
+        var found = this.Resolve(place);
+        if ((found & 3) != Direct || this.body.Locals[place.Root].Kind != MirLocalKind.Temp || this.body.TypeOf(place) is not { } type ||
+            AdtDef.CaseTypes(types, type) is not { } payloads)
         {
             return;
         }
