@@ -2001,3 +2001,19 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G4202** (harm: the compiler did not end) by Q-1891 (W-766, DECISIONS R7-M881): a function over a pair that keeps itself in a local and calls it ends; an Item's pair slot keeps its argument as formed where its case's Type says no case, and a summary's atom past `MirTypes.Bound` is Deep.
   - **G4106** by Q-1885 (W-766, DECISIONS CS-M5): an input has one content, the bytes that the compiler reads, so an editor's text with a lone surrogate equals a file only where that is what the file has.
   - **G4195** by Q-1873 part A (W-766, DECISIONS BU-317): a function, a requirement, a constructor and an accessor take an Origin header.
+- **Run through on 12-31 (dev W-764, W-765):** each was run for harm and closes (runs: `artifacts/units/harm-rows/table.md`).
+  - **G2216** both supply steps are followed, in both orientations: `artifacts/units/o757/impl/c1/fixp/{id-deep-v,id-deep-rev-v}` are accepted (the second since W-751 to W-757).
+  - **G2219** `artifacts/units/g2215/trace-probes/{t3,t7,t45,t48}` and `as-body-v`, `as-sig-v` of `artifacts/units/g2215/p/` are accepted; `t39`, `t42` have `TransferRequired_Kd` 7:39, the record that the row asks for.
+  - **G2443** its programs `envo-req-i`, `envo2-req-i` are gone, and by the row's own words nothing dangles; a program written after its words is accepted and VALID, native 5.
+  - **G2459** its programs `env-drop-*` are gone, and by the row's own words nothing dangles.
+  - **G2491** `artifacts/units/retention-structure/p/deep{20,31}-hand-v` have the located `OwnershipDepthLimit_Kd`, as the direct twin does: one of the two ends that the row names. A line of UC209 keeps the limit.
+  - **G2502** `artifacts/units/g2409/attack-o1/p/fx-own-as-n-v` has `OwnershipDepthLimit_Kd` 46:13 and no internal error. A line of UC209 keeps the limit.
+  - **G2604** `artifacts/units/absrecv/p/g-ref-v` is accepted, native 3 (before W-751 already).
+  - **G3257** all eight programs of `artifacts/units/r7-start/g402/att/p` and `artifacts/units/g2948/` are accepted since W-757 at the latest, `ev-v` native 6, and so are the two Explicit rows of `ContractSelfTest` run as programs (`artifacts/units/harm-rows/p/g3257-exp{1,2}-v`).
+  - **G3279** `artifacts/units/r7-c6a/a4r/s3-192` has `TypeHeightLimit_Kd` 20:13, the one record that the row asks for.
+  - **G3419** `artifacts/units/rp-g2134/red5/only-isu-v`, its last refused program, is accepted.
+  - **G3459** `artifacts/units/g2931/r2/pilot/{c1,c2,c3,c6}` are accepted (Q-1472).
+  - **G3664** `artifacts/units/b-rows2/p/g3664-{qn,over}-v` are accepted (Q-1472); its three old programs are INVALID by Q80.
+  - **G3735** `artifacts/units/openmeet/at2/p/g3-1-0489` in today's notation ends with `UnprovenOriginRelation_Kd` at each place, and the three VALID programs beside it (`artifacts/units/harm-rows/p/g3735-{nom,sort,two}-v`) are accepted, two of them run (5 7 9; ant ant).
+  - **G3799** its form (`artifacts/units/ob/n18/pd/sp-*`) is accepted today and the clause that faulted has a record; `artifacts/units/next/ice/p/g3799-top-st` is accepted on dev W-764.
+  - **G4074** `artifacts/units/q1727/rv3/{l2e-sk,l2e-way2}-v` and `artifacts/units/g3966/rv/p2/r12-two-parameters-v` are accepted, the last one prints b.
