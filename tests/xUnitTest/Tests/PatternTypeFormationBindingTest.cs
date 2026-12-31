@@ -176,7 +176,7 @@ public class PatternTypeFormationBindingTest
     [InlineData("value", WaitingSlot + "    return match v\n        .Full(let y) => y@follow\n<arm>", "        .Empty => 0\n", "return match v")]
     [InlineData("moved", WaitingSlot + "    match v@move\n        let w if e@follow > 9 => return 1\n<arm>", "        let w => return 0\n", "match v@move")]
     [InlineData("option", "    var v = Option.Some(Slot<P>.Full(e))\n    v = .None\n    match v@ref\n        .Some(let s) => return 1\n<arm>", "        .None => return 0\n", "match v@ref")]
-    [InlineData("nested", WaitingSlot + "    var o = Option.Some(v@move)\n    match o@ref\n        .None => return 0\n        .Some(let s) => match s\n            .Full(let y) => return y@follow@follow\n<arm>", "            .Empty => return 1\n", ".Some(let s) => match s")]
+    [InlineData("nested", WaitingSlot + "    var o = Option.Some(Slot<P>.Full(e))\n    o = .Some(v@move)\n    match o@ref\n        .None => return 0\n        .Some(let s) => match s\n            .Full(let y) => return y@follow@follow\n<arm>", "            .Empty => return 1\n", ".Some(let s) => match s")]
     [InlineData("part", "    var d = Desk<P>.init(Slot<P>.Full(e))\n    d.slot = .Empty\n    match d.slot\n        .Full(let y) => return y@follow\n<arm>", "        .Empty => return 0\n", "match d.slot")]
     [InlineData("element", "    var row = [Slot<P>.Full(e)]\n    row[0] = .Empty\n    match row[0]\n        .Full(let y) => return y@follow\n<arm>", "        .Empty => return 0\n", "match row[0]")]
     [InlineData("choice", WaitingSlot + "    var u = Slot<P>.Full(e)\n    let w = if e@follow > 9 => u@move else => v@move\n    match w\n        .Full(let y) => return y@follow\n<arm>", "        .Empty => return 0\n", "match w")]
@@ -202,7 +202,7 @@ public class PatternTypeFormationBindingTest
     [Fact]
     public void AMatchOverAWaitingTypeRuns()
     {
-        const string Source = Waiting + "struct Tag\n    Self is Show\n    public func show(self: ref/Self) -> i32 => 1\nstruct Word\n    Self is Kind\n    associate Part{origin s} is Tag\n" + WaitingHead +
+        const string Source = Waiting + "struct Tag {origin c}\n    Self is Show\n    public let n: ref{c}/i32\n    public init(n: ref{c}/i32) => self.n = n\n    public func show(self: ref/Self) -> i32 => self.n@follow\nstruct Word\n    Self is Kind\n    associate Part{origin s} is Tag{s}\n" + WaitingHead +
             "    var v = Slot<P>.Full(e)\n    if e@follow > 9 => v = .Empty\n    match v@move\n        let w => match w@ref\n            .Full(let y) => return y@follow@follow\n            .Empty => return 0\n" +
             "group Store\n    public let small: i32 = 7\n    public let large: i32 = 10\npublic func main() => Console.writeLine(\"\\(read<Word>(Store.small@ref, Store.small@ref)) \\(read<Word>(Store.large@ref, Store.small@ref))\")\n";
         ScalarEmissionTest.EmitFixture("PatternWaitingType", Source, "7 0\n");
