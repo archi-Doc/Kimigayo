@@ -407,7 +407,8 @@ public sealed partial class Binding
 
                         if (binding.Problem is InferenceProblem.Missing or InferenceProblem.Ambiguous)
                         {
-                            proof = CombineProof(proof, Invalid(binding.Problem == InferenceProblem.Missing ? BindingRequirement.MissingImplementation : BindingRequirement.Ambiguous, [Rel(identity.Symbol.Declaration)]), true);
+                            var problem = binding.Problem == InferenceProblem.Missing ? BindingRequirement.MissingImplementation : BindingRequirement.Ambiguous;
+                            proof = CombineProof(proof, Invalid(problem, binding.ProblemDetail is { } tied ? [Rel(identity.Symbol.Declaration), this.Cause(tied)] : [Rel(identity.Symbol.Declaration)]), true);
                             continue;
                         }
 
@@ -552,7 +553,8 @@ public sealed partial class Binding
                 var match = this.IdentifyRequirement(conformance, identity);
                 if (match.State == RequirementMatchState.Ambiguous)
                 {
-                    proof = CombineProof(proof, Invalid(BindingRequirement.Ambiguous, [Rel(function)]), true);
+                    // SPEC 9.1, 23.1.2: two that are a pair rest on their Duplicate, which each of them holds.
+                    proof = CombineProof(proof, Invalid(BindingRequirement.Ambiguous, match.Member is { } tied ? [Rel(function), this.Cause(tied.Declaration)] : [Rel(function)]), true);
                     continue;
                 }
 

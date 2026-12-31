@@ -93,6 +93,15 @@ public sealed partial class Binding
     private int SelectBest(ReadOnlySpan<EvaluatedCandidate> candidates, BoundArgumentOperation[] operations, int stride)
         => StrictBest(candidates.Length, new CandidateOrder(candidates, operations, stride, this, false));
 
+    // SPEC 9.1, 23.1.2: the state of a candidate that repeats another one's Signature. A use that it may apply to cannot tell which of the two it
+    // means, so the selection rests on the Duplicate (FailedCandidate); one that it does not apply to is judged by its Signature (KeepsSignature),
+    // unless it repeats an inherited Name (no row), whose other declaration the use does not find.
+    private CandidateApplicability OverDuplicate(FunctionKoto function, CandidateApplicability state)
+        => this.IsDuplicate(function) && (state != CandidateApplicability.Inapplicable || this.duplicateDeclarations[function].Parent is null) ? CandidateApplicability.Error : state;
+
+    // What a selection rests on over a candidate whose row is an Error at its declaration.
+    private Koto? FailedCandidate(FunctionKoto function) => this.InvalidDeclarationContextCause(function) ?? (this.IsDuplicate(function) ? function : null);
+
     // The solution of a row's trial (TryRow, LeaveView), from the declaring Type that each one starts from: a construction's before a trial filled
     // the slots in (SPEC 10.8.1), none where its arguments do not map.
     private SlotSolution TrialSolution(in CallEvaluation evaluation, int candidate)

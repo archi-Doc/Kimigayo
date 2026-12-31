@@ -89,7 +89,7 @@ public sealed partial class Binding
                 if (row.State == CandidateApplicability.Error)
                 {
                     error = true;
-                    invalid ??= this.InvalidDeclarationContextCause(function) ?? this.FailedSignaturePart(function);
+                    invalid ??= this.FailedCandidate(function) ?? this.FailedSignaturePart(function);
                 }
 
                 if (row.State == CandidateApplicability.FailedSignature)
@@ -324,7 +324,8 @@ public sealed partial class Binding
     // SPEC 10.5.3: one row of a reference's group at S, for its binding (BindFunctionReference) and for the query of each outer candidate
     // (SelectReferenceAt): its trial, which writes the row's State and facts.
     private void TryReferenceRow(Koto use, ref EvaluatedCandidate row, BoundType required, BindingScope scope, QuerySite site, Span<BoundArgumentOperation> operations, SlotFrame? frame = null)
-        => row.State = row.Accessible ? this.FunctionReferenceApplicability(use, ref row, required, scope, site, operations, frame) : CandidateApplicability.Inapplicable;
+        => row.State = !row.Accessible ? CandidateApplicability.Inapplicable
+            : this.OverDuplicate((FunctionKoto)row.Symbol!.Declaration, this.FunctionReferenceApplicability(use, ref row, required, scope, site, operations, frame));
 
     // SPEC 10.5: a generic candidate's own slots are bound by matching its parameter Types against those of S and its result
     // against the result of S, without adaptations; true when every slot is bound, with the `proof` of its Constraints. While S is open a slot

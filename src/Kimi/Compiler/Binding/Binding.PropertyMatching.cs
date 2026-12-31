@@ -48,6 +48,11 @@ public sealed partial class Binding
             return ConstraintProof.Refuted;
         }
 
+        if (this.IsDuplicate(implementation.Declaration))
+        {
+            return this.ErrorFrom(implementation.Declaration); // SPEC 9.1, 23.1.2: a Property is found by its Name, so which of the two is meant is open.
+        }
+
         this.BindHeader(implementation.Symbol);
         var mark = this.BeginEvidence();
         var proof = ConstraintProof.Unknown;

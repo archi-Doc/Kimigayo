@@ -1140,6 +1140,24 @@ public partial class ContractBindingTest
     public void AConformanceRestsOnAFailedImplementation(string form, string contract, string reference, string members, string records)
         => Assert.Equal(form + ": " + records, form + ": " + DiagnosticCorpus.RecordProfile($"{contract}\npublic struct S\n    Self is {reference}\n    {members}\n"));
 
+    // SPEC 9.1, 23.1.2 (PLAN G4010, G1352): as above over a Duplicate. Two implementations that match rest on it, what infers an associated Type too; one that
+    // matches is judged by its Signature, so one that does not fit and one that is missing keep their records; so does a requirement that is a duplicate.
+    [Theory]
+    [InlineData("w-dup", ShowWide, "Shown", "public func show(self, wide: bool) -> i32 => 1\n    public func show(self, wide: bool) -> i32 => 2", "1*DuplicateBinding_Kd")]
+    [InlineData("w-dup-d", ShowWide, "Shown", "public func show(self, wide: bool) -> i32 => 1\n    public func show(self, wide: bool, deep: bool = false) -> i32 => 2", "1*DuplicateBinding_Kd")]
+    [InlineData("w-dup-d-r", ShowWide, "Shown", "public func show(self, wide: bool) -> string => \"\"\n    public func show(self, wide: bool, deep: bool = false) -> i32 => 2", "1*DuplicateBinding_Kd 1*IncompatibleContractImplementation_Kd")]
+    [InlineData("w-dup-2", ShowWide, "Shown", "public func show(self, wide: string) -> i32 => 1\n    public func show(self, wide: string) -> i32 => 2", "1*DuplicateBinding_Kd 1*MissingContractImplementation_Kd")]
+    [InlineData("w-dup-hide", ShowWide + "\n    func hide(self) -> i32", "Shown", "public func show(self, wide: bool) -> i32 => 1\n    public func show(self, wide: bool) -> i32 => 2", "1*DuplicateBinding_Kd 1*MissingContractImplementation_Kd")]
+    [InlineData("w-dup-as", "contract Src\n    associate Item\n    func read(self) -> Self.Item", "Src", "public func read(self) -> i32 => 1\n    public func read(self) -> i32 => 2", "1*DuplicateBinding_Kd")]
+    [InlineData("w-dup-req", ShowWide + "\n    func show(self, wide: bool) -> i32", "Shown", "public func show(self, wide: bool) -> i32 => 1", "1*DuplicateBinding_Kd")]
+    [InlineData("w-dup-req-r", ShowWide + "\n    func show(self, wide: bool) -> i32", "Shown", "public func show(self, wide: bool) -> string => \"\"", "1*DuplicateBinding_Kd 2*IncompatibleContractImplementation_Kd")]
+    [InlineData("w-prop", SizedGet, "Sized", "public computed size: i32\n        get() => 1\n    public computed size: i32\n        get() => 2", "1*DuplicateBinding_Kd")]
+    [InlineData("w-prop, one fits", SizedGet, "Sized", "public computed size: string\n        get() => \"\"\n    public computed size: i32\n        get() => 2", "1*DuplicateBinding_Kd")]
+    [InlineData("w-prop, the other fits", SizedGet, "Sized", "public var size: i32 = 0\n    public var size: string = \"\"", "1*DuplicateBinding_Kd")]
+    [InlineData("one Type twice", "contract Pairs<K, V>\n    func pick(self, k: ref/K, v: V) -> i32", "Pairs<i32, i32>", "public func pick(self, k: ref/i32, v: i32) -> i32 => v\n    public func pick(self, a: ref/i32, b: i32) -> i32 => b", "1*DuplicateBinding_Kd")]
+    public void AConformanceRestsOnADuplicatedImplementation(string form, string contract, string reference, string members, string records)
+        => AConformanceRestsOnAFailedImplementation(form, contract, reference, members, records);
+
     // As above: a Type of the implementation that is less accessible than its member.
     [Theory]
     [InlineData("x-acc-w", "func give(self, h: ref/Hidden) -> i32", "public func give(self, h: ref/Hidden) -> i32 => 1", "2*InaccessibleBinding_Kd")]
