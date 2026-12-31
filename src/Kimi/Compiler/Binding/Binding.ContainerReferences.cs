@@ -71,6 +71,9 @@ public sealed partial class Binding
     private static BoundOrigin? QualifierSlot(BoundType qualified, int slot)
         => OccurrenceOrigins(qualified, [BoundOrigin.Static]) is var origins && slot < origins.Length ? origins[slot] : null;
 
+    // The Origin slots of the Type that an alias stands in, those of the Types around it included.
+    private static IReadOnlyList<OriginParameter> ScopeSlots(AliasKoto alias) => HirTables.Symbol(alias.Parent!)?.Schema?.Origins ?? [];
+
     private static BoundOrigin? InferenceAtom(BoundOrigin origin)
     {
         if (origin.Kind == OriginKind.Inference && !IsLocalRegion(origin))
@@ -391,9 +394,6 @@ public sealed partial class Binding
     // One that it names elsewhere, in a part of it or a second time, is hidden from the use.
     private bool LeavesToUse(AliasKoto alias)
         => this.AliasAt(alias, null) is not { } open || !ScopeSlots(alias).Any(x => this.MentionsOrigin(open, x.Origin));
-
-    // The Origin slots of the Type that an alias stands in, those of the Types around it included.
-    private static IReadOnlyList<OriginParameter> ScopeSlots(AliasKoto alias) => HirTables.Symbol(alias.Parent!)?.Schema?.Origins ?? [];
 
     private BoundType? BindContainerQualifier(Koto syntax, BindingSymbol symbol, BindingScope scope, TypeBindingContext context)
     {
