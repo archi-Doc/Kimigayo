@@ -143,7 +143,7 @@ public class CallableSignatureSelectionTest
     {
         var a = "    F is Callable<uniq, (ref/T) -> ref/T>\n";
         var b = "    F is Callable<(ref/i32) -> ref/i32>\n";
-        var source = "func same<T, F>(f: ref/F, n: ref/i32) -> ref/i32\n    T is i32\n" + (reversed ? b + a : a + b) + "    return f(n)\nfunc identity(n: ref/i32) -> ref/i32 => n\nlet n: i32 = 42\nlet f: (ref/i32) -> ref/i32 = identity\nrequire same<i32, (ref/i32) -> ref/i32>(f, n@ref)@follow == 42 else => $abort(\"identity\")";
+        var source = "func same<T, F>(f: ref/F, n: ref/i32) -> ref{f and n}/i32\n    T is i32\n" + (reversed ? b + a : a + b) + "    return f(n)\nfunc identity(n: ref/i32) -> ref/i32 => n\nlet n: i32 = 42\nlet f: (ref/i32) -> ref/i32 = identity\nrequire same<i32, (ref/i32) -> ref/i32>(f, n@ref)@follow == 42 else => $abort(\"identity\")";
         ScalarEmissionTest.EmitFixture("CallableSelectionIdentity" + reversed, source, string.Empty);
     }
 
@@ -219,7 +219,7 @@ public class CallableSignatureSelectionTest
     [Fact]
     public void NormalizedSignatureEffectsRemainAvailable()
     {
-        const string Source = "func bounded<G>(g: ref/G, n: ref/i32) -> ref/i32\n    G is Callable<(ref/i32) -> ref/i32>\n        effect confined\n    return g(n)\nfunc forward<T, F>(f: ref/F, n: ref/i32) -> ref/i32\n    T is i32\n    F is Callable<(ref/T) -> ref/T>\n        effect confined\n    F is Callable<uniq, (ref/i32) -> ref/i32>\n    return bounded(f, n)\n";
+        const string Source = "func bounded<G>(g: ref/G, n: ref/i32) -> ref{g and n}/i32\n    G is Callable<(ref/i32) -> ref/i32>\n        effect confined\n    return g(n)\nfunc forward<T, F>(f: ref/F, n: ref/i32) -> ref{f and n}/i32\n    T is i32\n    F is Callable<(ref/T) -> ref/T>\n        effect confined\n    F is Callable<uniq, (ref/i32) -> ref/i32>\n    return bounded(f, n)\n";
         Assert.Empty(DiagnosticCorpus.Check(Source + Main).Diagnostics);
     }
 

@@ -64,7 +64,7 @@ public partial class OriginRedesignTest
     [InlineData("struct Bound {origin a, origin b}\n    a outlives b\n    let source: ref{a}/i32\n    let view: V<i32>{a}")]
     [InlineData("func f(x: ref{origin a}/i32, y: ref{origin b}/i32)\n    a outlives b\n    b outlives a\n    ()")]
     [InlineData("func f<F>(x: V<i32>, callback: F)\n    F is Callable<(V<i32>{x.source}) -> ()>\n    ()")]
-    [InlineData("func f(x: uniq/ref{origin a}/i32, y: ref{origin b}/i32) -> uniq/ref{b}/i32\n    a outlives b\n    b outlives a\n    return x")]
+    [InlineData("func f(x: uniq/ref{origin a}/i32, y: ref{origin b}/i32) -> uniq{x and b}/ref{b}/i32\n    a outlives b\n    b outlives a\n    return x")]
     [InlineData("func f(x: ref{origin a}/i32, y: ref{origin b}/i32) -> ref{b}/i32\n    (a) outlives b\n    return x")]
     [InlineData("struct S {origin source}\n    let value: ref{source}/i32\n    let source: i32\n    func f(x: V<i32>) -> ref{source}/i32 => $abort(\"unused\")")]
     [InlineData("func identity<T>(x: T) -> T => x@move\nfunc f(x: V<i32>)\n    let y = identity<V<i32>{x.source}>(x@move)\n")]

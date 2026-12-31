@@ -208,7 +208,7 @@
           "name": "storage.modifier.static.kimi"
         },
         {
-          "match": "^(\\s*)((?:(?:public|internal|private|protected|open)\\s+)*)(get|set|has)\\b(?=\\s*(?:=>|//|$|\\((?:\\s*\\)|\\s*[\\p{L}\\p{Nl}_]\\w*\\s*:)))",
+          "match": "^(\\s*)((?:(?:public|internal|private|protected|open)\\s+)*)(get|set|has)\\b(?=\\s*(?:=>|//|$|(?:\\{[^{}]*\\}\\s*)?\\((?:\\s*\\)|\\s*[\\p{L}\\p{Nl}_]\\w*\\s*:)))",
           "captures": {
             "2": { "patterns": [{ "include": "#keywords" }] },
             "3": { "name": "storage.type.accessor.kimi" }
