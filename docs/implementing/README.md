@@ -8,7 +8,7 @@ Updated: 2026-12-31 (W-766).
 | --- | --- | --- |
 | [G170 PlanB](<2026-10-20 G170 Premise Dependencies and Inference PlanB.md>) | Front | Its last unit, Q-1666, is done by the owner's design of 2026-12-29 (DECISIONS Q95; W-751); left is Q-1762, the last measurement and check |
 | [Named Conditions](<2026-12-26 Named Conditions and Implementation Plan.md>) | Middle | Step 3, begun on 2026-12-30 (DECISIONS Q57, Q82), before the unit NB6 of Named Alias: the map of its units is made (Q-1800); U1 is done (Q-1804, W-737; `ObjectUpcastResult` is split with U4), U4a (Q-1805, `is` through value references) is done (W-746); U2 to U5 with SPEC (U7) landed, W-764 (DECISIONS R7-M861, R7-M872 to R7-M876); U8 is left. DECISIONS Q116 departs from its `CastTarget` |
-| [Origin Headers](<2026-12-31 Origin Headers and Input Names.md>) | Front | Ordered on 2026-12-31 (DECISIONS Q152). HO-A, the header on functions, requirements, constructors and accessors, is being built; HO-B (Function Types and anonymous functions) waits for it and for Q-1472; then the respelling (HO-C), the refusal of the old form (HO-D), Q136 for Function Types (HO-E) and the check of every item (HO-F). HO-C never runs beside the units T1 to T3 of Introduction-Site |
+| [Origin Headers](<2026-12-31 Origin Headers and Input Names.md>) | Front | Ordered on 2026-12-31 (DECISIONS Q152). HO-A, the header on functions, requirements, constructors and accessors, is in; HO-B (Function Types and anonymous functions) waits for it and for Q-1472; then the respelling (HO-C), the refusal of the old form (HO-D), Q136 for Function Types (HO-E) and the check of every item (HO-F). HO-C never runs beside the units T1 to T3 of Introduction-Site |
 
 ## 1. G170 PlanB
 
