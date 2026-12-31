@@ -409,7 +409,7 @@ public sealed partial class Binding
         {
             if (i == start || !ReferenceEquals(rows[i].Proposition, rows[i - 1].Proposition))
             {
-                this.keptPropositions.Add(this.RewriteConstraint(rows[i].Proposition, type => this.KeepOccurrence(type, this.keptOrigins)));
+                this.keptPropositions.Add(this.RewriteConstraint(rows[i].Proposition, this.keptOrigins, static (binding, kept, type) => binding.KeepOccurrence(type, kept)));
             }
         }
 

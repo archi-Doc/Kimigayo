@@ -8,20 +8,20 @@ namespace Kimi.Compiler;
 public sealed partial class Binding
 {
     // A Constraint as RewriteOrigins gives its Types.
-    internal BoundConstraint RewriteConstraint(BoundConstraint constraint, OriginDeclaration declaration) => this.RewriteConstraint(constraint, type => this.RewriteOrigins(type, declaration));
+    internal BoundConstraint RewriteConstraint(BoundConstraint constraint, OriginDeclaration declaration) => this.RewriteConstraint(constraint, declaration, static (binding, declaration, type) => binding.RewriteOrigins(type, declaration));
 
-    // A Constraint with each of its Types as `rewrite` gives it.
-    private BoundConstraint RewriteConstraint(BoundConstraint constraint, Func<BoundType, BoundType> rewrite) => constraint.Kind switch
+    // A Constraint with each of its Types as `rewrite`, which captures nothing, gives it from `state`.
+    private BoundConstraint RewriteConstraint<T>(BoundConstraint constraint, T state, Func<Binding, T, BoundType, BoundType> rewrite) => constraint.Kind switch
     {
-        ConstraintKind.Not => this.NegateConstraint(this.RewriteConstraint(constraint.Left!, rewrite)),
-        ConstraintKind.And or ConstraintKind.Or => this.InternConstraint(new(constraint.Kind, left: this.RewriteConstraint(constraint.Left!, rewrite), right: this.RewriteConstraint(constraint.Right!, rewrite))),
+        ConstraintKind.Not => this.NegateConstraint(this.RewriteConstraint(constraint.Left!, state, rewrite)),
+        ConstraintKind.And or ConstraintKind.Or => this.InternConstraint(new(constraint.Kind, left: this.RewriteConstraint(constraint.Left!, state, rewrite), right: this.RewriteConstraint(constraint.Right!, state, rewrite))),
         ConstraintKind.Error => constraint,
         _ when constraint.Subject is null => constraint,
         _ => this.InternConstraint(new(
             constraint.Kind,
-            rewrite(constraint.Subject!),
-            constraint.RequiredType is { } required ? rewrite(required) : null,
-            constraint.Contract?.Type is { CarriesOrigin: true } reference ? this.BoundContractReference(rewrite(reference)) : constraint.Contract,
+            rewrite(this, state, constraint.Subject!),
+            constraint.RequiredType is { } required ? rewrite(this, state, required) : null,
+            constraint.Contract?.Type is { CarriesOrigin: true } reference ? this.BoundContractReference(rewrite(this, state, reference)) : constraint.Contract,
             constraint.Mask)),
     };
 

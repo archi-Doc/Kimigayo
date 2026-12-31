@@ -102,7 +102,7 @@ public sealed partial class Binding
             this.SettleDerivedUses();
         }
 
-        var late = false; // Whether a written Type failed that its regions had kept open (AwaitsRegions): what is formed of it rests on it.
+        var late = false; // Whether a written Type failed that its regions had kept open (AwaitsRegions).
         for (var i = 0; mode == BindingMode.Final && i < this.obligations.Count; i++)
         {
             if (this.obligations[i] is { Kind: BindingObligationKind.TypeFormation, Deadline: BindingDeadline.BodyOrigins, Type: null, Use: var written })
@@ -115,9 +115,9 @@ public sealed partial class Binding
         for (var i = 0; i < this.nodes.Count; i++)
         {
             var node = this.nodes[i];
-            if (late && this.RecordedFailure(node) == BindingRequirement.None && this.FailedWrittenType(node) is { } part)
+            if (late && this.RecordedFailure(node) == BindingRequirement.None && this.FailedWrittenType(node) is { } name && ReferenceEquals(HirTables.TypeOf(name), HirTables.TypeOf(node)))
             {
-                this.CompleteDependent(node, part);
+                this.CompleteDependent(node, name); // A construction completes its name's Type, so the two ask one question; a part of that Type is a question of its own.
             }
 
             // API and constraint validation can invalidate a target or Type after call selection; a node whose own selection calls a
@@ -386,8 +386,7 @@ public sealed partial class Binding
         var query = this.rewrittenParts.Begin(this.storageVersion);
         try
         {
-            var rewrite = new ClosedOrigins(this, owner, cases, query);
-            return this.RewriteConstraint(clause, type => rewrite.Part(type, OriginVariance.Covariant));
+            return this.RewriteConstraint(clause, new ClosedOrigins(this, owner, cases, query), static (_, rewrite, type) => rewrite.Part(type, OriginVariance.Covariant));
         }
         finally
         {
