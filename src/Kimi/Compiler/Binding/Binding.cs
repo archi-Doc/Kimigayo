@@ -366,6 +366,7 @@ public sealed partial class Binding
                 continue;
             }
 
+            this.JudgeHeaderDefaults();
             this.ValidateSignatures(rank, rank);
             this.ValidateContractDeclarations(rank, rank);
             this.PrepareCallableEffects(rank, rank);
