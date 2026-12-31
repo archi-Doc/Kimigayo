@@ -246,6 +246,11 @@ public sealed partial class Binding
     {
         for (var current = syntax; current.Parent is { } parent; current = parent)
         {
+            if (IsTestTarget(current))
+            {
+                return new(TypePosition.TestTarget, parent); // Wherever the test or cast stands, a local's initializer included; what it omits asks for no InExpression.
+            }
+
             if (parent is FixedArrayTypeKoto array && ReferenceEquals(array.Length, current))
             {
                 return this.DeclarationContext(parent) with { InExpression = true };
@@ -845,6 +850,11 @@ public sealed partial class Binding
 
     private BoundOrigin? OmittedOrigin(Koto use, BindingScope scope, TypeBindingContext context, bool exclusive, int aggregateSlot, BindingSymbol? borrowCondition = null)
     {
+        if (context.Position == TypePosition.TestTarget)
+        {
+            return BoundOrigin.Static;
+        }
+
         var loan = context.Position == TypePosition.Result ? this.InputLoan(context, use, aggregateSlot >= 0, borrowCondition) : default;
         if (loan.Waits)
         {
