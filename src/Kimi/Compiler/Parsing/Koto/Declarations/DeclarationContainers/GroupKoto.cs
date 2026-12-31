@@ -105,7 +105,7 @@ public sealed class GroupKoto : DeclarationContainerKoto
 
             var context = reader.TakeContext();
             var groupKoto = this.GetOrAddDeclarationContainer(name, TokenKind.Group, context, token.Span, codeContext: reader.CodeContext);
-            reader.Document(groupKoto, reader.PreviousSyntaxEnd, context.AttributeKoto);
+            reader.Declare(groupKoto, reader.PreviousSyntaxEnd, context.AttributeKoto);
             if (groupKoto.AddHeader(context.ModifierKind, null, null, context.AttributeKoto))
             {
                 Parser.JudgeProtectedPlacement(groupKoto, (DeclarationContainerKoto)groupKoto.Parent!);

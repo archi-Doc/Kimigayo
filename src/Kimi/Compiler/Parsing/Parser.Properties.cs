@@ -67,7 +67,6 @@ public static partial class Parser
         var hasInlineAccessors = reader.TryConsume(TokenKind.Has, out var hasSpan, false);
 
         var property = new PropertyKoto(ref reader, propertyContext, token, nameKoto, typeKoto, initializerKoto, hasInlineAccessors);
-        reader.Document(property, nameKoto.Span.End, propertyContext.AttributeKoto);
         reader.Hover(property, nameKoto.Span);
 
         var unavailableAccessor = false;
@@ -83,6 +82,7 @@ public static partial class Parser
 
         // The accessor list behind a token left on the header's line is the Property's own; behind inline accessors none is.
         var blamed = reader.TrySkipSeparatorsTo(TokenKind.StartBlock) ? null : reader.ExpectLineEnd(bodyMayFollow: !hasInlineAccessors);
+        reader.Declare(property, nameKoto.Span.End, propertyContext.AttributeKoto);
         if (reader.TrySkipSeparatorsTo(TokenKind.StartBlock))
         {
             if (hasInlineAccessors)

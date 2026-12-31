@@ -163,7 +163,6 @@ public static partial class Parser
         }
         else
         {
-            reader.Document(functionKoto, functionKoto.Span.End, context.AttributeKoto);
             reader.Hover(functionKoto, methodToken.Span);
         }
 
@@ -215,9 +214,14 @@ public static partial class Parser
         {
             reader.ReportMisplacedAttributes();
         }
-        else if (reader.CurrentTokenKind != TokenKind.EqualsGreaterThan)
+        else
         {
-            reader.ExpectLineEnd(bodyMayFollow: true);
+            if (reader.CurrentTokenKind != TokenKind.EqualsGreaterThan)
+            {
+                reader.ExpectLineEnd(bodyMayFollow: true);
+            }
+
+            reader.Declare(functionKoto, functionKoto.Span.End, context.AttributeKoto);
         }
 
         return functionKoto;

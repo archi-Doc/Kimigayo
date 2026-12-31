@@ -34,8 +34,8 @@ public static partial class Parser
                     associated.Span = SourceSpan.FromBounds(associated.Span.Start, associated.FormationType.Span.End);
                 }
 
+                reader.Declare(associated, associated.Span.End);
                 ParseAttachedOriginBlock(ref reader, associated);
-                reader.Document(associated, associated.Span.End);
 
                 if (DeclaresAssociatedType(container, associated.Left))
                 {
@@ -80,8 +80,8 @@ public static partial class Parser
                     TokenKind.Associate.ToText(),
                     formation is null ? [head] : [head, formation],
                     separator: TokenKind.For.ToText());
+                reader.Declare(associated, associated.Span.End);
                 ParseAttachedOriginBlock(ref reader, associated);
-                reader.Document(associated, associated.Span.End);
                 container.AddLast(associated);
             }
         }

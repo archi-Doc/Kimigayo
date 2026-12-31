@@ -300,6 +300,14 @@ public ref partial struct TokenReader
         }
     }
 
+    /// <summary>Declares the item of the innermost item prefix: the one hook of every written declaration but a local binding, which
+    /// only documents. It is called where the body follows or none does, so what stands before the reader is the whole signature.</summary>
+    /// <param name="declaration">The declaration.</param>
+    /// <param name="headerEnd">The end of the header that documentation is associated with (<see cref="Document"/>).</param>
+    /// <param name="attributes">The declaration's attributes.</param>
+    internal readonly void Declare(Koto declaration, int headerEnd, AttributeKoto? attributes = null)
+        => this.Document(declaration, headerEnd, attributes);
+
     /// <summary>Associates documentation with a declaration whose header runs from its written start (<see cref="HeaderPosition"/>) to
     /// <paramref name="headerEnd"/>. Only the item production of the innermost item prefix calls it; an item list nested in its header
     /// restores that prefix's position (<see cref="RestoreContext"/>).</summary>
