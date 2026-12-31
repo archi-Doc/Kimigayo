@@ -86,21 +86,20 @@
 //   the view (the forming request's classes, which are the view's), and, where its reading can differ from it, each fact as the view reads it (Reading) too. The
 //   TypeIdentity and Semantics rows hold each fact as written under its written subject alone, in its environment's order, with no class key and no reading: a
 //   bucket of theirs holds the facts of one written subject key, so a reader that pairs by bucket pairs no other subject's fact.
-// - Kept: an entry is Kept when its content is Complete: written facts in every phase (a function of the chain's environments, which
-//   the serial counts), their class keys when the view has no identity premise or its identity table is Final (W7, the rule the kept
-//   rows ask: a table that is not is rebuilt per read), readings where KeptRegion kept them (the one rule), so an entry whose keys
-//   are not final or whose preparation formed a reading that was not kept stays owned by its outermost request and goes when that
-//   returns. A Kept entry lasts its publication (forgotten in place at the next one's start, ForgetKeptTables; emptied by ClearClosure
-//   in ResetCapabilities) and spares a later outermost request its preparation;
-//   its readings are read only in KeptRegion, so outside it an outermost request forms its own (R7-M20) and the entry again. A
-//   nested demand reads an entry's written facts and their keys alone (the leaf rule), so it reads any entry.
+// - Final and Kept, what of an entry stays. Its written facts are a function of the chain's environments, which the serial counts, in every phase; their
+//   class keys are final when the view has no identity premise or its identity table is Final (W7, the rule the kept rows ask: a table that is not is
+//   rebuilt per read). A Final entry, both, lasts its publication (forgotten in place at the next one's start, ForgetKeptTables; emptied by ClearClosure in
+//   ResetCapabilities); any other goes when its outermost request returns. Its readings are the outermost request's that formed them, and the next
+//   preparation takes them out (DropReadings), unless each is a kept one (Reading, in KeptRegion, the one rule): the entry is then Kept too and spares a later
+//   outermost request its preparation. Readings are read only in KeptRegion, so outside it an outermost request forms its own (R7-M20) over the facts that
+//   stand. A nested demand reads an entry's written facts and their keys alone (the leaf rule), so it reads any entry.
 // - Readers: a request (FirstRows) and a closure validator's read (BeginClosureRead to EndClosureRead), which is
 //   outside any request and reads the TypeIdentity and Semantics rows. Whoever holds an entry starts no request, since a request's
 //   return drops the entries it does not keep: a request entered from a look-up or from a validator's read is InternalInvariant, so a
 //   validator takes what it needs from the entry before it judges. An entry a validator's read forms is the read's: formed outside a
 //   request, its row kinds' rows have no class key and no reading, so no request may read it, and it goes back to the pool when the
 //   read ends. A Kept entry serves a read as it is.
-// - Retained memory is the pool's high water: an entry keeps the largest buckets and lists any view gave it, flat across warm
+// - Retained memory is an entry for each view asked, and the pool's high water: an entry keeps the largest buckets and lists any view gave it, flat across warm
 //   rebinds. The readings stay (the owner's O-1029 (A)). A view whose identity table is not
 //   Final has its entry formed per request: an identity premise read Provisional (W6: a supplied fact not found available, even
 //   when every source it read was final; a failed or unresolved source context), or a class W7's finality rule leaves open (an
@@ -108,8 +107,7 @@
 //
 // Kept rows (DECISIONS R7-C2a1, the owner's O-206 (a)), a column of the view's Kept entry in Closure(view) (ViewIndex.Rows).
 // - What and key: the rows of each subject that an outermost request looked up, in the entry of its view scope at the entry's serial, with the first proof limit
-//   the look-up wrote (W6, Not replayed below). Rows are kept only in a Kept entry (both need final keys and every reading kept), so a row lives no longer
-//   than its entry.
+//   the look-up wrote (W6, Not replayed below). Rows are kept only over final keys and kept readings, and a row lives no longer than its entry.
 // - Where: the kept region (KeptRegion, R7-M20's rule, which Reading asks and, for the keeper, FirstRows,
 //   ReadKept and PrepareRows ask), an outermost request, a preparation that formed no reading, final keys (no identity premise, or a Final
 //   identity table), and a Complete look-up: every availability read it made was Complete (W6, W8). Nested demands never read or fill
@@ -310,7 +308,7 @@ public sealed partial class Binding
     // raised once per pass after every Contract clause is bound) keeps readings, entries with their rows, identity tables and head
     // depths for one publication of the source states: PublishSourceStates asks this fact and forgets them in place at each
     // publication's start (ForgetKeptTables). Before the phase, and in a Container declaration's header that binds after it, no reading,
-    // row or head depth outlives an outermost request (the class header's Kept rows); what else was kept before it (a Kept entry's written facts and keys, a Complete identity table)
+    // row or head depth outlives an outermost request (the class header's Kept rows); what else was kept before it (a Final entry's written facts and keys, a Complete identity table)
     // the phase's first publication forgets.
     private bool KeepsAcrossRequests => this.ProofsAnswer;
 
