@@ -30,7 +30,8 @@ public partial class Project
     // unit on every host.
     private Compilation? PrepareTests(CancellationToken cancellationToken, CheckContext? context, DiagnosticOwner diagnostics)
     {
-        if (!this.ValidateConfiguration(diagnostics, out var sources))
+        var inputs = this.InputsOf(CheckMode.Test, context, cancellationToken);
+        if (this.Reported(diagnostics, inputs.Invalid))
         {
             return null;
         }
@@ -54,6 +55,6 @@ public partial class Project
         }
 
         Compilation? result = null;
-        return this.BuildTarget(row.Target, valid, false, null, sources, cancellationToken, c => result = c, context) ? result : null;
+        return this.BuildTarget(row.Target, valid, false, null, inputs, cancellationToken, c => result = c, context) ? result : null;
     }
 }
