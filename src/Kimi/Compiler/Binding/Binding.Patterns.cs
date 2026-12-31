@@ -326,11 +326,11 @@ public sealed partial class Binding
             plan.Invalid = true;
         }
 
-        // SPEC 14.8.1: a Wildcard (and a grouping, bound as its operand) selects nothing.
+        // SPEC 14.8.1: a Binding and a Wildcard (and a grouping, bound as its operand) select nothing.
         var wildcard = syntax is IdentifierNameKoto { IdentifierName: "_" };
         var structural = !wildcard && syntax is not SyntaxFormKoto { Akind: KotoKind.BindingPattern };
         var layers = 0;
-        var type = wildcard ? matched : this.SelectLayers(plan, matched, structural, outer, ref reach, out layers);
+        var type = structural ? this.SelectLayers(plan, matched, outer, ref reach, out layers) : matched;
 
         if (structural && type.Semantics != SemanticsKind.Owner)
         {
@@ -446,7 +446,6 @@ public sealed partial class Binding
             AccessMode = reach.Access,
             ImplicitFollows = layers,
             OwnedPart = reach.OwnedPart,
-            SelectedType = type,
             Dependency = reach.Origin,
         };
         plan.PositionStorage[index] = position;
@@ -636,8 +635,8 @@ public sealed partial class Binding
     }
 
     // SPEC 14.8.2, 14.8.3, 15.1.6: the one step that forms a construct's Pattern binding Types, run once its Patterns are bound (BindMatch,
-    // BindIteration): each standing Binding position's local takes BindingTypeOf of the part its layer step selected and the reach it
-    // published (SelectedType, AccessMode, Dependency), and its guard candidate a shared reference to the Place the binding takes during
+    // BindIteration): each standing Binding position's local takes BindingTypeOf of the part it matched and the reach its parent
+    // published (MatchedType, AccessMode, Dependency), and its guard candidate a shared reference to the Place the binding takes during
     // the guard alone, whatever the mode, the Copy capability and the Subject's own Origin, both read through the held value's opening.
     // A binding a Case leaf rested has no standing position (RestOnFailure), so it takes no Type and stores nothing.
     // The opening, SPEC 15.1.6, 14.8.3, 15.3.6 (O-735 (A): "A variable of that declaration, the local's or one that its initializer or
@@ -670,7 +669,7 @@ public sealed partial class Binding
                     {
                         declares = true;
                         opening.Store(position.Dependency);
-                        opening.Store(position.SelectedType!, visit);
+                        opening.Store(position.MatchedType!, visit);
                     }
                 }
             }
@@ -696,7 +695,7 @@ public sealed partial class Binding
                     continue;
                 }
 
-                var selected = opening.Part(position.SelectedType!, OriginVariance.Covariant);
+                var selected = opening.Part(position.MatchedType!, OriginVariance.Covariant);
                 var dependency = position.Dependency is { } reached ? opening.Origin(reached, OriginVariance.Covariant) : null;
                 symbol.Type = this.BindingTypeOf(selected, new(position.AccessMode, dependency, position.OwnedPart), position.Source);
                 if (position.CandidateSymbol is { } candidate)

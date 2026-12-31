@@ -7,17 +7,15 @@ namespace Kimi.Compiler;
 // Pattern layer selection (SPEC 14.8.1, 3.4.3, 13.5.5, 14.6.2, 15.1.6): the one step by which a Pattern position of a match arm
 // or a for decomposition reaches the Place its Pattern applies to, from the Place its parent selected, and the Type a Binding
 // position binds there.
-// - Responsibility: the layers a position selects (its ImplicitFollows) and what its path has reached after them (PatternReach:
+// - Responsibility: the layers a structural position selects (its ImplicitFollows) and what its path has reached after them (PatternReach:
 //   the access past the layers, the dependency of the Place reached and whether it may lie in the owned Subject or item).
-// - Inputs: the position's matched Type, whether its Pattern is structural, the parent's reach, the plan (its Subject Place
-//   and whether it extracts a value, SPEC 17.3) and the admitted sets of the pair binders in scope.
+// - Inputs: the position's matched Type, the parent's reach, the plan (its Subject Place) and the admitted sets of the pair binders in scope.
 // - Outputs: the selected Type, the number of layers and the reach after them; BindingTypeOf, the Type of the local a Binding position
 //   declares: the bound value's, opened into the binding's own region slots when it is reassignable (LocalBorrowType), else with the
 //   layer its reach adds as its own region (ValuedRegion).
 // - Invariants: a structural position selects the referent of every safe value-reference layer that lacks its structure, a
-//   qualifying pair layer included; a Binding (structural: false) selects only a qualifying pair layer it reaches with owned
-//   access, which offers no Take (13.5.5), and then binds a reference to the layer's selected Place in the mode past it; a
-//   Wildcard, a for slot `_` included, and a grouping select nothing and take no step (14.8.1); a shared layer bounds every
+//   qualifying pair layer included; a Binding, a Wildcard, a for slot `_` included, and a grouping select nothing and take no step
+//   (14.8.1), so a Binding takes the item that its parent reached as what it is (DECISIONS Q161); a shared layer bounds every
 //   later access to Shared; a ref layer restarts the dependency at its own Origin and a uniq layer meets it; a pair layer's
 //   dependency is PairSlot's, the Place reached being the owned Subject Place at the root of an owned Subject or item; a Place
 //   stays an owned part only through pair layers admitting owner.
@@ -25,13 +23,13 @@ namespace Kimi.Compiler;
 //   selected and judge it.
 public sealed partial class Binding
 {
-    private BoundType SelectLayers(PatternPlan plan, BoundType matched, bool structural, BindingScope scope, ref PatternReach reach, out int layers)
+    private BoundType SelectLayers(PatternPlan plan, BoundType matched, BindingScope scope, ref PatternReach reach, out int layers)
     {
         var type = matched;
         layers = 0;
         while (true)
         {
-            if (structural && type.SafeReferent is { } referent)
+            if (type.SafeReferent is { } referent)
             {
                 // SPEC 10.2: a ref layer is a Copy that restarts the dependency at its own Origin; a uniq layer below it
                 // is Reborrowed, so its Origin is met with the dependency reached so far.
@@ -41,13 +39,6 @@ public sealed partial class Binding
                 type = referent;
                 layers++;
                 continue;
-            }
-
-            // SPEC 13.5.5, 14.8.1: a Binding selects nothing, except the qualifying pair layer of a Place it would take by value,
-            // since the layer offers no Take.
-            if (!structural && reach.Access != PatternAccessMode.Owned)
-            {
-                return type;
             }
 
             // A layer admitting no case selects nothing (stopped: the pattern would have to rest; PLAN G750).

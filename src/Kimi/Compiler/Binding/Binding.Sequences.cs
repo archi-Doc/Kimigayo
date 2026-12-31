@@ -128,16 +128,16 @@ public sealed partial class Binding
         var userEntry = iterable is not null && this.BindUserIteration(source, scope, iterable, operand, out element);
 
         // SPEC 14.6.2, 15.1.6: Some delivers one owned item, independently of the entry mode, which the ordinary match plan
-        // decomposes: a parenthesized binding by the item's Tuple position and one Binding position per slot, each selected by the
-        // Pattern layer step; a single slot binds the item unchanged.
+        // decomposes: a parenthesized binding by the item's Tuple position, selected by the Pattern layer step, and one Binding position
+        // per slot, which takes its element as it is; a single slot binds the item unchanged.
         var decomposition = userEntry ? this.BeginIterationStep(source, element!, borrow, bound) : null;
         var reach = new PatternReach(PatternAccessMode.Owned, null, OwnedPart: true);
         var tuple = element;
         if (decomposition is not null && source.IsTupleBinding)
         {
-            tuple = this.SelectLayers(decomposition, element!, structural: true, scope, ref reach, out var layers);
+            tuple = this.SelectLayers(decomposition, element!, scope, ref reach, out var layers);
             var item = new BoundPattern(HirTables.Iteration(source)!.Item, element!, BoundPatternKind.Tuple, 0, 0, decomposition.PositionStorage[0].End);
-            decomposition.PositionStorage.Add(item with { AccessMode = reach.Access, ImplicitFollows = layers, OwnedPart = reach.OwnedPart, SelectedType = tuple, Dependency = reach.Origin });
+            decomposition.PositionStorage.Add(item with { AccessMode = reach.Access, ImplicitFollows = layers, OwnedPart = reach.OwnedPart, Dependency = reach.Origin });
         }
 
         var result = this.BeginResult(source, scope, BoundType.Unit);
@@ -147,13 +147,9 @@ public sealed partial class Binding
             var name = source.Bindings[i];
             duplicate ??= HirTables.Symbol(name)!.Next is not null ? name : null;
             var slot = source.IsTupleBinding && tuple?.Kind == BoundTypeKind.Tuple && i < tuple.Components.Count ? tuple.Components[i] : element;
-            var slotReach = reach;
-            var slotLayers = 0;
-            var selected = decomposition is not null && source.IsTupleBinding && slot is not null && name.IdentifierName != "_"
-                ? this.SelectLayers(decomposition, slot, structural: false, scope, ref slotReach, out slotLayers) : slot;
             var symbol = HirTables.Symbol(name)!;
             symbol.Type = null; // A decomposed slot's is formed from its position once every slot is bound (FormBindingTypes).
-            symbol.BindsReference = slotReach.Access != PatternAccessMode.Owned;
+            symbol.BindsReference = reach.Access != PatternAccessMode.Owned;
             if (decomposition is not null && slot is not null)
             {
                 // Acquired by the match's rule, when the match's bindings are (AcquireReferenceBindings, CompleteIterationAcquisitions).
@@ -163,11 +159,9 @@ public sealed partial class Binding
                 {
                     BodySymbol = symbol,
                     WholePosition = true,
-                    AccessMode = slotReach.Access,
-                    ImplicitFollows = slotLayers,
-                    OwnedPart = slotReach.OwnedPart,
-                    SelectedType = selected,
-                    Dependency = slotReach.Origin,
+                    AccessMode = reach.Access,
+                    OwnedPart = reach.OwnedPart,
+                    Dependency = reach.Origin,
                 });
             }
         }
