@@ -294,24 +294,28 @@ public sealed partial class MirBorrowsTest
         {
             const string List = "D.(Maker<T>).E{w}", Item = $"{List}.(Listing).Item";
             var (rows, doors) = (new TheoryData<string, string, string, bool>(), new[] { "d.mark(t@ref, c@uniq)", "mark(t@ref, c@uniq)", $"via(mark<{List}>, t@ref, c@uniq)", "helper<D, T>(d, t@ref, c@uniq)" });
-            (string What, bool Owned)[] stated = [("", false), ("i32", true), ("Owned", true), ("T; T is Owned", true), ("Copy", false), ("D.(Maker<T>).K{w}", false), ("T", false), ("ref{v}/i32", false)];
+            (string What, bool Owned)[] stated = [(string.Empty, false), ("i32", true), ("Owned", true), ("T; T is Owned", true), ("Copy", false), ("D.(Maker<T>).K{w}", false), ("T", false), ("ref{v}/i32", false)];
             foreach (var (what, owned) in stated)
             {
-                Array.ForEach(doors, door => rows.Add("Listing", what.Length == 0 ? "" : $"{Item} is {what}", door, !owned)); // The caller's statement alone.
-                rows.Add("Listing", what.Length == 0 ? "" : $"{Item} is {what}", what switch
+                var caller = what.Length == 0 ? string.Empty : $"{Item} is {what}";
+                var one = what.Split(';')[0];
+                var both = what switch
                 {
-                    "" => $"both<{List}, {Item}>(t@ref, c@uniq)",
+                    { Length: 0 } => $"both<{List}, {Item}>(t@ref, c@uniq)",
                     "Owned" or "Copy" => $"both{what}(t@ref, c@uniq)",
-                    _ => $"both<{List}, {what.Split(';')[0]}>(t@ref, c@uniq)",
-                }, !owned); // The callee's own beside it, or alone.
-                if (what is not ("" or "Owned" or "Copy"))
+                    _ => $"both<{List}, {one}>(t@ref, c@uniq)",
+                };
+
+                Array.ForEach(doors, door => rows.Add("Listing", caller, door, !owned)); // The caller's statement alone.
+                rows.Add("Listing", caller, both, !owned); // The callee's own beside it, or alone.
+                if (what is not ({ Length: 0 } or "Owned" or "Copy"))
                 {
-                    var one = what.Split(';')[0]; // The callee's Types name the item by what is one with it alone.
-                    rows.Add("Listing", $"{Item} is {what}", $"var s = Slot<{one}>.init(page); bothSlots<{List}, {one}>(t@ref, s@uniq); c.label = s.label", !owned);
+                    // The callee's Types name the item by what is one with it alone.
+                    rows.Add("Listing", caller, $"var s = Slot<{one}>.init(page); bothSlots<{List}, {one}>(t@ref, s@uniq); c.label = s.label", !owned);
                 }
             }
 
-            foreach (var (family, more, owned) in new[] { ("Plain", "", true), ("Kept", "", true), ("Fixed<T>", "T is Owned", true), ("Copied", "", false), ("Twin", "", false), ("Fixed<T>", "", false) })
+            foreach (var (family, more, owned) in new[] { ("Plain", string.Empty, true), ("Kept", string.Empty, true), ("Fixed<T>", "T is Owned", true), ("Copied", string.Empty, false), ("Twin", string.Empty, false), ("Fixed<T>", string.Empty, false) })
             {
                 Array.ForEach(doors, door => rows.Add(family, more, door, !owned)); // The Contract's.
             }
@@ -324,8 +328,8 @@ public sealed partial class MirBorrowsTest
     [MemberData(nameof(ItemStatements))]
     public void OnlyWhatACallerProvesOwnedTakesNothingOfItsSubject(string family, string stated, string call, bool keeps)
     {
-        Assert.Equal(keeps ? "ComparisonLoanConflict_Kd y@follow = 5" : "", Records(Text("y@follow = 5", "use(h)")));
-        Assert.Equal("", Records(Text("use(h)", "y@follow = 5")));
+        Assert.Equal(keeps ? "ComparisonLoanConflict_Kd y@follow = 5" : string.Empty, Records(Text("y@follow = 5", "use(h)")));
+        Assert.Equal(string.Empty, Records(Text("use(h)", "y@follow = 5")));
 
         string Text(string first, string second) => $$"""
             contract Listing
@@ -423,8 +427,8 @@ public sealed partial class MirBorrowsTest
     {
         foreach (var call in new[] { "given", "q.given" })
         {
-            Assert.Equal(keeps ? "ComparisonLoanConflict_Kd y@follow = 5" : "", Records(Text(call, "y@follow = 5", "use(h)")));
-            Assert.Equal("", Records(Text(call, "use(h)", "y@follow = 5")));
+            Assert.Equal(keeps ? "ComparisonLoanConflict_Kd y@follow = 5" : string.Empty, Records(Text(call, "y@follow = 5", "use(h)")));
+            Assert.Equal(string.Empty, Records(Text(call, "use(h)", "y@follow = 5")));
         }
 
         string Text(string call, string first, string second) => $$"""
