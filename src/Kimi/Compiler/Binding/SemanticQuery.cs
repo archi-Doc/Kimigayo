@@ -35,6 +35,8 @@ internal sealed class SemanticQuery(Compilation compilation, Binding binding, Li
 
     internal AliasKoto? AliasOf(Koto use) => binding.NamedAliasOf(use);
 
+    internal BoundType? AliasTypeOf(AliasKoto alias, Koto node) => binding.NamedAliasType(alias, node);
+
     internal CallPlan? CallOf(InvocationKoto node) => binding.CallOf(node);
 
     internal CallPlan? ValueCallOf(InvocationKoto node) => binding.ValueCallOf(node);

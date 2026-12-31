@@ -29,9 +29,10 @@
 // different owners. A fact on a component no Place names goes to its owner, the nearest Move Path above it, as "its value lacks a part"
 // (A1's Unplaced lane); a fact on a Move Path is its initialization (MaybeUninit), and a Places Call's is its construction's lacking
 // entry. A published fact is a path's number, or its complement for the Unplaced lane. Each case test, a block whose SwitchInt reads a
-// temp its last statement defines as the Discriminant of a Place with a Move Path (MirBuilder.CaseTest), lists that Place's Downcast
+// temp its last statement defines as the Discriminant of a temp's Place with a Move Path (MirBuilder.CaseTest), lists that Place's Downcast
 // paths whose payload may need a drop (MirTypes.MayNeedDrop of the body Type, which a view only narrows), created there beside those its
-// Places name, which A1 makes vacuous on the edges excluding their Case (SPEC 15.1.6, 16.3.2; PLAN G220).
+// Places name, which A1 makes vacuous on the edges excluding their Case (SPEC 15.1.6, 16.3.2; PLAN G220). A test of a program's own Place
+// (a named term's `P@move`, SPEC 14.10.2) lists none: the program may give that Place a new value through a borrow, and moves it whole.
 // Invariants: a carry's source lies in a run recorded before the carry's (a temp is defined at a location the walk visits before the
 // one that takes it, and runs are appended) and differs from its destination (MirValidator: no placing location takes its own
 // destination temp, no insertion's value holds its construction), so one reverse pass over the carries closes them.
@@ -587,8 +588,8 @@ internal sealed class MirMoveData(TyCtxt types)
     }
 
     // A case test (MirBuilder.CaseTest): the block's SwitchInt reads a whole temp its last statement defines as the Discriminant of a Place
-    // with a Move Path (a borrowed Subject's Deref Place and a static's have none); its run lists the Place's Downcast paths whose payload
-    // may need a drop.
+    // with a Move Path in a temp (a borrowed Subject's Deref Place and a static's have no path; a local, a parameter and the return Place are
+    // the program's, whose Case may change behind the test); its run lists the Place's Downcast paths whose payload may need a drop.
     private void Tested(int block)
     {
         var data = this.body.Blocks[block];
@@ -605,8 +606,10 @@ internal sealed class MirMoveData(TyCtxt types)
         }
 
         // MirValidator: a Discriminant's Place is an enum, but one of no Type (a dependent of Binding's rejection), which has no Case path.
-        var found = this.Resolve(last.Rvalue.Place);
-        if ((found & 3) != Direct || this.body.TypeOf(last.Rvalue.Place) is not { } type || AdtDef.CaseTypes(types, type) is not { } payloads)
+        var place = last.Rvalue.Place;
+        var found = this.Resolve(place);
+        if ((found & 3) != Direct || this.body.Locals[place.Root].Kind != MirLocalKind.Temp || this.body.TypeOf(place) is not { } type ||
+            AdtDef.CaseTypes(types, type) is not { } payloads)
         {
             return;
         }

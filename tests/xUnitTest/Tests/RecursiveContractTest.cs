@@ -887,11 +887,11 @@ public sealed partial class RecursiveContractTest
     [InlineData("G1671", "st-x", QIsFs + "contract D<U>\nstruct H<U>\n    Q is D<Option<U>>\n    public var tag: i32 = 0\n", "", Explicit = true)]
     [InlineData("G1671", "both-v", QIsFs + "contract F2<A, B>\ncontract D<U>\n    Q is F2<Self, U>\nfunc probe<T>(t: ref/T)\n    T is D<S>\n    ()\n", "", Explicit = true)]
 
-    // G1418 r7 (SPEC 23.1.2, 8.7): a Contract's failed clause keeps dev's records where its Error premise is read, at the Contract, its
-    // conformer and its use (failc-n, r7-cn, r7-cu). Through refinements one interned Error is the condition of each parent's failed
-    // clause, and L's environment names the first parent written as its clause: L's record rests on A's syntax record in `L : A, B` and
+    // G1418 r7 (SPEC 23.1.2, 8.7): a Contract's failed clause has the record of the part that failed where its Error premise is read, at
+    // the Contract, its conformer and its use (failc-n, r7-cn, r7-cu): a clause and its owner rest on that part. Through refinements one
+    // interned Error is the condition of each parent's failed clause, and L's environment names the first parent written as its clause: L's record rests on A's syntax record in `L : A, B` and
     // stays in `L : B, A`, a dependent record either way (PLAN G1675: a per-supplier origin column).
-    [InlineData("guard", "failc-n", "contract C\n    Self is Missing\nstruct S\n    Self is C\n", "InvalidConstraint_Kd: Self is Missing | UnresolvedBinding_Kd: Self is Missing")]
+    [InlineData("guard", "failc-n", "contract C\n    Self is Missing\nstruct S\n    Self is C\n", "UnresolvedBinding_Kd: Self is Missing")]
     [InlineData("guard", "r7-cn", "contract L<E>\n    associate View is Missing\nstruct S\n    Self is L<i32>\n", "AssociatedTypeInferenceFailed_Kd: Self is L<i32> | UnresolvedBinding_Kd: associate View is Missing")]
     [InlineData("guard", "r7-cu", "contract L<E>\n    associate View is Missing\nfunc use<T>(v: T) -> i32\n    T is L<i32>\n    return 0\n", "UnresolvedBinding_Kd: associate View is Missing")]
     [InlineData("G1418", "rc-two-anc", "contract L : A, B\n" + TwoParents, "AssociatedTypeInferenceFailed_Kd: Self is L | ExpectedSyntax_Kd: associate View{origin a, _} is ref{a}/i32 | UnresolvedBinding_Kd: associate Item is Missing")]

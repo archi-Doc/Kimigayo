@@ -1,0 +1,48 @@
+struct Job
+    public let id: i32
+    public init(id: i32) => self.id = id
+    drop => ()
+
+func open(id: i32) -> Option<Job> => if id > 0 => .Some(Job.init(id)) else => .None
+
+func clauses(slot: Option<Job>) -> i32
+    if open(1) as a and a.id > 2 and open(a.id) as b => return b.id
+    else if slot as c => return c.id
+    return 0
+
+func repeats()
+    while open(1) as a
+        if a.id > 2 => exit
+
+func behind(id: i32) -> i32
+    let first = Job.init(id)
+    require open(1) as a and open(2) as b else => return 0
+    return b.id
+
+func moves(slot: Option<Job>)
+    if slot@move as a => ()
+    else => _ = slot@move
+
+open struct Animal
+    public var legs: i32
+    public init(legs: i32) => self.legs = legs
+
+struct Dog : Animal
+    public var age: i32
+    public init(age: i32) : base(4) => self.age = age
+
+func adopt(age: i32) -> obj/Animal => Dog.init(age)@obj@obj/Animal
+
+func casts(pet: obj/Animal, view: objref/Animal, slot: uniq/Option<obj/Animal>) -> i32
+    if pet as dog: objref/Dog and view as other: objref/Dog => return dog.age + other.age
+    else if slot as dog: objuniq/Dog => dog.age += 1
+    require adopt(3) as animal: objref/Animal and animal.legs > 3 else => return 0
+    return 1
+
+func owns(pet: obj/Animal, slot: Option<obj/Animal>) -> i32
+    if pet@move as dog: obj/Dog and slot@move as other: obj/Dog => return dog.age + other.age
+    return 0
+
+func widens(dog: obj/Dog) -> i32 => if dog as animal: objref/Animal => animal.legs else => 0
+
+public func main() => ()

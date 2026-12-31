@@ -204,6 +204,9 @@ public ref partial struct TokenReader
 
     internal int DocumentationExcludedStart { get; set; }
 
+    /// <summary>Gets or sets the function whose body the position lies in, itself or a block of it.</summary>
+    internal FunctionKoto? BodyFunction { get; set; }
+
     /// <summary>Gets or sets a lower bound of the syntax depth of the node read next, below its module root (DECISIONS BU-112): each
     /// recursive cycle of the parser raises it once, at a child slot of a node the cycle makes. Past <see cref="SyntaxNesting.Limit"/>
     /// a delimited construct is read without nodes, as one <see cref="ErrorKoto.IsSkip"/> mark under SyntaxNesting's cut.</summary>

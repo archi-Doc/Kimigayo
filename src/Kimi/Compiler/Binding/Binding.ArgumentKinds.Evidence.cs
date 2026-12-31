@@ -190,7 +190,7 @@ public sealed partial class Binding
         // the signature, as matching the signature whole composes it (ComponentPolarity): a written parameter Type at the parameters' (-1, a
         // lower bound), the result at 1. The parts of S the solve closes are judged after the last source (WrittenHeaders), those of a
         // common Function Type by the erasure's own fit (ClosureSignatureFits, FitArgument).
-        internal readonly bool InferClosureHeader(BoundType pattern, FunctionKoto literal)
+        internal bool InferClosureHeader(BoundType pattern, FunctionKoto literal)
         {
             var binding = this.Binding;
             if (!binding.TryCallable(pattern, binding.ConstraintScope(this.Binder), out var signature, out _))
@@ -212,16 +212,7 @@ public sealed partial class Binding
             {
                 var written = literal.Parameters[i].Type;
                 fits &= written is SyntaxFormKoto { Akind: KotoKind.InferredType } ||
-                    (binding.BindType(written, headerScope) is { } actual &&
-                    binding.Infer(
-                        parameterTypes.Components[i],
-                        actual,
-                        this.Solve,
-                        this.Frame,
-                        lengths: true,
-                        structural: true,
-                        evidence: header,
-                        polarity: binding.ComponentPolarity(memberSignature, 0, 1, default)));
+                    (binding.BindType(written, headerScope) is { } actual && this.InferHeaderInput(memberSignature, i, actual, header));
             }
 
             var returns = literal.ReturnType is null || (binding.BindType(literal.ReturnType, headerScope) is { } result &&
@@ -533,6 +524,26 @@ public sealed partial class Binding
             return part;
         }
 
+        // SPEC 7.7.1, 10.8: the Type `written` of a header's input `i`, at its pattern in `signature`. An Origin that it omits is the one that stands there: the
+        // evidence variable of its place, whose bound AddOriginBound reads both ways, here at an Origin of the callee and at one of a slot once that is opened
+        // (OpenSlotVariables). One that `signature` quantifies bounds nothing. So the layers that the header writes over the place bound that Origin.
+        private bool InferHeaderInput(BoundType signature, int i, BoundType written, SignatureEvidence header)
+        {
+            var (binding, call, pattern, polarity) = (this.Binding, this.Frame.Node, signature.Components[0].Components[i], this.Binding.ComponentPolarity(signature, 0, 1, default));
+            var place = header with { Source = ((FunctionKoto)header.Source).Parameters[i].Type };
+            var opened = binding.OpenKnownOrigins(written, place.Binder, place.Source, call);
+            if (!ReferenceEquals(opened, written) && this.OriginPattern(pattern) is { } formed)
+            {
+                var inference = this.EvidenceInference();
+                var enclosing = inference.Quantifiers.Enter(signature, signature);
+                binding.CollectOriginInference(formed, opened, inference, call, polarity);
+                inference.Quantifiers.Leave(enclosing);
+                binding.CollectInputPremises(null, opened, null, inference, call, default, null);
+            }
+
+            return binding.Infer(pattern, written, this.Solve, this.Frame, lengths: true, structural: true, evidence: place, polarity: polarity);
+        }
+
         // One position of own Types, from `start` on: its one part's (InferOwnType), or its parts' common Type and then the literals beside
         // them at it.
         private bool InferOwnTypes(BoundType pattern, int start, bool open)
@@ -661,9 +672,7 @@ public sealed partial class Binding
         // deferred) adapts at the pattern as an argument part does (AdaptPart), and the adapted parts' common Type (SelectCommonType,
         // 14.9.2 step 2) is evidence once (InferFrom): a borrow's Origin is the region covering every part's Loan, and an Origin in which
         // the parts differ at a contravariant position is a variable of the call's solve (PlaceEvidence). Where they have no
-        // common Type, there is none, and the candidate is inapplicable (SPEC 10.5.1 ¶2): parts whose position has no Type (`meet` null) meet
-        // first as they stand, at U of a `ref/U` (TemporaryAt), since what each would be once it is borrowed or read there is no meet of
-        // theirs (a Place beside a reference to its Type has none). At a `ref` over an open slot, a reference part
+        // common Type, there is none, and the candidate is inapplicable (SPEC 10.5.1 ¶2). At a `ref` over an open slot, a reference part
         // whose position's Type `meet` (PositionType; null where it has none) is a read Type below its layers adapts at the reference to
         // that Type, as it does where the candidate fixes it (SPEC 10.2, one shared reference through layers; 10.2.2 item 1; PLAN G3387).
         // At a slot the candidate does not fix (NamesOpenSlot), which takes the position's Type whole, a literal beside them makes it the
@@ -677,11 +686,6 @@ public sealed partial class Binding
             {
                 this.Frame.MeetOpenLayer(); // The parts may have a common Type only at the formed layer.
                 return true;
-            }
-
-            if (meet is null && binding.TemporaryAt(pattern) is { } value && !this.InferAdaptedParts(value, null, start, end))
-            {
-                return false;
             }
 
             var adapted = binding.adaptedPartTypes;

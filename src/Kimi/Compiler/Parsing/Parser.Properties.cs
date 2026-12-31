@@ -81,6 +81,8 @@ public static partial class Parser
             unavailableAccessor = ParseInlinePropertyAccessors(ref reader, property);
         }
 
+        // The accessor list behind a token left on the header's line is the Property's own; behind inline accessors none is.
+        var blamed = reader.TrySkipSeparatorsTo(TokenKind.StartBlock) ? null : reader.ExpectLineEnd(bodyMayFollow: !hasInlineAccessors);
         if (reader.TrySkipSeparatorsTo(TokenKind.StartBlock))
         {
             if (hasInlineAccessors)
@@ -90,12 +92,8 @@ public static partial class Parser
             }
             else
             {
-                unavailableAccessor = ParsePropertyAccessorBlock(ref reader, property);
+                unavailableAccessor = ParsePropertyAccessorBlock(ref reader, property, blamed);
             }
-        }
-        else
-        {
-            reader.ExpectLineEnd();
         }
 
         if (unavailableAccessor)
@@ -132,8 +130,9 @@ public static partial class Parser
             }
 
             parsedAny = true;
-            if (!TryParseAccessorHeader(ref reader, property, out var header))
+            if (!TryParseAccessorHeader(ref reader, out var header))
             {
+                reader.CodeContext.RecordRecovery(property, reader.Expect(SyntaxForm.Accessor));
                 reader.SkipUntil(TokenKind.Comma, TokenKind.Separator, TokenKind.EndBlock);
                 break;
             }
@@ -171,7 +170,9 @@ public static partial class Parser
         return unavailableAccessor;
     }
 
-    private static bool ParsePropertyAccessorBlock(ref TokenReader reader, PropertyKoto property)
+    // The indented accessor list. A line of it that is no accessor is told at its first token, each by itself; up to the first accessor it
+    // rests on `blamed`, the token left on the header's line, whose text it continues (`computed area() -> i32` before statements).
+    private static bool ParsePropertyAccessorBlock(ref TokenReader reader, PropertyKoto property, DiagnosticKey? blamed)
     {
         var unavailableAccessor = false;
         var blockStart = reader.CurrentTokenRange;
@@ -202,12 +203,14 @@ public static partial class Parser
                 continue;
             }
 
-            if (!TryParseAccessorHeader(ref reader, property, out var header))
+            if (!TryParseAccessorHeader(ref reader, out var header))
             {
-                reader.SkipUntil(TokenKind.Separator, TokenKind.EndBlock);
+                reader.CodeContext.RecordRecovery(property, blamed ?? reader.Expect(SyntaxForm.Accessor));
+                reader.SkipLine();
                 continue;
             }
 
+            blamed = null;
             ParseAccessor(ref reader, property, header);
         }
 
@@ -363,9 +366,9 @@ CloseParameters:
 
     /// <summary>
     /// Reads an accessor's optional access modifier and its get or set keyword. Without the keyword the Property's accessor set is
-    /// unknown after this, so its accessor checks rest on the Error; the caller skips the rest of the item.
+    /// unknown after this: the caller records the Property as a recovery, on whose Error its accessor checks rest, and skips the text.
     /// </summary>
-    private static bool TryParseAccessorHeader(ref TokenReader reader, PropertyKoto property, out AccessorHeader header)
+    private static bool TryParseAccessorHeader(ref TokenReader reader, out AccessorHeader header)
     {
         // An accessor list takes no attributes (SPEC 6.7): one is reported and kept for the accessor, which is still read.
         reader.ReportMisplacedAttributes();
@@ -375,7 +378,6 @@ CloseParameters:
         var keyword = reader.CurrentToken;
         if (!TryGetPropertyAccessorKind(keyword.Kind, out var kind))
         {
-            reader.CodeContext.RecordRecovery(property, reader.Expect(SyntaxForm.Accessor));
             header = default;
             return false;
         }

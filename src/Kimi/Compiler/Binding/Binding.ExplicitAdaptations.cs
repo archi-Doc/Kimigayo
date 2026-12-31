@@ -301,7 +301,7 @@ public sealed partial class Binding
         }
 
         // An upcast's Types are judged before its Borrow, whose Place may only be unsupported (null), and its result after.
-        if (operation == ConversionBinding.ObjectUpcast && !this.ObjectUpcastFits(conversion, source, target))
+        if (operation == ConversionBinding.ObjectUpcast && !this.ObjectUpcastFits(conversion, conversion.Left, source, target))
         {
             return false;
         }

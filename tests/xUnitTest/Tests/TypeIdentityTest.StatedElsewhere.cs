@@ -297,7 +297,7 @@ public partial class TypeIdentityTest
         CompilationTestHelper.AssertRecordsAtLines(holds, Fed(holder, made, $"var g = h@move\n    return {take}", "e"), string.Empty);
     }
 
-    // VALID, and at the limit of a written occurrence whose clause waits for its body's inference (JudgeOccurrence) until the body and the storage read the part at one Type (PLAN G2300).
+    // VALID, and at the limit of a written occurrence, whose clause is asked before its body's regions have a candidate (JudgeOccurrence).
     [Fact]
     public void ARowOfHoldersIsALimit()
         => CompilationTestHelper.AssertRecordsAtLines(
