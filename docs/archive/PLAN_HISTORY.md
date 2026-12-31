@@ -1976,3 +1976,4 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G4179** by Q-1872 (W-762, DECISIONS R7-M870): the walk of handed functions reads a stored part in its reader's view, so a caller is told of a function in a payload, a base, a Tuple's element or a nested holder; safe code read freed memory.
   - **G4174** by Q-1878 (W-763, DECISIONS CS-M4): a project file that is saved, opened or closed while a check runs no longer empties the lists of its sources until the next check.
   - **G4187** by Q-1878 (W-763, DECISIONS CS-M4): while a project has no target, or several and none is chosen, the errors of its sources go, mended or not.
+  - **G4064** by Q-1800 (W-763, DECISIONS R7-M875): the target's omitted Origins are completed.
