@@ -839,7 +839,7 @@ public sealed partial class Binding
             // No source had it: a place formed it of parts that differ, or a later use may bound a region of it. Its clauses are judged once every body is bound (JudgeInferredTypes).
             if (formed || (SlotRegion(origin) && VarRegion(origin) && ReferenceEquals(origin.Binder, owner)))
             {
-                this.AddObligation(new(BindingObligationKind.TypeFormation, value, BindingDeadline.BodyOrigins, type));
+                this.AddObligation(new(BindingObligationKind.TypeFormation, KotoHelper.UnwrapParentheses(value), BindingDeadline.BodyOrigins, type));
                 break;
             }
         }

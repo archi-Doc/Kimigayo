@@ -175,13 +175,15 @@ public partial class TypeIdentityTest
         => CompilationTestHelper.AssertRecordsAtLines(number, Making("F is Callable<(ref{static}/i32) -> ()>", "    var m = Eater.init(f@move, e)\n    m.last = " + number + "\n"), record);
 
     // SPEC 14.9.2 step 2, 15.6.1 (PLAN G4176): the common Type of parts that differ has the meet of their Origins, which none of them has, so the place that forms it owes its clauses there: a selection, a
-    // list, a result that no declaration states, whoever takes it. Fail-before: accepted, and an internal error where a part of an associated Type is read.
+    // list, a result that no declaration states, whoever takes it. Fail-before: accepted.
     [Theory]
     [InlineData("one of two in a let", "    let v = if n > 3 => one@move else => two@move\n", "let v = if n > 3 => one@move else => two@move")]
     [InlineData("one of two by a match", "    let v = match n\n        5 => one@move\n        _ => two@move\n", "let v = match n")]
     [InlineData("one of two in a Tuple", "    let v = if n > 3 => (one@move, 1) else => (two@move, 2)\n", "let v = if n > 3 => (one@move, 1) else => (two@move, 2)")]
     [InlineData("a temporary", "    let w = (if n > 3 => one@move else => two@move).seen\n", "let w = (if n > 3 => one@move else => two@move).seen")]
     [InlineData("a list", "    let v = [one@move, two@move]\n", "let v = [one@move, two@move]")]
+    [InlineData("a Dictionary's values", "    let v = [1: one@move, 2: two@move]\n", "let v = [1: one@move, 2: two@move]")]
+    [InlineData("one of two in a var, in parentheses", "    var v = (if n > 3 => one@move else => two@move)\n", "var v = (if n > 3 => one@move else => two@move)")]
     [InlineData("a function's result", "    let f = func [one@move, two@move, n] () => if n > 3 => one@move else => two@move\n    let w = f@move().seen\n", "let f = func [one@move, two@move, n] () => if n > 3 => one@move else => two@move")]
     [InlineData("two returns", "    let f = func [one@move, two@move, n] ()\n        if n > 3 => return one@move\n        return two@move\n    let w = f@move().seen\n", "let f = func [one@move, two@move, n] ()")]
     public void APlaceFormsNoHolderThatNoPremiseGives(string does, string body, string at)
@@ -191,12 +193,21 @@ public partial class TypeIdentityTest
         CompilationTestHelper.AssertRecordsAtLines(does + ", one of a and b the meet", Choosing("    a outlives b\n", body), string.Empty);
     }
 
+    // Fail-before: an internal error, since the part's Type is formed at the meet, where nothing says what it is.
+    [Fact]
+    public void AChosenHolderHasNoPartThatNoPremiseGives()
+    {
+        const string Body = "    let v = if n > 3 => one@move else => two@move\n    let w = v.part@move\n";
+        CompilationTestHelper.AssertRecordsAtLines("not stated", Choosing(string.Empty, Body), "UnprovenConstraint_Kd: let v = if n > 3 => one@move else => two@move");
+        CompilationTestHelper.AssertRecordsAtLines("stated at the meet", Choosing("    P.(Kind).Part{a and b} is ref{a and b}/i32\n", Body), string.Empty);
+    }
+
     [Fact]
     public void AJobLogsTheLongNumber()
         => ScalarEmissionTest.EmitFixture("TypeIdentityInferredHolders", Holding(OwnedPart, "    var v = Job.init(Tag.init(e))\n    v.held = Tag.init(NUMBER)\n    var w = Sign<P>.init(e)\n    w.text = NUMBER\n", "e"), "5\n5\n");
 
     private static string Choosing(string premise, string body)
-        => "contract Kind\n    associate Part{origin s}\nstruct Case<P> {origin a}\n    P is Kind\n    P.(Kind).Part{a} is ref{a}/i32\n    public let seen: ref{a}/i32\n    public init(seen: ref{a}/i32) => self.seen = seen\n" +
+        => "contract Kind\n    associate Part{origin s}\nstruct Case<P> {origin a}\n    P is Kind\n    P.(Kind).Part{a} is ref{a}/i32\n    public let seen: ref{a}/i32\n    public let part: P.(Kind).Part{a}\n    public init(seen: ref{a}/i32, part: P.(Kind).Part{a})\n        self.seen = seen\n        self.part = part@move\n" +
             "func pick<P>(one: Case<P>{origin a}, two: Case<P>{origin b}, n: i32) -> i32\n    P is Kind\n    P.(Kind).Part{a} is ref{a}/i32\n    P.(Kind).Part{b} is ref{b}/i32\n" + premise + body + "    return n\npublic func main() => ()\n";
 
     private static string Making(string premises, string body)
