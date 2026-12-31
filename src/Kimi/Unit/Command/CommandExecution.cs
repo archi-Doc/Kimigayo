@@ -10,7 +10,8 @@ namespace Kimi.Command;
 // toolchain call's failure (Toolchain, around the call only; SPEC 23.2.2: a toolchain, output or launch failure) print their message
 // and fail the command (IMPL 20.3: exit 1); Project's results
 // render their own faults. An exception no result owns ends the command's own result as Faulted: one CheckFaulted_Kd (Exception), no
-// location (SPEC 23.2.3: an internal selection failure is Faulted with an Internal error; DIAGNOSTICS rule 9), exit 1. Cancellation,
+// location (SPEC 23.2.3: an internal selection failure is Faulted with an Internal error; DIAGNOSTICS rule 9), exit 1. check --Format json
+// alone publishes its selection's failures itself, both kinds, in its document (CheckJsonOutput.Create; SPEC 23.3). Cancellation,
 // an OperationCanceledException once the command's token is cancelled (DiagnosticFaults.IsCancellation; IMPL 20.3), returns 130; any
 // other is an exception no result owns. No exception type decides a fault here. The command's arguments are read by KimiOptions.Read: each invalid option, a
 // removed one by its removal (Tatara B6b4; IMPL 20.3.2), and each input the command's synopsis does not take (IMPL 20.3) is the
