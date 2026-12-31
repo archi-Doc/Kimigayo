@@ -482,8 +482,9 @@ public class ArchitectureRulesTest
         "Binding.Retention.Storage.cs:StorageWalk=1 key",
         "Binding.Retention.cs:ConformanceArguments=1 sufficient", // Q-1720: an abstract part agrees as written; any other form of it is left to the judge
         "Binding.Retention.cs:DeclaredPart=1 key",
-        "Binding.Retention.cs:Answers=2 key", // Q-1666, SPEC 15.6.4: the one subject that answers for all at a Contract reference
-        "Binding.Retention.cs:HandedRows=1 key", // Q-1666, SPEC 8.5.3: a row that a family's law states at an application, not at its own subject
+        "Binding.Retention.cs:Answers=1 key", // Q-1666, SPEC 15.6.4: the one subject that answers for all at a Contract reference
+        "Binding.Retention.cs:HandedApplications=1 key", // Q-1840, SPEC 8.5.4: two applications of one family of one interned subject; one below another subject is met there
+        "Binding.Retention.cs:Name=1 key", // Q-1840: the interned part, once in the table of what is named
         "Binding.Retention.cs:IsHanded=1 key", // Q-1666: the interned subject and the premise of one list's rows; a like one read twice costs a step alone
         "Binding.RuntimeTypeTests.cs:BindRuntimeTypeTest=1 kind",
         "Binding.SemanticsAdaptations.cs:AdaptedType=1 kind",
@@ -784,7 +785,7 @@ public class ArchitectureRulesTest
     // And (xii) SPEC 8.3.2's bounds of what something names (Retention.cs, Name and
     // Named): a subject and the Types that a clause names are met by their forms in the callee's scope, in the walk's set key only.
     // A further reader fails here until its row is reviewed.
-    [InlineData("Readers of a class's form", "src/Kimi/Compiler", @"\b(?:ClassForm|NormalizedForm)\(", "Binding/Binding.AssociatedInference.cs=1;Binding/Binding.AssociatedTypes.Specification.cs=1;Binding/Binding.CallSlots.cs=3;Binding/Binding.CallableContracts.cs=2;Binding/Binding.CallableSelection.cs=1;Binding/Binding.CandidateEvaluation.cs=2;Binding/Binding.Constraints.cs=5;Binding/Binding.Contracts.cs=1;Binding/Binding.ControlFlow.cs=1;Binding/Binding.Conversions.cs=1;Binding/Binding.Expressions.cs=3;Binding/Binding.MemberLookup.cs=1;Binding/Binding.OriginInheritance.cs=2;Binding/Binding.ResolvePath.cs=1;Binding/Binding.Retention.Storage.cs=1;Binding/Binding.Retention.cs=3;Binding/Binding.Signatures.cs=2;Binding/Binding.SlotProperties.cs=1;Binding/Binding.Structs.cs=1;Binding/Binding.TypeIdentity.Keys.cs=5;Binding/Binding.TypeRelations.Walk.cs=2;Binding/Binding.ValueCalls.cs=1;Binding/Binding.Variables.cs=1")]
+    [InlineData("Readers of a class's form", "src/Kimi/Compiler", @"\b(?:ClassForm|NormalizedForm)\(", "Binding/Binding.AssociatedInference.cs=1;Binding/Binding.AssociatedTypes.Specification.cs=1;Binding/Binding.CallSlots.cs=3;Binding/Binding.CallableContracts.cs=2;Binding/Binding.CallableSelection.cs=1;Binding/Binding.CandidateEvaluation.cs=2;Binding/Binding.Constraints.cs=5;Binding/Binding.Contracts.cs=1;Binding/Binding.ControlFlow.cs=1;Binding/Binding.Conversions.cs=1;Binding/Binding.Expressions.cs=3;Binding/Binding.MemberLookup.cs=1;Binding/Binding.OriginInheritance.cs=2;Binding/Binding.ResolvePath.cs=1;Binding/Binding.Retention.Storage.cs=1;Binding/Binding.Retention.cs=2;Binding/Binding.Signatures.cs=2;Binding/Binding.SlotProperties.cs=1;Binding/Binding.Structs.cs=1;Binding/Binding.TypeIdentity.Keys.cs=5;Binding/Binding.TypeRelations.Walk.cs=2;Binding/Binding.ValueCalls.cs=1;Binding/Binding.Variables.cs=1")]
     // H11b-0 B0 (RP6): an Origin declaration's state is private; its formation alone names `Forming`, file by file, each occurrence
     // forming the declaration it names (the type's file: the member and its contract's three mentions). Every other read is one of
     // OriginDeclaration's read members, so the readers of a declaration, a failed one included, are those members' callers. R7-O2 A4-L:
@@ -1190,7 +1191,8 @@ public class ArchitectureRulesTest
             new[] { "BoundType..cctor=4", "BoundType.CreatePrimitives=1", "BoundType.CreateWrappingScalars=1", "TyCtxt.Intern=1", "TyCtxt.Parameter=1" }, sites);
     }
 
-    // R7-C2a, Q-1666: the look-up of a subject's rows is a leaf of the judgment graph (Binding.ContractSolver.cs's contract). Its members call exactly
+    // R7-C2a, Q-1666, Q-1854: the look-up of a subject's rows calls no judgment (Binding.ContractSolver.cs's contract) but the one question what a pair layer is, which the
+    // table asks (IdentityClasses.Target, below ProjectionMembers, OneClass and ClassKey) while neither the entry nor the rows are open (AddRows). Its members call exactly
     // the names listed here, none of which proves, resolves a binding, normalizes or requests a capability (ProveConformance, ProveConstraint,
     // ResolveAssociated, NormalizeProof*, ClassForm, RequestCapability). A new callee is read for judgments before it joins the list. FirstRows,
     // Supply and the indexes are the request boundary (Binding.ContractSolver.Rows.cs), not the look-up. A fact is confirmed at its key by FactAt
@@ -1203,12 +1205,12 @@ public class ArchitectureRulesTest
     {
         string[] walk =
         [
-            "AddRows", "AddFactRows", "AddPremiseRow", "AddSpellings", "AvailableContractPremise", "AvailableConstraintFact", "StandingPremise", "SameClass", "SubjectKey", "ClassKey", "CongruentKey", "Spelled", "RowAtom",
+            "AddRows", "FindFacts", "AddFactRow", "AddPremiseRow", "AddSpellings", "AvailableContractPremise", "AvailableConstraintFact", "StandingPremise", "SameClass", "SubjectKey", "ClassKey", "CongruentKey", "Spelled", "RowAtom",
         ];
         string[] allowed =
         [
-            "Add", "AddFactRows", "AddPremiseRow", "AddSpellings", "Applied", "AsSpan", "AvailableConstraintFact", "AvailableContractPremise", "ChecksOwnSite", "ClassKey", "Clear",
-            "Combine", "CongruentKey", "Contains", "Erase", "FactAt", "FirstRow", "GetValueOrDefault", "GetValueRefOrAddDefault", "Holds", "IndexOf", "Intern", "InvalidDeclarationContext", "IsContractSelf",
+            "Add", "AddFactRow", "AddPremiseRow", "AddSpellings", "Applied", "AsSpan", "AvailableConstraintFact", "AvailableContractPremise", "ChecksOwnSite", "ClassKey", "Clear",
+            "Combine", "CongruentKey", "Contains", "Erase", "FactAt", "FindFacts", "FirstRow", "GetValueOrDefault", "GetValueRefOrAddDefault", "Holds", "IndexOf", "Intern", "InvalidDeclarationContext", "IsContractSelf",
             "IsFailed", "KeyOf", "Meet", "NextRow", "OneClass", "Over", "ProjectionDepth", "ProjectionMembers", "ReadSourceState", "Rebuild", "ReferenceEquals", "RefusedSupply", "RemoveRange", "RentTypes", "Representative",
             "RestatedSignature", "Return", "RowAtom", "SameClass", "SetKey", "SignatureBinder", "Spelled", "StandingPremise", "SubjectKey", "Symbol", "UnresolvedTypeDeclarationContext", "WalkAvailable",
         ];

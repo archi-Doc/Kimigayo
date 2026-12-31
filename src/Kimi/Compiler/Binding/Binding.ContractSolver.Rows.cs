@@ -20,9 +20,11 @@ public sealed partial class Binding
     private readonly List<PremiseRow> premiseRows = new(); // FirstRows' readers' rows, a stack of ranges
     private readonly Dictionary<(BindingSymbol? Contract, BoundConstraint? Clause, BindingScope? Stated), int> premiseRowsAt = new(); // where the running look-up's rows stand (AddPremiseRow)
     private readonly List<BoundType> enumerateSpellings = new(); // AddSpellings' projections, a stack of ranges
+    private readonly List<FoundFact> foundFacts = new(); // what the look-ups in progress have found, a stack of ranges (AddRows)
     private Dictionary<EvidenceView, ViewIndex> enumerateIndex; // The running pass's Closure(view) entries.
     private Stack<ViewIndex> enumerateIndexPool; // The running pass's free entries.
     private int enumerateWalking;
+    private int enumerateRequests; // the requests in progress: one may stand inside another (AddRows)
 
     // The outermost request's own scratch value (the class header's Kept rows): the meet of its look-up's availability reads (WalkAvailable),
     // set at each outermost look-up's start and read at its end; no collection, so no store the library-layer dump lists.
@@ -114,14 +116,13 @@ public sealed partial class Binding
             return request.Classes;
         }
 
-        var enclosing = this.enumerateClasses;
+        var enclosing = (this.enumerateClasses, this.enumerateCompletion, this.enumerateSited, this.enumerateWalking);
         this.enumerateClasses = request.Classes;
-        var walking = 0;
+        this.enumerateRequests++;
         try
         {
             var (index, keep) = this.PrepareRows(request);
-            (walking, this.enumerateCompletion, this.enumerateSited) = (1, Completion.Complete, false);
-            this.enumerateWalking++; // No request starts inside the look-up (RowsRequest).
+            (this.enumerateCompletion, this.enumerateSited) = (Completion.Complete, false);
             var outer = this.SetAsideLimit();
             this.AddRows(subject, request.Key, request.View, index);
 
@@ -142,9 +143,8 @@ public sealed partial class Binding
         }
         finally
         {
-            this.enumerateWalking -= walking;
-            this.enumerateClasses = enclosing;
-            if (!this.readingForms)
+            (this.enumerateClasses, this.enumerateCompletion, this.enumerateSited, this.enumerateWalking) = enclosing;
+            if (--this.enumerateRequests == 0 && !this.readingForms)
             {
                 this.DropOwnedEntries();
             }
@@ -223,7 +223,7 @@ public sealed partial class Binding
     {
         if (this.enumerateWalking > 0)
         {
-            throw new InvalidOperationException($"A request for the rows of `{subject}` entered from a look-up or a closure validator's read (InternalInvariant; R7-C2a).");
+            throw new InvalidOperationException($"A request for the rows of `{subject}` entered from a look-up's rows or a closure validator's read (InternalInvariant; R7-C2a).");
         }
 
         var classes = this.RequestClasses(scope);
