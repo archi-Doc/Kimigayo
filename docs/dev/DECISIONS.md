@@ -4390,8 +4390,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     and Invalid, which a Pending read cannot produce wrongly.
   - Staged to C3 (with its removal condition): `ResolveConformance`'s on-demand verification stays in proof. `VerifyConformance`
     keeps Proven (`IsVerified`) and Invalid only; Unknown and a non-Invalid Error are verified again at each read, `Checking`
-    answering Unknown. Removed when conformance verification is a node of C3's scheduler (C1 §5) and `ResolveConformance` reads the
-    path's published state, Pending as Provisional.
+    answering Unknown. It stays: conformance verification becomes no node of a scheduler (amended by Q-1890).
   - Supersedes BU-29's staging of `SourceState` (and the source check's `UnderCheck`) to C3 as `EvidenceView` fields, which stays
     `Premises`: one state per source, a view would only point at it. It also supersedes BU-29's reason for staging `Completion`,
     "every answer is final for its pass", which no longer holds inside a publication: a round's answers are final only when the rounds
@@ -8943,7 +8942,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
   - Temporary structures and removal: the per-request index (c2 keys Types by identity class; e's `Closure(scope)` may make it per
     view, keying the requirement Contract); the kept rows and head depths (`enumerateKept`, its pool, `KeepRows`, the kept region's
     part of `PremiseRefines`: C2e2, whose `Closure(scope)` holds a view's rows with its index and readings; the epoch lifetime
-    follows the capability results', which C3's scheduler replaces); the eager expansion as the source of embedded-holder rows (c3,
+    follows the capability results', and stays: no scheduler replaces them, BU-59 as amended by Q-1890); the eager expansion as the source of embedded-holder rows (c3,
     after its gate); `HasContractFact` (c1'). (The boundary normalization of each fact is R7-M20's `Reading`, whose removal is
     c2's.)
   - Implementation note: the prototype's two memos (outermost, nested) are one memo cleared when the outermost request's preparation
@@ -11425,7 +11424,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     Type, `EvaluateProjection`'s normal form; MemberLookup.cs 1, ResolvePath.cs 1).
   - Cost: the left's Type walk is read once per access and its value walk only where the Type reading may succeed, so a qualified
     chain binds in time linear in its length (TypeDagScalingTest `AMemberAccessLeftIsReadOncePerAccess`; a probe per prefix was
-    quadratic); P2's walk is linear in the Contract chain (`AnUnreadIdentityIsDecidedInWorkLinearInTheContractChain`).
+    quadratic); P2's walk is gone (Q-1890).
   - Moves (Q13; 207 programs labelled from SPEC first, `...\front\notes\N1c\j1\`): against Q-584's head 137 move, none rejecting what
     it accepts and none to `InternalInvariant_Kd`. Unmoved: the remainder, Q2 (b)'s guards, G727's class.
   - Rejected: a namespace mode beside the role (BU-131's form); a probe per prefix (`ProbePath`, quadratic in a chain); a second code
@@ -44409,7 +44408,7 @@ current plan's prefix (R7-M* during R7).
     - *`OriginsAsideBudget` as a limit beside the number of premises* (3.4): a scope's supply has one limit, its list's.
     - *What `PrimitiveInteger` implies as part of the expansion* (3.2 step 2): it stays one list with its readers (R8-M35). Two of them ask what is proven, all four Contracts; the third asks which members a value has, Position's alone, and an expanded premise gives members: PLAN G776 decides that first.
     - *Requirements, evidence edges and identity matches counted apart* (8.4): one count decides something, the premises of a scope, and the limit has it (`ConstraintEnvironment.Premises`, Q104). To choose that limit a patch beside dev b69fbed07, before the switch, counted each scope's premises and the ways that supply them (`artifacts/units/f-repairs/q1666n/table/bound.md`, `count/`); identity matches were counted by nothing. Tests bound the work by the counters that stand (`ClosureIndexWork`, `IdentityClassWork`, `IdentityKeyWork`). A counter by which nothing decides is a mechanism without use.
-    - *A sentence of SPEC 8.2.3, that the form of a class chosen for an index or for display decides no conformance, no correspondence of Origins and no inference* (6): not added. 8.2.3 says the first already; of an inference it would promise what no rule gives (an independent reading, 12-30, `artifacts/units/f-repairs/spec-words/words2.md`, a).
+    - *A sentence of SPEC 8.2.3, that the form of a class chosen for an index or for display decides no conformance, no correspondence of Origins and no inference* (6): not added. 8.2.3 says the first already, 15.3.5 the second; of an inference it would promise what no rule gives (an independent reading, 12-30, `artifacts/units/f-repairs/spec-words/words2.md`, a).
   - **Not met yet, with an owner:** the order of a declaration's clauses, for a short name in one of them (1; PLAN G3899, plan Introduction-Site Requirements); one form of a class for every reader (2.1): met inside one table by Q-1775 with Q-1776 (W-743, R7-M835, rule 2); what only another way of reading an identity proves is PLAN G4071. A family's law held against the applications that other declarations name (3.1, 3.2 step 4): PLAN G3913. No search for a proof in MIR (4.2): PLAN G4041, Middle.
   - **Reasons.**
     - Evidence asked again: the conditions are published after the proofs that need them; a use owes what every available path leaves (8.9.2), a proof stops at one; a kept answer would hold a list. R7-M390's reason, that no condition takes part in the choice of a conformance, no longer holds since R7-M624 and is replaced by these.
