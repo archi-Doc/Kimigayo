@@ -6465,8 +6465,14 @@ public sealed partial class Binding
     // SPEC 15.8.2, 15.6.5: `row`, formed now, supplies `bound`'s Origin, in its cases, at each end of `target` (SupplyTargets); Own, as no body nested in its body does, and read there
     // by its bound; a row that only checks has none, so what it supplies at a region of its own body is not (LocalRegion.Supplied). A finished body (completedBody) supplies only at
     // the regions of the bodies around it: its rows ask what its own regions hold and are no new source there. What was supplied there before goes on to a region's value all the same (HandBounds).
+    // A region that a clause read as its candidate once every region had closed (ProveClause) is no source of that candidate, which names what the region holds.
     private void RecordRowSupply(in RegionBound bound, BoundOrigin target, in BindingObligation row)
     {
+        if (row.OnlyChecks && this.closedRegions >= 0)
+        {
+            return;
+        }
+
         foreach (var (end, cases, meet, value) in this.SupplyTargets(target))
         {
             if (row.Body != this.completedBody || EnclosingAtom(end, row.Body))

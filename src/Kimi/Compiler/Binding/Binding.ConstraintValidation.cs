@@ -789,7 +789,8 @@ public sealed partial class Binding
     // SPEC 8.3.3 (held pending; E3e ruling 20): before the pass's final conformance decision (conformancesDecided) an answer that depends
     // on a judgment held pending (EndAnswer; a program path's Unknown, readsBodyBinding's second source) is no verdict: it is not kept, its
     // frame is dropped with what it read, so it records nothing and nothing rests on it (FailedPart reads the occurrence as not failed),
-    // and ValidateConstraintUses judges the occurrence after that decision. From the decision every answer is the verdict.
+    // and ValidateConstraintUses judges the occurrence after that decision. From the decision every answer is the verdict, but one that waits for
+    // the regions of its body (AwaitsRegions).
     private void JudgeOccurrence(Koto node, BindingMode mode)
     {
         if (this.JudgedOccurrence(node) is not { Symbol.Declaration: DeclarationContainerKoto container } type || this.judgedOccurrences.Contains(node))
@@ -934,7 +935,7 @@ public sealed partial class Binding
 
         for (var i = 0; i < origins.Count; i++)
         {
-            if (i < type.OriginArguments.Count && type.OriginArguments[i] is { } argument && (argument.Kind != OriginKind.Inference || !NamesFollowed(this.ClosedValue(argument, null, BorrowPattern.None).Value)))
+            if (i < type.OriginArguments.Count && type.OriginArguments[i] is { } argument && (argument.Kind != OriginKind.Inference || !NamesFollowed(this.ClosedValue(argument, RegionCases.Every).Value)))
             {
                 continue;
             }

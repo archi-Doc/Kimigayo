@@ -44,6 +44,7 @@ public sealed partial class Binding
 
     // The version of the region bounds with which Final closed them, every body bound (ProduceFailures): from there each region's candidate is what it stays. Negative before.
     private int closedRegions = -1;
+    private readonly List<(BoundOrigin Region, BoundOrigin Value, RegionCases Cases)> closedReads = new(); // The regions that the clauses being proven read as their candidates (ProveClause).
 
     private void Check(BindingMode mode)
     {
@@ -302,7 +303,16 @@ public sealed partial class Binding
     {
         for (var i = 0; i < this.obligations.Count; i++)
         {
-            if (this.obligations[i] is { Kind: BindingObligationKind.TypeFormation, Deadline: BindingDeadline.BodyOrigins, Type: { } type, Use: var use } && !this.Refused(use))
+            if (this.obligations[i] is not { Kind: BindingObligationKind.TypeFormation, Deadline: BindingDeadline.BodyOrigins, Type: { } type, Use: var use } || this.Refused(use))
+            {
+                continue;
+            }
+
+            if ((this.FirstFailedPart(use) ?? this.FirstFailedSource(use)) is { } part)
+            {
+                this.CompleteDependent(use, part); // Its Type is formed of a part's, which failed since the value was bound.
+            }
+            else
             {
                 var frame = this.BeginSite(use);
                 this.RequireClauses(use, this.CheckTypeConstraints(type, this.ConstraintScope(use), use), BindingMode.Final);
@@ -317,7 +327,9 @@ public sealed partial class Binding
         => proof == ConstraintProof.Unknown && this.closedRegions < 0 &&
             (type.OriginArguments.Contains(null!) || Array.Exists(this.SummaryOf(type).Nodes, static origin => origin.Kind == OriginKind.Intersection || FollowedKind(origin)));
 
-    // What a clause says in `scope` as it is formed, or else, once every region has closed, with each region of the body read as its candidate, in each Semantics case (SPEC 8.2.1, 15.2.3, 15.3.6).
+    // What a clause says in `scope` as it is formed, or else, once every region has closed, with each region of a body read as its candidate, in each Semantics case (SPEC 8.2.1, 15.2.3, 15.3.6). So proven it
+    // rests on each region that it reads being one with its candidate (8.2.3), a relation of the region's own body that passes Loans (15.6.4, 15.6.5: also where a body nested in it asks): what the region holds
+    // goes on to the candidate, a row that only checks, as OwePlaces leaves it where the Types agree as they are formed. The candidate bounds the region, so the other half asks nothing.
     private ConstraintProof ProveClause(BoundConstraint clause, BindingScope scope)
     {
         var facts = this.JudgingFacts;
@@ -327,23 +339,46 @@ public sealed partial class Binding
             return formed;
         }
 
-        var (left, varying, borrows, proof) = (this.JudgingFacts, this.VaryingBinders(JudgedAt(scope)) ?? BorrowPattern.None, BorrowPattern.None, formed);
+        var (left, varying, borrows, proof, start) = (this.JudgingFacts, this.VaryingBinders(JudgedAt(scope)) ?? BorrowPattern.None, BorrowPattern.None, formed, this.closedReads.Count);
         do
         {
             this.JudgingFacts = facts; // What the clause left as it is formed is no answer.
-            proof = this.AtCandidates(clause, scope, borrows) is var closed && ReferenceEquals(closed, clause) ? formed : this.ProveConstraint(closed, scope, QuerySite.Nested);
+            proof = this.AtCandidates(clause, scope.Owner, RegionCases.Exact(borrows, varying)) is var closed && ReferenceEquals(closed, clause) ? formed : this.ProveConstraint(closed, scope, QuerySite.Nested);
         }
         while (proof == ConstraintProof.Proven && !(borrows = borrows.Next(varying)).IsNone);
-        this.JudgingFacts = proof == ConstraintProof.Proven ? this.JudgingFacts : left;
-        return proof == ConstraintProof.Proven ? proof : formed;
+        if (proof == ConstraintProof.Proven)
+        {
+            var (saved, completed) = (this.formingBody, this.completedBody);
+            for (var i = start; this.producing && i < this.closedReads.Count; i++) // A question after the pass adds no row: whoever owes the clause was asked in it.
+            {
+                var (region, value, cases) = this.closedReads[i];
+                var use = this.runningSite.Node ?? JudgedAt(scope);
+                for (var body = scope.Body; body.IsBody && body != region.Body; body = EvaluatingBody(body))
+                {
+                    use = this.BodyRoot(body)!; // Of a region of a body around it, the nested one says so wherever it stands.
+                }
+
+                this.formingBody = this.completedBody = region.Body;
+                this.AddObligation(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, region, value) { Cases = cases, OnlyChecks = true });
+            }
+
+            (this.formingBody, this.completedBody) = (saved, completed);
+        }
+        else
+        {
+            (this.JudgingFacts, proof) = (left, formed);
+        }
+
+        this.closedReads.RemoveRange(start, this.closedReads.Count - start);
+        return proof;
     }
 
-    private BoundConstraint AtCandidates(BoundConstraint clause, BindingScope scope, BorrowPattern borrows)
+    private BoundConstraint AtCandidates(BoundConstraint clause, Koto owner, RegionCases cases)
     {
         var query = this.rewrittenParts.Begin(this.storageVersion);
         try
         {
-            var rewrite = new ClosedOrigins(this, scope.Function, scope.Owner, borrows, query);
+            var rewrite = new ClosedOrigins(this, owner, cases, query);
             return this.RewriteConstraint(clause, type => rewrite.Part(type, OriginVariance.Covariant));
         }
         finally
@@ -352,17 +387,32 @@ public sealed partial class Binding
         }
     }
 
-    // The region that `origin` is in the body of `function` (OmittedOrigin; in the region's own body where none is named) and the candidate that it has there in the case whose borrows are `borrows`,
-    // itself where it has none.
-    private (BoundOrigin Region, BoundOrigin Value) ClosedValue(BoundOrigin origin, Koto? function, BorrowPattern borrows)
+    // What `origin` is once every region has closed: the region (OmittedRegion), and its candidate in `cases`, as the region's own body reads it, each region of a body around that one
+    // that the candidate names read in turn (SPEC 15.3.6, 15.6.5); itself where it has none. Each region so read is added to `reads`, with what its own body reads it as.
+    private (BoundOrigin Region, BoundOrigin Value) ClosedValue(BoundOrigin origin, RegionCases cases, List<(BoundOrigin Region, BoundOrigin Value, RegionCases Cases)>? reads = null)
     {
-        origin = this.OmittedOrigin(origin);
-        return (origin, this.ValueIn(origin, function ?? (RegionOperand(origin)?.Binder is { } home ? BodyOwner(home) : null), borrows).Read);
+        this.KeepTable();
+        var (region, image) = (this.OmittedRegion(origin), new ClosedImage(this, cases, reads));
+        return (region, this.MeetImage(region, ref image, out _));
     }
 
-    // A Type with each region of the body of `function` read as its candidate in the case whose borrows are `borrows`, each distinct part once (`query`, a rewrittenParts query); each region so read
-    // outlives it (SPEC 15.6.5; Take).
-    private struct ClosedOrigins(Binding binding, Koto? function, Koto owner, BorrowPattern borrows, uint query) : IPartRewrite
+    private readonly struct ClosedImage(Binding binding, RegionCases cases, List<(BoundOrigin Region, BoundOrigin Value, RegionCases Cases)>? reads) : IOriginImage
+    {
+        public BoundOrigin Of(BoundOrigin atom)
+        {
+            var image = this;
+            if (!IsLocalRegion(atom) || binding.ReadOnce(atom, binding.RegionBody(atom), cases.Fixed).Next is not { } value || ReferenceEquals(value, atom))
+            {
+                return atom;
+            }
+
+            reads?.Add((atom, value, cases));
+            return binding.MeetImage(value, ref image, out _);
+        }
+    }
+
+    // A Type with each region read as its candidate in `cases` (ClosedValue, into closedReads; the premises of `owner`), each distinct part once (`query`, a rewrittenParts query).
+    private struct ClosedOrigins(Binding binding, Koto owner, RegionCases cases, uint query) : IPartRewrite
     {
         public BoundOrigin Origin(BoundOrigin origin, OriginVariance variance, int place = -1)
         {
@@ -371,14 +421,8 @@ public sealed partial class Binding
                 return origin;
             }
 
-            var (region, value) = binding.ClosedValue(origin, function, borrows);
-            if (ReferenceEquals(value, region) && region.Kind != OriginKind.Intersection)
-            {
-                return region;
-            }
-
-            binding.Take(region, borrows);
-            return binding.LeastMeet(value, owner);
+            var (region, value) = binding.ClosedValue(origin, cases, binding.closedReads);
+            return ReferenceEquals(value, region) && region.Kind != OriginKind.Intersection ? region : binding.LeastMeet(value, owner);
         }
 
         public BoundType Part(BoundType part, OriginVariance variance, in PartSite at = default)
@@ -394,14 +438,15 @@ public sealed partial class Binding
     }
 
     // SPEC 15.2.2, 15.6.1: the meet without each operand that the premises of `owner` prove to outlive `static` or another one, of two that are equal the later, so that a premise that names what is left
-    // answers.
+    // answers. The Origin that a Closure's result fixed without a value (FixedByResult) stays: it outlives each Origin that a use needs and is none of them (15.8.2, 15.3.6: never replaced by `static`).
     private BoundOrigin LeastMeet(BoundOrigin meet, Koto owner)
     {
         var least = BoundOrigin.Static;
         for (var i = 0; i < AtomCount(meet); i++)
         {
-            var (atom, stands) = (AtomAt(meet, i), !Outlives(AtomAt(meet, i), BoundOrigin.Static));
-            for (var j = 0; stands && j < AtomCount(meet); j++)
+            var (atom, fixedByResult) = (AtomAt(meet, i), FixedByResult(AtomAt(meet, i)));
+            var stands = fixedByResult || !Outlives(atom, BoundOrigin.Static);
+            for (var j = 0; stands && !fixedByResult && j < AtomCount(meet); j++)
             {
                 stands = i == j || !Outlives(atom, AtomAt(meet, j)) || (i < j && Outlives(AtomAt(meet, j), atom));
             }
