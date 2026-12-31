@@ -1255,6 +1255,10 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
   - **Reason.** SPEC follows what the compiler does, and an author looks twice at such a line: what is lost is one more check.
   - **Closes** PLAN G3275 and part (a) of G1837, and G3852 of UNSETTLED_CODE UC221. The page named more. By their own programs these lose a record of another statement, declaration or clause than the one told, so they stay: G1902, part (b) of G1837, what is left of G1141, G3276 and G3307 (UC222), G3772 (UC221).
   - **Mended all the same,** since each is one place: G3715 (one Function Type; Q-1865) and the second conjunct of `Self is Named and Sized` in G1842 (one clause), though SPEC no longer asks it; and G3314, whose two members of inherited Names are two declarations, so that SPEC still asks it.
+- **Q147 Q-1856 closes the rest of the leak behind Contracts, though fifteen valid programs fall** (2026-12-31, the owner in K's dialog, about 11:25, O-1411, verbatim 「O-1411: 進めてください」; unit Q-1856, Middle, PLAN G4069's rest; to Q140 and Q143; `artifacts/units/k-owner/o1411/question.md`, `artifacts/units/q1814/owner/question-5.md`). An implementation that hands on a borrow which the Contract's signature does not show is an Error, whether the place is given by `ref`, `uniq` or by value; no sentence of SPEC changes (8.6.3).
+  - **Falls, with a harmful program of the same Types:** `peek-g`, `list-g`, `zip-g`, `tallyself-g`, `long-g`, `pairs-g` (this one by reading), `card-g`, `cur-g`, `tick-g`, `look-g`. **By the letter of 8.6.3 alone, no harm shown:** `tally-g`, `each-g`, `lentname-g`, `skip-g`, `val-zip-g`; no short rule was found that keeps these five.
+  - **Ways out,** each run: the iterator by value (`tally-g`, `each-g`, `lentname-g`); `self: ref{origin u}/Self` in the Contract (`card-g`, `tick-g`); a function that borrows at each call, `(ref/T) -> U`, with one clause more (eight programs); another form of the Contract's function (`cur-g`, `look-g`). None of 117,355 stored programs moves.
+  - **Corrects Q140,** which said that `peek-g` stays accepted: its premise was wrong.
 
 ## Code rules (2026-10-12)
 
