@@ -9,9 +9,8 @@
 //   without a value as a fixed Origin with no premise, never `static` (FixedResultOrigin; PLAN G1982); FitResultSources, each returned
 //   value fitted to it in the Closure's body, so a left-out source is Refuted at the returned value, A5's record (R7-O1);
 //   CallResultOrigin, that call result atom, a per-call Origin which each call instantiates as its own call result region in the calling
-//   body (Binding.ValueCalls' P9, B1), and LocalResultOrigin in its place where a Borrow of the body's own storage was left out, each a fixed
-//   Origin as FixedResultOrigin's where no call gives it a meaning (PLAN G4188); PublishedBound, what a literal inside a local's initializer
-//   gives an Origin that the initializer omits.
+//   body (Binding.ValueCalls' P9, B1), and a fixed Origin as FixedResultOrigin's where no call gives it a meaning (PLAN G4188); PublishedBound,
+//   what a literal inside a local's initializer gives an Origin that the initializer omits.
 // - Inputs: the result Type with its own body's regions resolved (ResolveLocalResultOrigins), the classified receiver, the Closure's body and
 //   its result context's sources.
 // - Outputs: the published Type; the literal's one Origin parameter, which each call solves, where the fixed Origin is a per-call Origin by
@@ -31,10 +30,9 @@ namespace Kimi.Compiler;
 
 public sealed partial class Binding
 {
-    // The slots of a literal's call result atom (CallResultOrigin) and of its LocalResultOrigin, beside its fixed Origin's (FixedResultOrigin, 0): two parts of
-    // a result are two Origins (SPEC 15.8.2), so what keeps one of them fixed says nothing of another.
+    // The slot of a literal's call result atom (CallResultOrigin), beside its fixed Origin's (FixedResultOrigin, 0): two parts of a result are two Origins
+    // (SPEC 15.8.2), so what keeps one of them fixed says nothing of another.
     internal const int CallResultSlot = 1;
-    private const int LocalResultSlot = 2;
 
     // SPEC 23.1: the display of every Origin of a Closure's inferred result that no written Origin names.
     private const string CallResultName = "call result";
@@ -87,7 +85,7 @@ public sealed partial class Binding
     // X's positions in the published Type (RegionPosition.Types: places of the Type, not premise sides), the bounds of a region X stands for
     // (BoundsOf) that keep X from being a per-call Origin, which each call solves: none at a covariant position (`C{X}` is a `C{c}`
     // there for every c); an upper bound, or a lower one that leads to a fixed or finite Origin (LowersLead), at a contravariant one (O-1028 (B);
-    // where no such Origin leads to the region by its upper bounds the refusal is temporary, until PLAN G2769's chain read); a source or such a
+    // where no fixed Origin leads to the region by its upper bounds, a finite one counting for nothing, the refusal is temporary, until PLAN G2769's chain read); a source or such a
     // lower bound at an invariant one (15.8.2: "no source, from which the body's relations lead to no fixed or finite Origin"). The source column
     // reads LocalRegionSources, where a well-formedness upper bound that reaches a fixed Origin is a source until PLAN G2769's fits-only source
     // (that remainder is G2769's: its change of the column removes it); the fixed lower end is PLAN G1982 (1)'s. Positions of several variances
@@ -195,9 +193,9 @@ public sealed partial class Binding
     // that no caller substitutes (OriginKind.ConstraintSet; FixedByResult states what it outlives).
     // A call solves it where the per-call table says it is a per-call Origin (PerCallRows: covariant positions alone; contravariant ones alone
     // over regions with no upper bound, invariant ones alone over regions with no source, each with no lower bound that leads to a fixed or finite
-    // Origin). It stands for every caller where a fixed or finite Origin leads to a region it stands for at a contravariant position (15.8.2: only
+    // Origin). It stands for every caller where a fixed Origin leads to a region it stands for at a contravariant position (15.8.2: only
     // `static` outlives it). Temporary in any other result, each remainder with one owner: PLAN G2769 (its chain read and fits-only source) for a
-    // contravariant region whose upper bounds lead from no fixed or finite Origin and an invariant region whose only source is a well-formedness
+    // contravariant region whose upper bounds lead from no fixed Origin and an invariant region whose only source is a well-formedness
     // bound; PLAN G1982 (1) for positions of several variances, where each call solves the region too (15.8.2), and an invariant region with a fixed
     // lower end, which it is (15.3.6). What a callee writes through a Closure that such a result gives is
     // lost at its caller, so no argument but one at `static` may reach it (removal: PLAN G1982, once both PLAN G2433, a Closure's own storage,
@@ -215,14 +213,13 @@ public sealed partial class Binding
     // other operand is left. A source the body formed is left out (FormedIn: a Borrow of a local, of a parameter's own storage, of a temporary or of a
     // consumed environment binding, or a raw anchor): the published Origin is a fixed Origin outside the body (SPEC 15.8.2), so the left-out
     // source is Refuted at the returned value whatever an Unbound operand's value is (SPEC 23.1.2), but for two of a valid result: a raw Borrow, "no source at
-    // its own Origin", and at a contravariant position a local's, which "gives nothing" (15.8.2) and keeps that position fixed (LocalResultOrigin).
+    // its own Origin", and at a contravariant position a local's, which "counts for nothing" (15.8.2).
     // A raw anchor is an inner node of the body's chains (SPEC 15.6.5; PLAN G1997), so the sources above it are the position's (AnchorSources).
     private BoundOrigin? AdmissibleSources(FunctionKoto function, ExecutableBody body, BoundOrigin origin, BoundOrigin? valueless = null)
     {
         origin = this.AnchorSources(this.ResolveReceiver(this.CompletedOrigin(origin)), body);
         BoundOrigin? kept = null;
         var omitted = false;
-        var local = false;
         var unbound = false;
         var region = false;
         var count = origin.Kind == OriginKind.Intersection ? origin.Operands.Count : 1;
@@ -238,7 +235,6 @@ public sealed partial class Binding
             if (FormedIn(operand, body))
             {
                 omitted = true;
-                local |= operand.Kind != OriginKind.Anchor;
                 continue;
             }
 
@@ -246,7 +242,7 @@ public sealed partial class Binding
             kept = kept is null ? operand : this.Meet(kept, operand);
         }
 
-        return omitted && (kept is null || unbound) ? (valueless is null ? null : local ? this.LocalResultOrigin(function) : this.CallResultOrigin(function))
+        return omitted && (kept is null || unbound) ? (valueless is null ? null : this.CallResultOrigin(function))
             : !region || valueless is null ? kept
             : kept is null ? valueless : this.Meet(kept, valueless);
     }
@@ -430,14 +426,10 @@ public sealed partial class Binding
         return fitted;
     }
 
-    // SPEC 15.8.2, 5.2.2: a Closure's call result atom: a published position that raw Borrows alone supply, "no source" and led to by nothing, so "one per-call
-    // Origin, a fresh region at each call": each call images it as its own call result region (SPEC 15.6.4; Binding.ValueCalls, CallResultRegion), and the
-    // `closure` display is `call result`. A body that hands the Closure on calls nothing, so the Type it infers from the result names the atom itself: a
+    // SPEC 15.8.2, 5.2.2: a Closure's call result atom: a published position that only what the body formed supplies. A raw Borrow is "no source", and at a
+    // contravariant position a finite Origin "counts for nothing" (the owner's O-1430), so it is "one per-call Origin, a fresh region at each call": each call images
+    // it as its own call result region (SPEC 15.6.4; Binding.ValueCalls, CallResultRegion), and the `closure` display is `call result`. At a covariant or an
+    // invariant position a Borrow of the body's own storage is Refuted against it at the returned value, A5's record. A body that hands the Closure on calls nothing, so the Type it infers from the result names the atom itself: a
     // fixed Origin with no premise there, as in every body (FixedByResult; PLAN G4188).
     private BoundOrigin CallResultOrigin(FunctionKoto function) => this.OriginAtom(function, OriginKind.ConstraintSet, CallResultSlot, CallResultName);
-
-    // SPEC 15.8.2, 23.1 (PLAN G4188): a published position that a Borrow of the body's own storage supplies and no admissible source. At a covariant or an
-    // invariant one that Borrow is Refuted against this Origin at the returned value, A5's record; at a contravariant one a finite Origin leads there, so it is
-    // no per-call Origin but "a fixed Origin of its own, which only `static` is proven to outlive", and no call images it.
-    private BoundOrigin LocalResultOrigin(FunctionKoto function) => this.OriginAtom(function, OriginKind.ConstraintSet, LocalResultSlot, CallResultName);
 }
