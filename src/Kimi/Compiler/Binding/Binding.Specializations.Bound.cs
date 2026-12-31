@@ -12,8 +12,8 @@ namespace Kimi.Compiler;
 //   part of an output may keep a value stated as a part of an argument, or a borrow formed there, at every key under which the
 //   specialization may run (Keeps over StatedParts, by their declared Types); and the parts of a declared Type beside another statement of it
 //   (StatedParts, over the one walker Parts).
-// - Inputs: a declaration's stated Types as its own body sees them, read with its identity premises (StatedSignature, over Viewed, SPEC
-//   8.2.3: DeclareSignature's reading, so the record and the parts agree); every question here and in A5 reads the original through it. Both
+// - Inputs: a declaration's stated Types as its own body sees them (StatedSignature, SPEC 8.2.3: the reading that gives the body's Places
+//   their Types, so a part that a Place names and one that a Signature states agree); every question here and in A5 reads the original through it. Both
 //   statements' parts (StatedParts) and a conversion's place (Converts) are read in the body's Semantics case (SPEC 8.15.2), as A5 checks it.
 // - Outputs: TyCtxt.SpecializationBound, StatedSignature, Keeps and StatedParts, which memoize them with the retentions, and Converts, each
 //   decided only where no limit was read (Decided); A5 is the one reader.
@@ -81,25 +81,14 @@ public sealed partial class Binding
     }
 
     // A function's stated Type at a slot (-1: its result) as its own body sees it (SPEC 8.2.3; 8.13.2: "read as for the original's own
-    // checking"): Viewed in its constraint scope where premises identify Types, so under `T is (U, i32)` a `ref/T` is a `ref/(U, i32)`; null
-    // where its identity reading is Limited (SPEC 8.3.3: a class cut at the closure bound may miss a member, and View reads no flag) or a
-    // part lies past Viewed's bound: no position is named there, so at most the limit.
+    // checking"), which is how that body's Places have theirs (TyCtxt.Premised): under `T is (U, i32)` a `ref/T` is a `ref/(U, i32)`, under
+    // `s is uniq` an `s/T` a `uniq/T`; null where its identity reading is Limited (SPEC 8.3.3: a class cut at the closure bound may miss a
+    // member): no position is named there, so at most the limit.
     internal BoundType? StatedSignature(BindingSymbol function, int slot)
     {
-        var declared = this.types.Signature(function, null, slot, out _);
         var scope = this.ConstraintScope(function.Declaration);
-        if (declared is null || !HasTypeIdentity(scope))
-        {
-            return declared;
-        }
-
-        if (this.ClassesOf(scope, out _) is { Limited: true })
-        {
-            return null;
-        }
-
-        var viewed = this.Viewed(declared, out var past);
-        return past ? null : viewed;
+        return this.types.Signature(function, null, slot, out _) is { } declared && !(HasTypeIdentity(scope) && this.ClassesOf(scope, out _) is { Limited: true })
+            ? this.CallableContractType(declared, scope) : null;
     }
 
     internal StatedPart[] StatedParts(BindingSymbol function, BoundType type, BindingSymbol others, BoundType other, PairCase[] cases)

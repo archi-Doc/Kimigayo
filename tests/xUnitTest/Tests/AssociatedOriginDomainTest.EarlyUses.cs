@@ -31,10 +31,10 @@ public partial class AssociatedOriginDomainTest
     public void AWrittenLocalHasTheTypeItsPremisesGive(string program) => AssertOwed(program, "a");
 
     // SPEC 23.1.2 (PLAN G2869): an implementing member whose input or result names no Type has failed there, for good: the comparison reads that
-    // failure and records no limit at the Contract's requirement; a failed input's match is an Error on which the clause rests. Fail-before on this unit's 5e284341a: one Unsupported_Kd there in the first two.
+    // failure and records no limit at the Contract's requirement; it is an Error on which the clause rests, for an input and for a result alike. Fail-before on this unit's 5e284341a: one Unsupported_Kd there in the first two.
     [Theory]
-    [InlineData("", "func a(self: ref/Self) -> Missing => $abort(\"none\")", "func a(self: ref/Self) -> i32", "UnprovenConstraint_Kd Self is Rq; UnresolvedBinding_Kd Missing")]
-    [InlineData("    associate Z is i32\n", "func a(self: ref/Self) -> Missing => $abort(\"none\")", "associate Z\n    func a(self: ref/Self) -> Z", "UnprovenConstraint_Kd Self is Rq; UnresolvedBinding_Kd Missing")]
+    [InlineData("", "func a(self: ref/Self) -> Missing => $abort(\"none\")", "func a(self: ref/Self) -> i32", "UnresolvedBinding_Kd Missing")]
+    [InlineData("    associate Z is i32\n", "func a(self: ref/Self) -> Missing => $abort(\"none\")", "associate Z\n    func a(self: ref/Self) -> Z", "UnresolvedBinding_Kd Missing")]
     [InlineData("", "func a(self: ref/Self, x: Missing) => ()", "func a(self: ref/Self, x: i32)", "UnresolvedBinding_Kd Missing")]
     public void AFailedHeaderIsNoLimitOfItsRequirement(string binding, string member, string requirement, string expected)
     {

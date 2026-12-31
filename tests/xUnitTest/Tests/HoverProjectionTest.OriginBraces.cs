@@ -50,6 +50,25 @@ public sealed partial class HoverProjectionTest
     public void ATypeShowsItsOriginsInBraces(string text, string target, string header)
         => Assert.Contains(header, At(Project(text), text.IndexOf(target, StringComparison.Ordinal)).Variable!.Declaration.Header, StringComparison.Ordinal);
 
+    // SPEC 15.4.3, rule 2 (Q-1848): a result that has to write its Origin has no Type. Its declaration answers as it is written, and so does every
+    // entry of its callers and of a Closure.
+    [Fact]
+    public void AResultWithoutItsOriginAnswers()
+    {
+        const string text = "func pick(x: ref/i32, y: ref/i32) -> ref/i32 => x\nfunc use(p: ref/i32, q: ref/i32) -> i32\n    let r = pick(p, q)\n    let g = func [] (a: ref/i32, b: ref/i32) -> Option<ref/i32> => .Some(b)\n    return 1\n";
+        var compilation = Create(text);
+        Assert.False(compilation.Bind().IsComplete);
+        var snapshot = HoverBuilder.Create(compilation);
+        var document = Document(snapshot);
+        for (var i = 0; i < text.Length; i++)
+        {
+            var entry = document.Find(i);
+            Assert.True(entry < 0 || document.Entries[entry].Info is not null);
+        }
+
+        Assert.Equal("func pick(x: ref/i32, y: ref/i32) -> ref/i32", Assert.Single(At(snapshot, text.IndexOf("pick(x", StringComparison.Ordinal)).Declarations).Header);
+    }
+
     // SPEC 15.3.4: a declared Name answers as a reference to its Origin does.
     [Fact]
     public void ADeclaredOriginAnswersAsItsReference()

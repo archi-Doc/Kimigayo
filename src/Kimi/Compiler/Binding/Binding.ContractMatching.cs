@@ -407,7 +407,8 @@ public sealed partial class Binding
 
                         if (binding.Problem is InferenceProblem.Missing or InferenceProblem.Ambiguous)
                         {
-                            proof = CombineProof(proof, Invalid(binding.Problem == InferenceProblem.Missing ? BindingRequirement.MissingImplementation : BindingRequirement.Ambiguous, [Rel(identity.Symbol.Declaration)]), true);
+                            var problem = binding.Problem == InferenceProblem.Missing ? BindingRequirement.MissingImplementation : BindingRequirement.Ambiguous;
+                            proof = CombineProof(proof, Invalid(problem, binding.ProblemDetail is { } tied && this.IsDuplicate(tied) ? [Rel(identity.Symbol.Declaration), this.Cause(tied)] : [Rel(identity.Symbol.Declaration)]), true);
                             continue;
                         }
 
@@ -571,19 +572,16 @@ public sealed partial class Binding
 
                 var selected = match.Member!;
                 var selection = match.Selection;
-                var (error, failed) = (this.ScopeReads.Error, this.failedCause);
-                (this.ScopeReads.Error, this.failedCause) = (null, null); // This requirement's own.
                 var (compatibility, bound, failure) = this.CompatibleRequirement(conformance, function, (FunctionKoto)selected.Declaration, self, scope, selection);
-                var limiting = compatibility == ConstraintProof.Error && (this.ScopeReads.Error ?? this.failedCause) is { Use: { } cause } &&
-                    this.RestHolding(cause, static (binding, node) => binding.LimitRecord(node)) is not null;
-                (this.ScopeReads.Error, this.failedCause) = (error ?? this.ScopeReads.Error, failed ?? this.failedCause);
-                if (limiting)
+                if (compatibility == ConstraintProof.Error)
                 {
-                    proof = Part(proof, compatibility); // SPEC 8.3.3 Limits, 23.1.2: what failed rests on a value at a limit, whose record is the only one.
+                    // SPEC 8.3.3 Limits, 23.1.2: it rests on what failed, a value at a limit too, which the clause's own verdict names; another
+                    // requirement that is unproven or refuted decides that verdict (R7-M286), so no record of this one may stand for it.
+                    proof = Part(proof, compatibility);
                     continue;
                 }
 
-                if (compatibility is ConstraintProof.Error or ConstraintProof.Refuted)
+                if (compatibility == ConstraintProof.Refuted)
                 {
                     // SPEC 8.11.4: an implementation's bounded Callable clause the requirement's premises do not declare (Related, role 0)
                     // and the requirement (role 1); the requirement and the Origin condition that fails (SPEC 15.3.7); any other names the requirement alone.
@@ -831,7 +829,7 @@ public sealed partial class Binding
     // identification), one evidence (BeginEvidence): Refuted where the generic shape, a parameter's role or name, or a parameter's Type
     // (SignatureRelation: identity first, an undecided projection Unknown, so a mismatched sibling still refutes) differs; Unknown where a
     // parameter's Type is not bound yet or reads an undecided part, with `held` when it depends on an obligation the evidence holds pending
-    // (EndEvidence: a held part); Error where the implementation's failed, resting on it; else Proven. The parameters are conjoined (CombineProof), and the first Refuted answers. Read in the
+    // (EndEvidence: a held part); Error where one of the two failed, resting on it; else Proven. The parameters are conjoined (CombineProof), and the first Refuted answers. Read in the
     // conformance scope (path.Scope) at the conformance's use (path.Use, 8.5.5's site). Its caller binds the candidate's header first
     // (BindHeader, a formation read).
     private ConstraintProof MatchesRequirement(FunctionKoto requirement, FunctionKoto implementation, BoundType self, BoundConformancePath path, MemberSelection selection, out bool held)
@@ -877,9 +875,10 @@ public sealed partial class Binding
                 }
 
                 // Both inputs as written, formed under the frozen premises (SPEC 8.5.5; design R3.3.2 B1, CC-62: reqfi's identification).
-                if (this.WrittenSignaturePart(demanded, i) is not { } required || this.WrittenSignaturePart(declared, i) is not { } actual)
+                var (demand, given) = (this.WrittenSignaturePart(demanded, i), this.WrittenSignaturePart(declared, i));
+                if (demand is not { } required || given is not { } actual)
                 {
-                    proof = CombineProof(proof, this.UnreadPart(implementation.Parameters[i].Type), true);
+                    proof = CombineProof(proof, this.UnreadPart((demand is null ? a : b).Type), true);
                     continue;
                 }
 
@@ -919,9 +918,10 @@ public sealed partial class Binding
         => (this.Combined ? this.FailedStoredType(syntax, null) : null) is not { } failed ? ConstraintProof.Unknown
             : this.LimitRecord(failed) ? this.JoinOrSettle(ConstraintProof.Unknown, this.ConstraintScope(failed).FailedCause(failed), null) : this.ErrorFrom(failed);
 
-    // SPEC 8.3.1: a requirement or an implementation whose declaration failed supplies no evidence, a function's or an accessor's alike.
-    private bool SuppliesNoEvidence(FnSig requirement, FnSig implementation)
-        => this.InvalidDeclarationContext(requirement.Binder) || this.InvalidDeclarationContext(implementation.Binder);
+    // SPEC 8.3.1, 23.1.2: a requirement or an implementation whose declaration failed supplies no evidence, a function's or an accessor's
+    // alike: an Error that rests on it (ReadFailedDeclaration). The two are compared all the same, since a Signature that does not fit is a failure of its own.
+    private ConstraintProof FailedDeclarations(FnSig requirement, FnSig implementation)
+        => this.InvalidDeclarationContext(requirement.Binder) || this.InvalidDeclarationContext(implementation.Binder) ? ConstraintProof.Error : ConstraintProof.Proven;
 
     // An implementation's compatibility with a requirement, and with a Refuted verdict the first of the implementation's bounded Callable
     // clauses its requirement's premises refute (SPEC 8.11.4; an Unknown effect answer is the limit's, 8.3.3), or else the condition that its
@@ -939,11 +939,6 @@ public sealed partial class Binding
             return (ConstraintProof.Refuted, null, default); // SPEC 8.6.3: the implementation's own fault, whatever a value is that its header names.
         }
 
-        if (this.SuppliesNoEvidence(new(requirement), new(implementation)))
-        {
-            return (ConstraintProof.Error, null, default); // It rests on the failed declaration (ReadFailedDeclaration).
-        }
-
         var identity = new BoundRequirement(HirTables.Symbol(requirement)!, conformance.Contract);
         var premises = WitnessScope(conformance, identity, requirement);
         premises.Reset();
@@ -956,7 +951,7 @@ public sealed partial class Binding
         Array.Clear(origins, 0, implementation.Origins.Count);
         Array.Clear(inputs, 0, InputOriginCount(implementation));
         var mark = this.BeginEvidence();
-        var proof = ConstraintProof.Proven;
+        var proof = this.FailedDeclarations(new(requirement), new(implementation)); // The first part of the conjunction.
         var rests = default((int Rank, ICheckCause? Limit));
         var outer = this.SetAsideLimit(); // An enclosing conjunction's (VerifyInheritedConformance), joined at the end.
         IsKoto? bound = null;
@@ -984,7 +979,13 @@ public sealed partial class Binding
 
             for (var i = 0; i < requirement.GenericArguments.Count; i++)
             {
-                arguments[i] = HirTables.Symbol(requirement)!.Schema!.GenericSlots[i].Symbol.WholeType;
+                var required = arguments[i] = HirTables.Symbol(requirement)!.Schema!.GenericSlots[i].Symbol.WholeType!;
+                if (TryPairLayer(required, out _, out _) && this.HeadOf(required, premises) is { } head)
+                {
+                    // SPEC 8.2.3, 8.6.3: the two slots are one here, so what the requirement leaves to its binder is what the implementation's has in the comparison too.
+                    var given = HirTables.Symbol(implementation)!.Schema!.GenericSlots[i].Symbol.WholeType;
+                    this.AddConstraintFact(environment, this.InternConstraint(new(ConstraintKind.Semantics, given, mask: head.ToMask())));
+                }
             }
 
             // SPEC 15.3.7: the implementation's Origins are solved first (CompareCallableContracts), and its clauses are read under the
@@ -1003,16 +1004,20 @@ public sealed partial class Binding
             var substitution = SubstitutionOf(implementation, selection.DeclaringType, arguments.AsSpan(0, requirement.GenericArguments.Count), default, origins, inputs);
             for (var i = 0; i < implementation.TypeConstraints.Count; i++)
             {
-                if (HirTables.Constraint((IsKoto)implementation.TypeConstraints[i]) is not { } constraint)
+                var clause = (IsKoto)implementation.TypeConstraints[i];
+                if (HirTables.Constraint(clause) is not { } constraint)
                 {
                     proof = CombineProof(proof, ConstraintProof.Unknown, true); // An unbound clause: no evidence; the others are judged.
                     continue;
                 }
 
-                var substituted = this.SubstituteConstraint(constraint, substitution);
+                if (constraint.HasError && this.FindConformanceDiagnosticCause(implementation, constraint) is { } input)
+                {
+                    this.ErrorFrom(input); // What the clause's Error rests on.
+                }
 
+                var substituted = this.SubstituteConstraint(constraint, substitution);
                 proof = this.JoinPart(proof, this.ProveConstraint(this.ContractConstraint(substituted, premises, null), premises, conformance.Use), ref rests);
-                var clause = (IsKoto)implementation.TypeConstraints[i];
                 if (clause.EffectBounds.Count != 0 && substituted.Kind == ConstraintKind.Callable)
                 {
                     var normalized = this.ContractConstraint(substituted, premises, null);
@@ -1105,11 +1110,13 @@ public sealed partial class Binding
     // `known` is the binder of an argument's known call signature (SPEC 10.8): the Origins it quantifies, such as per-call inputs,
     // lie beyond the call and are no evidence for the callee's own Origins. Nor are those that a Function Type pair at any depth
     // quantifies per call (PairQuantifiers); `known` adds the Origins that the signature's declaration names, an Item's or a Closure's.
-    private void MatchInputOrigins(BoundType pattern, BoundType actual, Koto binder, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Koto? known = null)
+    // Returns whether each Origin of the binder that stands at two places met one Origin at both.
+    private bool MatchInputOrigins(BoundType pattern, BoundType actual, Koto binder, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Koto? known = null)
     {
+        var one = true;
         if (!pattern.CarriesOrigin || !actual.CarriesOrigin)
         {
-            return;
+            return one;
         }
 
         if (pattern.Kind == BoundTypeKind.SemanticsApplication)
@@ -1122,46 +1129,48 @@ public sealed partial class Binding
             {
                 if (pattern.Origin is { } slot && actual.Origin is { } supplied)
                 {
-                    this.MatchInputOrigin(slot, supplied, binder, origins, inputs, known);
+                    one &= this.MatchInputOrigin(slot, supplied, binder, origins, inputs, known);
                 }
 
-                this.MatchInputOrigins(pattern.Components[0], target, binder, origins, inputs, known);
+                one &= this.MatchInputOrigins(pattern.Components[0], target, binder, origins, inputs, known);
             }
 
-            return;
+            return one;
         }
 
         if (pattern.Origin is { } p && actual.Origin is { } a)
         {
-            this.MatchInputOrigin(p, a, binder, origins, inputs, known);
+            one &= this.MatchInputOrigin(p, a, binder, origins, inputs, known);
         }
 
         for (var i = 0; i < Math.Min(pattern.OriginArguments.Count, actual.OriginArguments.Count); i++)
         {
-            this.MatchInputOrigin(pattern.OriginArguments[i], actual.OriginArguments[i], binder, origins, inputs, known);
+            one &= this.MatchInputOrigin(pattern.OriginArguments[i], actual.OriginArguments[i], binder, origins, inputs, known);
         }
 
         var enclosing = this.matchedPairs.Enter(pattern, actual);
         for (var i = 0; i < Math.Min(pattern.Components.Count, actual.Components.Count); i++)
         {
-            this.MatchInputOrigins(pattern.Components[i], actual.Components[i], binder, origins, inputs, known);
+            one &= this.MatchInputOrigins(pattern.Components[i], actual.Components[i], binder, origins, inputs, known);
         }
 
         this.matchedPairs.Leave(enclosing);
+        return one;
     }
 
-    private void MatchInputOrigin(BoundOrigin pattern, BoundOrigin actual, Koto binder, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Koto? known = null)
+    private bool MatchInputOrigin(BoundOrigin pattern, BoundOrigin actual, Koto binder, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Koto? known = null)
     {
+        var one = true;
         if ((known is not null && QuantifiedBy(actual, known)) || this.matchedPairs.Quantifies(actual))
         {
-            return;
+            return one;
         }
 
         if (pattern.Kind == OriginKind.Intersection)
         {
             for (var i = 0; i < pattern.Operands.Count; i++)
             {
-                this.MatchInputOrigin(pattern.Operands[i], actual, binder, origins, inputs, known);
+                one &= this.MatchInputOrigin(pattern.Operands[i], actual, binder, origins, inputs, known);
             }
         }
         else if (IsOwnVariable(pattern, binder))
@@ -1171,7 +1180,8 @@ public sealed partial class Binding
             var target = pattern.Kind == OriginKind.Parameter ? origins : inputs;
             if ((uint)pattern.Slot < (uint)target.Length)
             {
-                target[pattern.Slot] = target[pattern.Slot] is { } previous ? this.Meet(previous, actual) : actual;
+                one = target[pattern.Slot] is not { } previous || ReferenceEquals(previous, actual);
+                target[pattern.Slot] = one ? actual : this.Meet(target[pattern.Slot], actual);
             }
         }
         else if (pattern.Kind == OriginKind.Parameter && binder is DeclarationContainerKoto && HirTables.Symbol(binder)?.Schema is { } schema)
@@ -1185,6 +1195,8 @@ public sealed partial class Binding
                 }
             }
         }
+
+        return one;
     }
 
     private bool ConformanceAccessible(BoundConformancePath conformance, FunctionKoto implementation)

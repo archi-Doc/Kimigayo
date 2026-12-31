@@ -114,7 +114,7 @@ A Requirement Test cannot be part of a Boolean expression such as `(T is A) and 
 | Fixed array `[N of E]` | Fixed array | `E` | The length, normalized ([§4.4.2](04-arrays-indexing-and-slices.md#442-formation-obligations-and-normalization)) |
 | Semantics layer `k{o}/V` (`owner/V` is `V`) | `k` | `V` | `o` |
 | Pair application `s{o}/V` | The one `k` of an admitted set of one Semantics; otherwise undetermined, and applications of one `s` share it | `V` | `o` |
-| Common Function Type | The task slot's presence and the parameter count | The parameter and result Types | Origins: fixed ones, and the quantification structure (the number of quantified Origins and their occurrences and relations in parameters and result; renaming changes nothing) |
+| Common Function Type | The task slot's presence and the parameter count | The parameter and result Types | Origins: fixed ones, and the quantification structure (the number of quantified Origins and their occurrences in parameters and result, alone or in an intersection; neither their names nor the Names of the inputs change anything, nor whether a header or an omission makes them) |
 | Function Item, concrete Closure | The function declaration, the Closure expression's occurrence | The Type arguments of the instantiation its identity includes | The instantiation's length arguments and Origins |
 | Abstract Type: a Type parameter, a pair target, a Contract's `Self`, an unresolved projection | None | None | None |
 
@@ -185,10 +185,10 @@ contract Together: Picker
     associate Both{origin k}
     associate Picker.Out{origin o, origin p} is Self.(Together).Both{o and p}   // Valid: Out{a, b} and Out{b, a} have one equivalent.
 
-func walk<C, J>(x: ref{origin a}/C, y: ref{origin b}/C) -> (J, J)
+func walk<C, J>(x: ref/C, y: ref/C) -> (J, J)
     C is Iterable
-    C.(Iterable).IteratorType{a} is J
-    C.(Iterable).IteratorType{b} is J       // Valid: a and b are two given Origins.
+    C.(Iterable).IteratorType{x} is J
+    C.(Iterable).IteratorType{y} is J       // Valid: x's and y's are two given Origins.
     return (x.iterate(), y.iterate())
 ```
 
@@ -203,9 +203,9 @@ func conflict<T, U>(value: T) -> i32
     T is Array<U>                   // Error: two different nominal Types are identified.
     return 0
 
-func otherView<T, U>(first: ref{origin a}/U, second: ref{origin b}/i32, value: T) -> i32
-    T is ref{a}/U
-    T is ref{b}/i32                 // Error: a and b are not proven equal; a repair adds a outlives b and b outlives a.
+func otherView<T, U>(first: ref/U, second: ref/i32, value: T) -> i32
+    T is ref{first}/U
+    T is ref{second}/i32            // Error: first's and second's Origins are not proven equal; a repair adds first outlives second and second outlives first.
     return 0
 
 func independent<T, U>(left: T, right: U) -> i32
@@ -366,10 +366,10 @@ func only<K>(k: Option<K>)
     _ = k@move
 func good(late: Option<Late{static}>)
     only(late@move)               // Valid
-func bad(late: Option<Late{origin q}>)
-    only(late@move)               // Error: q outlives static is not proven.
-func bound(chapter: Option<Chapter{origin q}>)
-    only(chapter@move)            // Error: q outlives static is not proven.
+func bad(late: Option<Late>)
+    only(late@move)               // Error: the omitted Origin of Late is not proven to outlive static.
+func bound(chapter: Option<Chapter>)
+    only(chapter@move)            // Error: that of Chapter is not proven to outlive static.
 ```
 
 ```kimi
@@ -761,9 +761,9 @@ Bounds are checked against each implementation's effect summary ([§15.6.4](15-o
 ```kimi
 contract Desk
     associate Finder{origin o}
-    func show(self: ref/Self, find: ref/Self.Finder{origin u}) -> ref{u}/string
-    // With `associate Finder{origin o} for ref{o}/Self` and `func show(self: ref{origin u}/Self, find: ref/Self.Finder{u}) -> ref{u}/string` Names is valid:
-    // then the requirement states that the Origins of Self outlive u, and each caller counts it.
+    func show {origin u} (self: ref/Self, find: ref/Self.Finder{u}) -> ref{u}/string
+    // With `associate Finder{origin o} for ref{o}/Self` and `func show(self: ref/Self, find: ref/Self.Finder{self}) -> ref{self}/string` Names is valid:
+    // then the requirement states that the Origins of Self outlive that of self, and each caller counts it.
 
 struct Find {origin x, origin o}
     public let first: (ref{x}/Array<string>) -> ref{o}/string
@@ -772,7 +772,7 @@ struct Names {origin x}
     Self is Desk                                       // Error: `first` passes Loans from x to u, and a caller of show is told of none: show does not state that x outlives u.
     associate Finder{origin o} is Find{x: x, o: o}     // Valid: the specification owes nothing for the function.
     let all: ref{x}/Array<string>
-    public func show(self: ref/Self, find: ref/Find{x: x, o: origin u}) -> ref{u}/string => find.first(self.all)
+    public func show(self: ref/Self, find: ref/Find{x: x}) -> ref{find.o}/string => find.first(self.all)
 ```
 
 ```kimi
@@ -1115,7 +1115,7 @@ func paths(p: ref/i32, q: ref/i32, s: ref/Op<Two{a: p, b: q}>) -> i32
 
 ## 8.10. Callable constraints
 
-`F is Callable<r, S>` requires calls with receiver access `r` (`ref`, `uniq` or `owner`) and signature `S`, `(A1, ..., An) -> R` or `(task; A1, ..., An) -> R` ([§24.2](24-suspension-and-asynchronous-tasks.md#242-task-slots)); `Callable<S>` means `Callable<ref, S>`. Function Items, concrete Closures and common Function Types with compatible signatures ([§10.7](10-overload-resolution-and-inference.md#107-callable-signature-compatibility)) qualify; no `call` member is searched, and `F` need not be Copy or Owned. A Type parameter or a projection qualifies by any one available premise `F is Callable<r', S'>` on it whose receiver `r'` is `r` or a weaker one (`ref` < `uniq` < `owner`) and whose signature `S'` is compatible with `S`; an available `F is not Callable<r', S'>` refutes each such requirement that would satisfy it. The result may keep input Origins but cannot borrow the hidden callable receiver.
+`F is Callable<r, S>` requires calls with receiver access `r` (`ref`, `uniq` or `owner`) and signature `S`, `(A1, ..., An) -> R` or `(task; A1, ..., An) -> R` ([§24.2](24-suspension-and-asynchronous-tasks.md#242-task-slots)), which may have an Origin header and Names for its inputs as a Function Type ([§15.3.4](15-ownership-and-lifetime-analysis.md#1534-names-scope-and-quantification)); `Callable<S>` means `Callable<ref, S>`. Function Items, concrete Closures and common Function Types with compatible signatures ([§10.7](10-overload-resolution-and-inference.md#107-callable-signature-compatibility)) qualify; no `call` member is searched, and `F` need not be Copy or Owned. A Type parameter or a projection qualifies by any one available premise `F is Callable<r', S'>` on it whose receiver `r'` is `r` or a weaker one (`ref` < `uniq` < `owner`) and whose signature `S'` is compatible with `S`; an available `F is not Callable<r', S'>` refutes each such requirement that would satisfy it. The result may keep input Origins but cannot borrow the hidden callable receiver.
 
 | `r` | Receiver acquired | Callee may be |
 | --- | --- | --- |
@@ -1129,6 +1129,29 @@ func paths(p: ref/i32, q: ref/i32, s: ref/Op<Two{a: p, b: q}>) -> i32
 func each<F>(names: ref/Array<string>, visit: uniq/F)
     F is Callable<uniq, (ref{names}/string) -> ()>
     for name in names@follow => visit(name)      // Valid: visit may keep each name as long as names.
+```
+
+```kimi
+struct Prices
+    public let milk: i32
+    public init(milk: i32) => self.milk = milk
+
+func report<F>(find: ref/F) -> i32
+    F is Callable<(p: ref/Prices, name: ref/string) -> ref{p}/i32>
+    let today = Prices.init(150)
+    var name = "milk"
+    let price = find(today, name)
+    name = "bread"                                // Valid: the result comes from p alone.
+    return price@follow
+
+func latest<F>(pick: ref/F) -> i32
+    F is Callable<{origin a} (ref/Array<ref{a}/Prices>) -> ref{a}/i32>
+    let today = Prices.init(150)
+    var best = today.milk@ref
+    if true
+        let shops: Array<ref/Prices> = [today@ref]
+        best = pick(shops)                        // Valid: the result comes from an element, not from the Array.
+    return best@follow
 ```
 
 **Calls.** `ref` calls through shared access. `uniq` keeps exclusive access (the callee is a Receiver Expression, [§7.3](07-functions-and-callable-values.md#73-receivers)). `owner` acquires by Copy or `@move`, borrows the value for a Shared or Exclusive body or transfers it to a Consuming one (the acquired temporary is exclusively accessible even when copied from a `let` binding), and destroys the rest after the call; instantiation never turns it into a borrow.
@@ -1390,7 +1413,7 @@ specialize func inspect<i32>(value: i32) -> () => ()
 
 ### 8.13.2. Inherited contract
 
-The header restates the original's substituted receiver shape ([§7.3](07-functions-and-callable-values.md#73-receivers)), parameters and result without adaptation, and its external names; internal names may change with `external as internal: Type`, also to the name of an inherited Origin; a reference `{…}` to that name is then an error ([§15.3.4](15-ownership-and-lifetime-analysis.md#1534-names-scope-and-quantification)). Access, defaults, the `!` boundary, Constraints, Origin clauses, Attributes, Safety and effect bounds are inherited and never written. Origin binders are inherited as well. The inherited names are in scope in the header and the body, whether or not the header writes them. Like the header's parameters, they are nearer than every name of the scopes around the declaration, a local or a slot with the same name included, and none of these bars them. In its parameters and result, the header may omit an Origin only where the original's contract, read with the header's Type arguments or through the base path, has one at the same position, in its Types or in the same projection (receiver, Contract reference and associated Type, Origins apart) that it writes there too; the omission stands for that one. An Origin that a Function Type omits there is that Type's own ([§15.4.2](15-ownership-and-lifetime-analysis.md#1542-position-rules), [§15.4.3](15-ownership-and-lifetime-analysis.md#1543-result-defaults)), or, where the original has a Type parameter, the Type argument's. Every other Origin of a projection's receiver there, also in its Type arguments, is written, unless the path gives it ([§9.7.2](09-names-signatures-and-access.md#972-origins-on-paths)), as `Self` and an inherited slot have their binding: as a name of the original's contract, a value's, `static` or an intersection of them. No Origin of the original is compared with it, and the relations on it have to hold. Elsewhere a name, `static` or an intersection that the header writes is the one that the original has at the same position, or one that the premises of the original's header make equal to it; in an intersection the order of operands, a repeated operand and `static` beside another operand make no difference; any other, and a declaration with `origin`, are errors. Only braces that select an Origin through a value, such as `{p}` for a parameter `p`, `{w.source}` or `{p and q}`, may spell it differently: they must state the same contract ([§15.3.7](15-ownership-and-lifetime-analysis.md#1537-contract-comparison)). For an override, the original is read through the base path of the derived struct: where it names a slot of its struct or of an enclosing Type, or has a Type parameter of one, the override writes the Origins that the path gives there, `static` and intersections included. The names of these slots in the base are not in scope, and where a slot of the derived struct has the name of an inherited Origin, the override omits that slot. Callers keep the original's defaults: `find<i32>(10)` evaluates the original default, then runs the specialization. The body must work for every Origin binding that the original admits and the declarations around the header allow. The well-formedness of the original's substituted signature, read before its projections are resolved, and the original's Origin clauses are premises of the header and of the body ([§15.6.1](15-ownership-and-lifetime-analysis.md#1561-origin-relations-and-well-formedness)). The header's own Types add none: what they need must follow from the premises there, those of the declarations around it included. An Origin relation that comes from the inherited Constraints or from the header's Type arguments is a premise only if every call of the original with these Type arguments, whatever Origins they have, passes Loans by it ([§15.6.4](15-ownership-and-lifetime-analysis.md#1564-calls)); that every such call must prove it is not enough. Where several paths give a conformance ([§8.9.2](#892-merging-paths-and-cycles)), only what every path that is not Refuted there gives is a premise, since a call of the original may rest on any of them. Once normalized, a Type argument of the header holds no Origin but one that it omits or that a Function Type in it quantifies per call; any other that is left, written there or given by what the argument names, is an error, and one of a projection's receiver that the normalized argument does not show is written, as above. In a Type argument, an omitted Origin that [§15.4.2](15-ownership-and-lifetime-analysis.md#1542-position-rules) completes is the one each call supplies, in a Function Type too, where it may be per call or fixed, and a raw layer states none. A specialization cannot add Origin restrictions, narrow applicability or replace a required proof; it may leave ObjectCallCompatible ([§12.7.2](12-expressions.md#1272-implementation-families)) NotProven. Override headers follow the same discipline, except that they may also write Origin clauses ([§6.4.1](06-declarations-and-containers.md#641-declarations)).
+The header restates the original's substituted receiver shape ([§7.3](07-functions-and-callable-values.md#73-receivers)), parameters and result without adaptation, and its external names; internal names may change with `external as internal: Type`, also to the name of an inherited Origin; a reference `{…}` to that name is then an error ([§15.3.4](15-ownership-and-lifetime-analysis.md#1534-names-scope-and-quantification)). Access, defaults, the `!` boundary, Constraints, Origin clauses, Attributes, Safety and effect bounds are inherited and never written. Origin binders are inherited as well. The inherited names are in scope in the header and the body, whether or not the header writes them. Like the header's parameters, they are nearer than every name of the scopes around the declaration, a local or a slot with the same name included, and none of these bars them. In its parameters and result, the header may omit an Origin only where the original's contract, read with the header's Type arguments or through the base path, has one at the same position, in its Types or in the same projection (receiver, Contract reference and associated Type, Origins apart) that it writes there too; the omission stands for that one. An Origin that a Function Type omits there, or that its header declares, is that Type's own ([§15.4.2](15-ownership-and-lifetime-analysis.md#1542-position-rules), [§15.4.3](15-ownership-and-lifetime-analysis.md#1543-result-defaults)), or, where the original has a Type parameter, the Type argument's. Every other Origin of a projection's receiver there, also in its Type arguments, is written, unless the path gives it ([§9.7.2](09-names-signatures-and-access.md#972-origins-on-paths)), as `Self` and an inherited slot have their binding: as a name of the original's contract, a value's, `static` or an intersection of them. No Origin of the original is compared with it, and the relations on it have to hold. Elsewhere a name, `static` or an intersection that the header writes is the one that the original has at the same position, or one that the premises of the original's header make equal to it; in an intersection the order of operands, a repeated operand and `static` beside another operand make no difference; any other, and a declaration with `origin` outside the header of a nested signature, are errors. Only braces that select an Origin through a value, such as `{p}` for a parameter `p`, `{w.source}` or `{p and q}`, may spell it differently, also where the original omits it: they must state the same contract ([§15.3.7](15-ownership-and-lifetime-analysis.md#1537-contract-comparison)). For an override, the original is read through the base path of the derived struct: where it names a slot of its struct or of an enclosing Type, or has a Type parameter of one, the override writes the Origins that the path gives there, `static` and intersections included. The names of these slots in the base are not in scope, and where a slot of the derived struct has the name of an inherited Origin, the override omits that slot. Callers keep the original's defaults: `find<i32>(10)` evaluates the original default, then runs the specialization. The body must work for every Origin binding that the original admits and the declarations around the header allow. The well-formedness of the original's substituted signature, read before its projections are resolved, and the original's Origin clauses are premises of the header and of the body ([§15.6.1](15-ownership-and-lifetime-analysis.md#1561-origin-relations-and-well-formedness)). The header's own Types add none: what they need must follow from the premises there, those of the declarations around it included. An Origin relation that comes from the inherited Constraints or from the header's Type arguments is a premise only if every call of the original with these Type arguments, whatever Origins they have, passes Loans by it ([§15.6.4](15-ownership-and-lifetime-analysis.md#1564-calls)); that every such call must prove it is not enough. Where several paths give a conformance ([§8.9.2](#892-merging-paths-and-cycles)), only what every path that is not Refuted there gives is a premise, since a call of the original may rest on any of them. Once normalized, a Type argument of the header holds no Origin but one that it omits or that a Function Type in it quantifies per call; any other that is left, written there or given by what the argument names, is an error, and one of a projection's receiver that the normalized argument does not show is written, as above. In a Type argument, an omitted Origin that [§15.4.2](15-ownership-and-lifetime-analysis.md#1542-position-rules) completes is the one each call supplies, in a Function Type too, where it may be per call or fixed, and a raw layer states none. A specialization cannot add Origin restrictions, narrow applicability or replace a required proof; it may leave ObjectCallCompatible ([§12.7.2](12-expressions.md#1272-implementation-families)) NotProven. Override headers follow the same discipline, except that they may also write Origin clauses ([§6.4.1](06-declarations-and-containers.md#641-declarations)).
 
 ```kimi
 contract Kept
@@ -1401,11 +1424,11 @@ struct Free {origin a, origin b}
     Self is Kept
     associate Item is View{a}                 // Shows no b.
 
-func keep<T>(x: T, v: View{origin a}) -> View{a} => v@move
-specialize func keep<i8>(x: i8, v: View) -> View => v@move      // Valid: keep has a there.
-// specialize func keep<i32>(x: i32, v: Free{a: a}.(Kept).Item) -> View => v@move
+func keep<T> {origin a} (x: T, v: View{a}, w: View{a}) -> View{a} => v@move
+specialize func keep<i8>(x: i8, v: View, w: View) -> View => v@move      // Valid: keep has a there.
+// specialize func keep<i32>(x: i32, v: Free{a: a}.(Kept).Item, w: View) -> View => v@move
                                               // Error: keep has no position for b; write it, or View as keep does.
-specialize func keep<i32>(x: i32, v: Free{a: a, b: static}.(Kept).Item) -> View => v@move
+specialize func keep<i32>(x: i32, v: Free{a: a, b: static}.(Kept).Item, w: View) -> View => v@move
 ```
 
 ### 8.13.3. Selection
@@ -1445,8 +1468,8 @@ func invalid<T>(value: T)
 
 ```text
 Conceptual cases of inspectLocal:
-  s = owner: func inspectOwner<T>(value: T)                // local is a Copy of T.
-  s = uniq:  func inspectUniq<T>(value: uniq{origin o}/T)  // local is a Reborrow within o.
+  s = owner: func inspectOwner<T>(value: T)     // local is a Copy of T.
+  s = uniq:  func inspectUniq<T>(value: uniq/T) // local is a Reborrow within value's Origin.
 ```
 
 ## 8.15. Generic body checking

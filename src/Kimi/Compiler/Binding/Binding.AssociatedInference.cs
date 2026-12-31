@@ -928,14 +928,14 @@ public sealed partial class Binding
     }
 
     // The pass's identification of a requirement in a path, kept on the path (BoundConformancePath.RequirementMatches) until the pass
-    // ends; a pending one is identified again. R7-C4 (C4 ruling 19 P1): a request's runs read the kept one too, made before the request
+    // ends; a pending one is identified again, and so is an ambiguous one, whose pairs are known only later (ValidateSignatures). R7-C4 (C4 ruling 19 P1): a request's runs read the kept one too, made before the request
     // (BindHeads) where a binding of the component reads pending, so a kept identification read no held answer and is a function
     // of (path, requirement) for every state; one made inside a request may read a held answer (Provisional) and is never kept, nor is
     // one whose key reads a held part (Unknown, R7-C2e2 e2-5b: it rests on the obligations open where it is made).
     private RequirementMatch IdentifyRequirement(BoundConformancePath path, BoundRequirement identity)
     {
         var identified = path.RequirementMatches ??= new();
-        if (MatchIndex(identified, identity) is var known and >= 0 && identified[known].Match.State is not (RequirementMatchState.Pending or RequirementMatchState.Failed))
+        if (MatchIndex(identified, identity) is var known and >= 0 && identified[known].Match.State is not (RequirementMatchState.Pending or RequirementMatchState.Failed or RequirementMatchState.Ambiguous))
         {
             return identified[known].Match;
         }
@@ -945,6 +945,8 @@ public sealed partial class Binding
         var requirement = (FunctionKoto)identity.Symbol.Declaration;
         BindingSymbol? selected = null;
         var matches = 0;
+        var repeats = 0; // Of them, the later ones of a pair (SPEC 9.1).
+        FunctionKoto? duplicate = null;
         var pending = selection.Pending;
         var unknown = false;
         var failed = false;
@@ -964,10 +966,17 @@ public sealed partial class Binding
             {
                 matches++;
                 selected = candidate;
+                (repeats, duplicate) = this.RepeatsAnother(implementation) ? (repeats + 1, implementation) : (repeats, duplicate);
             }
         }
 
-        var state = selection.Ambiguous || matches > 1 ? RequirementMatchState.Ambiguous : pending ? RequirementMatchState.Pending
+        var ambiguous = selection.Ambiguous || matches - repeats > 1;
+        if (!ambiguous && matches > 1)
+        {
+            this.ErrorFrom(duplicate!); // SPEC 9.1, 23.1.2: what the Duplicate alone makes ambiguous rests on it.
+        }
+
+        var state = ambiguous ? RequirementMatchState.Ambiguous : matches > 1 ? RequirementMatchState.Failed : pending ? RequirementMatchState.Pending
             : unknown ? RequirementMatchState.Unknown : failed ? RequirementMatchState.Failed : selected is null ? RequirementMatchState.Missing : RequirementMatchState.Unique;
         var result = new RequirementMatch(state, selected, selection);
         if (this.inferenceRequest >= 0 || state == RequirementMatchState.Unknown)
@@ -1003,7 +1012,7 @@ public sealed partial class Binding
     // An identification's state, by precedence Ambiguous > Pending > Unknown > Failed > Missing or Unique: Pending where a candidate's key is
     // not decided yet (8.5.5: an associated Type not inferred yet), Unknown where it reads a held part (SPEC 8.6.3, 8.3.3 Finality; R7-C2e2
     // e2-5b): no evidence, never kept, no inference problem, read as Pending by the conformance's check. Failed where a candidate's key names
-    // a failed input (SPEC 23.1.2): the check's Error, whose cause each reader's own identification joins, so it is made again as Pending is.
+    // a failed input, or a Duplicate alone makes two of them match (SPEC 23.1.2): the check's Error, whose cause each reader's own identification joins, so it is made again as Pending is.
     internal enum RequirementMatchState : byte
     {
         Unique,

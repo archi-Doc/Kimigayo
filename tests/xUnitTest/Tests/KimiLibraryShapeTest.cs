@@ -32,6 +32,10 @@ public partial class KimiLibraryShapeTest
             "public func iterateUniq<E, length N>(self: uniq/[N of E]) -> ArrayUniqIterator<E>{self}"),
         (WitnessMembers.FixedArrayEntries, KimiDeclarationId.IntoIterable,
             "public func intoIterator<E, length N>(self: [N of E]) -> FixedArrayOwningIterator<E, [N of E]>"),
+        (WitnessMembers.FixedArrayEntries, KimiDeclarationId.Indexable,
+            "public func index<E, length N>(self: ref/[N of E], key: ref/isize) -> ref{self}/E"),
+        (WitnessMembers.FixedArrayEntries, KimiDeclarationId.UniqIndexable,
+            "public func indexUniq<E, length N>(self: uniq/[N of E], key: ref/isize) -> uniq{self}/E"),
         (WitnessMembers.IntegerPosition, KimiDeclarationId.Position, "public func tryResolve<I>(self: I, length: isize) -> Option<isize>"),
         (WitnessMembers.String, KimiDeclarationId.Equatable, "func equals(self: ref/string, other: ref/string) -> bool"),
         (WitnessMembers.String, KimiDeclarationId.Comparable, "func compare(self: ref/string, other: ref/string) -> i32"),
@@ -61,7 +65,7 @@ public partial class KimiLibraryShapeTest
         (KimiDeclarationId.StorageTransferBytes, "internal unsafe func transferBytes(destination: raw/u8, source: raw/u8, count: isize)"),
         (KimiDeclarationId.RawRelease, "public unsafe func release<T>(storage: raw/T)"),
         (KimiDeclarationId.RawInitialize, "public unsafe func initialize<T>(storage: raw/T, value: T)"),
-        (KimiDeclarationId.RawSlice, "public unsafe func slice<T>(storage: raw/T, length: isize) -> Slice<T>{origin s}"),
+        (KimiDeclarationId.RawSlice, "public unsafe func slice<T> {origin s} (storage: raw/T, length: isize) -> Slice<T>{s}"),
         (KimiDeclarationId.ViewStart, "internal unsafe func viewStart<P, R>(storage: P, start: isize) -> P\nR is PositionRange"), // The builder's Form (L2).
         (KimiDeclarationId.RawReadVolatile, "public unsafe func readVolatile<T>(storage: raw/T) -> T\nT is PrimitiveInteger"),
     ];
@@ -173,9 +177,9 @@ public partial class KimiLibraryShapeTest
     }
 
     [Theory]
-    [InlineData("", 87)]
-    [InlineData("x86_64-unknown-linux-musl", 88)]
-    [InlineData("x86_64-unknown-none", 113)]
+    [InlineData("", 89)]
+    [InlineData("x86_64-unknown-linux-musl", 90)]
+    [InlineData("x86_64-unknown-none", 115)]
     public void LibraryBindsCompletely(string target, int unnamed)
     {
         var c = LibraryOf(target);
@@ -184,9 +188,9 @@ public partial class KimiLibraryShapeTest
         // Text.fixed and FixedBuffer.text, a direct line's (R8-W2 a2); Never (G704); bool, char, Unit format (R8-S2a); f32, f64 format,
         // formatFloat (R8-S2c); string, view and Wrapping<T> format (R8-S2d1); the integers' format (R8-S2b1); formatInteger128 (R8-S2b2);
         // Utf8Writer.deferLiteral, an owning interpolation's literal before a value (R8-W2 c1); Utf8Writer.finish, its end (R8-W2 c3a).
-        // R8-G1 G1-6 (the owner's O-307 (a)): only the lang items a C# reader identifies are cataloged; 83 other declarations carry
+        // R8-G1 G1-6 (the owner's O-307 (a)): only the lang items a C# reader identifies are cataloged; 89 other declarations carry
         // `#Intrinsic` or `#CallerLocation` and are registered unnamed (Storage.reserveDispatch, R8-W2 b2-1, among them; PLAN G71's
-        // three `splitAt`, four position and range `format` bodies, Array `index` and `indexUniq`, Slice `index`, and seven Time functions; the Time unit's
+        // three `splitAt`, four position and range `format` bodies, Array and fixed array `index` and `indexUniq`, Slice `index`, and seven Time functions; the Time unit's
         // `Storage.clockFailure` and `Time.readCounterFrequency`; R8-X1's Storage.growthTarget, the growth target growArray and DictionaryStorage.grow share, PLAN G970; OSF2's Raw.writeVolatile,
         // whose pair Raw.readVolatile is cataloged for its NoStore row); the library where `windows` does not hold (linux-x64's,
         // none-x64's) adds Time.monotonicNanoseconds (B7b6); OSF1a's Kimi.X86 adds pause and readTimestamp on every x86-64 row and its
@@ -288,7 +292,7 @@ public partial class KimiLibraryShapeTest
     {
         var c = Library.Value;
         var unnamed = c.Library.RegisteredSymbols.ToArray().Where(static x => x.LibraryDeclaration is null).ToArray();
-        Assert.Equal(87, unnamed.Length); // O-412 (1)'s Array.sort(by:) is cataloged for its row (P3). Slice.index is G715's.
+        Assert.Equal(89, unnamed.Length); // O-412 (1)'s Array.sort(by:) is cataloged for its row (P3). Slice.index and the fixed array's two are G715's.
         foreach (var symbol in unnamed)
         {
             var function = Assert.IsType<FunctionKoto>(symbol.Declaration);
