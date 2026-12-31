@@ -345,6 +345,9 @@ internal sealed class MirBody
     internal int AddLocal(TyCtxt types, in MirLocal local)
         => Add(ref this.locals, ref this.localCount, local with { Type = MirTypes.Premised(types, this, local.Type) });
 
+    // Notes the callable that a call gives in a temp of the Type asked for (MirLocal.Given).
+    internal void Give(int temp, BoundType? callable) => this.locals[temp] = this.locals[temp] with { Given = callable };
+
     internal int AddBlock() => Add(ref this.blocks, ref this.blockCount, new MirBlock(this.statementCount, 0, Unterminated));
 
     /// <summary>Appends a statement to a block, which must be empty or the block a statement was appended to last.</summary>

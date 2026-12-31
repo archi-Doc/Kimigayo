@@ -227,17 +227,17 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
     internal PairCase[] CasesOf(BoundType callee, BoundType signature, ReadOnlySpan<PairCase> cases)
         => cases.IsEmpty ? [] : this.InternCases(this.Restrict(signature, cases, this.Restrict(callee, cases, 0)));
 
-    // The same key over a call's substitution (Retains): the binders its Self, declaring Type and Types read, each once; a call's
+    // The same key over a call's substitution (Retains) and the callables that it gives: the binders its Self, declaring Type and Types read, each once; a call's
     // instance reads every view binder through them, so two calls with the same Subst and key read the same instance Types.
-    internal PairCase[] CasesOf(Subst call, ReadOnlySpan<PairCase> cases)
+    internal PairCase[] CasesOf(Subst? call, ReadOnlySpan<PairCase> cases, BoundType? given = null)
     {
         if (cases.IsEmpty)
         {
             return [];
         }
 
-        var count = this.Restrict(call.Declaring, cases, this.Restrict(call.Self, cases, 0));
-        foreach (var type in call.Types)
+        var count = this.Restrict(given, cases, this.Restrict(call?.Declaring, cases, this.Restrict(call?.Self, cases, 0)));
+        foreach (var type in call is null ? default : call.Types)
         {
             count = this.Restrict(type, cases, count);
         }

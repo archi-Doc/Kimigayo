@@ -2643,6 +2643,30 @@ public sealed partial class MirBorrowsTest
             "public func main()\n    var n: i32 = 1\n    let w: i32 = 2\n    var z: ref/i32 = w@ref\n    var g0: ref/i32 = w@ref\n    var t0: (ref/i32, i32) = (w@ref, 1)\n" +
             $"    f(n@ref, z@uniq, w@ref, st{arguments})\n    {use}\n").Replace("SLOT", slot).Replace("BORROW", "uniq{a}/(TYPE)").Replace("TYPE", "ref{b}/i32")));
 
+    // SPEC 15.6.4 (PLAN G2484): a callable that a call gives relates the Origins of its own signature, met by the one asked for: a function item and a Closure, which the call erases, what their
+    // signature and body relate, a Function value those that its Type names. So a step that relates nothing leaves the place free, whether the call asks for it by a Function Type, by one beside a
+    // default that it omits, or by a Callable bound. Fail-before on 3f3115072: each valid row with a Function value, by all three, and each other valid one, by the first two, was refused at the
+    // write and at the read, for the signature asked for, which T and V fill, was read as one group.
+    [Theory]
+    [InlineData("nothing", "", "b outlives a\n    ", false)]
+    [InlineData("func [] (q, v) => ()", "", "", false)]
+    [InlineData("step@move", "", "b outlives a\n    let step: (uniq/ref/i32, ref/i32) -> () = nothing\n    ", false)]
+    [InlineData("own@move", ", own: (uniq/ref{a}/i32, ref/i32) -> ()", "b outlives a\n    ", false)]
+    [InlineData("own@move", ", own: (uniq/ref{a}/i32, ref{b}/i32) -> ()", "", true)]
+    [InlineData("put", "", "b outlives a\n    ", true)]
+    [InlineData("func [] (q, v) => q@follow = v", "", "b outlives a\n    ", true)]
+    public void ACallableThatACallGivesDoesWhatItsOwnSignatureSays(string given, string input, string before, bool keeps)
+    {
+        foreach (var asks in new[] { "<T, V>(place: T, value: V, step: (T, V) -> ()) -> ()", "<T, V>(place: T, value: V, step: (T, V) -> (), times: i32 = 1) -> ()", "<T, V, F>(place: T, value: V, step: F) -> ()\n    F is Callable<(T, V) -> ()>" })
+        {
+            Assert.Equal(keeps ? "ComparisonLoanConflict_Kd y@follow = [4]" : string.Empty, Records(
+                $"func with{asks}\n    step(place@move, value@move)\nfunc nothing(p: uniq/ref/i32, v: ref/i32) -> () => ()\n" +
+                "func put(p: uniq/ref{origin a}/i32, v: ref{a}/i32) -> () => p@follow = v\n" +
+                $"func set(p: uniq/ref{{origin a}}/i32, y: uniq{{origin b}}/Array<i32>{input}) -> i32\n    {before}with(p@follow@uniq, y@follow[0]@ref, {given})\n    y@follow = [4]\n    return p@follow@follow\n" +
+                "public func main() => ()\n"));
+        }
+    }
+
     // SPEC 15.6.4 ("These rules compose through any number of such calls"; PLAN G2484): what is read through an argument stays where its own
     // value cannot stand: r keeps y's borrow, which g copies from two reads below b beside an i32 (the first), and which rd returns from
     // behind the T that hides it, where set put it (the second). Pins: each row has these records on 209a83e99 too.

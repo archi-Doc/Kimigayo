@@ -215,14 +215,16 @@ internal record struct MirBlock(int Start, int Count, MirTerminator Terminator);
 /// <summary>A local: local 0 is the Return local, the Arg locals follow it (the receiver first), then Var, Temp and DropFlag locals. Its
 /// Type is none (MIR's unknown Type, which agrees with any, MirTypes.Agree) exactly for a slot whose Type Binding failed with a reported
 /// record (its symbol's Type: a result, a parameter, a local, a binding; PLAN G1073) and for a temp holding a value of no Type derived from
-/// one; MirValidator bounds where such a local is accessed, and the analyses find nothing to judge in it (SPEC 23.1.2, rule W).</summary>
+/// one; MirValidator bounds where such a local is accessed, and the analyses find nothing to judge in it (SPEC 23.1.2, rule W). A temp that a call
+/// takes at the Function Type that it asks for has the argument's own Type as <see cref="Given"/>, where that is another: of what it erases (7.7.4), or a Function value's (15.6.4).</summary>
 internal readonly record struct MirLocal(
     BoundType? Type,
     MirLocalKind Kind,
     SourceInfo Source,
     bool Mutable = false,
     string? Name = null,
-    MirLocalRole Role = MirLocalRole.None);
+    MirLocalRole Role = MirLocalRole.None,
+    BoundType? Given = null);
 
 /// <summary>A scope of the body; scope 0 is the body's own, and the scope a scope is in (<see cref="Outer"/>) precedes it. An Inlined scope's source
 /// is its call.</summary>

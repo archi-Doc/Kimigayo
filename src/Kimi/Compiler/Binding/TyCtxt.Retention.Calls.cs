@@ -484,7 +484,7 @@ internal sealed partial class TyCtxt
             return recorded with { Record = CallRetention.Limit };
         }
 
-        if (recorded.Row == Binding.HandedRow.Visible)
+        if (recorded.Row == Binding.HandedRow.Visible && core is { Kind: not BoundTypeKind.Function })
         {
             var lift = 0;
             if (closure is not null)
@@ -516,9 +516,10 @@ internal sealed partial class TyCtxt
     // The Binder of the Origins that a callee which hands its body an erased callable chooses for it (Binding.ErasedCallee's Host).
     private static Koto Host(BindingSymbol definition) => Binding.OriginBinder((FunctionKoto)definition.Declaration);
 
-    // Which reading a handed callable has (Binding.HandedRow).
+    // Which reading a handed callable has (Binding.HandedRow). A Function value has its own signature where another one is asked for (SPEC 15.6.4).
     private Binding.HandedRow RowOf(in Binding.HandedCallable entry)
-        => entry.Instance is { } value && (Closure(value) is not null || Binding.CallableCore(value) is { Kind: BoundTypeKind.FunctionItem }) ? Binding.HandedRow.Visible
+        => Binding.CallableCore(entry.Instance) is { } core && !ReferenceEquals(core, entry.Signature) && (core.Kind is BoundTypeKind.FunctionItem or BoundTypeKind.Function || Closure(core) is not null)
+            ? Binding.HandedRow.Visible
             : binding.HasHandedEvidence(entry) ? Binding.HandedRow.Conformance : Binding.HandedRow.Erased;
 
     // The callee's own Origins at the call's solved values (Binding.Solve), where its contract hands its body a callable: no other record reads
@@ -1214,7 +1215,7 @@ internal sealed partial class TyCtxt
         => new(callee, signature, types, view, owner, binding.RetentionState, receiver, bounded, host);
 
     // The retention memo's key (R7-N5 B8b; DECISIONS BU-220), each field compared by reference and null where its form has none: Retains
-    // over a callee symbol (Callee) keys its case-free interned Subst (Types) and its view (View: the scope it reads the instance under,
+    // over a callee symbol (Callee) keys its case-free interned Subst (Types), of a contract's graph the callables that its call gives (Signature: a Tuple, TyCtxt.Premises), and its view (View: the scope it reads the instance under,
     // the definition's premises where that has an abstract part, else the callee's own constraint scope, with the view's cases of the
     // binders the Subst reads, CasesOf); over a Value callee's declared signature (Signature), an item, or a Closure whose definition
     // did not bind, keys its owner and context (Types), a bound Closure also the call receiver its Type admits (Receiver,
