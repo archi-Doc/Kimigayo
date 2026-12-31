@@ -20,6 +20,12 @@ public class GenericCallbackEmissionTest
         "do\n    let r = Res.init(7)\n    Console.writeLine(\"\\(walk(r@ref, 2))\")\n    let k = walk<rc/Res>(Res.init(8)@rc, 2)\n" +
         "    let n = walk<owner/Res>(Res.init(9), 2)\n    Console.writeLine(\"\\(k * n)\")\n";
 
+    private const string AskedOfAPair = "group G\n    public var log: Array<i32> = [1, 2]\ncontract Size<h/V>\n    func count() -> i32\n" +
+        "struct Plain<T>\n    Self is Size<T>\n    public init() => ()\n    public func count() -> i32 => 1\n" +
+        "func total<E, h/V>(e: ref/E, n: i32 = E.count()) -> i32\n    E is Size<h/V>\n    return n\n" +
+        "func use<s/U>(p: ref/Plain<s/U>) -> i32\n    s is owner or ref\n    let r = G.log@ref\n    let n = total<Plain<s/U>, s/U>(p)\n    return n + r.length@i32\n" +
+        "Console.writeLine(\"\\(use(Plain<owner/i32>.init()@ref))\")\n";
+
     [Theory]
     [InlineData("i8", "7")]
     [InlineData("i32", "7")]
@@ -51,6 +57,8 @@ public class GenericCallbackEmissionTest
     // SPEC 8.15.2 (PLAN G4202): a function over a pair that keeps itself in a value and calls it, in each case: each value is destroyed once (its
     // check did not end).
     [InlineData("KeptItself", KeptItself, "1\ndrop 8\ndrop 9\n1\ndrop 7\n")]
+    // SPEC 9.2, 15.6.4: a Contract over a pair is asked in the owner case as the case's Self states it, so its requirement is found and lends nothing.
+    [InlineData("AskedOfAPair", AskedOfAPair, "3\n")]
     // SPEC 10.8: structural slot inference compares normalized Types, so the Function Types that two parameters spell, each with its own
     // per-call input, are one binding of T; it was NoApplicableOverload_Kd (2026-10-05).
     [InlineData("FunctionTypeSpellings", FunctionTypeRun + "run(use1, use2, h@move, k@move)", "u1 1\nu2 2\n")]
