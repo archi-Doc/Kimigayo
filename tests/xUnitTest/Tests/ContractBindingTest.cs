@@ -42,6 +42,9 @@ public partial class ContractBindingTest
     // A conformance of Box<T> under `T is i32`, which two overloads of its own meet; S conforms to None alone.
     private const string BoxTakes = "contract Taker\n    func take(self, x: ref/i32) -> i32\ncontract None\npublic struct Box<T>\n    Self is Taker when T is i32\n    ";
 
+    // A conditional conformance whose condition names no Contract, with the member that the block holds.
+    private const string Conditional = "contract Shown\n    func show(self) -> i32\n    func hide(self) -> i32\ncontract None\npublic struct Held<T>\n    Self is Shown when T is Wrong\n        public func show(self) -> i32 => 1\n        ";
+
     private const string TakeT = "public func take(self, x: ref/T) -> i32 => 1";
 
     private const string TakeInt = "public func take(self, x: ref/i32) -> i32 => 2";
@@ -1127,7 +1130,7 @@ public partial class ContractBindingTest
 
     // SPEC 8.3.1, 8.6.3, 23.1.2 (Q-1830; PLAN G893, G1352): a conformance whose comparison with a requirement is an Error rests on what failed, and has
     // no record beside it: an attribute that is not read, on the declaration, on a parameter or on a Property; a misspelled Type or Contract name in the
-    // implementation or in the requirement; a Type that is less accessible; a failed Field. A Signature that does not fit is a failure of its own, whatever
+    // implementation, in the requirement or in the condition; a Type that is less accessible; a failed Field. A Signature that does not fit is a failure of its own, whatever
     // else failed at the declaration (the rows with -r), and so are a clause that the requirement does not give, a missing requirement and an error in the body.
     // What rests is silent for itself alone: beside it another part of the conformance that is unproven keeps its record (the rows own clause*).
     [Theory]
@@ -1148,6 +1151,9 @@ public partial class ContractBindingTest
     [InlineData("own clause, refined", ShowWide + "\ncontract Told: Shown\n    func hide<T>(self, x: ref/T) -> i32", "Told", "public func show(self, wide: bool) -> Wrong => 1\n    " + HideCopy, "1*UnprovenConstraint_Kd 1*UnresolvedBinding_Kd")]
     [InlineData("own clause, attribute", ShowHide, "Shown", "#Wrong\n    public func show(self, wide: bool) -> i32 => 1\n    " + HideCopy, "1*UnprovenConstraint_Kd 1*UnresolvedBinding_Kd")]
     [InlineData("own clause of an associated Type", "contract Src\n    associate Item is Copy\n    func read(self) -> i32\ncontract None\npublic struct Held<T>\n    Self is Src\n    associate Src.Item is T\n    public func read(self) -> Wrong => 1", "None", "public init() => ()", "1*UnprovenConstraint_Kd 1*UnresolvedBinding_Kd")]
+    [InlineData("condition", Conditional + "public func hide(self) -> i32 => 2", "None", "public init() => ()", "1*UnresolvedBinding_Kd")]
+    [InlineData("condition-r", Conditional + "public func hide(self) -> string => \"\"", "None", "public init() => ()", "1*IncompatibleContractImplementation_Kd 1*UnresolvedBinding_Kd")]
+    [InlineData("condition, one missing", Conditional + "public func other(self) -> i32 => 2", "None", "public init() => ()", "1*MissingContractImplementation_Kd 1*UnresolvedBinding_Kd")]
     [InlineData("w-prop-r", SizedGet, "Sized", "public computed size: Wrong\n        get() => 1", "1*UnresolvedBinding_Kd")]
     [InlineData("clause", PutRef, "Puts", "public func put<T>(self, x: ref/T) -> i32\n        T is Wrong\n        return 1", "1*UnresolvedBinding_Kd")]
     [InlineData("clause-r", PutRef, "Puts", "public func put<T>(self, x: ref/T) -> string\n        T is Wrong\n        return \"\"", "1*IncompatibleContractImplementation_Kd 1*UnresolvedBinding_Kd")]
