@@ -29,10 +29,18 @@ internal sealed class McpTestClient : IAsyncDisposable
     /// <param name="folder">The folder in which the server is started.</param>
     /// <param name="older">Whether its requests name no revision; the test begins with <c>initialize</c>.</param>
     public McpTestClient(string folder, bool older = false)
+        : this(new McpProtocol(folder).Answer, older)
+    {
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="McpTestClient"/> class with answers of the test's own.</summary>
+    /// <param name="answer">Answers a request.</param>
+    /// <param name="older">Whether its requests name no revision.</param>
+    public McpTestClient(Func<McpRequest, (string Json, Action? Sent)> answer, bool older = false)
     {
         this.older = older;
         this.lines = new(this.output.Reader.AsStream());
-        this.Server = new McpServer(this.output.Writer.AsStream(), folder).Run(this.input.Reader.AsStream(), this.stop.Token);
+        this.Server = new McpServer(this.output.Writer.AsStream(), answer).Run(this.input.Reader.AsStream(), this.stop.Token);
     }
 
     public Task<int> Server { get; }
@@ -123,6 +131,8 @@ internal sealed class McpTestClient : IAsyncDisposable
     public void Cancel() => this.stop.Cancel();
 
     public void EndInput() => this.input.Writer.Complete();
+
+    public void EndOutput() => this.output.Writer.Complete();
 
     public async ValueTask DisposeAsync()
     {

@@ -201,6 +201,54 @@ public sealed class McpProtocolTest : IDisposable
         static string Cancel(string id) => $"{{\"jsonrpc\":\"2.0\",\"method\":\"notifications/cancelled\",\"params\":{{\"requestId\":{id},\"reason\":\"r\"}}}}";
     }
 
+    // The last word on a request is the gate's: a cancellation that comes before the answer is sent is in time, whatever its work saw of it. What is answered is
+    // remembered, and nothing else is; a defect of an answer is told and ends nothing; and the end of the input leaves a running request unanswered.
+    [Fact]
+    public async Task ARequestIsEitherAnsweredAndRememberedOrNeither()
+    {
+        using var entered = new SemaphoreSlim(0);
+        using var go = new SemaphoreSlim(0);
+        var remembered = new List<long>();
+        var stops = new List<CancellationToken>();
+        await using var client = new McpTestClient(
+            request =>
+            {
+                stops.Add(request.Stop);
+                entered.Release();
+                go.Wait(TestContext.Current.CancellationToken);
+                return request.Method == "defect" ? throw new InvalidOperationException("broken") : ("{}", () => remembered.Add(request.Id.Number));
+            },
+            older: true);
+        var token = TestContext.Current.CancellationToken;
+        await client.SendAsync(client.Request("a"));
+        Assert.True(await entered.WaitAsync(LspTestClient.Patience, token));
+        await client.SendAsync("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/cancelled\",\"params\":{\"requestId\":1}}", client.Request("ping"), client.Request("b"), client.Request("defect"), client.Request("c"));
+        Assert.Equal(2, (await client.ReceiveAsync()).GetProperty("id").GetInt32()); // The ping's, so the cancellation was read, too.
+        Assert.True(stops[0].IsCancellationRequested);
+        go.Release(4);
+        Assert.Equal(3, (await client.ReceiveAsync()).GetProperty("id").GetInt32());
+        var defect = await client.ReceiveAsync();
+        Assert.Equal((4, -32603, "Internal error: InvalidOperationException: broken"), (defect.GetProperty("id").GetInt32(), Error(defect).GetProperty("code").GetInt32(), Error(defect).GetProperty("message").GetString()));
+        Assert.Equal(5, (await client.ReceiveAsync()).GetProperty("id").GetInt32());
+        Assert.Equal([3, 5], remembered);
+
+        await client.SendAsync(client.Request("d"));
+        for (var i = 0; i < 4; i++)
+        {
+            Assert.True(await entered.WaitAsync(LspTestClient.Patience, token)); // b, the defect, c and d.
+        }
+
+        client.EndInput();
+        Assert.Equal(0, await client.Server.WaitAsync(LspTestClient.Patience, token));
+        Assert.True(stops[^1].IsCancellationRequested);
+        var more = client.ReceiveAsync();
+        go.Release();
+        await Task.Delay(300, token);
+        Assert.False(more.IsCompleted);
+        client.EndOutput();
+        await Assert.ThrowsAnyAsync<Exception>(() => more);
+    }
+
     // An id is a request's own while it is in progress, and wider than 32 bits if the client likes.
     [Fact]
     public async Task AnIdInProgressIsRefused()
@@ -223,7 +271,7 @@ public sealed class McpProtocolTest : IDisposable
         var client = new McpTestClient(this.directory);
         var request = string.Concat(Enumerable.Range(0, 200).Select(_ => client.Try() + "\n"));
         await client.DisposeAsync();
-        var ended = new McpServer(output, this.directory).Run(new MemoryStream(Encoding.UTF8.GetBytes(request + client.Try())), TestContext.Current.CancellationToken);
+        var ended = new McpServer(output, new McpProtocol(this.directory).Answer).Run(new MemoryStream(Encoding.UTF8.GetBytes(request + client.Try())), TestContext.Current.CancellationToken);
         Assert.Equal(0, await ended.WaitAsync(LspTestClient.Patience, TestContext.Current.CancellationToken));
         var written = Encoding.UTF8.GetString(output.ToArray());
         await Task.Delay(200, TestContext.Current.CancellationToken);
@@ -239,7 +287,7 @@ public sealed class McpProtocolTest : IDisposable
         var token = TestContext.Current.CancellationToken;
         var open = new System.IO.Pipelines.Pipe();
         await open.Writer.WriteAsync("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}\n"u8.ToArray(), token);
-        Assert.Equal(0, await new McpServer(new BrokenStream(), this.directory).Run(open.Reader.AsStream(), token).WaitAsync(LspTestClient.Patience, token));
+        Assert.Equal(0, await new McpServer(new BrokenStream(), new McpProtocol(this.directory).Answer).Run(open.Reader.AsStream(), token).WaitAsync(LspTestClient.Patience, token));
 
         var client = new McpTestClient(this.directory);
         await AssertGoesOn(client);
@@ -251,7 +299,7 @@ public sealed class McpProtocolTest : IDisposable
     public async Task ALineHasABound()
     {
         using var output = new MemoryStream();
-        Assert.Equal(0, await new McpServer(output, this.directory).Run(new MemoryStream(new byte[McpServer.MaximumLine + 1]), TestContext.Current.CancellationToken));
+        Assert.Equal(0, await new McpServer(output, new McpProtocol(this.directory).Answer).Run(new MemoryStream(new byte[McpServer.MaximumLine + 1]), TestContext.Current.CancellationToken));
         using var response = JsonDocument.Parse(output.ToArray());
         Assert.Equal(-32700, Error(response.RootElement).GetProperty("code").GetInt32());
         Assert.False(response.RootElement.TryGetProperty("id", out _));

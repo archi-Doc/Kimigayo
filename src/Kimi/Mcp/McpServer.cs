@@ -35,8 +35,8 @@ internal sealed class McpException(int code, string message, string? data = null
 /// the requests in progress, so a request is either answered and remembered, or cancelled and nothing of it is.
 /// </summary>
 /// <param name="output">The protocol output; nothing else may write to it.</param>
-/// <param name="folder">The full path of the folder in which the client's words are read.</param>
-internal sealed class McpServer(Stream output, string folder)
+/// <param name="answer">Gives the JSON of a request's result, and what is remembered of the request once that is sent (<see cref="McpProtocol.Answer"/>).</param>
+internal sealed class McpServer(Stream output, Func<McpRequest, (string Json, Action? Sent)> answer)
 {
     /// <summary>The longest accepted line, in bytes.</summary>
     public const int MaximumLine = 64 * 1024 * 1024;
@@ -44,7 +44,6 @@ internal sealed class McpServer(Stream output, string folder)
     private readonly Lock gate = new();
     private readonly Dictionary<RequestId, CancellationTokenSource> pending = [];
     private readonly Channel<McpRequest> requests = Channel.CreateUnbounded<McpRequest>(new() { SingleReader = true });
-    private readonly McpProtocol protocol = new(folder);
     private bool ended;
 
     /// <summary>Serves one client until its input ends or it is gone. What is not answered then is cancelled, and no running check is waited for.</summary>
@@ -194,7 +193,7 @@ internal sealed class McpServer(Stream output, string folder)
             try
             {
                 request.Stop.ThrowIfCancellationRequested();
-                (json, sent) = this.protocol.Answer(request);
+                (json, sent) = answer(request);
             }
             catch (OperationCanceledException) when (request.Stop.IsCancellationRequested)
             {

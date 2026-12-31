@@ -309,6 +309,25 @@ public sealed class McpTryTest : IDisposable
         }
     }
 
+    // With its last state a project is forgotten, so its next answer has nothing to compare with.
+    [Fact]
+    public async Task AProjectIsForgottenWithItsLastState()
+    {
+        this.Project("A", string.Empty, ("main.kimi", Valid));
+        this.Project("B", string.Empty, ("main.kimi", Valid));
+        await using var client = new McpTestClient(this.directory);
+        var (first, _) = await client.TryAsync(new { project = "A" });
+        for (var i = 0; i < 8; i++)
+        {
+            this.Write("B/main.kimi", $"func f() -> i32 => {i}\n");
+            Assert.Equal(i == 7, (await client.TryAsync(new { project = "B" })).Json.TryGetProperty("released", out _));
+        }
+
+        var (again, _) = await client.TryAsync(new { project = "A" });
+        Assert.Equal(Number(first), Number(again));
+        Assert.False(again.TryGetProperty("changed", out _));
+    }
+
     // A state outlives its files: its answers go on, by the request that an answer named, when the folder is gone.
     [Fact]
     public async Task AStateOutlivesItsFolder()
