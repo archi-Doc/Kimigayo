@@ -161,6 +161,13 @@ public class OriginHeaderTest
     [InlineData("func f {origin a} (x: raw{a}/i32) -> i32 => 0", "InvalidOriginBinding_Kd 1:23 raw{a}/i32")]
     public void ANameWhoseUsesAreNotKnownIsNotJudged(string source, string records) => Assert.Equal(records, Records(source));
 
+    // 23.1.2: the rule reads the braces alone, so a Type that fails for its arguments or its target has its own record beside the header's.
+    [Theory]
+    [InlineData("func f {origin a} (x: Tree{a}) -> i32 => 0\n" + Tree, "InvalidOriginBinding_Kd 1:16 | InvalidTypeFormation_Kd 1:23")]
+    [InlineData("func f {origin a} (x: objref{a}/ref/i32) -> i32 => 0", "InvalidOriginBinding_Kd 1:16 | InvalidTypeFormation_Kd 1:23")]
+    public void ANameIsJudgedBesideAFailureOfTheTypeItself(string source, string records)
+        => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(source + Main).Select(static x => string.Join(' ', x.Split(' ', 3)[..2]))));
+
     [Theory]
     [InlineData("func f<T> {origin a, origin b} (x: ref/ref{a}/T, y: ref/ref{b}/T) -> ref{a and b}/T => x@follow")]
     [InlineData("struct Bag\n    public init {origin o} (list: ref/ref{o}/i32, p: ref{o}/i32) => ()")]
