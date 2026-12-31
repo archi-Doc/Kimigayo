@@ -159,9 +159,29 @@ public partial class TypeIdentityTest
         CompilationTestHelper.AssertRecordsAtLines(stated, program, string.Empty);
     }
 
+    // SPEC 8.10, 10.7: a maker of a longer Origin serves at each shorter one, the meet of what a `var` takes (15.3.6) included; an eater of a long number does not take a short one. Fail-before: the
+    // eater was accepted and kept a dead frame's number.
+    [Theory]
+    [InlineData("two makers", "    var m = Maker.init(f, x)\n    m = Maker.init(f, y)\n")]
+    [InlineData("a number of the body", "    let near = 3\n    var m = Maker.init(f, x)\n    m.last = near@ref\n    m.last = y\n")]
+    [InlineData("a number of a loop", "    let near = [1, 2, 3]\n    var m = Maker.init(f, x)\n    for i in near@ref => m.last = i\n")]
+    public void AMakerServesAtEachShorterOrigin(string does, string body)
+        => CompilationTestHelper.AssertRecordsAtLines(does, Making("F is Callable<() -> ref{a}/i32>\n    F is Callable<() -> ref{b}/i32>\n    F is Copy", body), string.Empty);
+
+    [Theory]
+    [InlineData("short", "UnprovenConstraint_Kd: var m = Eater.init(f@move, e)")]
+    [InlineData("e", "")]
+    public void AnEaterTakesNoShorterNumber(string number, string record)
+        => CompilationTestHelper.AssertRecordsAtLines(number, Making("F is Callable<(ref{static}/i32) -> ()>", "    var m = Eater.init(f@move, e)\n    m.last = " + number + "\n"), record);
+
     [Fact]
     public void AJobLogsTheLongNumber()
         => ScalarEmissionTest.EmitFixture("TypeIdentityInferredHolders", Holding(OwnedPart, "    var v = Job.init(Tag.init(e))\n    v.held = Tag.init(NUMBER)\n    var w = Sign<P>.init(e)\n    w.text = NUMBER\n", "e"), "5\n5\n");
+
+    private static string Making(string premises, string body)
+        => "struct Maker<F> {origin a}\n    F is Callable<() -> ref{a}/i32>\n    public let make: F\n    public var last: ref{a}/i32\n    public init(make: F, last: ref{a}/i32)\n        self.make = make@move\n        self.last = last\n" +
+            "struct Eater<F> {origin a}\n    F is Callable<(ref{a}/i32) -> ()>\n    public let eat: F\n    public var last: ref{a}/i32\n    public init(eat: F, last: ref{a}/i32)\n        self.eat = eat@move\n        self.last = last\n    drop\n        self.eat(self.last)\n" +
+            $"func pick<F>(f: F, x: ref{{origin a}}/i32, y: ref{{origin b}}/i32, short: ref/i32, e: ref{{static}}/i32) -> i32\n    {premises}\n{body}    return m.last@follow\npublic func main() => ()\n";
 
     private static string Holding(string premises, string body, string number)
         => InferredHolders + "func use<P>(short: ref/i32, e: ref{static}/i32) -> ()\n    P is Kind\n" + premises + body.Replace("NUMBER", number).Replace("TAG", number == "short" ? "t@ref" : "Store.five@ref") +
