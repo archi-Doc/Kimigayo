@@ -5,8 +5,9 @@
 // - Inputs: the entries that start binding a body or a declaration (BindHeader, BindFunction, BindConcreteClosure, BindAccessorBody, a
 //   Property's initializer, ValidateOriginRelations, and a local's declaration: BindVariable and BindType, PLAN G1369), each through
 //   EnterBody, with the one value of each body (FunctionBody, a default template's, AccessorBody, InitializerBody).
-// - Outputs: BindingObligation.Body (AddObligation), BoundOrigin.Body (OriginAtom, OpenOrigin; defined for non-declaration binders),
-//   BindingSymbol.DeclaringBody (the index walk's: a Closure's, a named function's
+// - Outputs: BindingScope.Body, the one name of the body that a scope and what is asked in it stand in, written by the index walk as it enters each body
+//   (EnterIndexBody, KeptScope) and read by every judgment made in a scope, whoever asks and when; BindingObligation.Body (AddObligation), BoundOrigin.Body (OriginAtom, OpenOrigin;
+//   defined for non-declaration binders), BindingSymbol.DeclaringBody (the index walk's: a Closure's, a named function's
 //   and a local's, IndexNode and DeclareFunction), the frame of a FormedTypes row (FormationFrame, which each producer writes from the
 //   frame it forms the node in, FormedTypeRows), and the decision-time rule's scope (BindNode's end asks FailedWrittenType for a use
 //   bound in a body only, E3e).

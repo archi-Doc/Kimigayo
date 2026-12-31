@@ -3180,3 +3180,115 @@ public func main()
 - **Program** (was PLAN G1891, by reading): `struct G<A, C>` with `C is Option<A>`, `Self is Box<A>` and `Self is Box<Pair<i32, C>>`.
 - **Right by SPEC:** the two never meet (8.9.1 step 2). **Today:** (dev 1c10f4b8a) `MayUnify` answers "may meet"; whether a record follows is not known (my `r12-twoconf-v` fails for two `put` of its own).
 - **Why it is not fixed:** no line says what the struct is for. No harm.
+
+## UC232 A function value whose clause ties an Origin that none of its inputs names
+
+- **Program** (was PLAN G3956; `artifacts/units/f-repairs/q1720/sd/d2-v`):
+
+  ```kimi
+  contract Src
+      associate V{origin p}
+  struct Num
+      Self is Src
+      associate V{_} is i32
+  struct Fr
+      Self is Src
+      associate V{origin p} is ref{p}/i32
+  func same<K, s/T>(a: s{origin q}/T, b: ref{origin r}/i32) -> i32
+      K is Src
+      s is owner or ref
+      K.(Src).V{q} is ref{r}/i32
+      return 1
+  func use(y: ref/i32) -> i32
+      let f: (i32, ref{y}/i32) -> i32 = same<Fr, owner/i32>
+      return f(1, y)
+  public func main() => ()
+  ```
+
+  Further programs of the cause, below `artifacts/units/f-repairs/`: `q1718/rv3/{n1-i,n1w-i}`, `q1720/rd/{r04-i,r14-i}`,
+  `q1720/hl/{idc-v,ids-v}`, the example's `h` of 15.3.7; with an untyped literal at the slot: `q1720/rv/{e1t,e2t,e1g}-i`,
+  `q1720/rv4/l-open-none-v`.
+- **Right by SPEC:** VALID (15.3.6: a variable without a candidate, or a `var`'s region whose candidate is `static`, stays an inferred
+  region, and the relation only constrains it, 15.6.5). SPEC 15.3.7 shows it as a valid example
+  (`let h: (i32, ref{y}/i32) -> i32 = same<Fr, owner/i32>`).
+- **Today:** `UnprovenConstraint_Kd` where a function value's fit asks the identity or the Contract's argument (what Q-1720, W-723,
+  leaves). **Way out:** the direct call, which proves both (DECISIONS R7-M789).
+- **Cause:** the region of the value's fit is hidden; the clause is not proven over it.
+- **Why it is not fixed:** no everyday program. No harm.
+
+## UC233 A Closure's header that needs two lifetimes of the body around it to be one
+- **Program** (`artifacts/units/f-repairs/g4031/rv/p/d-clohead-main-v`):
+
+  ```kimi
+  struct Same<A, B>
+      A is B
+      public let a: A
+      public let b: B
+      public init(a: A, b: B)
+          self.a = a@move
+          self.b = b@move
+  public func main()
+      let a = 3
+      let b = 4
+      var x = a@ref
+      var y = b@ref
+      let f = func [] (s: Same<ref{x}/i32, ref{y}/i32>) -> i32 => s.a@follow
+      let r = f(Same.init(x, y))
+      Console.writeLine("\(r)")
+  ```
+- **Right by SPEC:** VALID (8.2.3: the identity is a relation of two regions of the body, and both are open, since `x` and `y` are `var`); it prints `3`.
+- **Today:** `UnprovenConstraint_Kd` at the header (dev 3f3115072; Q-1860 does not change it). **Way out:** `Same<ref{x}/i32, ref{x}/i32>`.
+- **Cause (by reading):** a Closure's header is formed as a declaration, whose clauses are proven from premises alone; the regions that it names belong to the body around it.
+- **Why it is not fixed:** nobody writes a struct whose clause makes its two Type parameters one Type and then names two lifetimes for them in a Closure's header. Run on dev and on Q-1860, Release and Debug: refused, no harm.
+
+## UC234 A virtual call whose argument is a Generic struct with a clause between its two arguments
+- **Program** (`artifacts/units/f-repairs/g4031/rv/p/d-overid-v`):
+
+  ```kimi
+  struct Same<A, B>
+      A is B
+      public let a: A
+      public let b: B
+      public init(a: A, b: B)
+          self.a = a@move
+          self.b = b@move
+  open struct Reader<T>
+      public init() => ()
+      public virtual func read(self: objref/Self, s: Same<T, T>) -> i32 => 1
+  struct Own {origin w} : Reader<ref{w}/i32>
+      public init() : base() => ()
+      override func read(self: objref/Self, s: Same<ref{w}/i32, ref{w}/i32>) -> i32 => s.a@follow
+  func run(x: ref/i32) -> i32
+      let o = Own{x}.init()@obj
+      return o.read(Same.init(x, x))
+  public func main()
+      let x = 3
+      Console.writeLine("\(run(x@ref))")
+  ```
+- **Right by SPEC:** VALID (8.2.3: `T` is one Type, so `Same<T, T>` is well formed); it prints `3`.
+- **Today:** `UnprovenConstraint_Kd` at the call `o.read(..)` (dev 3f3115072; Q-1860 does not change it). **Way out:** a struct with one Type parameter.
+- **Cause:** not traced; the clause of `Same<T, T>`, with `T` the base's `ref{w}/i32`, is not proven where the call reads the header through the derived struct.
+- **Why it is not fixed:** as UC233: the clause makes the second Type parameter useless, so nobody writes it. Run on dev and on Q-1860, Release and Debug: refused, no harm.
+
+## UC236 Two Types that differ only past a million characters of their names
+
+- **Program:** `artifacts/units/f-repairs/q1864/rv/p/diff-last-18-i`; in steps: `struct S0<T>` with a Tuple `(T, i32)` and one `(T, i64)`, then 18 structs that each hold the one before over `(T, T)`; one innermost Tuple is assigned to the other.
+- **Right by SPEC:** INVALID (3.8), told at the assignment with both Types, `i32` against `i64`.
+- **Today** (Q-1864): the right record at the right place, but both Types are cut in front of the difference, so the text shows the same words twice; before it showed the two ends.
+- **Cause:** `DiagnosticLimits.TypeText` (DECISIONS BU-315): what comes past 1,048,576 characters is the elision mark.
+- **Why it is not fixed:** nobody writes a Type whose name has a million characters. 16 levels show the difference as before. No harm.
+
+## UC237 Three hundred records with Type names of a million characters each
+
+- **Program:** `artifacts/units/f-repairs/q1864/rv/p/many16-i`; in steps: 300 Constraints that fail over a struct of 16 doubled levels.
+- **Right by SPEC:** INVALID, each told; it is.
+- **Today** (dev a14210727 and Q-1864 alike): the right records, but 1.2 GB of memory (1.7 GB with 30 levels, which dev could not end).
+- **Cause:** each record keeps its whole texts until the end of the check.
+- **Why it is not fixed:** as UC236; it ends in seconds with the right records. No harm.
+
+## UC240 A clause that makes two Types one, between two finished borrows, at a place that may be shortened
+
+- **Program:** `artifacts/units/f-repairs/g4031/w756/grid/cov-let-let-{let,var,arg}`: `let j = if c => o@move else => like(m@ref)` with `like<T, U>(u: ref/Option<U>) -> Option<T>`, `T is U`, and o, m `Option<ref/i32>` of two locals.
+- **Right by SPEC:** INVALID (8.2.3 with 15.3.6: the two borrows are finished and are not one Origin), as its contravariant twin is refused (a blind reader .85, the third reviewer .7).
+- **Today** (dev and Q-1860 alike): accepted.
+- **Why it is not fixed:** no harm: the Loan of m goes into j, and each of eleven programs that would misuse it has its `ComparisonLoanConflict_Kd` (`artifacts/units/f-repairs/g4031/w756/loan.tsv`, `artifacts/units/f-repairs/g4031/rv3/cov-*`). A mend would refuse programs that dev accepts and that do no harm, so it is a candidate for a revision of the text, not of the compiler.

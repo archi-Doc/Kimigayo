@@ -60,11 +60,6 @@ public sealed partial class Binding
         return null;
     }
 
-    // The body a judgment in `scope` is made in, the one that forms the scope's Origins (EnterBody), whoever asks and when: no body for a
-    // declaration's scope and a Field initializer's, where a region or a Borrow's Origin is fixed in none.
-    private ExecutableBody JudgedBody(BindingScope scope)
-        => scope.Function is { } function ? AccessorBody(FunctionBody(function, this.symbols.GetValueOrDefault(function))) : default;
-
     // SPEC 15.2.3, 8.15.2: an Origin of a Type's OwnedOrigins is Owned when it is proven to outlive `static` in each borrow pattern of the
     // judgment's cases, from that pattern's premises (its borrows and the slot's Condition are the proof's condition, 15.6.5), each region
     // the judgment's body reads as its value in that case read so (ValueIn: a `let` region of that body, a `var` region of it once it is
@@ -109,22 +104,16 @@ public sealed partial class Binding
         var resolved = origin is null ? null : this.ResolveReceiver(this.CompletedOrigin(origin));
         var proven = resolved is not null;
         Koto? rests = null; // the part a pattern that held only by a resting end rests on
-        Koto? function = scope.Function; // the function whose body asks, as RegionBody names a body
+        var function = this.BodyFunction(scope.Body); // the function whose body asks, as RegionBody names a body
         var at = resolved is null ? null : RegionOperand(resolved)?.Binder;
         var cases = at is null ? BorrowPattern.None : this.VaryingBinders(at);
         if (proven)
         {
-            // SPEC 15.3.6, 15.6.1 (PLAN G2990): the body being bound asks, whatever its kind: a module's top-level statements, an accessor and an
-            // initializer have no function of their own in their scope, so it is named as RegionBody names a region's. Any other question without
-            // a function is a declaration's, asked while a function's body is bound (what a Field's Type requires, PLAN G3482), the second one of
-            // top-level statements (the Final loop) or MIR's about an instance's Type, whose Self can hold the Origins of several functions, none
-            // of them the instance's (VirtualApplicability): each is read in the function that binds it or forms its region, with that function's
-            // premises and cases, its value being final.
-            if (function is null && this.formingBody.IsBody && this.formingBody.Definition?.Declaration is not FunctionKoto)
-            {
-                function = this.BodyFunction(this.formingBody);
-            }
-            else if (function is null && (at is not null ? BodyOwner(at) : resolved!.Binder as FunctionKoto) is { } home)
+            // SPEC 15.3.6, 15.6.1: a question in no body is a declaration's, asked while a body is bound (what a Field's Type requires, PLAN G3482),
+            // or MIR's about an instance's Type, whose Self can hold the Origins of several functions, none of them the instance's
+            // (VirtualApplicability): each is read in the function that binds it or forms its region, with that function's premises and cases, its
+            // value being final.
+            if (!scope.Body.IsBody && (at is not null ? BodyOwner(at) : resolved!.Binder as FunctionKoto) is { } home)
             {
                 (function, scope) = (home, this.ConstraintScope(home));
             }
@@ -139,7 +128,7 @@ public sealed partial class Binding
             var varying = cased ? cases.GetValueOrDefault() : BorrowPattern.None;
 
             var use = JudgedAt(scope);
-            var body = this.JudgedBody(scope);
+            var body = scope.Body;
             var leaf = new StaticLeaf(this, use, body, function);
             var borrows = slot & varying;
             while (true)

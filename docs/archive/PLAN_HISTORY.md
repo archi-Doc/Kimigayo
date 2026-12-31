@@ -1934,6 +1934,9 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - moved to UNSETTLED_CODE UC229: **G2425** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
   - moved to UNSETTLED_CODE UC230: **G3110** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
   - moved to UNSETTLED_CODE UC231: **G1891** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - **G4031** by Q-1860 (W-758, DECISIONS R7-M865): a clause over a region of the body is proven in a getter, a setter, an initializer, a default and a module's top-level statements as in a function.
+  - **G4033** by Q-1860 (W-758, DECISIONS R7-M865): accepted in functions already on dev d0010c698; `q1769/p/a15` is INVALID by 8.2.3 (two finite Origins).
+  - moved to UNSETTLED_CODE UC232: **G3956** (2026-12-31, Front's draft `artifacts/units/f-repairs/g4031/docs.md`).
   - **G3275** closed by the owner's O-1408 (DECISIONS Q146): the missing name and the result that does not fit stand in one initializer.
   - **G1837**, part (a), closed by the owner's O-1408 (DECISIONS Q146): the missing `@move` stands in a source of the selection that fails; part (b), a statement in a block, stays.
   - **G3852** closed by the owner's O-1408 (DECISIONS Q146) and out of UNSETTLED_CODE UC221: the three slips stand in one written Type.
@@ -1954,3 +1957,4 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G3288** closed by the owner's O-1408 (DECISIONS Q146): both clauses are asked of one call; the second is told once the first is mended.
   - **G3271** closed by the owner's O-1408 (DECISIONS Q146) and out of UNSETTLED_CODE UC221: the misspelt argument and the second slip stand in one written Type.
   - **G4167** with **G4134** by Q-1861 (W-757, DECISIONS R7-M864, widened): what a declared Type states begins with what it stores, so a value of a family that a struct, an enum or an object holds tells what it passes on. A converter's law is read where a struct holds it too: `q1814/x/p/conv3-i` is refused in its body, `q1814/rv3/p/conv2-i` at the conformance.
+  - **G3126** by Q-1864 (W-758, DECISIONS BU-315): a record's text of a Type is bounded where it is written, so a Type that names a part twice at each level no longer ends in `CheckFaulted_Kd`; its twin in the C layout stays open as G4175.

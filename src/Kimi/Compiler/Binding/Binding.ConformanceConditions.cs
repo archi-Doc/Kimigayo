@@ -2222,7 +2222,7 @@ public sealed partial class Binding
     // relation that its comparison leaves is one that still stands, so that A5 judges it.
     private bool LeftToBody(BoundConstraint constraint, BindingScope scope)
     {
-        if (this.callableRows.Count == 0 || this.JudgedBody(scope) is not { IsBody: true } body)
+        if (this.callableRows.Count == 0 || scope.Body is not { IsBody: true } body)
         {
             return false;
         }
@@ -2262,6 +2262,7 @@ public sealed partial class Binding
             return;
         }
 
+        Debug.Assert(at.Scope.Body == this.formingBody, "A clause is owed in the body that its scope stands in, where its proof looks for the rows (NotOwed; InternalInvariant; PLAN G4031).");
         constraint = this.NormalizeProofConstraint(constraint, at.Scope, out _);
         var (start, first) = (this.comparisonRows.Count, this.owedKeys.Count);
         var holds = this.LeavesPlaces(constraint, at.Scope, at.Use);
