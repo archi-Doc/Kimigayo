@@ -113,8 +113,14 @@ public class OriginHeaderTest
     [InlineData("contract Source\n    associate Item\n" + Lens + "func f<T> {origin k} (x: ref/T, y: Option<ref{k}/i32>) -> i32\n    T is Source\n    T.(Source).Item is Cursor{k}\n    return 0")]
     [InlineData("func f {origin a} (x: (ref/Array<ref{a}/i32>) -> i32, y: () -> Option<ref{a}/i32>) -> i32 => 0")]
     [InlineData("func f {origin a} (x: ref/Array<(Array<ref{a}/i32>) -> i32>) -> i32 => 0")]
-    [InlineData("struct Outer {origin o}\n    public contract K\n        associate Item\nstruct Glass\n    Self is Outer{origin n}.K\n    associate Item is Option<ref{n}/i32>\nfunc f {origin a} (x: Glass.(Outer{a}.K).Item) -> i32 => 0", "Unsupported_Kd 7:23 Glass.(Outer{a}.K).Item")]
-    public void ANameThatNothingElseSaysStands(string source, string records = "") => Assert.Equal(records, Records(source));
+    public void ANameThatNothingElseSaysStands(string source) => Assert.Equal(string.Empty, Records(source));
+
+    // SPEC 15.4.2: the path of a Contract reference has no completion, so the one place of a Name there is none where the input could omit it.
+    [Theory]
+    [InlineData("func f {origin a} (x: Glass.(Outer{a}.K).Item) -> i32 => 0", false)]
+    [InlineData("func f(x: Glass.(Outer.K).Item) -> i32 => 0", true)]
+    public void ThePathOfAContractReferenceOmitsNoOrigin(string source, bool refused)
+        => Assert.Equal(refused, Records("struct Outer {origin o}\n    public contract K\n        associate Item\nstruct Glass\n    Self is Outer{origin n}.K\n    associate Item is Option<ref{n}/i32>\n" + source).Contains("InvalidOriginBinding_Kd", StringComparison.Ordinal));
 
     // 15.3.4, 23.1.2: over a failed clause that names it, a Name that stands at an input's own borrow is known, as where that layer declares it.
     [Theory]
