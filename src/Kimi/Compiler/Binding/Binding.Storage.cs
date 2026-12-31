@@ -17,9 +17,9 @@ public sealed partial class Binding
     private HiddenOrigins? hiddenOrigins; // PrepareStorage's walk, one per Binding; none before a conformance clause declares an Origin (OmittedOrigin).
 
     // The stored Types of a struct or enum instance: its declaration's base, Fields and Case payloads under the instance's
-    // substitution. They are substituted once per pass after PrepareStorage refilled the declaration, and on every request before; an
-    // instance first requested after the last pass on that request. Each is its kept part (KeptType), an associated projection
-    // completed as its subject specifies (CompleteProjections, DECISIONS BU-50). An erased instance is often the user's own Type (no Origins, or
+    // substitution. They are substituted once per pass after PrepareStorage refilled the declaration, once more where the conformances have said
+    // since what a stored projection is (KeepProjections), and on every request before; an instance first requested after the last pass on that
+    // request. Each is its kept part (KeptType, DECISIONS BU-50). An erased instance is often the user's own Type (no Origins, or
     // only `static`), so the erasure of a stored Type is the stored Type of the erased instance only then (R5-M39). The formation owns its height refusals inside the instance collector's answer frame (Binding.TypeHeight, R7-T1) and,
     // after Binding's run, under every after-run owner (PLAN G651 U2b): a stored Type past IMPL A.4's height leaves its part null and the
     // instance's HeightLimit set, the cause every reader of the instance reads (Binding's storage walk a limit, Layout its HeightLimit),
@@ -34,7 +34,8 @@ public sealed partial class Binding
             this.instances.Add(type, instance = new());
         }
 
-        if (adt is null || instance.Version != this.storageVersion || !Current(adt.Version, this.storageVersion))
+        var stage = (this.storageVersion * 2) + (this.keptReady ? 1UL : 0);
+        if (adt is null || instance.Version < stage || !Current(adt.Version, this.storageVersion))
         {
             // An instance is current exactly when the ADT it was formed from is: one formed from a stale ADT (before PrepareStorage
             // refreshes it in this run) is never current, so the refreshed ADT forms it again.
@@ -48,7 +49,7 @@ public sealed partial class Binding
                 instance.HeightLimit = this.CloseAnswer(formation); // No throw leaves it open (as InstanceCollector.Run's frame).
             }
 
-            instance.Version = adt is not null && Current(adt.Version, this.storageVersion) ? this.storageVersion : 0;
+            instance.Version = adt is not null && Current(adt.Version, this.storageVersion) ? stage : 0;
         }
 
         if (instance.HeightLimit && this.storageStack.Count == 0)
@@ -119,8 +120,10 @@ public sealed partial class Binding
         }
     }
 
-    // The Type a Field or Case payload declaration writes, before any instance substitutes it; null for none.
-    private static BoundType? WrittenType(Koto? declaration) => (declaration is null ? null : HirTables.TypeOf(declaration)) ?? (declaration is PropertyKoto property ? HirTables.Symbol(property)?.Type : null);
+    // SPEC 8.2.3 (PLAN G2300): the Type that a stored part's declaration writes, with its Origins, before any instance substitutes it: a Field's is its header's, since its node has the form
+    // that the declaration's own premises give it (ClassForm), which holds at the declaration's Origins alone; null for none.
+    private static BoundType? WrittenType(Koto? declaration)
+        => declaration is PropertyKoto property ? HirTables.Symbol(property)?.Type : declaration is null ? null : HirTables.TypeOf(declaration);
 
     private static bool IsStoredVariable(Koto node)
         => node is VariableKoto && node is not PropertyKoto { DeclarationKind: PropertyDeclarationKind.Computed or PropertyDeclarationKind.Requirement };
@@ -213,7 +216,8 @@ public sealed partial class Binding
     // The kept part of a declared Field, Case payload or base clause (Substitute; DECISIONS BU-50): its written Type with its completable
     // projections completed (CompleteProjections), then under the instance's substitution, completed again for the projections whose
     // subjects the substitution closes, then its closures closed in the instance (a stored Field initializer's closure holds it,
-    // DECISIONS BU-60: the closing step is last, on the completed instance); null where it does not substitute or names no Type (a
+    // DECISIONS BU-60: the closing step is last, on the completed instance). SPEC 8.2.3, 15.3.5 (PLAN G2300, G4072): `owner` stands, so its Constraints hold there, and a
+    // projection that stays has the form that its Self's conformance states whatever Origins its conditions name (KnownForm), once the conformances say it (keptReady); null where it does not substitute or names no Type (a
     // projection that finally names none, whatever its subject: a dependent of Binding's records, so the instance's storage is Rejected,
     // DECISIONS BU-38).
     private BoundType? KeptType(BoundType written, BoundType owner)
@@ -230,6 +234,7 @@ public sealed partial class Binding
         }
 
         var stored = this.StoredType(declared, owner) is { } substituted ? this.CompleteProjections(substituted, declaration) : null;
+        stored = this.keptReady && stored is { NamesAssociatedProjection: true } ? this.KnownForm(stored, this.scopes[declaration]) : stored;
         return stored is { ContainsNested: true } ? this.CloseHeldNested(stored, owner) : stored;
     }
 

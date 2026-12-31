@@ -72,10 +72,10 @@ public sealed partial class Binding
         return null;
     }
 
-    // SPEC 15.1.6, 23.1: the Subject whose in-place Borrow is a Subject Place's region (AcquireSubject, a match's or a loop's), else null;
-    // the region is shown by the Subject's text and related at it.
-    private static Koto? SubjectOf(BoundOrigin origin) => origin is { Kind: OriginKind.Inference, Binder: MatchKoto match } ? KotoHelper.UnwrapParentheses(match.Expression)
-        : origin is { Kind: OriginKind.Inference, Binder: ForKoto loop } ? KotoHelper.UnwrapParentheses(loop.Iterable) : null;
+    // SPEC 15.1.6, 23.1: the Subject whose in-place Borrow is a Subject Place's region (AcquireSubject, a match's, a named term's or a
+    // loop's; its owner's declaring part), else null; the region is shown by the Subject's text and related at it.
+    private static Koto? SubjectOf(BoundOrigin origin)
+        => origin is { Kind: OriginKind.Inference, Binder: MatchKoto or ForKoto or SyntaxFormKoto { Akind: KotoKind.NamedTerm } } ? KotoHelper.UnwrapParentheses(DeclaringPart(origin.Binder)!) : null;
 
     // SPEC 23.1: an Origin by its display kind and string, one row per kind of Origin a record names and no default (PLAN G239): an
     // Origin expression for static, a parameter or receiver, a slot (a parameter's projection, SlotProjection) or a meet; the source

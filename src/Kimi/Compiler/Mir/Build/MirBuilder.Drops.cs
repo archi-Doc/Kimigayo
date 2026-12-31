@@ -60,6 +60,24 @@ internal sealed partial class MirBuilder
         this.scopes.RemoveAt(index);
     }
 
+    // SPEC 14.10.1, 16.2.1: the registrations of a removed scope, a `require`'s names, go on as the innermost block's newest, in their order.
+    private void Extend(in DropScope removed)
+    {
+        if (removed.Count > 0)
+        {
+            ref var block = ref CollectionsMarshal.AsSpan(this.scopes)[this.lexical];
+            var rows = CollectionsMarshal.AsSpan(this.registrations);
+            var first = removed.Last;
+            while (rows[first].Prev >= 0)
+            {
+                first = rows[first].Prev;
+            }
+
+            rows[first] = rows[first] with { Prev = block.Last };
+            (block.Last, block.Count) = (removed.Last, block.Count + removed.Count);
+        }
+    }
+
     // Removes the open scopes from an index up, innermost first, which a body's end left (End) without cleaning them up again.
     private void Pop(int index)
     {
@@ -267,11 +285,14 @@ internal sealed partial class MirBuilder
         (this.scope, this.statementStart, this.current) = (scope, start, next);
     }
 
-    // SPEC 14.2.3: building goes on in a test's successor, where the tested bool's storage ends.
-    private void Enter(int block, MirPlace test)
+    // SPEC 14.2.3: building goes on in a test's successor, where the tested bool's storage ends (none of a condition that names a term, Test).
+    private void Enter(int block, MirPlace? tested)
     {
         this.current = block;
-        this.body.Push(block, MirStatement.Of(MirStatementKind.StorageDead, test, this.body.Locals[test.Root].Source));
+        if (tested is { } test)
+        {
+            this.body.Push(block, MirStatement.Of(MirStatementKind.StorageDead, test, this.body.Locals[test.Root].Source));
+        }
     }
 
     // An open scope: its id, its last registration and their count, and the innermost scopes of temporaries and of a block around it.

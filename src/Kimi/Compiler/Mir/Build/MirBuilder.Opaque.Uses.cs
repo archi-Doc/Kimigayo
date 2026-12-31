@@ -119,7 +119,8 @@ internal sealed partial class MirBuilder
         for (var i = start; i < count; i++)
         {
             var part = this.kept[i].Node;
-            var place = this.Place(part, Reserved(HirTables.KeptInput(part), part, HirTables.KeptAdjust(part), expected: null));
+            var place = HirTables.Op(part) is HirOp.Match or HirOp.Logical && KotoHelper.NamesTerm(part) ? this.Condition(part)
+                : this.Place(part, Reserved(HirTables.KeptInput(part), part, HirTables.KeptAdjust(part), expected: null));
             var node = i <= last ? part : site;
             this.kept[i] = (part, this.Secures(part, place) ? this.Secure(MirOperand.Copy(place), node).Place : place);
         }
