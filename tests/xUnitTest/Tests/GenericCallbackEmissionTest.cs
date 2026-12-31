@@ -15,6 +15,11 @@ public class GenericCallbackEmissionTest
         "func use2(h: (ref/i32) -> ref/i32) -> ()\n    let n: i32 = 2\n    Console.writeLine(\"u2 \\(h(n@ref)@follow)\")\n" +
         "let h: (ref/i32) -> ref/i32 = first\nlet k: (ref/i32) -> ref/i32 = first\n";
 
+    private const string KeptItself = "struct Res\n    let id: i32\n    public init(id: i32) => self.id = id\n    drop => Console.writeLine(\"drop \\(self.id)\")\n" +
+        "func walk<s/U>(a: s/U, d: i32) -> i32\n    s is owner or ref or rc\n    if d == 0 => return 1\n    let g = walk<s/U>\n    return g(a@move, d - 1)\n" +
+        "do\n    let r = Res.init(7)\n    Console.writeLine(\"\\(walk(r@ref, 2))\")\n    let k = walk<rc/Res>(Res.init(8)@rc, 2)\n" +
+        "    let n = walk<owner/Res>(Res.init(9), 2)\n    Console.writeLine(\"\\(k * n)\")\n";
+
     [Theory]
     [InlineData("i8", "7")]
     [InlineData("i32", "7")]
@@ -43,6 +48,9 @@ public class GenericCallbackEmissionTest
     [InlineData("HeaderEvidence", "func apply<T>(f: (T) -> T, v: T) -> T\n    T is Copy\n    return f(v)\nrequire apply(func [] (value: i32) -> i32 => value + 1, 2) == 3 else => $abort(\"header\")", "")]
     [InlineData("GenericElementCall", "func callAt<T>(fs: ref/Array<(T) -> T>, x: T) -> T => fs[0](x@move)\nlet fs: Array<(i32) -> i32> = [func [] (v) => v * 2]\nlet ws: Array<(i64) -> i64> = [func [] (v) => v + 7]\nrequire callAt(fs@ref, 3) == 6 and callAt(ws@ref, 1@i64) == 8@i64 else => $abort(\"element\")", "")]
     [InlineData("GenericFieldCall", "struct H<T>\n    public var f: (T) -> T\n    public init(f: (T) -> T) => self.f = f@move\nfunc run<T>(h: ref/H<T>, x: T) -> T => (h.f)(x@move)\nlet h = H<i32>.init(func [] (v) => v + 5)\nrequire run(h@ref, 1) == 6 else => $abort(\"field\")", "")]
+    // SPEC 8.15.2 (PLAN G4202): a function over a pair that keeps itself in a value and calls it, in each case: each value is destroyed once (its
+    // check did not end).
+    [InlineData("KeptItself", KeptItself, "1\ndrop 8\ndrop 9\n1\ndrop 7\n")]
     // SPEC 10.8: structural slot inference compares normalized Types, so the Function Types that two parameters spell, each with its own
     // per-call input, are one binding of T; it was NoApplicableOverload_Kd (2026-10-05).
     [InlineData("FunctionTypeSpellings", FunctionTypeRun + "run(use1, use2, h@move, k@move)", "u1 1\nu2 2\n")]
