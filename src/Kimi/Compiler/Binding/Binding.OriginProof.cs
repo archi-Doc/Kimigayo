@@ -1180,6 +1180,11 @@ public sealed partial class Binding
             }
 
             var (a, b) = (clause.Longer, clause.Shorter);
+            if (this.AwaitsPublication(cursor) && (GivesNone(a) || GivesNone(b)))
+            {
+                continue; // A row of `type`'s formation, for the one that PublishFormations builds.
+            }
+
             var obligation = new BindingObligation(BindingObligationKind.OriginOutlives, occurrence, BindingDeadline.BodyOrigins, null, a, b, Equality: clause.Equality, Clause: clause.Syntax, Domain: at == NestedInput) { Cases = new(RequiredCondition(clause.Cases.Fixed)), Stated = true, Layer = clause.Layer };
             if (!ReferenceEquals(a, b) &&
                 (ConstrainsRegions(this.OriginAtUse(a, occurrence, RegionCases.Every), this.OriginAtUse(b, occurrence, RegionCases.Every), this.formingBody) || !this.PublishedPremise(obligation, a, b)))
@@ -1200,6 +1205,17 @@ public sealed partial class Binding
             {
                 this.ClauseObligationPart(type.Components[i], occurrence, query, part);
             }
+        }
+
+        bool GivesNone(BoundOrigin end)
+        {
+            var none = end.Projection is { } projection && FormationOwner(occurrence) is { } owner && this.GivesNone(type, projection, occurrence, owner.Declaration);
+            for (var i = 0; !none && end.Kind == OriginKind.Intersection && i < end.Operands.Count; i++)
+            {
+                none = GivesNone(end.Operands[i]);
+            }
+
+            return none;
         }
     }
 

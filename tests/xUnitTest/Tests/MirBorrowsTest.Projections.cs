@@ -41,14 +41,16 @@ public sealed partial class MirBorrowsTest
         Assert.Equal(string.Empty, Cells(WrittenLate("Console.writeLine(shown)", "()") + declarations));
     }
 
-    // SPEC 8.2.3, 23.1.2 (PLAN G2421): what `Tray` stores is `U.Label`, whose evidence is the identity of `C.Load` alone. `Desk` keeps it, also beside a method or a Field whose own projection fails,
-    // which has its own record.
+    // SPEC 8.2.3, 23.1.2 (PLAN G2421): what `Tray` stores is `U.Label`, whose evidence is the identity of `C.Load` alone. `Desk` keeps it, also beside a method, a Field or
+    // another part of the same Field that fails, which has its own record.
     [Theory]
-    [InlineData("", "6:9", "")]
-    [InlineData("    public func odd<X>(self: ref/Self, x: ref/X.(Named).Label) -> i32\n        X is Named\n        return 0\n", "6:9", "")]
-    [InlineData("    public func odd<X>(self: ref/Self, x: ref/X.(Named).Label) -> i32 => 0\n", "6:9; 44:47 UnprovenConstraint_Kd", "44:47 UnprovenConstraint_Kd")]
-    [InlineData("    let other: Option<C.(Named).Label> = .None\n", "6:9; 44:5 DeclarationOrderWarning_Kd; 44:23 UnprovenConstraint_Kd", "44:5 DeclarationOrderWarning_Kd; 44:23 UnprovenConstraint_Kd")]
-    public void AStoredProjectionIsKeptByAnIdentityAlone(string member, string late, string early)
+    [InlineData("i32", "", "6:9", "")]
+    [InlineData("Need<C>", "", "6:9; 46:5 UnprovenConstraint_Kd; 46:32 UnprovenConstraint_Kd; 47:77 UnprovenConstraint_Kd", "46:5 UnprovenConstraint_Kd; 46:32 UnprovenConstraint_Kd; 47:77 UnprovenConstraint_Kd")]
+    [InlineData("C.(Named).Label", "", "6:9; 46:32 UnprovenConstraint_Kd; 47:60 UnprovenConstraint_Kd; 47:77 UnprovenConstraint_Kd", "46:32 UnprovenConstraint_Kd; 47:60 UnprovenConstraint_Kd; 47:77 UnprovenConstraint_Kd")]
+    [InlineData("i32", "    public func odd<X>(self: ref/Self, x: ref/X.(Named).Label) -> i32\n        X is Named\n        return 0\n", "6:9", "")]
+    [InlineData("i32", "    public func odd<X>(self: ref/Self, x: ref/X.(Named).Label) -> i32 => 0\n", "6:9; 51:47 UnprovenConstraint_Kd", "51:47 UnprovenConstraint_Kd")]
+    [InlineData("i32", "    let other: Option<C.(Named).Label> = .None\n", "6:9; 51:5 DeclarationOrderWarning_Kd; 51:23 UnprovenConstraint_Kd", "51:5 DeclarationOrderWarning_Kd; 51:23 UnprovenConstraint_Kd")]
+    public void AStoredProjectionIsKeptByAnIdentityAlone(string beside, string member, string late, string early)
     {
         var declarations = $$"""
             contract Named
@@ -75,21 +77,62 @@ public sealed partial class MirBorrowsTest
                 T.(Carrier).Load is Box<U>
                 public let item: Box<U>.(Named).Label
                 public init(item: Box<U>.(Named).Label) => self.item = item@move
+            struct Need<X>
+                X is Named
+                public let held: Option<X>
+            struct Pair<A, B>
+                public let one: A
+                public let two: Option<B> = .None
+                public init(one: A) => self.one = one@move
             struct Desk<C, U>
                 C is Carrier
                 C.(Carrier).Load is Named
                 C.(Carrier).Load is Box<U>
-                let tray: Tray<C, U>
-                public init(item: Box<U>.(Named).Label) => self.tray = Tray<C, U>.init(item@move)
+                let tray: Pair<Tray<C, U>, {{beside}}>
+                public init(item: Box<U>.(Named).Label) => self.tray = Pair<Tray<C, U>, {{beside}}>.init(Tray<C, U>.init(item@move))
                 public func open(self: Self) -> Box<U>.(Named).Label
                     let me = self@move
-                    return me.tray.item@move
+                    return me.tray.one.item@move
             {{member}}func start(lines: Slice<ref{origin w}/string>{origin d}, item: uniq{origin a}/ref{w}/string) -> Desk<Cart{a: a, w: w, d: d}, Fill{a: a, w: w, d: d}>
                 return Desk<Cart{a: a, w: w, d: d}, Fill{a: a, w: w, d: d}>.init(item)
 
             """;
         Assert.Equal(late, Cells(WrittenLate("()", "Console.writeLine(shown)") + declarations));
         Assert.Equal(early, Cells(WrittenLate("Console.writeLine(shown)", "()") + declarations));
+    }
+
+    // The same where no line says that `C` is `Work`: the Field that names `C.Other` fails, and what `Desk` has from `Tray` in another Field stands.
+    [Theory]
+    [InlineData("", "21:22 UnprovenConstraint_Kd; 22:23 UnprovenConstraint_Kd")]
+    [InlineData("    var other: Option<C.(Work).Other> = .None\n", "21:22 UnprovenConstraint_Kd; 22:23 UnprovenConstraint_Kd; 24:23 UnprovenConstraint_Kd")]
+    public void AStoredProjectionStandsBesideAFieldThatFails(string field, string records)
+    {
+        var declarations = $$"""
+            contract Work
+                associate Item
+                associate Other
+            struct Fill {origin a, origin w, origin d}
+                Self is Work
+                associate Work.Item is uniq{a}/ref{w}/string
+                associate Work.Other is i32
+                let earlier: Slice<ref{w}/string>{d}
+                public init(earlier: Slice<ref{w}/string>{d}) => self.earlier = earlier
+            struct Tray<T>
+                public let item: T.(Work).Item
+                public init(item: T.(Work).Item) => self.item = item@move
+            struct Desk<C>
+            {{field}}    let tray: Tray<C>
+                public init(tray: Tray<C>) => self.tray = tray@move
+                public func close(self: Self) -> Tray<C>
+                    let me = self@move
+                    return me.tray@move
+            func start(lines: Slice<ref{origin w}/string>{origin d}, item: uniq{origin a}/ref{w}/string) -> Desk<Fill{a: a, w: w, d: d}>
+                return Desk<Fill{a: a, w: w, d: d}>.init(Tray<Fill{a: a, w: w, d: d}>.init(item))
+
+            """;
+        string Written(string inside, string outside) => WrittenLate(inside, outside).Replace(".open()", ".close().item@move", StringComparison.Ordinal) + declarations;
+        Assert.Equal("6:9; " + records, Cells(Written("()", "Console.writeLine(shown)")));
+        Assert.Equal(records, Cells(Written("Console.writeLine(shown)", "()")));
     }
 
     // The same with the item behind a raw pointer that the desk keeps: what a stored projection has behind a raw layer counts as what a Field writes there.

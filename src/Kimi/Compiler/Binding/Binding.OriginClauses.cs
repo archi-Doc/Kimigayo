@@ -291,7 +291,7 @@ public sealed partial class Binding
     // so every remaining condition is computed from the declarations' public premises, whatever the Field order; the walk ends because a
     // formation is a set up to SPEC 15.2.3's implication (Holds: a pass that adds no new row to any set grew nothing) and a declaration's
     // atoms are finite up to it and to the declaration's identities: a nested occurrence whose Constraints hold gives no more projections than they name, for no
-    // Contract is recursive (R7-M583), and one that fails gives none without evidence (FormationEndImage; PLAN G2421). Then every declaration of the pass publishes its formation at once, the one write of FormationPublished, with one
+    // Contract is recursive (R7-M583), and one that fails gives none without evidence (GivesNone; PLAN G2421). Then every declaration of the pass publishes its formation at once, the one write of FormationPublished, with one
     // originStateVersion bump, so no premise environment built before is reused after; a frozen library declaration's stays published.
     private void PublishFormations()
     {
@@ -338,17 +338,11 @@ public sealed partial class Binding
         return declaration;
     }
 
-    // An end of a row as `declaration`'s formation holds it, read from the Type at `use` (PLAN G2421): a projection's atom by the key of its class there (KeyAtom; SPEC 8.2.3), so a Type
-    // that comes back under an identity adds no row; none for one that rests on a Constraint that fails at that Type (RestsOnConstraint), and so does its row.
-    private readonly struct FormationEndImage(Binding binding, Koto declaration, Koto use) : IOriginImage
+    // An end of a row as `declaration`'s formation holds it (PLAN G2421): a projection's atom by the key of its class there (KeyAtom; SPEC 8.2.3), so a Type that comes back under an identity adds no row.
+    private readonly struct FormationEndImage(Binding binding, Koto declaration) : IOriginImage
     {
         public BoundOrigin? Of(BoundOrigin atom)
-        {
-            var scope = binding.scopes[declaration];
-            return atom.Projection is not { } projection ? atom
-                : HirTables.TypeOf(use) is { } read && binding.RestsOnConstraint(projection, read, use, declaration) ? null
-                : HasTypeIdentity(scope) && binding.ClassesOf(scope, out _) is { } classes ? binding.KeyAtom(atom, classes) : atom;
-        }
+            => atom.Projection is not null && binding.scopes[declaration] is var scope && HasTypeIdentity(scope) && binding.ClassesOf(scope, out _) is { } classes ? binding.KeyAtom(atom, classes) : atom;
     }
 
     // Moves each declaration row of a formation root (FormationOwner) whose ends are declaration atoms, neither Unbound, and that is its
@@ -376,14 +370,13 @@ public sealed partial class Binding
                 }
 
                 this.obligationSet.Remove(new(row));
-                var image = new FormationEndImage(this, owner.Declaration, row.Use);
-                (longer, shorter) = (this.MeetImage(longer, ref image, out var first), this.MeetImage(shorter, ref image, out var second));
-                if (owner.Conformance || first || second)
+                if (owner.Conformance)
                 {
-                    continue; // SPEC 8.6.1 (O-820 (B')): a conformance's own row is its column's, owed at each use, never a formation's or judged here; one that rests on a failure is its dependent (FormationEndImage).
+                    continue; // SPEC 8.6.1 (O-820 (B')): a conformance's own row is its column's, owed at each use, never a formation's or judged here.
                 }
 
-                grew |= Publish(owner.Declaration, row, longer, shorter);
+                var image = new FormationEndImage(this, owner.Declaration);
+                grew |= Publish(owner.Declaration, row, this.MeetImage(longer, ref image, out _), this.MeetImage(shorter, ref image, out _));
             }
 
             // SPEC 22.1, 15.3.5, 15.3.2 (DECISIONS R7-M460): the own rule of a representation the compiler manages
