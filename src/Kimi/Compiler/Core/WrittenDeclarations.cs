@@ -1,0 +1,167 @@
+// Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
+
+using System.Diagnostics;
+using Kimi.Compiler.Lexing;
+using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
+
+namespace Kimi.Compiler;
+
+#pragma warning disable SA1402 // A record and the list that it stands in are one unit.
+
+// Where the declarations of one text are written: what the tree cannot say, since a merged container is one node for its fragments and a
+// declaration whose header cannot be read has none. The parser keeps it, asked for alone.
+// Input: the parser's calls while it reads one document: the hook of every written declaration (TokenReader.Declare), the end of each item
+// (Parser.ParseItems) and each item that could not be read (Omit). Output: the list by Start.
+// Invariants: two ranges are apart or one holds the other; a parse that nobody asks (Compilation.Declarations is null) pays nothing.
+// Prohibitions: no node, no kind, no exclusion and no enclosing declaration in a record; a reader asks the tree, or the ranges.
+
+/// <summary>Where one written declaration and its parts stand. <see cref="Start"/>, <see cref="Header"/> and <see cref="End"/> are the
+/// layout's and always exact; the other parts are a recovery's where it is <see cref="Guessed"/>.</summary>
+/// <param name="header">The start of its header's line: the first modifier, or else the introducer.</param>
+/// <param name="name">Its Name.</param>
+internal sealed class WrittenDeclaration(int header, SourceSpan name)
+{
+    /// <summary>Gets the start of the first token of its item, an Attribute's or a directive's, or of its documentation comment (SPEC 2.3).</summary>
+    public int Start { get; internal set; }
+
+    /// <summary>Gets the start of its header's line behind Attributes and directives: the first modifier, or else the introducer.</summary>
+    public int Header => header;
+
+    /// <summary>Gets its Name as written, a path whole; empty for an item that could not be read as a declaration.</summary>
+    public SourceSpan Name => name;
+
+    /// <summary>Gets the entries of its generic list, or null where it writes none.</summary>
+    public SourceSpan[]? Generics { get; init; }
+
+    /// <summary>Gets each parameter's Type, or its Name where it writes none, or null where it takes no list.</summary>
+    public SourceSpan[]? Parameters { get; init; }
+
+    /// <summary>Gets the end of its last token before the body, or <see cref="End"/> without one.</summary>
+    public int SignatureEnd { get; internal set; }
+
+    /// <summary>Gets its body, the expression behind <c>=&gt;</c> or the items of the block; empty without one.</summary>
+    public SourceSpan Body { get; internal set; }
+
+    /// <summary>Gets the end of its last token.</summary>
+    public int End { get; internal set; }
+
+    /// <summary>Gets a value indicating whether a syntax Error begins in its signature, so that its Name, lists, signature and body are a
+    /// recovery's.</summary>
+    public bool Guessed { get; internal set; }
+}
+
+/// <summary>The written declarations of one text, in the order of their starts.</summary>
+internal sealed class WrittenDeclarations
+{
+    private readonly List<WrittenDeclaration> items = [];
+    private readonly Stack<WrittenDeclaration> open = []; // Each within the one before it.
+
+    /// <summary>Gets the declarations, each before those it holds.</summary>
+    public IReadOnlyList<WrittenDeclaration> Items => this.items;
+
+    /// <summary>Gets a value indicating whether the text has no syntax Error, so that no declaration of it is missing here.</summary>
+    public bool Complete { get; private set; }
+
+    /// <summary>Lists the declarations of one text, read alone and for no target.</summary>
+    /// <param name="kimigayo">The compiler service.</param>
+    /// <param name="document">The text.</param>
+    /// <returns>The declarations.</returns>
+    public static WrittenDeclarations Of(Kimigayo kimigayo, SourceDocument document)
+        => Of(new Compilation(kimigayo, new Project(kimigayo)).Kotonoha, document);
+
+    /// <summary>Lists the declarations of a text while it is added to a module.</summary>
+    /// <param name="module">The module of a compilation without another text.</param>
+    /// <param name="document">The text.</param>
+    /// <returns>The declarations, the same whatever the target of the compilation.</returns>
+    internal static WrittenDeclarations Of(Kotonoha module, SourceDocument document)
+    {
+        var written = new WrittenDeclarations();
+        var compilation = module.Compilation;
+        compilation.CollectDocumentation = true;
+        compilation.Declarations = written;
+        module.AddSource(document);
+        compilation.Declarations = null;
+        written.Finish(compilation.Diagnostics);
+        return written;
+    }
+
+    /// <summary>Opens the record of the declaration whose signature the reader has read; the end of its item closes it.</summary>
+    /// <param name="reader">The reader, where the body follows or none does.</param>
+    /// <param name="declaration">The declaration, a function's for its parameters.</param>
+    /// <param name="name">Its Name.</param>
+    /// <param name="generics">Its generic list.</param>
+    /// <param name="comment">Its documentation comment.</param>
+    internal void Open(in TokenReader reader, Koto declaration, SourceSpan name, List<TypeKoto>? generics, DocumentationComment? comment)
+    {
+        var header = reader.TokenSpanAt(reader.HeaderPosition).Start;
+        var block = 0;
+        while (reader.PeekKind(block) == TokenKind.Separator)
+        {
+            block++;
+        }
+
+        this.open.Push(new(header, name)
+        {
+            Start = comment?.Span.Start ?? header,
+            Generics = generics?.Select(static x => x.Span).ToArray(),
+            Parameters = declaration is FunctionKoto { IsDestructor: false } function ? function.Parameters.Select(static x => x.Type.Span).ToArray() : null,
+            SignatureEnd = reader.PreviousSyntaxEnd,
+            Body = reader.CurrentTokenKind == TokenKind.EqualsGreaterThan ? new(reader.PeekToken(1).Start, 0)
+                : reader.PeekKind(block) == TokenKind.StartBlock ? new(reader.PeekToken(block).Start, 0)
+                : default,
+        });
+    }
+
+    /// <summary>Ends an item: closes the record of the declaration it is, if it is one.</summary>
+    /// <param name="start">The start of the item's first token.</param>
+    /// <param name="end">The end of its last token.</param>
+    internal void EndItem(int start, int end)
+    {
+        if (!this.open.TryPeek(out var item) || item.Header < start)
+        {
+            return; // It declared nothing; an enclosing declaration's record stays open.
+        }
+
+        this.open.Pop();
+        Debug.Assert(!this.open.TryPeek(out var outer) || outer.Header < start, "An item is at most one declaration.");
+        item.Start = Math.Min(item.Start, start);
+        item.End = end;
+        if (item.Body.Start < end && item.Body != default)
+        {
+            item.Body = SourceSpan.FromBounds(item.Body.Start, end);
+        }
+        else
+        {
+            (item.SignatureEnd, item.Body) = (end, default);
+        }
+
+        this.items.Add(item);
+    }
+
+    /// <summary>Records an item that could not be read as a declaration, once it is skipped: from its header's line to its end, without a Name.</summary>
+    /// <param name="reader">The reader behind the item.</param>
+    internal void Omit(in TokenReader reader)
+    {
+        var header = reader.TokenSpanAt(reader.HeaderPosition).Start;
+        var end = Math.Max(header, reader.PreviousSyntaxEnd);
+        this.items.Add(new(header, default) { Start = header, SignatureEnd = end, End = end });
+    }
+
+    // Which Conditions a target or a project gives is no fact of the text: without them each Name of a Condition is unknown.
+    private void Finish(DiagnosticOwner diagnostics)
+    {
+        var errors = diagnostics.Finalize(DiagnosticPartition.Syntax, DiagnosticPartition.Syntax).Diagnostics
+            .Where(static x => x.Severity == DiagnosticSeverity.Error && x.Code != nameof(DiagnosticCode.UnknownCompileTimeName_Kd))
+            .Select(static x => x.Span?.Start ?? 0).Order().ToArray();
+        this.Complete = errors.Length == 0;
+        foreach (var item in this.items)
+        {
+            var first = Array.BinarySearch(errors, item.Header);
+            first = first < 0 ? ~first : first;
+            item.Guessed = first < errors.Length && errors[first] <= item.SignatureEnd;
+        }
+
+        this.items.Sort(static (x, y) => x.Start != y.Start ? x.Start.CompareTo(y.Start) : y.End.CompareTo(x.End));
+    }
+}

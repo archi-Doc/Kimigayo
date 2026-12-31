@@ -112,6 +112,7 @@ public static partial class Parser
         where TList : IItemList, allows ref struct
     {
         var hasSourceItem = false;
+        var written = reader.Written;
         while (reader.CanRead)
         {
             reader.SkipSeparators();
@@ -157,6 +158,7 @@ public static partial class Parser
                 continue;
             }
 
+            var start = reader.CurrentTokenRange.Start;
             var unavailableDeclaration = ConsumeAttributeAndModifier(ref reader, stopAtCaseGroupBoundary);
             if (unavailableDeclaration)
             {
@@ -192,6 +194,8 @@ public static partial class Parser
             {
                 list.ParseItem(ref reader);
             }
+
+            written?.EndItem(start, reader.PreviousSyntaxEnd);
         }
 
         // The tokenizer closes every block at the end of the source; the loop ends here only after the block's EndBlock.

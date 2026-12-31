@@ -76,6 +76,10 @@ public partial class Compilation
     /// <summary>Gets or sets a value indicating whether subsequent parses collect optional documentation. Disabled by default.</summary>
     public bool CollectDocumentation { get; set; }
 
+    /// <summary>Gets or sets the record that the parser keeps of the written declarations, or null, as in every check: only
+    /// <see cref="WrittenDeclarations.Of(Kotonoha, SourceDocument)"/> asks for one.</summary>
+    internal WrittenDeclarations? Declarations { get; set; }
+
     /// <summary>Gets or sets a value indicating whether the primary project's test declarations are checked. Changing mode revokes prior analysis.</summary>
     public bool IsTestBuild
     {

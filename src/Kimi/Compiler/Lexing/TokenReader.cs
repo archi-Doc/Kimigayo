@@ -300,13 +300,22 @@ public ref partial struct TokenReader
         }
     }
 
+    /// <summary>Gets the record of written declarations that the parse keeps, or null where nobody asks.</summary>
+    internal readonly WrittenDeclarations? Written => this.compilation.Declarations;
+
     /// <summary>Declares the item of the innermost item prefix: the one hook of every written declaration but a local binding, which
     /// only documents. It is called where the body follows or none does, so what stands before the reader is the whole signature.</summary>
     /// <param name="declaration">The declaration.</param>
+    /// <param name="name">Its Name as written, or the default value where it could not be read.</param>
     /// <param name="headerEnd">The end of the header that documentation is associated with (<see cref="Document"/>).</param>
     /// <param name="attributes">The declaration's attributes.</param>
-    internal readonly void Declare(Koto declaration, int headerEnd, AttributeKoto? attributes = null)
-        => this.Document(declaration, headerEnd, attributes);
+    /// <param name="generics">The generic list that this header writes.</param>
+    internal readonly void Declare(Koto declaration, SourceSpan name, int headerEnd, AttributeKoto? attributes = null, List<TypeKoto>? generics = null)
+    {
+        // In excluded syntax too, which documents nothing.
+        this.Written?.Open(in this, declaration, name, generics, this.CodeContext.Documentation?.CommentOf(this.HeaderPosition, attributes, this.tokens));
+        this.Document(declaration, headerEnd, attributes);
+    }
 
     /// <summary>Associates documentation with a declaration whose header runs from its written start (<see cref="HeaderPosition"/>) to
     /// <paramref name="headerEnd"/>. Only the item production of the innermost item prefix calls it; an item list nested in its header
