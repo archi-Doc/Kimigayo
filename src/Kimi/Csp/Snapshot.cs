@@ -1,5 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using Kimi.Checking;
 
 namespace Kimi.Csp;
@@ -22,6 +24,10 @@ internal sealed class Snapshot
 
     /// <summary>Gets the catalogue: the state of every input.</summary>
     public IReadOnlyDictionary<InputKey, InputState> States { get; }
+
+    /// <summary>Gets the lowercase hexadecimal SHA-256 of the catalogue, computed when it is first asked for. Two Snapshots with one identity give
+    /// the same check results; it holds no time, no size, no absolute path but of an input on another drive, and no word of the host.</summary>
+    public string Id => field ??= this.ComputeId();
 
     /// <summary>Closes a project's inputs: loads the project and reads every part of its inputs (<see cref="ProjectInputs.ReadAll"/>) for every
     /// configured target in both modes, or without a target where it has none.</summary>
@@ -79,5 +85,60 @@ internal sealed class Snapshot
         }
 
         return true;
+    }
+
+    // A version tag, then every item in ordinal order of its name: its kind, name and pattern, and its state. Every string has its length before it
+    // and is written as its UTF-16 units, since a listed name need not be well-formed.
+    private string ComputeId()
+    {
+        using var stream = new MemoryStream();
+        using var writer = new BinaryWriter(stream);
+        var folder = Path.GetDirectoryName(this.Input.Value)!;
+        Write("kimi.snapshot/1");
+        foreach (var (name, key, state) in this.States.Select(x => (Name: NameOf(x.Key.Identity), x.Key, x.Value))
+            .OrderBy(static x => x.Name, StringComparer.Ordinal).ThenBy(static x => x.Key.Kind).ThenBy(static x => x.Key.Pattern, StringComparer.Ordinal))
+        {
+            writer.Write((byte)key.Kind);
+            Write(name);
+            Write(key.Pattern);
+            if (state.Failure is { } failure)
+            {
+                writer.Write(state.Absent ? 'a' : 'f');
+                Write(failure.Identity.Type);
+                writer.Write(failure.Identity.Code);
+            }
+            else if (state.Names is { } names)
+            {
+                writer.Write('n');
+                writer.Write(names.Length);
+                foreach (var listed in names)
+                {
+                    Write(Path.GetFileName(listed)); // The folder is the item's name.
+                }
+            }
+            else if (state.Content!.Digest is { } digest)
+            {
+                writer.Write('c');
+                Write(digest);
+            }
+            else
+            {
+                writer.Write('t');
+                writer.Write(state.Content.Marked);
+                Write(state.Content.Body);
+            }
+        }
+
+        writer.Flush();
+        return Convert.ToHexStringLower(SHA256.HashData(stream.GetBuffer().AsSpan(0, (int)stream.Length)));
+
+        // The name relative to the project's folder, with '/'; an input on another drive has only its own.
+        string NameOf(SourceIdentity identity) => Path.GetRelativePath(folder, identity.Value).Replace(Path.DirectorySeparatorChar, '/');
+
+        void Write(string text)
+        {
+            writer.Write(text.Length);
+            writer.Write(MemoryMarshal.AsBytes(text.AsSpan()));
+        }
     }
 }

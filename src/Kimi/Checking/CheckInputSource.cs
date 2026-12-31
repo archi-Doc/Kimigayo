@@ -97,11 +97,13 @@ internal sealed class SourceContent
     /// cannot hold.</summary>
     public string? Digest => this.digest ??= this.Encodable ? Convert.ToHexStringLower(SHA256.HashData(this.GetBytes())) : null;
 
-    // SPEC 2.1: whether a text's bytes begin with the byte order mark, the file's or, where the file has none, the text's own first character, and
-    // the text without that mark. Text and HasBom stay as they were given: HasBom is the file's in the next version of the document too.
-    private bool Marked => this.HasBom || this.Text is ['\uFEFF', ..];
+    /// <summary>Gets a value indicating whether the bytes of a text begin with the byte order mark (SPEC 2.1): the file's or, where the file has
+    /// none, the text's own first character. <see cref="HasBom"/> and <see cref="Text"/> stay as they were given: the first is the file's in the
+    /// next version of the document too.</summary>
+    public bool Marked => this.HasBom || this.Text is ['\uFEFF', ..];
 
-    private string Body => this.Marked && !this.HasBom ? this.Text![1..] : this.Text!;
+    /// <summary>Gets the text of a document behind that mark; with <see cref="Marked"/> it identifies a text without a digest.</summary>
+    public string Body => this.Marked && !this.HasBom ? this.Text![1..] : this.Text!;
 
     // Whether the content has compiler bytes.
     private bool Encodable => this.Text is null || UnicodeNameHelper.IsWellFormed(this.Text);
