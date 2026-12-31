@@ -366,6 +366,13 @@ public sealed partial class Binding
         => position.Index >= 0 && this.formingBody.IsBody && this.formingBody == this.completedBody && FirstRegionIn(position.Equality ? position.Longer : position.Shorter, this.formingBody) is not null
             ? this.WeakestCases(this.OriginArgumentOccurrence(part, position.Index).Every.Pairs, SlotScope.In(this.formingBody)) : null;
 
+    // SPEC 15.8.2 ("only the sources and the lower bounds are judged against it: it is no end of a chain of a region that the result names"): whether the longer end of `position` is
+    // a region of the body whose result is fitted that has no source, and the shorter one the per-call Origin published for it: nothing is asked there. What bounds the region without
+    // giving it a value, its own relations (RegionBound.Own), each call asks of its result (FormResultPremises).
+    private bool PublishedWithoutSource(in RelationPosition position)
+        => this.formingBody.IsBody && this.formingBody == this.completedBody && SolvedAtCalls(position.Shorter) && RunsIn(position.Shorter, this.formingBody) &&
+            RegionIn(position.Longer, this.formingBody) && !this.BoundsOf(position.Longer).Source;
+
     // SPEC 15.8.2, 15.6.5 (DECISIONS R7-M311): a returned value's Type as its fit reads it: as written, so that each region of the body it
     // names is itself related to the published Origin, and the body's chains and meets ask there what they ask of an annotated result.
     // Only a concrete Closure's Origin argument is the meet of itself and its reading (ResolveLocalResultOrigins): it is published at its

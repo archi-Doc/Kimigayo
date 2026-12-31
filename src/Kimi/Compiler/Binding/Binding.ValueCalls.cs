@@ -826,7 +826,7 @@ public sealed partial class Binding
             ? this.Record(call, BindingRequirement.Unsupported, []) : this.SubstituteStoredOrigins(result, ownBinder, origins, images);
         if ((resultImage is not null || (closure is not null && !origins.IsEmpty)) && imaged is not null)
         {
-            this.FormResultPremises(closure!, result, imaged, call, default);
+            this.FormResultPremises(closure!, result, imaged, call, default, own: true); // An inferred result has inference variables of its own (15.3.6), these regions.
         }
 
         return imaged;

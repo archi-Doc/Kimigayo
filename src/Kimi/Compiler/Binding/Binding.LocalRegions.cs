@@ -6835,7 +6835,7 @@ public sealed partial class Binding
     {
         foreach (var type in types)
         {
-            if (type is not { CarriesOrigin: true })
+            if (type is not { FormsRelation: true })
             {
                 continue;
             }

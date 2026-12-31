@@ -188,6 +188,16 @@ public sealed partial class Binding
         for (var p = part.PositionStart; p < part.PositionEnd; p++)
         {
             var position = this.relationPositions[p];
+            if (this.PublishedWithoutSource(position))
+            {
+                if (!position.Equality)
+                {
+                    continue;
+                }
+
+                position = position with { Longer = position.Shorter, Shorter = position.Longer, Equality = false };
+            }
+
             var row = new BindingObligation(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, part.Expected, position.Longer, position.Shorter, Equality: position.Equality, Site: site) { Cases = new(position.Condition) };
             if (this.PublishedCases(part.Actual, position) is not { Zero: false } cases)
             {
