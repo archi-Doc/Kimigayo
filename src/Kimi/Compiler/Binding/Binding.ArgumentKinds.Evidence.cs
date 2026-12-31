@@ -78,7 +78,7 @@ public sealed partial class Binding
     }
 
     // SPEC 10.8: the argument whose Type binds slot `slot` of a call, the first whose parameter names it; one past the arguments, as the
-    // receiver's operation stands, where none does.
+    // receiver's operation stands, where none does. HolderAt is its place, the call where none does.
     private int HolderOf(in FnSig signature, ReadOnlySpan<int> mapping, int slot)
     {
         var (i, one) = (0, this.RentSlotSet(CallSlotCount(signature.Binder)));
@@ -91,6 +91,9 @@ public sealed partial class Binding
         this.ReturnSlotSet(one);
         return i;
     }
+
+    private Koto HolderAt(InvocationKoto call, in FnSig signature, ReadOnlySpan<int> mapping, int slot)
+        => this.HolderOf(signature, mapping, slot) is var i && i < mapping.Length ? PartAt(call, i).Location : call;
 
     // SPEC 10.8, 10.5.1: the evidence walk of a candidate's solution, by each argument part's kind at its position. A typed part is
     // evidence through the common adaptation (SPEC 10.2) and, at a Function pattern, its known call signature; a Never-typed part is
@@ -245,7 +248,7 @@ public sealed partial class Binding
             var parameterTypes = memberSignature.Components[0];
             var count = ReferenceEquals(parameterTypes, BoundType.Unit) ? 0 : parameterTypes.Components.Count;
             var headerScope = binding.ClosureHeaderScope(literal);
-            var header = new SignatureEvidence(literal, literal);
+            var header = new SignatureEvidence(literal, literal, literal);
             var fits = literal.Parameters.Count == count;
             for (var i = 0; i < Math.Min(count, literal.Parameters.Count); i++)
             {
@@ -301,13 +304,13 @@ public sealed partial class Binding
                 }
 
                 // What the candidate requires, read before the match, since the known signature must not shape the requirement it is measured against.
-                var (pattern, (i, source)) = (this.Pattern(required!), this.HolderOf(g));
+                var (pattern, (i, place, source)) = (this.Pattern(required!), this.HolderOf(g));
                 required = this.Type(pattern) ?? FixedPattern.Of(binding, pattern, this.Fixed, default).Type;
-                var evidence = new SignatureEvidence(CalleeBinder(actual, known), source);
+                var evidence = new SignatureEvidence(CalleeBinder(actual, known), source, place);
                 var met = this.Frame.OpenLayers;
                 if (!binding.Infer(binding.CompatibleSignature(known, pattern), known, this.Solve, this.Frame, lengths: true, structural: true, evidence: evidence))
                 {
-                    this.Operations[i] = new(source, known, required, ArgumentOperationKind.Value, ArgumentAdaptation.Exact);
+                    this.Operations[i] = new(place, known, required, ArgumentOperationKind.Value, ArgumentAdaptation.Exact);
                     return false;
                 }
 
@@ -368,8 +371,8 @@ public sealed partial class Binding
                     this.Binding.TryCallableSlot(this.Binder, g, actual, this.Scope, out var stated, out var known, out _) &&
                     this.Pattern(stated!) is var required && this.IsOpen(required) && this.ClosedPartsRefuted(required, null, known))
                 {
-                    var (i, source) = this.HolderOf(g);
-                    this.Operations[i] = new(source, known, FixedPattern.Of(this.Binding, required, this.Fixed, default).Type, ArgumentOperationKind.Value, ArgumentAdaptation.Exact);
+                    var (i, place, _) = this.HolderOf(g);
+                    this.Operations[i] = new(place, known, FixedPattern.Of(this.Binding, required, this.Fixed, default).Type, ArgumentOperationKind.Value, ArgumentAdaptation.Exact);
                     return true;
                 }
             }
@@ -377,12 +380,13 @@ public sealed partial class Binding
             return false;
         }
 
-        // The holder of slot `g` (Binding.HolderOf), and the occurrence that the known signature of the slot's Type is in the call's evidence
-        // (EvidenceVariable): the argument where the slot is its position, else the slot, since one holder may bind several.
-        internal readonly (int Index, Koto Occurrence) HolderOf(int g)
+        // The holder of slot `g` (Binding.HolderOf) and its place, and the occurrence that the known signature of the slot's Type is in the
+        // call's evidence (EvidenceVariable): the argument where the slot is its position, else the slot, since one holder may bind several.
+        internal readonly (int Index, Koto Place, Koto Occurrence) HolderOf(int g)
         {
             var (slot, i) = (SlotSymbol(this.Binder, g), this.Binding.HolderOf(this.Signature, this.Mapping, g));
-            return (i, i < this.Mapping.Length && ReferenceEquals(this.CallableSlot(this.Binding.ParameterOf(this.Signature, this.Mapping[i])!)?.Symbol, slot) ? PartAt(this.Call, i).Location : slot.Declaration);
+            var place = i < this.Mapping.Length ? PartAt(this.Call, i).Location : this.Call;
+            return (i, place, i < this.Mapping.Length && ReferenceEquals(this.CallableSlot(this.Binding.ParameterOf(this.Signature, this.Mapping[i])!)?.Symbol, slot) ? place : slot.Declaration);
         }
 
         // S, the call signature of a slot F, in the solution's terms; null where F has none.
@@ -782,7 +786,7 @@ public sealed partial class Binding
             var matched = this.OriginPattern(pattern);
             var formed = matched ?? binding.FormedApplication(pattern, this.SlotOwner, this.Frame);
             var known = part.Part is { } source && formed.Kind == BoundTypeKind.Function && actual.Kind == BoundTypeKind.Function
-                ? new SignatureEvidence(CalleeBinder(callee, actual), source.Node!) : (SignatureEvidence?)null;
+                ? new SignatureEvidence(CalleeBinder(callee, actual), source.Node!, source.Node!) : (SignatureEvidence?)null;
             var quantifier = known is { } evidence ? evidence.Binder ?? evidence.Source : null; // The argument itself binds nothing.
             if (matched is not null)
             {

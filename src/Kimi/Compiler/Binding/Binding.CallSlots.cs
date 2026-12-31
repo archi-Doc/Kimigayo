@@ -786,7 +786,7 @@ public sealed partial class Binding
             {
                 if (frame.EnvironmentJudgment(slot) is null)
                 {
-                    frame.SetEnvironmentJudgment(slot, new(PendingJudgmentKind.EnvironmentResult, evidence!.Value.Source, pattern.Symbol));
+                    frame.SetEnvironmentJudgment(slot, new(PendingJudgmentKind.EnvironmentResult, evidence!.Value.Place, pattern.Symbol));
                 }
 
                 return true;

@@ -99,8 +99,7 @@ public sealed partial class Binding
             return null;
         }
 
-        var holder = this.HolderOf(signature, mapping, FrameSlot(function, slot));
-        return new(clause, fact.Proposition, this.ContractFact(holder < mapping.Length ? PartAt(call, holder).Location : call, fact.Failure, call));
+        return new(clause, fact.Proposition, this.ContractFact(this.HolderAt(call, signature, mapping, FrameSlot(function, slot)), fact.Failure, call));
     }
 
     // SPEC 8.3, 15.6.1, 23.1 (R7-E4 E4e): a Callable Constraint Unknown only in its Origin part, recorded at `use` through the constraint

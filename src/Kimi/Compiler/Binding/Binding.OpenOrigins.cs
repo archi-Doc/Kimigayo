@@ -17,8 +17,9 @@ namespace Kimi.Compiler;
 // - Prohibitions: no record; no node-keyed table of its own.
 
 // SPEC 10.8, 15.3.6: a known call signature as evidence for an outer candidate's slots. Binder quantifies the signature's own Origins
-// (the Function Item or closure declaration, or the Function Type's own syntax); Source is the argument that supplied it.
-internal readonly record struct SignatureEvidence(Koto? Binder, Koto Source);
+// (the Function Item or closure declaration, or the Function Type's own syntax); Source is the occurrence that keys them (EvidenceVariable),
+// and Place, which a record shows, the argument that supplied it.
+internal readonly record struct SignatureEvidence(Koto? Binder, Koto Source, Koto Place);
 
 public sealed partial class Binding
 {

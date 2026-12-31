@@ -51,12 +51,12 @@ public sealed partial class Binding
     // the Types its header writes (SPEC 10.5.4); a failed position (DECISIONS BU-78) or a waiting callable none but the callable slot it
     // stands at (DECISIONS BU-2); any other waiting position none (SPEC 7.4.4). A single part's own Type decides the rest, as in
     // InferPosition, which reads it the same way. `expected` is the expected result as each candidate's trial read it
-    // (ExpectedResultRead), null without one. Where it filled the slot in a candidate's frame (10.1
-    // step 4), or where no argument is evidence for the slot, the occurrences it reaches in the candidates' results (ResultPattern) are
-    // compared too (Reached); one that finds the slot bound fills nothing and is no source. One occurrence at the same structural path
-    // under the same extraction rule is enough (`hits`): what else binds the slot in a candidate agrees or makes it inapplicable (SPEC
-    // 10.8). One that leaves the slot open (`open`: a literal) is enough for the pair's own argument (`own`), else only where no
-    // candidate has another source (`differs`). Where no evidence reaches the slot (false),
+    // (ExpectedResultRead), null without one. It is a source where it filled the slot in a candidate's frame (10.1 step 4), a common one
+    // where it filled both; there, and where no argument is evidence for the slot, the occurrences it reaches in the candidates' results
+    // (ResultPattern) are compared (Reached). One occurrence at the same structural path under the same extraction rule is enough where it
+    // fixes the slot's Type (`hits`): what else binds the slot in a candidate agrees or makes it inapplicable (SPEC 10.8). A literal that
+    // the slot takes whole does not (`open`): beside a source that is not common (`differs`), it is none for an argument that both
+    // parameters of the pair take and that is itself no common source (`relies`). Where no evidence reaches the slot (false),
     // `resultPath` tells whether an expected result could still establish the correlation (PLAN G2353): the slot stands in both
     // candidates' results along the same structural path.
     private bool? SameArgumentEvidence(
@@ -71,7 +71,7 @@ public sealed partial class Binding
     {
         var (left, right) = (pair.Left, pair.Right);
         var (leftSignature, rightSignature) = (new FnSig(left), new FnSig(right));
-        var (hits, open, own, differs) = (0, 0, false, false);
+        var (hits, open, differs, relies) = (0, 0, false, false);
         resultPath = false;
         for (var i = 0; i < PartCount(call); i++)
         {
@@ -80,25 +80,20 @@ public sealed partial class Binding
             var start = this.OpenPosition(PartAt(call, i));
             var before = hits + open;
             differs |= !Position(start, a, b);
-            own |= hits + open > before && leftMap[i] == pair.LeftIndex && rightMap[i] == pair.RightIndex;
+            relies |= hits + open == before && leftMap[i] == pair.LeftIndex && rightMap[i] == pair.RightIndex;
             this.ClosePosition(start);
         }
 
-        if (own || hits > 0 || differs)
-        {
-            return own || hits > 0 ? true : null;
-        }
-
         var (leftResult, rightResult) = (this.ResultPattern(left), this.ResultPattern(right));
-        var filled = frames.Left.ExpectedTypes[slot] is not null || frames.Right.ExpectedTypes[slot] is not null;
-        if (expected is (var leftExpected, var rightExpected) && (filled || open == 0) && !Reached(leftResult, rightResult, leftExpected, rightExpected))
+        var (filledLeft, filledRight) = (frames.Left.ExpectedTypes[slot] is not null, frames.Right.ExpectedTypes[slot] is not null);
+        if (expected is (var leftExpected, var rightExpected) && (differs ? filledLeft && filledRight : filledLeft || filledRight || open == 0))
         {
-            return null;
+            differs |= !Reached(leftResult, rightResult, leftExpected, rightExpected);
         }
 
-        if (hits + open > 0)
+        if (hits > 0 || differs || open > 0)
         {
-            return true;
+            return hits > 0 || (open > 0 && !(differs && relies)) ? true : null;
         }
 
         resultPath = Reaches(leftResult, null, left, frames.Left) && Reached(leftResult, rightResult, null, null);
@@ -157,8 +152,9 @@ public sealed partial class Binding
         }
 
         // SPEC 7.4.4, 10.5.1 (the owner's O-949 (B)): a composite by its child positions; at a bare slot the literals at the position are one
-        // whole, one evidence when every part is such (Such), whose Type need not be formed, or where the slot binds from it (Whole). A
-        // join is read at its sources' position, so a callable there gives its signature as a lone one does (Position).
+        // whole, one evidence when every part is such (Such), whose Type need not be formed, or where the slot binds from it (Whole). It
+        // leaves the slot open whatever its parts, since the literals of all arguments form one Type (SPEC 4.3.1). A join is read at its
+        // sources' position, so a callable there gives its signature as a lone one does (Position).
         bool Composite(int start, int end, BoundType? a, BoundType? b)
         {
             if ((a?.Kind == BoundTypeKind.Parameter || b?.Kind == BoundTypeKind.Parameter) &&
@@ -189,7 +185,7 @@ public sealed partial class Binding
             return same;
         }
 
-        // SPEC 7.4.4, 10.2.1: a literal at the paths, or a whole made of such parts, common evidence that leaves the slot's Type open.
+        // SPEC 7.4.4, 10.2.1: a literal, or a whole, at the paths: common evidence that leaves the slot's Type open.
         bool Open(BoundType? a, BoundType? b)
         {
             var before = hits;
@@ -204,7 +200,7 @@ public sealed partial class Binding
         {
             var x = a is not null && IsSlot(a, left) && frames.Left.WholeMarks[slot];
             var y = b is not null && IsSlot(b, right) && frames.Right.WholeMarks[slot];
-            return x || y ? x && y && Paths(a, b, null) : null;
+            return x || y ? x && y && Open(a, b) : null;
         }
 
         // SPEC 7.4.4: whether every part of [start, end) other than Never is such, recursively: a Literal (an untyped literal or a
@@ -282,13 +278,14 @@ public sealed partial class Binding
                 ? (index < 0 ? returns : index < parameters.Components.Count ? parameters.Components[index] : null) : null;
 
         // Whether the slot stands at the same paths of both patterns and takes the same evidence there. `given` is the Type of the evidence's
-        // part at them, null where it has no reference layer to read through (a literal, a whole, a call signature's part): only below a layer
-        // do a read Type's parameter, which binds what the layers end in, and any other bind apart (SPEC 10.2.2 item 1; SlotEvidence).
-        // Another slot F there that a typed part binds has the slot in its S (SPEC 10.8).
-        bool Paths(BoundType? a, BoundType? b, BoundType? given)
+        // part at them, null where it has none (a literal, a whole, a call signature's part): only below its reference layers do a read
+        // Type's parameter, which binds what the layers end in, and any other bind apart (SPEC 10.2.2 item 1; SlotEvidence), and nowhere
+        // below a Function Type, which is matched by structure (`structural`, as Infer's; InferFrom). Another slot F there that the part
+        // binds has the slot in the signature that the part answers (Answered; SPEC 10.8).
+        bool Paths(BoundType? a, BoundType? b, BoundType? given, bool structural = false)
         {
-            var x = Occurs(a, left, given is not null);
-            var y = Occurs(b, right, given is not null);
+            var x = Occurs(a, left, given);
+            var y = Occurs(b, right, given);
             if (!x && !y)
             {
                 return true;
@@ -299,16 +296,17 @@ public sealed partial class Binding
                 return false;
             }
 
-            if (a.Kind == BoundTypeKind.Parameter)
+            if (IsSlot(a, left) || IsSlot(b, right))
             {
-                if (!IsSlot(a, left) && !IsSlot(b, right))
-                {
-                    return Paths(this.ExpectedCallSignature(left, a), this.ExpectedCallSignature(right, b), null);
-                }
-
-                var same = IsSlot(a, left) && IsSlot(b, right) && (given?.SafeReferent is null || this.InfersReadReferent(a, left, call) == this.InfersReadReferent(b, right, call));
+                var same = IsSlot(a, left) && IsSlot(b, right) &&
+                    (structural || given?.SafeReferent is null || this.InfersReadReferent(a, left, call) == this.InfersReadReferent(b, right, call));
                 hits += same ? 1 : 0;
                 return same;
+            }
+
+            if (Answered(a, left, given) is { } signature)
+            {
+                return Paths(signature, Answered(b, right, given), null);
             }
 
             if (a.Symbol != b.Symbol)
@@ -319,29 +317,43 @@ public sealed partial class Binding
             var all = true;
             for (var p = 0; p < a.Components.Count; p++)
             {
-                // A reference pattern takes the referent of a reference and borrows any other value (SPEC 10.2.2 item 1).
-                var part = a.SafeReferent is not null ? given?.SafeReferent ?? given : p < given?.Components.Count ? given.Components[p] : null;
-                all &= Paths(a.Components[p], b.Components[p], part);
+                all &= Paths(a.Components[p], b.Components[p], PartOf(given, a, p), structural || a.Kind == BoundTypeKind.Function);
             }
 
             return all;
         }
 
-        bool Occurs(BoundType? type, FunctionKoto function, bool typed)
+        // The part of `given` at component `p` of the pattern: a reference pattern takes the referent of a reference and borrows any other
+        // value (SPEC 10.2.2 item 1).
+        static BoundType? PartOf(BoundType? given, BoundType pattern, int p)
+            => pattern.SafeReferent is not null ? given?.SafeReferent ?? given : p < given?.Components.Count ? given.Components[p] : null;
+
+        // SPEC 10.8, 10.7: the call signature that a part of Type `given` answers at a slot F (its S) or, erased, at a Function Type, as the
+        // solve matches it (InferCallableSignature, InferFrom): a known result Never is no evidence (CompatibleSignature).
+        BoundType? Answered(BoundType pattern, FunctionKoto function, BoundType? given)
+            => given is not null && (pattern.Kind == BoundTypeKind.Parameter || IsErasure(given, pattern)) && this.ExpectedCallSignature(function, pattern) is { } signature &&
+                this.TryCallable(given, this.ConstraintScope(call), out var known, out _) ? this.CompatibleSignature(known, signature) : null;
+
+        bool Occurs(BoundType? type, FunctionKoto function, BoundType? given)
         {
             if (type is null || !type.ContainsParameter || type.Kind is BoundTypeKind.AssociatedProjection or BoundTypeKind.TargetProjection or BoundTypeKind.SemanticsApplication)
             {
                 return false;
             }
 
-            if (IsSlot(type, function) || (typed && type.Kind == BoundTypeKind.Parameter && Occurs(this.ExpectedCallSignature(function, type), function, false)))
+            if (IsSlot(type, function))
             {
                 return true;
             }
 
+            if (Answered(type, function, given) is { } signature)
+            {
+                return Occurs(signature, function, null);
+            }
+
             for (var p = 0; p < type.Components.Count; p++)
             {
-                if (Occurs(type.Components[p], function, typed))
+                if (Occurs(type.Components[p], function, PartOf(given, type, p)))
                 {
                     return true;
                 }
@@ -364,8 +376,9 @@ public sealed partial class Binding
             (a, b) = (Layer(a!, leftExpected, left, frames.Left), Layer(b!, rightExpected, right, frames.Right));
             if (IsSlot(a, left) || IsSlot(b, right))
             {
-                hits++;
-                return IsSlot(a, left) && IsSlot(b, right) && ReferenceEquals(leftExpected, rightExpected); // Two readings (ExpectedResultRead) are two Types.
+                var same = IsSlot(a, left) && IsSlot(b, right) && ReferenceEquals(leftExpected, rightExpected); // Two readings (ExpectedResultRead) are two Types.
+                hits += same ? 1 : 0;
+                return same;
             }
 
             if (!FillEnters(a, b))
@@ -373,15 +386,13 @@ public sealed partial class Binding
                 return false; // Two heads (a `ref/T` and a returned T at `ref/U`) are two paths.
             }
 
+            var all = true;
             for (var p = 0; p < a.Components.Count; p++)
             {
-                if (!Reached(a.Components[p], b.Components[p], leftExpected?.Components[p], rightExpected?.Components[p]))
-                {
-                    return false;
-                }
+                all &= Reached(a.Components[p], b.Components[p], leftExpected?.Components[p], rightExpected?.Components[p]);
             }
 
-            return true;
+            return all;
         }
 
         bool Reaches(BoundType? type, BoundType? expected, FunctionKoto function, SlotFrame frame)

@@ -1068,5 +1068,16 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     public void KeptFunctionsRunAtTheTypesTheyBind()
         => ScalarEmissionTest.EmitFixture("CallableSignatureKept", KeptTwo + KeptAside + "struct Item\n    public let n: i32\n    public init(n: i32) => self.n = n\n    drop => Console.writeLine(\"drop\")\nfunc make() -> Item => Item.init(4)\nstruct Counter<F>\n    public var work: F\n    public init(work: F) => self.work = work@move\nfunc next<T, F>(job: uniq/Counter<F>) -> T\n    F is Callable<uniq, () -> T>\n    return job.work()\nfunc show<T, F>(job: ref/Job<F>) -> ()\n    F is Callable<() -> T>\n    T is Utf8Format\n    Console.writeLine(\"\\(job.work())\")\n" + Kept + "    let start = 5\n    let made = run(Job.init(make))\n    Console.writeLine(\"\\(made.n) \\(run(Job.init(func [start] () => start + 1))) \\(Job.init(five).answer())\")\n    let t = \"text\"\n    let u = \"gone\"\n    let pair = each(Rules.init(same, len), t@ref, u@ref)\n    eat(u@move)\n    Console.writeLine(pair.0)\n    var n = 0\n    let count = func [var n] () -> i32\n        n += 1\n        return n\n    var counter = Counter.init(count@move)\n    _ = next(counter@uniq)\n    Console.writeLine(\"\\(next(counter@uniq)) \\(runOr(Job.init(six), 0, true)) \\(pair.1)\")\n    let kept = Answer.init(Job.init(same), t@ref)\n    match kept.value\n        .Some(let s) => Console.writeLine(s)\n        .None => ()\n    let f: (ref/Job<() -> i32>) -> () = show\n    let erased: () -> i32 = five\n    f(Job.init(erased@move))\n", "4 6 5\ntext\n2 6 2\ntext\n5\ndrop\n");
 
+    // SPEC 7.7.4, 23.1: a kept closure whose result borrows its own environment gives T nothing, and the record names the argument that holds
+    // the closure, never the callee's F.
+    [Fact]
+    public void AKeptClosuresResultIsNamedAtItsHolder()
+    {
+        const string Program = Kept + "    let t = \"aa\"\n    let job = Job.init(func [t@move] () => t@ref)\n    let got = run(job)\n";
+        var record = Assert.Single(CompilationTestHelper.PublishedErrors(MinimalEmissionTest.Analyze(Program)));
+        Assert.Equal("UnprovenConstraint_Kd", record.Code);
+        Assert.Equal(Program.LastIndexOf("job", StringComparison.Ordinal), Assert.Single(record.Related!, static x => x.Role == "argument").Span!.Value.Start);
+    }
+
     private static string Text(string source, SourceSpan? span) => span is { } value ? source.Substring(value.Start, value.Length) : string.Empty;
 }
