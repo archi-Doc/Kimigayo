@@ -112,8 +112,8 @@ public sealed class CheckJsonOutputTest : IDisposable
         Assert.StartsWith("System.NullReferenceException: ", record.Note, StringComparison.Ordinal);
     }
 
-    // SPEC 23.2.3: one unit for each path that the host tells apart, named by its absolute path with '/', in Unicode scalar order of these names
-    // (A before A1, which the native '\' reverses), whatever order and spelling the inputs have.
+    // SPEC 23.2.3: one unit for each path that the host tells apart, named by its absolute path with '/', in Unicode scalar order of these
+    // names (A before A1, which the native '\' reverses), whatever order and spelling the inputs have.
     [Theory]
     [InlineData("B/B.kimiproj|A/A.kimiproj", "A/A.kimiproj|B/B.kimiproj")]
     [InlineData("B/B.kimiproj|A1/A1.kimiproj|A/A.kimiproj", "A/A.kimiproj|A1/A1.kimiproj|B/B.kimiproj")]
@@ -133,8 +133,8 @@ public sealed class CheckJsonOutputTest : IDisposable
     }
 
     // SPEC 23.2.3: every selected unit is checked whatever another gives, with the result that it has alone, its source table and its inputs
-    // included; the command is Faulted where a unit is, otherwise Blocked where one is, otherwise Completed, and accepted where every unit is. A letter is a project:
-    // accepted, rejected, blocked by its configuration, or faulted while its source is read.
+    // included; the command is Faulted where a unit is, otherwise Blocked where one is, otherwise Completed, and accepted where every unit
+    // is. A letter is a project: accepted, rejected, blocked by its configuration, or faulted while its source is read.
     [Theory]
     [InlineData("aa", CheckOutcome.Completed, true)]
     [InlineData("ra", CheckOutcome.Completed, false)]
@@ -190,8 +190,8 @@ public sealed class CheckJsonOutputTest : IDisposable
 
     // SPEC 23.2.3's publication (Tatara design A4 §2.2, C-427 B1 and r3): Publish holds the process's Ctrl+C action empty from the
     // token's last check to the flush. A cancellation before it writes no JSON (OperationCanceledException: the command's 130); a press
-    // during the write, or a cancellation then, changes nothing, the document of all units whole; the action is restored after either. The row's
-    // own action stands for the default, which no in-process test calls (r2); the class runs alone, as it replaces Program.CancelKey.
+    // during the write, or a cancellation then, changes nothing, the document of all units whole; the action is restored after either. The
+    // row's own action stands for the default, which no in-process test calls (r2); the class runs alone, as it replaces Program.CancelKey.
     [Collection<ConsoleIsolationCollection>]
     public sealed class Publication : IDisposable
     {
