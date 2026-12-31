@@ -638,10 +638,8 @@ public class PathCapabilityDiagnosticTest
     // with the omission open before its ref case fails). A case target's own outer Origin is the operation's (13.5.1, 8.14: d3o4 is
     // accepted); rc3-tbg, pr2p's borrow of the parameter itself, whose V's omission NamesOperand takes, is accepted; a decided difference
     // is the case route's TypeMismatch_Kd (d4ps). An omission no rule takes stays the located Unsupported_Kd at the target only where it
-    // decides the verdict: an undecided pair (pr2p, pr2op: G203 (4)), an omission below a one-sided pair layer under a non-selector
-    // layer whose every case agrees (npr, npt: G1725), while npo, whose owner case disagrees, keeps the general path's TypeMismatch_Kd,
-    // and a case target whose pair binder admits one Semantics, whose head (8.2.3) no Type represents yet (mct, valid: PLAN G1696,
-    // G1008; its acceptance is withdrawn by B's ruling on U8's ctv fix).
+    // decides the verdict: an undecided pair (pr2p, pr2op: G203 (4)). A pair layer whose binder admits one Semantics is that Type (8.2.3, 13.5.5;
+    // PLAN G1696), so npr, npt and mct are accepted, while npo, whose owner case disagrees, keeps the general path's TypeMismatch_Kd.
     // Outside a local the conversion supplies the same Origins (8.1.2, 15.4.2; DECISIONS R7-M198): d3o2 and d4psok are accepted, d4psk
     // keeps its TypeMismatch_Kd and aL its uniq case's InvalidAssignment_Kd.
     [Theory]
@@ -665,9 +663,9 @@ public class PathCapabilityDiagnosticTest
     [InlineData("    s is owner or ref\n", "    keep(v@ref/(ref/(ref/i32)))", "TypeMismatch_Kd: v@ref/(ref/(ref/i32))")] // pc1r
     [InlineData("    s is ref\n", "    keep(v@ref/(ref/(ref/i32)))")] // pc1rv
     [InlineData("    s is ref\n", "    keep(v@ref/(ref/i32))", "TypeMismatch_Kd: v@ref/(ref/i32)")] // pc1r1
-    [InlineData("    s is ref\n", "    keep(n@Option<ref/i32>)", "Unsupported_Kd: Option<ref/i32>")] // npr
+    [InlineData("    s is ref\n", "    keep(n@Option<ref/i32>)")] // npr
     [InlineData("    s is owner or ref\n", "    keep(n@Option<ref/i32>)", "TypeMismatch_Kd: n@Option<ref/i32>")] // npo
-    [InlineData("    s is ref\n", "    keep(p@Option<s/i32>)", "Unsupported_Kd: Option<s/i32>")] // npt
+    [InlineData("    s is ref\n", "    keep(p@Option<s/i32>)")] // npt
     [InlineData("    s is owner\n", "    keep(o@s/Option<ref/i32>)")] // mct: `s/X` is X there (SPEC 13.5.3, 13.5.5), so the target is Option<ref/i32>
     [InlineData("    s is owner\n", "    keep(o@Option<ref/i32>)")] // mctf
     [InlineData("    s is owner\n", "    keep(o@s/Option<ref/i64>)", "TypeMismatch_Kd: o@s/Option<ref/i64>")] // mctm

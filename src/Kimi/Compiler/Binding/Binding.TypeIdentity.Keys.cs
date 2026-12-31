@@ -191,6 +191,7 @@ public sealed partial class Binding
     private BoundType ClassForm(BoundType type, BindingScope scope, out Completion completion)
     {
         completion = Completion.Complete;
+        type = this.ReadHeads(type, scope);
         return type.HasAbstractPart && HasTypeIdentity(scope) ? this.AbstractClassForm(type, scope, out completion) : type;
     }
 
@@ -256,7 +257,8 @@ public sealed partial class Binding
     // A Type rebuilt over its parts' forms: a projection's subject by its class key (SPEC 8.3.3: the expansion never enters a
     // projection's subject), every other component and BU-60's held context by ClassForm. It prepares no storage (PLAN G4006): a storage
     // walk normalizes a Field's Type through here, and a reader of the formed Type's storage asks for it. An original `s/T`, interned
-    // without a component, is `s` applied to its target (8.1.2, 8.2.3): under `T is X` its form is `s{o}/X`, of its own outer Origin.
+    // without a component, is `s` applied to its target (8.1.2, 8.2.3): under `T is X` its form is `s{o}/X`, of its own outer Origin. A layer or a target
+    // of a made selector is formed from the form of the Type that it stands for (FormedOver): under `T.Item is ref{a}/X` its target is `X`.
     private BoundType FormParts(BoundType type, IdentityClasses classes)
     {
         var count = IdentityClasses.Arity(type);
@@ -273,14 +275,10 @@ public sealed partial class Binding
 
             var context = this.types.HeldInstance(type) is { } held ? this.types.MapHeld(type, this.ClassForm(held, classes)) : type.InstanceContext;
 
-            if (!changed && ReferenceEquals(context, type.InstanceContext))
-            {
-                return type;
-            }
-
-            return type.Components.Count < count
-                ? this.PairApplication(type.Symbol!, components[0], this.OuterOrigin(type))
+            var formed = !changed && ReferenceEquals(context, type.InstanceContext) ? type
+                : type.Components.Count < count ? this.PairApplication(type.Symbol!, components[0], this.OuterOrigin(type))
                 : this.WithContext(this.types.Rebuild(type, components.AsSpan(0, count), type.Origin, (BoundOrigin[])type.OriginArguments), context);
+            return type.Stands is { } selected ? this.FormedOver(formed, selected, this.ClassForm(selected, classes)) : formed;
         }
         finally
         {
