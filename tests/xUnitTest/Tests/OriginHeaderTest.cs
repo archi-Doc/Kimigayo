@@ -19,6 +19,7 @@ public class OriginHeaderTest
     private const string Base = "open struct Base\n    public init() => ()\n    public virtual func pick {origin e} (self: objref/Self, all: ref/Array<ref{e}/i32>) -> ref{e}/i32 => all[0]@follow\n";
     private const string Sub = "struct Sub: Base\n    public init() : base() => ()\n    override func pick";
     private const string Keep = "func keep<T> {origin a} (x: T, all: ref/Array<ref{a}/i32>) -> ref{a}/i32 => all[0]@follow\n";
+    private const string Tree = "struct Tree<T> {origin o}\n    public struct Node<U>\n        public let at: ref{o}/i32\n        public let tag: U\n        public init(at: ref{o}/i32, tag: U)\n            self.at = at\n            self.tag = tag@move\n    public struct Leaf\n        public let at: ref{o}/i32\n        public init(at: ref{o}/i32) => self.at = at\n";
     private const string Main = "\npublic func main() => ()\n";
     private const string Names = ", first declaration";
 
@@ -83,6 +84,17 @@ public class OriginHeaderTest
     [InlineData("func f {origin a} (x: ref{a}/i32) -> ref{a}/i32\n    func g(v: ref{a}/i32) -> ref{a}/i32 => v\n    return g(x)", "1:16 the Name x says this Origin: {x}", "func f(x: ref/i32) -> ref{x}/i32\n    func g(v: ref{x}/i32) -> ref{x}/i32 => v\n    return g(x)")]
     [InlineData("func f {origin a} (x: ref/Array<ref{a}/i32>) -> isize => x.length", "1:16 an omitted Origin is new for each call too", "func f(x: ref/Array<ref/i32>) -> isize => x.length")]
     [InlineData("func f {origin a, origin b} (x: ref/ref{a}/i32, y: ref/obj/Page{b}) -> ref{b}/i32 => y.line\n" + Page, "1:16 an omitted Origin is new for each call too", "func f {origin b} (x: ref/ref/i32, y: ref/obj/Page{b}) -> ref{b}/i32 => y.line\n" + Page)]
+    // A path names the input's Type at any segment, behind Type arguments and `::` too.
+    [InlineData("func f {origin a} (x: Tree<i32>{a}.Node<isize>) -> ref{a}/i32 => x.at\n" + Tree, "1:16 the Name x says this Origin: {x.o}", "func f(x: Tree<i32>.Node<isize>) -> ref{x.o}/i32 => x.at\n" + Tree)]
+    [InlineData("func f {origin a} (x: ref/Tree<i32>{a}.Node<isize>) -> isize => x.tag\n" + Tree, "1:16 the Name x says this Origin: {x.o}", "func f(x: ref/Tree<i32>.Node<isize>) -> isize => x.tag\n" + Tree)]
+    [InlineData("func f {origin a} (x: ::Tree<i32>{a}.Leaf) -> ref{a}/i32 => x.at\n" + Tree, "1:16 the Name x says this Origin: {x.o}", "func f(x: ::Tree<i32>.Leaf) -> ref{x.o}/i32 => x.at\n" + Tree)]
+    // A nested parameter and an inner local may have the Name (SPEC 15.3.4): their uses are none of the header's.
+    [InlineData("func f {origin a} (x: ref{a}/i32) -> ref{a}/i32\n    func g(a: ref/i32) -> ref{a}/i32 => a\n    return g(x)", "1:16 the Name x says this Origin: {x}", "func f(x: ref/i32) -> ref{x}/i32\n    func g(a: ref/i32) -> ref{a}/i32 => a\n    return g(x)")]
+    [InlineData("func f {origin a} (x: ref{a}/i32) -> ref{a}/i32\n    let g = func [] (a: ref/i32) -> ref{a}/i32 => a\n    return g(x)", "1:16 the Name x says this Origin: {x}", "func f(x: ref/i32) -> ref{x}/i32\n    let g = func [] (a: ref/i32) -> ref{a}/i32 => a\n    return g(x)")]
+    [InlineData("func f {origin a} (x: ref{a}/i32, y: Option<ref/i32>) -> i32\n    match y\n        .Some(let a)\n            let z: ref{a}/i32 = a\n            return z@follow + x@follow\n        .None => return x@follow", "1:16 the Name x says this Origin: {x}", "func f(x: ref/i32, y: Option<ref/i32>) -> i32\n    match y\n        .Some(let a)\n            let z: ref{a}/i32 = a\n            return z@follow + x@follow\n        .None => return x@follow")]
+    [InlineData("func f {origin a} (x: ref/Array<ref{a}/i32>) -> isize\n    func g(a: ref/i32) -> ref{a}/i32 => a\n    let n: i32 = 1\n    _ = g(n)\n    return x.length", "1:16 an omitted Origin is new for each call too", "func f(x: ref/Array<ref/i32>) -> isize\n    func g(a: ref/i32) -> ref{a}/i32 => a\n    let n: i32 = 1\n    _ = g(n)\n    return x.length")]
+    [InlineData("func f {origin a} (x: ref/Array<ref{a}/i32>) -> isize\n    if x.length > 1\n        let n: isize = 1\n        let a = n@ref\n        let z: ref{a}/isize = a\n        return z@follow\n    return x.length", "1:16 an omitted Origin is new for each call too", "func f(x: ref/Array<ref/i32>) -> isize\n    if x.length > 1\n        let n: isize = 1\n        let a = n@ref\n        let z: ref{a}/isize = a\n        return z@follow\n    return x.length")]
+    [InlineData("func f<s/T> {origin a} (x: s{a}/i32, y: s/T) -> i32\n    s is ref or uniq\n    return x@follow", "1:21 an omitted Origin is new for each call too", "func f<s/T>(x: s/i32, y: s/T) -> i32\n    s is ref or uniq\n    return x@follow")]
     [InlineData("func f {origin a} (x: i32) -> i32\n    let y: Option<ref{a}/i32> = .None\n    return x", "1:16 a stands in no input and not in the result", null)]
     [InlineData("struct Bag {origin s}\n    public let n: i32\n    public init {origin o} (n: i32)\n        s outlives o\n        self.n = n", "3:25 o stands in no input and not in the result", null)]
     public void ANameThatTheSignatureDoesNotNeedIsAnError(string source, string record, string? text)
@@ -108,6 +120,7 @@ public class OriginHeaderTest
     [InlineData("func f {origin a} (x: uniq/Array<(ref{a}/i32) -> ()>) => x.clear()")]
     [InlineData("func f<s/T> {origin a} (x: s{a}/T) -> i32\n    s is ref or uniq\n    return 0")]
     [InlineData("func f<s/T> {origin a} (x: Option<s{a}/T>) -> i32\n    s is ref or uniq\n    return 0")]
+    [InlineData("func f<s/T> {origin a} (x: s{a}/i32, y: s/T, z: ref{static}/i32) -> ref{a}/i32\n    s is ref or uniq\n    return z")]
     [InlineData("struct S {origin s}\n    let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n    public func f {origin o} (self: ref/Self, x: Self{o}) -> i32 => x.v@follow")]
     [InlineData(Lens + "func f<L> {origin a} (x: L.(Lens).Out{a}, n: i32) -> i32\n    L is Lens\n    return n")]
     [InlineData("contract Source\n    associate Item\n" + Lens + "func f<T> {origin k} (x: ref/T, y: Option<ref{k}/i32>) -> i32\n    T is Source\n    T.(Source).Item is Cursor{k}\n    return 0")]
@@ -115,12 +128,20 @@ public class OriginHeaderTest
     [InlineData("func f {origin a} (x: ref/Array<(Array<ref{a}/i32>) -> i32>) -> i32 => 0")]
     public void ANameThatNothingElseSaysStands(string source) => Assert.Equal(string.Empty, Records(source));
 
-    // SPEC 15.4.2: the path of a Contract reference has no completion, so the one place of a Name there is none where the input could omit it.
+    // SPEC 15.4.2: the path of a Contract reference has no completion, so the one place of a Name there is none where the input could omit it. The
+    // projection is valid and refused in the other spelling too (PLAN G3678), which is all that these say.
     [Theory]
-    [InlineData("func f {origin a} (x: Glass.(Outer{a}.K).Item) -> i32 => 0", false)]
-    [InlineData("func f(x: Glass.(Outer.K).Item) -> i32 => 0", true)]
-    public void ThePathOfAContractReferenceOmitsNoOrigin(string source, bool refused)
-        => Assert.Equal(refused, Records("struct Outer {origin o}\n    public contract K\n        associate Item\nstruct Glass\n    Self is Outer{origin n}.K\n    associate Item is Option<ref{n}/i32>\n" + source).Contains("InvalidOriginBinding_Kd", StringComparison.Ordinal));
+    [InlineData("func f {origin a} (x: Glass.(Outer{a}.K).Item) -> i32 => 0", "UnprovenConstraint_Kd Glass.(Outer{a}.K).Item")]
+    [InlineData("func f(x: Glass.(Outer{origin a}.K).Item) -> i32 => 0", "UnprovenConstraint_Kd Glass.(Outer{origin a}.K).Item")]
+    [InlineData("func f(x: Glass.(Outer.K).Item) -> i32 => 0", "InvalidOriginBinding_Kd Outer.K")]
+    [InlineData("func f {origin a} (x: Glass.(Outer{a}.Mid<i32>.K).Item) -> i32 => 0", "UnprovenConstraint_Kd Glass.(Outer{a}.Mid<i32>.K).Item")]
+    [InlineData("func f {origin a} (x: Glass.(::Outer{a}.Two{static}.K).Item) -> i32 => 0", "UnprovenConstraint_Kd Glass.(::Outer{a}.Two{static}.K).Item")]
+    public void ThePathOfAContractReferenceOmitsNoOrigin(string source, string record)
+    {
+        const string Types = "struct Outer {origin o}\n    public contract K\n        associate Item\n    public struct Mid<T>\n        public contract K\n            associate Item\n    public struct Two {origin m}\n        public contract K\n            associate Item\n" +
+            "struct Glass\n    Self is Outer{origin n}.K\n    associate Outer{n}.K.Item is Option<ref{n}/i32>\n    Self is Outer{origin p}.Mid<i32>.K\n    associate Outer{p}.Mid<i32>.K.Item is Option<ref{p}/i32>\n    Self is Outer{origin q}.Two{origin r}.K\n    associate Outer{q}.Two{r}.K.Item is Option<ref{q}/i32>\n";
+        Assert.Equal(record, string.Join(" | ", DiagnosticCorpus.LocatedRecords(Types + source + Main).Select(static x => x.Split(' ', 3)).Select(static x => $"{x[0]} {x[2].Split(',')[0]}")));
+    }
 
     // 15.3.4, 23.1.2: over a failed clause that names it, a Name that stands at an input's own borrow is known, as where that layer declares it.
     [Theory]
@@ -129,12 +150,15 @@ public class OriginHeaderTest
     public void AFailedClauseLeavesTheOwnBorrowKnown(string source)
         => Assert.Equal(["MissingOriginBinding_Kd 2", "UnprovenOriginRelation_Kd 3"], DiagnosticCorpus.LocatedRecords(source + Main).Select(static x => x.Split(':')[0]));
 
-    // 23.1.2: how often a signature with a lost input, or whose header lost an entry, uses a Name is not known. A parameter has a Name (SPEC 2).
+    // 23.1.2: how often a signature with a lost input, or whose header lost an entry, uses a Name is not known, and refused braces say nothing of it. A
+    // parameter has a Name (SPEC 2.5).
     [Theory]
     [InlineData("func f {origin a} (_: ref{a}/i32) -> ref{a}/i32 => $abort(\"no\")", "ExpectedSyntax_Kd 1:20 _")]
     [InlineData("func f {origin a} (n: ref/ref{a}/i32, _: i32) -> i32 => 0", "ExpectedSyntax_Kd 1:39 _")]
     [InlineData("func f {origin a, b} (x: ref/ref{a}/i32, y: ref/ref{b}/i32) -> ref{b}/i32 => y@follow", "ExpectedSyntax_Kd 1:19 b")]
     [InlineData("struct S\n    public computed n: i32\n        get {origin o} => 0", "MissingSyntax_Kd 3:12 ")]
+    [InlineData("func f {origin a} (x: Slice<i32>{nosuch: a}) -> i32 => 0", "InvalidOriginBinding_Kd 1:23 Slice<i32>{nosuch: a}")]
+    [InlineData("func f {origin a} (x: raw{a}/i32) -> i32 => 0", "InvalidOriginBinding_Kd 1:23 raw{a}/i32")]
     public void ANameWhoseUsesAreNotKnownIsNotJudged(string source, string records) => Assert.Equal(records, Records(source));
 
     [Theory]
