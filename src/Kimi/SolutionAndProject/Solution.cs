@@ -15,6 +15,9 @@ namespace Kimi;
 /// <remarks>A solution is the Kimigayo equivalent of a C# solution.</remarks>
 public class Solution
 {
+    /// <summary>What an entry says where the selection is empty and it needs a project (IMPL 20.3.1).</summary>
+    internal const string EmptySelection = "The selection is empty: the solution's Projects lists no project.";
+
     // The host's file-name rule, read once (IMPL 20.3.1): the characters no file name holds (Path.GetInvalidFileNameChars: NUL on every
     // host; on Windows also " < > | : * ? and U+0001-U+001F), without the separators, which divide the names.
     private static readonly SearchValues<char> NotInNames = SearchValues.Create([.. Path.GetInvalidFileNameChars().Except([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar])]);
@@ -254,9 +257,6 @@ public class Solution
         return UnicodeNameHelper.IsWellFormed(full) ? full : throw new CommandInputException("Invalid path: the invocation directory is not well-formed UTF-16");
     }
 
-    // A path with '/' separators (SPEC 23.2.3): Retain's key, and the unit's name in its published result (CheckUnitResult).
-    internal static string Spelling(string path) => path.Replace(Path.DirectorySeparatorChar, '/');
-
     /// <summary>Loads discovered project files or creates implicit single-source projects. A unit that cannot be loaded is a failed unit
     /// (SPEC 23.2.3): its records, no entry in <see cref="Projects"/>, and the remaining units still load.</summary>
     /// <param name="logger">The project-load logger.</param>
@@ -365,14 +365,14 @@ public class Solution
         var kept = new Dictionary<string, string>(paths.Count, SourceIdentity.PathComparer);
         foreach (var path in paths)
         {
-            if (!kept.TryGetValue(path, out var spelling) || UnicodeNameHelper.ScalarOrder.Compare(Spelling(path), Spelling(spelling)) < 0)
+            if (!kept.TryGetValue(path, out var spelling) || UnicodeNameHelper.ScalarOrder.Compare(SourceIdentity.Spelling(path), SourceIdentity.Spelling(spelling)) < 0)
             {
                 kept[path] = path;
             }
         }
 
         paths.Clear();
-        paths.AddRange(kept.Values.OrderBy(Spelling, UnicodeNameHelper.ScalarOrder));
+        paths.AddRange(kept.Values.OrderBy(SourceIdentity.Spelling, UnicodeNameHelper.ScalarOrder));
     }
 
     private static bool TryGetAttributes(string path, out FileAttributes attributes)

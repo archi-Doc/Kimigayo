@@ -199,9 +199,9 @@ internal sealed class WorkspaceCheck
         };
     }
 
-    // The project files discovery follows: only references the configuration accepts (DependencyConfiguration.ValidateReference, which the
+    // The project files discovery follows, and those that the walk for a project's users reads (ProjectsBelow): only references the configuration accepts (DependencyConfiguration.ValidateReference, which the
     // load applies to Dependencies and test resolution to TestDependencies), so every path discovery loads is a project file.
-    private static string[] References(Dictionary<string, DependencyReference> references, string directory)
+    internal static string[] References(Dictionary<string, DependencyReference> references, string directory)
     {
         var paths = new List<string>(references.Count);
         foreach (var (name, reference) in references)
