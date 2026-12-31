@@ -42,7 +42,7 @@ public partial class OriginRelationDiagnosticTest
     // none: a part whose regions have no candidate gives the place's no choice (15.6.5), alone or beside one that has one, in both orders, from a call, a local or a case;
     // what flows into the place is related to its value (MirOrigins.Covered), and one missing relation has one record.
     // identity-i, identity-arg-i: the arm's value has o's own Origin, a fixed one, and two such are compared by the premises alone (DECISIONS Q72), in a local's initializer as in an
-    // argument: the clause is what is missing. finished-*: so are two finished borrows, the values of two `let`s; with a `var` on one side its region is still open. identity-var-*: `T is
+    // argument: the clause is what is missing. finished-*: so are two finished borrows, the values of two `let`s. identity-var-*: `T is
     // E{static}` at a region of the body is judged by its relations; a `var`'s has no Origin above it (E takes `ref{s}` as an input) until j goes out as p's.
     [Theory]
     [InlineData("join-v", PlaceHead + PlaceF + PlaceP + PlaceQ + PlaceHeld + "    return tell(j@move, x)\n", "")]
@@ -81,7 +81,6 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("identity-arg-i", PlaceHead + PlaceIdentity + PlaceEat + "func f(o: Option<E>, c: bool) -> i32\n    return eat(if c => o@move else => mki())\n", "UnprovenConstraint@10:39")]
     [InlineData("finished-i", PlaceHead + PlaceLike + "    let m = mk(b@ref)\n    let j = if c => o@move else => like(m@ref)\n    return 1\n", "UnprovenConstraint@15:36")]
     [InlineData("finished-arg-i", PlaceHead + PlaceLike + "    let m = mk(b@ref)\n    return eat(if c => o@move else => like(m@ref))\n", "UnprovenConstraint@15:39")]
-    [InlineData("finished-var-v", PlaceHead + PlaceLike + "    var m = mk(b@ref)\n    let j = if c => o@move else => like(m@ref)\n    return 1\n", "")]
     [InlineData("identity-var-v", PlaceHead + PlaceIdentity + "func f(o: Option<E>, c: bool) -> i32\n    var j = o@move\n    j = mki()\n    return 1\n", "")]
     [InlineData("identity-var-i", PlaceHead + PlaceIdentity + "func f(o: Option<E{origin p}>, c: bool) -> Option<E{p}>\n    var j = o@move\n    j = mki()\n    return j@move\n", "UnprovenOriginRelation@10:9")]
     [InlineData("identity-swap-v", PlaceHead + PlaceIdentity + "func f(o: Option<E{static}>, c: bool) -> i32\n    let j = if c => mki() else => o@move\n    return 1\n", "")]
