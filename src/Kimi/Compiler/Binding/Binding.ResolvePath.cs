@@ -245,8 +245,10 @@ public sealed partial class Binding
             ContractKoto => LookupRole.ContractReference, // A parent (F.6 ContractParentList, SPEC 8.4.3).
             MemberAccessKoto member when grouped && (ReferenceEquals(member.Right, node) || !bound)
                 => LookupRole.ContractReference, // `.(C).Name` (8.5.2) and the selector `(C).Name` (8.5.1).
-            MemberAccessKoto => LookupRole.Qualifier, // SPEC 9.6: a path's intermediate component, the selector `C.Name` too.
-            EffectBoundKoto => grouped ? LookupRole.ContractReference : LookupRole.Qualifier, // `effect (A).r` (8.11.1), `effect A.r` (9.6).
+            MemberAccessKoto { Parent: OriginApplicationKoto or IsKoto { IsAssociatedConstraint: true } } member when !ReferenceEquals((member.Parent as IsKoto)?.Right, member)
+                => LookupRole.ContractReference, // The selector `C.Name` (8.5.1).
+            MemberAccessKoto => LookupRole.Qualifier, // SPEC 9.6: a path's intermediate component.
+            EffectBoundKoto => LookupRole.ContractReference, // `effect A.r`, `effect (A).r` (8.11.1).
             AliasKoto => LookupRole.Qualifier, // SPEC 18.2.1, 9.5.1.
             TypeSemanticsKoto { SemanticsKind: SemanticsKind.Obj or SemanticsKind.Rc or SemanticsKind.Arc or SemanticsKind.ObjRef or SemanticsKind.ObjUniq }
                 => LookupRole.ObjectViewTarget,
@@ -260,20 +262,6 @@ public sealed partial class Binding
                 _ => LookupRole.Core,
             },
         };
-    }
-
-    // SPEC 9.2, 9.7.3: whether no associated Type can be meant at `use`, whose name then resolves one way: the Contract Reference role, and the C of an
-    // unconditional `Self is C` (8.6.1), whose role SPEC 9.2 does not name.
-    private static bool AdmitsContractsAlone(Koto use)
-    {
-        var requirement = use;
-        while (requirement.Parent is BinaryKoto { Akind: KotoKind.And or KotoKind.Or } or ParenthesizedKoto or ParenthesizedTypeKoto or TypeSemanticsKoto { IsTransparentWrapper: true })
-        {
-            requirement = requirement.Parent;
-        }
-
-        return UseRow(use) == LookupRole.ContractReference ||
-            (requirement.Parent is IsKoto { Parent: DeclarationContainerKoto } clause && IsSelfConstraint(clause) && ReferenceEquals(clause.Right, requirement));
     }
 
     // SPEC 9.7 ¶2: the member a qualifier use stands before (the Name of the member access whose left it is), else null. A position
