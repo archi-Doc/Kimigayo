@@ -44349,6 +44349,9 @@ Entries of the Compiler Server Protocol's stages ([part one](<../proposals/2026-
     comment's text and source, in `Checking/HoverFacts`; `Workspace.Version` gives the version that `initialize` answers. The rule goes by
     names; reached without one are `HoverDocument.Source` (exception 2 of part one, 11.1), `HoverDocumentation.Source`, compared by reference
     alone, and `HoverInfo.Copy`, compared for equality, until stage 3b replaces the projection.
+  - **Speed** (T-435, `src/Benchmark/Lsp.md`). The whole servers are equal to dev's and no row allocates more. Of 55 small rows 9 are above the
+    limit of 3 % and stay open: two by the machine, seven Hover rows judged by reading only. They are measured again, 12 rounds, at the next
+    pause of the machine; a Hover row still above 3 % then is a repair of the CSP session.
   - **Moved names.** `LspSession.OnCommit`, which the entry on cancellation (R9) and `WorkspaceCheck.Run` name, is `Workspace.OnCommit`; the
     `shutdown` that cancels the token is `Workspace.Stop`. "The state owner" of earlier entries is `Workspace`; of a sent URI (R5-M180) and of
     the quick fixes' candidates it is the window.
