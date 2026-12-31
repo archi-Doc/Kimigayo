@@ -133,7 +133,9 @@ public sealed partial class Binding
     //   Types. J1, a proposition's identity (8.3.1): NormalizedForm (NormalizeProofConstraint's subject, required Type, Contract
     //   reference) and the Contract judge's entry ProveConformance (subject after MemberOf, Contract reference). J3, the Type relation at a use: the relation
     //   walk's root with a use (RelationWalk.Fits), CallableContractType (a call's signature, a whole comparison's required one, an input at its adaptation, AdaptInput, and a stored part as a
-    //   body in the use's scope reads it: PartTypeIn, a Case payload's pattern included; PLAN G2644), and a failed fit's record (RecordMismatch: its
+    //   body in the use's scope reads it: PartTypeIn, a Case payload's pattern included; PLAN G2644), SlotSolution.InView (a call's part under its
+    //   candidate's solution, and the pattern that an argument adapts at, once no slot of it is open: PLAN G3450; the call's bindings themselves stay as written, FixCallSlots below:
+    //   the retention judge reads by them what is the call's own choice, OwnParameters), and a failed fit's record (RecordMismatch: its
     //   structure gate and Origin search read the pair the walk compared, F's C2 ruling 307 (2)). J4, a slot's bindings agree (10.8 Solving): Infer's
     //   bound-slot branch, in SlotFrame.View. (ii), a use's binding input: BindAndAdaptNode (the expected and the bound Type, BU-72),
     //   BindVariableCore, a transfer's failed operand (the pair its erasure was judged at, HandErasure), a conversion's written target (BindConversionTarget: a Type target, a typed borrow's, @wrap's and @bits' U;
@@ -254,7 +256,8 @@ public sealed partial class Binding
     // A Type rebuilt over its parts' forms: a projection's subject by its class key (SPEC 8.3.3: the expansion never enters a
     // projection's subject), every other component and BU-60's held context by ClassForm. It prepares no storage (PLAN G4006): a storage
     // walk normalizes a Field's Type through here, and a reader of the formed Type's storage asks for it. An original `s/T`, interned
-    // without a component, is `s` applied to its target (8.1.2, 8.2.3): under `T is X` its form is `s{o}/X`, of its own outer Origin.
+    // without a component, is `s` applied to its target (8.1.2, 8.2.3): under `T is X` its form is `s{o}/X`, of its own outer Origin. A layer or a target
+    // of a made selector is formed from the form of the Type that it stands for (FormedOver): under `T.Item is ref{a}/X` its target is `X`.
     private BoundType FormParts(BoundType type, IdentityClasses classes)
     {
         var count = IdentityClasses.Arity(type);
@@ -271,14 +274,10 @@ public sealed partial class Binding
 
             var context = this.types.HeldInstance(type) is { } held ? this.types.MapHeld(type, this.ClassForm(held, classes)) : type.InstanceContext;
 
-            if (!changed && ReferenceEquals(context, type.InstanceContext))
-            {
-                return type;
-            }
-
-            return type.Components.Count < count
-                ? this.PairApplication(type.Symbol!, components[0], this.OuterOrigin(type))
+            var formed = !changed && ReferenceEquals(context, type.InstanceContext) ? type
+                : type.Components.Count < count ? this.PairApplication(type.Symbol!, components[0], this.OuterOrigin(type))
                 : this.WithContext(this.types.Rebuild(type, components.AsSpan(0, count), type.Origin, (BoundOrigin[])type.OriginArguments), context);
+            return type.Stands is { } selected ? this.FormedOver(formed, selected, this.ClassForm(selected, classes)) : formed;
         }
         finally
         {

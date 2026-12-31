@@ -73,8 +73,8 @@ public sealed partial class Binding
             return false;
         }
 
-        required = this.TryCallable(callable, this.ConstraintScope(binder), out var stated, out _, out _, out read, out _) ? stated : null;
-        return required is not null && this.TryCallable(actual, scope, out known, out _, out _, out read, out _);
+        required = this.TryCallable(callable, this.ConstraintScope(binder), out var stated, out _, out _, out read) ? stated : null;
+        return required is not null && this.TryCallable(actual, scope, out known, out _, out _, out read);
     }
 
     // SPEC 10.8: the argument whose Type binds slot `slot` of a call, the first whose parameter names it; one past the arguments, as the
@@ -710,13 +710,14 @@ public sealed partial class Binding
 
         // SPEC 10.2, 10.8, 6.5.2 step 2: the pattern a part adapts at: under the bindings fixed before any evidence (FixedPattern), with each
         // structured application of its outer layers formed under the binder its sources fixed (FittedPattern; the owner's O-283 (a)), and
-        // every pair layer so for a Literal, which is no evidence (SPEC 10.5.1; the owner's O-294 (b)).
+        // every pair layer so for a Literal, which is no evidence (SPEC 10.5.1; the owner's O-294 (b)). With no slot open it is a part of the call (InView).
         private readonly FixedPattern AdaptationPattern(BoundType pattern, ArgumentPart? source)
         {
             var formed = this.Binding.RentSlotSet(CallSlotCount(this.SlotOwner));
             try
             {
-                return FixedPattern.Of(this.Binding, this.Binding.FittedPattern(pattern, this.SlotOwner, this.Frame, source, ref formed), this.Fixed, formed);
+                var given = FixedPattern.Of(this.Binding, this.Binding.FittedPattern(pattern, this.SlotOwner, this.Frame, source, ref formed), this.Fixed, formed);
+                return given.NamesOpenSlot ? given : FixedPattern.Open(this.InView(given.Type)!);
             }
             finally
             {

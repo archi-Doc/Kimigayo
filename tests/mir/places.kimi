@@ -26,7 +26,7 @@ func discard(s: Slice<i32>, i: isize, u: uniq/i32, unit: ref/())
 struct Item
     public var id: i32 = 7
 func take(v: uniq/rc/Item) -> i32 => v.id
-func slotBorrow(p: ref/(ref{origin a}/i32, i32)) -> ref{p}/ref{a}/i32 => p.0@ref
+func slotBorrow {origin a} (p: ref/(ref{a}/i32, i32)) -> ref{p}/ref{a}/i32 => p.0@ref
 func nestedProjections() -> i32
     let a = (((42, true), 3), "held")
     let b = a.0.0

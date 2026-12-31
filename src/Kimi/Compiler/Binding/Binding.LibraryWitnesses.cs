@@ -52,7 +52,8 @@ public sealed partial class Binding
     internal readonly record struct LibraryWitnessGroup(WitnessMembers Members, string? TypeParameter, BoundType? TypeArgument, string? LengthParameter);
 
     // SPEC 22.1, 4.6.1, 8.7, 13.4.1: the table of the built-in Types' library conformances, one arm per Type, over a Type and a Contract's
-    // identity, which every reader holds: a fixed array's entry Contracts (PLAN G32), every integer Type's Position, string's two
+    // identity, which every reader holds: a fixed array's entry Contracts (PLAN G32) and its UniqIndexable with the Indexable it refines (SPEC 4.7.1,
+    // at the key of ImplTable.FixedArgument), every integer Type's Position, string's two
     // comparison Contracts and its Utf8Format, and bool's, char's, Unit's, the view's (Text.Utf8Slice), f32's and f64's Utf8Format (SPEC
     // 22.10.2), whose bodies are not generic, so their rows have no parameter (no Contract holds exactly f32 and f64, and SPEC 13.5.4's bit
     // conversion needs a closed Type); Wrapping<T>'s Utf8Format (SPEC 3.1.1) over its argument I, a wrapping scalar's integer or the
@@ -63,7 +64,8 @@ public sealed partial class Binding
     internal static LibraryWitnessGroup? WitnessGroup(BoundType? self, KimiDeclarationId? contract) => self switch
     {
         { Kind: BoundTypeKind.FixedArray, Semantics: SemanticsKind.Owner }
-            when contract is KimiDeclarationId.Iterable or KimiDeclarationId.UniqIterable or KimiDeclarationId.IntoIterable
+            when contract is KimiDeclarationId.Iterable or KimiDeclarationId.UniqIterable or KimiDeclarationId.IntoIterable or
+                KimiDeclarationId.Indexable or KimiDeclarationId.UniqIndexable
             => new(WitnessMembers.FixedArrayEntries, "E", self.Components[0], "N"),
         { IsInteger: true, Semantics: SemanticsKind.Owner } when contract == KimiDeclarationId.Position
             => new(WitnessMembers.IntegerPosition, "I", self, null),

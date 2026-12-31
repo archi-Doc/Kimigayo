@@ -52,7 +52,7 @@
 //   are kept by their table alone);
 //   ContractType, ContractPart, ContractTypeCore, ContractLength, SubstituteContractReference, InstantiatedType,
 //   InstantiatedContract and the ContractConstraint overload taking a `ref Completion`, each meeting its parts' into it (W4);
-//   ProjectionSpecification, ResolveAssociated(receiver), BuiltinArithmeticOutput's and FixedArrayIteratorType's gates (W5);
+//   ProjectionSpecification, ResolveAssociated(receiver), BuiltinProjection's gate (W5);
 //   AvailableConstraintFact and AvailableContractPremise (W6: the meet of every source state read; a failed or unresolved
 //   declaration context Provisional; a failed premise and a Refuted source read as the proof's limit Complete, its table keeping the
 //   limit, Not replayed below); the identity classes' Completion (W7); ReadSourceState (W8, SourceStates': a published Proven or Refuted); and
