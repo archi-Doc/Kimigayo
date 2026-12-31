@@ -111,16 +111,16 @@ public sealed partial class Binding
         => qualifier is TypeSemanticsKoto { Type: not null } or GenericsKoto ||
             (qualifier is SyntaxFormKoto { Akind: KotoKind.RootName } root && root.Operands.Length == 1 && UnwrapTypeSyntax(root.Operands[0]) is GenericsKoto);
 
-    // SPEC 6.5.2 steps 2-3, 9.1, 9.7: whether a construction qualifier omits its own Type-argument list, so the expected owned Type of the
-    // same enum supplies it: it writes none and its symbol is no Self (a Self names its declaration with all its bindings, 9.1; Binding
-    // publishes it as the symbol's SelfOf).
-    private static bool OmitsOwnList(Koto qualifier, BindingSymbol symbol) => !WritesOwnList(qualifier) && symbol.SelfOf is null;
-
-    // SPEC 9.7, 9.7.1: whether such a qualifier keeps an environment from its path (ConstructionTargetType): a structure, a member access,
+    // SPEC 9.7, 9.7.1: whether a qualifier that omits its own list (OmitsOwnList) keeps an environment from its path (ConstructionTargetType): a structure, a member access,
     // or a nested Container with slots or Origins; otherwise it is the supplied Type or, open in every slot, its declaration Type.
     private static bool FormedByPath(Koto qualifier, BindingSymbol symbol)
         => symbol.Declaration is StructKoto || qualifier is MemberAccessKoto ||
             (symbol.Schema is { GenericSlots.Count: > 0 } or { Origins.Count: > 0 } && symbol.Declaration.Parent is DeclarationContainerKoto { IsRoot: false });
+
+    // SPEC 6.5.2 steps 2-3, 9.1, 9.7: whether a construction qualifier omits its own Type-argument list, so the expected owned Type of the
+    // same enum supplies it: it writes none and is no Self and no named alias, which have all their bindings (SPEC 9.1, 18.2.2; Binding publishes a
+    // Self as the symbol's SelfOf).
+    private bool OmitsOwnList(Koto qualifier, BindingSymbol symbol) => !WritesOwnList(qualifier) && symbol.SelfOf is null && this.NamedAliasOf(qualifier) is null;
 
     // SPEC 6.5.2, 9.7.2, 15.3.1, 15.4.4: whether the path of the construction `use` omits a slot of the Type that it forms, in which the slot has
     // `origin`: such a slot is inferred. It has none; or an Origin that a local's initializer infers for an omitted slot of a segment, itself or in a
@@ -164,7 +164,7 @@ public sealed partial class Binding
     private BoundType? EnumQualifierType(Koto qualifier, BindingSymbol symbol, BindingScope scope, BoundType? expected)
     {
         BoundType? type;
-        if (qualifier is TypeSemanticsKoto { Type: not null } || (symbol.SelfOf is not null && BracedName(qualifier) is not null))
+        if (qualifier is TypeSemanticsKoto { Type: not null } || this.NamedAliasOf(qualifier) is not null || (symbol.SelfOf is not null && BracedName(qualifier) is not null))
         {
             type = this.BindType(qualifier, scope, this.TypeContext(qualifier) with { SuppressOuter = true });
         }
@@ -201,7 +201,7 @@ public sealed partial class Binding
     private BoundType? QualifiedEnumAt(Koto qualifier, BindingSymbol symbol, BoundType expected)
     {
         var published = HirTables.TypeOf(qualifier);
-        if (!OmitsOwnList(qualifier, symbol) || this.SuppliedOwner(symbol, expected) is not { } supplied)
+        if (!this.OmitsOwnList(qualifier, symbol) || this.SuppliedOwner(symbol, expected) is not { } supplied)
         {
             return published;
         }
