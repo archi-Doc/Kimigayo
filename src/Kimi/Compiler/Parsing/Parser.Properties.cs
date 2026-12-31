@@ -170,8 +170,8 @@ public static partial class Parser
         return unavailableAccessor;
     }
 
-    // The indented accessor list. Text of it that is no accessor is told once, up to the next accessor: no production derives it, so what
-    // its lines are is not known. Its record is at its first token, or `blamed`, the header's token that it continues (`computed area() -> i32`).
+    // The indented accessor list. A line of it that is no accessor is told at its first token, each by itself; up to the first accessor it
+    // rests on `blamed`, the token left on the header's line, whose text it continues (`computed area() -> i32` before statements).
     private static bool ParsePropertyAccessorBlock(ref TokenReader reader, PropertyKoto property, DiagnosticKey? blamed)
     {
         var unavailableAccessor = false;
@@ -205,7 +205,7 @@ public static partial class Parser
 
             if (!TryParseAccessorHeader(ref reader, out var header))
             {
-                reader.CodeContext.RecordRecovery(property, blamed ??= reader.Expect(SyntaxForm.Accessor));
+                reader.CodeContext.RecordRecovery(property, blamed ?? reader.Expect(SyntaxForm.Accessor));
                 reader.SkipLine();
                 continue;
             }
