@@ -3180,3 +3180,19 @@ public func main()
 - **Program** (was PLAN G1891, by reading): `struct G<A, C>` with `C is Option<A>`, `Self is Box<A>` and `Self is Box<Pair<i32, C>>`.
 - **Right by SPEC:** the two never meet (8.9.1 step 2). **Today:** (dev 1c10f4b8a) `MayUnify` answers "may meet"; whether a record follows is not known (my `r12-twoconf-v` fails for two `put` of its own).
 - **Why it is not fixed:** no line says what the struct is for. No harm.
+
+## UC236 Two Types that differ only past a million characters of their names
+
+- **Program:** `artifacts/units/f-repairs/q1864/rv/p/diff-last-18-i`; in steps: `struct S0<T>` with a Tuple `(T, i32)` and one `(T, i64)`, then 18 structs that each hold the one before over `(T, T)`; one innermost Tuple is assigned to the other.
+- **Right by SPEC:** INVALID (3.8), told at the assignment with both Types, `i32` against `i64`.
+- **Today** (Q-1864): the right record at the right place, but both Types are cut in front of the difference, so the text shows the same words twice; before it showed the two ends.
+- **Cause:** `DiagnosticLimits.TypeText` (DECISIONS BU-315): what comes past 1,048,576 characters is the elision mark.
+- **Why it is not fixed:** nobody writes a Type whose name has a million characters. 16 levels show the difference as before. No harm.
+
+## UC237 Three hundred records with Type names of a million characters each
+
+- **Program:** `artifacts/units/f-repairs/q1864/rv/p/many16-i`; in steps: 300 Constraints that fail over a struct of 16 doubled levels.
+- **Right by SPEC:** INVALID, each told; it is.
+- **Today** (dev a14210727 and Q-1864 alike): the right records, but 1.2 GB of memory (1.7 GB with 30 levels, which dev could not end).
+- **Cause:** each record keeps its whole texts until the end of the check.
+- **Why it is not fixed:** as UC236; it ends in seconds with the right records. No harm.
