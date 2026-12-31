@@ -76,8 +76,9 @@ smallest of three) to 17 KB.
 - From n = 8 to n = 24 the warm time of `shared` grows 15 times and its cold allocation 6 times, for 25 and 73 Contracts.
   `width` and `exhausted` grow 6 to 7 times for 72 and 600 facts, `depth` and `identity` 4 times.
 - `exhausted` costs what `width` costs. The index work of `uses` does not grow: the later uses index nothing.
-- Beside d3ca78470 at n = 24: the warm time of `width`, `shared`, `identity` and `exhausted` is 0.2 to 0.3 of it, that of `depth` 0.7;
-  `shared` allocates a fifth, the other four 1.3 to 1.7 times as much, since the whole list is formed where one premise is asked once.
+- Beside d3ca78470 at n = 24: the warm time of `width`, `shared`, `identity` and `exhausted` is 0.2 to 0.3 of it, that of `depth` 0.7,
+  that of `uses`, the one axis that became slower there, 1.4. Cold, `shared` allocates a fifth, and `depth`, `width`, `identity` and
+  `exhausted` 1.3 to 1.7 times as much, since the whole list is formed where one premise is asked once.
 
 Evidence: `artifacts/benchmarks/premises-20261231/`: the reports `new1.json` to `new3.json` and, of d3ca78470, `old1.json` to
 `old3.json`; the inputs' SHA-256 stand in them.

@@ -509,16 +509,11 @@ internal sealed partial class MirBuilder(Compilation compilation)
         }
 
         this.Pop(parameters);
-        // SPEC 14.10.3: a non-value end of the body, which no construct closes, goes on nowhere; a default's, built after its cleanup,
-        // to its return, the call that takes its value, for the checks only.
+        // SPEC 14.10.3: a non-value end of the body, which no construct closes, goes on nowhere; a default's returns, for the checks only,
+        // to the call that takes its value.
         foreach (var (block, info) in this.ends)
         {
-            var check = template ? body.AddBlock() : -1;
-            body.Terminate(block, MirTerminator.Unreachable(info, check));
-            if (check >= 0)
-            {
-                body.Terminate(check, MirTerminator.Return(info));
-            }
+            body.Terminate(block, template ? MirTerminator.Return(info) : MirTerminator.Unreachable(info));
         }
 
         this.ends.Clear();

@@ -204,7 +204,7 @@ fn divergentReplacement @63
   bb7:
       StorageDead(_6) @81 s3
       StorageDead(_5) @79 s2
-      unreachable check bb4 @80 s2
+      goto bb4 @80 s2
   bb8:
       _4 = const "new" @84 s2
       goto bb3 @84 s2
@@ -227,7 +227,7 @@ fn divergentReplacement @63
   bb13:
       StorageDead(_10) @81 s5
       StorageDead(_9) @79 s2
-      unreachable check bb10 @80 s2
+      goto bb10 @80 s2
   bb14:
       _1[0] = move _3 @72 s1
       _2 = const () @72 s1
@@ -300,7 +300,7 @@ fn divergentReplacementIndex @86
   bb7:
       StorageDead(_8) @104 s3
       StorageDead(_7) @102 s2
-      unreachable check bb4 @103 s2
+      goto bb4 @103 s2
   bb8:
       _6 = const 0_i32 @107 s2
       goto bb3 @107 s2
@@ -323,7 +323,7 @@ fn divergentReplacementIndex @86
   bb13:
       StorageDead(_12) @104 s5
       StorageDead(_11) @102 s2
-      unreachable check bb10 @103 s2
+      goto bb10 @103 s2
   bb14:
       _1[_15] = move _3 @95 s1
       _2 = const () @95 s1
@@ -391,7 +391,7 @@ fn noncompletingWrite @110
   bb11:
       StorageDead(_3) @114 s2
       StorageDead(_2) @113 s1
-      unreachable check bb1 @113 s1
+      goto bb1 @113 s1
 fn updateIndex @121
   _0: isize return @122
   bb0:

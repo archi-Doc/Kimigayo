@@ -579,12 +579,12 @@ public sealed partial class Binding
             }
         }
 
-        for (var i = 0; i < argumentCount; i++)
+        for (var i = 0; i <= argumentCount; i++)
         {
             if (selectedOperations[i].MissingOrigin)
             {
                 // SPEC 15.3.6, 10.8: judged after selection; it never made the candidate inapplicable.
-                return this.FailPerCallOrigin(call, selected, solveFrame.Types, PartAt(call, i).Location);
+                return this.FailPerCallOrigin(call, selected, solveFrame.Types, i < argumentCount ? PartAt(call, i).Location : evaluation.Target.Receiver ?? call);
             }
         }
 

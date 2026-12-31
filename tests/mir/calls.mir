@@ -843,7 +843,7 @@ fn tried @356
       goto bb10 @369 s3
   bb12:
       StorageDead(_9) @369 s3
-      unreachable check bb2 @369 s1
+      goto bb2 @369 s1
   bb13:
       StorageDead(_7) @369 s1
       StorageDead(_6) @372 s1

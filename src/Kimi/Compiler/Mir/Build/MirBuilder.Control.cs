@@ -265,14 +265,12 @@ internal sealed partial class MirBuilder
         }
     }
 
-    // The branch on a tested bool; a condition that does not complete has no value, and the checks continue into both successors.
+    // The branch on a tested bool; one that does not complete has no value, and the checks go on into both successors as a run would.
     private void Branch(MirPlace test, Koto condition, int whenFalse, int whenTrue)
     {
-        var info = this.Info(condition);
-        var terminator = Completes(condition)
-            ? MirTerminator.SwitchInt(MirOperand.Copy(test), this.body.AddCase(0, whenFalse), 1, whenTrue, info)
-            : MirTerminator.Goto(whenTrue, info, whenFalse);
-        this.body.Terminate(this.current, terminator);
+        this.body.Terminate(
+            this.current,
+            MirTerminator.SwitchInt(MirOperand.Copy(test), this.body.AddCase(0, whenFalse), 1, whenTrue, this.Info(condition)));
     }
 
     // An if clause's or a do's body whose value its construct takes, as a call's input as Result places it (input), in a scope of its
@@ -293,7 +291,7 @@ internal sealed partial class MirBuilder
     private bool TargetBody(Koto body, bool input)
     {
         ref var target = ref CollectionsMarshal.AsSpan(this.targets)[^1];
-        (target.Body, target.Ending) = (body, target.Delivery(Completes(body)));
+        (target.Body, target.Ending) = (body, target.Delivery(body, Completes(body)));
         var valued = this.Result(target.Ending.Place, body, body, input);
         this.SetBody(null);
         return valued;
@@ -304,34 +302,19 @@ internal sealed partial class MirBuilder
 
     // SPEC 16.2, 14.9.1, 14.10.3 (DECISIONS R4-M176): a target body's end, after its value (a value end) or its end arrival, leaves the
     // scopes the target opened around it through the drop tree of where it goes on, as a transfer of the same kind does (Inline): an
-    // iteration's to its next iteration (Continue); one that completes, or a value end, to its delivery (Target.Ending; the edge Joins),
-    // a Never value for the checks only (R4-M62); an end arrival that does not complete to the target's Check for the checks only. Where
-    // it goes on to no block, it is cleaned up inline: a function's end that completes before a return built its return block (Reach)
-    // returns there, and any other is a non-value end its owner ends (Close; a function's, Body). The scopes stay open for the body's
-    // owner to remove (Pop). Where the target's consumer takes its value-less paths apart (Target.Wants), a value end whose value has
-    // no value path (TakeLeft) goes on at the target's Apart, not its delivery, which it does not join, and the value-less paths the
-    // value's own form left leave the scopes through the Apart's drop tree, so their cleanups are checked on their own path (SPEC
-    // 14.10.3, 16.1.2).
+    // iteration's to its next iteration (Continue); one that completes, or a value end, to its delivery (Target.Ending; the edge Joins);
+    // an end arrival that does not complete to the target's Check, where the delivery of a value of Type Never goes too, so `=> return x`
+    // and a `return x` on a line of its own are one (DECISIONS Q123). Where it goes on to no block, it is cleaned up inline: a function's
+    // end that completes before a return built its return block (Reach) returns there, and any other is a non-value end its owner ends
+    // (Close; a function's, Body). The scopes stay open for the body's owner to remove (Pop).
     private void EndAt(Koto body, bool value)
     {
         var target = this.targets[^1];
-        var rest = this.TakeLeft(body);
-        if (rest.Block >= 0)
-        {
-            this.body.Terminate(rest.Block, MirTerminator.Unreachable(this.Info(body), this.Exit(target.At.Depth, this.Aside(this.targets.Count - 1))));
-        }
-
         var joins = target.Continue < 0 && (Completes(body) || value);
-        var valueless = joins && value && target.Wants && rest.Valueless;
-        var delivery = valueless ? this.Aside(this.targets.Count - 1) : target.Ending.Continuation;
-        int next;
-        if (target.Continue >= 0)
+        var next = target.Continue;
+        if (next < 0)
         {
-            next = target.Continue;
-        }
-        else
-        {
-            next = joins ? delivery : target.Check;
+            next = joins ? target.Ending.Continuation : target.Check;
         }
 
         var entry = this.Inline(target.At.Depth, next);
@@ -343,9 +326,9 @@ internal sealed partial class MirBuilder
         {
             this.ends.Add((this.current, this.Info(body)));
         }
-        else if (joins && !valueless)
+        else if (joins)
         {
-            this.Joins(this.Edge(entry, body));
+            this.Joins(entry, body);
         }
         else
         {
@@ -358,7 +341,7 @@ internal sealed partial class MirBuilder
     private void Implicit(MirPlace destination, int after, Koto construct)
     {
         this.Unit(destination, construct);
-        this.Joins(MirTerminator.Goto(after, this.Info(construct)));
+        this.Joins(after, construct);
     }
 
     // An iteration: the body for its effect, a statement's value (Evaluated) set as its target's Body, then its end to the next iteration
@@ -375,14 +358,7 @@ internal sealed partial class MirBuilder
         this.Pop(temporaries);
     }
 
-    // The end of a body: a runtime edge to the block where the body completes, else only its check-only continuation ends there (plan
-    // 5.6.3: the body's Completion decides).
-    private void Join(int block, Koto body) => this.body.Terminate(this.current, this.Edge(block, body));
-
-    // That edge (Join).
-    private MirTerminator Edge(int block, Koto body)
-    {
-        var info = this.Info(body);
-        return Completes(body) ? MirTerminator.Goto(block, info) : MirTerminator.Unreachable(info, block);
-    }
+    // The end of a node, which goes on at a block. Where the node does not complete, only the checks reach this end, past the Never form's
+    // CheckTarget, and they go on as a run would.
+    private void Join(int block, Koto node) => this.body.Terminate(this.current, MirTerminator.Goto(block, this.Info(node)));
 }

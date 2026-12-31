@@ -458,8 +458,8 @@ public sealed partial class Binding
 
         this.SeedReferenceContainer(function, container, frame);
 
-        var count = function.Parameters.Count + (result ? 1 : 0);
-        var sources = new ReferenceSources(signature, function, required, container, frame, count);
+        var sources = new ReferenceSources(signature, function, required, container, frame, function.Parameters.Count + (result ? 1 : 0));
+        var count = sources.First(1);
         var open = this.RentSlotSet(count);
         for (var i = 0; i < count; i++)
         {
@@ -472,7 +472,7 @@ public sealed partial class Binding
     }
 
     // The sources of a reference's solve (SPEC 10.5, 10.8; InferReferenceSlots): each parameter of its signature beside S's, then its
-    // result, where it is one, beside S's.
+    // result, where it is one, beside S's; then the known call signature of the Type bound to each slot, beside that slot's own S.
     private struct ReferenceSources(FnSig signature, FunctionKoto function, BoundType required, BoundType? container, SlotFrame frame, int count) : ISolveSources
     {
         private ulong? wildcards; // The parts that failed where written (RefutedSignatureParts), asked at the first misfit.
@@ -481,10 +481,22 @@ public sealed partial class Binding
 
         public readonly int Stages => 1;
 
-        public readonly int First(int stage) => stage * count;
+        public readonly int First(int stage) => stage * (count + CallSlotCount(function));
 
         public bool Read(Binding binding, int source, int began, ref SlotSet open)
         {
+            if (source >= count)
+            {
+                if (frame.Types[source - count] is not { } bound)
+                {
+                    open.Add(source);
+                    return true;
+                }
+
+                return !binding.TryCallableSlot(function, source - count, bound, frame.View, out var stated, out var known, out _) ||
+                    binding.Infer(binding.CompatibleSignature(known, binding.CallMemberPattern(stated!, container)), known, new(function), frame, inferOrigins: true, lengths: true, structural: true);
+            }
+
             var last = source == function.Parameters.Count;
             if ((last ? signature.Result : binding.ParameterOf(signature, source)) is not { } written)
             {
