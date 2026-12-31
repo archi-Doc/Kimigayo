@@ -262,12 +262,13 @@ public class ArrayBindingTest
     // The same values by run: short Cases, one with an owned payload, and functions, each converted to its place's Type.
     [Fact]
     public void WaitingPartsRunNatively()
-        => ScalarEmissionTest.EmitFixture(
-            "ArrayWaitingParts",
+    {
+        const string Source =
             "enum State\n    On\n    Off\nfunc say(s: ref/State) -> string => match s\n    .On => \"on\"\n    .Off => \"off\"\nfunc maker() -> (i32) -> i32 => func (v) => v + 10\nfunc twice(v: i32) -> i32 => v * 2\nfunc twice(v: i64) -> i64 => v * 2\n" +
             "let states = [.Off, State.On]\nfor s in states => Console.writeLine(say(s))\nlet table = [1: State.On, 2: .Off]\nConsole.writeLine(say(table[2]@ref))\nlet name = \"ann\"\nlet marks = [(1, Option.Some(\"bob\")), (2, .Some(name@move)), (3, .None)]\n" +
-            "for m in marks\n    match m.1@ref\n        .Some(let n) => Console.writeLine(n)\n        .None => Console.writeLine(\"-\")\nlet steps = [func (v) => v - 1, maker(), twice]\nvar n = 1\nfor f in steps => n = f(n)\nConsole.writeLine(\"\\(n)\")",
-            "off\non\noff\nbob\nann\n-\n20\n");
+            "for m in marks\n    match m.1@ref\n        .Some(let n) => Console.writeLine(n)\n        .None => Console.writeLine(\"-\")\nlet steps = [func (v) => v - 1, maker(), twice]\nvar n = 1\nfor f in steps => n = f(n)\nConsole.writeLine(\"\\(n)\")";
+        ScalarEmissionTest.EmitFixture("ArrayWaitingParts", Source, "off\non\noff\nbob\nann\n-\n20\n");
+    }
 
     // Each inferred inner Array owns its own buffer, destroyed recursively with the outer Array.
     [Fact]
