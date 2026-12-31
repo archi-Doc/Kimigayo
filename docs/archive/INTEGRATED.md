@@ -2618,7 +2618,7 @@ An agent that did not work on the plan checked it on dev de6a395c6 (`artifacts/u
 
 ## 2027-01-01 — Named Conditions closed
 
-An agent that did not work on the plan checked it (`artifacts/units/k-owner/plan-check/named-conditions.md`): <n> items, <n> done, <n> settled otherwise by a decision, <n> missing.
+An agent that did not work on the plan checked it on dev fd02acf8b (`artifacts/units/k-owner/plan-check/named-conditions.md`), with 60 programs of its own: 103 items, 76 done, 13 settled otherwise by a decision, 14 missing, and no harm. All of the 14 are done since but one that needs no run of its own: U8 (the script of milestone 39, the native run of inherited Fields, nine test rows, the text at `as n: i32`) and this unit's documents; the measurement of W-764 is its timing slot, within.
 
 - `Changes/2026-12-26 Named Conditions and Implementation Plan.md`: 取り込み済み (closed 2027-01-01), moved from `implementing/` with a status line added; the whole file is now frozen. Its units: Q-1800 (the map), U1 Q-1804 (W-737), U4a Q-1805 (W-746), U2 to U5 with SPEC (W-764; DECISIONS R7-M861, R7-M872 to R7-M876), U8 (W-776).
 - Otherwise than the plan: DECISIONS Q116 departs from its `CastTarget`; `ObjectUpcastResult` was split with U4.
