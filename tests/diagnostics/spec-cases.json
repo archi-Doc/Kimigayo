@@ -166,7 +166,7 @@
     {"Uncomment": "associate Item is Cursor{origin n}", "Expected": [{"Code": "InvalidOriginBinding_Kd", "Line": "associate Item is Cursor{origin n}", "Basis": "The right-hand side of an associated Type declares no Origin (SPEC 15.3.4)."}]}]},
   {"Name": "15.3.5-conditional-slot", "Section": "15.3.5", "Anchor": "struct Holder<s/T> {origin a}", "Family": "Binding", "Prelude": "()\n", "Variants": [
     {"Uncomment": null, "Expected": []}]},
-  {"Name": "15.3.6-inference", "Section": "15.3.6", "Anchor": "func choose<T>(x: ref/T, y: ref/T) -> ref/T", "Family": "F4", "Prelude": "()\n", "Variants": [
+  {"Name": "15.3.6-inference", "Section": "15.3.6", "Anchor": "func choose<T>(x: ref/T, y: ref/T) -> ref{x and y}/T", "Family": "F4", "Prelude": "()\n", "Variants": [
     {"Uncomment": null, "Expected": []}]},
   {"Name": "15.4.3-result-defaults", "Section": "15.4.3", "Anchor": "func invalid<T>(x: View<T>) -> View<T>", "Family": "Binding", "Prelude": "()\nstruct View<T> {origin source}\n    public let item: ref{source}/T\n    public init(item: ref{source}/T) => self.item = item\nfunc makeView<T>(item: ref/T) -> View<T> => View<T>.init(item)\n", "Variants": [
     {"Uncomment": null, "Expected": [{"Code": "MissingOriginBinding_Kd", "Line": "func invalid<T>(x: View<T>) -> View<T>"}]}]},

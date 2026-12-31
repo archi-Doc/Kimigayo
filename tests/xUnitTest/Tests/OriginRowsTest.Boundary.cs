@@ -61,8 +61,8 @@ public sealed partial class OriginRowsTest
     [Theory]
     // The Function component's relation is Binding's contract record (OJ4), so it forms no row (G820, H11b D2: a pure FitsTypeAt forms
     // none; its Fixed-Fixed row judged it a second time).
-    [InlineData("(g, local@ref)", "(ref/((ref{x}/i32) -> i32), ref{x}/i32)", "Fn:f Fit Finite Fixed", "UnsatisfiedOriginRelation_Kd t|UnprovenOriginContract_Kd t")]
-    [InlineData("(local@ref, g)", "(ref{x}/i32, ref/((ref{x}/i32) -> i32))", "Fn:f Fit Finite Fixed", "UnsatisfiedOriginRelation_Kd t|UnprovenOriginContract_Kd t")]
+    [InlineData("(g, local@ref)", "(ref{x and y and g}/((ref{x}/i32) -> i32), ref{x}/i32)", "Fn:f Fit Finite Fixed", "UnsatisfiedOriginRelation_Kd t|UnprovenOriginContract_Kd t")]
+    [InlineData("(local@ref, g)", "(ref{x}/i32, ref{x and y and g}/((ref{x}/i32) -> i32))", "Fn:f Fit Finite Fixed", "UnsatisfiedOriginRelation_Kd t|UnprovenOriginContract_Kd t")]
     public void APositionBesideADifferingFunctionComponentHasItsRow(string value, string result, string rows, string records)
     {
         var source = $"func f(x: ref/i32, y: ref/i32, g: ref/((ref{{y}}/i32) -> i32)) -> {result}\n    let local = 1\n    let t = {value}\n    return t\n";
