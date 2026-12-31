@@ -248,7 +248,9 @@ public partial class ContractBindingTest
     [InlineData("F.(Grp<E>).Place{o}")]
     [InlineData("Rate<E>{o}")]
     public void AnImplementationOwesWhatItsOwnCaseHides(string part)
-        => CompilationTestHelper.AssertRecordsAtLines(part, """
+        => CompilationTestHelper.AssertRecordsAtLines(
+            part,
+            """
             struct Rate<E> {origin o}
                 public let rate: (ref{o}/i32) -> E
             contract Grp<E>
