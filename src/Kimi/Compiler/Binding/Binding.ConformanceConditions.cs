@@ -430,7 +430,7 @@ public sealed partial class Binding
 
     // The relation of a body that `row`, a condition of the evidence at `use`, is there.
     private static BindingObligation EvidenceRow(OriginRelation row, Koto use)
-        => new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, row.Longer, row.Shorter, Clause: row.Compared && ReferenceEquals(row.Syntax, use) ? null : row.Syntax)
+        => new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, row.Longer, row.Shorter, Clause: row.Compared && ReferenceEquals(row.Syntax, use) ? null : row.Syntax, WellFormed: row.WellFormed)
         {
             Cases = row.Compared ? row.Cases : Required(row.Cases), OnOpenPath = row.OnOpenPath, Compared = row.Compared,
         };
@@ -2170,7 +2170,7 @@ public sealed partial class Binding
             var row = this.comparisonRows[i];
             if (!row.SupplyOnly)
             {
-                rows.Add(new(row.Longer!, row.Shorter!, false, row.Clause ?? at.Use, row.Cases) { Compared = true });
+                rows.Add(new(row.Longer!, row.Shorter!, false, row.Clause ?? at.Use, row.Cases) { Compared = true, WellFormed = row.WellFormed });
             }
         }
 
