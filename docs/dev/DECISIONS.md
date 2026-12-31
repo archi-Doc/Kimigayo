@@ -44311,3 +44311,49 @@ Entries of the Compiler Server Protocol's stages ([part one](<../proposals/2026-
     there would end the server instead of the run. *A new core beside `LspSession`, switched at the end:* two state owners for a while, and
     no commit in between that shows unchanged behavior. *Only moving the files:* the core would still read the client's settings and the
     LSP's diagnostics. *An interface between core and window:* one implementation.
+- **CS-M2 `Workspace` is the compiler server's one state owner, and `LspSession` only translates** (2026-12-31; Q-1839, landing 2, W-761;
+  the owner's Q131; Major; no behavior of its own) SPEC 23.4, IMPL 20.3.
+  - **Components.** `Kimi.Csp.Workspace` alone changes which documents are open and whether each is synchronized, the input store, the
+    schedule, the loaded projects, the required units, their results and their validity. `Kimi.Lsp.LspSession`, the editors' window, keeps the frames' lifecycle, the client's
+    capabilities, the spelling of a URI, what was sent last, the merging of one document's lists, the quick fixes, Hover's text with its
+    place after later edits, and every log text. `LspServer`, the host, keeps the one queue: `LspServer.Process` gives an item to its owner,
+    what the client sent to the window and the run's products to the core, and lets the window refresh Hover where the item changed the core
+    (`Workspace.Changes`). Everything runs on the queue's one thread but the worker's run. The harnesses of the tests call the same
+    `Process`, so no second routing exists.
+  - **Owners.**
+
+    | Decision | Owner | Before |
+    | --- | --- | --- |
+    | content, version and synchronization of an open document | `Workspace` (`OpenDocument`) | `LspSession` |
+    | when a check starts, its base, adoption, validity | `Workspace` | `LspSession` |
+    | which units exist, the Test unit included | `Workspace` with the run | `LspSession` with the run |
+    | which units take part in a Hover, and whether they are decided | `Workspace.TryGetHoverUnits` | `LspSession.RefreshHover` |
+    | which projects and targets an editor watches | `LspSession.Choose` | the same (CS-M1) |
+    | the URI of a sent location (R5-M180) | `LspSession.UriOf` | the same |
+    | reuse of a project or a result | `WorkspaceCheck.Reusable` | the same |
+
+  - **Operations** are method calls: `Open`, `Changed`, `Close` (`document/*`), `SourceChanged` (`source/changed`), `Watch` and `Schedule`
+    (`check/watch`), `TryGetHoverUnits` (`hover/get`, until stage 3b), `Stop`. The window edits an open document's `Text` by position and ends
+    each batch with `Changed`, which is one event. Synchronization is decided in `OpenDocument` alone: `Replace` takes the whole text and ends
+    a loss, for a repeated open and a change of the whole text alike, and `Desynchronize` records one, which the window reports for a change
+    that it cannot read or apply. The window asks the text for the offsets of a change; the refusal of a reversed range before its
+    ends are clamped stays in the one place where it was, `TextDocument.TryApply`.
+  - **Events** are five `Action` properties that the window sets: a result was adopted, with the one that it replaces (`Adopted`); a result
+    is valid again (`Restored`); a unit is gone (`Retired`); the facts adopted for Hover are void (`HoverVoided`); the run failed
+    (`Failed`). *Reading of part one, 3.7, "three are notified: completed, stale, gone":* that a result is stale is its property `Valid`,
+    changed in the same step by the core alone and read by the window where it needs it; an event for it would have no reader. The window
+    reads the current result of a unit in `Workspace.Units` and keeps none.
+  - **The window reads no compiler** (`ArchitectureRulesTest.TheEditorsWindowReadsNoCompiler`: neither `Kimi.Compiler` nor `Project`,
+    `CheckService` or `Kimigayo`). `HoverInfo.CopyText` gives the word for Copy and `HoverDocumentation.Text`, `SourcePath` and `Written` a
+    comment's text and source, in `Checking/HoverFacts`; `Workspace.Version` gives the version that `initialize` answers. The rule goes by
+    names; reached without one are `HoverDocument.Source` (exception 2 of part one, 11.1), `HoverDocumentation.Source`, compared by reference
+    alone, and `HoverInfo.Copy`, compared for equality, until stage 3b replaces the projection.
+  - **Moved names.** `LspSession.OnCommit`, which the entry on cancellation (R9) and `WorkspaceCheck.Run` name, is `Workspace.OnCommit`; the
+    `shutdown` that cancels the token is `Workspace.Stop`. "The state owner" of earlier entries is `Workspace`; of a sent URI (R5-M180) and of
+    the quick fixes' candidates it is the window.
+  - **Gone:** `LspSession.Checking`, which nothing read; `hoverDirty`. Whether the core is stopped is the state of
+    its token; the window's `shutdownRequested` is the client's lifecycle and gives the exit code.
+  - **Rejected.** *By name in the design of the stage:* an interface between the two; a second queue; an event for "stale". *The current
+    result of each contributor kept in the window:* a second copy of what the core knows. *Edits by offset (`Apply(from, to, text)`) beside or
+    in place of `TryApply`:* the edit needs the lines, which the position has and an offset must search, and the refusal of a reversed range
+    would stand twice.
