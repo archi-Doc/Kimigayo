@@ -1920,19 +1920,15 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                     value = 99
                 """));
 
-    // SPEC 13.7.1, 14.10.3, 15.6 (DECISIONS R4-M62, per value and so per path; the owner's O-371 (a)): on a path on which an assignment's
-    // right side has no value nothing is destroyed and nothing is written, as for the static `x = fail()` (n1s), so the builder sends
-    // that path around the overwrite's Drop and Use and A5 sees neither there. A Loan of the target that is live after the assignment
-    // conflicts only on the paths that hold the value: where the value path first points the reference elsewhere, the program is valid
-    // (n1, an i32 target; n2, an Array target, with its Drop; fail-before: a conflict at the assignment), and where the value path
-    // writes the borrowed target the conflict stays (n1c, n2c). A reference the assignment replaces on the value path keeps its Loan on
-    // the value-less path, so a write of its referent while it is used afterwards conflicts (k1; fail-before: accepted), not where the
-    // use comes first (k1v). At run time, where the path without a value is no incoming path of the code after (SPEC 14.10.3), n1r and
-    // k1r stay valid.
+    // SPEC 13.7.1, 14.10.3, 15.6 (DECISIONS R4-M62, Q123; the owner's O-371 (a)): a source of an assignment's right side that leaves
+    // ends there, behind a stop as where it is reached, so A5 sees the overwrite only on the paths that hold the value. A Loan of the
+    // target that is live after the assignment conflicts where the value path writes the borrowed target (n1c, n2c), not where it first
+    // points the reference elsewhere (n1, an i32 target; n2, an Array target, with its Drop), and a reference the assignment replaces
+    // keeps no Loan after it (k1). A static `x = fail()` writes nothing (n1s). n1r and k1r are the reached twins.
     [Fact]
     public void AnOverwriteWritesOnlyOnThePathsThatHoldItsValue()
         => Assert.Equal(
-            ["n1c: x = if c => 2", "n2c: a = (", "k1: a = 3"],
+            ["n1c: x = if c => 2", "n2c: a = ("],
             Problems("""
                 func fail() -> Never => $abort("no")
                 func peekI(r: ref/i32) => ()

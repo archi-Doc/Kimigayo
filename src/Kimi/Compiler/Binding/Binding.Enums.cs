@@ -931,7 +931,7 @@ public sealed partial class Binding
     private bool InferPayloads(Koto use, ReadOnlySpan<Koto> payload, ref SlotSolution solution, SlotSet settled, ref SlotSet sources, bool late)
     {
         solution.Late = late;
-        solution.OpenArguments(ref sources, late ? 2 : 0, settled);
+        solution.OpenArguments(ref sources, late ? 1 : 0, settled);
         var inferred = this.SettleSources(ref solution, ref sources, out _);
         for (var i = 0; inferred && i < payload.Length; i++)
         {

@@ -938,7 +938,7 @@ fn early @97
       _11 = const "early" @105 s2
       goto bb9 @105 s2
   bb12:
-      unreachable check bb6 @104 s1
+      goto bb6 @104 s1
   bb13:
       StorageLive(_12) @101 s1
       _12 = discriminant(_8) @101 s1

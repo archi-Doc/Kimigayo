@@ -129,6 +129,28 @@ public partial class ModuleBindingTest
         Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
     }
 
+    // SPEC 4.2, 6.1.1, 8.1.3, 9.6 (PLAN G3590): a module's root has no Property, so a path from it (`Kimi.End`, `Lib.Point`) in a list of Type and
+    // length arguments names no constant: a Type at a Type slot, at a call, a reference and a specialization. The records, `Code Node`.
+    [Theory]
+    [InlineData("q<Kimi.End>()", "")]
+    [InlineData("q<Lib.Point>()", "")]
+    [InlineData("let f: () -> () = q<Kimi.End>", "")]
+    [InlineData("let f = q<Kimi.End>", "")]
+    [InlineData("func g<T>(x: ref/T) => ()\nspecialize func g<Lib.Point>(x: ref/Lib.Point) => ()", "")]
+    [InlineData("struct S\n    public func m<T>(self: ref/Self) => ()\nfunc h(s: ref/S) => s.m<Kimi.End>()", "")]
+    [InlineData("alias K = Kimi\nq<K.End>()", "")]
+    [InlineData("alias K = Kimi\nalias L = K\nq<L.End>()", "")]
+    [InlineData("q<Kimi.Option>()", "InvalidTypeFormation_Kd Kimi.Option")]
+    [InlineData("q<Lib.Missing>()", "UnresolvedBinding_Kd Lib.Missing")]
+    [InlineData("n<Lib.Sizes.Width>()", "")]
+    [InlineData("n<Lib.Size>()", "NoApplicableOverload_Kd n<Lib.Size>()|UnresolvedBinding_Kd Lib.Size")]
+    public void APathFromAModulesRootIsNoLength(string source, string records)
+    {
+        var c = Create("func q<T>() => ()\nfunc n<length N>() => ()\n" + source, "public struct Point\npublic group Sizes\n    public let Width: isize = 4\n");
+        Assert.Equal(records.Length == 0, c.Bind().IsComplete);
+        Assert.Equal(records, string.Join('|', c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}").Order(StringComparer.Ordinal)));
+    }
+
     [Fact]
     public void RebindingRetainsModuleSymbolsAndInvalidatesAllBodies()
     {

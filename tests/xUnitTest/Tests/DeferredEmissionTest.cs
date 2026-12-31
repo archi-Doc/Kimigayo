@@ -184,8 +184,9 @@ public class DeferredEmissionTest
     // scopes through one drop tree; the checks join the paths there, so the valid program stays accepted, and its twin, whose failure
     // lies on one path only (in the shared cleanup, or a Never part), keeps its one record (code) inside the marked text (at). An
     // indented body ends in a statement (SPEC 14.2.2), so a valued end is a single-item body's (F4': after a departing yield, a Never
-    // part's value end goes on at the join, not through the result temp's delivery; after `return`, where its read sees the assumed
-    // path, R4-M175) and F4's Loan twin is on its valued exits.
+    // part's value end goes on at the join, not through the result temp's delivery; after `return` it lies behind a second stop, so its
+    // part is lacking only where the other arm lies behind one too, SPEC 14.10.3, DECISIONS Q123) and F4's Loan twin is on its valued
+    // exits.
     [Theory]
     [InlineData("func f(c: bool)\n    defer\n        let t = \"text\"\n        defer => Console.writeLine(t)\n        if c => exit\n        Console.writeLine(\"end\")", null, null)]
     [InlineData("func f(c: bool)\n    defer\n        let t = \"text\"\n        defer => Console.writeLine(t)\n        if c => exit\n        let moved = t@move", "MovedPlace_Kd", "writeLine(t)")]
@@ -196,7 +197,8 @@ public class DeferredEmissionTest
     [InlineData("func f(c: bool)\n    var t = 1\n    var u = 2\n    let r = label work: do\n        defer => t += 1\n        if c => exit to work u@ref\n        exit to work u@ref\n    let v = r", null, null)]
     [InlineData("func f(c: bool)\n    var t = 1\n    var u = 2\n    let r = label work: do\n        defer => t += 1\n        if c => exit to work t@ref\n        exit to work u@ref\n    let v = r", "PlacementActivationConflict_Kd", "t += 1")]
     [InlineData("func f(c: bool)\n    return\n    let r = label s: if c\n        defer => Console.writeLine(\"d\")\n        yield to s (3, 4)\n    else => (1, (return))\n    let u = r.0", null, null)]
-    [InlineData("func f(c: bool)\n    return\n    let r = label s: if c\n        defer => Console.writeLine(\"d\")\n        yield to s (3, 4)\n    else => (1, (return))\n    let u = r.1", "UninitializedPlace_Kd", "r.1")]
+    [InlineData("func f(c: bool)\n    return\n    let r = label s: if c\n        defer => Console.writeLine(\"d\")\n        yield to s (3, 4)\n    else => (1, (return))\n    let u = r.1", null, null)]
+    [InlineData("func f(c: bool)\n    return\n    let r = label s: if c\n        defer => Console.writeLine(\"d\")\n        yield to s (3, (return))\n    else => (1, (return))\n    let u = r.1", "UninitializedPlace_Kd", "r.1")]
     [InlineData("func f(c: bool, d: bool)\n    label pick: if c\n        let t = \"text\"\n        defer => Console.writeLine(t)\n        if d => yield to pick\n        Console.writeLine(\"end\")\n    else => ()", null, null)]
     [InlineData("func f(c: bool, d: bool)\n    label pick: if c\n        let t = \"text\"\n        defer => Console.writeLine(t)\n        if d\n            let moved = t@move\n            yield to pick\n        Console.writeLine(\"end\")\n    else => ()", "MovedPlace_Kd", "writeLine(t)")]
     [InlineData("func f(c: bool)\n    let t = \"text\"\n    defer => Console.writeLine(t)\n    if c => return\n    Console.writeLine(\"end\")", null, null)]
