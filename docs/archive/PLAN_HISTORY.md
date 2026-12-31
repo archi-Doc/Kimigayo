@@ -1861,3 +1861,44 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G3281** by Q-1788 (W-754, DECISIONS R7-M819): a projection behind `::` (`::S.Item`) is bound as the path below the `::`.
   - **G4134** is one with G4167 (2026-12-31, the Middle's study `artifacts/units/repairs/g4134/page.md`: the same cause); its programs stand there.
   - **G4166** is one with G4164 (2026-12-31, Front's study `artifacts/units/f-repairs/q1666n/rest/study.md`).
+  - **G1084** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): at a call's argument too the record is `UnprovenOriginContract_Kd` and names the clause.
+  - **G1442** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): the second failure depends on the capture entry that is not written, so the record that stands is true.
+  - **G1600** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): by reading: its witness is accepted, its programs are gone, and reaching it needs a chain of 64 projections.
+  - **G1811** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): 2.4 s of CPU, as an empty program.
+  - **G1816** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): one true record at the conformance; its code is the implementation's own (SPEC 23.1.1).
+  - **G1855** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): the second record is gone.
+  - **G1877** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): the `PrerequisiteUnavailable_Kd` is gone and two true records stand.
+  - **G1863** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): one true record at the value; its kind is the implementation's own (SPEC 23.1.1).
+  - **G1873** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): by reading: both test rows pin one record now.
+  - **G1875** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): by reading: its programs are gone, no test names them, and which records depend is the implementation's own (SPEC 23.1.2).
+  - **G1969** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): 2.7 s of CPU (18.7 when written).
+  - **G2009** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): 400 calls take 3.8 s of CPU (34 when written).
+  - **G2086** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): the shared borrow is accepted and its exclusive twin refused.
+  - **G2099** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): one relation twice at one place; how failures are grouped is the implementation's own (SPEC 23.1.2).
+  - **G2161** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): the record names the call, no longer the pair's own words.
+  - **G2204** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): each of the programs has one record.
+  - **G2222** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): every named program has the record that it lacked.
+  - **G2253** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): 200 conformances take 2.8 s of CPU, 20 of them 2.3.
+  - **G2326** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): the second record is gone.
+  - **G2350** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): no cost that can be measured (2.6 s of CPU, an empty program 2.4) and no wrong answer.
+  - **G2400** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): the message names each lifetime by its name.
+  - **G2851** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): by reading: since 5b4619423 the test hands over a body, as the assertion asks.
+  - **G2816** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): closed for the cased region; for the call's region no witness is known.
+  - **G3131** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): DECISIONS R7-M617 holds it, SPEC leaves it to the implementation (23.1.2) and four tests pin it.
+  - **G2870** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): one relation twice at one place, in a generated program; SPEC 23.1.2 leaves it.
+  - **G2940** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): the program is accepted.
+  - **G3034** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): the kind of a true record is the implementation's own (SPEC 23.1.1).
+  - **G3876** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): the record is there now (`UnprovenOriginRelation_Kd`).
+  - **G3280** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): one record, `InaccessibleBinding_Kd`.
+  - **G3331** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): by reading: no program in a week of stock-taking; the limit is located and DECISIONS R4-M152 holds it.
+  - **G3495** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): 2.5 s of CPU; circles of Contracts are refused since Q83.
+  - **G3635** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): the second record is no echo: a branch lends its own value; without such a branch one record.
+  - **G3648** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): two relations at one place, both false, so both records are true.
+  - **G3756** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): by SPEC 7.5 the subject is rooted in no parameter, so the clause is no Constraint and is refused rightly.
+  - **G3787** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): both records are there.
+  - **G2087** is one with G2063 (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - **G2861** is one with G2860 (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - **G3184** is one with G3143 (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - **G3289** is one with G2608 (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - **G3902** is one with G3412 (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - **G3911** is one with G3901 (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
