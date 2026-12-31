@@ -276,6 +276,34 @@ public partial class CallableOriginForwardingTest
     public void APerCallImplementationFitsAFixedInput()
         => ScalarEmissionTest.EmitFixture("CallableInstanceFixedInput", "func use(x: ref/i32) -> i32\n    let c = func (n: ref/i32) => n@follow\n    let g: (ref{x}/i32) -> i32 = c\n    return g(x)\nlet a: i32 = 3\nrequire use(a@ref) == 3 else => $abort(\"fixed input\")", string.Empty);
 
+    // SPEC 8.10, 10.7, 15.3.7: a Callable premise on F gives each condition that a callable of its signature satisfies: a result at a shorter Origin, an input at a longer one, a stronger receiver;
+    // its negation denies each that would satisfy it. Fail-before: only the premise itself was read, so the valid ones were refused too (UnprovenConstraint_Kd).
+    [Theory]
+    [InlineData("a call", "Callable<() -> ref{a}/i32>", "return need(f, y)")]
+    [InlineData("a written Type", "Callable<() -> ref{a}/i32>", "let none: Option<Maker<F>{b}> = .None")]
+    [InlineData("an input", "Callable<(ref{b}/i32) -> ()>", "feed(f, x)")]
+    [InlineData("a denied one", "not Callable<() -> ref{b}/i32>", "deny(f, x)")]
+    public void APremiseGivesEachSignatureThatItsOwnFits(string asks, string premise, string use)
+    {
+        CompilationTestHelper.AssertRecordsAtLines(asks, Generic(premise, "a outlives b", use), string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines(asks, Generic(premise, "b outlives a", use), "UnprovenConstraint_Kd: " + use);
+    }
+
+    [Theory]
+    [InlineData("", "")]
+    [InlineData("owner, ", "UnprovenConstraint_Kd: return need(f, x)")]
+    public void APremiseServesAStrongerReceiverAlone(string receiver, string record)
+        => CompilationTestHelper.AssertRecordsAtLines(receiver, Generic("Callable<" + receiver + "() -> ref{a}/i32>", "a outlives b", "return need(f, x)"), record);
+
+    // SPEC 15.6.4: what f may keep is what the premise lets it keep, by whatever condition it is handed on.
+    [Fact]
+    public void AFunctionHandedOnKeepsWhatItsPremiseLetsItKeep()
+    {
+        var program = Generic("Callable<uniq, (ref{b}/i32) -> ()>", "a outlives b", "feed(f, p@follow@ref)\n    p@follow = 5").Replace("y: ref", "p: uniq{origin q}/i32, y: ref", StringComparison.Ordinal).Replace("a outlives b", "q outlives b", StringComparison.Ordinal);
+        CompilationTestHelper.AssertRecordsAtLines("written behind it", program, "ComparisonLoanConflict_Kd: p@follow = 5");
+        CompilationTestHelper.AssertRecordsAtLines("no more written", program.Replace("    p@follow = 5\n", string.Empty, StringComparison.Ordinal), string.Empty);
+    }
+
     [Trait("Purpose", "Allocation")]
     [Fact]
     public void WarmForwardingDoesNotAllocate()
@@ -289,4 +317,11 @@ public partial class CallableOriginForwardingTest
         Assert.True(valid, MinimalEmissionTest.Describe(c));
         Assert.Equal(0, allocated);
     }
+
+    private static string Generic(string premise, string relation, string use)
+        => "struct Maker<F> {origin a}\n    F is Callable<() -> ref{a}/i32>\n    public let make: F\n    public init(make: F) => self.make = make@move\n" +
+            "func need<F>(f: uniq/F, x: ref{origin c}/i32) -> i32\n    F is Callable<uniq, () -> ref{c}/i32>\n    return f()@follow\n" +
+            "func feed<F>(f: uniq/F, x: ref{origin c}/i32) -> ()\n    F is Callable<uniq, (ref{c}/i32) -> ()>\n    f(x)\n" +
+            "func deny<F>(f: uniq/F, x: ref{origin c}/i32) -> ()\n    F is not Callable<() -> ref{c}/i32>\n    ()\n" +
+            $"func pick<F>(f: uniq/F, x: ref{{origin a}}/i32, y: ref{{origin b}}/i32) -> i32\n    F is {premise}\n    {relation}\n    {use}\n{(use.StartsWith("return", StringComparison.Ordinal) ? string.Empty : "    return 1\n")}public func main() => ()\n";
 }
