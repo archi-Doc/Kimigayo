@@ -715,7 +715,7 @@ public sealed partial class Binding
 
         private readonly bool OriginFits(BoundOrigin a, BoundOrigin b, in CallableInstance instance, BorrowPattern condition = default)
             => this.binding is null ? OriginOutlives(a, b)
-                : instance.Expected is not null ? this.binding.ComparedFit(a, b, this.use!, instance, condition, null) : this.binding.FitOrigin(a, b, this.use!, instance, condition);
+                : instance.Expected is not null ? this.binding.ComparedFit(a, b, this.use!, instance, condition) : this.binding.FitOrigin(a, b, this.use!, instance, condition);
 
         // The comparison with `required`, opened (OpenedSignature; as written where the walk compares no Origins), nested in the comparisons
         // `outer` names and judged for the requirement of `around`, the instance it is met in, whose literal it carries (CallableInstance.Literal),
@@ -796,48 +796,27 @@ public sealed partial class Binding
                 this.Fail(this.failure.Within(ComparisonFailure.ResultStep));
         }
 
-        // SPEC 10.7, 15.3.4: the implementation's image under the comparison's positional solution: each input's own per-call Origin, the
-        // outer Origin its syntax declares at a borrow or a pair layer, replaced by the required input's outer Origin at the same position,
-        // everywhere the signature names it (SubstituteSignature; a nested signature of the same syntax keeps its own). Without such an
-        // Origin the implementation is its own image.
+        // SPEC 10.7, 15.3.4: the implementation's image under the comparison's positional solution: each of its per-call Origins replaced by the
+        // required inputs' at its positions, everywhere the signature names it (SubstituteSignature; a nested signature of the same syntax keeps its own).
         private readonly BoundType Image(BoundType implementation, BoundType required)
         {
-            var (inputs, requiredInputs) = (implementation.Components[0].Components, required.Components[0].Components);
-            var count = Math.Min(inputs.Count, requiredInputs.Count);
-            var first = 0;
-            while (first < count && !Imaged(first))
-            {
-                first++;
-            }
-
-            if (first == count)
+            if (implementation.Binder is not { } binder)
             {
                 return implementation;
             }
 
-            var images = this.owner.originScratch.Rent(inputs.Count);
-            Array.Clear(images, 0, inputs.Count);
+            var count = InputOriginCount(binder);
+            var images = this.owner.originScratch.Rent(count);
+            Array.Clear(images, 0, count);
             try
             {
-                for (var i = first; i < count; i++)
-                {
-                    if (Imaged(i))
-                    {
-                        images[i] = requiredInputs[i].Origin!;
-                    }
-                }
-
-                return this.owner.SubstituteSignature(implementation, implementation.Binder!, new(images.AsSpan(0, inputs.Count), null, null));
+                this.owner.MatchInputOrigins(implementation.Components[0], required.Components[0], binder, [], images.AsSpan(0, count));
+                return this.owner.SubstituteSignature(implementation, binder, new(images.AsSpan(0, count), null, null));
             }
             finally
             {
                 this.owner.originScratch.Return(images, clearArray: true);
             }
-
-            // Whether input `i`'s outer Origin is the implementation's own per-call Origin at that position, and the required input has one.
-            bool Imaged(int i)
-                => inputs[i].Origin is { Kind: OriginKind.Input, Occurrence: null } own && ReferenceEquals(own.Binder, implementation.Binder) && own.Slot == i &&
-                    requiredInputs[i].Origin is not null;
         }
     }
 }

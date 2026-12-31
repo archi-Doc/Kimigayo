@@ -122,7 +122,7 @@ public sealed partial class Binding
             return;
         }
 
-        var (at, longer, shorter, equality, condition) = (OutsideInputs(row.Use), row.Longer!, row.Shorter!, row.Equality, row.Cases.Fixed);
+        var (at, longer, shorter, equality, condition) = (JudgedAt(row), row.Longer!, row.Shorter!, row.Equality, row.Cases.Fixed);
         if (ReferenceEquals(longer, shorter))
         {
             return;
@@ -204,7 +204,7 @@ public sealed partial class Binding
     {
         foreach (var node in this.SummaryOf(projection).Nodes)
         {
-            if (SlotRegion(node) && !IsMutableDeclaration(node.Binder) && this.Region(node) is { Published.IsEmpty: true, FixedBy: not RegionFixing.Declaration })
+            if (SlotRegion(node) && !VarRegion(node) && this.Region(node) is { Published.IsEmpty: true, FixedBy: not RegionFixing.Declaration })
             {
                 return true;
             }

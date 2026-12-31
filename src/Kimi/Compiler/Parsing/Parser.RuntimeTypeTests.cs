@@ -55,11 +55,17 @@ public static partial class Parser
             target = ParseTypeOrigin(ref reader, ParseTypeSuffixes(ref reader, target, disambiguateGenerics: true));
         }
 
+        return WithoutOrigins(ref reader, target);
+    }
+
+    // SPEC 13.6.4, 13.6.5: the target of a runtime Type test or a checked cast, which writes no Origin.
+    private static Koto WithoutOrigins(ref TokenReader reader, Koto target)
+    {
         target = SyntaxNesting.MarkPastLimit(target, reader.Depth); // WrittenOrigin walks it before the module's walk.
         if (WrittenOrigin(target) is { } written)
         {
-            // SPEC 13.6.4: the written Origin is a written Type outside its position's grammar (RecoverWrittenType, as 13.5.1's adaptation
-            // target's), so a check of that layer rests on its record; the target, a recovery too, rests the test's verdict.
+            // The written Origin is a written Type outside its position's grammar (RecoverWrittenType, as 13.5.1's adaptation target's), so a
+            // check of that layer rests on its record; the target, a recovery too, rests the verdict of the test or cast.
             var cause = written.Unexpected(SyntaxForm.RuntimeTypeTestOrigin);
             RecoverWrittenType(ref reader, written, cause);
             RecoverItem(ref reader, target, cause);

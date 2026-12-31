@@ -466,7 +466,7 @@ public sealed partial class Binding
     {
         for (var i = 0; i < AtomCount(origin); i++)
         {
-            if (AtomAt(origin, i) is { IsOpenStandIn: true } atom && this.Region(atom) is { FixedBy: RegionFixing.Valued })
+            if (AtomAt(origin, i) is { Open: true } atom && this.Region(atom) is { FixedBy: RegionFixing.Valued })
             {
                 return true;
             }

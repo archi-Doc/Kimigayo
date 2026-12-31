@@ -45,11 +45,12 @@
 // runtime paths (SPEC 14.9.3, 14.10.3); a broken one is InternalInvariant_Kd at the location. An edge of a case test
 // makes each Case path it excludes vacuous (Edge; PLAN G220), and a tested Place's Case changes only by a definition or a storage event
 // of an ancestor-or-self, which clears or sets that vacuity with its subtree, or through an exclusive borrow of one, which ends it (Lend;
-// PLAN G4133): the tested Places are builder temps (match Subjects, MirBuilder.HoldSubject; try and for Subjects; Formatting's Results),
-// which the program reaches through the names its Patterns bind alone, an exclusive one where a pair layer admits owner and uniq (a guard
-// candidate is a shared Ref); only the pass edge's Pattern and Bind, and a try's payload moves on its two edges
+// PLAN G4133): MirMoveData lists the Cases of builder temps alone (Subjects, MirBuilder.HoldSubject; try and for Subjects; Formatting's
+// Results), which the program reaches through the names its Patterns bind alone, an exclusive one where a pair layer admits owner and uniq
+// (a guard candidate is a shared Ref); only the pass edge's Pattern and Bind, and a try's payload moves on its two edges
 // (MirBuilder.Try), read a Downcast Place; and a narrowed path lies only under Case payloads and Tuple elements (SPEC 14.8.1), never under
-// a struct with a drop. A producer breaking this would let A2 Elide a live payload, so it is a contract.
+// a struct with a drop, but for the Field of a temporary that a term moves from (SPEC 14.10.2), whose Move leaves such a struct incomplete
+// for good. A producer breaking this would let A2 Elide a live payload, so it is a contract.
 // Must not judge Take eligibility (Binding's), decide a Drop (A2's), apply a derived-problem rule (MirReport's) or copy the body per view.
 
 using System.Runtime.InteropServices;

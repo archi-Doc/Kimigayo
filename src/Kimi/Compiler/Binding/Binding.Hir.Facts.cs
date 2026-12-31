@@ -51,7 +51,7 @@ public sealed partial class Binding
     /// key resolution its Prepared argument, an assignment or update of a Property its accessors' plans (an update's setter with its
     /// Prepared argument) and, for an update with one standard accessor, the Property's symbol; an interpolation its Type, heap,
     /// adapter (or a <c>$tryWrite</c>'s status) and writes, each with its two arguments and a value's Type; a for loop its Type and
-    /// its entry, step, iterator symbol and decomposition; a match its current plan, whose Invalid
+    /// its entry, step, iterator symbol and decomposition; a match its current plan, a named term also its Type, whose Invalid
     /// positions are leaves that test, select and bind nothing and whose other positions are buildable
     /// (<see cref="BoundPatternKind.Invalid"/>); a try its plan (<see cref="TryPlan"/>); a dictionary literal its lookup; a closure's creation its Type, which a failed
     /// environment or a failed slot leaves null, beside its parts (which HirPublisher.Parts publishes: its definition and its slots
@@ -61,7 +61,7 @@ public sealed partial class Binding
     /// function's name Binding resolved, whose value its consumer forms from the selection, and an accessor's <c>storage</c> of a Field
     /// whose slot failed (<see cref="FailedField"/>), its Type (DECISIONS Z16: a name of another binding without a Type, or of a function
     /// Binding left unresolved, is an Error, which rests on that binding's failure or on its signature's); and every slot a declared
-    /// local, a definition's Body, a match or a for loop declares stated (<see cref="SlotsStated"/>, PLAN G1073).</summary>
+    /// local, a definition's Body, a match, a named term or a for loop declares stated (<see cref="SlotsStated"/>, PLAN G1073).</summary>
     /// <param name="node">An evaluated node.</param>
     /// <param name="op">The Op its form calls for.</param>
     /// <returns>Whether the node has its facts.</returns>
@@ -101,7 +101,7 @@ public sealed partial class Binding
                     CallPlan.Of(this, node, 1) is { Receiver: { } receiver } step && Complete(entry) && Complete(step) && HirTables.Symbol(receiver) is not null &&
                     this.SlotsStated(node);
             case HirOp.Match:
-                return PatternPlan.Of(this, node) is { IsCurrent: true } && this.SlotsStated(node);
+                return PatternPlan.Of(this, node) is { IsCurrent: true } && (node is MatchKoto || HirTables.Meaning(node) is not null) && this.SlotsStated(node);
             case HirOp.Try: // A failure path not rejected has its Target by construction (Binding.CheckFailurePath).
                 return HirTables.TryPlanOf((TryKoto)node) is not null && HirTables.TypeOf(node) is not null;
             case HirOp.DictionaryLiteral:
@@ -237,8 +237,8 @@ public sealed partial class Binding
     private bool ClosureParts(FunctionKoto literal) => ClosureDef.Of(literal) is not null && this.SlotsStated(literal);
 
     // PLAN G1073 (SPEC 23.1.2): whether every slot a node declares is stated (Stated): a declared local's; a definition's result and
-    // parameters (an accessor's executing function's, with its self and value; a static's or Field's Type); the bindings of a match's or a
-    // for loop's plan; a Closure's parameters and result as a named function's once its definition is published (PLAN G1110:
+    // parameters (an accessor's executing function's, with its self and value; a static's or Field's Type); the bindings of a match's, a
+    // named term's or a for loop's plan; a Closure's parameters and result as a named function's once its definition is published (PLAN G1110:
     // a literal whose binding failed before its header formed, such as a header refuted by its expected Type, publishes no slot). A node with a slot neither typed
     // nor failed lacks its facts (HirTables.Broken) whatever its state: Binding records every failed slot's cause at its TypeSource. No
     // other node declares a slot the builder reads: a Closure's environment holds typed captures only (a capture of a source whose Type

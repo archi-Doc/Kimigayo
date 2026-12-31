@@ -17,6 +17,8 @@ public class NeverContinuationTest
     private const string Joins = "struct P\n    public var x: i64 = 5\nfunc g(t: (i64, i64)) => ()\nfunc id<T>(value: T) -> T => value@move\n" +
         "func f(c: bool, d: bool, a: i64, p: P) -> i64\n    ";
 
+    private const string Animals = "open struct Animal\n    public init() => ()\nstruct Dog : Animal\n    public init() : base() => ()\n    public func score(self: ref/Self) -> i32 => 1\n";
+
     // Owned fixed arrays whose element a diverging key selects, and the start of their function f.
     private const string Elements = "struct S\n    public var n: i32 = 0\n    public init() => ()\n    public func inc(self: uniq/Self) => self.n += 1\n" +
         "struct Counter\n    Self is Addable<Counter>\n    associate Output is Counter\n    public let value: i32\n    public init(value: i32) => self.value = value\n" +
@@ -638,6 +640,8 @@ public class NeverContinuationTest
     [InlineData("    label work: if c\n        defer => show(s)\n        if d => {0}lose(s@move)\n        use(1)\n    else => ()\n", "yield to work ", "")]
     [InlineData("    label work: do\n        defer => show(s)\n        if c => {0}lose(s@move)\n        use(1)\n", "return ", "")]
     [InlineData("    $abort(\"x\")\n    label work: do\n        defer => show(s)\n        if c => {0}lose(s@move)\n        use(1)\n", "exit to work ", "")]
+    [InlineData("    var total: i32\n    label work: do\n        defer => use(total)\n        if find(1) as n => {0}fail()\n        total = 3\n", "exit to work ", "")]
+    [InlineData("    defer => show(s)\n    require find(1) as n else => {0}lose(s@move)\n    use(n)\n", "return ", "")]
     [InlineData("    var total: i32\n    label work: do\n        defer => use(total)\n        if c => exit to work\n        if d => {0}fail()\n        total = 3\n", "exit to work ", "UninitializedPlace_Kd use(total)")]
     public void ATransferOfANeverValueLeavesNoScope(string body, string transfer, string records)
     {
@@ -645,15 +649,14 @@ public class NeverContinuationTest
         {
             var c = MinimalEmissionTest.Analyze(
                 "func fail() -> Never => fail()\nfunc lose(s: string) -> Never => fail()\nfunc show(s: ref/string) => ()\nfunc use(n: i32) => ()\n" +
-                "func f(c: bool, d: bool, s: string)\n" + body.Replace("{0}", head, StringComparison.Ordinal),
+                "func find(n: i32) -> Option<i32> => .None\nfunc f(c: bool, d: bool, s: string)\n" + body.Replace("{0}", head, StringComparison.Ordinal),
                 output: OutputKind.Library);
             Assert.Empty(c.Binding.Issues);
             Assert.Equal(records, MinimalEmissionTest.Problems(c));
         }
     }
 
-    // SPEC 14.10.3's examples, and those of 14.9.2 that rest on it, each with its comment's answer; the two of a refined name wait for its
-    // Effective Type (SPEC 14.10.1, PLAN P39).
+    // SPEC 14.10.3's examples, and those of 14.9.2 that rest on it, each with its comment's answer.
     [Theory]
     [InlineData("func f(label: string, numbers: Array<i32>) -> string\n    $abort(\"not written yet\")\n    for n in numbers => return join(label@move, n)\n    return label@move\n", "")]
     [InlineData("func f()\n    var p: i32\n    label w: do\n        defer => loop => ()\n        exit to w\n    use(p)\n", "UninitializedPlace_Kd use(p)")]
@@ -664,6 +667,9 @@ public class NeverContinuationTest
     [InlineData("func f() -> i32\n    var s = \"s\"\n    _ = s == pick(fail(), poke(s@uniq))\n    return 0\n", "CallActivationConflict_Kd poke(s@uniq)")]
     [InlineData("func f(ready: bool, large: i64) -> i64\n    let both = if ready => (large, (return 1)) else => ((return 2), large)\n    return both.0\n", "UninitializedPlace_Kd both.0")]
     [InlineData("func f(ready: bool, large: i64) -> i64\n    let fills = if ready => [2 of (large, (return 1))] else => [2 of ((return 2), large)]\n    return fills[0].0\n", "UninitializedPlace_Kd fills[0].0")]
+    [InlineData(Animals + "func scoreInBranch(animal: objref/Animal) -> i32\n    if animal as dog: objref/Dog\n        return 0\n        return dog.score()\n    return 0\n", "")]
+    [InlineData(Animals + "func scoreAfterReturn(animal: objref/Animal) -> i32\n    return 0\n    require animal as dog: objref/Dog else => return 1\n    return dog.score()\n", "")]
+    [InlineData(Animals + "func f()\n    if fail() as dog: objref/Dog => use(dog.score())\n", "UninitializedPlace_Kd dog")]
     public void TheExamplesOfUnreachableCodeHold(string source, string records)
     {
         var c = MinimalEmissionTest.Analyze(

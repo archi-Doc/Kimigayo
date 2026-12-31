@@ -36,6 +36,28 @@ public class MirBuildScalingTest(ITestOutputHelper output)
         Assert.True(blocks[2] - blocks[1] <= (2 * (blocks[1] - blocks[0])) + 8, $"blocks {string.Join(", ", blocks)}");
     }
 
+    // SPEC 14.10.2: a condition of N named terms. The edge of term K cleans up the temporaries of the K terms so far and then their names, whose
+    // part of the drop tree the edges share: main's blocks grow linearly with N where a Subject needs no Drop, and where it needs one by at most
+    // one Drop for each pair of terms, on an `if` and on a `require` alike.
+    [Theory]
+    [InlineData("find", "if", 0)]
+    [InlineData("find", "require", 0)]
+    [InlineData("open", "if", 1)]
+    [InlineData("open", "require", 1)]
+    public void ANamedConditionCleansUpOncePerPairOfTerms(string operand, string construct, long perPair)
+    {
+        const string Declarations = "struct Job\n    drop => ()\nfunc open(id: i32) -> Option<Job> => .None\nfunc find(id: i32) -> Option<i32> => .None\npublic func main() -> ()\n    ";
+        var (sizes, blocks) = (new[] { 20, 40, 60 }, new long[3]);
+        for (var i = 0; i < sizes.Length; i++)
+        {
+            var condition = string.Join(" and ", Enumerable.Range(1, sizes[i]).Select(x => $"{operand}({x}) as x{x}"));
+            blocks[i] = Blocks($"{Declarations}{construct} {condition}{(construct == "if" ? " => ()" : " else => return")}\n");
+        }
+
+        output.WriteLine($"{operand}, {construct}, N {string.Join(", ", sizes)}: blocks {string.Join(", ", blocks)}");
+        Assert.Equal(perPair * 20 * 20, blocks[2] - (2 * blocks[1]) + blocks[0]);
+    }
+
     // The nested shape: K overwrites, each a label block's exit with an arm that leaves, each in the previous one's defer. A cleanup is
     // built once per route out of its scope, and such an arm ends with its arm (SPEC 14.10.3; DECISIONS Q123), so a level has the two
     // routes of its value (its Break and the body's end) and main's blocks at depth K + 1 are at most 2 times those at depth K. Every
