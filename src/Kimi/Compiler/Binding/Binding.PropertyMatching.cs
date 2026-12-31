@@ -48,6 +48,11 @@ public sealed partial class Binding
             return ConstraintProof.Refuted;
         }
 
+        if (this.IsDuplicate(implementation.Declaration))
+        {
+            return this.ErrorFrom(implementation.Declaration); // SPEC 9.1, 23.1.2: a Property is found by its Name, so which of the two is meant is open.
+        }
+
         this.BindHeader(implementation.Symbol);
         var mark = this.BeginEvidence();
         var proof = ConstraintProof.Unknown;
@@ -83,11 +88,6 @@ public sealed partial class Binding
         if (!implementation.IsPresent || !this.AccessCovers(implementation.Property.Symbol, conformance.Type, conformance.Contract, implementation.Access))
         {
             return ConstraintProof.Refuted;
-        }
-
-        if (this.SuppliesNoEvidence(new(requirement), new(implementation)))
-        {
-            return ConstraintProof.Refuted; // As a function's (VerifyConformance): the clause's own record. An Error is a part's, whose record is its cause.
         }
 
         if (requirement.Receiver is not { } receiver || requirement.Result is not { } result)
@@ -165,6 +165,11 @@ public sealed partial class Binding
             }
 
             proof = proof == ConstraintProof.Refuted && this.AwaitsConditions(Bridge()) ? ConstraintProof.Unknown : proof;
+        }
+
+        if (proof != ConstraintProof.Refuted && this.FailedDeclarations(new(requirement), new(implementation)) == ConstraintProof.Error)
+        {
+            proof = ConstraintProof.Error; // An operation states no clause: what is not proven beside a failed declaration rests on it.
         }
 
         if (proof == ConstraintProof.Proven)

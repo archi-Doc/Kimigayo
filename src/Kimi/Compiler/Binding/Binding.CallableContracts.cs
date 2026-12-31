@@ -151,7 +151,7 @@ public sealed partial class Binding
                 ConstraintProof.Refuted => this.AwaitsConditions(comparison),
                 _ => false,
             };
-            return rests ? OwedContract.Rests : owed;
+            return !rests ? owed : produced is null ? UnreadResult(implementation) : output is null ? UnreadResult(requirement) : OwedContract.Rests;
         }
         finally
         {
@@ -162,6 +162,9 @@ public sealed partial class Binding
             this.typeScratch.Return(declared, clearArray: true);
             this.ReturnInference(inference);
         }
+
+        // SPEC 23.1.2: a side whose result Type gave none, as a parameter's (MatchesRequirement).
+        OwedContract UnreadResult(FnSig side) => OwedContract.Rest(this.UnreadPart(side.Function?.ReturnType ?? side.Accessor?.Property.Declaration.TypeKoto));
 
         // An implementation Type with the requirement's slots for its own and its declaring Type's arguments projected.
         BoundType? Corresponding(BoundType type)
