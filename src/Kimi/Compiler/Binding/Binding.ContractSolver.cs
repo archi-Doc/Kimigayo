@@ -1071,7 +1071,7 @@ public sealed partial class Binding
     // of its clause constraints' supplied part (RolePart: its input conditions and implementation requirements) as `self`, `scope` and that reference
     // make it (ContractConstraint, not normalized), evaluated when reached; a family whose parameters `self` names stands in a
     // clause that states it at the next depth of them (ClauseOver). Its readers: AddContractPremises, a base path's conditions
-    // (ConformanceConditions.Families), SuppliesIdentity and AddClauseParts; the last two do not ask whether a clause failed (PLAN G3285).
+    // (ConformanceConditions.Families) and AddClauseParts, which alone does not ask whether a clause failed: its Contract has the record.
     private ref struct ContractSupply(Binding binding, BoundContract shape, BoundType self, BindingScope scope)
     {
         private int ancestor = -1;
