@@ -2667,6 +2667,23 @@ public sealed partial class MirBorrowsTest
         }
     }
 
+    // SPEC 15.6.4, 7.2.3 (PLAN G2484): the callable's own Type goes with it wherever the call takes it from: the default that it omits, a borrow of a Function value, a Field, whose struct holds
+    // another one besides. What a call of it gives, a step in the last row, the callee has too, by the signature asked for. Fail-before on 3f3115072: the valid rows; the others pin.
+    [Theory]
+    [InlineData("func skip<T, V>(p: T, v: V) -> () => ()\nfunc with<T, V>(place: T, value: V, step: (T, V) -> () = skip) -> ()", "with(p@follow@uniq, y@follow[0]@ref)", false)]
+    [InlineData("func put<X>(q: uniq/X, v: X) -> ()\n    X is Copy\n    q@follow = v\nfunc with<X>(place: uniq/X, value: X, step: (uniq/X, X) -> () = put) -> ()\n    X is Copy", "with(p@follow@uniq, y@follow[0]@ref)", true)]
+    [InlineData("func with<T, V>(place: T, value: V, step: ref/((T, V) -> ())) -> ()", "with(p@follow@uniq, y@follow[0]@ref, two.quiet@ref)", false)]
+    [InlineData("func with<T, V>(place: T, value: V, step: ref/((T, V) -> ())) -> ()", "with(p@follow@uniq, y@follow[0]@ref, two.store@ref)", true)]
+    [InlineData("func with<T, V>(place: T, value: V, step: (T, V) -> ()) -> ()", "with(p@follow@uniq, y@follow[0]@ref, two.store@move)\n    with(p@follow@uniq, z, two.quiet@move)", true)]
+    [InlineData("func put(p: uniq/ref{origin q}/i32, v: ref{q}/i32) -> () => p@follow = v\nfunc maker() -> ((uniq/ref{origin q}/i32, ref{q}/i32) -> ()) => put\n" +
+        "func with<T, V>(place: T, value: V, make: () -> ((T, V) -> ())) -> ()\n    let step = make()", "with(p@follow@uniq, y@follow[0]@ref, maker)", true)]
+    public void AGivenCallableKeepsItsOwnTypeWhereverItIsTakenFrom(string with, string call, bool keeps)
+        => Assert.Equal(keeps ? "ComparisonLoanConflict_Kd y@follow = [4]" : string.Empty, Records(
+            "struct Two {origin a}\n    public let quiet: (uniq/ref{a}/i32, ref/i32) -> ()\n    public let store: (uniq/ref{a}/i32, ref{a}/i32) -> ()\n" +
+            "    public init(quiet: (uniq/ref{a}/i32, ref/i32) -> (), store: (uniq/ref{a}/i32, ref{a}/i32) -> ())\n        self.quiet = quiet@move\n        self.store = store@move\n" +
+            $"{with}\n    step(place{(with.Contains("<X>(place", StringComparison.Ordinal) ? ", value)" : "@move, value@move)")}\n" +
+            $"func set(p: uniq/ref{{origin a}}/i32, y: uniq{{a}}/Array<i32>, z: ref/i32, two: Two{{a}}) -> i32\n    {call}\n    y@follow = [4]\n    return p@follow@follow\npublic func main() => ()\n"));
+
     // SPEC 15.6.4 ("These rules compose through any number of such calls"; PLAN G2484): what is read through an argument stays where its own
     // value cannot stand: r keeps y's borrow, which g copies from two reads below b beside an i32 (the first), and which rd returns from
     // behind the T that hides it, where set put it (the second). Pins: each row has these records on 209a83e99 too.

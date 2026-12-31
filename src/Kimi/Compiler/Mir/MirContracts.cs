@@ -73,6 +73,25 @@ internal sealed class MirContracts(TyCtxt types)
         }
 
         return callee.Symbol is { } function ? types.Premises(function, callee.Subst, body.Key.Decl, cases.View, Given(types, cases, body, call)) : null;
+
+        // SPEC 15.6.4: the callable that a call gives each input of its callee at a Function Type, by its own Type (MirLocal.Given): a Function value's, or that of the Closure or the function item
+        // that the call erases. A Tuple with Unit for every other input; null where the call gives none, or none whose Type names two Origins that it could relate or an abstract Type.
+        static BoundType? Given(TyCtxt types, MirCases cases, MirBody body, in MirTerminator call)
+        {
+            BoundType[]? given = null;
+            for (var i = 0; MirFlows.Template(call.Callee) < 0 && i < call.Count; i++)
+            {
+                ref readonly var operand = ref body.Operands[call.Start + i];
+                if (cases.KnownTypeOf(operand) is { } type && Binding.CallableCore(type) is { Kind: BoundTypeKind.Function, Components: [var inputs, var result] } function &&
+                    (function.HasAbstractPart || types.NamedOrigins(inputs).Length + types.NamedOrigins(result).Length > 1))
+                {
+                    given ??= Enumerable.Repeat(BoundType.Unit, call.Count).ToArray();
+                    given[MirCallee.Slot(call.Callee.Symbol!, i)] = operand.Place.Root >= 0 && cases.KnownType(body.Locals[operand.Place.Root].Given) is { } own ? own : type;
+                }
+            }
+
+            return given is null ? null : types.Tuple(given);
+        }
     }
 
     /// <summary>Gets the input of a contract that an operand of a call is given to.</summary>
@@ -211,25 +230,6 @@ internal sealed class MirContracts(TyCtxt types)
         var entered = this.entered.AsSpan(0, rows.Length);
         Enter(rows, premises, entered);
         return entered;
-    }
-
-    // SPEC 15.6.4: the callable that a call gives each input of its callee at a Function Type, by its own Type (MirLocal.Given): a Function value's, or that of the Closure or the function item
-    // that the call erases. A Tuple with Unit for every other input; null where the call gives none, or none whose Type names two Origins that it could relate or an abstract Type.
-    private static BoundType? Given(TyCtxt types, MirCases cases, MirBody body, in MirTerminator call)
-    {
-        BoundType[]? given = null;
-        for (var i = 0; MirFlows.Template(call.Callee) < 0 && i < call.Count; i++)
-        {
-            ref readonly var operand = ref body.Operands[call.Start + i];
-            if (cases.KnownTypeOf(operand) is { } type && Binding.CallableCore(type) is { Kind: BoundTypeKind.Function, Components: [var inputs, var result] } function &&
-                (function.HasAbstractPart || types.NamedOrigins(inputs).Length + types.NamedOrigins(result).Length > 1))
-            {
-                given ??= Enumerable.Repeat(BoundType.Unit, call.Count).ToArray();
-                given[MirCallee.Slot(call.Callee.Symbol!, i)] = operand.Place.Root >= 0 && cases.KnownType(body.Locals[operand.Place.Root].Given) is { } own ? own : type;
-            }
-        }
-
-        return given is null ? null : types.Tuple(given);
     }
 
     // One round at one meet: each node that leads to it, but one that stands at a slot already, enters every slot; whether that changed a row.

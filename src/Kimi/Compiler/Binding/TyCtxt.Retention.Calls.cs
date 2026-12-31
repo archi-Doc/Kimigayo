@@ -917,7 +917,7 @@ internal sealed partial class TyCtxt
             var listed = false;
             for (var k = 0; !listed && k < handed.Count; k++)
             {
-                listed = ReferenceEquals(handed[k].Signature, function);
+                listed = ReferenceEquals(handed[k].Signature, function) && ReferenceEquals(handed[k].Instance, function); // Not one that a call gives for a part alike.
             }
 
             if (!listed)

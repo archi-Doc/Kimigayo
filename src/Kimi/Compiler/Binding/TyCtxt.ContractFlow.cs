@@ -594,12 +594,20 @@ internal sealed partial class TyCtxt
     // arguments (AddStated), and the callee itself where its call does not see what runs (Unseen): then what the list begins with, its own
     // Constraints, is read by the signatures they state, since its body alone sees what the call gives for them. The Type parameters of its own that a
     // requirement's clauses name stand for themselves there (Open). `given`: the callable that the call gives an input of a Function Type (Premises), which stands in the list for that
-    // input's own part (Kept), as one that a Callable bound names does (SPEC 15.6.4): it does what its own signature says, met by the one asked for.
+    // input's own part (Kept), as one that a Callable bound names does (SPEC 15.6.4): it does what its own signature says, met by the one asked for, and a call of it may give what that shows (InstanceParts).
     private Binding.HandedCallable[] HandedBy(BoundType[] asked, BoundType result, BoundType? declaring, Binding.HandedCallable? callee, Binding.RetentionView view, BoundType? given = null)
     {
         var handed = this.retentionBounds;
         var unseen = callee is null ? 0 : handed.Count;
         var inputs = Kept(asked, given);
+        for (var i = 0; i < inputs.Length; i++)
+        {
+            if (!ReferenceEquals(inputs[i], asked[i]) && Binding.CallableCore(asked[i]) is { } signature)
+            {
+                handed.Add(new(null, signature, signature.Binder, given!.Components[i], null, null));
+            }
+        }
+
         BoundType[] types = [.. inputs, result, .. declaring is null ? [] : (BoundType[])[declaring], .. handed.ConvertAll(static x => x.Signature)];
         this.InstanceParts(inputs, result, declaring, view.Cases);
         var bounded = new HashSet<BoundType>(ReferenceEqualityComparer.Instance);
@@ -607,14 +615,6 @@ internal sealed partial class TyCtxt
         foreach (var part in bounded)
         {
             this.AddStated(part, binding.ConstraintScope(part.Symbol!.Declaration), view);
-        }
-
-        for (var i = 0; i < inputs.Length; i++)
-        {
-            if (!ReferenceEquals(inputs[i], asked[i]) && Binding.CallableCore(asked[i]) is { } signature)
-            {
-                handed.Add(new(null, signature, signature.Binder, given!.Components[i], null, null));
-            }
         }
 
         List<Binding.HandedCallable> read = [.. handed.Select((x, i) => (i < unseen ? x : x with { Row = this.RowOf(x) }) with { Member = this.Open(x.Member) })];
