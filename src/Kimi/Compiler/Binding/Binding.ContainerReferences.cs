@@ -293,7 +293,7 @@ public sealed partial class Binding
                 return false;
             }
 
-            if (IsCore(qualifier) && symbol.Kind is BindingSymbolKind.Type or BindingSymbolKind.Alias && this.AlsoAssociated(environment, TypeSpelling(member.Right)!, member, scope))
+            if (IsCore(qualifier) && symbol.Kind is BindingSymbolKind.Type or BindingSymbolKind.Alias && !AdmitsContractsAlone(UseNode(syntax)) && this.AlsoAssociated(environment, TypeSpelling(member.Right)!, member, scope))
             {
                 this.RecordPending(member, BindingRequirement.Ambiguous, []); // SPEC 9.7.3: it resolves both ways (a flag).
                 return false;
