@@ -226,7 +226,7 @@ public sealed partial class Binding
     {
         var place = this.FactOf(index, ProblemFactKind.Related) is { } at ? (TypeSemanticsKoto)this.compilation.SyntaxOf(at.Site) : null;
         var input = place is null ? string.Empty : InputName(name.Parent!, (int)this.FactOf(index, ProblemFactKind.Count)!.Value.Value);
-        var said = place is null || IsLayer(place) ? input : $"{input}.{place.OriginEntries!.Items[EntryOf(place.OriginEntries, name.IdentifierName)].Slot ?? OwnOrigins(place)[0]}";
+        var said = place is null || IsLayer(place) ? input : $"{input}.{place.OriginEntries!.Items[EntryOf(place.OriginEntries, name)].Slot ?? OwnOrigins(place)[0]}";
         var reason = fault switch
         {
             HeaderFault.Unplaced => $"{name.IdentifierName} stands in no input and not in the result",
@@ -242,42 +242,32 @@ public sealed partial class Binding
             evidence: [reason],
             condition: problem.Condition,
             relatedSpans: place is null ? null : [("origin", place, place.BorrowOriginSpan, null)],
-            repairs: store is not null && place is not null ? this.WithoutHeaderName(store, name, place, input, said) : null);
+            repairs: store is null || place is null ? null : this.WithoutHeaderName(store, name, place, input, said));
     }
 
     // SPEC 23.1.3, 15.3.4: the one text that says the same without a header's Name: the input omits the Origin at `place`, and each other use is `said`.
-    // None where a use has another meaning of the Name `input`, or where another header may name the Origin: an override's, a specialization's.
+    // None where the Name `input` is another's at a use, or where another header may name the Origin: an override's, a specialization's.
     private DiagnosticRepairFact[]? WithoutHeaderName(DiagnosticCollection store, IdentifierNameKoto name, TypeSemanticsKoto place, string input, string said)
     {
-        var signature = name.Parent!;
+        var (signature, entries) = (name.Parent!, place.OriginEntries!);
         if (name.CodeContext.SourceDocument is not { SourceText: var source } document || signature is FunctionKoto { IsVirtual: true } ||
             this.Specializations(HirTables.Symbol(signature)!) is not null)
         {
             return null;
         }
 
-        var (header, braces) = (Without(HeaderOf(signature)!, name.IdentifierName), Without(place.OriginEntries!, name.IdentifierName));
-        if (header == HeaderOf(signature)!.Span)
+        var (header, braces) = (Without(HeaderOf(signature)!, name), Without(entries, name));
+        if (HeaderOf(signature)!.Items.Length == 1)
         {
-            var (start, end) = (header.Start, header.End);
-            while (char.IsWhiteSpace(source[start - 1]))
-            {
-                start--;
-            }
-
-            while (char.IsWhiteSpace(source[end]))
-            {
-                end++;
-            }
-
-            header = SourceSpan.FromBounds(start, end);
+            // The white space around the header goes with it.
+            header = SourceSpan.FromBounds(source.AsSpan(0, header.Start).TrimEnd().Length, source.Length - source.AsSpan(header.End).TrimStart().Length);
         }
 
         List<DiagnosticEditFact> edits = [store.Edit(header, string.Empty, document), store.Edit(braces, string.Empty, document)];
         _ = this.originUseWalk!.Count(name.IdentifierName, signature);
-        foreach (var use in this.originUseWalk.Uses)
+        foreach (var use in this.originUseWalk.Places)
         {
-            if (place.BorrowOriginSpan.Start <= use.Span.Start && use.Span.End <= place.BorrowOriginSpan.End)
+            if (ReferenceEquals(use, KotoHelper.UnwrapParentheses(entries.Items[EntryOf(entries, name)].Value)))
             {
                 continue;
             }
@@ -290,11 +280,11 @@ public sealed partial class Binding
             edits.Add(store.Edit(use.Span, said, document));
         }
 
-        var written = SourceSpan.FromBounds(place.Span.Start, Math.Max(place.Span.End, place.BorrowOriginSpan.End));
-        return [new(RepairKind.ReplaceToken, [source[written.Start..written.End], source[written.Start..braces.Start] + source[braces.End..written.End]], [.. edits], RepairConditionSet.None)];
+        var (start, end) = (place.Span.Start, Math.Max(place.Span.End, place.BorrowOriginSpan.End));
+        return [new(RepairKind.ReplaceToken, [source[start..end], source[start..braces.Start] + source[braces.End..end]], [.. edits], RepairConditionSet.None)];
 
         // What a list loses with one of its entries: the entry and a comma, or the whole list with its only one.
-        static SourceSpan Without(OriginEntries list, string name)
+        static SourceSpan Without(OriginEntries list, IdentifierNameKoto name)
             => (EntryOf(list, name), list.Items) switch
             {
                 (_, [_]) => list.Span,
@@ -303,9 +293,9 @@ public sealed partial class Binding
             };
     }
 
-    // The entry of a list that names or declares the Origin `name` alone, once in the list.
-    private static int EntryOf(OriginEntries list, string name)
-        => Array.FindIndex(list.Items, x => KotoHelper.UnwrapParentheses(x.Value) is IdentifierNameKoto value && value.IdentifierName == name);
+    // The entry of a list that names or declares the Origin of `name` alone, once in the list.
+    private static int EntryOf(OriginEntries list, IdentifierNameKoto name)
+        => Array.FindIndex(list.Items, x => KotoHelper.UnwrapParentheses(x.Value) is IdentifierNameKoto value && value.IdentifierName == name.IdentifierName);
 
     // The part of RowSupplier's `supplied` whose receiver resolution (ResolveReceiver, the step after SuppliedAtUse; DECISIONS R4-M133)
     // holds `resolved`, or null.

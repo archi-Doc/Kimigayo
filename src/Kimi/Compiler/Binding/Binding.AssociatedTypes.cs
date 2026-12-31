@@ -645,7 +645,7 @@ public sealed partial class Binding
             foreach (ref readonly var entry in entries.AsSpan())
             {
                 if (entry is { Kind: OriginEntryKind.Declaration, Value: IdentifierNameKoto name } && this.RecordedFailure(name) == BindingRequirement.None &&
-                    (this.originUseWalk ??= new()).Count(name.IdentifierName, [clause.Right, .. OriginClauses.Get(clause)]) == 0)
+                    !(this.originUseWalk ??= new()).Uses(clause, name.IdentifierName))
                 {
                     this.Record(name, BindingRequirement.InvalidOrigin, []);
                 }

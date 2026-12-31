@@ -45,11 +45,20 @@ public sealed partial class Binding
 
     // SPEC 15.4.2, 15.3.4: whether an omission at `place`, in the input `type` of `signature`, means what a header's Name there does: one Origin for each
     // call of the signature. It means another in a nested signature, at a slot of `Self`, at a pair's layer and in the `value` of a stored Property's
-    // setter; an argument of an associated Type may not be omitted.
+    // setter; an argument of an associated Type and the path of a Contract reference may not omit one.
     private static bool MayOmit(TypeSemanticsKoto place, Koto type, Koto signature)
-        => (IsLayer(place) ? place.SemanticsParameter is null : OwnOrigins(place).Count != 0 && UseNode(place) is not TypeKoto { Identifier: "Self" }) &&
+    {
+        Koto path = place;
+        while (path.Parent is MemberAccessKoto next && ReferenceEquals(next.Left, path))
+        {
+            path = next;
+        }
+
+        return (IsLayer(place) ? place.SemanticsParameter is null : OwnOrigins(place).Count != 0 && UseNode(place) is not TypeKoto { Identifier: "Self" }) &&
+            HirTables.Symbol(path)?.Declaration is not ContractKoto &&
             FormationEnd(place).Parent is not FunctionTypeKoto &&
             !(signature is PropertyAccessorKoto accessor && ReferenceEquals(RestatedType(Accessor(accessor)), type));
+    }
 
     // The signature declares the Names of its header, each once (Introduce); the header of a specialization or an override declares none.
     private void IntroduceHeader(OriginEntries header, Koto signature)
@@ -102,7 +111,7 @@ public sealed partial class Binding
         {
             if (InputType(signature, i) is { } type && walk.Count(text, type) is > 0 and var uses)
             {
-                (count, input, use) = (count + uses, i, uses == 1 ? walk.Uses[0].Parent : null);
+                (count, input, use) = (count + uses, i, uses == 1 ? walk.Places[0].Parent : null);
             }
         }
 
@@ -130,7 +139,7 @@ public sealed partial class Binding
         if (reached || walk.Count(text, signature) == 1)
         {
             var fault = reached ? HeaderFault.Named : HeaderFault.Omitted;
-            this.Record(name, BindingRequirement.InvalidOrigin, [new(ProblemFactKind.Reason, site, (long)fault), new(ProblemFactKind.Related, this.FactSite(place), 4), new(ProblemFactKind.Count, site, input)]);
+            this.Record(name, BindingRequirement.InvalidOrigin, [new(ProblemFactKind.Reason, site, (long)fault), new(ProblemFactKind.Related, this.FactSite(place), 0), new(ProblemFactKind.Count, site, input)]);
         }
     }
 }

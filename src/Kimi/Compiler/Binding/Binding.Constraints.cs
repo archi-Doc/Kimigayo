@@ -1150,16 +1150,16 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.5.4, 15.3.4: how often parts of a declaration name its Origin `name`, in Origin braces and in clauses. By the text (OriginParts), since
-    // no declaration inside it may hide the name (SPEC 15.3.4). What the parser refused may hold any uses, so it counts as two: neither "never" nor
-    // "once" is said of it.
+    // SPEC 8.5.4, 15.3.4: how often a part of a declaration names the declaration's Origin `name`, in Origin braces and in clauses. By the text
+    // (OriginParts), since no declaration inside it may hide the name (SPEC 15.3.4). What the parser refused may hold any uses, so it counts as two:
+    // neither "never" nor "once" is said of it.
     private sealed class OriginUseWalk : KotoVisitor
     {
         private string name = string.Empty;
         private int count;
 
         // The uses that the latest count met.
-        internal List<Koto> Uses { get; } = [];
+        internal List<Koto> Places { get; } = [];
 
         public override void Visit(Koto node)
         {
@@ -1178,15 +1178,24 @@ public sealed partial class Binding
             node.VisitChildren(this);
         }
 
-        internal int Count(string name, params ReadOnlySpan<Koto> parts)
+        // SPEC 8.5.4: whether a specification uses its Origin parameter `name`: in its right-hand side or a clause attached to it.
+        internal bool Uses(IsKoto clause, string name)
         {
-            this.Uses.Clear();
-            (this.name, this.count) = (name, 0);
-            foreach (var part in parts)
+            var used = this.Count(name, clause.Right) != 0;
+            var relations = OriginClauses.Get(clause);
+            for (var i = 0; i < relations.Count && !used; i++)
             {
-                this.Visit(part);
+                used = this.Count(name, relations[i]) != 0;
             }
 
+            return used;
+        }
+
+        internal int Count(string name, Koto part)
+        {
+            this.Places.Clear();
+            (this.name, this.count) = (name, 0);
+            this.Visit(part);
             return this.count;
         }
 
@@ -1195,7 +1204,7 @@ public sealed partial class Binding
             if (OriginParts(expression, out var first, out var second, out _) == this.name)
             {
                 this.count++;
-                this.Uses.Add(expression);
+                this.Places.Add(expression);
                 return;
             }
 

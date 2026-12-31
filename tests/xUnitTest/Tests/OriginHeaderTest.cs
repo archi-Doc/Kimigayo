@@ -61,6 +61,7 @@ public class OriginHeaderTest
     [InlineData("func o {origin a} (x: ref/ref{a}/i32) -> ref{a}/i32\n    func f {origin a} (v: ref/ref{a}/i32) -> ref{a}/i32 => v@follow\n    return f(x)", "DuplicateBinding_Kd 2:20 a, Origin slot")]
     [InlineData("func o() -> i32\n    let a: i32 = 1\n    func f {origin a} (x: ref/ref{a}/i32) -> ref{a}/i32 => x@follow\n    return a", "DuplicateBinding_Kd 3:20 a" + Names)]
     [InlineData("func f {origin a} (x: ref{a}/ref{b}/i32, y: ref{a}/i32) -> ref{a}/i32 => y", "MissingOriginBinding_Kd 1:34 b")]
+    [InlineData("func f {origin a, origin a} (x: ref{a}/ref{a}/i32) -> ref{a}/i32 => x@follow\nfunc g(x: ref/ref/i32) -> i32\n    let y = f(x)\n    return y@follow", "DuplicateBinding_Kd 1:26 a" + Names)]
     public void ANameOfAHeaderIsDeclaredOnce(string source, string records) => Assert.Equal(records, Records(source));
 
     // 15.3.4 (Superfluous declarations): a Name that an input's Name says, or an omission, and one that nothing of the signature uses; `text` is the
@@ -79,6 +80,7 @@ public class OriginHeaderTest
     [InlineData("func f {origin a} (x: ref{a}/i32) -> ref{a}/i32\n    let g = func [] (x: ref{a}/i32) -> i32 => x@follow\n    _ = g(x)\n    return x", "1:16 the Name x says this Origin: {x}", null)]
     [InlineData("open struct Base\n    public init() => ()\n    public virtual func pick {origin e} (self: objref/Self, x: ref{e}/i32) -> ref{e}/i32 => x", "3:38 the Name x says this Origin: {x}", null)]
     [InlineData("func f<T> {origin a} (t: T, x: ref{a}/i32) -> ref{a}/i32 => x\nspecialize func f<i8>(t: i8, x: ref/i32) -> ref{a}/i32 => x", "1:19 the Name x says this Origin: {x}", null)]
+    [InlineData("func f {origin a} (x: ref{a}/i32) -> ref{a}/i32\n    func g(v: ref{a}/i32) -> ref{a}/i32 => v\n    return g(x)", "1:16 the Name x says this Origin: {x}", "func f(x: ref/i32) -> ref{x}/i32\n    func g(v: ref{x}/i32) -> ref{x}/i32 => v\n    return g(x)")]
     [InlineData("func f {origin a} (x: ref/Array<ref{a}/i32>) -> isize => x.length", "1:16 an omitted Origin is new for each call too", "func f(x: ref/Array<ref/i32>) -> isize => x.length")]
     [InlineData("func f {origin a, origin b} (x: ref/ref{a}/i32, y: ref/obj/Page{b}) -> ref{b}/i32 => y.line\n" + Page, "1:16 an omitted Origin is new for each call too", "func f {origin b} (x: ref/ref/i32, y: ref/obj/Page{b}) -> ref{b}/i32 => y.line\n" + Page)]
     [InlineData("func f {origin a} (x: i32) -> i32\n    let y: Option<ref{a}/i32> = .None\n    return x", "1:16 a stands in no input and not in the result", null)]
@@ -109,7 +111,17 @@ public class OriginHeaderTest
     [InlineData("struct S {origin s}\n    let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n    public func f {origin o} (self: ref/Self, x: Self{o}) -> i32 => x.v@follow")]
     [InlineData(Lens + "func f<L> {origin a} (x: L.(Lens).Out{a}, n: i32) -> i32\n    L is Lens\n    return n")]
     [InlineData("contract Source\n    associate Item\n" + Lens + "func f<T> {origin k} (x: ref/T, y: Option<ref{k}/i32>) -> i32\n    T is Source\n    T.(Source).Item is Cursor{k}\n    return 0")]
-    public void ANameThatNothingElseSaysStands(string source) => Assert.Equal(string.Empty, Records(source));
+    [InlineData("func f {origin a} (x: (ref/Array<ref{a}/i32>) -> i32, y: () -> Option<ref{a}/i32>) -> i32 => 0")]
+    [InlineData("func f {origin a} (x: ref/Array<(Array<ref{a}/i32>) -> i32>) -> i32 => 0")]
+    [InlineData("struct Outer {origin o}\n    public contract K\n        associate Item\nstruct Glass\n    Self is Outer{origin n}.K\n    associate Item is Option<ref{n}/i32>\nfunc f {origin a} (x: Glass.(Outer{a}.K).Item) -> i32 => 0", "Unsupported_Kd 7:23 Glass.(Outer{a}.K).Item")]
+    public void ANameThatNothingElseSaysStands(string source, string records = "") => Assert.Equal(records, Records(source));
+
+    // 15.3.4, 23.1.2: over a failed clause that names it, a Name that stands at an input's own borrow is known, as where that layer declares it.
+    [Theory]
+    [InlineData("func f {origin a} (x: ref{a}/ref{a}/i32, y: ref/i32) -> ref{a}/i32\n    a outlives nosuch\n    return y")]
+    [InlineData("func f(x: ref{origin a}/ref{a}/i32, y: ref/i32) -> ref{a}/i32\n    a outlives nosuch\n    return y")]
+    public void AFailedClauseLeavesTheOwnBorrowKnown(string source)
+        => Assert.Equal(["MissingOriginBinding_Kd 2", "UnprovenOriginRelation_Kd 3"], DiagnosticCorpus.LocatedRecords(source + Main).Select(static x => x.Split(':')[0]));
 
     // 23.1.2: how often a signature with a lost input, or whose header lost an entry, uses a Name is not known. A parameter has a Name (SPEC 2).
     [Theory]
