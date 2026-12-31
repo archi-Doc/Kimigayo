@@ -435,7 +435,7 @@ match makeHolder().item         // A Place in a temporary: shared borrow.
 ```
 
 ```kimi
-// identity<T>(value: T) -> T; inspectWide(value: ref/i64); inspectRecord(record: ref/(i64, ref{origin a}/[2 of i32])).
+// identity<T>(value: T) -> T; inspectWide(value: ref/i64); inspectRecord(record: ref/(i64, ref/[2 of i32])).
 inspectRecord((1, if ready => [2 of 1] else => [2 of 2]))         // One temporary at the element position, through the call.
 // inspectRecord(if ready => (1, [2 of 1]) else => (2, [2 of 2])) // Error: each source's value borrows its fill's temporary, which ends with the source.
 let wide: ref/i64 = if ready => identity(1) else => identity(2)   // One temporary, ending with this statement.

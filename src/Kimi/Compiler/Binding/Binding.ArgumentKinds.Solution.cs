@@ -286,13 +286,13 @@ public sealed partial class Binding
 
         // SPEC 10.8, 9.7.1, 8.6.4 (selfcall F1, PLAN G2798): a pattern under the frame's Type and length slots alone, a method's container
         // slots read from the declaring occurrence its frame is seeded from (CallSubstitution.Slot) and a requirement's Self from its
-        // column, then normalized in the caller's terms (CallType's order, selfcall SF-18); null where a slot it names is unbound, but for
+        // column, then in its form in the caller's terms (CallType's order, selfcall SF-18; InView); null where a slot it names is unbound, but for
         // the bare target of a pair, which evidence of its own fixes (SlotFrame.Targets).
         internal readonly BoundType? FrameType(BoundType pattern)
-            => this.Binding.DeclaredImage(
+            => this.InView(this.Binding.DeclaredImage(
                 pattern,
                 SubstitutionOf(this.SlotOwner, this.DeclaringType, this.Types, this.Lengths) with { Self = this.Self, Targets = this.Frame.IsSet ? this.Frame.Targets : default },
-                this.View);
+                this.View));
 
         // SPEC 10.8: whether nothing stands yet at a slot, or at a pair's bare target, that the pattern names: the one question of every
         // stage that binds only what the stages before it left unbound.
@@ -740,6 +740,12 @@ public sealed partial class Binding
         // which the call's width covers (RequireOriginWidths).
         internal readonly Span<BoundOrigin> InputSpan() => this.Inputs.IsEmpty ? this.Inputs : this.Inputs.Slice(0, InputOriginCount(this.Binder));
 
+        // SPEC 8.2.3 (PLAN G3450): a part of the call takes the one form that its Type has in the call's view here, where the solution makes it, so every
+        // reader of the part meets that form: its evidence, its argument's fit, the choice between two candidates, the selected operation, the published
+        // result and the premises that it owes. A maker whose image another view reads (a conformance's requirement, DeclaredImage) gives none, and the
+        // call's bindings stay as written (FixCallSlots): the retention judge knows the call's own choice by them (OwnParameters).
+        private readonly BoundType? InView(BoundType? image) => image is null ? null : this.Binding.ClassForm(image, this.View, out _);
+
         // The pattern under the candidate's substitution, over `types` and `lengths`, its slots as solved or an open slot's atom (OpenType). SPEC 8.2.3, 15.3.6,
         // 8.15.2 (PLAN G3388): an identity reads a region of the call at the value that the call's solve gave it. That is the region's published value once the
         // candidate is selected (IdentityEnd), and a trial publishes none; so a projection that stays open is formed again with each region at its one value
@@ -750,7 +756,7 @@ public sealed partial class Binding
             var type = binding.CallType(pattern, this.Binder, types, this.View, this.Self, this.Origins, this.Inputs, this.DeclaringType, lengths, this.Call);
             if (type is not { NamesAssociatedProjection: true } || this.Kept is not [{ Opened.Count: not 0 } solved])
             {
-                return type;
+                return this.InView(type);
             }
 
             var (columns, image) = (binding.originScratch.Rent(width + this.Inputs.Length), new SolvedRegionImage(solved));
@@ -761,7 +767,7 @@ public sealed partial class Binding
                     columns[i] = (i < width ? this.Origins[i] : this.Inputs[i - width]) is { } origin ? binding.MeetImage(origin, ref image, out _) : null!;
                 }
 
-                return binding.CallType(pattern, this.Binder, types, this.View, this.Self, columns.AsSpan(0, width), columns.AsSpan(width, this.Inputs.Length), this.DeclaringType, lengths, this.Call);
+                return this.InView(binding.CallType(pattern, this.Binder, types, this.View, this.Self, columns.AsSpan(0, width), columns.AsSpan(width, this.Inputs.Length), this.DeclaringType, lengths, this.Call));
             }
             finally
             {

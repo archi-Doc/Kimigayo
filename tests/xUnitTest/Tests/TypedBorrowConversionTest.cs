@@ -73,8 +73,8 @@ public class TypedBorrowConversionTest
     // Origins the target omits): n7, n7r, rev2s, l2, nv1, n7l, rev2i, r3-l2l, nv1l, abu; a kept Origin meets another argument's at the
     // call's fresh region, since `ref` is covariant in its target (15.6.4, 15.3.5, 15.3.6: x7, nv1i); the outer Origin is the Borrow's
     // Loan, so a literal beside it is read as its read Type (14.9.2: t1). A written Origin differing from the stored one is the
-    // TypeMismatch_Kd of NamesOperand's answer (nt1, nt1l); a borrow-role Origin compared with a `var` region undecided at the borrow is the located Unsupported_Kd at the
-    // target, valid or not (G203 (4): r3-vl2, r3-vl2l, r3-vo2, t2). A literal beside a borrow whose V holds an omitted Origin in a
+    // TypeMismatch_Kd of NamesOperand's answer (nt1, nt1l); a written Origin and a `var` region undecided at the borrow are related, so A5
+    // proves the two one or gives the fit's record (r3-vl2, r3-vl2l, r3-vo2; t2). A literal beside a borrow whose V holds an omitted Origin in a
     // `let`'s root join takes the read Type at the join's own step 2, which reads BesideLiterals as every
     // formation with literal sources does, and the borrow is value-read (14.9.2 step 2, 3.5.3; DECISIONS R7-M212): t1n, and t1n_k at a
     // generic call's argument.
@@ -87,7 +87,7 @@ public class TypedBorrowConversionTest
     [InlineData("func take2(c: ref/i32, q: ref/ref{c}/i32) => ()\nfunc f(b: ref/i32, c: ref/i32, r: ref{b}/i32)\n    take2(c, r@ref/(ref/i32))", null)] // x7
     [InlineData("func take2(c: ref/i32, q: ref/ref{c}/i32) => ()\nfunc f(b: ref/i32, c: ref/i32, r: ref{b}/i32)\n    var r2 = r\n    take2(c, r2@ref/(ref/i32))", null)] // nv1i
     [InlineData("func take3(b: ref/i32, q: ref/ref{b}/Option<ref{b}/i32>) => ()\nfunc f(b: ref/i32, c: ref/i32, r: ref{b}/Option<ref{b}/i32>)\n    take3(b, r@ref/(ref/Option<ref{c}/i32>))", "TypeMismatch_Kd: r@ref/(ref/Option<ref{c}/i32>)")] // nt1
-    [InlineData("func take3(b: ref/i32, q: ref/ref{b}/Option<ref{b}/i32>) => ()\nfunc f(b: ref/i32, r: ref{b}/Option<ref{b}/i32>)\n    var r2 = r\n    take3(b, r2@ref/(ref/Option<ref{b}/i32>))", "Unsupported_Kd: ref/(ref/Option<ref{b}/i32>)")] // r3-vl2
+    [InlineData("func take3(b: ref/i32, q: ref/ref{b}/Option<ref{b}/i32>) => ()\nfunc f(b: ref/i32, r: ref{b}/Option<ref{b}/i32>)\n    var r2 = r\n    take3(b, r2@ref/(ref/Option<ref{b}/i32>))", null)] // r3-vl2
     [InlineData("func take2(b: ref/i32, q: ref/ref{b}/i32) => ()\nfunc f(b: ref/i32, r: ref{b}/i32)\n    let s = r@ref/(ref/i32)\n    take2(b, s)", null)] // n7l
     [InlineData("func sink<T>(x: T) => ()\nfunc f(b: ref/i32, r: ref/ref{b}/i32)\n    let s: ref/(ref/i32) = r\n    let t = s@ref/(ref/(ref/i32))\n    sink(t)", null)] // rev2i (d3-q2 D)
     [InlineData("func take3(b: ref/i32, q: ref/ref{b}/Option<ref{b}/i32>) => ()\nfunc f(b: ref/i32, r: ref{b}/Option<ref{b}/i32>)\n    let r2 = r\n    let s = r2@ref/(ref/Option<ref{b}/i32>)\n    take3(b, s)", null)] // r3-l2l
@@ -95,9 +95,10 @@ public class TypedBorrowConversionTest
     [InlineData("func take2(b: ref/i32, q: ref/ref{b}/i32) -> i32\n    let v: i32 = b@follow\n    return v\nfunc f(b: ref/i32, r: ref{b}/i32) -> i32\n    let n = take2(b, r@ref/(ref/i32))\n    let m: i32 = r@follow\n    return n + m", null)] // abu
     [InlineData("struct S\n    public var f: i64\n    public init(f: i64) => self.f = f\nfunc g(c: bool, s: ref/S) -> i64\n    let n = if c => 7 else => s.f@ref/i64\n    return n", null)] // t1
     [InlineData("func take3(b: ref/i32, q: ref/ref{b}/Option<ref{b}/i32>) => ()\nfunc f(b: ref/i32, c: ref/i32, r: ref{b}/Option<ref{b}/i32>)\n    let s = r@ref/(ref/Option<ref{c}/i32>)\n    take3(b, s)", "TypeMismatch_Kd: r@ref/(ref/Option<ref{c}/i32>)")] // nt1l
-    [InlineData("func take3(b: ref/i32, q: ref/ref{b}/Option<ref{b}/i32>) => ()\nfunc f(b: ref/i32, r: ref{b}/Option<ref{b}/i32>)\n    var r2 = r\n    let s = r2@ref/(ref/Option<ref{b}/i32>)\n    take3(b, s)", "Unsupported_Kd: ref/(ref/Option<ref{b}/i32>)")] // r3-vl2l
-    [InlineData("func take(b: ref/i32, q: ref/Option<ref{b}/i32>) => ()\nfunc f(b: ref/i32, x: Option<ref{b}/i32>)\n    var o = x\n    let s = o@ref/Option<ref{b}/i32>\n    take(b, s)", "Unsupported_Kd: ref/Option<ref{b}/i32>")] // r3-vo2
-    [InlineData("func f(b: ref/i32, c: ref/i32, x: Option<ref{b}/i32>)\n    var o = x\n    let s = o@ref/Option<ref{c}/i32>", "Unsupported_Kd: ref/Option<ref{c}/i32>")] // t2
+    [InlineData("func take3(b: ref/i32, q: ref/ref{b}/Option<ref{b}/i32>) => ()\nfunc f(b: ref/i32, r: ref{b}/Option<ref{b}/i32>)\n    var r2 = r\n    let s = r2@ref/(ref/Option<ref{b}/i32>)\n    take3(b, s)", null)] // r3-vl2l
+    [InlineData("func take(b: ref/i32, q: ref/Option<ref{b}/i32>) => ()\nfunc f(b: ref/i32, x: Option<ref{b}/i32>)\n    var o = x\n    let s = o@ref/Option<ref{b}/i32>\n    take(b, s)", null)] // r3-vo2
+    [InlineData("func f(b: ref/i32, c: ref/i32, x: Option<ref{b}/i32>)\n    var o = x\n    let s = o@ref/Option<ref{c}/i32>", "UnprovenOriginRelation_Kd: o")] // t2
+    [InlineData("func f<s/T>(like: s/T, v: T)\n    s is ref\n    let x: s/T = v@s/T", "UnsatisfiedOriginRelation_Kd: v")] // The original's own Origin, related once.
     [InlineData("func g(b: ref/i64, c: bool, r: ref/ref{b}/i64) -> i64\n    let n = if c => 7 else => (r@follow)@ref/(ref/i64)\n    return n", null)] // t1n
     [InlineData("func keep<T>(v: T) -> T => v@move\nfunc g(b: ref/i64, c: bool, r: ref/ref{b}/i64) -> i64\n    return keep(if c => 7 else => (r@follow)@ref/(ref/i64))", null)] // t1n_k
     public void ATypedBorrowTargetTakesTheStoredOrigins(string declarations, string? record)

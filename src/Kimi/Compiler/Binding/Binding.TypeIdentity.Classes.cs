@@ -114,28 +114,18 @@ public sealed partial class Binding
         // SPEC 8.2.3's Refuted at known heads (G1406-26 D1): whether `a` and `b` differ at a corresponding position where both heads are
         // known, which no premise can change (a premise joining them is itself an erroneous class, IdentityPremiseErrorRead), so such an
         // answer reads no class and no closure (8.3.3: it depends on no limited analysis). An abstract Type, a pair layer or an open
-        // position decides nothing here.
-        internal static bool Distinct(TyCtxt types, BoundType a, BoundType b)
+        // position decides nothing here. Each pair of parts is judged once in a query (signaturePairs), however many places share it.
+        internal static bool Distinct(Binding binding, BoundType a, BoundType b)
         {
-            if (ReferenceEquals(a, b) || !Known(a) || !Known(b))
+            var query = binding.signaturePairs.Begin(binding.storageVersion);
+            try
             {
-                return false;
+                return Distinct(binding, a, b, query);
             }
-
-            if (!SameHead(types, a, b))
+            finally
             {
-                return true;
+                binding.signaturePairs.End(query);
             }
-
-            for (var i = 0; i < a.Components.Count; i++)
-            {
-                if (Distinct(types, a.Components[i], b.Components[i]))
-                {
-                    return true;
-                }
-            }
-
-            return false;
         }
 
         // A known head (Distinct's): no abstract Type, pair layer or open position, so a check that read only the head and its arity read
@@ -642,19 +632,19 @@ public sealed partial class Binding
             return answer;
         }
 
-        // The Type that a Type is read as: a pair layer admitting exactly `owner` as its target, a Function Type its form (Spelled). What a layer is, is a question
+        // The Type that a Type is read as: a pair layer whose binder admits one Semantics as that Type (OwnerTarget, WithHead), a Function Type its form (Spelled). What a layer is, is a question
         // to the premises, whose look-up compares by this table, so a closed table asks once and keeps the answer; one that comes back to the layer reads it as written.
         internal BoundType Target(BoundType type)
         {
             if (!this.closed || !TryPairLayer(type, out _, out _))
             {
-                return binding.Spelled(binding.OwnerTarget(type, this.scope!));
+                return binding.Spelled(binding.WithHead(binding.OwnerTarget(type, this.scope!), this.scope!));
             }
 
             if (!this.targets.TryGetValue(type, out var target))
             {
                 this.targets[type] = type;
-                this.targets[type] = target = binding.Spelled(binding.OwnerTarget(type, this.scope!));
+                this.targets[type] = target = binding.Spelled(binding.WithHead(binding.OwnerTarget(type, this.scope!), this.scope!));
             }
 
             return target;
@@ -764,6 +754,30 @@ public sealed partial class Binding
                 }
             }
 
+            return false;
+        }
+
+        private static bool Distinct(Binding binding, BoundType a, BoundType b, uint query)
+        {
+            if (ReferenceEquals(a, b) || !Known(a) || !Known(b) || binding.signaturePairs.TryGet((a, b), query, out _))
+            {
+                return false; // A pair met again has no difference: the first one ends the walk.
+            }
+
+            if (!SameHead(binding.types, a, b))
+            {
+                return true;
+            }
+
+            for (var i = 0; i < a.Components.Count; i++)
+            {
+                if (Distinct(binding, a.Components[i], b.Components[i], query))
+                {
+                    return true;
+                }
+            }
+
+            binding.signaturePairs.Set((a, b), query, ConstraintProof.Unknown);
             return false;
         }
 
@@ -1851,7 +1865,7 @@ public sealed partial class Binding
         // disjoint outer Semantics (`owner` for a Type that is no Semantics layer, another pair's admitted set; an empty set is disjoint
         // from every one) differ; where the heads
         // may agree the components decide in that case: one head on both sides decomposes, and a head that varies compares them too
-        // while the identity stays Unproven (the premise-error row 4). A pair layer admitting exactly `owner` never meets (Add).
+        // while the identity stays Unproven (the premise-error row 4). A pair layer admitting one Semantics never meets (Add, Target).
         // Every pair layer reaches it, the original `s/T` included (its one component is its target, Arity).
         private byte PairMeet(BoundType x, BoundType y)
         {
@@ -1863,7 +1877,8 @@ public sealed partial class Binding
         // pair layer, the other side, the pair's target and the other side's component (null when the head alone decides). A family is
         // no form of 8.2.3's table (Unsupported). An empty admitted set on either side is 8.3.4's Error (8.3.1's contradictory
         // evidence) and disjoint from every set, and a pair differs from another form where its admitted set is disjoint from the other's
-        // outer Semantics (8.2.3): Conflict, decided before the other tests read the sets (one binder's shared head, MayBeItsTarget).
+        // outer Semantics (8.2.3): Conflict, decided before the other tests read the sets (one binder's shared head, MayBeItsTarget). A layer whose binder
+        // admits one Semantics is no pair here (Target).
         private (byte Head, BoundType Pair, BoundType Other, BoundType Target, BoundType? Component) PairHead(BoundType x, BoundType y)
         {
             var (pair, other) = x.IsPairLayer ? (x, y) : (y, x);
@@ -1897,7 +1912,7 @@ public sealed partial class Binding
             }
 
             var component = paired ? otherTarget : other is { Kind: BoundTypeKind.Semantics, Components: [var inner] } ? inner : null;
-            return (component is null ? Unsupported : admitted == outer && admitted.IsSingle() ? One : Unproven, pair, other, target, component);
+            return (component is null ? Unsupported : Unproven, pair, other, target, component);
         }
 
         // One pair of Same: one Type; one final class in state One (an open table has no states yet); or one head and agreeing attributes

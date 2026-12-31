@@ -7,6 +7,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Kimi.Checking;
 using Kimi.Diagnostics;
+using Kimi.JsonRpc;
 
 #pragma warning disable SA1402 // The wire model is one vocabulary.
 
@@ -342,26 +343,6 @@ internal static class LspMethods
     public const string PublishDiagnostics = "textDocument/publishDiagnostics";
     public const string LogMessage = "window/logMessage";
     public const string RegisterCapability = "client/registerCapability";
-}
-
-/// <summary>A JSON-RPC request ID, which LSP limits to an integer or a string.</summary>
-/// <param name="Number">The integer, when <paramref name="Text"/> is null.</param>
-/// <param name="Text">The string, or null for an integer.</param>
-internal readonly record struct RequestId(int Number, string? Text)
-{
-    /// <summary>Writes the ID as it was received.</summary>
-    /// <param name="writer">The writer.</param>
-    public void WriteTo(Utf8JsonWriter writer)
-    {
-        if (this.Text is { } text)
-        {
-            writer.WriteStringValue(text);
-        }
-        else
-        {
-            writer.WriteNumberValue(this.Number);
-        }
-    }
 }
 
 /// <summary>One incoming JSON-RPC message, whose parameters of a known method the receive loop has already read.</summary>

@@ -1145,6 +1145,7 @@ public sealed partial class DiagnosticOwner
 
         DiagnosticValue[]? reason;
         DiagnosticRelated[]? related = null;
+        DiagnosticExcerptLine?[]? relatedLines = null;
         string message;
         string? label;
         if (fact.DerivedFrom is not null)
@@ -1167,11 +1168,16 @@ public sealed partial class DiagnosticOwner
         if (locations.Length > 0)
         {
             related = new DiagnosticRelated[Math.Min(locations.Length, DiagnosticLimits.Related)];
+            relatedLines = new DiagnosticExcerptLine?[related.Length];
             for (var i = 0; i < related.Length; i++)
             {
                 var item = locations[i];
                 var (relatedSpan, relatedRange) = this.Locate(item.Source, item.Start, item.Length);
                 related[i] = new(item.Role, item.Source < 0 ? -1 : remap[item.Source], relatedSpan, relatedRange, item.Label is null ? null : DiagnosticText.Bound(item.Label).Text);
+                if (relatedRange is { } place && this.sources[item.Source].Document is { } text)
+                {
+                    relatedLines[i] = ExcerptLine(text, place.Start.Line, place.Start.Character, place.End.Line == place.Start.Line ? place.End.Character : int.MaxValue);
+                }
             }
 
             if (locations.Length > related.Length)
@@ -1200,6 +1206,7 @@ public sealed partial class DiagnosticOwner
             Label = label,
             Reason = reason,
             Related = related,
+            RelatedLines = relatedLines,
             Note = fact.Note is { } note ? DiagnosticText.Bound(note, DiagnosticLimits.NoteLength).Text : entry.Note,
             Omissions = omissions?.ToArray(),
             Display = display,

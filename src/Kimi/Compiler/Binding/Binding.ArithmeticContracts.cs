@@ -67,7 +67,7 @@ public sealed partial class Binding
             [
                 new(ProblemFactKind.Reason, at, (long)cause),
                 new(ProblemFactKind.Related, related, 0),
-                type is null ? default : new(ProblemFactKind.Instance, related, this.report.Keep(this.ArithmeticReference(id, type).Type!)),
+                type is null ? default : new(ProblemFactKind.Instance, related, this.report.Keep(this.LibraryReference(id, type).Type!)),
             ];
             this.Record(path.Use, BindingRequirement.ArithmeticConformance, type is null ? facts[..2] : facts);
             return false;

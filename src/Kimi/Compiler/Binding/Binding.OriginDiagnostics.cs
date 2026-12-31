@@ -3,9 +3,9 @@
 // Origin failure explanations (SPEC 5.7, 10.6, 15.3.2, 15.4.3, 23.1): the parts of an Origin failure's record beyond the
 // typed facts its check records.
 // - Responsibility: the records of a per-call slot (ReportPerCallSlot), a per-call Origin (ReportPerCallOrigin), an undeclared
-//   storage Origin name (ReportUndeclaredStorageOrigin over Binding.Storage's StorageType, TypeNameSpan), an absent
-//   slot (ReportAbsentSlot), a name barred to a named nested function (ReportBarredOrigin) and a Name of a callable's header (ReportHeaderName, with
-//   its repair, WithoutHeaderName), each a ReportProblem row; the omitted-result Note
+//   storage Origin name (ReportUndeclaredStorageOrigin over Binding.Storage's StorageType, TypeNameSpan), a result that must write its
+//   Origin (ReportUnwrittenOrigin), an absent slot (ReportAbsentSlot), a name barred to a named nested function (ReportBarredOrigin) and a
+//   Name of a callable's header (ReportHeaderName, with its repair, WithoutHeaderName), each a ReportProblem row; the omitted-result Note
 //   (OmittedResultNote); an Origin relation record's end displays (OriginDisplay, SlotProjection, OriginIncludes), the atom that
 //   supplied a row's record's end (RowSupplier) and the Borrow that supplies an end (BorrowSource, LocalBorrow), which the records of
 //   Binding.Diagnostics.cs and A5's through the publication's Relation row show and relate.
@@ -207,6 +207,94 @@ public sealed partial class Binding
             ? [declaration.OriginNames is OriginNameList { HeaderSpan.Length: > 0 } written ? ("header", declaration, written.HeaderSpan, "the Origin header") : ("type", declaration, TypeNameSpan(declaration), "the Type, which writes no Origin header")]
             : null;
         node.ReportIn(store, requirement, code, note: note, at: slot, evidence: [$"{symbol.Name} has no Origin slot {slot.IdentifierName}"], condition: problem.Condition, relatedSpans: related);
+    }
+
+    // SPEC 15.4.3 rule 2, 23.1.3: a result that omits its Origin where `signature`'s inputs lend several (LendsOneOrigin's record, its facts for each lender), at the
+    // omitted layer or Type name. A candidate writes each lent Origin that has a name and, where all have one and none is it already, their meet; a Type of
+    // several slots gets none. Each ends this record: what the body gives is a requirement of its own. The Note says what a choice promises, and how a pair takes a name.
+    private static void ReportUnwrittenOrigin(Koto slot, DiagnosticCollection? store, in BindingProblem problem, FunctionKoto signature, ReadOnlySpan<ProblemFact> facts)
+    {
+        if (store is null)
+        {
+            return;
+        }
+
+        var (lenders, related) = (new string[facts.Length], new (string Role, Koto In, SourceSpan Span, string? Label)[facts.Length]);
+        var (origins, unnamed, notes) = (new List<string>(), new List<FunctionParameterKoto>(), new List<string>());
+        var (every, least) = (true, false);
+        for (var i = 0; i < facts.Length; i++)
+        {
+            var parameter = signature.Parameters[(int)(facts[i].Value >> 3)];
+            lenders[i] = parameter.InternalName;
+            related[i] = ("parameter", signature, SourceSpan.FromBounds(parameter.InternalNameSpan.Start, Math.Max(parameter.InternalNameSpan.End, parameter.Type.Span.End)), null);
+            least |= (facts[i].Value & 2) != 0;
+
+            // What the input's own braces write, else the parameter's name (SPEC 15.2.1); an input `s/T` without braces has none (8.1.1).
+            if ((UseNode(parameter.Type) is TypeSemanticsKoto { Type: not null, OriginExpression: { } written } ? written.ToString()
+                : (facts[i].Value & 4) != 0 ? null : parameter.InternalName) is { } origin)
+            {
+                origins.Add(origin);
+                if (notes.Count == 0 && origin != "static")
+                {
+                    notes.Add($"{{{origin}}} promises a value that lives as long as {parameter.InternalName}");
+                }
+            }
+            else
+            {
+                every = false;
+                if ((facts[i].Value & 1) != 0)
+                {
+                    unnamed.Add(parameter);
+                }
+            }
+        }
+
+        var meet = every && !least ? $"{{{string.Join(" and ", origins.Where(x => x != "static"))}}}" : null;
+        if (meet is not null)
+        {
+            notes.Add($"{meet} promises the {(facts.Length == 2 ? "shorter of the two" : "shortest of them")}");
+        }
+
+        if (unnamed is [{ Type: TypeSemanticsKoto { SemanticsParameter: { } semantics } pair } first, ..])
+        {
+            var several = unnamed.Count > 1;
+            notes.Add($"{string.Join(" and ", unnamed.Select(static x => $"{x.InternalName}: {x.Type}"))} name{(several ? string.Empty : "s")} no Origin; {pair.ToString().Insert(semantics.Length, "{origin q}")} gives {(several ? first.InternalName : "it")} one");
+        }
+
+        DiagnosticRepairFact[]? repairs = null;
+        if (BracesAt(slot) is var at and >= 0)
+        {
+            var document = slot.CodeContext.SourceDocument;
+            var exclusive = slot is TypeSemanticsKoto layer && IsExclusive(layer.SemanticsKind); // SPEC 15.2.3: such a layer takes no `static`.
+            repairs = [.. origins.Where(x => !exclusive || x != "static").Select(x => $"{{{x}}}").Concat(meet is null ? [] : [meet])
+                .Select(x => new DiagnosticRepairFact(RepairKind.InsertToken, [x], [store.Edit(new(at, 0), x, document)], RepairConditionSet.None))];
+        }
+
+        var note = notes.Count == 0 ? null : string.Join("; ", notes) + " (SPEC 15.4.3)";
+        slot.ReportIn(store, problem.Requirement, problem.Code, note: note, evidence: [$"{string.Join(", ", lenders[..^1])} and {lenders[^1]} can each lend to this result"], condition: problem.Condition, relatedSpans: related, repairs: repairs);
+    }
+
+    // SPEC 15.3.1: where the braces of an omitted layer or Type name stand: behind its Semantics word, or behind the segment of its path whose declaration has the
+    // one slot; -1 for a Type of several slots, each of which is written by itself (15.4.1).
+    private static int BracesAt(Koto slot)
+    {
+        if (slot is TypeSemanticsKoto { Type: not null, IsTransparentWrapper: false } layer)
+        {
+            return layer.Span.Start + (layer.SemanticsParameter ?? layer.SemanticsKind.ToText()).Length;
+        }
+
+        if (HirTables.Symbol(UseNode(slot))?.Schema?.Origins.Count != 1)
+        {
+            return -1;
+        }
+
+        var name = slot;
+        while (ContainerPath(name) is MemberAccessKoto path && HirTables.Symbol(UseNode(name))?.Declaration is DeclarationContainerKoto { OriginNames.Count: 0 })
+        {
+            name = path.Left;
+        }
+
+        return name.Span.End;
     }
 
     // SPEC 15.3.4: a name in a named nested function whose candidate is a local's or a Closure's (FindOriginCandidate's record: role 2 or 3), with

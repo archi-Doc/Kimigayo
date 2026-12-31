@@ -29,19 +29,21 @@ public sealed partial class Binding
     private readonly Dictionary<(BindingSymbol Signature, int Position), BoundType> writtenParts = [];
     private readonly Dictionary<(BindingSymbol Signature, int Position), BoundType> programParts = [];
 
+    private static bool HasClause(FunctionKoto function) => function.TypeConstraints.Count != 0 || HirTables.Symbol(function)!.ConditionalDeclaration is not null;
+
     // `syntax`'s Type as written, `bound` where it binds no Type.
     private BoundType AsWritten(Koto? syntax, BindingScope scope, BoundType bound)
         => syntax is not null && HirTables.TypeOf(syntax) is not null ? this.Written(syntax, scope) : bound;
 
     // SPEC 7.5, 9.1, 13.5.5 (PLAN G2467; DECISIONS Q101): the Signatures of two functions as written, each parameter read in the scope that its function is
-    // declared in, which holds none of the function's clauses, so a pair layer that one of them makes its target (WithoutOwnerLayer) stands; null where
+    // declared in, which holds none of the function's clauses, so a pair layer that one of them makes its target (WithHead) stands; null where
     // neither has a clause: each reads itself as written.
     private (FnSig A, FnSig B)? SignaturesAsWritten(FunctionKoto a, FunctionKoto b)
-    {
-        return HasClause(a) || HasClause(b) ? (new(a, this), new(b, this)) : null;
+        => HasClause(a) || HasClause(b) ? (new(a, this, HirTables.Symbol(a)!.Scope), new(b, this, HirTables.Symbol(b)!.Scope)) : null;
 
-        static bool HasClause(FunctionKoto function) => function.TypeConstraints.Count != 0 || HirTables.Symbol(function)!.ConditionalDeclaration is not null;
-    }
+    // SPEC 9.1, 13.5.5 (DECISIONS Q170): the same two as each declaration reads its own pair layers.
+    private (FnSig A, FnSig B) SignaturesAsRead(FunctionKoto a, FunctionKoto b)
+        => HasClause(a) || HasClause(b) ? (new(a, this, this.scopes[a]), new(b, this, this.scopes[b])) : (new(a), new(b));
 
     // SPEC 8.6.3, 8.5.5 (R7-C2e2 e2-5b, design R3.2, R3.3.6): a requirement's or an implementation's signature part as written, so a
     // comparison reads both sides in one image: a function's parameter at `position` or its result (position InputCount); an accessor's
@@ -114,9 +116,9 @@ public sealed partial class Binding
             case ParenthesizedTypeKoto or TypeSemanticsKoto when TypeKoto.TransparentInner(syntax) is { } inner:
                 return this.Written(inner, scope); // it holds the wrapper's completed Type (CompleteOrigins)
             case TypeSemanticsKoto { Type: { } target } when ReferenceEquals(HirTables.TypeOf(target), bound): // a pair layer that is its target where it is written, read in `scope`
-                return HirTables.Symbol(syntax)?.Pair is { } pair ? this.WithoutOwnerLayer(this.PairApplication(pair, this.Written(target, scope), null), scope) : this.Written(target, scope);
+                return HirTables.Symbol(syntax)?.Pair is { } pair ? this.WithHead(this.PairApplication(pair, this.Written(target, scope), null), scope) : this.Written(target, scope);
             case TypeSemanticsKoto { Type: not null } when bound.Components.Count == 1:
-                return this.Composed(bound, syntax, 0, scope, null);
+                return this.WithHead(this.Composed(bound, syntax, 0, scope, null), scope); // never the original `s/T`, which has no part
             case MemberAccessKoto or SyntaxFormKoto { Akind: KotoKind.RootName } when this.NamedAliasOf(syntax) is not null:
                 return this.WrittenEnvironment(syntax, bound, scope) ?? bound; // SPEC 18.2.2: the whole Type is the alias's, with the bindings of its path.
             case MemberAccessKoto or SyntaxFormKoto { Akind: KotoKind.RootName } when bound.Symbol?.Declaration is DeclarationContainerKoto:

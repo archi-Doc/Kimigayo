@@ -207,7 +207,7 @@ Intersections are commutative, associative and idempotent, and `a and b = b` whe
 
 ### 15.2.3. `static` and `Owned`
 
-A borrow whose Origin is `static` must satisfy [§11.8](11-properties.md#118-static-storage). A new safe borrow of mutable static storage has a finite Origin ([§15.6.5](#1565-judging-origin-relations)). No `uniq` or `objuniq` reference, or `Loan` over one, has the Origin `static`: safe code alone cannot form one, and unsafe code ([§5.2.2](05-raw-pointers-and-unsafe-memory.md#522-borrowing-raw-places)) and foreign declarations must not form, take, read or return one, under any binding of their contracts' Origins. A `uniq` or `objuniq` layer, but not a pair layer, written `{static}` is an error; a slot may be bound to `static` whatever its Type stores behind it.
+A borrow whose Origin is `static` must satisfy [§11.8](11-properties.md#118-static-storage). A new safe borrow of mutable static storage has a finite Origin ([§15.6.5](#1565-judging-origin-relations)). No `uniq` or `objuniq` reference, or `Loan` over one, has the Origin `static`: safe code alone cannot form one, and unsafe code ([§5.2.2](05-raw-pointers-and-unsafe-memory.md#522-borrowing-raw-places)) and foreign declarations must not form, take, read or return one, under any binding of their contracts' Origins. A `uniq` or `objuniq` layer, but not one that a pair binder writes, written `{static}` is an error; a slot may be bound to `static` whatever its Type stores behind it.
 
 `Owned` is a Type Constraint for independence from non-static lifetimes, not ownership or permission to allocate. A complete Type `T` is `Owned` exactly when every Origin in **OwnedOrigins(T)** equals `static`. After expanding aliases and substituting bindings, OwnedOrigins(T) collects:
 
@@ -341,7 +341,7 @@ The Type's schema must be known at definition. Braces on a Type without own slot
 func identity<T>(value: View<T>) -> View<T>{value.source}
     return value@move
 
-func tail<T>(values: Slice<T>{origin source}) -> Slice<T>{source}
+func tail<T>(values: Slice<T>) -> Slice<T>{values.source}
     return values[1..]
 ```
 
@@ -430,10 +430,10 @@ struct Ends {origin a, origin b}
     public let last: ref{b}/i32
         // a outlives b                 // Error: a Field takes no clause; an enum Case takes none either.
 
-func rename(slot: uniq/ref{origin p}/i32, x: ref{origin q}/i32) -> uniq{slot}/ref{q}/i32
-    p outlives q
-    q outlives p                        // p and q are equal, as the invariant position needs.
-    // p == q                           // Error: a clause has no `==`.
+func rename {origin p} (slot: uniq/ref{p}/i32, x: ref/i32) -> uniq{slot}/ref{x}/i32
+    p outlives x
+    x outlives p                        // p and x's Origin are equal, as the invariant position needs.
+    // p == x                           // Error: a clause has no `==`.
     return slot
 ```
 
@@ -443,7 +443,7 @@ A bare name in Origin braces or in an Origin clause only references an Origin. A
 
 The **Origin header** of a callable signature stands right before the `(` of its inputs, behind the Name, the generic parameters or the Capture List where there are any. A specialization and an override have none: their original declares the Origins ([§8.13.2](08-generics-constraints-and-contracts.md#8132-inherited-contract)).
 
-The Name of an input, a receiver's `self` included, **reaches** its outer layer where that is written with `ref`, `uniq`, `objref` or `objuniq`, as `{x}`, and a slot of its own struct or enum Type, also behind consecutive safe-borrow layers, as `{x.source}` ([§15.2.1](#1521-origin-expressions), [§15.3.1](#1531-origin-braces)). It reaches no other place: no outer layer of a pair, no deeper layer, no Type argument, Tuple or array element, and no Origin argument of an associated Type. The Type of an input may name an Origin through the Name of another input, but never in a circle: neither its own Name nor that of an input whose Type leads back to it. Where two layers or slots of one input, or of inputs that would name each other, share an Origin, the header declares it.
+The Name of an input, a receiver's `self` included, **reaches** its outer layer where that is written with `ref`, `uniq`, `objref` or `objuniq`, or is an `s/U` that is such a layer since `s` admits one Semantics ([§13.5.5](13-operators-and-assignment.md#1355-follow)), as `{x}`, and a slot of its own struct or enum Type, also behind consecutive safe-borrow layers, as `{x.source}` ([§15.2.1](#1521-origin-expressions), [§15.3.1](#1531-origin-braces)). It reaches no other place: no outer layer of an original `s/T`, whose Origin has no name ([§8.1.1](08-generics-constraints-and-contracts.md#811-type-slots-and-pair-parameters)), or of any other pair, no deeper layer, no Type argument, Tuple or array element, and no Origin argument of an associated Type. The Type of an input may name an Origin through the Name of another input, but never in a circle: neither its own Name nor that of an input whose Type leads back to it. Where two layers or slots of one input, or of inputs that would name each other, share an Origin, the header declares it.
 
 **Superfluous declarations.** An Origin that the header of a callable signature declares is an error in these cases, which are read from the declaration alone, by the places where its name stands for it; what a specialization or an override names does not count.
 
@@ -451,7 +451,7 @@ The Name of an input, a receiver's `self` included, **reaches** its outer layer 
 2. It stands in the inputs exactly once, at a place that the input's Name reaches, or would reach if the input had one. The input omits it there, and `{x}` or `{x.source}` stands for it wherever else the input is visible; an input of a Function Type without a Name gets one for that.
 3. It stands in the inputs exactly once, at another place where an Origin may be omitted ([§15.4.2](#1542-position-rules)), and nowhere else in the declaration, its result, clauses, Constraints and body included. The input omits it.
 
-No place of case 2 or 3 is an operand of a meet, or one where the omission means another Origin: inside a nested signature in the input, where it is that signature's own; a slot written on `Self`, which keeps the binding of `Self` ([§15.3.1](#1531-origin-braces)); the outer layer of an original `s/T`, which keeps its own ([§15.4.2](#1542-position-rules)); and the `value` of a stored Property's setter ([§11.6](11-properties.md#116-property-types-and-origins)).
+No place of case 2 or 3 is an operand of a meet, or one where the omission means another Origin: inside a nested signature in the input, where it is that signature's own; a slot written on `Self`, which keeps the binding of `Self` ([§15.3.1](#1531-origin-braces)); the outer layer of an original `s/T`, which keeps its own ([§15.4.2](#1542-position-rules)); and the `value` of a stored Property's setter ([§11.6](11-properties.md#116-property-types-and-origins)). Nor is a layer that a pair binder writes, or a slot behind one, a place of case 2, whatever the binder admits: `x: s{a}/Card` and `x: s/View{a}` keep their declaration.
 
 ```kimi
 struct Prices
@@ -494,11 +494,11 @@ Constraints other than a conformance clause, Fields, a Property's Type, payloads
 
 ```kimi
 // Source and Cursor as in §15.3.1.
-func check<T>(value: ref/T, y: ref{origin k}/i32) -> i32
+func check<T> {origin k} (value: ref/T, y: Option<ref{k}/i32>) -> i32
     T is Source
-    T.(Source).Item is Cursor{k}.Item              // The signature declares k; a Constraint only names it.
+    T.(Source).Item is Cursor{k}.Item              // The header declares k; a Constraint only names it.
     // T.(Source).Item is Cursor{origin n}.Item    // Error: a Constraint declares no Origin.
-    let z: ref{k}/i32 = y                          // The body sees k.
+    let z: Option<ref{k}/i32> = y                  // The body sees k.
     return 0
 
 func apply<F>(call: ref/F, x: ref/i32) -> i32
@@ -543,7 +543,7 @@ func run(test: (Option<ref/i32>) -> bool) -> bool
     let one: i32 = 1
     return test(.Some(one@ref))   // Valid: the nested Origin is new for each call.
 
-func clearBoth(names: uniq/Array<ref{origin a}/string>, tags: uniq/Array<ref{origin b}/string>)
+func clearBoth(names: uniq/Array<ref/string>, tags: uniq/Array<ref/string>)
     let empty = func [] (list: uniq/Array<ref/string>) => list.clear()
     empty(names)
     empty(tags)                   // Valid: a second call, with a second nested Origin.
@@ -638,7 +638,7 @@ struct Holder<s/T> {origin a}
     let item: s{a}/T                // a is Phantom in the owner case only.
 
 func cached(h: Holder<i32>{static}) => ()                    // Valid: the owner case stores no reference.
-func lent(h: Holder<uniq{origin r}/i32>{static}) => ()       // Valid, but no such h exists (§15.2.3).
+func lent(h: Holder<uniq/i32>{static}) => ()                 // Valid, but no such h exists (§15.2.3).
 ```
 
 ### 15.3.6. Origin inference
@@ -693,7 +693,7 @@ func wellFormedOnly(q: ref/i32, w: ref/i32) -> i32
     let e: Option<ref{y}/i32> = .Some(w)           // Valid: q outlives y alone gives y no candidate, and w outlives y holds on its inferred region.
     return 0
 
-func layerJoins(w: ref/ref{origin c}/i32, u: ref/ref{c}/i32) -> i32
+func layerJoins {origin c} (w: ref/ref{c}/i32, u: ref/ref{c}/i32) -> i32
     let y: ref/ref{u}/i32 = w                      // Valid: w gives y's outer Origin the bound {w}, and the layer's bound {u} joins it: {w and u}.
     return 0
 
@@ -713,7 +713,7 @@ func laterPosition(a: ref/i32) -> i32              // C as in perCase.
 The solver uses exactly these rules: reflexivity; transitivity; `static` outlives every Origin; substitution of equal Origins; the laws of [§15.2.2](#1522-ordering-and-intersection); the implications of [§15.2.3](#1523-static-and-owned); `a outlives (a and b)` and `b outlives (a and b)`; and `(a and b) outlives c` exactly when `a outlives c` and `b outlives c`. A meet on the right is never split into separate requirements, but `x outlives a` proves `x outlives (a and b)`. Entailment does not depend on the order or repetition of premises and forms no Origin beyond the queried expressions, the premises and their subexpressions. Unknown is distinct from Refuted and is decided under Finality ([§8.3](08-generics-constraints-and-contracts.md#83-constraint-proof)).
 
 ```kimi
-func choose<T>(x: ref/T, y: ref/T) -> ref/T  // Result Origin: (x and y).
+func choose<T>(x: ref/T, y: ref/T) -> ref{x and y}/T
     return x                                 // Valid: x outlives (x and y).
 
 // later(w: ref/i64) -> (ref{w}/i64) -> i32: {w} is covariant; both positions give an upper bound.
@@ -724,7 +724,7 @@ struct C {origin s}
     public let call: (ref{s}/i32) -> i32
     public init(call: (ref{s}/i32) -> i32) => self.call = call@move
 
-func perCase<s/T>(hr: C, v: Option<s{origin z}/T>) -> i32
+func perCase<s/T> {origin z} (hr: C, v: Option<s{z}/T>) -> i32
     s is owner or ref
     z outlives hr.s
     var b: (C{origin x}, Option<s{x}/T>) = (hr@move, v@move)    // v gives z outlives x where s is ref.
@@ -733,14 +733,14 @@ func perCase<s/T>(hr: C, v: Option<s{origin z}/T>) -> i32
 ```
 
 ```kimi
-func newest(own: ref{origin q}/i32, other: Option<ref{q}/i32>) -> ref{q}/i32 => own
-func first(own: ref{origin a}/i32, other: Option<ref{origin b}/i32>) -> ref{a and b}/i32 => own
+func newest {origin q} (own: ref{q}/i32, other: Option<ref{q}/i32>) -> ref{q}/i32 => own
+func first {origin b} (own: ref/i32, other: Option<ref{b}/i32>) -> ref{own and b}/i32 => own
 
 func noOther(value: ref/i32) -> ref{value}/i32
     let other: Option<ref/i32> = .None                          // other's region has no candidate.
     let best = newest(value, other)                             // It gives q nothing, as `.None` written here does: best is {value}.
     let get = func [best] () -> ref{value}/i32 => best          // Valid.
-    let same = first(value, other)                              // It gives (a and b) nothing either: same is {value} too.
+    let same = first(value, other)                              // It gives (own and b) nothing either: same is {value} too.
     let getSame = func [same] () -> ref{value}/i32 => same      // Valid.
     return get()
 
@@ -753,13 +753,13 @@ func nearOther(value: ref/i32) -> ref{value}/i32
 ```
 
 ```kimi
-func pick<s/T>(w: ref/i32, v: s{origin a0}/T) -> ref{origin q}/i32
+func pick<s/T> {origin a0, origin q} (w: ref/i32, v: s{a0}/T) -> ref{q}/i32
     s is owner or ref
     w outlives q
     a0 outlives q
     return w
 
-func perCaseCall<s/T>(w: ref/i32, v: s{origin a}/i32, x: ref/i32) -> i32
+func perCaseCall<s/T> {origin a} (w: ref/i32, v: s{a}/i32, x: ref/i32) -> i32
     s is owner or ref
     x outlives a
     let t = pick<s/i32>(w, v@move)                // Where s is owner, v gives a0 no bound, so nothing shortens q: t is {w}.
@@ -802,16 +802,16 @@ struct Fr
     Self is Src
     associate V{origin p} is ref{p}/i32
 
-func take<K, s/T>(a: s{origin q}/T) -> i32
+func take<K, s/T> {origin q} (a: s{q}/T) -> i32
     K is Src
     s is owner or ref
     K.(Src).V{q} is Copy
     return 1
 
-func same<K, s/T>(a: s{origin q}/T, b: ref{origin r}/i32) -> i32
+func same<K, s/T> {origin q} (a: s{q}/T, b: ref/i32) -> i32
     K is Src
     s is owner or ref
-    K.(Src).V{q} is ref{r}/i32
+    K.(Src).V{q} is ref{b}/i32
     return 1
 
 func use(y: ref/i32) -> i32
@@ -823,15 +823,15 @@ func use(y: ref/i32) -> i32
 
 ```kimi
 contract Picker
-    func pick<s/T>(value: s{origin q}/i32, other: ref/i32, note: Option<s/T>) -> ref/i32
+    func pick<s/T> {origin q} (value: s{q}/i32, other: ref/i32, note: Option<s/T>) -> ref{q and other}/i32
         s is owner or ref
 
 struct First
     Self is Picker
     public init() => ()
-    public func pick<s/T>(value: s{origin q}/i32, other: ref/i32, note: Option<s/T>) -> ref{q and other}/i32
+    public func pick<s/T> {origin q} (value: s{q}/i32, other: ref/i32, note: Option<s/T>) -> ref{q and other}/i32
         s is owner or ref
-        return other                       // Valid: where s is ref, q is the requirement's q; where s is owner, nothing bounds q from above, and q is other.
+        return other                       // Valid: q is the requirement's q. Where s is owner, nothing bounds q from above, but the requirement's q outlives (q and other) and is the candidate (§15.3.6).
 ```
 
 Origins add no runtime arguments or lifetime tags; the only ones that show at run time are the per-call Origins in a runtime identity ([§3.3.1](03-types-and-values.md#331-object-views-and-identity)) or a static storage key ([§22.4.4](22-core-execution-and-foreign-functions.md#2244-static-storage-keys)).
@@ -884,7 +884,7 @@ func store(target: uniq/(ref/i32), value: ref/i32)
 Each remaining omitted result Origin is completed independently:
 
 1. With a borrowed receiver (`ref/Self`, `uniq/Self`, `objref/Self` or `objuniq/Self`, at any position; `self: Self` and `rc/Self` are none), use its outer Origin alone, for every omitted layer and slot of the result.
-2. Otherwise, with direct borrowed inputs, use the meet of all their outer Origins, never those of nested layers or aggregate slots.
+2. Otherwise, with direct borrowed inputs (`s/T` and `s/U` alike, in the cases where `s` is a borrow) whose outer Origins the declaration's premises, the well-formedness of its result apart ([§15.4.1](#1541-explicit-result-relations)), prove equal ([§15.2.2](#1522-ordering-and-intersection)), use that Origin. Where two of them are not proven equal, a signature that names its inputs (a function's, a function requirement's or an anonymous function's) must write the result's Origin, as in `ref{x}/T`, `ref{x and y}/T` or `s{o}/U`; a Function Type and a `Callable` signature use the meet of them all. The Origins of nested layers and aggregate slots are never used.
 3. Otherwise a shared layer defaults to `static`, and an exclusive layer needs an explicit contract.
 4. Otherwise an aggregate slot defaults to `static` only when every input Type is provably `Owned` (true with no inputs); else it needs an explicit contract.
 
@@ -892,11 +892,13 @@ These rules read an input by the Type that it is: a projection with a selected b
 
 Where rule 1 applies, a declaration whose body returns a borrow of an argument's storage formed through a raw pointer ([§5.2.2](05-raw-pointers-and-unsafe-memory.md#522-borrowing-raw-places)) must write that argument's Origin in its result: the omission names the receiver alone, and no check sees the difference.
 
-Conditional direct-borrow inputs are evaluated in every admitted Semantics case. In each case only the inputs that are direct borrows in that case contribute their outer Origins: a conditional direct-borrow input contributes none in a case where its binder is not a borrow, even where its Type writes one (`a: s2{origin q}/i32`). The Origin so written and the Origin clauses that name it still exist in that case ([§15.3.4](#1534-names-scope-and-quantification)). Elision never adds an `Owned` Constraint. For `func f<T>(x: ref/T?) -> ref/T`, `x` is not a direct borrowed input, so the result is `static`.
+Conditional direct-borrow inputs are evaluated in every admitted Semantics case. In each case only the inputs that are direct borrows in that case contribute their outer Origins: a conditional direct-borrow input contributes none in a case where its binder is not a borrow, even where its Type writes one (`a: s2{q}/i32`). The Origin so written and the Origin clauses that name it still exist in that case ([§15.3.4](#1534-names-scope-and-quantification)). Elision never adds an `Owned` Constraint. For `func f<T>(x: ref/T?) -> ref/T`, `x` is not a direct borrowed input, so the result is `static`. Where two inputs are direct borrows in one of these cases with Origins not proven equal, the Origin that rule 2 then requires is written for every case. The Origin of an input `s/T` has no name ([§8.1.1](08-generics-constraints-and-contracts.md#811-type-slots-and-pair-parameters)): a signature whose result names it declares it in its header, as in `{origin q} (a: s{q}/T)`.
 
 ```kimi
 func first<T>(x: ref/T) -> ref/T => x                 // {x}
-func choose<T>(x: ref/T, y: ref/T) -> ref/T => y      // {x and y}
+func choose<T>(x: ref/T, y: ref/T) -> ref{x and y}/T => y      // ref/T is an error: x and y have different Origins.
+func call(f: (ref/i32, ref/i32) -> ref/i32, x: ref/i32, y: ref/i32) -> ref{x and y}/i32 => f(x, y)   // f's omitted result Origin is the meet of its inputs'.
+func same<T>(x: ref/T, y: ref{x}/T) -> ref/T => y              // {x}
 func view<T>(x: ref/T) -> View<T> => makeView(x)      // source: x
 func invalid<T>(x: View<T>) -> View<T> => x@move      // Error: the result needs an explicit Origin, as in View<T>{x.source}.
 
@@ -905,9 +907,17 @@ struct Prices
     public init() => ()
     public func find(self: ref/Self, name: ref/string) -> ref/i32 => self.values[0]@ref   // {self}: the caller may change name while it uses the result.
 
-func pq<s2/U>(a: s2{origin q}/U, b: ref/i32) -> ref/i32   // {q and b} where s2 is ref; {b} where s2 is owner
+func pq<s2/U> {origin q} (a: s2{q}/U, b: ref/i32) -> ref{q and b}/i32   // ref/i32 is an error: where s2 is ref, a and b have different Origins.
     s2 is owner or ref
     return b
+
+func second<s/T, U> {origin o} (a: s/T, b: s{o}/U) -> s{o}/U            // s/U is an error: where s is ref, a and b have different Origins.
+    s is owner or ref
+    return b@move
+
+func alone<s2/U> {origin q} (a: s2{q}/U) -> ref/i32                     // {q} where s2 is ref; static where s2 is owner
+    s2 is owner or ref
+    return $abort("no value")
 ```
 
 ### 15.4.4. Locals and independent Type expressions
@@ -1036,20 +1046,20 @@ func intoView() -> i32
 A Loan in a named Origin of the signature lasts to the end of the body, but a named Origin that a local's Type references only bounds the local's own one:
 
 ```kimi
-func grow(xs: uniq{origin w}/Array<i32>)
+func grow(xs: uniq/Array<i32>)
     let first = xs@follow[0]@ref                // An Origin of its own.
     inspect(first)
     xs@follow.append(1)                         // Valid: first is not used below.
-    let last: ref{w}/i32 = xs@follow[0]@ref
+    let last: ref{xs}/i32 = xs@follow[0]@ref
     inspect(last)
-    xs@follow.append(2)                         // Valid: last has an Origin of its own too, which w only bounds.
+    xs@follow.append(2)                         // Valid: last has an Origin of its own too, which that of xs only bounds.
 ```
 
 The last use of a value is no conflict with a Loan that the value itself carries where nothing that the use makes of it is used later ([§15.6.2](#1562-place-overlap-and-conflicts) also allows reads through a shared reference in it); its destruction may come later:
 
 ```kimi
 // Guard {origin s} has the Field r: ref{s}/i32 and a drop.
-func link(t: uniq/(ref{origin w}/i32, uniq{origin u}/ref{w}/i32)) => t@follow.1@follow = t@follow.0
+func link {origin w} (t: uniq/(ref{w}/i32, uniq/ref{w}/i32)) => t@follow.1@follow = t@follow.0
 
 func lastUse() -> i32
     let q: i32 = 3
@@ -1106,14 +1116,14 @@ The Origin part of a whole-contract comparison ([§3.8](03-types-and-values.md#3
 
 ```kimi
 // Holder<T> is a struct with the Field value: T.
-func get(b: objref/Holder<ref{origin c}/i32>) -> ref{b}/i32
-    return b.value   // Valid: b's Type is well-formed, so c outlives b.
+func get(b: objref/Holder<ref/i32>) -> ref{b}/i32
+    return b.value   // Valid: b's Type is well-formed, so the Origin in it outlives b.
 ```
 
 ```kimi
 // Window {origin data, origin frame} declares data outlives frame; its Source.Item is ref{data}/i32.
-func first(d: ref{origin a}/i32, f: ref{origin b}/i32) -> Window{data: a, frame: b}.(Source).Item => d
-// The definition assumes a outlives b, which only the subject states, and each call proves it.
+func first(d: ref/i32, f: ref/i32) -> Window{data: d, frame: f}.(Source).Item => d
+// The definition assumes d outlives f, which only the subject states, and each call proves it.
 ```
 
 ```kimi
@@ -1161,11 +1171,11 @@ func unrelated(q: ref/i32, w: ref/i32) -> ref{w}/i32
     // return f(q, .None)                    // Error: q outlives w is not proven. f's Type, with Option<i32>, no longer shows it.
     return w
 
-func hold<X>(a: uniq/ref{origin q}/i32, b: uniq/ref{origin w}/i32, x: X, f: (Option<X.(Viewed).View{q, w}>) -> i32) -> i32
+func hold<X> {origin q, origin w} (a: uniq/ref{q}/i32, b: uniq/ref{w}/i32, x: X, f: (Option<X.(Viewed).View{q, w}>) -> i32) -> i32
     X is Viewed
     return 0
 
-func exclusive(a: uniq/ref{origin q}/i32, b: uniq/ref{origin w}/i32) -> i32
+func exclusive(a: uniq/ref/i32, b: uniq/ref/i32) -> i32
     // return hold(a, b, Plain.init(), func [] (v: Option<i32>) -> i32 => 1)   // Error: q outlives w is not proven, though hold never calls f.
     return 0
 ```
@@ -1248,7 +1258,7 @@ c@follow = 1                    // Writes x.
 
 ```kimi
 // Take is the contract of §8.11.1.
-func takeFirst<S>(h: uniq/(uniq{origin s}/S, i32)) -> Option<S.Item>
+func takeFirst<S>(h: uniq/(uniq/S, i32)) -> Option<S.Item>
     S is Take
     var r = h@follow@uniq
     let first = r.0.take()  // It carries the Loans of S's Origins, not r's.
@@ -1272,11 +1282,11 @@ struct View<T> {origin source}
     public init(item: ref{source}/T) => self.item = item
     public func touch(self: uniq/Self, w: View<T>{source}) => ()
 
-func viewB(r: ref/ref{origin b}/i32) -> View<ref{b}/i32>{r} => $abort("no")
+func viewB {origin b} (r: ref/ref{b}/i32) -> View<ref{b}/i32>{r} => $abort("no")
 
-func mkB(q: ref/i32) -> View<ref{q}/i32>{origin s} => $abort("no")
+func mkB {origin s} (q: ref/i32) -> View<ref{q}/i32>{s} => $abort("no")
 
-func touchB(h: uniq/View<ref{origin b}/i32>{origin x}, w: View<ref{b}/i32>{x}) => ()
+func touchB {origin b, origin x} (h: uniq/View<ref{b}/i32>{x}, w: View<ref{b}/i32>{x}) => ()
 
 func nested(q: ref/i32) -> i32
     let r = q
@@ -1301,8 +1311,8 @@ func firstOf(p: ref/i32, q: ref/i32) -> i32
     let two = Two.init(p, q)
     return two.first@follow             // Valid: the read's own regions for a and b may both be shorter than two's.
 
-func firstAs(two: ref/Two{a: origin s, b: origin u}) -> ref{u}/i32
-    return two.first                    // Error: the result needs s to outlive u.
+func firstAs(two: ref/Two) -> ref{two.b}/i32
+    return two.first                    // Error: the result needs two.a to outlive two.b.
 ```
 
 ```kimi
@@ -1334,11 +1344,11 @@ Protection begins when a Borrow is formed, in evaluation order (eligible exclusi
 An input that the result must not keep has an Origin of its own:
 
 ```kimi
-func pick(score: ref{origin q}/i32, item: ref{q}/string) -> ref{q}/string => item
+func pick {origin q} (score: ref{q}/i32, item: ref{q}/string) -> ref{q}/string => item
 
 func pickApart(score: ref/i32, item: ref/string) -> ref{item}/string => item
 
-func second(p: (ref{origin a}/i32, i32)) -> i32 => p.1
+func second(p: (ref/i32, i32)) -> i32 => p.1
 
 func picked(scores: uniq/Array<i32>, item: ref/string)
     let apart = pickApart(scores@follow[0]@ref, item)
@@ -1370,7 +1380,7 @@ func heldPlace()
 A storage takes a Loan in the same way, also through a callable argument:
 
 ```kimi
-func put(slot: uniq/ref{origin a}/u8, x: ref{a}/i32)
+func put {origin a} (slot: uniq/ref{a}/u8, x: ref{a}/i32)
     unsafe => slot@follow = (*(x@follow@raw@raw/u8))@ref
 
 func storedBorrow()
@@ -1398,19 +1408,19 @@ contract Grouped
 
 contract Viewer<F, U>
     F is Grouped
-    func view(self: ref/Self, index: ref{origin e}/i32, place: ref{origin d}/F.Place{e}, other: U) -> ref{d}/i32
+    func view {origin e} (self: ref/Self, index: ref{e}/i32, place: ref/F.Place{e}, other: U) -> ref{place}/i32
 
-func viewed<C, F, U>(c: ref/C, family: ref/F, index: ref{origin e}/i32, place: ref{origin q}/F.Place{e}, other: U) -> ref{q}/i32
+func viewed<C, F, U> {origin e} (c: ref/C, family: ref/F, index: ref{e}/i32, place: ref/F.Place{e}, other: U) -> ref{place}/i32
     F is Grouped
     C is Viewer<F, U>
     return c.view(index, place, other@move)
 
-func kept<C, F>(c: ref/C, family: ref/F, index: ref{origin e}/i32, place: ref{origin q}/F.Place{e}, values: uniq{origin v}/Array<i32>)
+func kept<C, F> {origin e} (c: ref/C, family: ref/F, index: ref{e}/i32, place: ref/F.Place{e}, values: uniq/Array<i32>)
     F is Grouped
-    C is Viewer<F, ref{v}/i32>
-    let first: ref{v}/i32 = values@follow[0]@ref
+    C is Viewer<F, ref{values}/i32>
+    let first: ref{values}/i32 = values@follow[0]@ref
     let r = viewed(c, family, index, place, first)
-    values@follow = []                // Error: F.Place{e} may be a `ref{v}/i32`; then v outlives q and C's view may return other, so r carries first's Loan.
+    values@follow = []                // Error: F.Place{e} may be a `ref{values}/i32`; then values outlives place and C's view may return other, so r carries first's Loan.
     inspect(r)
 ```
 
@@ -1509,7 +1519,7 @@ func letNoCandidate(p: ref/i32, o: ref/i32) -> ref{p}/i32
 ```
 
 ```kimi
-func g4(x: Option<ref{origin q}/i32>) -> ref{q}/i32 => $abort("no")
+func g4 {origin q} (x: Option<ref{q}/i32>) -> ref{q}/i32 => $abort("no")
 
 func fixedByCall(y: ref/i32, a1: ref/i32, ts: Option<ref{y}/i32>) -> i32
     let s = g4(ts)                                 // The call fixes q at y, so s's region is read as y.
@@ -1553,9 +1563,9 @@ func namedLater(p: ref/i32, x: ref/i32) -> i32
 ```
 
 ```kimi
-func store(target: uniq/ref{origin a}/i32)
+func store(target: uniq/ref/i32)
     var local: i32 = 1
-    target@follow = local@ref   // Error: the borrow of local cannot outlive a.
+    target@follow = local@ref   // Error: the borrow of local cannot outlive the Origin of target's reference.
     local = 2                   // No error: the failed relation passed no Loan.
 
 func keep(x: ref/i32) -> ref{x}/i32
