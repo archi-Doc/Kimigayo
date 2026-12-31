@@ -233,7 +233,7 @@ public sealed partial class Binding
         return ReferenceEquals(normalized, owner) ? null : this.CallableClosure(normalized, scope);
     }
 
-    private bool TryCallable(BoundType type, BindingScope scope, out BoundType signature, out SemanticsKind receiver) => this.TryCallable(type, scope, out signature, out receiver, out _, out _, out _);
+    private bool TryCallable(BoundType type, BindingScope scope, out BoundType signature, out SemanticsKind receiver) => this.TryCallable(type, scope, out signature, out receiver, out _, out _);
 
     // SPEC 7.3.3, 3.4.3: a callee is called below its acquisition layers (CallableCore) and an object layer in every case (ObjectCases).
     private BoundType CalledThrough(BoundType type, BindingScope scope)
@@ -246,18 +246,15 @@ public sealed partial class Binding
     // (`several`); with them there is no single signature S, nor with one found over a cut scope's premises. A Closure Type's
     // signature and receiver are its definition's (ClosureDef.Of), whatever its literal's creation outcome (DECISIONS R5-M63,
     // R4-M152). `read` is the premise rows' reading (FirstRows), which a miss's writer reads (ReadIdentityLimit): a reader, it refuses
-    // nothing of its own (G1406-64). `instance`: a Function Item's signature under its binding before that view's class form, which its
-    // call's result premises read (WellFormedPremises' input contract).
-    private bool TryCallable(BoundType type, BindingScope scope, out BoundType signature, out SemanticsKind receiver, out bool several, out IdentityClasses? read, out BoundType? instance)
+    // nothing of its own (G1406-64).
+    private bool TryCallable(BoundType type, BindingScope scope, out BoundType signature, out SemanticsKind receiver, out bool several, out IdentityClasses? read)
     {
         several = false;
         read = null;
-        instance = null;
         var owner = this.CalledThrough(type, scope);
         if (this.FunctionItemSignature(owner) is { } itemSignature)
         {
-            instance = this.ContractType(itemSignature, scope);
-            signature = this.ClassForm(instance, scope, out _); // in the call's view, as a Callable premise's signature (ruling 268; CallableContractType)
+            signature = this.CallableContractType(itemSignature, scope); // in the call's view, as a Callable premise's signature (ruling 268)
             receiver = SemanticsKind.Ref;
             return true;
         }
@@ -279,7 +276,7 @@ public sealed partial class Binding
         var normalizedOwner = this.CallableContractType(owner, scope);
         if (!ReferenceEquals(normalizedOwner, owner))
         {
-            return this.TryCallable(normalizedOwner, scope, out signature, out receiver, out several, out read, out instance);
+            return this.TryCallable(normalizedOwner, scope, out signature, out receiver, out several, out read);
         }
 
         // SPEC 8.10, 8.3.2: the Callable Constraints on the callee are the available Callable rows its premises supply, at every
@@ -458,7 +455,7 @@ public sealed partial class Binding
         return CalleeOutcome.Formed;
     }
 
-    private BoundType? BindValueCall(InvocationKoto call, BindingScope scope, in EvaluatedCandidate row, SemanticsKind receiver, BoundType? expected, BoundType? itemInstance)
+    private BoundType? BindValueCall(InvocationKoto call, BindingScope scope, in EvaluatedCandidate row, SemanticsKind receiver, BoundType? expected)
     {
         var signature = row.Signature.FunctionType!;
         // A function value has no Type parameters of its own, so explicit Type arguments select nothing (SPEC 7.7, 12.5.2);
@@ -649,17 +646,14 @@ public sealed partial class Binding
 
             if (this.ItemPartImage(ownBinder, pairs, instantiation, count, scope) is { } itemResult)
             {
-                (result, itemInstance) = (itemResult, null);
+                result = itemResult;
             }
 
             // SPEC 15.3.7, 15.6.4 step 3: the callee's result premises under the Item's binding, as a named call's (RequireResultPremises'
             // CarriesResultPremises): a premise may exist only under the binding (a slot's solution, an annotated original, SPEC 15.6.1, 8.1.2).
-            // A named function's read its part (ItemPartImage), a requirement's Item's its instance (TryCallable), imaged as ValueCallResult images an Item's result: by its inputs.
             if (ownBinder is FunctionKoto callee)
             {
-                var instance = itemInstance is null ? result
-                    : this.SubstituteStoredOrigins(itemInstance.Components[1], ownBinder, origins.AsSpan(0, originCount), new(argumentOrigins.AsSpan(0, inputCount), null, null, call: call));
-                this.RequireResultPremises(callee, instance, call, pairs);
+                this.RequireResultPremises(callee, result, call, pairs);
             }
 
             // Every relation of the call is formed (its waiting parts completed and fitted above).
