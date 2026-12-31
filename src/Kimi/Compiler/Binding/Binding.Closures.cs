@@ -404,18 +404,24 @@ public sealed partial class Binding
     {
         var scope = this.ClosureHeaderScope(function);
         var symbol = this.symbols[function];
+        _ = expected is { CarriesOrigin: true } ? this.OriginDeclarationFor(function) : null;
         var originDeclaration = this.BeginOriginDeclaration(function, scope);
         for (var i = 0; i < function.Parameters.Count; i++)
         {
-            this.ParameterSymbol(function, i).Type = expected is not null && function.Parameters[i].Type is SyntaxFormKoto { Akind: KotoKind.InferredType } inferred
-                ? Complete(inferred, expected.Components[0].Components[i]) : this.BindType(function.Parameters[i].Type, scope);
+            var (written, input) = (function.Parameters[i].Type, expected?.Components[0].Components[i]);
+            var type = input is not null && written is SyntaxFormKoto { Akind: KotoKind.InferredType } inferred ? Complete(inferred, input) : this.BindType(written, scope);
+            this.ParameterSymbol(function, i).Type = type;
+            if (originDeclaration is not null && input is not null && type is not null)
+            {
+                this.InheritPlaces(originDeclaration, written, i, input, type); // SPEC 7.7.1.
+            }
         }
 
+        this.CompleteOriginDeclaration(originDeclaration); // A written result takes the inputs' Origins, so they are complete.
         symbol.Type = function.ReturnType is { } annotation
             ? expected is null ? this.BindType(annotation, scope) : this.ClosureResultType(function, expected.Components[0], scope)
             : openResult ? null : expected?.Components[1];
         plan.InfersResult = symbol.Type is null; // SPEC 10.5.4: the body's context is the one this fixes, never its inferred result.
-        this.CompleteOriginDeclaration(originDeclaration);
         for (var i = 0; i < function.Parameters.Count; i++)
         {
             this.ParameterSymbol(function, i).Type = HirTables.TypeOf(function.Parameters[i].Type);
@@ -476,10 +482,6 @@ public sealed partial class Binding
 
                 var parameter = this.ParameterSymbol(literal, i);
                 parameter.Type = HirTables.State(written) == BindingState.Unvisited ? this.BindType(written, scope) : HirTables.TypeOf(written);
-                if (parameter.Type is { } type)
-                {
-                    this.LocalInputRows(type, literal); // SPEC 15.3.4, 15.3.5: the evaluating body's, every pass.
-                }
             }
 
             // The entries before the expected input (F's G230H-11 C-1): each entry's Type reads only its own source, never a parameter.

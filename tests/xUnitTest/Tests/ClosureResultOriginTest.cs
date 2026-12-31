@@ -425,6 +425,18 @@ public partial class ClosureResultOriginTest
         Assert.False(c.Generate(TextWriter.Null));
     }
 
+    // SPEC 15.4.3, 7.7.1, 14.4: a written result over an input's Origin, the input's Type written or not; an omitted one names no nested Origin of an input, so it is
+    // `static`; and two function values of one Function Type join.
+    [Theory]
+    [InlineData("no-type-v", "func run(n: ref{origin a}/i32) -> i32\n    let values: Array<ref{a}/i32> = [n]\n    let f: (ref/Array<ref{a}/i32>) -> ref/ref{a}/i32 = func (v) -> ref/ref{a}/i32 => v[0]@ref\n    return f(values)@follow@follow\n", "")]
+    [InlineData("written-v", "func use(n: ref{origin a}/i32, f: (ref/ref{a}/i32) -> ref/ref{a}/i32) -> i32 => f(n@ref)@follow@follow\nfunc run(n: ref{origin a}/i32) -> i32 => use(n, func (v: ref/ref{n}/i32) -> ref/ref{n}/i32 => v)\n", "")]
+    [InlineData("item-v", "func at(v: ref/Array<ref{origin a}/i32>) -> ref/ref{a}/i32 => v[0]@ref\nfunc run(n: ref{origin a}/i32) -> i32\n    let values: Array<ref{a}/i32> = [n]\n    let f: (ref/Array<ref{a}/i32>) -> ref/ref{a}/i32 = at\n    return f(values)@follow@follow\n", "")]
+    [InlineData("omitted-is-static-i", "func go()\n    let same: (Option<ref/i32>) -> Option<ref/i32> = func [] (o) => o\n", "UnprovenOriginRelation_Kd: let same: (Option<ref/i32>) -> Option<ref/i32> = func [] (o) => o")]
+    [InlineData("named-v", "func go(r: ref/i32)\n    let same: (Option<ref{r}/i32>) -> Option<ref{r}/i32> = func [] (o) => o\n", "")]
+    [InlineData("join-v", OriginRedesignTest.TokenStruct + "struct Parser\n    var on: (Token) -> ()\n    public init(on: (Token) -> ()) => self.on = on@move\nfunc pick(loud: bool, a: (Token) -> (), b: (Token) -> ()) -> (Token) -> () => if loud => a@move else => b@move\nfunc go() -> Parser => Parser.init(pick(true, func [] (t) => (), func [] (t: Token) => ()))\n", "")]
+    public void AResultNamesItsInputsOrigins(string name, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(name, program + "public func main() => ()\n", records);
+
     [Trait("Purpose", "Allocation")]
     [Fact]
     public void WarmBindingAnalysisAndEmissionReuseFixedContracts()

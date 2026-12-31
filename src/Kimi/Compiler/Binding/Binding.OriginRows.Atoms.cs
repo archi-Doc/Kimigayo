@@ -209,7 +209,7 @@ public sealed partial class Binding
     }
 
     // `origin` with each region of `body` read as its candidate in turn (ReadMeetIn), `origin` itself where nothing is read; each region
-    // once (readRegions), so a read is linear in the regions it reaches. The split is RegionVariable: a `let` region fixed
+    // once (readRegions), so a read is linear in the regions it reaches. The split is SlotRegion: a `let` region fixed
     // with no candidate reads RegionValue, which gives none, so it stays (SPEC 15.3.6; 15.6.5 asks a candidate alone, the owner's
     // O-728 (A)), where a published position reads its sources, all that its values may hold (15.8.2, SourcesAbove), or, an input,
     // what leads to it (LeadsTo). A value names no region whose value names it back, so the reads end.
@@ -231,7 +231,7 @@ public sealed partial class Binding
             return known;
         }
 
-        var value = RegionVariable(origin) ? this.Table.At(origin, cases) : this.SourcesValue(origin, cases.Fixed);
+        var value = SlotRegion(origin) ? this.Table.At(origin, cases) : this.SourcesValue(origin, cases.Fixed);
         known = value is null ? origin : this.ReadAt(value, cases, body);
         this.readRegions[origin] = known;
         return known;
@@ -380,7 +380,7 @@ public sealed partial class Binding
         // (ClassKindIn; PLAN G492-a (ii)). Its value and kind are read per class, never here: D1 answers each region at its own case, so the
         // D1 values of two carried regions can name each other, and a read of them while classing would not end (PLAN G2146).
         var carried = this.CarriedIn(atom, slice.Body.Definition?.Declaration, out _) != 0;
-        return new(atom, OriginAtomKind.Fixed, role, this.FormingCallRegion(atom) || atom is { IsOpenStandIn: true, Binder: FunctionKoto { IsAnonymous: true } }, carried);
+        return new(atom, OriginAtomKind.Fixed, role, this.FormingCallRegion(atom) || atom is { Open: true, Binder: FunctionKoto { IsAnonymous: true } }, carried);
     }
 
     private (OriginAtomKind Kind, BoundOrigin? Value) ClassRead(OriginAtomEntry entry, OriginRowSet slice, BorrowPattern borrows, BorrowPattern numbers)

@@ -139,7 +139,8 @@ internal sealed class InputState
 /// <summary>What a derived item used: an input and its revision, or the state of an input it read first.</summary>
 /// <param name="Key">The input.</param>
 /// <param name="Revision">The committed revision, or 0 for a first read.</param>
-/// <param name="FirstRead">The state of a first read, registered on adoption.</param>
+/// <param name="FirstRead">The state of a first read, registered on adoption; null with revision 0 for an input that changed after the base, whose
+/// item is never adopted.</param>
 internal readonly record struct RecordedInput(InputKey Key, long Revision, InputState? FirstRead);
 
 /// <summary>A derived item (SPEC 23.4): a loaded project or a unit result, valid while its recorded inputs are current and unmarked.</summary>

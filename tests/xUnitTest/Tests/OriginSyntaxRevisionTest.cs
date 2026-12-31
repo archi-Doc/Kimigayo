@@ -43,7 +43,7 @@ public class OriginSyntaxRevisionTest
     [InlineData("func identity(value: View<i32>) -> View<i32> => value", false)]
     [InlineData("func identity(value: View<i32>) -> View<i32>{value.source}\n    return value@move", true)]
     [InlineData("func identity(value: View<i32>{origin v}) -> View<i32>{v}\n    return value@move", true)]
-    [InlineData("func inspect(callback: (View<i32>) -> ()) => ()", false)]
+    [InlineData("func inspect(callback: (View<i32>) -> ()) => ()", true)]
     [InlineData("func inspect(callback: (View<i32>{value.source}) -> (), value: View<i32>)\n    ()", true)]
     [InlineData("func inspect(value: ref/ref/i32) => ()", true)]
     [InlineData("func inspect(value: ref/ref{origin a}/i32) => ()", true)]

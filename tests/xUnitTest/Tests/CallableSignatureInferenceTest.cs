@@ -987,5 +987,21 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     public void ASelfCallsKnownSignatureBindsItsSlotsFromTheCallers(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
 
+    // SPEC 10.8 ("A per-call Origin never solves an Origin inside a slot"), 7.7.1: where the callee's own signature quantifies what stands at a header's omitted
+    // Origin, the header's result gives no slot that Origin, whichever argument comes first; the Origins that it writes below, and an Origin of the callee's, it gives.
+    [Theory]
+    [InlineData("result-i", "func first<B>(f: (ref/i32) -> B, x: ref/i32) -> B => f(x)\nfunc go(n: ref/i32)\n    let z = first(func [] (n: ref/i32) -> ref/i32 => n, n)\n", "UnprovenOriginContract_Kd: let z = first(func [] (n: ref/i32) -> ref/i32 => n, n)")]
+    [InlineData("value-first-i", "func first<B>(x: ref/i32, f: (ref/i32) -> B) -> B => f(x)\nfunc go(n: ref/i32)\n    let z = first(n, func [] (n: ref/i32) -> ref/i32 => n)\n", "UnprovenOriginContract_Kd: let z = first(n, func [] (n: ref/i32) -> ref/i32 => n)")]
+    [InlineData("callable-i", "func first<B, F>(f: F, x: ref/i32) -> B\n    F is Callable<ref, (ref/i32) -> B>\n    return f(x)\nfunc go(n: ref/i32)\n    let z = first(func [] (n: ref/i32) -> ref/i32 => n, n)\n", "MissingOriginBinding_Kd: let z = first(func [] (n: ref/i32) -> ref/i32 => n, n)")]
+    [InlineData("inner-written-i", "func first<T, B>(f: (ref/T) -> B, x: ref/T) -> B => f(x)\nfunc go(a: ref{origin s}/i32)\n    let v = a\n    let z = first(func [] (n: ref/ref{s}/i32) -> ref/ref{s}/i32 => n, v@ref)\n", "UnprovenOriginContract_Kd: let z = first(func [] (n: ref/ref{s}/i32) -> ref/ref{s}/i32 => n, v@ref)")]
+    [InlineData("inner-written-v", "func first<T, B>(f: (ref/T) -> B, x: ref/T) -> B => f(x)\nfunc go(a: ref{origin s}/i32, b: ref{s}/i32) -> ref{s}/i32\n    var v = a\n    let z = first(func [] (n: ref/ref{s}/i32) -> ref{s}/i32 => n@follow, v@ref)\n    v = b\n    return z\n", "")]
+    [InlineData("two-omitted-v", "func first<T, B>(f: (ref/T) -> B, x: ref/T) -> B => f(x)\nfunc go(a: ref/i32) -> i32\n    let v = a\n    return first(func [] (n: ref/ref/i32) -> i32 => n@follow@follow, v@ref)\n", "")]
+    [InlineData("kept-v", "func each<T, F>(t: ref/T, f: F)\n    F is Callable<uniq, (ref/T) -> ()>\n    var g = f@move\n    g@uniq(t)\nfunc add(kept: uniq/Array<ref{origin c}/string>, row: ref/Array<ref{origin s}/string>)\n    s outlives c\n    each(row[0]@ref, func [kept] (p: ref/ref{c}/string) => kept.append(p@follow))\n", "")]
+    [InlineData("kept-i", "func each<T, F>(t: ref/T, f: F)\n    F is Callable<uniq, (ref/T) -> ()>\n    var g = f@move\n    g@uniq(t)\nfunc add(kept: uniq/Array<ref{origin c}/ref{origin s}/string>, row: ref{c}/Array<ref{s}/string>)\n    each(row[0]@ref, func [kept] (p: ref/ref{s}/string) => kept.append(p))\n", "UnprovenOriginRelation_Kd: each(row[0]@ref, func [kept] (p: ref/ref{s}/string) => kept.append(p))")]
+    [InlineData("callee-origin-v", "func first<B>(f: (ref{origin o}/i32) -> B, x: ref{o}/i32) -> B => f(x)\nfunc go(n: ref/i32) -> ref{n}/i32 => first(func [] (n: ref/i32) -> ref/i32 => n, n)\n", "")]
+    [InlineData("callee-origin-i", "func first<B>(f: (ref{origin o}/i32) -> B, x: ref{o}/i32) -> B => f(x)\nfunc go() -> i32\n    var m: Array<i32> = [7, 8]\n    let z = first(func [] (n: ref/i32) -> ref/i32 => n, m[0]@ref)\n    m = [1, 2]\n    return z@follow\n", "ComparisonLoanConflict_Kd: m = [1, 2]")]
+    public void AHeaderGivesNoSlotAPerCallOrigin(string name, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(name, program + "public func main() => ()\n", records);
+
     private static string Text(string source, SourceSpan? span) => span is { } value ? source.Substring(value.Start, value.Length) : string.Empty;
 }

@@ -193,10 +193,19 @@ internal sealed class SnapshotInputSource : CheckInputSource
         return state;
     }
 
+    // An input that changed after the base is recorded as well, without a state, so an item that went on without it is never adopted
+    // (InputStore.TryRegister).
     private InputState Read(InputKey key)
     {
-        var state = this.inputs.Read(key, out var revision);
-        this.recorded.TryAdd(key, new(key, revision, revision == 0 ? state : null));
-        return state;
+        var revision = 0L;
+        InputState? state = null;
+        try
+        {
+            return state = this.inputs.Read(key, out revision);
+        }
+        finally
+        {
+            this.recorded.TryAdd(key, new(key, revision, revision == 0 ? state : null));
+        }
     }
 }
