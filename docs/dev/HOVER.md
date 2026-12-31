@@ -63,7 +63,7 @@ they do not change language guarantees or mark pending work as supported.
 | Resource | Initial limit | Enforcement |
 | --- | ---: | --- |
 | Recursive projection / documentation depth | 64 | Implemented |
-| Work per recursive formatting or request operation | 1,048,576 | Implemented |
+| Work per recursive formatting or request operation | 1,048,576 | Implemented; a record's display of a Type has the same number (`DiagnosticLimits.TypeText`), and writes the elision mark where Hover is interrupted |
 | Total projection identity/index work | 4 × work limit | Implemented |
 | Collected representative anchors | 1,048,576 | Overflow disables the optional index, preserving the check |
 | One header/call input and rendered declaration | 65,536 | Implemented; executable bodies excluded from header traversal |
