@@ -103,6 +103,31 @@ public class OriginSchemaEditTest
         Assert.Same(current, inner.SymbolOf()!.Schema);
     }
 
+    // SPEC 15.4.2, row 1: a signature's per-call Origins are those that its inputs omit as they stand after an edit: one input more, one fewer, a nested place replaced.
+    [Theory]
+    [InlineData("(ref/Token)", "(ref/Token, ref/Token)", "(ref/Token)")]
+    [InlineData("(ref/Token, ref/i32, Token)", "(ref/Token)", "(ref/Token, ref/i32, Token)")]
+    [InlineData("(ref/Token)", "(ref/ref/i32)", "(ref/Token)")]
+    public void AnEditedInputHasTheOriginsOfAFreshCompile(string before, params string[] edits)
+    {
+        var c = MinimalEmissionTest.Analyze(Runner(before));
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+        var signature = (FunctionTypeKoto)Function(c).Parameters[0].Type;
+        foreach (var inputs in edits)
+        {
+            var donor = (FunctionTypeKoto)Function(MinimalEmissionTest.Analyze(Runner(inputs))).Parameters[0].Type;
+            Assert.True(KotoHelper.Replace(signature, signature.Parameters, ParseTestHelper.Detach(donor.Parameters, new CodeBlockKoto(donor.CodeContext))));
+            Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
+            var fresh = MinimalEmissionTest.Analyze(Runner(inputs));
+            Assert.Equal(Named(fresh, (FunctionTypeKoto)Function(fresh).Parameters[0].Type), Named(c, signature));
+        }
+
+        static string Runner(string inputs) => $"struct Token {{origin text}}\n    public let word: ref{{text}}/string\nfunc run(on: {inputs} -> ()) => ()";
+
+        static string[] Named(Compilation c, FunctionTypeKoto signature)
+            => [.. c.Binding.NamedOrigins(signature.TypeOf()).ToArray().Select(x => $"{x.Kind} {ReferenceEquals(x.Binder, signature)} {x.Slot} {x.InputIndex} {x.TargetSlot} {x.Occurrence?.Akind}")];
+    }
+
     private static string Source(string origin) => $"func f() -> ref{{origin {origin}}}/i32 => $abort(\"unused\")";
 
     private static FunctionKoto Function(Compilation c) => c.Kotonoha.GeneratedFunction!.Body!.Items.OfType<FunctionKoto>().Single();

@@ -111,9 +111,9 @@ public class ConcreteClosureTest
         => Assert.False(MinimalEmissionTest.Analyze(source).Binding.Result.IsComplete);
 
     // SPEC 15.2.3 (DECISIONS BU-73, PLAN G353): a concrete Closure is Owned when its captures are and its fixed signature Origins are
-    // proven to outlive `static`. Per-call are only its direct borrowed parameters' omitted Origins, its receiver and its call result;
-    // an enclosing function's Origin (written, through a maker's call, a generic pass, an Option or the result), a Type argument's and a
-    // nested or aggregate parameter's Origin are fixed. Each such Closure is UnprovenConstraint_Kd at the use (e's
+    // proven to outlive `static`. Per-call are the Origins that its parameters omit, at any depth (15.4.2; q1, q2), its receiver and its call result;
+    // an enclosing function's Origin (written, through a maker's call, a generic pass, an Option or the result) and a Type argument's
+    // are fixed. Each such Closure is UnprovenConstraint_Kd at the use (e's
     // only record is Binding's); the twins (per-call, static, `T is Owned`) and the capture controls (g, i) keep dev's verdicts.
     // v, vf (R7-M561): a projection at a per-call Origin is judged as the one at `static` that a premise names, one at a fixed Origin is not. vn
     // (SPEC 15.2.3, Unresolved projections; DECISIONS R7-M595): in a call signature it is Owned by its subject too, with no premise that names it.
@@ -134,9 +134,9 @@ public class ConcreteClosureTest
     [InlineData("p8", "func f(r: ref/i32) -> i32\n    let inner = func (y: ref{r}/i32) => ()\n    inner(r)\n    return 1", null)]
     [InlineData("p10", "func g<T>(v: T) -> i32\n    let c = func (x: T) => ()\n    return need(c)", "UnprovenConstraint_Kd: need(c)")]
     [InlineData("p10b", "func g<T>(v: T) -> i32\n    T is Owned\n    let c = func (x: T) => ()\n    return need(c)", null)]
-    [InlineData("q1", "func f() -> i32\n    let c = func (y: ref/(ref/i32)) => ()\n    return need(c)", "UnprovenConstraint_Kd: need(c)")]
+    [InlineData("q1", "func f() -> i32\n    let c = func (y: ref/(ref/i32)) => ()\n    return need(c)", null)]
     [InlineData("q1s", "func f() -> i32\n    let c = func (y: ref/ref{static}/i32) => ()\n    return need(c)", null)]
-    [InlineData("q2", "struct S {origin s}\n    public let data: ref{s}/i32\n\nfunc f() -> i32\n    let c = func (v: ref/S) => ()\n    return need(c)", "UnprovenConstraint_Kd: need(c)")]
+    [InlineData("q2", "struct S {origin s}\n    public let data: ref{s}/i32\n\nfunc f() -> i32\n    let c = func (v: ref/S) => ()\n    return need(c)", null)]
     [InlineData("q2s", "struct S {origin s}\n    public let data: ref{s}/i32\n\nfunc f() -> i32\n    let c = func (v: ref/S{static}) => ()\n    return need(c)", null)]
     [InlineData("v", "contract K\n    associate View{origin a}\n    func view(self: ref/Self) -> Self.(K).View{self}\n\nfunc g<T>(v: T) -> i32\n    T is K\n    T is Owned\n    T.(K).View{static} is Owned\n    let c = func (x: ref/T) => x.view()\n    return need(c)", null)]
     [InlineData("vf", "contract K\n    associate View{origin a}\n    func view(self: ref/Self) -> Self.(K).View{self}\n\nfunc g<T>(x: ref{origin a}/T) -> i32\n    T is K\n    T is Owned\n    T.(K).View{static} is Owned\n    let c = func () -> Option<T.(K).View{a}> => .None\n    return need(c)", "UnprovenConstraint_Kd: need(c)")]

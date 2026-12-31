@@ -75,9 +75,9 @@ public sealed partial class Binding
     // declaration Type `node` are, and the struct or enum that declares it: its formation's, for a Type written in one of its Field's
     // (instance storage) or payload's declared Types, in one of its where clauses' requirements or in its base Type; one of its
     // conformances', for a Type written in an associated specification or a conformance's argument; through every Type argument, outside
-    // a nested Function Type (whose result is judged where it occurs, SPEC 15.6.1); null for every other Type, a Field initializer's
-    // included. The walk ends at the first parent that is no Type argument's (FormationEnd): its formation root's (FormationRoot).
-    private static (Koto Declaration, bool Conformance)? FormationOwner(Koto node) => FormationRoot(FormationEnd(node));
+    // a nested Function Type (whose result is judged where it occurs, SPEC 15.6.1), as which a part of a projection in its input counts too
+    // (OutsideRoot); null for every other Type, a Field initializer's included. The walk ends at the first parent that is no Type argument's (FormationEnd): its formation root's (FormationRoot).
+    private static (Koto Declaration, bool Conformance)? FormationOwner(Koto node) => FormationRoot(FormationEnd(OutsideRoot(node) ?? node));
 
     // Where the written Type that holds `node` ends, the one owner of that end: the first node whose parent is a Function Type, a declaration,
     // a clause or a syntax form of which it is no Type component (a rooted name is a part of its Type, SPEC 9.6), else the outermost node (no
@@ -149,18 +149,19 @@ public sealed partial class Binding
     // a slot (a pair's `o` included) of it or of a container enclosing it, or the owned atom of a Type parameter one of them declares (by
     // its Declaration), a meet's operand included, and no associated family's own Origin parameter (its Declaration the specification,
     // AssociatedHead). Such a row is that specification's, judged there with the requirement's parameters substituted by
-    // position (SPEC 8.5.4), never published. Null for a row that names any other owned atom, which only a projection without evidence
+    // position (SPEC 8.5.4), never published; nor is one that names a per-call Origin of a nested signature, judged there (JudgedAt). Null for a row that names any other owned atom, which only a projection without evidence
     // leaves (a closed one's, its Declaration a Contract, or the parameter's it was not substituted for, OwnedImage): it rests on that
     // projection's record (SPEC 23.1.2). Any other Parameter end is InternalInvariant_Kd.
     private static bool? FormationRow(BoundOrigin longer, BoundOrigin shorter, Koto owner)
     {
-        var (own, family, failed) = (false, false, false);
+        var (own, family, nested, failed) = (false, false, false, false);
         Read(longer);
         Read(shorter);
-        return failed ? null : own && !family;
+        return failed ? null : own && !family && !nested;
 
         void Read(BoundOrigin origin)
         {
+            nested |= origin.Kind == OriginKind.Input;
             if (origin is { Kind: OriginKind.Parameter, Declaration: { } declaring } && !(family |= AssociatedHead(declaring) is OriginApplicationKoto))
             {
                 if (Declares(owner, origin))
@@ -219,16 +220,16 @@ public sealed partial class Binding
     // A root of the declaration judge's walk, a written Type formed in a declaration frame (SPEC 15.3.3, 15.6.1): a Function Type's written
     // result, of any owner (R4-M162), or an outermost Type (its parent no Type) at no signature position (TypeContext: a parameter's or
     // receiver's, a result's, a specialization's argument; SPEC 15.4.2), whose Types are premises; a Constraint clause's Type is one. The subject and
-    // the Contract reference of a projection are roots there too where the signature does not state what they need (StateDomains), which the Type that the
-    // projection resolves to need not name: in a nested result, which is proven where it is written (OutsideRoot; SPEC 15.3.4, 15.6.1), and in a header
-    // that found its original, whose contract it restates and is proven from (SPEC 8.13.2). A
+    // the Contract reference of a projection are roots there too where the signature does not state all that they need (StateDomains), which the Type that the
+    // projection resolves to need not name: in a nested signature, whose result is proven where it is written and whose per-call Origins no other
+    // signature relates (JudgedAt; SPEC 15.3.4, 15.6.1), and in a header that found its original, whose contract it restates and is proven from (SPEC 8.13.2). A
     // projection's path, formed itself where a list follows it, does not hold its subject (SPEC 8.5.2), so the subject is a root beside it,
     // but in a clause (HoldsSubject). The root's walk forms the Types below it (AddTypeClauseObligations), so each written Type is one root's.
     private bool DeclarationTypeRoot(Koto node)
         => FormedTypeRows.Frame(node) == FormationFrame.Declaration && (node.Parent is FunctionTypeKoto function ? ReferenceEquals(function.ReturnType, node) :
             node.Parent is not TypeKoto && (node.Parent is null || !FormedTypeRows.Contains(node.Parent) || HirTables.LookupOf(node.Parent) == PathEnd.Projection) && !HoldsSubject(node) &&
             (this.TypeContext(node).Position is not (TypePosition.Parameter or TypePosition.Result) ||
-                ((QualifiesPath(node) || ProjectionPath(node) is not null) && (OutsideRoot(node) is null ||
+                ((QualifiesPath(node) || ProjectionPath(node) is not null) && (FormationEnd(node).Parent is FunctionTypeKoto ||
                     ((FunctionSignatureOwner(node) ?? SpecializedBy(node)) is { InheritsContract: true } && this.AwaitingHeader(this.ConstraintScope(node)) is null)))));
 
     // SPEC 15.3.3: the clauses of each completed declaration that proof alone does not establish, an associated Type
@@ -419,8 +420,8 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.3.3, 15.6.5 (OJ1): the declaration judge's position for `row`, `longer outlives shorter` (`==` when the row's Equality) at
-    // the row's use in the declaration frame: a meet at the longer end decomposes, each failing operand its own record (SPEC 15.3.6); a
+    // SPEC 15.3.3, 15.6.5 (OJ1): the declaration judge's position for `row`, `longer outlives shorter` (`==` when the row's Equality), judged
+    // where JudgedAt says and recorded at the row's use, in the declaration frame: a meet at the longer end decomposes, each failing operand its own record (SPEC 15.3.6); a
     // premise-proven relation holds; a body chain is an obligation; a Refuted or Unknown one is the Origin relation record
     // PublishCallRelations publishes, a clause row's (a Type's own clause substituted at an occurrence, AddTypeClauseObligations) with
     // the source `declared` and its clause related (SPEC 23.1); an Unrepresentable one is an obligation. The row gives the position's
@@ -433,7 +434,7 @@ public sealed partial class Binding
             return;
         }
 
-        var at = row.Use;
+        var (use, at) = (row.Use, JudgedAt(row));
         if (!row.Equality && longer.Kind == OriginKind.Intersection && this.FitOriginOutlives(this.OriginAtUse(longer, at, new(condition)), this.OriginAtUse(shorter, at, new(condition)), at, default, condition) == ConjunctFit.None)
         {
             for (var i = 0; i < longer.Operands.Count; i++)
@@ -448,7 +449,7 @@ public sealed partial class Binding
         var backwardProven = !row.Equality || this.FitOriginOutlives(this.OriginAtUse(shorter, at, new(condition)), this.OriginAtUse(longer, at, new(condition)), at, default, condition) != ConjunctFit.None;
         if (ConstrainsRegions(longer, shorter, this.formingBody))
         {
-            this.AddObligation(new(BindingObligationKind.OriginOutlives, at, BindingDeadline.BodyOrigins, null, longer, shorter, Equality: row.Equality, WellFormed: row.WellFormed) { Cases = new(condition) });
+            this.AddObligation(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, longer, shorter, Equality: row.Equality, WellFormed: row.WellFormed) { Cases = new(condition) });
             return;
         }
 
@@ -458,25 +459,25 @@ public sealed partial class Binding
         {
             var refuted = forward == OriginJudgment.Refuted || backward == OriginJudgment.Refuted;
             var fact = new OriginRelationFact(
-                at, longer, this.SuppliedAtUse(longer, at, new(condition)), shorter, row.Equality, null, refuted, row.Clause, WellFormed: row.WellFormed, LongerNode: this.StandInNode(longer), ShorterNode: this.StandInNode(shorter));
-            this.callRelationScratch.Add((at, fact));
+                use, longer, this.SuppliedAtUse(longer, at, new(condition)), shorter, row.Equality, null, refuted, row.Clause, WellFormed: row.WellFormed, LongerNode: this.StandInNode(longer), ShorterNode: this.StandInNode(shorter));
+            this.callRelationScratch.Add((use, fact));
             return;
         }
 
         if (forward == OriginJudgment.Undecided || backward == OriginJudgment.Undecided)
         {
-            this.LimitRelation(at);
+            this.LimitRelation(use);
             return;
         }
 
         if (forward == OriginJudgment.Unrepresentable)
         {
-            this.AddObligation(new(BindingObligationKind.OriginOutlives, at, BindingDeadline.BodyOrigins, null, longer, shorter, WellFormed: row.WellFormed) { Cases = new(condition) });
+            this.AddObligation(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, longer, shorter, WellFormed: row.WellFormed) { Cases = new(condition) });
         }
 
         if (backward == OriginJudgment.Unrepresentable)
         {
-            this.AddObligation(new(BindingObligationKind.OriginOutlives, at, BindingDeadline.BodyOrigins, null, shorter, longer, WellFormed: row.WellFormed) { Cases = new(condition) });
+            this.AddObligation(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, shorter, longer, WellFormed: row.WellFormed) { Cases = new(condition) });
         }
     }
 
@@ -594,7 +595,7 @@ public sealed partial class Binding
     // Whether `row`, an Origin relation formed in a body, is judged in a nested signature: one other than the body's own (ProvenInSignature).
     private bool InSignature(in BindingObligation row)
         => row is { Kind: BindingObligationKind.OriginOutlives, Longer: { }, Shorter: { } } && this.formingBody.IsBody &&
-            PremiseSignature(JudgedAt(row.Use)) is { } signature && !ReferenceEquals(signature, this.BodyRoot(this.formingBody));
+            PremiseSignature(JudgedAt(row)) is { } signature && !ReferenceEquals(signature, this.BodyRoot(this.formingBody));
 
     // SPEC 15.3.4, 15.3.6, 15.6.5 (PLAN G2918): whether `row`, stamped, is a nested signature's, no own relation of a local, whose shorter end is an inferred
     // region of the body or a meet that names one: whether that signature proves it is known only at the region's value (SettleSignatureRows).
@@ -659,7 +660,7 @@ public sealed partial class Binding
     // of its own: the body judges it from the value. Null, no answer yet: it waits for a call (AwaitsCall).
     private bool? ProvenAtValue(in BindingObligation row)
     {
-        var (use, longer, shorter) = (JudgedAt(row.Use), this.SuppliedAtUse(row.Longer!, row), this.SuppliedAtUse(row.Shorter!, row));
+        var (use, longer, shorter) = (JudgedAt(row), this.SuppliedAtUse(row.Longer!, row), this.SuppliedAtUse(row.Shorter!, row));
         if (FirstRegionIn(shorter, row.Body) is not { } region || this.FixedAtCall(shorter))
         {
             return this.ProvenInSignature(row); // Its declaration or its call has given it a value since.
@@ -704,7 +705,7 @@ public sealed partial class Binding
     // Whether the published premises where the row is judged entail its relation, both ways for an equality.
     private bool PublishedPremise(BindingObligation row, BoundOrigin longer, BoundOrigin shorter)
     {
-        var use = JudgedAt(row.Use);
+        var use = JudgedAt(row);
         return this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, default(CallableInstance), new(row.Cases.Fixed)) &&
             (!row.Equality || this.ProvesOriginOutlives(shorter, longer, use, this.formingBody, default(CallableInstance), new(row.Cases.Fixed)));
     }
