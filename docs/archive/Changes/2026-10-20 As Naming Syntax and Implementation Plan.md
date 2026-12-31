@@ -14,7 +14,7 @@ Specification change and implementation plan — 2026-10-20; revised 2026-12-26 
 - **Start gate.** R9 is complete ([stage ledger](../../dev/COMPILER_ARCHITECTURE.md#stage-ledger)), so no compiler
   stage blocks this plan. Implementation starts when the owner moves the plan to `docs/implementing` with the
   instruction to change SPEC (DECISIONS Q42; [rules](../../implementing/README.md)).
-- **Order.** This plan lands before the [Named Alias Declarations plan](../../proposals/2026-10-16%20Named%20Alias%20Declarations.md),
+- **Order.** This plan lands before the [Named Alias Declarations plan](2026-10-16%20Named%20Alias%20Declarations.md),
   which uses the new separator and changes the meaning of a named alias. Until that plan lands, `alias Name = Target`
   has exactly today's meaning: a document-local name for a group or a Kotonoha.
 
