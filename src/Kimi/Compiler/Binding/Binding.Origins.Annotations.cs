@@ -649,9 +649,9 @@ public sealed partial class Binding
             carrier = this.BoundInputType(current.Owner, target.Input);
             if (carrier is null && syntax is not null)
             {
-                // SPEC 15.3.4: the bare Name reaches the borrow layer that the input writes, whatever stands below it, so the Type is not asked for: a clause may stand before what says that Type, a
+                // SPEC 15.3.4: the bare Name reaches the borrow layer that the input writes, whatever stands below it, so a clause does not ask for the Type: it may stand before what says that Type, a
                 // conformance or another clause (SPEC 7.5). Where the layer has no Origin, or names itself, the Type has the record.
-                if (use is not MemberAccessKoto && WrittenBorrow(syntax) is { } layer && this.resolvingTypes.Add(syntax))
+                if (this.ClausesOpen && use is not MemberAccessKoto && WrittenBorrow(syntax) is { } layer && this.resolvingTypes.Add(syntax))
                 {
                     scalar = layer.HasOrigin ? this.WrittenOrigin(layer.OriginEntries!.Items[0], current) : this.OmittedOrigin(syntax, current, this.TypeContext(syntax), IsExclusive(layer.SemanticsKind), -1);
                     this.resolvingTypes.Remove(syntax);

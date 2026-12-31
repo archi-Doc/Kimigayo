@@ -175,12 +175,12 @@ public partial class CallOriginRelationTest
         }
     }
 
-    // SPEC 23.1.2: the layer is there, whatever becomes of the Type below it, so the failure of that Type is no failure of the Name. Fail-before: InvalidOriginBinding_Kd at both results.
+    // SPEC 23.1.2: the layer is there, whatever becomes of the Type below it, so that Type's failure is no failure of the clause. Fail-before: InvalidOriginBinding_Kd at the clause.
     [Fact]
-    public void ANameOfAnInputWithoutATypeHasNoRecord()
+    public void ANameOfAnInputWithoutATypeHasNoRecordInAClause()
         => CompilationTestHelper.AssertRecordsAtLines(
             "no value",
-            "contract C\n    associate X\nstruct F\n    Self is C\ncontract K\n    func k(v: ref/F.(C).X) -> ref{v}/i32\nstruct V\n    Self is K\n    public func k(v: ref/F.(C).X) -> ref{v}/i32 => $abort(\"x\")\npublic func main() => ()\n",
+            "contract C\n    associate X\nstruct D\n    Self is C\nfunc h<F, U>(f: F, v: ref/D.(C).X) -> U\n    F is Callable<(ref{v}/D.(C).X) -> U>\n    return $abort(\"x\")\npublic func main() => ()\n",
             "AssociatedTypeInferenceFailed_Kd: Self is C");
 
     [Fact]
