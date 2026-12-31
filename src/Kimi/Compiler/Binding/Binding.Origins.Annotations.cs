@@ -932,7 +932,7 @@ public sealed partial class Binding
                 }
 
                 // SPEC 15.4.3 rule 2: a signature that names its inputs and states its own contract writes which of several Origins its result has. A Function
-                // Type cannot name them (15.3.4); a specialization and an override take the original's result (8.13.2).
+                // Type keeps their meet; a specialization and an override take the original's result (8.13.2).
                 if (loan.Several && context.Owner is FunctionKoto { InheritsContract: false } signature)
                 {
                     this.DeferDefault(use, null).Signature = signature;
@@ -1122,7 +1122,8 @@ public sealed partial class Binding
     // each other, where both are stored (a pair's in its borrow cases, 8.1.2), by the declaration's premises but for its result's well-formedness, which
     // completes no slot (15.4.1) and here holds the default's own meet. Those stored in every case come first, since one stands for each that is one with it.
     // Where they lend several, the slot misses its Origin: the record has the signature, then for each input that lends another one its number, with bit 1 where
-    // every other one outlives it, so that it is their meet, and bit 0 where the pair `s/T` that it is can write a name (no object form, 8.1.1).
+    // every other one outlives it, so that it is their meet, and bit 0 where the pair `s/T` that it is can write a name (no object form, 8.1.1; an
+    // anonymous function declares none, 15.3.4).
     private bool LendsOneOrigin(FunctionKoto signature, Koto slot, ExecutableBody body)
     {
         var (lent, at) = (new List<(int Input, BoundType Type, BoundOrigin Origin, BorrowPattern Cases)>(), new UseScope(slot));
@@ -1156,7 +1157,7 @@ public sealed partial class Binding
             {
                 var (input, type, origin, _) = lent[i];
                 var least = lent.TrueForAll(other => Outlives(other.Origin, origin, BorrowPattern.None));
-                var nameable = TryPairLayer(type, out var whole, out _) && this.HasSemanticsRole(whole, ~(SemanticsMask.Object | SemanticsMask.ObjectBorrow), this.ConstraintScope(slot));
+                var nameable = !signature.IsAnonymous && TryPairLayer(type, out var whole, out _) && this.HasSemanticsRole(whole, ~(SemanticsMask.Object | SemanticsMask.ObjectBorrow), this.ConstraintScope(slot));
                 facts[i + 1] = new(ProblemFactKind.Reason, SourceRef.Of(slot), ((long)input << 2) | (least ? 2L : 0) | (nameable ? 1L : 0));
             }
 
