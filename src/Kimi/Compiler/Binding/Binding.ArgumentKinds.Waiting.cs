@@ -99,15 +99,7 @@ public sealed partial class Binding
     private static Koto? PartParent(Koto node) => PartHolder(node) ?? ResultTarget(node);
 
     // The end of the part path up from a node: the argument, payload or other whole that it is, or is a part of.
-    private static Koto WholeOf(Koto node)
-    {
-        while (PartParent(node) is { } parent)
-        {
-            node = parent;
-        }
-
-        return node;
-    }
+    private static Koto WholeOf(Koto node) => PartParent(node) is { } parent ? WholeOf(parent) : node;
 
     // The form delivering the part or the aggregate whose part it is (LiteralPartCount), or null.
     private static Koto? PartHolder(Koto node)

@@ -148,7 +148,7 @@ public sealed partial class Binding
                 return true;
             }
 
-            return Paths(a, b, type) && (kind == PartKind.Literal || Paths(Signature(a, left), Signature(b, right), null));
+            return Paths(a, b, type) && (kind == PartKind.Literal || Signatures(a, b));
         }
 
         // SPEC 7.4.4, 10.5.1 (the owner's O-949 (B)): a composite by its child positions; at a bare slot the literals at the position are one
@@ -263,6 +263,30 @@ public sealed partial class Binding
             }
 
             return closure.ReturnType is null || HirTables.TypeOf(closure.ReturnType) is null || Paths(SignaturePart(sa, -1), SignaturePart(sb, -1), null);
+        }
+
+        // SPEC 10.8: a typed part gives the known call signature of the Type that it binds to a callable slot, at its position or inside it.
+        bool Signatures(BoundType? a, BoundType? b)
+        {
+            if ((Signature(a, left), Signature(b, right)) is var (x, y) && (x is not null || y is not null))
+            {
+                return Paths(x, y, null);
+            }
+
+            if (a is not null && b is not null && (a.Kind != b.Kind || a.Symbol != b.Symbol || a.Semantics != b.Semantics))
+            {
+                return Signatures(a, null) && Signatures(null, b); // Two paths.
+            }
+
+            for (var p = 0; p < Math.Max(a?.Components.Count ?? 0, b?.Components.Count ?? 0); p++)
+            {
+                if (!Signatures(p < a?.Components.Count ? a.Components[p] : null, p < b?.Components.Count ? b.Components[p] : null))
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         BoundType? Signature(BoundType? pattern, FunctionKoto function)

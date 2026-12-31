@@ -77,6 +77,21 @@ public sealed partial class Binding
         return required is not null && this.TryCallable(actual, scope, out known, out _, out _, out read, out _);
     }
 
+    // SPEC 10.8: the argument whose Type binds slot `slot` of a call, the first whose parameter names it; one past the arguments, as the
+    // receiver's operation stands, where none does.
+    private int HolderOf(in FnSig signature, ReadOnlySpan<int> mapping, int slot)
+    {
+        var (i, one) = (0, this.RentSlotSet(CallSlotCount(signature.Binder)));
+        one.Add(slot);
+        while (i < mapping.Length && !(mapping[i] >= 0 && this.ParameterOf(signature, mapping[i]) is { } parameter && this.MentionsSlots(parameter, CallSlotOwner(signature.Binder), one)))
+        {
+            i++;
+        }
+
+        this.ReturnSlotSet(one);
+        return i;
+    }
+
     // SPEC 10.8, 10.5.1: the evidence walk of a candidate's solution, by each argument part's kind at its position. A typed part is
     // evidence through the common adaptation (SPEC 10.2) and, at a Function pattern, its known call signature; a Never-typed part is
     // none. A Literal part is evidence only through the default applied to the selected candidate (SPEC 10.2.1). A waiting part is none,
@@ -253,13 +268,13 @@ public sealed partial class Binding
             return returns && fits;
         }
 
-        // SPEC 10.8: the Type bound to slot F, `g`, also supplies its known call signature, of each Type that binds it where their Origins
-        // differ. This is evidence alongside ordinary inputs, before expected results and literal defaults, once F is bound. An anonymous
-        // function that is itself the argument is none, completed or not; its written header is handled separately. The signature's own
-        // per-call Origins are the call's evidence variables (OpenKnownOrigins, CollectSignaturePremises). A call signature missed over a
-        // Limited reading gives the call's unbound-slot record its limit (FailUnboundSlots; G1406-65 12a (ii), G1406-72), each side's first:
-        // CallableRead the known call signature, in the call's scope; RequiredRead S, in the callee's (SPEC 10.5.2, G1406-68). False
-        // is a misfit, which its holder's operation keeps.
+        // SPEC 10.8: the Type bound to slot F, `g`, whatever binds it, also supplies its known call signature, of each Type that binds it where
+        // their Origins differ. This is evidence alongside ordinary inputs, before expected results and literal defaults, once F is bound. An
+        // anonymous function that is itself the argument, or a part of a literal that is, is none, completed or not (7.7.1, 10.5.4); its
+        // written header is handled separately. The signature's own per-call Origins are the call's evidence variables (OpenKnownOrigins,
+        // CollectSignaturePremises). A call signature missed over a Limited reading gives the call's unbound-slot record its limit
+        // (FailUnboundSlots; G1406-65 12a (ii), G1406-72), each side's first: CallableRead the known call signature, in the call's scope;
+        // RequiredRead S, in the callee's (SPEC 10.5.2, G1406-68). False is a misfit, which its holder's operation keeps.
         internal bool InferCallableSignature(int g, ref SlotSet open)
         {
             var (binding, node) = (this.Binding, this.Frame.BindsDistinctTypes(g) && !this.FixedSlot(g) ? this.Frame.Bindings(g) : null);
@@ -280,13 +295,13 @@ public sealed partial class Binding
                     return true;
                 }
 
-                if (this.HolderOf(g) is not (>= 0 and var i, var source) || (SignatureOwner(actual) is FunctionKoto { IsAnonymous: true } closure && ReferenceEquals(WholeOf(closure).Parent, this.Call)))
+                if (SignatureOwner(actual) is FunctionKoto { IsAnonymous: true } closure && ReferenceEquals(WholeOf(closure).Parent, this.Call))
                 {
                     return true;
                 }
 
                 // What the candidate requires, read before the match, since the known signature must not shape the requirement it is measured against.
-                var pattern = this.Pattern(required!);
+                var (pattern, (i, source)) = (this.Pattern(required!), this.HolderOf(g));
                 required = this.Type(pattern) ?? FixedPattern.Of(binding, pattern, this.Fixed, default).Type;
                 var evidence = new SignatureEvidence(CalleeBinder(actual, known), source);
                 var met = this.Frame.OpenLayers;
@@ -351,8 +366,9 @@ public sealed partial class Binding
             {
                 if (this.Types[g] is { } actual && CallableCore(actual) is { IsAbstractType: false } &&
                     this.Binding.TryCallableSlot(this.Binder, g, actual, this.Scope, out var stated, out var known, out _) &&
-                    this.HolderOf(g) is (>= 0 and var i, var source) && this.Pattern(stated!) is var required && this.IsOpen(required) && this.ClosedPartsRefuted(required, null, known))
+                    this.Pattern(stated!) is var required && this.IsOpen(required) && this.ClosedPartsRefuted(required, null, known))
                 {
+                    var (i, source) = this.HolderOf(g);
                     this.Operations[i] = new(source, known, FixedPattern.Of(this.Binding, required, this.Fixed, default).Type, ArgumentOperationKind.Value, ArgumentAdaptation.Exact);
                     return true;
                 }
@@ -361,19 +377,12 @@ public sealed partial class Binding
             return false;
         }
 
-        // The argument, its index and node, whose position is slot `g` (`F`, `ref/F` or `uniq/F`), the first; -1 for none.
-        internal readonly (int Index, Koto Source) HolderOf(int g)
+        // The holder of slot `g` (Binding.HolderOf), and the occurrence that the known signature of the slot's Type is in the call's evidence
+        // (EvidenceVariable): the argument where the slot is its position, else the slot, since one holder may bind several.
+        internal readonly (int Index, Koto Occurrence) HolderOf(int g)
         {
-            for (var i = 0; i < this.Mapping.Length; i++)
-            {
-                if (this.Mapping[i] >= 0 && this.Binding.ParameterOf(this.Signature, this.Mapping[i]) is { } parameter &&
-                    ReferenceEquals(this.CallableSlot(parameter)?.Symbol, SlotSymbol(this.Binder, g)))
-                {
-                    return (i, PartAt(this.Call, i).Location);
-                }
-            }
-
-            return (-1, this.Call);
+            var (slot, i) = (SlotSymbol(this.Binder, g), this.Binding.HolderOf(this.Signature, this.Mapping, g));
+            return (i, i < this.Mapping.Length && ReferenceEquals(this.CallableSlot(this.Binding.ParameterOf(this.Signature, this.Mapping[i])!)?.Symbol, slot) ? PartAt(this.Call, i).Location : slot.Declaration);
         }
 
         // S, the call signature of a slot F, in the solution's terms; null where F has none.

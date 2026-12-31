@@ -420,7 +420,7 @@ public sealed partial class Binding
                 var marked = this.StandIns(restored.AsSpan(0, count), marks);
                 if (!marked || this.Prove(restored.AsSpan(0, count), false) != ConstraintProof.Proven)
                 {
-                    for (var i = 0; i < PartCount(this.Call) && marked; i++)
+                    for (var i = 0; i < marks.Length && marked; i++)
                     {
                         marks[i] = marks[i] with { MissingOrigin = false };
                     }
@@ -883,8 +883,14 @@ public sealed partial class Binding
             var marked = false;
             for (var f = 0; f < CallSlotCount(this.Binder); f++)
             {
-                if (this.Types[f] is not { } bound || !binding.TryCallableSlot(this.Binder, f, bound, this.Scope, out var stated, out _, out _) || this.HolderOf(f) is not (>= 0 and var i, var source) ||
-                    this.Type(this.Pattern(stated!)) is not { } required || binding.PerCallStandIn(required, source, required) is null)
+                if (this.Types[f] is not { } bound || !binding.TryCallableSlot(this.Binder, f, bound, this.Scope, out var stated, out _, out _) ||
+                    this.Type(this.Pattern(stated!)) is not { } required)
+                {
+                    continue;
+                }
+
+                var (i, source) = this.HolderOf(f);
+                if (binding.PerCallStandIn(required, source, required) is null)
                 {
                     continue;
                 }
