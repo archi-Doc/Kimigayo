@@ -65,7 +65,7 @@
   {"Name": "10.2.1-literal-defaults", "Section": "10.2.1", "Anchor": "g(identity(1))", "Family": "Binding", "Prelude": "", "Variants": [
     {"Uncomment": null, "Expected": [{"Code": "AmbiguousBinding_Kd", "Line": "choose(1) "}, {"Code": "AmbiguousBinding_Kd", "Line": "f(1) "}]}]},
   {"Name": "10.2.2-returned-borrow", "Section": "10.2.2", "Anchor": "let h: (a: ref/i32, b: ref/i32) -> ref{a and b}/i32", "Family": "F1", "Prelude": "func g<T>(a: ref/i32, b: ref/i32) -> T => $abort(\"none\")\n", "Variants": [
-    {"Uncomment": null, "Expected": [{"Code": "ComparisonLoanConflict_Kd", "Line": "let h: (ref/i32"}, {"Code": "UnsatisfiedOriginRelation_Kd", "Line": "let h: (ref/i32"}]}]},
+    {"Uncomment": null, "Expected": [{"Code": "ComparisonLoanConflict_Kd", "Line": "let h: (a: ref/i32"}, {"Code": "UnsatisfiedOriginRelation_Kd", "Line": "let h: (a: ref/i32"}]}]},
   {"Name": "10.4-best-candidate", "Section": "10.4", "Anchor": "measure(if ready => (1, 2)", "Family": "Binding", "Prelude": "struct Node\n    public init() => ()\nfunc identity<T>(value: T) -> T => value@move\nlet ready = true\n", "Variants": [
     {"Uncomment": null, "Expected": []}]},
   {"Name": "10.5.1-nested-overload", "Section": "10.5.1", "Anchor": "return ko2(b@ref, pick(1))", "Family": "Binding", "Prelude": "()\n", "Variants": [
