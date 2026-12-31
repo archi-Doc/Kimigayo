@@ -23,7 +23,7 @@ public sealed partial class Binding
             return 0;
         }
 
-        var c = ProjectionDepth(x).CompareTo(ProjectionDepth(y));
+        var c = x.ProjectionDepth.CompareTo(y.ProjectionDepth);
         c = c != 0 ? c : ((int)x.Kind).CompareTo((int)y.Kind);
         c = c != 0 ? c : SymbolOrder(x.Symbol, y.Symbol);
         c = c != 0 ? c : ((int)x.Semantics).CompareTo((int)y.Semantics);
@@ -45,14 +45,6 @@ public sealed partial class Binding
 
         static int OriginOrder(BoundOrigin? a, BoundOrigin? b) => a is null || b is null ? (b is null).CompareTo(a is null) : CompareOrigins(a, b);
     }
-
-    // How many projections stand on a Type's first subject.
-    private static int ProjectionDepth(BoundType type) => type.Kind switch
-    {
-        BoundTypeKind.AssociatedProjection => 1 + ProjectionDepth(type.Components[0]),
-        BoundTypeKind.RestedProjection => ProjectionDepth(type.Components[0]), // ranks where its projection ranks (O-690 (a))
-        _ => 0,
-    };
 
     private static int SymbolOrder(BindingSymbol? a, BindingSymbol? b)
     {
@@ -357,6 +349,9 @@ public sealed partial class Binding
         private readonly HashSet<int> forming = new(); // the class roots one formation is inside (ClassForm's termination guard)
         private readonly Dictionary<int, (int Start, int Count)> projections = new(); // ProjectionMembers' range per class root (G881)
         private readonly List<BoundType> projectionMembers = new();
+
+        // Per projection, its key as a subject by the classes (Binding.SubjectKey).
+        internal Dictionary<BoundType, (int Chain, BoundType Type)> SubjectKeys { get; } = new(ReferenceEqualityComparer.Instance);
 
         // PLAN G881: the projection members of a Type's class in Order, appended to `into`, where Members lists the class (ContractSolver's
         // row (5) walks them). Each class is scanned and sorted once per table, so a link of a parameter-only class costs a lookup.

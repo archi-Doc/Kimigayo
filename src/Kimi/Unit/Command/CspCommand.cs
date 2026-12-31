@@ -5,14 +5,14 @@ using SimpleCommandLine;
 
 namespace Kimi.Command;
 
-public class LspCommand : ISimpleCommand
+public class CspCommand : ISimpleCommand
 {
-    public const string Name = "lsp";
+    public const string Name = "csp";
 
     private readonly LspServer lspServer;
     private readonly Kimigayo kimigayo;
 
-    public LspCommand(LspServer lspServer, Kimigayo kimigayo)
+    public CspCommand(LspServer lspServer, Kimigayo kimigayo)
     {
         this.lspServer = lspServer;
         this.kimigayo = kimigayo;

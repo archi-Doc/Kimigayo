@@ -5,7 +5,7 @@ using Kimi.Checking;
 
 namespace Kimi.Lsp;
 
-// The locations the server sends: the state owner alone maps a document's identity to the URI it sends for it, the spelling the client
+// The locations the server sends: the window alone maps a document's identity to the URI it sends for it, the spelling the client
 // opened the document with, or the canonical spelling (SourceIdentity.ToUri) of a document the client never named (DECISIONS R5-M180).
 // FindOpen is the inverse. Every sent location is spelled when it is sent: a publication's URI, its related locations, a code action's
 // diagnostics and hover links; one reaching the sender unspelled is a broken contract.
@@ -53,7 +53,7 @@ internal sealed partial class LspSession
     // under unchanged spellings keeps what was sent and the URI it went under, so only a payload that may be sent is spelled.
     private void Publish(SourceIdentity document, LspDiagnostic[] payload)
     {
-        var version = this.documents.GetValueOrDefault(document)?.Version;
+        var version = this.documents.GetValueOrDefault(document)?.Open.Version;
         var known = this.sent.Remove(document, out var last);
         var uri = known && last.Spelling == this.spelling ? last.Uri : this.SentUri(document);
         if (known && last.Uri != uri)
