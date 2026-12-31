@@ -1561,14 +1561,14 @@ public partial class TypeBindingTest
             """,
             string.Empty
         },
-        // rm0w (valid, SPEC 15.4, 10.7, 3.8; PLAN G913): a result meet holding a nested own per-call Origin and the solved one: u: (ref/i32, ref{b}/i32) -> ref/i32, b at slot 1.
+        // rm0w (valid, SPEC 15.4, 10.7, 3.8; PLAN G913): a result meet holding a nested own per-call Origin and the solved one: u: (a: ref/i32, ref{b}/i32) -> ref{a and b}/i32, b at slot 1.
         {
             "rm0w",
             """
-            func h(x: i32, b: ref/i32, u: (ref/i32, ref{b}/i32) -> ref/i32) -> i32 => 0
+            func h(x: i32, b: ref/i32, u: (a: ref/i32, ref{b}/i32) -> ref{a and b}/i32) -> i32 => 0
 
             func f() -> i32
-                let k: (i32, ref/i32, (ref/i32, ref/i32) -> ref/i32) -> i32 = h
+                let k: (i32, ref/i32, (a: ref/i32, b: ref/i32) -> ref{a and b}/i32) -> i32 = h
                 return 0
             """,
             string.Empty
