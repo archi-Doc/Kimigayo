@@ -268,7 +268,7 @@ public sealed partial class Binding
 
         if (this.CallableClosure(owner, scope) is { } closureType)
         {
-            signature = this.ClosureSignature(closureType)!;
+            signature = this.ReadHeads(this.ClosureSignature(closureType)!, scope); // in the call's view too
             receiver = ClosureDef.Of(closureType)!.Receiver;
             return true;
         }

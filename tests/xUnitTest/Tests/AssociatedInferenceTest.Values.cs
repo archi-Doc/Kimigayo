@@ -374,7 +374,7 @@ public partial class AssociatedInferenceTest
     [InlineData("AD", "ad-n2", AdN2, "AssociatedTypeInferenceFailed_Kd: Self is TwoOpt")]
     [InlineData("AD", "ad-o1", AdO1, "")]
     [InlineData("AD", "ad-o1n", AdO1n, "AssociatedTypeInferenceFailed_Kd: Self is Two")]
-    [InlineData("AD", "ad-s1", AdS1, "IncompatibleContractImplementation_Kd: Self is Two")]
+    [InlineData("AD", "ad-s1", AdS1, "")] // `s/V` is `rc/V` where `s is rc` (13.5.5; DECISIONS Q170)
     [InlineData("AD", "ad-s1n", AdS1n, "AssociatedTypeInferenceFailed_Kd: Self is Two")]
     [InlineData("AD", "inf-d", AdInfD, "AssociatedTypeInferenceFailed_Kd: Self is Two")]
     [InlineData("AD", "ad-c4", AdC4, "AssociatedTypeInferenceFailed_Kd: Self is C | AssociatedTypeInferenceFailed_Kd: Self is K | ...")]
