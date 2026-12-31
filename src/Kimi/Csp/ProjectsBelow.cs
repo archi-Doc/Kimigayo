@@ -43,8 +43,6 @@ internal sealed class ProjectsBelow
     /// <summary>The most project files that a walk takes.</summary>
     public const int MaximumProjects = 200;
 
-    private static readonly EnumerationOptions NoLinks = new() { AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = false };
-
     private readonly List<(SourceIdentity Project, string[] Named)> projects = [];
     private readonly List<string> unread = [];
 
@@ -108,7 +106,9 @@ internal sealed class ProjectsBelow
         try
         {
             files = Directory.GetFiles(folder, InputKey.ProjectPattern);
-            inner = Directory.GetDirectories(folder, "*", NoLinks);
+
+            // Not everything with the reparse attribute is a link: a folder of OneDrive whose files are fetched on demand has it, too.
+            inner = [.. new DirectoryInfo(folder).EnumerateDirectories().Where(static x => (x.Attributes & FileAttributes.ReparsePoint) == 0 || x.LinkTarget is null).Select(static x => x.FullName)];
         }
         catch (Exception ex) when (CheckInputSource.IsReadFailure(ex))
         {
