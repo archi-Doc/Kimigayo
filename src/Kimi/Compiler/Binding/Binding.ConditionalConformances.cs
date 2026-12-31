@@ -103,7 +103,11 @@ public sealed partial class Binding
     }
 
     private bool SameConformanceType(BoundType? a, BoundType? b, BindingScope scope, QuerySite site)
-        => ReferenceEquals(a, b) || (a is not null && b is not null && this.ProveConstraint(this.InternConstraint(new(ConstraintKind.TypeIdentity, this.ContractType(a, scope), this.ContractType(b, scope))), scope, site) == ConstraintProof.Proven);
+        => this.ConformanceTypeProof(a, b, scope, site) == ConstraintProof.Proven;
+
+    private ConstraintProof ConformanceTypeProof(BoundType? a, BoundType? b, BindingScope scope, QuerySite site)
+        => ReferenceEquals(a, b) ? ConstraintProof.Proven : a is null || b is null ? ConstraintProof.Refuted
+            : this.ProveConstraint(this.InternConstraint(new(ConstraintKind.TypeIdentity, this.ContractType(a, scope), this.ContractType(b, scope))), scope, site);
 
     // SPEC 8.6.1, 8.2.3: a conformance's bound Contract reference `formal`, in its declaration's terms, names the bound reference
     // `required` of the same Contract for `receiver` when its instance (ConformanceInstance) is one Type with `required` in `scope`, judged
@@ -393,16 +397,20 @@ public sealed partial class Binding
         return result;
     }
 
-    // SPEC 13.3.3, 8.7.4, 8.2.3 (R7-V2c): the built-in row (ImplTable.Builtin, keyed on the reference's Contract declaration) of a Type
-    // in `scope` and a bound Contract reference, None where none applies: the reference's argument SPEC fixes (the row's column,
-    // ImplTable.FixedArgument: an arithmetic reference's is Self, `C<Self>`) is judged first, once: one Type with it in `scope`
-    // (SameConformanceType), as a projection naming it is (`i32 is Addable<U.(HasItem).Item>` with SrcI for U); then the row applies
-    // (`Wrapping<T>`'s Entailed row by its head: `T is PrimitiveInteger` is its formation, SPEC 3.1.1, O-639 (e) A3; an abstract T's
-    // arithmetic is PrimitiveInteger's refinement, SPEC 8.7.4, no row).
-    private ImplTable.BuiltinRow BuiltinConformance(BoundType type, BindingSymbol contract, BindingScope scope, QuerySite site)
-        => ArithmeticContractSyntax.Identity(contract) is { } id && ImplTable.FixedArgument(id, type) is { } fixedArgument &&
-            (contract.Type is not { Components: [var counterpart] } || !this.SameConformanceType(counterpart, fixedArgument, scope, site))
-            ? default : ImplTable.Builtin(type, contract);
+    // SPEC 13.3.3, 4.7.1, 8.7.4, 8.2.3 (R7-V2c): the built-in row (ImplTable.Builtin, keyed on the reference's Contract declaration) of a
+    // Type in `scope` and a bound Contract reference, and whether that reference is the row's: Proven, unless the row fixes its argument
+    // (ImplTable.FixedArgument: an arithmetic reference's is Self, `C<Self>`; a fixed array's key is isize), which is then judged as one
+    // Type with it in `scope`, as a projection naming it is (`i32 is Addable<U.(HasItem).Item>` with SrcI for U). A Refuted argument is no
+    // conformance of the row; while it is Unknown (`Indexable<K>`), neither is the conformance known (SPEC 8.3.2). `Wrapping<T>`'s
+    // Entailed row applies by its head: `T is PrimitiveInteger` is its formation, SPEC 3.1.1 (O-639 (e) A3); an abstract T's arithmetic is
+    // PrimitiveInteger's refinement, SPEC 8.7.4, no row.
+    private ImplTable.BuiltinRow BuiltinConformance(BoundType type, BindingSymbol contract, BindingScope scope, QuerySite site, out ConstraintProof named)
+    {
+        var row = ImplTable.Builtin(type, contract);
+        named = row.Kind == ImplTable.BuiltinKind.None || ImplTable.FixedArgument(row.Contract, type) is not { } argument ? ConstraintProof.Proven
+            : this.ConformanceTypeProof(contract.Type is { Components: [var counterpart] } ? counterpart : null, argument, scope, site);
+        return row;
+    }
 
     // The start of an answer whose dependence a reader asks: the depth now, and the dependence and the deferral fact of the answers
     // enclosing it.

@@ -2,7 +2,7 @@
 /// designates the referent of the reference the selected requirement returns (SPEC 4.7.1).
 ///
 /// Array, Slice, UniqSlice, Dictionary and user Types state their conformances in source. A fixed array has no
-/// declaration, so its conformance is a Builtin row, which remains incomplete (STATUS).
+/// declaration, so its conformance is a Builtin row, whose witnesses are `Storage.FixedArrayEntries`.
 /// `a[i]` on a concrete sequence stays the built-in element access (SPEC 4.7.1, 22.1).
 #Lang("Indexable")
 public contract Indexable<Key>

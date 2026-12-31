@@ -172,14 +172,7 @@ public sealed partial class Binding
     // receiver, no registered conformance for it) or the selection that names the Type is final (SelectedOutcome), else Provisional.
     private ProjectionOutcome ProjectionSpecification(BoundType projection, BindingScope scope, QuerySite site)
     {
-        var builtin = this.BuiltinArithmeticOutput(projection, scope, site, out var completion);
-        if (builtin is null)
-        {
-            builtin = this.FixedArrayIteratorType(projection, out var iterator);
-            completion = Meet(completion, iterator);
-        }
-
-        if (builtin is not null)
+        if (this.BuiltinProjection(projection, scope, site, out var completion) is { } builtin)
         {
             return new(builtin, null, false, null, default, completion);
         }
@@ -201,10 +194,32 @@ public sealed partial class Binding
         return resolved with { Type = this.SubstituteStoredOrigins(binding, projection.Symbol!.Declaration, (BoundOrigin[])projection.OriginArguments) };
     }
 
+    // SPEC 13.3.3, 22.1: the binding that the built-in row of the projection's Contract reference gives it (BuiltinConformance, BuiltinBinding):
+    // a numeric Type's or `Wrapping<T>`'s Output, a fixed array's IteratorType and Element; null for any other projection. An abstract `T`'s Output is its
+    // PrimitiveInteger premise's supplied Constraint (SPEC 8.7.4), no row. This runs on every associated-projection normalization, so the
+    // row is read first. W5 (ContractSolver's Completion): Complete at that static gate, Provisional past it (the reference's argument is
+    // judged; a witness is read and substituted, or not read yet).
+    private BoundType? BuiltinProjection(BoundType projection, BindingScope scope, QuerySite site, out Completion completion)
+    {
+        completion = Completion.Complete;
+        var self = projection.Components[0];
+        if (projection.Symbol is not { Scope.Owner: { } owner } associated || HirTables.Symbol(owner) is not { } contract ||
+            ImplTable.Builtin(self, contract).Kind == ImplTable.BuiltinKind.None)
+        {
+            return null;
+        }
+
+        completion = Completion.Provisional;
+        var reference = projection.Components is [_, var written] ? this.BoundContractReference(written) : contract;
+        var row = this.BuiltinConformance(self, reference, scope, site, out var named);
+        return named == ConstraintProof.Proven ? this.BuiltinBinding(row, self, associated, projection.OriginArguments, out _) : null;
+    }
+
     // SPEC 13.3.3, 22.1 (DECISIONS R7-M74): the binding a built-in row gives `associated` at `self`, the one statement of each row kind's
-    // binding and the one `IteratorType` test: an arithmetic row's (Target or Entailed) Output is Self; a Library row's IteratorType is its
-    // witness's result (WitnessResult, `pending` where the witness is not read yet); none otherwise. Read by ProjectionSpecification's
-    // builtin routes (BuiltinArithmeticOutput, FixedArrayIteratorType) and SelectedBindings' builtin row.
+    // binding and the one test of an associated Type's name: an arithmetic row's (Target or Entailed) Output is Self; a Library row's Element
+    // is its argument (a fixed array's `E`, SPEC 4.7.1) and its IteratorType its witness's result (WitnessResult, `pending` where the
+    // witness is not read yet); none otherwise. Read by ProjectionSpecification's
+    // builtin route (BuiltinProjection) and SelectedBindings' builtin row.
     private BoundType? BuiltinBinding(in ImplTable.BuiltinRow row, BoundType self, BindingSymbol associated, IReadOnlyList<BoundOrigin> origins, out bool pending)
     {
         pending = false;
@@ -213,14 +228,19 @@ public sealed partial class Binding
             return self;
         }
 
-        return row.Kind == ImplTable.BuiltinKind.Library && associated.Name == "IteratorType" ? this.WitnessResult(row.Group, associated, self, origins, out pending) : null;
+        return row.Kind != ImplTable.BuiltinKind.Library ? null : associated.Name switch
+        {
+            "Element" => row.Group.TypeArgument,
+            "IteratorType" => this.WitnessResult(row.Group, associated, self, origins, out pending),
+            _ => null,
+        };
     }
 
     // SPEC 13.3.3, 22.1 (DECISIONS R7-M74 as amended by O-639 (e) A3): a built-in row's Contract reference at `self`, its head's reference:
-    // the declaration with the argument the row fixes (ImplTable.FixedArgument; ArithmeticReference's interned `C<Self>`), else `contract`'s
+    // the declaration with the argument the row fixes (ImplTable.FixedArgument; LibraryReference's interned `C<Self>`), else `contract`'s
     // own reference. Read by SelectedBindings' builtin row, which matches it with the projection's reference in the view's classes.
     private BoundType BuiltinReference(in ImplTable.BuiltinRow row, BoundType self, BindingSymbol contract)
-        => ImplTable.FixedArgument(row.Contract, self) is { } argument ? this.ArithmeticReference(row.Contract, argument).Type! : contract.Type!;
+        => ImplTable.FixedArgument(row.Contract, self) is { } argument ? this.LibraryReference(row.Contract, argument).Type! : contract.Type!;
 
     // A projection a storage walk meets at a by-value position, read in the walking node's scope (SPEC 6.2, 8.2.3, 8.6.1; DECISIONS
     // R7-M233): the one identity judge first, so a projection the scope identifies with another Type by a premise is that Type
