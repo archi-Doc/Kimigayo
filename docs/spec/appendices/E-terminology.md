@@ -87,7 +87,7 @@ A reading aid, sorted alphabetically. The linked section owns each definition.
 | Override | A derived body implementing one inherited virtual slot; it adds no lookup layer, overload or public function. | [§6.4.2](../06-declarations-and-containers.md#642-override-target-selection) |
 | Owned | Independence from non-static Origins. | [§15.2.3](../15-ownership-and-lifetime-analysis.md#1523-static-and-owned) |
 | Pair binder / pair target | In a pair parameter `<s/T>`: `s` / `T`. | [§8.1.1](../08-generics-constraints-and-contracts.md#811-type-slots-and-pair-parameters) |
-| Pair layer | A Type whose outer Semantics is a pair binder that admits more than one Semantics. | [§13.5.5](../13-operators-and-assignment.md#1355-follow) |
+| Pair layer | A Type whose outer Semantics is a pair binder. | [§13.5.5](../13-operators-and-assignment.md#1355-follow) |
 | Parameter acquisition shape | One acquisition mode for overlapping parameters of one function group. | [§7.4](../07-functions-and-callable-values.md#74-parameter-acquisition-shape) |
 | Parameter-dependent effect | An effect a summary keeps in terms of a Type parameter or associated-Type projection, composed by callers with the actual Type. | [§15.6.4](../15-ownership-and-lifetime-analysis.md#1564-calls) |
 | Path head | A conformance path's conforming Type and bound Contract reference with its head scope's premises; it selects the path's bindings. | [§8.2.3](../08-generics-constraints-and-contracts.md#823-type-identity-and-identity-premises) |
