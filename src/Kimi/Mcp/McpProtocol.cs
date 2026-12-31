@@ -1,0 +1,121 @@
+// Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
+
+using System.Text.Json;
+using Kimi.Csp;
+using Kimi.Diagnostics;
+using Kimi.JsonRpc;
+
+namespace Kimi.Mcp;
+
+/// <summary>
+/// The Model Context Protocol as this server speaks it, in two revisions. A request that names its revision in <c>_meta</c> is answered by
+/// <see cref="Revision"/>, which has no handshake; one that does not is answered by <see cref="OlderRevision"/> once <c>initialize</c> was answered. The
+/// tool, its arguments and its answer are the same.
+/// </summary>
+/// <param name="folder">The folder in which the client's words are read.</param>
+internal sealed class McpProtocol(string folder)
+{
+    /// <summary>The revision whose requests each name it.</summary>
+    public const string Revision = "2026-07-28";
+
+    /// <summary>The revision that begins with <c>initialize</c>.</summary>
+    public const string OlderRevision = "2025-11-25";
+
+    private const string Meta = "io.modelcontextprotocol/";
+
+    // What the server is and offers, for every client and as long as it runs.
+    private const string Offer = "\"capabilities\":{\"tools\":{}},\"instructions\":\"Call try after each change to .kimi or .kimiproj files. It names the project, or lists the projects that you can name.\"";
+    private const string Lasting = "\"ttlMs\":300000,\"cacheScope\":\"public\"";
+
+    private static readonly string Server = $$"""{"name":"kimi","version":{{Json(Workspace.Version)}}}""";
+
+    private readonly TryTool tool = new(folder);
+    private bool initialized;
+
+    /// <summary>Writes a text as JSON.</summary>
+    /// <param name="text">The text.</param>
+    /// <returns>The JSON string.</returns>
+    public static string Json(string text) => JsonSerializer.Serialize(text, McpJsonContext.Plain.String);
+
+    /// <summary>Tells whether a request names its revision.</summary>
+    /// <param name="parameters">The request's parameters.</param>
+    /// <returns><see langword="true"/> when <c>_meta</c> has the revision's member.</returns>
+    public static bool NamesRevision(JsonElement parameters)
+        => Member(Member(parameters, "_meta"), Meta + "protocolVersion").ValueKind != JsonValueKind.Undefined;
+
+    /// <summary>Gets the request that a cancellation names.</summary>
+    /// <param name="parameters">The notification's parameters.</param>
+    /// <returns>The ID, or null where it names none.</returns>
+    public static RequestId? CancelledRequest(JsonElement parameters)
+    {
+        var id = Member(parameters, "requestId");
+        return id.ValueKind == JsonValueKind.String ? new(0, id.GetString()) : id.ValueKind == JsonValueKind.Number && id.TryGetInt64(out var number) ? new(number, null) : null;
+    }
+
+    /// <summary>Answers a request.</summary>
+    /// <param name="request">The request.</param>
+    /// <returns>The JSON of the result, and what the server remembers of the request, done when the answer is sent.</returns>
+    /// <exception cref="McpException">The request is refused.</exception>
+    /// <exception cref="OperationCanceledException">The request was cancelled.</exception>
+    public (string Json, Action? Sent) Answer(McpRequest request)
+    {
+        var named = NamesRevision(request.Params);
+        if (named)
+        {
+            Require(Member(request.Params, "_meta"));
+        }
+        else if (request.Method == "initialize")
+        {
+            // This server's own revision, whatever the client asks for.
+            return ($$"""{"protocolVersion":"{{OlderRevision}}","serverInfo":{{Server}},{{Offer}}}""", () => this.initialized = true);
+        }
+        else if (!this.initialized)
+        {
+            throw new McpException(-32602, $"This request names no protocol version: put {Meta}protocolVersion ({Revision}) into params._meta, or begin with initialize ({OlderRevision}).");
+        }
+
+        var (members, sent) = request.Method switch
+        {
+            "server/discover" when named => ($"\"supportedVersions\":[\"{Revision}\"],{Offer},{Lasting}", null),
+            "tools/list" => ($"\"tools\":[{TryTool.Description}]{(named ? "," + Lasting : string.Empty)}", null),
+            "tools/call" => this.Call(request),
+            var method => throw new McpException(-32601, "Method not found: " + DiagnosticText.Bound(method).Text),
+        };
+        return (named ? $$$"""{"resultType":"complete",{{{members}}},"_meta":{"{{{Meta}}}serverInfo":{{{Server}}}}}""" : $"{{{members}}}", sent);
+    }
+
+    // The member of an object, or nothing: a value that is no object has none.
+    private static JsonElement Member(JsonElement value, string name)
+        => value.ValueKind == JsonValueKind.Object && value.TryGetProperty(name, out var member) ? member : default;
+
+    // What the newer revision asks of every request.
+    private static void Require(JsonElement meta)
+    {
+        if (Member(meta, Meta + "protocolVersion") is not { ValueKind: JsonValueKind.String } version || Member(meta, Meta + "clientCapabilities").ValueKind != JsonValueKind.Object)
+        {
+            throw new McpException(-32602, $"params._meta needs {Meta}protocolVersion, a string, and {Meta}clientCapabilities, an object.");
+        }
+
+        if (version.GetString() is var requested && requested != Revision)
+        {
+            throw new McpException(-32022, "Unsupported protocol version", $$"""{"supported":["{{Revision}}"],"requested":{{Json(requested!)}}}""");
+        }
+    }
+
+    private (string Members, Action? Sent) Call(McpRequest request)
+    {
+        var (name, arguments) = (Member(request.Params, "name"), Member(request.Params, "arguments"));
+        if (name.ValueKind != JsonValueKind.String || arguments.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Object))
+        {
+            throw new McpException(-32602, "tools/call needs the name of a tool, a string, and its arguments, an object, if it has any.");
+        }
+
+        if (name.GetString() is var called && called != TryTool.Name)
+        {
+            throw new McpException(-32602, "Unknown tool: " + DiagnosticText.Bound(called!).Text);
+        }
+
+        var (text, json, failed, sent) = this.tool.Call(arguments, request.Stop);
+        return ($"\"content\":[{{\"type\":\"text\",\"text\":{Json(text)}}}],\"structuredContent\":{json},\"isError\":{(failed ? "true" : "false")}", sent);
+    }
+}
