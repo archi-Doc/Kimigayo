@@ -2391,6 +2391,24 @@ public class ConformanceConditionTest
         OriginRelationDiagnosticTest.AssertRecords(item, source, records, null);
     }
 
+    // SPEC 8.13.2, 15.6.1: so do the Types that the definition of the original assumes well formed: one that its Constraint alone names, and a result beside a projection, which stays unresolved
+    // there. What a projection resolves to is no premise, below a layer that takes its Semantics from it neither: its item shows `a outlives b` (`q1617/j753/p/{wt-day-v,lr-fld-*}`, `kc/rs-same-v`).
+    [Theory]
+    [InlineData("func width<T>(t: ref/T, page: ref{origin p}/i32) -> i32\n    T is Table\n    T.(Table).Row{p} is Shown<ref{p}/T>\n    return 1\nspecialize func width<Names>(t: ref/Names, page: ref{p}/i32) -> i32 => 2\n", "")]
+    [InlineData("func width<T>(t: ref/T, page: ref{origin p}/i32) -> Option<ref{p}/(T, T.(Source).Item)>\n    T is Table\n    T is Source\n    T.(Table).Row{p} is Tall\n    return .None\nspecialize func width<Names>(t: ref/Names, page: ref{p}/i32) -> Option<ref{p}/(Names, i32)> => .None\n", "")]
+    [InlineData("func width<T>(t: ref/T, page: ref{origin p}/i32) -> Option<(T, T.(Source).Item)>\n    T is Table\n    T is Source\n    T.(Table).Row{p} is Tall\n    return .None\nspecialize func width<Names>(t: ref/Names, page: ref{p}/i32) -> Option<(Names, i32)> => .None\n", "UnprovenOriginRelation_Kd Names")]
+    [InlineData("func f<D>(d: uniq/D, z: Wrap<D.(Source).Item>.(Lay).Under) -> ()\n    D is Source\n    ()\nspecialize func f<Two>(d: uniq/Two, z: Bx<ref{d.b}/ref{d.a}/i32>) -> () => ()\n", "UnprovenOriginRelation_Kd Two")]
+    [InlineData("func f<D>(d: uniq/D, z: ref{origin q}/Wrap<D.(Source).Item>.(Lay).Under) -> ()\n    D is Source\n    ()\nspecialize func f<Two>(d: uniq/Two, z: ref{q}/Bx<ref{d.b}/ref{d.a}/i32>) -> () => ()\n", "UnprovenOriginRelation_Kd Two")]
+    public void WhatTheOriginalAssumesOfItsTypesProvesIt(string functions, string records)
+    {
+        var source = "contract Shown<A>\ncontract Tall\n    associate Top\ncontract Table\n    associate Row{origin step}\ncontract Source\n    associate Item\n" +
+            "struct Names {origin b}\n    Self is Table\n    associate Table.Row{origin step} is Name{s: step, b: b}\n    Self is Source\n    associate Source.Item is i32\n    public let first: ref{b}/i32\n" +
+            "struct Name {origin s, origin b}\n    Self is Shown<ref{s}/Names{b}>\n    Self is Tall\n    associate Tall.Top is ref{s}/ref{b}/i32\n" +
+            "contract Lay\n    associate Under\nstruct Bx<X>\nstruct Wrap<s/T>\n    Self is Lay\n    associate Lay.Under is Bx<T>\n" +
+            "struct Two {origin a, origin b}\n    Self is Source\n    associate Source.Item is ref{b}/ref{b}/ref{a}/i32\n    public var x: ref{a}/i32\n    public var y: ref{b}/i32\n" + functions;
+        OriginRelationDiagnosticTest.AssertRecords(functions, source, "UnprovenConstraint_Kd T" + (records.Length == 0 ? string.Empty : "; " + records), null);
+    }
+
     [Theory]
     [InlineData("    public let kept: Option<Rd<S2{a: a, b: b}>>\n", "")]
     [InlineData("", "UnprovenOriginRelation_Kd S")]

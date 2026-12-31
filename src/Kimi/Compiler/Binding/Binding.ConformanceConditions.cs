@@ -1229,10 +1229,7 @@ public sealed partial class Binding
 
         var saved = this.EnterBody(ExecutableBody.Declarations);
         var (entry, scope) = (this.specializations[header], this.ConstraintScope(header));
-        var definition = (FunctionKoto)entry.Original.Declaration;
         var use = header.GenericArguments[0]; // One for all; a record stands at the one that it is about (OwedAt).
-        var (origins, inputs) = (new BoundOrigin[HirTables.Symbol(definition)!.Schema?.Origins.Count ?? 0], new BoundOrigin[InputOriginCount(definition)]);
-        this.InheritOrigins(header, definition, origins, inputs);
         this.originStateVersion++; // From here on the header has its original, by which its premises are read.
         this.AddSignatureParts(header, use);
         foreach (var argument in entry.Arguments)
@@ -1241,7 +1238,7 @@ public sealed partial class Binding
         }
 
         this.OweParts();
-        this.OweMemberEvidence(entry.Original, SubstitutionOf(definition, null, entry.Arguments, entry.Lengths, origins, inputs), null, scope, use);
+        this.OweMemberEvidence(entry.Original, Restated(entry), null, scope, use);
         this.StateProjections(header);
         this.formingBody = saved;
     }

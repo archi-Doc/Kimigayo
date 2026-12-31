@@ -82,6 +82,10 @@ public sealed partial class Binding
         return HirTables.Symbol(siblings[index]);
     }
 
+    // SPEC 8.13.2: what the contract of the original is in the terms of the header that restates it.
+    private static CallSubstitution Restated(Specialization entry)
+        => SubstitutionOf(entry.Original.Declaration, null, entry.Arguments, entry.Lengths, entry.Origins, entry.Inputs);
+
     // SPEC 8.13.3: the selection key holds every slot; a length slot is its evaluated value (LengthKey(N)).
     private static bool SameSpecializationLengths(ReadOnlySpan<BoundLength?> left, ReadOnlySpan<BoundLength?> right)
     {
@@ -424,7 +428,11 @@ public sealed partial class Binding
 
             if (valid)
             {
+                var (names, inputs) = (HirTables.Symbol(definition)!.Schema?.Origins.Count ?? 0, InputOriginCount(definition));
                 entry.Original = original!;
+                entry.Origins = entry.Origins.Length == names ? entry.Origins : new BoundOrigin[names];
+                entry.Inputs = entry.Inputs.Length == inputs ? entry.Inputs : new BoundOrigin[inputs];
+                this.InheritOrigins(function, definition, entry.Origins, entry.Inputs);
                 this.specializations.Add(function, entry);
                 siblings.Add(function);
                 this.OweConditions(function); // By the clauses of the original, which CompleteImplementationOrigins has copied.
@@ -547,6 +555,11 @@ public sealed partial class Binding
         internal BoundType?[] Arguments { get; } = arguments;
 
         internal BoundLength?[] Lengths { get; } = lengths;
+
+        // The header's own Origins that stand for the original's and for those of its inputs (InheritOrigins), in arrays that every pass reuses.
+        internal BoundOrigin[] Origins { get; set; } = [];
+
+        internal BoundOrigin[] Inputs { get; set; } = [];
     }
 
     /// <summary>The `specializations` family's one accessor (DECISIONS BU-220): a pass family, a verified explicit specialization's entry

@@ -1218,23 +1218,9 @@ public sealed partial class Binding
             this.AddConformancePremises(environment, node);
             this.AddAssociatedRequirementPremises(environment, node);
             var signature = node is FunctionKoto or FunctionTypeKoto or PropertyAccessorKoto ? node : HeaderGetter(node, previous);
-            if (signature is not null)
+            var header = signature is FunctionKoto specialized && this.specializations.TryGetValue(specialized, out var entry) ? entry : null;
+            if (signature is not null && (header is null || previous is null || !IsSpecializationArgument((FunctionKoto)signature, previous)))
             {
-                var header = signature is FunctionKoto specialized && this.specializations.TryGetValue(specialized, out var entry) ? entry : null;
-                if (header is not null && previous is not null && IsSpecializationArgument((FunctionKoto)signature, previous))
-                {
-                    this.AddHeaderPremises(environment, signature, header);
-                    continue;
-                }
-
-                foreach (var argument in header?.Arguments ?? [])
-                {
-                    if (argument is not null)
-                    {
-                        this.AddTypePremises(environment, argument, OriginPremiseRule.Input); // SPEC 8.13.2: well-formed, also where no input shows it.
-                    }
-                }
-
                 // A Function Type quantifies well-formed inputs just as a declaration does. Their intrinsic
                 // relations are assumptions only while checking that signature, never in the enclosing body.
                 for (var i = 0; i < InputCount(signature); i++)
@@ -1258,6 +1244,11 @@ public sealed partial class Binding
                 {
                     this.AddDefinitionResultPremises(environment, result);
                 }
+            }
+
+            if (header is not null)
+            {
+                this.AddHeaderPremises(environment, header); // Last: a Type is entered once, and what the header has proven of its own Types stands in the body.
             }
 
             // Only declaration contracts are assumptions: the use's own struct or enum D adds its formation once published, in every frame of
@@ -1290,27 +1281,35 @@ public sealed partial class Binding
         this.AddProjectionPremises(environment);
     }
 
-    // SPEC 8.13.2 (DECISIONS Q135): what stands at a specialization's Type arguments, where its header proves what the conformances need that it uses (OweConditions): the clauses that it inherits, and the
-    // well-formedness of its arguments and of its original's signature before its projections are resolved, but for what a conformance that such a Type is formed by needs.
-    private void AddHeaderPremises(OriginPremiseEnvironment environment, Koto signature, Specialization header)
+    // SPEC 8.13.2 (DECISIONS Q135): the premises of a specialization, at its Type arguments, where its header proves what the conformances need that it uses (OweConditions), and in its body: beside the
+    // clauses that it inherits, the well-formedness of its arguments and what the definition of its original assumes of its own signature and of the Types that its Constraints name (WhereType), read with
+    // these arguments before their projections are resolved (Restated), but for what a conformance that such a Type is formed by needs. Each call of the original proves these and counts them (AddClausePremises).
+    private void AddHeaderPremises(OriginPremiseEnvironment environment, Specialization header)
     {
         var original = header.Original.Declaration;
         foreach (var argument in header.Arguments)
         {
-            Add(argument, null);
+            Add(argument); // Closed: no slot of the original stands in it.
         }
 
-        for (var i = 0; i < InputCount(signature); i++)
+        for (var i = 0; i < InputCount(original); i++)
         {
-            Add(this.BoundInputType(signature, i), this.BoundInputType(original, i));
+            Add(this.BoundInputType(original, i));
         }
 
-        Add(AssumedResult(signature), AssumedResult(original));
-        this.AddDeclarationPremises(environment, this.originDeclarations.TryGetValue(signature, out var inherited) ? inherited.Relations : default);
-
-        void Add(BoundType? type, BoundType? written)
+        Add(AssumedResult(original));
+        if (this.scopes.GetValueOrDefault(original)?.Constraints is { } clauses)
         {
-            if (type is not null && written is not { NamesAssociatedProjection: true })
+            foreach (var fact in clauses.DirectFacts)
+            {
+                Add(WhereType(fact) is { } named ? clauses.Stated(named) : null);
+            }
+        }
+
+        // A layer over a projection takes its Semantics from what that one resolves to (SelectorBinding), so a Type that has one is left out.
+        void Add(BoundType? written)
+        {
+            if (written is { LayersProjection: false } && this.Substitute(written, Restated(header)) is { } type)
             {
                 this.AddTypePremises(environment, type, OriginPremiseRule.Input, OriginPremiseRules.Of(OriginPremiseRule.Evidence));
             }
