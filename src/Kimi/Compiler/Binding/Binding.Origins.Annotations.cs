@@ -1216,8 +1216,9 @@ public sealed partial class Binding
             {
                 var (input, type, origin, _) = lent[i];
                 var least = lent.TrueForAll(other => Outlives(other.Origin, origin, BorrowPattern.None));
-                var nameable = !signature.IsAnonymous && TryPairLayer(type, out var whole, out _) && this.HasSemanticsRole(whole, ~(SemanticsMask.Object | SemanticsMask.ObjectBorrow), this.ConstraintScope(slot));
-                facts[i + 1] = new(ProblemFactKind.Reason, SourceRef.Of(slot), ((long)input << 2) | (least ? 2L : 0) | (nameable ? 1L : 0));
+                var unnamed = TryPairLayer(this.LayerOf(type, this.ConstraintScope(slot)), out var whole, out _); // SPEC 15.3.4: an `s/U` of one Semantics has its name.
+                var nameable = unnamed && !signature.IsAnonymous && this.HasSemanticsRole(whole, ~(SemanticsMask.Object | SemanticsMask.ObjectBorrow), this.ConstraintScope(slot));
+                facts[i + 1] = new(ProblemFactKind.Reason, SourceRef.Of(slot), ((long)input << 3) | (unnamed ? 4L : 0) | (least ? 2L : 0) | (nameable ? 1L : 0));
             }
 
             this.Record(slot, BindingRequirement.MissingOrigin, facts);
