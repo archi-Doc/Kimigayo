@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Reflection;
 using System.Text;
 using Kimi;
 using Kimi.Compiler;
@@ -106,6 +107,7 @@ public partial class LayoutTest
     [InlineData("#Layout(\"C\")\nstruct P\n    var x: i32\n    var y: i32\n#Layout(\"C\")\nstruct S\n    var a: u8\n    var b: P\n    var c: raw/P", "S", "{ i8, { [0 x i32], [8 x i8] }, ptr }", 24, 8, "0,4,16")]
     [InlineData("struct P\n    var x: u8\n    var y: i128\n#Layout(\"C\")\nstruct S\n    var a: u8\n    var b: P\n    var c: Option<u16>", "S", "{ i8, { [0 x i128], [32 x i8] }, { [0 x i32], [8 x i8] } }", 64, 16, "0,16,48")]
     [InlineData("#Layout(\"C\")\nstruct S\n    var a: string\n    var b: Array<i32>\n    var c: (u8, u16)", "S", "{ %kimi.string, { ptr, i64, i64 }, { [0 x i16], [4 x i8] } }", 56, 8, "0,24,48")]
+    [InlineData("#Layout(\"C\")\nstruct S\n    var a: u8\n    var b: rc/i32\n    var c: u8\n    var d: (i32) -> i32", "S", "{ i8, { [0 x i64], [8 x i8] }, i8, { [0 x i64], [16 x i8] } }", 40, 8, "0,8,16,24")]
     // IMPL 21.6 (OSF3a): Kimi.X86's interrupt frame, the processor's push in 64-bit mode, whose storage OSF3b's entry takes byval.
     [InlineData("", "X86.InterruptFrame", "{ i64, i64, i64, i64, i64 }", 40, 8, "0,8,16,24,32")]
     [InlineData("", "(u8, i32, bool)", "{ [0 x i32], [8 x i8] }", 8, 4, "4,0,5")]
@@ -123,6 +125,7 @@ public partial class LayoutTest
         var probed = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "probe").Parameters[0].Type.TypeOf()!;
         var value = c.Layout.Of(probed).Value!;
         Assert.Equal((storage, size, alignment, size, storage, "ptr"), Row(value));
+        Assert.Equal((size, alignment), Measure(storage));
         Assert.Equal(offsets, string.Join(',', value.Layout.FieldOffsets.ToArray()));
     }
 
@@ -525,7 +528,7 @@ public partial class LayoutTest
         var types = CompilationTestHelper.BindSuccess("()").Types;
         var handle = types.Reference(semantics, BoundType.I32);
         var value = Layout.Row(handle);
-        Assert.Equal(("[8 x i8]", 8, 8, 8, "[8 x i8]", "ptr"), Row(value));
+        Assert.Equal(("{ [0 x i64], [8 x i8] }", 8, 8, 8, "{ [0 x i64], [8 x i8] }", "ptr"), Row(value));
         Assert.Same(value, Layout.Row(types.Reference(semantics, BoundType.String)));
     }
 
@@ -535,8 +538,23 @@ public partial class LayoutTest
         // IMPL 21.1.3: a common function value is 16 bytes with alignment 8: code and environment words.
         var function = CompilationTestHelper.BindSuccess("()").Types.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [BoundType.I32, BoundType.I32]);
         var value = Layout.Row(function);
-        Assert.Equal(("[16 x i8]", 16, 8, 16, "[16 x i8]", "ptr"), Row(value));
+        Assert.Equal(("{ [0 x i64], [16 x i8] }", 16, 8, 16, "{ [0 x i64], [16 x i8] }", "ptr"), Row(value));
         Assert.Equal(new[] { 0, 8 }, value.Layout.FieldOffsets.ToArray());
+    }
+
+    // IMPL 21.1.2, 21.1.3: a C-layout struct leaves its padding to LLVM, which reads its parts' texts, so every row's text has the row's own
+    // size and alignment for LLVM: every static record of the compiler and every primitive (fail-before: an object handle's `[8 x i8]` and a
+    // function value's `[16 x i8]`, aligned to 1, so `{ i8, [8 x i8] }` was a slot of 9 bytes for a struct of 16).
+    [Fact]
+    public void EveryRowsTextHasTheRowsSizeAndAlignment()
+    {
+        const BindingFlags Static = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+        var records = typeof(Layout).Assembly.GetTypes().Where(static x => !x.ContainsGenericParameters).SelectMany(static x => x.GetFields(Static))
+            .Where(static x => x.FieldType == typeof(ValueLowering) || x.FieldType == typeof(TypeLayout)).Select(static x => x.GetValue(null))
+            .Concat(BoundType.Primitives.Values.Select(Layout.Row)).Select(static x => x is ValueLowering value ? value.Layout : (TypeLayout)x!)
+            .Where(static x => x.Size != 0).ToArray(); // A part of size 0 has no C layout (SPEC 6.7.1).
+        Assert.Contains(Layout.Row(CompilationTestHelper.BindSuccess("()").Types.Reference(SemanticsKind.Rc, BoundType.I32)).Layout, records);
+        Assert.All(records, static x => Assert.Equal((x.StorageType, x.Size, x.Alignment), (x.StorageType, Measure(x.StorageType).Size, Measure(x.StorageType).Alignment)));
     }
 
     // SPEC 4.8.6, 4.9.5; IMPL 21.1.3's Handles (R8-R1b): a sequence handle is a row, 0 high, laid out as its one component, the library
@@ -553,6 +571,7 @@ public partial class LayoutTest
         var value = c.Layout.Of(parameters[0]).Value!;
         var storage = "{ ptr" + string.Concat(Enumerable.Repeat(", i64", words - 1)) + " }";
         Assert.Equal((storage, words * 8, 8, words * 8, storage, "ptr"), Row(value));
+        Assert.Equal((words * 8, 8), Measure(storage));
         Assert.Equal(Enumerable.Range(0, words).Select(static x => x * 8), value.Layout.FieldOffsets.ToArray());
         Assert.Same(value, c.Layout.Of(parameters[1]).Value);
         var component = c.Layout.Component(parameters[0])!;
@@ -637,6 +656,56 @@ public partial class LayoutTest
     private static (Layout.Outcome Outcome, string? Storage, int Size, string Offsets, BoundType? Instance) Verdict(Layout.Result result)
         => (result.Outcome, result.Value?.Layout.StorageType, result.Value?.Layout.Size ?? -1,
             string.Join(',', result.Value?.Layout.FieldOffsets.ToArray() ?? []), result.Instance);
+
+    // LLVM's size and alignment of a storage text, by the rules of every target row's data layout: a number (an i128 aligned to 16), a
+    // pointer, an array or an ordinary struct; the string's named Type by its definition (LlvmModuleText).
+    private static (int Size, int Alignment) Measure(string text)
+    {
+        text = text.Replace("%kimi.string", "{ ptr, i64, i8 }", StringComparison.Ordinal);
+        var at = 0;
+        var measured = Next();
+        Assert.Equal(text.Length, at);
+        return measured;
+
+        (int Size, int Alignment) Next()
+        {
+            if (text[at] == '[')
+            {
+                var x = text.IndexOf(" x ", at, StringComparison.Ordinal);
+                var count = int.Parse(text.AsSpan(at + 1, x - at - 1));
+                at = x + 3;
+                var element = Next();
+                at++;
+                return (count * element.Size, element.Alignment);
+            }
+
+            if (text[at] == '{')
+            {
+                var (size, alignment) = (0, 1);
+                do
+                {
+                    at += 2;
+                    var part = Next();
+                    size = Up(size, part.Alignment) + part.Size;
+                    alignment = Math.Max(alignment, part.Alignment);
+                }
+                while (text[at] == ',');
+                at += 2;
+                return (Up(size, alignment), alignment);
+            }
+
+            var start = at;
+            while (at < text.Length && char.IsAsciiLetterOrDigit(text[at]))
+            {
+                at++;
+            }
+
+            var bytes = text[start..at] switch { "ptr" or "double" => 8, "float" => 4, var integer => int.Parse(integer.AsSpan(1)) / 8 };
+            return (bytes, bytes);
+        }
+
+        static int Up(int size, int alignment) => (size + alignment - 1) & -alignment;
+    }
 
     private static BoundType Variable(Compilation c, string name)
         => KotoTree.Walk(c.Kotonoha.RootKoto).OfType<VariableKoto>().Single(x => x.NameKoto.IdentifierName == name).NameKoto.TypeOf()!;
