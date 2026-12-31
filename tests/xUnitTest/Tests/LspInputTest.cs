@@ -206,6 +206,25 @@ public sealed class LspInputTest
         Assert.False(new InputState { Content = SourceContent.FromBytes([]) }.SameIdentity(missing));
     }
 
+    // A file is read again only where its stamp or its length moved: the read and the question without a read give the same of both.
+    [Fact]
+    public void AReadHasTheStampOfTheQuestion()
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(path, "text");
+            File.SetLastWriteTimeUtc(path, new DateTime(2020, 1, 2, 3, 4, 5, DateTimeKind.Utc).AddTicks(1234567));
+            var state = DiskReader.Read(InputKey.File(path));
+            Assert.Equal(DiskReader.Stat(path), (state.Stamp, state.Length));
+            Assert.Equal(4, state.Length);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     // A kept failure is thrown to every reader that asks: the one exception, whose stack trace begins anew each time.
     [Fact]
     public void AKeptFailureIsThrownAgainWithoutGrowing()
