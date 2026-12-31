@@ -1091,7 +1091,7 @@ public sealed partial class Binding
 
             if (row.Uppers[i].Own && (given is null || (this.NamesCall(given) && this.WaitingAtoms(given) == AtomCount(given))))
             {
-                held |= given is not null || row.Waits;
+                held = true;
             }
             else if (gives is not null && (given is not null || i < row.Bounds || !HoldsOwnedAtom(gives)))
             {
