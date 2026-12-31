@@ -253,9 +253,9 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
     // A Type by its parts, one instance per parts. `origin` is the layer's Origin; a raw layer states none (SPEC 5.7).
     internal BoundType Intern(BoundTypeKind kind, BindingSymbol? symbol, SemanticsKind semantics, ReadOnlySpan<BoundType> components, long length = 0, BoundOrigin? origin = null, ReadOnlySpan<BoundOrigin> originArguments = default, BoundLength? lengthExpression = null, Subst? instanceContext = null, ReadOnlySpan<BoundLength?> lengthArguments = default, Koto? binder = null, Koto? rest = null)
     {
-        // SPEC 8.10: a Function Type keeps its per-call binder only while its inputs name an Origin that it quantifies, so equal Types
+        // SPEC 8.10: a Function Type keeps its per-call binder only while its inputs or its result name an Origin that it quantifies, so equal Types
         // intern to one instance whichever path formed them.
-        if (binder is not null && !(kind == BoundTypeKind.Function && components.Length == 2 && binding.QuantifiesInput(components[0], binder)))
+        if (binder is not null && !(kind == BoundTypeKind.Function && components.Length == 2 && (binding.Quantifies(components[0], binder) || binding.Quantifies(components[1], binder))))
         {
             binder = null;
         }
