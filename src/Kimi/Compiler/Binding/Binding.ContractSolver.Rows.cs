@@ -25,6 +25,7 @@ public sealed partial class Binding
     private Stack<ViewIndex> enumerateIndexPool; // The running pass's free entries.
     private int enumerateWalking;
     private int enumerateRequests; // the requests in progress: one may stand inside another (AddRows)
+    private int enumerateOutermost; // the number of the outermost one
 
     // The outermost request's own scratch value (the class header's Kept rows): the meet of its look-up's availability reads (WalkAvailable),
     // set at each outermost look-up's start and read at its end; no collection, so no store the library-layer dump lists.
@@ -118,7 +119,7 @@ public sealed partial class Binding
 
         var enclosing = (this.enumerateClasses, this.enumerateCompletion, this.enumerateSited, this.enumerateWalking);
         this.enumerateClasses = request.Classes;
-        this.enumerateRequests++;
+        this.enumerateOutermost += this.enumerateRequests++ == 0 ? 1 : 0;
         try
         {
             var (index, keep) = this.PrepareRows(request);
@@ -261,28 +262,29 @@ public sealed partial class Binding
 
     private BoundType RequestKey(BoundType subject, IdentityClasses? classes) => classes is null ? subject : this.ClassKey(subject, classes);
 
-    // An entered request's preparation: the view's entry in Closure(view) and, for an outermost request, the view's readings in it, unless it is Kept
-    // and they may be read (an entry's readings are read only in KeptRegion, R7-M20: outside it an outermost request forms its own). The entry is Kept
-    // when every reading the preparation formed was kept and the request's class
-    // keys are final (R7-C2e2-1's N1). Returns the entry and whether the rows may be kept: the outermost request's, in the kept region, with
-    // final keys and a preparation that formed no reading (every reading it read was a kept one).
+    // An entered request's preparation: the view's entry in Closure(view) and the readings that can be among the request's rows (RowsTerms.Contracts), unless
+    // they stand in it: the outermost request in progress formed them, or it is Kept and they may be read (an entry's readings are read only in KeptRegion,
+    // R7-M20: outside it an outermost request forms its own). The entry is Kept when every reading the preparation formed was kept and the request's class
+    // keys are final (R7-C2e2-1's N1). Returns the entry and whether the rows may be kept: in the kept region, over a Kept entry and a preparation that
+    // formed no reading (every reading it read was a kept one).
     private (ViewIndex Index, bool Keep) PrepareRows(RowsTerms request)
     {
         var index = this.IndexOf(request.View, request.Serial, request.Final);
 
         // The look-up demands nothing, so a nested demand comes from a reading that is being formed (FormReading): it reads the written facts alone. The
-        // request's premises are the view it took: a demand of its preparation that moved them is a builder's broken contract. A Kept entry needs no preparation.
+        // request's premises are the view it took: a demand of its preparation that moved them is a builder's broken contract.
         if (this.readingForms)
         {
             return (index, false);
         }
 
-        var keep = this.KeptRegion && request.Final;
-        if (!index.Kept || (index.Readings && !this.KeptRegion))
+        var keep = this.KeptRegion;
+        if ((request.Contracts && !index.Contracts) || (index.Request != this.enumerateOutermost && !(index.Kept && (keep || !index.Readings))))
         {
             index.DropReadings();
+            (index.Request, index.Contracts) = (this.enumerateOutermost, request.Contracts);
             var (formations, stores) = (this.readingFormations, this.readingStores);
-            if (this.IndexNormalized(index, request.View) != request.Serial)
+            if (this.IndexNormalized(index, request) != request.Serial)
             {
                 throw new InvalidOperationException($"The preparation of the request for `{request.Subject}` moved its own view (InternalInvariant; R7-C2a).");
             }
@@ -293,7 +295,7 @@ public sealed partial class Binding
             index.Kept = request.Final && this.readingFormations - formations == this.readingStores - stores;
         }
 
-        return (index, keep);
+        return (index, keep && index.Kept);
     }
 
     // The outermost look-up's rows, kept in its view's Kept entry by the request's subject, with the first proof limit it wrote (W6, the
@@ -452,8 +454,9 @@ public sealed partial class Binding
     // per environment, then per fact) as the view reads it (Reading, every reader's), under the reading's subject, added after all are read. A leaf row's
     // subject alone matters, since its atom is read where it is asked (RowStates). A reading's own demands are nested, so they read written
     // facts alone: the index does not depend on the order of the facts.
-    private int IndexNormalized(ViewIndex index, EvidenceView view)
+    private int IndexNormalized(ViewIndex index, RowsTerms request)
     {
+        var view = request.View;
         int? after = index.Serial; // The loop writes nothing but through Reading.
         var typeIdentity = HasTypeIdentity(view.Premises);
         var (start, parts) = (this.enumerateNormalized.Count, this.BeginParts());
@@ -469,9 +472,10 @@ public sealed partial class Binding
                 foreach (var fact in environment.Facts)
                 {
                     // R7-M25 (D), R7-C3 C6: a Contract reading whose subject has no abstract part is not filed; a concrete constructed member's
-                    // conformance is ResolveConformance's (never Unknown), so its row would repeat it or be a premise error.
+                    // conformance is ResolveConformance's (never Unknown), so its row would repeat it or be a premise error. None is formed for a
+                    // request that can meet none (RowsTerms.Contracts).
                     var contract = fact.Kind == ConstraintKind.Contract;
-                    if (RowAtom(fact) is { Subject: { } written } && ReadingCanDiffer(fact.ReadsView, contract && typeIdentity) &&
+                    if ((!contract || request.Contracts) && RowAtom(fact) is { Subject: { } written } && ReadingCanDiffer(fact.ReadsView, contract && typeIdentity) &&
                         this.Reading(fact, view.Premises, ref after) is var normalized && !ReferenceEquals(normalized, fact) &&
                         RowAtom(normalized) is { Subject: { } subject } && (contract ? subject.HasAbstractPart : !ReferenceEquals(subject, written)))
                     {
@@ -503,6 +507,10 @@ public sealed partial class Binding
     {
         // Whether the view is the asking scope's own.
         internal bool Own => ReferenceEquals(this.View.Premises, this.Scope);
+
+        // Whether the reading of a Contract fact can be among its rows. One is filed for a subject with an abstract part alone (IndexNormalized), and it is in
+        // its class's form: a class that holds a Type without one gives that Type or another such as the form, so a request about it meets none.
+        internal bool Contracts => this.Subject.HasAbstractPart;
     }
 
     // An entry of Closure(view) (the class header's): the serial it was formed at, whether its keys are Final and it is Kept, its buckets by (chain scope,
@@ -526,6 +534,11 @@ public sealed partial class Binding
 
         internal bool Readings => this.read.Count != 0;
 
+        // The outermost request (Binding.enumerateOutermost) whose preparation formed its readings, and whether those of its Contract facts are among them.
+        internal int Request { get; set; }
+
+        internal bool Contracts { get; set; }
+
         // Whether a fact is filed under a family's pattern (Binding.IsFamilyPattern), which each application of it may state.
         internal bool Patterns { get; private set; }
 
@@ -542,7 +555,8 @@ public sealed partial class Binding
         {
             this.Serial = serial;
             this.Final = final;
-            this.Kept = false;
+            this.Kept = this.Contracts = false;
+            this.Request = 0;
             this.read.Clear();
             this.Patterns = this.writtenPatterns = false;
             this.Buckets.Clear();
