@@ -308,7 +308,7 @@ public sealed partial class MirBorrowsTest
 
                 Array.ForEach(doors, door => rows.Add("Listing", caller, door, !owned)); // The caller's statement alone.
                 rows.Add("Listing", caller, both, !owned); // The callee's own beside it, or alone.
-                if (what is not ({ Length: 0 } or "Owned" or "Copy"))
+                if (what.Length > 0 && what is not ("Owned" or "Copy"))
                 {
                     // The callee's Types name the item by what is one with it alone.
                     rows.Add("Listing", caller, $"var s = Slot<{one}>.init(page); bothSlots<{List}, {one}>(t@ref, s@uniq); c.label = s.label", !owned);
