@@ -288,7 +288,7 @@ public sealed partial class Binding
     // instance it states as its Instance), in the route's order. A failure path only.
     private BoundType? RecordArithmeticSelection(Koto use, BoundType self, BoundType? counterpart, KimiDeclarationId id, ArithmeticSelectionCause cause, BoundArithmetic plan)
     {
-        var contract = counterpart is null ? this.Library.GetSymbol(id)! : this.ArithmeticReference(id, counterpart);
+        var contract = counterpart is null ? this.Library.GetSymbol(id)! : this.LibraryReference(id, counterpart);
         var at = SourceRef.Of(use);
         var count = plan.Candidates.Count;
         var facts = new ProblemFact[2 + (2 * count)];
