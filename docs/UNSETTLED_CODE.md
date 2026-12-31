@@ -3355,3 +3355,11 @@ public func main()
 - **Cause:** `BindWithoutType` binds the choice a second time under the failed table, and its row then rests on itself.
 - **A second program, the same kind:** `let xs = if c => func () => [.Off] else => func () => [.On]` (`artifacts/units/f-repairs/g3111/review/`): one `UnresolvedBinding_Kd` at each Case, right, and one more at the `let`, which rests on them (before Q-1866: two, at the lists); the same with `else => return`, and in `[func () => [func () => [.Off]]]` at the outer list. With `[missing]` in the place of `[.Off]` there is none too many. Cause, by reading: the inner list rests on its Case and has no failure of its own, and `PartFailed` reads a literal by its own failure alone.
 - **Why it is not fixed:** the program is refused rightly; no harm, and nobody writes it.
+
+## UC243 A callback that gives its input back, or ties two parameters of a function, beside an empty first argument
+
+- **Program:** `artifacts/units/f-repairs/q1472/b/r763/{ref,obj,deep}-one-over-empty-v` (`Q` below is `artifacts/units/f-repairs/q1472`; the other names lie beside it), `uniq-one-over-{none,empty}-v`, `owe-fun-{none,empty}-v`, `res-fun-none-v`: `func mk<T, V>(h: Option<T>, f: (T) -> V) ..`, called `mk(.None, func [] (p: ref/ref{b}/i32) => p)`, and T's Origin is fixed by a `uniq` beside it later.
+- **Right by SPEC:** VALID by their author (15.3.6, 10.8), not blind.
+- **Today:** refused, on dev 94ce3bcf4 and with Q-1472 alike, with the same record: the call's first solve gives T's place the value of the callback's result (`RecordOpening`), and the later use cannot take it back.
+- **Why it is not fixed:** nobody would write one of them as it stands; the everyday form, an empty index of items with a key borrowed from the item (`Q/b/rvm3/key-{empty,none}-v`), is accepted since Q-1472. No harm.
+- **Way out:** the first argument's Type written at a local.
