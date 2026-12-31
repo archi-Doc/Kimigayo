@@ -3378,3 +3378,11 @@ public func main()
 - **Today** (Q-1863): from 13 steps on, Hover over the highest alias answers nothing (`Hover output limit exceeded`), as over a parameter of that Type; before Q-1863 it showed the header. From 17 steps on, the whole file has no Hover (`Hover work limit exceeded`), before Q-1863 too: a Tuple written in a target has a Hover of its own, which writes the same Type out.
 - **Cause:** Hover writes a Type out in full, and its limits (`HoverLimits`: 65,536 characters for an answer, 1,048,576 steps for a name) take away the whole answer and the whole file's index, not the Type alone.
 - **Why it is not fixed:** 13 steps are a Type of 8,192 parts, which nobody writes. The check itself is not touched: 16 and 17 steps have the same records.
+
+## UC249 A direct call in a pair body, where a relation that only the callee's owner case needs is asked in the caller's ref case
+
+- **Program:** `artifacts/units/f-repairs/hang/tw/{0703-dir,1655-dir}`, generated programs; the concrete twin `artifacts/units/f-repairs/hang/tw/concdir` is accepted.
+- **Right by SPEC:** VALID by the reading of Q-1891's builder, not blind.
+- **Today** (dev 763; dev's own, not Q-1891's): `ComparisonLoanConflict_Kd`.
+- **Cause:** a direct call in a pair body is read at the slot's argument as formed, so a relation that only the callee's owner case needs is asked in the caller's ref case.
+- **Why it is not fixed:** no harm; generated programs, no everyday form known.
