@@ -3386,3 +3386,11 @@ public func main()
 - **Today** (dev 763; dev's own, not Q-1891's): `ComparisonLoanConflict_Kd`.
 - **Cause:** a direct call in a pair body is read at the slot's argument as formed, so a relation that only the callee's owner case needs is asked in the caller's ref case.
 - **Why it is not fixed:** no harm; generated programs, no everyday form known.
+
+## UC252 A header's Origin that an earlier default writes too
+
+- **Program:** `artifacts/units/f-repairs/q1873/a/spec-reading/p/p19-default-i`: `func shown {origin a} (count: isize = emptyLength<ref{a}/i32>(), first: ref{a}/i32) -> isize => count`; written with `{first}` in the default, `p20-defaultmended-i`.
+- **Right by SPEC:** INVALID, by case 2 of **Superfluous declarations** (15.3.4).
+- **Today** (Q-1873 part A): refused (`InvalidOriginBinding_Kd`), and `{first}` cannot replace `{a}` there (`MissingOriginBinding_Kd`). The same in the older place, `first: ref{origin a}/i32`, is valid (`o19-default-v`) and stays so in part A; with HO-D that default has no form left.
+- **Cause:** case 2 takes the input's Name to stand for the Origin wherever else the input is visible, and an earlier default does not see a later input (7.2.3).
+- **Why it is not fixed:** no harm, and unrealistic code (Agent Rule): nobody can say in one line what such a program is for.
