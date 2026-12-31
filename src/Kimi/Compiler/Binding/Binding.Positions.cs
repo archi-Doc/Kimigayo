@@ -237,7 +237,7 @@ public sealed partial class Binding
         if (!formed)
         {
             var self = this.SelfType(type.Symbol!);
-            var written = this.OwnPartOf(self, part, index) is { } own ? this.KeptForm(own, self, type.Symbol!.Declaration) : null;
+            var written = this.OwnPartOf(self, part, index) is { } own ? this.StoredForm(own, this.scopes[type.Symbol!.Declaration]) : null;
             this.partPairs.Clear();
             this.BeginPairs(row, this.Listed(stored));
             if (written is not null)
@@ -486,8 +486,8 @@ public sealed partial class Binding
     // KeptPointer, for what stands behind it counts as what a Field writes there; one in a Type argument shows nothing.
     private BoundType KeptPart(BoundType projection, BoundType type, Koto? reader)
     {
-        var part = this.KeptForm(projection, this.WithRawLayers(type, BoundTypeKind.Semantics), reader);
-        return part is null ? BoundType.Unit : this.WithRawLayers(part, BoundTypeKind.KeptPointer);
+        var part = this.KeptType(projection, this.WithRawLayers(type, BoundTypeKind.Semantics));
+        return part is null ? BoundType.Unit : this.WithRawLayers(reader is null ? part : this.StoredForm(part, this.scopes[reader]), BoundTypeKind.KeptPointer);
     }
 
     // A Type with each raw layer that a value of it has as one of `kind`, a raw pointer's or KeptPointer.

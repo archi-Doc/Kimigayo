@@ -124,7 +124,7 @@ public sealed partial class Binding
         }
 
         if (node is TypeKoto or AttributeKoto or OriginRelationKoto or EffectBoundKoto or CaptureKoto or
-            DeclarationKoto and not (FieldKoto or FunctionKoto) or SyntaxFormKoto { Akind: not (KotoKind.InferredCase or KotoKind.RootName) })
+            DeclarationKoto and not (FieldKoto or FunctionKoto) or SyntaxFormKoto { Akind: not (KotoKind.InferredCase or KotoKind.RootName or KotoKind.NamedTerm) })
         {
             return HirOp.Syntax;
         }
@@ -164,7 +164,7 @@ public sealed partial class Binding
         CodeBlockKoto => HirOp.Block,
         IfKoto => HirOp.If,
         TryKoto => HirOp.Try,
-        MatchKoto => HirOp.Match,
+        MatchKoto or SyntaxFormKoto { Akind: KotoKind.NamedTerm } => HirOp.Match,
         LoopKoto => HirOp.Loop,
         WhileKoto => HirOp.While,
         ForKoto => HirOp.For,
@@ -199,11 +199,12 @@ public sealed partial class Binding
         // structural completion's (StructuralCompletion.OnEveryPath, the one table of them); and of those parts, not a block's items,
         // statements its block builds (a rejected block is one the parser supplied), nor a write's or an update's target,
         // which the write locates once after securing its value (SPEC 13.7.1, 13.7.2), not a value: a derived write's target is the MIR
-        // builder's (DECISIONS G1022's DerivedWrite; G147 ruling 5).
-        private static bool Unconditional(Koto parent, Koto child) => StructuralCompletion.OnEveryPath(parent, child) && parent switch
+        // builder's (DECISIONS G1022's DerivedWrite; G147 ruling 5); nor a named term's `P@move`, which it moves only where it holds (SPEC 14.10.2).
+        private bool Unconditional(Koto parent, Koto child) => StructuralCompletion.OnEveryPath(parent, child) && parent switch
         {
             BinaryKoto { Akind: >= KotoKind.Equals and <= KotoKind.GreaterThanGreaterThanEquals } write => ReferenceEquals(child, write.Right),
             CodeBlockKoto => false,
+            SyntaxFormKoto { Akind: KotoKind.NamedTerm } => PatternPlan.Of(binding, parent) is not { MovedPlace: not null },
             _ => true,
         };
 
@@ -248,7 +249,7 @@ public sealed partial class Binding
                     return HirPosition.None;
                 case VariableKoto variable:
                     return ReferenceEquals(node, variable.InitializerKoto) && parentOp is HirOp.Body or HirOp.Let or HirOp.Error ? HirPosition.Evaluated : HirPosition.None;
-                case MatchKoto:
+                case MatchKoto or SyntaxFormKoto { Akind: KotoKind.NamedTerm }:
                     return node.SelectionRole == SelectionRole.Pattern ? HirPosition.Pattern : position;
                 case ForKoto loop:
                     return ReferenceEquals(node, loop.Iterable) || ReferenceEquals(node, loop.Body) || ReferenceEquals(node, HirTables.Iteration(loop)?.Receiver) || ReferenceEquals(node, HirTables.Iteration(loop)?.Subject) ? position : HirPosition.None;
@@ -284,7 +285,7 @@ public sealed partial class Binding
         private bool Keeps(Koto child, Koto parent)
         {
             var op = binding.OpOf(child);
-            if (op is HirOp.Unset or HirOp.Syntax || !Unconditional(parent, child))
+            if (op is HirOp.Unset or HirOp.Syntax || !this.Unconditional(parent, child))
             {
                 return false;
             }
