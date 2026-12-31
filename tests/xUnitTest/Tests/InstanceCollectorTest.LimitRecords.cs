@@ -50,6 +50,18 @@ public sealed partial class InstanceCollectorTest
         Assert.All(c.BuildMir().Records(MirRecordClass.Collection), x => Assert.True(c.SyntaxOf(x.Subject) is var node && node.SyntaxId <= node.SyntaxOwner!.ParsedCount, "Synthesized."));
     }
 
+    // IMPL 21.3.2 (PLAN G3775): a chain of structs, each of which stores the one before at two Type arguments, has 2^n instances at n levels, here 2^20. The
+    // first Type past Layout.MaximumTypes is a limit at the local that stores it (the check filled the memory before).
+    [Fact]
+    public void AChainThatStoresTheOneBeforeTwiceIsALimitAtItsLocal()
+    {
+        const int Levels = 20;
+        var c = MirBuildTest.Compile("struct T0<T>\n    public let v: Option<T>\n" +
+            string.Concat(Enumerable.Range(1, Levels).Select(static i => $"struct T{i}<T>\n    public let g0: Option<T{i - 1}<Option<T>>>\n    public let g1: Option<T{i - 1}<(T, T)>>\n")) +
+            $"func f() -> ()\n    let a: Option<T{Levels}<i32>> = .None\n    return\n");
+        Assert.Equal([$"GenerationResourceLimit_Kd let a: Option<T{Levels}<i32>> = .None"], c.BuildMir().Records(MirRecordClass.Collection).Select(x => $"{x.Code} {c.SyntaxOf(x.Subject)}"));
+    }
+
     // DECISIONS R5-M171: a type-driven key whose Type passes the height cap is a limit of its erased Type, not a refused key: one record per
     // declaration at its least request (two functions, two records; two locals of one function, one). Known limit: a shared type-driven
     // item keeps its first admitter's record (Option<S>'s glue, reaching an Array of a Type over the size limit, requested from d and e:

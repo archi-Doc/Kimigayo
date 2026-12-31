@@ -1861,3 +1861,112 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G3281** by Q-1788 (W-754, DECISIONS R7-M819): a projection behind `::` (`::S.Item`) is bound as the path below the `::`.
   - **G4134** is one with G4167 (2026-12-31, the Middle's study `artifacts/units/repairs/g4134/page.md`: the same cause); its programs stand there.
   - **G4166** is one with G4164 (2026-12-31, Front's study `artifacts/units/f-repairs/q1666n/rest/study.md`).
+  - **G1084** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): at a call's argument too the record is `UnprovenOriginContract_Kd` and names the clause.
+  - **G1442** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): the second failure depends on the capture entry that is not written, so the record that stands is true.
+  - **G1600** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): by reading: its witness is accepted, its programs are gone, and reaching it needs a chain of 64 projections.
+  - **G1811** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): 2.4 s of CPU, as an empty program.
+  - **G1816** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): one true record at the conformance; its code is the implementation's own (SPEC 23.1.1).
+  - **G1855** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): the second record is gone.
+  - **G1877** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): the `PrerequisiteUnavailable_Kd` is gone and two true records stand.
+  - **G1863** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): one true record at the value; its kind is the implementation's own (SPEC 23.1.1).
+  - **G1873** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): by reading: both test rows pin one record now.
+  - **G1875** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): by reading: its programs are gone, no test names them, and which records depend is the implementation's own (SPEC 23.1.2).
+  - **G1969** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): 2.7 s of CPU (18.7 when written).
+  - **G2009** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): 400 calls take 3.8 s of CPU (34 when written).
+  - **G2086** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): the shared borrow is accepted and its exclusive twin refused.
+  - **G2099** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): one relation twice at one place; how failures are grouped is the implementation's own (SPEC 23.1.2).
+  - **G2161** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): the record names the call, no longer the pair's own words.
+  - **G2204** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): each of the programs has one record.
+  - **G2222** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): every named program has the record that it lacked.
+  - **G2253** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): 200 conformances take 2.8 s of CPU, 20 of them 2.3.
+  - **G2326** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): the second record is gone.
+  - **G2350** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): no cost that can be measured (2.6 s of CPU, an empty program 2.4) and no wrong answer.
+  - **G2400** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): the message names each lifetime by its name.
+  - **G2851** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): by reading: since 5b4619423 the test hands over a body, as the assertion asks.
+  - **G2816** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): closed for the cased region; for the call's region no witness is known.
+  - **G3131** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): DECISIONS R7-M617 holds it, SPEC leaves it to the implementation (23.1.2) and four tests pin it.
+  - **G2870** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): one relation twice at one place, in a generated program; SPEC 23.1.2 leaves it.
+  - **G2940** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): the program is accepted.
+  - **G3034** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): the kind of a true record is the implementation's own (SPEC 23.1.1).
+  - **G3876** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): the record is there now (`UnprovenOriginRelation_Kd`).
+  - **G3280** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): one record, `InaccessibleBinding_Kd`.
+  - **G3331** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): by reading: no program in a week of stock-taking; the limit is located and DECISIONS R4-M152 holds it.
+  - **G3495** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): 2.5 s of CPU; circles of Contracts are refused since Q83.
+  - **G3635** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): the second record is no echo: a branch lends its own value; without such a branch one record.
+  - **G3648** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): two relations at one place, both false, so both records are true.
+  - **G3756** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): by SPEC 7.5 the subject is rooted in no parameter, so the clause is no Constraint and is refused rightly.
+  - **G3787** closed (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a): both records are there.
+  - **G2087** is one with G2063 (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - **G2861** is one with G2860 (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - **G3184** is one with G3143 (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - **G3289** is one with G2608 (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - **G3902** is one with G3412 (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - **G3911** is one with G3901 (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - **G3327** is one with G1141 (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - **G3258** is one with G2211 (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - **G3790** is one with G2211 (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - **G4035** is one with G2211 (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - **G3676** is one with G1913 (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - **G2200** is one with G1913 (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC14: **G1908** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC10: **G1909** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC150: **G2478** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC209: **G1169**, **G1612**, **G1917**, **G1601**, **G1887**, **G1906**, **G1907**, **G1918**, **G1919**, **G2627** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC210: **G3261**, **G2402**, **G3448**, **G3462**, **G3930**, **G1896**, **G3609**, **G2319**, **G2322**, **G3084**, **G3203**, **G3213**, **G3535**, **G3798**, **G3880**, **G3951** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC211: **G3816** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC212: **G3807** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC213: **G2652** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC214: **G2702** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC215: **G1825** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC216: **G1905** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC217: **G1934** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC218: **G2207** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC219: **G2645** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC220: **G3260**, **G1898**, **G1910**, **G2172**, **G3820** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC221: **G2183**, **G2184**, **G3271**, **G3772**, **G3852**, **G3870**, **G3886** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC222: **G3112**, **G3702**, **G3307**, **G3276**, **G3328** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC223: **G3531** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC224: **G3520** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC225: **G3851** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC226: **G3699** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC227: **G3985** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC228: **G1131**, **G2817**, **G2941**, **G1864**, **G1876**, **G1871**, **G3253**, **G2317**, **G2920** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC229: **G2425** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC230: **G3110** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - moved to UNSETTLED_CODE UC231: **G1891** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - **G4031** by Q-1860 (W-758, DECISIONS R7-M865): a clause over a region of the body is proven in a getter, a setter, an initializer, a default and a module's top-level statements as in a function.
+  - **G4033** by Q-1860 (W-758, DECISIONS R7-M865): accepted in functions already on dev d0010c698; `q1769/p/a15` is INVALID by 8.2.3 (two finite Origins).
+  - moved to UNSETTLED_CODE UC232: **G3956** (2026-12-31, Front's draft `artifacts/units/f-repairs/g4031/docs.md`).
+  - **G3275** closed by the owner's O-1408 (DECISIONS Q146): the missing name and the result that does not fit stand in one initializer.
+  - **G1837**, part (a), closed by the owner's O-1408 (DECISIONS Q146): the missing `@move` stands in a source of the selection that fails; part (b), a statement in a block, stays.
+  - **G3852** closed by the owner's O-1408 (DECISIONS Q146) and out of UNSETTLED_CODE UC221: the three slips stand in one written Type.
+  - **G852** closed by the owner's O-1408 (DECISIONS Q146): the two failed parts are parts of one erasure, one expression.
+  - **G885** closed by the owner's O-1408 (DECISIONS Q146): the misspelt argument stands in the Contract's one base clause (`GC<Missing>?`), the missing member in one written Type.
+  - **G977** closed by the owner's O-1408 (DECISIONS Q146): the failed argument and the `U` that nothing binds stand in one call; `U` is told once the argument is mended.
+  - **G1088** closed by the owner's O-1408 (DECISIONS Q146): `nope` and `true` stand in one call.
+  - **G1102** closed by the owner's O-1408 (DECISIONS Q146): `m1` and `true` stand in one Tuple.
+  - **G1437** closed, not by O-1408 (the late value is another statement): cured. `T-rl` and `T-rl2` have both records, `DuplicateBinding_Kd` at the repeated entry and `InvalidCaptureBinding_Kd` at `v = w.buffer@ref` (run on dev a14210727, 12-31).
+  - **G1439**, `T-L2n`, closed by the owner's O-1408 (DECISIONS Q146): its third record would stand at the same `w.buffer@ref` as the two that are told; `T-L2d`, a second statement, stays.
+  - **G1458** and **G1479** (one program) closed by the owner's O-1408 (DECISIONS Q146): the parameter's and the result's names stand in one written Type; that `BindFunctionType` stops at the first failed part stands in G3715 (Q-1865).
+  - **G1467** closed by the owner's O-1408 (DECISIONS Q146): the Owned part and the Origin contract are asked of one reference in one expression.
+  - **G1472** closed by the owner's O-1408 (DECISIONS Q146): the missing `f` and the second move of `s` stand in one call; dev a14210727 tells both.
+  - **G1833**, the unreported `x`, closed by the owner's O-1408 (DECISIONS Q146): `x` and `y` stand in one default expression; the wrong advice stays.
+  - **G1836** closed by the owner's O-1408 (DECISIONS Q146): the literal that does not fit and `am` stand in one call; `am` is told once the literal is mended.
+  - **G1980** closed by the owner's O-1408 (DECISIONS Q146): the Loan conflict at `u` stands in the join or the call that fails, one expression; it is told once that is mended.
+  - **G1993** closed by the owner's O-1408 (DECISIONS Q146): the `match` that is not exhaustive is an argument of the call whose misfit waits, one expression.
+  - **G3288** closed by the owner's O-1408 (DECISIONS Q146): both clauses are asked of one call; the second is told once the first is mended.
+  - **G3271** closed by the owner's O-1408 (DECISIONS Q146) and out of UNSETTLED_CODE UC221: the misspelt argument and the second slip stand in one written Type.
+  - **G4167** with **G4134** by Q-1861 (W-757, DECISIONS R7-M864, widened): what a declared Type states begins with what it stores, so a value of a family that a struct, an enum or an object holds tells what it passes on. A converter's law is read where a struct holds it too: `q1814/x/p/conv3-i` is refused in its body, `q1814/rv3/p/conv2-i` at the conformance.
+  - **G3126** by Q-1864 (W-758, DECISIONS BU-315): a record's text of a Type is bounded where it is written, so a Type that names a part twice at each level no longer ends in `CheckFaulted_Kd`; its twin in the C layout stays open as G4175.
+  - **G3460, G3663, G3930, G1023, G2313** (compile time; 2^n proofs) by Q-1842 (W-759, DECISIONS R7-M857): a proof of `T is C` is kept while any obligation is open, so what a Type or a condition asks twice at each layer is proven once.
+  - **G3461** (harm: no end; its second half, `artifacts/units/f-repairs/last/p/use-grow-i`, too) by Q-1842 (W-759, R7-M857): the proof of one conformance evaluates at most 1,024; past it `AnalysisLimit_Kd`. A Type that grows by one associated Type (`artifacts/units/h5/p/ga1-q`), which took two minutes to its height limit, ends so too.
+  - **G4139** (harm, open by Q125) by Q-1842 (W-759, R7-M857): `artifacts/units/g3374/rv/p2/{w6-grow-lay,w6-grow-plain}` end in 3.7 and 3.3 s (an empty program 2.6) with `AnalysisLimit_Kd` 22:23 and 28:30. Traced on Q-1822's compiler: the walk without an end was `ProveWays` below the Type's clauses, not `KnownForm`. Its second part, `w5-two-<n>` (time alone), goes to UC148.
+  - **G3775** (harm: the memory filled) by Q-1842 (W-759, R7-M857): one program version lays out at most 2^20 Types; past it `GenerationResourceLimit_Kd`.
+  - **G3774** (harm, `CheckFaulted_Kd` beside the right record) by Q-1842 (W-759, DECISIONS R7-M857): an Owned record names a meet without its operands that rest.
+  - **G3872** (harm, `CheckFaulted_Kd` on a valid program) by Q-1842 (W-759, DECISIONS R7-M857): `Unsupported_Kd` at the call. What stays, a valid program refused, is UC238.
+  - **G3448, G3746, G3114** (time alone, no harm) by Q-1842 (W-759, DECISIONS R7-M857): to UNSETTLED_CODE UC148.
+  - **G3111** by Q-1866 (W-760, DECISIONS R7-M868): a short Case, an anonymous function and a reference that needs the place's Type wait at a list's or a table's element without an expected Type, so `[State.On, .Off]` is accepted.
+  - **G4157** by Q-1855 (W-760, DECISIONS R7-M866): what a holder states of itself with `Owned` is asked again at the region of the `var` that holds it, when every body is bound. Regressions: `TypeIdentityTest.InferredHolders.cs`, `TypeIdentityTest.StatedElsewhere.cs`.
+  - **G4158** by Q-1855 (W-760, DECISIONS R7-M866): the same where the clause is a Contract with an argument, in a generic body. Regressions: `TypeIdentityTest.InferredHolders.cs`, `TypeIdentityTest.StatedElsewhere.cs`.
+  - **G4147** by Q-1855 (W-760, DECISIONS R7-M866): a generic holder keeps no dead reference: each clause of the Type that a `var` infers is asked at the `var`'s own regions. Regressions: `TypeIdentityTest.InferredHolders.cs`, `TypeIdentityTest.StatedElsewhere.cs`.
+  - **G4131** by Q-1855 (W-760, DECISIONS R7-M866): the leak out of safe code through a Type that a body infers is refused: that Type owes its clauses once more. Regressions: `TypeIdentityTest.InferredHolders.cs`, `TypeIdentityTest.StatedElsewhere.cs`.
