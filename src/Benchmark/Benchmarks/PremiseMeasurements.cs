@@ -13,7 +13,7 @@ using Verification;
 
 namespace Benchmark;
 
-// The cost of the premise supply (PLAN G170) on PremiseWorkloads' axes: src/Benchmark/Premises.md.
+// The cost of the premise supply (SPEC 8.3.2) on PremiseWorkloads' axes: src/Benchmark/Premises.md.
 internal static class PremiseMeasurements
 {
     private const int Warmup = 16;
