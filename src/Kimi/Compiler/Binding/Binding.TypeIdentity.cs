@@ -228,6 +228,30 @@ public sealed partial class Binding
     // cut (CutAt), which its judge alone reads (ReadIdentityLimit). A re-entered build answers nothing (Provisional).
     private IdentityClasses? ClassesOf(BindingScope scope, out Completion completion) => this.ReadingOf(scope, false, out completion);
 
+    // SPEC 8.2.3, 8.3.4: the classes by which a Semantics fact of the view speaks of another Type than its own (SpeaksOf): none where no fact can. The view's
+    // own table is read as it stands while it is built, whose rounds ask again (IdentityClasses.PairGrounds), or read.
+    private IdentityClasses? SemanticsClasses(BindingScope scope)
+        => !HasClassDomain(scope) || !StatesSemantics(scope, SpeaksByClass) ? null
+            : this.identityClasses.GetValueOrDefault((scope, false)).Classes is { } held && (held.Reading || this.identityBuilding.Contains(scope)) ? held
+            : this.ClassesOf(scope, out _);
+
+    // Whether the view holds a Semantics fact that is `asked`.
+    private static bool StatesSemantics(BindingScope scope, Func<BoundConstraint, BoundType, bool> asked)
+    {
+        for (var current = scope; current is not null; current = current.Parent)
+        {
+            for (var i = 0; current.Constraints is { } environment && i < environment.SemanticsFacts.Count; i++)
+            {
+                if (asked(environment.SemanticsFacts[i], SemanticsSubject(environment.SemanticsFacts[i])!))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
     // The Types of `type` with an abstract part (each once, appended to identityParts from `start`), among them its dependent abstract
     // parts (a parameter or projection at any part, BoundType.IsAbstractType). It keeps no query state (a linear test over the Types
     // met, a few), so a reading inside another walk's part query (visitedParts) leaves that query intact.
@@ -273,6 +297,7 @@ public sealed partial class Binding
             var outer = this.SetAsideLimit(); // The build's own first limit is the table's (W6).
             this.AddViewRows(scope);
             this.AddViewSeeds(scope);
+            this.identityClasses[(scope, limited)] = (-1, classes, null); // What its own rounds ask of a pair is read in it (SemanticsClasses).
             this.ClassesOver(classes, scope, this.identityRows, rows, seeds);
             if (limited || CutAt(scope) is not null)
             {
@@ -412,6 +437,14 @@ public sealed partial class Binding
                     {
                         IdentityClasses.SeedTypes(fact, this.identitySeeds);
                     }
+                }
+            }
+
+            foreach (var fact in environment.SemanticsFacts)
+            {
+                if (SemanticsSubject(fact) is { IsPairLayer: false, HasAbstractPart: true } subject)
+                {
+                    this.identitySeeds.Add(subject); // SPEC 8.3.4: it speaks of each pair of its class, supplied too (SpeaksOf).
                 }
             }
 
