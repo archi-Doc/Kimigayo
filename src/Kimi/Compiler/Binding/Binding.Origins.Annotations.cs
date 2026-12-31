@@ -71,7 +71,8 @@ public sealed partial class Binding
 
     private static int InputCount(Koto owner) => owner is FunctionKoto f ? f.Parameters.Count : owner is PropertyAccessorKoto ? 2 : owner is FunctionTypeKoto t ? t.Parameters is TupleTypeKoto tuple ? tuple.ElementNodes.Count : 1 : 0;
 
-    private static int InputOriginCount(Koto owner) => InputCount(owner) + (HirTables.Symbol(owner)?.AggregateInputOrigins?.Count ?? 0);
+    // The Origins of a signature's inputs, its atoms at 0 up in the interner's row: each input's own, then those below an input's outer layer (InnerInput).
+    private static int InputOriginCount(Koto owner) => InputCount(owner) + OriginAtomRows.InnerInputs(owner).Length;
 
     private static Koto? InputType(Koto owner, int index) => owner is FunctionKoto f ? f.Parameters[index].Type : owner is PropertyAccessorKoto a ? index == 0 ? a.ReceiverType : a.ValueType : owner is FunctionTypeKoto t ? t.Parameters is TupleTypeKoto tuple ? tuple.ElementNodes[index] : t.Parameters : null;
 
@@ -124,11 +125,6 @@ public sealed partial class Binding
 
         return false;
     }
-
-    // SPEC 15.4.2, row 1: whether an Origin omitted at `context` is one that a named callable's signature has for itself below the outer layer of an
-    // input: a nested borrow layer's or an aggregate slot's, in a specialization's Type argument too.
-    private static bool WithinNamedInput(in TypeBindingContext context)
-        => context is { Position: TypePosition.Parameter, Direct: false, Owner: FunctionKoto { IsAnonymous: false } or PropertyAccessorKoto };
 
     // The `specialize func` in whose header's Type arguments a node lies (the nearest enclosing function), or null.
     private static FunctionKoto? SpecializedBy(Koto node)
@@ -211,6 +207,20 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 15.4.2 row 1: `owner`'s own Origin for a place that its input `input` omits below its outer layer: slot `slot` of the Type at `use` (-1: a layer's).
+    private BoundOrigin InnerInput(Koto owner, int input, Koto use, int slot)
+    {
+        foreach (var atom in OriginAtomRows.InnerInputs(owner))
+        {
+            if (ReferenceEquals(atom!.Occurrence, use) && atom.TargetSlot == slot)
+            {
+                return atom;
+            }
+        }
+
+        return this.OriginAtom(owner, OriginKind.Input, InputOriginCount(owner), at: (input, use, slot));
+    }
+
     private BoundType? BoundInputType(Koto owner, int index)
         => ReferenceEquals(owner, this.closureHeader) && InputType(owner, index) is SyntaxFormKoto { Akind: KotoKind.InferredType }
             ? this.closureHeaderInputs!.Components[index]
@@ -235,6 +245,19 @@ public sealed partial class Binding
     {
         for (var current = syntax; current.Parent is { } parent; current = parent)
         {
+            if (parent is FunctionTypeKoto signature)
+            {
+                for (var i = 0; !ReferenceEquals(signature.ReturnType, current) && i < InputCount(signature); i++)
+                {
+                    if (IsWithin(syntax, InputType(signature, i)!))
+                    {
+                        return new(TypePosition.Parameter, signature, i, true);
+                    }
+                }
+
+                return new(TypePosition.Result, signature); // SPEC 15.3.4: a nested signature's own rows (BindFunctionType).
+            }
+
             if (parent is SyntaxFormKoto { Akind: KotoKind.CasePattern } pattern && ReferenceEquals(pattern.Operands[0], current))
             {
                 return new(TypePosition.Given, current);
@@ -830,27 +853,6 @@ public sealed partial class Binding
             return BoundOrigin.Static;
         }
 
-        if (WithinNamedInput(context))
-        {
-            var slots = HirTables.Symbol(context.Owner)!.AggregateInputOrigins ??= new();
-            foreach (var slot in slots)
-            {
-                if (ReferenceEquals(slot.Occurrence, use) && slot.TargetSlot == aggregateSlot)
-                {
-                    return slot;
-                }
-            }
-
-            var origin = new BoundOrigin(OriginKind.Input, context.Owner, InputCount(context.Owner) + slots.Count)
-            {
-                InputIndex = context.Slot,
-                Occurrence = use,
-                TargetSlot = aggregateSlot,
-            };
-            slots.Add(origin);
-            return origin;
-        }
-
         if (context.Position == TypePosition.Parameter && context.Direct)
         {
             var origin = this.OriginAtom(context.Owner, OriginKind.Input, context.Slot);
@@ -858,11 +860,9 @@ public sealed partial class Binding
             return origin;
         }
 
-        if (context.Position == TypePosition.Parameter && (context.Owner is FunctionKoto { IsAnonymous: true } ||
-            (context.Owner is FunctionTypeKoto && OriginOwner(context.Owner) is VariableKoto { InitializerKoto: not null, TypeKoto: { } annotation } && IsWithin(context.Owner, annotation))))
+        if (context.Position == TypePosition.Parameter)
         {
-            // SPEC 15.3.4: nested anonymous/local Function input slots are body regions fixed once, never per-call inputs.
-            return this.OpenOrigin(use, aggregateSlot, localInput: true);
+            return this.InnerInput(context.Owner, context.Slot, use, aggregateSlot);
         }
 
         if (context.Position == TypePosition.Local && context.Owner is VariableKoto { InitializerKoto: { } initializer } local)
@@ -949,9 +949,9 @@ public sealed partial class Binding
         }
 
         // Explicit, and Expression until PLAN G2771 c2 gives a body expression's Type the Origins its expression infers. A slot beside written braces has
-        // its rule in a nested signature's input, a new Origin for each call, and in an expression, inferred (SPEC 15.3.4, 15.4.4; temporary: PLAN G2974,
-        // OB-N10); so has one that a local without an initializer declares, whose first assignments infer it (temporary: PLAN G2976).
-        var unread = (context.Position is TypePosition.Parameter or TypePosition.Expression && BracedName(use) is not null) || (AnnotatedLocal(use) is not null && this.Declares(use));
+        // its rule in an expression, inferred (SPEC 15.4.4; temporary: PLAN G2771); so has one that a local without an initializer declares, whose
+        // first assignments infer it (temporary: PLAN G2976).
+        var unread = (context.Position == TypePosition.Expression && BracedName(use) is not null) || (AnnotatedLocal(use) is not null && this.Declares(use));
         this.Record(use, unread ? BindingRequirement.Unsupported : BindingRequirement.MissingOrigin, []);
         return null;
 

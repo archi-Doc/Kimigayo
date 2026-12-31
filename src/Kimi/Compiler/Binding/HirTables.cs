@@ -336,7 +336,7 @@ internal struct NodeColumns
     internal StampedColumn<OmittedBaseSelection?, Binding.PassCounter> ImplicitConstructorDecisions; // Pass: a derived structure's omitted-base decision (Binding.ImplicitConstructors.cs).
     internal PagedColumn<(SourceDocument Document, BindingScope? Scope)[]?> Documents; // Kept: Scopes' composite column, a module root's document scopes.
     internal PagedColumn<Binding.AssociatedInference?> AssociatedInference; // Kept: a conforming Type's inference batch (Binding.AssociatedInference.cs).
-    internal PagedColumn<BoundOrigin?[]?> OriginAtoms; // Kept: a binder's Origin atoms, a KeyedRow by kind and slot (Binding.Origins.cs).
+    internal PagedColumn<BoundOrigin?[]?> OriginAtoms; // Kept but for its Input atoms (Move): a binder's Origin atoms, a KeyedRow by kind and slot (Binding.Origins.cs).
     internal PagedColumn<BoundOrigin?[]?> OpenOrigins; // Kept: a source's open regions, a KeyedRow by key (Binding.OpenOrigins.cs).
     internal StampedColumn<BoundOrigin[]?, Binding.EditCounter> AssociatedOrigins; // Edit: an associated Type declaration's Origin parameters (Binding.AssociatedOrigins.cs).
     internal StampedColumn<Binding.ObjectErasureEvidence, Binding.PassCounter> ObjectErasures; // Pass: the erased-view evidence of a conversion's or an immutable alias's own value, or of a call's receiver (Binding.ObjectViews.cs).
@@ -649,6 +649,12 @@ internal struct NodeColumns
         this.OverrideEntries.MoveTo(ref target.OverrideEntries, from, to);
         this.AssociatedInference.MoveTo(ref target.AssociatedInference, from, to);
         this.OriginAtoms.MoveTo(ref target.OriginAtoms, from, to);
+        if (target.OriginAtoms.Get(to) is { } atoms && Array.Exists(atoms, static x => x is { Kind: OriginKind.Input }))
+        {
+            // A signature's per-call Origins stand at places of its inputs' syntax (BoundOrigin.Occurrence), so an edit's bind forms them anew.
+            target.OriginAtoms.Ref(to) = Array.FindAll(atoms, static x => x is { Kind: not OriginKind.Input });
+        }
+
         this.OpenOrigins.MoveTo(ref target.OpenOrigins, from, to);
         this.OriginDeclarations.MoveTo(ref target.OriginDeclarations, from, to);
         this.DiscoveredOrigins.MoveTo(ref target.DiscoveredOrigins, from, to);
