@@ -548,6 +548,7 @@ public class UseLookupTest
     [InlineData(ConditionalItem + "func g() -> i32\n    func f<T, U>(a: ref/T, b: ref/U) -> ()\n        U is K<S<T>.Item>\n        T is Copy\n        ()\n    return 0", "AmbiguousBinding_Kd S<T>.Item")]
     [InlineData(ConditionalItem + "func g() -> i32\n    func f<T, U>(a: ref/T, b: ref/U) -> ()\n        T is Copy\n        U is K<S<T>.Item>\n        ()\n    return 0", "AmbiguousBinding_Kd S<T>.Item")]
     [InlineData(ConditionalItem + "group G9\n    public func f<T, U>(a: ref/T, b: ref/U) -> ()\n        U is K<S<T>.Item>\n        T is Copy\n        ()", "AmbiguousBinding_Kd S<T>.Item")]
+    [InlineData("contract K\n    associate Item\nstruct S\n    Self is K\n    associate Item is i64\n    public contract Item<V>\ncontract D: S.Item<i32>\ncontract E: ::S.Item<i32>", "AmbiguousBinding_Kd S.Item|AmbiguousBinding_Kd S.Item")] // A nested Contract too.
     public void ANestedTypeNamedBothWaysIsAmbiguous(string source, string records)
     {
         var c = CompilationTestHelper.Parse(source);
@@ -648,12 +649,12 @@ public class UseLookupTest
     [InlineData("struct Never\n    public var v: i32\nfunc g() -> ::Kimi.Never => $abort(\"x\")\nfunc h(a: ref/Never) -> i32 => a.v", "clean")]
     [InlineData("func g(a: Never) -> () => ()\nfunc h(a: ::Kimi.Never) -> () => g(a@move)", "clean")]
     [InlineData("alias Kimi.Never\nfunc f() -> () => ()", "clean")]
+    [InlineData("alias N = Kimi.Never\nfunc f() -> N => $abort(\"x\")", "clean")]
     [InlineData("struct Never\n    public var v: i32\nfunc g(a: ::Kimi.Never) -> () => ()\nfunc h(a: Never) -> () => g(a@move)", "1*NoApplicableOverload_Kd")]
     [InlineData("group G\n    struct Kimi\n        var v: i32\n    func h(a: Kimi.Never) -> () => ()", "1*UnresolvedBinding_Kd")]
     [InlineData("func h(a: ref/::Kimi.Never) -> i32 => a.v", "1*UnresolvedBinding_Kd")]
     [InlineData("func use() -> ()\n    let a = Never()\n    ()", "1*UnresolvedBinding_Kd")]
     [InlineData("func h(a: Never<i32>) -> () => ()", "1*InvalidTypeFormation_Kd")]
-    [InlineData("alias N = Kimi.Never\nfunc f() -> () => ()", "1*Unsupported_Kd")]
     public void NeverIsAKimiDeclarationFoundByOrdinaryLookup(string source, string records) => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
 
     [Fact]

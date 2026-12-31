@@ -438,7 +438,7 @@ conditional designs/estimates are planning inputs, not adopted representations. 
 
 ## 2026-10-16 — Named alias declarations
 
-- [Named Alias Declarations](../proposals/2026-10-16%20Named%20Alias%20Declarations.md): 一部取り込み (open).
+- [Named Alias Declarations](../implementing/2026-10-16%20Named%20Alias%20Declarations.md): 一部取り込み (open).
   Intake: the owner requested an English specification-change and implementation plan after approving ordinary named
   alias declarations and their boundary rules. No section is integrated or frozen; implementation is unverified.
 - By the owner's explicit instruction, this plan takes precedence over SPEC and its references for its stated changes;
@@ -1746,7 +1746,7 @@ on the round's F3, 「以下で決定します。(b) BU-28 を SPEC の読みに
 
 ## 2026-11-03 — Published Copy verdicts plan (R6-check Q8-3b)
 
-- [Published Copy Verdicts Plan](../implementing/2026-11-03%20Published%20Copy%20Verdicts%20Plan.md): 一部取り込み (open). A working plan, not a
+- [Published Copy Verdicts Plan](Changes/2026-11-03%20Published%20Copy%20Verdicts%20Plan.md): 一部取り込み (open). A working plan, not a
   specification proposal: the owner decided Q8-3's cost, verbatim 「Binding の判定結果を公開して、検証器はそれを読むだけにする」, and then, verbatim
   「R9後でもいい？そしたら、draft/Proposalに計画書を書いて、今後の予定としてください。」. Binding publishes its Copy verdicts and the MIR validator,
   MirEffects, MirTypes.Destruction and code generation read them (units U0–U3b, after R9). No SPEC or IMPL mapping; nothing frozen; PLAN G406.
@@ -2591,3 +2591,11 @@ An agent that built nothing of the plan went through §2, §3, §7 and §8 row b
 - `Changes/2026-12-28 At Operations and Implementation Plan.md`: 取り込み済み (closed 2026-12-30), moved from `implementing/` with a status line added; the whole file is now frozen. Its rules are in SPEC as the entries of 2026-12-29 (AT1) and 2026-12-30 above list them. Its units: Q-1750 AT1 (W-721; DECISIONS R7-M784; PLAN G2609, G1710), Q-1751 AT2 (W-731; R7-M820, R7-M821), Q-1802 AT3 (W-735), Q-1803 AT4 (W-739; R7-M828), Q-1829 AT5, its closing check and four test rows (W-741).
 - Otherwise than the plan: AT2, AT3 and AT4 landed in three windows, not in one. Milestones 39 and 41 have no native run, for a limit refuses them. The MIR of a call of `replace` beside its assignment was not compared; natives stand for it.
 - Left: the operations over a `Weak` and `cyclic` are `Unsupported_Kd` until PLAN P41; G4005, G4050 and a sentence of G907. SETTLED, GUIDE and SPECJ wait for the owner's order.
+
+## 2026-12-31 — Published Copy Verdicts closed
+
+An agent that did not work on the plan checked it on dev 191dab428 (`artifacts/units/k-owner/plan-check/copy.md`), with 20 programs of its own: 71 items, 48 done, 19 settled otherwise by a decision, 4 missing, no defect. The four are done since: two test rows of a composed Copy premise through a projection (Q-1785, W-732); the old/new compile check of U4 (113,033 programs, 0 moved); the time warm after an edit of U1 and U2 (nothing above 3 %; U2's MIR allocates 13.0 % more over 51 programs, which the policy of memory for speed allows; `artifacts/units/q1748/edit/time/result.txt`); the count for Milestone26 (`artifacts/units/q1748/`).
+
+- `Changes/2026-11-03 Published Copy Verdicts Plan.md`: 取り込み済み (closed 2026-12-31), moved from `implementing/` with its status line changed; the whole file is now frozen. It maps to no SPEC or IMPL section. Its units: U0 (evidence, no landing), U1 Q-1748 (W-725; DECISIONS R7-M793), U2 Q-1748 (W-729; R7-M802), U3 Q-1749 (W-720), U4 Q-1748 (W-719). PLAN G406 and G2181 are closed.
+- Otherwise than the plan: U2 is built without the plan's step and rows of published answers (R7-M802 gives the reason).
+- What the plan foresaw as left of G2181 (PLAN G4029) is closed since by Q-1795 (W-737).

@@ -349,9 +349,9 @@ public sealed partial class Binding
             // Unknown (SPEC 15.3.6, PerCallCallables). A Function Item's Origin conditions, its clauses and result premises, are
             // proven from the required contract and belong to that Origin part (SPEC 15.3.7).
             // The Unknown's comparison failure joins the proof as its U fact (design-r2 Amendment 4).
-            // The comparison is made in the scope's own body, whoever asks and when (JudgedAt, JudgedBody), as an Owned proof is.
+            // The comparison is made in the scope's own body, whoever asks and when (JudgedAt, BindingScope.Body), as an Owned proof is.
             ComparisonFailure failure;
-            var saved = this.EnterBody(this.JudgedBody(scope));
+            var saved = this.EnterBody(scope.Body);
             try
             {
                 if (subject.Kind is BoundTypeKind.FunctionItem or BoundTypeKind.Closure)
@@ -743,7 +743,7 @@ public sealed partial class Binding
     // group, each below its transparent wrappers (UnwrapTransparentType, that rule's owner, as SubjectBase reads them). A Core head (F.5)
     // is the base of a projection only, so it or any other node here is a broken contract: the clause's InternalInvariant_Kd, its one
     // record, and no subject, never "writes none".
-    private bool WritesTypeArguments(Koto? syntax, IsKoto clause)
+    private bool WritesTypeArguments(Koto? syntax, IsKoto? clause)
     {
         while (true)
         {
@@ -751,6 +751,9 @@ public sealed partial class Binding
             {
                 case GenericsKoto:
                     return true;
+                case IdentifierNameKoto or TypeSemanticsKoto { Type: null } when this.NamedAliasOf(syntax!) is { } alias:
+                    (syntax, clause) = (alias.TargetSyntax, null); // SPEC 18.2.2: a subject where its target, written there, is one.
+                    break;
                 case IdentifierNameKoto or TypeSemanticsKoto { Type: null }:
                     return false;
                 case SyntaxFormKoto { Akind: KotoKind.RootName } rooted:
@@ -760,7 +763,7 @@ public sealed partial class Binding
                     syntax = group.Type;
                     break;
                 case MemberAccessKoto path:
-                    if (this.WritesTypeArguments(path.Right, clause))
+                    if (this.NamedAliasOf(path) is { } member ? this.WritesTypeArguments(member.TargetSyntax, null) : this.WritesTypeArguments(path.Right, clause))
                     {
                         return true;
                     }
@@ -768,7 +771,11 @@ public sealed partial class Binding
                     syntax = path.Left;
                     break;
                 default:
-                    this.Record(clause, BindingRequirement.Internal, []);
+                    if (clause is not null)
+                    {
+                        this.Record(clause, BindingRequirement.Internal, []);
+                    }
+
                     return true;
             }
         }
@@ -809,9 +816,10 @@ public sealed partial class Binding
         var subjectProjections = this.projectionUses.Count; // The projection uses the subject's binding registers: from here to subjectEnd.
         var symbol = this.TypeName(clause.Left, bindingScope); // The subject's one lookup (Requirement, SPEC 8.2.1).
         var semantics = symbol?.Kind == BindingSymbolKind.SemanticsParameter;
-        var subject = semantics ? symbol!.Pair!.WholeType : this.SubjectType(clause.Left, symbol, bindingScope, this.TypeContext(clause.Left, bindingScope));
+        var subject = semantics ? symbol!.Pair!.WholeType : this.SubjectType(clause.Left, symbol, bindingScope, this.TypeContext(clause.Left));
         HirTables.WriteSymbol(clause.Left, symbol ?? HirTables.Symbol(clause.Left));
         this.PublishType(clause.Left, subject);
+        symbol = this.NamedAliasOf(clause.Left) is null ? symbol : subject?.Symbol;
         var subjectEnd = this.projectionUses.Count; // The requirement's own projection uses come after it and stay its own (SPEC 23.1.2).
         // SPEC 23.1.2: a subject that formed no Type because of a failure in it, its own or a part's (the published HasFailureCauses),
         // supplies none: the requirement binds against no subject, and a rejecting verdict rests on the subject.

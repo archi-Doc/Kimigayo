@@ -21,8 +21,9 @@ Source revision: SPEC at `81d0a63d1` (2026-12-28); its accessors at `191dab428` 
 - Choose top-level executable items in exactly one file **or** root-level `public func main() -> ()`.
   Libraries have neither executable top-level items nor automatic startup.
 - Kimi's direct members are open by default: `Array`, `Option`, `Console`, etc.; use `Console.writeLine(text)`.
-  At the file start, `alias A.B` opens direct members; `alias B = A.B` names a module/group qualifier.
-  Aliases are file-local; external modules must be direct project dependencies. `::` starts at the compilation root.
+  At the file start, `alias A.B` opens direct members for that file alone. `alias N = T` gives a module, a group or
+  any Type a name, also inside a group or a struct, with an access level as every declaration has.
+  External modules must be direct project dependencies. `::` starts at the compilation root.
 - Top-level variables and ordinary functions are file-local and take no access modifier. No struct, enum or group
   body can use them, and no named function can use a top-level variable. Put shared functions/data in a `group`.
   Access defaults to `private`; `internal` means this module; `public` still requires accessible enclosing containers.
@@ -315,7 +316,8 @@ struct View<T> {origin source}
 - Build text in steps in a buffer: `var buffer = Text.heap(0)`, `var writer = Text.writer(buffer@uniq)`, then
   `$tryWrite(writer@uniq, "id = \(id);")` for each part and `buffer@move.intoString()` at the end. Both return a
   `Result`, so use them with `try`.
-- Raw pointers are `raw/T`; dereference `*p` only in `unsafe` code. Safe references use `@follow`.
+- Raw pointers are `raw/T`; dereference `*p` only in `unsafe` code, which gives a value as `do` does:
+  `let first = unsafe => *p`. Safe references use `@follow`.
   See [§5](spec/05-raw-pointers-and-unsafe-memory.md) for validity and conversion obligations.
 - Target selection uses `#if condition` or `#switch` with indented `#case condition` / `#case _` arms; conditions
   read built-in names (`windows`, `debug`, `os == "linux"`) and the project's CompileTimeSettings, never Types or

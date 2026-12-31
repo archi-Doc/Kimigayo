@@ -2744,6 +2744,99 @@ public sealed partial class MirBorrowsTest
                 $"    y@follow = [8, 9]\n    let n = {at}@follow@follow\npublic func main() => ()\n").Replace("|", "\n    ", StringComparison.Ordinal);
     }
 
+    // SPEC 8.5.3, 8.5.4, 15.6.4: a law of a family holds at each application of it, so what it hands counts at every one that something names, whatever part of the law speaks of it: a
+    // Loan that such a callable may put into `k` lives while `k` does. `office`, `desk`: what the two Contracts state; `named`: what `late` says of the slot's Type.
+    [Theory]
+    [InlineData("associate View{origin a} is Desk<B>", "associate Tag|associate Hand is Out<Self.(Desk<B>).Tag, B>", "K", "T.(Office<@>).View{static}.(Desk<@>).Tag is K", "T.(Office<@>).View{static}.(Desk<@>).Hand.put(k, v@move)", "T.(Office<@>).View{static}.(Desk<@>).Tag")] // the slot's Type, by an identity
+    [InlineData("associate View{origin a} is Desk<B>", "associate Tag|associate Top is Box|associate Drawer is Box|Self.(Desk<B>).Drawer.(Box).Hand is Out<Self.(Desk<B>).Tag, B>", "T.(Office<@>).View{static}.(Desk<@>).Tag", "", "T.(Office<@>).View{static}.(Desk<@>).Drawer.(Box).Hand.put(k, v@move)", "T.(Office<@>).View{static}.(Desk<@>).Tag")] // below a second projection, whose sibling comes first
+    [InlineData("associate View{origin a} is Desk<B>", "associate Top is Slot<B>|associate Drawer is Slot<B>", "K", "T.(Office<@>).View{static}.(Desk<@>).Drawer.(Slot<@>).Tag is K", "T.(Office<@>).View{static}.(Desk<@>).Drawer.(Slot<@>).Hand.put(k, v@move)", "T.(Office<@>).View{static}.(Desk<@>).Drawer.(Slot<@>).Tag")] // two of one kind, the second named at its application
+    [InlineData("associate Tag{origin a}|associate Hand{origin a} is Out<Self.(Office<B>).Tag{a}, B>", "", "T.(Office<@>).Tag{static}", "", "T.(Office<@>).Hand{static}.put(k, v@move)", "T.(Office<@>).Tag{static}")] // the law's argument
+    [InlineData("associate Tag{origin a}|associate Hand{origin a} is Out<Self.(Office<B>).Tag{a}, B>", "", "K", "T.(Office<@>).Tag{static} is K", "T.(Office<@>).Hand{static}.put(k, v@move)", "T.(Office<@>).Tag{static}")] // the law's argument, by an identity
+    [InlineData("associate Tag{origin a}|associate Hand{origin a, origin b} is Out<Self.(Office<B>).Tag{b}, B>", "", "T.(Office<@>).Tag{static}", "", "T.(Office<@>).Hand{o, static}.put(k, v@move)", "T.(Office<@>).Tag{static}")] // one of two parameters
+    [InlineData("associate Tag{origin a}|associate Hand{origin a, origin b} is Out<Self.(Office<B>).Tag{a and b}, B>", "", "T.(Office<@>).Tag{static}", "", "T.(Office<@>).Hand{static, static}.put(k, v@move)", "T.(Office<@>).Tag{static}")] // a meet of two parameters
+    [InlineData("associate Cup{origin a}|associate Tap{origin a} is Pours<Self.(Office<B>).Cup{a}, B>|associate Hand{origin a} is Out<B, Self.(Office<B>).Cup{a}>", "", "B", "", "let c = T.(Office<@>).Tap{static}.pour(v@move)|T.(Office<@>).Hand{static}.put(k, c@move)", "")] // two laws that meet at an application which nothing names
+    public void ALawIsReadAtEachApplicationThatSomethingNames(string office, string desk, string slot, string clause, string put, string named)
+    {
+        Assert.Equal("ComparisonLoanConflict_Kd y@follow = [8, 9]", Records(LendsByALaw(office, desk, slot, clause, put, named, "y@follow[0]@ref")));
+        Assert.Equal(string.Empty, Records(LendsByALaw(office, desk, slot, clause, put, named, "first")));
+    }
+
+    // SPEC 15.6.4 ("itself or in a value that holds it"), 8.5.3 (PLAN G4167, G4134): a law counts at each application that a declared Type of the contract stores, at any depth: `word` is given a
+    // step that holds a rule from a line to a word of it, so its result may be of the line. A rule at the line's Origin alone relates it with no word, nor does a Type that only knows the family.
+    [Theory]
+    [InlineData("struct Step@|    public let r: T.R{i, o}")]
+    [InlineData("struct Step@|    public let r: (i32, Option<T.R{i, o}>)")]
+    [InlineData("struct Cell<V>|    public let v: V|struct Step@|    public let r: Cell<T.R{i, o}>")]
+    [InlineData("enum Step@|    By(i32, T.R{i, o})|    Not")]
+    [InlineData("struct Inner@|    public let r: T.R{i, o}|struct Step@|    public let s: Inner<T>{i: i, o: o}")]
+    [InlineData("struct Inner@|    public let r: T.R{i, o}|struct Step@|    public let s: Array<obj/Inner<T>{i: i, o: o}>")]
+    [InlineData("open struct Inner@|    public let r: T.R{i, o}|struct Step<T> {origin i, origin o}: Inner<T>{i: i, o: o}|    T is Rules|    public let n: i32")]
+    [InlineData("struct Step@|    public let r: T.R{i, o}|    public let next: Option<obj/Step<T>{i: i, o: o}>")]
+    [InlineData(
+        "contract Make<V>|    func make(self: ref/Self) -> V|contract Makers: Rules|    associate M{origin i, origin o} is Make<Inner<Self>{i: i, o: o}>|" +
+        "struct Inner@|    public let r: T.R{i, o}|struct Step<T> {origin i, origin o}|    T is Makers|    public let m: T.M{i, o}",
+        "ComparisonLoanConflict_Kd line@follow = [8, 9]",
+        "Makers")] // what the law's value gives stores the rule
+    [InlineData("struct Step@|    public let r: T.R{i, i}|    public let o: ref{o}/i32", "")]
+    [InlineData("struct Inner@|    public let r: T.R{i, o}|struct Step@|    public let s: Inner<T>{i: i, o: i}|    public let o: ref{o}/i32", "")]
+    [InlineData("struct Step@|    public let r: ref{i}/T.Mark|    public let o: ref{o}/i32", "")]
+    public void ALawIsReadAtEachApplicationThatADeclaredTypeStores(string step, string records = "ComparisonLoanConflict_Kd line@follow = [8, 9]", string knows = "Rules")
+    {
+        const string Write = "    line@follow = [8, 9]\n", Read = "    let n = r@follow\n";
+        Assert.Equal(records, Records(Taken(Write + Read)));
+        Assert.Equal(string.Empty, Records(Taken(Read + Write)));
+
+        string Taken(string end)
+            => "contract Rule<A, B>\n    func apply(self: ref/Self, a: A) -> B\ncontract Rules\n    associate Mark\n    associate R{origin i, origin o} is Rule<ref{i}/Array<i32>, ref{o}/i32>\n" +
+                $"{step.Replace("@", "<T> {origin i, origin o}|    T is Rules", StringComparison.Ordinal).Replace('|', '\n')}\n" +
+                $"func word<T>(s: ref/Step<T>{{i: origin i, o: origin o}}, line: ref{{i}}/Array<i32>) -> ref{{o}}/i32\n    T is {knows}\n    $abort(\"x\")\n" +
+                $"func late<T>(s: ref/Step<T>{{i: origin i, o: origin o}}, line: uniq{{i}}/Array<i32>)\n    T is {knows}\n    let r = word(s, line@follow@ref)\n{end}public func main() => ()\n";
+    }
+
+    // SPEC 8.5.4: a law whose family has a formation condition (`for`) hands nothing at an application that the premises do not form, for no body can name it: a Loan given to `write` ends with it.
+    [Theory]
+    [InlineData("", "return", "", "")]
+    [InlineData("T.(Office<@>).Mark is Owned", "T.(Office<@>).Hand{static}.put(k, v@move)", "T.(Office<@>).Mark is Owned\n    ", "ComparisonLoanConflict_Kd y@follow = [8, 9]")]
+    public void ALawHandsNothingAtAnApplicationThatCannotBeFormed(string clause, string put, string given, string records)
+        => Assert.Equal(
+            records,
+            Records(LendsByALaw(
+                "associate Mark|associate Tag{origin a}|associate Hand{origin a} is Out<Self.(Office<B>).Tag{a}, B> for ref{a}/Self.(Office<B>).Mark", string.Empty, "T.(Office<@>).Tag{static}", clause, put, given + "T.(Office<@>).Tag{static}", "y@follow[0]@ref")));
+
+    // SPEC 8.5.3, 8.5.4: a family of two Origins that the parts of another family mirror. Its laws are read at some 600 applications, each once, whatever a law calls its parameters: matched
+    // again under each of their names, they passed the bound, and the call of `straight`, which gives the second of two numbers, was a limit.
+    [Theory]
+    [InlineData("    let n = r@follow\n    y = 8\n", "")]
+    [InlineData("    y = 8\n    let n = r@follow\n", "ComparisonLoanConflict_Kd y = 8")]
+    public void AMirroredFamilyBelowAFamilyStaysWithinTheBound(string end, string records)
+        => Assert.Equal(records, Records(
+            "contract Picker\n    associate Out{origin a, origin b}\n    func pick(self: ref/Self, x: ref{origin a}/i32, y: ref{origin b}/i32) -> Self.(Picker).Out{a, b}\n" +
+            "contract Mirror<U>: Picker\n    U is Picker\n    associate Picker.Out{origin o, origin p} is U.(Picker).Out{p, o}\n" +
+            "contract Holder\n    associate Part{origin q} is Picker\n    func part(self: ref/Self, x: ref{origin q}/i32) -> Self.(Holder).Part{q}\n" +
+            "contract Straight<U>: Picker\n    U is Holder\n    associate Picker.Out{origin o, origin p} is U.(Holder).Part{o}.(Picker).Out{o, p}\n" +
+            "contract Mirrored<X>: Holder\n    X is Picker\n    associate Holder.Part{_} is Mirror<X>\n" +
+            "func straight<T, U, X>(t: ref/T, x: ref{origin a}/i32, y: ref{origin b}/i32) -> X.(Picker).Out{b, a}\n    T is Straight<U>\n    U is Mirrored<X>\n    let r = t.pick(x, y)\n    return r@move\n" +
+            "struct First\n    Self is Picker\n    associate Picker.Out{origin o, _} is ref{o}/i32\n    public init() => ()\n" +
+            "    public func pick(self: ref/Self, x: ref{origin a}/i32, y: ref{origin b}/i32) -> ref{a}/i32 => x\n" +
+            "struct Last\n    Self is Mirror<First>\n    associate Picker.Out{_, origin p} is ref{p}/i32\n    public init() => ()\n" +
+            "    public func pick(self: ref/Self, x: ref{origin a}/i32, y: ref{origin b}/i32) -> ref{b}/i32 => y\n" +
+            "struct Hall\n    Self is Mirrored<First>\n    associate Holder.Part{_} is Last\n    public init() => ()\n    public func part(self: ref/Self, x: ref{origin q}/i32) -> Last => Last.init()\n" +
+            "struct Plain\n    Self is Straight<Hall>\n    associate Picker.Out{_, origin p} is ref{p}/i32\n    public init() => ()\n" +
+            "    public func pick(self: ref/Self, x: ref{origin a}/i32, y: ref{origin b}/i32) -> ref{b}/i32 => y\n" +
+            $"public func main() -> ()\n    var y: i32 = 7\n    let x: i32 = 3\n    let r = straight<Plain, Hall, First>(Plain.init()@ref, x@ref, y@ref)\n{end}"));
+
+    // A Loan that `write` is given with `value` and may put into `k` by a law of Office or Desk, whose own statements are `office` and `desk`; `late` says that `named` is the slot's Type.
+    private static string LendsByALaw(string office, string desk, string slot, string clause, string put, string named, string value)
+    {
+        var (own, given) = slot == "K" ? (", K", ", ref{c}/i32") : (string.Empty, string.Empty);
+        return "contract Out<A, B>\n    func put(k: uniq/A, v: B) -> ()\ncontract Pours<A, B>\n    func pour(v: B) -> A\ncontract Box\n    associate Hand\n" +
+            $"contract Slot<B>\n    associate Tag\n    associate Hand is Out<Self.(Slot<B>).Tag, B>\ncontract Desk<B>\n{Lines(desk, 4, "a")}contract Office<B>\n{Lines(office, 4, "a")}" +
+            $"func write<T{own}, B>(t: ref{{origin o}}/T, k: uniq/{slot}, v: B) -> ()\n    T is Office<B>\n{Lines(clause, 4, "a")}{Lines(put, 4, "a")}".Replace("@>", "B>", StringComparison.Ordinal) +
+            "func late<T>(t: ref{origin o}/T, first: ref{origin c}/i32, y: uniq{c}/Array<i32>) -> i32\n    T is Office<ref{c}/i32>\n" +
+            (named.Length == 0 ? string.Empty : $"    {named.Replace("@>", "ref{c}/i32>", StringComparison.Ordinal)} is ref{{c}}/i32\n") +
+            $"    var k = first\n    write<T{given}, ref{{c}}/i32>(t, k@uniq, {value})\n    y@follow = [8, 9]\n    return k@follow\npublic func main() => ()\n";
+    }
+
     // The lines of `text`, parted by `|`, `indent` deep, with a Borrow at `origin` for @R, which declares it at its first place in a function.
     private static string Lines(string text, int indent, string origin)
         => string.Concat(Regex.Replace(text, "(?<=func [^@]*)@R", $"ref{{origin {origin}}}/i32").Replace("@R", $"ref{{{origin}}}/i32", StringComparison.Ordinal).Split('|').Select(x => $"{new string(' ', indent)}{x}\n"));

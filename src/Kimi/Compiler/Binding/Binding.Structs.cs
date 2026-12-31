@@ -335,7 +335,7 @@ public sealed partial class Binding
         var path = this.NamePath(member.Left, scope, arity: Omitted);
         var projection = path.End == PathEnd.Projection ? UseNode(member.Left) as MemberAccessKoto : null;
         Koto? projectionRecorded = null;
-        var projected = projection is not null ? this.BindAssociatedProjection(projection, scope, this.TypeContext(projection, scope), out projectionRecorded) : null;
+        var projected = projection is not null ? this.BindAssociatedProjection(projection, scope, this.TypeContext(projection), out projectionRecorded) : null;
         if (path.Symbol is null && projected is null)
         {
             // A qualifier that names no Type is reported by the call as missing or inaccessible (BindCall), or rests on what its lookup read.
@@ -377,7 +377,7 @@ public sealed partial class Binding
             unwrapped = UnwrapTypeSyntax(root.Operands[0]);
         }
 
-        if (unwrapped is GenericsKoto || symbol.SelfOf is not null ||
+        if (unwrapped is GenericsKoto || symbol.SelfOf is not null || this.NamedAliasOf(syntax) is not null ||
             symbol.Declaration is not StructKoto { GenericParameterNodes.Count: > 0 })
         {
             return this.EnumQualifierType(syntax, symbol, scope, null);

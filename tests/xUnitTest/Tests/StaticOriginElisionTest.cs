@@ -56,6 +56,20 @@ public class StaticOriginElisionTest(ITestOutputHelper output)
     public void AStaticThatStoresABorrowIsJudgedInItsBodiesAndUses(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "public func main() => ()\n", records);
 
+    // SPEC 15.4.4, 15.3.6, 11.8 (PLAN G4031): a Type written in a static's initializer may omit an Origin wherever it stands there, in the expression itself, in a block and in an arm: the
+    // Property gives the declaration row, not the scope that asks.
+    [Theory]
+    [InlineData("zero-v", "Holder.zero()")]
+    [InlineData("none-v", "Tool.ignore(Option<ref/i32>.None)")]
+    [InlineData("do-v", "do\n        let k = 1\n        exit Holder.zero() + k")]
+    [InlineData("if-v", "if Config.big => Holder.zero() else => 1")]
+    public void ATypeInAStaticsInitializerMayOmitAnOrigin(string form, string initializer)
+    {
+        var program = "struct Holder {origin a}\n    public let item: ref{a}/i32\n    public init(item: ref{a}/i32) => self.item = item\n    public func zero() -> i32 => 0\n" +
+            "group Tool\n    public func ignore<T>(x: T) -> i32 => 7\ngroup Config\n    public let big: bool = true\ngroup G\n    public let v: i32 = " + initializer + "\npublic func main() => ()\n";
+        CompilationTestHelper.AssertRecordsAtLines(form, program, string.Empty);
+    }
+
     // SPEC 15.4.2, 15.2.3: an omitted exclusive layer has no default in static storage; a slot's is `static` whatever its Type stores behind
     // it. The missing initializer is a record of its own (SPEC 11.8, 23.1.2).
     [Theory]
@@ -226,7 +240,7 @@ public class StaticOriginElisionTest(ITestOutputHelper output)
         var identity = SourceIdentity.FromPath(path);
         foreach (var related in new[] { false, true })
         {
-            var records = WorkspaceCheck.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, related)[identity];
+            var records = DiagnosticPlacement.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, related)[identity];
             Assert.Equal(code, records[0].Code);
             Assert.Equal(record.Display!.Range!.Value, records[0].Range);
             output.WriteLine(System.Text.Json.JsonSerializer.Serialize(records));

@@ -117,7 +117,7 @@ public sealed class SyntaxDiagnosticTest(ITestOutputHelper output)
         var identity = SourceIdentity.FromPath(path);
         foreach (var related in new[] { false, true })
         {
-            var sent = Assert.Single(WorkspaceCheck.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, related)[identity]);
+            var sent = Assert.Single(DiagnosticPlacement.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, related)[identity]);
             Assert.Equal(error.Display!.Range, sent.Range);
             Assert.Equal(error.Code, sent.Code);
             Assert.Contains(error.Message, sent.Message, StringComparison.Ordinal);
@@ -160,7 +160,7 @@ public sealed class SyntaxDiagnosticTest(ITestOutputHelper output)
         var identity = SourceIdentity.FromPath(check.Sources[check.Diagnostics[0].Source].Path!);
         foreach (var related in new[] { false, true })
         {
-            var sent = WorkspaceCheck.Place(check, [identity], identity, related)[identity];
+            var sent = DiagnosticPlacement.Place(check, [identity], identity, related)[identity];
             Assert.Equal(check.Diagnostics.Select(static x => x.Code), sent.Select(static x => x.Code));
             Assert.Equal(check.Diagnostics.Select(static x => x.Display!.Range), sent.Select(static x => (SourceRange?)x.Range));
         }
@@ -197,7 +197,7 @@ public sealed class SyntaxDiagnosticTest(ITestOutputHelper output)
         var identity = SourceIdentity.FromPath(check.Sources[check.Diagnostics[0].Source].Path!);
         foreach (var related in new[] { false, true })
         {
-            foreach (var sent in WorkspaceCheck.Place(check, [identity], identity, related)[identity])
+            foreach (var sent in DiagnosticPlacement.Place(check, [identity], identity, related)[identity])
             {
                 Assert.Equal(lines[sent.Range.End.Line].TrimEnd().Length, sent.Range.End.Character);
             }

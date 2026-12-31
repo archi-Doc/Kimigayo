@@ -64,7 +64,7 @@ public class ReferenceDiagnosticTest
         var identity = SourceIdentity.FromPath(path);
         foreach (var capability in new[] { false, true })
         {
-            var sent = Assert.Single(WorkspaceCheck.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, capability)[identity]);
+            var sent = Assert.Single(DiagnosticPlacement.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, capability)[identity]);
             Assert.Equal(record.Code, sent.Code);
             Assert.Equal(record.Display!.Range, sent.Range);
         }
@@ -182,7 +182,7 @@ public class ReferenceDiagnosticTest
         var identity = SourceIdentity.FromPath(path);
         foreach (var capability in new[] { false, true })
         {
-            var sent = Assert.Single(WorkspaceCheck.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, capability)[identity]);
+            var sent = Assert.Single(DiagnosticPlacement.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, capability)[identity]);
             Assert.Equal(record.Code, sent.Code);
             Assert.Equal(record.Display!.Range, sent.Range);
         }

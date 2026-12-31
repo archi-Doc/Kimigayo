@@ -139,7 +139,7 @@ public class VirtualModuleTest(ITestOutputHelper output)
         var library = SourceIdentity.FromPath("library.kimi");
         foreach (var relatedInformation in new[] { false, true })
         {
-            var diagnostics = WorkspaceCheck.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [root, library], root, relatedInformation)[root];
+            var diagnostics = DiagnosticPlacement.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [root, library], root, relatedInformation)[root];
             Assert.Equal(2, diagnostics.Length);
             var sent = Assert.Single(diagnostics, x => x.Code == "InaccessibleBinding_Kd");
             Assert.Equal(6, sent.Range.Start.Line);

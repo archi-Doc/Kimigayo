@@ -232,7 +232,7 @@ public sealed partial class Binding
         for (var p = 0; parts is not null && p < parts.Count; p++)
         {
             var (member, written, _, _) = parts[p];
-            var origin = written is null ? null : this.SuppliedAtUse(written, use, RegionCases.Every);
+            var origin = this.PartOrigin(written, use);
             var leaf = this.RefutedLeaf(parts[p], origin, rest.Scope, use, body);
             if (first.Member < 0 || member < first.Member)
             {
@@ -294,7 +294,7 @@ public sealed partial class Binding
                     {
                         var next = parts[frame.Next++];
                         (type, slot) = (next.Type, next.Slot);
-                        origin = next.Origin is { } written ? this.SuppliedAtUse(written, use, RegionCases.Every) : null;
+                        origin = this.PartOrigin(next.Origin, use);
                         break;
                     }
                 }
@@ -309,6 +309,23 @@ public sealed partial class Binding
         {
             this.ownedFrames.Return(frames, clearArray: true);
         }
+    }
+
+    // The Origin of a part as its record names it: read at the use (SuppliedAtUse), a meet without its operands that rest, whose conjuncts hold
+    // (HoldsResting; SPEC 23.1.2, PLAN G3774): the part fails by the others alone.
+    private BoundOrigin? PartOrigin(BoundOrigin? written, Koto use)
+    {
+        var origin = written is null ? null : this.SuppliedAtUse(written, use, RegionCases.Every);
+        BoundOrigin? standing = null;
+        for (var i = 0; i < origin?.Operands.Count; i++)
+        {
+            if (!this.Rests(origin.Operands[i]))
+            {
+                standing = standing is null ? origin.Operands[i] : this.Meet(standing, origin.Operands[i]);
+            }
+        }
+
+        return standing ?? origin;
     }
 
     // SPEC 15.6.5: whether a leaf Origin cannot outlive `static`, read from the relation's judge in `body` at `use` (the forming body, or

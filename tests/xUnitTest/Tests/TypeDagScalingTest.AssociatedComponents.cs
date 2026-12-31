@@ -105,16 +105,24 @@ public partial class TypeDagScalingTest
 
     // PLAN G3554 (review 2, point 3): a request proves each `T is C` once for a hold and a state of the premises, so a condition that asks one
     // conformance at 2^n occurrences takes 3n + 3 proofs over Terms and n + 3 over Contracts (42,987 at 10 each without the store, and no end at 20).
-    // Terms stops at 14: the checks outside a request ask the condition at every occurrence, as they did before. In a cycle (PLAN Q-1724) the
-    // condition meets a value with no answer yet, and what it asks from there on is not proven: 7n + 17 proofs (a multiple of 2^n when it was).
-    // 14 levels stay under the premise limit, which 16 pass (SPEC 8.3.3, DECISIONS Q104).
+    // In a cycle (PLAN Q-1724) the condition meets a value with no answer yet, and what it asks from there on is not proven: 7n + 17 proofs (a multiple of
+    // 2^n when it was). 14 levels stay under the premise limit, which 16 pass (SPEC 8.3.3, DECISIONS Q104).
+    // PLAN G3663, G3460, G1023, G2313: the proofs below an open obligation are kept too, so the checks outside a request ask each
+    // conformance once and count here: 10n + 4, 2n + 4 and 2n + 7 more. What a Type asks twice at each of its n layers takes 4n proofs (`pair`) and 2n (`argument`), and
+    // n(3n + 1) / 2 where each of the n Types written is judged by itself (`clause`).
     [Theory]
-    [InlineData("shared condition, Terms", 10, 33)]
-    [InlineData("shared condition, Terms", 14, 45)]
-    [InlineData("shared condition, Contracts", 10, 13)]
-    [InlineData("shared condition, Contracts", 14, 17)]
-    [InlineData("shared condition in a cycle", 10, 87)]
-    [InlineData("shared condition in a cycle", 14, 115)]
+    [InlineData("shared condition, Terms", 10, 137)]
+    [InlineData("shared condition, Terms", 20, 267)]
+    [InlineData("shared condition, Contracts", 10, 37)]
+    [InlineData("shared condition, Contracts", 14, 49)]
+    [InlineData("shared condition in a cycle", 10, 114)]
+    [InlineData("shared condition in a cycle", 14, 150)]
+    [InlineData("asked twice, clause", 10, 155)]
+    [InlineData("asked twice, clause", 24, 876)]
+    [InlineData("asked twice, pair", 10, 40)]
+    [InlineData("asked twice, pair", 24, 96)]
+    [InlineData("asked twice, argument", 10, 20)]
+    [InlineData("asked twice, argument", 24, 48)]
     public async Task ARequestProvesEachConformanceOnce(string shape, int size, int proofs)
     {
         var cancel = TestContext.Current.CancellationToken;
@@ -122,6 +130,54 @@ public partial class TypeDagScalingTest
         Assert.Same(run, await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(60), cancel)));
         var c = await run;
         Assert.Equal((shape, size, proofs, 0), (shape, size, c.Binding.RequestProofWork, CompilationTestHelper.PublishedErrors(c).Length));
+    }
+
+    // SPEC 8.3.3 Limits (PLAN G3461): each step asks for a taller Type, one (`one`) or two (`two`, 2^n of them below the height of a Type), without an end, also
+    // where the use forms the associated Type that grows (`form`). The proof ends at the located limit once it has asked ProofLimit conformances (no answer in 60 s before).
+    [Theory(Timeout = 60000)]
+    [InlineData(
+        "one",
+        "contract C\n    associate X\ncontract D\n    associate Y\nstruct P<T>\n    T is C\n    T.(C).X is D\n    Self is D\n    associate Y is T.(C).X.(D).Y\nstruct K<U>\n    Self is C\n    associate X is P<K<Option<U>>>\nstruct Z\n    public let z: Option<P<K<i32>>.(D).Y>\n()",
+        "AnalysisLimit_Kd: associate X is P<K<Option<U>>> | AnalysisLimit_Kd: public let z: Option<P<K<i32>>.(D).Y> | TypeHeightLimit_Kd: public let z: Option<P<K<i32>>.(D).Y>")]
+    [InlineData(
+        "two",
+        "contract E\ncontract Has0\n    associate Item0\ncontract Has1\n    associate Item1\nstruct P<T>\n    Self is Has0\n    associate Has0.Item0 is W<P<Option<T>>>\n    Self is Has1\n    associate Has1.Item1 is W<P<(T, T)>>\nstruct W<T>\n    T is Has0\n    T is Has1\n    T.(Has0).Item0 is E\n    T.(Has1).Item1 is E\n    Self is E\nstruct Z\n    public let z: Option<W<P<i32>>>\n()",
+        "AnalysisLimit_Kd: associate Has0.Item0 is W<P<Option<T>>> | AnalysisLimit_Kd: public let z: Option<W<P<i32>>>")]
+    [InlineData(
+        "form",
+        "contract Holder\n    associate Element\ncontract Mk\n    associate Next\nstruct G<T>\n    T is Mk\n    T.(Mk).Next is Holder\n    Self is Holder\n    associate Element is Option<T.(Mk).Next.(Holder).Element>\nstruct S<T>\n    Self is Mk\n    associate Next is G<S<Option<T>>>\nfunc use<X>(x: ref/X)\n    X is Holder\n    let o: Option<X.Element> = .None\n    ()\nfunc f(x: ref/G<S<i32>>) => use(x)\n()",
+        "AnalysisLimit_Kd: associate Next is G<S<Option<T>>> | AnalysisLimit_Kd: func f(x: ref/G<S<i32>>) => use(x)")]
+    public async Task AProofThatGrowsWithoutAnEndIsALimit(string form, string program, string records)
+    {
+        var found = await Task.Run(() => CompilationTestHelper.RecordsAtLines(program), TestContext.Current.CancellationToken);
+        Assert.Equal((form, records), (form, string.Join(" | ", found)));
+    }
+
+    // A condition that asks n conformances of one Type is a proof of n + 1, and ProofLimit is the most (valid by SPEC 8.8.1, the longer one past the limit).
+    [Theory]
+    [InlineData(Kimi.Compiler.Binding.ProofLimit - 1, "")]
+    [InlineData(Kimi.Compiler.Binding.ProofLimit, "AnalysisLimit_Kd: func use(w: ref/W<L>) => need(w)")]
+    public void AProofAsksNoMoreConformancesThanItsLimit(int asked, string records)
+    {
+        var all = Enumerable.Range(0, asked).ToArray();
+        var program = string.Concat(all.Select(static i => $"contract C{i}\n")) + "contract K\nstruct L\n" + string.Concat(all.Select(static i => $"    Self is C{i}\n")) +
+            $"struct W<T>\n    Self is K when {string.Join(", ", all.Select(static i => $"T is C{i}"))}\nfunc need<T>(t: ref/T)\n    T is K\n    ()\nfunc use(w: ref/W<L>) => need(w)\n()";
+        CompilationTestHelper.AssertRecordsAtLines($"{asked}", program, records);
+    }
+
+    // SPEC 8.3.3: whether a limit is reached never depends on the order of checks. Each definition of a chain asks the next one's conformance (Box<N> is K where N is T), which
+    // is verified on the way where it is not yet: a verification counts its own proofs, so a chain longer than ProofLimit is accepted in both orders. It
+    // keeps the table from one proof to the next, though, so beside the limit the order can still decide (UNSETTLED_CODE, Q-1842's review row 1).
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AVerificationOnTheWayCountsItsOwnProofs(bool reversed)
+    {
+        const int Length = Kimi.Compiler.Binding.ProofLimit + 50;
+        var definitions = Enumerable.Range(0, Length).Select(static i => $"struct N{i}\n    Self is T\n    associate Child is Box<N{i + 1}>\n");
+        var program = "contract K\ncontract T\n    associate Child is K\nstruct Leaf\n    Self is K\nstruct Box<X>\n    Self is K when X is T\n" +
+            $"struct N{Length}\n    Self is T\n    associate Child is Leaf\n" + string.Concat(reversed ? definitions.Reverse() : definitions) + "()";
+        CompilationTestHelper.AssertRecordsAtLines($"{reversed}", program, string.Empty);
     }
 
     [Fact]
@@ -323,6 +379,7 @@ public partial class TypeDagScalingTest
         "shared condition, Terms" => Verification.AssociatedInferenceWorkloads.SharedConditionTerms(size),
         "shared condition, Contracts" => Verification.AssociatedInferenceWorkloads.SharedConditionContracts(size),
         "shared condition in a cycle" => Verification.AssociatedInferenceWorkloads.SharedConditionInCycle(size),
+        "asked twice, clause" or "asked twice, pair" or "asked twice, argument" => Verification.AssociatedInferenceWorkloads.TwiceAsked(shape["asked twice, ".Length..], size),
         "identity-premise chain" => Verification.AssociatedInferenceWorkloads.IdentityPremiseChain(size),
         _ => Verification.AssociatedInferenceWorkloads.TwoValueChainBackEdge(size),
     };

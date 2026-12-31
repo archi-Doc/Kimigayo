@@ -51,7 +51,7 @@ public sealed partial class Binding
                 return written.OriginEntries;
             }
 
-            if (writer.Parent is not (ParenthesizedTypeKoto or TypeSemanticsKoto { IsTransparentWrapper: true }))
+            if (writer.Parent is not (ParenthesizedTypeKoto or TypeSemanticsKoto { IsTransparentWrapper: true } or SyntaxFormKoto { Akind: KotoKind.RootName }))
             {
                 return null;
             }
@@ -402,7 +402,7 @@ public sealed partial class Binding
     {
         _ = ListOf(name.Parent!, out var application);
         var scope = this.ConstraintScope(application);
-        var context = this.TypeContext(application, scope);
+        var context = this.TypeContext(application);
         if (context.Position == TypePosition.Parameter || (context.Position == TypePosition.Result && AssumesResult(context.Owner)))
         {
             return;

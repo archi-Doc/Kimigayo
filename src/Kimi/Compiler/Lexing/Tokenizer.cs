@@ -6,6 +6,7 @@ using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
+using Kimi.Checking;
 using Kimi.Compiler.Helper;
 using Kimi.Compiler.Parsing;
 using Kimi.Diagnostics;
@@ -1601,7 +1602,7 @@ EndOfFile:
                 this.Documentation ??= new(this.sourceDocument, this.OptionalHoverOwner);
                 this.Documentation.AddLine(this.position, this.position + (idx < 0 ? this.span.Length : idx));
             }
-            catch (Exception ex) when (this.OptionalHoverOwner is not null && Compilation.OptionalHoverFailure(ex))
+            catch (Exception ex) when (this.OptionalHoverOwner is not null && HoverLimits.OptionalHoverFailure(ex))
             {
                 this.DocumentationFailed = true;
                 this.Documentation = null;

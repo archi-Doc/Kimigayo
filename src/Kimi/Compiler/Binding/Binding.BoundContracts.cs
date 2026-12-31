@@ -122,7 +122,7 @@ public sealed partial class Binding
         var generic = ContractApplication(unwrapped);
         if ((generic?.TypeArguments.Count ?? 0) != container.GenericParameterNodes.Count)
         {
-            this.BindUnappliedArguments(generic, scope, this.TypeContext(syntax, scope).Nested);
+            this.BindUnappliedArguments(generic, scope, this.TypeContext(syntax).Nested);
             this.Record(syntax, BindingRequirement.TypeMismatch, []);
             return null;
         }
@@ -165,7 +165,7 @@ public sealed partial class Binding
     // part, or a check of its own recorded at `syntax`: BindContractReference, its one caller, gives `syntax` the outcome.
     private BoundType? FormContractReference(Koto syntax, Koto unwrapped, GenericsKoto? generic, BindingSymbol declaration, BindingScope scope)
     {
-        var context = this.TypeContext(syntax, scope) with { SuppressOuter = true, Projected = ProjectionPath(syntax) is not null };
+        var context = this.TypeContext(syntax) with { SuppressOuter = true, Projected = ProjectionPath(syntax) is not null };
         BoundType? own = null;
         if (generic is not null)
         {

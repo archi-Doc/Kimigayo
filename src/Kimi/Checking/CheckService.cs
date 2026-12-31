@@ -97,7 +97,7 @@ internal static class CheckService
         {
             return create(state);
         }
-        catch (Exception ex) when (Compilation.OptionalHoverFailure(ex))
+        catch (Exception ex) when (HoverLimits.OptionalHoverFailure(ex))
         {
             fault = ex.Message;
             return null;

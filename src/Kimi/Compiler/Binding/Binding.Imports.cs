@@ -83,7 +83,7 @@ public sealed partial class Binding
             }
         }
 
-        if (candidates.Ends)
+        if (candidates.First is not null)
         {
             return this.SelectedPath(candidates, use, step);
         }
@@ -95,7 +95,7 @@ public sealed partial class Binding
             this.AddTypeCandidates(ref candidates, target is null ? null : MemberTypes(target, name), scope, role, arity, use, import);
         }
 
-        return candidates.Ends ? this.SelectedPath(candidates, use, step) : this.ImportMiss(use, failed);
+        return candidates.First is not null ? this.SelectedPath(candidates, use, step) : this.ImportMiss(use, failed);
     }
 
     // SPEC 9.5 stages 5 and 6 in the Value namespace: one stage's sources together (9.5.1). A use holds one imported environment, so two

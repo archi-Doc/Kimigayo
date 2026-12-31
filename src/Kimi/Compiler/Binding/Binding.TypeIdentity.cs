@@ -71,7 +71,7 @@ public sealed partial class Binding
     // Per view scope and Limited bit (HeadClasses), its table with the serial it is kept for (-1: kept, not memoized) and the first proof limit its build
     // wrote (W6), rebuilt in place at its next read (ReadingOf).
     private readonly Dictionary<(BindingScope Scope, bool Limited), (int Serial, IdentityClasses Classes, ICheckCause? Limit)> identityClasses = new();
-    private readonly HashSet<BindingScope> identityBuilding = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<BindingScope, int> identityBuilding = new(ReferenceEqualityComparer.Instance); // the scopes whose table forms, each with the number of obligations open where that began (formingRead)
     // A scope's recorded premise error, written by the validation step (RecordIdentityPremiseError, the one recorder of the classes' errors)
     // and by JudgeContractSelves (a Contract that the Type its Self is does not meet) before the first record, once per pass: whether it is
     // the owner's failure (the owner had none before it), whether an own class reached the closure limit, and the site of its first record
@@ -177,28 +177,10 @@ public sealed partial class Binding
         return null;
     }
 
-    // SPEC 15.6.5, DECISIONS R8-M56 (PLAN G2790 A): the body that holds `scope`, at which its identity table reads its Origins, one per table
-    // (a function of the scope): a function's own scope, named or anonymous, its Body or ExpressionBody (as JudgedAt reads it; never the
-    // function, whose BodyOwner is the body around it), and an owner inside a body that owner; none for a declaration's frame (a Type, a
-    // Contract, a bodyless function, a conditional conformance, a clause of a declaration), which reads the declarations alone, a Type
-    // declared in a body included (a nested signature reads the region itself, SPEC 15.3.4).
-    private static Koto? ScopeBody(BindingScope scope)
-    {
-        if (scope.Owner is FunctionKoto function)
-        {
-            return (Koto?)function.Body ?? function.ExpressionBody;
-        }
-
-        for (var (child, node) = (scope.Owner, scope.Owner.Parent); child is not DeclarationKoto && node is not null; (child, node) = (node, node.Parent))
-        {
-            if (node is FunctionKoto holder)
-            {
-                return ReferenceEquals(child, holder.Body) || ReferenceEquals(child, holder.ExpressionBody) ? scope.Owner : null;
-            }
-        }
-
-        return null;
-    }
+    // SPEC 15.6.5, DECISIONS R8-M56 (PLAN G2790 A): where in its body (BindingScope.Body) `scope` reads its Origins, one per table; none for a
+    // declaration's frame (a Type, a Contract, a bodyless function, a conditional conformance, a clause of a declaration), which reads the
+    // declarations alone, a Type declared in a body included (a nested signature reads the region itself, SPEC 15.3.4).
+    private static Koto? ScopeBody(BindingScope scope) => scope.Body.IsBody && JudgedAt(scope) is not FunctionKoto and var at ? at : null;
 
     // A publication starts (ContractSolver's ForgetKeptTables): every memoized table is rebuilt in place at its view's next read.
     private void ForgetIdentityClasses()
@@ -261,8 +243,9 @@ public sealed partial class Binding
         }
 
         completion = Completion.Provisional;
-        if (kept.Classes is { Reading: true } || !this.identityBuilding.Add(scope))
+        if (kept.Classes is { Reading: true } || !this.identityBuilding.TryAdd(scope, this.openObligations.Count))
         {
+            this.formingRead = Math.Min(this.formingRead, this.identityBuilding.GetValueOrDefault(scope)); // 0, so around every proof, for a table that a meet reads
             return null;
         }
 
@@ -512,7 +495,7 @@ public sealed partial class Binding
     // Unsupported (retentionUnsupported: a located Unsupported_Kd at its call, CallRetention.Unsupported), the one reader of Limited.
     private IdentityClasses? PremiseClassesOf(BoundType a, BoundType b, BindingScope scope)
     {
-        if (this.ClassesOf(scope, out _) is not { } view || !this.identityBuilding.Add(scope))
+        if (this.ClassesOf(scope, out _) is not { } view || !this.identityBuilding.TryAdd(scope, this.openObligations.Count))
         {
             return null;
         }
@@ -1017,7 +1000,7 @@ public sealed partial class Binding
         {
             var body = ScopeBody(scope);
             (a, b) = (this.IdentityEnd(a, scope.Owner, body, ref valued), this.IdentityEnd(b, scope.Owner, body, ref valued));
-            judged = body is null ? default : this.JudgedBody(scope);
+            judged = body is null ? default : scope.Body;
         }
 
         if (valued)
