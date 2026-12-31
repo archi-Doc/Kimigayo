@@ -394,7 +394,7 @@ public class InferenceSlotScalingTest
         static (int Walks, int Variables, long Relation) Work(int n, string t)
         {
             string List(Func<int, string> item) => string.Join(", ", Enumerable.Range(0, n).Select(item));
-            var c = CompilationTestHelper.BindSuccess("func j1(x: ref{origin q}/i32, y: Option<ref{q}/i32>) -> ref{q}/i32 => x\nfunc both(a: ref/i32, b: ref/i32) -> ref/i32 => b\n" +
+            var c = CompilationTestHelper.BindSuccess("func j1(x: ref{origin q}/i32, y: Option<ref{q}/i32>) -> ref{q}/i32 => x\nfunc both(a: ref/i32, b: ref/i32) -> ref{a and b}/i32 => b\n" +
                 $"func pick<T>({List(static i => $"x{i}: T")}) -> T => $abort(\"no\")\n" +
                 $"func f(p: ref/i32, {List(static i => $"q{i}: ref/i32")}) -> i32\n    let t = {t}\n    let k = pick({List(static i => $"both(t, q{i})")})\n    return 0\n");
             return (c.Binding.SlotWalkWork, c.Binding.SlotVariableWork, c.Binding.RelationVisitWork);

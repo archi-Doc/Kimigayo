@@ -1146,44 +1146,62 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.5.4: whether a specification uses its Origin parameter `name`: in its right-hand side or a clause attached to it. By the text
-    // (OriginParts), since no declaration inside it may hide the name (SPEC 15.3.4); a part that the parser refused counts as a use.
+    // SPEC 8.5.4, 15.3.4: where a part of a declaration writes the Name `name` of one of its Origins, in Origin braces and in clauses. By the text
+    // (OriginParts): what each such Name finds is the caller's question.
     private sealed class OriginUseWalk : KotoVisitor
     {
+        private readonly List<Koto> uses = [];
         private string name = string.Empty;
-        private bool used;
+        private bool refused;
 
         public override void Visit(Koto node)
         {
-            this.used |= IsRecovery(node, out _);
+            this.refused |= IsRecovery(node, out _);
             foreach (ref readonly var entry in EntriesOf(node))
             {
                 this.Read(entry.Value);
             }
 
-            if (!this.used)
+            if (node is OriginRelationKoto clause)
             {
-                node.VisitChildren(this);
+                this.Read(clause.Left);
+                this.Read(clause.Right);
             }
+
+            node.VisitChildren(this);
         }
 
+        // SPEC 8.5.4: whether a specification uses its Origin parameter `name`: in its right-hand side or a clause attached to it. No declaration inside it
+        // may hide the name (SPEC 15.3.4), and what the parser refused counts as a use.
         internal bool Uses(IsKoto clause, string name)
         {
-            (this.name, this.used) = (name, false);
-            this.Visit(clause.Right);
+            var used = this.Find(name, clause.Right) is not { Count: 0 };
             var relations = OriginClauses.Get(clause);
-            for (var i = 0; i < relations.Count; i++)
+            for (var i = 0; i < relations.Count && !used; i++)
             {
-                this.Read(relations[i].Left);
-                this.Read(relations[i].Right);
+                used = this.Find(name, relations[i]) is not { Count: 0 };
             }
 
-            return this.used;
+            return used;
+        }
+
+        // The places, or null where the parser refused some of the part, which may hold any. The next question empties the list.
+        internal List<Koto>? Find(string name, Koto part)
+        {
+            this.uses.Clear();
+            (this.name, this.refused) = (name, false);
+            this.Visit(part);
+            return this.refused ? null : this.uses;
         }
 
         private void Read(Koto expression)
         {
-            this.used |= OriginParts(expression, out var first, out var second, out _) == this.name || IsRecovery(expression, out _);
+            if (OriginParts(expression, out var first, out var second, out _) == this.name)
+            {
+                this.uses.Add(expression);
+                return;
+            }
+
             if (first is not null)
             {
                 this.Read(first);
