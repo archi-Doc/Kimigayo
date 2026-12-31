@@ -9,14 +9,11 @@ namespace Kimi.Checking;
 
 /// <summary>Supplies every file input of a check (SPEC 23.2.1): project and lock files, source files and directory listings.</summary>
 /// <remarks>
-/// Commands read the disk. The language server supplies open documents in place of their files and records each read.
-/// Failures surface as the exceptions the disk would raise, so the command paths report them unchanged.
+/// <see cref="UnitInputs"/> is the compiler's own, over the states of the inputs: a command's as its execution observed them on the disk, the
+/// language server's with open documents in place of their files. Failures surface as the exceptions the disk raised.
 /// </remarks>
 internal abstract class CheckInputSource
 {
-    /// <summary>Gets the source that reads the disk directly.</summary>
-    public static CheckInputSource Disk { get; } = new DiskInputSource();
-
     /// <summary>Tells whether an exception is a failure to name, list or read a user's input (SPEC 23.2.1; IMPL 20.3.1): an I/O or
     /// access failure, or a path the host cannot name. Its readers apply it only around their own reads of an input, where it reports
     /// the input's failure (the command's Input error, a dependency's project input failure, the language server's unestablished
@@ -71,25 +68,6 @@ internal abstract class CheckInputSource
     /// <param name="pattern">The file pattern, such as <c>*.kimi</c>.</param>
     /// <returns>Full paths in ordinal order.</returns>
     public abstract string[] GetFiles(string directory, string pattern);
-
-    private sealed class DiskInputSource : CheckInputSource
-    {
-        public override bool Exists(string path)
-            => File.Exists(path);
-
-        public override byte[] ReadAllBytes(string path)
-            => File.ReadAllBytes(path);
-
-        public override SourceContent ReadSource(string path)
-            => SourceContent.FromBytes(File.ReadAllBytes(path));
-
-        public override string[] GetFiles(string directory, string pattern)
-        {
-            var files = Directory.GetFiles(directory, pattern, SearchOption.TopDirectoryOnly);
-            Array.Sort(files, StringComparer.Ordinal);
-            return files;
-        }
-    }
 }
 
 /// <summary>The content of one source input: disk bytes, or the text of an open document with its file's BOM.</summary>

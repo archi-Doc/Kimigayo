@@ -20,7 +20,7 @@ internal static class CheckJsonOutput
     /// <returns>The exit code: zero when the result is accepted.</returns>
     public static int Run(KimiOptions options, string[] args, CancellationToken cancellationToken)
     {
-        var document = Create(options, args, cancellationToken);
+        var document = Create(options, args, new ObservedInputs(DiskReader.Read).Read, cancellationToken);
         Publish(Console.Out, document, cancellationToken);
         return document.Accepted ? 0 : 1;
     }
@@ -50,13 +50,13 @@ internal static class CheckJsonOutput
     /// <summary>Runs the check and forms its document.</summary>
     /// <param name="options">The command options; <c>Target</c> is the --Target value the project's target selection reads.</param>
     /// <param name="args">The inputs, selected as every command selects them (IMPL 20.3.1).</param>
+    /// <param name="supply">Gives the state of each input of the project; selection reads the disk.</param>
     /// <param name="cancellationToken">Cancels the check.</param>
-    /// <param name="inputSource">The project's reads, or the disk by default; selection reads the disk.</param>
     /// <returns>The document; a failed selection, or a project that cannot be loaded or whose target selection fails, is Blocked (SPEC 23.2.2).</returns>
-    internal static CheckDocument Create(KimiOptions options, string[] args, CancellationToken cancellationToken, CheckInputSource? inputSource = null)
+    internal static CheckDocument Create(KimiOptions options, string[] args, Func<InputKey, InputState> supply, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var inputs = new HashingInputSource(inputSource ?? CheckInputSource.Disk);
+        var inputs = new UnitInputs(supply);
         var target = options.Target;
         var solution = new Solution(Kimigayo.CreateSilent());
         IReadOnlyList<string>? failures;
@@ -76,7 +76,7 @@ internal static class CheckJsonOutput
 
         if (failures is not null)
         {
-            return CheckDocument.Create(CheckOutput.Blocked(default, [.. failures.Select(static x => (DiagnosticCode.ProjectLoadFailed_Kd, (string?)x))]), string.Empty, target, CheckMode.Product, options.Debug, inputs.Hashes);
+            return CheckDocument.Create(CheckOutput.Blocked(default, [.. failures.Select(static x => (DiagnosticCode.ProjectLoadFailed_Kd, (string?)x))]), string.Empty, target, CheckMode.Product, options.Debug, inputs);
         }
 
         // IMPL 20.3.1, 20.2.2, 20.3: the unit is every command's load of the input with its selection's settings (Solution.LoadProject);
@@ -84,7 +84,7 @@ internal static class CheckJsonOutput
         var input = solution.SolutionFile.Projects[0];
         if (solution.LoadProject(null, input, inputs, out var project) is { } failed)
         {
-            return CheckDocument.Create(failed, input, target, CheckMode.Product, options.Debug, inputs.Hashes);
+            return CheckDocument.Create(failed, input, target, CheckMode.Product, options.Debug, inputs);
         }
 
         // SPEC 23.2.1, 23.2.3: the unit's target is the project's selection (an implicit project's one target); the unit's check records
@@ -92,6 +92,6 @@ internal static class CheckJsonOutput
         // and Debug.
         target = project!.ProjectFile.SelectTarget(target).Target ?? target;
         var output = CheckService.Run(project, target, CheckMode.Product, options.Debug, inputs, cancellationToken);
-        return CheckDocument.Create(output, input, target, CheckMode.Product, options.Debug, inputs.Hashes);
+        return CheckDocument.Create(output, input, target, CheckMode.Product, options.Debug, inputs);
     }
 }

@@ -17,7 +17,7 @@ internal sealed class ProjectInputs
     private readonly Project project;
     private readonly string? target;
     private readonly bool test;
-    private readonly CheckInputSource source;
+    private readonly CheckInputSource? source;
     private readonly CancellationToken cancellationToken;
     private readonly HashSet<string>? testSources;
     private DependencyResolution? resolution;
@@ -26,9 +26,9 @@ internal sealed class ProjectInputs
     /// <param name="project">The loaded project.</param>
     /// <param name="target">The target, or null where the project's selection gives none; then the lock file is the only input.</param>
     /// <param name="mode">The mode.</param>
-    /// <param name="source">The source that reads them.</param>
+    /// <param name="source">The source that reads them, or null for a project made in memory, which has no input.</param>
     /// <param name="cancellationToken">Cancels the resolution of the graph.</param>
-    public ProjectInputs(Project project, string? target, CheckMode mode, CheckInputSource source, CancellationToken cancellationToken)
+    public ProjectInputs(Project project, string? target, CheckMode mode, CheckInputSource? source, CancellationToken cancellationToken)
     {
         this.project = project;
         this.target = target;
@@ -48,17 +48,19 @@ internal sealed class ProjectInputs
     /// in Product mode without <c>Dependencies</c> and for a project without a project file.</summary>
     public DependencyResolution? Resolution
         => this.resolution ??= this.project.FilePath is { } path && (this.test || this.project.ProjectFile.Dependencies.Count != 0)
-            ? DependencyResolver.Resolve(path, this.target!, this.project.LanguageVersion, this.cancellationToken, this.project.ProjectFile, this.test, this.source)
+            ? DependencyResolver.Resolve(path, this.Source, this.target!, this.project.LanguageVersion, this.cancellationToken, this.project.ProjectFile, this.test)
             : null;
 
     /// <summary>Gets the graph of the mode, resolved or not; null where the check has none.</summary>
     public DependencyPartition? Graph
         => this.test ? this.Resolution?.Test : this.Resolution?.Product;
 
+    private CheckInputSource Source => this.source ?? throw new InvalidOperationException("A project with input files is checked without a source that reads them.");
+
     /// <summary>Reads the lock file beside the project file.</summary>
     /// <returns>The bytes or the failure; exactly one is set.</returns>
     public (byte[]? Content, Exception? Failure) ReadLock()
-        => DependencyLock.Read(DependencyLock.PathForProject(this.project.FilePath!), this.source);
+        => DependencyLock.Read(DependencyLock.PathForProject(this.project.FilePath!), this.Source);
 
     /// <summary>Gives every source of the check in command order, each with its content or its failure: the graph's, which its resolution
     /// read (DECISIONS R9-M33), or the project's own; then, in Test mode, its TestSources in ordinal order.</summary>
@@ -100,7 +102,7 @@ internal sealed class ProjectInputs
 
         void Add(string path, bool isTestOnly)
         {
-            var (content, failure) = this.source.ReadSourceOrFailure(path);
+            var (content, failure) = this.Source.ReadSourceOrFailure(path);
             reads.Add((path, content, failure, 0, isTestOnly));
         }
     }

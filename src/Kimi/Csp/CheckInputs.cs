@@ -15,7 +15,7 @@ namespace Kimi.Csp;
 /// </remarks>
 internal sealed class CheckInputs
 {
-    private readonly Dictionary<InputKey, InputState> firstReads = new();
+    private readonly ObservedInputs firstReads;
     private readonly Func<ImmutableHashSet<InputKey>> changedAfterBase;
     private readonly Dictionary<string, List<string>> openByDirectory;
 
@@ -36,6 +36,7 @@ internal sealed class CheckInputs
         }
 
         this.openByDirectory = GroupOpenPaths(open);
+        this.firstReads = new(key => key.Kind == InputKind.File ? DiskReader.Read(key) : this.ReadListing(key, null));
     }
 
     /// <summary>Gets the committed snapshot.</summary>
@@ -82,18 +83,7 @@ internal sealed class CheckInputs
             throw new PendingInputException(key.ToString());
         }
 
-        if (this.Snapshot.Entries.TryGetValue(key, out var entry))
-        {
-            return entry.State;
-        }
-
-        if (!this.firstReads.TryGetValue(key, out var state))
-        {
-            state = key.Kind == InputKind.File ? DiskReader.ReadFile(key.Identity.Value) : this.ReadListing(key, null);
-            this.firstReads.Add(key, state);
-        }
-
-        return state;
+        return this.Snapshot.Entries.TryGetValue(key, out var entry) ? entry.State : this.firstReads.Read(key);
     }
 
     /// <summary>Gives what a unit's reader recorded with the revisions that the store registers it by.</summary>
@@ -128,7 +118,7 @@ internal sealed class CheckInputs
     public InputState ReadListing(InputKey key, InputState? reuse)
     {
         var directory = key.Identity.Value;
-        var disk = reuse?.DiskNames is not null ? reuse : DiskReader.ReadListing(directory, key.Pattern);
+        var disk = reuse?.DiskNames is not null ? reuse : DiskReader.Read(key);
         return DiskReader.MergeListing(key, disk, CollectionsMarshal.AsSpan(this.openByDirectory.GetValueOrDefault(directory)));
     }
 }

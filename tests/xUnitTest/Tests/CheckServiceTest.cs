@@ -52,7 +52,7 @@ public sealed partial class CheckServiceTest : IDisposable
         Assert.Equal(DiagnosticCategory.Input, failure.Category);
 
         var console = new CapturingConsole();
-        Assert.True(Project.TryCreate(new Kimigayo(console), null, project, out var loaded));
+        Assert.True(TestInputs.TryCreate(new Kimigayo(console), project, out var loaded));
         loaded.KimiOptions = new Kimi.Command.KimiOptions { Target = "unknown-none-elf" };
         Assert.False(await loaded.Check(TestContext.Current.CancellationToken));
         Assert.Contains(nameof(DiagnosticCode.UnsupportedTarget_Kd), console.Output, StringComparison.Ordinal);
@@ -326,7 +326,7 @@ public sealed partial class CheckServiceTest : IDisposable
     {
         var path = this.WriteLeafUser("Targets={\"unknown-none-elf\"}", true);
         var console = new CapturingConsole();
-        Assert.True(Project.TryCreate(new Kimigayo(console), null, path, out var project));
+        Assert.True(TestInputs.TryCreate(new Kimigayo(console), path, out var project));
         Assert.False(await project.Generate(TestContext.Current.CancellationToken));
         Assert.Contains(nameof(DiagnosticCode.Unsupported_Kd), console.Output, StringComparison.Ordinal);
         Assert.Contains(nameof(DiagnosticCode.UnsupportedTarget_Kd), console.Output, StringComparison.Ordinal);
@@ -360,7 +360,7 @@ public sealed partial class CheckServiceTest : IDisposable
         }
 
         var console = new CapturingConsole();
-        Assert.True(Project.TryCreate(new Kimigayo(console), null, path, out var project));
+        Assert.True(TestInputs.TryCreate(new Kimigayo(console), path, out var project));
         Assert.Equal(code.Length == 0, await project.Generate(TestContext.Current.CancellationToken));
         var bin = Path.Combine(folder, "bin");
         if (code.Length == 0)
@@ -402,7 +402,7 @@ public sealed partial class CheckServiceTest : IDisposable
         var errors = output.Diagnostics.Where(static x => x.Severity == DiagnosticSeverity.Error);
         Assert.Equal(platform ? string.Empty : "Unsupported_Kd Hello.kimi 0", string.Join(" | ", errors.Select(x => $"{x.Code} {Path.GetFileName(output.Sources[x.Source].Path)} {x.Span?.Start}")));
         var console = new CapturingConsole();
-        Assert.True(Project.TryCreate(new Kimigayo(console), null, path, out var project));
+        Assert.True(TestInputs.TryCreate(new Kimigayo(console), path, out var project));
         Assert.Equal(platform, await project.Generate(TestContext.Current.CancellationToken));
         var bin = Path.Combine(folder, "bin");
         if (!platform)
@@ -427,11 +427,11 @@ public sealed partial class CheckServiceTest : IDisposable
     {
         var project = this.WriteProject("App", ("main.kimi", Valid));
         Assert.True(
-            Project.TryCreate(Kimigayo.CreateSilent(), null, project, CheckInputSource.Disk, out var loaded, out var failures),
+            Project.TryCreate(Kimigayo.CreateSilent(), null, project, TestInputs.Disk(), out var loaded, out var failures),
             string.Join(", ", failures));
         loaded.ProjectFile.Alias = [" "];
         loaded.ProjectFile.TestSources = ["*.kimi", "*.kimi"];
-        var output = CheckService.Run(loaded, TargetProfile.Windows.Target, mode, false, CheckInputSource.Disk, TestContext.Current.CancellationToken);
+        var output = CheckService.Run(loaded, TargetProfile.Windows.Target, mode, false, TestInputs.Disk(), TestContext.Current.CancellationToken);
         Assert.Equal(CheckOutcome.Blocked, output.Outcome);
         Assert.Equal(
             ["Alias requires nonempty Container paths.", "TestSources requires explicit project-relative paths without globs."],
@@ -454,7 +454,7 @@ public sealed partial class CheckServiceTest : IDisposable
             File.WriteAllText(this.PathOf("Lib", "e\u0301.kimi"), "func lib() -> i32 => 4\n");
         }
 
-        var resolution = DependencyResolver.Resolve(project, TargetProfile.Windows.Target, Compilation.CurrentLanguageVersion, TestContext.Current.CancellationToken);
+        var resolution = DependencyResolver.Resolve(project, TestInputs.Disk(), TargetProfile.Windows.Target, Compilation.CurrentLanguageVersion, TestContext.Current.CancellationToken);
         DependencyLock.Update(DependencyLock.PathForProject(project), resolution, TestContext.Current.CancellationToken);
         var output = this.Run(project);
         if (!invalid)
@@ -507,9 +507,7 @@ public sealed partial class CheckServiceTest : IDisposable
         File.WriteAllText(this.PathOf("App", "b.kimi"), "#Test\nfunc check()\n    $expect(true)\n");
         File.WriteAllText(this.PathOf("App", "\U0001F600.kimi"), "func smile() -> i32 => 4\n");
         File.WriteAllText(this.PathOf("App", "\uFF21.kimi"), "func wide() -> i32 => 5\n");
-        Assert.True(
-            Project.TryCreate(Kimigayo.CreateSilent(), null, project, CheckInputSource.Disk, out var loaded, out var failures),
-            string.Join(", ", failures));
+        Assert.True(TestInputs.TryCreate(Kimigayo.CreateSilent(), project, out var loaded));
         loaded.AddSource(this.PathOf("App", "a0.kimi"), "func a0() -> i32 => 0\n");
         var module = Assert.IsType<Compilation>(loaded.PrepareTests(TestContext.Current.CancellationToken)).Kotonoha;
         Assert.Equal(["a.kimi", "a0.kimi", "b.kimi", "c.kimi", "\uFF21.kimi", "\U0001F600.kimi"], module.SourceDocuments.Select(module.LogicalName));
@@ -523,9 +521,7 @@ public sealed partial class CheckServiceTest : IDisposable
     public void APreparedUnitReadsItsProjectsLoadedConfiguration()
     {
         var project = this.WriteProject("App", ("main.kimi", Valid));
-        Assert.True(
-            Project.TryCreate(Kimigayo.CreateSilent(), null, project, CheckInputSource.Disk, out var loaded, out var failures),
-            string.Join(", ", failures));
+        Assert.True(TestInputs.TryCreate(Kimigayo.CreateSilent(), project, out var loaded));
         var compilation = Assert.IsType<Compilation>(loaded.PrepareTests(TestContext.Current.CancellationToken));
         Assert.Same(loaded.ProjectFile, compilation.Project.ProjectFile);
     }
@@ -536,10 +532,10 @@ public sealed partial class CheckServiceTest : IDisposable
     {
         var project = this.WriteProject("App", ("main.kimi", Valid));
         Assert.True(
-            Project.TryCreate(Kimigayo.CreateSilent(), null, project, CheckInputSource.Disk, out var loaded, out var failures),
+            Project.TryCreate(Kimigayo.CreateSilent(), null, project, TestInputs.Disk(), out var loaded, out var failures),
             string.Join(", ", failures));
         loaded.AddSource(Path.Combine(Path.GetDirectoryName(project)!, "main.kimi"), "func twin() -> i32 => 2\n");
-        var output = CheckService.Run(loaded, TargetProfile.Windows.Target, CheckMode.Product, false, CheckInputSource.Disk, TestContext.Current.CancellationToken);
+        var output = CheckService.Run(loaded, TargetProfile.Windows.Target, CheckMode.Product, false, TestInputs.Disk(), TestContext.Current.CancellationToken);
         Assert.Equal(CheckOutcome.Blocked, output.Outcome);
         Assert.Equal(nameof(DiagnosticCode.ProjectPreparationFailed_Kd), Assert.Single(output.Diagnostics).Code);
     }
@@ -575,7 +571,7 @@ public sealed partial class CheckServiceTest : IDisposable
         var project = this.WriteProject("App", ("a.kimi", Broken));
         File.WriteAllBytes(this.PathOf("App", "b.kimi"), [0x66, 0xff, 0x0a]);
         var console = new CapturingConsole();
-        Assert.True(Project.TryCreate(new Kimigayo(console), null, project, out var loaded));
+        Assert.True(TestInputs.TryCreate(new Kimigayo(console), project, out var loaded));
         Assert.False(await loaded.Check(TestContext.Current.CancellationToken));
 
         var output = this.Run(project);
@@ -646,7 +642,7 @@ public sealed partial class CheckServiceTest : IDisposable
     {
         var project = this.WriteProject("ReadFault", ("main.kimi", Valid));
         var main = this.PathOf("ReadFault", "main.kimi");
-        var output = this.Run(project, mode, inputs: new FailingInputSource(main, new ArgumentException("bad")));
+        var output = this.Run(project, mode, inputs: new UnitInputs(TestInputs.Failing(main, new ArgumentException("bad"))));
 
         Assert.Equal(CheckOutcome.Faulted, output.Outcome);
         var fault = Assert.Single(output.Diagnostics);
@@ -663,9 +659,9 @@ public sealed partial class CheckServiceTest : IDisposable
     {
         this.WriteLibrary("Leaf", "leaf", Valid);
         var project = this.WriteProject("App", ("main.kimi", Broken), dependencies: "Leaf={PackageId=\"leaf\" PackageVersion=\"1\" Project=\"../Leaf/Leaf.kimiproj\"}");
-        DependencyLock.Update(DependencyLock.PathForProject(project), DependencyResolver.Resolve(project, TargetProfile.Windows.Target, Compilation.CurrentLanguageVersion, TestContext.Current.CancellationToken), TestContext.Current.CancellationToken);
+        DependencyLock.Update(DependencyLock.PathForProject(project), DependencyResolver.Resolve(project, TestInputs.Disk(), TargetProfile.Windows.Target, Compilation.CurrentLanguageVersion, TestContext.Current.CancellationToken), TestContext.Current.CancellationToken);
         var leaf = this.PathOf("Leaf", "main.kimi");
-        var output = this.Run(project, inputs: new FailingInputSource(leaf, new IOException($"The process cannot access the file '{leaf}'.")));
+        var output = this.Run(project, inputs: new UnitInputs(TestInputs.Failing(leaf, new IOException($"The process cannot access the file '{leaf}'."))));
         Assert.Equal(CheckOutcome.Blocked, output.Outcome);
         var read = Assert.Single(output.Diagnostics, static x => x.Code == nameof(DiagnosticCode.SourceReadFailed_Kd));
         Assert.Equal(SourceIdentity.FromPath(leaf), Location(output, read));
@@ -686,7 +682,7 @@ public sealed partial class CheckServiceTest : IDisposable
         Assert.Contains(output.Diagnostics, x => Path.GetFileName(output.Sources[x.Source].Path) == "b.kimi" && x.Category == DiagnosticCategory.Language);
         Assert.DoesNotContain(output.Diagnostics, static x => x.Code is nameof(DiagnosticCode.CheckFaulted_Kd) or nameof(DiagnosticCode.ProjectPreparationFailed_Kd));
         var console = new CapturingConsole();
-        Assert.True(Project.TryCreate(new Kimigayo(console), null, project, out var loaded));
+        Assert.True(TestInputs.TryCreate(new Kimigayo(console), project, out var loaded));
         Assert.False(await loaded.Check(TestContext.Current.CancellationToken));
         Assert.Equal(2, console.Output.Split(nameof(DiagnosticCode.InvalidSourceEncoding_Kd), StringSplitOptions.None).Length - 1);
         Assert.Contains("a.kimi", console.Output, StringComparison.Ordinal);
@@ -740,7 +736,7 @@ public sealed partial class CheckServiceTest : IDisposable
         var path = this.PathOf("PendingTest", "pending.kimi");
         using var cancellation = new CancellationTokenSource();
         Exception exception = failure == "pending" ? new PendingInputException(path) : new OperationCanceledException();
-        CheckInputSource inputs = failure == "cancelled" ? new CancellingInputSource(path, cancellation) : new FailingInputSource(path, exception);
+        CheckInputSource inputs = failure == "cancelled" ? new CancellingInputSource(path, cancellation) : new UnitInputs(TestInputs.Failing(path, exception));
         Assert.True(Project.TryCreate(Kimigayo.CreateSilent(), null, project, inputs, out var loaded, out _));
         CheckOutput? output = null;
         var thrown = Record.Exception(() => output = CheckService.Run(loaded, TargetProfile.Windows.Target, CheckMode.Test, false, inputs, cancellation.Token));
@@ -773,9 +769,9 @@ public sealed partial class CheckServiceTest : IDisposable
             "App",
             ("main.kimi", Valid),
             dependencies: "A={PackageId=\"leaf\" PackageVersion=\"1\" Project=\"../LeafA/LeafA.kimiproj\"} B={PackageId=\"leaf\" PackageVersion=\"1\" Project=\"../LeafB/LeafB.kimiproj\"}");
-        DependencyLock.Update(DependencyLock.PathForProject(project), DependencyResolver.Resolve(project, TargetProfile.Windows.Target, Compilation.CurrentLanguageVersion, TestContext.Current.CancellationToken), TestContext.Current.CancellationToken);
+        DependencyLock.Update(DependencyLock.PathForProject(project), DependencyResolver.Resolve(project, TestInputs.Disk(), TargetProfile.Windows.Target, Compilation.CurrentLanguageVersion, TestContext.Current.CancellationToken), TestContext.Current.CancellationToken);
         var console = new CapturingConsole();
-        Assert.True(Project.TryCreate(new Kimigayo(console), null, project, out var loaded));
+        Assert.True(TestInputs.TryCreate(new Kimigayo(console), project, out var loaded));
         Assert.False(await loaded.Check(TestContext.Current.CancellationToken));
 
         var output = this.Run(project);
@@ -903,14 +899,14 @@ public sealed partial class CheckServiceTest : IDisposable
     {
         var ct = TestContext.Current.CancellationToken;
         var project = this.WriteProject("App", ("main.kimi", Valid), settings: settings);
-        Assert.True(Project.TryCreate(Kimigayo.CreateSilent(), null, project, CheckInputSource.Disk, out var loaded, out _));
-        var output = CheckService.Run(loaded, target, mode, false, CheckInputSource.Disk, ct);
+        Assert.True(Project.TryCreate(Kimigayo.CreateSilent(), null, project, TestInputs.Disk(), out var loaded, out _));
+        var output = CheckService.Run(loaded, target, mode, false, TestInputs.Disk(), ct);
         (string Code, string? Note)[] records = note is null ? [] : [(nameof(DiagnosticCode.ProjectPreparationFailed_Kd), note)];
         Assert.Equal(note is null ? CheckOutcome.Completed : CheckOutcome.Blocked, output.Outcome);
         Assert.Equal(records, output.Diagnostics.Select(static x => (x.Code, x.Note)));
 
         var console = new CapturingConsole();
-        Assert.True(Project.TryCreate(new Kimigayo(console), null, project, out var command));
+        Assert.True(TestInputs.TryCreate(new Kimigayo(console), project, out var command));
         command.KimiOptions = new Kimi.Command.KimiOptions { Target = target };
         Assert.Equal(note is null, mode == CheckMode.Product ? await command.Check(ct) : command.PrepareTests(ct) is not null);
         Assert.Equal(note is not null, console.Output.Contains(nameof(DiagnosticCode.ProjectPreparationFailed_Kd), StringComparison.Ordinal));
@@ -931,7 +927,7 @@ public sealed partial class CheckServiceTest : IDisposable
         File.WriteAllText(path, $"OutputKind=\"Application\" {Several}");
         File.WriteAllText(Path.Combine(folder, "main.kimi"), "group Example\n");
         var console = new CapturingConsole();
-        Assert.True(Project.TryCreate(new Kimigayo(console), null, path, out var project));
+        Assert.True(TestInputs.TryCreate(new Kimigayo(console), path, out var project));
         project.KimiOptions = new Kimi.Command.KimiOptions { Target = target };
         Assert.False(await project.Check(TestContext.Current.CancellationToken));
         Assert.Equal(startup, console.Output.Split(nameof(DiagnosticCode.MissingStartupBody_Kd)).Length - 1);
@@ -944,7 +940,7 @@ public sealed partial class CheckServiceTest : IDisposable
     {
         var project = this.WriteProject("Pending", ("main.kimi", Valid));
         var exception = new PendingInputException(project);
-        var thrown = Record.Exception(() => Project.TryCreate(Kimigayo.CreateSilent(), null, project, new FailingInputSource(project, exception), out _, out _));
+        var thrown = Record.Exception(() => Project.TryCreate(Kimigayo.CreateSilent(), null, project, new UnitInputs(TestInputs.Failing(project, exception)), out _, out _));
         Assert.Same(exception, thrown);
     }
 
@@ -955,7 +951,7 @@ public sealed partial class CheckServiceTest : IDisposable
         var project = this.WriteProject("PendingLock", ("main.kimi", Valid));
         var path = DependencyLock.PathForProject(project);
         var exception = new PendingInputException(path);
-        var thrown = Record.Exception(() => this.Run(project, inputs: new FailingInputSource(path, exception)));
+        var thrown = Record.Exception(() => this.Run(project, inputs: new UnitInputs(TestInputs.Failing(path, exception))));
         Assert.Same(exception, thrown);
     }
 
@@ -971,7 +967,7 @@ public sealed partial class CheckServiceTest : IDisposable
         var project = this.WriteProject("Lock", ("main.kimi", Valid));
         var inner = new FormatException("inner");
         Exception exception = invalidData ? new InvalidDataException("outer", inner) : new InvalidOperationException("outer", inner);
-        var output = this.Run(project, mode, inputs: new FailingInputSource(DependencyLock.PathForProject(project), exception));
+        var output = this.Run(project, mode, inputs: new UnitInputs(TestInputs.Failing(DependencyLock.PathForProject(project), exception)));
 
         Assert.Equal(CheckOutcome.Faulted, output.Outcome);
         var fault = Assert.Single(output.Diagnostics);
@@ -992,7 +988,7 @@ public sealed partial class CheckServiceTest : IDisposable
         var project = SourceIdentity.FromPath(this.WriteProject("Load", ("main.kimi", Valid)));
         Exception exception = internalFailure ? new InvalidOperationException("outer", new FormatException("inner")) :
             listing ? new UnauthorizedAccessException("denied") : new IOException("held");
-        var inputs = new FailingInputSource(listing ? Path.GetDirectoryName(project.Value)! : project.Value, exception);
+        var inputs = new UnitInputs(TestInputs.Failing(listing ? Path.GetDirectoryName(project.Value)! : project.Value, exception));
         var output = Project.Load(Kimigayo.CreateSilent(), null, project.Value, inputs, null, out var loaded);
 
         Assert.Null(loaded);
@@ -1033,7 +1029,7 @@ public sealed partial class CheckServiceTest : IDisposable
 
     private CheckOutput Run(string projectPath, CheckMode mode = CheckMode.Product, string target = "", CheckInputSource? inputs = null, bool collectHover = false)
     {
-        inputs ??= CheckInputSource.Disk;
+        inputs ??= TestInputs.Disk();
         Assert.True(
             Project.TryCreate(Kimigayo.CreateSilent(), null, projectPath, inputs, out var project, out var failures),
             string.Join(", ", failures));
@@ -1082,9 +1078,11 @@ public sealed partial class CheckServiceTest : IDisposable
     // read and not before it.
     private sealed class CancellingInputSource(string cancelling, CancellationTokenSource cancellation) : CheckInputSource
     {
-        public override bool Exists(string path) => Disk.Exists(path);
+        private readonly UnitInputs disk = TestInputs.Disk();
 
-        public override byte[] ReadAllBytes(string path) => Disk.ReadAllBytes(path);
+        public override bool Exists(string path) => this.disk.Exists(path);
+
+        public override byte[] ReadAllBytes(string path) => this.disk.ReadAllBytes(path);
 
         public override SourceContent ReadSource(string path)
         {
@@ -1094,28 +1092,30 @@ public sealed partial class CheckServiceTest : IDisposable
                 cancellation.Token.ThrowIfCancellationRequested();
             }
 
-            return Disk.ReadSource(path);
+            return this.disk.ReadSource(path);
         }
 
-        public override string[] GetFiles(string directory, string pattern) => Disk.GetFiles(directory, pattern);
+        public override string[] GetFiles(string directory, string pattern) => this.disk.GetFiles(directory, pattern);
     }
 
     private sealed class OverlayInputSource(Dictionary<string, string> overlays) : CheckInputSource
     {
+        private readonly UnitInputs disk = TestInputs.Disk();
+
         public List<string> Listed { get; } = [];
 
         public override bool Exists(string path)
-            => overlays.ContainsKey(path) || Disk.Exists(path);
+            => overlays.ContainsKey(path) || this.disk.Exists(path);
 
         public override byte[] ReadAllBytes(string path)
-            => overlays.TryGetValue(path, out var text) ? Encoding.UTF8.GetBytes(Read(path, text)) : Disk.ReadAllBytes(path);
+            => overlays.TryGetValue(path, out var text) ? Encoding.UTF8.GetBytes(Read(path, text)) : this.disk.ReadAllBytes(path);
 
         public override SourceContent ReadSource(string path)
-            => overlays.TryGetValue(path, out var text) ? SourceContent.FromText(Read(path, text), false) : Disk.ReadSource(path);
+            => overlays.TryGetValue(path, out var text) ? SourceContent.FromText(Read(path, text), false) : this.disk.ReadSource(path);
 
         public override string[] GetFiles(string directory, string pattern)
         {
-            var files = new SortedSet<string>(Disk.GetFiles(directory, pattern), StringComparer.Ordinal);
+            var files = new SortedSet<string>(this.disk.GetFiles(directory, pattern), StringComparer.Ordinal);
             foreach (var path in overlays.Keys)
             {
                 if (SourceIdentity.PathComparer.Equals(Path.GetDirectoryName(path), directory) && path.EndsWith(pattern[1..], StringComparison.OrdinalIgnoreCase))

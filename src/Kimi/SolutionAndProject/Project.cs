@@ -30,15 +30,6 @@ public partial class Project
         DefaultProjectFile = projectFile;
     }
 
-    /// <summary>Loads a <c>.kimiproj</c> file. Read and configuration failures return <see langword="false"/>. Other exceptions propagate.</summary>
-    /// <param name="kimigayo">The owning compiler service.</param>
-    /// <param name="logger">The load logger.</param>
-    /// <param name="path">The project-file path.</param>
-    /// <param name="project">The loaded project.</param>
-    /// <returns><see langword="true"/> when the project was loaded.</returns>
-    public static bool TryCreate(Kimigayo kimigayo, ILogger? logger, string path, [MaybeNullWhen(false)] out Project project)
-        => TryCreate(kimigayo, logger, path, CheckInputSource.Disk, out project, out _);
-
     /// <summary>Loads a <c>.kimiproj</c> file through the input source. Read and configuration failures return <see langword="false"/> with their reasons. Other exceptions propagate.</summary>
     /// <param name="kimigayo">The owning compiler service.</param>
     /// <param name="logger">The load logger.</param>
@@ -224,6 +215,11 @@ public partial class Project
     public ProjectFile ProjectFile { get; private set; }
 
     internal string? FilePath { get; private set; }
+
+    /// <summary>Gets or sets the source that a command's checks and builds read the project's inputs from: the unit's reader over what the
+    /// command's execution observed (<c>Solution</c>, which sets it with the selection's settings). A check request brings its own
+    /// (<see cref="CheckContext"/>), and a project made in memory has no input.</summary>
+    internal CheckInputSource? InputSource { get; set; }
 
     // The project's input, derived as the summary states: publication writes it into the link manifest, every native build of the pair
     // names it in its record, run --no-build runs a build only of this input (PLAN G1256), and every record of the unit about its whole
@@ -702,7 +698,7 @@ public partial class Project
 
     // What a check of the mode reads for the project's selected target; its selection is judged where the check records it.
     private ProjectInputs InputsOf(CheckMode mode, CheckContext? context, CancellationToken cancellationToken)
-        => new(this, this.ProjectFile.SelectTarget(this.KimiOptions.Target).Target, mode, context?.Inputs ?? CheckInputSource.Disk, cancellationToken);
+        => new(this, this.ProjectFile.SelectTarget(this.KimiOptions.Target).Target, mode, context?.Inputs ?? this.InputSource, cancellationToken);
 
     // The selection's record (ProjectFile.SelectTarget): null after it when the selection fails, which leaves no target to prepare.
     private string? SelectTarget(DiagnosticOwner diagnostics)

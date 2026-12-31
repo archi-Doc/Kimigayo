@@ -2,6 +2,7 @@
 
 using System.Text.Json;
 using Kimi;
+using Kimi.Checking;
 using Kimi.Command;
 using Kimi.Compiler;
 using Xunit;
@@ -197,7 +198,7 @@ public sealed class LspProjectDiagnosticTest : IDisposable
         if (dependency)
         {
             this.WriteProject("Lib", ("main.kimi", Valid), "PackageId=\"lib\" PackageVersion=\"1\"");
-            var resolution = DependencyResolver.Resolve(project, TargetProfile.Windows.Target, Compilation.CurrentLanguageVersion, TestContext.Current.CancellationToken);
+            var resolution = DependencyResolver.Resolve(project, TestInputs.Disk(), TargetProfile.Windows.Target, Compilation.CurrentLanguageVersion, TestContext.Current.CancellationToken);
             DependencyLock.Update(DependencyLock.PathForProject(project), resolution, TestContext.Current.CancellationToken); // A check never restores.
         }
 
@@ -244,7 +245,7 @@ public sealed class LspProjectDiagnosticTest : IDisposable
     {
         this.WriteProject("Lib", ("main.kimi", Valid), "PackageId=\"lib\" PackageVersion=\"1\"");
         var project = this.WriteProject("App", ("main.kimi", Valid), string.Empty, "Lib={PackageId=\"lib\" PackageVersion=\"1\" Project=\"../Lib/Lib.kimiproj\"}");
-        var resolution = DependencyResolver.Resolve(project, TargetProfile.Windows.Target, Compilation.CurrentLanguageVersion, TestContext.Current.CancellationToken);
+        var resolution = DependencyResolver.Resolve(project, TestInputs.Disk(), TargetProfile.Windows.Target, Compilation.CurrentLanguageVersion, TestContext.Current.CancellationToken);
         DependencyLock.Update(DependencyLock.PathForProject(project), resolution, TestContext.Current.CancellationToken);
         var path = this.PathOf(input.Split('/'));
         using var hold = held ? new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None) : null;
@@ -254,7 +255,7 @@ public sealed class LspProjectDiagnosticTest : IDisposable
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         }
 
-        var record = Assert.Single(CheckJsonOutput.Create(new KimiOptions(), [project], TestContext.Current.CancellationToken).Diagnostics);
+        var record = Assert.Single(CheckJsonOutput.Create(new KimiOptions(), [project], DiskReader.Read, TestContext.Current.CancellationToken).Diagnostics);
         Assert.NotNull(record.Note);
         await using var client = new LspTestClient();
         await client.InitializeAsync($"{{\"checkQuietPeriodMs\":0,\"selectedProjects\":[{JsonSerializer.Serialize(project)}]}}");
@@ -490,7 +491,7 @@ public sealed class LspProjectDiagnosticTest : IDisposable
     {
         var library = this.WriteProject("Lib", ("main.kimi", "func two() -> i32 => 2 +\n"), "PackageId=\"lib\" PackageVersion=\"1\"");
         var project = this.WriteProject("App", ("main.kimi", Valid), string.Empty, "Lib={PackageId=\"lib\" PackageVersion=\"1\" Project=\"../Lib/Lib.kimiproj\"}");
-        var resolution = DependencyResolver.Resolve(project, TargetProfile.Windows.Target, Compilation.CurrentLanguageVersion, TestContext.Current.CancellationToken);
+        var resolution = DependencyResolver.Resolve(project, TestInputs.Disk(), TargetProfile.Windows.Target, Compilation.CurrentLanguageVersion, TestContext.Current.CancellationToken);
         DependencyLock.Update(DependencyLock.PathForProject(project), resolution, TestContext.Current.CancellationToken); // A check never restores.
         await using var client = new LspTestClient();
         await client.InitializeAsync();

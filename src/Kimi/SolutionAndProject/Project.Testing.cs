@@ -14,7 +14,7 @@ public partial class Project
     /// <summary>Prepares and checks the test build through the shared check entry (SPEC 23.2.2): the test unit's own result
     /// (<c>OwnResult</c>), each failure before the front end its own record.</summary>
     /// <param name="cancellationToken">Cancels dependency resolution.</param>
-    /// <param name="context">The check context, or null for the command, which reads the disk.</param>
+    /// <param name="context">The check context, or null for the command.</param>
     /// <returns>The accepted test compilation, or null.</returns>
     internal Compilation? PrepareTests(CancellationToken cancellationToken, CheckContext? context)
     {

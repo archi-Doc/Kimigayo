@@ -56,6 +56,12 @@ internal static class DiskReader
         return new() { Names = merged, DiskNames = names, Stamp = disk.Stamp };
     }
 
+    /// <summary>Observes an input on the disk.</summary>
+    /// <param name="key">The input.</param>
+    /// <returns>The state.</returns>
+    public static InputState Read(InputKey key)
+        => key.Kind == InputKind.File ? ReadFile(key.Identity.Value) : ReadListing(key.Identity.Value, key.Pattern);
+
     /// <summary>Reads a file.</summary>
     /// <param name="path">The path.</param>
     /// <returns>The state.</returns>
@@ -74,7 +80,7 @@ internal static class DiskReader
         }
         catch (Exception ex) when (CheckInputSource.IsReadFailure(ex))
         {
-            return InputState.Unestablished(new(ex));
+            return new() { Established = false, Failure = new(ex), Absent = !File.Exists(path) };
         }
     }
 

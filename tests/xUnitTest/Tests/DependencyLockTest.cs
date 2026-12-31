@@ -154,7 +154,7 @@ public sealed class DependencyLockTest : IDisposable
     }
 
     private static IReadOnlyList<string> Validate(string path, DependencyResolution resolution, bool includeTests)
-        => DependencyLock.Validate(DependencyLock.Read(path, CheckInputSource.Disk), resolution, includeTests);
+        => DependencyLock.Validate(DependencyLock.Read(path, TestInputs.Disk()), resolution, includeTests);
 
     private DependencyResolution Resolution(bool dependency = false, string version = "1", string reference = "Use")
     {

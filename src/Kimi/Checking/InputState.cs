@@ -89,7 +89,8 @@ internal sealed class InputState
     /// <summary>Gets the failure of a read that gave nothing: an unestablished input's, and an absent file's, whose file or whose folder is missing.</summary>
     public ReadFailure? Failure { get; init; }
 
-    /// <summary>Gets a value indicating whether an established file is absent.</summary>
+    /// <summary>Gets a value indicating whether no file is at the path: an established absence, or an unestablished read of what is no file, such as
+    /// a folder.</summary>
     public bool Absent { get; init; }
 
     /// <summary>Gets the content of a present file: disk bytes, or the text of an open document.</summary>
@@ -131,7 +132,7 @@ internal sealed class InputState
 
         if (this.Failure is not null || other.Failure is not null)
         {
-            return this.Failure?.SameIdentity(other.Failure) == true;
+            return this.Absent == other.Absent && this.Failure?.SameIdentity(other.Failure) == true;
         }
 
         if (this.Names is { } names)

@@ -323,7 +323,7 @@ internal sealed class WorkspaceCheck
                 return null;
             }
 
-            var disk = reusable ? previous! : DiskReader.ReadListing(path, key.Pattern);
+            var disk = reusable ? previous! : DiskReader.Read(key);
             return DiskReader.MergeListing(key, disk, CollectionsMarshal.AsSpan(this.openByDirectory.GetValueOrDefault(path)));
         }
 
@@ -361,7 +361,7 @@ internal sealed class WorkspaceCheck
             }
         }
 
-        return DiskReader.ReadFile(path);
+        return DiskReader.Read(key);
     }
 
     // SPEC 23.4 and 23.4: grow the loaded projects to a fixed point, let the window choose what is watched of them, then derive the required

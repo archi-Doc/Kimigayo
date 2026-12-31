@@ -5,6 +5,7 @@ using System.Collections;
 using System.Text;
 using System.Text.Json;
 using Kimi.Build;
+using Kimi.Checking;
 using Kimi.Compiler;
 using Kimi.Compiler.Helper;
 using Kimi.Diagnostics;
@@ -63,7 +64,7 @@ public sealed class TestCommand(Kimigayo kimigayo, Solution solution) : ISimpleC
             }
 
             solution.LoadForBuild(null, options.Compiler, options.Input is null ? [] : [options.Input]);
-            solution.PrepareProject(null);
+            solution.PrepareProject(null, new(DiskReader.Read));
             if (!solution.Loaded)
             {
                 // A failed unit (SPEC 23.2.3; its records are rendered): the loaded projects are still prepared, and no case runs.
