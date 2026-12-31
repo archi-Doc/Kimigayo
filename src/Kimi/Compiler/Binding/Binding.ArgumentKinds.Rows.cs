@@ -39,7 +39,7 @@ public sealed partial class Binding
     private readonly ScratchBuffers<PositionRow> rowScratch = new();
     private readonly List<PositionRow> positionRows = new();
     private readonly List<PositionRow> childRows = new();
-    private readonly HashSet<(BoundType Type, BoundType Own, OriginVariance Variance)> statedMet = new(); // CollectStated's walk, per argument.
+    private readonly HashSet<(BoundType Type, BoundType Own, OriginVariance Variance)> projectionsMet = new(); // CollectProjections' walk, per argument.
 
     // A position of a call's argument: Argument, the call argument's index; Parent, the index in its slice of the enclosing position's
     // row, -1 for a root row and for a child of one (Rows[Argument]); Index, the child position's index under its parent (a Tuple or
@@ -431,7 +431,7 @@ public sealed partial class Binding
             own = BoundTypeOf(Core(row.Part));
             if (own is not null && pattern.NamesAssociatedProjection)
             {
-                this.CollectStated(solution.FrameImage(pattern)!, own, ref solution, solution.Scope);
+                this.CollectProjections(pattern, solution.ProjectedType(pattern)!, own, ref solution, solution.Scope);
             }
         }
 
@@ -449,47 +449,51 @@ public sealed partial class Binding
         this.CollectInputPremises(pattern, type, own, inference, solution.Call, solution.Pairs, null);
     }
 
-    // SPEC 15.3.6, 15.3.5 Projections (PLAN G4100): what an argument gives the Origins that an instantiated parameter names in an application of an associated Type, by what is stated of it.
-    // Where a Contract says what the application is at every Origin (IdentityClasses.Equivalent), the argument is evidence for that Type, at its positions and variances: `P.Part{s}` read as
-    // `ref{s}/i32`. Elsewhere it fits only by a premise (StatedApplication): `P.Part{s}` takes a `ref{a}/i32` as `P.Part{a}`, so `s == a`; where it fits several stated applications no one of
-    // them is proven, and the other bounds decide.
-    private void CollectStated(BoundType parameter, BoundType argument, ref SlotSolution solution, BindingScope scope)
+    // SPEC 15.3.6, 15.3.5 Projections (PLAN G4100): what `actual`, an argument's Type or, for a `result`, the expected one, gives the Origins that `written` names in an application of an
+    // associated Type, read where the callee's slots have their Types (`type`). What the application is at every Origin, by the binding that a known subject selects or by what a Contract
+    // says (IdentityClasses.Equivalent), takes the evidence at its own positions and variances: `P.Part{s}` read as `Num{s}`. Elsewhere it fits only by a premise (StatedApplication):
+    // `P.Part{s}` takes a `ref{a}/i32` as `P.Part{a}`, so `s == a`; where several stated applications fit no one of them is proven, and the other bounds decide.
+    private void CollectProjections(BoundType written, BoundType type, BoundType actual, ref SlotSolution solution, BindingScope scope, bool result = false)
     {
-        if (!parameter.NamesAssociatedProjection || !HasTypeIdentity(scope) || this.ClassesOf(scope, out _) is not { } classes)
+        if (!written.NamesAssociatedProjection)
         {
             return;
         }
 
-        this.statedMet.Clear();
-        Part(parameter, argument, OriginVariance.Covariant, ref solution);
+        var classes = HasTypeIdentity(scope) ? this.ClassesOf(scope, out _) : null;
+        this.projectionsMet.Clear();
+        Part(written, type, actual, result ? OriginVariance.Contravariant : OriginVariance.Covariant, ref solution); // A result is the side that fits.
 
-        void Part(BoundType type, BoundType own, OriginVariance variance, ref SlotSolution solution)
+        void Part(BoundType written, BoundType type, BoundType own, OriginVariance variance, ref SlotSolution solution)
         {
-            if (!type.NamesAssociatedProjection || !this.statedMet.Add((type, own, variance)))
+            if (!written.NamesAssociatedProjection || !this.projectionsMet.Add((type, own, variance)))
             {
                 return; // Types are DAGs: a pair that several parts share is read once.
             }
 
-            if (type.Kind == BoundTypeKind.AssociatedProjection && classes.Equivalent(type) is { } form)
+            if (written.Kind == BoundTypeKind.AssociatedProjection)
             {
-                if (new RelationWalk(this, this, solution.Call, OriginPart.Everywhere).Fits(own, form, variance))
+                if ((type.Kind != BoundTypeKind.AssociatedProjection ? type : classes?.Equivalent(type)) is { } form)
                 {
-                    this.CollectOriginInference(form, own, solution.BeginInference(), solution.Call, ComposePolarity(1, variance));
+                    if (new RelationWalk(this, this, solution.Call, OriginPart.Everywhere).Fits(own, form, variance))
+                    {
+                        this.CollectOriginInference(form, own, solution.BeginInference(), solution.Call, ComposePolarity(result ? -1 : 1, variance), result);
+                    }
+
+                    Part(form, form, own, variance, ref solution); // The parts of it that a premise alone states.
+                    return;
                 }
 
-                Part(form, own, variance, ref solution); // The parts of it that a premise alone states.
-                return;
+                if (classes?.StatedApplication(type, own, variance, solution.Call) is { } stated)
+                {
+                    this.CollectOriginInference(type, stated, solution.BeginInference(), solution.Call, result: result);
+                }
             }
 
-            if (type.Kind == BoundTypeKind.AssociatedProjection && classes.StatedApplication(type, own, variance, solution.Call) is { } stated)
+            var (writtenParts, parts, ownParts) = (this.PartsOf(written).Types, this.PartsOf(type).Types, this.PartsOf(own).Types);
+            for (var i = 0; type.Kind == own.Kind && i < Math.Min(Math.Min(writtenParts.Count, parts.Count), ownParts.Count); i++)
             {
-                this.CollectOriginInference(type, stated, solution.BeginInference(), solution.Call);
-            }
-
-            var (parts, ownParts) = (this.PartsOf(type).Types, this.PartsOf(own).Types);
-            for (var i = 0; type.Kind == own.Kind && i < Math.Min(parts.Count, ownParts.Count); i++)
-            {
-                Part(parts[i], ownParts[i], ComposeVariance(variance, this.PartVariance(type, i, this, solution.Call, default)), ref solution);
+                Part(writtenParts[i], parts[i], ownParts[i], ComposeVariance(variance, this.PartVariance(type, i, this, solution.Call, default)), ref solution);
             }
         }
     }
