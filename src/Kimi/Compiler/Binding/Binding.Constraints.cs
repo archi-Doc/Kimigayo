@@ -463,6 +463,7 @@ public sealed partial class Binding
     {
         this.ResetSourceStates();
         this.constraintPasses.Clear();
+        this.stepClauses.Clear(); // A run that a throw ended left its own.
         this.closedContracts.Clear();
         this.bindingConstraintTypes = true;
         this.BindSemanticsPremises();

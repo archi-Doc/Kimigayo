@@ -7,25 +7,27 @@ namespace XunitTest;
 
 public partial class TypeDagScalingTest
 {
-    // SPEC 8.5.2 (PLAN G3899): n clauses of which each names what the next one supplies, in the order that supplies each name first and in the other. A walk of the clauses
-    // takes a chain in either order (Binding.BindClauses), so the look-ups' work in the bad order stays within a constant of the good one's; the time is printed.
+    // SPEC 8.5.2 (PLAN G3899): n Type parameters with three clauses each, of which each names what the one before supplies, in the order that supplies every name first and
+    // turned. The clauses are walked from their start and from their end in turn (Binding.BindClauses), so the look-ups' work in the bad order stays within a constant of
+    // the good one's; the time is printed.
     [Fact]
-    public void AChainOfClausesInTheOtherOrderCostsAConstantMore()
+    public void ClausesInTheOtherOrderCostAConstantMore()
     {
         var text = new List<string>();
         var within = true;
-        foreach (var n in new[] { 15, 30, 60, 120 })
+        foreach (var n in new[] { 10, 20, 40, 80 })
         {
-            string[] chain = [.. Enumerable.Range(0, n).Select(static i => $"    U{i} is U{i + 1}.Item\n"), $"    U{n} is Node\n"];
-            var (bad, badTime) = Work(string.Concat(chain));
-            var (good, goodTime) = Work(string.Concat(chain.Reverse()));
+            string[] clauses = [.. new[] { "Node", "Mid<U#.Item>", "Keeper<U#.M>" }.SelectMany(x => Enumerable.Range(0, n).Select(i => $"    U{i} is {x.Replace("#", $"{i}", StringComparison.Ordinal)}\n"))];
+            var (good, goodTime) = Work(string.Concat(clauses));
+            var (bad, badTime) = Work(string.Concat(clauses.Reverse()));
             text.Add($"n {n}: {good}, turned {bad}; {goodTime} ms, {badTime} ms");
             within &= bad <= good * 3;
 
-            (long Work, long Time) Work(string clauses)
+            (long Work, long Time) Work(string list)
             {
                 var watch = System.Diagnostics.Stopwatch.StartNew();
-                var c = MinimalEmissionTest.Analyze($"contract Node\n    associate Item is Node\nfunc f<{string.Join(", ", Enumerable.Range(0, n + 1).Select(static i => $"U{i}"))}>(x: ref/U0) -> i32\n{clauses}    return 1\n");
+                var c = MinimalEmissionTest.Analyze($"contract Node\n    associate Item\ncontract Mid<K>\n    associate M\ncontract Keeper<K>\n" +
+                    $"func f<{string.Join(", ", Enumerable.Range(0, n).Select(static i => $"U{i}"))}>(x: ref/U0) -> i32\n{list}    return 1\n");
                 Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
                 return (c.Binding.ClosureIndexWork, watch.ElapsedMilliseconds);
             }
