@@ -33,6 +33,10 @@ public sealed class NamedConditionTest
         "var kennel: Array<obj/Dog> = []\nkeep(make(-1), kennel@uniq)\nkeep(make(0), kennel@uniq)\nkeep(make(1), kennel@uniq)\nkeep(make(9), kennel@uniq)\n" +
         "let shared: rc/Animal = Dog.init(5)@rc@rc/Animal\nlet other = shared@clone\nif shared@move as dog: rc/Dog => Console.writeLine(\"\\(dog.age)\")\nvar slot = make(2)\nwhile slot@move as dog: obj/Dog => slot = make(dog.age - 1)";
 
+    private const string Fields = "open struct Animal\n    public var legs: i32\n    public init(legs: i32) => self.legs = legs\nstruct Dog : Animal\n    public var age: i32\n    public init(age: i32) : base(4) => self.age = age\n    drop => Console.writeLine(\"dog \\(self.legs) \\(self.age)\")\n" +
+        "func read(view: objref/Animal) -> i32 => view.legs\nfunc step(view: objuniq/Animal) => view.legs += 1\nfunc grow(view: objuniq/Animal)\n    require view as dog: objuniq/Dog else => return\n    dog.legs += 10\n    dog.age += 1\n" +
+        "var owner = Dog.init(2)@obj\ndo\n    let seen = owner@objref\n    Console.writeLine(\"\\(read(owner@objref/Animal)) \\(seen.legs)\")\nstep(owner@objuniq/Animal)\ndo\n    let own = owner@objuniq\n    own.legs += 1\nConsole.writeLine(\"\\(read(owner@objref/Animal)) \\(owner.legs)\")\ngrow(owner@objuniq/Animal)\nlet pet = owner@move@obj/Animal\nif pet as dog: objref/Dog => Console.writeLine(\"\\(dog.legs) \\(dog.age) \\(pet.legs)\")";
+
     // SPEC 14.10.1, 14.11, 9.3: a name is visible in the later terms of its condition and in the Body of an `if`'s clause or a `while`, or
     // behind its `require`; not in its own operand, an `else`, a later clause or a failure body, where an outer name is seen. Each invalid
     // row has its valid counterpart above it.
@@ -365,10 +369,12 @@ public sealed class NamedConditionTest
         => ScalarEmissionTest.EmitFixture("NamedCondition" + name, Jobs + source, expected);
 
     // SPEC 13.6.5, 14.10.2, 16.3.2: whether a cast borrows its object or takes the handle, and whether its condition holds or fails, each object
-    // is destroyed and freed once. The count: the objects made (nine, seven) and the storage of one Array.
+    // is destroyed and freed once. The count: the objects made (nine, seven, one) and, but in the last, the storage of one Array. `Fields` reads and
+    // writes an inherited Field through a base view, a view of the derived struct and a checked cast (SPEC 13.6.1, 13.6.5).
     [Theory]
     [InlineData("Casts", Casts, "3\ndog 9\ndog 3\nold\ncat\nnone\n6\ndog 6\ndog 9\ndog 5\ndog 2\ncat\ndog 5\n", 10)]
     [InlineData("Owns", Owns, "no\nno\ncat\ndog 9\nno\n5\ndog 2\ndog 1\ncat\ndog 5\ndog 1\n", 8)]
+    [InlineData("Fields", Fields, "4 4\n6 6\n16 3 16\ndog 16 3\n", 1)]
     public void ConditionsFreeTheirObjects(string name, string source, string expected, int allocations)
         => NativeAllocationAudit.WriteFixture("NamedCondition" + name, source, allocations, allocations, NativeAllocationAudit.Bound.Any, expected);
 
