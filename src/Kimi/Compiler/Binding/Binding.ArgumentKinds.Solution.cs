@@ -288,11 +288,15 @@ public sealed partial class Binding
         // slots read from the declaring occurrence its frame is seeded from (CallSubstitution.Slot) and a requirement's Self from its
         // column, then in its form in the caller's terms (CallType's order, selfcall SF-18; InView); null where a slot it names is unbound, but for
         // the bare target of a pair, which evidence of its own fixes (SlotFrame.Targets).
-        internal readonly BoundType? FrameType(BoundType pattern)
-            => this.InView(this.Binding.DeclaredImage(
+        internal readonly BoundType? FrameType(BoundType pattern) => this.InView(this.FrameImage(pattern));
+
+        // FrameType before the view forms it: an application of an associated Type stays one, at the callee's own Origins, which the call has not solved. A recursion's are the caller's
+        // too, so its view would answer by what the caller's premises say of the caller's Origins (CollectStated asks the premises itself).
+        internal readonly BoundType? FrameImage(BoundType pattern)
+            => this.Binding.DeclaredImage(
                 pattern,
                 SubstitutionOf(this.SlotOwner, this.DeclaringType, this.Types, this.Lengths) with { Self = this.Self, Targets = this.Frame.IsSet ? this.Frame.Targets : default },
-                this.View));
+                this.View);
 
         // SPEC 10.8: whether nothing stands yet at a slot, or at a pair's bare target, that the pattern names: the one question of every
         // stage that binds only what the stages before it left unbound.

@@ -429,9 +429,9 @@ public sealed partial class Binding
             }
 
             own = BoundTypeOf(Core(row.Part));
-            if (own is not null)
+            if (own is not null && pattern.NamesAssociatedProjection)
             {
-                this.CollectStated(type, own, ref solution, solution.Scope);
+                this.CollectStated(solution.FrameImage(pattern)!, own, ref solution, solution.Scope);
             }
         }
 
