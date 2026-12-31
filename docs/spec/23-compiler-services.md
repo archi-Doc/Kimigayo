@@ -27,7 +27,7 @@ Exceeding a resource limit is reported as Resource, never as Language or Proof, 
 
 ### 23.1.2. Reporting
 
-Each independent failed requirement is reported, even when another check fails. Of several such failures inside one expression, one written Type or one clause, at least one is reported; whether the others are reported with it or only once it is repaired is implementation-defined. A Body's item ([§14.2.1](14-control-flow.md#1421-body-forms)) inside an expression belongs to it only where the item supplies the expression's value; any other item stands for itself. How failures are grouped into diagnostic records (including one failure found under several Semantics cases or instantiations), and whether a failure caused only by another reported failure is also reported, are implementation-defined; grouping never changes acceptance.
+Each independent failed requirement is reported, even when another check fails. Of several such failures inside one expression, one written Type or one clause of a declaration, an implementation may report only some, but at least one, until those are repaired. A Body's item ([§14.2.1](14-control-flow.md#1421-body-forms)) is a part of the expression around it only where it supplies the value of a selection, `do` or `loop` there; every other item, such as an anonymous function's, stands for itself. How failures are grouped into diagnostic records (including one failure found under several Semantics cases or instantiations), and whether a failure caused only by another reported failure is also reported, are implementation-defined; grouping never changes acceptance.
 
 A diagnostic names a source and, optionally, a span in it, or no source for a problem outside every source. Lines and columns shown to people follow [§2.1](02-source-and-lexical-structure.md#21-source-text-and-lines); a tool protocol uses the positions its contract states.
 
@@ -44,7 +44,7 @@ func setup() -> i32
 ```
 
 ```kimi
-// total(values: Array<i32>) -> i32; run(body: () -> ()) -> ()
+// total(values: Array<i32>) -> i32; run(body: () -> ()) -> (); first(value: i32); second(value: i32)
 let text: string = total([1, missing])   // Error: `missing`; that i32 does not fit string may be reported only after the repair.
 run(func ()
     first(missing)                       // Error.
