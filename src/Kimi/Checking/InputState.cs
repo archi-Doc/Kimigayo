@@ -73,11 +73,14 @@ internal sealed class ReadFailure(Exception exception)
     /// <summary>Gets the exception; <c>throw</c> begins its stack trace anew each time.</summary>
     public Exception Exception { get; } = exception;
 
+    /// <summary>Gets the identity.</summary>
+    public (string Type, int Code) Identity => (this.Exception.GetType().FullName!, this.Exception.HResult);
+
     /// <summary>Compares the identities of two failures.</summary>
     /// <param name="other">The other failure.</param>
     /// <returns><see langword="true"/> when both are of one type and one code.</returns>
     public bool SameIdentity(ReadFailure? other)
-        => other is not null && this.Exception.GetType() == other.Exception.GetType() && this.Exception.HResult == other.Exception.HResult;
+        => other is not null && this.Identity == other.Identity;
 }
 
 /// <summary>An immutable observation of one input: its identity (SPEC 23.2.1) and the disk facts that drive re-validation.</summary>
