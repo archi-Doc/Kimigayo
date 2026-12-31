@@ -37,9 +37,12 @@ public sealed class PropertyAccessorKoto : DeclarationKoto, IOriginClauseOwner
     /// <inheritdoc/>
     public override KotoKind Akind => KotoKind.PropertyAccessor;
 
+    /// <summary>Gets the Origin header that the signature writes before its inputs, or null, as on most accessors (SPEC 15.3.4).</summary>
+    public OriginEntries? OriginHeader { get; private set; }
+
     /// <summary>
-    /// Gets the Origin parameters the accessor's signature introduces (SPEC 15.3.4). The parser never writes them, since an
-    /// accessor declares no Origin header of its own (SPEC 15.3.2); Binding supplies the names it discovers in the signature.
+    /// Gets the Origin parameters of the accessor's signature (SPEC 15.3.4). The parser never writes them; Binding supplies the names
+    /// that the signature declares, in its header or in its Types.
     /// </summary>
     public IReadOnlyList<string> Origins { get; internal set; } = [];
 
@@ -120,8 +123,15 @@ public sealed class PropertyAccessorKoto : DeclarationKoto, IOriginClauseOwner
         this.Span = SourceSpan.FromBounds(this.Span.Start, Math.Max(this.Span.End, body?.Span.End ?? 0));
     }
 
+    internal void SetOriginHeader(OriginEntries? header)
+    {
+        this.OriginHeader = header;
+        header?.AttachTo(this);
+    }
+
     protected override void ForEachChildSlot(ref ChildSlots slots)
     {
+        this.OriginHeader?.Walk(ref slots);
         this.ReceiverType = slots.Slot(this.ReceiverType);
         this.ValueType = slots.Slot(this.ValueType);
         this.Body = slots.Slot(this.Body);
@@ -131,6 +141,7 @@ public sealed class PropertyAccessorKoto : DeclarationKoto, IOriginClauseOwner
     {
         this.Modifier.WriteTo(ref builder, KotoWriteOptions.AppendSpace);
         builder.Append(this.AccessorText);
+        this.OriginHeader?.WriteHeaderTo(ref builder);
 
         if (this.HasExplicitSignature)
         {
