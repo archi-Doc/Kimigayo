@@ -290,7 +290,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            var (frame, proof) = (this.BeginSite(use), ConstraintProof.Proven);
+            var (frame, function, proof) = (this.BeginSite(use), this.BodyFunction(body), ConstraintProof.Proven);
             this.BeginProof(use);
             foreach (var part in new WellFormedPremises(this, type, default, type, null, WellFormedSubject.InferredType, null, use, default).Parts)
             {
@@ -298,7 +298,7 @@ public sealed partial class Binding
                 {
                     for (var clause = 0; clause < holder.ConstraintNodes.Count; clause++)
                     {
-                        proof = CombineProof(proof, this.CheckInferredClause(part, holder.ConstraintNodes, clause, use, this.BodyFunction(body)), true);
+                        proof = CombineProof(proof, this.CheckInferredClause(part, holder.ConstraintNodes, clause, use, function), true);
                     }
                 }
             }
@@ -371,21 +371,23 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.2.2, 15.6.1: the meet without each operand that the premises of `owner` prove to outlive another one, or `static`, so that a premise that names what is left answers.
+    // SPEC 15.2.2, 15.6.1: the meet without each operand that the premises of `owner` prove to outlive `static` or another one, of two that are equal the later, so that a premise that names what is left
+    // answers.
     private BoundOrigin LeastMeet(BoundOrigin meet, Koto owner)
     {
-        List<BoundOrigin> least = [BoundOrigin.Static];
+        var least = BoundOrigin.Static;
         for (var i = 0; i < AtomCount(meet); i++)
         {
-            var atom = AtomAt(meet, i);
-            if (!least.Exists(x => Outlives(atom, x)))
+            var (atom, stands) = (AtomAt(meet, i), !Outlives(AtomAt(meet, i), BoundOrigin.Static));
+            for (var j = 0; stands && j < AtomCount(meet); j++)
             {
-                least.RemoveAll(x => Outlives(x, atom));
-                least.Add(atom);
+                stands = i == j || !Outlives(atom, AtomAt(meet, j)) || (i < j && Outlives(AtomAt(meet, j), atom));
             }
+
+            least = stands ? this.Meet(least, atom) : least;
         }
 
-        return this.MeetOf([.. least]);
+        return least;
 
         bool Outlives(BoundOrigin longer, BoundOrigin shorter)
         {
