@@ -224,6 +224,7 @@ public sealed partial class Binding
             this.BeginOriginDeclaration(function, scope);
         }
 
+        this.BindOriginHeader(function, header);
         for (var i = 0; i < function.Parameters.Count; i++)
         {
             this.ParameterSymbol(function, i).Type = this.BindType(function.Parameters[i].Type, header);

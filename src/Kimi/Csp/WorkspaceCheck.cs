@@ -168,7 +168,7 @@ internal sealed class WorkspaceCheck
         this.start.Post(new CheckDone(failure));
     }
 
-    private static LoadedProject CreateLoaded(SourceIdentity path, Project project, SnapshotInputSource source)
+    private static LoadedProject CreateLoaded(SourceIdentity path, Project project, RecordedInput[] recorded)
     {
         var directory = Path.GetDirectoryName(path.Value)!;
         var members = new HashSet<SourceIdentity>();
@@ -195,7 +195,7 @@ internal sealed class WorkspaceCheck
             ProductReferences = References(project.ProjectFile.Dependencies, directory),
             TestReferences = References(project.ProjectFile.TestDependencies, directory),
             HasTestSources = project.ProjectFile.TestSources.Length != 0,
-            Inputs = source.GetRecorded(),
+            Inputs = recorded,
         };
     }
 
@@ -227,7 +227,7 @@ internal sealed class WorkspaceCheck
     // Lists the project files in a directory and in every ancestor; false when a listing is pending or unreadable, or lists a name that
     // is not well-formed UTF-16 (DECISIONS R9-M12's G1624 amendment; SPEC 23.4: that name is no candidate), which leaves membership
     // undetermined, so it cannot establish an implicit project.
-    private static bool TryListCandidates(SnapshotInputSource record, string directory, List<SourceIdentity> list)
+    private static bool TryListCandidates(UnitInputs record, string directory, List<SourceIdentity> list)
     {
         var determined = true;
         for (string? current = directory; !string.IsNullOrEmpty(current); current = Path.GetDirectoryName(current))
@@ -245,7 +245,7 @@ internal sealed class WorkspaceCheck
                     list.Add(SourceIdentity.FromPath(path));
                 }
             }
-            catch (Exception ex) when (ex is PendingInputException or IOException)
+            catch (Exception ex) when (ex is PendingInputException || CheckInputSource.IsReadFailure(ex))
             {
                 determined = false;
             }
@@ -323,7 +323,7 @@ internal sealed class WorkspaceCheck
                 return null;
             }
 
-            var disk = reusable ? previous! : DiskReader.ReadListing(path, key.Pattern);
+            var disk = reusable ? previous! : DiskReader.Read(key);
             return DiskReader.MergeListing(key, disk, CollectionsMarshal.AsSpan(this.openByDirectory.GetValueOrDefault(path)));
         }
 
@@ -332,7 +332,7 @@ internal sealed class WorkspaceCheck
             var (fileStamp, length) = DiskReader.Stat(path);
             var bom = !watched && previous?.Content is { } content && previous.Stamp == fileStamp && previous.Length == length ? content.HasBom : DiskReader.HasBom(path);
             return text is null
-                ? InputState.Unestablished(DesynchronizedInputException.Failure, fileStamp, true, length)
+                ? InputState.Unestablished(new(new DesynchronizedInputException()), fileStamp, true, length)
                 : new() { Content = SourceContent.FromText(text, bom), Overlay = true, Stamp = fileStamp, Length = length };
         }
 
@@ -352,14 +352,16 @@ internal sealed class WorkspaceCheck
 
         if (!marked && previous is { Established: true, Overlay: false })
         {
+            // An absent file is unchanged while its folder is there, or missing, as before: the two are different failures.
             var (fileStamp, length) = DiskReader.Stat(path);
-            if (previous.Absent ? length < 0 : previous.Stamp == fileStamp && previous.Length == length)
+            if (previous.Absent ? length < 0 && (DiskReader.DirectoryStamp(Path.GetDirectoryName(path)!) == 0) == (previous.Failure!.Exception is DirectoryNotFoundException) :
+                previous.Stamp == fileStamp && previous.Length == length)
             {
                 return null;
             }
         }
 
-        return DiskReader.ReadFile(path);
+        return DiskReader.Read(key);
     }
 
     // SPEC 23.4 and 23.4: grow the loaded projects to a fixed point, let the window choose what is watched of them, then derive the required
@@ -368,7 +370,7 @@ internal sealed class WorkspaceCheck
     {
         var loaded = new Dictionary<SourceIdentity, LoadedProject?>();
         var newProjects = new List<LoadedProject>();
-        var record = new SnapshotInputSource(inputs);
+        var record = new UnitInputs(inputs.Read);
         var openSources = new List<SourceIdentity>();
         var openProjects = new HashSet<SourceIdentity>();
         foreach (var document in this.start.Documents)
@@ -537,7 +539,7 @@ internal sealed class WorkspaceCheck
         {
             NewProjects = newProjects,
             Reached = new(loaded.Keys),
-            Record = new DiscoveryRecord { Inputs = record.GetRecorded() },
+            Record = new DiscoveryRecord { Inputs = inputs.Recorded(record) },
             Required = required,
             KeepOwners = keepOwners,
         });
@@ -588,12 +590,13 @@ internal sealed class WorkspaceCheck
             return;
         }
 
-        var source = new SnapshotInputSource(inputs);
+        var source = new UnitInputs(inputs.Read);
         LoadedProject item;
         try
         {
             var failed = Project.Load(this.start.Kimigayo, null, path.Value, source, null, out var project);
-            item = project is not null ? CreateLoaded(path, project, source) : new LoadedProject { Path = path, Failed = failed, Inputs = source.GetRecorded() };
+            var recorded = inputs.Recorded(source);
+            item = project is not null ? CreateLoaded(path, project, recorded) : new LoadedProject { Path = path, Failed = failed, Inputs = recorded };
         }
         catch (PendingInputException)
         {
@@ -671,7 +674,7 @@ internal sealed class WorkspaceCheck
             return previous.Output.Presence;
         }
 
-        var source = new SnapshotInputSource(inputs);
+        var source = new UnitInputs(inputs.Read);
         CheckOutput output;
         try
         {
@@ -687,13 +690,13 @@ internal sealed class WorkspaceCheck
             Key = plan.Key,
             Output = output,
             View = this.start.Place(output, source.Sources, plan.Display),
-            Inputs = source.GetRecorded(plan.Project?.Inputs),
+            Inputs = inputs.Recorded(source, plan.Project?.Inputs),
         };
         this.start.Post(new UnitDone(result));
         return output.Presence;
     }
 
-    private CheckOutput Check(CheckInputs inputs, UnitPlan plan, SnapshotInputSource source)
+    private CheckOutput Check(CheckInputs inputs, UnitPlan plan, UnitInputs source)
     {
         if (plan.Project?.Failed is { } failed)
         {

@@ -90,7 +90,6 @@ public enum DiagnosticCode
     BorrowOriginSemantics_Kd,
     DuplicateBorrowOrigin_Kd,
     AttachedOriginRelation_Kd,
-    CallableOriginList_Kd,
     OriginBracesTarget_Kd,
     ArgumentBoundaryComma_Kd,
     DuplicateArgumentBoundary_Kd,
