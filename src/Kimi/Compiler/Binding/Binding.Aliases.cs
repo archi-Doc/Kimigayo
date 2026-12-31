@@ -212,7 +212,7 @@ public sealed partial class Binding
                     HirTables.WriteSymbol(alias, symbol); // A named alias's is its own (Index).
                 }
 
-                reference = this.BindContainerQualifier(targetSyntax, symbol, scope, this.TypeContext(targetSyntax));
+                reference = this.BindContainerQualifier(targetSyntax, symbol, scope, this.TypeContext(targetSyntax) with { SuppressOuter = true });
             }
 
             if (reference is null)

@@ -240,11 +240,17 @@ public sealed partial class Binding
     // the matched Type (SPEC 6.5.2), wherever its match stands. A Type reached from a function's or an accessor's body, outside a local and a
     // Pattern, is in an expression of the body: Expression, owned by the expression that introduces it (PLAN G2771); every other child of a
     // function, its clauses included (DECISIONS BU-100), is Explicit. A Property's row is static or instance storage by the Property (IsStatic),
-    // whatever scope of its initializer asks.
+    // whatever scope of its initializer asks. Beside the row it answers whether the Type stands in an expression (InExpression): a length argument
+    // is a function's (SPEC 4.4), so it always does.
     private TypeBindingContext DeclarationContext(Koto syntax)
     {
         for (var current = syntax; current.Parent is { } parent; current = parent)
         {
+            if (parent is FixedArrayTypeKoto array && ReferenceEquals(array.Length, current))
+            {
+                return this.DeclarationContext(parent) with { InExpression = true };
+            }
+
             if (parent is FunctionTypeKoto signature)
             {
                 for (var i = 0; !ReferenceEquals(signature.ReturnType, current) && i < InputCount(signature); i++)
@@ -267,7 +273,7 @@ public sealed partial class Binding
             {
                 if (ReferenceEquals(accessor.Body, current))
                 {
-                    return new(TypePosition.Expression, IntroducingExpression(syntax));
+                    return new(TypePosition.Expression, IntroducingExpression(syntax), InExpression: true);
                 }
 
                 return ReferenceEquals(accessor.ReceiverType, current) || ReferenceEquals(accessor.ValueType, current)
@@ -282,24 +288,27 @@ public sealed partial class Binding
                     return new(TypePosition.Result, function);
                 }
 
+                var expression = ReferenceEquals(function.BaseInitializer, current);
                 for (var i = 0; i < function.Parameters.Count; i++)
                 {
                     if (ReferenceEquals(function.Parameters[i].Type, current))
                     {
                         return new(TypePosition.Parameter, function, i, true);
                     }
+
+                    expression |= ReferenceEquals(function.Parameters[i].DefaultValue, current);
                 }
 
                 if (ReferenceEquals(function.Body, current) || ReferenceEquals(function.ExpressionBody, current))
                 {
-                    return new(TypePosition.Expression, IntroducingExpression(syntax));
+                    return new(TypePosition.Expression, IntroducingExpression(syntax), InExpression: true);
                 }
 
                 // SPEC 8.13.2, 15.4.2 ("Accessor or specialization: the inherited contract first"): a specialization's Type argument
                 // is the original's T, whose Origins each call supplies: an omitted aggregate slot is the header's universal input
                 // Origin, which the restated contract then inherits (CompleteImplementationOrigins); none is written
                 // (PrepareSpecializations' Unwritten). It is no parameter: InputIndex stays -1.
-                return IsSpecializationArgument(function, current) ? new(TypePosition.Parameter, function, -1) : new(TypePosition.Explicit, function);
+                return IsSpecializationArgument(function, current) ? new(TypePosition.Parameter, function, -1) : new(TypePosition.Explicit, function, InExpression: expression);
             }
 
             if (parent is VariableKoto variable)
@@ -309,7 +318,9 @@ public sealed partial class Binding
                     return new(TypePosition.Result, getter);
                 }
 
-                return new(variable is PropertyKoto ? IsStatic(this.symbols[variable]) ? TypePosition.StaticStorage : TypePosition.InstanceStorage : TypePosition.Local, variable);
+                return variable is PropertyKoto
+                    ? new(IsStatic(this.symbols[variable]) ? TypePosition.StaticStorage : TypePosition.InstanceStorage, variable, InExpression: ReferenceEquals(variable.InitializerKoto, current))
+                    : new(TypePosition.Local, variable);
             }
         }
 
@@ -951,9 +962,9 @@ public sealed partial class Binding
         // Explicit, and Expression until PLAN G2771 c2 gives a body expression's Type the Origins its expression infers. A slot beside written braces has
         // its rule in an expression, inferred (SPEC 15.4.4; temporary: PLAN G2771); so has one that a local without an initializer declares, whose
         // first assignments infer it (temporary: PLAN G2976).
-        var unread = (context.Position == TypePosition.Expression && BracedName(use) is not null) || (AnnotatedLocal(use) is not null && this.Declares(use));
+        var unread = (context.InExpression && BracedName(use) is not null) || (AnnotatedLocal(use) is not null && this.Declares(use));
         this.Record(use, unread ? BindingRequirement.Unsupported : BindingRequirement.MissingOrigin, []);
-        return null;
+        return unread ? null : this.OriginOverFailure(use, scope);
 
         // SPEC 15.4.4 (R7-O2 O2-F): the slot's provisional Origin over its default `basis` (static, or the borrowed inputs' meet): with a
         // deferred row, the meet with its pending atom, which Final reads as `static` once proven (CompletedOrigin).
