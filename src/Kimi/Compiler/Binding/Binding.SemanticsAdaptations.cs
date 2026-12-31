@@ -313,7 +313,7 @@ public sealed partial class Binding
                     {
                         FamilyTransform.Target => this.DirectTarget(child),
                         FamilyTransform.Select => this.FamilyUnder(target!, selector!, child) is { } selected ? this.CaseType(selected, cases.AsSpan(0, 1)) : null,
-                        FamilyTransform.Origin => IsBorrow(child.Semantics) || child.IsAbstract ? this.WithOrigins(child, origin, (BoundOrigin[])child.OriginArguments) : child,
+                        FamilyTransform.Origin => this.AnnotatedOriginal(child, origin),
                         // A pair target alone whose case is owner is `W` itself (TargetCases): the case forms the target itself.
                         _ when child.IsAbstractType && this.TargetCases(child, this.PremiseScope(child), cases.AsSpan(0, 1)) == SemanticsMask.Owner
                             => this.CaseType(target!, cases.AsSpan(0, 1)),
@@ -359,9 +359,12 @@ public sealed partial class Binding
             : this.types.Intern(BoundTypeKind.SemanticsApplication, pair, SemanticsKind.Parameter, [target], origin: origin);
 
     // SPEC 8.1.2: an occurrence of a pair's original under its binding, annotated with `origin` (`s{b}/T`): the binding with that
-    // outer-Origin slot where it keeps one (HasOuterSlot); a value binding keeps none. Substitution and PairApplication read it.
+    // outer-Origin slot where it keeps one (HasOuterSlot); a value binding keeps none. An abstract Type has no slot that shows, so its occurrence is its
+    // selector's layer over its direct target: it has its parts beside `T`, and what gives the Type a form forms it (FormedOver). Substitution, a family and PairApplication read it.
     private BoundType AnnotatedOriginal(BoundType binding, BoundOrigin? origin)
-        => origin is not null && this.HasOuterSlot(binding) ? this.WithOrigins(binding, origin, (BoundOrigin[])binding.OriginArguments) : binding;
+        => origin is null || !this.HasOuterSlot(binding) ? binding
+            : binding.IsAbstractType ? this.types.Intern(BoundTypeKind.SemanticsApplication, this.types.Selector(binding), SemanticsKind.Parameter, [this.types.TargetOf(binding)], origin: origin)
+            : this.WithOrigins(binding, origin, (BoundOrigin[])binding.OriginArguments);
 
     // SPEC 13.5.1, 8.1.2: a family of `selector`, its cases formed already, under the selector's binding `whole`: the case of `whole`, and case by
     // case where `whole` is a family itself. The formed cases may be the selector's application (TypeFamily), which `whole` applies as any application.
@@ -372,7 +375,7 @@ public sealed partial class Binding
 
     // SPEC 8.1.2: `type`, a layer, a target or a family of a made selector with its parts formed, where the Type `selected` that the selector stands for
     // (BoundType.Stands) is `stands`: formed from that; itself where the two are one. Asked by the readings that take a projection for the Type that a
-    // premise identifies it with: a query's (ContractTypeCore) and a declaration's (StoredForm). A substitution forms it as it goes (SelectorBinding).
+    // premise identifies it with: a query's (ContractTypeCore), a class's (FormParts) and a declaration's (StoredForm). A substitution forms it as it goes (SelectorBinding).
     private BoundType FormedOver(BoundType type, BoundType selected, BoundType stands)
         => ReferenceEquals(stands, selected) ? type : type.Kind switch
         {

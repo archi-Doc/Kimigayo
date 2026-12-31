@@ -148,6 +148,45 @@ public partial class TypeIdentityTest
         CompilationTestHelper.AssertRecordsAtLines("overwritten", lent + "    m@follow = [91, 92]\n    it.show()\npublic func main() => ()\n", "ComparisonLoanConflict_Kd: m@follow = [91, 92]");
     }
 
+    // SPEC 8.1.2, 8.2.3, 15.6.4 (PLAN G4246): a pair, its occurrence at another Origin and its target are parts of one Type for the caller of a body that no one sees, also where a clause names the pair by a
+    // projection. So what is lent in the one is lent in what comes back, as in the plain twin, and a struct implements the requirement with the same words. Fail-before: an internal error for each pair; behind
+    // it (Q-1908's first head) each changed list was accepted, and the implementation refused where the pair stands at an Origin of its own.
+    [Theory]
+    [InlineData("s{origin u}/N", "N", "h@ref")]
+    [InlineData("s{origin u}/N", "s/N", "h@ref")]
+    [InlineData("s/N", "N", "whole(h)")]
+    [InlineData("N", "s/N", "h")]
+    public void APairBehindAContractIsTakenApart(string item, string result, string value)
+    {
+        Read("pair", ", s/N", "        s is ref\n", item, result, "s/N", "ref{b}/ref{a}/Array<i32>");
+        Read("no pair", ", N", string.Empty, item.Replace("s/", "ref{o}/").Replace("s{", "ref{"), result.Replace("s/", "ref{o}/"), "ref{o}/N", "ref{a}/Array<i32>");
+
+        void Read(string does, string own, string binder, string item, string result, string whole, string given)
+        {
+            var take = $"func take<I{own}>(self: ref/Self, pin: ref/uniq/ref{{origin o}}/i32, item: {item}, it: ref/I) -> {result}\n{binder}        I is Cur\n        I.(Cur).Item is {whole}\n";
+            var lent = "contract Cur\n    associate Item\n    func next(self: ref/Self) -> Self.Item\nfunc look<V>(v: ref/V) => ()\n" +
+                $"contract Sink\n    {take}struct Same\n    Self is Sink\n    public init() => ()\n    public {take}        $abort(\"no\")\n" +
+                "func fill<X, I>(x: ref/X, m: uniq{origin a}/Array<i32>, pin: ref/uniq/ref{origin b}/i32, whole: (ref{a}/Array<i32>) -> ref{b}/ref{a}/Array<i32>, it: ref/I) -> ()\n    a outlives b\n" +
+                $"    X is Sink\n    I is Cur\n    I.(Cur).Item is ref{{b}}/ref{{a}}/Array<i32>\n    let h: ref{{a}}/Array<i32> = m@follow@ref\n    let r = x.take<I, {given}>(pin, {value}, it)\n";
+            CompilationTestHelper.AssertRecordsAtLines(does, lent + "    look(r@ref)\npublic func main() => ()\n", string.Empty);
+            CompilationTestHelper.AssertRecordsAtLines(does + ", changed", lent + "    m@follow = [91, 92]\n    look(r@ref)\npublic func main() => ()\n", "ComparisonLoanConflict_Kd: m@follow = [91, 92]");
+        }
+    }
+
+    // The same where the target is written through the pair.
+    [Theory]
+    [InlineData(", s/N", "        s is uniq\n", "s{origin u}/N", "s/N", "uniq{b}/ref{a}/Array<i32>")]
+    [InlineData(", N", "", "uniq{origin u}/N", "uniq{o}/N", "ref{a}/Array<i32>")]
+    public void APairBehindAContractIsWrittenThrough(string own, string binder, string to, string whole, string given)
+    {
+        var lent = "contract Cur\n    associate Item\n    func next(self: ref/Self) -> Self.Item\nfunc look<V>(v: ref/V) => ()\n" +
+            $"contract Sink\n    func take<I{own}>(self: ref/Self, pin: ref/uniq/ref{{origin o}}/i32, to: {to}, item: N, it: ref/I) -> ()\n{binder}        I is Cur\n        I.(Cur).Item is {whole}\n" +
+            "func fill<X, I>(x: ref/X, m: uniq{origin a}/Array<i32>, pin: ref/uniq/ref{origin b}/i32, old: uniq{b}/ref{a}/Array<i32>, it: ref/I) -> ()\n    a outlives b\n" +
+            $"    X is Sink\n    I is Cur\n    I.(Cur).Item is uniq{{b}}/ref{{a}}/Array<i32>\n    x.take<I, {given}>(pin, old@follow@uniq, m@follow@ref, it)\n";
+        CompilationTestHelper.AssertRecordsAtLines("written", lent + "    look(old@follow@ref)\npublic func main() => ()\n", string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines("changed", lent + "    m@follow = [91, 92]\n    look(old@follow@ref)\npublic func main() => ()\n", "ComparisonLoanConflict_Kd: m@follow = [91, 92]");
+    }
+
     [Fact]
     public void APartOfAVarHolderIsReadAtRun()
         => ScalarEmissionTest.EmitFixture("TypeIdentityStoredParts", Opened("return P.size(d.part@move, y)", "i32"), "37\n");
