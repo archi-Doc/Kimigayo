@@ -9,8 +9,9 @@ namespace Kimi;
 /// failure; the check judges them.</summary>
 /// <remarks>
 /// A part is read when it is asked for. A check asks for each where it judges it, so what ends the check ends its reading: a unit counts for
-/// the documents whose sources it read (SPEC 23.4), and one that ends before its sources says nothing of them. Whoever asks for every part,
-/// for every target in both modes, has read whatever a check of the project can ask for.
+/// the documents whose sources it read (SPEC 23.4), and one that ends before its sources says nothing of them. Whoever asks for every part
+/// (<see cref="ReadAll"/>) for every target in both modes, or without a target where the project has none, has read whatever a check of the
+/// loaded project can ask for.
 /// </remarks>
 internal sealed class ProjectInputs
 {
@@ -24,7 +25,7 @@ internal sealed class ProjectInputs
 
     /// <summary>Initializes a new instance of the <see cref="ProjectInputs"/> class; nothing is read.</summary>
     /// <param name="project">The loaded project.</param>
-    /// <param name="target">The target, or null where the project's selection gives none; then the lock file is the only input.</param>
+    /// <param name="target">The target, or null where the project's selection gives none; a check then reads the lock file alone.</param>
     /// <param name="mode">The mode.</param>
     /// <param name="source">The source that reads them, or null for a project made in memory, which has no input.</param>
     /// <param name="cancellationToken">Cancels the resolution of the graph.</param>
@@ -45,10 +46,10 @@ internal sealed class ProjectInputs
     public IReadOnlyList<string> Invalid { get; }
 
     /// <summary>Gets the resolution of the project's graph (IMPL 20.5), whose nodes hold their sources; null where the check has no graph,
-    /// in Product mode without <c>Dependencies</c> and for a project without a project file.</summary>
+    /// without a target, in Product mode without <c>Dependencies</c> and for a project without a project file.</summary>
     public DependencyResolution? Resolution
-        => this.resolution ??= this.project.FilePath is { } path && (this.test || this.project.ProjectFile.Dependencies.Count != 0)
-            ? DependencyResolver.Resolve(path, this.Source, this.target!, this.project.LanguageVersion, this.cancellationToken, this.project.ProjectFile, this.test)
+        => this.resolution ??= this.target is { } target && this.project.FilePath is { } path && (this.test || this.project.ProjectFile.Dependencies.Count != 0)
+            ? DependencyResolver.Resolve(path, this.Source, target, this.project.LanguageVersion, this.cancellationToken, this.project.ProjectFile, this.test)
             : null;
 
     /// <summary>Gets the graph of the mode, resolved or not; null where the check has none.</summary>
@@ -56,6 +57,21 @@ internal sealed class ProjectInputs
         => this.test ? this.Resolution?.Test : this.Resolution?.Product;
 
     private CheckInputSource Source => this.source ?? throw new InvalidOperationException("A project with input files is checked without a source that reads them.");
+
+    /// <summary>Reads every part, whatever a check would find in the one before it: nothing with an invalid configuration, else the lock file
+    /// where there is a project file, and the sources, for which the graph is resolved.</summary>
+    public void ReadAll()
+    {
+        if (this.Invalid.Count == 0)
+        {
+            if (this.project.FilePath is not null)
+            {
+                this.ReadLock();
+            }
+
+            this.ReadSources();
+        }
+    }
 
     /// <summary>Reads the lock file beside the project file.</summary>
     /// <returns>The bytes or the failure; exactly one is set.</returns>
