@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Kimi.Csp;
@@ -181,12 +182,25 @@ public sealed class McpProtocolTest : IDisposable
     [Fact]
     public async Task RequestsAreAnsweredInTheirOrderAndACancelledOneNever()
     {
-        await using var client = new McpTestClient(this.directory, older: true);
+        using var read = new SemaphoreSlim(0);
+        var protocol = new McpProtocol(this.directory);
+        await using var client = new McpTestClient(
+            request =>
+            {
+                if (request.Id.Number == 1)
+                {
+                    read.Wait(TestContext.Current.CancellationToken); // Until everything behind it was read.
+                }
+
+                return protocol.Answer(request);
+            },
+            older: true);
         await client.SendAsync(Older);
         await client.ReceiveAsync();
         await client.SendAsync(client.Try(), client.Try(), client.Try(), Cancel("1"), Cancel("2"), Cancel("99"), Cancel("\"1\""), Cancel("{}"), "{\"jsonrpc\":\"2.0\",\"id\":\"p\",\"method\":\"ping\"}", client.Try());
         var ping = await client.ReceiveAsync();
         Assert.Equal(("p", "{}"), (ping.GetProperty("id").GetString(), ping.GetProperty("result").GetRawText()));
+        read.Release();
         var third = await client.ReceiveAsync();
         Assert.Equal(3, third.GetProperty("id").GetInt32());
         var fourth = await client.ReceiveAsync();
@@ -247,6 +261,50 @@ public sealed class McpProtocolTest : IDisposable
         Assert.False(more.IsCompleted);
         client.EndOutput();
         await Assert.ThrowsAnyAsync<Exception>(() => more);
+    }
+
+    // No client should use the ID of a request that it cancelled again; one that does gets the later request's answer under it, and never the first one's.
+    [Fact]
+    public async Task AnIdUsedAgainAfterItsCancellationIsTheLaterRequests()
+    {
+        using var entered = new SemaphoreSlim(0);
+        using var go = new SemaphoreSlim(0);
+        var remembered = new List<string>();
+        await using var client = new McpTestClient(
+            request =>
+            {
+                entered.Release();
+                go.Wait(TestContext.Current.CancellationToken);
+                return ($"\"{request.Method}\"", () => remembered.Add(request.Method));
+            },
+            older: true);
+        await client.SendAsync("{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"first\"}");
+        Assert.True(await entered.WaitAsync(LspTestClient.Patience, TestContext.Current.CancellationToken));
+        await client.SendAsync(
+            "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/cancelled\",\"params\":{\"requestId\":7}}",
+            "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"second\"}",
+            client.Request("ping"));
+        Assert.Equal(1, (await client.ReceiveAsync()).GetProperty("id").GetInt32()); // The ping's, so the two before it were read.
+        go.Release(2);
+        Assert.Equal("""{"jsonrpc":"2.0","id":7,"result":"second"}""", (await client.ReceiveAsync()).GetRawText());
+        Assert.Equal(2, (await client.AskAsync("ping")).GetProperty("id").GetInt32()); // Nothing more came under the ID.
+        Assert.Equal(["second"], remembered);
+    }
+
+    // JSON has one minus sign, whatever the user's region writes: Swedish has U+2212. Every error code is negative, and an ID may be.
+    [Fact]
+    public async Task ANumberIsJsonsInEveryRegion()
+    {
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("sv-SE"); // Of this test and what it starts alone: the culture goes with the flow of the call.
+        Assert.Equal("\u22121", $"{-1}");
+        await using var client = new McpTestClient(this.directory);
+        await client.SendAsync("{\"jsonrpc\":\"2.0\",\"id\":-7,\"method\":\"resources/list\",\"params\":{" + McpTestClient.Meta + "}}");
+        var refused = await client.ReceiveAsync();
+        Assert.Equal((-7, -32601), (refused.GetProperty("id").GetInt32(), Error(refused).GetProperty("code").GetInt32()));
+        await client.SendAsync("{");
+        Assert.Equal(-32700, Error(await client.ReceiveAsync()).GetProperty("code").GetInt32());
+        await client.SendAsync(client.Try());
+        Assert.True(McpTestClient.Read(await client.ReceiveAsync()).Json.GetProperty("accepted").GetBoolean());
     }
 
     // An id is a request's own while it is in progress, and wider than 32 bits if the client likes.

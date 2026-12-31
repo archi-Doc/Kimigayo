@@ -1,11 +1,11 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
-using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Kimi.Checking;
 using Kimi.Csp;
 using Kimi.Diagnostics;
+using static System.FormattableString;
 
 namespace Kimi.Mcp;
 
@@ -51,7 +51,7 @@ internal static class AnswerText
             Line($"No longer kept: {string.Join(", ", released.Select(static x => $"state {x.Number} of {x.Project}"))}.");
         }
 
-        List(answer.NotChecked, $"NOT CHECKED ({answer.NotChecked.Count}):", string.Empty, static (x, _) => "- " + (x.What, x.Known) switch
+        List(answer.NotChecked, Invariant($"NOT CHECKED ({answer.NotChecked.Count}):"), string.Empty, static (x, _) => "- " + (x.What, x.Known) switch
         {
             (UncheckedKind.Target, _) => $"Target {x.Name}.",
             (UncheckedKind.Mode, null) => $"{x.Name}: this request asked for the other mode alone.",
@@ -67,17 +67,17 @@ internal static class AnswerText
         }
 
         var found = answer.Diagnostics;
-        List(found, $"DIAGNOSTICS ({found.Count}){(answer.Units.Length == 1 ? string.Empty : ", each once, with the units that gave it")}:", "DIAGNOSTICS: none.", (x, i) => $"{(i == (found.First ?? 1) ? string.Empty : "\n")}{i}. {Of(x)}");
+        List(found, Invariant($"DIAGNOSTICS ({found.Count}){(answer.Units.Length == 1 ? string.Empty : ", each once, with the units that gave it")}:"), "DIAGNOSTICS: none.", (x, i) => Invariant($"{(i == (found.First ?? 1) ? string.Empty : "\n")}{i}. {Of(x)}"));
         if (answer.Changed is { } changed)
         {
             var since = $"since state {changed.Since}, the last one shown as the disk's now";
-            List(changed, $"CHANGED ({changed.Count}) {since}:", $"CHANGED {since}: none.", static (x, _) => $"{x.File}: {(x.Change == FileChange.Added ? "new" : x.Change == FileChange.Removed ? "gone" : "changed")}");
+            List(changed, Invariant($"CHANGED ({changed.Count}) {since}:"), $"CHANGED {since}: none.", static (x, _) => $"{x.File}: {(x.Change == FileChange.Added ? "new" : x.Change == FileChange.Removed ? "gone" : "changed")}");
         }
 
-        List(answer.Files, $"FILES READ ({answer.Files.Count}), with their SHA-256:", string.Empty, (x, _) => $"{x.File} {x.Sha256}{(x.Units.Length == answer.Units.Length ? string.Empty : $" ({x.Units[0]} alone)")}");
+        List(answer.Files, Invariant($"FILES READ ({answer.Files.Count}), with their SHA-256:"), string.Empty, (x, _) => $"{x.File} {x.Sha256}{(x.Units.Length == answer.Units.Length ? string.Empty : $" ({x.Units[0]} alone)")}");
         if (answer.Files.Next is { } list)
         {
-            Line($"\nFILES READ ({answer.Files.Count}): not listed. For their names and SHA-256 call try with {Request(list)}");
+            Line(Invariant($"\nFILES READ ({answer.Files.Count}): not listed. For their names and SHA-256 call try with {Request(list)}"));
         }
 
         return text.ToString();
@@ -113,13 +113,13 @@ internal static class AnswerText
         if (failure.States is { } states)
         {
             text.Append(states.Length == 0 ? "No state of it is kept.\n" : "Kept, and perhaps meant:\n").AppendJoin(string.Empty, states.Select(static x => $"state {x.Number} of {x.Project}\n"));
-            text.Append(CultureInfo.InvariantCulture, $"The {HeldStates.Maximum} states last asked for are kept, over all projects. Send a state's \"project\" with its number as \"base\", or leave out \"base\" and \"start\" to check the files as they are now.\n");
+            text.Append(Invariant($"The {HeldStates.Maximum} states last asked for are kept, over all projects. Send a state's \"project\" with its number as \"base\", or leave out \"base\" and \"start\" to check the files as they are now.\n"));
         }
 
         if (failure.Projects is { Items: { } projects } list)
         {
             text.Append(failure.LookedBelow is { } below ? $"Looked for projects {Below(below)}" : $"Selected: {Number(list.Count, "project")}");
-            text.Append(projects.Length == list.Count ? ".\n" : $", of which the first {projects.Length} are listed.\n").AppendJoin(string.Empty, projects.Select(static x => x + "\n"));
+            text.Append(projects.Length == list.Count ? ".\n" : Invariant($", of which the first {projects.Length} are listed.\n")).AppendJoin(string.Empty, projects.Select(static x => x + "\n"));
         }
 
         return text.Append(failure.Next is { } next ? $"For what stands behind it call try with {Request(next)}\n" : string.Empty).ToString();
@@ -174,8 +174,8 @@ internal static class AnswerText
 
         void Excerpt(DiagnosticExcerptLine line, int last)
         {
-            var width = last.ToString(CultureInfo.InvariantCulture).Length;
-            Line($"{line.Line.ToString(CultureInfo.InvariantCulture).PadLeft(width)} | {line.Text}");
+            var width = Invariant($"{last}").Length;
+            Line($"{Invariant($"{line.Line}").PadLeft(width)} | {line.Text}");
             Line($"{new string(' ', width)} | {new string(' ', line.Start)}{new string(Constants.CaretChar, line.Length)}");
         }
     }
@@ -196,7 +196,7 @@ internal static class AnswerText
         {
             if (from <= to)
             {
-                ranges.Add(from == 1 && to == list.Count ? $"{name} (all {list.Count})" : $"{name} ({from} to {to} of {list.Count})");
+                ranges.Add(from == 1 && to == list.Count ? Invariant($"{name} (all {list.Count})") : Invariant($"{name} ({from} to {to} of {list.Count})"));
             }
         }
     }
@@ -209,15 +209,15 @@ internal static class AnswerText
             ProjectsBelow.Bound.Projects => $"; {Number(ProjectsBelow.MaximumProjects, "project file")} is the most that is looked at",
             _ => string.Empty,
         };
-        var unread = below.Unread is { } count ? $"; folders and project files that could not be read: {count}, the first {below.FirstUnread}" : string.Empty;
+        var unread = below.Unread is { } count ? Invariant($"; folders and project files that could not be read: {count}, the first {below.FirstUnread}") : string.Empty;
         return $"below {below.Folder} (without bin, obj, links and names that begin with '.'), {(below.ToTheEnd ? "to the end" : "not to the end")}: {Number(below.Projects, "project file")} found{stopped}{unread}";
     }
 
     private static string Facts(DiagnosticValue[] facts) => string.Join(", ", facts.Select(static x => $"{x.Name} = {x.Value}{(x.Origin is null ? string.Empty : $" ({x.Origin})")}"));
 
-    private static string At(Place place) => place.Line is null ? place.File : $"{place.File}:{place.Line}:{place.Character} to {place.EndLine}:{place.EndCharacter}";
+    private static string At(Place place) => place.Line is null ? place.File : Invariant($"{place.File}:{place.Line}:{place.Character} to {place.EndLine}:{place.EndCharacter}");
 
-    private static string Number(int count, string name) => string.Create(CultureInfo.InvariantCulture, $"{count:N0} {name}{(count == 1 ? string.Empty : "s")}");
+    private static string Number(int count, string name) => Invariant($"{count:N0} {name}{(count == 1 ? string.Empty : "s")}");
 
     private static string Request(TryArguments next) => JsonSerializer.Serialize(next, McpJsonContext.Plain.TryArguments);
 

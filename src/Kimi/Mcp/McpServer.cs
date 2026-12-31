@@ -2,11 +2,11 @@
 
 using System.Buffers;
 using System.IO.Pipelines;
-using System.Text;
 using System.Text.Json;
 using System.Text.Unicode;
 using System.Threading.Channels;
 using Kimi.JsonRpc;
+using static System.FormattableString;
 
 #pragma warning disable SA1402 // A request and its error belong to the host.
 
@@ -25,14 +25,28 @@ internal sealed record McpRequest(RequestId Id, string Method, JsonElement Param
 /// <param name="data">The JSON of <c>data</c>, or null for none.</param>
 internal sealed class McpException(int code, string message, string? data = null) : Exception(message)
 {
-    /// <summary>Gets the JSON of the error.</summary>
-    public string Json => $$"""{"code":{{code}},"message":{{McpProtocol.Json(this.Message)}}{{(data is null ? string.Empty : ",\"data\":" + data)}}}""";
+    /// <summary>Writes the error.</summary>
+    /// <param name="writer">The writer.</param>
+    public void WriteTo(Utf8JsonWriter writer)
+    {
+        writer.WriteStartObject();
+        writer.WriteNumber("code"u8, code);
+        writer.WriteString("message"u8, this.Message);
+        if (data is not null)
+        {
+            writer.WritePropertyName("data"u8);
+            writer.WriteRawValue(data);
+        }
+
+        writer.WriteEndObject();
+    }
 }
 
 /// <summary>
 /// The window of AI clients over a pair of streams (SPEC 23.4): one JSON-RPC message a line, and nothing else on the output. One loop reads all the
 /// time, so that a cancellation is seen while a check runs; another answers the requests in their order, one at a time. The gate guards the output and
-/// the requests in progress, so a request is either answered and remembered, or cancelled and nothing of it is.
+/// the requests in progress, so a request is either answered and remembered, or cancelled and nothing of it is: its token is cancelled under the gate and
+/// asked there before the answer is sent.
 /// </summary>
 /// <param name="output">The protocol output; nothing else may write to it.</param>
 /// <param name="answer">Gives the JSON of a request's result, and what is remembered of the request once that is sent (<see cref="McpProtocol.Answer"/>).</param>
@@ -121,7 +135,7 @@ internal sealed class McpServer(Stream output, Func<McpRequest, (string Json, Ac
             searched = buffer.Length;
             if (searched > MaximumLine)
             {
-                this.Refuse(null, -32700, $"Parse error: a line holds more than {MaximumLine} bytes.");
+                this.Refuse(null, -32700, Invariant($"Parse error: a line holds more than {MaximumLine} bytes."));
                 return;
             }
 
@@ -160,7 +174,13 @@ internal sealed class McpServer(Stream output, Func<McpRequest, (string Json, Ac
             // A notification, of which this server uses one, or a response, and it asks nothing.
             if (message.Method == "notifications/cancelled" && McpProtocol.CancelledRequest(parameters) is { } cancelled)
             {
-                this.Finish(cancelled)?.Cancel();
+                lock (this.gate)
+                {
+                    if (this.pending.Remove(cancelled, out var stopped))
+                    {
+                        stopped.Cancel();
+                    }
+                }
             }
 
             return;
@@ -168,7 +188,7 @@ internal sealed class McpServer(Stream output, Func<McpRequest, (string Json, Ac
 
         if (method == "ping" && !McpProtocol.NamesRevision(parameters))
         {
-            this.Send(id, "result", "{}"); // It asks whether the server lives, so it passes the requests that wait.
+            this.Send(id, "{}", null); // It asks whether the server lives, so it passes the requests that wait.
             return;
         }
 
@@ -189,11 +209,11 @@ internal sealed class McpServer(Stream output, Func<McpRequest, (string Json, Ac
     {
         await foreach (var request in this.requests.Reader.ReadAllAsync().ConfigureAwait(false))
         {
-            var (kind, json, sent) = ("result", string.Empty, default(Action));
+            var (result, sent, error) = (default(string), default(Action), default(McpException));
             try
             {
                 request.Stop.ThrowIfCancellationRequested();
-                (json, sent) = answer(request);
+                (result, sent) = answer(request);
             }
             catch (OperationCanceledException) when (request.Stop.IsCancellationRequested)
             {
@@ -201,41 +221,57 @@ internal sealed class McpServer(Stream output, Func<McpRequest, (string Json, Ac
             }
             catch (Exception ex)
             {
-                (kind, json) = ("error", (ex as McpException ?? new(-32603, $"Internal error: {ex.GetType().Name}: {ex.Message}")).Json);
+                error = ex as McpException ?? new(-32603, $"Internal error: {ex.GetType().Name}: {ex.Message}");
             }
 
             lock (this.gate)
             {
-                if (this.Finish(request.Id) is not null)
+                if (!request.Stop.IsCancellationRequested)
                 {
+                    this.pending.Remove(request.Id);
                     sent?.Invoke();
-                    this.Send(request.Id, kind, json);
+                    this.Send(request.Id, result, error);
                 }
             }
         }
     }
 
-    // Takes a request out of those in progress; null where it was not among them.
-    private CancellationTokenSource? Finish(RequestId id)
-    {
-        lock (this.gate)
-        {
-            return this.pending.Remove(id, out var stop) ? stop : null;
-        }
-    }
-
-    private void Refuse(RequestId? id, int code, string message) => this.Send(id, "error", new McpException(code, message).Json);
+    private void Refuse(RequestId? id, int code, string message) => this.Send(id, null, new(code, message));
 
     // An id that could not be read is left out. JSON escapes a line feed, so the message is one line.
-    private void Send(RequestId? id, string kind, string json)
+    private void Send(RequestId? id, string? result, McpException? error)
     {
-        var known = id is { } x ? $"\"id\":{(x.Text is { } text ? McpProtocol.Json(text) : x.Number)}," : string.Empty;
-        var line = Encoding.UTF8.GetBytes($$"""{"jsonrpc":"2.0",{{known}}"{{kind}}":{{json}}}""" + "\n");
+        var line = new ArrayBufferWriter<byte>();
+        using (var writer = new Utf8JsonWriter(line, new() { Encoder = McpJsonContext.Plain.Options.Encoder }))
+        {
+            writer.WriteStartObject();
+            writer.WriteString("jsonrpc"u8, "2.0"u8);
+            if (id is { } known)
+            {
+                writer.WritePropertyName("id"u8);
+                known.WriteTo(writer);
+            }
+
+            if (error is null)
+            {
+                writer.WritePropertyName("result"u8);
+                writer.WriteRawValue(result!);
+            }
+            else
+            {
+                writer.WritePropertyName("error"u8);
+                error.WriteTo(writer);
+            }
+
+            writer.WriteEndObject();
+        }
+
+        line.Write("\n"u8);
         lock (this.gate)
         {
             if (!this.ended)
             {
-                output.Write(line);
+                output.Write(line.WrittenSpan);
                 output.Flush();
             }
         }

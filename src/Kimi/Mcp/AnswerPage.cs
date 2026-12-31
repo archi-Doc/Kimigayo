@@ -2,6 +2,7 @@
 
 using System.Globalization;
 using System.Text.Json;
+using static System.FormattableString;
 
 #pragma warning disable SA1402 // The cut and its places are one rule.
 
@@ -25,7 +26,7 @@ internal readonly record struct AnswerPlace(int List, int Item)
         => text.Split(':') is [var list, var item] && Array.IndexOf(Lists, list) is >= 0 and var index && int.TryParse(item, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number > 0 ? new(index, number) : null;
 
     /// <inheritdoc/>
-    public override string ToString() => $"{Lists[this.List]}:{this.Item}";
+    public override string ToString() => Invariant($"{Lists[this.List]}:{this.Item}");
 }
 
 /// <summary>The one size of an answer: both forms of it, each whole, have at most <see cref="Maximum"/> UTF-16 units, and are cut at the same entry.</summary>
@@ -46,10 +47,10 @@ internal static class AnswerPage
         int[] counts = [whole.NotChecked.Count, whole.Diagnostics.Count, whole.Changed?.Count ?? 0, whole.Files.Count];
         if (start.Item > counts[start.List])
         {
-            throw TryException.Refuse(RefusalReason.StartPastTheEnd, "start", $"The answer has no place {start}: that list has {counts[start.List]} entries.");
+            throw TryException.Refuse(RefusalReason.StartPastTheEnd, "start", Invariant($"The answer has no place {start}: that list has {counts[start.List]} entries."));
         }
 
-        return Fill(counts[start.List..].Sum() - start.Item + 1, maximum, Form) ?? throw new TryException(new(TryFailureKind.TooLarge, $"The entry {start} alone makes an answer longer than {maximum} characters.") { Next = At(1).Next });
+        return Fill(counts[start.List..].Sum() - start.Item + 1, maximum, Form) ?? throw new TryException(new(TryFailureKind.TooLarge, Invariant($"The entry {start} alone makes an answer longer than {maximum} characters.")) { Next = At(1).Next });
 
         (string Text, string Json) Form(int taken)
         {

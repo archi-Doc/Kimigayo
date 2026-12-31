@@ -4,6 +4,7 @@ using System.Text.Json;
 using Kimi.Checking;
 using Kimi.Csp;
 using Kimi.Diagnostics;
+using static System.FormattableString;
 
 #pragma warning disable SA1402 // The tool and what it remembers are one unit.
 
@@ -201,7 +202,7 @@ internal sealed class TryTool(string folder)
         {
             [var one] => one,
             [] => throw new TryException(new(TryFailureKind.NoLongerKept, $"State {asked.Base} of {SourceIdentity.Spelling(project.Input.Value)} is not kept.", null, "base") { States = this.held.Names(this.held.States.Where(x => x.Project == project).Union(holders)) }),
-            var more => throw TryException.Refuse(RefusalReason.AmbiguousBase, "base", $"{more.Length} states of the project begin with {asked.Base}: send more digits.", x => x with { States = this.held.Names(more) }),
+            var more => throw TryException.Refuse(RefusalReason.AmbiguousBase, "base", Invariant($"{more.Length} states of the project begin with {asked.Base}: send more digits."), x => x with { States = this.held.Names(more) }),
         };
     }
 
