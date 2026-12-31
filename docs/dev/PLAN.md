@@ -61,7 +61,7 @@ rc/arc for P40 and the nonnull Option representation before P41. Design and the 
 
 ### Toolchain track (after P43, or earlier when instructed)
 
-The Compiler Server Protocol has a settled design, [part one](<../proposals/2026-12-30 Compiler Server Protocol.md>), and is built in its stages (there, 11). Stage 1, the core apart from the LSP behind the one command `kimi csp`, has landed (Q-1839; DECISIONS CS-M1 to CS-M3), and so has stage 2, an AI agent's check on a fixed state of the files (`kimi csp --Mcp`, `try`; Q-1885, Q-1886, Q-1887, Q-1888; CS-M5 to CS-M8). Stage 3a, in which `try` takes edits and the editors' watch goes through Current, has no unit yet. T1–T7 below are pending.
+The Compiler Server Protocol has a settled design, [part one](<../proposals/2026-12-30 Compiler Server Protocol.md>), and is built in its stages (there, 11). Stage 1, the core apart from the LSP behind the one command `kimi csp`, has landed (Q-1839; DECISIONS CS-M1 to CS-M3), and so has stage 2, an AI agent's check on a fixed state of the files (`kimi csp --Mcp`, `try`; Q-1885, Q-1886, Q-1887, Q-1888; CS-M5 to CS-M8). Stage 3a, in which `try` takes edits, is units Q-1913 to Q-1917; the editors' watch goes through Current from the beginning of stage 3b on (CS-M8). T1–T7 below are pending.
 
 | ID | Subject | Acceptance |
 | --- | --- | --- |
