@@ -344,7 +344,8 @@ public sealed partial class Binding
 
     // SPEC 4.3.1 Places, 14.9.2 steps 2-3, 23.1.2 (R7-I2 e1): a collecting literal's root, an array or Dictionary literal no expected Type
     // and no decider reaches. Its parts are reached with the literal as their decider (collectingElements: its whole literals, unfitted
-    // literals, joins and nested calls wait for it, DecidedLater), then its places form its Type (FormRoot), its waiting nested calls,
+    // literals, joins, nested calls, Cases, anonymous functions and references that need S wait for it, DecidedLater), then its places form
+    // its Type (FormRoot), its waiting nested calls,
     // then its anonymous functions, taking their own Types where they form nothing (TakeOwnTypes), as at a join's root. Returns the
     // formed Type over the waiting parts too, each bound at its place as a join's waited source is (PlaceWaited), at which its caller fits
     // each part (RequireAtPosition). A conflict among its places' typed parts or shapes, among
@@ -372,6 +373,20 @@ public sealed partial class Binding
         }
 
         this.CloseOwnTypes(own);
+
+        // SPEC 14.9.2 step 4, 6.5.2, 10.5.3, 23.1.2: where nothing forms a Type, each part that awaits one by its kind and has none of its own (a
+        // Case, a reference that needs S) is bound without, as at a join, for its own record, on which the places then rest.
+        var untypable = false;
+        for (var i = 0; i < count && type is null && kind == ComparisonFailureKind.None && cause is null; i++)
+        {
+            untypable |= LiteralPart(literal, i, out _) is var part && (this.AwaitsFor(part) & Awaiting.Call) != 0 && this.BindWithoutType(part, null, out _);
+        }
+
+        if (untypable)
+        {
+            type = this.FormRoot(PlaceAt(literal), literal, null, ref kind, ref cause);
+        }
+
         if (kind == ComparisonFailureKind.None && cause is null)
         {
             // SPEC 4.3.1, 10.5.1, 23.1.2: a part with no own Type (an empty literal or `null`, `[([], 1)]`) may leave a place formed by
