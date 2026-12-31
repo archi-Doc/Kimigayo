@@ -3325,6 +3325,28 @@ public func main()
 - **Why it is not fixed:** nobody would write one of them as it stands; the everyday form, an empty index of items with a key borrowed from the item (`Q/b/rvm3/key-{empty,none}-v`), is accepted since Q-1472. No harm.
 - **Way out:** the first argument's Type written at a local.
 
+## UC244 A cast to a function that takes any reference, asked of a view that shows one with a fixed Origin
+
+- **Program:** `artifacts/units/q1800/u4/rv/p/c02-static-taker`:
+
+  ```kimi
+  open struct Base
+      public init() => ()
+  struct Slot<U> : Base
+      public var value: U
+      public init(value: U) : base() => self.value = value@move
+  group Numbers
+      public let five: i32 = 5
+  func f(view: objref/Slot<(ref{static}/i32) -> ()>)
+      let n = 6
+      if view as slot: objref/Slot<(ref/i32) -> ()> => slot.value(n@ref)
+  public func main() => ()
+  ```
+- **Right by SPEC:** valid: 13.6.5, row 1 of the table (the test decides) and the sentence that a Function Type in the target has its per-call Origins.
+- **Today:** `UnsatisfiedOriginRelation_Kd` at `n@ref` (W-764, Q-1800).
+- **Cause:** `Binding.CompleteTarget` gives the name the View Target's own Type where the target is that Type or a base of it; `NamedBase` compares without Origins. The test at run time is right.
+- **Why it is not fixed:** no harm, the name may do less than SPEC grants; an object has to be held behind a view with a narrower function than its own.
+
 ## UC245 A chain of Types in which each names the next one twice
 
 - **Program:** `artifacts/units/m-conv/p/rp-g3188/atk2/wide12-v`: twelve structs, each of whose clauses asks the next one twice, so 2^12 Types.

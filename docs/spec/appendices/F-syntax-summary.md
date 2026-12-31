@@ -235,7 +235,7 @@ alias Output =          // Error: the line end does not continue the alias
 
 ### F.4.4. Header expressions and delimiter regions
 
-A **header expression** is an expression that a construct header ends with its Body or arm list: the condition of `if`, `else if`, `while` and `require`, the subject of `match`, the `in` expression of `for`, and a match-arm guard. A body-bearing expression (`if`, `match`, `for`, `while`, `loop`, `do`, `unsafe`, a labeled construct or an anonymous function) may appear in a header expression only inside a delimiter opened within it: grouping parentheses, an argument list, or a Tuple, Array or Dictionary element. Parameter defaults are not header expressions. A header expression that continues across lines does so only inside such delimiters; grouping the whole construct does not continue its header.
+A **header expression** is an expression that a construct header ends with its Body or arm list: the condition of `if`, `else if`, `while` and `require` (a named condition is read as one header expression), the subject of `match`, the `in` expression of `for`, and a match-arm guard. A body-bearing expression (`if`, `match`, `for`, `while`, `loop`, `do`, `unsafe`, a labeled construct or an anonymous function) may appear in a header expression only inside a delimiter opened within it: grouping parentheses, an argument list, or a Tuple, Array or Dictionary element. Parameter defaults are not header expressions. A header expression that continues across lines does so only inside such delimiters; grouping the whole construct does not continue its header.
 
 A **delimiter region** starts at each grouped expression, each argument or element in parentheses or brackets (ending at its closer or separator), each item of an indented body and each match arm. Labels, transfer operands and successive `=>` tokens start no region.
 
@@ -744,7 +744,7 @@ ExecutableItem   := Expression | LocalBinding | AttributedFunctionDefinition | S
                   | Directive<ExecutableItem>
 Statement        := DeferStatement | RequireStatement | DiscardStatement | TestVerification
 DeferStatement   := "defer" ExecutableBody
-RequireStatement := "require" Expression RequireJoin "else" ExecutableBody
+RequireStatement := "require" Condition RequireJoin "else" ExecutableBody
 RequireJoin      := NEWLINE?
 DiscardStatement := "_" "=" Expression
 TestVerification := "$" ("expect" | "require") "(" Expression ("," "message" ":" Expression)? ")"
@@ -766,16 +766,20 @@ unsafe
 LabelPrefix        := "label" Name ":"
 LabelableConstruct := IfExpression | MatchExpression | ForExpression | WhileExpression
                     | LoopExpression | DoExpression
-IfExpression       := "if" Expression ExecutableBody
-                      (BranchJoin "else" "if" Expression ExecutableBody)*
+IfExpression       := "if" Condition ExecutableBody
+                      (BranchJoin "else" "if" Condition ExecutableBody)*
                       (BranchJoin "else" ExecutableBody)?
 BranchJoin         := NEWLINE?
+Condition          := Expression
+                    | ConditionTerm ("and" ConditionTerm)*   // at least one NamedTerm
+ConditionTerm      := Comparison | NamedTerm
+NamedTerm          := BitOr "as" Name (":" Type)?
 MatchExpression    := "match" Expression IndentedList<MatchArm>
 MatchArm           := Pattern ("if" Expression)? ExecutableBody
 ForExpression      := "for" ForBinding "in" Expression ExecutableBody
 ForBinding         := ForSlot | "(" ForSlot "," TrailingList<ForSlot>? ")"
 ForSlot            := Name | "var" Name | "_"
-WhileExpression    := "while" Expression ExecutableBody
+WhileExpression    := "while" Condition ExecutableBody
 LoopExpression     := "loop" ExecutableBody
 DoExpression       := "do" ExecutableBody
 UnsafeExpression   := "unsafe" ExecutableBody
@@ -786,6 +790,7 @@ Transfer           := "return" Expression?
 ```
 
 - `label`, the Label Name, `:` and the construct keyword share one physical line ([§14.4](../14-control-flow.md#144-labels)).
+- `as` is no operator and has no precedence row. The Type of a NamedTerm is judged by [§13.6.5](../13-operators-and-assignment.md#1365-checked-casts-and-target-completion). A named condition stands on one line except inside a delimiter of a term ([§F.4.3](#f43-delimiters-and-continuation)); a longer one is written as nested `if`s or successive `require`s.
 - A match arm list is nonempty and admits no directive.
 - A parenthesized ForBinding follows the Tuple convention: `(a, b)` decomposes a pair and `(a,)` a one-element Tuple; `(x)` is a syntax error ([§14.6.1](../14-control-flow.md#1461-for-and-while)).
 - `to Label` and the operand start on the keyword's line. The operand is omitted exactly when the next token is the line end, end of file, a layout boundary, or an enclosing `,`, `)`, `]`, `else`, `=>` or parameter-list `!`; `:` and `and` never omit it. A Label and the first token of its operand are separated by whitespace or a block comment: `exit to work (x)`, never `exit to work(x)`. Meaning: [§14.5.1](../14-control-flow.md#1451-syntax-and-operands).
