@@ -7,7 +7,7 @@ func pick<length N, T>(
     values: ref/[N of T], index: isize = defaultIndex()) -> ref{values}/T
     return values[index]@ref/T
 
-// All generic slots are fixed. The Origin binder and default are inherited.
+// All generic slots are fixed. The Origin of values and the default are inherited.
 specialize func pick<3, i32>(
     values: ref/[3 of i32], index: isize) -> ref{values}/i32
     require index >= 0 and index < 3 else => $abort("Invalid specialized index")
