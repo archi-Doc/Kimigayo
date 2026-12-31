@@ -1858,7 +1858,7 @@ public sealed partial class Binding
 
     // SPEC 15.3.6, 15.2.2, 15.4.3: what `origin` gives where no later line, of this body or an enclosing one, changes it: the meet of the Origins that it leads
     // to, through a meet's operands and the values published on a region. Each is fixed by the contract or a Projection that is not pending: a Borrow's of a
-    // Place, a classified Closure's receiver or its call result. A fixed one outlives a Borrow's without a premise (15.6.5), so that the Borrow's alone is their
+    // Place, a classified Closure's receiver. A fixed one outlives a Borrow's without a premise (15.6.5), so that the Borrow's alone is their
     // meet. A deferred slot's atom reads as `static`, as once proven (a refuted one has its slot's record), and `origin` stands as itself where a value is one of
     // some cases alone. Anything else gives nothing (null): a `var` local's region while its body is open (RegionBounded), which a later line may still change, a
     // region without a candidate, an Origin that a local's initializer still infers (15.4.4), an unclassified Closure's own atom, a raw Borrow's anchor, which the
