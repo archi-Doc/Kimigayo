@@ -4,11 +4,11 @@ func defaultIndex() -> isize
     return 0
 
 func pick<length N, T>(
-    values: ref{origin source}/[N of T], index: isize = defaultIndex()) -> ref{source}/T
+    values: ref/[N of T], index: isize = defaultIndex()) -> ref{values}/T
     return values[index]@ref/T
 
 func forward<length N, T>(
-    values: ref{origin source}/[N of T]) -> ref{source}/T
+    values: ref/[N of T]) -> ref{values}/T
     // Forward the inferred length/Type/Origin; omission evaluates pick's default.
     return pick<N, T>(values)
 
