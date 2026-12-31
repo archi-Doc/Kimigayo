@@ -404,6 +404,7 @@ public sealed partial class Binding
     {
         var scope = this.ClosureHeaderScope(function);
         var symbol = this.symbols[function];
+        this.BindOriginHeader(function, scope);
         _ = expected is { CarriesOrigin: true } ? this.OriginDeclarationFor(function) : null;
         var originDeclaration = this.BeginOriginDeclaration(function, scope);
         for (var i = 0; i < function.Parameters.Count; i++)

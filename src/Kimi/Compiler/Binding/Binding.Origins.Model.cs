@@ -478,8 +478,12 @@ public sealed class BoundOrigin
 
     public IReadOnlyList<BoundOrigin> Operands { get; }
 
-    /// <summary>Gets the value input carrying this Origin; distinct from its inference slot.</summary>
+    /// <summary>Gets the value input carrying this Origin; distinct from its inference slot. Below 0: an Origin of a signature at no input, as one that the
+    /// header of a nested signature declares.</summary>
     public int InputIndex { get; internal init; }
+
+    // The bit of the input in a set over a signature's inputs; none for an Origin at no input and past the 64th.
+    internal ulong InputBit => (uint)this.InputIndex < 64 ? 1UL << this.InputIndex : 0;
 
     // SPEC 15.2.3, 15.3.4 (DECISIONS BU-73, R7-M561): what a Type as a borrow layer stores it (Binding.StoredSignature, its one writer) holds in the
     // place of each per-call Origin. It is `static` to every relation and every meet, which read the Kind, but no Origin that a Type stores:

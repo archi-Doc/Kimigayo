@@ -46,27 +46,32 @@ public sealed partial class Binding
         return offset < 0 ? type.Span : new(type.Span.Start + keyword + offset, type.Name.Length);
     }
 
-    // SPEC 15.2.1: the omitted slot `slot` of a function parameter's Type, written directly or under one borrow layer, is the projection
-    // `p.slot`, a named function's as an anonymous one's (SPEC 15.4.2); any other omitted slot has no name.
+    // SPEC 15.3.4: the Name that says an Origin of a signature: its header's, or that of the input whose own Origin it is; null for one that no Name says.
+    private static string? NameOf(BoundOrigin origin)
+        => origin is not { Kind: OriginKind.Input, Binder: { } binder } ? null
+            : origin.InputIndex < 0 ? (origin.Occurrence as IdentifierNameKoto)?.IdentifierName
+            : origin.Occurrence is null && origin.InputIndex < InputCount(binder) && InputName(binder, origin.InputIndex) is { Length: > 0 } name ? name : null;
+
+    // SPEC 15.2.1: the omitted slot `slot` of an input's Type, written directly or under one borrow layer, is the projection
+    // `p.slot`, a named function's as an anonymous one's and a Function Type's (SPEC 15.4.2); any other omitted slot has no name.
     private static string? SlotProjection(Koto occurrence, int slot)
     {
-        var function = occurrence.Parent;
-        while (function is not null and not FunctionKoto)
+        var owner = occurrence.Parent;
+        while (owner is not (null or FunctionKoto or FunctionTypeKoto))
         {
-            function = function.Parent;
+            owner = owner.Parent;
         }
 
-        if (function is not FunctionKoto owner || HirTables.TypeOf(occurrence)?.Symbol?.Schema?.Origins is not { } slots || (uint)slot >= (uint)slots.Count)
+        if (owner is null || HirTables.TypeOf(occurrence)?.Symbol?.Schema?.Origins is not { } slots || (uint)slot >= (uint)slots.Count)
         {
             return null;
         }
 
-        for (var i = 0; i < owner.Parameters.Count; i++)
+        for (var i = 0; i < InputCount(owner); i++)
         {
-            var parameter = owner.Parameters[i];
-            if (ReferenceEquals(parameter.Type, occurrence) || (parameter.Type is TypeSemanticsKoto { Type: { } target } && ReferenceEquals(target, occurrence)))
+            if (WrittenInput(owner, i) is var type && (ReferenceEquals(type, occurrence) || (type is TypeSemanticsKoto { Type: { } target } && ReferenceEquals(target, occurrence))))
             {
-                return parameter.InternalName + "." + slots[slot].Name;
+                return InputName(owner, i) is { Length: > 0 } name ? name + "." + slots[slot].Name : null;
             }
         }
 
@@ -118,11 +123,11 @@ public sealed partial class Binding
                 // NameKoto's: its symbol, keyed by the declaration, keeps its first name when an edit replaces the NameKoto (Indexing
                 // redeclares only a renamed Pattern binding, and a for slot's name is its own key).
                 return new("omitted", local is VariableKoto declared ? declared.NameKoto.IdentifierName : HirTables.Symbol(local)!.Name);
+            case OriginKind.Input when NameOf(origin) is { } name:
+                return new("expression", name);
             case OriginKind.Input or OriginKind.Inference when OmittedAt(origin, node) is { } occurrence:
                 return SlotProjection(occurrence, origin.Kind == OriginKind.Input ? origin.TargetSlot : origin.Slot) is { } projection
                     ? new("expression", projection) : new("omitted", occurrence.ToString());
-            case OriginKind.Input when origin.Binder is { } binder && origin.InputIndex >= 0 && origin.InputIndex < InputCount(binder):
-                return new("expression", InputName(binder, origin.InputIndex));
             case OriginKind.Projection when origin.Binder is FunctionKoto { IsAnonymous: true } &&
                 (origin.Slot == CallResultSlot || (origin.Slot == ClosureValueSlot && value is null)): // ρ, unless a Borrow supplies it.
                 return new("closure", origin.Slot == CallResultSlot ? CallResultName : "call receiver");
@@ -220,7 +225,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.4, 8.13.2: a Name of a callable's Origin header that its signature does not need or may not declare (HeaderFault), with the one place in
-    // the inputs that says the same related.
+    // the inputs that says the same related. An input of a Function Type may have no Name yet (`input` is empty).
     private void ReportHeaderName(IdentifierNameKoto name, DiagnosticCollection? store, int index, in BindingProblem problem, HeaderFault fault)
     {
         var place = this.FactOf(index, ProblemFactKind.Related) is { } at ? (TypeSemanticsKoto)this.compilation.SyntaxOf(at.Site) : null;
@@ -229,6 +234,7 @@ public sealed partial class Binding
         var reason = fault switch
         {
             HeaderFault.Unplaced => $"{name.IdentifierName} stands in no input and not in the result",
+            HeaderFault.Named when input.Length == 0 => "a Name of its one input says this Origin: give the input a Name",
             HeaderFault.Named => $"the Name {input} says this Origin: {{{said}}}",
             HeaderFault.Omitted => "an omitted Origin is new for each call too",
             HeaderFault.Inherited => "the original declares the Origins",
@@ -241,7 +247,7 @@ public sealed partial class Binding
             evidence: [reason],
             condition: problem.Condition,
             relatedSpans: place is null ? null : [("origin", place, place.BorrowOriginSpan, null)],
-            repairs: store is null || place is null ? null : this.WithoutHeaderName(store, name, place, input, said));
+            repairs: store is null || place is null || (fault == HeaderFault.Named && input.Length == 0) ? null : this.WithoutHeaderName(store, name, place, input, said));
     }
 
     // SPEC 23.1.3, 15.3.4: the one text that says the same without a header's Name: the input omits the Origin at `place`, and each other use is `said`.
@@ -250,7 +256,7 @@ public sealed partial class Binding
     {
         var (signature, entries) = (name.Parent!, place.OriginEntries!);
         if (name.CodeContext.SourceDocument is not { SourceText: var source } document || signature is FunctionKoto { IsVirtual: true } ||
-            this.Specializations(HirTables.Symbol(signature)!) is not null || this.UsesOf(name, signature) is not { } uses)
+            (HirTables.Symbol(signature) is { } symbol && this.Specializations(symbol) is not null) || this.UsesOf(name, signature) is not { } uses)
         {
             return null;
         }
@@ -258,8 +264,9 @@ public sealed partial class Binding
         var (header, braces) = (Without(HeaderOf(signature)!, name), Without(entries, name));
         if (HeaderOf(signature)!.Items.Length == 1)
         {
-            // The white space around the header goes with it.
-            header = SourceSpan.FromBounds(source.AsSpan(0, header.Start).TrimEnd().Length, source.Length - source.AsSpan(header.End).TrimStart().Length);
+            // The white space around the header goes with it, but for what stands before a nested signature's.
+            var start = signature is FunctionTypeKoto or FunctionKoto { IsAnonymous: true } ? header.Start : source.AsSpan(0, header.Start).TrimEnd().Length;
+            header = SourceSpan.FromBounds(start, source.Length - source.AsSpan(header.End).TrimStart().Length);
         }
 
         List<DiagnosticEditFact> edits = [store.Edit(header, string.Empty, document), store.Edit(braces, string.Empty, document)];
@@ -270,7 +277,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (this.OriginTargetOf(input, use, this.ConstraintScope(use)) is not { Kind: OriginTargetKind.Input, Scope.Owner: var owner } || !ReferenceEquals(owner, signature))
+            if (this.OriginTargetOf(input, use, this.ConstraintScope(use)) is not { Kind: OriginTargetKind.Input } found || !ReferenceEquals(found.Signature ?? found.Scope!.Owner, signature))
             {
                 return null;
             }
@@ -278,8 +285,8 @@ public sealed partial class Binding
             edits.Add(store.Edit(use.Span, said, document));
         }
 
-        var (start, end) = (place.Span.Start, Math.Max(place.Span.End, place.BorrowOriginSpan.End));
-        return [new(RepairKind.ReplaceToken, [source[start..end], source[start..braces.Start] + source[braces.End..end]], [.. edits], RepairConditionSet.None)];
+        var (from, end) = (place.Span.Start, Math.Max(place.Span.End, place.BorrowOriginSpan.End));
+        return [new(RepairKind.ReplaceToken, [source[from..end], source[from..braces.Start] + source[braces.End..end]], [.. edits], RepairConditionSet.None)];
 
         // What a list loses with one of its entries: the entry and a comma, or the whole list with its only one.
         static SourceSpan Without(OriginEntries list, IdentifierNameKoto name)

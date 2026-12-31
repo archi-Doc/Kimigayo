@@ -742,17 +742,18 @@ public sealed partial class Binding
             if (!ReferenceEquals(implementationInputs, expectedInputs) &&
                 (implementationInputs.Kind != expectedInputs.Kind || implementationInputs.Components.Count != expectedInputs.Components.Count))
             {
-                return this.Fail(ComparisonFailure.Shape with { Actual = this.Image(implementation, expected), Expected = expected });
+                return this.Fail(ComparisonFailure.Shape with { Actual = this.Image(implementation, expected, out _), Expected = expected });
             }
 
             // The implementation under the comparison's solution (RR-1 c2 design 2.2 step 2): with a Binding, wherever the walk compares
             // Origins, its solve (ContractRelations.Solved), at every depth as at a root; else the positional proposals, P := R (Image).
             var unsolved = default(ComparisonFailure);
-            var actual = this.binding is { } judge && this.part != OriginPart.Everywhere
-                ? judge.Solved(implementation, instance, this.use!, this.Site, out unsolved) : this.Image(implementation, expected);
+            var actual = this.part == OriginPart.Everywhere ? this.Image(implementation, expected, out _)
+                : this.binding is { } judge ? judge.Solved(implementation, instance, this.use!, this.Site, out unsolved)
+                : this.Image(implementation, expected, out var one) is { } image && one ? image : null;
             if (actual is null)
             {
-                return this.Fail(unsolved);
+                return this.Fail(this.binding is null ? ComparisonFailure.Shape with { Actual = this.Image(implementation, expected, out _), Expected = expected } : unsolved);
             }
 
             var (outer, outerLimit) = (this.part, this.limit);
@@ -798,8 +799,11 @@ public sealed partial class Binding
 
         // SPEC 10.7, 15.3.4: the implementation's image under the comparison's positional solution: each of its per-call Origins replaced by the
         // required inputs' at its positions, everywhere the signature names it (SubstituteSignature; a nested signature of the same syntax keeps its own).
-        private readonly BoundType Image(BoundType implementation, BoundType required)
+        // `one`: whether each that ties two places of the inputs met one Origin at both. Where it did not, the image needs a relation between two required
+        // Origins (`x: ref/ref{y}/i32` that y outlives x), which no walk without a Binding proves.
+        private readonly BoundType Image(BoundType implementation, BoundType required, out bool one)
         {
+            one = true;
             if (implementation.Binder is not { } binder)
             {
                 return implementation;
@@ -810,7 +814,7 @@ public sealed partial class Binding
             Array.Clear(images, 0, count);
             try
             {
-                this.owner.MatchInputOrigins(implementation.Components[0], required.Components[0], binder, [], images.AsSpan(0, count));
+                one = this.owner.MatchInputOrigins(implementation.Components[0], required.Components[0], binder, [], images.AsSpan(0, count));
                 return this.owner.SubstituteSignature(implementation, binder, new(images.AsSpan(0, count), null, null));
             }
             finally
