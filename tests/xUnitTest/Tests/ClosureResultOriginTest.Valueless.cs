@@ -205,13 +205,17 @@ public partial class ClosureResultOriginTest
     public void APerCallRegionOfOneVarianceIsSolvedAtTheCall(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, ValuelessSlots + ValuelessMaker + RelatedSlots + program + "public func main() => ()\n", records);
 
-    // SPEC 15.8.2, 5.2.2 (PLAN G4188): what the body formed itself is no part of its result's Origin, and two such ends leave a valid program: a raw Borrow, "no
-    // source at its own Origin" (raw), and a Borrow of the body's local at an input of the function that comes back, where it "gives nothing" (in: safe code).
-    // A body that hands the Closure on calls nothing, so it names the Origin that the result publishes for them, a fixed one in every body, and relates it: in a
-    // `var` (raw-var, raw-let, in-var), at an Origin of its own (raw-ret), by a Callable clause (raw-call); each was an internal error. A caller
-    // may take a raw Borrow's at `static` (raw-conv; refused before), but it is not Owned (raw-own). A finite Origin leads to the input, so only `static` outlives what stands there, whether the Closure is handed on or called (in-static, in-handed,
-    // in-called; sample, a Function value).
+    // SPEC 15.8.2, 5.2.2 (PLAN G4188): a body that hands a Closure on calls nothing, so it names the Origin that the result publishes for what the Closure's body
+    // formed itself, a fixed one in every body, and relates it; each of these that does so in a `var`, a second local, at an Origin of its own or by a Callable clause
+    // was an internal error. A function that gives out a Borrow of its own local has its record (helper-i). Two such ends leave a valid program: a Borrow of the
+    // body's local at an input of the function that comes back, where it "gives nothing" (helper-v, which tried its function on a number of its own; in-var), and a
+    // raw Borrow, "no source at its own Origin" (raw-var, raw-let, raw-ret, raw-call), which bounds nothing that a local around leaves out (raw-init). A caller may
+    // take a raw Borrow's at `static` (raw-conv; refused before), but it is not Owned (raw-own). A finite Origin leads to the input, so only `static` outlives what
+    // stands there, whether the Closure is handed on or called (in-static, in-handed, in-called; sample, a Function value).
     [Theory]
+    [InlineData("helper-i", "func run<R>(f: () -> R) -> R => f()\nfunc g()\n    let make = func [] ()\n        let k: i32 = 5\n        return k@ref\n    var best = run(make)\n    _ = peek(best)\n", "UnsatisfiedOriginRelation_Kd: return k@ref")]
+    [InlineData("helper-v", "func run<R>(f: () -> R) -> R => f()\nfunc five() -> ref{static}/i32 => $abort(\"none\")\nfunc g()\n    let make = func [] ()\n        let f = C.init(func [] (w) => 1)\n        let probe: i32 = 2\n        _ = f.call(probe@ref)\n        return f@move\n    var r = run(make)\n    _ = r.call(five())\n", "")]
+    [InlineData("raw-init-v", "struct Same {origin s}\n    public let f: (ref{s}/i32) -> ref{s}/i32\n    public init(f: (ref{s}/i32) -> ref{s}/i32) => self.f = f@move\nfunc run<R>(f: () -> R) -> R => f()\nfunc g(p: raw/i32)\n    let n: i32 = 1\n    let t = run<Same>(func [p] ()\n        unsafe\n            let u = (*p)@ref\n            return Same.init(func [] (w: ref{u}/i32) -> ref{u}/i32 => w)\n    )\n    let z = t.f(n@ref)\n    _ = peek(z)\n", "")]
     [InlineData("raw-var-v", "func g(p: raw/i32)\n    let n: i32 = 1\n    let f = func [p] (x: ref/i32)\n        unsafe => return (*p)@ref\n    var y = app(n@ref, f)\n    _ = peek(y)\n", "")]
     [InlineData("raw-let-v", "func g(p: raw/i32)\n    let n: i32 = 1\n    let f = func [p] (x: ref/i32)\n        unsafe => return (*p)@ref\n    let y = app(n@ref, f)\n    var z = y\n    _ = peek(z)\n", "")]
     [InlineData("raw-ret-v", "func g(p: raw/i32, a: ref/i32) -> ref{a}/i32\n    let n: i32 = 1\n    let f = func [p] (x: ref/i32)\n        unsafe => return (*p)@ref\n    let y: ref{a}/i32 = app(n@ref, f)\n    return y\n", "")]

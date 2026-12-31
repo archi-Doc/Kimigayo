@@ -211,8 +211,8 @@ public sealed partial class Binding
 
     // The meet of the admissible operands of `origin` at a published position, an Unbound one as it is; the call result atom
     // when one was left out and the kept ones are no judged end (none remains, or an Unbound one does, which A5 passes through: R4-M118);
-    // where a region of the body kept no source, `valueless` stands for it, or with none (PublishedBound) nothing does: null when no other
-    // operand is left. A source the body formed is left out (FormedIn: a Borrow of a local, of a parameter's own storage, of a temporary or of a
+    // where a region of the body kept no source, `valueless` stands for it. With no `valueless` (PublishedBound) nothing stands for either: null when no
+    // other operand is left. A source the body formed is left out (FormedIn: a Borrow of a local, of a parameter's own storage, of a temporary or of a
     // consumed environment binding, or a raw anchor): the published Origin is a fixed Origin outside the body (SPEC 15.8.2), so the left-out
     // source is Refuted at the returned value whatever an Unbound operand's value is (SPEC 23.1.2), but for two of a valid result: a raw Borrow, "no source at
     // its own Origin", and at a contravariant position a local's, which "gives nothing" (15.8.2) and keeps that position fixed (LocalResultOrigin).
@@ -246,7 +246,7 @@ public sealed partial class Binding
             kept = kept is null ? operand : this.Meet(kept, operand);
         }
 
-        return omitted && (kept is null || unbound) ? (local ? this.LocalResultOrigin(function) : this.CallResultOrigin(function))
+        return omitted && (kept is null || unbound) ? (valueless is null ? null : local ? this.LocalResultOrigin(function) : this.CallResultOrigin(function))
             : !region || valueless is null ? kept
             : kept is null ? valueless : this.Meet(kept, valueless);
     }
