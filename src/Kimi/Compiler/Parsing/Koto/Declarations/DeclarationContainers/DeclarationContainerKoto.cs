@@ -780,7 +780,7 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
         var text = named ? reader.GetIdentifier(reader.Read()) : null;
         var separator = named ? reader.Read() : default;
 
-        // SPEC F.6.1: a target is read by the Type production whether it is bound or plain. An opening one starts at the root with or
+        // SPEC F.6.1: a target is read by the Type production, a named one as any Type (a Function Type too). An opening one starts at the root with or
         // without `::` (18.2.1); a named one keeps it, since its scopes may hide a root's name.
         var targetStart = reader.CurrentTokenRange.Start;
         if (!named)
@@ -788,7 +788,7 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
             reader.TryConsume(TokenKind.ColonColon);
         }
 
-        var target = Parser.ParseType(ref reader, Parser.TypeContext.AnnotatedType);
+        var target = Parser.ParseType(ref reader, named ? Parser.TypeContext.Type : Parser.TypeContext.AnnotatedType);
         var failed = target is ErrorKoto || reader.CodeContext.RecoveryCause(target) is not null;
         var failure = reader.Diagnostic.LastError;
         if (separator.Kind == TokenKind.EqualsGreaterThan)
