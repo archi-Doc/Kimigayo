@@ -1441,7 +1441,7 @@ public partial class TypeBindingTest
         {
             "k1",
             """
-            func f(x: ref/i32, y: ref/i32, g: ref/((ref{y}/i32) -> i32)) -> (ref/((ref{x}/i32) -> i32), ref{x}/i32)
+            func f(x: ref/i32, y: ref/i32, g: ref/((ref{y}/i32) -> i32)) -> (ref{x and y and g}/((ref{x}/i32) -> i32), ref{x}/i32)
                 let local = 1
                 let t = (g, local@ref)
                 return t
@@ -1454,7 +1454,7 @@ public partial class TypeBindingTest
         {
             "k2",
             """
-            func f(x: ref/i32, y: ref/i32, g: ref/((ref{y}/i32) -> i32)) -> (ref{x}/i32, ref/((ref{x}/i32) -> i32))
+            func f(x: ref/i32, y: ref/i32, g: ref/((ref{y}/i32) -> i32)) -> (ref{x}/i32, ref{x and y and g}/((ref{x}/i32) -> i32))
                 let local = 1
                 let t = (local@ref, g)
                 return t
@@ -1468,7 +1468,7 @@ public partial class TypeBindingTest
         {
             "k3",
             """
-            func f(x: ref/i32, y: ref/i32, g: ref/((ref{y}/i32) -> i32)) -> (ref/((ref{x}/i32) -> i32), ref{x}/i32, ref{x}/i32)
+            func f(x: ref/i32, y: ref/i32, g: ref/((ref{y}/i32) -> i32)) -> (ref{x and y and g}/((ref{x}/i32) -> i32), ref{x}/i32, ref{x}/i32)
                 let local = 1
                 let t = (g, local@ref, local@ref)
                 return t

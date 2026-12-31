@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using Kimi.Checking;
 using SimpleCommandLine;
 
 namespace Kimi.Command;
@@ -30,7 +31,7 @@ public sealed class CheckCommand : ISimpleCommand
             }
 
             this.solution.LoadForBuild(this.logger, options, args);
-            this.solution.PrepareProject(this.logger);
+            this.solution.PrepareProject(this.logger, new(DiskReader.Read));
             return await this.solution.Check(cancellationToken) ? 0 : 1;
         });
     }
