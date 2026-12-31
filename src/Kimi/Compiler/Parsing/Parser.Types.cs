@@ -459,7 +459,7 @@ public static partial class Parser
     {
         constraints = null;
         Debug.Assert(reader.CurrentTokenKind == TokenKind.LessThan);
-        reader.Advance();
+        var open = reader.Read();
 
         List<TypeKoto>? list = default;
         var skipped = false;
@@ -473,10 +473,7 @@ public static partial class Parser
 
             if (ParseGenericParameter(ref reader, ref constraints) is not { } parameter)
             {
-                // The failed parameter is skipped within the list, which continues after its comma.
-                reader.SkipListItem(typeArguments: true);
-                reader.TryConsume(TokenKind.Comma);
-                skipped = true;
+                skipped = true; // The token it failed at is blamed; the list goes on behind it, or ends, as behind any item.
             }
             else
             {
@@ -487,15 +484,11 @@ public static partial class Parser
                 }
 
                 (list ??= new(2)).Add(parameter);
-                if (!ContinueGenericList(ref reader))
-                {
-                    break;
-                }
             }
 
-            if (reader.Position == itemStart)
+            if (!ContinueGenericList(ref reader, open) || reader.Position == itemStart)
             {
-                break; // A token that neither starts nor ends a parameter, such as '!'.
+                break; // The list ends unclosed, or at a token that neither starts nor ends a parameter, such as '!'.
             }
         }
 
@@ -550,7 +543,7 @@ public static partial class Parser
     private static List<TypeKoto>? ParseSpecializationArguments(ref TokenReader reader)
     {
         Debug.Assert(reader.CurrentTokenKind == TokenKind.LessThan);
-        reader.Advance();
+        var open = reader.Read();
 
         List<TypeKoto>? list = default;
         while (reader.CanRead)
@@ -563,7 +556,7 @@ public static partial class Parser
 
             var argument = ParseType(ref reader, TypeContext.Argument);
             (list ??= new(2)).Add(argument as TypeKoto ?? new TypeSemanticsKoto(ref reader, argument.Span, argument));
-            if (!ContinueGenericList(ref reader) || reader.Position == itemStart)
+            if (!ContinueGenericList(ref reader, open) || reader.Position == itemStart)
             {
                 break; // The list ends unclosed, or at a token that neither starts nor ends an argument, such as '!'.
             }
@@ -593,39 +586,39 @@ public static partial class Parser
             return true;
         }
 
-        if (!EndsUnclosedList(ref reader))
+        var unclosed = reader.CurrentTokenKind switch
         {
-            return false;
+            TokenKind.Separator or TokenKind.StartBlock or TokenKind.EndBlock => true, // The line or a body ends.
+            TokenKind.Equals or TokenKind.EqualsGreaterThan or TokenKind.Colon => true, // The header goes on after the list.
+            TokenKind.CloseParenthesis or TokenKind.CloseBracket or TokenKind.CloseBrace => !reader.CurrentToken.ClosesNothing, // An enclosing grouping closes.
+            _ => false,
+        };
+        if (unclosed)
+        {
+            // The list ends without its closer; the caller consumes nothing more of it.
+            reader.Expect(SyntaxForm.CloseAngleBracket);
         }
 
-        // The list ends without its closer; the caller consumes nothing more of it.
-        reader.Expect(SyntaxForm.CloseAngleBracket);
-        return true;
+        return unclosed;
     }
 
-    // Whether the token belongs to the code after a declaration header's generic list, at an item's start and behind an item.
-    private static bool EndsUnclosedList(ref TokenReader reader) => reader.CurrentTokenKind switch
-    {
-        TokenKind.Separator or TokenKind.StartBlock or TokenKind.EndBlock => true, // The line or a body ends.
-        TokenKind.Equals or TokenKind.EqualsGreaterThan or TokenKind.Colon => true, // The header goes on after the list.
-        TokenKind.CloseParenthesis or TokenKind.CloseBracket or TokenKind.CloseBrace => !reader.CurrentToken.ClosesNothing, // An enclosing grouping closes.
-        _ => false,
-    };
-
     /// <summary>
-    /// Reads what follows an item of a declaration header's generic list: its comma, or nothing before the closer or where the list ends
-    /// without one; anything else is reported and skipped with the next comma.
+    /// Reads what follows an item of a declaration header's generic list: its comma, or nothing before the closer. Anything else is reported
+    /// and skipped with the next comma where the list goes on behind it, and consumes nothing where the header ends without the closer.
     /// </summary>
+    /// <param name="reader">The token reader.</param>
+    /// <param name="open">The list's <c>&lt;</c>.</param>
     /// <returns>Whether the list goes on; otherwise the caller reports its missing closer.</returns>
-    private static bool ContinueGenericList(ref TokenReader reader)
+    private static bool ContinueGenericList(ref TokenReader reader, Token open)
     {
         if (reader.TryConsume(TokenKind.Comma) || IsTypeClose(reader.CurrentTokenKind))
         {
             return true;
         }
 
-        // Behind an item the inputs or an Origin header end the list too, whose first token begins a Type argument elsewhere.
-        if (reader.CurrentTokenKind is TokenKind.OpenParenthesis or TokenKind.OpenBrace || EndsUnclosedList(ref reader))
+        var ahead = reader; // A copy: what the rest of the item leads to says whether the list goes on.
+        ahead.SkipListItem(typeArguments: true, endsAtBody: !open.OpensTypeArguments);
+        if (ahead.CurrentTokenKind is not (TokenKind.Comma or TokenKind.Exclamation) && !IsTypeClose(ahead.CurrentTokenKind))
         {
             return false;
         }

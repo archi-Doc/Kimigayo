@@ -902,8 +902,11 @@ public ref partial struct TokenReader
     /// content. Groupings, bodies and recognized Type argument lists inside the item are skipped whole, so their commas, closers and
     /// elses stay theirs. An <c>else</c> that begins the item is its first token, so every skip makes progress.
     /// </summary>
-    /// <param name="typeArguments">Whether the list is a Type argument or parameter list, which a '&gt;' at its level closes.</param>
-    internal void SkipListItem(bool typeArguments = false)
+    /// <param name="typeArguments">Whether the list is a Type argument or parameter list, which a '&gt;' at its level closes; an unclosed one
+    /// ends at the latest at the '=&gt;' of the declaration's body.</param>
+    /// <param name="endsAtBody">Whether a body ends the item too: a declaration header's list whose '&lt;' the tokenizer found no '&gt;' for
+    /// (<see cref="Token.OpensTypeArguments"/>) holds no lines, so the next one belongs to the declaration.</param>
+    internal void SkipListItem(bool typeArguments = false, bool endsAtBody = false)
     {
         var start = this.Position;
         var angles = 0;
@@ -912,6 +915,10 @@ public ref partial struct TokenReader
         {
             switch (this.currentToken.Kind)
             {
+                case TokenKind.EqualsGreaterThan when typeArguments && angles == 0:
+                case TokenKind.Separator or TokenKind.StartBlock when endsAtBody:
+                    return;
+
                 case TokenKind.Comma or TokenKind.Exclamation when angles == 0:
                     return; // A comma ends the item; so does a parameter list's '!' boundary, which is no operator elsewhere.
 
