@@ -875,20 +875,16 @@ public sealed partial class Binding
 
         // A slot's own validity: a length is Unknown while unbound; a Type slot is checked when bound and Proven when it is unbound only
         // because it is unsolved.
-        // Replaces the open regions of each argument whose Callable signature holds one, marking that argument where one stands at S's own per-call input;
+        // Replaces the open regions of each slot's callable whose S holds one, marking its holder where one stands at S's own per-call input;
         // whether it marked one.
         private readonly bool StandIns(Span<BoundType?> slots, Span<BoundArgumentOperation> targets)
         {
             var binding = this.Binding;
             var marked = false;
-            for (var i = 0; i < PartCount(this.Call); i++)
+            for (var f = 0; f < CallSlotCount(this.Binder); f++)
             {
-                var source = PartAt(this.Call, i);
-                if (this.Binding.ParameterOf(this.Signature, this.Mapping[i]) is not { } parameter || this.CallableSlot(parameter) is not { } callableSlot ||
-                    BoundTypeOf(source) is null ||
-                    !binding.TryCallable(callableSlot, binding.ConstraintScope(this.Function), out var requiredSignature, out _) ||
-                    this.Type(binding.CallMemberPattern(requiredSignature, this.DeclaringType)) is not { } required ||
-                    binding.PerCallStandIn(required, source.Node!, required) is null)
+                if (this.Types[f] is not { } bound || !binding.TryCallableSlot(this.Binder, f, bound, this.Scope, out var stated, out _, out _) || this.HolderOf(f) is not (>= 0 and var i, var source) ||
+                    this.Type(this.Pattern(stated!)) is not { } required || binding.PerCallStandIn(required, source, required) is null)
                 {
                     continue;
                 }
@@ -897,11 +893,11 @@ public sealed partial class Binding
                 {
                     if (slots[g] is { } solution)
                     {
-                        slots[g] = binding.ReplaceOpenOrigins(solution, source.Node!, required);
+                        slots[g] = binding.ReplaceOpenOrigins(solution, source, required);
                     }
                 }
 
-                if (binding.PerCallStandIn(binding.ReplaceOpenOrigins(required, source.Node!, required, true), source.Node!, required) is not null)
+                if (binding.PerCallStandIn(binding.ReplaceOpenOrigins(required, source, required, true), source, required) is not null)
                 {
                     targets[i] = targets[i] with { MissingOrigin = true };
                     marked = true;
