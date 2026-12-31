@@ -6,6 +6,8 @@ namespace XunitTest;
 
 public partial class SpecializationBindingTest
 {
+    private const string Shop = "group Shop\n    public struct Row\n        public let n: i32 = 0\n        public init() => ()\n    public struct Item\n";
+
     private const string Ordinary = "func weight<T>(value: ref/T) -> i32 => 1\n";
     private const string FailedPath = "struct Outer<T>\n    public contract C\n        associate X\nstruct S\nfunc g<T>(x: ref/T) -> i32 => 1\n";
 
@@ -543,6 +545,27 @@ public partial class SpecializationBindingTest
         var c = MinimalEmissionTest.Analyze("func pick<T>(a: ref{origin x}/T, b: ref{x}/T) -> ref{x}/T => a\n" + specialization + "\n()");
         Assert.True(c.Binding.Result.IsComplete && c.Analysis.IsVerified, MinimalEmissionTest.Describe(c));
     }
+
+    // SPEC 8.13.1, 8.13.2, 6.4.1, 9.6 (PLAN G2556): a specialization's and an override's header, bound a second time under the inherited contract, names a
+    // Type by a path as every other header does, and a path that selects nothing has the record that it has there. A record stands at its line.
+    [Theory]
+    [InlineData("argument", Shop + "func show<T>(v: ref/T) => ()\nspecialize func show<Shop.Row>(v: ref/Shop.Row) => ()", "")]
+    [InlineData("argument-first", "specialize func show<Shop.Row>(v: ref/Shop.Row) => ()\nfunc show<T>(v: ref/T) => ()\n" + Shop, "")]
+    [InlineData("parameter", Shop + "func show<T>(v: T, r: ref/Shop.Row) => ()\nspecialize func show<i32>(v: i32, r: ref/Shop.Row) => ()", "")]
+    [InlineData("result", Shop + "func make<T>(v: T) -> Shop.Row => Shop.Row.init()\nspecialize func make<i32>(v: i32) -> Shop.Row => Shop.Row.init()", "")]
+    [InlineData("root", Shop + "func show<T>(v: ref/T) => ()\nspecialize func show<::Shop.Row>(v: ref/::Shop.Row) => ()", "")]
+    [InlineData("root-one", "struct Row\nfunc show<T>(v: ref/T) => ()\nspecialize func show<::Row>(v: ref/::Row) => ()", "")]
+    [InlineData("nested-in-generic", "struct Table<T>\n    public struct Row\nfunc show<T>(v: ref/T) => ()\nspecialize func show<Table<i32>.Row>(v: ref/Table<i32>.Row) => ()", "")]
+    [InlineData("heir", "open struct Base<T>\n    public struct Node\nstruct Tree : Base<i32>\nfunc show<T>(v: ref/T) => ()\nspecialize func show<Tree.Node>(v: ref/Tree.Node) => ()", "")]
+    [InlineData("override", Shop + "open struct Printer\n    public virtual func show(self: objref/Self, r: ref/Shop.Row) -> Shop.Row => Shop.Row.init()\nstruct Loud : Printer\n    override func show(self: objref/Self, r: ref/Shop.Row) -> Shop.Row => Shop.Row.init()", "")]
+    [InlineData("parameter-other", Shop + "func show<T>(v: T, r: ref/Shop.Row) => ()\nspecialize func show<i32>(v: i32, r: ref/Shop.Item) => ()", "SpecializationInputMismatch_Kd: specialize func show<i32>(v: i32, r: ref/Shop.Item) => ()")]
+    [InlineData("nested-in-generic-other", "struct Table<T>\n    public struct Row\nfunc show<T>(v: ref/T) => ()\nspecialize func show<Table<i32>.Row>(v: ref/Table<i64>.Row) => ()", "SpecializationInputMismatch_Kd: specialize func show<Table<i32>.Row>(v: ref/Table<i64>.Row) => ()")]
+    [InlineData("result-other", Shop + "func make<T>(v: T) -> Shop.Row => Shop.Row.init()\nspecialize func make<i32>(v: i32) -> Shop.Item => $abort(\"\")", "IncompatibleContractImplementation_Kd: specialize func make<i32>(v: i32) -> Shop.Item => $abort(\"\")")]
+    [InlineData("result-missing", Shop + "func make<T>(v: T) -> Shop.Row => Shop.Row.init()\nspecialize func make<i32>(v: i32) -> Shop.Rwo => $abort(\"\")", "UnresolvedBinding_Kd: specialize func make<i32>(v: i32) -> Shop.Rwo => $abort(\"\")")]
+    [InlineData("result-ambiguous", "alias Shop\nalias Store\n" + Shop + "group Store\n    public struct Row\nfunc make<T>(v: T) -> Shop.Row => Shop.Row.init()\nspecialize func make<i32>(v: i32) -> Row => $abort(\"\")", "AmbiguousBinding_Kd: specialize func make<i32>(v: i32) -> Row => $abort(\"\")")]
+    [InlineData("override-ambiguous", "alias Shop\nalias Store\n" + Shop + "group Store\n    public struct Row\nopen struct Printer\n    public virtual func show(self: objref/Self) -> Shop.Row => Shop.Row.init()\nstruct Loud : Printer\n    override func show(self: objref/Self) -> Row => $abort(\"\")", "AmbiguousBinding_Kd: override func show(self: objref/Self) -> Row => $abort(\"\")")]
+    public void ARestatedHeaderNamesATypeByAPath(string form, string program, string records)
+        => CompilationTestHelper.AssertBindingRecordsAtLines(form, program + "\n()", records);
 
     // SPEC 8.13.2: "Origin relations are never written under a specialization": the clause belongs to no declaration (F.6.3).
     [Theory]

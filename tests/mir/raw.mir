@@ -40,7 +40,7 @@ fn addresses @25
   _0: i32 return @28
   _1: uniq/Point arg point @26
   _2: raw/Point var p @30 s1
-  _3: () temp @37 s1
+  _3: Never temp @37 s1
   _4: () temp @39 s2
   _5: i32 temp (Assigned) @40 s2
   _6: i32 var second @46 s2
@@ -49,7 +49,7 @@ fn addresses @25
   _9: i32 temp @63 s2
   _10: i32 temp (Result) @25
   s1: lexical in s0 @29
-  s2: unsafe in s1 @38
+  s2: lexical in s1 @38
   bb0:
       StorageLive(_2) @30 s1
     * _2 = &raw (*_1): raw/Point @32 s1
@@ -70,39 +70,41 @@ fn addresses @25
     * _8 = &raw (*_2).1: raw/i32 @55 s2
       StorageLive(_9) @63 s2
     * _9 = Add(copy (*_8), copy _6) @63 s2
-      goto bb8 check bb9 @62 s2
+      goto bb9 check bb10 @62 s2
   bb1:
-      return @25
-  bb2:
-      _0 = move _10 @25
-      goto bb1 @25
-  bb3:
-      StorageDead(_1) @26
-      goto bb2 @25
-  bb4:
-      StorageDead(_2) @30 s1
-      goto bb3 @25
-  bb5:
-      StorageDead(_3) @37 s1
-      goto bb4 @25
-  bb6:
-      StorageDead(_8) @53 s2
-      StorageDead(_6) @46 s2
-      goto bb5 @25
-  bb7:
-      StorageDead(_9) @63 s2
-      goto bb6 @25
-  bb8:
-      _10 = move _9 @62 s2
-      goto bb7 @62 s2
-  bb9:
-      StorageDead(_9) @63 s2
-      StorageDead(_8) @53 s2
-      StorageDead(_6) @46 s2
       StorageDead(_3) @37 s1
       StorageDead(_2) @30 s1
       StorageDead(_1) @26
       unreachable @29
+  bb2:
+      return @25
+  bb3:
+      _0 = move _10 @25
+      goto bb2 @25
+  bb4:
+      StorageDead(_1) @26
+      goto bb3 @25
+  bb5:
+      StorageDead(_2) @30 s1
+      goto bb4 @25
+  bb6:
+      StorageDead(_3) @37 s1
+      goto bb5 @25
+  bb7:
+      StorageDead(_8) @53 s2
+      StorageDead(_6) @46 s2
+      goto bb6 @25
+  bb8:
+      StorageDead(_9) @63 s2
+      goto bb7 @25
+  bb9:
+      _10 = move _9 @62 s2
+      goto bb8 @62 s2
+  bb10:
+      StorageDead(_9) @63 s2
+      StorageDead(_8) @53 s2
+      StorageDead(_6) @46 s2
+      unreachable check bb1 @38 s1
 fn derefCompare @67
   _0: () return @67
   _1: raw/string arg p @68
@@ -110,21 +112,23 @@ fn derefCompare @67
   _3: bool var equal @73 s2
   _4: ref/string temp @76 s2
   s1: lexical in s0 @70
-  s2: unsafe in s1 @72
+  s2: lexical in s1 @72
   bb0:
       StorageLive(_2) @71 s1
       StorageLive(_3) @73 s2
       StorageLive(_4) @76 s2
     * _4 = &(*_1): ref/string @76 s2
-      _3 = equals(move _4, const record "text") -> bb1 @75 s2
+      _3 = equals(move _4, const record "text") -> bb2 @75 s2
   bb1:
-      StorageDead(_4) @76 s2
-      _2 = const () @72 s2
-      StorageDead(_3) @73 s2
       StorageDead(_2) @71 s1
       _0 = const () @70 s1
       StorageDead(_1) @68
       return @70
+  bb2:
+      StorageDead(_4) @76 s2
+      _2 = const () @72 s2
+      StorageDead(_3) @73 s2
+      goto bb1 @72 s1
 fn indexCompare @79
   _0: () return @79
   _1: raw/string arg p @80
@@ -133,7 +137,7 @@ fn indexCompare @79
   _4: raw/string temp @88 s2
   _5: ref/string temp @88 s2
   s1: lexical in s0 @82
-  s2: unsafe in s1 @84
+  s2: lexical in s1 @84
   bb0:
       StorageLive(_2) @83 s1
       StorageLive(_3) @85 s2
@@ -141,13 +145,15 @@ fn indexCompare @79
     * _4 = Add(copy _1, const 0_isize) proven @88 s2
       StorageLive(_5) @88 s2
       _5 = &(*_4): ref/string @88 s2
-      _3 = equals(move _5, const record "text") -> bb1 @87 s2
+      _3 = equals(move _5, const record "text") -> bb2 @87 s2
   bb1:
-      StorageDead(_5) @88 s2
-      StorageDead(_4) @88 s2
-      _2 = const () @84 s2
-      StorageDead(_3) @85 s2
       StorageDead(_2) @83 s1
       _0 = const () @82 s1
       StorageDead(_1) @80
       return @82
+  bb2:
+      StorageDead(_5) @88 s2
+      StorageDead(_4) @88 s2
+      _2 = const () @84 s2
+      StorageDead(_3) @85 s2
+      goto bb1 @84 s1

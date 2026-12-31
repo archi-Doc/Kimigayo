@@ -295,7 +295,7 @@ public sealed partial class Binding
     // outlives holds whatever the region becomes. A call region that a `let` declaration or its call fixed (LocalRegion.FixedBy)
     // is not one, whatever bounds it records: a Closure body that carries it reads it through the sources of its recorded bounds, and a
     // failing chain there is its own record. Nor is a call's slot variable (IsSlotVariable, PLAN G2342): its solve is complete, so one it
-    // left without a value is 15.3.6's local region, an inferred region of the body that no waiting part bounds after selection (15.6.5;
+    // left without a value is 15.3.6's local region, an inferred region of the body that nothing bounds once the call is formed (15.6.5;
     // join-captured). Read once no body is being
     // bound, when every bound of the pass is recorded. A call fixes its regions in RecordOpenings and FixCallRegions (PLAN G1862).
     internal bool FormingCallRegion(BoundOrigin origin)
@@ -314,6 +314,21 @@ public sealed partial class Binding
         }
 
         return IsCallRegion(origin) && !IsSlotVariable(origin) && this.Region(origin) is not { FixedBy: not RegionFixing.None };
+    }
+
+    // SPEC 23.1.2: whether `origin` is, or has as a meet operand, a region of a call that failed, which nothing fixes any more (FixCallRegions): a relation over it that is not
+    // derived is caused by that failure, whose record stands.
+    internal bool RestsOnCall(BoundOrigin origin)
+    {
+        for (var i = 0; i < origin.Operands.Count; i++)
+        {
+            if (this.RestsOnCall(origin.Operands[i]))
+            {
+                return true;
+            }
+        }
+
+        return IsCallRegion(origin) && origin.Binder is { } call && this.Region(origin) is not { FixedBy: not RegionFixing.None } && this.HasFailureCauses(call);
     }
 
     // SPEC 15.3.6 ("No candidate"), 15.6.5: whether `origin`, or an operand of it, is a `let` region with a value in some other case and none

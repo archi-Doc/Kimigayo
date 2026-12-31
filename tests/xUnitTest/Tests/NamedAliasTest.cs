@@ -58,9 +58,7 @@ public class NamedAliasTest
     [InlineData("Core.writeLine(\"x\")")]
     [InlineData("alias A = Kimi.Console\nwriteLine(\"x\")")]
     [InlineData("alias A = Kimi.Copy")]
-    [InlineData("alias A = Kimi.Option<i32>")]
     [InlineData("alias A = Kimi.Console.writeLine")]
-    [InlineData("alias A = i32")]
     [InlineData("alias A.B = Kimi.Console")]
     [InlineData("alias A = 1 + 2")]
     [InlineData("alias A =\n    Kimi.Console")]
@@ -126,8 +124,8 @@ public class NamedAliasTest
     }
 
     // SPEC 18.2.1 (the owner's O-1292): each component of a target after the first is a direct member of the one before it, in the target's
-    // Type arguments too. An inherited member, an associated Type (by its Contract, by its Name or as a family's application) and, for an
-    // opening one, a Name that only another alias opens are errors there: one record, at the first such component (a projection by its
+    // Type arguments too. An inherited member and, for an opening one, an associated Type (by its Contract, by its Name or as a family's
+    // application; DECISIONS Q107) and a Name that only another alias opens are errors there: one record, at the first such component (a projection by its
     // Contract with its Name), and a use of what the alias opens rests on it. `declared` is the path that names the declaration itself. An
     // opening and a named alias read one rule; a configured one is ModuleBindingTest's. `named`: the records of a named one where they
     // differ: its target resolves in its scope with its document's openings, and keeps its `::`, which the record shows as in any other Type.
@@ -138,13 +136,13 @@ public class NamedAliasTest
     [InlineData("Heir.In.G", "UnresolvedBinding_Kd Heir.In", "Box<i32>.In.G")]
     [InlineData("Box<D.N>.G", "UnresolvedBinding_Kd D.N", "Box<Base.N>.G")]
     [InlineData("Box<(i32, [2 of ref{static}/D.N])>.G", "UnresolvedBinding_Kd D.N", "Box<(i32, [2 of ref{static}/Base.N])>.G")]
-    [InlineData("S.(C).Item.G", "UnresolvedBinding_Kd S.(C).Item", "Base.G")]
-    [InlineData("S.Item.G", "UnresolvedBinding_Kd S.Item", "Base.G")]
-    [InlineData("Box<S.(C).Item>.G", "UnresolvedBinding_Kd S.(C).Item", "Box<Base>.G")]
-    [InlineData("Box<S.Item>.G", "UnresolvedBinding_Kd S.Item", "Box<Base>.G")]
-    [InlineData("Box<Kimi.Array<i32>.(Kimi.Iterable).IteratorType{static}>.G", "UnresolvedBinding_Kd Kimi.Array<i32>.(Kimi.Iterable).IteratorType", "Box<Kimi.ArrayIterator<i32>{static}>.G")]
-    [InlineData("Box<(Kimi.Array<i32>.(Kimi.Iterable).IteratorType{static}) -> i32>.G", "UnresolvedBinding_Kd Kimi.Array<i32>.(Kimi.Iterable).IteratorType", "Box<(Kimi.ArrayIterator<i32>{static}) -> i32>.G")]
-    [InlineData("Box<(Kimi.Array<i32>.(Kimi.Iterable).IteratorType{static}, i32)>.G", "UnresolvedBinding_Kd Kimi.Array<i32>.(Kimi.Iterable).IteratorType", "Box<(Kimi.ArrayIterator<i32>{static}, i32)>.G")]
+    [InlineData("S.(C).Item.G", "UnresolvedBinding_Kd S.(C).Item", "Base.G", "")]
+    [InlineData("S.Item.G", "UnresolvedBinding_Kd S.Item", "Base.G", "")]
+    [InlineData("Box<S.(C).Item>.G", "UnresolvedBinding_Kd S.(C).Item", "Box<Base>.G", "")]
+    [InlineData("Box<S.Item>.G", "UnresolvedBinding_Kd S.Item", "Box<Base>.G", "")]
+    [InlineData("Box<Kimi.Array<i32>.(Kimi.Iterable).IteratorType{static}>.G", "UnresolvedBinding_Kd Kimi.Array<i32>.(Kimi.Iterable).IteratorType", "Box<Kimi.ArrayIterator<i32>{static}>.G", "")]
+    [InlineData("Box<(Kimi.Array<i32>.(Kimi.Iterable).IteratorType{static}) -> i32>.G", "UnresolvedBinding_Kd Kimi.Array<i32>.(Kimi.Iterable).IteratorType", "Box<(Kimi.ArrayIterator<i32>{static}) -> i32>.G", "")]
+    [InlineData("Box<(Kimi.Array<i32>.(Kimi.Iterable).IteratorType{static}, i32)>.G", "UnresolvedBinding_Kd Kimi.Array<i32>.(Kimi.Iterable).IteratorType", "Box<(Kimi.ArrayIterator<i32>{static}, i32)>.G", "")]
     [InlineData("Shown.G", "UnresolvedBinding_Kd Shown", "Names.Shown.G", "")]
     [InlineData("Box<Shown>.G", "UnresolvedBinding_Kd Shown", "Box<Names.Shown>.G", "")]
     public void ATargetNamesDirectMembersAlone(string target, string record, string declared, string? named = null)
@@ -292,8 +290,7 @@ public class NamedAliasTest
     public void ABaseClauseNamesAnAlias(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsInEveryOrder(form, program + "public func main() => ()\n", records);
 
-    // SPEC 9.1, 9.4.4, 9.7.1, 18.4.1, 23.1.2: what an alias itself fails has one record, and a use that needs its target rests on it. A Type as a
-    // target is not supported yet (Q-1788).
+    // SPEC 9.1, 9.4.4, 9.7.1, 18.4.1, 23.1.2: what an alias itself fails has one record, and a use that needs its target rests on it.
     [Theory]
     [InlineData("two-equal-i", "alias O = Kimi.Console\nalias O = Kimi.Console\nfunc f() -> () => O.writeLine(\"x\")\n", "DuplicateBinding_Kd: alias O = Kimi.Console")]
     [InlineData("two-other-i", "alias O = Kimi.Console\nalias O = Kimi.Time\nfunc f() -> () => O.writeLine(\"x\")\nfunc g(value: O.Duration) -> () => ()\n", "DuplicateBinding_Kd: *")]
@@ -313,8 +310,7 @@ public class NamedAliasTest
     [InlineData("wider-i", "group App\n    group Hidden\n    public alias Shown = Hidden\n", "InaccessibleBinding_Kd: public alias Shown = Hidden")]
     [InlineData("wider-argument-i", Other + "struct Hidden\npublic alias H = Other<Hidden>.G\n", "InaccessibleBinding_Kd: public alias H = Other<Hidden>.G")]
     [InlineData("between-v", "alias Near = Kimi.Console\npublic alias Out = Near\nfunc f() -> () => Out.writeLine(\"x\")\n", "")]
-    [InlineData("type-i", "alias Id = i64\nfunc f(value: Id) -> Id => value\nfunc g(value: [2 of Id]) -> Array<Id> => Array<Id>.init(capacity: 1)\n", "Unsupported_Kd: alias Id = i64")]
-    [InlineData("grouped-type-i", "alias H = (G)\ngroup G\n    public func one() -> i32 => 1\nfunc f() -> i32 => H.one()\n", "Unsupported_Kd: alias H = (G)")]
+    [InlineData("grouped-type-i", "alias H = (G)\ngroup G\n    public func one() -> i32 => 1\nfunc f() -> i32 => H.one()\n", "InvalidTypeFormation_Kd: alias H = (G)")]
     public void AnAliasHasItsOwnRecord(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsInEveryOrder(form, program + "public func main() => ()\n", records);
 

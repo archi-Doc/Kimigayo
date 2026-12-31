@@ -812,8 +812,20 @@ public sealed partial class Binding
             return;
         }
 
-        this.judgedOccurrences.Set(node, true);
         var written = this.OccurrenceTypeNode(node);
+        if (this.NamedAliasOf(written) is { } alias)
+        {
+            // SPEC 18.2.2: a named alias's Type is judged where it is declared, for every binding of a path to it; the use rests on that judgment.
+            if (this.RecordedState(written) != BindingState.Invalid && this.FailedTarget(alias) is { } failed)
+            {
+                this.RestOnPart(written, failed);
+                this.RestLayersOnType(node, written);
+            }
+
+            return;
+        }
+
+        this.judgedOccurrences.Set(node, true);
         var scope = this.ConstraintScope(node);
         var use = this.VerdictUse(written); // A synthesized call's Type is its consumer's verdict (PLAN G214).
         var frame = this.BeginSite(use);

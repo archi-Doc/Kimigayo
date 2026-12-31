@@ -111,16 +111,16 @@ public sealed partial class Binding
         => qualifier is TypeSemanticsKoto { Type: not null } or GenericsKoto ||
             (qualifier is SyntaxFormKoto { Akind: KotoKind.RootName } root && root.Operands.Length == 1 && UnwrapTypeSyntax(root.Operands[0]) is GenericsKoto);
 
-    // SPEC 6.5.2 steps 2-3, 9.1, 9.7: whether a construction qualifier omits its own Type-argument list, so the expected owned Type of the
-    // same enum supplies it: it writes none and its symbol is no Self (a Self names its declaration with all its bindings, 9.1; Binding
-    // publishes it as the symbol's SelfOf).
-    private static bool OmitsOwnList(Koto qualifier, BindingSymbol symbol) => !WritesOwnList(qualifier) && symbol.SelfOf is null;
-
-    // SPEC 9.7, 9.7.1: whether such a qualifier keeps an environment from its path (ConstructionTargetType): a structure, a member access,
+    // SPEC 9.7, 9.7.1: whether a qualifier that omits its own list (OmitsOwnList) keeps an environment from its path (ConstructionTargetType): a structure, a member access,
     // or a nested Container with slots or Origins; otherwise it is the supplied Type or, open in every slot, its declaration Type.
     private static bool FormedByPath(Koto qualifier, BindingSymbol symbol)
         => symbol.Declaration is StructKoto || qualifier is MemberAccessKoto ||
             (symbol.Schema is { GenericSlots.Count: > 0 } or { Origins.Count: > 0 } && symbol.Declaration.Parent is DeclarationContainerKoto { IsRoot: false });
+
+    // SPEC 6.5.2 steps 2-3, 9.1, 9.7: whether a construction qualifier omits its own Type-argument list, so the expected owned Type of the
+    // same enum supplies it: it writes none and is no Self and no named alias, which have all their bindings (SPEC 9.1, 18.2.2; Binding publishes a
+    // Self as the symbol's SelfOf).
+    private bool OmitsOwnList(Koto qualifier, BindingSymbol symbol) => !WritesOwnList(qualifier) && symbol.SelfOf is null && this.NamedAliasOf(qualifier) is null;
 
     // SPEC 6.5.2, 9.7.2, 15.3.1, 15.4.4: whether the path of the construction `use` omits a slot of the Type that it forms, in which the slot has
     // `origin`: such a slot is inferred. It has none; or an Origin that a local's initializer infers for an omitted slot of a segment, itself or in a
@@ -164,7 +164,7 @@ public sealed partial class Binding
     private BoundType? EnumQualifierType(Koto qualifier, BindingSymbol symbol, BindingScope scope, BoundType? expected)
     {
         BoundType? type;
-        if (qualifier is TypeSemanticsKoto { Type: not null } || (symbol.SelfOf is not null && BracedName(qualifier) is not null))
+        if (qualifier is TypeSemanticsKoto { Type: not null } || this.NamedAliasOf(qualifier) is not null || (symbol.SelfOf is not null && BracedName(qualifier) is not null))
         {
             type = this.BindType(qualifier, scope, this.TypeContext(qualifier, scope) with { SuppressOuter = true });
         }
@@ -201,7 +201,7 @@ public sealed partial class Binding
     private BoundType? QualifiedEnumAt(Koto qualifier, BindingSymbol symbol, BoundType expected)
     {
         var published = HirTables.TypeOf(qualifier);
-        if (!OmitsOwnList(qualifier, symbol) || this.SuppliedOwner(symbol, expected) is not { } supplied)
+        if (!this.OmitsOwnList(qualifier, symbol) || this.SuppliedOwner(symbol, expected) is not { } supplied)
         {
             return published;
         }
@@ -869,16 +869,16 @@ public sealed partial class Binding
 
     // SPEC 15.6.4 steps 1, 3, 15.3.6 (Rule C; J2, PLAN G2808 piece 3): the call's solve of the construction's Origins, which the enum's
     // clauses and each leaf row's premises over its payload's instantiated sub-Type bound (CollectPositionPremises; PLAN G1115), through
-    // the one step list of a call's solve, J2's opening included (SolveCallOrigins), as SolveLate's for a candidate. Evidence that
+    // the one step list of a call's solve (SolveCallOrigins), the opening of its Origin parameters included and that of its Type slots before it (OpenSlotVariables), as SolveLate's for a candidate. Evidence that
     // carries an Origin began the inference (InferAdapted); without it or a Signature row nothing bounds them. An own slot that is fixed
     // already (SlotSolution.Given) is a variable with that value, so the clauses, the evidence and the premises are judged at it.
     // A construction is a call (F1, DECISIONS R4-M164 U4): its one solve, once each slot but a waiting callable's F is bound. An expected Type gives
     // every Origin but a slot variable's. `forms`: the acquisition forms the Type, as a slot variable's value makes it.
     private void SolveConstructionOrigins(Koto use, ref SlotSolution solution, BoundType? expected, ref bool forms)
     {
-        solution.OpenSlotVariables(); // G1128: before the rows read the slots.
         solution.Contribute();
         this.RetainChildRows(ref solution); // R3: the payloads' composition, before their completion.
+        solution.OpenSlotVariables(); // G1128: before the rows' premises read the slots.
         var slotted = solution.OriginInference?.SlotVariableCount > 0; // G1128 R1.3 (e) 2, as SolveLate's.
         forms |= slotted;
         if (expected is null || ReferenceEquals(expected, BoundType.Never) || slotted)

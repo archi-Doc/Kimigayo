@@ -111,6 +111,7 @@ public static partial class TokenHelper
         Set(TokenKind.Continue, "continue");
         Set(TokenKind.Yield, "yield");
         Set(TokenKind.Do, "do");
+        Set(TokenKind.Unsafe, Constants.UnsafeKeyword);
         Set(TokenKind.Null, "null");
         Set(TokenKind.Require, "require");
         Set(TokenKind.Defer, "defer");

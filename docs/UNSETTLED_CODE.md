@@ -2953,3 +2953,39 @@ public func main()
 - **Today:** `UnprovenConstraint_Kd` since Q-1816 (W-750), accepted before.
 - **Cause:** a pair's target is read in the layer's Type (DECISIONS R7-M838), so an application over it admits what `s` admits.
 - **Why it is not fixed:** the clause that makes the target a borrow leaves `s is owner` no use here. Way out: `s is ref`. No harm.
+
+## UC208 An implementation that is shown a family's place nested deeper than 32 levels, or one that borrows its function beside a function for such places
+
+- **Programs, 1:** `artifacts/units/q1814/again/p/deepline-l` (34 Options around a borrow), `artifacts/units/q1814/again/p/growplace-l`:
+
+  ```kimi
+  struct Grow<T> {origin o}
+      public let one: ref{o}/T
+      public let more: Option<ref{o}/Grow<(T, T)>{o}>
+  struct Fam {origin x}
+      Self is Grp
+      associate Place{origin o} is Grow<i32>{o}
+  // and a Type that implements `func pick(.., p: ref/F.(Grp).Place{u}) -> ref{u}/i32` for Fam
+  ```
+  **Right by SPEC:** valid; no function stands in either. **Today:** `Unsupported_Kd` at the implementing Type's `Self is ..` since R7-M834 (Q-1814); accepted before. **Cause:** the contract graph of the implementation is past the limit of 32 levels (`TyCtxt.HandedBound`), as at each call of it by its own name.
+- **Programs, 2:** `artifacts/units/q1814/x/p/{gvc,gvm,gvkc,gvkm}-{gives,takes}-r`: "a turner gives the key that a place's function gives back"; the place is `Copy`, for it borrows its function, and the caller gives a function besides that gives such a place or takes one by `uniq`:
+
+  ```kimi
+  contract Grp
+      associate Place{origin o} is Copy for ref{o}/Self
+  contract Turn<E, F>
+      F is Grp
+      func turn(self: ref/Self, q: ref{origin u}/i32, f: ref{u}/F, s: () -> Option<F.(Grp).Place{u}>, p: ref/F.(Grp).Place{u}) -> E
+  // First gives `p.f@follow(q)`, where Place holds a `ref{o}/((ref{o}/i32) -> ref{x}/i32)`
+  ```
+  **Right by SPEC:** valid; its caller is told by the function `s` (dev refuses the harm in the body). **Today:** `IncompatibleContractImplementation_Kd` at `Self is Turn<..>` since R7-M834. **Cause:** of a place that a caller may know to be `Copy`, `Binding.LoansOf` counts nothing that comes to the Origins that it names, not even by such a function.
+- **Why it is not fixed:** nobody nests a Type 33 levels in a family that an implementation is shown, nor gives a turner both a borrowed function and a maker of such borrows. The first limit is located; in the second, `s` or the `Copy` can go.
+
+## UC123 A function whose own layer relation is over `static`, handed twice beside `.None`
+
+- **Program:** `artifacts/units/logback/blind/p34` (`called-v`): `let t = two(g<ref{static}/i32>, g<ref{static}/i32>, .None)` with `func g<V>(u: Option<ref{origin q}/V>) -> Option<ref{q}/i32> => .None` and `func two<A, B>(f: (A) -> B, g: (A) -> B, a: A) -> B`; `t` is then used as `Owned`.
+- **Right by SPEC:** INVALID (blind .75). 15.3.6 ("as declared") and 15.6.1 do not say outright whether the relation of a compared function bounds its per-call Origin.
+- **Today:** accepted, on dev as before (DECISIONS R7-M674: where g writes V). Its twin `p33` (`called-i`, where g writes `static` itself; INVALID .79) is refused.
+- **The same, accepted since Q-1820** (dev refuses them, and so does every compiler without the `.None`): `g2298/conv/p/repairs/g2905/r7/up-i`, one function with `x: Option<ref{origin r}/i32>` (INVALID, blind .82), and `logback/none/h/one-g-st-own-{0,w,w1,wo}`, one function with `B is Owned` (blind: split, leaning VALID; 15.3.6 "each of them after substitution is an upper bound" beside 15.6.1 "gives that region no bound").
+  Cause: `static` stands beside a place that waits and is given nothing (`CallValue.Static`), and is then the value; without the part the place's own region is.
+- **Why it is not fixed:** no harm, the empty answer borrows nothing; the reader could write no line on what it does.

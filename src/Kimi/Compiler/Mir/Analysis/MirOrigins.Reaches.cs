@@ -31,9 +31,9 @@ internal sealed partial class MirOrigins
     /// <summary>Reads what a view's groups are asked over: its class, what the nested bodies form, and what leads to the body's Fixed Origins.</summary>
     /// <param name="body">The body Judge last judged.</param>
     /// <param name="view">The view.</param>
-    /// <param name="formed">What the nested bodies form, one Origin leading to the other each.</param>
+    /// <param name="formed">What the nested bodies form, one Origin leading to the other each, where the third does.</param>
     /// <param name="site">A site in the body, which locates a broken contract.</param>
-    internal void BeginReaches(MirBody body, long view, ReadOnlySpan<(BoundOrigin From, BoundOrigin To)> formed, SourceRef site)
+    internal void BeginReaches(MirBody body, long view, ReadOnlySpan<(BoundOrigin From, BoundOrigin To, BoundOrigin With)> formed, SourceRef site)
     {
         if (!ReferenceEquals(body, this.body))
         {
@@ -60,9 +60,9 @@ internal sealed partial class MirOrigins
         this.reachLinks.Clear();
         Array.Clear(this.formedAt);
         Array.Clear(this.meetAt);
-        foreach (var (from, to) in formed)
+        foreach (var (from, to, with) in formed)
         {
-            this.Link(ref this.formedAt, this.NodeIn(to, site), this.NodeIn(from, site));
+            this.Link(ref this.formedAt, types.MeetAtom(this.key, this.NodeIn(to, site), this.NodeIn(with, site), site), this.NodeIn(from, site));
         }
 
         this.nodesRead = 0;
