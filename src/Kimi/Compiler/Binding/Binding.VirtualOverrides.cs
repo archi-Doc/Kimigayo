@@ -486,7 +486,7 @@ public sealed partial class Binding
         var bodyScope = this.scopes[function];
         var premises = bodyScope.ImplementationPremises ??= new(function, function);
         premises.Parent = HirTables.Symbol(function)!.Scope;
-        premises.Function = function;
+        (premises.Function, premises.Body) = (function, bodyScope.Body);
         // ResetPass owns this shared environment. Resetting premises would also erase the body's facts.
         premises.Constraints = bodyScope.Constraints ??= new();
         Koto? resting = null;

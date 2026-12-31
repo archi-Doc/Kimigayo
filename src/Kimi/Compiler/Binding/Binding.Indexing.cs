@@ -39,7 +39,7 @@ public sealed partial class Binding
     // The executable body the walk is in (SPEC 15.3.4; Binding.ExecutableBodies.cs), with the value Binding enters it with: a function's
     // own body (FunctionBody: a module's top-level statements' included), a default template's (f, i), an accessor body (AccessorBody) or
     // a Property's initializer (InitializerBody); none in a Type's declaration. Entered where a body begins (EnterIndexBody) and restored
-    // by a Body step after its subtree. IndexNode records it as a local's declaring body, DeclareFunction as a named function's.
+    // by a Body step after its subtree. IndexNode records it as a local's declaring body, DeclareFunction as a named function's, KeptScope as a scope's (BindingScope.Body).
     private ExecutableBody indexBody;
 
     // An entry of the walk: a context, in which a node's row runs (Index; Pattern, a match arm's or a named term's Pattern and its subtree:
@@ -321,9 +321,10 @@ public sealed partial class Binding
         }
 
         this.nodes.Add(node);
-        if (node.Parent is FunctionKoto { IsGenerated: false } template && DefaultIndex(node, template, out _) is >= 0 and var index)
+        if (this.ExpressionBody(node) is { IsBody: true } own)
         {
-            this.EnterIndexBody(node, scope, new(this.symbols[template], index));
+            this.EnterIndexBody(node, scope, own);
+            scope = node is FunctionKoto or CodeBlockKoto ? scope : this.GetScope(node, scope); // These open one of their own below.
         }
 
         if (context == IndexEntryKind.Pattern && !LeavesPattern(node))
@@ -346,6 +347,7 @@ public sealed partial class Binding
         switch (node)
         {
             case IsKoto or SyntaxFormKoto when AssociatedHead(node) is OriginApplicationKoto:
+                this.EnterIndexBody(node, scope, default); // A declaration's clause.
                 scope = this.GetScope(node, scope);
                 break;
             case ForKoto iteration:
@@ -463,7 +465,7 @@ public sealed partial class Binding
             case PropertyAccessorKoto accessor:
                 scope = this.GetScope(node, scope);
                 this.IndexAccessor(accessor, scope);
-                this.EnterIndexBody(node, scope, AccessorBody(accessor));
+                this.EnterIndexBody(node, scope, scope.Body = AccessorBody(accessor));
                 break;
             case CodeBlockKoto:
                 if (node.Parent is ForKoto || node.Parent is SyntaxFormKoto { Akind: KotoKind.ConditionalConformance } ||
@@ -488,7 +490,6 @@ public sealed partial class Binding
                 variableSymbol.DeclaringBody = this.indexBody; // SPEC 15.3.4: a local's declaring body (FormingBodyOf); none for a Property.
                 if (node is PropertyKoto property)
                 {
-                    this.EnterIndexBody(node, scope, InitializerBody(variableSymbol));
                     var bound = variableSymbol.Property ??= new(variableSymbol);
                     bound.IsVerified = false;
                     var getter = property.GetAccessor(PropertyAccessorKind.Get);
@@ -761,6 +762,14 @@ public sealed partial class Binding
             }
         }
     }
+
+    // The body that the expression `node` is by itself: a parameter's default (its template), or a Property's initializer; no body for any other node.
+    private ExecutableBody ExpressionBody(Koto node) => node.Parent switch
+    {
+        FunctionKoto { IsGenerated: false } template when DefaultIndex(node, template, out _) is >= 0 and var index => new(this.symbols[template], index),
+        PropertyKoto property when ReferenceEquals(property.InitializerKoto, node) => InitializerBody(this.symbols[property]),
+        _ => default,
+    };
 
     // Enters `body` for `node`'s subtree: a Body step pushed below its children restores the body the walk was in.
     private void EnterIndexBody(Koto node, BindingScope scope, ExecutableBody body)

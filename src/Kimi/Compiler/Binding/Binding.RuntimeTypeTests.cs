@@ -160,7 +160,7 @@ public sealed partial class Binding
         return true;
     }
 
-    // SPEC 18.2.2: what a target writes, each named alias that it is replaced by what the alias stands for.
+    // SPEC 18.2.2: what a target writes, with each named alias that it is replaced by what the alias stands for.
     private Koto Expanded(Koto target)
     {
         var node = UseNode(target);
@@ -178,7 +178,7 @@ public sealed partial class Binding
         var (uses, applied) = (this.projectionUses.Count, this.associatedApplications.Count);
 
         // The outer layer has the Origin of what the cast borrows, so none is formed for it.
-        if (this.BindType(written, scope, this.TypeContext(written, scope) with { SuppressOuter = true }) is not { } target)
+        if (this.BindType(written, scope, this.TypeContext(written) with { SuppressOuter = true }) is not { } target)
         {
             return null;
         }
