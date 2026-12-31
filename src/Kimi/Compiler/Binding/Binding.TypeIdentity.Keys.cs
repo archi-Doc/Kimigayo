@@ -137,7 +137,9 @@ public sealed partial class Binding
     //   Types. J1, a proposition's identity (8.3.1): NormalizedForm (NormalizeProofConstraint's subject, required Type, Contract
     //   reference) and the Contract judge's entry ProveConformance (subject after MemberOf, Contract reference). J3, the Type relation at a use: the relation
     //   walk's root with a use (RelationWalk.Fits), CallableContractType (a call's signature, a whole comparison's required one, an input at its adaptation, AdaptInput, and a stored part as a
-    //   body in the use's scope reads it: PartTypeIn, a Case payload's pattern included; PLAN G2644), and a failed fit's record (RecordMismatch: its
+    //   body in the use's scope reads it: PartTypeIn, a Case payload's pattern included; PLAN G2644), SlotSolution.InView (a call's part under its
+    //   candidate's solution, and the pattern that an argument adapts at, once no slot of it is open: PLAN G3450; the call's bindings themselves stay as written, FixCallSlots below:
+    //   the retention judge reads by them what is the call's own choice, OwnParameters), and a failed fit's record (RecordMismatch: its
     //   structure gate and Origin search read the pair the walk compared, F's C2 ruling 307 (2)). J4, a slot's bindings agree (10.8 Solving): Infer's
     //   bound-slot branch, in SlotFrame.View. (ii), a use's binding input: BindAndAdaptNode (the expected and the bound Type, BU-72),
     //   BindVariableCore, a transfer's failed operand (the pair its erasure was judged at, HandErasure), a conversion's written target (BindConversionTarget: a Type target, a typed borrow's, @wrap's and @bits' U;

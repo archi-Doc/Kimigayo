@@ -1,0 +1,177 @@
+// Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
+
+using System.Globalization;
+using System.IO.Pipelines;
+using System.Text;
+using System.Text.Json;
+using Kimi.Mcp;
+using Xunit;
+
+namespace XunitTest;
+
+/// <summary>An AI client over a pair of streams. Every answer of <c>try</c> that it receives is held against the published schema, the bound of its size and its
+/// other form.</summary>
+internal sealed class McpTestClient : IAsyncDisposable
+{
+    /// <summary>The <c>_meta</c> of a request of the newer revision.</summary>
+    public const string Meta = "\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}";
+
+    private static readonly JsonSchema Schema = new(Resource("output"));
+
+    private readonly Pipe input = new();
+    private readonly Pipe output = new();
+    private readonly CancellationTokenSource stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+    private readonly StreamReader lines;
+    private readonly bool older;
+    private int id;
+
+    /// <summary>Initializes a new instance of the <see cref="McpTestClient"/> class.</summary>
+    /// <param name="folder">The folder in which the server is started.</param>
+    /// <param name="older">Whether its requests name no revision; the test begins with <c>initialize</c>.</param>
+    public McpTestClient(string folder, bool older = false)
+        : this(new McpProtocol(folder).Answer, older)
+    {
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="McpTestClient"/> class with answers of the test's own.</summary>
+    /// <param name="answer">Answers a request.</param>
+    /// <param name="older">Whether its requests name no revision.</param>
+    public McpTestClient(Func<McpRequest, (string Json, Action? Sent)> answer, bool older = false)
+    {
+        this.older = older;
+        this.lines = new(this.output.Reader.AsStream());
+        this.Server = new McpServer(this.output.Writer.AsStream(), answer).Run(this.input.Reader.AsStream(), this.stop.Token);
+    }
+
+    public Task<int> Server { get; }
+
+    public static string Resource(string name)
+    {
+        using var reader = new StreamReader(typeof(McpServer).Assembly.GetManifestResourceStream($"Kimi.Mcp.try.{name}.schema.json")!);
+        return reader.ReadToEnd();
+    }
+
+    /// <summary>Reads an answer of <c>try</c> and checks what holds of every one.</summary>
+    /// <param name="response">The response.</param>
+    /// <returns>Both forms.</returns>
+    public static (JsonElement Json, string Text) Read(JsonElement response)
+    {
+        Assert.False(response.TryGetProperty("error", out var error), error.ToString());
+        var result = response.GetProperty("result");
+        var json = result.GetProperty("structuredContent");
+        var text = Assert.Single(result.GetProperty("content").EnumerateArray()).GetProperty("text").GetString()!;
+        Assert.Equal(json.TryGetProperty("failure", out _), result.GetProperty("isError").GetBoolean());
+        AssertForms(json, text, 20_000);
+        return (json, text);
+    }
+
+    /// <summary>Checks that an answer conforms to its schema, is no longer than it may be, and that its text says what its JSON says.</summary>
+    /// <param name="json">The JSON form, as it was sent.</param>
+    /// <param name="text">The text form.</param>
+    /// <param name="maximum">The most UTF-16 units of each.</param>
+    public static void AssertForms(JsonElement json, string text, int maximum)
+    {
+        Assert.Empty(Schema.Errors(json.GetRawText()));
+        Assert.InRange(json.GetRawText().Length, 1, maximum);
+        Assert.InRange(text.Length, 1, maximum);
+        Says(json, string.Empty);
+
+        void Says(JsonElement value, string name)
+        {
+            switch (value.ValueKind)
+            {
+                case JsonValueKind.Object when name == "next":
+                    Contains(value.GetRawText());
+                    break;
+                case JsonValueKind.Object:
+                    foreach (var member in value.EnumerateObject())
+                    {
+                        Says(member.Value, member.Name);
+                    }
+
+                    break;
+                case JsonValueKind.Array:
+                    foreach (var item in value.EnumerateArray())
+                    {
+                        Says(item, name);
+                    }
+
+                    break;
+
+                // What the text says in its form alone: a kind of value, the mark of an elision, whose text has "…", and columns, as carets.
+                case var _ when name is "kind" or "elided" or "start" or "length" or "from" or "first" or "what" or "known":
+                    break;
+                case JsonValueKind.Number:
+                    Assert.True(text.Contains(value.GetRawText(), StringComparison.Ordinal) || text.Contains(value.GetInt64().ToString("N0", CultureInfo.InvariantCulture), StringComparison.Ordinal), $"{name} {value}: {text}");
+                    break;
+                default:
+                    Contains((name, value.ToString()) switch
+                    {
+                        ("accepted", "True") => json.GetProperty("accepted").GetBoolean() ? "ACCEPTED" : "accepted",
+                        ("accepted", _) or ("outcome", "Completed") => string.Empty,
+                        ("now", "True") => ": the files on the disk now.",
+                        ("now", _) => "as you saw it before",
+                        ("debug", var x) => "Debug " + x.ToLowerInvariant(),
+                        ("toTheEnd", "True") => ", to the end",
+                        ("toTheEnd", _) => "not to the end",
+                        ("stoppedBy", _) => "is the most",
+                        ("tests", var x) => x == "No" ? "Tests: the project has none." : "Tests: whether the project has any is not known.",
+                        ("change", var x) => x switch { "Added" => ": new", "Removed" => ": gone", _ => ": changed" },
+                        ("failure", var x) => x switch { "InvalidRequest" => "invalid request (", "NoLongerKept" => "no longer kept", _ => "too large" },
+                        ("severity", var x) => x.ToLowerInvariant(),
+                        (_, var x) => x.Replace("\r", "\\r", StringComparison.Ordinal).Replace("\n", "\\n", StringComparison.Ordinal).Replace("\t", "\\t", StringComparison.Ordinal),
+                    });
+                    break;
+            }
+
+            void Contains(string said) => Assert.Contains(said, text, StringComparison.Ordinal);
+        }
+    }
+
+    public void Cancel() => this.stop.Cancel();
+
+    public void EndInput() => this.input.Writer.Complete();
+
+    public void EndOutput() => this.output.Writer.Complete();
+
+    public async ValueTask DisposeAsync()
+    {
+        this.EndInput();
+        await this.Server.WaitAsync(LspTestClient.Patience);
+        this.output.Writer.Complete();
+        this.stop.Dispose();
+    }
+
+    /// <summary>Sends lines in one write, so that the server's reading loop has them all before a check can end.</summary>
+    /// <param name="messages">The lines.</param>
+    /// <returns>The write.</returns>
+    public async Task SendAsync(params string[] messages)
+        => await this.input.Writer.WriteAsync(Encoding.UTF8.GetBytes(string.Concat(messages.Select(static x => x + "\n"))));
+
+    public async Task<JsonElement> ReceiveAsync()
+        => JsonElement.Parse((await this.lines.ReadLineAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(LspTestClient.Patience))!);
+
+    /// <summary>Writes a request with the next ID.</summary>
+    /// <param name="method">The method.</param>
+    /// <param name="members">The members of its parameters.</param>
+    /// <returns>The line.</returns>
+    public string Request(string method, string members = "")
+        => $"{{\"jsonrpc\":\"2.0\",\"id\":{++this.id},\"method\":\"{method}\",\"params\":{{{string.Join(',', new[] { this.older ? string.Empty : Meta, members }.Where(static x => x.Length != 0))}}}}}";
+
+    public string Try(object? arguments = null) => this.Request("tools/call", $"\"name\":\"try\",\"arguments\":{JsonSerializer.Serialize(arguments ?? new { })}");
+
+    public async Task<JsonElement> AskAsync(string method, string members = "")
+    {
+        await this.SendAsync(this.Request(method, members));
+        return await this.ReceiveAsync();
+    }
+
+    /// <summary>Calls <c>try</c>.</summary>
+    /// <param name="arguments">The arguments.</param>
+    /// <returns>Both forms of the answer.</returns>
+    public async Task<(JsonElement Json, string Text)> TryAsync(object? arguments = null)
+    {
+        await this.SendAsync(this.Try(arguments));
+        return Read(await this.ReceiveAsync());
+    }
+}

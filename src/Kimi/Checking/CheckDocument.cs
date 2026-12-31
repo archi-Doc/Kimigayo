@@ -74,7 +74,7 @@ public sealed record CheckUnitResult(CheckUnitDescription Unit, CheckOutcome Out
         }
 
         read.Sort(static (x, y) => UnicodeNameHelper.ScalarOrder.Compare(x.Path, y.Path));
-        return new(new(Solution.Spelling(project), target, mode, debug), output.Outcome, output.Accepted, output.Presence, sources, [.. read], output.Diagnostics);
+        return new(new(SourceIdentity.Spelling(project), target, mode, debug), output.Outcome, output.Accepted, output.Presence, sources, [.. read], output.Diagnostics);
     }
 }
 
