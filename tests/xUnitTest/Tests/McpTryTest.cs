@@ -207,7 +207,8 @@ public sealed class McpTryTest : IDisposable
     {
         this.Project("App", string.Empty, ("main.kimi", "#if debug\n    " + Broken));
         await using var client = new McpTestClient(this.directory);
-        var (release, _) = await client.TryAsync(new { project = "App" });
+        await client.TryAsync(new { project = "App" });
+        var (release, _) = await client.TryAsync(new { project = "App" }); // Asked twice, it is one state, which its number names alone.
         Assert.True(release.GetProperty("accepted").GetBoolean());
         Assert.Equal(["Debug true", "Execution "], NotChecked(release));
         this.Write("App/main.kimi", Valid);

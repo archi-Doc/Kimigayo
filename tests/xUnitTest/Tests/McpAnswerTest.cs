@@ -67,6 +67,7 @@ public sealed class McpAnswerTest
             codes.AddRange((part.Diagnostics.Items ?? []).Select(static x => x.Code));
             files.AddRange((part.Changed?.Items ?? []).Select(static x => x.File));
             Assert.Equal((40, 30), (part.Diagnostics.Count, part.Changed!.Count));
+            Assert.DoesNotContain(0, new[] { part.Diagnostics.Items?.Length, part.Changed.Items?.Length }); // Of a list that begins behind the cut only the number is told.
             next = part.Part?.Next;
             Assert.True(next is null || text.Length > maximum / 3, text);
         }
@@ -87,6 +88,17 @@ public sealed class McpAnswerTest
         var (text, json) = AnswerPage.Cut(failure);
         McpTestClient.AssertForms(JsonElement.Parse(json), text, AnswerPage.Maximum);
         Assert.Contains("\"code\":\"C\"", AnswerPage.Cut(whole, failure.Next, 2_000).Json, StringComparison.Ordinal);
+    }
+
+    // The bound is each form's: where many projects use this one, the text is the longer form.
+    [Fact]
+    public void TheLongerFormDecides()
+    {
+        var users = Enumerable.Range(0, 190).Select(static i => new NotCheckedItem(UncheckedKind.Project, $"C:/{new string('u', 50)}/{i:000}.kimiproj", null));
+        var whole = Create(Unit(CheckMode.Product)) with { State = new("0123456789ab", true), NotChecked = AnswerList<NotCheckedItem>.Of(users) };
+        var (text, json) = AnswerPage.Cut(whole, new(whole.Project, Base: "0123456789ab"));
+        McpTestClient.AssertForms(JsonElement.Parse(json), text, AnswerPage.Maximum);
+        Assert.InRange(text.Length, AnswerPage.Maximum - 200, AnswerPage.Maximum);
     }
 
     // What ended a walk early is told, beside what it could not read.

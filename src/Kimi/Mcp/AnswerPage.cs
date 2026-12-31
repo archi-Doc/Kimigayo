@@ -49,10 +49,7 @@ internal static class AnswerPage
             throw TryException.Refuse(RefusalReason.StartPastTheEnd, "start", $"The answer has no place {start}: that list has {counts[start.List]} entries.");
         }
 
-        // The files stand in an answer only where it begins at them; every other list stands behind the one before it.
-        var last = start.List == AnswerPlace.Files ? AnswerPlace.Files : AnswerPlace.Files - 1;
-        var most = counts[start.List..(last + 1)].Sum() - start.Item + 1;
-        return Fill(most, maximum, Form) ?? throw new TryException(new(TryFailureKind.TooLarge, $"The entry {start} alone makes an answer longer than {maximum} characters.") { Next = At(1).Next });
+        return Fill(counts[start.List..].Sum() - start.Item + 1, maximum, Form) ?? throw new TryException(new(TryFailureKind.TooLarge, $"The entry {start} alone makes an answer longer than {maximum} characters.") { Next = At(1).Next });
 
         (string Text, string Json) Form(int taken)
         {
