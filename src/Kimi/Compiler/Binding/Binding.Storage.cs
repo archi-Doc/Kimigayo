@@ -65,8 +65,8 @@ public sealed partial class Binding
     // projections completed); null where it does not substitute.
     internal BoundType? StoredType(Koto syntax, BoundType owner) => WrittenType(syntax) is { } written ? this.KeptType(written, owner) : null;
 
-    // SPEC 8.10: whether the inputs of a signature name an Origin that it quantifies, its `binder`'s at its own level.
-    internal bool QuantifiesInput(BoundType inputs, Koto binder) => this.LacksImage(inputs, binder, []);
+    // SPEC 8.10: whether a part of a signature, its inputs or its result, names an Origin that it quantifies, its `binder`'s at its own level.
+    internal bool Quantifies(BoundType part, Koto binder) => this.LacksImage(part, binder, []);
 
     // SPEC 8.2.3 (Common Function Type), 15.3.4: the number of a per-call Origin of `signature` that every writing of the Type gives it: that of the input whose
     // outer layer it stands at, also where a projection put it there; the others follow (InnerOrigins). Of none: their count.
@@ -729,22 +729,27 @@ public sealed partial class Binding
     {
         var (inner, meets) = (this.innerOrigins, false);
         inner.Clear();
-        foreach (var named in this.NamedOrigins(signature.Components[0]))
-        {
-            meets |= named.Kind == OriginKind.Intersection;
-            if (IsOwnVariable(named, signature.Binder!) && OuterInput(signature.Components[0].Components, named) < 0)
-            {
-                var at = inner.Count;
-                while (meets && at > 0 && this.StandsFirst(signature, named, inner[at - 1]))
-                {
-                    at--;
-                }
+        Add(signature.Components[0]);
+        Add(signature.Components[1]); // One that a header declares may stand in the result alone (SPEC 15.3.4).
+        return inner;
 
-                inner.Insert(at, named);
+        void Add(BoundType part)
+        {
+            foreach (var named in this.NamedOrigins(part))
+            {
+                meets |= named.Kind == OriginKind.Intersection;
+                if (IsOwnVariable(named, signature.Binder!) && OuterInput(signature.Components[0].Components, named) < 0 && !inner.Contains(named))
+                {
+                    var at = inner.Count;
+                    while (meets && at > 0 && this.StandsFirst(signature, named, inner[at - 1]))
+                    {
+                        at--;
+                    }
+
+                    inner.Insert(at, named);
+                }
             }
         }
-
-        return inner;
     }
 
     // Whether `one` stands at the first place of `type` at which not both stand; a part met again has no new one.
