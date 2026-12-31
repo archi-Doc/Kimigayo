@@ -296,7 +296,7 @@ public sealed partial class Binding
             }
 
             var scope = this.ConstraintScope(clause);
-            if (use.Use is MemberAccessKoto projection && this.ClausesSupply(projection, scope))
+            if (use.Use is MemberAccessKoto projection && ClausesSupply(projection))
             {
                 var site = this.OpenQuerySite(scope.Owner);
                 _ = this.FindAssociated(use.Type, scope, TypeSpelling(projection.Right)!, null, projection);

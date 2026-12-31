@@ -149,6 +149,12 @@ public sealed partial class Binding
         return node;
     }
 
+    // SPEC 8.5.2: whether the clauses supply what a projection's path, whose lookup is published, names: a short name over an input. One behind a written `.(C)` is
+    // searched in C, one of a declared Type among its conformances, and `T.(C)` itself is no name.
+    private static bool ClausesSupply(MemberAccessKoto path)
+        => path is { Left: not MemberAccessKoto { Right: ParenthesizedTypeKoto }, Right: not ParenthesizedTypeKoto } &&
+            HirTables.Symbol(SubjectBase(path)) is { Kind: BindingSymbolKind.TypeParameter or BindingSymbolKind.SemanticsTarget or BindingSymbolKind.AssociatedType };
+
     // SPEC 8.7.1: `not ObjectPayload`, all that a Contract-wide `Self` clause may state; a Contract is required of `Self` as a parent.
     private static bool IsObjectPayloadNegation(BoundConstraint constraint)
         => constraint.Kind == ConstraintKind.Not && constraint.Left?.Contract?.Intrinsic == IntrinsicKind.ObjectPayload;
@@ -759,13 +765,7 @@ public sealed partial class Binding
 
     // SPEC 8.5.2: whether a name in `node` that clauses supply names no associated Type by those bound so far, or several.
     private bool AwaitsName(Koto node, BindingScope scope)
-        => this.AnyProjection(node, scope, static (binding, path, scope) => binding.ClausesSupply(path, scope) && binding.WrittenProjection(path, scope) is null);
-
-    // SPEC 8.5.2: whether the clauses supply what a projection's path names: a short name over an input. One behind a written `.(C)` is searched in C, one of a declared
-    // Type among its conformances, and `T.(C)` itself is no name.
-    private bool ClausesSupply(MemberAccessKoto path, BindingScope scope)
-        => path is { Left: not MemberAccessKoto { Right: ParenthesizedTypeKoto }, Right: not ParenthesizedTypeKoto } &&
-            this.TypeName(SubjectBase(path), scope) is { Kind: BindingSymbolKind.TypeParameter or BindingSymbolKind.SemanticsTarget or BindingSymbolKind.AssociatedType };
+        => this.AnyProjection(node, scope, static (binding, path, scope) => ClausesSupply(path) && binding.WrittenProjection(path, scope) is null);
 
     // Whether `asked` holds of an associated projection in `node` (ContainsProjection's), the inner ones first, a written Contract reference's among them.
     private bool AnyProjection(Koto node, BindingScope scope, Func<Binding, MemberAccessKoto, BindingScope, bool> asked)

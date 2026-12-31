@@ -556,7 +556,7 @@ public sealed partial class Binding
         var qualified = path.Left is MemberAccessKoto { Right: ParenthesizedTypeKoto } written ? written : null;
         var contract = qualified is null ? null : this.ProjectionQualifier(qualified, scope);
         var receiver = UseNode((qualified ?? path).Left);
-        var type = receiver is MemberAccessKoto inner ? this.WrittenProjection(inner, scope) : this.TypeName(receiver, scope)?.Type;
+        var type = receiver is MemberAccessKoto inner ? this.WrittenProjection(inner, scope) : HirTables.Symbol(receiver)?.Type;
         return type is not null && (qualified is null || contract is not null) && TypeSpelling(path.Right) is { } name &&
             this.SearchAssociatedUse(type, scope, name, contract, path) is { Found: { } associated, Alternative: null, Reference: { } reference } &&
             this.AssociatedParameters(associated.Declaration).Length == 0 ? this.ProjectionIdentity(type, associated, reference) : null;
