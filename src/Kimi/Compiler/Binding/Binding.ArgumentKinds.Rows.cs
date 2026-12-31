@@ -420,10 +420,19 @@ public sealed partial class Binding
             return;
         }
 
-        var own = row.Contribution == Contribution.Evidence ? BoundTypeOf(Core(row.Part)) : null;
-        if (own is not null)
+        BoundType? own = null;
+        if (row.Contribution == Contribution.Evidence)
         {
-            this.CollectStated(type, own, ref solution, solution.Scope);
+            if (this.FailureOf(Core(row.Part)) != BindingRequirement.None)
+            {
+                return; // A failed position (rule W, SPEC 23.1.2) supplies no evidence, as at the judge (RequireInputPremises).
+            }
+
+            own = BoundTypeOf(Core(row.Part));
+            if (own is not null)
+            {
+                this.CollectStated(type, own, ref solution, solution.Scope);
+            }
         }
 
         var inference = solution.OriginInference;
@@ -432,19 +441,18 @@ public sealed partial class Binding
             inference = solution.BeginInference();
             DiscoverPremiseOrigins(inference, type);
         }
-        else if (inference is null || this.FailureOf(Core(row.Part)) != BindingRequirement.None)
+        else if (inference is null)
         {
-            // An Evidence position that carries an Origin has begun the inference (InferFrom); a failed one (rule W, SPEC 23.1.2)
-            // supplies none, as at the judge (RequireInputPremises).
-            return;
+            return; // An Evidence position that carries an Origin has begun the inference (InferFrom).
         }
 
         this.CollectInputPremises(pattern, type, own, inference, solution.Call, solution.Pairs, null);
     }
 
-    // SPEC 15.3.6, 15.3.5 Projections (PLAN G4100): the equalities that the premises prove of the Origins which an instantiated parameter names in an application of an
-    // associated Type. The argument's part there fits it only where a premise says what it is (IdentityClasses.StatedApplication): `P.Part{s}` takes a `ref{a}/i32` as `P.Part{a}`, so `s == a`;
-    // where the part fits several stated applications no one of them is proven, and the other bounds decide.
+    // SPEC 15.3.6, 15.3.5 Projections (PLAN G4100): what an argument gives the Origins that an instantiated parameter names in an application of an associated Type, by what is stated of it.
+    // Where a Contract says what the application is at every Origin (IdentityClasses.Equivalent), the argument is evidence for that Type, at its positions and variances: `P.Part{s}` read as
+    // `ref{s}/i32`. Elsewhere it fits only by a premise (StatedApplication): `P.Part{s}` takes a `ref{a}/i32` as `P.Part{a}`, so `s == a`; where it fits several stated applications no one of
+    // them is proven, and the other bounds decide.
     private void CollectStated(BoundType parameter, BoundType argument, ref SlotSolution solution, BindingScope scope)
     {
         if (!parameter.NamesAssociatedProjection || !HasTypeIdentity(scope) || this.ClassesOf(scope, out _) is not { } classes)
@@ -460,6 +468,17 @@ public sealed partial class Binding
             if (!type.NamesAssociatedProjection || !this.statedMet.Add((type, own, variance)))
             {
                 return; // Types are DAGs: a pair that several parts share is read once.
+            }
+
+            if (type.Kind == BoundTypeKind.AssociatedProjection && classes.Equivalent(type) is { } form)
+            {
+                if (new RelationWalk(this, this, solution.Call, OriginPart.Everywhere).Fits(own, form, variance))
+                {
+                    this.CollectOriginInference(form, own, solution.BeginInference(), solution.Call, ComposePolarity(1, variance));
+                }
+
+                Part(form, own, variance, ref solution); // The parts of it that a premise alone states.
+                return;
             }
 
             if (type.Kind == BoundTypeKind.AssociatedProjection && classes.StatedApplication(type, own, variance, solution.Call) is { } stated)

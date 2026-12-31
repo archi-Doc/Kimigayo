@@ -83,6 +83,66 @@ public partial class TypeIdentityTest
         CompilationTestHelper.AssertRecordsAtLines(number, program, record);
     }
 
+    private const string LentKind =
+        """
+        contract Kind
+            associate Part{origin s}
+            func size(part: Self.Part{s}, y: ref{origin s}/i32) -> i32
+            func back(part: Self.Part{origin s}) -> ref{s}/i32
+            func put(slot: uniq/Self.Part{s}, part: Self.Part{origin s}) -> ()
+        contract Lent: Kind
+            associate Kind.Part{origin o} is ref{o}/i32
+        contract Scale
+            associate Mark{origin s}
+            func weigh(mark: Self.Mark{s}, y: ref{origin s}/i32) -> i32
+        contract Even: Scale
+            associate Scale.Mark{_} is i32
+        contract Both
+            associate Part{origin s}
+            associate Place{origin s}
+            func join(part: Self.Part{origin s}, y: ref{s}/i32) -> i32
+        contract Named: Both
+            associate Both.Part{origin o} is Self.(Both).Place{o}
+        contract Paired: Both
+            associate Both.Part{origin o} is (Self.(Both).Place{o}, i32)
+        contract Asked
+            func asked(self: ref/Self) -> i32
+        public func main() => ()
+
+        """;
+
+    private const string LentHeader = "(r: ref{origin a}/i32, z: ref{origin b}/i32, slot: uniq/ref{b}/i32) -> ";
+    private const string LentAtA = "    P is Lent\n    P.(Kind).Part{a} is ref{a}/i32\n    b outlives a\n";
+    private const string LentShelf = "struct Shelf<P> {origin a}\n    P is Kind\n    P.(Kind).Part{a} is ref{a}/i32\n    let r: ref{a}/i32\n    public init(r: ref{a}/i32) => self.r = r\n";
+
+    // SPEC 8.2.3 Equivalents, 15.3.5 Projections: where the Contract says what the part is at every Origin, the argument is evidence for that Type, and a premise at one Origin fixes nothing.
+    // The first two rows were refused before, and the last had the record of a call that fits nothing. The others guard: a premise at a, read in the place of the Contract, refused the VALID ones.
+    [Theory]
+    [InlineData("weighs the shorter number beside the longer", "func open<P>" + LentHeader + "i32\n    P is Lent\n    return P.size(r, z)\n", "")]
+    [InlineData("does so with a premise at the longer life", "func open<P>" + LentHeader + "i32\n    P is Lent\n    P.(Kind).Part{b} is ref{b}/i32\n    return P.size(r, z)\n", "")]
+    [InlineData("gives the longer number back", "func open<P>" + LentHeader + "ref{b}/i32\n" + LentAtA + "    return P.back(z)\n", "")]
+    [InlineData("gives the shorter number back as the longer", "func open<P>" + LentHeader + "ref{b}/i32\n" + LentAtA + "    return P.back(r)\n", "UnprovenOriginRelation_Kd: return P.back(r)")]
+    [InlineData("puts the longer number into a slot of its life", "func open<P>" + LentHeader + "()\n" + LentAtA + "    P.put(slot, z)\n", "")]
+    [InlineData("puts the shorter number there", "func open<P>" + LentHeader + "()\n" + LentAtA + "    P.put(slot, r)\n", "UnprovenOriginRelation_Kd: P.put(slot, r)")]
+    [InlineData("gives the longer number back by itself", "func open<P>(x: P.(Kind).Part{origin a}, z: ref{origin b}/i32, left: i32) -> ref{a}/i32\n" + LentAtA + "    let y: ref{b}/i32 = if left == 0 => z else => open<P>(z, z, left - 1)\n    return y\n", "")]
+    [InlineData("weighs a number that has no life", "func open<P>(r: ref{origin a}/i32) -> i32\n    P is Even\n    P.(Scale).Mark{a} is i32\n    let own = 5\n    return P.weigh(r@follow, own@ref)\n", "")]
+    [InlineData("gives a constant back in a block", LentShelf + "    Self is Asked when P is Lent\n        public func asked(self: ref/Self) -> i32 => 1\n        public func fixed(self: ref/Self, z: ref{static}/i32) -> ref{static}/i32 => P.back(z)\n", "")]
+    [InlineData("gives it back outside of the block", LentShelf + "    public func fixed(self: ref/Self, z: ref{static}/i32) -> ref{static}/i32 => P.back(z)\n", "UnprovenOriginRelation_Kd: public func fixed(self: ref/Self, z: ref{static}/i32) -> ref{static}/i32 => P.back(z)")]
+    public void APartThatAContractStatesForEveryLifeIsFree(string does, string body, string record)
+        => CompilationTestHelper.AssertRecordsAtLines(does, LentKind + body, record);
+
+    // The Contract says for every Origin that the part is another part, or holds one, and a premise at a says what that one is: the call reads both. Fail-before: NoApplicableOverload_Kd.
+    [Theory]
+    [InlineData("a part that is another", "Named", "ref{origin a}/i32", "r", "    b outlives a\n", "")]
+    [InlineData("the same beside a shorter number", "Named", "ref{origin a}/i32", "r", "", "UnprovenOriginRelation_Kd: return P.join(r, z)")]
+    [InlineData("a pair that holds one", "Paired", "(ref{origin a}/i32, i32)", "r@move", "    b outlives a\n", "")]
+    [InlineData("a pair beside a shorter number", "Paired", "(ref{origin a}/i32, i32)", "r@move", "", "UnprovenOriginRelation_Kd: return P.join(r@move, z)")]
+    public void AContractsPartIsReadThroughToAPremise(string does, string contract, string number, string argument, string relation, string record)
+        => CompilationTestHelper.AssertRecordsAtLines(
+            does,
+            LentKind + $"func open<P>(r: {number}, z: ref{{origin b}}/i32) -> i32\n    P is {contract}\n    P.(Both).Place{{a}} is ref{{a}}/i32\n{relation}    return P.join({argument}, z)\n",
+            record);
+
     [Fact]
     public void AStatedPartIsReadAtRun()
     {

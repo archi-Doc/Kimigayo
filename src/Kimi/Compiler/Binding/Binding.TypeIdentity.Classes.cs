@@ -856,9 +856,9 @@ public sealed partial class Binding
         // What the entry of an application's family gives it (Applied); the Type itself where it has none.
         private BoundType FamilyForm(BoundType type)
         {
-            if (this.FamilyNode(type) is >= 0 and var family)
+            if (this.IsApplied(type) && this.FamilyNode(type) is >= 0 and var family)
             {
-                return this.ListedRoot(this.types[family]) is >= 0 and var root && this.FamilyMember(root) is { } own ? binding.AtApplication(own, this.types[family], type) : type;
+                return this.AtFamily(family, type);
             }
 
             // Its form names a deep pattern, with its subject as written or as that one's family gives it.
@@ -880,10 +880,14 @@ public sealed partial class Binding
             return type;
         }
 
-        // The node of an application's family (IsApplied), else -1.
+        // What the class of the family `family` gives its application `type`, at the Origins of `type`; the Type itself where it gives none.
+        private BoundType AtFamily(int family, BoundType type)
+            => this.ListedRoot(this.types[family]) is >= 0 and var root && this.FamilyMember(root) is { } own ? binding.AtApplication(own, this.types[family], type) : type;
+
+        // The node of an application's family, for an application that is a node itself too, else -1.
         private int FamilyNode(BoundType type)
         {
-            var m = this.IsApplied(type) && this.families.TryGetValue(this.FamilyKey(type), out var first) ? first : -1;
+            var m = this.closed && type is { Kind: BoundTypeKind.AssociatedProjection, OriginArguments.Count: not 0 } && this.families.TryGetValue(this.FamilyKey(type), out var first) ? first : -1;
             while (m >= 0 && !this.SameFamily(this.types[m], type))
             {
                 m = this.familyNext[m];
