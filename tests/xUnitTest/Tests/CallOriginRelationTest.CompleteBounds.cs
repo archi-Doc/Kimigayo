@@ -369,6 +369,8 @@ public partial class CallOriginRelationTest
 
     // SPEC 15.2.3, 15.3.6 (PLAN G2990): a body reads its own `var` regions as their candidates whatever its kind, a function's, top-level statements',
     // an initializer's, a default argument's, an accessor's or a Closure's in one of them: one Type, one answer, by an argument, a written Type and an operator.
+    // SPEC 8.2.3 ("a use in an executable body"), 15.6.1 (PLAN G4031, G4033): a clause over two of them, an identity of a function or of a struct and a Contract's
+    // argument, is proven by relations of that body, so the Loan of `cell` that z may keep refuses the write.
     [Theory]
     [InlineData("function", 1, "func k() -> i32\n#    return 0\n" + Main)]
     [InlineData("top", 0, "#")]
@@ -377,20 +379,44 @@ public partial class CallOriginRelationTest
     [InlineData("field", 2, "struct F\n    public let n: i32 = label w: do\n#        exit to w 0\n    public init() => ()\n" + Main)]
     [InlineData("default", 1, "func d(n: i32 = label w: do\n#    exit to w 0\n) -> i32 => n\n" + Main)]
     [InlineData("accessor", 3, "struct A\n    public init() => ()\n    public computed n: i32\n        get()\n#            return 0\n" + Main)]
+    [InlineData("setter", 3, "struct A\n    public init() => ()\n    public computed n: i32\n        get() => 0\n        set(value: i32)\n#            return\n" + Main)]
     [InlineData("closure-top", 1, "let c = func [] () -> i32\n#    return 0\n")]
     [InlineData("closure-static", 3, "group G\n    public let n: i32 = label w: do\n        let c = func [] () -> i32\n#            return 0\n        exit to w c()\n" + Main)]
     public void ABodyOfEveryKindReadsItsOwnRegions(string form, int depth, string body)
     {
         const string Head = "group H\n    public func need<T>(t: T) -> i32\n        T is Owned\n        return 1\n    public func st() -> ref{static}/i32 => $abort(\"s\")\n" +
             "    public struct E<T>\n        Self is Equatable when T is Owned\n        public let v: T\n        public init(v: T) => self.v = v@move\n" +
-            "        public func equals(self: ref/Self, other: ref/Self) -> bool => true\n";
+            "        public func equals(self: ref/Self, other: ref/Self) -> bool => true\n" +
+            "    public func first<A, B>(a: A, b: B) -> A\n        A is B\n        return a@move\n    public struct Same<A, B>\n        A is B\n        public var a: A\n        public var b: B\n" +
+            "        public init(a: A, b: B)\n            self.a = a@move\n            self.b = b@move\n    public contract Put<T>\n        func put(self: uniq/Self, t: T)\n" +
+            "    public struct Last {origin w}\n        Self is Put<ref{w}/i32>\n        public var v: ref{w}/i32\n        public init(v: ref{w}/i32) => self.v = v\n" +
+            "        public func put(self: uniq/Self, t: ref{w}/i32) => self.v = t\n    public func store<L, T>(l: uniq/L, t: T)\n        L is Put<T>\n        l.put(t@move)\n";
         foreach (var use in new[] { "let z = H.need(r)", "let z = H.need<ref{r}/i32>(r)", "let z = if H.E.init(r) == H.E.init(r) => 1 else => 2" })
         {
             CompilationTestHelper.AssertRecordsAtLines(form, Head + Placed("var cell: i32 = 1", "var r = cell@ref", use), "UnprovenConstraint_Kd: " + use);
             CompilationTestHelper.AssertRecordsAtLines(form + "-v", Head + Placed("var r = H.st()", use), string.Empty);
         }
 
+        foreach (var use in new[] { "let z = H.first(s, r)", "let z = H.Same.init(s, r)", "var z = H.Last.init(s)|H.store(z@uniq, r)" })
+        {
+            string Clause(string then) => Head + Placed($"var cell: i32 = 1|let other: i32 = 2|var r = cell@ref|var s = other@ref|{use}|{then}|let u = z@ref".Split('|'));
+            CompilationTestHelper.AssertRecordsAtLines($"{form}: {use}", Clause("cell = 2"), "ComparisonLoanConflict_Kd: cell = 2");
+            CompilationTestHelper.AssertRecordsAtLines($"{form}-v: {use}", Clause("let k = cell"), string.Empty);
+        }
+
         string Placed(params string[] lines) => body.Replace("#", string.Concat(lines.Select(x => new string(' ', 4 * depth) + x + "\n")));
+    }
+
+    // SPEC 8.2.3 ("between two finite Origins"), 15.6.5 (PLAN G4031): a block in a local's initializer stands in the body of the local: its `let`s are read there as their values, two finite Origins that never agree,
+    // and its `var`s are regions of that body, which the clause makes one.
+    [Theory]
+    [InlineData("let", "UnprovenConstraint_Kd: exit H.first(x, y)@follow")]
+    [InlineData("var", "")]
+    public void ABlockInALocalsInitializerReadsTheRegionsOfItsBody(string local, string records)
+    {
+        var program = "group H\n    public func first<A, B>(a: A, b: B) -> A\n        A is B\n        return a@move\n" +
+            $"public func main()\n    let a = 3\n    let b = 4\n    let r = do\n        {local} x = a@ref\n        {local} y = b@ref\n        exit H.first(x, y)@follow\n";
+        CompilationTestHelper.AssertRecordsAtLines(local, program, records);
     }
 
     // SPEC 8.15.2, 15.2.3 (PLAN G3963; `g3963/mend/p/ow-*`): an initializer without a block has its struct's scope alone, and is judged in each case of its Property as a method is:

@@ -79,6 +79,7 @@ public sealed partial class Binding
             SyntaxFormKoto { Akind: KotoKind.ConditionalConformance } ? new(owner, owner) : new(owner);
         scope.Parent = parent;
         scope.Function = scope.Owner is FunctionKoto function ? function : parent?.Function;
+        scope.Body = this.indexBody;
         return scope;
     }
 

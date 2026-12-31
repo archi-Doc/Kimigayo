@@ -833,6 +833,17 @@ public sealed partial class Binding
         }
 
         this.LeaveFormations(type, value);
+        var formed = ReferenceEquals(owner, value) && this.placeRoots.GetValueOrDefault(SourceRef.Written(value)).Formed;
+        foreach (var origin in type.FormsClause ? this.SummaryOf(type).Nodes : [])
+        {
+            // No source had it: a place formed it of parts that differ, or a later use may bound a region of it. Its clauses are judged once every body is bound (JudgeInferredTypes).
+            if (formed || (SlotRegion(origin) && VarRegion(origin) && ReferenceEquals(origin.Binder, owner)))
+            {
+                this.AddObligation(new(BindingObligationKind.TypeFormation, KotoHelper.UnwrapParentheses(value), BindingDeadline.BodyOrigins, type));
+                break;
+            }
+        }
+
         if (type.FormsRelation)
         {
             var body = BodyOwner(value);

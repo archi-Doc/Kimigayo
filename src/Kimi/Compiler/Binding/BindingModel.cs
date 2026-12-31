@@ -859,6 +859,7 @@ public sealed class BoundType : IEquatable<BoundType?>
         this.namedInputs = inputs;
         this.namesAssociatedProjection = projection;
         this.height = height;
+        this.ProjectionDepth = subjectOnly ? this.Components[0].ProjectionDepth + (kind == BoundTypeKind.AssociatedProjection ? 1 : 0) : 0;
         this.HoldsPerCall = perCall;
         this.IdentityVaries = varies;
         this.Nesting = nesting + (kind == BoundTypeKind.Function ? 1 : 0);
@@ -1025,6 +1026,9 @@ public sealed class BoundType : IEquatable<BoundType?>
     /// <remarks>SPEC-neutral: a measure of the term, which no language rule reads; the instance collector bounds Type growth by it (PLAN
     /// G332). Its children are not <see cref="ContainsParameter"/>'s, which reads only a held context's instance (BU-60).</remarks>
     internal int Height => this.height;
+
+    /// <summary>Gets how many projections stand on this Type's first subject; a rested one counts as the projection it stands for (O-690 (a)).</summary>
+    internal int ProjectionDepth { get; }
 
     /// <summary>Gets a value indicating whether an Origin of this Type, of a component or of a Type its context binds is per call
     /// (<see cref="BoundOrigin.IsPerCall"/>), which the runtime identity keeps (SPEC 3.3.1; <see cref="TyCtxt.Settled(BoundType)"/>).</summary>
@@ -1349,6 +1353,10 @@ internal sealed class BindingScope(Koto owner)
     internal (int Environment, int Link, int Parent) ViewState { get; set; }
 
     internal FunctionKoto? Function { get; set; }
+
+    // SPEC 15.3.4, 15.6.1: the executable body that this scope stands in, whose rows prove what is asked here and whose regions are read here as that body reads them: the index
+    // walk's (IndexNode), whatever the body's kind; no body for a declaration's scope, where a region or a Borrow's Origin is fixed in none. A scope lent over another has that one's.
+    internal ExecutableBody Body { get => this.ReadsNoOrigin ? this.Parent!.Body : field; set; }
 
     // The scope's Type-namespace members: never a formal parameter (Parameters).
     internal Dictionary<string, BindingSymbol> Types { get; } = new(StringComparer.Ordinal);

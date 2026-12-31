@@ -10,7 +10,7 @@ $start.RedirectStandardInput = $true
 $start.RedirectStandardOutput = $true
 $start.RedirectStandardError = $true
 if ($managed) { $start.ArgumentList.Add($compiler) }
-$start.ArgumentList.Add('lsp')
+$start.ArgumentList.Add('csp')
 $process = [Diagnostics.Process]::Start($start)
 $stdout = $process.StandardOutput.ReadToEndAsync()
 $stderr = $process.StandardError.ReadToEndAsync()

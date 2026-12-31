@@ -716,7 +716,7 @@ public sealed partial class CheckServiceTest : IDisposable
         Assert.Equal(path, output.Sources[failure.Source].Path);
         Assert.Null(failure.Span);
         var identity = SourceIdentity.FromPath(path);
-        var sent = Assert.Single(WorkspaceCheck.Place(output, [], SourceIdentity.FromPath(project))[identity]);
+        var sent = Assert.Single(DiagnosticPlacement.Place(output, [], SourceIdentity.FromPath(project))[identity]);
         Assert.Equal(failure.Code, sent.Code);
         Assert.Equal(default, sent.Range);
         Assert.Contains(failure.Message, sent.Message, StringComparison.Ordinal);

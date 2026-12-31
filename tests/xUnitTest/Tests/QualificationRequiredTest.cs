@@ -84,7 +84,7 @@ public class QualificationRequiredTest
         var identity = SourceIdentity.FromPath(output.Sources[record.Source].Path);
         foreach (var related in new[] { false, true })
         {
-            var sent = Assert.Single(WorkspaceCheck.Place(output, [identity], identity, related)[identity]);
+            var sent = Assert.Single(DiagnosticPlacement.Place(output, [identity], identity, related)[identity]);
             Assert.Equal((record.Display!.Range, record.Code), (sent.Range, sent.Code));
         }
     }

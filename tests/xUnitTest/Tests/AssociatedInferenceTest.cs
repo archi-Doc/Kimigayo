@@ -397,7 +397,7 @@ public partial class AssociatedInferenceTest
         var identity = SourceIdentity.FromPath(path);
         foreach (var related in new[] { false, true })
         {
-            var records = WorkspaceCheck.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, related)[identity];
+            var records = DiagnosticPlacement.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, related)[identity];
             Assert.Contains(records, static x => x.Code == "AssociatedTypeInferenceFailed_Kd");
         }
     }

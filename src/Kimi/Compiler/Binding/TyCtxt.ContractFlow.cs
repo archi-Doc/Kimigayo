@@ -700,7 +700,8 @@ internal sealed partial class TyCtxt
 
     // The callables that the premises of `scope` state (HandedSignatures), once per scope: a declared Type's, a path's of its conformance, or a
     // requirement's own, without those around it, which its Contract states of a Self that the call does not see. The walk begins with the Types that
-    // the clauses name, for all three: a Type may have a bound by an identity alone, of which no fact speaks (SPEC 8.2.3).
+    // the clauses name, for all three: a Type may have a bound by an identity alone, of which no fact speaks (SPEC 8.2.3). It begins with what a declared Type
+    // stores too, its base, Fields and payloads: a law of a family (SPEC 8.5.3) is a bound of the value that stands there (SPEC 15.6.4, "in a value that holds it").
     private Binding.HandedCallable[]? Stated(Koto declaration, BindingScope scope)
     {
         if (declaration is FunctionKoto && !ReferenceEquals(scope.Owner, declaration))
@@ -712,7 +713,8 @@ internal sealed partial class TyCtxt
         {
             var found = new List<Binding.HandedCallable>();
             var premises = declaration is FunctionKoto ? OwnScope(scope, declaration) : scope;
-            stated = binding.HandedSignatures(premises, [], binding.NamedTypes(premises), found, [], []) ? [.. found] : null;
+            var stored = HirTables.Symbol(declaration)?.Adt?.Types.Select(HirTables.TypeOf).OfType<BoundType>() ?? [];
+            stated = binding.HandedSignatures(premises, [], [.. binding.NamedTypes(premises), .. stored], found, [], []) ? [.. found] : null;
             this.statedCallables.Add(scope, stated);
         }
 

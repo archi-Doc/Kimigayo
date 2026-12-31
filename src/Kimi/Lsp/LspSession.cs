@@ -2,38 +2,29 @@
 
 using System.Text.Json;
 using Kimi.Checking;
-using Kimi.Compiler;
+using Kimi.Csp;
 using Kimi.Diagnostics;
 
 namespace Kimi.Lsp;
 
 /// <summary>
-/// The state owner of the language server (SPEC 23): the single thread that processes the queue in order and alone
-/// changes shared state — documents, revisions, marks, event numbers, bases, adopted results, required units and
-/// publication decisions.
+/// The editors' window (SPEC 23.4): it translates between the client's messages and the operations and events of the core
+/// (<see cref="Workspace"/>), on the core's thread. Its own are the frames' lifecycle, the client's capabilities, the spelling of a
+/// document's URI, the lists last sent with what merges and mends them, and Hover's text with its place after later edits.
 /// </summary>
 internal sealed partial class LspSession : IDisposable
 {
     private const string WatchRegistration = "kimi-watched-files";
 
     private readonly LspSender sender;
-    private readonly Action<WorkspaceCheck> startWorker;
-    private readonly Action<object> post;
-    private readonly Kimigayo kimigayo = Kimigayo.CreateSilent();
-    private readonly InputStore store = new();
-    private readonly Dictionary<SourceIdentity, OpenDocument> documents = new();
-    private readonly Dictionary<string, OpenDocument> documentsByUri = new(StringComparer.Ordinal);
-    private readonly Dictionary<SourceIdentity, LoadedProject> projects = new();
-    private readonly Dictionary<UnitKey, UnitState> units = new();
+    private readonly Workspace workspace;
+    private readonly Dictionary<SourceIdentity, EditorDocument> documents = new();
+    private readonly Dictionary<string, EditorDocument> documentsByUri = new(StringComparer.Ordinal);
     private readonly Dictionary<SourceIdentity, HashSet<UnitKey>> contributors = new();
     private readonly Dictionary<SourceIdentity, LspRepair[]> repairs = new();
     private readonly List<(UnitKey Key, LspDiagnostic[] Payload)> contributions = [];
     private readonly List<LspDiagnostic[]> orderedContributions = [];
     private readonly HashSet<SourceIdentity> changedReports = [];
-    private readonly CancellationTokenSource shutdown = new();
-    private readonly HashSet<SourceIdentity> undeterminedOwners = [];
-    private DiscoveryRecord? discovery;
-    private bool derivationAdopted;
     private LspSettings settings = new();
     private bool initialized;
     private bool clientInitialized;
@@ -41,19 +32,20 @@ internal sealed partial class LspSession : IDisposable
     private bool watchSupported;
     private bool relatedInformationSupported;
     private bool codeActionsSupported;
-    private long? eligibleAt;
-    private long checkBase = -1;
     private int nextRequestId;
 
     /// <summary>Initializes a new instance of the <see cref="LspSession"/> class.</summary>
     /// <param name="sender">The sender.</param>
-    /// <param name="startWorker">Starts a workspace check on the worker.</param>
-    /// <param name="post">Enqueues a worker product for this state owner.</param>
-    public LspSession(LspSender sender, Action<WorkspaceCheck> startWorker, Action<object> post)
+    /// <param name="workspace">The core, whose one window this is; its end ends the core.</param>
+    public LspSession(LspSender sender, Workspace workspace)
     {
         this.sender = sender;
-        this.startWorker = startWorker;
-        this.post = post;
+        this.workspace = workspace;
+        workspace.Adopted = this.OnAdopted;
+        workspace.Restored = result => this.Reconsider(Placed(result).Reports.Keys);
+        workspace.Retired = this.OnRetired;
+        workspace.HoverVoided = this.DiscardHover;
+        workspace.Failed = failure => this.Log(1, "The workspace check failed: " + failure);
     }
 
     /// <summary>Gets a value indicating whether <c>exit</c> ended the session.</summary>
@@ -62,31 +54,11 @@ internal sealed partial class LspSession : IDisposable
     /// <summary>Gets the process exit code: 0 after <c>shutdown</c>, otherwise 1.</summary>
     public int ExitCode => this.shutdownRequested ? 0 : 1;
 
-    /// <summary>Gets the time at which the pending check becomes eligible, or null.</summary>
-    public long? Deadline => this.checkBase < 0 && !this.shutdownRequested && !this.Exited ? this.eligibleAt : null;
-
-    /// <summary>Gets a value indicating whether a workspace check is running.</summary>
-    public bool Checking => this.checkBase >= 0;
-
-    /// <summary>Gets or sets the runner that checks one unit; tests replace it.</summary>
-    public Func<StoreSnapshot, CheckInputs, UnitPlan, CheckInputSource, CancellationToken, CheckOutput>? Runner { get; set; }
-
-    /// <summary>Gets the input store, for tests.</summary>
-    internal InputStore Store => this.store;
-
-    /// <summary>Gets the required units, for tests.</summary>
-    internal IReadOnlyDictionary<UnitKey, UnitState> Units => this.units;
-
-    /// <summary>Processes one queued item: a client message, the end of the input or a worker product.</summary>
+    /// <summary>Processes what the client sent: a message, a frame that is none, or the end of the input.</summary>
     /// <param name="item">The item.</param>
     /// <param name="now">The current time in milliseconds.</param>
     public void Process(object item, long now)
     {
-        if (this.Exited)
-        {
-            return;
-        }
-
         switch (item)
         {
             case LspMessage message:
@@ -95,36 +67,9 @@ internal sealed partial class LspSession : IDisposable
             case InvalidFrame invalid:
                 this.sender.Error(null, invalid.Code, invalid.Message);
                 break;
-            case CheckTimer:
-                break;
             case EndOfInput:
                 this.Dispose();
                 break;
-            case CommitRequest commit:
-                this.OnCommit(commit);
-                this.hoverDirty = true;
-                break;
-            case DerivationDone derivation:
-                this.OnDerivation(derivation);
-                this.hoverDirty = true;
-                break;
-            case UnitDone done:
-                this.OnUnit(done.Result);
-                this.hoverDirty = true;
-                break;
-            case ProductsDone products:
-                this.OnProducts(products);
-                this.hoverDirty = true;
-                break;
-            case CheckDone done:
-                this.OnCheckDone(done);
-                this.hoverDirty = true;
-                break;
-        }
-
-        if (this.hoverDirty)
-        {
-            this.RefreshHover();
         }
     }
 
@@ -137,79 +82,16 @@ internal sealed partial class LspSession : IDisposable
         }
 
         this.Exited = true;
-        this.shutdown.Cancel();
-        this.shutdown.Dispose();
-        foreach (var document in this.documents.Values)
-        {
-            document.Text.Dispose();
-        }
-
+        this.workspace.Dispose();
         this.documents.Clear();
         this.documentsByUri.Clear();
-        this.units.Clear();
-        this.projects.Clear();
         this.contributors.Clear();
         this.sent.Clear();
         this.repairs.Clear();
         this.contributions.Clear();
         this.orderedContributions.Clear();
         this.changedReports.Clear();
-        this.undeterminedOwners.Clear();
         this.hoverParticipants.Clear();
-        this.hoverTestDecisions.Clear();
-        this.discovery = null;
-        this.store.Clear();
-    }
-
-    /// <summary>Starts the pending check when its deadline has passed and the worker is free (SPEC 23.4).</summary>
-    /// <param name="now">The current time in milliseconds.</param>
-    public void Tick(long now)
-    {
-        if (this.Deadline is not { } deadline || deadline > now || !this.initialized)
-        {
-            return;
-        }
-
-        this.eligibleAt = null;
-        this.checkBase = this.store.Begin();
-        var baseTexts = new Dictionary<SourceIdentity, string?>();
-        var views = new OpenDocumentView[this.documents.Count];
-        var index = 0;
-        foreach (var document in this.documents.Values)
-        {
-            var entry = this.store.Find(InputKey.File(document.Identity));
-            if (entry is { Marked: true })
-            {
-                baseTexts.Add(document.Identity, document.Desynchronized ? null : document.Text.ToString());
-            }
-
-            views[index++] = new(document.Identity, document.Role, entry?.LastEvent ?? 0);
-        }
-
-        var results = new Dictionary<UnitKey, UnitResult?>(this.units.Count);
-        foreach (var (key, unit) in this.units)
-        {
-            results.Add(key, unit.Result);
-        }
-
-        var settings = this.settings;
-        var runner = this.Runner ?? ((_, _, plan, source, token) => WorkspaceCheck.RunCheck(this.kimigayo, plan, settings.Debug, source, token));
-        this.startWorker(new(new CheckStart
-        {
-            Base = this.checkBase,
-            Targets = this.store.RevalidationTargets(),
-            BaseTexts = baseTexts,
-            Documents = views,
-            Settings = settings,
-            RelatedInformation = this.relatedInformationSupported,
-            Projects = new(this.projects),
-            Units = results,
-            ChangedAfterBase = () => this.store.ChangedAfterBase,
-            Post = this.post,
-            Kimigayo = this.kimigayo,
-            Runner = runner,
-            CancellationToken = this.shutdown.Token,
-        }));
     }
 
     private static DocumentRole? RoleOf(SourceIdentity identity)
@@ -258,6 +140,49 @@ internal sealed partial class LspSession : IDisposable
         }
 
         return kept?.ToArray();
+    }
+
+    // The one reader of UnitResult.View, which Place wrote.
+    private static PlacedResult Placed(UnitResult result) => (PlacedResult)result.View;
+
+    // SPEC 23.4: what the editor watches of each project that a search found. A needed project is watched at every target, the selected one
+    // or its default; an implicit one at the selected target or its default, which may be empty; one that does not load without a target,
+    // where the search starts from it. The Test unit takes the first product target with a row, else the first; test preparation records the
+    // selection's failure or the row's Unsupported_Kd (PLAN G1617). The run calls Choose and Place on the worker: they read their
+    // arguments and what initialize fixed, before the first check starts.
+    private List<WatchedProject> Choose(ProjectSearch search)
+    {
+        var watched = new List<WatchedProject>(search.Projects.Count);
+        foreach (var project in search.Projects)
+        {
+            var target = this.settings.Target ?? project.DefaultTarget;
+            if (project.State == ProjectState.Implicit)
+            {
+                watched.Add(new(project.Owner, [target ?? string.Empty], target ?? string.Empty));
+            }
+            else if (project.State == ProjectState.Unreadable)
+            {
+                if (project.Root)
+                {
+                    watched.Add(new(project.Owner, [], null));
+                }
+            }
+            else if (project.Needed)
+            {
+                string[] products = this.settings.AllTargets ? Array.ConvertAll(project.Targets, static x => x.Name) : target is null ? [] : [target];
+                var test = Array.Find(products, x => Array.Exists(project.Targets, y => y.Known && y.Name == x)) ?? products.FirstOrDefault();
+                watched.Add(new(project.Owner, products, test));
+            }
+        }
+
+        return watched;
+    }
+
+    private PlacedResult Place(CheckOutput output, IReadOnlyList<SourceIdentity> sources, SourceIdentity display)
+    {
+        var repairs = new Dictionary<SourceIdentity, List<LspRepair>>();
+        var reports = DiagnosticPlacement.Place(output, sources, display, this.relatedInformationSupported, repairs);
+        return new(reports, repairs.ToDictionary(static x => x.Key, static x => x.Value.ToArray()));
     }
 
     private void OnMessage(LspMessage message, long now)
@@ -334,8 +259,7 @@ internal sealed partial class LspSession : IDisposable
                     break;
                 case LspMethods.Shutdown:
                     this.shutdownRequested = true;
-                    this.eligibleAt = null;
-                    this.shutdown.Cancel();
+                    this.workspace.Stop();
                     this.sender.Result<object>(message.Id, null, null);
                     break;
                 case LspMethods.DidOpen:
@@ -402,6 +326,7 @@ internal sealed partial class LspSession : IDisposable
         // SPEC 23.4: code actions need code action literals and versioned document changes, both optional client features.
         this.codeActionsSupported = parameters?.Capabilities?.TextDocument?.CodeAction?.CodeActionLiteralSupport is not null &&
             parameters.Capabilities?.Workspace?.WorkspaceEdit?.DocumentChanges == true;
+        this.workspace.Watch(this.settings.SelectedProjects, this.settings.QuietPeriod, this.settings.Debug, this.Choose, this.Place);
         this.initialized = true;
         var result = new InitializeResult
         {
@@ -410,7 +335,7 @@ internal sealed partial class LspSession : IDisposable
                 TextDocumentSync = new() { OpenClose = true, Change = 2 },
                 CodeActionProvider = this.codeActionsSupported ? new() { CodeActionKinds = ["quickfix"] } : null,
             },
-            ServerInfo = new() { Name = "Kimi Language Server", Version = CompilerRelease.Version },
+            ServerInfo = new() { Name = "Kimi Language Server", Version = Workspace.Version },
         };
         this.sender.Result(message.Id, result, LspJsonContext.Default.InitializeResult);
     }
@@ -436,7 +361,7 @@ internal sealed partial class LspSession : IDisposable
 
         if (this.settings.SelectedProjects.Length != 0)
         {
-            this.Schedule(now);
+            this.workspace.Schedule(now);
         }
     }
 
@@ -448,21 +373,17 @@ internal sealed partial class LspSession : IDisposable
         }
 
         var text = item.Text ?? throw new JsonException("textDocument.text must be a string.");
+        var opened = this.workspace.Open(identity, role, text, item.Version, now);
         if (this.documents.TryGetValue(identity, out var existing))
         {
-            existing.Text.Replace(text); // A repeated open is a full-text event and resynchronizes the document.
             existing.Hover = null;
-            existing.Desynchronized = false;
-            existing.Version = item.Version;
-            this.Event(now, false, InputKey.File(identity));
             return;
         }
 
-        var document = new OpenDocument(item.Uri, identity, role, new(text), item.Version);
+        var document = new EditorDocument(item.Uri, opened);
         this.documents.Add(identity, document);
         this.documentsByUri.TryAdd(item.Uri, document);
         this.Respell();
-        this.OpenCloseEvent(now, false, identity);
     }
 
     private void OnDidChange(DidChangeTextDocumentParams? parameters, long now)
@@ -476,12 +397,12 @@ internal sealed partial class LspSession : IDisposable
         var readable = changes is not null && !changes.Exists(static change => change?.Text is null);
         if (parameters.TextDocument is { } identifier && this.FindChanged(identifier.Uri) is { } document)
         {
-            if (identifier.Version <= document.Version)
+            var (open, text) = (document.Open, document.Open.Text);
+            if (identifier.Version <= open.Version)
             {
-                this.Log(4, $"Non-increasing version {identifier.Version} after {document.Version}: {identifier.Uri}");
+                this.Log(4, $"Non-increasing version {identifier.Version} after {open.Version}: {identifier.Uri}");
             }
 
-            document.Version = identifier.Version;
             if (changes is null)
             {
                 this.Desynchronize(document);
@@ -496,14 +417,13 @@ internal sealed partial class LspSession : IDisposable
                 else if (change.Range is not { } range)
                 {
                     document.Hover = null;
-                    document.Text.Replace(replacement);
-                    document.Desynchronized = false;
+                    open.Replace(replacement);
                 }
-                else if (!document.Desynchronized)
+                else if (!open.Desynchronized)
                 {
-                    document.Text.TryGetOffset(range.Start, out var from);
-                    document.Text.TryGetOffset(range.End, out var to);
-                    if (!document.Text.TryApply(range.Start, range.End, replacement))
+                    text.TryGetOffset(range.Start, out var from);
+                    text.TryGetOffset(range.End, out var to);
+                    if (!text.TryApply(range.Start, range.End, replacement))
                     {
                         this.Desynchronize(document);
                     }
@@ -514,7 +434,7 @@ internal sealed partial class LspSession : IDisposable
                 }
             }
 
-            this.Event(now, false, InputKey.File(document.Identity));
+            this.workspace.Changed(open, identifier.Version, now);
         }
 
         if (!readable)
@@ -530,11 +450,10 @@ internal sealed partial class LspSession : IDisposable
             return;
         }
 
-        this.documents.Remove(document.Identity);
+        this.documents.Remove(document.Open.Identity);
         this.documentsByUri.Remove(document.Uri);
         this.Respell();
-        document.Text.Dispose();
-        this.OpenCloseEvent(now, false, document.Identity);
+        this.workspace.Close(document.Open, now);
     }
 
     // SPEC 23.4: answered from the diagnostics last sent for the URI, without a check and without reading context.diagnostics.
@@ -546,7 +465,7 @@ internal sealed partial class LspSession : IDisposable
         List<CodeAction>? actions = null;
         if (this.codeActionsSupported && parameters is not null && this.FindOpen(parameters.TextDocument?.Uri) is { } document &&
             (parameters.Context?.Only is not { } only || Array.IndexOf(only, "quickfix") >= 0) &&
-            this.ContributorsValid(document.Identity) && this.repairs.TryGetValue(document.Identity, out var candidates))
+            this.ContributorsValid(document.Open.Identity) && this.repairs.TryGetValue(document.Open.Identity, out var candidates))
         {
             foreach (var candidate in candidates)
             {
@@ -556,7 +475,7 @@ internal sealed partial class LspSession : IDisposable
                     {
                         Title = candidate.Title,
                         Diagnostics = Spelled([this.Spell(candidate.Diagnostic)]),
-                        Edit = new() { DocumentChanges = [new() { TextDocument = new() { Uri = document.Uri, Version = document.Version }, Edits = candidate.Edits }] },
+                        Edit = new() { DocumentChanges = [new() { TextDocument = new() { Uri = document.Uri, Version = document.Open.Version }, Edits = candidate.Edits }] },
                     });
                 }
             }
@@ -574,7 +493,7 @@ internal sealed partial class LspSession : IDisposable
 
         foreach (var key in set)
         {
-            if (this.units.GetValueOrDefault(key)?.Result is not { Valid: true })
+            if (this.workspace.Units.GetValueOrDefault(key)?.Result is not { Valid: true })
             {
                 return false;
             }
@@ -587,9 +506,9 @@ internal sealed partial class LspSession : IDisposable
     {
         var parameters = Read<HoverParams>(message);
         HoverResult? result = null;
-        if (parameters is not null && this.FindOpen(parameters.TextDocument?.Uri) is { Desynchronized: false, Role: DocumentRole.Source, Hover: { } hover } document)
+        if (parameters is not null && this.FindOpen(parameters.TextDocument?.Uri) is { Open: { Desynchronized: false, Role: DocumentRole.Source } open, Hover: { } hover })
         {
-            var answer = hover.Find(document.Text, parameters.Position);
+            var answer = hover.Find(open.Text, parameters.Position);
             if (answer.Reason is { } reason)
             {
                 this.Log(2, reason);
@@ -615,18 +534,18 @@ internal sealed partial class LspSession : IDisposable
         {
             if (SourceIdentity.TryFromUri(change.Uri, out var identity))
             {
-                this.OpenCloseEvent(now, true, identity);
+                this.workspace.SourceChanged(identity, now);
             }
         }
     }
 
     // An open document is found by the URI it was opened with, so an edit parses no URI; another spelling of the same
     // file still finds it through its identity. A JSON null URI finds nothing.
-    private OpenDocument? FindOpen(string? uri)
+    private EditorDocument? FindOpen(string? uri)
         => uri is null ? null : this.documentsByUri.GetValueOrDefault(uri) ??
             (SourceIdentity.TryFromUri(uri, out var identity) ? this.documents.GetValueOrDefault(identity) : null);
 
-    private OpenDocument? FindChanged(string? uri)
+    private EditorDocument? FindChanged(string? uri)
     {
         var document = this.FindOpen(uri);
         if (document is null && SourceIdentity.TryFromUri(uri, out _))
@@ -637,235 +556,18 @@ internal sealed partial class LspSession : IDisposable
         return document;
     }
 
-    private void Desynchronize(OpenDocument document)
+    private void Desynchronize(EditorDocument document)
     {
         document.Hover = null;
-        if (!document.Desynchronized)
+        if (!document.Open.Desynchronized)
         {
-            document.Desynchronized = true;
+            document.Open.Desynchronize();
             this.Log(2, "The document is out of sync after an inapplicable change; close and reopen it: " + document.Uri);
         }
     }
 
-    // SPEC 23.4: an open, close or watched event marks the file and the listing of its directory that matches it.
-    private void OpenCloseEvent(long now, bool watched, SourceIdentity identity)
+    private void OnAdopted(UnitResult result, UnitResult? previous)
     {
-        if (InputKey.TryGetListing(identity, out var listing))
-        {
-            this.Event(now, watched, InputKey.File(identity), listing);
-        }
-        else
-        {
-            this.Event(now, watched, InputKey.File(identity));
-        }
-    }
-
-    private void Event(long now, bool watched, params ReadOnlySpan<InputKey> keys)
-    {
-        this.store.Event(this.checkBase, watched, keys);
-        this.hoverDirty = true;
-        foreach (var key in keys)
-        {
-            if (key.Kind == InputKind.File && !key.Identity.Value.EndsWith(".kimi", StringComparison.OrdinalIgnoreCase))
-            {
-                this.DiscardHover();
-                break;
-            }
-        }
-
-        this.Schedule(now);
-    }
-
-    private void Schedule(long now)
-        => this.eligibleAt = now + this.settings.QuietPeriod;
-
-    // SPEC 23.4: commit the comparisons under the base rule and hand the worker the committed snapshot.
-    private void OnCommit(CommitRequest commit)
-    {
-        if (this.shutdownRequested || this.checkBase < 0)
-        {
-            commit.Committed.TrySetCanceled();
-            return;
-        }
-
-        var released = new List<DerivedItem>();
-        var invalidated = new List<DerivedItem>();
-        foreach (var (key, state) in commit.Comparisons)
-        {
-            this.store.Commit(key, state, this.checkBase, released, invalidated);
-        }
-
-        if (invalidated.Exists(static item => item is LoadedProject or DiscoveryRecord))
-        {
-            this.DiscardHover();
-        }
-
-        var items = new List<DerivedItem>(this.projects.Values);
-        foreach (var unit in this.units.Values)
-        {
-            if (unit.Result is { } result)
-            {
-                items.Add(result);
-            }
-        }
-
-        commit.Committed.TrySetResult(this.store.Snapshot(this.checkBase, items));
-        foreach (var item in released)
-        {
-            if (item is UnitResult result)
-            {
-                this.Reconsider(result.Reports.Keys);
-            }
-        }
-    }
-
-    // SPEC 23.4 and 23.4: adopt the loaded projects, then change the required units only by an adopted derivation.
-    private void OnDerivation(DerivationDone derivation)
-    {
-        this.undeterminedOwners.Clear();
-        this.derivationAdopted = false;
-        if (this.shutdownRequested)
-        {
-            return;
-        }
-
-        this.undeterminedOwners.UnionWith(derivation.KeepOwners);
-        foreach (var project in derivation.NewProjects)
-        {
-            if (!this.store.TryRegister(project, this.checkBase))
-            {
-                this.undeterminedOwners.Add(project.Path); // Its units rest on a discarded item, so they stay as they are.
-                continue;
-            }
-
-            if (this.projects.Remove(project.Path, out var previous))
-            {
-                this.store.Unregister(previous);
-            }
-
-            this.projects.Add(project.Path, project);
-        }
-
-        if (!this.store.TryRegister(derivation.Record, this.checkBase))
-        {
-            return; // Discovery read an input changed after the base; the next check derives again.
-        }
-
-        if (this.discovery is not null)
-        {
-            this.store.Unregister(this.discovery);
-        }
-
-        this.discovery = derivation.Record;
-        this.derivationAdopted = true;
-        List<SourceIdentity>? unreached = null;
-        foreach (var path in this.projects.Keys)
-        {
-            if (!derivation.Reached.Contains(path))
-            {
-                (unreached ??= []).Add(path);
-            }
-        }
-
-        foreach (var path in unreached ?? [])
-        {
-            this.projects.Remove(path, out var project);
-            this.store.Unregister(project!);
-        }
-
-        var productOwners = new HashSet<SourceIdentity>();
-        foreach (var key in derivation.Required)
-        {
-            if (this.undeterminedOwners.Contains(key.Owner))
-            {
-                continue;
-            }
-
-            if (!this.units.ContainsKey(key))
-            {
-                this.units.Add(key, new(key));
-            }
-
-            if (key.Kind == UnitKind.Product)
-            {
-                productOwners.Add(key.Owner);
-            }
-        }
-
-        List<UnitKey>? retired = null;
-        foreach (var key in this.units.Keys)
-        {
-            // A test unit of an owner with product units is decided when its product results are adopted.
-            if (!derivation.Required.Contains(key) && !this.undeterminedOwners.Contains(key.Owner) &&
-                !(key.Kind == UnitKind.Test && productOwners.Contains(key.Owner)))
-            {
-                (retired ??= []).Add(key);
-            }
-        }
-
-        foreach (var key in retired ?? [])
-        {
-            this.Retire(key);
-        }
-    }
-
-    // SPEC 23.4: the adopted product results of the current check decide whether the test unit is required.
-    private void OnProducts(ProductsDone products)
-    {
-        if (this.shutdownRequested || !this.derivationAdopted || !products.Decided || this.undeterminedOwners.Contains(products.Owner))
-        {
-            return;
-        }
-
-        foreach (var unit in this.units.Values)
-        {
-            if (unit.Key.Owner == products.Owner && unit.Key.Kind == UnitKind.Product && unit.Result is not { Valid: true })
-            {
-                return; // Only adopted product results may decide whether a test unit retires.
-            }
-        }
-
-        List<UnitKey>? retired = null;
-        foreach (var key in this.units.Keys)
-        {
-            if (key.Owner == products.Owner && key.Kind == UnitKind.Test && !(products.RequiresTest && key == products.TestKey))
-            {
-                (retired ??= []).Add(key);
-            }
-        }
-
-        foreach (var key in retired ?? [])
-        {
-            this.Retire(key);
-        }
-
-        if (products.RequiresTest && !this.units.ContainsKey(products.TestKey))
-        {
-            this.units.Add(products.TestKey, new(products.TestKey));
-        }
-
-        this.hoverTestDecisions.Add(products.Owner);
-    }
-
-    private void OnUnit(UnitResult result)
-    {
-        if (this.shutdownRequested || !this.units.TryGetValue(result.Key, out var unit) || !this.store.TryRegister(result, this.checkBase))
-        {
-            return; // SPEC 23.4: a stale result, or one of a unit outside the adopted required set, is discarded.
-        }
-
-        var previous = unit.Result;
-        if (previous is not null)
-        {
-            this.store.Unregister(previous);
-        }
-
-        unit.Result = result;
-        if (result.Key.Kind == UnitKind.Product)
-        {
-            this.hoverTestDecisions.Remove(result.Key.Owner);
-        }
-
         if (result.Output.HoverFault is { } hoverFault)
         {
             this.Log(2, $"Hover processing for {result.Key.Owner}: {hoverFault}");
@@ -877,10 +579,11 @@ internal sealed partial class LspSession : IDisposable
         }
 
         var uris = this.changedReports; // Reconsidering never adopts a result, so the set is free again afterwards.
-        uris.UnionWith(result.Reports.Keys);
+        var reports = Placed(result).Reports;
+        uris.UnionWith(reports.Keys);
         if (previous is not null)
         {
-            foreach (var uri in previous.Reports.Keys)
+            foreach (var uri in Placed(previous).Reports.Keys)
             {
                 if (uris.Add(uri))
                 {
@@ -889,7 +592,7 @@ internal sealed partial class LspSession : IDisposable
             }
         }
 
-        foreach (var uri in result.Reports.Keys)
+        foreach (var uri in reports.Keys)
         {
             if (!this.contributors.TryGetValue(uri, out var set))
             {
@@ -904,36 +607,15 @@ internal sealed partial class LspSession : IDisposable
         uris.Clear();
     }
 
-    private void OnCheckDone(CheckDone done)
+    private void OnRetired(UnitResult result)
     {
-        this.checkBase = -1;
-        if (done.Failure is { } failure && !this.shutdownRequested)
+        var reports = Placed(result).Reports;
+        foreach (var uri in reports.Keys)
         {
-            this.Log(1, "The workspace check failed: " + failure);
+            this.RemoveContributor(uri, result.Key);
         }
 
-        this.store.Release(key => key.Kind == InputKind.File && this.documents.ContainsKey(key.Identity));
-    }
-
-    private void Retire(UnitKey key)
-    {
-        if (key.Kind == UnitKind.Product)
-        {
-            this.hoverTestDecisions.Remove(key.Owner);
-        }
-
-        if (!this.units.Remove(key, out var unit) || unit.Result is not { } result)
-        {
-            return;
-        }
-
-        this.store.Unregister(result);
-        foreach (var uri in result.Reports.Keys)
-        {
-            this.RemoveContributor(uri, key);
-        }
-
-        this.Reconsider(result.Reports.Keys);
+        this.Reconsider(reports.Keys);
     }
 
     private void RemoveContributor(SourceIdentity uri, UnitKey key)
@@ -963,19 +645,20 @@ internal sealed partial class LspSession : IDisposable
             {
                 foreach (var key in set)
                 {
-                    if (this.units.GetValueOrDefault(key)?.Result is not { } result || !result.Valid)
+                    if (this.workspace.Units.GetValueOrDefault(key)?.Result is not { } result || !result.Valid)
                     {
                         ready = false;
                         break;
                     }
 
-                    if (result.Reports[uri] is { Length: > 0 } contribution)
+                    var placed = Placed(result);
+                    if (placed.Reports[uri] is { Length: > 0 } contribution)
                     {
                         contributions.Add((key, contribution));
                     }
 
                     // SPEC 23.4: a candidate of the URI is one that every contributor sends with equal values.
-                    var candidates = result.Repairs.GetValueOrDefault(uri);
+                    var candidates = placed.Repairs.GetValueOrDefault(uri);
                     agreed = first ? candidates : Agree(agreed, candidates);
                     first = false;
                 }
@@ -1010,7 +693,7 @@ internal sealed partial class LspSession : IDisposable
                     this.orderedContributions.Add(contribution);
                 }
 
-                payload = WorkspaceCheck.Merge(this.orderedContributions);
+                payload = DiagnosticPlacement.Merge(this.orderedContributions);
             }
 
             this.Publish(uri, payload);
@@ -1020,30 +703,12 @@ internal sealed partial class LspSession : IDisposable
     private void Log(int type, string message)
         => this.sender.Notify(LspMethods.LogMessage, new LogMessageParams { Type = type, Message = message }, LspJsonContext.Default.LogMessageParams);
 
-    /// <summary>One required unit and its latest adopted result.</summary>
-    /// <param name="key">The unit key.</param>
-    internal sealed class UnitState(UnitKey key)
-    {
-        /// <summary>Gets the unit key.</summary>
-        public UnitKey Key { get; } = key;
-
-        /// <summary>Gets or sets the latest adopted result.</summary>
-        public UnitResult? Result { get; set; }
-    }
-
-    private sealed class OpenDocument(string uri, SourceIdentity identity, DocumentRole role, TextDocument text, int version)
+    // One document of the client: the URI that it opened the document with, the core's document and the Hover facts last adopted for it.
+    private sealed class EditorDocument(string uri, Workspace.OpenDocument open)
     {
         public string Uri { get; } = uri;
 
-        public SourceIdentity Identity { get; } = identity;
-
-        public DocumentRole Role { get; } = role;
-
-        public TextDocument Text { get; } = text;
-
-        public int Version { get; set; } = version;
-
-        public bool Desynchronized { get; set; }
+        public Workspace.OpenDocument Open { get; } = open;
 
         public HoverState? Hover { get; set; }
     }

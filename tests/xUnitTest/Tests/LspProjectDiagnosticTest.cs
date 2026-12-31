@@ -289,6 +289,18 @@ public sealed class LspProjectDiagnosticTest : IDisposable
     }
 
     [Fact]
+    public async Task TheDebugSettingReachesTheCheck()
+    {
+        const string Source = "#if debug\n    func one() -> i32 => true\n";
+        var project = this.WriteProject("App", ("main.kimi", Source));
+        await using var client = new LspTestClient();
+        await client.InitializeAsync("{\"checkQuietPeriodMs\":0,\"debug\":true}");
+        await client.OpenAsync(this.PathOf("App", "main.kimi"), Source);
+        await client.ReceiveAsync(x => LspTestClient.IsLog(x, $"{project} (Product {TargetProfile.Windows.Target}): Completed"));
+        Assert.Equal([[1]], await ListsAsync(client, this.PathOf("App", "main.kimi")));
+    }
+
+    [Fact]
     public async Task ProjectsWithTestsGetATestUnit()
     {
         var project = this.WriteProject("App", ("main.kimi", Valid + "#Test\nfunc check()\n    $expect(true)\n"));
@@ -324,6 +336,19 @@ public sealed class LspProjectDiagnosticTest : IDisposable
         var diagnostics = await client.PublishAsync(project);
         Assert.Contains(diagnostics.EnumerateArray(), x => x.GetProperty("code").GetString() == code);
         Assert.Contains(client.Received, x => LspTestClient.IsLog(x, $"{project} (Test {target}): Blocked"));
+    }
+
+    // SPEC 23.4 (PLAN G1617): of several product targets, the Test unit takes the first with a row in the target table, not the first.
+    [Fact]
+    public async Task ATestUnitPassesOverATargetWithoutARow()
+    {
+        var source = Valid + "#Test\nfunc check()\n    $expect(true)\n";
+        var project = this.WriteProject("App", ("main.kimi", source), $"Targets={{\"x86_64-unknown-linux-gnu\", \"{TargetProfile.Windows.Target}\"}}");
+        await using var client = new LspTestClient();
+        await client.InitializeAsync("{\"checkQuietPeriodMs\":0,\"allTargets\":true}");
+        await client.OpenAsync(this.PathOf("App", "main.kimi"), source);
+        var log = await client.ReceiveAsync(x => LspTestClient.IsLog(x, $"{project} (Test"));
+        Assert.Equal($"{project} (Test {TargetProfile.Windows.Target}): Completed", log.GetProperty("params").GetProperty("message").GetString());
     }
 
     // SPEC 23.4, IMPL 20.3 and 20.6.1 (PLAN G1617): a Test unit is test preparation of its target, the session's or the first product
@@ -440,6 +465,61 @@ public sealed class LspProjectDiagnosticTest : IDisposable
         Assert.NotEqual(0, (await client.PublishAsync(this.PathOf("Lib", "main.kimi"))).GetArrayLength());
         Assert.Contains(client.Received, x => LspTestClient.IsLog(x, $"{project} (Product"));
         Assert.DoesNotContain(client.Received, x => LspTestClient.IsLog(x, $"{library} (Product"));
+    }
+
+    // SPEC 23.4: a document of two projects has one list, in which an error of both stands once beside an error of one; when a project goes,
+    // the other's list stays.
+    [Fact]
+    public async Task ADocumentOfTwoProjectsHasOneMergedList()
+    {
+        const string Linux = "x86_64-unknown-linux-musl";
+        const string Source = "func one() -> i32 => true\n#if linux\n    func two() -> i32 => true\n";
+        var project = this.WriteProject("App", ("main.kimi", Source));
+        var other = this.PathOf("App", "Other.kimiproj");
+        File.WriteAllText(other, $"OutputKind=\"Library\" Targets={{\"{Linux}\"}}");
+        var main = this.PathOf("App", "main.kimi");
+        await using var client = new LspTestClient();
+        await client.InitializeAsync();
+        await client.OpenAsync(main, Source);
+        await client.ReceiveAsync(x => LspTestClient.IsLog(x, $"{project} (Product {TargetProfile.Windows.Target}): Completed"));
+        await client.ReceiveAsync(x => LspTestClient.IsLog(x, $"{other} (Product {Linux}): Completed"));
+        var lists = await ListsAsync(client, main);
+        Assert.Equal([0, 2], lists[^1]);
+
+        File.Delete(other);
+        await client.NotifyAsync("workspace/didChangeWatchedFiles", $"{{\"changes\":[{{\"uri\":\"{LspTestClient.Uri(other)}\",\"type\":3}}]}}");
+        await client.PublishAsync(main);
+        lists = await ListsAsync(client, main);
+        Assert.Equal([0], lists[^1]);
+    }
+
+    // SPEC 23.4: when the project file names another target, the unit of the former target goes, and its list with it.
+    [Fact]
+    public async Task ARewrittenTargetRetiresItsUnitAndItsList()
+    {
+        const string Linux = "x86_64-unknown-linux-musl";
+        const string Source = "#if windows\n    func one() -> i32 => true\n";
+        var project = this.WriteProject("App", ("main.kimi", Source));
+        var main = this.PathOf("App", "main.kimi");
+        await using var client = new LspTestClient();
+        await client.InitializeAsync();
+        await client.OpenAsync(main, Source);
+        await client.ReceiveAsync(x => LspTestClient.IsLog(x, $"{project} (Product {TargetProfile.Windows.Target}): Completed"));
+
+        this.WriteProject("App", ("main.kimi", Source), $"Targets={{\"{Linux}\"}}");
+        await client.NotifyAsync("workspace/didChangeWatchedFiles", $"{{\"changes\":[{{\"uri\":\"{LspTestClient.Uri(project)}\",\"type\":2}}]}}");
+        await client.ReceiveAsync(x => LspTestClient.IsLog(x, $"{project} (Product {Linux}): Completed"));
+        var lists = await ListsAsync(client, main);
+        Assert.Equal([[1], []], lists);
+    }
+
+    // The start lines of each list sent for a document so far; the answer to a request follows every list of the results adopted before it.
+    private static async Task<int[][]> ListsAsync(LspTestClient client, string path)
+    {
+        await client.HoverAsync(path, 0, 0);
+        return client.Received.Where(x => LspTestClient.IsPublish(x, LspTestClient.Uri(path)))
+            .Select(static x => x.GetProperty("params").GetProperty("diagnostics").EnumerateArray()
+                .Select(static y => y.GetProperty("range").GetProperty("start").GetProperty("line").GetInt32()).ToArray()).ToArray();
     }
 
     private string PathOf(params string[] parts) => Path.Combine([this.directory, .. parts]);

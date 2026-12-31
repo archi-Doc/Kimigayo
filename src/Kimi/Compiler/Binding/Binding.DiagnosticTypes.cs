@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Text;
 using Kimi.Checking;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -78,6 +79,9 @@ public sealed partial class Binding
             budget?.At(part.Depth);
             switch (part.Value)
             {
+                case BoundType when budget is null && text.Length > DiagnosticLimits.TypeText: // Hover is interrupted there (HoverBudget).
+                    text.Append(DiagnosticText.Elision);
+                    break;
                 case BoundType inner:
                     Show(inner);
                     break;

@@ -37,8 +37,13 @@ they do not change language guarantees or mark pending work as supported.
 - Documentation inputs retain immutable partial placement maps. Editor links reuse profile validation and logical
   resolution, then encode physical path data separately from URL query/fragment. External mappings establish no neighbor
   placement; conflicting mappings and embedded sources have no physical destination. Resolution performs no I/O.
-- `LspSession.Hover` refreshes eligibility on state events, independently of diagnostic publication. Source selection
-  includes unfinished required units and excludes dependency consumers and Product units for TestSources-only files.
+- Which units take part in a source's Hover, and whether they are decided, is the compiler server core's answer
+  (`Workspace.TryGetHoverUnits`): it includes unfinished required units and excludes dependency consumers and Product units for
+  TestSources-only files. The editors' window (`LspSession.RefreshHover`) adopts their facts after every item of the queue that changed
+  the core (`LspServer.Process`), independently of diagnostic publication; a request reads the open document's text and
+  synchronization and asks for no unit.
+- The window reads no compiler type for the text: `HoverInfo.CopyText`, `HoverDocumentation.Text`, `SourcePath` and `Written` give it what
+  it shows and compares. A comment's text is made where it is shown, behind the check of the input limit, and is not kept.
 - Each open document retains one `HoverState`: detached participant indexes and result IDs, bounded edit history and
   cached agreement/rendering. It retains no unit result or unrelated source index. `HoverAgreement` compares identities
   structurally with reference-pair DAG memoization, including hidden closure substitutions, documentation and placement.
@@ -63,7 +68,7 @@ they do not change language guarantees or mark pending work as supported.
 | Resource | Initial limit | Enforcement |
 | --- | ---: | --- |
 | Recursive projection / documentation depth | 64 | Implemented |
-| Work per recursive formatting or request operation | 1,048,576 | Implemented |
+| Work per recursive formatting or request operation | 1,048,576 | Implemented; a record's display of a Type has the same number (`DiagnosticLimits.TypeText`), and writes the elision mark where Hover is interrupted |
 | Total projection identity/index work | 4 × work limit | Implemented |
 | Collected representative anchors | 1,048,576 | Overflow disables the optional index, preserving the check |
 | One header/call input and rendered declaration | 65,536 | Implemented; executable bodies excluded from header traversal |
@@ -121,7 +126,7 @@ Review criteria on the measured host: warmed initial-target samples at most 100 
 sample. Report the before-warm-up response separately. These are investigation thresholds, not language guarantees or
 timing assertions in the functional suite. A failed criterion requires profiling and repair or an explicit unresolved limit.
 
-The queued-burst workload runs the actual state owner in FIFO order, including response construction/enqueue and the
+The queued-burst workload runs the actual core and window in FIFO order, including response construction/enqueue and the
 following edit. Request parsing, transport and asynchronous serialization/drain are outside that latency; allocation counts
 include the sender through its drain. Results do not measure editor text-entry latency or a remote client's display time.
 

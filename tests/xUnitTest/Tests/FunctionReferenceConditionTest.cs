@@ -44,7 +44,7 @@ public class FunctionReferenceConditionTest(ITestOutputHelper output)
             var identity = SourceIdentity.FromPath(path);
             foreach (var related in new[] { false, true })
             {
-                var shown = Assert.Single(WorkspaceCheck.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, related)[identity]);
+                var shown = Assert.Single(DiagnosticPlacement.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, related)[identity]);
                 Assert.Contains("Copy", shown.Message, StringComparison.Ordinal);
                 Assert.Contains("string", shown.Message, StringComparison.Ordinal);
                 output.WriteLine(shown.Message);

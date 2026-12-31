@@ -1352,11 +1352,11 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
 
         var identity = SourceIdentity.FromPath(check.Sources[record.Source].Path);
         var index = Array.IndexOf(check.Diagnostics, record);
-        var placed = WorkspaceCheck.Place(check, [identity], identity, false)[identity];
+        var placed = DiagnosticPlacement.Place(check, [identity], identity, false)[identity];
         Assert.Equal(check.Diagnostics.Length, placed.Length);
         var plain = placed[index];
         Assert.Equal((record.Code, record.Display!.Range), (plain.Code, plain.Range));
-        var withRelated = WorkspaceCheck.Place(check, [identity], identity, true)[identity][index];
+        var withRelated = DiagnosticPlacement.Place(check, [identity], identity, true)[identity][index];
         Assert.Equal(record.Related![0].Range, Assert.Single(withRelated.RelatedInformation!).Location.Range);
 
         var json = JsonSerializer.Serialize(result, DiagnosticJsonContext.Default.DiagnosticResult);

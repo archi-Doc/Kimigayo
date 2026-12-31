@@ -103,7 +103,7 @@ public sealed partial class Binding
     // what is said is bounded by PremiseLimit, past which nothing is decided.
     private IdentityClasses? StatedClasses(BindingScope scope, HashSet<BoundType> stated)
     {
-        if (this.ClassesOf(scope, out _) is not { Limited: false } classes || !this.identityBuilding.Add(scope))
+        if (this.ClassesOf(scope, out _) is not { Limited: false } classes || !this.identityBuilding.TryAdd(scope, this.openObligations.Count))
         {
             return null;
         }
