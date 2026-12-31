@@ -85,14 +85,14 @@ public sealed class HoverStateTest
     [Trait("Purpose", "Allocation")]
     public void SessionDisposalReleasesIndexesEvenIfTheSessionObjectRemainsReferenced()
     {
-        var (session, weak) = Disposed();
+        var (workload, weak) = Disposed();
         GC.Collect();
         GC.WaitForPendingFinalizers();
         GC.Collect();
         Assert.False(weak.TryGetTarget(out _));
-        Assert.Empty(session.Units);
-        Assert.Empty(session.Store.RevalidationTargets());
-        GC.KeepAlive(session);
+        Assert.Empty(workload.Workspace.Units);
+        Assert.Empty(workload.Workspace.Store.RevalidationTargets());
+        GC.KeepAlive(workload.Session);
     }
 
     [Fact]
@@ -237,14 +237,14 @@ public sealed class HoverStateTest
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static (LspSession Session, WeakReference<HoverDocument> Index) Disposed()
+    private static (HoverSessionWorkload Workload, WeakReference<HoverDocument> Index) Disposed()
     {
         var participants = HoverWorkloads.Create("long-comment");
         var workload = HoverWorkloads.Session(participants);
-        workload.Session.Process(workload.Hover, 0);
-        workload.Session.Process(workload.Edit, 0);
+        workload.Process(workload.Hover);
+        workload.Process(workload.Edit);
         workload.Dispose();
-        return (workload.Session, new(participants[0].Document));
+        return (workload, new(participants[0].Document));
     }
 
     private static HoverState State(params HoverEntry[] entries)
