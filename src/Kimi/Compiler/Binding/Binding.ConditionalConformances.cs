@@ -26,10 +26,10 @@ public sealed partial class Binding
     private readonly record struct RequestProof(ConstraintProof Proof, BoundConformancePath? Evidence, ProofReads Reads, bool Body, bool Unbounded, bool Unready, bool Unkeyed, bool Given);
 
     // What such a proof may rest on beside its proposition and its scope: the scope's premises (Serial), the hold of the open request (-1 outside one), the states of the Origins and of the region graph, by which
-    // a premise environment is versioned too (BeginRequest), the kind of read (FormationRead), and the question that it is a part of: whether a Type's given conditions are read, a conformance checked (PathsProof), a closure's receiver permitted, an opened receiver asked for, and in which body.
+    // a premise environment is versioned too (BeginRequest), the kind of read (FormationRead; Reading: below a reading that forms, where each look-up reads the written facts alone, FormReading), and the question that it is a part of: whether a Type's given conditions are read, a conformance checked (PathsProof), a closure's receiver permitted, an opened receiver asked for, and in which body.
     // Evaluation: that of the capability work which asks it (CapabilityEvaluationWork; 0 outside every work), since the works it reads begin Unknown, rise between
     // two evaluations and requeue only the work that read them (RequestCapability).
-    private readonly record struct ProofState(int Serial, int Hold, int Origins, int Regions, bool Formation, bool Given, bool Checked, bool Permitted, SourceRef Opening, ExecutableBody Body, int Evaluation);
+    private readonly record struct ProofState(int Serial, int Hold, int Origins, int Regions, bool Formation, bool Reading, bool Given, bool Checked, bool Permitted, SourceRef Opening, ExecutableBody Body, int Evaluation);
 
     // SPEC 8.3.3 Recursion (R7-C2e2 e2-3b): the obligations being proven, each open at its depth (the number open when it opened; they
     // nest, every open and close a try/finally pair): a nominal `T is C` while ResolveConformance proves it, keyed by the obligation,
@@ -47,6 +47,10 @@ public sealed partial class Binding
     // SPEC 8.3.3 Finality: the least depth of an open obligation the answers in progress read (int.MaxValue: none), which an answer's
     // reader asks at its boundary (BeginAnswer, EndAnswer).
     private int dependence = int.MaxValue;
+
+    // The least number of obligations that were open where a table of identity classes began to form which the proof in progress asked for and, since it
+    // still forms, did not get (ReadingOf; int.MaxValue: none). Where it began around the proof, the proof reads less than once the table stands.
+    private int formingRead = int.MaxValue;
 
     // SPEC 8.6.3, 8.3.3 Finality (R7-C2e2 e2-3b Revision 4, e2-5b): how many of the open obligations the innermost evidence holds pending:
     // those open when it began (BeginEvidence: a requirement's evidence, and an implementation's identification and compatibility, 8.6.3's
@@ -230,7 +234,7 @@ public sealed partial class Binding
     // SPEC 8.3.3 Finality, 8.5.5 Completion (PLAN G3554, G3923, G3460): ProveWays where proofs are kept (KeepsProofs), each `T is C` evaluated once for
     // a state of what it may rest on (ProofState): a Type whose parts recur, or Contracts that meet again, ask it at every occurrence, a walk at each
     // conformance that rests on it, and a Type that states a clause and conditions its conformance on it for both. An answer that rests on an
-    // obligation open around it is not kept, nor one of an evaluation given up (GivenUp; only a request's is), nor one whose cause is in the channel
+    // obligation open around it is not kept, nor one on a table of classes that forms around it (formingRead), nor one of an evaluation given up (GivenUp; only a request's is), nor one whose cause is in the channel
     // alone (failedCause); one that rests on the body's binding is, in the state of its Origins. The key leaves out the running site: a reader
     // asks it only where a premise or a source has failed, so it moves a cause, no answer. A kept answer and a computed one leave the same facts:
     // what the proof read (ProofReads) and what it rests on; its `evidence` may be another path of the disjunction, which none of its askers reads
@@ -240,7 +244,7 @@ public sealed partial class Binding
     {
         this.BeginProof(site); // First, as it may open the site that the key names.
         var (hold, asking) = (this.InferenceRequestOpen ? this.inferenceOpen.Hold : -1, this.openingCall is { } call ? SourceRef.Of(call) : default);
-        var state = new ProofState(SerialOf(scope), hold, this.originStateVersion, this.regionVersion, this.FormationRead, this.readsGiven, this.conformanceChecks != 0, this.permitClosureReceivers, asking, this.formingBody, this.capabilityConsumer is null ? 0 : this.CapabilityEvaluationWork);
+        var state = new ProofState(SerialOf(scope), hold, this.originStateVersion, this.regionVersion, this.FormationRead, this.readingForms, this.readsGiven, this.conformanceChecks != 0, this.permitClosureReceivers, asking, this.formingBody, this.capabilityConsumer is null ? 0 : this.CapabilityEvaluationWork);
         var key = (type, contract, scope, state);
         if (!this.requestProofs.TryGetValue(key, out var known))
         {
@@ -251,11 +255,13 @@ public sealed partial class Binding
                 return this.EndProof(ConstraintProof.Unknown);
             }
 
-            var (mark, cause) = (this.BeginAnswer(), this.failedCause);
+            var (mark, cause, forming) = (this.BeginAnswer(), this.failedCause, this.formingRead);
+            this.formingRead = int.MaxValue;
             var (unready, unkeyed, given, provisional) = (this.unreadyReads, this.unkeyedReads, this.givenReads, this.ProvisionalReads + this.unsettledReads);
             var proof = this.ProveWays(type, contract, selected, candidates, scope, QuerySite.Nested, out evidence);
             known = new(proof, evidence, this.ScopeReads, this.readsBodyBinding, this.readsUnboundedRegion, this.unreadyReads != unready, this.unkeyedReads != unkeyed, this.givenReads != given);
-            var open = proof == ConstraintProof.Unknown && this.dependence < mark.Depth;
+            var open = (proof == ConstraintProof.Unknown && this.dependence < mark.Depth) || this.formingRead <= mark.Depth;
+            this.formingRead = Math.Min(forming, this.formingRead);
             _ = this.EndAnswer(mark, proof);
             this.RequestProofWork++;
             var caused = this.failedCause != cause || (proof == ConstraintProof.Error && known.Reads.Error is null);

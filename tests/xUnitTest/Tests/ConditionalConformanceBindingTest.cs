@@ -1942,6 +1942,35 @@ public class ConditionalConformanceBindingTest
         CompilationTestHelper.AssertRecordsAtLines(form, program.Replace("struct Leaf\n    Self is Copy\n", "struct Leaf\n", StringComparison.Ordinal), $"NoApplicableOverload_Kd: func use(t: ref/{type}) => need(t)");
     }
 
+    // SPEC 8.2.3, 8.6.2, 8.3.3 (PLAN G3460): Heir's premise on its own inherited X makes the identity classes of Heir's premises ask whether Heir is C, so its base clauses are
+    // asked while those classes form, where `U is K` is not seen (U is K as T's Item alone). That answer is of the forming alone: Heir is E by the same clauses, asked
+    // again once the classes stand. Without the premise that T's Item is K they fail.
+    [Fact]
+    public void AnAnswerMadeWhileTheClassesFormIsAskedAgain()
+    {
+        const string Item = "    T is Has\n    T.(Has).Item is U\n", Known = "    T.(Has).Item is K\n";
+        const string Head = "contract K\ncontract J\ncontract K1\ncontract K2\ncontract E\ncontract Z\ncontract Has\n    associate Item\ncontract C\n    associate X\ncontract Q\n    associate Y is Z\n" +
+            "struct W<A>\n    Self is K1 when A is K\n    Self is K2 when A is K\n    Self is J when A is K\nstruct Hold<A>\n    Self is Z when A is E\n" +
+            "open struct Base<V>\n    V is K1\n    V is K2\n    Self is E\n    Self is C\n    associate C.X is V\n";
+        const string Asker = "struct S<T, U>\n" + Item + Known + "    Self is Q\n    associate Q.Y is Hold<Heir<T, U>>\n", Main = "public func main() => ()\n";
+        const string Heir = "struct Heir<T, U>: Base<W<U>>\n" + Item + Known + "    Heir<T, U>.(C).X is J\n";
+        CompilationTestHelper.AssertRecordsAtLines("asker first", Head + Asker + Heir + Main, string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines("heir first", Head + Heir + Asker + Main, string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines("not K", Head + Asker + Heir.Replace(Known, string.Empty, StringComparison.Ordinal) + Main, "UnprovenConstraint_Kd: struct Heir<T, U>: Base<W<U>> | UnprovenConstraint_Kd: Heir<T, U>.(C).X is J");
+    }
+
+    // SPEC 8.2.3, 8.3.2 (PLAN G3460): below a reading that forms (S's premise on Heir's inherited X), a proof reads the written facts alone: there `W<Option<T>> is K2` is
+    // Refuted. Outside, Heir's premise, read as `Option<T> is K`, contradicts that, an Error. Two questions, so neither answers the other: 4 proofs fewer where one did.
+    [Fact]
+    public void AProofBelowAReadingIsAQuestionOfItsOwn()
+    {
+        const string Program = "contract K\ncontract J\ncontract K2\ncontract Has\n    associate Item\ncontract C\n    associate X\ncontract Q\n    associate Y is J\nstruct Box<T>\n    Self is Has\n    associate Has.Item is Option<T>\n" +
+            "struct W<A>\n    Self is K2 when A is K\n    Self is J when A is K\nstruct S<U>\n    Heir<U>.(C).X is J\n    Self is Q\n    associate Q.Y is Heir<U>.(C).X\n" +
+            "struct Heir<T>: Base<W<Option<T>>>\n    Box<T>.(Has).Item is K\nopen struct Base<V>\n    V is K2\n    Self is C\n    associate C.X is V\npublic func main() => ()\n";
+        Assert.Equal(47, MinimalEmissionTest.Analyze(Program).Binding.RequestProofWork);
+        CompilationTestHelper.AssertRecordsAtLines("premise", Program, "InvalidConstraint_Kd: struct Heir<T>: Base<W<Option<T>>> | UnprovenConstraint_Kd: Self is Q");
+    }
+
     // SPEC 8.8.2, 15.3.4: the condition of a conformance that declares an Origin is asked at that Origin: the conformance's own Block proves it from the same premise,
     // at no other Origin, and each call of its members asks the premise again.
     [Theory]
