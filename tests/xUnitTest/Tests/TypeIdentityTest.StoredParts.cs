@@ -95,6 +95,40 @@ public partial class TypeIdentityTest
                 "public func main()\n    let n = 7\n    let m = 30\n    Console.writeLine(\"\\(pick<Word>(false, Case<Word>.init(n@ref), Case<Word>.init(m@ref)))\")\n",
             record);
 
+    // SPEC 8.2.3, 15.3.5, 15.6: a store keeps a loader by the name that its family gives it; at the store's Type the family's own conformance says what the part is, whatever two Origins the
+    // regions of the two arguments are (Binding.KeptType), so the end of the store reads no key. Its Type names the key's Origin (15.6), so no use of it follows the change. Fail-before: where a Field's Type is its header's alone, the first two were
+    // refused at the change of the key.
+    [Theory]
+    [InlineData("a family", "{origin o}", "{_}", "{o}", " {origin o}", "{static}", "")]
+    [InlineData("a plain part", "", "", "", "", "", "")]
+    [InlineData("a family, whose store is read later", "{origin o}", "{_}", "{o}", " {origin o}", "{static}", "ComparisonLoanConflict_Kd: n = 8")]
+    [InlineData("a plain part, whose store is read later", "", "", "", "", "", "ComparisonLoanConflict_Kd: n = 8")]
+    public void AStoreEndsAfterItsBorrowedKeyChanges(string part, string declared, string any, string named, string slot, string made, string record)
+        => CompilationTestHelper.AssertRecordsAtLines(
+            part,
+            "contract Gets<K, V>\n    func get(self: uniq/Self, k: K) -> V\nstruct Load<K, V>\n    public let load: (K) -> V\n    public init(load: (K) -> V) => self.load = load@move\n" +
+                $"contract Kit<K, V>\n    associate Part{declared}\ncontract Kept<K, V>: Kit<K, V>\n    associate Kit<K, V>.Part{any} is Load<K, V>\nstruct Own<K, V>\n    Self is Kept<K, V>\n    associate Kit<K, V>.Part{any} is Load<K, V>\n    let one: i32\n" +
+                $"struct Store<K, V, F>{slot}\n    F is Kept<K, V>\n    Self is Gets<K, V>\n    public let loader: F.(Kit<K, V>).Part{named}\n    public var asked: i32\n    public init(loader: F.(Kit<K, V>).Part{named})\n        self.loader = loader@move\n        self.asked = 0\n" +
+                "    public func get(self: uniq/Self, k: K) -> V\n        self.asked += 1\n        return (self.loader.load)(k@move)\nfunc ask<S, K, V>(s: uniq/S, k: K) -> V\n    S is Gets<K, V>\n    return s.get(k@move)\nfunc row(n: ref/i32) -> Array<i32> => [n@follow, n@follow + 1]\n" +
+                $"func made<K, V>(r: Load<K, V>) -> Store<K, V, Own<K, V>>{made} => Store<K, V, Own<K, V>>.init(r@move)\npublic func main()\n    let f = row\n    var n = 3\n    var s = made(Load.init(f))\n    let a: Array<i32> = ask(s@uniq, n@ref)\n" +
+                (record.Length == 0 ? "    let c = s.asked\n    n = 8\n" : "    n = 8\n    let c = s.asked\n") + "    Console.writeLine(\"\\(a[1]) \\(c) \\(n)\")\n",
+            record);
+
+    // SPEC 8.2.3, 8.6.2: the heir's own clauses make its two Origins one, so its base's part is what the base's conformance says. The verification of the inherited conformance reads that base before the
+    // conformances stand (KeepProjections), and the storage read then is no answer for later. Fail-before: the call that reads the conformance finds no member.
+    [Theory]
+    [InlineData("(s.loader.load)(n@ref)")]
+    [InlineData("ask(s@ref)")]
+    public void AnHeirOverTwoNamesOfOneOriginReadsItsBasesPart(string read)
+        => CompilationTestHelper.AssertRecordsAtLines(
+            read,
+            "struct Load<K>\n    public let load: (K) -> i32\n    public init(load: (K) -> i32) => self.load = load@move\ncontract Kit<K>\n    associate Part\ncontract Kept<K>: Kit<K>\n    associate Kit<K>.Part is Load<K>\nstruct Own<K>\n    Self is Kept<K>\n    associate Kit<K>.Part is Load<K>\n    let one: i32\n" +
+                "contract Counts\n    func seen(self: ref/Self) -> i32\nopen struct Box<T>\n    Self is Counts\n    public var uses: i32\n    public let loader: T\n    public init(loader: T)\n        self.uses = 5\n        self.loader = loader@move\n    public func seen(self: ref/Self) -> i32 => self.uses\n" +
+                "open struct Store<K, F>: Box<F.(Kit<K>).Part>\n    F is Kept<K>\n    public init(loader: F.(Kit<K>).Part) : base(loader@move) => ()\n" +
+                "struct Both {origin a, origin b}: Store<ref{a}/i32, Own<ref{b}/i32>>\n    a outlives b\n    b outlives a\n    public init(loader: Load<ref{a}/i32>) : base(loader@move) => ()\n" +
+                $"func ask<S>(s: ref/S) -> i32\n    S is Counts\n    return s.seen()\nfunc row(n: ref/i32) -> i32 => n@follow + 1\npublic func main()\n    let f = row\n    var n = 3\n    let s = Both.init(Load.init(f))\n    let a = {read}\n    n = 8\n    Console.writeLine(\"\\(a) \\(n)\")\n",
+            string.Empty);
+
     [Fact]
     public void APartOfAVarHolderIsReadAtRun()
         => ScalarEmissionTest.EmitFixture("TypeIdentityStoredParts", Opened("return P.size(d.part@move, y)", "i32"), "37\n");

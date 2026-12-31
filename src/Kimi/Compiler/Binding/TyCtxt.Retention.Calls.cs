@@ -323,7 +323,7 @@ internal sealed partial class TyCtxt
     // The Function parts of a Type (HandedCallables) and, in place of each Closure it holds, those of that Closure's environment as its body
     // sees it (ClosureEnvironment), whose depth is counted from there. That ends: a Closure Type enters a Type only as a Type argument or a
     // capture, so a finite Type holds finitely many, and each is read once (handedRead). SPEC 8.2.3: a projection that a declared Type
-    // stores is written in no view (Storage), so its form in `view`, the reader's, is read with it (Binding.InView), one past Binding's storage limits
+    // still stores (Storage) has no form but by a reader's premise, so its form in `view`, the reader's, is read with it (Binding.InView), one past Binding's storage limits
     // never. Each part left unentered past HandedBound, such a form, and the Type itself where the walk ends at FlowBound Types, is added to `subjects`
     // in the view's cases. Until the next query.
     internal ReadOnlySpan<BoundType> HandedFunctions(BoundType type, List<(BoundType? Type, PairCase[] Cases)> subjects, Binding.RetentionView view)
