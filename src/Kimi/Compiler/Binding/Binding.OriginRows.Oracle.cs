@@ -212,7 +212,7 @@ public sealed partial class Binding
             // local input included (SPEC 15.3.4, 15.6.5: a region variable read only as its value, PLAN G1756). Each region's answer once
             // per Close and condition. A region is read so where every case of the Close's case set under `k` carries it (Carried).
             var isCarried = this.Carried(source, RegionCases.Exact(k, this.numbers), inTurn);
-            if (IsLocalRegion(source) && (isCarried || source.IsOpenStandIn || !EnclosingAtom(source, this.body)) && !binding.FixedWithNoCandidate(source, k))
+            if (IsLocalRegion(source) && (isCarried || source.Open || !EnclosingAtom(source, this.body)) && !binding.FixedWithNoCandidate(source, k))
             {
                 if (this.solved.TryGetValue((source, k, inTurn), out var known))
                 {
@@ -580,7 +580,7 @@ public sealed partial class Binding
                     continue;
                 }
 
-                Debug.Assert(RegionVariable(region) || binding.FixedAtCall(region), "The oracle equates a region its callers do not admit (InternalInvariant; R7-M352).");
+                Debug.Assert(SlotRegion(region) || binding.FixedAtCall(region), "The oracle equates a region its callers do not admit (InternalInvariant; R7-M352).");
                 binding.OriginProofMetrics?.RegionRead();
                 var floor = table.Floor(region, BorrowPattern.None);
                 this.equated[region] = (floor.Reading, floor.Reading == OriginVariance.Contravariant ? table.Ceiling(region, RegionCases.Every) : floor.Meet);

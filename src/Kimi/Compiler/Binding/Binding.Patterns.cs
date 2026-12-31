@@ -1000,7 +1000,7 @@ public sealed partial class Binding
                     this.Store(origin.Operands[i]);
                 }
             }
-            else if (origin is { IsOpenStandIn: true })
+            else if (origin is { Open: true })
             {
                 (this.variables ??= new(ReferenceEqualityComparer.Instance)).Add(origin);
             }
