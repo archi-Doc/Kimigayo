@@ -451,6 +451,7 @@ public sealed partial class Binding
             var solution = this.TrialSolution(evaluation, index);
             declaringType = solution.DeclaringType;
             this.TryCandidate(solution, evaluation.Expected, operations, ref row);
+            row.State = this.OverDuplicate(function, row.State);
         }
 
         // The refusal the trial held (the owner's O-335 (a)): settled only if this candidate is selected (Binding.Calls).
@@ -485,14 +486,14 @@ public sealed partial class Binding
             evaluation.PendingCount++;
             evaluation.PremisesOnly &= row.PremiseUnknown;
             var limit = false;
-            evaluation.CallableFailure ??= function.TypeConstraints.Count != 0 ? this.CallableOriginFailure(call, row.Signature, function, evaluation.MappingOf(index), row.ConstraintFailure, out limit) : null;
+            evaluation.CallableFailure ??= function.TypeConstraints.Count != 0 ? this.CallableOriginFailure(call, row.Signature, evaluation.MappingOf(index), row.ConstraintFailure, out limit) : null;
             evaluation.CallableLimits += limit ? 1 : 0;
             evaluation.ConstraintFailure ??= row.ConstraintFailure;
             evaluation.PendingJudgment ??= judgment is { Kind: PendingJudgmentKind.EnvironmentResult } judged ? judged : null;
         }
 
         evaluation.Error |= state == CandidateApplicability.Error;
-        evaluation.InvalidDeclaration ??= state == CandidateApplicability.Error ? this.InvalidDeclarationContextCause(function) : null;
+        evaluation.InvalidDeclaration ??= state == CandidateApplicability.Error ? this.FailedCandidate(function) : null;
         if (state is not (CandidateApplicability.Applicable or CandidateApplicability.Waiting))
         {
             evaluation.IncompleteSignature ??= state == CandidateApplicability.Inapplicable ? IncompleteSignature(function) : null;

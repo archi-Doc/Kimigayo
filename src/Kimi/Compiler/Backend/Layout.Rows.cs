@@ -10,10 +10,11 @@ namespace Kimi.Compiler.Backend;
 // (Component), whose placement is the handle's record (R8-R1b).
 internal sealed partial class Layout
 {
-    // IMPL 21.1.3: an object handle is one pointer-sized word; a common function value is 16 bytes, its code and environment words.
-    private static readonly ValueLowering ObjectHandle = new(new("[8 x i8]", 8, 8, 8, ReadOnlyMemory<int>.Empty), "[8 x i8]", "ptr");
+    // IMPL 21.1.3: an object handle is one pointer-sized word; a common function value is 16 bytes, its code and environment words. Their
+    // texts carry their alignment, as every row's text does: a C-layout struct leaves its padding to LLVM (Write, Layout.Placement.cs).
+    private static readonly ValueLowering ObjectHandle = new(new("{ [0 x i64], [8 x i8] }", 8, 8, 8, ReadOnlyMemory<int>.Empty), "{ [0 x i64], [8 x i8] }", "ptr");
 
-    private static readonly ValueLowering FunctionHandle = new(new("[16 x i8]", 16, 8, 16, new[] { 0, 8 }), "[16 x i8]", "ptr");
+    private static readonly ValueLowering FunctionHandle = new(new("{ [0 x i64], [16 x i8] }", 16, 8, 16, new[] { 0, 8 }), "{ [0 x i64], [16 x i8] }", "ptr");
 
     private static readonly Dictionary<BoundType, ValueLowering> Primitives = CreatePrimitives();
 

@@ -371,6 +371,7 @@ public sealed partial class Binding
 
         var count = 0;
         FunctionKoto? only = null;
+        FunctionKoto? duplicate = null;
         foreach (var candidate in group)
         {
             this.BindHeader(candidate);
@@ -380,7 +381,12 @@ public sealed partial class Binding
                 return this.RecordPending(use, BindingRequirement.Unsupported, []);
             }
 
-            (only, count) = (function, count + 1);
+            (only, count, duplicate) = this.RepeatsAnother(function) ? (only, count, function) : (function, count + 1, duplicate);
+        }
+
+        if (duplicate is not null && count <= 1 && only is not { GenericArguments.Count: > 0 })
+        {
+            return this.CompleteDependent(use, duplicate); // SPEC 9.1, 23.1.2: without the Duplicate it names the one that is left.
         }
 
         if (count == 1)
@@ -434,6 +440,7 @@ public sealed partial class Binding
         var declaring = this.ReferenceDeclaringType(use);
         var count = explicitReference.TypeArguments.Count;
         BindingSymbol? selected = null;
+        FunctionKoto? duplicate = null;
         var candidates = 0;
         foreach (var candidate in this.GroupOf(use, symbol))
         {
@@ -448,8 +455,12 @@ public sealed partial class Binding
                 return this.Record(use, BindingRequirement.Unsupported, []);
             }
 
-            selected = candidate;
-            candidates++;
+            (selected, candidates, duplicate) = this.RepeatsAnother(function) ? (selected, candidates, function) : (candidate, candidates + 1, duplicate);
+        }
+
+        if (duplicate is not null && candidates <= 1)
+        {
+            return this.CompleteDependent(use, duplicate); // SPEC 9.1, 23.1.2: as FailUnfixedReference's.
         }
 
         if (candidates != 1)

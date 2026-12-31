@@ -130,6 +130,73 @@ public class StructEmissionTest
         Assert.Contains("{ i32 }", ir);
     }
 
+    // IMPL 21.1.2, 21.1.3: C-layout records of a kind and a handle (an object handle, a function value) have their whole storage as locals,
+    // statics, elements, parts, payloads and captures (fail-before: a slot of 9 bytes for 16, so one record wrote into the next: a false
+    // KIMI_E_STATIC_CYCLE, an access violation or a program that did not end).
+    [Fact]
+    public void ACLayoutRecordOfAHandleHasItsWholeStorage()
+    {
+        const string Source = """
+            #Layout("C")
+            struct Step
+                public var kind: u8
+                public var run: (i32) -> i32
+                public init(kind: u8, run: (i32) -> i32)
+                    self.kind = kind
+                    self.run = run@move
+            #Layout("C")
+            struct Holder
+                public var kind: u8
+                public var name: rc/string
+                public init(kind: u8, name: rc/string)
+                    self.kind = kind
+                    self.name = name@move
+            #Layout("C")
+            struct Pair
+                public var id: u8
+                public var left: Holder
+                public var right: Holder
+                public init(left: Holder, right: Holder)
+                    self.id = 1
+                    self.left = left@move
+                    self.right = right@move
+            group State
+                public var one: Holder = Holder.init(1, "one \(1)"@rc)
+                public var two: Holder = Holder.init(2, "two \(2)"@rc)
+                public var three: Holder = Holder.init(3, "three \(3)"@rc)
+            func twice(x: i32) -> i32 => x * 2
+            func next(x: i32) -> i32 => x + 1
+            func run(s: Option<Step>, x: i32) -> i32
+                match s@move
+                    .Some(let step) => return step.run(x) + step.kind@i32
+                    .None => return 0
+            public func main()
+                var a = Step.init(1, twice)
+                var b = Step.init(2, next)
+                a.kind += 10
+                b.kind += 10
+                Console.writeLine("steps \(a.kind) \(a.run(4)) \(b.kind) \(b.run(4))")
+                State.two.name = "again \(4)"@rc
+                State.one.kind += 1
+                State.three.kind += 1
+                Console.writeLine("static \(State.one.kind) \(State.two.kind) \(State.three.kind) \(State.one.name@follow) \(State.two.name@follow) \(State.three.name@follow)")
+                var p = Pair.init(Holder.init(2, "left \(1)"@rc), Holder.init(3, "right \(2)"@rc))
+                p.id += 10
+                let q = p@move
+                Console.writeLine("pair \(q.id) \(q.left.kind) \(q.left.name@follow) \(q.right.kind) \(q.right.name@follow)")
+                var table: [3 of Step] = [Step.init(1, next), Step.init(2, twice), Step.init(3, next)]
+                table[1].kind = 9
+                Console.writeLine("table \(table[0].kind) \(table[1].kind) \(table[2].kind) \(table[0].run(5)) \(table[1].run(5)) \(table[2].run(5))")
+                Console.writeLine("option \(run(.Some(b@move), 6)) \(run(.None, 6))")
+                let f = func [a@move] (x: i32) -> i32 => a.run(x) + a.kind@i32
+                Console.writeLine("closure \(f(7))")
+            """;
+        const string Expected = "steps 11 8 12 5\nstatic 2 2 4 one 1 again 4 three 3\npair 11 2 left 1 3 right 2\ntable 1 9 3 6 10 6\noption 19 0\nclosure 25\n";
+        var ir = ScalarEmissionTest.EmitFixture("StructCLayoutHandles", Source, Expected);
+        Assert.Contains(" = internal global { i8, { [0 x i64], [8 x i8] } } zeroinitializer, align 8\n", ir, StringComparison.Ordinal);
+        Assert.Contains(" = alloca { i8, { [0 x i64], [16 x i8] } }, align 8\n", ir, StringComparison.Ordinal);
+    }
+
     [Trait("Purpose", "Allocation")]
     [Fact]
     public void RebindReloadAndWarmPassesPreserveStructPlans()
