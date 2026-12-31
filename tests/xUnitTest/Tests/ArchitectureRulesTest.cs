@@ -300,6 +300,7 @@ public class ArchitectureRulesTest
         "Binding.CallableSelection.cs:SelectValueCall=1 declared",
         "Binding.CandidateEvaluation.cs:BetterCandidate=1 declared",
         "Binding.Capabilities.cs:TryLeafCapability=2 kind",
+        "Binding.Check.cs:ProduceFailures=1 record", // which of a construction and its name, one Type, records its clause
         "Binding.ClosureInstances.cs:ClosePartCore=1 unchanged",
         "Binding.ClosureResults.cs:FittedPart=1 unchanged",
         "Binding.ClosureResults.cs:PublishedParts=1 unchanged",
