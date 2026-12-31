@@ -492,6 +492,7 @@ public sealed partial class Binding
         this.PruneMatchPlans();
         this.ClearCapabilityResults();
         this.ValidateOriginRelations();
+        this.JudgeOriginHeaders();
         this.ValidateAssociatedApplications();
         this.ValidateCopyDeclarations(mode);
         this.ValidateStaticStorage();
