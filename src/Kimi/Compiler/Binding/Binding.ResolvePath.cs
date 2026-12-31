@@ -917,7 +917,7 @@ public sealed partial class Binding
             selected = end == PathEnd.Selected ? HirTables.Symbol(prefix) : null;
         }
 
-        var type = selected is not null ? (selected.Kind is BindingSymbolKind.TypeParameter or BindingSymbolKind.SemanticsTarget or BindingSymbolKind.AssociatedType ? selected.Type : this.OwnType(selected))
+        var type = selected is not null ? (selected.Kind == BindingSymbolKind.TypeParameter ? selected.Type : this.OwnType(selected))
             : end == PathEnd.Projection && prefix is MemberAccessKoto { Right: not ParenthesizedTypeKoto } inner ? this.EvaluateProjection(inner, scope, mark, ref step) : null;
         if (type is null)
         {

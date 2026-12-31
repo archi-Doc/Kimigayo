@@ -296,9 +296,11 @@ public sealed partial class Binding
             }
 
             var scope = this.ConstraintScope(clause);
-            if (use.Use is MemberAccessKoto projection && IsShortName(projection))
+            if (use.Use is MemberAccessKoto projection && this.ClausesSupply(projection, scope))
             {
+                var site = this.OpenQuerySite(scope.Owner);
                 _ = this.FindAssociated(use.Type, scope, TypeSpelling(projection.Right)!, null, projection);
+                this.CloseQuerySite(site);
             }
 
             var owner = scope.Owner;

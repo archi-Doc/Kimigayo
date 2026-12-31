@@ -548,6 +548,20 @@ public sealed partial class Binding
         return this.NormalizedProjection(projection, scope);
     }
 
+    // SPEC 8.5.2: the projection that a clause's `path` over an input names, as the clause keeps it (FormAssociatedProjection), searched by the clauses bound so far
+    // and recording nothing (AwaitsName). None where a name of it names no associated Type or several, and for a family, which names a Type only once its Origins are
+    // applied (SPEC 8.5.4).
+    private BoundType? WrittenProjection(MemberAccessKoto path, BindingScope scope)
+    {
+        var qualified = path.Left is MemberAccessKoto { Right: ParenthesizedTypeKoto } written ? written : null;
+        var contract = qualified is null ? null : this.ProjectionQualifier(qualified, scope);
+        var receiver = UseNode((qualified ?? path).Left);
+        var type = receiver is MemberAccessKoto inner ? this.WrittenProjection(inner, scope) : this.TypeName(receiver, scope)?.Type;
+        return type is not null && (qualified is null || contract is not null) && TypeSpelling(path.Right) is { } name &&
+            this.SearchAssociatedUse(type, scope, name, contract, path) is { Found: { } associated, Alternative: null, Reference: { } reference } &&
+            this.AssociatedParameters(associated.Declaration).Length == 0 ? this.ProjectionIdentity(type, associated, reference) : null;
+    }
+
     // SPEC 8.6.1: a projection's Type, an associated Type identified by its receiver and its declaring Contract reference at that receiver (a
     // bound one, `Indexable<isize>`, or the Contract's own, `Indexable<Key>` inside its declaration): the one identity the former
     // (FormAssociatedProjection) and the evaluation (ResolvePath's EvaluateProjection) form, before NormalizedProjection.

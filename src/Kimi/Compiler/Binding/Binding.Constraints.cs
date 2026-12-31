@@ -181,9 +181,6 @@ public sealed partial class Binding
     private static IReadOnlyList<Koto> ClauseList(Koto node)
         => node is FunctionKoto function ? function.TypeConstraints : node is DeclarationContainerKoto container ? container.ConstraintNodes : [];
 
-    // SPEC 8.5.2: whether a projection's path names its associated Type by its Name alone, without `.(C)`; `T.(C)` itself is no name.
-    private static bool IsShortName(MemberAccessKoto path) => path is { Left: not MemberAccessKoto { Right: ParenthesizedTypeKoto }, Right: not ParenthesizedTypeKoto };
-
     // SPEC 14.8.2: the scope of the arm of `match` whose body is `body`, its pattern's; null when `body` is no arm's body.
     private BindingScope? ArmScope(MatchKoto match, Koto body)
         => KotoHelper.IsSelectionBody(match, body) ? this.scopes.GetValueOrDefault(match.Arms[body.SelectionArm].Pattern) : null;
@@ -759,14 +756,15 @@ public sealed partial class Binding
     // name lookup over the written Type's components, never by the top node's shape.
     private bool ContainsProjection(Koto node, BindingScope scope) => this.AnyProjection(node, scope, static (_, _, _) => true);
 
-    // SPEC 8.5.2: whether a short name written in `node` names no associated Type by the clauses bound so far, or several (EvaluateProjection, which records
-    // nothing). A name behind a written `.(C)` is searched in C and waits for no clause.
+    // SPEC 8.5.2: whether a name in `node` that clauses supply names no associated Type by those bound so far, or several.
     private bool AwaitsName(Koto node, BindingScope scope)
-        => this.AnyProjection(node, scope, static (binding, path, scope) =>
-        {
-            var step = 0;
-            return IsShortName(path) && binding.EvaluateProjection(path, scope, 0, ref step) is null;
-        });
+        => this.AnyProjection(node, scope, static (binding, path, scope) => binding.ClausesSupply(path, scope) && binding.WrittenProjection(path, scope) is null);
+
+    // SPEC 8.5.2: whether the clauses supply what a projection's path names: a short name over an input. One behind a written `.(C)` is searched in C, one of a declared
+    // Type among its conformances, and `T.(C)` itself is no name.
+    private bool ClausesSupply(MemberAccessKoto path, BindingScope scope)
+        => path is { Left: not MemberAccessKoto { Right: ParenthesizedTypeKoto }, Right: not ParenthesizedTypeKoto } &&
+            this.TypeName(SubjectBase(path), scope) is { Kind: BindingSymbolKind.TypeParameter or BindingSymbolKind.SemanticsTarget or BindingSymbolKind.AssociatedType };
 
     // Whether `asked` holds of an associated projection in `node` (ContainsProjection's), the inner ones first, a written Contract reference's among them.
     private bool AnyProjection(Koto node, BindingScope scope, Func<Binding, MemberAccessKoto, BindingScope, bool> asked)
