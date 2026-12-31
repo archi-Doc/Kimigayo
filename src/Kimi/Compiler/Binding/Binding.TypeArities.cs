@@ -32,6 +32,7 @@ public sealed partial class Binding
         internal BindingSymbol? Kept;
         internal BindingSymbol? Declared;
         internal bool Several;
+        internal BindingSymbol? Repeated; // Several only because this one and others of its scope may not share their Name (SPEC 9.1).
         internal bool NonGeneric;
         internal AliasImport Witness;
         internal bool BeforeMember;
@@ -109,6 +110,8 @@ public sealed partial class Binding
             var same = ReferenceEquals(result.Declared, candidate); // Its imports' environments are compared where the reference forms (ImportEnvironment).
             if (result.Kept is not null && !same)
             {
+                var repeats = ReferenceEquals(result.Declared!.Scope, candidate.Scope) && !DistinctTypeArities(candidate.Declaration, result.Declared);
+                result.Repeated = repeats && (!result.Several || result.Repeated is not null) ? candidate : null;
                 result.Several = true;
             }
 
