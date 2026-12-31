@@ -3506,3 +3506,26 @@ public func main()
 - **Program:** a client of `kimi csp --Mcp` asks for more than the pipe holds, reads nothing and closes its input, but lives on. The process stays until somebody reads or the client ends: the writer holds the lock that the end needs. As soon as the answers are read it ends with 0; a client that dies breaks the pipe and ends it, too.
 - **Right by SPEC:** 23.5 leaves the wire protocol to the implementation. The editors' window waits for its writer as well.
 - **Why it stands here:** a client that asks and never reads does nothing for its user, and no answer is wrong, so no harm. Run by the first review of Q-1888 (`artifacts/units/k-owner/csp/stage2/review4/p2.py`: still there after 15 s, then exit 0).
+
+## UC286 A call that writes a pair's Type where its caller has a name for it, and a projection of it whose key is open
+- **Program** (`artifacts/units/f-repairs/three/p5/own-form-v`; `build-form-v` is the same with bodies):
+
+  ```kimi
+  contract Give<E, D>
+      func mk<S, Q, Z, K, Y>(self: ref/Self, e: E) -> Z.(Srg<K>).Item
+          Z is Kv<Y, Q>
+          Z is Srg<K>
+  func mid<X, D, S, Q, Z, K, Y>(x: X, m: uniq{origin a}/Array<i32>)
+      X is Give<ref{a}/Array<i32>, D>
+      Z is Kv<Y, Q>
+      Z is Srg<K>
+      let e: ref{a}/Array<i32> = m@follow@ref
+      let r = x.mk<i32, Q, Kv<Y, Q>, K, Y>(e)
+      m@follow = [1, 2]
+      let n = r@move
+  ```
+
+- **Right by SPEC:** valid (8.2.3: `Z` and `Kv<Y, Q>` are one Type; 15.6.4: nothing leads from `e` to the result). With `Z` written for `Kv<Y, Q>` the call is accepted.
+- **Today:** `ComparisonLoanConflict_Kd` at the write to `m`, on dev cd2811893 and before. Where the pair names an Origin of the caller, `Kv<ref{c}/i32, Q>`, it is `Unsupported_Kd` at the call (`artifacts/units/f-repairs/three/c23/p1/f-lent{a,c,ba,bc}-v`).
+- **Cause:** the graph of a contract (`Binding.FormContract`) holds each projection as its premises form it, its subject by the class's key: `Z.(Srg<K>).Item`. What the call gives for the callee's own Type parameters stands in the call's `Subst` as written, `Kv<Y, Q>`. `OwnParameters`, which says what the call chooses, looks for `Z` among the written Types, finds none and takes the projection for a fixed Type of the caller, which keeps every Loan. (Where the pair names an Origin, the numbered `Kv<ref{#1}/i32, Q>` is of no class, the subject stays constructed, and the contract is `unread`.)
+- **Why it is not fixed:** it needs a caller with a name for a pair's Type by a premise, a key that stays open, and a call that writes the pair out in the place of the name; no line says what such a program does. It refuses, nothing runs. 46 programs with both names (`artifacts/units/f-repairs/three/c23/p1`): no INVALID one is accepted by either.
