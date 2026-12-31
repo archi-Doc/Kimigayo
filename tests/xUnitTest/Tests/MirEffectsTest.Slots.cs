@@ -96,6 +96,36 @@ public sealed partial class MirEffectsTest
         => Assert.Equal(Expected(expected), Problems(Forwarded + $"struct Cache<T>\n    T is Owned and Copy\n    public group S\n        public let item: {item}\n" +
             $"group W\n    public func peek<T>() -> i32\n        {premises}\n        let r = Cache<T>.S.item@ref\n        return 1\n" + Ask + "W.peek<i32>()\n"));
 
+    // SPEC 15.6.4, 8.15.2 (PLAN G4202): a function over a pair that keeps itself, or the one that names it, in a value and calls that value: its
+    // summary is finite, one destruction of the target and no other, and has the key's effects (fail-before: the solve did not end).
+    [Theory]
+    [InlineData("let g = walk<s/U>\n        return g(a@move, d - 1)\n")]
+    [InlineData("return Call.run(walk<s/U>, a@move, d - 1)\n")]
+    [InlineData("return Call.back<s/U>(a@move, d - 1)\n")]
+    [InlineData("let g = Step.init(walk<s/U>)\n        return g.run(a@move, d - 1)\n")]
+    [InlineData("let g = Option.Some(walk<s/U>)\n        match g\n            .Some(let f) => return f(a@move, d - 1)\n            .None => return 2\n")]
+    [InlineData("let g = func (x: s/U, n: i32) -> i32\n            let f = walk<s/U>\n            return f(x@move, n)\n        return g(a@move, d - 1)\n")]
+    public void AFunctionThatKeepsItselfHasAFiniteSummary(string body)
+    {
+        var declarations = "group W\n    public func walk<s/U>(a: s/U, d: i32) -> i32\n        s is owner or ref\n        if d == 0 => return 1\n        " + body +
+            "group Call\n    public func run<F, s/U>(f: F, a: s/U, d: i32) -> i32\n        s is owner or ref\n        F is Callable<(s/U, i32) -> i32>\n        return f(a@move, d)\n" +
+            "    public func back<s/U>(a: s/U, d: i32) -> i32\n        s is owner or ref\n        let g = W.walk<s/U>\n        return g(a@move, d)\n" +
+            "struct Step<F>\n    public let run: F\n    public init(run: F) => self.run = run@move\n" + Ask;
+        Assert.Equal(Expected(string.Empty), Problems(declarations + "W.walk<owner/i32>(5, 3)\n"));
+        Assert.Equal([AskFails], Problems(declarations + "W.walk<owner/Loud>(Loud.init(), 3)\n"));
+    }
+
+    // The same (V16): a ring of N functions that each keep the next in a value has one atom a function, and its evaluations stay linear in N.
+    [Fact]
+    public void ARingOfKeptFunctionsIsLinear()
+    {
+        var rings = new[] { 16, 32, 64 }.Select(static n => Measured(
+            string.Concat(Enumerable.Range(0, n).Select(i => string.Create(CultureInfo.InvariantCulture, $"func r{i}<s/U>(a: s/U, d: i32) -> i32\n    s is owner or ref\n    if d == 0 => return 1\n    let g = r{(i + 1) % n}<s/U>\n    return g(a@move, d - 1)\n"))),
+            MirEffects.Drop)).ToArray();
+        Assert.Equal((16, 32), (rings[1].Atoms - rings[0].Atoms, rings[2].Atoms - rings[1].Atoms));
+        Assert.True(rings[2].Evaluations - rings[1].Evaluations <= 2 * (rings[1].Evaluations - rings[0].Evaluations), string.Join(", ", rings));
+    }
+
     // SPEC 15.6.4 (V16): what the solve costs. One node per closed key, whoever reads it; an open slot is an atom of each summary on its way
     // to the caller that closes it, so a chain of N calls below K statics keeps N × K atoms, and its evaluations stay linear in N. R keys
     // whose initializers each reach ever larger ones cost R times the bound of one chain, each slot evaluated once.
@@ -133,8 +163,8 @@ public sealed partial class MirEffectsTest
         Assert.InRange(atoms, least, most);
     }
 
-    // A program's evaluations, its slots' included, and the slot atoms of its summaries.
-    private static (int Evaluations, int Atoms) Measured(string source)
+    // A program's evaluations, its slots' included, and the atoms of a kind, a slot's if none is named, of its first views' summaries.
+    private static (int Evaluations, int Atoms) Measured(string source, byte kind = MirEffects.Initializes)
     {
         var c = MirBuildTest.Compile(source);
         Assert.Empty(c.Binding.Issues);
@@ -142,7 +172,7 @@ public sealed partial class MirEffectsTest
         var atoms = 0;
         foreach (var body in program.Bodies)
         {
-            atoms += effects.Items(body, 0, out _).ToArray().Count(static x => x.Kind == MirEffects.Initializes);
+            atoms += effects.Items(body, 0, out _).ToArray().Count(x => x.Kind == kind);
         }
 
         return (effects.Evaluations, atoms);
