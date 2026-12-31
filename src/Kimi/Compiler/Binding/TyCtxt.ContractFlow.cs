@@ -256,6 +256,13 @@ internal sealed partial class TyCtxt
             : throw new InvalidOperationException($"No value of the call has the position {origin.Slot} (InternalInvariant).");
     }
 
+    /// <summary>Gets the Origins of the calling body that a function item's own Type gives its function, one for each number (<see cref="OriginBehind"/>).</summary>
+    /// <param name="callable">The item's Type; any other gives none here.</param>
+    /// <param name="cases">The Semantics case that the call is read in.</param>
+    /// <returns>The Origins, null for a hidden part.</returns>
+    internal List<BoundOrigin?> GivenByItem(BoundType callable, ReadOnlySpan<PairCase> cases)
+        => this.NumberedInstance(this.BehindContract(null, null, callable, cases).Subst, out var given) ? given.Behind ?? [] : [];
+
     /// <summary>Gets what stands in a part of a callable's signature for an Origin that each call of it chooses (<see cref="BoundOrigin.IsChoice"/>).</summary>
     /// <param name="number">The number of that Origin in the part, from 1.</param>
     /// <returns>Its atom.</returns>
@@ -324,10 +331,23 @@ internal sealed partial class TyCtxt
 
         this.Meet(callable.Signature.Components[1], own.Type(ContractFlow.Result), OriginVariance.Contravariant, own, Stated, places);
         places = places.ConvertAll(x => x with { Taken = x.Taken && Takes(x.Node) });
+        var behind = callable.Names is { Length: > 0 } ? this.BehindContract(null, null, callable.Instance, view.Cases) : default;
         foreach (var (name, node) in callable.Names ?? [])
         {
-            var at = own.Node(name) is >= 0 and var there ? there : throw new InvalidOperationException($"`{name.Name}` of a handed callable has no node in its own contract (InternalInvariant).");
-            places.Add(new(node, (short)at, Given: true, Taken: true));
+            var met = places.Count;
+            for (var i = 0; i < own.Origins.Length; i++)
+            {
+                var origin = own.Origins[i];
+                if (own.Node(origin) == i && ReferenceEquals(name, behind.Subst is null || origin.Operands.Count > 0 ? origin : this.OriginBehind(origin, behind)))
+                {
+                    places.Add(new(node, (short)i, Given: true, Taken: true));
+                }
+            }
+
+            if (places.Count == met && behind.Subst is null)
+            {
+                throw new InvalidOperationException($"`{name.Name}` of a handed callable has no node in its own contract (InternalInvariant).");
+            }
         }
 
         var clauses = this.MeetClauses(flow, callable, own, places, view);
