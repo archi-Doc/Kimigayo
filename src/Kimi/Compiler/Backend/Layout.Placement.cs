@@ -113,6 +113,11 @@ internal sealed partial class Layout
             return entry;
         }
 
+        if (this.memo.Count + this.exhausted.Count >= MaximumTypes)
+        {
+            return Entry.Of(Outcome.CountLimit, null, null, 1, 0, 0);
+        }
+
         entry = type.Kind switch
         {
             _ when type.Symbol?.Adt is { InlineCycle: true } => Rejected(type),

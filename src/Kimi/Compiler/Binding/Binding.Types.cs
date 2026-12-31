@@ -103,7 +103,7 @@ public sealed partial class Binding
     }
 
     private BoundType? BindType(Koto syntax, BindingScope scope)
-        => this.BindType(syntax, scope, this.TypeContext(syntax, scope));
+        => this.BindType(syntax, scope, this.TypeContext(syntax));
 
     // SPEC 8.5.5 (C4 rulings 8-9): a Type-expression node's Type value is published here, once, and only Complete: after the gate a Type
     // holding a pending projection (HoldsPendingProjection) stays unpublished and is returned for a partial header to inspect, so the

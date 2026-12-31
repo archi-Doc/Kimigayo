@@ -109,7 +109,7 @@ public sealed partial class Binding
 
         iteration.Decomposition.Reset(null);
         iteration.Scope.Parent = scope;
-        iteration.Scope.Function = scope.Function;
+        (iteration.Scope.Function, iteration.Scope.Body) = (scope.Function, scope.Body);
         this.ResetSynthetic(iteration.Subject);
 
         // SPEC 15.1.6, 14.6.2: the Subject acquired by the match's rule; one borrowed in place is the Subject Place `$for.subject`, the
