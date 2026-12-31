@@ -1934,3 +1934,6 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - moved to UNSETTLED_CODE UC229: **G2425** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
   - moved to UNSETTLED_CODE UC230: **G3110** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
   - moved to UNSETTLED_CODE UC231: **G1891** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - **G3275** closed by the owner's O-1408 (DECISIONS Q146): the missing name and the result that does not fit stand in one initializer.
+  - **G1837**, part (a), closed by the owner's O-1408 (DECISIONS Q146): the missing `@move` stands in a source of the selection that fails; part (b), a statement in a block, stays.
+  - **G3852** closed by the owner's O-1408 (DECISIONS Q146) and out of UNSETTLED_CODE UC221: the three slips stand in one written Type.

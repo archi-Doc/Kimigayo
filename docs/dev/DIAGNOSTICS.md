@@ -10,7 +10,7 @@ Developer notes for the compiler's diagnostics. SPEC [§23.2.2](../spec/23-compi
 | I2 Determinism | Published content and order never depend on arrival, threads or wording. |
 | I3 Explanation | Suppressing a cascade never removes the record that explains the problem. |
 | I4 Acceptance | Acceptance never depends on display, suppression or supplements. |
-| I5 Locality | Adding an unrelated problem never reduces the explanation of another. |
+| I5 Locality | Adding an unrelated problem never reduces the explanation of another, except as SPEC [§23.1.2](../spec/23-compiler-services.md#2312-reporting) allows. |
 | I6 Boundary | Published content is finalized once and never changed afterwards. |
 
 ## 2. Common rules
