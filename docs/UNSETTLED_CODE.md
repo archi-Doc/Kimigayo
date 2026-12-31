@@ -2505,9 +2505,16 @@ A layer is a borrow or a `Slice` with a written Origin; the nested signature is 
   - a parameter whose Type is a projection doubled at each level (was PLAN G2674): `g2447/r4/p/dag{12,16,20,22}`: 4.5; 4.9; 6.0; 7.2
   - 80 Constraints of one struct, 80 references of one child (was PLAN G3189): `joint3/stop/read/p/pf-{one,sig}-o80`: 12.8; 12.4
   - a list of 400, 800, 1,200 calls, each of which gives a holder of a callback at a lifetime that nothing names (was PLAN G3347): `r7-i2rest/proto/many-gf-{400,800,1200}`: 7.1; 13.0; 26.2
+- **Four more** (Q-1842, W-759; CPU seconds, an empty program 2.6 to 4):
+  - a premise of n projections nested in one another, each a Tuple of twice the last (was PLAN G3448; G3462 is a like): `artifacts/units/h5/p/full{12,16,18,20}-v`: 4.9; 11; 21; no answer in 60 s. `Binding.ContractTypeCore`, `SelectedBindings`: the normal form of a projection is read again for each one below it.
+  - a borrow in a Tuple doubled n times, in a generic body (was PLAN G3746): `artifacts/units/h5/p/td{20,24,30}-v`: 5; 12; no answer in 60 s. `MirBorrows.Show` walks the two equal parts one after the other. From 12 on refused, `Unsupported_Kd` (UC122).
+  - a signature nested n deep whose two halves at each level have inputs that the other lacks (was PLAN G3114): `artifacts/units/b-rows2/conv/p/joint3/late/b34/an-{8,16}-v`: 4.7; no answer in 60 s. `Binding.PublishedTypes` lists a nested result once for each set of inputs around it (traced: every sample stands there).
+  - two layers over one Element at each of n levels (was in PLAN G4139): `artifacts/units/g3374/rv/p2/w5-two-{10,14,18}`: 3.2; 4.6; 20. `Binding.KnownForm` takes a table of its own for each layer that a substitution forms. It is no proof, so R7-M857's count does not reach it, and needs none: a table kept across the layers would end it.
+  - Beside them the machine-made text `artifacts/units/rewrite/b-q1831-8d6a3fa/simplify-nested~rf~p~mr10~proj2` (a generated text, cleaned away since; the rewriting check makes it again from `simplify-nested`): no answer in 60 s, not traced.
+  - An INVALID chain of nine heirs, each with a premise on its own inherited associated Type and resting on the heir before: `artifacts/units/h5/rvk/p/hc-8-i-d`: with Q-1842 the right records (`UnprovenConstraint_Kd`) after 54 s beside other runs; its VALID twin `artifacts/units/h5/rvk/p/hc-8-v-d` 2.8 s. What repeats is a chain through verifications of paths, each a question of its own that counts from 0 (DECISIONS R7-M857, rule (4)). Dev before it has no answer to five such heirs in 15 s.
 - **Right by SPEC:** valid.
 - **Today:** accepted, slowly.
-- **Why it is not fixed:** nobody writes such lengths, and each check ends. No harm.
+- **Why it is not fixed:** nobody writes such lengths, and each check ends or its work is finite. No harm.
 - **Nine more** (were PLAN G2319, G2322, G3084, G3203, G3213, G3535, G3798, G3880, G3951; W-756): their programs stand in UC210, among its lengths.
 
 ## UC200 An identity over two Origins that stand in some Semantics cases of a pair only
@@ -3013,7 +3020,6 @@ public func main()
   | a call over a Tuple of Tuples (G2402) | `root-relations/rr1c2/fix2/p/lkv-refleaf-n20`, `lk-n26` | 20, 26 levels: 2.8, 18.4 |
   | a premise over a chain of projections (G3448) | `b-1225n/dag/full-14`, `-17` | 14, 17 levels: 3.3, 5.3 |
   | a pair's result handed through nested calls (G3462) | `f-repairs/f-pairres/rv/p/na20-v`, `nb20-v` | 20 levels: 16.2, 29.7 |
-  | a join in a join (G3930) | `f-repairs/literal/join/p/ch-c-22-0` | 22 levels: 32.2 |
   | conformances that ask one another (G1896) | `f-repairs/rows2/pb/t-cross-8`, `-12` | 8, 12: 3.5, 6.7 |
   | `match` in `match`, a text that does not parse (G3609) | `f-repairs/rows2/pb/t-omatch-n*` | 14, 18, 22 levels: 2.7, 4.2, 10.5 |
 - **Programs, a length** (for UC148): a circle of 400 raw borrows, each asked for `Owned` (G2319: 28 s when written); 200 and 400 of one projection, callback or call (G2322: 7 to 9 % slower); 100 and 200 supplies of one Closure (G3084: 25 s when written); 64 exclusive captures (G3203); a circle of 800 regions (G3213: 9.6 s when written); 800 and 1,600 definitions, each bound to the last one's item (G3535: 7.4; 11.1); 2,048 slots of one `let` (G3798: 1.5 s when written); 500 specializations of one function (G3880: 10 ms); 64 nested calls whose overloads are all refused (G3951: 1.17 times).
@@ -3180,3 +3186,134 @@ public func main()
 - **Program** (was PLAN G1891, by reading): `struct G<A, C>` with `C is Option<A>`, `Self is Box<A>` and `Self is Box<Pair<i32, C>>`.
 - **Right by SPEC:** the two never meet (8.9.1 step 2). **Today:** (dev 1c10f4b8a) `MayUnify` answers "may meet"; whether a record follows is not known (my `r12-twoconf-v` fails for two `put` of its own).
 - **Why it is not fixed:** no line says what the struct is for. No harm.
+
+## UC206 Beside the limit of proofs the order of two declarations decides
+
+- **Program:** `artifacts/units/h5/rv/p/ord-req1-q` (accepted) and `artifacts/units/h5/rv/p/ord-req2-q` (`AnalysisLimit_Kd` 2417:5): a Contract of about 1,000 associated Types; only the order of two `associate` lines differs.
+- **Right by SPEC:** 8.3.3: whether a limit is reached "never depends on the order of checks".
+- **Why it is not fixed:** the longest everyday chain asks 64 proofs, the limit is 1,024; an emptied table for each proof would cost every program.
+
+## UC207 Two false `TransferRequired_Kd` beside the limit of proofs
+
+- **Program:** `artifacts/units/h5/rv/p/lim-ord1-q`: a Copy answer that was made at the limit is kept for the pass. Dev does the same at its height limit.
+- **Why it is not fixed:** the program has its true record beside them and stays refused.
+
+## UC232 A function value whose clause ties an Origin that none of its inputs names
+
+- **Program** (was PLAN G3956; `artifacts/units/f-repairs/q1720/sd/d2-v`):
+
+  ```kimi
+  contract Src
+      associate V{origin p}
+  struct Num
+      Self is Src
+      associate V{_} is i32
+  struct Fr
+      Self is Src
+      associate V{origin p} is ref{p}/i32
+  func same<K, s/T>(a: s{origin q}/T, b: ref{origin r}/i32) -> i32
+      K is Src
+      s is owner or ref
+      K.(Src).V{q} is ref{r}/i32
+      return 1
+  func use(y: ref/i32) -> i32
+      let f: (i32, ref{y}/i32) -> i32 = same<Fr, owner/i32>
+      return f(1, y)
+  public func main() => ()
+  ```
+
+  Further programs of the cause, below `artifacts/units/f-repairs/`: `q1718/rv3/{n1-i,n1w-i}`, `q1720/rd/{r04-i,r14-i}`,
+  `q1720/hl/{idc-v,ids-v}`, the example's `h` of 15.3.7; with an untyped literal at the slot: `q1720/rv/{e1t,e2t,e1g}-i`,
+  `q1720/rv4/l-open-none-v`.
+- **Right by SPEC:** VALID (15.3.6: a variable without a candidate, or a `var`'s region whose candidate is `static`, stays an inferred
+  region, and the relation only constrains it, 15.6.5). SPEC 15.3.7 shows it as a valid example
+  (`let h: (i32, ref{y}/i32) -> i32 = same<Fr, owner/i32>`).
+- **Today:** `UnprovenConstraint_Kd` where a function value's fit asks the identity or the Contract's argument (what Q-1720, W-723,
+  leaves). **Way out:** the direct call, which proves both (DECISIONS R7-M789).
+- **Cause:** the region of the value's fit is hidden; the clause is not proven over it.
+- **Why it is not fixed:** no everyday program. No harm.
+
+## UC233 A Closure's header that needs two lifetimes of the body around it to be one
+- **Program** (`artifacts/units/f-repairs/g4031/rv/p/d-clohead-main-v`):
+
+  ```kimi
+  struct Same<A, B>
+      A is B
+      public let a: A
+      public let b: B
+      public init(a: A, b: B)
+          self.a = a@move
+          self.b = b@move
+  public func main()
+      let a = 3
+      let b = 4
+      var x = a@ref
+      var y = b@ref
+      let f = func [] (s: Same<ref{x}/i32, ref{y}/i32>) -> i32 => s.a@follow
+      let r = f(Same.init(x, y))
+      Console.writeLine("\(r)")
+  ```
+- **Right by SPEC:** VALID (8.2.3: the identity is a relation of two regions of the body, and both are open, since `x` and `y` are `var`); it prints `3`.
+- **Today:** `UnprovenConstraint_Kd` at the header (dev 3f3115072; Q-1860 does not change it). **Way out:** `Same<ref{x}/i32, ref{x}/i32>`.
+- **Cause (by reading):** a Closure's header is formed as a declaration, whose clauses are proven from premises alone; the regions that it names belong to the body around it.
+- **Why it is not fixed:** nobody writes a struct whose clause makes its two Type parameters one Type and then names two lifetimes for them in a Closure's header. Run on dev and on Q-1860, Release and Debug: refused, no harm.
+
+## UC234 A virtual call whose argument is a Generic struct with a clause between its two arguments
+- **Program** (`artifacts/units/f-repairs/g4031/rv/p/d-overid-v`):
+
+  ```kimi
+  struct Same<A, B>
+      A is B
+      public let a: A
+      public let b: B
+      public init(a: A, b: B)
+          self.a = a@move
+          self.b = b@move
+  open struct Reader<T>
+      public init() => ()
+      public virtual func read(self: objref/Self, s: Same<T, T>) -> i32 => 1
+  struct Own {origin w} : Reader<ref{w}/i32>
+      public init() : base() => ()
+      override func read(self: objref/Self, s: Same<ref{w}/i32, ref{w}/i32>) -> i32 => s.a@follow
+  func run(x: ref/i32) -> i32
+      let o = Own{x}.init()@obj
+      return o.read(Same.init(x, x))
+  public func main()
+      let x = 3
+      Console.writeLine("\(run(x@ref))")
+  ```
+- **Right by SPEC:** VALID (8.2.3: `T` is one Type, so `Same<T, T>` is well formed); it prints `3`.
+- **Today:** `UnprovenConstraint_Kd` at the call `o.read(..)` (dev 3f3115072; Q-1860 does not change it). **Way out:** a struct with one Type parameter.
+- **Cause:** not traced; the clause of `Same<T, T>`, with `T` the base's `ref{w}/i32`, is not proven where the call reads the header through the derived struct.
+- **Why it is not fixed:** as UC233: the clause makes the second Type parameter useless, so nobody writes it. Run on dev and on Q-1860, Release and Debug: refused, no harm.
+
+## UC236 Two Types that differ only past a million characters of their names
+
+- **Program:** `artifacts/units/f-repairs/q1864/rv/p/diff-last-18-i`; in steps: `struct S0<T>` with a Tuple `(T, i32)` and one `(T, i64)`, then 18 structs that each hold the one before over `(T, T)`; one innermost Tuple is assigned to the other.
+- **Right by SPEC:** INVALID (3.8), told at the assignment with both Types, `i32` against `i64`.
+- **Today** (Q-1864): the right record at the right place, but both Types are cut in front of the difference, so the text shows the same words twice; before it showed the two ends.
+- **Cause:** `DiagnosticLimits.TypeText` (DECISIONS BU-315): what comes past 1,048,576 characters is the elision mark.
+- **Why it is not fixed:** nobody writes a Type whose name has a million characters. 16 levels show the difference as before. No harm.
+
+## UC237 Three hundred records with Type names of a million characters each
+
+- **Program:** `artifacts/units/f-repairs/q1864/rv/p/many16-i`; in steps: 300 Constraints that fail over a struct of 16 doubled levels.
+- **Right by SPEC:** INVALID, each told; it is.
+- **Today** (dev a14210727 and Q-1864 alike): the right records, but 1.2 GB of memory (1.7 GB with 30 levels, which dev could not end).
+- **Cause:** each record keeps its whole texts until the end of the check.
+- **Why it is not fixed:** as UC236; it ends in seconds with the right records. No harm.
+
+## UC238 A rule that a maker makes and a helper fetches, for borrows of a local of the maker
+
+- **Program** (was PLAN G3872): `artifacts/units/simplify-nested/rs/p/q4-run-static`: `let mk = func [p, q] ()` with `let n: i32 = 1`, `let r = n@ref`, `return func [] (x: ref{r}/i32) -> i32 => 0`; `let h = run(mk@move)`, `return h(p)`, where `run<F, R>(f: F) -> R` calls `f()`.
+- **Right by SPEC:** valid (15.8.2, 15.6.4): the static `p` outlives `r`.
+- **Today:** `Unsupported_Kd` at `h(p)` since Q-1842, an internal error before; accepted with `let h = mk()`, or where `h` is not called.
+- **Cause:** a Callable clause gives R the maker's Type with the result Origin of the maker's own call in it, which a direct call replaces by a region of the caller (`Binding.OpenKnownOrigins`, and the comparison of the signatures, `SolveComparison`).
+- **Why it is not fixed:** nobody can say why a rule should be made for borrows of a local that has ended; the everyday forms are accepted (`artifacts/units/b-rows/p/g3872-{run,kept,gen}-v`). No harm since Q-1842. It ends with PLAN G1982 (1).
+
+## UC240 A clause that makes two Types one, between two finished borrows, at a place that may be shortened
+
+- **Program:** `artifacts/units/f-repairs/g4031/w756/grid/cov-let-let-{let,var,arg}`: `let j = if c => o@move else => like(m@ref)` with `like<T, U>(u: ref/Option<U>) -> Option<T>`, `T is U`, and o, m `Option<ref/i32>` of two locals.
+- **Right by SPEC:** INVALID (8.2.3 with 15.3.6: the two borrows are finished and are not one Origin), as its contravariant twin is refused (a blind reader .85, the third reviewer .7).
+- **Today** (dev and Q-1860 alike): accepted.
+- **Why it is not fixed:** no harm: the Loan of m goes into j, and each of eleven programs that would misuse it has its `ComparisonLoanConflict_Kd` (`artifacts/units/f-repairs/g4031/w756/loan.tsv`, `artifacts/units/f-repairs/g4031/rv3/cov-*`). A mend would refuse programs that dev accepts and that do no harm, so it is a candidate for a revision of the text, not of the compiler.
