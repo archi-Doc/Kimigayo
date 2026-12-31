@@ -1014,7 +1014,7 @@ public sealed partial class Binding
 
     // SPEC 15.8.2, 15.3.6 (PLAN G2772): the bounds a region of the body has in its graph: an upper bound; a source, an upper bound whose chain
     // reaches a fixed or finite Origin (LocalRegionSources: a source's fit and a well-formedness relation alike, until PLAN G2769 tells them
-    // apart; one that reaches only regions without a source, such as a call's, gives none), or what a nested body supplies (SuppliedEnds); a lower
+    // apart, but no own relation, RegionEntry.Own, which "only states"; one that reaches only regions without a source, such as a call's, gives none), or what a nested body supplies (SuppliedEnds); a lower
     // bound whose chain leads to a fixed or finite Origin or to a meet (LowersLead). PublishedResult's per-call table reads them for the regions
     // its fixed Origin stands for.
     internal RegionBounds BoundsOf(BoundOrigin region)
@@ -2659,7 +2659,7 @@ public sealed partial class Binding
         => origin is { Kind: not OriginKind.Intersection } && RegionIn(origin, body) && !this.FixedWithNoCandidate(origin, borrows) ? origin : null;
 
     // A walk's step from `item`, a region met on it, to `above`, an entry or a bound of that region, appended to `work` in the cases where both stand; none where
-    // no case has both (LocalRegionSources, RawValue).
+    // no case has both (LocalRegionSources, RawValue). What an own relation leads to is reached by it alone, however the walk goes on (SPEC 15.3.6; RegionBound.Own).
     private void FollowUnder(RegionEntry item, RegionEntry above, List<RegionEntry> work)
     {
         var next = new RegionEntry(this.ResolveReceiver(this.CompletedOrigin(above.Origin)), item.Cases.And(above.Cases)) { Own = item.Own || above.Own };
@@ -2670,7 +2670,8 @@ public sealed partial class Binding
     }
 
     // LocalRegionSources' visit test (r2.4): false iff `item` lies within a reached one of its node (MergeEntry's test); otherwise its cases
-    // replace every reached one that lies within it (left equal, which the test reads as one), or are added, and the node is expanded again.
+    // replace every reached one that lies within it (left equal, which the test reads as one), or are added, and the node is expanded again. One reached by an
+    // own relation alone covers no other.
     private bool ReachSource(RegionEntry item)
     {
         var head = this.sourceReached.GetValueOrDefault(item.Origin, -1);
