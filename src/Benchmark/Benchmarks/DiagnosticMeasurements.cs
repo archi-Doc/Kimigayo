@@ -291,12 +291,13 @@ internal static class DiagnosticMeasurements
 
     private static CheckOutput Check(string project)
     {
-        if (!Project.TryCreate(Kimigayo.CreateSilent(), null, project, CheckInputSource.Disk, out var loaded, out var failures))
+        var inputs = new UnitInputs(new ObservedInputs(DiskReader.Read).Read);
+        if (!Project.TryCreate(Kimigayo.CreateSilent(), null, project, inputs, out var loaded, out var failures))
         {
             throw new InvalidOperationException(string.Join(Environment.NewLine, failures.Select(static x => x.Note)));
         }
 
-        return CheckService.Run(loaded, Target, CheckMode.Product, false, CheckInputSource.Disk, CancellationToken.None);
+        return CheckService.Run(loaded, Target, CheckMode.Product, false, inputs, CancellationToken.None);
     }
 
     private static string WriteProject(string directory, string name, string source)

@@ -2,7 +2,6 @@
 
 #pragma warning disable SA1402 // The document and its parts are one unit.
 
-using System.Security.Cryptography;
 using Kimi.Compiler;
 using Kimi.Diagnostics;
 
@@ -36,15 +35,15 @@ public sealed record CheckDocument(string Schema, string Compiler, CheckUnitDesc
     /// <param name="target">The target.</param>
     /// <param name="mode">The mode.</param>
     /// <param name="debug">The unit's <c>Debug</c> setting.</param>
-    /// <param name="hashes">The hashes of the inputs read for this output, by full path.</param>
+    /// <param name="inputs">What was read for this output.</param>
     /// <returns>The document.</returns>
-    internal static CheckDocument Create(CheckOutput output, string project, string target, CheckMode mode, bool debug, IReadOnlyDictionary<string, string> hashes)
+    internal static CheckDocument Create(CheckOutput output, string project, string target, CheckMode mode, bool debug, UnitInputs inputs)
     {
         var sources = new CheckSourceEntry[output.Sources.Length];
         for (var i = 0; i < sources.Length; i++)
         {
             var source = output.Sources[i];
-            sources[i] = new(source.Path, source.IsInput, source.IsInput && hashes.TryGetValue(source.Path, out var hash) ? hash : null);
+            sources[i] = new(source.Path, source.IsInput, source.IsInput ? inputs.Recorded.GetValueOrDefault(InputKey.File(source.Path))?.Content?.Digest : null);
         }
 
         return new(SchemaName, Compilation.CompilerVersion, new(project, target, mode, debug), output.Outcome, output.Accepted, output.Presence, sources, output.Diagnostics);
@@ -63,27 +62,3 @@ public sealed record CheckUnitDescription(string Project, string Target, CheckMo
 /// <param name="IsInput">Whether the source is an input the check read.</param>
 /// <param name="Sha256">The lowercase hexadecimal SHA-256 of the input's bytes as read for this output, so an edit is applied to the same bytes; <see langword="null"/> when the input was not read.</param>
 public sealed record CheckSourceEntry(string Path, bool IsInput, string? Sha256);
-
-/// <summary>An input source that reads through another and records the SHA-256 of every file it reads, for the source table of a document.</summary>
-/// <param name="inner">The source that supplies the bytes.</param>
-internal sealed class HashingInputSource(CheckInputSource inner) : CheckInputSource
-{
-    /// <summary>Gets the hashes by full path, as lowercase hexadecimal.</summary>
-    public Dictionary<string, string> Hashes { get; } = new(StringComparer.Ordinal);
-
-    public override bool Exists(string path)
-        => inner.Exists(path); // Nothing is read, so nothing is hashed.
-
-    public override byte[] ReadAllBytes(string path)
-    {
-        var bytes = inner.ReadAllBytes(path);
-        this.Hashes[path] = Convert.ToHexStringLower(SHA256.HashData(bytes));
-        return bytes;
-    }
-
-    public override SourceContent ReadSource(string path)
-        => SourceContent.FromBytes(this.ReadAllBytes(path));
-
-    public override string[] GetFiles(string directory, string pattern)
-        => inner.GetFiles(directory, pattern);
-}

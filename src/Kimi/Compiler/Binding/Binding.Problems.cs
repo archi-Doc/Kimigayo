@@ -444,6 +444,9 @@ public sealed partial class Binding
             case BindingRequirement.AccessorReceiverShape when node is PropertyAccessorKoto { ReceiverType: { } written } accessor:
                 this.ReportAccessorReceiverShape(accessor, store, written, problem.Requirement);
                 break;
+            case BindingRequirement.InvalidOrigin when node is IdentifierNameKoto declared && this.FactOf(index, ProblemFactKind.Reason) is { } fault:
+                this.ReportHeaderName(declared, store, index, problem, (HeaderFault)fault.Value);
+                break;
             case BindingRequirement.InvalidOrigin when this.FactOf(index, ProblemFactKind.Related) is { Value: 1 } typeDeclaration:
                 ReportAbsentSlot(node, store, problem, this.compilation.SyntaxOf(typeDeclaration.Site)); // Role 1: the Type that declares no such slot.
                 break;

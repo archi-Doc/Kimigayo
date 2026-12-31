@@ -63,7 +63,7 @@ public sealed class HoverCollectionTest : IDisposable
 
         files.Add(root, Encoding.UTF8.GetBytes($"OutputKind=\"Library\" {target} Dependencies={{{dependencies}}}"));
         var cancellation = TestContext.Current.CancellationToken;
-        var resolution = DependencyResolver.Resolve(root, TargetProfile.Windows.Target, Compilation.CurrentLanguageVersion, cancellation, null, false, new MemoryInputSource(files));
+        var resolution = DependencyResolver.Resolve(root, new MemoryInputSource(files), TargetProfile.Windows.Target, Compilation.CurrentLanguageVersion, cancellation, null, false);
         files.Add(DependencyLock.PathForProject(root), DependencyLock.Serialize(resolution));
         var inputs = new MemoryInputSource(files);
         var plain = Run(root, false, inputs);
@@ -262,7 +262,7 @@ public sealed class HoverCollectionTest : IDisposable
 
     private static CheckOutput Run(string path, bool collect, CheckInputSource? inputs = null)
     {
-        inputs ??= CheckInputSource.Disk;
+        inputs ??= TestInputs.Disk();
         Assert.True(Project.TryCreate(Kimigayo.CreateSilent(), null, path, inputs, out var project, out _));
         return CheckService.Run(project, TargetProfile.Windows.Target, CheckMode.Product, false, inputs, TestContext.Current.CancellationToken, collectHover: collect);
     }

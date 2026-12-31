@@ -77,6 +77,9 @@ public sealed partial class Binding
 
     private static Koto? InputType(Koto owner, int index) => owner is FunctionKoto f ? f.Parameters[index].Type : owner is PropertyAccessorKoto a ? index == 0 ? a.ReceiverType : a.ValueType : owner is FunctionTypeKoto t ? t.Parameters is TupleTypeKoto tuple ? tuple.ElementNodes[index] : t.Parameters : null;
 
+    // SPEC 15.3.4: the Origin header that the signature of a named callable writes, or null: the one reader of where a signature writes one.
+    private static OriginEntries? HeaderOf(Koto owner) => owner switch { FunctionKoto f => f.OriginHeader, PropertyAccessorKoto a => a.OriginHeader, _ => null };
+
     private static string InputName(Koto owner, int index) => owner is FunctionKoto f ? f.Parameters[index].InternalName : index == 0 ? "self" : "value";
 
     // SPEC 15.3.4: the slot a projection's name selects in the Type of its value past that Type's borrow layers (`type` becomes that

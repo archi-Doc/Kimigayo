@@ -4,7 +4,8 @@
 // typed facts its check records.
 // - Responsibility: the records of a per-call slot (ReportPerCallSlot), a per-call Origin (ReportPerCallOrigin), an undeclared
 //   storage Origin name (ReportUndeclaredStorageOrigin over Binding.Storage's StorageType, TypeNameSpan), a result that must write its
-//   Origin (ReportUnwrittenOrigin), an absent slot (ReportAbsentSlot) and a name barred to a named nested function (ReportBarredOrigin), each a ReportProblem row; the omitted-result Note
+//   Origin (ReportUnwrittenOrigin), an absent slot (ReportAbsentSlot), a name barred to a named nested function (ReportBarredOrigin) and a
+//   Name of a callable's header (ReportHeaderName, with its repair, WithoutHeaderName), each a ReportProblem row; the omitted-result Note
 //   (OmittedResultNote); an Origin relation record's end displays (OriginDisplay, SlotProjection, OriginIncludes), the atom that
 //   supplied a row's record's end (RowSupplier) and the Borrow that supplies an end (BorrowSource, LocalBorrow), which the records of
 //   Binding.Diagnostics.cs and A5's through the publication's Relation row show and relate.
@@ -216,6 +217,78 @@ public sealed partial class Binding
             evidence: [$"a named nested function names no Origin of a {(found.Value == 2 ? "local" : "Closure")} around it"],
             condition: problem.Condition,
             relatedSpans: [("declaration", at, this.LocatedPart(index) ?? DuplicateSpan(at), null)]);
+    }
+
+    // SPEC 15.3.4, 8.13.2: a Name of a callable's Origin header that its signature does not need or may not declare (HeaderFault), with the one place in
+    // the inputs that says the same related.
+    private void ReportHeaderName(IdentifierNameKoto name, DiagnosticCollection? store, int index, in BindingProblem problem, HeaderFault fault)
+    {
+        var place = this.FactOf(index, ProblemFactKind.Related) is { } at ? (TypeSemanticsKoto)this.compilation.SyntaxOf(at.Site) : null;
+        var input = place is null ? string.Empty : InputName(name.Parent!, (int)this.FactOf(index, ProblemFactKind.Count)!.Value.Value);
+        var said = place is null || IsLayer(place) ? input : $"{input}.{place.OriginEntries!.Items[EntryOf(place.OriginEntries, name)].Slot ?? OwnOrigins(place)[0]}";
+        var reason = fault switch
+        {
+            HeaderFault.Unplaced => $"{name.IdentifierName} stands in no input and not in the result",
+            HeaderFault.Named => $"the Name {input} says this Origin: {{{said}}}",
+            HeaderFault.Omitted => "an omitted Origin is new for each call too",
+            HeaderFault.Inherited => "the original declares the Origins",
+            _ => throw new InvalidOperationException("A header's Name has no fault (InternalInvariant)."),
+        };
+        name.ReportIn(
+            store,
+            problem.Requirement,
+            problem.Code,
+            evidence: [reason],
+            condition: problem.Condition,
+            relatedSpans: place is null ? null : [("origin", place, place.BorrowOriginSpan, null)],
+            repairs: store is null || place is null ? null : this.WithoutHeaderName(store, name, place, input, said));
+    }
+
+    // SPEC 23.1.3, 15.3.4: the one text that says the same without a header's Name: the input omits the Origin at `place`, and each other use is `said`.
+    // None where the Name `input` is another's at a use, or where another header may name the Origin: an override's, a specialization's.
+    private DiagnosticRepairFact[]? WithoutHeaderName(DiagnosticCollection store, IdentifierNameKoto name, TypeSemanticsKoto place, string input, string said)
+    {
+        var (signature, entries) = (name.Parent!, place.OriginEntries!);
+        if (name.CodeContext.SourceDocument is not { SourceText: var source } document || signature is FunctionKoto { IsVirtual: true } ||
+            this.Specializations(HirTables.Symbol(signature)!) is not null || this.UsesOf(name, signature) is not { } uses)
+        {
+            return null;
+        }
+
+        var (header, braces) = (Without(HeaderOf(signature)!, name), Without(entries, name));
+        if (HeaderOf(signature)!.Items.Length == 1)
+        {
+            // The white space around the header goes with it.
+            header = SourceSpan.FromBounds(source.AsSpan(0, header.Start).TrimEnd().Length, source.Length - source.AsSpan(header.End).TrimStart().Length);
+        }
+
+        List<DiagnosticEditFact> edits = [store.Edit(header, string.Empty, document), store.Edit(braces, string.Empty, document)];
+        foreach (var use in uses)
+        {
+            if (ReferenceEquals(use, KotoHelper.UnwrapParentheses(entries.Items[EntryOf(entries, name)].Value)))
+            {
+                continue;
+            }
+
+            if (this.OriginTargetOf(input, use, this.ConstraintScope(use)) is not { Kind: OriginTargetKind.Input, Scope.Owner: var owner } || !ReferenceEquals(owner, signature))
+            {
+                return null;
+            }
+
+            edits.Add(store.Edit(use.Span, said, document));
+        }
+
+        var (start, end) = (place.Span.Start, Math.Max(place.Span.End, place.BorrowOriginSpan.End));
+        return [new(RepairKind.ReplaceToken, [source[start..end], source[start..braces.Start] + source[braces.End..end]], [.. edits], RepairConditionSet.None)];
+
+        // What a list loses with one of its entries: the entry and a comma, or the whole list with its only one.
+        static SourceSpan Without(OriginEntries list, IdentifierNameKoto name)
+            => (EntryOf(list, name), list.Items) switch
+            {
+                (_, [_]) => list.Span,
+                (var i, var items) when i + 1 < items.Length => SourceSpan.FromBounds(items[i].Span.Start, items[i + 1].Span.Start),
+                (var i, var items) => SourceSpan.FromBounds(items[i - 1].Span.End, items[i].Span.End),
+            };
     }
 
     // The part of RowSupplier's `supplied` whose receiver resolution (ResolveReceiver, the step after SuppliedAtUse; DECISIONS R4-M133)
