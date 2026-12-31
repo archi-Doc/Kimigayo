@@ -960,7 +960,10 @@ public partial class CallOriginRelationTest
     [Theory]
     [InlineData("name", "", "both(.Some(m), nameOf, .Some(d))", "om")] // looks a log's name up, with a spare name, and gives the log back
     [InlineData("spare-first", "", "both(last: .Some(d), first: .Some(m), f: nameOf)", "om")] // the same, the spare name written first
-    [InlineData("closure", "", "both(.Some(m), func [] (log: ref/Log) -> ref/i32 => log.name@ref, .Some(d))", "om")] // the same, the name read by a closure
+    [InlineData("closure", "", "both(.Some(m), " + ReadsName + ", .Some(d))", "om")] // the same, the name read by a closure
+    [InlineData("closure-beside", KeepOne, "keepOne(m, .Some(n), " + ReadsName + ", .Some(d))", "om on")] // keeps one of two logs, its name read by a closure
+    [InlineData("closure-alone", KeepOne, "keepOne(m, .None, " + ReadsName + ", .Some(d))", "om")] // the same without the second log
+    [InlineData("closure-declared", "func lookUp<R>(first: Option<ref{origin o}/Log>, f: (ref{o}/Log) -> R, last: Option<R>) -> (ref{o}/Log, R) => $abort(\"no\")\n", "lookUp(.Some(m), " + ReadsName + ", .Some(d))", "om")] // the same where the callee names the log's Origin
     [InlineData("branches", "", "both(if k => .Some(m) else => .Some(n), nameOf, .Some(d))", "om on")] // the same of one of two logs, chosen by a switch
     [InlineData("handed", "func hand<U>(value: Option<U>) -> Option<U> => value@move\n", "both(hand(.Some(m)), nameOf, .Some(d))", "om")] // the same of a log that another call hands on
     [InlineData("two-readers", "func pick<T, R>(first: Option<T>, f: (T) -> R, g: (T) -> R, last: Option<R>) -> (T, R) => $abort(\"no\")\n", "pick(.Some(m), nameOf, near, .Some(d))", "om")] // looks a log's name up in two ways
@@ -982,9 +985,49 @@ public partial class CallOriginRelationTest
     [InlineData("first-of-pair", "func eitherName(p: (ref{origin o}/Log, ref{o}/Log)) -> ref{o}/i32 => p.0.name@ref\n", "both(.Some((m, n)), eitherName, .Some(d))", "r.0.0", "om")]
     [InlineData("entry", "struct Entry<T, R>\n    public let log: T\n    public let name: R\n    public init(first: Option<T>, f: (T) -> R, last: Option<R>)\n        self.log = $abort(\"no\")\n        self.name = $abort(\"no\")\n", "Entry.init(.Some(m), nameOf, .Some(d))", "r.log", "om")]
     [InlineData("name-given", "", "both(.Some(m), nameOf, .Some(d))", "r.1", "om od")]
+    [InlineData("name-by-closure", "", "both(.Some(m), " + ReadsName + ", .Some(d))", "r.1", "om od")]
+    [InlineData("name-by-closure-beside", KeepOne, "keepOne(m, .Some(n), " + ReadsName + ", .Some(d))", "r.1", "om on od")]
     public void EachPlaceOfASlotThatAPartFillsHasItsOwnBounds(string form, string callee, string call, string gives, string outlive)
     {
         AssertEachIsNeeded(form, callee + LogReaders, call, gives, outlive);
+    }
+
+    // The same as it runs (`closure`, `closure-beside`): the log that comes back outlives the spare name, which bounds the name read of it alone.
+    [Fact]
+    public void ALogFoundBesideASpareNameOutlivesIt()
+    {
+        const string Source = """
+            struct Log
+                public let name: i32
+                public init(name: i32) => self.name = name
+            func keepLog<T, R>(first: Option<T>, f: (T) -> R, last: Option<R>) -> T
+                match first@move
+                    .Some(let t) => return t@move
+                    .None => return $abort("no log")
+            func keepOne<T, R>(one: T, other: Option<T>, f: (T) -> R, last: Option<R>) -> T
+                match other@move
+                    .Some(let t) => return t@move
+                    .None => return one@move
+            func log(m: ref{origin om}/Log, spare: ref/i32) -> ref{om}/Log
+                let r = keepLog(.Some(m), func [] (log: ref/Log) -> ref/i32 => log.name@ref, .Some(spare))
+                return r
+            func one(m: ref{origin om}/Log, n: ref{om}/Log, spare: ref/i32) -> ref{om}/Log
+                let r = keepOne(m, .Some(n), func [] (log: ref/Log) -> ref/i32 => log.name@ref, .Some(spare))
+                return r
+            public func main()
+                let m = Log.init(7)
+                let n = Log.init(8)
+                var kept = n@ref
+                do
+                    let spare: i32 = 9
+                    kept = log(m@ref, spare@ref)
+                Console.writeLine("\(kept.name)")
+                do
+                    let spare: i32 = 9
+                    kept = one(m@ref, n@ref, spare@ref)
+                Console.writeLine("\(kept.name)")
+            """;
+        ScalarEmissionTest.EmitFixture("CallOriginRelationWaitingReader", Source, "7\n8\n");
     }
 
     // SPEC 10.8, 15.3.5, 15.3.6 (PLAN G4065; blind .85): `.Some(m)` places T's Origin at a covariant position, as a binding does, so T is m's Origin beside a reader handed in that asks for a shorter one,
@@ -1053,6 +1096,10 @@ public partial class CallOriginRelationTest
         CompilationTestHelper.AssertRecordsAtLines(closure, program, "UnprovenConstraint_Kd: " + call);
         CompilationTestHelper.AssertRecordsAtLines($"{closure}, static", program.Replace("u: ref/i32", "u: ref{static}/i32", StringComparison.Ordinal), string.Empty);
     }
+
+    private const string KeepOne = "func keepOne<T, R>(one: T, other: Option<T>, f: (T) -> R, last: Option<R>) -> (T, R) => $abort(\"no\")\n";
+
+    private const string ReadsName = "func [] (log: ref/Log) -> ref/i32 => log.name@ref";
 
     private const string LogReaders = "struct Log\n    public let name: i32\n    public init(name: i32) => self.name = name\nfunc nameOf(log: ref/Log) -> ref/i32 => log.name@ref\nfunc near(log: ref/Log) -> ref/i32 => log.name@ref\n" +
         "func same(name: ref/i32) -> ref/i32 => name\nfunc both<T, R>(first: Option<T>, f: (T) -> R, last: Option<R>) -> (T, R) => $abort(\"no\")\n";

@@ -713,7 +713,8 @@ public sealed partial class Binding
     }
 
     // The classes of the case `at` and their rows, over the relations that stand in it. SPEC 15.3.6 ("variables connected by a cycle of `outlives` relations are equal
-    // and solved as one"): one row for each class, which closes after every class that bounds it from above. Returns how many there are.
+    // and solved as one"): one row for each class, which closes after every class that bounds it from above. A class is named by the place that the call opens for a part that waits
+    // (CallNode.Waits, in every case alike), if it has one, for that part is fitted there, else by its first variable. Returns how many there are.
     private int IndexCallCase(RegionCases at)
     {
         this.callAt = at;
@@ -745,7 +746,7 @@ public sealed partial class Binding
         for (var node = 0; node < this.callNodes.Count; node++)
         {
             var into = this.callClasses[this.callClassOf[node]];
-            into.Region ??= this.callNodes[node].Region;
+            into.Region = into.Region is null || (this.callNodes[node].Waits && !into.Waits) ? this.callNodes[node].Region : into.Region; // `into.Waits`: named so already.
             into.Row = into.Row.Join(this.callNodes[node].RowAt(at.Fixed));
             into.Waits |= this.callNodes[node].Waits;
             into.Tied |= this.callNodes[node].Tied;
