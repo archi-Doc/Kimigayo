@@ -892,7 +892,8 @@ public sealed partial class Binding
                             differentLabels |= a.Parameters[p].ExternalName != b.Parameters[p].ExternalName;
                         }
 
-                        if ((SameSignature(sa, sb) || (this.SignaturesAsWritten(a, b) is var (wa, wb) && SameSignature(wa, wb))) && (differentLabels || !SameGenericShape(a, b)))
+                        var (ra, rb) = this.SignaturesAsRead(a, b);
+                        if ((SameSignature(ra, rb) || (this.SignaturesAsWritten(a, b) is var (wa, wb) && SameSignature(wa, wb))) && (differentLabels || !SameGenericShape(a, b)))
                         {
                             this.Record(contract, BindingRequirement.InvalidConstraint, []);
                         }

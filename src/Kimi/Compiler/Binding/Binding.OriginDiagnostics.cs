@@ -225,7 +225,7 @@ public sealed partial class Binding
         var (every, least) = (true, false);
         for (var i = 0; i < facts.Length; i++)
         {
-            var input = (int)(facts[i].Value >> 2);
+            var input = (int)(facts[i].Value >> 3);
             var (name, type) = (InputName(signature, input), InputType(signature, input)!);
             var start = signature is FunctionKoto function ? function.Parameters[input].InternalNameSpan : name.Length == 0 ? type.Span : ((FunctionTypeKoto)signature).InputNames![input].Span;
             lenders[i] = name.Length == 0 ? $"input {input + 1}" : name;
@@ -233,7 +233,7 @@ public sealed partial class Binding
             least |= (facts[i].Value & 2) != 0;
 
             // What the input's own braces write, else its Name (SPEC 15.2.1), which a Function Type's may lack (15.3.4); an input `s/T` without braces has none (8.1.1).
-            var pair = TryPairLayer(HirTables.TypeOf(type), out _, out _);
+            var pair = (facts[i].Value & 4) != 0;
             if ((UseNode(type) is TypeSemanticsKoto { Type: not null, OriginExpression: { } written } ? written.ToString() : pair ? string.Empty : name) is { Length: > 0 } origin)
             {
                 origins.Add(origin);

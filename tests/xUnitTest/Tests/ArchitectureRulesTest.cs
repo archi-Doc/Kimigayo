@@ -281,6 +281,7 @@ public class ArchitectureRulesTest
         "Binding.BoundContracts.cs:SubstituteRequirementContract=1 unchanged",
         "Binding.CallSelection.Candidates.cs:ExpectedResultRead=1 unchanged", // PLAN G1862 commit 1: the trial's `ref/U` read, moved
         "Binding.CallSlots.cs:AgreeAtTarget=1 sufficient",
+        "Binding.CallSlots.cs:CalleeHead=1 unchanged", // WithHead gives the layer itself where its binder has no one Semantics
         "Binding.CallSlots.cs:FittedPattern=1 unchanged",
         "Binding.CallSlots.cs:FormedApplication=1 unchanged",
         "Binding.CallSlots.cs:Infer=3 formed",
