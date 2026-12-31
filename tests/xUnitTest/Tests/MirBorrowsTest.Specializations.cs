@@ -167,7 +167,7 @@ public sealed partial class MirBorrowsTest
     // only where the contract keeps the argument there at every key that may select the specialization. At a key argument that is one name
     // (`i32`) each such key holds it or a whole open Type. One that has an open form (`[M of i32]`, `Tag<U>`, a nested `Out<i32>.In`, whose
     // enclosing argument a caller may leave open), a slot beside another that may stay open (`Pr<i32, P>`, `[M of T]`) or a length: a caller
-    // of that form keeps no Loan, so the limit. (A nested Type in a specialization's header is dev's own PrerequisiteUnavailable_Kd.)
+    // of that form keeps no Loan, so the limit.
     [Theory]
     [InlineData("T", "i32", "T", "i32", "")]
     [InlineData("T", "i32", "Pr<T, T>", "Pr<i32, i32>", "")]
@@ -175,8 +175,8 @@ public sealed partial class MirBorrowsTest
     [InlineData("T", "Tag<i32>", "T", "Tag<i32>", "Unsupported_Kd o")]
     [InlineData("T, P", "i32, u8", "Pr<T, P>", "Pr<i32, u8>", "Unsupported_Kd o")]
     [InlineData("length M, T", "2, i32", "[M of T]", "[2 of i32]", "Unsupported_Kd o")]
-    [InlineData("T", "Out<i32>.In", "T", "Out<i32>.In", "PrerequisiteUnavailable_Kd In; Unsupported_Kd o")]
-    [InlineData("T", "i32", "Out<T>.In", "Out<i32>.In", "PrerequisiteUnavailable_Kd In; Unsupported_Kd o")]
+    [InlineData("T", "Out<i32>.In", "T", "Out<i32>.In", "Unsupported_Kd o")]
+    [InlineData("T", "i32", "Out<T>.In", "Out<i32>.In", "Unsupported_Kd o")]
     public void AWrittenPartTakesAValueOfOpenTypeWhereEveryKeyKeepsIt(string slots, string key, string open, string written, string records)
         => Assert.Equal(records, Records("struct Tag<U>\n    public var n: i32\n    public init(n: i32) => self.n = n\nstruct Pr<T, P>\n    public var n: T\n    public init(n: T) => self.n = n@move\n" +
             "struct Out<T>\n    public struct In\n        public var n: i32\n        public init(n: i32) => self.n = n\n" +
