@@ -22,7 +22,7 @@ public partial class TypeIdentityTest
         {
             ("component", "A, B", "(ref/i32, A) -> i32", "(ref/i32, A) -> i32", "(ref/i32, B) -> i32", string.Empty, string.Empty),
             ("free", "A, B", "(ref/i32, A) -> i32", "(ref/i32, A) -> i32", "(ref{a}/i32, A) -> i32", string.Empty, string.Empty),
-            ("result", "A, B", "(ref/i32, ref/i32) -> ref/i32", "(ref/i32, ref/i32) -> ref/i32", "(ref/i32, ref/i32) -> ref{static}/i32", string.Empty, string.Empty),
+            ("result", "A, B", "(a: ref/i32, b: ref/i32) -> ref{a and b}/i32", "(a: ref/i32, b: ref/i32) -> ref{a and b}/i32", "(ref/i32, ref/i32) -> ref{static}/i32", string.Empty, string.Empty),
             ("nested", "A, B", "((ref/A) -> i32) -> i32", "((ref/A) -> i32) -> i32", "((ref/B) -> i32) -> i32", string.Empty, string.Empty),
             ("closed", "A, B", "(ref/i32) -> i32", "(ref/i32) -> i32", "(uniq/i32) -> i32", string.Empty, string.Empty),
             ("replaced", "A, B", "(ref/i32, A) -> i32", "(ref/i32, B) -> i32", "(ref/i32, B) -> i32", "\n    A is B", string.Empty),
