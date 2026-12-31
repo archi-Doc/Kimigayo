@@ -223,7 +223,8 @@ public sealed class FailedDeclarationUseTest
     // them and a repeated name stands beside it; an independent slip of the body stays. A clause rests on its requirement for a wrong number of
     // arguments and an ambiguous Name as for a missing one, and a Contract's own clause too (PLAN G2211; each had InvalidConstraint_Kd); a
     // known requirement that a Contract's clause may not state keeps that record (own-known). Each part of a Function Type has its own record,
-    // and a result's omitted Origin rests on a failed input (PLAN G3715).
+    // and a result's omitted Origin rests on a failed input (PLAN G3715). A projection in a Contract's clause whose family is applied to an Origin
+    // that nothing declares has its record there, and a conformance to that Contract reads no Type from it (family-*; the compiler faulted).
     [Theory]
     [InlineData("for", "func f(n: i32)\n    var sum = 0\n    for i in n\n        let y = i\n        sum += y\n        let z = missing\n", "UnsatisfiedConstraint_Kd@3:14 | UnresolvedBinding_Kd@6:17")]
     [InlineData("for-tuple", "func f(n: i32)\n    for (a, b) in n\n        let c = b\n", "UnsatisfiedConstraint_Kd@2:19")]
@@ -235,6 +236,8 @@ public sealed class FailedDeclarationUseTest
     [InlineData("own-known", "contract Measured\ncontract Shape\n    Self is Measured\n", "InvalidConstraint_Kd@3:5")]
     [InlineData("function-type", "func f(g: (Missing1, Missing2) -> Missing3) => ()\n", "UnresolvedBinding_Kd@1:12 | UnresolvedBinding_Kd@1:22 | UnresolvedBinding_Kd@1:35")]
     [InlineData("function-type-omitted", "func f(g: (ref/Missing1) -> ref/i32) => ()\n", "UnresolvedBinding_Kd@1:16")]
+    [InlineData("family-premise", "contract Shelf\n    associate Lid{origin a} for uniq{a}/Self\ncontract Num\ncontract Opens<M>\n    M is Shelf\n    M.Lid{r} is Num\nstruct Shop<M>\n    Self is Opens<M>\n    M is Shelf\n", "MissingOriginBinding_Kd@6:11")]
+    [InlineData("family-result", "contract Shelf\n    associate Lid{origin a} for uniq{a}/Self\ncontract Opens<M, F>\n    M is Shelf\n    F is Callable<(Missing) -> M.Lid{r}>\nstruct Shop<M, F>\n    Self is Opens<M, F>\n    M is Shelf\n", "UnresolvedBinding_Kd@5:20 | MissingOriginBinding_Kd@5:38")]
     public void AReaderRestsOnTheFailedPartItHolds(string form, string declarations, string sites)
         => Assert.Equal((form, sites), (form, TestDiagnostics.ErrorSites(MinimalEmissionTest.Check(declarations + "public func main() => ()\n"), declarations)));
 

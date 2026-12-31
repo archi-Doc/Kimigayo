@@ -763,10 +763,11 @@ public class ConformanceConvergenceTest(ITestOutputHelper output)
     // R7-C2e2 e2-5b 3a' (CC-53 B2; the 3a review's twins), labelled from SPEC before any run, 2b's records: a requirement's parameter
     // projected on a built-in receiver under an invalid premise (8.6.3: `i32 is K<T>`): with the qualifier abstract (g2, B2's
     // regression: the identification refutes, as with the concrete qualifier of g2b) and with the implementation writing the same
-    // projection (g2c: identical, so the conformance's record is its compatibility's).
+    // projection (g2c: identical, so its compatibility rests on
+    // the requirement's failed clause, whose InvalidConstraint_Kd stands, and the conformance has no record beside it).
     [InlineData("g2", "contract K<A>\n    associate X\ncontract C\n    func f<T>(self: ref/Self, x: i32.(K<T>).X) -> ()\n        i32 is K<T>\nstruct S\n    Self is C\n    public func f<T>(self: ref/Self, x: i32) -> ()\n        i32 is K<T>\n        return\npublic func main() -> ()\n    return\n", "UnsatisfiedConstraint_Kd@4:34 MissingContractImplementation_Kd@7:5")]
     [InlineData("g2b", "contract K<A>\n    associate X\ncontract C\n    func f<T>(self: ref/Self, x: i32.(K<i32>).X) -> ()\n        i32 is K<i32>\nstruct S\n    Self is C\n    public func f<T>(self: ref/Self, x: i32) -> ()\n        i32 is K<i32>\n        return\npublic func main() -> ()\n    return\n", "UnsatisfiedConstraint_Kd@4:34 MissingContractImplementation_Kd@7:5")]
-    [InlineData("g2c", "contract K<A>\n    associate X\ncontract C\n    func f<T>(self: ref/Self, x: i32.(K<T>).X) -> ()\n        i32 is K<T>\nstruct S\n    Self is C\n    public func f<T>(self: ref/Self, x: i32.(K<T>).X) -> ()\n        i32 is K<T>\n        return\npublic func main() -> ()\n    return\n", "UnsatisfiedConstraint_Kd@4:34 IncompatibleContractImplementation_Kd@7:5 UnsatisfiedConstraint_Kd@8:41")]
+    [InlineData("g2c", "contract K<A>\n    associate X\ncontract C\n    func f<T>(self: ref/Self, x: i32.(K<T>).X) -> ()\n        i32 is K<T>\nstruct S\n    Self is C\n    public func f<T>(self: ref/Self, x: i32.(K<T>).X) -> ()\n        i32 is K<T>\n        return\npublic func main() -> ()\n    return\n", "UnsatisfiedConstraint_Kd@4:34 UnsatisfiedConstraint_Kd@8:41")]
     public void AnEvidenceReadingADependentPartSuppliesNone(string id, string source, string records)
     {
         var errors = Errors(source);

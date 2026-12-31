@@ -231,7 +231,7 @@ public partial class ModuleBindingTest
             // One declaration through two aliases, one source's duplicates, and a specialization beside its original (SPEC 9.5.1,
             // 8.13.3): no gathered group, the same reader.
             rows.Add("i2d-AA", "alias A\nalias A\n" + AOne + Item, string.Empty, string.Empty);
-            rows.Add("r1t", "func pick(value: i32) -> i32 => 1\nfunc pick(value: i32) -> i32 => value\n" + Reference, string.Empty, Duplicate + "," + Ambiguous);
+            rows.Add("r1t", "func pick(value: i32) -> i32 => 1\nfunc pick(value: i32) -> i32 => value\n" + Reference, string.Empty, Duplicate);
             rows.Add("sp-r", RootSpec + Reference, string.Empty, string.Empty);
             rows.Add("sp-i", RootSpec + Item, string.Empty, Unbound);
             rows.Add("n8s", "func pick<U>(value: U) -> i32 => 0\nspecialize func pick<i32>(value: i32) -> i32 => 1\n" + Open, string.Empty, Unbound);

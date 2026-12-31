@@ -100,6 +100,13 @@ public sealed partial class Binding
     // Whether a declaration collides with an earlier one, so its Duplicate is reported; an earlier one's is derived from it.
     private bool IsLaterDuplicate(Koto node) => this.duplicateDeclarations[node].Parent is { } parent && !ReferenceEquals(parent, node);
 
+    // Whether a declaration is one of a pair, the earlier one too, or repeats an inherited Name or a contextual binding, which join no pair.
+    private bool IsDuplicate(Koto node)
+        => HirTables.State(node) == BindingState.Invalid && (this.duplicateDeclarations[node].Parent is not null || this.RecordedFailure(node) == BindingRequirement.Duplicate);
+
+    // As IsDuplicate, without the earlier one of the pair: what is left of a group is the functions that the Duplicates do not concern, each once.
+    private bool RepeatsAnother(Koto node) => this.IsDuplicate(node) && !ReferenceEquals(this.duplicateDeclarations[node].Parent, node);
+
     // SPEC 23.1.2: the step after the pass's last pairwise check (BindDeclarations' PrepareSpecializations; Index declared every scope),
     // when every pair is known: a later declaration's problem relates the earliest it collides with (Related); one that collides with later
     // declarations alone rests on the earliest of them (Cause), so it is derived from that record, or shows no other declaration where it

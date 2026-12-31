@@ -334,7 +334,7 @@ public sealed partial class InstanceCollectorTest
                 { "noType", NoType + "func g(b: HA<A>) => ()\n", "InvalidAssociatedType_Kd", string.Empty },
                 { "closedPrimitive", HasItem + "func g(h: HA<i32>) => ()\n", "UnsatisfiedConstraint_Kd", string.Empty },
                 { "closedTuple", HasItem + "func g(h: HA<(i32, u8)>) => ()\n", "UnsatisfiedConstraint_Kd", string.Empty },
-                { "closedArray", HasItem + "func g(h: HA<[2 of i32]>) => ()\n", "UnprovenConstraint_Kd", string.Empty },
+                { "closedArray", HasItem + "func g(h: HA<[2 of i32]>) => ()\n", "UnsatisfiedConstraint_Kd", string.Empty },
                 {
                     "closedProjection", HasItem + "struct Src\n    Self is HasItem\n    associate HasItem.Item is raw/u8\nfunc g(h: HA<Src.Item>) => ()\n",
                     "UnsatisfiedConstraint_Kd", string.Empty
@@ -1652,6 +1652,18 @@ public sealed partial class InstanceCollectorTest
         Assert.Equal(
             ["VTable Leaf<NonCopy>"],
             inapplicable.Items.ToArray().Where(static x => x.Key.Kind == MonoKind.VTable).Select(x => Label(growing, x)));
+    }
+
+    // SPEC 6.4.3, 8.3.2 (PLAN G2742): the same at an argument whose head declares nothing, a fixed array as a Tuple: no declaration gives it the Contract.
+    [Theory]
+    [InlineData("(i32, i32)")]
+    [InlineData("[2 of i32]")]
+    public void ASlotUnderAContractHasNoTargetAtATypeThatDeclaresNothing(string argument)
+    {
+        var (program, set) = Collect("contract C\nopen struct Base<T>\n    public init() => ()\n    public virtual func under(self: objref/Self) -> i32\n        T is C\n        return 1\n" +
+            "    public virtual func free(self: objref/Self) -> i32 => 2\nlet a = Base<" + argument + ">.init()@obj\nrequire a.free() == 2 else => $abort(\"free\")\n");
+        Assert.Empty(program.Records(MirRecordClass.Collection));
+        Assert.Equal([$"Fn free [Base<{argument}>]"], Targets(program, set, $"VTable Base<{argument}>"));
     }
 
     // F4's two published outcomes of a failed override (DECISIONS R5-M62, R4-M18): a struct whose override failed at slot selection has no
