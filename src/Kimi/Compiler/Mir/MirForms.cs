@@ -216,7 +216,7 @@ internal record struct MirBlock(int Start, int Count, MirTerminator Terminator);
 /// Type is none (MIR's unknown Type, which agrees with any, MirTypes.Agree) exactly for a slot whose Type Binding failed with a reported
 /// record (its symbol's Type: a result, a parameter, a local, a binding; PLAN G1073) and for a temp holding a value of no Type derived from
 /// one; MirValidator bounds where such a local is accessed, and the analyses find nothing to judge in it (SPEC 23.1.2, rule W). A temp that a call
-/// takes at the Function Type that it asks for has the argument's own Type as <see cref="Given"/>, where that is another: of what it erases (7.7.4), or a Function value's (15.6.4).</summary>
+/// takes at the Function Type that it asks for has the argument's own Type as <see cref="Given"/>, also where the two are one: of what it erases (7.7.4), or a Function value's (15.6.4).</summary>
 internal readonly record struct MirLocal(
     BoundType? Type,
     MirLocalKind Kind,

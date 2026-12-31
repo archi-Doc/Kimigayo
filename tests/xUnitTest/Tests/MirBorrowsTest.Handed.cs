@@ -2668,7 +2668,8 @@ public sealed partial class MirBorrowsTest
     }
 
     // SPEC 15.6.4, 7.2.3 (PLAN G2484): the callable's own Type goes with it wherever the call takes it from: the default that it omits, a borrow of a Function value, a Field, whose struct holds
-    // another one besides. What a call of it gives, a step in the last row, the callee has too, by the signature asked for. Fail-before on 3f3115072: the valid rows; the others pin.
+    // another one besides. What a call of it gives, a step in the row of `maker`, the callee has too, by the signature asked for; and so
+    // has it what another argument holds beside it (the last row: a slot has the step that stores, a harmless one is given; TyCtxt.InstanceParts). Fail-before on 3f3115072: the valid rows; the others pin.
     [Theory]
     [InlineData("func skip<T, V>(p: T, v: V) -> () => ()\nfunc with<T, V>(place: T, value: V, step: (T, V) -> () = skip) -> ()", "with(p@follow@uniq, y@follow[0]@ref)", false)]
     [InlineData("func put<X>(q: uniq/X, v: X) -> ()\n    X is Copy\n    q@follow = v\nfunc with<X>(place: uniq/X, value: X, step: (uniq/X, X) -> () = put) -> ()\n    X is Copy", "with(p@follow@uniq, y@follow[0]@ref)", true)]
@@ -2676,6 +2677,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("func with<T, V>(place: T, value: V, step: ref/((T, V) -> ())) -> ()", "with(p@follow@uniq, y@follow[0]@ref, two.store@ref)", true)]
     [InlineData("func with<T, V>(place: T, value: V, step: (T, V) -> ()) -> ()", "with(p@follow@uniq, y@follow[0]@ref, two.store@move)\n    with(p@follow@uniq, z, two.quiet@move)", true)]
     [InlineData("func put(p: uniq/ref{origin q}/i32, v: ref{q}/i32) -> () => p@follow = v\nfunc maker() -> ((uniq/ref{origin q}/i32, ref{q}/i32) -> ()) => put\nfunc with<T, V>(place: T, value: V, make: () -> ((T, V) -> ())) -> ()\n    let step = make()", "with(p@follow@uniq, y@follow[0]@ref, maker)", true)]
+    [InlineData("func with<X>(place: uniq/X, value: X, slot: uniq/Option<(uniq/X, X) -> ()>, step: (uniq/X, X) -> ()) -> ()\n    X is Copy\n    match slot@follow@ref\n        .Some(let kept) => kept@follow(place, value)\n        .None => ()", "var slot: Option<(uniq/ref{a}/i32, ref{a}/i32) -> ()> = .Some(two.store@move)\n    with(p@follow@uniq, y@follow[0]@ref, slot@uniq, two.quiet@move)", true)]
     public void AGivenCallableKeepsItsOwnTypeWhereverItIsTakenFrom(string with, string call, bool keeps)
     {
         var source =
