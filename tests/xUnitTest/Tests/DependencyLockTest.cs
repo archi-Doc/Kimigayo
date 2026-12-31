@@ -2,7 +2,7 @@
 
 using System.Text;
 using Kimi;
-using Kimi.Compiler;
+using Kimi.Checking;
 using Xunit;
 
 namespace XunitTest;
@@ -20,8 +20,8 @@ public sealed class DependencyLockTest : IDisposable
     {
         var empty = this.Resolution();
         var path = Path.Combine(this.directory, "missing.kimi.lock.json");
-        Assert.Empty(DependencyLock.Validate(path, empty, false));
-        Assert.NotEmpty(DependencyLock.Validate(path, this.Resolution(dependency: true), false));
+        Assert.Empty(Validate(path, empty, false));
+        Assert.NotEmpty(Validate(path, this.Resolution(dependency: true), false));
     }
 
     [Fact]
@@ -36,7 +36,7 @@ public sealed class DependencyLockTest : IDisposable
         Assert.Contains("\"root\"", text);
         var path = Path.Combine(this.directory, "Root.kimi.lock.json");
         Assert.True(DependencyLock.Update(path, result, TestContext.Current.CancellationToken));
-        Assert.Empty(DependencyLock.Validate(path, result, true));
+        Assert.Empty(Validate(path, result, true));
         Assert.Equal(bytes, File.ReadAllBytes(path));
     }
 
@@ -66,7 +66,7 @@ public sealed class DependencyLockTest : IDisposable
     {
         var path = Path.Combine(this.directory, "Root.kimi.lock.json");
         File.WriteAllText(path, text);
-        Assert.NotEmpty(DependencyLock.Validate(path, this.Resolution(), false));
+        Assert.NotEmpty(Validate(path, this.Resolution(), false));
         Assert.Equal(text, File.ReadAllText(path));
     }
 
@@ -75,7 +75,7 @@ public sealed class DependencyLockTest : IDisposable
     {
         var path = Path.Combine(this.directory, "Root.kimi.lock.json");
         Directory.CreateDirectory(path);
-        Assert.NotEmpty(DependencyLock.Validate(path, this.Resolution(), false));
+        Assert.NotEmpty(Validate(path, this.Resolution(), false));
     }
 
     [Theory]
@@ -87,7 +87,7 @@ public sealed class DependencyLockTest : IDisposable
         var path = Path.Combine(this.directory, "Root.kimi.lock.json");
         DependencyLock.Update(path, this.Resolution(dependency: true), TestContext.Current.CancellationToken);
         var changed = this.Resolution(dependency: change != "empty", version: change == "version" ? "2" : "1", reference: change == "reference" ? "Renamed" : "Use");
-        Assert.NotEmpty(DependencyLock.Validate(path, changed, false));
+        Assert.NotEmpty(Validate(path, changed, false));
     }
 
     [Fact]
@@ -97,7 +97,7 @@ public sealed class DependencyLockTest : IDisposable
         DependencyLock.Update(path, this.Resolution(dependency: true), TestContext.Current.CancellationToken);
         var moved = this.Resolution(dependency: true);
         moved.Product.Nodes[1].Input.Sources[0].Content!.GetBytes()[0] ^= 1;
-        Assert.Empty(DependencyLock.Validate(path, moved, false));
+        Assert.Empty(Validate(path, moved, false));
         Assert.False(DependencyLock.Update(path, moved, TestContext.Current.CancellationToken));
     }
 
@@ -108,8 +108,8 @@ public sealed class DependencyLockTest : IDisposable
         var result = new DependencyResolution(good.Product, new([], [new("InvalidProjectInput", "host path must not enter lock")]));
         var path = Path.Combine(this.directory, "Root.kimi.lock.json");
         DependencyLock.Update(path, result, TestContext.Current.CancellationToken);
-        Assert.Empty(DependencyLock.Validate(path, good, false));
-        Assert.NotEmpty(DependencyLock.Validate(path, good, true));
+        Assert.Empty(Validate(path, good, false));
+        Assert.NotEmpty(Validate(path, good, true));
         Assert.DoesNotContain("host path", File.ReadAllText(path));
     }
 
@@ -121,7 +121,7 @@ public sealed class DependencyLockTest : IDisposable
         DependencyLock.Update(path, good, TestContext.Current.CancellationToken);
         var failed = new DependencyResolution(new([], [new("Cycle", "cycle path")]), new([], [new("ProductUnresolved", "unresolved")]));
         DependencyLock.Update(path, failed, TestContext.Current.CancellationToken);
-        Assert.NotEmpty(DependencyLock.Validate(path, good, false));
+        Assert.NotEmpty(Validate(path, good, false));
         Assert.Contains("ProductUnresolved", File.ReadAllText(path));
     }
 
@@ -153,13 +153,16 @@ public sealed class DependencyLockTest : IDisposable
         Assert.Empty(Directory.GetFiles(this.directory, "*.tmp"));
     }
 
+    private static IReadOnlyList<string> Validate(string path, DependencyResolution resolution, bool includeTests)
+        => DependencyLock.Validate(DependencyLock.Read(path, TestInputs.Disk()), resolution, includeTests);
+
     private DependencyResolution Resolution(bool dependency = false, string version = "1", string reference = "Use")
     {
         var root = new DependencyNode("root", new(Path.Combine(this.directory, "Root.kimiproj"), new(), []), -1, string.Empty);
         var nodes = new[] { root };
         if (dependency)
         {
-            var input = new DependencyInput(Path.Combine(this.directory, Guid.NewGuid().ToString("N"), "Library.kimiproj"), new() { PackageId = "library", PackageVersion = version }, [new("main.kimi", Kimi.Checking.SourceContent.FromBytes(Encoding.UTF8.GetBytes("SECRET_SOURCE_BYTES")), null)]);
+            var input = new DependencyInput(Path.Combine(this.directory, Guid.NewGuid().ToString("N"), "Library.kimiproj"), new() { PackageId = "library", PackageVersion = version }, [new("main.kimi", SourceContent.FromBytes(Encoding.UTF8.GetBytes("SECRET_SOURCE_BYTES")), null)]);
             var child = new DependencyNode("library@" + version, input, 0, reference);
             root.Edges.Add(reference, child.Key);
             nodes = [root, child];
