@@ -67,7 +67,7 @@ public sealed partial class Binding
     private bool TryCallableSlot(Koto binder, int slot, BoundType actual, BindingScope scope, out BoundType? required, out BoundType known, out IdentityClasses? read)
     {
         (required, known, read) = (null, null!, null);
-        if (CallableCore(actual) is not ({ IsAbstract: true } or { Kind: BoundTypeKind.Function or BoundTypeKind.FunctionItem or BoundTypeKind.Closure }) ||
+        if (CallableCore(actual) is { IsAbstract: false, Kind: not (BoundTypeKind.Function or BoundTypeKind.FunctionItem or BoundTypeKind.Closure) } ||
             SlotSymbol(binder, slot).WholeType is not { Kind: BoundTypeKind.Parameter } callable)
         {
             return false;
