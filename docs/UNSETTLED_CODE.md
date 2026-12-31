@@ -2283,6 +2283,28 @@ A layer is a borrow or a `Slice` with a written Origin; the nested signature is 
 - **Why it is not fixed:** no harm is shown (by reading, no premise states the relation, so no body can rest on it), and no line says what such a program does: it names a callable whose input is a projection of a borrowed host that the projection drops.
 - **Where to begin:** the condition that leaves out every such input; `TypeBindingContext.Projected` tells a subject from the rest.
 
+## UC120 A construction that keeps a borrow of its own closure's Type, beside a second callback with a written header
+
+- **Program:** (`artifacts/units/f-repairs/q1472/rvd/p2/ctor-clo-v` (`Q` below is `artifacts/units/f-repairs/q1472`); `Q/p/at-6` = the test row `ctx-pat-v`; `Q/p/at-12` = the test row `ctx-par-m`)
+
+  ```kimi
+  struct Button<F> {origin x}
+      public let label: ref{x}/string
+      public let action: F
+      public var last: Option<ref{x}/F>
+      public init(label: ref{x}/string, style: (ref{x}/string) -> i32, action: F)
+          self.label = label
+          self.action = action@move
+          self.last = .None
+  func k(label: ref/string, count: ref/string)
+      let b = Button.init(label, func [] (w: ref/string) => 1, func [count] (n: i32) => Console.writeLine("\(count@follow)"))
+  ```
+- **Right by SPEC:** valid (7.7.1, 10.8, 15.3.6; `ctx-pat-v` blind .80): x is the meet of the label's Origin and of what the closure captured.
+- **Today:** `UnprovenOriginContract_Kd` at the construction since Q-1472; accepted before it. Without the header's Type (`at-12`) it is refused before Q-1472 too, with the same record.
+- **Cause:** the Field `ref{x}/F` shortens the construction's own slot x only after the call is solved, when the header has already taken x as it stood (SPEC 7.7.1). The same call of a function is accepted (`Q/p/rw-fn-v`): there x is a variable of the solve.
+- **Way out:** the closure in a local, `let act = func [count] ..` (`Q/rvd/p2/ctor-clo-out-v`), or no such Field (`ctor-plain-v`).
+- **Why it is not fixed:** F is the Type of that one literal, so the Field `Option<ref{x}/F>` can only borrow a closure of the same literal; eight everyday constructions beside it pass. No run shows harm. To have it means to take a construction's own slots into the call's solve.
+
 ## UC113 A write through `has get, set` whose Type is a projection of a written `Slice` that needs a relation
 - **Program, invalid by SPEC 11.9 and 15.6.1 and accepted** (`artifacts/units/f-repairs/q1716/rv2/p/rq-plain-i`), in short:
   ```kimi
@@ -3294,6 +3316,14 @@ public func main()
 - **Cause:** `BindWithoutType` binds the choice a second time under the failed table, and its row then rests on itself.
 - **A second program, the same kind:** `let xs = if c => func () => [.Off] else => func () => [.On]` (`artifacts/units/f-repairs/g3111/review/`): one `UnresolvedBinding_Kd` at each Case, right, and one more at the `let`, which rests on them (before Q-1866: two, at the lists); the same with `else => return`, and in `[func () => [func () => [.Off]]]` at the outer list. With `[missing]` in the place of `[.Off]` there is none too many. Cause, by reading: the inner list rests on its Case and has no failure of its own, and `PartFailed` reads a literal by its own failure alone.
 - **Why it is not fixed:** the program is refused rightly; no harm, and nobody writes it.
+
+## UC243 A callback that gives its input back, or ties two parameters of a function, beside an empty first argument
+
+- **Program:** `artifacts/units/f-repairs/q1472/b/r763/{ref,obj,deep}-one-over-empty-v` (`Q` below is `artifacts/units/f-repairs/q1472`; the other names lie beside it), `uniq-one-over-{none,empty}-v`, `owe-fun-{none,empty}-v`, `res-fun-none-v`: `func mk<T, V>(h: Option<T>, f: (T) -> V) ..`, called `mk(.None, func [] (p: ref/ref{b}/i32) => p)`, and T's Origin is fixed by a `uniq` beside it later.
+- **Right by SPEC:** VALID by their author (15.3.6, 10.8), not blind.
+- **Today:** refused, on dev 94ce3bcf4 and with Q-1472 alike, with the same record: the call's first solve gives T's place the value of the callback's result (`RecordOpening`), and the later use cannot take it back.
+- **Why it is not fixed:** nobody would write one of them as it stands; the everyday form, an empty index of items with a key borrowed from the item (`Q/b/rvm3/key-{empty,none}-v`), is accepted since Q-1472. No harm.
+- **Way out:** the first argument's Type written at a local.
 
 ## UC244 A cast to a function that takes any reference, asked of a view that shows one with a fixed Origin
 
