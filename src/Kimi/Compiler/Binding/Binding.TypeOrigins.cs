@@ -368,9 +368,10 @@ public sealed partial class Binding
             // a part of a projection (Projected), which no call can see: it is owed outside that signature (OutsideInputs).
             // A transparent wrapper returns its inner node's Type, whose well-formedness that node formed: it forms the relation only
             // when it supplies the outer Origin itself (SPEC 23.1.2: one requirement, one record), and a layer whose wrapper supplies its
-            // outer Origin (none written, SuppressOuter) has none to relate. This is the one site rule of a layer's rows (PLAN G412);
+            // outer Origin (none written, SuppressOuter) has none to relate; nor has a layer of a test's or cast's target, completed as `static`
+            // over a Type that is `static` too, or left undecided (SPEC 13.6.5). This is the one site rule of a layer's rows (PLAN G412);
             // when they are formed is FormAtSite's.
-            if (origin is not null && (supplied || TypeKoto.TransparentInner(use) is null) &&
+            if (origin is not null && (supplied || TypeKoto.TransparentInner(use) is null) && context.Position != TypePosition.TestTarget &&
                 context is not { Position: TypePosition.Parameter, Owner: FunctionKoto { IsAnonymous: true } or FunctionTypeKoto, Projected: false })
             {
                 // SPEC 8.1.2, 15.6.4: a direct borrowed input of a struct, or a pair layer whose outer slot is active only for a borrow

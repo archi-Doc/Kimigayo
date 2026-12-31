@@ -17,7 +17,7 @@ namespace Kimi.Compiler;
 // Prohibitions: what an operator means, and which operand Types it takes, belong to Binding; an operand's own form to Parser.PrimaryExpressions.
 public static partial class Parser
 {
-    internal static Koto ParseRequiredExpression(ref TokenReader reader)
+    internal static Koto ParseRequiredExpression(ref TokenReader reader, int minBindingPower = 0)
     {
         if (IsExpressionBoundary(ref reader))
         {
@@ -25,7 +25,7 @@ public static partial class Parser
             return reader.NewErrorKoto();
         }
 
-        return ParseExpression(ref reader);
+        return ParseExpression(ref reader, minBindingPower);
     }
 
     /// <summary>Parses an expression using the requested minimum binding power.</summary>
@@ -137,6 +137,19 @@ public static partial class Parser
                     left,
                     end,
                     rangeToken.Kind == TokenKind.DotDotEquals);
+                continue;
+            }
+
+            if (tokenKind == TokenKind.As)
+            {
+                // SPEC 14.10.1: a named term is no expression. ParseCondition has taken the `as` that name a term; one read here binds as a
+                // comparison does, and its term is kept as a recovery. An `as` that an Error names already, such as the target of `@`, is none.
+                if (minBindingPower > ComparisonBindingPower || reader.Diagnostic.RecallError(reader.CurrentToken.Span))
+                {
+                    return false;
+                }
+
+                left = ParseNamedTerm(ref reader, left, reader.Unexpected(SyntaxForm.NamedTermPosition));
                 continue;
             }
 
