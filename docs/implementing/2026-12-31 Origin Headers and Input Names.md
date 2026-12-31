@@ -10,8 +10,10 @@ Independent review: GO WITH ROWS, 2026-12-31; its eleven rows are applied.
   implementation. For the changes stated here this plan takes precedence over SPEC; all other rules stand. This text
   changes no specification, source or test and claims no support.
 - **Scope.** Origin headers on every callable signature, names for the inputs of a Function Type, the end of `origin`
-  inside a signature, and DECISIONS Q136 for Function Types and `Callable`.
-- **Start gate.** HO-A may begin at once. HO-B waits for Q-1472 (PLAN G2974) in dev.
+  inside a signature, and DECISIONS Q136 for Function Types and `Callable` (a result over several borrowed inputs writes its
+  Origin; unit Q-1848 builds it for functions).
+- **Start gate.** HO-A waits for nothing. HO-B waits for HO-A and for unit Q-1472 (PLAN G2974: every omitted Origin of an
+  input, also a nested one, is one of the call in every signature).
 
 **In one sentence:** a callable's signature, a Function Type's included, names what its result borrows from by the names
 of its inputs, and what no input can name it declares in a header before its inputs.
@@ -39,8 +41,9 @@ public init {origin o} (list: ref/Array<ref{o}/i32>)                        // T
    and a condition have no header.
 3. **Superfluous declarations are errors.** One that stands in no input and not in the result; one that stands in the
    inputs once, where the input's Name reaches it (write the Name); one that stands once at another place that may omit
-   it, and nowhere else (omit it). An operand of a meet is no such place, and the places where an omission means another
-   Origin are none: inside a Function Type, on `Self`, the layer of a pair `s/T`, the `value` of a stored Property's setter.
+   it, and nowhere else (omit it). An input without a Name gets one for that. No such places are: an operand of a meet, and
+   where an omission means another Origin, that is inside a Function Type, on `Self`, at the layer of a pair `s/T` and at the
+   `value` of a stored Property's setter.
 4. **Names of a Function Type's inputs** are no part of the Type and no labels. One name twice is an error; a name may be
    one that is visible outside, and means the input inside.
 5. **No circle:** an input's Type names neither its own Origin nor that of an input that leads back to it.
@@ -67,7 +70,7 @@ public init {origin o} (list: ref/Array<ref{o}/i32>)                        // T
 
 ## 3. Specification revision
 
-The sentences are settled and read (`artifacts/units/k-owner/hrtb/spec-text.md`, draft 3). They land in three steps, so
+The sentences are settled and read (`artifacts/units/k-owner/hrtb/spec-text.md`, draft 3). They land in four steps, so
 that SPEC's examples, which are test inputs, always compile:
 
 | Landing | Sections |
@@ -79,15 +82,20 @@ that SPEC's examples, which are test inputs, always compile:
 
 The 59 examples of SPEC that declare inside a signature are respelled in HO-C.
 
-**Beside the settled sentences,** both in **Superfluous declarations** (§15.3.4), with HO-A:
+**Two sentences beside the settled ones,** both in **Superfluous declarations** (§15.3.4), with HO-A. Case 2 becomes, and the
+three cases are followed by:
 
-- *A meet,* one sentence behind the three cases: "An operand of a meet is no such place." In
-  `func f {origin a, origin b} (x: ref{a and b}/i32) -> ref{a}/i32`, `{x}` is `a and b`, so x's Name does not say a. It
-  removes a doubt and refuses nothing.
-- *An input without a Name in a function,* `func f {origin a} (_: ref{a}/i32) -> ref{a}/i32`: an Error, "give the input a
-  Name", as for a Function Type. It is settled so (the Coordinator, 2026-12-31: `hrtb/design.md` 5 gives one rule for both,
-  and the letter of case 2 only missed it); case 2 then says "an input without a Name gets one for that", and HO-A builds it,
-  with its record and a test row. No stored program has it.
+> 2. It stands in the inputs exactly once, at a place that the input's Name reaches, or would reach if the input had one. The
+>    input omits it there, and `{x}` or `{x.source}` stands for it everywhere else; an input without a Name, `_` or one of a
+>    Function Type, gets a Name for that.
+>
+> An operand of a meet is no such place.
+
+- *The input `_`:* `func f {origin a} (_: ref{a}/i32) -> ref{a}/i32` is an error as the same Function Type is: one rule for
+  both. The settled text gave a Name to an input of a Function Type and only missed this case.
+- *The meet:* in `func f {origin a, origin b} (x: ref{a and b}/i32) -> ref{a}/i32`, `{x}` is `a and b`, so x's Name does not say
+  a. The sentence removes a doubt.
+- Neither refuses a program that is accepted today.
 
 ## 4. Milestone revision
 
@@ -107,7 +115,7 @@ with their goldens; no output changes.
 | Origins, nested signature | `Binding.Origins.Annotations.cs` `HeaderOrigin`, `OriginTargetOf` | A header's name, read through `HeaderOf`, is one more per-call Origin of the signature, of the kind of an omitted input; its place is the declaring Name and no input omits it. An input's Name is looked up in the Function Types around the use, from the inside, before the declaration around them. |
 | Identity | `TyCtxt.Intern`, `Binding.Storage.cs` `InnerOrigins` | A signature is quantified, and its Origins are numbered, by inputs and then result: a header's name may stand in the result alone. |
 | Grammar behind `is` | `Parser.Constraints.cs` | `F is {origin a} (..) -> ..` and `associate C.Fn is {origin b} (..) -> ..`: a Type is read there, so a header begins one too. |
-| Comparison, conversion, call of a value | `Binding.TypeRelations.Walk.cs`, `Binding.ContractRelations.cs`, `Binding.ValueCalls.cs` | They compare and solve a header's Origin as an omitted input's; no line changes. |
+| Comparison, conversion, call of a value | `Binding.TypeRelations.Walk.cs`, `Binding.ContractRelations.cs`, `Binding.ValueCalls.cs` | They take a header's Origin as an omitted input's: the same proposal, solve and owed conditions. Each door has its row in §7. |
 | **Inference of the callee** | `Binding.OpenOrigins.cs` `ReplaceOpenOrigin` | **Changes: no per-call Origin of a required signature may enter a Type that the caller infers.** Today it knows one alone, an input's own; one that a header, a Name or a meet ties counts as fixed there and leaves through `T` (§5.5). It asks `IsPerCall` of the Origin instead. |
 | An Origin at no input | `BoundOrigin` | One member says it (`InputIndex` −1); the masks of `Binding.FunctionTypes.cs` and `Binding.Retention.cs`, which shift by the index, both read it. |
 | Hiding | `Binding.Origins.Annotations.cs` `OriginTargetOf` | A named function inside a Closure names no Origin of the Closure's header, as none of its inputs. |
@@ -118,7 +126,8 @@ with their goldens; no output changes.
 
 `InvalidOriginBinding_Kd` at the Name for each: superfluous (three Reasons), in a signature but not in its header, on a
 specialization or an override. `DuplicateBinding_Kd` for an input's Name twice. `CallableOriginList_Kd` goes. The repairs
-have several edits and are offered only where one text is right (DIAGNOSTICS rule 11).
+have several edits and are offered only where one text is right (DIAGNOSTICS rule 11), so none at an input without a Name:
+there the record says "give the input a Name".
 
 **The superfluous rule** counts the written Name that means the declared Origin, not every node that means it: in
 `{origin a} (p: ref{a}/Prices, q: ref{p}/i32)` the braces `{p}` mean a too and are no second use of its name. `OriginUseWalk`,
@@ -146,11 +155,12 @@ func two(x: ref/i32, y: ref/i32) -> ref{x}/i32 => x
 func apply<T>(f: {origin a} (ref{a}/i32, ref{a}/i32) -> T) -> T
     var n: i32 = 5
     return f(n, n)
-let r = apply(two)                      // Must be refused: r would be a borrow of apply's dead n. The trial read 161 for 5.
+let r = apply(two)                      // Must be refused: r would be a borrow of apply's dead n.
 ```
 
-The same without a header is refused today, `MissingOriginBinding_Kd`, and with the change of `ReplaceOpenOrigin` in §5.1 this is too: of 240 programs run with it, no valid one
-was lost. No program of today is touched. It lands with HO-B, never after it.
+The trial accepted it, and a native run printed 161 where n was 5. With independent inputs, `f: (ref/i32, ref/i32) -> T`, the
+same call is `MissingOriginBinding_Kd` today, and with the change of `ReplaceOpenOrigin` in §5.1 the tied one is too: of 240
+programs run with that change no valid one was lost. No program of today is touched. It lands with HO-B, never after it.
 
 ## 6. Units
 
@@ -158,17 +168,18 @@ was lost. No program of today is touched. It lands with HO-B, never after it.
 | --- | --- | --- | --- |
 | HO-A (Q-1873) — Header on named callables | §5.1 for functions, requirements, constructors and accessors; the superfluous rule and its repairs; the header refused on a specialization or an override | §7's rows for named callables; the compile check moves nothing but a header with bare names | None |
 | HO-B (Q-1879) — Function Types and anonymous functions | the rest of §5.1, `ReplaceOpenOrigin` first; Names in displays | §7's rows; the two rows of the hole refuse at every door, each beside its valid twin; the three programs of the implied-bounds hole (DECISIONS Q152: `artifacts/units/k-owner/hrtb/p/{s1-hole,s2-holetwo,s6-holecontract}`) are run in the new forms and refused; valid programs run; an independent reader has asked of each thing that a caller infers whether a per-call Origin leaves through it | HO-A, Q-1472 |
-| HO-C (Q-1880) — Respelling | the tool's rule (never on dev); library, SPEC examples, `docs/examples`, Milestones, goldens; the tests in groups | one compiler says the same of both texts; the listed places are done by hand | HO-A; for locals and one conformance clause HO-B |
+| HO-C (Q-1880) — Respelling | the tool's rule (never on dev); library (2 signatures), SPEC examples (59), `docs/examples`, Milestones, goldens; the tests in groups (about 12,600 places) | one compiler says the same of both texts; the listed places are done by hand | HO-A; for locals and one conformance clause HO-B |
 | HO-D (Q-1881) — The old form refused | `origin` in a signature, and in a Function Type of a local or a conformance clause; §5.3 | no text of the repository has the old form; the suite; the compile check over the respelled list | HO-B, HO-C, Q-1848, every living branch respelled |
 | HO-E (Q-1882) — Q136 for Function Types | Q-1848's exception falls | its rows; 135 places of tests respelled | HO-B, Q-1848 |
 | HO-F (Q-1883) — The check of every item | somebody who built none of it reads §2 to §8 against dev, item by item ([rules](../implementing/README.md), 4) | every item is done or settled otherwise, and the owner has the result; the plan moves to the archive | HO-D, HO-E |
 
 - **Landing.** HO-A and HO-B may share a window; then SPEC changes once. HO-C takes several. Between HO-A and HO-D both forms
   are read, and new texts are written in the new one.
-- **Not at the same time** as the respelling of Introduction-Site (its T1 to T3): both rewrite the same literals.
+- **Not at the same time** as the respelling of tests by the plan Introduction-Site Requirements (DECISIONS Q133): both rewrite
+  the same literals.
 - **What falls beside the spelling.** With HO-E 62 stored programs that omit such a result. With HO-D 148 that declare inside
-  the Function Type of a local; each has a new text, for its author names the Origin that the value at hand has:
-  `let pair: (View<T>{origin w}, (View<T>{origin k}) -> ()) = (x@move, sink@move)` names sink's own.
+  the Function Type of a local. Each has a new text: its author names the Origin that the value at hand has. Where
+  `sink: (View<T>{s}) -> ()` is moved into `let g: (View<T>{origin k}) -> ()`, the local's Type becomes `(View<T>{s}) -> ()`.
 - **The stored programs of the compile check** are respelled once, before HO-D: old text against new over the whole list, on
   one compiler that reads both, verdict, records and contracts.
 - **Class.** HO-A, HO-B and HO-D are Major; HO-C, HO-E and HO-F Minor.
@@ -179,23 +190,23 @@ was lost. No program of today is touched. It lands with HO-B, never after it.
 | --- | --- | --- |
 | Header, named callables | function, generic function, `init`, accessor, requirement and its implementation; named by a clause, a default, the body and a nested function | a bare name; empty; a name twice in one header; hiding; on a specialization, an override, a Contract |
 | Specialization, override | the original's `{a}`; the own input's Name for the original's input; an omission for the original's | another input's Name |
-| Superfluous | twice in one input; in two; in the result alone; a pair's layer at any depth; on `Self`; inside a Function Type; a setter's `value`; an operand of a meet; named by the body alone | once at a borrow, at a slot, behind borrows; once elsewhere and unnamed; once, and another input that names it by the Name (`q: ref{p}/i32`); in no input and not in the result; an input `_` under a header |
-| Function Type | Names on some inputs; a header and Names; in an alias, a Field, an Array, a chain, behind `is` in a `Callable` Constraint and in an associated Type, in a Function Type; shadowing | a Name twice; Names in a Tuple Type; a header without `->`; a label in a call; a named function inside a Closure that names an Origin of the Closure's header |
+| Superfluous | twice in one input; in two; in the result alone; a pair's layer at any depth; on `Self`; inside a Function Type; a setter's `value`; an operand of a meet; named by the body alone | once at a borrow, at a slot, behind borrows; once elsewhere and unnamed; once, beside another input that says `{p}`; once at an input `_` or at a Function Type's input without a Name; in no input and not in the result |
+| Function Type | Names on some inputs; a header and Names; in an alias, a Field, an Array, a chain, in `Callable`, behind `is` (`F is {origin a} (..) -> ..`), in an associated Type, in a Function Type; shadowing | a Name twice; Names in a Tuple Type; a header without `->`; a label in a call; a named function inside a Closure that names an Origin of the Closure's header |
 | `{p}`, function and Function Type alike | a borrow, a borrow of a borrow, a slot, a slot behind a borrow, `Slice` | a value, an abstract Type, an `Option`, a Tuple, a pair, a Type of one slot, an unknown slot |
 | Identity | Names, order of the header, a header against an omission make no difference | another tie of inputs or result; `static` for a per-call Origin |
 | Circle | – | an input that names itself; two that name each other |
 | **The hole, 1:** a premise between two inputs | a caller that has it | conversion, argument, chain, anonymous function, expected Type, `Callable`, one `Callable` for another, requirement and implementation, override, call by value, Field and slot, invariant place, associated Type, a Function Type in a Function Type |
-| **The hole, 2:** a per-call Origin that leaves through what the caller infers (§5.5) | a result that is owned or names the caller's own Origin; the callee uses the result itself | a named function, a stored Closure, Names alone, a meet at an input, an element of a container, `Callable`; the result shown, kept, put into a list or an `Option`, returned |
+| **The hole, 2:** a per-call Origin that leaves through what the caller infers (§5.5) | a result that is owned or names the caller's own Origin; the callee uses the result itself | a named function, a stored Closure, inputs tied by Names alone (`(x: ref/i32, y: ref{x}/i32) -> T`), a meet at an input, an element of a container, `Callable`; the result shown, kept, put into a list or an `Option`, returned |
 | Loans | two calls after another; the lender free once the result is dead | a lender written while the result lives; one input stored through another |
 | Q136 | one borrowed input; one Origin at all; a meet | an omitted result over two |
 
 - **Tests.** `OriginRedesignTest`, `OriginSyntaxDiagnosticTest`, `FunctionTypeConstraintBindingTest`, `CallableSignatureInferenceTest`,
   `CallableOriginForwardingTest`, `CallOriginRelationTest`, `ClosureResultOriginTest`, `ClosureEnvironmentOriginTest`,
-  `SpecializationBindingTest`, `VirtualOverrideContractTest`, `OriginRelationDiagnosticTest`, `HoverSyntaxTest`, `VerifiedSpecExampleTest`, `ArchitectureRulesTest`; the classes that a
-  unit's own table names.
+  `SpecializationBindingTest`, `VirtualOverrideContractTest`, `OriginRelationDiagnosticTest`, `HoverSyntaxTest`,
+  `VerifiedSpecExampleTest`, `ArchitectureRulesTest`; two classes of its own for the two holes.
 - **Soundness.** What is new is what a programmer can *state* in a Function Type: that two inputs share an Origin, or that one
-  outlives another. The first row "The hole" is such a premise at a caller that has it not: the comparison, the solve of a
-  call and the contract of an implementation refuse it as they stand. The second is a shared Origin that leaves its call:
+  outlives another, as `x: ref/ref{y}/i32` says that y outlives x. The first row "The hole" is such a premise at a caller that has it not: the comparison, the solve of a
+  call or the contract of an implementation has to refuse it. The second is a shared Origin that leaves its call: it is
   refused only with the change of §5.5. Both have a test class with a valid twin to each program, and their labels are read
   blind before HO-B is claimed.
 
@@ -228,5 +239,4 @@ local or a conformance clause.
 | A specialization and an override follow their original's new text | SPEC 8.13.2: they name what the original declares |
 | No repair is offered where the author has to choose a Name | DIAGNOSTICS rule 11 |
 | An operand of a meet is no place that a Name reaches | `{x}` is the whole meet |
-
-**Settled since:** an input `_` under a header is an Error, "give the input a Name", for a function as for a Function Type (§3).
+| An input `_` is judged as an input with a Name, and gets one | the rule is the same for a function and a Function Type |
