@@ -101,6 +101,17 @@ public sealed partial class Binding
         return -1;
     }
 
+    // The safe-borrow layer that a written Type begins with, or null: grouping and `owner/` are no layer, and a pair's is no borrow (SPEC 15.3.4).
+    private static TypeSemanticsKoto? WrittenBorrow(Koto written)
+    {
+        while (TypeKoto.TransparentInner(written) is { } inner)
+        {
+            written = inner;
+        }
+
+        return written is TypeSemanticsKoto { SemanticsParameter: null } layer && IsBorrow(layer.SemanticsKind) ? layer : null;
+    }
+
     // SPEC 15.3.1: the Origin a written name selects in its candidate's Type: a projection's (`use` a member access) declared slot past
     // the Type's borrow layers (`type` becomes that Type; `slot` -1 when it declares none), a name's borrow layer's own Origin.
     private static BoundOrigin? SelectedOrigin(Koto use, ref BoundType? type, out int slot)
@@ -638,6 +649,18 @@ public sealed partial class Binding
             carrier = this.BoundInputType(current.Owner, target.Input);
             if (carrier is null && syntax is not null)
             {
+                // SPEC 15.3.4: the bare Name reaches the borrow layer that the input writes, whatever stands below it, so the Type is not asked for: a clause may stand before what says that Type, a
+                // conformance or another clause (SPEC 7.5). Where the layer has no Origin, or names itself, the Type has the record.
+                if (use is not MemberAccessKoto && WrittenBorrow(syntax) is { } layer && this.resolvingTypes.Add(syntax))
+                {
+                    scalar = layer.HasOrigin ? this.WrittenOrigin(layer.OriginEntries!.Items[0], current) : this.OmittedOrigin(syntax, current, this.TypeContext(syntax), IsExclusive(layer.SemanticsKind), -1);
+                    this.resolvingTypes.Remove(syntax);
+                    if (scalar is not null)
+                    {
+                        return true;
+                    }
+                }
+
                 carrier = this.BindType(syntax, current);
                 if (this.bindingConstraintTypes && carrier?.NamesAssociatedProjection == true)
                 {
