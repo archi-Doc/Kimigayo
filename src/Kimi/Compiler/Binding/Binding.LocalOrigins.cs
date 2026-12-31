@@ -75,6 +75,12 @@ public sealed partial class Binding
     // (IsSlotVariable; SPEC 15.3.6) is a region of that call, which outlives the local's region alone, beside a join's meet that names itself.
     private BoundOrigin OmittedOrigin(BoundOrigin origin)
     {
+        if (origin.Kind == OriginKind.Intersection)
+        {
+            var image = new OmittedImage(this);
+            return this.MeetImage(origin, ref image, out _);
+        }
+
         if (origin is not { Kind: OriginKind.Inference, Binder: { } written })
         {
             return origin;
@@ -108,6 +114,11 @@ public sealed partial class Binding
         }
 
         return slot ?? origin;
+    }
+
+    private readonly struct OmittedImage(Binding binding) : IOriginImage
+    {
+        public BoundOrigin Of(BoundOrigin atom) => binding.OmittedOrigin(atom);
     }
 
     // Whether `origin` is an Origin that `local`'s open initializer infers (OpenInitializer) at `use`, a variable no call opened.
