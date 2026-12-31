@@ -3180,3 +3180,37 @@ public func main()
 - **Program** (was PLAN G1891, by reading): `struct G<A, C>` with `C is Option<A>`, `Self is Box<A>` and `Self is Box<Pair<i32, C>>`.
 - **Right by SPEC:** the two never meet (8.9.1 step 2). **Today:** (dev 1c10f4b8a) `MayUnify` answers "may meet"; whether a record follows is not known (my `r12-twoconf-v` fails for two `put` of its own).
 - **Why it is not fixed:** no line says what the struct is for. No harm.
+
+## UC232 A function value whose clause ties an Origin that none of its inputs names
+
+- **Program** (was PLAN G3956; `artifacts/units/f-repairs/q1720/sd/d2-v`):
+
+  ```kimi
+  contract Src
+      associate V{origin p}
+  struct Num
+      Self is Src
+      associate V{_} is i32
+  struct Fr
+      Self is Src
+      associate V{origin p} is ref{p}/i32
+  func same<K, s/T>(a: s{origin q}/T, b: ref{origin r}/i32) -> i32
+      K is Src
+      s is owner or ref
+      K.(Src).V{q} is ref{r}/i32
+      return 1
+  func use(y: ref/i32) -> i32
+      let f: (i32, ref{y}/i32) -> i32 = same<Fr, owner/i32>
+      return f(1, y)
+  public func main() => ()
+  ```
+
+  Further programs of the cause, below `artifacts/units/f-repairs/`: `q1718/rv3/{n1-i,n1w-i}`, `q1720/rd/{r04-i,r14-i}`,
+  `q1720/hl/{idc-v,ids-v}`, the example's `h` of 15.3.7; with an untyped literal at the slot: `q1720/rv/{e1t,e2t,e1g}-i`,
+  `q1720/rv4/l-open-none-v`.
+- **Right by SPEC:** VALID (15.3.6: a variable without a candidate, or a `var`'s region whose candidate is `static`, stays an inferred
+  region, and the relation only constrains it, 15.6.5).
+- **Today:** `UnprovenConstraint_Kd` where a function value's fit asks the identity or the Contract's argument (what Q-1720, W-723,
+  leaves). **Way out:** the direct call, which proves both (DECISIONS R7-M789).
+- **Cause:** the region of the value's fit is hidden; the clause is not proven over it.
+- **Why it is not fixed:** no everyday program. No harm.

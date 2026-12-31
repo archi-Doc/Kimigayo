@@ -1934,3 +1934,6 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - moved to UNSETTLED_CODE UC229: **G2425** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
   - moved to UNSETTLED_CODE UC230: **G3110** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
   - moved to UNSETTLED_CODE UC231: **G1891** (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - **G4031** by Q-1860 (W-756, DECISIONS R7-M865): a clause over a region of the body is proven in a getter, a setter, an initializer, a default and a module's top-level statements as in a function.
+  - **G4033** by Q-1860 (W-756, DECISIONS R7-M865): accepted in functions already on dev d0010c698; `q1769/p/a15` is INVALID by 8.2.3 (two finite Origins).
+  - moved to UNSETTLED_CODE UC232: **G3956** (2026-12-31, Front's draft `artifacts/units/f-repairs/g4031/docs.md`).
