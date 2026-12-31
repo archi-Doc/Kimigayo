@@ -713,7 +713,7 @@ func laterPosition(a: ref/i32) -> i32              // C as in perCase.
 The solver uses exactly these rules: reflexivity; transitivity; `static` outlives every Origin; substitution of equal Origins; the laws of [§15.2.2](#1522-ordering-and-intersection); the implications of [§15.2.3](#1523-static-and-owned); `a outlives (a and b)` and `b outlives (a and b)`; and `(a and b) outlives c` exactly when `a outlives c` and `b outlives c`. A meet on the right is never split into separate requirements, but `x outlives a` proves `x outlives (a and b)`. Entailment does not depend on the order or repetition of premises and forms no Origin beyond the queried expressions, the premises and their subexpressions. Unknown is distinct from Refuted and is decided under Finality ([§8.3](08-generics-constraints-and-contracts.md#83-constraint-proof)).
 
 ```kimi
-func choose<T>(x: ref/T, y: ref/T) -> ref/T  // Result Origin: (x and y).
+func choose<T>(x: ref/T, y: ref/T) -> ref{x and y}/T
     return x                                 // Valid: x outlives (x and y).
 
 // later(w: ref/i64) -> (ref{w}/i64) -> i32: {w} is covariant; both positions give an upper bound.
@@ -823,7 +823,7 @@ func use(y: ref/i32) -> i32
 
 ```kimi
 contract Picker
-    func pick<s/T>(value: s{origin q}/i32, other: ref/i32, note: Option<s/T>) -> ref/i32
+    func pick<s/T>(value: s{origin q}/i32, other: ref/i32, note: Option<s/T>) -> ref{q and other}/i32
         s is owner or ref
 
 struct First
@@ -831,7 +831,7 @@ struct First
     public init() => ()
     public func pick<s/T>(value: s{origin q}/i32, other: ref/i32, note: Option<s/T>) -> ref{q and other}/i32
         s is owner or ref
-        return other                       // Valid: where s is ref, q is the requirement's q; where s is owner, nothing bounds q from above, and q is other.
+        return other                       // Valid: q is the requirement's q. Where s is owner, nothing bounds q from above, but the requirement's q outlives (q and other) and is the candidate (§15.3.6).
 ```
 
 Origins add no runtime arguments or lifetime tags; the only ones that show at run time are the per-call Origins in a runtime identity ([§3.3.1](03-types-and-values.md#331-object-views-and-identity)) or a static storage key ([§22.4.4](22-core-execution-and-foreign-functions.md#2244-static-storage-keys)).
@@ -884,7 +884,7 @@ func store(target: uniq/(ref/i32), value: ref/i32)
 Each remaining omitted result Origin is completed independently:
 
 1. With a borrowed receiver (`ref/Self`, `uniq/Self`, `objref/Self` or `objuniq/Self`, at any position; `self: Self` and `rc/Self` are none), use its outer Origin alone, for every omitted layer and slot of the result.
-2. Otherwise, with direct borrowed inputs, use the meet of all their outer Origins, never those of nested layers or aggregate slots.
+2. Otherwise, with direct borrowed inputs (`s/T` and `s/U` alike, in the cases where `s` is a borrow) whose outer Origins the declaration's premises, the well-formedness of its result apart ([§15.4.1](#1541-explicit-result-relations)), prove equal ([§15.2.2](#1522-ordering-and-intersection)), use that Origin. Where two of them are not proven equal, a signature that names its inputs (a function's, a function requirement's or an anonymous function's) must write the result's Origin, as in `ref{x}/T`, `ref{x and y}/T` or `s{o}/U`; a Function Type and a `Callable` signature use the meet of them all. The Origins of nested layers and aggregate slots are never used.
 3. Otherwise a shared layer defaults to `static`, and an exclusive layer needs an explicit contract.
 4. Otherwise an aggregate slot defaults to `static` only when every input Type is provably `Owned` (true with no inputs); else it needs an explicit contract.
 
@@ -892,11 +892,13 @@ These rules read an input by the Type that it is: a projection with a selected b
 
 Where rule 1 applies, a declaration whose body returns a borrow of an argument's storage formed through a raw pointer ([§5.2.2](05-raw-pointers-and-unsafe-memory.md#522-borrowing-raw-places)) must write that argument's Origin in its result: the omission names the receiver alone, and no check sees the difference.
 
-Conditional direct-borrow inputs are evaluated in every admitted Semantics case. In each case only the inputs that are direct borrows in that case contribute their outer Origins: a conditional direct-borrow input contributes none in a case where its binder is not a borrow, even where its Type writes one (`a: s2{origin q}/i32`). The Origin so written and the Origin clauses that name it still exist in that case ([§15.3.4](#1534-names-scope-and-quantification)). Elision never adds an `Owned` Constraint. For `func f<T>(x: ref/T?) -> ref/T`, `x` is not a direct borrowed input, so the result is `static`.
+Conditional direct-borrow inputs are evaluated in every admitted Semantics case. In each case only the inputs that are direct borrows in that case contribute their outer Origins: a conditional direct-borrow input contributes none in a case where its binder is not a borrow, even where its Type writes one (`a: s2{origin q}/i32`). The Origin so written and the Origin clauses that name it still exist in that case ([§15.3.4](#1534-names-scope-and-quantification)). Elision never adds an `Owned` Constraint. For `func f<T>(x: ref/T?) -> ref/T`, `x` is not a direct borrowed input, so the result is `static`. Where two inputs are direct borrows in one of these cases with Origins not proven equal, the Origin that rule 2 then requires is written for every case. The Origin of an input `s/T` has no name ([§8.1.1](08-generics-constraints-and-contracts.md#811-type-slots-and-pair-parameters)): an input whose Origin the result names writes it, as in `s{origin q}/T`.
 
 ```kimi
 func first<T>(x: ref/T) -> ref/T => x                 // {x}
-func choose<T>(x: ref/T, y: ref/T) -> ref/T => y      // {x and y}
+func choose<T>(x: ref/T, y: ref/T) -> ref{x and y}/T => y      // ref/T is an error: x and y have different Origins.
+func call(f: (ref/i32, ref/i32) -> ref/i32, x: ref/i32, y: ref/i32) -> ref{x and y}/i32 => f(x, y)   // f's omitted result Origin is the meet of its inputs'.
+func same<T>(x: ref/T, y: ref{x}/T) -> ref/T => y              // {x}
 func view<T>(x: ref/T) -> View<T> => makeView(x)      // source: x
 func invalid<T>(x: View<T>) -> View<T> => x@move      // Error: the result needs an explicit Origin, as in View<T>{x.source}.
 
@@ -905,9 +907,17 @@ struct Prices
     public init() => ()
     public func find(self: ref/Self, name: ref/string) -> ref/i32 => self.values[0]@ref   // {self}: the caller may change name while it uses the result.
 
-func pq<s2/U>(a: s2{origin q}/U, b: ref/i32) -> ref/i32   // {q and b} where s2 is ref; {b} where s2 is owner
+func pq<s2/U>(a: s2{origin q}/U, b: ref/i32) -> ref{q and b}/i32   // ref/i32 is an error: where s2 is ref, a and b have different Origins.
     s2 is owner or ref
     return b
+
+func second<s/T, U>(a: s/T, b: s{origin o}/U) -> s{o}/U            // s/U is an error: where s is ref, a and b have different Origins.
+    s is owner or ref
+    return b@move
+
+func alone<s2/U>(a: s2{origin q}/U) -> ref/i32                     // {q} where s2 is ref; static where s2 is owner
+    s2 is owner or ref
+    return $abort("no value")
 ```
 
 ### 15.4.4. Locals and independent Type expressions

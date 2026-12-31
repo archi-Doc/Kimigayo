@@ -247,9 +247,10 @@ struct View<T> {origin source}
 - A relation is a line at the start of the body: `a outlives b` (a lasts at least as long as b). The body relies on
   it and each call proves it; both directions together make the two equal.
 - An omitted input Origin is independent of all others (inside another Type, as in `Option<ref/T>`, see STATUS).
-  An omitted result Origin is that of a borrowed `self` alone; otherwise the intersection of **all directly borrowed
-  inputs**; otherwise `static` for a shared borrow and an error for an exclusive one. An Origin inside an input,
-  such as a Slice's `source`, is never chosen: write it.
+  An omitted result Origin is that of a borrowed `self` alone; otherwise that of the directly borrowed inputs where it
+  is one. Where they have several, write which one the result has: `ref{x}/T`, or `ref{x and y}/T` where either may
+  come back. A Function Type takes all of them. With no borrowed input it is `static` for a shared borrow and an error
+  for an exclusive one. An Origin inside an input, such as a Slice's `source`, is never chosen: write it.
 - Locals infer their Origins. Braces only state a dependency; they never extend a lifetime.
 
 ## 7. Collections

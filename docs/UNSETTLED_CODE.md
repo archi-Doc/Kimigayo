@@ -3492,3 +3492,11 @@ public func main()
 - **Today:** `UnprovenOriginRelation_Kd` at `x@move`.
 - **Cause:** `Binding.ExpectedResult` reads the expected result's a as the meet of e and g, which an invariant place does not take. With one Name for all inputs that have the expected Origin (`h-oneinv-v`), at a covariant place (`h-twocov-v`), through a local or with the result written it is accepted. Two more of the same cause (second look, `artifacts/units/f-repairs/q1873/b/rv*/`): `q02-mixinv-v`, one Name beside an input whose Origin is omitted; `q03-staticdef-v`, two `static` inputs beside a borrowed result, given back at a covariant place. The result is read by the inputs before the body; 7.7.1 takes it from the body.
 - **Why it is not fixed:** no literal of the form stands in 118,541 stored programs, the library or the examples. No harm.
+
+## UC264 A requirement whose pair may only be `owner`, implemented with its own text
+
+- **Program:** `artifacts/units/f-repairs/q1848/rd/picker-owner-v`: `func pick<s/T>(value: s{origin q}/i32, other: ref/i32, note: Option<s/T>) -> ref{q and other}/i32` with `s is owner`, in a contract and word for word in the struct that conforms.
+- **Right by SPEC:** valid (15.3.6, contract comparison: the requirement's own q is a candidate).
+- **Today:** `IncompatibleContractImplementation_Kd` at `Self is Picker` (dev bf55eb969 and cd2811893, and with Q-1848). Under `s is owner or ref` the same text is accepted (`b-picker-owner-plain-v`).
+- **Cause:** not studied.
+- **Why it is not fixed:** no harm (a valid program is refused), and nobody writes a pair whose only case is `owner`.
