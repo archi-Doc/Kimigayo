@@ -43,13 +43,13 @@ public sealed partial class Binding
     // reader, which keeps X.
     private static readonly List<string> SolvedResultOrigins = [CallResultName];
 
-    // Whether `origin` is a literal's call result atom, which each call of the Closure images (CallAtoms.Result).
-    private static bool IsCallResult(BoundOrigin origin) => FixedByResult(origin) && origin.Slot == CallResultSlot;
-
     // Whether `origin` is a fixed Origin of a literal's result to which each call of the Closure gives a meaning: the one it solves (SolvedResultOrigins), or
     // the one it images.
     internal static bool SolvedAtCalls(BoundOrigin origin)
         => IsCallResult(origin) || (FixedByResult(origin) && origin.Slot == 0 && ((FunctionKoto)origin.Binder!).Origins.Count != 0);
+
+    // Whether `origin` is a literal's call result atom, which each call of the Closure images (CallAtoms.Result).
+    private static bool IsCallResult(BoundOrigin origin) => FixedByResult(origin) && origin.Slot == CallResultSlot;
 
     // SPEC 15.8.2, 15.6.5: the inferred result a classified Closure publishes for `inferred`, with the regions of its body resolved
     // (ResolveLocalResultOrigins) and read with what a Closure that carries them needs (BindCarried), as is each returned value's Type for its fit

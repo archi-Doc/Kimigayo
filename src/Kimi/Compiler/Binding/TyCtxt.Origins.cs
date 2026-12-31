@@ -97,6 +97,9 @@ internal sealed partial class TyCtxt
 
     internal static BoundOrigin HeldOperand(BoundOrigin held, int index) => held.Kind == OriginKind.Intersection ? held.Operands[index] : held;
 
+    // SPEC 15.8.2: whether an atom is an Origin that the inferred result of `body`, or of a body around it, publishes per call (Binding.SolvedAtCalls).
+    internal static bool PublishedPerCall(BoundOrigin origin, ExecutableBody body) => Binding.SolvedAtCalls(origin) && Binding.RunsIn(origin, body);
+
     // SPEC 15.6.1: a body's rows and atom table, a constructor's followed by its layer's.
     internal Binding.OriginRowSet OriginRows(ExecutableBody body) => binding.OriginRows(body);
 
@@ -151,9 +154,6 @@ internal sealed partial class TyCtxt
 
     // SPEC 14.9.2: whether an atom is a place's region whose end valued it by a lower bound (Binding.AsksPlace).
     internal bool AsksPlace(BoundOrigin origin) => binding.AsksPlace(origin);
-
-    // SPEC 15.8.2: whether an atom is an Origin that the inferred result of `body`, or of a body around it, publishes per call (Binding.SolvedAtCalls).
-    internal static bool PublishedPerCall(BoundOrigin origin, ExecutableBody body) => Binding.SolvedAtCalls(origin) && Binding.RunsIn(origin, body);
 
     // SPEC 15.3.3: whether an atom is a quantified Origin of another declaration that a call took as a bound (Binding.BoundByQuantified).
     internal bool BoundByQuantified(BoundOrigin origin, ExecutableBody body) => binding.BoundByQuantified(origin, body);
