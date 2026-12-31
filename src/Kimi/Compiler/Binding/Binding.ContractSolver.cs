@@ -461,6 +461,7 @@ public sealed partial class Binding
     // proven equal. No judge is asked where a row is a refinement by itself. A leaf row (a Callable one, a negation's; R7-C2c2 c2-3b, c2-5b): its atom,
     // re-subjected to the atom's subject, whose rows matched it, and read as the proposition's intake reads it (NormalizeProofConstraint: each Type and
     // the Contract reference's arguments in their class's form, a Callable signature as the Callable selection reads it), is the atom (SameProofPremise).
+    // A Callable one states more than itself: each condition that a callable of its signature and receiver satisfies (Satisfies), as its negation denies each that would satisfy it.
     private bool RowStates(PremiseRow row, BoundConstraint atom, BindingScope scope, IdentityClasses? classes)
     {
         if (row.Symbol is { } contract)
@@ -469,10 +470,30 @@ public sealed partial class Binding
                 (classes?.Same(contract.Type!, asked.Type!) ?? this.IdentityProven(contract.Type!, asked.Type!, scope, out _))));
         }
 
-        return RowAtom(row.Clause!) is { } clause && clause.Kind == atom.Kind && clause.Mask == atom.Mask &&
+        return RowAtom(row.Clause!) is { } clause && clause.Kind == atom.Kind &&
             this.NormalizeProofConstraint(this.InternConstraint(new(clause.Kind, atom.Subject, clause.RequiredType, clause.Contract, clause.Mask)), scope, out _) is var read &&
-            (this.SameProofPremise(read, atom) || (scope.ReadsNoOrigin && read.Contract is { } x && atom.Contract is { } y && HasArguments(y) &&
+            (this.SameProofPremise(read, atom) || (row.Clause!.Kind == ConstraintKind.Not ? this.Satisfies(atom, read, scope) : this.Satisfies(read, atom, scope)) ||
+                (scope.ReadsNoOrigin && read.Contract is { } x && atom.Contract is { } y && HasArguments(y) &&
                 ReferenceEquals(x.Declaration, y.Declaration) && this.IdentityProven(x.Type!, y.Type!, scope, out _)));
+    }
+
+    // SPEC 8.10, 10.7, 15.3.7: whether a callable that satisfies the Callable condition `held` satisfies `asked`: its receiver serves and its signature is compatible, in the body of `scope`.
+    private bool Satisfies(BoundConstraint held, BoundConstraint asked, BindingScope scope)
+    {
+        if (held is not { Kind: ConstraintKind.Callable, RequiredType: { } signature } || asked.RequiredType is not { } required || !CallableReceiverFits(CallableReceiver(held.Mask), asked.Mask))
+        {
+            return false;
+        }
+
+        var saved = this.EnterBody(scope.Body);
+        try
+        {
+            return this.CallableSignatureFits(signature, required, JudgedAt(scope), out _);
+        }
+        finally
+        {
+            this.formingBody = saved;
+        }
     }
 
     // R7-C3 (F's C2 ruling 278; SPEC 8.3.2 "evidence for both polarities ... is contradictory evidence", 8.2.3 "never again at uses"):
