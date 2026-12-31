@@ -683,7 +683,7 @@ public class OperandTypeTest
     [InlineData("take(5@ref + 1)", "NoApplicableOverload_Kd take(5@ref + 1)")]
     [InlineData("let k = both(5@ref, 1.5@ref)", "NoApplicableOverload_Kd both(5@ref, 1.5@ref)")]
     [InlineData("let k = one(5000000000@ref)", "InvalidNumericLiteral_Kd 5000000000")]
-    [InlineData("let k = back(5@ref)\n    takeRef(k)", "ComparisonLoanConflict_Kd 5")]
+    [InlineData("let k: ref/i64 = back(5@ref)\n    takeRef(k)", "ComparisonLoanConflict_Kd 5")]
     [InlineData("takeRef(if c => 5@ref else => r)", "ComparisonLoanConflict_Kd 5")]
     public void AWrittenBorrowOfALiteralIsRefused(string statement, string record)
         => Assert.Equal([record], Records(statement, Borrows));
