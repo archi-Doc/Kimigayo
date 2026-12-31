@@ -45,12 +45,13 @@ internal sealed partial class TyCtxt
 
     // HandedCallables' answers per interned Type (the callables, and the parts left unentered past HandedBound: [] within it), kept as the
     // retentions are, and its walk's scratch.
-    private readonly Dictionary<BoundType, (BoundType[] Callables, BoundType[] Past, BoundType[] Bounded)> handedCallables = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<BoundType, (BoundType[] Callables, BoundType[] Past, BoundType[] Bounded, BoundType[] Hidden)> handedCallables = new(ReferenceEqualityComparer.Instance);
     private readonly List<BoundType> handedFound = new();
     private readonly List<BoundType> handedBounded = new(); // The declared Types met whose declaration states a callable of its arguments (States), empty between queries.
+    private readonly HashSet<BoundType> handedHidden = new(ReferenceEqualityComparer.Instance); // The projections met, and the parts left past the bound that have an abstract part: HandedFunctions asks its reader's view of each. Empty between queries.
     private readonly Dictionary<BoundType, int> handedSeen = new(ReferenceEqualityComparer.Instance); // Each part's shallowest depth (Binding.Enters).
     private readonly Dictionary<BoundType, bool> handedPast = new(ReferenceEqualityComparer.Instance); // HandedPast's answers, per query.
-    private readonly HashSet<BoundType> handedHeld = new(ReferenceEqualityComparer.Instance); // The held Closures HandedFunctions has read, per query.
+    private readonly HashSet<BoundType> handedRead = new(ReferenceEqualityComparer.Instance); // The Types HandedFunctions has read, per query.
     private readonly List<BoundType> handedFunctions = new(); // HandedFunctions' answer, reused.
     private readonly Dictionary<BindingSymbol, bool> handing = new(ReferenceEqualityComparer.Instance); // Solved's answers.
     private int recordAsker = -1; // Record's asking frame (recordStack).
@@ -308,9 +309,11 @@ internal sealed partial class TyCtxt
             this.Handed(type, 0);
             known = (this.handedFound.Count == 0 ? [] : [.. this.handedFound],
                 !Binding.Past(this.handedSeen, HandedBound) ? [] : [.. this.handedSeen.Where(static x => x.Value > HandedBound).Select(static x => x.Key)],
-                this.handedBounded.Count == 0 ? [] : [.. this.handedBounded]);
+                this.handedBounded.Count == 0 ? [] : [.. this.handedBounded],
+                this.handedHidden.Count == 0 ? [] : [.. this.handedHidden]);
             this.handedCallables.Add(type, known);
             this.handedBounded.Clear();
+            this.handedHidden.Clear();
         }
 
         past = known.Past;
@@ -319,22 +322,34 @@ internal sealed partial class TyCtxt
 
     // The Function parts of a Type (HandedCallables) and, in place of each Closure it holds, those of that Closure's environment as its body
     // sees it (ClosureEnvironment), whose depth is counted from there. That ends: a Closure Type enters a Type only as a Type argument or a
-    // capture, so a finite Type holds finitely many, and each is read once (handedHeld). Each part left unentered past HandedBound is added
-    // to `subjects` in `cases`. Until the next query.
-    internal ReadOnlySpan<BoundType> HandedFunctions(BoundType type, List<(BoundType? Type, PairCase[] Cases)> subjects, PairCase[] cases)
+    // capture, so a finite Type holds finitely many, and each is read once (handedRead). SPEC 8.2.3: a projection that a declared Type
+    // stores is written in no view (Storage), so its form in `view`, the reader's, is read with it (Binding.InView), one past Binding's storage limits
+    // never. Each part left unentered past HandedBound, such a form, and the Type itself where the walk ends at FlowBound Types, is added to `subjects`
+    // in the view's cases. Until the next query.
+    internal ReadOnlySpan<BoundType> HandedFunctions(BoundType type, List<(BoundType? Type, PairCase[] Cases)> subjects, Binding.RetentionView view)
     {
-        this.handedHeld.Clear();
+        this.handedRead.Clear();
         this.handedFunctions.Clear();
         Read(type);
+        if (this.handedRead.Count > FlowBound)
+        {
+            subjects.Add((type, view.Cases));
+        }
+
         return CollectionsMarshal.AsSpan(this.handedFunctions);
 
         void Read(BoundType type)
         {
+            if (this.handedRead.Count > FlowBound || !this.handedRead.Add(type))
+            {
+                return;
+            }
+
             this.HandedWork++;
             var callables = this.HandedCallables(type, out var past);
             foreach (var part in past)
             {
-                subjects.Add((part, cases));
+                subjects.Add((part, view.Cases));
             }
 
             foreach (var callable in callables)
@@ -345,10 +360,23 @@ internal sealed partial class TyCtxt
                     continue;
                 }
 
-                var environment = this.handedHeld.Add(callable) ? this.ClosureEnvironment(callable) : null;
+                var environment = this.ClosureEnvironment(callable);
                 for (var i = 0; environment is not null && i < environment.Components.Count; i++)
                 {
                     Read(environment.Components[i]);
+                }
+            }
+
+            foreach (var hidden in this.handedCallables[type].Hidden)
+            {
+                var form = binding.InView(hidden, view);
+                if (!binding.Readable(form, binding.PrepareTypeStorage(form)))
+                {
+                    subjects.Add((form, view.Cases));
+                }
+                else if (!ReferenceEquals(form, hidden))
+                {
+                    Read(form);
                 }
             }
         }
@@ -779,7 +807,7 @@ internal sealed partial class TyCtxt
             return CallRetention.Limit;
         }
 
-        this.InstanceParts(inputs, result, null, held);
+        this.InstanceParts(inputs, result, null, view);
         return binding.Retains(owner, inputs, result, null, key.Types, HeldType(core), this.Records(core.Symbol!, view), kept, view);
     }
 
@@ -840,7 +868,7 @@ internal sealed partial class TyCtxt
             return null;
         }
 
-        this.InstanceParts(inputs, result, types?.Declaring, held);
+        this.InstanceParts(inputs, result, types?.Declaring, view);
         return binding.Retains(declaration, inputs, result, types, types, null, this.Records(callee, view), [], view);
     }
 
@@ -886,33 +914,33 @@ internal sealed partial class TyCtxt
     // input (a Closure's call receiver first), of the result, of the declaring Type and of each entry's Signature. The body cannot call a
     // part only the instance shows (`T := (A) -> B`) by its declaration, a Closure's environment is listed here alone (PLAN G2311), and an
     // erased signature's are its only entries (ErasedRetention). Each part HandedCallables left unentered past
-    // HandedBound is a subject (retentionSubjects) in the instance's cases `cases`: every callable the list may lack there is a Function,
+    // HandedBound is a subject (retentionSubjects) in the cases of `view`, the instance's: every callable the list may lack there is a Function,
     // its own or one a held Closure there holds, which Binding.MayCarry counts as carrying. The list is complete before the computation opens (Binding.HandedPremises reads it).
-    private void InstanceParts(ReadOnlySpan<BoundType> inputs, BoundType result, BoundType? declaring, PairCase[] cases)
+    private void InstanceParts(ReadOnlySpan<BoundType> inputs, BoundType result, BoundType? declaring, Binding.RetentionView view)
     {
         var entries = this.retentionBounds.Count;
         foreach (var input in inputs)
         {
-            this.InstancePart(input, cases);
+            this.InstancePart(input, view);
         }
 
-        this.InstancePart(result, cases);
+        this.InstancePart(result, view);
         if (declaring is not null)
         {
-            this.InstancePart(declaring, cases);
+            this.InstancePart(declaring, view);
         }
 
         for (var i = 0; i < entries; i++)
         {
-            Given(this.retentionBounds[i].Signature).ForEach(part => this.InstancePart(part, cases));
+            Given(this.retentionBounds[i].Signature).ForEach(part => this.InstancePart(part, view));
         }
     }
 
     // The Function parts of one instantiated Type (HandedFunctions) into the list, each once among the Signatures (InstanceParts).
-    private void InstancePart(BoundType type, PairCase[] cases)
+    private void InstancePart(BoundType type, Binding.RetentionView view)
     {
         var handed = this.retentionBounds;
-        foreach (var function in this.HandedFunctions(type, this.retentionSubjects, cases))
+        foreach (var function in this.HandedFunctions(type, this.retentionSubjects, view))
         {
             var listed = false;
             for (var k = 0; !listed && k < handed.Count; k++)
@@ -934,7 +962,7 @@ internal sealed partial class TyCtxt
     {
         this.retentionBounds.Clear();
         this.retentionSubjects.Clear();
-        this.InstanceParts(inputs, result, null, view.Cases);
+        this.InstanceParts(inputs, result, null, view);
         return binding.RetainsErased(inputs, result, callee, CollectionsMarshal.AsSpan(this.retentionBounds), view);
     }
 
@@ -1113,9 +1141,15 @@ internal sealed partial class TyCtxt
     // first; each callable found once. Its steps at a part are HandedStep's.
     private void Handed(BoundType? type, int depth)
     {
-        if (type is null || (depth > HandedBound && !this.HandedPast(type)))
+        if (type is null)
         {
-            return; // Past the bound, a part where nothing Handed asks at occurs (HandedPast) gets no state.
+            return;
+        }
+
+        if (depth > HandedBound && !this.HandedPast(type))
+        {
+            _ = type.HasAbstractPart && this.handedHidden.Add(type);
+            return; // Past the bound, a part where nothing Handed asks at occurs (HandedPast) gets no state: what it hides, a view says (HandedFunctions).
         }
 
         ref var shallowest = ref CollectionsMarshal.GetValueRefOrAddDefault(this.handedSeen, type, out var met);
@@ -1133,6 +1167,11 @@ internal sealed partial class TyCtxt
         if (!met && !stored.IsEmpty && this.States(type.Symbol!))
         {
             this.handedBounded.Add(type);
+        }
+
+        if (type.Kind is BoundTypeKind.AssociatedProjection or BoundTypeKind.TargetProjection)
+        {
+            this.handedHidden.Add(type);
         }
 
         this.Handed(target, depth + 1);
