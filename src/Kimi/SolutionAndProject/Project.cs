@@ -184,7 +184,7 @@ public partial class Project
     }
 
     // IMPL 20.3.1: an implicit project's target, the selected one, else the host's; null on a host without a profile row. Readers: Load and
-    // the language server's implicit unit key (WorkspaceCheck).
+    // the search's default target of an implicit project (WorkspaceCheck).
     internal static string? ImplicitTarget(string? selected)
         => string.IsNullOrEmpty(selected) ? TargetProfile.Host?.Target : selected;
 

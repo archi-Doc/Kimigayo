@@ -968,10 +968,10 @@ public partial class OriginRelationDiagnosticTest
         Assert.Contains(" = origin: ", console.Text, StringComparison.Ordinal);
 
         var identity = SourceIdentity.FromPath(output.Sources[record.Source].Path);
-        var plain = WorkspaceCheck.Place(output, [identity], identity, false)[identity];
+        var plain = DiagnosticPlacement.Place(output, [identity], identity, false)[identity];
         Assert.Equal(output.Diagnostics.Select(static x => (x.Code, x.Display!.Range)), plain.Select(static x => (x.Code, (SourceRange?)x.Range)));
         Assert.All(plain, static x => Assert.Null(x.RelatedInformation));
-        var related = WorkspaceCheck.Place(output, [identity], identity, true)[identity];
+        var related = DiagnosticPlacement.Place(output, [identity], identity, true)[identity];
         Assert.Equal(
             output.Diagnostics.Select(static x => string.Join(", ", x.Related!.Select(static y => y.Range))),
             related.Select(static x => string.Join(", ", x.RelatedInformation!.Select(static y => y.Location.Range))));

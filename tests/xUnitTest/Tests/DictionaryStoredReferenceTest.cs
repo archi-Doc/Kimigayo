@@ -86,7 +86,7 @@ public class DictionaryStoredReferenceTest(ITestOutputHelper output)
         var identity = SourceIdentity.FromPath(path);
         foreach (var related in new[] { false, true })
         {
-            var sent = WorkspaceCheck.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, related)[identity];
+            var sent = DiagnosticPlacement.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, related)[identity];
             Assert.Equal(result.Diagnostics.Length, sent.Length);
             for (var i = 0; i < sent.Length; i++)
             {
@@ -332,7 +332,7 @@ public class DictionaryStoredReferenceTest(ITestOutputHelper output)
         var identity = SourceIdentity.FromPath(path);
         foreach (var related in new[] { false, true })
         {
-            var sentRecords = WorkspaceCheck.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, related)[identity];
+            var sentRecords = DiagnosticPlacement.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, related)[identity];
             Assert.Equal(result.Diagnostics.Length, sentRecords.Length);
             for (var i = 0; i < sentRecords.Length; i++)
             {

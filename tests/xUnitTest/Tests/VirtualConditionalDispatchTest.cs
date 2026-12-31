@@ -77,7 +77,7 @@ public class VirtualConditionalDispatchTest(ITestOutputHelper output)
         var identity = SourceIdentity.FromPath(path);
         foreach (var related in new[] { false, true })
         {
-            var sent = Assert.Single(WorkspaceCheck.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, related)[identity]);
+            var sent = Assert.Single(DiagnosticPlacement.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, related)[identity]);
             Assert.Equal(Assert.Single(result.Diagnostics).Display!.Range, sent.Range);
             output.WriteLine(System.Text.Json.JsonSerializer.Serialize(sent));
         }

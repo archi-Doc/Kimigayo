@@ -175,7 +175,7 @@ public class CallableEffectBoundTest
         var identity = SourceIdentity.FromPath(check.Sources[record.Source].Path);
         foreach (var related in new[] { false, true })
         {
-            var lsp = Assert.Single(WorkspaceCheck.Place(check, [identity], identity, related)[identity]);
+            var lsp = Assert.Single(DiagnosticPlacement.Place(check, [identity], identity, related)[identity]);
             Assert.Equal((record.Code, record.Message), (lsp.Code, lsp.Message));
         }
     }

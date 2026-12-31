@@ -4,7 +4,7 @@ using System.Collections.Immutable;
 using System.Runtime.InteropServices;
 using Kimi.Checking;
 
-namespace Kimi.Lsp;
+namespace Kimi.Csp;
 
 /// <summary>The inputs of one workspace check as the worker reads them (SPEC 23.4).</summary>
 /// <remarks>

@@ -553,9 +553,9 @@ public partial class LocalOriginClauseTest
         Assert.Contains(" = relation: ", console.Text, StringComparison.Ordinal);
 
         var identity = SourceIdentity.FromPath(output.Sources[record.Source].Path);
-        var plain = Assert.Single(WorkspaceCheck.Place(output, [identity], identity, false)[identity]);
+        var plain = Assert.Single(DiagnosticPlacement.Place(output, [identity], identity, false)[identity]);
         Assert.Equal((record.Code, record.Display!.Range), (plain.Code, plain.Range));
-        var related = Assert.Single(WorkspaceCheck.Place(output, [identity], identity, true)[identity]);
+        var related = Assert.Single(DiagnosticPlacement.Place(output, [identity], identity, true)[identity]);
         Assert.Equal(record.Related![0].Range, Assert.Single(related.RelatedInformation!).Location.Range);
 
         var json = JsonSerializer.Serialize(result, DiagnosticJsonContext.Default.DiagnosticResult);
