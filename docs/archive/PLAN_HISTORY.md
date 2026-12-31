@@ -1856,3 +1856,8 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G4116** (harm: safe code read freed memory; it had come with the switch, W-751) by Q-1840 (W-753, DECISIONS R7-M864): a family's law is read at each application that something names, also where two laws meet at one that nothing names.
   - **G4117** (harm) by Q-1840 (W-753, DECISIONS R7-M864), as G4116.
   - **G4159** (harm: an internal error, `CheckFaulted_Kd`; it had come with the switch, W-751) by the first commit of Q-1854 (W-753, DECISIONS R7-M849): a look-up began a second one inside itself.
+  - **G1029** by Q-1788 (W-754, DECISIONS R7-M819): `alias N = i32` and its like: a Type as the target of a named alias is supported.
+  - **G878** by Q-1788 (W-754, DECISIONS R7-M819): a projection behind `::` (`::P.(K).Item`) is bound as the path below the `::`.
+  - **G3281** by Q-1788 (W-754, DECISIONS R7-M819): a projection behind `::` (`::S.Item`) is bound as the path below the `::`.
+  - **G4134** is one with G4167 (2026-12-31, the Middle's study `artifacts/units/repairs/g4134/page.md`: the same cause); its programs stand there.
+  - **G4166** is one with G4164 (2026-12-31, Front's study `artifacts/units/f-repairs/q1666n/rest/study.md`).

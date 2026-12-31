@@ -5,6 +5,7 @@ using Kimi;
 using Kimi.Checking;
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
+using Kimi.Csp;
 using Kimi.Lsp;
 using Xunit;
 

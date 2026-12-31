@@ -3,6 +3,7 @@
 using System.Text.Json;
 using Kimi.Checking;
 using Kimi.Compiler;
+using Kimi.Csp;
 using Kimi.Diagnostics;
 
 namespace Kimi.Lsp;
@@ -200,8 +201,9 @@ internal sealed partial class LspSession : IDisposable
             Targets = this.store.RevalidationTargets(),
             BaseTexts = baseTexts,
             Documents = views,
-            Settings = settings,
-            RelatedInformation = this.relatedInformationSupported,
+            SelectedProjects = settings.SelectedProjects,
+            Choose = this.Choose,
+            Place = this.Place,
             Projects = new(this.projects),
             Units = results,
             ChangedAfterBase = () => this.store.ChangedAfterBase,
@@ -258,6 +260,49 @@ internal sealed partial class LspSession : IDisposable
         }
 
         return kept?.ToArray();
+    }
+
+    // The one reader of UnitResult.View, which Place wrote.
+    private static PlacedResult Placed(UnitResult result) => (PlacedResult)result.View;
+
+    // SPEC 23.4: what the editor watches of each project that a search found. A needed project is watched at every target, the selected one
+    // or its default; an implicit one at the selected target or its default, which may be empty; one that does not load without a target,
+    // where the search starts from it. The Test unit takes the first product target with a row, else the first; test preparation records the
+    // selection's failure or the row's Unsupported_Kd (PLAN G1617). The run calls Choose and Place on the worker: they read their
+    // arguments and what initialize fixed, before the first check starts.
+    private List<WatchedProject> Choose(ProjectSearch search)
+    {
+        var watched = new List<WatchedProject>(search.Projects.Count);
+        foreach (var project in search.Projects)
+        {
+            var target = this.settings.Target ?? project.DefaultTarget;
+            if (project.State == ProjectState.Implicit)
+            {
+                watched.Add(new(project.Owner, [target ?? string.Empty], target ?? string.Empty));
+            }
+            else if (project.State == ProjectState.Unreadable)
+            {
+                if (project.Root)
+                {
+                    watched.Add(new(project.Owner, [], null));
+                }
+            }
+            else if (project.Needed)
+            {
+                string[] products = this.settings.AllTargets ? Array.ConvertAll(project.Targets, static x => x.Name) : target is null ? [] : [target];
+                var test = Array.Find(products, x => Array.Exists(project.Targets, y => y.Known && y.Name == x)) ?? products.FirstOrDefault();
+                watched.Add(new(project.Owner, products, test));
+            }
+        }
+
+        return watched;
+    }
+
+    private PlacedResult Place(CheckOutput output, IReadOnlyList<SourceIdentity> sources, SourceIdentity display)
+    {
+        var repairs = new Dictionary<SourceIdentity, List<LspRepair>>();
+        var reports = DiagnosticPlacement.Place(output, sources, display, this.relatedInformationSupported, repairs);
+        return new(reports, repairs.ToDictionary(static x => x.Key, static x => x.Value.ToArray()));
     }
 
     private void OnMessage(LspMessage message, long now)
@@ -714,7 +759,7 @@ internal sealed partial class LspSession : IDisposable
         {
             if (item is UnitResult result)
             {
-                this.Reconsider(result.Reports.Keys);
+                this.Reconsider(Placed(result).Reports.Keys);
             }
         }
     }
@@ -877,10 +922,11 @@ internal sealed partial class LspSession : IDisposable
         }
 
         var uris = this.changedReports; // Reconsidering never adopts a result, so the set is free again afterwards.
-        uris.UnionWith(result.Reports.Keys);
+        var reports = Placed(result).Reports;
+        uris.UnionWith(reports.Keys);
         if (previous is not null)
         {
-            foreach (var uri in previous.Reports.Keys)
+            foreach (var uri in Placed(previous).Reports.Keys)
             {
                 if (uris.Add(uri))
                 {
@@ -889,7 +935,7 @@ internal sealed partial class LspSession : IDisposable
             }
         }
 
-        foreach (var uri in result.Reports.Keys)
+        foreach (var uri in reports.Keys)
         {
             if (!this.contributors.TryGetValue(uri, out var set))
             {
@@ -928,12 +974,13 @@ internal sealed partial class LspSession : IDisposable
         }
 
         this.store.Unregister(result);
-        foreach (var uri in result.Reports.Keys)
+        var reports = Placed(result).Reports;
+        foreach (var uri in reports.Keys)
         {
             this.RemoveContributor(uri, key);
         }
 
-        this.Reconsider(result.Reports.Keys);
+        this.Reconsider(reports.Keys);
     }
 
     private void RemoveContributor(SourceIdentity uri, UnitKey key)
@@ -969,13 +1016,14 @@ internal sealed partial class LspSession : IDisposable
                         break;
                     }
 
-                    if (result.Reports[uri] is { Length: > 0 } contribution)
+                    var placed = Placed(result);
+                    if (placed.Reports[uri] is { Length: > 0 } contribution)
                     {
                         contributions.Add((key, contribution));
                     }
 
                     // SPEC 23.4: a candidate of the URI is one that every contributor sends with equal values.
-                    var candidates = result.Repairs.GetValueOrDefault(uri);
+                    var candidates = placed.Repairs.GetValueOrDefault(uri);
                     agreed = first ? candidates : Agree(agreed, candidates);
                     first = false;
                 }
@@ -1010,7 +1058,7 @@ internal sealed partial class LspSession : IDisposable
                     this.orderedContributions.Add(contribution);
                 }
 
-                payload = WorkspaceCheck.Merge(this.orderedContributions);
+                payload = DiagnosticPlacement.Merge(this.orderedContributions);
             }
 
             this.Publish(uri, payload);

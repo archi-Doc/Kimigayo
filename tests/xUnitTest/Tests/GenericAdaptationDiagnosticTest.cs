@@ -42,7 +42,7 @@ public class GenericAdaptationDiagnosticTest(ITestOutputHelper output)
         var identity = SourceIdentity.FromPath(path);
         foreach (var related in new[] { false, true })
         {
-            var sent = Assert.Single(WorkspaceCheck.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, related)[identity]);
+            var sent = Assert.Single(DiagnosticPlacement.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, related)[identity]);
             Assert.Equal(code, sent.Code);
             Assert.Equal(range, sent.Range);
             Assert.Contains(explanation, sent.Message, StringComparison.Ordinal);
