@@ -434,7 +434,7 @@ public sealed partial class Binding
             : OriginDisplay(origin, value, typeLevel, node) is var display && display.Kind == "expression" ? display.Text : $"<{display.Kind} origin: {display.Text}>";
 
     // The text of an Origin that a display writes for itself: every one in Hover, a projection's arguments in a record. An unnamed Origin
-    // of a body shows its place, in a sign as Braced's.
+    // of a body is a sign as Braced's: in Hover its place; in a record, which no edit elsewhere may change, its words (OriginWords) or its kind.
     private static string DisplayOrigin(BoundOrigin origin, HoverBudget? budget)
     {
         using var guard = budget?.Enter();
@@ -461,7 +461,12 @@ public sealed partial class Binding
             return string.Join(" and ", origin.Operands.Select(x => DisplayOrigin(x, budget)));
         }
 
-        var at = origin.Occurrence ?? origin.Binder;
+        if (budget is null && OriginWords(origin, null, typeLevel: true, null) is not null)
+        {
+            return Braced(origin, null, typeLevel: true, null);
+        }
+
+        var at = budget is null ? null : origin.Occurrence ?? origin.Binder;
         var position = at?.CodeContext.SourceDocument?.GetPosition(at.Span.Start);
         return position is { } location
             ? $"<{origin.Kind.ToString().ToLowerInvariant()} origin at {location.Line + 1}:{location.Character + 1}>"

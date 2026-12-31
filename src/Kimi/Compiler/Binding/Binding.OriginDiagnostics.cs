@@ -6,7 +6,7 @@
 //   storage Origin name (ReportUndeclaredStorageOrigin over Binding.Storage's StorageType, TypeNameSpan), a result that must write its
 //   Origin (ReportUnwrittenOrigin), an absent slot (ReportAbsentSlot), a name barred to a named nested function (ReportBarredOrigin) and a
 //   Name of a callable's header (ReportHeaderName, with its repair, WithoutHeaderName), each a ReportProblem row; the omitted-result Note
-//   (OmittedResultNote); an Origin relation record's end displays (OriginDisplay, SlotProjection, OriginIncludes), the atom that
+//   (OmittedResultNote); an Origin relation record's end displays (OriginDisplay, OriginWords, SlotProjection, OriginIncludes), the atom that
 //   supplied a row's record's end (RowSupplier) and the Borrow that supplies an end (BorrowSource, LocalBorrow), which the records of
 //   Binding.Diagnostics.cs and A5's through the publication's Relation row show and relate.
 // - Inputs: the failing node and the facts its check recorded in BindingReport (R7-E4 E4c: Related by role, Instance, Reasons and
@@ -83,12 +83,16 @@ public sealed partial class Binding
     private static Koto? SubjectOf(BoundOrigin origin)
         => origin is { Kind: OriginKind.Inference, Binder: MatchKoto or ForKoto or SyntaxFormKoto { Akind: KotoKind.NamedTerm } } ? KotoHelper.UnwrapParentheses(DeclaringPart(origin.Binder)!) : null;
 
-    // SPEC 23.1: an Origin by its display kind and string, one row per kind of Origin a record names and no default (PLAN G239): an
+    // An Origin that a relation record names: its row; one without a row is a broken contract (PLAN G239).
+    private static DiagnosticOrigin OriginDisplay(BoundOrigin origin, Koto? value, bool typeLevel = false, Koto? node = null)
+        => OriginWords(origin, value, typeLevel, node) ?? throw new InvalidOperationException($"A record names an Origin of kind {origin.Kind} that no display row shows (InternalInvariant; PLAN G239).");
+
+    // SPEC 23.1: an Origin by its display kind and string, one row per kind of Origin a record names, null for any other (PLAN G239): an
     // Origin expression for static, a parameter or receiver, a slot (a parameter's projection, SlotProjection) or a meet; the source
     // text of a Borrow, or of its Place, for a body-local finite Origin; the Type occurrence of an omitted slot, the local of a region
     // and the node of an Open stand-in, the one its fact names where the check failed (`node`: an evidence variable's occurrence; PLAN
-    // G2342), else its Binder. Any other Origin is a broken contract.
-    private static DiagnosticOrigin OriginDisplay(BoundOrigin origin, Koto? value, bool typeLevel = false, Koto? node = null)
+    // G2342), else its Binder.
+    private static DiagnosticOrigin? OriginWords(BoundOrigin origin, Koto? value, bool typeLevel, Koto? node)
     {
         switch (origin.Kind)
         {
@@ -140,7 +144,7 @@ public sealed partial class Binding
                     : origin.Binder!.ToString(); // OriginAtom gives every Projection and Anchor its binder.
                 return new("borrow", text);
             default:
-                throw new InvalidOperationException($"A record names an Origin of kind {origin.Kind} that no display row shows (InternalInvariant; PLAN G239).");
+                return null;
         }
     }
 

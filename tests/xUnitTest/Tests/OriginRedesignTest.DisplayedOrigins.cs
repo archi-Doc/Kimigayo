@@ -145,6 +145,22 @@ public partial class OriginRedesignTest
         Assert.Equal(displayed, c.Binding.HoverTypeName(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<VariableKoto>().Single(static x => x.NameKoto.IdentifierName == "again").TypeKoto!.TypeOf()!));
     }
 
+    // SPEC 23.1: a record's Type names an Origin that no program can write by the words of the relation records: a local, the region of a
+    // local, a temporary. It holds no line and column, so a line above changes no record.
+    [Theory]
+    [InlineData("    var mine = it@move\n    let item = mine.next()\n    return item", "{<borrow origin: mine>}")]
+    [InlineData("    var mine = it@move\n    let lent = mine@uniq\n    let item = lent.next()\n    return item", "{<omitted origin: lent>}")]
+    [InlineData("    let item = make().next()\n    return item", "{<omitted origin: I> and <borrow origin: make()>}")]
+    [InlineData("    let item = held.next()\n    return item", "{held}")]
+    public void ARecordNamesAnUnnamedOriginWithoutItsPlace(string body, string origins)
+    {
+        foreach (var above in new[] { string.Empty, "// A line above.\n" })
+        {
+            var check = DiagnosticCorpus.Check(above + "func f<I>(it: I, held: uniq/I, make: () -> I) -> i32\n    I is LendingIterator\n" + body + Main);
+            Assert.Equal($"expected i32, found Option<I.LentItem{origins}>", Assert.Single(check.Diagnostics, static x => x.Code == nameof(DiagnosticCode.TypeMismatch_Kd)).Label);
+        }
+    }
+
     // SPEC F.8: no entry of a list begins with `<`, so the sign of an Origin without a name is no Origin of a program.
     [Theory]
     [InlineData("func f(g: (ref{<omitted origin: ref/i32>}/i32) -> i32) -> i32 => 0")]
