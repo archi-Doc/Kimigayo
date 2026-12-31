@@ -240,6 +240,7 @@ public sealed partial class Binding
             this.stack.Clear();
             this.ended.Clear();
             this.keys.Clear();
+            this.SubjectKeys.Clear();
             this.scanned.Clear();
             this.projections.Clear();
             this.projectionMembers.Clear();

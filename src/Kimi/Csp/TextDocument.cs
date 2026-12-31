@@ -8,7 +8,7 @@ namespace Kimi.Csp;
 
 /// <summary>
 /// Holds the text of one open document in a pooled gap buffer (SPEC 23.4).
-/// This type is not thread-safe: only the state owner touches it.
+/// This type is not thread-safe: only the state owner's thread touches it.
 /// </summary>
 /// <remarks>
 /// Line starts follow the <see cref="SourceDocument"/> rule, so editor positions and diagnostics agree on CR, LF and

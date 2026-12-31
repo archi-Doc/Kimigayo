@@ -289,6 +289,18 @@ public sealed class LspProjectDiagnosticTest : IDisposable
     }
 
     [Fact]
+    public async Task TheDebugSettingReachesTheCheck()
+    {
+        const string Source = "#if debug\n    func one() -> i32 => true\n";
+        var project = this.WriteProject("App", ("main.kimi", Source));
+        await using var client = new LspTestClient();
+        await client.InitializeAsync("{\"checkQuietPeriodMs\":0,\"debug\":true}");
+        await client.OpenAsync(this.PathOf("App", "main.kimi"), Source);
+        await client.ReceiveAsync(x => LspTestClient.IsLog(x, $"{project} (Product {TargetProfile.Windows.Target}): Completed"));
+        Assert.Equal([[1]], await ListsAsync(client, this.PathOf("App", "main.kimi")));
+    }
+
+    [Fact]
     public async Task ProjectsWithTestsGetATestUnit()
     {
         var project = this.WriteProject("App", ("main.kimi", Valid + "#Test\nfunc check()\n    $expect(true)\n"));
