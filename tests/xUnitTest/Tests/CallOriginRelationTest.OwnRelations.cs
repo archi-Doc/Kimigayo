@@ -119,8 +119,12 @@ public partial class CallOriginRelationTest
                 let row = if open => better.f(a, b) else => spare
                 return row.name@follow
             public func main()
-                let (x, y, z): (i32, i32, i32) = (7, 35, 1)
-                let (a, b, c) = (Row.init(x@ref, 3), Row.init(y@ref, 9), Row.init(z@ref, 1))
+                let x: i32 = 7
+                let y: i32 = 35
+                let z: i32 = 1
+                let a = Row.init(x@ref, 3)
+                let b = Row.init(y@ref, 9)
+                let c = Row.init(z@ref, 1)
                 Console.writeLine("\(held(x@ref, y@ref)) \(written(y@ref)) \(best(x@ref, y@ref)) \(joined(a@ref, b@ref, c@ref, true)) \(joined(a@ref, b@ref, c@ref, false))")
             """;
         ScalarEmissionTest.EmitFixture("CallOriginOwnRelation", Source, "42 35 35 35 1\n");

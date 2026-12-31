@@ -280,6 +280,24 @@ public sealed partial class Binding
         return false;
     }
 
+    // SPEC 15.3.6: whether two different ones of `types` name an Origin that gives something, and one names an Origin that gives nothing. Where one alone gives, the common Type is its Type.
+    private bool GivesBesideNone(ReadOnlySpan<BoundType> types)
+    {
+        var (first, two) = ((BoundType?)null, false);
+        for (var i = 0; !two && i < types.Length; i++)
+        {
+            var gives = false;
+            foreach (var origin in !ReferenceEquals(first, types[i]) && types[i].CarriesOrigin ? this.SummaryOf(types[i]).Nodes : [])
+            {
+                gives |= this.Giving(origin, this.formingBody, null) is not null;
+            }
+
+            (first, two) = gives ? (types[i], first is not null) : (first, two);
+        }
+
+        return two && this.NamesCandidateless(types);
+    }
+
     // SPEC 15.3.6 ("What a bound gives"): what `bound`, a whole upper bound of a variable as `body` reads it, gives the variable's candidate in the
     // case whose borrows are `borrows`: itself; of a meet, the meet of the operands that give one; null, nothing, where it is a region without a
     // candidate, or a meet of such regions alone. `borrows` null: a solve's bound, which has no one case and is read while the body still gives its

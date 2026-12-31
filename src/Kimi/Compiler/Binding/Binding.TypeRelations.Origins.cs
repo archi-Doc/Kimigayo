@@ -477,7 +477,7 @@ public sealed partial class Binding
             }
 
             var common = Formed();
-            while (this.NamesCandidateless(parts) && this.JoinOwnRelations(common, polarity, ref origin, origins.AsSpan(0, row.Origins.Count), site.Site.Node))
+            while (this.GivesBesideNone(parts) && this.JoinOwnRelations(common, polarity, ref origin, origins.AsSpan(0, row.Origins.Count), site.Site.Node))
             {
                 common = Formed();
             }
@@ -506,7 +506,7 @@ public sealed partial class Binding
 
     // SPEC 15.3.6 ("own relations are those of every Type that has inference variables of its own", 14.9.2): whether a layer or a published condition of `common`, a place's Type,
     // shortens an Origin at a covariant position of it, `origin` or one of `origins`, which the parts give: one longer end that is not proven to outlive it joins it (CandidateMeet).
-    // The parts, each well formed, prove every one but beside a part whose region gives nothing (NamesCandidateless).
+    // The parts, each well formed, prove every one but where two of them give Origins beside a region that gives nothing (GivesBesideNone).
     private bool JoinOwnRelations(BoundType common, OriginVariance polarity, ref BoundOrigin? origin, Span<BoundOrigin> origins, Koto? use)
     {
         if (use is null || !common.FormsRelation)

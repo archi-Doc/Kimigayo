@@ -1097,7 +1097,7 @@ public sealed partial class Binding
                 given = given is null ? gives : i < row.Every || !this.OutlivesInCase(gives, given) ? this.Meet(given, gives) : given;
             }
 
-            form = recorded is null || given is not null ? form : form is null ? recorded : this.Meet(form, recorded);
+            form = recorded is null || given is not null || row.Uppers[i].Own ? form : form is null ? recorded : this.Meet(form, recorded);
         }
 
         return (given, given is null ? form : null, held);
