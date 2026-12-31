@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -78,12 +79,14 @@ public sealed partial class Binding
         return cause;
     }
 
-    // That nearest failed declaration (or conditional conformance) itself, which is Invalid (InvalidDeclarationCause).
+    // That nearest failed declaration (or conditional conformance) itself, which is Invalid (InvalidDeclarationCause). A Duplicate is a failure of the
+    // pair (SPEC 9.1), so it is no failed context of what stands inside either of the two.
     private Koto? FailedDeclarationContext(Koto declaration)
     {
         for (Koto? node = declaration; node is not null; node = node.Parent)
         {
-            if ((node is DeclarationKoto or SyntaxFormKoto { Akind: KotoKind.ConditionalConformance }) && this.InvalidDeclarationCause(node) is not null)
+            if ((node is DeclarationKoto or SyntaxFormKoto { Akind: KotoKind.ConditionalConformance }) && this.InvalidDeclarationCause(node) is { } cause &&
+                (ReferenceEquals(node, declaration) || this.RecordedFailure(cause) != BindingRequirement.Duplicate))
             {
                 return node;
             }

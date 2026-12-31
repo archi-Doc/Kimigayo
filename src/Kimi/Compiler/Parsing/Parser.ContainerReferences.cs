@@ -202,7 +202,7 @@ public static partial class Parser
     // only its one ". Name" follows, so a further suffix is the enclosing construct's.
     private static Koto ParseContractSelectorGroup(ref TokenReader reader)
     {
-        var group = ParseBareParenthesizedType(ref reader);
+        var group = ParseBareParenthesizedType(ref reader, asInputs: false, out _);
         if (ContinuesGroupedType(ref reader, group))
         {
             return ParseTypeSuffixes(ref reader, group, disambiguateGenerics: false);
