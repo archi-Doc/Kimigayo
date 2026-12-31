@@ -204,7 +204,7 @@ public sealed partial class Binding
                 return null;
             }
 
-            if (this.BindContainerQualifier(targetSyntax, symbol, scope, this.TypeContext(targetSyntax, scope)) is not { } reference)
+            if (this.BindContainerQualifier(targetSyntax, symbol, scope, this.TypeContext(targetSyntax)) is not { } reference)
             {
                 // SPEC 23.1.2 (rule W; F's ruling N1-5 (4)): the target's formation failed with its own record, which the alias reads directly.
                 this.CompleteDependent(alias, targetSyntax);
@@ -244,7 +244,7 @@ public sealed partial class Binding
     private (BindingSymbol? Symbol, Koto? Failed) SelectAliasTarget(Koto target, BindingScope scope)
     {
         var path = this.NamePath(target, scope);
-        return path.Symbol is not null || this.BindType(target, scope, this.TypeContext(target, scope)) is not null ? (path.Symbol, null) : (null, this.UnselectedTypeSite(target, out _));
+        return path.Symbol is not null || this.BindType(target, scope, this.TypeContext(target)) is not null ? (path.Symbol, null) : (null, this.UnselectedTypeSite(target, out _));
     }
 
     // Read only provenance that ordinary lookup actually selected in this target, and in the targets of the named aliases it goes through; no

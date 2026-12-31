@@ -279,7 +279,7 @@ public sealed partial class Binding
         if (qualifierPath.Symbol is { Declaration: GroupKoto container } group && (!container.IsRoot || BracedName(member.Left) is not null))
         {
             recorded = member.Left;
-            if (this.BindContainerQualifier(member.Left, group, scope, this.TypeContext(member.Left, scope)) is not { } formed)
+            if (this.BindContainerQualifier(member.Left, group, scope, this.TypeContext(member.Left)) is not { } formed)
             {
                 return null;
             }
@@ -303,7 +303,7 @@ public sealed partial class Binding
         recorded = null;
         var qualifier = qualifierPath.Symbol;
         Koto? projectionRecorded = null;
-        if (qualifierPath.End == PathEnd.Projection && UseNode(member.Left) is MemberAccessKoto projection && this.BindAssociatedProjection(projection, scope, this.TypeContext(projection, scope), out projectionRecorded) is { } projected)
+        if (qualifierPath.End == PathEnd.Projection && UseNode(member.Left) is MemberAccessKoto projection && this.BindAssociatedProjection(projection, scope, this.TypeContext(projection), out projectionRecorded) is { } projected)
         {
             // SPEC 8.5.2, 9.6 (PLAN G724 (a)): a projection qualifier is a Type whose members are its normal form's and its Constraints'
             // requirements: the Type path over the formed projection; construction (`.init`) is ConstructorMember's. A member missing
@@ -338,7 +338,7 @@ public sealed partial class Binding
         {
             // SPEC 15.3.1: such a left forms no Type for its member; the lists on its path are read all the same.
             return qualifier is not null && HasBracedSegment(member.Left) &&
-                this.BindContainerQualifier(member.Left, qualifier, scope, this.TypeContext(member.Left, scope)) is null
+                this.BindContainerQualifier(member.Left, qualifier, scope, this.TypeContext(member.Left)) is null
                 ? null : this.QualifierSelection(member, qualifier, name, scope, null);
         }
 
@@ -347,7 +347,7 @@ public sealed partial class Binding
             var originQualifier = qualifier.Declaration is not EnumKoto && qualifier.Named.Schema is { Origins.Count: > 0 };
             var callQualifier = originQualifier && IsCallee(member);
             if ((qualifier.Declaration is EnumKoto ? this.EnumQualifierType(member.Left, qualifier, scope, expected)
-                : this.BindType(member.Left, scope, this.TypeContext(member.Left, scope) with { CallQualifier = callQualifier })) is not { } qualifiedType)
+                : this.BindType(member.Left, scope, this.TypeContext(member.Left) with { CallQualifier = callQualifier })) is not { } qualifiedType)
             {
                 return null;
             }
@@ -366,7 +366,7 @@ public sealed partial class Binding
 
         if (qualifier.Declaration is GroupKoto group && (!group.IsRoot || BracedName(member.Left) is not null))
         {
-            return this.BindContainerQualifier(member.Left, qualifier, scope, this.TypeContext(member.Left, scope)) is { } groupType ? this.QualifierSelection(member, qualifier, name, scope, groupType) : null;
+            return this.BindContainerQualifier(member.Left, qualifier, scope, this.TypeContext(member.Left)) is { } groupType ? this.QualifierSelection(member, qualifier, name, scope, groupType) : null;
         }
 
         return this.QualifierSelection(member, qualifier, name, scope, null);
@@ -515,8 +515,8 @@ public sealed partial class Binding
         if (typeMember is not null && selected.EnumCase is null && qualifier?.Declaration is EnumKoto)
         {
             // Only Case construction may infer the enum qualifier's missing arguments.
-            var qualifiedType = this.BindTypeStructure(member.Left, scope, this.TypeContext(member.Left, scope));
-            if (qualifiedType is null || this.CompleteOrigins(qualifiedType, member.Left as TypeSemanticsKoto, member.Left, scope, this.TypeContext(member.Left, scope)) is not { } completeType)
+            var qualifiedType = this.BindTypeStructure(member.Left, scope, this.TypeContext(member.Left));
+            if (qualifiedType is null || this.CompleteOrigins(qualifiedType, member.Left as TypeSemanticsKoto, member.Left, scope, this.TypeContext(member.Left)) is not { } completeType)
             {
                 recorded = member.Left;
                 return null;

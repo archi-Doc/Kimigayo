@@ -407,6 +407,18 @@ public partial class CallOriginRelationTest
         string Placed(params string[] lines) => body.Replace("#", string.Concat(lines.Select(x => new string(' ', 4 * depth) + x + "\n")));
     }
 
+    // SPEC 8.2.3 ("between two finite Origins"), 15.6.5 (PLAN G4031): a block in a local's initializer stands in the body of the local: its `let`s are read there as their values, two finite Origins that never agree,
+    // and its `var`s are regions of that body, which the clause makes one.
+    [Theory]
+    [InlineData("let", "UnprovenConstraint_Kd: exit H.first(x, y)@follow")]
+    [InlineData("var", "")]
+    public void ABlockInALocalsInitializerReadsTheRegionsOfItsBody(string local, string records)
+    {
+        var program = "group H\n    public func first<A, B>(a: A, b: B) -> A\n        A is B\n        return a@move\n" +
+            $"public func main()\n    let a = 3\n    let b = 4\n    let r = do\n        {local} x = a@ref\n        {local} y = b@ref\n        exit H.first(x, y)@follow\n";
+        CompilationTestHelper.AssertRecordsAtLines(local, program, records);
+    }
+
     // SPEC 8.15.2, 15.2.3 (PLAN G3963; `g3963/mend/p/ow-*`): an initializer without a block has its struct's scope alone, and is judged in each case of its Property as a method is:
     // where s is ref, pick's a ends at the borrow of a temporary; where s is owner, at `static`.
     [Theory]
