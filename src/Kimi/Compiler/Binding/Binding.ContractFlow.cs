@@ -868,6 +868,14 @@ public sealed partial class Binding
 
     private static bool Chosen(BoundOrigin? origin, Koto? binder, Koto? inner) => NamesPerCall(origin, binder) || NamesPerCall(origin, inner);
 
+    // The Origins that no call chooses; no hidden part and not `static`.
+    private static BoundOrigin[] Unchosen(IEnumerable<BoundOrigin?> names, IEnumerable<Koto?> binders)
+    {
+        return [.. names.OfType<BoundOrigin>().Where(x => x is { OwnedType: null, Kind: not OriginKind.Static } && !Chosen(x))];
+
+        bool Chosen(BoundOrigin origin) => (origin.Binder is { } binder && binders.Contains(binder)) || origin.Operands.Any(Chosen);
+    }
+
     // Whether what a callable is given at a position of its signature may come out of a call of it there: by the result, or by what it may write in an input.
     private static bool Leaves(in OriginPlace place, bool result) => place.Held && (result || place.Written);
 
@@ -1091,14 +1099,6 @@ public sealed partial class Binding
 
     // What binds the Origins that a call of a Function part of the Types chooses.
     private IEnumerable<Koto?> Binders(BoundType[] types) => types.SelectMany(type => this.types.HandedCallables(type, out _).ToArray()).Select(static x => x.Binder);
-
-    // The Origins that no call chooses; no hidden part and not `static`.
-    private static BoundOrigin[] Unchosen(IEnumerable<BoundOrigin?> names, IEnumerable<Koto?> binders)
-    {
-        return [.. names.OfType<BoundOrigin>().Where(x => x is { OwnedType: null, Kind: not OriginKind.Static } && !Chosen(x))];
-
-        bool Chosen(BoundOrigin origin) => (origin.Binder is { } binder && binders.Contains(binder)) || origin.Operands.Any(Chosen);
-    }
 
     // SPEC 15.6.4, a body that the call does not see: the nodes of a callable's whole signature, the signatures inside it included, without the
     // Origins that it quantifies itself: those that it chooses per call, and those of what a call gives for a member's own Type parameters (Quantifies). An
