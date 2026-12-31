@@ -187,7 +187,7 @@ public sealed partial class Binding
         }
 
         var kind = ClassifyPart(node);
-        if (kind is not (PartKind.Function or PartKind.Case) || (CallableTarget(node) is null && !this.AsksOperands) || !this.AtClassifiedPosition(node))
+        if (kind is not (PartKind.Function or PartKind.Case) || !this.AtClassifiedPosition(node))
         {
             return false;
         }
@@ -443,7 +443,7 @@ public sealed partial class Binding
             return true;
         }
 
-        if (CallableTarget(node) is null || !this.AtClassifiedPosition(node) || !this.NeedsCallSignature(node, item, scope))
+        if (!this.AtClassifiedPosition(node) || !this.NeedsCallSignature(node, item, scope))
         {
             return false;
         }
