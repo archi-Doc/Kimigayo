@@ -487,7 +487,7 @@ public class DiagnosticPrecisionTest
     [InlineData("r12x", "func f(w: ref/Kimi.Weak<rc/i32>) => ()\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 1:15")]
     [InlineData("g08x", "struct Weak\n    public let x: i32\nfunc f(w: ref/Kimi.Weak<rc/i32>) => ()\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 3:15")]
     [InlineData("g09x", "func f(w: ref/::Kimi.Weak<rc/i32>) => ()\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 1:17")]
-    [InlineData("g13x", "alias W = Weak\nfunc f(w: ref/W<rc/i32>) => ()\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 1:11 x4")]
+    [InlineData("g13x", "alias W = Weak\nfunc f(w: ref/W<rc/i32>) => ()\nConsole.writeLine(\"ok\")\n", "InvalidTypeFormation_Kd 2:15", "Unsupported_Kd 1:11 x4")] // An alias takes no list, whatever its target is (SPEC 18.2.2).
     [InlineData("g15x", "alias W = Kimi.Weak\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 1:11 x9")]
     [InlineData("h03x", "alias Kimi.Weak<rc/i32>\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 1:7")]
     [InlineData("h04x", "let w = Weak<rc/i32>.init()\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 1:9")]

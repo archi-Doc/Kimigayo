@@ -76,9 +76,15 @@ public sealed partial class Binding
             return this.Record(test, BindingRequirement.InvalidTypeFormation, []);
         }
 
-        // SPEC 13.6.4: a target that is itself a Type parameter or an associated Type is invalid; a struct Core whose Type
-        // arguments depend on them is valid but not implemented.
-        var associated = HirTables.Symbol(test.Right)?.Kind == BindingSymbolKind.AssociatedType;
+        // SPEC 13.6.4: a target that is itself a Type parameter or an associated Type, by an alias too (18.2.2), is invalid; a struct Core
+        // whose Type arguments depend on them is valid but not implemented.
+        var named = UseNode(test.Right);
+        while (this.NamedAliasOf(named) is { } alias)
+        {
+            named = UseNode(alias.TargetSyntax);
+        }
+
+        var associated = HirTables.Symbol(named)?.Kind == BindingSymbolKind.AssociatedType;
         if (!associated && !target.IsAbstractType && this.HasRuntimeTypeDependency(target))
         {
             // SPEC 23.1.2: the inputs of a withheld target are the projections it holds, judged after the bodies.
