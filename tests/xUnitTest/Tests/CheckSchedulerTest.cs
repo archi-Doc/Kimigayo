@@ -516,6 +516,34 @@ public sealed class CheckSchedulerTest : IDisposable
         Assert.Equal([1], (await harness.PublishesAsync(added)).Select(static x => Codes(x).Length));
     }
 
+    // SPEC 23.4 (PLAN G4174): the same change before the search reads the listing: the search is refused as well, so the project of an open
+    // source, which it could not find, keeps its units and their lists. App is saved; Twin is a new project beside it.
+    [Theory]
+    [InlineData("App/App.kimiproj")]
+    [InlineData("App/Twin.kimiproj")]
+    public async Task ASearchThatMeetsAChangedListingRetiresNoUnit(string changed)
+    {
+        this.WriteProject("App");
+        var source = this.PathOf("App/Main.kimi");
+        File.WriteAllText(source, "error");
+        await using var harness = new SchedulerHarness();
+        harness.At(0).Open(source, "error");
+        harness.At(250);
+        await harness.RunCheckAsync();
+        var units = harness.Workspace.Units.Keys.ToHashSet();
+        Assert.Contains(units, key => key.Owner == SourceIdentity.FromPath(this.PathOf("App/App.kimiproj")));
+
+        harness.At(300).Change(source, 2, "error error");
+        harness.At(550);
+        await harness.RunCheckAsync(beforeCommit: () => harness.At(560).Watched(this.PathOf(changed)));
+        Assert.Equal(units, harness.Workspace.Units.Keys.ToHashSet());
+
+        harness.At(810);
+        await harness.RunCheckAsync();
+        Assert.Equal(units, harness.Workspace.Units.Keys.ToHashSet());
+        Assert.Equal([1, 2], (await harness.PublishesAsync(source)).Select(static x => Codes(x).Length));
+    }
+
     // SPEC 23.4: a project file that changes after the base keeps its project's former load for this run's search, so a project that is still
     // reached but no longer needed goes in this run, with its lists.
     [Fact]
