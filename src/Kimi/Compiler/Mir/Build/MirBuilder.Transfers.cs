@@ -94,7 +94,7 @@ internal sealed partial class MirBuilder
     // it abandons have ended their Inspection Loans (SPEC 14.10.3, 13.4: the pending left operand of each opened since its target
     // began). SPEC 14.10.3: an explicit source counts in unreachable code, so a value that does not complete leaves an assumed
     // delivery, secured by none, which places the value as Set places it and goes on through the drop tree where its source does
-    // (Target.Delivery).
+    // (Target.Delivery); one that the target does not take (Target.Takes) leaves none, and the transfer ends where it stands.
     private void Deliver(Koto node, int index, MirOperand value, bool completes, Koto source)
     {
         var continues = HirTables.Op(node) == HirOp.Continue;
@@ -102,8 +102,18 @@ internal sealed partial class MirBuilder
         var secures = !continues && !assumed; // Whether it has a result to secure (SPEC 16.2.2): an assumed delivery secures none.
         value = secures ? this.Secure(value, source) : value;
         var info = this.Info(node);
-        ref var target = ref this.Reach(index);
         var inner = info with { StatementStart = false };
+        var mark = this.targets[index].At.Mark;
+        if (assumed && !this.targets[index].Takes(source))
+        {
+            // SPEC 14.10.3: a value of Type Never that completes no construct has nothing to deliver, so the transfer leaves no scope: it
+            // ends where it stands, as its operand does on a line of its own, and the checks go on after it.
+            this.Diverge(node);
+            this.EndInspections(mark, inner);
+            return;
+        }
+
+        ref var target = ref this.Reach(index);
         if (secures && !target.Delivers && this.Departs(target.At.Depth))
         {
             // SPEC 16.2.2: the secured result is delivered after the Scope Exit of the scopes left: the target's Destination becomes a
@@ -121,18 +131,7 @@ internal sealed partial class MirBuilder
         }
 
         var (place, join) = target.Delivery(source, completes);
-        target.Joined |= !continues && join >= 0;
-        if (join < 0)
-        {
-            // SPEC 14.10.3: a value of Type Never that completes no construct ends after its cleanup; a function's goes on to its return.
-            join = target.Join;
-            if (index > 0)
-            {
-                this.body.Terminate(join = this.body.AddBlock(), MirTerminator.Unreachable(inner));
-            }
-        }
-
-        var mark = target.At.Mark;
+        target.Joined |= !continues;
         var entry = this.Exit(target.At.Depth, continues ? target.Continue : join);
         var runtime = this.Abandon(continues ? -1 : this.body.AddBlock(), mark, inner); // The runtime edge's first block, which places the result.
 
@@ -163,16 +162,7 @@ internal sealed partial class MirBuilder
         var next = this.body.AddBlock();
         this.body.Terminate(this.current, MirTerminator.Goto(entry, info, next));
         this.current = next;
-        foreach (var at in this.inspections)
-        {
-            // The assumed continuation, which this transfer's check edge alone enters, begins after the abandoned comparisons' Loans end:
-            // A5's flow clears each operand's root, so the comparison still built there reads it carrying no Loan (SPEC 14.10.3, 13.4).
-            if (at >= mark && this.Lent(this.arguments[at]))
-            {
-                this.body.Push(next, MirStatement.Of(MirStatementKind.EndBorrow, this.arguments[at].Place, inner));
-            }
-        }
-
+        this.EndInspections(mark, inner);
         if (secures && value.Kind == MirOperandKind.Move && this.body.Locals[value.Place.Root] is var secured &&
             this.MayNeedDrop(secured.Type))
         {
@@ -182,6 +172,20 @@ internal sealed partial class MirBuilder
             // into the target's Destination, which the continuation would then hold initialized.
             var sink = new MirPlace(this.body.AddLocal(compilation.Types, new(secured.Type, MirLocalKind.Temp, secured.Source)));
             this.body.Push(this.current, MirStatement.Assign(sink, MirRvalue.Use(this.body.AddOperand(value)), inner));
+        }
+    }
+
+    // A transfer's assumed continuation, which its check edge alone enters, begins after the Loans of the comparisons it abandons end, those
+    // opened since its target began (mark): A5's flow clears each operand's root, so the comparison still built there reads it carrying no
+    // Loan (SPEC 14.10.3, 13.4).
+    private void EndInspections(int mark, in SourceInfo info)
+    {
+        foreach (var at in this.inspections)
+        {
+            if (at >= mark && this.Lent(this.arguments[at]))
+            {
+                this.body.Push(this.current, MirStatement.Of(MirStatementKind.EndBorrow, this.arguments[at].Place, info));
+            }
         }
     }
 
@@ -344,9 +348,13 @@ internal sealed partial class MirBuilder
         // not split it.
         internal (MirPlace Place, int Continuation) Ending { get; set; } = (Destination, Join);
 
-        // SPEC 16.2.2, 14.10.3 (DECISIONS R4-M175, Q123): the place and continuation of a source, a body's value or a transfer's operand: one
-        // that completes goes into the Destination, a result temp after a departing exit, and on at its Break; an assumed one goes into Into
-        // and on at the Join, but one of Type Never completes only a construct of Type Never, so it goes on at the Check.
+        // SPEC 14.10.3 (DECISIONS Q123): whether it takes a source that does not complete: one of Type Never completes only a construct of
+        // Type Never, which has a Check, its Join.
+        internal readonly bool Takes(Koto source) => this.Check >= 0 || !IsNeverForm(source);
+
+        // SPEC 16.2.2, 14.10.3 (DECISIONS R4-M175): the place and continuation of a source, a body's value or a transfer's operand: one that
+        // completes goes into the Destination, a result temp after a departing exit, and on at its Break; an assumed one goes into Into and
+        // on at the Join, -1 for nowhere where it is not taken.
         internal readonly (MirPlace Place, int Continuation) Delivery(Koto source, bool completes)
         {
             if (completes)
@@ -354,7 +362,7 @@ internal sealed partial class MirBuilder
                 return (this.Destination, this.Break);
             }
 
-            return (this.Into, IsNeverForm(source) ? this.Check : this.Join);
+            return (this.Into, this.Takes(source) ? this.Join : -1);
         }
     }
 

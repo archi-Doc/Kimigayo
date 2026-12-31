@@ -629,6 +629,29 @@ public class NeverContinuationTest
         }
     }
 
+    // SPEC 14.10.3, 16.1.2 (DECISIONS Q123): a transfer whose value is of Type Never delivers nothing, so it leaves no scope and ends where it
+    // stands: the cleanup that a real path runs has that path's state alone, as where the value stands on a line of its own ({0} empty). A
+    // transfer that comes there has its own (fail-before: the record of each defer).
+    [Theory]
+    [InlineData("    label work: do\n        defer => show(s)\n        if c => {0}lose(s@move)\n        use(1)\n", "exit to work ", "")]
+    [InlineData("    var total: i32\n    label work: do\n        defer => use(total)\n        if c => {0}fail()\n        total = 3\n", "exit to work ", "")]
+    [InlineData("    label work: if c\n        defer => show(s)\n        if d => {0}lose(s@move)\n        use(1)\n    else => ()\n", "yield to work ", "")]
+    [InlineData("    label work: do\n        defer => show(s)\n        if c => {0}lose(s@move)\n        use(1)\n", "return ", "")]
+    [InlineData("    $abort(\"x\")\n    label work: do\n        defer => show(s)\n        if c => {0}lose(s@move)\n        use(1)\n", "exit to work ", "")]
+    [InlineData("    var total: i32\n    label work: do\n        defer => use(total)\n        if c => exit to work\n        if d => {0}fail()\n        total = 3\n", "exit to work ", "UninitializedPlace_Kd use(total)")]
+    public void ATransferOfANeverValueLeavesNoScope(string body, string transfer, string records)
+    {
+        foreach (var head in new[] { string.Empty, transfer })
+        {
+            var c = MinimalEmissionTest.Analyze(
+                "func fail() -> Never => fail()\nfunc lose(s: string) -> Never => fail()\nfunc show(s: ref/string) => ()\nfunc use(n: i32) => ()\n" +
+                "func f(c: bool, d: bool, s: string)\n" + body.Replace("{0}", head, StringComparison.Ordinal),
+                output: OutputKind.Library);
+            Assert.Empty(c.Binding.Issues);
+            Assert.Equal(records, MinimalEmissionTest.Problems(c));
+        }
+    }
+
     // SPEC 14.10.3's examples, and those of 14.9.2 that rest on it, each with its comment's answer; the two of a refined name wait for its
     // Effective Type (SPEC 14.10.1, PLAN P39).
     [Theory]
