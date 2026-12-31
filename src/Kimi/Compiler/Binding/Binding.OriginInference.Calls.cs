@@ -349,7 +349,9 @@ public sealed partial class Binding
 
             do
             {
-                this.Relate(ValueAt(longer.Origin, borrows) with { Own = longer.Own }, ValueAt(shorter.Origin, borrows), cases.And(RegionCases.Exact(borrows, numbers)), longer.Own);
+                var (above, below, at) = (ValueAt(longer.Origin, borrows), ValueAt(shorter.Origin, borrows), cases.And(RegionCases.Exact(borrows, numbers)));
+                var own = longer.Own || this.HasOwn(below.Origin, above.Origin, at); // As where the bound is handed on (HandBound).
+                this.Relate(above with { Own = own }, below, at, own);
             }
             while (!(borrows = borrows.Next(numbers)).IsNone);
         }

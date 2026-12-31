@@ -93,6 +93,40 @@ public partial class CallOriginRelationTest
         CompilationTestHelper.AssertRecordsAtLines(form + "-way", OwnTypes + body.Replace("%", $"ref{{{named}}}") + Main, string.Empty);
     }
 
+    // SPEC 15.3.6, 10.8: an empty shelf for views, made with a function that reads one, has no value of its layer's own yet: its declared Type gives it one, and by itself the shelf is not Owned, whichever function
+    // makes it, and beside a part (`.None`) that gives nothing too: what that part's own place is bound by goes on to the shelf's Origin as the relation that it is there.
+    // Fail-before: each call with a written Closure beside `.None` refused the declared Type, and all were Owned.
+    [Theory]
+    [InlineData("plain(any)")]
+    [InlineData("plain(func [] (x: ref/%) -> bool => true)")]
+    [InlineData("beside(.None, any)")]
+    [InlineData("beside(.None, func [] (x: ref/%) -> bool => true)")]
+    [InlineData("before(any, .None)")]
+    [InlineData("before(func [] (x: ref/%) -> bool => true, .None)")]
+    public void AnOwnRelationThatIsHandedOnStaysOne(string call)
+    {
+        const string Shelf = """
+        func needOwned<T>(value: T) -> ()
+            T is Owned
+        struct View {origin a}
+            public let name: ref{a}/string
+        struct Shelf<T>
+            public var last: Option<T>
+            let fits: (T) -> bool
+            public init(fits: (T) -> bool)
+                self.last = .None
+                self.fits = fits@move
+        func plain<T>(fits: (T) -> bool) -> Shelf<T> => Shelf.init(fits@move)
+        func beside<T>(w: Option<ref/T>, fits: (T) -> bool) -> Shelf<T> => Shelf.init(fits@move)
+        func before<T>(fits: (T) -> bool, w: Option<ref/T>) -> Shelf<T> => Shelf.init(fits@move)
+
+        """;
+        var made = Shelf + "func any(x: ref/View) -> bool => true\nfunc make(k: ref{origin e}/View{origin b}) -> Shelf<ref{e}/View{b}>\n    b outlives e\n    let s = " + call.Replace("%", "View{b}", StringComparison.Ordinal) + "\n    return s@move\n";
+        CompilationTestHelper.AssertRecordsAtLines($"{call}: declared", made + Main, string.Empty);
+        var owned = Shelf + "func any(x: ref/View{static}) -> bool => true\nfunc make() -> ()\n    let s = " + call.Replace("%", "View{static}", StringComparison.Ordinal) + "\n    needOwned(s@move)\n";
+        CompilationTestHelper.AssertRecordsAtLines($"{call}: owned", owned + Main, "UnprovenConstraint_Kd: needOwned(s@move)");
+    }
+
     // The programs that the rule opens, run: a borrow of a local through the function held, and a join of the better row with a spare one.
     [Fact]
     public void AHeldFunctionTakesABorrowOfALocal()

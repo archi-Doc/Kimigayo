@@ -5110,6 +5110,7 @@ public sealed partial class Binding
 
     // SPEC 15.6.5 ("a relation on the Origin so obtained"), 8.15.2 (PLAN G3087): `bound`, an upper bound of `region`, whose value is `values`, goes on to each region
     // of the body that the slot is in some case, in the cases where the slot is it alone (AloneCases), which the recorded bound carries; where it is a meet alone, to that meet's operands (RecordOperands).
+    // One that the region has as an own relation stays that: it helped to choose the value, and gives it no candidate (15.3.6).
     private void HandBound(BoundOrigin region, ReadOnlySpan<RegionEntry> values, RegionBound bound, ExecutableBody body)
     {
         foreach (var entry in values)
@@ -5122,7 +5123,7 @@ public sealed partial class Binding
                 var end = cases.Count;
                 for (var i = start; i < end; i++)
                 {
-                    var placed = bound with { Cases = cases[i] };
+                    var placed = bound with { Cases = cases[i], Own = bound.Own || this.HasOwn(value, bound.Origin, cases[i]) };
                     if (meet)
                     {
                         this.RecordOperands(placed, value, region, body);
@@ -5136,6 +5137,20 @@ public sealed partial class Binding
                 cases.RemoveRange(start, end - start);
             }
         }
+    }
+
+    // Whether `source` bounds `region` as an own relation (RegionBound.Own) in all of `cases`.
+    private bool HasOwn(BoundOrigin region, BoundOrigin source, RegionCases cases)
+    {
+        foreach (var bound in CollectionsMarshal.AsSpan(this.Region(region)?.Parents))
+        {
+            if (bound.Own && ReferenceEquals(bound.Origin, source) && cases.Within(bound.Cases))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // SPEC 15.6.5, 8.15.2: the cases of `entry`, of the published row `values`, composed for `body`, where the row's slot is that entry's Origin alone, appended to
