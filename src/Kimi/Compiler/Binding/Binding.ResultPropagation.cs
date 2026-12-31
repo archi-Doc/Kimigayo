@@ -398,7 +398,7 @@ public sealed partial class Binding
     }
 
     // SPEC 10.5.1, 14.9.2 (DECISIONS BU-43, BU-74): whether a waited source's parts are bound since, by its call (TakeWaiting) or its
-    // join's step 3, whoever bound them, through the forms that made its anonymous functions wait (CallableTarget): bound, a form that
+    // join's step 3, whoever bound them, through the forms that made its anonymous functions wait (PositionTarget): bound, a form that
     // delivers one, an aggregate each of whose parts at least one (LiteralPart) was or failed (PartFailed: a failed part takes no part
     // in its whole's waiting, as in SourcesAwait, U1.6h site 2; SPEC 23.1.2); a Waiting result target is bound since by its
     // outcome (ResultContext.Wait; DECISIONS BU-87), a decision whatever its sources hold since. Position waiting (Deferred), not a
