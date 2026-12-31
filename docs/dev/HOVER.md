@@ -19,6 +19,10 @@ they do not change language guarantees or mark pending work as supported.
   complete Type and contextual Copy result. Callable uses add variable facts to the existing call contract/effect facts.
   Complete generic Types and Semantics/target pairs retain their declarations and constraints without a guessed owner/Core.
   `HoverExplanations` owns common Semantics and operation wording; operation descriptions are shared by parsed form.
+- A named alias of a Type shows its header as written and, below it, what every Type's Hover shows of the completed Type: the Type with its Origins, its Semantics and Copy. `Binding.NamedAliasType` answers, through
+  `SemanticQuery`: at the declaration the target as it completes there, at a use the same with the bindings of the use's path. An alias of a group or a Kotonoha shows its header alone, and so does one whose
+  target forms no Type, has a refused part (a Constraint, for one) or names an associated Type that nothing determines. Where a Type forms over its failure (an Origin Name that nothing declares, a
+  projection whose condition fails), it is shown as a Field's is.
 - Parser anchors distinguish the `@` token, operation name and explicit Type arguments, even when an operand fails Binding.
   Only established syntax selects a general operation description; it is independent of use-site legality.
 - Virtual declarations retain their original public contract; overrides additionally display their own header and comments.
