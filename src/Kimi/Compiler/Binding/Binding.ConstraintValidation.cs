@@ -214,26 +214,11 @@ public sealed partial class Binding
         node.ReportIn(store, problem.Requirement, problem.Code, evidence: [$"{name} admits {text}, and a borrow needs an outer-Origin slot"], note: "A pair layer stores an outer Origin in its binder's borrow cases, which this occurrence does not name (SPEC 8.1.2)", condition: problem.Condition);
     }
 
-    // The argument a selected call binds a Callable clause's slot with (CallableOriginFailure's ArgumentBinding).
-    private Koto? CallableArgument(Koto use, IsKoto clause)
-    {
-        if (use is not InvocationKoto invocation || this.SelectionOf(invocation) is not { Target.Declaration: FunctionKoto function } plan ||
-            HirTables.Constraint(clause)?.Subject is not { Kind: BoundTypeKind.Parameter, Symbol: { } slot })
-        {
-            return null;
-        }
-
-        foreach (var operation in plan.ArgumentOperations)
-        {
-            if (operation is { Source: { } source, ParameterIndex: >= 0 and var index } && index < function.Parameters.Count &&
-                HirTables.TypeOf(function.Parameters[index].Type) is { } pattern && ReferenceEquals(CallableSlotType(pattern, CallSlotOwner(function))?.Symbol, slot))
-            {
-                return source;
-            }
-        }
-
-        return null;
-    }
+    // The argument that holds the Callable slot `slot` in a selected call (HolderAt), as the trial locates it (CallableOriginFailure); else
+    // `use`.
+    private Koto CallableArgument(Koto use, BindingSymbol? slot)
+        => use is InvocationKoto call && this.SelectionOf(call) is { Target.Declaration: FunctionKoto function } plan && slot is not null
+            ? this.HolderAt(call, new(function), plan.ArgumentToParameter, slot) : use;
 
     // R7-C3 (B1'; SPEC 8.2.3, 23.1.2; F's C2 rulings 250, 252, 255): the declarations' premise failures reach their fixpoint before the
     // bodies are bound, so no reader records against a premise whose verdict can still change. A premise fails only on a failed fact (its
@@ -1308,8 +1293,8 @@ public sealed partial class Binding
             return this.RecordConstraint(use, ConstraintProof.Unknown, proposition is null ? [] : [this.PropositionFact(use, proposition)], state);
         }
 
-        var at = this.CallableArgument(use, clause) ?? use; // Located as the trial locates it (CallableOriginFailure).
-        return this.RecordCallableConstraint(use, new(clause, fact.Proposition, this.ContractFact(at, fact.Failure, use)), state);
+        var slot = HirTables.Constraint(clause)?.Subject is { Kind: BoundTypeKind.Parameter, Symbol: { } subject } ? subject : null;
+        return this.RecordCallableConstraint(use, new(clause, fact.Proposition, this.ContractFact(this.CallableArgument(use, slot), fact.Failure, use)), state);
     }
 
     // A proof of a proposition from `site` (QuerySite; PLAN G651 a1), settled where it is no longer combined (EndProof).

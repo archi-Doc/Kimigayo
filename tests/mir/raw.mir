@@ -104,7 +104,7 @@ fn addresses @25
       StorageDead(_9) @63 s2
       StorageDead(_8) @53 s2
       StorageDead(_6) @46 s2
-      unreachable check bb1 @38 s1
+      goto bb1 @38 s1
 fn derefCompare @67
   _0: () return @67
   _1: raw/string arg p @68

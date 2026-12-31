@@ -306,7 +306,7 @@ fn blockedTest @117
   bb7:
       StorageDead(_6) @128 s2
       StorageDead(_5) @126 s1
-      unreachable check bb4 @127 s1
+      goto bb4 @127 s1
   bb8:
       StorageDead(_3) @132 s1
       goto bb3 @117
@@ -333,7 +333,7 @@ fn blockedTest @117
   bb14:
       StorageDead(_10) @128 s4
       StorageDead(_9) @126 s1
-      unreachable check bb11 @127 s1
+      goto bb11 @127 s1
   bb15:
       StorageDead(_13) @121
       StorageDead(_2) @122
