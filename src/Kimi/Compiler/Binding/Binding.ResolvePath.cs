@@ -27,7 +27,7 @@ namespace Kimi.Compiler;
 //   F's ruling N1-13 B1), once;
 //   NamePath, the only entry outside this file, reads the published lookup on every later call, so every reader of a failed walk
 //   (UnselectedTypeSite's record, the node an alias rests on) reads the step the walk failed at. The row is the use's position's (UseRow),
-//   which no caller passes and no column stores.
+//   which no caller passes and no column stores. A header that is bound a second time (CompleteImplementationOrigins) is looked up a second time.
 // - A member access a former selects (SelectMember, BaseMember, ConstructorMember, a length argument's group member, the qualified Case
 //   pattern) is published by PublishPath too, as a MemberAccess step: its member, lookup, side and Type-path qualifier; a second
 //   publication keeps the side (R7-N1c). A projection path's selection (an associated Type, a member Type of its normal form) is its
