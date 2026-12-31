@@ -717,7 +717,7 @@ public static partial class Parser
     private static Koto ParseRequire(ref TokenReader reader)
     {
         var start = reader.Read().Span.Start;
-        var condition = ParseHeaderExpression(ref reader);
+        var condition = ParseCondition(ref reader);
         reader.TrySkipSeparatorsTo(TokenKind.Else);
         reader.Expect(TokenKind.Else);
         var parsedBody = ParseRequiredBody(ref reader);
