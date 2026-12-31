@@ -235,6 +235,17 @@ public sealed class NamedConditionTest
     public void ACastRefusesWhatItCannotTake(string declarations, params string[] records)
         => Assert.Equal(records, Records(Pets + declarations));
 
+    // SPEC 13.6.5, 14.10.1: a Type that is no `s/D` is refused with the word what a Type is for there; one that names no struct is not.
+    [Theory]
+    [InlineData("i32", "a Type is written here only to cast an object")]
+    [InlineData("ref/Dog", "a Type is written here only to cast an object")]
+    [InlineData("objref/i32", null)]
+    public void ATypeIsWrittenOnlyToCastAnObject(string type, string? note)
+    {
+        var error = Assert.Single(DiagnosticCorpus.Check($"{Find}{Pets}func f()\n    if find(3) as n: {type} => ()\npublic func main() => ()\n").Diagnostics);
+        Assert.Equal(("InvalidTypeFormation_Kd", note), (error.Code, error.Note));
+    }
+
     // SPEC 13.6.5 Target completion, 15.8.1: a base of the View Target has the Origins that it has there, and its erasure is judged once, at the
     // cast; any other target has static ones, so what a cast finds may live on, and takes nothing shorter.
     [Theory]
