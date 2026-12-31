@@ -513,6 +513,26 @@ public sealed class LspProjectDiagnosticTest : IDisposable
         Assert.Equal([[1], []], lists);
     }
 
+    // SPEC 23.4 (PLAN G4187): when the project file names no target any more, its Test unit goes as its Product unit does, and their list with
+    // them: without a target nothing decides later whether the Test unit stays.
+    [Fact]
+    public async Task AProjectWithoutATargetRetiresItsTestUnitAndItsList()
+    {
+        const string Source = "func one( -> i32\n";
+        var project = this.WriteProject("App", ("main.kimi", Source));
+        var main = this.PathOf("App", "main.kimi");
+        await using var client = new LspTestClient();
+        await client.InitializeAsync();
+        await client.OpenAsync(main, Source);
+        await client.ReceiveAsync(x => LspTestClient.IsLog(x, $"{project} (Test {TargetProfile.Windows.Target}): Completed"));
+
+        this.WriteProject("App", ("main.kimi", Source), "Targets={}");
+        await client.NotifyAsync("workspace/didChangeWatchedFiles", $"{{\"changes\":[{{\"uri\":\"{LspTestClient.Uri(project)}\",\"type\":2}}]}}");
+        await client.ReceiveAsync(x => LspTestClient.IsLog(x, $"{project} (Product): Blocked"));
+        var lists = await ListsAsync(client, main);
+        Assert.Equal([[0, 0], []], lists);
+    }
+
     // The start lines of each list sent for a document so far; the answer to a request follows every list of the results adopted before it.
     private static async Task<int[][]> ListsAsync(LspTestClient client, string path)
     {
