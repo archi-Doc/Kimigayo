@@ -34,6 +34,8 @@ public partial class ContractBindingTest
     private const string SizedGet = "contract Sized\n    property size: i32 has get";
     private const string PutRef = "contract Puts\n    func put<T>(self, x: ref/T) -> i32";
 
+    private const string HiddenType = "public group Api\n    struct Hidden\n        public init() => ()\n    public contract Give\n        REQUIREMENT\n    public struct S\n        Self is Give\n        public init() => ()\n        IMPLEMENTATION\n";
+
     private const string Get32 = "\n    public func get(self: ref/Self) -> i32 => 0";
     private const string Get64 = "\n    public func get(self: ref/Self) -> i64 => 0";
 
@@ -1156,15 +1158,14 @@ public partial class ContractBindingTest
     [InlineData("w-prop, the other fits", SizedGet, "Sized", "public var size: i32 = 0\n    public var size: string = \"\"", "1*DuplicateBinding_Kd")]
     [InlineData("one Type twice", "contract Pairs<K, V>\n    func pick(self, k: ref/K, v: V) -> i32", "Pairs<i32, i32>", "public func pick(self, k: ref/i32, v: i32) -> i32 => v\n    public func pick(self, a: ref/i32, b: i32) -> i32 => b", "1*DuplicateBinding_Kd")]
     public void AConformanceRestsOnADuplicatedImplementation(string form, string contract, string reference, string members, string records)
-        => AConformanceRestsOnAFailedImplementation(form, contract, reference, members, records);
+        => this.AConformanceRestsOnAFailedImplementation(form, contract, reference, members, records);
 
     // As above: a Type of the implementation that is less accessible than its member.
     [Theory]
     [InlineData("x-acc-w", "func give(self, h: ref/Hidden) -> i32", "public func give(self, h: ref/Hidden) -> i32 => 1", "2*InaccessibleBinding_Kd")]
     [InlineData("x-acc-wr", "func give(self, h: i32) -> i32", "public func give(self, h: i32) -> Hidden => Hidden.init()", "1*InaccessibleBinding_Kd 1*IncompatibleContractImplementation_Kd")]
     public void AConformanceRestsOnALessAccessibleType(string form, string requirement, string implementation, string records)
-        => Assert.Equal(form + ": " + records, form + ": " + DiagnosticCorpus.RecordProfile(
-            $"public group Api\n    struct Hidden\n        public init() => ()\n    public contract Give\n        {requirement}\n    public struct S\n        Self is Give\n        public init() => ()\n        {implementation}\n"));
+        => Assert.Equal(form + ": " + records, form + ": " + DiagnosticCorpus.RecordProfile(HiddenType.Replace("REQUIREMENT", requirement).Replace("IMPLEMENTATION", implementation)));
 
     // SPEC 8.8.3, 23.1.2 (DECISIONS R7-M650): a parent's path through a child Contract "has its own verification, which does not rest on the
     // child's, while the child's conformance rests on it". So where a child's clause fails, by a missing implementation (8.6.3), as a duplicate

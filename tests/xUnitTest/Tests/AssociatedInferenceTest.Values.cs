@@ -315,6 +315,9 @@ public partial class AssociatedInferenceTest
 
     private const string NopeRecords = "UnprovenConstraint_Kd: Self is C | UnresolvedBinding_Kd: associate IO.I is Nope";
 
+    // C2's condition at D asks for B's conformance, which fails.
+    private const string ConditionFails = "contract C\n    associate X\ncontract C2: C\n    func b(self: ref/Self) -> Self.X\n    func n(self: ref/Self) -> i32\nstruct D<T>\n    T is B\n    Self is C2 when T is K\n        public func b(self: ref/Self) -> i32 => $abort(\"x\")\nMEMBERstruct B\n    Self is K\n    public func k(self: ref/Self) -> ref{self}/i32 => $abort(\"x\")\ncontract K\n    func k(self: ref/Self) -> ref{static}/i32\n";
+
     // Rows as CompilationTestHelper.AssertRecordsAtLines reads them: (unit, form, program, records).
     [Theory]
     [InlineData("guard", "n1-d", C4N1D, "AssociatedTypeInferenceFailed_Kd: Self is DC | ...")]
@@ -643,10 +646,7 @@ public partial class AssociatedInferenceTest
     public void AConformanceRestsOnItsConditionsFailedConformanceInEveryOrder(string form, string result, string records)
         => CompilationTestHelper.AssertRecordsInEveryOrder(
             form,
-            "contract C\n    associate X\ncontract C2: C\n    func b(self: ref/Self) -> Self.X\n    func n(self: ref/Self) -> i32\n" +
-                "struct D<T>\n    T is B\n    Self is C2 when T is K\n        public func b(self: ref/Self) -> i32 => $abort(\"x\")\n" +
-                (result.Length == 0 ? string.Empty : $"        public func n(self: ref/Self) -> {result} => $abort(\"x\")\n") +
-                "struct B\n    Self is K\n    public func k(self: ref/Self) -> ref{self}/i32 => $abort(\"x\")\ncontract K\n    func k(self: ref/Self) -> ref{static}/i32\n" + CircleMain,
+            ConditionFails.Replace("MEMBER", result.Length == 0 ? string.Empty : $"        public func n(self: ref/Self) -> {result} => $abort(\"x\")\n") + CircleMain,
             records);
 
     // PLAN G3554 (SPEC 15.4.3, 8.5.5): the default of a result is the one that the value of an input gives, though D's X, which the input holds, is
