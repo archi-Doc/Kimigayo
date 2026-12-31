@@ -85,11 +85,11 @@ public partial class CallOriginRelationTest
         CompilationTestHelper.AssertRecordsAtLines(clause, program, string.Empty);
     }
 
-    // A family that is specified wrongly: the clause's binding of the input leaves no application of it behind (a record more at the input), so the records are those without the clause's name.
+    // A family that is specified wrongly: the clause's binding of the input leaves no borrow layer of it behind (a record more at the input), so the records are those without the clause's name.
     [Theory]
     [InlineData("ref{v}/i32")]
     [InlineData("ref/i32")]
-    public void AnApplicationThatAClauseNamedIsJudgedOnce(string named)
+    public void ALayerThatAClauseNamedIsJudgedOnce(string named)
     {
         var program = "contract L\n    associate V{origin p}\nstruct K {origin s}\n    Self is L\n    associate L.V{origin p} is ref{p}/ref{s}/i32 for ref{p}/Self\n    let a: ref{s}/i32\n" +
             $"struct D\n    let n: i32\n    public func apply<F>(f: F, k: ref/i32, v: ref/K{{k}}.(L).V{{k}}) -> ()\n        F is Callable<({named}) -> ()>\n        return\npublic func main() => ()\n";
