@@ -51,12 +51,13 @@ public sealed partial class Binding
     };
 
     // A later declaration's record: its name, at its declaring syntax, an anonymous function's parameter at its own name (RecordRedeclared's
-    // part), related to the earliest declaration it collides with (`role`, its Related fact's).
+    // part) and a Function Type's input at its own (RepeatsInputName), related to the earliest declaration it collides with (`role`, its Related fact's).
     private static void ReportDuplicate(Koto node, DiagnosticCollection? store, in BindingProblem problem, Koto first, long role, SourceSpan? parameter)
     {
         var name = node switch
         {
             FunctionKoto function when parameter is { } at => function.Parameters.First(x => x.InternalNameSpan == at).InternalName,
+            FunctionTypeKoto signature => signature.InputNames!.First(x => x.Span == parameter).Name!,
             AliasKoto alias => alias.Name!,
             IsKoto conformance => conformance.Right.ToString(),
             _ => HirTables.Symbol(node)?.Name ?? (node as FunctionKoto)?.Name ?? "declaration",
@@ -99,6 +100,13 @@ public sealed partial class Binding
 
     // Whether a declaration collides with an earlier one, so its Duplicate is reported; an earlier one's is derived from it.
     private bool IsLaterDuplicate(Koto node) => this.duplicateDeclarations[node].Parent is { } parent && !ReferenceEquals(parent, node);
+
+    // Whether a declaration is one of a pair, the earlier one too, or repeats an inherited Name or a contextual binding, which join no pair.
+    private bool IsDuplicate(Koto node)
+        => HirTables.State(node) == BindingState.Invalid && (this.duplicateDeclarations[node].Parent is not null || this.RecordedFailure(node) == BindingRequirement.Duplicate);
+
+    // As IsDuplicate, without the earlier one of the pair: what is left of a group is the functions that the Duplicates do not concern, each once.
+    private bool RepeatsAnother(Koto node) => this.IsDuplicate(node) && !ReferenceEquals(this.duplicateDeclarations[node].Parent, node);
 
     // SPEC 23.1.2: the step after the pass's last pairwise check (BindDeclarations' PrepareSpecializations; Index declared every scope),
     // when every pair is known: a later declaration's problem relates the earliest it collides with (Related); one that collides with later

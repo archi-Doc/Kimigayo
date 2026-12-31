@@ -192,36 +192,11 @@ internal sealed class WorkspaceCheck
             Project = project,
             Members = members,
             ProductMembers = productMembers,
-            ProductReferences = References(project.ProjectFile.Dependencies, directory),
-            TestReferences = References(project.ProjectFile.TestDependencies, directory),
+            ProductReferences = DependencyConfiguration.AcceptedProjects(project.ProjectFile.Dependencies, directory),
+            TestReferences = DependencyConfiguration.AcceptedProjects(project.ProjectFile.TestDependencies, directory),
             HasTestSources = project.ProjectFile.TestSources.Length != 0,
             Inputs = recorded,
         };
-    }
-
-    // The project files discovery follows: only references the configuration accepts (DependencyConfiguration.ValidateReference, which the
-    // load applies to Dependencies and test resolution to TestDependencies), so every path discovery loads is a project file.
-    private static string[] References(Dictionary<string, DependencyReference> references, string directory)
-    {
-        var paths = new List<string>(references.Count);
-        foreach (var (name, reference) in references)
-        {
-            List<string>? invalid = null;
-            DependencyConfiguration.ValidateReference(name, reference, ref invalid);
-            if (invalid is null && reference.Project is { } project)
-            {
-                try
-                {
-                    paths.Add(Path.GetFullPath(project, directory));
-                }
-                catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
-                {
-                    // The check reports the invalid reference.
-                }
-            }
-        }
-
-        return paths.ToArray();
     }
 
     // Lists the project files in a directory and in every ancestor; false when a listing is pending or unreadable, or lists a name that
@@ -456,8 +431,7 @@ internal sealed class WorkspaceCheck
             else
             {
                 var file = item.Project.ProjectFile;
-                var defaultTarget = file.SelectTarget(null).Target ?? (TargetProfile.Host is { } host && file.Targets.Contains(host.Target, StringComparer.Ordinal) ? host.Target : null);
-                projects.Add(new(path, ProjectState.Loaded, roots.Contains(path), active.Contains(path), Array.ConvertAll(file.Targets, static x => new SearchedTarget(x, TargetProfile.Find(x) is not null)), defaultTarget));
+                projects.Add(new(path, ProjectState.Loaded, roots.Contains(path), active.Contains(path), Array.ConvertAll(file.Targets, static x => new SearchedTarget(x, TargetProfile.Find(x) is not null)), file.DefaultTarget()));
             }
         }
 
@@ -525,9 +499,10 @@ internal sealed class WorkspaceCheck
                     var testKey = new UnitKey(path, UnitKind.Test, testTarget);
                     plans.Add(new(testKey, item, path, CheckMode.Test, members));
 
-                    // The product results decide whether the planned unit is required and a former one stays (ProductsDone).
+                    // The product results decide whether the planned unit is required and a former one stays (ProductsDone); before them
+                    // TestSources alone require it.
                     required.UnionWith(this.start.Units.Keys.Where(x => x.Owner == path && x.Kind == UnitKind.Test));
-                    if (item?.HasTestSources == true)
+                    if (CheckService.ChecksTests(item?.HasTestSources == true, TestPresence.No))
                     {
                         required.Add(testKey);
                     }
@@ -637,7 +612,7 @@ internal sealed class WorkspaceCheck
 
                 var presence = this.VisitUnit(inputs, plan);
                 decided &= presence is not null;
-                requiresTest |= presence is TestPresence.Yes or TestPresence.Unknown;
+                requiresTest |= presence is { } found && CheckService.ChecksTests(plan.Project?.HasTestSources == true, found);
             }
 
             if (testPlan is null || !decided)
@@ -645,7 +620,6 @@ internal sealed class WorkspaceCheck
                 continue;
             }
 
-            requiresTest |= testPlan.Project?.HasTestSources == true;
             if (testPlan.Project is { Project: null })
             {
                 this.VisitUnit(inputs, testPlan); // The test unit shares the project load outcome (Blocked or Faulted).

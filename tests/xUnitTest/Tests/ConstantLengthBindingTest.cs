@@ -147,6 +147,7 @@ public class ConstantLengthBindingTest
     [InlineData("func f() -> ()\n    let a = [(GG).N of 0]\n", "InvalidTypeFormation_Kd 2:14 (GG).N | UnresolvedBinding_Kd 2:15 GG")]
     [InlineData("func f() -> ()\n    let a: [Box<i32>.Helpers.N of i32] = [1]\n", "ExpectedSyntax_Kd 2:16 <")]
     [InlineData("func f() -> ()\n    let a: [Outer{static}.Helpers.N of i32] = [1]\n", "ExpectedSyntax_Kd 2:18 {")]
+    [InlineData("func f() -> ()\n    let a: Option<[Outer{origin a}.Helpers.N of i32]> = .None\n", "ExpectedSyntax_Kd 2:25 {")]
     [InlineData("func f() -> ()\n    let a: [(Box<i32>.Helpers.N + 1) of i32] = [1]\n", "ExpectedSyntax_Kd 2:17 <")]
     public void ALengthTakesOnlyNames(string source, string records) => AssertLengthRecords(source, records);
 

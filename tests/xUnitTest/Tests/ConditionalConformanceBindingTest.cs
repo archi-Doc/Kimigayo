@@ -212,11 +212,12 @@ public class ConditionalConformanceBindingTest
 
     // SPEC 8.2.3 ("Other contradictory evidence is an Error only for a proposition obtained directly or queried"), 8.3.2: the Type's own
     // Constraint is obtained directly, and a path's condition refutes each of its alternatives, whatever D is. That 8.8.2 verifies a path
-    // "even if no Type satisfies `P`" keeps such an error; it does not excuse it. The last row's path can hold.
+    // "even if no Type satisfies `P`" keeps such an error; it does not excuse it. The last row's path can hold. The conformance rests on the path's failed
+    // condition, in which its implementation stands (SPEC 23.1.2).
     [Theory]
-    [InlineData("string or bool", "i32", "1*IncompatibleContractImplementation_Kd 2*InvalidConstraint_Kd")]
-    [InlineData("string or bool", "Option<D>", "1*IncompatibleContractImplementation_Kd 2*InvalidConstraint_Kd")]
-    [InlineData("string or ((ref/i32) -> i32) -> string", "(D) -> i32", "1*IncompatibleContractImplementation_Kd 2*InvalidConstraint_Kd")]
+    [InlineData("string or bool", "i32", "2*InvalidConstraint_Kd")]
+    [InlineData("string or bool", "Option<D>", "2*InvalidConstraint_Kd")]
+    [InlineData("string or ((ref/i32) -> i32) -> string", "(D) -> i32", "2*InvalidConstraint_Kd")]
     [InlineData("string or ((ref/i32) -> i32) -> i32", "(D) -> i32", "clean")]
     public void APathThatRefutesItsTypesConstraintIsAnError(string constraint, string condition, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile("contract Base\n    associate A\ncontract L: Base\n    func make(self: ref/Self) -> Self.A\n" +
@@ -472,7 +473,7 @@ public class ConditionalConformanceBindingTest
     [InlineData("        t is ref\n", "        t is ref\n", "r", "clean")]
     [InlineData("        t is ref or uniq\n", "        t is ref or uniq\n", "static", "1*IncompatibleContractImplementation_Kd")]
     [InlineData("", "        t is ref\n", "static", "1*IncompatibleContractImplementation_Kd 1*UnprovenConstraint_Kd")]
-    [InlineData("        t is ref\n", "", "static", "1*IncompatibleContractImplementation_Kd 1*UnprovenConstraint_Kd")]
+    [InlineData("        t is ref\n", "", "static", "1*UnprovenConstraint_Kd")] // in the comparison the binder is the requirement's, `ref`, so the target is covariant there too (8.6.3)
     public void ARequirementsOwnBinderIsReadAtItsSignaturesClauses(string requirementClause, string implementationClause, string required, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(
             $"contract M\n    func put<t/U>(self: uniq/Self, r: ref/i32, value: t{{r}}/ref{{{required}}}/i32) -> i32\n{requirementClause}" +

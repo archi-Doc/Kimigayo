@@ -97,7 +97,10 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         {
             var (c, d) = (TypeDagScalingTest.RefLayers(layers, "i32", "c", true), TypeDagScalingTest.RefLayers(layers, "i32", "d", true));
             var (x, y) = (TypeDagScalingTest.RefLayers(layers, "i32", "c"), TypeDagScalingTest.RefLayers(layers, "i32", "origin d", true));
-            var (px, py, pd) = (x.Replace("ref", "s", StringComparison.Ordinal), y.Replace("ref", "s", StringComparison.Ordinal), d.Replace("ref", "s", StringComparison.Ordinal));
+            static string Of(string layer, string type) => layer + type[type.IndexOf('/')..]; // The outermost layer, which the inputs omit.
+            (c, d) = (Of("ref{x and y}", c), Of("ref{x and y}", d));
+            var (px, py, pd) = (Of("s{origin p}", x), Of("s{origin q}", y), Of("s{p and q}", d));
+            (px, py, pd) = (px.Replace("ref", "s", StringComparison.Ordinal), py.Replace("ref", "s", StringComparison.Ordinal), pd.Replace("ref", "s", StringComparison.Ordinal));
             var source = form switch
             {
                 "ref" => $"func f(x: {x}, y: {y}) -> {(valid ? c : d)}\n    return x\n",
@@ -410,7 +413,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         }
     }
 
-    // SPEC 15.3.6, 15.4.4 (PLAN G3166): a bound of a meet is read again when a region that the meet names is published (Binding.HandMeets), once per publication: n meets that name one region of
+    // SPEC 15.3.6, 15.4.4 (PLAN G3166): a bound of a meet is read again when a region that the meet names is published (Binding.HandUnread), once per publication: n meets that name one region of
     // their declaration, each with a bound of its own (`meets`); one meet over n regions of it (`regions`); a chain of n calls, each with a meet of its own two regions (`calls`). The walks grow
     // linearly (n = 16 to 128, asserted; every counter and the time are printed). Each program is valid as n outlives e.
     [Theory]

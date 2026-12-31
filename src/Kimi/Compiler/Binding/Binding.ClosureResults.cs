@@ -274,7 +274,7 @@ public sealed partial class Binding
         for (var i = 0; i < Math.Max(bound.Operands.Count, 1); i++)
         {
             var operand = bound.Kind == OriginKind.Intersection ? bound.Operands[i] : bound;
-            if (!this.ProvesOriginOutlives(operand, omitted, row.Use, row.Body, row.Cases) && this.ClassedIn(operand, omitted.Body) && (RoleOf(operand) != ProjectionRole.ClosureValue || RunsIn(operand, omitted.Body)))
+            if (!this.ProvesOriginOutlives(operand, omitted, row.Use, row.Body, row.Cases) && this.OneIn(operand, omitted.Body))
             {
                 named = named is null ? operand : this.Meet(named, operand);
             }

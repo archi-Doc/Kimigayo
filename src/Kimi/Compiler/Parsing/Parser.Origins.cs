@@ -111,7 +111,7 @@ public static partial class Parser
         }
     }
 
-    // SPEC 15.3.4, F.8: the OriginHeader of a named callable's signature, right before its inputs, or null where none is written. As a Type's header
+    // SPEC 15.3.4, F.8: the OriginHeader of a callable signature, right before its inputs, or null where none is written. As a Type's header
     // (ParseOriginHeader) it is one record at its first other entry, and every name that an entry writes stays declared, resting on that record.
     private static OriginEntries? ParseSignatureHeader(ref TokenReader reader)
     {
@@ -294,7 +294,7 @@ public static partial class Parser
         return new(SourceSpan.FromBounds(open.Start, Math.Max(items[^1].Span.End, close.End)), items);
     }
 
-    // Whether the entry at the reader begins with a slot's Name and ":".
+    // Whether the entry of Origin braces, or the input of a Function Type, at the reader begins with a Name and ":".
     private static bool NamesSlot(ref TokenReader reader) => reader.CurrentTokenKind.IsIdentifierOrContextualKeyword() && reader.PeekKind(1) == TokenKind.Colon;
 
     // SPEC 15.3.1 OriginEntry := (Name ":")? ("origin" Name | OriginExpression | "_"). Inside braces `origin` always begins a declaration.

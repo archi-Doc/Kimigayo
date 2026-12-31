@@ -91,8 +91,15 @@ public sealed partial class Binding
             return this.Record(use, BindingRequirement.DirectCallFunctionValue, []);
         }
 
-        // SPEC 10.5, 8.4: the requirement's own Constraints, as any referenced function's (FormFunctionItem).
+        // SPEC 23.1.2 (PLAN G2428): a part of the requirement's signature without a Type, as a name that is not found, leaves the Item without a signature:
+        // the reference rests on that part.
         var requirement = (FunctionKoto)selected.Symbol.Declaration;
+        if (this.FunctionItemSignature(selected) is null)
+        {
+            return this.CompleteUntyped(use, IncompleteSignature(requirement));
+        }
+
+        // SPEC 10.5, 8.4: the requirement's own Constraints, as any referenced function's (FormFunctionItem).
         var stated = this.CheckConstraints(requirement.TypeConstraints, ReferenceSubstitution(requirement, selected.Components[1], default, default) with { Self = selected.Components[0] }, scope, use);
         if (stated != ConstraintProof.Proven)
         {

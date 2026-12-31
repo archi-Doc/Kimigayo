@@ -256,7 +256,7 @@ public sealed class LspProjectDiagnosticTest : IDisposable
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         }
 
-        var record = Assert.Single(CheckJsonOutput.Create(new KimiOptions(), [project], DiskReader.Read, TestContext.Current.CancellationToken).Diagnostics);
+        var record = Assert.Single(Assert.Single(CheckJsonOutput.Create(new KimiOptions(), [project], DiskReader.Read, TestContext.Current.CancellationToken).Units).Diagnostics);
         Assert.NotNull(record.Note);
         await using var client = new LspTestClient();
         await client.InitializeAsync($"{{\"checkQuietPeriodMs\":0,\"selectedProjects\":[{JsonSerializer.Serialize(project)}]}}");

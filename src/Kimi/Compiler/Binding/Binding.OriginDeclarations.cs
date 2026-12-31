@@ -109,26 +109,16 @@ public sealed partial class Binding
         _ => node.Akind is KotoKind.EnumCase or KotoKind.AssociatedType,
     };
 
-    // SPEC 15.3.4, 8.10 (PLAN G972, the owner's O-403 (b)): where a written Origin may name a nested signature's per-call Origin, a
-    // Function Type's or an anonymous function's (the omitted Origin of a direct borrowed input): inside its binder only (inner per-call
-    // Origins cannot escape their binder), and there not in its inputs, whose every slot and borrow layer is fixed by a complete Type or
-    // an outer Origin expression (nested Origins stay fixed), so in its result and body.
+    // SPEC 15.3.4, 8.10: where a written Origin may name a nested signature's per-call Origin, a Function Type's or an anonymous function's: inside its binder
+    // only, since a per-call Origin never escapes it, and there also in the Type of another input. An input that names itself, or one that leads back to it, is a
+    // circle, which the demand of its Type refuses (BindType).
     private static bool OriginVisible(BoundOrigin origin, Koto use)
     {
         if (origin.Binder is FunctionTypeKoto || origin is { Kind: OriginKind.Input, Binder: FunctionKoto { IsAnonymous: true } })
         {
-            var binder = origin.Binder;
-            if (!IsWithin(use, binder))
+            if (!IsWithin(use, origin.Binder))
             {
                 return false;
-            }
-
-            for (var i = 0; i < InputCount(binder); i++)
-            {
-                if (InputType(binder, i) is { } input && IsWithin(use, input))
-                {
-                    return false;
-                }
             }
         }
 
@@ -178,7 +168,7 @@ public sealed partial class Binding
             }
         }
 
-        return ReferenceEquals(node, (callable as FunctionKoto)?.ReturnType);
+        return ReferenceEquals(node, ResultType(callable));
     }
 
     // SPEC 15.3.4: the named callable whose signature a written Type stands in, which owns the Origins that the Type declares; null outside every
@@ -300,7 +290,7 @@ public sealed partial class Binding
     // Whether a written Name declares its Origin: the list of its signature holds it, or its declaration's names do. A refused or repeated one
     // declares none; only a Name that one of them holds is asked for its refusal (RefusalOf), never a Type's.
     private bool Declares(Koto name)
-        => name is IdentifierNameKoto declared && OriginOwner(name) is { } owner &&
+        => name is IdentifierNameKoto declared && (name.Parent is FunctionTypeKoto signature ? signature : OriginOwner(name)) is { } owner &&
             ((this.discoveredOrigins.TryGetValue(owner, out var names) && ((OriginNameList)names).DeclaredBy(declared)) ||
             ReferenceEquals(this.originDeclarations.GetValueOrDefault(owner)?.DeclaredAt(declared.IdentifierName), declared)) &&
             this.RefusalOf(declared) is null;
@@ -863,13 +853,17 @@ public sealed partial class Binding
             {
                 var declared = (IdentifierNameKoto)places[i].Name!;
                 this.RecordReusedName(declared, hidden);
-                this.MakeKnown(declared, owner);
+                if (owner is not FunctionTypeKoto)
+                {
+                    this.MakeKnown(declared, owner); // A Function Type is no scope: a use in it finds the Name in its header (OriginTargetOf).
+                }
+
                 names.RemoveAt(i);
                 places.RemoveAt(i);
             }
         }
 
-        if (owner is FunctionKoto function)
+        if (owner is FunctionKoto { IsAnonymous: false } function)
         {
             function.SetOrigins(names);
         }
@@ -893,6 +887,23 @@ public sealed partial class Binding
     // selects nothing, so it fails where it is written. A captured variable is met where it is declared: an environment forms after every signature.
     private (Koto At, SourceSpan? Part, int Role)? HiddenBy(string name, Koto owner, BindingScope scope)
     {
+        // The Function Types around a Function Type's header, its own inputs' Names first (SPEC 15.3.4).
+        for (var node = owner; !IsOriginOwner(node); node = node.Parent!)
+        {
+            if (node is FunctionTypeKoto around)
+            {
+                if (!ReferenceEquals(around, owner) && HeaderOf(around) is { } header && HeaderName(header, name) is { } outer)
+                {
+                    return (outer, null, 1);
+                }
+
+                if (InputNamed(around, name) is >= 0 and var input)
+                {
+                    return (InputType(around, input)!, around.InputNames![input].Span, 1);
+                }
+            }
+        }
+
         for (var current = scope; current is not null; current = current.Parent)
         {
             if (current.Origins?.TryGetValue(name, out var origin) == true)

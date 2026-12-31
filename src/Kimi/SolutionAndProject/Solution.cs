@@ -15,6 +15,9 @@ namespace Kimi;
 /// <remarks>A solution is the Kimigayo equivalent of a C# solution.</remarks>
 public class Solution
 {
+    /// <summary>What an entry says where the selection is empty and it needs a project (IMPL 20.3.1).</summary>
+    internal const string EmptySelection = "The selection is empty: the solution's Projects lists no project.";
+
     // The host's file-name rule, read once (IMPL 20.3.1): the characters no file name holds (Path.GetInvalidFileNameChars: NUL on every
     // host; on Windows also " < > | : * ? and U+0001-U+001F), without the separators, which divide the names.
     private static readonly SearchValues<char> NotInNames = SearchValues.Create([.. Path.GetInvalidFileNameChars().Except([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar])]);
@@ -354,25 +357,23 @@ public class Solution
     // SPEC 23.2.3 (IMPL 20.3.1): the selection's one retained set, after every branch. Paths are absolute without '.' or '..' segments
     // (links unresolved); paths the host compares equal (SourceIdentity.PathComparer) select one unit under the smallest '/' spelling
     // (Spelling) in Unicode scalar order (UnicodeNameHelper.ScalarOrder), and the retained paths are sorted in that order. The kept text
-    // is the native spelling, which records, project names and reads use; the '/' spelling is only the key (S1015's /3 reads it for
-    // unit.project). Unit order reaches Build through the Projects dictionary's insertion order, which .NET does not guarantee; a consumer
-    // that depends on that order reads SolutionFile.Projects.
+    // is the native spelling, which records, project names and reads use; the '/' spelling is only the key. Unit order reaches Build
+    // through the Projects dictionary's insertion order, which .NET does not guarantee; a consumer that depends on that order reads
+    // SolutionFile.Projects.
     private static void Retain(List<string> paths)
     {
         var kept = new Dictionary<string, string>(paths.Count, SourceIdentity.PathComparer);
         foreach (var path in paths)
         {
-            if (!kept.TryGetValue(path, out var spelling) || UnicodeNameHelper.ScalarOrder.Compare(Spelling(path), Spelling(spelling)) < 0)
+            if (!kept.TryGetValue(path, out var spelling) || UnicodeNameHelper.ScalarOrder.Compare(SourceIdentity.Spelling(path), SourceIdentity.Spelling(spelling)) < 0)
             {
                 kept[path] = path;
             }
         }
 
         paths.Clear();
-        paths.AddRange(kept.Values.OrderBy(Spelling, UnicodeNameHelper.ScalarOrder));
+        paths.AddRange(kept.Values.OrderBy(SourceIdentity.Spelling, UnicodeNameHelper.ScalarOrder));
     }
-
-    private static string Spelling(string path) => path.Replace(Path.DirectorySeparatorChar, '/');
 
     private static bool TryGetAttributes(string path, out FileAttributes attributes)
     {
