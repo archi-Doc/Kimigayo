@@ -1487,18 +1487,7 @@ public sealed partial class Binding
     private bool NamesRegion(BoundType type) => Array.Exists(this.SummaryOf(type).Nodes, FollowedKind);
 
     // Whether `type` names, at any depth, an Origin that is an inner node of a chain of the body being formed (InnerNodeIn): one of its regions, or a Borrow's own.
-    private bool NamesInner(BoundType type)
-    {
-        foreach (var origin in this.SummaryOf(type).Nodes)
-        {
-            if (InnerNodeIn(origin, this.formingBody))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
+    private bool NamesInner(BoundType type) => Array.Exists(this.SummaryOf(type).Nodes, origin => InnerNodeIn(origin, this.formingBody));
 
     // SPEC 15.6.4 step 3, 10.8 (the owner's O-983; DECISIONS R7-M390): the conditions of the conformances that the formation of `occurrence`, the Type whose member `call` selected, uses, where the call opened that Type
     // for its receiver (OpenOccurrence), and what a Callable condition of a path or of an `or` needs (CallableRows). They bound no Origin of a Type argument, so the call owes them against its fixed solution, as those of its

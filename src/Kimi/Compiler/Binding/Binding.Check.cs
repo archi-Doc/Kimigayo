@@ -42,8 +42,8 @@ public sealed partial class Binding
     // editor's queries fail no node.
     private bool producing;
 
-    // Whether every body is bound and each region's candidate is what it stays (ProduceFailures).
-    private bool regionsClosed;
+    // The version of the region bounds with which Final closed them, every body bound (ProduceFailures): from there each region's candidate is what it stays. Negative before.
+    private int closedRegions = -1;
 
     private void Check(BindingMode mode)
     {
@@ -67,7 +67,7 @@ public sealed partial class Binding
         finally
         {
             this.producing = false; // Also when a re-check throws: a later query fails no node.
-            this.regionsClosed = false;
+            this.closedRegions = -1;
         }
     }
 
@@ -77,7 +77,6 @@ public sealed partial class Binding
     // Front's D4).
     private void ProduceFailures(BindingMode mode)
     {
-        var judged = -1;
         this.CheckPendingCloses();
         if (mode == BindingMode.Final)
         {
@@ -94,19 +93,21 @@ public sealed partial class Binding
 
             this.OweCopies(); // Before the Owned obligations, whose reads take every region bound of the pass.
             this.JudgeObligations();
-            judged = this.regionVersion;
-            this.regionsClosed = true;
+            this.closedRegions = this.regionVersion;
 
             this.PublishNeededLimits();
             this.FailNeededSites();
             this.SettleDerivedUses();
         }
 
-        var late = false; // Whether a written Type failed that its regions had kept open: what is formed of it rests on it.
-        foreach (var written in mode == BindingMode.Final ? this.awaitingOccurrences : [])
+        var late = false; // Whether a written Type failed that its regions had kept open (AwaitsRegions): what is formed of it rests on it.
+        for (var i = 0; mode == BindingMode.Final && i < this.obligations.Count; i++)
         {
-            this.JudgeOccurrence(written, mode);
-            late |= this.RecordedState(written) == BindingState.Invalid;
+            if (this.obligations[i] is { Kind: BindingObligationKind.TypeFormation, Deadline: BindingDeadline.BodyOrigins, Use: var written } && this.JudgedOccurrence(written) is not null)
+            {
+                this.JudgeOccurrence(written, mode);
+                late |= this.RecordedState(written) == BindingState.Invalid;
+            }
         }
 
         for (var i = 0; i < this.nodes.Count; i++)
@@ -140,12 +141,6 @@ public sealed partial class Binding
             else if (node is InvocationKoto value && this.ValueCallOf(value) is { } valueCall)
             {
                 this.RequireValueCall(node, valueCall, mode);
-            }
-            else if (mode == BindingMode.Final && this.enumConstructions.TryGetValue(node, out var plan) && plan is { IsValid: true, FormsType: true } && !this.Refused(node))
-            {
-                var frame = this.BeginSite(node);
-                this.RequireClauses(node, this.CheckTypeConstraints(plan.Type, this.ConstraintScope(node), node), mode);
-                this.EndSite(frame);
             }
             else if (node is IsKoto test && HirTables.RuntimeTest(test) is { } runtimeTest)
             {
@@ -187,7 +182,7 @@ public sealed partial class Binding
 
         this.FailNeededSites(); // The sites the loop's checks needed (BU-76).
         this.CheckPendingCloses(); // Nor did a row that the pass owes at its end begin to wait.
-        if (judged >= 0 && this.regionVersion != judged)
+        if (this.closedRegions >= 0 && this.regionVersion != this.closedRegions)
         {
             throw new InvalidOperationException("A region bound was recorded at Final after the erasures' Owned obligations were judged (InternalInvariant; R7-O2 A1+A2).");
         }
@@ -302,7 +297,7 @@ public sealed partial class Binding
         this.EndSite(frame);
     }
 
-    // SPEC 8.2.1, 15.6.1, 15.3.6: each Type that a body forms over regions of its own (FormInferredType), judged where a call's own Types are (RequireCallTypes), once those regions have closed.
+    // SPEC 8.2.1, 15.6.1, 15.3.6: each Type that a body forms over regions of its own (FormInferredType, CompleteEnumAcquisitions), judged where a call's own Types are (RequireCallTypes), once those regions have closed.
     private void JudgeInferredTypes()
     {
         for (var i = 0; i < this.obligations.Count; i++)
@@ -316,16 +311,16 @@ public sealed partial class Binding
         }
     }
 
-    // Whether `proof`, Unknown, of `type`, which names regions of a body, is no verdict before these have closed: it is asked again where a call's own Types are (ProduceFailures).
+    // Whether `proof`, Unknown, of `type`, which names regions of a body, is no verdict before these have closed: the Type's obligation asks it again (ProduceFailures, JudgeInferredTypes).
     private bool AwaitsRegions(ConstraintProof proof, BoundType type)
-        => proof == ConstraintProof.Unknown && !this.regionsClosed && (this.NamesRegion(type) || type.OriginArguments.Contains(null!));
+        => proof == ConstraintProof.Unknown && this.closedRegions < 0 && (this.NamesRegion(type) || type.OriginArguments.Contains(null!));
 
     // What a clause says in `scope` as it is formed, or else, once every region has closed, with each region of the body read as its candidate, in each Semantics case (SPEC 8.2.1, 15.2.3, 15.3.6).
     private ConstraintProof ProveClause(BoundConstraint clause, BindingScope scope)
     {
         var facts = this.JudgingFacts;
         var formed = this.ProveConstraint(clause, scope, QuerySite.Nested);
-        if (formed != ConstraintProof.Unknown || !this.regionsClosed || scope.ReadsNoOrigin)
+        if (formed != ConstraintProof.Unknown || this.closedRegions < 0 || scope.ReadsNoOrigin)
         {
             return formed;
         }
@@ -347,22 +342,7 @@ public sealed partial class Binding
         try
         {
             var rewrite = new ClosedOrigins(this, scope.Function, scope.Owner, borrows, query);
-            return Closed(clause);
-
-            BoundConstraint Closed(BoundConstraint of) => of.Kind switch
-            {
-                ConstraintKind.Not => this.NegateConstraint(Closed(of.Left!)),
-                ConstraintKind.And or ConstraintKind.Or => this.InternConstraint(new(of.Kind, left: Closed(of.Left!), right: Closed(of.Right!))),
-                ConstraintKind.Error => of,
-                _ => this.InternConstraint(new(
-                    of.Kind,
-                    Part(of.Subject),
-                    Part(of.RequiredType),
-                    of.Contract?.Type is { CarriesOrigin: true } reference ? this.BoundContractReference(Part(reference)!) : of.Contract,
-                    of.Mask)),
-            };
-
-            BoundType? Part(BoundType? type) => type is null ? null : rewrite.Part(type, OriginVariance.Covariant);
+            return this.RewriteConstraint(clause, type => rewrite.Part(type, OriginVariance.Covariant));
         }
         finally
         {

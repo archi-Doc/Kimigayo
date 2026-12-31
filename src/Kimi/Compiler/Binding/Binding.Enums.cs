@@ -1083,7 +1083,11 @@ public sealed partial class Binding
             // (BoundEnumConstruction.FormsType) judges it; one that carries it judges nothing.
             var scope = this.ConstraintScope(use);
             var formation = plan.FormsType ? this.CheckTypeConstraints(plan.Type, scope, use) : ConstraintProof.Proven;
-            if (formation != ConstraintProof.Proven && !this.AwaitsRegions(formation, plan.Type))
+            if (this.AwaitsRegions(formation, plan.Type))
+            {
+                this.AddObligation(new(BindingObligationKind.TypeFormation, use, BindingDeadline.BodyOrigins, plan.Type)); // JudgeInferredTypes.
+            }
+            else if (formation != ConstraintProof.Proven)
             {
                 plan.IsValid = false;
                 this.RecordConstraint(use, formation, [], formation == ConstraintProof.Unknown ? BindingState.Unresolved : BindingState.Invalid);
