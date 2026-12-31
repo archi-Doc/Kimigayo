@@ -178,9 +178,9 @@ public partial class PropertyBindingTest
     [Theory]
     [InlineData(StoredWitnessNamesItsConformance, "clean")]
     [InlineData(ComputedWitnessNamesItsConformance, "clean")]
-    [InlineData(CopiedWitnessNamesItsConformance, "1*IncompatibleContractImplementation_Kd 1*UnprovenConstraint_Kd")]
-    [InlineData(WitnessNamesAContractItsTypeLacks, "1*IncompatibleContractImplementation_Kd 1*NoApplicableOverload_Kd 5*UnsatisfiedConstraint_Kd")]
-    [InlineData(AccessorOfAFailedProperty, "1*InaccessibleBinding_Kd 1*IncompatibleContractImplementation_Kd")] // R7-C3 C3-1b (F's C2 rulings 284 (3), 294; DECISIONS Q13, dependent): the user of the failed witness rests
+    [InlineData(CopiedWitnessNamesItsConformance, "1*UnprovenConstraint_Kd")]
+    [InlineData(WitnessNamesAContractItsTypeLacks, "1*NoApplicableOverload_Kd 5*UnsatisfiedConstraint_Kd")]
+    [InlineData(AccessorOfAFailedProperty, "1*InaccessibleBinding_Kd")] // The conformance rests on the Property (SPEC 23.1.2; Q-1830); R7-C3 C3-1b (F's C2 rulings 284 (3), 294; DECISIONS Q13, dependent): the user of the failed witness rests
     [InlineData(FailedSetterARequirementDoesNotNeed, "1*InaccessibleBinding_Kd")]
     public void APropertyWitnessFormsNoSignature(string source, string records) => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
 
