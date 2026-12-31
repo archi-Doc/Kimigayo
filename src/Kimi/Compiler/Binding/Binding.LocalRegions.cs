@@ -6745,7 +6745,7 @@ public sealed partial class Binding
     // region that those Types name whose binder is the call (the family's one key: BoundOrigin.Open, a call region or a stand-in OpenOrigin mints, an
     // annotated outer region included) is solved once more where it has no value yet, over the bounds that its body has recorded on it, those of J2's evidence
     // candidate and of its waiting parts' fits among them (SolveCallRegions; one that the result alone gives a side, after the others: PlaceBelow), and then fixed (FixedBy, Call) where its solve gave it a value, before the call's
-    // relations or now, or a relation bounds it from above: a later relation over it, or over a meet holding it, is judged against its value (FixedAtCall:
+    // relations or now, or a relation that is not its own bounds it from above: a later relation over it, or over a meet holding it, is judged against its value (FixedAtCall:
     // RecordLocalRegionBound, RecordRegionBound's Solved), and one that was recorded on it before it had a value goes on to that value (HandBounds). Must not: fix any other, which is a local region of the body (BU-104), another call's region (its
     // binder is that call), or an unformed call's. A value may name a region of
     // the body that later relations bound, a `var`'s: it is complete with its body (LocalRegion.Unsettled), and takes no later bound but through what it names. A region a
@@ -6780,9 +6780,8 @@ public sealed partial class Binding
 
             foreach (var region in scratch.Work)
             {
-                if (this.Region(region) is { FixedBy: RegionFixing.Valued } or { FixedBy: RegionFixing.None, Published.IsEmpty: false } or { FixedBy: RegionFixing.None, Parents.Count: not 0 })
+                if (this.Region(region) is { } row && (row.FixedBy == RegionFixing.Valued || (row.FixedBy == RegionFixing.None && (!row.Published.IsEmpty || row.Parents.Exists(static x => !x.Own)))))
                 {
-                    var row = this.WrittenRegion(region);
                     this.FixAtCall(region, row, RegionFixing.Call);
                     this.HandBounds(region, row, row.Published);
                 }
