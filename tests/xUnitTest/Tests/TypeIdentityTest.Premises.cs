@@ -290,6 +290,19 @@ public partial class TypeIdentityTest
     public void ALayeredArgumentReachesTheTypeThatItsPremiseNames(string given, string parameter, string written, string records)
         => Assert.Equal(records, PremiseRecords($"struct Cell\n    public init() => ()\nfunc see<T>(x: {parameter})\n    ()\nfunc give<T>(z: {given})\n    T is Cell\n    see<{written}>(z)\n"));
 
+    // PLAN G3450 (SPEC 6.3, 8.2.3, 15.3.6): an argument that fits a constructor's parameter only as the premise makes it leaves the constructed Type's Origin a region of the call, which its row bounds: the
+    // holder keeps no longer than what it was given (before: no applicable overload for every row).
+    [Theory]
+    [InlineData("(ref{a}/i32, T.(Items).Item)", "(n, (1, true))", "")]
+    [InlineData("(ref{a}/i32, T.(Items).Item)", "(m@ref, (1, true))", "UnsatisfiedOriginRelation_Kd@11")]
+    [InlineData("ref{a}/T.(Items).Item", "y", "")]
+    [InlineData("ref{a}/T.(Items).Item", "z", "UnprovenOriginRelation_Kd@11")]
+    public void AConstructorKeepsAnArgumentAsItsPremiseMakesIt(string parameter, string argument, string records)
+        => Assert.Equal(records, PremiseRecords(
+            $"contract Items\n    associate Item\nstruct Keep<T>{{origin a}}\n    T is Items\n    public let kept: {parameter}\n    public init(given: {parameter}) => self.kept = given@move\n" +
+            "func f<T>(n: ref{origin o}/i32, y: ref{o}/ref{origin b}/(i32, bool), z: ref{origin e}/ref{b}/(i32, bool)) -> Keep<T>{o}\n    T is Items\n    T.(Items).Item is (i32, bool)\n" +
+            $"    let m: i32 = 7\n    return Keep<T>.init({argument})\n"));
+
     // PLAN G3450 (SPEC 15.3.7, 15.6.1): what a call's result owes is read in the form that the caller's premise gives it, a borrow, a parameter or another projection, and is the relation that
     // the callee's own Type owes: the caller has it through an input under either name, or the call has its record, by a function's name, kept in a local, and of a requirement alike.
     [Theory]

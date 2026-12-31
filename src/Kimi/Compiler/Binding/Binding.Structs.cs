@@ -569,7 +569,9 @@ public sealed partial class Binding
     }
 
     // SPEC 6.3, 10.1: the constructed Type, its Origins formed from the arguments before the candidate's trial. Each argument is adapted
-    // as the trial adapts it, a missing spelling deferred, and the probe keeps no acquisition fact: the trial records its own, which names
+    // as the trial adapts it, but at the parameter's Type as written, never at its form in the call's view (SlotSolution.InView): one that fits at the
+    // form alone proposes no Origin, whose slot is a region of the call then, bounded by the argument's row (PLAN G3450). A missing spelling is
+    // deferred, and the probe keeps no acquisition fact: the trial records its own, which names
     // the spelling only when it is the candidate's one obstacle (SPEC 10.1 step 5; PLAN G453). A slot no argument fixes is no mismatch
     // (SPEC 10.8; PLAN G463): the expected result fills it by direct match with an owner Type of this declaration (SPEC 10.8.1), and any
     // other one (after a Never or waiting argument, or none) is a region of the call (SPEC 15.3.6, DECISIONS BU-104), which its uses bound.
@@ -600,7 +602,7 @@ public sealed partial class Binding
         Array.Clear(origins, 0, count);
         try
         {
-            // SPEC 10.8.1, 10.2: each argument is adapted as the trial adapts it, at the pattern under the slots its construction Type fixes,
+            // SPEC 10.8.1, 10.2: each argument is adapted at the pattern as written under the slots its construction Type fixes,
             // an own slot an inferred construction leaves open marked as the framed seeding marks it (OpenConstructionSlot).
             Span<bool> open = stackalloc bool[type.Components.Count];
             for (var i = 0; i < open.Length; i++)
