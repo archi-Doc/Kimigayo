@@ -48,8 +48,7 @@ public sealed partial class Binding
     // SPEC 15.3.1, 8.13.2, 23.1.2: what a written name gives that the lookup did not find. While a specialization or an override around it awaits its
     // original's names, the name is a mark in the contract that its header restates (InInheritedContract): an Origin of the header that says nothing, since the
     // header is bound first for its structure, which finds the original (8.13.1, 6.4.2). Anywhere else the contract was never inherited, so the name
-    // rests on the header. The mark's atom is the inherited one (InheritOrigins takes it by name): what the first binding files outside the nodes
-    // (projectionUses, writtenProjections) stays and is read at the end, so a new atom there would leave a use of an Origin that nothing states.
+    // rests on the header. The mark's atom is the inherited one (InheritOrigins takes it by name).
     private BoundOrigin? UnboundOrigin(string name, Koto use, BindingScope scope, out Koto? resting)
     {
         resting = null;

@@ -464,7 +464,7 @@ measured, not assumed.
 | --- | --- | --- |
 | P41 (`Weak`) | the four `Weak` operations and `cyclic` | AT4 before P41. If P41 comes first, it builds these forms and AT4 takes them over. |
 | [As Naming](<2026-10-20 As Naming Syntax and Implementation Plan.md>) | the clause `with => value` in `Intrinsics.kimi` | It goes with AT4. That plan's S2a meets three such library clauses today, two after AT1, one after AT4. |
-| [Named Conditions](<../../implementing/2026-12-26 Named Conditions and Implementation Plan.md>) | Milestones 39 and 43, §4.1's program | The second to land rewrites the lines. |
+| [Named Conditions](<2026-12-26 Named Conditions and Implementation Plan.md>) | Milestones 39 and 43, §4.1's program | The second to land rewrites the lines. |
 | [Introduction-Site Requirements](<../../proposals/2026-10-21 Introduction-Site Requirements and Implementation Plan.md>) | the clauses of `cyclic` and of the group's functions | Independent; the parser files are serialized. |
 | PLAN G2609 | — | Closed by AT1. |
 
