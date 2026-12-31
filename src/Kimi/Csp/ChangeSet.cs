@@ -271,7 +271,7 @@ internal sealed record ChangeSet(IReadOnlyList<PathChange> Changes, IReadOnlyLis
                 return Content(PathChange.TextOf(before) is { } text ? TextEdits.Fit(written, text) : written, before.Marked);
             case DocumentEdit.Write or DocumentEdit.Create:
                 return Content(edit.Text, false);
-            case DocumentEdit.Restore x when x.State.StateOf(file) is { } state && (state.Content is not null || state.Failure is not null):
+            case DocumentEdit.Restore x when x.State.StateOf(file) is { Content: not null } state:
                 return state;
             default:
                 return DiskReader.Absent(file.Value);

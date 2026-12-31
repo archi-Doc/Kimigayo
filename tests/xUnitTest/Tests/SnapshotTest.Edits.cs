@@ -316,6 +316,23 @@ public sealed partial class SnapshotTest
         }
     }
 
+    // What is not there, never or no more, has no text that could be replaced: it can only be made.
+    [Fact]
+    public void WhatIsNotThereIsOnlyMade()
+    {
+        var (session, state) = this.Edited("main.kimi", Encoding.UTF8.GetBytes(Valid));
+        var main = this.In("main.kimi");
+        foreach (var (without, file) in new[] { (state, this.In("new.kimi")), (session.Prepare(state, [new DocumentEdit.Delete(main)]).Candidate!, main) })
+        {
+            foreach (var edit in new DocumentEdit[] { new DocumentEdit.Write(file, Valid), new DocumentEdit.Replace(file, "f", "g"), new DocumentEdit.Splice(file, default, "f"), new DocumentEdit.Delete(file) })
+            {
+                Assert.Equal((edit, EditReason.NotThere), (edit, Refused(session, without, edit)));
+            }
+
+            Assert.Null(Refused(session, without, new DocumentEdit.Create(file, Valid)));
+        }
+    }
+
     // A document may take what another state of the project has, a content or an absence; not what that state could not read or does not know.
     [Fact]
     public void ADocumentTakesWhatAnotherStateHas()
@@ -338,6 +355,14 @@ public sealed partial class SnapshotTest
         this.WriteProject("App", "TestSources={\"sub/t.kimi\"}", ("sub/t.kimi", Tests));
         var third = session.Take();
         Assert.Equal(EditReason.NotKnownThere, Refused(session, third, new DocumentEdit.Restore(this.In("sub/t.kimi"), first)));
+
+        // Of one in its own folder it says by the listing that it is absent; the candidate, whose project names the file, has the absence that a read finds.
+        var tests = this.In("t.kimi");
+        this.WriteProject("App", "TestSources={\"t.kimi\"}", ("t.kimi", Tests));
+        var without = session.Prepare(session.Take(), [new DocumentEdit.Restore(tests, first)]).Candidate!;
+        File.Delete(tests.Value);
+        Assert.Equal(DiskReader.Read(InputKey.File(tests)).Failure!.Exception.Message, without.States[InputKey.File(tests)].Failure?.Exception.Message);
+        Assert.Equal(new Session(SourceIdentity.FromPath(project)).Take().Id, without.Id);
     }
 
     // SPEC 23.2.2: what a fault of the compiler left out of the base is left out of a candidate, too: its unit is Faulted, never accepted, and what stands there

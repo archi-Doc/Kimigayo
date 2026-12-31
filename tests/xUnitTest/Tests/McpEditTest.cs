@@ -3,6 +3,8 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Kimi.Checking;
+using Kimi.Csp;
 using Kimi.Mcp;
 using Xunit;
 
@@ -152,6 +154,18 @@ public sealed class McpEditTest : IDisposable
         // Nothing is remembered of it, and the state can be edited as before.
         Assert.Equal("NoLongerKept", (await client.TryAsync(new { project = "App", @base = "0123456789ab" })).Json.GetProperty("failure").GetString());
         Assert.True((await Edit(client, state, new { document = "Util.kimi", create = Util })).Json.GetProperty("accepted").GetBoolean());
+    }
+
+    // Settled design 9.1: a place that is not decided, a state that is another than the edit needs, and an edit that may not be made are told apart, and each
+    // reason has a sentence of its own.
+    [Fact]
+    public void EachReasonHasItsKindAndItsSentence()
+    {
+        var failures = Array.ConvertAll(Enum.GetValues<EditReason>(), x => FailedEdit.Create(new(1, x, SourceIdentity.FromPath(this.At("App/main.kimi")), 2), this.At("App")));
+        Assert.Equal(["NoPlace", "SeveralPlaces"], failures.Where(static x => x.Failure == TryFailureKind.PlaceNotDecided).Select(static x => x.Reason.ToString()));
+        Assert.Equal(["AlreadyThere", "NotThere", "NotRead"], failures.Where(static x => x.Failure == TryFailureKind.Conflict).Select(static x => x.Reason.ToString()));
+        Assert.All(failures.Skip(5), static x => Assert.Equal(TryFailureKind.InvalidChangeSet, x.Failure));
+        Assert.Equal(failures.Length, failures.Select(static x => x.Message).Distinct().Count());
     }
 
     // The shape of the edits is refused before anything is looked at, by the number of the edit, with what it should be; an unknown member by its name.
