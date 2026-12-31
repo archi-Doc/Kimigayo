@@ -44399,3 +44399,17 @@ Entries of the Compiler Server Protocol's stages ([part one](<../proposals/2026-
   - **SPEC is ahead of the compiler.** Until stage 5 of part one SPEC 23.5 asks for more than `kimi csp` gives; STATUS says what is missing.
   - **Rejected.** *`lsp` as a second name:* two forms for one operation (AGENTS, Principle 1), and the owner decided for one. *A text of its
     own for `lsp`:* a rule for one word; the common text names `kimi help`, which lists `csp`.
+- **CS-M4 No unit goes by a search that met a changed listing, and a Test unit waits only where one is planned** (2026-12-31; Q-1878, W-763; PLAN G4174,
+  G4187; Major) SPEC 23.4.
+  - **What a user sees.** While a project has no target, or several and none is chosen, the errors of its sources go, mended or not, and
+    the project file says why (`ProjectPreparationFailed_Kd`); with a target they are checked again. The former Test unit no longer
+    holds back the new errors of a source that another project checks too. A project file that is saved, opened or
+    closed while a check runs no longer empties the lists of its sources until the next check.
+  - **A search that met a changed listing.** `SnapshotInputSource` records a read also when the input changed after the base and the read throws. The search
+    that goes on without that listing is refused by the one rule there is, `InputStore.TryRegister`, as when the change falls after the read:
+    no unit comes or goes, planned units report, and the next check, which the change has asked for, searches again.
+  - **The Test unit.** A project without a chosen target has none (R9-M22), and nothing decided on its former one. Where the search plans one, it names the owner's former Test units as required, and the Product results decide on them
+    (`ProductsDone`); `Workspace` retires what is not required and has no clause for Test units. Where the target is replaced, one is
+    planned, so the former unit stays until the results decide.
+  - **Rejected.** *An undetermined source holds the projects that contained it before:* a second rule for what a refused search does by
+    itself. *`ProductsDone` for every owner:* a message whose Test key does not exist.
