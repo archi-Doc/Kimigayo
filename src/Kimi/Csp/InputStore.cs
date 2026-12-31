@@ -5,7 +5,7 @@ using Kimi.Checking;
 
 #pragma warning disable SA1402 // The input model is one vocabulary.
 
-namespace Kimi.Lsp;
+namespace Kimi.Csp;
 
 /// <summary>The kind of an input (SPEC 23.2.1).</summary>
 internal enum InputKind : byte

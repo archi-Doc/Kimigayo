@@ -4,7 +4,7 @@ using Kimi.Checking;
 
 #pragma warning disable SA1402 // The unit model is one vocabulary.
 
-namespace Kimi.Lsp;
+namespace Kimi.Csp;
 
 /// <summary>The kind of a language-server unit (SPEC 23.4).</summary>
 internal enum UnitKind : byte
@@ -80,7 +80,7 @@ internal sealed class DiscoveryRecord : DerivedItem
 /// <param name="Members">The member sources, which are known inputs of the unit.</param>
 internal sealed record UnitPlan(UnitKey Key, LoadedProject? Project, SourceIdentity Display, CheckMode Mode, SourceIdentity[] Members);
 
-/// <summary>One unit's adopted result: a derived item with its check output and the diagnostics it reports to each URI.</summary>
+/// <summary>One unit's adopted result: a derived item with its check output and the window's form of it.</summary>
 internal sealed class UnitResult : DerivedItem
 {
     /// <summary>Gets the unit key.</summary>
@@ -89,9 +89,6 @@ internal sealed class UnitResult : DerivedItem
     /// <summary>Gets the check output.</summary>
     public required CheckOutput Output { get; init; }
 
-    /// <summary>Gets the diagnostics per report URI (SPEC 23.4), each sorted; a checked source without diagnostics has an empty array.</summary>
-    public required Dictionary<SourceIdentity, LspDiagnostic[]> Reports { get; init; }
-
-    /// <summary>Gets the repair candidates per report URI whose edits all lie in that document (SPEC 23.4); a URI without candidates has no entry.</summary>
-    public Dictionary<SourceIdentity, LspRepair[]> Repairs { get; init; } = [];
+    /// <summary>Gets the window's form of the result, which <see cref="CheckStart.Place"/> made; the window alone reads it.</summary>
+    public required object View { get; init; }
 }

@@ -176,7 +176,7 @@ public sealed class ParameterShapeTest(ITestOutputHelper output)
         var check = new CheckOutput(CheckOutcome.Completed, false, TestPresence.No, result);
         foreach (var related in new[] { false, true })
         {
-            var sent = Assert.Single(WorkspaceCheck.Place(check, [identity], identity, related)[identity]);
+            var sent = Assert.Single(DiagnosticPlacement.Place(check, [identity], identity, related)[identity]);
             Assert.Equal(record.Display!.Range, sent.Range);
             Assert.Equal(record.Code, sent.Code);
             Assert.Contains(record.Label!, sent.Message, StringComparison.Ordinal);
