@@ -205,25 +205,39 @@ public partial class ClosureResultOriginTest
     public void APerCallRegionOfOneVarianceIsSolvedAtTheCall(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, ValuelessSlots + ValuelessMaker + RelatedSlots + program + "public func main() => ()\n", records);
 
-    // SPEC 15.8.2, 5.2.2 (PLAN G4188): what the body formed itself is no part of its result's Origin, and two such ends leave a valid program: a raw Borrow, "no source at
-    // its own Origin" (raw), and a Borrow of the body's local at an input of the function that comes back, where it "gives nothing" (in: safe code). The
-    // result publishes the fixed Origin for them, as for a region without a value, so a body that hands the Closure on has an Origin that it can relate:
-    // in a `var` (raw-var, raw-let, in-var), at an Origin of its own (raw-ret), by a Callable clause (raw-call). Each was an internal error, but in-static (its
-    // handed half) and in-handed, which had the located limit. A raw Borrow is not Owned (raw-own). A finite Origin leads to the input, so only `static` outlives what is published there, whether
-    // the Closure is handed on or called (in-static, in-handed; in-called was accepted).
+    // SPEC 15.8.2, 5.2.2 (PLAN G4188): what the body formed itself is no part of its result's Origin, and two such ends leave a valid program: a raw Borrow, "no
+    // source at its own Origin" (raw), and a Borrow of the body's local at an input of the function that comes back, where it "gives nothing" (in: safe code).
+    // A body that hands the Closure on calls nothing, so it names the Origin that the result publishes for them, a fixed one in every body, and relates it: in a
+    // `var` (raw-var, raw-let, in-var), at an Origin of its own (raw-ret), by a Callable clause (raw-call); each was an internal error. A caller
+    // may take a raw Borrow's at `static` (raw-conv; refused before), but it is not Owned (raw-own). A finite Origin leads to the input, so only `static` outlives what stands there, whether the Closure is handed on or called (in-static, in-handed,
+    // in-called; sample, a Function value).
     [Theory]
     [InlineData("raw-var-v", "func g(p: raw/i32)\n    let n: i32 = 1\n    let f = func [p] (x: ref/i32)\n        unsafe => return (*p)@ref\n    var y = app(n@ref, f)\n    _ = peek(y)\n", "")]
     [InlineData("raw-let-v", "func g(p: raw/i32)\n    let n: i32 = 1\n    let f = func [p] (x: ref/i32)\n        unsafe => return (*p)@ref\n    let y = app(n@ref, f)\n    var z = y\n    _ = peek(z)\n", "")]
     [InlineData("raw-ret-v", "func g(p: raw/i32, a: ref/i32) -> ref{a}/i32\n    let n: i32 = 1\n    let f = func [p] (x: ref/i32)\n        unsafe => return (*p)@ref\n    let y: ref{a}/i32 = app(n@ref, f)\n    return y\n", "")]
     [InlineData("raw-call-v", "func ask<R, F>(f: F, x: ref{origin q}/i32) -> R\n    F is Callable<(ref{q}/i32) -> R>\n    return f(x)\nfunc g(p: raw/i32)\n    let n: i32 = 1\n    let f = func [p] (x: ref/i32)\n        unsafe => return (*p)@ref\n    var y = ask(f, n@ref)\n    _ = peek(y)\n", "")]
+    [InlineData("raw-conv-v", "func g(p: raw/i32)\n    let f = func [p] ()\n        unsafe => return (*p)@ref\n    let h: () -> ref/i32 = f\n", "")]
     [InlineData("raw-own-i", "func g(p: raw/i32)\n    let n: i32 = 1\n    let f = func [p] (x: ref/i32)\n        unsafe => return (*p)@ref\n    hold(app(n@ref, f))\n", "UnprovenConstraint_Kd: hold(app(n@ref, f))")]
     [InlineData("in-var-v", "func g()\n    let n: i32 = 1\n    let f = func [] (x: ref/i32)\n        let k: i32 = 5\n        let u = k@ref\n        return func [] (w: ref{u}/i32) -> i32 => 1\n    var y = app(n@ref, f)\n    _ = peek(y)\n", "")]
     [InlineData("in-static-v", "func five() -> ref{static}/i32 => $abort(\"none\")\nfunc g()\n    let n: i32 = 1\n    let f = func [] (x: ref/i32)\n        let k: i32 = 5\n        let u = k@ref\n        return func [] (w: ref{u}/i32) -> i32 => 1\n    let y = app(n@ref, f)\n    _ = y(five())\n    let z = f(n@ref)\n    _ = z(five())\n", "")]
     [InlineData("in-handed-i", "func g()\n    let n: i32 = 1\n    let f = func [] (x: ref/i32)\n        let k: i32 = 5\n        let u = k@ref\n        return func [] (w: ref{u}/i32) -> i32 => 1\n    let y = app(n@ref, f)\n    _ = y(n@ref)\n", "UnsatisfiedOriginRelation_Kd: _ = y(n@ref)")]
     [InlineData("in-called-i", "func g()\n    let n: i32 = 1\n    let f = func [] (x: ref/i32)\n        let k: i32 = 5\n        let u = k@ref\n        return func [] (w: ref{u}/i32) -> i32 => 1\n    let y = f(n@ref)\n    _ = y(n@ref)\n", "UnsatisfiedOriginRelation_Kd: _ = y(n@ref)")]
-    public void WhatABodyFormedItselfIsPublishedAsTheFixedOrigin(string form, string program, string records)
+    [InlineData("sample-i", "func sizer<T>(sample: T) -> (T) -> i32 => func [] (w: T) -> i32 => 1\nfunc g(n: ref/i32) -> i32\n    let make = func [] ()\n        let k: i32 = 5\n        return sizer(k@ref)\n    let f = make()\n    return f(n)\n", "UnprovenOriginRelation_Kd: return f(n)")]
+    public void WhatABodyFormedItselfIsAFixedOriginWhereTheClosureIsHandedOn(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(
             form, ValuelessSlots + "func app<T, R>(x: ref{origin q}/T, f: (ref{q}/T) -> R) -> R => f(x)\n" + program + "public func main() => ()\n", records);
+
+    // SPEC 15.8.2: two parts of a result are two Origins, so what one of them depends on, a Borrow of the Closure's own capture (name, slot), of a local of the maker
+    // (tried) or of a raw Place (raw), leaves the region without a source beside it one that each call takes anew: at an input (name, tried, raw) and at an invariant
+    // slot (slot). The function that was tried on the maker's local stays fixed by it (tried-i).
+    [Theory]
+    [InlineData("name-v", "func g(n: ref/i32) -> bool\n    let name = \"big\"\n    let make = func [name@move] ()\n        let f = Filter.init(func [] (w) => w@follow > 3)\n        return (name@ref, f@move)\n    let r = make()\n    return r.1.test(n)\n", "")]
+    [InlineData("slot-v", "func g(n: ref/i32)\n    let word = \"sink\"\n    let make = func [word@move] () => (word@ref, Inv.init())\n    var r = make()\n    r.1.f = .Some(func [] (w) => w)\n    match r.1.f@ref\n        .Some(let h) => _ = h(n)\n        .None => return\n", "")]
+    [InlineData("tried-v", "func g(n: ref/i32) -> bool\n    let make = func [] ()\n        let probe: i32 = 2\n        let small = Filter.init(func [] (w) => w@follow < 3)\n        _ = small.test(probe@ref)\n        let big = Filter.init(func [] (w) => w@follow > 3)\n        return (small@move, big@move)\n    let r = make()\n    return r.1.test(n)\n", "")]
+    [InlineData("tried-i", "func g(n: ref/i32) -> bool\n    let make = func [] ()\n        let probe: i32 = 2\n        let small = Filter.init(func [] (w) => w@follow < 3)\n        _ = small.test(probe@ref)\n        let big = Filter.init(func [] (w) => w@follow > 3)\n        return (small@move, big@move)\n    let r = make()\n    return r.0.test(n)\n", "UnprovenOriginRelation_Kd: return r.0.test(n)")]
+    [InlineData("raw-v", "func g(n: ref/i32, p: raw/i32) -> bool\n    let make = func [p] ()\n        let f = Filter.init(func [] (w) => w@follow > 3)\n        unsafe => return ((*p)@ref, f@move)\n    let r = make()\n    return r.1.test(n)\n", "")]
+    public void APartOfAResultLeavesAnotherPartsOriginAlone(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, ValuelessSlots + "struct Filter {origin s}\n    public let test: (ref{s}/i32) -> bool\n    public init(test: (ref{s}/i32) -> bool) => self.test = test@move\n" + program + "public func main() => ()\n", records);
 
     // SPEC 15.8.2, 15.6.5, 15.3.6 (PLAN G2896; DECISIONS R7-M550): the fixed Origin that a body's own result publishes for its regions is no bound of them, so a
     // nested body reads a captured region without a candidate as a fixed Origin with no premise, whether the call solves the published one or not:

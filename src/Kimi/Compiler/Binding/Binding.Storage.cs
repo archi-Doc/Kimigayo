@@ -579,7 +579,7 @@ public sealed partial class Binding
             return published;
         }
 
-        if (origin.Kind == OriginKind.Projection && ReferenceEquals(origin.Binder, binder) && images.Reserved(origin.Slot) is { } reserved)
+        if (ReferenceEquals(origin.Binder, binder) && images.Reserved(origin) is { } reserved)
         {
             return reserved;
         }
@@ -931,13 +931,9 @@ public sealed partial class Binding
             return null;
         }
 
-        // The image of the binder's reserved atom at a Projection slot, null for any other slot.
-        internal BoundOrigin? Reserved(int slot) => slot switch
-        {
-            ClosureValueSlot => receiver,
-            CallResultSlot => result,
-            _ => null,
-        };
+        // The image of a reserved atom of the binder, null for any other atom.
+        internal BoundOrigin? Reserved(BoundOrigin origin)
+            => origin is { Kind: OriginKind.Projection, Slot: ClosureValueSlot } ? receiver : IsCallResult(origin) ? result : null;
     }
 
     // A container's members in declaration order with the syntax each stores (SPEC 11.7: layout, Copy derivation and destruction use

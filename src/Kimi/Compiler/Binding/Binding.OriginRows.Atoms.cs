@@ -160,7 +160,6 @@ public sealed partial class Binding
     private static ProjectionRole RoleOf(BoundOrigin atom) => atom.Kind != OriginKind.Projection ? ProjectionRole.None : atom.Binder switch
     {
         FunctionKoto when atom.Slot == ClosureValueSlot => ProjectionRole.ClosureValue,
-        FunctionKoto when atom.Slot == CallResultSlot => ProjectionRole.CallResult,
         FunctionKoto when atom.Slot == ReceiverSlot => ProjectionRole.Receiver,
         FunctionKoto when atom.Slot == HelperSlot => ProjectionRole.Helper,
         FunctionKoto when atom.Slot == ClosureTemporarySlot => ProjectionRole.Place, // A literal's own temporary.
@@ -172,7 +171,7 @@ public sealed partial class Binding
 
     // Whether an atom is a root of a body, by the body that formed it (a non-declaration binder) or by its slot's role (E5): parameter j
     // of f is a root of f's body and of each template (f, i) with j < i, and a receiver and a helper borrow of f's body alone (SPEC 7.2.3,
-    // ParameterInScope); an environment binding and a call result of their Closure's; a Closure's receiver Origin ρ, where it reaches the
+    // ParameterInScope); an environment binding of its Closure's; a Closure's receiver Origin ρ, where it reaches the
     // body that evaluates the literal through the Closure's Type (an erasure), of that body; an accessor's self and value of the
     // accessor's; an instance Property's storage of each of its accessors' (one atom, whichever formed it first), and a Borrow of a static
     // var's `storage`, which a Closure in the accessor may form too, of the body that formed it (BorrowRoot; SPEC 7.7.2, 15.6.5). A
@@ -364,7 +363,7 @@ public sealed partial class Binding
 
         if (OwnCallAtom(atom, slice.Body))
         {
-            return new(atom, OriginAtomKind.Fixed, role); // Row 5: B's own call receiver and call result.
+            return new(atom, OriginAtomKind.Fixed, role); // Row 5: B's own call receiver.
         }
 
         if (RootOf(atom, role, slice.Body) || (slice.Layer.IsBody && RootOf(atom, role, slice.Layer)))
