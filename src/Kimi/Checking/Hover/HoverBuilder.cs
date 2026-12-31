@@ -296,7 +296,8 @@ internal sealed partial class HoverBuilder(SemanticQuery query)
 
         if ((syntax as AliasKoto ?? query.AliasOf(syntax)) is { } alias)
         {
-            return new([this.Declaration(alias)]);
+            var written = this.Declaration(alias);
+            return query.AliasTypeOf(alias, syntax) is { } completed ? this.TypeDescription(written, completed, syntax) : new([written]);
         }
 
         var declaration = IsDeclaration(syntax) ? syntax : symbol?.Declaration;
@@ -365,8 +366,13 @@ internal sealed partial class HoverBuilder(SemanticQuery query)
         var declared = declaration is null || (declaration is not (StructKoto or EnumKoto or GenericParameterKoto) && symbol?.Kind != BindingSymbolKind.AssociatedType)
             ? this.Builtin(type)
             : this.Declaration(declaration);
-        var copy = this.Copy(type, syntax);
+        return this.TypeDescription(declared, type, syntax);
+    }
 
+    // The completed Type of `syntax` below the declaration that names it.
+    private HoverInfo TypeDescription(HoverDeclaration declared, BoundType type, Koto syntax)
+    {
+        var copy = this.Copy(type, syntax);
         if (!this.typeDescriptions.TryGetValue((declared, type, copy), out var info))
         {
             var spelling = this.TypeName(type);

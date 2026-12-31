@@ -363,11 +363,17 @@ public class NamedAliasTest
         }
     }
 
+    // A group and a Kotonoha; then Types: a chain, a diamond (B and C meet in D), a deep target, an Origin, a Function Type, a member behind a path that binds arguments, and a projection.
     [Trait("Purpose", "Allocation")]
-    [Fact]
-    public void WarmAliasResolutionAllocatesNothing()
+    [Theory]
+    [InlineData("alias K = Kimi\nalias O = K.Console\nalias Kimi.Console\nO.writeLine(\"a\")\nwriteLine(\"b\")")]
+    [InlineData(
+        "alias A = i32\nalias B = (A, A)\nalias C = [2 of A]\nalias D = (B, C)\nalias Deep = Array<Option<(D, Array<Option<(B, [4 of D])>>)>>\nalias Fixed = ref{static}/D\nalias Ask = (D) -> B\n" +
+        "contract Source\n    associate Item\nstruct Numbers\n    Self is Source\n    associate Item is D\nstruct Reader<S>\n    S is Source\n    public alias Items = Array<S.Item>\nalias Part = Reader<Numbers>.Items\n" +
+        "func f(a: ref/Deep, b: Fixed, c: ref/Reader<Numbers>.Items, d: ref/Part, ask: Ask) -> D => ((1, 2), [3, 4])\nlet n: A = 1\nlet o = Option<D>.None")]
+    public void WarmAliasResolutionAllocatesNothing(string source)
     {
-        var c = Parse("alias K = Kimi\nalias O = K.Console\nalias Kimi.Console\nO.writeLine(\"a\")\nwriteLine(\"b\")");
+        var c = Parse(source);
         Assert.True(c.Bind().IsComplete, Describe(c));
         Assert.Equal(0, AllocationMeasurement.Measure(() => c.Bind()));
     }
