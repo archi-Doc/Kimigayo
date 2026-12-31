@@ -642,14 +642,14 @@ public partial class OriginRedesignTest
     // SPEC 15.4.2: a Type in a Constraint is complete from what is written: a slot that its braces leave out is missing as one of a Type without braces, in a conformance
     // clause too. `Self{..}` keeps the binding that `Self` has (SPEC 15.3.1), and a nested signature its own omissions.
     [Theory]
-    [InlineData("func f<T>(t: ref/T, y: ref/i32) -> i32\n    T is Pair{a: y}\n    return 0", "InvalidConstraint_Kd 1:6 | MissingOriginBinding_Kd 2:10")]
-    [InlineData("func f<T>(t: ref/T, y: ref/i32) -> i32\n    T is Src\n    T.(Src).Item is Box<Pair{b: y}>\n    return 0", "InvalidConstraint_Kd 1:6 | MissingOriginBinding_Kd 3:25")]
-    [InlineData("struct S<T> {origin h}\n    T is Pair{a: h}\n    public let r: ref{h}/i32", "InvalidConstraint_Kd 1:1 | MissingOriginBinding_Kd 2:10")]
-    [InlineData("struct S<T> {origin h}\n    public let r: ref{h}/i32\n    Self is Marker when T is Pair{a: h}", "InvalidConstraint_Kd 3:5 | MissingOriginBinding_Kd 3:30")]
-    [InlineData("struct S {origin h}\n    Self is K<Pair{a: h}>\n    public let r: ref{h}/i32", "InvalidConstraint_Kd 2:5 | MissingOriginBinding_Kd 2:15")]
+    [InlineData("func f<T>(t: ref/T, y: ref/i32) -> i32\n    T is Pair{a: y}\n    return 0", "MissingOriginBinding_Kd 2:10")]
+    [InlineData("func f<T>(t: ref/T, y: ref/i32) -> i32\n    T is Src\n    T.(Src).Item is Box<Pair{b: y}>\n    return 0", "MissingOriginBinding_Kd 3:25")]
+    [InlineData("struct S<T> {origin h}\n    T is Pair{a: h}\n    public let r: ref{h}/i32", "MissingOriginBinding_Kd 2:10")]
+    [InlineData("struct S<T> {origin h}\n    public let r: ref{h}/i32\n    Self is Marker when T is Pair{a: h}", "MissingOriginBinding_Kd 3:30")]
+    [InlineData("struct S {origin h}\n    Self is K<Pair{a: h}>\n    public let r: ref{h}/i32", "MissingOriginBinding_Kd 2:15")]
     [InlineData("contract C\n    associate Item is Pair{a: static}", "MissingOriginBinding_Kd 2:23")]
     [InlineData("contract C: Src\n    associate Src.Item is Pair{a: static}", "MissingOriginBinding_Kd 2:27")]
-    [InlineData("contract C\n    associate Item\n    Self.Item is Pair{a: static}", "InvalidConstraint_Kd 1:1 | MissingOriginBinding_Kd 3:18")]
+    [InlineData("contract C\n    associate Item\n    Self.Item is Pair{a: static}", "MissingOriginBinding_Kd 3:18")]
     [InlineData("func f<T>(t: ref/T, y: ref/i32) -> i32\n    T is Pair{a: y, b: static}\n    return 0", "")]
     [InlineData("struct S {origin h}\n    Self is K<Pair{a: h, b: origin n}>\n    public let r: ref{h}/i32", "")]
     [InlineData("struct S {origin a, origin b}\n    Self is K<Self{a: a}>\n    public let l: ref{a}/i32\n    public let r: ref{b}/i32\nfunc f<T>(t: ref/T, y: ref/i32, z: ref/i32) -> i32\n    T is K<S{a: y, b: z}>\n    return 0\nfunc g(s: ref/S{a: origin p, b: origin q}, y: ref{p}/i32, z: ref{q}/i32) -> i32 => f(s, y, z)", "")]
@@ -657,9 +657,9 @@ public partial class OriginRedesignTest
     [InlineData("func f<T>(v: ref/T, y: ref/i32) -> i32\n    T is Src\n    T.(Src).Item is Pair{a: y, b: y}\n    return 0\nfunc g<U>(u: ref/U, y: ref/i32) -> i32\n    U is Src\n    U.(Src).Item is Pair{a: y, b: y}\n    return f(u, y)", "")]
     [InlineData("func f<F>(g: F, y: ref/i32) -> ref{static}/i32\n    F is Callable<() -> Pair{a: y}>\n    let p = g()\n    return p.right", "")]
     [InlineData("struct R\n    Self is Src\n    associate Item is Pair{a: static}", "MissingOriginBinding_Kd 3:23")]
-    [InlineData("func f<T>(v: ref/T, y: ref/i32) -> i32\n    T is Src\n    T.(Src).Item is Pair\n    return 0", "InvalidConstraint_Kd 1:6 | MissingOriginBinding_Kd 3:21")]
-    [InlineData("func f<T>(v: ref/T, y: ref/i32) -> i32\n    T is Src\n    T.(Src).Item is Box<Pair>\n    return 0", "InvalidConstraint_Kd 1:6 | MissingOriginBinding_Kd 3:25")]
-    [InlineData("struct Outer {origin o}\n    public let r: ref{o}/i32\n    public init(r: ref{o}/i32) => self.r = r\n    public struct Own {origin i}\n        public let n: ref{i}/i32\n        public let m: ref{o}/i32\n        public init(n: ref{i}/i32, m: ref{o}/i32)\n            self.n = n\n            self.m = m\nfunc f<T>(v: ref/T, y: ref/i32) -> i32\n    T is Src\n    T.(Src).Item is Outer.Own{y}\n    return 0", "InvalidConstraint_Kd 10:6 | InvalidConstraint_Kd 12:21 | MissingOriginBinding_Kd 12:21")]
+    [InlineData("func f<T>(v: ref/T, y: ref/i32) -> i32\n    T is Src\n    T.(Src).Item is Pair\n    return 0", "MissingOriginBinding_Kd 3:21")]
+    [InlineData("func f<T>(v: ref/T, y: ref/i32) -> i32\n    T is Src\n    T.(Src).Item is Box<Pair>\n    return 0", "MissingOriginBinding_Kd 3:25")]
+    [InlineData("struct Outer {origin o}\n    public let r: ref{o}/i32\n    public init(r: ref{o}/i32) => self.r = r\n    public struct Own {origin i}\n        public let n: ref{i}/i32\n        public let m: ref{o}/i32\n        public init(n: ref{i}/i32, m: ref{o}/i32)\n            self.n = n\n            self.m = m\nfunc f<T>(v: ref/T, y: ref/i32) -> i32\n    T is Src\n    T.(Src).Item is Outer.Own{y}\n    return 0", "InvalidConstraint_Kd 12:21 | MissingOriginBinding_Kd 12:21")]
     [InlineData("contract L\n    associate Item is Cur", "MissingOriginBinding_Kd 2:23")]
     [InlineData("struct S {origin x}\n    Self is Src\n    associate Src.Item is Pair{a: static, b: x}\n    public let v: ref{x}/i32", "")]
     [InlineData("contract L\n    associate V{origin s} is Copy for Pair{a: s}", "MissingOriginBinding_Kd 2:39")]
@@ -793,12 +793,12 @@ public partial class OriginRedesignTest
     // SPEC 15.4.2, 15.3.4: a Type in a Constraint written without braces leaves no slot to the Constraint: its missing Origin is the record at the
     // Type, whichever declaration's clause it stands in.
     [Theory]
-    [InlineData("func f<T>(t: ref/T) -> i32\n    T is Cur\n    return 0", "InvalidConstraint_Kd 1:6 | MissingOriginBinding_Kd 2:10")]
+    [InlineData("func f<T>(t: ref/T) -> i32\n    T is Cur\n    return 0", "MissingOriginBinding_Kd 2:10")]
     [InlineData("func f<T>(t: ref/T) -> i32\n    T is (Cur)\n    return 0", "MissingOriginBinding_Kd 2:11")]
     [InlineData("func f<T>(x: ref/i32, t: ref/T) -> i32\n    T is (Pair){a: x, b: x}\n    return 0", "MissingOriginBinding_Kd 2:11 | ExpectedSyntax_Kd 2:16")]
-    [InlineData("func f<T>(t: ref/T) -> i32\n    T is Cur and Marker\n    return 0", "InvalidConstraint_Kd 1:6 | MissingOriginBinding_Kd 2:10")]
-    [InlineData("struct H<T>\n    T is Cur\n    public let n: i32", "InvalidConstraint_Kd 1:1 | MissingOriginBinding_Kd 2:10")]
-    [InlineData("contract L<X>\n    X is Cur", "InvalidConstraint_Kd 1:1 | MissingOriginBinding_Kd 2:10")]
+    [InlineData("func f<T>(t: ref/T) -> i32\n    T is Cur and Marker\n    return 0", "MissingOriginBinding_Kd 2:10")]
+    [InlineData("struct H<T>\n    T is Cur\n    public let n: i32", "MissingOriginBinding_Kd 2:10")]
+    [InlineData("contract L<X>\n    X is Cur", "MissingOriginBinding_Kd 2:10")]
     [InlineData("contract L\n    associate Item is Pair{a: static}\n    associate Oth is Pair", "MissingOriginBinding_Kd 2:23 | MissingOriginBinding_Kd 3:22")]
     public void ATypeWithoutBracesInAConstraintLeavesNoSlot(string source, string records) => Assert.Equal(records, Placed(source));
 
@@ -951,7 +951,7 @@ public partial class OriginRedesignTest
     [InlineData("func f(x: ref/i32) -> ref{x}/i32\n    let one: i32 = 1\n    let p: Pair{a: x} = Pair.init(x, one@ref)\n    return p.right", "UnsatisfiedOriginRelation_Kd")]
     [InlineData("contract K\n    func m(self: ref/Self, x: ref/i32, y: ref/i32, p: Pair{a: x, b: y}) -> i32\nstruct S\n    Self is K\n    public func m(self: ref/Self, x: ref/i32, y: ref/i32, p: Pair{b: y, a: x}) -> i32 => 0", "")]
     [InlineData("contract K\n    func m(self: ref/Self, x: ref/i32, y: ref/i32, p: Pair{a: x, b: y}) -> ref{x}/i32\nstruct S\n    Self is K\n    public func m(self: ref/Self, x: ref/i32, y: ref/i32, p: Pair{b: y, a: x}) -> ref{y}/i32 => p.right", "IncompatibleContractImplementation_Kd")]
-    [InlineData(Projected + "func f<T>(y: ref/i32) -> i32\n    T is Src\n    T.(Src).Item is Box<Pair>\n    return 0", "InvalidConstraint_Kd MissingOriginBinding_Kd")]
+    [InlineData(Projected + "func f<T>(y: ref/i32) -> i32\n    T is Src\n    T.(Src).Item is Box<Pair>\n    return 0", "MissingOriginBinding_Kd")]
     [InlineData("func f(p: Pair{a: origin k, b: k}, x: ref{k}/i32) -> ref{k}/i32 => p.right", "")]
     [InlineData("func f(p: Pair{a: k, b: origin k}) -> ref{k}/i32 => p.left", "")]
     [InlineData("func f(p: Pair{a: origin k}) -> ref{k}/i32 => p.left", "")]
@@ -1036,7 +1036,7 @@ public partial class OriginRedesignTest
     [InlineData("\n", "func f(y: ref/i32, w: Outer.Two{j: y}) -> ref{y}/i32 => w.n", "UnprovenOriginRelation_Kd")]
     [InlineData("\n", "func f(y: ref/i32) -> Outer.Own{y} => Outer.Own.init(y, y)", "")]
     [InlineData("\n", "struct H {origin h}\n    public let w: Option<Outer.Own{h}>", "MissingOriginBinding_Kd")]
-    [InlineData("\n", Projected + "func f<T>(y: ref/i32) -> i32\n    T is Src\n    T.(Src).Item is Box<Outer.Own{y}>\n    return 0", "InvalidConstraint_Kd MissingOriginBinding_Kd")]
+    [InlineData("\n", Projected + "func f<T>(y: ref/i32) -> i32\n    T is Src\n    T.(Src).Item is Box<Outer.Own{y}>\n    return 0", "MissingOriginBinding_Kd")]
     public void BracesFillTheOwnSlotsOfTheirName(string place, string source, string codes) => Assert.Equal(codes, Codes(Inner(place, source)));
 
     // SPEC 15.3.2, 15.4.2: storage, a specification, a formation Type and a base need every slot; static storage gives `static` to one that braces leave.

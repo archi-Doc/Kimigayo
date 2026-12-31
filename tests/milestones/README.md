@@ -58,7 +58,7 @@ tests and plan references use the new IDs; there are no compatibility aliases. P
 | [36](Milestone36.kimi) | 24 | Non-Copy setter replacement, a borrowed getter, a consuming function and a standard-operation Contract witness |
 | [37](Milestone37.kimi) | 43 | User arithmetic Contracts, Function values, element replacement and Result propagation |
 | [38](Milestone38.kimi) | 25 | Inline base construction, inherited standard Properties and Type members, whole-derived Move and layered destruction |
-| [39](Milestone39.kimi) | 33 | Exclusive objects, base views, struct Type tests/refinement, complete Sealed payload exchange and dynamic layered destruction |
+| [39](Milestone39.kimi) | 33 | Exclusive objects, base views, runtime Type tests and checked casts, complete Sealed payload exchange and dynamic layered destruction |
 | [40](Milestone40.kimi) | 34 | rc/arc creation, clone, shared access and final strong release |
 | [41](Milestone41.kimi) | 35 | Weak downgrade/upgrade, expiration and cyclic construction |
 | [42](Milestone42.kimi) | 36 | Static initialization, generic storage keys and shutdown |
@@ -118,11 +118,11 @@ any explicitly recorded owner decision. The pending diagnostic baselines remain 
 | 36 | YES | PASS | PASS (O0/O2) | PASS (O0/O2) | DONE | Non-Copy setter, borrowed getter, standard witness and consuming function; SPEC §11.3. |
 | 37 | YES | PASS | PASS (O0/O2) | PASS (O0/O2) | DONE | Arithmetic completion is recorded in [PLAN_HISTORY](../../docs/archive/PLAN_HISTORY.md#arithmetic-completion); G10/G83 and native 128-bit division remain separate limits. |
 | 38 | YES | PASS | PASS (O0/O2) | PASS (O0/O2) | IN_PROGRESS | O0/O2 target passes; exclusive receiver projections belong to OCC-X. Completion review remains with the owner. |
-| 39 | YES | FAIL | FAIL (prior native probe) | NOT_RUN | IN_PROGRESS | Binding: `UnresolvedBinding_Kd` at `view.extra`; flow refinement remains incomplete. |
+| 39 | YES | PASS | PASS (O0/O2) | NOT_RUN | IN_PROGRESS | A probe of the original source prints the expected output at O0 and O2; its harness and the completion review are open. |
 | 40 | YES | PASS | PASS (O0/O2) | PASS (O0/O2) | IN_PROGRESS | Original-source O0/O2 passes; U7 defects and completion audit remain in PLAN's [U7 row](../../docs/dev/PLAN.md#shared-object-track-alternating-sessions). |
 | 41 | YES | FAIL | NOT_RUN | NOT_RUN | TODO | Binding: `Unsupported_Kd` at `Weak`; Weak and the cyclic factories are declared `#Unsupported` and not implemented (G4). |
 | 42 | YES | PASS | PASS (O0/O2) | PASS (O0/O2) | DONE | First-access initialization, one slot for each storage key and the two phases of shutdown (SPEC §22.4.3, §22.4.4); `StaticInitializationTest` and `FunctionCodegenTest.Statics` cover neighboring forms. |
-| 43 | YES | FAIL | NOT_RUN | NOT_RUN | TODO | Binding: `Unsupported_Kd` at `Weak`; also depends on refinement, object accessors and OCC-X. |
+| 43 | YES | FAIL | NOT_RUN | NOT_RUN | TODO | Binding: `Unsupported_Kd` at `Weak`; also depends on object accessors and OCC-X. |
 | 44 | YES | PASS | PASS (O0/O2) | PASS (O0/O2) | DONE | Shared `objref` dispatch within the STATUS "Virtual calls" boundary; `Virtual*Test` cover neighboring forms. |
 
 `MilestoneSourcesTest` checks the exact 44-file set, these Binding results and every pending
@@ -744,7 +744,7 @@ Inheritance finished.
 
 ### Milestone 39
 
-[Source](Milestone39.kimi) — Exclusive objects, base views, struct Type tests/refinement, complete Sealed payload exchange and dynamic layered destruction.
+[Source](Milestone39.kimi) — Exclusive objects, base views, runtime Type tests and checked casts, complete Sealed payload exchange and dynamic layered destruction.
 
 ```text
 Base view refined to Leaf.

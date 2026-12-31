@@ -178,6 +178,27 @@ internal sealed partial class MirBuilder
         return MirRvalue.Cast(MirCastKind.Upcast, this.body.AddOperand(borrowed), reference) with { Proven = true };
     }
 
+    // SPEC 13.6.5, 13.6.1: the object of a handle that a checked cast has tested, taken in the View it has there, as its Adjust acquires it, whose
+    // View the Cast then changes: an upcast where the target is a base, else the View that the test proved.
+    private MirOperand Tested(HirAdjust adjust, MirPlace handle, BoundType result, Koto node, MirPlace into)
+    {
+        if (this.IsNever(handle))
+        {
+            return this.Acquire(adjust, handle, result, input: false, node);
+        }
+
+        var view = this.body.TypeOf(handle)!.Components[0];
+        var depth = MirTypes.BaseDepth(compilation.Types, this.body, view, result.Components[0]);
+        var taken = this.Acquire(adjust, handle, compilation.Types.Reference(result.Semantics, view, result.Origin), input: false, node, depth == 0 ? into : null);
+        if (depth == 0)
+        {
+            return taken;
+        }
+
+        var kind = depth > 0 ? MirCastKind.Upcast : MirCastKind.ObjectDowncast;
+        return this.Temporary(result, MirRvalue.Cast(kind, this.body.AddOperand(taken), result) with { Proven = true }, node, into);
+    }
+
     // SPEC 23.1.2, 3.6 (DECISIONS R4-M149): an Opaque temp is no storage, so an rvalue of a Type that would lend a Place in one (a Ref, a
     // pair-case acquisition, a case adaptation, a view's Storage) is its consumer's derived value instead (DerivedValue); null for a Place
     // in other storage.
@@ -189,14 +210,8 @@ internal sealed partial class MirBuilder
     private MirPlace Lent(MirPlace place, BoundType? reference, out int depth)
     {
         var referent = reference?.Components is [var target] ? target : null;
-        depth = 0;
         place = referent is null ? place : this.FollowTo(place, referent);
-        for (var layer = this.body.TypeOf(place); referent is not null && layer is not null && !MirTypes.Agrees(compilation.Types, this.body, referent, layer);
-            layer = AdtDef.Base(compilation.Types, layer))
-        {
-            depth = AdtDef.Base(compilation.Types, layer) is null ? 0 : depth + 1;
-        }
-
+        depth = Math.Max(0, MirTypes.BaseDepth(compilation.Types, this.body, this.body.TypeOf(place), referent));
         return place;
     }
 
