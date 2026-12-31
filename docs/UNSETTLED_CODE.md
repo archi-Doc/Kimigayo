@@ -252,6 +252,7 @@ public func main() => ()
 - **Today:** a warm Bind takes 1.42, 1.51 and 1.58 times what it took before Q-1724 for 4, 6 and 8 steps (8: 391 to 579 ms; 4: about 1.4 ms more), 1.18 times for 3; for 2 no clear difference. A closed chain of 24 definitions with one value each, which is refused, 1.31 times. Since Q-1724 (W-722; the merge 33b0fe5973 is as before). The states are as before; 8 steps have 41,080, which take 60,061 evaluations now. States and evaluations for 2, 3, 4 and 6 steps: 22 and 31, 99 and 148, 364 and 537, 4,122 and 6,057.
 - **Cause:** as above; here an evaluation names every state that its sources wait for at once, so a state is evaluated twice where one of them has no answer yet and once elsewhere.
 - **Why it is not fixed:** no line can say what four Types do whose methods return each other's associated Types in a circle and end in `$abort`. It ends, with the same answer, and the evaluations a state stay below 1.5 at every n measured. The nearest that somebody may write, two Types that name each other's, takes nine evaluations more. The repetition can go only with a kept run or with nesting, both rejected in R7-M788.
+- **One more** (was PLAN G1909; W-756; also of UC11): beside the ring's `AnalysisLimit_Kd` stand `AmbiguousBinding_Kd` and `InvalidAssociatedType_Kd` of readers of a binding that was answered at the limit (the test `ARingPastTheBoundWithHeldClausesOnTwoTypesHasOneResourceRecord`). The two writers that set `Invalid` before their limit test (`ValidateBoundConformanceAgreement`, `VerifyCollisions`; was G1864) are of the same kind.
 
 ## UC11 A ring past the state limit whose definitions have requirements without an associated Type
 
@@ -297,6 +298,7 @@ public func main() => ()
 - **Today:** `undec`, `undecrev` and `undec9` have an `AssociatedTypeInferenceFailed_Kd` beside the limit's record; `gone` has it in place of one of the five. Since Q-1724 (7bcfa11a6f); refused before and after.
 - **Cause:** `RecordInferenceProblem` and `RecordProblemReads` (Binding, associated inference) ask `GivenUp`, which is true past the limit too, though the definition's run is not made again there.
 - **Why it is not fixed:** no line can say what a ring of 176 definitions with these requirements does. Only records of refused programs move.
+- **One more:** see UC10's line on the records beside the ring's limit (was PLAN G1909).
 
 ## UC12 `IncompatibleContractImplementation_Kd` beside a value at a limit, by the order of the declarations
 
@@ -387,8 +389,9 @@ public func main() => ()
   ```
 - **Right by SPEC:** valid, and accepted. Wrong is the time and the memory.
 - **Today:** 4,000 are accepted in 45 to 64 s; 8,000 were cut by the measure at its limit of 4 GB, on dev W-712 as on 7bcfa11a6f. How they end no run has shown.
-- **Cause:** not known; the states are 2n + 1, so it is not PLAN G1908's.
+- **Cause:** not known; the states are 2n + 1, so it is not the cause of the chain with a clause below (was PLAN G1908).
 - **Why it is not fixed:** nobody writes 4,000 levels of inheritance.
+- **One more** (was PLAN G1908; W-756): An heir chain whose implementation writes a clause: `AnalysisLimit_Kd` from 362 heirs on, 361 are accepted; the held states grow with the square (R7-M772; `artifacts/units/f-repairs/rows2/conv/p/q1717/o17/val362`). Test rows `cyclic heir chain, clause`, `ACyclicHeirChainPastTheBoundIsOneResourceRecordAtItsLeastHeir`.
 
 ## UC15 A long ring of written associated Types
 
@@ -2505,6 +2508,7 @@ A layer is a borrow or a `Slice` with a written Origin; the nested signature is 
 - **Right by SPEC:** valid.
 - **Today:** accepted, slowly.
 - **Why it is not fixed:** nobody writes such lengths, and each check ends. No harm.
+- **Nine more** (were PLAN G2319, G2322, G3084, G3203, G3213, G3535, G3798, G3880, G3951; W-756): their programs stand in UC210, among its lengths.
 
 ## UC200 An identity over two Origins that stand in some Semantics cases of a pair only
 - **Program** (`artifacts/units/f-repairs/q1720/mir/g5-cas-in-v`; also `cs/{id-both,id-ref}-v`):
@@ -2596,6 +2600,7 @@ public func main()
   - G3717: `ob/n10a/dbg6/{X5,X8}-v`: UOR 34:13; three neighbours accepted
   - G3767: `openmeet/rv19/p/{b-name,g-arg,b-stat,G-ownarg}-v`: UOR 25:54, UC 25:5; `b-nfn-*` are errors today (15.3.4)
   - G3795: `ob/n8/atk/o/*-var-*`, `ob/n8/rvb1/p/sl-*`, `ob/n8/b2/p/I-*` (59 names): their texts declare lifetimes in a Constraint: no text of today
+- **One more** (was PLAN G2478; W-756): `rs-7/c1b-r4/p/std-low-nog-v` (below `artifacts/units/f-repairs/rows2/conv/p/`): VALID, `UnprovenOriginRelation_Kd` 11:60 (dev 1c10f4b8a); eight INVALID twins of it are accepted (O-808 (a), no leak): the lifetime of an empty local whose own relations do not decide it (SPEC 15.6.5, the owner's O-930).
 
 ## UC151 A wrap of a parameter of Type Never
 
@@ -2989,3 +2994,189 @@ public func main()
 - **The same, accepted since Q-1820** (dev refuses them, and so does every compiler without the `.None`): `g2298/conv/p/repairs/g2905/r7/up-i`, one function with `x: Option<ref{origin r}/i32>` (INVALID, blind .82), and `logback/none/h/one-g-st-own-{0,w,w1,wo}`, one function with `B is Owned` (blind: split, leaning VALID; 15.3.6 "each of them after substitution is an upper bound" beside 15.6.1 "gives that region no bound").
   Cause: `static` stands beside a place that waits and is given nothing (`CallValue.Static`), and is then the value; without the part the place's own region is.
 - **Why it is not fixed:** no harm, the empty answer borrows nothing; the reader could write no line on what it does.
+
+## UC209 A Type, a table or a circle past one of the compiler's limits, and the records beside the limit
+
+- **Paths** (a path without `artifacts/`): below `artifacts/units/f-repairs/rows2/conv/p/`; those that begin with `f-repairs/rows2/pb/`, and the `.lst` and `.txt` lists, below `artifacts/units/`.
+- **Programs** (rows of PLAN): a Type over 40 levels high, G1169 `r7-start/p-plan12/G1169-1`, G1612 the test row `c5-height`, G1917 the test rows of `TypeHeightLimitTest` (41 heirs' levels); a closure of premises past its rounds or its size, G1601 the test row `rev-cfx-u` (79 `.Next`), G1887 `o639-e/twins/ad/ad-lim`, G1906 `o639-e/twins/a1a/lim-map-x`, G1907 (by reading), G1918 `o639-e/twins/a4/lgu-{ovu,ovb}`, G1919 `o639-e/m-addendum-a4-2/p/try`; a premise over a Function Type with a pair in it, G2627 `g2437/review/r11/p/x2-{qh,nst-qh,sspec}-v`.
+- **Right by SPEC:** one resource failure, and beside it only what does not rest on it (8.3.3 Limits, 23.1.2).
+- **Today:** (dev 1c10f4b8a) the limit's record stands in each; beside it a second record at a use (`TypeHeightLimit_Kd` 43:15; `TypeMismatch_Kd` and `UnprovenConstraint_Kd` at `lgu-*`; `TypeMismatch_Kd` at `x2-*`), or an independent one is missing (`c5-height`, `rev-cfx-u`, `lim-map-x`).
+- **Why it is not fixed:** nobody writes such heights and chains; every program is refused with a true record. Which dependent records are given is the implementation's own (23.1.2). The rows `c5-height` and `rev-cfx-u` are `Explicit` with the number of their PLAN row: it becomes this entry's.
+
+## UC210 Time that doubles with each level, or grows with the square of a length, where nobody writes the size
+
+- **Paths** (a path without `artifacts/`): below `artifacts/units/f-repairs/rows2/conv/p/`; those that begin with `f-repairs/rows2/pb/`, and the `.lst` and `.txt` lists, below `artifacts/units/`.
+- **Programs, doubling** (CPU seconds of one `check`, once each, beside other runs; an empty program takes 2.4):
+  | What doubles (row) | Program | Sizes and CPU seconds |
+  | --- | --- | --- |
+  | a Closure that holds the one before, in a function with a Type parameter (G3261) | `r7-start/p-f7/cres*` | 12, 16, 18, 20, 24 links: 2.6, 3.1, 4.0, 7.6, 81.5; without the parameter 24 links 2.6 |
+  | a call over a Tuple of Tuples (G2402) | `root-relations/rr1c2/fix2/p/lkv-refleaf-n20`, `lk-n26` | 20, 26 levels: 2.8, 18.4 |
+  | a premise over a chain of projections (G3448) | `b-1225n/dag/full-14`, `-17` | 14, 17 levels: 3.3, 5.3 |
+  | a pair's result handed through nested calls (G3462) | `f-repairs/f-pairres/rv/p/na20-v`, `nb20-v` | 20 levels: 16.2, 29.7 |
+  | a join in a join (G3930) | `f-repairs/literal/join/p/ch-c-22-0` | 22 levels: 32.2 |
+  | conformances that ask one another (G1896) | `f-repairs/rows2/pb/t-cross-8`, `-12` | 8, 12: 3.5, 6.7 |
+  | `match` in `match`, a text that does not parse (G3609) | `f-repairs/rows2/pb/t-omatch-n*` | 14, 18, 22 levels: 2.7, 4.2, 10.5 |
+- **Programs, a length** (for UC148): a circle of 400 raw borrows, each asked for `Owned` (G2319: 28 s when written); 200 and 400 of one projection, callback or call (G2322: 7 to 9 % slower); 100 and 200 supplies of one Closure (G3084: 25 s when written); 64 exclusive captures (G3203); a circle of 800 regions (G3213: 9.6 s when written); 800 and 1,600 definitions, each bound to the last one's item (G3535: 7.4; 11.1); 2,048 slots of one `let` (G3798: 1.5 s when written); 500 specializations of one function (G3880: 10 ms); 64 nested calls whose overloads are all refused (G3951: 1.17 times).
+- **Right by SPEC:** valid, but for G3609 (its text does not parse) and `lb-chu*`.
+- **Today:** (dev 1c10f4b8a) accepted, slowly.
+- **Why it is not fixed:** nobody writes such depths and lengths, and each check of the sizes named ends. **To be known:** a depth that doubles ends at no size a little larger (G3609 did not end at 40 levels), and if that is read as "a compiler that does not end", these are of group H5 of `rows/study.md`.
+
+## UC211 An empty holder made in a callback without a written result, asked at a shorter lifetime
+
+- **Paths** (a path without `artifacts/`): below `artifacts/units/f-repairs/rows2/conv/p/`; those that begin with `f-repairs/rows2/pb/`, and the `.lst` and `.txt` lists, below `artifacts/units/`.
+- **Program** (was PLAN G3816): `f-repairs/rows2/pb/q01-invres-i`: `rI(func [a, w] (x) => mkI(a), w)`, where `rI` asks for `F is Callable<owner, (V) -> Inv<V{h}>>`, `mkI` makes an `Inv<V{oa}>` and `w` lives shorter. 160 of its kind: `ob/n8/carried/g3816.lst` (they declare a lifetime in a Constraint, no text of today).
+- **Right by SPEC:** INVALID (15.6.5, 15.8.2).
+- **Today:** (dev 1c10f4b8a) accepted by Q-1472's compiler (dev refuses the text itself, `MissingOriginBinding_Kd` 10:27); with the result written `UnprovenOriginRelation_Kd` 15:12, rightly.
+- **Why it is not fixed:** the value is made new from something that lives longer and nobody else holds it, so nothing can be stored through it; a value that existed before the call is refused (168 of 168). No harm.
+
+## UC212 A function value made in a callback whose input only a lasting borrow could enter
+
+- **Paths** (a path without `artifacts/`): below `artifacts/units/f-repairs/rows2/conv/p/`; those that begin with `f-repairs/rows2/pb/`, and the `.lst` and `.txt` lists, below `artifacts/units/`.
+- **Program** (was PLAN G3807): `ob/n8/rv1582b/p/{q05-contra-finite-v,y27-fn-called-first-v,y37-named-called-first-v}`: a callback names the lifetime of its own local in the input of the function that it gives back; the caller hands it any borrow.
+- **Right by SPEC:** INVALID .86 (15.8.2). **Today:** (dev 1c10f4b8a) accepted.
+- **Why it is not fixed:** the function reads what it is given and keeps nothing. No harm.
+
+## UC213 A nested function taken as a value while its premise is not proven, and never called
+
+- **Paths** (a path without `artifacts/`): below `artifacts/units/f-repairs/rows2/conv/p/`; those that begin with `f-repairs/rows2/pb/`, and the `.lst` and `.txt` lists, below `artifacts/units/`.
+- **Program** (was PLAN G2652): `g2309/r6/p/val-plain-q`: `func u(p: Option<ref{b}/ref{a}/i32>) => ()`, `let g = u`.
+- **Right by SPEC:** INVALID (15.3.4, "each use of the function"). **Today:** (dev 1c10f4b8a) accepted; a call through `g` is refused.
+- **Why it is not fixed:** a value that nobody calls. No harm.
+
+## UC214 A borrow of a raw Place whose lifetime two empty locals bound
+
+- **Paths** (a path without `artifacts/`): below `artifacts/units/f-repairs/rows2/conv/p/`; those that begin with `f-repairs/rows2/pb/`, and the `.lst` and `.txt` lists, below `artifacts/units/`.
+- **Program** (was PLAN G2702): `g2199/u1/chain/ra/{ra,ra-var}`, `g2309/gate/fam/vtn-{par,both,two,nest,via,zk}-x-i`.
+- **Right by SPEC:** INVALID by its reader (.85); a lifetime between the two bounds exists (`t`), so one word more would be needed. **Today:** (dev 1c10f4b8a) accepted, now in the `let` form as in the `var` form.
+- **Why it is not fixed:** the borrow comes from `unsafe` code and nothing is ever put into the two options. No harm.
+
+## UC215 A condition of a conformance over an item of a wrapper that is written there
+
+- **Paths** (a path without `artifacts/`): below `artifacts/units/f-repairs/rows2/conv/p/`; those that begin with `f-repairs/rows2/pb/`, and the `.lst` and `.txt` lists, below `artifacts/units/`.
+- **Programs** (was PLAN G1825): `f-repairs/rows2/pb/k34-condown-v` (`Self is Whole when Wrap<A>.(HasItem).Item is Copy`), `o639-e/twins/a1c/a1c-rec`.
+- **Right by SPEC:** VALID (8.8.1: "projections"; the row's blind word). 7.5 refuses such a subject for a function, since it only says again what the wrapper's own binding says; one sentence would do so here.
+- **Today:** (dev 1c10f4b8a) `InvalidConstraint_Kd` 8:24; 16:21. **Way out:** the condition on the parameter (`k34-condplain-v`, `k34-condparam-v`), accepted.
+- **Why it is not fixed:** the author writes `A is Copy`. No harm.
+
+## UC216 Two conditional conformances kept apart by a Constraint that mixes an identity with a Contract
+
+- **Paths** (a path without `artifacts/`): below `artifacts/units/f-repairs/rows2/conv/p/`; those that begin with `f-repairs/rows2/pb/`, and the `.lst` and `.txt` lists, below `artifacts/units/`.
+- **Programs** (was PLAN G1905): `o639-e/twins/a1a/mix-{d,x}` (`A is not i32 or K`, no text of today).
+- **Right by SPEC:** VALID (8.3.2). **Today:** (dev 1c10f4b8a) refused.
+- **Why it is not fixed:** no line says what it is for. No harm.
+
+## UC217 A pair handed to a function that asks at its lifetime what the pair's value takes
+
+- **Paths** (a path without `artifacts/`): below `artifacts/units/f-repairs/rows2/conv/p/`; those that begin with `f-repairs/rows2/pb/`, and the `.lst` and `.txt` lists, below `artifacts/units/`.
+- **Program** (was PLAN G1934): `f-repairs/rows2/pb/r11-g944ovl-v` (`CallOriginRelationTest`, tw-g944-e): `U is Eats<ref{q}/i32>`, `a: s2{origin q}/U`, the caller's premise at `static`.
+- **Right by SPEC:** VALID by its row. **Today:** (dev 1c10f4b8a) a located `Unsupported_Kd` at the call.
+- **Why it is not fixed:** an aborting helper over a pair; no line. No harm.
+
+## UC218 A function that learns from a Contract's own clause that a pair is a borrow
+
+- **Paths** (a path without `artifacts/`): below `artifacts/units/f-repairs/rows2/conv/p/`; those that begin with `f-repairs/rows2/pb/`, and the `.lst` and `.txt` lists, below `artifacts/units/`.
+- **Programs** (was PLAN G2207): `f-repairs/rows2/pb/q02-peek-v`; the test rows tw-inh-v, tw-child-w (`PairCaseTypeTest`).
+- **Right by SPEC:** VALID (the owner's O-784 (A)). **Today:** (dev 1c10f4b8a) a located `Unsupported_Kd`, by the owner's O-1169 (A). **Way out:** the clause at the function (`q02-peekown-v`), accepted.
+- **Why it is not fixed:** one line more in the header. No harm.
+
+## UC219 A specialization of a body over raw storage that calls itself
+
+- **Paths** (a path without `artifacts/`): below `artifacts/units/f-repairs/rows2/conv/p/`; those that begin with `f-repairs/rows2/pb/`, and the `.lst` and `.txt` lists, below `artifacts/units/`.
+- **Programs** (was PLAN G2645): `g2594/review/p/A1-dir-v` to `A6-val-v`, `g2636/p/op-spec-v` (no text of today: `UnsafeBlockRequired_Kd`).
+- **Right by SPEC:** VALID; the INVALID witnesses are closed. **Today:** (dev 1c10f4b8a) a located `Unsupported_Kd` at the specialization. When that limit goes, the function needs a record.
+- **Why it is not fixed:** raw storage with a recursive original and a specialization that knows its part. No harm.
+
+## UC220 The records beside premises that contradict each other
+
+- **Paths** (a path without `artifacts/`): below `artifacts/units/f-repairs/rows2/conv/p/`; those that begin with `f-repairs/rows2/pb/`, and the `.lst` and `.txt` lists, below `artifacts/units/`.
+- **Programs** (rows of PLAN): `T is i32` with `T is string`, G3260 `r7-start/p-b12/{prem-bool-ord,tg-errT,s-errT}`; a head that a premise fixes twice, G1898 `o639-e/twins/a2/a2r-mono-conf{,-p}`; G1910 `o639-e/twins/a2/a2s3-conf`; two spellings of one operand, G2172; a Contract whose own clauses contradict each other, G3820 `ob/n8/rv-s2b/p/{q-X_it,q-X_ww,u-X_st,u-A_st}-bb-n`; and of G1913 `f-repairs/q1760/{d,b/p}/*`.
+- **Right by SPEC:** the premise error, at the premises that meet, and each independent failure (8.2.3, 23.1.2).
+- **Today:** (dev 1c10f4b8a) the premise error stands in all of them; its line moves with the order of the declarations (G1898), or a mismatch beside it is missing (G3260 (1), G3820) or too many (G3260 (2), G1910).
+- **Why it is not fixed:** what holds under a contradiction has no meaning to an author, who mends the premises first. No harm.
+
+## UC221 A lifetime's name that is refused, or that hangs on a misspelt Type, met again
+
+- **Paths** (a path without `artifacts/`): below `artifacts/units/f-repairs/rows2/conv/p/`; those that begin with `f-repairs/rows2/pb/`, and the `.lst` and `.txt` lists, below `artifacts/units/`.
+- **Programs** (rows of PLAN): G2183 with G2184 (a slot named through the Name of a local, a function or a declaration whose Type failed; one rule) `r7-start/p/set-failed-i`, G3772 `ob/c3/rv5/p/ofp-0`, G3870 `simplify-nested/rv/p/v05`, G3886 `simp/rows/rv4/p/{j-E-restate,g-out-two}`, `simp/q1701/rv/p/r1-duplicate-i`.
+- **Right by SPEC:** each independent slip has its record (23.1.2).
+- **Today:** (dev 1c10f4b8a) a second `InvalidOriginBinding_Kd` or `MissingOriginBinding_Kd` that rests on the first record, or the second of two slips is told after the first repair.
+- **Why it is not fixed:** in everyday form each has one record (`k23-slot-i`, `k23-holder-i`, `k17-override-i`). Every program is refused with a true record.
+
+## UC222 A slip deep in a call, told twice, or a second one told later
+
+- **Paths** (a path without `artifacts/`): below `artifacts/units/f-repairs/rows2/conv/p/`; those that begin with `f-repairs/rows2/pb/`, and the `.lst` and `.txt` lists, below `artifacts/units/`.
+- **Programs** (rows of PLAN): G3112 `g2977/impl7/p/fc` (k1, k2, k4, k8, k10), G3702 `f-repairs/etjoin/p/bad3-arg-*`, G3307 `r7-start/rv-c2rw2/s8-a`, G3276 `r7-start/p-c4miss/cp-arg`, G3328 `r7-start/gen-ind/keep/f12-result-slot`.
+- **Right by SPEC:** 23.1.2. **Today:** (dev 1c10f4b8a) `NoApplicableOverload_Kd` at the call beside `UnresolvedBinding_Kd` at the name (the first two), or one of two.
+- **Why it is not fixed:** in everyday form each has one record (`k21-*`, `k35-*`).
+
+## UC223 Two associated Types that are each written as the other
+
+- **Paths** (a path without `artifacts/`): below `artifacts/units/f-repairs/rows2/conv/p/`; those that begin with `f-repairs/rows2/pb/`, and the `.lst` and `.txt` lists, below `artifacts/units/`.
+- **Programs** (was PLAN G3531): `f-repairs/g3496/rv/p/mu-*`: `associate C.X is B.(C).X` in A, `associate C.X is A.(C).X` in B.
+- **Right by SPEC:** an error at every member of the circle (8.5.1, 8.3.3). **Today:** (dev 1c10f4b8a) `InvalidAssociatedType_Kd` at the member read first, alone; the others after it is mended.
+- **Why it is not fixed:** nobody writes one Type's item as the other's and back; the record is true.
+
+## UC224 A bare Property that two aliases open at two Types
+
+- **Paths** (a path without `artifacts/`): below `artifacts/units/f-repairs/rows2/conv/p/`; those that begin with `f-repairs/rows2/pb/`, and the `.lst` and `.txt` lists, below `artifacts/units/`.
+- **Program** (was PLAN G3520): `f-repairs/bareacc/p/a-two-i`: `alias Box<A>.G`, `alias Box<B>.G`, then `n`.
+- **Right by SPEC:** an ambiguity (18.2.2). **Today:** (dev 1c10f4b8a) a located `Unsupported_Kd` (beside PLAN G633).
+- **Why it is not fixed:** refused at the right place under another name.
+
+## UC225 A conformance whose condition names a lifetime that nothing at its use chooses
+
+- **Paths** (a path without `artifacts/`): below `artifacts/units/f-repairs/rows2/conv/p/`; those that begin with `f-repairs/rows2/pb/`, and the `.lst` and `.txt` lists, below `artifacts/units/`.
+- **Programs** (was PLAN G3851): `k-owner/simplify/when/w1` to `w4`, `k-owner/simplify/spec-text/rv-1228b/{a2,a3,n8,n9}-*`: `Self is Mark when T is K<Cur{n}>` beside `Self is K<Cur{origin n}>`.
+- **Right by SPEC:** silent; the sentence for a hidden Origin of 15.3.4 taken one step further would refuse the declaration. **Today:** (dev 1c10f4b8a) accepted; each use `UnprovenConstraint_Kd`.
+- **Why it is not fixed:** no line; no use is ever wrong.
+
+## UC226 A Case or a function through a Type parameter that a clause makes one known Type
+
+- **Paths** (a path without `artifacts/`): below `artifacts/units/f-repairs/rows2/conv/p/`; those that begin with `f-repairs/rows2/pb/`, and the `.lst` and `.txt` lists, below `artifacts/units/`.
+- **Programs** (was PLAN G3699): `f-repairs/rows2/pb/m08-known-v`, `k-owner/w694/spec-ab/p/{b06,b07,b08,b20}*`: `X is Option<i32>`, then `X.None`, `X.Some(v)`, `X.init(v)`.
+- **Right by SPEC:** silent for a Case and a static function; 6.3.2 refuses `X.init`. **Today:** (dev 1c10f4b8a) `UnresolvedBinding_Kd` for the first three, `X.init(v)` accepted.
+- **Why it is not fixed:** the author writes the known Type. No harm.
+
+## UC227 Two functions of one Name that a denied identity tells apart
+
+- **Paths** (a path without `artifacts/`): below `artifacts/units/f-repairs/rows2/conv/p/`; those that begin with `f-repairs/rows2/pb/`, and the `.lst` and `.txt` lists, below `artifacts/units/`.
+- **Program** (was PLAN G3985): `k-owner/o1338/p/pat`: `out<V, X>(x: ref/V, y: ref/X)` with `V is not X` beside `out<V>(x: ref/V, y: ref/V)`, called where `P is not Q`.
+- **Right by SPEC:** 10.1's exception does not say it. **Today:** (dev 1c10f4b8a) the second runs.
+- **Why it is not fixed:** no run gave a wrong value, and no line says what the two are for.
+
+## UC228 Small things of the records over forms that nobody writes
+
+- **Paths** (a path without `artifacts/`): below `artifacts/units/f-repairs/rows2/conv/p/`; those that begin with `f-repairs/rows2/pb/`, and the `.lst` and `.txt` lists, below `artifacts/units/`.
+- **Today:** on dev 1c10f4b8a, as each line says. **Why it is not fixed:** no line says what such a program is for, and no run has shown harm.
+- G1131 `r7-start/p-plan12/G1131-1`: an override's own located limit is not told where its original is refused (the original's is).
+- G2817 `rs-7/c1b2/p3/i7-body-i`: the text of a true record names a lifetime that one case of the pair does not have.
+- G2941 `g2878/prop/p/lay3-v`, `leave-body/p/lay4-i` (no text of today): Fields without a written Type that read one another share one body key; 768 pairs with equal verdicts.
+- G1864 `o639-e/twins/{co-self-apart,a1b/a1b-c1-atom}`: a conformance whose argument is another Type's inferred item, refused with two or three records.
+- G1876 `f-repairs/rows2/pb/y01-specres-i`: a specialization that gives another Type and the other lifetime is told the lifetime alone (`UnprovenOriginContract_Kd`); the Type alone is told rightly.
+- G1871 `f-repairs/rows2/pb/r03-wrap-i`: `5000000000@wrap<u64, u32>` has `InvalidNumericLiteral_Kd` beside `InvalidWrapConversion_Kd`.
+- G3253 `r7-start/p-hands/lp-str-i`, `f-repairs/rows2/pb/r09-plusclause-v`: `V is LeftAddable<string>`, which no Type can meet, has `InvalidConstraint_Kd` at the clause; by the row's blind word the clause alone is no failure.
+- G2317 `g2245/impl/p3/0616`, `0832`, `0580`: `UnprovenConstraint_Kd` 14:16 alone; the second failure of the call shows after the first is mended.
+- G2920 `percall-leak/lim-v.txt` (67 programs; three run): a lifetime's record beside a located `Unsupported_Kd` (`dl-oi-vb-b-s-v` 45:24), or the limit alone (`om-lc-a-n-m-1-v`).
+
+## UC229 A callback over a pair's wrapper, handed to a pair function
+
+- **Paths** (a path without `artifacts/`): below `artifacts/units/f-repairs/rows2/conv/p/`; those that begin with `f-repairs/rows2/pb/`, and the `.lst` and `.txt` lists, below `artifacts/units/`.
+- **Programs** (was PLAN G2425): `g2158/a1/impl/p/fr-prem-v`, `fr2b-v`; INVALID twins `fr-prem-i`, `fr2b-i`.
+- **Right by SPEC:** VALID (15.3.2, 15.3.4): the wrapper's own formation gives the callback its premise.
+- **Today:** (dev 1c10f4b8a) a located `Unsupported_Kd` (15:12, 16:12). The row's witness `fr-ctl-v`, without the pair, is accepted; the twins are refused.
+- **Why it is not fixed:** no line says what the program does. No harm.
+
+## UC230 A pair computed over a list written in place, compared with a pair of literals
+
+- **Paths** (a path without `artifacts/`): below `artifacts/units/f-repairs/rows2/conv/p/`; those that begin with `f-repairs/rows2/pb/`, and the `.lst` and `.txt` lists, below `artifacts/units/`.
+- **Program** (was PLAN G3110): `f-repairs/rows2/pb/r05-pairlong-v`: `numbered(first([5])) == (5, 3)`; also `g2977/impl7/p/rows` 12:14, 13:22, 16:24.
+- **Right by SPEC:** VALID (13.4, 14.9.2 step 3; author's label).
+- **Today:** (dev 1c10f4b8a) `NoApplicableOverload_Kd` 4:8. **Way out:** the list in a variable (`r05-pairlongvar-v`), accepted.
+- **Why it is not fixed:** nobody takes the first item of a list that is written in place. No harm.
+
+## UC231 Two conformances to one Contract that only an endless Type could make one
+
+- **Paths** (a path without `artifacts/`): below `artifacts/units/f-repairs/rows2/conv/p/`; those that begin with `f-repairs/rows2/pb/`, and the `.lst` and `.txt` lists, below `artifacts/units/`.
+- **Program** (was PLAN G1891, by reading): `struct G<A, C>` with `C is Option<A>`, `Self is Box<A>` and `Self is Box<Pair<i32, C>>`.
+- **Right by SPEC:** the two never meet (8.9.1 step 2). **Today:** (dev 1c10f4b8a) `MayUnify` answers "may meet"; whether a record follows is not known (my `r12-twoconf-v` fails for two `put` of its own).
+- **Why it is not fixed:** no line says what the struct is for. No harm.

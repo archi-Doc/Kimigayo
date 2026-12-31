@@ -323,7 +323,7 @@ UnwrapParentheses is restricted to Parsing and Binding.
 
 - New code never builds on one of these. Each goes with the PLAN row that it names, in the phase of repairs (DECISIONS Q34, Q40). Where the row removes a whole declaration, the declaration carries `[Transitional("PLAN <row>")]` ([Code rules](#code-rules)); the others are parts of a declaration that stays.
   - F1's located `Unsupported_Kd` at a returned Closure's call,
-    `Binding.ValueCalls.CallAtomsOf`'s `Foreign` row (F1's representation unit, PLAN G3331; DECISIONS R4-M152);
+    `Binding.ValueCalls.CallAtomsOf`'s `Foreign` row (F1's representation unit; DECISIONS R4-M152);
   - R5's temporaries (recorded by their first units, DECISIONS R5-M18; reviewed with the owner at R5's exit, R5-M148):
     Binding's i128 division and remainder and its 128-bit float conversion gates
     beside the capability table's operation rows (with PLAN G121's kept operands, an exception of R7: DECISIONS Q35);
