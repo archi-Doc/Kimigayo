@@ -58,32 +58,18 @@ public sealed record CheckUnitResult(CheckUnitDescription Unit, CheckOutcome Out
     /// <param name="target">The target.</param>
     /// <param name="mode">The mode.</param>
     /// <param name="debug">The unit's <c>Debug</c> setting.</param>
-    /// <param name="inputs">What was read for this output.</param>
+    /// <param name="inputs">What the check asked for, with its states (<see cref="UnitInputs.Recorded"/>).</param>
     /// <returns>The result.</returns>
-    internal static CheckUnitResult Create(CheckOutput output, string project, string target, CheckMode mode, bool debug, UnitInputs inputs)
+    internal static CheckUnitResult Create(CheckOutput output, string project, string target, CheckMode mode, bool debug, IReadOnlyDictionary<InputKey, InputState?> inputs)
     {
-        var spellings = new Dictionary<InputKey, string>();
-        var sources = new CheckSourceEntry[output.Sources.Length];
-        for (var i = 0; i < sources.Length; i++)
-        {
-            var source = output.Sources[i];
-            sources[i] = new(source.Path, source.IsInput, null);
-            if (source.IsInput)
-            {
-                var key = InputKey.File(source.Path);
-                spellings.TryAdd(key, source.Path);
-                sources[i] = sources[i] with { Sha256 = inputs.Recorded.GetValueOrDefault(key)?.Content?.Digest };
-            }
-        }
-
-        // One file has one spelling in a result: the source table's where it stands there, else the reader's own.
+        var sources = Array.ConvertAll(output.Sources, x => new CheckSourceEntry(x.Path, x.IsInput, x.IsInput ? inputs.GetValueOrDefault(InputKey.File(x.Path))?.Content?.Digest : null));
         var read = new List<CheckInputEntry>();
-        foreach (var (key, state) in inputs.Recorded)
+        foreach (var (key, state) in inputs)
         {
             if (state?.Content is { } content)
             {
                 var digest = content.Digest ?? throw new InvalidOperationException($"'{key}' was checked with a text that no file holds.");
-                read.Add(new(spellings.GetValueOrDefault(key, key.Identity.Value), digest));
+                read.Add(new(key.Identity.Value, digest));
             }
         }
 

@@ -93,6 +93,6 @@ internal static class CheckJsonOutput
             output = CheckService.Run(project, target, CheckMode.Product, debug, inputs, cancellationToken);
         }
 
-        return CheckUnitResult.Create(output, input, target, CheckMode.Product, debug, inputs);
+        return CheckUnitResult.Create(output, input, target, CheckMode.Product, debug, inputs.Recorded);
     }
 }
