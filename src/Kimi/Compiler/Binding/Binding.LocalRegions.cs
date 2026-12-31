@@ -6846,6 +6846,7 @@ public sealed partial class Binding
 
     // SPEC 15.3.6 ("own relations are those of every Type that has inference variables of its own"): what the layers and the published conditions of `types` ask of a region of `at` that
     // has no value yet, or that such a region needs, recorded before its solve: it joins the bounds that give the region a candidate and gives none itself (RegionBound.Own, CallUpper). A local's are its slots' (OwnRelation).
+    // What a conformance needs as evidence is none: it bounds no Origin of a Type argument (SPEC 10.8, 15.6.4 step 3; the owner's O-831 (B)), and the row that it is owed as only checks (RequireClause).
     private void RecordOwnRelations(ReadOnlySpan<BoundType?> types, Koto at)
     {
         foreach (var type in types)
@@ -6857,7 +6858,7 @@ public sealed partial class Binding
 
             foreach (var premise in new WellFormedPremises(this, type, default, type, null, WellFormedSubject.Bounds, null, at, default))
             {
-                if (!premise.Equality && (Open(premise.Substituted) || Open(premise.Value)))
+                if (!premise.Equality && premise.Rule != OriginPremiseRule.Evidence && (Open(premise.Substituted) || Open(premise.Value)))
                 {
                     this.RecordBothEnds(new(premise.Value, at, this.InBody(premise.Cases, at, this.formingBody)) { Own = true }, premise.Substituted, this.formingBody);
                 }

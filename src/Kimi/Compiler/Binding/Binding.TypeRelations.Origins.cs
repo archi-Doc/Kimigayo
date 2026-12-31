@@ -518,7 +518,7 @@ public sealed partial class Binding
         var (outer, given, joins) = (origin, this.PartsOf(common).Origins, false);
         foreach (var premise in new WellFormedPremises(this, common, default, common, null, WellFormedSubject.Bounds, null, use, default))
         {
-            for (var i = -1; !premise.Equality && i < origins.Length; i++)
+            for (var i = -1; !premise.Equality && premise.Rule != OriginPremiseRule.Evidence && i < origins.Length; i++)
             {
                 if (ReferenceEquals(premise.Substituted, i < 0 ? outer : given[i]) && (i < 0 ? polarity : ComposeVariance(polarity, this.OriginArgumentVariance(common, i))) == OriginVariance.Covariant &&
                     !this.ProvesOriginOutlives(premise.Value, i < 0 ? origin! : origins[i], use, this.formingBody, premise.Cases))

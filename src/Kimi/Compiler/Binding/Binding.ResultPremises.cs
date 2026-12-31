@@ -400,7 +400,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (nested && premise.Clause is { } clause)
+            if (nested && premise is { Clause: { } clause, Rule: not OriginPremiseRule.Evidence })
             {
                 this.FormBodyRelation(ClauseRow(use, new(premise.Value, premise.Substituted, premise.Equality, clause, premise.Cases, premise.Rule) { OnOpenPath = premise.OnOpenPath }) with { Own = true });
             }
@@ -488,12 +488,21 @@ public sealed partial class Binding
     // (FormWrittenClauses), of a path the node that forms its Type alone; an input's (RequireInputPremises), a written Type's of a local,
     // a nested result or a projection's part (AddTypeClauseObligations), an inferred nested result's (RequireFormation) and an inferred binding's (PLAN G1995).
     // Every other Type of a body holds its Origins through one of these, so no derived position asks again. A conformance's condition is no
-    // formation proof's (it takes no part in applicability; SPEC 8.6.1), so it is owed here whole.
+    // formation proof's (it takes no part in applicability; SPEC 8.6.1), so it is owed here whole. Of a Type whose own relations these are (`own`) it only checks: it bounds no
+    // Origin of a Type argument, one that the call leaves open for a use included (SPEC 10.8, 15.6.4 step 3; the owner's O-831 (B)).
     private void RequireClause(Koto use, in OriginRelation clause, bool stated, bool own = false)
     {
         if (clause.Rule == OriginPremiseRule.Evidence || ConstrainsRegions(clause.Longer, clause.Shorter, this.formingBody))
         {
-            this.FormBodyRelation(ClauseRow(use, clause) with { Stated = stated, Own = own });
+            var row = ClauseRow(use, clause) with { Stated = stated };
+            if (own && clause.Rule == OriginPremiseRule.Evidence)
+            {
+                this.AddObligation(row with { OnlyChecks = true });
+            }
+            else
+            {
+                this.FormBodyRelation(row with { Own = own });
+            }
         }
     }
 
