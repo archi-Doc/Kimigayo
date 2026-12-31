@@ -264,9 +264,9 @@ public sealed partial class Binding
     }
 
     // SPEC 14.9.2 step 2, 15.3.6: whether one of `types`, a join's sources, names an Origin of the body being bound without a candidate.
-    private bool NamesCandidateless(List<BoundType> types)
+    private bool NamesCandidateless(ReadOnlySpan<BoundType> types)
     {
-        for (var i = 0; this.formingBody.IsBody && i < types.Count; i++)
+        for (var i = 0; this.formingBody.IsBody && i < types.Length; i++)
         {
             foreach (var origin in types[i].CarriesOrigin ? this.SummaryOf(types[i]).Nodes : [])
             {

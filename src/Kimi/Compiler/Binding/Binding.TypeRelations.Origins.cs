@@ -476,13 +476,20 @@ public sealed partial class Binding
                 }
             }
 
-            var common = this.RebuildParts(left, this.types.Intern(left.Kind, left.Symbol, left.Semantics, components.AsSpan(0, left.Components.Count), left.Length, origin, origins.AsSpan(0, left.OriginArguments.Count), left.LengthExpression, left.InstanceContext, left.LengthArguments, left.Binder), components.AsSpan(0, row.Types.Count), origins.AsSpan(0, row.Origins.Count));
+            var common = Formed();
+            while (this.NamesCandidateless(parts) && this.JoinOwnRelations(common, polarity, ref origin, origins.AsSpan(0, row.Origins.Count), site.Site.Node))
+            {
+                common = Formed();
+            }
+
             if (shares)
             {
                 this.placeTypes[(tuple.At, polarity)] = common;
             }
 
             return common;
+
+            BoundType Formed() => this.RebuildParts(left, this.types.Intern(left.Kind, left.Symbol, left.Semantics, components.AsSpan(0, left.Components.Count), left.Length, origin, origins.AsSpan(0, left.OriginArguments.Count), left.LengthExpression, left.InstanceContext, left.LengthArguments, left.Binder), components.AsSpan(0, row.Types.Count), origins.AsSpan(0, row.Origins.Count));
         }
         finally
         {
@@ -495,6 +502,35 @@ public sealed partial class Binding
         // evidence has its variable there too, as a slot's bindings do (SlotSkeleton).
         PlaceSite ChildOf(int part)
             => site.Solve is null && left.Kind is BoundTypeKind.Function or BoundTypeKind.FunctionItem or BoundTypeKind.AssociatedProjection ? site.Site : this.ChildOf(site, part);
+    }
+
+    // SPEC 15.3.6 ("own relations are those of every Type that has inference variables of its own", 14.9.2): whether a layer or a published condition of `common`, a place's Type,
+    // shortens an Origin at a covariant position of it, `origin` or one of `origins`, which the parts give: one longer end that is not proven to outlive it joins it (CandidateMeet).
+    // The parts, each well formed, prove every one but beside a part whose region gives nothing (NamesCandidateless).
+    private bool JoinOwnRelations(BoundType common, OriginVariance polarity, ref BoundOrigin? origin, Span<BoundOrigin> origins, Koto? use)
+    {
+        if (use is null || !common.FormsRelation)
+        {
+            return false;
+        }
+
+        var (outer, given, joins) = (origin, this.PartsOf(common).Origins, false);
+        foreach (var premise in new WellFormedPremises(this, common, default, common, null, WellFormedSubject.Bounds, null, use, default))
+        {
+            for (var i = -1; !premise.Equality && i < origins.Length; i++)
+            {
+                if (ReferenceEquals(premise.Substituted, i < 0 ? outer : given[i]) && (i < 0 ? polarity : ComposeVariance(polarity, this.OriginArgumentVariance(common, i))) == OriginVariance.Covariant &&
+                    !this.ProvesOriginOutlives(premise.Value, i < 0 ? origin! : origins[i], use, this.formingBody, premise.Cases))
+                {
+                    ref var joined = ref i < 0 ? ref origin! : ref origins[i];
+                    var met = this.CandidateMeet(joined, premise.Value);
+                    joins |= !ReferenceEquals(met, joined);
+                    joined = met;
+                }
+            }
+        }
+
+        return joins;
     }
 
     // SPEC 8.1.2, 15.6.1: a place's outer Origin by the fit's one decision (FitOuterOrigins; a pair layer's slot, the original's implicit `o`

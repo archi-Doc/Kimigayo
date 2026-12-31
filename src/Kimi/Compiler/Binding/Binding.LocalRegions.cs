@@ -6303,10 +6303,10 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.3.6 ("an own relation of the local"): whether `row`, an Origin relation of a body, is one: of the well-formedness of the local's Type or of a
+    // SPEC 15.3.6: whether `row`, an Origin relation of a body, is an own relation: one that its producer marks (BindingObligation.Own), or one of the well-formedness of a local's Type or of a
     // one-way condition that a declared Type in it publishes (OwnRelationForm), an end of it holding a slot region of that local (OwnEnd).
     private bool OwnRelation(in BindingObligation row)
-        => OwnRelationForm(row) && (this.OwnEnd(row.Longer!, row.Use, row.Body) || this.OwnEnd(row.Shorter!, row.Use, row.Body));
+        => row.Own || (OwnRelationForm(row) && (this.OwnEnd(row.Longer!, row.Use, row.Body) || this.OwnEnd(row.Shorter!, row.Use, row.Body)));
 
     // Whether `end`, as a row of `body` at `use` names it, holds a slot region of the local, one that no equality fixes, whose Type `use` is or
     // lies in, or at a row of the region's body whose use lies within the local's initializer: a Type written in a local's initializer is the
@@ -6459,7 +6459,7 @@ public sealed partial class Binding
         }
     }
 
-    // The bound that `row` gives, its Origin yet to name: in the cases that the row is owed in. An own relation is a local's, none that an argument of a call states (RegionBound.Formed): marked so
+    // The bound that `row` gives, its Origin yet to name: in the cases that the row is owed in. An own relation (OwnRelation) is none that an argument of a call states (RegionBound.Formed): marked so
     // too, it would stand beside the ordinary bound that gives the same in its cases (MergeEntry).
     private RegionBound BoundOf(in BindingObligation row)
     {
@@ -6838,11 +6838,13 @@ public sealed partial class Binding
     // the body that later relations bound, a `var`'s: it is complete with its body (LocalRegion.Unsettled), and takes no later bound but through what it names. A region a
     // `let` declaration fixed already keeps its fixing. "The call" is a waited part of a place too (SPEC 14.9.2 step 3; PLAN
     // G2947), its regions PartRegion's, fixed once the part is bound (PlaceWaited): again for a part that is itself a call, which has published its own.
-    private void FixCallRegions(Koto call, BoundType? result, BoundType? declaringType, ReadOnlySpan<BoundArgumentOperation> inputs, ReadOnlySpan<BoundDefaultArgument> defaults)
+    // `own`: the Types whose inference variables these regions are, a call's Type arguments or a place's common Type, whose own relations stand beside them (RecordOwnRelations).
+    private void FixCallRegions(Koto call, BoundType? result, BoundType? declaringType, ReadOnlySpan<BoundArgumentOperation> inputs, ReadOnlySpan<BoundDefaultArgument> defaults, ReadOnlySpan<BoundType?> own = default)
     {
         var scratch = this.RentRegionScratch();
         try
         {
+            this.RecordOwnRelations(own, call);
             Gather(result);
             Gather(declaringType);
             foreach (var input in inputs)
@@ -6889,6 +6891,29 @@ public sealed partial class Binding
                 }
             }
         }
+    }
+
+    // SPEC 15.3.6 ("own relations are those of every Type that has inference variables of its own"): what the layers and the published conditions of `types` ask of a region of `at` that
+    // has no value yet, or that such a region needs, recorded before its solve: it joins the bounds that give the region a candidate and gives none itself (RegionBound.Own, CallUpper). A local's are its slots' (OwnRelation).
+    private void RecordOwnRelations(ReadOnlySpan<BoundType?> types, Koto at)
+    {
+        foreach (var type in types)
+        {
+            if (type is not { FormsRelation: true })
+            {
+                continue;
+            }
+
+            foreach (var premise in new WellFormedPremises(this, type, default, type, null, WellFormedSubject.Bounds, null, at, default))
+            {
+                if (!premise.Equality && (Open(premise.Substituted) || Open(premise.Value)))
+                {
+                    this.RecordBothEnds(new(premise.Value, at, this.InBody(premise.Cases, at, this.formingBody)) { Own = true }, premise.Substituted, this.formingBody);
+                }
+            }
+        }
+
+        bool Open(BoundOrigin end) => end.IsOpenStandIn && ReferenceEquals(end.Binder, at) && this.Region(end) is { Published.IsEmpty: true };
     }
 
     // SPEC 15.3.6 ("an input position that gives a lower bound is contravariant"; "else its lower bounds for the contravariant candidate"): the positions in `type`, one of the

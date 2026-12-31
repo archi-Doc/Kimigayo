@@ -15,6 +15,8 @@ public partial class CallOriginRelationTest
 
     private const string FreshMaker = "func mk<s2/U>(wp: ref{origin p0}/i32, wa: s2{origin a0}/U) -> Inv{origin r}\n" + FreshClauses + "    return $abort(\"no\")\n";
 
+    private const string NotOwned = "UnprovenConstraint_Kd: needOwned(t@move)";
+
     private const string HeldTypes = "struct S {origin a}\n    static outlives a\n    public let v: Option<ref{a}/i32>\nstruct R<T> {origin b}\n    public let d: ref{b}/T\n";
 
     // SPEC 8.1.2, 15.3.6, 15.6.4 (PLAN G2905): where the call binds a pair to an owner, its occurrence has no outer Origin, so an argument that waits
@@ -123,41 +125,42 @@ public partial class CallOriginRelationTest
     }
 
     // The callee's own text alone decides: an Origin of the declaring Type, or a Type argument, that is `static` at the call bounds q by it, whichever way the
-    // callee is named (`{c}`, `V`), an argument's known signature by its Item's own text too; `static` in that text gives q nothing, so the result is not Owned.
+    // callee is named (`{c}`, `V`); `static` in that text gives q nothing, so the result is not Owned. An argument's known signature stands in a Type argument of the call, whose own
+    // relation gives none, whichever text writes it (`item-`; the owner's O-1416, DECISIONS Q154, Q157).
     [Theory]
-    [InlineData("method", "struct B {origin c}\n    public let v: ref{c}/i32\n    public func g(self: ref/Self, *) -> Option<ref{q}/i32>\n        return .None\n", "b: ref/B{static}", "", "b.g(.None)", "ref{c}/i32")]
-    [InlineData("generic-method", "struct B<V>\n    public let v: Option<V>\n    public func g(self: ref/Self, *) -> Option<ref{q}/i32>\n        return .None\n", "b: ref/B<ref{static}/i32>", "", "b.g(.None)", "V")]
-    [InlineData("requirement", "contract Mk<V>\n    func g(self: ref/Self, *) -> Option<ref{q}/i32>\n", "b: ref/T", "    T is Mk<ref{static}/i32>\n", "b.g(.None)", "V")]
-    [InlineData("function", "func g<V>(*) -> Option<ref{q}/i32>\n    return .None\n", "b: i32", "", "g<ref{static}/i32>(.None)", "V")]
-    [InlineData("value-call", "func g<V>(*) -> Option<ref{q}/i32>\n    return .None\n", "b: i32", "    let h = g<ref{static}/i32>\n", "h(.None)", "V")]
-    [InlineData("constructor", "struct C<V> {origin q}\n    public let v: Option<ref{q}/i32>\n    public init(u: Option<ref{q}/V>) => self.v = .None\n", "b: i32", "", "C<ref{static}/i32>.init(.None)", "V")]
-    [InlineData("case", "enum N<V> {origin q}\n    One(Option<ref{q}/V>)\n    Two(Option<ref{q}/i32>)\n", "b: i32", "", "N<ref{static}/i32>.One(.None)", "V")]
-    [InlineData("item-argument", "func g<V>(*) -> Option<ref{q}/i32>\n    return .None\nfunc two<A, B>(f: (A) -> B, g: (A) -> B) -> Option<B> => .None\n", "b: i32", "", "two(g<ref{static}/i32>, g<ref{static}/i32>)", "V")]
-    [InlineData("item-argument-let", "func g<V>(*) -> Option<ref{q}/i32>\n    return .None\nfunc two<A, B>(f: (A) -> B, g: (A) -> B) -> Option<B> => .None\n", "b: i32", "    let h = g<ref{static}/i32>\n", "two(h, h)", "V")]
-    [InlineData("item-arguments", "func g<V>(*) -> Option<ref{q}/i32>\n    return .None\nfunc g2<V>(*) -> Option<ref{q}/i32>\n    return .None\nfunc two<A, B>(f: (A) -> B, g: (A) -> B) -> Option<B> => .None\n", "b: i32", "", "two(g<ref{static}/i32>, g2<ref{static}/i32>)", "V")]
-    [InlineData("item-argument-called", "func g<V>(*) -> Option<ref{q}/i32>\n    return .None\nfunc two<A, B>(f: (A) -> B, g: (A) -> B, a: A) -> B => f(a@move)\n", "b: i32", "", "two(g<ref{static}/i32>, g<ref{static}/i32>, .None)", "V")]
-    [InlineData("item-argument-method", "func g<V>(*) -> Option<ref{q}/i32>\n    return .None\nstruct Q\n    public let n: i32\n    public func two<A, B>(self: ref/Self, f: (A) -> B, g: (A) -> B) -> Option<B> => .None\n", "b: ref/Q", "", "b.two(g<ref{static}/i32>, g<ref{static}/i32>)", "V")]
-    public void AnOriginThatTheCallMakesStaticStaysABound(string form, string callee, string parameter, string before, string call, string referent)
+    [InlineData("method", "struct B {origin c}\n    public let v: ref{c}/i32\n    public func g(self: ref/Self, *) -> Option<ref{q}/i32>\n        return .None\n", "b: ref/B{static}", "", "b.g(.None)", "ref{c}/i32", "")]
+    [InlineData("generic-method", "struct B<V>\n    public let v: Option<V>\n    public func g(self: ref/Self, *) -> Option<ref{q}/i32>\n        return .None\n", "b: ref/B<ref{static}/i32>", "", "b.g(.None)", "V", "")]
+    [InlineData("requirement", "contract Mk<V>\n    func g(self: ref/Self, *) -> Option<ref{q}/i32>\n", "b: ref/T", "    T is Mk<ref{static}/i32>\n", "b.g(.None)", "V", "")]
+    [InlineData("function", "func g<V>(*) -> Option<ref{q}/i32>\n    return .None\n", "b: i32", "", "g<ref{static}/i32>(.None)", "V", "")]
+    [InlineData("value-call", "func g<V>(*) -> Option<ref{q}/i32>\n    return .None\n", "b: i32", "    let h = g<ref{static}/i32>\n", "h(.None)", "V", "")]
+    [InlineData("constructor", "struct C<V> {origin q}\n    public let v: Option<ref{q}/i32>\n    public init(u: Option<ref{q}/V>) => self.v = .None\n", "b: i32", "", "C<ref{static}/i32>.init(.None)", "V", "")]
+    [InlineData("case", "enum N<V> {origin q}\n    One(Option<ref{q}/V>)\n    Two(Option<ref{q}/i32>)\n", "b: i32", "", "N<ref{static}/i32>.One(.None)", "V", "")]
+    [InlineData("item-argument", "func g<V>(*) -> Option<ref{q}/i32>\n    return .None\nfunc two<A, B>(f: (A) -> B, g: (A) -> B) -> Option<B> => .None\n", "b: i32", "", "two(g<ref{static}/i32>, g<ref{static}/i32>)", "V", NotOwned)]
+    [InlineData("item-argument-let", "func g<V>(*) -> Option<ref{q}/i32>\n    return .None\nfunc two<A, B>(f: (A) -> B, g: (A) -> B) -> Option<B> => .None\n", "b: i32", "    let h = g<ref{static}/i32>\n", "two(h, h)", "V", NotOwned)]
+    [InlineData("item-arguments", "func g<V>(*) -> Option<ref{q}/i32>\n    return .None\nfunc g2<V>(*) -> Option<ref{q}/i32>\n    return .None\nfunc two<A, B>(f: (A) -> B, g: (A) -> B) -> Option<B> => .None\n", "b: i32", "", "two(g<ref{static}/i32>, g2<ref{static}/i32>)", "V", NotOwned)]
+    [InlineData("item-argument-called", "func g<V>(*) -> Option<ref{q}/i32>\n    return .None\nfunc two<A, B>(f: (A) -> B, g: (A) -> B, a: A) -> B => f(a@move)\n", "b: i32", "", "two(g<ref{static}/i32>, g<ref{static}/i32>, .None)", "V", NotOwned)]
+    [InlineData("item-argument-method", "func g<V>(*) -> Option<ref{q}/i32>\n    return .None\nstruct Q\n    public let n: i32\n    public func two<A, B>(self: ref/Self, f: (A) -> B, g: (A) -> B) -> Option<B> => .None\n", "b: ref/Q", "", "b.two(g<ref{static}/i32>, g<ref{static}/i32>)", "V", NotOwned)]
+    public void AnOriginThatTheCallMakesStaticStaysABound(string form, string callee, string parameter, string before, string call, string referent, string records)
     {
         foreach (var written in (string[])[referent, "ref{static}/i32"])
         {
             var program = "func needOwned<T>(value: T) -> ()\n    T is Owned\n" + callee.Replace("*", $"u: Option<ref{{origin q}}/{written}>").Replace("Option<ref{q}/V>", $"Option<ref{{q}}/{written}>") +
                 $"func k<T>({parameter}) -> ()\n{before}    let t = {call}\n    needOwned(t@move)\n" + Main;
-            CompilationTestHelper.AssertRecordsAtLines($"{form}: {written}", program, written == referent ? string.Empty : "UnprovenConstraint_Kd: needOwned(t@move)");
+            CompilationTestHelper.AssertRecordsAtLines($"{form}: {written}", program, written == referent ? records : NotOwned);
         }
     }
 
-    // SPEC 15.6.4 step 3, 15.3.4: the layer stands in a nested signature, so it is none of g's own relations, whichever text writes it; A's solution holds it, and that is
-    // the call's own, so it bounds q.
+    // SPEC 15.6.4 step 3, 15.3.4, 15.3.6: the layer stands in a nested signature, so it is none that g writes, whichever text writes it; A's solution holds it, whose own relation it
+    // is, so it gives q no candidate (the owner's O-1416, DECISIONS Q154, Q157).
     [Theory]
     [InlineData("V")]
     [InlineData("ref{static}/i32")]
-    public void AKnownSignaturesOriginIsBoundByTheSlotThatHoldsIt(string written)
+    public void AKnownSignaturesOriginTakesNoValueFromTheSlotThatHoldsIt(string written)
     {
         var program = $"func needOwned<T>(value: T) -> ()\n    T is Owned\nfunc g<V>(u: (Option<ref{{q}}/{written}>) -> ()) -> Option<ref{{origin q}}/i32>\n    return .None\n" +
             "func ap<A>(f: ((A) -> ()) -> Option<ref{r}/i32>, x: Option<ref{origin r}/i32>) -> Option<A> => .None\n" +
             "func k() -> ()\n    let t = ap(g<ref{static}/i32>, .None)\n    needOwned(t@move)\n" + Main;
-        CompilationTestHelper.AssertRecordsAtLines(written, program, string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines(written, program, NotOwned);
     }
 
     // So do the clauses that its Types publish, a chain of them between two evidence variables included: `a outlives b` and `b outlives static` fix both.

@@ -614,6 +614,10 @@ public readonly record struct BindingObligation(BindingObligationKind Kind, Koto
     // Type stands (RequireInputPremises: a literal, a default): the call owes it, and no Type of an argument states it.
     internal bool OfSignature { get; init; }
 
+    // SPEC 15.3.6: an own relation that its producer alone knows as one, since other rows name the same regions: of a Type argument of a call, which its solution owes
+    // (RequireFormation; what the callee writes gives none), or of a signature under its comparison (CallableInstance.OwesOwn).
+    internal bool Own { get; init; }
+
     // SPEC 15.8.2 ("a callable that either calls, hands on or converts may supply, a callable by its contract"): a relation of a comparison that holds, whatever
     // proves it (Binding.PublishSupply). It is no row and no premise: only the reader that forms the comparison's rows takes it (FormComparisonRows, AddHandedBy), as a supply. A premise of a callee's input is one too (SupplyInput), which FormBodyRelation records.
     internal bool SupplyOnly { get; init; }
@@ -758,6 +762,9 @@ internal readonly struct CallableInstance
     // SPEC 15.3.6: whether the request tries one operand of a meet at the shorter end (Binding.ComparedFit): it leaves no row (Binding.LeavesBodyRows),
     // since the row would be the whole meet's, and keeps the sink, whose rows are premises of each request of the comparison (Binding.AssumeOwed).
     internal bool MeetOperand { get; init; }
+
+    // SPEC 15.3.6: whether what is asked is an own relation, what the compared signature's Types need to be well formed (Binding.FirstUnproven).
+    internal bool OwesOwn { get; init; }
 
     // SPEC 15.8.2: whether the comparison publishes to Rows, marked, what holds too, a supply of the body that hands on or converts the callable (Binding.PublishSupply,
     // Binding.MayStore); a nested comparison carries it.

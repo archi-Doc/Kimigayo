@@ -434,10 +434,11 @@ public sealed partial class Binding
         var limit = default(ComparisonFailure);
         foreach (var premise in premises)
         {
+            var owed = comparison with { OwesOwn = !premise.Equality };
             for (var direction = 0; direction < (premise.Equality ? 2 : 1); direction++)
             {
                 var (longer, shorter) = direction == 0 ? (premise.Value, premise.Substituted) : (premise.Substituted, premise.Value);
-                if (!this.ComparedFit(longer, shorter, use, comparison, premise.Cases.Fixed, premise.Clause))
+                if (!this.ComparedFit(longer, shorter, use, owed, premise.Cases.Fixed, premise.Clause))
                 {
                     if (comparison.Scope is { } scope && longer.OwnedType is { Kind: BoundTypeKind.AssociatedProjection } value &&
                         this.HeldSide(this.ContractType(value, scope), this.UndecidedProjection(value, scope, use), scope))

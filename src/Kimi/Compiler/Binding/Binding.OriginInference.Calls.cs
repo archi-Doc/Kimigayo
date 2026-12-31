@@ -131,7 +131,7 @@ public sealed partial class Binding
 
             foreach (var (longer, shorter, substitute, cases) in inference.WellFormed)
             {
-                this.Relate(this.EndAtCall(inference, longer, substitute), this.EndAtCall(inference, shorter, true), varying is null ? default : cases, true);
+                this.Relate(this.EndAtCall(inference, longer, substitute) with { Own = IsSlotVariable(shorter) }, this.EndAtCall(inference, shorter, true), varying is null ? default : cases, true);
             }
 
             this.SolveCases(varying ?? BorrowPattern.None);
@@ -248,7 +248,7 @@ public sealed partial class Binding
                 foreach (var bound in row.Parents)
                 {
                     var stated = !this.NamesCall(bound.Origin) || (bound.Formed && IsDeclaringSlot(bound.Origin) && IsDeclaringSlot(node.Region));
-                    RelateRead(Recorded(bound.Origin) with { Argument = stated ? bound.Evidence : null }, new(node.Region), varying is null ? default : bound.Cases, bound.Formed && ReferenceEquals(bound.Evidence, call) && IsSlotVariable(node.Region));
+                    RelateRead(Recorded(bound.Origin) with { Argument = stated ? bound.Evidence : null, Own = bound.Own }, new(node.Region), varying is null ? default : bound.Cases);
                 }
 
                 for (var i = 0; i < row.BelowCount; i++)
@@ -257,7 +257,7 @@ public sealed partial class Binding
                     // Between two of the regions, it is the end's own bound.
                     if ((node.Tied || node.Rows != default) && !this.callIndex.ContainsKey(end.Origin))
                     {
-                        RelateRead(new(node.Region), end, varying is null ? default : row.Below(i).Cases);
+                        RelateRead(new(node.Region) { Own = row.Below(i).Own }, end, varying is null ? default : row.Below(i).Cases);
                     }
                 }
             }
@@ -326,7 +326,7 @@ public sealed partial class Binding
 
         // An end that an earlier solve of the call gave a value naming one of these regions (Later) bounds as that value, in each case that has it: the classes and their
         // reading cycles then hold what it names, and no value names its own region, itself or through another's.
-        void RelateRead(CallEnd longer, CallEnd shorter, RegionCases cases, bool premise = false)
+        void RelateRead(CallEnd longer, CallEnd shorter, RegionCases cases)
         {
             var (names, numbers, borrows) = (false, BorrowPattern.None, BorrowPattern.None);
             foreach (var end in (ReadOnlySpan<BoundOrigin>)[longer.Origin, shorter.Origin])
@@ -343,13 +343,13 @@ public sealed partial class Binding
 
             if (!names)
             {
-                this.Relate(longer, shorter, cases, premise);
+                this.Relate(longer, shorter, cases, longer.Own);
                 return;
             }
 
             do
             {
-                this.Relate(ValueAt(longer.Origin, borrows), ValueAt(shorter.Origin, borrows), cases.And(RegionCases.Exact(borrows, numbers)), premise);
+                this.Relate(ValueAt(longer.Origin, borrows) with { Own = longer.Own }, ValueAt(shorter.Origin, borrows), cases.And(RegionCases.Exact(borrows, numbers)), longer.Own);
             }
             while (!(borrows = borrows.Next(numbers)).IsNone);
         }
@@ -568,7 +568,7 @@ public sealed partial class Binding
 
         for (var i = 0; i < AtomCount(longer.Origin); i++)
         {
-            this.Relate(this.EndAtCall(this.callInference!, AtomAt(longer.Origin, i), true), shorter, cases, premise);
+            this.Relate(this.EndAtCall(this.callInference!, AtomAt(longer.Origin, i), true) with { Own = longer.Own }, shorter, cases, premise);
         }
     }
 
@@ -771,11 +771,11 @@ public sealed partial class Binding
                 this.callClasses[this.callClassOf[below]].AddUpper(longer, cases.IsEvery, premise);
             }
 
-            for (var i = 0; !premise && i < AtomCount(longer.Origin); i++)
+            for (var i = 0; (!premise || longer.Own) && i < AtomCount(longer.Origin); i++)
             {
                 if (this.callIndex.TryGetValue(AtomAt(longer.Origin, i), out var above))
                 {
-                    this.callClasses[this.callClassOf[above]].Lowers.Add(shorter with { Argument = longer.Argument });
+                    this.callClasses[this.callClassOf[above]].Lowers.Add(shorter with { Argument = longer.Argument, Own = longer.Own });
                 }
             }
 
@@ -1076,11 +1076,10 @@ public sealed partial class Binding
     // SPEC 15.3.6 ("the meet of all upper bounds"; "What a bound gives"): what the upper bounds of the class `at` give it in the case, null for nothing, and only then
     // what the row forms from them as recorded. The bounds of every case join as they are; one of some cases and a premise only where it is not proven to outlive
     // the meet so far, so that the value names no Origin that it does not depend on (15.2.2). A premise only shortens a value and never is one over a Type's owned Origins (DECISIONS R7-M422), and
-    // of an Origin inside a Type argument, which its evidence alone gives a value (SPEC 10.8). Held: such a premise stands beside bounds whose own value is still to come.
+    // where it is an own relation (CallEnd.Own), which joins the value that the other bounds give. Held: such a one stands beside bounds whose own value is still to come.
     private (BoundOrigin? Given, BoundOrigin? Form, bool Held) CallUpper(int at)
     {
         var (row, given, form, held) = (this.callClasses[at], (BoundOrigin?)null, (BoundOrigin?)null, false);
-        var shortens = IsSlotVariable(row.Region!);
         for (var i = 0; i < row.Uppers.Count; i++)
         {
             var (gives, recorded) = this.ReadCallUpper(row.Uppers[i], at);
@@ -1089,7 +1088,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (shortens && i >= row.Bounds && (given is null || (this.NamesCall(given) && this.WaitingAtoms(given) == AtomCount(given))))
+            if (row.Uppers[i].Own && (given is null || (this.NamesCall(given) && this.WaitingAtoms(given) == AtomCount(given))))
             {
                 held = true;
             }
@@ -1260,15 +1259,22 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6 ("a lower bound proven to outlive every other lower bound"; "Lower bounds in an executable body"): the lower candidate of the class `at` in the case, null for
-    // none; `Waits`: an end that is not known yet might decide it, which none does beside `static`. Its place's comes first (PlaceEnd).
+    // none; `Waits`: an end that is not known yet might decide it, which none does beside `static`. Its place's comes first (PlaceEnd). The own relations (CallEnd.Own) join the others
+    // where these give one, which stays where none of all is the strongest ("the candidate of the remaining bounds stays") or an own end is still to come.
     private (BoundOrigin? Value, bool Waits) CallLower(int at)
+    {
+        var lower = this.CallLower(at, false);
+        return lower.Value is not null && this.callClasses[at].Lowers.Exists(static x => x.Own) && this.CallLower(at, true) is ({ }, false) joined ? joined : lower;
+    }
+
+    private (BoundOrigin? Value, bool Waits) CallLower(int at, bool own)
     {
         var (region, body, ends, start, outer) = (this.callClasses[at].Region!, this.BodyFunction(this.formingBody), this.valueAtoms, this.valueAtoms.Count, this.callWaits);
         var scratch = this.RentRegionScratch();
         this.callWaits = false;
         try
         {
-            this.CallEnds(at, scratch.Work);
+            this.CallEnds(at, scratch.Work, own);
             var meets = false;
             foreach (var end in scratch.Work)
             {
@@ -1328,7 +1334,7 @@ public sealed partial class Binding
     // body's chains gather (GatheredEnds). A meet stays whole (Choices takes it apart), each class in it by its region; one that names `at` is none. Where an end is not
     // known yet it is left out and callWaits is set, and so it is where such a chain passes a call's open region (ChainSet.Open), a class too: the body reads that one as what its call
     // fixes, so nothing beyond it bounds `at`, which stays its region.
-    private void CallEnds(int at, List<BoundOrigin> into)
+    private void CallEnds(int at, List<BoundOrigin> into, bool own)
     {
         var (region, borrows, body, scratch) = (this.callClasses[at].Region!, this.callAt.Fixed, this.BodyFunction(this.formingBody), this.RentRegionScratch());
         var (work, met) = (scratch.Work, scratch.Index);
@@ -1391,7 +1397,10 @@ public sealed partial class Binding
                 }
                 else if (this.ChainsOf(end, region, body, borrows) is { Open: false } set)
                 {
-                    this.GatheredEnds(set, borrows, work); // Each is read as any other: the class itself, reached through a recorded value, is none.
+                    if (this.LowersExist(end, body, borrows)) // Determined without own relations.
+                    {
+                        this.GatheredEnds(set, borrows, work); // Each is read as any other: the class itself, reached through a recorded value, is none.
+                    }
                 }
                 else
                 {
@@ -1408,6 +1417,11 @@ public sealed partial class Binding
         {
             foreach (var lower in this.callClasses[of].Lowers)
             {
+                if (lower.Own && !own)
+                {
+                    continue;
+                }
+
                 work.Add(this.CaseEnd(lower, at));
             }
         }
@@ -1430,7 +1444,7 @@ public sealed partial class Binding
             return;
         }
 
-        this.CallEnds(of, own);
+        this.CallEnds(of, own, false);
     }
 
     // SPEC 8.2.3 (PLAN G2414): `end` in the case: where a projection's atom in it names variables, each is read as its value, or by its region where it has none, waits or is on the
@@ -1654,6 +1668,9 @@ public sealed partial class Binding
     private readonly record struct CallEnd(BoundOrigin Origin, bool Projects = false)
     {
         public Koto? Argument { get; init; }
+
+        // SPEC 15.3.6: of a bound, whether it is an own relation of a Type with inference variables of its own (RegionBound.Own).
+        public bool Own { get; init; }
     }
 
     // `Longer outlives Shorter` in `Cases`. Premise: what a layer or an instantiated input needs to be well formed (15.6.4 step 3), an upper bound of its shorter end alone.

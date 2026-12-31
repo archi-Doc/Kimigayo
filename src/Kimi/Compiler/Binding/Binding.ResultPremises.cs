@@ -339,15 +339,15 @@ public sealed partial class Binding
 
     // A premise a selected call owes of a Type it forms (a result's, FormResultPremises; a slot solution's, RequireFormation, which
     // names no variable of the call): a clause (RequireClause) or a borrow layer's relation, its rows the Type's obligations.
-    private void RequireCallPremise(in WellFormedPremise premise, Koto use)
+    private void RequireCallPremise(in WellFormedPremise premise, Koto use, bool own = false)
     {
         if (premise.Clause is { } clause)
         {
-            this.RequireClause(use, new(premise.Value, premise.Substituted, premise.Equality, clause, premise.Cases, premise.Rule) { OnOpenPath = premise.OnOpenPath }, stated: false);
+            this.RequireClause(use, new(premise.Value, premise.Substituted, premise.Equality, clause, premise.Cases, premise.Rule) { OnOpenPath = premise.OnOpenPath }, stated: false, own);
         }
         else
         {
-            this.RequireResultOutlives(premise.Type, premise.Value, premise.Substituted, use, premise.Cases.Fixed);
+            this.RequireResultOutlives(premise.Type, premise.Value, premise.Substituted, use, premise.Cases.Fixed, own);
         }
     }
 
@@ -405,7 +405,7 @@ public sealed partial class Binding
             }
             else
             {
-                this.RequireCallPremise(premise, use);
+                this.RequireCallPremise(premise, use, own: true);
             }
         }
 
@@ -488,11 +488,11 @@ public sealed partial class Binding
     // a nested result or a projection's part (AddTypeClauseObligations), an inferred nested result's (RequireFormation) and an inferred binding's (PLAN G1995).
     // Every other Type of a body holds its Origins through one of these, so no derived position asks again. A conformance's condition is no
     // formation proof's (it takes no part in applicability; SPEC 8.6.1), so it is owed here whole.
-    private void RequireClause(Koto use, in OriginRelation clause, bool stated)
+    private void RequireClause(Koto use, in OriginRelation clause, bool stated, bool own = false)
     {
         if (clause.Rule == OriginPremiseRule.Evidence || ConstrainsRegions(clause.Longer, clause.Shorter, this.formingBody))
         {
-            this.FormBodyRelation(ClauseRow(use, clause) with { Stated = stated });
+            this.FormBodyRelation(ClauseRow(use, clause) with { Stated = stated, Own = own });
         }
     }
 
@@ -1051,18 +1051,18 @@ public sealed partial class Binding
     }
 
     // A meet outlives an Origin exactly when each operand does, so each failing operand is its own chain (SPEC 15.6.1 Identity).
-    private void RequireResultOutlives(BoundType result, BoundOrigin value, BoundOrigin substituted, Koto use, BorrowPattern condition)
+    private void RequireResultOutlives(BoundType result, BoundOrigin value, BoundOrigin substituted, Koto use, BorrowPattern condition, bool own = false)
     {
         if (value.Kind == OriginKind.Intersection)
         {
             for (var i = 0; i < value.Operands.Count; i++)
             {
-                this.RequireResultOutlives(result, value.Operands[i], substituted, use, condition);
+                this.RequireResultOutlives(result, value.Operands[i], substituted, use, condition, own);
             }
         }
         else if (!HeldAlone(value, substituted))
         {
-            this.AddObligation(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, result, value, substituted, WellFormed: true) { Cases = new(condition) });
+            this.AddObligation(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, result, value, substituted, WellFormed: true) { Cases = new(condition), Own = own });
         }
     }
 }

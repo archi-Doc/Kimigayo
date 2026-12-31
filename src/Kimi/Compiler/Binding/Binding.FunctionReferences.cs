@@ -579,7 +579,7 @@ public sealed partial class Binding
     {
         if (written is { Kind: OriginKind.Inference } atom && binding is not null && !ReferenceEquals(atom, binding) && this.OpenInitializer(atom, use) is { } local)
         {
-            this.BoundInitializerOrigin(local, atom, this.SuppliedAtUse(binding, use, RegionCases.Every), use, BorrowPattern.None);
+            this.BoundInitializerOrigin(local, atom, this.SuppliedAtUse(binding, use, RegionCases.Every), use, BorrowPattern.None, own: false);
         }
     }
 
