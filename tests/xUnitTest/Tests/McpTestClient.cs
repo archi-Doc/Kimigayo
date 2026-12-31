@@ -115,7 +115,7 @@ internal sealed class McpTestClient : IAsyncDisposable
                         ("toTheEnd", "True") => ", to the end",
                         ("toTheEnd", _) => "not to the end",
                         ("stoppedBy", _) => "is the most",
-                        ("tests", _) => "Tests: the project has none.",
+                        ("tests", var x) => x == "No" ? "Tests: the project has none." : "Tests: whether the project has any is not known.",
                         ("change", var x) => x switch { "Added" => ": new", "Removed" => ": gone", _ => ": changed" },
                         ("failure", var x) => x switch { "InvalidRequest" => "invalid request (", "NoLongerKept" => "no longer kept", _ => "too large" },
                         ("severity", var x) => x.ToLowerInvariant(),

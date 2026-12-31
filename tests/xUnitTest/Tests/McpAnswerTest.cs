@@ -32,7 +32,8 @@ public sealed class McpAnswerTest
         AssertForms(answer);
     }
 
-    // SPEC 23.2.2: a failure of the compiler says nothing about the program, and the first line says that.
+    // SPEC 23.2.2: a failure of the compiler says nothing about the code of the unit that failed, nor does a missing input, and the first line says that of the
+    // unit alone: what the other one says of the program holds.
     [Fact]
     public void AFaultSaysNothingAboutTheProgram()
     {
@@ -40,9 +41,12 @@ public sealed class McpAnswerTest
         var unit = new CheckUnitResult(Description(CheckMode.Product), CheckOutcome.Faulted, false, TestPresence.Unknown, [.. fault.Sources.Select(static x => new CheckSourceEntry(x.Path, x.IsInput, null))], [], fault.Diagnostics);
         var answer = Create(unit);
         var text = AssertForms(answer);
-        Assert.StartsWith("NOT ACCEPTED (Faulted): the compiler itself failed, which says nothing about the program. 1 error, 0 warnings.\n", text, StringComparison.Ordinal);
+        Assert.StartsWith("NOT ACCEPTED (Faulted): for a unit marked Faulted below, the compiler itself failed, which says nothing about its code. 1 error, 0 warnings.\n", text, StringComparison.Ordinal);
         Assert.Contains("\nProduct: Faulted, 1 error, 0 warnings.\n", text, StringComparison.Ordinal);
         Assert.StartsWith("NOT ACCEPTED (Faulted)", AssertForms(Create(Unit(CheckMode.Product), unit with { Unit = Description(CheckMode.Test) })), StringComparison.Ordinal);
+        text = AssertForms(Create(Unit(CheckMode.Product, Record("A")), Unit(CheckMode.Test) with { Outcome = CheckOutcome.Blocked, Accepted = false }));
+        Assert.StartsWith("NOT ACCEPTED (Blocked): for a unit marked Blocked below, an input or the configuration could not be established, so that unit was not checked. 1 error, 0 warnings.\n", text, StringComparison.Ordinal);
+        Assert.Contains("\nProduct: rejected, 1 error, 0 warnings.\nTest: Blocked, 0 errors, 0 warnings.\n", text, StringComparison.Ordinal);
     }
 
     // Whatever the bound is, both forms are at most that long and end at the same entry, one more would be longer, and the parts give every entry once.
@@ -103,9 +107,9 @@ public sealed class McpAnswerTest
 
     // What ended a walk early is told, beside what it could not read.
     [Theory]
-    [InlineData("Folders", null, "not to the end: 12 project files found; 1,000 folders is the most that is looked into.")]
-    [InlineData("Projects", 2, "not to the end: 12 project files found; 200 project files is the most that is looked at; folders and project files that could not be read: 2, the first C:/x.")]
-    [InlineData(null, null, "to the end: 12 project files found.")]
+    [InlineData("Folders", null, "not to the end: 12 project files looked at; 1,000 folders is the most that is looked into.")]
+    [InlineData("Projects", 2, "not to the end: 12 project files looked at; 200 project files is the most that is looked at; folders and project files that could not be read: 2, the first C:/x.")]
+    [InlineData(null, null, "to the end: 12 project files looked at.")]
     public void AWalkThatEndedEarlySaysSo(string? stopped, int? unread, string told)
         => Assert.Contains($"Looked for projects that use this one below C:/work (without bin, obj, links and names that begin with '.'), {told}\n", AssertForms(Create(Unit(CheckMode.Product)) with { LookedBelow = new("C:/work", 12, stopped is null, stopped is null ? null : Enum.Parse<ProjectsBelow.Bound>(stopped), unread, unread is null ? null : "C:/x") }), StringComparison.Ordinal);
 

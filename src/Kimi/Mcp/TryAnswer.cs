@@ -78,7 +78,7 @@ internal sealed record TryAnswer
             Target = unit.Target.Length == 0 ? null : unit.Target,
             Debug = unit.Debug,
             Units = Array.ConvertAll(units, static x => new UnitVerdict(x.Unit.Mode, x.Outcome, x.Accepted, Count(x.Diagnostics.Select(static y => y.Severity), DiagnosticSeverity.Error), Count(x.Diagnostics.Select(static y => y.Severity), DiagnosticSeverity.Warning))),
-            Tests = check.Tests == TestPresence.No ? TestPresence.No : null,
+            Tests = check.Tests == TestPresence.Yes ? null : check.Tests,
             NotChecked = AnswerList<NotCheckedItem>.Of(check.NotChecked(below?.UsersOf(project) ?? []).Select(static x => new NotCheckedItem(x.Kind, x.Kind == UncheckedKind.Project ? SourceIdentity.Spelling(x.Name!) : x.Name, x.Known ? null : false))),
             LookedBelow = LookedBelow.Of(below),
             Diagnostics = AnswerList<DiagnosticItem>.Of(diagnostics),

@@ -33,19 +33,19 @@ internal static class AnswerText
         var counts = $"{Number(answer.Errors, "error")}, {Number(answer.Warnings, "warning")}";
         Line(answer switch
         {
-            { Outcome: CheckOutcome.Faulted } => $"NOT ACCEPTED (Faulted): the compiler itself failed, which says nothing about the program. {counts}.",
-            { Outcome: CheckOutcome.Blocked } => $"NOT ACCEPTED (Blocked): an input or the configuration could not be established, so the program was not checked. {counts}.",
+            { Outcome: CheckOutcome.Faulted } => $"NOT ACCEPTED (Faulted): for a unit marked Faulted below, the compiler itself failed, which says nothing about its code. {counts}.",
+            { Outcome: CheckOutcome.Blocked } => $"NOT ACCEPTED (Blocked): for a unit marked Blocked below, an input or the configuration could not be established, so that unit was not checked. {counts}.",
             { Accepted: true } => $"ACCEPTED as far as it was checked, {string.Join(" and ", answer.Units.Select(static x => x.Mode))}: {counts}. What NOT CHECKED lists was not looked at.",
             _ => $"REJECTED: {counts}.",
         });
         Line($"Project {answer.Project}, {(answer.Target is { } target ? "target " + target : "no target")}, Debug {(answer.Debug ? "true" : "false")}. Files are named from {answer.Project[..answer.Project.LastIndexOf('/')]}.");
-        Line($"State {answer.State.Number}: {(answer.State.Now ? "the files on the disk now" : "as you saw it before; its files were not read again")}.");
+        Line($"State {answer.State.Number}: {(answer.State.Now ? "the files on the disk now" : "as you saw it before; its files were not read again, so what was changed since is not in it")}.");
         foreach (var unit in answer.Units)
         {
             Line($"{unit.Mode}: {(unit.Outcome != CheckOutcome.Completed ? unit.Outcome.ToString() : unit.Accepted ? "accepted" : "rejected")}, {Number(unit.Errors, "error")}, {Number(unit.Warnings, "warning")}.");
         }
 
-        text.Append(answer.Tests is null ? string.Empty : "Tests: the project has none.\n");
+        text.Append(answer.Tests is not { } tests ? string.Empty : tests == TestPresence.No ? "Tests: the project has none.\n" : "Tests: whether the project has any is not known.\n");
         if (answer.Released is { } released)
         {
             Line($"No longer kept: {string.Join(", ", released.Select(static x => $"state {x.Number} of {x.Project}"))}.");
@@ -63,7 +63,7 @@ internal static class AnswerText
         });
         if (answer.LookedBelow is { } below)
         {
-            Line($"Looked for projects that use this one {Below(below)}.");
+            Line($"Looked for projects that use this one {Below(below, "looked at")}.");
         }
 
         var found = answer.Diagnostics;
@@ -118,7 +118,7 @@ internal static class AnswerText
 
         if (failure.Projects is { Items: { } projects } list)
         {
-            text.Append(failure.LookedBelow is { } below ? $"Looked for projects {Below(below)}" : $"Selected: {Number(list.Count, "project")}");
+            text.Append(failure.LookedBelow is { } below ? $"Looked for projects {Below(below, "found")}" : $"Selected: {Number(list.Count, "project")}");
             text.Append(projects.Length == list.Count ? ".\n" : Invariant($", of which the first {projects.Length} are listed.\n")).AppendJoin(string.Empty, projects.Select(static x => x + "\n"));
         }
 
@@ -201,7 +201,8 @@ internal static class AnswerText
         }
     }
 
-    private static string Below(LookedBelow below)
+    // The project files that the walk met: found, for a client that chooses from them, or looked at, where those that use a project are told elsewhere.
+    private static string Below(LookedBelow below, string met)
     {
         var stopped = below.StoppedBy switch
         {
@@ -210,7 +211,7 @@ internal static class AnswerText
             _ => string.Empty,
         };
         var unread = below.Unread is { } count ? Invariant($"; folders and project files that could not be read: {count}, the first {below.FirstUnread}") : string.Empty;
-        return $"below {below.Folder} (without bin, obj, links and names that begin with '.'), {(below.ToTheEnd ? "to the end" : "not to the end")}: {Number(below.Projects, "project file")} found{stopped}{unread}";
+        return $"below {below.Folder} (without bin, obj, links and names that begin with '.'), {(below.ToTheEnd ? "to the end" : "not to the end")}: {Number(below.Projects, "project file")} {met}{stopped}{unread}";
     }
 
     private static string Facts(DiagnosticValue[] facts) => string.Join(", ", facts.Select(static x => $"{x.Name} = {x.Value}{(x.Origin is null ? string.Empty : $" ({x.Origin})")}"));

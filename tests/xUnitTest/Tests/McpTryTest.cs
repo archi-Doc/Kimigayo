@@ -126,6 +126,7 @@ public sealed class McpTryTest : IDisposable
 
         var (unknown, text) = await client.TryAsync(new { project = "Both", target = Target.ToUpperInvariant() });
         Assert.Equal("UnknownTarget", Refusal(unknown, "target"));
+        Assert.Contains($"\"{Target.ToUpperInvariant()}\"; names are compared with their case.", text, StringComparison.Ordinal);
         Assert.Contains($"Its targets: {Target}, {Linux}.", text, StringComparison.Ordinal);
 
         var (linux, _) = await client.TryAsync(new { project = "Both", target = Linux });
@@ -192,7 +193,7 @@ public sealed class McpTryTest : IDisposable
         var (old, oldText) = await client.TryAsync(new { project = "App", @base = Number(first) });
         Assert.True(old.GetProperty("accepted").GetBoolean());
         Assert.False(old.TryGetProperty("changed", out _));
-        Assert.Contains("as you saw it before; its files were not read again", oldText, StringComparison.Ordinal);
+        Assert.Contains("as you saw it before; its files were not read again, so what was changed since is not in it.", oldText, StringComparison.Ordinal);
         this.Write("App/main.kimi", Valid);
         File.Delete(this.At("App/new.kimi"));
         var (back, _) = await client.TryAsync(new { project = "App" });
@@ -242,6 +243,12 @@ public sealed class McpTryTest : IDisposable
         this.Project("App", string.Empty, ("main.kimi", Valid));
         var (none, _) = await client.TryAsync(new { project = "App" });
         Assert.Equal("No", none.GetProperty("tests").GetString());
+        Assert.False(tests.TryGetProperty("tests", out _));
+
+        // Only the Product's check looks for a #Test, so a Test unit alone that was accepted may have had none.
+        var (alone, aloneText) = await client.TryAsync(new { project = "App", mode = "Test" });
+        Assert.Equal((true, "Unknown"), (alone.GetProperty("accepted").GetBoolean(), alone.GetProperty("tests").GetString()));
+        Assert.Contains("\nTests: whether the project has any is not known.\n", aloneText, StringComparison.Ordinal);
         Assert.Equal(["Execution "], NotChecked(none));
     }
 
@@ -254,7 +261,7 @@ public sealed class McpTryTest : IDisposable
         await using var client = new McpTestClient(this.directory);
         var (alone, text) = await client.TryAsync(new { project = "Lib" });
         Assert.Equal(["Execution "], NotChecked(alone));
-        Assert.Contains($"below {this.Spelled(string.Empty)} (without bin, obj, links and names that begin with '.'), to the end: 1 project file found.", text, StringComparison.Ordinal);
+        Assert.Contains($"below {this.Spelled(string.Empty)} (without bin, obj, links and names that begin with '.'), to the end: 1 project file looked at.", text, StringComparison.Ordinal);
 
         var app = this.Project("App", "Dependencies={" + Lib + "}", ("main.kimi", Valid));
         this.Write("Bad/Bad.kimiproj", "Targets={");
@@ -427,7 +434,7 @@ public sealed class McpTryTest : IDisposable
             NOT CHECKED (2):
             - Target x86_64-unknown-linux-musl.
             - Nothing was built or run.
-            Looked for projects that use this one below C:/work (without bin, obj, links and names that begin with '.'), to the end: 1 project file found.
+            Looked for projects that use this one below C:/work (without bin, obj, links and names that begin with '.'), to the end: 1 project file looked at.
 
             DIAGNOSTICS (3), each once, with the units that gave it:
             1. error ComparisonLoanConflict_Kd, Language, in Product and Test
@@ -478,16 +485,17 @@ public sealed class McpTryTest : IDisposable
         var (json, text) = await client.TryAsync(new { project = "App" });
         Assert.Equal(
             """
-            NOT ACCEPTED (Blocked): an input or the configuration could not be established, so the program was not checked. 1 error, 0 warnings.
+            NOT ACCEPTED (Blocked): for a unit marked Blocked below, an input or the configuration could not be established, so that unit was not checked. 1 error, 0 warnings.
             Project C:/work/App/App.kimiproj, no target, Debug false. Files are named from C:/work/App.
             State #1: the files on the disk now.
             Product: Blocked, 1 error, 0 warnings.
+            Tests: whether the project has any is not known.
 
             NOT CHECKED (3):
             - Test: whether the project has tests is not known.
             - Debug true. Whether it selects other code is not known.
             - Nothing was built or run.
-            Looked for projects that use this one below C:/work (without bin, obj, links and names that begin with '.'), to the end: 1 project file found.
+            Looked for projects that use this one below C:/work (without bin, obj, links and names that begin with '.'), to the end: 1 project file looked at.
 
             DIAGNOSTICS (1):
             1. error ProjectPreparationFailed_Kd, Input, in Product

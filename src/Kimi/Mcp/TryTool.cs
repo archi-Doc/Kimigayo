@@ -158,7 +158,7 @@ internal sealed class TryTool(string folder)
         throw TryException.Refuse(
             chosen is null ? RefusalReason.TargetNeeded : RefusalReason.UnknownTarget,
             "target",
-            chosen is null ? $"{name} has several targets and none is this machine's: name one." : $"{name} has no target \"{DiagnosticText.Bound(chosen).Text}\"; upper and lower case differ.",
+            chosen is null ? $"{name} has several targets and none is this machine's: name one." : $"{name} has no target \"{DiagnosticText.Bound(chosen).Text}\"; names are compared with their case.",
             x => x with { Targets = targets.Configured });
     }
 
