@@ -580,7 +580,7 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
 
     /// <summary>Moves the parts a detached container (<see cref="CreateDetached"/>) parsed to the marker of the directive whose excluded
     /// syntax they are (SPEC 19.4): its Origin relations, then its children in ChildSlots order. The shared generic parameters stay
-    /// the list container's, and its lookup of nested containers stays, so later excluded members of the list merge as before.</summary>
+    /// the list container's. The lookup of nested containers goes with them: no later member joins one that is the marker's.</summary>
     /// <param name="marker">The directive's marker.</param>
     private void MoveDetachedPartsTo(CompileTimeSwitchKoto marker)
     {
@@ -588,6 +588,7 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
         marker.MoveToSource(this.typeConstraints);
         marker.MoveToSource(this.kotoList);
         marker.MoveToSource(this.nestedContainers);
+        this.NestedContainerTable?.Clear();
     }
 
     internal void WriteAsBlockItem(ref IndentedStringBuilder builder)

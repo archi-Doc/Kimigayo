@@ -238,6 +238,25 @@ public class ExcludedSyntaxTest
     public void AnotherKindsMemberIsMisplacedBesideAKindThatTakesIt(string target)
         => Assert.Equal([nameof(DiagnosticCode.MisplacedSyntax_Kd)], Codes(Parse("#if linux\nstruct Handle\n    let value: i32\n#if macos\nenum Handle\n    let state: i32\nlet a = 1", target)));
 
+    // The helpers of an app stand in App.Files on one system and in App on the others: an excluded declaration joins none that another directive excludes.
+    [Theory]
+    [InlineData("group App")]
+    [InlineData("rootgroup App")]
+    [InlineData("rootgroup App.Files")]
+    [InlineData("group App", "group App")]
+    public void AnExcludedGroupJoinsNoneOfAnotherDirective(string second, string first = "rootgroup App.Files")
+    {
+        const string Body = "\n        public func separator() -> i32 => 92\n";
+        foreach (var target in new[] { Windows, Linux })
+        {
+            var c = Parse($"#if linux\n    {first}{Body}#if macos\n    {second}{Body}#if windows\n    group App{Body}", target);
+            _ = c.Bind();
+            Assert.Empty(TestDiagnostics.Of(c));
+            var app = Assert.Single(c.Kotonoha.RootKoto.NestedContainers);
+            Assert.Equal(target == Windows || first == "group App" ? 1 : 0, app.Members.Count);
+        }
+    }
+
     [Fact]
     public void ExcludedDiagnosticsNameTheExcludingDirective()
     {
