@@ -127,4 +127,75 @@ public partial class CallOriginRelationTest
             """;
         ScalarEmissionTest.EmitFixture("CallOriginNamedInput", program, "8\n8\n46\n8\n");
     }
+
+    // SPEC 15.3.4, 7.5, 8.3.3 (PLAN G4244): the Name reaches the borrow layer that its input writes, whatever stands below it, so a clause may stand before what says that Type: the struct's own
+    // conformance, which is registered after the first clauses, or another clause. Fail-before: InvalidConstraint_Kd at the clause and at the function.
+    private const string Reached =
+        """
+        contract C
+            associate X
+        struct D
+            Self is C
+            associate C.X is i32
+            public func apply<F, U>(f: F, v: ref/Self.X) -> U
+                F is Callable<(ref{v}/i32) -> U>
+                return f(v)
+            public func grouped<F, U>(f: F, v: (ref/Self.X)) -> U
+                F is Callable<(ref{v}/i32) -> U>
+                return f(v)
+            public func write<F, U>(f: F, v: uniq/Self.X) -> U
+                F is Callable<(uniq{v}/i32) -> U>
+                return f(v)
+            public func shared<F, U> {origin a} (f: F, v: ref{a}/Self.X, w: ref{a}/i32) -> U
+                F is Callable<(ref{v}/i32) -> U>
+                return f(w)
+
+        """;
+
+    [Theory]
+    [InlineData("n", "D.apply(func (x) -> ref/i32 => x, n)", "")]
+    [InlineData("n", "D.grouped(func (x) -> ref/i32 => x, n)", "")]
+    [InlineData("n", "D.shared(func (x) -> ref/i32 => x, n, n)", "")]
+    [InlineData("m", "D.apply(func (x) -> ref/i32 => x, n)", "UnprovenOriginRelation_Kd")]
+    public void AClauseNamesTheLayerOfAnInputWhoseTypeIsNotKnownYet(string origin, string call, string record)
+        => CompilationTestHelper.AssertRecordsAtLines(
+            call, Reached + $"func e(n: ref/i32, m: ref/i32) -> ref{{{origin}}}/i32\n    return {call}\npublic func main() => ()\n", record.Length == 0 ? string.Empty : $"{record}: return {call}");
+
+    // The clause that names `v` may stand before the one that gives `T.X` its meaning, in a member, in a function and in a function of a body.
+    [Theory]
+    [InlineData("F is Callable<(ref{v}/i32) -> U>", "T.X is i32", "T is C")]
+    [InlineData("F is Callable<(ref{v}/i32) -> U>", "T is C", "T.X is i32")]
+    [InlineData("T.X is i32", "F is Callable<(ref{v}/i32) -> U>", "T is C")]
+    public void AClauseThatNamesAnInputStandsInAnyOrder(string first, string second, string third)
+    {
+        foreach (var (head, indent) in ((string, string)[])[("struct S\n    public ", "    "), (string.Empty, string.Empty), ("func around()\n    ", "    ")])
+        {
+            var function = $"{head}func apply<T, F, U>(t: ref/T, f: F, v: ref/T.X) -> U\n{indent}    {first}\n{indent}    {second}\n{indent}    {third}\n{indent}    return f(v)\n";
+            CompilationTestHelper.AssertRecordsAtLines(head, $"contract C\n    associate X\n{function}public func main() => ()\n", string.Empty);
+        }
+    }
+
+    // SPEC 23.1.2: the layer is there, whatever becomes of the Type below it, so the failure of that Type is no failure of the Name. Fail-before: InvalidOriginBinding_Kd at both results.
+    [Fact]
+    public void ANameOfAnInputWithoutATypeHasNoRecord()
+        => CompilationTestHelper.AssertRecordsAtLines(
+            "no value",
+            "contract C\n    associate X\nstruct F\n    Self is C\ncontract K\n    func k(v: ref/F.(C).X) -> ref{v}/i32\nstruct V\n    Self is K\n    public func k(v: ref/F.(C).X) -> ref{v}/i32 => $abort(\"x\")\npublic func main() => ()\n",
+            "AssociatedTypeInferenceFailed_Kd: Self is C");
+
+    [Fact]
+    public void ANameOfAnInputBeforeItsTypeIsReadAtRun()
+    {
+        var program = Reached +
+            """
+            public func main()
+                var n = 7
+                let m = 30
+                D.write(func (x) -> () => x@follow = 8, n@uniq)
+                Console.writeLine("\(D.apply(func (x) -> ref/i32 => x, n@ref)@follow)")
+                Console.writeLine("\(D.shared(func (x) -> i32 => x@follow, n@ref, m@ref))")
+
+            """;
+        ScalarEmissionTest.EmitFixture("CallOriginNamedLayer", program, "8\n30\n");
+    }
 }
