@@ -316,9 +316,18 @@ public sealed class FunctionKoto : DeclarationKoto, IOriginClauseOwner
         this.Adopt(initializer);
     }
 
+    /// <summary>Gets the Origin header that the signature writes before its inputs, or null, as on most functions (SPEC 15.3.4).</summary>
+    public OriginEntries? OriginHeader { get; private set; }
+
+    internal void SetOriginHeader(OriginEntries? header)
+    {
+        this.OriginHeader = header;
+        header?.AttachTo(this);
+    }
+
     /// <summary>
-    /// Gets the Origin parameters the signature introduces (SPEC 15.3.4). The parser never writes them, since a callable
-    /// declares no Origin header of its own (SPEC 15.3.2); Binding supplies the names it discovers in the signature.
+    /// Gets the Origin parameters of the signature (SPEC 15.3.4). The parser never writes them; Binding supplies the names that the
+    /// signature declares, in its header or in its Types.
     /// </summary>
     public IReadOnlyList<string> Origins => (IReadOnlyList<string>?)this.origins ?? [];
 
@@ -535,6 +544,7 @@ public sealed class FunctionKoto : DeclarationKoto, IOriginClauseOwner
         slots.List(this.effectBounds);
         slots.List(this.genericArguments);
         slots.List(this.Captures);
+        this.OriginHeader?.Walk(ref slots);
         for (var i = 0; this.parameters is { } parameters && i < parameters.Count; i++)
         {
             var parameter = parameters[i];
@@ -639,6 +649,7 @@ public sealed class FunctionKoto : DeclarationKoto, IOriginClauseOwner
             builder.Append('>');
         }
 
+        this.OriginHeader?.WriteHeaderTo(ref builder);
         var multilineParameters = false;
         if (!headerOnly && this.parameters is { } declaredParameters)
         {

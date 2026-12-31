@@ -2,6 +2,7 @@
 
 using System.Text.Json;
 using Kimi.Build;
+using Kimi.Checking;
 
 namespace Kimi;
 
@@ -65,17 +66,40 @@ internal static class DependencyLock
         }
     }
 
-    // An unresolved partition gives each of its failures (SPEC 23.1.2); a failure of the lock itself is one.
-    internal static IReadOnlyList<string> Validate(string path, DependencyResolution resolution, bool includeTests, Checking.CheckInputSource? source = null)
+    // The lock file's bytes, or its read failure kept as data, an absent file's included; any other exception is the compiler's.
+    internal static (byte[]? Content, Exception? Failure) Read(string path, CheckInputSource source)
+    {
+        try
+        {
+            return (source.ReadAllBytes(path), null);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return (null, ex);
+        }
+    }
+
+    // Judges the lock as Read gave it. An unresolved partition gives each of its failures (SPEC 23.1.2); a failure of the lock itself is one.
+    internal static IReadOnlyList<string> Validate((byte[]? Content, Exception? Failure) file, DependencyResolution resolution, bool includeTests)
     {
         if (!resolution.Product.IsResolved || (includeTests && !resolution.Test.IsResolved))
         {
             return Array.ConvertAll((resolution.Product.Failures ?? resolution.Test.Failures)!, static x => x.Message);
         }
 
+        if (file.Failure is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return Empty(resolution.Product) && (!includeTests || Empty(resolution.Test)) ? [] : ["Dependency lock is missing; run restore."];
+        }
+
+        if (file.Failure is { } failure)
+        {
+            return [$"Cannot read dependency lock: {failure.Message}"];
+        }
+
         try
         {
-            using var document = JsonDocument.Parse((source ?? Checking.CheckInputSource.Disk).ReadAllBytes(path));
+            using var document = JsonDocument.Parse(file.Content);
             var root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object || HasDuplicateProperties(root) || !root.TryGetProperty("schemaVersion", out var schema) || schema.ValueKind != JsonValueKind.Number || !schema.TryGetInt32(out var version) || version != 1)
             {
@@ -88,14 +112,6 @@ internal static class DependencyLock
         catch (JsonException)
         {
             return ["Dependency lock contains invalid JSON; run restore."];
-        }
-        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
-        {
-            return Empty(resolution.Product) && (!includeTests || Empty(resolution.Test)) ? [] : ["Dependency lock is missing; run restore."];
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return [$"Cannot read dependency lock: {ex.Message}"];
         }
     }
 

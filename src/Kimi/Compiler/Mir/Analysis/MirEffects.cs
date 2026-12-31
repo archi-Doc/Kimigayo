@@ -25,7 +25,7 @@
 // driver's last step, with no local facts) misses; the round goes on to its end, so it demands every body it reads, and commits nothing,
 // and the driver steps and runs the next round until one is clean.
 // Atoms compose through each call's substitution into the caller (an atom concrete there is resolved there; the fixed point is finite but
-// for a family of growing instances, which ends at G128's bound), a call atom's signature with its Type; a call through an abstract input
+// for atoms that a recursion makes ever higher, which end at MirTypes.Bound), a call atom's signature with its Type; a call through an abstract input
 // takes the bounds of the caller's premises with that signature (TyCtxt.CallableBounds), requirement calls on an abstract Self and virtual
 // calls the bounds of the caller's own premises, a requirement on another Self what its witnesses run; one worklist with recorded
 // dependencies solves

@@ -542,7 +542,7 @@ fn divergingDefer @148
   bb9:
       StorageDead(_6) @154 s3
       StorageDead(_5) @152 s1
-      unreachable check bb8 @153 s1
+      goto bb8 @153 s1
   bb10:
       StorageDead(_2) @156 s1
       goto bb7 @148
@@ -564,7 +564,7 @@ fn divergingDefer @148
   bb16:
       StorageDead(_8) @154 s4
       StorageDead(_7) @152 s1
-      unreachable check bb15 @153 s1
+      goto bb15 @153 s1
 fn conditionTemporaries @163
   _0: i32 return @165
   _1: string arg text @164
@@ -657,7 +657,7 @@ fn failure @177
   bb4:
       StorageDead(_4) @185 s2
       StorageDead(_3) @183 s1
-      unreachable check bb3 @184 s1
+      goto bb3 @184 s1
   bb5:
       return @177
   bb6:
@@ -711,7 +711,7 @@ fn divergentCleanup @189
   bb5:
       StorageDead(_3) @198 s2
       StorageDead(_2) @196 s1
-      unreachable check bb2 @197 s1
+      goto bb2 @197 s1
   bb6:
       return @190
   bb7:
@@ -751,7 +751,7 @@ fn divergentDeferHeld @204
   bb4:
       StorageDead(_3) @211 s2
       StorageDead(_2) @209 s1
-      unreachable check bb1 @210 s1
+      goto bb1 @210 s1
   bb5:
       StorageDead(_1) @206 s1
       return @205
@@ -1135,7 +1135,7 @@ fn blockedExit @312
   bb7:
       StorageDead(_4) @321 s3
       StorageDead(_3) @319 s2
-      unreachable check bb4 @320 s2
+      goto bb4 @320 s2
   bb8:
       _2 = const 2_i32 @324 s2
       goto bb3 @324 s2
@@ -1158,7 +1158,7 @@ fn blockedExit @312
   bb13:
       StorageDead(_8) @321 s5
       StorageDead(_7) @319 s2
-      unreachable check bb10 @320 s2
+      goto bb10 @320 s2
 fn branchBlockedExit @326
   _0: i32 return @328
   _1: bool arg flag @327
@@ -1217,12 +1217,12 @@ fn branchBlockedExit @326
   bb12:
       StorageDead(_6) @335 s3
       StorageDead(_5) @333 s2
-      unreachable check bb9 @334 s2
+      goto bb9 @334 s2
   bb13:
       StorageDead(_7) @336 s3
       goto bb10 @326
   bb14:
-      unreachable check bb13 @336 s3
+      goto bb13 @336 s3
   bb15:
       _4 = const 2_i32 @338 s2
       goto bb8 @338 s2
@@ -1240,12 +1240,12 @@ fn branchBlockedExit @326
   bb20:
       StorageDead(_9) @335 s5
       StorageDead(_8) @333 s2
-      unreachable check bb17 @334 s2
+      goto bb17 @334 s2
   bb21:
       StorageDead(_10) @336 s5
       goto bb18 @326
   bb22:
-      unreachable check bb21 @336 s5
+      goto bb21 @336 s5
   bb23:
       _4 = const 1_i32 @340 s1
       goto bb6 @340 s1

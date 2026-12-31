@@ -56,9 +56,9 @@ internal sealed class DependencyResolver
         this.source = source;
     }
 
-    internal static DependencyResolution Resolve(string projectPath, string target, string languageVersion, CancellationToken cancellationToken = default, ProjectFile? root = null, bool includeTests = true, CheckInputSource? source = null)
+    internal static DependencyResolution Resolve(string projectPath, CheckInputSource source, string target, string languageVersion, CancellationToken cancellationToken = default, ProjectFile? root = null, bool includeTests = true)
     {
-        var resolver = new DependencyResolver(target, languageVersion, cancellationToken, source ?? CheckInputSource.Disk);
+        var resolver = new DependencyResolver(target, languageVersion, cancellationToken, source);
         if (root is not null)
         {
             resolver.rootPath = Path.GetFullPath(projectPath);

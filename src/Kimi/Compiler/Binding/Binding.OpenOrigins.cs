@@ -17,8 +17,9 @@ namespace Kimi.Compiler;
 // - Prohibitions: no record; no node-keyed table of its own.
 
 // SPEC 10.8, 15.3.6: a known call signature as evidence for an outer candidate's slots. Binder quantifies the signature's own Origins
-// (the Function Item or closure declaration, or the Function Type's own syntax); Source is the argument that supplied it.
-internal readonly record struct SignatureEvidence(Koto? Binder, Koto Source);
+// (the Function Item or closure declaration, or the Function Type's own syntax); Source is the occurrence that keys them (EvidenceVariable),
+// and Place, which a record shows, the argument that supplied it.
+internal readonly record struct SignatureEvidence(Koto? Binder, Koto Source, Koto Place);
 
 public sealed partial class Binding
 {
@@ -870,9 +871,12 @@ public sealed partial class Binding
             ? minted[SlotVariableIndex(origin)] : null;
 
     // SPEC 23.1 (PLAN G239, G2342): the node an unnamed stand-in occurs at, for an Origin fact recorded where its check fails: an evidence
-    // variable's occurrence (EvidenceOf), else the stand-in's Binder (a call's region at its call); null for any other Origin.
+    // variable's occurrence (EvidenceOf), where that is the slot of a kept function the argument that keeps it (CallableArgument), else the
+    // stand-in's Binder (a call's region at its call); null for any other Origin.
     private Koto? StandInNode(BoundOrigin origin)
-        => origin is { Kind: OriginKind.Inference, Open: true, Binder: { } binder } ? this.EvidenceOf(origin)?.Occurrence ?? binder : null;
+        => origin is not { Kind: OriginKind.Inference, Open: true, Binder: { } binder } ? null
+            : this.EvidenceOf(origin)?.Occurrence is not { } occurrence ? binder
+            : HirTables.Symbol(occurrence) is { Kind: BindingSymbolKind.TypeParameter } slot ? this.CallableArgument(binder, slot) : occurrence;
 
     // The count of a call's slot variables up to its last evidence variable (EvidenceVariable), which its solve counts before those of its slots.
     private int EvidenceVariableCount(Koto call) => 1 + (this.SlotVariablesOf(call)?.FindLastIndex(static x => x.Occurrence is not null) ?? -1);

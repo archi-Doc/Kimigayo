@@ -485,7 +485,7 @@ public sealed partial class Binding
             evaluation.PendingCount++;
             evaluation.PremisesOnly &= row.PremiseUnknown;
             var limit = false;
-            evaluation.CallableFailure ??= function.TypeConstraints.Count != 0 ? this.CallableOriginFailure(call, row.Signature, function, evaluation.MappingOf(index), row.ConstraintFailure, out limit) : null;
+            evaluation.CallableFailure ??= function.TypeConstraints.Count != 0 ? this.CallableOriginFailure(call, row.Signature, evaluation.MappingOf(index), row.ConstraintFailure, out limit) : null;
             evaluation.CallableLimits += limit ? 1 : 0;
             evaluation.ConstraintFailure ??= row.ConstraintFailure;
             evaluation.PendingJudgment ??= judgment is { Kind: PendingJudgmentKind.EnvironmentResult } judged ? judged : null;

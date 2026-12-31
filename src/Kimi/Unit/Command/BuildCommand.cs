@@ -24,6 +24,8 @@ public class BuildCommand : ISimpleCommand
     {
         Environment.ExitCode = await CommandExecution.Execute(this.kimigayo, Name, arguments, cancellationToken, Usage, async (options, args) =>
         {
+            var observed = new ObservedInputs(DiskReader.Read);
+
             // Usage passed: the --Native form has its one input, the --Manifest form none.
             if (options.Native is { } native)
             {
@@ -55,7 +57,7 @@ public class BuildCommand : ISimpleCommand
                     throw new CommandInputException(failures);
                 }
 
-                _ = this.solution.LoadProject(this.logger, input!, CheckInputSource.Disk, out var project);
+                _ = this.solution.LoadProject(this.logger, input!, new UnitInputs(observed.Read), out var project);
                 return project is not null ? await Build.NativeToolchain.BuildForCaller(project, pair!, cancellationToken) : 1;
             }
 
@@ -69,7 +71,7 @@ public class BuildCommand : ISimpleCommand
             }
 
             this.solution.LoadForBuild(this.logger, options, args);
-            this.solution.PrepareProject(this.logger);
+            this.solution.PrepareProject(this.logger, observed);
             return await this.solution.Build(cancellationToken) ? 0 : 1;
         });
     }

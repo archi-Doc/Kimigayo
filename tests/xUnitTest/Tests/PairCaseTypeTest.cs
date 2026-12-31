@@ -66,6 +66,32 @@ public class PairCaseTypeTest
         Assert.Same(projection, c.Binding.CaseType(projection, uniq));
     }
 
+    // SPEC 8.15.2 (DECISIONS R4-M246, R7-M208; PLAN G4202): a pair slot holds its binder's whole Type. In the owner case `T` alone says no case, so
+    // the argument stays as formed, an Item's as a Struct's (fail-before: the Item's was `T`, whose own direct target is another Type); in the uniq
+    // case an Item's is the case's Type, and a Struct's stays as its storage was formed. A plain slot's is the case's in each.
+    [Theory]
+    [InlineData("two<s/T, s/T>", false)]
+    [InlineData("Two<s/T, s/T>.make", true)]
+    [InlineData("Two<s/T, s/T>.make()", true)]
+    public void APairSlotsArgumentStaysAsFormed(string value, bool stored)
+    {
+        var c = Parse($"struct Two<h/V, W>\n    public init() => ()\n    public func make() -> Two<h/V, W> => Two<h/V, W>.init()\nfunc two<h/V, W>(a: h/V, b: W) -> () => ()\n" +
+            $"func f<s/T>(value: s/T) -> ()\n    s is owner or uniq\n    let v = {value}\n    ()");
+        Assert.True(c.Bind().IsComplete, Describe(c));
+        var target = Function(c, "f").SymbolOf()!.Schema!.GenericSlots[0].Symbol;
+        var type = KotoTree.Walk(Function(c, "f")).OfType<VariableKoto>().Single(static x => x.NameKoto.IdentifierName == "v").SymbolOf()!.Type!;
+        foreach (var semantics in new[] { SemanticsKind.Owner, SemanticsKind.Uniq })
+        {
+            ReadOnlySpan<PairCase> cases = [new(target, semantics)];
+            var formed = c.Binding.CaseType(type, cases);
+            Assert.Same(formed, c.Binding.CaseType(formed, cases));
+            var (whole, instance) = type.Components.Count == 1 ? (type.Components[0], formed.Components[0]) : (type, formed); // A member's Item: its declaring Type.
+            Assert.True(whole.Components[0].IsPairLayer);
+            Assert.Same(stored || semantics == SemanticsKind.Owner ? whole.Components[0] : c.Binding.CaseType(whole.Components[0], cases), instance.Components[0]);
+            Assert.Same(c.Binding.CaseType(whole.Components[1], cases), instance.Components[1]);
+        }
+    }
+
     [Fact]
     public void NestedPairLayersFormInnerFirst()
     {
@@ -349,7 +375,7 @@ public class PairCaseTypeTest
     [InlineData("contract C\n    func size(self: ref/Self) -> i32\n\nstruct H<s/T>\n    s is owner or uniq\n    let n: i32\n    Self is C when s is uniq\n        public func size(self: ref/Self) -> i32\n            return self.n\n        public func apply<F>(self: ref/Self, f: F) -> i32\n            F is Callable<owner, (s/T) -> uniq/i32>\n            return self.n\n", "")] // tw-when-v: V, fail-first: a conditional block member reads the conformance scope, where `when s is uniq` narrows s
     [InlineData("contract C\n\nstruct H<s/T, F>\n    s is owner or uniq\n    Self is C when F is Callable<owner, (s/T) -> uniq/i32>, s is uniq\n    let f: F\n", "")] // tw-wcall-v: V, fail-first: a `when` Callable atom written before the Semantics atom that narrows its binder
     [InlineData("func g<s/U, F>(d: s/U, f: F) -> ref/i32\n    s is owner\n    F is Callable<owner, (s/U) -> ref/i32>\n    return f@move(d@move)\n", "")] // tw-own-use2-v: V, fail-first: no borrow case, so S's result is static, as the body's use needs
-    [InlineData("struct View<T> {origin source}\n    let data: ref{source}/T\n\ncontract K<W>\n\nfunc g<s/U, X>(d: s/U, x: ref{origin v}/i32, y: X) -> ref/i32\n    s is ref or uniq\n    X is K<View<i32>{v}>\n    return x\n", "")] // tw-e5-v: V, fail-first: an Origin named in a Constraint demands g's header during clause binding (E5)
+    [InlineData("struct View<T> {origin source}\n    let data: ref{source}/T\n\ncontract K<W>\n\nfunc g<s/U, X>(d: s/U, x: Option<ref{origin v}/i32>, y: X) -> ref/i32\n    s is ref or uniq\n    X is K<View<i32>{v}>\n    return $abort(\"no\")\n", "")] // e5-one-v: V: an Origin named in a Constraint demands g's header during clause binding (E5)
     [InlineData("contract Peek<s/T, U>\n    s is valueborrow\n\nfunc g<s2/V, U, X, F>(d: s2/V, x: X, f: F) -> i32\n    s2 is uniq\n    X is Peek<s2/V, U>\n    F is Callable<owner, (s2/V) -> uniq/i32>\n    return 0\n", "")] // tw-peek-cl-v: V, fail-first: every case is settled whatever a Contract premise supplies later
     [InlineData("contract C\n\nstruct Holder<s/T, F>\n    s is owner or ref\n    Self is C\n    F is Callable<owner, (s/T) -> ref/i32>\n    let f: F\n", "")] // tw-sconf-v: V, fail-first: a conformance declaration names a declared Contract but is no premise, so W holds (no NamesContract row)
     [InlineData("func g<s/U, F>(d: s/U, f: F) -> i32\n    s is owner or uniq\n    F is Callable<owner, (s/U) -> uniq/i32>\n    return 0\n", "MissingOriginBinding_Kd 3:35")] // sw-ex-i: I, fail-first: the owner case has no direct borrowed input for the exclusive result (SPEC 15.4.3 rule 2)
@@ -447,10 +473,10 @@ public class PairCaseTypeTest
     // SPEC 8.1.2, 10.8, 13.5.5, 15.6.4 step 3: a callee's layer formed under such a pair of the caller is its target too, for every reader of the call: the
     // evidence, the parameter that an argument fits, the slot below the layer, and the relations that the layer's Type stores.
     [Theory]
-    [InlineData("func far<s/T>(p: s/i32, k: s/T) -> s/i32\n    s is owner or uniq\n    return p@move\nfunc two<t/Y>(p: t/(i32), k: t/Y) -> t/(i32)\n    t is owner\n    return far(p, k@move)\n", "")] // V
-    [InlineData("func far<s/T>(p: s/i32, k: s/T) -> s/i32\n    s is owner or uniq\n    return p@move\nfunc two<t/Y>(p: t/(bool), k: t/Y) -> i32\n    t is owner\n    return far(p, k@move)\n", "NoApplicableOverload_Kd 6:12")] // I
-    [InlineData("func far<s/T>(p: s/i32, k: s/T) -> s/i32\n    s is owner or uniq\n    return p@move\nfunc two<t/Y>(k: t/Y) -> t/(i32)\n    t is owner\n    return far(7, k@move)\n", "")] // V: a literal
-    [InlineData("func far<s/T>(p: s/i32, k: s/T) -> s/i32\n    s is owner or uniq\n    return p@move\nfunc two<t/Y>(p: t/(i32), k: t/Y) -> i32\n    t is owner\n    let g: (t/(i32), t/Y) -> t/(i32) = far\n    return g(p, k@move)\n", "")] // V: a function reference
+    [InlineData("func far<s/T>(p: s{origin pOrigin}/i32, k: s{origin kOrigin}/T) -> s{pOrigin and kOrigin}/i32\n    s is owner or uniq\n    return p@move\nfunc two<t/Y>(p: t/(i32), k: t/Y) -> t/(i32)\n    t is owner\n    return far(p, k@move)\n", "")] // V
+    [InlineData("func far<s/T>(p: s{origin pOrigin}/i32, k: s{origin kOrigin}/T) -> s{pOrigin and kOrigin}/i32\n    s is owner or uniq\n    return p@move\nfunc two<t/Y>(p: t/(bool), k: t/Y) -> i32\n    t is owner\n    return far(p, k@move)\n", "NoApplicableOverload_Kd 6:12")] // I
+    [InlineData("func far<s/T>(p: s{origin pOrigin}/i32, k: s{origin kOrigin}/T) -> s{pOrigin and kOrigin}/i32\n    s is owner or uniq\n    return p@move\nfunc two<t/Y>(k: t/Y) -> t/(i32)\n    t is owner\n    return far(7, k@move)\n", "")] // V: a literal
+    [InlineData("func far<s/T>(p: s{origin pOrigin}/i32, k: s{origin kOrigin}/T) -> s{pOrigin and kOrigin}/i32\n    s is owner or uniq\n    return p@move\nfunc two<t/Y>(p: t/(i32), k: t/Y) -> i32\n    t is owner\n    let g: (t/(i32), t/Y) -> t/(i32) = far\n    return g(p, k@move)\n", "")] // V: a function reference
     [InlineData("func far<s/T, U>(a: s/T, b: Option<s{origin o}/U>, c: U) -> i32\n    s is owner or ref\n    return 3\nfunc two<t/Y>(a: t/Y, b: Option<t/(i32)>, c: i32) -> i32\n    t is owner\n    return far(a@move, b, c)\n", "")] // V: below another Type, and the slot under it
     [InlineData("func far<s/T, U>(a: s/T, b: s/U, c: ref/U) -> i32\n    s is owner or uniq\n    return 3\nfunc two<t/Y>(a: t/Y, b: t/Y, c: ref/Y) -> i32\n    t is owner\n    return far(a@move, b@move, c)\n", "")] // V: an original of the binding's own pair gives U its target
     [InlineData("struct G<t/Y> {origin h}\n    t is owner or ref\n    public let y: t{h}/Y\n    public init(y: t{h}/Y) => self.y = y@move\n    public func far(self: ref/Self, p: Option<t{h}/i32>) -> i32 => 3\n    public func two(self: ref/Self, p: Option<t{h}/(i32)>) -> i32\n        t is owner\n        return self.far(p)\n", "")] // V: a member under its own clause

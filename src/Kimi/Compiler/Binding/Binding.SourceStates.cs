@@ -1,6 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
-// SourceStates (PLAN G170 N6, C1 §5; DECISIONS BU-57, BU-59): the published state of each premise source's own check, its declaration's
+// SourceStates (DECISIONS BU-57, BU-59): the published state of each premise source's own check, its declaration's
 // closed clauses, which proof reads and never runs.
 // - Inputs: a declaration container's Constraint clauses (SPEC 8.2.1), bound in its scope; proof (CheckTypeConstraints for a clause's
 //   subject, ProveConstraint); the pass's readiness (bound clauses; Contract headers and capabilities).
@@ -24,7 +24,7 @@
 //   with a limit: the round after the last state change restarts the limits; R7-C2e2 e2-6). A read the order misses costs a round: an
 //   answer the round's epoch kept hides its reads, and a read can appear only after another source settles (AvailableContractPremise
 //   returns at the first state not Proven), so such reads can chain; a chain of them, like a limit carried around a cycle of reads, can
-//   still take a round per link (PLAN G170). A state still Pending after the rounds is a final Unknown, resting on a limit or not,
+//   still take a round per link. A state still Pending after the rounds is a final Unknown, resting on a limit or not,
 //   order-free; which of several limits it rests on follows BU-22's first read, on which no record depends (each limit's site is needed
 //   by its own clause's check).
 // - Prohibitions: no check run by a reader; no report or failure here (callers decide); no state kept across passes; no mode or bool
@@ -39,8 +39,7 @@ public sealed partial class Binding
     // Every declaration container's own symbol, in the pass's order (ResetSourceStates).
     private readonly List<BindingSymbol> sourceDeclarations = new();
 
-    // A round's Pending declarations in check order, then the next round's (OrderPendingSources). The order's record (this list, the
-    // reads, their starts, the walk and the reader) goes with the rounds when a scheduler replaces them (BU-59, PLAN G170).
+    // A round's Pending declarations in check order, then the next round's (OrderPendingSources).
     private readonly List<BindingSymbol> sourceOrder = new();
 
     // The Pending states each check of the round read (ReadSourceState), grouped by reader in check order, and where each reader's reads begin.

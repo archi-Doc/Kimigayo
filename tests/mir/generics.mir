@@ -247,7 +247,7 @@ fn unwrapTry @61
       StorageDead(_6) @70 s2
       drop _3 -> bb17 [open ((_ as case 0) elide)] @71
   bb17:
-      unreachable check bb1 @70
+      goto bb1 @70
   bb18:
       StorageDead(_4) @70
       StorageDead(_3) @71
