@@ -33,7 +33,7 @@ public sealed class CheckJsonOutputTest : IDisposable
     }
 
     // SPEC 23.2.2: a selected project whose sources cannot be listed does not load, a Blocked document with the read's reason
-    // (Project.TryCreate). Selection reads the disk (PLAN G1259); the input source supplies the project's reads.
+    // (Project.TryCreate). Selection reads the disk (PLAN G1259); the supplier gives the project's inputs.
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
