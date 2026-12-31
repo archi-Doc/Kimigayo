@@ -17,7 +17,7 @@
 // R4-M126 P5); in the declaration judge's frame (ExecutableBody.Declarations) every body's atoms are, an enclosing body's Origin a
 // declaration names being a fixed Origin of it (SPEC 15.3.4; DECISIONS BU-89); in a named function's body, through its declaring body
 // (BindingSymbol.DeclaringBody; a root function's is its module's top-level statements), the atoms of the bodies that declare it are
-// fixed with no premise. The view's row 5 (OwnCallAtom), B's own call receiver and call result, is another such shared rule, and RunsIn, whether
+// fixed with no premise. The view's row 5 (OwnCallAtom), B's own call receiver, is another such shared rule, and RunsIn, whether
 // the Closure of such an atom is B or encloses it.
 // - Inputs: an Origin as the caller has it at its use, and the body that formed the relation (an obligation's Body, or the forming body
 //   while binding; no body after binding); the formation context (BoundOrigin.Body, BindingSymbol.DeclaringBody, Binding.ExecutableBodies.cs)
@@ -74,12 +74,12 @@ public sealed partial class Binding
         return false;
     }
 
-    // The C1-F4 view's row 5 (2a0-D section 3; DECISIONS R4-M152): B's own call receiver ρ, once it is not pending, and B's call result:
-    // a Closure body's receiver Origin and the call result its published result may name.
+    // The C1-F4 view's row 5 (2a0-D section 3; DECISIONS R4-M152): B's own call receiver ρ, a Closure body's receiver
+    // Origin, once it is not pending.
     internal static bool OwnCallAtom(BoundOrigin atom, ExecutableBody body)
-        => RoleOf(atom) is ProjectionRole.ClosureValue or ProjectionRole.CallResult && DeclaredBy(atom, body) && !PendingAtom(atom);
+        => RoleOf(atom) == ProjectionRole.ClosureValue && DeclaredBy(atom, body) && !PendingAtom(atom);
 
-    // Whether the Closure whose call receiver or call result `atom` is has `body` as its body or encloses it: where the atom is one Origin of
+    // Whether the Closure whose call receiver or published fixed Origin `atom` is has `body` as its body or encloses it: where the atom is one Origin of
     // `body`, not one that each call of the Closure's value there gives a meaning (its ρ reaches the literal's body through its Type, RootOf).
     internal static bool RunsIn(BoundOrigin atom, ExecutableBody body) => body.IsBody && (DeclaredBy(atom, body) || RunsIn(atom, EvaluatingBody(body)));
 
@@ -102,8 +102,8 @@ public sealed partial class Binding
         return origin.Kind is OriginKind.Static or OriginKind.Parameter or OriginKind.Input or OriginKind.ConstraintSet;
     }
 
-    // SPEC 15.6.5: an Origin fixed in `body`: by the contract, as `body`'s own call receiver or call result (the view's row 5), or as an
-    // enclosing body's atom (a Closure's captures, its receiver Origin ρ and call result in nested bodies) once it is not pending; a meet
+    // SPEC 15.6.5: an Origin fixed in `body`: by the contract, as `body`'s own call receiver (the view's row 5), or as an
+    // enclosing body's atom (a Closure's captures, its receiver Origin ρ in nested bodies) once it is not pending; a meet
     // when each operand is.
     internal static bool FixedIn(BoundOrigin origin, ExecutableBody body)
     {
@@ -400,7 +400,7 @@ public sealed partial class Binding
     internal ulong CarriedIn(BoundOrigin region, Parsing.Koto? function, out BorrowPattern varying)
     {
         (varying, var cases) = (BorrowPattern.None, 0UL);
-        if (!RegionVariable(region) || ClosurePlan(function) is not { } plan)
+        if (!SlotRegion(region) || ClosurePlan(function) is not { } plan)
         {
             return 0;
         }
@@ -471,7 +471,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.4, 15.6.1, 15.6.5 (RegionChain's end): whether `origin` is, or has as a meet operand, a pending atom or a local region
-    // (IsLocalRegion: a local's or binding's region, a body inference variable, a call's open region) that the view classes in `body` as
+    // (IsLocalRegion: a local's or binding's region, a call's open region) that the view classes in `body` as
     // its root by its forming body (BoundOrigin.Body) or as an enclosing body's atom (row 6): HasLocalRegion's set on the atoms of `body`
     // and of the bodies enclosing it. A nested body's region is another body's root there (row 9), which no relation of `body` names
     // (SPEC 15.3.4: inner per-call Origins cannot escape their binder).
@@ -667,7 +667,7 @@ public sealed partial class Binding
                     this.ReadWith(region, varying, borrows, scratch.Reads, path);
                     for (var i = start; i < path.Count; i++)
                     {
-                        if (RegionVariable(path[i]))
+                        if (SlotRegion(path[i]))
                         {
                             Carry(carried, path[i], pattern, ref at);
                         }

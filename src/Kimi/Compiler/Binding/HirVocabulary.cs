@@ -73,7 +73,7 @@ internal enum HirOp : byte
     Block,
     Let,
     If,
-    Match,
+    Match, // A match, or a named term (SPEC 14.10.1): a bool by one Pattern, whose name its condition binds.
     Loop,
     While,
     For,
@@ -221,7 +221,8 @@ internal readonly record struct HirPlace(HirPlaceKind Kind, ushort Layers);
 /// (Binding.Hir.Patterns). A kind other than <see cref="Unset"/> or <see cref="Value"/> sits only on a <see cref="HirOp.Name"/>,
 /// <see cref="HirOp.Field"/>, <see cref="HirOp.Index"/> or <see cref="HirOp.Deref"/>, on a <see cref="HirOp.Call"/> (its
 /// <see cref="CallResult"/>), on a <see cref="HirOp.Group"/> of one (a parenthesized Place, its operand's), or on that Pattern binding,
-/// published <see cref="HirOp.Syntax"/> (a <see cref="Downcast"/> or <see cref="Field"/>). The publisher lists any other node as broken
+/// published <see cref="HirOp.Syntax"/> (a <see cref="Downcast"/>, a <see cref="Field"/> or, of a checked cast's name, a
+/// <see cref="Deref"/>). The publisher lists any other node as broken
 /// (<see cref="HirTables.Broken"/>; DECISIONS BU-310).</summary>
 internal enum HirPlaceKind : byte
 {

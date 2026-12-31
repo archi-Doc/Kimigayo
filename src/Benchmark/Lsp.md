@@ -162,3 +162,22 @@ review. Session evidence is in `artifacts/verify/20260928-031855-454-session-lsp
 at `04a27cb3`: non-incremental Debug and Release builds with warnings treated as
 errors, and 12,908 tests passing in each configuration. No NativeAOT run, compiler
 generation change, draft edit or milestone change was made.
+
+## The state owner apart from the window (2026-12-31)
+
+The state owner of the server is `Workspace` (`src/Kimi/Csp`), and `LspSession` speaks the LSP (DECISIONS CS-M2). The two are called
+directly on one thread; an edit still parses no URI and allocates nothing beside its message. Release, dev `a14210727` beside the unit
+`e431a7f30`, 4 rounds of Benchmark and 7 of the whole servers, in turning order; "again" is dev beside itself, which is the noise.
+
+| Operation | new / old | again / old | B/op, old and new |
+| --- | ---: | ---: | ---: |
+| One-character `didChange` near the top of a 105 KB document, parse, core and window | 1.017 | 0.894 | 1,468, 1,468 |
+| Repeated `didOpen` of the 105 KB document | 0.945 | 0.788 | 221,357, 221,346 |
+| Diagnostics after an edit, whole server, 11 lines | 0.999 | 0.999 | - |
+| Diagnostics after an edit, whole server, 9,000 lines | 0.996 | 0.993 | - |
+| Hover, whole server, 11 lines and 9,000 lines | 0.994, 1.028 | 1.051, 1.054 | - |
+
+No row of `--lsp` or `--hover` has more bytes. In time 9 of the 55 rows are above the limit of 3 %, by 13 to 30 % in four rounds, and stay open:
+two edits of `TextDocument`, whose code did not change and whose runs, dev's too, jump between a fast and a slow group, which is the machine;
+and seven Hover rows between 0.8 and 59 microseconds, for which only the reading of the code says that no work was added. They are measured
+again in 12 rounds at the next pause of the machine; a Hover row that is still above 3 % then is repaired.

@@ -46,7 +46,6 @@ A reading aid, sorted alphabetically. The linked section owns each definition.
 | Direct base call | `base.f(...)`, selecting the implementation held by the direct base. | [§6.4.4](../06-declarations-and-containers.md#644-direct-base-calls) |
 | Dynamic Type | The Core an object was actually constructed with. | [§3.3.1](../03-types-and-values.md#331-object-views-and-identity) |
 | Effect bound | A guarantee about what a call may access, declared on a requirement, a Callable Constraint or a virtual slot: `confined`. | [§8.11](../08-generics-constraints-and-contracts.md#811-effect-bounds) |
-| Effective Type | The Type with the most derived Core guaranteed at a point after a refinement. | [§14.10.1](../14-control-flow.md#14101-refinable-bindings-and-effective-types) |
 | Equivalent (of an associated Type) | Another Type that the grounds make identical with it for every Origin argument. | [§8.2.3](../08-generics-constraints-and-contracts.md#823-type-identity-and-identity-premises) |
 | Excluded syntax | Syntax a directive does not select; it gets source checks only. | [§19.4](../19-compile-time-directives.md#194-excluded-syntax) |
 | Expansion (of a Type) | The Type with each abstract Type replaced by a constructed Type identical with it, repeatedly; a premise error where some Type has no finite one. | [§8.3.3](../08-generics-constraints-and-contracts.md#833-recursion-and-finality) |
@@ -72,6 +71,7 @@ A reading aid, sorted alphabetically. The linked section owns each definition.
 | Movable Place | A Place whose value `@move` can transfer. | [§15.1.5](../15-ownership-and-lifetime-analysis.md#1515-access-operations-and-acquisition) |
 | Move | Transfer of a value and its destruction responsibility; on a Place, written `@move`. | [§3.5](../03-types-and-values.md#35-copy-and-move) |
 | Move Path / Partial Move | A tracked path with its own initialization state / a Move of an aggregate's part. | [§15.1.3](../15-ownership-and-lifetime-analysis.md#1513-move-paths-and-partial-move) |
+| Named condition | A condition of `if`, `while` or `require` that names what it finds: `E as x`, `E as x: T`. | [§14.10.1](../14-control-flow.md#14101-named-terms) |
 | `noinit` | Unsafe fixed-array construction that skips initial stores. | [§4.3.4](../04-arrays-indexing-and-slices.md#434-noinit) |
 | Object Target | A Type over which object forms may be formed. | [§8.7.3](../08-generics-constraints-and-contracts.md#873-objectpayload) |
 | ObjectCallCompatible | The receiver-preservation guarantee of calls through object borrows. | [§12.7](../12-expressions.md#127-object-receiver-compatibility) |
@@ -80,6 +80,7 @@ A reading aid, sorted alphabetically. The linked section owns each definition.
 | Origin | A symbolic lifetime denoting a region. | [§15.2.1](../15-ownership-and-lifetime-analysis.md#1521-origin-expressions) |
 | Origin braces / Origin projection | The Origins written after a layer, a Type name or an associated Type's name, as references or `origin` declarations / selecting a slot of a value's Type. | [§15.3.1](../15-ownership-and-lifetime-analysis.md#1531-origin-braces) |
 | Origin clause | A line `a outlives b` of a declaration, which states an Origin relation. | [§15.3.3](../15-ownership-and-lifetime-analysis.md#1533-declaration-attached-relations) |
+| Origin header | Braces that declare Origins: a Type's slots, an associated Type's parameters or Origins of a named callable signature. | [§15.3](../15-ownership-and-lifetime-analysis.md#153-origin-schemas-names-and-relations) |
 | Origin parameter | An Origin binder of an associated Type, as in `LentItem{origin step}`. | [§8.5.4](../08-generics-constraints-and-contracts.md#854-origin-parameters) |
 | Origin relation | A required `outlives` between Origins. | [§15.6.1](../15-ownership-and-lifetime-analysis.md#1561-origin-relations-and-well-formedness) |
 | Overlap | Identical Places, a Place and an inline part of it, or Places that share a byte. | [§3.4](../03-types-and-values.md#34-places-and-storage) |

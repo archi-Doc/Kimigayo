@@ -103,12 +103,12 @@ public partial class ApplicabilityChainRegressionTest
 
     // A pair `q` with owner evidence from `n`, an abstract `U` (no fixed outer Semantics) at `V` only, and `s` left to the expected result
     // (the literal at `m` is no evidence): one overload, two (`code`, `name`), and the result's two orders.
-    private const string PairSig = "func g<s/Q, q/R, T, V>(m: s/Q, n: q/R, value: T, other: V, ";
+    private const string PairSig = "func g<s/Q, q/R, T, V>(m: s{origin mOrigin}/Q, n: q{origin nOrigin}/R, value: T, other: V, ";
     private const string PairBody = "    s is owner or uniq\n    q is owner or uniq\n    return $abort(\"no\")\n";
     private const string PairCall = "func make<U>() -> U => $abort(\"no value\")\nfunc k<U>(x: i32, u: U, w: U) -> ()\n    U is Owned\n";
-    private const string PairOne = PairSig + "code: i32) -> (q/V, s/T)\n" + PairBody + PairCall;
-    private const string PairQs = PairSig + "name: string) -> (q/V, s/T)\n" + PairBody + PairOne;
-    private const string PairSq = PairSig + "code: i32) -> (s/T, q/V)\n" + PairBody + PairSig + "name: string) -> (s/T, q/V)\n" + PairBody + PairCall;
+    private const string PairOne = PairSig + "code: i32) -> (q{mOrigin and nOrigin}/V, s{mOrigin and nOrigin}/T)\n" + PairBody + PairCall;
+    private const string PairQs = PairSig + "name: string) -> (q{mOrigin and nOrigin}/V, s{mOrigin and nOrigin}/T)\n" + PairBody + PairOne;
+    private const string PairSq = PairSig + "code: i32) -> (s{mOrigin and nOrigin}/T, q{mOrigin and nOrigin}/V)\n" + PairBody + PairSig + "name: string) -> (s{mOrigin and nOrigin}/T, q{mOrigin and nOrigin}/V)\n" + PairBody + PairCall;
 
     // PLAN G2793: `s is owner or uniq` over a pair whose binder `n: s/i64` (SelArg) or the expected result through `s/T` (SelExp) fixes while a
     // Literal waits at its target; SelTwo adds a second candidate with no Constraint. Under owner alone `n: s/i64` is `n: i64` (13.5.5), which fixes owner (Q102).
@@ -222,9 +222,9 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("G2553", "rc-p-one", PairOne + "    let v: (U, i32) = g(1, x, make(), w@move, 0)\n", "")]
     [InlineData("G2553", "rc-p-i64", PairQs + "    let v: (U, i64) = g(1, x, make(), w@move, 0)\n", "")]
     [InlineData("guard", "rc-p-con", PairQs + "    let c: i64 = 2\n    let v: (i64, i32) = g(1, x, make(), c@move, 0)\n", "")]
-    [InlineData("G2553", "rc-p-oref", "func h<s/Q, q/R, T, V>(m: s/Q, n: q/R, value: T, code: i32) -> (q/V, s/T)\n" + PairBody + PairCall + "    let v: (ref/i64, i32) = h(1, x, make(), 0)\n", "")]
+    [InlineData("G2553", "rc-p-oref", "func h<s/Q, q/R, T, V>(m: s{origin mOrigin}/Q, n: q{origin nOrigin}/R, value: T, code: i32) -> (q{mOrigin and nOrigin}/V, s{mOrigin and nOrigin}/T)\n" + PairBody + PairCall + "    let v: (ref/i64, i32) = h(1, x, make(), 0)\n", "")]
     [InlineData("G2553", "rc-p-ref", PairQs + "    let v: (U, ref/i32) = g(1, x, make(), w@move, 0)\n", "NoApplicableOverload_Kd: let v: (U, ref/i32) = g(1, x, make(), w@move, 0)")]
-    [InlineData("guard", "rc-p-drop", PairSig + "name: string) -> (q/V, s/T)\n" + PairBody + "func g<Q, q/R, T, V>(m: Q, n: q/R, value: T, other: V, id: i64) -> (q/V, ref{static}/i32)\n    q is owner\n    return $abort(\"no\")\n" + PairOne + "    let v: (U, ref/i32) = g(1, x, x, w@move, 0)\n", "")]
+    [InlineData("guard", "rc-p-drop", PairSig + "name: string) -> (q{mOrigin and nOrigin}/V, s{mOrigin and nOrigin}/T)\n" + PairBody + "func g<Q, q/R, T, V>(m: Q, n: q/R, value: T, other: V, id: i64) -> (q/V, ref{static}/i32)\n    q is owner\n    return $abort(\"no\")\n" + PairOne + "    let v: (U, ref/i32) = g(1, x, x, w@move, 0)\n", "")]
     [InlineData("guard", "rc-p-noexp", PairQs + "    let v = g(1, x, make(), w@move, 0)\n", "UnprovenAcquisitionCorrelation_Kd: let v = g(1, x, make(), w@move, 0)")]
     [InlineData("guard", "rc-p-hf", PairQs + "    let v: (U, i32) = g(x, u@move, make(), w@move, 0)\n", "NoApplicableOverload_Kd: let v: (U, i32) = g(x, u@move, make(), w@move, 0)")]
     public void ArgumentsBindSlotsBeforeTheExpectedResultFillsTheRest(string unit, string form, string program, string records)

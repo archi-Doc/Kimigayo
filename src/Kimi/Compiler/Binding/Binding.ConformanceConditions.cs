@@ -430,7 +430,7 @@ public sealed partial class Binding
 
     // The relation of a body that `row`, a condition of the evidence at `use`, is there.
     private static BindingObligation EvidenceRow(OriginRelation row, Koto use)
-        => new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, row.Longer, row.Shorter, Clause: row.Compared && ReferenceEquals(row.Syntax, use) ? null : row.Syntax)
+        => new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, row.Longer, row.Shorter, Clause: row.Compared && ReferenceEquals(row.Syntax, use) ? null : row.Syntax, WellFormed: row.WellFormed)
         {
             Cases = row.Compared ? row.Cases : Required(row.Cases), OnOpenPath = row.OnOpenPath, Compared = row.Compared,
         };
@@ -630,9 +630,10 @@ public sealed partial class Binding
         }
 
         // SPEC 8.6.1: what its Contract writes in a Constraint too, at the conforming Type: a projection there, which the Constraint names only resolved.
+        // One whose application failed (an Origin of its family that nothing declares, ApplyFamily) formed no Type: its record stands at the use.
         foreach (var projection in this.writtenProjections)
         {
-            if (projection.Signature is not null || ProjectionDeclarationOwner(projection.Use) is not ContractKoto contract)
+            if (projection.Signature is not null || ProjectionDeclarationOwner(projection.Use) is not ContractKoto contract || HirTables.TypeOf(((MemberAccessKoto)projection.Use).Right) is not { } written)
             {
                 continue;
             }
@@ -641,7 +642,7 @@ public sealed partial class Binding
             {
                 if (!path.Invalid && path.InheritedFrom is null && ReferenceEquals(path.Contract.Declaration, contract))
                 {
-                    PublishWellFormed(path, this.ContractType(HirTables.TypeOf(((MemberAccessKoto)projection.Use).Right)!, path.Scope, this.ConformanceSelf(path), normalize: false));
+                    PublishWellFormed(path, this.ContractType(written, path.Scope, this.ConformanceSelf(path), normalize: false));
                     PublishNamed(path);
                 }
             }
@@ -1182,8 +1183,8 @@ public sealed partial class Binding
                 return;
             }
 
-            var perCall = requirement is null && (QuantifiedBy(row.Longer, use) || QuantifiedBy(row.Shorter, use));
-            bool? its = owner is not DeclarationContainerKoto ? true : perCall ? false :
+            var perCall = requirement is null && (QuantifiedBy(row.Longer, null) || QuantifiedBy(row.Shorter, null));
+            bool? its = perCall ? false : owner is not DeclarationContainerKoto ? true :
                 requirement is not null && !(OfType(row.Longer, owner) && OfType(row.Shorter, owner)) ? false :
                 DeclarationAtom(row.Longer) && DeclarationAtom(row.Shorter) ? FormationRow(row.Longer, row.Shorter, owner) : null;
             if (its == false && row.Longer.Kind == OriginKind.Intersection)
@@ -2170,7 +2171,7 @@ public sealed partial class Binding
             var row = this.comparisonRows[i];
             if (!row.SupplyOnly)
             {
-                rows.Add(new(row.Longer!, row.Shorter!, false, row.Clause ?? at.Use, row.Cases) { Compared = true });
+                rows.Add(new(row.Longer!, row.Shorter!, false, row.Clause ?? at.Use, row.Cases) { Compared = true, WellFormed = row.WellFormed });
             }
         }
 
@@ -2289,7 +2290,7 @@ public sealed partial class Binding
     };
 
     // SPEC 8.2.3, 15.3.6: whether two Types are one but for the Origins at their places, each of which outlives the other, operand by operand of the longer end and never of the shorter one: by
-    // the premises, or by a row of the body where an end, as the use reads it, is or holds a region of the body. Two finite Origins and two raw Borrows agree by the premises alone (DECISIONS Q72).
+    // the premises, or by a row of the body where an end, as the use reads it, is or holds a region of the body, a Name of the annotation whose initializer is open among them (OpensAsLocalInput). Two finite Origins and two raw Borrows agree by the premises alone (DECISIONS Q72).
     private bool PlacesAgree(BoundType one, BoundType other, BindingScope scope, Koto use)
     {
         var (places, met, body) = (this.identityPlaces, this.identityMet, ScopeBody(scope));
@@ -2312,7 +2313,7 @@ public sealed partial class Binding
                 var (from, to) = (this.IdentityEnd(atom, scope.Owner, body, ref unused), this.IdentityEnd(shorter, scope.Owner, body, ref unused));
                 if (!this.OriginOutlivesRead(from, to, scope.Owner, ref unused))
                 {
-                    holds = (InferredIn(from, this.formingBody) || InferredIn(to, this.formingBody)) && this.ClassedIn(atom, this.formingBody) && this.ClassedIn(shorter, this.formingBody) &&
+                    holds = (InferredIn(from, this.formingBody) || InferredIn(to, this.formingBody) || this.OpensAsLocalInput(from, use) || this.OpensAsLocalInput(to, use)) && this.ClassedIn(atom, this.formingBody) && this.ClassedIn(shorter, this.formingBody) &&
                         !this.CasedAtCall(atom) && !this.CasedAtCall(shorter);
                     this.comparisonRows.Add(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, atom, shorter) { Cases = RegionCases.Every, OnlyChecks = true });
                 }

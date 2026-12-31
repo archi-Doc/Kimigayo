@@ -6,7 +6,7 @@ using Kimi.Diagnostics;
 
 namespace Kimi.Lsp;
 
-#pragma warning disable SA1201, SA1202, SA1204, SA1402, SA1600, SA1649 // Internal state-owner vocabulary.
+#pragma warning disable SA1201, SA1202, SA1204, SA1402, SA1600, SA1649 // Internal window vocabulary.
 
 internal readonly record struct HoverParticipant(UnitKey Key, long Generation, HoverDocument Document);
 

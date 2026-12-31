@@ -420,12 +420,13 @@ public class ForeignEmissionTest
         Assert.Equal(codes.Length == 0, c.Generate(writer));
     }
 
-    // G435: the source stays syntax-invalid after G435-a, since `as` is reserved (SPEC F.3.1); G435-b decides this row.
+    // SPEC 13.6.5, 14.10.1: `as` names a term of a condition and converts no pointer; the conversion is `p@usize`.
     [Theory]
     [InlineData("let p: raw/i32 = null\nunsafe => _ = p as usize")]
-    public void UnimplementedPointerOperationsDoNotGenerate(string body)
+    public void AsConvertsNoPointer(string body)
     {
         var c = MinimalEmissionTest.Analyze(body);
+        Assert.Equal(nameof(DiagnosticCode.MisplacedSyntax_Kd), Assert.Single(TestDiagnostics.Of(c)).Code);
         using var writer = new StringWriter();
         Assert.False(c.Generate(writer));
         Assert.Equal(string.Empty, writer.ToString());

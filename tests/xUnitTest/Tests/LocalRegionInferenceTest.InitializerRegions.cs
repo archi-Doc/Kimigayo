@@ -268,4 +268,21 @@ public partial class LocalRegionInferenceTest
         Assert.Equal(0, AllocationMeasurement.Measure(() => valid &= c.Bind().IsComplete));
         Assert.True(valid, MinimalEmissionTest.Describe(c));
     }
+
+    private const string CurStruct = "struct Cur {origin at}\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\n";
+
+    // SPEC 15.4.4, 15.3.6: a Name that a local's annotation declares in an input is one Origin of the local for every call, read over all its bounds: of two functions
+    // the one that each fits, a meet of two Names, what the callback keeps, in a tuple, and with a condition that the result's Type states.
+    [Theory]
+    [InlineData("join-v", CurStruct + "func g(c: bool, q: ref/i32, t: ref/i32, hq: (Cur{q}) -> i32, ht: (Cur{t}) -> i32) -> i32\n    q outlives t\n    let f: (Cur{origin k}) -> i32 = if c => hq@move else => ht@move\n    return f(Cur.init(q))\n", "")]
+    [InlineData("join-i", CurStruct + "func g(c: bool, q: ref/i32, t: ref/i32, hq: (Cur{q}) -> i32, ht: (Cur{t}) -> i32) -> i32\n    q outlives t\n    let f: (Cur{origin k}) -> i32 = if c => hq@move else => ht@move\n    return f(Cur.init(t))\n", "UnprovenOriginRelation_Kd: let f: (Cur{origin k}) -> i32 = if c => hq@move else => ht@move")]
+    [InlineData("unrelated-i", CurStruct + "func g(c: bool, q: ref/i32, t: ref/i32, hq: (Cur{q}) -> i32, ht: (Cur{t}) -> i32) -> i32\n    let f: (Cur{origin k}) -> i32 = if c => hq@move else => ht@move\n    return f(Cur.init(q))\n", "UnprovenOriginRelation_Kd: let f: (Cur{origin k}) -> i32 = if c => hq@move else => ht@move")]
+    [InlineData("meet-v", CurStruct + "func g(q: ref/i32) -> i32\n    let f: (Cur{origin k}, Cur{origin j}, ref{k and j}/i32) -> i32 = func [] (a: Cur{q}, b: Cur{q}, c: ref{q}/i32) => 0\n    return f(Cur.init(q), Cur.init(q), q)\n", "")]
+    [InlineData("kept-v", CurStruct + "func g(q: ref/i32, kept: uniq/Array<ref{q}/i32>)\n    let f: (Cur{origin k}, uniq/Array<ref{k}/i32>) -> () = func [] (a, into) => into.append(a.item)\n    f(Cur.init(q), kept)\n", "")]
+    [InlineData("kept-i", CurStruct + "func g(kept: uniq/Array<ref/i32>)\n    let f: (Cur{origin k}, uniq/Array<ref{k}/i32>) -> () = func [] (a, into) => into.append(a.item)\n    let one: i32 = 1\n    f(Cur.init(one@ref), kept)\n", "UnsatisfiedOriginRelation_Kd: f(Cur.init(one@ref), kept)")]
+    [InlineData("tuple-v", CurStruct + "func g(q: ref/i32) -> ref{q}/i32\n    let p: ((Cur{origin k}) -> ref{k}/i32, i32) = (func [] (c) => c.item, 1)\n    return p.0(Cur.init(q))\n", "")]
+    [InlineData("premise-v", CurStruct + "struct Kept {origin s}\n    s outlives static\n    public let v: Option<ref{s}/i32>\n    public init(v: Option<ref{s}/i32>) => self.v = v\nfunc f(s: ref{static}/i32)\n    let g: (Cur{origin j}) -> Kept{j} = func [] (c) => Kept.init(.Some(c.item))\n    let h = g(Cur.init(s))\n", "")]
+    [InlineData("premise-i", CurStruct + "struct Kept {origin s}\n    s outlives static\n    public let v: Option<ref{s}/i32>\n    public init(v: Option<ref{s}/i32>) => self.v = v\nfunc f(s: ref/i32)\n    let g: (Cur{origin j}) -> Kept{j} = func [] (c) => Kept.init(.Some(c.item))\n    let h = g(Cur.init(s))\n", "UnprovenOriginRelation_Kd: let h = g(Cur.init(s))")]
+    public void AnInputsDeclaredNameIsReadOverAllItsBounds(string name, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(name, program + "public func main() => ()\n", records);
 }

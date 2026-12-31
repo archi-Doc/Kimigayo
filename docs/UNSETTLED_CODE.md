@@ -555,32 +555,9 @@ let mk = func [] ()
 - **Today** (dev b69fbed07 and Q-1765 alike): `UnprovenOriginRelation_Kd` at `x@follow = y`; with
   `k: ref/Hold<Two{a: origin a, b: origin b}>` in place of the two premises it is accepted.
 - **Cause:** what a signature gives by a Type's conformance conditions is read at the Type as written, before the premise makes `Q` that
-  Type (Binding, the premises of a declaration). It may turn by itself with Q-1666's list.
+  Type (Binding, the premises of a declaration). Q-1666's list has not turned it (dev W-761).
 - **Why it is not fixed:** no line says why a function would name a Struct with its two Origins by a premise on a Type parameter and not
   write it in the signature; it is a refusal, no harm, and `a outlives b` written out is the way.
-
-## UC24 A chain of 34 Contracts, or a tree of six, whose integer associated Type is one Type at every level
-
-- **Program:** one step is the Contract `Pq_<k>`; here one step, in the measured program 34 (folder `artifacts/units/g3277/t/int1-34`; `flt1-34` with `1.5`, invalid; `lim1-34` with a use that reaches the limit).
-
-  ```kimi
-  contract Pq
-      associate Next
-      associate Up is PrimitiveInteger
-  contract Pq_1: Pq
-      Self.(Pq).Next is Pq
-      Self.(Pq).Up is Self.(Pq).Next.(Pq).Up
-  func f<T>(x: ref/T.(Pq).Up) -> i32
-      T is Pq_1
-      let r: T.(Pq).Up = 1
-      return 0
-  public func main() => ()
-  ```
-- **Right by SPEC:** valid (8.2.3, 8.3.2, 8.7.4). The answers are right, their time is wrong.
-- **Today** (dev 44cc09a38): 33 steps take 8 CPU seconds, 34 take 39, and with `1.5` 57 to 72; with `Self.(Pq).Next.(Pq).Next.(Pq).Up` in place of `Self.(Pq).Next.(Pq).Up`, 50 steps take 14 and 70 take 296. A tree, with `Left` and `Right` in place of `Next`, takes 0.6 seconds at four levels, 4.5 at five and 40 at six (`t/trint-<levels>`).
-- **Cause:** from 34 steps on the closure of Up's class ends at its 32 rounds (SPEC 8.3.3), and a Limited reading keeps no rows. The check of the operators' directions (13.3.4: Binding, `OppositeRow`) asks the rows of the class again for every operator of every Type in it, and each time the walk goes over the whole class (`Enumerate`, `EnumerateMates`: 98 % of the time, `OppositeRow` 80 %). In the tree the class has 2^n Types, below any limit.
-- **Why it is not fixed:** no line says what a program of 34 Contracts one over the other does; 33 of them are judged in 8 CPU seconds, a tree of four levels in 0.6. Without the integer bound 36 steps take 1.5 CPU seconds.
-- **Also** (G3308 `r7-c2c3/k-32/chain{34,35,36}-i`): A contradiction behind the 32 rounds is seen up to 34 Contracts and not from 35 on: accepted, no caller can meet the premises.
 
 ## UC25 A region whose only lower end is an exclusive borrow of a raw Place
 
@@ -745,22 +722,6 @@ let mk = func [] ()
 - **Today** (Q-1758): accepted, but `check` takes about 65 s of CPU time. dev before it took 26 s and refused it (`InvalidAssociatedType_Kd`). With 30 such lines it takes about 6 s more than an empty program, with 10 no measurable time (`f2/q30`, `f2/q10`). With 200 and with 400 (`t-quad200-v`, `t-quad400-v`) neither dev nor Q-1758 came to an end within the run's limit.
 - **Cause:** not traced; the time stands in Binding's classes of Type identity (`IdentityClasses`) and grows much faster than the chain.
 - **Why it is not fixed:** nobody writes a function with fifty Type parameters that name each other in a row. No harm.
-
-## UC32 A Type at the round bound that an Error's kept operand reads first
-
-- **Program** (`artifacts/units/q1748/u2/rv5/p/a03-kept-then-let`; `Pq_70` refines a chain of 71 Contracts, each with its associated Types over the one before):
-
-  ```kimi
-  func f<T>(o: Option<T.(Pq).Up>, p: Option<T.(Pq).Up>, c: bool) -> i32
-      T is Pq_70
-      let r: Result<i32, i32> = o@move
-      let q = p
-      return 0
-  ```
-- **Right by SPEC:** invalid for `r`'s initializer (`TypeMismatch_Kd`); the limit of the implementation is reported where the use needs the answer, at `p`.
-- **Today:** both records stand, `AnalysisLimit_Kd` at `o` and not at `p` (Q-1748 U2). Before it: at `p`. In another order, in another block, in a Closure and in another body it stands at the use.
-- **Cause:** `Refusal.Reach` writes the record's node for a held question too, and the later question reads the kept answer without reaching the bound again.
-- **Why it is not fixed:** it needs an Error, a kept operand and a chain of more than 64 Contracts, and nobody writes that chain (with 4 to 64 no limit is met and nothing differs). No record is lost or added; no harm.
 
 ## UC33 A call whose argument reaches a Type past the height limit through a layer
 
@@ -1115,6 +1076,7 @@ public func main()
 - **Cause:** `Binding.SupplyConditions` and `SupplyInput` supply what a callee may store by; these callees are told the relation and cannot use it (DECISIONS R7-M813, R7-M610).
 - **Why it is not fixed:** nothing is stored, so each program runs right (each prints 2 at O0 and O2). No line says what such a program does: a function that is given a slot, a value and a Type that relates the two, and does nothing with them. The wider rule also refuses `AContractThatStoresNothingSuppliesNothing`'s view.
 - **Also** (G3638 `re2-i`, `rt3-i`; G3639 `mt2-i`; G3641 `p8-eq-i`; G3689 `jm-orc-i` and three more (`artifacts/units/b-rows/conv/p/g3471/gives/{rv3,rv4,pair}/p/`)): The same with a Constraint `E is P<X, Y>` whose evidence relates the slot and the value: by a second conformance, by a meet, by an equality, under an `or`. With a `main` that calls them: 7, right. **With a requirement that does store, dev refuses the call** (`ComparisonLoanConflict_Kd`: `artifacts/units/b-rows/p/{g3639,g3641}-put-i`).
+- **Also** (was PLAN G3640; 12-31): `artifacts/units/g3471/gives/pair/p/pc-own-i`: a requirement of `S<T>`, for `T is Owned` and `T is ref{a}/i32`, stores one argument in the other, and the call is told nothing. Its caller takes a `uniq{a}` with `a outlives static`, and no such borrow exists (SPEC 15.2.3): nobody can call it. INVALID .83 to .88, accepted; its three neighbours are refused.
 
 ## UC43 A condition of a Type that rests on the conformance being verified frees its way
 
@@ -2322,6 +2284,28 @@ A layer is a borrow or a `Slice` with a written Origin; the nested signature is 
 - **Why it is not fixed:** no harm is shown (by reading, no premise states the relation, so no body can rest on it), and no line says what such a program does: it names a callable whose input is a projection of a borrowed host that the projection drops.
 - **Where to begin:** the condition that leaves out every such input; `TypeBindingContext.Projected` tells a subject from the rest.
 
+## UC120 A construction that keeps a borrow of its own closure's Type, beside a second callback with a written header
+
+- **Program:** (`artifacts/units/f-repairs/q1472/rvd/p2/ctor-clo-v` (`Q` below is `artifacts/units/f-repairs/q1472`); `Q/p/at-6` = the test row `ctx-pat-v`; `Q/p/at-12` = the test row `ctx-par-m`)
+
+  ```kimi
+  struct Button<F> {origin x}
+      public let label: ref{x}/string
+      public let action: F
+      public var last: Option<ref{x}/F>
+      public init(label: ref{x}/string, style: (ref{x}/string) -> i32, action: F)
+          self.label = label
+          self.action = action@move
+          self.last = .None
+  func k(label: ref/string, count: ref/string)
+      let b = Button.init(label, func [] (w: ref/string) => 1, func [count] (n: i32) => Console.writeLine("\(count@follow)"))
+  ```
+- **Right by SPEC:** valid (7.7.1, 10.8, 15.3.6; `ctx-pat-v` blind .80): x is the meet of the label's Origin and of what the closure captured.
+- **Today:** `UnprovenOriginContract_Kd` at the construction since Q-1472; accepted before it. Without the header's Type (`at-12`) it is refused before Q-1472 too, with the same record.
+- **Cause:** the Field `ref{x}/F` shortens the construction's own slot x only after the call is solved, when the header has already taken x as it stood (SPEC 7.7.1). The same call of a function is accepted (`Q/p/rw-fn-v`): there x is a variable of the solve.
+- **Way out:** the closure in a local, `let act = func [count] ..` (`Q/rvd/p2/ctor-clo-out-v`), or no such Field (`ctor-plain-v`).
+- **Why it is not fixed:** F is the Type of that one literal, so the Field `Option<ref{x}/F>` can only borrow a closure of the same literal; eight everyday constructions beside it pass. No run shows harm. To have it means to take a construction's own slots into the call's solve.
+
 ## UC113 A write through `has get, set` whose Type is a projection of a written `Slice` that needs a relation
 - **Program, invalid by SPEC 11.9 and 15.6.1 and accepted** (`artifacts/units/f-repairs/q1716/rv2/p/rq-plain-i`), in short:
   ```kimi
@@ -3009,6 +2993,7 @@ public func main()
 - **Right by SPEC:** one resource failure, and beside it only what does not rest on it (8.3.3 Limits, 23.1.2).
 - **Today:** (dev 1c10f4b8a) the limit's record stands in each; beside it a second record at a use (`TypeHeightLimit_Kd` 43:15; `TypeMismatch_Kd` and `UnprovenConstraint_Kd` at `lgu-*`; `TypeMismatch_Kd` at `x2-*`), or an independent one is missing (`c5-height`, `rev-cfx-u`, `lim-map-x`).
 - **Why it is not fixed:** nobody writes such heights and chains; every program is refused with a true record. Which dependent records are given is the implementation's own (23.1.2). The rows `c5-height` and `rev-cfx-u` are `Explicit` with the number of their PLAN row: it becomes this entry's.
+- **Also** (was PLAN G2491, G2502): a borrow 20 borrows deep behind a handed callable (`artifacts/units/retention-structure/p/deep{20,31}-hand-v`), and `artifacts/units/g2409/attack-o1/p/fx-own-as-n-v`: `OwnershipDepthLimit_Kd` on valid programs.
 
 ## UC210 Time that doubles with each level, or grows with the square of a length, where nobody writes the size
 
@@ -3022,6 +3007,7 @@ public func main()
   | a pair's result handed through nested calls (G3462) | `f-repairs/f-pairres/rv/p/na20-v`, `nb20-v` | 20 levels: 16.2, 29.7 |
   | conformances that ask one another (G1896) | `f-repairs/rows2/pb/t-cross-8`, `-12` | 8, 12: 3.5, 6.7 |
   | `match` in `match`, a text that does not parse (G3609) | `f-repairs/rows2/pb/t-omatch-n*` | 14, 18, 22 levels: 2.7, 4.2, 10.5 |
+  | a circle of conformances that no way leaves, each asking the next one by two conditions (G3109) | `artifacts/units/harm-rows/p/g3109-none{4,6,8,10,12}-i` | 4, 6, 8, 10 conformances: 3.2, 3.7, 5.2, 11.9 s; 12: over 32 s; with a way out (`g3109-way*-v`) 2.6 to 2.9 s at every size. Refused rightly. Cause: a proof that rests on an open obligation is not kept (`ProofInRequest`); a rule for it: `artifacts/units/harm-rows/units.md`, 2 |
 - **Programs, a length** (for UC148): a circle of 400 raw borrows, each asked for `Owned` (G2319: 28 s when written); 200 and 400 of one projection, callback or call (G2322: 7 to 9 % slower); 100 and 200 supplies of one Closure (G3084: 25 s when written); 64 exclusive captures (G3203); a circle of 800 regions (G3213: 9.6 s when written); 800 and 1,600 definitions, each bound to the last one's item (G3535: 7.4; 11.1); 2,048 slots of one `let` (G3798: 1.5 s when written); 500 specializations of one function (G3880: 10 ms); 64 nested calls whose overloads are all refused (G3951: 1.17 times).
 - **Right by SPEC:** valid, but for G3609 (its text does not parse) and `lb-chu*`.
 - **Today:** (dev 1c10f4b8a) accepted, slowly.
@@ -3303,14 +3289,6 @@ public func main()
 - **Cause:** each record keeps its whole texts until the end of the check.
 - **Why it is not fixed:** as UC236; it ends in seconds with the right records. No harm.
 
-## UC238 A rule that a maker makes and a helper fetches, for borrows of a local of the maker
-
-- **Program** (was PLAN G3872): `artifacts/units/simplify-nested/rs/p/q4-run-static`: `let mk = func [p, q] ()` with `let n: i32 = 1`, `let r = n@ref`, `return func [] (x: ref{r}/i32) -> i32 => 0`; `let h = run(mk@move)`, `return h(p)`, where `run<F, R>(f: F) -> R` calls `f()`.
-- **Right by SPEC:** valid (15.8.2, 15.6.4): the static `p` outlives `r`.
-- **Today:** `Unsupported_Kd` at `h(p)` since Q-1842, an internal error before; accepted with `let h = mk()`, or where `h` is not called.
-- **Cause:** a Callable clause gives R the maker's Type with the result Origin of the maker's own call in it, which a direct call replaces by a region of the caller (`Binding.OpenKnownOrigins`, and the comparison of the signatures, `SolveComparison`).
-- **Why it is not fixed:** nobody can say why a rule should be made for borrows of a local that has ended; the everyday forms are accepted (`artifacts/units/b-rows/p/g3872-{run,kept,gen}-v`). No harm since Q-1842. It ends with PLAN G1982 (1).
-
 ## UC239 Two contradictory Callable premises, of which none can be met
 
 - **Program:** `artifacts/units/g4100/q1855/rv1/p/c-contra-q`: `F is Callable<() -> ref{a}/i32>` with `F is not Callable<() -> ref{b}/i32>` where `a outlives b`.
@@ -3333,3 +3311,163 @@ public func main()
 - **Cause:** `BindWithoutType` binds the choice a second time under the failed table, and its row then rests on itself.
 - **A second program, the same kind:** `let xs = if c => func () => [.Off] else => func () => [.On]` (`artifacts/units/f-repairs/g3111/review/`): one `UnresolvedBinding_Kd` at each Case, right, and one more at the `let`, which rests on them (before Q-1866: two, at the lists); the same with `else => return`, and in `[func () => [func () => [.Off]]]` at the outer list. With `[missing]` in the place of `[.Off]` there is none too many. Cause, by reading: the inner list rests on its Case and has no failure of its own, and `PartFailed` reads a literal by its own failure alone.
 - **Why it is not fixed:** the program is refused rightly; no harm, and nobody writes it.
+
+## UC243 A callback that gives its input back, or ties two parameters of a function, beside an empty first argument
+
+- **Program:** `artifacts/units/f-repairs/q1472/b/r763/{ref,obj,deep}-one-over-empty-v` (`Q` below is `artifacts/units/f-repairs/q1472`; the other names lie beside it), `uniq-one-over-{none,empty}-v`, `owe-fun-{none,empty}-v`, `res-fun-none-v`: `func mk<T, V>(h: Option<T>, f: (T) -> V) ..`, called `mk(.None, func [] (p: ref/ref{b}/i32) => p)`, and T's Origin is fixed by a `uniq` beside it later.
+- **Right by SPEC:** VALID by their author (15.3.6, 10.8), not blind.
+- **Today:** refused, on dev 94ce3bcf4 and with Q-1472 alike, with the same record: the call's first solve gives T's place the value of the callback's result (`RecordOpening`), and the later use cannot take it back.
+- **Why it is not fixed:** nobody would write one of them as it stands; the everyday form, an empty index of items with a key borrowed from the item (`Q/b/rvm3/key-{empty,none}-v`), is accepted since Q-1472. No harm.
+- **Way out:** the first argument's Type written at a local.
+
+## UC244 A cast to a function that takes any reference, asked of a view that shows one with a fixed Origin
+
+- **Program:** `artifacts/units/q1800/u4/rv/p/c02-static-taker`:
+
+  ```kimi
+  open struct Base
+      public init() => ()
+  struct Slot<U> : Base
+      public var value: U
+      public init(value: U) : base() => self.value = value@move
+  group Numbers
+      public let five: i32 = 5
+  func f(view: objref/Slot<(ref{static}/i32) -> ()>)
+      let n = 6
+      if view as slot: objref/Slot<(ref/i32) -> ()> => slot.value(n@ref)
+  public func main() => ()
+  ```
+- **Right by SPEC:** valid: 13.6.5, row 1 of the table (the test decides) and the sentence that a Function Type in the target has its per-call Origins.
+- **Today:** `UnsatisfiedOriginRelation_Kd` at `n@ref` (W-764, Q-1800).
+- **Cause:** `Binding.CompleteTarget` gives the name the View Target's own Type where the target is that Type or a base of it; `NamedBase` compares without Origins. The test at run time is right.
+- **Why it is not fixed:** no harm, the name may do less than SPEC grants; an object has to be held behind a view with a narrower function than its own.
+
+## UC245 A chain of Types in which each names the next one twice
+
+- **Program:** `artifacts/units/m-conv/p/rp-g3188/atk2/wide12-v`: twelve structs, each of whose clauses asks the next one twice, so 2^12 Types.
+- **Right by SPEC:** VALID.
+- **Today:** `AnalysisLimit_Kd` since W-759 (Q-1842, dev 951fa3e47); accepted up to W-758. Its INVALID twin `artifacts/units/m-conv/p/rp-g3188/atk2/wide10-i` has the limit too, in the place of its own record.
+- **Cause:** the proof of one conformance asks at most 1,024, itself counted (SPEC 8.3.3, Limits; DECISIONS R7-M857).
+- **Why it is not fixed:** no harm, and unrealistic code (Agent Rule): an attacker wrote it, and nobody can say in one line what it does. Found by Back, 12-31.
+
+## UC246 An heir that names one key by two Origins, asked for its base's associated Type or a Contract over the hidden part
+
+- **Program:** `artifacts/units/q1852/rv-p1/p/{h1-assoc-hid-v,h2-assoc-hid-v,h2-gives-hid-v}`: an heir that names one key by two Origins (`a outlives b`, `b outlives a`).
+- **Right by SPEC:** VALID by their author (the first review of Q-1852 part 1), not blind.
+- **Today:** `NoApplicableOverload_Kd`, dev's own: refused for its base's associated Type or for a Contract over the hidden part. The everyday shape (`v-assoc-hid-v`, `v-gives-hid-v`) is accepted.
+- **Why it is not fixed:** no harm, and unrealistic code (Agent Rule): nobody writes such an heir.
+
+## UC247 A literal with an element that never returns, beside a callback whose header names an inner Origin
+
+- **Program:** `artifacts/verify/g216a-oracle/progs/{s9_adyn_wev_never,s9_afix_wev_never}`: `run(func [] (p: Array<ref/ref{a}/i32>) -> i32 => 0, [w, stop()])` with `w: ref/ref{b}/i32`, `b outlives a` and `func stop() -> Never`; the same as a Tuple, `(w, stop())` (`artifacts/units/f-repairs/q1472/w763/{n2,m2}`).
+- **Right by SPEC:** INVALID, with the one record `UninitializedPlace_Kd`.
+- **Today:** that record, and since Q-1472 (W-763) `UnprovenOriginRelation_Kd` at the call beside it, which is false: `[w]` alone is accepted (`n1`). `[w, if c => w else => stop()]`, `if c => [w] else => stop()` and `.Some(w)` answer as before.
+- **Cause** (by its twins, not traced): the elements of a literal that never comes to be do not shrink to the header's Type, so the header's own Origin is taken as w's.
+- **Why it is not fixed:** nobody writes a literal with an element that never returns; no harm.
+- **Way out:** call `stop()` as a statement.
+
+## UC248 An alias whose Type, written out, is longer than an answer of Hover
+
+- **Program:** a ladder of doubling aliases: `alias A0 = i32`, then `alias A1 = (A0, A0)`, `alias A2 = (A1, A1)` and so on, each the pair of the one before (`artifacts/units/f-repairs/q1863/ladder.py`).
+- **Right by SPEC:** valid (18.2.1), and accepted. Hover is a service that the language server may offer (23.4), so no answer is wrong; what is wrong is that Hover is silent where it could show the alias's header.
+- **Today** (Q-1863): from 13 steps on, Hover over the highest alias answers nothing (`Hover output limit exceeded`), as over a parameter of that Type; before Q-1863 it showed the header. From 17 steps on, the whole file has no Hover (`Hover work limit exceeded`), before Q-1863 too: a Tuple written in a target has a Hover of its own, which writes the same Type out.
+- **Cause:** Hover writes a Type out in full, and its limits (`HoverLimits`: 65,536 characters for an answer, 1,048,576 steps for a name) take away the whole answer and the whole file's index, not the Type alone.
+- **Why it is not fixed:** 13 steps are a Type of 8,192 parts, which nobody writes. The check itself is not touched: 16 and 17 steps have the same records.
+
+## UC249 A direct call in a pair body, where a relation that only the callee's owner case needs is asked in the caller's ref case
+
+- **Program:** `artifacts/units/f-repairs/hang/tw/{0703-dir,1655-dir}`, generated programs; the concrete twin `artifacts/units/f-repairs/hang/tw/concdir` is accepted.
+- **Right by SPEC:** VALID by the reading of Q-1891's builder, not blind.
+- **Today** (dev 763; dev's own, not Q-1891's): `ComparisonLoanConflict_Kd`.
+- **Cause:** a direct call in a pair body is read at the slot's argument as formed, so a relation that only the callee's owner case needs is asked in the caller's ref case.
+- **Why it is not fixed:** no harm; generated programs, no everyday form known.
+
+## UC250 A relation of a requirement over seven pair binders, each of which may be `owner`
+
+- **Program:** `artifacts/units/f-repairs/q1848/rd1/p/bld-7-v`: `func r<s1/T1, .., s7/T7, U>(z1: ref{origin p}/s1{origin c1}/i32, .., z7: ref{p}/s7{origin c7}/i32, h: (i32) -> Option<ref{p}/U>) -> i32` in a contract, with `s1 is owner or ref` to `s7 is owner or ref` and `U is (s1{c1}/i32, .., s7{c7}/i32)`; one step for each binder, seven steps.
+- **Right by SPEC:** valid (8.15.2, 15.6.1: in each case the inputs give `c1` to `c7` as far as they are present, each outliving p); beyond the bound on cases the compiler should answer with the located limit.
+- **Today:** `UnprovenOriginRelation_Kd` at `ref{p}/U` (dev de6a395c6 and 6c204079a); with six binders accepted (`bld-6-v`).
+- **Cause:** not studied; by its look the bound on the cases of 8.15 is answered as "not proven" where a Constraint gives U's Type, and as the limit where a result's well-formedness does.
+- **Why it is not fixed:** no harm (a valid program is refused), and nobody writes seven pair binders that relate to one Origin.
+
+## UC251 An editor's text that begins with U+FEFF
+
+- **Program:** the open text `<U+FEFF>func one() -> i32 => true`, sent by a client that keeps the byte order mark in its text. No kimi block can show the character. (a) Over a file without a mark. (b) Over a file that has one.
+- **Right by SPEC:** valid in both. The open text stands in the file's place (23.4), and its one leading mark is not part of the source text (2.1), so it is checked without it. Every place that the editor is sent should count the character, since the editor's own text has it.
+- **Today:** (with Q-1885) (b) is refused (`InvalidCharacter_Kd`), as before, though `kimi check` accepts the file; so is (a) once the client has saved it. In (a) the check is right, the same records as for the file with these bytes. In the editor every place on the first line is one to the left: the record's range (0:21 to 0:25 for `true`, which stands at 0:22) and the place where a quick fix inserts. Hover answers nothing in the whole text. Before Q-1885 the text was refused (`InvalidCharacter_Kd`).
+- **Cause:** a client does not say whether it took the file's mark away. In (b) the server takes the text for what stands behind the file's mark, so the content has two, and a second one is refused. In (a) the window keeps the client's text, the compiler the text without the mark; `DiagnosticPlacement` and `HoverState` take a place of the one for a place of the other, and Hover finds other words at its place and gives no answer.
+- **Why it is not fixed:** the program is ordinary, the client is not: no client that keeps the mark in its text is known (VS Code 1.151.1 takes up to two away, by its installed code; it was not run), a script that sends a file as it read it would be one. "One mark, whoever holds it" would mend (b), and hide the refusal of a file that really begins with two marks from an editor that takes one away. A quick fix applied there writes one character to the left, which the next check shows. No harm: no program is judged wrongly, and nothing is built from an open text.
+
+## UC252 A header's Origin that an earlier default writes too
+
+- **Program:** `artifacts/units/f-repairs/q1873/a/spec-reading/p/p19-default-i`: `func shown {origin a} (count: isize = emptyLength<ref{a}/i32>(), first: ref{a}/i32) -> isize => count`; written with `{first}` in the default, `p20-defaultmended-i`.
+- **Right by SPEC:** INVALID, by case 2 of **Superfluous declarations** (15.3.4).
+- **Today** (Q-1873 part A): refused (`InvalidOriginBinding_Kd`), and `{first}` cannot replace `{a}` there (`MissingOriginBinding_Kd`). The same in the older place, `first: ref{origin a}/i32`, is valid (`o19-default-v`) and stays so in part A; with HO-D that default has no form left.
+- **Cause:** case 2 takes the input's Name to stand for the Origin wherever else the input is visible, and an earlier default does not see a later input (7.2.3).
+- **Why it is not fixed:** no harm, and unrealistic code (Agent Rule): nobody can say in one line what such a program is for.
+
+## UC253 A requirement called in a function whose Type parameter a premise makes a borrow of the caller's lifetime
+
+- **Program** (was PLAN G2258): `artifacts/units/m-conv/p/g2258/p/{g01-direct-idp-proj,g04-nf-idp-proj-d2}-v`: `outer<T>(..)` with `T is ref{o}/i32` makes an `SG<T>` over a local and calls `f<SG<T>, T>(w@ref, y@ref)`, whose parameter is `X.(K<T>).Y`.
+- **Right by SPEC:** valid by its author (8.2.3, 15.6). **Today:** `Unsupported_Kd` 16:13, 17:17 (dev 4cd0e9b13).
+- **Cause:** the rest of a closed internal error (R7-M659); not traced.
+- **Why it is not fixed:** no line says why a function that is generic over `T` pins `T` to one borrow; with `ref{o}/i32` written in the place of `T` it is ordinary. No harm: refused.
+
+## UC254 A virtual slot whose Constraint names a lifetime of its own call
+
+- **Program** (was PLAN G2354): `artifacts/units/m-conv/p/g2278/b2/r/p/r-cst-v`: `virtual func keep(self, x: ref{origin e}/i32, ..)` with `T is C<ref{e}/i32>`; the heir fixes `T` to `W{static}`.
+- **Right by SPEC:** valid by its author (8.3, 6.4). **Today:** `UnprovenOriginRelation_Kd` 19:102; without the heir's override (`r-cst-nod-v`) accepted, native right.
+- **Cause:** the override's body is not told that `e` is `static` where `W{static} is C<ref{e}/i32>` holds (by reading).
+- **Why it is not fixed:** no line says what a slot is for that can be called at one lifetime alone. No harm: refused.
+
+## UC255 A nested Type named like an associated Type that a false condition takes away
+
+- **Program** (was PLAN G3139): `artifacts/units/joint3/attack3/p/n-cnd-{a,z}-v` (today's notation below `artifacts/units/b-rows2/conv/p/`): `struct Hw<T>` is `Uv` only `when T is C`, `Uv` has an associated `V2`, and `Hw` has a nested `struct V2`; a Field of Type `Hw<D>.V2`, where `D` is not `C`.
+- **Right by SPEC:** valid (9.7.3, 8.6.2). **Today:** `AmbiguousBinding_Kd` at the Field (40:26, 9:26), accepted in a header and in a body. Way out: another name.
+- **Cause:** `VerifyEarlyProjections` asks the conformance before its judgments are published.
+- **Why it is not fixed:** nobody gives one Name to both; UC178 is its neighbour. No harm: refused.
+
+## UC256 A specialization whose Type argument is a projection at a lifetime that only the function's clauses make equal
+
+- **Program** (was PLAN G3864 (d)): `artifacts/units/b-rows2/conv/p/simplify-spec/rv3/p/{wgbv,fc1a}`: `specialize func g<Gx{p}.(G<V{q}>).Item>(..)`, where `g` states `p outlives q` and `q outlives p`; `fc1n`, `fc1o` beside them (`artifacts/units/harm-rows/conv/p/..`).
+- **Right by SPEC:** valid by its author (15.6.1, 8.13), not blind. **Today:** `InvalidTypeFormation_Kd` and `UnprovenConstraint_Kd` at the header (61:17, 48:17). The three other forms of the row, a body or an input that uses such a relation, are accepted now (10 programs), their INVALID twins refused.
+- **Cause:** the specialization's Type arguments are formed before the original's clauses are premises (by reading; not traced).
+- **Why it is not fixed:** no line says why a specialization names `i32` by such a path. No harm: refused.
+
+## UC257 Two overloads told apart by `T is not U`, where one part of both is still open
+
+- **Program** (was PLAN G3358): `artifacts/units/r7-p4t2/gy/cov-ntu-static-p-{rt,tr}-d`: `f<T, U>(a: W<T>, b: W<T>, c: W<U>)` with `T is not U`, handed as `(W<(R, ref{static}/i32)>, W<(R, ref{p}/i32)>, W<(R, ref{p}/i32)>) -> i32` to an overloaded `run`, whose `R` a later argument gives.
+- **Right by SPEC:** valid by its author, .76 to .87; its twins `-mx`, `-xm` INVALID .70 by a blind reader (10.5.3 does not say what a slot is that the rest binds in part). **Today:** `AmbiguousBinding_Kd` 9:12; the same with `p, p` or `p, static` accepted since W-757.
+- **Cause:** the identity of two open Types whose lifetimes meet in the order `static`, `p` stays Unknown (by the runs).
+- **Why it is not fixed:** generated programs; an open identity under `not` beside a second `f` and a second `run`. No harm: refused. (STATUS line 66 names the row.)
+
+## UC258 A `Callable` clause joined by `or` with another one, beside an overload
+
+- **Program** (was in PLAN G3320): `artifacts/units/r7-i2rest/rv5-o1158/or-sig`: `run<T, F>(g: F)` with `F is Callable<(bool) -> T> or Copy` beside `run<F>(g: F)` with `F is Callable<(i64) -> i32>`, handed a Closure `(i64) -> Never` that is no Copy.
+- **Right by SPEC:** valid by its reviewer, not blind: the closed `bool` refutes the first part and the Closure is no Copy, so the first `run` is inapplicable (10.8, Unbound slots). **Today:** `AmbiguousBinding_Kd` 12:12 (dev cd2811893; the same with Q-1853).
+- **Cause:** a clause with `or` gives no one call signature (10.5.2), so its closed parts are not judged while `T` is open.
+- **Why it is not fixed:** no line says what a function is for that takes a job or anything that is Copy. No harm: refused.
+
+## UC259 A source that is a named pipe
+
+- **Program:** `kimi check \\.\pipe\A.kimi`, where another program writes `func one() -> i32 => 1` into the pipe.
+- **Right by SPEC:** nothing says that a source must be a file on a disk; the text is valid.
+- **Today:** (with Q-1894) `SourceReadFailed_Kd`, a failed read; before it the pipe was read to its end.
+- **Cause:** `DiskReader` asks the open file for its length before it reads, and a pipe has none.
+- **Why it is not fixed:** nobody keeps a source in a pipe: it can be read once, and the editor, the lock and a second command need it again. No harm: the compiler says that it cannot read it.
+
+## UC260 Two library projects in one folder whose name one graph writes in two cases
+
+- **Program:** `Lib/A.kimiproj` and `Lib/B.kimiproj` share one folder with `main.kimi`; the application names `../Lib/A.kimiproj` and `../LIB/B.kimiproj` (Windows). A record in B alone gives `LIB\main.kimi` in `sources` of `kimi check --Format json` and `Lib\main.kimi` in `inputs`.
+- **Right by SPEC:** the schema says that an input is spelled as in `sources`.
+- **Why it stands here:** two projects in one folder read the same sources, and nobody names one folder in two ways within one program. The hash and the file are right, so no harm. By reading (second review of Q-1886), not run.
+
+## UC261 Two `let` slots of two variables that name each other in different Semantics cases
+
+- **Program:** `artifacts/units/next/ice/p/g3180-a0-s`: one `let` of a Tuple with the slots x, y, `Option<s{v and y}/ref{x}/i32>` and `Option<t{v and x}/ref{y}/i32>`, `s` and `t` each owner or ref, v a `var`'s region, and two callbacks that bound x and y from the other side. `n-ring-third-s` has a third slot beside them.
+- **Right by SPEC:** valid (15.3.6, 15.4.4; the four forms with the names written are accepted, `artifacts/units/g3180/att/attack.md`).
+- **Today** (Q-1893; valid, unrealistic, harmless now): the located `Unsupported_Kd` at the declaration; before, `CheckFaulted_Kd`. Two slots of one variable that do the same had the limit already.
+- **Cause:** x's value is y where t is owner, and y's is x where s is owner. A region is published at one Origin for all cases (DECISIONS R7-M251, R7-M276), and none is exact here.
+- **Why it is not fixed:** no harm, and nobody can say in one line what such a declaration is for.
+- **Beside it:** `g3180-b4-s`, the same with one binder s in both slots, VALID by its author: refused before and after with `UnprovenOriginRelation_Kd` 21:63 (dev 765); not studied.
+- **Way out:** write the Origins in place of x and y.

@@ -187,6 +187,12 @@ public sealed partial class Binding
         return null;
     }
 
+    // SPEC 14.10.1, 14.11: whether `use` lies in the failure body of the `require` whose condition's term `declaration` names: the names join
+    // the block behind the `require`, and its failure body runs where the condition is false.
+    private static bool InFailureBody(Koto declaration, Koto use)
+        => declaration is SyntaxFormKoto { Akind: KotoKind.BindingPattern, Parent: SyntaxFormKoto { Akind: KotoKind.NamedTerm } term } &&
+            KotoHelper.ConditionOwner(term) is RequireKoto { ElseBody.Span: var body } && body.Start <= use.Span.Start && use.Span.Start < body.End;
+
     // SPEC 6.2.2: whether `use` is a component of the path that a base clause names.
     private static bool InBaseHead(Koto? use) => NamedBy(use) is StructKoto;
 
@@ -270,16 +276,19 @@ public sealed partial class Binding
     }
 
     // SPEC 9.6: whether `head`, the first Name of a Type path, stands behind its `::`, whichever component of the path is asked for.
-    private static bool IsRooted(Koto head)
+    private static bool IsRooted(Koto head) => PathFrom(head).Parent is SyntaxFormKoto { Akind: KotoKind.RootName };
+
+    // The whole Type path that `segment` begins: it with the later Names, the Type arguments, the braces and the grouping of each, below a `::`.
+    private static Koto PathFrom(Koto segment)
     {
-        var node = head;
+        var node = segment;
         while ((node.Parent is MemberAccessKoto member && ReferenceEquals(member.Left, node)) || (node.Parent is GenericsKoto generic && ReferenceEquals(generic.Identifier, node)) ||
             node.Parent is TypeSemanticsKoto { IsTransparentWrapper: true } or ParenthesizedTypeKoto)
         {
             node = node.Parent;
         }
 
-        return node.Parent is SyntaxFormKoto { Akind: KotoKind.RootName };
+        return node;
     }
 
     // The node a use's lookup is published on: below the transparent wrappers and the parentheses that ResolvePath sees through.
@@ -778,7 +787,7 @@ public sealed partial class Binding
     private BindingSymbol? TypePathMember(MemberAccessKoto step, BindingSymbol? qualifier, BoundType? type, string name, BindingScope scope)
     {
         var side = this.QualifierFinding(step, qualifier, name, scope, type);
-        return this.TypePathFailure(side, scope, out _) == BindingRequirement.None ? side.Member : null;
+        return this.TypePathFailure(side, scope) == BindingRequirement.None ? side.Member : null;
     }
 
     // A qualifier declaration's own Type, whose members lookup reads (arguments and Origins never change a selection): a Type's
@@ -1095,14 +1104,15 @@ public sealed partial class Binding
     }
 
     // SPEC 9.3, 7.2.3, 15.8.2: whether a value binding is visible at `use`, one row per kind: a local only after its declaration (its
-    // initializer sees the outer scope), a parameter as ParameterVisible says, an environment binding only in its literal's body (the
+    // initializer sees the outer scope) and not in the failure body of the `require` that names it, a parameter as ParameterVisible says,
+    // an environment binding only in its literal's body (the
     // literal's own header names resolve among its parameters and enclosing scopes, never to environment bindings; F's G230H-13), any
     // other binding of the scope always. The one visibility rule of a value lookup (ValueStage) and of a written
     // Origin name (OriginCandidate). A use reaching a literal's scope lies in the
     // literal, so one comparison with its body's start places it.
     private bool VisibleAt(BindingSymbol candidate, Koto use) => candidate switch
     {
-        { Kind: BindingSymbolKind.Local } => candidate.Declaration.Span.End <= use.Span.Start,
+        { Kind: BindingSymbolKind.Local } => candidate.Declaration.Span.End <= use.Span.Start && !InFailureBody(candidate.Declaration, use),
         { Kind: BindingSymbolKind.Capture, Declaration: FunctionKoto literal } => ((Koto?)literal.Body ?? literal.ExpressionBody)!.Span.Start <= use.Span.Start,
         _ => ParameterVisible(candidate, use),
     };

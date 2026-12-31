@@ -141,13 +141,14 @@ public sealed partial class InstanceCollectorTest
     // SPEC 8.9.2, 8.13.3 (DECISIONS R7-M659): two paths whose conditions exclude each other may map one requirement to two members. At a key at
     // which both may hold, since what excludes them is an identity that the key leaves open (Binding.KeyScope), no member is the key's: the located limit at
     // the call, once, in either order of the paths (CapabilityGap.JoinedWitness), never the first member. Where the Types' per-call Origins, which
-    // the key keeps (the owner's O-1224, O-1226, O-1227), or their heads (`plain`) keep the paths apart, each runs.
+    // the key keeps (the owner's O-1224, O-1226, O-1227), or their heads (`plain`) keep the paths apart, each runs; so do `identity-*` since a per-call
+    // Origin is told from a fixed one in each comparison of two Types (DECISIONS BU-312): their one path gives 1 and 2.
     [Theory]
     [InlineData("joined-ab", Paths + "struct D<T, V, X>\n    T is not Mark\n" + FirstPath + SecondPath + PathUse + Joined, "")]
     [InlineData("joined-ba", Paths + "struct D<T, V, X>\n    T is not Mark\n" + SecondPath + FirstPath + PathUse + Joined, "")]
     [InlineData("joined-both", Paths + "struct D<T, V, X>\n    T is not Mark\n" + FirstPath + SecondPath + PathUse + Joined + "    let b = u(d@ref, s@ref)\n", "")]
-    [InlineData("identity-ab", IdentityPaths + "struct D<T, V, X, Y, Z>\n    X is not Has<Y>\n    Self is A<T> when X is Has<Z>\n        public func f(self: ref/Self, u: ref/T) -> i32 => 1\n    Self is B<V> when Z is Y\n        public func f(self: ref/Self, u: ref/V) -> i32 => 2\n" + IdentityUse + "    let d = D<i32, i32, E, " + AtStatic + ", " + PerCall + ">.init()\n    let a = u(d@ref, n@ref)\n", "Unsupported_Kd: return x.f(u)")]
-    [InlineData("identity-ba", IdentityPaths + "struct D<T, V, X>\n    Self is B<V> when X is Mark\n        public func f(self: ref/Self, u: ref/V) -> i32 => 2\n    Self is A<T> when X is K<E, " + AtStatic + ">\n        public func f(self: ref/Self, u: ref/T) -> i32 => 1\n" + IdentityUse + "    let d = D<i32, i32, K<E, " + PerCall + ">>.init()\n    let a = u(d@ref, n@ref)\n", "Unsupported_Kd: return x.f(u)")]
+    [InlineData("identity-ab", IdentityPaths + "struct D<T, V, X, Y, Z>\n    X is not Has<Y>\n    Self is A<T> when X is Has<Z>\n        public func f(self: ref/Self, u: ref/T) -> i32 => 1\n    Self is B<V> when Z is Y\n        public func f(self: ref/Self, u: ref/V) -> i32 => 2\n" + IdentityUse + "    let d = D<i32, i32, E, " + AtStatic + ", " + PerCall + ">.init()\n    let a = u(d@ref, n@ref)\n", "")]
+    [InlineData("identity-ba", IdentityPaths + "struct D<T, V, X>\n    Self is B<V> when X is Mark\n        public func f(self: ref/Self, u: ref/V) -> i32 => 2\n    Self is A<T> when X is K<E, " + AtStatic + ">\n        public func f(self: ref/Self, u: ref/T) -> i32 => 1\n" + IdentityUse + "    let d = D<i32, i32, K<E, " + PerCall + ">>.init()\n    let a = u(d@ref, n@ref)\n", "")]
     [InlineData("declared", Paths + "struct D<T, V, X>\n    T is not Mark\n" + FirstPath + SecondPath + PathUse, "")]
     [InlineData("plain", Paths + "struct D<T, V, X>\n    T is not Mark\n" + FirstPath + SecondPath + PathUse + "    let d = D<i32, M, M>.init()\n    let m = M.init()\n    let i: i32 = 3\n    let a = u(d@ref, i@ref)\n    let b = u(d@ref, m@ref)\n", "")]
     public void AKeyWithTwoWitnessesIsTheLocatedLimit(string form, string program, string records)

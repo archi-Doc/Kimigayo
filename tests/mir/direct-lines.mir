@@ -613,7 +613,7 @@ fn attempt @62
   bb26:
       StorageDead(_30) @85 s3
       StorageDead(_29) @85 s3
-      unreachable check bb16 @85 s1
+      goto bb16 @85 s1
   bb27:
       StorageLive(_33) @81 s1
       _33 = discriminant(_23) @81 s1
@@ -669,7 +669,7 @@ fn attempt @62
       goto bb35 @93 s4
   bb37:
       StorageDead(_41) @94 s4
-      unreachable check bb31 @92 s1
+      unreachable @92 s1
   bb38:
       StorageLive(_43) @81 s1
       _43 = discriminant(_37) @81 s1

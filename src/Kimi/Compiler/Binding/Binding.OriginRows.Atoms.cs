@@ -160,7 +160,6 @@ public sealed partial class Binding
     private static ProjectionRole RoleOf(BoundOrigin atom) => atom.Kind != OriginKind.Projection ? ProjectionRole.None : atom.Binder switch
     {
         FunctionKoto when atom.Slot == ClosureValueSlot => ProjectionRole.ClosureValue,
-        FunctionKoto when atom.Slot == CallResultSlot => ProjectionRole.CallResult,
         FunctionKoto when atom.Slot == ReceiverSlot => ProjectionRole.Receiver,
         FunctionKoto when atom.Slot == HelperSlot => ProjectionRole.Helper,
         FunctionKoto when atom.Slot == ClosureTemporarySlot => ProjectionRole.Place, // A literal's own temporary.
@@ -172,7 +171,7 @@ public sealed partial class Binding
 
     // Whether an atom is a root of a body, by the body that formed it (a non-declaration binder) or by its slot's role (E5): parameter j
     // of f is a root of f's body and of each template (f, i) with j < i, and a receiver and a helper borrow of f's body alone (SPEC 7.2.3,
-    // ParameterInScope); an environment binding and a call result of their Closure's; a Closure's receiver Origin ρ, where it reaches the
+    // ParameterInScope); an environment binding of its Closure's; a Closure's receiver Origin ρ, where it reaches the
     // body that evaluates the literal through the Closure's Type (an erasure), of that body; an accessor's self and value of the
     // accessor's; an instance Property's storage of each of its accessors' (one atom, whichever formed it first), and a Borrow of a static
     // var's `storage`, which a Closure in the accessor may form too, of the body that formed it (BorrowRoot; SPEC 7.7.2, 15.6.5). A
@@ -209,7 +208,7 @@ public sealed partial class Binding
     }
 
     // `origin` with each region of `body` read as its candidate in turn (ReadMeetIn), `origin` itself where nothing is read; each region
-    // once (readRegions), so a read is linear in the regions it reaches. The split is RegionVariable: a `let` region fixed
+    // once (readRegions), so a read is linear in the regions it reaches. The split is SlotRegion: a `let` region fixed
     // with no candidate reads RegionValue, which gives none, so it stays (SPEC 15.3.6; 15.6.5 asks a candidate alone, the owner's
     // O-728 (A)), where a published position reads its sources, all that its values may hold (15.8.2, SourcesAbove), or, an input,
     // what leads to it (LeadsTo). A value names no region whose value names it back, so the reads end.
@@ -231,7 +230,7 @@ public sealed partial class Binding
             return known;
         }
 
-        var value = RegionVariable(origin) ? this.Table.At(origin, cases) : this.SourcesValue(origin, cases.Fixed);
+        var value = SlotRegion(origin) ? this.Table.At(origin, cases) : this.SourcesValue(origin, cases.Fixed);
         known = value is null ? origin : this.ReadAt(value, cases, body);
         this.readRegions[origin] = known;
         return known;
@@ -339,8 +338,9 @@ public sealed partial class Binding
                 return new(atom, OriginAtomKind.Fixed, ProjectionRole.None);
             case OriginKind.ConstraintSet:
                 // DECISIONS BU-100: fixed in every body; its conformance holds for every choice, so only `static` can carry it into one. A Closure
-                // result's (PLAN G1982) is fixed outside the literal's body, whose check holds for every choice, `static` among them.
-                return new(atom, OriginAtomKind.Fixed, ProjectionRole.None);
+                // result's (PLAN G1982) is fixed outside the literal's body, whose check holds for every choice, `static` among them. One that each call of
+                // the Closure gives a meaning stands in another body only where that was handed on, uncalled, which reads no value of it (EnclosingUnread).
+                return new(atom, OriginAtomKind.Fixed, ProjectionRole.None, SolvedAtCalls(atom) && !RunsIn(atom, slice.Body));
             case OriginKind.Parameter or OriginKind.Input:
                 return this.ForeignDeclarationAtom(atom, slice.Body) ? null : new(atom, OriginAtomKind.Fixed, ProjectionRole.None);
             case OriginKind.Intersection:
@@ -364,7 +364,7 @@ public sealed partial class Binding
 
         if (OwnCallAtom(atom, slice.Body))
         {
-            return new(atom, OriginAtomKind.Fixed, role); // Row 5: B's own call receiver and call result.
+            return new(atom, OriginAtomKind.Fixed, role); // Row 5: B's own call receiver.
         }
 
         if (RootOf(atom, role, slice.Body) || (slice.Layer.IsBody && RootOf(atom, role, slice.Layer)))
@@ -380,7 +380,7 @@ public sealed partial class Binding
         // (ClassKindIn; PLAN G492-a (ii)). Its value and kind are read per class, never here: D1 answers each region at its own case, so the
         // D1 values of two carried regions can name each other, and a read of them while classing would not end (PLAN G2146).
         var carried = this.CarriedIn(atom, slice.Body.Definition?.Declaration, out _) != 0;
-        return new(atom, OriginAtomKind.Fixed, role, this.FormingCallRegion(atom) || atom is { IsOpenStandIn: true, Binder: FunctionKoto { IsAnonymous: true } }, carried);
+        return new(atom, OriginAtomKind.Fixed, role, this.FormingCallRegion(atom) || atom is { Open: true, Binder: FunctionKoto { IsAnonymous: true } }, carried);
     }
 
     private (OriginAtomKind Kind, BoundOrigin? Value) ClassRead(OriginAtomEntry entry, OriginRowSet slice, BorrowPattern borrows, BorrowPattern numbers)

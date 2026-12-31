@@ -19,6 +19,10 @@ they do not change language guarantees or mark pending work as supported.
   complete Type and contextual Copy result. Callable uses add variable facts to the existing call contract/effect facts.
   Complete generic Types and Semantics/target pairs retain their declarations and constraints without a guessed owner/Core.
   `HoverExplanations` owns common Semantics and operation wording; operation descriptions are shared by parsed form.
+- A named alias of a Type shows its header as written and, below it, what every Type's Hover shows of the completed Type: the Type with its Origins, its Semantics and Copy. `Binding.NamedAliasType` answers, through
+  `SemanticQuery`: at the declaration the target as it completes there, at a use the same with the bindings of the use's path. An alias of a group or a Kotonoha shows its header alone, and so does one whose
+  target forms no Type, has a refused part (a Constraint, for one) or names an associated Type that nothing determines. Where a Type forms over its failure (an Origin Name that nothing declares, a
+  projection whose condition fails), it is shown as a Field's is.
 - Parser anchors distinguish the `@` token, operation name and explicit Type arguments, even when an operand fails Binding.
   Only established syntax selects a general operation description; it is independent of use-site legality.
 - Virtual declarations retain their original public contract; overrides additionally display their own header and comments.
@@ -37,8 +41,13 @@ they do not change language guarantees or mark pending work as supported.
 - Documentation inputs retain immutable partial placement maps. Editor links reuse profile validation and logical
   resolution, then encode physical path data separately from URL query/fragment. External mappings establish no neighbor
   placement; conflicting mappings and embedded sources have no physical destination. Resolution performs no I/O.
-- `LspSession.Hover` refreshes eligibility on state events, independently of diagnostic publication. Source selection
-  includes unfinished required units and excludes dependency consumers and Product units for TestSources-only files.
+- Which units take part in a source's Hover, and whether they are decided, is the compiler server core's answer
+  (`Workspace.TryGetHoverUnits`): it includes unfinished required units and excludes dependency consumers and Product units for
+  TestSources-only files. The editors' window (`LspSession.RefreshHover`) adopts their facts after every item of the queue that changed
+  the core (`LspServer.Process`), independently of diagnostic publication; a request reads the open document's text and
+  synchronization and asks for no unit.
+- The window reads no compiler type for the text: `HoverInfo.CopyText`, `HoverDocumentation.Text`, `SourcePath` and `Written` give it what
+  it shows and compares. A comment's text is made where it is shown, behind the check of the input limit, and is not kept.
 - Each open document retains one `HoverState`: detached participant indexes and result IDs, bounded edit history and
   cached agreement/rendering. It retains no unit result or unrelated source index. `HoverAgreement` compares identities
   structurally with reference-pair DAG memoization, including hidden closure substitutions, documentation and placement.
@@ -121,7 +130,7 @@ Review criteria on the measured host: warmed initial-target samples at most 100 
 sample. Report the before-warm-up response separately. These are investigation thresholds, not language guarantees or
 timing assertions in the functional suite. A failed criterion requires profiling and repair or an explicit unresolved limit.
 
-The queued-burst workload runs the actual state owner in FIFO order, including response construction/enqueue and the
+The queued-burst workload runs the actual core and window in FIFO order, including response construction/enqueue and the
 following edit. Request parsing, transport and asynchronous serialization/drain are outside that latency; allocation counts
 include the sender through its drain. Results do not measure editor text-entry latency or a remote client's display time.
 

@@ -224,12 +224,12 @@ public class IndexableContractTest
 
     // SPEC 8.2.3, 3.4.3, 8.3.2, 4.7.1: a Type parameter indexes through every Contract its premises supply for it, here through an identity
     // premise (`U is S` makes S one Type with U, whose Indexable row is S's): the indexer's gate, the synthesized call and the projection
-    // S.Element read the same rows (c2r, r14: rejected before R7-C2c2 c2-3a). A refinement naming a failed Contract supplies no evidence
-    // (8.3.1): the index is rejected beside the clause's own records (c1u, R2-4's unavailable refinement through an indexer).
+    // S.Element read the same rows (c2r, r14: rejected before R7-C2c2 c2-3a). An index through a refinement whose
+    // Contract has a failed clause has no record beside that of the clause's failed part (23.1.2; c1u).
     [Theory]
     [InlineData("func firstPlace<S, U>(items: ref/S) -> ref{items}/U.Element\n    U is Indexable<isize>\n    U is S\n    return items[0]@ref", "")]
     [InlineData("func firstPlace<S, U>(items: ref/S) -> ref{items}/S.Element\n    U is Indexable<isize>\n    U is S\n    return items[0]@ref", "")]
-    [InlineData("contract Seq: Indexable<isize>\n    Self is Missing\nfunc firstPlace<S>(items: ref/S) -> ref{items}/S.Element\n    S is Seq\n    return items[0]@ref", "InvalidConstraint_Kd NotIndexable_Kd UnresolvedBinding_Kd")]
+    [InlineData("contract Seq: Indexable<isize>\n    Self is Missing\nfunc firstPlace<S>(items: ref/S) -> ref{items}/S.Element\n    S is Seq\n    return items[0]@ref", "UnresolvedBinding_Kd")]
     // SPEC 4.7.1, 8.2.3 (PLAN G401): any abstract Type indexes through its premise: a pair target, under any restriction of `s`, through a
     // `ref` layer or the pair's original, and a projection; without the premise the index is rejected (and an unrestricted `s` keeps `ref/T`'s
     // role record, 8.1.1).

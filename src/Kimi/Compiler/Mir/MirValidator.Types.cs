@@ -173,7 +173,7 @@ internal sealed partial class MirValidator
                 ? MirTypes.IsArithmeticInteger(target) : MirTypes.IsArithmeticInteger(source) && target.IsFloatingPoint,
             MirCastKind.Pointer => source.IsPointer && (target.IsPointer || ReferenceEquals(target, BoundType.USize)),
             MirCastKind.IntToPointer => MirTypes.IsArithmeticInteger(source) && target.IsPointer,
-            MirCastKind.Upcast => source.Semantics == target.Semantics && (source.HandleMode is not null || source.IsObjectBorrow),
+            MirCastKind.Upcast or MirCastKind.ObjectDowncast => source.Semantics == target.Semantics && (source.HandleMode is not null || source.IsObjectBorrow),
             MirCastKind.Erasure => source.Kind is BoundTypeKind.Closure or BoundTypeKind.FunctionItem && target.Kind == BoundTypeKind.Function,
             _ => false,
         };

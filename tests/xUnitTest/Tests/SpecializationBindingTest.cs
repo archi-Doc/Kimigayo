@@ -344,7 +344,7 @@ public partial class SpecializationBindingTest
     [InlineData("C23 i6", "specialize func f<Box>(x: ref/Box) -> i32 => 1\nspecialize func f<Box>(x: ref/Box) -> i32 => 2", "specialize func f<Box>(x: ref/Box) -> i32 => 2", Kimi.DiagnosticCode.DuplicateBinding_Kd)]
     [InlineData("G888 R16", "func h<T>(x: T) -> i32 => 0\nspecialize func h<raw/Box{static}>(x: raw/Box{static}) -> i32 => 1", "specialize func h<raw/Box{static}>(x: raw/Box{static}) -> i32 => 1", Kimi.DiagnosticCode.IncompatibleContractImplementation_Kd)]
     [InlineData("G888 X24", "contract Marker\nfunc tr<T>(x: T) -> i32\n    T is Marker\n    return 0\nspecialize func tr<raw/i32>(x: raw/i32) -> i32 => 1", "specialize func tr<raw/i32>(x: raw/i32) -> i32 => 1", Kimi.DiagnosticCode.UnsatisfiedConstraint_Kd)]
-    [InlineData("G888 X24 array", "contract Marker\nfunc tr<T>(x: T) -> i32\n    T is Marker\n    return 0\nspecialize func tr<[2 of i32]>(x: [2 of i32]) -> i32 => 1", "specialize func tr<[2 of i32]>(x: [2 of i32]) -> i32 => 1", Kimi.DiagnosticCode.UnprovenConstraint_Kd)]
+    [InlineData("G888 X24 array", "contract Marker\nfunc tr<T>(x: T) -> i32\n    T is Marker\n    return 0\nspecialize func tr<[2 of i32]>(x: [2 of i32]) -> i32 => 1", "specialize func tr<[2 of i32]>(x: [2 of i32]) -> i32 => 1", Kimi.DiagnosticCode.UnsatisfiedConstraint_Kd)]
     [InlineData("G888 X19", "func apply<T>(f: T) -> i32 => 0\nspecialize func apply<(ref{static}/i32) -> i32>(f: (ref{static}/i32) -> i32) -> i32 => 1", "specialize func apply<(ref{static}/i32) -> i32>(f: (ref{static}/i32) -> i32) -> i32 => 1", Kimi.DiagnosticCode.IncompatibleContractImplementation_Kd)]
     [InlineData("G3420 input", "func with<T>(t: T, g: (ref/i32) -> i32) -> i32 => 0\nspecialize func with<i32>(t: i32, g: (ref{static}/i32) -> i32) -> i32 => 1", "specialize func with<i32>(t: i32, g: (ref{static}/i32) -> i32) -> i32 => 1", Kimi.DiagnosticCode.UnprovenOriginContract_Kd)]
     [InlineData("G3420 T", "func mk<T>(x: T) -> T => x@move\nspecialize func mk<(ref/i32) -> ref/i32>(x: (ref/i32) -> ref/i32) -> (ref/i32) -> ref/i32 => x@move", "specialize func mk<(ref/i32) -> ref/i32>(x: (ref/i32) -> ref/i32) -> (ref/i32) -> ref/i32 => x@move", Kimi.DiagnosticCode.UnprovenOriginContract_Kd)]
@@ -461,6 +461,13 @@ public partial class SpecializationBindingTest
             [(Kimi.DiagnosticCode.IncompatibleContractImplementation_Kd, "specialize func w<Lw{static}>(d: uniq/Lw) -> i32 => 1")],
             c.Binding.Issues.Select(x => (x.Code, x.Node.ToString())));
     }
+
+    // SPEC 8.13.2, 8.2.3: a callback restated with its Origins omitted is the original's; one that fixes an Origin is another Function Type.
+    [Theory]
+    [InlineData("v", OriginRedesignTest.TokenStruct + "func visit<T>(value: ref/T, on: (Option<T>, Token) -> ()) => ()\nspecialize func visit<i32>(value: ref/i32, on: (Option<i32>, Token) -> ()) => ()\nfunc go(n: ref/i32) => visit<i32>(n, func [] (v, t) => ())\n", "")]
+    [InlineData("i", OriginRedesignTest.TokenStruct + "func visit<T>(value: ref/T, on: (Token) -> ()) => ()\nspecialize func visit<i32>(value: ref/i32, on: (Token{static}) -> ()) => ()\n", "UnprovenOriginContract_Kd: specialize func visit<i32>(value: ref/i32, on: (Token{static}) -> ()) => ()")]
+    public void ACallbackIsRestatedByWhatItQuantifies(string name, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(name, program + "public func main() => ()\n", records);
 
     // SPEC 8.13.3: specializations never enter the candidate set; an invalid one does not fail calls to the original.
     [Fact]

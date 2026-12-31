@@ -213,29 +213,6 @@ public class Solution
         return;
     }
 
-    /// <summary>Loads discovered project files or creates implicit single-source projects. A unit that cannot be loaded is a failed unit
-    /// (SPEC 23.2.3): its records, no entry in <see cref="Projects"/>, and the remaining units still load.</summary>
-    /// <param name="logger">The project-load logger.</param>
-    public void PrepareProject(ILogger? logger)
-    {
-        foreach (var x in this.SolutionFile.Projects)
-        {
-            _ = this.LoadProject(logger, x, CheckInputSource.Disk, out var loaded);
-            if (loaded is null)
-            {
-                continue;
-            }
-
-            this.Projects[x] = loaded;
-            var implicitLabel = loaded.FilePath is null ? ", implicit" : string.Empty;
-            var selectedTarget = string.IsNullOrEmpty(this.KimiOptions.Target) ? string.Empty : " | Target: " + this.KimiOptions.Target;
-            var settings = loaded.ProjectFile;
-            this.kimigayo.WriteLine(
-                DiagnosticSeverity.Information,
-                $"Project: {loaded.Name} ({Path.GetFileName(x)}{implicitLabel}) | Targets: {string.Join(", ", settings.Targets)} | OutputKind: {settings.OutputKind} | Optimization: {settings.Optimization}{selectedTarget}");
-        }
-    }
-
     // IMPL 20.3.1: a selected input that cannot be read is the command's Input error, as a missing or unsupported one is, and a word
     // holding a name no file can have (FullPath).
     internal static string ResolveInputPath(string input)
@@ -277,6 +254,33 @@ public class Solution
         return UnicodeNameHelper.IsWellFormed(full) ? full : throw new CommandInputException("Invalid path: the invocation directory is not well-formed UTF-16");
     }
 
+    // A path with '/' separators (SPEC 23.2.3): Retain's key, and the unit's name in its published result (CheckUnitResult).
+    internal static string Spelling(string path) => path.Replace(Path.DirectorySeparatorChar, '/');
+
+    /// <summary>Loads discovered project files or creates implicit single-source projects. A unit that cannot be loaded is a failed unit
+    /// (SPEC 23.2.3): its records, no entry in <see cref="Projects"/>, and the remaining units still load.</summary>
+    /// <param name="logger">The project-load logger.</param>
+    /// <param name="observed">What the command's execution observes: each input once for all its projects, each of which reads by its own reader.</param>
+    internal void PrepareProject(ILogger? logger, ObservedInputs observed)
+    {
+        foreach (var x in this.SolutionFile.Projects)
+        {
+            _ = this.LoadProject(logger, x, new UnitInputs(observed.Read), out var loaded);
+            if (loaded is null)
+            {
+                continue;
+            }
+
+            this.Projects[x] = loaded;
+            var implicitLabel = loaded.FilePath is null ? ", implicit" : string.Empty;
+            var selectedTarget = string.IsNullOrEmpty(this.KimiOptions.Target) ? string.Empty : " | Target: " + this.KimiOptions.Target;
+            var settings = loaded.ProjectFile;
+            this.kimigayo.WriteLine(
+                DiagnosticSeverity.Information,
+                $"Project: {loaded.Name} ({Path.GetFileName(x)}{implicitLabel}) | Targets: {string.Join(", ", settings.Targets)} | OutputKind: {settings.OutputKind} | Optimization: {settings.Optimization}{selectedTarget}");
+        }
+    }
+
     // One selected input's load (IMPL 20.3.1): the one loader's (Project.Load: either kind, its records and its fault written through
     // this solution's service), then this selection's settings on the loaded unit (Configure); otherwise the failed unit's output, which
     // the JSON form publishes and the text entries read only as a unit that did not load. Readers: PrepareProject, build --Native
@@ -286,7 +290,7 @@ public class Solution
         var failed = Project.Load(this.kimigayo, logger, input, inputs, this.KimiOptions.Target, out project);
         if (project is not null)
         {
-            this.Configure(project);
+            this.Configure(project, inputs);
         }
 
         return failed;
@@ -353,9 +357,9 @@ public class Solution
     // SPEC 23.2.3 (IMPL 20.3.1): the selection's one retained set, after every branch. Paths are absolute without '.' or '..' segments
     // (links unresolved); paths the host compares equal (SourceIdentity.PathComparer) select one unit under the smallest '/' spelling
     // (Spelling) in Unicode scalar order (UnicodeNameHelper.ScalarOrder), and the retained paths are sorted in that order. The kept text
-    // is the native spelling, which records, project names and reads use; the '/' spelling is only the key (S1015's /3 reads it for
-    // unit.project). Unit order reaches Build through the Projects dictionary's insertion order, which .NET does not guarantee; a consumer
-    // that depends on that order reads SolutionFile.Projects.
+    // is the native spelling, which records, project names and reads use; the '/' spelling is only the key. Unit order reaches Build
+    // through the Projects dictionary's insertion order, which .NET does not guarantee; a consumer that depends on that order reads
+    // SolutionFile.Projects.
     private static void Retain(List<string> paths)
     {
         var kept = new Dictionary<string, string>(paths.Count, SourceIdentity.PathComparer);
@@ -370,8 +374,6 @@ public class Solution
         paths.Clear();
         paths.AddRange(kept.Values.OrderBy(Spelling, UnicodeNameHelper.ScalarOrder));
     }
-
-    private static string Spelling(string path) => path.Replace(Path.DirectorySeparatorChar, '/');
 
     private static bool TryGetAttributes(string path, out FileAttributes attributes)
     {
@@ -449,12 +451,13 @@ public class Solution
     }
 
     // A selected unit's settings (IMPL 20.2.2, 20.3; PLAN G1631), set once when the unit is loaded for this selection: its options (the
-    // command's --Target and --Debug; a solution LoadForBuild did not fill holds the defaults) and the solution's LangVersion, which
-    // applies where the project omits its own. Caller: LoadProject, every entry's load of either kind. Readers (Compilation, BuildTarget's
-    // resolution, the project's target selection, TestCatalog) and every command's step set neither; CheckService.Run sets a check unit's
-    // own target and Debug (SPEC 23.2.1).
-    private void Configure(Project project)
+    // command's --Target and --Debug; a solution LoadForBuild did not fill holds the defaults), the solution's LangVersion, which
+    // applies where the project omits its own, and the reader that loaded it, which its checks and builds go on asking. Caller:
+    // LoadProject, every entry's load of either kind. Readers (Compilation, ProjectInputs, the project's target selection, TestCatalog)
+    // and every command's step set none of them; CheckService.Run sets a check unit's own target and Debug (SPEC 23.2.1).
+    private void Configure(Project project, CheckInputSource inputs)
     {
+        project.InputSource = inputs;
         project.KimiOptions = this.KimiOptions;
         project.SolutionLanguageVersion = this.SolutionFile.LangVersion;
     }

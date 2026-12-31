@@ -308,6 +308,11 @@ public sealed partial class Binding
         }
     }
 
+    // Whether `proof`, Unknown, of `type`, which names a region of a body or a meet, is no verdict yet: a Type that a body infers is read once more when the regions have closed (JudgeInferredTypes,
+    // ClosedOrigins), and what stays unproven has its record there; that of a call's result (RequireCallTypes) or of a written Type is recorded at its own site at Final.
+    private bool AwaitsRegions(ConstraintProof proof, BoundType type)
+        => proof == ConstraintProof.Unknown && Array.Exists(this.SummaryOf(type).Nodes, static origin => origin.Kind == OriginKind.Intersection || FollowedKind(origin));
+
     // One clause of `part`, a Type that the body of `function` infers at `use`: as the part is formed, by the rows that it left (NotOwed, LeftToBody), or else with each region of the body read as its
     // candidate, in each Semantics case.
     private ConstraintProof CheckInferredClause(BoundType part, IReadOnlyList<Koto> clauses, int clause, Koto use, Koto? function)
@@ -350,7 +355,7 @@ public sealed partial class Binding
     {
         public BoundOrigin Origin(BoundOrigin origin, OriginVariance variance, int place = -1)
         {
-            if (origin.IsPerCall || (binding.ValueIn(origin, function, borrows).Read is var read && ReferenceEquals(read, origin)))
+            if (origin.IsPerCall || (binding.ValueIn(origin, function, borrows).Read is var read && ReferenceEquals(read, origin) && origin.Kind != OriginKind.Intersection))
             {
                 return origin;
             }

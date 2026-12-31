@@ -1181,7 +1181,7 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
             }
 
             CheckDeclarationOrder(ref reader, ref state.DeclarationOrder, DeclarationOrder.TypeConstraint, subject);
-            reader.ExpectLineEnd();
+            reader.ExpectLineEnd(bodyMayFollow: true);
             if (constraint is not null)
             {
                 Parser.ParseCallableEffects(ref reader, constraint);

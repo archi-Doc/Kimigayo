@@ -2,13 +2,14 @@
 
 using System.Buffers;
 using System.Threading.Channels;
+using Kimi.Csp;
 
 #pragma warning disable SA1402 // The queue items belong to the host.
 
 namespace Kimi.Lsp;
 
 /// <summary>
-/// The language server host (SPEC 23.4): the receive loop, the state owner loop and the sender over injected streams.
+/// The language server host (SPEC 23.4): the receive loop, the one queue with its loop and the sender over injected streams.
 /// </summary>
 public sealed class LspServer
 {
@@ -24,32 +25,33 @@ public sealed class LspServer
     /// <param name="input">The client's messages.</param>
     /// <param name="output">The protocol output.</param>
     /// <param name="clock">The time in milliseconds.</param>
-    /// <param name="configure">Configures the session before the first message.</param>
+    /// <param name="configure">Configures the core before the first message.</param>
     /// <param name="cancellationToken">Ends the session like the end of the input.</param>
     /// <returns>The exit code.</returns>
-    internal static async Task<int> Run(Stream input, Stream output, Func<long> clock, Action<LspSession>? configure, CancellationToken cancellationToken)
+    internal static async Task<int> Run(Stream input, Stream output, Func<long> clock, Action<Workspace>? configure, CancellationToken cancellationToken)
     {
         var queue = Channel.CreateUnbounded<object>(new() { SingleReader = true });
         var writer = queue.Writer;
         var sender = new LspSender(output);
-        using var session = new LspSession(sender, static check => Task.Run(check.Run), item => writer.TryWrite(item));
+        var workspace = new Workspace(static check => Task.Run(check.Run), item => writer.TryWrite(item));
+        using var session = new LspSession(sender, workspace);
         using var timer = new Timer(static state => ((ChannelWriter<object>)state!).TryWrite(CheckTimer.Instance), writer, Timeout.Infinite, Timeout.Infinite);
         var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var receive = Receive(new(input), writer, stop.Token);
         try
         {
-            configure?.Invoke(session);
+            configure?.Invoke(workspace);
             await foreach (var item in queue.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
             {
                 var now = clock();
-                session.Process(item, now);
+                Process(item, now, workspace, session);
                 if (session.Exited)
                 {
                     break;
                 }
 
-                session.Tick(now);
-                timer.Change(session.Deadline is { } deadline ? Math.Max(0, deadline - now) : Timeout.Infinite, Timeout.Infinite);
+                workspace.Tick(now);
+                timer.Change(workspace.Deadline is { } deadline ? Math.Max(0, deadline - now) : Timeout.Infinite, Timeout.Infinite);
             }
         }
         catch (OperationCanceledException)
@@ -66,6 +68,38 @@ public sealed class LspServer
         }
 
         return session.ExitCode;
+    }
+
+    /// <summary>Gives a queued item to its owner, what the client sent to the window and the running check's products to the core, and lets the
+    /// window refresh Hover after an item that changed the core.</summary>
+    /// <param name="item">The item.</param>
+    /// <param name="now">The current time in milliseconds.</param>
+    /// <param name="workspace">The core.</param>
+    /// <param name="session">The window.</param>
+    internal static void Process(object item, long now, Workspace workspace, LspSession session)
+    {
+        if (session.Exited)
+        {
+            return;
+        }
+
+        var changes = workspace.Changes;
+        switch (item)
+        {
+            case LspMessage or InvalidFrame or EndOfInput:
+                session.Process(item, now);
+                break;
+            case CheckTimer:
+                break; // The loop looks at the deadline after every item.
+            default:
+                workspace.Process(item);
+                break;
+        }
+
+        if (workspace.Changes != changes)
+        {
+            session.RefreshHover();
+        }
     }
 
     // Reads frames and enqueues each parsed message; a malformed body is answered, a malformed header ends the input.
@@ -101,7 +135,7 @@ public sealed class LspServer
     }
 }
 
-/// <summary>A frame that could not be parsed; the state owner answers with a JSON-RPC error.</summary>
+/// <summary>A frame that could not be parsed; the window answers with a JSON-RPC error.</summary>
 /// <param name="Code">The error code.</param>
 /// <param name="Message">The message.</param>
 internal sealed record InvalidFrame(int Code, string Message);

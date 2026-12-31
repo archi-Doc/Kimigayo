@@ -2643,6 +2643,72 @@ public sealed partial class MirBorrowsTest
             "public func main()\n    var n: i32 = 1\n    let w: i32 = 2\n    var z: ref/i32 = w@ref\n    var g0: ref/i32 = w@ref\n    var t0: (ref/i32, i32) = (w@ref, 1)\n" +
             $"    f(n@ref, z@uniq, w@ref, st{arguments})\n    {use}\n").Replace("SLOT", slot).Replace("BORROW", "uniq{a}/(TYPE)").Replace("TYPE", "ref{b}/i32")));
 
+    // SPEC 15.6.4 (PLAN G2484): a callable that a call gives relates the Origins of its own signature, met by the one asked for: a function item and a Closure, which the call erases, what their
+    // signature and body relate, a Function value those that its Type names. So a step that relates nothing leaves the place free, whether the call asks for it by a Function Type, by one beside a
+    // default that it omits, or by a Callable bound. Fail-before on 3f3115072: each valid row with a Function value, by all three, and each other valid one, by the first two, was refused at the
+    // write and at the read, for the signature asked for, which T and V fill, was read as one group.
+    [Theory]
+    [InlineData("nothing", "", "b outlives a\n    ", false)]
+    [InlineData("func [] (q, v) => ()", "", "", false)]
+    [InlineData("step@move", "", "b outlives a\n    let step: (uniq/ref/i32, ref/i32) -> () = nothing\n    ", false)]
+    [InlineData("own@move", ", own: (uniq/ref{a}/i32, ref/i32) -> ()", "b outlives a\n    ", false)]
+    [InlineData("own@move", ", own: (uniq/ref{a}/i32, ref{b}/i32) -> ()", "", true)]
+    [InlineData("put", "", "b outlives a\n    ", true)]
+    [InlineData("func [] (q, v) => q@follow = v", "", "b outlives a\n    ", true)]
+    public void ACallableThatACallGivesDoesWhatItsOwnSignatureSays(string given, string input, string before, bool keeps)
+    {
+        foreach (var asks in new[] { "<T, V>(place: T, value: V, step: (T, V) -> ()) -> ()", "<T, V>(place: T, value: V, step: (T, V) -> (), times: i32 = 1) -> ()", "<T, V, F>(place: T, value: V, step: F) -> ()\n    F is Callable<(T, V) -> ()>" })
+        {
+            Assert.Equal(keeps ? "ComparisonLoanConflict_Kd y@follow = [4]" : string.Empty, Records(
+                $"func with{asks}\n    step(place@move, value@move)\nfunc nothing(p: uniq/ref/i32, v: ref/i32) -> () => ()\n" +
+                "func put(p: uniq/ref{origin a}/i32, v: ref{a}/i32) -> () => p@follow = v\n" +
+                $"func set(p: uniq/ref{{origin a}}/i32, y: uniq{{origin b}}/Array<i32>{input}) -> i32\n    {before}with(p@follow@uniq, y@follow[0]@ref, {given})\n    y@follow = [4]\n    return p@follow@follow\n" +
+                "public func main() => ()\n"));
+        }
+    }
+
+    // SPEC 15.6.4, 7.2.3 (PLAN G2484): the callable's own Type goes with it wherever the call takes it from: the default that it omits, a borrow of a Function value, a Field, whose struct holds
+    // another one besides. What a call of it gives, a step in the row of `maker`, the callee has too, by the signature asked for; and so
+    // has it what another argument holds at the same Type (the last row: an Option holds the step that stores, a harmless one is given beside it; TyCtxt.InstancePart). Fail-before on 3f3115072: the valid rows; the others pin.
+    [Theory]
+    [InlineData("func skip<T, V>(p: T, v: V) -> () => ()\nfunc with<T, V>(place: T, value: V, step: (T, V) -> () = skip) -> ()", "with(p@follow@uniq, y@follow[0]@ref)", false)]
+    [InlineData("func put<X>(q: uniq/X, v: X) -> ()\n    X is Copy\n    q@follow = v\nfunc with<X>(place: uniq/X, value: X, step: (uniq/X, X) -> () = put) -> ()\n    X is Copy", "with(p@follow@uniq, y@follow[0]@ref)", true)]
+    [InlineData("func with<T, V>(place: T, value: V, step: ref/((T, V) -> ())) -> ()", "with(p@follow@uniq, y@follow[0]@ref, two.quiet@ref)", false)]
+    [InlineData("func with<T, V>(place: T, value: V, step: ref/((T, V) -> ())) -> ()", "with(p@follow@uniq, y@follow[0]@ref, two.store@ref)", true)]
+    [InlineData("func with<T, V>(place: T, value: V, step: (T, V) -> ()) -> ()", "with(p@follow@uniq, y@follow[0]@ref, two.store@move)\n    with(p@follow@uniq, z, two.quiet@move)", true)]
+    [InlineData("func put(p: uniq/ref{origin q}/i32, v: ref{q}/i32) -> () => p@follow = v\nfunc maker() -> ((uniq/ref{origin q}/i32, ref{q}/i32) -> ()) => put\nfunc with<T, V>(place: T, value: V, make: () -> ((T, V) -> ())) -> ()\n    let step = make()", "with(p@follow@uniq, y@follow[0]@ref, maker)", true)]
+    [InlineData("func with<T, V>(place: T, value: V, kept: Option<(T, V) -> ()>, next: (T, V) -> ()) -> ()\n    let step = match kept@move\n        .Some(let f) => f@move\n        .None => next@move", "with(p@follow@uniq, y@follow[0]@ref, .Some(two.store@move), two.quiet@move)", true)]
+    public void AGivenCallableKeepsItsOwnTypeWhereverItIsTakenFrom(string with, string call, bool keeps)
+    {
+        var source =
+            "struct Two {origin a}\n    public let quiet: (uniq/ref{a}/i32, ref/i32) -> ()\n    public let store: (uniq/ref{a}/i32, ref{a}/i32) -> ()\n" +
+            "    public init(quiet: (uniq/ref{a}/i32, ref/i32) -> (), store: (uniq/ref{a}/i32, ref{a}/i32) -> ())\n        self.quiet = quiet@move\n        self.store = store@move\n" +
+            $"{with}\n    step(place{(with.Contains("<X>(place", StringComparison.Ordinal) ? ", value)" : "@move, value@move)")}\n" +
+            $"func set(p: uniq/ref{{origin a}}/i32, y: uniq{{a}}/Array<i32>, z: ref/i32, two: Two{{a}}) -> i32\n    {call}\n    y@follow = [4]\n    return p@follow@follow\npublic func main() => ()\n";
+        Assert.Equal(keeps ? "ComparisonLoanConflict_Kd y@follow = [4]" : string.Empty, Records(source).Split("; ")[0]);
+    }
+
+    // SPEC 15.6.4, 15.6.5 (PLAN G4228, harm): a Closure gives its title, whose region the body around it chose, where the Type of the callable that it hands on says `ref{a}`: by that name the
+    // callable may bring it to the slot, whose Type the caller chose at `a`. So the names change while the slot has one. Fail-before on ff3e35e85: each row but the last; the Closure pins.
+    [Theory]
+    [InlineData("let g: (uniq/X, ref{a}/i32) -> () = func [] (s: uniq/X, t: ref{a}/i32) => s.put(t)\n        apply(slot, title, g@move)")]
+    [InlineData("let g: (uniq/X, ref{a}/i32) -> () = func [] (s: uniq/X, t: ref{a}/i32) => s.put(t)\n        ask(slot, title, g@move)")]
+    [InlineData("let g: (uniq/X, ref{a}/i32) -> () = func [] (s: uniq/X, t: ref{a}/i32) => s.put(t)\n        bring(slot, title, g@move)")]
+    [InlineData("apply(slot, title, into<X, ref{a}/i32>)")]
+    [InlineData("apply(slot, title, X.put)")]
+    [InlineData("apply(slot, title, func [] (s: uniq/X, t: ref{a}/i32) => s.put(t))")]
+    public void AGivenCallableBringsATitleByTheNameThatItsTypeHas(string fill)
+    {
+        foreach (var write in new[] { string.Empty, "\n    names@follow = [4]" })
+        {
+            Assert.Equal(write.Length > 0 ? "ComparisonLoanConflict_Kd names@follow = [4]" : string.Empty, Records(
+                "contract Slot<V>\n    func put(self: uniq/Self, value: V)\nfunc apply<S, T, G>(s: S, t: T, g: G)\n    G is Callable<(S, T) -> ()>\n    g(s@move, t@move)\n" +
+                "func ask<S, T>(s: S, t: T, g: (S, T) -> ()) => g(s@move, t@move)\nfunc bring<S, T, G>(s: S, t: T, g: G)\n    G is Callable<(S, T) -> ()>\n    apply(s@move, t@move, g@move)\n" +
+                "func into<Y, V>(s: uniq/Y, v: V)\n    Y is Slot<V>\n    s.put(v@move)\nfunc relabel<X>(slots: uniq/Array<X>, names: uniq{origin a}/Array<i32>)\n    X is Slot<ref{a}/i32>\n" +
+                $"    var title = names@follow[0]@ref\n    var fill = func [title] (slot: uniq/X)\n        {fill}\n    fill(slots@follow[0]@uniq){write}\npublic func main() => ()\n"));
+        }
+    }
+
     // SPEC 15.6.4 ("These rules compose through any number of such calls"; PLAN G2484): what is read through an argument stays where its own
     // value cannot stand: r keeps y's borrow, which g copies from two reads below b beside an i32 (the first), and which rd returns from
     // behind the T that hides it, where set put it (the second). Pins: each row has these records on 209a83e99 too.
@@ -2793,6 +2859,37 @@ public sealed partial class MirBorrowsTest
                 $"func late<T>(s: ref/Step<T>{{i: origin i, o: origin o}}, line: uniq{{i}}/Array<i32>)\n    T is {knows}\n    let r = word(s, line@follow@ref)\n{end}public func main() => ()\n";
     }
 
+    // SPEC 8.2.3 (Equivalents), 15.6.4 (PLAN G4179): the Contract makes the part of a holder that is written `F.Place{o}` a rule from a number to an `E`, so the body of `give` may call it, wherever
+    // the part stands, and what the call gives, or what the rule writes into `out`, may be the number: that is written once `out` has ended. A part written as the rule itself answers alike.
+    [Theory]
+    [InlineData("struct Shelf$|    public let at: %|    public init(at: %) => self.at = at@move", "Shelf<E, Fam<E>>.init(r@move)", "s.at.rate#")]
+    [InlineData("enum Shelf$|    One(%)", ".One(r@move)", "match s|        .One(let x) => x.rate#")]
+    [InlineData("open struct Box<T>|    public let at: T|    public init(at: T) => self.at = at@move|struct Shelf<E, F> {origin o}: Box<%>|    F is Kid<E>|    public init(at: %) : base(at@move) => ()", "Shelf<E, Fam<E>>.init(r@move)", "s.at.rate#")]
+    [InlineData("enum Shelf$|    One((%, i32))", ".One((r@move, 3))", "match s|        .One((let x, let n)) => x.rate#")]
+    [InlineData("enum Inner$|    Two(%)|enum Shelf$|    One(Inner<E, F>{o})", ".One(.Two(r@move))", "match s|        .One(let y) => match y|            .Two(let x) => x.rate#")]
+    [InlineData("enum Shelf$|    One(ref{o}/%)", ".One(r)", "match s|        .One(let x) => x.rate#")]
+    [InlineData("enum Shelf$|    One(Option<%>)", ".One(.Some(r@move))", "match s|        .One(let y) => match y|            .Some(let x) => x.rate#|            .None => $abort(\"x\")")]
+    public void AStoredPartIsWhatTheBodyKnowsOfIt(string holder, string make, string call)
+    {
+        foreach (var part in new[] { "F.(Grp<E>).Place{o}", "Rate<E>{o}" })
+        {
+            var shelf = holder.Replace("$", "<E, F> {origin o}|    F is Kid<E>", StringComparison.Ordinal).Replace("%", part, StringComparison.Ordinal);
+            Lends(false, shelf, make, $"func give<E, F>(s: ref/Shelf<E, F>{{origin u}}, q: ref{{u}}/i32) -> E|    F is Kid<E>|    return {call.Replace("#", "(q)", StringComparison.Ordinal)}|", "give(s@ref, @)");
+            Lends(true, shelf, make, $"func give<E, F>(s: ref/Shelf<E, F>{{origin u}}, w: uniq/E, q: ref{{u}}/i32) -> ()|    F is Kid<E>|    {call.Replace("#", "(w, q)", StringComparison.Ordinal)}|", "give(s@ref, @)");
+        }
+    }
+
+    // SPEC 15.6.4 (PLAN G4179), as above, by the way in which the body gets the holder: its own method, a requirement of a Contract, a Closure; and by where the body knows the part from: its own
+    // premise at the Origin, or that of the holder too.
+    [Theory]
+    [InlineData("Kid<E>|    One(%)|    public func ask(self: ref/Self, q: ref{o}/i32) -> E|        return match self|            .One(let x) => x.rate(q)", "", "s.ask(@)")]
+    [InlineData("Kid<E>|    One(%)", "contract Runner<E, F>|    F is Kid<E>|    func take(self: ref/Self, s: ref/Shelf<E, F>{origin u}, q: ref{u}/i32) -> E|struct Go<E, F>|    F is Kid<E>|    Self is Runner<E, F>|    public init() => ()|    public func take(self: ref/Self, s: ref/Shelf<E, F>{origin u}, q: ref{u}/i32) -> E => match s|        .One(let x) => x.rate(q)|func going<E, F>(s: ref/Shelf<E, F>) -> Go<E, F>|    F is Kid<E>|    return Go<E, F>.init()|func on<X, E, F>(x: ref/X, s: ref/Shelf<E, F>{origin u}, q: ref{u}/i32) -> E|    F is Kid<E>|    X is Runner<E, F>|    return x.take(s, q)|", "on(going(s@ref)@ref, s@ref, @)")]
+    [InlineData("Kid<E>|    One(%)", "func give<E, F>(s: ref/Shelf<E, F>{origin u}, q: ref{u}/i32) -> E|    F is Kid<E>|    let ask = func [s] (z: ref{u}/i32) -> E => match s|        .One(let x) => x.rate(z)|    return ask(q)|", "give(s@ref, @)")]
+    [InlineData("Grp<E>|    F.(Grp<E>).Place{o} is Rate<E>{o}|    One(%)", "func give<E, F>(s: ref/Shelf<E, F>{origin u}, q: ref{u}/i32) -> E|    F is Grp<E>|    F.(Grp<E>).Place{u} is Rate<E>{u}|    return match s|        .One(let x) => x.rate(q)|", "give(s@ref, @)")]
+    [InlineData("Grp<E>|    One(%)", "func give<E, F>(s: ref/Shelf<E, F>{origin u}, q: ref{u}/i32) -> E|    F is Grp<E>|    F.(Grp<E>).Place{u} is Rate<E>{u}|    return match s|        .One(let x) => x.rate(q)|", "give(s@ref, @)")]
+    public void AStoredPartIsWhatTheBodyKnowsOfItOnEachWay(string holder, string given, string call)
+        => Lends(false, "enum Shelf<E, F> {origin o}|    F is " + holder.Replace("%", "F.(Grp<E>).Place{o}", StringComparison.Ordinal), ".One(r@move)", given, call);
+
     // SPEC 8.5.4: a law whose family has a formation condition (`for`) hands nothing at an application that the premises do not form, for no body can name it: a Loan given to `write` ends with it.
     [Theory]
     [InlineData("", "return", "", "")]
@@ -2826,6 +2923,27 @@ public sealed partial class MirBorrowsTest
             $"public func main() -> ()\n    var y: i32 = 7\n    let x: i32 = 3\n    let r = straight<Plain, Hall, First>(Plain.init()@ref, x@ref, y@ref)\n{end}"));
 
     // A Loan that `write` is given with `value` and may put into `k` by a law of Office or Desk, whose own statements are `office` and `desk`; `late` says that `named` is the slot's Type.
+    // A number is lent to `call`, `@` in it, whose holder `shelf` keeps a rule from a number to an `E`, made by `make`; `writes`: the rule puts what it gives into its first argument. What the call
+    // gives or writes is read after the number is written, and before.
+    private static void Lends(bool writes, string shelf, string make, string given, string call)
+    {
+        const string Write = "    n = 9\n", Read = "    let end = out@follow\n";
+        Assert.Equal("ComparisonLoanConflict_Kd n = 9", Records(Lent(Write + Read)));
+        Assert.Equal(string.Empty, Records(Lent(Read + Write)));
+
+        string Lent(string end)
+        {
+            var (rule, into) = (writes ? "(uniq/E, ref{o}/i32) -> ()" : "(ref{o}/i32) -> E", writes ? "out@uniq, n@ref" : "n@ref");
+            return $"struct Rate<E> {{origin o}}\n    public let rate: {rule}\n    public init(rate: {rule}) => self.rate = rate@move\n" +
+                "contract Grp<E>\n    associate Place{origin o}\ncontract Kid<E>: Grp<E>\n    associate Grp<E>.Place{origin o} is Rate<E>{o}\n" +
+                "struct Fam<T>\n    Self is Kid<T>\n    associate Grp<T>.Place{origin o} is Rate<T>{o}\n    let one: T\n" + $"{shelf}|{given}".Replace('|', '\n') +
+                $"func make<E>(r: {(make == ".One(r)" ? "ref{origin o}/Rate<E>{o}" : "Rate<E>{origin o}")}) -> Shelf<E, Fam<E>>{{o}} => {make}\n" +
+                (writes ? "func same(w: uniq/ref{origin c}/i32, r: ref{c}/i32) -> () => w@follow = r\n" : "func same(r: ref{origin c}/i32) -> ref{c}/i32 => r\n") +
+                $"public func main()\n    let f = same\n    var n: i32 = 5\n    let r = Rate.init(f)\n    let s = make({(make == ".One(r)" ? "r@ref" : "r@move")})\n" +
+                (writes ? "    let long: i32 = 7\n    var out: ref/i32 = long@ref\n    " : "    let out = ") + call.Replace("@)", into + ")", StringComparison.Ordinal) + "\n" + end;
+        }
+    }
+
     private static string LendsByALaw(string office, string desk, string slot, string clause, string put, string named, string value)
     {
         var (own, given) = slot == "K" ? (", K", ", ref{c}/i32") : (string.Empty, string.Empty);

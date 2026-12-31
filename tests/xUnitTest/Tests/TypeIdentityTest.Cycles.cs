@@ -767,7 +767,8 @@ public partial class TypeIdentityTest
 
     // SPEC 8.3.3 Limits, 23.1.1 (Q-1666): a declaration whose scope would hold more than Binding.PremiseLimit premises has the limit's one record, whatever its uses
     // ask and whatever the order of its clauses: never an acceptance of an invalid program, nor a Language record that a premise behind the limit answers.
-    // fan-*: a finite chain of Contracts (Fan), the largest supply within the limit (in: its answers stand) and one level more (out), whose first Contract reaches the limit by itself. Labels: -v valid
+    // fan-*: a finite chain of Contracts (Fan), the largest supply within the limit (in: its answers stand; in-v holds PremiseLimit premises exactly, its `T is G` one of them), the same and one premise
+    // more in f alone (past), and one level more (out), whose first Contract reaches the limit by itself. Labels: -v valid
     // (refused at the limit, which 8.3.3 allows), the others invalid. recursive-*: a Contract over its own argument is its declaration's
     // error, CyclicBinding_Kd at each such Contract (SPEC 8.3.3, PLAN G2978), and its refused clause supplies nothing, so no use meets a limit, and one that asks what no premise states has its own record (swing: `U is G`): one argument, a
     // shared one (dag), two links by turns (swing), three Contracts in either order of their clauses (flip).
@@ -775,6 +776,7 @@ public partial class TypeIdentityTest
     {
         { "fan-in-v", Fan(-1, "G") + NeedG + FanOf("T", "T"), string.Empty },
         { "fan-in-i", Fan(-1) + NeedG + FanOf("T", "T"), "UnprovenConstraint_Kd: let p = needG<T>()" },
+        { "fan-past-v", Fan(-1, "G") + NeedG + FanOf("T, S", "T", "S", "S is G"), "AnalysisLimit_Kd: func f<T, S>() -> i32" },
         { "fan-out-v", Fan(0, "G") + NeedG + FanOf("T", "T"), "AnalysisLimit_Kd: contract F0<A, B>" },
         { "fan-out-i", Fan(0) + NeedG + FanOf("T, S", "T", "S", "S is G"), "AnalysisLimit_Kd: contract F0<A, B>" },
         { "fan-silent-v", Fan(0) + "group K\n    public func needs<X>(x: ref/X)\n        X is G\n        ()\nstruct S<T>\n    T is F0<T, i32>\n    T is G\n    public func a(self: ref/Self, x: ref/T) => K.needs(x)\n    public func b(self: ref/Self, x: ref/T) => K.needs(x)\n", "AnalysisLimit_Kd: contract F0<A, B>" },

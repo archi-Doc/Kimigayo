@@ -36,8 +36,8 @@ internal static partial class MirTypes
 {
     // The deepest part the destruction walk of a Type enters: past it a part may be anything (SPEC 15.3.5's growing recursion). The walk
     // answers it as its own outcome (Deep), never as a value it did not establish; a check whose verdict rests on such a part records
-    // OwnershipDepthLimit_Kd (DECISIONS R4-M153).
-    private const int Bound = 32;
+    // OwnershipDepthLimit_Kd (DECISIONS R4-M153). An abstract part that a summary keeps is no higher (MirEffects.AddAtom).
+    internal const int Bound = 32;
 
     // SPEC 13.3.3 (DECISIONS R5-M126): each arithmetic Contract's built-in witness as its MIR operator, the one pairing of the two
     // vocabularies: Operates' arithmetic rows read it by operator, the Backend's arithmetic shim and its capability check by Contract
@@ -245,6 +245,20 @@ internal static partial class MirTypes
     // the Never value's rules read, the builder's and the validator's (DECISIONS R4-M62, R5-M38).
     internal static bool IsNever(TyCtxt types, MirBody body, BoundType? type)
         => ReferenceEquals(type, BoundType.Never) || (type is { IsAbstract: true } && ReferenceEquals(Premised(types, body, type), BoundType.Never));
+
+    // SPEC 6.2.2, 13.6.1: the Base steps from a struct Type up to the base that `named` names, 0 where it names the Type itself; -1 where it names none.
+    internal static int BaseDepth(TyCtxt types, MirBody body, BoundType? type, BoundType? named)
+    {
+        for (var depth = 0; type is not null; depth++, type = AdtDef.Base(types, type))
+        {
+            if (Agrees(types, body, named, type))
+            {
+                return depth;
+            }
+        }
+
+        return -1;
+    }
 
     // SPEC 8.2: the one agreement under premises: Types agree as they are (Agree) or as the body's premises make them (E and S under
     // `E is S`), which the validator checks every Type by.

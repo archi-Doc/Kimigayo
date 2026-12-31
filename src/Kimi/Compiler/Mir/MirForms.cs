@@ -164,8 +164,8 @@ internal readonly record struct MirCallee(MirCalleeKind Kind, BindingSymbol? Sym
 /// otherwise, whose value-target pairs are <see cref="Count"/> entries of <see cref="MirBody.Cases"/> from <see cref="Start"/>, as a
 /// Call's arguments are of <see cref="MirBody.Operands"/>, or a CaseSwitch's shared side, whose one entry is its exclusive side.
 /// <see cref="Operand"/> is a SwitchInt's operand, a CaseSwitch's decider (a TypeToken constant) or a Value callee,
-/// <see cref="Place"/> a Call's destination or the dropped Place, <see cref="CheckTarget"/> the block only the checks reach
-/// (-1: none), and <see cref="Places"/> whether a Call is a construction's insertion, not a call of the program: each operand a Move of
+/// <see cref="Place"/> a Call's destination or the dropped Place, <see cref="CheckTarget"/> the block the checks alone go on to after a
+/// Never form of SPEC 14.10.3, a stop, which nothing else has (-1: none), and <see cref="Places"/> whether a Call is a construction's insertion, not a call of the program: each operand a Move of
 /// a whole temp it transfers into the construction, the first the construction's exclusive borrow, formed in the Call's block
 /// (<see cref="MirBody.Construction"/>; a Dictionary literal entry's placeEntry; PLAN G442), and its one input
 /// (<see cref="MirUses.Inputs"/>). <see cref="Offset"/> is a Drop's location in its source's document where that is a written
@@ -215,14 +215,16 @@ internal record struct MirBlock(int Start, int Count, MirTerminator Terminator);
 /// <summary>A local: local 0 is the Return local, the Arg locals follow it (the receiver first), then Var, Temp and DropFlag locals. Its
 /// Type is none (MIR's unknown Type, which agrees with any, MirTypes.Agree) exactly for a slot whose Type Binding failed with a reported
 /// record (its symbol's Type: a result, a parameter, a local, a binding; PLAN G1073) and for a temp holding a value of no Type derived from
-/// one; MirValidator bounds where such a local is accessed, and the analyses find nothing to judge in it (SPEC 23.1.2, rule W).</summary>
+/// one; MirValidator bounds where such a local is accessed, and the analyses find nothing to judge in it (SPEC 23.1.2, rule W). A temp that a call
+/// takes at the Function Type that it asks for has the argument's own Type as <see cref="Given"/>, also where the two are one: of what it erases (7.7.4), or a Function value's (15.6.4).</summary>
 internal readonly record struct MirLocal(
     BoundType? Type,
     MirLocalKind Kind,
     SourceInfo Source,
     bool Mutable = false,
     string? Name = null,
-    MirLocalRole Role = MirLocalRole.None);
+    MirLocalRole Role = MirLocalRole.None,
+    BoundType? Given = null);
 
 /// <summary>A scope of the body; scope 0 is the body's own, and the scope a scope is in (<see cref="Outer"/>) precedes it. An Inlined scope's source
 /// is its call.</summary>
