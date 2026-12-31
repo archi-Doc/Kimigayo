@@ -93,7 +93,7 @@ public sealed partial class Binding
         // Whether the table is Complete (the memo's condition).
         internal bool Final => !this.provisional;
 
-        // Whether a reader's meet is in progress (Same, Refuted, SameButForFreeOrigins), which reads this table's lists: Binding.ReadingOf never opens it then.
+        // Whether a reader's meet or question is in progress (Same, Refuted, SameButForFreeOrigins, Target), which reads this table's lists: Binding.ReadingOf never opens it then.
         internal bool Reading => this.reading != 0;
 
         internal int Work { get; private set; }
@@ -644,6 +644,7 @@ public sealed partial class Binding
 
         // The Type that a Type is read as: a pair layer admitting exactly `owner` as its target, a Function Type its form (Spelled). What a layer is, is a question
         // to the premises, whose look-up compares by this table, so a closed table asks once and keeps the answer; one that comes back to the layer reads it as written.
+        // It is a reader of the table while it asks (Reading): a table that is not memoized would be opened by the look-up, and the mark of the open question lost.
         internal BoundType Target(BoundType type)
         {
             if (!this.closed || !TryPairLayer(type, out _, out _))
@@ -654,7 +655,15 @@ public sealed partial class Binding
             if (!this.targets.TryGetValue(type, out var target))
             {
                 this.targets[type] = type;
-                this.targets[type] = target = binding.Spelled(binding.OwnerTarget(type, this.scope!));
+                this.reading++;
+                try
+                {
+                    this.targets[type] = target = binding.Spelled(binding.OwnerTarget(type, this.scope!));
+                }
+                finally
+                {
+                    this.reading--;
+                }
             }
 
             return target;
