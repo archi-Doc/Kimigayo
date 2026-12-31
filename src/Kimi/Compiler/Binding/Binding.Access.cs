@@ -534,11 +534,11 @@ public sealed partial class Binding
                 this.RecordAccess(function, inaccessible, use.Use);
             }
 
-            // What its subject needs: a nested result and a header that restates its original's contract owe it where it is written (DeclarationTypeRoot).
+            // What its subject needs: a nested signature and a header that restates its original's contract owe it where it is written (DeclarationTypeRoot).
             // A header that found no original restates none, so it is proven here, as is any other signature: here first, or a failed part of the
             // subject would take the record of the subject's other needs (RecordDeclarationInput). Temporary: this proof goes when
             // RecordDeclarationInput files those needs beside the part's.
-            if (OutsideRoot(use.Use) is not null && (!function.InheritsContract || this.AwaitingHeader(this.ConstraintScope(use.Use)) is not null))
+            if (FormationEnd(use.Use).Parent is not FunctionTypeKoto && (!function.InheritsContract || this.AwaitingHeader(this.ConstraintScope(use.Use)) is not null))
             {
                 this.RequireOutcome(function, this.CheckTypeConstraints(use.Type, this.ConstraintScope(use.Use), function), mode, use.Use);
             }
