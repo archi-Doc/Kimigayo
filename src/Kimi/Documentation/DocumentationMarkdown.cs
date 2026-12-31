@@ -12,7 +12,7 @@
 // HirTables.Symbol (bound or not, the receiver index; DECISIONS R5-M193); its Kotonoha, the default project identity;
 // Kimi.Diagnostics' SourceSpan; Helper's IntegerTable.
 // Output: documents, items, HTML and link targets; optional DocumentationDiagnostic records, never language diagnostics.
-// Invariants: no file of Compiler/, Testing/ or Diagnostics/ reads a Documentation type; its readers are hover's projection in check and
+// Invariants: no file of Compiler/, Csp/, Testing/ or Diagnostics/ reads a Documentation type; its readers are hover's projection in check and
 // the LSP's rendering (ArchitectureRulesTest.ComponentIsReadOnlyByItsReaders).
 // Must not: write compiler state, start Binding, or read a Koto semantic slot.
 

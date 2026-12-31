@@ -482,8 +482,9 @@ public class ArchitectureRulesTest
         "Binding.Retention.Storage.cs:StorageWalk=1 key",
         "Binding.Retention.cs:ConformanceArguments=1 sufficient", // Q-1720: an abstract part agrees as written; any other form of it is left to the judge
         "Binding.Retention.cs:DeclaredPart=1 key",
-        "Binding.Retention.cs:Answers=2 key", // Q-1666, SPEC 15.6.4: the one subject that answers for all at a Contract reference
-        "Binding.Retention.cs:HandedRows=1 key", // Q-1666, SPEC 8.5.3: a row that a family's law states at an application, not at its own subject
+        "Binding.Retention.cs:Answers=1 key", // Q-1666, SPEC 15.6.4: the one subject that answers for all at a Contract reference
+        "Binding.Retention.cs:HandedApplications=1 key", // Q-1840, SPEC 8.5.4: two applications of one family of one interned subject; one below another subject is met there
+        "Binding.Retention.cs:Name=1 key", // Q-1840: the interned part, once in the table of what is named
         "Binding.Retention.cs:IsHanded=1 key", // Q-1666: the interned subject and the premise of one list's rows; a like one read twice costs a step alone
         "Binding.RuntimeTypeTests.cs:BindRuntimeTypeTest=1 kind",
         "Binding.SemanticsAdaptations.cs:AdaptedType=1 kind",
@@ -784,7 +785,7 @@ public class ArchitectureRulesTest
     // And (xii) SPEC 8.3.2's bounds of what something names (Retention.cs, Name and
     // Named): a subject and the Types that a clause names are met by their forms in the callee's scope, in the walk's set key only.
     // A further reader fails here until its row is reviewed.
-    [InlineData("Readers of a class's form", "src/Kimi/Compiler", @"\b(?:ClassForm|NormalizedForm)\(", "Binding/Binding.AssociatedInference.cs=1;Binding/Binding.AssociatedTypes.Specification.cs=1;Binding/Binding.CallSlots.cs=3;Binding/Binding.CallableContracts.cs=2;Binding/Binding.CallableSelection.cs=1;Binding/Binding.CandidateEvaluation.cs=2;Binding/Binding.Constraints.cs=5;Binding/Binding.Contracts.cs=1;Binding/Binding.ControlFlow.cs=1;Binding/Binding.Conversions.cs=1;Binding/Binding.Expressions.cs=3;Binding/Binding.MemberLookup.cs=1;Binding/Binding.OriginInheritance.cs=2;Binding/Binding.ResolvePath.cs=1;Binding/Binding.Retention.Storage.cs=1;Binding/Binding.Retention.cs=3;Binding/Binding.Signatures.cs=2;Binding/Binding.SlotProperties.cs=1;Binding/Binding.Structs.cs=1;Binding/Binding.TypeIdentity.Keys.cs=5;Binding/Binding.TypeRelations.Walk.cs=2;Binding/Binding.ValueCalls.cs=1;Binding/Binding.Variables.cs=1")]
+    [InlineData("Readers of a class's form", "src/Kimi/Compiler", @"\b(?:ClassForm|NormalizedForm)\(", "Binding/Binding.AssociatedInference.cs=1;Binding/Binding.AssociatedTypes.Specification.cs=1;Binding/Binding.CallSlots.cs=3;Binding/Binding.CallableContracts.cs=2;Binding/Binding.CallableSelection.cs=1;Binding/Binding.CandidateEvaluation.cs=2;Binding/Binding.Constraints.cs=5;Binding/Binding.Contracts.cs=1;Binding/Binding.ControlFlow.cs=1;Binding/Binding.Conversions.cs=1;Binding/Binding.Expressions.cs=3;Binding/Binding.MemberLookup.cs=1;Binding/Binding.OriginInheritance.cs=2;Binding/Binding.ResolvePath.cs=1;Binding/Binding.Retention.Storage.cs=1;Binding/Binding.Retention.cs=2;Binding/Binding.Signatures.cs=2;Binding/Binding.SlotProperties.cs=1;Binding/Binding.Structs.cs=1;Binding/Binding.TypeIdentity.Keys.cs=5;Binding/Binding.TypeRelations.Walk.cs=2;Binding/Binding.ValueCalls.cs=1;Binding/Binding.Variables.cs=1")]
     // H11b-0 B0 (RP6): an Origin declaration's state is private; its formation alone names `Forming`, file by file, each occurrence
     // forming the declaration it names (the type's file: the member and its contract's three mentions). Every other read is one of
     // OriginDeclaration's read members, so the readers of a declaration, a failed one included, are those members' callers. R7-O2 A4-L:
@@ -985,12 +986,8 @@ public class ArchitectureRulesTest
     [InlineData("src/Kimi/Documentation", "Kimi.Documentation", DocumentationReaders)]
     public void ComponentIsReadOnlyByItsReaders(string folder, string name, string readers)
     {
-        var root = Path.Combine(Repository.Root, "src/Kimi");
-        var inside = Path.GetRelativePath(root, Path.Combine(Repository.Root, folder)).Replace(Path.DirectorySeparatorChar, '/') + "/";
-        var files = SourceFiles("src/Kimi", "*.cs")
-            .Select(x => (Name: Path.GetRelativePath(root, x).Replace(Path.DirectorySeparatorChar, '/'), Path: x))
-            .Where(static x => !x.Name.StartsWith("bin/", StringComparison.Ordinal) && !x.Name.StartsWith("obj/", StringComparison.Ordinal))
-            .ToArray();
+        var inside = Path.GetRelativePath(Path.Combine(Repository.Root, "src/Kimi"), Path.Combine(Repository.Root, folder)).Replace(Path.DirectorySeparatorChar, '/') + "/";
+        var files = KimiFiles();
         var types = files.Where(x => x.Name.StartsWith(inside, StringComparison.Ordinal))
             .SelectMany(static x => CSharpSyntaxTree.ParseText(File.ReadAllText(x.Path)).GetRoot().DescendantNodes().OfType<BaseTypeDeclarationSyntax>())
             .Where(static x => x.Parent is BaseNamespaceDeclarationSyntax or CompilationUnitSyntax)
@@ -1007,17 +1004,28 @@ public class ArchitectureRulesTest
             $"{folder}: {string.Join(";", actual)}; the readers are {readers}.");
 
         bool Reads(SyntaxNode unit)
-            => unit.DescendantTokens().Any(x => x.IsKind(SyntaxKind.IdentifierToken) && types.Contains(x.ValueText)) ||
-                unit.DescendantNodes().OfType<UsingDirectiveSyntax>().Any(x => Within(x.NamespaceOrType.ToString())) ||
-                unit.DescendantNodes().OfType<BaseNamespaceDeclarationSyntax>().Any(x => Within(string.Join(
-                    ".", x.AncestorsAndSelf().OfType<BaseNamespaceDeclarationSyntax>().Reverse().Select(static y => y.Name.ToString()))));
+            => unit.DescendantTokens().Any(x => x.IsKind(SyntaxKind.IdentifierToken) && types.Contains(x.ValueText)) || Opens(unit, name);
+    }
 
-        bool Within(string written)
-        {
-            written = written.Replace(" ", string.Empty, StringComparison.Ordinal);
-            written = written.StartsWith("global::", StringComparison.Ordinal) ? written["global::".Length..] : written;
-            return written == name || written.StartsWith(name + ".", StringComparison.Ordinal);
-        }
+    // Q-1839: a component whose type names other components use too is ruled by its namespace. The editors' window (Kimi.Lsp) is read by
+    // its command and that command's registration alone, so the core that it calls (Kimi.Csp) knows no type of it. A reader is a file of
+    // src/Kimi outside the namespace's folder that imports or declares the namespace (Opens) or writes a name qualified through it, in full
+    // or from Kimi on (Kimi.Lsp.X, Lsp.X). Roslyn reads the syntax, so comments and strings do not count.
+    [Theory]
+    [InlineData("Kimi.Lsp", "Unit/Command/LspCommand.cs;Unit/CommandUnit.cs")]
+    public void ANamespaceIsReadOnlyByItsReaders(string name, string readers)
+    {
+        var last = name["Kimi.".Length..];
+        var actual = KimiFiles().Where(x => !x.Name.StartsWith(last.Replace('.', '/') + "/", StringComparison.Ordinal))
+            .Where(x => File.ReadAllText(x.Path) is var text && text.Contains(last, StringComparison.Ordinal) && Reads(CSharpSyntaxTree.ParseText(text).GetRoot()))
+            .Select(static x => x.Name).Order(StringComparer.Ordinal).ToArray();
+        Assert.True(
+            readers.Split(';').Order(StringComparer.Ordinal).SequenceEqual(actual),
+            $"{name}: {string.Join(";", actual)}; the readers are {readers}.");
+
+        bool Reads(SyntaxNode unit)
+            => Opens(unit, name) || Opens(unit, last) ||
+                unit.DescendantNodes().Any(x => x is QualifiedNameSyntax or MemberAccessExpressionSyntax && x.ToString() is var written && (Within(written, name) || Within(written, last)));
     }
 
     // R7-N1e2-1R (the owner's O-111 (a)): a written Type name is evaluated only by name resolution's own file (ResolvePath) and named
@@ -1190,7 +1198,8 @@ public class ArchitectureRulesTest
             new[] { "BoundType..cctor=4", "BoundType.CreatePrimitives=1", "BoundType.CreateWrappingScalars=1", "TyCtxt.Intern=1", "TyCtxt.Parameter=1" }, sites);
     }
 
-    // R7-C2a, Q-1666: the look-up of a subject's rows is a leaf of the judgment graph (Binding.ContractSolver.cs's contract). Its members call exactly
+    // R7-C2a, Q-1666, Q-1854: the look-up of a subject's rows calls no judgment (Binding.ContractSolver.cs's contract) but the one question what a pair layer is, which the
+    // table asks (IdentityClasses.Target, below ProjectionMembers, OneClass and ClassKey) while neither the entry nor the rows are open (AddRows). Its members call exactly
     // the names listed here, none of which proves, resolves a binding, normalizes or requests a capability (ProveConformance, ProveConstraint,
     // ResolveAssociated, NormalizeProof*, ClassForm, RequestCapability). A new callee is read for judgments before it joins the list. FirstRows,
     // Supply and the indexes are the request boundary (Binding.ContractSolver.Rows.cs), not the look-up. A fact is confirmed at its key by FactAt
@@ -1203,12 +1212,12 @@ public class ArchitectureRulesTest
     {
         string[] walk =
         [
-            "AddRows", "AddFactRows", "AddPremiseRow", "AddSpellings", "AvailableContractPremise", "AvailableConstraintFact", "StandingPremise", "SameClass", "SubjectKey", "ClassKey", "CongruentKey", "Spelled", "RowAtom",
+            "AddRows", "FindFacts", "AddFactRow", "AddPremiseRow", "AddSpellings", "AvailableContractPremise", "AvailableConstraintFact", "StandingPremise", "SameClass", "SubjectKey", "ClassKey", "CongruentKey", "Spelled", "RowAtom",
         ];
         string[] allowed =
         [
-            "Add", "AddFactRows", "AddPremiseRow", "AddSpellings", "Applied", "AsSpan", "AvailableConstraintFact", "AvailableContractPremise", "ChecksOwnSite", "ClassKey", "Clear",
-            "Combine", "CongruentKey", "Contains", "Erase", "FactAt", "FirstRow", "GetValueOrDefault", "GetValueRefOrAddDefault", "Holds", "IndexOf", "Intern", "InvalidDeclarationContext", "IsContractSelf",
+            "Add", "AddFactRow", "AddPremiseRow", "AddSpellings", "Applied", "AsSpan", "AvailableConstraintFact", "AvailableContractPremise", "ChecksOwnSite", "ClassKey", "Clear",
+            "Combine", "CongruentKey", "Contains", "Erase", "FactAt", "FindFacts", "FirstRow", "GetValueOrDefault", "GetValueRefOrAddDefault", "Holds", "IndexOf", "Intern", "InvalidDeclarationContext", "IsContractSelf",
             "IsFailed", "KeyOf", "Meet", "NextRow", "OneClass", "Over", "ProjectionDepth", "ProjectionMembers", "ReadSourceState", "Rebuild", "ReferenceEquals", "RefusedSupply", "RemoveRange", "RentTypes", "Representative",
             "RestatedSignature", "Return", "RowAtom", "SameClass", "SetKey", "SignatureBinder", "Spelled", "StandingPremise", "SubjectKey", "Symbol", "UnresolvedTypeDeclarationContext", "WalkAvailable",
         ];
@@ -1502,6 +1511,29 @@ public class ArchitectureRulesTest
                 };
             }
         }
+    }
+
+    // Whether a file imports a namespace, or a part of it, or declares it.
+    private static bool Opens(SyntaxNode unit, string name)
+        => unit.DescendantNodes().OfType<UsingDirectiveSyntax>().Any(x => Within(x.NamespaceOrType.ToString(), name)) ||
+            unit.DescendantNodes().OfType<BaseNamespaceDeclarationSyntax>().Any(x => Within(
+                string.Join(".", x.AncestorsAndSelf().OfType<BaseNamespaceDeclarationSyntax>().Reverse().Select(static y => y.Name.ToString())), name));
+
+    private static bool Within(string written, string name)
+    {
+        written = written.Replace(" ", string.Empty, StringComparison.Ordinal);
+        written = written.StartsWith("global::", StringComparison.Ordinal) ? written["global::".Length..] : written;
+        return written == name || written.StartsWith(name + ".", StringComparison.Ordinal);
+    }
+
+    // The files of src/Kimi, named from there; build output (bin, obj) is not source.
+    private static (string Name, string Path)[] KimiFiles()
+    {
+        var root = Path.Combine(Repository.Root, "src/Kimi");
+        return SourceFiles("src/Kimi", "*.cs")
+            .Select(x => (Name: Path.GetRelativePath(root, x).Replace(Path.DirectorySeparatorChar, '/'), Path: x))
+            .Where(static x => !x.Name.StartsWith("bin/", StringComparison.Ordinal) && !x.Name.StartsWith("obj/", StringComparison.Ordinal))
+            .ToArray();
     }
 
     // A directory that does not exist (deleted, or not yet created) has no files.

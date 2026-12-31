@@ -130,8 +130,8 @@ public sealed class HoverCollectionTest : IDisposable
         Assert.Null(CheckService.TryCreateHover(exception, static x => throw x, out var fault));
         Assert.Equal(exception.Message, fault);
         Assert.Throws<PendingInputException>(() => CheckService.TryCreateHover(0, static _ => throw new PendingInputException("changed.kimi"), out _));
-        Assert.True(Compilation.OptionalHoverFailure(exception));
-        Assert.False(Compilation.OptionalHoverFailure(new PendingInputException("changed.kimi")));
+        Assert.True(HoverLimits.OptionalHoverFailure(exception));
+        Assert.False(HoverLimits.OptionalHoverFailure(new PendingInputException("changed.kimi")));
     }
 
     [Theory]

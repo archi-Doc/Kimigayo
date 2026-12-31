@@ -134,9 +134,9 @@ public sealed partial class Binding
             return false;
         }
 
-        // SPEC 13.6.4: a target that is itself a Type parameter or an associated Type is invalid; a struct Core whose Type
-        // arguments depend on them is valid but not implemented.
-        var associated = HirTables.Symbol(written)?.Kind == BindingSymbolKind.AssociatedType;
+        // SPEC 13.6.4: a target that is itself a Type parameter or an associated Type, by an alias too (18.2.2), is invalid; a struct Core
+        // whose Type arguments depend on them is valid but not implemented.
+        var associated = HirTables.Symbol(this.Expanded(written))?.Kind == BindingSymbolKind.AssociatedType;
         if (!associated && target is { IsAbstractType: false } && this.HasRuntimeTypeDependency(target))
         {
             // SPEC 23.1.2: the inputs of a withheld target are the projections it holds, judged after the bodies.
@@ -160,6 +160,18 @@ public sealed partial class Binding
         return true;
     }
 
+    // SPEC 18.2.2: what a target writes, each named alias that it is replaced by what the alias stands for.
+    private Koto Expanded(Koto target)
+    {
+        var node = UseNode(target);
+        while (this.NamedAliasOf(node) is { } alias)
+        {
+            node = UseNode(alias.TargetSyntax);
+        }
+
+        return node;
+    }
+
     // SPEC 13.6.5: the target `s/D` of a checked cast, judged at itself; null for a failed one.
     private BoundType? BindCastTarget(Koto written, BindingScope scope)
     {
@@ -172,8 +184,8 @@ public sealed partial class Binding
         }
 
         var core = target.HandleMode is not null || target.IsObjectBorrow ? target.Components[0] : null;
-        var layer = UseNode(written);
-        return this.JudgeTestTarget(written, written, target, layer is TypeSemanticsKoto { Type: { } inner } ? UseNode(inner) : layer, core, uses, applied) ? target : null;
+        var layer = this.Expanded(written);
+        return this.JudgeTestTarget(written, written, target, layer is TypeSemanticsKoto { Type: { } inner } ? inner : layer, core, uses, applied) ? target : null;
     }
 
     // SPEC 13.6.5, 14.10.1: the checked cast `E as x: s/D`: the target `written` first, then `E`, as a test does. The operand is the handle that `E`

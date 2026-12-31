@@ -13,6 +13,11 @@ internal static class HoverLimits
     internal const int CacheEntries = 1024;
     internal const int CacheCharacters = 1_048_576;
     internal const int Edits = 256;
+
+    // SPEC 23.4: an optional projection's (hover's, documentation's) own failure is any exception but a pending input. No projection is
+    // given a token, so an OperationCanceledException in one is its failure too (DECISIONS R9-M12: an operation given no token has no
+    // cancellation). The one predicate of every projection catch, the compiler's, the check entry's and the language server's.
+    internal static bool OptionalHoverFailure(Exception ex) => ex is not PendingInputException;
 }
 
 internal sealed class HoverLimitException(string message) : Exception(message);

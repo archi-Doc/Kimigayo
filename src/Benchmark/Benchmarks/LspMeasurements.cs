@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using Kimi.Checking;
+using Kimi.Csp;
 using Kimi.Lsp;
 
 namespace Benchmark;
@@ -40,8 +41,8 @@ internal static class LspMeasurements
         var list = new List<LspDiagnostic>(diagnostics);
         var contributions = new List<LspDiagnostic[]> { diagnostics[..100], diagnostics[50..150] };
         LspDiagnostic[]? payload = null;
-        results.Add(new { name = "order200Diagnostics", cost = Measure(() => payload = WorkspaceCheck.Order(list)) });
-        results.Add(new { name = "merge2x100Diagnostics", cost = Measure(() => payload = WorkspaceCheck.Merge(contributions)) });
+        results.Add(new { name = "order200Diagnostics", cost = Measure(() => payload = DiagnosticPlacement.Order(list)) });
+        results.Add(new { name = "merge2x100Diagnostics", cost = Measure(() => payload = DiagnosticPlacement.Merge(contributions)) });
 
         var directory = Path.Combine(Path.GetTempPath(), "kimi-lsp-measurements");
         var files = Enumerable.Range(0, 1000).Select(i => Path.Combine(directory, i.ToString("D4") + ".kimi")).ToArray();

@@ -196,8 +196,9 @@ public sealed class NamedConditionTest
         Assert.True(c.Analyze().IsVerified, MinimalEmissionTest.Describe(c));
     }
 
-    // SPEC 13.6.5, 13.6.1, 15.1.5: what a cast refuses, one record a term: a target that is no `s/D` or no target of `is`, judged before the operand;
-    // an operand that is no object handle, or one that no row of an upcast takes to `s`; an access that its path does not grant.
+    // SPEC 13.6.5, 13.6.1, 15.1.5: what a cast refuses, one record a term: a target that is no `s/D` or no target of `is`, by an alias too (18.2.2),
+    // judged before the operand; an operand that is no object handle, or one that no row of an upcast takes to `s`; an access that its path does
+    // not grant.
     [Theory]
     [InlineData("func f(n: Option<i32>)\n    if n as x: i32 => ()", "InvalidTypeFormation_Kd: i32")]
     [InlineData("func f(p: objref/Animal)\n    if p as x: ref/Dog => ()", "InvalidTypeFormation_Kd: ref/Dog")]
@@ -205,6 +206,10 @@ public sealed class NamedConditionTest
     [InlineData("func f<T>(p: objref/Animal, like: ref/T)\n    if p as x: objref/T => ()", "InvalidTypeFormation_Kd: objref/T")]
     [InlineData("struct Loose : Animal\n    Self is not ObjectPayload\nfunc f(p: objref/Animal)\n    if p as x: objref/Loose => ()", "NotObjectPayload_Kd: objref/Loose")]
     [InlineData("func f(p: objref/Animal)\n    if p as x: objref{p}/Dog => ()", "MisplacedSyntax_Kd: objref{p}/Dog")]
+    [InlineData("alias Hound = Dog\nalias Held = obj/Hound\nfunc f(p: obj/Animal)\n    if p as x: objref/Hound => ()\n    if p@move as x: Held => ()")]
+    [InlineData("alias Seen = objref{static}/Dog\nfunc f(p: objref/Animal)\n    if p as x: Seen => ()", "InvalidTypeFormation_Kd: Seen")]
+    [InlineData("contract Kennel\n    associate Item\nstruct S\n    Self is Kennel\n    associate Item is Dog\nalias Kept = S.Item\nfunc f(p: objref/Animal)\n    if p as x: objref/Kept => ()", "InvalidTypeFormation_Kd: objref/Kept")]
+    [InlineData("contract Kennel\n    associate Item\nstruct S\n    Self is Kennel\n    associate Item is Dog\nalias Held = obj/S.Item\nfunc f(p: obj/Animal)\n    if p@move as x: Held => ()", "InvalidTypeFormation_Kd: Held")]
     [InlineData("func f(n: i32)\n    if n as x: ref/Dog => ()", "InvalidTypeFormation_Kd: ref/Dog")]
     [InlineData("func f(p: Option<Option<obj/Animal>>)\n    if p as x: objref/Dog => ()", "TypeMismatch_Kd: p")]
     [InlineData("func f(p: ref/Dog)\n    if p as x: objref/Dog => ()", "TypeMismatch_Kd: p")]
