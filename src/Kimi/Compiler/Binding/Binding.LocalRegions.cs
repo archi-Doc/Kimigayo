@@ -5640,6 +5640,7 @@ public sealed partial class Binding
                 }
 
                 this.waitingCandidates[m] = (first, this.waitingEntries.Count - first);
+                this.waitingMembers[member] = m; // its index, complemented while those that its value names are published first, removed then
             }
         }
 
@@ -5678,9 +5679,9 @@ public sealed partial class Binding
     // A closing set's variable (FixWaiting), closed. A `let` member is published with the value its declaration fixes (LetCandidate) once each
     // region that value names is, at any depth, so that its value reads theirs through (PublishRegionValue) and names no region with a value.
     // A region named is of another variable of the set, or of one closed already, a candidate's waiting atoms being bounds the visit
-    // followed, or a fellow off the member's cycle in the case its value was read at (CaseValue). Two fellows whose values name each other,
-    // each read in a case where the other's bound is absent, have no one value: the located limit (RegionLimit). A `var`
-    // region named has none to wait for: a `let` member of its variable may name this one in another case (PLAN G3180). With no value the member
+    // followed, or a fellow off the member's cycle in the case its value was read at (CaseValue). Two members of the set whose
+    // values name each other, each read in a case where the other's bound is absent, have no one value, fellows or not: the located limit (RegionLimit;
+    // PLAN G3180). A `var` region named has none to wait for: a `let` member of its variable may name this one in another case. With no value the member
     // is fixed with none. A local input joined with a `let` slot (DeclaredInput) stays inferred. Every set's values are read
     // before any of its members is published, so this order changes none.
     private void PublishWaiting(int variable)
@@ -5710,15 +5711,10 @@ public sealed partial class Binding
 
         for (var m = run.Start; m < run.Start + run.Count; m++)
         {
-            this.waitingMembers[this.outlivesMembers[m]] = m; // its index, complemented while its fellows are published first, removed then
-        }
-
-        for (var m = run.Start; m < run.Start + run.Count; m++)
-        {
             _ = Publish(this.outlivesMembers[m]);
         }
 
-        // Publishes `member` after the fellows its value names; false while its own publication waits for them.
+        // Publishes `member` after those of the set that its value names; false while its own publication waits for them.
         bool Publish(BoundOrigin member)
         {
             if (!this.waitingMembers.TryGetValue(member, out var at))
