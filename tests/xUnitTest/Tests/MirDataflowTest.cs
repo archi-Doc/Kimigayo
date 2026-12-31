@@ -15,8 +15,8 @@ public sealed class MirDataflowTest
 {
     // R4-M158: over every body of the MIR goldens' sources, as each compilation builds them, and of the library (MirBuildTest.LibraryBuild,
     // PLAN G951 U2), each block's entry state after the backward solve is the least fixed point of the blocks themselves, a block joining
-    // the state of each successor its state flows into forward: a P1 block its runtime successors' and a successor's only the checks
-    // reach, any other block its successors' only the checks reach (SPEC 14.10.3).
+    // the state of each successor its state flows into forward: along a runtime edge one as many stops from the entry as it, along a
+    // CheckTarget one that is one stop further (SPEC 14.10.3; DECISIONS Q123).
     [Fact]
     public void BackwardSolvesTheLeastFixedPoint()
     {
@@ -72,10 +72,39 @@ public sealed class MirDataflowTest
         body.Terminate(exit, MirTerminator.Return(default));
         var flow = new MirDataflow(new MirReach(), null);
         flow.Begin(body);
-        var marks = new Marks(flow.Prepare(0, 1, 1, out _)!, new ulong[2]);
+        var marks = new Marks(flow.Prepare(0, 1, 1, out _)!, new ulong[2], new int[2]);
         flow.Forward(ref marks);
         flow.Replay(ref marks);
         Assert.Equal(0b110UL, marks.Entries[exit]);
+    }
+
+    // SPEC 14.10.3 (DECISIONS Q123): a block's stops are counted by walks that take each block once, and a solve settles code behind stops as
+    // it does reached code, so the blocks it applies grow with the body: stops in a row, one in each arm of a long match, and one in each
+    // body of nested loops.
+    [Theory]
+    [InlineData("row")]
+    [InlineData("match")]
+    [InlineData("loops")]
+    public void StopsScaleLinearly(string shape)
+    {
+        foreach (var n in new[] { 20, 80 })
+        {
+            var text = shape switch
+            {
+                "row" => string.Concat(Enumerable.Repeat("    if c => return 1 else => fail()\n", n)),
+                "match" => "    match x\n" + string.Concat(Enumerable.Range(0, n).Select(static i => $"        {i} => fail()\n")) + "        _ => return 1\n",
+                _ => string.Concat(Enumerable.Range(0, n / 4).Select(static i => $"{new string(' ', (4 * i) + 4)}while c\n{new string(' ', (4 * i) + 8)}if c => return {i}\n")) +
+                    new string(' ', n + 4) + "fail()\n",
+            };
+            var program = MirBuildTest.Compile("func fail() -> Never => $abort(\"no\")\nfunc f(c: bool, x: i32) -> i32\n" + text + "    return 2\n").BuildMir();
+            var body = program.Bodies.ToArray().Single(static b => b.Key.Decl?.Name == "f");
+            var flow = new MirDataflow(new MirReach(), null);
+            flow.Begin(body);
+            var blocks = body.Blocks.Length;
+            var marks = new Marks(flow.Prepare(0, 1, 1, out _)!, new ulong[blocks], new int[blocks]);
+            flow.Forward(ref marks);
+            Assert.InRange(marks.Applied.Sum(), blocks, 3 * blocks);
+        }
     }
 
     // G213 (DECISIONS R4-M132, R4-M15a): the one record of an arena over the analyses' byte limit is OwnershipStorageLimit_Kd at the body in
@@ -126,14 +155,29 @@ public sealed class MirDataflowTest
         return (flow, live.Entries);
     }
 
-    // The same liveness as a fixed point of every block, iterated over all blocks until no entry state grows, a block's phase from its own
-    // runtime walk; a successor only the checks reach takes any edge, a runtime one only a P1 block's runtime edges.
+    // The same liveness as a fixed point of every block, iterated over all blocks until no entry state grows, each block's stops the fewest
+    // CheckTargets on a way to it from the entry, relaxed over all edges until none falls.
     private static ulong[] FixedPoint(MirBody body)
     {
         var words = Words(body);
-        var runtime = new MirReach();
-        runtime.Clear(body.Blocks.Length);
-        runtime.Walk(body, 0, checks: false);
+        var stops = new int[body.Blocks.Length];
+        Array.Fill(stops, int.MaxValue, 1, stops.Length - 1);
+        for (var fell = true; fell;)
+        {
+            fell = false;
+            for (var b = 0; b < stops.Length; b++)
+            {
+                var terminator = body.Blocks[b].Terminator;
+                for (var i = -1; stops[b] < int.MaxValue && i < MirUses.Successors(terminator); i++)
+                {
+                    if (MirUses.Successor(body, terminator, i) is >= 0 and var successor && stops[b] + (i < 0 ? 1 : 0) is var count && count < stops[successor])
+                    {
+                        (stops[successor], fell) = (count, true);
+                    }
+                }
+            }
+        }
+
         var (state, entries) = (new ulong[words], new ulong[body.Blocks.Length * words]);
         var live = new Liveness(body, state, new ulong[entries.Length]);
         for (var grew = true; grew;)
@@ -145,7 +189,7 @@ public sealed class MirDataflowTest
                 var terminator = body.Blocks[b].Terminator;
                 for (var i = -1; i < MirUses.Successors(terminator); i++)
                 {
-                    if (MirUses.Successor(body, terminator, i) is >= 0 and var successor && (!runtime[successor] || (runtime[b] && i >= 0)))
+                    if (MirUses.Successor(body, terminator, i) is >= 0 and var successor && stops[successor] == stops[b] + (i < 0 ? 1 : 0))
                     {
                         MirDataflow.Union(state, entries.AsSpan(successor * words, words));
                     }
@@ -216,18 +260,24 @@ public sealed class MirDataflowTest
         }
     }
 
-    // A forward problem of one word whose edge i sets bit i + 1, recording each block's state at its entry.
-    private readonly struct Marks(ulong[] state, ulong[] entries) : IMirFlow
+    // A forward problem of one word whose edge i sets bit i + 1, recording each block's state at its entry and how often it was applied.
+    private readonly struct Marks(ulong[] state, ulong[] entries, int[] applied) : IMirFlow
     {
         internal ulong[] Entries => entries;
 
+        internal int[] Applied => applied;
+
         public void Entry() => state[0] = 0;
 
-        public void Block(int block) => entries[block] = state[0];
+        public void Block(int block)
+        {
+            entries[block] = state[0];
+            applied[block]++;
+        }
 
         public bool Edge(int block, int edge, Span<ulong> into)
         {
-            into[0] = state[0] | (1UL << (edge + 1));
+            into[0] = state[0] | (1UL << ((edge + 1) & 63));
             return true;
         }
 

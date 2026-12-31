@@ -363,8 +363,10 @@ public sealed partial class Binding
         var name = TypeSpelling(syntax);
         if (syntax is MemberAccessKoto member)
         {
-            // A path that names a group's Property, accessible or not (SPEC 9.6, 9.4): a question, whose record is the length's.
-            return TypeSpelling(member.Right) is { } right && this.TypeName(member.Left, scope) is { Declaration: GroupKoto } group && this.scopes.ContainsKey(group.Declaration) &&
+            // A path that names a group's Property, accessible or not (SPEC 9.6, 9.4): a question, whose record is the length's. A module's root, as `Kimi` in
+            // `Kimi.End`, has none (SPEC 6.1.1): its members are Containers and aliases.
+            return TypeSpelling(member.Right) is { } right && this.TypeName(member.Left, scope) is { Declaration: GroupKoto { IsRoot: false } } group &&
+                this.scopes.ContainsKey(group.Declaration) &&
                 this.LookupMember(this.OwnType(group)!, right, scope, LookupRole.Value) is var found && (found.Member ?? found.Hidden)?.Kind == BindingSymbolKind.Property;
         }
 
