@@ -173,7 +173,7 @@ internal sealed partial class MirBuilder
             else
             {
                 var role = local.Role == MirLocalRole.Result ? MirLocalRole.None : local.Role;
-                mapped = this.body.AddLocal(compilation.Types, local with { Type = this.FoldType(local.Type, subst), Source = this.FoldInfo(local.Source), Role = role });
+                mapped = this.body.AddLocal(compilation.Types, local with { Type = this.FoldType(local.Type, subst), Given = null, Source = this.FoldInfo(local.Source), Role = role });
             }
 
             map.Add(mapped);
