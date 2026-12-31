@@ -103,6 +103,9 @@ public partial class LayoutTest
     [Theory]
     [InlineData("struct S\n    var a: u8\n    var b: i64\n    var c: u16", "S", "{ [0 x i64], [16 x i8] }", 16, 8, "10,0,8")]
     [InlineData("#Layout(\"C\")\nstruct S\n    var a: u8\n    var b: u64\n    var c: u8", "S", "{ i8, i64, i8 }", 24, 8, "0,8,16")]
+    [InlineData("#Layout(\"C\")\nstruct P\n    var x: i32\n    var y: i32\n#Layout(\"C\")\nstruct S\n    var a: u8\n    var b: P\n    var c: raw/P", "S", "{ i8, { [0 x i32], [8 x i8] }, ptr }", 24, 8, "0,4,16")]
+    [InlineData("struct P\n    var x: u8\n    var y: i128\n#Layout(\"C\")\nstruct S\n    var a: u8\n    var b: P\n    var c: Option<u16>", "S", "{ i8, { [0 x i128], [32 x i8] }, { [0 x i32], [8 x i8] } }", 64, 16, "0,16,48")]
+    [InlineData("#Layout(\"C\")\nstruct S\n    var a: string\n    var b: Array<i32>\n    var c: (u8, u16)", "S", "{ %kimi.string, { ptr, i64, i64 }, { [0 x i16], [4 x i8] } }", 56, 8, "0,24,48")]
     // IMPL 21.6 (OSF3a): Kimi.X86's interrupt frame, the processor's push in 64-bit mode, whose storage OSF3b's entry takes byval.
     [InlineData("", "X86.InterruptFrame", "{ i64, i64, i64, i64, i64 }", 40, 8, "0,8,16,24,32")]
     [InlineData("", "(u8, i32, bool)", "{ [0 x i32], [8 x i8] }", 8, 4, "4,0,5")]
@@ -121,6 +124,28 @@ public partial class LayoutTest
         var value = c.Layout.Of(probed).Value!;
         Assert.Equal((storage, size, alignment, size, storage, "ptr"), Row(value));
         Assert.Equal(offsets, string.Join(',', value.Layout.FieldOffsets.ToArray()));
+    }
+
+    [Fact]
+    public void ACLayoutsTextHoldsNoOtherPlacementsText()
+    {
+        // IMPL 21.1.2 (PLAN G4175; fail-before: each level held the text of the one below twice, 2^27 texts here, and the compiler ran out
+        // of memory): a C-layout struct of two C-layout Fields, 27 deep, writes each as its bytes. Laid out from the lowest level up, so
+        // the first text that grows ends the test.
+        var source = new StringBuilder("#Layout(\"C\")\nstruct C0\n    var a: i32\n    var b: i32\n");
+        for (var i = 1; i <= 27; i++)
+        {
+            source.Append($"#Layout(\"C\")\nstruct C{i}\n    var a: C{i - 1}\n    var b: C{i - 1}\n");
+        }
+
+        var c = CompilationTestHelper.BindSuccess(source.ToString());
+        for (var i = 1; i <= 27; i++)
+        {
+            var layout = c.Layout.Of(Declared(c, "C" + i)).Value!.Layout;
+            var half = 4 << i;
+            Assert.Equal(($"{{ {{ [0 x i32], [{half} x i8] }}, {{ [0 x i32], [{half} x i8] }} }}", 2 * half, 4), (layout.StorageType, layout.Size, layout.Alignment));
+            Assert.Equal(new[] { 0, half }, layout.FieldOffsets.ToArray());
+        }
     }
 
     [Fact]
