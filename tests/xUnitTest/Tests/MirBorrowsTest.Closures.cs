@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Text.RegularExpressions;
 using Kimi;
 using Kimi.Compiler;
 using Kimi.Compiler.Mir;
@@ -1347,6 +1348,52 @@ public sealed partial class MirBorrowsTest
         });
     }
 
+    // SPEC 15.6, 15.6.4, 15.6.5 (PLAN G4118, G4160): a nested body tells what it brings from one value to another, asked by the names at both ends. So a label keeps the title where a callback puts it (`put`), at any depth, and not
+    // where one prints it and puts the text that stays, `safe` (`read`), whether the callback is called or handed on: that the title's region is read as `a` there is a premise of the callback alone. A value that the callback alone
+    // has, as a copy of the label or a view of it, is another than the label, although their Types name one Origin. `@B` is what the innermost body does.
+    [Theory]
+    [InlineData("let go = func [text, safe] (s: uniq/X)|        @B|    for slot in slots@follow@uniq => go(slot)", "s.put(text)", "Console.writeLine(text)|@Is.put(safe)")]
+    [InlineData("var go = func [text, safe] (s: uniq/X)|        @B|    each(slots, go@uniq)", "s.put(text)", "Console.writeLine(text)|@Is.put(safe)")]
+    [InlineData("let go = func [text, safe] (slot: uniq/X)|        var step = func [text, safe] (s: uniq/X)|            @B|        turn(slot, step@uniq)|    for slot in slots@follow@uniq => go(slot)", "s.put(text)", "Console.writeLine(text)|@Is.put(safe)")]
+    [InlineData("var go = func [text, safe] (slot: uniq/X)|        var step = func [text, safe] (s: uniq/X)|            @B|        turn(slot, step@uniq)|    each(slots, go@uniq)", "s.put(text)", "Console.writeLine(text)|@Is.put(safe)")]
+    [InlineData("var go = func [text, safe] (slot: uniq/X)|        var note = safe|        var step = func [text, var note] (s: uniq/X)|            @B|        turn(slot, step@uniq)|        turn(slot, step@uniq)|    each(slots, go@uniq)", "s.put(note)|@Inote = text", "s.put(note)|@IConsole.writeLine(text)")]
+    [InlineData("let set = func [] (s: uniq/X, t: ref{a}/string) => s.put(t)|    let log = func [] (t: ref{a}/string) => Console.writeLine(t)|    let go = func [text, safe, set, log] (s: uniq/X)|        @B|    for slot in slots@follow@uniq => go(slot)", "set(s, text)", "log(text)|@Iset(s, safe)")]
+    [InlineData("let set = func [] (s: uniq/X, t: ref{a}/string) => s.put(t)|    let log = func [] (t: ref{a}/string) => Console.writeLine(t)|    var go = func [text, safe, set, log] (s: uniq/X)|        @B|    each(slots, go@uniq)", "set(s, text)", "log(text)|@Iset(s, safe)")]
+    [InlineData("var go = func [text] (slot: uniq/X)|        var mine = slot@follow|        mine.put(text)|        @B|    each(slots, go@uniq)", "slot@follow = mine", "mine.show()")]
+    [InlineData("var go = func [text] (slot: uniq/X)|        let row = Row<X, ref{a}/string>.init(slot@follow@ref, text)|        @B|    each(slots, go@uniq)", "slot.put(row.value)", "row.slot.show()")]
+    [InlineData("var go = func [text] (slot: uniq/X)|        match find<X, ref{a}/string>(slot@follow@ref, text)|            .Some(let view) => view.show()|            .None => ()|        @B|    each(slots, go@uniq)", "slot.put(text)", "slot.show()")]
+    public void ACallbackKeepsTheTitleThatItPutsAndNotTheOneThatItReads(string use, string put, string read)
+    {
+        const string Write = "    names@follow = [\"second\"]|";
+        const string Helpers = "struct Row<Y, V> {origin s}|    Y is Slot<V>|    V is Copy|    public let slot: ref{s}/Y|    public let value: V|    public init(slot: ref{s}/Y, value: V)|        self.slot = slot|        self.value = value|" +
+            "func find<Y, V>(slot: ref{origin k}/Y, value: V) -> Option<ref{k}/Y>|    Y is Slot<V>|    return .Some(slot)|";
+        var line = use[..use.IndexOf("@B", StringComparison.Ordinal)];
+        string Of(string title, string body, string end)
+            => Records((LabelTypes.Replace("struct Label {origin a}|", "struct Label {origin a}|    Self is Copy|", StringComparison.Ordinal) + Helpers +
+                $"func relabel<X>(slots: uniq/Array<X>, names: uniq{{origin a}}/Array<string>, safe: ref{{a}}/string)|    X is Slot<ref{{a}}/string>|    X is Copy|    {title}|    " +
+                use.Replace("@B", body, StringComparison.Ordinal).Replace("@I", line[(line.LastIndexOf('|') + 1)..], StringComparison.Ordinal) + $"|{end}    slots@follow[0].show()|public func main() => ()|").Replace('|', '\n'));
+        Assert.All(new[] { "let text = names@follow[0]@ref", "var text = names@follow[0]@ref|    if names@follow.length > 1 => text = names@follow[1]@ref" }, title =>
+        {
+            Assert.Equal("ComparisonLoanConflict_Kd names@follow = [\"second\"]", Of(title, put, Write));
+            Assert.Equal(string.Empty, Of(title, put, string.Empty));
+            Assert.Equal(string.Empty, Of(title, read, Write));
+        });
+    }
+
+    // The same where a clause of a local function alone, and no Type in its signature, names the Origin that the labels take their texts at, also a meet of two.
+    [Theory]
+    [InlineData("ref{a}/string")]
+    [InlineData("ref{a and b}/string")]
+    public void AClauseOfANestedFunctionAloneNamesWhereTheTitleGoes(string line)
+    {
+        string Of(string body)
+            => Records((LabelTypes + $"func relabel<X>(slots: uniq/Array<X>, names: uniq{{origin a}}/Array<string>, notes: uniq{{origin b}}/Array<string>)|    X is Slot<{line}>|    let text = names@follow[0]@ref|" +
+                $"    func note<O>(slot: uniq/X, value: O)|        O is Option<{line}>|        match value|            .Some(let t) => {body}|            .None => ()|    let go = func [text] (slot: uniq/X) => note<Option<{line}>>(slot, .Some(text))|" +
+                "    for slot in slots@follow@uniq => go(slot)|    names@follow = [\"second\"]|    slots@follow[0].show()|public func main() => ()|").Replace('|', '\n'));
+        Assert.Equal("ComparisonLoanConflict_Kd names@follow = [\"second\"]", Of("slot.put(t)"));
+        Assert.Equal(string.Empty, Of("Console.writeLine(t)"));
+    }
+
     // SPEC 15.6, 15.6.5 (DECISIONS R7-M815): a call in a nested body passes no Loan into an argument at an Origin that stands there only behind a shared layer, as a call of the body around it: a helper that has the label by
     // `ref/Y` may read it beside the title, whatever its clause relates, and the titles may change afterwards. Given the label by `uniq/Y` it keeps the title there.
     [Theory]
@@ -1364,6 +1411,82 @@ public sealed partial class MirBorrowsTest
             Assert.Equal("ComparisonLoanConflict_Kd names@follow = [\"second\"]", Of(title, "uniq/Y", "slot", "slot.put(value@move)"));
         });
     }
+
+    // SPEC 15.6.5, 15.6.4 (PLAN G4171, DECISIONS R7-M815): a nested body locks a cell and puts a line into the guard, so the cell keeps the line, whether the guard writes it at once or when it is dropped. The lock leads from
+    // the guard to the cell and the put from the line to the guard, which no body around has a place for: what the one leaves there the other passes on. A body that prints the line beside the guard relates it to nothing. `@B` is what the body does with `@Y`.
+    [Theory]
+    [InlineData("var f = func [] (m: uniq/M, y: ref{q}/i32) -> ()|        @B|    f(m, line)", "y")]
+    [InlineData("let f = func [] (m: uniq/M, y: ref{q}/i32) -> ()|        @B|    f(m, line)", "y")]
+    [InlineData("var f = func [line] (m: uniq/M) -> ()|        @B|    f(m)", "line")]
+    [InlineData("var f = func [line] (m: uniq/M) -> ()|        @B|    each(m, f@uniq)", "line")]
+    [InlineData("var f = func [line] (m: uniq/M) -> ()|        let inner = func [line] (m: uniq/M) -> ()|            @B|        inner(m)|    f(m)", "line")]
+    [InlineData("func f(m: uniq/M, y: ref{q}/i32) -> ()|        @B|    f(m, line)", "y")]
+    public void ANestedBodyKeepsWhatItPutsIntoAGuardInWhatItLocks(string use, string line)
+    {
+        const string AtOnce = "    public init(t: uniq{a}/T) => self.t = t|    public func put(self: uniq/Self, x: T) -> () => self.t@follow = x@move|";
+        const string WhenDropped = "    var x: Option<T>|    public init(t: uniq{a}/T)|        self.t = t|        self.x = .None|    public func put(self: uniq/Self, x: T) -> () => self.x = .Some(x@move)|" +
+            "    drop|        match self.x@exchange(.None)|            .Some(let v) => self.t@follow = v@move|            .None => ()|";
+        string[] own = ["var g = m.lock()|@Ig.put(@Y)", "var g = Option.Some(m.lock())|@Imatch g@uniq|@I    .Some(let s) => s.put(@Y)|@I    .None => ()|@Ig = .None"];
+        string[] puts = line == "y" ? [.. own, "let g = fill(m.lock(), @Y)", "_ = fill(m.lock(), @Y)"] : own; // `fill` takes a line of the Contract's own Type.
+        string[] prints = ["var g = m.lock()|@IConsole.writeLine(\"\\(@Y@follow)\")", "let g = m.lock()|@IConsole.writeLine(\"\\(@Y@follow)\")"];
+        var inside = use[(use[..use.IndexOf("@B", StringComparison.Ordinal)].LastIndexOf('|') + 1)..use.IndexOf("@B", StringComparison.Ordinal)];
+        string Of(string guard, string body, string end)
+            => Records(("contract Put<E>|    func put(self: uniq/Self, x: E) -> ()|contract Lock<E>|    associate G{origin a} is Put<E> for uniq{a}/Self|    func lock(self: uniq{origin a}/Self) -> Self.G{a}|" +
+                $"struct Guard<T> {{origin a}}|    Self is Put<T>|    let t: uniq{{a}}/T|{guard}struct Cell<T>|    Self is Lock<T>|    associate Lock<T>.G{{origin a}} is Guard<T>{{a}}|    public var r: T|    public init(r: T) => self.r = r@move|" +
+                "    public func lock(self: uniq{origin a}/Self) -> Guard<T>{a} => Guard.init(self.r@uniq)|func fill<G, E>(g: G, y: E) -> G|    G is Put<E>|    var k = g@move|    k.put(y@move)|    return k@move|" +
+                "func each<M, F>(m: uniq/M, f: uniq/F) -> ()|    F is Callable<uniq, (uniq/M) -> ()>|    f(m)|func run<M>(m: uniq/M, h: uniq{origin q}/Array<i32>) -> ()|    M is Lock<ref{q}/i32>|    let line = h@follow[0]@ref|    " +
+                use.Replace("@B", body, StringComparison.Ordinal).Replace("@I", inside, StringComparison.Ordinal).Replace("@Y", line, StringComparison.Ordinal) +
+                $"|{end}public func main()|    var h: Array<i32> = [41, 42]|    let d: i32 = 7|    var c = Cell.init(d@ref)|    run(c@uniq, h@uniq)|    Console.writeLine(\"\\(c.r@follow)\")|").Replace('|', '\n'));
+        const string Write = "    h@follow = [1001, 1002, 1003]|";
+        Assert.All(new[] { AtOnce, WhenDropped }, guard =>
+        {
+            Assert.All(puts, body => Assert.Equal("ComparisonLoanConflict_Kd h@follow = [1001, 1002, 1003]", Of(guard, body, Write)));
+            Assert.All(puts, body => Assert.Equal(string.Empty, Of(guard, body, string.Empty)));
+            Assert.All(prints, body => Assert.Equal(string.Empty, Of(guard, body, Write)));
+        });
+    }
+
+    // SPEC 15.6.4: what such a body hands on by a guard is the line that it is given there, not its own borrow of the cell: nothing unseen names that Origin, so whatever the body calls was written for every choice of it. So a closure that holds
+    // the cell may be called again, and the lines may change where it only prints them. `@B(x)` puts `x` into the guard `g` or prints it.
+    [Theory]
+    [InlineData("Lock", "uniq/M", "do|        let k = m@follow@uniq|        var f = func [line, k@move] () -> ()|            var g = k.lock()|            @B(line)|        f()")]
+    [InlineData("Lock", "uniq/M", "do|        let k = m@follow@uniq|        var f = func [k@move] (y: ref{q}/i32) -> ()|            var g = k.lock()|            @B(y)|        f(line)")]
+    [InlineData("Lock", "uniq/M", "do|        var job = Job.init(m, line)|        var f = func [job@move] () -> ()|            var g = job.m.lock()|            @B(job.line)|        f()")]
+    [InlineData("Lock", "uniq/M", "let f = func [] (m: uniq/M, y: ref{q}/i32) -> ()|        func open(m: uniq/M, y: ref{q}/i32) -> M.G{m}|            var g = m.lock()|            @B(y)|            return g@move|        let g = open(m, y)|    f(m, line)")]
+    [InlineData("Room", "uniq/M", "let f = func [line] (m: uniq/M) -> ()|        let d = m.enter()|        var g = d@move.open()|        @B(line)|    f(m)")]
+    [InlineData("Lock", "uniq/M", "func f<F>(m: uniq/M, y: ref{q}/i32, w: F) -> ()|        F is Callable<(uniq/M.G{m}, ref{q}/i32) -> ()>|        var g = m.lock()|        w(g@uniq, y)|    f(m, line, func [] (g, y) => @B(y))")]
+    [InlineData("Lock", "uniq/M", "func open<F>(m: uniq/M, w: F) -> ()|        F is Callable<(uniq/M.G{m}) -> ()>|        var g = m.lock()|        w(g@uniq)|    let f = func [line] (m: uniq/M) -> () => open(m, func [line] (g) => @B(line))|    f(m)")]
+    public void ANestedBodyHandsOnTheLineAndNotTheBorrowOfWhatItLocks(string contract, string cell, string use)
+    {
+        const string Write = "    h@follow = []|";
+        Assert.Equal("ComparisonLoanConflict_Kd h@follow = []", Of("g.put(", ")", Write));
+        Assert.Equal(string.Empty, Of("g.put(", ")", string.Empty));
+        Assert.Equal(string.Empty, Of("Console.writeLine(\"\\(", "@follow)\")", Write));
+
+        string Of(string before, string after, string end)
+            => Records(Locking(contract, cell, Regex.Replace(use, @"@B\((.*?)\)", $"{before}$1{after}"), end));
+    }
+
+    // The same where the closure is called twice, also where it puts the line each time or takes the cell at a declared Origin, and where the cell is locked once more afterwards (`end`).
+    [Theory]
+    [InlineData("uniq/M", "let k = m@follow@uniq|        var f = func [k@move] () -> ()|            var g = k.lock()|        f()|        f()", "")]
+    [InlineData("uniq/M", "let k = m@follow@uniq|        var f = func [line, k@move] () -> ()|            var g = k.lock()|            Console.writeLine(\"\\(line@follow)\")|        f()|        f()", "")]
+    [InlineData("uniq/M", "let k = m@follow@uniq|        var f = func [k@move] (y: ref/i32) -> ()|            var g = k.lock()|            Console.writeLine(\"\\(y@follow)\")|        f(line)", "    h@follow = []|")]
+    [InlineData("uniq/M", "let k = m@follow@uniq|        var f = func [line, k@move] (y: ref{q}/i32) -> ()|            var g = k.lock()|            g.put(line)|        f(line)|        f(line)", "")]
+    [InlineData("uniq/M", "let k = m@follow@uniq|        var f = func [k@move] (y: ref{q}/i32) -> ()|            var g = k.lock()|            g.put(y)|        f(line)", "    var last = m.lock()|")]
+    [InlineData("uniq{origin o}/M", "var f = func [] (m: uniq{o}/M, y: ref{q}/i32) -> ()|            var g = m.lock()|            g.put(y)|        f(m, line)|        f(m, line)", "")]
+    public void AClosureThatLocksWhatItHoldsKeepsNoBorrowOfItself(string cell, string use, string end)
+        => Assert.Equal(string.Empty, Records(Locking("Lock", cell, $"do|        {use}", end)));
+
+    // SPEC 15.6.4: a premise names the borrow of the cell where the guard takes lines at this one choice alone, `M.G{o} is Put<ref{q}/i32>`: the cell keeps the line, and that borrow too, where the closure is called again.
+    [Theory]
+    [InlineData("g.put(y)|        f(m, line)", "    h@follow = []|", "ComparisonLoanConflict_Kd h@follow = []")]
+    [InlineData("g.put(y)|        f(m, line)", "", "")]
+    [InlineData("Console.writeLine(\"\\(y@follow)\")|        f(m, line)", "    h@follow = []|", "")]
+    [InlineData("g.put(y)|        f(m, line)|        f(m, line)", "", "ComparisonLoanConflict_Kd m")]
+    public void AGuardThatTakesLinesAtOneChoiceAloneRelatesAll(string body, string end, string records)
+        => Assert.Equal(records, Records(Locking("Lock", "uniq{origin o}/M", $"do|        var f = func [] (m: uniq{{o}}/M, y: ref{{q}}/i32) -> ()|            var g = m.lock()|            {body}", end)
+            .Replace("is Put<E> for uniq{a}/Self\n    func lock(", "for uniq{a}/Self\n    func lock(", StringComparison.Ordinal).Replace("    M is Lock<ref{q}/i32>\n", "    M is Lock<ref{q}/i32>\n    M.G{o} is Put<ref{q}/i32>\n", StringComparison.Ordinal)));
 
     // Such a name is each callable's own: what comes to `a` in the hands of one that prints it comes to no other's that puts a text of `a` into the label, and to no value beside them that has `a` in its Type.
     // An Origin that a use gives in a Type argument is no name of the callable's (`note<ref{a}/string>`).
@@ -1411,7 +1534,7 @@ public sealed partial class MirBorrowsTest
     [Theory]
     [InlineData("func relabel<X>(slots: uniq/Array<X>, names: uniq{origin a}/Array<string>)|    X is Slot<ref{a}/string>|    func fill<Y>(slot: uniq/Y, value: ref{origin o}/string)|        Y is Slot<ref{o}/string>|        Console.writeLine(value)|    fill(slots@follow[0]@uniq, names@follow[0]@ref)|    names@follow = [\"second\"]|    slots@follow[0].show()|")]
     [InlineData("func relabel<X>(slots: uniq/Array<X>, names: uniq{origin a}/Array<string>)|    X is Slot<ref{a}/string>|    let fill = func [] (slot: uniq/X, value: ref{a}/string, how: (uniq/X, ref{a}/string) -> ()) => Console.writeLine(value)|    fill(slots@follow[0]@uniq, names@follow[0]@ref, func (s: uniq/X, t: ref{a}/string) => s.put(t))|    names@follow = [\"second\"]|    slots@follow[0].show()|")]
-    [InlineData("contract It|    associate Item|func f<X>(x: ref/X, names: uniq{origin a}/Array<string>, slot: uniq/X.Item)|    X is It|    X.Item is ref{a}/string|    let title = names@follow[0]@ref|    var fill = func [title] (s: uniq/X.Item) => Console.writeLine(title)|    fill(slot)|    names@follow = [\"second\"]|    Console.writeLine(slot@follow)|")]
+    [InlineData("contract It|    associate Item|func f<X>(x: ref/X, names: uniq{origin a}/Array<string>, slot: uniq/X.Item)|    X is It|    X.Item is ref{a}/string|    var fill = func [] (s: uniq/X.Item, t: ref{a}/string) => Console.writeLine(t)|    fill(slot, names@follow[0]@ref)|    names@follow = [\"second\"]|    Console.writeLine(slot@follow)|")]
     public void WhatANestedBodysOwnSignatureStatesIsItsContract(string declaration)
         => Assert.Equal("ComparisonLoanConflict_Kd names@follow = [\"second\"]", Records((LabelTypes + declaration + "public func main() => ()|").Replace('|', '\n')));
 
@@ -1434,6 +1557,7 @@ public sealed partial class MirBorrowsTest
     [Theory]
     [InlineData("ref{b}/string", "Console.writeLine(title)|        pick(title@uniq, note)", false)]
     [InlineData("ref{b}/string", "pick(title@uniq, note)|        slot.put(title)", true)]
+    [InlineData("ref{b}/string", "slot.put(title)|        pick(title@uniq, note)", true)]
     [InlineData("ref/string", "slot.put(title)|        pick(title@uniq, note)", false)]
     [InlineData("ref/string", "slot.put(title)|        Console.writeLine(note)|        title = other", false)]
     [InlineData("ref/string", "slot.put(title)|        title = note", true)]
@@ -1451,6 +1575,49 @@ public sealed partial class MirBorrowsTest
             Labels(string.Empty, "let title = names@follow[0]@ref|    var fill = @W|    each(slots, fill@uniq)", string.Empty),
             "first of the names, long enough for the heap\n");
 
+    // SPEC 15.6.5: the line goes on also where it only outlives what the cell takes, `r`: by a clause or by the formation of a Type (`z`), over a local function in between, and from a region that the body infers.
+    [Theory]
+    [InlineData("i32", "    q outlives r|", "let f = func [] (m: uniq/M, y: ref{q}/i32) -> ()|        var g = m.lock()|        @B(y)|    f(m, line)")]
+    [InlineData("i32", "    q outlives r|", "let f = func [line] (m: uniq/M) -> ()|        var g = m.lock()|        @B(line)|    f(m)")]
+    [InlineData("i32", "    q outlives r|", "func f(m: uniq/M, y: ref{origin e}/i32) -> ()|        e outlives r|        var g = m.lock()|        @B(y)|    f(m, line)")]
+    [InlineData("i32", "    q outlives r|", "func put(m: uniq/M, y: ref{origin e}/i32) -> ()|        e outlives q|        var g = m.lock()|        @B(y)|    let f = func [line] (m: uniq/M) -> () => put(m, line)|    f(m)")]
+    [InlineData("ref{q}/i32", "", "let f = func [line] (m: uniq/M) -> ()|        var g = m.lock()|        @B(line)|    f(m)")]
+    [InlineData("i32", "    q outlives r|", "for x in h@follow@ref|        let f = func [x] (m: uniq/M) -> ()|            var g = m.lock()|            @B(x)|        f(m)")]
+    [InlineData("i32", "    q outlives r|", "var x = z|    if h@follow.length > 0 => x = line|    let f = func [x] (m: uniq/M) -> ()|        var g = m.lock()|        @B(x)|    f(m)")]
+    public void ANestedBodyHandsOnALineThatOutlivesWhatTheCellTakes(string behind, string clause, string use)
+    {
+        Assert.Equal("ComparisonLoanConflict_Kd h@follow = []", Of("g.put(", ")", "    h@follow = []|"));
+        Assert.Equal(string.Empty, Of("g.put(", ")", string.Empty));
+        Assert.Equal(string.Empty, Of("Console.writeLine(\"\\(", "@follow)\")", "    h@follow = []|"));
+
+        string Of(string before, string after, string end)
+            => Records(Locking("Lock", "uniq/M", Regex.Replace(use, @"@B\((.*?)\)", $"{before}$1{after}"), end)
+                .Replace("h: uniq{origin q}/Array<i32>)", $"h: uniq{{origin q}}/Array<i32>, z: ref{{origin r}}/{behind})", StringComparison.Ordinal)
+                .Replace("    M is Lock<ref{q}/i32>\n", "    M is Lock<ref{r}/i32>\n" + clause.Replace('|', '\n'), StringComparison.Ordinal));
+    }
+
+    // SPEC 15.6.4, 15.6.5: a nested body asks what something unseen may do as the body around it does, the last row. A callable that a struct holds, and a rule of an abstract Type, given, held, or at an Origin that each call
+    // chooses, may give back what it was given, so the list stays borrowed by its key. That a rule gives back no line is owed by its implementation (8.6.3); who calls it may count on that when each implementation is asked.
+    [Theory]
+    [InlineData("let f = func [c] (e: ref{a}/Array<i32>) -> ref{b}/i32 => c@follow.key(e)|    let r = f(e)")]
+    [InlineData("func f(c: ref/Keys{x: origin v, z: b}, e: ref{v}/Array<i32>) -> ref{b}/i32 => c@follow.key(e)|    let r = f(c, e)")]
+    [InlineData("let f = func [] (t: ref/T, p: ref/T.(Rules<ref{b}/i32>).R{a}, e: ref{a}/Array<i32>) -> ref{b}/i32 => p.apply(t.wrap(e))|    let r = f(t, p, e)")]
+    [InlineData("let f = func [p] (t: ref/T, e: ref{a}/Array<i32>) -> ref{b}/i32 => p.apply(t.wrap(e))|    let r = f(t, e)")]
+    [InlineData("func f(t: ref/T, e: ref{origin v}/Array<i32>, p: ref/T.(Rules<ref{b}/i32>).R{v}) -> ref{b}/i32 => p.apply(t.wrap(e))|    let r = f(t, e, p)")]
+    [InlineData("func f(t: ref/T, e: ref{origin v}/Array<i32>) -> T.(Rules<ref{b}/i32>).R{v}.In => t.wrap(e)|    let r = p.apply(f(t, e))")]
+    [InlineData("let r = p.apply(t.wrap(e))")]
+    public void ANestedBodyHandsOnWhatSomethingUnseenRelates(string use)
+    {
+        Assert.Equal("ComparisonLoanConflict_Kd m@follow = []", Of("m@follow = []|    return r@follow"));
+        Assert.Equal(string.Empty, Of("let n = r@follow|    m@follow = []|    return n"));
+
+        string Of(string end)
+            => Records(("contract Rule<B>|    associate In|    func apply(self: ref/Self, e: Self.In) -> B|contract Rules<B>|    associate R{origin a} is Rule<B>|    func wrap(self: ref/Self, e: ref{origin a}/Array<i32>) -> Self.R{a}.In|" +
+                "struct Keys {origin x, origin z}|    public let key: (ref{x}/Array<i32>) -> ref{z}/i32|    public init(key: (ref{x}/Array<i32>) -> ref{z}/i32) => self.key = key@move|" +
+                "func mid<T>(t: ref/T, m: uniq{origin a}/Array<i32>, k: ref{origin b}/i32, p: ref/T.(Rules<ref{b}/i32>).R{a}, c: ref/Keys{x: a, z: b}) -> i32|    T is Rules<ref{b}/i32>|" +
+                $"    let e: ref{{a}}/Array<i32> = m@follow@ref|    {use}|    {end}|public func main() => ()|").Replace('|', '\n'));
+    }
+
     // A program's Loan problems and located Unsupported_Kd in its own bodies, each with its function, subject, code and views (bit i for view
     // i), in ordinal order.
     private static string[] ViewProblems(string source)
@@ -1465,6 +1632,13 @@ public sealed partial class MirBorrowsTest
     private static string Associated(string program)
         => program.Replace("contract Slot<V>\n", "contract Slot<V>\n    associate Mark\n    func mark(self: ref/Self) -> Self.Mark\n", StringComparison.Ordinal)
             .Replace("=> self.text = .None\n", "=> self.text = .None\n    public func mark(self: ref/Self) -> i32 => 1\n", StringComparison.Ordinal);
+
+    // A cell, or a room with a desk in it, whose guard takes lines, and a function that has it with a list of lines, `h`, the first of which is `line`.
+    private static string Locking(string contract, string cell, string use, string end)
+        => ("contract Put<E>|    func put(self: uniq/Self, x: E) -> ()|contract Lock<E>|    associate G{origin a} is Put<E> for uniq{a}/Self|    func lock(self: uniq{origin a}/Self) -> Self.G{a}|" +
+            "contract Key<E>|    associate W is Put<E>|    func open(self: Self) -> Self.W|contract Room<E>|    associate D{origin a} is Key<E> for uniq{a}/Self|    func enter(self: uniq{origin a}/Self) -> Self.D{a}|" +
+            "struct Job<M> {origin s, origin t}|    public var m: uniq{s}/M|    public let line: ref{t}/i32|    public init(m: uniq{s}/M, line: ref{t}/i32)|        self.m = m|        self.line = line|" +
+            $"func run<M>(m: {cell}, h: uniq{{origin q}}/Array<i32>) -> ()|    M is {contract}<ref{{q}}/i32>|    let line = h@follow[0]@ref|    {use}|{end}public func main() => ()|").Replace('|', '\n');
 
     // A program that writes a title into each label of a list by `body` (`@W` the callback), then does `after`, and shows the first label.
     private static string Labels(string declarations, string body, string after)
