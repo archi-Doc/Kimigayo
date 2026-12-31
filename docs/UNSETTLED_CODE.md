@@ -3447,3 +3447,11 @@ public func main()
 - **Right by SPEC:** valid by its reviewer, not blind: the closed `bool` refutes the first part and the Closure is no Copy, so the first `run` is inapplicable (10.8, Unbound slots). **Today:** `AmbiguousBinding_Kd` 12:12 (dev cd2811893; the same with Q-1853).
 - **Cause:** a clause with `or` gives no one call signature (10.5.2), so its closed parts are not judged while `T` is open.
 - **Why it is not fixed:** no line says what a function is for that takes a job or anything that is Copy. No harm: refused.
+
+## UC259 A source that is a named pipe
+
+- **Program:** `kimi check \\.\pipe\A.kimi`, where another program writes `func one() -> i32 => 1` into the pipe.
+- **Right by SPEC:** nothing says that a source must be a file on a disk; the text is valid.
+- **Today:** (with Q-1894) `SourceReadFailed_Kd`, a failed read; before it the pipe was read to its end.
+- **Cause:** `DiskReader` asks the open file for its length before it reads, and a pipe has none.
+- **Why it is not fixed:** nobody keeps a source in a pipe: it can be read once, and the editor, the lock and a second command need it again. No harm: the compiler says that it cannot read it.
