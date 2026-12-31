@@ -279,7 +279,7 @@ public sealed partial class Binding
         if (qualifierPath.Symbol is { Declaration: GroupKoto container } group && (!container.IsRoot || BracedName(member.Left) is not null))
         {
             recorded = member.Left;
-            if (this.BindContainerQualifier(member.Left, group, scope, this.TypeContext(member.Left, scope)) is not { } formed)
+            if (this.BindContainerQualifier(member.Left, group, scope, this.TypeContext(member.Left, scope) with { SuppressOuter = true }) is not { } formed)
             {
                 return null;
             }
@@ -340,7 +340,7 @@ public sealed partial class Binding
         {
             // SPEC 15.3.1: such a left forms no Type for its member; the lists on its path are read all the same.
             return qualifier is not null && HasBracedSegment(member.Left) &&
-                this.BindContainerQualifier(member.Left, qualifier, scope, this.TypeContext(member.Left, scope)) is null
+                this.BindContainerQualifier(member.Left, qualifier, scope, this.TypeContext(member.Left, scope) with { SuppressOuter = true }) is null
                 ? null : this.QualifierSelection(member, qualifier, name, scope, null);
         }
 
@@ -368,7 +368,7 @@ public sealed partial class Binding
 
         if (qualifier.Declaration is GroupKoto group && (!group.IsRoot || BracedName(member.Left) is not null))
         {
-            return this.BindContainerQualifier(member.Left, qualifier, scope, this.TypeContext(member.Left, scope)) is { } groupType ? this.QualifierSelection(member, qualifier, name, scope, groupType) : null;
+            return this.BindContainerQualifier(member.Left, qualifier, scope, this.TypeContext(member.Left, scope) with { SuppressOuter = true }) is { } groupType ? this.QualifierSelection(member, qualifier, name, scope, groupType) : null;
         }
 
         return this.QualifierSelection(member, qualifier, name, scope, null);
