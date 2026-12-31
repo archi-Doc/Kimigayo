@@ -62,6 +62,22 @@ public sealed class LspInputTest
         Assert.Same(stored.Digest, stored.Digest);
     }
 
+    // SPEC 23.2.1, 23.2.2: closed inputs give what was asked for before and observe nothing more; a further question is the compiler's fault and no
+    // failure to read an input.
+    [Fact]
+    public void ClosedInputsObserveNothingMore()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "kimi-closed");
+        var observed = 0;
+        var inputs = new ObservedInputs(_ => new() { Stamp = ++observed });
+        var state = inputs.Read(InputKey.File(folder));
+        Assert.Same(state, Assert.Single(inputs.Close()).Value);
+        Assert.Same(state, inputs.Read(InputKey.File(folder)));
+        var ex = Assert.Throws<InvalidOperationException>(() => inputs.Read(InputKey.Listing(folder, InputKey.SourcePattern)));
+        Assert.False(CheckInputSource.IsReadFailure(ex));
+        Assert.Equal(1, observed);
+    }
+
     [Fact]
     public void AnExistingOverlayReusesTheDiskListing()
     {
