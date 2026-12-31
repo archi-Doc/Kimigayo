@@ -1,0 +1,120 @@
+// Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
+
+using Xunit;
+
+namespace XunitTest;
+
+public partial class LocalRegionInferenceTest
+{
+    // Containers that keep a function, and what a function that is handed on fills.
+    private const string Keepers = """
+        group Table
+            public let zero: i32 = 0
+        struct Row {origin s}
+            public let name: ref{s}/i32
+            public let score: i32
+            public init(name: ref{s}/i32, score: i32)
+                self.name = name
+                self.score = score
+        struct Hold<T, U>
+            public let f: (T) -> U
+            public init(f: (T) -> U) => self.f = f@move
+        struct Two<T, U>
+            public let f: (T) -> U
+            public let g: (T) -> U
+            public init(f: (T) -> U, g: (T) -> U)
+                self.f = f@move
+                self.g = g@move
+        struct Both<T, V, U>
+            public let f: (T, V) -> U
+            public init(f: (T, V) -> U) => self.f = f@move
+        struct Maker
+            public init() => ()
+            public func hold<T, U>(self: ref/Self, f: (T) -> U) -> Hold<T, U> => Hold<T, U>.init(f@move)
+        struct Fill<V>
+            public init() => ()
+            public func empty<F>(self: Self, set: F) -> Option<V>
+                F is Callable<(uniq/Option<V>) -> ()>
+                var out: Option<V> = .None
+                set(out@uniq)
+                return out@move
+            public func next<F>(self: Self, first: V, step: F) -> V
+                F is Callable<(V) -> V>
+                return step(first@move)
+        func hold<T, U>(f: (T) -> U) -> Hold<T, U> => Hold<T, U>.init(f@move)
+        func two<T, U>(f: (T) -> U, g: (T) -> U) -> Two<T, U> => Two<T, U>.init(f@move, g@move)
+        func both<T, V, U>(f: (T, V) -> U) -> Both<T, V, U> => Both<T, V, U>.init(f@move)
+        func tried<T>(f: (T) -> bool, sample: T) -> Hold<T, bool>
+            let passed = f(sample@move)
+            return Hold<T, bool>.init(f@move)
+        func show<T>(value: T) => ()
+        func owned<T>(value: T) -> ()
+            T is Owned
+        public func main() => ()
+
+        """;
+
+    private const string RowAt = "Row.init(a, 3)";
+    private const string RowThen = "Row.init(b, 9)";
+    private const string OverRow = "hold<ref/Row{s}, ref/i32>(func [] (r: ref/Row{s}) -> ref/i32";
+    private const string OrZero = "func [] (n: ref/i32) -> ref/i32 => if n@follow > 5 => n else => Table.zero@ref";
+    private const string Passes = "func [] (n: ref/i32) -> bool => n@follow > 5";
+
+    // SPEC 7.7.1 ("A written result Type is the function's own contract, which the body proves"), 15.4.4, 15.6.4: what a function gives back under its header, and proves by its input's
+    // well-formedness or as `static`, gives the Origin that the kept function's Type leaves open no value, in each way in which it is kept. So it takes a lender that is a local, whose
+    // Loan lasts as long as what it gave is read: written again behind the last read the program is valid, before it it is refused at that line alone.
+    [Theory]
+    [InlineData("a name", RowAt, RowThen, OverRow + " => r.name)", "kept.f(lender@ref)")]
+    [InlineData("the row's own score", RowAt, RowThen, OverRow + " => r.score@ref)", "kept.f(lender@ref)")]
+    [InlineData("either", RowAt, RowThen, OverRow + " => if r.score < 5 => r.name else => r.score@ref)", "kept.f(lender@ref)")]
+    [InlineData("a name or a fixed zero", RowAt, RowThen, OverRow + " => if r.score > 5 => r.name else => Table.zero@ref)", "kept.f(lender@ref)")]
+    [InlineData("result written", RowAt, RowThen, "hold<ref/Row{s}, ref/i32>(func [] (r: ref/Row{s}) -> ref{r}/i32 => r.name)", "kept.f(lender@ref)")]
+    [InlineData("parameter omitted", RowAt, RowThen, "hold<ref/Row{s}, ref/i32>(func [] (r) -> ref/i32 => r.name)", "kept.f(lender@ref)")]
+    [InlineData("exclusive", RowAt, RowThen, "hold<uniq/Row{s}, ref/i32>(func [] (r: uniq/Row{s}) -> ref/i32 => r.name)", "kept.f(lender@uniq)")]
+    [InlineData("a borrow of a borrow", "a", "b", "hold<ref/ref{s}/i32, ref/i32>(func [] (r: ref/ref{s}/i32) -> ref/i32 => r@follow)", "kept.f(lender@ref)")]
+    [InlineData("one lender", "3", "9", "hold<ref/i32, ref/i32>(func [] (n: ref/i32) -> ref/i32 => n)", "kept.f(lender@ref)")]
+    [InlineData("a number or a fixed zero", "3", "9", "hold<ref/i32, ref/i32>(" + OrZero + ")", "kept.f(lender@ref)")]
+    [InlineData("a fixed name", "Row.init(Table.zero@ref, 3)", "Row.init(Table.zero@ref, 9)", "hold<ref/Row{static}, ref/i32>(func [] (r: ref/Row{static}) -> ref/i32 => r.name)", "kept.f(lender@ref)")]
+    [InlineData("Option", RowAt, RowThen, "hold<ref/Row{s}, Option<ref/i32>>(func [] (r: ref/Row{s}) -> Option<ref/i32> => .Some(r.name))", "kept.f(lender@ref)")]
+    [InlineData("Tuple", RowAt, RowThen, "hold<ref/Row{s}, (ref/i32, i32)>(func [] (r: ref/Row{s}) -> (ref/i32, i32) => (r.name, r.score))", "kept.f(lender@ref)")]
+    [InlineData("a second input", RowAt, RowThen, "both<ref/Row{s}, ref/Row{s}, ref/i32>(func [] (p: ref/Row{s}, q: ref/Row{s}) -> ref{p}/i32 => q.name)", "kept.f(lender@ref, lender@ref)")]
+    [InlineData("a closure inside", RowAt, RowThen, OverRow + "\n        let inner = func [r] () => r.name\n        return inner()\n    )", "kept.f(lender@ref)")]
+    [InlineData("a method", RowAt, RowThen, "Maker.init()." + OverRow + " => r.name)", "kept.f(lender@ref)")]
+    [InlineData("a pair", RowAt, RowThen, "(" + OverRow + " => r.name), 1)", "kept.0.f(lender@ref)")]
+    [InlineData("two callbacks", RowAt, RowThen, "two<ref/Row{s}, ref/i32>(func [] (r: ref/Row{s}) -> ref/i32 => r.name, func [] (r: ref/Row{s}) -> ref/i32 => r.score@ref)", "kept.g(lender@ref)")]
+    [InlineData("a list", RowAt, RowThen, "[" + OverRow + " => r.name), " + OverRow + " => r.score@ref)]", "kept[1].f(lender@ref)")]
+    [InlineData("one of two", RowAt, RowThen, "if a@follow > 0 => " + OverRow + " => r.name) else => " + OverRow + " => r.score@ref)", "kept.f(lender@ref)")]
+    public void AKeptFunctionTakesWhatAnyCallLends(string form, string lender, string changed, string kept, string call)
+    {
+        var program = Keepers + $"func use(a: ref{{origin s}}/i32, b: ref{{s}}/i32)\n    let kept = {kept}\n    var lender = {lender}\n    let given = {call}\n";
+        CompilationTestHelper.AssertRecordsAtLines(form, program + $"    show(given)\n    lender = {changed}\n", string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines($"{form}, written again", program + $"    lender = {changed}\n    show(given)\n", $"ComparisonLoanConflict_Kd: lender = {changed}");
+    }
+
+    // SPEC 15.3.6, 10.8: what no signature tells is evidence: what a function that is handed on stores, a fixed borrow too, what it gives back and cannot prove by itself, and an argument beside
+    // it. SPEC 15.2.3, 15.6.5: an Origin that nothing gives a value is not Owned and is fixed without a premise in a nested body, however the function is kept.
+    [Theory]
+    [InlineData("stored", "let got = Fill<ref/i32>.init().empty(func [a] (out) => out@follow = .Some(a))", "let read = func [got] () -> Option<ref{s}/i32> => got", true)]
+    [InlineData("stored", "let got = Fill<ref/i32>.init().empty(func [a] (out) => out@follow = .Some(a))", "owned(got)", false)]
+    [InlineData("a fixed one stored", "let got = Fill<ref/i32>.init().empty(func [] (out) => out@follow = .Some(Table.zero@ref))", "owned(got)", true)]
+    [InlineData("a fixed one stored under a header", "let got = Fill<ref/i32>.init().empty(func [] (out: uniq/Option<ref/i32>) => out@follow = .Some(Table.zero@ref))", "owned(got)", true)]
+    [InlineData("a captured one given back", "let got = Fill<ref/i32>.init().next(Table.zero@ref, func [a] (n: ref/i32) -> ref/i32 => a)", "let read = func [got] () -> ref{s}/i32 => got", true)]
+    [InlineData("a captured one given back", "let got = Fill<ref/i32>.init().next(Table.zero@ref, func [a] (n: ref/i32) -> ref/i32 => a)", "owned(got)", false)]
+    [InlineData("a fixed sample", "let kept = tried<ref/i32>(" + Passes + ", Table.zero@ref)", "owned(kept@move)", true)]
+    [InlineData("no sample", "let kept = hold<ref/i32, bool>(" + Passes + ")", "owned(kept@move)", false)]
+    [InlineData("a number or a fixed zero", "let kept = hold<ref/i32, ref/i32>(" + OrZero + ")", "owned(kept@move)", false)]
+    [InlineData("a number or a fixed zero, inferred", "let kept = hold(" + OrZero + ")", "owned(kept@move)", false)]
+    [InlineData("a number or a fixed zero, the Type at the local", "let kept: Hold<ref/i32, ref/i32> = hold(" + OrZero + ")", "owned(kept@move)", false)]
+    public void WhatNoSignatureTellsGivesAnOriginItsValue(string form, string declaration, string use, bool valid)
+        => CompilationTestHelper.AssertRecordsAtLines($"{form}: {use}", Keepers + $"func use(a: ref{{origin s}}/i32)\n    {declaration}\n    {use}\n", valid ? string.Empty : $"UnprovenConstraint_Kd: {use}");
+
+    // The place that a sample gives the Type parameter stands beside the input's, written or inferred: the sample's Origin is the kept function's.
+    [Theory]
+    [InlineData("tried<ref/i32>(")]
+    [InlineData("tried(")]
+    public void ASampleFixesTheOriginOfAKeptFunction(string maker)
+        => CompilationTestHelper.AssertRecordsAtLines(
+            maker,
+            Keepers + $"func use(a: ref{{origin s}}/i32)\n    let kept = {maker}{Passes}, a)\n    let near: i32 = 9\n    show(kept.f(near@ref))\n",
+            "UnsatisfiedOriginRelation_Kd: show(kept.f(near@ref))");
+}
