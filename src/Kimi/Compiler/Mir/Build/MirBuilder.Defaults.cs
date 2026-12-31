@@ -158,17 +158,18 @@ internal sealed partial class MirBuilder
             }
 
             this.arguments[start + MirCallee.Position(function, decl.Index)] = MirOperand.Move(this.Made(slot));
-            this.Give(MirOperand.Move(slot), decl.Expression, subst);
+            var own = KnownType(decl.Expression);
+            this.Give(MirOperand.Move(slot), own is null || subst is null ? own : compilation.Types.Apply(own, subst).Type);
         }
     }
 
     // SPEC 15.6.4: the callable that a call's argument, or the default of one that it omits, gives by its own Type, where the temp that the call takes has the Function Type asked for (MirLocal.Given).
-    private void Give(in MirOperand argument, Koto? node, Subst? subst)
+    private void Give(in MirOperand argument, BoundType? own)
     {
-        if (node is not null && argument is { Kind: MirOperandKind.Move, Place: { Projection: 0, Root: >= 0 and var temp } } && this.body.Locals[temp].Kind == MirLocalKind.Temp &&
-            Binding.CallableCore(this.TypeOf(argument)) is { Kind: BoundTypeKind.Function } && KnownType(node) is { } own)
+        if (argument is { Kind: MirOperandKind.Move, Place: { Projection: 0, Root: >= 0 and var temp } } && this.body.Locals[temp].Kind == MirLocalKind.Temp &&
+            Binding.CallableCore(this.TypeOf(argument)) is { Kind: BoundTypeKind.Function })
         {
-            this.body.Give(temp, subst is null ? own : compilation.Types.Apply(own, subst).Type);
+            this.body.Give(temp, own);
         }
     }
 

@@ -150,7 +150,7 @@ internal sealed partial class MirBuilder
                     var position = MirCallee.Position(function, argument.ParameterIndex);
                     operand = slot is null && (order < last || this.leastAfter[after + i] < position) ? this.Secure(operand, at) : operand;
                     this.arguments[start + position] = slot is { } place ? this.Pending(place, operand, at) : operand;
-                    this.Give(this.arguments[start + position], i == call.Prepared ? null : at, null);
+                    this.Give(this.arguments[start + position], i == call.Prepared ? null : KnownType(at));
                 }
             }
         }

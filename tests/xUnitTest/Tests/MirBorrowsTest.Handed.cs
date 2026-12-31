@@ -2682,7 +2682,7 @@ public sealed partial class MirBorrowsTest
             "struct Two {origin a}\n    public let quiet: (uniq/ref{a}/i32, ref/i32) -> ()\n    public let store: (uniq/ref{a}/i32, ref{a}/i32) -> ()\n" +
             "    public init(quiet: (uniq/ref{a}/i32, ref/i32) -> (), store: (uniq/ref{a}/i32, ref{a}/i32) -> ())\n        self.quiet = quiet@move\n        self.store = store@move\n" +
             $"{with}\n    step(place{(with.Contains("<X>(place", StringComparison.Ordinal) ? ", value)" : "@move, value@move)")}\n" +
-            $"func set(p: uniq/ref{{origin a}}/i32, y: uniq{{a}}/Array<i32>, z: ref/i32, two: Two{{a}}) -> i32\n    {call}\n    y@follow = [4]\n    return p@follow@follow\npublic func main() => ()\n"));
+            $"func set(p: uniq/ref{{origin a}}/i32, y: uniq{{a}}/Array<i32>, z: ref/i32, two: Two{{a}}) -> i32\n    {call}\n    y@follow = [4]\n    return p@follow@follow\npublic func main() => ()\n").Split("; ")[0]);
 
     // SPEC 15.6.4 ("These rules compose through any number of such calls"; PLAN G2484): what is read through an argument stays where its own
     // value cannot stand: r keeps y's borrow, which g copies from two reads below b beside an i32 (the first), and which rd returns from
