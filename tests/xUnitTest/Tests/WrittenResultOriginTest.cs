@@ -66,8 +66,8 @@ public class WrittenResultOriginTest
     [InlineData("func use(p: ref/i32) -> i32\n    let k: ref{origin o}/i32 = p\n    let g = func [] (x: ref{o}/i32, y: ref{p}/i32) -> ref/i32 => y\n    return g(k, p)@follow")] // clo-local-v
     public void AnAnonymousFunctionOmitsOverTheOneOriginOfItsContext(string program) => AssertRecords(program, string.Empty);
 
-    // One input lends, a borrowed receiver lends alone (rule 1), the omission is the original's (a specialization, an override) or what each call supplies (a specialization's
-    // Type argument, 8.13.2), or it stands in the target of a test or a cast, which writes no Origin (13.6.4).
+    // One input lends, a borrowed receiver lends alone (rule 1), the omission is the original's (a specialization, an override) or a Type argument's (a specialization's own,
+    // and where the original has a Type parameter, 8.13.2), or it stands in the target of a test or a cast, which writes no Origin (13.6.4).
     [Theory]
     [InlineData("func pick(x: ref/i32, y: Option<ref/i32>) -> ref/i32 => x")] // nested-input-v
     [InlineData("struct Shelf\n    let books: Array<string>\n    public init(books: Array<string>) => self.books = books@move\n    public func find(self, title: ref/string) -> ref/string => self.books[0]@ref")] // self-v
@@ -88,6 +88,8 @@ public class WrittenResultOriginTest
     [InlineData("open struct Any\n    public init() => ()\nstruct Hold<T> : Any\n    public let f: T\n    public init(f: T) : base() => self.f = f@move\nfunc ask(h: objref/Any, x: ref/i32, y: ref/i32) -> bool\n    if h as w: objref/Hold<(ref/i32, ref/i32) -> ref/i32> => return w.f(x, y)@follow == 1\n    return h is Hold<((ref/i32, ref/i32) -> ref/i32) -> i32>")] // test-target-v
     [InlineData("func size<T>() -> i32 => 0\nspecialize func size<(ref/i32, ref/i32) -> ref/i32>() -> i32 => 1\nspecialize func size<Option<((ref/i32, ref/i32) -> ref/i32) -> i32>>() -> i32 => 2")] // spec-argument-v
     [InlineData("func pick<T>(x: T, f: Option<(T, T) -> T>) -> T => x@move\nspecialize func pick<ref/i32>(x: ref/i32, f: Option<(ref/i32, ref/i32) -> ref/i32>) -> ref/i32 => x")] // spec-callback-v
+    [InlineData("open struct Shape<T>\n    public init() => ()\n    public virtual func run(self: objref/Self, f: T, g: Option<(T) -> T>) -> (T, i32) => $abort(\"none\")\nstruct Circle : Shape<(a: ref/i32, b: ref/i32) -> ref{a and b}/i32>\n    public init() : base() => ()\n    override func run(self: objref/Self, f: (ref/i32, ref/i32) -> ref/i32, g: Option<((ref/i32, ref/i32) -> ref/i32) -> (ref/i32, ref/i32) -> ref/i32>) -> ((ref/i32, ref/i32) -> ref/i32, i32) => $abort(\"none\")")] // override-argument-v
+    [InlineData("contract Source\n    associate Item\nstruct Rule\n    Self is Source\n    associate Source.Item is (a: ref/i32, b: ref/i32) -> ref{a and b}/i32\n    public init() => ()\nopen struct Shape<T>\n    T is Source\n    public init() => ()\n    public virtual func run(self: objref/Self, f: T.Item) -> i32 => $abort(\"none\")\nstruct Circle : Shape<Rule>\n    public init() : base() => ()\n    override func run(self: objref/Self, f: (ref/i32, ref/i32) -> ref/i32) -> i32 => $abort(\"none\")")] // override-projection-v
     public void AnOmissionThatChoosesNothingStands(string program) => AssertRecords(program, string.Empty);
 
     [Theory]
@@ -189,6 +191,7 @@ public class WrittenResultOriginTest
     [InlineData("open struct Shape\n    public init() => ()\n    public virtual func run(self: objref/Self, f: (a: ref/i32, b: ref/i32) -> ref{a and b}/i32) -> i32 => 1\nstruct Circle : Shape\n    public init() : base() => ()\n    override func run(self: objref/Self, f: (ref/i32, ref/i32) -> ref/i32) -> i32 => 2", "MissingOriginBinding_Kd@ref/i32")] // ft-override-i
     [InlineData("func use<T>(x: T, f: (a: ref/i32, b: ref/i32) -> ref{a and b}/i32) -> i32 => 1\nspecialize func use<i32>(x: i32, f: (ref/i32, ref/i32) -> ref/i32) -> i32 => 2", "MissingOriginBinding_Kd@ref/i32")] // ft-specialize-i
     [InlineData("open struct Any\n    public init() => ()\nstruct Hold<T> : Any\n    public let f: T\n    public init(f: T) : base() => self.f = f@move\nalias Pick = (ref/i32, ref/i32) -> ref/i32\nfunc ask(h: objref/Any) -> bool => h is Hold<Pick>", "MissingOriginBinding_Kd@ref/i32")] // ft-test-alias-i
+    [InlineData("open struct Shape<K>\n    public init() => ()\n    public virtual func run(self: objref/Self, f: K, g: (a: ref/i32, b: ref/i32) -> ref{a and b}/i32, h: (K) -> Option<K>) -> (a: ref/i32, b: ref/i32) -> ref{a and b}/i32 => $abort(\"none\")\nstruct Circle : Shape<(a: ref/i32, b: ref/i32) -> ref{a and b}/i32>\n    public init() : base() => ()\n    override func run(self: objref/Self, f: (ref/i32, ref/i32) -> ref/i32, g: (ref/i32, ref/i32) -> ref/i32, h: ((ref/i32, ref/i32) -> ref/i32) -> Option<(ref/i32, ref/i32) -> ref/i32>) -> (a: ref/i32, b: ref/i32) -> ref{a and b}/i32 => $abort(\"none\")", "MissingOriginBinding_Kd@ref/i32")] // ft-override-beside-i
     public void AnOmissionOverSeveralOriginsIsRefused(string program, string records)
     {
         AssertRecords(program, records);
@@ -224,6 +227,10 @@ public class WrittenResultOriginTest
     [InlineData("func run<T>(n: string, start: T, choose: (T, T) -> T) -> T => start@move\nfunc use(p: ref/i32) -> i32\n    let r = run(5, p, func [] (x: ref/i32, y: ref/i32) -> ref/i32 => y)\n    return 1", "NoApplicableOverload_Kd@run(5, p, func [] (x: ref/i32, y: ref/i32) -> ref/i32 => y)")] // b-unselected-i
     [InlineData("func pick<T>(x: ref/T, y: ref/T) -> ref{x}/T => x\nspecialize func pick<i32>(x: ref/i32, y: ref/i32) -> ref/i32 => y", "UnprovenOriginRelation_Kd@y")] // spec-i
     [InlineData("open struct Shape\n    public init() => ()\n    public virtual func label(self: objref/Self, short: ref/string, long: ref/string) -> ref{short}/string => short\nstruct Circle : Shape\n    override func label(self: objref/Self, short: ref/string, long: ref/string) -> ref/string => long", "UnprovenOriginRelation_Kd@long")] // over-i
+    [InlineData("open struct Shape<T>\n    public init() => ()\n    public virtual func run(self: objref/Self, f: T) -> i32 => $abort(\"none\")\nstruct Circle : Shape<(a: ref/i32, b: ref/i32) -> ref{a}/i32>\n    public init() : base() => ()\n    override func run(self: objref/Self, f: (ref/i32, ref/i32) -> ref/i32) -> i32 => $abort(\"none\")", "UnprovenOriginContract_Kd@(ref/i32, ref/i32) -> ref/i32")] // override-argument-i
+    [InlineData("func use<T>(x: T, f: (a: ref/i32, b: ref/i32) -> ref{a and b}/i32) -> i32 => 1\nspecialize func use<(ref/i32, ref/i32) -> ref/i32>(x: (ref/i32, ref/i32) -> ref/i32, f: (ref/i32, ref/i32) -> ref/i32) -> i32 => 2", "UnprovenOriginContract_Kd@(ref/i32, ref/i32) -> ref/i32|MissingOriginBinding_Kd@ref/i32")] // spec-argument-i
+    [InlineData("func make<T>(x: T) -> i32 => 1\nspecialize func make<i32>(x: i32) -> (ref/i32, ref/i32) -> ref/i32 => $abort(\"none\")", "IncompatibleContractImplementation_Kd@make<i32>(x: i32) -> (ref/i32, ref/i32) -> ref/i32 => $abort(\"none\")|MissingOriginBinding_Kd@ref/i32")] // spec-result-i
+    [InlineData("func make<T>(x: T) -> i32 => 1\nspecialize func made<i32>(x: i32, f: (ref/i32, ref/i32) -> ref/i32) -> i32 => 1", "MissingSpecializationTarget_Kd@made<i32>(x: i32, f: (ref/i32, ref/i32) -> ref/i32) -> i32 => 1")] // spec-lost-i
     public void OtherFailuresKeepTheirRecords(string program, string records) => AssertRecords(program, records);
 
     // The record names the inputs that lend and offers each Origin that has a name, then the meet of all unless one of them is it already.

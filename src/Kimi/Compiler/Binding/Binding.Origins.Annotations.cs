@@ -982,9 +982,8 @@ public sealed partial class Binding
                 }
 
                 // SPEC 15.4.3 rule 2: a signature that states its own contract writes which of several Origins its result has. A specialization and an override
-                // take the original's result, a Function Type in a specialization's Type argument what each call supplies (8.13.2); the target of a test or a cast
-                // writes no Origin (13.6.4).
-                if (loan.Several && context.Owner is not FunctionKoto { InheritsContract: true } && SpecializedBy(context.Owner) is null && !IsTestTarget(WrittenRoot(context.Owner)))
+                // take the original's result (8.13.2; IsTypeArguments for a Function Type of theirs); the target of a test or a cast writes no Origin (13.6.4).
+                if (loan.Several && context.Owner is not FunctionKoto { InheritsContract: true } && !IsTestTarget(WrittenRoot(context.Owner)))
                 {
                     this.DeferDefault(use, null).Signature = context.Owner;
                 }
@@ -1141,7 +1140,7 @@ public sealed partial class Binding
             return;
         }
 
-        if (row.Signature is { } signature && !this.LendsOneOrigin(signature, slot, obligation.Body))
+        if (row.Signature is { } signature && !this.IsTypeArguments(slot) && !this.LendsOneOrigin(signature, slot, obligation.Body))
         {
             if (!obligation.Body.IsBody)
             {
@@ -1167,6 +1166,26 @@ public sealed partial class Binding
 
         row.Proven = true;
         this.completedDefaults += row.Atom is null ? 0 : 1; // the region table's key moves: its rows store completed Origins (TableHolds)
+    }
+
+    // SPEC 8.13.2: whether the Origin that a Function Type omits at its result's `slot` is a Type argument's and no default: in a Type argument of a specialization's
+    // header, and where the original of a specialization or an override has a Type parameter. A header that has not inherited its contract yet has its slots bound and
+    // judged again once it has; where it never does they rest on it.
+    private bool IsTypeArguments(Koto slot)
+    {
+        if (FunctionSignatureOwner(slot) is not { InheritsContract: true } header)
+        {
+            return SpecializedBy(slot) is not null;
+        }
+
+        var original = this.AwaitsNames(this.scopes[header]) ? null : header.IsOverride ? this.virtualOverrides[header].Slot.Original : (FunctionKoto)SpecializationStorageRows.Slot(header)!.Original.Declaration;
+        return original is null || Stands(new FnSig(original).Result, new FnSig(header).Result) ||
+            Enumerable.Range(0, header.Parameters.Count).Any(i => Stands(new FnSig(original).Input(i), new FnSig(header).Input(i)));
+
+        bool Stands(BoundType? inherited, BoundType? written) => inherited is not null && written is not null &&
+            (inherited.IsAbstract ? Holds(written) : inherited.Components.Zip(written.Components, Stands).Contains(true));
+
+        bool Holds(BoundType type) => ReferenceEquals(type, HirTables.TypeOf(slot)) || type.Components.Any(Holds);
     }
 
     // SPEC 15.4.3 rule 2, 15.2.2: whether the direct borrowed inputs of `signature` lend its result's omitted `slot` one Origin: each two are proven to outlive
