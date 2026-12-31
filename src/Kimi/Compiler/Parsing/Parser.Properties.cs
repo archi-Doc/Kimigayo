@@ -81,6 +81,11 @@ public static partial class Parser
             unavailableAccessor = ParseInlinePropertyAccessors(ref reader, property);
         }
 
+        if (!reader.TrySkipSeparatorsTo(TokenKind.StartBlock))
+        {
+            reader.ExpectLineEnd(bodyMayFollow: true); // The body behind a token left on the header's line is the Property's own.
+        }
+
         if (reader.TrySkipSeparatorsTo(TokenKind.StartBlock))
         {
             if (hasInlineAccessors)
@@ -92,10 +97,6 @@ public static partial class Parser
             {
                 unavailableAccessor = ParsePropertyAccessorBlock(ref reader, property);
             }
-        }
-        else
-        {
-            reader.ExpectLineEnd();
         }
 
         if (unavailableAccessor)
