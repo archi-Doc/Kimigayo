@@ -216,12 +216,12 @@ public sealed partial class Binding
             ? this.closureHeaderInputs!.Components[index]
             : owner is PropertyAccessorKoto accessor ? index == 0 ? Accessor(accessor).Receiver : Accessor(accessor).Input : InputType(owner, index) is { } inputType ? HirTables.TypeOf(inputType) : null;
 
-    private TypeBindingContext TypeContext(Koto syntax, BindingScope scope)
+    private TypeBindingContext TypeContext(Koto syntax)
     {
         // SPEC 15.4.2, 13.5.1: a conversion target in an Explicit, Expression, InstanceStorage or StaticStorage declaration row (a static
         // initializer's target takes the operand's Origins, but an object target's omission, which is the row's located limit (PLAN G203))
         // reads Given; Local (R4-M112, SPEC 15.4.4), Result and Parameter keep their rows.
-        var row = this.DeclarationContext(syntax, scope);
+        var row = this.DeclarationContext(syntax);
         return row.Position is TypePosition.Explicit or TypePosition.Expression or TypePosition.InstanceStorage or TypePosition.StaticStorage && AdaptationTargetOf(syntax) is { } conversion
             ? new(TypePosition.Given, conversion) : row;
     }
@@ -229,8 +229,9 @@ public sealed partial class Binding
     // The one decision of a Type's declaration row (SPEC 15.4.2). A Type in a Pattern, which only a Case reference writes (SPEC F.10.3), is Given
     // the matched Type (SPEC 6.5.2), wherever its match stands. A Type reached from a function's or an accessor's body, outside a local and a
     // Pattern, is in an expression of the body: Expression, owned by the expression that introduces it (PLAN G2771); every other child of a
-    // function, its clauses included (DECISIONS BU-100), is Explicit.
-    private TypeBindingContext DeclarationContext(Koto syntax, BindingScope scope)
+    // function, its clauses included (DECISIONS BU-100), is Explicit. A Property's row is static or instance storage by the Property (IsStatic),
+    // whatever scope of its initializer asks.
+    private TypeBindingContext DeclarationContext(Koto syntax)
     {
         for (var current = syntax; current.Parent is { } parent; current = parent)
         {
@@ -285,7 +286,7 @@ public sealed partial class Binding
                     return new(TypePosition.Result, getter);
                 }
 
-                return new(variable is PropertyKoto ? scope.Owner is GroupKoto ? TypePosition.StaticStorage : TypePosition.InstanceStorage : TypePosition.Local, variable);
+                return new(variable is PropertyKoto ? IsStatic(this.symbols[variable]) ? TypePosition.StaticStorage : TypePosition.InstanceStorage : TypePosition.Local, variable);
             }
         }
 
@@ -306,7 +307,7 @@ public sealed partial class Binding
         }
 
         return end.Parent is not FunctionTypeKoto && FormationRoot(end) is null &&
-            this.TypeContext(end, scope) is { Position: TypePosition.InstanceStorage } or { Position: TypePosition.Explicit, Owner: not (FunctionKoto or PropertyAccessorKoto) };
+            this.TypeContext(end) is { Position: TypePosition.InstanceStorage } or { Position: TypePosition.Explicit, Owner: not (FunctionKoto or PropertyAccessorKoto) };
     }
 
     // `resting` is what the name's Origin rests on, which BindOrigin completes the node on: its failed Type source (FailedTypeSource) or a header
