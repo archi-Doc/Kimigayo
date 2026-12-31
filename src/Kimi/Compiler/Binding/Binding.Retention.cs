@@ -2154,7 +2154,7 @@ public sealed partial class Binding
 
     // SPEC 15.6.4, 8.6.1 (design-t 13.3, 14.4; T3's c0): the row of a handed callable's record, TyCtxt.RecordOf's one decision, which
     // AddErasedSignature reads: Erased, 15.6.4's erased reading by the entry's signature (R4-M52's relations), every entry RecordOf does not
-    // read; Visible, a Closure's or a Function Item's own signature (the Value path's record); Conformance, a function requirement at a Self
+    // read; Visible, the own signature of a Closure, a Function Item (the Value path's record) or a Function value that is given where another is asked for; Conformance, a function requirement at a Self
     // with no abstract part whose atom has evidence (HasHandedEvidence), read by the Contract's signature at that Self (ContractRetains)
     // and related by its conformance, not as an erased callee.
     internal enum HandedRow : byte

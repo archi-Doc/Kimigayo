@@ -28,8 +28,8 @@ group Registry
     public var lastSeen: Option<Weak<rc/Lamp>> = .None
 
 func describe(view: objref/Device) -> string
-    if view is Lamp
-        return Text.toString(view@follow@ref) // The refined view exposes the complete Sealed Lamp.
+    if view as lamp: objref/Lamp
+        return Text.toString(lamp@follow@ref) // The cast view exposes the complete Sealed Lamp.
     return "\(view.name) at level \(view.level)"
 
 func lookup() -> Option<rc/Lamp>
