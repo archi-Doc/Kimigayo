@@ -107,15 +107,15 @@ public partial class TypeDagScalingTest
     // conformance at 2^n occurrences takes 3n + 3 proofs over Terms and n + 3 over Contracts (42,987 at 10 each without the store, and no end at 20).
     // Terms stops at 14: the checks outside a request ask the condition at every occurrence, as they did before. In a cycle (PLAN Q-1724) the
     // condition meets a value with no answer yet, and what it asks from there on is not proven, by a later source of the same evaluation neither (PLAN
-    // G4151): 6n + 18 proofs (a multiple of 2^n when it was).
+    // G4151): 6n + 17 proofs (a multiple of 2^n when it was).
     // 14 levels stay under the premise limit, which 16 pass (SPEC 8.3.3, DECISIONS Q104).
     [Theory]
     [InlineData("shared condition, Terms", 10, 33)]
     [InlineData("shared condition, Terms", 14, 45)]
     [InlineData("shared condition, Contracts", 10, 13)]
     [InlineData("shared condition, Contracts", 14, 17)]
-    [InlineData("shared condition in a cycle", 10, 78)]
-    [InlineData("shared condition in a cycle", 14, 102)]
+    [InlineData("shared condition in a cycle", 10, 77)]
+    [InlineData("shared condition in a cycle", 14, 101)]
     public async Task ARequestProvesEachConformanceOnce(string shape, int size, int proofs)
     {
         var cancel = TestContext.Current.CancellationToken;
