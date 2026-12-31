@@ -44636,7 +44636,7 @@ Entries of the Compiler Server Protocol's stages ([part one](<../proposals/2026-
     `DesynchronizedInputException.Failure`.
   - **Cost.** A command keeps the bytes of its sources until it ends, beside their texts, which the compilation holds in any case: 3 KB for
     the largest project stored here, 5 MB for 1,000 files of 5 KB. A file's time stamp, which only the watch
-    needs, comes from the open file that gives its bytes, so a source is one question to the disk (Q-1894, W-767, PLAN G4220): asked of the path it cost 28 ms for 1,000 files (T-436).
+    needs, comes from the open file that gives its bytes, so a source is one question to the disk (Q-1894, W-767, PLAN G4220): asked of the path it cost 28 ms for 1,000 files (T-436); with it the command takes what it took before stage 2 (T-437: 0.996, noise 0.994).
   - **Rejected.** *A failure's text with the path cut out:* the host's words differ by language, and cutting is guessing. *An interface for the
     supplier:* one member, one form. *The revision in the unit's reader:* a command has none. *The commands on a full, closed catalogue:* it
     gathers inputs that a Product check does not read (part one, 8.1). *Each project of a command with observations of its own:* two states
@@ -44673,3 +44673,30 @@ Entries of the Compiler Server Protocol's stages ([part one](<../proposals/2026-
     what the text form writes. *Absences, listings and failures in `inputs`:* what a repeated check must look at is the Snapshot's (landing 3); a reader of the list wants the
     files. *The command's `inputs` at the root:* the units differ, and a reader would not know which file matters to which. *A schema library:* a dependency for a dozen keywords. *Units checked side by side:* no measured need, and
     `ObservedInputs` is one thread's.
+- **CS-M7 A Snapshot is one project's inputs observed once and closed, and a `Session` decides which result stands for which Snapshot** (2026-12-31;
+  Q-1887, W-768; stage 2 of the Compiler Server Protocol, landing 3; Q158; Major; only tests call it before landing 4) SPEC 23.2.1, 23.2.2, 23.5.
+  - **The closing** is `Snapshot.Close`, over a supplier (CS-M5). It loads the project through the supplier and calls `ProjectInputs.ReadAll` for every configured target in both modes, or
+    without a target where there is none, so nobody outside `ProjectInputs` lists the parts. It always succeeds: an absence and a failed read are states, and a project that does
+    not load has what its load read. A fault of the compiler ends the reading of its target and mode, and that unit's check is Faulted. A listing and a file are observed at different times,
+    so a listed file may be absent.
+  - **Closed** means that `ObservedInputs` has let go of the function that observes. A question outside the catalogue is an `InvalidOperationException`, which no reader takes for a failed read: the check is Faulted
+    with its one `CheckFaulted_Kd` (part one, 3.3: `InternalInvariant_Kd`), and an old state is never filled up from today's disk.
+  - **`Id`** is the SHA-256 of a version tag and of the items in ordinal order of their names, each string with its length before it, as UTF-16 units. A name is relative to the project's folder, with `/`, and
+    absolute only on another drive or share; a listed name is written without the folder, in the order of the listing. The value is the content's digest, the names, or the failure's type and `HResult` with a
+    mark of its own for an absence; a text that UTF-8 cannot hold is its units and its mark. So two worktrees have one `Id`, unless a dependency is named by an absolute path, whose relative name depends on
+    the folder (it costs a check, no more); one `Id` in two folders is one content, and the records name each folder's own paths. Saving an open document, or writing a file anew, changes no `Id`. An open text
+    that keeps the byte order mark of a file which has one has two, and another `Id` (part one, 3.4: the table). The project's own name needs no place: the catalogue holds its lock's name, or no other project file.
+  - **`Session` stands beside `Workspace`,** which CS-M1 and CS-M2 call the one state owner. They refused two owners of one state. `Workspace` owns what an editor's server knows: open documents, the schedule, the
+    watched units and their latest results. `Session` owns what no `Workspace` has: one project's Current, the Snapshots held for a client that asks, and their results. They hold no fact in common, and
+    until stage 3a they never stand in one process. The watch goes through Current from stage 3a on.
+  - **Which result stands for which Snapshot** is one rule: that of the same unit (target, mode, Debug) whose every read input the Snapshot gives with the same identity (`Snapshot.Gives`). It answers the same
+    Snapshot asked again, the next Current, an older held one and a content that came back, so nothing is copied from one Snapshot to another. A Faulted result stands for none, not even for the
+    same unit again. A result goes when neither Current nor a held Snapshot gives what it read. `Take` returns the kept Snapshot with the same inputs, where there is one, and an unchanged input keeps its state object, so held
+    Snapshots of a large project share their contents. The number of held ones is the window's; `Session` counts none.
+  - **The mark on Debug** (`Compilation.ReadsDebug`, `CheckOutput.ReadsDebug`): set where a Condition is answered `debug` or `release`, in excluded syntax too, which is always validated (SPEC 19.3), and in a dependency's
+    source; null where the check parsed nothing or is not Completed. No result with the other setting is derived from it: Debug is a part of the unit.
+  - **Two rules with one function each,** asked by the watch as before. `ProjectFile.DefaultTarget`: a check that names no target takes the sole configured one, else the host's among several, else none.
+    `CheckService.ChecksTests`: a Test unit is checked beside its Product with `TestSources`, or where the Product's check found a `#Test` or could not tell. `ProjectInputs.Resolution` is null without a target.
+  - **Rejected.** *The results in a table of each Snapshot, carried over when the next is taken:* the same comparison at each of four places. *A closing in Test mode alone:* no superset by itself, and a second list of
+    parts. *A catalogue that fills itself while a check runs:* a late read takes today's disk into yesterday's state. *A result taken over for the other Debug setting where the mark is
+    false:* a second rule for one saved check. *Eight Snapshots in the session:* eight for each project, and in stage 4b two clients would push out each other's.
