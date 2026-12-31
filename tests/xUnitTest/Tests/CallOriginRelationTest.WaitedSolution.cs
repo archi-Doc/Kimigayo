@@ -992,6 +992,22 @@ public partial class CallOriginRelationTest
         AssertEachIsNeeded(form, callee + LogReaders, call, gives, outlive);
     }
 
+    // SPEC 10.8, 15.3.6, 15.6 (blind .90): the log that comes back holds the Loans of the logs alone, the name that a closure reads of it that of the spare name too. So the spare name is
+    // written again while the log is still to be read, and not while the name is.
+    [Theory]
+    [InlineData("waits", "<T, R>(first: Option<T>, f: (T) -> R, last: Option<R>)", "T", ".Some(m@ref)")]
+    [InlineData("beside", "<T, R>(one: T, first: Option<T>, f: (T) -> R, last: Option<R>)", "T", "n@ref, .Some(m@ref)")]
+    [InlineData("declared", "<R>(first: Option<ref{origin o}/Log>, f: (ref{o}/Log) -> R, last: Option<R>)", "ref{o}/Log", ".Some(m@ref)")]
+    public void ASpareNameIsLentToTheNameAlone(string form, string parameters, string log, string given)
+    {
+        foreach (var (gives, read, records) in new[] { (log, "r.name", string.Empty), ("R", "r@follow", "ComparisonLoanConflict_Kd: d = 1") })
+        {
+            var program = LogReaders + $"func find{parameters} -> {gives} => $abort(\"no\")\npublic func main()\n    let m = Log.init(7)\n    let n = Log.init(8)\n    var d: i32 = 9\n" +
+                $"    let r = find({given}, {ReadsName}, .Some(d@ref))\n    d = 1\n    Console.writeLine(\"\\({read})\")\n";
+            CompilationTestHelper.AssertRecordsAtLines($"{form} {read}", program, records);
+        }
+    }
+
     // The same as it runs (`closure`, `closure-beside`): the log that comes back outlives the spare name, which bounds the name read of it alone.
     [Fact]
     public void ALogFoundBesideASpareNameOutlivesIt()
