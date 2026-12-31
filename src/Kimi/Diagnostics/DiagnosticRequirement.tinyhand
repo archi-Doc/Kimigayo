@@ -342,6 +342,10 @@
     Description="a Function Type has a Function Parameter List"
     Phrase="Function Parameter List before '->'"
 
+  + Name="Syntax.FunctionArrow"
+    Description="only a Function Type has an Origin header or Names of its inputs"
+    Phrase="'->' after a Function Type's inputs"
+
   + Name="Syntax.LengthParameter"
     Description="a length slot is declared in a function's Type parameter list"
     Phrase="'length' parameter"

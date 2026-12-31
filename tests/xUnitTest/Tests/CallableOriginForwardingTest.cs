@@ -295,6 +295,13 @@ public partial class CallableOriginForwardingTest
     public void APremiseServesAStrongerReceiverAlone(string receiver, string record)
         => CompilationTestHelper.AssertRecordsAtLines(receiver, Generic("Callable<" + receiver + "() -> ref{a}/i32>", "a outlives b", "return need(f, x)"), record);
 
+    // SPEC 8.10: a result cannot borrow the hidden callable receiver, which each call chooses, so no relation of the body gives it, whatever the other end is there.
+    [Theory]
+    [InlineData("near@ref")]
+    [InlineData("r")]
+    public void ANumberOfTheEnvironmentIsLeftToNoBody(string number)
+        => CompilationTestHelper.AssertRecordsAtLines(number, Lending("Copy", "var r = x\n    let own = 5\n    let c = func [own] () => own@ref\n    let m = Maker.init(c, " + number + ")"), "UnprovenConstraint_Kd: let m = Maker.init(c, " + number + ")");
+
     // SPEC 15.6.4: what f may keep is what the premise lets it keep, by whatever condition it is handed on.
     [Fact]
     public void AFunctionHandedOnKeepsWhatItsPremiseLetsItKeep()
@@ -317,6 +324,14 @@ public partial class CallableOriginForwardingTest
         Assert.True(valid, MinimalEmissionTest.Describe(c));
         Assert.Equal(0, allocated);
     }
+
+    private static string Lending(string premise, string body)
+        => "struct Maker<F> {origin a}\n    F is Callable<() -> ref{a}/i32>\n    public let make: F\n    public let last: ref{a}/i32\n" +
+            "    public init(make: F, last: ref{a}/i32)\n        self.make = make@move\n        self.last = last\n" +
+            "struct Eater<F> {origin a}\n    F is Callable<(ref{a}/i32) -> ()>\n    public func give(f: ref/F, r: ref{a}/i32) -> () => f(r)\n" +
+            "func feed<F>(f: ref/F, r: ref{origin c}/i32) -> ()\n    F is Callable<(ref{c}/i32) -> ()>\n    f(r)\n" +
+            "func either<F>(f: ref/F, x: ref{origin s}/i32, y: ref{origin t}/i32) -> ref{t}/i32\n    F is Callable<(ref{s}/i32) -> ref{t}/i32>\n    return if y@follow > 3 => y else => f(x)\n" +
+            $"func work<F>(f: F, h: () -> ref{{origin a}}/i32, x: ref{{a}}/i32) -> ref{{a}}/i32\n    F is Copy\n    F is {premise}\n    var near = 3\n    {body}\n    return x\npublic func main() => ()\n";
 
     private static string Generic(string premise, string relation, string use)
         => "struct Maker<F> {origin a}\n    F is Callable<() -> ref{a}/i32>\n    public let make: F\n    public init(make: F) => self.make = make@move\n" +

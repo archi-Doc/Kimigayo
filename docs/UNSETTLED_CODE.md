@@ -3320,7 +3320,7 @@ public func main()
 - **Why it is not fixed:** nobody would write one of them as it stands; the everyday form, an empty index of items with a key borrowed from the item (`Q/b/rvm3/key-{empty,none}-v`), is accepted since Q-1472. No harm.
 - **Way out:** the first argument's Type written at a local.
 
-## UC244 A cast to a function that takes any reference, asked of a view that shows one with a fixed Origin
+## UC244 A cast to a function that takes any reference, asked of a view that shows one with a fixed Origin, or one that ties two Origins
 
 - **Program:** `artifacts/units/q1800/u4/rv/p/c02-static-taker`:
 
@@ -3337,8 +3337,9 @@ public func main()
       if view as slot: objref/Slot<(ref/i32) -> ()> => slot.value(n@ref)
   public func main() => ()
   ```
+- **Program, one more case:** `artifacts/units/f-repairs/q1873/b/rv/p/k01-castsame-v` (also `k02-castsamehead-v`, `k03-castbase-v`): `if h as w: objref/Hold<(uniq/Array<ref/i32>, ref/i32) -> ()> => w.f(l, v)` over `h: objref/Hold<(l: uniq/Array<ref{x}/i32>, x: ref/i32) -> ()>`.
 - **Right by SPEC:** valid: 13.6.5, row 1 of the table (the test decides) and the sentence that a Function Type in the target has its per-call Origins.
-- **Today:** `UnsatisfiedOriginRelation_Kd` at `n@ref` (W-764, Q-1800).
+- **Today:** `UnsatisfiedOriginRelation_Kd` at `n@ref` (W-764, Q-1800). `UnprovenOriginRelation_Kd` at `v` in the program with two Origins tied. The first review read `k01` and `k02` as INVALID; the SPEC reader reads them as VALID by "A Function Type in the target has the per-call Origins it has elsewhere" (13.6.5), so the name `w` is free. The test at run time is right (0), so there is no harm.
 - **Cause:** `Binding.CompleteTarget` gives the name the View Target's own Type where the target is that Type or a base of it; `NamedBase` compares without Origins. The test at run time is right.
 - **Why it is not fixed:** no harm, the name may do less than SPEC grants; an object has to be held behind a view with a narrower function than its own.
 
@@ -3471,3 +3472,23 @@ public func main()
 - **Why it is not fixed:** no harm, and nobody can say in one line what such a declaration is for.
 - **Beside it:** `g3180-b4-s`, the same with one binder s in both slots, VALID by its author: refused before and after with `UnprovenOriginRelation_Kd` 21:63 (dev 765); not studied.
 - **Way out:** write the Origins in place of x and y.
+
+## UC262 A meet of two inputs' Origins as the Origin of a third, or in a callback among the inputs, written with other Names
+
+- **Program:** `artifacts/units/f-repairs/q1873/b/p/d2-meettwice-v`: `F is Callable<(a: ref/i32, b: ref/i32, c: ref{a and b}/i32) -> ref{c}/i32>` twice, with other Names: two Constraints instead of one, so the call is `AmbiguousBinding_Kd`. `d2-meetval-v`: two values of these two spellings for one Type parameter: `Unsupported_Kd`.
+- **Cause:** the comparison without conditions reads a meet's operands place by place. One such Type, also through an alias, is one; so is each use with a Binding (conversion, argument, Callable).
+- **Why it is not fixed:** no harm, unrealistic.
+
+## UC263 A literal with two Names where the expected inputs have one Origin, and a result that is invariant in it
+
+- **Program:** `artifacts/units/f-repairs/q1873/b/p/h-twoinv-v`:
+
+  ```kimi
+  let f: {origin a} (x: uniq/Array<ref{a}/i32>, y: uniq/Array<ref{a}/i32>, ref{a}/i32, ref{a}/i32) -> uniq{x}/Array<ref{a}/i32> =
+      func [] {origin e, origin g} (x: uniq/Array<ref{e}/i32>, y: uniq/Array<ref{g}/i32>, z: ref{e}/i32, w: ref{g}/i32) => x@move
+  ```
+
+- **Right by SPEC:** valid (7.7.1: the result's Origins are those that the body gives; e and g are both a at the comparison).
+- **Today:** `UnprovenOriginRelation_Kd` at `x@move`.
+- **Cause:** `Binding.ExpectedResult` reads the expected result's a as the meet of e and g, which an invariant place does not take. With one Name for all inputs that have the expected Origin (`h-oneinv-v`), at a covariant place (`h-twocov-v`), through a local or with the result written it is accepted. Two more of the same cause (second look, `artifacts/units/f-repairs/q1873/b/rv*/`): `q02-mixinv-v`, one Name beside an input whose Origin is omitted; `q03-staticdef-v`, two `static` inputs beside a borrowed result, given back at a covariant place. The result is read by the inputs before the body; 7.7.1 takes it from the body.
+- **Why it is not fixed:** no literal of the form stands in 118,541 stored programs, the library or the examples. No harm.
