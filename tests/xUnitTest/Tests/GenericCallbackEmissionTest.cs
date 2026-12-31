@@ -20,6 +20,11 @@ public class GenericCallbackEmissionTest
         "do\n    let r = Res.init(7)\n    Console.writeLine(\"\\(walk(r@ref, 2))\")\n    let k = walk<rc/Res>(Res.init(8)@rc, 2)\n" +
         "    let n = walk<owner/Res>(Res.init(9), 2)\n    Console.writeLine(\"\\(k * n)\")\n";
 
+    private const string KeptMemberOfAGroup = "group G\n    public var log: Array<i32> = [1, 2]\nstruct Loud\n    public init() => ()\n    drop => G.log.append(3)\n" +
+        "struct Cell<h/V>\n    h is owner or ref\n    public init() => ()\n    public group S\n        public func down(a: h/V, d: i32) -> i32\n            if d == 0 => return 4\n" +
+        "            let next = Cell<h/V>.S.down\n            return next(a@move, d - 1)\n" +
+        "func use() -> isize\n    let r = G.log@ref\n    let n = Cell<owner/i32>.S.down(5, 2)\n    return r.length + n@isize\nConsole.writeLine(\"\\(use())\")\n";
+
     private const string AskedOfAPair = "group G\n    public var log: Array<i32> = [1, 2]\ncontract Size<h/V>\n    func count() -> i32\n" +
         "struct Plain<T>\n    Self is Size<T>\n    public init() => ()\n    public func count() -> i32 => 1\n" +
         "func total<E, h/V>(e: ref/E, n: i32 = E.count()) -> i32\n    E is Size<h/V>\n    return n\n" +
@@ -57,7 +62,9 @@ public class GenericCallbackEmissionTest
     // SPEC 8.15.2 (PLAN G4202): a function over a pair that keeps itself in a value and calls it, in each case: each value is destroyed once (its
     // check did not end).
     [InlineData("KeptItself", KeptItself, "1\ndrop 8\ndrop 9\n1\ndrop 7\n")]
-    // SPEC 9.2, 15.6.4: a Contract over a pair is asked in the owner case as the case's Self states it, so its requirement is found and lends nothing.
+    // The same of a member of a group inside a Type over a pair (its summary met the bound of 32, OwnershipDepthLimit_Kd).
+    [InlineData("KeptMemberOfAGroup", KeptMemberOfAGroup, "6\n")]
+    // SPEC 8.6.1, 8.15.2: a Contract over a pair is asked in the owner case as the case's Self states it, so its requirement is found and lends nothing.
     [InlineData("AskedOfAPair", AskedOfAPair, "3\n")]
     // SPEC 10.8: structural slot inference compares normalized Types, so the Function Types that two parameters spell, each with its own
     // per-call input, are one binding of T; it was NoApplicableOverload_Kd (2026-10-05).
