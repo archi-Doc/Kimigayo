@@ -107,7 +107,7 @@ public sealed class BoundConstraint
     internal bool HasAssociatedProjection { get; }
 
     // Whether a view may read it otherwise than as written whatever its identities: a part is an associated projection, or a pair layer, which a
-    // narrower view's premises can make its target (Binding.WithoutOwnerLayer). A Semantics premise is about the binder itself.
+    // narrower view's premises can make its target or its head (Binding.WithHead). A Semantics premise is about the binder itself.
     internal bool ReadsView { get; }
 
     // SPEC 10.8: whether a part needs a slot that the use leaves unbound: an Unresolved one, or a Callable atom without its required Type, since

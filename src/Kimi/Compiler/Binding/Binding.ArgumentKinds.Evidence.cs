@@ -152,15 +152,16 @@ public sealed partial class Binding
         }
 
         // Opens the arguments' sources of a stage (First), but for the arguments that `closed` names and for one that has no parameter, or whose
-        // parameter Type failed to bind (a wildcard, rule W; TryCandidate reads it at the verdict).
+        // parameter Type failed to bind (a wildcard, rule W; TryCandidate reads it at the verdict). What the callee's clauses say of a source is told with it.
         internal readonly void OpenArguments(ref SlotSet open, int stage, in SlotSet closed = default)
         {
             var first = this.First(stage + 1) - this.Mapping.Length;
             for (var i = 0; i < this.Mapping.Length; i++)
             {
-                if (!closed.Contains(i) && this.Mapping[i] >= 0 && this.Binding.ParameterOf(this.Signature, this.Mapping[i]) is not null)
+                if (!closed.Contains(i) && this.Mapping[i] >= 0 && this.Binding.ParameterOf(this.Signature, this.Mapping[i]) is { } pattern)
                 {
                     open.Add(first + i);
+                    this.Binding.TellHeads(pattern, this.SlotOwner, this.Frame);
                 }
             }
         }

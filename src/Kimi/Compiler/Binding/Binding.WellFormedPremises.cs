@@ -307,9 +307,9 @@ public sealed partial class Binding
         private static bool OwnSlot(BoundType? pattern)
             => pattern is { Kind: BoundTypeKind.SemanticsApplication } or { Kind: BoundTypeKind.Parameter, Origin: not null, Symbol.Kind: BindingSymbolKind.SemanticsTarget };
 
-        // A Type slot that a substitution replaces: a Type parameter, an original `s/T` or a pair target `T`.
+        // A Type slot that a substitution replaces: a Type parameter, an original `s/T`, also read as its head (`k{o}/T` with the pair's own `o`), or a pair target `T`.
         private static bool IsSlot(BoundType? pattern)
-            => pattern is { Kind: BoundTypeKind.TargetProjection } || (pattern is { Kind: BoundTypeKind.Parameter } && !OwnSlot(pattern));
+            => pattern is { Kind: BoundTypeKind.TargetProjection } or { Kind: BoundTypeKind.Semantics, Origin: { Kind: OriginKind.Parameter, Slot: < 0 }, Components: [{ Kind: BoundTypeKind.TargetProjection }] } || (pattern is { Kind: BoundTypeKind.Parameter } && !OwnSlot(pattern));
 
         // The parts a stored walk enters (PartCount), and those of an unresolved projection that NextStored asks by its parts: its subject
         // and its Contract reference (SPEC 15.2.3).
@@ -337,6 +337,11 @@ public sealed partial class Binding
                 {
                     break;
                 }
+            }
+
+            if (OwnSlot(pattern) && !type.IsPairLayer)
+            {
+                pattern = this.binding.WithHead(pattern!, this.binding.RelationScope(this.use, this.comparison)!); // as the Type at the use is read
             }
 
             var bound = pattern is { Kind: BoundTypeKind.AssociatedProjection } && type.Kind is not (BoundTypeKind.AssociatedProjection or BoundTypeKind.RestedProjection);
