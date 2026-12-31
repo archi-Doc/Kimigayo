@@ -520,6 +520,16 @@ public class PairCaseTypeTest
     // SPEC 8.1.2, 10.8, 13.5.5, 15.6.4 step 3: a callee's layer formed under such a pair of the caller is its target too, for every reader of the call: the
     // evidence, the parameter that an argument fits, the slot below the layer, and the relations that the layer's Type stores.
     [Theory]
+    [InlineData("func g<s/T>(m: s/T, n: s/i64) -> i32 => 0\nfunc call<t/U>(y: t/i64, u: t/U) -> ()\n    t is owner\n    let v = g(1, y)\n", "")] // V: a-own-v
+    [InlineData("func g<s/T>(m: s/T, n: s/i64) -> i32 => 0\nfunc call<t/U>(y: t/i64, u: t/U) -> ()\n    t is ref\n    let v = g(1, y)\n", "")] // V: a-ref-v
+    [InlineData("func h<s/T>(m: s/i64, n: s/T) -> i32 => 0\nfunc call<t/U>(y: t/i64, u: t/U) -> ()\n    t is owner\n    let v = h(1, y)\n", "")] // V: k-own-v
+    [InlineData("func g<s/T>(m: s/T, n: s/i64) -> i32 => 0\nfunc call<t/U>(y: t/i64, u: t/U, z: i64) -> ()\n    t is owner\n    let v = g(z, y)\n", "")] // V: t-typed-own-v
+    [InlineData("func call<t/U>(y: t/i64, u: t/U) -> ()\n    t is owner\n    let a: t/i64 = 1\n", "")] // V: d-let-own-v
+    [InlineData("func call<t/U>(y: t/i64, u: t/U) -> ()\n    t is ref\n    let a: t/i64 = 1\n", "")] // V: d-let-ref-v
+    [InlineData("func g<s/T>(m: s/T, n: s/i64) -> i32 => 0\nfunc call<t/U>(y: t/i64, u: t/U) -> ()\n    t is uniq\n    let v = g(1, y)\n", "NoApplicableOverload_Kd 4:13")] // I: a-uniq-i
+    [InlineData("func h<s/T>(m: s/i64, n: s/T) -> i32 => 0\nfunc call<t/U>(y: t/i64, u: t/U) -> ()\n    t is owner\n    let v = h(1.5, y)\n", "NoApplicableOverload_Kd 4:13")] // I: k-own-flt-i
+    [InlineData("func g2<s/T>(m: s/T, k: s/T, n: s/i64) -> i32 => 0\nfunc call<t/U>(y: t/i64, u: t/U, w: t/bool) -> ()\n    t is owner\n    let v = g2(1, w, y)\n", "NoApplicableOverload_Kd 4:13")] // I: c-own-bool-i
+    [InlineData("func g<s/T>(m: s/T, n: s/i64) -> i32 => 0\nfunc call<t/U>(y: t/i64, u: t/U, z: ref/i64) -> ()\n    t is uniq\n    let v = g(z, y)\n", "NoApplicableOverload_Kd 4:13")] // I: t-typed-uniq-i
     [InlineData("func far<s/T>(p: s{origin pOrigin}/i32, k: s{origin kOrigin}/T) -> s{pOrigin and kOrigin}/i32\n    s is owner or uniq\n    return p@move\nfunc two<t/Y>(p: t/(i32), k: t/Y) -> t/(i32)\n    t is owner\n    return far(p, k@move)\n", "")] // V
     [InlineData("func far<s/T>(p: s{origin pOrigin}/i32, k: s{origin kOrigin}/T) -> s{pOrigin and kOrigin}/i32\n    s is owner or uniq\n    return p@move\nfunc two<t/Y>(p: t/(bool), k: t/Y) -> i32\n    t is owner\n    return far(p, k@move)\n", "NoApplicableOverload_Kd 6:12")] // I
     [InlineData("func far<s/T>(p: s{origin pOrigin}/i32, k: s{origin kOrigin}/T) -> s{pOrigin and kOrigin}/i32\n    s is owner or uniq\n    return p@move\nfunc two<t/Y>(k: t/Y) -> t/(i32)\n    t is owner\n    return far(7, k@move)\n", "")] // V: a literal
