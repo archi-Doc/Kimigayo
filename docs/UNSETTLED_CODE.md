@@ -3461,3 +3461,13 @@ public func main()
 - **Program:** `Lib/A.kimiproj` and `Lib/B.kimiproj` share one folder with `main.kimi`; the application names `../Lib/A.kimiproj` and `../LIB/B.kimiproj` (Windows). A record in B alone gives `LIB\main.kimi` in `sources` of `kimi check --Format json` and `Lib\main.kimi` in `inputs`.
 - **Right by SPEC:** the schema says that an input is spelled as in `sources`.
 - **Why it stands here:** two projects in one folder read the same sources, and nobody names one folder in two ways within one program. The hash and the file are right, so no harm. By reading (second review of Q-1886), not run.
+
+## UC261 Two `let` slots of two variables that name each other in different Semantics cases
+
+- **Program:** `artifacts/units/next/ice/p/g3180-a0-s`: one `let` of a Tuple with the slots x, y, `Option<s{v and y}/ref{x}/i32>` and `Option<t{v and x}/ref{y}/i32>`, `s` and `t` each owner or ref, v a `var`'s region, and two callbacks that bound x and y from the other side. `n-ring-third-s` has a third slot beside them.
+- **Right by SPEC:** valid (15.3.6, 15.4.4; the four forms with the names written are accepted, `artifacts/units/g3180/att/attack.md`).
+- **Today** (Q-1893; valid, unrealistic, harmless now): the located `Unsupported_Kd` at the declaration; before, `CheckFaulted_Kd`. Two slots of one variable that do the same had the limit already.
+- **Cause:** x's value is y where t is owner, and y's is x where s is owner. A region is published at one Origin for all cases (DECISIONS R7-M251, R7-M276), and none is exact here.
+- **Why it is not fixed:** no harm, and nobody can say in one line what such a declaration is for.
+- **Beside it:** `g3180-b4-s`, the same with one binder s in both slots, VALID by its author: refused before and after with `UnprovenOriginRelation_Kd` 21:63 (dev 765); not studied.
+- **Way out:** write the Origins in place of x and y.
