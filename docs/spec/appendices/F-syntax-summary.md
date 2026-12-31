@@ -285,8 +285,9 @@ struct Counter
 ```ebnf
 Type               := FunctionType | AnnotatedType
 AnnotatedType      := SemanticsType "?"*
-FunctionType       := FunctionParameters "->" Type
-FunctionParameters := "(" TaskSlot? TrailingList<Type>? ")"
+FunctionType       := OriginHeader? FunctionParameters "->" Type
+FunctionParameters := "(" TaskSlot? TrailingList<FunctionInput>? ")"
+FunctionInput      := (Name ":")? Type
 SemanticsType      := Semantics OriginBraces? "/" SemanticsType | TypeAtom
 TypeAtom           := CoreType | "(" Type ")"
 Semantics          := BuiltinSemantics | Name
@@ -326,6 +327,7 @@ GenericParameter   := Name | Name "/" Name | "length" Name
 - A lone Name, without `::`, a path or TypeArguments, followed by OriginBraces and then `/` is a Semantics prefix (a pair binder with an Origin); the decision takes one token after `}`. In a Type, `{…}/` after any other Type name is an error; after an adaptation target that ends in such a name, the `/` is division, as in `x@Vec<f32>{a} / y` ([§F.9.4](#f94-adaptation-targets)).
 - A PathQualifier is a Core without a path as the base of an associated-Type projection ([§8.5.2](../08-generics-constraints-and-contracts.md#852-projections)), as in `(i32, u8).(C).Item` and `[4 of u8].Element`; a Function Type base is grouped, as in `((i32) -> i32).(C).Item`. No other grouped Type is a PathQualifier, so `(S).Item`, `(S?).(C).Item` and `(ref/S).(C).Item` are invalid. It is a Type-side form: the ContainerPath of a PlainNamedType and of a NamedCoreType has no PathQualifier as its head, and an adaptation target groups such a projection, as in `x@((i32, u8).(C).Item)` ([§F.9.4](#f94-adaptation-targets)).
 - OriginHeader, OriginBraces and OriginDeclaration are defined in [§F.8](#f8-origins).
+- At the start of a FunctionInput, a Name followed by `:` is the input's Name, also one that [§F.3.2](#f32-contextual-keywords) lists, as in `(owner: ref/User) -> ref{owner}/string`. The elements of a Tuple Type have no Names.
 
 ```kimi
 func first<T>(values: ref/Array<T>) -> ref{values}/T
@@ -445,7 +447,8 @@ RequirementAtom      := CallableRequirement | Type | Semantics | SemanticsCatego
                       | "(" Requirement ")"
 SemanticsCategory    := "value" | "valueborrow" | "object" | "objectborrow"
                       | "borrow" | "owning" | "reference"
-CallableRequirement  := "Callable" "<" (CallableReceiver ",")? FunctionType ">"
+CallableRequirement  := "Callable" "<" (CallableReceiver ",")? CallableSignature ">"
+CallableSignature    := FunctionType | "(" CallableSignature ")"
 CallableReceiver     := "ref" | "uniq" | "owner"
 ```
 
@@ -501,7 +504,7 @@ Initializer          := "noinit" | Expression
 - Which lists admit the task slot is defined in [§24.2.1](../24-suspension-and-asynchronous-tasks.md#2421-form).
 - A BodilessFunctionDeclaration has no body and appears only where [§22.6](../22-core-execution-and-foreign-functions.md#226-foreign-function-imports) (an import) or [§22.1](../22-core-execution-and-foreign-functions.md#221-required-kimi-declarations) (a Kimi declaration without a definition) allows; a Body that holds only a leading region is a FunctionBody. Explicit specializations follow [§8.13](../08-generics-constraints-and-contracts.md#813-explicit-full-function-specialization), constructors [§6.3](../06-declarations-and-containers.md#63-constructors), and `drop` [§16.3](../16-scope-exit-and-destruction.md#163-destruction-declarations).
 - An OverrideDeclaration is valid only as a member of a derived struct, directly or in a conditional-conformance Block ([§6.4.3](../06-declarations-and-containers.md#643-calls-and-conditional-slots)), and its leading region holds no ConstraintClause or EffectClause ([§6.4.1](../06-declarations-and-containers.md#641-declarations)).
-- After `func`, a Name starts a function definition and `(` or `[` starts a FunctionExpression ([§F.9.1](#f91-productions)).
+- After `func`, a Name starts a function definition and `(`, `[` or `{` starts a FunctionExpression ([§F.9.1](#f91-productions)).
 
 ```kimi
 func find(task; value: i32 ! start: i32, end: i32) -> isize => 0
@@ -562,7 +565,7 @@ OriginRelation    := OriginExpression "outlives" OriginExpression
 OriginClauses     := IndentedList<OriginRelation>
 ```
 
-- An OriginHeader follows the generic parameters of a struct or enum and the Name of an associated-Type declaration, and stands right before the parameter list of a named callable signature, except in a specialization or an override. OriginBraces follow a Semantics word or pair binder ([§3.3.2](../03-types-and-values.md#332-nested-semantics-and-origin-annotations)), a TypeSegment ([§15.3.1](../15-ownership-and-lifetime-analysis.md#1531-origin-braces)), an associated-Type name in a reference ([§8.5.4](../08-generics-constraints-and-contracts.md#854-origin-parameters)) or, in an expression, a segment that denotes a Type ([§F.9.1](#f91-productions)); an associated-Type specification uses a SpecificationParameterList ([§F.6.2](#f62-contracts-requirements-and-conformance)).
+- An OriginHeader follows the generic parameters of a struct or enum and the Name of an associated-Type declaration, and stands right before the parameter list of a callable signature, a Function Type's included, except in a specialization or an override. OriginBraces follow a Semantics word or pair binder ([§3.3.2](../03-types-and-values.md#332-nested-semantics-and-origin-annotations)), a TypeSegment ([§15.3.1](../15-ownership-and-lifetime-analysis.md#1531-origin-braces)), an associated-Type name in a reference ([§8.5.4](../08-generics-constraints-and-contracts.md#854-origin-parameters)) or, in an expression, a segment that denotes a Type ([§F.9.1](#f91-productions)); an associated-Type specification uses a SpecificationParameterList ([§F.6.2](#f62-contracts-requirements-and-conformance)).
 - `Name ":"` entries are only for multi-slot Types, OriginDeclarations only where [§15.3.4](../15-ownership-and-lifetime-analysis.md#1534-names-scope-and-quantification) permits them. A raw layer takes no OriginBraces ([§5.7](../05-raw-pointers-and-unsafe-memory.md#57-raw-pointers-that-a-value-keeps)). A Contract's own segment and an enum's own segment in a Case reference take no OriginBraces; the Containers before them keep theirs. No segment of a Case Pattern's qualifier ([§F.10](#f10-statements-bodies-and-patterns)) takes any. Types inside Type arguments keep theirs.
 - An intersection inside braces needs no grouping. Relation operands take full OriginExpressions.
 - OriginRelations are declaration metadata, attached one level below their owner or placed in a leading region ([§15.3.3](../15-ownership-and-lifetime-analysis.md#1533-declaration-attached-relations), [§7.5](../07-functions-and-callable-values.md#75-function-constraints)).
@@ -628,7 +631,7 @@ TupleExpression  := "(" Expression "," TrailingList<Expression>? ")"
 ArrayExpression  := "[" TrailingList<Expression>? "]" | "[" ArrayLength "of" Expression "]"
 DictionaryExpression := "[" ":" "]" | "[" TrailingList<DictionaryEntry> "]"
 DictionaryEntry  := Expression ":" Expression
-FunctionExpression := "func" CaptureList? "(" TaskSlot? TrailingList<AnonymousParameter>? ")"
+FunctionExpression := "func" CaptureList? OriginHeader? "(" TaskSlot? TrailingList<AnonymousParameter>? ")"
                       ("->" Type)? ExecutableBody
 AnonymousParameter := Name (":" Type)?
 CaptureList      := "[" TrailingList<Capture>? "]"
