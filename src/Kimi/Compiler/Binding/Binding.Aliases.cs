@@ -267,6 +267,14 @@ public sealed partial class Binding
         return this.aliasTargets[alias].Failed;
     }
 
+    /// <summary>Gets the Type that a named alias stands for once the pass has judged it: at its declaration as its target completes there, at a use with the bindings of the use's path.</summary>
+    /// <param name="alias">The alias.</param>
+    /// <param name="node">The alias itself, or a use that selected it (NamedAliasOf).</param>
+    /// <returns>The Type; null for a group and a Kotonoha, which are none, and for a target that failed or still waits.</returns>
+    internal BoundType? NamedAliasType(AliasKoto alias, Koto node)
+        => HirTables.State(node) == BindingState.Resolved && HirTables.TypeOf(node) is { Symbol: not { Kind: BindingSymbolKind.Container } } type && this.FailedTarget(alias) is null &&
+            this.StatedType(type, this.ConstraintScope(node)) is var stated && !this.PendingAssociatedType(stated) ? stated : null; // A declaration's own was formed before associated Types were inferred (FormAliases).
+
     // Read only provenance that ordinary lookup actually selected in this target; no alias lookup or Type reconstruction occurs.
     private Koto? ImportedOrigin(Koto syntax)
         => this.FirstWritten(syntax, default, static (binding, _, node) => binding.importedContainers.TryGetValue(node, out var import) ? import.WrittenOrigin : null);
