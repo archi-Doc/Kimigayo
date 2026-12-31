@@ -3500,3 +3500,22 @@ public func main()
 - **Today:** `IncompatibleContractImplementation_Kd` at `Self is Picker` (dev bf55eb969 and cd2811893, and with Q-1848). Under `s is owner or ref` the same text is accepted (`b-picker-owner-plain-v`).
 - **Cause:** not studied.
 - **Why it is not fixed:** no harm (a valid program is refused), and nobody writes a pair whose only case is `owner`.
+
+## UC265 Premises that leave a pair no Semantics, where the first of them leaves one
+
+- **Program:**
+
+  ```kimi
+  contract Keeper<s/U>
+      s is owner
+      func keep(self: ref/Self, x: s/U) -> ()
+  contract Stock<s/U>
+      associate Room is Keeper<s/U>
+  func open<s/U, K>(stock: ref/K, a: s/U) -> ()
+      s is ref
+      K is Stock<s/U>
+  ```
+- **Right by SPEC:** invalid (8.3.4: `s` is `ref` by the clause and `owner` by the Contract of `Room`, so no Semantics is left; blind reader .84 to .89): `InvalidConstraint_Kd` at the clause.
+- **Today:** accepted since Q-1889 (W-772); refused before. The written-out twin (`K is Stock<ref{a}/U>`) is accepted by every compiler, and the blind words for it are weak (valid, .64). The same with both premises distant (`TypeIdentityTest.WhatAsksForAPairsSetReadsEveryPremise`, rows `need-x`, `union-x`, `written-x`, `written-named-x`; `artifacts/units/g4070/p/low-ask-pair-i`, `artifacts/units/q1666n/s/p/sp/low-w-i`). A direct premise (`K is Keeper<s/U>`) keeps its record.
+- **Cause:** the first premise makes `s/U` the Type `ref/U`, so the second is read as `K is Stock<ref/U>`; what a distant premise states of a written Type is not refuted (`ContractSolver`, the facts that a premise supplies).
+- **Why it is not fixed:** no line can say what such a function does: nothing can call it. No harm: it has no instance.
