@@ -482,14 +482,14 @@ public sealed class BoundOrigin
     /// header of a nested signature declares.</summary>
     public int InputIndex { get; internal init; }
 
-    // The bit of the input in a set over a signature's inputs; none for an Origin at no input and past the 64th.
-    internal ulong InputBit => (uint)this.InputIndex < 64 ? 1UL << this.InputIndex : 0;
-
     // SPEC 15.2.3, 15.3.4 (DECISIONS BU-73, R7-M561): what a Type as a borrow layer stores it (Binding.StoredSignature, its one writer) holds in the
     // place of each per-call Origin. It is `static` to every relation and every meet, which read the Kind, but no Origin that a Type stores:
     // the stored walk (StoredOrigins) leaves it out and gives a written `static`, and it bounds no region (HeldAlone). An identity of Types
     // compares the atom, so a Type closed to it is never one that a premise names: the question `is Owned` closes to `static` itself.
     internal static BoundOrigin Closed { get; } = new(OriginKind.Static, name: "static");
+
+    // The bit of the input in a set over a signature's inputs; none for an Origin at no input and past the 64th.
+    internal ulong InputBit => (uint)this.InputIndex < 64 ? 1UL << this.InputIndex : 0;
 
     // SPEC 8.2.3, 8.10, 15.3.4: whether a Function Type quantifies the Origin, or an operand of the meet that it is (a result's omitted Origin is the
     // meet of the per-call inputs, 15.4.3): the quantification structure of 8.2.3's Function row.

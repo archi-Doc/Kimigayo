@@ -37,11 +37,11 @@ public sealed class FunctionTypeKoto : TypeKoto
     /// <summary>Gets the parameter type expression.</summary>
     public Koto Parameters { get; private set; }
 
-    /// <summary>Gets the Names that the inputs write, by their places, or null where none writes one. A Name is no part of the Type (SPEC 15.3.4).</summary>
-    internal FunctionInputName[]? InputNames { get; }
-
     /// <summary>Gets the return type.</summary>
     public Koto ReturnType { get; private set; }
+
+    /// <summary>Gets the Names that the inputs write, by their places, or null where none writes one. A Name is no part of the Type (SPEC 15.3.4).</summary>
+    internal FunctionInputName[]? InputNames { get; }
 
     /// <summary>Initializes a new instance of the <see cref="FunctionTypeKoto"/> class.</summary>
     /// <param name="reader">The token reader.</param>
