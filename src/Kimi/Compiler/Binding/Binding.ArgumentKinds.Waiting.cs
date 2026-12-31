@@ -86,6 +86,9 @@ public sealed partial class Binding
     // (PartHolder), else the result target it is a source of (ResultTarget: a selection body, a transfer's operand, a `do` body).
     private static Koto? PartParent(Koto node) => PartHolder(node) ?? ResultTarget(node);
 
+    // The end of the part path up from a node: the argument, payload or other whole that it is, or is a part of.
+    private static Koto WholeOf(Koto node) => PartParent(node) is { } parent ? WholeOf(parent) : node;
+
     // The form delivering the part or the aggregate whose part it is (LiteralPartCount), or null.
     private static Koto? PartHolder(Koto node)
         => node.Parent is { } parent && (ReferenceEquals(DeliveredOperand(parent), node) || LiteralPartCount(parent) >= 0) ? parent : null;

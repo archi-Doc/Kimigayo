@@ -111,7 +111,7 @@ public sealed partial class Binding
             case OriginKind.Parameter:
                 return new("expression", origin.Binder is DeclarationContainerKoto && !typeLevel ? "self." + origin.Name : origin.Name);
             case OriginKind.ConstraintSet when FixedByResult(origin):
-                return new("closure", origin.Name); // SPEC 15.8.2: as the call result atom, an Origin of a Closure's inferred result.
+                return new("closure", origin.Name); // SPEC 15.8.2: an Origin of a Closure's inferred result.
             case OriginKind.ConstraintSet when origin.Binder is IdentifierNameKoto:
                 return new("expression", origin.Name); // SPEC 15.3.4: the name that a conformance clause declares.
             case OriginKind.Inference when origin.Occurrence is null && SubjectOf(origin) is { } subject:
@@ -128,9 +128,8 @@ public sealed partial class Binding
             case OriginKind.Input or OriginKind.Inference when OmittedAt(origin, node) is { } occurrence:
                 return SlotProjection(occurrence, origin.Kind == OriginKind.Input ? origin.TargetSlot : origin.Slot) is { } projection
                     ? new("expression", projection) : new("omitted", occurrence.ToString());
-            case OriginKind.Projection when origin.Binder is FunctionKoto { IsAnonymous: true } &&
-                (origin.Slot == CallResultSlot || (origin.Slot == ClosureValueSlot && value is null)): // ρ, unless a Borrow supplies it.
-                return new("closure", origin.Slot == CallResultSlot ? CallResultName : "call receiver");
+            case OriginKind.Projection when origin is { Binder: FunctionKoto { IsAnonymous: true }, Slot: ClosureValueSlot } && value is null: // ρ, unless a Borrow supplies it.
+                return new("closure", "call receiver");
             case OriginKind.Projection or OriginKind.Anchor:
                 // The Borrow that supplies it by its text, explicit or an implicit Borrow's argument; without one, the Place: a local or a
                 // parameter by name, a constructor's or destructor's receiver (and its helper borrow) as self, and a temporary by its text.

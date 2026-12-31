@@ -646,7 +646,7 @@ fn matchSubject @297
   bb13:
       StorageDead(_9) @311 s2
       StorageDead(_8) @308 s2
-      unreachable check bb2 @310 s1
+      goto bb2 @310 s1
 fn rawNull @312
   _0: i32 return @314
   _1: bool arg c @313

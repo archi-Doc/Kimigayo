@@ -757,7 +757,7 @@ public sealed class BoundType : IEquatable<BoundType?>
         var rested = kind == BoundTypeKind.RestedProjection;
         var pointer = this.IsPointer;
         var holds = kind is BoundTypeKind.Tuple or BoundTypeKind.FixedArray || symbol?.LibraryDeclaration == KimiDeclarationId.Option;
-        var height = instanceContext is null ? 0 : instanceContext.Height + 1;
+        var height = Math.Max(instanceContext?.Height + 1 ?? 0, symbol?.Selected?.height + 1 ?? 0);
         var perCall = this.Origin is { IsPerCall: true } || (originArguments is not null && Array.Exists(originArguments, static x => x is { IsPerCall: true })) ||
             instanceContext?.Any(static x => x.HoldsPerCall) == true;
         var varies = (kind == BoundTypeKind.Function && components is [{ carriesOrigin: true }, ..]) || instanceContext?.Any(static x => x.IdentityVaries) == true;
@@ -1020,7 +1020,8 @@ public sealed class BoundType : IEquatable<BoundType?>
     internal bool ContainsParameter => this.containsParameter;
 
     /// <summary>Gets the height of this Type as an interned term (DECISIONS BU-71): 0 for a leaf, else 1 + the greatest height of its
-    /// children, the parts its identity holds as Types: its components and a Closure's whole context (<see cref="Subst.Height"/>).</summary>
+    /// children, the parts its identity holds as Types: its components, a Closure's whole context (<see cref="Subst.Height"/>) and the Type
+    /// that a made selector's stands for (<see cref="Stands"/>).</summary>
     /// <remarks>SPEC-neutral: a measure of the term, which no language rule reads; the instance collector bounds Type growth by it (PLAN
     /// G332). Its children are not <see cref="ContainsParameter"/>'s, which reads only a held context's instance (BU-60).</remarks>
     internal int Height => this.height;
