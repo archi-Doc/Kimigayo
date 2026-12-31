@@ -1937,3 +1937,19 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G3275** closed by the owner's O-1408 (DECISIONS Q146): the missing name and the result that does not fit stand in one initializer.
   - **G1837**, part (a), closed by the owner's O-1408 (DECISIONS Q146): the missing `@move` stands in a source of the selection that fails; part (b), a statement in a block, stays.
   - **G3852** closed by the owner's O-1408 (DECISIONS Q146) and out of UNSETTLED_CODE UC221: the three slips stand in one written Type.
+  - **G852** closed by the owner's O-1408 (DECISIONS Q146): the two failed parts are parts of one erasure, one expression.
+  - **G885** closed by the owner's O-1408 (DECISIONS Q146): the misspelt argument stands in the Contract's one base clause (`GC<Missing>?`), the missing member in one written Type.
+  - **G977** closed by the owner's O-1408 (DECISIONS Q146): the failed argument and the `U` that nothing binds stand in one call; `U` is told once the argument is mended.
+  - **G1088** closed by the owner's O-1408 (DECISIONS Q146): `nope` and `true` stand in one call.
+  - **G1102** closed by the owner's O-1408 (DECISIONS Q146): `m1` and `true` stand in one Tuple.
+  - **G1437** closed, not by O-1408 (the late value is another statement): cured. `T-rl` and `T-rl2` have both records, `DuplicateBinding_Kd` at the repeated entry and `InvalidCaptureBinding_Kd` at `v = w.buffer@ref` (run on dev a14210727, 12-31).
+  - **G1439**, `T-L2n`, closed by the owner's O-1408 (DECISIONS Q146): its third record would stand at the same `w.buffer@ref` as the two that are told; `T-L2d`, a second statement, stays.
+  - **G1458** and **G1479** (one program) closed by the owner's O-1408 (DECISIONS Q146): the parameter's and the result's names stand in one written Type; that `BindFunctionType` stops at the first failed part stands in G3715 (Q-1865).
+  - **G1467** closed by the owner's O-1408 (DECISIONS Q146): the Owned part and the Origin contract are asked of one reference in one expression.
+  - **G1472** closed by the owner's O-1408 (DECISIONS Q146): the missing `f` and the second move of `s` stand in one call; dev a14210727 tells both.
+  - **G1833**, the unreported `x`, closed by the owner's O-1408 (DECISIONS Q146): `x` and `y` stand in one default expression; the wrong advice stays.
+  - **G1836** closed by the owner's O-1408 (DECISIONS Q146): the literal that does not fit and `am` stand in one call; `am` is told once the literal is mended.
+  - **G1980** closed by the owner's O-1408 (DECISIONS Q146): the Loan conflict at `u` stands in the join or the call that fails, one expression; it is told once that is mended.
+  - **G1993** closed by the owner's O-1408 (DECISIONS Q146): the `match` that is not exhaustive is an argument of the call whose misfit waits, one expression.
+  - **G3288** closed by the owner's O-1408 (DECISIONS Q146): both clauses are asked of one call; the second is told once the first is mended.
+  - **G3271** closed by the owner's O-1408 (DECISIONS Q146) and out of UNSETTLED_CODE UC221: the misspelt argument and the second slip stand in one written Type.
