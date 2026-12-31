@@ -203,7 +203,7 @@ public partial class PairAnnotationBindingTest
     [Fact]
     public void AFormationCauseShowsTheAdmittedCasesItNames()
     {
-        var c = MinimalEmissionTest.Analyze("struct Holder<s/T, U>\n    s is ref\n    let value: s/T\n    let other: s/U\npublic func main() => ()\n");
+        var c = MinimalEmissionTest.Analyze("struct Holder<s/T, U>\n    s is owner or ref\n    let value: s/T\n    let other: s/U\npublic func main() => ()\n");
         c.Binding.ReportDiagnostics();
         var record = Assert.Single(TestDiagnostics.Of(c));
         Assert.Equal(("MissingOriginBinding_Kd", "s/U", "s admits ref, and a borrow needs an outer-Origin slot"), (record.Code, record.Text, record.Label));

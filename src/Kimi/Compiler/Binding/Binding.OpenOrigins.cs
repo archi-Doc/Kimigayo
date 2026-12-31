@@ -17,8 +17,9 @@ namespace Kimi.Compiler;
 // - Prohibitions: no record; no node-keyed table of its own.
 
 // SPEC 10.8, 15.3.6: a known call signature as evidence for an outer candidate's slots. Binder quantifies the signature's own Origins
-// (the Function Item or closure declaration, or the Function Type's own syntax); Source is the argument that supplied it.
-internal readonly record struct SignatureEvidence(Koto? Binder, Koto Source);
+// (the Function Item or closure declaration, or the Function Type's own syntax); Source is the occurrence that keys them (EvidenceVariable),
+// and Place, which a record shows, the argument that supplied it.
+internal readonly record struct SignatureEvidence(Koto? Binder, Koto Source, Koto Place);
 
 public sealed partial class Binding
 {
@@ -883,9 +884,12 @@ public sealed partial class Binding
             ? minted[SlotVariableIndex(origin)] : null;
 
     // SPEC 23.1 (PLAN G239, G2342): the node an unnamed stand-in occurs at, for an Origin fact recorded where its check fails: an evidence
-    // variable's occurrence (EvidenceOf), else the stand-in's Binder (a call's region at its call); null for any other Origin.
+    // variable's occurrence (EvidenceOf), where that is the slot of a kept function the argument that keeps it (CallableArgument), else the
+    // stand-in's Binder (a call's region at its call); null for any other Origin.
     private Koto? StandInNode(BoundOrigin origin)
-        => origin is { Kind: OriginKind.Inference, Open: true, Binder: { } binder } ? this.EvidenceOf(origin)?.Occurrence ?? binder : null;
+        => origin is not { Kind: OriginKind.Inference, Open: true, Binder: { } binder } ? null
+            : this.EvidenceOf(origin)?.Occurrence is not { } occurrence ? binder
+            : HirTables.Symbol(occurrence) is { Kind: BindingSymbolKind.TypeParameter } slot ? this.CallableArgument(binder, slot) : occurrence;
 
     // The count of a call's slot variables up to its last evidence variable (EvidenceVariable), which its solve counts before those of its slots.
     private int EvidenceVariableCount(Koto call) => 1 + (this.SlotVariablesOf(call)?.FindLastIndex(static x => x.Occurrence is not null) ?? -1);
@@ -1023,11 +1027,10 @@ public sealed partial class Binding
         if (this.EvidenceOf(origin) is { } found && ReferenceEquals(found.Occurrence, source))
         {
             var slot = found.Key;
-            // A required input's own per-call Origin is the outer Origin of a direct borrow that the signature's binder
-            // (BoundType.Binder) quantifies at that position (SPEC 8.10); any other Origin there is fixed.
+            // An Origin that the required signature quantifies, the input's own or one that a projection puts at its outer layer, is new for each call of the callback
+            // (SPEC 8.10, 15.3.4), so it is no solution of a slot (10.8); any other Origin there is fixed.
             var inputs = signature.Components[0];
-            return slot >= 0 && slot < inputs.Components.Count && inputs.Components[slot].Origin is { Open: false } perCall &&
-                !(fixedOnly && perCall is { Kind: OriginKind.Input, Occurrence: null } && ReferenceEquals(perCall.Binder, signature.Binder) && perCall.Slot == slot) ? perCall : origin;
+            return slot >= 0 && slot < inputs.Components.Count && inputs.Components[slot].Origin is { Open: false } outer && !(fixedOnly && outer.IsPerCall) ? outer : origin;
         }
 
         if (origin.Kind == OriginKind.Intersection && origin.Operands.Count != 0)
@@ -1101,7 +1104,7 @@ public sealed partial class Binding
         public BoundOrigin Origin(BoundOrigin origin, OriginVariance row, int place = -1)
         {
             var image = this;
-            return binding.MeetImage(origin, ref image, out _);
+            return kept.TryGetValue(origin, out var whole) ? whole : binding.MeetImage(origin, ref image, out _);
         }
 
         public BoundType Part(BoundType current, OriginVariance variance, in PartSite at = default)

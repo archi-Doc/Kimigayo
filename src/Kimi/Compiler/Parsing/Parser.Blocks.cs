@@ -484,11 +484,11 @@ public static partial class Parser
     }
 
     /// <summary>Whether a named function definition starts here (Appendix F.6.1 FunctionDeclaration, F.10 LocalFunction): <c>func</c>
-    /// before a Name. <c>func</c> before a parameter or generic parameter list is an anonymous function, an expression (SPEC 9.4).</summary>
+    /// before a Name. <c>func</c> before a Capture List, an Origin header or a parameter list is an anonymous function, an expression (SPEC 9.4, F.6.3).</summary>
     /// <param name="reader">The token reader.</param>
     /// <returns><see langword="true"/> at a named function definition.</returns>
     internal static bool IsFunctionDefinitionStart(ref TokenReader reader)
-        => reader.CurrentTokenKind == TokenKind.Func && reader.PeekKind(1) is not (TokenKind.OpenParenthesis or TokenKind.OpenBracket);
+        => reader.CurrentTokenKind == TokenKind.Func && reader.PeekKind(1) is not (TokenKind.OpenParenthesis or TokenKind.OpenBracket or TokenKind.OpenBrace);
 
     /// <summary>Parses a named function definition of the execution scope or of a body, with its Body.</summary>
     /// <param name="reader">The token reader at <c>func</c> (<see cref="IsFunctionDefinitionStart"/>).</param>

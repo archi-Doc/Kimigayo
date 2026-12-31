@@ -36,8 +36,8 @@ internal static partial class MirTypes
 {
     // The deepest part the destruction walk of a Type enters: past it a part may be anything (SPEC 15.3.5's growing recursion). The walk
     // answers it as its own outcome (Deep), never as a value it did not establish; a check whose verdict rests on such a part records
-    // OwnershipDepthLimit_Kd (DECISIONS R4-M153).
-    private const int Bound = 32;
+    // OwnershipDepthLimit_Kd (DECISIONS R4-M153). An abstract part that a summary keeps is no higher (MirEffects.AddAtom).
+    internal const int Bound = 32;
 
     // SPEC 13.3.3 (DECISIONS R5-M126): each arithmetic Contract's built-in witness as its MIR operator, the one pairing of the two
     // vocabularies: Operates' arithmetic rows read it by operator, the Backend's arithmetic shim and its capability check by Contract
@@ -233,7 +233,7 @@ internal static partial class MirTypes
     // without an abstract part is its own, as premises change only abstract parts (the Contract environment's rewrite of its Origins alone
     // is not applied: no reader's answer reads Origins, MirTypes.Agree ignores them). Read by MirBody's three points where a Type enters a
     // Place (AddLocal, Static and Selects), by MirBuilder.FollowTo's target, by Agrees, by IsNever (a call's published result) and by the validator's compared operand
-    // (MirValidator.Types, whose operands include Consts).
+    // (MirValidator.Types, whose operands include Consts), and by A5's stated signature (MirBorrows.Stated), which it compares with those Places.
     [return: NotNullIfNotNull(nameof(type))]
     internal static BoundType? Premised(TyCtxt types, MirBody body, BoundType? type)
         => type is { HasAbstractPart: true } && body.Key.Decl is { } definition ? types.Premised(definition, type) : type;

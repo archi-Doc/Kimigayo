@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using System.Text;
+using System.Text.RegularExpressions;
 using Kimi;
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
@@ -19,6 +20,9 @@ public class PairCaseTypeTest
     private const string NeedInt = "func needInt<U>(x: U) -> i32\n    U is PrimitiveInteger\n    return 0\n";
 
     private const string Main = "public func main() => ()\n";
+
+    private const string Cards = "struct Card\n    public var n: i32\n    public init(n: i32) => self.n = n\nfunc edit(x: uniq/Card) => x.n += 1\nfunc look(x: ref/Card) -> i32 => x.n\n" +
+        "func hand(x: obj/Card) -> i32 => x.n\nfunc same<X>(x: X, y: X) => ()\nfunc keep<X>(x: X) => ()\n";
 
     private const string Slot = "struct F<s/T> {origin a}\n    s is ref\n    public let v: s{a}/T\n    public init(v: s{a}/T) => self.v = v@move\n";
 
@@ -64,6 +68,32 @@ public class PairCaseTypeTest
 
         Assert.Same(BoundType.I32, c.Binding.CaseType(BoundType.I32, uniq));
         Assert.Same(projection, c.Binding.CaseType(projection, uniq));
+    }
+
+    // SPEC 8.15.2 (DECISIONS R4-M246, R7-M208; PLAN G4202): a pair slot holds its binder's whole Type. In the owner case `T` alone says no case, so
+    // the argument stays as formed, an Item's as a Struct's (fail-before: the Item's was `T`, whose own direct target is another Type); in the uniq
+    // case an Item's is the case's Type, and a Struct's stays as its storage was formed. A plain slot's is the case's in each.
+    [Theory]
+    [InlineData("two<s/T, s/T>", false)]
+    [InlineData("Two<s/T, s/T>.make", true)]
+    [InlineData("Two<s/T, s/T>.make()", true)]
+    public void APairSlotsArgumentStaysAsFormed(string value, bool stored)
+    {
+        var c = Parse($"struct Two<h/V, W>\n    public init() => ()\n    public func make() -> Two<h/V, W> => Two<h/V, W>.init()\nfunc two<h/V, W>(a: h/V, b: W) -> () => ()\n" +
+            $"func f<s/T>(value: s/T) -> ()\n    s is owner or uniq\n    let v = {value}\n    ()");
+        Assert.True(c.Bind().IsComplete, Describe(c));
+        var target = Function(c, "f").SymbolOf()!.Schema!.GenericSlots[0].Symbol;
+        var type = KotoTree.Walk(Function(c, "f")).OfType<VariableKoto>().Single(static x => x.NameKoto.IdentifierName == "v").SymbolOf()!.Type!;
+        foreach (var semantics in new[] { SemanticsKind.Owner, SemanticsKind.Uniq })
+        {
+            ReadOnlySpan<PairCase> cases = [new(target, semantics)];
+            var formed = c.Binding.CaseType(type, cases);
+            Assert.Same(formed, c.Binding.CaseType(formed, cases));
+            var (whole, instance) = type.Components.Count == 1 ? (type.Components[0], formed.Components[0]) : (type, formed); // A member's Item: its declaring Type.
+            Assert.True(whole.Components[0].IsPairLayer);
+            Assert.Same(stored || semantics == SemanticsKind.Owner ? whole.Components[0] : c.Binding.CaseType(whole.Components[0], cases), instance.Components[0]);
+            Assert.Same(c.Binding.CaseType(whole.Components[1], cases), instance.Components[1]);
+        }
     }
 
     [Fact]
@@ -231,7 +261,7 @@ public class PairCaseTypeTest
     // its binder admits: Copy in every case is proven (cp-or, cp-r; cp-or was Unknown before the engine judged the cases), a
     // case that does not Copy leaves the requirement unproven (cp-ou, cases that differ) or refuted (cp-u, the one case). SPEC 8.7.2-
     // 8.7.4, 8.3.4, 10.1: the same for PrimitiveInteger, Sealed and ObjectPayload, refuted in every case where no case is an `owner`
-    // integer (rv-prim, rv-prim-r), and where the owner case's target is an open struct (pz-sl-or) or opts out (pz-op-or), so the lone
+    // integer (rv-prim; with `ref` alone `t` is ref/i32, whose value is read as at the twin's call, 8.2.3: rv-prim-r), and where the owner case's target is an open struct (pz-sl-or) or opts out (pz-op-or), so the lone
     // candidate is inapplicable (each was Unknown before the engine judged the cases: UnprovenConstraint_Kd); cases that differ stay
     // unproven (pz-pi-or).
     [Theory]
@@ -240,7 +270,7 @@ public class PairCaseTypeTest
     [InlineData("cp-ou", "func needCopy<U>(x: U) -> i32\n    U is Copy\n    return 0\nfunc k<s/T>(marker: s/T) -> i32\n    s is owner or uniq\n    var a: i32 = 1\n    let t = a@s\n    return needCopy(t)\n", "UnprovenConstraint_Kd needCopy(t)")]
     [InlineData("cp-u", "func needCopy<U>(x: U) -> i32\n    U is Copy\n    return 0\nfunc k<s/T>(marker: s/T) -> i32\n    s is uniq\n    var a: i32 = 1\n    let t = a@s\n    return needCopy(t)\n", "NoApplicableOverload_Kd needCopy(t)")]
     [InlineData("rv-prim", NeedInt + "func k<s/T>(marker: s/T) -> i32\n    s is ref or uniq\n    var a: i32 = 1\n    let t = a@s\n    return needInt(t)\n", "NoApplicableOverload_Kd needInt(t)")]
-    [InlineData("rv-prim-r", NeedInt + "func k<s/T>(marker: s/T) -> i32\n    s is ref\n    var a: i32 = 1\n    let t = a@s\n    return needInt(t)\n", "NoApplicableOverload_Kd needInt(t)")]
+    [InlineData("rv-prim-r", NeedInt + "func k<s/T>(marker: s/T) -> i32\n    s is ref\n    var a: i32 = 1\n    let t = a@s\n    return needInt(t)\n", "")]
     [InlineData("pz-pi-or", NeedInt + "func k<s/T>(marker: s/T) -> i32\n    s is owner or ref\n    var a: i32 = 1\n    let t = a@s\n    return needInt(t)\n", "UnprovenConstraint_Kd needInt(t)")]
     [InlineData("pz-sl-or", "open struct Base\n    Self is Copy\n    public let number: i32 = 7\n    public init() => ()\nfunc needSealed<U>(x: U) -> i32\n    U is Sealed\n    return 0\nfunc k<s/T>(marker: s/T) -> i32\n    s is owner or ref\n    var a = Base.init()\n    let t = a@s\n    return needSealed(t)\n", "NoApplicableOverload_Kd needSealed(t)")]
     [InlineData("pz-op-or", "struct Parser\n    Self is not ObjectPayload\n    Self is Copy\n    public let number: i32 = 7\n    public init() => ()\nfunc needPayload<U>(x: U) -> i32\n    U is ObjectPayload\n    return 0\nfunc k<s/T>(marker: s/T) -> i32\n    s is owner or ref\n    var a = Parser.init()\n    let t = a@s\n    return needPayload(t)\n", "NoApplicableOverload_Kd needPayload(t)")]
@@ -349,7 +379,7 @@ public class PairCaseTypeTest
     [InlineData("contract C\n    func size(self: ref/Self) -> i32\n\nstruct H<s/T>\n    s is owner or uniq\n    let n: i32\n    Self is C when s is uniq\n        public func size(self: ref/Self) -> i32\n            return self.n\n        public func apply<F>(self: ref/Self, f: F) -> i32\n            F is Callable<owner, (s/T) -> uniq/i32>\n            return self.n\n", "")] // tw-when-v: V, fail-first: a conditional block member reads the conformance scope, where `when s is uniq` narrows s
     [InlineData("contract C\n\nstruct H<s/T, F>\n    s is owner or uniq\n    Self is C when F is Callable<owner, (s/T) -> uniq/i32>, s is uniq\n    let f: F\n", "")] // tw-wcall-v: V, fail-first: a `when` Callable atom written before the Semantics atom that narrows its binder
     [InlineData("func g<s/U, F>(d: s/U, f: F) -> ref/i32\n    s is owner\n    F is Callable<owner, (s/U) -> ref/i32>\n    return f@move(d@move)\n", "")] // tw-own-use2-v: V, fail-first: no borrow case, so S's result is static, as the body's use needs
-    [InlineData("struct View<T> {origin source}\n    let data: ref{source}/T\n\ncontract K<W>\n\nfunc g<s/U, X>(d: s/U, x: ref{origin v}/i32, y: X) -> ref/i32\n    s is ref or uniq\n    X is K<View<i32>{v}>\n    return x\n", "")] // tw-e5-v: V, fail-first: an Origin named in a Constraint demands g's header during clause binding (E5)
+    [InlineData("struct View<T> {origin source}\n    let data: ref{source}/T\n\ncontract K<W>\n\nfunc g<s/U, X>(d: s/U, x: Option<ref{origin v}/i32>, y: X) -> ref/i32\n    s is ref or uniq\n    X is K<View<i32>{v}>\n    return $abort(\"no\")\n", "")] // e5-one-v: V: an Origin named in a Constraint demands g's header during clause binding (E5)
     [InlineData("contract Peek<s/T, U>\n    s is valueborrow\n\nfunc g<s2/V, U, X, F>(d: s2/V, x: X, f: F) -> i32\n    s2 is uniq\n    X is Peek<s2/V, U>\n    F is Callable<owner, (s2/V) -> uniq/i32>\n    return 0\n", "")] // tw-peek-cl-v: V, fail-first: every case is settled whatever a Contract premise supplies later
     [InlineData("contract C\n\nstruct Holder<s/T, F>\n    s is owner or ref\n    Self is C\n    F is Callable<owner, (s/T) -> ref/i32>\n    let f: F\n", "")] // tw-sconf-v: V, fail-first: a conformance declaration names a declared Contract but is no premise, so W holds (no NamesContract row)
     [InlineData("func g<s/U, F>(d: s/U, f: F) -> i32\n    s is owner or uniq\n    F is Callable<owner, (s/U) -> uniq/i32>\n    return 0\n", "MissingOriginBinding_Kd 3:35")] // sw-ex-i: I, fail-first: the owner case has no direct borrowed input for the exclusive result (SPEC 15.4.3 rule 2)
@@ -444,13 +474,55 @@ public class PairCaseTypeTest
         Assert.Equal(DiagnosticCorpus.RecordProfile(source + Main), DiagnosticCorpus.RecordProfile(source.Replace("t/(", "(", StringComparison.Ordinal) + Main));
     }
 
+    // SPEC 8.1.1, 8.2.3's pair row, 13.5.1 (PLAN G1696): a layer `s/U`, and the original `s/T`, whose binder admits one Semantics k is `k/U` wherever a Type is
+    // written or read, so each program answers as its twin that writes k: arguments, items, annotations, targets, Origins, results, implementations.
+    [Theory]
+    [InlineData("uniq", "func f<s/T>(item: s/Card, like: ref/(s/T))\n    s is uniq\n    edit(item)\n", "")] // V
+    [InlineData("obj", "func f<s/T>(item: s/Card, like: ref/(s/T)) -> i32\n    s is obj\n    return hand(item@move)\n", "")] // V
+    [InlineData("uniq", "func f<s/T>(items: Array<s/Card>, like: ref/(s/T))\n    s is uniq\n    for item in items@move\n        edit(item)\n", "")] // V: an item
+    [InlineData("ref", "func f<s/T>(item: s/Card, like: ref/(s/T))\n    s is ref\n    edit(item)\n", "NoApplicableOverload_Kd 11:5")] // I: ref/Card
+    [InlineData("uniq", "func f<s/T>(x: s/T, y: s/T)\n    s is uniq\n    same(x, y)\n", "")] // V: the binding itself
+    [InlineData("ref", "func f<s/T>(x: s/T, y: s/Card)\n    s is ref\n    T is Card\n    same(x, y)\n", "")] // V
+    [InlineData("ref", "func f<s/T>(x: s/T, y: s/Card)\n    s is ref\n    same(x, y)\n", "NoApplicableOverload_Kd 11:5")] // I
+    [InlineData("uniq", "func f<s/T>(card: uniq/Card, like: ref/(s/T))\n    s is uniq\n    edit(card@follow@s)\n", "")] // V: `@s` is `@uniq`
+    [InlineData("uniq", "func f<s/T>(card: uniq/Card, like: ref/(s/T))\n    s is uniq\n    edit(card@follow@s/Card)\n", "")] // V: a typed borrow
+    [InlineData("uniq", "func f<s/T>(like: ref/(s/T)) -> i32\n    s is uniq\n    var card = Card.init(1)\n    let x: s/Card = card@s/Card\n    edit(x)\n    return card.n\n", "")] // V
+    [InlineData("ref", "func f<s/T>(q: ref/Card, like: ref/(s/T)) -> i32\n    s is ref\n    let x: s/Card = q\n    return look(x)\n", "")] // V
+    [InlineData("objref", "func f<s/T>(q: objref/Card, like: ref/(s/T)) -> s{q}/Card\n    s is objref\n    return q\n", "")] // V: the Origin of the layer
+    [InlineData("objref", "func f<s/T>(q: objref/Card, like: ref/(s/T)) -> s{q}/Card\n    s is objref\n    return q@s\n", "")] // V
+    [InlineData("objref", "func f<s/T>(k: ref/i32, q: s{k}/Card, like: ref/(s/T)) -> objref{k}/Card\n    s is objref\n    return q@objref/Card\n", "")] // V
+    [InlineData("objref", "func f<s/T>(k: ref/i32, q: objref/Card, like: ref/(s/T)) -> s{k}/Card\n    s is objref\n    return q@s\n", "UnprovenOriginRelation_Kd 11:12")] // I: q outlives no k
+    [InlineData("uniq", "contract Taker\n    func take<s/T>(self: ref/Self, x: s/Card, like: ref/(s/T)) -> i32\n        s is uniq\nstruct Hand\n    Self is Taker\n    public init() => ()\n    public func take<s/T>(self: ref/Self, x: uniq/Card, like: ref/(s/T)) -> i32\n        s is uniq\n        return x.n\n", "")] // V: an implementation may write either
+    [InlineData("uniq", "contract Taker\n    func take<s/T>(self: ref/Self, x: s/Card, like: ref/(s/T)) -> i32\n        s is uniq\nstruct Hand\n    Self is Taker\n    public init() => ()\n    public func take<s/T>(self: ref/Self, x: s/Card, like: ref/(s/T)) -> i32\n        return 1\n", "")] // V: the clause at the requirement alone
+    [InlineData("uniq", "contract Taker\n    func take<s/T>(self: ref/Self, x: s/Card, like: ref/(s/T)) -> i32\n        s is uniq\nstruct Hand\n    Self is Taker\n    public init() => ()\n    public func take<s/T>(self: ref/Self, x: ref/Card, like: ref/(s/T)) -> i32\n        s is uniq\n        return 1\n", "MissingContractImplementation_Kd 13:5")] // I
+    [InlineData("uniq", "func f<s/T>(item: s/Card, like: ref/(s/T), n: i32)\n    s is uniq\n    edit(item)\n    if n > 0 => f(item, like, n - 1)\n", "")] // V: it calls itself
+    [InlineData("uniq", "func two<X, Y>(x: X, y: Y) -> (X, Y) => (x@move, y@move)\nfunc f<s/T>(a: s{origin q}/Card, b: s{q}/Card, like: ref/(s/T))\n    s is uniq\n    match two<s{q}/Card, s{q}/Card>(a@move, b@move)\n        (let x, let y)\n            edit(x)\n            edit(y)\n", "")] // V: one Type for two parameters
+    [InlineData("uniq", "func f<s/T>(item: s/Card, like: ref/(s/T))\n    s is uniq\n    var g = func [item@move] () => edit(item)\n    g()\n", "")] // V
+    [InlineData("obj", "func see<X>(x: ref/X) -> i32 => 1\nfunc f<s/T>(item: s/Card, like: ref/(s/T)) -> i32\n    s is obj\n    return see(item)\n", "NoApplicableOverload_Kd 12:12")] // I: 10.2, a handle is never borrowed implicitly
+    [InlineData("uniq", "func f<s/T>(item: s/Card, like: ref/(s/T))\n    s is uniq\n    let a = item@move\n    let b = item@move\n    edit(a)\n    edit(b)\n", "MovedPlace_Kd 12:13")] // I
+    [InlineData("uniq", "func f<s/T>(item: s/Card, like: ref/(s/T))\n    s is uniq\n    keep<s/Card>(item@move)\n", "MissingOriginBinding_Kd 11:10")] // I: a Type argument omits no Origin
+    [InlineData("uniq", "func f<s/T>(x: s/T) -> s/Card\n    s is uniq\n    return $abort(\"no\")\n", "")] // V: a result omits the input's
+    [InlineData("ref", "contract Picker\n    func pick<s/T>(self: ref/Self, v: T, p: uniq/ref{origin z}/i32) -> Option<s{z}/T>\n        s is ref\nstruct Hand\n    Self is Picker\n    public init() => ()\n    public func pick<s/T>(self: ref/Self, v: T, p: uniq/ref{origin z}/i32) -> Option<s{z}/T>\n        s is ref\n        return .None\n", "")] // V: what the result needs is the requirement's own
+    [InlineData("ref", "contract Picker\n    func pick<s/T>(self: ref/Self, v: s{origin z}/T, w: s{origin y}/T) -> s{z}/T\n        s is ref\nstruct Hand\n    Self is Picker\n    public init() => ()\n    public func pick<s/T>(self: ref/Self, v: s{origin z}/T, w: s{origin y}/T) -> s{y}/T\n        s is ref\n        return w\n", "IncompatibleContractImplementation_Kd 13:5")] // I: the other input's
+    [InlineData("ref", "func f<s/T>(item: s/Card, like: ref/(s/T)) -> i32\n    s is ref\n    func inner(z: s/Card) -> i32 => look(z)\n    return inner(item)\n", "")] // V: a layer of an enclosing binder at a call
+    [InlineData("uniq", "func f<s/T>(item: s/Card, like: ref/(s/T))\n    s is uniq\n    func inner(z: s/Card) => edit(z)\n    var card = Card.init(1)\n    inner(card@uniq)\n", "")] // V
+    public void ALayerOfOneSemanticsIsThatType(string semantics, string source, string records)
+    {
+        Assert.Equal(records, Records(Cards + source));
+        var clause = semantics.StartsWith("obj", StringComparison.Ordinal) ? "T is ObjectPayload" : "//";
+        var twin = Regex.Replace(source.Replace("<s/T>", "<T>", StringComparison.Ordinal).Replace($"s is {semantics}\n", $"{clause}\n", StringComparison.Ordinal), @"\bs(?=[/{])|(?<=@)s\b", semantics);
+        Assert.Equal(Lines(records), Lines(Records(Cards + twin)));
+
+        static string Lines(string records) => Regex.Replace(records, @":\d+", string.Empty);
+    }
+
     // SPEC 8.1.2, 10.8, 13.5.5, 15.6.4 step 3: a callee's layer formed under such a pair of the caller is its target too, for every reader of the call: the
     // evidence, the parameter that an argument fits, the slot below the layer, and the relations that the layer's Type stores.
     [Theory]
-    [InlineData("func far<s/T>(p: s/i32, k: s/T) -> s/i32\n    s is owner or uniq\n    return p@move\nfunc two<t/Y>(p: t/(i32), k: t/Y) -> t/(i32)\n    t is owner\n    return far(p, k@move)\n", "")] // V
-    [InlineData("func far<s/T>(p: s/i32, k: s/T) -> s/i32\n    s is owner or uniq\n    return p@move\nfunc two<t/Y>(p: t/(bool), k: t/Y) -> i32\n    t is owner\n    return far(p, k@move)\n", "NoApplicableOverload_Kd 6:12")] // I
-    [InlineData("func far<s/T>(p: s/i32, k: s/T) -> s/i32\n    s is owner or uniq\n    return p@move\nfunc two<t/Y>(k: t/Y) -> t/(i32)\n    t is owner\n    return far(7, k@move)\n", "")] // V: a literal
-    [InlineData("func far<s/T>(p: s/i32, k: s/T) -> s/i32\n    s is owner or uniq\n    return p@move\nfunc two<t/Y>(p: t/(i32), k: t/Y) -> i32\n    t is owner\n    let g: (t/(i32), t/Y) -> t/(i32) = far\n    return g(p, k@move)\n", "")] // V: a function reference
+    [InlineData("func far<s/T>(p: s{origin pOrigin}/i32, k: s{origin kOrigin}/T) -> s{pOrigin and kOrigin}/i32\n    s is owner or uniq\n    return p@move\nfunc two<t/Y>(p: t/(i32), k: t/Y) -> t/(i32)\n    t is owner\n    return far(p, k@move)\n", "")] // V
+    [InlineData("func far<s/T>(p: s{origin pOrigin}/i32, k: s{origin kOrigin}/T) -> s{pOrigin and kOrigin}/i32\n    s is owner or uniq\n    return p@move\nfunc two<t/Y>(p: t/(bool), k: t/Y) -> i32\n    t is owner\n    return far(p, k@move)\n", "NoApplicableOverload_Kd 6:12")] // I
+    [InlineData("func far<s/T>(p: s{origin pOrigin}/i32, k: s{origin kOrigin}/T) -> s{pOrigin and kOrigin}/i32\n    s is owner or uniq\n    return p@move\nfunc two<t/Y>(k: t/Y) -> t/(i32)\n    t is owner\n    return far(7, k@move)\n", "")] // V: a literal
+    [InlineData("func far<s/T>(p: s{origin pOrigin}/i32, k: s{origin kOrigin}/T) -> s{pOrigin and kOrigin}/i32\n    s is owner or uniq\n    return p@move\nfunc two<t/Y>(p: t/(i32), k: t/Y) -> i32\n    t is owner\n    let g: (t/(i32), t/Y) -> t/(i32) = far\n    return g(p, k@move)\n", "")] // V: a function reference
     [InlineData("func far<s/T, U>(a: s/T, b: Option<s{origin o}/U>, c: U) -> i32\n    s is owner or ref\n    return 3\nfunc two<t/Y>(a: t/Y, b: Option<t/(i32)>, c: i32) -> i32\n    t is owner\n    return far(a@move, b, c)\n", "")] // V: below another Type, and the slot under it
     [InlineData("func far<s/T, U>(a: s/T, b: s/U, c: ref/U) -> i32\n    s is owner or uniq\n    return 3\nfunc two<t/Y>(a: t/Y, b: t/Y, c: ref/Y) -> i32\n    t is owner\n    return far(a@move, b@move, c)\n", "")] // V: an original of the binding's own pair gives U its target
     [InlineData("struct G<t/Y> {origin h}\n    t is owner or ref\n    public let y: t{h}/Y\n    public init(y: t{h}/Y) => self.y = y@move\n    public func far(self: ref/Self, p: Option<t{h}/i32>) -> i32 => 3\n    public func two(self: ref/Self, p: Option<t{h}/(i32)>) -> i32\n        t is owner\n        return self.far(p)\n", "")] // V: a member under its own clause
@@ -526,16 +598,22 @@ public class PairCaseTypeTest
     [InlineData("contract Part<V>\n    func part(self: ref/Self) -> V\ncontract Sub<w2/Z>: Part<Z>\n    w2 is owner or ref\ncontract D<t/Y>: Sub<t/Y>\n    t is owner or ref\nstruct W\n    Self is D<bool>\n    public init() => ()\n    public func part(self: ref/Self) -> bool => true\n", "")] // V: the binder admits more
     public void AParentThatTakesANarrowerLayerApartIsALimit(string source, string records) => Assert.Equal(records, string.Join(" | ", Records(source).Split(" | ").Where(static x => !x.StartsWith("DeclarationOrder", StringComparison.Ordinal))));
 
-    // SPEC 7.4.4, 10.8 (DECISIONS Q102), 13.5.5: what a parameter `s/U` of a pair that admits owner alone matches is evidence owner for `s`.
+    // SPEC 7.4.4, 10.8 (DECISIONS Q102, Q170), 13.5.5: what a parameter `s/U` of a pair that admits one Semantics matches is evidence of it for `s`.
     [Theory]
     [InlineData("func f<s/T>(n: s/i64, t: s/T) -> i64\n    s is owner\n    return n\nfunc call() -> i64 => f(3@i64, 5@i32)\n", "")] // V
     [InlineData("func f<s/T>(n: s/i64, t: T) -> i64\n    s is owner\n    return n\nfunc call() -> i64 => f(3@i64, 5@i32)\n", "UnboundTypeArgument_Kd 4:23")] // V, refused as PLAN G1453 states: `T` alone binds nothing from `5`; `s` is bound by `3`
     [InlineData("group G\n    public func f<s/T>(n: s/i64, t: s/T) -> i64\n        s is owner\n        return n\n    public func f<s/T>(n: s/i64, t: s/T, z: i32) -> i64\n        s is owner or uniq\n        return 9\nfunc call() -> i64 => G.f(3@i64, 5@i32)\n", "")] // V: the acquisition of `n` in the two is correlated by `s`, which `3` binds
-    public void WhatAnOwnerLayerMatchesIsEvidenceOwner(string source, string records)
+    [InlineData("func f<s/T>(n: s/i64, t: s/T) -> i64\n    s is ref\n    return n\nfunc call(x: i64, y: ref/i32) -> i64 => f(x, y)\n", "")] // V: `x` is lent at ref/i64, as at the twin's call (10.2)
+    [InlineData("func f<s/T>(n: s/i64, t: s/T) -> i64\n    s is ref\n    return n\nfunc call(x: bool, y: ref/i32) -> i64 => f(x, y)\n", "NoApplicableOverload_Kd 4:42")] // I
+    [InlineData("func f<s/T>(t: s/T, n: s/i64) -> i64\n    s is ref\n    return n\nfunc call(x: i64, y: ref/i32) -> i64 => f(y, x)\n", "")] // V: in either order
+    [InlineData("func f<s/T>(n: s/i64, t: s/T) -> i64\n    s is ref\n    return n\nfunc call(y: ref/i32) -> i64 => f(3, y)\n", "")] // V: a temporary is lent
+    [InlineData("func f<s/T, V>(n: s/V, t: s/T, w: V) -> i64\n    s is ref\n    return 1\nfunc call(x: i64, y: ref/i32) -> i64 => f(x, y, 4@i64)\n", "")] // V: a slot that the inference solves
+    [InlineData("func f<s/T>(n: s/i64, t: s/T) -> i64\n    s is ref\n    return n\nfunc call(x: i64, y: i32) -> i64 => f(x, y)\n", "NoApplicableOverload_Kd 4:37")] // I: the original takes `y` as it is (10.8), an owner beside ref
+    public void WhatALayerOfOneSemanticsMatchesIsEvidenceOfIt(string source, string records)
         => Assert.Equal(records, Records(source));
 
     // SPEC 7.5, 8.6.3, 9.1 (DECISIONS Q101), 13.5.5: two Signatures are the same as written, so functions that differ in their clauses alone are duplicates and
-    // a weaker clause still implements a requirement, or once each declaration reads the layers that it admits as owner alone as their targets.
+    // a weaker clause still implements a requirement, or once each declaration reads the layers that it admits as one Semantics as that Type.
     [Theory]
     [InlineData("group G\n    public func g<t/Y>(x: Option<t/i32>, k: t/Y) -> i32\n        t is owner\n        return 1\n    public func g<u/Z>(x: Option<u{static}/i32>, k: u/Z) -> i32\n        u is owner or ref\n        return 2\n", "DuplicateBinding_Kd 5:17")] // I
     [InlineData("group G\n    public func g<t/Y>(x: Option<t{static}/i32>, k: t/Y) -> i32\n        t is owner or ref\n        return 1\n    public func g<u/Z>(x: Option<u/i32>, k: u/Z) -> i32\n        u is owner\n        return 2\n", "DuplicateBinding_Kd 5:17")] // I
@@ -555,6 +633,12 @@ public class PairCaseTypeTest
     [InlineData("contract A\n    func m<t/Y>(self: ref/Self, a: Option<t/i32>, b: Option<i32>, k: t/Y) -> i32\n        t is owner\ncontract B: A\n    func m<u/Z>(self: ref/Self, b: Option<i32>, c: Option<u{static}/i32>, k: u/Z) -> i32\n        u is ref\n", "")] // V: two Signatures
     [InlineData("group G\n    public func g<t/Y>(x: t/i32, k: t/Y) -> i32\n        t is owner\n        return 1\n    public func g<u/Z>(x: u{static}/i32, k: u/Z, z: i32) -> i32\n        u is ref\n        return 2\n", "")] // V: `x` acquires by one binder in both (7.4)
     [InlineData("group G\n    public func g<t/Y>(x: i32, k: t/Y) -> i32\n        t is owner\n        return 1\n    public func g<u/Z>(x: u{static}/i32, k: u/Z, z: i32) -> i32\n        u is ref\n        return 2\n", "ParameterShapeMismatch_Kd 5:27")] // I: by a value and by a reference
+    [InlineData("group G\n    public func g<t/Y>(x: t/i32, k: t/Y) -> i32\n        t is uniq\n        return 1\n    public func g<u/Z>(x: u/i32, k: u/Z) -> i32\n        u is ref\n        return 2\n", "DuplicateBinding_Kd 5:17")] // I
+    [InlineData("group G\n    public func g<t/Y>(x: Option<t{static}/i32>, k: t/Y) -> i32\n        t is ref\n        return 1\n    public func g<u/Z>(x: Option<ref{static}/i32>, k: u/Z) -> i32\n        u is ref\n        return 2\n", "DuplicateBinding_Kd 5:17")] // I: one Type (PLAN G1696)
+    [InlineData("group G\n    public func g<t/Y>(x: t/i32, k: t/Y) -> i32\n        t is ref\n        return 1\n    public func g<u/Z>(x: ref/i32, k: u/Z) -> i32\n        u is ref\n        return 2\n", "DuplicateBinding_Kd 5:17")] // I: one Type
+    [InlineData("group G\n    public func g<t/Y>(x: Option<t{static}/i32>, k: t/Y) -> i32\n        t is ref\n        return 1\n    public func g<u/Z>(x: Option<i32>, k: u/Z) -> i32\n        u is ref\n        return 2\n", "")] // V
+    [InlineData("contract C\n    func m<t/Y>(self: ref/Self, a: t{origin z}/i32, k: t/Y) -> t{z}/i32\n        t is ref\nstruct S\n    Self is C\n    public func m<u/Z>(self: ref/Self, a: ref{origin z}/i32, k: u/Z) -> ref{z}/i32\n        u is ref\n        return a\n", "")] // V: one Type
+    [InlineData("contract C\n    func m<t/Y>(self: ref/Self, a: t/Y, p: uniq/ref{origin z}/i32) -> Option<t{z}/Y>\n        t is ref\nstruct S\n    Self is C\n    public func m<u/Z>(self: ref/Self, a: u/Z, p: uniq/ref{origin z}/i32) -> Option<u{z}/Z>\n        u is owner or ref\n        return .None\n", "")] // V: the weaker clause, and in the comparison the binder is the requirement's
     public void AClauseOnABinderMakesNoSignature(string source, string records)
         => Assert.Equal(records, Records(source));
 

@@ -31,6 +31,26 @@ public sealed partial class Binding
     // A pattern's syntax node no check typed has the Unit Type (PatternMarker's rule; also the Case Name a member step settles).
     private static void CompletePatternSyntax(Koto node) => Complete(node, BoundType.Unit);
 
+    // SPEC 14.8.1: what the structural positions of a match over `subject` take apart: they selected every safe reference layer and qualifying pair layer.
+    private static BoundType BelowSubjectLayers(BoundType subject)
+    {
+        while (true)
+        {
+            if (subject.SafeReferent is { } referent)
+            {
+                subject = referent;
+            }
+            else if (TryPairLayer(subject, out _, out var target))
+            {
+                subject = target;
+            }
+            else
+            {
+                return subject;
+            }
+        }
+    }
+
     private void ResetMatches()
     {
         // The pass counter already left the last pass's matches stale, so every kept plan is reset: the last pass's, the same objects, and
@@ -625,15 +645,16 @@ public sealed partial class Binding
 
     // The plan's one reading of its Subject Type's formation verdict, at its root position `syntax` (BindMatch; its recheck,
     // CompletePatternAcquisitions). The Subject carries that Type (PLAN G1278), so a refuted or unproven one records nothing here: its
-    // record is at the Type's formation site; the plan is Invalid. Invariant: this proof is never less decided than the judgment that
-    // records the Type's formation, a written site's in the same or an enclosing declaration, whose premises the match's scope includes,
-    // or, for a call result (its site is in the callee), the call's own proof at the call; so an Invalid plan's unproven root rests on an
-    // Unknown recorded at Final there.
+    // record is at the Type's formation site; the plan is Invalid. Invariant: but for one that waits for the regions of the body
+    // (AwaitsRegions), which fails no plan, this proof is never less decided than the judgment that records the Type's formation, a written
+    // site's in the same or an enclosing declaration, whose premises the match's scope includes, or, for a call result (its site is in the
+    // callee), the call's own proof at the call; so an Invalid plan's unproven root rests on an Unknown recorded at Final there.
     private bool ReadSubjectTypeVerdict(PatternPlan plan, Koto syntax, BoundType type, BindingScope scope)
     {
         var proof = this.CheckTypeConstraints(type, scope, syntax);
-        plan.Invalid |= proof != ConstraintProof.Proven;
-        return proof == ConstraintProof.Proven;
+        var failed = proof != ConstraintProof.Proven && !this.AwaitsRegions(proof, BelowSubjectLayers(type)); // A layer states no clause; that of a Subject borrowed in place is the match's own.
+        plan.Invalid |= failed;
+        return !failed;
     }
 
     private void CompletePatternAcquisitions()
@@ -809,22 +830,7 @@ public sealed partial class Binding
             return;
         }
 
-        // The structural positions selected every safe reference layer and qualifying pair layer (SPEC 14.8.1).
-        while (true)
-        {
-            if (subject.SafeReferent is { } referent)
-            {
-                subject = referent;
-            }
-            else if (TryPairLayer(subject, out _, out var target))
-            {
-                subject = target;
-            }
-            else
-            {
-                break;
-            }
-        }
+        subject = BelowSubjectLayers(subject);
 
         var caseCount = subject.Symbol?.Declaration is EnumKoto enumeration && HirTables.Symbol(enumeration) is { Adt: { } shape } ? shape.Cases.Length : 0;
         for (var i = 0; i < caseCount; i++)

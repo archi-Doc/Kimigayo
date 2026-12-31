@@ -78,6 +78,11 @@ public sealed partial class Binding
     // One node's atom (CallAtomsOf); a meet node is none, its operands being nodes of their own.
     private static CallAtoms CallAtomOf(BoundOrigin node, FunctionKoto? closure, Koto call)
     {
+        if (IsCallResult(node))
+        {
+            return ReferenceEquals(node.Binder, closure) ? CallAtoms.Result : CallAtoms.None; // Another literal's is a fixed Origin here.
+        }
+
         if (node.Kind is not (OriginKind.Projection or OriginKind.Input or OriginKind.Parameter) ||
             node.Declaration is not FunctionKoto { IsAnonymous: true } binder)
         {
@@ -89,12 +94,7 @@ public sealed partial class Binding
             return IsWithin(call, binder) ? CallAtoms.None : CallAtoms.Foreign;
         }
 
-        return node.Kind != OriginKind.Projection ? CallAtoms.None : node.Slot switch
-        {
-            ClosureValueSlot => CallAtoms.Receiver,
-            CallResultSlot => CallAtoms.Result,
-            _ => CallAtoms.None,
-        };
+        return node is { Kind: OriginKind.Projection, Slot: ClosureValueSlot } ? CallAtoms.Receiver : CallAtoms.None;
     }
 
     private BoundConstraint BindCallableRequirement(Koto node, BoundType subject, BindingScope scope, BindingSymbol target)
@@ -271,7 +271,7 @@ public sealed partial class Binding
 
         if (this.CallableClosure(owner, scope) is { } closureType)
         {
-            signature = this.ClosureSignature(closureType)!;
+            signature = this.ReadHeads(this.ClosureSignature(closureType)!, scope); // in the call's view too
             receiver = ClosureDef.Of(closureType)!.Receiver;
             return true;
         }

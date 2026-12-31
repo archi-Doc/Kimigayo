@@ -323,7 +323,7 @@ fn iterate @48
   bb35:
       StorageDead(_20) @95 s6
       StorageDead(_19) @93 s1
-      unreachable check bb28 @93 s1
+      goto bb28 @93 s1
   bb36:
       return @48
   bb37:
@@ -551,7 +551,7 @@ fn short @152
       _3 = const false @158
       goto bb7 @158
   bb9:
-      unreachable check bb3 @157
+      goto bb3 @157
 fn deadTail @160
   _0: () return @160
   _1: bool arg c @161
@@ -621,12 +621,12 @@ fn deadTail @160
       _7 = const () @172 s2
       goto bb8 @172 s2
   bb10:
-      unreachable check bb1 @168 s1
+      goto bb1 @168 s1
   bb11:
       _7 = const () @177 s3
       goto bb8 @177 s3
   bb12:
-      unreachable check bb1 @173 s1
+      goto bb1 @173 s1
   bb13:
       StorageDead(_12) @182 s1
       drop _11 -> bb14 [keep] @182 s1

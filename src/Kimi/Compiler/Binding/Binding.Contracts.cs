@@ -636,15 +636,17 @@ public sealed partial class Binding
     // 13.4.1, 4.6.1, 22.1), a composed comparison holding by its parts, and the closed world of a Type whose known head is no declaration, a
     // primitive, a Semantics layer, a Tuple or a callable (SPEC 8.3.2): its conformances are its intrinsic capabilities and its rows, and no
     // declaration adds another (SPEC 8.7.1), so at Final a Contract without a row is Refuted as an Absent row is; Never has no row (SPEC 3.1.3).
-    // A fixed array stays Unknown while its UniqIndexable<isize> (SPEC 4.7.1, 22.1) has no row (PLAN G715 (b), which ends the exception).
+    // A fixed array's UniqIndexable<isize> (SPEC 4.7.1, 22.1) alone, with the Indexable it refines, stays Unknown while it has no row (PLAN G715 (b), which
+    // ends the exception; PLAN G2742).
     private ConstraintProof ConformanceEvidence(BoundType type, BindingSymbol contract, BindingScope scope, QuerySite site)
     {
         if (this.ConformancesAnswer)
         {
             var row = this.BuiltinConformance(type, contract, scope, site).Kind;
             if (row != ImplTable.BuiltinKind.None ||
-                (this.capabilityMode == BindingMode.Final && IdentityClasses.Known(type) && !HasDeclaredHead(type) && type.Kind != BoundTypeKind.FixedArray &&
-                    contract.Intrinsic == IntrinsicKind.None))
+                (this.capabilityMode == BindingMode.Final && IdentityClasses.Known(type) && !HasDeclaredHead(type) && contract.Intrinsic == IntrinsicKind.None &&
+                    !(type.Kind == BoundTypeKind.FixedArray &&
+                        HirTables.Symbol(contract.Declaration)?.LibraryDeclaration is KimiDeclarationId.Indexable or KimiDeclarationId.UniqIndexable)))
             {
                 return this.DeclarationFailed(contract.Declaration) ? ConstraintProof.Error : row switch
                 {
@@ -890,7 +892,8 @@ public sealed partial class Binding
                             differentLabels |= a.Parameters[p].ExternalName != b.Parameters[p].ExternalName;
                         }
 
-                        if ((SameSignature(sa, sb) || (this.SignaturesAsWritten(a, b) is var (wa, wb) && SameSignature(wa, wb))) && (differentLabels || !SameGenericShape(a, b)))
+                        var (ra, rb) = this.SignaturesAsRead(a, b);
+                        if ((SameSignature(ra, rb) || (this.SignaturesAsWritten(a, b) is var (wa, wb) && SameSignature(wa, wb))) && (differentLabels || !SameGenericShape(a, b)))
                         {
                             this.Record(contract, BindingRequirement.InvalidConstraint, []);
                         }

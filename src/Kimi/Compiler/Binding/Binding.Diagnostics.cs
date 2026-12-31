@@ -92,7 +92,7 @@ public sealed partial class Binding
             related = related is null ? [("relation", input, null)] : [.. related, ("relation", input, null)];
         }
 
-        (string Role, Koto In, SourceSpan Span, string? Label)[]? spans = (FixedByResult(relation.Shorter) || RoleOf(relation.Shorter) == ProjectionRole.CallResult) && relation.Shorter.Binder is FunctionKoto closure
+        (string Role, Koto In, SourceSpan Span, string? Label)[]? spans = FixedByResult(relation.Shorter) && relation.Shorter.Binder is FunctionKoto closure
             ? [("origin", closure, SourceSpan.FromBounds(closure.Span.Start, Math.Max(closure.Span.Start, closure.HeaderEnd)), null)] : null;
         if (source != "fit")
         {
@@ -164,7 +164,11 @@ public sealed partial class Binding
     // SPEC 23.1: the input Type occurrence of a Function Type whose outer Origin is this per-call Origin; it has no name.
     private static Koto? OmittedInput(BoundOrigin origin)
         => origin is { Kind: OriginKind.Input, Occurrence: null, Binder: FunctionTypeKoto binder } && origin.InputIndex >= 0 && origin.InputIndex < InputCount(binder)
-            ? InputType(binder, origin.InputIndex) is ParenthesizedTypeKoto { Type: { } inner } ? inner : InputType(binder, origin.InputIndex) : null;
+            ? WrittenInput(binder, origin.InputIndex) : null;
+
+    // The Type of a signature's input as a record shows it: that of the one input of a Function Type without the parentheses of the list.
+    private static Koto? WrittenInput(Koto owner, int index)
+        => owner is FunctionTypeKoto { Parameters: ParenthesizedTypeKoto { Type: var only } } ? only : InputType(owner, index);
 
     private static bool SharedObjectAuthorityMismatch(BoundType actual, BoundType expected)
         => actual.HandleMode is { ExclusivePayload: false } &&

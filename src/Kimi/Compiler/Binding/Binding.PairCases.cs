@@ -359,8 +359,8 @@ public sealed partial class Binding
 
     /// <summary>Forms the complete Type a Type takes in one Semantics case (SPEC 8.15): every pair layer of a binder in
     /// <paramref name="cases"/> becomes the Type of that binder's Semantics over its direct target with the layer's outer-Origin
-    /// slot (<c>U</c> for owner, <c>s{o}/U</c> for a borrow, <c>s/U</c> otherwise), other Types map their components (a
-    /// Struct's or Enum's pair-slot component kept as formed), and a Type that mentions no such layer is returned as is. The target of an
+    /// slot (<c>U</c> for owner, <c>s{o}/U</c> for a borrow, <c>s/U</c> otherwise), other Types map their components (an
+    /// instance's pair-slot component kept as formed where its case's Type would not say the case), and a Type that mentions no such layer is returned as is. The target of an
     /// original <c>s/T</c>, which the declared Type does not show, is the case's own (<see cref="PairCase"/>).</summary>
     /// <param name="type">The declared Type.</param>
     /// <param name="cases">The Semantics of each resolved binder in scope.</param>
@@ -390,17 +390,20 @@ public sealed partial class Binding
             return this.WithContext(type, context);
         }
 
-        // SPEC 8.15.2: a Struct's or Enum's instance is the case its arguments select, so a pair slot, which holds its binder's whole
-        // Type (R4-M246), holds its component as formed (HeldCase); Component i holds the schema's slot i.
-        var slots = AdtDef.IsStruct(type) || AdtDef.IsEnum(type) ? type.Symbol!.Schema?.GenericSlots : null;
+        // SPEC 8.15.2: an instance is the case its arguments select, so a pair slot (DeclaredSlot), which holds its binder's whole Type (R4-M246),
+        // holds its component as formed (HeldCase): a Struct's and an Enum's in every case, since Binding formed its storage so, and another's, an
+        // Item's or a group's, where its case's Type is abstract and so says no case, `U` in the owner case. A Contract reference is no instance: it
+        // is asked in the case whole, as the conformance of the case's Self states it.
+        var stored = AdtDef.IsStruct(type) || AdtDef.IsEnum(type);
         var scratch = this.RentTypes(type.Components.Count);
         try
         {
             var changed = false;
             for (var i = 0; i < type.Components.Count; i++)
             {
-                scratch[i] = slots is not null && i < slots.Count && slots[i].Kind == GenericSlotKind.Pair
-                    ? this.HeldCase(type.Components[i], cases) : this.CaseType(type.Components[i], cases);
+                var stated = this.CaseType(type.Components[i], cases);
+                scratch[i] = (stored || (stated.IsAbstract && type.Symbol?.Declaration is not ContractKoto)) && DeclaredSlot(type, i) is { Pair: not null }
+                    ? this.HeldCase(type.Components[i], cases) : stated;
                 changed |= !ReferenceEquals(scratch[i], type.Components[i]);
             }
 
@@ -534,7 +537,7 @@ public sealed partial class Binding
         {
             for (var slot = 0; slot < function.GenericArguments.Count; slot++)
             {
-                if (function.GenericArguments[slot] is not LengthParameterKoto && ItemComponent(function, slot) == index)
+                if (function.GenericArguments[slot] is not LengthParameterKoto && index-- == 0)
                 {
                     return HirTables.Symbol(function.GenericArguments[slot]);
                 }

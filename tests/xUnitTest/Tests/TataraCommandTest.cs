@@ -166,6 +166,21 @@ public sealed class TataraCommandTest : IDisposable
         Assert.Equal(1, code);
     }
 
+    // SPEC 23.2.1: what a line observed of the files ends with the line, so the next one sees what changed between them, in the same process.
+    [Fact]
+    public async Task ALineObservesTheFilesAnew()
+    {
+        this.Library("Lib");
+        var source = Path.Combine(this.directory, "Lib", "lib.kimi");
+        const string Line = "build Lib/Lib.kimiproj";
+        var input = new LineStream([(Line, null), (Line, () => File.WriteAllText(source, "func one() -> i32 => true\n")), (Line, () => File.WriteAllText(source, "func one() -> i32 => 2\n"))]);
+        var (code, text) = await Session(input, this.directory, new SessionConsole(), TestContext.Current.CancellationToken);
+        Assert.Equal(1, code);
+        Assert.True(Count(text, "Exit code: 1") == 1, text);
+        Assert.Contains("TypeMismatch_Kd", text, StringComparison.Ordinal);
+        Assert.True(text.IndexOf("Exit code: 1", StringComparison.Ordinal) < text.LastIndexOf("Project: Lib (Lib.kimiproj)", StringComparison.Ordinal), text);
+    }
+
     // A removed option fails its line alone (Tatara B6b4, design §5.2 row 3): its text on the session's console (standard error;
     // R9-M25) before the line's exit code 1; the next line builds, and the session returns 1.
     [Fact]

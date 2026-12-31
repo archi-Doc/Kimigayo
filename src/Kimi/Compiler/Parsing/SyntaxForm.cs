@@ -253,6 +253,9 @@ public enum SyntaxForm : ushort
     /// <summary>The Function Parameter List before '->'.</summary>
     FunctionParameterList,
 
+    /// <summary>The '->' behind an Origin header with a parenthesized list, or behind a list with Names, which only a Function Type has (SPEC F.5).</summary>
+    FunctionArrow,
+
     /// <summary>A 'length' parameter outside a function's Type parameter list.</summary>
     LengthParameter,
 

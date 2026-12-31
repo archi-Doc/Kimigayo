@@ -54,8 +54,8 @@ public sealed partial class OriginSyntaxDiagnosticTest
     public void MalformedBracesAreOneRecord(string type, string code, string? message)
         => OneRecord("func f(x: " + type + ") => ()", code, message);
 
-    // SPEC 15.3.2, F.8 OriginHeader: a struct's or enum's header holds `origin` declarations alone; any other entry is one record, whatever stands
-    // beside it. A callable takes no header, a Contract and a group read none.
+    // SPEC 15.3.2, 15.3.4, F.8 OriginHeader: the header of a struct, an enum or a callable signature holds `origin` declarations alone; any other entry is one
+    // record, whatever stands beside it. A Contract and a group read none.
     [Theory]
     [InlineData("struct S {§}§", "Expected Name")]
     [InlineData("struct S {origin§}§", "Expected Name")]
@@ -81,12 +81,16 @@ public sealed partial class OriginSyntaxDiagnosticTest
     [InlineData("struct S {origin a§:§ b}", "Expected '}'")]
     [InlineData("contract K §{§origin a}", null)]
     [InlineData("struct §{§origin a}", "Expected Name")]
+    [InlineData("func f {§}§ (x: i32) => ()", "Expected Name")]
+    [InlineData("func f {§a§} (x: ref/ref{a}/i32) => ()", "Expected Origin declaration 'origin Name'")]
+    [InlineData("func f {origin a, §b§} (x: ref/ref{a}/i32) => ()", "Expected Origin declaration 'origin Name'")]
+    [InlineData("func f {§static§} (x: i32) => ()", "Expected Origin declaration 'origin Name'")]
+    [InlineData("struct S\n    public init {§_§} (x: i32) => ()", "Expected Origin declaration 'origin Name'")]
+    [InlineData("struct S\n    public computed n: i32\n        get {§a§} (self: ref/Self) => 0", "Expected Origin declaration 'origin Name'")]
+    [InlineData("let f = func [] {§a§} (x: ref/ref{a}/i32) => ()", "Expected Origin declaration 'origin Name'")]
+    [InlineData("func f(g: {§a§} (ref/ref{a}/i32) -> ()) => ()", "Expected Origin declaration 'origin Name'")]
+    [InlineData("func f(g: {origin a, §b§} (ref/ref{a}/i32) -> ()) => ()", "Expected Origin declaration 'origin Name'")]
     public void HeaderBracesAreOneRecord(string marked, string? message) => OneRecord(marked, "ExpectedSyntax_Kd", message);
-
-    [Theory]
-    [InlineData("func f §{§origin a}(x: i32) => ()")]
-    [InlineData("struct S\n    public init §{§origin a}(x: i32) => ()")]
-    public void ACallableTakesNoHeader(string marked) => OneRecord(marked, "CallableOriginList_Kd", null);
 
     // SPEC F.5, F.6, F.8, F.9: no word and no parentheses after a Type give an Origin, and no group with an Origin heads a path: what stands there is
     // any other text, whose record is the place's own. `during` and `from` are Names (2.5).

@@ -2150,6 +2150,9 @@ public sealed partial class Binding
         internal DeclaredWays? Ways { get; init; }
 
         internal (BoundOrigin Name, short Node)[]? Names { get; init; }
+
+        // What the callable's own Type has of the calling body (NamesGiven), each with its node.
+        internal (BoundOrigin Name, short Node)[]? Given { get; init; }
     }
 
     // SPEC 15.6.4, 8.6.1 (design-t 13.3, 14.4; T3's c0): the row of a handed callable's record, TyCtxt.RecordOf's one decision, which
@@ -2195,7 +2198,7 @@ public sealed partial class Binding
             var names = ReferenceEquals(origin.Binder, OriginBinder((FunctionKoto)this.Callee!.Declaration)) && origin.Kind switch
             {
                 OriginKind.Parameter => origin.Slot < 64 && (this.Origins & (1UL << origin.Slot)) != 0,
-                OriginKind.Input => origin.InputIndex < 64 && (this.Inputs & (1UL << origin.InputIndex)) != 0,
+                OriginKind.Input => (this.Inputs & origin.InputBit) != 0,
                 _ => false,
             };
             for (var i = 0; !names && i < origin.Operands.Count; i++)

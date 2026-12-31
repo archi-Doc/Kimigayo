@@ -189,6 +189,7 @@ public sealed partial class Binding
     private BoundType ClassForm(BoundType type, BindingScope scope, out Completion completion)
     {
         completion = Completion.Complete;
+        type = this.ReadHeads(type, scope);
         return type.HasAbstractPart && HasTypeIdentity(scope) ? this.AbstractClassForm(type, scope, out completion) : type;
     }
 

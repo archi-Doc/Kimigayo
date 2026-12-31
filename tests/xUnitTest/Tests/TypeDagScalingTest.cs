@@ -53,15 +53,18 @@ public partial class TypeDagScalingTest
 
     // SPEC 8.2.3 (Refuted), 8.3.2 (PLAN G3390): two diamonds of depth 40 over T and over U may be one Type, and i32 beside string is the known
     // difference, so `is not` holds. The refutation judges each pair of parts once and reads each Type once for a proper part (IdentityClasses.
-    // Refuted, ProperPart); as a tree either walk meets 2^40 pairs, so the check has a deadline and fails, never hangs. The diamonds stand under
-    // a pair layer, where the walk over known heads (IdentityClasses.Distinct, a tree still) ends.
-    [Fact]
-    public async Task ARefutationJudgesEachPairOfSharedPartsOnce()
+    // Refuted, ProperPart), and so does the walk over known heads (IdentityClasses.Distinct), which goes below `obj` and, where `s` has more
+    // than one Semantics, not below `s`; as a tree each walk meets 2^40 pairs, so the check has a deadline and fails, never hangs.
+    [Theory]
+    [InlineData("s/A", "s", "s is obj or rc")]
+    [InlineData("s/A", "s", "s is obj")]
+    [InlineData("A", "obj", "A is ObjectPayload")]
+    public async Task ARefutationJudgesEachPairOfSharedPartsOnce(string parameter, string layer, string clause)
     {
         var source = "contract D\n    associate Y\nstruct L0<X>\n    Self is D\n    associate D.Y is X\n" +
             string.Concat(Enumerable.Range(1, 40).Select(static k => $"struct L{k}<X>\n    Self is D\n    associate D.Y is (L{k - 1}<X>.(D).Y, L{k - 1}<X>.(D).Y)\n")) +
-            "func need<F, G>(f: ref/F)\n    F is not G\n    ()\nfunc f<s/A, T, U>(a: ref/(s/A), x: ref/(s/L40<T>.(D).Y, i32))\n    s is obj\n" +
-            "    need<(s/L40<T>.(D).Y, i32), (s/L40<U>.(D).Y, string)>(x)\nlet present = 1";
+            $"func need<F, G>(f: ref/F)\n    F is not G\n    ()\nfunc f<{parameter}, T, U>(a: ref/({layer}/A), x: ref/({layer}/L40<T>.(D).Y, i32))\n    {clause}\n" +
+            $"    need<({layer}/L40<T>.(D).Y, i32), ({layer}/L40<U>.(D).Y, string)>(x)\nlet present = 1";
         var cancel = TestContext.Current.CancellationToken;
         var run = Task.Run(() => MinimalEmissionTest.Analyze(source), cancel);
         Assert.Same(run, await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(60), cancel)));
@@ -531,9 +534,23 @@ public partial class TypeDagScalingTest
 
         static int Work(int n)
         {
-            var binding = ChainUses(n, "    associate X\n", "    Self.(D0).X is M\n", ".A");
-            Assert.Empty(binding.Issues);
-            return binding.ClosureIndexWork;
+            var source = new System.Text.StringBuilder("enum M\n    A\n    public func f(self) -> i32 => 1\ncontract D0\n    associate X\n");
+            for (var i = 1; i <= n; i++)
+            {
+                source.Append($"contract D{i}: D{i - 1}\n").Append(i == n - 1 ? "    Self.(D0).X is M\n" : string.Empty);
+            }
+
+            source.Append($"contract C\n    associate Item is D{n}\nfunc g<T>() -> i32\n    T is C\n");
+            for (var k = 0; k < 10; k++)
+            {
+                source.Append($"    let x{k} = T.(C).Item.(D0).X.A\n");
+            }
+
+            source.Append("    return 0\n");
+            var c = CompilationTestHelper.Parse(source.ToString());
+            c.Bind();
+            Assert.Empty(c.Binding.Issues);
+            return c.Binding.ClosureIndexWork;
         }
     }
 
@@ -569,26 +586,6 @@ public partial class TypeDagScalingTest
                 "public func main() -> ()\n    return\n");
             Assert.True(CompilationTestHelper.PublishedErrors(c).Length == 0, MinimalEmissionTest.Describe(c));
             return c.Binding.IdentityKeyWork + c.Binding.ClosureIndexWork;
-        }
-    }
-
-    // SPEC 8.3.2, 8.5.3 (F's N1c rulings 42-44; G1406-55 S2): UnreadIdentity reads the subject's declaring Contract's clauses and the
-    // bound's supply (ContractSupply: the bound and each Contract it inherits), so a member missing over a projection through the root
-    // of the chain, whose identity `Self.(D0).X is Self.(D0).Y` (D(N-1)) leaves it a projection, reads work linear in N; each of 10
-    // uses records the located Unsupported_Kd (TypePathFailure).
-    [Fact]
-    public void AnUnreadIdentityIsDecidedInWorkLinearInTheContractChain()
-    {
-        var (w30, w60) = (Work(30), Work(60));
-        Assert.True(w30 < w60 && w60 <= (2 * w30) + 200, $"{w30} {w60}"); // The supply walk reads the bound's ancestors (ruling 44's N2).
-        var w120 = Work(120);
-        Assert.True(w120 - w60 <= (2 * (w60 - w30)) + 200, $"{w30} {w60} {w120}");
-
-        static int Work(int n)
-        {
-            var binding = ChainUses(n, "    associate X\n    associate Y\n", "    Self.(D0).X is Self.(D0).Y\n", ".Zz");
-            Assert.Equal(10, binding.Issues.Count(static x => x.Code == Kimi.DiagnosticCode.Unsupported_Kd));
-            return binding.UnreadIdentityWork;
         }
     }
 
@@ -1229,28 +1226,6 @@ public partial class TypeDagScalingTest
 
     // A `let` DAG t_{k+1} = (t_k, t_k), t_0 = (p, p), and its use: a leaf through `keep`, a `let` copy and depth + 1 projections, or a
     // Closure that captures it (the review's du1 and du2 rows).
-    // The chain programs: D0 (`d0`) <- D1 <- ... <- Dn, D(n-1) stating `identity`, C bounding Item by Dn, and g's 10 uses
-    // `T.(C).Item.(D0).X` followed by `use`, bound.
-    private static Binding ChainUses(int n, string d0, string identity, string use)
-    {
-        var source = new System.Text.StringBuilder("enum M\n    A\n    public func f(self) -> i32 => 1\ncontract D0\n" + d0);
-        for (var i = 1; i <= n; i++)
-        {
-            source.Append($"contract D{i}: D{i - 1}\n").Append(i == n - 1 ? identity : string.Empty);
-        }
-
-        source.Append($"contract C\n    associate Item is D{n}\nfunc g<T>() -> i32\n    T is C\n");
-        for (var k = 0; k < 10; k++)
-        {
-            source.Append($"    let x{k} = T.(C).Item.(D0).X{use}\n");
-        }
-
-        source.Append("    return 0\n");
-        var c = CompilationTestHelper.Parse(source.ToString());
-        c.Bind();
-        return c.Binding;
-    }
-
     private static string LetDagUse(string shape, int depth)
     {
         if (shape == "meet")

@@ -17,7 +17,7 @@
 // R4-M126 P5); in the declaration judge's frame (ExecutableBody.Declarations) every body's atoms are, an enclosing body's Origin a
 // declaration names being a fixed Origin of it (SPEC 15.3.4; DECISIONS BU-89); in a named function's body, through its declaring body
 // (BindingSymbol.DeclaringBody; a root function's is its module's top-level statements), the atoms of the bodies that declare it are
-// fixed with no premise. The view's row 5 (OwnCallAtom), B's own call receiver and call result, is another such shared rule, and RunsIn, whether
+// fixed with no premise. The view's row 5 (OwnCallAtom), B's own call receiver, is another such shared rule, and RunsIn, whether
 // the Closure of such an atom is B or encloses it.
 // - Inputs: an Origin as the caller has it at its use, and the body that formed the relation (an obligation's Body, or the forming body
 //   while binding; no body after binding); the formation context (BoundOrigin.Body, BindingSymbol.DeclaringBody, Binding.ExecutableBodies.cs)
@@ -74,12 +74,12 @@ public sealed partial class Binding
         return false;
     }
 
-    // The C1-F4 view's row 5 (2a0-D section 3; DECISIONS R4-M152): B's own call receiver ρ, once it is not pending, and B's call result:
-    // a Closure body's receiver Origin and the call result its published result may name.
+    // The C1-F4 view's row 5 (2a0-D section 3; DECISIONS R4-M152): B's own call receiver ρ, a Closure body's receiver
+    // Origin, once it is not pending.
     internal static bool OwnCallAtom(BoundOrigin atom, ExecutableBody body)
-        => RoleOf(atom) is ProjectionRole.ClosureValue or ProjectionRole.CallResult && DeclaredBy(atom, body) && !PendingAtom(atom);
+        => RoleOf(atom) == ProjectionRole.ClosureValue && DeclaredBy(atom, body) && !PendingAtom(atom);
 
-    // Whether the Closure whose call receiver or call result `atom` is has `body` as its body or encloses it: where the atom is one Origin of
+    // Whether the Closure whose call receiver or published fixed Origin `atom` is has `body` as its body or encloses it: where the atom is one Origin of
     // `body`, not one that each call of the Closure's value there gives a meaning (its ρ reaches the literal's body through its Type, RootOf).
     internal static bool RunsIn(BoundOrigin atom, ExecutableBody body) => body.IsBody && (DeclaredBy(atom, body) || RunsIn(atom, EvaluatingBody(body)));
 
@@ -102,8 +102,8 @@ public sealed partial class Binding
         return origin.Kind is OriginKind.Static or OriginKind.Parameter or OriginKind.Input or OriginKind.ConstraintSet;
     }
 
-    // SPEC 15.6.5: an Origin fixed in `body`: by the contract, as `body`'s own call receiver or call result (the view's row 5), or as an
-    // enclosing body's atom (a Closure's captures, its receiver Origin ρ and call result in nested bodies) once it is not pending; a meet
+    // SPEC 15.6.5: an Origin fixed in `body`: by the contract, as `body`'s own call receiver (the view's row 5), or as an
+    // enclosing body's atom (a Closure's captures, its receiver Origin ρ in nested bodies) once it is not pending; a meet
     // when each operand is.
     internal static bool FixedIn(BoundOrigin origin, ExecutableBody body)
     {
@@ -264,6 +264,9 @@ public sealed partial class Binding
         return (role is not (ProjectionRole.None or ProjectionRole.Place) || origin.Body.IsBody) &&
             ((role == ProjectionRole.ClosureValue && PendingAtom(origin)) || OwnCallAtom(origin, body) || RootOf(origin, role, body) || EnclosingAtom(origin, body));
     }
+
+    // Whether `atom` is one Origin in `body`, classed there: not the receiver of a Closure's value, which each call of it there chooses (RunsIn; SPEC 8.10: a result cannot borrow the hidden callable receiver).
+    internal bool OneIn(BoundOrigin atom, ExecutableBody body) => this.ClassedIn(atom, body) && (RoleOf(atom) != ProjectionRole.ClosureValue || RunsIn(atom, body));
 
     // SPEC 15.3.3, 15.3.4: whether `origin` is one that a conformance clause outside `body`'s contract declares and that a relation there puts above another. The
     // solve of a call takes it as a bound of that other (CollectDeclaredRelations), though the relation bounds nothing at a use, so a value that meets it is shorter than what

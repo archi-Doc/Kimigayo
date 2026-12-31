@@ -1016,7 +1016,7 @@ public partial class ApplicabilityChainRegressionTest
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
 
     // SPEC 7.4.4, 10.5.1, 23.1.2 (PLAN G2353): a contract that no expected result can establish, `w3`'s (its result holds no T) or
-    // `ad`'s (ad#2's `b` is an extra evidence source for T, so the correlation fails), makes the call no expected-Type check: it records at
+    // `ad`'s (ad#2's `b` is an extra evidence source for T beside an `a` that waits, so the correlation fails), makes the call no expected-Type check: it records at
     // once, also at a classified position, so its record stands where its outer call fails or rests on it (`nope` unresolved, idt's X
     // unbound, `ch2` and `bad` resting on their failed part, `chs` ambiguous). A deferral there would never be judged: nothing completes
     // a waiting call of a failed outer call. With three candidates (g3, h3 in both declaration orders) the pair whose result holds no T
@@ -1026,9 +1026,9 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("G2353", "d-noexp-w3", ContractRecords + "    let r = idt(.Some(w3(.Some(5))))\n    return 0\n", "UnboundTypeArgument_Kd: let r = idt(.Some(w3(.Some(5)))) | UnprovenAcquisitionCorrelation_Kd: let r = idt(.Some(w3(.Some(5))))")]
     [InlineData("G2353", "a-ch2", ContractRecords + "    let k = ch2(w3(.Some(5)), 4)\n    return k\n", "UnprovenAcquisitionCorrelation_Kd: let k = ch2(w3(.Some(5)), 4) | ...")]
     [InlineData("G2353", "a-chs", ContractRecords + "    let k = chs(.Some(w3(.Some(5))))\n    return k\n", "UnprovenAcquisitionCorrelation_Kd: let k = chs(.Some(w3(.Some(5)))) | ...")]
-    [InlineData("G2353", "d-nope-ad", ContractRecords + "    let r = nope(ad(m, mo))\n    return 0\n", "UnresolvedBinding_Kd: let r = nope(ad(m, mo)) | UnprovenAcquisitionCorrelation_Kd: let r = nope(ad(m, mo))")]
-    [InlineData("G2353", "d-noexp-ad", ContractRecords + "    let r = idt(.Some(ad(m, mo)))\n    return 0\n", "UnboundTypeArgument_Kd: let r = idt(.Some(ad(m, mo))) | UnprovenAcquisitionCorrelation_Kd: let r = idt(.Some(ad(m, mo)))")]
-    [InlineData("G2353", "d-bad-ad", ContractRecords + "    let k = bad(ad(m, mo), \"s\")\n    return k\n", "UnprovenAcquisitionCorrelation_Kd: let k = bad(ad(m, mo), \"s\") | ...")]
+    [InlineData("G2353", "d-nope-ad", ContractRecords + "    let r = nope(ad(idt(5), mo))\n    return 0\n", "UnresolvedBinding_Kd: let r = nope(ad(idt(5), mo)) | UnprovenAcquisitionCorrelation_Kd: let r = nope(ad(idt(5), mo))")]
+    [InlineData("G2353", "d-noexp-ad", ContractRecords + "    let r = idt(.Some(ad(idt(5), mo)))\n    return 0\n", "UnboundTypeArgument_Kd: let r = idt(.Some(ad(idt(5), mo))) | UnprovenAcquisitionCorrelation_Kd: let r = idt(.Some(ad(idt(5), mo)))")]
+    [InlineData("G2353", "d-bad-ad", ContractRecords + "    let k = bad(ad(idt(5), mo), \"s\")\n    return k\n", "UnprovenAcquisitionCorrelation_Kd: let k = bad(ad(idt(5), mo), \"s\") | ...")]
     [InlineData("G2353", "t-h3-nope", ContractRecords + "    let r = nope(h3(.Some(5)))\n    return 0\n", "UnresolvedBinding_Kd: let r = nope(h3(.Some(5))) | UnprovenAcquisitionCorrelation_Kd: let r = nope(h3(.Some(5)))")]
     [InlineData("G2353", "t-h3-noexp", ContractRecords + "    let r = idt(.Some(h3(.Some(5))))\n    return 0\n", "UnboundTypeArgument_Kd: let r = idt(.Some(h3(.Some(5)))) | UnprovenAcquisitionCorrelation_Kd: let r = idt(.Some(h3(.Some(5))))")]
     [InlineData("G2353", "t-g3-nope", ContractRecords + "    let r = nope(g3(.Some(5)))\n    return 0\n", "UnresolvedBinding_Kd: let r = nope(g3(.Some(5))) | UnprovenAcquisitionCorrelation_Kd: let r = nope(g3(.Some(5)))")]
@@ -1557,14 +1557,14 @@ public partial class ApplicabilityChainRegressionTest
     // SPEC 10.8, 15.3.6 (PLAN G3966): a value kept beside a function of it. The function's Type accepts any region and the value outlives the one that the
     // expected Type names, so the slot takes that region; a value that does not outlive it is refused at the argument.
     [Theory]
-    [InlineData("either-value", "func of(quiet: bool, main: ref/Log, spare: ref/Log) -> Handler<ref/Log>\n    if quiet\n        return Handler.init(spare, write)\n    return Handler.init(main, write)", "")]
-    [InlineData("function", "func of(log: ref/Log, title: ref/string) -> Handler<ref/Log> => Handler.init(log, write)", "")]
+    [InlineData("either-value", "func of(quiet: bool, main: ref/Log, spare: ref/Log) -> Handler<ref{main and spare}/Log>\n    if quiet\n        return Handler.init(spare, write)\n    return Handler.init(main, write)", "")]
+    [InlineData("function", "func of(log: ref/Log, title: ref/string) -> Handler<ref{log and title}/Log> => Handler.init(log, write)", "")]
     [InlineData("method", "struct App {origin l}\n    public let log: ref{l}/Log\n    public func handler(self: ref/Self) -> Handler<ref/Log> => Handler.init(self.log, Logs.show)\ngroup Logs\n    public func show(log: ref/Log) -> i32 => log.name", "")]
     [InlineData("array", "func of(main: ref/Log, spare: ref/Log) -> i32\n    let table: Array<Handler<ref{main and spare}/Log>> = [Handler.init(main, write), Handler.init(spare, write)]\n    return 0", "")]
     [InlineData("argument", "func add(table: uniq/Array<Handler<ref{origin t}/Log>>, log: ref{origin l}/Log)\n    l outlives t\n    let h: Handler<ref{t}/Log> = Handler.init(log, write)\n    table.append(h@move)", "")]
-    [InlineData("comparer", "struct Nearer<T>\n    public let pivot: T\n    public let distance: (T, T) -> i32\nfunc nearerTo<T>(pivot: T, distance: (T, T) -> i32) -> Nearer<T> => $abort(\"no\")\nfunc order(logs: ref/Array<Log>, pivot: ref/Log) -> Nearer<ref/Log> => nearerTo(pivot, apart)", "")]
+    [InlineData("comparer", "struct Nearer<T>\n    public let pivot: T\n    public let distance: (T, T) -> i32\nfunc nearerTo<T>(pivot: T, distance: (T, T) -> i32) -> Nearer<T> => $abort(\"no\")\nfunc order(logs: ref/Array<Log>, pivot: ref/Log) -> Nearer<ref{logs and pivot}/Log> => nearerTo(pivot, apart)", "")]
     [InlineData("callback", "func job<T>(on: T, run: (T) -> i32) -> ((T) -> i32, T) => (run@move, on@move)\nfunc of(main: ref/Log, spare: ref/Log) -> ((ref{main and spare}/Log) -> i32, ref{main and spare}/Log) => job(main, write)", "")]
-    [InlineData("pair", "func any<W>(w: W) -> i32 => 1\nfunc keep<s/T>(x: s/T) -> Handler<s/T> => Handler.init(x@move, any)\nfunc of(log: ref/Log, title: ref/string) -> Handler<ref/Log> => keep(log)", "")]
+    [InlineData("pair", "func any<W>(w: W) -> i32 => 1\nfunc keep<s/T>(x: s/T) -> Handler<s/T> => Handler.init(x@move, any)\nfunc of(log: ref/Log, title: ref/string) -> Handler<ref{log and title}/Log> => keep(log)", "")]
     [InlineData("method-of-a-generic", "struct Store<K>\n    public let key: K\n    public func handler<U>(self: ref/Self, value: U, run: (U) -> i32) -> (Handler<U>, ref{self}/K) => (Handler.init(value@move, run@move), self.key@ref)\nfunc of(s: ref/Store<i32>, a: ref/Log) -> (Handler<ref{a and s}/Log>, ref{s}/i32) => s.handler(a, write)", "")]
     [InlineData("another-value", "func of(main: ref/Log, spare: ref/Log) -> Handler<ref{spare}/Log> => Handler.init(main, write)", "UnprovenOriginRelation_Kd: func of(main: ref/Log, spare: ref/Log) -> Handler<ref{spare}/Log> => Handler.init(main, write)")]
     public void AValueIsKeptBesideAFunctionOfItForTheExpectedRegion(string form, string declarations, string records)
