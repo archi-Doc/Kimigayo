@@ -162,7 +162,7 @@ public sealed partial class Binding
                     {
                         // SPEC 23.1.2: a condition that failed by its own check, or the name it could not resolve, is an input; one that
                         // formed and is no condition of the container's Parameters (SPEC 8.8.1) is the conformance's own failure.
-                        this.Record(syntax, BindingRequirement.InvalidConstraint, (this.FailedInput(condition) ?? this.FailedInput(this.MissingRequirementName(condition))) is { } input ? [input] : []);
+                        this.Record(syntax, BindingRequirement.InvalidConstraint, (this.FailedInput(condition) ?? this.FailedInput(this.FailedRequirementPart(condition))) is { } input ? [input] : []);
                         valid = false;
                     }
                 }

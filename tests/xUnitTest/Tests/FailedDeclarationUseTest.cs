@@ -218,6 +218,26 @@ public sealed class FailedDeclarationUseTest
     public void AUseOfAnotherDeclarationsFailedPremiseRestsUnlessItFailsOnItsOwn(string form, string declarations, string sites)
         => Assert.Equal((form, sites), (form, TestDiagnostics.ErrorSites(MinimalEmissionTest.Check(declarations + "public func main() => ()\n"), declarations)));
 
+    // SPEC 23.1.2 (Q-1865): a reader that holds the failed part in its hand rests on it, whatever failed there. A `for` judges its Subject and
+    // the shape of its item before its names and its body (PLAN G3278; `let y = i` had UnresolvedBinding_Kd), so its own failure explains
+    // them and a repeated name stands beside it; an independent slip of the body stays. A clause rests on its requirement for a wrong number of
+    // arguments and an ambiguous Name as for a missing one, and a Contract's own clause too (PLAN G2211; each had InvalidConstraint_Kd); a
+    // known requirement that a Contract's clause may not state keeps that record (own-known). Each part of a Function Type has its own record,
+    // and a result's omitted Origin rests on a failed input (PLAN G3715).
+    [Theory]
+    [InlineData("for", "func f(n: i32)\n    var sum = 0\n    for i in n\n        let y = i\n        sum += y\n        let z = missing\n", "UnsatisfiedConstraint_Kd@3:14 | UnresolvedBinding_Kd@6:17")]
+    [InlineData("for-tuple", "func f(n: i32)\n    for (a, b) in n\n        let c = b\n", "UnsatisfiedConstraint_Kd@2:19")]
+    [InlineData("for-repeated", "func f(n: i32)\n    for (a, a) in n => ()\n", "DuplicateBinding_Kd@2:13 <- 2:10 | UnsatisfiedConstraint_Kd@2:19")]
+    [InlineData("for-shape", "func f(ages: ref/Dictionary<string, i32>)\n    for (name, age, zip) in ages\n        let a = zip\n        let b: i32 = zip\n", "TypeMismatch_Kd@2:5")]
+    [InlineData("arity", "contract Named\nstruct User\n    Self is Named<User>\nfunc f<T>(x: T)\n    T is Named<T>\n    ()\nstruct Box<T>\n    T is Named<T>\n", "TypeMismatch_Kd@3:13 | TypeMismatch_Kd@5:10 | TypeMismatch_Kd@8:10")]
+    [InlineData("ambiguous", "alias A\nalias B\ngroup A\n    public contract Size\ngroup B\n    public contract Size\nstruct Box\n    Self is Size\n", "AmbiguousBinding_Kd@8:13")]
+    [InlineData("own", "contract Shape\n    Self is Measured\n    func area(self: ref/Self) -> i32\nstruct Square\n    Self is Shape\n    public func area(self: ref/Self) -> i32 => 4\n", "UnresolvedBinding_Kd@2:13")]
+    [InlineData("own-known", "contract Measured\ncontract Shape\n    Self is Measured\n", "InvalidConstraint_Kd@3:5")]
+    [InlineData("function-type", "func f(g: (Missing1, Missing2) -> Missing3) => ()\n", "UnresolvedBinding_Kd@1:12 | UnresolvedBinding_Kd@1:22 | UnresolvedBinding_Kd@1:35")]
+    [InlineData("function-type-omitted", "func f(g: (ref/Missing1) -> ref/i32) => ()\n", "UnresolvedBinding_Kd@1:16")]
+    public void AReaderRestsOnTheFailedPartItHolds(string form, string declarations, string sites)
+        => Assert.Equal((form, sites), (form, TestDiagnostics.ErrorSites(MinimalEmissionTest.Check(declarations + "public func main() => ()\n"), declarations)));
+
     // SPEC 8.2.3, 8.3.2, 23.1.2: two valid premises that contradict each other fail their declaration by themselves, also beside a premise whose
     // Contract failed (P1's `Self.Q9`): in any order, through a child Contract, at any declaration, in one clause, through an identity and
     // where a member's premise meets its Type's. So does a clause that is refuted by itself (refuted), on whose record its Contract and the

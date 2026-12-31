@@ -585,31 +585,23 @@ public sealed partial class Binding
         var scratch = this.RentTypes(count);
         try
         {
+            var complete = true;
             for (var i = 0; i < count; i++)
             {
-                var syntax = tuple is null ? function.Parameters : tuple.ElementNodes[i];
-                if (this.BindType(syntax, scope, new(TypePosition.Parameter, function, i, true)) is not { } input)
-                {
-                    return null;
-                }
-
-                scratch[i] = input;
+                scratch[i] = this.BindType(tuple is null ? function.Parameters : tuple.ElementNodes[i], scope, new(TypePosition.Parameter, function, i, true))!;
+                complete &= scratch[i] is not null;
             }
 
-            var parameters = count == 0 ? BoundType.Unit : this.types.Tuple(scratch.AsSpan(0, count));
-            if (tuple is not null)
+            // Each part keeps its own record (SPEC 23.1.2); over a failed input the result is bound without one to take an Origin from.
+            var parameters = !complete ? null : count == 0 ? BoundType.Unit : this.types.Tuple(scratch.AsSpan(0, count));
+            if (tuple is not null && complete)
             {
                 this.PublishType(tuple, parameters);
             }
 
             // The result is formed where it is written (FormNestedResult); the inputs add no obligation here (R4-M137).
             var result = this.FormNestedResult(this.BindType(function.ReturnType, scope, new(TypePosition.Result, function, Inputs: parameters)), function.ReturnType);
-            if (result is null)
-            {
-                return null;
-            }
-
-            return this.types.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [parameters, result], binder: function);
+            return parameters is null || result is null ? null : this.types.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [parameters, result], binder: function);
         }
         finally
         {
