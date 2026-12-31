@@ -90,6 +90,22 @@ public sealed partial class Binding
         return null;
     }
 
+    // SPEC 8.3.3, 8.5.2: whether the unresolved `projection` has evidence in `scope`: the subject of each of its steps is a parameter, a pair target or a projection,
+    // proven there to conform to the step's Contract. No Contract is recursive (DECISIONS R7-M583), so the projections with evidence in one scope are finitely many.
+    private bool HasEvidence(BoundType projection, BindingScope scope, Koto site)
+    {
+        for (var step = projection; step.Kind == BoundTypeKind.AssociatedProjection; step = step.Components[0])
+        {
+            var contract = this.AssociatedIdentity(step)!.Value.Contract; // the step's reference, never its declaration's own (PLAN G2646)
+            if (!step.Components[0].IsProofDecided || this.ProveConstraint(step.Components[0], contract, scope, site) != ConstraintProof.Proven)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     // Projection syntax and the effective shape share one identity.
     private BoundRequirement? AssociatedIdentity(BoundType? projection, BindingSymbol? context = null)
     {

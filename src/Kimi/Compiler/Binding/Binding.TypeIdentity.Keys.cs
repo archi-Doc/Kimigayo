@@ -84,6 +84,10 @@ public sealed partial class Binding
         return key;
     }
 
+    // SPEC 8.2.3, 15.2.3 (Q-1767): the atom of an unresolved projection by the key of its class, one for all that the view identifies; any other Origin is itself.
+    private BoundOrigin KeyAtom(BoundOrigin atom, IdentityClasses classes)
+        => atom.Projection is { } projection ? this.OwnedOrigin(this.ClassKey(projection, classes)) ?? atom : atom;
+
     // R7-C2c2 c2-4 (design R1.1): the subject an atom judge takes: the Type's identity class's Member in a view with an identity
     // premise, else the Type, with the table's Completion (Complete without an identity premise; a re-entered build, which answers no
     // table, Provisional). A Member whose operand contexts are unresolved (a concrete prerequisite still pending) stands for nothing

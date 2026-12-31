@@ -1075,7 +1075,7 @@ public sealed partial class Binding
         var count = closure.NodeCount;
         for (; from < count; from++)
         {
-            if (closure.Origin(from)?.Projection is { } projection && this.OwnedOrigin(this.ClassKey(projection, classes)) is { } key &&
+            if (closure.Origin(from) is { Projection: not null } atom && this.KeyAtom(atom, classes) is var key &&
                 this.PremiseNode(environment, key) is var other && other != from && !closure.HasEdge(other, from, OriginPremiseRule.Identity))
             {
                 AddPremiseEdge(closure, from, other, OriginPremiseRule.Identity, RegionCases.Every);

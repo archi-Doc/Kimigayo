@@ -402,19 +402,11 @@ public sealed partial class Binding
             return;
         }
 
-        for (var step = part; step.Kind == BoundTypeKind.AssociatedProjection; step = step.Components[0])
+        if (this.HasEvidence(part, summary.Scope, summary.Site))
         {
-            var subject = step.Components[0];
-            var contract = this.AssociatedIdentity(step)!.Value.Contract; // the step's reference, never its declaration's own (PLAN G2646)
-            if (!subject.IsProofDecided ||
-                this.ProveConstraint(subject, contract, summary.Scope, summary.Site) != ConstraintProof.Proven)
-            {
-                return;
-            }
+            summary.Parts.Add(part);
+            this.inlineGrowth++;
         }
-
-        summary.Parts.Add(part);
-        this.inlineGrowth++;
     }
 
     // A node of one run (DECISIONS BU-220, R7-N5 B8): a struct or enum declaration by its symbol, or an associated binding by its
