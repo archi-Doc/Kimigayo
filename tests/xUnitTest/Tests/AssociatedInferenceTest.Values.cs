@@ -316,7 +316,7 @@ public partial class AssociatedInferenceTest
     private const string NopeRecords = "UnprovenConstraint_Kd: Self is C | UnresolvedBinding_Kd: associate IO.I is Nope";
 
     // C2's condition at D asks for B's conformance, which fails.
-    private const string ConditionFails = "contract C\n    associate X\ncontract C2: C\n    func b(self: ref/Self) -> Self.X\n    func n(self: ref/Self) -> i32\nstruct D<T>\n    T is B\n    Self is C2 when T is K\n        public func b(self: ref/Self) -> i32 => $abort(\"x\")\nMEMBERstruct B\n    Self is K\n    public func k(self: ref/Self) -> ref{self}/i32 => $abort(\"x\")\ncontract K\n    func k(self: ref/Self) -> ref{static}/i32\n";
+    private const string ConditionFails = "contract C\n    associate X\ncontract C2: C\n    func b(self: ref/Self) -> Self.X\n    func n<U>(self: ref/Self, u: ref/U) -> i32\nstruct D<T>\n    T is B\n    Self is C2 when T is K\n        public func b(self: ref/Self) -> i32 => $abort(\"x\")\nMEMBERstruct B\n    Self is K\n    public func k(self: ref/Self) -> ref{self}/i32 => $abort(\"x\")\ncontract K\n    func k(self: ref/Self) -> ref{static}/i32\n";
 
     // Rows as CompilationTestHelper.AssertRecordsAtLines reads them: (unit, form, program, records).
     [Theory]
@@ -638,15 +638,17 @@ public partial class AssociatedInferenceTest
     }
 
     // SPEC 8.8.2, 23.1.2 (PLAN G1352; Q-1830): C2's comparison at D asks `B is K`, so it rests on B's failed conformance and has no record beside it, as in the rows
-    // above. What fails at D for a reason of its own keeps its record: a missing implementation, one that does not fit.
+    // above. What fails at D for a reason of its own keeps its record: a missing implementation, one that does not fit, one with a clause that C2 does not give
+    // (with X written: beside a failed inference it stays silent, PLAN G1842).
     [Theory]
-    [InlineData("rests", "i32", "AssociatedTypeInferenceFailed_Kd: Self is C2 when T is K | IncompatibleContractImplementation_Kd: Self is K")]
+    [InlineData("rests", "i32 => $abort(\"x\")", "AssociatedTypeInferenceFailed_Kd: Self is C2 when T is K | IncompatibleContractImplementation_Kd: Self is K")]
     [InlineData("own-missing", "", "AssociatedTypeInferenceFailed_Kd: Self is C2 when T is K | IncompatibleContractImplementation_Kd: Self is K | MissingContractImplementation_Kd: Self is C2 when T is K")]
-    [InlineData("own-result", "string", "AssociatedTypeInferenceFailed_Kd: Self is C2 when T is K | IncompatibleContractImplementation_Kd: Self is C2 when T is K | IncompatibleContractImplementation_Kd: Self is K")]
+    [InlineData("own-clause", "i32\n            U is Copy\n            return 1\n        associate C.X is i32", "IncompatibleContractImplementation_Kd: Self is K | UnprovenConstraint_Kd: Self is C2 when T is K")]
+    [InlineData("own-result", "string => $abort(\"x\")", "AssociatedTypeInferenceFailed_Kd: Self is C2 when T is K | IncompatibleContractImplementation_Kd: Self is C2 when T is K | IncompatibleContractImplementation_Kd: Self is K")]
     public void AConformanceRestsOnItsConditionsFailedConformanceInEveryOrder(string form, string result, string records)
         => CompilationTestHelper.AssertRecordsInEveryOrder(
             form,
-            ConditionFails.Replace("MEMBER", result.Length == 0 ? string.Empty : $"        public func n(self: ref/Self) -> {result} => $abort(\"x\")\n") + CircleMain,
+            ConditionFails.Replace("MEMBER", result.Length == 0 ? string.Empty : $"        public func n<U>(self: ref/Self, u: ref/U) -> {result}\n") + CircleMain,
             records);
 
     // PLAN G3554 (SPEC 15.4.3, 8.5.5): the default of a result is the one that the value of an input gives, though D's X, which the input holds, is

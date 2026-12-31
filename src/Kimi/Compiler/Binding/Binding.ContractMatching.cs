@@ -408,7 +408,7 @@ public sealed partial class Binding
                         if (binding.Problem is InferenceProblem.Missing or InferenceProblem.Ambiguous)
                         {
                             var problem = binding.Problem == InferenceProblem.Missing ? BindingRequirement.MissingImplementation : BindingRequirement.Ambiguous;
-                            proof = CombineProof(proof, Invalid(problem, binding.ProblemDetail is { } tied ? [Rel(identity.Symbol.Declaration), this.Cause(tied)] : [Rel(identity.Symbol.Declaration)]), true);
+                            proof = CombineProof(proof, Invalid(problem, binding.ProblemDetail is { } tied && this.IsDuplicate(tied) ? [Rel(identity.Symbol.Declaration), this.Cause(tied)] : [Rel(identity.Symbol.Declaration)]), true);
                             continue;
                         }
 
@@ -553,8 +553,7 @@ public sealed partial class Binding
                 var match = this.IdentifyRequirement(conformance, identity);
                 if (match.State == RequirementMatchState.Ambiguous)
                 {
-                    // SPEC 9.1, 23.1.2: two that are a pair rest on their Duplicate, which each of them holds.
-                    proof = CombineProof(proof, Invalid(BindingRequirement.Ambiguous, match.Member is { } tied ? [Rel(function), this.Cause(tied.Declaration)] : [Rel(function)]), true);
+                    proof = CombineProof(proof, Invalid(BindingRequirement.Ambiguous, [Rel(function)]), true);
                     continue;
                 }
 
@@ -573,18 +572,21 @@ public sealed partial class Binding
 
                 var selected = match.Member!;
                 var selection = match.Selection;
-                var (error, failed) = (this.ScopeReads.Error, this.failedCause);
-                (this.ScopeReads.Error, this.failedCause) = (null, null); // This requirement's own.
                 var (compatibility, bound, failure) = this.CompatibleRequirement(conformance, function, (FunctionKoto)selected.Declaration, self, scope, selection);
-                var cause = compatibility == ConstraintProof.Error ? (this.ScopeReads.Error ?? this.failedCause)?.Use : null; // SPEC 23.1.2: what an Error rests on, a value at a limit too.
-                (this.ScopeReads.Error, this.failedCause) = (error ?? this.ScopeReads.Error, failed ?? this.failedCause);
-                if (compatibility is ConstraintProof.Error or ConstraintProof.Refuted)
+                if (compatibility == ConstraintProof.Error)
+                {
+                    // SPEC 8.3.3 Limits, 23.1.2: it rests on what failed, a value at a limit too, which the clause's own verdict names; another
+                    // requirement that is unproven or refuted decides that verdict (R7-M286), so no record of this one may stand for it.
+                    proof = Part(proof, compatibility);
+                    continue;
+                }
+
+                if (compatibility == ConstraintProof.Refuted)
                 {
                     // SPEC 8.11.4: an implementation's bounded Callable clause the requirement's premises do not declare (Related, role 0)
                     // and the requirement (role 1); the requirement and the Origin condition that fails (SPEC 15.3.7); any other names the requirement alone.
                     ProblemFact[] facts = bound is not null ? [new(ProblemFactKind.Related, this.FactSite(bound), 0), Rel(function)]
                         : failure.IsCondition ? [Rel(function), this.OriginFact(conformance.Use, new(null, this.ContractFact(conformance.Use, failure, conformance.Use)))]
-                        : cause is not null ? [Rel(function), this.Cause(cause)]
                         : [Rel(function)];
                     var incompatible = Invalid(BindingRequirement.IncompatibleImplementation, facts);
                     proof = CombineProof(proof, incompatible, true);
