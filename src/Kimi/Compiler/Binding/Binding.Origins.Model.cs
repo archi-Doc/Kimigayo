@@ -801,6 +801,9 @@ internal readonly struct CallableInstance
 
     internal bool WellFormed { get; private init; }
 
+    // Whether it asks what a Type needs of itself, an own relation of a Type with inference variables of its own (SPEC 15.3.6).
+    internal bool IsNeed => this.WellFormed || this.Clause is not null;
+
     // The same comparison, asked for `clause`, or without one for a Type's well-formedness (WellFormedPremise.Clause).
     internal CallableInstance Needing(Koto? clause) => this with { Clause = clause, WellFormed = clause is null };
 

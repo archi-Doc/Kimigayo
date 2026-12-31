@@ -663,7 +663,7 @@ public sealed partial class Binding
     {
         if (this.BoundedInitializer(longer, shorter, use) is { } local)
         {
-            this.BoundInitializerOrigin(local, shorter, longer, use, condition, comparison.WellFormed || comparison.Clause is not null);
+            this.BoundInitializerOrigin(local, shorter, longer, use, condition, comparison.IsNeed);
             return ConjunctFit.Initializer;
         }
 
@@ -679,7 +679,7 @@ public sealed partial class Binding
         {
             if (this.collectingFits)
             {
-                this.BoundInitializerOrigin(local, shorter, longer, use, condition, comparison.WellFormed || comparison.Clause is not null);
+                this.BoundInitializerOrigin(local, shorter, longer, use, condition, comparison.IsNeed);
             }
 
             return ConjunctFit.Initializer;
