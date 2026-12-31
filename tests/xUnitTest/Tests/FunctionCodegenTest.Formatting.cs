@@ -242,7 +242,7 @@ public sealed partial class FunctionCodegenTest
     {
         var c = Analyze(
             "func erText() -> (ref/i32) -> string => Text.toString<i32>\n" +
-            "func erTry() -> (ref/i32, uniq/[4 of u8]) -> Result<Text.Utf8Slice, BufferFull> => Text.tryFormat<i32, 4>\n",
+            "func erTry() -> (ref/i32, buffer: uniq/[4 of u8]) -> Result<Text.Utf8Slice{buffer}, BufferFull> => Text.tryFormat<i32, 4>\n",
             OutputKind.Library);
         var text = Generate(c);
         var ir = GeneratedIr.Parse(text);

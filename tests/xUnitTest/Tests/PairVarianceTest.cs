@@ -703,7 +703,7 @@ public sealed class PairVarianceTest
     [Theory]
     [InlineData("if", "objref", Call, Call, "let b = if c => o else => q\n    return b.size()", "")]
     [InlineData("array", "objref", Call, Call, "let l = [o, q]\n    return l[0].size() + l[1].size()", "")]
-    [InlineData("meet", "objref", "(ref/i32, ref/i32) -> ref/i32", "(ref/i32, ref/i32) -> ref/i32", "let b = if c => o else => q\n    return b.size()", "")]
+    [InlineData("meet", "objref", "(a: ref/i32, b: ref/i32) -> ref{a and b}/i32", "(a: ref/i32, b: ref/i32) -> ref{a and b}/i32", "let b = if c => o else => q\n    return b.size()", "")]
     [InlineData("equality", "ref", Call, Call, "return if q == o => 1 else => 0", "")]
     [InlineData("if, other", "objref", Call, Fixed, "let b = if c => o else => q\n    return b.size()", "Unsupported_Kd 22:13")]
     [InlineData("equality, other", "ref", Call, Fixed, "return if q == o => 1 else => 0", "Unsupported_Kd 22:15")]
