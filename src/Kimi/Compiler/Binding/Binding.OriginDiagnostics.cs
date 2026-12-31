@@ -46,8 +46,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.2.1: the omitted slot `slot` of a function parameter's Type, written directly or under one borrow layer, is the projection
-    // `p.slot`, whether a named function's input or an anonymous function's body inference variable (SPEC 15.3.4); any other omitted
-    // slot has no name.
+    // `p.slot`, a named function's as an anonymous one's (SPEC 15.4.2); any other omitted slot has no name.
     private static string? SlotProjection(Koto occurrence, int slot)
     {
         var function = occurrence.Parent;

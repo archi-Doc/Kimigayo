@@ -345,12 +345,12 @@ public partial class LocalOriginClauseTest
 
         // The same shortening of a callable's context at a common Function Type: the call erases the argument at the construction's final
         // Type, whatever its spelling, in parentheses too, where it was accepted and read a dead value on native. A header that the old
-        // context fixed does not fit the new one (bar, par: an error at both reads; SPEC 10.8.1, "another context"); a written header and an
-        // overload set do.
+        // context fixed does not fit the new one (bar, par: an error at both reads; SPEC 10.8.1, "another context"), nor does a written one whose input omits
+        // its Origin, which the same context gives (pat; SPEC 7.7.1; ctx-pat-v is VALID, as ctx-par-m: UNSETTLED_CODE UC120); an overload set does.
         { "ctx-bar-m", LateContext.Replace("«a»", "func [o] (v: i32) => v + o@follow, func (w) => w").Replace("«r»", "e and b"), Contract + "let s = S.init(func [o] (v: i32) => v + o@follow, func (w) => w, p: p, r: r)" },
         { "ctx-par-m", LateContext.Replace("«a»", "func [o] (v: i32) => v + o@follow, (func (w) => w)").Replace("«r»", "e and b"), Contract + "let s = S.init(func [o] (v: i32) => v + o@follow, (func (w) => w), p: p, r: r)" },
         { "ctx-par-i", LateContext.Replace("«a»", "func [o] (v: i32) => v + o@follow, (func (w) => w)").Replace("«r»", "e"), Contract + "let s = S.init(func [o] (v: i32) => v + o@follow, (func (w) => w), p: p, r: r)" },
-        { "ctx-pat-v", LateContext.Replace("«a»", "func [o] (v: i32) => v + o@follow, (func (w: ref/i32) -> ref/i32 => w)").Replace("«r»", "e and b"), string.Empty },
+        { "ctx-pat-v", LateContext.Replace("«a»", "func [o] (v: i32) => v + o@follow, (func (w: ref/i32) -> ref/i32 => w)").Replace("«r»", "e and b"), Contract + "let s = S.init(func [o] (v: i32) => v + o@follow, (func (w: ref/i32) -> ref/i32 => w), p: p, r: r)" },
         { "ctx-pat-i", LateContext.Replace("«a»", "func [o] (v: i32) => v + o@follow, (func (w: ref/i32) -> ref/i32 => w)").Replace("«r»", "e"), Contract + "let s = S.init(func [o] (v: i32) => v + o@follow, (func (w: ref/i32) -> ref/i32 => w), p: p, r: r)" },
         { "ctx-ovp-v", LateContext.Replace("«a»", "func [o] (v: i32) => v + o@follow, (ovi)").Replace("«r»", "e and b"), string.Empty },
         { "ctx-ovp-i", LateContext.Replace("«a»", "func [o] (v: i32) => v + o@follow, (ovi)").Replace("«r»", "e"), Contract + "let s = S.init(func [o] (v: i32) => v + o@follow, (ovi), p: p, r: r)" },

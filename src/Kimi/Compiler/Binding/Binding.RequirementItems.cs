@@ -128,7 +128,7 @@ public sealed partial class Binding
         {
             for (var i = 0; i < InputOriginCount(function); i++)
             {
-                inputs[i] = i < function.Parameters.Count ? this.OriginAtom(function, OriginKind.Input, i) : item.Symbol!.AggregateInputOrigins![i - function.Parameters.Count];
+                inputs[i] = this.OriginAtom(function, OriginKind.Input, i);
             }
 
             var operations = new BoundArgumentOperation[function.Parameters.Count];

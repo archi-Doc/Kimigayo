@@ -50,20 +50,32 @@ public sealed partial class Binding
     // pair outer Origin `o` included, which is fixed in its body (G147 ruling 43), other than a nested Function Type's per-call input,
     // which that Type binds (SPEC 15.3.4) and which bounds no variable (CollectOriginInference's quantifiers); or the call's evidence
     // variable (EvidenceVariable, a place's included), which the slot variable values and never the other way (PLAN G2342: no binding's evidence variable
-    // stands for the slot). So no binding's order decides whether a position is solved, or by which variable.
-    private bool BecomesSlotVariable(ReadOnlySpan<BoundType> parts, int index, int polarity, Koto call)
+    // stands for the slot); or a place that an earlier solve of the candidate opened (OriginInference.OpensRegion), as the Type of a part completed there names it: it stays
+    // open, whatever else binds the slot now. So no binding's order decides whether a position is solved, or by which variable.
+    private bool BecomesSlotVariable(ReadOnlySpan<BoundType> parts, int index, int polarity, Koto call, OriginInference inference)
     {
         foreach (var part in parts)
         {
             if ((index < 0 ? part.Origin : this.PartsOf(part) is var row && index < row.Origins.Count ? row.Origins[index] : null) is { } origin &&
                 ((OpensAsSlotRegion(origin, polarity, call) && origin is not { Kind: OriginKind.Input, Binder: FunctionTypeKoto }) ||
-                (ReferenceEquals(origin.Binder, call) && this.StandsFor(origin) is { Occurrence: not null })))
+                (ReferenceEquals(origin.Binder, call) && this.StandsFor(origin) is { Occurrence: not null }) || Opened(origin)))
             {
                 return true;
             }
         }
 
         return false;
+
+        bool Opened(BoundOrigin origin)
+        {
+            var opened = false;
+            for (var i = 0; !opened && i < AtomCount(origin); i++)
+            {
+                opened = inference.OpensRegion.Contains(AtomAt(origin, i));
+            }
+
+            return opened;
+        }
     }
 
     // G1128 (SPEC 10.8 as revised, 15.3.6): the skeleton of a slot's bindings, or of `held`, the Type that the expected result alone gave it: the structure
@@ -181,7 +193,7 @@ public sealed partial class Binding
     private BoundOrigin? SkeletonOrigin(ReadOnlySpan<BoundType> parts, int index, int polarity, bool covariant, bool waits, Koto call, OriginInference inference, ref (int Slot, int Place, int Own, bool Opens) at)
     {
         var place = at.Place++;
-        if (!this.BecomesSlotVariable(parts, index, covariant ? polarity : 0, call))
+        if (!this.BecomesSlotVariable(parts, index, covariant ? polarity : 0, call, inference))
         {
             return null;
         }

@@ -62,7 +62,7 @@ public sealed partial class Binding
 
     // SPEC 15.6.5: whether a reader takes the value of `origin`, a region variable, in the case whose borrows are `borrows` (LocalRegion.Taken).
     private bool TakenIn(BoundOrigin origin, BorrowPattern borrows)
-        => RegionVariable(origin) && this.Region(origin) is { Taken: not 0 and var taken } &&
+        => SlotRegion(origin) && this.Region(origin) is { Taken: not 0 and var taken } &&
             (taken & PatternAt(this.VaryingBinders(origin.Binder!) ?? BorrowPattern.None, borrows)) != 0;
 
     // Take in each case of `origin`'s region (VaryingBinders at its binder) where the slot `slot` is one; of an Origin without a region nobody reads the mark.
@@ -245,7 +245,7 @@ public sealed partial class Binding
     // SPEC 8.15.2, 15.6.5: the pair binders of the definition of `origin`, a region variable that is taken in one case and not in another (TakenIn), so that A5 judges
     // its body in each of its cases (ValueBinders); none for a region that is taken in every case or in none.
     private BorrowPattern TakenBinders(BoundOrigin origin)
-        => RegionVariable(origin) && this.Region(origin) is { Taken: not 0 and var taken } && this.VaryingBinders(origin.Binder!) is { } every &&
+        => SlotRegion(origin) && this.Region(origin) is { Taken: not 0 and var taken } && this.VaryingBinders(origin.Binder!) is { } every &&
             taken != PatternsIn(every, RegionCases.Every) ? every : BorrowPattern.None;
 
     // SPEC 8.15.2, 15.6.5 (PLAN G3630): the binders of the value that a reader takes for `origin`, a region of the body that A5 judges, where A5 relates what reaches the
@@ -340,7 +340,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            settled = RegionIn(origin, body) && (!origin.IsOpenStandIn || this.RecordedFailure(origin.Binder!) == BindingRequirement.None) && this.RegionBounded(origin);
+            settled = RegionIn(origin, body) && (!origin.Open || this.RecordedFailure(origin.Binder!) == BindingRequirement.None) && this.RegionBounded(origin);
             foreach (var entry in settled && this.Region(origin) is { GivesNothing: false } row ? row.Published : [])
             {
                 for (var k = 0; !entry.Recorded && k < (entry.Origin.Kind == OriginKind.Intersection ? entry.Origin.Operands.Count : 1); k++)
@@ -727,7 +727,7 @@ public sealed partial class Binding
         }
 
         var position = row.Row.At(met.Borrows);
-        var either = position is not (OriginVariance.Covariant or OriginVariance.Contravariant) && (row.Row != default || RegionVariable(met.Origin));
+        var either = position is not (OriginVariance.Covariant or OriginVariance.Contravariant) && (row.Row != default || SlotRegion(met.Origin));
         var lowers = met.Below || either || position == OriginVariance.Contravariant;
         for (var i = lowers && (met.Below || !either) ? row.Parents.Count : 0; i < row.Parents.Count + (lowers ? row.BelowCount : 0); i++)
         {
@@ -863,7 +863,7 @@ public sealed partial class Binding
         }
 
         var kind = this.NodeOf(atom, body);
-        if (kind == RelationNode.None || this.InitializerForms(atom) || (RegionVariable(atom) && !this.RegionBounded(atom) && !this.Waiting(atom)) ||
+        if (kind == RelationNode.None || this.InitializerForms(atom) || (SlotRegion(atom) && !this.RegionBounded(atom) && !this.Waiting(atom)) ||
             ((kind & RelationNode.End) != 0 && !((kind & RelationNode.Inner) != 0 && this.FixedAtCall(atom))))
         {
             walk.Reach(node);

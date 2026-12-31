@@ -555,32 +555,9 @@ let mk = func [] ()
 - **Today** (dev b69fbed07 and Q-1765 alike): `UnprovenOriginRelation_Kd` at `x@follow = y`; with
   `k: ref/Hold<Two{a: origin a, b: origin b}>` in place of the two premises it is accepted.
 - **Cause:** what a signature gives by a Type's conformance conditions is read at the Type as written, before the premise makes `Q` that
-  Type (Binding, the premises of a declaration). It may turn by itself with Q-1666's list.
+  Type (Binding, the premises of a declaration). Q-1666's list has not turned it (dev W-761).
 - **Why it is not fixed:** no line says why a function would name a Struct with its two Origins by a premise on a Type parameter and not
   write it in the signature; it is a refusal, no harm, and `a outlives b` written out is the way.
-
-## UC24 A chain of 34 Contracts, or a tree of six, whose integer associated Type is one Type at every level
-
-- **Program:** one step is the Contract `Pq_<k>`; here one step, in the measured program 34 (folder `artifacts/units/g3277/t/int1-34`; `flt1-34` with `1.5`, invalid; `lim1-34` with a use that reaches the limit).
-
-  ```kimi
-  contract Pq
-      associate Next
-      associate Up is PrimitiveInteger
-  contract Pq_1: Pq
-      Self.(Pq).Next is Pq
-      Self.(Pq).Up is Self.(Pq).Next.(Pq).Up
-  func f<T>(x: ref/T.(Pq).Up) -> i32
-      T is Pq_1
-      let r: T.(Pq).Up = 1
-      return 0
-  public func main() => ()
-  ```
-- **Right by SPEC:** valid (8.2.3, 8.3.2, 8.7.4). The answers are right, their time is wrong.
-- **Today** (dev 44cc09a38): 33 steps take 8 CPU seconds, 34 take 39, and with `1.5` 57 to 72; with `Self.(Pq).Next.(Pq).Next.(Pq).Up` in place of `Self.(Pq).Next.(Pq).Up`, 50 steps take 14 and 70 take 296. A tree, with `Left` and `Right` in place of `Next`, takes 0.6 seconds at four levels, 4.5 at five and 40 at six (`t/trint-<levels>`).
-- **Cause:** from 34 steps on the closure of Up's class ends at its 32 rounds (SPEC 8.3.3), and a Limited reading keeps no rows. The check of the operators' directions (13.3.4: Binding, `OppositeRow`) asks the rows of the class again for every operator of every Type in it, and each time the walk goes over the whole class (`Enumerate`, `EnumerateMates`: 98 % of the time, `OppositeRow` 80 %). In the tree the class has 2^n Types, below any limit.
-- **Why it is not fixed:** no line says what a program of 34 Contracts one over the other does; 33 of them are judged in 8 CPU seconds, a tree of four levels in 0.6. Without the integer bound 36 steps take 1.5 CPU seconds.
-- **Also** (G3308 `r7-c2c3/k-32/chain{34,35,36}-i`): A contradiction behind the 32 rounds is seen up to 34 Contracts and not from 35 on: accepted, no caller can meet the premises.
 
 ## UC25 A region whose only lower end is an exclusive borrow of a raw Place
 
@@ -745,22 +722,6 @@ let mk = func [] ()
 - **Today** (Q-1758): accepted, but `check` takes about 65 s of CPU time. dev before it took 26 s and refused it (`InvalidAssociatedType_Kd`). With 30 such lines it takes about 6 s more than an empty program, with 10 no measurable time (`f2/q30`, `f2/q10`). With 200 and with 400 (`t-quad200-v`, `t-quad400-v`) neither dev nor Q-1758 came to an end within the run's limit.
 - **Cause:** not traced; the time stands in Binding's classes of Type identity (`IdentityClasses`) and grows much faster than the chain.
 - **Why it is not fixed:** nobody writes a function with fifty Type parameters that name each other in a row. No harm.
-
-## UC32 A Type at the round bound that an Error's kept operand reads first
-
-- **Program** (`artifacts/units/q1748/u2/rv5/p/a03-kept-then-let`; `Pq_70` refines a chain of 71 Contracts, each with its associated Types over the one before):
-
-  ```kimi
-  func f<T>(o: Option<T.(Pq).Up>, p: Option<T.(Pq).Up>, c: bool) -> i32
-      T is Pq_70
-      let r: Result<i32, i32> = o@move
-      let q = p
-      return 0
-  ```
-- **Right by SPEC:** invalid for `r`'s initializer (`TypeMismatch_Kd`); the limit of the implementation is reported where the use needs the answer, at `p`.
-- **Today:** both records stand, `AnalysisLimit_Kd` at `o` and not at `p` (Q-1748 U2). Before it: at `p`. In another order, in another block, in a Closure and in another body it stands at the use.
-- **Cause:** `Refusal.Reach` writes the record's node for a held question too, and the later question reads the kept answer without reaching the bound again.
-- **Why it is not fixed:** it needs an Error, a kept operand and a chain of more than 64 Contracts, and nobody writes that chain (with 4 to 64 no limit is met and nothing differs). No record is lost or added; no harm.
 
 ## UC33 A call whose argument reaches a Type past the height limit through a layer
 
@@ -2322,6 +2283,28 @@ A layer is a borrow or a `Slice` with a written Origin; the nested signature is 
 - **Why it is not fixed:** no harm is shown (by reading, no premise states the relation, so no body can rest on it), and no line says what such a program does: it names a callable whose input is a projection of a borrowed host that the projection drops.
 - **Where to begin:** the condition that leaves out every such input; `TypeBindingContext.Projected` tells a subject from the rest.
 
+## UC120 A construction that keeps a borrow of its own closure's Type, beside a second callback with a written header
+
+- **Program:** (`artifacts/units/f-repairs/q1472/rvd/p2/ctor-clo-v` (`Q` below is `artifacts/units/f-repairs/q1472`); `Q/p/at-6` = the test row `ctx-pat-v`; `Q/p/at-12` = the test row `ctx-par-m`)
+
+  ```kimi
+  struct Button<F> {origin x}
+      public let label: ref{x}/string
+      public let action: F
+      public var last: Option<ref{x}/F>
+      public init(label: ref{x}/string, style: (ref{x}/string) -> i32, action: F)
+          self.label = label
+          self.action = action@move
+          self.last = .None
+  func k(label: ref/string, count: ref/string)
+      let b = Button.init(label, func [] (w: ref/string) => 1, func [count] (n: i32) => Console.writeLine("\(count@follow)"))
+  ```
+- **Right by SPEC:** valid (7.7.1, 10.8, 15.3.6; `ctx-pat-v` blind .80): x is the meet of the label's Origin and of what the closure captured.
+- **Today:** `UnprovenOriginContract_Kd` at the construction since Q-1472; accepted before it. Without the header's Type (`at-12`) it is refused before Q-1472 too, with the same record.
+- **Cause:** the Field `ref{x}/F` shortens the construction's own slot x only after the call is solved, when the header has already taken x as it stood (SPEC 7.7.1). The same call of a function is accepted (`Q/p/rw-fn-v`): there x is a variable of the solve.
+- **Way out:** the closure in a local, `let act = func [count] ..` (`Q/rvd/p2/ctor-clo-out-v`), or no such Field (`ctor-plain-v`).
+- **Why it is not fixed:** F is the Type of that one literal, so the Field `Option<ref{x}/F>` can only borrow a closure of the same literal; eight everyday constructions beside it pass. No run shows harm. To have it means to take a construction's own slots into the call's solve.
+
 ## UC113 A write through `has get, set` whose Type is a projection of a written `Slice` that needs a relation
 - **Program, invalid by SPEC 11.9 and 15.6.1 and accepted** (`artifacts/units/f-repairs/q1716/rv2/p/rq-plain-i`), in short:
   ```kimi
@@ -3333,3 +3316,19 @@ public func main()
 - **Cause:** `BindWithoutType` binds the choice a second time under the failed table, and its row then rests on itself.
 - **A second program, the same kind:** `let xs = if c => func () => [.Off] else => func () => [.On]` (`artifacts/units/f-repairs/g3111/review/`): one `UnresolvedBinding_Kd` at each Case, right, and one more at the `let`, which rests on them (before Q-1866: two, at the lists); the same with `else => return`, and in `[func () => [func () => [.Off]]]` at the outer list. With `[missing]` in the place of `[.Off]` there is none too many. Cause, by reading: the inner list rests on its Case and has no failure of its own, and `PartFailed` reads a literal by its own failure alone.
 - **Why it is not fixed:** the program is refused rightly; no harm, and nobody writes it.
+
+## UC243 A callback that gives its input back, or ties two parameters of a function, beside an empty first argument
+
+- **Program:** `artifacts/units/f-repairs/q1472/b/r763/{ref,obj,deep}-one-over-empty-v` (`Q` below is `artifacts/units/f-repairs/q1472`; the other names lie beside it), `uniq-one-over-{none,empty}-v`, `owe-fun-{none,empty}-v`, `res-fun-none-v`: `func mk<T, V>(h: Option<T>, f: (T) -> V) ..`, called `mk(.None, func [] (p: ref/ref{b}/i32) => p)`, and T's Origin is fixed by a `uniq` beside it later.
+- **Right by SPEC:** VALID by their author (15.3.6, 10.8), not blind.
+- **Today:** refused, on dev 94ce3bcf4 and with Q-1472 alike, with the same record: the call's first solve gives T's place the value of the callback's result (`RecordOpening`), and the later use cannot take it back.
+- **Why it is not fixed:** nobody would write one of them as it stands; the everyday form, an empty index of items with a key borrowed from the item (`Q/b/rvm3/key-{empty,none}-v`), is accepted since Q-1472. No harm.
+- **Way out:** the first argument's Type written at a local.
+
+## UC245 A chain of Types in which each names the next one twice
+
+- **Program:** `artifacts/units/m-conv/p/rp-g3188/atk2/wide12-v`: twelve structs, each of whose clauses asks the next one twice, so 2^12 Types.
+- **Right by SPEC:** VALID.
+- **Today:** `AnalysisLimit_Kd` since W-759 (Q-1842, dev 951fa3e47); accepted up to W-758. Its INVALID twin `artifacts/units/m-conv/p/rp-g3188/atk2/wide10-i` has the limit too, in the place of its own record.
+- **Cause:** the proof of one conformance asks at most 1,024, itself counted (SPEC 8.3.3, Limits; DECISIONS R7-M857).
+- **Why it is not fixed:** no harm, and unrealistic code (Agent Rule): an attacker wrote it, and nobody can say in one line what it does. Found by Back, 12-31.

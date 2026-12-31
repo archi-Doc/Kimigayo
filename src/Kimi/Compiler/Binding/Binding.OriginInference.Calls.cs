@@ -214,7 +214,7 @@ public sealed partial class Binding
 
     // SPEC 15.6.4 step 3, 15.3.6: the same solve over what the body has recorded on `regions` (Work), regions of `call` after its last relation: those of them
     // that some case leaves without a value; one that a case has already stands there. One that waited is solved over what the call itself recorded (AtCall), as a relation of "a later use" gives it none. Each one of `pass` (Index; PlaceBelow) that has a value now publishes it (PublishCallValue). A lower end of a region at no position that no equality bounds is a variable of the call, for a fit gives such
-    // a region none: an inner node, read here by its region where it is one of these, and no end where it stands recorded as the value that it has.
+    // a region none: an inner node, read here by its region where it is one of these, and no end where it stands recorded as the value that it has. An own relation of a region (RegionBound.Own) is a premise here.
     private void SolveCallRegions(Koto call, RegionScratch regions, int pass)
     {
         this.BeginCallSolve(call, null);
@@ -713,7 +713,8 @@ public sealed partial class Binding
     }
 
     // The classes of the case `at` and their rows, over the relations that stand in it. SPEC 15.3.6 ("variables connected by a cycle of `outlives` relations are equal
-    // and solved as one"): one row for each class, which closes after every class that bounds it from above. Returns how many there are.
+    // and solved as one"): one row for each class, which closes after every class that bounds it from above. A class is named by the place that the call opens for a part that waits
+    // (CallNode.Waits, in every case alike), if it has one, for that part is fitted there, else by its first variable. Returns how many there are.
     private int IndexCallCase(RegionCases at)
     {
         this.callAt = at;
@@ -745,7 +746,7 @@ public sealed partial class Binding
         for (var node = 0; node < this.callNodes.Count; node++)
         {
             var into = this.callClasses[this.callClassOf[node]];
-            into.Region ??= this.callNodes[node].Region;
+            into.Region = into.Region is null || (this.callNodes[node].Waits && !into.Waits) ? this.callNodes[node].Region : into.Region; // `into.Waits`: named so already.
             into.Row = into.Row.Join(this.callNodes[node].RowAt(at.Fixed));
             into.Waits |= this.callNodes[node].Waits;
             into.Tied |= this.callNodes[node].Tied;
@@ -1090,7 +1091,7 @@ public sealed partial class Binding
 
             if (row.Uppers[i].Own && (given is null || (this.NamesCall(given) && this.WaitingAtoms(given) == AtomCount(given))))
             {
-                held = true;
+                held |= given is not null || row.Waits;
             }
             else if (gives is not null && (given is not null || i < row.Bounds || !HoldsOwnedAtom(gives)))
             {
@@ -1694,7 +1695,7 @@ public sealed partial class Binding
         internal bool Gives => this.Origin is not null && !this.Recorded && !this.Waits;
     }
 
-    // The row of a class in a case: the region of its first member, its positions, its upper bounds (Uppers: those of every case, Every; then those of some, Bounds in all; then the premises)
+    // The row of a class in a case: its name (IndexCallCase), its positions, its upper bounds (Uppers: those of every case, Every; then those of some, Bounds in all; then the premises)
     // and its lower ones; the reading cycle that it lies on (CloseCallReadings; its own number where none was asked) with whether it has a candidate there (Leads; CallLeads) and its value once read, or the one that stood before (Given).
     private sealed class CallClass
     {

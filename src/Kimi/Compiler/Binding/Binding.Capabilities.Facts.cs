@@ -184,7 +184,7 @@ public sealed partial class Binding
     private bool SolvedStatic(BoundOrigin origin, Koto? function, BorrowPattern condition)
     {
         if (RegionOperand(origin) is not { Binder: { } binder } region || this.OpensWithoutCandidate(origin, function, condition) ||
-            !(region.IsOpenStandIn ? ReferenceEquals(BodyOwner(binder), function) && this.RegionBounded(region)
+            !(region.Open ? ReferenceEquals(BodyOwner(binder), function) && this.RegionBounded(region)
                 : this.proofOwed is not null && this.OwnVarRegion(region, function)))
         {
             return false;
@@ -368,12 +368,12 @@ public sealed partial class Binding
             }
         }
 
-        if (!origin.IsOpenStandIn && !this.OwnVarRegion(origin, function))
+        if (!origin.Open && !this.OwnVarRegion(origin, function))
         {
             return false;
         }
 
-        foreach (var source in origin.IsOpenStandIn ? this.ValueSources(origin) : this.LocalRegionSources(origin))
+        foreach (var source in origin.Open ? this.ValueSources(origin) : this.LocalRegionSources(origin))
         {
             if (NeverStatic(source.Origin, origin.Body))
             {

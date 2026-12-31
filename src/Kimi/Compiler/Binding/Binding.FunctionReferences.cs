@@ -387,7 +387,7 @@ public sealed partial class Binding
     private (OriginVariance Differs, bool HoldsInput) PlaceReferenceSlots(Koto use, FunctionKoto function, SlotFrame frame, BoundType required)
     {
         var comparison = this.ContractComparison(required, use, null);
-        var (slots, strongest, holdsInput, apart, inputs) = (new ReferenceSlots(this, use, comparison), OriginVariance.Unused, false, false, comparison.Expected!.Components[0]);
+        var (slots, strongest, holdsInput, apart, inputs) = (new ReferenceSlots(this, use, comparison), OriginVariance.Unused, false, false, this.SummaryOf(comparison.Expected!.Components[0]).Nodes);
         for (var i = 0; i < function.GenericArguments.Count; i++)
         {
             apart |= frame.BindsDistinctTypes(i);
@@ -652,7 +652,7 @@ public sealed partial class Binding
 
                 var perCall = 0UL;
                 var foreign = false;
-                InputOrigins(argument, opened.Components[0], use, false, ref perCall, ref foreign);
+                InputOrigins(argument, this.SummaryOf(opened.Components[0]).Nodes, use, false, ref perCall, ref foreign);
                 if (foreign)
                 {
                     return null;
