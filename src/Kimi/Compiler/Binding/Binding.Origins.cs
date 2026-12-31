@@ -37,15 +37,17 @@ public sealed partial class Binding
 
     internal static bool IsBorrow(SemanticsKind semantics) => semantics is SemanticsKind.Ref or SemanticsKind.Uniq or SemanticsKind.ObjRef or SemanticsKind.ObjUniq;
 
-    // The atom of `binder`'s slot, owned by `borrowRoot` when it names one Borrow (PlaceAtom alone passes it) and else by its binder.
-    internal BoundOrigin OriginAtom(Koto binder, OriginKind kind, int slot, string? name = null, Koto? borrowRoot = null)
+    // The atom of `binder`'s slot, owned by `borrowRoot` when it names one Borrow (PlaceAtom alone passes it) and else by its binder. `at`: the place that an
+    // input's Origin below its outer layer is made for (InnerInput).
+    internal BoundOrigin OriginAtom(Koto binder, OriginKind kind, int slot, string? name = null, Koto? borrowRoot = null, (int Input, Koto Occurrence, int Slot)? at = null)
     {
         var key = (borrowRoot ?? binder, kind, slot, binder, borrowRoot is not null);
         if (!this.originAtoms.TryGetValue(key, out var origin) || (name is not null && origin.Name != name))
         {
             // An edited declaration may reuse a slot with a different name. Keep old expressions immutable while rebuilding the current
             // signature; unchanged passes retain the same interned atom.
-            this.originAtoms[key] = origin = new(kind, binder, slot, name) { Body = this.formingBody, BorrowRoot = borrowRoot };
+            this.originAtoms[key] = origin = at is not { } place ? new(kind, binder, slot, name) { Body = this.formingBody, BorrowRoot = borrowRoot }
+                : new(kind, binder, slot) { Body = this.formingBody, InputIndex = place.Input, Occurrence = place.Occurrence, TargetSlot = place.Slot };
         }
 
         return origin;
@@ -391,7 +393,7 @@ public sealed partial class Binding
 
     /// <summary>The `originAtoms` family's one accessor (DECISIONS BU-220): a kept interner, an owner's atoms (a Borrow's root occurrence,
     /// else the binder) in its module's NodeColumns at its SyntaxId, one KeyedRow of them by AtomKey, never reset; a renumbering
-    /// moves the row with its owner. From the freeze (PLAN G949 S1-1; ruling 203 (4)) an atom a later step interns at an owner of the
+    /// moves the row with its owner but for a signature's Input atoms (NodeColumns.Move). From the freeze (PLAN G949 S1-1; ruling 203 (4)) an atom a later step interns at an owner of the
     /// frozen library table, such as a library requirement member's Input atoms that an Item's call context interns at MIR time
     /// (RequirementItemContext, `Body` the forming body), is a program fact: a row of the program's (programAtoms: the same KeyedRow form
     /// at the owner's library id, emptied with the item contexts at an edit), found after the library's column, so the frozen layer holds
@@ -409,6 +411,11 @@ public sealed partial class Binding
                 }
             }
         }
+
+        // A signature's per-call Origins past its inputs' own (InnerInput), of its declaration's level: one span of its row, which its own module's pass forms whole.
+        internal static ReadOnlySpan<BoundOrigin?> InnerInputs(Koto owner)
+            => owner.SyntaxOwner is { } table
+                ? KeyedRow.Between(HirTables.In(table).Families.OriginAtoms.Get(owner.SyntaxId), new(OriginKind.Input, InputCount(owner), false, owner), new(OriginKind.Input, BoundOrigin.InputSlot(1, 0), false, owner), AtomKey) : [];
 
         internal bool TryGetValue((Koto Owner, OriginKind Kind, int Slot, Koto Binder, bool HasBorrowRoot) key, [NotNullWhen(true)] out BoundOrigin? origin)
         {

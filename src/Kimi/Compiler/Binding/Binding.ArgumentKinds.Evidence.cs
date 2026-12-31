@@ -232,7 +232,7 @@ public sealed partial class Binding
         // the signature, as matching the signature whole composes it (ComponentPolarity): a written parameter Type at the parameters' (-1, a
         // lower bound), the result at 1. The parts of S the solve closes are judged after the last source (WrittenHeaders), those of a
         // common Function Type by the erasure's own fit (ClosureSignatureFits, FitArgument).
-        internal readonly bool InferClosureHeader(BoundType pattern, FunctionKoto literal)
+        internal bool InferClosureHeader(BoundType pattern, FunctionKoto literal)
         {
             var binding = this.Binding;
             if (!binding.TryCallable(pattern, binding.ConstraintScope(this.Binder), out var signature, out _))
@@ -254,16 +254,7 @@ public sealed partial class Binding
             {
                 var written = literal.Parameters[i].Type;
                 fits &= written is SyntaxFormKoto { Akind: KotoKind.InferredType } ||
-                    (binding.BindType(written, headerScope) is { } actual &&
-                    binding.Infer(
-                        parameterTypes.Components[i],
-                        actual,
-                        this.Solve,
-                        this.Frame,
-                        lengths: true,
-                        structural: true,
-                        evidence: header,
-                        polarity: binding.ComponentPolarity(memberSignature, 0, 1, default)));
+                    (binding.BindType(written, headerScope) is { } actual && this.InferHeaderInput(memberSignature, i, actual, header));
             }
 
             var returns = literal.ReturnType is null || (binding.BindType(literal.ReturnType, headerScope) is { } result &&
@@ -589,6 +580,26 @@ public sealed partial class Binding
             }
 
             return part;
+        }
+
+        // SPEC 7.7.1, 10.8: the Type `written` of a header's input `i`, at its pattern in `signature`. An Origin that it omits is the one that stands there: the
+        // evidence variable of its place, whose bound AddOriginBound reads both ways, here at an Origin of the callee and at one of a slot once that is opened
+        // (OpenSlotVariables). One that `signature` quantifies bounds nothing. So the layers that the header writes over the place bound that Origin.
+        private bool InferHeaderInput(BoundType signature, int i, BoundType written, SignatureEvidence header)
+        {
+            var (binding, call, pattern, polarity) = (this.Binding, this.Frame.Node, signature.Components[0].Components[i], this.Binding.ComponentPolarity(signature, 0, 1, default));
+            var place = header with { Source = ((FunctionKoto)header.Source).Parameters[i].Type };
+            var opened = binding.OpenKnownOrigins(written, place.Binder, place.Source, call);
+            if (!ReferenceEquals(opened, written) && this.OriginPattern(pattern) is { } formed)
+            {
+                var inference = this.EvidenceInference();
+                var enclosing = inference.Quantifiers.Enter(signature, signature);
+                binding.CollectOriginInference(formed, opened, inference, call, polarity);
+                inference.Quantifiers.Leave(enclosing);
+                binding.CollectInputPremises(null, opened, null, inference, call, default, null);
+            }
+
+            return binding.Infer(pattern, written, this.Solve, this.Frame, lengths: true, structural: true, evidence: place, polarity: polarity);
         }
 
         // One position of own Types, from `start` on: its one part's (InferOwnType), or its parts' common Type and then the literals beside

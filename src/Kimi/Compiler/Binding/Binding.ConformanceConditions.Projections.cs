@@ -77,9 +77,10 @@ public sealed partial class Binding
                 continue;
             }
 
+            var at = OutsideInputs(projection.Use); // No other input of a nested signature gives what its projection needs (SPEC 15.6.1).
             if (!conformance)
             {
-                this.AddProjectionParts(projection, null, owner, projection.Use);
+                this.AddProjectionParts(projection, null, owner, at);
                 continue;
             }
 
@@ -89,7 +90,7 @@ public sealed partial class Binding
                 {
                     if (path.InheritedFrom is null && !path.Invalid && this.Writes(path, projection.Use))
                     {
-                        this.AddProjectionParts(projection, path, owner, projection.Use);
+                        this.AddProjectionParts(projection, path, owner, at);
                     }
                 }
             }
@@ -125,19 +126,22 @@ public sealed partial class Binding
             }
 
             var root = OutsideRoot(projection.Use);
-            if (root is not null && FormationOwner(root) is not null)
-            {
-                continue;
-            }
-
+            var stated = root is not null && FormationOwner(root) is not null; // With its root's own (AddProjectionParts).
             this.evidenceParts.Clear();
-            if (root is not null && owner is not null && StatesPremise(projection))
+            if (!stated && root is not null && owner is not null && StatesPremise(projection))
             {
                 var clauses = this.FormingEvidence(owner, false);
                 var count = clauses.Count;
                 this.AddProjectionParts(projection, null, owner, owner);
                 this.StateParts();
                 this.FormingEvidence(owner, true).AddRange(clauses.Skip(count)); // What a call's solve takes as bounds (CollectDeclaredRelations).
+                this.evidenceParts.Clear();
+                stated = true;
+            }
+
+            // One in a nested signature's input is owed where it stands too: what is on a per-call Origin of that signature is stated by none (PartRows).
+            if (stated && FormationEnd(projection.Use).Parent is not FunctionTypeKoto)
+            {
                 continue;
             }
 

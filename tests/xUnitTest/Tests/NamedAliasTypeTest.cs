@@ -8,6 +8,9 @@ namespace XunitTest;
 // The rows are read in every order of their definitions, and a valid one is emitted.
 public class NamedAliasTypeTest
 {
+    private const string OneSlotAliases = "struct Keep<T> {origin z}\n    public group Gr\n        public let size: i32 = 3\n        public let max: isize = 3\n        public struct Part\n            public let r: T\n            public let s: ref{z}/i32\n            public init(r: T, s: ref{z}/i32)\n                self.r = r@move\n                self.s = s\nopen struct El {origin o}\n    public init() => ()\n    public enum Kind\n        No\n        So(ref{o}/i32)\n    public struct Mark\n        public let r: ref{o}/i32\n        public init(r: ref{o}/i32) => self.r = r\n    public group Lim\n        public let max: isize = 3\n    public alias Id = ref{o}/i32\n    public alias Kd = Kind\n    public alias Mk = Mark\n    public alias Nm = i32\n    public alias Lm = Lim\n    public alias Ar = Array<ref{o}/i32>\n    public alias Dp = Keep<ref{o}/i32>{static}.Gr\n    public alias On = Keep<i32>{o}.Gr\nopen struct He {origin d} : El{d}\n    public init() : base() => ()\nfunc rank(k: El.Kind) -> i32\n    match k\n        .No => return 1\n        .So(let r) => return r@follow\n";
+    private const string GroupAliases = "struct Keep<T>\n    public group Parts\n        public open struct Mark\n            public let text: T\n            public init(text: T) => self.text = text@move\n        public group Sub\n            public open struct Mark\n                public let text: T\n                public init(text: T) => self.text = text@move\nstruct Two {origin y, origin z}\n    public group Parts\n        public open struct Mark\n            public let text: ref{y}/i32\n            public init(text: ref{y}/i32) => self.text = text@move\nopen struct Sheet {origin o}\n    public group Own\n        public open struct Mark\n            public let text: ref{o}/i32\n            public init(text: ref{o}/i32) => self.text = text@move\n    public alias Mine = Own\n    public alias Once = Two{y: o, z: static}.Parts\n    public alias Tied = Two{y: o, z: o}.Parts\n    public alias Deep = Keep<ref{o}/i32>.Parts\n    public alias Under = Keep<ref{o}/i32>.Parts.Sub\n    public alias Again = Deep\n    public group Box\n        public alias Deep = Keep<ref{o}/i32>.Parts\nstruct Gen<T> {origin g}\n    public alias Deep = Keep<ref{g}/T>.Parts\ngroup G\n    public let k: i32 = 7\n";
+
     // SPEC 9.1, 18.2.2: a name for a Type in every place that takes one: a signature, a part, a Field, a payload, a length, a conversion, a call's Type argument, a
     // qualifier of a construction, a Case or a nested declaration. It is no Type of its own and no value.
     [Theory]
@@ -168,6 +171,59 @@ public class NamedAliasTypeTest
     [InlineData("relation-at-use-v", "struct View {origin a, origin b}\n    a outlives b\n    public let x: ref{a}/i32\n    public let y: ref{b}/i32\n    public init(x: ref{a}/i32, y: ref{b}/i32)\n        self.x = x\n        self.y = y\n    public func one(v: ref{b}/i32) -> i32 => 1\nstruct Outer {origin a, origin b}\n    a outlives b\n    public alias V = View{a: a, b: b}\nfunc f(p: ref/i32, q: ref/i32) -> i32\n    p outlives q\n    return Outer{a: p, b: q}.V.one(q)\npublic func main() => ()\n", "")]
     [InlineData("relation-at-use-i", "struct View {origin a, origin b}\n    a outlives b\n    public let x: ref{a}/i32\n    public let y: ref{b}/i32\n    public init(x: ref{a}/i32, y: ref{b}/i32)\n        self.x = x\n        self.y = y\n    public func one(v: ref{b}/i32) -> i32 => 1\nstruct Outer {origin a, origin b}\n    a outlives b\n    public alias V = View{a: a, b: b}\nfunc f(p: ref/i32, q: ref/i32) -> i32 => Outer{a: p, b: q}.V.one(q)\npublic func main() => ()\n", "UnprovenConstraint_Kd: func f(p: ref/i32, q: ref/i32) -> i32 => Outer{a: p, b: q}.V.one(q) | UnprovenOriginRelation_Kd: func f(p: ref/i32, q: ref/i32) -> i32 => Outer{a: p, b: q}.V.one(q)")]
     public void AnAliasNamesItsOriginsWhereItIsDeclared(string form, string program, string records) => CompilationTestHelper.AssertRecordsInEveryOrder(form, program, records);
+
+    // SPEC 9.7.2, 15.4.2, 15.4.4: the slot that a path to an alias leaves open is completed as the path of the Type itself would be, by the declaring Type (`El`) and by one that
+    // inherits it (`He`), which `$` stands for: at the path's position, in an expression by the use. One that the alias's Type names only in a part of it has no use that completes
+    // it, as a part written there has none (`hidden-body`; temporary: PLAN G2771). An alias of a group (`Dp`, `On`) hands its slots to the group's own names; its statics and a
+    // length need none.
+    [Theory]
+    [InlineData("param-v", "func f(x: $.Id) -> i32 => x@follow\nfunc g(n: i32) -> i32 => f(n@ref)", "")]
+    [InlineData("result-v", "func f(x: ref/i32) -> $.Id => x\nfunc g(n: i32) -> i32 => f(n@ref)@follow", "")]
+    [InlineData("local-v", "func g(n: i32) -> i32\n    let x: $.Id = n@ref\n    return x@follow", "")]
+    [InlineData("field-i", "struct H\n    public var x: $.Id\n    public init(x: ref{static}/i32) => self.x = x", "MissingOriginBinding_Kd: public var x: $.Id")]
+    [InlineData("unused-i", "struct H\n    public var x: $.Nm\n    public init() => self.x = 1", "MissingOriginBinding_Kd: public var x: $.Nm")]
+    [InlineData("body-v", "func g(n: i32) -> i32 => rank($.Kd.No) + rank($.Kd.So(n@ref))", "")]
+    [InlineData("default-v", "func f(k: El.Kind = $.Kd.No) -> i32 => rank(k@move)", "")]
+    [InlineData("init-v", "struct H\n    public var k: El{static}.Kind = $.Kd.No\n    public init() => ()", "")]
+    [InlineData("base-v", "open struct Kp\n    public init(k: El.Kind) => ()\nstruct H : Kp\n    public init() : base($.Kd.No) => ()", "")]
+    [InlineData("length-v", "struct H\n    public var c: [$.Lm.max of i32] = [1, 2, 3]\n    public init() => ()", "")]
+    [InlineData("unused-body-v", "func f(x: Option<i32>) -> i32 => 1\nfunc g() -> i32 => f(Option<$.Nm>.None)", "")]
+    [InlineData("hidden-body", "func f(x: Array<ref/i32>) -> i32 => 1\nfunc g() -> i32 => f($.Ar.init())", "MissingOriginBinding_Kd: func g() -> i32 => f($.Ar.init())")]
+    [InlineData("kept-i", "func f() -> El{static}.Mark\n    let n = 5\n    return El.Mk.init(n@ref)", "UnsatisfiedOriginRelation_Kd: return El.Mk.init(n@ref)")]
+    [InlineData("plain-case-v", "enum Level\n    Self is Copy\n    Low\n    High\nstruct Reader {origin text}\n    public alias Kind = Level\n    public let word: ref{text}/string\n    public init(word: ref{text}/string) => self.word = word\nfunc order(level: Level) -> i32\n    return match level\n        .High => 2\n        .Low => 1\nfunc g() -> i32 => order(Reader.Kind.High)", "")]
+    [InlineData("group-field-i", "struct H\n    public var x: $.Dp.Part\n    public init(x: Keep<ref{static}/i32>{static}.Gr.Part) => self.x = x@move", "MissingOriginBinding_Kd: public var x: $.Dp.Part")]
+    [InlineData("group-once-field-i", "struct H\n    public var x: $.On.Part\n    public init(x: Keep<i32>{static}.Gr.Part) => self.x = x@move", "MissingOriginBinding_Kd: public var x: $.On.Part")]
+    [InlineData("group-param-v", "func f(m: $.Dp.Part) -> i32 => m.r@follow + m.s@follow\nfunc g(m: Keep<ref{origin p}/i32>{static}.Gr.Part) -> i32 => f(m@move)", "")]
+    [InlineData("group-result-v", "func f(x: ref/i32, m: Keep<ref{x}/i32>{static}.Gr.Part) -> $.Dp.Part => m@move", "")]
+    [InlineData("group-local-v", "func f(m: Keep<ref{origin p}/i32>{static}.Gr.Part) -> i32\n    let x: $.Dp.Part = m@move\n    return x.s@follow", "")]
+    [InlineData("group-static-v", "func f(n: i32 = $.Dp.size) -> i32 => n + $.On.size", "")]
+    [InlineData("group-length-v", "struct H\n    public var c: [$.Dp.max of i32] = [1, 2, 3]\n    public init() => ()", "")]
+    public void AnAliasIsCompletedAsTheTypeOnItsPath(string form, string program, string records)
+    {
+        foreach (var segment in (ReadOnlySpan<string>)["El", "He"])
+        {
+            CompilationTestHelper.AssertRecordsAtLines($"{form} {segment}", OneSlotAliases + program.Replace("$", segment) + "\npublic func main() => ()\n", records.Replace("$", segment));
+        }
+    }
+
+    // SPEC 9.7.2, 15.3.1 (PLAN G3771): a base clause that goes through an alias of a group owes the slot of the segment before the alias, however the alias's Type has it: by the
+    // group's own scope, alone, twice, in a part, in a group below, by another alias, in a group of the segment, in a generic struct. The base call is judged by what is written there.
+    [Theory]
+    [InlineData("Sheet", ".Mine.Mark")]
+    [InlineData("Sheet", ".Once.Mark")]
+    [InlineData("Sheet", ".Tied.Mark")]
+    [InlineData("Sheet", ".Deep.Mark")]
+    [InlineData("Sheet", ".Under.Mark")]
+    [InlineData("Sheet", ".Again.Mark")]
+    [InlineData("Sheet", ".Box.Deep.Mark")]
+    [InlineData("Gen<i32>", ".Deep.Mark")]
+    public void ABaseThroughAnAliasOfAGroupOwesTheSegmentsSlot(string segment, string rest)
+    {
+        foreach (var (path, records) in (ReadOnlySpan<(string, string)>)[(segment + rest, "MissingOriginBinding_Kd: struct P : " + segment + rest), (segment + "{static}" + rest, string.Empty)])
+        {
+            CompilationTestHelper.AssertRecordsAtLines(path, $"{GroupAliases}struct P : {path}\n    public init() : base(G.k@ref) => ()\npublic func main() => ()\n", records);
+        }
+    }
 
     // SPEC 9.4.4, 9.5, 23.1.2: exposure, circles and a target that is no Type are recorded at the alias or in its target, and every use rests on that.
     [Theory]

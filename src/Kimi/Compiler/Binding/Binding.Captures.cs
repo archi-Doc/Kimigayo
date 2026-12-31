@@ -323,7 +323,7 @@ public sealed partial class Binding
             return;
         }
 
-        if (RegionVariable(origin))
+        if (SlotRegion(origin))
         {
             MergeEntry(null, plan.Carried, new RegionEntry(origin, new(condition)));
         }
