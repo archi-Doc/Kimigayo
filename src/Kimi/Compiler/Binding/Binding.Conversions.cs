@@ -420,7 +420,7 @@ public sealed partial class Binding
 
         if (IsBorrowTarget(syntax))
         {
-            var pattern = this.BindConversionTarget(conversion.Right, scope, this.TypeContext(conversion.Right, scope) with { SuppressOuter = true });
+            var pattern = this.BindConversionTarget(conversion.Right, scope, this.TypeContext(conversion.Right) with { SuppressOuter = true });
             var actual = this.BindNode(conversion.Left, scope);
             if (pattern is null || actual is null)
             {
@@ -648,7 +648,7 @@ public sealed partial class Binding
             return this.BindSemanticsAdaptation(conversion, scope, designation);
         }
 
-        var target = this.BindConversionTarget(conversion.Right, scope, this.TypeContext(conversion.Right, scope));
+        var target = this.BindConversionTarget(conversion.Right, scope, this.TypeContext(conversion.Right));
         if (target is not null)
         {
             Complete(conversion.Right, target);

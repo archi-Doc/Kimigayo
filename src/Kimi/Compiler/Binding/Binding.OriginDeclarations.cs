@@ -738,7 +738,7 @@ public sealed partial class Binding
             return known;
         }
 
-        var context = this.DeclaredContext(name, scope);
+        var context = this.DeclaredContext(name);
         var frame = this.EnterBody(context.Owner is FunctionTypeKoto ? this.FormingBodyOf(OriginOwner(name)) : default); // A local input is its body's.
         try
         {
@@ -759,9 +759,9 @@ public sealed partial class Binding
     // SPEC 15.3.4, 15.4.2, 15.4.4: the declaration row of a declared Name's place: in the annotation of a local with an initializer, an input of the innermost
     // Function Type around the Name, never direct, since a declared Origin is fixed for every call, also as the input's own borrow, whose omitted Origin is
     // per call (BindFunctionType); DeclarationContext's elsewhere.
-    private TypeBindingContext DeclaredContext(IdentifierNameKoto name, BindingScope scope)
+    private TypeBindingContext DeclaredContext(IdentifierNameKoto name)
     {
-        var context = this.DeclarationContext(name, scope);
+        var context = this.DeclarationContext(name);
         if (context.Owner is VariableKoto { InitializerKoto: not null, TypeKoto: { } annotation } && context.Position == TypePosition.Local)
         {
             for (Koto current = name; !ReferenceEquals(current, annotation); current = current.Parent!)

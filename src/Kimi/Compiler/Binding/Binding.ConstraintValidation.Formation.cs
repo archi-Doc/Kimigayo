@@ -166,7 +166,7 @@ public sealed partial class Binding
             return proof;
         }
 
-        var relations = this.CheckTypeOriginRelations(type, scope.Owner, this.JudgedBody(scope), default) switch
+        var relations = this.CheckTypeOriginRelations(type, scope.Owner, scope.Body, default) switch
         {
             OriginEntailment.Proven => ConstraintProof.Proven,
             OriginEntailment.Undecided when this.CaseLimitOf(Definition(JudgedAt(scope))) is { } definition => this.ReadVerdict(ConstraintProof.Unknown, this.ConstraintScope(definition).FailedCause(definition), null),
