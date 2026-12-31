@@ -635,10 +635,10 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.3.2, 8.5.2: binds the listed clauses from `start` on. A short name in one is asked of all of them, whatever their order, so one whose names
-    // name nothing yet (AwaitsName) waits until the clauses that supply them are bound: the list is walked in turn from its start and from its end while a walk binds
-    // one, so a chain in either order takes one walk. The rest names what nothing supplies, or what it would supply itself, and is bound in order, for its records.
-    // A clause whose names the clauses before it supply keeps its place. ValidateConstraintProjectionAccess judges each name again by the whole list.
+    // SPEC 8.3.2, 8.5.2: binds the listed clauses from `start` on. A short name is asked of all of them, whatever their order, so a clause waits while one of
+    // its names finds nothing (AwaitsName); one whose suppliers stand before it keeps its turn. The list is walked from its start and from its end in turn, so a
+    // chain in either order takes one walk. When a walk binds none, the rest names what nothing supplies, or what it would supply itself, and is bound in order,
+    // for its records. No clause is bound inside another. ValidateConstraintProjectionAccess judges each name once more by the whole list.
     private void BindClauses(int start)
     {
         var (clauses, turned, rest) = (this.stepClauses, false, false);

@@ -277,7 +277,8 @@ public sealed partial class Binding
 
     // SPEC 9.4.1-9.4.2, 23.1.2: a clause, base clause or enum case whose projection access fails records its own problem (Record), beside
     // any earlier failure of that part; its owner's derives from it (RecordAccessOwner).
-    // The access of the Constraint clauses' projections recorded from `from` on (BindConstraints', then a body's functions', PLAN G2426).
+    // The access of the Constraint clauses' projections recorded from `from` on (BindConstraints', then a body's functions', PLAN G2426), and each short
+    // name among them by the whole list (SPEC 8.5.2): a clause bound behind it, or the one that holds it, may supply the name too (BindClauses).
     private void ValidateConstraintProjectionAccess(int from)
     {
         for (var i = from; i < this.projectionUses.Count; i++)
@@ -297,7 +298,7 @@ public sealed partial class Binding
             var scope = this.ConstraintScope(clause);
             if (use.Use is MemberAccessKoto projection && IsShortName(projection))
             {
-                _ = this.FindAssociated(use.Type, scope, TypeSpelling(projection.Right)!, null, projection); // SPEC 8.5.2: a clause bound behind this one, or this one itself, may supply the name too.
+                _ = this.FindAssociated(use.Type, scope, TypeSpelling(projection.Right)!, null, projection);
             }
 
             var owner = scope.Owner;
