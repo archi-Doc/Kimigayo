@@ -1,5 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Security.Cryptography;
+using System.Text;
 using Kimi.Checking;
 using Kimi.Csp;
 using Kimi.Diagnostics;
@@ -28,6 +30,36 @@ public sealed class LspInputTest
         var reused = new DiscoveryRecord { Inputs = item.Inputs };
         Assert.True(store.TryRegister(reused, store.Begin()));
         Assert.Same(item.Inputs, reused.Inputs); // Committed records need no copy.
+    }
+
+    // SPEC 23.2.1, 2.1: a content is the bytes that the compiler reads. An open text is its UTF-8 bytes behind the file's byte order mark; its own
+    // leading U+FEFF is that mark where the file has none. A text that UTF-8 cannot hold is equal to the same text alone and has no digest.
+    [Theory]
+    [InlineData("x", false, "x")]
+    [InlineData("x", true, "\uFEFFx")]
+    [InlineData("\uFEFFx", false, "\uFEFFx")]
+    [InlineData("\uFEFFx", true, "\uFEFF\uFEFFx")]
+    [InlineData("\uFFFD", false, "\uFFFD")]
+    [InlineData("<D800>", false, null)]
+    [InlineData("<D800>", true, null)]
+    public void AnOpenTextIsTheContentOfItsBytes(string text, bool hasBom, string? file)
+    {
+        text = text.Replace("<D800>", "\uD800", StringComparison.Ordinal);
+        var open = SourceContent.FromText(text, hasBom);
+        Assert.True(open.SameBytes(SourceContent.FromText(new string(text), hasBom)));
+        Assert.False(open.SameBytes(SourceContent.FromText(text + "y", hasBom)));
+        Assert.False(open.SameBytes(SourceContent.FromText(text.Replace('\uD800', '\uD801') + (file is null ? string.Empty : "y"), hasBom)));
+
+        // The same content as another version of the document gives it: the mark in the file, or in the text.
+        Assert.True(open.SameBytes(hasBom ? SourceContent.FromText("\uFEFF" + text, false) : text[0] == '\uFEFF' ? SourceContent.FromText(text[1..], true) : open));
+        Assert.False(open.SameBytes(SourceContent.FromText(text, !hasBom)));
+
+        var stored = SourceContent.FromBytes(Encoding.UTF8.GetBytes(file ?? (hasBom ? "\uFEFF" : string.Empty) + "\uFFFD"));
+        Assert.Equal(file is not null, open.SameBytes(stored));
+        Assert.Equal(file is not null, stored.SameBytes(open));
+        Assert.Equal(file is null ? null : Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(file))), open.Digest);
+        Assert.Equal(file is not null, open.Digest == stored.Digest);
+        Assert.Same(stored.Digest, stored.Digest);
     }
 
     [Fact]

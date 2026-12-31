@@ -241,6 +241,53 @@ public sealed class CheckSchedulerTest : IDisposable
         Assert.Equal(0, (await harness.PublishesAsync(path))[1].GetProperty("diagnostics").GetArrayLength());
     }
 
+    // SPEC 23.4, 2.1: an open text that UTF-8 cannot hold is no file's content, also not that of the file which has U+FFFD in its place, so
+    // opening it checks the project again.
+    [Fact]
+    public async Task ALoneSurrogateIsNotTheFilesReplacementCharacter()
+    {
+        await using var harness = new SchedulerHarness();
+        harness.Workspace.Runner = static (_, _, plan, source, token) => WorkspaceCheck.RunCheck(Kimigayo.CreateSilent(), plan, false, source, token);
+        this.WriteProject("App");
+        var main = this.PathOf("App/Main.kimi");
+        var other = this.PathOf("App/Other.kimi");
+        File.WriteAllText(main, "// \uFFFD\n");
+        File.WriteAllText(other, "let y = 2\n");
+        harness.At(0).Open(other, "let y = 2\n");
+        harness.At(250);
+        await harness.RunCheckAsync();
+        Assert.Empty(await harness.PublishesAsync(main));
+
+        harness.Message($"{{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{{\"textDocument\":{{\"uri\":\"{LspTestClient.Uri(main)}\",\"languageId\":\"kimi\",\"version\":1,\"text\":\"// \\ud800\\n\"}}}}}}");
+        harness.At(500);
+        await harness.RunCheckAsync();
+        Assert.Equal(["InvalidSourceEncoding_Kd"], Codes(Assert.Single(await harness.PublishesAsync(main))));
+    }
+
+    // SPEC 2.1: the mark at the beginning of an open text is the text's own in every version of it: the file, which has none, stays without one.
+    [Fact]
+    public async Task ALeadingMarkIsReadAnewInEveryVersion()
+    {
+        await using var harness = new SchedulerHarness();
+        harness.Workspace.Runner = static (_, _, plan, source, token) => WorkspaceCheck.RunCheck(Kimigayo.CreateSilent(), plan, false, source, token);
+        var path = this.PathOf("A.kimi");
+        File.WriteAllText(path, "let x = 1\n");
+        harness.At(0).Open(path, "\uFEFFlet x = 1\n");
+        string[] texts = ["\uFEFFlet x = 2\n", "\uFEFF\uFEFFlet x = 2\n", "let x = 3\n", "\uFEFFlet x = 3\n"];
+        var time = 250;
+        for (var version = 1; version <= texts.Length + 1; version++)
+        {
+            harness.At(time);
+            await harness.RunCheckAsync();
+            Assert.Equal(version == 3, (await harness.PublishesAsync(path)).Count != 0 && Codes((await harness.PublishesAsync(path))[^1]).Contains("InvalidCharacter_Kd"));
+            if (version <= texts.Length)
+            {
+                harness.At(time += 50).Change(path, version + 1, texts[version - 1]);
+                time += 250;
+            }
+        }
+    }
+
     [Fact]
     public async Task AnUnreadableChangeDesynchronizesTheOpenDocument()
     {

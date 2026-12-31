@@ -812,6 +812,24 @@ public sealed partial class CheckServiceTest : IDisposable
         Assert.NotNull(encoding.Span);
     }
 
+    // SPEC 2.1: one leading U+FEFF is not part of the source text. An open text that begins with one, in a file without a byte order mark, is the
+    // file with the mark: the same records at the same spans; a second one belongs to the text, which refuses it.
+    [Theory]
+    [InlineData(1, Valid, null)]
+    [InlineData(1, "func one() -> i32 => true\n", nameof(DiagnosticCode.TypeMismatch_Kd))]
+    [InlineData(2, Valid, nameof(DiagnosticCode.InvalidCharacter_Kd))]
+    public void ALeadingMarkOfAnOpenTextIsTheFilesMark(int marks, string text, string? code)
+    {
+        var project = this.WriteProject("App", ("main.kimi", Valid));
+        var main = this.PathOf("App", "main.kimi");
+        text = new string('\uFEFF', marks) + text;
+        var open = this.Run(project, inputs: new OverlayInputSource(new() { [main] = text }));
+        File.WriteAllText(main, text, new UTF8Encoding(false));
+        Assert.Equal(this.Run(project).Diagnostics, open.Diagnostics);
+        Assert.Equal(code is null, open.Accepted);
+        Assert.Equal(code, open.Diagnostics.FirstOrDefault()?.Code);
+    }
+
     // IMPL 21.3.2, SPEC 23.2.2 (G144x U3, design-u3 §5): a Compilation resting on a cut Condition's selection is Completed and
     // rejected by the cut's record alone; its TestPresence is Unknown (a syntax Error, no marker), and hover over its unbound syntax,
     // inside a function body, faults nothing. Fail-before: dev also published UnresolvedBinding_Kd at `missing`.

@@ -1,7 +1,9 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Security.Cryptography;
 using System.Text;
 using Kimi.Compiler;
+using Kimi.Compiler.Helper;
 
 namespace Kimi.Checking;
 
@@ -91,12 +93,14 @@ internal abstract class CheckInputSource
 }
 
 /// <summary>The content of one source input: disk bytes, or the text of an open document with its file's BOM.</summary>
-/// <remarks>Text is kept as text, so an open document is never encoded or decoded unless a byte comparison needs it.</remarks>
+/// <remarks>A content is identified by the bytes that the compiler reads (SPEC 23.2.1). Text is kept as text, so an open document is never encoded or
+/// decoded unless a byte comparison needs it. A text that UTF-8 cannot hold has no such bytes: it equals the same text alone.</remarks>
 internal sealed class SourceContent
 {
-    // Byte identity only; the tokenizer reports unencodable text, so replacement here never hides it.
+    // Replaces what UTF-8 cannot hold: for a project file's reader alone, which has no other form, never for the identity.
     private static readonly UTF8Encoding Utf8 = new(false, false);
     private byte[]? bytes;
+    private string? digest;
 
     private SourceContent(byte[]? bytes, string? text, bool hasBom)
     {
@@ -110,6 +114,19 @@ internal sealed class SourceContent
 
     /// <summary>Gets a value indicating whether the bytes begin, or the file of a document begins, with a UTF-8 BOM.</summary>
     public bool HasBom { get; }
+
+    /// <summary>Gets the lowercase hexadecimal SHA-256 of the compiler bytes, computed when it is first asked for; null for a text that UTF-8
+    /// cannot hold.</summary>
+    public string? Digest => this.digest ??= this.Encodable ? Convert.ToHexStringLower(SHA256.HashData(this.GetBytes())) : null;
+
+    // SPEC 2.1: whether a text's bytes begin with the byte order mark, the file's or, where the file has none, the text's own first character, and
+    // the text without that mark. Text and HasBom stay as they were given: HasBom is the file's in the next version of the document too.
+    private bool Marked => this.HasBom || this.Text is ['\uFEFF', ..];
+
+    private string Body => this.Marked && !this.HasBom ? this.Text![1..] : this.Text!;
+
+    // Whether the content has compiler bytes.
+    private bool Encodable => this.Text is null || UnicodeNameHelper.IsWellFormed(this.Text);
 
     /// <summary>Creates content from disk bytes.</summary>
     /// <param name="bytes">The file bytes.</param>
@@ -155,12 +172,12 @@ internal sealed class SourceContent
             return true;
         }
 
-        if (this.Text is { } text && other.Text is { } otherText)
+        if (this.Text is not null && other.Text is not null)
         {
-            return this.HasBom == other.HasBom && string.Equals(text, otherText, StringComparison.Ordinal);
+            return this.Marked == other.Marked && string.Equals(this.Body, other.Body, StringComparison.Ordinal);
         }
 
-        return this.GetBytes().AsSpan().SequenceEqual(other.GetBytes());
+        return this.GetBytes().AsSpan().SequenceEqual(other.GetBytes()) && this.Encodable && other.Encodable;
     }
 
     /// <summary>Creates the source document of this content.</summary>
@@ -170,10 +187,10 @@ internal sealed class SourceContent
     /// <exception cref="DecoderFallbackException">The disk bytes are not valid UTF-8.</exception>
     public SourceDocument CreateDocument(string path, bool isTestOnly = false)
     {
-        if (this.Text is { } text)
+        if (this.Text is not null)
         {
             // The tokenizer reports text that UTF-8 cannot hold, such as a lone surrogate, as InvalidSourceEncoding_Kd.
-            return new(path, text, isTestOnly);
+            return new(path, this.Body, isTestOnly);
         }
 
         return SourceDocument.FromUtf8(path, this.bytes!, isTestOnly);
