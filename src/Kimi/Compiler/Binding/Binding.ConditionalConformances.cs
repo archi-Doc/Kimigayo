@@ -103,10 +103,10 @@ public sealed partial class Binding
     }
 
     private bool SameConformanceType(BoundType? a, BoundType? b, BindingScope scope, QuerySite site)
-        => ReferenceEquals(a, b) || (a is not null && b is not null && this.ConformanceTypeProof(a, b, scope, site) == ConstraintProof.Proven);
+        => this.ConformanceTypeProof(a, b, scope, site) == ConstraintProof.Proven;
 
-    private ConstraintProof ConformanceTypeProof(BoundType a, BoundType b, BindingScope scope, QuerySite site)
-        => ReferenceEquals(a, b) ? ConstraintProof.Proven
+    private ConstraintProof ConformanceTypeProof(BoundType? a, BoundType? b, BindingScope scope, QuerySite site)
+        => ReferenceEquals(a, b) ? ConstraintProof.Proven : a is null || b is null ? ConstraintProof.Refuted
             : this.ProveConstraint(this.InternConstraint(new(ConstraintKind.TypeIdentity, this.ContractType(a, scope), this.ContractType(b, scope))), scope, site);
 
     // SPEC 8.6.1, 8.2.3: a conformance's bound Contract reference `formal`, in its declaration's terms, names the bound reference
@@ -408,7 +408,7 @@ public sealed partial class Binding
     {
         var row = ImplTable.Builtin(type, contract);
         named = row.Kind == ImplTable.BuiltinKind.None || ImplTable.FixedArgument(row.Contract, type) is not { } argument ? ConstraintProof.Proven
-            : contract.Type is { Components: [var counterpart] } ? this.ConformanceTypeProof(counterpart, argument, scope, site) : ConstraintProof.Refuted;
+            : this.ConformanceTypeProof(contract.Type is { Components: [var counterpart] } ? counterpart : null, argument, scope, site);
         return row;
     }
 
