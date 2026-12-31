@@ -15,9 +15,6 @@ public sealed partial class Binding
     // The written occurrences JudgeOccurrence judged in the running pass, its per-pass query's memo.
     private readonly JudgedOccurrenceRows judgedOccurrences;
 
-    // The written Type occurrences whose answer the regions of a body kept open (AwaitsRegions): judged once these have closed (ProduceFailures).
-    private readonly List<Koto> awaitingOccurrences = new();
-
     // Conformance verifications and agreements in progress: a limit context, not an obligation (the obligation table holds the paths
     // being verified), read by ResolveConformance alone: inside them a conformance limited by OCC-X stays Unknown.
     private int conformanceChecks;
@@ -853,7 +850,7 @@ public sealed partial class Binding
         {
             if (awaits)
             {
-                this.awaitingOccurrences.Add(node);
+                this.AddObligation(new(BindingObligationKind.TypeFormation, node, BindingDeadline.BodyOrigins, read)); // Judged again once they have closed (ProduceFailures).
             }
 
             this.judgedOccurrences.Set(node, false);
