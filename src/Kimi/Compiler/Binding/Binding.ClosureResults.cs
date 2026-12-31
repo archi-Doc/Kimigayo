@@ -85,7 +85,7 @@ public sealed partial class Binding
     // X's positions in the published Type (RegionPosition.Types: places of the Type, not premise sides), the bounds of a region X stands for
     // (BoundsOf) that keep X from being a per-call Origin, which each call solves: none at a covariant position (`C{X}` is a `C{c}`
     // there for every c); an upper bound, or a lower one that leads to a fixed or finite Origin (LowersLead), at a contravariant one (O-1028 (B);
-    // where no fixed Origin leads to the region by its upper bounds, a finite one counting for nothing, the refusal is temporary, until PLAN G2769's chain read); a source or such a
+    // where only finite Origins, which count for nothing there, bound the region, the refusal is temporary, until PLAN G2769's chain read); a source or such a
     // lower bound at an invariant one (15.8.2: "no source, from which the body's relations lead to no fixed or finite Origin"). The source column
     // reads LocalRegionSources, where a well-formedness upper bound that reaches a fixed Origin is a source until PLAN G2769's fits-only source
     // (that remainder is G2769's: its change of the column removes it); the fixed lower end is PLAN G1982 (1)'s. Positions of several variances
