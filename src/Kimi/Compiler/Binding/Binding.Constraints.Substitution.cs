@@ -8,17 +8,20 @@ namespace Kimi.Compiler;
 public sealed partial class Binding
 {
     // A Constraint as RewriteOrigins gives its Types.
-    internal BoundConstraint RewriteConstraint(BoundConstraint constraint, OriginDeclaration declaration) => constraint.Kind switch
+    internal BoundConstraint RewriteConstraint(BoundConstraint constraint, OriginDeclaration declaration) => this.RewriteConstraint(constraint, type => this.RewriteOrigins(type, declaration));
+
+    // A Constraint with each of its Types as `rewrite` gives it.
+    private BoundConstraint RewriteConstraint(BoundConstraint constraint, Func<BoundType, BoundType> rewrite) => constraint.Kind switch
     {
-        ConstraintKind.Not => this.NegateConstraint(this.RewriteConstraint(constraint.Left!, declaration)),
-        ConstraintKind.And or ConstraintKind.Or => this.InternConstraint(new(constraint.Kind, left: this.RewriteConstraint(constraint.Left!, declaration), right: this.RewriteConstraint(constraint.Right!, declaration))),
+        ConstraintKind.Not => this.NegateConstraint(this.RewriteConstraint(constraint.Left!, rewrite)),
+        ConstraintKind.And or ConstraintKind.Or => this.InternConstraint(new(constraint.Kind, left: this.RewriteConstraint(constraint.Left!, rewrite), right: this.RewriteConstraint(constraint.Right!, rewrite))),
         ConstraintKind.Error => constraint,
         _ when constraint.Subject is null => constraint,
         _ => this.InternConstraint(new(
             constraint.Kind,
-            this.RewriteOrigins(constraint.Subject!, declaration),
-            constraint.RequiredType is { } required ? this.RewriteOrigins(required, declaration) : null,
-            constraint.Contract?.Type is { CarriesOrigin: true } reference ? this.BoundContractReference(this.RewriteOrigins(reference, declaration)) : constraint.Contract,
+            rewrite(constraint.Subject!),
+            constraint.RequiredType is { } required ? rewrite(required) : null,
+            constraint.Contract?.Type is { CarriesOrigin: true } reference ? this.BoundContractReference(rewrite(reference)) : constraint.Contract,
             constraint.Mask)),
     };
 

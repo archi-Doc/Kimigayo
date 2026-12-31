@@ -410,7 +410,7 @@ public sealed partial class Binding
         {
             if (i == start || !ReferenceEquals(rows[i].Proposition, rows[i - 1].Proposition))
             {
-                this.keptPropositions.Add(this.KeepOccurrence(rows[i].Proposition, this.keptOrigins));
+                this.keptPropositions.Add(this.RewriteConstraint(rows[i].Proposition, type => this.KeepOccurrence(type, this.keptOrigins)));
             }
         }
 
@@ -471,19 +471,6 @@ public sealed partial class Binding
             this.partForms.End(query);
         }
     }
-
-    private BoundConstraint KeepOccurrence(BoundConstraint proposition, Dictionary<BoundOrigin, BoundOrigin> kept) => proposition switch
-    {
-        { Kind: ConstraintKind.Not, Left: { } negated } => this.NegateConstraint(this.KeepOccurrence(negated, kept)),
-        { Kind: ConstraintKind.And or ConstraintKind.Or, Left: { } left, Right: { } right } => this.InternConstraint(new(proposition.Kind, left: this.KeepOccurrence(left, kept), right: this.KeepOccurrence(right, kept))),
-        { Subject: { } subject } => this.InternConstraint(new(
-            proposition.Kind,
-            this.KeepOccurrence(subject, kept),
-            proposition.RequiredType is { } required ? this.KeepOccurrence(required, kept) : null,
-            proposition.Contract is { } contract && IsBoundContractReference(contract) ? this.BoundContractReference(this.KeepOccurrence(contract.Type!, kept)) : proposition.Contract,
-            proposition.Mask)),
-        _ => proposition,
-    };
 
     // Whether a call of `member` can shorten an Origin of its receiver's Type: a parameter beside the receiver, or a clause, names a slot of the
     // declaring Type, or the callee states a relation, or assumes one of its result (SPEC 15.6.1), which may bound one slot by another. Any other occurrence keeps the receiver's Origins, which the receiver's fit alone gives.
