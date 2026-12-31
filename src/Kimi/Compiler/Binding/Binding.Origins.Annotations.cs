@@ -369,12 +369,7 @@ public sealed partial class Binding
     // publishes (SPEC 8.6.1; PublishedTypes), and is else judged where it is written (SPEC 15.3.4).
     private bool StoredTypeSite(Koto syntax)
     {
-        var (scope, end) = (this.ConstraintScope(syntax), FormationEnd(syntax));
-        while (end.Parent is FunctionTypeKoto signature && scope.Owner is ContractKoto)
-        {
-            end = FormationEnd(signature);
-        }
-
+        var end = this.ConstraintScope(syntax).Owner is ContractKoto ? WrittenRoot(syntax) : FormationEnd(syntax);
         return end.Parent is not FunctionTypeKoto && FormationRoot(end) is null &&
             this.TypeContext(end) is { Position: TypePosition.InstanceStorage } or { Position: TypePosition.Explicit, Owner: not (FunctionKoto or PropertyAccessorKoto) };
     }
@@ -986,11 +981,12 @@ public sealed partial class Binding
                     return this.MissingOrigin(use, unowned);
                 }
 
-                // SPEC 15.4.3 rule 2: a signature that names its inputs and states its own contract writes which of several Origins its result has. A Function
-                // Type keeps their meet; a specialization and an override take the original's result (8.13.2).
-                if (loan.Several && context.Owner is FunctionKoto { InheritsContract: false } signature)
+                // SPEC 15.4.3 rule 2: a signature that states its own contract writes which of several Origins its result has. A specialization and an override
+                // take the original's result, a Function Type in a specialization's Type argument what each call supplies (8.13.2); the target of a test or a cast
+                // writes no Origin (13.6.4).
+                if (loan.Several && context.Owner is not FunctionKoto { InheritsContract: true } && SpecializedBy(context.Owner) is null && !IsTestTarget(WrittenRoot(context.Owner)))
                 {
-                    this.DeferDefault(use, null).Signature = signature;
+                    this.DeferDefault(use, null).Signature = context.Owner;
                 }
 
                 return Provisional(meet);
@@ -1133,24 +1129,24 @@ public sealed partial class Binding
     // pending Origin does: proven Owned over complete candidates, its atom reads as `static` (CompletedOrigin), so the slot as its
     // default; not, it records its missing Origin as at the header and its atom stays Unbound, resting on the failed slot (UnboundCause,
     // path b), so a relation or Type that names it rests by what it names, the other operands of its meet judged (Rests, rule W; A5's
-    // Dependent end and MeetNode). A slot that its signature must write (SPEC 15.4.3 rule 2) fails so too, and a named function's has no Type then and the Types
-    // around it rest on it, as where a header fails while it binds, so its callers rest (IncompleteSignature). A literal of a call that selects nothing, which is never
-    // published, has no verdict there: the Origins of its inputs rest on the call.
+    // Dependent end and MeetNode). A slot that its signature must write (SPEC 15.4.3 rule 2) fails so too, and one written outside every body has no Type then and
+    // the Types around it rest on it, as where a header fails while it binds, so a function's callers rest (IncompleteSignature). A literal of a call that selects
+    // nothing, which is never published, has no verdict there: the Origins of its inputs rest on the call.
     private void JudgeDeferredDefault(in BindingObligation obligation)
     {
         var slot = obligation.Use;
         if (this.RecordedFailure(slot) != BindingRequirement.None || this.deferredDefaults[slot] is not { Proven: false } row ||
-            (row.Signature is { IsAnonymous: true } literal && ClosureDef.Of(literal) is null))
+            (row.Signature is FunctionKoto { IsAnonymous: true } literal && ClosureDef.Of(literal) is null))
         {
             return;
         }
 
         if (row.Signature is { } signature && !this.LendsOneOrigin(signature, slot, obligation.Body))
         {
-            if (!signature.IsAnonymous)
+            if (!obligation.Body.IsBody)
             {
                 WriteCompletion(slot, null);
-                for (var at = slot; !ReferenceEquals(at.Parent, signature); at = at.Parent!)
+                for (var (at, root) = (slot, WrittenRoot(slot)); !ReferenceEquals(at, root); at = at.Parent!)
                 {
                     this.CompleteDependent(at.Parent!, at);
                 }
@@ -1177,9 +1173,8 @@ public sealed partial class Binding
     // each other, where both are stored (a pair's in its borrow cases, 8.1.2), by the declaration's premises but for its result's well-formedness, which
     // completes no slot (15.4.1) and here holds the default's own meet. Those stored in every case come first, since one stands for each that is one with it.
     // Where they lend several, the slot misses its Origin: the record has the signature, then for each input that lends another one its number, with bit 1 where
-    // every other one outlives it, so that it is their meet, and bit 0 where the pair `s/T` that it is can write a name (no object form, 8.1.1; an
-    // anonymous function declares none, 15.3.4).
-    private bool LendsOneOrigin(FunctionKoto signature, Koto slot, ExecutableBody body)
+    // every other one outlives it, so that it is their meet, and bit 0 where the pair `s/T` that it is can write a name (no object form, 8.1.1).
+    private bool LendsOneOrigin(Koto signature, Koto slot, ExecutableBody body)
     {
         var (lent, at) = (new List<(int Input, BoundType Type, BoundOrigin Origin, BorrowPattern Cases)>(), new UseScope(slot));
         var session = this.OpenPremiseSession();
@@ -1212,7 +1207,7 @@ public sealed partial class Binding
             {
                 var (input, type, origin, _) = lent[i];
                 var least = lent.TrueForAll(other => Outlives(other.Origin, origin, BorrowPattern.None));
-                var nameable = !signature.IsAnonymous && TryPairLayer(type, out var whole, out _) && this.HasSemanticsRole(whole, ~(SemanticsMask.Object | SemanticsMask.ObjectBorrow), this.ConstraintScope(slot));
+                var nameable = TryPairLayer(type, out var whole, out _) && this.HasSemanticsRole(whole, ~(SemanticsMask.Object | SemanticsMask.ObjectBorrow), this.ConstraintScope(slot));
                 facts[i + 1] = new(ProblemFactKind.Reason, SourceRef.Of(slot), ((long)input << 2) | (least ? 2L : 0) | (nameable ? 1L : 0));
             }
 
@@ -1324,7 +1319,7 @@ public sealed partial class Binding
 
         internal List<BoundType> Inputs { get; } = new(1);
 
-        internal FunctionKoto? Signature { get; set; }
+        internal Koto? Signature { get; set; }
 
         internal bool Proven { get; set; }
     }

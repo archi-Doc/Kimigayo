@@ -491,8 +491,8 @@ public sealed class BoundOrigin
     // The bit of the input in a set over a signature's inputs; none for an Origin at no input and past the 64th.
     internal ulong InputBit => (uint)this.InputIndex < 64 ? 1UL << this.InputIndex : 0;
 
-    // SPEC 8.2.3, 8.10, 15.3.4: whether a Function Type quantifies the Origin, or an operand of the meet that it is (a result's omitted Origin is the
-    // meet of the per-call inputs, 15.4.3): the quantification structure of 8.2.3's Function row.
+    // SPEC 8.2.3, 8.10, 15.3.4: whether a Function Type quantifies the Origin, or an operand of the meet that it is (a result's `{a and b}` over
+    // two inputs, 15.3.1): the quantification structure of 8.2.3's Function row.
     internal bool IsPerCall { get; }
 
     // SPEC 15.6.4: whether this is what a part of a callable's signature that a contract shows at some choice of the callable (Binding.ChoiceOf, its one asker)

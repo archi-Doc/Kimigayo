@@ -6,15 +6,15 @@ using Xunit;
 
 namespace XunitTest;
 
-// SPEC 15.4.3 rule 2, 15.2.2 (DECISIONS Q136, O-1409): a signature that names its inputs writes the Origin of its result where its borrowed inputs lend several. Where they lend
-// one, and where a signature names no lender, the omission stands. Each row ends with its name: -v is VALID, -i INVALID.
+// SPEC 15.4.3 rule 2, 15.2.2 (DECISIONS Q136, Q152, O-1409): a signature writes the Origin of its result where its borrowed inputs lend several, a Function Type's too. Where they
+// lend one, where the signature restates another one, and where no Origin can be written, the omission stands. Each row ends with its name: -v is VALID, -i INVALID.
 public class WrittenResultOriginTest
 {
     private const string Join = "struct Join {origin left, origin right}\n    public let l: ref{left}/i32\n    public let r: ref{right}/i32\n    public init(l: ref{left}/i32, r: ref{right}/i32)\n        self.l = l\n        self.r = r\n";
 
     private const string ReduceAtOne = "func reduce<F>(rows: ref/Array<Array<i32>>, choose: ref/F) -> ref{rows}/Array<i32>\n    F is Callable<(ref{rows}/Array<i32>, ref{rows}/Array<i32>) -> ref{rows}/Array<i32>>\n    var best = rows[0]@ref\n    for row in rows@follow => best = choose(best, row)\n    return best\n";
 
-    private const string ReduceAtEach = "func reduce<F>(rows: ref/Array<Array<i32>>, choose: ref/F) -> ref{rows}/Array<i32>\n    F is Callable<(ref/Array<i32>, ref/Array<i32>) -> ref/Array<i32>>\n    var best = rows[0]@ref\n    for row in rows@follow => best = choose(best, row)\n    return best\n";
+    private const string ReduceAtEach = "func reduce<F>(rows: ref/Array<Array<i32>>, choose: ref/F) -> ref{rows}/Array<i32>\n    F is Callable<(a: ref/Array<i32>, b: ref/Array<i32>) -> ref{a and b}/Array<i32>>\n    var best = rows[0]@ref\n    for row in rows@follow => best = choose(best, row)\n    return best\n";
 
     private const string ReduceValues = "func reduce<T, F>(items: Array<T>, start: T, choose: ref/F) -> T\n    F is Callable<(T, T) -> T>\n    var best = start@move\n    for item in items@move => best = choose(best@move, item@move)\n    return best@move\n";
 
@@ -42,6 +42,13 @@ public class WrittenResultOriginTest
     [InlineData("func longest(rows: ref/Array<Array<i32>>, best: ref{rows}/Array<i32>, at: isize) -> ref/Array<i32>\n    if at == rows.length => return best\n    return longest(rows, if rows[at].length > best.length => rows[at]@ref else => best, at + 1)")] // twin-self-v
     [InlineData("func zip<T, U>(a: T, b: U, f: (T, U) -> T) -> T => f(a@move, b@move)\nfunc use(p: ref/i32) -> ref{p}/i32\n    let best = p\n    return zip(best, p, func [] (x: ref/i32, y: ref/i32) -> ref/i32 => x)")] // zip-let-v
     [InlineData("func fold<T>(items: Array<T>, start: T, f: (T, T) -> T) -> T\n    var best = start@move\n    for item in items@move => best = f(best@move, item@move)\n    return best@move\npublic func main()\n    let a = \"ab\"\n    let b = \"abc\"\n    var best = a@ref\n    best = fold([b@ref, a@ref], best, func [] (x: ref/string, y: ref/string) -> ref/string => if x@follow < y@follow => x else => y)\n    Console.writeLine(best@follow)")] // fold-var-v
+    [InlineData("func run(p: ref/i32, f: (ref{p}/i32, ref{p}/i32) -> ref/i32) -> ref{p}/i32 => f(p, p)")] // ft-same-v
+    [InlineData("func run(p: ref/i32, f: (x: ref/i32, y: ref{x}/i32) -> ref/i32) -> ref{p}/i32 => f(p, p)")] // ft-name-v
+    [InlineData("func run(p: ref/i32, f: {origin a} (ref{a}/i32, ref{a}/i32) -> ref/i32) -> ref{p}/i32 => f(p, p)")] // ft-header-v
+    [InlineData("func run(p: ref/i32, q: ref/i32, f: (ref{p}/i32, ref{q}/i32) -> ref/i32) -> ref{p}/i32\n    p outlives q\n    q outlives p\n    let g: (ref{q}/i32, ref{p}/i32) -> ref/i32 = func [] (x, y) => x\n    return if p@follow == 1 => f(p, q) else => g(p, q)")] // ft-clause-v
+    [InlineData("struct Pair {origin s, origin t}\n    s outlives t\n    t outlives s\n    public let by: Option<(ref{s}/i32, ref{t}/i32) -> ref/i32>\n    public init(by: Option<(ref{s}/i32, ref{t}/i32) -> ref/i32>) => self.by = by@move")] // ft-member-v
+    [InlineData("func run(f: {origin a, origin b} (ref{a}/ref{b}/i32, ref{b}/ref{a}/i32) -> ref/i32) -> i32 => 1")] // ft-layers-v
+    [InlineData("func reduce<F>(rows: ref/Array<Array<i32>>, choose: ref/F) -> ref{rows}/Array<i32>\n    F is Callable<(ref{rows}/Array<i32>, ref{rows}/Array<i32>) -> ref/Array<i32>>\n    var best = rows[0]@ref\n    for row in rows@follow => best = choose(best, row)\n    return best")] // callable-one-v
     public void AnOmissionOverOneOriginStands(string program) => AssertRecords(program, string.Empty);
 
     // SPEC 7.7.1, 10.5.1: the inputs of an anonymous function have the Origins of the signature that stands there, which the probes of its header do not know. A
@@ -53,14 +60,14 @@ public class WrittenResultOriginTest
     [InlineData("func use(p: ref/i32) -> i32\n    let g: (ref{p}/i32, ref{p}/i32) -> ref{p}/i32 = func [] (x: ref/i32, y: ref/i32) -> ref/i32 => y\n    return g(p, p)@follow")] // clo-ctx-fix-v
     [InlineData("func use(p: ref/i32) -> i32\n    let g: (ref{p}/i32, ref{p}/i32) -> ref{p}/i32 = func [] (x: ref/i32, y: ref/i32) -> ref/i32\n        let z: ref{y}/i32 = x\n        return z\n    return g(p, p)@follow")] // clo-ctx-body-v
     [InlineData(ReduceAtOne + "func longest(rows: ref/Array<Array<i32>>) -> ref/Array<i32>\n    return reduce(rows, func [] (a: ref/Array<i32>, b: ref/Array<i32>) -> ref/Array<i32>\n        let other: ref{b}/Array<i32> = a\n        return if other.length > b.length => other else => b\n    )")] // clo-ctx-reduce-body-v
-    [InlineData("func run(n: bool, choose: (ref/i32, ref/i32) -> ref/i32) -> i32 => 1\nfunc run(n: ref/i32, choose: (ref{n}/i32, ref{n}/i32) -> ref{n}/i32) -> i32 => choose(n, n)@follow\nfunc use(p: ref/i32) -> i32 => run(p, func [] (x: ref/i32, y: ref/i32) -> ref/i32 => y)")] // clo-over-v
+    [InlineData("func run(n: bool, choose: (a: ref/i32, b: ref/i32) -> ref{a and b}/i32) -> i32 => 1\nfunc run(n: ref/i32, choose: (ref{n}/i32, ref{n}/i32) -> ref{n}/i32) -> i32 => choose(n, n)@follow\nfunc use(p: ref/i32) -> i32 => run(p, func [] (x: ref/i32, y: ref/i32) -> ref/i32 => y)")] // clo-over-v
     [InlineData("func use(p: ref/i32) -> i32\n    let g = func [] (x: ref{p}/i32, y: ref{p}/i32) -> ref/i32 => y\n    return g(p, p)@follow")] // clo-outer-v
     [InlineData("func use(p: ref{origin a}/i32, q: ref{origin b}/i32) -> i32\n    a outlives b\n    b outlives a\n    let g = func [] (x: ref{a}/i32, y: ref{b}/i32) -> ref/i32 => y\n    return g(p, q)@follow")] // clo-outer-clause-v
     [InlineData("func use(p: ref/i32) -> i32\n    let k: ref{origin o}/i32 = p\n    let g = func [] (x: ref{o}/i32, y: ref{p}/i32) -> ref/i32 => y\n    return g(k, p)@follow")] // clo-local-v
     public void AnAnonymousFunctionOmitsOverTheOneOriginOfItsContext(string program) => AssertRecords(program, string.Empty);
 
-    // One input lends, a borrowed receiver lends alone (rule 1), the signature cannot name its inputs (a Function Type, Callable), or it states the original's
-    // contract (a specialization, an override).
+    // One input lends, a borrowed receiver lends alone (rule 1), the omission is the original's (a specialization, an override) or what each call supplies (a specialization's
+    // Type argument, 8.13.2), or it stands in the target of a test or a cast, which writes no Origin (13.6.4).
     [Theory]
     [InlineData("func pick(x: ref/i32, y: Option<ref/i32>) -> ref/i32 => x")] // nested-input-v
     [InlineData("struct Shelf\n    let books: Array<string>\n    public init(books: Array<string>) => self.books = books@move\n    public func find(self, title: ref/string) -> ref/string => self.books[0]@ref")] // self-v
@@ -68,15 +75,19 @@ public class WrittenResultOriginTest
     [InlineData("contract Source\n    associate Item\nfunc pick<T>(x: T.(Source).Item, y: ref/i32) -> ref/i32\n    T is Source\n    return y")] // proj-open-v
     [InlineData("func first<s/T>(a: s/T, b: ref/i32) -> s/T => a@move")] // pair-same-v
     [InlineData("public func main()\n    let g = func [] (x: ref/i32, y: ref/i32) => x\n    let a = 1\n    var b = 2\n    let r = g(a@ref, b@ref)\n    b = 3\n    Console.writeLine(\"\\(r@follow)\")")] // clo-none-v
-    [InlineData("func use()\n    let g: (ref/i32, ref/i32) -> ref/i32 = func [] (x, y) => x\n    let h: (ref/i32, ref/i32) -> ref/i32 = func [] (x: ref/i32, y: ref/i32) => y")] // clo-ft-v
+    [InlineData("func use()\n    let g: (a: ref/i32, b: ref/i32) -> ref{a and b}/i32 = func [] (x, y) => x\n    let h: (a: ref/i32, b: ref/i32) -> ref{a and b}/i32 = func [] (x: ref/i32, y: ref/i32) => y")] // clo-ft-v
     [InlineData(ReduceAtEach + "func longest(rows: ref/Array<Array<i32>>) -> ref/Array<i32>\n    return reduce(rows, func [] (a: ref/Array<i32>, b: ref/Array<i32>) => if a.length > b.length => a else => b)")] // clo-ctx-call-v
-    [InlineData("func longer(x: ref/Array<i32>, y: ref/Array<i32>) -> ref{x and y}/Array<i32> => if x.length > y.length => x else => y\nstruct Chooser\n    public let by: (ref/Array<i32>, ref/Array<i32>) -> ref/Array<i32>\n    public init(by: (ref/Array<i32>, ref/Array<i32>) -> ref/Array<i32>) => self.by = by@move\nfunc make() -> (ref/Array<i32>, ref/Array<i32>) -> ref/Array<i32> => longer\npublic func main()\n    let c = Chooser.init(make())\n    let a: Array<i32> = [1, 2]\n    let b: Array<i32> = [1, 2, 3]\n    let by = make()\n    Console.writeLine(\"\\(by(a, b).length)\")")] // ft-v
-    [InlineData("func use(p: ref/i32, q: ref/i32, g: (ref{p}/i32, ref{q}/i32) -> ref/i32) -> ref{p and q}/i32 => g(p, q)")] // ft-fixed-v
-    [InlineData("func pick(x: ref/i32, y: ref/i32) -> (ref{x}/i32, (ref/i32, ref/i32) -> ref/i32) => (x, func [] (a, b) => a)")] // mixed-ft-v
-    [InlineData("func best<F>(a: ref/i32, b: ref/i32, pick: ref/F) -> ref{a and b}/i32\n    F is Callable<(ref/i32, ref/i32) -> ref/i32>\n    return pick(a, b)")] // callable-v
+    [InlineData("func longer(x: ref/Array<i32>, y: ref/Array<i32>) -> ref{x and y}/Array<i32> => if x.length > y.length => x else => y\nstruct Chooser\n    public let by: (a: ref/Array<i32>, b: ref/Array<i32>) -> ref{a and b}/Array<i32>\n    public init(by: (a: ref/Array<i32>, b: ref/Array<i32>) -> ref{a and b}/Array<i32>) => self.by = by@move\nfunc make() -> (a: ref/Array<i32>, b: ref/Array<i32>) -> ref{a and b}/Array<i32> => longer\npublic func main()\n    let c = Chooser.init(make())\n    let a: Array<i32> = [1, 2]\n    let b: Array<i32> = [1, 2, 3]\n    let by = make()\n    Console.writeLine(\"\\(by(a, b).length)\")")] // ft-v
+    [InlineData("func use(p: ref/i32, q: ref/i32, g: (ref{p}/i32, ref{q}/i32) -> ref{p and q}/i32) -> ref{p and q}/i32 => g(p, q)")] // ft-fixed-v
+    [InlineData("func pick(x: ref/i32, y: ref/i32) -> (ref{x}/i32, (a: ref/i32, b: ref/i32) -> ref{a and b}/i32) => (x, func [] (a, b) => a)")] // mixed-ft-v
+    [InlineData("func best<F>(a: ref/i32, b: ref/i32, pick: ref/F) -> ref{a and b}/i32\n    F is Callable<(a: ref/i32, b: ref/i32) -> ref{a and b}/i32>\n    return pick(a, b)")] // callable-v
     [InlineData("func pick<T>(x: ref/T, y: ref/T) -> ref{x}/T => x\nspecialize func pick<i32>(x: ref/i32, y: ref/i32) -> ref/i32 => x")] // spec-v
     [InlineData("func pick<T>(x: T, y: T) -> T => x@move\nspecialize func pick<ref/i32>(x: ref/i32, y: ref/i32) -> ref/i32 => y")] // spec-t-v
     [InlineData("open struct Shape\n    public init() => ()\n    public virtual func label(self: objref/Self, short: ref/string, long: ref/string) -> ref{short}/string => short\nstruct Circle : Shape\n    override func label(self: objref/Self, short: ref/string, long: ref/string) -> ref/string => short")] // over-v
+    [InlineData("func run(f: (ref/i32, Option<ref/i32>, i32) -> ref/i32, g: (ref/i32) -> (ref/i32) -> ref/i32) -> i32 => 1")] // ft-one-v
+    [InlineData("open struct Any\n    public init() => ()\nstruct Hold<T> : Any\n    public let f: T\n    public init(f: T) : base() => self.f = f@move\nfunc ask(h: objref/Any, x: ref/i32, y: ref/i32) -> bool\n    if h as w: objref/Hold<(ref/i32, ref/i32) -> ref/i32> => return w.f(x, y)@follow == 1\n    return h is Hold<((ref/i32, ref/i32) -> ref/i32) -> i32>")] // test-target-v
+    [InlineData("func size<T>() -> i32 => 0\nspecialize func size<(ref/i32, ref/i32) -> ref/i32>() -> i32 => 1\nspecialize func size<Option<((ref/i32, ref/i32) -> ref/i32) -> i32>>() -> i32 => 2")] // spec-argument-v
+    [InlineData("func pick<T>(x: T, f: Option<(T, T) -> T>) -> T => x@move\nspecialize func pick<ref/i32>(x: ref/i32, f: Option<(ref/i32, ref/i32) -> ref/i32>) -> ref/i32 => x")] // spec-callback-v
     public void AnOmissionThatChoosesNothingStands(string program) => AssertRecords(program, string.Empty);
 
     [Theory]
@@ -130,7 +141,7 @@ public class WrittenResultOriginTest
     [InlineData(Join + "func join(x: ref/i32, y: ref/i32) -> Join{left: x} => Join.init(x, y)", "MissingOriginBinding_Kd@Join{left: x}")] // join-one-i
     [InlineData(Join + "func join(x: ref/i32, y: ref/i32) -> ref{x}/Join{left: x} => $abort(\"none\")", "MissingOriginBinding_Kd@Join{left: x}")] // slots-one-given-i
     [InlineData("struct Tag\n    public let n: i32\n    public init(n: i32) => self.n = n\n    public func pick(self: Self, x: ref/i32, y: ref/i32) -> ref/i32 => x", "MissingOriginBinding_Kd@ref/i32")] // self-owner-i
-    [InlineData("func best<F>(a: ref/i32, b: ref/i32, pick: ref/F) -> ref/i32\n    F is Callable<(ref/i32, ref/i32) -> ref/i32>\n    return pick(a, b)", "MissingOriginBinding_Kd@ref/i32")] // callable-i
+    [InlineData("func best<F>(a: ref/i32, b: ref/i32, pick: ref/F) -> ref/i32\n    F is Callable<(a: ref/i32, b: ref/i32) -> ref{a and b}/i32>\n    return pick(a, b)", "MissingOriginBinding_Kd@ref/i32")] // callable-i
     [InlineData("contract Source\n    associate Item\nstruct Page {origin s}\n    Self is Source\n    associate Source.Item is ref{s}/i32\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nfunc pick(x: Page{origin k}.(Source).Item, y: ref/i32) -> ref/i32 => y", "MissingOriginBinding_Kd@ref/i32")] // proj-i
     [InlineData("func pick<K, V>(key: ref/K, value: ref/V) -> ref/V => value\nfunc twice<K>(a: ref/K, b: ref/K) -> ref{b}/K => pick<K, K>(a, b)", "MissingOriginBinding_Kd@ref/V")] // twin-same-i
     [InlineData("func longest(rows: ref/Array<Array<i32>>, best: ref/Array<i32>, at: isize) -> ref/Array<i32>\n    if at == rows.length => return best\n    return longest(rows, if rows[at].length > best.length => rows[at]@ref else => best, at + 1)", "MissingOriginBinding_Kd@ref/Array<i32>")] // twin-self-i
@@ -138,8 +149,8 @@ public class WrittenResultOriginTest
     [InlineData("func pq<s2/U>(a: s2{origin q}/U, b: ref/i32) -> ref/i32\n    s2 is owner or ref\n    return b", "MissingOriginBinding_Kd@ref/i32")] // spec-pq-i
     [InlineData("func second<s/T, U>(a: s/T, b: s/U) -> s/U\n    s is ref or uniq\n    return b@move", "MissingOriginBinding_Kd@s/U")] // pair-rebuilt-i
     [InlineData("public func main()\n    let g = func [] (x: ref/i32, y: ref/i32) -> ref/i32 => x\n    let a = 1\n    let b = 2\n    Console.writeLine(\"\\(g(a, b)@follow)\")", "MissingOriginBinding_Kd@ref/i32")] // clo-i
-    [InlineData("func use()\n    let g: (ref/i32, ref/i32) -> ref/i32 = func [] (x: ref/i32, y: ref/i32) -> ref/i32 => x", "MissingOriginBinding_Kd@ref/i32")] // clo-ft-i
-    [InlineData("func use()\n    let g: (ref/i32, ref/i32) -> ref/i32 = func [] (x, y) -> ref/i32 => x", "MissingOriginBinding_Kd@ref/i32")] // clo-ft-open-i
+    [InlineData("func use()\n    let g: (a: ref/i32, b: ref/i32) -> ref{a and b}/i32 = func [] (x: ref/i32, y: ref/i32) -> ref/i32 => x", "MissingOriginBinding_Kd@ref/i32")] // clo-ft-i
+    [InlineData("func use()\n    let g: (a: ref/i32, b: ref/i32) -> ref{a and b}/i32 = func [] (x, y) -> ref/i32 => x", "MissingOriginBinding_Kd@ref/i32")] // clo-ft-open-i
     [InlineData("func use(p: ref/i32, q: ref/i32) -> i32\n    let g: (ref{p}/i32, ref{q}/i32) -> ref{p and q}/i32 = func [] (x: ref/i32, y: ref/i32) -> ref/i32 => y\n    return g(p, q)@follow", "MissingOriginBinding_Kd@ref/i32")] // clo-ctx-two-i
     [InlineData(ReduceAtEach + "func longest(rows: ref/Array<Array<i32>>) -> ref/Array<i32>\n    return reduce(rows, func [] (a: ref/Array<i32>, b: ref/Array<i32>) -> ref/Array<i32> => if a.length > b.length => a else => b)", "MissingOriginBinding_Kd@ref/Array<i32>")] // clo-ctx-call-i
     [InlineData("public func main()\n    let run = func [] () -> i32\n        func first(x: ref/i32, y: ref/i32) -> ref/i32 => x\n        let a = 4\n        return first(a, a)@follow\n    Console.writeLine(\"\\(run())\")", "MissingOriginBinding_Kd@ref/i32")] // local-in-closure-i
@@ -153,6 +164,31 @@ public class WrittenResultOriginTest
     [InlineData("contract Chooser\n    func choose(x: ref/i32, y: ref/i32) -> ref/i32\nfunc use<T>(a: ref/i32) -> i32\n    T is Chooser\n    var b = 2\n    let r = T.choose(a, b)\n    b = 3\n    return r@follow", "MissingOriginBinding_Kd@ref/i32")] // req-call-i
     [InlineData("group Seeds\n    public let one: i32 = 1\nfunc other(x: ref/i32, y: ref/i32) -> ref/i32 => y\nfunc pick(x: ref/i32, y: ref/i32, n: i32 = other(Seeds.one, Seeds.one)@follow) -> ref{x}/i32 => x", "MissingOriginBinding_Kd@ref/i32")] // b-default-call-i
     [InlineData("group Seeds\n    public let one: i32 = 1\nfunc pick(x: ref/i32, y: ref/i32, n: i32 = pick(Seeds.one, Seeds.one, 1)@follow) -> ref/i32 => x", "MissingOriginBinding_Kd@ref/i32")] // b-default-self-i
+    [InlineData("func apply(f: (ref/i32, ref/i32) -> ref/i32, x: ref/i32, y: ref/i32) -> ref{x and y}/i32 => f(x, y)\nfunc smaller(x: ref/i32, y: ref/i32) -> ref{x and y}/i32 => if x@follow < y@follow => x else => y\npublic func main()\n    var a = 4\n    let b = 2\n    let r = apply(smaller, a, b)\n    a = 7\n    Console.writeLine(\"\\(r@follow)\")", "MissingOriginBinding_Kd@ref/i32")] // ft-parameter-i
+    [InlineData("func run(f: (x: ref/i32, y: ref/i32) -> ref/i32) -> i32 => 1", "MissingOriginBinding_Kd@ref/i32")] // ft-named-i
+    [InlineData("func run(p: ref/i32, q: ref/i32, f: (ref{p}/i32, ref{q}/i32) -> ref/i32) -> i32\n    p outlives q\n    return 1", "MissingOriginBinding_Kd@ref/i32")] // ft-fixed-i
+    [InlineData("func smaller(x: ref/i32, y: ref/i32) -> ref{x and y}/i32 => if x@follow < y@follow => x else => y\nfunc choose() -> (ref/i32, ref/i32) -> ref/i32 => smaller", "MissingOriginBinding_Kd@ref/i32")] // ft-result-i
+    [InlineData("func smaller(x: ref/i32, y: ref/i32) -> ref{x and y}/i32 => if x@follow < y@follow => x else => y\npublic func main()\n    let g: (ref/i32, ref/i32) -> ref/i32 = smaller\n    let a = 4\n    let b = 2\n    Console.writeLine(\"\\(g(a, b)@follow)\")", "MissingOriginBinding_Kd@ref/i32")] // ft-local-i
+    [InlineData("struct Chooser\n    public let by: (ref/i32, ref/i32) -> ref/i32\n    public init(by: (a: ref/i32, b: ref/i32) -> ref{a and b}/i32) => self.by = by@move", "MissingOriginBinding_Kd@ref/i32")] // ft-field-i
+    [InlineData("enum Rule\n    By((ref/i32, ref/i32) -> ref/i32)\n    None", "MissingOriginBinding_Kd@ref/i32")] // ft-payload-i
+    [InlineData("group Rules\n    public let by: (ref/i32, ref/i32) -> ref/i32 = func [] (x, y) => y", "MissingOriginBinding_Kd@ref/i32")] // ft-static-i
+    [InlineData("struct Shop\n    public init() => ()\n    public computed rule: (ref/i32, ref/i32) -> ref/i32\n        get() => func [] (x, y) => y", "MissingOriginBinding_Kd@ref/i32")] // ft-computed-i
+    [InlineData("alias Pick = (ref/i32, ref/i32) -> ref/i32\nfunc smaller(x: ref/i32, y: ref/i32) -> ref{x and y}/i32 => if x@follow < y@follow => x else => y\nfunc apply(f: Pick) -> i32 => 1\npublic func main()\n    let g: Pick = smaller\n    let n = apply(smaller)", "MissingOriginBinding_Kd@ref/i32")] // ft-alias-i
+    [InlineData("func best<F>(a: ref/i32, b: ref/i32, pick: ref/F) -> ref{a and b}/i32\n    F is Callable<(ref/i32, ref/i32) -> ref/i32>\n    return pick(a, b)", "MissingOriginBinding_Kd@ref/i32")] // ft-callable-i
+    [InlineData("func use<T>(f: T, x: ref/i32, y: ref/i32) -> i32\n    T is (ref/i32, ref/i32) -> ref/i32\n    return f(x, y)@follow", "MissingOriginBinding_Kd@ref/i32")] // ft-equality-i
+    [InlineData("contract Source\n    associate Item\nstruct Rule\n    Self is Source\n    associate Source.Item is (ref/i32, ref/i32) -> ref/i32\n    public init() => ()\nfunc use(f: Rule.(Source).Item, x: ref/i32, y: ref/i32) -> ref{x and y}/i32 => f(x, y)", "MissingOriginBinding_Kd@ref/i32")] // ft-associated-i
+    [InlineData("contract Taker<T>\n    func take(self: ref/Self, x: T) -> i32\nstruct Bag\n    Self is Taker<(ref/i32, ref/i32) -> ref/i32>\n    public init() => ()\n    public func take(self: ref/Self, x: (a: ref/i32, b: ref/i32) -> ref{a and b}/i32) -> i32 => 1", "MissingOriginBinding_Kd@ref/i32")] // ft-conformance-i
+    [InlineData("open struct Base<T>\n    public init() => ()\nstruct Heir : Base<(ref/i32, ref/i32) -> ref/i32>\n    public init() : base() => ()", "MissingOriginBinding_Kd@ref/i32")] // ft-base-i
+    [InlineData("contract Ranker\n    func rank(self: ref/Self, by: (ref/i32, ref/i32) -> ref/i32) -> i32\nstruct One\n    Self is Ranker\n    public init() => ()\n    public func rank(self: ref/Self, by: (ref/i32, ref/i32) -> ref/i32) -> i32 => 1", "MissingOriginBinding_Kd@ref/i32|MissingOriginBinding_Kd@ref/i32")] // ft-both-i
+    [InlineData("func run(f: ((ref/i32, ref/i32) -> ref/i32) -> i32, g: (i32) -> (ref/i32, ref/i32) -> ref/i32) -> i32 => 1", "MissingOriginBinding_Kd@ref/i32|MissingOriginBinding_Kd@ref/i32")] // ft-nested-i
+    [InlineData("func keep<T>(x: T) -> T => x@move\nfunc smaller(x: ref/i32, y: ref/i32) -> ref{x and y}/i32 => if x@follow < y@follow => x else => y\npublic func main()\n    let g = keep<(ref/i32, ref/i32) -> ref/i32>(smaller)\n    var rules: Array<Option<(ref/i32, ref/i32) -> ref/i32>> = []", "MissingOriginBinding_Kd@ref/i32|MissingOriginBinding_Kd@ref/i32")] // ft-argument-i
+    [InlineData("enum Rule<T>\n    By(T)\n    Empty\nfunc use(r: Rule<(a: ref/i32, b: ref/i32) -> ref{a and b}/i32>) -> i32\n    return match r\n        Rule<(ref/i32, ref/i32) -> ref/i32>.By(let f) => 1\n        .Empty => 0", "MissingOriginBinding_Kd@ref/i32")] // ft-pattern-i
+    [InlineData("func run(f: (ref/Array<i32>, ref/string) -> Slice<i32>) -> i32 => 1", "MissingOriginBinding_Kd@Slice<i32>")] // ft-slot-i
+    [InlineData("func run(f: (x: ref/i32, y: ref/i32) -> (ref/i32, Option<ref/i32>)) -> i32 => 1", "MissingOriginBinding_Kd@ref/i32|MissingOriginBinding_Kd@ref/i32")] // ft-places-i
+    [InlineData("func run(f: (xs: uniq/Array<i32>, at: ref/i32) -> uniq/i32) -> i32 => 1", "MissingOriginBinding_Kd@uniq/i32")] // ft-exclusive-i
+    [InlineData("open struct Shape\n    public init() => ()\n    public virtual func run(self: objref/Self, f: (a: ref/i32, b: ref/i32) -> ref{a and b}/i32) -> i32 => 1\nstruct Circle : Shape\n    public init() : base() => ()\n    override func run(self: objref/Self, f: (ref/i32, ref/i32) -> ref/i32) -> i32 => 2", "MissingOriginBinding_Kd@ref/i32")] // ft-override-i
+    [InlineData("func use<T>(x: T, f: (a: ref/i32, b: ref/i32) -> ref{a and b}/i32) -> i32 => 1\nspecialize func use<i32>(x: i32, f: (ref/i32, ref/i32) -> ref/i32) -> i32 => 2", "MissingOriginBinding_Kd@ref/i32")] // ft-specialize-i
+    [InlineData("open struct Any\n    public init() => ()\nstruct Hold<T> : Any\n    public let f: T\n    public init(f: T) : base() => self.f = f@move\nalias Pick = (ref/i32, ref/i32) -> ref/i32\nfunc ask(h: objref/Any) -> bool => h is Hold<Pick>", "MissingOriginBinding_Kd@ref/i32")] // ft-test-alias-i
     public void AnOmissionOverSeveralOriginsIsRefused(string program, string records)
     {
         AssertRecords(program, records);
@@ -201,13 +237,14 @@ public class WrittenResultOriginTest
     [InlineData("func pick(x: uniq/i32, y: ref{static}/i32) -> uniq/i32 => x", "x and y", "{x} promises a value that lives as long as x", "uniq{x}/i32")]
     [InlineData("func row(cells: ref/Array<i32>, note: ref/string) -> Slice<i32> => cells[..]", "cells and note", "{cells} promises a value that lives as long as cells; {cells and note} promises the shorter of the two", "Slice<i32>{cells}|Slice<i32>{note}|Slice<i32>{cells and note}")]
     [InlineData(Join + "func join(x: ref/i32, y: ref/i32) -> Join{left: x} => Join.init(x, y)", "x and y", "{x} promises a value that lives as long as x; {x and y} promises the shorter of the two", "")]
-    [InlineData("func near<s/U>(a: s/U, b: ref/i32) -> ref/i32\n    s is owner or ref\n    return b", "a and b", "{b} promises a value that lives as long as b; a: s/U names no Origin; s{origin q}/U gives it one", "ref{b}/i32")]
+    [InlineData("func near<s/U>(a: s/U, b: ref/i32) -> ref/i32\n    s is owner or ref\n    return b", "a and b", "{b} promises a value that lives as long as b; a: s/U names no Origin; s{q}/U with {origin q} in the header gives it one", "ref{b}/i32")]
     [InlineData("func near<s/U>(a: s/U, b: ref/i32) -> ref/i32 => b", "a and b", "{b} promises a value that lives as long as b", "ref{b}/i32")]
-    [InlineData("func use<s/T>(v: s/T, w: ref/i32) -> i32\n    s is owner or ref\n    let f = func [] (a: s/i32, b: ref/i32) -> ref/i32 => b\n    return 1", "a and b", "{b} promises a value that lives as long as b", "ref{b}/i32")] // An anonymous function declares no Origin (SPEC 15.3.4).
-    [InlineData("func second<s/T, U>(a: s/T, b: s/U) -> s/U\n    s is ref or uniq\n    return b@move", "a and b", "a: s/T and b: s/U name no Origin; s{origin q}/T gives a one", "")]
+    [InlineData("func use<s/T>(v: s/T, w: ref/i32) -> i32\n    s is owner or ref\n    let f = func [] (a: s/i32, b: ref/i32) -> ref/i32 => b\n    return 1", "a and b", "{b} promises a value that lives as long as b; a: s/i32 names no Origin; s{q}/i32 with {origin q} in the header gives it one", "ref{b}/i32")]
+    [InlineData("func second<s/T, U>(a: s/T, b: s/U) -> s/U\n    s is ref or uniq\n    return b@move", "a and b", "a: s/T and b: s/U name no Origin; s{q}/T with {origin q} in the header gives a one", "")]
     [InlineData("struct Outer {origin o}\n    public let r: ref{o}/i32\n    public struct E\n        public let q: ref{o}/i32\nfunc f(x: ref/i32, y: ref/i32) -> Outer.E => $abort(\"x\")", "x and y", "{x} promises a value that lives as long as x; {x and y} promises the shorter of the two", "Outer{x}.E|Outer{y}.E|Outer{x and y}.E")]
     [InlineData("struct Outer<T> {origin o}\n    public let r: ref{o}/T\n    public struct E<U>\n        public let q: ref{o}/U\nfunc f(x: ref/i32, y: ref/i32) -> Option<Outer<i32>.E<bool>> => .None", "x and y", "{x} promises a value that lives as long as x; {x and y} promises the shorter of the two", "Option<Outer<i32>{x}.E<bool>>|Option<Outer<i32>{y}.E<bool>>|Option<Outer<i32>{x and y}.E<bool>>")]
     [InlineData("struct Outer<T> {origin o}\n    public let r: ref{o}/T\n    public struct E<U> {origin e}\n        public let q: ref{e}/U\nfunc f(x: ref/i32, y: ref/i32) -> Option<Outer<i32>{x}.E<bool>> => .None", "x and y", "{x} promises a value that lives as long as x; {x and y} promises the shorter of the two", "")]
+    [InlineData("alias Pick = (x: ref/i32, y: ref/i32) -> ref/i32", "x and y", "{x} promises a value that lives as long as x; {x and y} promises the shorter of the two", "ref{x}/i32|ref{y}/i32|ref{x and y}/i32")]
     [InlineData("struct View {origin s}\n    public let v: ref{s}/i32\nfunc f(x: ref/i32, y: ref/i32) -> obj/View => $abort(\"x\")", "x and y", "{x} promises a value that lives as long as x; {x and y} promises the shorter of the two", "obj/View{x}|obj/View{y}|obj/View{x and y}")]
     public void TheRecordOffersEachLentOrigin(string program, string lenders, string note, string repaired)
     {
@@ -220,6 +257,19 @@ public class WrittenResultOriginTest
         Assert.All(error.Repairs ?? [], static x => Assert.Equal(("Repair.InsertToken", 0, 0), (x.Kind, x.Verified.Length, x.Required.Length)));
 
         string Result(string text) => text[text.LastIndexOf("-> ", StringComparison.Ordinal)..][3..].Split(" => ")[0].Split('\n')[0];
+    }
+
+    // An input that names no Origin is told how it names one, by the place that it has where it has no Name: so written the program is accepted.
+    [Theory]
+    [InlineData("alias Pick = (ref/i32, ref/i32) -> ref/i32", "input 1 and input 2", "input 1: ref/i32 and input 2: ref/i32 name no Origin; a Name, as in name: ref/i32, gives input 1 one", 0, "alias Pick = (name: ref/i32, ref/i32) -> ref{name}/i32")]
+    [InlineData("alias Pick = (ref/string, ref{static}/string) -> ref/string", "input 1 and input 2", "input 1: ref/string names no Origin; a Name, as in name: ref/string, gives it one", 1, "alias Pick = (name: ref/string, ref{static}/string) -> ref{name}/string")]
+    [InlineData("alias Pick = {origin a} (ref{a}/i32, ref{a}/i32, i32, ref/i32) -> ref/i32", "input 1 and input 4", "{a} promises a value that lives as long as input 1; input 4: ref/i32 names no Origin; a Name, as in name: ref/i32, gives it one", 1, "alias Pick = {origin a} (ref{a}/i32, ref{a}/i32, i32, name: ref/i32) -> ref{name}/i32")]
+    [InlineData("func run<s/T, U>(v: s/T, f: (s/U, b: ref/i32) -> ref/i32) -> i32\n    s is owner or ref\n    return 1", "input 1 and b", "{b} promises a value that lives as long as b; input 1: s/U names no Origin; s{q}/U with {origin q} in the header gives it one", 1, "func run<s/T, U>(v: s/T, f: {origin q} (s{q}/U, b: ref/i32) -> ref{q and b}/i32) -> i32\n    s is owner or ref\n    return 1")]
+    public void AnInputWithoutANameIsToldHowToNameItsOrigin(string program, string lenders, string note, int repairs, string told)
+    {
+        var error = Assert.Single(DiagnosticCorpus.Check(Whole(program)).Diagnostics);
+        Assert.Equal((Missing, $"{lenders} can each lend to this result", note + " (SPEC 15.4.3)", repairs), (error.Code, error.Label, error.Note, error.Repairs?.Length ?? 0));
+        AssertRecords(told, string.Empty);
     }
 
     private static string Whole(string program) => program.Contains("func main(", StringComparison.Ordinal) ? program : program + "\npublic func main() => ()";
