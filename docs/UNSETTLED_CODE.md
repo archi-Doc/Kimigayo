@@ -3325,6 +3325,28 @@ public func main()
 - **Why it is not fixed:** nobody would write one of them as it stands; the everyday form, an empty index of items with a key borrowed from the item (`Q/b/rvm3/key-{empty,none}-v`), is accepted since Q-1472. No harm.
 - **Way out:** the first argument's Type written at a local.
 
+## UC244 A cast to a function that takes any reference, asked of a view that shows one with a fixed Origin
+
+- **Program:** `artifacts/units/q1800/u4/rv/p/c02-static-taker`:
+
+  ```kimi
+  open struct Base
+      public init() => ()
+  struct Slot<U> : Base
+      public var value: U
+      public init(value: U) : base() => self.value = value@move
+  group Numbers
+      public let five: i32 = 5
+  func f(view: objref/Slot<(ref{static}/i32) -> ()>)
+      let n = 6
+      if view as slot: objref/Slot<(ref/i32) -> ()> => slot.value(n@ref)
+  public func main() => ()
+  ```
+- **Right by SPEC:** valid: 13.6.5, row 1 of the table (the test decides) and the sentence that a Function Type in the target has its per-call Origins.
+- **Today:** `UnsatisfiedOriginRelation_Kd` at `n@ref` (W-764, Q-1800).
+- **Cause:** `Binding.CompleteTarget` gives the name the View Target's own Type where the target is that Type or a base of it; `NamedBase` compares without Origins. The test at run time is right.
+- **Why it is not fixed:** no harm, the name may do less than SPEC grants; an object has to be held behind a view with a narrower function than its own.
+
 ## UC245 A chain of Types in which each names the next one twice
 
 - **Program:** `artifacts/units/m-conv/p/rp-g3188/atk2/wide12-v`: twelve structs, each of whose clauses asks the next one twice, so 2^12 Types.
@@ -3332,3 +3354,19 @@ public func main()
 - **Today:** `AnalysisLimit_Kd` since W-759 (Q-1842, dev 951fa3e47); accepted up to W-758. Its INVALID twin `artifacts/units/m-conv/p/rp-g3188/atk2/wide10-i` has the limit too, in the place of its own record.
 - **Cause:** the proof of one conformance asks at most 1,024, itself counted (SPEC 8.3.3, Limits; DECISIONS R7-M857).
 - **Why it is not fixed:** no harm, and unrealistic code (Agent Rule): an attacker wrote it, and nobody can say in one line what it does. Found by Back, 12-31.
+
+## UC246 An heir that names one key by two Origins, asked for its base's associated Type or a Contract over the hidden part
+
+- **Program:** `artifacts/units/q1852/rv-p1/p/{h1-assoc-hid-v,h2-assoc-hid-v,h2-gives-hid-v}`: an heir that names one key by two Origins (`a outlives b`, `b outlives a`).
+- **Right by SPEC:** VALID by their author (the first review of Q-1852 part 1), not blind.
+- **Today:** `NoApplicableOverload_Kd`, dev's own: refused for its base's associated Type or for a Contract over the hidden part. The everyday shape (`v-assoc-hid-v`, `v-gives-hid-v`) is accepted.
+- **Why it is not fixed:** no harm, and unrealistic code (Agent Rule): nobody writes such an heir.
+
+## UC247 A literal with an element that never returns, beside a callback whose header names an inner Origin
+
+- **Program:** `artifacts/verify/g216a-oracle/progs/{s9_adyn_wev_never,s9_afix_wev_never}`: `run(func [] (p: Array<ref/ref{a}/i32>) -> i32 => 0, [w, stop()])` with `w: ref/ref{b}/i32`, `b outlives a` and `func stop() -> Never`; the same as a Tuple, `(w, stop())` (`artifacts/units/f-repairs/q1472/w763/{n2,m2}`).
+- **Right by SPEC:** INVALID, with the one record `UninitializedPlace_Kd`.
+- **Today:** that record, and since Q-1472 (W-763) `UnprovenOriginRelation_Kd` at the call beside it, which is false: `[w]` alone is accepted (`n1`). `[w, if c => w else => stop()]`, `if c => [w] else => stop()` and `.Some(w)` answer as before.
+- **Cause** (by its twins, not traced): the elements of a literal that never comes to be do not shrink to the header's Type, so the header's own Origin is taken as w's.
+- **Why it is not fixed:** nobody writes a literal with an element that never returns; no harm.
+- **Way out:** call `stop()` as a statement.

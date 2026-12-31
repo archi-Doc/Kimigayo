@@ -46,7 +46,8 @@ internal enum MirFlowKind : byte
 /// <param name="Source">The Place the value is read, borrowed or destroyed at, where it has one; of a Borrow with an operand, a pair binder's
 /// Reborrow, the reference whose referent is borrowed.</param>
 /// <param name="Target">The Place that takes it, where it has one.</param>
-/// <param name="Base">For an upcast, the steps from the payload of <paramref name="From"/> up to the base <paramref name="To"/> names, else 0.</param>
+/// <param name="Base">For an upcast, the steps from the payload of <paramref name="From"/> up to the base <paramref name="To"/> names; for a downcast
+/// -1: its payload is Owned, each Origin of it `static` by target completion (SPEC 13.6.5), so it takes nothing; else 0.</param>
 internal readonly record struct MirFlow(
     MirFlowKind Kind,
     BoundType? From,
@@ -190,15 +191,21 @@ internal sealed class MirFlows(TyCtxt types, MirCases cases)
 
     /// <summary>Gets which positions of a value flow's or a Borrow's two ends stand at one place, of a Borrow those behind the reference's own layer; a
     /// position of either may be with several of the other, and a Loan at one of the value's comes to each. An upcast's value keeps the positions
-    /// that its base does not have, and a position of the base that is a meet of the value's comes with each of them, one after the other.</summary>
+    /// that its base does not have, and a position of the base that is a meet of the value's comes with each of them, one after the other; a
+    /// downcast has the pair of the handle's own layer alone.</summary>
     /// <param name="flow">The flow, whose two Types are within the limit (<see cref="TyCtxt.PastPositionLimit"/>).</param>
     /// <param name="pairs">Takes the pairs.</param>
     /// <returns>Whether the two ends are one Type modulo Origins; if not, not every pair is there.</returns>
     internal bool Pairs(in MirFlow flow, List<PositionPair> pairs)
     {
         pairs.Clear();
-        return flow.Base == 0 ? types.PairPositions(flow.From!, flow.To!, flow.Kind == MirFlowKind.Borrow, pairs)
-            : types.PairUpcast(flow.From!, flow.To!, this.PartPositions(flow.From!.Components[0], MirProjectionKind.Base, flow.Base, flow.To!.Components[0]), pairs);
+        if (flow.Base == 0)
+        {
+            return types.PairPositions(flow.From!, flow.To!, flow.Kind == MirFlowKind.Borrow, pairs);
+        }
+
+        var bases = flow.Base < 0 ? default : this.PartPositions(flow.From!.Components[0], MirProjectionKind.Base, flow.Base, flow.To!.Components[0]);
+        return types.PairUpcast(flow.From!, flow.To!, bases, pairs);
     }
 
     /// <summary>Gets the flows of a location in evaluation order, empty for none; valid until the next call. The location is one that the view
@@ -248,11 +255,12 @@ internal sealed class MirFlows(TyCtxt types, MirCases cases)
         return this.flows.AsSpan(0, this.count);
     }
 
-    // Whether a Cast gives its operand's value a Type that has its positions: an upcast. A callable erased to its Function Type has none
+    // Whether a Cast gives its operand's value a Type that has its positions: an upcast, and a downcast the handle's own. A callable erased to its
+    // Function Type has none
     // there (SPEC 15.6.4; a Fit), a number none at all, and a raw pointer's carry no Loan (SPEC 5).
     private static bool Carries(MirCastKind kind) => kind switch
     {
-        MirCastKind.Upcast => true,
+        MirCastKind.Upcast or MirCastKind.ObjectDowncast => true,
         MirCastKind.Erasure or MirCastKind.Pointer or MirCastKind.IntToPointer or MirCastKind.Bits => false,
         MirCastKind.Integer or MirCastKind.Floating or MirCastKind.Numeric or MirCastKind.Wrap => false,
         _ => throw Unlisted("cast", (int)kind),
@@ -292,7 +300,7 @@ internal sealed class MirFlows(TyCtxt types, MirCases cases)
             case MirRvalueKind.Cast when Carries((MirCastKind)rvalue.Op):
                 this.Operand(body, rvalue.Start, cases.KnownTypeOf(target), target);
                 ref var upcast = ref this.flows[this.count - 1];
-                upcast = upcast with { Base = this.BaseDepth(body, upcast.From, this.End(body, rvalue.Type)) };
+                upcast = upcast with { Base = (MirCastKind)rvalue.Op == MirCastKind.ObjectDowncast ? -1 : this.BaseDepth(body, upcast.From, this.End(body, rvalue.Type)) };
                 break;
             case MirRvalueKind.Cast when (MirCastKind)rvalue.Op == MirCastKind.Erasure:
                 this.Operand(body, rvalue.Start, cases.KnownTypeOf(target), target);
@@ -359,13 +367,8 @@ internal sealed class MirFlows(TyCtxt types, MirCases cases)
     // The steps from an upcast's payload up to the base that its target names, the one of the chain whose Type agrees with it (SPEC 13.6.1).
     private int BaseDepth(MirBody body, BoundType? source, BoundType? target)
     {
-        var depth = 0;
-        for (var payload = source?.Components[0]; !MirTypes.Agrees(types, body, target?.Components[0], payload); depth++)
-        {
-            payload = AdtDef.Base(types, payload!) ?? throw new InvalidOperationException($"An upcast of `{source}` names `{target}`, no base of it (InternalInvariant).");
-        }
-
-        return depth;
+        var depth = source is null ? 0 : MirTypes.BaseDepth(types, body, source.Components[0], target?.Components[0]);
+        return depth >= 0 ? depth : throw new InvalidOperationException($"An upcast of `{source}` names `{target}`, no base of it (InternalInvariant).");
     }
 
     // An end's Type as the body's premises make it (SPEC 8.2.3), as a Place's is, in the view.
