@@ -123,7 +123,7 @@ public class DictionaryIndexableTest
     public void IndexIsAnOrdinaryFunctionValue()
     {
         const string Use = "var d: Dictionary<i32, i32> = [1: 5]\nlet k: i32 = 1\n";
-        ScalarEmissionTest.EmitFixture("DictionaryIndexableFunctionValue", Use + "let f: (ref/Dictionary<i32, i32>, ref/i32) -> ref/i32 = Dictionary<i32, i32>.index\nrequire f(d@ref, k@ref) == 5 else => $abort(\"f\")", string.Empty);
+        ScalarEmissionTest.EmitFixture("DictionaryIndexableFunctionValue", Use + "let f: (a: ref/Dictionary<i32, i32>, b: ref/i32) -> ref{a and b}/i32 = Dictionary<i32, i32>.index\nrequire f(d@ref, k@ref) == 5 else => $abort(\"f\")", string.Empty);
         var c = MinimalEmissionTest.Analyze(Use + "let g: (ref/Dictionary<i32, i32>, ref/i32) -> i32 = Dictionary<i32, i32>.index");
         Assert.Contains(c.Binding.Issues, x => x.Code == Kimi.DiagnosticCode.TypeMismatch_Kd);
     }

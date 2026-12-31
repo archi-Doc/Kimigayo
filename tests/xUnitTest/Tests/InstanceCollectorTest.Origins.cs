@@ -215,7 +215,7 @@ public sealed partial class InstanceCollectorTest
         "    let f = maker<" + PerCallUnit + ">()\n    let g = maker<" + AtStaticUnit + ">()\n    say(\"closure\", f(), g())\n" +
         "    let a = Kit<" + PerCallUnit + ">.init()\n    let b = Kit<" + AtStaticUnit + ">.init()\n    say(\"witness\", through(a@ref), through(b@ref))\n" +
         "    say(\"item\", kid<D<" + PerCallUnit + ", " + AtStaticUnit + ">, " + PerCallUnit + ">(), kid<D<" + PerCallUnit + ", " + AtStaticUnit + ">, " + AtStaticUnit + ">())\n" +
-        "    let x = make<(ref/i32, ref/i32) -> ref/i32>()\n    let y = make<(ref/i32, ref{static}/i32) -> ref/i32>()\n    Console.writeLine(\"meet \\(both(x@objref)) \\(both(y@objref))\")\n";
+        "    let x = make<(a: ref/i32, b: ref/i32) -> ref{a and b}/i32>()\n    let y = make<(a: ref/i32, ref{static}/i32) -> ref{a}/i32>()\n    Console.writeLine(\"meet \\(both(x@objref)) \\(both(y@objref))\")\n";
 
     private const string SettledPaths = Paths + "struct D<T, V, X>\n    T is not Mark\n" + FirstPath + SecondPath + PathUse + Joined + "    let b = u(d@ref, s@ref)\n    Console.writeLine(\"\\(a) \\(b)\")\npublic func main() => g()\n";
 
