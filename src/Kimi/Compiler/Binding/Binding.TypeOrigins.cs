@@ -951,6 +951,11 @@ public sealed partial class Binding
     private BoundType? KeptForm(BoundType projection, BoundType type, SlotPropertyWork work)
     {
         var form = this.KeptType(projection, type) is { } kept ? this.StoredForm(kept, this.scopes[work.Owner]) : null;
+        if (form is not null && this.RestsOnConstraint(form, type, this.slotStored!, work.Owner))
+        {
+            return null; // SPEC 23.1.2 (PLAN G2421): `type` fails there, so it leads to nothing more.
+        }
+
         if (form is not null && this.keptEdges.Add((work, form)))
         {
             this.slotWorkConsumer++;

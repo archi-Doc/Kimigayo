@@ -106,6 +106,74 @@ public sealed partial class Binding
         return true;
     }
 
+    // SPEC 23.1.2, 8.3.3 (PLAN G2421): whether what the Type `read`, a part of what `declaration` writes at `written`, gives over the unresolved `projection` rests on a failure that has
+    // its record there: the projection has no evidence, and a projection written there or a Constraint of `read` fails. Where neither fails, the projection is what a conformance gives
+    // under its own condition (`Box<U>.Label` is `U.Label`, and an identity alone tells `Box<U> is Named`), and it stands.
+    private bool RestsOnConstraint(BoundType projection, BoundType read, Koto written, Koto declaration)
+    {
+        var scope = this.scopes[declaration];
+        if (this.HasEvidence(projection, scope, declaration))
+        {
+            return false;
+        }
+
+        for (var i = 0; i < this.projectionUses.Count; i++)
+        {
+            var (use, unready) = (this.projectionUses[i], this.unreadyReads);
+            if (IsWithin(use.Use, written) && this.CheckProjectionInputs(use, declaration) != ConstraintProof.Proven && this.unreadyReads == unready)
+            {
+                return true;
+            }
+        }
+
+        var query = this.visitedParts.Begin(this.storageVersion);
+        try
+        {
+            return Fails(read);
+        }
+        finally
+        {
+            this.visitedParts.End(query);
+        }
+
+        // A clause of a declared part at its arguments, at any depth but below a Function Type, a nested signature (CheckTypeConstraints).
+        bool Fails(BoundType type)
+        {
+            if (!type.HasAbstractPart || type.Kind == BoundTypeKind.Function || !FirstVisit(this.visitedParts, type, query, 1))
+            {
+                return false;
+            }
+
+            var fails = false;
+            if (type.Symbol?.Declaration is DeclarationContainerKoto and not ContractKoto)
+            {
+                foreach (var clause in new FormationAtomWalk(this, type))
+                {
+                    fails |= FailsClause(this.ContractConstraint(clause, scope, null));
+                }
+            }
+
+            for (var i = 0; !fails && i < type.Components.Count; i++)
+            {
+                fails = Fails(type.Components[i]);
+            }
+
+            return fails;
+        }
+
+        // A question asked before its proof answers, as at a formation (PublishFormations), is no failure (unreadyReads); before then a clause of another kind than a Contract's may still be proven.
+        bool FailsClause(BoundConstraint clause)
+        {
+            if (clause.Kind == ConstraintKind.And)
+            {
+                return FailsClause(clause.Left!) || FailsClause(clause.Right!);
+            }
+
+            var unready = this.unreadyReads;
+            return (clause.Kind == ConstraintKind.Contract || this.ProofsAnswer) && this.ProveConstraint(clause, scope, declaration) != ConstraintProof.Proven && this.unreadyReads == unready;
+        }
+    }
+
     // Projection syntax and the effective shape share one identity.
     private BoundRequirement? AssociatedIdentity(BoundType? projection, BindingSymbol? context = null)
     {

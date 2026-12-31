@@ -7,7 +7,7 @@ using Kimi.Compiler.Parsing;
 namespace Kimi.Compiler;
 
 // Binding.TypeIdentity's class keys and forms (the entry file states the component's contract; R7-C2c2 c2-1, c2-4b): ClassKey, a
-// Type's key in a view's identity table, which ContractSolver's premise supply and the premise graph (AddKeyPremises) alone read; Order, the total structural order whose
+// Type's key in a view's identity table, which ContractSolver's premise supply, the premise graph (AddKeyPremises) and a declaration's formation (FormationEndImage) alone read; Order, the total structural order whose
 // least parameter or projection is a class's key (IdentityClasses.Representative); MemberOf, an atom judge's subject; and ClassForm,
 // a Type's one form in a view (its contract below). The table keeps each key and form until its next Open.
 public sealed partial class Binding
@@ -69,7 +69,7 @@ public sealed partial class Binding
     // premise rows are the class's, SPEC 8.2.3 "a Contract fact about a Type is evidence for an identical one, also where that Type is
     // constructed"), else the Type over its components' keys (congruence), whose class is asked again. A lent row meeting the member's
     // closed world is contradictory evidence (ProveConformance's polarity join, SPEC 8.3.2), never a Proven over a Refuted. A
-    // key names the class to the premise supply and the premise graph alone; no reader sees it as a Type. Each
+    // key names the class to the premise supply, the premise graph and the rows of a declaration's formation alone; no reader sees it as a Type. Each
     // Type is keyed once per table (the table keeps it), so a request's keys cost the distinct Types it compares; a warm pass finds
     // the rebuilt Types interned and the table's capacity kept, and allocates nothing.
     private BoundType ClassKey(BoundType type, IdentityClasses classes)

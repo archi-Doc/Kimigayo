@@ -24,6 +24,7 @@ public sealed partial class Binding
     private readonly TypeMemo<BoundType, BoundType> storedForms = new(); // StoredForm's composite parts.
     private readonly List<FunctionKoto> slotOriginals = new(); // VisitSlotTypes' virtual and override members of one struct (AddSlotMembers).
     private readonly HashSet<(SlotPropertyWork Work, BoundType Kept)> keptEdges = new(); // The kept Types whose edges to a work are there (KeptForm).
+    private Koto? slotStored; // The stored part of its declaration that the walk is in (KeptForm).
     private bool keptReady; // Whether the pass's conformances say what a stored projection is (KeepProjections).
     private bool keptAsked; // Whether a declaration of the pass stores a projection, itself or in a declared Type.
     private uint slotWorkPass;
@@ -129,6 +130,7 @@ public sealed partial class Binding
 
             this.activeSlotWorks.Clear();
             this.keptEdges.Clear();
+            this.slotStored = null;
         }
     }
 
@@ -333,6 +335,7 @@ public sealed partial class Binding
             {
                 if (HirTables.TypeOf(shape.Types[i]) is { } type)
                 {
+                    this.slotStored = shape.Types[i];
                     type = (this.keptReady && type.NamesAssociatedProjection ? this.KeptType(type, HirTables.Symbol(container)!.SelfSymbol!.Type!) : null) ?? type;
                     Visit(this.StoredForm(type, this.scopes[container]), 1, StoragePosition.Stored);
                 }

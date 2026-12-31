@@ -656,12 +656,23 @@ public sealed partial class Binding
                 };
             }
         }
-        else
+        else if (this.ClausesOpen || !ByPremiseAlone(type))
         {
             this.unreadyReads++;
         }
 
         return this.ResolveConformance(type, contract, scope, site, out _);
+
+        // A parameter, a pair target or a projection of one, no identity making it another Type (ConformanceInput): what a premise does not say of it, no declaration will.
+        static bool ByPremiseAlone(BoundType type)
+        {
+            while (type.Kind == BoundTypeKind.AssociatedProjection)
+            {
+                type = type.Components[0];
+            }
+
+            return type.IsProofDecided;
+        }
     }
 
     private BoundConstraint ContractConstraint(BoundConstraint constraint, BindingScope scope, BoundType? self, bool normalize = true, BindingSymbol? reference = null)

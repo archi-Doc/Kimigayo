@@ -41,6 +41,57 @@ public sealed partial class MirBorrowsTest
         Assert.Equal(string.Empty, Cells(WrittenLate("Console.writeLine(shown)", "()") + declarations));
     }
 
+    // SPEC 8.2.3, 23.1.2 (PLAN G2421): what `Tray` stores is `U.Label`, whose evidence is the identity of `C.Load` alone. `Desk` keeps it, also beside a method or a Field whose own projection fails,
+    // which has its own record.
+    [Theory]
+    [InlineData("", "6:9", "")]
+    [InlineData("    public func odd<X>(self: ref/Self, x: ref/X.(Named).Label) -> i32\n        X is Named\n        return 0\n", "6:9", "")]
+    [InlineData("    public func odd<X>(self: ref/Self, x: ref/X.(Named).Label) -> i32 => 0\n", "6:9; 44:47 UnprovenConstraint_Kd", "44:47 UnprovenConstraint_Kd")]
+    [InlineData("    let other: Option<C.(Named).Label> = .None\n", "6:9; 44:5 DeclarationOrderWarning_Kd; 44:23 UnprovenConstraint_Kd", "44:5 DeclarationOrderWarning_Kd; 44:23 UnprovenConstraint_Kd")]
+    public void AStoredProjectionIsKeptByAnIdentityAlone(string member, string late, string early)
+    {
+        var declarations = $$"""
+            contract Named
+                associate Label
+            contract Carrier
+                associate Load
+            struct Box<T>
+                public let one: T
+                Self is Named when T is Named
+                    associate Named.Label is T.(Named).Label
+            struct Fill {origin a, origin w, origin d}
+                Self is Named
+                associate Named.Label is uniq{a}/ref{w}/string
+                let earlier: Slice<ref{w}/string>{d}
+                public init(earlier: Slice<ref{w}/string>{d}) => self.earlier = earlier
+            struct Cart {origin a, origin w, origin d}
+                Self is Carrier
+                associate Carrier.Load is Box<Fill{a: a, w: w, d: d}>
+                let earlier: Slice<ref{w}/string>{d}
+                public init(earlier: Slice<ref{w}/string>{d}) => self.earlier = earlier
+            struct Tray<T, U>
+                T is Carrier
+                T.(Carrier).Load is Named
+                T.(Carrier).Load is Box<U>
+                public let item: Box<U>.(Named).Label
+                public init(item: Box<U>.(Named).Label) => self.item = item@move
+            struct Desk<C, U>
+                C is Carrier
+                C.(Carrier).Load is Named
+                C.(Carrier).Load is Box<U>
+                let tray: Tray<C, U>
+                public init(item: Box<U>.(Named).Label) => self.tray = Tray<C, U>.init(item@move)
+                public func open(self: Self) -> Box<U>.(Named).Label
+                    let me = self@move
+                    return me.tray.item@move
+            {{member}}func start(lines: Slice<ref{origin w}/string>{origin d}, item: uniq{origin a}/ref{w}/string) -> Desk<Cart{a: a, w: w, d: d}, Fill{a: a, w: w, d: d}>
+                return Desk<Cart{a: a, w: w, d: d}, Fill{a: a, w: w, d: d}>.init(item)
+
+            """;
+        Assert.Equal(late, Cells(WrittenLate("()", "Console.writeLine(shown)") + declarations));
+        Assert.Equal(early, Cells(WrittenLate("Console.writeLine(shown)", "()") + declarations));
+    }
+
     // The same with the item behind a raw pointer that the desk keeps: what a stored projection has behind a raw layer counts as what a Field writes there.
     [Fact]
     public void AStoredProjectionMayBeWrittenBehindARawLayer()
