@@ -241,7 +241,7 @@ public sealed partial class Binding
         bound.Schema = declaration.Schema;
         bound.Scope = declaration.Scope;
         var shape = bound.Contract ??= new(bound);
-        shape.Version = this.storageVersion;
+        shape.Version = this.QueryOpen(declaration, DeclQueryKind.Refinement) ? 0 : this.storageVersion; // From an open table it is formed again.
         shape.RequirementStorage.Clear();
         shape.ClauseStorage.Clear();
         shape.Seen.Clear();

@@ -155,6 +155,9 @@ public sealed partial class Binding
         => path is { Left: not MemberAccessKoto { Right: ParenthesizedTypeKoto }, Right: not ParenthesizedTypeKoto } &&
             HirTables.Symbol(SubjectBase(path)) is { Kind: BindingSymbolKind.TypeParameter or BindingSymbolKind.SemanticsTarget or BindingSymbolKind.AssociatedType };
 
+    // SPEC 8.5.2: the short name that a projection's use asks what its scope supplies for, `Name` alone in a Contract too; null for one that clauses do not supply.
+    private static string? ShortName(Koto use) => use is not MemberAccessKoto path ? TypeSpelling(use) : ClausesSupply(path) ? TypeSpelling(path.Right) : null;
+
     // SPEC 8.7.1: `not ObjectPayload`, all that a Contract-wide `Self` clause may state; a Contract is required of `Self` as a parent.
     private static bool IsObjectPayloadNegation(BoundConstraint constraint)
         => constraint.Kind == ConstraintKind.Not && constraint.Left?.Contract?.Intrinsic == IntrinsicKind.ObjectPayload;

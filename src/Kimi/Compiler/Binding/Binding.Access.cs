@@ -284,6 +284,14 @@ public sealed partial class Binding
         for (var i = from; i < this.projectionUses.Count; i++)
         {
             var use = this.ProjectionUse(i);
+            if (NameHolder(use.Use) is { } holder && ShortName(use.Use) is { } name)
+            {
+                var held = this.ConstraintScope(holder.Part);
+                var site = this.OpenQuerySite(held.Owner);
+                _ = this.FindAssociated(use.Type, held, name, null, use.Use);
+                this.CloseQuerySite(site);
+            }
+
             var node = use.Use;
             while (node is not (IsKoto or FunctionKoto or DeclarationContainerKoto) && node.Parent is { } parent)
             {
@@ -296,13 +304,6 @@ public sealed partial class Binding
             }
 
             var scope = this.ConstraintScope(clause);
-            if (use.Use is MemberAccessKoto projection && ClausesSupply(projection))
-            {
-                var site = this.OpenQuerySite(scope.Owner);
-                _ = this.FindAssociated(use.Type, scope, TypeSpelling(projection.Right)!, null, projection);
-                this.CloseQuerySite(site);
-            }
-
             var owner = scope.Owner;
             if (owner is SyntaxFormKoto { Akind: KotoKind.ConditionalConformance } conditional && ReferenceEquals(clause.Parent, conditional.Operands[1]))
             {

@@ -9,6 +9,8 @@ namespace Kimi.Compiler;
 public sealed partial class Binding
 {
     private readonly ScratchBuffers<ConstraintProof> conformanceProofScratch = new();
+    // The parents that a Contract's build has still to form (BuildContract): a stack of ranges, one for each build that runs.
+    private readonly List<Koto> stepParents = new();
     private readonly List<(Koto Use, BoundType Type, BindingSymbol Contract, bool Proven)> projectionUses = new(); // Proven: that ValidateConformances proved it, for the pass's later checks
     private readonly List<(ForKoto Loop, BoundType Subject, BoundType Iterator, BindingSymbol Entry)> userIterations = new();
     private bool contractHeadersReady;
@@ -250,6 +252,7 @@ public sealed partial class Binding
         }
 
         this.contractShapes.Clear();
+        this.stepParents.Clear(); // A run that a throw ended left its own.
         for (var n = 0; n < this.nodes.Count; n++)
         {
             if (this.nodes[n] is ContractKoto contract)
@@ -329,6 +332,9 @@ public sealed partial class Binding
         var spelling = TypeSpelling(name) ?? throw new InvalidOperationException($"`{declaration}` declares no Name (InternalInvariant; G683).");
         var symbol = this.Declare(declaration, spelling, BindingSymbolKind.AssociatedType, declaration, this.scopes[contract]);
         symbol.Type = this.types.Intern(BoundTypeKind.AssociatedProjection, symbol, SemanticsKind.Owner, [this.ContractSelfType(HirTables.Symbol(contract)!), HirTables.Symbol(contract)!.Type!], originArguments: this.AssociatedParameters(declaration));
+        var shape = HirTables.Symbol(contract)!.Contract!;
+        shape.SeenRequirements.Add(new(symbol, shape.Symbol));
+        shape.AssociatedStorage.Add(new(symbol, shape.Symbol)); // From the start: an argument of a parent names it too.
         HirTables.WriteSymbol(name, symbol);
         Complete(name, symbol.Type);
         if (head is OriginApplicationKoto)
@@ -337,6 +343,13 @@ public sealed partial class Binding
             Complete(head, symbol.Type);
         }
     }
+
+    // SPEC 8.4.3, 8.5.2: whether a name in the written parent `syntax` of `shape` has no one supplier among the parents formed so far: a short name or, where `evidence` asks
+    // for it, the parent that a long one, `Self.(C).Name`, reads (`syntax` may give it itself).
+    private bool AwaitsParent(Koto syntax, BoundContract shape, bool evidence)
+        => IsRefinementName(syntax) && this.scopes[shape.Symbol.Declaration] is var own && (this.AwaitsName(syntax, own) || (evidence && this.AnyProjection(syntax, own, static (binding, path, scope) =>
+            path.Left is MemberAccessKoto { Right: ParenthesizedTypeKoto } qualified && HirTables.Symbol(UseNode(qualified.Left))?.SelfOf is { Contract: { } self } &&
+            binding.ProjectionQualifier(qualified, scope) is { } contract && !ReferenceEquals(contract, self.Symbol) && !self.Ancestors.Contains(contract))));
 
     private bool BuildContract(BoundContract shape)
     {
@@ -354,10 +367,24 @@ public sealed partial class Binding
 
         var valid = HirTables.State(contract) != BindingState.Invalid;
         Koto? failed = null; // The first base, parent Contract or member that failed.
-        var parents = contract.Bases;
-        for (var i = 0; i < parents.Count; i++)
+        var start = this.stepParents.Count;
+        this.stepParents.AddRange(contract.Bases);
+        for (var waited = 0; this.stepParents.Count != start;)
         {
-            var syntax = parents[i];
+            var syntax = this.stepParents[start];
+            this.stepParents.RemoveAt(start);
+            var left = this.stepParents.Count - start;
+
+            // SPEC 8.4.3, 8.5.2: a parent waits while a name in it has no one supplier among those formed (AwaitsParent); when all that are left wait, one whose short names are
+            // known is formed, and then the first, for its record.
+            if (waited <= (2 * left) + 1 && this.AwaitsParent(syntax, shape, waited <= left))
+            {
+                this.stepParents.Add(syntax);
+                waited++;
+                continue;
+            }
+
+            waited = 0;
             if (!IsRefinementName(syntax))
             {
                 this.Record(syntax, BindingRequirement.InvalidConstraint, []);
@@ -458,9 +485,8 @@ public sealed partial class Binding
             {
                 AddRequirement(new(HirTables.Symbol(member)!, shape.Symbol));
             }
-            else if (member is SyntaxFormKoto { Akind: KotoKind.AssociatedType } && HirTables.Symbol(member) is { } associated)
+            else if (member is SyntaxFormKoto { Akind: KotoKind.AssociatedType } && HirTables.Symbol(member) is not null)
             {
-                AddAssociated(new(associated, shape.Symbol));
                 Complete(member, BoundType.Unit);
             }
             else if (member is IsKoto { IsAssociatedConstraint: true } specification)
@@ -480,12 +506,7 @@ public sealed partial class Binding
 
         for (var i = 0; i < contract.ConstraintNodes.Count; i++)
         {
-            var clause = contract.ConstraintNodes[i];
-            shape.ClauseStorage.Add(clause);
-            if (clause.IsAssociatedConstraint && HirTables.Symbol(clause) is { Kind: BindingSymbolKind.AssociatedType } associated)
-            {
-                AddAssociated(new(associated, shape.Symbol));
-            }
+            shape.ClauseStorage.Add(contract.ConstraintNodes[i]);
         }
 
         // Every ancestor has fewer ancestors than any of its descendants. This gives
