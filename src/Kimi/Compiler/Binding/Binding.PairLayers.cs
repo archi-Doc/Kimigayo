@@ -141,9 +141,9 @@ public sealed partial class Binding
     // and where a call forms a layer: a callee's under the caller's pair (LayerUnder) and one that the callee's own clauses decide (CalleeHead).
     // A Type written in an outer scope, where the binder is open, is read again in one whose premises hold more: a member's or a requirement's
     // (DeclaredImage), a conformance path's reference (ReferenceOf), a premise (ReadsView), a base's argument (ComputeInheritedConformances). What a slot
-    // took apart before that stays so: LimitSplits records it, and ReadsParentsOtherwise a conformance whose parents were taken from it. The header of the declaration whose binder it is keeps the layer (IsCallSlot), but for owner alone, since a call finds a slot
-    // by it and takes what is matched there as evidence of its binder; and the original `s/T`, which carries the binder's premises, stays wherever it is written,
-    // under owner alone too (PLAN G4044).
+    // took apart before that stays so: LimitSplits records it, and ReadsParentsOtherwise a conformance whose parents were taken from it. The header of the
+    // declaration whose binder it is keeps the layer (IsCallSlot), but for owner alone, since a call finds a slot by it and takes what is matched there as
+    // evidence of its binder; and the original `s/T`, which carries the binder's premises, stays wherever it is written, under owner alone too (PLAN G4044).
     private BoundType WithHead(BoundType type, BindingScope scope)
         => TryPairLayer(type, out var whole, out var target) && this.HeadOf(whole, scope) is { } head && (head != SemanticsKind.Owner || type.Kind == BoundTypeKind.SemanticsApplication)
             ? this.Form(head, target, this.OuterOrigin(type)) : type;

@@ -24,7 +24,7 @@ func caller<s/T>(x: s/T) -> T
     s is owner or uniq
     T is Copy
     return peek(x)
-func exclusive<s/T>(value: s/uniq{origin a}/i32) -> ()
+func exclusive<s/T>(value: s/uniq/i32) -> ()
     s is owner or uniq
     let local = value
     _ = local

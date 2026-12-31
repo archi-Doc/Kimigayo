@@ -3,6 +3,7 @@
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using Kimi.Checking;
+using Kimi.Compiler.Helper;
 
 namespace Kimi.Csp;
 
@@ -10,6 +11,9 @@ namespace Kimi.Csp;
 /// modes and with either Debug setting. A check on it reads nothing else, so it says what a check on the disk would have said then.</summary>
 internal sealed class Snapshot
 {
+    // A file that a listing leaves out.
+    private static readonly InputState Left = new() { Absent = true };
+
     private readonly ObservedInputs inputs;
 
     private Snapshot(SourceIdentity input, ObservedInputs inputs)
@@ -87,6 +91,29 @@ internal sealed class Snapshot
 
         return true;
     }
+
+    /// <summary>Tells which files differ from an earlier state of the project, of those that both speak of. A state speaks of a file that it holds, and
+    /// of one that the listing of its folder leaves out; so a project file that breaks does not say that every source is gone.</summary>
+    /// <param name="before">The earlier state.</param>
+    /// <returns>The files' full paths in Unicode scalar order, with what became of each: whether it was there, and whether it is.</returns>
+    public (string File, bool Was, bool Is)[] ChangedSince(Snapshot before)
+    {
+        var changed = new List<(string File, bool Was, bool Is)>();
+        foreach (var key in this.States.Keys.Union(before.States.Keys))
+        {
+            if (key.Kind == InputKind.File && before.Of(key) is { } was && this.Of(key) is { } now && !(was.Absent && now.Absent) && !was.SameIdentity(now))
+            {
+                changed.Add((key.Identity.Value, !was.Absent, !now.Absent));
+            }
+        }
+
+        return [.. changed.OrderBy(static x => x.File, UnicodeNameHelper.ScalarOrder)];
+    }
+
+    // What the state says of a file, or null where it does not speak of it.
+    private InputState? Of(InputKey file)
+        => this.States.GetValueOrDefault(file) ??
+            (InputKey.TryGetListing(file.Identity, out var listing) && this.States.GetValueOrDefault(listing)?.Names?.Contains(file.Identity.Value, SourceIdentity.PathComparer) == false ? Left : null);
 
     // A version tag, then every item in ordinal order of its name: its kind, name and pattern, and its state. Every string has its length before it
     // and is written as its UTF-16 units, since a listed name need not be well-formed.

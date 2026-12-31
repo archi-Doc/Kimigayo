@@ -506,6 +506,7 @@ public class PairCaseTypeTest
     [InlineData("ref", "contract Picker\n    func pick<s/T>(self: ref/Self, v: s{origin z}/T, w: s{origin y}/T) -> s{z}/T\n        s is ref\nstruct Hand\n    Self is Picker\n    public init() => ()\n    public func pick<s/T>(self: ref/Self, v: s{origin z}/T, w: s{origin y}/T) -> s{y}/T\n        s is ref\n        return w\n", "IncompatibleContractImplementation_Kd 13:5")] // I: the other input's
     [InlineData("ref", "func f<s/T>(item: s/Card, like: ref/(s/T)) -> i32\n    s is ref\n    func inner(z: s/Card) -> i32 => look(z)\n    return inner(item)\n", "")] // V: a layer of an enclosing binder at a call
     [InlineData("uniq", "func f<s/T>(item: s/Card, like: ref/(s/T))\n    s is uniq\n    func inner(z: s/Card) => edit(z)\n    var card = Card.init(1)\n    inner(card@uniq)\n", "")] // V
+    [InlineData("ref", "func f<s/T>(like: ref/(s/T), g: (x: s/Card, y: ref/Card) -> ref{x}/Card, item: s/Card) -> i32\n    s is ref\n    return look(g(item, item))\n", "")] // V: a Name of a Function Type reaches the layer
     public void ALayerOfOneSemanticsIsThatType(string semantics, string source, string records)
     {
         Assert.Equal(records, Records(Cards + source));

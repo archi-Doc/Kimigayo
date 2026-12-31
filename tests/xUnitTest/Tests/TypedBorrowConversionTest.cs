@@ -98,6 +98,7 @@ public class TypedBorrowConversionTest
     [InlineData("func take3(b: ref/i32, q: ref/ref{b}/Option<ref{b}/i32>) => ()\nfunc f(b: ref/i32, r: ref{b}/Option<ref{b}/i32>)\n    var r2 = r\n    let s = r2@ref/(ref/Option<ref{b}/i32>)\n    take3(b, s)", null)] // r3-vl2l
     [InlineData("func take(b: ref/i32, q: ref/Option<ref{b}/i32>) => ()\nfunc f(b: ref/i32, x: Option<ref{b}/i32>)\n    var o = x\n    let s = o@ref/Option<ref{b}/i32>\n    take(b, s)", null)] // r3-vo2
     [InlineData("func f(b: ref/i32, c: ref/i32, x: Option<ref{b}/i32>)\n    var o = x\n    let s = o@ref/Option<ref{c}/i32>", "UnprovenOriginRelation_Kd: o")] // t2
+    [InlineData("func f<s/T>(like: s/T, v: T)\n    s is ref\n    let x: s/T = v@s/T", "UnsatisfiedOriginRelation_Kd: v")] // The original's own Origin, related once.
     [InlineData("func g(b: ref/i64, c: bool, r: ref/ref{b}/i64) -> i64\n    let n = if c => 7 else => (r@follow)@ref/(ref/i64)\n    return n", null)] // t1n
     [InlineData("func keep<T>(v: T) -> T => v@move\nfunc g(b: ref/i64, c: bool, r: ref/ref{b}/i64) -> i64\n    return keep(if c => 7 else => (r@follow)@ref/(ref/i64))", null)] // t1n_k
     public void ATypedBorrowTargetTakesTheStoredOrigins(string declarations, string? record)
