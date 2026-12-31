@@ -62,7 +62,7 @@ public class CallAdaptationTest
         Assert.DoesNotContain("@move", console.Text, StringComparison.Ordinal);
         Assert.DoesNotContain("@uniq", console.Text, StringComparison.Ordinal);
         var identity = SourceIdentity.FromPath(path);
-        var sent = Assert.Single(WorkspaceCheck.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, true)[identity]);
+        var sent = Assert.Single(DiagnosticPlacement.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, true)[identity]);
         Assert.Equal(record.Code, sent.Code);
         Assert.Equal(record.Display!.Range, sent.Range);
     }

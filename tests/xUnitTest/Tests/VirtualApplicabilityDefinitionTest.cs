@@ -107,7 +107,7 @@ public class VirtualApplicabilityDefinitionTest(ITestOutputHelper output)
         var identity = SourceIdentity.FromPath(path);
         foreach (var related in new[] { false, true })
         {
-            var shown = Assert.Single(WorkspaceCheck.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, related)[identity]);
+            var shown = Assert.Single(DiagnosticPlacement.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, related)[identity]);
             Assert.Equal(result.Diagnostics[0].Display!.Range, shown.Range);
             Assert.Contains("Copy", shown.Message, StringComparison.Ordinal);
             output.WriteLine(shown.Message);

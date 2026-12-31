@@ -212,7 +212,7 @@ internal sealed class HoverRenderer(bool markdown, Func<SourceIdentity, string?>
                         return this.Finish(reason, cacheable);
                     }
                 }
-                catch (Exception ex) when (Compilation.OptionalHoverFailure(ex))
+                catch (Exception ex) when (HoverLimits.OptionalHoverFailure(ex))
                 {
                     reason ??= "Documentation rendering failed: " + ex.Message;
                     cacheable = false;
