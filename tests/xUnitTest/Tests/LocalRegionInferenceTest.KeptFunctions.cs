@@ -91,13 +91,27 @@ public partial class LocalRegionInferenceTest
         CompilationTestHelper.AssertRecordsAtLines($"{form}, written again", program + $"    lender = {changed}\n    show(given)\n", $"ComparisonLoanConflict_Kd: lender = {changed}");
     }
 
-    // SPEC 15.3.6, 10.8: what no signature tells is evidence: what a function that is handed on stores, a fixed borrow too, what it gives back and cannot prove by itself, and an argument beside
-    // it. SPEC 15.2.3, 15.6.5: an Origin that nothing gives a value is not Owned and is fixed without a premise in a nested body, however the function is kept.
+    // The same of a function that stores a fixed borrow in what it is lent: `static outlives` whatever Origin that has, so the store gives it no value either (SPEC 15.3.6, 15.6.5).
+    [Theory]
+    [InlineData("let kept = hold<uniq/Option<ref/i32>, ()>(func [] (out: uniq/Option<ref/i32>) => out@follow = .Some(Table.zero@ref))")]
+    [InlineData("let kept = hold<uniq/Option<ref/i32>, ()>(func [] (out) => out@follow = .Some(Table.zero@ref))")]
+    [InlineData("let kept = hold(func [] (out: uniq/Option<ref/i32>) -> () => out@follow = .Some(Table.zero@ref))")]
+    [InlineData("let kept: Hold<uniq/Option<ref/i32>, ()> = hold(func [] (out: uniq/Option<ref/i32>) => out@follow = .Some(Table.zero@ref))")]
+    public void AKeptFunctionStoresAFixedBorrowInAnySlot(string declaration)
+    {
+        var program = Keepers + $"func use()\n    {declaration}\n    var near: i32 = 3\n    var slot: Option<ref/i32> = .Some(near@ref)\n    kept.f(slot@uniq)\n";
+        CompilationTestHelper.AssertRecordsAtLines(declaration, program + "    show(slot)\n    near = 4\n", string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines($"{declaration}, written again", program + "    near = 4\n    show(slot)\n", "ComparisonLoanConflict_Kd: near = 4");
+    }
+
+    // SPEC 15.3.6, 10.8: a relation that a function which is handed on cannot prove by itself is evidence: a captured borrow that it stores or gives back, and an argument beside it.
+    // SPEC 15.2.3, 15.6.5: an Origin that nothing gives a value, a fixed borrow stored there included, is not Owned and is fixed without a premise in a nested body, however the function is kept.
     [Theory]
     [InlineData("stored", "let got = Fill<ref/i32>.init().empty(func [a] (out) => out@follow = .Some(a))", "let read = func [got] () -> Option<ref{s}/i32> => got", true)]
     [InlineData("stored", "let got = Fill<ref/i32>.init().empty(func [a] (out) => out@follow = .Some(a))", "owned(got)", false)]
-    [InlineData("a fixed one stored", "let got = Fill<ref/i32>.init().empty(func [] (out) => out@follow = .Some(Table.zero@ref))", "owned(got)", true)]
-    [InlineData("a fixed one stored under a header", "let got = Fill<ref/i32>.init().empty(func [] (out: uniq/Option<ref/i32>) => out@follow = .Some(Table.zero@ref))", "owned(got)", true)]
+    [InlineData("a fixed one stored", "let got = Fill<ref/i32>.init().empty(func [] (out) => out@follow = .Some(Table.zero@ref))", "owned(got)", false)]
+    [InlineData("a fixed one stored under a header", "let got = Fill<ref/i32>.init().empty(func [] (out: uniq/Option<ref/i32>) => out@follow = .Some(Table.zero@ref))", "owned(got)", false)]
+    [InlineData("a fixed one stored where the Origin is written", "let got = Fill<ref{static}/i32>.init().empty(func [] (out) => out@follow = .Some(Table.zero@ref))", "owned(got)", true)]
     [InlineData("a captured one given back", "let got = Fill<ref/i32>.init().next(Table.zero@ref, func [a] (n: ref/i32) -> ref/i32 => a)", "let read = func [got] () -> ref{s}/i32 => got", true)]
     [InlineData("a captured one given back", "let got = Fill<ref/i32>.init().next(Table.zero@ref, func [a] (n: ref/i32) -> ref/i32 => a)", "owned(got)", false)]
     [InlineData("a fixed sample", "let kept = tried<ref/i32>(" + Passes + ", Table.zero@ref)", "owned(kept@move)", true)]

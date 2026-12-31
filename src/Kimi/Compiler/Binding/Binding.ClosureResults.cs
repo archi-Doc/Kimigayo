@@ -250,16 +250,15 @@ public sealed partial class Binding
     // SPEC 15.8.2, 15.4.4, 15.3.4, 8.10 (PLAN G2269): what `row`, a fit that a literal's body inside a local's initializer made to its shorter
     // end `omitted`, an Origin that the initializer omits, gives that Origin: the admissible sources of its longer end `bound` in each
     // literal from `body` outward, and of them those that the body of `omitted` classes; null with none (an Origin with no bound has no
-    // candidate, never an invented `static`, SPEC 15.4.4). `omitted` is no bound of itself. Nor is, where the literal's result names `omitted`, what
-    // the literal proves by itself: "A written result Type is the function's own contract, which the body proves" (SPEC 7.7.1; PLAN G4210), and the
-    // signature tells it. What a body stores no signature tells, so it bounds, `static` too (PLAN G2993). The receiver Origin of a Closure is one only
+    // candidate, never an invented `static`, SPEC 15.4.4). What the body proves to outlive `omitted` by its own premises, whatever value that takes, is no
+    // bound: `omitted` itself, what the well-formedness of the literal's inputs relates to it, and `static`, as a callee's relation that holds
+    // unconditionally gives none (SPEC 15.3.6, 7.7.1; PLAN G4210). The receiver Origin of a Closure is one only
     // where that Closure's body is the body of `omitted` or encloses it: a literal's own ρ reaches that body through its Type (RootOf), but
     // no result that leaves its call depends on it. What is left out stays in the fit's row, which `body` judges. The regions of a body are
     // read at a position of a Type (ResolveLocalResultOrigins), so the bound is read as the Origin of `ref/()`, a covariant one.
     private BoundOrigin? PublishedBound(in BindingObligation row)
     {
         var (bound, body, omitted) = (row.Longer!, row.Body, row.Shorter!);
-        var promised = body.Definition is { } maker && DeclaredResult(maker.Declaration) is { } result && this.MentionsOrigin(result, omitted);
         for (; body != omitted.Body && body.Definition?.Declaration is FunctionKoto { IsAnonymous: true } literal; body = EvaluatingBody(body))
         {
             var resolved = this.ResolveLocalResultOrigins(this.types.Reference(SemanticsKind.Ref, BoundType.Unit, bound), body, null);
@@ -275,8 +274,7 @@ public sealed partial class Binding
         for (var i = 0; i < Math.Max(bound.Operands.Count, 1); i++)
         {
             var operand = bound.Kind == OriginKind.Intersection ? bound.Operands[i] : bound;
-            if (!ReferenceEquals(operand, omitted) && !(promised && this.ProvesOriginOutlives(operand, omitted, row.Use, row.Body, row.Cases)) &&
-                this.ClassedIn(operand, omitted.Body) && (RoleOf(operand) != ProjectionRole.ClosureValue || RunsIn(operand, omitted.Body)))
+            if (!this.ProvesOriginOutlives(operand, omitted, row.Use, row.Body, row.Cases) && this.ClassedIn(operand, omitted.Body) && (RoleOf(operand) != ProjectionRole.ClosureValue || RunsIn(operand, omitted.Body)))
             {
                 named = named is null ? operand : this.Meet(named, operand);
             }
