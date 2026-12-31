@@ -402,7 +402,7 @@ public sealed partial class Binding
     {
         _ = ListOf(name.Parent!, out var application);
         var scope = this.ConstraintScope(application);
-        var context = this.TypeContext(application);
+        var context = this.TypeContext(OutsideRoot(application) ?? application);
         if (context.Position == TypePosition.Parameter || (context.Position == TypePosition.Result && AssumesResult(context.Owner)))
         {
             return;

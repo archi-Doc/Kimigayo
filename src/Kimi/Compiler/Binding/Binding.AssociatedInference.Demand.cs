@@ -146,7 +146,7 @@ public sealed partial class Binding
     // first): `GA.R0` before `GB.R0` (C4 ruling 17 C1), whichever is declared first; the module's name breaks a tie.
     private static string FullName(Koto declaration)
     {
-        var name = ((DeclarationContainerKoto)declaration).Name;
+        var name = HirTables.Symbol(declaration)!.Name;
         for (var outer = declaration.Parent; outer is not null; outer = outer.Parent)
         {
             if (outer is DeclarationContainerKoto { Parent: not null, Name.Length: > 0 } enclosing)
