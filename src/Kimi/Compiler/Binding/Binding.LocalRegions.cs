@@ -6905,7 +6905,7 @@ public sealed partial class Binding
         {
             if (scratch.Index.ContainsKey(node) && this.Region(node) is { Published.IsEmpty: true, BelowCount: not 0 } row && UnderLayersAlone(row, call))
             {
-                var at = (rows ??= this.RowsOf(type!, SlotScope.At(call, default))).GetValueOrDefault(node);
+                var at = PlacedIn(rows ??= this.RowsOf(type!, SlotScope.At(call, default)), node);
                 if (pass == 0)
                 {
                     this.JoinRow(node, at);

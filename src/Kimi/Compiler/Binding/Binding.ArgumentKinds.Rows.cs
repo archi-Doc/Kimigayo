@@ -200,7 +200,7 @@ public sealed partial class Binding
         var deferred = this.WasDeferred(part);
         if (deferred || this.KindOf(part) != PartKind.Aggregate || type is null)
         {
-            return deferred || this.OwnTypeAt(Core(part), pattern) is null;
+            return deferred || (this.OwnTypeAt(Core(part), pattern) is null && !(pattern.Kind == BoundTypeKind.Function && Core(part).Node is FunctionKoto header && WritesSignature(header)));
         }
 
         var (start, waits) = (this.OpenPosition(part), false);
@@ -219,6 +219,20 @@ public sealed partial class Binding
 
         this.ClosePosition(start);
         return waits;
+    }
+
+    // SPEC 10.5.2, 10.5.4: whether the header of an anonymous function writes each Type of its signature, so that the function's own Type adds nothing to that evidence.
+    private static bool WritesSignature(FunctionKoto header)
+    {
+        foreach (var parameter in header.Parameters)
+        {
+            if (parameter.Type is SyntaxFormKoto { Akind: KotoKind.InferredType })
+            {
+                return false;
+            }
+        }
+
+        return header.ReturnType is not null;
     }
 
     // J2 (PLAN G936, G1127 R2): whether the candidate has a position without evidence, of the rows CollectPositionNames reads: a
