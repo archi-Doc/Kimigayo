@@ -212,6 +212,27 @@ public sealed partial class Binding
     // and one in a nested signature's input (OutsideInputs).
     private static Koto JudgedAt(Koto use) => use is FunctionTypeKoto or FunctionKoto { IsAnonymous: true } ? use.Parent! : OutsideInputs(use);
 
+    // Where `row` is judged: its use so read, but for a condition on a per-call Origin of a nested signature around the use, which must follow from the inputs
+    // of the signature that quantifies the Origin (SPEC 15.3.4, 15.6.1): at the input that omits it, the innermost such one.
+    private static Koto JudgedAt(in BindingObligation row)
+    {
+        var (use, at) = (row.Use, JudgedAt(row.Use));
+        Enter(row.Longer!);
+        Enter(row.Shorter!);
+        return at;
+
+        void Enter(BoundOrigin end)
+        {
+            for (var i = 0; i < AtomCount(end); i++)
+            {
+                if (AtomAt(end, i) is { Kind: OriginKind.Input, Binder: { } signature } atom && IsWithin(use, signature) && !IsWithin(at, signature))
+                {
+                    at = InputType(signature, atom.InputIndex)!;
+                }
+            }
+        }
+    }
+
     // SPEC 15.6.1 (PLAN G2995): where a relation at the written Type `site` stands: there, but for one in an input of the innermost nested
     // signature around it (a Function Type's, a literal's), outside that signature and every Function Type it is written in. Four relations
     // come from there, each owed by a projection or by what it drops: a clause of its subject, a layer inside the subject, its evidence
@@ -1226,6 +1247,7 @@ public sealed partial class Binding
                 {
                     if (this.BoundInputType(signature, i) is { } input)
                     {
+                        input = signature is FunctionTypeKoto ? this.OwedType(input, InputType(signature, i)!) : input; // A clause's, as its contract states it.
                         this.AddTypePremises(environment, input, OriginPremiseRule.Input);
                         this.AddOwnerCase(environment, input);
                     }
