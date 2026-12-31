@@ -297,8 +297,7 @@ public partial class LocalOriginClauseTest
     // An exclusive target under a contravariant slot with equal target slots and the reversed outer premise (p2e's counterpart).
     [InlineData(Holder + Reader + "func f(a: ref/i32, b: ref/i32, p: ref/i32, q: ref/i32, r0: R<uniq{p}/H{a}>) -> i32\n    a outlives b\n    b outlives a\n    q outlives p\n    b outlives q\n    let r: R<uniq{q}/H{b}> = r0@move\n    return 0\n")]
     // A Type's own clause proven in an anonymous function: the input states `static`, which outlives every Origin, or the enclosing function states
-    // the premise. An input that names a sibling's per-call Origin, `(a: ref{b}/i32, b: ref/i32)`, is invalid (SPEC 15.3.4, 8.10;
-    // PLAN G972, the owner's O-403 (b)): OriginRelationDiagnosticTest's loc row.
+    // the premise. An input that names a sibling's per-call Origin, `(a: ref{b}/i32, b: ref/i32)`, gives none here: OriginRelationDiagnosticTest's loc row.
     [InlineData(Ordered + "func f() -> i32\n    let g = func (a: ref{static}/i32, b: ref/i32) -> i32\n        let s: Option<S{a: a, b: b}> = .None\n        return 0\n    return 0\n")]
     [InlineData(Ordered + "func outer(p: ref/i32, q: ref/i32) -> i32\n    p outlives q\n    let g = func [p, q] () -> i32\n        let s: Option<S{a: p, b: q}> = .None\n        return 0\n    return g()\n")]
     // Two lines that make p and q equal, applied to an occurrence's two clauses.
