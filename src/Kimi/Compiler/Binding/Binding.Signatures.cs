@@ -46,7 +46,7 @@ public sealed partial class Binding
     private readonly Dictionary<int, int> signatureHashes = [];
 
     // PLAN G140, G4001: the pairs of parts that one comparison has decided, SignatureEquals' (Proven or Refuted) and, in a query of its own,
-    // FormedRelation's.
+    // FormedRelation's or IdentityClasses.Distinct's (Unknown: no known difference).
     private readonly TypeMemo<(BoundType A, BoundType B), ConstraintProof> signaturePairs = new();
 
     // The hashes and comparisons of this run's duplicate check (SPEC 9.1).

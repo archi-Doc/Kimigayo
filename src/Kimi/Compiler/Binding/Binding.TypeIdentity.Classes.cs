@@ -114,28 +114,18 @@ public sealed partial class Binding
         // SPEC 8.2.3's Refuted at known heads (G1406-26 D1): whether `a` and `b` differ at a corresponding position where both heads are
         // known, which no premise can change (a premise joining them is itself an erroneous class, IdentityPremiseErrorRead), so such an
         // answer reads no class and no closure (8.3.3: it depends on no limited analysis). An abstract Type, a pair layer or an open
-        // position decides nothing here.
-        internal static bool Distinct(TyCtxt types, BoundType a, BoundType b)
+        // position decides nothing here. Each pair of parts is judged once in a query (signaturePairs), however many places share it.
+        internal static bool Distinct(Binding binding, BoundType a, BoundType b)
         {
-            if (ReferenceEquals(a, b) || !Known(a) || !Known(b))
+            var query = binding.signaturePairs.Begin(binding.storageVersion);
+            try
             {
-                return false;
+                return Distinct(binding, a, b, query);
             }
-
-            if (!SameHead(types, a, b))
+            finally
             {
-                return true;
+                binding.signaturePairs.End(query);
             }
-
-            for (var i = 0; i < a.Components.Count; i++)
-            {
-                if (Distinct(types, a.Components[i], b.Components[i]))
-                {
-                    return true;
-                }
-            }
-
-            return false;
         }
 
         // A known head (Distinct's): no abstract Type, pair layer or open position, so a check that read only the head and its arity read
@@ -764,6 +754,30 @@ public sealed partial class Binding
                 }
             }
 
+            return false;
+        }
+
+        private static bool Distinct(Binding binding, BoundType a, BoundType b, uint query)
+        {
+            if (ReferenceEquals(a, b) || !Known(a) || !Known(b) || binding.signaturePairs.TryGet((a, b), query, out _))
+            {
+                return false; // A pair met again has no difference: the first one ends the walk.
+            }
+
+            if (!SameHead(binding.types, a, b))
+            {
+                return true;
+            }
+
+            for (var i = 0; i < a.Components.Count; i++)
+            {
+                if (Distinct(binding, a.Components[i], b.Components[i], query))
+                {
+                    return true;
+                }
+            }
+
+            binding.signaturePairs.Set((a, b), query, ConstraintProof.Unknown);
             return false;
         }
 

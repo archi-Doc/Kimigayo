@@ -88,7 +88,7 @@ public sealed partial class Binding
     // never collide) by its forms alone; two closed ones that an Origin or a quantification structure alone tells apart may collide (step 4;
     // PLAN G3338, G3345). Readers: ReferencesRelate, Discovery's reference entries (DiscoverReferences).
     private bool ReadsTypeHead(BoundType a, BoundType b)
-        => !ReferenceEquals(a, b) && ReferenceEquals(a.Symbol, b.Symbol) && (a.HasAbstractPart || b.HasAbstractPart || !IdentityClasses.Distinct(this.types, a, b));
+        => !ReferenceEquals(a, b) && ReferenceEquals(a.Symbol, b.Symbol) && (a.HasAbstractPart || b.HasAbstractPart || !IdentityClasses.Distinct(this, a, b));
 
     // SPEC 8.9.2: the overlap of two paths of one Type over `a`'s conformance scope: `a`'s whole conditions and what holds where the pair's
     // references are one (FillOverlap over the relation's substitution; nothing within one reference). The pair's agreement is the Type's,
