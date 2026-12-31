@@ -2615,3 +2615,10 @@ An agent that did not work on the plan checked it on dev de6a395c6 (`artifacts/u
 - `Changes/2026-10-20 G170 Premise Dependencies and Inference PlanB.md`: 取り込み済み (closed 2027-01-01), moved from `implementing/` with its status line changed; the whole file is now frozen. Its units: Q-1476 (W-685), Q-1612 with Q-1637 (W-672), Q-1609 and Q-1613 (W-678), Q-1655 (W-681), Q-1759 and Q-1765 (W-725, W-726), Q-1761 and Q-1767 (W-727), Q-1760 and Q-1766 (W-728), Q-1482 and Q-1768 (W-730), Q-1796 (W-739), Q-1774, Q-1777, Q-1780 and Q-1666 (W-751), Q-1762 (W-764), Q-1890 (W-767).
 - Otherwise than the plan: the owner's design of 2026-12-29 (DECISIONS Q95) replaced its sections 4 and 6 in part (R7-M849, R7-M852; Q70, Q98, Q104).
 - Left: PLAN G3913 and G4041, which the check counts as not done, and G776, G3284, G3899 and G4071.
+
+## 2027-01-01 — Named Conditions closed
+
+An agent that did not work on the plan checked it (`artifacts/units/k-owner/plan-check/named-conditions.md`): <n> items, <n> done, <n> settled otherwise by a decision, <n> missing.
+
+- `Changes/2026-12-26 Named Conditions and Implementation Plan.md`: 取り込み済み (closed 2027-01-01), moved from `implementing/` with a status line added; the whole file is now frozen. Its units: Q-1800 (the map), U1 Q-1804 (W-737), U4a Q-1805 (W-746), U2 to U5 with SPEC (W-764; DECISIONS R7-M861, R7-M872 to R7-M876), U8 (W-776).
+- Otherwise than the plan: DECISIONS Q116 departs from its `CastTarget`; `ObjectUpcastResult` was split with U4.
