@@ -82,13 +82,13 @@ public sealed partial class SnapshotTest : IDisposable
         Assert.NotNull(snapshot.States[InputKey.File(Path.Combine(this.directory, "Lib", "lib.kimi"))].Content);
         Assert.Equal(
             [("A.kimi", nameof(DiagnosticCode.SourceReadFailed_Kd)), ("B.kimi", nameof(DiagnosticCode.MissingSyntax_Kd))],
-            Located(new Session(snapshot.Input).Check(snapshot, Target, CheckMode.Product, false).Output));
+            Located(new Session(snapshot.Input).Check(snapshot, Target, CheckMode.Product, false, TestContext.Current.CancellationToken).Output));
 
         var tested = this.WriteProject("Tested", "TestSources={\"t.kimi\"}", ("main.kimi", Valid), ("t.kimi", Tests));
         snapshot = Close(tested, TestInputs.Failing(Path.Combine(this.directory, "Tested", "t.kimi"), new UnauthorizedAccessException("denied")));
         var session = new Session(snapshot.Input);
-        Assert.True(session.Check(snapshot, Target, CheckMode.Product, false).Output.Accepted);
-        Assert.Equal([("t.kimi", nameof(DiagnosticCode.SourceReadFailed_Kd))], Located(session.Check(snapshot, Target, CheckMode.Test, false).Output));
+        Assert.True(session.Check(snapshot, Target, CheckMode.Product, false, TestContext.Current.CancellationToken).Output.Accepted);
+        Assert.Equal([("t.kimi", nameof(DiagnosticCode.SourceReadFailed_Kd))], Located(session.Check(snapshot, Target, CheckMode.Test, false, TestContext.Current.CancellationToken).Output));
     }
 
     // SPEC 23.2.1: the first observation of an input counts for every target and both modes, also where it changes while the others are read.
@@ -112,7 +112,7 @@ public sealed partial class SnapshotTest : IDisposable
         });
         Assert.Equal(asked, asked.Distinct());
         Assert.Equal(asked.Count, snapshot.States.Count);
-        Assert.All(before, x => AssertSame(x.Value, new Session(snapshot.Input).Check(snapshot, x.Key.Target, x.Key.Mode, x.Key.Debug).Output));
+        Assert.All(before, x => AssertSame(x.Value, new Session(snapshot.Input).Check(snapshot, x.Key.Target, x.Key.Mode, x.Key.Debug, TestContext.Current.CancellationToken).Output));
     }
 
     // SPEC 23.2.1: a listing and its files are observed at different times. A listed file that has gone is an absence, which the check reports; one that
@@ -135,7 +135,7 @@ public sealed partial class SnapshotTest : IDisposable
         });
         Assert.True(snapshot.States[InputKey.File(gone)].Absent);
         Assert.DoesNotContain(InputKey.File(late), snapshot.States.Keys);
-        Assert.Equal([("gone.kimi", nameof(DiagnosticCode.SourceReadFailed_Kd))], Located(new Session(snapshot.Input).Check(snapshot, Target, CheckMode.Product, false).Output));
+        Assert.Equal([("gone.kimi", nameof(DiagnosticCode.SourceReadFailed_Kd))], Located(new Session(snapshot.Input).Check(snapshot, Target, CheckMode.Product, false, TestContext.Current.CancellationToken).Output));
     }
 
     // SPEC 23.2.1: a check on a Snapshot is a check of the inputs that it holds, whatever became of the files: the tests also where only the
@@ -151,11 +151,11 @@ public sealed partial class SnapshotTest : IDisposable
         Assert.True(before[0].Accepted);
         var session = new Session(SourceIdentity.FromPath(project));
         var snapshot = session.Take();
-        AssertSame(before[0], session.Check(snapshot, units[0].Target, units[0].Mode, units[0].Debug).Output);
+        AssertSame(before[0], session.Check(snapshot, units[0].Target, units[0].Mode, units[0].Debug, TestContext.Current.CancellationToken).Output);
 
         Directory.Delete(Path.Combine(this.directory, "Lib"), true);
         Directory.Delete(Path.Combine(this.directory, "App"), true);
-        Assert.All(units.Zip(before), x => AssertSame(x.Second, session.Check(snapshot, x.First.Target, x.First.Mode, x.First.Debug).Output));
+        Assert.All(units.Zip(before), x => AssertSame(x.Second, session.Check(snapshot, x.First.Target, x.First.Mode, x.First.Debug, TestContext.Current.CancellationToken).Output));
     }
 
     // SPEC 23.2.2: a question outside the closed inputs is a violated contract: the check is Faulted, with its one record, and nothing is read
@@ -173,9 +173,9 @@ public sealed partial class SnapshotTest : IDisposable
         });
         var closed = asked;
         var session = new Session(snapshot.Input);
-        Assert.True(session.Check(snapshot, Target, CheckMode.Product, false).Output.Accepted);
-        AssertFaulted(session.Check(snapshot, Target, CheckMode.Test, false).Output);
-        AssertFaulted(new Session(SourceIdentity.FromPath(this.WriteProject("Other", string.Empty, ("main.kimi", Valid)))).Check(snapshot, Target, CheckMode.Product, false).Output);
+        Assert.True(session.Check(snapshot, Target, CheckMode.Product, false, TestContext.Current.CancellationToken).Output.Accepted);
+        AssertFaulted(session.Check(snapshot, Target, CheckMode.Test, false, TestContext.Current.CancellationToken).Output);
+        AssertFaulted(new Session(SourceIdentity.FromPath(this.WriteProject("Other", string.Empty, ("main.kimi", Valid)))).Check(snapshot, Target, CheckMode.Product, false, TestContext.Current.CancellationToken).Output);
         Assert.Equal(closed, asked);
 
         static void AssertFaulted(CheckOutput output)
@@ -283,7 +283,7 @@ public sealed partial class SnapshotTest : IDisposable
         var project = this.WriteProject("App", string.Empty);
         var folder = Path.GetDirectoryName(project)!;
         var both = Close(project, Listing("Foo.kimi", "foo.kimi"));
-        var output = new Session(both.Input).Check(both, Target, CheckMode.Product, false).Output;
+        var output = new Session(both.Input).Check(both, Target, CheckMode.Product, false, TestContext.Current.CancellationToken).Output;
         Assert.Equal(CheckOutcome.Blocked, output.Outcome);
         Assert.Contains("'Foo.kimi', 'foo.kimi'", Assert.Single(output.Diagnostics).Note, StringComparison.Ordinal);
         string[][] others = [["Foo.kimi"], ["foo.kimi"], ["foo.kimi", "Foo.kimi"], ["Foo.kimi", "FOO.kimi"]];
@@ -324,7 +324,7 @@ public sealed partial class SnapshotTest : IDisposable
         foreach (var (target, mode, debug) in Units(input, targets))
         {
             var (expected, inputs) = OnTheDisk(input, target, mode, debug);
-            var actual = session.Check(snapshot, target, mode, debug);
+            var actual = session.Check(snapshot, target, mode, debug, TestContext.Current.CancellationToken);
             AssertSame(expected, actual.Output);
             Assert.Equal(inputs.Recorded.Keys, actual.Inputs.Keys);
             Assert.NotEqual(CheckOutcome.Faulted, actual.Output.Outcome);

@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "project": { "type": "string", "description": "The project, as kimi check takes it, from the folder in which the server was started: a .kimiproj, a .kimi, a .kimisln with one project, or a folder. Without it: what kimi check selects there." },
+    "target": { "type": "string", "description": "One of the project's targets, such as x86_64-pc-windows-msvc. Without it: the project's only one, else this machine's." },
+    "debug": { "type": "boolean", "description": "The Debug setting. Without it: false." },
+    "mode": { "enum": ["Product", "Test"], "description": "Checks this unit alone. Without it: the Product, and the tests where the project has any." },
+    "base": { "type": "string", "pattern": "^[0-9a-f]{12,64}$", "description": "The number of a state that an answer showed, to check the same files again. Without it: the files as they are on the disk now." },
+    "start": { "type": "string", "pattern": "^(notChecked|diagnostics|changed|files):[1-9][0-9]*$", "description": "Where an answer goes on, as an answer named it; it needs base." }
+  }
+}
