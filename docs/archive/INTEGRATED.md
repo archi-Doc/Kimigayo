@@ -438,7 +438,7 @@ conditional designs/estimates are planning inputs, not adopted representations. 
 
 ## 2026-10-16 — Named alias declarations
 
-- [Named Alias Declarations](../proposals/2026-10-16%20Named%20Alias%20Declarations.md): 一部取り込み (open).
+- [Named Alias Declarations](../implementing/2026-10-16%20Named%20Alias%20Declarations.md): 一部取り込み (open).
   Intake: the owner requested an English specification-change and implementation plan after approving ordinary named
   alias declarations and their boundary rules. No section is integrated or frozen; implementation is unverified.
 - By the owner's explicit instruction, this plan takes precedence over SPEC and its references for its stated changes;
