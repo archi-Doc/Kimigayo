@@ -347,6 +347,10 @@ public sealed partial class Binding
                 return CandidateApplicability.Inapplicable;
             }
 
+            // SPEC 15.6.4 steps 1 and 2, 15.3.6: an Origin without a candidate is a local region of the call, opened before any argument is fitted: a recursive
+            // call's callee has the caller's own Origins, and a premise about the caller's says nothing of the call's.
+            this.OpenUnsolvedOrigins(call, origins.Slice(0, function.Origins.Count), solution.InputSpan());
+
             if (receiverSlot >= 0 && this.ParameterOf(solution.Signature, receiverSlot) is { } receiverPattern)
             {
                 var requiredReceiver = solution.Type(receiverPattern);
@@ -561,9 +565,6 @@ public sealed partial class Binding
                     return CandidateApplicability.Inapplicable;
                 }
             }
-
-            // SPEC 15.3.6: an Origin without a candidate is a local region of the call.
-            this.OpenUnsolvedOrigins(call, origins.Slice(0, function.Origins.Count), solution.InputSpan());
 
             // SPEC 10.8: required structural slots, length slots included, remain rankable. An open position closed by a later literal
             // default, or a slot an environment result left without evidence, still keeps the candidate pending.

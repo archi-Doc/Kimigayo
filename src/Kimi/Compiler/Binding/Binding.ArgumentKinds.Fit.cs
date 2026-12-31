@@ -353,8 +353,7 @@ public sealed partial class Binding
     // SPEC 10.2 row 2, 10.2.2, 3.6: a composite checked against its expected Type `type`: its value Type, the owner temporary's U at
     // `ref/U` (Materialization, `temporary`) else `type` itself, and at `ref/U` that temporary's shared borrow (TemporaryBorrow, `borrow`:
     // the operation's AdaptedType). FitComposite's Types at the trial's parameter Type, and the call's completion of them at the completed
-    // one (CompleteOperationTypes), so a callee Origin the solve opened only after the trial is the call's own region there, never the
-    // callee's atom (15.6.4 step 1, 15.3.6), and nothing is substituted twice.
+    // one (CompleteOperationTypes), so nothing is substituted twice.
     private BoundType ExpectedValueType(Koto part, BoundType type, BindingScope scope, out BoundType? temporary, out BoundType? borrow)
     {
         var node = KotoHelper.UnwrapParentheses(part);
