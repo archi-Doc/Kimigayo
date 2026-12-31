@@ -64,9 +64,10 @@ public sealed partial class MirBorrowsTest
     // abandons the comparison, whose own Loans end before the assumed continuation, so an exclusive borrow (cmp1, cmp2r, cmpo, cmpr,
     // cmpt, cmpk, the nested cmpn) or a Move (cmpm, cmptm) of the inspected root there is valid; its reachable twin cmp1n errs. Loans
     // others need stay: a reference used later (cmp3), a call's argument (cmpc) or reservation (cmpv), a call in a tuple operator's left
-    // operand (cmpl) or in a Contract comparison's (cmplk). Nothing else abandons it: `$abort` (cmpa), an exit its operand catches, whose
-    // join only assumed paths reach (cmpw; in cmpwy that exit abandons only the comparison opened inside its target), and a join with a
-    // path that did not abandon it (cmpj).
+    // operand (cmpl) or in a Contract comparison's (cmplk). Nothing else abandons it: `$abort` (cmpa) and a join with a path that did not
+    // abandon it (cmpj). An exit its operand catches does not either, but the comparison lies behind the exit's own stop alone (SPEC
+    // 14.10.3; DECISIONS Q123): what follows the exit in the operand is no path to it, so the Loan is not live there, behind a Never call
+    // as where the operand is reached (cmpw; cmpwy, whose exit stands in a comparison opened inside its target).
     // Each row is a body of `func <name>(c: bool) -> i32` after `var x = "x"`, returning 0, and its one problem or none.
     [Theory]
     [InlineData("ad4", "    let y = \"y\"\n    var us: [1 of ref/string] = [y@ref]\n    us[take(x@move)] = x@ref\n", "x")]
@@ -130,11 +131,11 @@ public sealed partial class MirBorrowsTest
     [InlineData(
         "cmpw",
         "    _ = x == label w: do\n        take(\"t\")\n        exit to w \"b\"\n        _ = poke(x@uniq)\n        exit to w \"c\"\n",
-        "poke(x@uniq) CallActivationConflict_Kd")]
+        "")]
     [InlineData(
         "cmpwy",
         "    var y = \"y\"\n    _ = x == label w: do\n        take(\"t\")\n        _ = y == pick((exit to w \"b\"), poke(y@uniq))\n        _ = poke(x@uniq)\n        exit to w \"c\"\n",
-        "poke(x@uniq) CallActivationConflict_Kd")]
+        "")]
     [InlineData("cmpj", "    _ = x == pick(if c => (return 1) else => take(\"t\"), poke(x@uniq))\n", "poke(x@uniq) CallActivationConflict_Kd")]
     public void ALoanStaysLiveIntoANeverFormsContinuation(string name, string body, string problem)
         => Assert.Equal(

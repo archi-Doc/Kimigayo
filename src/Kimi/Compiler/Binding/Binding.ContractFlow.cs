@@ -87,9 +87,10 @@ internal readonly record struct CallableFlow(short[] Nodes, List<(short[] Above,
 // Invariants: a node is an Origin at a position; the premises are the ones the callee's body may assume (of a nested body, those of its own
 // signature and environment alone, SPEC 15.6.4, and so of a value whose body no one sees), formed by the members that call retention forms them by, in their order (Binding.Retains);
 // each region that numbering leaves among the nodes is read at its value or its sources (AddRegionMeet). An Origin that only a handed callable
-// names has a node besides: two of them may relate the contract's through it. So has a
+// names has a node besides: two of them may relate the contract's through it. So has each name of the calling body that a given callable's own Type
+// writes, a node of that callable alone (NamesGiven): what it is given there may stand at another Origin that the signature asked for has. So has a
 // hidden part that names an Origin which the callable chooses, at some choice of it (ChoiceOf): what the part outlives there is told by its node alone.
-// A name that a nested callable has of the bodies around it has none: the callable's own row says what is asked at it (HandedCall.Names).
+// A name that a nested callable has of the bodies around it has none: the callable's own row says by number what is asked at it (HandedCall.Names).
 // A requirement's clauses are a part of its contract: the Origins that they name are nodes of it, and of one that is handed it (HandedPlace.Through). They meet
 // the body that no one sees as far as the graph itself leads (ClausePlaces): no second list says which of them count.
 // An edge holds in some Semantics case of the view. `static` is a node like any other (SPEC 15.6): a premise may place an Origin of the caller there.
@@ -147,6 +148,8 @@ public sealed partial class Binding
         named.ForEach(x => Node(x, adds: true));
         var shown = origins.Count; // A clause is a part of the contract, so what it names is one of these.
         var callables = Array.ConvertAll(handed.ToArray(), callable => this.CallableNodes(callable, Node, shown, meets, ClausesOf(callable), copies, view));
+        var related = origins.Count; // By these declarations: what those around a handed callable state of its names is no part of the contract (SPEC 15.6.4), so its own alone relates them.
+        var names = Array.ConvertAll(handed.ToArray(), callable => Array.ConvertAll(callable.Row == HandedRow.Visible && CallableCore(callable.Instance) is { } core ? this.NamesGiven(core, view) : [], Name));
         if (unstated || origins.Count > TyCtxt.FlowBound)
         {
             return ContractFlow.PastNodes;
@@ -175,7 +178,7 @@ public sealed partial class Binding
             }
             else if (callables[i].Nodes.Length >= 2)
             {
-                known.Add((handed[i], callables[i]));
+                known.Add((handed[i] with { Names = names[i] }, callables[i]));
             }
         }
 
@@ -193,7 +196,7 @@ public sealed partial class Binding
                 this.CollectOriginResolvers(environment);
             }
 
-            var at = new int[origins.Count];
+            var at = new int[related];
             for (var i = 0; i < at.Length; i++)
             {
                 at[i] = this.PremiseNode(environment, origins[i]);
@@ -280,6 +283,13 @@ public sealed partial class Binding
         {
             unstated |= named is null;
             return named ?? [];
+        }
+
+        // A node of the one callable: what comes to a name in its hands comes to no other's, and stands at no value of the contract.
+        (BoundOrigin Name, short Node) Name(BoundOrigin origin)
+        {
+            origins.Add(origin);
+            return (origin, (short)(origins.Count - 1));
         }
 
         short Node(BoundOrigin origin, bool adds)
@@ -1064,6 +1074,11 @@ public sealed partial class Binding
         return origins;
     }
 
+    // SPEC 15.6.4: the names of the calling body that the Type of a given callable has for its own contract: those that a Function value's signature writes, and those that a function item gives
+    // its function; a Closure's own stand in the signature asked for, and its names of the bodies around it in its own row (ContractFlow.Numbers). What was asked for in the place of one may be another Origin, which outlives it.
+    private BoundOrigin[] NamesGiven(BoundType callable, RetentionView view)
+        => callable.Kind == BoundTypeKind.Function ? Unchosen(this.CallableOrigins(this.InView(callable, view)), this.Binders([callable])) : Unchosen(this.types.GivenByItem(callable, view.Cases), []);
+
     // SPEC 15.6.4: the names of the bodies around a nested callable that its own clauses have.
     private List<BoundOrigin> NamedInClauses(FunctionKoto function, BindingSymbol definition, RetentionView view)
     {
@@ -1071,6 +1086,17 @@ public sealed partial class Binding
         var relations = this.StatedClauses(function) is { } stated ? stated.Relations.ToArray() : [];
         return [.. types.SelectMany(x => this.IdentityOrigins(this.InView(x, view))).Concat(relations.SelectMany(static x => new[] { x.Longer, x.Shorter }))
             .Where(x => x.OwnedType is null && this.types.IsAround(x, definition))];
+    }
+
+    // What binds the Origins that a call of a Function part of the Types chooses.
+    private IEnumerable<Koto?> Binders(BoundType[] types) => types.SelectMany(type => this.types.HandedCallables(type, out _).ToArray()).Select(static x => x.Binder);
+
+    // The Origins, each once, that no call chooses; no hidden part and not `static`.
+    private static BoundOrigin[] Unchosen(IEnumerable<BoundOrigin?> names, IEnumerable<Koto?> binders)
+    {
+        return [.. names.OfType<BoundOrigin>().Distinct().Where(x => x is { OwnedType: null, Kind: not OriginKind.Static } && !Chosen(x))];
+
+        bool Chosen(BoundOrigin origin) => (origin.Binder is { } binder && binders.Contains(binder)) || origin.Operands.Any(Chosen);
     }
 
     // SPEC 15.6.4, a body that the call does not see: the nodes of a callable's whole signature, the signatures inside it included, without the

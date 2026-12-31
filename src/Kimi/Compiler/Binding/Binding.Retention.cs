@@ -2149,6 +2149,7 @@ public sealed partial class Binding
 
         internal DeclaredWays? Ways { get; init; }
 
+        internal (BoundOrigin Name, short Node)[]? Names { get; init; }
     }
 
     // SPEC 15.6.4, 8.6.1 (design-t 13.3, 14.4; T3's c0): the row of a handed callable's record, TyCtxt.RecordOf's one decision, which
