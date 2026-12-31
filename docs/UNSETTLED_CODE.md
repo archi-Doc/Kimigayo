@@ -555,32 +555,9 @@ let mk = func [] ()
 - **Today** (dev b69fbed07 and Q-1765 alike): `UnprovenOriginRelation_Kd` at `x@follow = y`; with
   `k: ref/Hold<Two{a: origin a, b: origin b}>` in place of the two premises it is accepted.
 - **Cause:** what a signature gives by a Type's conformance conditions is read at the Type as written, before the premise makes `Q` that
-  Type (Binding, the premises of a declaration). It may turn by itself with Q-1666's list.
+  Type (Binding, the premises of a declaration). Q-1666's list has not turned it (dev W-761).
 - **Why it is not fixed:** no line says why a function would name a Struct with its two Origins by a premise on a Type parameter and not
   write it in the signature; it is a refusal, no harm, and `a outlives b` written out is the way.
-
-## UC24 A chain of 34 Contracts, or a tree of six, whose integer associated Type is one Type at every level
-
-- **Program:** one step is the Contract `Pq_<k>`; here one step, in the measured program 34 (folder `artifacts/units/g3277/t/int1-34`; `flt1-34` with `1.5`, invalid; `lim1-34` with a use that reaches the limit).
-
-  ```kimi
-  contract Pq
-      associate Next
-      associate Up is PrimitiveInteger
-  contract Pq_1: Pq
-      Self.(Pq).Next is Pq
-      Self.(Pq).Up is Self.(Pq).Next.(Pq).Up
-  func f<T>(x: ref/T.(Pq).Up) -> i32
-      T is Pq_1
-      let r: T.(Pq).Up = 1
-      return 0
-  public func main() => ()
-  ```
-- **Right by SPEC:** valid (8.2.3, 8.3.2, 8.7.4). The answers are right, their time is wrong.
-- **Today** (dev 44cc09a38): 33 steps take 8 CPU seconds, 34 take 39, and with `1.5` 57 to 72; with `Self.(Pq).Next.(Pq).Next.(Pq).Up` in place of `Self.(Pq).Next.(Pq).Up`, 50 steps take 14 and 70 take 296. A tree, with `Left` and `Right` in place of `Next`, takes 0.6 seconds at four levels, 4.5 at five and 40 at six (`t/trint-<levels>`).
-- **Cause:** from 34 steps on the closure of Up's class ends at its 32 rounds (SPEC 8.3.3), and a Limited reading keeps no rows. The check of the operators' directions (13.3.4: Binding, `OppositeRow`) asks the rows of the class again for every operator of every Type in it, and each time the walk goes over the whole class (`Enumerate`, `EnumerateMates`: 98 % of the time, `OppositeRow` 80 %). In the tree the class has 2^n Types, below any limit.
-- **Why it is not fixed:** no line says what a program of 34 Contracts one over the other does; 33 of them are judged in 8 CPU seconds, a tree of four levels in 0.6. Without the integer bound 36 steps take 1.5 CPU seconds.
-- **Also** (G3308 `r7-c2c3/k-32/chain{34,35,36}-i`): A contradiction behind the 32 rounds is seen up to 34 Contracts and not from 35 on: accepted, no caller can meet the premises.
 
 ## UC25 A region whose only lower end is an exclusive borrow of a raw Place
 
@@ -745,22 +722,6 @@ let mk = func [] ()
 - **Today** (Q-1758): accepted, but `check` takes about 65 s of CPU time. dev before it took 26 s and refused it (`InvalidAssociatedType_Kd`). With 30 such lines it takes about 6 s more than an empty program, with 10 no measurable time (`f2/q30`, `f2/q10`). With 200 and with 400 (`t-quad200-v`, `t-quad400-v`) neither dev nor Q-1758 came to an end within the run's limit.
 - **Cause:** not traced; the time stands in Binding's classes of Type identity (`IdentityClasses`) and grows much faster than the chain.
 - **Why it is not fixed:** nobody writes a function with fifty Type parameters that name each other in a row. No harm.
-
-## UC32 A Type at the round bound that an Error's kept operand reads first
-
-- **Program** (`artifacts/units/q1748/u2/rv5/p/a03-kept-then-let`; `Pq_70` refines a chain of 71 Contracts, each with its associated Types over the one before):
-
-  ```kimi
-  func f<T>(o: Option<T.(Pq).Up>, p: Option<T.(Pq).Up>, c: bool) -> i32
-      T is Pq_70
-      let r: Result<i32, i32> = o@move
-      let q = p
-      return 0
-  ```
-- **Right by SPEC:** invalid for `r`'s initializer (`TypeMismatch_Kd`); the limit of the implementation is reported where the use needs the answer, at `p`.
-- **Today:** both records stand, `AnalysisLimit_Kd` at `o` and not at `p` (Q-1748 U2). Before it: at `p`. In another order, in another block, in a Closure and in another body it stands at the use.
-- **Cause:** `Refusal.Reach` writes the record's node for a held question too, and the later question reads the kept answer without reaching the bound again.
-- **Why it is not fixed:** it needs an Error, a kept operand and a chain of more than 64 Contracts, and nobody writes that chain (with 4 to 64 no limit is met and nothing differs). No record is lost or added; no harm.
 
 ## UC33 A call whose argument reaches a Type past the height limit through a layer
 
@@ -3355,3 +3316,11 @@ public func main()
 - **Today:** `UnsatisfiedOriginRelation_Kd` at `n@ref` (W-763, Q-1800).
 - **Cause:** `Binding.CompleteTarget` gives the name the View Target's own Type where the target is that Type or a base of it; `NamedBase` compares without Origins. The test at run time is right.
 - **Why it is not fixed:** no harm, the name may do less than SPEC grants; an object has to be held behind a view with a narrower function than its own.
+
+## UC245 A chain of Types in which each names the next one twice
+
+- **Program:** `artifacts/units/m-conv/p/rp-g3188/atk2/wide12-v`: twelve structs, each of whose clauses asks the next one twice, so 2^12 Types.
+- **Right by SPEC:** VALID.
+- **Today:** `AnalysisLimit_Kd` since W-759 (Q-1842, dev 951fa3e47); accepted up to W-758. Its INVALID twin `artifacts/units/m-conv/p/rp-g3188/atk2/wide10-i` has the limit too, in the place of its own record.
+- **Cause:** the proof of one conformance asks at most 1,024, itself counted (SPEC 8.3.3, Limits; DECISIONS R7-M857).
+- **Why it is not fixed:** no harm, and unrealistic code (Agent Rule): an attacker wrote it, and nobody can say in one line what it does. Found by Back, 12-31.
