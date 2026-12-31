@@ -1221,6 +1221,11 @@ public sealed partial class Binding
         if (use is MemberAccessKoto { Right: not ParenthesizedTypeKoto } or GenericsKoto or SyntaxFormKoto { Akind: KotoKind.RootName } || (use is not null && TypeSpelling(use) is not null))
         {
             var path = this.NamePath(use!, scope);
+            if (use is SyntaxFormKoto { Operands: [{ } rooted] } && path.End == PathEnd.Projection)
+            {
+                return this.DiscoverWritten(source, rooted, scope, subject);
+            }
+
             if (use is MemberAccessKoto member && path.End == PathEnd.Projection)
             {
                 var receiver = member.Left is MemberAccessKoto { Right: ParenthesizedTypeKoto } qualified ? qualified.Left : member.Left;

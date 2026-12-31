@@ -51,7 +51,7 @@ public sealed partial class Binding
                 return written.OriginEntries;
             }
 
-            if (writer.Parent is not (ParenthesizedTypeKoto or TypeSemanticsKoto { IsTransparentWrapper: true }))
+            if (writer.Parent is not (ParenthesizedTypeKoto or TypeSemanticsKoto { IsTransparentWrapper: true } or SyntaxFormKoto { Akind: KotoKind.RootName }))
             {
                 return null;
             }
