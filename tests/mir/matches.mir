@@ -345,7 +345,7 @@ fn guarded @138
       drop _7 -> bb18 [keep] @150 s3
   bb18:
       StorageDead(_7) @150 s3
-      unreachable check bb1 @155 s1
+      goto bb1 @155 s1
   bb19:
       switch const true [1: bb38, otherwise: bb37] @172 s1
   bb20:
@@ -390,7 +390,7 @@ fn guarded @138
       _8 = const 2_i32 @168 s4
       goto bb29 @168 s4
   bb31:
-      unreachable check bb26 @167 s4
+      goto bb26 @167 s4
   bb32:
       drop _13 -> bb33 [keep] @161 s5
   bb33:
@@ -403,7 +403,7 @@ fn guarded @138
       drop _13 -> bb36 [keep] @161 s5
   bb36:
       StorageDead(_13) @161 s5
-      unreachable check bb1 @170 s1
+      goto bb1 @170 s1
   bb37:
       unreachable @142 s1
   bb38:
@@ -412,7 +412,7 @@ fn guarded @138
       _8 = const 0_i32 @173 s6
       goto bb27 @173 s6
   bb40:
-      unreachable check bb1 @173 s1
+      goto bb1 @173 s1
   bb41:
       StorageDead(_3) @143 s1
       StorageDead(_2) @142 s1
@@ -547,7 +547,7 @@ fn quarter @199
       goto bb10 @208 s3
   bb12:
       StorageDead(_6) @208 s3
-      unreachable check bb2 @208 s1
+      goto bb2 @208 s1
   bb13:
       goto bb15 check bb16 @212 s1
   bb14:
@@ -724,7 +724,7 @@ fn divergentGuard @256
       _4 = writeLine(move _6) -> bb6 @263 s3
   bb5:
       FakeRead(_2) @261 s2
-      goto bb4 check bb3 @261 s2
+      switch copy _3 [0: bb3, otherwise: bb4] @261 s2
   bb6:
       StorageDead(_6) @267 s3
       drop _5 -> bb7 [keep] @267 s3
@@ -809,7 +809,7 @@ fn loopingGuard @274
       EndBorrow(_4) @278 s2
       StorageDead(_4) @278 s2
       FakeRead(_2) @280 s2
-      goto bb4 check bb3 @280 s2
+      switch copy _3 [0: bb3, otherwise: bb4] @280 s2
   bb8:
       StorageDead(_10) @288 s4
       drop _9 -> bb9 [keep] @288 s4
@@ -904,9 +904,9 @@ fn neverBranches @316
       StorageDead(_2) @321
     * _1 = fail() -> ! check bb5 @326 s2
   bb4:
-      unreachable check bb1 @322
+      goto bb1 @322
   bb5:
-      unreachable check bb1 @325
+      goto bb1 @325
   bb6:
       StorageDead(_1) @319
       unreachable @318
@@ -1344,7 +1344,7 @@ fn returnTransfer @477
       drop _5 -> bb20 [elide] @489 s1
   bb20:
       StorageDead(_5) @489 s1
-      unreachable check bb1 @492
+      goto bb1 @492
   bb21:
       StorageDead(_3) @482
       drop _2 -> bb22 [elide] @479
@@ -1688,13 +1688,13 @@ fn nestedSubjects @561
       drop _8 -> bb25 [elide] @584 s2
   bb25:
       StorageDead(_8) @584 s2
-      unreachable check bb4 @587 s1
+      goto bb4 @587 s1
   bb26:
       StorageDead(_6) @577 s1
       drop _5 -> bb27 [keep] @573 s1
   bb27:
       StorageDead(_5) @573 s1
-      unreachable check bb1 @576
+      goto bb1 @576
   bb28:
       StorageDead(_3) @566
       drop _2 -> bb29 [elide] @563
@@ -1910,7 +1910,7 @@ fn abortAfterAcquisition @642
       drop _5 -> bb5 [keep] @655 s1
   bb5:
       StorageDead(_5) @655 s1
-      unreachable check bb1 @657
+      goto bb1 @657
   bb6:
       unreachable @647
   bb7:
@@ -1918,7 +1918,7 @@ fn abortAfterAcquisition @642
     * _8 = fail() -> ! check bb8 @662 s2
   bb8:
       StorageDead(_8) @662 s2
-      unreachable check bb1 @662
+      goto bb1 @662
   bb9:
       StorageDead(_3) @648
       StorageDead(_2) @647

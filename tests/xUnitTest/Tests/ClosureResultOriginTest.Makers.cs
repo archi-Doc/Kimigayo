@@ -431,15 +431,16 @@ public partial class ClosureResultOriginTest
     public void AReturnedClosureHandedToAFunctionTypeIsReadAsItIsCalled(string source, string handed, string called, string captured, string records)
         => Assert.Equal((captured + records, records), (Records(source.Replace("CALL", handed)), Records(source.Replace("CALL", called))));
 
-    // SPEC 15.8.2, 15.6.4 (PLAN G3872): a maker that a Callable clause calls gives its Closure, or a function's item, with the Origin of its body's local still in
-    // the signature: the call of such a value is the located limit (valid; an internal error before). It is accepted where the maker is called directly. The item
-    // has a record of its own where it is written, since its Type argument is not `static`.
+    // SPEC 15.8.2, 15.6.4 (PLAN G3872, G4188): a maker that a Callable clause calls gives its Closure, or a function's item, with the Origin that its result
+    // publishes for a borrow of its body's local at an input: only `static` outlives it, and p does, as where the maker is called directly. (The located limit
+    // before, since the signature named an Origin that no call of the maker had imaged.) The item has a record of its own where it is written, since its Type
+    // argument is not `static`.
     [Theory]
-    [InlineData("func [] (x: ref{r}/i32) -> i32 => 0", "run(mk@move)", "Unsupported_Kd h(p)")]
-    [InlineData("sink<ref{r}/i32>", "run(mk@move)", "UnsatisfiedOriginRelation_Kd sink<ref{r}/i32>; Unsupported_Kd h(p)")]
+    [InlineData("func [] (x: ref{r}/i32) -> i32 => 0", "run(mk@move)", "")]
+    [InlineData("sink<ref{r}/i32>", "run(mk@move)", "UnsatisfiedOriginRelation_Kd sink<ref{r}/i32>")]
     [InlineData("func [] (x: ref{r}/i32) -> i32 => 0", "mk()", "")]
     [InlineData("func [] (x: ref/i32) -> i32 => 0", "run(mk@move)", "")]
-    public void ARuleThatACallableClauseFetchesIsCalledOrIsALimit(string rule, string fetch, string records)
+    public void ARuleThatACallableClauseFetchesIsCalled(string rule, string fetch, string records)
         => Assert.Equal(records, Records("func sink<T>(x: T) -> i32 => 0\nfunc run<F, R>(f: F) -> R\n    F is Callable<() -> R>\n    return f()\nfunc k(p: ref{static}/i32) -> i32\n" +
             $"    let mk = func [] ()\n        let n: i32 = 1\n        let r = n@ref\n        return {rule}\n    let h = {fetch}\n    return h(p)\n" + MainUnit));
 

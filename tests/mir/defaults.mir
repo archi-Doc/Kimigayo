@@ -66,8 +66,6 @@ defaulttemplate halt#1 @125
   bb0:
     * _0 = intrinsic Abort(const "halt") -> ! check bb1 @125
   bb1:
-      unreachable check bb2 @125
-  bb2:
       return @125
 defaulttemplate evaluate#1 @140
   _0: i32 return @136
@@ -134,7 +132,7 @@ defaulttemplate evaluate#1 @140
       drop _6 -> bb15 [keep] @159 s2
   bb15:
       StorageDead(_6) @159 s2
-      unreachable check bb2 @161 s1
+      goto bb2 @161 s1
   bb16:
       unreachable @151 s1
   bb17:
@@ -146,7 +144,7 @@ defaulttemplate evaluate#1 @140
       _7 = const 0_i32 @166 s3
       goto bb18 @166 s3
   bb20:
-      unreachable check bb2 @166 s1
+      goto bb2 @166 s1
   bb21:
       StorageDead(_4) @152 s1
       StorageDead(_3) @151 s1
@@ -473,12 +471,10 @@ fn stopped @131
       StorageLive(_2) @133
     * _2 = intrinsic Abort(const "halt") -> ! check bb2 @125 s1
   bb1:
-      _0 = halt(move _1, move _2) -> bb4 @133
+      _0 = halt(move _1, move _2) -> bb3 @133
   bb2:
-      unreachable check bb3 @125 s1
-  bb3:
       goto bb1 @125 s1
-  bb4:
+  bb3:
       StorageDead(_2) @133
       StorageDead(_1) @135
       unreachable @133
@@ -582,7 +578,7 @@ fn replicas @170
       drop _8 -> bb16 [keep] @159 s4
   bb16:
       StorageDead(_8) @159 s4
-      unreachable check bb3 @161 s3
+      goto bb3 @161 s3
   bb17:
       unreachable @151 s3
   bb18:
@@ -594,7 +590,7 @@ fn replicas @170
       _9 = const 0_i32 @166 s5
       goto bb19 @166 s5
   bb21:
-      unreachable check bb3 @166 s3
+      goto bb3 @166 s3
   bb22:
       StorageDead(_6) @152 s3
       StorageDead(_5) @151 s3
@@ -664,7 +660,7 @@ fn replicas @170
       goto bb41 @159 s8
   bb41:
       StorageDead(_18) @159 s8
-      unreachable check bb28 @161 s7
+      goto bb28 @161 s7
   bb42:
       unreachable @151 s7
   bb43:
@@ -676,7 +672,7 @@ fn replicas @170
       _19 = const 0_i32 @166 s9
       goto bb44 @166 s9
   bb46:
-      unreachable check bb28 @166 s7
+      goto bb28 @166 s7
   bb47:
       StorageDead(_16) @152 s7
       StorageDead(_15) @151 s7
