@@ -279,36 +279,74 @@ public sealed partial class Binding
         this.EndSite(frame);
     }
 
-    // SPEC 8.2.1, 15.6.1, 15.3.6: the Constraints of each Type that a body infers over regions of its own (FormInferredType), asked as a call's own Types are (RequireCallTypes), once those regions have
-    // closed: as the Type is formed, by the rows that it left, or else with each region read as its candidate, in each Semantics case.
+    // SPEC 8.2.1, 15.6.1, 15.3.6: the clauses of each Type that a body infers over regions of its own (FormInferredType), asked where a call's own Types are (RequireCallTypes), once those regions
+    // have closed.
     private void JudgeInferredTypes()
     {
         for (var i = 0; i < this.obligations.Count; i++)
         {
-            if (this.obligations[i] is not { Kind: BindingObligationKind.TypeFormation, Deadline: BindingDeadline.BodyOrigins, Type: { } type, Use: var use } || this.Refused(use))
+            if (this.obligations[i] is not { Kind: BindingObligationKind.TypeFormation, Deadline: BindingDeadline.BodyOrigins, Type: { } type, Use: var use, Body: var body } || this.Refused(use))
             {
                 continue;
             }
 
-            var (scope, frame) = (this.ConstraintScope(use), this.BeginSite(use));
-            var proof = this.CheckTypeConstraints(type, scope, use);
-            if (proof == ConstraintProof.Unknown && BodyOwner(use) is { } function)
+            var (frame, proof) = (this.BeginSite(use), ConstraintProof.Proven);
+            this.BeginProof(use);
+            foreach (var part in new WellFormedPremises(this, type, default, type, null, WellFormedSubject.InferredType, null, use, default).Parts)
             {
-                var (varying, borrows) = (this.VaryingBinders(function) ?? BorrowPattern.None, BorrowPattern.None);
-                do
+                for (var holder = part.FormsClause ? part.Symbol?.Declaration as DeclarationContainerKoto : null; holder is { IsRoot: false }; holder = holder.Parent as DeclarationContainerKoto)
                 {
-                    proof = this.CheckTypeConstraints(new ClosedOrigins(this, function, scope.Owner, borrows).Part(type, OriginVariance.Covariant), scope, use);
+                    for (var clause = 0; clause < holder.ConstraintNodes.Count; clause++)
+                    {
+                        proof = CombineProof(proof, this.CheckInferredClause(part, holder.ConstraintNodes, clause, use, this.BodyFunction(body)), true);
+                    }
                 }
-                while (proof == ConstraintProof.Proven && !(borrows = borrows.Next(varying)).IsNone);
             }
 
-            this.RequireClauses(use, proof, BindingMode.Final);
+            this.RequireClauses(use, this.EndCallProof(proof), BindingMode.Final);
             this.EndSite(frame);
         }
     }
 
-    // A Type with each region of the body of `function` read as its candidate in the case whose borrows are `borrows`; each region so read outlives it (SPEC 15.6.5; Take).
-    private struct ClosedOrigins(Binding binding, Koto function, Koto owner, BorrowPattern borrows) : IPartRewrite
+    // One clause of `part`, a Type that the body of `function` infers at `use`: as the part is formed, by the rows that it left (NotOwed, LeftToBody), or else with each region of the body read as its
+    // candidate, in each Semantics case.
+    private ConstraintProof CheckInferredClause(BoundType part, IReadOnlyList<Koto> clauses, int clause, Koto use, Koto? function)
+    {
+        var (scope, facts) = (this.ConstraintScope(use), this.JudgingFacts);
+        var proof = Ask(part);
+        if (proof == ConstraintProof.Unknown)
+        {
+            var (varying, borrows) = (this.VaryingBinders(use) ?? BorrowPattern.None, BorrowPattern.None);
+            do
+            {
+                this.JudgingFacts = facts; // What the clause left as it is formed is no answer.
+                proof = Ask(Closed(borrows));
+            }
+            while (proof == ConstraintProof.Proven && !(borrows = borrows.Next(varying)).IsNone);
+        }
+
+        return proof;
+
+        ConstraintProof Ask(BoundType at)
+            => this.CheckConstraints(clauses, new CallSubstitution(at.Symbol!.Declaration, (BoundType[])at.Components, origins: (BoundOrigin[])at.OriginArguments), scope, QuerySite.Nested, only: clause);
+
+        BoundType Closed(BorrowPattern borrows)
+        {
+            var query = this.rewrittenParts.Begin(this.storageVersion);
+            try
+            {
+                return new ClosedOrigins(this, function, scope.Owner, borrows, query).Part(part, OriginVariance.Covariant);
+            }
+            finally
+            {
+                this.rewrittenParts.End(query);
+            }
+        }
+    }
+
+    // A Type with each region of the body of `function` read as its candidate in the case whose borrows are `borrows`, each distinct part once (`query`, a rewrittenParts query); each region so read
+    // outlives it (SPEC 15.6.5; Take).
+    private struct ClosedOrigins(Binding binding, Koto? function, Koto owner, BorrowPattern borrows, uint query) : IPartRewrite
     {
         public BoundOrigin Origin(BoundOrigin origin, OriginVariance variance, int place = -1)
         {
@@ -321,7 +359,16 @@ public sealed partial class Binding
             return binding.LeastMeet(read, owner);
         }
 
-        public BoundType Part(BoundType part, OriginVariance variance, in PartSite at = default) => part.CarriesOrigin ? binding.RebuildEachPart(part, variance, ref this) : part;
+        public BoundType Part(BoundType part, OriginVariance variance, in PartSite at = default)
+        {
+            if (!binding.rewrittenParts.TryGet(part, query, out var closed))
+            {
+                closed = part.CarriesOrigin ? binding.RebuildEachPart(part, variance, ref this) : part;
+                binding.rewrittenParts.Set(part, query, closed);
+            }
+
+            return closed!;
+        }
     }
 
     // SPEC 15.2.2, 15.6.1: the meet without each operand that the premises of `owner` prove to outlive another one, or `static`, so that a premise that names what is left answers.
