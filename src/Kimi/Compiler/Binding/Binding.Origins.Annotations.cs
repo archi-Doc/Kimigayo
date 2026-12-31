@@ -961,7 +961,7 @@ public sealed partial class Binding
         // Explicit, and Expression until PLAN G2771 c2 gives a body expression's Type the Origins its expression infers. A slot beside written braces has
         // its rule in an expression, inferred (SPEC 15.4.4; temporary: PLAN G2771); so has one that a local without an initializer declares, whose
         // first assignments infer it (temporary: PLAN G2976).
-        var unread = (context.Position == TypePosition.Expression && BracedName(use) is not null) || (AnnotatedLocal(use) is not null && this.Declares(use));
+        var unread = (context.InExpression && BracedName(use) is not null) || (AnnotatedLocal(use) is not null && this.Declares(use));
         this.Record(use, unread ? BindingRequirement.Unsupported : BindingRequirement.MissingOrigin, []);
         return unread ? null : this.OriginOverFailure(use, scope);
 

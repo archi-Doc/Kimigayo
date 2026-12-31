@@ -764,6 +764,8 @@ public partial class OriginRedesignTest
     [InlineData("$struct P\n    public var k: He.Kind = He.Kind.No\n    public init() => ()", "MissingOriginBinding_Kd 12:19")]
     [InlineData("$open struct Kp\n    public init(k: El.Kind) => ()\nstruct P : Kp\n    public init() : base(He.Kind.No) => ()", "")]
     [InlineData("open struct Bx\n    public group Lim\n        public let max: isize = 3\n    public init() => ()\nopen struct By {origin d} : Bx\n    public let r: ref{d}/i32\n    public init(r: ref{d}/i32) : base() => self.r = r\nstruct P\n    public var c: [By.Lim.max of i32] = [1, 2, 3]\n    public init() => ()\nfunc f(c: [By.Lim.max of i32]) -> i32 => c[0]", "")]
+    [InlineData("open struct Bx\n    public group Lim\n        public let max: i32 = 3\n    public init(n: i32) => ()\nopen struct By {origin d} : Bx\n    public init() : base(0) => ()\nfunc f(n: i32 = By.Lim.max) -> i32 => n", "")]
+    [InlineData("open struct Bx\n    public group Lim\n        public let max: i32 = 3\n    public init(n: i32) => ()\nopen struct By {origin d} : Bx\n    public init() : base(0) => ()\nstruct P : Bx\n    public init() : base(By.Lim.max) => ()", "")]
     [InlineData("$open struct Hi {origin d} : El{d}\n    public var last: Option<Self.Mark>\n    public init() : base() => self.last = .None\n    public func put(self: uniq/Self, m: Hi{d}.Mark) -> () => self.last = .Some(m@move)\n    public func set(self: uniq/Self, m: Hi.Mark) -> () => self.last = .Some(m@move)", "UnprovenOriginRelation_Kd 15:77")]
     [InlineData("open struct Duo<A, B> {origin c}\n    public init() => ()\n    public struct Mark\n        public let a: A\n        public let b: B\n        public let r: ref{c}/i32\nopen struct Twice<K> {origin t} : Duo<K, K>{t}\n    public init() : base() => ()\nopen struct Thrice<K> {origin e} : Twice<K>{e}\n    public init() : base() => ()\nfunc f<K>(m: Twice<K>.Mark) -> K => m.b@move\nfunc g(m: Thrice<i32>.Mark) -> i32 => m.r@follow + m.a", "")]
     [InlineData("open struct El\n    public enum Kind\n        One\n        Two\n    public init() => ()\nopen struct He {origin d} : El\n    public let r: ref{d}/i32\n    public init(r: ref{d}/i32) : base() => self.r = r\nstruct P\n    public let k: He.Kind", "MissingOriginBinding_Kd 10:19")]
@@ -1075,8 +1077,8 @@ public partial class OriginRedesignTest
     [InlineData("open struct Cu {origin c}\n    public init(v: ref{c}/i32) => ()\nstruct Dk {origin a}: Cu{origin k}\n    public init(v: ref{a}/i32): base(v) => ()\n    public func g(self: ref/Self, z: ref{k}/i32) -> i32 => 0", "InvalidOriginBinding_Kd k")]
     public void StorageDeclaresNoOrigin(string source, string records) => Assert.Equal(records, Unplaced(OneSlot + TwoSlots + source));
 
-    // SPEC 15.3.4: in a nested signature's input a slot that braces leave unwritten is a new Origin for each call; in a body's expression it is inferred,
-    // which Binding does not form yet (temporary: PLAN G2771).
+    // SPEC 15.3.4: in a nested signature's input a slot that braces leave unwritten is a new Origin for each call; in an expression (a body, a default, a Property's
+    // initializer) it is inferred, which Binding does not form yet (temporary: PLAN G2771).
     [Theory]
     [InlineData("func f(x: ref/i32, cb: (Pair{a: x}) -> i32) -> i32 => 0", "")]
     [InlineData("func f(x: ref/i32, cb: (owner/(Pair{a: x})) -> i32) -> i32 => 0", "")]
@@ -1084,6 +1086,9 @@ public partial class OriginRedesignTest
     [InlineData("func f(x: ref/i32, cb: (Pair{a: x, b: x}) -> i32) -> i32 => 0", "")]
     [InlineData("struct H {origin k}\n    public let cb: (Pair{a: k}) -> i32", "")]
     [InlineData("func f(x: ref/i32) -> Option<Pair{a: x, b: x}>\n    return Option<Pair{a: x}>.None", "Unsupported_Kd Pair{a: x}")]
+    [InlineData("func f(p: Option<Pair{a: static, b: static}> = Option<Pair{a: static}>.None) -> i32 => 0", "Unsupported_Kd Pair{a: static}")]
+    [InlineData("struct P\n    public var p: Option<Pair{a: static, b: static}> = Option<Pair{a: static}>.None", "Unsupported_Kd Pair{a: static}")]
+    [InlineData("struct P\n    public var p: Option<Pair{a: static}>", "MissingOriginBinding_Kd Pair{a: static}")]
     public void WhatBracesLeaveIsPerCallInAnInput(string source, string records) => Assert.Equal(records, Unplaced(TwoSlots + Inner("\n", string.Empty) + Projected + source));
 
     // SPEC 15.3.1: a Contract, a group and a length have no slots: no list on their names passes in silence.
