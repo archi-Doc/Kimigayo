@@ -205,7 +205,7 @@ public sealed partial class Binding
                 var source = obligation.Clause is not null ? OriginRowSource.Declared : obligation.WellFormed ? OriginRowSource.WellFormed : OriginRowSource.Fit;
                 var cases = this.InBody(obligation.Cases, obligation.Use, obligation.Body);
                 var unit = this.OriginUnit(obligation.Body);
-                unit.Add(new(obligation.Site ?? obligation.Use, longer, shorter, obligation.Equality, source, obligation.Clause, obligation.Type, cases, obligation.FixedBy, supplier, this.OwnRelation(obligation)));
+                unit.Add(new(obligation.Site ?? obligation.Use, longer, shorter, obligation.Equality, source, obligation.Clause, obligation.Type, cases, obligation.FixedBy, supplier));
                 this.AddRegionValueRows(unit, longer, obligation, cases);
                 this.AddRegionValueRows(unit, shorter, obligation, cases);
             }
@@ -236,7 +236,7 @@ public sealed partial class Binding
             {
                 foreach (var entry in row.Published)
                 {
-                    unit.Add(new(obligation.Site ?? obligation.Use, this.ResolveReceiver(this.CompletedOrigin(entry.Origin)), region, false, OriginRowSource.Fit, null, null, cases.And(entry.Cases), null, entry.Origin, false));
+                    unit.Add(new(obligation.Site ?? obligation.Use, this.ResolveReceiver(this.CompletedOrigin(entry.Origin)), region, false, OriginRowSource.Fit, null, null, cases.And(entry.Cases), null, entry.Origin));
                 }
             }
         }
@@ -272,7 +272,7 @@ public sealed partial class Binding
         {
             var longer = this.InternAtom(slice, draft.Longer, draft.Site, part);
             var shorter = this.InternAtom(slice, draft.Shorter, draft.Site, part);
-            builder.Rows.Add(new(SourceRef.Of(draft.Site), longer, shorter, draft.Equality, draft.Source, draft.Clause, draft.Destination, draft.Cases, draft.FixedBy, draft.Supplier, draft.Own));
+            builder.Rows.Add(new(SourceRef.Of(draft.Site), longer, shorter, draft.Equality, draft.Source, draft.Clause, draft.Destination, draft.Cases, draft.FixedBy, draft.Supplier));
         }
     }
 
@@ -339,6 +339,5 @@ public sealed partial class Binding
         BoundType? Destination,
         RegionCases Cases,
         Koto? FixedBy,
-        BoundOrigin Supplier,
-        bool Own);
+        BoundOrigin Supplier);
 }

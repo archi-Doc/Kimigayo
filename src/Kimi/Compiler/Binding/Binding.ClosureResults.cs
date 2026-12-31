@@ -43,13 +43,13 @@ public sealed partial class Binding
     // reader, which keeps X.
     private static readonly List<string> SolvedResultOrigins = [CallResultName];
 
-    // Whether `origin` is a fixed Origin of a literal's result to which each call of the Closure gives a meaning: the one it solves (SolvedResultOrigins), or
-    // the one it images.
-    internal static bool SolvedAtCalls(BoundOrigin origin)
-        => IsCallResult(origin) || (FixedByResult(origin) && origin.Slot == 0 && ((FunctionKoto)origin.Binder!).Origins.Count != 0);
-
     // Whether `origin` is a literal's call result atom, which each call of the Closure images (CallAtoms.Result).
     private static bool IsCallResult(BoundOrigin origin) => FixedByResult(origin) && origin.Slot == CallResultSlot;
+
+    // Whether `origin` is a fixed Origin of a literal's result to which each call of the Closure gives a meaning: the one it solves (SolvedResultOrigins), or
+    // the one it images.
+    private static bool SolvedAtCalls(BoundOrigin origin)
+        => IsCallResult(origin) || (FixedByResult(origin) && origin.Slot == 0 && ((FunctionKoto)origin.Binder!).Origins.Count != 0);
 
     // SPEC 15.8.2, 15.6.5: the inferred result a classified Closure publishes for `inferred`, with the regions of its body resolved
     // (ResolveLocalResultOrigins) and read with what a Closure that carries them needs (BindCarried), as is each returned value's Type for its fit
@@ -87,7 +87,7 @@ public sealed partial class Binding
     // there for every c); an upper bound, or a lower one that leads to a fixed or finite Origin (LowersLead), at a contravariant one (O-1028 (B);
     // where only finite Origins, which count for nothing there, bound the region, the refusal is temporary, until PLAN G2769's chain read); a source or such a
     // lower bound at an invariant one (15.8.2: "no source, from which the body's relations lead to no fixed or finite Origin"). The source column
-    // reads LocalRegionSources, where a well-formedness upper bound, but an own one, that reaches a fixed Origin is a source until PLAN G2769's fits-only source
+    // reads LocalRegionSources, where a well-formedness upper bound that reaches a fixed Origin is a source until PLAN G2769's fits-only source
     // (that remainder is G2769's: its change of the column removes it); the fixed lower end is PLAN G1982 (1)'s. Positions of several variances
     // have no row: X stays fixed there (R7-M466's temporary row, PLAN G1982 (1)). Indexed by OriginVariance; Unused (X not named) has none.
     private static readonly RegionBounds?[] PerCallRows =
@@ -195,8 +195,8 @@ public sealed partial class Binding
     // over regions with no upper bound, invariant ones alone over regions with no source, each with no lower bound that leads to a fixed or finite
     // Origin). It stands for every caller where a fixed Origin leads to a region it stands for at a contravariant position (15.8.2: only
     // `static` outlives it). Temporary in any other result, each remainder with one owner: PLAN G2769 (its chain read and fits-only source) for a
-    // contravariant region whose upper bounds lead from no fixed Origin and an invariant region whose only source is a well-formedness
-    // bound that is no own relation; PLAN G1982 (1) for positions of several variances, where each call solves the region too (15.8.2), and an invariant region with a fixed
+    // contravariant region whose upper bounds lead from no fixed Origin (an invariant region whose only source is a well-formedness
+    // bound is published as that source, HeldValue); PLAN G1982 (1) for positions of several variances, where each call solves the region too (15.8.2), and an invariant region with a fixed
     // lower end, which it is (15.3.6). What a callee writes through a Closure that such a result gives is
     // lost at its caller, so no argument but one at `static` may reach it (removal: PLAN G1982, once both PLAN G2433, a Closure's own storage,
     // and PLAN G2664 have landed).

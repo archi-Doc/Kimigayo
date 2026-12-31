@@ -5,8 +5,7 @@
 // operand edges once per class; each containment edge; the meet law's, MirOrigins.Meets.cs); an edge between two Fixed Origins judged at
 // once, one oracle test (an Equality row failing both ways is one problem); the chains through the inner nodes (OriginChains); and at each
 // edge into a Fixed node a problem per finite source (Refuted) and
-// per fixed source the oracle does not derive (Unknown; into an Origin that the body's result publishes per call, a source that own relations alone bring is none: Sources), the oracle
-// closed once per target and part over the class's case set (its borrow
+// per fixed source the oracle does not derive (Unknown), the oracle closed once per target and part over the class's case set (its borrow
 // binders B and the body's ValueBinders F, RS-6b). An edge of the layer's part (a layer row, or an edge between a Field initializer's atoms)
 // is judged with the layer's oracle, the Type's public premises (DECISIONS R4-M101 E4, R4-M110 Q1 (a), R4-M114). A
 // Dependent node, an end a Binding failure left Unbound or an unclassified Closure's pending atom (DECISIONS R4-M126 §2.5 (c)), an atom
@@ -30,8 +29,6 @@ internal sealed partial class MirOrigins
 {
     private readonly TyCtxt.OriginChains chains = new();
     private readonly HashSet<(int Operand, bool InTurn)> splitNodes = []; // The operands one failed source's split has judged (Unproven), reused.
-    private readonly List<int> leading = []; // The nodes from which relations lead to one target (Sources), and as a set; reused.
-    private readonly HashSet<int> leads = [];
     private ulong classViews; // The judged class's views and the borrow binders they all share, the oracle's condition (SPEC 15.6.5).
     private BorrowPattern condition;
     private long arenaWords; // The last arena the chains asked for, with the meet law's words (D20).
@@ -300,11 +297,6 @@ internal sealed partial class MirOrigins
             }
         }
 
-        if (TyCtxt.PublishedPerCall(atoms[g].Atom, this.slice.Body) && failing.IndexOfAnyExcept(0UL) >= 0)
-        {
-            this.Sources(g, failing);
-        }
-
         foreach (var e in this.chains.InEdges(g))
         {
             var edge = this.classEdges[this.chains.Label(e)];
@@ -321,37 +313,6 @@ internal sealed partial class MirOrigins
                 {
                     this.Unproven(oracle, this.chains.FixedNode((w << 6) + BitOperations.TrailingZeroCount(word)), edge);
                 }
-            }
-        }
-    }
-
-    // SPEC 15.8.2 ("only the sources and the lower bounds are judged against it", "a relation that a Type .. only states bounds the region"), 15.3.6: keeps, of `failing`, what reaches
-    // `g`, the Origin that the body's inferred result publishes per call, the fixed Origins that reach it by a chain without an own relation (OriginRow.Own). What an own relation asks of the
-    // result's region, each call asks of its own result (Binding.FormResultPremises).
-    private void Sources(int g, Span<ulong> failing)
-    {
-        this.leading.Clear();
-        this.leads.Clear();
-        this.leading.Add(g);
-        for (var i = 0; i < this.leading.Count; i++)
-        {
-            foreach (var e in this.chains.InEdges(this.leading[i]))
-            {
-                this.work++;
-                var (tail, row) = (this.chains.Tail(e), this.classEdges[this.chains.Label(e)].Row);
-                if ((row < 0 || !this.slice.Rows[row].Own) && this.leads.Add(tail) && this.KindOf(tail) != OriginAtomKind.Fixed)
-                {
-                    this.leading.Add(tail);
-                }
-            }
-        }
-
-        for (var w = 0; w < failing.Length; w++)
-        {
-            for (var word = failing[w]; word != 0; word &= word - 1)
-            {
-                var bit = BitOperations.TrailingZeroCount(word);
-                failing[w] &= this.leads.Contains(this.chains.FixedNode((w << 6) + bit)) ? ulong.MaxValue : ~(1UL << bit);
             }
         }
     }

@@ -142,7 +142,7 @@ public sealed partial class Binding
     // sourceCases (Next: the node's next stored one, -1 at its end); scratches reused per walk.
     private readonly List<RegionEntry> sourceWork = new();
     private readonly Dictionary<BoundOrigin, int> sourceReached = new(ReferenceEqualityComparer.Instance);
-    private readonly List<(RegionCases Cases, bool Own, int Next)> sourceCases = new();
+    private readonly List<(RegionCases Cases, int Next)> sourceCases = new();
 
     // The bound atoms with their Conditions (BoundEntries' and the entries' readers) and the chain ends being compared, one range per
     // reader, read by index and removed, as runs nest; reused.
@@ -1014,24 +1014,11 @@ public sealed partial class Binding
 
     // SPEC 15.8.2, 15.3.6 (PLAN G2772): the bounds a region of the body has in its graph: an upper bound; a source, an upper bound whose chain
     // reaches a fixed or finite Origin (LocalRegionSources: a source's fit and a well-formedness relation alike, until PLAN G2769 tells them
-    // apart, but no own relation, RegionEntry.Own, which "only states"; one that reaches only regions without a source, such as a call's, gives none), or what a nested body supplies (SuppliedEnds); a lower
+    // apart; one that reaches only regions without a source, such as a call's, gives none), or what a nested body supplies (SuppliedEnds); a lower
     // bound whose chain leads to a fixed or finite Origin or to a meet (LowersLead). PublishedResult's per-call table reads them for the regions
     // its fixed Origin stands for.
     internal RegionBounds BoundsOf(BoundOrigin region)
-    {
-        if (this.Region(region) is not { } graph)
-        {
-            return default;
-        }
-
-        var source = this.IsSupplied(region, region.Body);
-        foreach (var entry in this.LocalRegionSources(region))
-        {
-            source |= !entry.Own;
-        }
-
-        return new(graph.Parents.Count != 0, source, this.LowersLead(region));
-    }
+        => this.Region(region) is { } graph ? new(graph.Parents.Count != 0, this.LocalRegionSources(region).Length != 0 || this.IsSupplied(region, region.Body), this.LowersLead(region)) : default;
 
     // A region's bounds for the per-call table (BoundsOf); With joins several regions', Meets reads whether one of `any` is a bound of a row.
     internal readonly record struct RegionBounds(bool Upper, bool Source, bool Lower)
@@ -2353,12 +2340,12 @@ public sealed partial class Binding
     }
 
     // SPEC 15.8.2 ("Each such Origin is published from the sources"): what an invariant position publishes for `region`, one without a candidate where a
-    // nested body supplies a source (SuppliedEnds), in the case whose borrows are `borrows` (null: every case): the meet of its sources, which the place that a caller gives
+    // nested body supplies a source (SuppliedEnds), or a callable that the body calls by its contract (15.6.4: what a Type bound to its parameter needs, an own relation, 15.3.6), in the case whose borrows are `borrows` (null: every case): the meet of its sources, which the place that a caller gives
     // there then holds, where one is no region read in turn (ReachesAny); else null, the region an Origin of its own. One with lower bounds is the
     // located limit, as a position that names it alone is (LowerWithoutCandidate).
     private BoundOrigin? HeldValue(BoundOrigin region, BorrowPattern? borrows, ExecutableBody body)
     {
-        if (!this.IsSupplied(region, body) || this.SourcesInCase(region, borrows, body) is not { } held || !this.ReachesAny(held, body, borrows ?? BorrowPattern.All))
+        if ((!this.IsSupplied(region, body) && this.LocalRegionSources(region).IsEmpty) || this.SourcesInCase(region, borrows, body) is not { } held || !this.ReachesAny(held, body, borrows ?? BorrowPattern.All))
         {
             return null;
         }
@@ -2659,10 +2646,10 @@ public sealed partial class Binding
         => origin is { Kind: not OriginKind.Intersection } && RegionIn(origin, body) && !this.FixedWithNoCandidate(origin, borrows) ? origin : null;
 
     // A walk's step from `item`, a region met on it, to `above`, an entry or a bound of that region, appended to `work` in the cases where both stand; none where
-    // no case has both (LocalRegionSources, RawValue). What an own relation leads to is reached by it alone, however the walk goes on (SPEC 15.3.6; RegionBound.Own).
+    // no case has both (LocalRegionSources, RawValue).
     private void FollowUnder(RegionEntry item, RegionEntry above, List<RegionEntry> work)
     {
-        var next = new RegionEntry(this.ResolveReceiver(this.CompletedOrigin(above.Origin)), item.Cases.And(above.Cases)) { Own = item.Own || above.Own };
+        var next = new RegionEntry(this.ResolveReceiver(this.CompletedOrigin(above.Origin)), item.Cases.And(above.Cases));
         if (next.Cases.StandsFrom(BorrowPattern.None))
         {
             work.Add(next);
@@ -2670,8 +2657,7 @@ public sealed partial class Binding
     }
 
     // LocalRegionSources' visit test (r2.4): false iff `item` lies within a reached one of its node (MergeEntry's test); otherwise its cases
-    // replace every reached one that lies within it (left equal, which the test reads as one), or are added, and the node is expanded again. One reached by an
-    // own relation alone covers no other.
+    // replace every reached one that lies within it (left equal, which the test reads as one), or are added, and the node is expanded again.
     private bool ReachSource(RegionEntry item)
     {
         var head = this.sourceReached.GetValueOrDefault(item.Origin, -1);
@@ -2679,21 +2665,21 @@ public sealed partial class Binding
         for (var at = head; at >= 0; at = this.sourceCases[at].Next)
         {
             var stored = this.sourceCases[at];
-            if (item.Cases.Within(stored.Cases) && (item.Own || !stored.Own))
+            if (item.Cases.Within(stored.Cases))
             {
                 return false;
             }
 
-            if (stored.Cases.Within(item.Cases) && (stored.Own || !item.Own))
+            if (stored.Cases.Within(item.Cases))
             {
-                (this.sourceCases[at], replaced) = ((item.Cases, item.Own, stored.Next), true);
+                (this.sourceCases[at], replaced) = ((item.Cases, stored.Next), true);
             }
         }
 
         if (!replaced)
         {
             this.sourceReached[item.Origin] = this.sourceCases.Count;
-            this.sourceCases.Add((item.Cases, item.Own, head));
+            this.sourceCases.Add((item.Cases, head));
         }
 
         return true;

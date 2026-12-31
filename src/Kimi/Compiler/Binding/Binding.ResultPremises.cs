@@ -319,22 +319,21 @@ public sealed partial class Binding
     {
         if (CarriesResultPremises(function))
         {
-            this.FormResultPremises(function, HirTables.Symbol(function)!.Type!, result, use, pairs, own: false);
+            this.FormResultPremises(function, HirTables.Symbol(function)!.Type!, result, use, pairs);
         }
     }
 
     // SPEC 15.3.7, 15.6.4 step 3: what a call's result, `result` for the callee's `pattern`, needs to be well formed, each relation as the
     // call's obligation; SPEC 15.3.3 (J2, PLAN G936): with them the clauses of the result's Types that are the body's relations, down
     // to its slots, as rows of the call (RequireClause), which A5 judges with the call's other rows (FormBodyRelation). Its callers:
-    // RequireResultPremises, and a value call whose result names its Closure's call result Origin (ValueCallResult), whose inferred result has inference variables of its own, so
-    // that its layers' relations are `own` ones (SPEC 15.3.6).
-    private void FormResultPremises(FunctionKoto function, BoundType pattern, BoundType result, Koto use, in CallSubstitution pairs, bool own)
+    // RequireResultPremises, and a value call whose result names its Closure's call result Origin (ValueCallResult).
+    private void FormResultPremises(FunctionKoto function, BoundType pattern, BoundType result, Koto use, in CallSubstitution pairs)
     {
         this.LeaveFormations(result, use);
         var definition = CalleeDefinition(function);
         foreach (var premise in new WellFormedPremises(this, pattern, pairs, result, null, WellFormedSubject.CallResult, AssumesResult(definition) ? definition : null, use, default))
         {
-            this.RequireCallPremise(premise, use, own);
+            this.RequireCallPremise(premise, use);
         }
     }
 

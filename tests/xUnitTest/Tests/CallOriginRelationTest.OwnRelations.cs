@@ -93,25 +93,22 @@ public partial class CallOriginRelationTest
         CompilationTestHelper.AssertRecordsAtLines(form + "-way", OwnTypes + body.Replace("%", $"ref{{{named}}}") + Main, string.Empty);
     }
 
-    // SPEC 15.8.2 ("a relation that a Type .. only states bounds the region; it supplies a source only as part of the contract of a callable"): a helper that makes a chooser and
-    // leaves its result Type out gives each call a fresh Origin, which the call's use decides; the layer's own relation is no source of it, however the result comes to it. A value
-    // supplied there is one, also at a meet that names it (`made-meet-i`).
-    // Fail-before: every caller read the helper's result at one fixed Origin, so that each valid row but `made-local` and `made-meet` was refused.
+    // SPEC 15.8.2 ("A callable that the body .. calls .. also supplies each Origin from which the relations of its contract (15.6.4) lead to the region"), 15.6.4 ("also the relations that a Type
+    // bound to a parameter declares or publishes"): a helper that makes a chooser and leaves its result Type out publishes the chooser's Origin as s, which `chooser`'s own result needs above it, however
+    // the result comes to it. What a value supplies at a meet that names the region is a source too (`made-meet-i`).
+    // Fail-before: the result had an Origin of its own that only `static` outlives, so that each valid row but `made-local` and `made-meet` was refused.
     [Theory]
     [InlineData("made", "func go(rows: ref{origin s}/Array<Row{s}>) -> i32\n    let make = func [] () => " + Better + "    let better = make()\n    return better.f(rows[0]@ref, rows[1]@ref).score\n", "")]
     [InlineData("made-if", "func go(rows: ref{origin s}/Array<Row{s}>) -> i32\n    let make = func [] (last: bool) => if last => chooser(func [] (p: ref/Row{s}, q: ref/Row{s}) -> ref/Row{s} => q) else => " + Better + "    let better = make(true)\n    return better.f(rows[0]@ref, rows[1]@ref).score\n", "")]
     [InlineData("made-pair", "func go(rows: ref{origin s}/Array<Row{s}>) -> i32\n    let make = func [] ()\n        let better = " + Better + "        return (better@move, 5)\n    let made = make()\n    return made.0.f(rows[0]@ref, rows[1]@ref).score + made.1\n", "")]
     [InlineData("made-deep", "func go(rows: ref{origin s}/Array<Row{s}>) -> i32\n    let make = func [] () => " + Better + "    let again = func [make] () => make()\n    let better = again()\n    return better.f(rows[0]@ref, rows[1]@ref).score\n", "")]
-    [InlineData("made-twice", "func go(rows: ref{origin s}/Array<Row{s}>) -> i32\n    let make = func [] () => " + Better + "    let first = make()\n    let best = first.f(rows[0]@ref, rows[1]@ref)\n    if rows.length > 1\n        let pack: Array<Row{s}> = [Row.init(rows[0].name, 3), Row.init(rows[1].name, 9)]\n        let second = make()\n        return second.f(pack[0]@ref, pack[1]@ref).score\n    return best.score\n", "")]
-    [InlineData("made-again", "func go(rows: ref{origin s}/Array<Row{s}>) -> i32\n    let make = func [] () => " + Better + "    var better = make()\n    let one = better.f(rows[0]@ref, rows[1]@ref).score\n    better = make()\n    let pack: Array<Row{s}> = [Row.init(rows[0].name, 3), Row.init(rows[1].name, 9)]\n    return one + better.f(pack[0]@ref, pack[1]@ref).score\n", "")]
     [InlineData("made-local", "func go(rows: ref{origin s}/Array<Row{s}>) -> i32\n    let make = func [] ()\n        let better: Chooser<ref/Row{s}> = " + Better + "        return better@move\n    let better = make()\n    return better.f(rows[0]@ref, rows[1]@ref).score\n", "")]
     [InlineData("made-meet", "struct Duo {origin o, origin i}\n    i outlives o\n    public let p: Option<ref{o}/i32>\n    public let q: Option<ref{i}/i32>\n    public init(p: Option<ref{o}/i32>, q: Option<ref{i}/i32>)\n        self.p = p\n        self.q = q\nfunc pick(a: ref/i32, k: ref/i32, n: ref/i32) -> Duo{o: a, i: k}\n    k outlives a\n    let make = func [a, k, n] ()\n        var t = Duo.init(.None, .Some(k))\n        let u: ref{t.o and a}/i32 = a\n        return t@move\n    return make()\n", "")]
     [InlineData("made-meet-i", "struct Duo {origin o, origin i}\n    i outlives o\n    public let p: Option<ref{o}/i32>\n    public let q: Option<ref{i}/i32>\n    public init(p: Option<ref{o}/i32>, q: Option<ref{i}/i32>)\n        self.p = p\n        self.q = q\nfunc pick(a: ref/i32, k: ref/i32, n: ref/i32) -> Duo{o: a, i: k}\n    k outlives a\n    let make = func [a, k, n] ()\n        var t = Duo.init(.None, .Some(k))\n        let u: ref{t.o and a}/i32 = n\n        return t@move\n    return make()\n", "UnprovenOriginRelation_Kd: let u: ref{t.o and a}/i32 = n")]
-    [InlineData("made-owned-i", "func go() -> ()\n    let make = func [] () => chooser(func [] (p: ref/Row{static}, q: ref/Row{static}) -> ref/Row{static} => if p.score > q.score => p else => q)\n    needOwned(make())\n", "UnprovenConstraint_Kd: needOwned(make())")]
     [InlineData("made-kept-i", "func go(rows: ref{origin s}/Array<Row{s}>) -> i32\n    let make = func [] () => " + Better + "    var best = rows[0]@ref\n    if rows.length > 1\n        let pack: Array<Row{s}> = [Row.init(rows[0].name, 3), Row.init(rows[1].name, 9)]\n        let better = make()\n        best = better.f(pack[0]@ref, pack[1]@ref)\n    return best.score\n", "ComparisonLoanConflict_Kd: let pack: Array<Row{s}> = [Row.init(rows[0].name, 3), Row.init(rows[1].name, 9)]")]
     [InlineData("made-out-i", "func pick(rows: ref{origin s}/Array<Row{s}>) -> ref{s}/Row{s}\n    let make = func [] () => " + Better + "    let better = make()\n    let pack: Array<Row{s}> = [Row.init(rows[0].name, 3), Row.init(rows[1].name, 9)]\n    return better.f(pack[0]@ref, pack[1]@ref)\n", "UnsatisfiedOriginRelation_Kd: return better.f(pack[0]@ref, pack[1]@ref)")]
     [InlineData("made-inner-i", "func go(rows: ref{origin s}/Array<Row{s}>) -> i32\n    let make = func [rows] ()\n        let pack: Array<Row{s}> = [Row.init(rows[0].name, 3), Row.init(rows[1].name, 9)]\n        let better = " + Better + "        return better.f(pack[0]@ref, pack[1]@ref)\n    return make().score\n", "UnsatisfiedOriginRelation_Kd: return better.f(pack[0]@ref, pack[1]@ref)")]
-    public void AHelpersInferredResultIsFreshAtEachCall(string form, string body, string records)
+    public void AHelpersInferredResultHasTheOriginThatItsCallSupplies(string form, string body, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, OwnTypes + body + Main, records);
 
     // SPEC 10.8, 15.6.4 step 3 (the owner's O-831 (B)): what a conformance needs as evidence for a Type argument bounds none of its Origins and shortens none, so it is no own relation and
@@ -183,11 +180,8 @@ public partial class CallOriginRelationTest
                 return row.name@follow
             func made(rows: ref{origin s}/Array<Row{s}>) -> i32
                 let make = func [] () => chooser(func [] (p: ref/Row{s}, q: ref/Row{s}) -> ref/Row{s} => if p.score > q.score => p else => q)
-                let first = make()
-                let best = first.f(rows[0]@ref, rows[1]@ref)
-                let pack: Array<Row{s}> = [Row.init(rows[0].name, 9), Row.init(rows[1].name, 3)]
-                let second = make()
-                return best.name@follow * 100 + second.f(pack[0]@ref, pack[1]@ref).name@follow
+                let better = make()
+                return better.f(rows[0]@ref, rows[1]@ref).name@follow
             public func main()
                 let x: i32 = 7
                 let y: i32 = 35
@@ -199,6 +193,6 @@ public partial class CallOriginRelationTest
                 let rows: Array<Row> = [Row.init(x@ref, 3), Row.init(y@ref, 9)]
                 Console.writeLine("\(made(rows@ref))")
             """;
-        ScalarEmissionTest.EmitFixture("CallOriginOwnRelation", Source, "42 35 35 35 1\n3507\n");
+        ScalarEmissionTest.EmitFixture("CallOriginOwnRelation", Source, "42 35 35 35 1\n35\n");
     }
 }
