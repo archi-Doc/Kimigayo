@@ -2510,7 +2510,7 @@ A layer is a borrow or a `Slice` with a written Origin; the nested signature is 
   - a borrow in a Tuple doubled n times, in a generic body (was PLAN G3746): `artifacts/units/h5/p/td{20,24,30}-v`: 5; 12; no answer in 60 s. `MirBorrows.Show` walks the two equal parts one after the other. From 12 on refused, `Unsupported_Kd` (UC122).
   - a signature nested n deep whose two halves at each level have inputs that the other lacks (was PLAN G3114): `artifacts/units/b-rows2/conv/p/joint3/late/b34/an-{8,16}-v`: 4.7; no answer in 60 s. `Binding.PublishedTypes` lists a nested result once for each set of inputs around it (traced: every sample stands there).
   - two layers over one Element at each of n levels (was in PLAN G4139): `artifacts/units/g3374/rv/p2/w5-two-{10,14,18}`: 3.2; 4.6; 20. `Binding.KnownForm` takes a table of its own for each layer that a substitution forms. It is no proof, so R7-M857's count does not reach it, and needs none: a table kept across the layers would end it.
-  - Beside them the machine-made text `artifacts/units/rewrite/b-q1831-8d6a3fa/simplify-nested~rf~p~mr10~proj2`: no answer in 60 s, not traced.
+  - Beside them the machine-made text `artifacts/units/rewrite/b-q1831-8d6a3fa/simplify-nested~rf~p~mr10~proj2` (a generated text, cleaned away since; the rewriting check makes it again from `simplify-nested`): no answer in 60 s, not traced.
 - **Right by SPEC:** valid.
 - **Today:** accepted, slowly.
 - **Why it is not fixed:** nobody writes such lengths, and each check ends or its work is finite. No harm.
@@ -3019,7 +3019,6 @@ public func main()
   | a call over a Tuple of Tuples (G2402) | `root-relations/rr1c2/fix2/p/lkv-refleaf-n20`, `lk-n26` | 20, 26 levels: 2.8, 18.4 |
   | a premise over a chain of projections (G3448) | `b-1225n/dag/full-14`, `-17` | 14, 17 levels: 3.3, 5.3 |
   | a pair's result handed through nested calls (G3462) | `f-repairs/f-pairres/rv/p/na20-v`, `nb20-v` | 20 levels: 16.2, 29.7 |
-  | a join in a join (G3930) | `f-repairs/literal/join/p/ch-c-22-0` | 22 levels: 32.2 |
   | conformances that ask one another (G1896) | `f-repairs/rows2/pb/t-cross-8`, `-12` | 8, 12: 3.5, 6.7 |
   | `match` in `match`, a text that does not parse (G3609) | `f-repairs/rows2/pb/t-omatch-n*` | 14, 18, 22 levels: 2.7, 4.2, 10.5 |
 - **Programs, a length** (for UC148): a circle of 400 raw borrows, each asked for `Owned` (G2319: 28 s when written); 200 and 400 of one projection, callback or call (G2322: 7 to 9 % slower); 100 and 200 supplies of one Closure (G3084: 25 s when written); 64 exclusive captures (G3203); a circle of 800 regions (G3213: 9.6 s when written); 800 and 1,600 definitions, each bound to the last one's item (G3535: 7.4; 11.1); 2,048 slots of one `let` (G3798: 1.5 s when written); 500 specializations of one function (G3880: 10 ms); 64 nested calls whose overloads are all refused (G3951: 1.17 times).
