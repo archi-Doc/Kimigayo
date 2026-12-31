@@ -20,7 +20,8 @@ namespace Kimi.Compiler;
 // Prohibitions: the forms of an item belong to their own parts and lists; the selection of a directive to Parser.Directives.
 public static partial class Parser
 {
-    /// <summary>Parses an indentation-delimited expression block.</summary>
+    /// <summary>Parses an indentation-delimited block inside a body: it has no leading region, so its function reads a Constraint there
+    /// as a misplaced one (SPEC 7.5).</summary>
     /// <param name="reader">The token reader positioned at <see cref="TokenKind.StartBlock"/>.</param>
     /// <returns>The parsed block.</returns>
     public static CodeBlockKoto ParseBlock(ref TokenReader reader)
@@ -38,11 +39,15 @@ public static partial class Parser
         // The items of an indented body are regions of their own (SPEC F.4.1, F.4.4), whichever construct owns the body.
         var region = reader.EnterRegion();
         var blockContext = reader.TakeContext();
-        var list = new ExecutableItems(function, originOwner);
+        var enclosing = reader.BodyFunction;
+        var nested = function is null && originOwner is null;
+        reader.BodyFunction = nested ? enclosing : function;
+        var list = new ExecutableItems(reader.BodyFunction, originOwner, nested);
         reader.Advance(); // StartBlock
         reader.Depth++; // Its items lie one level below the block (DECISIONS BU-112).
         var end = ParseItemList(ref reader, ref list, out var markers);
         reader.Depth--;
+        reader.BodyFunction = enclosing;
         reader.RestoreContext(blockContext);
         reader.RestoreRegion(region);
         var block = new CodeBlockKoto(
@@ -243,11 +248,12 @@ public static partial class Parser
     /// <summary>The items of an executable body (SPEC F.10.1): excluded syntax extends its Constraint prefix and goes to its directive's marker.</summary>
     /// <param name="function">The function whose body this is, if any.</param>
     /// <param name="originOwner">The declaration that owns leading Origin relations, if not the function.</param>
-    private ref struct ExecutableItems(FunctionKoto? function, Koto? originOwner) : IItemList
+    /// <param name="nested">Whether this is a block inside that body, which has no leading region.</param>
+    private ref struct ExecutableItems(FunctionKoto? function, Koto? originOwner, bool nested) : IItemList
     {
         public TemporaryKotoList Items;
 
-        private ExecutableItemState state = new(function, originOwner);
+        private ExecutableItemState state = new(function, originOwner) { SeenExecutableItem = nested };
 
         public readonly bool RequiresItem => true;
 
@@ -306,8 +312,8 @@ public static partial class Parser
         {
             ReportPendingAttributes(ref reader);
             RejectAccessWord(ref reader);
-            var misplaced = MisplacedConstraint(ref reader, state, function, reader.CurrentTokenRange);
-            AddBodyConstraint(ref reader, function, ParseTypeConstraint(ref reader), misplaced);
+            JudgeConstraintPlace(ref reader, state, function, reader.CurrentTokenRange);
+            AddBodyConstraint(ref reader, function, ParseTypeConstraint(ref reader));
             return;
         }
 
@@ -327,8 +333,8 @@ public static partial class Parser
             if (KindAfterOrigins(ref reader, 0) == TokenKind.Is && (!state.SeenExecutableItem || rooted) && IsAssociatedTypeReference(operand))
             {
                 var subject = ParseTypeOrigin(ref reader, operand); // AssociatedTypeReference := .. OriginBraces? (SPEC F.6.2).
-                var misplaced = MisplacedConstraint(ref reader, state, function, start);
-                AddBodyConstraint(ref reader, function, FinishConstraint(ref reader, subject, lastError, finishLine: true), misplaced);
+                JudgeConstraintPlace(ref reader, state, function, start);
+                AddBodyConstraint(ref reader, function, FinishConstraint(ref reader, subject, lastError, finishLine: true));
                 return;
             }
 
@@ -373,12 +379,17 @@ public static partial class Parser
     }
 
     // SPEC 7.5: a Constraint after the leading region, or in a destructor's or an accessor's body, which takes none, is misplaced.
-    private static DiagnosticKey? MisplacedConstraint(ref TokenReader reader, in ExecutableItemState state, FunctionKoto? function, SourceSpan subject)
-        => state.SeenExecutableItem || function is not { IsDestructor: false } ? reader.Unexpected(SyntaxForm.ConstraintPrefix, subject) : null;
+    private static void JudgeConstraintPlace(ref TokenReader reader, in ExecutableItemState state, FunctionKoto? function, SourceSpan subject)
+    {
+        if (state.SeenExecutableItem || function is not { IsDestructor: false })
+        {
+            reader.Unexpected(SyntaxForm.ConstraintPrefix, subject);
+        }
+    }
 
-    // The prefix stays a Constraint of the function (SPEC 7.5); a misplaced one is a recovery, so Binding's own judgement of it is derived.
-    // Excluded syntax registers no recovery, and its directive's marker keeps the Constraint (SPEC 19.4).
-    private static void AddBodyConstraint(ref TokenReader reader, FunctionKoto? function, IsKoto constraint, DiagnosticKey? misplaced)
+    // The prefix stays a Constraint of the function (SPEC 7.5), a misplaced one too: it is well formed, and its place has its record, so the
+    // body and every call read it as one that stands in front. Excluded syntax's is its directive's marker's (SPEC 19.4).
+    private static void AddBodyConstraint(ref TokenReader reader, FunctionKoto? function, IsKoto constraint)
     {
         if (function is not { IsDestructor: false })
         {
@@ -392,10 +403,6 @@ public static partial class Parser
         }
 
         function.AddTypeConstraint(constraint);
-        if (misplaced is { } cause && !reader.InExcludedSyntax)
-        {
-            reader.CodeContext.RecordRecovery(constraint, cause);
-        }
     }
 
     /// <summary>
