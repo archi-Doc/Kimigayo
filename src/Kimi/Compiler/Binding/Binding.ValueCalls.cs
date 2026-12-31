@@ -7,10 +7,9 @@
 //   (AcquireValueCallPart): the evidence parts first (AcquireValueCallArguments), then, the per-call inputs solved from them, the waiting
 //   parts at their instantiated parameters (PLAN G494); the substitution, and the result (ValueCallResult). P9: a Closure's result
 //   naming its call receiver ρ takes the receiver acquisition's Origin (ReceiverImage), the image of the Closure binder's reserved atom
-//   built only where the result names it (CallAtomsOf, PerCallImages); its call result atom, P8's per-call result Origin (SPEC 15.8.2),
-//   always takes this call's own call result region in the calling body (CallResultRegion, B1; superseding R7-M66's "published as it
-//   is"). P9 makes no Unbound image (R4-M118): an Unbound atom a result names is a deferred result slot's atom Final proved, which the
-//   intakes complete (CompletedOrigin, R7-O2 O2-F), or a resting image its Closure published (R7-M277). A Closure value
+//   built only where the result names it (CallAtomsOf, PerCallImages); the fixed Origin that a result publishes (FixedResultOrigin) is
+//   solved by the call as an Origin parameter where the literal has one (SolvedResultOrigins). P9 makes no Unbound image
+//   (R4-M118): an Unbound atom a result names is a deferred result slot's atom Final proved, which the intakes complete (CompletedOrigin, R7-O2 O2-F), or a resting image its Closure published (R7-M277). A Closure value
 //   returned from its maker's call is called through its Type's signature (ClosureSignature, DECISIONS R4-M159), and declares its
 //   definition's (CallPlan.DeclaredSignature). A Closure's atoms reach a value call's result only through that Closure's own call, which
 //   images them, so a result naming an atom of a Closure that does not enclose the call is a broken contract, the located
@@ -40,7 +39,6 @@ public sealed partial class Binding
         None = 0,
         Receiver = 1,
         Foreign = 2,
-        Result = 4,
     }
 
     // What one formation of a value call's callee acquisition gives (FormValueCallee): formed, or the failure whose record
@@ -89,12 +87,7 @@ public sealed partial class Binding
             return IsWithin(call, binder) ? CallAtoms.None : CallAtoms.Foreign;
         }
 
-        return node.Kind != OriginKind.Projection ? CallAtoms.None : node.Slot switch
-        {
-            ClosureValueSlot => CallAtoms.Receiver,
-            CallResultSlot => CallAtoms.Result,
-            _ => CallAtoms.None,
-        };
+        return node is { Kind: OriginKind.Projection, Slot: ClosureValueSlot } ? CallAtoms.Receiver : CallAtoms.None;
     }
 
     private BoundConstraint BindCallableRequirement(Koto node, BoundType subject, BindingScope scope, BindingSymbol target)
@@ -194,7 +187,7 @@ public sealed partial class Binding
     }
 
     // The atoms of Closures that a Type of a value call's signature names in its Origin positions (SPEC 15.8.2; DECISIONS
-    // R4-M152, R4-M159): its callee Closure's call receiver ρ and call result, each of which the call substitutes, and F1's residue, an atom of
+    // R4-M152, R4-M159): its callee Closure's call receiver ρ, which the call substitutes, and F1's residue, an atom of
     // another Closure that does not enclose the call, which no image reached: a Closure value returned from its maker's call reads that call's
     // images through its Type's Origin arguments (ClosureSignature), and only one whose maker a Callable clause called, without that call's
     // images, still names one (PLAN G3872). The atoms of its Origin summary's Nodes
@@ -510,7 +503,7 @@ public sealed partial class Binding
         {
             // SPEC 15.8.2, 15.6.4 step 1: the fixed Origin of the literal's result as the parameter that this call solves (SolvedResultOrigins).
             signature = this.SubstituteSignature(
-                signature, literal, new([], null, null, [this.FixedResultOrigin(literal)], [this.OriginAtom(literal, OriginKind.Parameter, 0, CallResultName)]));
+                signature, literal, new([], null, [this.FixedResultOrigin(literal)], [this.OriginAtom(literal, OriginKind.Parameter, 0, CallResultName)]));
         }
 
         var argumentOrigins = this.originScratch.Rent(inputCount);
@@ -557,7 +550,7 @@ public sealed partial class Binding
 
                 var parameter = ownBinder is null ? declared :
                     this.ItemPartImage(ownBinder, pairs, instantiation, i, scope) ??
-                    this.SubstituteStoredOrigins(declared, ownBinder, origins.AsSpan(0, originCount), new(argumentOrigins.AsSpan(0, inputCount), null, null, call: call));
+                    this.SubstituteStoredOrigins(declared, ownBinder, origins.AsSpan(0, originCount), new(argumentOrigins.AsSpan(0, inputCount), null, call: call));
                 if (operations[i].AdaptedType is null)
                 {
                     this.AcquireValueCallPart(call, i, parameter, scope, operations, instantiated, ref formed);
@@ -658,7 +651,7 @@ public sealed partial class Binding
             if (ownBinder is FunctionKoto callee)
             {
                 var instance = itemInstance is null ? result
-                    : this.SubstituteStoredOrigins(itemInstance.Components[1], ownBinder, origins.AsSpan(0, originCount), new(argumentOrigins.AsSpan(0, inputCount), null, null, call: call));
+                    : this.SubstituteStoredOrigins(itemInstance.Components[1], ownBinder, origins.AsSpan(0, originCount), new(argumentOrigins.AsSpan(0, inputCount), null, call: call));
                 this.RequireResultPremises(callee, instance, call, pairs);
             }
 
@@ -791,10 +784,8 @@ public sealed partial class Binding
     // SPEC 15.6.4, 15.8.2 (DECISIONS R4-M152): a value call's result. Fresh input Origins and fixed shared capture results retain their
     // complete call contracts; a result over the per-call inputs takes the arguments' Origins, as an ordinary call's does; one written
     // over a fixed Origin of the calling body stays as written. A Closure's result naming its call receiver ρ takes the receiver
-    // acquisition's Origin, and one naming its call result atom (P8's per-call result Origin, SPEC 15.8.2) takes this call's own call
-    // result region in the calling body (CallResultRegion, B1; the region of a callee Origin no evidence supplies, 15.6.4, BU-104), each
-    // image built only where the result names its atom; a signature naming another Closure's atom (F1's residue) is the located limit.
-    // The relations of that region, and of an Origin parameter that the call solved (SolvedResultOrigins), are the call's rows (RequireClause), so
+    // acquisition's Origin, an image built only where the result names it; a signature naming another Closure's atom (F1's residue) is the located limit.
+    // The relations of an Origin parameter that the call solved (SolvedResultOrigins) are the call's rows (RequireClause), so
     // a result naming one is proven well formed here, as a named callee's is (FormResultPremises; 15.6.4 step 3, R7-M307).
     private BoundType? ValueCallResult(
         InvocationKoto call,
@@ -820,13 +811,12 @@ public sealed partial class Binding
         }
 
         var image = (atoms & CallAtoms.Receiver) != 0 ? this.ReceiverImage(call, acquisition) : null;
-        var resultImage = (atoms & CallAtoms.Result) != 0 ? this.CallResultRegion(call) : null;
-        var images = new PerCallImages(inputs, image, resultImage, call: call);
+        var images = new PerCallImages(inputs, image, call: call);
         var imaged = this.LacksImage(result, ownBinder, origins, images)
             ? this.Record(call, BindingRequirement.Unsupported, []) : this.SubstituteStoredOrigins(result, ownBinder, origins, images);
-        if ((resultImage is not null || (closure is not null && !origins.IsEmpty)) && imaged is not null)
+        if (closure is not null && !origins.IsEmpty && imaged is not null)
         {
-            this.FormResultPremises(closure!, result, imaged, call, default);
+            this.FormResultPremises(closure, result, imaged, call, default);
         }
 
         return imaged;

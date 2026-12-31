@@ -181,7 +181,7 @@ public sealed partial class Binding
     }
 
     private PerCallImages FamilyImages(int start)
-        => new([], null, null, CollectionsMarshal.AsSpan(this.familyParameters)[start..], CollectionsMarshal.AsSpan(this.familyOrigins)[start..]);
+        => new([], null, CollectionsMarshal.AsSpan(this.familyParameters)[start..], CollectionsMarshal.AsSpan(this.familyOrigins)[start..]);
 
     private void LeaveFamily(int start)
     {
@@ -191,7 +191,7 @@ public sealed partial class Binding
 
     // What a fact or a class says beside a family, at the family's application `type`: `type`'s Origins for the parameters that `family` stands at.
     private BoundType AtApplication(BoundType stated, BoundType family, BoundType type)
-        => this.SubstituteStoredOrigins(stated, type.Symbol!.Declaration, [], new PerCallImages([], null, null, (BoundOrigin[])family.OriginArguments, (BoundOrigin[])type.OriginArguments));
+        => this.SubstituteStoredOrigins(stated, type.Symbol!.Declaration, [], new PerCallImages([], null, (BoundOrigin[])family.OriginArguments, (BoundOrigin[])type.OriginArguments));
 
     // SPEC 8.5.3, 8.3.2: a Contract's clause as the premise `self is C` supplies it. Where `self` names Origin parameters of a family that the clause
     // states, they are given Origins there, or a link's of the pattern that `self` is: the clause holds at every Origin beside them, so its family stands at

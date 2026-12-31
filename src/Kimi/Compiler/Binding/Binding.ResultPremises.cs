@@ -101,7 +101,7 @@ public sealed partial class Binding
 
     // The definitions that assume their result well formed (AssumedResult's set), also while their result Type is being formed. A Closure's
     // is not one: its written result is judged where it is written (DECISIONS R4-M162), and a relation an inferred one needs of the
-    // Closure's call result Origin, which no clause can name, is each call's (ValueCallResult, R7-M307).
+    // Closure's solved result Origin, which no clause can name, is each call's (ValueCallResult, R7-M307).
     private static bool AssumesResult(Koto definition)
         => definition is FunctionKoto { IsAnonymous: false, IsConstructor: false } or PropertyAccessorKoto { AccessorKind: PropertyAccessorKind.Get, Parent: PropertyKoto };
 
@@ -326,7 +326,7 @@ public sealed partial class Binding
     // SPEC 15.3.7, 15.6.4 step 3: what a call's result, `result` for the callee's `pattern`, needs to be well formed, each relation as the
     // call's obligation; SPEC 15.3.3 (J2, PLAN G936): with them the clauses of the result's Types that are the body's relations, down
     // to its slots, as rows of the call (RequireClause), which A5 judges with the call's other rows (FormBodyRelation). Its callers:
-    // RequireResultPremises, and a value call whose result names its Closure's call result Origin (ValueCallResult).
+    // RequireResultPremises, and a value call that solved its Closure's result Origin (ValueCallResult).
     private void FormResultPremises(FunctionKoto function, BoundType pattern, BoundType result, Koto use, in CallSubstitution pairs)
     {
         this.LeaveFormations(result, use);

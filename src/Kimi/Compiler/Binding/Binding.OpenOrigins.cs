@@ -26,14 +26,10 @@ public sealed partial class Binding
     // per-call Origins are the call's evidence variables, PLAN G2342).
     private const int UnsolvedKey = int.MinValue / 2;
 
-    // B1 (C-488 C1, D-C1): the key of a value call's call result region (CallResultRegion), the top one of the call-region family: below
-    // UnsolvedKey / 2 (IsCallRegion), above UnsolvedKey, so no input key UnsolvedKey - 1 - i of any arity, and no parameter key UnsolvedKey + i of the
-    // parameters that stay below the ranges under it: SlotVariable's (SlotVariableKey - 2^26, SlotVariableKey], then DeclaringSlotRegion's keys, which run
-    // down from DeclaringSlotKey.
-    private const int CallResultKey = (UnsolvedKey / 2) - 1;
-
-    // G1128: the top of the keys of a call's slot variables (SlotVariable).
-    private const int SlotVariableKey = CallResultKey - 1;
+    // G1128: the top of the keys of a call's slot variables (SlotVariable), the top range of the call-region family: below UnsolvedKey / 2 (IsCallRegion),
+    // above UnsolvedKey, so no input key UnsolvedKey - 1 - i of any arity, and no parameter key UnsolvedKey + i of the parameters that stay below the
+    // ranges: SlotVariable's (SlotVariableKey - 2^26, SlotVariableKey], then DeclaringSlotRegion's keys, which run down from DeclaringSlotKey.
+    private const int SlotVariableKey = (UnsolvedKey / 2) - 1;
 
     // G1128 (C1): the count of a call's slot variables its key range holds (IsSlotVariable); past it the call is the located limit.
     private const int MaxSlotVariables = 1 << 26;
@@ -55,8 +51,8 @@ public sealed partial class Binding
     // position (PlaceCommonType), below every key of a signature's Origin.
     private const int PlaceEvidenceKey = int.MinValue;
 
-    // One open region per (node, key): a call's own regions (OpenUnsolvedOrigins, SlotVariable with the evidence variables,
-    // CallResultRegion), an annotated outer region (AnnotatedOuterRegion) and a waited part's regions (PartRegion).
+    // One open region per (node, key): a call's own regions (OpenUnsolvedOrigins, SlotVariable with the evidence variables), an annotated outer
+    // region (AnnotatedOuterRegion) and a waited part's regions (PartRegion).
     private readonly OpenOriginRows openOrigins;
 
     // The Function Types an OpenKnownOrigins or OccurrenceOpening walk is inside, whose own Origins stay their own (QuantifiesInputsOf; DECISIONS R7-M387).
@@ -668,11 +664,6 @@ public sealed partial class Binding
             _ => false,
         };
     }
-
-    // SPEC 15.8.2, 15.6.4, 15.3.6 (B1; DECISIONS BU-104): a value call's instance of its callee Closure's call result atom, the per-call
-    // result Origin P8 publishes where a source was left out: a region of the calling body that only the call's result names, so with no
-    // source it has no answer (CallRegionComplete reads it once the call is bound). Binding.ValueCalls' ValueCallResult builds it.
-    private BoundOrigin CallResultRegion(Koto call) => this.OpenOrigin(call, CallResultKey);
 
     // SPEC 8.1.2, 10.8: the open region of a solve's node (a call, a function reference's use) for the outer Origin that an annotated
     // occurrence of pair slot `slot`'s original leaves to other evidence; keyed apart from argument evidence and from CallRegion.

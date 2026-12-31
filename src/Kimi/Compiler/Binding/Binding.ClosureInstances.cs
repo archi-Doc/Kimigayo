@@ -57,7 +57,7 @@ public sealed partial class Binding
         {
             if (!ReferenceEquals(from[i], to[i]))
             {
-                return this.SubstituteSignature(signature, definition.Symbol!.Declaration!, new PerCallImages([], null, null, from, to));
+                return this.SubstituteSignature(signature, definition.Symbol!.Declaration!, new PerCallImages([], null, from, to));
             }
         }
 
@@ -85,7 +85,7 @@ public sealed partial class Binding
     // allocations).
     internal BoundOrigin ArgumentImage(BoundOrigin origin, BoundType definition, BoundType type)
         => this.SubstituteStoredOrigin(
-            origin, definition.Symbol!.Declaration!, [], new PerCallImages([], null, null, (BoundOrigin[])definition.OriginArguments, (BoundOrigin[])type.OriginArguments));
+            origin, definition.Symbol!.Declaration!, [], new PerCallImages([], null, (BoundOrigin[])definition.OriginArguments, (BoundOrigin[])type.OriginArguments));
 
     // SPEC 15.3.5: the variance of a Closure Type's Origin argument `index`: its definition's (SlotOf); an argument the signature does not
     // name is invariant. With it, the pair layers whose outer slot those occurrences are, grouped by the Origin that names the atom

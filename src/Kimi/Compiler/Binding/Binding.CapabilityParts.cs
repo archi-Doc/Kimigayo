@@ -196,7 +196,7 @@ public sealed partial class Binding
 
             images.AsSpan(0, count).Fill(closed);
             return count == 0 ? declared
-                : this.SubstituteSignature(declared, function, new PerCallImages([], null, null, own.AsSpan(0, count), images.AsSpan(0, count)));
+                : this.SubstituteSignature(declared, function, new PerCallImages([], null, own.AsSpan(0, count), images.AsSpan(0, count)));
         }
         finally
         {

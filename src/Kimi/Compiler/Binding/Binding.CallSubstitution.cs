@@ -68,7 +68,7 @@ public sealed partial class Binding
         ReadOnlySpan<BoundOrigin> origins = default,
         ReadOnlySpan<BoundOrigin> inputs = default,
         Koto? call = null)
-        => new(binder, types, lengths, origins) { Images = new(inputs, null, null, call: call), Declaring = declaring };
+        => new(binder, types, lengths, origins) { Images = new(inputs, null, call: call), Declaring = declaring };
 
     // A function reference's substitution (SPEC 10.5, 15.3.7): its slots and its declaring occurrence; its call Origins stay open until a fit or a
     // call of the value solves them.

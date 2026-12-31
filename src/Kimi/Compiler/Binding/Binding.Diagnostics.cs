@@ -92,7 +92,7 @@ public sealed partial class Binding
             related = related is null ? [("relation", input, null)] : [.. related, ("relation", input, null)];
         }
 
-        (string Role, Koto In, SourceSpan Span, string? Label)[]? spans = (FixedByResult(relation.Shorter) || RoleOf(relation.Shorter) == ProjectionRole.CallResult) && relation.Shorter.Binder is FunctionKoto closure
+        (string Role, Koto In, SourceSpan Span, string? Label)[]? spans = FixedByResult(relation.Shorter) && relation.Shorter.Binder is FunctionKoto closure
             ? [("origin", closure, SourceSpan.FromBounds(closure.Span.Start, Math.Max(closure.Span.Start, closure.HeaderEnd)), null)] : null;
         if (source != "fit")
         {
