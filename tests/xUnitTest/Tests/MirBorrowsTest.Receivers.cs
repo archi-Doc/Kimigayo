@@ -97,7 +97,8 @@ public sealed partial class MirBorrowsTest
     // callee's own maker's input names (rawMadeBad), and a held Closure that another made, whose maker's input relates its Origins (itemBad).
     // Since PLAN G2045: a member of a Type whose clause makes its two Origins one, over the instance (initBad), an enclosing Type's clause
     // (outerBad), and a Closure that another made, called where it stands, whose maker's input relates the contract's
-    // regions only through a local's values (itemValueBad: a local's region is one with its candidate for a nested body, SPEC 15.6.4, 15.6.5). The raw input of rawInputBad and rawMadeBad (and of their valid twins) names b0,
+    // regions only through a local's values (itemValueBad: a local's region is one with its candidate for a nested body, SPEC 15.6.4, 15.6.5), where its body
+    // returns what it was given: that input is around it, so no part of its contract (DECISIONS R7-M815; itemValueNone below). The raw input of rawInputBad and rawMadeBad (and of their valid twins) names b0,
     // not the `var` region b whose value b0 is: with `{b}` the call's premise at `null` (PLAN G2044) bounds b, which then is no longer
     // b0, and their Closures are refused (PLAN G2052, whose repair restores `{b}`). Until then rawFwdBad keeps G2037's later input's
     // regions read at their values guarded with `{b}`: its wrapper Closure takes the raw input as a parameter, so the inner call's
@@ -367,7 +368,7 @@ public sealed partial class MirBorrowsTest
                     let q: Option<ref{t.b}/i32> = .None
                     let u = Over.init(t: 1, p: p, q: q)
                     let make = func (m: Option<ref{u.b}/ref{u.a}/i32>)
-                        let inner = func [] (z: ref{t.a}/i32) -> Option<ref{t.b}/i32> => .None
+                        let inner = func [] (z: ref{t.a}/i32) -> Option<ref{t.b}/i32> => .Some(z)
                         return inner
                     let k = make(.None)
                     var own: i32 = 7
@@ -414,7 +415,7 @@ public sealed partial class MirBorrowsTest
     // one, converseBad), a parameter without the captured Origin (countOk), an argument of no captured Origin, and a generic callee, which sees the Closure as an
     // abstract Type: it relates none of its other arguments. A held Item of a local's instance whose Type argument relates its Origins the
     // other way (argItemOk: Up, `b outlives a`) keeps nothing (PLAN G2045), nor does a Closure that another made, whose maker's input relates
-    // them the other way through a local's values (itemValueOk), nor a method's result where only a Type argument's clause makes that argument's
+    // them the other way through a local's values (itemValueOk), or as z's but whose own body returns nothing of it (itemValueNone), nor a method's result where only a Type argument's clause makes that argument's
     // own Origins one: the instance's a and b are Origins of their own, which the bounds of p and q do not relate, for a relation between a
     // value's own Origins, and one that a local's declaration states, passes no Loan (argClauseOk; 15.6, rule R, PLAN G3008).
     [Fact]
@@ -571,6 +572,20 @@ public sealed partial class MirBorrowsTest
                     let s = Over.init(t: t, p: p, q: q)
                     var own: i32 = 7
                     let w = s.f(own@ref)
+                    own = 8
+                    let last = w
+                    return own
+                func itemValueNone(y: ref/i32) -> i32
+                    let t = Over.init(t: 1, p: .None, q: .None)
+                    let p: Option<ref{t.a}/i32> = .None
+                    let q: Option<ref{t.b}/i32> = .None
+                    let u = Over.init(t: 1, p: p, q: q)
+                    let make = func (m: Option<ref{u.b}/ref{u.a}/i32>)
+                        let inner = func [] (z: ref{t.a}/i32) -> Option<ref{t.b}/i32> => .None
+                        return inner
+                    let k = make(.None)
+                    var own: i32 = 7
+                    let w = k(own@ref)
                     own = 8
                     let last = w
                     return own

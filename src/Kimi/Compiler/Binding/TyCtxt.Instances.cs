@@ -247,6 +247,10 @@ internal sealed partial class TyCtxt
         => definition.Scope.Owner is DeclarationContainerKoto && definition.Declaration is not FunctionKoto { IsAnonymous: true }
             ? null : this.EnclosingDeclaration(definition.Scope);
 
+    // Whether a definition is declared in a body: a nested function, or a Closure's definition.
+    internal bool IsNested(BindingSymbol definition)
+        => definition.Declaration is FunctionKoto { IsAnonymous: var closure } && (closure || this.EnclosingDeclaration(definition) is not null);
+
     // SPEC 6.1.3, 9.7.3 (R7-M153): a definition's chain of enclosing declarations, the one walk its readers read (CallSubstitution's
     // one pass): EnclosingDeclaration(definition), then each NextEnclosing, innermost first, up to and including the
     // first Container; empty for a member or a top-level declaration. Its numbering of columns: the definition's own slots, then each
