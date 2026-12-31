@@ -217,8 +217,8 @@ public sealed partial class Binding
     // The argument that holds the Callable slot `slot` in a selected call (HolderAt), as the trial locates it (CallableOriginFailure); else
     // `use`.
     private Koto CallableArgument(Koto use, BindingSymbol? slot)
-        => use is InvocationKoto call && this.SelectionOf(call) is { Target.Declaration: FunctionKoto function } plan && slot is not null && FrameSlot(function, slot) is >= 0 and var g
-            ? this.HolderAt(call, new(function), plan.ArgumentToParameter, g) : use;
+        => use is InvocationKoto call && this.SelectionOf(call) is { Target.Declaration: FunctionKoto function } plan && slot is not null
+            ? this.HolderAt(call, new(function), plan.ArgumentToParameter, slot) : use;
 
     // R7-C3 (B1'; SPEC 8.2.3, 23.1.2; F's C2 rulings 250, 252, 255): the declarations' premise failures reach their fixpoint before the
     // bodies are bound, so no reader records against a premise whose verdict can still change. A premise fails only on a failed fact (its

@@ -67,10 +67,12 @@ public class CallableConstraintRecordTest(ITestOutputHelper output)
     [InlineData("take(bounded)", "bounded")]
     [InlineData("give(Job.init(bounded))", "Job.init(bounded)")]
     [InlineData("Job.init(bounded).lend()", "Job.init(bounded).lend()")]
+    [InlineData("Shelf.init(Job.init(bounded))", "Job.init(bounded)")]
     public void AnOriginOfAKeptFunctionIsNamedAtItsHolder(string use, string holder)
     {
         const string Clause = "F is Callable<(ref/i32) -> T>\n", End = "return $abort(\"never\")\n";
         var source = "struct Job<F>\n    public let work: F\n    public init(work: F) => self.work = work@move\n    public func lend<T>(self: ref/Self) -> T\n        " + Clause + "        " + End +
+            "struct Shelf<T, F>\n    " + Clause + "    public let job: Job<F>\n    public init(job: Job<F>) => self.job = job@move\n" +
             "func give<T, F>(job: ref/Job<F>) -> T\n    " + Clause + "    " + End + "func take<T, F>(job: F) -> T\n    " + Clause + "    " + End +
             "func bounded(n: ref/i32) -> ref{origin s}/i32\n    n outlives s\n    return n\npublic func main() -> ()\n    let r = " + use + "\n";
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);

@@ -92,8 +92,8 @@ public sealed partial class Binding
         return i;
     }
 
-    private Koto HolderAt(InvocationKoto call, in FnSig signature, ReadOnlySpan<int> mapping, int slot)
-        => this.HolderOf(signature, mapping, slot) is var i && i < mapping.Length ? PartAt(call, i).Location : call;
+    private Koto HolderAt(InvocationKoto call, in FnSig signature, ReadOnlySpan<int> mapping, BindingSymbol slot)
+        => FrameSlot(CallSlotOwner(signature.Binder), slot) is >= 0 and var g && this.HolderOf(signature, mapping, g) is var i && i < mapping.Length ? PartAt(call, i).Location : call;
 
     // SPEC 10.8, 10.5.1: the evidence walk of a candidate's solution, by each argument part's kind at its position. A typed part is
     // evidence through the common adaptation (SPEC 10.2) and, at a Function pattern, its known call signature; a Never-typed part is

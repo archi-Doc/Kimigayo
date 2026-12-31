@@ -261,7 +261,7 @@ public sealed partial class Binding
         {
             var sa = a is null ? null : this.ExpectedCallSignature(left, a);
             var sb = b is null ? null : this.ExpectedCallSignature(right, b);
-            var same = closure.ReturnType is null || HirTables.TypeOf(closure.ReturnType) is not { } returns || ReferenceEquals(returns, BoundType.Never) || Paths(SignaturePart(sa, -1), SignaturePart(sb, -1), null);
+            var same = closure.ReturnType is null || HirTables.TypeOf(closure.ReturnType) is not { } written || Paths(SignatureResult(sa, written), SignatureResult(sb, written), null);
             for (var p = 0; p < closure.Parameters.Count; p++)
             {
                 same &= HirTables.TypeOf(closure.Parameters[p].Type) is null || Paths(SignaturePart(sa, p), SignaturePart(sb, p), null);
@@ -274,8 +274,11 @@ public sealed partial class Binding
             => pattern is not null && CallableSlotType(pattern, CallSlotOwner(function)) is not null ? pattern : null;
 
         static BoundType? SignaturePart(BoundType? signature, int index)
-            => signature is { Kind: BoundTypeKind.Function, Components: [var parameters, var returns] }
-                ? (index < 0 ? returns : index < parameters.Components.Count ? parameters.Components[index] : null) : null;
+            => signature is { Kind: BoundTypeKind.Function, Components: [var parameters, _] } && index < parameters.Components.Count ? parameters.Components[index] : null;
+
+        // The result that a header writing `written` is matched against, as the solve matches it (InferClosureHeader): none beside a Never.
+        static BoundType? SignatureResult(BoundType? signature, BoundType written)
+            => signature is { Kind: BoundTypeKind.Function, Components: [_, var returns] } ? RequiredResult(written, returns) : null;
 
         // Whether the slot stands at the same paths of both patterns and takes the same evidence there. `given` is the Type of the evidence's
         // part at them, null where it has none (a literal, a whole, a call signature's part): only below its reference layers do a read
