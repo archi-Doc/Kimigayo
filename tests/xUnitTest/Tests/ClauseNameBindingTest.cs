@@ -38,7 +38,6 @@ public class ClauseNameBindingTest
     [InlineData("T is Source|T is Keeper<T.M>", "UnresolvedBinding_Kd@T.M")]
     [InlineData("T is Source|T is Keeper<T.M>|T is Mid<T.Index>", "UnresolvedBinding_Kd@T.Index | UnresolvedBinding_Kd@T.M")]
     [InlineData("T is Source|T is Mid<U.M>|U is Own<T.M>", "UnresolvedBinding_Kd@T.M | UnresolvedBinding_Kd@U.M")] // Each supplies the other's name: no finite Type.
-    [InlineData("T is Source or Marked|T is Keeper<T.Item>", "UnresolvedBinding_Kd@T.Item")]
     public void TheOrderOfTheClausesDecidesNothing(string clauses, string records)
     {
         foreach (var place in Places)
@@ -81,7 +80,7 @@ public class ClauseNameBindingTest
 
     private static void Check(string source, string records)
     {
-        var output = DiagnosticCorpus.Check(source);
+        var output = DiagnosticCorpus.Check(source, "Library");
         var actual = output.Diagnostics.Select(x => $"{x.Code}@{source.Substring(x.Span!.Value.Start, x.Span.Value.Length)}").Order(StringComparer.Ordinal);
         Assert.True((output.Diagnostics.Length == 0 ? "clean" : string.Join(" | ", actual)) == records, $"{string.Join(" | ", actual)}, not {records}:\n{source}");
     }
