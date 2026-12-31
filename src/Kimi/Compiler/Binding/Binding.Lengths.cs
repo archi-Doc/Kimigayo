@@ -67,7 +67,10 @@ public sealed class BoundLength(LengthOperation operation, long value, BindingSy
 public sealed partial class Binding
 {
     private readonly Dictionary<(LengthOperation Operation, long Value, BindingSymbol? Parameter, BoundLength? Left, BoundLength? Right, BoundType? Values, BindingSymbol? OpenSlot), BoundLength> lengths = new();
-    private readonly List<BindingSymbol> activeLengthConstants = new();
+
+    // The Constant-readable Bindings that the running reading of a Name has met (SPEC 4.2), each evaluated once, however many sums name it: its value under
+    // its own Type, null while its initializer is read (a name met then closes a cycle). Emptied when that reading ends.
+    private readonly Dictionary<BindingSymbol, (UInt128 Value, BoundLength? Symbolic)?> lengthConstants = new(ReferenceEqualityComparer.Instance);
     private readonly ScratchBuffers<BoundLength?> lengthScratch = new();
 
     // A length under a binder's substitution, its Type arguments `types` and length arguments `arguments`: a length slot's argument, an
@@ -415,27 +418,25 @@ public sealed partial class Binding
             return true; // Every length slot is inherently nonnegative isize.
         }
 
-        if (function is not null)
+        if (function is null)
         {
-            if (Contains(HirTables.Symbol(function)?.Type))
-            {
-                return true;
-            }
-
-            for (var i = 0; i < function.Parameters.Count; i++)
-            {
-                if (Contains(HirTables.TypeOf(function.Parameters[i].Type)))
-                {
-                    return true;
-                }
-            }
+            return false;
         }
 
-        return false;
+        // SPEC 4.4.2: whether the declaration states the same normalized length, each distinct part of its Types asked once (DECISIONS BU-19, BU-55).
+        var query = this.visitedParts.Begin(this.storageVersion);
+        var stated = Contains(HirTables.Symbol(function)?.Type);
+        for (var i = 0; i < function.Parameters.Count && !stated; i++)
+        {
+            stated = Contains(HirTables.TypeOf(function.Parameters[i].Type));
+        }
+
+        this.visitedParts.End(query);
+        return stated;
 
         bool Contains(BoundType? type)
         {
-            if (type is null)
+            if (type is null || !this.FirstVisit(type, query))
             {
                 return false;
             }
@@ -703,17 +704,26 @@ public sealed partial class Binding
             {
                 symbolic = this.InternLength(LengthOperation.Parameter, parameter: symbol);
             }
-            else
+            else if (this.lengthConstants.TryGetValue(symbol, out var met))
             {
-                if (symbol.Declaration is not VariableKoto { VariableKind: VariableKind.Let, InitializerKoto: { } initializer } variable ||
-                    !(symbol.Kind == BindingSymbolKind.Local ||
-                    (symbol.Property is { IsStored: true, Getter.IsStandard: true } && symbol.Scope.Owner is GroupKoto)) ||
-                    this.activeLengthConstants.Contains(symbol))
+                if (met is not { } constant)
                 {
                     return false;
                 }
 
-                this.activeLengthConstants.Add(symbol);
+                (value, symbolic) = constant;
+            }
+            else
+            {
+                if (symbol.Declaration is not VariableKoto { VariableKind: VariableKind.Let, InitializerKoto: { } initializer } variable ||
+                    !(symbol.Kind == BindingSymbolKind.Local ||
+                    (symbol.Property is { IsStored: true, Getter.IsStandard: true } && symbol.Scope.Owner is GroupKoto)))
+                {
+                    return false;
+                }
+
+                var outermost = this.lengthConstants.Count == 0;
+                this.lengthConstants.Add(symbol, null);
                 try
                 {
                     // Bind a forward static initializer with its declared Type first.
@@ -734,10 +744,19 @@ public sealed partial class Binding
                     {
                         return false;
                     }
+
+                    this.lengthConstants[symbol] = (value, symbolic);
                 }
                 finally
                 {
-                    this.activeLengthConstants.RemoveAt(this.activeLengthConstants.Count - 1);
+                    if (outermost)
+                    {
+                        this.lengthConstants.Clear();
+                    }
+                    else if (this.lengthConstants[symbol] is null)
+                    {
+                        this.lengthConstants.Remove(symbol); // It failed here, which may be a name's cycle: it is asked again.
+                    }
                 }
             }
         }
@@ -801,7 +820,7 @@ public sealed partial class Binding
     // SPEC 4.2, 8.3.3: whether an initializer uses only the forms of a Constant-readable Binding, asked before it is bound: a header's length may name its
     // static before the proofs answer, and integer constants and their arithmetic ask none. A question only: it publishes and records nothing of the use
     // (ProbePath), since a member's left may be a value (SPEC 9.6), which its own binding decides. Each name's declared Type is read (DeclaredValueType, which
-    // may bind its header), not its value; a cycle is the header's (ReenterHeader) or the evaluation's (activeLengthConstants). A recovery node's binding
+    // may bind its header), not its value; a cycle is the header's (ReenterHeader) or the evaluation's (lengthConstants). A recovery node's binding
     // keeps its record's place.
     private bool MayBeConstant(Koto initializer, BindingScope scope) => initializer switch
     {

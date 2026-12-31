@@ -59,6 +59,8 @@ public class LibraryAbortContextTest
     [InlineData("FixedSplitAt", "let values: [2 of i32] = [1, 2]\nlet parts = values.splitAt(3)", "Hello.kimi:2:13")]
     [InlineData("GenericIndex", "func first<S>(items: ref/S) -> S.(Indexable<isize>).Element\n    S is Indexable<isize>\n    S.(Indexable<isize>).Element is Copy\n    return items[5]\nlet values: Array<i32> = [1]\nlet x = first(values)", "Hello.kimi:4:12")]
     [InlineData("GenericIndexUniq", "func touch<S>(items: uniq/S)\n    S is UniqIndexable<isize>\n    let slot = items[5]@uniq\nvar values: Array<i32> = [1]\ntouch(values@uniq)", "Hello.kimi:3:16")]
+    [InlineData("FixedGenericIndex", "func first<S>(items: ref/S) -> S.(Indexable<isize>).Element\n    S is Indexable<isize>\n    S.(Indexable<isize>).Element is Copy\n    return items[5]\nlet values: [1 of i32] = [1]\nlet x = first(values)", "Hello.kimi:4:12")]
+    [InlineData("FixedGenericIndexUniq", "func touch<S>(items: uniq/S)\n    S is UniqIndexable<isize>\n    let slot = items[5]@uniq\nvar values: [1 of i32] = [1]\ntouch(values@uniq)", "Hello.kimi:3:16")]
     public void FailedResolutionReportsTheSourceOperation(string name, string source, string location)
         => ScalarEmissionTest.EmitFixture("LibraryAbortContext" + name, source, string.Empty, 1, location + ": abort KIMI_E_INDEX_BOUNDS: Index out of bounds\n");
 

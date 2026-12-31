@@ -120,7 +120,7 @@ public class CommandOptionsTest
     [InlineData("build", "kimi build <input>\n  --Target <value>\n  --Debug true|false\n  --locked [true|false]\n  --Manifest <file>\n  --Native <Name.link.json>")]
     [InlineData("check", "kimi check <input>\n  --Target <value>\n  --Debug true|false\n  --locked [true|false]\n  --Format text|json")]
     [InlineData("toolchain", "kimi toolchain verify\n  --Report <path>")]
-    [InlineData("csp", "kimi csp")]
+    [InlineData("csp", "kimi csp\n  --Mcp")]
     [InlineData("restore", "kimi restore <project>\n  --Target <value>")]
     [InlineData("emit", "kimi emit <input>\n  --Target <value>\n  --Debug true|false\n  --locked [true|false]")]
     [InlineData("run", "kimi run <input>\n  --Target <value>\n  --Debug true|false\n  --locked [true|false]\n  --no-build [true|false]")]

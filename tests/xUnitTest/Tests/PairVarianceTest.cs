@@ -750,7 +750,7 @@ public sealed class PairVarianceTest
 
         (string[] Records, int Column) Records(string view)
         {
-            var fit = $"func f(x: ref{{origin w}}/i32, h: {given}) -> {view} => ";
+            var fit = $"func f(x: Option<ref{{origin w}}/i32>, h: {given}) -> {view} => ";
             return ([.. DiagnosticCorpus.LocatedRecords($"{declarations}{fit}h@move\npublic func main() => ()\n").Select(static x => string.Join(' ', x.Split(' ', 3).Take(2)))], fit.Length + 1);
         }
     }
