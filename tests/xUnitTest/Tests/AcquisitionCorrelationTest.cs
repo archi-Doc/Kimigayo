@@ -40,6 +40,7 @@ public class AcquisitionCorrelationTest
     private const string Task = "func task<s/T, F>(job: F, y: s/Option<i32>) -> i32\n    s is owner or ref\n    F is Callable<() -> s/T>\n    return 1\nfunc task<s/T, F>(job: F, y: s/Option<i32>, z: s/T) -> i32\n    s is owner or ref\n    F is Callable<() -> s/T>\n    return 2\nfunc erased<s/T>(job: () -> s/T, y: s/Option<i32>) -> i32\n    s is owner or ref\n    return 1\nfunc erased<s/T>(job: () -> s/T, y: s/Option<i32>, z: s/T) -> i32\n    s is owner or ref\n    return 2\nfunc five() -> i32 => 5\nfunc stop() -> Never => $abort(\"stop\")\n";
     private const string Holder = "struct Job<F>\n    public let work: F\n    public init(work: F) => self.work = work@move\nfunc runOr<T, F>(job: ref/Job<F>, other: T, ready: bool) -> T\n    F is Callable<() -> T>\n    if ready => return job.work()\n    return other@move\nfunc runOr<T, F>(jobs: ref/Array<F>, other: T, ready: bool) -> T\n    F is Callable<() -> T>\n    if ready => return jobs[0]()\n    return other@move\nfunc obeys<T, F>(rule: ref/Job<F>, value: T) -> bool\n    F is Callable<(T) -> bool>\n    return rule.work(value@move)\nfunc obeys<T, F>(rule: ref/Job<F>, value: T, times: i32) -> bool\n    F is Callable<(ref/T) -> bool>\n    return rule.work(value@ref)\nfunc five() -> i32 => 5\nfunc bigAt(n: ref/i32) -> bool => n@follow > 4\n";
     private const string Listener = "func each<T>(v: T, act: (T) -> (), at: i32) -> string\n    T is PrimitiveInteger\n    act(v)\n    return \"number\"\nfunc each<T>(v: T, act: (T) -> (), at: string) -> string\n    act(v@move)\n    return \"name\"\nfunc show(n: ref/i32) => ()\nfunc tell(t: ref/string) => ()\n";
+    private const string OrElse = "func larger<T>(a: T, b: T) -> T\n    T is PrimitiveInteger\n    return if a > b => a else => b\nfunc orElse<T, F>(value: T, ready: bool, make: F) -> T\n    F is Callable<() -> T>\n    return if ready => value@move else => make()\nfunc orElse<T, F>(value: T, name: string, make: F) -> T\n    F is Callable<() -> T>\n    return value@move\nfunc stop() -> Never => $abort(\"stop\")\n";
     private const string Main = "public func main()\n    let k: i32 = 5\n    let n = k@ref\n    let c = k > 3\n    let last: Option<i32> = .Some(1)\n";
 
     [Theory]
@@ -565,14 +566,15 @@ public class AcquisitionCorrelationTest
     // literal that the slot takes whole fixes none, so beside a source that is not common an argument that both candidates take and that is
     // itself no common source fails. (form, program, records); the verdict comes from SPEC.
     [Theory]
-    // A source that fixes T, or s, in both: what the second has more agrees, or refuses it.
+    // A source that fixes T, or s, in both, a literal with a Type of its own among them: what the second has more agrees, or refuses it.
     [InlineData("typed-v", Note + Main + "    let a = note(n, last, 1)\n", "")]
-    [InlineData("typed-read-i", Note + Main + "    let a = note(n, last, \"x\")\n", "*: let a = note(n, last, \"x\")")]
+    [InlineData("typed-read-i", Note + Main + "    let a = note(n, last, \"x\")\n", "NoApplicableOverload_Kd: let a = note(n, last, \"x\")")]
+    [InlineData("text-v", Note + Main + "    let a = note(\"a\", last, \"b\")\n", "")]
     [InlineData("witness-v", Witness + Main + "    let a = Item.init(k, Tag<ref/i32>.init(), \"a\")\n", "")]
-    [InlineData("witness-i", Witness + Main + "    let a = Item.init(k, Tag<ref/i32>.init(), 0)\n", "*: let a = Item.init(k, Tag<ref/i32>.init(), 0)")]
+    [InlineData("witness-i", Witness + Main + "    let a = Item.init(k, Tag<ref/i32>.init(), 0)\n", "NoApplicableOverload_Kd: let a = Item.init(k, Tag<ref/i32>.init(), 0)")]
     [InlineData("selection-v", Note + Main + "    let a = note(if c => n else => n, last, n)\n", "")]
     [InlineData("holder-v", Holder + Main + "    let jobs = [five]\n    let a = runOr(jobs, k, true)\n", "")]
-    [InlineData("holder-i", Holder + Main + "    let jobs = [five]\n    let a = runOr(jobs, \"x\", true)\n", "*: let a = runOr(jobs, \"x\", true)")]
+    [InlineData("holder-i", Holder + Main + "    let jobs = [five]\n    let a = runOr(jobs, \"x\", true)\n", "NoApplicableOverload_Kd: let a = runOr(jobs, \"x\", true)")]
     [InlineData("rule-v", Holder + Main + "    let a = obeys(Job.init(bigAt), k, 2)\n", "")]
     [InlineData("signature-v", Task + Main + "    let a = task(five, last, 7)\n", "")]
 
@@ -580,7 +582,7 @@ public class AcquisitionCorrelationTest
     [InlineData("literal-v", Largest + Main + "    let a = largest(3, 7, 5)\n", "")]
     [InlineData("literal-i", Note + Main + "    let a = note(1, last, n)\n", "UnprovenAcquisitionCorrelation_Kd: let a = note(1, last, n)")]
     [InlineData("crossed-v", Clamp + Main + "    let a = clamp(200, 0, 100)\n", "")]
-    [InlineData("crossed-i", Clamp + Main + "    let a = clamp(200, 0, \"x\")\n", "*: let a = clamp(200, 0, \"x\")")]
+    [InlineData("crossed-i", Clamp + Main + "    let a = clamp(200, 0, \"x\")\n", "NoApplicableOverload_Kd: let a = clamp(200, 0, \"x\")")]
     [InlineData("selection-i", Note + Main + "    let a = note(if c => 1 else => 2, last, n)\n", "UnprovenAcquisitionCorrelation_Kd: let a = note(if c => 1 else => 2, last, n)")]
 
     // A literal that the slot takes whole, a part that waits in it: the literals of all arguments form its Type (4.3.1).
@@ -589,6 +591,8 @@ public class AcquisitionCorrelationTest
 
     // A signature whose result is Never gives the slot nothing (10.8), at F, written in a header and at a common Function Type.
     [InlineData("never-i", Task + Main + "    let a = task(stop, last, n)\n", "UnprovenAcquisitionCorrelation_Kd: let a = task(stop, last, n)")]
+    [InlineData("never-late-i", OrElse + Main + "    let a = orElse(larger(3, 7), c, stop)\n", "UnprovenAcquisitionCorrelation_Kd: let a = orElse(larger(3, 7), c, stop)")]
+    [InlineData("never-late-v", OrElse + Main + "    let a: i32 = orElse(larger(3, 7), c, stop)\n", "")]
     [InlineData("never-header-i", Task + Main + "    let a = task(func () -> Never => $abort(\"stop\"), last, n)\n", "UnprovenAcquisitionCorrelation_Kd: let a = task(func () -> Never => $abort(\"stop\"), last, n)")]
     [InlineData("never-erased-i", Task + Main + "    let a = erased(stop, last, n)\n", "UnprovenAcquisitionCorrelation_Kd: let a = erased(stop, last, n)")]
     [InlineData("erased-v", Task + Main + "    let a = erased(five, last, 7)\n", "")]
@@ -596,7 +600,7 @@ public class AcquisitionCorrelationTest
     // A listener kept under its Type is matched by structure: T is ref/i32 in both, a read Type or none (PLAN G4156).
     [InlineData("listener-v", Listener + Main + "    let act: (ref/i32) -> () = show\n    let a = each(5, act@move, \"a\")\n", "")]
     [InlineData("listener-lent-v", Listener + Main + "    let act: (ref/i32) -> () = show\n    let a = each(n, act@move, \"a\")\n", "")]
-    [InlineData("listener-i", Listener + Main + "    let act: (ref/string) -> () = tell\n    let a = each(n, act@move, \"a\")\n", "*: let a = each(n, act@move, \"a\")")]
+    [InlineData("listener-i", Listener + Main + "    let act: (ref/string) -> () = tell\n    let a = each(n, act@move, \"a\")\n", "NoApplicableOverload_Kd: let a = each(n, act@move, \"a\")")]
 
     // The expected result is a source where it fills the slot (10.1 step 4): one that fills it in both fixes it.
     [InlineData("expected-v", Pick + Main + "    let a: i32 = pick(last, 1, 2)\n", "")]
