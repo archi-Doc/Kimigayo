@@ -1,13 +1,13 @@
 # G170 Premise Dependencies and Inference Plan
 
-Status: 取り込み済み (closed 2027-01-01; dispositions in `docs/archive/INTEGRATED.md`).
+Status: 一部取り込み (open; selected implementation plan, no specification integration or implementation).
 Request: 2026-10-20, compare several solutions and implementation plans, independently review them, and select the
 most fundamental, concise and efficient design consistent with the Kimigayo Principles.
 Source baseline: `a415c755fe239e61c6754940923cbbba6b2fef0f`; revised at `bc3fcd3f` against the Principles (§8).
 
 Select **C: demand-driven declaration premises with explicit evidence dependencies**. This is a design selection,
 not a measured performance result. It replaces the G170 supplier design in §§3–4 and supply work PS0–PS5 in the
-[earlier plan](2026-10-20%20Canonical%20Premise%20Supply%20and%20Transferable%20Plan.md); that plan's Transferable
+[earlier plan](../archive/Changes/2026-10-20%20Canonical%20Premise%20Supply%20and%20Transferable%20Plan.md); that plan's Transferable
 T0–T3, S5 connection and R4-M83 hold remain. This document sharpens the inference boundary and executable design
 gates; it does not declare the earlier direction implemented or approve its proposed diagnostic vocabulary.
 References to the earlier PS5 supply exit now mean C4 here; Transferable's remaining tests and exit gates still apply.
@@ -17,9 +17,9 @@ References to the earlier PS5 supply exit now mean C4 here; Transferable's remai
 G170 records a missing proof, not a demonstrated infinite loop, unsound acceptance or associated-value inference
 cycle. The original planning unit ran no compiler, tests or benchmarks; the revision ran one CLI check of the
 inference example below (§8). The historical observation is
-[PLAN G170](../../dev/PLAN.md) and the corrected
-[S5 intake](../INTEGRATED.md); the retained program is
-[S5Probe.cs](../Sketches/A5%20Step%202/S5Probe.cs). Its older labels are not an acceptance oracle.
+[PLAN G170](../../docs/dev/PLAN.md) and the corrected
+[S5 intake](../archive/INTEGRATED.md); the retained program is
+[S5Probe.cs](../archive/Sketches/A5%20Step%202/S5Probe.cs). Its older labels are not an acceptance oracle.
 
 ```kimi
 contract Tree
@@ -62,7 +62,7 @@ depends on an inferred value of A. Explicitly specifying `A.Item` changes that e
 independently determined value of B may be used without waiting for B's remaining associated values.
 
 The existing inference owner does not meet that last rule, a cause separate from G170
-([PLAN G172](../../dev/PLAN.md)). At the revision head, SPEC §8.5.5's own PA/PB example is rejected in both
+([PLAN G172](../../docs/dev/PLAN.md)). At the revision head, SPEC §8.5.5's own PA/PB example is rejected in both
 declaration orders, and the order decides which definition's inference fails: `AssociatedTypeInferenceFailed_Kd` on
 `Q.W` when PA is declared first, on `P.X` when PB is, the other definition then failing its conformance (a CLI check,
 §8). Source explanation, a hypothesis until a test confirms it: `InferAssociatedTypes` extracts evidence requirement
@@ -72,7 +72,7 @@ The repair is per-value demand in AssociatedInference (determine the needed valu
 needs it), which the rule's pre-rewrite text already required; publication granularity alone would make acceptance
 depend on requirement order. §4.2 states what C needs from that owner.
 
-Authority: [SPEC §8.2.3, §8.3, §8.5.5 and §8.6.3](../../spec/08-generics-constraints-and-contracts.md).
+Authority: [SPEC §8.2.3, §8.3, §8.5.5 and §8.6.3](../../docs/spec/08-generics-constraints-and-contracts.md).
 Concrete conformance to a Contract classified recursive by §8.3.3 is prohibited, a stronger rule than merely
 discarding an unseeded proof cycle. Structural capability fixed points keep their own SPEC rules. Neither rule
 is replaced by a generic "cycle succeeds" or "cycle fails" policy. Proof uses no member search or guessed Type.
@@ -108,7 +108,7 @@ The cutover census covers the following meanings, including indirect helpers and
 | Scope composition | ConditionalConformances, ContractAgreement/Matching, InheritedConformances, VirtualOverrides |
 | Source validity and inference | ConstraintValidation/projection certificates, AssociatedInference, associated bindings and their consumers |
 
-[CODEMAP](../../dev/CODEMAP.md) owns navigation. The inventory is not permission to duplicate inference,
+[CODEMAP](../../docs/dev/CODEMAP.md) owns navigation. The inventory is not permission to duplicate inference,
 capability or overload rules in a new solver. The shared responsibility is supplying evidence and dependencies.
 
 ## 3. Alternatives and their implementation plans
@@ -415,7 +415,7 @@ assertion failure blocks completion; never add warm-up, weaken a ratchet or clai
 permitted evidence. Native O2 runtime/allocation guarantees remain constraints. Generated code need not change for
 an existing accepted input merely to fix proof.
 
-Implementation verification follows [VERIFICATION](../../dev/VERIFICATION.md): selected Unit classes/methods
+Implementation verification follows [VERIFICATION](../../docs/dev/VERIFICATION.md): selected Unit classes/methods
 for changed behavior, `Purpose=Allocation` where appropriate, and a final Session with explicit relevant native
 fixture/milestone selections. A Session covering the last unchanged unit replaces its Unit run. NativeAOT is not
 selected. Associate Unit/Session evidence with `scripts/verify-commit.ps1` before pushing implementing commits.
