@@ -375,14 +375,16 @@ public sealed partial class Binding
         this.CloseOwnTypes(own);
 
         // SPEC 14.9.2 step 4, 6.5.2, 10.5.3, 23.1.2: where nothing forms a Type, each part that awaits one by its kind and has none of its own (a
-        // Case, a reference that needs S) is bound without, as at a join, for its own record; the literal rests on the first.
-        for (var i = 0; i < count && type is null && kind == ComparisonFailureKind.None; i++)
+        // Case, a reference that needs S) is bound without, as at a join, for its own record, on which the places then rest.
+        var untypable = false;
+        for (var i = 0; i < count && type is null && kind == ComparisonFailureKind.None && cause is null; i++)
         {
-            if (LiteralPart(literal, i, out _) is var part && (this.AwaitsFor(part) & Awaiting.Call) != 0)
-            {
-                _ = this.BindWithoutType(part, cause, out _);
-                cause ??= this.PartFailed(part) ? this.RestInput(part) : null;
-            }
+            untypable |= LiteralPart(literal, i, out _) is var part && (this.AwaitsFor(part) & Awaiting.Call) != 0 && this.BindWithoutType(part, null, out _);
+        }
+
+        if (untypable)
+        {
+            type = this.FormRoot(PlaceAt(literal), literal, null, ref kind, ref cause);
         }
 
         if (kind == ComparisonFailureKind.None && cause is null)

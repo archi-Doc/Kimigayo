@@ -230,6 +230,8 @@ public class ArrayBindingTest
     [InlineData("[1: .Off]", "UnresolvedBinding_Kd .Off")]
     [InlineData("[[.Off], [.On]]", "UnresolvedBinding_Kd .Off; UnresolvedBinding_Kd .On")]
     [InlineData("[.Off, []]", "UnresolvedBinding_Kd .Off")]
+    [InlineData("[(if c => .On else => .Off)]", "UnresolvedBinding_Kd .On; UnresolvedBinding_Kd .Off")]
+    [InlineData("[1: [.Off], 2: [.On]]", "UnresolvedBinding_Kd .Off; UnresolvedBinding_Kd .On")]
     [InlineData("[twice]", "AmbiguousBinding_Kd twice")]
     [InlineData("[func (v) => v]", "UnresolvedBinding_Kd v")]
     [InlineData("[State.On, .Busy]", "UnresolvedBinding_Kd .Busy")]
@@ -254,7 +256,7 @@ public class ArrayBindingTest
     {
         const string Before = "var a = 1\nvar b = 2\nlet x = ";
         Assert.Equal(string.Empty, Records(Before + literal + "\nlet n = x.length\nb = 5\n"));
-        Assert.Equal("ComparisonLoanConflict_Kd b", Records(Before + literal + "\nb = 5\nlet n = x.length\n"));
+        Assert.Equal("ComparisonLoanConflict_Kd b = 5", Records(Before + literal + "\nb = 5\nlet n = x.length\n"));
     }
 
     // The same values by run: short Cases, one with an owned payload, and functions, each converted to its place's Type.
