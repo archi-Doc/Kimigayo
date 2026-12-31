@@ -596,9 +596,9 @@ internal sealed partial class TyCtxt
         var handed = this.retentionBounds;
         var unseen = callee is null ? 0 : handed.Count;
         BoundType[] types = [.. inputs, result, .. declaring is null ? [] : (BoundType[])[declaring], .. handed.ConvertAll(static x => x.Signature)];
-        this.InstanceParts(inputs, result, declaring, view.Cases);
+        this.InstanceParts(inputs, result, declaring, view);
         var bounded = new HashSet<BoundType>(ReferenceEqualityComparer.Instance);
-        Array.ForEach(types, type => this.AddBounded(type, bounded));
+        Array.ForEach(types, type => this.AddBounded(type, view, bounded));
         foreach (var part in bounded)
         {
             this.AddStated(part, binding.ConstraintScope(part.Symbol!.Declaration), view);
@@ -619,18 +619,13 @@ internal sealed partial class TyCtxt
     private Binding.HandedCallable Unseen(BoundType[] inputs, BoundType result, Koto? binder, BoundType? value)
         => new(null, this.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [inputs.Length == 0 ? BoundType.Unit : this.Tuple(inputs), result]), binder, value, null, null);
 
-    // The declared Types that a Type holds at any depth (HandedCallables), in the environments of the Closures it holds too, each once.
-    private void AddBounded(BoundType type, HashSet<BoundType> bounded)
+    // The declared Types that a Type holds at any depth in a view (HandedFunctions), each once.
+    private void AddBounded(BoundType type, Binding.RetentionView view, HashSet<BoundType> bounded)
     {
-        this.HandedFunctions(type, [], []);
-        bounded.UnionWith(this.handedCallables[type].Bounded);
-        foreach (var closure in this.handedHeld)
+        this.HandedFunctions(type, [], view);
+        foreach (var read in this.handedRead)
         {
-            var environment = this.ClosureEnvironment(closure);
-            for (var i = 0; environment is not null && i < environment.Components.Count; i++)
-            {
-                bounded.UnionWith(this.handedCallables[environment.Components[i]].Bounded);
-            }
+            bounded.UnionWith(this.handedCallables[read].Bounded);
         }
     }
 
