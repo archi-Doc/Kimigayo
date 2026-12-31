@@ -54,7 +54,7 @@ public class FollowedReferentFieldTest(ITestOutputHelper output)
         Assert.Equal(code, error.Code);
         Assert.Equal(conflict, source.Substring(error.Span!.Value.Start, error.Span.Value.Length));
         var identity = SourceIdentity.FromPath(path);
-        var sent = Assert.Single(WorkspaceCheck.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, true)[identity]);
+        var sent = Assert.Single(DiagnosticPlacement.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, true)[identity]);
         Assert.Equal(error.Display!.Range, sent.Range);
         output.WriteLine(System.Text.Json.JsonSerializer.Serialize(sent));
     }

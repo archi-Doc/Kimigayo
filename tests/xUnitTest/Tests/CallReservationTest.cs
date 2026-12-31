@@ -455,7 +455,7 @@ public class CallReservationTest(ITestOutputHelper output)
         var identity = SourceIdentity.FromPath(path);
         foreach (var placement in new[] { false, true })
         {
-            var sent = Assert.Single(WorkspaceCheck.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, placement)[identity]);
+            var sent = Assert.Single(DiagnosticPlacement.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, placement)[identity]);
             Assert.Equal(error.Display!.Range, sent.Range);
             Assert.Contains(message, sent.Message, StringComparison.Ordinal);
             if (placement)

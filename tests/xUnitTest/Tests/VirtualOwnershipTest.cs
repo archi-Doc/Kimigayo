@@ -111,7 +111,7 @@ public class VirtualOwnershipTest(ITestOutputHelper output)
         new Kimigayo(console).Render(result, string.Empty);
         output.WriteLine(console.Text);
         var identity = SourceIdentity.FromPath(path);
-        var sent = Assert.Single(WorkspaceCheck.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, true)[identity]);
+        var sent = Assert.Single(DiagnosticPlacement.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, true)[identity]);
         Assert.Equal(record.Display!.Range, sent.Range);
         Assert.Equal(record.Message, sent.Message);
         output.WriteLine(System.Text.Json.JsonSerializer.Serialize(sent));

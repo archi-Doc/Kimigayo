@@ -104,7 +104,7 @@ public class ContextualFunctionReferenceTest(ITestOutputHelper output)
         var identity = SourceIdentity.FromPath(path);
         foreach (var related in new[] { false, true })
         {
-            var sent = WorkspaceCheck.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, related)[identity];
+            var sent = DiagnosticPlacement.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, related)[identity];
             Assert.Equal(result.Diagnostics.Length, sent.Length);
             Assert.Contains(sent, x => x.Message.Contains("fixed call signature (i32) -> i32", StringComparison.Ordinal));
             output.WriteLine(System.Text.Json.JsonSerializer.Serialize(sent));

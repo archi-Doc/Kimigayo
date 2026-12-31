@@ -127,7 +127,7 @@ public class UserArithmeticUpdateTest
             new Kimigayo(console).Render(result, string.Empty);
             Assert.Contains("value retaining the conflicting loan", console.Text, StringComparison.Ordinal);
             var identity = SourceIdentity.FromPath(path);
-            var sent = Assert.Single(WorkspaceCheck.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, true)[identity]);
+            var sent = Assert.Single(DiagnosticPlacement.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, true)[identity]);
             Assert.Equal(error.Code, sent.Code);
             Assert.Equal(error.Display!.Range, sent.Range);
         }

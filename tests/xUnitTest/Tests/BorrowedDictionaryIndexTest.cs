@@ -36,7 +36,7 @@ public class BorrowedDictionaryIndexTest(ITestOutputHelper testOutput)
         Assert.Contains("entries[key@ref]", console.Text, StringComparison.Ordinal);
         testOutput.WriteLine(console.Text);
         var identity = SourceIdentity.FromPath(path);
-        var sent = WorkspaceCheck.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, true)[identity];
+        var sent = DiagnosticPlacement.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, true)[identity];
         Assert.Equal(error.Display!.Range, Assert.Single(sent, static x => x.Code == "NoApplicableOverload_Kd").Range);
         var valid = MinimalEmissionTest.Analyze(Prefix + "let search = key@ref\nrequire entries[search@ref] == 42 else => $abort(\"key\")");
         Assert.True(valid.Analysis.IsVerified, MinimalEmissionTest.Describe(valid));
@@ -109,7 +109,7 @@ public class BorrowedDictionaryIndexTest(ITestOutputHelper testOutput)
         testOutput.WriteLine(console.Text);
         var identity = SourceIdentity.FromPath(path);
         var output = new CheckOutput(CheckOutcome.Completed, false, TestPresence.No, result);
-        var sent = Assert.Single(WorkspaceCheck.Place(output, [identity], identity, true)[identity], x => x.Code == code);
+        var sent = Assert.Single(DiagnosticPlacement.Place(output, [identity], identity, true)[identity], x => x.Code == code);
         Assert.Equal(record.Display!.Range, sent.Range);
         Assert.Contains(record.Label!, sent.Message, StringComparison.Ordinal);
         Assert.False(c.Generate(TextWriter.Null));

@@ -97,7 +97,7 @@ public class CaptureDiagnosticTest
         var identity = SourceIdentity.FromPath(path);
         foreach (var related in new[] { false, true })
         {
-            var sent = Assert.Single(WorkspaceCheck.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, related)[identity]);
+            var sent = Assert.Single(DiagnosticPlacement.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, related)[identity]);
             Assert.Equal((error.Code, error.Display!.Range), (sent.Code, sent.Range));
         }
     }
@@ -190,7 +190,7 @@ public class CaptureDiagnosticTest
         var identity = SourceIdentity.FromPath(path);
         foreach (var related in new[] { false, true })
         {
-            var sent = WorkspaceCheck.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, related)[identity].ToArray();
+            var sent = DiagnosticPlacement.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, related)[identity].ToArray();
             Assert.Equal(result.Diagnostics.Length, sent.Length);
             for (var i = 0; i < sent.Length; i++)
             {
@@ -488,7 +488,7 @@ public class CaptureDiagnosticTest
         var identity = SourceIdentity.FromPath(path);
         foreach (var related in new[] { false, true })
         {
-            var sent = Assert.Single(WorkspaceCheck.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, related)[identity]);
+            var sent = Assert.Single(DiagnosticPlacement.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, related)[identity]);
             Assert.Equal(error.Code, sent.Code);
             Assert.Contains("closure requires uniq; Callable requires ref", sent.Message, StringComparison.Ordinal);
         }
