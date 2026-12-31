@@ -513,6 +513,25 @@ public sealed class LspProjectDiagnosticTest : IDisposable
         Assert.Equal([[1], []], lists);
     }
 
+    // SPEC 23.4: the former target's Test unit stays until the new target's Product unit has reported, so an error of both is not sent anew.
+    [Fact]
+    public async Task AnErrorOfBothUnitsIsNotSentAgainWhenTheTargetIsReplaced()
+    {
+        const string Linux = "x86_64-unknown-linux-musl";
+        const string Source = "func one() -> i32 => true\n\n#Test\nfunc checks()\n    $expect(one() == 1)\n";
+        var project = this.WriteProject("App", ("main.kimi", Source));
+        var main = this.PathOf("App", "main.kimi");
+        await using var client = new LspTestClient();
+        await client.InitializeAsync();
+        await client.OpenAsync(main, Source);
+        await client.ReceiveAsync(x => LspTestClient.IsLog(x, $"{project} (Test {TargetProfile.Windows.Target}): Completed"));
+
+        this.WriteProject("App", ("main.kimi", Source), $"Targets={{\"{Linux}\"}}");
+        await client.NotifyAsync("workspace/didChangeWatchedFiles", $"{{\"changes\":[{{\"uri\":\"{LspTestClient.Uri(project)}\",\"type\":2}}]}}");
+        await client.ReceiveAsync(x => LspTestClient.IsLog(x, $"{project} (Test {Linux}): "));
+        Assert.Equal([[0]], await ListsAsync(client, main));
+    }
+
     // SPEC 23.4 (PLAN G4187): when the project file names no target any more, its Test unit goes as its Product unit does, and their list with
     // them: without a target nothing decides later whether the Test unit stays.
     [Fact]

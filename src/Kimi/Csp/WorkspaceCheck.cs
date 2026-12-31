@@ -89,9 +89,6 @@ internal sealed record DerivationDone
 
     public required HashSet<UnitKey> Required { get; init; }
 
-    /// <summary>Gets the owners for which a Test unit is planned; their Product results decide whether it is required.</summary>
-    public required HashSet<SourceIdentity> TestOwners { get; init; }
-
     public required HashSet<SourceIdentity> KeepOwners { get; init; }
 }
 
@@ -525,9 +522,12 @@ internal sealed class WorkspaceCheck
                 {
                     var testKey = new UnitKey(path, UnitKind.Test, testTarget);
                     plans.Add(new(testKey, item, path, CheckMode.Test, members));
+
+                    // The product results decide whether the planned unit is required and a former one stays (ProductsDone).
+                    required.UnionWith(this.start.Units.Keys.Where(x => x.Owner == path && x.Kind == UnitKind.Test));
                     if (item?.HasTestSources == true)
                     {
-                        required.Add(testKey); // Otherwise the product results decide (ProductsDone).
+                        required.Add(testKey);
                     }
                 }
             }
@@ -539,7 +539,6 @@ internal sealed class WorkspaceCheck
             Reached = new(loaded.Keys),
             Record = new DiscoveryRecord { Inputs = record.GetRecorded() },
             Required = required,
-            TestOwners = new(plans.Where(static x => x.Key.Kind == UnitKind.Test).Select(static x => x.Key.Owner)),
             KeepOwners = keepOwners,
         });
 

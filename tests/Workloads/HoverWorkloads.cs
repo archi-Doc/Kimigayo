@@ -115,7 +115,7 @@ internal sealed class HoverSessionWorkload : IDisposable
         this.Process(new CommitRequest([(file, new() { Content = SourceContent.FromText(source, false), Overlay = true })], new()));
         var owner = participants[0].Key.Owner;
         var project = new LoadedProject { Path = owner, Members = [HoverWorkloads.Source], ProductMembers = [HoverWorkloads.Source] };
-        this.Process(new DerivationDone { NewProjects = [project], Reached = [owner], Record = new(), Required = new(participants.Select(static p => p.Key)), TestOwners = [owner], KeepOwners = [] });
+        this.Process(new DerivationDone { NewProjects = [project], Reached = [owner], Record = new(), Required = new(participants.Select(static p => p.Key)), KeepOwners = [] });
         foreach (var participant in participants)
         {
             var result = new UnitResult

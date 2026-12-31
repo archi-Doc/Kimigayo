@@ -517,13 +517,13 @@ public sealed class CheckSchedulerTest : IDisposable
     }
 
     // SPEC 23.4 (PLAN G4174): the same change before the search reads the listing: the search is refused as well, so the project of an open
-    // source, which it could not find, keeps its units and their lists. App is saved; Twin is a new project beside it.
+    // source, which it could not find, keeps its units and their lists. App is saved; Twin is a new project beside it, which the next search finds.
     [Theory]
     [InlineData("App/App.kimiproj")]
     [InlineData("App/Twin.kimiproj")]
     public async Task ASearchThatMeetsAChangedListingRetiresNoUnit(string changed)
     {
-        this.WriteProject("App");
+        var project = File.ReadAllText(this.WriteProject("App"));
         var source = this.PathOf("App/Main.kimi");
         File.WriteAllText(source, "error");
         await using var harness = new SchedulerHarness();
@@ -535,12 +535,17 @@ public sealed class CheckSchedulerTest : IDisposable
 
         harness.At(300).Change(source, 2, "error error");
         harness.At(550);
-        await harness.RunCheckAsync(beforeCommit: () => harness.At(560).Watched(this.PathOf(changed)));
+        await harness.RunCheckAsync(beforeCommit: () =>
+        {
+            File.WriteAllText(this.PathOf(changed), project);
+            harness.At(560).Watched(this.PathOf(changed));
+        });
         Assert.Equal(units, harness.Workspace.Units.Keys.ToHashSet());
 
         harness.At(810);
         await harness.RunCheckAsync();
-        Assert.Equal(units, harness.Workspace.Units.Keys.ToHashSet());
+        Assert.Subset(harness.Workspace.Units.Keys.ToHashSet(), units);
+        Assert.Contains(harness.Workspace.Units.Keys, key => key.Owner == SourceIdentity.FromPath(this.PathOf(changed)));
         Assert.Equal([1, 2], (await harness.PublishesAsync(source)).Select(static x => Codes(x).Length));
     }
 

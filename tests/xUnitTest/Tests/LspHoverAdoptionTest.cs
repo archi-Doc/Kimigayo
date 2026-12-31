@@ -283,7 +283,7 @@ public sealed class LspHoverAdoptionTest
             }
 
             var project = new LoadedProject { Path = this.owner, Members = [this.source], ProductMembers = testOnly ? [] : [this.source], HasTestSources = testOnly };
-            this.Process(new DerivationDone { NewProjects = [project], Reached = [this.owner], Record = new(), Required = new(this.keys), TestOwners = [this.owner], KeepOwners = [] });
+            this.Process(new DerivationDone { NewProjects = [project], Reached = [this.owner], Record = new(), Required = new(this.keys), KeepOwners = [] });
         }
 
         internal void Complete(int index, SourceSpan? span = null, ConstraintProof copy = ConstraintProof.Proven, CheckOutcome outcome = CheckOutcome.Completed, bool missing = false)

@@ -434,9 +434,7 @@ internal sealed class Workspace : IDisposable
         List<UnitKey>? retired = null;
         foreach (var key in this.units.Keys)
         {
-            // A test unit of an owner for which one is planned is decided when its product results are adopted.
-            if (!derivation.Required.Contains(key) && !this.undeterminedOwners.Contains(key.Owner) &&
-                !(key.Kind == UnitKind.Test && derivation.TestOwners.Contains(key.Owner)))
+            if (!derivation.Required.Contains(key) && !this.undeterminedOwners.Contains(key.Owner))
             {
                 (retired ??= []).Add(key);
             }
