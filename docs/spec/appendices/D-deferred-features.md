@@ -39,7 +39,6 @@ Each line names a feature outside this revision ([§1.3](../01-overview.md#13-no
 - Guard candidate capture syntax; Pattern-local acquisition selectors such as a per-binding `@move` or `@ref`. [§14.8.3](../14-control-flow.md#1483-guards), [§15.1.6](../15-ownership-and-lifetime-analysis.md#1516-match-and-for-subjects)
 - Refutable Patterns in further binding constructs. [§14.8](../14-control-flow.md#148-match)
 - Public non-exhaustive enums, empty enums, enum representation and ABI guarantees. [§6.5.1](../06-declarations-and-containers.md#651-cases-and-payloads)
-- `var` and `_` in a named term, a named term in a match guard, and Patterns in conditions. [§14.10.1](../14-control-flow.md#14101-named-terms)
 - User-defined try support and try blocks. [§17.3](../17-failure-handling.md#173-try-propagation)
 
 ## D.4. Ownership, lifetimes and effects

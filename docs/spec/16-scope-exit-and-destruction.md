@@ -43,7 +43,7 @@ func run() -> i32
 
 ### 16.1.2. Deferred evaluation and ownership
 
-Names are resolved at the registration position. Registration neither Copies, Moves nor borrows locals and creates no closure; the body uses the bindings as they are when it runs, and all ownership and Loan rules are checked there on every exit path. A Move during cleanup removes the later automatic destruction of its source.
+Names and Effective Types are resolved at the registration position. Registration neither Copies, Moves nor borrows locals and creates no closure; the body uses the bindings as they are when it runs, and all ownership and Loan rules are checked there on every exit path. A Move during cleanup removes the later automatic destruction of its source.
 
 An inner `defer` registers while its enclosing Deferred Block runs and runs when that body exits, before the remaining outer cleanup. It cannot register for a scope that is already being exited.
 
@@ -71,7 +71,7 @@ consume(resource@move)       // Error: the cleanup reads a Moved value.
 
 Departing scopes are cleaned up from inner to outer. Within a scope, declarations and `defer` statements are processed in reverse lexical order; later initialization or reassignment does not move a binding. Only registered blocks run, and only Initialized values whose destruction responsibility remains with the scope are destroyed. A last use does not end responsibility.
 
-Bindings introduced at scope entry (parameters, `self`, iteration and Pattern bindings, the names of an `if` or `while` condition) precede the body's statements, in written order, and a `require`'s names stand at the `require`; each construct places its implicit bindings.
+Bindings introduced at scope entry (parameters, `self`, iteration and Pattern bindings) precede the body's statements, in written order; each construct places its implicit bindings.
 
 ```kimi
 func process(first: Resource, second: Resource)
@@ -82,7 +82,7 @@ func process(first: Resource, second: Resource)
 // Cleanup: "B", b, "A", a, second, first.
 ```
 
-**Interrupted expressions.** When a transfer leaves an expression before it completes, each live temporary, each placed component of an unfinished Tuple, array or enum Case construction and each inserted entry of an unfinished Dictionary literal ([§12.4.3](12-expressions.md#1243-dictionary-literals)) belongs to the innermost enclosing body scope at the point where it was acquired. It is cleaned up with that scope in reverse acquisition order, so it is destroyed before that scope's earlier declarations and Deferred Blocks. This includes match guard temporaries and match Subjects. The temporaries of a named condition are cleaned up before its names ([§14.10.2](14-control-flow.md#14102-evaluation-transfer-and-cleanup)). Transferring a value's responsibility removes it from this order.
+**Interrupted expressions.** When a transfer leaves an expression before it completes, each live temporary, each placed component of an unfinished Tuple, array or enum Case construction and each inserted entry of an unfinished Dictionary literal ([§12.4.3](12-expressions.md#1243-dictionary-literals)) belongs to the innermost enclosing body scope at the point where it was acquired. It is cleaned up with that scope in reverse acquisition order, so it is destroyed before that scope's earlier declarations and Deferred Blocks. This includes match guard temporaries and match Subjects. Transferring a value's responsibility removes it from this order.
 
 ```kimi
 func f() -> Result<i32, ParseError>

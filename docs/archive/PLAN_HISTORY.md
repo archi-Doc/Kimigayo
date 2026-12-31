@@ -1982,8 +1982,13 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G4179** by Q-1872 (W-762, DECISIONS R7-M870): the walk of handed functions reads a stored part in its reader's view, so a caller is told of a function in a payload, a base, a Tuple's element or a nested holder; safe code read freed memory.
   - **G4174** by Q-1878 (W-763, DECISIONS CS-M4): a project file that is saved, opened or closed while a check runs no longer empties the lists of its sources until the next check.
   - **G4187** by Q-1878 (W-763, DECISIONS CS-M4): while a project has no target, or several and none is chosen, the errors of its sources go, mended or not.
+<<<<<<< HEAD
   - **G4064** by Q-1800 (W-763, DECISIONS R7-M875): the target's omitted Origins are completed.
   - **G3500** (a VALID program refused) by Q-1666's switch (W-751, DECISIONS R7-M849): `artifacts/units/f-repairs/g170/rv/p/{s4-v,s5-v,s6-v,s7-v}` are accepted, in the Debug build of the compiler too, where `s3-v` stopped before.
   - **G1041** (a member at a deeper identical Type) by Q-1666's switch (W-751, R7-M849): the bound of rounds is gone; `TypeIdentityTest`, `PathEquationRows` `dg-{2,3,8}`, `dm-{2,3,8}` and their `-solo` forms are clean.
   - **G1004** by Q-1666's switch (W-751, R7-M849): the round bound that the row speaks of is gone; `cr.ov2-octl4` has a Contract that supplies itself, an Error today, and no program shows the row any more.
   - **G1038** by Q-1666's switch (W-751, R7-M849): the round bound that the row speaks of is gone; its four programs are accepted (rows `pqmovev`, `pqletv`, `pqcallv`, `pqrefv`).
+||||||| 411a491055 (Merge claude/k-docs-q1800 (the Named Conditions' documents, W-763) into claude/k-docs-w763)
+  - **G4064** by Q-1800 (W-763, DECISIONS R7-M875): the target's omitted Origins are completed.
+=======
+>>>>>>> parent of 411a491055 (Merge claude/k-docs-q1800 (the Named Conditions' documents, W-763) into claude/k-docs-w763)
