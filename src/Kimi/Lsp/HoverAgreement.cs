@@ -97,7 +97,7 @@ internal sealed class HoverAgreement
 
         if (left.Span != right.Span || left.Indent != right.Indent || left.AdditionOrder != right.AdditionOrder ||
             left.DeclarationSpan != right.DeclarationSpan || !this.Text(left.Project, right.Project) ||
-            !this.Text(left.Source.Path, right.Source.Path) || !this.Text(left.LogicalName, right.LogicalName) ||
+            !this.Text(left.SourcePath, right.SourcePath) || !this.Text(left.LogicalName, right.LogicalName) ||
             !this.Text(left.ModId, right.ModId) || left.Parameters.Length != right.Parameters.Length ||
             !this.Placement(left.Placement, right.Placement))
         {
@@ -107,7 +107,7 @@ internal sealed class HoverAgreement
         if (!ReferenceEquals(left.Source, right.Source))
         {
             this.budget.Charge(left.Span.Length);
-            if (!left.Source.AsSpan().Slice(left.Span.Start, left.Span.Length).SequenceEqual(right.Source.AsSpan().Slice(right.Span.Start, right.Span.Length)))
+            if (!left.Written.SequenceEqual(right.Written))
             {
                 return false;
             }
