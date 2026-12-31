@@ -3311,6 +3311,13 @@ public func main()
 - **Cause:** a Callable clause gives R the maker's Type with the result Origin of the maker's own call in it, which a direct call replaces by a region of the caller (`Binding.OpenKnownOrigins`, and the comparison of the signatures, `SolveComparison`).
 - **Why it is not fixed:** nobody can say why a rule should be made for borrows of a local that has ended; the everyday forms are accepted (`artifacts/units/b-rows/p/g3872-{run,kept,gen}-v`). No harm since Q-1842. It ends with PLAN G1982 (1).
 
+## UC239 Two contradictory Callable premises, of which none can be met
+
+- **Program:** `artifacts/units/g4100/q1855/rv1/p/c-contra-q`: `F is Callable<() -> ref{a}/i32>` with `F is not Callable<() -> ref{b}/i32>` where `a outlives b`.
+- **Right by SPEC:** no callable can satisfy both (8.10, DECISIONS R7-M867), so nobody can write a call of it.
+- **Today:** (with Q-1855) `InvalidConstraint_Kd` 1:6; dev before it accepts the declaration.
+- **Why it is not fixed:** unrealistic. No harm.
+
 ## UC240 A clause that makes two Types one, between two finished borrows, at a place that may be shortened
 
 - **Program:** `artifacts/units/f-repairs/g4031/w756/grid/cov-let-let-{let,var,arg}`: `let j = if c => o@move else => like(m@ref)` with `like<T, U>(u: ref/Option<U>) -> Option<T>`, `T is U`, and o, m `Option<ref/i32>` of two locals.
