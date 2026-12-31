@@ -37,16 +37,8 @@ internal readonly record struct RequestId(long Number, string? Text)
                 id = new(number, null);
                 return true;
             case JsonTokenType.String:
-                try
-                {
-                    id = new(0, reader.GetString());
-                    return true;
-                }
-                catch (InvalidOperationException)
-                {
-                    return false; // A lone surrogate could not be echoed.
-                }
-
+                id = new(0, reader.GetString());
+                return true;
             default:
                 return false;
         }
@@ -138,6 +130,10 @@ internal readonly record struct JsonRpcMessage(bool HasId, RequestId? Id, string
         {
             return new(-32700, "Parse error: " + ex.Message);
         }
+        catch (InvalidOperationException)
+        {
+            valid = false; // A name or a string that is read escapes a lone surrogate, so it is no text and could not be echoed.
+        }
 
         message = new(hasId, id, method, parameters, error);
         return valid && version ? null : new(-32600, "Invalid request.");
@@ -166,15 +162,8 @@ internal readonly record struct JsonRpcMessage(bool HasId, RequestId? Id, string
             }
         }
 
-        try
-        {
-            method = reader.GetString();
-            return true;
-        }
-        catch (InvalidOperationException)
-        {
-            return false;
-        }
+        method = reader.GetString();
+        return true;
     }
 
     // Skips the current value and returns its byte range, or an empty range for null.

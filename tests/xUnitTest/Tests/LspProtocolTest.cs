@@ -330,6 +330,19 @@ public sealed class LspProtocolTest
         Assert.True((await client.RequestAsync("initialize", "{}")).TryGetProperty("result", out _));
     }
 
+    [Theory]
+    [InlineData("\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"{0}\"")]
+    [InlineData("\"jsonrpc\":\"{0}\",\"id\":1,\"method\":\"initialize\"")]
+    [InlineData("\"{0}\":1,\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\"")]
+    public async Task AMessageWhoseNamesAreNoTextIsAnInvalidRequestAndTheServerGoesOn(string members)
+    {
+        // The reader compares a method or a member's name with the known ones, and an escaped lone surrogate is no text to compare: it ended the server.
+        await using var client = new LspTestClient();
+        await client.SendAsync("{" + members.Replace("{0}", Escape + "d800", StringComparison.Ordinal) + "}");
+        Assert.Equal(-32600, (await client.ReceiveAsync(static x => x.TryGetProperty("error", out _))).GetProperty("error").GetProperty("code").GetInt32());
+        Assert.True((await client.RequestAsync("initialize", "{}")).TryGetProperty("result", out _));
+    }
+
     [Fact]
     public async Task AnUnexpectedInputFailureEndsTheSession()
     {
