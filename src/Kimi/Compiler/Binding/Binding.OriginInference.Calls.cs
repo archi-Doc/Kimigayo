@@ -248,7 +248,7 @@ public sealed partial class Binding
                 foreach (var bound in row.Parents)
                 {
                     var stated = !this.NamesCall(bound.Origin) || (bound.Formed && IsDeclaringSlot(bound.Origin) && IsDeclaringSlot(node.Region));
-                    RelateRead(Recorded(bound.Origin) with { Argument = stated ? bound.Evidence : null }, new(node.Region), varying is null ? default : bound.Cases);
+                    RelateRead(Recorded(bound.Origin) with { Argument = stated ? bound.Evidence : null }, new(node.Region), varying is null ? default : bound.Cases, bound.Formed && IsSlotVariable(node.Region));
                 }
 
                 for (var i = 0; i < row.BelowCount; i++)
@@ -326,7 +326,7 @@ public sealed partial class Binding
 
         // An end that an earlier solve of the call gave a value naming one of these regions (Later) bounds as that value, in each case that has it: the classes and their
         // reading cycles then hold what it names, and no value names its own region, itself or through another's.
-        void RelateRead(CallEnd longer, CallEnd shorter, RegionCases cases)
+        void RelateRead(CallEnd longer, CallEnd shorter, RegionCases cases, bool premise = false)
         {
             var (names, numbers, borrows) = (false, BorrowPattern.None, BorrowPattern.None);
             foreach (var end in (ReadOnlySpan<BoundOrigin>)[longer.Origin, shorter.Origin])
@@ -343,13 +343,13 @@ public sealed partial class Binding
 
             if (!names)
             {
-                this.Relate(longer, shorter, cases, false);
+                this.Relate(longer, shorter, cases, premise);
                 return;
             }
 
             do
             {
-                this.Relate(ValueAt(longer.Origin, borrows), ValueAt(shorter.Origin, borrows), cases.And(RegionCases.Exact(borrows, numbers)), false);
+                this.Relate(ValueAt(longer.Origin, borrows), ValueAt(shorter.Origin, borrows), cases.And(RegionCases.Exact(borrows, numbers)), premise);
             }
             while (!(borrows = borrows.Next(numbers)).IsNone);
         }
@@ -955,10 +955,10 @@ public sealed partial class Binding
                 return new(equal); // "The proven equality", which the part's fit to its place gives (PartRegion).
             }
 
-            var (upper, form) = position == OriginVariance.Contravariant && !row.Waits ? default : this.CallUpper(at);
-            if (row.Waits)
+            var (upper, form, held) = position == OriginVariance.Contravariant && !row.Waits ? default : this.CallUpper(at);
+            if (row.Waits || (held && !ReadsLowerBounds(position, upper is not null)))
             {
-                return new(upper) { Waits = true };
+                return new(upper ?? form) { Waits = true };
             }
 
             if (!ReadsLowerBounds(position, upper is not null))
@@ -1076,11 +1076,11 @@ public sealed partial class Binding
     // SPEC 15.3.6 ("the meet of all upper bounds"; "What a bound gives"): what the upper bounds of the class `at` give it in the case, null for nothing, and only then
     // what the row forms from them as recorded. The bounds of every case join as they are; one of some cases and a premise only where it is not proven to outlive
     // the meet so far, so that the value names no Origin that it does not depend on (15.2.2). A premise only shortens a value and never is one over a Type's owned Origins (DECISIONS R7-M422), and
-    // of a class that no more than a part that waits places covariantly: where that part gives nothing, the class reads no upper bound (R7-M846).
-    private (BoundOrigin? Given, BoundOrigin? Form) CallUpper(int at)
+    // of an Origin inside a Type argument, which its evidence alone gives a value (SPEC 10.8). Held: such a premise stands beside bounds whose own value is still to come.
+    private (BoundOrigin? Given, BoundOrigin? Form, bool Held) CallUpper(int at)
     {
-        var (row, given, form) = (this.callClasses[at], (BoundOrigin?)null, (BoundOrigin?)null);
-        var shortens = row.Waits && row.Row.At(this.callAt.Fixed) == OriginVariance.Contravariant;
+        var (row, given, form, held) = (this.callClasses[at], (BoundOrigin?)null, (BoundOrigin?)null, false);
+        var shortens = IsSlotVariable(row.Region!);
         for (var i = 0; i < row.Uppers.Count; i++)
         {
             var (gives, recorded) = this.ReadCallUpper(row.Uppers[i], at);
@@ -1089,7 +1089,11 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (gives is not null && (given is not null || i < row.Bounds || !(shortens || HoldsOwnedAtom(gives))))
+            if (shortens && i >= row.Bounds && (given is null || this.WaitingAtoms(given) == AtomCount(given)))
+            {
+                held = true;
+            }
+            else if (gives is not null && (given is not null || i < row.Bounds || !HoldsOwnedAtom(gives)))
             {
                 given = given is null ? gives : i < row.Every || !this.OutlivesInCase(gives, given) ? this.Meet(given, gives) : given;
             }
@@ -1097,7 +1101,7 @@ public sealed partial class Binding
             form = recorded is null || given is not null ? form : form is null ? recorded : this.Meet(form, recorded);
         }
 
-        return (given, given is null ? form : null);
+        return (given, given is null ? form : null, held);
     }
 
     // SPEC 15.3.6, 15.6.1, 15.6.4 step 3: whether the upper bound `end` of `row`, another region of the declaring Type that `gives` its value, comes from an argument whose own Type states it

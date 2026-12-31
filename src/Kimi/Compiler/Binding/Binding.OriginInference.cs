@@ -714,9 +714,8 @@ public sealed partial class Binding
         this.PlaceSlotVariables(inference);
     }
 
-    // SPEC 10.8: the row of `origin` in `rows`, those of a Type of a call's instantiated signature (RowsOf). An Origin inside a Type slot has none here, wherever the
-    // signature names the slot: its bindings place it (PlaceSlotVariables).
-    private static RegionRow PlacedIn(Dictionary<BoundOrigin, RegionRow> rows, BoundOrigin origin) => IsSlotVariable(origin) ? default : rows.GetValueOrDefault(origin);
+    // Whether `variable` is an Origin inside a Type slot (SlotSkeleton), which the slot's bindings introduce: a slot variable, no evidence variable.
+    private bool OfSkeleton(OriginInference inference, BoundOrigin variable) => inference.SolvesSlotVariable(variable) && this.EvidenceOf(variable) is null;
 
     // SPEC 10.8 ("each binding places it at the polarity of its position"; "That the slot also appears in the result Type gives these Origins no
     // further position or polarity"), 15.3.6 ("a position's polarity is the direction of the bound it gives"): the positions of the Origins inside
@@ -729,7 +728,7 @@ public sealed partial class Binding
         for (var i = 0; inference.SlotVariableCount != 0 && i < inference.Positions.Count; i++)
         {
             var (variable, row) = inference.Positions[i];
-            if (!inference.SolvesSlotVariable(variable))
+            if (!this.OfSkeleton(inference, variable))
             {
                 continue;
             }
@@ -774,7 +773,7 @@ public sealed partial class Binding
         for (var i = 0; i < inference.Positions.Count; i++)
         {
             var (variable, row) = inference.Positions[i];
-            var at = PlacedIn(rows, variable);
+            var at = this.OfSkeleton(inference, variable) ? default : rows.GetValueOrDefault(variable);
             inference.Positions[i] = (variable, row.Join(result ? new(at.Contravariant, default) : at));
         }
 

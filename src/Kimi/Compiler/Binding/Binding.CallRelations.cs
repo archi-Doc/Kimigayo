@@ -206,6 +206,15 @@ public sealed partial class Binding
             }
         }
 
+        foreach (var (longer, shorter, _, cases) in inference.WellFormed)
+        {
+            // What a Type argument's own layer asks of an Origin whose value is still to come shortens that value, and is none (CallUpper).
+            if (this.Region(shorter)?.Solved is { } waiting && IsSlotVariable(waiting))
+            {
+                this.RecordBothEnds(new(longer, call, this.InBody(cases, call, this.formingBody)) { Formed = true }, waiting, this.formingBody);
+            }
+        }
+
         foreach (var (variable, row) in inference.Positions)
         {
             var waits = IsSlotVariable(variable) && inference.OpensRegion.Contains(variable);
