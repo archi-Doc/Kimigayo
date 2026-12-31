@@ -389,7 +389,7 @@ public func main() => ()
   ```
 - **Right by SPEC:** valid, and accepted. Wrong is the time and the memory.
 - **Today:** 4,000 are accepted in 45 to 64 s; 8,000 were cut by the measure at its limit of 4 GB, on dev W-712 as on 7bcfa11a6f. How they end no run has shown.
-- **Cause:** not known; the states are 2n + 1, so it is not PLAN G1908's.
+- **Cause:** not known; the states are 2n + 1, so it is not the cause of the chain with a clause below (was PLAN G1908).
 - **Why it is not fixed:** nobody writes 4,000 levels of inheritance.
 - **One more** (was PLAN G1908; W-756): An heir chain whose implementation writes a clause: `AnalysisLimit_Kd` from 362 heirs on, 361 are accepted; the held states grow with the square (R7-M772; `artifacts/units/f-repairs/rows2/conv/p/q1717/o17/val362`). Test rows `cyclic heir chain, clause`, `ACyclicHeirChainPastTheBoundIsOneResourceRecordAtItsLeastHeir`.
 
