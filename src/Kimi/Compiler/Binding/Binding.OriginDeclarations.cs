@@ -749,7 +749,7 @@ public sealed partial class Binding
             return known;
         }
 
-        var context = this.DeclaredContext(name, scope);
+        var context = this.DeclaredContext(name);
         var frame = this.EnterBody(default);
         try
         {
@@ -769,7 +769,7 @@ public sealed partial class Binding
 
     // SPEC 15.3.4, 15.4.2, 15.4.4: the declaration row of a declared Name's place: that of the outermost Function Type around it, since the Origin is the
     // enclosing declaration's, fixed for every call.
-    private TypeBindingContext DeclaredContext(IdentifierNameKoto name, BindingScope scope)
+    private TypeBindingContext DeclaredContext(IdentifierNameKoto name)
     {
         Koto place = name;
         for (Koto current = name; !IsOriginOwner(current); current = current.Parent!)
@@ -777,7 +777,7 @@ public sealed partial class Binding
             place = current is FunctionTypeKoto ? current : place;
         }
 
-        return this.DeclarationContext(place, scope);
+        return this.DeclarationContext(place);
     }
 
     // SPEC 15.3.4: the declaration whose conformance clause declares a name forms before the name is read, since its clauses fix the name in any order;

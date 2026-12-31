@@ -1086,6 +1086,50 @@ public partial class CallOriginRelationTest
         CompilationTestHelper.AssertRecordsAtLines($"{form}: asked", shelf + asked + Main, string.Empty);
     }
 
+    // SPEC 10.8, 15.3.6, 7.7.1: the same where the shelf's reader is a closure whose header writes the view's own Origin b. Its input is T, so T's outer Origin is the closure's too, and that the header needs b to outlive it
+    // is no evidence for it either: a use asks one Origin, any that b outlives, for the whole shelf, so not two that nothing proves equal. The part that gives nothing stands before the reader, behind it, or beside another reader.
+    // Fail-before (all but `without`, `list`, `known`): T's outer Origin was b, so the one use was refused.
+    [Theory]
+    [InlineData("without", "fits: (T) -> bool", ReadsView)]
+    [InlineData("none", "last: Option<T>, fits: (T) -> bool", ".None, " + ReadsView)]
+    [InlineData("behind", "fits: (T) -> bool, last: Option<T>", ReadsView + ", .None")]
+    [InlineData("nested", "last: Option<Option<T>>, fits: (T) -> bool", ".Some(.None), " + ReadsView)]
+    [InlineData("list", "last: Array<T>, fits: (T) -> bool", "[], " + ReadsView)]
+    [InlineData("two", "last: Option<T>, more: (T) -> bool, fits: (T) -> bool", ".None, " + ReadsView + ", " + ReadsView)]
+    [InlineData("inferred", "last: Option<T>, more: (T) -> bool, fits: (T) -> bool", ".None, " + ReadsView + ", func [] (v) => true")]
+    [InlineData("known", "last: Option<T>, fits: (T) -> bool", ".None, known@move")]
+    [InlineData("known-first", "last: Option<T>, more: (T) -> bool, fits: (T) -> bool", ".None, known@move, " + ReadsView)]
+    [InlineData("known-last", "last: Option<T>, more: (T) -> bool, fits: (T) -> bool", ".None, " + ReadsView + ", known@move")]
+    public void WhatAReadersHeaderNeedsGivesItsSlotNoOrigin(string form, string parameters, string arguments)
+    {
+        var program = Views + $"func shelf<T>({parameters}) -> Shelf<T> => Shelf.init(fits@move)\nfunc use(x: ref{{origin b}}/i32, y: uniq/ref{{origin e}}/i32, z: uniq/ref{{origin o}}/i32, known: (ref/View{{b}}) -> bool)\n    b outlives e\n    b outlives o\n";
+        var made = $"    let s = shelf({arguments})\n    want(s@ref, y)\n";
+        CompilationTestHelper.AssertRecordsAtLines(form, program + made + Main, string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines($"{form}, two Origins", program + made + "    want(s@ref, z)\n" + Main, "UnprovenOriginRelation_Kd: want(s@ref, y) | UnprovenOriginRelation_Kd: want(s@ref, z)");
+        CompilationTestHelper.AssertRecordsAtLines($"{form}, longer", program.Replace("    b outlives e\n", string.Empty, StringComparison.Ordinal) + made + Main, "UnprovenOriginRelation_Kd: want(s@ref, y)");
+    }
+
+    // SPEC 15.6: a view that is put on such a shelf later is lent as long as the shelf is read: its holder is written again behind the last read, not before it. Fail-before: the shelf's T had b, so no local's view fitted.
+    [Theory]
+    [InlineData("none", "last: Option<T>, fits: (T) -> bool", ".None, " + ReadsView)]
+    [InlineData("behind", "fits: (T) -> bool, last: Option<T>", ReadsView + ", .None")]
+    public void AViewPutOnAShelfWhoseReadersHeaderNamesItIsLent(string form, string parameters, string arguments)
+    {
+        var program = Views + $"func shelf<T>({parameters}) -> Shelf<T> => Shelf.init(fits@move)\nfunc put(s: uniq/Shelf<ref{{origin z}}/View{{origin c}}>, v: ref{{z}}/View{{c}}) => ()\nfunc count(s: ref/Shelf<ref/View>) -> i32 => s.size\n" +
+            $"func use(one: View{{origin b}}, two: View{{b}}) -> i32\n    var v = one@move\n    var s = shelf({arguments})\n    put(s@uniq, v@ref)\n";
+        CompilationTestHelper.AssertRecordsAtLines(form, program + "    let n = count(s@ref)\n    v = two@move\n    return n\n" + Main, string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines($"{form}, written again", program + "    v = two@move\n    return count(s@ref)\n" + Main, "ComparisonLoanConflict_Kd: v = two@move");
+    }
+
+    // SPEC 15.3.6 ("the meet of all upper bounds"), 10.8: what the header needs shortens what evidence gives, and gives way to it. `given`: the view on the shelf has T's outer Origin m, and the reader's header
+    // needs its own b to outlive that, which nothing else proves; `chosen`: a function that gives a view of its own back, at b, makes T's outer Origin b, though b is what its header needs too.
+    [Theory]
+    [InlineData("given", "func use(m: ref{origin om}/View{origin c}, x: ref{origin b}/i32, y: uniq/ref{origin e}/i32) -> i32\n    c outlives b\n    return shelf(.Some(m), " + ReadsView + ").size\n", "")]
+    [InlineData("chosen", "func use(x: ref{origin b}/i32, y: uniq/ref{origin e}/i32)\n    b outlives e\n    e outlives b\n    let s = turned(.None, " + TurnsView + ")\n    want(s@ref, y)\n", "")]
+    [InlineData("chosen-longer", "func use(x: ref{origin b}/i32, y: uniq/ref{origin e}/i32)\n    b outlives e\n    let s = turned(.None, " + TurnsView + ")\n    want(s@ref, y)\n", "UnprovenOriginRelation_Kd: want(s@ref, y)")]
+    public void WhatAReadersHeaderNeedsShortensWhatEvidenceGives(string form, string body, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, Views + "func shelf<T>(last: Option<T>, fits: (T) -> bool) -> Shelf<T> => Shelf.init(fits@move)\nfunc turned<T>(last: Option<T>, turn: (T) -> T) -> Shelf<T> => $abort(\"no\")\n" + body + Main, records);
+
     // SPEC 23.1.2: a call that fails for a reason of its own (nothing binds S) has that one record; the closure that reads the slot, which no solution of the call ever fixes, adds none: neither a limit
     // nor, where it gives its input's name at an Origin of the body, a relation, though the body states what m would owe. Fail-before (the second): UnprovenOriginRelation_Kd in the closure beside it.
     [Theory]
@@ -1116,6 +1160,13 @@ public partial class CallOriginRelationTest
     private const string KeepOne = "func keepOne<T, R>(one: T, other: Option<T>, f: (T) -> R, last: Option<R>) -> (T, R) => $abort(\"no\")\n";
 
     private const string ReadsName = "func [] (log: ref/Log) -> ref/i32 => log.name@ref";
+
+    private const string Views = "struct View {origin a}\n    public let name: ref{a}/i32\nstruct Shelf<T>\n    public let size: i32\n    public var last: Option<T>\n    let fits: (T) -> bool\n" +
+        "    public init(fits: (T) -> bool)\n        self.size = 0\n        self.last = .None\n        self.fits = fits@move\nfunc want(s: ref/Shelf<ref{origin z}/View{origin c}>, y: uniq/ref{z}/i32) => ()\n";
+
+    private const string ReadsView = "func [] (v: ref/View{b}) -> bool => true";
+
+    private const string TurnsView = "func [] (v: ref/View{b}) -> ref{b}/View{b} => $abort(\"no\")";
 
     private const string LogReaders = "struct Log\n    public let name: i32\n    public init(name: i32) => self.name = name\nfunc nameOf(log: ref/Log) -> ref/i32 => log.name@ref\nfunc near(log: ref/Log) -> ref/i32 => log.name@ref\n" +
         "func same(name: ref/i32) -> ref/i32 => name\nfunc both<T, R>(first: Option<T>, f: (T) -> R, last: Option<R>) -> (T, R) => $abort(\"no\")\n";

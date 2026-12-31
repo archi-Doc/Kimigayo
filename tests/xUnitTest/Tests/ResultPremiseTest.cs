@@ -273,7 +273,7 @@ public partial class ResultPremiseTest
         new Kimigayo(console).Render(new DiagnosticResult(output.Diagnostics, output.Sources), string.Empty);
         Assert.Contains("requires x outlives s, which is not proven", console.Text, StringComparison.Ordinal);
         var identity = SourceIdentity.FromPath(output.Sources[error.Source].Path);
-        var published = Assert.Single(WorkspaceCheck.Place(output, [identity], identity, true)[identity]);
+        var published = Assert.Single(DiagnosticPlacement.Place(output, [identity], identity, true)[identity]);
         Assert.Equal((error.Code, error.Display!.Range), (published.Code, published.Range));
 
         // An independent Loan conflict in the same body stays visible beside it.
@@ -595,7 +595,7 @@ public partial class ResultPremiseTest
         new Kimigayo(console).Render(new DiagnosticResult(output.Diagnostics, output.Sources), string.Empty);
         Assert.All(relations, x => Assert.Contains($"requires {x}, which is not proven", console.Text, StringComparison.Ordinal));
         var identity = SourceIdentity.FromPath(output.Sources[output.Diagnostics[0].Source].Path);
-        var published = WorkspaceCheck.Place(output, [identity], identity, true)[identity];
+        var published = DiagnosticPlacement.Place(output, [identity], identity, true)[identity];
         Assert.Equal(relations.Length, published.Count(x => x.Code == nameof(DiagnosticCode.UnprovenOriginRelation_Kd) && x.Range == output.Diagnostics[0].Display!.Range));
         var header = text.IndexOf('\n', text.LastIndexOf("\nfunc ", StringComparison.Ordinal) + 1);
         var repaired = text.Insert(header + 1, string.Concat(relations.Select(static x => $"    {x}\n")));

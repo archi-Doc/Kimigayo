@@ -6372,11 +6372,11 @@ public sealed partial class Binding
         }
     }
 
-    // The bound that `row` gives, its Origin yet to name: in the cases that the row is owed in. An own relation is a local's, none that an argument of a call states (RegionBound.Formed): marked so
-    // too, it would stand beside the ordinary bound that gives the same in its cases (MergeEntry).
+    // The bound that `row` gives, its Origin yet to name: in the cases that the row is owed in. An own relation is a local's, or what a Type that a comparison reads needs for itself of an Origin inside a
+    // call's Type slot, which that Type's place alone binds (SPEC 10.8); none that an argument of a call states (RegionBound.Formed): marked so too, it would stand beside the ordinary bound that gives the same in its cases (MergeEntry).
     private RegionBound BoundOf(in BindingObligation row)
     {
-        var own = this.OwnRelation(row);
+        var own = this.OwnRelation(row) || (row.Compared && OwnRelationForm(row) && IsSlotVariable(row.Shorter!));
         return new(BoundOrigin.Static, row.Use, this.InBody(row.Cases, row.Use, row.Body)) { Own = own, Formed = !own && OwnRelationForm(row) && !row.OfSignature, Equal = row.Equality };
     }
 
@@ -6890,7 +6890,7 @@ public sealed partial class Binding
     // that handed it on is the row's region alone there only (HandBound), or the meet that it was recorded on is (RecordOperands, TakeOperandBound).
     internal readonly record struct RegionBound(BoundOrigin Origin, Koto Evidence, RegionCases Cases = default) : IRegionEntry<RegionBound>
     {
-        // SPEC 15.3.6: whether the bound is an own relation of the local whose slot region it names (RecordLocalRegionBound, the one writer; OwnRelation).
+        // SPEC 15.3.6: whether the bound is an own relation of the local or the call whose slot region it names (BoundOf, the one writer): it joins the candidate that others give and gives none.
         public bool Own { get; init; }
 
         // SPEC 15.3.6, 15.6.5: of a bound recorded on a meet (LocalRegion.MeetParents), that meet as its operands are read in the bound's cases, so whether the bound is

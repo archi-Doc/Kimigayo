@@ -356,7 +356,7 @@ public sealed partial class Binding
     // one bound or at Final the use's. For the slot being placed, `Differs`: its bindings are apart at such a place; `Equates`: an equality binds two Origins.
     private struct ReferenceSlots(Binding binding, Koto use, CallableInstance contract)
     {
-        internal readonly ExecutableBody Body = binding.formingBody.IsBody ? binding.formingBody : binding.JudgedBody(binding.ConstraintScope(use));
+        internal readonly ExecutableBody Body = binding.formingBody.IsBody ? binding.formingBody : binding.ConstraintScope(use).Body;
         internal OriginVariance Differs;
         internal bool Equates;
         private bool? supposes;

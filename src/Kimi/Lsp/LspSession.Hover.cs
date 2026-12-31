@@ -1,7 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Checking;
-using Kimi.Compiler;
+using Kimi.Csp;
 
 namespace Kimi.Lsp;
 
@@ -129,7 +129,7 @@ internal sealed partial class LspSession
                 }
             }
         }
-        catch (Exception ex) when (Compilation.OptionalHoverFailure(ex))
+        catch (Exception ex) when (HoverLimits.OptionalHoverFailure(ex))
         {
             this.DiscardHover();
             this.Log(2, "Hover adoption failed: " + ex.Message);

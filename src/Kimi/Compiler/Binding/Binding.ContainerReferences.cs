@@ -195,7 +195,7 @@ public sealed partial class Binding
     {
         var own = ((DeclarationContainerKoto)symbol.Declaration).GenericParameterNodes.Count;
         var arguments = own == 0 ? default : ((BoundType[])(supplied ?? this.SelfType(symbol)).Components).AsSpan(0, own);
-        var type = this.BindContainerReference(syntax, symbol, scope, this.TypeContext(syntax, scope), arguments);
+        var type = this.BindContainerReference(syntax, symbol, scope, this.TypeContext(syntax), arguments);
         if (type is not null && BracedName(syntax) is { } written)
         {
             type = this.FillSlots(type, written, syntax, scope); // SPEC 15.3.1: `Gen{r}.init(r)`; a slot that the list leaves is inferred.

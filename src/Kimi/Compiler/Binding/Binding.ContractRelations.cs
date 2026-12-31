@@ -428,7 +428,7 @@ public sealed partial class Binding
     // direction, classed as every failed condition of the comparison is (ComparedRegionLimit): the first that is no limit, else the first
     // limit (Decides), none when each holds; it consumes the enumeration.
     // Every row a comparison owes is read here: a definition's inputs and named result, an anonymous implementation's result and a nested
-    // comparison's parts (an image part's own well-formedness: its stored relations and its Types' clauses).
+    // comparison's parts (an image part's own well-formedness: its stored relations and its Types' clauses). A row that it leaves to the body says so (WellFormed; a clause's has the clause): it is no fit.
     private ComparisonFailure FirstUnproven(ComparisonFailureKind kind, WellFormedPremises premises, Koto use, in CallableInstance comparison)
     {
         var limit = default(ComparisonFailure);
@@ -437,6 +437,7 @@ public sealed partial class Binding
             for (var direction = 0; direction < (premise.Equality ? 2 : 1); direction++)
             {
                 var (longer, shorter) = direction == 0 ? (premise.Value, premise.Substituted) : (premise.Substituted, premise.Value);
+                var start = comparison.Rows?.Count ?? 0;
                 if (!this.ComparedFit(longer, shorter, use, comparison, premise.Cases.Fixed, premise.Clause))
                 {
                     if (comparison.Scope is { } scope && longer.OwnedType is { Kind: BoundTypeKind.AssociatedProjection } value &&
@@ -450,6 +451,11 @@ public sealed partial class Binding
                     {
                         return failure;
                     }
+                }
+
+                for (var i = start; i < comparison.Rows?.Count; i++)
+                {
+                    comparison.Rows[i] = comparison.Rows[i] with { WellFormed = premise.Clause is null };
                 }
 
                 this.PublishSupply(longer, shorter, equality: false, use, comparison, premise.Cases.Fixed);
