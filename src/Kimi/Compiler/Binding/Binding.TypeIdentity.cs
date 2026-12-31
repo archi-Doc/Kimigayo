@@ -200,6 +200,23 @@ public sealed partial class Binding
         return null;
     }
 
+    // Whether the view holds a Semantics fact that is `asked`.
+    private static bool StatesSemantics(BindingScope scope, Func<BoundConstraint, BoundType, bool> asked)
+    {
+        for (var current = scope; current is not null; current = current.Parent)
+        {
+            for (var i = 0; current.Constraints is { } environment && i < environment.SemanticsFacts.Count; i++)
+            {
+                if (asked(environment.SemanticsFacts[i], SemanticsSubject(environment.SemanticsFacts[i])!))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
     // A publication starts (ContractSolver's ForgetKeptTables): every memoized table is rebuilt in place at its view's next read.
     private void ForgetIdentityClasses()
     {
@@ -235,22 +252,10 @@ public sealed partial class Binding
             : this.identityClasses.GetValueOrDefault((scope, false)).Classes is { } held && (held.Reading || this.identityBuilding.Contains(scope)) ? held
             : this.ClassesOf(scope, out _);
 
-    // Whether the view holds a Semantics fact that is `asked`.
-    private static bool StatesSemantics(BindingScope scope, Func<BoundConstraint, BoundType, bool> asked)
-    {
-        for (var current = scope; current is not null; current = current.Parent)
-        {
-            for (var i = 0; current.Constraints is { } environment && i < environment.SemanticsFacts.Count; i++)
-            {
-                if (asked(environment.SemanticsFacts[i], SemanticsSubject(environment.SemanticsFacts[i])!))
-                {
-                    return true;
-                }
-            }
-        }
-
-        return false;
-    }
+    // W4: the Completion of what a pair layer's set makes of it in `scope` (OwnerTarget, WithoutOwnerLayer): that of the classes that the set is read by.
+    private Completion SetCompletion(BoundType layer, BindingScope scope)
+        => !layer.IsPairLayer || this.SemanticsClasses(scope) is not { } classes ? Completion.Complete
+            : this.identityBuilding.Contains(scope) ? Completion.Provisional : classes.Completion;
 
     // The Types of `type` with an abstract part (each once, appended to identityParts from `start`), among them its dependent abstract
     // parts (a parameter or projection at any part, BoundType.IsAbstractType). It keeps no query state (a linear test over the Types

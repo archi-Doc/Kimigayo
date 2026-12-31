@@ -45,6 +45,18 @@ public sealed partial class Binding
         Role = 2,
     }
 
+    /// <summary>Gets the Type about whose Semantics alone a constraint speaks, or null: only such a premise restricts an admitted set (SPEC 8.3).</summary>
+    /// <param name="constraint">The constraint.</param>
+    /// <returns>Its subject, or null.</returns>
+    internal static BoundType? SemanticsSubject(BoundConstraint constraint)
+        => constraint.Kind switch
+        {
+            ConstraintKind.Semantics => constraint.Subject,
+            ConstraintKind.And or ConstraintKind.Or => SemanticsSubject(constraint.Left!) is { } subject && ReferenceEquals(subject, SemanticsSubject(constraint.Right!)) ? subject : null,
+            ConstraintKind.Not => SemanticsSubject(constraint.Left!),
+            _ => null,
+        };
+
     /// <summary>
     /// Computes the admitted set of a Semantics binding from every available premise on it (SPEC 8.3):
     /// names and categories contribute their members, and/or/not intersect, unite and complement,
@@ -88,16 +100,6 @@ public sealed partial class Binding
         => CasesOf(this.AdmittedSemantics(whole, scope));
 
     private static SemanticsMask CasesOf(SemanticsMask admitted) => admitted == SemanticsMask.None ? SemanticsMask.All : admitted;
-
-    /// <summary>Gets the Type about whose Semantics alone a constraint speaks, or null: only such a premise restricts an admitted set (SPEC 8.3).</summary>
-    internal static BoundType? SemanticsSubject(BoundConstraint constraint)
-        => constraint.Kind switch
-        {
-            ConstraintKind.Semantics => constraint.Subject,
-            ConstraintKind.And or ConstraintKind.Or => SemanticsSubject(constraint.Left!) is { } subject && ReferenceEquals(subject, SemanticsSubject(constraint.Right!)) ? subject : null,
-            ConstraintKind.Not => SemanticsSubject(constraint.Left!),
-            _ => null,
-        };
 
     // SPEC 8.2.3, 8.3.4: whether a Semantics fact speaks of the pair `whole`: it is about it, or about a Type that `classes` make one with it
     // (SemanticsClasses). Another pair of the class only where its fact leaves it owner alone, so that it is its target: any other head is a compared
