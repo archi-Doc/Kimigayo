@@ -85,13 +85,14 @@ public sealed partial class Binding
             for (; count < patterns.Length && patterns[count] >> 32 == i; count++)
             {
                 var element = (int)patterns[count] + 1;
-                patterns[count] = element;
-                for (var end = positions[element - 1].End; element < end && positions[element].WholePosition;)
+                var end = positions[element - 1].End;
+                patterns[count] = element; // The first element's Pattern, which is judged below where it is the only one.
+                while (element < end && positions[element].WholePosition)
                 {
                     element = positions[element].End;
                 }
 
-                whole |= element == positions[(int)patterns[count] - 1].End;
+                whole |= element == end;
             }
 
             if (count == 0)
