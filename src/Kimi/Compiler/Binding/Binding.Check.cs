@@ -103,7 +103,7 @@ public sealed partial class Binding
         var late = false; // Whether a written Type failed that its regions had kept open (AwaitsRegions): what is formed of it rests on it.
         for (var i = 0; mode == BindingMode.Final && i < this.obligations.Count; i++)
         {
-            if (this.obligations[i] is { Kind: BindingObligationKind.TypeFormation, Deadline: BindingDeadline.BodyOrigins, Use: var written } && this.JudgedOccurrence(written) is not null)
+            if (this.obligations[i] is { Kind: BindingObligationKind.TypeFormation, Deadline: BindingDeadline.BodyOrigins, Type: null, Use: var written })
             {
                 this.JudgeOccurrence(written, mode);
                 late |= this.RecordedState(written) == BindingState.Invalid;

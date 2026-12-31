@@ -850,7 +850,7 @@ public sealed partial class Binding
         {
             if (awaits)
             {
-                this.AddObligation(new(BindingObligationKind.TypeFormation, node, BindingDeadline.BodyOrigins, read)); // Judged again once they have closed (ProduceFailures).
+                this.AddObligation(new(BindingObligationKind.TypeFormation, node, BindingDeadline.BodyOrigins)); // Judged again once they have closed (ProduceFailures), as the Type that `node` holds then: a construction completes its name's.
             }
 
             this.judgedOccurrences.Set(node, false);
