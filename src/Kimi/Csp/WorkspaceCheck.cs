@@ -4,7 +4,6 @@ using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using Kimi.Checking;
-using Kimi.Command;
 using Kimi.Compiler;
 using Kimi.Compiler.Helper;
 using Kimi.Diagnostics;

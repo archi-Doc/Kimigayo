@@ -28,13 +28,13 @@ internal readonly record struct SearchedTarget(string Name, bool Known);
 /// <param name="Owner">The project file, or the source of an implicit project.</param>
 /// <param name="State">What the search knows of it.</param>
 /// <param name="Root">Whether the search starts from it: a selected project, an open document, or a project file beside or above an open source.</param>
-/// <param name="Needed">Whether a selected project or an open document needs it; false for one that is reached alone.</param>
+/// <param name="Needed">Whether a selected project or an open document needs it; false for one that is reached alone, and for one that does not load.</param>
 /// <param name="Targets">The configured targets, in the project file's order; empty unless it is loaded.</param>
 /// <param name="DefaultTarget">The target taken when none is selected: the only one, else the host's, or null for none.</param>
 internal sealed record SearchedProject(SourceIdentity Owner, ProjectState State, bool Root, bool Needed, SearchedTarget[] Targets, string? DefaultTarget);
 
-/// <summary>A search's answer (SPEC 23.4): a row for each project that it loaded and for each open source that forms an implicit project. A
-/// project that the inputs leave undetermined has no row.</summary>
+/// <summary>A search's answer (SPEC 23.4): a row for each project file that it reached, whether it loads or not, and for each open source that
+/// forms an implicit project. A project that the inputs leave undetermined has no row.</summary>
 /// <param name="Projects">The projects, in the search's order.</param>
 internal sealed record ProjectSearch(IReadOnlyList<SearchedProject> Projects);
 

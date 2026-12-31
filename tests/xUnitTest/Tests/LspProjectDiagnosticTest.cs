@@ -326,6 +326,19 @@ public sealed class LspProjectDiagnosticTest : IDisposable
         Assert.Contains(client.Received, x => LspTestClient.IsLog(x, $"{project} (Test {target}): Blocked"));
     }
 
+    // SPEC 23.4 (PLAN G1617): of several product targets, the Test unit takes the first with a row in the target table, not the first.
+    [Fact]
+    public async Task ATestUnitPassesOverATargetWithoutARow()
+    {
+        var source = Valid + "#Test\nfunc check()\n    $expect(true)\n";
+        var project = this.WriteProject("App", ("main.kimi", source), $"Targets={{\"x86_64-unknown-linux-gnu\", \"{TargetProfile.Windows.Target}\"}}");
+        await using var client = new LspTestClient();
+        await client.InitializeAsync("{\"checkQuietPeriodMs\":0,\"allTargets\":true}");
+        await client.OpenAsync(this.PathOf("App", "main.kimi"), source);
+        var log = await client.ReceiveAsync(x => LspTestClient.IsLog(x, $"{project} (Test"));
+        Assert.Equal($"{project} (Test {TargetProfile.Windows.Target}): Completed", log.GetProperty("params").GetProperty("message").GetString());
+    }
+
     // SPEC 23.4, IMPL 20.3 and 20.6.1 (PLAN G1617): a Test unit is test preparation of its target, the session's or the first product
     // target, as `kimi test --Target` is: a target the project does not configure is the selection's ProjectPreparationFailed_Kd, sent
     // once with the Product unit's equal record, and a configured target without a row is the location-only Unsupported_Kd, at the
