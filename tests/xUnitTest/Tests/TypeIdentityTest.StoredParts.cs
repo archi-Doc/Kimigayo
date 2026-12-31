@@ -132,6 +132,22 @@ public partial class TypeIdentityTest
         CompilationTestHelper.AssertRecordsAtLines(read, program, string.Empty);
     }
 
+    // SPEC 8.2.3, 15.6.4 (PLAN G4246): a body that no one sees names its parameter by a projection that the call chooses: the slot keeps what it is handed, whether that parameter is a pair or, the twin,
+    // no pair, the Contract's or the function's own. Fail-before: an internal error for each pair.
+    [Theory]
+    [InlineData("<s/N>", "", "s/N", "<ref{a}/Array<i32>>")]
+    [InlineData("<N>", "", "N", "<ref{a}/Array<i32>>")]
+    [InlineData("", ", s/N", "s/N", "")]
+    [InlineData("", ", N", "N", "")]
+    public void ASlotBehindAContractKeepsAPair(string parameter, string own, string item, string argument)
+    {
+        var lent = "contract Slot\n    associate Item\n    func put(self: uniq/Self, item: Self.Item) -> ()\n    func show(self: ref/Self) -> ()\n" +
+            $"contract Sink{parameter}\n    func take<I{own}>(self: ref/Self, item: {item}, it: uniq/I) -> ()\n        I is Slot\n        I.(Slot).Item is {item}\n" +
+            $"func fill<X, I>(x: ref/X, m: uniq{{origin a}}/Array<i32>, it: uniq/I) -> ()\n    X is Sink{argument}\n    I is Slot\n    I.(Slot).Item is ref{{a}}/Array<i32>\n    x.take(m@follow@ref, it)\n";
+        CompilationTestHelper.AssertRecordsAtLines("shown", lent + "    it.show()\npublic func main() => ()\n", string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines("overwritten", lent + "    m@follow = [91, 92]\n    it.show()\npublic func main() => ()\n", "ComparisonLoanConflict_Kd: m@follow = [91, 92]");
+    }
+
     [Fact]
     public void APartOfAVarHolderIsReadAtRun()
         => ScalarEmissionTest.EmitFixture("TypeIdentityStoredParts", Opened("return P.size(d.part@move, y)", "i32"), "37\n");
