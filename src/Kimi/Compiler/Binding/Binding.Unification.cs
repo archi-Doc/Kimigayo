@@ -413,7 +413,7 @@ public sealed partial class Binding
     // contradictory joint head apart). A Distinct pair, which no premise changes, also marks the walk top (collisionTop, reset in MayUnify),
     // which only the head's match reads (MatchHead: Selected and Excluded both).
     private void MarksTop(BoundType first, BoundType member)
-        => this.collisionTop |= IdentityClasses.Distinct(this.types, first, member);
+        => this.collisionTop |= IdentityClasses.Distinct(this, first, member);
 
     // The class variable of a view term in the identity (its class root, merged as MayUnify's classes merged), else -1: a binder side's
     // term names its declaration's variables, never a Type of the view.

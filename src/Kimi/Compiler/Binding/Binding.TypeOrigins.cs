@@ -323,11 +323,11 @@ public sealed partial class Binding
                 var at = new UseScope(use);
                 if (type.Kind == BoundTypeKind.SemanticsApplication && !context.Direct && context.Position is not (TypePosition.Local or TypePosition.Result) &&
                     !(context.Position == TypePosition.Parameter && this.PairSlotCases(type, ref at, default) != SlotPresence.Never) &&
-                    !(context.Position == TypePosition.Given && SuppliesOrigin(use, -1, context.Owner)))
+                    !(context.Position == TypePosition.Given && SuppliesOrigin(use, -1, context.Owner)) && !IsBorrow(this.WithHead(type, scope).Semantics))
                 {
                     // Definition proof must show this position needs no borrow Origin. A Local, a Result, an input whose layer is a borrow in
-                    // some case and a Given row whose owner supplies the Origin complete it by their rows (SPEC 15.4.2; 8.1.2: `s/U` follows the
-                    // position rules symbolically).
+                    // some case, a Given row whose owner supplies the Origin and a layer that is one borrow (8.2.3) complete it by their rows
+                    // (SPEC 15.4.2; 8.1.2: `s/U` follows the position rules symbolically).
                     return type;
                 }
 

@@ -105,40 +105,6 @@ public sealed partial class Binding
         return -1;
     }
 
-    // SPEC 15.3.4: the slot a projection's name selects in the Type of its value past that Type's borrow layers (`type` becomes that
-    // Type); -1 when the Type declares none.
-    private static int ProjectedSlot(ref BoundType? type, string name)
-    {
-        while (type is { Kind: BoundTypeKind.Semantics } && IsBorrow(type.Semantics))
-        {
-            type = type.Components[0];
-        }
-
-        for (var i = 0; type?.Symbol?.Schema is { } schema && i < schema.Origins.Count; i++)
-        {
-            if (schema.Origins[i].Name == name)
-            {
-                return i;
-            }
-        }
-
-        return -1;
-    }
-
-    // SPEC 15.3.1: the Origin a written name selects in its candidate's Type: a projection's (`use` a member access) declared slot past
-    // the Type's borrow layers (`type` becomes that Type; `slot` -1 when it declares none), a name's borrow layer's own Origin.
-    private static BoundOrigin? SelectedOrigin(Koto use, ref BoundType? type, out int slot)
-    {
-        if (use is not MemberAccessKoto { Right: IdentifierNameKoto target })
-        {
-            slot = -1;
-            return type is { Origin: { } origin } && IsBorrow(type.Semantics) ? origin : null;
-        }
-
-        slot = ProjectedSlot(ref type, target.IdentifierName);
-        return slot < 0 ? null : QualifierSlot(type!, slot);
-    }
-
     // SPEC 8.13.1: whether a node is one of a `specialize func` header's Type arguments.
     private static bool IsSpecializationArgument(FunctionKoto function, Koto node)
     {
@@ -233,6 +199,44 @@ public sealed partial class Binding
             return false;
         }
     }
+
+    // SPEC 15.3.4: the slot a projection's name selects in the Type of its value past that Type's borrow layers (`type` becomes that
+    // Type); -1 when the Type declares none.
+    private int ProjectedSlot(ref BoundType? type, string name, BindingScope scope)
+    {
+        while ((type = this.LayerOf(type, scope)) is { Kind: BoundTypeKind.Semantics } && IsBorrow(type.Semantics))
+        {
+            type = type.Components[0];
+        }
+
+        for (var i = 0; type?.Symbol?.Schema is { } schema && i < schema.Origins.Count; i++)
+        {
+            if (schema.Origins[i].Name == name)
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    // SPEC 15.3.1: the Origin a written name selects in its candidate's Type: a projection's (`use` a member access) declared slot past
+    // the Type's borrow layers (`type` becomes that Type; `slot` -1 when it declares none), a name's borrow layer's own Origin.
+    private BoundOrigin? SelectedOrigin(Koto use, ref BoundType? type, BindingScope scope, out int slot)
+    {
+        if (use is not MemberAccessKoto { Right: IdentifierNameKoto target })
+        {
+            slot = -1;
+            type = this.LayerOf(type, scope);
+            return type is { Origin: { } origin } && IsBorrow(type.Semantics) ? origin : null;
+        }
+
+        slot = this.ProjectedSlot(ref type, target.IdentifierName, scope);
+        return slot < 0 ? null : QualifierSlot(type!, slot);
+    }
+
+    // SPEC 15.3.4, 13.5.5: a Type whose outer layer a Name may reach: an `s/U` as its head, never the original, whose Origin has no name.
+    private BoundType? LayerOf(BoundType? type, BindingScope scope) => type is { Kind: BoundTypeKind.SemanticsApplication } ? this.WithHead(type, scope) : type;
 
     // SPEC 15.4.2 row 1: `owner`'s own Origin for a place that its input `input` omits below its outer layer: slot `slot` of the Type at `use` (-1: a layer's).
     private BoundOrigin InnerInput(Koto owner, int input, Koto use, int slot)
@@ -407,7 +411,7 @@ public sealed partial class Binding
                 return scalar;
             }
 
-            if (SelectedOrigin(use, ref carrier, out _) is { } origin)
+            if (this.SelectedOrigin(use, ref carrier, scope, out _) is { } origin)
             {
                 return this.UnmergedSelection(origin, use, HirTables.Symbol(use));
             }
@@ -476,7 +480,7 @@ public sealed partial class Binding
             if (found is true)
             {
                 failedOperand = this.FailedTypeSource(input, type);
-                result = SelectedOrigin(syntax, ref type, out var slot);
+                result = this.SelectedOrigin(syntax, ref type, scope, out var slot);
                 var schema = type?.Symbol?.Schema;
                 var declared = slot >= 0;
                 if (refused is not null)
@@ -1212,8 +1216,9 @@ public sealed partial class Binding
             {
                 var (input, type, origin, _) = lent[i];
                 var least = lent.TrueForAll(other => Outlives(other.Origin, origin, BorrowPattern.None));
-                var nameable = !signature.IsAnonymous && TryPairLayer(type, out var whole, out _) && this.HasSemanticsRole(whole, ~(SemanticsMask.Object | SemanticsMask.ObjectBorrow), this.ConstraintScope(slot));
-                facts[i + 1] = new(ProblemFactKind.Reason, SourceRef.Of(slot), ((long)input << 2) | (least ? 2L : 0) | (nameable ? 1L : 0));
+                var unnamed = TryPairLayer(this.LayerOf(type, this.ConstraintScope(slot)), out var whole, out _); // SPEC 15.3.4: an `s/U` of one Semantics has its name.
+                var nameable = unnamed && !signature.IsAnonymous && this.HasSemanticsRole(whole, ~(SemanticsMask.Object | SemanticsMask.ObjectBorrow), this.ConstraintScope(slot));
+                facts[i + 1] = new(ProblemFactKind.Reason, SourceRef.Of(slot), ((long)input << 3) | (unnamed ? 4L : 0) | (least ? 2L : 0) | (nameable ? 1L : 0));
             }
 
             this.Record(slot, BindingRequirement.MissingOrigin, facts);
