@@ -292,7 +292,7 @@ public sealed partial class Binding
     // formation is a set up to SPEC 15.2.3's implication (Holds: a pass that adds no new row to any set grew nothing) and to the declaration's identities (FormationEndImage). The
     // projections with evidence are of finitely many classes (HasEvidence), and an occurrence that fails for certain gives none without it (GivesNone; PLAN G2421), so the walk ends but for
     // an occurrence that gives one without evidence and does not fail so: no Constraint of it names the projection, or the one that fails has a declared Type as its subject; and for a pair's
-    // bare target under an identity (PLAN G4265). Then every declaration of the pass publishes its formation at once, the one write of FormationPublished, with one
+    // bare target under an identity (PLAN G4270). Then every declaration of the pass publishes its formation at once, the one write of FormationPublished, with one
     // originStateVersion bump, so no premise environment built before is reused after; a frozen library declaration's stays published.
     private void PublishFormations()
     {
