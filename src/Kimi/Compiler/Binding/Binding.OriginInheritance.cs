@@ -552,24 +552,13 @@ public sealed partial class Binding
         }
     }
 
-    // Takes back what binding a Type of a header gave: its nodes, its obligations and the uses of its projections, which name that binding's Origins. It is bound again.
+    // Takes back what binding a Type of a header gave: its nodes, its obligations and what its projections and its layers filed, which name that binding's Origins. It is bound again.
     private void Unbind(Koto syntax)
     {
-        for (var i = this.projectionUses.Count - 1; i >= 0; i--)
-        {
-            if (IsWithin(this.projectionUses[i].Use, syntax))
-            {
-                this.projectionUses.RemoveAt(i);
-            }
-        }
-
-        for (var i = this.writtenProjections.Count - 1; i >= 0; i--)
-        {
-            if (IsWithin(this.writtenProjections[i].Use, syntax))
-            {
-                this.writtenProjections.RemoveAt(i);
-            }
-        }
+        Remove(this.projectionUses, static x => x.Use, syntax);
+        Remove(this.writtenProjections, static x => x.Use, syntax);
+        Remove(this.associatedApplications, static x => x.Use, syntax);
+        Remove(this.deferredLayers, static x => x.Use, syntax);
 
         // Preliminary elision is only a structural probe. Its obligations
         // mention different binders and must be regenerated with the inherited
@@ -606,6 +595,17 @@ public sealed partial class Binding
         // These preliminary signatures supplied only input structure. Retain
         // the newly completed contract instead of restoring old elision.
         visitor.Snapshots.RemoveRange(start, visitor.Snapshots.Count - start);
+
+        static void Remove<T>(List<T> filed, Func<T, Koto> use, Koto syntax)
+        {
+            for (var i = filed.Count - 1; i >= 0; i--)
+            {
+                if (IsWithin(use(filed[i]), syntax))
+                {
+                    filed.RemoveAt(i);
+                }
+            }
+        }
     }
 
     // SPEC 15.3.7, 23.1.2 (DECISIONS Q13 rule W; PLAN G739): an implementation's claim is proven from the original's environment, or

@@ -667,8 +667,7 @@ public sealed partial class Binding
     }
 
     // A clause's pre-binding decisions (ClauseOrder), made once per Bind run before any Constraint binds (BindSemanticsPremises asks every
-    // clause first). It waits for the conformances when it names an associated projection (SPEC 8.5, 15.3.1) or an input of its function does,
-    // whose Type a name of that input asks (`{v}`, SPEC 15.3.4; PLAN G3943), except a conformance
+    // clause first). It waits for the conformances when it names an associated projection (SPEC 8.5, 15.3.1), except a conformance
     // declaration (DeclaresConformance): RegisterConformances registers it after pass 0, so it binds in pass 0. It is
     // a Semantics premise when its subject's one lookup (BindConstraintClause's) selects a Semantics parameter;
     // else it names a non-intrinsic Contract when a requirement leaf does (NamesContract), never a conformance declaration, which is no
@@ -680,13 +679,8 @@ public sealed partial class Binding
         if (!this.deferredConstraints.TryGetValue(clause, out var order))
         {
             var conformance = DeclaresConformance(clause);
-            var projection = clause.IsAssociatedConstraint || this.ContainsProjection(clause.Left, scope) || this.ContainsProjection(clause.Right, scope);
-            for (var i = 0; !projection && scope.Owner is FunctionKoto function && i < function.Parameters.Count; i++)
-            {
-                projection = this.ContainsProjection(function.Parameters[i].Type, scope);
-            }
-
-            order = !conformance && projection ? ClauseOrder.AfterConformances : ClauseOrder.None;
+            order = !conformance && (clause.IsAssociatedConstraint || this.ContainsProjection(clause.Left, scope) || this.ContainsProjection(clause.Right, scope))
+                ? ClauseOrder.AfterConformances : ClauseOrder.None;
             if (!clause.IsAssociatedConstraint && !IsRecovery(clause, out _))
             {
                 order |= this.TypeName(clause.Left, scope)?.Kind == BindingSymbolKind.SemanticsParameter ? ClauseOrder.Semantics
