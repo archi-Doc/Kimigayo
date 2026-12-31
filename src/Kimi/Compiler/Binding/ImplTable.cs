@@ -38,17 +38,16 @@ using Kimi.Compiler.Parsing;
 //   overlay drops every identity and path the pass did not register into its pool (Sweep), from which Named takes, emptied, before
 //   allocating. The lists are the table's own: no reader adds to or removes from them. A built-in row is a function of the Type and the
 //   Contract declaration's identity (its `#Lang` id), never of a bound reference's arguments, so the solver (a bound reference) and the
-//   witness core (the requirement's own Contract) read one row; the reference's argument SPEC fixes (13.3.3's `C<Self>` today) is the
-//   row's column FixedArgument, which Binding.BuiltinConformance judges before the row is read, once (until PLAN G3325 (c)), and
-//   Binding.SelectedBindings matches in the view's classes (Binding.BuiltinReference, the row's head reference); a row whose
-//   Contract fixes another argument (PLAN G715 (b), the fixed array's `Indexable<isize>`) adds that argument to the column, not a
-//   second arm.
+//   witness core (the requirement's own Contract) read one row; the reference's argument SPEC fixes (13.3.3's `C<Self>`,
+//   4.7.1's `UniqIndexable<isize>` of a fixed array) is the row's column FixedArgument, which Binding.BuiltinConformance judges once and
+//   Binding.SelectedBindings matches in the view's classes (Binding.BuiltinReference, the row's head reference); a row whose Contract
+//   fixes another argument adds that argument to the column, not a second arm.
 // - The base in a pass that does not bind the library is frozen (Freeze): its paths, their associated bindings and its identities read as
 //   the library pass left them, from the pass's start (SPEC 8.3.3 Finality; DECISIONS R7-M640). Such a pass neither begins nor resets it,
 //   and no base field refers to an overlay.
 // - Prohibitions: no verification (Binding.ContractMatching, Binding.InheritedConformances), availability at a use
 //   (Binding.ResolveConformance), Self-clause rule or diagnostic here; no reader composes the two stores. A built-in row proves
-//   nothing (a Composed row's parts and an arithmetic reference's argument are Binding.ConformanceEvidence's and BuiltinConformance's) and
+//   nothing (a Composed row's parts and a fixed argument are Binding.ConformanceEvidence's and BuiltinConformance's) and
 //   names no target symbol (Binding.BuiltinTarget, PrepareBuiltinTargets'); ConformanceEvidence and
 //   ResolveRequirementWitness read no other statement of a built-in conformance. Outside the table stay the intrinsic Contracts (SPEC
 //   8.7.1: Copy, Owned, Transferable, Callable, Sealed, ObjectPayload and PrimitiveInteger; IntrinsicContract.Of and the capability engine), SPEC
@@ -191,10 +190,11 @@ internal sealed class ImplTable
 
     // SPEC 13.3.3 (DECISIONS R7-M74's keying: where SPEC fixes the reference's argument, a row column, not a second arm): the reference
     // argument a built-in row fixes for `self`: an arithmetic Contract's counterpart, Self (`C<Self>`), except Negatable's (no argument)
-    // and the Left Contracts' (no row); else none. Read by Binding.BuiltinConformance, which judges it before the row is read (until
-    // PLAN G3325 (c)), and Binding.BuiltinReference, the row's head reference SelectedBindings matches in the view's classes.
+    // and the Left Contracts' (no row); a fixed array's key, isize (SPEC 4.7.1, 22.1); else none. Read by Binding.BuiltinConformance, which
+    // judges it, and Binding.BuiltinReference, the row's head reference SelectedBindings matches in the view's classes.
     internal static BoundType? FixedArgument(KimiDeclarationId contract, BoundType self)
-        => KimiLibraryCatalog.IsArithmeticContract(contract) && !KimiLibraryCatalog.IsLeftContract(contract) && contract != KimiDeclarationId.Negatable ? self : null;
+        => contract is KimiDeclarationId.Indexable or KimiDeclarationId.UniqIndexable ? BoundType.ISize :
+            KimiLibraryCatalog.IsArithmeticContract(contract) && !KimiLibraryCatalog.IsLeftContract(contract) && contract != KimiDeclarationId.Negatable ? self : null;
 
     /// <summary>Starts a pass: every identity, path and list of both stores becomes stale, and the pass view holds the stores of the
     /// pass's modules by the store rule (StoreOf: the base for the library module, the overlay for a source module).</summary>
