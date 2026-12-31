@@ -1982,7 +1982,16 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G4179** by Q-1872 (W-762, DECISIONS R7-M870): the walk of handed functions reads a stored part in its reader's view, so a caller is told of a function in a payload, a base, a Tuple's element or a nested holder; safe code read freed memory.
   - **G4174** by Q-1878 (W-763, DECISIONS CS-M4): a project file that is saved, opened or closed while a check runs no longer empties the lists of its sources until the next check.
   - **G4187** by Q-1878 (W-763, DECISIONS CS-M4): while a project has no target, or several and none is chosen, the errors of its sources go, mended or not.
+  - **G4064** by Q-1800 (W-764, DECISIONS R7-M875): the target's omitted Origins are completed.
   - **G3500** (a VALID program refused) by Q-1666's switch (W-751, DECISIONS R7-M849): `artifacts/units/f-repairs/g170/rv/p/{s4-v,s5-v,s6-v,s7-v}` are accepted, in the Debug build of the compiler too, where `s3-v` stopped before.
   - **G1041** (a member at a deeper identical Type) by Q-1666's switch (W-751, R7-M849): the bound of rounds is gone; `TypeIdentityTest`, `PathEquationRows` `dg-{2,3,8}`, `dm-{2,3,8}` and their `-solo` forms are clean.
   - **G1004** by Q-1666's switch (W-751, R7-M849): the round bound that the row speaks of is gone; `cr.ov2-octl4` has a Contract that supplies itself, an Error today, and no program shows the row any more.
   - **G1038** by Q-1666's switch (W-751, R7-M849): the round bound that the row speaks of is gone; its four programs are accepted (rows `pqmovev`, `pqletv`, `pqcallv`, `pqrefv`).
+  - **G3695** by Q-1875 (W-764, DECISIONS R7-M871; the owner's O-1412 and O-1418): an owned part beside a borrowed one binds T at `ref/T` as at `objref/T`.
+  - **G2484** by Q-1846 (W-764, DECISIONS R7-M878): a callable that a call gives is read by its own signature, so a place lent to such a call no longer stays lent to the end of the body; everyday VALID programs were refused.
+  - **G2300** by Q-1852 part 1 (W-764, DECISIONS R7-M877): a part of a holder that stands in a `var` local, where the holder's declaration says what the part is; ordinary VALID programs ended in internal errors. Its INVALID programs by Q-1869.
+  - **G3540** by Q-1865 (W-764, DECISIONS BU-316): a line that does not end where its item does takes its indented body.
+  - **G3278** by Q-1865 (W-764, DECISIONS BU-316): a `for` is judged before its body.
+  - **G3901** by Q-1865 (W-764, DECISIONS BU-316): a misplaced Constraint is a Constraint (G3911 was one with it).
+  - **G2211** by Q-1865 (W-764, DECISIONS BU-316): a clause rests on any failed part of its requirement (G3258 and G3790 were one with it). The program of G4035, once folded into it, keeps its answer.
+  - **G3715** by Q-1865 (W-764, DECISIONS BU-316): a Function Type no longer stops at its first failed part.
