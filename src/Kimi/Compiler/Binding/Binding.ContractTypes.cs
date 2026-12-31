@@ -348,14 +348,8 @@ public sealed partial class Binding
             for (var i = 0; i < count; i++)
             {
                 var part = this.ContractPart(type.Components[i], in q);
-                components![i] = part.Image;
+                components![i] = i == 0 && q.Normalize && type.Kind == BoundTypeKind.AssociatedProjection ? this.OwnerTarget(part.Image, q.Scope) : part.Image; // SPEC 8.2.3: its subject, as the proof reads it.
                 completion = Meet(completion, part.Completion);
-                if (i == 0 && q.Normalize && type.Kind == BoundTypeKind.AssociatedProjection)
-                {
-                    components[i] = this.OwnerTarget(part.Image, q.Scope); // SPEC 8.2.3: its subject, as the proof reads it.
-                    completion = Meet(completion, this.SetCompletion(part.Image, q.Scope));
-                }
-
                 changed |= !ReferenceEquals(components[i], type.Components[i]);
             }
 
@@ -377,7 +371,7 @@ public sealed partial class Binding
             }
 
             (result, var length) = this.ContractLength(result, in q);
-            completion = Meet(Meet(completion, length), this.SetCompletion(result, q.Scope));
+            completion = Meet(completion, length);
             if (this.WithoutOwnerLayer(result, q.Scope) is var target && !ReferenceEquals(target, result))
             {
                 return (target, completion);

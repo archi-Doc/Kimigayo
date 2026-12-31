@@ -32,7 +32,7 @@ namespace Kimi.Compiler;
 //   inference's view, RS (the resting projection nodes, RestingPass), with the internal readers 8.9.1's unifier and the gate's Rests
 //   read (ClassOf, ConstructedMember, TypeOf, RestingClass; O-639 (e) A1c, R7-M271).
 // - Inputs: the view's chain of valid Constraint environments: positive identity premises and their availability (R7-C2e1's
-//   Completion), its written projection facts (DirectFacts; a supplied fact seeds nothing, R7-M248, but for the subject of a Semantics fact) and a head scope's Types; the Origin declarations'
+//   Completion), its written projection facts (DirectFacts; a supplied fact seeds nothing, R7-M248, but for the abstract subject of a Semantics fact) and a head scope's Types; the Origin declarations'
 //   relations and completion; the pairs' admitted sets, which read the view's Semantics facts by this very table as it stands (SemanticsClasses), so a pair
 //   that they leave owner alone is a ground of its rounds (IdentityClasses.PairGrounds; PLAN G4070); the images ContractTypes left unresolved on a record, a reached limit's as its
 //   rested projection (BoundTypeKind.RestedProjection), a Language record's in its column (contractRests), which IdentityPremiseErrorRead
@@ -183,14 +183,14 @@ public sealed partial class Binding
     // declarations alone, a Type declared in a body included (a nested signature reads the region itself, SPEC 15.3.4).
     private static Koto? ScopeBody(BindingScope scope) => scope.Body.IsBody && JudgedAt(scope) is not FunctionKoto and var at ? at : null;
 
-    // Whether the view holds a Semantics fact that is `asked`.
-    private static bool StatesSemantics(BindingScope scope, Func<BoundConstraint, BoundType, bool> asked)
+    // Whether the view holds a Semantics fact about an abstract Type, so one that can speak of a pair by its class (SpeaksOf), whose set is `asked`.
+    private static bool StatesSemantics(BindingScope scope, Func<SemanticsMask, bool> asked)
     {
         for (var current = scope; current is not null; current = current.Parent)
         {
             for (var i = 0; current.Constraints is { } environment && i < environment.SemanticsFacts.Count; i++)
             {
-                if (asked(environment.SemanticsFacts[i], SemanticsSubject(environment.SemanticsFacts[i])!))
+                if (SemanticsSubject(environment.SemanticsFacts[i])!.IsAbstractType && asked(SemanticsSet(environment.SemanticsFacts[i])))
                 {
                     return true;
                 }
@@ -228,18 +228,12 @@ public sealed partial class Binding
     // cut (CutAt), which its judge alone reads (ReadIdentityLimit). A re-entered build answers nothing (Provisional).
     private IdentityClasses? ClassesOf(BindingScope scope, out Completion completion) => this.ReadingOf(scope, false, out completion);
 
-    // SPEC 8.2.3, 8.3.4: the classes by which a Semantics fact of the view speaks of another Type than its own (SpeaksOf): none where no fact can. A table
-    // that asks (InUse), the view's or its head's cut one, is read as it stands: its rounds ask again (IdentityClasses.PairGrounds).
+    // SPEC 8.2.3, 8.3.4: the classes by which a Semantics fact of the view speaks of another Type than its own (SpeaksOf): none where no fact can. A question
+    // that the view's own table asks (Reading), or that its rounds ask, which ask again (IdentityClasses.PairGrounds), opens nothing (ReadingOf): it reads the
+    // table as it stands.
     private IdentityClasses? SemanticsClasses(BindingScope scope)
-        => !HasClassDomain(scope) || !StatesSemantics(scope, SpeaksByClass) ? null
-            : this.identityClasses.GetValueOrDefault((scope, true)).Classes is { InUse: true } cut ? cut
-            : this.identityClasses.GetValueOrDefault((scope, false)).Classes is { } held && (held.InUse || this.identityBuilding.Contains(scope)) ? held
-            : this.ClassesOf(scope, out _);
-
-    // W4: the Completion of what a pair layer's set makes of it in `scope` (OwnerTarget, WithoutOwnerLayer): that of the classes that the set is read by.
-    private Completion SetCompletion(BoundType layer, BindingScope scope)
-        => !layer.IsPairLayer || this.SemanticsClasses(scope) is not { } classes ? Completion.Complete
-            : this.identityBuilding.Contains(scope) ? Completion.Provisional : classes.Completion;
+        => !HasClassDomain(scope) || !StatesSemantics(scope, static _ => true) ? null
+            : this.ClassesOf(scope, out _) ?? this.identityClasses.GetValueOrDefault((scope, false)).Classes;
 
     // The Types of `type` with an abstract part (each once, appended to identityParts from `start`), among them its dependent abstract
     // parts (a parameter or projection at any part, BoundType.IsAbstractType). It keeps no query state (a linear test over the Types
@@ -432,7 +426,7 @@ public sealed partial class Binding
 
             foreach (var fact in environment.SemanticsFacts)
             {
-                if (SemanticsSubject(fact) is { IsPairLayer: false, HasAbstractPart: true } subject)
+                if (SemanticsSubject(fact) is { IsAbstractType: true } subject)
                 {
                     this.identitySeeds.Add(subject); // SPEC 8.3.4: it speaks of each pair of its class, supplied too (SpeaksOf).
                 }

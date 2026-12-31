@@ -15,7 +15,7 @@ public partial class TypeIdentityTest
         "contract Keeper<s/U>\n    s is owner\n    func keep(self: ref/Self, x: s/U) -> ()\n" +
         "contract Stock<s/U>\n    associate Room is Keeper<s/U>\ncontract Show<s/U>\n    associate Room is Viewer<s/U>\n" +
         "struct Shelf<T>\n    T is Copy\n    Self is Source\n    associate Source.Element is T\n    let mine: T\n    public init(mine: T) => self.mine = mine\n" +
-        "    public func read(self: ref/Self) -> T => self.mine\n";
+        "    public func read(self: ref/Self) -> T => self.mine\nstruct Card\n    let n: i32\n    public init(n: i32) => self.n = n\n";
 
     private const string ViewedElement = "S is Source\n    S.(Source).Element is s/U\n    V is Viewer<S.(Source).Element>\n    ";
     private const string KeptElement = "S is Source\n    S.(Source).Element is s/U\n    V is Keeper<S.(Source).Element>\n    ";
@@ -37,18 +37,21 @@ public partial class TypeIdentityTest
     [InlineData("<s/U, S, V>(source: ref/S, keeper: ref/V, into: uniq/Array<U>)", KeptElement + "into.append(source.read())")]
     [InlineData("<s/U, S, V>(source: ref/S, keeper: ref/V, n: s/i32) -> i32", KeptElement + "return n")]
     [InlineData("<s/U, S, V>(source: ref/S, stock: ref/V) -> U", "S is Source\n    S.(Source).Element is s/U\n    V is Stock<S.(Source).Element>\n    return source.read()")]
-    [InlineData("<A, s/U, t/W, V>(a: ref/A, x: s/U, keeper: ref/V) -> U", "A is s/U\n    A is t/W\n    V is Keeper<t/W>\n    return x@move")]
+    [InlineData("<s/U, X, S, V>(source: ref/S, keeper: ref/V, like: ref/X) -> U", "X is Copy\n    S is Source\n    S.(Source).Element is s/U\n    S.(Source).Element is X\n    V is Keeper<Shelf<X>.(Source).Element>\n    return source.read()")]
     [InlineData("<A, s/U, t/W, V>(a: ref/A, x: s/U, keeper: ref/V) -> W", "A is s/U\n    A is t/W\n    V is Keeper<A>\n    return x@move")]
     public void WhatIsSaidOfAnElementIsSaidOfItsPair(string signature, string body)
         => Assert.Equal(string.Empty, PairSetCodes($"func f{signature}\n    {body}\n"));
 
-    // SPEC 8.3.4: only what is said counts; that `s/U` is `U` never proves its own ground (`V is U`, `V` a whole thing), another pair's own head is a compared
-    // attribute (8.2.3), and a set that two Contracts empty is the declaration's Error. The fourth and third rows from the end were accepted.
+    // SPEC 8.3.4: only what is said counts; that `s/U` is `U` never proves its own ground (`V is U`, `V` a whole thing), the head of a constructed Type (a
+    // struct's, also as the Element that a binding selects, or another pair's) is a compared attribute (8.2.3), and a set that two Contracts empty is the declaration's Error.
+    // Fail-before: the fourth and third rows from the end were accepted. The rows of Card and Shelf<i32> pass before and must: an earlier form of the rule accepted them.
     [Theory]
     [InlineData("<s/U, S, V>(source: ref/S, viewer: ref/V) -> (s/U, s/U)", "S is Source\n    S.(Source).Element is s/U\n    V is Lent<S.(Source).Element>\n    let item: s/U = source.read()\n    return (item, item)", "ComparisonLoanConflict_Kd")]
     [InlineData("<s/U, S, V>(source: ref/S, viewer: ref/V)", ViewedElement + "var item: s/U = source.read()\n    let below: uniq/U = item@follow@uniq\n    _ = below", "SharedPathAccess_Kd")]
     [InlineData("<s/U, V, W>(x: s/U, like: ref/V, keeper: ref/W) -> U", "s is ref or owner\n    V is U\n    W is Keeper<V>\n    return x@move", "TypeMismatch_Kd")]
     [InlineData("<s/U, S, V>(x: s/U, source: ref/S, keeper: ref/V) -> U", "s is ref or owner\n    S is Source\n    S.(Source).Element is U\n    V is Keeper<S.(Source).Element>\n    return x@move", "TypeMismatch_Kd")]
+    [InlineData("<s/U, S, V>(source: ref/S, keeper: ref/V) -> U", "S is Source\n    S.(Source).Element is s/U\n    S.(Source).Element is Card\n    V is Keeper<Card>\n    return source.read()", "UnprovenConstraint_Kd UnprovenConstraint_Kd NoApplicableOverload_Kd")]
+    [InlineData("<s/U, S, V>(source: ref/S, keeper: ref/V) -> U", "S is Source\n    S.(Source).Element is s/U\n    S.(Source).Element is i32\n    V is Keeper<Shelf<i32>.(Source).Element>\n    return source.read()", "UnprovenConstraint_Kd UnprovenConstraint_Kd NoApplicableOverload_Kd")]
     [InlineData("<A, s/U, t/W, V>(a: ref/A, x: s/U, viewer: ref/V) -> (s/U, s/U)", "A is s/U\n    A is t/W\n    V is Viewer<t/W>\n    return (x, x)", "UnprovenConstraint_Kd")]
     [InlineData("<s/U, S, V, W>(source: ref/S, viewer: ref/V, keeper: ref/W)", ViewedElement + "W is Keeper<S.(Source).Element>\n    ()", "InvalidConstraint_Kd")]
     [InlineData("<s/U, V, T, W>(x: s/i32, like: ref/V, shown: ref/T, stock: ref/W) -> i32", "V is s/U\n    T is Show<V>\n    W is Stock<s/U>\n    let y: i32 = x\n    return y", "TypeMismatch_Kd")]
@@ -91,14 +94,29 @@ public partial class TypeIdentityTest
             "let item = source.read()\n    viewer.show(item)\n    viewer.show(first)\n    if again\n        twice(item, source, viewer, false)\n        twice(first, source, viewer, false)\n"));
     }
 
-    // SPEC 8.5.1, 8.9.1: a head reads its atoms so too: `t is owner` is said of the one Type of `s/U` and `t/W`, so the bound Type `U` is `T`, and two references are one.
-    [Fact]
-    public void ATypesHeadReadsTheSetOfItsPair()
+    // SPEC 8.5.5 (review of G4070): while an Element is inferred, the table of the view is not final, and what a pair is, asked by that very table, reads it as it
+    // stands. Fail-before: CheckFaulted_Kd in each row where neither Element is stated (the table was opened again under a walk of the unifier).
+    [Theory]
+    [InlineData("s is ref", "Viewer", "s/U", "self.shelf.read()")]
+    [InlineData("s is ref", "Viewer", "i32", "5")]
+    [InlineData("U is Copy\n    s is ref or owner", "Viewer", "s/U", "self.shelf.read()")]
+    [InlineData("U is Copy\n    s is ref or owner", "Keeper", "i32", "5")]
+    public void AnElementsSetIsReadWhileAnotherIsInferred(string premises, string contract, string result, string read)
     {
-        const string Head = "struct Two<T, s/U, t/W>\n    T is Copy\n    T is s/U\n    T is t/W\n    t is owner\n";
-        const string Mine = "    let mine: T\n    public init(mine: T) => self.mine = mine\n";
-        Assert.Equal(string.Empty, PairSetCodes(Head + "    Self is Source\n    associate Source.Element is U\n" + Mine + "    public func read(self: ref/Self) -> T => self.mine\n"));
-        Assert.Equal("DuplicateBinding_Kd", PairSetCodes("contract Hold<E>\n    func put(self: ref/Self, e: E) -> ()\n" + Head + "    Self is Hold<T>\n    Self is Hold<U>\n" + Mine + "    public func put(self: ref/Self, e: T) -> () => ()\n"));
+        var clause = $"V is {contract}<Shelf<s/U>.(Source).Element>";
+        const string Fields = "    let shelf: Shelf<s/U>\n    let other: V\n    public init(shelf: Shelf<s/U>, other: V)\n        self.shelf = shelf@move\n        self.other = other@move\n";
+        foreach (var (own, given) in new[] { (false, false), (false, true), (true, false), (true, true) })
+        {
+            var sets = own ? PairSets : PairSets.Replace("    associate Source.Element is T\n", string.Empty, StringComparison.Ordinal);
+            var said = given ? $"    associate Source.Element is {result}\n" : string.Empty;
+            var all = $"struct Board<s/U, V>\n    {premises}\n    {clause}\n    Self is Source\n{said}{Fields}    public func read(self: ref/Self) -> {result} => {read}\n";
+            var some = $"struct Board<s/U, V>\n    {premises}\n{Fields}    Self is Source when {clause}\n{(given ? "    " + said : said)}        public func read(self: ref/Self) -> {result} => {read}\n";
+            foreach (var source in new[] { all, some })
+            {
+                var codes = string.Join(" ", TestDiagnostics.Of(MinimalEmissionTest.Check(sets + source + "public func main() => ()\n")).Select(static x => x.Code));
+                Assert.Equal((source, string.Empty), (source, codes));
+            }
+        }
     }
 
     // SPEC 15.6: what the set gives is judged as before: a copy of a lent thing holds its Loan, and so does a whole thing that is taken as `U`.
@@ -108,14 +126,14 @@ public partial class TypeIdentityTest
         const string Things = "struct Rack {origin q}\n    Self is Source\n    associate Source.Element is ref{q}/i32\n    let mine: ref{q}/i32\n    public init(mine: ref{q}/i32) => self.mine = mine\n" +
             "    public func read(self: ref/Self) -> ref{q}/i32 => self.mine\n" +
             "struct Printer {origin q}\n    Self is Viewer<ref{q}/i32>\n    let last: ref{q}/i32\n    public init(last: ref{q}/i32) => self.last = last\n    public func show(self: ref/Self, x: ref{q}/i32) -> () => Console.writeLine(\"\\(x@follow)\")\n" +
-            "struct Card {origin q}\n    let mine: ref{q}/i32\n    public init(mine: ref{q}/i32) => self.mine = mine\n    public func value(self: ref/Self) -> i32 => self.mine@follow\n    drop\n        Console.writeLine(\"end\")\n" +
-            "struct Deck {origin q}\n    Self is Source\n    associate Source.Element is Card{q}\n    let mine: ref{q}/i32\n    public init(mine: ref{q}/i32) => self.mine = mine\n    public func read(self: ref/Self) -> Card{q} => Card.init(self.mine)\n" +
-            "struct Case {origin q}\n    Self is Keeper<Card{q}>\n    let last: ref{q}/i32\n    public init(last: ref{q}/i32) => self.last = last\n    public func keep(self: ref/Self, x: Card{q}) -> () => Console.writeLine(\"kept \\(x.value())\")\n" +
+            "struct Sheet {origin q}\n    let mine: ref{q}/i32\n    public init(mine: ref{q}/i32) => self.mine = mine\n    public func value(self: ref/Self) -> i32 => self.mine@follow\n    drop\n        Console.writeLine(\"end\")\n" +
+            "struct Deck {origin q}\n    Self is Source\n    associate Source.Element is Sheet{q}\n    let mine: ref{q}/i32\n    public init(mine: ref{q}/i32) => self.mine = mine\n    public func read(self: ref/Self) -> Sheet{q} => Sheet.init(self.mine)\n" +
+            "struct Case {origin q}\n    Self is Keeper<Sheet{q}>\n    let last: ref{q}/i32\n    public init(last: ref{q}/i32) => self.last = last\n    public func keep(self: ref/Self, x: Sheet{q}) -> () => Console.writeLine(\"kept \\(x.value())\")\n" +
             "func both<s/U, S, V>(first: s/U, source: ref/S, viewer: ref/V) -> (s/U, s/U)\n    " + ViewedElement + "let item: s/U = source.read()\n    viewer.show(item)\n    viewer.show(first)\n    return (item, item)\n" +
             "func take<s/U, S, V>(first: s/U, source: ref/S, keeper: ref/V) -> U\n    " + KeptElement + "let item: U = source.read()\n    keeper.keep(first@move)\n    return item@move\n";
         const string Start = "var n: i32 = 7\nlet r = n@ref\nlet rack = Rack.init(r)\nlet printer = Printer.init(r)\nlet deck = Deck.init(r)\nlet box = Case.init(r)\n";
         const string Both = "let two = both(r, rack@ref, printer@ref)\n";
-        const string Take = "let card = take(Card.init(r), deck@ref, box@ref)\n";
+        const string Take = "let card = take(Sheet.init(r), deck@ref, box@ref)\n";
         ScalarEmissionTest.EmitFixture(
             "TypeIdentityPairSets", PairSets + Things + Start + Both + "Console.writeLine(\"\\(two.0@follow) \\(two.1@follow)\")\n" + Take + "Console.writeLine(\"\\(card.value())\")", "7\n7\n7 7\nkept 7\nend\n7\nend\n");
         Assert.Equal("ComparisonLoanConflict_Kd", Codes(Things + Start + Both + "n = 8\nConsole.writeLine(\"\\(two.1@follow)\")\n"));

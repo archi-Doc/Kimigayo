@@ -33,7 +33,7 @@ public sealed partial class Binding
         private readonly List<(BoundType A, BoundType B)> parts = new(); // a meet's decomposition, read by its consumer and removed
         private readonly HashSet<(BoundType A, BoundType B)> compared = new(); // the pairs the running Same or Refuted judged by Meet
         private readonly HashSet<(int Node, BoundType Binding)> grounded = new(); // each projection node's binding instances joined (BindingGrounds, R7-C2c2 c2-4; per instance: O-639 (e) A1c)
-        private readonly HashSet<int> selected = new(); // the projection nodes joined with a binding's instance (BindingGrounds; FormClass)
+        private readonly Dictionary<int, BoundType> selected = new(); // the projection nodes joined with a binding's instance, each with its first (BindingGrounds; FormClass, MakesOne)
         private readonly HashSet<int> resting = new(); // RS (O-639 (e) A1c): projection nodes resting in an inference's view, kept across the build's rounds (RestingPass)
         private readonly Dictionary<int, int> restReaders = new(); // RestingPass' readers: per class root, its first link, else none; reset each round in place
         private readonly List<(int Node, int Next)> restReaderLinks = new();
@@ -95,11 +95,8 @@ public sealed partial class Binding
         // Whether the table is Complete (the memo's condition).
         internal bool Final => !this.provisional;
 
-        // Whether a reader's meet is in progress (Same, Refuted, SameButForFreeOrigins), which reads this table's lists: Binding.ReadingOf never opens it then.
+        // Whether a reader's meet (Same, Refuted, SameButForFreeOrigins) or its own question about a pair (Admitted, Target) is in progress: Binding.ReadingOf never opens it then.
         internal bool Reading => this.reading != 0;
-
-        // Whether it is built or read now, so that what is asked of its view is asked by it (Binding.SemanticsClasses).
-        internal bool InUse => !this.closed || this.Reading;
 
         internal int Work { get; private set; }
 
@@ -241,8 +238,8 @@ public sealed partial class Binding
             this.targets.Clear();
             this.closed = false;
             this.setAside = false;
-            this.pairGrounds = StatesSemantics(view, SpeaksByClass);
-            this.contested = this.pairGrounds && StatesSemantics(view, static (fact, _) => !SemanticsSet(fact).Contains(SemanticsKind.Owner));
+            this.pairGrounds = StatesSemantics(view, static _ => true);
+            this.contested = this.pairGrounds && StatesSemantics(view, static set => !set.Contains(SemanticsKind.Owner));
             this.open.Clear();
             this.stack.Clear();
             this.ended.Clear();
@@ -446,10 +443,20 @@ public sealed partial class Binding
             }
         }
 
-        // Whether the classes as they stand, whatever their states, make `type` one Type with the subject of a Semantics fact, a node where it has an abstract
-        // part (AddViewSeeds). No pair layer is asked here what it is (Target), for this answers that: one that is no node is one with none.
+        // Whether the classes as they stand, whatever their states, make `type` one Type with the subject of a Semantics fact, an abstract Type (a node:
+        // AddViewSeeds). A projection that a binding selects is that binding (SPEC 8.2.3 Structure), so it speaks as that, and not at all where that is no abstract
+        // Type. No pair layer is asked here what it is (Target), for this answers that: one that is no node is one with none.
         internal bool MakesOne(BoundType subject, BoundType type)
-            => this.node.TryGetValue(subject, out var n) && this.Find(n) == (this.node.TryGetValue(type, out var m) ? this.Find(m) : type.IsPairLayer ? -1 : this.ClassOf(type));
+        {
+            var n = -1;
+            for (var left = this.types.Count; left > 0 && this.node.TryGetValue(subject, out n) && this.selected.TryGetValue(n, out var binding); left--)
+            {
+                subject = binding;
+            }
+
+            return ReferenceEquals(subject, type) || (subject.IsAbstractType && this.node.TryGetValue(subject, out n) &&
+                this.Find(n) == (this.node.TryGetValue(type, out var m) ? this.Find(m) : type.IsPairLayer ? -1 : this.ClassOf(type)));
+        }
 
         // Verdict's Proven (SPEC 8.2.3): every pair at corresponding positions is SamePair, each distinct pair judged once (BU-55: linear in
         // the Types' distinct parts, not in the paths to them). A head's match (Binding.MatchHead) asks an open table too, in its grounds'
@@ -669,6 +676,7 @@ public sealed partial class Binding
 
         // The Type that a Type is read as: a pair layer admitting exactly `owner` as its target, a Function Type its form (Spelled). What a layer is, is a question
         // to the premises, whose look-up compares by this table, so a closed table asks once and keeps the answer; one that comes back to the layer reads it as written.
+        // It reads the table meanwhile (Reading): one that is not memoized would be opened under its reader, a walk of the unifier among them.
         internal BoundType Target(BoundType type)
         {
             if (!this.closed || !TryPairLayer(type, out _, out _))
@@ -679,7 +687,15 @@ public sealed partial class Binding
             if (!this.targets.TryGetValue(type, out var target))
             {
                 this.targets[type] = type;
-                this.targets[type] = target = binding.Spelled(binding.OwnerTarget(type, this.scope!));
+                this.reading++;
+                try
+                {
+                    this.targets[type] = target = binding.Spelled(binding.OwnerTarget(type, this.scope!));
+                }
+                finally
+                {
+                    this.reading--;
+                }
             }
 
             return target;
@@ -1351,7 +1367,7 @@ public sealed partial class Binding
             (BoundType? own, BoundType? rank, families) = (null, null, true);
             for (var m = this.head[root]; m >= 0; m = this.next[m])
             {
-                if (this.selected.Contains(m))
+                if (this.selected.ContainsKey(m))
                 {
                     continue;
                 }
@@ -1373,7 +1389,7 @@ public sealed partial class Binding
             for (var m = node >= 0 ? this.head[root] : -1; m >= 0; m = this.next[m])
             {
                 var type = this.types[m];
-                if (this.SameFamily(type, own!) && !this.selected.Contains(m) && binding.IsFamilyPattern(type) == binding.IsFamilyPattern(own!) && Covers(type, own!) && !Covers(own!, type))
+                if (this.SameFamily(type, own!) && !this.selected.ContainsKey(m) && binding.IsFamilyPattern(type) == binding.IsFamilyPattern(own!) && Covers(type, own!) && !Covers(own!, type))
                 {
                     own = type;
                 }
@@ -1460,7 +1476,7 @@ public sealed partial class Binding
 
                         var at = this.Add(instance);
                         this.pending.Add((n, at)); // each binding a ground of the node
-                        this.selected.Add(n);
+                        this.selected.TryAdd(n, instance);
                         this.Derive(at, count, use);
                     }
 
@@ -1712,7 +1728,7 @@ public sealed partial class Binding
             var ends = false;
             for (var m = this.head[root]; m >= 0; m = this.next[m])
             {
-                var known = !this.transparent[m] && !this.selected.Contains(m) && Enumerable.Range(0, this.EdgeCount(m)).All(i => this.ended.Contains(this.Find(this.node[this.Edge(m, i)])));
+                var known = !this.transparent[m] && !this.selected.ContainsKey(m) && Enumerable.Range(0, this.EdgeCount(m)).All(i => this.ended.Contains(this.Find(this.node[this.Edge(m, i)])));
                 if (!known && (this.Constructs(m) || this.Unjoined(this.types[m])))
                 {
                     return false;

@@ -101,13 +101,11 @@ public sealed partial class Binding
 
     private static SemanticsMask CasesOf(SemanticsMask admitted) => admitted == SemanticsMask.None ? SemanticsMask.All : admitted;
 
-    // SPEC 8.2.3, 8.3.4: whether a Semantics fact speaks of the pair `whole`: it is about it, or about a Type that `classes` make one with it
-    // (SemanticsClasses). Another pair of the class only where its fact leaves it owner alone, so that it is its target: any other head is a compared
-    // attribute, which must agree without that identity (PairHead) and says nothing new where it does.
+    // SPEC 8.2.3, 8.3.4: whether a Semantics fact speaks of the pair `whole`: it is about it, or about an abstract Type that `classes` make one with it
+    // (SemanticsClasses, MakesOne). The head of a constructed Type, another pair's among them, is a compared attribute: it agrees without that identity
+    // (PairHead) or not at all, so a fact about it says nothing of the pair.
     private static bool SpeaksOf(BoundConstraint fact, BoundType whole, IdentityClasses? classes)
-        => SemanticsSubject(fact) is { } subject && (ReferenceEquals(subject, whole) || (SpeaksByClass(fact, subject) && classes?.MakesOne(subject, whole) == true));
-
-    private static bool SpeaksByClass(BoundConstraint fact, BoundType subject) => !subject.IsPairLayer || SemanticsSet(fact) == SemanticsMask.Owner;
+        => SemanticsSubject(fact) is { } subject && (ReferenceEquals(subject, whole) || classes?.MakesOne(subject, whole) == true);
 
     /// <summary>Computes the Semantics set of a premise that has a <see cref="SemanticsSubject"/>: and/or/not intersect, unite and complement.</summary>
     private static SemanticsMask SemanticsSet(BoundConstraint constraint)
