@@ -250,7 +250,7 @@ public sealed partial class Binding
     {
         var (signature, entries) = (name.Parent!, place.OriginEntries!);
         if (name.CodeContext.SourceDocument is not { SourceText: var source } document || signature is FunctionKoto { IsVirtual: true } ||
-            this.Specializations(HirTables.Symbol(signature)!) is not null)
+            this.Specializations(HirTables.Symbol(signature)!) is not null || this.UsesOf(name, signature) is not { } uses)
         {
             return null;
         }
@@ -263,8 +263,7 @@ public sealed partial class Binding
         }
 
         List<DiagnosticEditFact> edits = [store.Edit(header, string.Empty, document), store.Edit(braces, string.Empty, document)];
-        _ = this.originUseWalk!.Count(name.IdentifierName, signature);
-        foreach (var use in this.originUseWalk.Places)
+        foreach (var use in uses)
         {
             if (ReferenceEquals(use, KotoHelper.UnwrapParentheses(entries.Items[EntryOf(entries, name)].Value)))
             {

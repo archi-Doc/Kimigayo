@@ -8,9 +8,10 @@ namespace Kimi.Compiler;
 // The Origin header of a named callable's signature (SPEC 15.3.4): `func f {origin a} (..)`, a constructor's, a requirement's, an accessor's.
 // - Responsibility: its Names join the names that the signature declares (IntroduceHeader, PrepareOriginDeclarations' step), are bound as a
 //   declared Name of a Type is (BindOriginHeader), and are Errors where the signature says the same without them (JudgeOriginHeaders).
-// - Inputs: the written header (HeaderOf); the names that the pass kept of a signature (discoveredOrigins); the written uses (OriginUseWalk).
+// - Inputs: the written header (HeaderOf); the names that the pass kept of a signature (discoveredOrigins); the written uses (OriginUseWalk) that find
+//   the header's Name (OriginTargetOf).
 // - Outputs: each Name's Origin, a slot of the signature's schema (BindSchemas), or its record.
-// - Prohibitions: no second place that declares, and no reading of a bound Type for the superfluous rule, which is about what is written: a
+// - Prohibitions: no second place that declares, and no reading of a bound Origin for the superfluous rule, which is about what is written: a
 //   clause may make two Origins one where the text names one of them once.
 public sealed partial class Binding
 {
@@ -24,20 +25,23 @@ public sealed partial class Binding
     }
 
     // Whether the input Name `input` reaches `place`, the layer or the Type name in whose braces an Origin stands (SPEC 15.3.4): the outer layer of
-    // the input, or a slot of its own Type, a path's qualifier included, behind safe-borrow layers. Grouping and `owner/` are no layer.
+    // the input where it is a safe borrow, or a slot of its own Type, whose path may name it at any segment, behind safe-borrow layers. Grouping,
+    // `owner/` and `::` are no layer.
     private static bool Reaches(Koto input, TypeSemanticsKoto place)
     {
-        for (Koto at = place; !ReferenceEquals(at, input); at = at.Parent!)
+        var (layer, at) = (IsLayer(place), PathFrom(place));
+        if (layer ? !IsBorrow(place.SemanticsKind) : HirTables.Symbol(UseNode(at))?.Declaration is not DeclarationContainerKoto)
         {
-            var behind = at.Parent is TypeSemanticsKoto around ? IsBorrow(around.SemanticsKind)
-                : at.Parent is MemberAccessKoto path && ReferenceEquals(path.Left, at) && HirTables.Symbol(path)?.Declaration is DeclarationContainerKoto;
-            if (!ReferenceEquals(TypeKoto.TransparentInner(at.Parent!), at) && (IsLayer(place) || !behind))
-            {
-                return false;
-            }
+            return false;
         }
 
-        return true;
+        while (!ReferenceEquals(at, input) && (ReferenceEquals(TypeKoto.TransparentInner(at.Parent!), at) || at.Parent is SyntaxFormKoto { Akind: KotoKind.RootName } ||
+            (!layer && at.Parent is TypeSemanticsKoto around && IsBorrow(around.SemanticsKind))))
+        {
+            at = at.Parent!;
+        }
+
+        return ReferenceEquals(at, input);
     }
 
     // Whether the braces of a written Type are a layer's, no Type name's.
@@ -48,21 +52,13 @@ public sealed partial class Binding
         => Array.FindIndex(list.Items, x => KotoHelper.UnwrapParentheses(x.Value) is IdentifierNameKoto value && value.IdentifierName == name.IdentifierName);
 
     // SPEC 15.4.2, 15.3.4: whether an omission at `place`, in the input `type` of `signature`, means what a header's Name there does: one Origin for each
-    // call of the signature. It means another in a nested signature, at a slot of `Self`, at a pair's layer and in the `value` of a stored Property's
-    // setter; an argument of an associated Type and the path of a Contract reference may not omit one.
+    // call of the signature. It means another in a nested signature, at a slot of `Self`, at the layer of an original `s/T`, no rebuilt `s/U` (SPEC
+    // 8.1.2), and in the `value` of a stored Property's setter; an argument of an associated Type and the path of a Contract reference may not omit one.
     private static bool MayOmit(TypeSemanticsKoto place, Koto type, Koto signature)
-    {
-        Koto path = place;
-        while (path.Parent is MemberAccessKoto next && ReferenceEquals(next.Left, path))
-        {
-            path = next;
-        }
-
-        return (IsLayer(place) ? place.SemanticsParameter is null : OwnOrigins(place).Count != 0 && UseNode(place) is not TypeKoto { Identifier: "Self" }) &&
-            HirTables.Symbol(path)?.Declaration is not ContractKoto &&
+        => (IsLayer(place) ? place.SemanticsParameter is null || HirTables.TypeOf(place)?.Kind == BoundTypeKind.SemanticsApplication
+                : OwnOrigins(place).Count != 0 && UseNode(place) is not TypeKoto { Identifier: "Self" } && HirTables.Symbol(UseNode(PathFrom(place)))?.Declaration is not ContractKoto) &&
             FormationEnd(place).Parent is not FunctionTypeKoto &&
             !(signature is PropertyAccessorKoto accessor && ReferenceEquals(RestatedType(Accessor(accessor)), type));
-    }
 
     // The signature declares the Names of its header, each once (Introduce); the header of a specialization or an override declares none.
     private void IntroduceHeader(OriginEntries header, Koto signature)
@@ -99,29 +95,50 @@ public sealed partial class Binding
             {
                 if (declared is IdentifierNameKoto { Parent: not TypeSemanticsKoto } name && this.RefusalOf(name) is null)
                 {
-                    this.JudgeHeaderName(name, this.originUseWalk ??= new());
+                    this.JudgeHeaderName(name);
                 }
             }
         }
     }
 
+    // The uses of a header's good Name in a part of its declaration, or null where the parser refused some of the part, which may hold any (OriginUseWalk). A
+    // parameter of a nested signature and an inner local may have the Name too (SPEC 15.3.4), so what the Name finds at the use decides. The list is the
+    // walk's own, the next question's too.
+    private List<Koto>? UsesOf(IdentifierNameKoto name, Koto part)
+    {
+        var uses = (this.originUseWalk ??= new()).Find(name.IdentifierName, part);
+        uses?.RemoveAll(use => this.OriginTargetOf(name.IdentifierName, use, this.ConstraintScope(use)) is not { Kind: OriginTargetKind.Scalar or OriginTargetKind.Duplicate, Scope.Owner: var owner } ||
+            !ReferenceEquals(owner, name.Parent));
+        return uses;
+    }
+
     // One such Name, by the uses of the written Name: a projection of an input, `{p}`, is none, whatever Origin it is. An operand of a meet is no place
     // that an input's Name or an omission says.
-    private void JudgeHeaderName(IdentifierNameKoto name, OriginUseWalk walk)
+    private void JudgeHeaderName(IdentifierNameKoto name)
     {
-        var (text, signature, site) = (name.IdentifierName, name.Parent!, this.FactSite(name));
+        var (signature, site) = (name.Parent!, this.FactSite(name));
         var (count, input, use) = (0, -1, (Koto?)null);
         for (var i = 0; i < InputCount(signature); i++)
         {
-            if (InputType(signature, i) is { } type && walk.Count(text, type) is > 0 and var uses)
+            if (InputType(signature, i) is not { } type)
             {
-                (count, input, use) = (count + uses, i, uses == 1 ? walk.Places[0].Parent : null);
+                continue;
+            }
+
+            if (this.UsesOf(name, type) is not { } uses)
+            {
+                return;
+            }
+
+            if (uses.Count != 0)
+            {
+                (count, input, use) = (count + uses.Count, i, uses[0].Parent);
             }
         }
 
         if (count == 0)
         {
-            if (signature is not FunctionKoto { ReturnType: { } result } || walk.Count(text, result) == 0)
+            if (signature is not FunctionKoto { ReturnType: { } result } || this.UsesOf(name, result) is { Count: 0 })
             {
                 this.Record(name, BindingRequirement.InvalidOrigin, [new(ProblemFactKind.Reason, site, (long)HeaderFault.Unplaced)]);
             }
@@ -134,13 +151,14 @@ public sealed partial class Binding
             use = use.Parent;
         }
 
-        if (count != 1 || use is not TypeSemanticsKoto place || InputType(signature, input) is not { } written || !MayOmit(place, written, signature))
+        // Braces that are refused have their record, and say nothing of the header (SPEC 23.1.2).
+        if (count != 1 || use is not TypeSemanticsKoto place || this.RefusedOrigins(place) || InputType(signature, input) is not { } written || !MayOmit(place, written, signature))
         {
             return;
         }
 
         var reached = Reaches(written, place);
-        if (reached || walk.Count(text, signature) == 1)
+        if (reached || this.UsesOf(name, signature) is [_])
         {
             var fault = reached ? HeaderFault.Named : HeaderFault.Omitted;
             this.Record(name, BindingRequirement.InvalidOrigin, [new(ProblemFactKind.Reason, site, (long)fault), new(ProblemFactKind.Related, this.FactSite(place), 0), new(ProblemFactKind.Count, site, input)]);

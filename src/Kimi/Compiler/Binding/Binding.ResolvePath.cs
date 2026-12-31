@@ -276,16 +276,19 @@ public sealed partial class Binding
     }
 
     // SPEC 9.6: whether `head`, the first Name of a Type path, stands behind its `::`, whichever component of the path is asked for.
-    private static bool IsRooted(Koto head)
+    private static bool IsRooted(Koto head) => PathFrom(head).Parent is SyntaxFormKoto { Akind: KotoKind.RootName };
+
+    // The whole Type path that `segment` begins: it with the later Names, the Type arguments, the braces and the grouping of each, below a `::`.
+    private static Koto PathFrom(Koto segment)
     {
-        var node = head;
+        var node = segment;
         while ((node.Parent is MemberAccessKoto member && ReferenceEquals(member.Left, node)) || (node.Parent is GenericsKoto generic && ReferenceEquals(generic.Identifier, node)) ||
             node.Parent is TypeSemanticsKoto { IsTransparentWrapper: true } or ParenthesizedTypeKoto)
         {
             node = node.Parent;
         }
 
-        return node.Parent is SyntaxFormKoto { Akind: KotoKind.RootName };
+        return node;
     }
 
     // The node a use's lookup is published on: below the transparent wrappers and the parentheses that ResolvePath sees through.
