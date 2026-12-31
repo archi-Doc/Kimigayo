@@ -802,10 +802,12 @@ public sealed partial class Binding
     // (ProveSpecification) and the path's column holds what that evidence needs (AddClauseParts).
     // SPEC 8.3.3 Finality (O-639 (e) A1b): a held clause is the specification, and the obligation, of the bindings its grouping names (HeldNames; ResolveAssociated's held arm),
     // never of its bind-time projection's identity alone; while its grouping waits (`waiting`) the check is Unknown, verified again at its next read.
+    // SPEC 8.6.2 (PLAN G3588): a line of an heir is one of the conformance that the heir declares, else of the one that it inherits.
     private BoundRequirement? Specified(BoundConformancePath path, IsKoto clause, out bool waiting)
     {
         waiting = false;
         return clause.IsAssociatedConstraint && HirTables.Constraint(clause) is not null && this.AssociatedIdentity(HirTables.TypeOf(clause.Left)) is { } identity &&
+            (path.InheritedFrom is null || this.impls.Find(path.Type, identity.Contract) is not { } conformance || !this.impls.PathsOf(conformance).Exists(static x => x.InheritedFrom is null)) &&
             (this.HeldClauseOf(path.Type, clause) is { } held ? this.HeldNames(held, path, out waiting) : this.IsPathAssociated(path, identity)) ? identity : null;
     }
 

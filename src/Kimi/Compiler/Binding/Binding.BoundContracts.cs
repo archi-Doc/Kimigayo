@@ -127,7 +127,7 @@ public sealed partial class Binding
             return null;
         }
 
-        if (declaration.Schema is not { GenericSlots.Count: > 0 } and not { Origins.Count: > 0 } && !HasBracedSegment(syntax))
+        if (declaration.Schema is not { GenericSlots.Count: > 0 } and not { Origins.Count: > 0 } && BracedName(syntax) is null && ContainerPath(syntax) is not MemberAccessKoto)
         {
             return declaration;
         }
