@@ -871,10 +871,9 @@ public sealed partial class Binding
         // from here. Closed propositions are independently checked declaration obligations.
         // SPEC 8.7.1, 8.7.3: inside a Contract, `Self is not ObjectPayload` is a Self-dependent implementation requirement: a premise for
         // the Contract's own signatures, derived for every Type that the Contract is available for, and an obligation of every conformer.
-        // A guessed requirement holds nothing against the subject: the two propositions that read it are taken to hold.
-        var guess = RequirementIsGuess(clause, requirement);
-        var contractSelfClause = scope.Owner is ContractKoto && IsSelfConstraint(clause) && (guess || IsObjectPayloadNegation(requirement));
-        var typeInput = scope.Owner is StructKoto or EnumKoto && !IsSelfConstraint(clause) && (guess || requirement.ReadsInput);
+        // A requirement that failed (a guessed one included), or waits, holds nothing against the subject: the two propositions that read it are taken to hold.
+        var contractSelfClause = scope.Owner is ContractKoto && IsSelfConstraint(clause) && (requirement.HasError || requirement.HasUnresolved || IsObjectPayloadNegation(requirement));
+        var typeInput = scope.Owner is StructKoto or EnumKoto && !IsSelfConstraint(clause) && (requirement.Kind == ConstraintKind.Error || requirement.ReadsInput);
         var input = symbol is { IsGenericInput: true } || (subject?.Kind == BoundTypeKind.AssociatedProjection && root?.Kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection);
         input |= typeInput || contractSelfClause;
         var closedSubject = closedScope && subject is not null && !this.DependentType(subject, unresolvedProjection: false);

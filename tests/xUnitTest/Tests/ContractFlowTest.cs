@@ -321,7 +321,7 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
     // SPEC 15.6.4 (PLAN G3008), stage 2: a callable that the contract hands its body is one more call. A requirement at a Self that is known is
     // read by its Contract (`K is Mark<T>`: what `k.put(b)` stores), so the edge that numbering took from stage 1 is its own row's; at an
     // abstract Self it is a group, below a shared receiver too: a body may give back what an earlier call gave S. A requirement whose scope hands
-    // itself ends; an Item and a Closure have their own rows; one that relates nothing adds nothing; an Origin that only handed signatures name
+    // itself ends; an Item, a Closure and a Function value (PLAN G2484) have their own rows; one that relates nothing adds nothing; an Origin that only handed signatures name
     // joins two of them; a name that a Closure has of the bodies around it, `a` in four rows, is a node of that Closure alone, at which it gives
     // and takes (SPEC 15.6.5, DECISIONS R7-M815); a Type that an argument reaches hands what its declaration states (Late, whose `drop` could put one Field into the other:
     // at one Origin the two are two positions all the same).
@@ -330,7 +330,7 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
     [InlineData("func g<T, K>(k: ref/K, b: T)\n    K is Mark<T>\n    $abort(\"x\")\n", "(k: ref/Cell{origin a}, b: ref{a}/i32)", "g(k, b)", "#1>Input | #1>Input #0>Input #0>#1")]
     [InlineData("func g<T, K>(k: uniq/K, b: T)\n    K is Mark<T>\n    $abort(\"x\")\n", "<J, S>(k: uniq/J, b: S)\n    J is Mark<S>", "g(k, b@move)", "J>Input | J>Input {J S}")]
     [InlineData("contract Look<K>\n    func g(self: ref/Self, key: K) -> bool\n", "<S>(s: ref/S, x: ref{origin a}/i32)\n    S is Look<ref{a}/i32>", "_ = s.g(x)", "S>Input | S>Input {S #1}")]
-    [InlineData("func g<T, U, F>(f: F, b: T) -> U\n    F is Callable<(T) -> U>\n    return f(b@move)\n", "(h: (ref{a}/i32) -> ref{a}/i32, b: ref{origin a}/i32)", "_ = g(h@move, b)", " |  {#0 #1 a}")]
+    [InlineData("func g<T, U, F>(f: F, b: T) -> U\n    F is Callable<(T) -> U>\n    return f(b@move)\n", "(h: (ref{a}/i32) -> ref{a}/i32, b: ref{origin a}/i32)", "_ = g(h@move, b)", " | #0>#1")]
     [InlineData("func g<T, U, F>(f: F, b: T) -> U\n    F is Callable<(T) -> U>\n    return f(b@move)\n", "(b: ref{origin a}/i32)\n    let h = func [] (z: ref{a}/i32) -> ref{a}/i32 => z", "_ = g(h@move, b)", " | #0>#1 #0>a a>#1")]
     [InlineData("func g<F, H, A, B, C>(f: F, h: H, a: A) -> B\n    F is Callable<(A) -> C>\n    H is Callable<(C) -> B>\n    return h(f(a@move))\n", "(b: ref{origin a}/i32)\n    let h = func [] (z: ref{a}/i32) -> ref{a}/i32 => z\n    let k = func [] (z: ref{a}/i32) -> ref{a}/i32 => z", "_ = g(h@move, k@move, b)", " | #0>#1 #0>#2 #0>a #0>a #2>#1 #2>a a>#1 a>#2 a>a a>#1")]
     [InlineData("func g<T, F>(xs: uniq/T, f: F)\n    F is Callable<uniq, (uniq/T) -> ()>\n    $abort(\"x\")\n", "(n: uniq{origin c}/i32, v: uniq/ref{origin a}/i32)\n    let h = func [n@move] (x: uniq/ref{a}/i32) => n@follow += 1", "g(v, h@move)", "#0>Input | #0>Input #0>a a>Input a>#0")]

@@ -160,7 +160,7 @@ internal sealed partial class MirOrigins
             Binding.CallableCore(cases.KnownTypeOf(call.Operand)) is { Kind: BoundTypeKind.FunctionItem, Symbol: { } item } ? item : null);
 
     // A flow's pairs, in `pairs`: each position of either end is in one, but a reference's own layer's, which the borrow forms, and an upcast value's that
-    // its base does not have, which the target does not hold.
+    // its base does not have, which the target does not hold; of a downcast the handle's own alone.
     private void Paired(in FlowSite at, in MirFlow flow, ReadOnlySpan<OriginPlace> given, ReadOnlySpan<OriginPlace> taken)
     {
         this.paired.Clear();
@@ -176,7 +176,7 @@ internal sealed partial class MirOrigins
             whole = this.paired.Contains((true, i));
         }
 
-        for (var i = flow.Kind == MirFlowKind.Borrow ? 1 : 0; whole && i < taken.Length; i++)
+        for (var i = flow.Kind == MirFlowKind.Borrow ? 1 : 0; whole && flow.Base >= 0 && i < taken.Length; i++)
         {
             whole = this.paired.Contains((false, i));
         }

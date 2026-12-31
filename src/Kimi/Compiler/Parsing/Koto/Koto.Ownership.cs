@@ -5,8 +5,8 @@ using Kimi.Diagnostics;
 
 namespace Kimi.Compiler.Parsing;
 
-/// <summary>The part of a selection's arm or branch a child is (SPEC 14.7, 14.8); None for a Subject, a condition, a guard and
-/// every child of another parent.</summary>
+/// <summary>The part of a selection's arm or branch a child is (SPEC 14.7, 14.8), and Pattern for the binding of a named term (SPEC
+/// 14.10.1); None for a Subject, a condition, a guard and every child of another parent.</summary>
 internal enum SelectionRole : byte
 {
     None,
