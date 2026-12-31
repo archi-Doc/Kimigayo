@@ -117,6 +117,8 @@ public sealed partial class Binding
                 return HirTables.Symbol(syntax)?.Pair is { } pair ? this.WithoutOwnerLayer(this.PairApplication(pair, this.Written(target, scope), null), scope) : this.Written(target, scope);
             case TypeSemanticsKoto { Type: not null } when bound.Components.Count == 1:
                 return this.Composed(bound, syntax, 0, scope, null);
+            case MemberAccessKoto or SyntaxFormKoto { Akind: KotoKind.RootName } when this.NamedAliasOf(syntax) is not null:
+                return this.WrittenEnvironment(syntax, bound, scope) ?? bound; // SPEC 18.2.2: the whole Type is the alias's, with the bindings of its path.
             case MemberAccessKoto or SyntaxFormKoto { Akind: KotoKind.RootName } when bound.Symbol?.Declaration is DeclarationContainerKoto:
                 return this.Composed(bound, syntax, syntax.TypeComponentCount, scope, this.WrittenEnvironment(syntax, bound, scope));
         }

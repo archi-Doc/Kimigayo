@@ -591,8 +591,10 @@ public sealed partial class Binding
             visitor.Visit(syntax);
             for (var i = start; i < visitor.Snapshots.Count; i++)
             {
-                // The pass refused a declared name before any binding (DeclaresNone); no binding records it again.
+                // A path is looked up again, for its lookup published states and records of its own (ResolvePath), which are gone with the rest; only a
+                // declared name that the pass refused before any binding (DeclaresNone) is recorded by none.
                 var saved = visitor.Snapshots[i];
+                HirTables.Of(saved.Node).Lookups[saved.Node.SyntaxId] = PathEnd.None;
                 if (saved.Node is IdentifierNameKoto && EntryKindOf(saved.Node) == OriginEntryKind.Declaration)
                 {
                     HirTables.WriteState(saved.Node, saved.State);

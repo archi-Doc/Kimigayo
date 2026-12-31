@@ -250,7 +250,7 @@ public sealed partial class Binding
         }
 
         var entries = annotation.OriginEntries!.Items;
-        var own = OwnOrigins(annotation);
+        var own = this.NamedAliasOf(annotation) is null ? OwnOrigins(annotation) : []; // An alias has no header (SPEC 18.2.1).
         var arguments = (BoundOrigin[])type.OriginArguments;
         var count = Math.Max(arguments.Length, type.Symbol?.Schema?.Origins.Count ?? 0);
         var length = Math.Max(count, own.Count); // A Slice's slot is its own Origin, not an argument.

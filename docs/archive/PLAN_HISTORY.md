@@ -1850,3 +1850,12 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G3372** by Q-1825 (W-752, DECISIONS R7-M862): a handed function's per-call Origin is missing only where nothing but S's own input would name it.
   - **G3406** by Q-1825 (W-752, DECISIONS R7-M862): a handed function's per-call Origin is missing only where nothing but S's own input would name it.
   - **G3030** by Q-1825 (W-752, DECISIONS R7-M862): a handed function's per-call Origin is missing only where nothing but S's own input would name it.
+  - **G3982** (harm: safe code read freed memory) by Q-1784 (W-753, DECISIONS R7-M815): a nested body's contract is its own signature and what its body forms, wherever its callable goes; with it the forms `artifacts/units/repairs/g3982/s3/h/{hand-var-i,handlet-var-i,two-var-i}`, `s3/n/{cons-wrap-i,inclo-i}`, `bread/p/{inner-hand-i,inner-fn-i}`.
+  - **G3545** (harm) by Q-1784 (W-753, DECISIONS R7-M815): what a body forms belongs to each Type of its Closure, so a store from a capture is read at the regions of the `var` that is handed on.
+  - **G2556** by Q-1857 (W-753, DECISIONS R7-M863): the header of every specialization and every override may name a Type by a path (`override func show(self: objref/Self, r: ref/Shop.Row)` was refused too).
+  - **G4116** (harm: safe code read freed memory; it had come with the switch, W-751) by Q-1840 (W-753, DECISIONS R7-M864): a family's law is read at each application that something names, also where two laws meet at one that nothing names.
+  - **G4117** (harm) by Q-1840 (W-753, DECISIONS R7-M864), as G4116.
+  - **G4159** (harm: an internal error, `CheckFaulted_Kd`; it had come with the switch, W-751) by the first commit of Q-1854 (W-753, DECISIONS R7-M849): a look-up began a second one inside itself.
+  - **G1029** by Q-1788 (W-754, DECISIONS R7-M819): `alias N = i32` and its like: a Type as the target of a named alias is supported.
+  - **G878** by Q-1788 (W-754, DECISIONS R7-M819): a projection behind `::` (`::P.(K).Item`) is bound as the path below the `::`.
+  - **G3281** by Q-1788 (W-754, DECISIONS R7-M819): a projection behind `::` (`::S.Item`) is bound as the path below the `::`.

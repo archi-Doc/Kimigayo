@@ -27,7 +27,7 @@ namespace Kimi.Compiler;
 //   F's ruling N1-13 B1), once;
 //   NamePath, the only entry outside this file, reads the published lookup on every later call, so every reader of a failed walk
 //   (UnselectedTypeSite's record, the node an alias rests on) reads the step the walk failed at. The row is the use's position's (UseRow),
-//   which no caller passes and no column stores.
+//   which no caller passes and no column stores. A header that is bound a second time (CompleteImplementationOrigins) is looked up a second time.
 // - A member access a former selects (SelectMember, BaseMember, ConstructorMember, a length argument's group member, the qualified Case
 //   pattern) is published by PublishPath too, as a MemberAccess step: its member, lookup, side and Type-path qualifier; a second
 //   publication keeps the side (R7-N1c). A projection path's selection (an associated Type, a member Type of its normal form) is its
@@ -135,7 +135,7 @@ public sealed partial class Binding
     private static bool InValueNamespace(LookupRole role) => role is LookupRole.Value or LookupRole.EnumCase;
 
     private static bool IsCore(BindingSymbol candidate) => !candidate.IsContract &&
-        candidate.Kind is BindingSymbolKind.Type or BindingSymbolKind.TypeParameter or BindingSymbolKind.SemanticsTarget or BindingSymbolKind.AssociatedType;
+        candidate.Kind is BindingSymbolKind.Type or BindingSymbolKind.TypeParameter or BindingSymbolKind.SemanticsTarget or BindingSymbolKind.AssociatedType or BindingSymbolKind.Alias;
 
     private static bool IsAdaptationTarget(Koto syntax)
     {
@@ -303,11 +303,12 @@ public sealed partial class Binding
 
     // SPEC 9.2's eligible declarations of each row. Qualifier: groups, Kotonoha references and the Types that qualify members (no pair
     // binder); Requirement: what requirement syntax admits (SPEC 8.2.1: subjects, Contracts and complete Types); Contract Reference: Contracts.
-    // An alias has its target's roles, but it names no Contract and no Semantics; one without a target is never passed over (SPEC 9.5).
+    // An alias of a group or a Kotonoha is a Qualifier alone; one of a Type, or without a target, which is never passed over (SPEC 9.5), has every role but
+    // a Contract's and a Semantics'.
     private bool HasLookupRole(BindingSymbol candidate, LookupRole role) => role switch
     {
-        _ when candidate.Declaration is AliasKoto alias => role is not (LookupRole.TypeSemantics or LookupRole.ContractReference) &&
-            (this.AliasTarget(alias) is not { } target || this.HasLookupRole(target, role)),
+        _ when candidate.Declaration is AliasKoto alias => role is LookupRole.Qualifier ||
+            (role is not (LookupRole.TypeSemantics or LookupRole.ContractReference) && this.AliasTarget(alias)!.Declaration is not GroupKoto),
         LookupRole.Qualifier => candidate.Kind != BindingSymbolKind.SemanticsParameter,
         LookupRole.Core => IsCore(candidate),
         LookupRole.ObjectViewTarget => IsCore(candidate) || candidate.IsContract,
@@ -782,7 +783,7 @@ public sealed partial class Binding
 
     // A qualifier declaration's own Type, whose members lookup reads (arguments and Origins never change a selection): a Type's
     // SelfType, a group's nominal Type; none for another qualifier, or one that forms no Type of its own (FormsOwnType).
-    private BoundType? OwnType(BindingSymbol qualifier) => !this.FormsOwnType(qualifier) ? null
+    private BoundType? OwnType(BindingSymbol qualifier) => qualifier.Declaration is AliasKoto alias ? this.AliasType(alias) : !this.FormsOwnType(qualifier) ? null
         : qualifier.Type is not null ? this.SelfType(qualifier)
         : qualifier.Declaration is GroupKoto { IsRoot: false } ? this.types.Intern(BoundTypeKind.Nominal, qualifier, SemanticsKind.Owner, []) : null;
 
@@ -934,7 +935,7 @@ public sealed partial class Binding
             return this.ClassForm(this.NormalizedProjection(this.ProjectionIdentity(type, associated, search.Reference!), scope), scope, out _);
         }
 
-        return end == PathEnd.Projection && contract is null && this.FindMember(type, name, scope, LookupRole.Qualifier).Member is { } nested && this.Handed(nested) is { } target ? this.OwnType(target) : null;
+        return end == PathEnd.Projection && contract is null && this.FindMember(type, name, scope, LookupRole.Qualifier).Member is { } nested ? this.OwnType(this.Handed(nested)) : null;
     }
 
     // How the Type walk above `mark` ended for a path's left `prefix` and what it selected (its Qualifier step), searched below `step`,
@@ -985,7 +986,7 @@ public sealed partial class Binding
                     this.nameSteps.Add(new(NameStepKind.RootOperand, root.Operands[0], rooted.Symbol, null, default, default, default, null, null, null));
                 }
 
-                return rooted.End == PathEnd.Projection ? new(PathEnd.Unresolved, null, root.Operands[0], null) : rooted; // Its former reads no `::` (PLAN G878, G3281).
+                return rooted;
         }
 
         if (TypeSpelling(syntax) is not { } name)
@@ -1034,7 +1035,7 @@ public sealed partial class Binding
         for (var current = scope; current is not null; current = current.Parent)
         {
             var stage = InValueNamespace(role) ? this.ValueStage(current, scope, use, name) : this.TypeStage(current, scope, use, name, role, arity, step);
-            if (stage is not { End: PathEnd.Unresolved, Searched: null })
+            if (stage.End != PathEnd.Unresolved)
             {
                 return stage;
             }
@@ -1066,7 +1067,7 @@ public sealed partial class Binding
         var candidates = default(TypeCandidates);
         this.AddTypeCandidates(ref candidates, current.Types.GetValueOrDefault(name), scope, role, arity, use);
         this.AddTypeCandidates(ref candidates, current.Parameters?.Types.GetValueOrDefault(name), scope, role, arity, use);
-        return candidates.Ends ? this.SelectedPath(candidates, use, step) : new(PathEnd.Unresolved, null, use, null);
+        return candidates.First is not null ? this.SelectedPath(candidates, use, step) : new(PathEnd.Unresolved, null, use, null);
     }
 
     // SPEC 9.3, 9.5: a stage's first visible, accessible value; a Container stage whose candidates are all Cases or members needing a
@@ -1108,11 +1109,6 @@ public sealed partial class Binding
 
     private ResolvedPath SelectedPath(in TypeCandidates candidates, Koto use, int step)
     {
-        if (candidates.Failed is { } failed)
-        {
-            return new(PathEnd.Unresolved, null, use, failed);
-        }
-
         if (candidates.Ambiguous)
         {
             return new(PathEnd.Ambiguous, null, use, null);
@@ -1171,11 +1167,6 @@ public sealed partial class Binding
         if (this.scopes.TryGetValue(left.Declaration, out var members))
         {
             this.AddTypeCandidates(ref candidates, MemberTypes(members, name), scope, role, arity, member);
-            if (candidates.Failed is { } failed)
-            {
-                return new(PathEnd.Unresolved, null, member, failed);
-            }
-
             if (candidates.Ambiguous)
             {
                 return new(PathEnd.Ambiguous, null, member, null);
@@ -1188,13 +1179,14 @@ public sealed partial class Binding
             }
         }
 
-        if (AliasAround(member, scope) is not null || InBaseHead(member))
+        var around = AliasAround(member, scope);
+        if (around is { Name: null } || InBaseHead(member))
         {
-            // The miss read `left`'s own declarations, never its base clause, so of its failures it rests on a recovery's alone (SPEC 23.1.2).
-            return new(PathEnd.Unresolved, null, member, IsRecovery(left.Declaration, out _) ? left : null);
+            // The miss read `left`'s own declarations, never its base clause, so of its failures it rests on a recovery's and an alias's alone (SPEC 23.1.2).
+            return new(PathEnd.Unresolved, null, member, left.Declaration is AliasKoto || IsRecovery(left.Declaration, out _) ? left : null);
         }
 
-        if (left.Declaration is StructKoto && this.FindMember(this.SelfType(left), name, scope, role) is { Member: { } inherited })
+        if (around is null && left.Declaration is StructKoto && this.FindMember(this.SelfType(left), name, scope, role) is { Member: { } inherited })
         {
             candidates = default;
             this.AddTypeCandidates(ref candidates, inherited, scope, role, arity, member);
@@ -1205,7 +1197,7 @@ public sealed partial class Binding
                 return new(PathEnd.Ambiguous, null, member, null);
             }
 
-            return new(selected is null ? PathEnd.Unresolved : PathEnd.Selected, selected, member, selected is null ? candidates.Failed ?? left : null);
+            return new(selected is null ? PathEnd.Unresolved : PathEnd.Selected, selected, member, selected is null ? left : null);
         }
 
         // SPEC 8.5.2, 9.6: a Name the Core declares no member Type of is a projection unless the Core is a declared struct or enum whose
@@ -1229,7 +1221,7 @@ public sealed partial class Binding
         var step = this.nameSteps.Count;
         this.nameSteps.Add(new(NameStepKind.Head, use, null, null, default, role, default, null, null, null));
         var stage = this.TypeStage(this.ModuleScope(use), scope, use, name, role, arity, step);
-        if (stage is not { End: PathEnd.Unresolved, Searched: null })
+        if (stage.End != PathEnd.Unresolved)
         {
             return stage;
         }
