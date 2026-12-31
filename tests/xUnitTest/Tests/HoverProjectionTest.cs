@@ -26,7 +26,7 @@ public sealed partial class HoverProjectionTest
         Assert.Null(property.Copy);
         Assert.Same(property.Declarations[0], Assert.Single(At(snapshot, text.LastIndexOf("count", StringComparison.Ordinal)).Declarations));
         var comment = Assert.Single(property.Declarations[0].Documentation);
-        Assert.Equal("The count.", DocumentationComment.Extract(comment.Source, comment.Span, comment.Indent).Text);
+        Assert.Equal("The count.", comment.Text());
         var function = At(snapshot, text.IndexOf("read(", StringComparison.Ordinal));
         Assert.Equal("func read(value: ref/Record) -> i32", Assert.Single(function.Declarations).Header);
         Assert.NotNull(At(snapshot, text.IndexOf("value:", StringComparison.Ordinal)).Variable);
@@ -426,7 +426,7 @@ public sealed partial class HoverProjectionTest
     }
 
     private static string Extract(HoverDocumentation documentation)
-        => DocumentationComment.Extract(documentation.Source, documentation.Span, documentation.Indent).Text;
+        => documentation.Text();
 
     private static HoverDocument Document(HoverSnapshot snapshot) => snapshot.Documents[SourceIdentity.FromPath("main.kimi")];
 

@@ -1017,15 +1017,31 @@ public class ArchitectureRulesTest
     {
         var last = name["Kimi.".Length..];
         var actual = KimiFiles().Where(x => !x.Name.StartsWith(last.Replace('.', '/') + "/", StringComparison.Ordinal))
-            .Where(x => File.ReadAllText(x.Path) is var text && text.Contains(last, StringComparison.Ordinal) && Reads(CSharpSyntaxTree.ParseText(text).GetRoot()))
+            .Where(x => File.ReadAllText(x.Path) is var text && text.Contains(last, StringComparison.Ordinal) && Reads(CSharpSyntaxTree.ParseText(text).GetRoot(), name))
             .Select(static x => x.Name).Order(StringComparer.Ordinal).ToArray();
         Assert.True(
             readers.Split(';').Order(StringComparer.Ordinal).SequenceEqual(actual),
             $"{name}: {string.Join(";", actual)}; the readers are {readers}.");
+    }
 
-        bool Reads(SyntaxNode unit)
-            => Opens(unit, name) || Opens(unit, last) ||
-                unit.DescendantNodes().Any(x => x is QualifiedNameSyntax or MemberAccessExpressionSyntax && x.ToString() is var written && (Within(written, name) || Within(written, last)));
+    // The other direction (Q-1839): the editors' window asks the core and reads no part of the compiler itself, neither its namespace nor the
+    // Types by which a check is run. A file of src/Kimi/Lsp reads one where Reads says so or where it writes the last part of the name alone or
+    // at the beginning of another (Project, Project.Load), so DocumentRole.Project and Hover's member Project are none. Not seen, so review
+    // reads them: a member whose Type is the compiler's, reached without that name (HoverDocument.Source, HoverDocumentation.Source and
+    // HoverInfo.Copy, until the projection goes in stage 3b).
+    [Theory]
+    [InlineData("Kimi.Compiler")]
+    [InlineData("Kimi.Kimigayo")]
+    [InlineData("Kimi.Project")]
+    [InlineData("Kimi.Checking.CheckService")]
+    public void TheEditorsWindowReadsNoCompiler(string name)
+    {
+        var last = name[(name.LastIndexOf('.') + 1)..];
+        var actual = KimiFiles().Where(static x => x.Name.StartsWith("Lsp/", StringComparison.Ordinal))
+            .Where(x => CSharpSyntaxTree.ParseText(File.ReadAllText(x.Path)).GetRoot() is var unit && (Reads(unit, name) ||
+                unit.DescendantTokens().Any(y => y.IsKind(SyntaxKind.IdentifierToken) && y.ValueText == last && !y.GetPreviousToken().IsKind(SyntaxKind.DotToken))))
+            .Select(static x => x.Name).ToArray();
+        Assert.True(actual.Length == 0, $"{name}: read by {string.Join(";", actual)}.");
     }
 
     // R7-N1e2-1R (the owner's O-111 (a)): a written Type name is evaluated only by name resolution's own file (ResolvePath) and named
@@ -1511,6 +1527,14 @@ public class ArchitectureRulesTest
                 };
             }
         }
+    }
+
+    // Whether a file imports or declares a name, or writes a name qualified through it, in full or from Kimi on.
+    private static bool Reads(SyntaxNode unit, string name)
+    {
+        var last = name["Kimi.".Length..];
+        return Opens(unit, name) || Opens(unit, last) ||
+            unit.DescendantNodes().Any(x => x is QualifiedNameSyntax or MemberAccessExpressionSyntax && x.ToString() is var written && (Within(written, name) || Within(written, last)));
     }
 
     // Whether a file imports a namespace, or a part of it, or declares it.
