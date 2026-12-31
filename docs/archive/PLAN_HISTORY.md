@@ -2023,3 +2023,4 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G3733** no internal error on dev W-764: `artifacts/units/next/ice/p/g3733-q-rel` and `g3733-path-{omit,res,local,group,arg}` are accepted. (run: `artifacts/units/next/ice/{b,c}.tsv`)
   - **G3226** no internal error on dev W-764: `artifacts/units/next/ice/p/g3226-refine-{p,t}` have `MissingOriginBinding_Kd`. (run: `artifacts/units/next/ice/{b,c}.tsv`)
   - **G3688** closes by Back's run of 12-31 and Front's word: what is left of its kind stands in G3859 (`artifacts/units/harm-rows/table.md`).
+  - **G4073** by Q-1817 (W-767, DECISIONS Q123, R4-M255): code behind a stop has the paths of reached code: arms, a `try`'s failure path, an `exit` or `yield` of a value that never completes, the right side of `and` and `or`, and a loop's body that leaves (`artifacts/units/q1817/rule.md`).
