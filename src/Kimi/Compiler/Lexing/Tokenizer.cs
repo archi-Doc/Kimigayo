@@ -1217,9 +1217,8 @@ EndOfFile:
         return false;
     }
 
-    // SPEC F.9.3, rule 3: whether the text after Type arguments in an expression starts with a '(', a '.' or a token that begins no
-    // expression; a '>=' that leaves a lone '=' closes none. Before a token that also goes on after an operand, those of an adaptation
-    // target are ones, as in `(a@Wrapping<i32> + b)`, which F.9.3 would have grouped (PLAN G3412).
+    // SPEC F.9.3, rule 3: whether the text after Type arguments in an expression starts with a '(', a '.', a token that begins no expression
+    // or, after an adaptation target, with + - * ^ [ or '..', as in `(a@Wrapping<i32> + b)`. A '>=' that leaves a lone '=' closes none.
     private readonly bool MayFollowTypeArguments(ReadOnlySpan<char> text)
     {
         if (text is ['='] or ['=', not ('=' or '>'), ..])
