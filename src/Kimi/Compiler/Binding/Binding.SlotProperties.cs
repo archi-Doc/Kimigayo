@@ -341,6 +341,8 @@ public sealed partial class Binding
                 }
             }
 
+            this.slotStored = null; // A virtual slot's signature is no stored part.
+
             // SPEC 15.3.5, Virtual slots; 6.4.1 (the owner's O-839 (A); PLAN G2278): each virtual slot a struct declares, only an open
             // one, counts for variance as a stored Function Type of the original's signature without its receiver, at Virtual, with the
             // premises its body is given (JoinVirtualPremises), each Type as the original's scope reads it (StoredForm). An inherited slot

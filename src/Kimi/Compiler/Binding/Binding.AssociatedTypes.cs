@@ -91,7 +91,7 @@ public sealed partial class Binding
     }
 
     // SPEC 8.3.3, 8.5.2: whether the unresolved `projection` has evidence in `scope`: the subject of each of its steps is a parameter, a pair target or a projection,
-    // proven there to conform to the step's Contract. No Contract is recursive (DECISIONS R7-M583), so the projections with evidence in one scope are finitely many.
+    // proven there to conform to the step's Contract. No Contract is recursive (DECISIONS R7-M583), so those with evidence in one scope are of finitely many classes.
     private bool HasEvidence(BoundType projection, BindingScope scope, Koto site)
     {
         for (var step = projection; step.Kind == BoundTypeKind.AssociatedProjection; step = step.Components[0])
@@ -111,7 +111,7 @@ public sealed partial class Binding
     // what is formed, never a record. Lack of evidence alone decides nothing: `Box<U>.Label` is `U.Label`, though an identity alone tells `Box<U> is Named`.
     private bool GivesNone(BoundType part, BoundType projection, Koto written, Koto declaration)
     {
-        var scope = this.scopes[declaration];
+        var scope = this.ConstraintScope(written); // A conformance's block has its own premises.
         if (this.HasEvidence(projection, scope, declaration))
         {
             return false;
@@ -122,7 +122,7 @@ public sealed partial class Binding
             var contract = this.AssociatedIdentity(step)!.Value.Contract;
             for (var i = 0; i < this.projectionUses.Count; i++)
             {
-                // One under a premise of its own, a method's or a `when`'s, is judged there.
+                // One under a premise of its own is judged there.
                 if (IsWithin(this.projectionUses[i].Use, written) && ReferenceEquals(this.ConstraintScope(this.projectionUses[i].Use), scope) && this.ProjectionUse(i) is var use &&
                     ReferenceEquals(use.Contract, contract) && this.IdentityProven(use.Type, step.Components[0], scope, out _) && this.FailsForCertain(this.Proposition(use.Type, contract), scope, declaration))
                 {

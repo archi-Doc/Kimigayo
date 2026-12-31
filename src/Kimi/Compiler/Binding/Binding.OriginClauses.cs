@@ -288,10 +288,11 @@ public sealed partial class Binding
     // (JudgeDeclarationRows). Run after the
     // declaration headers and before every body (BindDeclarations; PLAN G2426); the walk repeats while a formation grew, since a holder's
     // rows read its stored Types' formations. Rule W (O-774 (A)): while the walk builds them no formation is a premise (FormationPublished),
-    // so every remaining condition is computed from the declarations' public premises, whatever the Field order; the walk ends because a
-    // formation is a set up to SPEC 15.2.3's implication (Holds: a pass that adds no new row to any set grew nothing) and a declaration's
-    // atoms are finite up to it and to the declaration's identities: a nested occurrence whose Constraints hold gives no more projections than they name, for no
-    // Contract is recursive (R7-M583), and one that fails gives none without evidence (GivesNone; PLAN G2421). Then every declaration of the pass publishes its formation at once, the one write of FormationPublished, with one
+    // so every remaining condition is computed from the declarations' public premises, whatever the Field order; a
+    // formation is a set up to SPEC 15.2.3's implication (Holds: a pass that adds no new row to any set grew nothing) and to the declaration's identities (FormationEndImage). The
+    // projections with evidence are of finitely many classes (HasEvidence), and an occurrence that fails for certain gives none without it (GivesNone; PLAN G2421), so the walk ends but for
+    // an occurrence that gives one without evidence and does not fail so: no Constraint of it names the projection, or the one that fails has a declared Type as its subject; and for a pair's
+    // bare target under an identity (PLAN G4265). Then every declaration of the pass publishes its formation at once, the one write of FormationPublished, with one
     // originStateVersion bump, so no premise environment built before is reused after; a frozen library declaration's stays published.
     private void PublishFormations()
     {

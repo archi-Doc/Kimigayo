@@ -1665,7 +1665,7 @@ public sealed partial class Binding
 
     // Rule W (O-774 (A); DECISIONS R7-M422): a declaration's formation part (its rows after its Relations) is a premise once published;
     // whether the clause NextClause last gave at `cursor` is such a row (FormationOf) still unpublished. Its readers: AddTypeClausePremises,
-    // PublishedClauses and InputPremises. The clauses of a requirement's part (AddDeclaredPart) are owed by each call, whenever the comparison reads them.
+    // PublishedClauses, InputPremises and ClauseObligationPart, which leaves out what the Type does not give. The clauses of a requirement's part (AddDeclaredPart) are owed by each call, whenever the comparison reads them.
     private bool AwaitsPublication(in ClauseCursor cursor) => this.FormationOf(cursor) is { FormationPublished: false };
 
     // The clauses of `type` that NextClause gives from `cursor` on, those that await a publication left out.

@@ -1180,9 +1180,15 @@ public sealed partial class Binding
             }
 
             var (a, b) = (clause.Longer, clause.Shorter);
-            if (this.AwaitsPublication(cursor) && (GivesNone(a) || GivesNone(b)))
+            if (this.AwaitsPublication(cursor)) // A row of `type`'s formation, for the one that PublishFormations builds.
             {
-                continue; // A row of `type`'s formation, for the one that PublishFormations builds.
+                // SPEC 15.3.6: a longer meet is a condition for each operand, so the others stay; one that `b` or an equality loses would state another relation.
+                if (Given(a) is not { } given || (clause.Equality && !ReferenceEquals(given, a)) || !ReferenceEquals(Given(b), b))
+                {
+                    continue;
+                }
+
+                a = given;
             }
 
             var obligation = new BindingObligation(BindingObligationKind.OriginOutlives, occurrence, BindingDeadline.BodyOrigins, null, a, b, Equality: clause.Equality, Clause: clause.Syntax, Domain: at == NestedInput) { Cases = new(RequiredCondition(clause.Cases.Fixed)), Stated = true, Layer = clause.Layer };
@@ -1207,15 +1213,24 @@ public sealed partial class Binding
             }
         }
 
-        bool GivesNone(BoundOrigin end)
+        // `end` without the operands that `type` does not give (GivesNone): null where nothing is left.
+        BoundOrigin? Given(BoundOrigin end)
         {
-            var none = end.Projection is { } projection && FormationOwner(occurrence) is { } owner && this.GivesNone(type, projection, occurrence, owner.Declaration);
-            for (var i = 0; !none && end.Kind == OriginKind.Intersection && i < end.Operands.Count; i++)
+            if (end.Kind != OriginKind.Intersection)
             {
-                none = GivesNone(end.Operands[i]);
+                return end.Projection is { } projection && FormationOwner(occurrence) is { } owner && this.GivesNone(type, projection, occurrence, owner.Declaration) ? null : end;
             }
 
-            return none;
+            BoundOrigin? given = null;
+            var whole = true;
+            for (var i = 0; i < end.Operands.Count; i++)
+            {
+                var operand = Given(end.Operands[i]);
+                whole &= operand is not null;
+                given = given is null ? operand : operand is null ? given : this.Meet(given, operand);
+            }
+
+            return whole ? end : given;
         }
     }
 
