@@ -4,12 +4,12 @@ using Xunit;
 
 namespace XunitTest;
 
-// SPEC 8.3.2, 8.5.2 (PLAN G3899): a short name written in a Constraint is asked of all Constraints of the declaration and of those around it, so neither the order of
+// SPEC 8.3.2, 8.5.2 (PLAN G3899): a name written in a Constraint is asked of the other Constraints of its declaration and of those around it, so neither the order of
 // the clauses nor the order of the declarations decides anything. Every row is checked in every order, with one answer.
 public class ClauseNameBindingTest
 {
     private const string Contracts = "contract Source\n    associate Item\ncontract Mid<K>\n    associate M\ncontract Own<K>\n    associate M\ncontract Other<K>\n    associate Item\ncontract Deep<K>: Source\n" +
-        "contract Late<K>: Other<K>\ncontract Shelf\n    associate Index\ncontract Keeper<K>\ncontract Marked\n";
+        "contract Late<K>: Other<K>\ncontract Given<K>\n    K is Other<i32>\ncontract Shelf\n    associate Index\ncontract Keeper<K>\ncontract Marked\n";
 
     // Each declaration that has clauses, with the parameters T and U; its clauses stand at `#`.
     private static readonly string[] Places =
@@ -33,7 +33,14 @@ public class ClauseNameBindingTest
     [InlineData("T is Source|T is Other<T.(Source).Item>|T is Keeper<T.(Source).Item>", "clean")]
     [InlineData("T is Source|T is Other<i32>|T is Keeper<T.Item>", "AmbiguousBinding_Kd@T.Item")]
     [InlineData("T is Source|U is Source|T is Late<U.Item>|T is Keeper<T.Item>", "AmbiguousBinding_Kd@T.Item")] // The second supplier has a short name itself, and is a parent.
-    [InlineData("T is Mid<i32>|T is Own<T.M>", "AmbiguousBinding_Kd@T.M")] // The clause that holds the name is one of them.
+    [InlineData("T is Mid<i32>|T is Own<T.M>", "clean")] // The Constraint that holds the name gives an M too, which does not count,
+    [InlineData("T is Mid<i32>|T is Own<T.M>|T is Own<i32>", "AmbiguousBinding_Kd@T.M")] // and another one's does.
+    [InlineData("T is Source|T is Late<T.Item>", "clean")] // So for what it gives by a parent,
+    [InlineData("T is Source|T is Late<T.Item>|T is Other<i32>", "AmbiguousBinding_Kd@T.Item")]
+    [InlineData("T is Source|T.Item is Given<T>", "clean")] // or by its argument, the name in the subject.
+    [InlineData("T is Source|T.Item is Given<T>|T is Other<i32>", "AmbiguousBinding_Kd@T.Item")]
+    [InlineData("T is Other<i32>|T is Source and Late<T.Item>", "AmbiguousBinding_Kd@T.Item")] // Each part of an `and` is a Constraint of its own.
+    [InlineData("T is Deep<T.Item>", "UnresolvedBinding_Kd@T.Item")]
     [InlineData("T is Source|T is Mid<T.Item>|T is Mid<i32>|T.M is Marked", "AmbiguousBinding_Kd@T.M")]
     [InlineData("T is Source|T is Keeper<T.M>", "UnresolvedBinding_Kd@T.M")]
     [InlineData("T is Source|T is Keeper<T.M>|T is Mid<T.Index>", "UnresolvedBinding_Kd@T.Index | UnresolvedBinding_Kd@T.M")]

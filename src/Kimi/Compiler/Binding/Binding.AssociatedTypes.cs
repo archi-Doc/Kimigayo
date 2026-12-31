@@ -198,7 +198,7 @@ public sealed partial class Binding
                 Read(own, contract.Type!, null);
             }
 
-            classes = this.AddSuppliedAssociated(type, scope, name, start, out var supplier);
+            classes = this.AddSuppliedAssociated(type, scope, name, site.Node, start, out var supplier);
             failed ??= supplier;
             if (type.Symbol is { } symbol && this.ConformancesOf(symbol) is { } conformances)
             {
@@ -257,10 +257,11 @@ public sealed partial class Binding
     // SPEC 8.3.2, 8.4.3, 8.5.2, 8.9.2, 9.6: the associated Types named `name` of the Contracts the premises supply for `type`, each non-Alias
     // row of Enumerate's rows (the use is judged), each giving those its own Contract declares: an inherited one is read on its ancestor's
     // row, which ContractSupply supplies at the subject, as RequirementMember reads members (R7-M30). Appended to the search's range from
-    // `start`; the answer is the classes the rows were read in, which a miss's writer reads (MissRead). `failed` is the failed parent of a
+    // `start`, but for those that the Constraint which holds the name `use` gives alone (StatedByHolder);
+    // the answer is the classes the rows were read in, which a miss's writer reads (MissRead). `failed` is the failed parent of a
     // row's Contract (FailedParent), or the unsupported form that a failed premise read (an Error row, R7-C3) rests on, where that premise
     // would have supplied `name` (FailedSupplier), read by a use's miss (FindAssociated).
-    private IdentityClasses? AddSuppliedAssociated(BoundType type, BindingScope scope, string name, int start, out Koto? failed)
+    private IdentityClasses? AddSuppliedAssociated(BoundType type, BindingScope scope, string name, Koto? use, int start, out Koto? failed)
     {
         failed = null;
         var first = this.premiseRows.Count;
@@ -272,7 +273,7 @@ public sealed partial class Binding
                 failed ??= this.FailedParent(shape.Symbol, name);
                 for (var j = 0; j < shape.AssociatedTypes.Count; j++)
                 {
-                    if (shape.AssociatedTypes[j].Symbol.Name == name && shape.Declares(shape.AssociatedTypes[j]))
+                    if (shape.AssociatedTypes[j].Symbol.Name == name && shape.Declares(shape.AssociatedTypes[j]) && !this.StatedByHolder(this.premiseRows[i], use))
                     {
                         this.AddAssociated(shape.AssociatedTypes[j], start);
                     }
@@ -756,7 +757,7 @@ public sealed partial class Binding
             var start = this.associatedCandidates.Count;
             if (qualifier is null)
             {
-                search = search with { Classes = this.AddSuppliedAssociated(self, scope, spelling, start, out _) };
+                search = search with { Classes = this.AddSuppliedAssociated(self, scope, spelling, clause, start, out _) };
                 for (var i = 0; this.ConformancesOf(owner) is { } conformances && i < conformances.Count; i++)
                 {
                     AddKeys(conformances[i]);
