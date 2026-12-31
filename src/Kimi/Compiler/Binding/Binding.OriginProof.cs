@@ -689,12 +689,12 @@ public sealed partial class Binding
     }
 
     // SPEC 15.4.4, 15.3.4, 15.3.7 (PLAN G2269): the local whose open initializer omits `shorter`, where a fit bounds that Origin with
-    // `longer`; null where the fit is the pure proof. A bound is an Origin that the body making the fit classes (ClassedIn, a meet by its
+    // `longer`; null where the fit is the pure proof. A bound is one Origin of the body making the fit (OneIn, a meet by its
     // operands), never a Function Type's per-call Origin: no Origin outside that signature is outlived by every call's. A body inside the
     // initializer bounds the Origin with what it publishes (BoundInitializerOrigin). An open region holds no Loans, so a value fitted into
     // it would lose its Loans: such a fit bounds none.
     private VariableKoto? BoundedInitializer(BoundOrigin longer, BoundOrigin shorter, Koto use)
-        => shorter is { Kind: OriginKind.Inference, Open: false } && !HeldAlone(longer, shorter) && this.ClassedIn(longer, this.formingBody) ? this.OpenInitializer(shorter, use) : null;
+        => shorter is { Kind: OriginKind.Inference, Open: false } && !HeldAlone(longer, shorter) && this.OneIn(longer, this.formingBody) ? this.OpenInitializer(shorter, use) : null;
 
     // SPEC 10.1: the Origin part of a fit (RelationWalk). During candidate evaluation and while a selected call's fits are collected
     // it is the pure answer; any other fit records its bounds at once (FitOriginOutlives). `comparison` is the Callable comparison the
@@ -779,8 +779,8 @@ public sealed partial class Binding
     // keeps the comparison's own record (SPEC 15.6.1, premises alone); another declaration's is one the comparison decides by SPEC: at the
     // shorter end a Function Item's universal or an anonymous function's per-call Origin, both of
     // which it solves (SPEC 15.3.7, DefinitionContractFits; board D-822), or an enclosing comparison's required per-call Origin, which is
-    // rigid (a30: g's result compared under the outer required j0); at the longer end any of them, this comparison's required per-call
-    // Origins included, which no lift bounds from below (n8i, e1n; no valid program is known to reach that record, and one that did would
+    // rigid (a30: g's result compared under the outer required j0); at the longer end any of them, the receiver of a Closure's value, which
+    // the view does class (OneIn: each call chooses it, SPEC 8.10), and this comparison's required per-call Origins included, which no lift bounds from below (n8i, e1n; no valid program is known to reach that record, and one that did would
     // need the located Unsupported_Kd instead). A required per-call Origin of this comparison at the shorter end, a meet's operand there
     // included, is the L1 lift's (LiftedShorter). A condition naming a deferred result slot's atom not yet completed, at either end
     // (DeferredIn, R7-O2 O2-F), is one row before that guard: its premises cannot decide it before Final (SPEC 15.4.4), so A5 judges it
@@ -838,9 +838,10 @@ public sealed partial class Binding
         return true;
 
         // A conjunct the body judges: its ends chain (RegionChain; the longer end alone where the shorter end reads as its value; a local input
-        // takes the row at its declaration, RecordReplacedRows), a
+        // takes the row at its declaration, RecordReplacedRows), or the shorter end is not fixed in the body, a Borrow's own Origin among them (a finite one at the longer end over a fixed one is Refuted whatever the
+        // body relates, SPEC 15.6.5, and the comparison's own record says so), a
         // longer end that is one Origin there (OneIn; the shorter end's class is the guard's, above), and the requirement's own premises do not prove it.
-        bool Chained(BoundOrigin end) => RegionChain(end, valued ? end : shorter, this.formingBody) || this.Anchored(end) || (!valued && this.Anchored(shorter)) || this.OpensAsLocalInput(end, use);
+        bool Chained(BoundOrigin end) => RegionChain(end, valued ? end : shorter, this.formingBody) || this.Anchored(end) || (!valued && this.formingBody.IsBody && !FixedIn(shorter, this.formingBody)) || this.OpensAsLocalInput(end, use);
         bool Row(BoundOrigin operand) => Chained(operand) && this.OneIn(operand, this.formingBody) && !this.ProvesOriginOutlives(operand, shorter, use, this.formingBody, requirement, new(condition));
     }
 

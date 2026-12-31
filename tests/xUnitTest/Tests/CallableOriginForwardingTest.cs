@@ -295,12 +295,37 @@ public partial class CallableOriginForwardingTest
     public void APremiseServesAStrongerReceiverAlone(string receiver, string record)
         => CompilationTestHelper.AssertRecordsAtLines(receiver, Generic("Callable<" + receiver + "() -> ref{a}/i32>", "a outlives b", "return need(f, x)"), record);
 
+    // SPEC 15.6.1, 15.6.5, 8.10: a comparison made in a body leaves to it each relation with an end that is a region, of that body or of one around it, or the Origin of a Borrow that the body formed, whoever states the
+    // callable: a premise as a function's own Type. The relation is judged with the body's others: a chain that ends at a Borrow of the body holds, one from it to an Origin of the signature does not.
+    [Theory]
+    [InlineData("a maker lent a number of the body", "() -> ref{a}/i32", "let m = Maker.init(f, near@ref)", "")]
+    [InlineData("its number given out", "() -> ref{a}/i32", "let m = Maker.init(f, near@ref)\n    if near > 2 => return m.last", "UnsatisfiedOriginRelation_Kd: if near > 2 => return m.last")]
+    [InlineData("a maker over a function's Type", "() -> i32", "let m = Maker.init(h@move, near@ref)", "")]
+    [InlineData("a number of the body fed", "(ref{a}/i32) -> ()", "feed(f@ref, near@ref)", "UnprovenConstraint_Kd: feed(f@ref, near@ref)")]
+    [InlineData("a variable of two numbers", "(ref{a}/i32) -> ()", "var r = x\n    feed(f@ref, r)\n    r = x", "")]
+    [InlineData("one of them of the body", "(ref{a}/i32) -> ()", "var r = x\n    feed(f@ref, r)\n    r = near@ref", "UnsatisfiedOriginRelation_Kd: feed(f@ref, r)")]
+    [InlineData("a variable around a Closure", "(ref{a}/i32) -> ()", "var r = x\n    let g = func [f, r] () -> () => feed(f@ref, r)\n    g()", "")]
+    [InlineData("around it, one number of the body", "(ref{a}/i32) -> ()", "var r = x\n    r = near@ref\n    let g = func [f, r] () -> () => feed(f@ref, r)\n    g()", "UnprovenOriginRelation_Kd: let g = func [f, r] () -> () => feed(f@ref, r)")]
+    [InlineData("a Type at the variable's Origin", "() -> i32", "var r = x\n    let g = func [r] () -> ()\n        let e: (ref{a}/i32) -> () = func [] (y: ref{a}/i32) -> () => ()\n        Eater<(ref{a}/i32) -> ()>{r}.give(e@ref, r)\n    g()", "")]
+    [InlineData("a number that came back", "(ref/i32) -> ref/i32", "let two = 2\n    let r = either(f@ref, near@ref, two@ref)\n    near = 9", "")]
+    [InlineData("written before it is read", "(ref/i32) -> ref/i32", "let two = 2\n    let r = either(f@ref, near@ref, two@ref)\n    near = 9\n    let s = r@follow", "ComparisonLoanConflict_Kd: near = 9")]
+    public void AComparisonLeavesTheBodyItsOwnRelations(string does, string signature, string body, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(does, Lending("Callable<" + signature + ">", body), records);
+
     // SPEC 8.10: a result cannot borrow the hidden callable receiver, which each call chooses, so no relation of the body gives it, whatever the other end is there.
     [Theory]
-    [InlineData("near@ref")]
-    [InlineData("r")]
-    public void ANumberOfTheEnvironmentIsLeftToNoBody(string number)
-        => CompilationTestHelper.AssertRecordsAtLines(number, Lending("Copy", "var r = x\n    let own = 5\n    let c = func [own] () => own@ref\n    let m = Maker.init(c, " + number + ")"), "UnprovenConstraint_Kd: let m = Maker.init(c, " + number + ")");
+    [InlineData("let m = Maker.init(c, near@ref)", "UnprovenConstraint_Kd")]
+    [InlineData("let m = Maker.init(c, r)", "UnprovenConstraint_Kd")]
+    [InlineData("let g: () -> ref{origin y}/i32 = c@move", "UnprovenOriginContract_Kd")]
+    public void ANumberOfTheEnvironmentIsLeftToNoBody(string use, string code)
+        => CompilationTestHelper.AssertRecordsAtLines(use, Lending("Copy", "var r = x\n    let own = 5\n    let c = func [own] () => own@ref\n    " + use), code + ": " + use);
+
+    // SPEC 8.10: what is left to the body is compared at a receiver that serves alone.
+    [Theory]
+    [InlineData("ref, ", "")]
+    [InlineData("owner, ", "UnprovenConstraint_Kd: let m = Maker.init(f, near@ref)")]
+    public void OnlyAReceiverThatServesLeavesTheBodyARow(string receiver, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(receiver, Lending("Callable<" + receiver + "() -> ref{a}/i32>", "let m = Maker.init(f, near@ref)"), records);
 
     // SPEC 15.6.4: what f may keep is what the premise lets it keep, by whatever condition it is handed on.
     [Fact]
