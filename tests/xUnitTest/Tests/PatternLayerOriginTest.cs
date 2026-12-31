@@ -177,7 +177,8 @@ public class PatternLayerOriginTest
         const string Filled = "do\n    var kept: Array<Thing> = []\n    fill([(Thing.init(5), 1), (Thing.init(6), 2), (Thing.init(7), 3)], i@ref, kept@uniq)\n";
         const string Bumped = "do\n    var t = Thing.init(8)\n    let b = bump((t@uniq, 10), u@ref)\n    Console.writeLine(\"\\(bump((Thing.init(20), 1), i@ref)) \\(b)\")\n";
         ScalarEmissionTest.EmitFixture(
-            "PatternItemEndsOnce", Things + Start + Given + Seen + Filled + Bumped,
+            "PatternItemEndsOnce",
+            Things + Start + Given + Seen + Filled + Bumped,
             "one\nend 1\nsee 2\nend 2\nsee 3\narm\nend 3\nend 9\nsee 4\nkept\nend 4\narm\nend 9\nend 6\nend 7\nfilled\nend 5\nend 21\n21 18\nend 18\n");
     }
 
