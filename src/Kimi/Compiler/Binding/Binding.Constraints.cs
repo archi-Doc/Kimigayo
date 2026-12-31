@@ -19,6 +19,9 @@ public sealed partial class Binding
 
     private readonly DeferredConstraintRows deferredConstraints;
 
+    // The clauses that a step binds together (BindClauses), each with its scope: a stack of ranges, each removed as its clauses are bound.
+    private readonly List<(IsKoto Clause, BindingScope Scope)> stepClauses = new();
+
     // The runs of AddConjuncts' readers (AddConstraintFact, AddSupply), each removed by its reader.
     private readonly List<BoundConstraint> conjuncts = new();
 
@@ -177,6 +180,9 @@ public sealed partial class Binding
     // conditional conformance's premise list (BindConditionalPremises').
     private static IReadOnlyList<Koto> ClauseList(Koto node)
         => node is FunctionKoto function ? function.TypeConstraints : node is DeclarationContainerKoto container ? container.ConstraintNodes : [];
+
+    // SPEC 8.5.2: whether a projection's path names its associated Type by its Name alone, without `.(C)`; `T.(C)` itself is no name.
+    private static bool IsShortName(MemberAccessKoto path) => path is { Left: not MemberAccessKoto { Right: ParenthesizedTypeKoto }, Right: not ParenthesizedTypeKoto };
 
     // SPEC 14.8.2: the scope of the arm of `match` whose body is `body`, its pattern's; null when `body` is no arm's body.
     private BindingScope? ArmScope(MatchKoto match, Koto body)
@@ -479,7 +485,7 @@ public sealed partial class Binding
                 {
                     if (pass != 1 && function.TypeConstraints.Count != 0 && !BodyFunction(function))
                     {
-                        this.BindFunctionConstraints(function, pass); // A body's function's: BindBodyFunctionConstraints.
+                        this.ListClauses(function, this.scopes[function], pass); // A body's function's: BindBodyFunctionConstraints.
                     }
                 }
                 else if (node is DeclarationContainerKoto container && pass != 2)
@@ -490,17 +496,11 @@ public sealed partial class Binding
                         this.Record(container, BindingRequirement.InvalidConstraint, []);
                     }
 
-                    for (var j = 0; j < container.ConstraintNodes.Count; j++)
-                    {
-                        var clause = container.ConstraintNodes[j];
-                        if (this.BindsConstraint(clause, this.scopes[container], pass))
-                        {
-                            this.BindConstraint(clause, this.scopes[container]);
-                        }
-                    }
+                    this.ListClauses(container, this.scopes[container], pass);
                 }
             }
 
+            this.BindClauses(0);
             if (pass == 0)
             {
                 this.RegisterConformances();
@@ -557,7 +557,9 @@ public sealed partial class Binding
                 if (this.laterHeaders[i].Declaration is FunctionKoto function && HeaderRank(this.laterHeaders[i]) == rank)
                 {
                     this.constraintPasses[this.laterHeaders[i]] = pass == 0 ? 1 : 2;
-                    this.BindFunctionConstraints(function, pass);
+                    var start = this.stepClauses.Count;
+                    this.ListClauses(function, this.scopes[function], pass);
+                    this.BindClauses(start);
                 }
             }
         }
@@ -610,15 +612,59 @@ public sealed partial class Binding
         };
     }
 
-    // A function's Constraint clauses of BindConstraints' pass `pass` (0 or 2).
-    private void BindFunctionConstraints(FunctionKoto function, int pass)
+    // Lists the clauses of a function, a Container or a conditional conformance's premises that BindConstraints' pass `pass` binds, for BindClauses.
+    private void ListClauses(Koto node, BindingScope scope, int pass)
     {
-        for (var j = 0; j < function.TypeConstraints.Count; j++)
+        var clauses = ClauseList(node);
+        for (var i = 0; i < clauses.Count; i++)
         {
-            var clause = (IsKoto)function.TypeConstraints[j];
-            if (this.BindsConstraint(clause, this.scopes[function], pass))
+            List(clauses[i]);
+        }
+
+        foreach (var premise in ConditionalPremises(node) is { } premises ? premises.Operands : [])
+        {
+            List(premise);
+        }
+
+        void List(Koto written)
+        {
+            if (written is IsKoto clause && this.BindsConstraint(clause, scope, pass))
             {
-                this.BindConstraint(clause, this.scopes[function]);
+                this.stepClauses.Add((clause, scope));
+            }
+        }
+    }
+
+    // SPEC 8.3.2, 8.5.2: binds the listed clauses from `start` on. A short name in one is asked of all of them, whatever their order, so one whose names
+    // name nothing yet (AwaitsName) waits until the clauses that supply them are bound: the list is walked in turn from its start and from its end while a walk binds
+    // one, so a chain in either order takes one walk. The rest names what nothing supplies, or what it would supply itself, and is bound in order, for its records.
+    // A clause whose names the clauses before it supply keeps its place. ValidateConstraintProjectionAccess judges each name again by the whole list.
+    private void BindClauses(int start)
+    {
+        var (clauses, turned, rest) = (this.stepClauses, false, false);
+        while (clauses.Count != start)
+        {
+            rest |= clauses.Count == start + 1;
+            var kept = start;
+            for (var i = start; i < clauses.Count; i++)
+            {
+                var (clause, scope) = clauses[i];
+                if (!rest && !IsRecovery(clause, out _) && (this.AwaitsName(clause.Left, scope) || this.AwaitsName(clause.Right, scope)))
+                {
+                    clauses[kept++] = (clause, scope);
+                }
+                else
+                {
+                    this.BindConstraint(clause, scope);
+                }
+            }
+
+            rest = kept == clauses.Count;
+            clauses.RemoveRange(kept, clauses.Count - kept);
+            if (!rest || turned)
+            {
+                clauses.Reverse(start, kept - start);
+                turned = !turned;
             }
         }
     }
@@ -711,30 +757,43 @@ public sealed partial class Binding
     // SPEC 8.5, 15.3.1: whether a requirement names an associated projection anywhere: a PathSuffix that names no declared Type, under
     // the requirement's operators (a group, not, and, or: BindRequirement's) or in any Type component a Type node publishes. It decides by
     // name lookup over the written Type's components, never by the top node's shape.
-    private bool ContainsProjection(Koto node, BindingScope scope)
+    private bool ContainsProjection(Koto node, BindingScope scope) => this.AnyProjection(node, scope, static (_, _, _) => true);
+
+    // SPEC 8.5.2: whether a short name written in `node` names no associated Type by the clauses bound so far, or several (EvaluateProjection, which records
+    // nothing). A name behind a written `.(C)` is searched in C and waits for no clause.
+    private bool AwaitsName(Koto node, BindingScope scope)
+        => this.AnyProjection(node, scope, static (binding, path, scope) =>
+        {
+            var step = 0;
+            return IsShortName(path) && binding.EvaluateProjection(path, scope, 0, ref step) is null;
+        });
+
+    // Whether `asked` holds of an associated projection in `node` (ContainsProjection's), the inner ones first, a written Contract reference's among them.
+    private bool AnyProjection(Koto node, BindingScope scope, Func<Binding, MemberAccessKoto, BindingScope, bool> asked)
     {
+        // Each PathSuffix is asked in its position's row (UseRow), the row its Type former reads (R7-N1e2-1R).
+        var projection = node is MemberAccessKoto path && this.TypeName(path, scope) is null ? path : null;
         switch (node)
         {
-            // Each PathSuffix is asked in its position's row (UseRow), the row its Type former reads (R7-N1e2-1R).
-            case MemberAccessKoto when this.TypeName(node, scope) is null:
+            case MemberAccessKoto { Right: ParenthesizedTypeKoto reference } when this.AnyProjection(reference.Type, scope, asked):
                 return true;
             case ParenthesizedKoto group:
-                return this.ContainsProjection(group.Operand, scope);
+                return this.AnyProjection(group.Operand, scope, asked);
             case UnaryKoto { Akind: KotoKind.Not } not:
-                return this.ContainsProjection(not.Operand, scope);
+                return this.AnyProjection(not.Operand, scope, asked);
             case BinaryKoto { Akind: KotoKind.And or KotoKind.Or } binary:
-                return this.ContainsProjection(binary.Left, scope) || this.ContainsProjection(binary.Right, scope);
+                return this.AnyProjection(binary.Left, scope, asked) || this.AnyProjection(binary.Right, scope, asked);
         }
 
         for (var i = 0; i < node.TypeComponentCount; i++)
         {
-            if (this.ContainsProjection(node.TypeComponent(i), scope))
+            if (this.AnyProjection(node.TypeComponent(i), scope, asked))
             {
                 return true;
             }
         }
 
-        return false;
+        return projection is not null && asked(this, projection, scope);
     }
 
     // SPEC 8.2.1 (PLAN G567-a; the owner's O-249 Q2 (a)): whether the path of a subject that bound to no projection writes Type arguments

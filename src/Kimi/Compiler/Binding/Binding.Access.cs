@@ -295,6 +295,11 @@ public sealed partial class Binding
             }
 
             var scope = this.ConstraintScope(clause);
+            if (use.Use is MemberAccessKoto projection && IsShortName(projection))
+            {
+                _ = this.FindAssociated(use.Type, scope, TypeSpelling(projection.Right)!, null, projection); // SPEC 8.5.2: a clause bound behind this one, or this one itself, may supply the name too.
+            }
+
             var owner = scope.Owner;
             if (owner is SyntaxFormKoto { Akind: KotoKind.ConditionalConformance } conditional && ReferenceEquals(clause.Parent, conditional.Operands[1]))
             {
