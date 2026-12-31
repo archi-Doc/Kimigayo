@@ -66,6 +66,11 @@ public class TypeArgumentRecognitionTest
     [InlineData("let r = g(a<b, c<d, e>f)")]
     [InlineData("let r = g(a@i64<b, c>d)")]
     [InlineData("let r = g(a<b,\n    c>d)")]
+    [InlineData("let r = g(x: (a<b, c>d))")]
+    [InlineData("let r = g(x: (a<b, c>=d))")]
+    [InlineData("let r = g(x: (a<b,\n        c>=d))")]
+    [InlineData("let r = g(x: (a < b,\n        c > (d)))")]
+    [InlineData("let r = g(x: h(a, b < c,\n        d > (e)), y: 1)")]
     [InlineData("let r = g(x: h(a, b<c, d>e), y: 1)")]
     [InlineData("let r = g(x: h(a, b<c,\n        d>e), y: 1)")]
     [InlineData("let r = g(a is B, b<c, d>e)")]
@@ -84,6 +89,7 @@ public class TypeArgumentRecognitionTest
     [InlineData("let a = b is not Box <i32> and c")]
     [InlineData("let a = b is Box<[(n + 1) of i32]> and c")]
     [InlineData("let a = g(f<i32>(1), c > d)")]
+    [InlineData("let a = b@V<i32>.W<i32> + c")]
     [InlineData("let a = W<i32>.init(1)")]
     [InlineData("let a = W<i32>{b}.init(1)")]
     public void AdjacentListsWithAMatchingCloserAreTypeArguments(string source)
@@ -139,6 +145,8 @@ public class TypeArgumentRecognitionTest
     [InlineData("func f <T,\n    U>(x: T, y: U) => ()")]
     [InlineData("func f <\n    length N,\n    T\n>(x: ref/[N of T]) => ()")]
     [InlineData("struct S <T,\n    U>\n    public init() => ()")]
+    [InlineData("let a: Dictionary <i32,\n    i32> = b")]
+    [InlineData("let a: (i32, Array <\n        i32>) = b")]
     public void AListOfADeclarationGoesOnOverLines(string source)
         => Assert.DoesNotContain(KotoTree.Walk(ParseSuccess(source).RootKoto), static x => x.Akind == KotoKind.LessThan);
 

@@ -1063,7 +1063,7 @@ EndOfFile:
 
     /// <summary>
     /// Determines whether the '&lt;' at the current position opens Type arguments or parameters (SPEC F.9.3): it follows a Name, adjacent
-    /// to it in an expression, and the text after it reads as a list (<see cref="ReadsAsTypeArguments"/>). Otherwise it is a comparison.
+    /// to it but in a Type or a declaration, and the text after it reads as a list (<see cref="ReadsAsTypeArguments"/>). Otherwise it is a comparison.
     /// One read answers for every '&lt;' up to where it has judged the text, so none is read again.
     /// </summary>
     private bool IsGenericOpen()
@@ -1074,7 +1074,7 @@ EndOfFile:
         }
 
         var previous = this.tokens[this.tokenCount - 1];
-        if (!IsTypeName(previous.Kind) || (previous.Span.End != this.position && !this.IsTypePosition()))
+        if (!IsTypeName(previous.Kind) || (previous.Span.End != this.position && !this.IsTypePosition() && !this.IsDeclarationGenericContext()))
         {
             return false;
         }
@@ -1092,8 +1092,8 @@ EndOfFile:
     /// Reads the text after the '&lt;' at the current position up to its '&gt;', as far as TypeArguments or GenericParameters can hold it
     /// (SPEC F.5), and asks what follows (<see cref="MayFollowTypeArguments"/>). It is no parser of Types: it knows the last character
     /// read, so whether a Type, a length or a Name has just ended, and how many '(' and '[' are open, outside which alone angle brackets
-    /// count. The content continues on a later line only as SPEC F.4.3 lets the content of a delimiter; in a Type position a list is one
-    /// whatever follows it.
+    /// count. The content continues on a later line only as SPEC F.4.3 lets the content of a delimiter; in a Type position such a list is
+    /// one whatever follows it. On one line the parser reads a Type's list without asking.
     /// </summary>
     /// <param name="judged">The end, from the current position, of the text in which the answer holds for every '&lt;': a list's closer;
     /// for a comparison, where the read ended or, once a '&gt;' has closed it, the last '&lt;' before that.</param>
@@ -1122,7 +1122,8 @@ EndOfFile:
                 case Constants.CrChar or Constants.LfChar:
                 case Constants.SlashChar when next == Constants.SlashChar:
                     // The content continues on the next effective line when it is indented deeper than the line of the '<', or when the
-                    // closer stands at that line's indentation; any other line starts a new item, so no '>' there matches.
+                    // closer stands at that line's indentation; any other line starts a new item, so no '>' there matches. A '<' with a
+                    // space before it that may still compare, as in `f(x: (a < b,`, continues only when its line ends after it.
                     if (openingIndent < 0)
                     {
                         var lineStart = this.sourceText[..this.position].LastIndexOfAny(Constants.CrChar, Constants.LfChar) + 1;
@@ -1130,7 +1131,8 @@ EndOfFile:
                     }
 
                     var line = this.NextEffectiveLine(i, out var indent);
-                    if (line < 0 || !(indent > openingIndent || (indent == openingIndent && this.span[line] == Constants.GreaterThanChar)))
+                    if (line < 0 || !(indent > openingIndent || (indent == openingIndent && this.span[line] == Constants.GreaterThanChar)) ||
+                        (last != Constants.LessThanChar && this.tokens[this.tokenCount - 1].Span.End != this.position && !this.IsTypePosition()))
                     {
                         return false;
                     }
@@ -1142,7 +1144,7 @@ EndOfFile:
                     (judged, closed) = (closed ? 0 : open, true);
                     if (nesting == 0 && --depth == 0)
                     {
-                        var list = this.IsTypePosition() || this.MayFollowTypeArguments(this.span[(i + 1)..]);
+                        var list = (openingIndent >= 0 && this.IsTypePosition()) || this.MayFollowTypeArguments(this.span[(i + 1)..]);
                         judged = list ? i : judged;
                         return list;
                     }
@@ -1176,7 +1178,7 @@ EndOfFile:
                 case Constants.DotChar when next != Constants.DotChar:
                 case Constants.SlashChar or Constants.QuestionChar when ended:
                 case Constants.ColonChar or Constants.SemicolonChar when nesting > 0: // An input's Name; the task slot.
-                case Constants.SemicolonChar when this.IsTypePosition(): // It ends no statement there, and is reported.
+                case Constants.SemicolonChar when this.IsDeclarationGenericContext(): // It ends no statement there, and is reported.
                 case Constants.PlusChar or Constants.MinusChar or Constants.AsteriskChar or Constants.PercentChar when nesting > 0: // A length.
                     break;
 
@@ -1233,7 +1235,7 @@ EndOfFile:
             case Constants.PlusChar or Constants.MinusChar or Constants.AsteriskChar or Constants.CaretChar when next is not (Constants.EqualsChar or Constants.GreaterThanChar):
             case Constants.DotChar when next == Constants.DotChar:
             case Constants.OpenBracketChar:
-                return this.KindBeforePath() == TokenKind.At;
+                return this.KindBeforePath() is TokenKind.At or TokenKind.GreaterThan; // `x@V<..>.W<..>` too.
 
             case Constants.ColonChar:
                 return next != Constants.ColonChar;
@@ -1266,24 +1268,29 @@ EndOfFile:
         return -1;
     }
 
-    // The token before the path that ends at the current position, as '@' in `x@ref/A.B`.
+    // The token before the path that ends at the current position and a `not` before that, as '@' in `x@ref/A.B`, or the word that declares it.
     private readonly TokenKind KindBeforePath()
     {
-        var i = this.tokenCount - 1;
-        while (i >= 0 && (IsTypeName(this.tokens[i].Kind) || this.tokens[i].Kind is TokenKind.Dot or TokenKind.ColonColon or TokenKind.Slash))
+        for (var i = this.tokenCount - 1; i >= 0; i--)
         {
-            i--;
+            var kind = this.tokens[i].Kind;
+            if (kind is TokenKind.Struct or TokenKind.Enum || !(IsTypeName(kind) || kind is TokenKind.Dot or TokenKind.ColonColon or TokenKind.Slash or TokenKind.Not))
+            {
+                return kind;
+            }
         }
 
-        return i < 0 ? TokenKind.Invalid : this.tokens[i].Kind;
+        return TokenKind.Invalid;
     }
 
-    // Whether the tokens before the '<' put a Type or a declared name there, where every '<' begins a list (SPEC F.9.3): the operand of
-    // `is`, an annotation, a result, a declaration. After a ':' it may be an argument's label too, but not inside a call that follows.
+    // Whether the path before the '<' is a whole annotation or result, the operand of `is` or a declared Name, where every '<' begins a list
+    // (SPEC F.9.3). An argument's label looks like an annotation, but `f(x: a<b,` with a positional `c>=d)` behind it is no valid call.
     private readonly bool IsTypePosition()
+        => this.KindBeforePath() is TokenKind.Colon or TokenKind.MinusGreaterThan or TokenKind.Is or TokenKind.Func or TokenKind.Struct or TokenKind.Enum;
+
+    private readonly bool IsDeclarationGenericContext()
     {
-        if ((this.indentCount > 0 && this.indentStack[this.indentCount - 1].Source == IndentSource.AngleBracket) ||
-            this.KindBeforePath() is TokenKind.Is or TokenKind.Not)
+        if (this.indentCount > 0 && this.indentStack[this.indentCount - 1].Source == IndentSource.AngleBracket)
         {
             return true;
         }
@@ -1297,8 +1304,7 @@ EndOfFile:
             }
 
             if (!(kind.IsIdentifierOrContextualKeyword() || kind.IsPrimitiveType() ||
-                kind is TokenKind.Dot or TokenKind.ColonColon or TokenKind.Slash or TokenKind.Comma ||
-                (kind == TokenKind.OpenParenthesis && !(i > 0 && IsTypeName(this.tokens[i - 1].Kind)))))
+                kind is TokenKind.Dot or TokenKind.ColonColon or TokenKind.Slash or TokenKind.OpenParenthesis or TokenKind.Comma))
             {
                 return false;
             }
