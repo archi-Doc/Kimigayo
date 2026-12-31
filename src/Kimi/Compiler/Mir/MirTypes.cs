@@ -37,7 +37,7 @@ internal static partial class MirTypes
     // The deepest part the destruction walk of a Type enters: past it a part may be anything (SPEC 15.3.5's growing recursion). The walk
     // answers it as its own outcome (Deep), never as a value it did not establish; a check whose verdict rests on such a part records
     // OwnershipDepthLimit_Kd (DECISIONS R4-M153).
-    private const int Bound = 32;
+    internal const int Bound = 32;
 
     // SPEC 13.3.3 (DECISIONS R5-M126): each arithmetic Contract's built-in witness as its MIR operator, the one pairing of the two
     // vocabularies: Operates' arithmetic rows read it by operator, the Backend's arithmetic shim and its capability check by Contract

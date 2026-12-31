@@ -574,13 +574,20 @@ internal sealed partial class MirEffects
 
     // An atom of the evaluated summary, once. It is resolved at once by the definition's premises where no summary keeps it (Keeps): a destroyed
     // abstract part proven Copy does nothing (SPEC 16.3.3 "unless the Type is Copy", 8.11.2 "not proven Copy"), any other is unknown (a call
-    // through an input reaches here only without confined).
+    // through an input reaches here only without confined). One that a recursion makes ever higher (the target of the target of a pair, SPEC
+    // 8.15.3) is Deep past the destruction walk's bound, as a part of a closed Type is.
     private void AddAtom(in Atom atom)
     {
         var type = atom.Type!;
         if (!this.Keeps)
         {
             this.found |= atom.Kind == Drop && types.Copies(this.definition).Copy(type) ? (byte)0 : Unknown;
+            return;
+        }
+
+        if (type.Height > MirTypes.Bound)
+        {
+            this.found |= Deep;
             return;
         }
 

@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using System.Globalization;
+using Kimi;
 using Kimi.Compiler;
 using Kimi.Compiler.Mir;
 using Xunit;
@@ -161,6 +162,20 @@ public sealed partial class MirEffectsTest
     {
         var (_, atoms) = Measured(Chained.Replace("Cache<Option<T>>.S.n + 1", "1", StringComparison.Ordinal) + $"func down{down}\n");
         Assert.InRange(atoms, least, most);
+    }
+
+    // SPEC 8.15.3 (PLAN G4202): the parts a summary destroys have a bound too: a function over a pair that calls itself at its target makes the
+    // target of the target, without end (fail-before: the solve did not end). `U`, a target of any Semantics, is no Type of an Option's.
+    [Theory]
+    [InlineData("return peel<U>(.None, d - 1)\n")]
+    [InlineData("let g = peel<U>\n    return g(.None, d - 1)\n")]
+    public void ARecursionsTargetsAreBounded(string body)
+    {
+        var c = MirBuildTest.Compile("func peel<s/U>(a: Option<U>, d: i32) -> i32\n    if d == 0 => return 1\n    " + body);
+        Assert.All(c.Binding.Issues, static x => Assert.Equal(DiagnosticCode.UnprovenConstraint_Kd, x.Code));
+        var (effects, _, program) = Analyzed(c);
+        Assert.InRange(effects.Items(program.Bodies.Single(static x => x.Key.Decl?.Name == "peel"), 0, out var classes).Length, 2, MirTypes.Bound + 1);
+        Assert.NotEqual(0, classes & MirEffects.Deep);
     }
 
     // A program's evaluations, its slots' included, and the atoms of a kind, a slot's if none is named, of its first views' summaries.
