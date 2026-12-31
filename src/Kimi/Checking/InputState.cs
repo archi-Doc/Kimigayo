@@ -1,0 +1,134 @@
+// Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
+
+#pragma warning disable SA1402 // The input model is one vocabulary.
+
+namespace Kimi.Checking;
+
+/// <summary>The kind of an input (SPEC 23.2.1).</summary>
+internal enum InputKind : byte
+{
+    /// <summary>A source, project or lock file.</summary>
+    File,
+
+    /// <summary>A directory listing with a pattern.</summary>
+    Listing,
+}
+
+/// <summary>Identifies one input: a file, or a directory listing with its pattern.</summary>
+/// <param name="Kind">The kind.</param>
+/// <param name="Identity">The file or directory.</param>
+/// <param name="Pattern">The listing pattern, or empty for a file.</param>
+internal readonly record struct InputKey(InputKind Kind, SourceIdentity Identity, string Pattern)
+{
+    /// <summary>The discovery pattern.</summary>
+    public const string SourcePattern = "*.kimi";
+
+    /// <summary>The candidate pattern.</summary>
+    public const string ProjectPattern = "*.kimiproj";
+
+    /// <summary>Creates a file key.</summary>
+    /// <param name="path">The file path.</param>
+    /// <returns>The key.</returns>
+    public static InputKey File(string path) => new(InputKind.File, SourceIdentity.FromPath(path), string.Empty);
+
+    /// <summary>Creates a file key.</summary>
+    /// <param name="identity">The file identity.</param>
+    /// <returns>The key.</returns>
+    public static InputKey File(SourceIdentity identity) => new(InputKind.File, identity, string.Empty);
+
+    /// <summary>Creates a listing key.</summary>
+    /// <param name="directory">The directory path.</param>
+    /// <param name="pattern">The pattern.</param>
+    /// <returns>The key.</returns>
+    public static InputKey Listing(string directory, string pattern) => new(InputKind.Listing, SourceIdentity.FromPath(directory), pattern);
+
+    /// <summary>Gets the listing key of a file's directory whose pattern matches the file, if any.</summary>
+    /// <param name="identity">The file.</param>
+    /// <param name="key">The listing key.</param>
+    /// <returns><see langword="true"/> when a pattern matches.</returns>
+    public static bool TryGetListing(SourceIdentity identity, out InputKey key)
+    {
+        key = default;
+        var path = identity.Value;
+        var pattern = path.EndsWith(".kimi", StringComparison.OrdinalIgnoreCase) ? SourcePattern :
+            path.EndsWith(".kimiproj", StringComparison.OrdinalIgnoreCase) ? ProjectPattern : null;
+        if (pattern is null || Path.GetDirectoryName(path) is not { } directory)
+        {
+            return false;
+        }
+
+        key = Listing(directory, pattern);
+        return true;
+    }
+
+    /// <inheritdoc/>
+    public override string ToString() => this.Kind == InputKind.File ? this.Identity.Value : Path.Combine(this.Identity.Value, this.Pattern);
+}
+
+/// <summary>An immutable observation of one input: its identity (SPEC 23.2.1) and the disk facts that drive re-validation.</summary>
+internal sealed class InputState
+{
+    /// <summary>Gets a value indicating whether the input is established: readable and synchronized.</summary>
+    public bool Established { get; init; } = true;
+
+    /// <summary>Gets the observed failure of an unestablished input: its kind and message.</summary>
+    public string? Failure { get; init; }
+
+    /// <summary>Gets a value indicating whether an established file is absent.</summary>
+    public bool Absent { get; init; }
+
+    /// <summary>Gets the content of a present file: disk bytes, or the text of an open document.</summary>
+    public SourceContent? Content { get; init; }
+
+    /// <summary>Gets the names of a listing: its disk names plus the matching open documents, as full paths in ordinal order.</summary>
+    public string[]? Names { get; init; }
+
+    /// <summary>Gets the disk names of a listing, retained for reuse while the directory is unchanged.</summary>
+    public string[]? DiskNames { get; init; }
+
+    /// <summary>Gets a value indicating whether the content comes from an open document.</summary>
+    public bool Overlay { get; init; }
+
+    /// <summary>Gets the disk timestamp in ticks of the file or directory, or 0 when unknown.</summary>
+    public long Stamp { get; init; }
+
+    /// <summary>Gets the disk length of a file, or -1 when unknown.</summary>
+    public long Length { get; init; } = -1;
+
+    /// <summary>Creates the state of an unestablished input.</summary>
+    /// <param name="failure">The failure kind and message.</param>
+    /// <param name="stamp">The disk timestamp, if known.</param>
+    /// <param name="overlay">Whether an open document overrides the file.</param>
+    /// <param name="length">The disk length, if known.</param>
+    /// <returns>The state.</returns>
+    public static InputState Unestablished(string failure, long stamp = 0, bool overlay = false, long length = -1)
+        => new() { Established = false, Failure = failure, Stamp = stamp, Overlay = overlay, Length = length };
+
+    /// <summary>Compares the whole identity: establishment and failure, or bytes, names or absence.</summary>
+    /// <param name="other">The other state.</param>
+    /// <returns><see langword="true"/> when a check would observe the same input.</returns>
+    public bool SameIdentity(InputState? other)
+    {
+        if (other is null || this.Established != other.Established)
+        {
+            return false;
+        }
+
+        if (!this.Established)
+        {
+            return string.Equals(this.Failure, other.Failure, StringComparison.Ordinal);
+        }
+
+        if (this.Absent || other.Absent)
+        {
+            return this.Absent == other.Absent;
+        }
+
+        if (this.Names is { } names)
+        {
+            return other.Names is { } otherNames && names.AsSpan().SequenceEqual(otherNames);
+        }
+
+        return this.Content is { } content && other.Content is { } otherContent && content.SameBytes(otherContent);
+    }
+}

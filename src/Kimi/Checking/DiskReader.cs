@@ -1,9 +1,8 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using System.Runtime.InteropServices;
-using Kimi.Checking;
 
-namespace Kimi.Csp;
+namespace Kimi.Checking;
 
 /// <summary>Reads disk inputs as observations (SPEC 23.2.1): absence, content or the failure kind and message.</summary>
 internal static class DiskReader
