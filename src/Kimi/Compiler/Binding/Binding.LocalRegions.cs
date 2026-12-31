@@ -436,10 +436,9 @@ public sealed partial class Binding
                     continue;
                 }
 
-                if ((ReferenceEquals(current, origin) || this.FollowsRow(current, origin)) && this.Region(current) is { } parents)
+                if ((ReferenceEquals(current, origin) || this.FollowsRow(current, origin)) && this.Region(current) is not null)
                 {
-                    // A call's region reads a node met past its start by its candidate (SourcesAreValue), so by the bounds that form it.
-                    var bounds = !ReferenceEquals(current, origin) && this.SourcesAreValue(origin) ? this.TakenBounds(current) : CollectionsMarshal.AsSpan(parents.Parents);
+                    var bounds = this.TakenBounds(current); // An own relation is no source where the region has no candidate (15.3.6, 15.8.2).
                     for (var i = bounds.Length - 1; i >= 0; i--)
                     {
                         this.FollowUnder(item, bounds[i].Entry, this.sourceWork);
@@ -1018,7 +1017,7 @@ public sealed partial class Binding
     // bound whose chain leads to a fixed or finite Origin or to a meet (LowersLead). PublishedResult's per-call table reads them for the regions
     // its fixed Origin stands for.
     internal RegionBounds BoundsOf(BoundOrigin region)
-        => this.Region(region) is { } graph ? new(graph.Parents.Count != 0, this.LocalRegionSources(region).Length != 0 || this.IsSupplied(region, region.Body), this.LowersLead(region)) : default;
+        => this.Region(region) is { } graph ? new(graph.BoundAbove, this.LocalRegionSources(region).Length != 0 || this.IsSupplied(region, region.Body), this.LowersLead(region)) : default;
 
     // A region's bounds for the per-call table (BoundsOf); With joins several regions', Meets reads whether one of `any` is a bound of a row.
     internal readonly record struct RegionBounds(bool Upper, bool Source, bool Lower)
@@ -6057,7 +6056,7 @@ public sealed partial class Binding
 
     // SPEC 15.3.6: whether a bound is recorded on `origin`'s row (LocalRegion.Parents, whose one writer is RecordRegionBound). The one
     // read of that fact: HasRegionBounds and CallRegionComplete (Binding.OpenOrigins) at a use read it.
-    private bool HasRecordedBound(BoundOrigin origin) => this.Region(origin) is { Parents.Count: not 0 };
+    private bool HasRecordedBound(BoundOrigin origin) => this.Region(origin) is { BoundAbove: true };
 
     // R7-M256 (amended; SPEC 15.3.6, 15.4.4, 8.15.2; PLAN G1862): whether `origin` is a call's region fixed at its call (LocalRegion.FixedBy,
     // Call, which only FixCallRegions writes, with the key test) or valued there by its evidence (Valued, RecordOpenings): in each
@@ -6792,7 +6791,7 @@ public sealed partial class Binding
 
             foreach (var region in scratch.Work)
             {
-                if (this.Region(region) is { } row && (row.FixedBy == RegionFixing.Valued || (row.FixedBy == RegionFixing.None && (!row.Published.IsEmpty || row.Parents.Exists(static x => !x.Own)))))
+                if (this.Region(region) is { } row && (row.FixedBy == RegionFixing.Valued || (row.FixedBy == RegionFixing.None && (!row.Published.IsEmpty || row.BoundAbove))))
                 {
                     this.FixAtCall(region, row, RegionFixing.Call);
                     this.HandBounds(region, row, row.Published);
@@ -6823,7 +6822,7 @@ public sealed partial class Binding
     {
         foreach (var type in types)
         {
-            if (type is not { FormsRelation: true })
+            if (type is not { CarriesOrigin: true })
             {
                 continue;
             }
@@ -7077,6 +7076,9 @@ public sealed partial class Binding
         internal bool OneValueInEveryCase { get; private set; }
 
         internal List<RegionBound> Parents { get; } = new();
+
+        // Whether a relation other than an own one bounds the region from above: an own one gives it nothing (SPEC 15.3.6).
+        internal bool BoundAbove => this.Parents.Exists(static x => !x.Own);
 
         // The bounds recorded on a meet that names this region in some case (RecordOperands), null before the first. Apart from Parents, which the existence walk and
         // the outlives cycles read: such a bound counts only for a region that has a candidate without it, and is read by TakenBounds alone.
