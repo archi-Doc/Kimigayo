@@ -417,8 +417,7 @@ internal sealed partial class LspSession : IDisposable
                 else if (change.Range is not { } range)
                 {
                     document.Hover = null;
-                    text.Replace(replacement);
-                    open.Desynchronized = false;
+                    open.Replace(replacement);
                 }
                 else if (!open.Desynchronized)
                 {
@@ -562,7 +561,7 @@ internal sealed partial class LspSession : IDisposable
         document.Hover = null;
         if (!document.Open.Desynchronized)
         {
-            document.Open.Desynchronized = true;
+            document.Open.Desynchronize();
             this.Log(2, "The document is out of sync after an inapplicable change; close and reopen it: " + document.Uri);
         }
     }

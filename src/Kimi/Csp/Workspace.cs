@@ -6,9 +6,10 @@ using Kimi.Compiler;
 namespace Kimi.Csp;
 
 /// <summary>
-/// The state owner of the compiler server (SPEC 23.4): on the single thread that processes the host's queue in order it alone changes the
-/// open documents, revisions, marks, event numbers, bases, adopted results and required units. The window, the component that speaks a
-/// client's protocol, calls its operations on that thread and is told of its events by the actions that it sets.
+/// The state owner of the compiler server (SPEC 23.4), on the single thread that processes the host's queue in order. It alone changes which
+/// documents are open and whether each is synchronized, revisions, marks, event numbers, bases, adopted results and required units. The
+/// window, the component that speaks a client's protocol, edits an open document's text and reports a change that cannot be applied
+/// (<see cref="OpenDocument"/>), calls the operations on that thread and is told of the events by the actions that it sets.
 /// </summary>
 internal sealed class Workspace : IDisposable
 {
@@ -110,8 +111,7 @@ internal sealed class Workspace : IDisposable
     {
         if (this.documents.TryGetValue(identity, out var existing))
         {
-            existing.Text.Replace(text);
-            existing.Desynchronized = false;
+            existing.Replace(text);
             this.Changed(existing, version, now);
             return existing;
         }
@@ -565,13 +565,25 @@ internal sealed class Workspace : IDisposable
         /// <summary>Gets the role.</summary>
         public DocumentRole Role { get; } = role;
 
-        /// <summary>Gets the text, which the window edits.</summary>
+        /// <summary>Gets the text, which the window edits by position (<see cref="TextDocument.TryApply"/>); the whole text goes to <see cref="Replace"/>.</summary>
         public TextDocument Text { get; } = text;
 
         /// <summary>Gets or sets the client's version, which is kept and never judged.</summary>
         public int Version { get; set; } = version;
 
-        /// <summary>Gets or sets a value indicating whether an edit could not be applied, so the text is unknown until the whole text comes.</summary>
-        public bool Desynchronized { get; set; }
+        /// <summary>Gets a value indicating whether a change could not be applied, so the text is unknown until the whole text comes.</summary>
+        public bool Desynchronized { get; private set; }
+
+        /// <summary>Takes the whole text, which synchronizes the document again.</summary>
+        /// <param name="text">The new text.</param>
+        public void Replace(string text)
+        {
+            this.Text.Replace(text);
+            this.Desynchronized = false;
+        }
+
+        /// <summary>Records that a change of the client could not be applied.</summary>
+        public void Desynchronize()
+            => this.Desynchronized = true;
     }
 }
