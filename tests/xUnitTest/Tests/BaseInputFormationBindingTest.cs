@@ -194,6 +194,7 @@ public class BaseInputFormationBindingTest
     [Theory]
     [InlineData("contract Shape\n    associate Outline\nopen struct Frame\nstruct Square\n    Self is Shape\n    associate Outline is Frame\nstruct Drawn : Square.(Shape).Outline\n", "'Outline' is an associated Type; a base clause names its struct directly, never through a projection", "    associate Outline")]
     [InlineData("open struct Frame\n    public open struct Part\nopen struct Window : Frame\nstruct Lost : Window.Part\n", "'Part' is inherited here; a base clause names the struct where it is declared: Frame.Part", "    public open struct Part")]
+    [InlineData("open struct Frame\n    public open struct Part\n    public alias Short = Part\nopen struct Window : Frame\nstruct Lost : Window.Short\n", "'Short' is inherited here; a base clause names the struct where it is declared: Frame.Short", "    public alias Short = Part")]
     public void ABaseNamedIndirectlySaysHowToNameIt(string program, string note, string declaration)
     {
         var record = Assert.Single(CompilationTestHelper.PublishedErrors(MinimalEmissionTest.Analyze(program + "public func main() => ()\n")));
