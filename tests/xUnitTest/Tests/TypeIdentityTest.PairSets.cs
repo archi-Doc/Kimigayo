@@ -21,7 +21,7 @@ public partial class TypeIdentityTest
     private const string KeptElement = "S is Source\n    S.(Source).Element is s/U\n    V is Keeper<S.(Source).Element>\n    ";
 
     // Fail-before: TransferRequired_Kd at each second use of a thing that is viewed, and what `s is owner` gives was refused; the rows that keep `s/U` alone
-    // (`-> s/U`, `let item: s/U`, `keep(first@move)`) passed and must.
+    // (`-> s/U`, `let item: s/U`, `keep(first@move)`), or a projection that a binding selects (`Shelf<s/U>`), passed and must.
     [Theory]
     [InlineData("<s/U, S, V>(source: ref/S, viewer: ref/V)", ViewedElement + "let item = source.read()\n    viewer.show(item)\n    viewer.show(item)")]
     [InlineData("<s/U, S, V>(source: ref/S, viewer: ref/V)", ViewedElement + "let item: s/U = source.read()\n    let below: ref/U = item@follow@ref\n    viewer.show(item)\n    _ = below")]
@@ -43,7 +43,7 @@ public partial class TypeIdentityTest
         => Assert.Equal(string.Empty, PairSetCodes($"func f{signature}\n    {body}\n"));
 
     // SPEC 8.3.4: only what is said counts; that `s/U` is `U` never proves its own ground (`V is U`, `V` a whole thing), another pair's own head is a compared
-    // attribute (8.2.3), and a set that two Contracts empty is the declaration's Error. The third and fourth rows from the end were accepted.
+    // attribute (8.2.3), and a set that two Contracts empty is the declaration's Error. The fourth and third rows from the end were accepted.
     [Theory]
     [InlineData("<s/U, S, V>(source: ref/S, viewer: ref/V) -> (s/U, s/U)", "S is Source\n    S.(Source).Element is s/U\n    V is Lent<S.(Source).Element>\n    let item: s/U = source.read()\n    return (item, item)", "ComparisonLoanConflict_Kd")]
     [InlineData("<s/U, S, V>(source: ref/S, viewer: ref/V)", ViewedElement + "var item: s/U = source.read()\n    let below: uniq/U = item@follow@uniq\n    _ = below", "SharedPathAccess_Kd")]
