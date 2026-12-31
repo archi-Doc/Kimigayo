@@ -311,8 +311,8 @@ public sealed class NamedConditionTest
     [InlineData("func f(jobs: uniq/Array<Job>)\n    let view: Option<uniq/Job> = jobs.tryGetUniq(0)\n    if view@move as job => look(job)\n    else => jobs.append(Job.init(5))")]
     [InlineData("struct Guard {origin q}\n    let jobs: uniq{q}/Array<Job>\n    public init(jobs: uniq{q}/Array<Job>) => self.jobs = jobs\n    drop => ()\nfunc f(jobs: uniq/Array<Job>)\n    let held: Option<Guard> = .Some(Guard.init(jobs))\n    if held@move as guard => ()\n    else => jobs.append(Job.init(5))", "ComparisonLoanConflict_Kd: jobs")]
     [InlineData("func f(o: ref/Option<Job>, other: ref/Job) -> ref{o}/Job\n    other outlives o\n    return if o as job => job else => other")]
-    [InlineData("func elder(mine: ref/Option<Job>, spare: ref/Option<Job>) -> Option<ref{mine and spare}/Job>\n    if mine as a and spare as b and a.id > b.id => return .Some(a)\n    if spare as b => return .Some(b)\n    return .None")]
-    [InlineData("func elder(mine: ref/Option<Job>, spare: ref/Option<Job>) -> Option<ref{mine}/Job>\n    if mine as a and spare as b and a.id > b.id => return .Some(a)\n    if spare as b => return .Some(b)\n    return .None", "UnprovenOriginRelation_Kd: b")]
+    [InlineData("func elder(mine: ref/Option<Job>, spare: ref/Option<Job>) -> Option<ref{mine and spare}/Job>\n    if mine as a and spare as b and a.id > b.id => return .Some(a)\n    else if spare as b => return .Some(b)\n    return .None")]
+    [InlineData("func elder(mine: ref/Option<Job>, spare: ref/Option<Job>) -> Option<ref{mine}/Job>\n    if mine as a and spare as b and a.id > b.id => return .Some(a)\n    else if spare as b => return .Some(b)\n    return .None", "UnprovenOriginRelation_Kd: b")]
     public void ALoanEndsWithItsTermsEdge(string declarations, params string[] records)
         => Assert.Equal(records, Records(Jobs + declarations));
 
