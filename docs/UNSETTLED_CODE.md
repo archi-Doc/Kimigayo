@@ -2977,15 +2977,6 @@ public func main()
   **Right by SPEC:** valid; its caller is told by the function `s` (dev refuses the harm in the body). **Today:** `IncompatibleContractImplementation_Kd` at `Self is Turn<..>` since R7-M834. **Cause:** of a place that a caller may know to be `Copy`, `Binding.LoansOf` counts nothing that comes to the Origins that it names, not even by such a function.
 - **Why it is not fixed:** nobody nests a Type 33 levels in a family that an implementation is shown, nor gives a turner both a borrowed function and a maker of such borrows. The first limit is located; in the second, `s` or the `Copy` can go.
 
-## UC123 A function whose own layer relation is over `static`, handed twice beside `.None`
-
-- **Program:** `artifacts/units/logback/blind/p34` (`called-v`): `let t = two(g<ref{static}/i32>, g<ref{static}/i32>, .None)` with `func g<V>(u: Option<ref{origin q}/V>) -> Option<ref{q}/i32> => .None` and `func two<A, B>(f: (A) -> B, g: (A) -> B, a: A) -> B`; `t` is then used as `Owned`.
-- **Right by SPEC:** INVALID (blind .75). 15.3.6 ("as declared") and 15.6.1 do not say outright whether the relation of a compared function bounds its per-call Origin.
-- **Today:** accepted, on dev as before (DECISIONS R7-M674: where g writes V). Its twin `p33` (`called-i`, where g writes `static` itself; INVALID .79) is refused.
-- **The same, accepted since Q-1820** (dev refuses them, and so does every compiler without the `.None`): `g2298/conv/p/repairs/g2905/r7/up-i`, one function with `x: Option<ref{origin r}/i32>` (INVALID, blind .82), and `logback/none/h/one-g-st-own-{0,w,w1,wo}`, one function with `B is Owned` (blind: split, leaning VALID; 15.3.6 "each of them after substitution is an upper bound" beside 15.6.1 "gives that region no bound").
-  Cause: `static` stands beside a place that waits and is given nothing (`CallValue.Static`), and is then the value; without the part the place's own region is.
-- **Why it is not fixed:** no harm, the empty answer borrows nothing; the reader could write no line on what it does.
-
 ## UC209 A Type, a table or a circle past one of the compiler's limits, and the records beside the limit
 
 - **Paths** (a path without `artifacts/`): below `artifacts/units/f-repairs/rows2/conv/p/`; those that begin with `f-repairs/rows2/pb/`, and the `.lst` and `.txt` lists, below `artifacts/units/`.
@@ -3738,3 +3729,22 @@ public func main()
 - **Today:** accepted; dev's own (before Q-1882 every such omission was).
 - **Cause:** `Binding.IsTypeArguments` takes the whole pair `s/T` for what a Type parameter stands for.
 - **Why it is not fixed:** nobody writes a Function Type behind a pair layer. No harm: the omission is the original's meet. (Q-1882, second look, 2027-01-01)
+
+## UC288 A `let` of two holders joined by an `if`, whose functions read their layers at different inputs
+- **Program** (`artifacts/units/q1859/own/w3-i`):
+
+  ```kimi
+  struct Take<T>
+      public let f: (T) -> i32
+      public init(f: (T) -> i32) => self.f = f@move
+  func take<T>(f: (T) -> i32) -> Take<T> => Take<T>.init(f@move)
+  func go(a: ref/i32, b: ref/i32, n: bool) -> i32
+      let t = if n => take(func [] (p: ref{a}/ref/i32) -> i32 => 1) else => take(func [] (p: ref/ref{b}/i32) -> i32 => 2)
+      return 0
+  public func main() => ()
+  ```
+
+- **Right by SPEC:** invalid (the author's label, not blind): the common Type's layer needs b to outlive a.
+- **Today:** accepted, by dev 762, 763 and Q-1859.
+- **Cause:** not traced.
+- **Why it is not fixed:** nobody writes it: the two readers have no value that both read. No harm was run.

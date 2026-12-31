@@ -2059,6 +2059,8 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G4257** (a type written once for each of three hosts under `#if` was refused) by Q-1919 (W-775, DECISIONS BU-319).
   - **G4244** (a VALID program refused: a clause that named the Origin of an input's borrow layer asked the whole Type of the input, which was not known yet) by Q-1911 (W-775, DECISIONS R7-M901).
   - **G4245** closed 01-01: it is G664, shown by a trace (`artifacts/units/two-refused/state.md`, A).
+  - **G4163** (a function kept in a holder and called with a borrow was refused) by Q-1859 (W-775, DECISIONS R7-M900), for every argument that is written; a default argument is G4264.
+  - **G4183** (an INVALID program accepted: a `let` whose Type has an Origin at a function's input alone counted as Owned) by Q-1859 (W-775, DECISIONS R7-M900), for every argument that is written; a default argument is G4264.
 - **Run through by the Middle on 01-01 (dev W-769, W-770), closed with W-773** (`artifacts/units/harm-rows-m/{plan,table}.md`):
   - **G1700** its VALID forms are accepted and right: `x[0]`, `x[^1]` and a `for` over `x: ref/T` with `T is Array<i32>` (`artifacts/units/harm-rows-m/p/{g1700-v,g1700-for-v}`, natives 45 and 9), and `x: T` by value (`artifacts/units/f-repairs/pairnull/rows/g1700-val-v`, dev W-770).
   - **G1788** `artifacts/units/harm-rows-m/w/g1788-hiddenV`, all that was open, is accepted; `artifacts/units/harm-rows-m/w/g1788-{hiddenI,keyedStoreV,keyedStoreI}` and `artifacts/units/b-efamily/p/{uc-first,uc-locv}-i` are refused, rightly by the row's own words.
