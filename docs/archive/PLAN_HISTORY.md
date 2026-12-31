@@ -2022,3 +2022,4 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G3714** no internal error on dev W-764: `artifacts/units/next/ice/p/g3714-{q2,q3}` are accepted, `g3714-q1` has `MissingOriginBinding_Kd` 5:24. (run: `artifacts/units/next/ice/{b,c}.tsv`)
   - **G3733** no internal error on dev W-764: `artifacts/units/next/ice/p/g3733-q-rel` and `g3733-path-{omit,res,local,group,arg}` are accepted. (run: `artifacts/units/next/ice/{b,c}.tsv`)
   - **G3226** no internal error on dev W-764: `artifacts/units/next/ice/p/g3226-refine-{p,t}` have `MissingOriginBinding_Kd`. (run: `artifacts/units/next/ice/{b,c}.tsv`)
+  - **G3688** closes by Back's run of 12-31 and Front's word: what is left of its kind stands in G3859 (`artifacts/units/harm-rows/table.md`).
