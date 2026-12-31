@@ -448,14 +448,14 @@ public sealed class CheckJsonOutputTest : IDisposable
         Assert.Equal(["B/B.kimi.lock.json", .. b, "Lib/Lib.kimiproj"], this.Inputs(Assert.Single(document.Units)));
     }
 
-    // SPEC 23.3: an input is spelled as in the result's source table, also where the project that asked for it first spelled it otherwise: two
-    // projects name one library in two cases, and its error stands in both units.
+    // SPEC 23.2.3, 23.3: a unit's paths are spelled as the unit asks for them, whatever another one of the command wrote: two projects name one
+    // library in two cases, the library is a unit too, its error stands in all three, and each has the result that it has alone.
     [Fact]
-    public void AnInputIsSpelledAsInTheSourceTable()
+    public void AUnitsPathsAreSpelledAsTheUnitAsksForThem()
     {
         Assert.SkipUnless(SourceIdentity.PathComparer.Equals("a", "A"), "The host compares paths without case.");
-        this.WriteProject("Lib", "main.kimi", "public group Api\n    public func value() -> i32 => true", "PackageId=\"lib\" PackageVersion=\"1\"");
-        var projects = new[] { ("A", "../Lib/Lib.kimiproj"), ("B", "../lib/lib.kimiproj") }
+        var library = this.WriteProject("Lib", "main.kimi", "public group Api\n    public func value() -> i32 => true", "PackageId=\"lib\" PackageVersion=\"1\"");
+        var projects = new[] { ("A", "../LIB/lib.kimiproj"), ("B", "../Lib/Lib.kimiproj") }
             .Select(x => this.WriteProject(x.Item1, "main.kimi", string.Empty, $"Dependencies={{Lib={{PackageId=\"lib\" PackageVersion=\"1\" Project=\"{x.Item2}\"}}}}")).ToArray();
         foreach (var project in projects)
         {
@@ -463,15 +463,15 @@ public sealed class CheckJsonOutputTest : IDisposable
             DependencyLock.Update(DependencyLock.PathForProject(project), resolution, TestContext.Current.CancellationToken);
         }
 
-        var document = Create(new KimiOptions(), projects, new ObservedInputs(DiskReader.Read).Read);
-        Assert.All(document.Units, x =>
+        var document = Create(new KimiOptions(), [.. projects, library], new ObservedInputs(DiskReader.Read).Read);
+        Assert.Equal([5, 5, 2], document.Units.Select(static x => x.Inputs.Length));
+        foreach (var (unit, project, folder) in document.Units.Zip([.. projects, library], ["LIB", "Lib", "Lib"]))
         {
-            var source = Assert.Single(x.Sources);
-            Assert.EndsWith("main.kimi", source.Path, StringComparison.Ordinal);
-            Assert.Contains(new CheckInputEntry(source.Path, source.Sha256!), x.Inputs);
-            Assert.Equal(5, x.Inputs.Select(static y => InputKey.File(y.Path)).Distinct().Count());
-            Assert.Equal(5, x.Inputs.Length);
-        });
+            var source = Assert.Single(unit.Sources);
+            Assert.Equal(Path.Combine(this.directory, folder, "main.kimi"), source.Path);
+            Assert.Contains(new CheckInputEntry(source.Path, source.Sha256!), unit.Inputs);
+            Assert.Equal(Json(CheckDocument.Create([.. Create(new KimiOptions(), [project], new ObservedInputs(DiskReader.Read).Read).Units])), Json(CheckDocument.Create([unit])));
+        }
     }
 
     // SPEC 23.2.3: a project that cannot be found, and a directory without a project, are failed selections.
