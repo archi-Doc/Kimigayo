@@ -37772,7 +37772,7 @@ edges; the call-region reading (FixedAtCall) stays.
   - *The target of a runtime test* is read through its aliases (SPEC 13.6.4): an alias of an associated Type is refused as the written form is.
   - *Gone:* landing A's `Unsupported_Kd` for a Type, `TypeCandidates.Failed`, the visitor that served `is` alone (`FirstWritten` serves both).
   - *Rejected:* a symbol per alias that carries a Type, like `SelfOf`: two identities for one declaration, where member lookup compares symbols. The parameter's own symbol for `alias E = T`: its members would be T's requirements and not those of the Type that a use puts there.
-  - *Falls:* nothing (117,355 stored programs, 7247b5d63b beside dev 19e166364: 0 LOST, 11 GAINED; 68 move, each with a named alias or a path behind `::`).
+  - *Falls:* nothing (117,355 stored programs, 1a452bd603 beside dev d0010c698: 0 LOST, 11 GAINED; 68 move, each with a named alias or a path behind `::`; the same 68, row for row, as 7247b5d63b beside dev 19e166364, whose 11 were read: valid).
 - **R7-M520 Call-signature matching matches only the parts of S that hold an unbound slot (`Infer`'s Misfit)** (2026-12-21; Q-1415, D-2046; PLAN
   G2824; Front, Binding; Major; design `artifacts/units/g2824/design.md` r2.1, review ACCEPT IF C1-C6; the header route
   `artifacts/units/g2824/an/design.md` r2.1, review `an/review.md` ACCEPT IF C1-C2, met) SPEC 10.8, 10.7, 10.1, 10.5.2, 10.5.4, 8.2.3. Generalizes BU-294 (b) (an identical fixed part holds without binding) to every fixed part under a known
