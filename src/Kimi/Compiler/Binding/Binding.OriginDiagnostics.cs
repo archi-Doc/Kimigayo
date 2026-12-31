@@ -293,10 +293,6 @@ public sealed partial class Binding
             };
     }
 
-    // The entry of a list that names or declares the Origin of `name` alone, once in the list.
-    private static int EntryOf(OriginEntries list, IdentifierNameKoto name)
-        => Array.FindIndex(list.Items, x => KotoHelper.UnwrapParentheses(x.Value) is IdentifierNameKoto value && value.IdentifierName == name.IdentifierName);
-
     // The part of RowSupplier's `supplied` whose receiver resolution (ResolveReceiver, the step after SuppliedAtUse; DECISIONS R4-M133)
     // holds `resolved`, or null.
     private BoundOrigin? SuppliedPart(BoundOrigin supplied, BoundOrigin resolved)

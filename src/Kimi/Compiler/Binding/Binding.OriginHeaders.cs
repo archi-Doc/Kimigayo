@@ -43,6 +43,10 @@ public sealed partial class Binding
     // Whether the braces of a written Type are a layer's, no Type name's.
     private static bool IsLayer(TypeSemanticsKoto written) => written is { Type: not null, IsTransparentWrapper: false };
 
+    // The entry of a list that names or declares the Origin of `name` alone, once in the list.
+    private static int EntryOf(OriginEntries list, IdentifierNameKoto name)
+        => Array.FindIndex(list.Items, x => KotoHelper.UnwrapParentheses(x.Value) is IdentifierNameKoto value && value.IdentifierName == name.IdentifierName);
+
     // SPEC 15.4.2, 15.3.4: whether an omission at `place`, in the input `type` of `signature`, means what a header's Name there does: one Origin for each
     // call of the signature. It means another in a nested signature, at a slot of `Self`, at a pair's layer and in the `value` of a stored Property's
     // setter; an argument of an associated Type and the path of a Contract reference may not omit one.
