@@ -51,12 +51,13 @@ public sealed partial class Binding
     };
 
     // A later declaration's record: its name, at its declaring syntax, an anonymous function's parameter at its own name (RecordRedeclared's
-    // part), related to the earliest declaration it collides with (`role`, its Related fact's).
+    // part) and a Function Type's input at its own (RepeatsInputName), related to the earliest declaration it collides with (`role`, its Related fact's).
     private static void ReportDuplicate(Koto node, DiagnosticCollection? store, in BindingProblem problem, Koto first, long role, SourceSpan? parameter)
     {
         var name = node switch
         {
             FunctionKoto function when parameter is { } at => function.Parameters.First(x => x.InternalNameSpan == at).InternalName,
+            FunctionTypeKoto signature => signature.InputNames!.First(x => x.Span == parameter).Name!,
             AliasKoto alias => alias.Name!,
             IsKoto conformance => conformance.Right.ToString(),
             _ => HirTables.Symbol(node)?.Name ?? (node as FunctionKoto)?.Name ?? "declaration",

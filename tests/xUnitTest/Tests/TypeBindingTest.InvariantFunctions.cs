@@ -569,7 +569,7 @@ public partial class TypeBindingTest
             string.Empty
         },
         // f2j (invalid, SPEC 10.7, 15.3.5): Closure; header (b: ref/i32, u: uniq/FX(b)), required (ref/i32, uniq/PC). u's `b` names the
-        // literal's per-call Origin in its own input (SPEC 15.3.4, 8.10; PLAN G972, the owner's O-403 (b)): its record beside the fit's.
+        // per-call Origin of the literal's first input (SPEC 15.3.4), and the required u gives another.
         {
             "f2j",
             """
@@ -579,7 +579,7 @@ public partial class TypeBindingTest
 
             public func main() => ()
             """,
-            "InvalidOriginBinding_Kd b|UnprovenOriginContract_Kd func (b: ref/i32, u: uniq/((ref{b}/i32) -> i32)) => 0"
+            "UnprovenOriginContract_Kd func (b: ref/i32, u: uniq/((ref{b}/i32) -> i32)) => 0"
         },
         // g1i (invalid, SPEC 15.3.5, 10.7, 3.8): raw layer; argument; arg raw/PC, param raw/FX(c).
         {

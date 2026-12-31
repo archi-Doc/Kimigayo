@@ -591,9 +591,10 @@ public sealed partial class Binding
             this.OriginOverFailure(entry.Value, scope);
 
     // SPEC 23.1.2: the Origin that is not known in the place of `failed`, a written entry or a Type that omits an Origin it owes (OmittedOrigin): it rests on
-    // the record there. Null where that has no record, or where the Type does not form over it.
+    // the record there. Null where that has no record, or where the Type does not form over it, as none does over its own circle (`x: ref{x}/i32`).
     private BoundOrigin? OriginOverFailure(Koto failed, BindingScope scope)
-        => this.FormsOverFailure(failed, scope) && this.ReportedRecord(failed) is { } record ? this.OriginAtom(record, OriginKind.Unbound, 0) : null;
+        => this.FormsOverFailure(failed, scope) && this.ReportedRecord(failed) is { } record && this.RecordedFailure(record) != BindingRequirement.Cycle
+            ? this.OriginAtom(record, OriginKind.Unbound, 0) : null;
 
     // SPEC 23.1.2: whether a Type forms over an entry of it that failed, so that what does not read the entry is still judged: where it is bound once and not
     // compared whole. That is a stored Type (a Field's, a payload's, a base), a specification's right-hand side, an alias's target and a literal's header; and

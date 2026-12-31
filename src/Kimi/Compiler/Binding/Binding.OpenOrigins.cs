@@ -1104,7 +1104,7 @@ public sealed partial class Binding
         public BoundOrigin Origin(BoundOrigin origin, OriginVariance row, int place = -1)
         {
             var image = this;
-            return binding.MeetImage(origin, ref image, out _);
+            return kept.TryGetValue(origin, out var whole) ? whole : binding.MeetImage(origin, ref image, out _);
         }
 
         public BoundType Part(BoundType current, OriginVariance variance, in PartSite at = default)

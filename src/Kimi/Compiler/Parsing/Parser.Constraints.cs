@@ -293,7 +293,8 @@ public static partial class Parser
                 return reader.NewErrorKoto();
             }
 
-            if (reader.CurrentTokenKind.IsPrimitiveType() || reader.PeekKind(1) is TokenKind.Slash or TokenKind.OpenBrace || reader.CurrentTokenKind is TokenKind.OpenBracket or TokenKind.Self)
+            if (reader.CurrentTokenKind.IsPrimitiveType() || reader.PeekKind(1) is TokenKind.Slash or TokenKind.OpenBrace ||
+                reader.CurrentTokenKind is TokenKind.OpenBracket or TokenKind.OpenBrace or TokenKind.Self)
             {
                 return ParseType(ref reader, TypeContext.Type);
             }

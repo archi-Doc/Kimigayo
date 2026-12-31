@@ -880,18 +880,19 @@ public sealed partial class Binding
     // SPEC 15.3.6 (DECISIONS BU-221): of `lowers` in their order, the lower bound proven to outlive every other: each one proven to outlive
     // the one held so far replaces it; once a pair is incomparable (`conflict`: the one held and the first lower bound that neither outlives
     // nor is outlived by it, as indices; (-1, -1) with none), the first one proven to outlive every lower bound, whatever the order, none
-    // when none is. Proofs at `use` in `comparison`, whose cases are folded into one (SPEC 15.6.5; a call's: StrongestOf).
+    // when none is. Proofs at `use` in `comparison`, whose cases are folded into one (SPEC 15.6.5; a call's: StrongestOf); an end that rests is
+    // comparable with every other (SPEC 23.1.2, rule W; HoldsResting).
     private BoundOrigin? StrongestLowerBound(ReadOnlySpan<BoundOrigin> lowers, Koto use, in CallableInstance comparison, out (int Lower, int Floor) conflict)
     {
         conflict = (-1, -1);
         var held = -1;
         for (var i = 0; i < lowers.Length; i++)
         {
-            if (held < 0 || this.ProvesOriginOutlives(lowers[i], lowers[held], use, this.formingBody, comparison, RegionCases.Every))
+            if (held < 0 || Outlives(lowers[i], lowers[held], comparison))
             {
                 held = i;
             }
-            else if (conflict.Floor < 0 && !this.ProvesOriginOutlives(lowers[held], lowers[i], use, this.formingBody, comparison, RegionCases.Every))
+            else if (conflict.Floor < 0 && !Outlives(lowers[held], lowers[i], comparison))
             {
                 conflict = (held, i);
             }
@@ -907,7 +908,7 @@ public sealed partial class Binding
             var every = true;
             for (var k = 0; every && k < lowers.Length; k++)
             {
-                every = this.ProvesOriginOutlives(lowers[i], lowers[k], use, this.formingBody, comparison, RegionCases.Every);
+                every = Outlives(lowers[i], lowers[k], comparison);
             }
 
             if (every)
@@ -917,6 +918,10 @@ public sealed partial class Binding
         }
 
         return null;
+
+        bool Outlives(BoundOrigin longer, BoundOrigin shorter, in CallableInstance comparison)
+            => this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, comparison, RegionCases.Every) ||
+                this.HoldsResting(longer, shorter, RegionCases.Every.Fixed, new ProofLeaf(this, use, this.formingBody, comparison));
     }
 
     // SPEC 15.3.4, 10.7, 10.8 (DECISIONS BU-221): the Function Type pairs that a walk over a callee's Type and an actual one is inside, as the
