@@ -44595,7 +44595,8 @@ Entries of the Compiler Server Protocol's stages ([part one](<../proposals/2026-
   - **Gone:** `CheckInputSource.Disk`, `DiskInputSource`, `HashingInputSource`, every default that read the disk, `Project.TryCreate` without a source,
     `DesynchronizedInputException.Failure`.
   - **Cost.** A command keeps the bytes of its sources until it ends, beside their texts, which the compilation holds in any case: 3 KB for
-    the largest project stored here, 5 MB for 1,000 files of 5 KB.
+    the largest project stored here, 5 MB for 1,000 files of 5 KB. It asks the disk once more for each file, its time stamp, which only the
+    watch needs: 28 ms for 1,000 files, 0.7 % of `kimi check` there (T-436); a repair unit takes both from one open file (Q-1894, PLAN G4220).
   - **Rejected.** *A failure's text with the path cut out:* the host's words differ by language, and cutting is guessing. *An interface for the
     supplier:* one member, one form. *The revision in the unit's reader:* a command has none. *The commands on a full, closed catalogue:* it
     gathers inputs that a Product check does not read (part one, 8.1). *Each project of a command with observations of its own:* two states
