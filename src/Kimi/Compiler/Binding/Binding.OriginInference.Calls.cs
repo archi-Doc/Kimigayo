@@ -248,7 +248,7 @@ public sealed partial class Binding
                 foreach (var bound in row.Parents)
                 {
                     var stated = !this.NamesCall(bound.Origin) || (bound.Formed && IsDeclaringSlot(bound.Origin) && IsDeclaringSlot(node.Region));
-                    RelateRead(Recorded(bound.Origin) with { Argument = stated ? bound.Evidence : null }, new(node.Region), varying is null ? default : bound.Cases, bound.Formed && IsSlotVariable(node.Region));
+                    RelateRead(Recorded(bound.Origin) with { Argument = stated ? bound.Evidence : null }, new(node.Region), varying is null ? default : bound.Cases, bound.Formed && ReferenceEquals(bound.Evidence, call));
                 }
 
                 for (var i = 0; i < row.BelowCount; i++)
@@ -958,7 +958,7 @@ public sealed partial class Binding
             var (upper, form, held) = position == OriginVariance.Contravariant && !row.Waits ? default : this.CallUpper(at);
             if (row.Waits || (held && !ReadsLowerBounds(position, upper is not null)))
             {
-                return new(upper ?? form) { Waits = true };
+                return new(upper ?? (held ? form : null)) { Waits = true };
             }
 
             if (!ReadsLowerBounds(position, upper is not null))
@@ -1089,7 +1089,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (shortens && i >= row.Bounds && (given is null || this.WaitingAtoms(given) == AtomCount(given)))
+            if (shortens && i >= row.Bounds && (given is null || (this.NamesCall(given) && this.WaitingAtoms(given) == AtomCount(given))))
             {
                 held = true;
             }
