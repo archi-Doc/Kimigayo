@@ -260,10 +260,10 @@ owning collection, `{self.source}` for a Slice. Use the actual source; a newly r
 copied snapshot may still retain dependencies.
 
 `[Kimi]` Name an Origin by the value it comes from (`{self}`, `{x}`, `{x.source}`); declare one with `origin` only when
-no value supplies it.
+no value supplies it, in the header of the signature.
 
-Write a struct or enum header with a space, `struct View<T> {origin source}`, and write braces directly after the layer
-or Type name they bind to, `ref{a}/T`, `Slice<T>{s}`.
+Write an Origin header with a space on each side, `struct View<T> {origin source}`, `func first {origin a} (..)`, and
+write braces directly after the layer or Type name they bind to, `ref{a}/T`, `Slice<T>{s}`.
 
 ### 4.3. Callbacks
 
