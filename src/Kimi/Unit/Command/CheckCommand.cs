@@ -26,7 +26,7 @@ public sealed class CheckCommand : ISimpleCommand
         {
             if (options.Format == "json")
             {
-                // SPEC 23.3: one check unit through the shared check entry, written as one JSON document.
+                // SPEC 23.3: every selected unit through the shared check entry, written as one JSON document.
                 return CheckJsonOutput.Run(options, args, cancellationToken);
             }
 

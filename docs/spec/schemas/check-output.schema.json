@@ -37,6 +37,19 @@
         "accepted": { "type": "boolean", "description": "True exactly when this unit's outcome is Completed and none of its diagnostics has severity Error. A rejected unit has at least one Error." },
         "testPresence": { "enum": ["Yes", "No", "Unknown"], "description": "Product unit: Yes when the project's own sources contain a `#Test` function, No when they contain none and all parsed without source errors, otherwise Unknown; always Unknown for a Test unit." },
         "sources": { "$ref": "#/$defs/sources" },
+        "inputs": {
+          "type": "array",
+          "description": "Every file whose content this unit's check read, once each, in Unicode scalar order of the paths; for an accepted unit too. The directory listing, and a file that is absent or could not be read, are not listed.",
+          "items": {
+            "type": "object",
+            "required": ["path", "sha256"],
+            "additionalProperties": false,
+            "properties": {
+              "path": { "type": "string", "description": "The display path, spelled as in `sources`." },
+              "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "The hash of the bytes that were read." }
+            }
+          }
+        },
         "diagnostics": { "type": "array", "items": { "$ref": "#/$defs/diagnostic" } }
       }
     },
