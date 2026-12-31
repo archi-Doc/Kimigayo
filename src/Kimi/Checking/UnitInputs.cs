@@ -36,8 +36,9 @@ internal sealed class UnitInputs(Func<InputKey, InputState> supply) : CheckInput
     }
 
     /// <inheritdoc/>
+    /// <remarks>The names stand in the directory as this unit spells it: another unit may have asked for it in another case.</remarks>
     public override string[] GetFiles(string directory, string pattern)
-        => this.Require(InputKey.Listing(directory, pattern)).Names!;
+        => Array.ConvertAll(this.Require(InputKey.Listing(directory, pattern)).Names!, x => Path.Combine(directory, Path.GetFileName(x)));
 
     // The state of an input that a reader needs; its failure, an absence's included, is thrown as the host raised it.
     private InputState Require(InputKey key)

@@ -630,9 +630,10 @@ public sealed partial class Binding
         }
 
         // SPEC 8.6.1: what its Contract writes in a Constraint too, at the conforming Type: a projection there, which the Constraint names only resolved.
+        // One whose application failed (an Origin of its family that nothing declares, ApplyFamily) formed no Type: its record stands at the use.
         foreach (var projection in this.writtenProjections)
         {
-            if (projection.Signature is not null || ProjectionDeclarationOwner(projection.Use) is not ContractKoto contract)
+            if (projection.Signature is not null || ProjectionDeclarationOwner(projection.Use) is not ContractKoto contract || HirTables.TypeOf(((MemberAccessKoto)projection.Use).Right) is not { } written)
             {
                 continue;
             }
@@ -641,7 +642,7 @@ public sealed partial class Binding
             {
                 if (!path.Invalid && path.InheritedFrom is null && ReferenceEquals(path.Contract.Declaration, contract))
                 {
-                    PublishWellFormed(path, this.ContractType(HirTables.TypeOf(((MemberAccessKoto)projection.Use).Right)!, path.Scope, this.ConformanceSelf(path), normalize: false));
+                    PublishWellFormed(path, this.ContractType(written, path.Scope, this.ConformanceSelf(path), normalize: false));
                     PublishNamed(path);
                 }
             }
