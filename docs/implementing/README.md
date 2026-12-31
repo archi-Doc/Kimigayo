@@ -15,7 +15,7 @@ Updated: 2026-12-31 (W-763).
 
 Frozen on 2026-12-29 (DECISIONS Q83), and taken up again on the same day by the owner's own design (DECISIONS Q95).
 
-**Left** (PLAN G3285, G3500): Q-1762, the last measurement and check.
+**Left** (PLAN G3285): Q-1762, the last measurement and check.
 
 **Done of it:** Q-1759, the owner's commit (W-725); Q-1765 (W-726); Q-1761, one entrance for the readers of premises, and Q-1767, a projection's Origin is that of its class's key (W-727); Q-1760, several Origin correspondences of one Type (a Contract's law that makes them is an Error; DECISIONS Q98, R7-M800), and Q-1766, a Contract that no Type can meet is an Error (DECISIONS Q70, R7-M803) (W-728); Q-1482, the double Semantics, and Q-1768, one form of Function Types (W-730); Q-1796, two identities that the switch meets on dev (W-739); Q-1774 and Q-1777, how a use and a declaration ask the premises, Q-1780, a body always has cases, and Q-1666, the declaration's table and the switch to it (W-751, DECISIONS R7-M849).
 
