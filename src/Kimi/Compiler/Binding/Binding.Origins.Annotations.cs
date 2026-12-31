@@ -1078,8 +1078,8 @@ public sealed partial class Binding
     // pending Origin does: proven Owned over complete candidates, its atom reads as `static` (CompletedOrigin), so the slot as its
     // default; not, it records its missing Origin as at the header and its atom stays Unbound, resting on the failed slot (UnboundCause,
     // path b), so a relation or Type that names it rests by what it names, the other operands of its meet judged (Rests, rule W; A5's
-    // Dependent end and MeetNode). A slot that its signature must write (SPEC 15.4.3 rule 2) fails so too, and in a named function's result the Types around it
-    // rest on it, as where a header fails while it binds, so its callers rest (IncompleteSignature). A literal of a call that selects nothing, which is never
+    // Dependent end and MeetNode). A slot that its signature must write (SPEC 15.4.3 rule 2) fails so too, and a named function's has no Type then and the Types
+    // around it rest on it, as where a header fails while it binds, so its callers rest (IncompleteSignature). A literal of a call that selects nothing, which is never
     // published, has no verdict there: the Origins of its inputs rest on the call.
     private void JudgeDeferredDefault(in BindingObligation obligation)
     {
@@ -1092,9 +1092,13 @@ public sealed partial class Binding
 
         if (row.Signature is { } signature && !this.LendsOneOrigin(signature, slot, obligation.Body))
         {
-            for (var at = slot; !signature.IsAnonymous && !ReferenceEquals(at.Parent, signature); at = at.Parent!)
+            if (!signature.IsAnonymous)
             {
-                this.CompleteDependent(at.Parent!, at);
+                WriteCompletion(slot, null);
+                for (var at = slot; !ReferenceEquals(at.Parent, signature); at = at.Parent!)
+                {
+                    this.CompleteDependent(at.Parent!, at);
+                }
             }
 
             return;

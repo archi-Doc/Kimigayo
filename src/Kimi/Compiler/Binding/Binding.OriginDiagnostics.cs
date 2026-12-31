@@ -404,6 +404,11 @@ public sealed partial class Binding
     // several slots gets none. Each ends this record: what the body gives is a requirement of its own. The Note says what a choice promises, and how a pair takes a name.
     private static void ReportUnwrittenOrigin(Koto slot, DiagnosticCollection? store, in BindingProblem problem, FunctionKoto signature, ReadOnlySpan<ProblemFact> facts)
     {
+        if (store is null)
+        {
+            return;
+        }
+
         var (lenders, related) = (new string[facts.Length], new (string Role, Koto In, SourceSpan Span, string? Label)[facts.Length]);
         var (origins, unnamed, notes) = (new List<string>(), new List<FunctionParameterKoto>(), new List<string>());
         var (every, least) = (true, false);
@@ -414,9 +419,9 @@ public sealed partial class Binding
             related[i] = ("parameter", signature, SourceSpan.FromBounds(parameter.InternalNameSpan.Start, Math.Max(parameter.InternalNameSpan.End, parameter.Type.Span.End)), null);
             least |= (facts[i].Value & 2) != 0;
 
-            // What the input's own braces write, else the parameter's name (SPEC 15.2.1); a parameter `_` and an input `s/T` without braces (8.1.1) give none.
+            // What the input's own braces write, else the parameter's name (SPEC 15.2.1); an input `s/T` without braces has none (8.1.1).
             if ((UseNode(parameter.Type) is TypeSemanticsKoto { Type: not null, OriginExpression: { } written } ? written.ToString()
-                : parameter.InternalName == "_" || TryPairLayer(HirTables.TypeOf(parameter.Type), out _, out _) ? null : parameter.InternalName) is { } origin)
+                : TryPairLayer(HirTables.TypeOf(parameter.Type), out _, out _) ? null : parameter.InternalName) is { } origin)
             {
                 origins.Add(origin);
                 if (notes.Count == 0 && origin != "static")
@@ -447,10 +452,10 @@ public sealed partial class Binding
         }
 
         DiagnosticRepairFact[]? repairs = null;
-        if (store is not null && BracesAt(slot) is var at and >= 0)
+        if (BracesAt(slot) is var at and >= 0)
         {
             var document = slot.CodeContext.SourceDocument;
-            var exclusive = HirTables.TypeOf(slot) is { } type && IsExclusive(type.Semantics);
+            var exclusive = slot is TypeSemanticsKoto layer && IsExclusive(layer.SemanticsKind); // SPEC 15.2.3: such a layer takes no `static`.
             repairs = [.. origins.Where(x => !exclusive || x != "static").Select(x => $"{{{x}}}").Concat(meet is null ? [] : [meet])
                 .Select(x => new DiagnosticRepairFact(RepairKind.InsertToken, [x], [store.Edit(new(at, 0), x, document)], RepairConditionSet.None))];
         }
@@ -463,12 +468,12 @@ public sealed partial class Binding
     // one slot; -1 for a Type of several slots, each of which is written by itself (15.4.1).
     private static int BracesAt(Koto slot)
     {
-        if (slot is TypeSemanticsKoto { Type: not null } layer)
+        if (slot is TypeSemanticsKoto { Type: not null, IsTransparentWrapper: false } layer)
         {
             return layer.Span.Start + (layer.SemanticsParameter ?? layer.SemanticsKind.ToText()).Length;
         }
 
-        if (HirTables.TypeOf(slot) is not { } type || (type.Kind != BoundTypeKind.Slice && type.Symbol?.Schema?.Origins.Count != 1))
+        if (HirTables.Symbol(UseNode(slot))?.Schema?.Origins.Count != 1)
         {
             return -1;
         }
