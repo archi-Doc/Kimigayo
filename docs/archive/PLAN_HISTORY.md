@@ -1902,3 +1902,9 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G3289** is one with G2608 (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
   - **G3902** is one with G3412 (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
   - **G3911** is one with G3901 (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - **G3327** is one with G1141 (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - **G3258** is one with G2211 (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - **G3790** is one with G2211 (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - **G4035** is one with G2211 (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - **G3676** is one with G1913 (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
+  - **G2200** is one with G1913 (2026-12-31, Front's study `artifacts/units/f-repairs/rows2/study-b.md`, run on dev 1c10f4b8a).
