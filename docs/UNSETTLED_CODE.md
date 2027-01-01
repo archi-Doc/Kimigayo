@@ -3783,3 +3783,68 @@ public func main()
 - **Today:** accepted, before Q-1905 and after it; the executable ends normally at O0 and O2.
 - **Cause:** by reading, `AddInlinePart` leaves out a projection without evidence as a dependent of an error, though an identity alone tells here that `Box<U>` has the Contract (`artifacts/units/next/dual/design.md`, section 10).
 - **Why it is not fixed:** nobody can say in one line what the program does. No harm has been shown. (Q-1905, 2027-01-01)
+
+## UC290 A comparison whose operand looks like a Type, beside a second one before a `(` on the same line
+
+- **Program:** `f(i<1e5, c>(d))`; also `i<p.x/c`, `i<(p).x`, `i<(n - 1)/m`, `i<[1, 2].length` (`artifacts/units/f-repairs/less/p/w-*`, `artifacts/units/f-repairs/less/rv/p/d-group-division-v`).
+- **Right by SPEC:** valid (F.9.3, rule 2: `<1e5, c>` is no TypeArguments).
+- **Today:** read as `f(i<..>(d))`, records at the call (dev W-774 and W-777). No harm: it is refused.
+- **Slowness, the same read:** comparisons with closed lists between them, thousands on one line (`i<n, id<u8>, `, 8,000 times), are read again to the line's end: 2.1 s (dev W-774: 0.5 s); calls nested in one another, each compared with spaces (`f(f(x).n < 2).n < 2`), 8,000 deep, step back over each other's groups: 0.19 s, 32,000 deep 3.3 s (dev: 2 and 7 ms).
+- **Cause:** `Tokenizer.ReadsAsTypeArguments` is no parser of Types: it knows the last character and the open brackets.
+- **Why it is not fixed:** only a `(` or a `.` directly behind the `>` shows it, where the second comparison needs no parentheses at all; a space before the `<` ends it. (Q-1920, 2027-01-01)
+
+## UC292 The direction of an arithmetic Contract is not asked where one side is read through a projection
+
+- **Programs:** `artifacts/units/f-repairs/g170c2/c5/q/ar-proj{,-mk}{,-rev}-i`, `artifacts/units/f-repairs/g170c2/c5/r/sum{,-beside}{,-rev}-i` (eight): a struct with `S<V>.(Q).Z is Addable<W>` beside `S<W>.(Q).Z is LeftAddable<V>`.
+- **Right by SPEC:** invalid: both directions of one pair are stated. The plain twin `ar-plain-i` has `ArithmeticDirection_Kd`, and in a function the same clauses are refused.
+- **Today:** accepted since the switch of G170 (W-751; Q-1666); before it `ArithmeticDirection_Kd`.
+- **Why it is not fixed:** no caller can meet both directions: two Types that conform so are refused at the second conformance (`InvalidArithmeticConformance_Kd`), so no harm can come of it, and nobody can say what such a program is for. (G170's last run, 2027-01-01)
+
+## UC293 A comparison as the key of a Dictionary, behind an entry whose value is one, over two lines
+
+- **Program:** `[true: a<b,` with `c>=d: false]` in the next line, or `[true: a < b,` with `c > (d): false]` (`artifacts/units/f-repairs/less/rv/p/d-dict-ge-lines-v`, `artifacts/units/f-repairs/less/rv/p/d-dict-lines-v`).
+- **Right by SPEC:** valid.
+- **Today:** refused since W-777 (Q-1920); dev W-776 accepts both. No harm.
+- **Cause:** `Tokenizer.IsTypePosition` takes the `:` of an entry for an annotation's.
+- **Why it is not fixed:** a Dictionary whose keys are the results of comparisons has two entries at most, and no line says what it is for. Keys that are a string, a number or a Name are read rightly (`artifacts/units/f-repairs/less/rv/p/d-dict-words-v`). (Q-1920, 2027-01-01)
+
+## UC294 A Type parameter that a clause makes another name of a known Type, and that only a callback's signature shows
+
+- **Program:** `artifacts/units/f-repairs/q1762/rest/p/n2-typed-v`:
+
+  ```kimi
+  func q<F, A, Z>(f: F, a: A) -> ()
+      F is Callable<(Z) -> ()>
+      Z is A
+      f(a@move)
+  func run(n: i32) => q(h, n)          // func h(x: i32) -> ()
+  ```
+  Of the same kind `n2-{idle,rev,clfirst,i32,clo}-v`, `n3-{is,isref,param}-v`, `n5-{out-is,opt}-v`, `ev-ctoris-v` there, and 29 rewritten programs of G170's last run.
+- **Right by SPEC:** valid (10.8, Call-signature matching: the signature of `h` gives Z; then `Z is A` is proven).
+- **Today:** `UnboundTypeArgument_Kd` at the call, on every compiler asked, W-724 (d3ca78470f) the oldest.
+- **Cause:** the signature of the clause is read in the callee's view (`CallableContractType`), where `Z is A` gives Z the name A, so no slot is left to match (by reading).
+- **Why it is not fixed:** Z says nothing that A does not, so nobody writes it. What people write is accepted: one name, `I.Item is E`, `I.Item is (K, V)`, `I.Item is Option<V>`, `B is Keep<V>` (`ev-{pair,opt,eq,by,by2}-v`, `n2-src-*-v`). Way out: one name. No harm: it is refused.
+
+## UC295 Two laws of a family that only together make it one Type at every lifetime
+
+- **Program:** `artifacts/units/f-repairs/q1762/rest/p/h4-law-v` (from `artifacts/units/m-conv/p/f-repairs/g3285/rv/p/hc4-v`): in a child Contract `associate Fam.Y{origin o, _} is Self.(Fam).X{o}` beside `associate Fam.X{origin o} is Self.(Fam).Y{static, o}`.
+- **Right by SPEC:** valid (8.2.3, Equivalents): `X{o}` is `Y{static, o}`, which is `X{static}`, so `X{static}` is an equivalent of both families for every Origin. It is no exchange of Origins (DECISIONS Q98).
+- **Today:** `UnprovenConstraint_Kd` at the Contract; W-724 accepts it, W-750 refuses it, by reading since Q-1760 (W-728, DECISIONS R7-M800). With the covering Type written, `associate Fam.Y{_, _} is Self.(Fam).X{static}`, it is accepted (`h4-cov-v`).
+- **Cause:** `IdentityClasses.Covered` looks for the covering Type among the members that are written (by reading).
+- **Why it is not fixed:** no line can say what a Contract with the two laws is for. No harm: it is refused.
+
+## UC296 A written `@uniq` of a literal over two overloads, one of which would borrow it a second time
+
+- **Program:** `o(5@uniq)` over `o(a: uniq/i64)` and `o(a: ref/i32)`: `artifacts/units/f-repairs/litref/rv/p/b-uniqref32`.
+- **Right by SPEC:** the first function (10.2.2, Expected-Type fitting before Cross-Semantics).
+- **Today:** `AmbiguousBinding_Kd` since W-778 (Q-1921, DECISIONS R7-M911); dev W-776 ran the second.
+- **Cause:** `CheckedClass` calls every borrow value at every `s/U` Expected-Type fitting.
+- **Why it is not fixed:** two overloads that differ by `uniq` and `ref` and by the number's width at once, called with a literal: no line says what it is for. Way out: `5@i64@uniq`. No harm: it is refused.
+
+## UC297 A borrowed literal at the right of a user's operator whose parameter reads through a borrow
+
+- **Program:** `v * 2@ref` at a user's `Multipliable<i64>`: `artifacts/units/f-repairs/litref/rv/p/d-vmul64`.
+- **Right by SPEC:** valid (13.3.4; the author's label, .7).
+- **Today:** refused, before W-778 too.
+- **Cause:** the position hands `U` and not `ref/U`, as at `ages[5@ref]` (PLAN G3910).
+- **Why it is not fixed:** nobody writes the borrow: `v * 2` works. No harm: it is refused.
