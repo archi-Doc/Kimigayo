@@ -530,6 +530,9 @@ public sealed class BoundOrigin
     // every other atom, a Type parameter's and a pair target's included. The readers that relate such an atom by its parts read it.
     internal BoundType? Projection => this.OwnedType is { Kind: BoundTypeKind.AssociatedProjection } type ? type : null;
 
+    // SPEC 8.2.3, 15.2.3: the Type of an owned atom that a view may have under another name: an unresolved projection, or the target made of a Type (BoundType.Stands).
+    internal BoundType? Named => this.Projection ?? (this.OwnedType is { Stands: not null } made ? made : null);
+
     // SPEC 15.6.5, 15.3.4 (DECISIONS R7-M363): the declaration whose contract this atom belongs to, set when the atom is created: its
     // binder, except an owned atom's, which is its parameter's declaring declaration (Binding.OwnedOrigin). The ownership predicates read it
     // (Binding.InContract); identity, the interner's key and the atoms' order stay the binder's.
