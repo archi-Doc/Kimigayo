@@ -634,23 +634,23 @@ internal sealed partial class TyCtxt
     private Binding.HandedCallable Unseen(BoundType[] inputs, BoundType result, Koto? binder, BoundType? value)
         => new(null, this.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [inputs.Length == 0 ? BoundType.Unit : this.Tuple(inputs), result]), binder, value, null, null);
 
-    // The declared Types that the Types hold at any depth in a view (HandedFunctions), each once: of a Closure also what it captured as its own Type names it, which its destruction destroys (SPEC 16.3).
+    // The declared Types that the Types hold at any depth, each once, by the forms that the view gives: of a Closure what it captured, as its own Type names it, which its destruction destroys (SPEC 16.3).
+    // Past FlowBound Types the list of the functions is a subject (HandedFunctions), so nothing is decided by this one.
     private HashSet<BoundType> Bounded(BoundType[] types, Binding.RetentionView view)
     {
         var (bounded, met, held) = (new HashSet<BoundType>(ReferenceEqualityComparer.Instance), new HashSet<BoundType>(ReferenceEqualityComparer.Instance), new Queue<BoundType>(types));
-        while (held.TryDequeue(out var type))
+        while (met.Count <= FlowBound && held.TryDequeue(out var type))
         {
             if (!met.Add(type))
             {
                 continue;
             }
 
-            this.HandedFunctions(type, [], view);
-            foreach (var read in this.handedRead)
-            {
-                bounded.UnionWith(this.handedCallables[read].Bounded);
-                Array.ForEach(this.handedCallables[read].Callables, x => Array.ForEach(x.Kind == BoundTypeKind.Closure ? (BoundType[])x.Components : [], held.Enqueue));
-            }
+            _ = this.HandedCallables(type, out _);
+            var parts = this.handedCallables[type];
+            bounded.UnionWith(parts.Bounded);
+            Array.ForEach(parts.Callables, x => Array.ForEach(x.Kind == BoundTypeKind.Closure ? (BoundType[])x.Components : [], held.Enqueue));
+            Array.ForEach(Array.FindAll(Array.ConvertAll(parts.Hidden, x => binding.InView(x, view)), x => binding.Readable(x, binding.PrepareTypeStorage(x))), held.Enqueue);
         }
 
         return bounded;
