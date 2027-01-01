@@ -15,7 +15,7 @@
 //   that an exclusive position leads to), Relations (where a Loan goes on to while a relation lasts);
 // - what a location does with them: Solve (the view's loop), Loans (what it issues), Deliveries and Contracts (the graph of each body that runs
 //   there, a CallFlow), Carrying (the transfer), Endings (what a destruction in place ends), Inputs (the markers of a specialization's inputs);
-// - what a check meets: Liveness (which parts are live), Readings (the slots of a holder), Accesses, Activations and Effects (what the location
+// - what a check meets: Liveness (which parts are live), Parts (what a part's bit stands for), Readings (the slots of a holder), Accesses, Activations and Effects (what the location
 //   does to a Place), CheckSets and Candidates (the Loans met), Checks (whether two conflict), Defaults (a default template's own rules), Locations
 //   (the driver of these);
 // - what is recorded: Causes (rule W), Witnesses and Reports.

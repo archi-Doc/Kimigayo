@@ -1,17 +1,16 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
-using System.Numerics;
-
 namespace Kimi.Compiler.Mir;
 
 // A5's check sets (A3 5, E5 and E13 (1), (5); SPEC 15.6.3; PLAN G3008): what an access at a location meets: the Loans in the slots of E and of the
-// holders live after it, but one that it stores whole, and those of the values that it takes. One gather for each location makes every access's
-// set, in passes: the live holders (Based), with those that a later Drop alone uses, by parts, where one of the parts may be (MirInit.Holds); what the location puts into a slot of a holder live after it, or into E (Stored); a borrow's own value
+// parts live after it (MirBorrows.Liveness), but one that it replaces, and those of the values that it takes. One gather for each location makes every
+// access's set, in passes: the live parts (Based); what the location puts into a slot of a part live after it, or into E (Stored); a borrow's own value
 // and the parents that it goes through (Parented); an observing destruction's value (Observed); what an activated reservation's holder refers to
-// (Seeded); each operand's value in operand order, so a Loan keeps the first operand that has it (Valued); each operand's root in reverse, so it
-// keeps the last (Rooted). Last the drop tier (DECISIONS R4-M153): from each holder live after the location only as a drop holder, Based and Stored
-// again.
-// Input: the state before the location, the location's entries (MirBorrows.Carrying), each web's readings (MirBorrows.Readings), the live holders.
+// (Seeded); each operand's value in operand order, so a Loan keeps the first operand that has it (Valued); the part that each operand uses in reverse,
+// so it keeps the last (Rooted). Last the drop tier (DECISIONS R4-M153): from each part live after the location only by a Drop past the destruction
+// walk's bound, Based and Stored again.
+// Input: the state before the location, the location's entries (MirBorrows.Carrying), each web's readings (MirBorrows.Readings), the live parts, what
+// each stands for (MirBorrows.Parts).
 // Invariants: a holder's Type names the positions of what it borrows, so its own readings have those Loans: no pass follows a Loan to the local that
 // it lends. A pass reads each reading once, and one set of Loans in at most two slots, which is all that an activation asks to tell apart.
 // Must not: read a Type for what a value carries, or decide a conflict (MirBorrows.Checks); the elements found become candidates
@@ -25,7 +24,7 @@ internal sealed partial class MirBorrows
     private const byte Seeded = 16;
     private const byte Valued = 32;
     private const byte Rooted = 64;
-    private const byte DropTier = 128; // A Based or Stored pass of the drop tier, from a holder live only as a drop holder.
+    private const byte DropTier = 128; // A Based or Stored pass of the drop tier.
     private const int None = int.MinValue; // No via, operand or candidate.
     private const int Taken = -2; // A witness: the access's own location, whose operation uses the value that carries the Loan.
     private const int Outside = -3; // A via: E, the storage that the caller sees; any other via is the path of a live part.
@@ -82,7 +81,7 @@ internal sealed partial class MirBorrows
         this.markSeen.AsSpan(0, this.loanBase).Clear();
         this.markKept.AsSpan(0, this.loanBase).Clear();
         this.Work += (2 * reads) + (4 * this.loanCount) + keys + (2 * this.loanBase);
-        if (this.unsure)
+        if (this.lanes > 1)
         {
             MirDataflow.Grow(ref this.markDropped, this.loanBase);
             this.markDropped.AsSpan(0, this.loanBase).Clear();
@@ -90,7 +89,7 @@ internal sealed partial class MirBorrows
         }
     }
 
-    // The gather of a location's check sets; `storing`: the local that the location stores whole, -1 for none.
+    // The gather of a location's check sets; `storing`: the path that the location replaces, -1 for none.
     private void Gather(ulong[] state, MirLocation at, int storing)
     {
         this.stamp++;
@@ -98,63 +97,67 @@ internal sealed partial class MirBorrows
         this.BasePass(state, storing);
         this.StoredPass(Stored);
         this.TakenValues(state, at);
-        for (var path = this.unsure ? 0 : moves.Paths.Length; path < moves.Paths.Length; path = moves.Paths[path].End)
+        for (var path = this.lanes > 1 ? this.NextLive(0, 1) : -1; path >= 0; path = this.NextLive(path, 1))
         {
-            this.Work++;
-            if (this.IsLive(path, Unsure) && !this.IsLive(path, Uses))
-            {
-                this.dropVia = path;
-                this.Pass(Based | DropTier);
-                this.hearing = this.instance;
-                this.Live(state, path, storing);
-                this.StoredPass(Stored | DropTier);
-            }
+            this.dropVia = path;
+            this.Pass(Based | DropTier);
+            this.hearing = this.instance;
+            path = this.Live(state, path, storing);
+            this.StoredPass(Stored | DropTier);
         }
     }
 
-    // The Based pass: E and the live holders, one that only a Drop of parts uses where such a part may be; also Entry(B)'s gather (MirBorrows.Defaults), where nothing is stored.
+    // The Based pass: E and the live parts; also Entry(B)'s gather (MirBorrows.Defaults), where nothing is stored.
     private void BasePass(ulong[] state, int storing)
     {
         this.Pass(Based);
         this.hearing = this.instance;
         this.heard[Reading(Escaped, shared: false)] = this.instance;
         this.Read(state, Reading(Escaped, shared: false), Outside);
-        this.Work += this.LiveWords / Lanes;
-        for (var word = 0; word < this.LiveWords; word += Lanes)
+        this.Work++;
+        for (var path = this.NextLive(0, 0); path >= 0; path = this.NextLive(path, 0))
         {
-            for (var bits = this.live[word]; bits != 0; bits &= bits - 1)
+            path = this.Live(state, path, storing);
+        }
+    }
+
+    // A live path: what stands at the positions that its own bit stands for, or, of one that the location replaces, what the location puts there. Gives
+    // the next path that is still to be read: a whole part has what those below it have.
+    private int Live(ulong[] state, int path, int storing)
+    {
+        var at = moves.Paths[path];
+        var replaced = storing >= 0 && path >= storing && path < moves.Paths[storing].End;
+        var web = replaced ? this.WebAfter(at.Local) : this.current[at.Local];
+        var whole = this.IsWhole(path);
+        if (whole && at.Parent < 0)
+        {
+            foreach (var reading in this.ReadingsOf(web))
             {
-                var path = ((word / Lanes) << 6) + BitOperations.TrailingZeroCount(bits);
-                if (moves.Paths[path].Parent < 0)
+                this.Hear(state, reading, path, replaced);
+            }
+        }
+        else
+        {
+            this.Work += this.Shown(path).Length + 1;
+            foreach (var shown in this.Shown(path))
+            {
+                foreach (var slot in this.SlotsOf(this.SpotOf(web, shown >> 1)))
                 {
-                    this.Live(state, path, storing);
+                    this.Hear(state, Reading(slot, (shown & 1) != 0), path, replaced);
                 }
             }
         }
 
-        for (var path = this.parted ? 0 : moves.Paths.Length; path < moves.Paths.Length; path = moves.Paths[path].End)
-        {
-            this.Work++; // Before a chain's first location each such local counts.
-            if (this.IsLive(path, Parts) && !this.IsLive(path, Uses) && (this.advanced < 0 || init.Holds(this.advanced, moves.Paths[path].Local)))
-            {
-                this.Live(state, path, storing);
-            }
-        }
+        return whole ? at.End : path + 1;
     }
 
-    // A live local, by its path: what stands in its slots, or in those that it has after the location where that stores it whole, what the location puts there.
-    private void Live(ulong[] state, int path, int storing)
+    // A reading of a live path, for the Stored pass too; not read where the location replaces what stands there.
+    private void Hear(ulong[] state, int reading, int path, bool replaced)
     {
-        var local = moves.Paths[path].Local;
-        var alone = Reading(0, this.LivesAlone(local));
-        foreach (var kept in this.ReadingsOf(local == storing ? this.WebAfter(local) : this.current[local]))
+        this.heard[reading] = this.instance;
+        if (!replaced)
         {
-            var reading = kept | alone;
-            this.heard[reading] = this.instance;
-            if (local != storing)
-            {
-                this.Read(state, reading, path);
-            }
+            this.Read(state, reading, path);
         }
     }
 
@@ -229,12 +232,9 @@ internal sealed partial class MirBorrows
         for (var j = this.operating.Count - 1; operands && j >= 0; j--)
         {
             this.Pass(Rooted, j);
-            if (this.operating[j] is { Kind: not MirOperandKind.Const, Place.Root: >= 0 and var root } && this.holding[root])
+            if (this.operating[j] is { Kind: not MirOperandKind.Const } operand)
             {
-                foreach (var reading in this.ReadingsOf(this.current[root]))
-                {
-                    this.Read(state, reading, this.PathOf(root));
-                }
+                this.Value(state, this.Inline(operand.Place));
             }
         }
     }

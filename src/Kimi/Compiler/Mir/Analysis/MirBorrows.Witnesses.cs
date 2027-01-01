@@ -57,7 +57,7 @@ internal sealed partial class MirBorrows
                 var (start, count) = this.touched[this.Location(block, i)];
                 for (var t = start; t < start + count; t++)
                 {
-                    if ((this.touches[t].Flags & (Kills - 1)) != 0 && this.touches[t].First <= path && path < this.touches[t].End)
+                    if (this.touches[t].Flags != Kills && this.touches[t].First <= path && path < this.touches[t].End)
                     {
                         return this.Subject(new(block, i));
                     }

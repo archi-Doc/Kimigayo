@@ -142,9 +142,6 @@ internal sealed partial class MirBorrows
         return carried;
     }
 
-    // Whether none of the parts of a local that can be written through is used after the location, where it has such parts.
-    private bool LivesAlone(int local) => this.HasWriter(local) && !this.IsLive(this.PathOf(local), Writes);
-
     // Whether a value counts as a shared reference (SPEC 15.6.2): a `ref`, an `objref`, a Slice, or another Copy value that shows no exclusive reference.
     // One without a position, a raw pointer too, has nothing that a Loan stands at.
     private bool CountsShared(BoundType? type)
@@ -240,7 +237,7 @@ internal sealed partial class MirBorrows
     {
         var mark = Markers + candidate;
         var met = (this.markSeen[mark] == this.stamp ? MirOutcome.Decided : MirOutcome.None)
-            .Join(this.unsure && this.markDropped[mark].Stamp == this.stamp ? MirOutcome.Deep : MirOutcome.None);
+            .Join(this.lanes > 1 && this.markDropped[mark].Stamp == this.stamp ? MirOutcome.Deep : MirOutcome.None);
         if (met.IsNone || this.Covered(this.body.Common(this.Source(at).Scope, this.body.Locals[candidate].Source.Scope), -1, -1))
         {
             return;

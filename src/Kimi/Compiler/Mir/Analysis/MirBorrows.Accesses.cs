@@ -16,10 +16,8 @@ internal sealed partial class MirBorrows
     // Destruction's, by case Type and the view's cases of the binders it reads (TyCtxt.CasesOf), both by reference.
     private readonly Dictionary<(BoundType Type, PairCase[] Cases), MirOutcome> destructions = [];
     private readonly List<MirDropStep> dropSteps = []; // MirDropTable.Destroyed's steps of the Drop being read (Droppings).
-    private readonly List<BoundType> droppedTypes = []; // The Types the view's Drops destroy whole, each Drop's range once (droppings).
-    private readonly HashSet<int> dropParts = []; // The Move Paths below a local that the view's Drops destroy whole, observing them.
     private (BindingSymbol? Definition, ulong Version) destructionsOf; // The definition and program version the destructions are for.
-    private (AccessKind Kind, int Start, int Count, bool Parted)[] droppings = []; // By block: how its Drop destroys its Place, its droppedTypes, whether what it observes are parts of a local (dropParts).
+    private (AccessKind Kind, int Start, int Count)[] droppings = []; // By block: how its Drop destroys its Place, and its run in dropUses.
     private Access[] accesses = [];
     private int accessCount;
 
@@ -63,14 +61,16 @@ internal sealed partial class MirBorrows
     // How each of the view's Drops destroys its Place (pre-pass): by what A2's
     // group destroys (MirDropTable.Destroyed, as A4's Dropped reads it; SPEC 16.3.2: only the remaining parts), shallowly where no part
     // is destroyed whole (an Elide group), else as the strongest destruction among the Types destroyed whole: unclassified, then
-    // observing (Destruction). Each Drop lists those Types once (droppedTypes); a Drop without a row (a body
+    // observing (Destruction); and what it uses (MirBorrows.Parts). A Drop without a row (a body
     // over the analyses' arena limit, R4-M15a) destroys its Place's case Type. Each Drop is read under its own site, as its readers' sites
     // were, so a refusal the walk forms keeps the Drop's statement.
     private void Droppings()
     {
         MirDataflow.Grow(ref this.droppings, this.body.Blocks.Length);
-        this.droppedTypes.Clear();
-        this.dropParts.Clear();
+        MirDataflow.Grow(ref this.parts, moves.Paths.Length);
+        this.parts.AsSpan(0, moves.Paths.Length).Clear();
+        this.shownAt.Clear();
+        this.dropUses.Clear();
         for (var block = 0; block < this.body.Blocks.Length; block++)
         {
             if (this.body.Blocks[block].Terminator is not { Kind: MirTerminatorKind.Drop, Place: var place })
@@ -79,73 +79,36 @@ internal sealed partial class MirBorrows
             }
 
             var site = this.OpenAt(this.Location(block, this.body.Blocks[block].Count));
-            var start = this.droppedTypes.Count;
+            var start = this.dropUses.Count;
             var type = cases.TypeOf(place);
             var kind = AccessKind.Destroy;
-            var parted = true;
             var group = this.program.Drops.Group(this.body.Ordinal, block, this.view);
             if (group < 0)
             {
-                this.droppedTypes.Add(type);
-                parted = false;
+                kind = this.Destruction(type);
+                this.Observing(place, type);
             }
             else
             {
                 this.program.Drops.Destroyed(types, this.body.Ordinal, group, type, cases.View, this.dropSteps);
-                foreach (var step in this.dropSteps)
+                foreach (ref readonly var step in CollectionsMarshal.AsSpan(this.dropSteps))
                 {
-                    if (step.Kind is MirDropStepKind.Whole or MirDropStepKind.Run && !this.DropsType(start, step.Type))
+                    if (step.Kind is MirDropStepKind.Whole or MirDropStepKind.Run && this.Destruction(step.Type) is not AccessKind.Destroy and var destruction)
                     {
-                        this.droppedTypes.Add(step.Type);
-                    }
-
-                    if (step.Kind is MirDropStepKind.Whole or MirDropStepKind.Run && this.Destruction(step.Type) == AccessKind.Observe)
-                    {
-                        parted &= this.DropsPart(step);
+                        kind = kind == AccessKind.Unclassified ? kind : destruction;
+                        this.Observing(place, step);
                     }
                 }
 
                 this.dropSteps.Clear();
             }
 
-            for (var i = start; i < this.droppedTypes.Count && kind != AccessKind.Unclassified; i++)
-            {
-                var destruction = this.Destruction(this.droppedTypes[i]);
-                kind = destruction == AccessKind.Destroy ? kind : destruction;
-            }
-
-            this.droppings[block] = (kind, start, this.droppedTypes.Count - start, parted && kind == AccessKind.Observe);
+            this.droppings[block] = (kind, start, this.dropUses.Count - start);
             types.CloseSite(site);
         }
 
-        this.Work += this.body.Blocks.Length + this.droppedTypes.Count;
-    }
-
-    // Whether what a step destroys is a part of a local, listed in dropParts, or the local itself or a Place without a Move Path.
-    private bool DropsPart(in MirDropStep step)
-    {
-        var path = this.program.Drops.RowsOf(this.body.Ordinal)[step.Row >= 0 ? step.Row : step.Parent].Path;
-        var part = path >= 0 && moves.Paths[path].Parent >= 0;
-        if (part)
-        {
-            this.dropParts.Add(path);
-        }
-
-        return part;
-    }
-
-    // Whether the Drop whose Types start at start already lists a Type: a fixed array's several Runs of one element Type read alike.
-    private bool DropsType(int start, BoundType type)
-    {
-        for (var i = start; i < this.droppedTypes.Count; i++)
-        {
-            if (ReferenceEquals(this.droppedTypes[i], type))
-            {
-                return true;
-            }
-        }
-
-        return false;
+        this.lanes = this.dropUses.Exists(static x => x.Lane == Unsure) ? 2 : 1;
+        this.Work += this.body.Blocks.Length + this.dropUses.Count;
     }
 
     // How destroying a value of a case Type accesses it, read off the walks' answer (MirTypes.Observation): observing where decided or Limit,
