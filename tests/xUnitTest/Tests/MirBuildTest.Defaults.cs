@@ -297,12 +297,12 @@ public sealed partial class MirBuildTest
     [InlineData("objref", SemanticsKind.ObjRef, "v.peek()")]
     [InlineData("ref", SemanticsKind.Ref, "2 + v.peek()")]
     [InlineData("objref", SemanticsKind.ObjRef, "2 + v.peek()")]
-    [InlineData("ref", SemanticsKind.Ref, "if v.peek() > 0 => v.peek() else => 3")]
+    [InlineData("ref", SemanticsKind.Ref, "if v.peek() > 0 => v.peek() else => v.stop()")] // A call that does not complete goes on to its check target.
     public void ACopysInheritedReceiverKeepsItsSemantics(string word, SemanticsKind semantics, string value)
     {
         var body = Body(
-            $"contract Peek: ObjectPayload\n    func peek(self: {word}/Self) -> i32\nopen struct Base\n    Self is Peek\n    public init() => ()\n    public func peek(self: {word}/Self) -> i32 => 1\n" +
-            $"struct Leaf : Base\n    public init() : base() => ()\nfunc show<T>(v: {word}/T, n: i32 = {value}) -> i32\n    T is Peek\n    return n\nfunc run(v: {word}/Leaf) -> i32 => show(v)\npublic func main() => ()\n",
+            $"contract Peek: ObjectPayload\n    func peek(self: {word}/Self) -> i32\n    func stop(self: {word}/Self) -> Never\nopen struct Base\n    Self is Peek\n    public init() => ()\n    public func peek(self: {word}/Self) -> i32 => 1\n" +
+            $"    public func stop(self: {word}/Self) -> Never => $abort(\"stop\")\nstruct Leaf : Base\n    public init() : base() => ()\nfunc show<T>(v: {word}/T, n: i32 = {value}) -> i32\n    T is Peek\n    return n\nfunc run(v: {word}/Leaf) -> i32 => show(v)\npublic func main() => ()\n",
             "run");
         Assert.Equal(
             [semantics],

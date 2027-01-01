@@ -9,9 +9,8 @@ namespace Kimi.Compiler.Mir;
 // under the call's substitution (Defaults), its value is a copy of the template's MIR in the calling body, folded once under that
 // substitution. Each statement and terminator of a copy is its template's, folded: at its template's location, in the copy's scopes under
 // the one Inlined at the call; its case decides a PairAcquire's rvalue again (ByCase), its folded key a keyed view's form (First) and the
-// Self it closes an inherited witness's receiver (TyCtxt.ProjectedReceiver). Only the pending slots, the prologue's borrows (Defaults)
-// and those receivers' borrows are the caller's. Whether the substitution instantiates the copy is
-// decided before it is written, so none is written in part.
+// Self it closes an inherited witness's receiver (TyCtxt.ProjectedReceiver). Only the pending slots and the prologue's
+// borrows (Defaults) are the caller's. Whether the substitution instantiates the copy is decided before it is written, so none is written in part.
 internal sealed partial class MirBuilder
 {
     private readonly List<int> folded = []; // A copy's scopes, locals and blocks in this body.
