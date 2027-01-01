@@ -466,3 +466,24 @@ internal static class MirDepths
     /// <returns>Whether a slot stays Past.</returns>
     internal static bool StaysPast(Dictionary<BoundType, byte> slots) => slots.ContainsValue(Past);
 }
+
+/// <summary>Whether the destruction walk is below a library `drop` (<see cref="MirTypes.LibraryDrop"/>), followed from the Types it meets: no
+/// `drop` answers Deep (the owner's O-599 (a)), so a part past the walk's bound there is one whose destruction nobody sees.</summary>
+internal struct MirLibraryDepth
+{
+    private int within; // The least depth below the outermost library `drop` on the walk's path, or 0.
+
+    /// <summary>Gets a value indicating whether the walk is below one.</summary>
+    internal readonly bool Below => this.within != 0;
+
+    /// <summary>Notes a Type that the walk meets within its bound (<see cref="IMirDestruction.First"/>).</summary>
+    /// <param name="type">The Type.</param>
+    /// <param name="depth">The depth of the meeting.</param>
+    internal void Meet(BoundType type, int depth)
+    {
+        if (this.within == 0 || depth < this.within)
+        {
+            this.within = MirTypes.LibraryDrop(type) ? depth + 1 : 0;
+        }
+    }
+}
