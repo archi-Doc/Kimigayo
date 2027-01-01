@@ -106,6 +106,7 @@ public class BitConversionTest
     [InlineData("func f<T>(x: T) -> f32\n    T is PrimitiveInteger\n    return x@bits<f32>", "GenericBitConversion_Kd")]
     [InlineData("func f<T>(x: f32) -> Wrapping<T>\n    T is PrimitiveInteger\n    return x@bits<Wrapping<T>>", "GenericBitConversion_Kd")]
     [InlineData("func f<T>(x: f32) -> T\n    T is PrimitiveInteger\n    return 1@bits<T>", "GenericBitConversion_Kd")]
+    [InlineData("contract Source\n    associate Item\nfunc f<s/T>(x: T.(Source).Item) -> u32\n    T is Source\n    T.(Source).Item is Copy\n    return x@bits<u32>", "GenericBitConversion_Kd")] // A projection of a pair's target.
     [InlineData("func f<T>(x: T) -> T\n    T is u64\n    return 1.5@f32@bits<T>", "InvalidBitConversion_Kd")] // SPEC 8.2.3: T is u64, a width mismatch.
     public void InvalidFormsAreRejectedWithTheirExplanation(string source, string code)
     {
