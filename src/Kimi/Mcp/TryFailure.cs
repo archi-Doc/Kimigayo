@@ -19,9 +19,12 @@ internal enum TryFailureKind : byte
     PlaceNotDecided,
     Conflict,
     InvalidChangeSet,
+    UnsupportedCapability,
 }
 
-/// <summary>What is wrong with an invalid request.</summary>
+/// <summary>What is wrong with an invalid request. The last four are those of <c>apply</c>. NeverStood: the disk was never the state from which the candidate is to be written,
+/// as far as the client knows. NotMadeFromIt: the candidate does not come from that state by the client's edits. OtherDocuments: others differ between the two than the
+/// request names. NoSuchAnswer: no answer had the number.</summary>
 internal enum RefusalReason : byte
 {
     UnknownArgument,
@@ -38,6 +41,10 @@ internal enum RefusalReason : byte
     RepairOfAnotherCheck,
     NoSuchRepair,
     NotToldYet,
+    NeverStood,
+    NotMadeFromIt,
+    OtherDocuments,
+    NoSuchAnswer,
 }
 
 /// <summary>What the text of a failure says for its tool.</summary>
@@ -70,8 +77,14 @@ internal sealed record TryFailure(TryFailureKind Failure, string Message, Refusa
 
     public AnswerList<FailedEdit>? Edits { get; init; }
 
+    /// <summary>Gets the number of the answer, where the call is remembered though it failed.</summary>
+    public int? Answer { get; init; }
+
     /// <summary>Gets why a place that is asked about is none: an edit's failure, without an edit.</summary>
     public FailedEdit? Place { get; init; }
+
+    /// <summary>Gets the documents that an apply would have to name.</summary>
+    public ApplyDocuments? Documents { get; init; }
 
     public ToolRequest? Next { get; init; }
 }

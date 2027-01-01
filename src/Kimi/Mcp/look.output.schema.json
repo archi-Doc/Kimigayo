@@ -7,11 +7,12 @@
   "else": { "if": { "required": ["kimi"] }, "then": { "$ref": "#/$defs/guide" }, "else": { "$ref": "#/$defs/look" } },
   "$defs": {
     "look": {
-      "required": ["checked", "state", "project", "debug"],
+      "required": ["checked", "answer", "state", "project", "debug"],
       "additionalProperties": false,
       "properties": {
         "part": { "$ref": "#/$defs/part" },
         "checked": { "const": false },
+        "answer": { "$ref": "#/$defs/answer" },
         "state": { "$ref": "#/$defs/state" },
         "project": { "type": "string", "description": "The full path. Files below its folder are named from there, others by their full path." },
         "target": { "type": "string", "description": "Absent where no target could be selected." },
@@ -133,6 +134,7 @@
         "reason": { "enum": ["UnknownArgument", "BadArgument", "NoProject", "SeveralProjects", "UnknownTarget", "TargetNeeded", "AmbiguousBase", "StartPastTheEnd", "NotToldYet"], "description": "NotToldYet: a later version of this server answers it." },
         "argument": { "type": "string" },
         "message": { "type": "string" },
+        "answer": { "$ref": "#/$defs/answer", "description": "Present where a state was looked at, so what it says of the disk is remembered." },
         "targets": { "type": "array", "items": { "type": "string" } },
         "states": { "$ref": "#/$defs/states", "description": "Kept states that may be meant, the one last asked for first." },
         "released": { "$ref": "#/$defs/states", "description": "States that are not kept any more." },

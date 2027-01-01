@@ -372,21 +372,19 @@ public sealed class McpProtocolTest : IDisposable
 
     private static async Task AssertGoesOn(McpTestClient client) => Assert.True((await client.AskAsync("tools/list", McpTestClient.Meta)).TryGetProperty("result", out _));
 
-    // The tools, which only read, each with its two published schemas: of try the files as they are, of look with the definitions that it has from try's.
+    // The tools, of which apply alone writes, each with its two published schemas: of try and apply the files as they are, of look with the definitions that it has from try's.
     private static void AssertTools(JsonElement listed)
     {
         var tools = listed.GetProperty("tools").EnumerateArray().ToArray();
-        Assert.Equal(["look", "try"], tools.Select(static x => x.GetProperty("name").GetString()));
-        foreach (var tool in tools)
+        Assert.Equal(["look", "try", "apply"], tools.Select(static x => x.GetProperty("name").GetString()));
+        Assert.Equal(["{\"readOnlyHint\":true,\"openWorldHint\":false}", "{\"readOnlyHint\":true,\"openWorldHint\":false}", "{\"readOnlyHint\":false,\"destructiveHint\":true,\"openWorldHint\":false}"], tools.Select(static x => x.GetProperty("annotations").GetRawText()));
+        Assert.InRange(tools[2].GetProperty("description").GetString()!.Length, 1, 1_500);
+        foreach (var (tool, form) in tools.SelectMany(static x => new[] { (x, "input"), (x, "output") }))
         {
-            Assert.Equal("{\"readOnlyHint\":true,\"openWorldHint\":false}", tool.GetProperty("annotations").GetRawText());
-            foreach (var form in (string[])["input", "output"])
-            {
-                var schema = tool.GetProperty(form + "Schema");
-                Assert.Equal("object", schema.GetProperty("type").GetString());
-                Assert.True(tool.GetProperty("name").GetString() != "try" || JsonElement.DeepEquals(JsonElement.Parse(McpTestClient.Resource(form)), schema));
-                Assert.All(Regex.Matches(schema.GetRawText(), "#/\\$defs/(\\w+)"), x => Assert.Equal(JsonValueKind.Object, schema.GetProperty("$defs").GetProperty(x.Groups[1].Value).ValueKind));
-            }
+            var (name, schema) = (tool.GetProperty("name").GetString()!, tool.GetProperty(form + "Schema"));
+            Assert.Equal("object", schema.GetProperty("type").GetString());
+            Assert.True(name == "look" || JsonElement.DeepEquals(JsonElement.Parse(McpTestClient.Resource(form, name)), schema));
+            Assert.All(Regex.Matches(schema.GetRawText(), "#/\\$defs/(\\w+)"), x => Assert.Equal(JsonValueKind.Object, schema.GetProperty("$defs").GetProperty(x.Groups[1].Value).ValueKind));
         }
     }
 

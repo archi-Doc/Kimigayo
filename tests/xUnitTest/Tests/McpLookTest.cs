@@ -195,7 +195,7 @@ public sealed class McpLookTest : IDisposable
         Assert.Equal(
             """
             NOT CHECKED: read from the text alone, so nothing here says that the code is valid.
-            State #: the files on the disk now.
+            Answer 2. State #: the files on the disk now.
             Project C:/work/Shop/Shop.kimiproj, target x86_64-pc-windows-msvc, Debug false. Files are named from C:/work/Shop.
 
             CHANGED (1) on the disk since you were last told of each:
@@ -291,8 +291,10 @@ public sealed class McpLookTest : IDisposable
             For the rest call look with {"project":"C:/work/Shop/Shop.kimiproj","target":"x86_64-pc-windows-msvc","debug":false,"at":"#","place":{"document":"Big.kimi"},"want":"text","start":"text:{{shown + 1}}"}
 
             NOT CHECKED: read from the text alone, so nothing here says that the code is valid.
-            State #: the files on the disk now.
+            Answer 1. State #: the files on the disk now.
             Project C:/work/Shop/Shop.kimiproj, target x86_64-pc-windows-msvc, Debug false. Files are named from C:/work/Shop.
+
+            CHANGED on the disk: not known, since no earlier answer about this project is remembered to compare with.
 
             TEXT (1260) of Big.kimi, by lines. EXCLUDED: 30-41 by #if debug, line 29.
                1 | // The accounts of shop number 1, "written" by hand.
@@ -306,6 +308,19 @@ public sealed class McpLookTest : IDisposable
         Assert.Equal([1, .. parts.Skip(1).Select(static x => x.GetProperty("text").GetProperty("first").GetInt32())], parts.Select(static x => x.GetProperty("line").GetInt32()));
         Assert.Equal(["0:30", $"{parts.Count - 1}:1251"], parts.SelectMany(static (x, i) => x.TryGetProperty("excluded", out var excluded) ? excluded.EnumerateArray().Select(y => $"{i}:{y.GetProperty("line")}") : []));
         Assert.False(parts[^1].GetProperty("state").GetProperty("now").GetBoolean());
+    }
+
+    // The answers of all tools are counted together, one that names no place, too, since it looked at the disk; a refused question is none.
+    [Fact]
+    public async Task ItsAnswersAreCountedWithTheOthers()
+    {
+        await using var client = new McpTestClient(this.At("Shop"));
+        Assert.Contains("\nAnswer 1. State ", (await client.LookAsync(new { })).Text, StringComparison.Ordinal);
+        Assert.False((await client.LookAsync(new { project = "No.kimiproj" })).Json.TryGetProperty("answer", out _));
+        var (json, text) = await client.LookAsync(new { place = new { declaration = "Nothing" } });
+        Assert.Equal(2, json.GetProperty("answer").GetInt32());
+        Assert.Contains("\nNothing is shown.\nAnswer 2.\n", text, StringComparison.Ordinal);
+        Assert.Equal(3, (await client.TryAsync(new { })).Json.GetProperty("answer").GetInt32());
     }
 
     // Of many sources that could not be read whole the first are named, and the rest is counted.
@@ -709,8 +724,8 @@ public sealed class McpLookTest : IDisposable
         return parts;
     }
 
-    // Below the lines that every answer begins with.
-    private static string Below(string text) => text[(text.IndexOf("\n\n", StringComparison.Ordinal) + 2)..];
+    // Below the lines that every first answer begins with.
+    private static string Below(string text) => text.Split(" to compare with.\n\n", 2)[1];
 
     private string Neutral(string text) => Regex.Replace(text.Replace(this.At(string.Empty).Replace('\\', '/').TrimEnd('/'), "C:/work", StringComparison.Ordinal), "\\b[0-9a-f]{12}\\b", "#");
 

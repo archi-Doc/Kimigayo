@@ -55,16 +55,17 @@ internal sealed class LookTool(ClientStates client)
             var (project, now) = (client.Select(asked.Project, asked.At, stop), asked.At is null);
             var state = now ? client.StateOf(project.Session.Take(), project) : client.Find(asked.At!, "at", project);
             var (target, debug) = (ClientStates.Target(asked.Target, project, state.Snapshot), asked.Debug == true);
-            var kept = client.Held.With(state);
+            var (kept, number) = (client.With([], state), client.Answers + 1);
             sent = () => client.Keep(kept, state, now, []);
             var answer = new LookAnswer
             {
+                Answer = number,
                 State = ClientStates.Describe(state, kept.Held, now, null),
                 Project = SourceIdentity.Spelling(project.Input.Value),
                 Target = target.Length == 0 ? null : target,
                 Debug = debug,
                 Released = kept.Released is [] ? null : kept.Held.Names(kept.Released),
-                Changed = now && project.Known.ChangedIn(state.Snapshot) is { } changed ? ChangedItem.Of(changed, Path.GetDirectoryName(project.Input.Value)!) : null,
+                Changed = now && client.Known.ChangedIn(state.Snapshot) is { } changed ? ChangedItem.Of(changed, Path.GetDirectoryName(project.Input.Value)!) : null,
             };
 
             // The request names all that it rests on, so the one that goes on is answered alike: the whole is not kept, but formed anew from the state.
@@ -76,8 +77,9 @@ internal sealed class LookTool(ClientStates client)
         catch (TryException ex)
         {
             // A failure that names the state is remembered as an answer is, since the client goes on from that; it tells of no change.
-            var (text, json) = AnswerPage.Cut(ex.Failure, Words);
-            return (text, json, true, ex.Failure is { Place: null, Next: null } ? null : sent);
+            var failure = ex.Failure is { Place: null, Next: null } ? ex.Failure : ex.Failure with { Answer = client.Answers + 1 };
+            var (text, json) = AnswerPage.Cut(failure, Words);
+            return (text, json, true, failure.Answer is null ? null : sent);
         }
     }
 

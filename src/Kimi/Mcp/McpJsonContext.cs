@@ -11,6 +11,7 @@ namespace Kimi.Mcp;
 [JsonSerializable(typeof(ProposalsAnswer))]
 [JsonSerializable(typeof(GuideAnswer))]
 [JsonSerializable(typeof(LookAnswer))]
+[JsonSerializable(typeof(ApplyAnswer))]
 [JsonSerializable(typeof(TryFailure))]
 [JsonSerializable(typeof(ToolRequest))]
 [JsonSerializable(typeof(string))]
