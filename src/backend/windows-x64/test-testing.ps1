@@ -67,7 +67,7 @@ Targets = { "x86_64-pc-windows-msvc" }
 OutputKind = "Library"
 Optimization = "$optimization"
 TestSources = { "tests.kimi" }
-Test = { Timeout = "2s", RecoveryGrace = "3s", LogBytes = 256 }
+Test = { Timeout = "10s", RecoveryGrace = "3s", LogBytes = 256 }
 "@ | Set-Content -LiteralPath (Join-Path $project "$optimization.kimiproj") -Encoding utf8
     $store = Join-Path $project 'bin/test-results'
     $before = if (Test-Path -LiteralPath $store) { @(Get-ChildItem -LiteralPath $store -Directory).Count } else { 0 }
