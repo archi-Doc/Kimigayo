@@ -96,6 +96,9 @@ internal sealed class JsonSchema
                 case "minItems":
                     rules.Add(Test("items, at least " + value.GetInt32(), x => x.ValueKind != JsonValueKind.Array || x.GetArrayLength() >= value.GetInt32()));
                     break;
+                case "maxItems":
+                    rules.Add(Test("items, at most " + value.GetInt32(), x => x.ValueKind != JsonValueKind.Array || x.GetArrayLength() <= value.GetInt32()));
+                    break;
                 case "items":
                     var item = this.Compile(value);
                     rules.Add((x, at, errors) =>
