@@ -21,6 +21,10 @@ internal static partial class NativeToolchain
     // build --Native's failure kind: its last line's (BuildForCaller, Relay).
     private const string Failure = "Failure";
 
+    // This compiler's own file, for a fresh process of it: Kimi.exe beside this assembly, as tatara.dll is (IMPL 20.3.2: PATH is never
+    // searched; in tests this process is the test host, so not Environment.ProcessPath).
+    internal static string CompilerPath => Path.Combine(AppContext.BaseDirectory, "Kimi.exe");
+
     // A project's native build, in a process whose Tatara is alive (IMPL 20.3.2, Fatal errors; PLAN G1411, DECISIONS T-M69): this one
     // until one of its calls returned 2 (Tatara.FirstRefusal; tatara.h: every later call returns 2), then a fresh compiler process per
     // build (InFreshProcess). The build whose call returned 2 failed as itself and is never retried. A build reads no toolchain root
@@ -249,8 +253,7 @@ internal static partial class NativeToolchain
         return facts.Sha256 == sha256 ? LinkInput.Read(Tatara.Facts(facts.Inspection)) : throw new InvalidDataException($"The compiler's {subject} facts do not describe its bytes.");
     }
 
-    // Build in a fresh process of this compiler (IMPL 20.3.2, Fatal errors): Kimi.exe beside this assembly, as tatara.dll is (IMPL
-    // 20.3.2: PATH is never searched; in tests this process is the test host, so not Environment.ProcessPath), a JobProcess (DECISIONS
+    // Build in a fresh process of this compiler (IMPL 20.3.2, Fatal errors): CompilerPath, a JobProcess (DECISIONS
     // T-M12) running build --Native (BuildForCaller) in this process's directory under this caller's lock. It ends with this build: at
     // the cancellation (killed, its exit awaited, the cancellation rethrown) and when this process ends (kill-on-close); its hidden
     // console leaves Ctrl+C to this process. Its reports reach report in order after its exit; its failure is rethrown as the
@@ -259,7 +262,7 @@ internal static partial class NativeToolchain
     // is an InvalidOperationException (a fault).
     private static async Task InFreshProcess(Project project, ArtifactPaths paths, Action<DiagnosticSeverity, string> report, CancellationToken cancellationToken)
     {
-        using var child = new JobProcess(Path.Combine(AppContext.BaseDirectory, "Kimi.exe"), ["build", "--Native", paths.Manifest, project.Input!], Environment.CurrentDirectory, null, sharesInput: false);
+        using var child = new JobProcess(CompilerPath, ["build", "--Native", paths.Manifest, project.Input!], Environment.CurrentDirectory, null, sharesInput: false);
         using var stdout = new StreamReader(child.Stdout);
         using var stderr = new StreamReader(child.Stderr);
         var output = stdout.ReadToEndAsync(CancellationToken.None);
@@ -340,7 +343,8 @@ internal static partial class NativeToolchain
     // that hash it is returned open, held, so until the caller releases it no write, replacement or deletion of it, no rename of its
     // folder and no open without read sharing succeeds. LLD opens its inputs for reading and shares read, write and delete, so the hold
     // admits it (StagedHold's design §3). A missing copy or other bytes give null; a failed open or read propagates, the handle closed.
-    private static FileStream? HoldStaged(string folder, string hash, string extension, out string staged)
+    // A server's host names and holds a finished test executable by this and by StageInput, in its program's folder (Execution).
+    internal static FileStream? HoldStaged(string folder, string hash, string extension, out string staged)
     {
         staged = Path.Combine(folder, hash + extension);
         if (!File.Exists(staged))
