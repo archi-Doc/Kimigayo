@@ -191,13 +191,13 @@ function Test-Selection([string] $configuration) {
     try {
         & dotnet $dll -noLogo -list methods/json > $catalog
         if ($LASTEXITCODE -ne 0) { throw "Test discovery failed; see $catalog" }
-        $methods = @(Get-Content -LiteralPath $catalog -Raw | ConvertFrom-Json)
+        $methods = @(Get-KimiListedTests $catalog)
         Assert-KimiTestSelections $Class $Method $methods 'in the freshly built assembly'
         $script:filters += @(Get-KimiTestFilters $Class $Method $methods)
         # The runner applies the actual class/method intersection and trait rules.
         & dotnet $dll -noLogo -list methods/json @filters > $selected
         if ($LASTEXITCODE -ne 0) { throw "Selected test discovery failed; see $selected" }
-        $count = @(Get-Content -LiteralPath $selected -Raw | ConvertFrom-Json).Count
+        $count = @(Get-KimiListedTests $selected).Count
         if ($count -eq 0) { throw 'No test methods match the combined class, method and purpose filters.' }
         Add-Step 'test selection' $true "$count selected methods; $selected" $timer.Elapsed.TotalSeconds
     }
