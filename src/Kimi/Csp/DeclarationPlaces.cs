@@ -3,6 +3,7 @@
 using System.Text.RegularExpressions;
 using Kimi.Checking;
 using Kimi.Compiler;
+using Kimi.Compiler.Lexing;
 using Kimi.Diagnostics;
 
 #pragma warning disable SA1402 // The part of a declaration and its place are one unit.
@@ -24,8 +25,8 @@ internal enum DeclarationPart : byte
 /// a range, for an edit and for a question. It reads where the parser says that the declarations of a text are written (<see cref="WrittenDeclarations"/>), and the text;
 /// no syntax tree, and no kind of declaration.</summary>
 /// <param name="kimigayo">The silent compiler service.</param>
-/// <param name="snapshot">The state.</param>
-internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, Snapshot snapshot)
+/// <param name="stateOf">Gives the state of each document.</param>
+internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, Func<SourceIdentity, InputState?> stateOf)
 {
     private const int MaximumChosen = 6;
     private readonly Dictionary<SourceIdentity, Listing> listings = [];
@@ -136,7 +137,7 @@ internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, Snapshot snap
             return listing;
         }
 
-        var content = snapshot.StateOf(file)?.Content;
+        var content = stateOf(file)?.Content;
         if (PathChange.TextOf(content) is not { } text)
         {
             return this.listings[file] = new(file, null, null, []);
@@ -439,6 +440,9 @@ internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, Snapshot snap
         public string Name => name;
 
         public string[] Path => path;
+
+        /// <summary>Gets a value indicating whether it holds declarations that are its members.</summary>
+        public bool IsContainer => written.Introducer is TokenKind.Group or TokenKind.RootGroup or TokenKind.Struct or TokenKind.Enum or TokenKind.Contract;
 
         /// <summary>Gets how many declarations stand around it.</summary>
         public int Depth { get; } = outer is null ? 0 : outer.Depth + 1;

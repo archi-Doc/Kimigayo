@@ -271,7 +271,7 @@ internal sealed record ChangeSet(IReadOnlyList<PathChange> Changes, IReadOnlyLis
         // Each edit by itself: may the document be edited, is its state one that the edit needs, is there a place for it.
         var failures = new List<EditFailure>();
         var decided = new List<(int Number, SourceIdentity File, DocumentEdit Edit, InputState? Before, TextEdit? Part)>();
-        var places = new DeclarationPlaces(kimigayo, @base);
+        var places = new DeclarationPlaces(kimigayo, @base.StateOf);
         for (var i = 0; i < edits.Count; i++)
         {
             var (edit, failure, part) = (edits[i], default(EditFailure), default(TextEdit?));

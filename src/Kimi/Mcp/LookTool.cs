@@ -97,7 +97,7 @@ internal sealed class LookTool(ClientStates client)
     private static (LookAnswer Answer, LookArguments Asked) Look(LookAnswer answer, LookArguments asked, WrittenProject written, HeldState state, CancellationToken stop)
     {
         var (input, folder) = (state.Project.Input, Path.GetDirectoryName(state.Project.Input.Value)!);
-        if (!written.KnowsConditions)
+        if (!written.Own.KnowsConditions)
         {
             // Such a check ends before it reads a source, by the same preparation, so its records are the reason.
             var check = state.Project.Session.CheckUnits(state.Snapshot, answer.Target ?? string.Empty, CheckMode.Product, answer.Debug, stop);
@@ -117,15 +117,15 @@ internal sealed class LookTool(ClientStates client)
         var want = asked.Want ?? (place.IsOutlined ? LookArguments.Outline : LookArguments.Text);
         var source = place.Document is { } document ? TryAnswer.Name(document.Value, folder) : null;
         asked = asked with { Want = want, Place = asked.Place is null ? null : asked.Place with { Document = source } };
-        answer = answer with { Place = asked.Place, ForTests = place.Document is { } one && written.IsForTests(one) ? true : null };
+        answer = answer with { Place = asked.Place, ForTests = place.Document is { } one && place.Module.IsForTests(one) ? true : null };
         if (want == LookArguments.Text)
         {
-            (failure, var text) = written.Text(place, asked.Place!.PartOf, asked.Place.Quote);
+            (failure, var text) = place.Module.Text(place, asked.Place!.PartOf, asked.Place.Quote);
             return text is null ? throw NoPlace(failure!) : (answer with { Text = AnswerList<string>.Of(text.Lines), Line = text.Line, Excluded = text.Excluded }, asked);
         }
 
         // As many entries from the first one on as can have room.
-        var outline = new Outline(written, place, asked.DetailOf, asked.Name);
+        var outline = new Outline(place, asked.DetailOf, asked.Name);
         var gaps = place.Document is null && asked.Name is null ? [] : DeclarationPlaces.GapsOf(place.In); // In the outline of the project each source says it.
         var first = asked.Start is { } start && AnswerPlace.Read(start) is { List: AnswerPlace.Outline } from ? from.Item : 1;
         var entries = Enumerable.Range(first - 1, Math.Clamp(outline.Count - first + 1, 0, MostEntries)).Select(x => outline[x]);
