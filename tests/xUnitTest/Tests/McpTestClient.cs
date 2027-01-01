@@ -10,14 +10,14 @@ using Xunit;
 
 namespace XunitTest;
 
-/// <summary>An AI client over a pair of streams. Every answer of <c>try</c> that it receives is held against the published schema, the bound of its size and its
+/// <summary>An AI client over a pair of streams. Every answer of a tool that it receives is held against the published schema, the bound of its size and its
 /// other form.</summary>
 internal sealed class McpTestClient : IAsyncDisposable
 {
     /// <summary>The <c>_meta</c> of a request of the newer revision.</summary>
     public const string Meta = "\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}";
 
-    private static readonly JsonSchema Schema = new(Resource("output"));
+    private static readonly Dictionary<string, JsonSchema> Schemas = new() { ["try"] = new(Resource("output")), ["look"] = new(TryTool.Schema("output", "look")) };
 
     private readonly Pipe input = new();
     private readonly Pipe output = new();
@@ -52,17 +52,18 @@ internal sealed class McpTestClient : IAsyncDisposable
         return reader.ReadToEnd();
     }
 
-    /// <summary>Reads an answer of <c>try</c> and checks what holds of every one.</summary>
+    /// <summary>Reads an answer of a tool and checks what holds of every one.</summary>
     /// <param name="response">The response.</param>
+    /// <param name="tool">The tool.</param>
     /// <returns>Both forms.</returns>
-    public static (JsonElement Json, string Text) Read(JsonElement response)
+    public static (JsonElement Json, string Text) Read(JsonElement response, string tool = "try")
     {
         Assert.False(response.TryGetProperty("error", out var error), error.ToString());
         var result = response.GetProperty("result");
         var json = result.GetProperty("structuredContent");
         var text = Assert.Single(result.GetProperty("content").EnumerateArray()).GetProperty("text").GetString()!;
         Assert.Equal(json.TryGetProperty("failure", out _), result.GetProperty("isError").GetBoolean());
-        AssertForms(json, text, 20_000);
+        AssertForms(json, text, 20_000, tool);
         return (json, text);
     }
 
@@ -70,9 +71,10 @@ internal sealed class McpTestClient : IAsyncDisposable
     /// <param name="json">The JSON form, as it was sent.</param>
     /// <param name="text">The text form.</param>
     /// <param name="maximum">The most UTF-16 units of each.</param>
-    public static void AssertForms(JsonElement json, string text, int maximum)
+    /// <param name="tool">The tool.</param>
+    public static void AssertForms(JsonElement json, string text, int maximum, string tool = "try")
     {
-        Assert.Empty(Schema.Errors(json.GetRawText()));
+        Assert.Empty(Schemas[tool].Errors(json.GetRawText()));
         Assert.InRange(json.GetRawText().Length, 1, maximum);
         Assert.InRange(text.Length, 1, maximum);
 
@@ -118,6 +120,17 @@ internal sealed class McpTestClient : IAsyncDisposable
         => $"{{\"jsonrpc\":\"2.0\",\"id\":{++this.id},\"method\":\"{method}\",\"params\":{{{string.Join(',', new[] { this.older ? string.Empty : Meta, members }.Where(static x => x.Length != 0))}}}}}";
 
     public string Try(object? arguments = null) => this.Request("tools/call", $"\"name\":\"try\",\"arguments\":{JsonSerializer.Serialize(arguments ?? new { })}");
+
+    public string Look(object? arguments = null) => this.Request("tools/call", $"\"name\":\"look\",\"arguments\":{JsonSerializer.Serialize(arguments ?? new { })}");
+
+    /// <summary>Calls <c>look</c>.</summary>
+    /// <param name="arguments">The arguments.</param>
+    /// <returns>Both forms of the answer.</returns>
+    public async Task<(JsonElement Json, string Text)> LookAsync(object? arguments = null)
+    {
+        await this.SendAsync(this.Look(arguments));
+        return Read(await this.ReceiveAsync(), "look");
+    }
 
     public async Task<JsonElement> AskAsync(string method, string members = "")
     {
@@ -172,6 +185,19 @@ internal sealed class McpTestClient : IAsyncDisposable
 
                     break;
 
+                case JsonValueKind.Number when value.GetInt32() == 0 && name == "count" && json.TryGetProperty("checked", out _):
+                    Assert.Matches("\\b(no|none|empty)\\b", text);
+                    break;
+                case JsonValueKind.Number when value.GetInt32() == 0 && name is "declarations" or "found":
+                    Contains(name == "found" ? ": none of the " : ": no declarations");
+                    break;
+                case JsonValueKind.String when name is "comment" or "signature" or "clauses" or "attributes" or "items":
+                    Assert.All(value.GetString()!.Split('\n'), x => Contains(x.TrimEnd())); // Each line on one of its own.
+                    break;
+                case JsonValueKind.String when name == "quote":
+                    Contains("the lines of the quotation in ");
+                    break;
+
                 // What the text says in its form alone: a kind of value, the mark of an elision, whose text has "…", and columns, as carets.
                 case var _ when name is "kind" or "elided" or "start" or "length" or "from" or "first" or "what" or "known":
                     break;
@@ -199,6 +225,16 @@ internal sealed class McpTestClient : IAsyncDisposable
                         ("change", var x) => x switch { "Added" => ": new", "Removed" => ": gone", "Changed" => ": changed", "Unchanged" => ": the edit leaves it as it is", "ReplacedWhole" => ": replaced whole", _ => ": " + x.ToLowerInvariant() },
                         ("failure", var x) => x switch { "InvalidRequest" => "invalid request (", "NoLongerKept" => "no longer kept", "PlaceNotDecided" => "place not decided", "Conflict" => "conflict", "InvalidChangeSet" => "invalid edits", _ => "too large" },
                         ("severity", var x) => x.ToLowerInvariant(),
+                        ("checked", _) => "NOT CHECKED: ",
+                        ("sourcesNotKnown", var x) => x == "ProjectNotLoaded" ? "the project does not load in this state" : "the configuration of the project is refused in this state",
+                        ("excludedNotKnown", _) => "What #if and #switch exclude is not known for this target",
+                        ("detail", var x) => x switch { "minimal" => "Comments are not shown.", "full" when !json.TryGetProperty("name", out _) => "Every level is listed.", _ => string.Empty },
+                        ("forTests", _) => ", for tests alone",
+                        ("syntaxErrors", _) => " has syntax errors, so a declaration may be missing",
+                        ("unread", var x) => x == "NotUtf8" ? ": not read: it is no UTF-8 text" : ": not read: it could not be read",
+                        ("noInit", _) => ", without a written init: it may have an implicit one",
+                        ("guessed", _) => "; its header has a syntax error, so what is shown of it is a guess",
+                        ("inError", _) => "an Error",
                         (_, var x) => x.Replace("\r", "\\r", StringComparison.Ordinal).Replace("\n", "\\n", StringComparison.Ordinal).Replace("\t", "\\t", StringComparison.Ordinal),
                     });
                     break;

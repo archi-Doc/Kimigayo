@@ -25,6 +25,8 @@ public sealed class OutlineTest
     [InlineData("func f() => 1\n#if linux\nfunc f() => 2\nfunc g() => 3", "1 ? f() document-local | func f()", "2-3 ? f() document-local excluded by #if linux 2 | func f()", "4 g document-local | func g()")]
     [InlineData("#switch\n    #case linux\n        func f() => 1\n    #case windowz\n        func g() => 2\n    #case _\n        func h() => 3", "3 f document-local excluded by #case linux 2! | func f()", "5 g document-local excluded by #case windowz 4! | func g()", "7 h document-local excluded by #case _ 6! | func h()")]
     [InlineData("#switch\n    #case windows\n        func f() => 1\n    #case _\n        func h() => 3", "3 f document-local | func f()", "5 h document-local excluded by #case _ 4 | func h()")]
+    [InlineData("#switch\n    #case linux\n        func f() => 1", "3 f document-local excluded by #case linux 2! | func f()")] // No arm is True: its own Condition is False.
+    [InlineData("#switch\n    func f() => 1\n    #case _\n        func g() => 1", "2 f document-local guessed | func f()", "4 g document-local excluded by #case _ 3! | func g()")]
     [InlineData("#if (os == \"linux\" and\n    debug)\nfunc f() => 1", "1-3 f document-local excluded by #if (os == \"linux\" and debug) 1 | func f()")]
     [InlineData("// Nothing.\n")]
     [InlineData("")]
@@ -34,12 +36,13 @@ public sealed class OutlineTest
     [InlineData("struct S<T>\n    Self is Stream when T is Copy\n        associate Item is T\n    Self is Show when T is Equatable\n        associate Item is i32", "1-5 S private no-init | struct S<T> {Self is Stream when T is Copy; Self is Show when T is Equatable}", "3 ? S<T>.Item under Self is Stream when T is Copy | associate Item is T", "5 ? S<T>.Item under Self is Show when T is Equatable | associate Item is i32")] // SPEC 8.8.1.
     [InlineData("struct S\n    public var x: i32\n        get\n        private set", "1-4 S private no-init | struct S", "2-4 S.x | public var x: i32 {get; private set}")]
     [InlineData("struct S\n    #Test private func f(\n        self,\n        x: i32\n    ) -> i32 => 1\n    #Test\n    func g() => ()", "1-7 S private no-init | struct S", "2-5 S.f | #Test | private func f(/    self,/    x: i32/) -> i32", "6-7 S.g private | #Test | func g()")]
+    [InlineData("struct S\n    private #Test func f() => ()", "1-2 S private no-init | struct S", "2 S.f private | func f()")] // An Error, and its word all the same.
     [InlineData("contract C\n    property x: i32 has get\n    func f<T>(self, x: T)\n        T is Copy\n        effect confined", "1-5 C private | contract C", "2 C.x | property x: i32 has get", "3-5 C.f | func f<T>(self, x: T) {T is Copy; effect confined}")]
     [InlineData("group G\n    func Total() => 1\n    func total() => 2\n    func f(a: i32) => ()\n    func f(a: i64) => ()", "1-5 G private | group G", "2 G.Total private | func Total()", "3 G.total private | func total()", "4 G.f(i32) private | func f(a: i32)", "5 G.f(i64) private | func f(a: i64)")]
     [InlineData("group G\n    struct S\n        let a: i32\n        func f() => ()\n    group H\n        func g() => ()", "1-6 G private | group G", "2-4 G.S private +2 | struct S", "5-6 G.H private +1 | group H")]
     [InlineData("func f() => (\nfunc g(x i32) => ()\n    1\nfunc h() => 3\nvar", "1 f document-local | func f()", "2 g document-local guessed | func g(x i32)", "4 h document-local | func h()")]
     [InlineData("func f(a: i32, b) => 1\nfunc h() => 3", "1 f document-local guessed | func f(a: i32, b)", "2 h document-local | func h()")]
-    [InlineData("rootgroup A.B\n    internal func f() => ()\npublic alias T = A.B", "1-2 A.B private | rootgroup A.B", "2 A.B.f | internal func f()", "3 T | public alias T = A.B")]
+    [InlineData("rootgroup A.B\n    internal func f() => ()\npublic alias T = A.B", "1-2 A.B | rootgroup A.B", "2 A.B.f | internal func f()", "3 T | public alias T = A.B")]
     [InlineData("open struct S\n    protected internal func f() => ()", "1-2 S private no-init | open struct S", "2 S.f | protected internal func f()")]
     public void AnEntrySaysWhatItsTextSays(string text, params string[] expected)
     {
@@ -84,7 +87,7 @@ public sealed class OutlineTest
     [InlineData(null, null, "nix", 0, 7, "b.kimi: errors", "c.kimi: NotUtf8")]
     [InlineData("a.kimi", null, "ot", 3, 5, "2-4 G.Total private +2 | struct Total", "3 G.Total.total private | let total: i32", "4 G.Total.other private | let other: i32")]
     [InlineData("a.kimi", "G.Total", "o", 3, 3, "2-4 G.Total private +2 | struct Total", "3 G.Total.total private | let total: i32", "4 G.Total.other private | let other: i32")]
-    [InlineData(null, null, "B.C", 1, 7, "5 B.C private | rootgroup B.C", "b.kimi: errors", "c.kimi: NotUtf8")]
+    [InlineData(null, null, "B.C", 1, 7, "5 B.C | rootgroup B.C", "b.kimi: errors", "c.kimi: NotUtf8")]
     [InlineData("b.kimi", null, "f", 1, 1, "1 f document-local guessed | func f(a)", "b.kimi: errors")]
     public void ANameIsLookedForAtEveryLevel(string? document, string? declaration, string name, int found, int searched, params string[] expected)
     {

@@ -74,8 +74,9 @@ internal sealed record OutlineEntry(string File)
 
     public string? Path { get; init; }
 
-    /// <summary>Gets its access where no word says it: <c>private</c>, the default (SPEC 9.4.1), or <c>document-local</c>, as a function at the root is (SPEC 6.1.1). Null where
-    /// the signature has the word, and for a Case, a requirement and what else has the access of something other.</summary>
+    /// <summary>Gets its access where the signature does not show it: <c>private</c>, the default (SPEC 9.4.1), or <c>document-local</c>, as a function at the root is
+    /// (SPEC 6.1.1); or the word, where it stands before an Attribute. Null where the signature shows it, for a <c>rootgroup</c>, which has an access only by a word, and for a Case, a
+    /// requirement and what else has the access of something other.</summary>
     public string? Access { get; init; }
 
     public Premise? Premise { get; init; }
@@ -301,7 +302,12 @@ internal sealed class WrittenProject(Kimigayo kimigayo, Snapshot snapshot, Edita
             Document = name is not null && inDocument ? one.In.File.Value : null,
             Declaration = name,
             Path = name is null ? one.Called : null,
-            Access = written.Access == ModifierKind.NoModifier ? "private" : written.Access is null && one is { Depth: 0, Introducer: "func" } ? "document-local" : null,
+            Access = written.Access switch
+            {
+                ModifierKind.NoModifier => one.Introducer == "rootgroup" ? null : "private",
+                null => one is { Depth: 0, Introducer: "func" } ? "document-local" : null,
+                { } word => signature.Contains(word.ToText(), StringComparison.Ordinal) ? null : word.ToText(),
+            },
             Premise = one.Premise is { } premise ? new(DiagnosticText.Bound(Written(SourceSpan.FromBounds(premise.Start, premise.End)), MaximumClause).Text) : null,
             Inside = closed && one.Inside != 0 ? one.Inside : null,
             NoInit = one.Introducer == "struct" && (!closed || one.Inside == 0) && !one.In.Items.Exists(x => x.Outer == one && x.Name == "init") ? true : null,

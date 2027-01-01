@@ -10,7 +10,7 @@ using static System.FormattableString;
 namespace Kimi.Mcp;
 
 /// <summary>The text form of an answer, for a client that shows its model the text alone. It is written from the JSON form's data, so it says the same.</summary>
-internal static class AnswerText
+internal static partial class AnswerText
 {
     /// <summary>Writes the answer to several proposals.</summary>
     /// <param name="answer">The answer.</param>
@@ -47,8 +47,7 @@ internal static class AnswerText
             Tell("NO LONGER REPORTED", answer.Gone, here, elsewhere);
             Tell("REPAIRED", answer.Repaired, here, elsewhere);
             Tell("FILES READ", answer.Files, here, elsewhere);
-            Line($"{(part.From == new AnswerPlace(0, 1).ToString() ? "PART" : "NEXT PART")} of an answer, cut at {Number(maximum, "character")}. Here: {string.Join(", ", here)}. Not here: {string.Join(", ", elsewhere)}.");
-            Line(part.Next is { } next ? $"For the rest call {Request(next)}\n" : "This is the last part.\n");
+            text.Append(Of(part, maximum, here, elsewhere));
         }
 
         var counts = $"{Number(answer.Errors, "error")}, {Number(answer.Warnings, "warning")}";
@@ -90,14 +89,14 @@ internal static class AnswerText
 
         if (answer.Changed is { } changed)
         {
-            List(text, changed, Invariant($"CHANGED ({changed.Count}) on the disk since you were last told of each:"), "CHANGED on the disk since you were last told: none.", static (x, _) => $"{x.File}: {(x.Change == FileChange.Added ? "new" : x.Change == FileChange.Removed ? "gone" : "changed")}");
+            List(text, changed);
         }
 
         var found = answer.Diagnostics;
-        List(text, found, Invariant($"DIAGNOSTICS ({found.Count}){(answer.Units.Length == 1 ? string.Empty : ", each once, with the units that gave it")}:"), "DIAGNOSTICS: none.", (x, i) => Invariant($"{(i == (found.First ?? 1) ? string.Empty : "\n")}{i}. {Of(x)}"));
+        List(text, found, Invariant($"DIAGNOSTICS ({found.Count}){(answer.Units.Length == 1 ? string.Empty : ", each once, with the units that gave it")}:"), "DIAGNOSTICS: none.", Counted(found));
         if (answer.Gone is { } gone)
         {
-            List(text, gone, Invariant($"NO LONGER REPORTED ({gone.Count}), as state {gone.Since} has them, at their places there, without repairs, notes and related places:"), string.Empty, (x, i) => Invariant($"{(i == (gone.First ?? 1) ? string.Empty : "\n")}{i}. {Of(x)}"));
+            List(text, gone, Invariant($"NO LONGER REPORTED ({gone.Count}), as state {gone.Since} has them, at their places there, without repairs, notes and related places:"), string.Empty, Counted(gone));
         }
 
         if (answer.Repaired is { } repaired)
@@ -147,13 +146,12 @@ internal static class AnswerText
             text.Append(projects.Length == list.Count ? ".\n" : Invariant($", of which the first {projects.Length} are listed.\n")).AppendJoin(string.Empty, projects.Select(static x => x + "\n"));
         }
 
-        foreach (var edit in failure.Edits?.Items ?? [])
+        foreach (var edit in failure.Place is { } none ? [none] : failure.Edits?.Items ?? [])
         {
-            text.Append($"{TryArguments.EditName(edit.Edit, edit.Proposal)}, {Of(edit.Failure)} ({edit.Reason}): {edit.Message}\n").Append(edit.Searched is { } range ? $"searched: {At(range)}\n" : string.Empty);
+            text.Append($"{(edit.Edit is { } number ? $"{TryArguments.EditName(number, edit.Proposal)}, {Of(edit.Failure)} ({edit.Reason})" : edit.Reason)}: {edit.Message}\n").Append(edit.Searched is { } range ? $"searched: {At(range)}\n" : string.Empty);
             foreach (var place in edit.Places?.Items ?? [])
             {
-                text.Append(At(place.At)).Append(edit.Reason != EditReason.SeveralDeclarations ? string.Empty : place.Declaration is null ? ", no name means it alone: quote its text" :
-                    $", {(place.Document is null ? string.Empty : $"\"document\":\"{place.Document}\",")}\"declaration\":\"{place.Declaration}\"");
+                text.Append(At(place.At)).Append(edit.Reason != EditReason.SeveralDeclarations ? string.Empty : place.Declaration is null ? ", no name means it alone: quote its text" : ", " + Name(place.Document, place.Declaration));
                 Excerpt(text, place.Excerpt, place.Excerpt.Line);
                 text.Append('\n');
             }
@@ -209,6 +207,12 @@ internal static class AnswerText
             }
         }
     }
+
+    private static void List(StringBuilder text, AnswerList<ChangedItem> changed)
+        => List(text, changed, Invariant($"CHANGED ({changed.Count}) on the disk since you were last told of each:"), "CHANGED on the disk since you were last told: none.", static (x, _) => $"{x.File}: {(x.Change == FileChange.Added ? "new" : x.Change == FileChange.Removed ? "gone" : "changed")}");
+
+    // Each diagnostic behind its number, apart from the one before it.
+    private static Func<DiagnosticItem, int, string> Counted(AnswerList<DiagnosticItem> list) => (x, i) => Invariant($"{(i == (list.First ?? 1) ? string.Empty : "\n")}{i}. {Of(x)}");
 
     private static string Of(TryFailureKind kind) => kind switch
     {
@@ -346,6 +350,10 @@ internal static class AnswerText
         }
     }
 
+    private static string Of(AnswerPart part, int maximum, List<string> here, List<string> elsewhere)
+        => $"{(part.From == new AnswerPlace(0, 1).ToString() ? "PART" : "NEXT PART")} of an answer, cut at {Number(maximum, "character")}. Here: {string.Join(", ", here)}. Not here: {string.Join(", ", elsewhere)}.\n" +
+            (part.Next is { } next ? $"For the rest call {Request(next)}\n\n" : "This is the last part.\n\n");
+
     // Which entries of a list a part shows, and which it does not.
     private static void Tell<T>(string name, AnswerList<T>? list, List<string> here, List<string> elsewhere)
     {
@@ -379,6 +387,9 @@ internal static class AnswerText
         var unread = below.Unread is { } count ? Invariant($"; folders and project files that could not be read: {count}, the first {below.FirstUnread}") : string.Empty;
         return $"below {below.Folder} (without bin, obj, links and names that begin with '.'), {(below.ToTheEnd ? "to the end" : "not to the end")}: {Number(below.Projects, "project file")} {met}{stopped}{unread}";
     }
+
+    // The name of a declaration as a place is asked for by it.
+    private static string Name(string? document, string declaration) => $"{(document is null ? string.Empty : $"\"document\":\"{document}\",")}\"declaration\":\"{declaration}\"";
 
     private static string Facts(DiagnosticValue[] facts) => string.Join(", ", facts.Select(static x => $"{x.Name} = {x.Value}{(x.Origin is null ? string.Empty : $" ({x.Origin})")}"));
 

@@ -15,6 +15,7 @@ namespace Kimi.Mcp;
 /// <summary>A request that an answer hands out: the arguments of a call that goes on.</summary>
 /// <param name="Tool">The name of the tool.</param>
 [JsonDerivedType(typeof(TryArguments))]
+[JsonDerivedType(typeof(LookArguments))]
 internal abstract record ToolRequest([property: JsonIgnore] string Tool);
 
 /// <summary>An argument of a call, and what it can hold.</summary>

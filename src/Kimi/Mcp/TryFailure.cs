@@ -9,7 +9,7 @@ using static System.FormattableString;
 
 namespace Kimi.Mcp;
 
-/// <summary>Why <c>try</c> gives no check.</summary>
+/// <summary>Why a call gives nothing.</summary>
 internal enum TryFailureKind : byte
 {
     InvalidRequest,
@@ -36,6 +36,7 @@ internal enum RefusalReason : byte
     EditsWithStart,
     RepairOfAnotherCheck,
     NoSuchRepair,
+    NotToldYet,
 }
 
 /// <summary>What the text of a failure says for its tool.</summary>
@@ -43,7 +44,7 @@ internal enum RefusalReason : byte
 /// <param name="Kept">What to do where a state is not kept.</param>
 internal sealed record FailureWords(string Nothing, string Kept);
 
-/// <summary>The answer of a call that gives no check; <c>try.output.schema.json</c> describes its members.</summary>
+/// <summary>The answer of a call that gives nothing; the output schema of each tool describes the members that it can have.</summary>
 internal sealed record TryFailure(TryFailureKind Failure, string Message, RefusalReason? Reason = null, string? Argument = null)
 {
     /// <summary>Initializes a new instance of the <see cref="TryFailure"/> class for edits that cannot be made; the first one names the failure of the call.</summary>
@@ -66,6 +67,9 @@ internal sealed record TryFailure(TryFailureKind Failure, string Message, Refusa
 
     public AnswerList<FailedEdit>? Edits { get; init; }
 
+    /// <summary>Gets why a place that is asked about is none: an edit's failure, without an edit.</summary>
+    public FailedEdit? Place { get; init; }
+
     public ToolRequest? Next { get; init; }
 }
 
@@ -81,8 +85,8 @@ internal readonly record struct PlaceItem(Place At, DiagnosticExcerptLine Excerp
 /// <param name="Unread">How many of its declarations have no name that could be read; null where it is no text that could be read.</param>
 internal readonly record struct GapItem(string File, int? Unread);
 
-/// <summary>An edit that cannot be made, by its number in the proposal, and the proposal's where the call has several.</summary>
-internal sealed record FailedEdit(int? Proposal, int Edit, TryFailureKind Failure, EditReason Reason, string File, string Message, Place? Searched, AnswerList<PlaceItem>? Places, string[]? Parts, AnswerList<GapItem>? Gaps)
+/// <summary>An edit that cannot be made, by its number in the proposal, and the proposal's where the call has several; or a place that is none, without a number.</summary>
+internal sealed record FailedEdit(int? Proposal, int? Edit, TryFailureKind Failure, EditReason Reason, string File, string Message, Place? Searched, AnswerList<PlaceItem>? Places, string[]? Parts, AnswerList<GapItem>? Gaps)
 {
     /// <summary>Forms the entry of a failure.</summary>
     /// <param name="x">The failure.</param>
@@ -101,7 +105,7 @@ internal sealed record FailedEdit(int? Proposal, int Edit, TryFailureKind Failur
         var searched = x.Search is { } search && x.File == project ? $"the {AnswerText.Number(search.Files, "source")} of {file}" : file;
         return new(
             proposal,
-            x.Edit,
+            x.Edit == 0 ? null : x.Edit,
             x.Reason switch { <= EditReason.PartNotThere => TryFailureKind.PlaceNotDecided, <= EditReason.NotRead => TryFailureKind.Conflict, _ => TryFailureKind.InvalidChangeSet },
             x.Reason,
             file,

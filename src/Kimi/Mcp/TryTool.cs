@@ -1,6 +1,8 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using Kimi.Checking;
 using Kimi.Csp;
 using Kimi.Diagnostics;
@@ -116,12 +118,29 @@ internal sealed class TryTool(ClientStates client)
         }
     }
 
-    // Without the file's line breaks.
-    private static string Schema(string name)
+    /// <summary>Gets a schema without the file's line breaks. What another tool's refers to and does not define is defined as in that of <c>try</c>.</summary>
+    /// <param name="name">What it describes: input or output.</param>
+    /// <param name="tool">The tool.</param>
+    /// <returns>The JSON.</returns>
+    internal static string Schema(string name, string tool = Name)
     {
-        using var stream = typeof(TryTool).Assembly.GetManifestResourceStream($"Kimi.Mcp.try.{name}.schema.json")!;
-        using var schema = JsonDocument.Parse(stream);
-        return JsonSerializer.Serialize(schema.RootElement, McpJsonContext.Plain.JsonElement);
+        var (schema, added) = (Read(tool), tool != Name);
+        while (added)
+        {
+            added = false;
+            foreach (Match reference in Regex.Matches(schema.ToJsonString(), @"#/\$defs/(\w+)"))
+            {
+                added |= schema["$defs"]!.AsObject().TryAdd(reference.Groups[1].Value, Read(Name)["$defs"]![reference.Groups[1].Value]?.DeepClone());
+            }
+        }
+
+        return schema.ToJsonString(McpJsonContext.Plain.Options);
+
+        JsonNode Read(string of)
+        {
+            using var stream = typeof(TryTool).Assembly.GetManifestResourceStream($"Kimi.Mcp.{of}.{name}.schema.json")!;
+            return JsonNode.Parse(stream)!;
+        }
     }
 
     // The candidates that proposals make of a state, each by itself; two that make the same are one state. Where one edit cannot be made, no proposal is, and the

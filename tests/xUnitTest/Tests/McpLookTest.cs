@@ -1,0 +1,539 @@
+// Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
+
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Kimi.Csp;
+using Kimi.Mcp;
+using Xunit;
+
+namespace XunitTest;
+
+// SPEC 23.5: the tool `look`, as an AI client uses it: what a project declares and its text, read alone, on a state that it can name. What an entry says of its declaration is
+// OutlineTest's.
+public sealed class McpLookTest : IDisposable
+{
+    private const string Box = """
+        public contract Describe
+            func describe(self) -> string
+
+        /// One value, shared by its readers.
+        /// It gives it back as it was.
+        public struct Box<T>
+            T is Copy
+            public var value: T
+                private set
+            public init(value: T)
+                self.value = value
+            Self is Describe when T is Describe
+                /// What the value says of itself.
+                public func describe(self: ref/Self) -> string => self.value.describe()
+            func reset(self: uniq/Self, value: T)
+                self.value = value
+
+        """;
+
+    private const string Paths = """
+        #if linux
+        func home() -> string => "/home"
+
+        func join(a: string, b) -> string
+            "\(a)/\(b)"
+
+        #if widnows
+        /// Where a program may leave a file.
+        func temp() -> string => "C:/temp"
+
+        """;
+
+    private readonly string directory = Path.Combine(Path.GetTempPath(), "kimi-look-" + Guid.NewGuid().ToString("N"));
+
+    public McpLookTest()
+    {
+        this.Write("Shop/Shop.kimiproj", "OutputKind=\"Library\" Targets={\"x86_64-pc-windows-msvc\"} TestSources={\"tests/BoxTest.kimi\"}");
+        this.Write("Shop/Box.kimi", "// Of boxes.\n");
+        this.Write("Shop/Notes.kimi", "// Nothing yet.\n");
+        File.WriteAllBytes(this.At("Shop/Old.kimi"), [.. "func f() => \""u8, 0xFF, .. "\"\n"u8]);
+        this.Write("Shop/tests/BoxTest.kimi", "#Test\nfunc readsItsValue()\n    $expect(Box<i32>.init(3).value == 3)\n");
+    }
+
+    public void Dispose() => Directory.Delete(this.directory, true);
+
+    // The whole text of the first question, as an AI reads it, behind a change of a file that it was told of.
+    [Fact]
+    public async Task AProjectReadsSo()
+    {
+        await using var client = new McpTestClient(this.directory);
+        await client.LookAsync(new { project = "Shop" });
+        this.Write("Shop/Box.kimi", Box);
+        var (json, text) = await client.LookAsync(new { project = "Shop" });
+        Assert.Equal(
+            """
+            NOT CHECKED: read from the text alone, so nothing here says that the code is valid.
+            State #: the files on the disk now.
+            Project C:/work/Shop/Shop.kimiproj, target x86_64-pc-windows-msvc, Debug false. Files are named from C:/work/Shop.
+
+            CHANGED (1) on the disk since you were last told of each:
+            Box.kimi: changed
+
+            OUTLINE (7) of the project: its sources, each with its outermost declarations. What the library and the dependencies declare is not listed.
+            Box.kimi: 2 declarations
+            1-2 "declaration":"Describe", 1 declaration inside
+              public contract Describe
+            4-16 "declaration":"Box", 4 declarations inside
+              /// One value, shared by its readers. (1 more line)
+              public struct Box<T>
+                  T is Copy
+                  Self is Describe when T is Describe
+            Notes.kimi: no declarations
+            Old.kimi: not read: it is no UTF-8 text
+            tests/BoxTest.kimi, for tests alone: 1 declaration
+            1-3 "declaration":"readsItsValue", document-local
+              #Test
+              func readsItsValue()
+
+            """.ReplaceLineEndings("\n"),
+            this.Neutral(text));
+        Assert.Equal(
+            """{"count":7,"items":[{"file":"Box.kimi","declarations":2},{"file":"Box.kimi","line":1,"endLine":2,"declaration":"Describe","inside":1,"signature":"public contract Describe"},{"file":"Box.kimi","line":4,"endLine":16,"declaration":"Box","inside":4,"comment":"One value, shared by its readers.","commentLinesLeftOut":1,"signature":"public struct Box\u003CT\u003E","clauses":["T is Copy","Self is Describe when T is Describe"]},{"file":"Notes.kimi","declarations":0},{"file":"Old.kimi","unread":"NotUtf8"},{"file":"tests/BoxTest.kimi","declarations":1,"forTests":true},{"file":"tests/BoxTest.kimi","forTests":true,"line":1,"endLine":3,"declaration":"readsItsValue","access":"document-local","attributes":["#Test"],"signature":"func readsItsValue()"}]}"""
+                .Replace("\\u003C", "<", StringComparison.Ordinal).Replace("\\u003E", ">", StringComparison.Ordinal),
+            json.GetProperty("outline").GetRawText());
+        Assert.False(json.GetProperty("checked").GetBoolean());
+    }
+
+    // What the other questions say, each from its list on.
+    [Theory]
+    [InlineData(
+        """{"place":{"declaration":"Box"}}""",
+        """
+        OUTLINE (5) of Box: what is declared here. What it has from Contracts and a base is not listed.
+        Box.kimi:4-16 "declaration":"Box"
+          /// One value, shared by its readers. (1 more line)
+          public struct Box<T>
+              T is Copy
+              Self is Describe when T is Describe
+        Box.kimi:8-9 "declaration":"Box.value"
+          public var value: T
+              private set
+        Box.kimi:10-11 "declaration":"Box.init"
+          public init(value: T)
+        Box.kimi:13-14 "declaration":"Box.describe", under Self is Describe when T is Describe
+          /// What the value says of itself.
+          public func describe(self: ref/Self) -> string
+        Box.kimi:15-16 "declaration":"Box.reset", private
+          func reset(self: uniq/Self, value: T)
+
+        """)]
+    [InlineData(
+        """{"name":"Tax"}""",
+        """
+        OUTLINE, Names that contain Tax (1): none of the 8 declarations that could be read in the 4 sources of the project, excluded ones included. Capital and small letters are different. Local variables and parameters have no entry; the library and the dependencies were not searched.
+        Old.kimi: not read: it is no UTF-8 text
+
+        """)]
+    [InlineData(
+        """{"name":"value","place":{"document":"Box.kimi"},"detail":"minimal"}""",
+        """
+        OUTLINE, Names that contain value (1): 1 of the 7 declarations that could be read in Box.kimi, excluded ones included. Comments are not shown. Capital and small letters are different. Local variables and parameters have no entry; nothing else was searched.
+        Box.kimi:8-9 "declaration":"Box.value"
+          public var value: T
+              private set
+
+        """)]
+    [InlineData(
+        """{"place":{"document":"Paths.kimi"}}""",
+        """
+        OUTLINE (3) of Paths.kimi. It has syntax errors, so a declaration may be missing.
+        1-2 "declaration":"home", document-local, EXCLUDED by #if linux, line 1
+          func home() -> string
+        4-5 "declaration":"join", document-local; its header has a syntax error, so what is shown of it is a guess
+          func join(a: string, b) -> string
+        7-9 "declaration":"temp", document-local, EXCLUDED by #if widnows, line 7, which an Error keeps from selecting
+          /// Where a program may leave a file.
+          func temp() -> string
+
+        """)]
+    [InlineData(
+        """{"place":{"document":"Paths.kimi"},"want":"text"}""",
+        """
+        TEXT (9) of Paths.kimi, by lines. EXCLUDED: 2 by #if linux, line 1; 8-9 by #if widnows, line 7, which an Error keeps from selecting.
+        1 | #if linux
+        2 | func home() -> string => "/home"
+        3 |
+        4 | func join(a: string, b) -> string
+        5 |     "\(a)/\(b)"
+        6 |
+        7 | #if widnows
+        8 | /// Where a program may leave a file.
+        9 | func temp() -> string => "C:/temp"
+
+        """)]
+    [InlineData(
+        """{"place":{"declaration":"Box.describe"}}""",
+        """
+        TEXT (2) of Box.describe in Box.kimi, by lines.
+        13 |         /// What the value says of itself.
+        14 |         public func describe(self: ref/Self) -> string => self.value.describe()
+
+        """)]
+    [InlineData(
+        """{"place":{"declaration":"Box.reset","part":"body","quote":"value = v"}}""",
+        """
+        TEXT (1) of the lines of the quotation in the body of Box.reset in Box.kimi, by lines.
+        16 |         self.value = value
+
+        """)]
+    [InlineData("""{"place":{"document":"Notes.kimi"}}""", "OUTLINE of Notes.kimi: no declaration stands there.\n")]
+    [InlineData("""{"place":{"document":"Empty.kimi"},"want":"text"}""", "TEXT of Empty.kimi: it is empty.\n")]
+    public async Task AQuestionIsAnsweredSo(string asked, string expected)
+    {
+        this.Write("Shop/Box.kimi", Box);
+        foreach (var (name, text) in new[] { ("Paths.kimi", Paths), ("Empty.kimi", string.Empty) })
+        {
+            if (asked.Contains(name, StringComparison.Ordinal))
+            {
+                this.Write("Shop/" + name, text);
+            }
+        }
+
+        await using var client = new McpTestClient(this.At("Shop"));
+
+        var (_, answer) = await client.LookAsync(JsonElement.Parse(asked));
+        Assert.Equal(expected.ReplaceLineEndings("\n"), Below(answer));
+    }
+
+    // What the parser leaves without an entry, behind an #else and behind a Property on one line, is an Error, so each answer says that something may be missing.
+    [Theory]
+    [InlineData("#if windows\n    func f() => 1\n#else\n    func lost() => 2\n")]
+    [InlineData("struct S<T>\n    let a: T let lost: T\n")]
+    public async Task WhatHasNoEntryMayBeMissing(string source)
+    {
+        this.Write("Shop/Box.kimi", source);
+        await using var client = new McpTestClient(this.At("Shop"));
+        var (json, text) = await client.LookAsync(new { name = "lost" });
+        Assert.Equal(0, json.GetProperty("found").GetInt32());
+        Assert.Contains("\nBox.kimi: it has syntax errors, so a declaration may be missing\n", text, StringComparison.Ordinal);
+        foreach (var (asked, said) in new (object, string)[] { (new { }, "\nBox.kimi: 1 declaration. It has syntax errors, so a declaration may be missing\n"), (new { place = new { document = "Box.kimi" } }, " of Box.kimi. It has syntax errors, so a declaration may be missing.\n"), (new { name = "lost", place = new { document = "Box.kimi" } }, "none of the ") })
+        {
+            (json, text) = await client.LookAsync(asked);
+            Assert.DoesNotContain("lost()", text, StringComparison.Ordinal);
+            Assert.Contains(said, text, StringComparison.Ordinal);
+            Assert.Contains("a declaration may be missing", text, StringComparison.Ordinal);
+        }
+    }
+
+    // A member in a conditional block, in the data.
+    [Fact]
+    public async Task AMemberUnderAPremiseSaysIt()
+    {
+        this.Write("Shop/Box.kimi", Box);
+        await using var client = new McpTestClient(this.directory);
+        var (json, _) = await client.LookAsync(new { project = "Shop", place = new { declaration = "Box" } });
+        Assert.Equal(
+            """{"file":"Box.kimi","line":13,"endLine":14,"declaration":"Box.describe","premise":{"text":"Self is Describe when T is Describe"},"comment":"What the value says of itself.","signature":"public func describe(self: ref/Self) -> string"}""",
+            json.GetProperty("outline").GetProperty("items")[3].GetRawText());
+    }
+
+    // A text that is cut: the first part says what is not in it, and each next request, sent as it is, gives the next lines of the same state, whatever was written since.
+    [Fact]
+    public async Task ACutTextGoesOnInTheSameState()
+    {
+        string[] lines = [.. Enumerable.Range(1, 1260).Select(static i => i is 29 ? "#if debug" : i is 30 ? "func hidden()" : i is > 30 and < 42 ? $"    step({i})" : $"// The accounts of shop number {i}, \"written\" by hand.")];
+        this.Write("Shop/Big.kimi", string.Join('\n', lines));
+        await using var client = new McpTestClient(this.directory);
+        var (json, text) = await client.LookAsync(new { project = "Shop", place = new { document = "Big.kimi" }, want = "text" });
+        var shown = json.GetProperty("text").GetProperty("items").GetArrayLength();
+        Assert.Equal(
+            $$"""
+            PART of an answer, cut at 20,000 characters. Here: TEXT (1 to {{shown}} of 1260). Not here: TEXT ({{shown + 1}} to 1260 of 1260).
+            For the rest call look with {"project":"C:/work/Shop/Shop.kimiproj","target":"x86_64-pc-windows-msvc","debug":false,"at":"#","place":{"document":"Big.kimi"},"want":"text","start":"text:{{shown + 1}}"}
+
+            NOT CHECKED: read from the text alone, so nothing here says that the code is valid.
+            State #: the files on the disk now.
+            Project C:/work/Shop/Shop.kimiproj, target x86_64-pc-windows-msvc, Debug false. Files are named from C:/work/Shop.
+
+            TEXT (1260) of Big.kimi, by lines. EXCLUDED: 30-41 by #if debug, line 29.
+               1 | // The accounts of shop number 1, "written" by hand.
+               2 |
+            """.ReplaceLineEndings("\n"),
+            this.Neutral(text[..text.IndexOf(" // The accounts of shop number 2,", StringComparison.Ordinal)]));
+
+        this.Write("Shop/Big.kimi", "// Another text.\n");
+        var parts = await Parts(client, json);
+        Assert.Equal(lines, parts.SelectMany(static x => x.GetProperty("text").GetProperty("items").EnumerateArray().Select(static y => y.GetString()!)));
+        Assert.Equal([1, .. parts.Skip(1).Select(static x => x.GetProperty("text").GetProperty("first").GetInt32())], parts.Select(static x => x.GetProperty("line").GetInt32()));
+        Assert.Single(parts, static x => x.TryGetProperty("excluded", out _));
+        Assert.False(parts[^1].GetProperty("state").GetProperty("now").GetBoolean());
+    }
+
+    // 3,000 declarations: the parts of the outline, of a Name and of every level hold each entry once, in the order of the text.
+    [Theory]
+    [InlineData("""{"place":{"document":"Many.kimi"}}""", 3000)]
+    [InlineData("""{"name":"f"}""", 2252)] // And the sources that could not be read whole.
+    [InlineData("""{"detail":"full"}""", 3006)]
+    public async Task ACutOutlineHoldsEachEntryOnce(string asked, int count)
+    {
+        this.Write("Shop/Many.kimi", string.Concat(Enumerable.Range(0, 750).Select(static i => $"/// Group {i}.\ngroup p{i}\n    func fa() => {i}\n    func fb(a: i32,\n        b: i32) => ()\n    let fc: i32 = {i}\n")) + "func (\n");
+        await using var client = new McpTestClient(this.At("Shop"));
+        var (first, _) = await client.LookAsync(JsonElement.Parse(asked));
+        var parts = await Parts(client, first);
+        Assert.InRange(parts.Count, 10, 40);
+        Assert.All(parts, x => Assert.Equal(count, x.GetProperty("outline").GetProperty("count").GetInt32()));
+        var items = parts.SelectMany(static x => x.GetProperty("outline").GetProperty("items").EnumerateArray()).ToArray();
+        Assert.Equal(count, items.Length);
+        Assert.Equal(count, items.Select(static x => x.GetRawText()).Distinct().Count());
+        var many = items.Where(static x => x.GetProperty("file").GetString() == "Many.kimi" && x.TryGetProperty("line", out _)).ToArray();
+        Assert.Equal(asked.Contains("name", StringComparison.Ordinal) ? 2250 : 3000, many.Length);
+        Assert.Equal(many.Select(static x => x.GetProperty("line").GetInt32()).Order(), many.Select(static x => x.GetProperty("line").GetInt32()));
+    }
+
+    // One entry that is as long as an entry can be fits, in both forms: a comment, a signature and clauses at their bounds, of letters that JSON and the text write longer.
+    [Fact]
+    public async Task TheLongestEntryFits()
+    {
+        var comment = string.Concat(Enumerable.Repeat("/// \"\\\t\\\" \"\\\" \"\\\" \"\\\" \"\\\"\n", 1000));
+        var table = string.Concat(Enumerable.Repeat("        \"\\\\\", \"\\\\\",\n", 1000));
+        this.Write("Shop/Long.kimi", $"{comment}group G\n    let table: [2000 of string] = [\n{table}    ]\n");
+        await using var client = new McpTestClient(this.At("Shop"));
+        var (json, _) = await client.LookAsync(new { place = new { document = "Long.kimi" }, detail = "full" });
+        var (group, entry) = (await Parts(client, json)).SelectMany(static x => x.GetProperty("outline").GetProperty("items").EnumerateArray()).ToArray() is [var one, var other] ? (one, other) : default;
+        Assert.Equal(1000, group.GetProperty("comment").GetString()!.Split('\n').Length + group.GetProperty("commentLinesLeftOut").GetInt32());
+        Assert.Equal(1002, entry.GetProperty("signature").GetString()!.Split('\n').Length + entry.GetProperty("signatureLinesLeftOut").GetInt32());
+    }
+
+    // What is asked in a wrong way, or not told yet, is refused by its argument, and what can be asked in its place is said.
+    [Theory]
+    [InlineData("""{"want":"uses"}""", "NotToldYet", "want", "it tells outline and text")]
+    [InlineData("""{"want":"nix"}""", "BadArgument", "want", "one of outline, text")]
+    [InlineData("""{"mode":"Test"}""", "NotToldYet", "mode", "no unit is checked")]
+    [InlineData("""{"from":"0123456789ab"}""", "NotToldYet", "from", "try does")]
+    [InlineData("""{"place":{"diagnostic":3}}""", "NotToldYet", "place", "quote the line")]
+    [InlineData("""{"place":{"module":"Kimi"}}""", "NotToldYet", "place", "the library or a dependency")]
+    [InlineData("""{"place":{"declaration":"Kimi.Array.length"}}""", "NotToldYet", "place", "the library or a dependency")]
+    [InlineData("""{"place":{"document":"compiler://Kimi/Array.kimi"}}""", "NotToldYet", "place", "the library or a dependency")]
+    [InlineData("""{"place":{}}""", "BadArgument", "place", "without \"place\" the whole project is looked at")]
+    [InlineData("""{"place":{"document":"Box.kimi","part":"body"}}""", "BadArgument", "place", "\"declaration\"")]
+    [InlineData("""{"place":{"declaration":"Box","part":"end"}}""", "BadArgument", "place", "one of whole, signature, body")]
+    [InlineData("""{"place":{"quote":"Box"}}""", "BadArgument", "place", "\"document\"")]
+    [InlineData("""{"place":{"declaration":"Box","quote":""}}""", "BadArgument", "place", "\"quote\"")]
+    [InlineData("""{"place":{"document":"Box.kimi","quote":"value"},"want":"outline"}""", "BadArgument", "want", "text")]
+    [InlineData("""{"place":{"declaration":"Box","part":"body"},"want":"outline"}""", "BadArgument", "want", "text")]
+    [InlineData("""{"place":{"documents":"Box.kimi"}}""", "UnknownArgument", "place", "documents")]
+    [InlineData("""{"want":"text"}""", "BadArgument", "want", "\"place\"")]
+    [InlineData("""{"name":""}""", "BadArgument", "name", "name")]
+    [InlineData("""{"name":"x","want":"text"}""", "BadArgument", "want", "\"place\"")]
+    [InlineData("""{"name":"x","want":"text","place":{"declaration":"Box"}}""", "BadArgument", "name", "leave out \"want\"")]
+    [InlineData("""{"detail":"all"}""", "BadArgument", "detail", "one of minimal, normal, full")]
+    [InlineData("""{"start":"outline:3"}""", "BadArgument", "start", "\"at\"")]
+    [InlineData("""{"at":"#","start":"files:1"}""", "StartPastTheEnd", "start", "files")]
+    [InlineData("""{"at":"#","start":"outline:0"}""", "BadArgument", "start", "a place that an answer showed, such as")]
+    [InlineData("""{"at":"#","start":"outline:8"}""", "StartPastTheEnd", "start", "outline")]
+    [InlineData("""{"at":"#","start":"text:1"}""", "StartPastTheEnd", "start", "text")]
+    [InlineData("""{"target":"nix"}""", "UnknownTarget", "target", "nix")]
+    [InlineData("""{"projects":"Shop"}""", "UnknownArgument", "projects", "project, target, debug, at, place, want, name, detail and start")]
+    public async Task AWrongQuestionIsRefused(string asked, string reason, string argument, string said)
+    {
+        this.Write("Shop/Box.kimi", Box);
+        await using var client = new McpTestClient(this.At("Shop"));
+        var number = (await client.LookAsync()).Json.GetProperty("state").GetProperty("number").GetString()!;
+        var (json, text) = await client.LookAsync(JsonElement.Parse(asked.Replace("#", number, StringComparison.Ordinal)));
+        Assert.Equal(("InvalidRequest", reason, argument), (json.GetProperty("failure").GetString(), json.GetProperty("reason").GetString(), json.GetProperty("argument").GetString()));
+        Assert.Contains(said, json.GetProperty("message").GetString(), StringComparison.Ordinal);
+        Assert.Contains("Nothing is shown.", text, StringComparison.Ordinal);
+    }
+
+    // A place that is none says why, by an edit's reasons and lists, and in words that speak of no edit.
+    [Theory]
+    [InlineData("""{"declaration":"Box.nix"}""", "NoDeclaration", "No declaration Box.nix could be read in the 5 sources of Shop.kimiproj. That does not say that there is none: 1 source could not be read whole.")]
+    [InlineData("""{"declaration":"Twice"}""", "SeveralDeclarations", "Twice")]
+    [InlineData("""{"declaration":"Describe.describe","part":"body"}""", "PartNotThere", "body")]
+    [InlineData("""{"document":"Box.kimi","quote":"self.value = value"}""", "SeveralPlaces", "2 times")]
+    [InlineData("""{"document":"Box.kimi","quote":"nix"}""", "NoPlace", "Box.kimi")]
+    [InlineData("""{"document":"Nix.kimi"}""", "NotThere", "Nix.kimi is not there.")]
+    [InlineData("""{"document":"Old.kimi"}""", "NotUtf8", "Old.kimi is no UTF-8 text in this state, so nothing of it can be shown.")]
+    [InlineData("""{"document":"Shop.kimiproj"}""", "ProjectOrLockFile", "Shop.kimiproj is no source of the project, and only its sources are shown.")]
+    [InlineData("""{"document":"readme.md"}""", "NoSource", "readme.md")]
+    [InlineData("""{"document":"../Other/a.kimi"}""", "OutsideTheProject", "/Other/a.kimi is no source of the project, and only its sources are shown.")]
+    public async Task APlaceThatIsNoneSaysWhy(string place, string reason, string said)
+    {
+        this.Write("Shop/Box.kimi", Box);
+        this.Write("Shop/Twice.kimi", "struct Twice<T>\nstruct Twice<A, B>\n");
+        this.Write("Other/a.kimi", string.Empty);
+        await using var client = new McpTestClient(this.At("Shop"));
+        var (json, text) = await client.LookAsync(new { place = JsonElement.Parse(place) });
+        Assert.Equal(("PlaceNotDecided", "place"), (json.GetProperty("failure").GetString(), json.GetProperty("argument").GetString()));
+        var why = json.GetProperty("place");
+        Assert.Equal(reason, why.GetProperty("reason").GetString());
+        Assert.Contains(said, why.GetProperty("message").GetString(), StringComparison.Ordinal);
+        Assert.DoesNotMatch("(?i)\\bedit|whole files|[Nn]ew file|insert", text);
+        Assert.Equal(reason == "PartNotThere" ? ["whole", "signature"] : [], why.TryGetProperty("parts", out var parts) ? parts.EnumerateArray().Select(static x => x.GetString()) : []);
+        if (reason == "SeveralDeclarations")
+        {
+            // Each name that is offered means one.
+            foreach (var one in why.GetProperty("places").GetProperty("items").EnumerateArray())
+            {
+                var (shown, _) = await client.LookAsync(new { place = new { declaration = one.GetProperty("declaration").GetString() }, want = "text" });
+                Assert.Equal(one.GetProperty("at").GetProperty("line").GetInt32(), shown.GetProperty("line").GetInt32());
+            }
+        }
+    }
+
+    // A source outside the project's folder can be looked at, though no edit may change it; a lone source is its project's only one.
+    [Fact]
+    public async Task ASourceElsewhereIsShown()
+    {
+        this.Write("Shop/Shop.kimiproj", "OutputKind=\"Library\" Targets={\"x86_64-pc-windows-msvc\"} TestSources={\"../Far/Far.kimi\"}");
+        this.Write("Far/Far.kimi", "#Test\nfunc far() => ()\n");
+        await using var client = new McpTestClient(this.At("Shop"));
+        var (json, text) = await client.LookAsync(new { place = new { document = "../Far/Far.kimi" } });
+        Assert.Equal(this.At("Far/Far.kimi").Replace('\\', '/'), json.GetProperty("place").GetProperty("document").GetString());
+        Assert.Contains(", for tests alone", text, StringComparison.Ordinal);
+        (json, _) = await client.LookAsync(new { place = new { declaration = "far" } });
+        Assert.Equal(2, json.GetProperty("text").GetProperty("count").GetInt32());
+
+        (json, _) = await client.LookAsync(new { project = "../Far/Far.kimi" });
+        Assert.Equal(["Far.kimi", "Far.kimi"], json.GetProperty("outline").GetProperty("items").EnumerateArray().Select(static x => x.GetProperty("file").GetString()));
+        (json, _) = await client.LookAsync(new { project = "../Far/Far.kimi", place = new { document = "Other.kimi" } });
+        Assert.Equal("SecondFileOfALoneSource", json.GetProperty("place").GetProperty("reason").GetString());
+    }
+
+    // The project's own declarations go before a module of that name, and what the project does not have may be the module's.
+    [Fact]
+    public async Task ANameOfAModuleIsNotSaidToBeMissing()
+    {
+        this.Write("Shop/Shop.kimiproj", "OutputKind=\"Library\" Targets={\"x86_64-pc-windows-msvc\"} Dependencies={Lib={PackageId=\"lib\" PackageVersion=\"1\" Project=\"../Lib/Lib.kimiproj\"}}");
+        this.Write("Shop/Lib.kimi", "group Lib\n    func own() => 1\n");
+        await using var client = new McpTestClient(this.At("Shop"));
+        Assert.Equal(1, (await client.LookAsync(new { place = new { declaration = "Lib.own" } })).Json.GetProperty("text").GetProperty("count").GetInt32());
+        Assert.Equal("NotToldYet", (await client.LookAsync(new { place = new { declaration = "Lib.far" } })).Json.GetProperty("reason").GetString());
+        Assert.Equal("PlaceNotDecided", (await client.LookAsync(new { place = new { declaration = "Libs.far" } })).Json.GetProperty("failure").GetString());
+    }
+
+    // Where the project does not load or its configuration is refused, what try says of it is the whole answer; where only the target cannot be selected, the text is told.
+    [Theory]
+    [InlineData("Targets={", "ProjectNotLoaded", "the project does not load in this state")]
+    [InlineData("Targets={\"x86_64-pc-windows-msvc\"} TestSources={\"t.kimi\" \"t.kimi\"}", "ConfigurationRefused", "the configuration of the project is refused in this state")]
+    [InlineData("OutputKind=\"Library\"", null, "What #if and #switch exclude is not known for this target")]
+    public async Task AProjectThatDoesNotLoadSaysWhy(string settings, string? unknown, string said)
+    {
+        this.Write("Shop/Shop.kimiproj", settings);
+        this.Write("Shop/Box.kimi", "#if nix\nfunc f() => 1\n");
+        await using var client = new McpTestClient(this.At("Shop"));
+        var asked = unknown is null ? "\"target\":\"aarch64-apple-darwin\"" : "\"debug\":true";
+        var (json, text) = await client.LookAsync(JsonElement.Parse($"{{{asked},\"place\":{{\"document\":\"Box.kimi\"}}}}"));
+        Assert.Contains(said, text, StringComparison.Ordinal);
+        Assert.Equal(unknown, json.TryGetProperty("sourcesNotKnown", out var why) ? why.GetString() : null);
+        Assert.Equal(unknown is null, json.TryGetProperty("outline", out var outline) && !outline.GetProperty("items")[0].TryGetProperty("excluded", out _));
+        Assert.NotEqual(0, json.GetProperty("diagnostics").GetProperty("count").GetInt32());
+        var (tried, _) = await client.TryAsync(JsonElement.Parse($"{{{asked}}}"));
+        Assert.Equal(tried.GetProperty("diagnostics").GetProperty("items")[0].GetProperty("code").GetString(), json.GetProperty("diagnostics").GetProperty("items")[0].GetProperty("code").GetString());
+    }
+
+    // Both tools have the same states: what one showed the other takes, a candidate among them, and what one told of a file the other does not tell again.
+    [Fact]
+    public async Task TheStatesAreThoseOfTry()
+    {
+        this.Write("Shop/Box.kimi", Box);
+        await using var client = new McpTestClient(this.At("Shop"));
+        var (shown, _) = await client.LookAsync();
+        var number = shown.GetProperty("state").GetProperty("number").GetString();
+        var (candidate, _) = await client.TryAsync(new { @base = number, edits = new[] { new[] { new { declaration = "Box.reset", part = "signature", @new = "func put(self: uniq/Self, value: T)" } } } });
+        var made = candidate.GetProperty("state").GetProperty("number").GetString();
+        var (json, text) = await client.LookAsync(new { at = made, place = new { declaration = "Box.put" } });
+        Assert.Contains($"State {made}: a candidate that you made before; no file was changed for it.", text, StringComparison.Ordinal);
+        Assert.Equal("    func put(self: uniq/Self, value: T)", json.GetProperty("text").GetProperty("items")[0].GetString());
+        Assert.False(json.TryGetProperty("changed", out _));
+        Assert.Equal("NoDeclaration", (await client.LookAsync(new { place = new { declaration = "Box.put" } })).Json.GetProperty("place").GetProperty("reason").GetString());
+
+        this.Write("Shop/Box.kimi", "// 2\n");
+        Assert.Equal(1, (await client.LookAsync(new { place = new { document = "Notes.kimi" } })).Json.GetProperty("changed").GetProperty("count").GetInt32());
+        Assert.Equal(0, (await client.TryAsync()).Json.GetProperty("changed").GetProperty("count").GetInt32());
+
+        var (gone, lost) = await client.LookAsync(new { at = "0123456789ab" });
+        Assert.Equal(("NoLongerKept", "at"), (gone.GetProperty("failure").GetString(), gone.GetProperty("argument").GetString()));
+        Assert.Contains("or leave out \"at\" and \"start\" to look at the files as they are now", lost, StringComparison.Ordinal);
+    }
+
+    // Each name that an entry gives, sent as the entry gives it, means this entry for look and for an edit of try; where there is none, its text does.
+    [Fact]
+    public async Task ANameOfAnEntryIsAPlaceForBothTools()
+    {
+        this.Write("Shop/Box.kimi", Box);
+        this.Write("Shop/Box2.kimi", "struct Box<T>\n    func other(a: i32) => ()\n    func other(a: i64) => ()\nfunc twin() => 1\n#if nix\nfunc twin() => 2\nspecialize func g<i32>(a: i32) => ()\nfunc g<T>(a: T) => ()\n");
+        await using var client = new McpTestClient(this.At("Shop"));
+        var (json, _) = await client.LookAsync(new { detail = "full" });
+        var number = json.GetProperty("state").GetProperty("number").GetString();
+        var (named, without) = (0, 0);
+        foreach (var entry in json.GetProperty("outline").GetProperty("items").EnumerateArray().Where(static x => x.TryGetProperty("line", out _)))
+        {
+            if (!entry.TryGetProperty("declaration", out var declaration))
+            {
+                without++;
+                continue;
+            }
+
+            named++;
+            var place = new Dictionary<string, object> { ["declaration"] = declaration.GetString()! };
+            if (entry.TryGetProperty("document", out var document))
+            {
+                place["document"] = document.GetString()!;
+            }
+
+            var (text, _) = await client.LookAsync(new { at = number, place, want = "text" });
+            Assert.Equal((entry.GetProperty("file").GetString(), entry.GetProperty("line").GetInt32(), entry.GetProperty("endLine").GetInt32()), (text.GetProperty("place").GetProperty("document").GetString(), text.GetProperty("line").GetInt32(), text.GetProperty("line").GetInt32() + text.GetProperty("text").GetProperty("count").GetInt32() - 1));
+            (place["part"], place["new"]) = ("whole", string.Empty);
+            var (tried, _) = await client.TryAsync(new { @base = number, edits = new[] { new[] { place } } });
+            var at = tried.GetProperty("edited").GetProperty("items")[0].GetProperty("at");
+            Assert.Equal((entry.GetProperty("file").GetString(), entry.GetProperty("line").GetInt32()), (at.GetProperty("file").GetString(), at.GetProperty("line").GetInt32()));
+        }
+
+        Assert.Equal((13, 2), (named, without));
+    }
+
+    // What the client is told of the tool: no more than it reads at once, every argument and word that it can send, and examples that can be sent.
+    [Fact]
+    public async Task TheDescriptionFitsAndHoldsWhatCanBeSent()
+    {
+        this.Write("Shop/Box.kimi", "group Shop\n    struct Order\n        let total: i32 = 1\n");
+        await using var client = new McpTestClient(this.At("Shop"));
+        var tools = (await client.AskAsync("tools/list")).GetProperty("result").GetProperty("tools").EnumerateArray().ToDictionary(static x => x.GetProperty("name").GetString()!);
+        var told = tools.ToDictionary(static x => x.Key, static x => x.Value.GetProperty("description").GetString()!);
+        Assert.All(told, static x => Assert.InRange(x.Value.Length, 400, 4_000));
+        Assert.InRange(told.Sum(static x => x.Value.Length), 0, 6_500);
+        var sent = tools["look"].GetProperty("inputSchema").GetProperty("properties");
+        Assert.Equal(["project", "target", "debug", "at", "place", "want", "name", "detail", "start"], sent.EnumerateObject().Select(static x => x.Name));
+        Assert.Equal(LookArguments.Wants, sent.GetProperty("want").GetProperty("enum").EnumerateArray().Select(static x => x.GetString()));
+        Assert.Equal(LookArguments.Details, sent.GetProperty("detail").GetProperty("enum").EnumerateArray().Select(static x => x.GetString()));
+        Assert.Equal(LookPlace.Parts, sent.GetProperty("place").GetProperty("properties").GetProperty("part").GetProperty("enum").EnumerateArray().Select(static x => x.GetString()));
+        var example = Assert.Single(Regex.Matches(told["look"], "\\{\"place\".*?\\}\\}"));
+        Assert.Equal(1, (await client.LookAsync(JsonElement.Parse(example.Value))).Json.GetProperty("text").GetProperty("count").GetInt32());
+    }
+
+    private static async Task<List<JsonElement>> Parts(McpTestClient client, JsonElement first)
+    {
+        var parts = new List<JsonElement> { first };
+        while (parts[^1].TryGetProperty("part", out var part) && part.TryGetProperty("next", out var next))
+        {
+            var (json, text) = await client.LookAsync(next);
+            Assert.Equal(next.GetProperty("start").GetString(), json.GetProperty("part").GetProperty("from").GetString());
+            Assert.StartsWith("NEXT PART of an answer, ", text, StringComparison.Ordinal);
+            parts.Add(json);
+        }
+
+        return parts;
+    }
+
+    // Below the lines that every answer begins with.
+    private static string Below(string text) => text[(text.IndexOf("\n\n", StringComparison.Ordinal) + 2)..];
+
+    private string Neutral(string text) => Regex.Replace(text.Replace(this.At(string.Empty).Replace('\\', '/').TrimEnd('/'), "C:/work", StringComparison.Ordinal), "\\b[0-9a-f]{12}\\b", "#");
+
+    private string At(string file) => Path.GetFullPath(Path.Combine(this.directory, file));
+
+    private void Write(string file, string text)
+    {
+        var path = this.At(file);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, text.ReplaceLineEndings("\n"), new UTF8Encoding(false));
+    }
+}
