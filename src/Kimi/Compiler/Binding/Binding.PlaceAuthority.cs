@@ -534,8 +534,7 @@ public sealed partial class Binding
 
     // SPEC 3.4, 15.1.5: the one diagnostic for a capability that a Place's path denies. A shared layer grants Read only, an
     // exclusive reference grants Read and Write but not Take, as no case of a pair layer does (SPEC 13.5.5; only a pair layer adds the
-    // owner case), a writable part of a special receiver that SPEC lends exclusively but its row does not yet is unsupported
-    // (Receiver, SPEC 6.3.4), as is a write of a writable temporary's whole Temporary Place, which no lowering writes yet
+    // owner case), a write of a writable temporary's whole Temporary Place, which no lowering writes yet, is unsupported
     // (IsTemporaryPlace, SPEC 13.5.5), and otherwise the binding itself forbids the access, also through a selection whose receiver
     // it cannot exclusively acquire, or an object payload offers no Take. `layers` are the cases of the layers the path passes
     // (PathFold).
@@ -548,7 +547,6 @@ public sealed partial class Binding
             SemanticsKind.Ref => BindingRequirement.SharedPathAccess,
             SemanticsKind.Uniq when take => BindingRequirement.ExclusivePathTake,
             _ when take && (path.Grant.Layers & SemanticsMask.Owner) != 0 => BindingRequirement.ExclusivePathTake,
-            SemanticsKind.Owner when !take && this.ReceiverOfPart(target) is { LendsFields: false } && path.Writable => BindingRequirement.Unsupported,
             SemanticsKind.Owner when !take && this.IsTemporaryPlace(target) => BindingRequirement.Unsupported,
             _ => BindingRequirement.InvalidAssignment,
         };
@@ -637,9 +635,8 @@ public sealed partial class Binding
     // (AdaptInput, AdaptObjectBorrow): a Place as LendsPlace lends it, otherwise a Temporary Value as BorrowableTemporary admits it
     // (spelled when written or a receiver). None: lent as is; ExclusiveBorrowRequired: an implicit exclusive borrow outside a receiver,
     // lent only when spelled; an implicit exclusive acquisition of a Place the rule denies fails as its written twin does (SPEC 7.3.3:
-    // writing the operation means the same; AccessFailure), except that outside a receiver a limit (Unsupported: the spelled form is
-    // valid and meets the limit) leaves the missing spelling as the error; null: nothing is lent (a written Borrow, whose own check
-    // records it, or a Temporary Value).
+    // writing the operation means the same; AccessFailure); null: nothing is lent (a written Borrow, whose own check records it, or a
+    // Temporary Value).
     private BindingRequirement? OwnedLending(Koto source, BindingScope scope, bool exclusive, bool explicitBorrow, bool receiver, bool fixedExpectation)
     {
         if (this.LendsPlace(source, scope, exclusive))
@@ -652,13 +649,7 @@ public sealed partial class Binding
             return BindingRequirement.None;
         }
 
-        if (!exclusive || explicitBorrow || !this.IsBarePlace(source))
-        {
-            return null;
-        }
-
-        var denial = this.AccessFailure(source, out _);
-        return denial == BindingRequirement.Unsupported && !receiver ? BindingRequirement.ExclusiveBorrowRequired : denial;
+        return !exclusive || explicitBorrow || !this.IsBarePlace(source) ? null : this.AccessFailure(source, out _);
     }
 
     // SPEC 15.6.2, 15.6.4: the one diagnostic for a written Borrow of a Place that is not lent (LendsPlace): an exclusive borrow names the
@@ -746,11 +737,11 @@ public sealed partial class Binding
 
             if (node is MemberAccessKoto access && !IsStaticField(node))
             {
-                // SPEC 15.1.5: a special receiver lends its own initialized Fields as its row says, although the receiver itself is
-                // not an assignable binding (Receiver).
-                if (Receiver(access.Left) is { } special)
+                // SPEC 15.1.5: a special receiver lends its own initialized Fields, although the receiver itself is not an
+                // assignable binding (Receiver).
+                if (Receiver(access.Left) is not null)
                 {
-                    return !exclusive || special.LendsFields;
+                    return true;
                 }
 
                 // SPEC 13.5.5, 15.6.2: a payload Field extends the handle Place's path, exclusively only through an exclusive payload.

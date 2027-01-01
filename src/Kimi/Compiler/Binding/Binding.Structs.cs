@@ -96,15 +96,13 @@ public sealed partial class Binding
 
     // SPEC 6.3.4, 15.1.5, 16.3.1: what the receiver `self` of a constructor or destructor grants, the one decision the Place checks read
     // (DECISIONS BU-15); null for a node or symbol naming no such receiver. Every special receiver writes its own initialized Fields
-    // (Writable), no part of it gives up a Non-Copy value (CompleteTransfer) and no capture entry takes it (Binding.Closures).
+    // (Writable) and lends them in either mode (Lends), no part of it gives up a Non-Copy value (CompleteTransfer) and no capture entry
+    // takes it (Binding.Closures).
     // Parts: the authority its path gives every part (PathAuthority). Whole: whether a use of the whole receiver is judged by the
     // general rules under Parts (BindReference; a method call's Receiver Expression, BindCall), a borrow of the whole receiver then
-    // being the helper borrow (HelperOrigin), which no Closure captures (JudgeHelperCaptures). LendsFields: whether its writable Fields
-    // are lent exclusively (LendsPlace); where SPEC lends them but Binding does not, the exclusive borrow is a located
-    // Unsupported_Kd (AccessFailure).
-    // - Construction (6.3.4): an owner's path; the whole receiver is never named or acquired by a method call. Its Fields are not
-    //   lent exclusively until PLAN G166 models the Loans A5 lacks (6.3.4's "Field borrows end before completion"); LendsFields
-    //   then goes.
+    // being the helper borrow (HelperOrigin), which no Closure captures (JudgeHelperCaptures).
+    // - Construction (6.3.4): an owner's path; the whole receiver is never named or acquired by a method call. A Field's Loan that lives
+    //   at its completion meets the delivery of the object in A5 (DECISIONS R4-M156).
     // - Destruction (16.3.1): access equivalent to uniq/Self, so no part offers Take, a Copy one included; of the whole receiver only a
     //   shared borrow is valid (no Take, Copy, exclusive acquisition or assignment), the helper borrow.
     private static ReceiverAuthority? Receiver(Koto? node) => Receiver(node is IdentifierNameKoto name ? HirTables.Symbol(name) : null);
@@ -112,8 +110,8 @@ public sealed partial class Binding
     private static ReceiverAuthority? Receiver(BindingSymbol? symbol)
         => symbol is { Name: "self", Declaration: FunctionKoto function } ? function switch
         {
-            { IsConstructor: true } => new(SemanticsKind.Owner, Whole: false, LendsFields: false),
-            { IsDestructor: true } => new(SemanticsKind.Uniq, Whole: true, LendsFields: true),
+            { IsConstructor: true } => new(SemanticsKind.Owner, Whole: false),
+            { IsDestructor: true } => new(SemanticsKind.Uniq, Whole: true),
             _ => null,
         } : null;
 
@@ -122,7 +120,7 @@ public sealed partial class Binding
         => KotoHelper.UnwrapParentheses(place) is BinaryKoto part ? Receiver(this.OwnedPathRoot(part)) : null;
 
     // One row of the special-receiver table (Receiver).
-    private readonly record struct ReceiverAuthority(SemanticsKind Parts, bool Whole, bool LendsFields);
+    private readonly record struct ReceiverAuthority(SemanticsKind Parts, bool Whole);
 
     // A member selected directly on a special receiver (`self.f`) and the receiver's function, which the construction rules read (SPEC
     // 6.3.4, 11.7: own Fields used as storage and placed first).

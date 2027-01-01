@@ -582,9 +582,9 @@ public sealed partial class Binding
     // The facts of a bare Place's acquisition record, appended to `facts` (FailAcquisition's scratch, or the selection's when a call's
     // selection records it through RecordSelection's one guard).
     // An implicit exclusive acquisition the lending rule denies (OwnedLending, ExclusiveAcquisitionDenial: AccessFailure's codes) records
-    // its written twin's form, RecordWrite's: the Place alone, as role 0, "target" (SPEC 7.3.3); a limit (BU-15's construction receiver,
-    // PLAN G762's object pair layer) is located at the Place, as RecordLocated's (SPEC 23.1.1). The denials are SharedPathAccess and
-    // InvalidAssignment; any kind but a spelling, a denial or a limit is a broken contract (InternalInvariant_Kd).
+    // its written twin's form, RecordWrite's: the Place alone, as role 0, "target" (SPEC 7.3.3); a limit (PLAN G762's object pair layer)
+    // is located at the Place, as RecordLocated's (SPEC 23.1.1). The denials are SharedPathAccess and InvalidAssignment; any kind but a
+    // spelling, a denial or a limit is a broken contract (InternalInvariant_Kd).
     private void AcquisitionFacts(List<ProblemFact> facts, Koto node, BindingRequirement failure, Koto place, bool @object)
     {
         if (failure == BindingRequirement.Unsupported)
