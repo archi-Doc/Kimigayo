@@ -28,6 +28,7 @@ internal sealed partial class MirBorrows
     private const byte DropTier = 128; // A Based or Stored pass of the drop tier, from a holder live only as a drop holder.
     private const int None = int.MinValue; // No via, operand or candidate.
     private const int Taken = -2; // A witness: the access's own location, whose operation uses the value that carries the Loan.
+    private const int Outside = -3; // A via: E, the storage that the caller sees; any other via is the path of a live part.
 
     // An access's check set (A3 E13 (1)): operand i's (from 0) its earlier and own operands' values and its later operands' roots; a
     // destination write's, a store's and an access that takes no value transit (TakesStores); a borrow's its parents (TakesParents); an
@@ -50,7 +51,7 @@ internal sealed partial class MirBorrows
     private int stamp;
     private byte pass;
     private int passIndex; // A Valued or Rooted pass's operand.
-    private int dropVia; // A drop-tier pass's holder, the via of what it finds.
+    private int dropVia; // A drop-tier pass's path, the via of what it finds.
 
     // The check set of an activation in a slot.
     private static int Activation(int slot) => Activating - slot;
@@ -81,7 +82,7 @@ internal sealed partial class MirBorrows
         this.markSeen.AsSpan(0, this.loanBase).Clear();
         this.markKept.AsSpan(0, this.loanBase).Clear();
         this.Work += (2 * reads) + (4 * this.loanCount) + keys + (2 * this.loanBase);
-        if (this.drops.Count > 0)
+        if (this.unsure)
         {
             MirDataflow.Grow(ref this.markDropped, this.loanBase);
             this.markDropped.AsSpan(0, this.loanBase).Clear();
@@ -97,21 +98,19 @@ internal sealed partial class MirBorrows
         this.BasePass(state, storing);
         this.StoredPass(Stored);
         this.TakenValues(state, at);
-        foreach (var (drop, local) in this.drops)
+        for (var path = this.unsure ? 0 : moves.Paths.Length; path < moves.Paths.Length; path = moves.Paths[path].End)
         {
             this.Work++;
-            if (this.IsLive(drop) && !this.IsLive(this.holders[local]))
+            if (this.IsLive(path, Unsure) && !this.IsLive(path, Uses))
             {
-                this.dropVia = this.holders[local];
+                this.dropVia = path;
                 this.Pass(Based | DropTier);
                 this.hearing = this.instance;
-                this.Live(state, this.dropVia, storing);
+                this.Live(state, path, storing);
                 this.StoredPass(Stored | DropTier);
             }
         }
     }
-
-    private bool IsLive(int holder) => (this.live[holder >> 6] & (1UL << holder)) != 0;
 
     // The Based pass: E and the live holders, one that only a Drop of parts uses where such a part may be; also Entry(B)'s gather (MirBorrows.Defaults), where nothing is stored.
     private void BasePass(ulong[] state, int storing)
@@ -119,34 +118,34 @@ internal sealed partial class MirBorrows
         this.Pass(Based);
         this.hearing = this.instance;
         this.heard[Reading(Escaped, shared: false)] = this.instance;
-        this.Read(state, Reading(Escaped, shared: false), Escaped);
-        this.Work += (this.holderCount + 63) >> 6;
-        for (var word = 0; word < (this.holderCount + 63) >> 6; word++)
+        this.Read(state, Reading(Escaped, shared: false), Outside);
+        this.Work += this.LiveWords / Lanes;
+        for (var word = 0; word < this.LiveWords; word += Lanes)
         {
             for (var bits = this.live[word]; bits != 0; bits &= bits - 1)
             {
-                var holder = (word << 6) + BitOperations.TrailingZeroCount(bits);
-                if (holder != Escaped && this.holders[this.holderLocals[holder]] == holder)
+                var path = ((word / Lanes) << 6) + BitOperations.TrailingZeroCount(bits);
+                if (moves.Paths[path].Parent < 0)
                 {
-                    this.Live(state, holder, storing);
+                    this.Live(state, path, storing);
                 }
             }
         }
 
-        this.Work += this.partDrops.Count; // Before a chain's first location each such holder counts.
-        foreach (var (drop, local) in this.partDrops)
+        for (var path = this.parted ? 0 : moves.Paths.Length; path < moves.Paths.Length; path = moves.Paths[path].End)
         {
-            if (this.IsLive(drop) && !this.IsLive(this.holders[local]) && (this.advanced < 0 || init.Holds(this.advanced, local)))
+            this.Work++; // Before a chain's first location each such local counts.
+            if (this.IsLive(path, Parts) && !this.IsLive(path, Uses) && (this.advanced < 0 || init.Holds(this.advanced, moves.Paths[path].Local)))
             {
-                this.Live(state, this.holders[local], storing);
+                this.Live(state, path, storing);
             }
         }
     }
 
-    // A live holder: what stands in its slots, or in those that it has after the location where that stores it whole, what the location puts there.
-    private void Live(ulong[] state, int holder, int storing)
+    // A live local, by its path: what stands in its slots, or in those that it has after the location where that stores it whole, what the location puts there.
+    private void Live(ulong[] state, int path, int storing)
     {
-        var local = this.holderLocals[holder];
+        var local = moves.Paths[path].Local;
         var alone = Reading(0, this.LivesAlone(local));
         foreach (var kept in this.ReadingsOf(local == storing ? this.WebAfter(local) : this.current[local]))
         {
@@ -154,7 +153,7 @@ internal sealed partial class MirBorrows
             this.heard[reading] = this.instance;
             if (local != storing)
             {
-                this.Read(state, reading, holder);
+                this.Read(state, reading, path);
             }
         }
     }
@@ -206,7 +205,7 @@ internal sealed partial class MirBorrows
             {
                 if (reading >> 1 != this.FirstSlot(local))
                 {
-                    this.Read(state, reading, this.holders[local]);
+                    this.Read(state, reading, this.PathOf(local));
                 }
             }
         }
@@ -230,11 +229,11 @@ internal sealed partial class MirBorrows
         for (var j = this.operating.Count - 1; operands && j >= 0; j--)
         {
             this.Pass(Rooted, j);
-            if (this.operating[j] is { Kind: not MirOperandKind.Const, Place.Root: >= 0 and var root } && this.holders[root] >= 0)
+            if (this.operating[j] is { Kind: not MirOperandKind.Const, Place.Root: >= 0 and var root } && this.holding[root])
             {
                 foreach (var reading in this.ReadingsOf(this.current[root]))
                 {
-                    this.Read(state, reading, this.holders[root]);
+                    this.Read(state, reading, this.PathOf(root));
                 }
             }
         }
@@ -299,7 +298,7 @@ internal sealed partial class MirBorrows
     // A value read at a Place: its positions, by the root's. A static's is E's, which the Based pass has read.
     private void Value(ulong[] state, MirPlace place)
     {
-        if (place.Root < 0 || this.holders[place.Root] < 0)
+        if (place.Root < 0 || !this.holding[place.Root])
         {
             return;
         }
@@ -308,7 +307,7 @@ internal sealed partial class MirBorrows
         {
             foreach (var reading in this.ReadingsOf(this.current[place.Root]))
             {
-                this.Read(state, reading, this.holders[place.Root]);
+                this.Read(state, reading, this.PathOf(place.Root));
             }
 
             return;
@@ -328,7 +327,7 @@ internal sealed partial class MirBorrows
     // What a borrow of a Place goes through: the own position of each layer (Layers).
     private void Parents(ulong[] state, MirPlace place, bool reborrow)
     {
-        if (place.Root < 0 || this.holders[place.Root] < 0)
+        if (place.Root < 0 || !this.holding[place.Root])
         {
             return;
         }
@@ -351,7 +350,7 @@ internal sealed partial class MirBorrows
         {
             foreach (var reading in this.ReadingsOf(web))
             {
-                this.Read(state, reading, this.holders[local]);
+                this.Read(state, reading, this.PathOf(local));
             }
 
             return;
@@ -363,7 +362,7 @@ internal sealed partial class MirBorrows
         {
             foreach (var slot in this.SlotsOf(spot))
             {
-                this.Read(state, Reading(slot, shared), this.holders[local]);
+                this.Read(state, Reading(slot, shared), this.PathOf(local));
             }
         }
     }

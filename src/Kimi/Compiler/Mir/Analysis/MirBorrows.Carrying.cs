@@ -387,7 +387,7 @@ internal sealed partial class MirBorrows
             var web = this.leaderEntries[2 * entry];
             var local = this.webLocal[web];
             this.Work++;
-            if (web != ended && (this.IsLive(this.holders[local]) || (this.dropHolders[local] is >= 0 and var drop && this.IsLive(drop))) &&
+            if (web != ended && (this.IsLive(this.PathOf(local), Uses) || this.IsLive(this.PathOf(local), Unsure) || this.IsLive(this.PathOf(local), Parts)) &&
                 this.WebAfter(local) == web)
             {
                 return true;

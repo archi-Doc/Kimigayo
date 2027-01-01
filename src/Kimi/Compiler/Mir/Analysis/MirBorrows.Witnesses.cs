@@ -31,8 +31,8 @@ internal sealed partial class MirBorrows
     // A Loan's anchor (D14): its issuing location's subject.
     private SourceRef Site(int loan) => this.body.Subject(this.Source(this.loans[loan].Location));
 
-    // A holder's declaration: its local's (MirBorrows.Holders' HolderLocal).
-    private SourceRef Declaration(int holder) => this.body.Subject(this.body.Locals[this.holderLocals[holder]].Source);
+    // The declaration of a path's local.
+    private SourceRef Declaration(int path) => this.body.Subject(this.body.Locals[moves.Paths[path].Local].Source);
 
     // A location's source: its statement's or terminator's.
     private SourceInfo Source(MirLocation at) => this.Source(this.Location(at.Block, at.Index));
@@ -45,9 +45,8 @@ internal sealed partial class MirBorrows
     // PLAN G651 U2b R5 (D-C4): a location's node site, opened by each of A5's location loops, the innermost site of a refused read there.
     private (Binding.AfterRunOwner Kind, SourceRef Subject) OpenAt(int location) => types.OpenSite(this.Source(location).Syntax);
 
-    // The witness holder's first use, a Drop's of its drop slot too, at or after a location in its chain (A3 6.4), or null where it is used only
-    // in a later chain.
-    private SourceRef? NextUse(int holder, MirLocation from)
+    // The first use of a path, a Drop's too, at or after a location in its chain (A3 6.4), or null where it is used only in a later chain.
+    private SourceRef? NextUse(int path, MirLocation from)
     {
         var (block, first) = (from.Block, from.Index);
         for (var visited = 0; visited < this.body.Blocks.Length; visited++)
@@ -58,7 +57,7 @@ internal sealed partial class MirBorrows
                 var (start, count) = this.touched[this.Location(block, i)];
                 for (var t = start; t < start + count; t++)
                 {
-                    if ((this.touches[t].Flags & Uses) != 0 && (this.touches[t].Holder == holder || this.touches[t].Holder == this.dropHolders[this.holderLocals[holder]]))
+                    if ((this.touches[t].Flags & (Kills - 1)) != 0 && this.touches[t].First <= path && path < this.touches[t].End)
                     {
                         return this.Subject(new(block, i));
                     }
@@ -89,16 +88,16 @@ internal sealed partial class MirBorrows
         var operation = this.Subject(at);
         var from = reservation >= 0 ? at : at with { Index = at.Index + 1 };
         SourceRef? witness = via == None ? null : operation;
-        var kind = via > Escaped || via == Taken ? ProblemFactKind.Use : ProblemFactKind.Store;
-        if (via > Escaped)
+        var kind = via >= 0 || via == Taken ? ProblemFactKind.Use : ProblemFactKind.Store;
+        if (via >= 0)
         {
             witness = this.NextUse(via, from);
-            if (witness is null && this.holderLocals[via] != 0)
+            if (witness is null && moves.Paths[via].Local != 0)
             {
                 (witness, kind) = (this.Declaration(via), ProblemFactKind.Store);
             }
         }
-        else if (via == Escaped)
+        else if (via == Outside)
         {
             var store = this.EStore(found, at);
             if (store < 0)
