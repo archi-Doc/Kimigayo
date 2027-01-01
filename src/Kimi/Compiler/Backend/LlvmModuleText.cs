@@ -330,7 +330,7 @@ internal static partial class LlvmModuleText
     private static string ReportTestAbort(string runtime, FunctionAbi abort)
     {
         var entry = abort.GetDefinition(exported: false) + "entry:\n";
-        return runtime.Replace(entry, entry + "  call void @__kimi_test_aborted()\n", StringComparison.Ordinal);
+        return runtime.Replace(entry, entry + "  call void @__kimi_test_aborted(ptr %location, i64 %location_length)\n", StringComparison.Ordinal);
     }
 
     /// <summary>A target row's module frame (the Tatara plan's B7b2a): its header, runtime, the runtime's test variant, the start's calls
