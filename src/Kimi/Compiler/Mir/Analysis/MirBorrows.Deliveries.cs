@@ -209,7 +209,8 @@ internal sealed partial class MirBorrows
 
     // A part that the destruction walk reports (SPEC 16.3): a declared `drop`, then the struct's parts (16.3.2); a Sealed handle's payload walked on;
     // an erased destruction where the walk cannot see the `drop` (an abstract part not proven Copy, a Function value, a handle whose payload is not
-    // proven Sealed, MirTypes.SealedPayload). A string's or a sequence's own release runs none; its elements are parts of their own.
+    // proven Sealed, MirTypes.SealedPayload, and a part past the walk's bound below a library `drop`). A string's, a sequence's or a library `drop`'s
+    // own release runs none (MirTypes.LibraryDrop); its elements are parts of their own.
     private bool Runs(ref Bodies bodies, BoundType type, int depth)
     {
         var definition = this.body.Key.Decl;
@@ -230,7 +231,7 @@ internal sealed partial class MirBorrows
 
             this.dropBodies.Add((null, type.Components[0]));
         }
-        else if (AdtDef.DestructorSymbol(type) is { } destructor)
+        else if (!MirTypes.LibraryDrop(type) && AdtDef.DestructorSymbol(type) is { } destructor)
         {
             this.dropBodies.Add((destructor, type));
             return MirTypes.Parts(types, type, cases.View, ref bodies, depth);
@@ -246,13 +247,27 @@ internal sealed partial class MirBorrows
     // The destruction walk's visitor for the `drop` bodies it runs (Runs).
     private struct Bodies(MirBorrows owner) : IMirDestruction
     {
-        public readonly bool First(BoundType type, int depth) => MirDepths.Enter(owner.entered, type, depth);
+        private MirLibraryDepth library;
+
+        public bool First(BoundType type, int depth)
+        {
+            this.library.Meet(type, depth);
+            return MirDepths.Enter(owner.entered, type, depth);
+        }
 
         public bool Visit(BoundType type, int depth) => owner.Runs(ref this, type, depth);
 
         public readonly bool Deep(BoundType type)
         {
-            MirDepths.Meet(owner.entered, type);
+            if (this.library.Below)
+            {
+                owner.dropBodies.Add((null, type));
+            }
+            else
+            {
+                MirDepths.Meet(owner.entered, type); // DropBodies reads it (StaysPast): without it a Loan that a `drop` past the bound is given is lost beside a decided part (PLAN G4355).
+            }
+
             return false;
         }
     }

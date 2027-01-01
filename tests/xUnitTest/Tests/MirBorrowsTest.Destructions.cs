@@ -1074,20 +1074,31 @@ public sealed partial class MirBorrowsTest
 
     // SPEC 4.9.6, 15.6.6: destroying a standard owning iterator, a local's or a loop's, observes what destroying the items it still holds does,
     // for its own `drop` is not user-defined: nothing where they are borrows, whose referent may then be set, and their Loan where they are
-    // Guards, whose drop observes it. The item that was taken is gone before the write, so the iterator's end alone decides.
+    // Guards, whose drop observes it. The item that was taken is gone before the write, so the iterator's end alone decides. So too where a part
+    // with a drop of its own, a Log, stands beside the iterator or beside each item: each `drop` observes what it is given.
     [Theory]
     [InlineData("    var items: Array<ITEM> = [LENT, LENT]\n    var it = items@move.intoIterator()\n    _ = it.next()\n    x = 2\n")]
     [InlineData("    var items: Dictionary<string, ITEM> = [\"a\": LENT, \"b\": LENT]\n    var it = items@move.intoIterator()\n    _ = it.next()\n    x = 2\n")]
     [InlineData("    let items: [2 of ITEM] = [LENT, LENT]\n    for item in items@move\n        _ = item@move\n        x = 2\n        exit\n")]
     [InlineData("    var items: Array<ITEM> = [LENT, LENT]\n    for item in items@move\n        _ = item@move\n        x = 2\n        exit\n")]
+    [InlineData("    var items: Array<ITEM> = [LENT, LENT]\n    let both = (Log.init(), items@move.intoIterator())\n    x = 2\n")]
+    [InlineData("    var items: Array<(Log, ITEM)> = [(Log.init(), LENT), (Log.init(), LENT)]\n    let it = items@move.intoIterator()\n    x = 2\n")]
     public void AnOwningIteratorsDestructionObservesWhatItsItemsDo(string body)
     {
-        Assert.Equal(string.Empty, Over("ref/i32", "x@ref"));
-        Assert.Equal("ComparisonLoanConflict_Kd x = 2", Over("Guard", "Guard.init(p: x@ref)"));
+        Assert.Equal(string.Empty, LentItems(body, "ref/i32", "x@ref"));
+        Assert.Equal("ComparisonLoanConflict_Kd x = 2", LentItems(body, "Guard", "Guard.init(p: x@ref)"));
+    }
 
-        string Over(string item, string lent) => Records(
-            "struct Guard {origin a}\n    public let p: ref{a}/i32\n    public init(p: ref{a}/i32) => self.p = p\n    drop => Console.writeLine(\"g\")\n" +
-            "public func main()\n    var x: i32 = 1\n" + body.Replace("ITEM", item, StringComparison.Ordinal).Replace("LENT", lent, StringComparison.Ordinal));
+    // DECISIONS R4-M153: no `drop` answers Deep, so what an owning iterator destroys past the walk's bound (32) is taken for a destruction that
+    // nobody sees, alone and beside a Log: the Guard 40 lists down keeps its Loan.
+    [Theory]
+    [InlineData("items@move.intoIterator()")]
+    [InlineData("(Log.init(), items@move.intoIterator())")]
+    public void AnOwningIteratorsItemsPastTheWalksBoundAreObserved(string kept)
+    {
+        var (open, close) = (string.Concat(Enumerable.Repeat("Array<", 40)), new string('>', 40));
+        var body = $"    var items: {open}ITEM{close} = {new string('[', 40)}LENT{new string(']', 40)}\n    let held = {kept}\n    x = 2\n";
+        Assert.Equal("ComparisonLoanConflict_Kd x = 2", LentItems(body, "Guard", "Guard.init(p: x@ref)"));
     }
 
     // SPEC 15.6, 15.6.4, 15.6.6 (G264 U1's review B1): a declared drop whose receiver holds a Writer 40 levels down a Tuple records nothing,
@@ -1165,4 +1176,10 @@ public sealed partial class MirBorrowsTest
             Assert.NotEmpty(Problems(c, program, LoanCodes));
         }
     }
+
+    // The records of `main` over a body in which ITEM is a Type whose value LENT borrows `x`.
+    private static string LentItems(string body, string item, string lent) => Records(
+        "struct Guard {origin a}\n    public let p: ref{a}/i32\n    public init(p: ref{a}/i32) => self.p = p\n    drop => Console.writeLine(\"g\")\n" +
+        "struct Log\n    drop => Console.writeLine(\"l\")\n" +
+        "public func main()\n    var x: i32 = 1\n" + body.Replace("ITEM", item, StringComparison.Ordinal).Replace("LENT", lent, StringComparison.Ordinal));
 }

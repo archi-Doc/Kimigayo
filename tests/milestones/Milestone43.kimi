@@ -68,4 +68,4 @@ public func main()
         .Some(_) => $abort("Expired lamp was resurrected")
         .None => Console.writeLine("Registry entry expired.")
     Console.writeLine("Application finished.")
-    // Shutdown destroys the initialized static Weak, which releases the weak table of the hall lamp.
+    // The end of the program destroys no static, so the Weak of the hall lamp is never released.
