@@ -62,8 +62,9 @@ namespace Kimi.Compiler;
 
 /// <summary>What a related site of a problem is (R4-M3a): a Loan's anchor, its witness holder's next use, the store whose value
 /// carries it, the anchor of the reservation the problem's activation or destruction is of (design A3 6.4), the default's operation of a Loan problem a body owns inside a copy
-/// (R4-M97), the declaration of the static Field a Call's or Drop's effects met, by what decided it (R4-M92), an Origin problem's last
-/// edge (D18), the body of a storage limit with one of its arguments (G213, R4-M132), a problem this one is caused only by (rule W,
+/// (R4-M97), the declaration of the static Field a Call's or Drop's effects met, by what decided it (R4-M92), the `drop` of a
+/// static's Type that the end of the program does not run (SPEC 17.5.5), an Origin problem's last edge (D18), the body of a
+/// storage limit with one of its arguments (G213, R4-M132), a problem this one is caused only by (rule W,
 /// R4-M132), or, for Binding, the syntax that shows a mismatch with one of its two sides, the subject with its located part, a failed operator's
 /// operand, judged Type or proposition, an Origin relation the record shows (R7-E1), a related location, a stated count, a closed reason, the Type two
 /// parameter shapes overlap at, the Type a related party stands for (R7-E2) or a candidate's checked part with its expected Type (AF-3b).</summary>
@@ -77,6 +78,7 @@ internal enum ProblemFactKind : byte
     EffectWrite, // A write key of the Field: it meets a Loan in any mode.
     EffectUnknown, // An unknown effect or an erased destruction (SPEC 15.6.4, 16.3.3): it meets every mutable-static Loan.
     Evaluated, // The default's operation of a Loan problem a body owns inside a copy, whose subject is the omitting call (SPEC 15.6).
+    Destructor, // The `drop` of a static's Type that the end of the program does not run (SPEC 17.5.5).
     Relation, // An Origin problem's last edge (2a0-D D18): a row of the body's C1-F4 view (Value), or a containment edge at its Ref (Value -1).
     Required, // A storage limit's body: the bytes its arena needs (Value), OwnershipStorageLimit_Kd's requiredBytes (MirDataflow.StorageLimit).
     Limit, // A storage limit's body: the analyses' byte limit (Value), its limitBytes; a height record's subject: IMPL A.4's height (R7-T1).

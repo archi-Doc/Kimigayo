@@ -3926,3 +3926,11 @@ public func main()
 - **Today:** accepted; it runs and prints `0 0` at O0 and O2.
 - **Cause:** the meet arm of `UniversalRelations.Outlives` (`Binding.OriginRows.Oracle.cs`) asks an operand only in the cases where its row has a position.
 - **Why it is not fixed:** no harm, for nothing bounds the regions there, so the callee can give `.None` or a `static` borrow alone, and no ordinary program has such a callee. What is bounded in every case is refused (`hrm-i`, `clh-i`). (Q-1967, 2027-01-01)
+
+## UC310 A static whose `drop` lies more than 32 Types below its own
+
+- **Program:** `artifacts/units/q1949/p/x-deep`: a static `let` whose Type is a Tuple in a Tuple, forty deep, with a `Log` that has a `drop` at the bottom.
+- **Right by SPEC:** valid, with the Warning of 17.5.5.
+- **Today:** accepted without the Warning.
+- **Cause:** the walk `MirTypes.Destruction` ends at 32 levels (`MirDepths`); `DeclaredDrop` answers "none seen" there.
+- **Why it is not fixed:** nobody nests Types forty deep. No harm: what the program does is the same, only the Warning is missing. (Q-1949, 2027-01-01)
