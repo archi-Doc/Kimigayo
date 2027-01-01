@@ -69,6 +69,12 @@ internal sealed class Snapshot
         return new(input, observed);
     }
 
+    /// <summary>Tells whether two states of a file differ. Two absences do not, whatever the host said of them.</summary>
+    /// <param name="was">One state.</param>
+    /// <param name="now">The other one.</param>
+    /// <returns><see langword="true"/> when they do.</returns>
+    public static bool Differ(InputState was, InputState now) => !(was.Absent && now.Absent) && !was.SameIdentity(now);
+
     /// <summary>Gives an input's state from the catalogue alone: the supplier of a check's reader (<see cref="UnitInputs"/>).</summary>
     /// <param name="key">The input.</param>
     /// <returns>The state.</returns>
@@ -108,7 +114,7 @@ internal sealed class Snapshot
         var changed = new List<(string File, bool Was, bool Is)>();
         foreach (var key in this.States.Keys.Union(before.States.Keys))
         {
-            if (key.Kind == InputKind.File && before.StateOf(key.Identity) is { } was && this.StateOf(key.Identity) is { } now && !(was.Absent && now.Absent) && !was.SameIdentity(now))
+            if (key.Kind == InputKind.File && before.StateOf(key.Identity) is { } was && this.StateOf(key.Identity) is { } now && Differ(was, now))
             {
                 changed.Add((key.Identity.Value, !was.Absent, !now.Absent));
             }

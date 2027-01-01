@@ -106,8 +106,7 @@ internal sealed class Session(SourceIdentity input)
     /// <returns>The changes with the candidate: the kept Snapshot with these inputs, or a new one; or the failed edits without one.</returns>
     public (ChangeSet Changes, Snapshot? Candidate) Prepare(Snapshot @base, IReadOnlyList<DocumentEdit> edits)
     {
-        _ = this.Load(null, new(@base.Read), out var project);
-        var changes = ChangeSet.Decide(@base, new(@base, !this.IsProjectFile, project), edits);
+        var changes = ChangeSet.Decide(@base, this.SourcesOf(@base), edits);
         if (changes.Failures.Count != 0)
         {
             return (changes, null);
@@ -115,6 +114,41 @@ internal sealed class Session(SourceIdentity input)
 
         var states = changes.States(@base);
         return (changes, this.KeptOr(Snapshot.Close(this.kimigayo, input, key => states.GetValueOrDefault(key) ?? @base.Read(key))));
+    }
+
+    /// <summary>Brings the documents that differ between two states from the one to the other on the disk (settled design 6.4): all of them, or none where one stands
+    /// otherwise than in the first state or than the client knew it, may not be written, or is in use. Then the disk is read again. Nothing else of this server writes a source.</summary>
+    /// <param name="from">The state from which the candidate was made.</param>
+    /// <param name="candidate">The state that the documents are to have.</param>
+    /// <param name="known">Gives the state in which the client last knew a document; null for none.</param>
+    /// <param name="writer">Makes the writer of a document, for tests; null for the disk's.</param>
+    /// <param name="cancellationToken">Cancels it until the first document is written; from there on the call goes on to its end and throws nothing.</param>
+    /// <returns>What became of each document, and the state read last, which is Current.</returns>
+    /// <exception cref="OperationCanceledException">It was cancelled; nothing is written.</exception>
+    public Application Apply(Snapshot from, Snapshot candidate, Func<SourceIdentity, InputState?> known, Func<string, InputState, InputState, DiskWriter>? writer, CancellationToken cancellationToken)
+    {
+        var standing = this.Take();
+        var plan = ApplyPlan.Decide(from, candidate, standing, known);
+        if (!plan.Allow(this.SourcesOf(standing)) || plan.Documents.All(static x => x.Decision == ApplyDecision.Already))
+        {
+            return new(plan.Documents, false, standing);
+        }
+
+        var begun = plan.Write(writer, cancellationToken);
+        try
+        {
+            standing = this.Take();
+        }
+        catch (Exception ex) when (begun)
+        {
+            return new(plan.Documents, true, null, ex);
+        }
+
+        // What refused the writing may have changed more than one document: each is told as it stands now, with what its writer met.
+        return new(
+            begun ? plan.Documents : [.. ApplyPlan.Decide(from, candidate, standing, known).Documents.Zip(plan.Documents, static (x, y) => y with { Decision = x.Decision })],
+            begun,
+            standing);
     }
 
     /// <summary>Keeps a Snapshot of the project, with the results that it gives, until <see cref="Release"/>.</summary>
@@ -200,6 +234,12 @@ internal sealed class Session(SourceIdentity input)
     // The kept Snapshot with the inputs of another one, or that one.
     private Snapshot KeptOr(Snapshot other)
         => this.Kept.FirstOrDefault(x => x.States.Count == other.States.Count && x.Gives(other.States!)) ?? other;
+
+    private EditableSources SourcesOf(Snapshot snapshot)
+    {
+        _ = this.Load(null, new(snapshot.Read), out var project);
+        return new(snapshot, !this.IsProjectFile, project);
+    }
 
     private CheckOutput? Load(string? target, UnitInputs reader, out Project? project)
         => Project.Load(this.kimigayo, null, input.Value, reader, target, out project);
