@@ -301,7 +301,7 @@ internal sealed record ChangeSet(IReadOnlyList<PathChange> Changes, IReadOnlyLis
             DocumentEdit.Create => absent ? null : EditReason.AlreadyThere,
             DocumentEdit.Restore x => x.State.StateOf(x.File) switch { null => EditReason.NotKnownThere, { Established: false } => EditReason.NotReadThere, _ => null },
             DocumentEdit.Put { Change: var x } when !x.After.Established => EditReason.NotReadThere,
-            DocumentEdit.Put { Change: var x } when PathChange.Same(before, x.Before) => null,
+            DocumentEdit.Put { Change: var x } when PathChange.Same(before, x.Before) && before.Established == x.Before.Established => null,
             DocumentEdit.Put { Change.Before.Absent: true } when before.Content is not null => EditReason.AlreadyThere,
             _ when absent => EditReason.NotThere,
             DocumentEdit.Put => EditReason.AnotherState,

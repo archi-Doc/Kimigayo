@@ -102,7 +102,7 @@ public sealed partial class SnapshotTest
         var candidate = this.Candidate(session, from);
         this.Write("App/App.kimiproj", "Targets=");
         var silent = session.Take();
-        var plan = first ? ApplyPlan.Decide(silent, candidate, from, from.StateOf) : ApplyPlan.Decide(from, silent, from, from.StateOf);
+        var plan = first ? ApplyPlan.Decide(silent, candidate, from.StateOf, from.StateOf) : ApplyPlan.Decide(from, silent, from.StateOf, from.StateOf);
         Assert.Equal(told, string.Join(", ", plan.Documents.Where(static x => x.File.Value.EndsWith(".kimi", StringComparison.Ordinal)).Select(x =>
             $"{Path.GetRelativePath(this.Folder, x.File.Value).Replace('\\', '/')} {x.Decision}")));
     }

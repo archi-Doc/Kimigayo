@@ -20,8 +20,9 @@ internal enum ApplyDecision : byte
 /// <param name="File">The document, as the disk spells it where it is to be written.</param>
 /// <param name="Before">The state from which the change was made; null where that state does not speak of it.</param>
 /// <param name="After">The candidate's; likewise.</param>
-/// <param name="Decision">What was decided on the state just read.</param>
-internal sealed record AppliedDocument(SourceIdentity File, InputState? Before, InputState? After, ApplyDecision Decision)
+/// <param name="Standing">What stood there when it was decided; likewise.</param>
+/// <param name="Decision">What was decided on that.</param>
+internal sealed record AppliedDocument(SourceIdentity File, InputState? Before, InputState? After, InputState? Standing, ApplyDecision Decision)
 {
     /// <summary>Gets why it may not be written, as the project stands now; null where it may.</summary>
     public EditReason? Refused { get; init; }
@@ -38,7 +39,12 @@ internal sealed record AppliedDocument(SourceIdentity File, InputState? Before, 
 /// <param name="Begun">Whether the writing began. If not, nothing was written.</param>
 /// <param name="Standing">The project's state, read after it; null where that failed.</param>
 /// <param name="Failure">Why it could not be read.</param>
-internal sealed record Application(IReadOnlyList<AppliedDocument> Documents, bool Begun, Snapshot? Standing, Exception? Failure = null);
+internal sealed record Application(IReadOnlyList<AppliedDocument> Documents, bool Begun, Snapshot? Standing, Exception? Failure = null)
+{
+    /// <summary>Gets a value indicating whether every document was given the candidate's state or had it, and the host reported no failure. Another program may have changed
+    /// one since.</summary>
+    public bool Whole => this.Documents.All(static x => x.Decision == ApplyDecision.Already || x.Result is { Outcome: WriteOutcome.Written, Problem: WriteProblem.None or WriteProblem.Changed });
+}
 
 /// <summary>Brings documents from one state of a project to another (settled design 6.4, 6.7): decides for each on states alone, then writes them in order.</summary>
 /// <param name="Documents">The documents, each with what is known of it by now.</param>
@@ -47,20 +53,21 @@ internal sealed record ApplyPlan(AppliedDocument[] Documents)
     /// <summary>Decides on each document that differs between two states. No disk is asked.</summary>
     /// <param name="from">The state from which the candidate was made.</param>
     /// <param name="candidate">The state that the documents are to have.</param>
-    /// <param name="standing">The project as it stands.</param>
+    /// <param name="standing">Gives the state in which a document stands; null for none. For a request that is only offered this is what the client knows, too.</param>
     /// <param name="known">Gives the state in which the client last knew a document; null for none.</param>
     /// <returns>The plan.</returns>
-    public static ApplyPlan Decide(Snapshot from, Snapshot candidate, Snapshot standing, Func<SourceIdentity, InputState?> known)
+    public static ApplyPlan Decide(Snapshot from, Snapshot candidate, Func<SourceIdentity, InputState?> standing, Func<SourceIdentity, InputState?> known)
     {
         var files = from.States.Keys.Union(candidate.States.Keys).Where(static x => x.Kind == InputKind.File).Select(static x => x.Identity);
         return new([.. files.OrderBy(static x => x.Value, UnicodeNameHelper.ScalarOrder)
             .Select(x => (File: x, Before: from.StateOf(x), After: candidate.StateOf(x)))
             .Where(static x => x.Before is null || x.After is null || !PathChange.Same(x.Before, x.After))
-            .Select(x => new AppliedDocument(x.File, x.Before, x.After, Of(x.File, x.Before, x.After)))]);
+            .Select(x => (x.File, x.Before, x.After, Now: standing(x.File)))
+            .Select(x => new AppliedDocument(x.File, x.Before, x.After, x.Now, Of(x.File, x.Before, x.After, x.Now)))]);
 
         // What is the candidate's already is asked first: nothing is written over there, whatever the client knew.
-        ApplyDecision Of(SourceIdentity file, InputState? before, InputState? after)
-            => standing.StateOf(file) is not { } now ? ApplyDecision.Conflict :
+        ApplyDecision Of(SourceIdentity file, InputState? before, InputState? after, InputState? now)
+            => now is null ? ApplyDecision.Conflict :
                 now.SameDocument(after) ? ApplyDecision.Already :
                 after?.Established == true && now.SameDocument(before) && now.SameDocument(known(file)) ? ApplyDecision.Write : ApplyDecision.Conflict;
     }

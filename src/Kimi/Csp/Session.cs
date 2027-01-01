@@ -128,7 +128,7 @@ internal sealed class Session(SourceIdentity input)
     public Application Apply(Snapshot from, Snapshot candidate, Func<SourceIdentity, InputState?> known, Func<string, InputState, InputState, DiskWriter>? writer, CancellationToken cancellationToken)
     {
         var standing = this.Take();
-        var plan = ApplyPlan.Decide(from, candidate, standing, known);
+        var plan = ApplyPlan.Decide(from, candidate, standing.StateOf, known);
         if (!plan.Allow(this.SourcesOf(standing)) || plan.Documents.All(static x => x.Decision == ApplyDecision.Already))
         {
             return new(plan.Documents, false, standing);
@@ -144,9 +144,10 @@ internal sealed class Session(SourceIdentity input)
             return new(plan.Documents, true, null, ex);
         }
 
-        // What refused the writing may have changed more than one document: each is told as it stands now, with what its writer met.
+        // Where nothing was written, what kept it from that may have changed more than one document: each is told as it stands now, with what its writer met.
         return new(
-            begun ? plan.Documents : [.. ApplyPlan.Decide(from, candidate, standing, known).Documents.Zip(plan.Documents, static (x, y) => y with { Decision = x.Decision })],
+            Array.Exists(plan.Documents, static x => x.Result is { Outcome: not WriteOutcome.NotWritten }) ? plan.Documents :
+                [.. ApplyPlan.Decide(from, candidate, standing.StateOf, known).Documents.Zip(plan.Documents, static (x, y) => y with { Standing = x.Standing, Decision = x.Decision })],
             begun,
             standing);
     }

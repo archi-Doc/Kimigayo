@@ -196,6 +196,31 @@ internal sealed class ClientStates(string folder)
         }
     }
 
+    /// <summary>Forms the request by which a candidate is written, as far as the client knows the disk.</summary>
+    /// <param name="candidate">The candidate.</param>
+    /// <param name="held">What is held once the answer is sent.</param>
+    /// <param name="answer">The number of the answer that hands it out.</param>
+    /// <param name="base">The state on which the edits of this request make the candidate; null for an earlier candidate.</param>
+    /// <param name="standing">The disk's state where it was read for this answer; null where the answer knows no more than the client.</param>
+    /// <returns>The request, or why there is none.</returns>
+    public ReadyRequest Request(HeldState candidate, HeldStates held, int answer, HeldState? @base, Snapshot? standing)
+    {
+        var (project, known, folder) = (candidate.Project, candidate.Project.Known, Path.GetDirectoryName(candidate.Project.Input.Value)!);
+        var id = project.Lineage.From(candidate.Id, @base?.Id);
+        var number = id is null ? null : held.Number(project, id);
+        if (Array.Find(held.States, x => x.Project == project && x.Id == id) is not { } from)
+        {
+            return new(null, NoRequest.NotKept, number, []);
+        }
+
+        var documents = ApplyPlan.Decide(from.Snapshot, candidate.Snapshot, standing is null ? known.StateOf : standing.StateOf, known.StateOf).Documents;
+        var others = id == candidate.Id ? (known.ChangedIn(candidate.Snapshot) ?? []).Select(static x => x.File) : documents.Where(static x => x.Decision == ApplyDecision.Conflict).Select(static x => x.File.Value);
+        string[] names = [.. others.Select(x => TryAnswer.Name(x, folder))];
+        return names.Length != 0 ? new(null, NoRequest.Otherwise, number, names) :
+            Array.TrueForAll(documents, static x => x.Decision == ApplyDecision.Already) ? new(null, NoRequest.Nothing, number, []) :
+            new(new(SourceIdentity.Spelling(project.Input.Value), number!, held.Number(project, candidate.Id), ApplyDocuments.Of(documents, folder), answer), null, number, []);
+    }
+
     /// <summary>Remembers a request whose answer is sent, and what the answer told. A project is forgotten with its last state.</summary>
     /// <param name="kept">What is held from now on, and what no longer is.</param>
     /// <param name="about">The state that the answer is about; of an answer about edits the one that they were made on.</param>
