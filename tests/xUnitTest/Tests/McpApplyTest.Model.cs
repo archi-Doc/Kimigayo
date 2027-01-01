@@ -78,6 +78,7 @@ public sealed partial class McpApplyTest
         LetGo,
         Forgotten,
         ToldOnAnother,
+        ToldLater,
         NotSent,
         NotNamed,
         EditedWhatStands,
@@ -280,11 +281,17 @@ public sealed partial class McpApplyTest
 
             var before = this.Beginning(this.Find(side, this.Stands(side)));
             var (number, changed, released, sent) = this.checks ? this.Call($"{{\"project\":\"{side.Name}\"}}") : this.Show(side);
-            Assert.Equal(this.Others(side), changed.Where(static x => x != Settings));
+            Assert.Equal(side.Told is not null, changed is not null); // A list says "none" of every file of the project, so there is none before the client was told of it.
+            Assert.Equal(side.Told is null ? [] : this.Others(side), (changed ??= []).Where(static x => x != Settings));
             if (!send)
             {
                 this.met(Met.NotSent);
                 return;
+            }
+
+            if (side.Told is null && this.Others(side).Length != 0)
+            {
+                this.met(Met.ToldLater);
             }
 
             sent();
@@ -349,7 +356,7 @@ public sealed partial class McpApplyTest
         private void Try(State from, string?[] later, bool send)
         {
             var (number, changed, released, sent) = this.Edit(from, later);
-            Assert.Empty(changed);
+            Assert.Null(changed);
             if (!send)
             {
                 this.met(Met.NotSent);
@@ -383,7 +390,7 @@ public sealed partial class McpApplyTest
         private void Again(State state, bool send)
         {
             var (_, changed, released, sent) = this.checks ? this.Call($"{{\"project\":\"{state.Side.Name}\",\"base\":\"{state.Number}\"}}") : this.Name(state);
-            Assert.Empty(changed);
+            Assert.Null(changed);
             if (!send)
             {
                 this.met(Met.NotSent);
@@ -717,22 +724,22 @@ public sealed partial class McpApplyTest
         }
 
         // `try` without its checks: the same states, by the same calls.
-        private (string Number, string[] Changed, string[] Released, Action Sent) Show(Side side)
+        private (string Number, string[]? Changed, string[] Released, Action Sent) Show(Side side)
         {
             var project = this.client.Select(side.Name, null, CancellationToken.None);
             var state = this.client.StateOf(project.Session.Take(), project);
             var kept = this.client.With([], state);
-            string[] changed = [.. (this.client.Known.ChangedIn(state.Snapshot) ?? []).Select(static x => Path.GetFileName(x.File))];
-            return (kept.Held.Number(project, state.Id), changed, [.. kept.Released.Select(static x => x.Id[..HeldStates.Digits])], () => this.client.Keep(kept, state, true, changed));
+            string[]? changed = this.client.Known.ChangedIn(state.Snapshot)?.Select(static x => Path.GetFileName(x.File)).ToArray();
+            return (kept.Held.Number(project, state.Id), changed, [.. kept.Released.Select(static x => x.Id[..HeldStates.Digits])], () => this.client.Keep(kept, state, true, changed ?? []));
         }
 
-        private (string Number, string[] Changed, string[] Released, Action Sent) Name(State state)
+        private (string Number, string[]? Changed, string[] Released, Action Sent) Name(State state)
         {
             var (held, kept) = (this.Held(state), this.client.With([], this.Held(state)));
-            return (state.Number, [], [.. kept.Released.Select(static x => x.Id[..HeldStates.Digits])], () => this.client.Keep(kept, held, false, []));
+            return (state.Number, null, [.. kept.Released.Select(static x => x.Id[..HeldStates.Digits])], () => this.client.Keep(kept, held, false, []));
         }
 
-        private (string Number, string[] Changed, string[] Released, Action Sent) Edit(State from, string?[] later)
+        private (string Number, string[]? Changed, string[] Released, Action Sent) Edit(State from, string?[] later)
         {
             int[] edited = [.. new[] { 0, 1 }.Where(i => later[i] != from.Texts![i] || later[i] is not null)];
             if (this.checks)
@@ -751,17 +758,17 @@ public sealed partial class McpApplyTest
             Assert.Empty(changes.Failures);
             var state = this.client.StateOf(candidate!, held.Project);
             var kept = this.client.With([state], held);
-            return (kept.Held.Number(held.Project, state.Id), [], [.. kept.Released.Select(static x => x.Id[..HeldStates.Digits])], () => this.client.Keep(kept, held, false, [], state));
+            return (kept.Held.Number(held.Project, state.Id), null, [.. kept.Released.Select(static x => x.Id[..HeldStates.Digits])], () => this.client.Keep(kept, held, false, [], state));
         }
 
-        private (string Number, string[] Changed, string[] Released, Action Sent) Call(string arguments)
+        private (string Number, string[]? Changed, string[] Released, Action Sent) Call(string arguments)
         {
             var (_, form, failed, sent) = this.tries.Call(JsonElement.Parse(arguments), CancellationToken.None);
             Assert.False(failed, form);
             var json = JsonElement.Parse(form);
             return (
                 json.GetProperty("state").GetProperty("number").GetString()!,
-                json.TryGetProperty("changed", out var changed) ? [.. changed.GetProperty("items").EnumerateArray().Select(static x => x.GetProperty("file").GetString()!)] : [],
+                json.TryGetProperty("changed", out var changed) ? [.. changed.GetProperty("items").EnumerateArray().Select(static x => x.GetProperty("file").GetString()!)] : null,
                 json.TryGetProperty("released", out var released) ? [.. released.EnumerateArray().Select(static x => x.GetProperty("number").GetString()!)] : [],
                 sent!);
         }
