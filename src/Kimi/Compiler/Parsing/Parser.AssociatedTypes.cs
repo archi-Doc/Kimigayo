@@ -34,8 +34,7 @@ public static partial class Parser
                     associated.Span = SourceSpan.FromBounds(associated.Span.Start, associated.FormationType.Span.End);
                 }
 
-                var name = associated.Left is OriginApplicationKoto applied ? applied.Type : associated.Left;
-                reader.Declare(associated, name is ErrorKoto ? default : name.Span, associated.Span.End);
+                reader.Declare(associated, (associated.Left is OriginApplicationKoto applied ? applied.Type : associated.Left).Span, associated.Span.End);
                 ParseAttachedOriginBlock(ref reader, associated);
 
                 if (DeclaresAssociatedType(container, associated.Left))

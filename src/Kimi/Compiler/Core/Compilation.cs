@@ -76,10 +76,6 @@ public partial class Compilation
     /// <summary>Gets or sets a value indicating whether subsequent parses collect optional documentation. Disabled by default.</summary>
     public bool CollectDocumentation { get; set; }
 
-    /// <summary>Gets or sets the record that the parser keeps of the written declarations, or null, as in every check: only
-    /// <see cref="WrittenDeclarations.Of(Kotonoha, SourceDocument)"/> asks for one.</summary>
-    internal WrittenDeclarations? Declarations { get; set; }
-
     /// <summary>Gets or sets a value indicating whether the primary project's test declarations are checked. Changing mode revokes prior analysis.</summary>
     public bool IsTestBuild
     {
@@ -169,6 +165,10 @@ public partial class Compilation
     /// <summary>Gets a value indicating whether a Condition of a parsed source, a dependency's too, was answered <c>debug</c> or <c>release</c>
     /// (SPEC 19.2.1); null where nothing was parsed.</summary>
     internal bool? ReadsDebug => this.hasParsedSource ? this.namesDebug : null;
+
+    /// <summary>Gets or sets the record that the parser keeps of the written declarations, or null, as in every check: only
+    /// <see cref="WrittenDeclarations.Of(Kotonoha, SourceDocument)"/> asks for one.</summary>
+    internal WrittenDeclarations? Declarations { get; set; }
 
     /// <summary>Gets the process's current directory, captured once before the root module is created: the base of a project
     /// without a directory (<see cref="Kotonoha.Base"/>), so a later change of the process's directory renames nothing.</summary>

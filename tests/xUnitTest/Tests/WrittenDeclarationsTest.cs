@@ -89,11 +89,16 @@ public sealed class WrittenDeclarationsTest
     [InlineData("#if linux\n    pubic struct Point\nstruct A", false, "?: [pubic struct Point]", "A: [struct A]")]
     [InlineData("struct A\n    let x: i32\n/* open\nstruct B", false, "A: [struct A] {let x: i32 / /*}", "x?: [let x: i32 / /*]")]
     [InlineData("/// far\n#if windows\n/// f's\n#Test\nfunc f() => ()\n#if custom\n    /// g's\n    func g() => ()", true, "f(): #if windows / /// f's / #Test / [func f()] {()}", "g(): /// g's / [func g()] {()}")]
+    [InlineData("/// G's\ngroup G\n\n    /// H's\n    /// too\n    group H\n        /// f's\n        #Test\n        func f()\n            // none\n            /// g's\n            func g() => ()\n            g()\n        /// h's\n        func h()\n            /// a's\n            let a = 1\n    // none\nstruct S\n    // none\n    let x: i32", true, "G: /// G's / [group G] {/// H's / /// too / group H / /// f's / #Test / func f() / // none / /// g's / func g() => () / g() / /// h's / func h() / /// a's / let a = 1}", "H: /// H's / /// too / [group H] {/// f's / #Test / func f() / // none / /// g's / func g() => () / g() / /// h's / func h() / /// a's / let a = 1}", "f(): /// f's / #Test / [func f()] {/// g's / func g() => () / g()}", "g(): /// g's / [func g()] {()}", "h(): /// h's / [func h()] {let a = 1}", "S: [struct S] {let x: i32}", "x: [let x: i32]")]
     [InlineData("struct S : B\n    let x: i32 = 5\n        private get\n    computed y: i32\n        get() => 1\n    public init(limit: i32 ! x: ref/i32 = 1) : base(func (y: i32) -> i32\n        func deep() => ()\n        y\n    )\n        self.x = limit\n    drop => ()", true, "S: [struct S : B] {let x: i32 = 5 / private get / computed y: i32 / get() => 1 / public init(limit: i32 ! x: ref/i32 = 1) : base(func (y: i32) -> i32 / func deep() => () / y / ) / self.x = limit / drop => ()}", "x: [let x: i32 = 5] {private get}", "y: [computed y: i32] {get() => 1}", "init(i32, ref/i32): [public init(limit: i32 ! x: ref/i32 = 1) : base(func (y: i32) -> i32 / func deep() => () / y / )] {self.x = limit}", "deep(): [func deep()] {()}", "drop: [drop] {()}")]
     [InlineData("contract C\n    associate Item{origin a} for ref{a}/Self\n        a outlives a\n    associate Next is Copy\n    property z: i32 has get, set\n    func zip<s/T, length N>(self, key as k: (s/T)) -> i32\n        T is Copy", true, "C: [contract C] {associate Item{origin a} for ref{a}/Self / a outlives a / associate Next is Copy / property z: i32 has get, set / func zip<s/T, length N>(self, key as k: (s/T)) -> i32 / T is Copy}", "Item: [associate Item{origin a} for ref{a}/Self] {a outlives a}", "Next: [associate Next is Copy]", "z: [property z: i32 has get, set]", "zip<s/T, length N>(self, (s/T)): [func zip<s/T, length N>(self, key as k: (s/T)) -> i32] {T is Copy}")]
     [InlineData("struct S\n    S is C\n    associate P.C.Item{origin a} is ref{a}/i32\n    Self is Copy when i32 is Copy\n        associate Item is i32\nenum E\n    Red\n    Green(i32, i32)", true, "S: [struct S] {S is C / associate P.C.Item{origin a} is ref{a}/i32 / Self is Copy when i32 is Copy / associate Item is i32}", "P.C.Item: [associate P.C.Item{origin a} is ref{a}/i32]", "Item: [associate Item is i32]", "E: [enum E] {Red / Green(i32, i32)}", "Red: [Red]", "Green: [Green(i32, i32)]")]
     [InlineData("alias Kimi.Text\nalias Short = Text.View\nrootgroup A.B\n    func f()\n        let a = 1\n        func g<T>(x: T) -> T => x\n        g<i32>(a)\nfunc zero<T>() -> T\nspecialize func zero<i32>() -> i32 => 0", false, "Short: [alias Short = Text.View]", "A.B: [rootgroup A.B] {func f() / let a = 1 / func g<T>(x: T) -> T => x / g<i32>(a)}", "f(): [func f()] {let a = 1 / func g<T>(x: T) -> T => x / g<i32>(a)}", "g<T>(T): [func g<T>(x: T) -> T] {x}", "zero<T>()?: [func zero<T>() -> T]", "zero<i32>(): [specialize func zero<i32>() -> i32] {0}")]
     [InlineData("struct S\n    func f() => 1 2\n    public\n    func #Test g() => ()\n    func 5() => ()", false, "S: [struct S] {func f() => 1 2 / public / func #Test g() => () / func 5() => ()}", "f(): [func f()] {1}", "?: [2]", "g()?: public / [func #Test g()] {()}", "?: [func 5() => ()]")]
+    [InlineData("struct B : A\n    init() : foo( => ()\nfunc main() => ()", false, "B: [struct B : A] {init() : foo( => ()}", "init()?: [init() : foo(] {()}", "main(): [func main()] {()}")]
+    [InlineData("struct S\n    let x: i32 = 5 junk\n        private get", false, "S: [struct S] {let x: i32 = 5 junk / private get}", "x?: [let x: i32 = 5 junk] {private get}")]
+    [InlineData("struct S\n    public abstract func f()\n        g()\n    let x: i32\nvirtual struct T\n    let y: i32", false, "S: [struct S] {public abstract func f() / g() / let x: i32}", "?: [public abstract func f() / g()]", "x: [let x: i32]", "?: [virtual struct T / let y: i32]")]
+    [InlineData("struct ) P\n    let x: i32", false, "P?: [struct ) P] {let x: i32}", "x: [let x: i32]")]
     [InlineData("enum E\n    a\u0301\n    Red junk\n    Blue\n        1", false, "E: [enum E] {a\u0301 / Red junk / Blue / 1}", "?: [a\u0301]", "Red?: [Red junk]", "Blue: [Blue] {1}")]
     [InlineData("func f() =>\nfunc g() => \"\\(func () -> i32\n    func h() => 1\n    h()\n)\"", false, "f()?: [func f() =>]", "g(): [func g()] {\"\\(func () -> i32 / func h() => 1 / h() / )\"}", "h(): [func h()] {1}")]
     public void EachRuleOfTheRecordHolds(string source, bool complete, params string[] expected)
@@ -108,7 +113,7 @@ public sealed class WrittenDeclarationsTest
     [InlineData("Time.kimi", "let counterFrequency", 1, 1, 0)]
     [InlineData("Time.kimi", "readCounter() -> i64\n            var", 5, 1, 3)]
     [InlineData("Time.kimi", "readCounter() -> i64\n            let", 5, 1, 3)]
-    [InlineData("Windows.kimi", "public group Windows", 10, 1, 7)]
+    [InlineData("Windows.kimi", "public group Windows", 10, 1, 8)]
     [InlineData("Array.kimi", "public init(! repeating: T", 3, 1, 1)]
     [InlineData("Array.kimi", "drop\n        unsafe\n            let storage: raw/T = self.array.data\n            Storage.destroyValues<T>((storage + self.position)", 5, 1, 4)]
     [InlineData("Formatting.kimi", "internal var hint", 2, 1, 1)]
@@ -177,8 +182,10 @@ public sealed class WrittenDeclarationsTest
                 Check(record.Name == name || !written.Complete, $"another Name of {Text(name)}");
                 if (node is FunctionKoto function && written.Complete)
                 {
+                    // The tree's body begins at its first token, the record's at the documentation comment above that.
                     var body = function.Body?.Span ?? function.ExpressionBody?.Span ?? (function.IsRequirement ? record.Body : default);
-                    Check(record.Body == body, $"another body of {Text(name)}: {Text(record.Body)} for {Text(body)}");
+                    var start = record.Body.Start < body.Start && source[record.Body.Start..body.Start].Trim().Split('\n').All(static x => x.TrimStart().StartsWith("///", StringComparison.Ordinal)) ? body.Start : record.Body.Start;
+                    Check((start, record.Body.End) == (body.Start, body.End), $"another body of {Text(name)}: {Text(record.Body)} for {Text(body)}");
                 }
                 else if (node is PropertyKoto && written.Complete)
                 {
@@ -202,20 +209,23 @@ public sealed class WrittenDeclarationsTest
         // A Property whose accessor could not be read has no node.
         differences.AddRange(left.Values.Where(x => written.Complete || Introducer(x) is not ("let" or "var" or "computed" or "property")).Select(x => $"no node of {Text(x.Name)}"));
         Check(written.Complete == !TestDiagnostics.Of(compilation).Any(static x => x.Severity == DiagnosticSeverity.Error && x.Code != "UnknownCompileTimeName_Kd"), "another Complete");
-        var ends = new Stack<int>();
+        var enclosing = new Stack<WrittenDeclaration>();
+        var headers = new HashSet<int>();
         foreach (var item in written.Items)
         {
             Check(item.Start <= item.Header && item.Header <= item.SignatureEnd && item.SignatureEnd <= item.End, $"disordered: {Text(item.Name)}");
             Check(item.Name.Length == 0 || (item.Header <= item.Name.Start && item.Name.End <= item.SignatureEnd), $"a Name outside the signature: {Text(item.Name)}");
             Check(item.Body.Length == 0 || (item.SignatureEnd < item.Body.Start && item.Body.End == item.End), $"a body outside: {Text(item.Name)}");
             Check(!item.Guessed || !written.Complete, $"guessed: {Text(item.Name)}");
-            while (ends.TryPeek(out var last) && last <= item.Start)
+            Check(headers.Add(item.Header), $"a second record: {Text(item.Name)}");
+            while (enclosing.TryPeek(out var last) && last.End <= item.Start)
             {
-                ends.Pop();
+                enclosing.Pop();
             }
 
-            Check(!ends.TryPeek(out var outer) || item.End <= outer, $"crossing: {Text(item.Name)}");
-            ends.Push(item.End);
+            // Within one part of what encloses it, a member's comment too.
+            Check(!enclosing.TryPeek(out var outer) || item.End <= outer.SignatureEnd || (outer.Body.Start <= item.Start && item.End <= outer.Body.End), $"crossing: {Text(item.Name)}");
+            enclosing.Push(item);
             if (written.Complete)
             {
                 Check((item.Generics ?? []).All(static x => x.Length != 0) && (item.Generics ?? []).All(x => Edge(x, "<,", ",>")), $"a generic list of {Text(item.Name)}");
@@ -248,18 +258,13 @@ public sealed class WrittenDeclarationsTest
         FunctionKoto { IsAnonymous: false, IsImplicitConstructor: false } function when function.Span.Length != 0 => new(source.IndexOf(function.Name, function.SignatureSpan.Start, StringComparison.Ordinal), function.Name.Length),
         PropertyKoto property => property.NameKoto.Span,
         AliasKoto { Name: not null } alias => alias.NameSpan,
-        SyntaxFormKoto { Akind: KotoKind.EnumCase, Parent: not SyntaxFormKoto { Akind: KotoKind.EnumCase } } declared when declared.Children()[0] is not ErrorKoto => declared.Children()[0].Span,
+        SyntaxFormKoto { Akind: KotoKind.EnumCase, Parent: not SyntaxFormKoto { Akind: KotoKind.EnumCase } } declared => declared.Children()[0].Span,
         SyntaxFormKoto { Akind: KotoKind.AssociatedType } associated => Head(associated.Children().First(static x => x is not OriginRelationKoto)),
         IsKoto { IsAssociatedConstraint: true } associated => Head(associated.Left),
         _ => null,
     };
 
-    private static SourceSpan? Head(Koto head) => head switch
-    {
-        ErrorKoto => null,
-        OriginApplicationKoto applied => applied.Type.Span,
-        _ => head.Span,
-    };
+    private static SourceSpan Head(Koto head) => (head is OriginApplicationKoto applied ? applied.Type : head).Span;
 
     private static (int Header, SourceSpan Name, int SignatureEnd, SourceSpan Body, int End) Ranges(WrittenDeclaration x) => (x.Header, x.Name, x.SignatureEnd, x.Body, x.End);
 

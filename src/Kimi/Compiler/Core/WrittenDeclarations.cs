@@ -22,8 +22,8 @@ namespace Kimi.Compiler;
 /// <param name="name">Its Name.</param>
 internal sealed class WrittenDeclaration(int header, SourceSpan name)
 {
-    /// <summary>Gets the start of the first token of its item, an Attribute's or a directive's, or of its documentation comment (SPEC 2.3).</summary>
-    public int Start { get; internal set; }
+    /// <summary>Gets or sets the start of the first token of its item, an Attribute's or a directive's, or of its documentation comment (SPEC 2.3).</summary>
+    public int Start { get; set; }
 
     /// <summary>Gets the start of its header's line behind Attributes and directives: the first modifier, or else the introducer.</summary>
     public int Header => header;
@@ -37,18 +37,19 @@ internal sealed class WrittenDeclaration(int header, SourceSpan name)
     /// <summary>Gets each parameter's Type, or its Name where it writes none, or null where it takes no list.</summary>
     public SourceSpan[]? Parameters { get; init; }
 
-    /// <summary>Gets the end of its last token before the body, or <see cref="End"/> without one.</summary>
-    public int SignatureEnd { get; internal set; }
+    /// <summary>Gets or sets the end of its last token before the body, or <see cref="End"/> without one.</summary>
+    public int SignatureEnd { get; set; }
 
-    /// <summary>Gets its body, the expression behind <c>=&gt;</c> or the items of the block; empty without one.</summary>
-    public SourceSpan Body { get; internal set; }
+    /// <summary>Gets or sets its body, the expression behind <c>=&gt;</c> or the items of the block, the first one's documentation comment included;
+    /// empty without one.</summary>
+    public SourceSpan Body { get; set; }
 
-    /// <summary>Gets the end of its last token.</summary>
-    public int End { get; internal set; }
+    /// <summary>Gets or sets the end of its last token.</summary>
+    public int End { get; set; }
 
-    /// <summary>Gets a value indicating whether a syntax Error begins in its signature, so that its Name, lists, signature and body are a
+    /// <summary>Gets or sets a value indicating whether a syntax Error begins in its signature, so that its Name, lists, signature and body are a
     /// recovery's.</summary>
-    public bool Guessed { get; internal set; }
+    public bool Guessed { get; set; }
 }
 
 /// <summary>The written declarations of one text, in the order of their starts.</summary>
@@ -124,7 +125,6 @@ internal sealed class WrittenDeclarations
         }
 
         this.open.Pop();
-        Debug.Assert(!this.open.TryPeek(out var outer) || outer.Header < start, "An item is at most one declaration.");
         item.Start = Math.Min(item.Start, start);
         item.End = end;
         if (item.Body.Start < end && item.Body != default)
@@ -137,6 +137,14 @@ internal sealed class WrittenDeclarations
         }
 
         this.items.Add(item);
+        if (this.open.TryPeek(out var outer))
+        {
+            Debug.Assert(outer.Header < start, "An item is at most one declaration.");
+            if (item.Start < outer.Body.Start)
+            {
+                outer.Body = new(item.Start, 0); // A comment is no token, so the hook did not see the first member's.
+            }
+        }
     }
 
     /// <summary>Records an item that could not be read as a declaration, once it is skipped: from its header's line to its end, without a Name.</summary>
@@ -144,8 +152,12 @@ internal sealed class WrittenDeclarations
     internal void Omit(in TokenReader reader)
     {
         var header = reader.TokenSpanAt(reader.HeaderPosition).Start;
-        var end = Math.Max(header, reader.PreviousSyntaxEnd);
-        this.items.Add(new(header, default) { Start = header, SignatureEnd = end, End = end });
+        var end = reader.PreviousSyntaxEnd;
+        if (header < end)
+        {
+            // Else a closer that the lexer inserted is the whole item, and nothing is written.
+            this.items.Add(new(header, default) { Start = header, SignatureEnd = end, End = end });
+        }
     }
 
     // Which Conditions a target or a project gives is no fact of the text: without them each Name of a Condition is unknown.
