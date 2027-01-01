@@ -752,6 +752,18 @@ public partial class ResultPremiseTest
         await AssertEnds(program.Replace("SHOWN", "i32", StringComparison.Ordinal), $"UnprovenOriginRelation_Kd@Option<{formed}>");
     }
 
+    // The same where a log goes through a function or an initializer that says nothing of numbers: only the caller says `X is i32` (PLAN G4270). Fail-before: the first was refused with its relation shown, the second had a false record beside its own.
+    [Theory]
+    [InlineData("log: Last<Box<X, Y>>{origin q}", "pass(log@move)", "pass(log@move)")] // g-pass
+    [InlineData("message: ref{origin q}/Y", "Last<Box<X, Y>>.init(.Some(message))", "message")] // g-init
+    public async Task ACallMeetsWhatItsOwnScopeReadsOfAnArgument(string given, string made, string failing)
+    {
+        string Written(string kept) => Kept + "    public init(last: Option<ref{a}/Q.(Protocol).Message>) => self.last = last@move\n" + Numbered + "func pass<Q>(log: Last<Q>{origin a}) -> Last<Q>{a}\n    Q is Protocol\n    return log@move\n" +
+            $"func hand<X, Y>({given}, other: ref{{origin p}}/i32) -> Last<Box<X, Y>>{{{kept}}}\n    X is i32\n    return {made}\npublic func main() => ()\n";
+        await AssertEnds(Written("q"), string.Empty);
+        await AssertEnds(Written("p"), "UnprovenOriginRelation_Kd@" + failing);
+    }
+
     // SPEC 23.1.2, 15.6.1 (PLAN G2421): what a holder has from a sound part stands beside a part, in one Field or in another, that fails, and so does what a declaration has from its own Field whose
     // projection fails: the use at `c` owes it, with its own record.
     [Theory]

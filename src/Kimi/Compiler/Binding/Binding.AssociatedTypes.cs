@@ -90,9 +90,10 @@ public sealed partial class Binding
         return null;
     }
 
-    // SPEC 8.3.3, 8.5.2, 15.6.1 (PLAN G2421, G4270): whether `projection`, which stays one where `scope` reads it (StatedType, StoredForm, ProjectionReading), is a Type
-    // there: each of its steps has a parameter, a pair target or a projection as its subject, proven to conform to the step's Contract, or a premise gives it through an identity (NamedByPremise). One that is none has a record of its own: that of the subject's conformance, or of the Constraint that asks for it. It is no inline part, and a stored part gives its holder
-    // no formation row over it and none to keep. No Contract is recursive (DECISIONS R7-M583), so those with evidence in one scope are of finitely many classes.
+    // SPEC 8.3.3, 8.5.2, 15.6.1 (PLAN G2421, G4270): whether `projection`, which stays one where `scope` reads it (StatedType, StoredForm, ProjectionReading), is a Type there: each of
+    // its steps has a parameter, a pair target or a projection as its subject, proven to conform to the step's Contract, or a premise gives it through an identity (NamedByPremise). One
+    // that is none has a record of its own, the subject's conformance's or that of the Constraint that asks for it: it is no inline part, and a stored part gives its holder no formation
+    // row over it and none to keep. No Contract is recursive (DECISIONS R7-M583), so those with evidence in one scope are of finitely many classes.
     private bool HasEvidence(BoundType projection, BindingScope scope, Koto site)
     {
         for (var step = projection; step.Kind == BoundTypeKind.AssociatedProjection; step = step.Components[0])
