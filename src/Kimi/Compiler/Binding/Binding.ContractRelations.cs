@@ -696,13 +696,13 @@ public sealed partial class Binding
         static bool Names(BoundType? type) => type is { CarriesOrigin: true, HasAbstractPart: true };
     }
 
-    // Where a Loan at each node of a contract may stand after a call for one who does not see what runs, whatever the call decides: by the graph; by each callable of which it does not know the contract, the
+    // Where a Loan at each node of a contract may stand after a call for one who does not see what runs, whatever the call decides: by what the contract tells an implementation; by each callable of which it does not know the contract, the
     // requirement itself among them; and from an Origin that an abstract part names, at which the call leaves something, in that part. Of a part that a caller may know to be Copy it has another one, in which nothing
     // stands that comes to such an Origin.
     private ulong[] LoansOf(ContractFlow flow, Predicate<BoundType> copy)
     {
         _ = this.types.Handed(flow);
-        var (groups, linked) = (new List<ulong>(flow.StatedUnseen.ToArray()), flow.Closed(flow.Links ?? flow.Rows, flow.StatedUnseen));
+        var (groups, linked) = (new List<ulong>(flow.StatedUnseen.ToArray()), flow.Closed(flow.Links ?? flow.Told, flow.StatedUnseen));
         flow.AddItself(groups, (from, to) => flow.Has(linked, from, to));
         for (var i = 0; i < flow.Inputs; i++)
         {
@@ -721,7 +721,7 @@ public sealed partial class Binding
             }
         }
 
-        return flow.Closed(flow.Rows, groups.ToArray());
+        return flow.Closed(flow.Told, groups.ToArray());
     }
 
     // RR-1 c2 design 1.2, 2.3: a root comparison after its solve (ContractFits, CompareCallableContracts): the walk's Function arm fits the

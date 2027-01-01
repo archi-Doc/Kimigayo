@@ -66,7 +66,7 @@ public sealed partial class Binding
 
     // The borrow patterns of `varying` (VaryingBinders) that some case of the set `cases` has (its numbers outside `varying` vary nothing),
     // never empty: a set of patterns, not a pattern, holds the i-th in BorrowPattern.Next's order as its bit i (within the bound there are at
-    // most 64); its lowest bit is the pattern of Fixed, the least of them. Read with StaticOrigin and the carried walk (CarriedRegions),
+    // most 64); its lowest bit is the pattern of Fixed, the least of them. Read with StaticOrigin and BindCarried's walk (CarryInTurn),
     // which walk the patterns by Next (M's rs-6b ruling 23.3).
     private static ulong PatternsIn(BorrowPattern varying, RegionCases cases)
     {

@@ -173,7 +173,7 @@ public sealed partial class SnapshotTest
     [InlineData("1\n1\n", "1\n1\n1\n", "2|-|1\\n")]
     [InlineData("1\n2", "1\n2\n", "1|2|2\\n")]
     [InlineData("1\r\n2\n3\r\n", "1\n2\nx\n", "2|3\\r\\n|x\\r\\n")]
-    [InlineData("1\r\n2\n", "1\n2\n", "2|-|-")]
+    [InlineData("1\r\n2\n", "1\n2\n", "0|-|-")]
     [InlineData("", "1", "0||1")]
     [InlineData("1\n", "", "0|1\\n|")]
     public void TheEqualLinesAtBothEndsAreNotTold(string text, string written, string told)

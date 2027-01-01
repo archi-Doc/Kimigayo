@@ -28,8 +28,7 @@ func describe(device: objref/Device)
         1 => Console.writeLine("Lamp \(device.id) draws \(device.power()) W.")
         _ => Console.writeLine("Fan \(device.id) draws \(device.power(2)) W.")
 
-func invoke<F>(f: ref/F, device: objref/Device) -> i32
-    F is Callable<(objref/Device, i32) -> i32>
+func invoke<F is Callable<(objref/Device, i32) -> i32>>(f: ref/F, device: objref/Device) -> i32
     return f(device, 3)
 
 public func main()

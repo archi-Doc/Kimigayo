@@ -2,20 +2,17 @@
 // position APIs, value read and resolution against each target.
 
 // A range of any Type satisfying PositionRange resolves against a length and formats as written.
-func describe<R>(range: R, length: isize) -> string
-    R is PositionRange
+func describe<R is PositionRange>(range: R, length: isize) -> string
     match range.tryResolve(length)
         .Some(let resolved) => return "\(range) covers \(resolved.length)"
         .None => return "\(range) does not resolve"
 
 // A position of any Type satisfying Position selects one element.
-func pick<P>(values: Slice<i32>, position: P) -> i32
-    P is Position
+func pick<P is Position>(values: Slice<i32>, position: P) -> i32
     return values[position]
 
 // Two boundaries of one integer Type make the range iterable.
-func total<T>(range: Range<T, T>) -> T
-    T is PrimitiveInteger
+func total<T is PrimitiveInteger>(range: Range<T, T>) -> T
     var sum: T = 0
     for value in range
         sum += value

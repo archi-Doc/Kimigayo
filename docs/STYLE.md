@@ -79,6 +79,7 @@ For example, `iterateUniq` need not yield exclusive references. Failure-related 
   `=> item` on the header's ending line or an indented block
   ([SPEC §2.1](spec/02-source-and-lexical-structure.md#21-source-text-and-lines)).
 - `[Kimi]` Use `=>` for a short, single-item body that fits on one line. Otherwise use a block.
+- `[Kimi]` A header longer than 120 columns has one generic parameter on a line.
 - `[Kimi]` Write the task slot and the task argument `task;` with no space before the `;` and one space after it
   when an item follows on the same line: `(task;)`, `(task; url: ref/Url)`, `fetch(task; url)`
   ([SPEC §24.2.1](spec/24-suspension-and-asynchronous-tasks.md#2421-form)).
@@ -293,8 +294,7 @@ allocation depends on representation and optimization, and the Windows profile p
 For example, a search borrows its predicate:
 
 ```kimi
-func firstIndex<T, F>(values: Slice<T>, matching: ref/F) -> Option<isize>
-    F is Callable<(ref/T) -> bool>
+func firstIndex<T, F is Callable<(ref/T) -> bool>>(values: Slice<T>, matching: ref/F) -> Option<isize>
     for index in values.indices
         if matching(values[index])
             return .Some(index)
@@ -406,8 +406,7 @@ This hypothetical removal example omits its enclosing Type and body:
 ///
 /// - return: The removed element; the caller takes ownership.
 /// - abort: `index` does not resolve to an element position.
-public func swapRemove<P>(self: uniq/Self, index: P) -> T
-    P is Position
+public func swapRemove<P is Position>(self: uniq/Self, index: P) -> T
 ```
 
 `[Advice]` Put explanations that span several declarations on a group or in a separate Markdown document.

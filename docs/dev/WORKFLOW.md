@@ -38,9 +38,10 @@ This document owns who plans, designs, reviews, implements and lands a change. P
   SETTLED. It lands only when that reader accepts it, before the unit or with it, and the Coordinator names it in the next report to the
   owner (DECISIONS Q47). The owner is asked first where it would refuse a program that is accepted today and that is valid by either of the
   disputed readings ([Owner decisions](#owner-decisions)).
-- **A revision of SPEC** states its rationale and how the Principles hold, and updates the affected authoritative chapters, examples, tests
-  and milestone programs together; translations, guides and history still need their own explicit scope. Pre-alpha changes need no version
-  bump.
+- **A revision of SPEC** states its rationale and how the Principles hold, and updates the affected authoritative chapters, GUIDE, examples,
+  tests and milestone programs together; translations and history still need their own explicit scope. The request names GUIDE's lines, old
+  and new, each form run, or says that GUIDE says nothing of the rule (DECISIONS Q188); where SPEC lands before
+  its unit, GUIDE follows with the unit. Pre-alpha changes need no version bump.
 - A DECISIONS entry is drafted by the implementer, in a request row or in its state file (its notes on progress and the next step), and
   landed by the Coordinator in the window that lands the unit. Code and test comments cite only numbered entries: until its entry is
   numbered, a unit's comments cite the SPEC section or the owning contract, and the entry names the code sites. No commit only inserts a
@@ -157,10 +158,11 @@ This document owns who plans, designs, reviews, implements and lands a change. P
      - **review:** the same reviewer reads the difference since the head it saw, the functions it changes, their direct callers and the
        contracts it changes ([Repeated reviews](#repeated-reviews)); no fresh reviewer or table of places;
      - **tests, where possible:** what the difference can move, that is the test classes of the changed files, the unit's must-close and
-       must-keep programs and the finding's twins. No whole suite, oracle, gate or long program list runs for a repair; the results of
-       the first round stand for the rest. A trial or a repair first runs, within minutes, the programs that failed, the check by
+       must-keep programs and the finding's twins. No whole suite, oracle, gate or long program list runs for a repair, but the old/new compile
+       check where [VERIFICATION](VERIFICATION.md#oldnew-compile-check) asks for it; the results of the first round stand for the rest. A trial or a repair first runs, within minutes, the programs that failed, the check by
        rewriting and the names that the unit has moved so far; once they hold, it is committed and its review begins, and the rest of
-       these tests runs beside the review (DECISIONS Q64).
+       these tests runs beside the review (DECISIONS Q64), as far as it belongs to the light set; what belongs to the full set waits for
+       the ACCEPT (Q187).
   3. **The whole is checked once,** in the joint test before landing ([Windows](#windows), Run), after the review's ACCEPT: no session
      runs the whole suite or every native before it (DECISIONS Q64). A failure found there is again a repair.
 
@@ -173,7 +175,8 @@ Nobody waits for a long check: no agent, no managing session, not the Coordinato
 long when what is left takes more than five minutes in all; each longer wait makes the one who waits read the whole conversation again.
 
 - **An agent** (design, implementation, review, measurement) commits locally, writes the checks that are left as one script and hands
-  back: the script's path, the expected result, and what would need the agent again. The push waits for the checks.
+  back: the script's path, the expected result, and what would need the agent again. The push waits for the checks: before a
+  review for the light set, before the queue row for the full one.
 - **The script** runs independent parts at the same time within the machine's limits, gives each part a time limit, keeps what already
   passed, yields to a window's quiet and ends with a short summary.
 - **A managing session** (Front, Middle, Back) runs the script in the background, goes on with other work, is woken once by its end and
@@ -261,7 +264,7 @@ On unrealistic code without harm each of the three is recorded in UNSETTLED_CODE
 - A unit's code is reviewed once (DECISIONS Q31). Because the prototype is the implementation, a design review that [Design](#design)
   step 5 requires reads the design with the prototype's diff so far, and the same reviewer's later rounds read only the diff since
   ([Repeated reviews](#repeated-reviews)); no review or consent of a prototype stage is repeated for an implementation. The Middle's
-  consent (DECISIONS Q23) runs once, on the unit's head, beside its implementation review.
+  consent (DECISIONS Q23) runs once, after the ACCEPT, with the full set ([Completion and landing](#completion-and-landing)).
 
 | Verdict | Design review | Implementation review | Next |
 | --- | --- | --- | --- |
@@ -347,13 +350,24 @@ PLAN's open issues hold one row per cause (DECISIONS Q17).
 
 ## Completion and landing
 
-1. The completion checks that [VERIFICATION](VERIFICATION.md#verification-scope) requires, the Middle's consent run and the O2
-   kernel A/B where required start on the unit's head together with its first implementation review, not after its ACCEPT (DECISIONS
-   Q31). A fix after a review or a failed check is a repair and is reviewed and checked as its difference
-   ([Implementation](#implementation), Repairs); a fix to comments, names or wording only follows [Review](#review). The whole suite is
-   none of these checks: it runs once, in the window (DECISIONS Q64). After the ACCEPT the unit joins the newest dev and runs a strict
-   build, the classes that the join's conflicts touch and the two snapshot classes, whose differences its queue row names. A unit that
-   changes a path of every program may ask the Coordinator for a whole run before it is ready.
+1. A unit's checks have a light and a full set (DECISIONS Q187).
+   - **Light,** at each step, each mend and each join with a new dev: one strict build a head, the near classes (the test classes of the
+     changed files and of the coverage table), `ArchitectureRulesTest` and the unit's own programs; at a join also the classes of both
+     sides where files or rows meet.
+   - **Before the first review:** the light set, the old/new compile check
+     ([VERIFICATION](VERIFICATION.md#oldnew-compile-check)), the check by rewriting and the scaling row of a new recursion.
+   - **Full, once,** after the review's ACCEPT, on the head joined with the newest dev: the completion checks that
+     [VERIFICATION](VERIFICATION.md#verification-scope) requires, with each class that has a program which the compile check moved, the
+     allocation and scaling classes, the related natives and milestones, the near classes in a Debug build, the two snapshot classes,
+     whose differences the queue row names, and where required the Middle's consent run and the O2 kernel A/B. None of it runs beside
+     a review. The 32 dearest test methods run in the window alone, unless the change touches what they measure (from the day on which
+     `verify.ps1` has their list). After a mend the failed checks and those that the mend can move run again, not the whole set.
+
+   A fix after a review or a failed check is a repair and is reviewed and checked as its difference
+   ([Implementation](#implementation), Repairs). What the full set finds is such a fix and no rejection, and counts as found in the
+   first review; a REVISE of that fix is a rejection. A fix to comments, names or wording only follows [Review](#review). The whole
+   suite is none of these checks: it runs once, in the window (DECISIONS Q64). A unit that changes a path of every program may ask the
+   Coordinator for a whole run before it is ready.
 2. Commit, associate the evidence with `scripts/verify-commit.ps1`, push the unit's branch (AGENTS Verification and Delivery) and add
    a queue row on the board.
 3. The commit states the root cause, the concept changed, the sites sharing the cause, the deletions, the rejected options and what
@@ -371,7 +385,7 @@ A window merges queued units onto dev, verifies them once and lands them togethe
   head (the Coordinator's docs commit included), its Unit check classes, its expected record and acceptance moves, and the PLAN rows of a
   defect that it lands with (DECISIONS Q125). When the base
   is older, the Coordinator's kit merges the newest dev into the head; a clean merge whose hunks are none within 3 lines of dev's,
-  built strictly and passing the unit's Unit check classes and the ratchet, enters as that merge, and a conflict, a failed check or
+  built strictly and passing the light set and the ratchet, enters as that merge, and a conflict, a failed check or
   a near hunk returns the unit to its session. A unit that changes runtime code or code generation also names its O2 kernel A/B, and
   a unit that moves A5's verdicts or acceptance its A5 oracle, each against the newest dev
   ([VERIFICATION](VERIFICATION.md#verification-scope); DECISIONS Q23, Q24). A repaired unit enters on its first round's results with

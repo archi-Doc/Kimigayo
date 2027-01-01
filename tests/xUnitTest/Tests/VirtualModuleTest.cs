@@ -99,14 +99,12 @@ public class VirtualModuleTest(ITestOutputHelper output)
         ScalarEmissionTest.WriteFixture("VirtualModuleWitness", Emit(c), string.Empty);
     }
 
+    // SPEC 8.6.2, 9.6.1 (PLAN G83): the derived Type inherits the imported conformance, whose witness is the slot.
     [Fact]
-    public void UnimplementedInheritedConformanceDoesNotPublishCode()
+    public void ImportedConformanceIsInheritedWithItsObjectReceiver()
     {
-        // SPEC 8.6 requires this form; G83 records the missing inherited identity/witness composition.
-        // This is a support-boundary regression, not a language rejection or a completed positive case.
-        var c = ModuleBindingTest.Create(Derived + "public func main()\n    let value = Derived.init()@obj\n    _ = Lib.Api.call(value@objref)", ConformingLibrary());
-        Assert.False(c.Bind().IsComplete);
-        Assert.False(c.Generate(TextWriter.Null));
+        var c = ModuleBindingTest.Create(Derived + "public func main()\n    let value = Derived.init()@obj\n    require Lib.Api.call(value@objref) == 42 else => $abort(\"inherited witness\")", ConformingLibrary());
+        ScalarEmissionTest.WriteFixture("VirtualModuleInheritedWitness", Emit(c), string.Empty);
     }
 
     [Fact]
