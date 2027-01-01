@@ -2434,9 +2434,9 @@ public sealed partial class Binding
 
         if ((at.Given ? ImplTable.Builtin(type, contract) : this.BuiltinConformance(type, contract, at.Scope, at.Use, out _)).Kind == ImplTable.BuiltinKind.Composed)
         {
-            for (var i = 0; i < type.Components.Count; i++)
+            for (var i = 0; i < PartCount(type); i++)
             {
-                Join(rows, this.EvidenceRows(type.Components[i], contract, at));
+                Join(rows, this.EvidenceRows(Part(type, i), contract, at));
             }
 
             return;

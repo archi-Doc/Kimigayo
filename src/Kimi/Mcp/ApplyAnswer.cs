@@ -127,7 +127,7 @@ internal sealed record ApplyAnswer
             Released = after?.Released is { Length: > 0 } gone ? held.Names(gone) : null,
             Documents = AnswerList<DocumentItem>.Of(outcome is null ? conflicts : documents),
             Standing = stands is [] ? null : AnswerList<EditedItem>.Of(stands),
-            Changed = after?.Changed is { } changed ? AnswerList<ChangedItem>.Of(ChangedItem.Of(changed, folder)) : null,
+            Changed = after?.Changed is { } changed ? ChangedItem.Of(changed, folder) : null,
             Checked = after is null || outcome is null ? null : AnswerList<CheckedUnit>.Of(checks.SelectMany(static x => x.Units.Select(y => new CheckedUnit(x.Target, x.Debug == true, y))).Distinct()),
             NotChecked = after is null || outcome is null || checks.Length == 0 ? null : AnswerList<NotCheckedItem>.Of(checks.Select(static x => x.NotChecked!.Items!).Aggregate(static (x, y) => [.. x.Intersect(y)])),
             Candidates = after?.Next is { Length: > 0 } next ? AnswerList<CandidateItem>.Of(next.Select(x => (Number: held.Number(project, x.Candidate.Id), x.Ready)).Select(static x => (x.Number, Ready: x.Ready.For(x.Number))).Select(static x => new CandidateItem(x.Number, x.Ready.Request, x.Ready.None))) : null,

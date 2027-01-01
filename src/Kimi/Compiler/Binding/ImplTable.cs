@@ -161,7 +161,7 @@ internal sealed class ImplTable
 
         if (self is { Kind: BoundTypeKind.Constructed, Components: [{ IsProofDecided: true }], Symbol.LibraryDeclaration: KimiDeclarationId.Wrapping } &&
             !KimiLibraryCatalog.IsLeftContract(id) &&
-            (KimiLibraryCatalog.IsArithmeticContract(id) || id is KimiDeclarationId.Equatable or KimiDeclarationId.Comparable))
+            (KimiLibraryCatalog.IsArithmeticContract(id) || KimiLibraryCatalog.IsComparisonContract(id)))
         {
             return new(BuiltinKind.Entailed, id);
         }
@@ -171,7 +171,7 @@ internal sealed class ImplTable
             return TyCtxt.HasBuiltinArithmetic(self, id) ? new(BuiltinKind.Target, id) : default;
         }
 
-        if (id is KimiDeclarationId.Equatable or KimiDeclarationId.Comparable)
+        if (KimiLibraryCatalog.IsComparisonContract(id))
         {
             var comparison = Binding.ComparisonKindOf(self, id, operators: false);
             if (comparison is ComparisonKind.Builtin or ComparisonKind.Composite)

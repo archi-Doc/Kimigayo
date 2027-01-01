@@ -20,8 +20,9 @@ internal enum DeclarationPart : byte
     End,
 }
 
-/// <summary>Turns the name of a declaration into a place of a state's documents (settled design 4.5), for the edits of one ChangeSet. It reads where the parser says
-/// that the declarations of a text are written (<see cref="WrittenDeclarations"/>), and the text; no syntax tree, and no kind of declaration.</summary>
+/// <summary>Turns the name of a declaration, a part of it or a quotation into a place of a state's documents (settled design 4.5): the one way from what a client names to
+/// a range, for an edit and for a question. It reads where the parser says that the declarations of a text are written (<see cref="WrittenDeclarations"/>), and the text;
+/// no syntax tree, and no kind of declaration.</summary>
 /// <param name="kimigayo">The silent compiler service.</param>
 /// <param name="snapshot">The state.</param>
 internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, Snapshot snapshot)
@@ -30,9 +31,143 @@ internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, Snapshot snap
     private readonly Dictionary<SourceIdentity, Listing> listings = [];
     private readonly List<(int Edit, Listing In, int Start, bool Deletes)> begun = []; // The edits whose place begins where a declaration does.
     private readonly List<LeftAbove> leftAbove = [];
+    private readonly Dictionary<string, bool> doubted = []; // The last Names of which a source has an item that could not be read.
+    private ILookup<string, Named>? alike; // The declarations of the project by their Names without the lists.
 
     /// <summary>Gets what the edits leave directly above their places.</summary>
     public IReadOnlyList<LeftAbove> LeftAbove => this.leftAbove;
+
+    /// <summary>Finds the one place where a text, or a range of it, has a quotation.</summary>
+    /// <param name="number">The number of the edit that quotes it; 0 for none.</param>
+    /// <param name="file">The document.</param>
+    /// <param name="text">Its text.</param>
+    /// <param name="quotation">The quotation, not empty.</param>
+    /// <param name="within">The range; null for the whole text.</param>
+    /// <returns>The place; or, where it stands there not exactly once, the failure.</returns>
+    public static (EditFailure? Failure, SourceSpan Place) Find(int number, SourceIdentity file, SourceDocument text, string quotation, SourceSpan? within)
+    {
+        var range = within ?? new(0, text.SourceText.Length);
+        var places = TextEdits.Find(text, quotation).FindAll(x => range.Start <= x.Start && x.End <= range.End);
+        if (places is [var one])
+        {
+            return (null, one);
+        }
+
+        FoundPlace[] shown = [.. places.Take(ChangeSet.MaximumPlaces).Select(x => PlaceOf(file, text, x))];
+        return (new(number, shown.Length == 0 ? EditReason.NoPlace : EditReason.SeveralPlaces, file, 0, text.GetSourceRange(range), places.Count, shown), default);
+    }
+
+    /// <summary>Finds the place of a part of a declaration.</summary>
+    /// <param name="number">The number of the edit that names it; 0 for none.</param>
+    /// <param name="one">The declaration.</param>
+    /// <param name="part">The part.</param>
+    /// <returns>The place, for an insertion with the indentation of what is to stand there; or, where it is not there or not sure, the failure.</returns>
+    public static (EditFailure? Failure, SourceSpan Place, int Indent) Find(int number, Named one, DeclarationPart part)
+    {
+        var (reason, place, indent) = PartOf(one, part);
+        return reason is null ? (null, place, indent) :
+            (new(number, reason.Value, one.In.File, 0, null, 1, [PlaceOf(one.In, place)]) { Parts = Array.FindAll(Enum.GetValues<DeclarationPart>(), x => PartOf(one, x).Reason is null) }, default, 0);
+    }
+
+    /// <summary>Gets those of some documents that could not be read whole, so that a declaration of them may be missing.</summary>
+    /// <param name="searched">The documents.</param>
+    /// <returns>Each with the number of its items that have no Name that could be read; null where it is no text that was read.</returns>
+    public static (SourceIdentity File, int? Unread)[] GapsOf(Listing[] searched)
+        => [.. searched.Where(static x => x.Written is not { Complete: true }).Select(static x => (x.File, x.Written?.Items.Count - x.Items.Count))];
+
+    /// <summary>Finds the one declaration that a name means.</summary>
+    /// <param name="number">The number of the edit that names it; 0 for none.</param>
+    /// <param name="called">The name.</param>
+    /// <param name="file">The document that is named with it, or the project's own file where it may stand in any source.</param>
+    /// <param name="files">The documents to search.</param>
+    /// <returns>The declaration; or, where the name means none or several, the failure.</returns>
+    public (EditFailure? Failure, Named? One) Find(int number, string called, SourceIdentity file, SourceIdentity[] files)
+    {
+        var searched = Array.ConvertAll(files, this.List);
+        if (searched is [{ Written: null }] && files[0] == file)
+        {
+            return (new(number, EditReason.NotUtf8, file), null);
+        }
+
+        var all = searched.SelectMany(static x => x.Items).ToArray();
+        var name = Plain(called);
+        var meant = Meant(all, name);
+
+        // Where a name leaves a list out, an item that could not be read and has the last Name may be the one that is meant.
+        var unread = meant is not [var first, ..] || IsWhole(first, name) ? [] : searched.SelectMany(x => Unread(x, LastOf(first))).ToArray();
+        if (meant.Length != 1 || unread.Length != 0)
+        {
+            // Each spelling of one of them can mean only those that have the same Names around it.
+            var rivals = meant.Length == 0 ? [] : Array.FindAll(all, x => x.Bare == meant[0].Bare);
+            FoundPlace[] places = [.. meant.Take(ChangeSet.MaximumPlaces).Select(x =>
+            {
+                var (shortest, inDocument) = Shortest(x, rivals, unread.Length != 0);
+                return PlaceOf(x.In, x.Written.Name) with { Name = shortest, InDocument = inDocument || file == x.In.File };
+            }).Concat(unread).Take(ChangeSet.MaximumPlaces)];
+            return (new(number, meant.Length == 0 ? EditReason.NoDeclaration : EditReason.SeveralDeclarations, file, 0, null, meant.Length + unread.Length, places) { Search = new(files.Length, GapsOf(searched)) }, null);
+        }
+
+        return (null, meant[0]);
+    }
+
+    /// <summary>Gives the name by which a declaration is asked for: the shortest that means it alone, else the shortest that does so together with its document.</summary>
+    /// <param name="one">The declaration.</param>
+    /// <param name="files">The documents of the project.</param>
+    /// <returns>The name, null where none decides; and whether it needs the document.</returns>
+    public (string? Name, bool InDocument) NameOf(Named one, SourceIdentity[] files)
+    {
+        this.alike ??= files.SelectMany(x => this.List(x).Items).ToLookup(static x => x.Bare);
+        var last = LastOf(one);
+        if (!this.doubted.TryGetValue(last, out var doubt))
+        {
+            this.doubted[last] = doubt = files.Any(x => Unread(this.List(x), last).Any());
+        }
+
+        return Shortest(one, [.. this.alike[one.Bare]], doubt);
+    }
+
+    /// <summary>Lists the declarations of a document, each with its path: the Names and lists of those around it and its own. An item whose Name could not be read has none.</summary>
+    /// <param name="file">The document.</param>
+    /// <returns>The declarations; neither text nor declarations where it is no text that was read.</returns>
+    public Listing List(SourceIdentity file)
+    {
+        if (this.listings.TryGetValue(file, out var listing))
+        {
+            return listing;
+        }
+
+        var content = snapshot.StateOf(file)?.Content;
+        if (PathChange.TextOf(content) is not { } text)
+        {
+            return this.listings[file] = new(file, null, null, []);
+        }
+
+        listing = this.listings[file] = new(file, text, content!.Declarations(kimigayo), []);
+        var around = new Stack<Named>();
+        foreach (var item in listing.Written!.Items.Where(static x => x.Name.Length != 0))
+        {
+            while (around.TryPeek(out var last) && last.Written.End <= item.Start)
+            {
+                around.Pop();
+            }
+
+            var outer = around.TryPeek(out var inner) ? inner : null;
+            var path = outer?.Path ?? [];
+            var one = new Named(listing, item, outer, Read(item.Name), [.. path, (path.Length == 0 ? string.Empty : ".") + Read(item.Name), .. Entries(item.Generics, "<", ">"), .. Entries(item.Parameters, "(", ")")]);
+            listing.Items.Add(one);
+            around.Push(one);
+            for (; outer is not null; outer = outer.Outer)
+            {
+                outer.Inside++;
+            }
+        }
+
+        return listing;
+
+        string Read(SourceSpan span) => Plain(text.SourceText.Substring(span.Start, span.Length));
+
+        string[] Entries(SourceSpan[]? entries, string open, string close) => entries is null ? [] : [open + string.Join(',', entries.Select(Read)) + close];
+    }
 
     /// <summary>Finds the one declaration that an edit names, and there its place.</summary>
     /// <param name="number">The edit's number.</param>
@@ -41,38 +176,14 @@ internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, Snapshot snap
     /// <returns>The edit of the declaration's document; or why there is none.</returns>
     public (EditFailure? Failure, DocumentEdit? Edit) Decide(int number, DocumentEdit.Declared edit, SourceIdentity[] files)
     {
-        var searched = Array.ConvertAll(files, this.List);
-        if (searched is [{ Written: null }] && files[0] == edit.File)
+        var (failure, one) = this.Find(number, edit.Name, edit.File, files);
+        (failure, var place, var indent) = one is null ? (failure, default, 0) : Find(number, one, edit.Part);
+        if (failure is not null)
         {
-            return (new(number, EditReason.NotUtf8, edit.File), null);
+            return (failure, null);
         }
 
-        var all = searched.SelectMany(static x => x.Items).ToArray();
-        var name = Plain(edit.Name);
-        var meant = Meant(all, name);
-
-        // Where a name leaves a list out, an item that could not be read and has the last Name may be the one that is meant.
-        var unread = meant is not [var first, ..] || IsWhole(first, name) ? [] : searched.SelectMany(x => Unread(x, first.Path.Last(static y => !IsList(y)).Split('.')[^1])).ToArray();
-        if (meant.Length != 1 || unread.Length != 0)
-        {
-            // Each spelling of one of them can mean only those that have the same Names around it.
-            var rivals = meant.Length == 0 ? [] : Array.FindAll(all, x => Fits(x.Path, string.Concat(meant[0].Path.Where(static x => !IsList(x)))));
-            FoundPlace[] places = [.. meant.Take(ChangeSet.MaximumPlaces).Select(x =>
-            {
-                var alone = Shortest(x, rivals, unread.Length != 0);
-                return PlaceOf(x.In, x.Written.Name) with { Name = alone ?? Shortest(x, Array.FindAll(rivals, y => y.In == x.In), unread.Length != 0), InDocument = alone is null || edit.File == x.In.File };
-            }).Concat(unread).Take(ChangeSet.MaximumPlaces)];
-            var gaps = searched.Where(static x => x.Written is not { Complete: true }).Select(static x => (x.File, x.Written?.Items.Count - x.Items.Count)).ToArray();
-            return (new(number, meant.Length == 0 ? EditReason.NoDeclaration : EditReason.SeveralDeclarations, edit.File, 0, null, meant.Length + unread.Length, places) { Search = new(files.Length, gaps) }, null);
-        }
-
-        var (one, text) = (meant[0], meant[0].In.Text!);
-        var (reason, place, indent) = PartOf(one, edit.Part);
-        if (reason is not null)
-        {
-            var parts = Array.FindAll(Enum.GetValues<DeclarationPart>(), x => PartOf(one, x).Reason is null);
-            return (new(number, reason.Value, one.In.File, 0, null, 1, [PlaceOf(one.In, place)]) { Parts = parts }, null);
-        }
+        var text = one!.In.Text!;
 
         // A new text for the whole leaves the directives before the header: one that the declaration begins with where it is, one below an Attribute above the text.
         var kept = string.Empty;
@@ -155,10 +266,12 @@ internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, Snapshot snap
         return edits;
     }
 
-    private static FoundPlace PlaceOf(Listing listing, SourceSpan span)
+    private static FoundPlace PlaceOf(Listing listing, SourceSpan span) => PlaceOf(listing.File, listing.Text!, span);
+
+    private static FoundPlace PlaceOf(SourceIdentity file, SourceDocument text, SourceSpan span)
     {
-        var range = listing.Text!.GetSourceRange(span);
-        return new(listing.File, range, DiagnosticOwner.ExcerptLine(listing.Text, range));
+        var range = text.GetSourceRange(span);
+        return new(file, range, DiagnosticOwner.ExcerptLine(text, range));
     }
 
     // The items of a document that could not be read and have a Name as a word, each at that word.
@@ -185,14 +298,21 @@ internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, Snapshot snap
 
     private static bool IsList(string piece) => piece[0] is '<' or '(';
 
+    // The last Name of a path, which may be written as a path itself.
+    private static string LastOf(Named one) => one.Name.Split('.')[^1];
+
+    // The shortest name among those that have the same Names around them, else the shortest within the document.
+    private static (string? Name, bool InDocument) Shortest(Named one, Named[] rivals, bool doubt)
+        => OfLists(one, rivals, doubt) is { } alone ? (alone, false) : (OfLists(one, Array.FindAll(rivals, x => x.In == one.In), doubt), true);
+
     // The shortest name that means one declaration alone, by the choice of its lists, or the whole one alone; of more than a few the outer ones are always written.
-    private static string? Shortest(Named one, Named[] among, bool whole)
+    private static string? OfLists(Named one, Named[] among, bool whole)
     {
         int[] lists = [.. Enumerable.Range(0, one.Path.Length).Where(x => !whole && IsList(one.Path[x])).TakeLast(MaximumChosen)];
         return Enumerable.Range(0, 1 << lists.Length)
             .Select(choice => string.Concat(one.Path.Where((_, i) => Array.IndexOf(lists, i) is var list && (list < 0 || (choice & (1 << list)) != 0))))
             .OrderBy(static x => x.Length)
-            .FirstOrDefault(x => Meant(among, x) is [var only] && ReferenceEquals(only, one))?.Replace(",", ", ", StringComparison.Ordinal);
+            .FirstOrDefault(x => Meant(among, x) is [var only] && only == one) is { } name ? Shown(name) : null;
     }
 
     // A text without blanks, line ends and comments, but for one blank between two words: two Types written alike but for these are the same tokens.
@@ -293,49 +413,50 @@ internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, Snapshot snap
     // Behind the last line, and for a blank one, -1.
     private static int Indent(SourceDocument text, int line) => line < text.LineCount ? text.GetLineSpan(line).IndexOfAnyExcept(' ', '\t') : -1;
 
-    // The declarations of a document, each with its path: the Names and lists of those around it and its own. An item whose Name could not be read has none.
-    private Listing List(SourceIdentity file)
+    private static string Shown(string name) => name.Replace(",", ", ", StringComparison.Ordinal);
+
+    /// <summary>A document with what the parser says of it, and its named declarations; a document that is no text that was read has neither.</summary>
+    /// <param name="File">The document.</param>
+    /// <param name="Text">Its text.</param>
+    /// <param name="Written">What the parser says.</param>
+    /// <param name="Items">The declarations in the order of the text.</param>
+    internal sealed record Listing(SourceIdentity File, SourceDocument? Text, WrittenDeclarations? Written, List<Named> Items);
+
+    /// <summary>A declaration that has a Name.</summary>
+    /// <param name="list">Its document.</param>
+    /// <param name="written">Its record.</param>
+    /// <param name="outer">The declaration in which it stands; null for an outermost one.</param>
+    /// <param name="name">Its Name.</param>
+    /// <param name="path">Its path in pieces: a Name, with the dot before it, or a list, which a name may leave out.</param>
+    internal sealed class Named(Listing list, WrittenDeclaration written, Named? outer, string name, string[] path)
     {
-        if (this.listings.TryGetValue(file, out var listing))
-        {
-            return listing;
-        }
+        public Listing In => list;
 
-        var content = snapshot.StateOf(file)?.Content;
-        if (PathChange.TextOf(content) is not { } text)
-        {
-            return this.listings[file] = new(file, null, null, []);
-        }
+        public WrittenDeclaration Written => written;
 
-        listing = this.listings[file] = new(file, text, content!.Declarations(kimigayo), []);
-        var around = new Stack<(int End, string[] Path)>([(int.MaxValue, [])]);
-        foreach (var item in listing.Written!.Items)
-        {
-            while (around.Peek().End <= item.Start)
-            {
-                around.Pop();
-            }
+        public Named? Outer => outer;
 
-            var path = around.Peek().Path;
-            if (item.Name.Length != 0)
-            {
-                path = [.. path, (path.Length == 0 ? string.Empty : ".") + Read(item.Name), .. Entries(item.Generics, "<", ">"), .. Entries(item.Parameters, "(", ")")];
-                listing.Items.Add(new(listing, item, path));
-            }
+        public string Name => name;
 
-            around.Push((item.End, path));
-        }
+        public string[] Path => path;
 
-        return listing;
+        /// <summary>Gets how many declarations stand around it.</summary>
+        public int Depth { get; } = outer is null ? 0 : outer.Depth + 1;
 
-        string Read(SourceSpan span) => Plain(text.SourceText.Substring(span.Start, span.Length));
+        /// <summary>Gets or sets how many stand inside it, at every depth.</summary>
+        public int Inside { get; set; }
 
-        string[] Entries(SourceSpan[]? entries, string open, string close) => entries is null ? [] : [open + string.Join(',', entries.Select(Read)) + close];
+        /// <summary>Gets the path without a list.</summary>
+        public string Bare => string.Concat(path.Where(static x => !IsList(x)));
+
+        /// <summary>Gets the whole path as an answer writes it.</summary>
+        public string Called => Shown(string.Concat(path));
+
+        /// <summary>Gets the word before its Name, which says what it is, such as <c>struct</c> or <c>func</c>; empty where its Name stands first, as that of a Case.</summary>
+        public string Introducer => Plain(list.Text!.SourceText[written.Header..written.Name.Start]).Split(' ')[^1];
+
+        /// <summary>Gets the head of the block in which it stands, if it holds under that premise alone (SPEC 8.8.1).</summary>
+        public WrittenClause? Premise
+            => outer is null ? null : Array.Find(outer.Written.Clauses, x => x.End <= written.Start && written.End <= x.BlockEnd) is { End: not 0 } clause ? clause : outer.Premise;
     }
-
-    // A declaration with its path in pieces: a Name, with the dot before it, or a list, which a name may leave out.
-    private sealed record Named(Listing In, WrittenDeclaration Written, string[] Path);
-
-    // A document with what the parser says of it, and its named declarations; a document that is no text that was read has neither.
-    private sealed record Listing(SourceIdentity File, SourceDocument? Text, WrittenDeclarations? Written, List<Named> Items);
 }
