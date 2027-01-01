@@ -295,7 +295,7 @@ internal sealed class TryTool(string folder)
             {
                 throw Refuse(
                     RefusalReason.RepairOfAnotherCheck,
-                    $" is a repair for state {x.State}, target {x.Target}, Debug {Word(x.Debug)}; this call edits state {number}, target {target}, Debug {Word(debug)}. Send the repair's as \"base\", \"target\" and \"debug\".");
+                    $" is a repair for state {x.State}, target {x.Target}, Debug {Word(x.Debug)}; this call edits state {number}, target {target}, Debug {Word(debug)}. Take the repair from an answer about what this call edits; or send the repair's own as \"base\", \"target\" and \"debug\", which leaves out what was made since.");
             }
 
             if (Array.FindIndex(edits, y => y.Repair is { } z && (z.Unit, z.Record) == (x.Unit, x.Record)) + 1 is var first && first != edit)

@@ -61,7 +61,7 @@
           }
         },
         "repaired": {
-          "description": "The repairs among the edits, each as the state that was edited offers it. That it was made confirms nothing that it requires. Absent without repairs.",
+          "description": "The repairs among the edits, each as the state that was edited offers it. What it requires was open there, and the check of this answer is its only proof. Absent without repairs.",
           "type": "object",
           "required": ["count"],
           "additionalProperties": false,
@@ -346,7 +346,7 @@
             "type": "object",
             "required": ["at", "text"],
             "additionalProperties": false,
-            "properties": { "at": { "$ref": "#/$defs/place" }, "text": { "type": "string" }, "replaced": { "type": "string", "description": "What stands there now, shortened; absent for an insertion." } }
+            "properties": { "at": { "$ref": "#/$defs/place" }, "text": { "type": "string" }, "replaced": { "type": "string", "description": "What the edit takes, shortened; absent for an insertion." } }
           }
         },
         "verified": { "type": "array", "items": { "type": "string" } },

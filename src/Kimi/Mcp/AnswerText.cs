@@ -80,7 +80,7 @@ internal static class AnswerText
 
         if (answer.Repaired is { } repaired)
         {
-            List(text, repaired, Invariant($"REPAIRED ({repaired.Count}), each as state {repaired.Since} offers it; that it was made confirms nothing that it requires:"), string.Empty, static (x, _) => Of(x));
+            List(text, repaired, Invariant($"REPAIRED ({repaired.Count}), each as state {repaired.Since} offers it; what it requires was open there, and the check above is its only proof:"), string.Empty, static (x, _) => Of(x));
         }
 
         var found = answer.Diagnostics;
