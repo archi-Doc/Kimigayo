@@ -131,7 +131,7 @@ public class AbstractCallReachTest
         ("through", "S", Through, "Merge Cells"),
         ("takeLate", "S", TakeLate, "Merge Cells"),
         ("both", "S", Both, "Merge Cells"),
-        ("takeFirst", "S", DiagnosticCorpus.SpecExample("15.6.3", "func takeFirst<S>").Replace("S is Take", "S is Source", StringComparison.Ordinal),
+        ("takeFirst", "S", DiagnosticCorpus.SpecExample("15.6.3", "func takeFirst<S is Take>").Replace("S is Take", "S is Source", StringComparison.Ordinal),
             "Merge Cells"),
         ("either", "S", Instantiate(RequirementIdentityTest.EitherRequirement("i64"), "R", "i32", string.Empty), "Keyed"),
         ("eitherLent", "S", Instantiate(RequirementIdentityTest.EitherRequirement("i64"), "R", "uniq{q}/i32", string.Empty), "KeyedCells"),
@@ -338,12 +338,12 @@ public class AbstractCallReachTest
         text = Regex.Replace(text, @"(?m)^( *(?:public )?(func|struct) \w+)<([^>\n]*)>(?: \{origin ([^}\n]*)\})?", m =>
         {
             var parameters = m.Groups[3].Value.Split(',', StringSplitOptions.TrimEntries);
-            if (!parameters.Contains(parameter))
+            if (!parameters.Any(x => x.Split(' ')[0] == parameter))
             {
                 return m.Value;
             }
 
-            var kept = string.Join(", ", parameters.Where(x => x != parameter));
+            var kept = string.Join(", ", parameters.Where(x => x.Split(' ')[0] != parameter));
             var origins = string.Join(", ", new[] { m.Groups[4].Value, m.Groups[2].Value == "struct" ? origin : string.Empty }.Where(static x => x.Length > 0));
             return m.Groups[1].Value + (kept.Length > 0 ? $"<{kept}>" : string.Empty) + (origins.Length > 0 ? $" {{origin {origins}}}" : string.Empty);
         });

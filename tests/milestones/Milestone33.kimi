@@ -11,9 +11,7 @@ struct Account
 
 // Moves an amount between two distinct accounts selected by positions of any Type. The same account, a missing one
 // or an overdraft is refused; both references end before the caller uses the collection again.
-func transfer<P, Q>(accounts: uniq/Array<Account>, from: P, to: Q, amount: i32) -> bool
-    P is Position
-    Q is Position
+func transfer<P is Position, Q is Position>(accounts: uniq/Array<Account>, from: P, to: Q, amount: i32) -> bool
     match accounts.tryGetPairUniq(first: from@move, second: to@move)
         .Some((let source, let target))
             require source.balance >= amount else => return false

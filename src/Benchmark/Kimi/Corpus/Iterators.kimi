@@ -33,8 +33,7 @@ struct Slots<T>
             3 => self.third@exchange(.None)
             _ => self.fourth@exchange(.None)
 
-func drain<I>(iterator: uniq/I) -> i64
-    I is Iterator
+func drain<I is Iterator>(iterator: uniq/I) -> i64
     I.(Iterator).Item is i64
     var total: i64 = 0
     loop
