@@ -133,6 +133,43 @@ public sealed partial class McpProcessTest : IDisposable
         async Task<string?[]> Changed(int id) => [.. (await Try(server, id, "{\"project\":\"App\"}")).GetProperty("changed").GetProperty("items").EnumerateArray().Select(static x => x.GetProperty("file").GetString())];
     }
 
+    // SPEC 23.5, 23.2.3: the process writes a candidate to the files, which `kimi check` then says of them what `try` said; and where its input ends while it writes, it ends with 0 behind the last one.
+    [Fact]
+    public async Task TheProcessWritesWhatItBegan()
+    {
+        const int count = 200;
+        Directory.CreateDirectory(Path.Combine(this.directory, "App"));
+        File.WriteAllText(Path.Combine(this.directory, "App", "App.kimiproj"), "OutputKind=\"Library\" Targets={\"x86_64-unknown-linux-musl\"}");
+        string[] files = [.. Enumerable.Range(0, count).Select(i => Path.Combine(this.directory, "App", $"f{i:000}.kimi"))];
+        Array.ForEach(files, static x => File.WriteAllText(x, "// 0\n"));
+        using var server = this.Start("csp", "--Mcp");
+        var state = (await Try(server, 1, "{\"project\":\"App\"}")).GetProperty("state").GetProperty("number").GetString();
+        var first = await Try(server, 2, JsonSerializer.Serialize(new { project = "App", @base = state, edits = new[] { new[] { new { document = "f000.kimi", content = "func one() -> i32 => none\n" } } } }));
+        var applied = await Call(server, 3, "apply", first.GetProperty("apply").GetRawText());
+        Assert.StartsWith("APPLIED: 1 document written. The files are candidate ", applied.GetProperty("message").GetString(), StringComparison.Ordinal);
+        var (exit, output, _) = await this.Run("check", "App", "--Format", "json");
+        Assert.Equal(1, exit);
+        McpAgainstCheck.AssertSame(first, JsonElement.Parse(output));
+
+        state = first.GetProperty("state").GetProperty("number").GetString();
+        var all = await Try(server, 4, JsonSerializer.Serialize(new { project = "App", @base = state, edits = new[] { files.Select(static x => new { document = Path.GetFileName(x), content = "// 1\n" }) } }));
+        await Send(server, 5, "apply", JsonSerializer.Serialize(new { project = "App", from = state, candidate = all.GetProperty("state").GetProperty("number").GetString(), documents = new { write = files.Select(static x => Path.GetFileName(x)), delete = Array.Empty<string>() }, answer = 4 }));
+        await Task.WhenAny(Written(), Task.Delay(LspTestClient.Patience, TestContext.Current.CancellationToken));
+        server.StandardInput.Close();
+        await server.WaitForExitAsync(TestContext.Current.CancellationToken).WaitAsync(LspTestClient.Patience, TestContext.Current.CancellationToken);
+        Assert.Equal((0, count), (server.ExitCode, files.Count(static x => File.ReadAllText(x) == "// 1\n")));
+        Assert.Equal(count + 1, Directory.GetFiles(Path.Combine(this.directory, "App")).Length);
+
+        // Until the first one is written; it is kept from everybody while it is.
+        async Task Written()
+        {
+            while (new FileInfo(files[0]).Length > 10)
+            {
+                await Task.Delay(1, TestContext.Current.CancellationToken);
+            }
+        }
+    }
+
     // The option takes no value and no input stands beside it: a wrong word ends the command before anything is served.
     [Theory]
     [InlineData("--Mcp", "true")]
@@ -150,13 +187,20 @@ public sealed partial class McpProcessTest : IDisposable
     [GeneratedRegex("^(.+ : \\w+_Kd)\\n --> (.+)$", RegexOptions.Multiline)]
     private static partial Regex Records();
 
-    private static async Task<JsonElement> Try(Process server, int id, string arguments)
+    private static Task<JsonElement> Try(Process server, int id, string arguments) => Call(server, id, "try", arguments);
+
+    private static async Task Send(Process server, int id, string tool, string arguments)
     {
-        await server.StandardInput.WriteLineAsync($"{{\"jsonrpc\":\"2.0\",\"id\":{id},\"method\":\"tools/call\",\"params\":{{{McpTestClient.Meta},\"name\":\"try\",\"arguments\":{arguments}}}}}");
+        await server.StandardInput.WriteLineAsync($"{{\"jsonrpc\":\"2.0\",\"id\":{id},\"method\":\"tools/call\",\"params\":{{{McpTestClient.Meta},\"name\":\"{tool}\",\"arguments\":{arguments}}}}}");
         await server.StandardInput.FlushAsync(TestContext.Current.CancellationToken);
+    }
+
+    private static async Task<JsonElement> Call(Process server, int id, string tool, string arguments)
+    {
+        await Send(server, id, tool, arguments);
         var response = JsonElement.Parse((await server.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(LspTestClient.Patience, TestContext.Current.CancellationToken))!);
         Assert.Equal(id, response.GetProperty("id").GetInt32());
-        return McpTestClient.Read(response).Json;
+        return McpTestClient.Read(response, tool).Json;
     }
 
     private async Task<(int Exit, string Output, string Error)> Run(params string[] arguments)

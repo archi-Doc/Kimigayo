@@ -132,6 +132,22 @@ public sealed partial class MirBorrowsTest
         Assert.Equal(["value = 99 ComparisonLoanConflict_Kd"], DepthRecords(c, Analyze(c), "f").Select(static x => $"{x.Line} {x.Code}"));
     }
 
+    // SPEC 15.6, 16.3 (Q-1811): r's parts are used alone, each from itself, but the walk for the `drop`s goes from the whole r, and ends before the one
+    // 33 levels down. It says so, so the end of r is the depth limit where y changes (accepted before, and the `drop` wrote y behind the change); x, which
+    // only r.0 borrows, may change after its last use.
+    [Theory]
+    [InlineData("r.0", "y = 3", true)]
+    [InlineData("r.1.1", "y = 3", true)]
+    [InlineData("r.0", "x = 3", false)]
+    public void ADropPastTheBoundOfTheWholeIsNotLostWhereAPartIsNamed(string read, string change, bool limit)
+    {
+        const string Guard = "struct Guard {origin q}\n    let n: uniq{q}/i32\n    public init(n: uniq{q}/i32) => self.n = n\n    drop => self.n@follow += 100\n";
+        var declaration = $"let r = (x@ref, {Nested("Guard.init(y@uniq)", 32)})";
+        Assert.Equal(
+            limit ? "OwnershipDepthLimit_Kd " + declaration : string.Empty,
+            Records(Guard + $"public func main()\n    var x: i32 = 7\n    var y: i32 = 1\n    {declaration}\n    let k = {read}\n    {change}\n"));
+    }
+
     // SPEC 15.6, 15.6.4, 16.3.3 (R4-M150): at a referent store whose referent's destruction holds an abstract part not proven Copy and a part
     // past the bound, `a.clear()` composes the abstract part's erased destruction (BU-47's `0 Content store 0`). T.make's arguments are raw
     // pointers, which carry no Loan, so none stands in a, whatever lies past the bound beside the T, and `y = 5` is valid at each depth.

@@ -30,7 +30,6 @@ internal static class TestRuntime
         Body = 1,
         Cleanup, // Scope Exit and destruction (SPEC 16).
         Initialization, // A static's initializer (SPEC 22.4.3).
-        Shutdown, // Static shutdown (SPEC 22.4.3), which runs after the case's body, while the case is active (IMPL 20.6.1).
     }
 
     /// <summary>Gets the routines of the test runtime, the part of a test build's runtime its catalog does not change: a runtime
@@ -38,23 +37,24 @@ internal static class TestRuntime
     internal static string Text { get; } = Read();
 
     /// <summary>Gets the kind an observed scalar's frame gives its Type, as the runner reads it: 1 bool, 2 a signed integer, 3 an
-    /// unsigned integer or a char, 4 a floating-point number.</summary>
+    /// unsigned integer, 4 a floating-point number, 5 a char.</summary>
     /// <param name="type">The scalar's Type.</param>
     /// <returns>The kind.</returns>
     internal static int ValueKind(BoundType type) => type switch
     {
         _ when ReferenceEquals(type, BoundType.Boolean) => 1,
+        _ when ReferenceEquals(type, BoundType.Char) => 5,
         { IsFloatingPoint: true } => 4,
         { IsSigned: true } => 2,
         _ => 3,
     };
 
     /// <summary>Writes the entry of a test build (IMPL 21.4.2): the artifact's and the cases' identities and the row's entry, which runs
-    /// the case the runner selects between its begin and completion frames, each case's call, shutdown's after it, written by <paramref name="call"/>.</summary>
+    /// the case the runner selects between its begin and completion frames, each case's call written by <paramref name="call"/>.</summary>
     /// <param name="output">The module's writer.</param>
     /// <param name="catalog">The test build's catalog.</param>
     /// <param name="entry">The entry symbol of the module's target row (TargetProfile.EntrySymbol).</param>
-    /// <param name="call">The writer of the call of a case and of shutdown after it, by the case's index in the catalog.</param>
+    /// <param name="call">The writer of the call of a case, by its index in the catalog.</param>
     internal static void WriteEntry(TextWriter output, TestCatalog catalog, string entry, Action<TextWriter, int> call)
     {
         output.Write("\n@__kimi_test_artifact = private constant [67 x i8] c\"");

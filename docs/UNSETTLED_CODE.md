@@ -3926,3 +3926,83 @@ public func main()
 - **Today:** accepted; it runs and prints `0 0` at O0 and O2.
 - **Cause:** the meet arm of `UniversalRelations.Outlives` (`Binding.OriginRows.Oracle.cs`) asks an operand only in the cases where its row has a position.
 - **Why it is not fixed:** no harm, for nothing bounds the regions there, so the callee can give `.None` or a `static` borrow alone, and no ordinary program has such a callee. What is bounded in every case is refused (`hrm-i`, `clh-i`). (Q-1967, 2027-01-01)
+
+## UC310 A static whose `drop` lies more than 32 Types below its own
+
+- **Program:** `artifacts/units/q1949/p/x-deep`: a static `let` whose Type is a Tuple in a Tuple, forty deep, with a `Log` that has a `drop` at the bottom.
+- **Right by SPEC:** valid, with the Warning of 17.5.5.
+- **Today:** accepted without the Warning.
+- **Cause:** the walk `MirTypes.Destruction` ends at 32 levels (`MirDepths`); `DeclaredDrop` answers "none seen" there.
+- **Why it is not fixed:** nobody nests Types forty deep. No harm: what the program does is the same, only the Warning is missing. (Q-1949, 2027-01-01)
+
+## UC313 A symbolic link put in the place of a document that is to be deleted, while `apply` writes
+
+- **Case:** while `apply` writes, and after the sources of the project were asked for, another program puts a symbolic link in the place of a document that is to be deleted. On Windows the deletion then takes the file that the link names and leaves the link. (`artifacts/units/f-repairs/q1945-rv/review.md`, second look, E4.)
+- **Why it is not fixed:** nobody replaces a source by a link in the milliseconds of a writing; a link that stands there before is no source that may be edited, and the writing is refused. (Q-1945, 2027-01-01)
+
+## UC314 Very many fragments of one container in one text, with the record of written declarations
+
+- **Case:** very many fragments of one container in ONE text (`struct S<T>` written again and again): with the record of written declarations each end walks the whole node, so the cost grows with their number squared: 1,000 fragments 8 to 20 ms beside 1 to 2 ms of parsing, 10,000 0.8 to 2.4 s. A check asks for no record and pays nothing. (`artifacts/units/f-repairs/q1954/review.md`, row 7.)
+- **Why it is not fixed:** nobody writes a thousand fragments of one Type into one file. (Q-1954, 2027-01-01)
+
+## UC317 Two functions of one name of which a literal alone reaches a slot
+
+- **Program:** `f((1, 2), here, xs@move, k)` (`artifacts/units/g2077/b/q09`).
+- **Right by SPEC:** ambiguous, by 10.2.1 and 10.8 (Unbound slots).
+- **Today:** accepted since Q-1965, as its twin with a number (`q27`) was before; it prints 1.
+- **Why it is not fixed:** nobody's program, no harm. (Q-1965, 2027-01-01)
+
+## UC318 A function over a pair whose original `s/T` stands nowhere, only `s/V` and the bare `T`
+
+- **Program:** `store<s/T, V>(key: s/V, item: T)` (`artifacts/units/g2077/b/h35`, `h36`, `i05`, `i06`, `i07`).
+- **Right by SPEC:** valid (10.8).
+- **Today:** `UnboundTypeArgument_Kd` at every call without written Types, a number and a stored pair alike; dev's own. Written Types are the way out.
+- **Cause:** `s` and `T` are both told, the pair is not put together from them.
+- **Why it is not fixed:** nobody's program, no harm. (Q-1965, 2027-01-01)
+
+## UC320 A list forty deep beside a part with a `drop` gets the depth limit though no Loan is lost
+
+- **Program:** `artifacts/units/q1949/n0/deep40-list-beside-v`.
+- **Right by SPEC:** valid.
+- **Today:** `OwnershipDepthLimit_Kd`; accepted until Q-1811 (W-787).
+- **Cause:** a walk that ends at 32 levels says so now (PLAN G4355 was harm by the same silence).
+- **Why it is not fixed:** far too deep, no harm. (Q-1811, 2027-01-01)
+
+## UC319 A Debug compiler ends at an index whose conformance only the body's own premise states
+
+- **Program:** `func rd<S>(s: ref/S, r: ref{origin u}/i32) -> ref{static}/i32` with `S is W<J{u}>{u}` and `S is Indexable<i32>`, `return s[0].1` (`artifacts/units/joint3/owe/now/{rd-alone-v,rd-call-v}`, and the valid body of `rd-call-i`). Right by SPEC: accepted, and `rd-call-i` refused at its caller; a Release compiler does both. A Debug compiler says `CheckFaulted_Kd`. Cause: the element's Type rests on `u outlives static`, which the premise assumes and no row of the body states, so the Debug check of value flows (`MirOrigins.Covered`) finds no relation. No accepted program rests on that check.
+- **Why it is not fixed:** nobody writes the form, no harm. Before Q-1940 both compilers refused the program. It would need that a premise which states a conformance gives the body that conformance's Origin conditions; the same gap refuses `return r` there (`artifacts/units/g3060/x/p/ps-ret-v`, on every dev). (Q-1940, 2027-01-01)
+
+## UC321 Two Origins that two clauses give equal, and a short name whose identity rests on it
+
+- **Program:** `artifacts/units/f-repairs/q1931/k/no-name-v` (`x outlives y`, `y outlives x`).
+- **Right by SPEC:** valid.
+- **Today:** `UnresolvedBinding_Kd`; the long name is accepted.
+- **Cause** (by reading): a declaration's relations are premises once its header is complete, behind its clauses.
+- **Why it is not fixed:** no ordinary program states it, no harm. (Q-1931, 2027-01-01)
+
+## UC322 A short name asked in an open clause list keeps its first "no"
+
+- **Program:** `s is ref or owner`, `R.Item is s/N`, `R.Item is s{static}/D`, `W is Keeper<ref{static}/s/N>` with an input `n: s/N` (`artifacts/units/f-repairs/q1931/rv/p/later-top-v`).
+- **Right by SPEC:** valid.
+- **Today:** `UnprovenConstraint_Kd`; an internal error until Q-1931. Accepted with the long name (`later-long-v`).
+- **Why it is not fixed:** nobody knows an ordinary program for it, no harm. (Q-1931, 2027-01-01)
+
+## UC315 A premise that names the very choice of the family
+
+- **Program:** `artifacts/units/nest/p/prem-twice-x`.
+- **Right by SPEC:** invalid, by the letter of 15.6.4 (a premise names the very choice of the family; blind twice, .77).
+- **Today:** accepted, as on dev.
+- **Why it is not fixed:** no harm is known and none is likely, for one conformance serves every choice. (Q-1868, 2027-01-01)
+
+## UC316 A very long callback gets `Unsupported_Kd` sooner than before Q-1868
+
+- **Case:** one callback of 150 lines that print three interpolations each is accepted and one of 175 refused, where dev took 200; 400 lines that print a constant are accepted, 800 refused. (`artifacts/units/repairs/g4160/rv-first/lim/`)
+- **Cause:** the bound of 1,024 nodes of one body's graph; each value has its own node now.
+- **Why it is not fixed:** far too long, no harm. (Q-1868, 2027-01-01)
+
+## UC323 A signature of 128 borrow layers takes long to check
+
+- **Program:** `artifacts/units/f-repairs/hod/p/t-head-128`.
+- **Today:** 47 s of processor time (measured by Front).
+- **Why it is not fixed:** nested very deep, nobody writes it; no harm. (Q-1881, 2027-01-02)

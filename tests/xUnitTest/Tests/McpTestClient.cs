@@ -10,14 +10,14 @@ using Xunit;
 
 namespace XunitTest;
 
-/// <summary>An AI client over a pair of streams. Every answer of <c>try</c> that it receives is held against the published schema, the bound of its size and its
+/// <summary>An AI client over a pair of streams. Every answer of a tool that it receives is held against the published schema, the bound of its size and its
 /// other form.</summary>
 internal sealed class McpTestClient : IAsyncDisposable
 {
     /// <summary>The <c>_meta</c> of a request of the newer revision.</summary>
     public const string Meta = "\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}";
 
-    private static readonly JsonSchema Schema = new(Resource("output"));
+    private static readonly Dictionary<string, JsonSchema> Schemas = new() { ["try"] = new(Resource("output")), ["apply"] = new(Resource("output", "apply")) };
 
     private readonly Pipe input = new();
     private readonly Pipe output = new();
@@ -41,28 +41,38 @@ internal sealed class McpTestClient : IAsyncDisposable
     {
         this.older = older;
         this.lines = new(this.output.Reader.AsStream());
-        this.Server = new McpServer(this.output.Writer.AsStream(), answer).Run(this.input.Reader.AsStream(), this.stop.Token);
+        this.Server = new McpServer(this.output.Writer.AsStream(), Begin).Run(this.input.Reader.AsStream(), this.stop.Token);
+
+        (string Json, Action? Sent) Begin(McpRequest request)
+        {
+            this.Begun = request.Stop;
+            return answer(request);
+        }
     }
 
     public Task<int> Server { get; }
 
-    public static string Resource(string name)
+    /// <summary>Gets the token of the request that is being answered, or was last.</summary>
+    public CancellationToken Begun { get; private set; }
+
+    public static string Resource(string name, string tool = "try")
     {
-        using var reader = new StreamReader(typeof(McpServer).Assembly.GetManifestResourceStream($"Kimi.Mcp.try.{name}.schema.json")!);
+        using var reader = new StreamReader(typeof(McpServer).Assembly.GetManifestResourceStream($"Kimi.Mcp.{tool}.{name}.schema.json")!);
         return reader.ReadToEnd();
     }
 
-    /// <summary>Reads an answer of <c>try</c> and checks what holds of every one.</summary>
+    /// <summary>Reads an answer of a tool and checks what holds of every one.</summary>
     /// <param name="response">The response.</param>
+    /// <param name="tool">The tool.</param>
     /// <returns>Both forms.</returns>
-    public static (JsonElement Json, string Text) Read(JsonElement response)
+    public static (JsonElement Json, string Text) Read(JsonElement response, string tool = "try")
     {
         Assert.False(response.TryGetProperty("error", out var error), error.ToString());
         var result = response.GetProperty("result");
         var json = result.GetProperty("structuredContent");
         var text = Assert.Single(result.GetProperty("content").EnumerateArray()).GetProperty("text").GetString()!;
         Assert.Equal(json.TryGetProperty("failure", out _), result.GetProperty("isError").GetBoolean());
-        AssertForms(json, text, 20_000);
+        AssertForms(json, text, 20_000, tool);
         return (json, text);
     }
 
@@ -70,9 +80,10 @@ internal sealed class McpTestClient : IAsyncDisposable
     /// <param name="json">The JSON form, as it was sent.</param>
     /// <param name="text">The text form.</param>
     /// <param name="maximum">The most UTF-16 units of each.</param>
-    public static void AssertForms(JsonElement json, string text, int maximum)
+    /// <param name="tool">The tool.</param>
+    public static void AssertForms(JsonElement json, string text, int maximum, string tool = "try")
     {
-        Assert.Empty(Schema.Errors(json.GetRawText()));
+        Assert.Empty(Schemas[tool].Errors(json.GetRawText()));
         Assert.InRange(json.GetRawText().Length, 1, maximum);
         Assert.InRange(text.Length, 1, maximum);
 
@@ -134,6 +145,17 @@ internal sealed class McpTestClient : IAsyncDisposable
         return Read(await this.ReceiveAsync());
     }
 
+    public string Apply(object arguments) => this.Request("tools/call", $"\"name\":\"apply\",\"arguments\":{JsonSerializer.Serialize(arguments)}");
+
+    /// <summary>Calls <c>apply</c>.</summary>
+    /// <param name="arguments">The arguments.</param>
+    /// <returns>Both forms of the answer.</returns>
+    public async Task<(JsonElement Json, string Text)> ApplyAsync(object arguments)
+    {
+        await this.SendAsync(this.Apply(arguments));
+        return Read(await this.ReceiveAsync(), "apply");
+    }
+
     private static void AssertSays(JsonElement json, string text)
     {
         Says(json, string.Empty);
@@ -142,8 +164,16 @@ internal sealed class McpTestClient : IAsyncDisposable
         {
             switch (value.ValueKind)
             {
-                case JsonValueKind.Object when name == "next":
+                case JsonValueKind.Object when name is "next" or "apply" or "try" || (name == "documents" && value.TryGetProperty("write", out _)):
                     Contains(value.GetRawText());
+                    break;
+                case JsonValueKind.Object when value.TryGetProperty("unit", out var unit):
+                    Contains($", Debug {(value.GetProperty("debug").GetBoolean() ? "true" : "false")}, {unit.GetProperty("mode")}: {(unit.GetProperty("outcome").ToString() is var ended && ended != "Completed" ? ended : unit.GetProperty("accepted").GetBoolean() ? "accepted" : "rejected")}, {unit.GetProperty("errors")} error");
+                    break;
+                case JsonValueKind.Object when value.TryGetProperty("outcome", out var outcome) && value.TryGetProperty("file", out var document):
+                    Contains($"\n{document}{outcome.ToString() switch { "Conflict" => $" {value.GetProperty("why")}", "Missing" => ": MISSING: ", "NotKnown" => " is in a state that is NOT KNOWN: ", "NotDone" or "NotReached" => ": NOT ", "InPlace" => " ", "Already" => " had what the candidate has", _ => ": " }}");
+                    Contains(value.TryGetProperty("why", out var why) ? why.GetString()! : string.Empty);
+                    Assert.All(value.TryGetProperty("kept", out var kept) ? kept.EnumerateArray().Select(static x => x.GetString()!) : [], Contains);
                     break;
                 case JsonValueKind.Object when name is "taken" or "given":
                     var known = value.TryGetProperty("text", out var shown);
@@ -160,6 +190,11 @@ internal sealed class McpTestClient : IAsyncDisposable
                     break;
                 case JsonValueKind.Array when name is "stayed" or "new":
                     Contains(", " + name);
+                    break;
+                case JsonValueKind.Number when name == "answer":
+                    Contains($"Answer {value}.");
+                    break;
+                case JsonValueKind.Number when name == "count" && value.GetInt32() == 0 && text.Contains(": none.", StringComparison.Ordinal):
                     break;
                 case JsonValueKind.Number when name is "stayed" or "new" or "gone":
                     Contains($"{value} {(name == "gone" ? "no longer reported" : name)}");
@@ -197,6 +232,9 @@ internal sealed class McpTestClient : IAsyncDisposable
                         ("stoppedBy", _) => "is the most",
                         ("tests", var x) => x == "No" ? "Tests: the project has none." : "Tests: whether the project has any is not known.",
                         ("change", var x) => x switch { "Added" => ": new", "Removed" => ": gone", "Changed" => ": changed", "Unchanged" => ": the edit leaves it as it is", "ReplacedWhole" => ": replaced whole", _ => ": " + x.ToLowerInvariant() },
+                        ("applied", var x) => x switch { "Applied" => "APPLIED: ", "AlreadyApplied" => "ALREADY APPLIED: nothing was written.", "NothingWritten" => "NOTHING WRITTEN: ", _ => string.Empty },
+                        ("failure", "Conflict") when json.TryGetProperty("candidate", out _) => "CONFLICT, nothing was written: ",
+                        ("failure", "UnsupportedCapability") => "unsupported capability",
                         ("failure", var x) => x switch { "InvalidRequest" => "invalid request (", "NoLongerKept" => "no longer kept", "PlaceNotDecided" => "place not decided", "Conflict" => "conflict", "InvalidChangeSet" => "invalid edits", _ => "too large" },
                         ("severity", var x) => x.ToLowerInvariant(),
                         (_, var x) => x.Replace("\r", "\\r", StringComparison.Ordinal).Replace("\n", "\\n", StringComparison.Ordinal).Replace("\t", "\\t", StringComparison.Ordinal),

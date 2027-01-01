@@ -6,14 +6,15 @@
 // their calls name (TyCtxt.Premises); the relations of a body (TyCtxt.OriginRows), and those that its own judgment refuses (MirProgram.Failed), at which
 // nothing passes.
 // Output: Of, one graph per definition, in the form that a contract has (ContractFlow), so that stage 2 composes it as it composes a contract's
-// (MirContracts): its nodes are the Origins that MIR's Types name in the body, its rows what its values and borrows move, its Handed one call
-// each per call, drop and conversion of a callable, and its Meets those of its values' Types; Proven has the body's own relations too, which
-// answer its groups in the bodies around (MirContracts.AddRelated), as in the body itself at a call (MirOrigins.Reaches).
-// Invariants: a node of a callee's row is a node of that one call, never one of all calls of the callee; an Origin that a signature chooses per
-// call is a node of the one flow that shows it; an Origin around the body that only a definition named in it relates has a node too. The walk of
-// a body asks no row, so it ends in every cycle of bodies.
-// Must not: take a body's relation for what a flow moves, read its Loans, judge a relation, compare Origins as atoms (`let c = b` keeps two names), or decide what an
-// unseen callable does: that is a group, which the body that owns the Origins decides.
+// (MirContracts): its nodes are the Origins that MIR's Types name in the body, one for each value that has it, its rows what its values and
+// borrows move, its Handed one call each per call and drop, with the names that the call gives the contract's Origins, its Meets those of its values' Types,
+// and its Relations what the body itself relates; what the bodies in it relate its row has (ContractRow.Relate).
+// Invariants: a node belongs to a value (Holder): two locals whose Types name one Origin have a node each, and only what the body moves relates the two;
+// what the body is given, what it gives back and what stands around it are at the node of the name. A node of a callee's row is a node of that one call,
+// never one of all calls of the callee; an Origin that a signature chooses per call is a node of the one flow that shows it; a name around the body that
+// only a definition named in it has has a node too. The walk of a body asks no row, so it ends in every cycle of bodies.
+// Must not: take a body's relation for what a flow moves, read its Loans, judge a relation, compare Origins as atoms (`let c = b` keeps two names), take a premise of the body for
+// what it brings (SPEC 15.6.4), or decide what an unseen callable does: that is a group, asked at the names that the call gives both its ends by the body that has them.
 
 using Kimi.Compiler.Parsing;
 
@@ -24,25 +25,34 @@ namespace Kimi.Compiler.Mir;
 /// <param name="cases">Case views of its own, since the analyses' are at the body they judge.</param>
 internal sealed class MirFormed(TyCtxt types, MirCases cases)
 {
+    private const int Name = 0; // The holder of what a name of the body means: its inputs', its result's and the bodies' around it. A local's is the local.
+    private const int Here = -1; // That of a value that no Place has, of its location alone.
+
     private readonly MirFlows flows = new(types, cases);
     private readonly MirSteps steps = new(cases);
     private readonly MirReach reach = new();
     private readonly Dictionary<BindingSymbol, Graph> walked = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<BindingSymbol, ContractFlow> formed = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<BoundType, byte> entered = new(ReferenceEqualityComparer.Instance);
-    private readonly List<FlowPair> pairs = new();
-    private readonly List<PositionPair> placePairs = new(); // Upcast's.
+    private readonly List<PositionPair> placePairs = new();
     private readonly HashSet<NestedCallable> named = new(); // Named's answer.
+    private readonly Dictionary<BoundOrigin, int> numbers = new(ReferenceEqualityComparer.Instance);
     private MirStep[] path = [];
+    private int[] holders = []; // Of each local (Holder).
 
     /// <summary>Gets the bodies read so far, each once for every nested body that names it, at any depth.</summary>
     internal int Bodies { get; private set; }
+
+    /// <summary>Gets the names that calls ask their groups at (<see cref="HandedCall.Names"/>), by number, from 1.</summary>
+    internal List<BoundOrigin> Names { get; } = [BoundOrigin.Static];
 
     /// <summary>Forgets every graph: it is another program, or an edit was made.</summary>
     internal void Clear()
     {
         this.walked.Clear();
         this.formed.Clear();
+        this.numbers.Clear();
+        this.Names.RemoveRange(1, this.Names.Count - 1);
     }
 
     /// <summary>Gets what a nested body forms.</summary>
@@ -60,11 +70,7 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
             {
                 this.Bodies++;
                 var other = this.Walk(program, reached[i]);
-                foreach (var origin in other.Origins.ToArray())
-                {
-                    graph.Around(origin);
-                }
-
+                graph.Around(other);
                 foreach (var named in other.Named)
                 {
                     if (known.Add(named.Definition))
@@ -88,6 +94,7 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
     internal HashSet<NestedCallable> Named(MirBody body, long view)
     {
         this.named.Clear();
+        this.ReadHolders(body);
         this.Reach(body, view);
         this.AddNamed(body, this.named);
         return this.named;
@@ -109,7 +116,7 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
                 if (callable is { Kind: BoundTypeKind.Closure, Symbol: { } closure } && !ReferenceEquals(closure, body.Key.Decl))
                 {
                     // One without an environment has no contract either (TyCtxt.ClosurePremises), which each call that is given it tells.
-                    named.Add(new(closure, callable, types.ClosureEnvironment(callable) is { } environment ? cases.Type(environment) : null));
+                    named.Add(new(closure, callable, types.ClosureEnvironment(callable) is { } environment ? cases.Type(environment) : null, this.Holder(new MirPlace(local))));
                 }
             }
         }
@@ -141,12 +148,13 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
 
         var key = new MirDefKey(definition, definition.Declaration is FunctionKoto { IsAnonymous: true } ? MirBodyKind.Closure : MirBodyKind.Fn);
         var body = program[key];
-        this.walked.Add(definition, graph = new Graph(types, key, body is null ? null : program.Failed.GetValueOrDefault(body.Ordinal)));
+        this.walked.Add(definition, graph = new Graph(types, this.NumberOf, key, body is null ? null : program.Failed.GetValueOrDefault(body.Ordinal)));
         if (body is not { HasFinding: false, HasConstructionRecord: false })
         {
             return graph; // Its record stands.
         }
 
+        this.ReadHolders(body);
         for (var view = 0L; view < MirCases.Count(body); view++)
         {
             this.Reach(body, view);
@@ -164,8 +172,13 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
             {
                 if (cases.KnownTypeOf(new MirPlace(local)) is { } type)
                 {
-                    types.StoredMeets(type, graph.Node, graph.Meets);
+                    types.StoredMeets(type, graph.In(this.Holder(new MirPlace(local))), graph.Meets);
                 }
+            }
+
+            if (this.reach.Postorder is [var last, ..])
+            {
+                graph.Read(body.Subject(body.Blocks[last].Terminator.Source)); // Where the initializer of no local is around.
             }
         }
 
@@ -198,70 +211,110 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
             return;
         }
 
+        var taker = index < data.Count ? this.Holder(body.Statements[data.Start + index].Place) : Here; // Of what an rvalue makes on its way there too.
         for (var i = 0; i < flows.Length; i++)
         {
             ref readonly var flow = ref flows[i];
+            var from = flow.Operand < 0 && flow.Kind == MirFlowKind.Value ? taker : this.Giver(body, flow);
             switch (flow)
             {
                 case { Kind: MirFlowKind.Drop, From: { } destroyed }:
-                    var visitor = new Destroyed(this, types, graph);
+                    var visitor = new Destroyed(this, types, graph, from);
                     this.entered.Clear();
                     _ = MirTypes.Destruction(types, destroyed, cases.View, ref visitor);
                     break;
                 case { From: null } or { To: null }:
                     break;
-                case { Kind: MirFlowKind.Value, Base: not 0 }:
-                    this.Upcast(graph, flow);
-                    break;
                 case { Kind: MirFlowKind.Value }:
-                    this.Between(graph, flow.From, flow.To, OriginVariance.Covariant);
+                    this.Between(graph, flow, from, taker);
                     break;
-                case { Kind: MirFlowKind.Borrow }: // Below an exclusive layer both ways: one node per Origin, though a pointer chosen of two joins them so.
-                    this.Between(graph, flow.From, flow.To.Components[0], MirTypes.IsExclusive(flow.To) ? OriginVariance.Invariant : OriginVariance.Covariant);
-                    this.Lend(graph, flow, flow.Operand >= 0 ? flows[i + 1].To : null);
+                case { Kind: MirFlowKind.Borrow }:
+                    this.Between(graph, flow, from, taker);
+                    this.Lend(graph, flow, taker, flow.Operand >= 0 ? flows[i + 1].To : null);
                     break;
                 case { Kind: MirFlowKind.Fit }:
-                    this.Fit(graph, flow.From, flow.To);
-                    break;
+                    break; // The callable is one that the body has (Named), and a call of the Function value is a group's.
                 default:
                     throw new InvalidOperationException($"No row for the flow {flow.Kind} of `{graph.Key}` (InternalInvariant).");
             }
         }
     }
 
-    // What a Type gives and what one takes, place by place (TyCtxt.Pair).
-    private void Between(Graph graph, BoundType from, BoundType to, OriginVariance variance)
+    // A flow whose two ends are not one form would lose a Loan without a word, as in a body that is judged (MirBorrows.Agree); a Never value arrives nowhere.
+    private void Between(Graph graph, in MirFlow flow, int giver, int taker)
     {
-        types.Pair(from, to, variance, this.pairs);
-        foreach (var (left, right, at) in this.pairs)
+        if (!this.flows.Pairs(flow, this.placePairs) && !ReferenceEquals(flow.From, BoundType.Never))
         {
-            graph.Join(left, right, at);
+            throw new InvalidOperationException($"A flow of {graph.Key} from `{flow.From}` to `{flow.To}` is no flow of one form (InternalInvariant).");
         }
+
+        this.Between(graph, flow.From!, giver, flow.To!, taker);
     }
 
-    // An upcast's payload stands at the base that its target names (MirFlow.Base); its own layers stand where they stood (MirFlows.Pairs).
-    private void Upcast(Graph graph, in MirFlow flow)
+    // What a Type gives and what one takes, by the pairs of positions: both ways where others can write, as a body that is judged reads it (MirBorrows.Reaching).
+    private void Between(Graph graph, BoundType from, int giver, BoundType to, int taker)
     {
-        if (!this.flows.Pairs(flow, this.placePairs))
-        {
-            throw new InvalidOperationException($"`{flow.From}` and `{flow.To}` have not the same layers in `{graph.Key}` (InternalInvariant).");
-        }
-
-        var given = types.Positions(flow.From);
-        var taken = types.Positions(flow.To);
+        var given = types.Positions(from);
+        var taken = types.Positions(to);
         foreach (var (at, i) in this.placePairs)
         {
-            if (at != PositionMap.Static && types.PlaceOrigin(given[at]) is { } from && types.PlaceOrigin(taken[i]) is { } to)
+            if (at != PositionMap.Static && types.PlaceOrigin(given[at]) is { } left && types.PlaceOrigin(taken[i]) is { } right)
             {
-                graph.Join(from, to, taken[i].Exclusive ? OriginVariance.Invariant : taken[i].Variance);
+                graph.Join(left, giver, right, taker, this.Exclusive(graph, taken[i]) ? OriginVariance.Invariant : OriginVariance.Covariant);
             }
         }
     }
 
+    private bool Exclusive(Graph graph, in OriginPlace at) => graph.Copies.Exclusive(at);
+
+    // Where a Type of the body meets a contract's input or its result, position by position.
+    private void Meet(Graph graph, BoundType type, int holder, ContractFlow contract, int input, List<HandedPlace> places)
+    {
+        this.placePairs.Clear();
+        _ = types.PairPositions(contract.Type(input), type, behind: false, this.placePairs);
+        var there = types.Positions(type);
+        foreach (var (own, at) in this.placePairs)
+        {
+            if (contract.Nodes(input)[own] is >= 0 and var node && types.PlaceOrigin(there[at]) is { } origin && graph.Node(origin, holder) is >= 0 and var here)
+            {
+                places.Add(new(here, node, Given: input >= 0 || this.Exclusive(graph, there[at]), Taken: contract.Exit(input, own)) { Naming = types.Positions(contract.Type(input))[own].Naming });
+            }
+        }
+    }
+
+    // Whose the Origins of a Place's Type are: a local's, or, of an input, the result and a `static`, the ones that their names mean.
+    private int Holder(MirPlace place) => place.Root < 0 ? Name : this.holders[place.Root];
+
+    // A temporary that is a reference on its way has the holder of what it is first read from, so that a long body keeps few nodes: two that share one are only read as one.
+    private void ReadHolders(MirBody body)
+    {
+        MirDataflow.Grow(ref this.holders, body.Locals.Length);
+        for (var i = 0; i < body.Locals.Length; i++)
+        {
+            this.holders[i] = body.Locals[i].Kind is MirLocalKind.Return or MirLocalKind.Arg ? Name : i;
+        }
+
+        foreach (ref readonly var statement in body.Statements)
+        {
+            if (statement is { Kind: MirStatementKind.Assign, Place: { Root: > 0 and var made, Projection: 0 } } && this.holders[made] == made && body.Locals[made] is { Kind: MirLocalKind.Temp, Type.Kind: BoundTypeKind.Semantics })
+            {
+                this.holders[made] = statement.Rvalue.Kind switch
+                {
+                    MirRvalueKind.Ref => this.Holder(statement.Rvalue.Place),
+                    MirRvalueKind.Use when body.Operands[statement.Rvalue.Start] is { Kind: not MirOperandKind.Const } operand => this.Holder(operand.Place),
+                    _ => made,
+                };
+            }
+        }
+    }
+
+    private int Giver(MirBody body, in MirFlow flow)
+        => flow.Operand >= 0 && body.Operands[flow.Operand].Kind == MirOperandKind.Const ? Here : this.Holder(flow.Source);
+
     // SPEC 15.6.2: a borrow lends what each layer lends that its Place passes, from its end outward, to the first shared one, past which nothing
     // is lent again. A pair's value taken by case is lent at the Origin at which it arrives, `arrives`' own, for its Type here names the parent's, which
     // holds the child and gets nothing from it (SPEC 15.6.3); at the parent's where `arrives` shows none that is a node, else no one would have it.
-    private void Lend(Graph graph, in MirFlow flow, BoundType? arrives)
+    private void Lend(Graph graph, in MirFlow flow, int taker, BoundType? arrives)
     {
         if ((this.Lent(arrives) ?? this.Lent(flow.To)) is not { } lent)
         {
@@ -278,7 +331,7 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
 
             if (types.Positions(cases.TypeOf(flow.Source with { Projection = step.Prefix })) is [{ Origin: { } layer }, ..])
             {
-                graph.Join(layer, lent, OriginVariance.Covariant);
+                graph.Join(layer, this.Holder(flow.Source), lent, taker, OriginVariance.Covariant);
             }
 
             if (step.Class == MirStepClass.Shared)
@@ -291,25 +344,6 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
     // The Origin of a Type's own outer layer; null where it shows none, or `static`, which is no node.
     private BoundOrigin? Lent(BoundType? type)
         => type is not null && types.Positions(type) is [{ Origin: { Kind: not OriginKind.Static } lent, Hidden: null }, ..] ? lent : null;
-
-    // A callable taken as a Function Type is that callable called at the Function Type's inputs and result.
-    private void Fit(Graph graph, BoundType callable, BoundType function)
-    {
-        var contract = types.Premises(callable, function, graph.Key.Decl, cases.View);
-        var inputs = TyCtxt.Inputs(function);
-        var places = new List<HandedPlace>();
-        for (var i = 0; i < inputs.Length && !contract.Origins.IsEmpty; i++)
-        {
-            types.Meet(inputs[i], contract.Type(i + contract.Inputs - inputs.Length), OriginVariance.Covariant, contract, graph.Node, places);
-        }
-
-        if (!contract.Origins.IsEmpty)
-        {
-            types.Meet(function.Components[1], contract.Type(ContractFlow.Result), OriginVariance.Contravariant, contract, graph.Node, places);
-        }
-
-        graph.Add(contract, types.BehindContract(null, null, callable, cases.View), places, []);
-    }
 
     private void Call(Graph graph, MirBody body, in MirTerminator call, ReadOnlySpan<MirFlow> flows)
     {
@@ -330,18 +364,12 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
 
             if (ran)
             {
-                types.Meet(to, contract.Type(MirContracts.Output(call)), OriginVariance.Contravariant, contract, graph.Node, places);
+                this.Meet(graph, to, this.Holder(call.Place), contract, MirContracts.Output(call), places);
             }
             else if (MirContracts.Input(contract, call, flow.Operand) is { } input)
             {
-                types.Meet(from, contract.Type(input), OriginVariance.Covariant, contract, graph.Node, places);
+                this.Meet(graph, from, this.Giver(body, flow), contract, input, places);
             }
-        }
-
-        // SPEC 15.6: a call passes no Loan into a value of a hidden part that stands in an argument only behind a shared layer, as a body that the call is judged in reads it (MirBorrows.AddEnd).
-        for (var i = 0; i < places.Count; i++)
-        {
-            places[i] = places[i] with { Taken = places[i].Taken && contract.Leaves(places[i].Own) };
         }
 
         var callable = call.Callee.Kind == MirCalleeKind.Value ? cases.TypeOf(call.Operand) : null;
@@ -352,65 +380,80 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
         if (call.Callee is { Kind: MirCalleeKind.Intrinsic, Arg: var id } && MirDescriptors.Of((IntrinsicId)id).Retained is >= 0 and var retained &&
             cases.KnownTypeOf(body.Operands[call.Start + retained]) is { } held && cases.KnownTypeOf(call.Place) is { } result)
         {
-            this.Between(graph, MirContracts.Retained(held).Components[0], result.Components[0], OriginVariance.Covariant);
+            var giver = this.Holder(body.Operands[call.Start + retained].Place);
+            var taker = this.Holder(call.Place);
+            var elements = MirContracts.Retained(held).Components[0];
+            var slots = result.Components[0];
+            this.placePairs.Clear();
+            _ = types.PairPositions(elements, slots, behind: false, this.placePairs);
+            this.Between(graph, elements, giver, slots, taker);
             if (types.PlaceOrigin(types.Positions(held)[0]) is { } own && types.PlaceOrigin(types.Positions(result)[0]) is { } slice)
             {
-                graph.Join(own, slice, OriginVariance.Covariant);
+                graph.Join(own, giver, slice, taker, OriginVariance.Covariant);
             }
         }
     }
 
-    // One part of a destroyed value: whether the walk stops there.
-    private bool Destroy(Graph graph, BoundType type, int depth)
+    // One part of a destroyed value: whether the walk stops there. A library `drop` moves nothing between the Origins of what it destroys
+    // (MirTypes.LibraryDrop).
+    private bool Destroy(Graph graph, BoundType type, int holder, int depth)
     {
         var owner = graph.Key.Decl;
-        if (AdtDef.DestructorSymbol(type) is { } destructor)
+        var visitor = new Destroyed(this, types, graph, holder);
+        if (!MirTypes.LibraryDrop(type) && AdtDef.DestructorSymbol(type) is { } destructor)
         {
             var subst = types.Synthesized(destructor, type, [], []);
             var contract = types.Premises(destructor, subst, owner, cases.View);
             var places = new List<HandedPlace>();
             if (!contract.Origins.IsEmpty)
             {
-                types.Meet(type, contract.Type(0).Components[0], OriginVariance.Invariant, contract, graph.Node, places);
+                types.Meet(type, contract.Type(0).Components[0], OriginVariance.Invariant, contract, graph.In(holder), places);
             }
 
             graph.Add(contract, types.BehindContract(destructor, subst, null, cases.View), places, []);
-            var visitor = new Destroyed(this, types, graph);
             return MirTypes.Parts(types, type, cases.View, ref visitor, depth);
         }
 
         if (type.Kind == BoundTypeKind.Semantics && MirTypes.SealedPayload(type, types, owner) is { } payload)
         {
-            var visitor = new Destroyed(this, types, graph);
             return MirTypes.Destruction(types, payload, cases.View, ref visitor, depth + 1);
         }
 
-        var erased = type.Kind == BoundTypeKind.Semantics ? type.Components[0] : type;
-        if (erased.IsAbstract && !types.Copies(owner).Copy(erased))
+        return false; // A `drop` that no one sees moves what stands in the part, and that stands at each Origin which the part names (SPEC 15.2.3); to what the part is made of the callable leads that made it.
+    }
+
+    private int NumberOf(BoundOrigin origin)
+    {
+        if (!this.numbers.TryGetValue(origin, out var number))
         {
-            graph.Group(types.Positions(erased));
+            this.numbers.Add(origin, number = this.Names.Count);
+            this.Names.Add(origin);
         }
 
-        return false;
+        return number;
     }
 
     // One nested body's graph while it is made: each Origin that the view of the body classes is one node; any other, which a signature in one of
     // the flow's Types chooses per call, is a node of that one flow (Begin). A relation in `failed` (MirProgram.Failed) passes nothing.
-    private sealed class Graph(TyCtxt types, MirDefKey key, Dictionary<(int Longer, int Shorter), ulong>? failed)
+    private sealed class Graph(TyCtxt types, Func<BoundOrigin, int> number, MirDefKey key, Dictionary<(int Longer, int Shorter), ulong>? failed)
     {
-        private readonly Dictionary<BoundOrigin, short> index = new(ReferenceEqualityComparer.Instance);
-        private readonly Dictionary<BoundOrigin, short> chosen = new(ReferenceEqualityComparer.Instance);
+        private readonly Dictionary<(BoundOrigin Origin, int Holder), short> index = new();
         private readonly List<(short From, short To)> edges = new();
-        private readonly List<(short From, short To)> relations = new();
-        private readonly List<short[]> groups = new();
+        private readonly Dictionary<BoundOrigin, int> atoms = new(ReferenceEqualityComparer.Instance);
+        private readonly List<(int From, int To)> relations = new();
         private ulong view; // The view that the location is read in, a bit.
+        private int here; // The holder of what the location alone has, below 0.
         private SourceRef? site; // Where the location's relations are asked for; none where none of the body fails.
 
         internal MirDefKey Key => key;
 
+        internal TyCtxt.CopyFacts Copies { get; } = types.Copies(key.Decl);
+
         internal bool Refuses => this.site is not null;
 
         internal List<BoundOrigin> Origins { get; } = new();
+
+        internal List<int> Holders { get; } = new();
 
         internal List<HandedCall> Calls { get; } = new();
 
@@ -423,7 +466,7 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
         // The next location. A default's copy has no relation of its own: they are its template's.
         internal void Begin(MirBody body, long view, SourceInfo source)
         {
-            this.chosen.Clear();
+            this.here--;
             (this.view, this.site) = (1UL << (int)view, failed is null || body.Inlining(source.Scope) >= 0 ? null : body.Subject(source));
         }
 
@@ -451,13 +494,13 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
                 {
                     if (!this.Fails(here.Operands[o], there))
                     {
-                        places.Add(new(this.Node(here.Operands[o]), own, Given: true, Taken: false));
+                        places.Add(new(this.Node(here.Operands[o], this.Holders[node]), own, Given: true, Taken: false));
                     }
                 }
 
                 if (taken && !places[i].Taken)
                 {
-                    this.Pass(there, here);
+                    this.Pass(there, this.Holders[node], here, this.Holders[node]);
                 }
             }
 
@@ -477,77 +520,68 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
         }
 
         // A call: the places where its contract meets the Types of this body, and each Origin of this body or of one around it that one of the contract is or
-        // stands for (TyCtxt.OriginBehind), which no operand and no result has to name (a callable's signature, a nested function's, a Type argument), and
-        // which takes where ContractFlow.Leaves says.
+        // stands for (TyCtxt.OriginBehind), which no operand and no result has to name (a callable's signature, a nested function's, a Type argument). What comes to
+        // a named Origin the body that owns it decides, wherever the contract has it; a hidden part takes only where the call may leave a Loan in a value of it.
         internal void Add(ContractFlow contract, in (BoundType? Closure, Subst? Subst) behind, List<HandedPlace> places, (short From, short To)[] failed, BoundType? callable = null)
         {
-            for (var i = 0; i < contract.Origins.Length; i++)
+            var names = new short[contract.Origins.Length];
+            Array.Fill(names, (short)-1);
+            var by = ContractFlow.ParameterOf(callable);
+            var handed = ContractFlow.IsOwn(key.Decl, by); // This body's contract hands it the callable and has a node for each Origin of its signature: what it does there is done there (SPEC 15.6.4).
+            for (var i = 0; i < names.Length; i++)
             {
                 var own = contract.Origins[i];
-                var there = own.Operands.Count == 0 && types.OriginBehind(own, behind) is { } given ? given : own;
-                if (this.Stays(there, ReferenceEquals(own, there) ? contract.Callee : null) && this.Node(there) is >= 0 and var node)
+                if (own.Operands.Count > 0 || (types.OriginBehind(own, behind) ?? own) is not { Kind: not OriginKind.Static } there || !this.Stays(there, ReferenceEquals(own, there) ? contract.Callee : null))
                 {
-                    places.Add(new(node, (short)i, Given: true, Taken: contract.Leaves(i)));
+                    continue;
+                }
+
+                names[i] = handed || types.IsAround(there, key.Decl!) || (own.OwnedType is null && !Binding.IsLocalRegion(there)) ? this.Node(there, Name) : (short)-1;
+                if (handed)
+                {
+                    places.Add(new(names[i], (short)i, Given: true, Taken: true));
                 }
             }
 
-            this.Calls.Add(new(contract, [.. places], failed, ContractFlow.ParameterOf(callable)));
+            this.Calls.Add(new(contract, [.. places], failed, by, names));
         }
 
         // An Origin of another definition's body, where it stands around this one.
-        internal void Around(BoundOrigin origin)
+        internal void Around(Graph other)
         {
-            if (this.Stays(origin, null))
+            foreach (var (origin, holder) in other.index.Keys.ToArray())
             {
-                _ = this.Node(origin);
-            }
-        }
-
-        internal void Relate(BoundOrigin longer, BoundOrigin shorter, bool equality)
-        {
-            this.Around(longer);
-            this.Around(shorter);
-            if (this.index.TryGetValue(longer, out var from) && this.index.TryGetValue(shorter, out var to))
-            {
-                this.relations.Add((from, to));
-                if (equality)
+                if (holder == Name && this.Stays(origin, null))
                 {
-                    this.relations.Add((to, from));
+                    _ = this.Node(origin, Name);
                 }
             }
         }
 
+        internal Func<BoundOrigin, short> In(int holder) => origin => this.Node(origin, holder);
+
         // No node for `static`: a relation into it that fails passes no Loan (SPEC 15.6.5), and none is judged here. One that a premise proves is not seen.
-        internal short Node(BoundOrigin origin)
+        internal short Node(BoundOrigin origin, int holder)
         {
             if (origin.Kind == OriginKind.Static)
             {
                 return -1;
             }
 
-            var own = this.Stays(origin, null) ? this.index : this.chosen;
-            if (own.TryGetValue(origin, out var node))
+            holder = this.Stays(origin, null) && holder != Here ? holder : this.here;
+            if (this.index.TryGetValue((origin, holder), out var node))
             {
                 return node;
             }
 
-            own.Add(origin, node = (short)Math.Min(this.Origins.Count, short.MaxValue));
-            this.Origins.Add(origin);
-            for (var i = 0; i < origin.Operands.Count; i++)
-            {
-                if (this.Node(origin.Operands[i]) is >= 0 and var operand)
-                {
-                    this.edges.Add((operand, node)); // SPEC 15.3.6: what stands at an operand of a meet stands at the meet.
-                }
-            }
-
+            this.index.Add((origin, holder), node = this.Add(origin, holder));
             return node;
         }
 
-        internal void Join(BoundOrigin left, BoundOrigin right, OriginVariance variance)
+        internal void Join(BoundOrigin left, int giver, BoundOrigin right, int taker, OriginVariance variance)
         {
-            var from = this.Node(left);
-            var to = this.Node(right);
+            var from = this.Node(left, giver);
+            var to = this.Node(right, taker);
             if (from < 0 || to < 0 || from == to)
             {
                 return;
@@ -555,35 +589,45 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
 
             if (variance != OriginVariance.Contravariant)
             {
-                this.Pass(left, right);
+                this.Pass(left, giver, right, taker);
             }
 
             if (variance != OriginVariance.Covariant)
             {
-                this.Pass(right, left);
+                this.Pass(right, taker, left, giver);
             }
         }
 
-        // The places of a part that a body no one knows here is given.
-        internal void Group(ReadOnlySpan<OriginPlace> places)
+        // A relation of the body between what two Origins mean: no Loan moves by it (ContractFlow.Relations). A name around the body that it alone has is a node too, here and in each body around (Around).
+        internal void Relate(BoundOrigin longer, BoundOrigin shorter, bool equality)
         {
-            var nodes = new List<short>();
-            foreach (ref readonly var place in places)
+            foreach (var origin in new[] { longer, shorter })
             {
-                if (types.PlaceOrigin(place) is { } origin && this.Node(origin) is >= 0 and var node && !nodes.Contains(node))
-                {
-                    nodes.Add(node);
-                }
+                _ = types.IsAround(origin, key.Decl!) ? this.Node(origin, Name) : -1;
             }
 
-            if (nodes.Count > 1)
+            foreach (var (from, to) in equality ? [(longer, shorter), (shorter, longer)] : new[] { (longer, shorter) })
             {
-                this.groups.Add([.. nodes]);
+                if (from.Kind != OriginKind.Static && to.Kind != OriginKind.Static)
+                {
+                    this.relations.Add((this.Atom(from), this.Atom(to)));
+                }
+            }
+        }
+
+        // One name for one Origin: a region of the body is what the body's own judgment reads for it (MirOrigins), which its rows name in its place.
+        internal void Read(SourceRef site)
+        {
+            var body = this.Key.Body;
+            foreach (var origin in this.Origins.Where(x => Binding.IsLocalRegion(x) && x.Body == body).Distinct(ReferenceEqualityComparer.Instance).Cast<BoundOrigin>().ToArray())
+            {
+                this.Relate(origin, types.OriginRows(body).Atoms[types.OriginAtom(body, origin, site)].Atom, equality: true);
             }
         }
 
         internal ContractFlow Close()
         {
+            var relations = this.Related();
             var count = this.Origins.Count;
             if (count > TyCtxt.FlowBound)
             {
@@ -592,42 +636,121 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
 
             var words = (count + 63) >> 6;
             var rows = new ulong[count * words];
-            var flow = new ContractFlow([], [.. this.Origins], this.index, [], [], [0, 0], [])
+            foreach (var (from, to) in this.edges)
             {
-                Former = key.Decl, Meets = [.. this.Meets], Named = [.. this.Named], Handed = [.. this.Calls], State = this.State,
-            };
-            Tell(this.edges, flow.Relate);
-            Tell(this.relations, flow.Prove);
-            this.groups.ForEach(flow.AddUnseen);
-            return flow;
+                rows[(from * words) + (to >> 6)] |= 1UL << to;
+            }
 
-            void Tell(List<(short From, short To)> told, Action<int, int> say)
+            for (var meet = 0; meet < count; meet++)
             {
-                foreach (var (from, to) in told)
+                foreach (var operand in (BoundOrigin[])this.Origins[meet].Operands)
                 {
-                    rows[(from * words) + (to >> 6)] |= 1UL << to;
-                }
-
-                ContractFlow.Close(rows, count);
-                for (var from = 0; from < count; from++)
-                {
-                    for (var to = 0; to < count; to++)
+                    if (this.index.TryGetValue((operand, this.Holders[meet]), out var from))
                     {
-                        if (from == to || flow.Has(rows, from, to))
-                        {
-                            say(from, to);
-                        }
+                        rows[(from * words) + (meet >> 6)] |= 1UL << meet; // SPEC 15.3.6: what stands at an operand of a meet stands at the meet.
                     }
                 }
             }
+
+            ContractFlow.Close(rows, count);
+            var flow = new ContractFlow([], [.. this.Origins], this.index, [], [], [0, 0], [])
+            {
+                Former = key.Decl, Numbers = [.. this.Origins.Select((x, i) => this.Holders[i] == Name && x.OwnedType is null && types.IsAround(x, key.Decl!) ? number(x) : 0)], Meets = [.. this.Meets], Named = [.. this.Named], Handed = [.. this.Calls], State = this.State, Relations = [.. relations],
+            };
+            for (var from = 0; from < count; from++)
+            {
+                for (var to = 0; to < count; to++)
+                {
+                    if (flow.Has(rows, from, to))
+                    {
+                        flow.Relate(from, to);
+                    }
+                }
+            }
+
+            return flow;
+        }
+
+        // The relations closed over the body's own regions, which may have no node: from each node to each name of a node that its Origin outlives. One walk up from each name.
+        private List<(short From, short To)> Related()
+        {
+            var origins = new List<BoundOrigin>(this.atoms.Keys);
+            var operands = new List<(int From, int To)>(); // SPEC 15.3.6: an operand outlives the meet that it is in.
+            for (var meet = 0; meet < origins.Count; meet++)
+            {
+                foreach (var operand in Array.FindAll((BoundOrigin[])origins[meet].Operands, static x => x.Kind != OriginKind.Static))
+                {
+                    operands.Add((this.Atom(operand), meet));
+                    if (this.atoms.Count > origins.Count)
+                    {
+                        origins.Add(operand);
+                    }
+                }
+            }
+
+            List<int>[] above = [.. origins.Select(static _ => new List<int>())]; // What outlives each.
+            List<int>[] meets = [.. origins.Select(static _ => new List<int>())]; // The meets that each is in.
+            operands.ForEach(x => meets[x.From].Add(x.To));
+            this.relations.Concat(operands).ToList().ForEach(x => above[x.To].Add(x.From));
+            var related = new List<(short From, short To)>();
+            for (var name = 0; name < origins.Count; name++)
+            {
+                if (!this.index.TryGetValue((origins[name], Name), out var at))
+                {
+                    continue;
+                }
+
+                var walk = new List<int> { name };
+                var met = new HashSet<int> { name };
+                var left = new Dictionary<int, int>(); // Of a meet, its operands that do not lead to the name yet.
+                for (var i = 0; i < walk.Count; i++)
+                {
+                    walk.AddRange(above[walk[i]].Where(met.Add));
+                    foreach (var meet in meets[walk[i]])
+                    {
+                        left[meet] = left.GetValueOrDefault(meet, origins[meet].Operands.Count(static x => x.Kind != OriginKind.Static)) - 1;
+                        if (left[meet] == 0 && met.Add(meet))
+                        {
+                            walk.Add(meet); // SPEC 15.3.6: a meet outlives what each of its operands does.
+                        }
+                    }
+                }
+
+                for (var node = 0; node < this.Origins.Count; node++)
+                {
+                    if (this.atoms.TryGetValue(this.Origins[node], out var own) && met.Contains(own))
+                    {
+                        related.Add(((short)node, at));
+                    }
+                }
+            }
+
+            return related;
+        }
+
+        private int Atom(BoundOrigin origin)
+        {
+            if (!this.atoms.TryGetValue(origin, out var atom))
+            {
+                this.atoms.Add(origin, atom = this.atoms.Count);
+            }
+
+            return atom;
+        }
+
+        private short Add(BoundOrigin origin, int holder)
+        {
+            this.Origins.Add(origin);
+            this.Holders.Add(holder);
+            return (short)Math.Min(this.Origins.Count - 1, short.MaxValue);
         }
 
         // The edge of a relation; of one that fails for an operand of a meet, the edge of each other operand (SPEC 15.3.6).
-        private void Pass(BoundOrigin longer, BoundOrigin shorter)
+        private void Pass(BoundOrigin longer, int giver, BoundOrigin shorter, int taker)
         {
             if (this.Holds(longer, shorter))
             {
-                this.edges.Add((this.Node(longer), this.Node(shorter)));
+                this.edges.Add((this.Node(longer, giver), this.Node(shorter, taker)));
                 return;
             }
 
@@ -635,7 +758,7 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
             {
                 if (!this.Fails(longer.Operands[i], shorter))
                 {
-                    this.edges.Add((this.Node(longer.Operands[i]), this.Node(shorter)));
+                    this.edges.Add((this.Node(longer.Operands[i], giver), this.Node(shorter, taker)));
                 }
             }
         }
@@ -666,11 +789,11 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
     }
 
     // What a destruction runs (SPEC 16.3): each `drop` body is one call with the part as its receiver's referent; an erased one is not seen.
-    private readonly ref struct Destroyed(MirFormed owner, TyCtxt types, Graph graph) : IMirDestruction
+    private readonly ref struct Destroyed(MirFormed owner, TyCtxt types, Graph graph, int holder) : IMirDestruction
     {
         public bool First(BoundType type, int depth) => MirDepths.Enter(owner.entered, type, depth);
 
-        public bool Visit(BoundType type, int depth) => owner.Destroy(graph, type, depth);
+        public bool Visit(BoundType type, int depth) => owner.Destroy(graph, type, holder, depth);
 
         public bool Deep(BoundType type)
         {

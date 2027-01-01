@@ -10,6 +10,9 @@ internal sealed partial class TyCtxt
     // Whether a Type has too many positions to list, which is not to have none: a reader asks it first and records a located limit; the members below throw.
     internal bool PastPositionLimit(BoundType? type) => binding.PastPositionLimit(type);
 
+    // Whether a Type has a position, its pair layers' among them, so in no view more than this says; its list is not formed for it.
+    internal bool HasPosition(BoundType? type) => type is not null && binding.HasPosition(type);
+
     // A Type's positions in Type order, places that agree in what an entry says once, empty for none; valid for the pass.
     internal ReadOnlySpan<OriginPlace> Positions(BoundType? type) => binding.Positions(type);
 
@@ -34,6 +37,9 @@ internal sealed partial class TyCtxt
 
     // Whether an Origin that a call's signature names is the callee's own, no atom of `body` at the call.
     internal bool IsCalleeOrigin(BoundOrigin origin, BindingSymbol? callee, ExecutableBody body) => binding.IsCalleeOrigin(origin, callee, body);
+
+    // Whether a body around a nested definition has an Origin; none has `static`.
+    internal bool IsAround(BoundOrigin origin, BindingSymbol definition) => origin.Kind != OriginKind.Static && !binding.IsCalleeOrigin(origin, null, definition.DeclaringBody);
 
     // What `origin`, one that a Closure's definition states by an Origin argument of its Type, is in the call signature that the value reads (SPEC 15.8.2;
     // Binding.ClosureSignature), through the reference it is called by; null for any other Origin or callable.

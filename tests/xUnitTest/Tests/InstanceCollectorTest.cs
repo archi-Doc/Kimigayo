@@ -2461,47 +2461,31 @@ public sealed partial class InstanceCollectorTest
         Assert.Empty(c.BuildMir().Records(MirRecordClass.Collection));
     }
 
-    // The same past the destruction walk's bound of 32 (MirTypes.Bound), whose glue the instance has level by level: none has a record, and
-    // the string at the bottom has its glue.
+    // SPEC 22.4.3: nothing destroys a static's value but its replacement, so a StaticInit targets what its own sites name, and the glue of its Type
+    // is the target of the assignment's Drop. A glue that growing storage never ends is a record at a local of that Type, and none at a static,
+    // whose value no body destroys.
     [Fact]
-    public void AStaticPastTheWalksBoundIsCollected()
-    {
-        var (type, value) = ("string", "\"a\"");
-        for (var i = 0; i < 40; i++)
-        {
-            (type, value) = ($"(i32, {type})", $"(1, {value})");
-        }
-
-        var (program, set) = Collect($"group State\n    public let nested: {type} = {value}\nlet x = 1\n");
-        Assert.Empty(program.Records(MirRecordClass.Collection));
-        Assert.InRange(Item(program, set, "DropGlue string"), 0, set.Items.Length - 1);
-    }
-
-    // SPEC 22.4.3: a StaticInit's first target, before every site of its body, is the glue shutdown destroys its value with, the item a local's
-    // destruction of that Type has; a Scalar's has none. A glue that growing storage never ends is the static's record at its declaration,
-    // whether or not anything reads it, as it is a local's.
-    [Fact]
-    public void AStaticsFirstTargetIsTheGlueOfItsType()
+    public void AStaticsGlueIsItsReplacementsTarget()
     {
         var (program, set) = Collect(
             "struct Res\n    public init() => ()\n    drop => ()\ngroup State\n    public var one: Res = State.make()\n    public let text: string = \"a\"\n" +
-            "    public let count: i32 = State.start()\n    func make() -> Res => Res.init()\n    func start() -> i32 => 1\nfunc f()\n    let r = Res.init()\n");
-        Assert.Equal(["DropGlue Res", "Fn make"], Targets(program, set, "StaticInit one"));
-        Assert.Equal(["DropGlue string"], Targets(program, set, "StaticInit text"));
+            "    public let count: i32 = State.start()\n    func make() -> Res => Res.init()\n    func start() -> i32 => 1\nfunc f() => State.one = Res.init()\n");
+        Assert.Equal(["Fn make"], Targets(program, set, "StaticInit one"));
+        Assert.Empty(Targets(program, set, "StaticInit text"));
         Assert.Equal(["Fn start"], Targets(program, set, "StaticInit count"));
         Assert.Contains("DropGlue Res", Targets(program, set, "Fn f"));
 
         const string Growing = "struct Nest<T>\n    let next: Option<obj/Nest<(T, T)>>\n    public init() => self.next = .None\n";
-        foreach (var (source, subject) in new[]
+        foreach (var (source, subjects) in new (string, string[])[]
         {
-            ("group State\n    public let nest: Nest<i32> = Nest<i32>.init()\nlet x = 1\n", "public let nest: Nest<i32> = Nest<i32>.init()"),
-            ("func f()\n    let nest = Nest<i32>.init()\nlet x = 1\n", "let nest = Nest<i32>.init()"),
+            ("group State\n    public let nest: Nest<i32> = Nest<i32>.init()\nlet x = 1\n", []),
+            ("func f()\n    let nest = Nest<i32>.init()\nlet x = 1\n", ["let nest = Nest<i32>.init()"]),
         })
         {
             var c = MirBuildTest.Compile(Growing + source);
             _ = new InstanceCollector(c.Types, c.Layout).Run(c.BuildMir(), 1);
             Assert.Equal(
-                [(DiagnosticCode.GenerationResourceLimit_Kd, subject)],
+                subjects.Select(static x => (DiagnosticCode.GenerationResourceLimit_Kd, x)),
                 c.BuildMir().Records(MirRecordClass.Collection).Select(x => (x.Code, c.SyntaxOf(x.Subject).ToString())));
         }
     }

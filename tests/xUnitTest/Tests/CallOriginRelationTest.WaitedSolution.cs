@@ -1122,7 +1122,7 @@ public partial class CallOriginRelationTest
     }
 
     // SPEC 10.8, 15.3.6, 15.6.1: the same of what a declared Type needs of itself: by a borrow that it stores, itself, in a Case or in its base, or by a clause that it writes. A Type of a local's borrow that is put on such a
-    // shelf later is lent. Fail-before: the row that the comparison left did not say that a clause asks it, so it was read as evidence and T's outer Origin was b.
+    // shelf later is lent: its holder is not written again before a use of the shelf; the shelf's size is used alone (15.6) and is none. Fail-before: the row that the comparison left did not say that a clause asks it, so it was read as evidence and T's outer Origin was b.
     [Theory]
     [InlineData("struct", "Box<ref{b}/i32>", "Box<ref{origin c}/i32>{origin z}", "Box.init(q@ref)")]
     [InlineData("clause", "Pair{far: b}", "Pair{near: origin z, far: origin c}", "Pair.init(q@ref)")]
@@ -1144,7 +1144,8 @@ public partial class CallOriginRelationTest
             CompilationTestHelper.AssertRecordsAtLines($"{name}, longer", program + "func use(x: ref{origin b}/i32, y: uniq/ref{origin e}/i32)\n" + asked, "UnprovenOriginRelation_Kd: asks(s@ref, y)");
             var lent = $"func use(one: ref{{origin b}}/i32, two: ref{{b}}/i32) -> i32\n    var q = one\n    var s = {maker}shelf({arguments})\n    put(s@uniq, {value})\n";
             CompilationTestHelper.AssertRecordsAtLines($"{name}, lent", program + lent + "    let n = s.size\n    q = two\n    return n\n" + Main, string.Empty);
-            CompilationTestHelper.AssertRecordsAtLines($"{name}, written again", program + lent + "    q = two\n    return s.size\n" + Main, "ComparisonLoanConflict_Kd: q = two");
+            CompilationTestHelper.AssertRecordsAtLines($"{name}, its size alone", program + lent + "    q = two\n    return s.size\n" + Main, string.Empty);
+            CompilationTestHelper.AssertRecordsAtLines($"{name}, written again", program + lent + "    q = two\n    let whole = s@ref\n    return whole.size\n" + Main, "ComparisonLoanConflict_Kd: q = two");
         }
     }
 
