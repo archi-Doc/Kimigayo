@@ -20,8 +20,9 @@ internal enum DeclarationPart : byte
     End,
 }
 
-/// <summary>Turns the name of a declaration into a place of a state's documents (settled design 4.5), for the edits of one ChangeSet. It reads where the parser says
-/// that the declarations of a text are written (<see cref="WrittenDeclarations"/>), and the text; no syntax tree, and no kind of declaration.</summary>
+/// <summary>Turns the name of a declaration, a part of it or a quotation into a place of a state's documents (settled design 4.5): the one way from what a client names to
+/// a range, for an edit and for a question. It reads where the parser says that the declarations of a text are written (<see cref="WrittenDeclarations"/>), and the text;
+/// no syntax tree, and no kind of declaration.</summary>
 /// <param name="kimigayo">The silent compiler service.</param>
 /// <param name="snapshot">The state.</param>
 internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, Snapshot snapshot)
@@ -34,21 +35,54 @@ internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, Snapshot snap
     /// <summary>Gets what the edits leave directly above their places.</summary>
     public IReadOnlyList<LeftAbove> LeftAbove => this.leftAbove;
 
-    /// <summary>Finds the one declaration that an edit names, and there its place.</summary>
-    /// <param name="number">The edit's number.</param>
-    /// <param name="edit">The edit.</param>
+    /// <summary>Finds the one place where a text, or a range of it, has a quotation.</summary>
+    /// <param name="number">The number of the edit that quotes it; 0 for none.</param>
+    /// <param name="file">The document.</param>
+    /// <param name="text">Its text.</param>
+    /// <param name="quotation">The quotation, not empty.</param>
+    /// <param name="within">The range; null for the whole text.</param>
+    /// <returns>The place; or, where it stands there not exactly once, the failure.</returns>
+    public static (EditFailure? Failure, SourceSpan Place) Find(int number, SourceIdentity file, SourceDocument text, string quotation, SourceSpan? within)
+    {
+        var range = within ?? new(0, text.SourceText.Length);
+        var places = TextEdits.Find(text, quotation).FindAll(x => range.Start <= x.Start && x.End <= range.End);
+        if (places is [var one])
+        {
+            return (null, one);
+        }
+
+        FoundPlace[] shown = [.. places.Take(ChangeSet.MaximumPlaces).Select(x => PlaceOf(file, text, x))];
+        return (new(number, shown.Length == 0 ? EditReason.NoPlace : EditReason.SeveralPlaces, file, 0, text.GetSourceRange(range), places.Count, shown), default);
+    }
+
+    /// <summary>Finds the place of a part of a declaration.</summary>
+    /// <param name="number">The number of the edit that names it; 0 for none.</param>
+    /// <param name="one">The declaration.</param>
+    /// <param name="part">The part.</param>
+    /// <returns>The place, for an insertion with the indentation of what is to stand there; or, where it is not there or not sure, the failure.</returns>
+    public static (EditFailure? Failure, SourceSpan Place, int Indent) Find(int number, Named one, DeclarationPart part)
+    {
+        var (reason, place, indent) = PartOf(one, part);
+        return reason is null ? (null, place, indent) :
+            (new(number, reason.Value, one.In.File, 0, null, 1, [PlaceOf(one.In, place)]) { Parts = Array.FindAll(Enum.GetValues<DeclarationPart>(), x => PartOf(one, x).Reason is null) }, default, 0);
+    }
+
+    /// <summary>Finds the one declaration that a name means.</summary>
+    /// <param name="number">The number of the edit that names it; 0 for none.</param>
+    /// <param name="called">The name.</param>
+    /// <param name="file">The document that is named with it, or the project's own file where it may stand in any source.</param>
     /// <param name="files">The documents to search.</param>
-    /// <returns>The edit of the declaration's document; or why there is none.</returns>
-    public (EditFailure? Failure, DocumentEdit? Edit) Decide(int number, DocumentEdit.Declared edit, SourceIdentity[] files)
+    /// <returns>The declaration; or, where the name means none or several, the failure.</returns>
+    public (EditFailure? Failure, Named? One) Find(int number, string called, SourceIdentity file, SourceIdentity[] files)
     {
         var searched = Array.ConvertAll(files, this.List);
-        if (searched is [{ Written: null }] && files[0] == edit.File)
+        if (searched is [{ Written: null }] && files[0] == file)
         {
-            return (new(number, EditReason.NotUtf8, edit.File), null);
+            return (new(number, EditReason.NotUtf8, file), null);
         }
 
         var all = searched.SelectMany(static x => x.Items).ToArray();
-        var name = Plain(edit.Name);
+        var name = Plain(called);
         var meant = Meant(all, name);
 
         // Where a name leaves a list out, an item that could not be read and has the last Name may be the one that is meant.
@@ -60,19 +94,30 @@ internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, Snapshot snap
             FoundPlace[] places = [.. meant.Take(ChangeSet.MaximumPlaces).Select(x =>
             {
                 var alone = Shortest(x, rivals, unread.Length != 0);
-                return PlaceOf(x.In, x.Written.Name) with { Name = alone ?? Shortest(x, Array.FindAll(rivals, y => y.In == x.In), unread.Length != 0), InDocument = alone is null || edit.File == x.In.File };
+                return PlaceOf(x.In, x.Written.Name) with { Name = alone ?? Shortest(x, Array.FindAll(rivals, y => y.In == x.In), unread.Length != 0), InDocument = alone is null || file == x.In.File };
             }).Concat(unread).Take(ChangeSet.MaximumPlaces)];
             var gaps = searched.Where(static x => x.Written is not { Complete: true }).Select(static x => (x.File, x.Written?.Items.Count - x.Items.Count)).ToArray();
-            return (new(number, meant.Length == 0 ? EditReason.NoDeclaration : EditReason.SeveralDeclarations, edit.File, 0, null, meant.Length + unread.Length, places) { Search = new(files.Length, gaps) }, null);
+            return (new(number, meant.Length == 0 ? EditReason.NoDeclaration : EditReason.SeveralDeclarations, file, 0, null, meant.Length + unread.Length, places) { Search = new(files.Length, gaps) }, null);
         }
 
-        var (one, text) = (meant[0], meant[0].In.Text!);
-        var (reason, place, indent) = PartOf(one, edit.Part);
-        if (reason is not null)
+        return (null, meant[0]);
+    }
+
+    /// <summary>Finds the one declaration that an edit names, and there its place.</summary>
+    /// <param name="number">The edit's number.</param>
+    /// <param name="edit">The edit.</param>
+    /// <param name="files">The documents to search.</param>
+    /// <returns>The edit of the declaration's document; or why there is none.</returns>
+    public (EditFailure? Failure, DocumentEdit? Edit) Decide(int number, DocumentEdit.Declared edit, SourceIdentity[] files)
+    {
+        var (failure, one) = this.Find(number, edit.Name, edit.File, files);
+        (failure, var place, var indent) = one is null ? (failure, default, 0) : Find(number, one, edit.Part);
+        if (failure is not null)
         {
-            var parts = Array.FindAll(Enum.GetValues<DeclarationPart>(), x => PartOf(one, x).Reason is null);
-            return (new(number, reason.Value, one.In.File, 0, null, 1, [PlaceOf(one.In, place)]) { Parts = parts }, null);
+            return (failure, null);
         }
+
+        var text = one!.In.Text!;
 
         // A new text for the whole leaves the directives before the header: one that the declaration begins with where it is, one below an Attribute above the text.
         var kept = string.Empty;
@@ -155,10 +200,12 @@ internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, Snapshot snap
         return edits;
     }
 
-    private static FoundPlace PlaceOf(Listing listing, SourceSpan span)
+    private static FoundPlace PlaceOf(Listing listing, SourceSpan span) => PlaceOf(listing.File, listing.Text!, span);
+
+    private static FoundPlace PlaceOf(SourceIdentity file, SourceDocument text, SourceSpan span)
     {
-        var range = listing.Text!.GetSourceRange(span);
-        return new(listing.File, range, DiagnosticOwner.ExcerptLine(listing.Text, range));
+        var range = text.GetSourceRange(span);
+        return new(file, range, DiagnosticOwner.ExcerptLine(text, range));
     }
 
     // The items of a document that could not be read and have a Name as a word, each at that word.
@@ -334,8 +381,8 @@ internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, Snapshot snap
     }
 
     // A declaration with its path in pieces: a Name, with the dot before it, or a list, which a name may leave out.
-    private sealed record Named(Listing In, WrittenDeclaration Written, string[] Path);
+    internal sealed record Named(Listing In, WrittenDeclaration Written, string[] Path);
 
     // A document with what the parser says of it, and its named declarations; a document that is no text that was read has neither.
-    private sealed record Listing(SourceIdentity File, SourceDocument? Text, WrittenDeclarations? Written, List<Named> Items);
+    internal sealed record Listing(SourceIdentity File, SourceDocument? Text, WrittenDeclarations? Written, List<Named> Items);
 }
