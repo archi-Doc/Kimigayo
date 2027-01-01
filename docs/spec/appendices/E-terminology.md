@@ -74,7 +74,6 @@ A reading aid, sorted alphabetically. The linked section owns each definition.
 | Named condition | A condition of `if`, `while` or `require` that names what it finds: `E as x`, `E as x: T`. | [§14.10.1](../14-control-flow.md#14101-named-terms) |
 | `noinit` | Unsafe fixed-array construction that skips initial stores. | [§4.3.4](../04-arrays-indexing-and-slices.md#434-noinit) |
 | Object Target | A Type over which object forms may be formed. | [§8.7.3](../08-generics-constraints-and-contracts.md#873-objectpayload) |
-| ObjectCallCompatible | The receiver-preservation guarantee of calls through object borrows. | [§12.7](../12-expressions.md#127-object-receiver-compatibility) |
 | ObjectPayload | Lets a value become an object's payload; `Self is not ObjectPayload` opts out. | [§8.7.3](../08-generics-constraints-and-contracts.md#873-objectpayload) |
 | ObjectViewCompatible | A Contract usable as an object View Target. | [§8.12](../08-generics-constraints-and-contracts.md#812-runtime-contracts) |
 | Origin | A symbolic lifetime denoting a region. | [§15.2.1](../15-ownership-and-lifetime-analysis.md#1521-origin-expressions) |
