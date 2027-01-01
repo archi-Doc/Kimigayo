@@ -99,6 +99,8 @@ public partial class TypeIdentityTest
     [InlineData("the same by a rule kept in a local", "", "let f = plain<P>\n    return f(u)", "")]
     [InlineData("weighs it beside a longer number", "    z outlives u\n", "return P.size(u, z)", "")]
     [InlineData("weighs it beside a number that dies first", "", "return P.size(u, z)", "UnprovenOriginRelation_Kd: return P.size(u, z)")]
+    [InlineData("has it back and changes the number behind the last look", "", "let k = P.back(u)@follow\n    u@follow = 8\n    return k + u@follow", "")]
+    [InlineData("changes the number while it is lent on", "", "let k = P.back(u)\n    u@follow = 8\n    return k@follow", "ComparisonLoanConflict_Kd: u@follow = 8")]
     [InlineData("counts each of a list", "", "var sum = 0\n    for x in xs => sum += P.count(x)\n    return sum", "")]
     [InlineData("counts one that an Option holds", "", "return match o\n        .Some(let x) => P.count(x)\n        .None => 0", "")]
     [InlineData("looks into a bag", "    z outlives u\n", "return weigh<P>(bag, z)", "")]
