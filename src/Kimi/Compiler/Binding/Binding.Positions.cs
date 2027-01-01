@@ -159,9 +159,14 @@ public sealed partial class Binding
     internal bool PastPositionLimit(BoundType? type) => type is not null && this.PositionsOf(type).IsPast;
 
     // Whether a Type has a position, which its list is not formed for: a place of its own is one, else a part's. One whose declaration keeps a projection counts as one that
-    // has: what it keeps may hold the Type itself, and no walk ends by this answer alone.
+    // has: what it keeps may hold the Type itself, and no walk ends by this answer alone. So does `p@s` before a case of it is chosen, for a list is of one case: in one of them it borrows.
     internal bool HasPosition(BoundType type)
     {
+        if (type.Kind == BoundTypeKind.SemanticsAdaptation)
+        {
+            return true;
+        }
+
         var (own, parts) = PlacesOf(type);
         if (own > 0 || this.Keeper(type) is not null)
         {
