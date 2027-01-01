@@ -3510,6 +3510,9 @@ public func main()
 - **Today:** accepted since Q-1889 (W-774); refused before. The written-out twin (`K is Stock<ref{a}/U>`) is accepted by every compiler, and the blind words for it are weak (valid, .64). The same with both premises distant (`TypeIdentityTest.WhatAsksForAPairsSetReadsEveryPremise`, rows `need-x`, `union-x`, `written-x`, `written-named-x`; `artifacts/units/g4070/p/low-ask-pair-i`, `artifacts/units/q1666n/s/p/sp/low-w-i`). A direct premise (`K is Keeper<s/U>`) keeps its record.
 - **Cause:** the first premise makes `s/U` the Type `ref/U`, so the second is read as `K is Stock<ref/U>`; what a distant premise states of a written Type is not refuted (`ContractSolver`, the facts that a premise supplies).
 - **Why it is not fixed:** no line can say what such a function does: nothing can call it. No harm: it has no instance.
+- **Two things more** (Q-1862):
+  - **One program more:** `V is s/U`, `T is Show<V>` (`s is ref` by the Contract of `Room`), `W is Stock<s/U>` (`s is owner`), and `let y: i32 = x` with `x: s/i32` (a row of `TypeIdentityTest.WhatIsSaidOfAnElementIsNoMoreThanThat`; `q1666n/s/p/sp/low-par-i`): INVALID and accepted, since what is said of `V` leaves `ref` and the second premise is read as `Stock<ref/U>`. With the names the other way round (`T is Show<s/U>`, `W is Stock<V>`) Q-1862 refuses it. No harm; dev accepts both.
+  - **The answer depends on the order of the clauses and on the spelling.** Two clauses that leave `s` nothing, and a parameter `ref/U`, which needs `U` to be a value Type in the cases of `s` (8.1.1; over the empty set an Error, 8.3.4): `artifacts/units/m-conv/p/f-repairs/q1666n/table/read/p/ae-idle-v` is accepted on dev and with Q-1862; with its two clauses in the other order (`artifacts/units/f-repairs/g4070/rv2/p/idle-swap-v`) both refuse it, `UnprovenConstraint_Kd` 14:34 at `ref/U`; with the pair named through a projection (`rewrite/q1762-0600-25638/m-conv~p~f-repairs~q1666n~table~read~p~ae-idle-v~proj{1,2}`) dev accepts it and Q-1862 refuses it at the same `ref/U` (19:34). The refusal is right by 8.3.4 (the label VALID overlooked `ref/U`); without that parameter every spelling is accepted (`rv2/p/idle-proj{1,2}-none-v`; O-1255 (A)). Same cause: the first premise leaves `ref`, and the second is read as one on `ref/U`. No line says what such a function does; nothing can call it, no harm.
 
 ## UC266 An AI client that closes its input without reading the answers
 
@@ -3848,3 +3851,11 @@ public func main()
 - **Today:** refused, before W-778 too.
 - **Cause:** the position hands `U` and not `ref/U`, as at `ages[5@ref]` (PLAN G3910).
 - **Why it is not fixed:** nobody writes the borrow: `v * 2` works. No harm: it is refused.
+
+## UC299 Two pairs that one abstract Type makes one, where only the other pair is said to be `owner`
+
+- **Program:** `artifacts/units/f-repairs/g4070/p/two-owner-v`: `func move<A, s/U, t/W, K>(a: ref/A, x: s/U, keeper: ref/K) -> U` with `A is s/U`, `A is t/W`, `K is Keeper<t/W>` (`contract Keeper<s/U>`: `s is owner`), and `return x@move`. The same at a Type's head: `head-two-v` (`T is s/U`, `T is t/W`, `t is owner`); also as a program that runs: `rev/nat-two-v`; and with the set of `t` made of two facts: `rev/split-{one,two,con,mix}-v`.
+- **Right by SPEC:** VALID by the first reviewer (8.2.3 Structure, 13.5.5: `t/W` is `W`, an abstract Type without a head). The blind readers split.
+- **Today** (dev and Q-1862 alike): `UnprovenConstraint_Kd` at `K is Keeper<t/W>` and `TypeMismatch_Kd` at `x@move`.
+- **Why it is not fixed:** nobody can say in a line why one thing should have two pair names in one signature. No harm: a refusal. A form that read it was built and taken out: it read one fact of the other pair, not its set, and cost a second rule beside "only a Type without a head speaks".
+- **Way out:** the clause about the pair in use (`K is Keeper<s/U>`), or one name.
