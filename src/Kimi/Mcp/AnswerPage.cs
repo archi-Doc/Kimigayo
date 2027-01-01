@@ -121,19 +121,19 @@ internal static class AnswerPage
         static (string Text, string Json) Form(ProposalsAnswer part) => (AnswerText.Of(part), JsonSerializer.Serialize(part, McpJsonContext.Plain.ProposalsAnswer));
     }
 
-    /// <summary>Forms a failure, with as many of the projects that it lists as fit, or of the places that it lists for each edit; where the edits do not fit with
+    /// <summary>Forms a failure, with as many of the projects that it lists as fit, or of the places or documents that it lists for each edit; where the edits do not fit with
     /// one place each, with as many edits as do.</summary>
     /// <param name="failure">The failure.</param>
     /// <returns>Both forms.</returns>
     public static (string Text, string Json) Cut(TryFailure failure)
     {
         var edits = failure.Edits?.Items ?? [];
-        var most = Math.Max(failure.Projects?.Items!.Length ?? 0, edits.Max(static x => x.Places?.Items!.Length) ?? 0);
+        var most = Math.Max(failure.Projects?.Items!.Length ?? 0, edits.Max(static x => x.Places?.Items!.Length ?? x.Gaps?.Items!.Length) ?? 0);
         return Fill(1, most, (Maximum, Maximum), taken => Form(failure with { Projects = First(failure.Projects, taken), Edits = Shown(edits.Length, taken) }))?.Best ??
             Fill(1, edits.Length, (Maximum, Maximum), taken => Form(failure with { Projects = null, Edits = Shown(taken, 1) }))?.Best ??
             Form(new(failure.Failure, failure.Message, failure.Reason, failure.Argument));
 
-        AnswerList<FailedEdit>? Shown(int count, int places) => failure.Edits is null ? null : failure.Edits with { Items = Array.ConvertAll(edits[..count], x => x with { Places = First(x.Places, places) }) };
+        AnswerList<FailedEdit>? Shown(int count, int places) => failure.Edits is null ? null : failure.Edits with { Items = Array.ConvertAll(edits[..count], x => x with { Places = First(x.Places, places), Gaps = First(x.Gaps, places) }) };
 
         static (string Text, string Json) Form(TryFailure part) => (AnswerText.Of(part), JsonSerializer.Serialize(part, McpJsonContext.Plain.TryFailure));
     }
