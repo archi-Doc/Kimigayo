@@ -16,7 +16,7 @@ public class ConditionalMemberTest
         "struct Point\n    public var x: i32\n    public init(x: i32) => self.x = x\n";
 
     private const string Program = Box +
-        "func same<T>(b: ref/Box<T>, other: ref/Box<T>) -> bool\n    T is Equatable\n    return b.same(other)\n" +
+        "func same<T is Equatable>(b: ref/Box<T>, other: ref/Box<T>) -> bool\n    return b.same(other)\n" +
         "public func main()\n    let a = Box<i32>.init(3)\n    let c = Box<i32>.init(copying: 3)\n    let d = Box<i32>.init(4)\n" +
         "    require a.same(c) and not a.same(d) and same(a@ref, c@ref) else => $abort(\"same\")\n    Console.writeLine(\"Conditional.\")\n";
 

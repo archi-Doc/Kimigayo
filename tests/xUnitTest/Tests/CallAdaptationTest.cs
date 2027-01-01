@@ -41,7 +41,7 @@ public class CallAdaptationTest
     [InlineData("func f(x: string, n: i32) => ()\nlet s = \"s\"\nf(s, true)")]
     [InlineData("func f(n: i32, x: string) => ()\nlet s = \"s\"\nf(true, s)")]
     [InlineData("func f(x: string) -> bool => true\nlet s = \"s\"\nlet n: i32 = f(s)")]
-    [InlineData("func f<T>(x: T)\n    T is Copy\n    return\nlet s = \"s\"\nf(s)")]
+    [InlineData("func f<T is Copy>(x: T)\n    return\nlet s = \"s\"\nf(s)")]
     [InlineData("func f(x: uniq/i32, n: i32) => ()\nvar n: i32 = 1\nf(n, true)")]
     [InlineData("struct A\nstruct B\nfunc f(x: objuniq/A) => ()\nvar b = B.init()@obj\nf(b)")]
     public void InapplicableTypesAndConstraintsNeverOfferAcquisitionRepairs(string source)

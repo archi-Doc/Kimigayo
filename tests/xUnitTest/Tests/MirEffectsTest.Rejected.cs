@@ -73,7 +73,7 @@ public sealed partial class MirEffectsTest
             Problems(Sink + "contract Zero\n    func zero() -> i32\nstruct Bx<T>\n    public var v: T\nstruct Ld<T>\n    public var v: T\n    Self is Zero\n" +
                 "    public func zero() -> i32\n        Console.writeLine(\"loud\")\n        return 0\ngroup H\n    public func loud<T>() -> i32\n" +
                 "        Console.writeLine(\"loud\")\n        return 0\n    public func takeLoud<T>(a: i32, k: i32 = H.loud<T>()) -> i32 => a + k\n" +
-                "    public func takeSelf<T>(a: i32, k: i32 = T.zero()) -> i32\n        T is Zero\n        return a + k\nstruct S\n    Self is Sink\n" +
+                "    public func takeSelf<T is Zero>(a: i32, k: i32 = T.zero()) -> i32\n        return a + k\nstruct S\n    Self is Sink\n" +
                 Put + "        " + statement.Replace("B65", BoxNest(65), StringComparison.Ordinal).Replace("B64", BoxNest(64), StringComparison.Ordinal) +
                 "\n        return .Ok(())\n"));
 

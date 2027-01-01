@@ -35,7 +35,7 @@ public class CallbackEmissionTest
     [InlineData("OmittedReturn", "func makeAdder(offset: i32) -> (i32) -> i32\n    return func [offset] (value) => value + offset\nlet f = makeAdder(10)\nrequire f(5) == 15 else => $abort(\"return\")")]
     [InlineData("OmittedInitializer", "let f: (i32) -> i32 = func [] (value) => value + 1\nrequire f(5) == 6 else => $abort(\"initializer\")")]
     [InlineData("OmittedArgument", "func apply(f: (i32) -> bool) -> bool => f(1)\nlet k: i32 = 1\nrequire apply(func [k] (v) => v == k) else => $abort(\"argument\")")]
-    [InlineData("OmittedGeneric", "func apply<T>(f: (T) -> T, v: T) -> T\n    T is Copy\n    return f(v)\nlet two: i32 = 2\nrequire apply(func [] (value) => value + 1, two) == 3 else => $abort(\"generic\")")]
+    [InlineData("OmittedGeneric", "func apply<T is Copy>(f: (T) -> T, v: T) -> T\n    return f(v)\nlet two: i32 = 2\nrequire apply(func [] (value) => value + 1, two) == 3 else => $abort(\"generic\")")]
     [InlineData("OmittedArity", "func apply(f: (i32) -> i32) -> i32 => f(1)\nfunc apply(f: (i32, i32) -> i32) -> i32 => f(1, 2)\nrequire apply(func [] (a) => a + 1) == 2 and apply(func [] (a, b) => a + b) == 3 else => $abort(\"arity\")")]
     // A closure body that returns through a result slot took (ret, environment, ...) while every common call and erasure
     // adapter passes (environment, ret, ...): calling such a common value wrote the result through the environment word

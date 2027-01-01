@@ -34,17 +34,17 @@ public partial class PairAnnotationBindingTest
     private const string WideLoan = "func make(r: ref/i32) -> Holder<{A}i32>{r} => $abort(\"x\")\nfunc use(h: ref/Holder<{A}i32>) => ()\n" +
         "func run() -> i32\n    var y: i32 = 1\n    let h = make(y@ref)\n    y = 3\n    use(h@ref)\n    return y";
 
-    private const string ShortenOne = "{a}\nfunc shorten(x: User{origin a}, y: ref{origin e}/i32) -> User{e}\n    a outlives e\n    return x@move";
+    private const string ShortenOne = "{a}\nfunc shorten(x: User, y: ref/i32) -> User{y}\n    x.a outlives y\n    return x@move";
 
-    private const string ShortenTwo = "{a}\nfunc shorten(x: User{a: origin wA, q: origin wQ}, y: ref{origin e}/i32) -> User{a: e, q: wQ}\n    wA outlives e\n    return x@move";
+    private const string ShortenTwo = "{a}\nfunc shorten(x: User, y: ref/i32) -> User{a: y, q: x.q}\n    x.a outlives y\n    return x@move";
 
     [Theory]
-    [InlineData("s{origin a}/T")]
-    [InlineData("s{origin a}/(T)")]
-    [InlineData("owner/s{origin a}/T")]
+    [InlineData("s{a}/T")]
+    [InlineData("s{a}/(T)")]
+    [InlineData("owner/s{a}/T")]
     public void OriginalPairAnnotationRetainsWholeTypeAndPendingProof(string type)
     {
-        var c = Parse($"func f<s/T>(value: {type}) => ()");
+        var c = Parse($"func f<s/T> {{origin a}} (value: {type}) => ()");
         Verify(c);
         Verify(CompilationTestHelper.Reload(c));
         var builder = default(IndentedStringBuilder);
@@ -86,16 +86,16 @@ public partial class PairAnnotationBindingTest
     // SPEC 8.1.2: a written outer Origin is a conditional slot, active only for the admitted borrow bindings, so the same
     // annotation is valid whatever `s` admits.
     [Theory]
-    [InlineData("s{origin a}/T", "owner")]
-    [InlineData("s{origin a}/T", "raw")]
-    [InlineData("s{origin a}/U", "owner")]
-    [InlineData("s{origin a}/U", "raw")]
-    [InlineData("s{origin a}/T", "owner or ref")]
-    [InlineData("s{origin a}/U", "value or valueborrow")]
+    [InlineData("s{a}/T", "owner")]
+    [InlineData("s{a}/T", "raw")]
+    [InlineData("s{a}/U", "owner")]
+    [InlineData("s{a}/U", "raw")]
+    [InlineData("s{a}/T", "owner or ref")]
+    [InlineData("s{a}/U", "value or valueborrow")]
     [InlineData("s{static}/U", "owner or ref")]
     public void AnOuterOriginIsInactiveForValueBindings(string type, string semantics)
     {
-        var c = Parse($"func f<s/T, U>(value: {type})\n    s is {semantics}\n    ()");
+        var c = Parse($"func f<s/T, U> {{origin a}} (value: {type}, named: (ref{{a}}/i32, ref{{a}}/i32))\n    s is {semantics}\n    ()");
         Assert.True(c.Bind().IsComplete, Describe(c));
         Assert.True(CompilationTestHelper.Reload(c).Bind().IsComplete);
     }
@@ -119,7 +119,7 @@ public partial class PairAnnotationBindingTest
     public void OneAnnotatedSignatureServesValueAndBorrowInstances()
     {
         const string Source = "struct Box<T>\n    public let item: T\n    public init(item: T) => self.item = item@move\n" +
-            "func wrap<s/T>(value: s{origin a}/T) -> Box<s{a}/T>\n    s is value or valueborrow\n    return Box<s{a}/T>.init(value@move)\n" +
+            "func wrap<s/T> {origin a} (value: s{a}/T) -> Box<s{a}/T>\n    s is value or valueborrow\n    return Box<s{a}/T>.init(value@move)\n" +
             "let owned = wrap(5)\nlet n = 7\nlet shared = wrap(n@ref)\nrequire owned.item == 5 and shared.item == 7 else => $abort(\"wrap\")\nConsole.writeLine(\"conditional slot\")";
         ScalarEmissionTest.EmitFixture("PairConditionalOuterOrigin", Source, "conditional slot\n");
     }
@@ -130,9 +130,9 @@ public partial class PairAnnotationBindingTest
     public void TheOriginalPairFitsAnAnnotatedOccurrence()
     {
         const string Source = "struct Holder<s/T>\n    s is owner or ref\n    T is Copy\n    var item: s/T\n    public init(item: s/T) => self.item = item@move\n" +
-            "    public func peek(self: ref{origin a}/Self) -> s{a}/T\n        return self.item\n" +
-            "func k<s/T>(x: ref{origin a}/(s/T)) -> s{a}/T\n    s is owner or ref\n    T is Copy\n    return x@follow\n" +
-            "func both<s/T>(x: s{origin a}/T, y: s{origin b}/T) -> isize\n    s is owner or ref\n    T is Copy\n    let items = [x, y]\n    return items.length\n" +
+            "    public func peek(self: ref/Self) -> s{self}/T\n        return self.item\n" +
+            "func k<s/T>(x: ref/(s/T)) -> s{x}/T\n    s is owner or ref\n    T is Copy\n    return x@follow\n" +
+            "func both<s/T> {origin a, origin b} (x: s{a}/T, y: s{b}/T) -> isize\n    s is owner or ref\n    T is Copy\n    let items = [x, y]\n    return items.length\n" +
             "let owned = Holder<i32>.init(4)\nlet n: i32 = 3\nlet shared = Holder<ref/i32>.init(n@ref)\nlet five: i32 = 5\nlet c = five@ref\n" +
             "require owned.peek() == 4 and shared.peek() == 3 and k(five@ref) == 5 and k(c@ref) == 5 else => $abort(\"fit\")\n" +
             "require both(n@ref, five@ref) == 2 and both(1, 2) == 2 else => $abort(\"meet\")\nConsole.writeLine(\"annotated fit\")";
@@ -143,13 +143,13 @@ public partial class PairAnnotationBindingTest
     // and the relation needs a premise like any other (F16); a common element Type meets the two slots as it meets two written Origins
     // (SPEC 15.3.6, 14.9.2; PLAN G758: valid, as the concrete twins), in either order and nested.
     [Theory]
-    [InlineData("func widen<s/T>(x: s{origin b}/T, q: ref{origin a}/i32) -> s{a}/T\n    s is ref\n    b outlives a\n    return x@move", null)]
-    [InlineData("func widen<s/T>(x: s/T, q: ref{origin a}/i32) -> s{a}/T\n    s is ref\n    return x@move", nameof(DiagnosticCode.UnprovenOriginRelation_Kd))]
-    [InlineData("func back<s/T>(x: s{origin a}/T) -> s/T\n    s is owner or ref\n    return x@move", nameof(DiagnosticCode.UnprovenOriginRelation_Kd))]
-    [InlineData("func fwd<s/T>(x: s/T) -> s{origin a}/T\n    s is owner or ref\n    return x@move", nameof(DiagnosticCode.UnprovenOriginRelation_Kd))]
-    [InlineData("func both<s/T>(x: s/T, y: s{origin b}/T) -> isize\n    s is owner or ref\n    T is Copy\n    let items = [x, y]\n    return items.length", null)]
-    [InlineData("func back2<s/T>(x: s/T, y: s{origin b}/T) -> isize\n    s is owner or ref\n    T is Copy\n    let items = [y, x]\n    return items.length", null)]
-    [InlineData("func nest<s/T>(x: s/T, y: s{origin b}/T) -> isize\n    s is owner or ref\n    T is Copy\n    let items = [[x], [y]]\n    return items.length", null)]
+    [InlineData("func widen<s/T> {origin b} (x: s{b}/T, q: ref/i32) -> s{q}/T\n    s is ref\n    b outlives q\n    return x@move", null)]
+    [InlineData("func widen<s/T>(x: s/T, q: ref/i32) -> s{q}/T\n    s is ref\n    return x@move", nameof(DiagnosticCode.UnprovenOriginRelation_Kd))]
+    [InlineData("func back<s/T> {origin a} (x: s{a}/T) -> s/T\n    s is owner or ref\n    return x@move", nameof(DiagnosticCode.UnprovenOriginRelation_Kd))]
+    [InlineData("func fwd<s/T> {origin a} (x: s/T) -> s{a}/T\n    s is owner or ref\n    return x@move", nameof(DiagnosticCode.UnprovenOriginRelation_Kd))]
+    [InlineData("func both<s/T> {origin b} (x: s/T, y: s{b}/T) -> isize\n    s is owner or ref\n    T is Copy\n    let items = [x, y]\n    return items.length", null)]
+    [InlineData("func back2<s/T> {origin b} (x: s/T, y: s{b}/T) -> isize\n    s is owner or ref\n    T is Copy\n    let items = [y, x]\n    return items.length", null)]
+    [InlineData("func nest<s/T> {origin b} (x: s/T, y: s{b}/T) -> isize\n    s is owner or ref\n    T is Copy\n    let items = [[x], [y]]\n    return items.length", null)]
     public void AnOriginPresenceDifferenceIsARelation(string source, string? code)
     {
         var c = MinimalEmissionTest.Analyze(source, output: OutputKind.Library);
@@ -162,17 +162,17 @@ public partial class PairAnnotationBindingTest
     // is judged after selection: dev's NoApplicableOverload_Kd on pres, pres2, c6bad and k08 becomes the concrete twin's relation record
     // (pres-cu, c6bad-cu) or none. Each row's records by code.
     [Theory]
-    [InlineData("func put<U>(slot: uniq/U, y: U) -> () => slot@follow = y@move\nfunc f<s/T>(value: s/T, other: uniq/s{origin a}/T) -> ()\n    s is uniq\n    put(other, value)\n", "1*UnprovenOriginRelation_Kd")] // pres-PU
-    [InlineData("func put<U>(slot: uniq/U, y: U) -> () => slot@follow = y@move\nfunc f<s/T>(value: s{origin a}/T, other: uniq/(s/T)) -> ()\n    s is uniq\n    put(other, value)\n", "1*UnprovenOriginRelation_Kd")] // pres2-PU
-    [InlineData("func put<U>(slot: uniq/U, y: U) -> () => slot@follow = y@move\nfunc f<T>(value: uniq{origin o}/T, other: uniq/uniq{origin a}/T) -> ()\n    put(other, value)\n", "1*UnprovenOriginRelation_Kd")] // pres-cu
+    [InlineData("func put<U>(slot: uniq/U, y: U) -> () => slot@follow = y@move\nfunc f<s/T> {origin a} (value: s/T, other: uniq/s{a}/T) -> ()\n    s is uniq\n    put(other, value)\n", "1*UnprovenOriginRelation_Kd")] // pres-PU
+    [InlineData("func put<U>(slot: uniq/U, y: U) -> () => slot@follow = y@move\nfunc f<s/T> {origin a} (value: s{a}/T, other: uniq/(s/T)) -> ()\n    s is uniq\n    put(other, value)\n", "1*UnprovenOriginRelation_Kd")] // pres2-PU
+    [InlineData("func put<U>(slot: uniq/U, y: U) -> () => slot@follow = y@move\nfunc f<T>(value: uniq/T, other: uniq/uniq/T) -> ()\n    put(other, value)\n", "1*UnprovenOriginRelation_Kd")] // pres-cu
     [InlineData("func put<U>(slot: uniq/U, y: U) -> () => slot@follow = y@move\nfunc f<s/T>(value: s/T, other: uniq/(s/T), x: T) -> ()\n    s is owner or uniq\n    T is Copy\n    var v = value@move\n    let child = v\n    put(other, child@move)\n", "clean")] // d1-PU
     [InlineData("func f<s/T>(value: s/T, other: s/T) -> ()\n    s is owner or uniq\n    T is Copy\n    var v = value@move\n    var arr: Array<s/T> = [other@move]\n    let child = v\n    arr.append(child@move)\n    _ = arr@move\n", "clean")] // c6-PU
     [InlineData("func f<s/T>(value: s/T, other: s/T) -> ()\n    s is owner or uniq\n    T is Copy\n    let v = value@move\n    var arr: Array<s/T> = [other@move]\n    let child = v\n    arr.append(child@move)\n    _ = arr@move\n", "clean")] // c6l-PU
-    [InlineData("func f<s/T>(value: s{origin a}/T, other: s/T) -> ()\n    s is owner or uniq\n    T is Copy\n    var arr: Array<s/T> = [other@move]\n    arr.append(value@move)\n    _ = arr@move\n", "1*UnprovenOriginRelation_Kd")] // c6bad-PU
-    [InlineData("func f<T>(value: uniq{origin a}/T, other: uniq{origin o}/T) -> ()\n    var arr: Array<uniq{o}/T> = [other@move]\n    arr.append(value@move)\n    _ = arr@move\n", "1*UnprovenOriginRelation_Kd")] // c6bad-cu
-    [InlineData("func f<s/T>(value: s{origin a}/T, other: s{a}/T) -> ()\n    s is ref or uniq\n    var local = value\n    local = other\n    var arr: Array<s{a}/T> = []\n    arr.append(local@move)\n    _ = arr@move\n", "clean")] // c6v-PRU
-    [InlineData("func both<U>(x: U, y: U) -> i32 => 0\nfunc f<s/T>(value: s/T, other: s{origin a}/T) -> i32\n    s is ref\n    return both(value, other)\n", "clean")] // k08-pr-generic-both
-    [InlineData("func both<U>(x: U, y: U) -> i32 => 0\nfunc f<s/T>(value: s/T, other: s{origin a}/T) -> i32\n    s is ref\n    return both(other, value)\n", "clean")] // k08-sw (G1128: f's `o` is a slot variable's bound like `a`)
+    [InlineData("func f<s/T> {origin a} (value: s{a}/T, other: s/T) -> ()\n    s is owner or uniq\n    T is Copy\n    var arr: Array<s/T> = [other@move]\n    arr.append(value@move)\n    _ = arr@move\n", "1*UnprovenOriginRelation_Kd")] // c6bad-PU
+    [InlineData("func f<T>(value: uniq/T, other: uniq/T) -> ()\n    var arr: Array<uniq{other}/T> = [other@move]\n    arr.append(value@move)\n    _ = arr@move\n", "1*UnprovenOriginRelation_Kd")] // c6bad-cu
+    [InlineData("func f<s/T> {origin a} (value: s{a}/T, other: s{a}/T) -> ()\n    s is ref or uniq\n    var local = value\n    local = other\n    var arr: Array<s{a}/T> = []\n    arr.append(local@move)\n    _ = arr@move\n", "clean")] // c6v-PRU
+    [InlineData("func both<U>(x: U, y: U) -> i32 => 0\nfunc f<s/T> {origin a} (value: s/T, other: s{a}/T) -> i32\n    s is ref\n    return both(value, other)\n", "clean")] // k08-pr-generic-both
+    [InlineData("func both<U>(x: U, y: U) -> i32 => 0\nfunc f<s/T> {origin a} (value: s/T, other: s{a}/T) -> i32\n    s is ref\n    return both(other, value)\n", "clean")] // k08-sw (G1128: f's `o` is a slot variable's bound like `a`)
     public void APairSlotDifferenceNeverMakesACandidateInapplicable(string source, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source + "public func main() => ()\n", "Application"));
 
@@ -303,7 +303,7 @@ public partial class PairAnnotationBindingTest
     [InlineData("contract Source\n    associate Element\nstruct Holder<s/T, U>\n    s is value or valueborrow\n    Self is Source\n    associate Source.Element is s/U\n    var item: s/T\n", new[] { DiagnosticCode.MissingOriginBinding_Kd })]
     [InlineData("struct Holder<s/T, U>\n    let value: s/T\n    let other: s/U\n", new[] { DiagnosticCode.MissingOriginBinding_Kd, DiagnosticCode.UnprovenConstraint_Kd })]
     [InlineData("struct Holder<s/T, U> {origin a}\n    let value: s/T\n    let other: s{a}/U\n", new[] { DiagnosticCode.UnprovenConstraint_Kd })]
-    [InlineData(ContractChain.PastLimit + "struct H<s/T, r/U, W>\n    W is Pq\n    U is W.(Pq).Up\n    let value: s/T\n    let other: s/U\n", new[] { DiagnosticCode.AnalysisLimit_Kd, DiagnosticCode.MissingOriginBinding_Kd, DiagnosticCode.UnprovenConstraint_Kd })] // R7-M240 (N3): beside a reached limit at the use
+    [InlineData(ContractChain.PastLimit + "struct H<s/T, r/U, W is Pq>\n    U is W.(Pq).Up\n    let value: s/T\n    let other: s/U\n", new[] { DiagnosticCode.AnalysisLimit_Kd, DiagnosticCode.MissingOriginBinding_Kd, DiagnosticCode.UnprovenConstraint_Kd })] // R7-M240 (N3): beside a reached limit at the use
     public void FormationCausesKeepTheirOwnCodes(string source, DiagnosticCode[] codes)
     {
         var c = Parse(ContractChain.Expand(source));
@@ -327,20 +327,20 @@ public partial class PairAnnotationBindingTest
     }
 
     [Theory]
-    [InlineData("s{origin a}/T")]
+    [InlineData("s{a}/T")]
     public void BorrowAnnotationAcceptsDefinitionSideBorrowProof(string type)
     {
-        var c = Parse($"func f<s/T>(value: {type})\n    s is ref\n    T is i32\n    ()");
+        var c = Parse($"func f<s/T> {{origin a}} (value: {type})\n    s is ref\n    T is i32\n    ()");
         Assert.True(c.Bind().IsComplete, Describe(c));
         Assert.Equal(BoundTypeKind.Parameter, Function(c).Parameters[0].Type.TypeOf()!.Kind);
     }
 
     [Theory]
-    [InlineData("s{origin missing}/T", DiagnosticCode.UnprovenConstraint_Kd)]
+    [InlineData("s{missing}/T", DiagnosticCode.UnprovenConstraint_Kd)]
     [InlineData("s{missing.slot}/T", DiagnosticCode.InvalidOriginBinding_Kd)]
     public void InvalidAnnotationsRetainOrdinaryDiagnostics(string type, DiagnosticCode code)
     {
-        var c = Parse($"func f<s/T>(value: {type}) => ()");
+        var c = Parse($"func f<s/T>{(type.Contains("{missing}", StringComparison.Ordinal) ? " {origin missing} " : string.Empty)}(value: {type}) => ()");
         Assert.False(c.Bind().IsComplete);
         Assert.Contains(c.Binding.Issues, x => x.Code == code);
         Assert.False(CompilationTestHelper.Reload(c).Bind().IsComplete);
@@ -349,7 +349,7 @@ public partial class PairAnnotationBindingTest
     [Fact]
     public void AnnotationDoesNotChangeAnotherUseOfTheOriginalPair()
     {
-        var c = Parse("func f<s/T>(x: s/T, y: s{origin a}/T, z: s{origin b}/T) => ()");
+        var c = Parse("func f<s/T> {origin a, origin b} (x: s/T, y: s{a}/T, z: s{b}/T) => ()");
         Assert.False(c.Bind().IsComplete);
         var f = Function(c);
         var schema = f.SymbolOf()!.Schema!;
@@ -363,7 +363,7 @@ public partial class PairAnnotationBindingTest
     [Fact]
     public void NestedAnnotationsDoNotAddSemanticsLayers()
     {
-        var c = Parse("func f<s/T>(value: (raw/s{origin a}/T, [2 of s{a}/T])) => ()");
+        var c = Parse("func f<s/T> {origin a} (value: (raw/s{a}/T, [2 of s{a}/T])) => ()");
         Assert.False(c.Bind().IsComplete);
         var f = Function(c);
         var tuple = f.Parameters[0].Type.TypeOf()!;

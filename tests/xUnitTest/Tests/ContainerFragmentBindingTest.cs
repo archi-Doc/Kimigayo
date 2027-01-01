@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using Kimi;
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
 using Kimi.Diagnostics;
@@ -61,6 +62,31 @@ public class ContainerFragmentBindingTest
     [InlineData("struct S<T is Copy> {origin a, origin b}\nstruct S<T> {origin a, origin b}\n    a outlives b", false)]
     public void OneFragmentSuppliesTheConstraintsByHeaderOrBody(string source, bool valid)
         => Assert.Equal(valid ? [] : ["DuplicateTypeConstraintDefinition_Kd"], DiagnosticCorpus.Check(source + "\nConsole.writeLine(\"ok\")\n").Diagnostics.Select(static x => x.Code));
+
+    // SPEC 6.1.2, 8.2.1: each clause resolves in its own document, so a misplaced one names the slot of its own fragment's header, and there it is accepted.
+    [Theory]
+    [InlineData("struct Box<T>\n    public let t: T\n    public init(t: T) => self.t = t@move", "alias Deep\ngroup Deep\n    public contract Small\nstruct Box<T>\n    T is Small\n    public func one(self: ref/Self) -> i32 => 1", false)]
+    [InlineData("struct Box<T>\n    public let t: T\n    public init(t: T) => self.t = t@move", "alias Deep\ngroup Deep\n    public contract Small\nstruct Box<T is Small>\n    public func one(self: ref/Self) -> i32 => 1", true)]
+    [InlineData("struct Box<T>\n    public func one(self: ref/Self) -> i32 => 1", "struct Box<T>\n    T is Owned\n    public let t: T\n    public init(t: T) => self.t = t@move", false)]
+    public void AMisplacedConstraintNamesTheSlotOfItsOwnFragment(string first, string second, bool valid)
+    {
+        var c = Compilation.CreateForTest();
+        Assert.True(c.Prepare("x86_64-pc-windows-msvc"));
+        c.Kotonoha.AddSource(new SourceDocument("first.kimi", first + "\nConsole.writeLine(\"ok\")\n"));
+        c.Kotonoha.AddSource(new SourceDocument("second.kimi", second));
+        _ = c.Bind();
+        var records = c.Diagnostics.Finalize(DiagnosticPartition.Input, DiagnosticPartition.Emission).Diagnostics;
+        if (valid)
+        {
+            Assert.Empty(records);
+            return;
+        }
+
+        var record = Assert.Single(records);
+        Assert.Equal(nameof(DiagnosticCode.MisplacedSyntax_Kd), record.Code);
+        var slot = Assert.Single(record.Related ?? []);
+        Assert.Equal((record.Source, new SourceSpan(second.IndexOf("T>", StringComparison.Ordinal), 1)), (slot.Source, slot.Span));
+    }
 
     [Theory]
     [InlineData(true)]

@@ -11,25 +11,25 @@ namespace XunitTest;
 // SPEC 7.2.3: existing external shared dependencies may be copied, but no new Loan of a pending argument may escape.
 public class BorrowedDefaultTest
 {
-    private const string Nested = "func same(x: ref{origin a}/i32, y: ref{a}/i32 = x) -> ref{a}/i32 => y\nfunc f(a: ref{origin o}/i32, b: ref{origin p}/i32, y: ref{o}/i32 = same(a), z: ref{p}/i32 = same(b)) -> i32 => y@follow + z@follow\nlet n = 3\nlet m = 7\nrequire f(n@ref, m@ref) == 10 and f(m@ref, n@ref) == 10 else => $abort(\"origins\")";
+    private const string Nested = "func same {origin a} (x: ref{a}/i32, y: ref{a}/i32 = x) -> ref{a}/i32 => y\nfunc f {origin o, origin p} (a: ref{o}/i32, b: ref{p}/i32, y: ref{o}/i32 = same(a), z: ref{p}/i32 = same(b)) -> i32 => y@follow + z@follow\nlet n = 3\nlet m = 7\nrequire f(n@ref, m@ref) == 10 and f(m@ref, n@ref) == 10 else => $abort(\"origins\")";
 
     [Theory]
-    [InlineData("Shared", "func f(x: ref{origin a}/i32, y: ref{a}/i32 = x) -> i32 => y@follow\nlet n = 7\nrequire f(n@ref) == 7 else => $abort(\"shared\")")]
-    [InlineData("SharedString", "func f(x: ref{origin a}/string, y: ref{a}/string = x) => Console.writeLine(y)\nlet text = \"external\"\nf(text@ref)", "external\n")]
-    [InlineData("Returned", "func f(x: ref{origin a}/i32, y: ref{a}/i32 = x) -> ref{a}/i32 => y\nlet n = 7\nlet r = f(n@ref)\nrequire r@follow == 7 else => $abort(\"returned\")")]
-    [InlineData("Call", "func same(x: ref{origin a}/i32) -> ref{a}/i32 => x\nfunc f(x: ref{origin a}/i32, y: ref{a}/i32 = same(x)) -> i32 => y@follow\nlet n = 7\nrequire f(n@ref) == 7 else => $abort(\"call\")")]
-    [InlineData("Tuple", "func f(x: ref{origin a}/i32, y: (ref{a}/i32, i32) = (x, 2)) -> i32 => y.0@follow + y.1\nlet n = 7\nrequire f(n@ref) == 9 else => $abort(\"tuple\")")]
-    [InlineData("EarlierDefault", "func f(x: ref{origin a}/i32, y: ref{a}/i32 = x, z: ref{a}/i32 = y) -> i32 => z@follow\nlet n = 7\nrequire f(n@ref) == 7 else => $abort(\"earlier\")")]
+    [InlineData("Shared", "func f {origin a} (x: ref{a}/i32, y: ref{a}/i32 = x) -> i32 => y@follow\nlet n = 7\nrequire f(n@ref) == 7 else => $abort(\"shared\")")]
+    [InlineData("SharedString", "func f {origin a} (x: ref{a}/string, y: ref{a}/string = x) => Console.writeLine(y)\nlet text = \"external\"\nf(text@ref)", "external\n")]
+    [InlineData("Returned", "func f {origin a} (x: ref{a}/i32, y: ref{a}/i32 = x) -> ref{a}/i32 => y\nlet n = 7\nlet r = f(n@ref)\nrequire r@follow == 7 else => $abort(\"returned\")")]
+    [InlineData("Call", "func same(x: ref/i32) -> ref{x}/i32 => x\nfunc f {origin a} (x: ref{a}/i32, y: ref{a}/i32 = same(x)) -> i32 => y@follow\nlet n = 7\nrequire f(n@ref) == 7 else => $abort(\"call\")")]
+    [InlineData("Tuple", "func f {origin a} (x: ref{a}/i32, y: (ref{a}/i32, i32) = (x, 2)) -> i32 => y.0@follow + y.1\nlet n = 7\nrequire f(n@ref) == 9 else => $abort(\"tuple\")")]
+    [InlineData("EarlierDefault", "func f {origin a} (x: ref{a}/i32, y: ref{a}/i32 = x, z: ref{a}/i32 = y) -> i32 => z@follow\nlet n = 7\nrequire f(n@ref) == 7 else => $abort(\"earlier\")")]
     [InlineData("Nested", Nested)]
-    [InlineData("TupleInput", "func f(x: (ref{origin a}/i32, i32), y: ref{a}/i32 = x.0) -> i32 => y@follow\nlet n = 7\nrequire f((n@ref, 2)) == 7 else => $abort(\"tuple input\")")]
-    [InlineData("Array", "func f(x: ref{origin a}/i32, y: [2 of ref{a}/i32] = [x, x]) -> i32 => y[1]@follow\nlet n = 7\nrequire f(n@ref) == 7 else => $abort(\"array\")")]
-    [InlineData("Struct", "struct Box {origin a}\n    public let value: ref{a}/i32\n    public init(value: ref{a}/i32) => self.value = value\nfunc f(x: ref{origin a}/i32, y: Box{a} = Box.init(x)) -> i32\n    return y.value@follow\nlet n = 7\nrequire f(n@ref) == 7 else => $abort(\"struct\")")]
-    [InlineData("LastUse", "func f(x: ref{origin a}/i32, y: ref{a}/i32 = x) -> ref{a}/i32 => y\nvar n = 7\nlet r = f(n@ref)\nlet copied = r@follow\nn = 9\nrequire copied == 7 and n == 9 else => $abort(\"last use\")")]
+    [InlineData("TupleInput", "func f {origin a} (x: (ref{a}/i32, i32), y: ref{a}/i32 = x.0) -> i32 => y@follow\nlet n = 7\nrequire f((n@ref, 2)) == 7 else => $abort(\"tuple input\")")]
+    [InlineData("Array", "func f {origin a} (x: ref{a}/i32, y: [2 of ref{a}/i32] = [x, x]) -> i32 => y[1]@follow\nlet n = 7\nrequire f(n@ref) == 7 else => $abort(\"array\")")]
+    [InlineData("Struct", "struct Box {origin a}\n    public let value: ref{a}/i32\n    public init(value: ref{a}/i32) => self.value = value\nfunc f {origin a} (x: ref{a}/i32, y: Box{a} = Box.init(x)) -> i32\n    return y.value@follow\nlet n = 7\nrequire f(n@ref) == 7 else => $abort(\"struct\")")]
+    [InlineData("LastUse", "func f {origin a} (x: ref{a}/i32, y: ref{a}/i32 = x) -> ref{a}/i32 => y\nvar n = 7\nlet r = f(n@ref)\nlet copied = r@follow\nn = 9\nrequire copied == 7 and n == 9 else => $abort(\"last use\")")]
     public void ExistingExternalReferencesCanBeCopied(string name, string source, string output = "")
         => ScalarEmissionTest.EmitFixture("BorrowedDefault" + name, source, output);
 
     [Theory]
-    [InlineData("func f(x: uniq{origin a}/i32, y: ref{a}/i32 = x) => ()\npublic func main() => ()")]
+    [InlineData("func f {origin a} (x: uniq{a}/i32, y: ref{a}/i32 = x) => ()\npublic func main() => ()")]
     public void NewPreparedLoansAreRejectedAtTheirDeclaration(string source)
     {
         var c = MinimalEmissionTest.Analyze(source);
@@ -46,7 +46,7 @@ public class BorrowedDefaultTest
     [Fact]
     public void APreparedSlotsBorrowCannotFitAnExternalOrigin()
     {
-        const string Source = "func f(x: i32, y: ref{origin a}/i32 = x@ref) => ()\npublic func main() => ()";
+        const string Source = "func f(x: i32, y: ref/i32 = x@ref) => ()\npublic func main() => ()";
         Assert.Equal(
             [(nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd), "x@ref")],
             DiagnosticCorpus.Check(Source).Diagnostics.Select(static x => (x.Code, Source.Substring(x.Span!.Value.Start, x.Span.Value.Length))));
@@ -57,7 +57,7 @@ public class BorrowedDefaultTest
     [Fact]
     public void CopiedExternalLoansRemainLiveAfterTheCall()
     {
-        const string Source = "func f(x: ref{origin a}/i32, y: ref{a}/i32 = x) -> ref{a}/i32 => y\nvar n = 7\nlet r = f(n@ref)\nn = 9\n_ = r@follow";
+        const string Source = "func f {origin a} (x: ref{a}/i32, y: ref{a}/i32 = x) -> ref{a}/i32 => y\nvar n = 7\nlet r = f(n@ref)\nn = 9\n_ = r@follow";
         var path = Path.GetFullPath("borrowed-default.kimi");
         var c = MinimalEmissionTest.Analyze(Source, path);
         c.ReportAnalysis();

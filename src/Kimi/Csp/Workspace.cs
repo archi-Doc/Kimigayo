@@ -148,11 +148,11 @@ internal sealed class Workspace : IDisposable
     public void SourceChanged(SourceIdentity identity, long now)
         => this.OpenCloseEvent(now, true, identity);
 
-    /// <summary>Lists the units that take part in a source's Hover; no input is read and nothing is checked.</summary>
+    /// <summary>Lists the units that describe a source, and tells whether they are decided; no input is read and nothing is checked.</summary>
     /// <param name="document">The open source.</param>
     /// <param name="members">Receives the units, in key order where they are decided.</param>
     /// <returns><see langword="true"/> when the search and the Product results decide them.</returns>
-    public bool TryGetHoverUnits(OpenDocument document, List<UnitState> members)
+    public bool TryGetUnitsOf(OpenDocument document, List<UnitState> members)
     {
         members.Clear();
         var determined = this.discovery is { Valid: true } && this.undeterminedOwners.Count == 0;

@@ -16,7 +16,7 @@ public partial class KimiLibraryShapeTest
     /// library's frozen conformance paths, where it formed hop chains until R7-C6 c c-4 (s11, KimiLibraryConcurrencyTest).</summary>
     internal const string HopChainProgram = "struct Counter\n    Self is Iterator\n    associate Iterator.Item is i32\n    public init() => ()\n" +
         "    public func next(self: uniq/Self) -> Option<i32> => .None\n" +
-        "func step<I>(it: uniq{origin s}/I) -> Option<I.(LendingIterator).LentItem{s}>\n    I is LendingIterator\n    return it.next()\n" +
+        "func step<I is LendingIterator>(it: uniq/I) -> Option<I.(LendingIterator).LentItem{it}>\n    return it.next()\n" +
         "var i1 = Kimi.Iteration.owning(Counter.init())\nlet x1 = step(i1@uniq)\nvar counter = Counter.init()\n" +
         "var i2 = Kimi.Iteration.borrowing(counter@uniq)\nlet x2 = step(i2@uniq)\n";
 
@@ -82,7 +82,7 @@ public partial class KimiLibraryShapeTest
     // def7db882, U4 without D-4 over the layer) both threw the refusal's internal-invariant form.
     [Theory]
     [InlineData("let duration = Kimi.Time.Duration.init(microseconds: 5)\nlet copied = duration\nlet again = duration\n")]
-    [InlineData("func twice<T>(x: T) -> T\n    T is Copy\n    return x\n\nlet duration = Kimi.Time.Duration.init(microseconds: 5)\nlet other = twice(duration)\n")]
+    [InlineData("func twice<T is Copy>(x: T) -> T\n    return x\n\nlet duration = Kimi.Time.Duration.init(microseconds: 5)\nlet other = twice(duration)\n")]
     public void AProgramProvingAFrozenConstraintIsAccepted(string program)
     {
         var c = Compilation.CreateForTest();

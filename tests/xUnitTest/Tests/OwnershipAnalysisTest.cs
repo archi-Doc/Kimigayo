@@ -25,7 +25,7 @@ public class OwnershipAnalysisTest
     [InlineData("func f()\n    while true\n        ()")]
     [InlineData("let s = \"a\"\nif s == \"a\"\n    Console.writeLine(s)")]
     [InlineData("#if false\nfunc excluded()\n    defer => Console.writeLine(\"later\")\nConsole.writeLine(\"selected\")")]
-    [InlineData("func sink<T>(x: T) => ()\nfunc twice<T>(x: T)\n    T is Copy\n    sink(x)\n    sink(x)")]
+    [InlineData("func sink<T>(x: T) => ()\nfunc twice<T is Copy>(x: T)\n    sink(x)\n    sink(x)")]
     [InlineData("defer => Console.writeLine(\"later\")")]
     public void SupportedProgramsVerify(string source)
     {

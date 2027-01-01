@@ -61,7 +61,7 @@ public class ConstraintRecoveryTest(ITestOutputHelper output)
     [InlineData("T is Copy, T is Owned")]
     public void CompleteConditionsKeepTheirOrdinaryMeaning(string conditions)
     {
-        var c = MinimalEmissionTest.Analyze(Prefix + conditions + "\nfunc take<U>(x: U)\n    U is C\n    ()\nfunc use(x: S<i32>) => take(x@move)");
+        var c = MinimalEmissionTest.Analyze(Prefix + conditions + "\nfunc take<U is C>(x: U)\n    ()\nfunc use(x: S<i32>) => take(x@move)");
         c.Binding.ReportDiagnostics();
         Assert.Empty(TestDiagnostics.Of(c));
     }

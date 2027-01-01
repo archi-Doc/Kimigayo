@@ -19,8 +19,8 @@ namespace XunitTest;
 public sealed partial class InstanceCollectorTest
 {
     // A generic function over a Copy T, and a generic struct over one, whose bodies the cases complete.
-    private const string Outer = "func outer<T>(x: T) -> T\n    T is Copy\n";
-    private const string CopyBox = "struct Box<T>\n    T is Copy\n    public var value: T\n    public init(value: T) => self.value = value\n";
+    private const string Outer = "func outer<T is Copy>(x: T) -> T\n";
+    private const string CopyBox = "struct Box<T is Copy>\n    public var value: T\n    public init(value: T) => self.value = value\n";
 
     // A Field initializer whose generic call's Type argument passes the layout limit (PLAN G215's g_ twins, design probe q2c).
     private const string LayerLimit = "group Util\n    public func make<T>() -> raw/T => Raw.allocate<T>(0)\nstruct Holder {origin a}\n    public let p: ref{a}/i32\n" +
@@ -30,8 +30,8 @@ public sealed partial class InstanceCollectorTest
     // levels in, in a block, in a generic struct's method and in a specialization inside a generic struct; and in its getter and setter.
     private const string OneLevel = Outer + "    func middle(y: T) -> T => y\n    return middle(x)\n";
 
-    private const string OneLevelSpecialized = "func describe<T>() -> i32 => 1\nspecialize func describe<i32>() -> i32 => 2\nfunc outer<T>(x: T) -> i32\n" +
-        "    T is Copy\n    func inner() -> i32 => describe<T>()\n    return inner()\n";
+    private const string OneLevelSpecialized = "func describe<T>() -> i32 => 1\nspecialize func describe<i32>() -> i32 => 2\nfunc outer<T is Copy>(x: T) -> i32\n" +
+        "    func inner() -> i32 => describe<T>()\n    return inner()\n";
 
     private const string TwoLevels = Outer + "    func middle(y: T) -> T\n        func inner(z: T) -> T => z\n        return inner(y)\n    return middle(x)\n";
 
@@ -57,46 +57,46 @@ public sealed partial class InstanceCollectorTest
         Outer + "    var box = Box<T>.init(x)\n    box.got = x\n    return box.got\n";
 
     private const string InSpecialization = CopyBox + "    public func f<U>(x: U) -> i32 => 1\n    specialize func f<i32>(x: i32) -> i32\n" +
-        "        func inner(y: i32) -> i32 => y\n        return inner(2)\nfunc outer<T>(x: T) -> i32\n    T is Copy\n    return Box<T>.f(5)\n";
+        "        func inner(y: i32) -> i32 => y\n        return inner(2)\nfunc outer<T is Copy>(x: T) -> i32\n    return Box<T>.f(5)\n";
 
     // An Item of a function declared in a specialization inside a generic struct (before R7-P7c: the EnclosingInstance gap at the Item and
     // its call), also formed in a Closure there and in a method's specialization with a receiver, and a member of a group in a generic
     // struct, whose declaring Type is the group's.
     private const string ItemInSpecialization = CopyBox + "    public func f<U>(x: U) -> isize => 1\n    specialize func f<i32>(x: i32) -> isize\n" +
-        "        func inner() -> isize => Array<T>.init(capacity: 4).capacity\n        let g = inner\n        return g()\nfunc outer<T>(x: T) -> isize\n" +
-        "    T is Copy\n    return Box<T>.f(5)\n";
+        "        func inner() -> isize => Array<T>.init(capacity: 4).capacity\n        let g = inner\n        return g()\nfunc outer<T is Copy>(x: T) -> isize\n" +
+        "    return Box<T>.f(5)\n";
 
     private const string ItemInClosureInSpecialization = CopyBox + "    public func f<U>(x: U) -> isize => 1\n    specialize func f<i32>(x: i32) -> isize\n" +
         "        func inner() -> isize => Array<T>.init(capacity: 4).capacity\n        let c = func [] () -> isize\n            let g = inner\n" +
-        "            return g()\n        return c()\nfunc outer<T>(x: T) -> isize\n    T is Copy\n    return Box<T>.f(5)\n";
+        "            return g()\n        return c()\nfunc outer<T is Copy>(x: T) -> isize\n    return Box<T>.f(5)\n";
 
     private const string ItemInMethodSpecialization = CopyBox + "    public func f<U>(self: ref/Self, x: U) -> isize => 1\n" +
         "    specialize func f<i32>(self: ref/Self, x: i32) -> isize\n        func inner() -> isize => Array<T>.init(capacity: 4).capacity\n" +
-        "        let g = inner\n        return g()\nfunc outer<T>(x: T) -> isize\n    T is Copy\n    return Box<T>.init(x).f(5)\n";
+        "        let g = inner\n        return g()\nfunc outer<T is Copy>(x: T) -> isize\n    return Box<T>.init(x).f(5)\n";
 
     private const string InGroup = CopyBox + "    public group G\n        public func a(x: T) -> T => x\n" + Outer + "    return Box<T>.G.a(x)\n";
 
     // Generic functions whose bodies make Closures (one called, with a Closure in it; one never called), a function item constant and a
     // Callable parameter that is called.
-    private const string ItemSource = "func apply<T>(x: T) -> T\n    T is Copy\n    let f = func [] (y: T) -> T\n        let g = func [] (z: T) -> T => z\n" +
-        "        return g(y)\n    return f(x)\nfunc make<T>(x: T) -> T\n    T is Copy\n    let unused = func [] (y: T) -> T => y\n    return x\n" +
-        "func pick<T>(value: T) -> T => value@move\nfunc one<T>() -> i32 => 1\nfunc run<F>(f: ref/F) -> i32\n    F is Callable<() -> i32>\n    return f()\n" +
+    private const string ItemSource = "func apply<T is Copy>(x: T) -> T\n    let f = func [] (y: T) -> T\n        let g = func [] (z: T) -> T => z\n" +
+        "        return g(y)\n    return f(x)\nfunc make<T is Copy>(x: T) -> T\n    let unused = func [] (y: T) -> T => y\n    return x\n" +
+        "func pick<T>(value: T) -> T => value@move\nfunc one<T>() -> i32 => 1\nfunc run<F is Callable<() -> i32>>(f: ref/F) -> i32\n    return f()\n" +
         "let p = pick<i32>\n";
 
     // The first line of CLayoutP's constructor, the subject of its instance's by-value uses.
 
     // Generic functions that request an arithmetic shim: a requirement call, an operator, a function item's formation and call, and a
     // requirement call in a body instantiated per tag Type.
-    private const string ShimQuotient = "func quotient<T>(left: ref/T, right: ref/T) -> T\n    T is Dividable<T>\n    T.(Dividable<T>).Output is T\n" +
+    private const string ShimQuotient = "func quotient<T is Dividable<T>>(left: ref/T, right: ref/T) -> T\n    T.(Dividable<T>).Output is T\n" +
         "    return left.divided(right)\n";
 
-    private const string ShimHalf = "func half<T>(value: ref/T, two: ref/T) -> T\n    T is Dividable<T>\n    T.(Dividable<T>).Output is T\n" +
+    private const string ShimHalf = "func half<T is Dividable<T>>(value: ref/T, two: ref/T) -> T\n    T.(Dividable<T>).Output is T\n" +
         "    return value / two\n";
 
-    private const string ShimItem = "func viaItem<T>(left: ref/T, right: ref/T) -> T\n    T is Dividable<T>\n    T.(Dividable<T>).Output is T\n" +
+    private const string ShimItem = "func viaItem<T is Dividable<T>>(left: ref/T, right: ref/T) -> T\n    T.(Dividable<T>).Output is T\n" +
         "    let operation = T.divided\n    return operation(left, right)\n";
 
-    private const string ShimTagged = "func tagged<T, U>(left: ref/T, right: ref/T, tag: U) -> T\n    T is Dividable<T>\n    T.(Dividable<T>).Output is T\n" +
+    private const string ShimTagged = "func tagged<T is Dividable<T>, U>(left: ref/T, right: ref/T, tag: U) -> T\n    T.(Dividable<T>).Output is T\n" +
         "    return left.divided(right)\n";
 
     // Exactly 2^63 - 1 bytes (649657 * 92737 * 153092023), every count within 2^31 - 1.
@@ -124,12 +124,12 @@ public sealed partial class InstanceCollectorTest
     // using both.
     private const string HeldSource = "contract Held\n    property items: ref/Array<i32>\n        get()\n" +
         "        set(value: Array<i32>)\nstruct Bag\n    Self is Held\n    public var items: Array<i32>\n    public init() => self.items = []\n" +
-        "func refill<T>(x: uniq/T) -> i32\n    T is Held\n    x.items = [1, 2]\n    let view = x.items\n    return 1\n" +
+        "func refill<T is Held>(x: uniq/T) -> i32\n    x.items = [1, 2]\n    let view = x.items\n    return 1\n" +
         "var bag = Bag.init()\nrequire refill(bag@uniq) == 1 else => $abort(\"held\")\n";
 
     // A Type function requirement called on a generic function's Type parameter, which no local of its body stores.
     private const string TagSource = "contract Tag\n    func tag() -> i32\nstruct Box<T>\n    Self is Tag\n    public var value: T\n" +
-        "    public init(value: T) => self.value = value@move\n    public func tag() -> i32 => 1\nfunc f<T>() -> i32\n    T is Tag\n    return T.tag()\n";
+        "    public init(value: T) => self.value = value@move\n    public func tag() -> i32 => 1\nfunc f<T is Tag>() -> i32\n    return T.tag()\n";
 
     // A struct that formats itself, a user BufferWriter, and generic functions formatting their Type parameter through Text.toString,
     // Utf8Writer.write and Text.tryFormat, with the struct and with i32, through erased writers over the user's sink and over a fixed buffer.
@@ -143,14 +143,11 @@ public sealed partial class InstanceCollectorTest
             Self is BufferWriter
             public init() => ()
             public func reserve(self: uniq/Self, minimum: isize) -> Result<WriteWindow, BufferFull> => .Err(BufferFull.init())
-        func show<T>(x: ref/T) -> string
-            T is Utf8Format
+        func show<T is Utf8Format>(x: ref/T) -> string
             return Text.toString(x)
-        func emit<T>(writer: uniq/Utf8Writer, x: ref/T) -> Result<(), BufferFull>
-            T is Utf8Format
+        func emit<T is Utf8Format>(writer: uniq/Utf8Writer, x: ref/T) -> Result<(), BufferFull>
             return writer.write(x)
-        func fill<T>(x: ref/T) -> i32
-            T is Utf8Format
+        func fill<T is Utf8Format>(x: ref/T) -> i32
             var bytes = [8 of 0@u8]
             _ = Text.tryFormat(x, bytes@uniq)
             return 1
@@ -185,17 +182,13 @@ public sealed partial class InstanceCollectorTest
             public init(v: i32) => self.v = v
             public func equals(self: ref/Self, other: ref/Self) -> bool => self.v == other.v
             public func compare(self: ref/Self, other: ref/Self) -> i32 => self.v - other.v
-        func same<T>(a: ref/T, b: ref/T) -> bool
-            T is Equatable
+        func same<T is Equatable>(a: ref/T, b: ref/T) -> bool
             return (a, 1) == (b, 1)
-        func equal<T>(a: ref/T, b: ref/T) -> bool
-            T is Equatable
+        func equal<T is Equatable>(a: ref/T, b: ref/T) -> bool
             return a == b
-        func differ<T>(a: ref/T, b: ref/T) -> bool
-            T is Equatable
+        func differ<T is Equatable>(a: ref/T, b: ref/T) -> bool
             return a != b
-        func less<T>(a: ref/T, b: ref/T) -> bool
-            T is Comparable
+        func less<T is Comparable>(a: ref/T, b: ref/T) -> bool
             return a < b
         let x = Box.init(1)
         let r = Rank.init(2)
@@ -223,13 +216,10 @@ public sealed partial class InstanceCollectorTest
             public init() => ()
             public func tag(x: i32) -> i32 => x
             public func tag(x: bool) -> i32 => 2
-        func same<T>(a: ref/T, b: ref/T) -> bool
-            T is Equatable
+        func same<T is Equatable>(a: ref/T, b: ref/T) -> bool
             let f = T.equals
             return f(a, b)
-        func pick<T>() -> i32
-            T is Tag<bool>
-            T is Owned
+        func pick<T is Tag<bool> and Owned>() -> i32
             let g: (bool) -> i32 = T.tag
             let h = T.tag
             return g(true) + h(false)
@@ -295,25 +285,25 @@ public sealed partial class InstanceCollectorTest
     {
         get
         {
-            const string VirtualBase = "open struct Base<T>\n    T is Owned\n    public init() => ()\n";
+            const string VirtualBase = "open struct Base<T is Owned>\n    public init() => ()\n";
             const string Slot = "    public virtual func copy(self: objref/Self, value: ref/T) -> T";
             const string Create = "func g() => Base<i32>.init()@obj\n";
             const string Inspect = "func inspect<T>(value: ref/T) => ()\n";
             const string Bad = "struct Bad\n    public var m: Missing\n";
             const string Box = "struct B<T>\n    public var v: T\n";
-            const string Zero = "contract Zero\n    func zero() -> i32\nfunc call<T>() -> i32\n    T is Zero\n    return T.zero()\nstruct Bad\n    Self is Zero\n    public var m: Missing\n";
+            const string Zero = "contract Zero\n    func zero() -> i32\nfunc call<T is Zero>() -> i32\n    return T.zero()\nstruct Bad\n    Self is Zero\n    public var m: Missing\n";
             const string Format = "    Self is Utf8Format\n    public func format(self: ref/Self, writer: uniq/Utf8Writer) -> Result<(), BufferFull> => writer.write(1)\n";
-            const string Named = "contract Named\n    func name(self: ref/Self) -> i32\nfunc call<T>(x: ref/T) -> i32\n    T is Named\n    return x.name()\nstruct Bad\n    Self is Named\n";
-            const string HasItem = "contract HasItem\n    associate Item\nstruct HA<S>\n    S is HasItem\n    var x: S.Item\n";
+            const string Named = "contract Named\n    func name(self: ref/Self) -> i32\nfunc call<T is Named>(x: ref/T) -> i32\n    return x.name()\nstruct Bad\n    Self is Named\n";
+            const string HasItem = "contract HasItem\n    associate Item\nstruct HA<S is HasItem>\n    var x: S.Item\n";
             const string NoType = HasItem + "struct A\n    Self is HasItem\n    associate HasItem.Item is A.Item\n";
             const string BaseA = HasItem + "open struct BaseA\n    Self is HasItem\n    associate HasItem.Item is BaseA.Item\n";
-            const string Holder = "contract Holder<K>\n    associate Item\nstruct HB<S>\n    S is Holder<i32>\n    var x: S.Item\n";
+            const string Holder = "contract Holder<K>\n    associate Item\nstruct HB<S is Holder<i32>>\n    var x: S.Item\n";
             const string Bindings = "    associate Holder<T>.Item is i32\n    associate Holder<U>.Item is u8\n";
-            const string HAdd = "struct HAdd<S>\n    S is Addable<S>\n    public var x: S.Output\n";
+            const string HAdd = "struct HAdd<S is Addable<S>>\n    public var x: S.Output\n";
             const string SrcC = HasItem + "struct SrcC<T>\n    Self is HasItem when T is Copy\n        associate HasItem.Item is T\n";
             const string Iter = "contract Iter<T>\n    associate Tag\n";
             const string IterB = Iter + "struct IB\n    Self is Iter<i32>\n    associate Tag is bool\n";
-            const string IterG = HasItem + Iter + "struct SrcU\n    Self is HasItem\n    associate HasItem.Item is u8\nstruct IG<S>\n    S is HasItem\n" +
+            const string IterG = HasItem + Iter + "struct SrcU\n    Self is HasItem\n    associate HasItem.Item is u8\nstruct IG<S is HasItem>\n" +
                 "    Self is Iter<S.(HasItem).Item>\n    associate Tag is bool\n";
             var b65 = Nest("B", 65, "i32");
             return new()
@@ -346,7 +336,7 @@ public sealed partial class InstanceCollectorTest
                     "UnsatisfiedConstraint_Kd", string.Empty
                 },
                 {
-                    "closedPayload", HasItem + "enum EW<S>\n    S is HasItem\n    A(S.Item)\n    B\nfunc g(e: EW<i32>) => ()\n",
+                    "closedPayload", HasItem + "enum EW<S is HasItem>\n    A(S.Item)\n    B\nfunc g(e: EW<i32>) => ()\n",
                     "UnsatisfiedConstraint_Kd", string.Empty
                 },
                 { "inherited", BaseA + "struct DerA : BaseA\n    var m: i32\nfunc g(b: HA<DerA>) => ()\n", "InvalidAssociatedType_Kd", string.Empty },
@@ -370,7 +360,7 @@ public sealed partial class InstanceCollectorTest
                 },
                 {
                     "refinedDisagree", HasItem + "contract HasMore: HasItem\n    associate Elem\n    associate HasItem.Item is Elem\nstruct Src\n" +
-                    "    Self is HasMore\n    associate HasMore.Elem is i32\nstruct WB<S>\n    S is HasItem\n    Self is HasItem\n    associate HasItem.Item is u8\n" +
+                    "    Self is HasMore\n    associate HasMore.Elem is i32\nstruct WB<S is HasItem>\n    Self is HasItem\n    associate HasItem.Item is u8\n" +
                     "    Self is HasMore when S is HasMore\n        associate HasMore.Elem is i32\nfunc g(h: HA<WB<Src>>) => ()\n",
                     "InvalidAssociatedType_Kd", string.Empty
                 },
@@ -428,8 +418,8 @@ public sealed partial class InstanceCollectorTest
         { "nested", TwoWays("let f = func [] () -> i32\n        let h = func [] () -> i32 => 1\n        return h()\n    return f()"), "Fn make [i32]", 2 },
         {
             "vtable",
-            "open struct Box<T>\n    T is Owned\n    public init() => ()\n    public virtual func size(self: objref/Self) -> i32 => 1\n" +
-                "struct Leaf<T> : Box<T>\n    T is Owned\n    public init() => ()\n    override func size(self: objref/Self) -> i32 => base.size() + 1\n" +
+            "open struct Box<T is Owned>\n    public init() => ()\n    public virtual func size(self: objref/Self) -> i32 => 1\n" +
+                "struct Leaf<T is Owned> : Box<T>\n    public init() => ()\n    override func size(self: objref/Self) -> i32 => base.size() + 1\n" +
                 "let leaf = Leaf<i32>.init()@obj\nlet box = Box<i32>.init()@obj\nrequire leaf.size() + box.size() == 3 else => $abort(\"vtable\")\n",
             "Fn init [Box<i32>] | Fn init [Leaf<i32>] | Fn size [Box<i32>] | Fn size [Leaf<i32>]", 0
         },
@@ -563,7 +553,7 @@ public sealed partial class InstanceCollectorTest
     [Fact]
     public void AGenericCalleeIsAnInstanceOfItsErasedSubstitution()
     {
-        var c = MirBuildTest.Compile("func pick<T>(value: T) -> T => value@move\nfunc keep<T>(value: T) -> T\n    T is Copy\n    return value\n" +
+        var c = MirBuildTest.Compile("func pick<T>(value: T) -> T => value@move\nfunc keep<T is Copy>(value: T) -> T\n    return value\n" +
             "func host(a: ref/i32, b: ref/i32) -> i32\n    _ = keep(a)\n    _ = keep(b)\n    return 0\nlet x = 1\nlet y = 2\n" +
             "require host(x@ref, y@ref) == 0 and pick(3) == 3 and pick(true) else => $abort(\"pick\")\n");
         var program = c.BuildMir();
@@ -600,7 +590,7 @@ public sealed partial class InstanceCollectorTest
     [Fact]
     public void RecursionReusesItsItemAndAGrowingKeyStopsAtItsCall()
     {
-        var c = MirBuildTest.Compile(GenericStorageEmissionTest.Box + "func count<T>(n: i32, value: T) -> i32\n    T is Copy\n    if n == 0 => return 0\n" +
+        var c = MirBuildTest.Compile(GenericStorageEmissionTest.Box + "func count<T is Copy>(n: i32, value: T) -> i32\n    if n == 0 => return 0\n" +
             "    return count(n - 1, value) + 1\nfunc grow<T>(value: T, n: i32) -> i32 => if n == 0 => 0 else => grow<Box<T>>(Box<T>.init(value@move), n - 1)\n" +
             "require count(2, 7) == 2 and grow<i32>(1, 3) == 0 else => $abort(\"recursion\")\n");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
@@ -662,7 +652,7 @@ public sealed partial class InstanceCollectorTest
     public void AStandardBufferReserveIsABodyWitness(string buffer, string reserve)
     {
         var c = MirBuildTest.Compile(
-            "func room<W>(w: uniq/W) -> i32\n    W is BufferWriter\n" + reserve + "        .Ok(_) => return 1\n        .Err(_) => return 0\n" +
+            "func room<W is BufferWriter>(w: uniq/W) -> i32\n" + reserve + "        .Ok(_) => return 1\n        .Err(_) => return 0\n" +
             $"func use(buffer: uniq/{buffer}) -> i32 => room(buffer)\npublic func main() -> () => ()\n");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         var program = c.BuildMir();
@@ -682,7 +672,7 @@ public sealed partial class InstanceCollectorTest
     {
         var c = MirBuildTest.Compile(
             "contract Clock\n    func now() -> u32\nstruct Win\n    Self is Clock\n    #LibraryImport(\"kernel32\", \"GetLastError\")\n" +
-            "    public func now() -> u32\nfunc tick<C>() -> u32\n    C is Clock\n" + body +
+            "    public func now() -> u32\nfunc tick<C is Clock>() -> u32\n" + body +
             "func use() -> u32 => tick<Win>() + Win.now()\npublic func main() -> () => ()\n");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         var program = c.BuildMir();
@@ -847,11 +837,11 @@ public sealed partial class InstanceCollectorTest
         var c = MirBuildTest.Compile(shape switch
         {
             "compare" => Chain("    let x = " + new string('(', 50) + "\"s\"" + string.Concat(Enumerable.Repeat(", 1)", 50)) + "\n    return x == x\n"),
-            "constructors" => string.Concat(Enumerable.Range(1, 49).Select(static k => $"struct D{k}<T>\n    T is Copy\n    public var x: D{k + 1}<T>\n" +
+            "constructors" => string.Concat(Enumerable.Range(1, 49).Select(static k => $"struct D{k}<T is Copy>\n    public var x: D{k + 1}<T>\n" +
                 $"    public init(value: T) => self.x = D{k + 1}<T>.init(value)\n    drop => ()\n")) +
-                "struct D50<T>\n    T is Copy\n    public var v: T\n    public init(value: T) => self.v = value\n    drop => ()\n" +
+                "struct D50<T is Copy>\n    public var v: T\n    public init(value: T) => self.v = value\n    drop => ()\n" +
                 Chain("    let x = D1<T>.init(a)\n    return true\n"),
-            _ => "contract Runner\n    func run(self: ref/Self) -> i32\ngroup Helpers\n    public func wrap<T>(x: T) -> i32\n        T is Runner\n" +
+            _ => "contract Runner\n    func run(self: ref/Self) -> i32\ngroup Helpers\n    public func wrap<T is Runner>(x: T) -> i32\n" +
                 "        return x.run()\n" + string.Concat(Enumerable.Range(1, 20).Select(static k =>
                 $"struct A{k}<T>\n    Self is Runner\n    public init() => ()\n" +
                 $"    public func run(self: ref/Self) -> i32 => {(k == 20 ? "0" : $"Helpers.wrap(A{k + 1}<T>.init())")}\n")) +
@@ -862,8 +852,8 @@ public sealed partial class InstanceCollectorTest
         Assert.Equal(string.Empty, string.Join(" | ", c.BuildMir().Records(MirRecordClass.Collection).Select(x => $"{x.Code} {c.SyntaxOf(x.Subject)}")));
 
         static string Chain(string last)
-            => string.Concat(Enumerable.Range(1, 79).Select(static i => $"func g{i}<T>(a: T) -> bool\n    T is Copy\n    return g{i + 1}(a)\n")) +
-                "func g80<T>(a: T) -> bool\n    T is Copy\n" + last + "func start() -> bool => g1(1)\n";
+            => string.Concat(Enumerable.Range(1, 79).Select(static i => $"func g{i}<T is Copy>(a: T) -> bool\n    return g{i + 1}(a)\n")) +
+                "func g80<T is Copy>(a: T) -> bool\n" + last + "func start() -> bool => g1(1)\n";
     }
 
     // DECISIONS R5-M170: growth stops at its site with GenerationResourceLimit_Kd: a mutual cycle adding Option, at its 17th generation;
@@ -903,7 +893,7 @@ public sealed partial class InstanceCollectorTest
                 new string('>', 130) + ", s: rc/W<i32>) -> ()\n    return\n",
             "breadth" => "struct Nest<T>\n    public let a: Option<obj/Nest<(T, i8)>>\n    public let b: Option<obj/Nest<(i8, T)>>\n" +
                 "public func main() -> ()\n    let v: Option<obj/Nest<i32>> = .None\n    return\n",
-            _ => "contract Runner\n    func run(self: ref/Self) -> i32\ngroup Helpers\n    public func wrap<T>(x: T) -> i32\n        T is Runner\n" +
+            _ => "contract Runner\n    func run(self: ref/Self) -> i32\ngroup Helpers\n    public func wrap<T is Runner>(x: T) -> i32\n" +
                 "        return x.run()\n" + string.Concat(Enumerable.Range(1, 20).Select(static k =>
                 $"struct A{k}<T>\n    Self is Runner\n    public init() => ()\n" +
                 $"    public func run(self: ref/Self) -> i32 => {(k == 20 ? "0" : $"Helpers.wrap(A{k + 1}<Option<T>>.init())")}\n")) +
@@ -1231,8 +1221,8 @@ public sealed partial class InstanceCollectorTest
     [InlineData("    let w = W<DerI>.init(e: 1)\n    let v = w.e\n")]
     public void AProjectionPartIsLaidOutAndReadCompleted(string body)
     {
-        var (program, set) = Collect("contract HasElem\n    associate Element\nstruct Src\n    Self is HasElem\n    associate Element is i32\nstruct W<S>\n" +
-            "    S is HasElem\n    public var e: S.Element\n    public init(e: S.Element) => self.e = e@move\nenum EM<S>\n    S is HasElem\n" +
+        var (program, set) = Collect("contract HasElem\n    associate Element\nstruct Src\n    Self is HasElem\n    associate Element is i32\nstruct W<S is HasElem>\n" +
+            "    public var e: S.Element\n    public init(e: S.Element) => self.e = e@move\nenum EM<S is HasElem>\n" +
             "    A(S.Element)\n    B\nopen struct BaseI\n    Self is HasElem\n    associate Element is i32\nstruct DerI : BaseI\n    var m: i32\n" +
             "public func main() -> ()\n" + body + "    return\n");
         Assert.Empty(program.Records(MirRecordClass.Collection));
@@ -1378,7 +1368,7 @@ public sealed partial class InstanceCollectorTest
     public void AnErasureInAGenericFunctionAsksNothingOfItsParameter()
         => Assert.Equal(
             string.Empty,
-            CheckRecords("func adder<T>(x: T) -> T\n    T is Copy\n    let f = func [] (y: T) -> T => y\n    let e: (T) -> T = f\n    return e(x)\nrequire adder(1) == 1 else => $abort(\"erasure\")\n"));
+            CheckRecords("func adder<T is Copy>(x: T) -> T\n    let f = func [] (y: T) -> T => y\n    let e: (T) -> T = f\n    return e(x)\nrequire adder(1) == 1 else => $abort(\"erasure\")\n"));
 
     // K 4.5 row 13: an erasure of a Closure or function item to its Function Type is its ClosureErasure or ItemAdapter item, keyed by the
     // erased Type and the erased Function Type (DECISIONS R5-M108) and represented by the first Type that requests it, whose target is the
@@ -1386,7 +1376,7 @@ public sealed partial class InstanceCollectorTest
     [Fact]
     public void AnErasureIsItsAdapterItem()
     {
-        var c = MirBuildTest.Compile("func adder<T>(x: T) -> T\n    T is Copy and Owned\n    let f = func [] (y: T) -> T => y\n    let e: (T) -> T = f\n" +
+        var c = MirBuildTest.Compile("func adder<T is Copy and Owned>(x: T) -> T\n    let f = func [] (y: T) -> T => y\n    let e: (T) -> T = f\n" +
             "    return e(x)\n" +
             "func pick<T>(value: T) -> T => value@move\nlet h: (i32) -> i32 = pick<i32>\nrequire adder(1) == 1 and h(2) == 2 else => $abort(\"erasure\")\n");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
@@ -1619,9 +1609,9 @@ public sealed partial class InstanceCollectorTest
     [Fact]
     public void OnlyTheTablesSlotBodiesAreInstances()
     {
-        var (program, set) = Collect("struct Next<T>\n    T is Owned\nopen struct Base<T>\n    T is Owned\n    public init() => ()\n" +
+        var (program, set) = Collect("struct Next<T is Owned>\nopen struct Base<T is Owned>\n    public init() => ()\n" +
             "    public virtual func read(self: objref/Self) -> i32\n        let child = Base<Next<T>>.init()@obj\n        return 1\n" +
-            "struct Leaf<T> : Base<T>\n    T is Owned\n    public init() => ()\n    override func read(self: objref/Self) -> i32 => 7\n" +
+            "struct Leaf<T is Owned> : Base<T>\n    public init() => ()\n    override func read(self: objref/Self) -> i32 => 7\n" +
             "let a = Leaf<string>.init()@obj\nrequire a.read() == 7 else => $abort(\"replaced\")\n");
         Assert.Empty(program.Records(MirRecordClass.Collection));
         Assert.Equal(["Fn read [Leaf<string>]"], Targets(program, set, "VTable Leaf<string>"));
@@ -1770,12 +1760,12 @@ public sealed partial class InstanceCollectorTest
             "contract Shh\n    func mk(self: ref/Self) -> i32\ncontract Num\n    property count: i32 has get\n" +
             "struct Bc<T>\n    Self is Shh when T is Owned\n        public func mk(self: ref/Self) -> i32 => 7\n    Self is Num when T is Owned\n        public computed count: i32\n            get() => 7\n" +
             "    Self is Equatable when T is Owned\n        public func equals(self: ref/Self, other: ref/Self) -> bool => true\n    public let v: T\n    public init(v: T) => self.v = v@move\n" +
-            "struct Ow<T>\n    T is Owned\n    Self is Shh\n    public let v: T\n    public init(v: T) => self.v = v@move\n    public func mk(self: ref/Self) -> i32 => 7\n" +
+            "struct Ow<T is Owned>\n    Self is Shh\n    public let v: T\n    public init(v: T) => self.v = v@move\n    public func mk(self: ref/Self) -> i32 => 7\n" +
             "open struct Bs<T>\n    Self is Negatable when T is Owned\n        associate Negatable.Output is i32\n        public func negated(self: ref/Self) -> i32 => 7\n    public let v: T\n    public init(v: T) => self.v = v@move\n" +
             "struct Dv<T> : Bs<T>\n    public init(v: T): base(v@move) => ()\n" +
-            "func via<X>(x: X) -> i32\n    X is Shh\n    return x.mk()\nfunc item<X>(x: X) -> i32\n    X is Shh\n    let f = X.mk\n    return f(x@ref)\nfunc count<X>(x: X) -> i32\n    X is Num\n    return x.count\n" +
-            "func premised(a: ref{origin q}/i32) -> i32\n    q outlives static\n    return via(Bc<ref{q}/i32>.init(a))\n" +
-            "func pick(x: ref{origin q}/i32, y: Option<ref{q}/i32>) -> ref{q}/i32 => x\n" +
+            "func via<X is Shh>(x: X) -> i32\n    return x.mk()\nfunc item<X is Shh>(x: X) -> i32\n    let f = X.mk\n    return f(x@ref)\nfunc count<X is Num>(x: X) -> i32\n    return x.count\n" +
+            "func premised(a: ref/i32) -> i32\n    a outlives static\n    return via(Bc<ref{a}/i32>.init(a))\n" +
+            "func pick {origin q} (x: ref{q}/i32, y: Option<ref{q}/i32>) -> ref{q}/i32 => x\n" +
             $"func k(p: ref{{static}}/i32)\n    {use}\nfunc run(q: ref{{static}}/i32) => k(q)\n");
         Assert.Empty(program.Records(MirRecordClass.Collection));
         Assert.Contains(target, Targets(program, set, item));
@@ -1785,16 +1775,16 @@ public sealed partial class InstanceCollectorTest
     // which its comparison solved to the conforming Type's a, is that Type's argument in the instance, so the body's requirement call finds the
     // conformance that names a: by the Type's own member, a base's, one without a receiver, a requirement's Function Item and an operator.
     [Theory]
-    [InlineData("a's own name", "contract Go<A, Q>\n    func g(self: ref/Self, q: ref/Q, y: A) -> i32\n", "struct GG<T> {origin a}\n", "    public func g(self: ref/Self, q: ref/T, y: ref{origin m}/i32) -> i32\n        T is Kz<ref{a}/i32>\n        return q.mk()\n", "", "return w.g(q, y@move)")]
-    [InlineData("its own member", "contract Go<A, Q>\n    func g(self: ref/Self, q: ref/Q, y: A) -> i32\n", "struct GG<T> {origin a}\n", "    public func g(self: ref/Self, q: ref/T, y: ref{origin m}/i32) -> i32\n        T is Kz<ref{m}/i32>\n        return q.mk()\n", "", "return w.g(q, y@move)")]
-    [InlineData("a base's member", "contract Go<A, Q>\n    func g(self: ref/Self, q: ref/Q, y: A) -> i32\nopen struct Ba<T>\n    public init() => ()\n    public func g(self: ref/Self, q: ref/T, y: ref{origin m}/i32) -> i32\n        T is Kz<ref{m}/i32>\n        return q.mk()\n", "struct GG<T> {origin a} : Ba<T>\n", "", ": base()", "return w.g(q, y@move)")]
-    [InlineData("no receiver", "contract Go<A, Q>\n    func g(q: ref/Q, y: A) -> i32\n", "struct GG<T> {origin a}\n", "    public func g(q: ref/T, y: ref{origin m}/i32) -> i32\n        T is Kz<ref{m}/i32>\n        return q.mk()\n", "", "return G.g(q, y@move)")]
-    [InlineData("a Function Item", "contract Go<A, Q>\n    func g(self: ref/Self, q: ref/Q, y: A) -> i32\n", "struct GG<T> {origin a}\n", "    public func g(self: ref/Self, q: ref/T, y: ref{origin m}/i32) -> i32\n        T is Kz<ref{m}/i32>\n        return q.mk()\n", "", "let h = G.g\n    return h(w, q, y@move)")]
+    [InlineData("a's own name", "contract Go<A, Q>\n    func g(self: ref/Self, q: ref/Q, y: A) -> i32\n", "struct GG<T> {origin a}\n", "    public func g(self: ref/Self, q: ref/T, y: ref/i32) -> i32\n        T is Kz<ref{a}/i32>\n        return q.mk()\n", "", "return w.g(q, y@move)")]
+    [InlineData("its own member", "contract Go<A, Q>\n    func g(self: ref/Self, q: ref/Q, y: A) -> i32\n", "struct GG<T> {origin a}\n", "    public func g(self: ref/Self, q: ref/T, y: ref/i32) -> i32\n        T is Kz<ref{y}/i32>\n        return q.mk()\n", "", "return w.g(q, y@move)")]
+    [InlineData("a base's member", "contract Go<A, Q>\n    func g(self: ref/Self, q: ref/Q, y: A) -> i32\nopen struct Ba<T>\n    public init() => ()\n    public func g(self: ref/Self, q: ref/T, y: ref/i32) -> i32\n        T is Kz<ref{y}/i32>\n        return q.mk()\n", "struct GG<T> {origin a} : Ba<T>\n", "", ": base()", "return w.g(q, y@move)")]
+    [InlineData("no receiver", "contract Go<A, Q>\n    func g(q: ref/Q, y: A) -> i32\n", "struct GG<T> {origin a}\n", "    public func g(q: ref/T, y: ref/i32) -> i32\n        T is Kz<ref{y}/i32>\n        return q.mk()\n", "", "return G.g(q, y@move)")]
+    [InlineData("a Function Item", "contract Go<A, Q>\n    func g(self: ref/Self, q: ref/Q, y: A) -> i32\n", "struct GG<T> {origin a}\n", "    public func g(self: ref/Self, q: ref/T, y: ref/i32) -> i32\n        T is Kz<ref{y}/i32>\n        return q.mk()\n", "", "let h = G.g\n    return h(w, q, y@move)")]
     public void AnImplementationsOwnOriginIsItsTypesInTheInstance(string form, string contracts, string header, string member, string initializes, string call)
     {
         var source = $"{contracts}{header}    Self is Go<ref{{a}}/i32, T> when T is Kz<ref{{a}}/i32>\n    public let r: Option<ref{{a}}/i32>\n    public let t: Option<T>\n" +
-            $"    public init(x: ref{{a}}/i32, q: ref/T){initializes}\n        self.r = .None\n        self.t = .None\n{member}func ug<G, A, Q>(w: ref/G, q: ref/Q, y: A) -> i32\n    G is Go<A, Q>\n    {call}\n" +
-            "func go(x: ref{origin q}/i32) -> i32\n    let s: S{q} = S.init(x)\n    let w = GG.init(x, s@ref)\n    return ug(w@ref, s@ref, x)\n";
+            $"    public init(x: ref{{a}}/i32, q: ref/T){initializes}\n        self.r = .None\n        self.t = .None\n{member}func ug<G is Go<A, Q>, A, Q>(w: ref/G, q: ref/Q, y: A) -> i32\n    {call}\n" +
+            "func go(x: ref/i32) -> i32\n    let s: S{x} = S.init(x)\n    let w = GG.init(x, s@ref)\n    return ug(w@ref, s@ref, x)\n";
         AssertReads(form, source);
     }
 
@@ -1802,8 +1792,8 @@ public sealed partial class InstanceCollectorTest
     public void AnOperatorsOwnOriginIsItsTypesInTheInstance()
     {
         const string Source = "struct P {origin x}\n    public let r: ref{x}/i32\n    public init(r: ref{x}/i32) => self.r = r\nstruct GG<T> {origin a}\n    Self is Addable<P{a}> when T is Kz<ref{a}/i32>\n        associate Output is i32\n" +
-            "    public let r: Option<ref{a}/i32>\n    public let t: T\n    public func added(self: ref/Self, right: ref/P{origin m}) -> i32\n        T is Kz<ref{m}/i32>\n        return self.t@ref.mk()\n    public init(x: ref{a}/i32, t: T)\n        self.r = .None\n        self.t = t@move\n" +
-            "func ug<G, R>(w: ref/G, y: R) -> G.(Addable<R>).Output\n    G is Addable<R>\n    return w + y\nfunc go(x: ref{origin q}/i32) -> i32\n    let s: S{q} = S.init(x)\n    let p: P{q} = P.init(x)\n    let w = GG.init(x, s@move)\n    return ug(w@ref, p@move)\n";
+            "    public let r: Option<ref{a}/i32>\n    public let t: T\n    public func added(self: ref/Self, right: ref/P) -> i32\n        T is Kz<ref{right.x}/i32>\n        return self.t@ref.mk()\n    public init(x: ref{a}/i32, t: T)\n        self.r = .None\n        self.t = t@move\n" +
+            "func ug<G is Addable<R>, R>(w: ref/G, y: R) -> G.(Addable<R>).Output\n    return w + y\nfunc go(x: ref/i32) -> i32\n    let s: S{x} = S.init(x)\n    let p: P{x} = P.init(x)\n    let w = GG.init(x, s@move)\n    return ug(w@ref, p@move)\n";
         AssertReads("an operator", Source);
     }
 
@@ -1914,7 +1904,7 @@ public sealed partial class InstanceCollectorTest
         var (program, set) = Collect(
             "func emit(writer: uniq/Utf8Writer, view: Text.Utf8Slice, wrapped: Wrapping<u8>) -> Result<(), BufferFull>\n" +
             "    try writer.write(view)\n    try show(view, writer)\n    return writer.write(wrapped)\n" +
-            "func show<T>(value: ref/T, writer: uniq/Utf8Writer) -> Result<(), BufferFull>\n    T is Utf8Format\n" +
+            "func show<T is Utf8Format>(value: ref/T, writer: uniq/Utf8Writer) -> Result<(), BufferFull>\n" +
             "    return value.format(writer)\n");
         Assert.Empty(program.Records(MirRecordClass.Collection));
         const string View = "library Fn format in group Utf8SliceFormat";
@@ -1985,7 +1975,7 @@ public sealed partial class InstanceCollectorTest
     [Fact]
     public void TwoBuiltinOperationsOnOneSelfAreTwoItems()
     {
-        var (program, set) = Collect("func both<T>(left: ref/T, right: ref/i32) -> i32\n    T is Addable<i32>\n    T is Subtractable<i32>\n" +
+        var (program, set) = Collect("func both<T is Addable<i32> and Subtractable<i32>>(left: ref/T, right: ref/i32) -> i32\n" +
             "    T.(Addable<i32>).Output is i32\n    T.(Subtractable<i32>).Output is i32\n    return left.added(right) + left.subtracted(right)\n" +
             "let five = 5\nrequire both(five, 2) == 10 else => $abort(\"both\")\n");
         Assert.Empty(program.Records(MirRecordClass.Collection));
@@ -2003,8 +1993,8 @@ public sealed partial class InstanceCollectorTest
     public void AShimItemIsRepresentedByItsAdmittingCall()
     {
         var c = MirBuildTest.Compile(
-            "func sum<T>(left: ref/T, right: ref/T) -> T\n    T is Addable<T>\n    T.(Addable<T>).Output is T\n    return left + right\n" +
-            "func same<T>(left: ref/T, right: ref/T) -> bool\n    T is Equatable\n    return left == right\n" +
+            "func sum<T is Addable<T>>(left: ref/T, right: ref/T) -> T\n    T.(Addable<T>).Output is T\n    return left + right\n" +
+            "func same<T is Equatable>(left: ref/T, right: ref/T) -> bool\n    return left == right\n" +
             "let a = 2\nlet b = 3\nrequire sum(a@ref, b@ref) == 5 and same(a@ref, a@ref) and not same(b@ref, a@ref) else => $abort(\"shims\")\n");
         var program = c.BuildMir();
         var collector = new InstanceCollector(c.Types, c.Layout);
@@ -2316,8 +2306,8 @@ public sealed partial class InstanceCollectorTest
     [Fact]
     public void AnOwnerCallOfABorrowingCalleeTargetsItsOperandsGlue()
     {
-        var (program, set) = Collect("func invoke<F>(action: F) -> i32\n    F is Callable<owner, () -> i32>\n    return action@move()\n" +
-            "func lend<F>(action: ref/F) -> i32\n    F is Callable<() -> i32>\n    return action()\nfunc take(s: string) -> i32 => 2\n" +
+        var (program, set) = Collect("func invoke<F is Callable<owner, () -> i32>>(action: F) -> i32\n    return action@move()\n" +
+            "func lend<F is Callable<() -> i32>>(action: ref/F) -> i32\n    return action()\nfunc take(s: string) -> i32 => 2\n" +
             "func host(a: string, b: string, c: string) -> i32\n    let shared = func [a@move] () -> i32 => 1\n" +
             "    let consuming = func [b@move] () -> i32 => take(b@move)\n    let lent = func [c@move] () -> i32 => 3\n" +
             "    return invoke(shared@move) + invoke(consuming@move) + lend(lent@ref)\nfunc erased(f: () -> i32) -> i32 => invoke(f@move)\n");
@@ -2637,7 +2627,7 @@ public sealed partial class InstanceCollectorTest
     [Fact]
     public void AnOpenOperationIsNoDefinitionStageRecord()
     {
-        var c = MirBuildTest.Compile("func half<T>(value: T) -> T\n    T is PrimitiveInteger\n    return value / 2\nfunc keep() -> i32 => 1\n");
+        var c = MirBuildTest.Compile("func half<T is PrimitiveInteger>(value: T) -> T\n    return value / 2\nfunc keep() -> i32 => 1\n");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         var program = c.BuildMir();
         Assert.Empty(program.Findings); // A body with a finding is no template, so the check would not run in it (DECISIONS R5-M183).
@@ -2653,13 +2643,13 @@ public sealed partial class InstanceCollectorTest
     [Theory]
     [InlineData("    return value / 2\n", "let result = half(10@i128)\n", "value / 2")]
     [InlineData("    return value % 2\n", "let result = half(10@u128)\nlet other = half(20@i128)\n", "value % 2")]
-    [InlineData("    return value / 2\n", "func forward<T>(value: T) -> T\n    T is PrimitiveInteger\n    return half(value)\nlet result = forward(10@i128)\n", "value / 2")]
+    [InlineData("    return value / 2\n", "func forward<T is PrimitiveInteger>(value: T) -> T\n    return half(value)\nlet result = forward(10@i128)\n", "value / 2")]
     [InlineData("    return value\n    return value / 2\n", "let result = half(10@i128)\n", "value / 2")]
     [InlineData("    let first = value / 2\n    return value % 2\n", "let result = half(10@i128)\n", "value / 2|value % 2")]
     [InlineData("    return value / 2\n", "let result = half(10@i64)\n", "")]
     public void AnInstanceOperationOfTheTableIsAGapAtItsLocation(string body, string uses, string refused)
     {
-        var c = MirBuildTest.Compile("func half<T>(value: T) -> T\n    T is PrimitiveInteger\n" + body + uses);
+        var c = MirBuildTest.Compile("func half<T is PrimitiveInteger>(value: T) -> T\n" + body + uses);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         var set = new InstanceCollector(c.Types, c.Layout).Run(c.BuildMir(), 1);
         var expected = refused.Length == 0 ? [] : refused.Split('|').Select(static x => (DiagnosticCode.Unsupported_Kd, x)).ToArray();
@@ -2676,7 +2666,7 @@ public sealed partial class InstanceCollectorTest
     [Theory]
     [InlineData(ShimQuotient + "func unused(a: ref/i128, b: ref/i128) -> i128 => quotient(a, b)\n", "left.divided(right)")]
     [InlineData(
-        "func rest<T>(left: ref/T, right: ref/T) -> T\n    T is RemainderProvider<T>\n    T.(RemainderProvider<T>).Output is T\n    return left % right\n" +
+        "func rest<T is RemainderProvider<T>>(left: ref/T, right: ref/T) -> T\n    T.(RemainderProvider<T>).Output is T\n    return left % right\n" +
         "let a: u128 = 7\nlet b: u128 = 2\nlet r = rest(a@ref, b@ref)\n",
         "left % right")]
     [InlineData(ShimQuotient + "let a: Wrapping<u128> = 7\nlet r = quotient(a@ref, a@ref)\n", "left.divided(right)")]
@@ -2687,11 +2677,11 @@ public sealed partial class InstanceCollectorTest
         "left.divided(right)|T.divided|operation(left, right)")]
     [InlineData(ShimTagged + "func unused(a: ref/i128, b: ref/i128) -> i128 => tagged(a, b, 1) + tagged(a, b, true)\n", "left.divided(right)")]
     [InlineData(
-        "func third<T>(value: T) -> T\n    T is PrimitiveInteger\n    return value / 3\nfunc fifth<T>(value: T) -> T\n    T is PrimitiveInteger\n" +
+        "func third<T is PrimitiveInteger>(value: T) -> T\n    return value / 3\nfunc fifth<T is PrimitiveInteger>(value: T) -> T\n" +
         "    return value / 5\nfunc unused(a: i128) -> i128 => third(a) + fifth(a)\n",
         "value / 3|value / 5")]
     [InlineData(
-        "func sum<T>(left: ref/T, right: ref/T) -> T\n    T is Addable<T>\n    T.(Addable<T>).Output is T\n    return left.added(right)\n" +
+        "func sum<T is Addable<T>>(left: ref/T, right: ref/T) -> T\n    T.(Addable<T>).Output is T\n    return left.added(right)\n" +
         "func unused(a: ref/i128, b: ref/i128) -> i128 => sum(a, b)\n",
         "")]
     [InlineData(ShimQuotient + ShimHalf + "func unused(a: ref/i64, b: ref/i64) -> i64 => quotient(a, b) + half(a, b)\n", "")]
@@ -3090,9 +3080,9 @@ public sealed partial class InstanceCollectorTest
         const string Wrap = "contract Tag\n    func tag() -> i32\nstruct Wrap<V>\n    Self is Equatable\n    Self is Tag\n    public init() => ()\n" +
             "    public func equals(self: ref/Self, other: ref/Self) -> bool => false\n    public func tag() -> i32 => 1\n"; // Stores nothing.
         const string Ph = "contract Tag\n    func tag() -> i32\nstruct Ph<T>\n    Self is Tag\n    public var n: i32 = 1\n    public init() => ()\n" +
-            "    public func tag() -> i32 => 1\nfunc g<U>() -> i32\n    U is Tag\n    return U.tag()\n"; // Stores an i32 only.
+            "    public func tag() -> i32 => 1\nfunc g<U is Tag>() -> i32\n    return U.tag()\n"; // Stores an i32 only.
         const string HasN = "contract HasN\n    property n: i32 has get\nstruct Ph<T>\n    Self is HasN\n    public var n: i32 = 1\n    public init() => ()\n" +
-            "func g<U>(x: U) -> i32\n    U is HasN\n    return x.n\n"; // A standard property witness, its receiver by value.
+            "func g<U is HasN>(x: U) -> i32\n    return x.n\n"; // A standard property witness, its receiver by value.
         const string Get = "    return U.get()\n";
         const string H = "struct H<T>\n    public var n: i32 = 1\n    public init() => ()\n    public func run(self: ref/Self) -> i32\n" +
             "        let g = func [] () -> i32 => 0\n        return g()\n"; // A generic struct's method holding a Closure.
@@ -3117,7 +3107,7 @@ public sealed partial class InstanceCollectorTest
                 $"require f<{Nest("Box", n, "i32")}>() == 0 else => $abort(\"f\")\n" + End,
             "clores" => Chain(last, $"\n    let g = func [] () -> Option<raw/{Nest("Box", n, "T")}> => .None\n    return 0\n"),
             "clo" => Chain(last, $"\n    let g = func [] (y: Option<raw/{Nest("Box", n, "T")}>) -> i32 => 0\n    return g(.None)\n"),
-            "req" => Wrap + $"func g<U>() -> i32\n    U is Tag\n    return U.tag()\nrequire g<{Nest("Wrap", n, "i32")}>() == 1 else => $abort(\"tag\")\n" + End,
+            "req" => Wrap + $"func g<U is Tag>() -> i32\n    return U.tag()\nrequire g<{Nest("Wrap", n, "i32")}>() == 1 else => $abort(\"tag\")\n" + End,
             "cmpGen" => Compared(n, "(Wrap<T>.init(), 1)"),
             "cmpNest" => Compared(n, "((Wrap<T>.init(), 1), 2)"),
             "dispatch" => Chain(last, $"\n    return g<Ph<{Nest("Box", n, "T")}>>() - 1\n", Ph),
@@ -3149,14 +3139,14 @@ public sealed partial class InstanceCollectorTest
         // S with two conformances to C, in either order, and g calling U.get() through `U is C<i32>`, by its call or its Item.
         static string Names(string first, string second, string call)
             => $"contract C<X>\n    func get() -> i32\nstruct S<T>\n    Self is {first}\n    Self is {second}\n    public var n: i32 = 1\n" +
-                $"    public init() => ()\n    public func get() -> i32 => 1\nfunc g<U>() -> i32\n    U is C<i32>\n{call}";
+                $"    public init() => ()\n    public func get() -> i32 => 1\nfunc g<U is C<i32>>() -> i32\n{call}";
 
         // Box's conformance to Eqv<Box^8<Self>>, in Box's body (Chain's declarations follow Box), and W<T>, Equatable when T is
         // Eqv<Box^8<T>> (its equals false), compared in h<T> under that premise: `not (w == w)` holds where W's equals runs.
         static string Premise()
             => $"    Self is Eqv<{Nest("Box", 8, "Self")}>\ncontract Eqv<X>\nstruct W<T>\n    Self is Equatable when T is Eqv<{Nest("Box", 8, "T")}>\n" +
                 "        public func equals(self: ref/Self, other: ref/Self) -> bool => false\n    public init() => ()\n" +
-                $"func h<T>() -> bool\n    T is Eqv<{Nest("Box", 8, "T")}>\n    let w = W<T>.init()\n    return not (w == w)\n";
+                $"func h<T is Eqv<{Nest("Box", 8, "T")}>>() -> bool\n    let w = W<T>.init()\n    return not (w == w)\n";
 
         // Premise's declarations and h's twin h2, the same comparison in a second declaration.
         static string PremiseTwo() => Premise() + Premise()[Premise().IndexOf("func h<", StringComparison.Ordinal)..].Replace("func h<", "func h2<", StringComparison.Ordinal);

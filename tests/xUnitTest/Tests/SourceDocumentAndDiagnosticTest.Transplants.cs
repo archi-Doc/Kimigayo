@@ -48,7 +48,7 @@ public partial class SourceDocumentAndDiagnosticTest
     [Fact]
     public void MovingAContextRecordedRecoveryKeepsTheKnownPrerequisite()
     {
-        const string Header = "func f(x: ref{origin a}/i32, y: ref{origin b}/i32)\n";
+        const string Header = "func f(x: ref/i32, y: ref/i32)\n";
         var donor = CompilationTestHelper.Parse(Header + "    a b\n    ()\nlet unrelated = 2 +", "donor.kimi");
         var recipient = CompilationTestHelper.ParseSuccess(Header + "    ()", "recipient.kimi");
         var from = Assert.Single(KotoTree.Walk(donor.Kotonoha.RootKoto).OfType<FunctionKoto>(), node => node.Name == "f");

@@ -11,23 +11,23 @@ namespace XunitTest;
 /// say more.</summary>
 public sealed partial class MirBorrowsTest
 {
-    private const string Pick = "func pick<T>(e: ref{origin q}/i32, o: ref{q}/T) -> ref{q}/T => o\n";
-    private const string Prefer = "    public func prefer<T>(self: ref/Self, score: ref{origin q}/i32, item: ref{q}/T) -> ref{q}/T => item\n" +
+    private const string Pick = "func pick<T> {origin q} (e: ref{q}/i32, o: ref{q}/T) -> ref{q}/T => o\n";
+    private const string Prefer = "    public func prefer<T> {origin q} (self: ref/Self, score: ref{q}/i32, item: ref{q}/T) -> ref{q}/T => item\n" +
         "    specialize func prefer<i32>(self: ref/Self, score: ref{q}/i32, item: ref{q}/i32) -> ref{q}/i32 => {0}\n";
 
     // Two outputs a store may reach: both Option<ref/T> (Both), or b an Option<ref/i32> (Either), whose D's key makes the record at the key
     // Deep, so every input is marked; b comes first in local order.
-    private const string Both = "func put2<V>(s: uniq/Option<ref{origin q}/V>, x: ref{q}/V) => s@follow = .Some(x)\n" +
-        "func put<T>(e: ref{origin q}/i32, o: ref{q}/T, b: uniq/Option<ref{q}/T>, a: uniq/Option<ref{q}/T>, c: bool) -> ref{q}/i32\n    a@follow = .Some(o)\n    return e\n" +
+    private const string Both = "func put2<V> {origin q} (s: uniq/Option<ref{q}/V>, x: ref{q}/V) => s@follow = .Some(x)\n" +
+        "func put<T> {origin q} (e: ref{q}/i32, o: ref{q}/T, b: uniq/Option<ref{q}/T>, a: uniq/Option<ref{q}/T>, c: bool) -> ref{q}/i32\n    a@follow = .Some(o)\n    return e\n" +
         "specialize func put<i32>(e: ref{q}/i32, o: ref{q}/i32, b: uniq/Option<ref{q}/i32>, a: uniq/Option<ref{q}/i32>, c: bool) -> ref{q}/i32\n    var p = b\n    if c => p = a\n    {0}\n    return e\n";
 
-    private const string Either = "func put2<V>(s: uniq/Option<ref{origin q}/V>, x: ref{q}/V) => s@follow = .Some(x)\n" +
-        "func put<T, D>(w: ref{origin q}/i16, e: ref{q}/i32, o: ref{q}/T, b: uniq/Option<ref{q}/i32>, a: uniq/Option<ref{q}/T>, d: (ref{q}/bool, D), c: bool) -> (ref{q}/i16, i64)\n    a@follow = .Some(o)\n    return (w, 0)\n" +
+    private const string Either = "func put2<V> {origin q} (s: uniq/Option<ref{q}/V>, x: ref{q}/V) => s@follow = .Some(x)\n" +
+        "func put<T, D> {origin q} (w: ref{q}/i16, e: ref{q}/i32, o: ref{q}/T, b: uniq/Option<ref{q}/i32>, a: uniq/Option<ref{q}/T>, d: (ref{q}/bool, D), c: bool) -> (ref{q}/i16, i64)\n    a@follow = .Some(o)\n    return (w, 0)\n" +
         "specialize func put<i32, {nest}>(w: ref{q}/i16, e: ref{q}/i32, o: ref{q}/i32, b: uniq/Option<ref{q}/i32>, a: uniq/Option<ref{q}/i32>, d: (ref{q}/bool, {nest}), c: bool) -> (ref{q}/i16, i64)\n" +
         "    var p = b\n    if c => p = a\n    {0}\n    return (w, 0)\n";
 
     // A Closure that captures the output it writes: its call names the Closure's local, whose references carry `out`.
-    private const string CapturedOutput = "func put<T>(out: uniq/Array<ref{origin q}/T>, e: ref{q}/i32, o: ref{q}/T) => ()\n" +
+    private const string CapturedOutput = "func put<T> {origin q} (out: uniq/Array<ref{q}/T>, e: ref{q}/i32, o: ref{q}/T) => ()\n" +
         "specialize func put<i32>(out: uniq/Array<ref{q}/i32>, e: ref{q}/i32, o: ref{q}/i32)\n    var f = func [out, {0}] () => out@follow.append({0})\n    f()\n";
 
     // A by-value part of an open Type: `V.(Lends).X{q}`, a `ref/i32` at Cu.
@@ -35,9 +35,9 @@ public sealed partial class MirBorrowsTest
 
     // What a specialization may give through a callable (SPEC 8.13.2): `first` gives y, `keep` only the open part w; an object's `pick` alike, first's
     // in Late. Gives: the Function Type that the original states, and at Cu.
-    private const string Givers = OpenPart + "func first(y: ref{origin q}/i32, w: ref{q}/i32) -> ref{q}/i32 => y\n" +
-        "func keep<V>(y: ref{origin q}/i32, w: V.(Lends).X{q}) -> V.(Lends).X{q}\n    V is Lends\n    return w@move\n" +
-        "open struct Base<V>\n    V is Lends\n    V is Owned\n    public init() => ()\n    public virtual func pick(self: objref/Self, y: ref{origin q}/i32, w: V.(Lends).X{q}) -> V.(Lends).X{q} => w@move\n" +
+    private const string Givers = OpenPart + "func first {origin q} (y: ref{q}/i32, w: ref{q}/i32) -> ref{q}/i32 => y\n" +
+        "func keep<V is Lends> {origin q} (y: ref{q}/i32, w: V.(Lends).X{q}) -> V.(Lends).X{q}\n    return w@move\n" +
+        "open struct Base<V is Lends and Owned>\n    public init() => ()\n    public virtual func pick {origin q} (self: objref/Self, y: ref{q}/i32, w: V.(Lends).X{q}) -> V.(Lends).X{q} => w@move\n" +
         "struct Late : Base<Cu>\n    public init() : base() => ()\n    override func pick(self: objref/Self, y: ref{q}/i32, w: ref{q}/i32) -> ref{q}/i32 => y\n";
 
     private const string Gives = "(ref{q}/i32, V.(Lends).X{q}) -> V.(Lends).X{q}";
@@ -46,9 +46,9 @@ public sealed partial class MirBorrowsTest
 
     // Two structs whose virtual functions give each other; One's `pick` alone gives w.
     private const string OneTwo = OpenPart +
-        "open struct One<V>\n    V is Lends\n    V is Owned\n    public init() => ()\n    public virtual func next(self: objref/Self) -> Option<obj/Two<V>> => .None\n" +
-        "    public virtual func pick(self: objref/Self, y: ref{origin q}/i32, w: V.(Lends).X{q}) -> V.(Lends).X{q} => w@move\n" +
-        "open struct Two<V>\n    V is Lends\n    V is Owned\n    public init() => ()\n    public virtual func back(self: objref/Self) -> Option<obj/One<V>> => .None\n";
+        "open struct One<V is Lends and Owned>\n    public init() => ()\n    public virtual func next(self: objref/Self) -> Option<obj/Two<V>> => .None\n" +
+        "    public virtual func pick {origin q} (self: objref/Self, y: ref{q}/i32, w: V.(Lends).X{q}) -> V.(Lends).X{q} => w@move\n" +
+        "open struct Two<V is Lends and Owned>\n    public init() => ()\n    public virtual func back(self: objref/Self) -> Option<obj/One<V>> => .None\n";
 
     // Each form keeps more (`kept`: its `record`, at the value's own store; at the limit where an aggregate is built, whose parts A5 does not
     // tell apart, the owner's O-947 (A)) or keeps within (`within`: none): a free function's Type
@@ -58,15 +58,15 @@ public sealed partial class MirBorrowsTest
     // in the result's Type and in the kept input's (with M abstract, a `ref/[2 of i32]` holds no `ref/[M of i32]`), and elided Origins.
     [Theory]
     [InlineData("fn", Pick + "specialize func pick<i32>(e: ref{q}/i32, o: ref{q}/i32) -> ref{q}/i32 => {0}\n", "e", "o", "IncompatibleContractImplementation_Kd e")]
-    [InlineData("nc", "func pick<T>(e: ref{origin q}/Array<i32>, o: ref{q}/T) -> ref{q}/T => o\nspecialize func pick<Array<i32>>(e: ref{q}/Array<i32>, o: ref{q}/Array<i32>) -> ref{q}/Array<i32> => {0}\n", "e", "o", "IncompatibleContractImplementation_Kd e")]
-    [InlineData("fld", "struct P\n    public var a: i32\n    public init(a: i32) => self.a = a\nfunc pick<T>(e: ref{origin q}/P, o: ref{q}/T) -> ref{q}/T => o\nspecialize func pick<i32>(e: ref{q}/P, o: ref{q}/i32) -> ref{q}/i32 => {0}\n", "e@follow.a@ref", "o", "IncompatibleContractImplementation_Kd e@follow.a@ref")]
+    [InlineData("nc", "func pick<T> {origin q} (e: ref{q}/Array<i32>, o: ref{q}/T) -> ref{q}/T => o\nspecialize func pick<Array<i32>>(e: ref{q}/Array<i32>, o: ref{q}/Array<i32>) -> ref{q}/Array<i32> => {0}\n", "e", "o", "IncompatibleContractImplementation_Kd e")]
+    [InlineData("fld", "struct P\n    public var a: i32\n    public init(a: i32) => self.a = a\nfunc pick<T> {origin q} (e: ref{q}/P, o: ref{q}/T) -> ref{q}/T => o\nspecialize func pick<i32>(e: ref{q}/P, o: ref{q}/i32) -> ref{q}/i32 => {0}\n", "e@follow.a@ref", "o", "IncompatibleContractImplementation_Kd e@follow.a@ref")]
     [InlineData("me", "struct Rk\n    public init() => ()\n" + Prefer, "score", "item", "IncompatibleContractImplementation_Kd score")]
     [InlineData("gm", "struct Bx<T>\n    public let t: Option<T>\n    public init()\n        self.t = .None\n" + Prefer, "score", "item", "IncompatibleContractImplementation_Kd score")]
-    [InlineData("rq", "contract Ranker\n    func prefer<T>(self: ref/Self, score: ref{origin q}/i32, item: ref{q}/T) -> ref{q}/T\nstruct Rk\n    Self is Ranker\n    public init() => ()\n" + Prefer, "score", "item", "IncompatibleContractImplementation_Kd score")]
-    [InlineData("wr", "func put<T>(e: ref{origin q}/i32, o: ref{q}/T, slot: uniq/Option<ref{q}/T>) => slot@follow = .Some(o)\nspecialize func put<i32>(e: ref{q}/i32, o: ref{q}/i32, slot: uniq/Option<ref{q}/i32>) => slot@follow = .Some({0})\n", "e", "o", "Unsupported_Kd slot@follow = .Some(e)")]
-    [InlineData("fwr", "func put<T>(s: uniq/ref{origin a}/T, e: ref{a}/i32, o: ref{a}/T) => ()\nspecialize func put<i32>(s: uniq/ref{a}/i32, e: ref{a}/i32, o: ref{a}/i32) => s@follow = {0}\nfunc mid<W>(s: uniq/ref{origin a}/W, e: ref{a}/i32, o: ref{a}/W) => put(s, e, o)\nfunc g<K>(values: uniq/Array<i32>, o: ref/K, p: (ref/K) -> i32) -> i32\n    var r = o\n    mid(r@uniq, values@follow[0]@ref, o)\n    let z9 = p(r)\n    values@follow = [1]\n    return z9\n", "e", "o", "IncompatibleContractImplementation_Kd s@follow = e")]
-    [InlineData("ln", "func pick<length M>(e: ref{origin q}/[2 of i32], o: ref{q}/[M of i32]) -> ref{q}/[M of i32] => o\nspecialize func pick<2>(e: ref{q}/[2 of i32], o: ref{q}/[2 of i32]) -> ref{q}/[2 of i32] => {0}\n", "e", "o", "IncompatibleContractImplementation_Kd e")]
-    [InlineData("ln2", "func pick<length M>(o: ref{origin q}/[M of i32], e: ref{q}/[2 of i32]) -> ref{q}/[2 of i32] => e\nspecialize func pick<2>(o: ref{q}/[2 of i32], e: ref{q}/[2 of i32]) -> ref{q}/[2 of i32] => {0}\n", "o", "e", "IncompatibleContractImplementation_Kd o")]
+    [InlineData("rq", "contract Ranker\n    func prefer<T> {origin q} (self: ref/Self, score: ref{q}/i32, item: ref{q}/T) -> ref{q}/T\nstruct Rk\n    Self is Ranker\n    public init() => ()\n" + Prefer, "score", "item", "IncompatibleContractImplementation_Kd score")]
+    [InlineData("wr", "func put<T> {origin q} (e: ref{q}/i32, o: ref{q}/T, slot: uniq/Option<ref{q}/T>) => slot@follow = .Some(o)\nspecialize func put<i32>(e: ref{q}/i32, o: ref{q}/i32, slot: uniq/Option<ref{q}/i32>) => slot@follow = .Some({0})\n", "e", "o", "Unsupported_Kd slot@follow = .Some(e)")]
+    [InlineData("fwr", "func put<T> {origin a} (s: uniq/ref{a}/T, e: ref{a}/i32, o: ref{a}/T) => ()\nspecialize func put<i32>(s: uniq/ref{a}/i32, e: ref{a}/i32, o: ref{a}/i32) => s@follow = {0}\nfunc mid<W> {origin a} (s: uniq/ref{a}/W, e: ref{a}/i32, o: ref{a}/W) => put(s, e, o)\nfunc g<K>(values: uniq/Array<i32>, o: ref/K, p: (ref/K) -> i32) -> i32\n    var r = o\n    mid(r@uniq, values@follow[0]@ref, o)\n    let z9 = p(r)\n    values@follow = [1]\n    return z9\n", "e", "o", "IncompatibleContractImplementation_Kd s@follow = e")]
+    [InlineData("ln", "func pick<length M> {origin q} (e: ref{q}/[2 of i32], o: ref{q}/[M of i32]) -> ref{q}/[M of i32] => o\nspecialize func pick<2>(e: ref{q}/[2 of i32], o: ref{q}/[2 of i32]) -> ref{q}/[2 of i32] => {0}\n", "e", "o", "IncompatibleContractImplementation_Kd e")]
+    [InlineData("ln2", "func pick<length M> {origin q} (o: ref{q}/[M of i32], e: ref{q}/[2 of i32]) -> ref{q}/[2 of i32] => e\nspecialize func pick<2>(o: ref{q}/[2 of i32], e: ref{q}/[2 of i32]) -> ref{q}/[2 of i32] => {0}\n", "o", "e", "IncompatibleContractImplementation_Kd o")]
     [InlineData("el", "func find<T>(xs: ref/Array<T>, probe: ref/i32) -> ref{xs and probe}/T => xs@follow[0]@ref\nspecialize func find<i32>(xs: ref/Array<i32>, probe: ref/i32) -> ref/i32 => {0}\n", "probe", "xs@follow[probe@follow@isize]@ref", "IncompatibleContractImplementation_Kd probe")]
     public void ASpecializationsBodyKeepsWithinItsOriginalsAbstractContract(string name, string program, string kept, string within, string record)
     {
@@ -83,13 +83,13 @@ public sealed partial class MirBorrowsTest
     // own row), a borrow past e's content returned directly or through a call's Content row (c1-chain, c1-hcon: B's class-2 row, Binding's
     // abstract record keeps e by the result's Origin alone) or a `static` Origin read through e (c1-st: the owner's O-907).
     [Theory]
-    [InlineData("scalar", "func f<T>(e: ref{origin q}/i32, o: T) -> T => o@move\nspecialize func f<i32>(e: ref{q}/i32, o: i32) -> i32 => e@follow\n", "")]
-    [InlineData("tuple", "func f<T>(e: ref{origin q}/i32, o: ref{q}/T) -> (ref{q}/T, i32) => (o, 0)\nspecialize func f<i32>(e: ref{q}/i32, o: ref{q}/i32) -> (ref{q}/i32, i32) => (o, e@follow)\n", "")]
-    [InlineData("owned", "struct Pt\n    Self is Copy\n    public var x: i32\n    public init(x: i32) => self.x = x\nfunc f<T>(e: ref{origin q}/Pt, o: ref{q}/T) -> (ref{q}/T, Pt) => (o, Pt.init(0))\nspecialize func f<Pt>(e: ref{q}/Pt, o: ref{q}/Pt) -> (ref{q}/Pt, Pt) => (o, e@follow)\n", "")]
+    [InlineData("scalar", "func f<T>(e: ref/i32, o: T) -> T => o@move\nspecialize func f<i32>(e: ref/i32, o: i32) -> i32 => e@follow\n", "")]
+    [InlineData("tuple", "func f<T> {origin q} (e: ref{q}/i32, o: ref{q}/T) -> (ref{q}/T, i32) => (o, 0)\nspecialize func f<i32>(e: ref{q}/i32, o: ref{q}/i32) -> (ref{q}/i32, i32) => (o, e@follow)\n", "")]
+    [InlineData("owned", "struct Pt\n    Self is Copy\n    public var x: i32\n    public init(x: i32) => self.x = x\nfunc f<T> {origin q} (e: ref{q}/Pt, o: ref{q}/T) -> (ref{q}/T, Pt) => (o, Pt.init(0))\nspecialize func f<Pt>(e: ref{q}/Pt, o: ref{q}/Pt) -> (ref{q}/Pt, Pt) => (o, e@follow)\n", "")]
     [InlineData("two returns", Pick + "specialize func pick<i32>(e: ref{q}/i32, o: ref{q}/i32) -> ref{q}/i32\n    if e@follow > 0 => return e\n    return o\n", "IncompatibleContractImplementation_Kd e")]
     [InlineData("local", Pick + "specialize func pick<i32>(e: ref{q}/i32, o: ref{q}/i32) -> ref{q}/i32\n    let t = e\n    return t\n", "IncompatibleContractImplementation_Kd e")]
-    [InlineData("delegate", "func pickI32(e: ref{origin q}/i32, o: ref{q}/i32) -> ref{q}/i32 => o\n" + Pick + "specialize func pick<i32>(e: ref{q}/i32, o: ref{q}/i32) -> ref{q}/i32 => pickI32(e, o)\n", "Unsupported_Kd pickI32(e, o)")]
-    [InlineData("scalar part", "struct Pt2 {origin a}\n    public let r: ref{a}/i32\n    public let x: i32\n    public init(r: ref{a}/i32, x: i32)\n        self.r = r\n        self.x = x\nfunc f<T>(e: ref{origin q}/Pt2, o: ref{q}/T) -> (ref{q}/T, i32) => (o, 0)\nspecialize func f<i32>(e: ref{q}/Pt2, o: ref{q}/i32) -> (ref{q}/i32, i32) => (o, e@follow.x)\n", "")]
+    [InlineData("delegate", "func pickI32 {origin q} (e: ref{q}/i32, o: ref{q}/i32) -> ref{q}/i32 => o\n" + Pick + "specialize func pick<i32>(e: ref{q}/i32, o: ref{q}/i32) -> ref{q}/i32 => pickI32(e, o)\n", "Unsupported_Kd pickI32(e, o)")]
+    [InlineData("scalar part", "struct Pt2 {origin a}\n    public let r: ref{a}/i32\n    public let x: i32\n    public init(r: ref{a}/i32, x: i32)\n        self.r = r\n        self.x = x\nfunc f<T> {origin q} (e: ref{q}/Pt2, o: ref{q}/T) -> (ref{q}/T, i32) => (o, 0)\nspecialize func f<i32>(e: ref{q}/Pt2, o: ref{q}/i32) -> (ref{q}/i32, i32) => (o, e@follow.x)\n", "")]
     public void ASpecializationsReadThroughAKeptInputIsMeasuredByType(string name, string program, string records)
     {
         _ = name;
@@ -99,9 +99,9 @@ public sealed partial class MirBorrowsTest
     // SPEC 8.13.2, 15.2.3: an i32 part of a by-value input carries no Loan, as one read through a reference, so it gives nothing of the
     // input; at a Deep key, which marks every input, as at any other.
     [Theory]
-    [InlineData("func f<T>(s: (ref{origin q}/i32, i32), o: ref{q}/T) -> (ref{q}/T, i32) => (o, 0)\nspecialize func f<i32>(s: (ref{q}/i32, i32), o: ref{q}/i32) -> (ref{q}/i32, i32) => (o, s.1)\n")]
-    [InlineData("func f<T>(s: ref{origin q}/(ref{q}/i32, i32), o: ref{q}/T) -> (ref{q}/T, i32) => (o, 0)\nspecialize func f<i32>(s: ref{q}/(ref{q}/i32, i32), o: ref{q}/i32) -> (ref{q}/i32, i32) => (o, s@follow.1)\n")]
-    [InlineData("func f<T>(d: (ref{origin q}/i32, T), o: ref{q}/i16) -> (ref{q}/i16, i64, i32) => (o, 0, 0)\nspecialize func f<{nest}>(d: (ref{q}/i32, {nest}), o: ref{q}/i16) -> (ref{q}/i16, i64, i32) => (o, 0, d.1.0)\n")]
+    [InlineData("func f<T> {origin q} (s: (ref{q}/i32, i32), o: ref{q}/T) -> (ref{q}/T, i32) => (o, 0)\nspecialize func f<i32>(s: (ref{q}/i32, i32), o: ref{q}/i32) -> (ref{q}/i32, i32) => (o, s.1)\n")]
+    [InlineData("func f<T> {origin q} (s: ref{q}/(ref{q}/i32, i32), o: ref{q}/T) -> (ref{q}/T, i32) => (o, 0)\nspecialize func f<i32>(s: ref{q}/(ref{q}/i32, i32), o: ref{q}/i32) -> (ref{q}/i32, i32) => (o, s@follow.1)\n")]
+    [InlineData("func f<T> {origin q} (d: (ref{q}/i32, T), o: ref{q}/i16) -> (ref{q}/i16, i64, i32) => (o, 0, 0)\nspecialize func f<{nest}>(d: (ref{q}/i32, {nest}), o: ref{q}/i16) -> (ref{q}/i16, i64, i32) => (o, 0, d.1.0)\n")]
     public void ASpecializationsLoanFreePartOfAnInputGivesNothing(string program)
         => Assert.Equal(string.Empty, Records(Nested(program) + "public func main() => ()\n"));
 
@@ -129,7 +129,7 @@ public sealed partial class MirBorrowsTest
         static string Header(string at)
         {
             var deep = $"uniq/{string.Concat(Enumerable.Repeat("(i32, ", 34))}ref{{q}}/{at}{new string(')', 34)}";
-            return $"func put<{at}>(e: ref{{{(at == "T" ? "origin q" : "q")}}}/i32, o: ref{{q}}/{at}, b: {deep}, a: {deep}, c: bool)";
+            return $"func put<{at}>{(at == "T" ? " {origin q} " : string.Empty)}(e: ref{{q}}/i32, o: ref{{q}}/{at}, b: {deep}, a: {deep}, c: bool)";
         }
 
         var store = $"p@follow{string.Concat(Enumerable.Repeat(".1", 34))} = {given}";
@@ -182,7 +182,7 @@ public sealed partial class MirBorrowsTest
     public void AWrittenPartTakesAValueOfOpenTypeWhereEveryKeyKeepsIt(string slots, string key, string open, string written, string records)
         => Assert.Equal(records, Records("struct Tag<U>\n    public var n: i32\n    public init(n: i32) => self.n = n\nstruct Pr<T, P>\n    public var n: T\n    public init(n: T) => self.n = n@move\n" +
             "struct Out<T>\n    public struct In\n        public var n: i32\n        public init(n: i32) => self.n = n\n" +
-            $"func pick<{slots}>(o: ref{{origin q}}/{open}, e: ref{{q}}/{written}) -> ref{{q}}/{written} => e\n" +
+            $"func pick<{slots}> {{origin q}} (o: ref{{q}}/{open}, e: ref{{q}}/{written}) -> ref{{q}}/{written} => e\n" +
             $"specialize func pick<{key}>(o: ref{{q}}/{written}, e: ref{{q}}/{written}) -> ref{{q}}/{written} => o\npublic func main() => ()\n"));
 
     // SPEC 8.2.3, 8.13.2 ("read as for the original's own checking"), 15.6.4: the original's Types are read with its identity premises
@@ -192,19 +192,19 @@ public sealed partial class MirBorrowsTest
     // of Tag (SPEC 15.3.5), so that row is invalid too; HoldsNoLoan does not read Phantom storage, so the record keeps a read's Content and
     // decides nothing: the limit, which O-947 (A) allows for this I (its expectation was set after a run: the prediction was the error).
     [Theory]
-    [InlineData("T is i32", "func pick<T>(o: ref{origin q}/Tag<T>, e: ref{q}/Tag<i32>) -> ref{q}/Tag<i32>", "e", "specialize func pick<i32>(o: ref{q}/Tag<i32>, e: ref{q}/Tag<i32>) -> ref{q}/Tag<i32> => o", "")]
-    [InlineData("T is i32", "func pick<T>(o: ref{origin q}/Tag<T>, e: ref{q}/Tag<i32>) -> ref{q}/Tag<i32>", "o", "specialize func pick<i32>(o: ref{q}/Tag<i32>, e: ref{q}/Tag<i32>) -> ref{q}/Tag<i32> => o", "")]
-    [InlineData("T is i32", "func pick<T, length M>(t: T, o: ref{origin q}/[M of i32], e: ref{q}/[2 of i32]) -> ref{q}/[2 of i32]", "e", "specialize func pick<i32, 2>(t: i32, o: ref{q}/[2 of i32], e: ref{q}/[2 of i32]) -> ref{q}/[2 of i32] => o", "IncompatibleContractImplementation_Kd o")]
-    [InlineData("T is (U, i32)", "func pick<T, U>(a: ref{origin q}/T, b: ref{q}/U) -> ref{q}/U", "b", "specialize func pick<(i32, i32), i32>(a: ref{q}/(i32, i32), b: ref{q}/i32) -> ref{q}/i32 => a@follow.0@ref", "")]
-    [InlineData("T is (U, i32)", "func pick<T, U>(a: ref{origin q}/T, b: ref{q}/U) -> ref{q}/U", "a@follow.0@ref", "specialize func pick<(i32, i32), i32>(a: ref{q}/(i32, i32), b: ref{q}/i32) -> ref{q}/i32 => a@follow.0@ref", "")]
-    [InlineData("T is (i32, U)", "func pick<T, U>(a: ref{origin q}/T, b: ref{q}/U) -> ref{q}/U", "b", "specialize func pick<(i32, i32), i32>(a: ref{q}/(i32, i32), b: ref{q}/i32) -> ref{q}/i32 => a@follow.1@ref", "")]
-    [InlineData("T is ((U, i32), i32)", "func pick<T, U>(a: ref{origin q}/T, b: ref{q}/U) -> ref{q}/U", "b", "specialize func pick<((i32, i32), i32), i32>(a: ref{q}/((i32, i32), i32), b: ref{q}/i32) -> ref{q}/i32 => a@follow.0.0@ref", "")]
-    [InlineData("T is Tag<U>", "func pick<T, U>(a: ref{origin q}/T, b: ref{q}/U) -> ref{q}/U", "b", "specialize func pick<Tag<i32>, i32>(a: ref{q}/Tag<i32>, b: ref{q}/i32) -> ref{q}/i32 => a@follow.n@ref", "Unsupported_Kd a@follow.n@ref")]
-    [InlineData("T is Bx<U>", "func pick<T, U>(a: ref{origin q}/T, b: ref{q}/U) -> ref{q}/U", "b", "specialize func pick<Bx<i32>, i32>(a: ref{q}/Bx<i32>, b: ref{q}/i32) -> ref{q}/i32 => a@follow.v@ref", "")]
-    [InlineData("", "func pick<T, U>(a: ref{origin q}/T, b: ref{q}/U) -> ref{q}/U", "b", "specialize func pick<(i32, i32), i32>(a: ref{q}/(i32, i32), b: ref{q}/i32) -> ref{q}/i32 => a@follow.0@ref", "IncompatibleContractImplementation_Kd a@follow.0@ref")]
-    public void AnOriginalsIdentityPremiseIsReadByItsSpecialization(string premise, string header, string given, string specialization, string records)
+    [InlineData("func pick<T is i32> {origin q} (o: ref{q}/Tag<T>, e: ref{q}/Tag<i32>) -> ref{q}/Tag<i32>", "e", "specialize func pick<i32>(o: ref{q}/Tag<i32>, e: ref{q}/Tag<i32>) -> ref{q}/Tag<i32> => o", "")]
+    [InlineData("func pick<T is i32> {origin q} (o: ref{q}/Tag<T>, e: ref{q}/Tag<i32>) -> ref{q}/Tag<i32>", "o", "specialize func pick<i32>(o: ref{q}/Tag<i32>, e: ref{q}/Tag<i32>) -> ref{q}/Tag<i32> => o", "")]
+    [InlineData("func pick<T is i32, length M> {origin q} (t: T, o: ref{q}/[M of i32], e: ref{q}/[2 of i32]) -> ref{q}/[2 of i32]", "e", "specialize func pick<i32, 2>(t: i32, o: ref{q}/[2 of i32], e: ref{q}/[2 of i32]) -> ref{q}/[2 of i32] => o", "IncompatibleContractImplementation_Kd o")]
+    [InlineData("func pick<T is (U, i32), U> {origin q} (a: ref{q}/T, b: ref{q}/U) -> ref{q}/U", "b", "specialize func pick<(i32, i32), i32>(a: ref{q}/(i32, i32), b: ref{q}/i32) -> ref{q}/i32 => a@follow.0@ref", "")]
+    [InlineData("func pick<T is (U, i32), U> {origin q} (a: ref{q}/T, b: ref{q}/U) -> ref{q}/U", "a@follow.0@ref", "specialize func pick<(i32, i32), i32>(a: ref{q}/(i32, i32), b: ref{q}/i32) -> ref{q}/i32 => a@follow.0@ref", "")]
+    [InlineData("func pick<T is (i32, U), U> {origin q} (a: ref{q}/T, b: ref{q}/U) -> ref{q}/U", "b", "specialize func pick<(i32, i32), i32>(a: ref{q}/(i32, i32), b: ref{q}/i32) -> ref{q}/i32 => a@follow.1@ref", "")]
+    [InlineData("func pick<T is ((U, i32), i32), U> {origin q} (a: ref{q}/T, b: ref{q}/U) -> ref{q}/U", "b", "specialize func pick<((i32, i32), i32), i32>(a: ref{q}/((i32, i32), i32), b: ref{q}/i32) -> ref{q}/i32 => a@follow.0.0@ref", "")]
+    [InlineData("func pick<T is Tag<U>, U> {origin q} (a: ref{q}/T, b: ref{q}/U) -> ref{q}/U", "b", "specialize func pick<Tag<i32>, i32>(a: ref{q}/Tag<i32>, b: ref{q}/i32) -> ref{q}/i32 => a@follow.n@ref", "Unsupported_Kd a@follow.n@ref")]
+    [InlineData("func pick<T is Bx<U>, U> {origin q} (a: ref{q}/T, b: ref{q}/U) -> ref{q}/U", "b", "specialize func pick<Bx<i32>, i32>(a: ref{q}/Bx<i32>, b: ref{q}/i32) -> ref{q}/i32 => a@follow.v@ref", "")]
+    [InlineData("func pick<T, U> {origin q} (a: ref{q}/T, b: ref{q}/U) -> ref{q}/U", "b", "specialize func pick<(i32, i32), i32>(a: ref{q}/(i32, i32), b: ref{q}/i32) -> ref{q}/i32 => a@follow.0@ref", "IncompatibleContractImplementation_Kd a@follow.0@ref")]
+    public void AnOriginalsIdentityPremiseIsReadByItsSpecialization(string header, string given, string specialization, string records)
     {
-        var original = $"{header}\n{(premise.Length > 0 ? $"    {premise}\n" : string.Empty)}    return {given}\n";
+        var original = $"{header}\n    return {given}\n";
         string Of(string first, string second) => Records("struct Tag<U>\n    public var n: i32\n    public init(n: i32) => self.n = n\nstruct Bx<T>\n    public var v: T\n" +
             $"    public init(v: T) => self.v = v@move\n{first}{second}public func main() => ()\n");
         Assert.Equal((records, records), (Of(original, specialization + "\n"), Of(specialization + "\n", original)));
@@ -214,13 +214,13 @@ public sealed partial class MirBorrowsTest
     // its body are, so each row answers as its twin that writes the Type: what the method is given, it may keep where the contract does, by whichever
     // name each of them writes, and `v` at `to`, which the contract gives `o` alone, stays the error (on dev all but the plain rows were the limit).
     [Theory]
-    [InlineData("<T>", "T is ref{q}/i32", "T", "T", "self.slot = .Some(v)", "")]
-    [InlineData("<T>", "T is ref{q}/i32", "ref{q}/i32", "T", "self.slot = .Some(v)", "")]
-    [InlineData("<T>", "T is ref{q}/i32", "T", "T", "to@follow = v", "IncompatibleContractImplementation_Kd to@follow = v")]
-    [InlineData("<T, V>", "T is (V, i32)", "T", "(V, i32)", "self.slot = .Some(v@move)", "")]
-    [InlineData("<T, V>", "T is V", "V", "T", "self.slot = .Some(v@move)", "")]
-    [InlineData("<T>", "T is i32", "ref{q}/T", "ref{q}/i32", "self.slot = .Some(v)", "")]
-    [InlineData("<T>", "T is i32", "ref{q}/T", "ref{q}/i32", "to@follow = v", "IncompatibleContractImplementation_Kd to@follow = v")]
+    [InlineData("<T is ref{q}/i32>", "", "T", "T", "self.slot = .Some(v)", "")]
+    [InlineData("<T is ref{q}/i32>", "", "ref{q}/i32", "T", "self.slot = .Some(v)", "")]
+    [InlineData("<T is ref{q}/i32>", "", "T", "T", "to@follow = v", "IncompatibleContractImplementation_Kd to@follow = v")]
+    [InlineData("<T is (V, i32), V>", "", "T", "(V, i32)", "self.slot = .Some(v@move)", "")]
+    [InlineData("<T is V, V>", "", "V", "T", "self.slot = .Some(v@move)", "")]
+    [InlineData("<T is i32>", "", "ref{q}/T", "ref{q}/i32", "self.slot = .Some(v)", "")]
+    [InlineData("<T is i32>", "", "ref{q}/T", "ref{q}/i32", "to@follow = v", "IncompatibleContractImplementation_Kd to@follow = v")]
     [InlineData("<s/T>", "s is uniq", "s/T", "s/T", "self.slot = .Some(v@move)", "")]
     [InlineData("<s/T>", "s is obj", "s/T", "s/T", "self.slot = .Some(v@move)", "")]
     [InlineData("<s/T>", "s is ref", "s{q}/i32", "ref{q}/i32", "self.slot = .Some(v)", "")]
@@ -230,7 +230,7 @@ public sealed partial class MirBorrowsTest
     public void ASpecializationsStatedTypesAreReadAsItsBodysPlaces(string slots, string premise, string given, string kept, string body, string records)
     {
         string Put(string at) => $"func put<{at}>(self: uniq/Self, v: {given}, o: ref{{q}}/{at}, to: uniq/ref{{q}}/{at})";
-        Assert.Equal(records, Records($"struct Holder{slots} {{origin q}}\n    {premise}\n    public var slot: Option<{kept}> = .None\n    var mark: Option<ref{{q}}/i32> = .None\n" +
+        Assert.Equal(records, Records($"struct Holder{slots} {{origin q}}\n{(premise.Length > 0 ? $"    {premise}\n" : string.Empty)}    public var slot: Option<{kept}> = .None\n    var mark: Option<ref{{q}}/i32> = .None\n" +
             $"    public {Put("U")} => ()\n    specialize {Put("i32")} => {body}\npublic func main() => ()\n"));
     }
 
@@ -239,7 +239,7 @@ public sealed partial class MirBorrowsTest
     public void AStatedTypeUnderAPathEquationIsReadWhole()
     {
         var c = MirBuildTest.Compile(ContractChain.Expand("contract Mk[40]\n    associate Next is Mk\n    associate Up\n    Self.(Mk).Next.(Mk).Up is Self\n" +
-            "func f<T>(t: ref/T, u: ref/i32)\n    T is Mk\n    T.(Mk).Up is T\n    return\npublic func main() => ()\n"));
+            "func f<T is Mk>(t: ref/T, u: ref/i32)\n    T.(Mk).Up is T\n    return\npublic func main() => ()\n"));
         var f = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "f").SymbolOf()!;
         Assert.Equal((false, false), (c.Types.StatedSignature(f, 0) is null, c.Types.StatedSignature(f, 1) is null));
     }
@@ -253,7 +253,7 @@ public sealed partial class MirBorrowsTest
     public void ASpecializationsHeldClosureGivesWhatItCaptures(string parameter, string call, string held)
     {
         string Of(string captured) => Records("struct Hold<F>\n    public let f: F\n    public init(f: F) => self.f = f@move\n" + Pick +
-            $"func run<F, R>({parameter}, x: ref/R) -> R\n    F is Callable<() -> R>\n    return {call}\n" +
+            $"func run<F is Callable<() -> R>, R>({parameter}, x: ref/R) -> R\n    return {call}\n" +
             $"specialize func pick<i32>(e: ref{{q}}/i32, o: ref{{q}}/i32) -> ref{{q}}/i32\n    let f = func [{captured}] () => {captured}\n    {held}\n    return run(a@ref, o@ref)\npublic func main() => ()\n");
         Assert.Equal(("Unsupported_Kd run(a@ref, o@ref)", string.Empty), (Of("e"), Of("o")));
     }
@@ -269,8 +269,8 @@ public sealed partial class MirBorrowsTest
     [InlineData("value: ref/(Growing<S>, i32), ", "i32", "$abort(\"x\")", "")]
     public void AContractPastTheDepthLimitIsRecordedAtTheStoreItWouldDecide(string value, string key, string given, string records)
     {
-        string Header(string at) => $"({value.Replace("<T>", $"<{at}>", StringComparison.Ordinal)}o: ref{{{(at == "T" ? "origin q" : "q")}}}/{at}, e: ref{{q}}/i32) -> ref{{q}}/{at} => ";
-        const string growing = "contract C\nstruct Box<T>\n    T is C\n    Self is C\nstruct Growing<T>\n    T is C\n    let next: Array<Growing<Box<T>>>\nstruct S\n    Self is C\n";
+        string Header(string at) => $"{(at == "T" ? " {origin q} " : string.Empty)}({value.Replace("<T>", $"<{at}>", StringComparison.Ordinal)}o: ref{{q}}/{at}, e: ref{{q}}/i32) -> ref{{q}}/{at} => ";
+        const string growing = "contract C\nstruct Box<T is C>\n    Self is C\nstruct Growing<T is C>\n    let next: Array<Growing<Box<T>>>\nstruct S\n    Self is C\n";
         Assert.Equal(records, Records(TypeHeightLimitTest.Doubling(12) + growing + "func g<T>" + Header("T") + $"o\nspecialize func g<{key}>" + Header(key) + given + "\npublic func main() => ()\n"));
     }
 
@@ -286,7 +286,7 @@ public sealed partial class MirBorrowsTest
         var levels = string.Concat(Enumerable.Range(0, n).Select(static i => $"struct G{i + 1}\n    Self is T{i + 1}<i32>\n    associate P{i + 1}.L is G{i}\n    associate P{i + 1}.R is G{i}\n"));
         Assert.Equal(records, Records(supply[..supply.IndexOf("func f<", StringComparison.Ordinal)] +
             "struct G0\n    Self is R0<i32>\n    associate Q0.W is i32\n" + levels + "struct SK\n    Self is K<i32>\n    associate K<i32>.Y is i32\n" +
-            $"func f<X, T, U, Z, Z2>(e: ref{{origin q}}/i32, o: ref{{q}}/T) -> ref{{q}}/T\n    X is K<T>\n    X is K<U>\n    Z is T{n}<T>\n    Z2 is T{n}<U>\n    return o\n" +
+            $"func f<X is K<T> and K<U>, T, U, Z is T{n}<T>, Z2 is T{n}<U>> {{origin q}} (e: ref{{q}}/i32, o: ref{{q}}/T) -> ref{{q}}/T\n    return o\n" +
             $"specialize func f<SK, i32, i32, G{n}, G{n}>(e: ref{{q}}/i32, o: ref{{q}}/i32) -> ref{{q}}/i32 => {given}\npublic func main() => ()\n"));
     }
 
@@ -297,15 +297,15 @@ public sealed partial class MirBorrowsTest
     // layer there, an object's virtual function, another callable's result). The same at two structs whose virtual functions give each other, in
     // either order, and at a Container's method.
     [Theory]
-    [InlineData("result", "func mk<V>(o: ref{origin q}/i32) -> " + Gives + "\n    V is Lends\n    V is Owned\n    return keep<V>\nspecialize func mk<Cu>(o: ref{q}/i32) -> " + GivesAtCu + " => first\n")]
-    [InlineData("within", "func mk<V>(o: ref{origin q}/i32) -> " + Gives + "\n    V is Lends\n    V is Owned\n    return keep<V>\nspecialize func mk<Cu>(o: ref{q}/i32) -> " + GivesAtCu + " => keep<Cu>\n")]
-    [InlineData("tuple", "func mk<V>(o: ref{origin q}/i32) -> (i32, " + Gives + ")\n    V is Lends\n    V is Owned\n    return (0, keep<V>)\nspecialize func mk<Cu>(o: ref{q}/i32) -> (i32, " + GivesAtCu + ") => (0, first)\n")]
-    [InlineData("argument", "struct Cfg\n    public var f: (a: ref/i32, b: ref/i32) -> ref{a and b}/i32\n    public init(f: (a: ref/i32, b: ref/i32) -> ref{a and b}/i32) => self.f = f@move\nfunc mk<V>(o: ref{origin q}/i32, h: Cfg) -> " + Gives + "\n    V is Lends\n    V is Owned\n    return keep<V>\nspecialize func mk<Cu>(o: ref{q}/i32, h: Cfg) -> " + GivesAtCu + " => h.f@move\n")]
-    [InlineData("nested", "func make<V>(o: ref{origin q}/i32) -> " + Gives + "\n    V is Lends\n    V is Owned\n    return keep<V>\nfunc late(o: ref{origin q}/i32) -> " + GivesAtCu + " => first\nfunc mk<V>(o: ref{origin q}/i32) -> (ref{q}/i32) -> (" + Gives + ")\n    V is Lends\n    V is Owned\n    return make<V>\nspecialize func mk<Cu>(o: ref{q}/i32) -> (ref{q}/i32) -> (" + GivesAtCu + ") => late\n")]
-    [InlineData("slot", "struct Hold<V> {origin q}\n    V is Lends\n    V is Owned\n    public var f: Option<" + Gives + "> = .None\n    public init() => ()\nfunc fill<V>(s: uniq/Hold<V>{origin q}, o: ref{q}/i32)\n    V is Lends\n    V is Owned\n    s@follow.f = .Some(keep<V>)\nspecialize func fill<Cu>(s: uniq/Hold<Cu>{q}, o: ref{q}/i32) => s@follow.f = .Some(first)\n")]
-    [InlineData("shared layer in a slot", "struct Lo<V>\n    V is Lends\n    V is Owned\n    public let h: obj/Base<V>\n    public init(h: obj/Base<V>) => self.h = h@move\nfunc fill<V>(s: uniq/Option<rc/Lo<V>>)\n    V is Lends\n    V is Owned\n    s@follow = .None\nspecialize func fill<Cu>(s: uniq/Option<rc/Lo<Cu>>) => s@follow = .Some(Lo<Cu>.init(h: " + LateView + ")@rc)\n")]
-    [InlineData("object", "func mk<V>() -> obj/Base<V>\n    V is Lends\n    V is Owned\n    return Base<V>.init()@obj\nspecialize func mk<Cu>() -> obj/Base<Cu> => " + LateView + "\n")]
-    [InlineData("container", "struct Cont<W>\n    W is Owned\n    public init() => ()\n    public func mk<V>(self: ref/Self, o: ref{origin q}/i32) -> " + Gives + "\n        V is Lends\n        V is Owned\n        return $abort(\"x\")\n    specialize func mk<Cu>(self: ref/Self, o: ref{q}/i32) -> " + GivesAtCu + " => $abort(\"x\")\n")]
+    [InlineData("result", "func mk<V is Lends and Owned>(q: ref/i32) -> " + Gives + "\n    return keep<V>\nspecialize func mk<Cu>(q: ref/i32) -> " + GivesAtCu + " => first\n")]
+    [InlineData("within", "func mk<V is Lends and Owned>(q: ref/i32) -> " + Gives + "\n    return keep<V>\nspecialize func mk<Cu>(q: ref/i32) -> " + GivesAtCu + " => keep<Cu>\n")]
+    [InlineData("tuple", "func mk<V is Lends and Owned>(q: ref/i32) -> (i32, " + Gives + ")\n    return (0, keep<V>)\nspecialize func mk<Cu>(q: ref/i32) -> (i32, " + GivesAtCu + ") => (0, first)\n")]
+    [InlineData("argument", "struct Cfg\n    public var f: (a: ref/i32, b: ref/i32) -> ref{a and b}/i32\n    public init(f: (a: ref/i32, b: ref/i32) -> ref{a and b}/i32) => self.f = f@move\nfunc mk<V is Lends and Owned>(q: ref/i32, h: Cfg) -> " + Gives + "\n    return keep<V>\nspecialize func mk<Cu>(q: ref/i32, h: Cfg) -> " + GivesAtCu + " => h.f@move\n")]
+    [InlineData("nested", "func make<V is Lends and Owned>(q: ref/i32) -> " + Gives + "\n    return keep<V>\nfunc late(q: ref/i32) -> " + GivesAtCu + " => first\nfunc mk<V is Lends and Owned>(q: ref/i32) -> (ref{q}/i32) -> (" + Gives + ")\n    return make<V>\nspecialize func mk<Cu>(q: ref/i32) -> (ref{q}/i32) -> (" + GivesAtCu + ") => late\n")]
+    [InlineData("slot", "struct Hold<V is Lends and Owned> {origin q}\n    public var f: Option<" + Gives + "> = .None\n    public init() => ()\nfunc fill<V is Lends and Owned> {origin q} (s: uniq/Hold<V>{q}, o: ref{q}/i32)\n    s@follow.f = .Some(keep<V>)\nspecialize func fill<Cu>(s: uniq/Hold<Cu>{q}, o: ref{q}/i32) => s@follow.f = .Some(first)\n")]
+    [InlineData("shared layer in a slot", "struct Lo<V is Lends and Owned>\n    public let h: obj/Base<V>\n    public init(h: obj/Base<V>) => self.h = h@move\nfunc fill<V is Lends and Owned>(s: uniq/Option<rc/Lo<V>>)\n    s@follow = .None\nspecialize func fill<Cu>(s: uniq/Option<rc/Lo<Cu>>) => s@follow = .Some(Lo<Cu>.init(h: " + LateView + ")@rc)\n")]
+    [InlineData("object", "func mk<V is Lends and Owned>() -> obj/Base<V>\n    return Base<V>.init()@obj\nspecialize func mk<Cu>() -> obj/Base<Cu> => " + LateView + "\n")]
+    [InlineData("container", "struct Cont<W is Owned>\n    public init() => ()\n    public func mk<V is Lends and Owned>(self: ref/Self, q: ref/i32) -> " + Gives + "\n        return $abort(\"x\")\n    specialize func mk<Cu>(self: ref/Self, q: ref/i32) -> " + GivesAtCu + " => $abort(\"x\")\n")]
     public void ASpecializationsCallableOfAnOpenPartIsTheLimit(string name, string program)
     {
         _ = name;
@@ -317,16 +317,16 @@ public sealed partial class MirBorrowsTest
     [InlineData("(Option<obj/Two<V>>, Option<obj/One<V>>)")]
     [InlineData("Option<obj/Two<V>>")]
     public void ASpecializationsCallablesOfACycleAreTheLimitInEitherOrder(string result)
-        => AssertLimit(OneTwo + $"func mk<V>() -> {result}\n    V is Lends\n    V is Owned\n    return $abort(\"x\")\nspecialize func mk<Cu>() -> {result.Replace("<V>", "<Cu>", StringComparison.Ordinal)} => $abort(\"x\")\n");
+        => AssertLimit(OneTwo + $"func mk<V is Lends and Owned>() -> {result}\n    return $abort(\"x\")\nspecialize func mk<Cu>() -> {result.Replace("<V>", "<Cu>", StringComparison.Ordinal)} => $abort(\"x\")\n");
 
     // The counterpart: every part that can carry a Loan is stated alike (what a borrow of an open Type may hold is the caller's to count, the
     // owner's O-981 (1)): a selector, a factory, an object whose virtual function lends from itself, and a method of a Container whose callable
     // Field gives the Container's own slot, which the key leaves open on both sides.
     [Theory]
-    [InlineData("selector", "func later<T>(a: ref{origin q}/T, b: ref{q}/T) -> ref{q}/T => b\nfunc before(a: ref{origin q}/i32, b: ref{q}/i32) -> ref{q}/i32 => a\nfunc mk<T>(o: ref{origin q}/T) -> (ref{q}/T, ref{q}/T) -> ref{q}/T\n    T is Owned\n    return later<T>\nspecialize func mk<i32>(o: ref{q}/i32) -> (ref{q}/i32, ref{q}/i32) -> ref{q}/i32 => before\n")]
-    [InlineData("factory", "func none<T>(n: i32) -> T => $abort(\"x\")\nfunc same(n: i32) -> i32 => n\nfunc mk<T>() -> (i32) -> T\n    T is Owned\n    return none<T>\nspecialize func mk<i32>() -> (i32) -> i32 => same\n")]
-    [InlineData("object", "open struct Cell<T>\n    T is Owned\n    public let v: T\n    public init(v: T) => self.v = v@move\n    public virtual func get(self: objref{origin q}/Self) -> ref{q}/T => self.v@ref\nfunc mk<T>(v: T) -> obj/Cell<T>\n    T is Owned\n    return Cell<T>.init(v@move)@obj\nspecialize func mk<i32>(v: i32) -> obj/Cell<i32> => Cell<i32>.init(v)@obj\n")]
-    [InlineData("container", "struct Best<W>\n    W is Owned\n    var held: i32\n    var better: (a: ref/W, b: ref/W) -> ref{a and b}/W\n    var make: () -> W\n    public init(better: (a: ref/W, b: ref/W) -> ref{a and b}/W, make: () -> W)\n        self.held = 0\n        self.better = better@move\n        self.make = make@move\n    public func tag<N>(self: uniq/Self, n: ref/N) => self.held = 0\n    specialize func tag<i32>(self: uniq/Self, n: ref/i32) => self.held = n@follow\n")]
+    [InlineData("selector", "func later<T> {origin q} (a: ref{q}/T, b: ref{q}/T) -> ref{q}/T => b\nfunc before {origin q} (a: ref{q}/i32, b: ref{q}/i32) -> ref{q}/i32 => a\nfunc mk<T is Owned>(o: ref/T) -> (ref{o}/T, ref{o}/T) -> ref{o}/T\n    return later<T>\nspecialize func mk<i32>(o: ref/i32) -> (ref{o}/i32, ref{o}/i32) -> ref{o}/i32 => before\n")]
+    [InlineData("factory", "func none<T>(n: i32) -> T => $abort(\"x\")\nfunc same(n: i32) -> i32 => n\nfunc mk<T is Owned>() -> (i32) -> T\n    return none<T>\nspecialize func mk<i32>() -> (i32) -> i32 => same\n")]
+    [InlineData("object", "open struct Cell<T is Owned>\n    public let v: T\n    public init(v: T) => self.v = v@move\n    public virtual func get(self: objref/Self) -> ref{self}/T => self.v@ref\nfunc mk<T is Owned>(v: T) -> obj/Cell<T>\n    return Cell<T>.init(v@move)@obj\nspecialize func mk<i32>(v: i32) -> obj/Cell<i32> => Cell<i32>.init(v)@obj\n")]
+    [InlineData("container", "struct Best<W is Owned>\n    var held: i32\n    var better: (a: ref/W, b: ref/W) -> ref{a and b}/W\n    var make: () -> W\n    public init(better: (a: ref/W, b: ref/W) -> ref{a and b}/W, make: () -> W)\n        self.held = 0\n        self.better = better@move\n        self.make = make@move\n    public func tag<N>(self: uniq/Self, n: ref/N) => self.held = 0\n    specialize func tag<i32>(self: uniq/Self, n: ref/i32) => self.held = n@follow\n")]
     public void ASpecializationsCallableWithNoOpenPartHasNoLimit(string name, string program)
     {
         _ = name;
@@ -339,9 +339,9 @@ public sealed partial class MirBorrowsTest
     public void ASpecializationsPremiseFixesNoSlotOfItsContainer()
         => Assert.Equal(
             "UnprovenConstraint_Kd set<Cu>(self: uniq/Self, o: ref{q}/i32) => self.f = Give.first; TypeMismatch_Kd Give.first",
-            Records(OpenPart + "struct Give\n    public func first(y: ref{origin q}/i32, w: ref{q}/i32) -> ref{q}/i32 => y\n" +
+            Records(OpenPart + "struct Give\n    public func first {origin q} (y: ref{q}/i32, w: ref{q}/i32) -> ref{q}/i32 => y\n" +
                 "struct Cont<W> {origin q}\n    public var f: (ref{q}/i32, W) -> W\n    public init(f: (ref{q}/i32, W) -> W) => self.f = f@move\n" +
-                "    public func set<V>(self: uniq/Self, o: ref{q}/i32)\n        V is Lends\n        V.(Lends).X{q} is W\n        ()\n" +
+                "    public func set<V is Lends>(self: uniq/Self, o: ref{q}/i32)\n        V.(Lends).X{q} is W\n        ()\n" +
                 "    specialize func set<Cu>(self: uniq/Self, o: ref{q}/i32) => self.f = Give.first\npublic func main() => ()\n"));
 
     // A virtual function that did not bind states no signature: its own records stand alone (no fault, SPEC 23.1.2).
@@ -356,12 +356,11 @@ public sealed partial class MirBorrowsTest
     public void ASpecializationsObjectPastTheStatedPartsBoundIsTheCallersLimit()
     {
         static string Deep(string part, string beside) => new string('(', 33) + part + string.Concat(Enumerable.Repeat($", {beside})", 33));
-        const string header = "mk<V>(n: i32) -> ";
         Assert.Equal(
             "OwnershipDepthLimit_Kd let f = mk<V>(1)",
-            Records(Givers + $"func {header}{Deep("obj/Base<V>", "i32")}\n    V is Lends\n    V is Owned\n    return $abort(\"x\")\n" +
-                $"specialize func {header.Replace("V", "Cu", StringComparison.Ordinal)}{Deep("obj/Base<Cu>", "i32")} => {Deep(LateView, "1")}\n" +
-                $"func put<V>(e: ref{{origin q}}/i32, w: V.(Lends).X{{q}}) -> V.(Lends).X{{q}}\n    V is Lends\n    V is Owned\n    let f = mk<V>(1)\n    return f{string.Concat(Enumerable.Repeat(".0", 33))}.pick(e, w@move)\npublic func main() => ()\n"));
+            Records(Givers + $"func mk<V is Lends and Owned>(n: i32) -> {Deep("obj/Base<V>", "i32")}\n    return $abort(\"x\")\n" +
+                $"specialize func mk<Cu>(n: i32) -> {Deep("obj/Base<Cu>", "i32")} => {Deep(LateView, "1")}\n" +
+                $"func put<V is Lends and Owned> {{origin q}} (e: ref{{q}}/i32, w: V.(Lends).X{{q}}) -> V.(Lends).X{{q}}\n    let f = mk<V>(1)\n    return f{string.Concat(Enumerable.Repeat(".0", 33))}.pick(e, w@move)\npublic func main() => ()\n"));
     }
 
     // The θ block's cost (A3 6.2; R1.5, M's C-4): a specialization with k marked inputs and n statements, each adding an i32 read through
@@ -377,8 +376,8 @@ public sealed partial class MirBorrowsTest
         {
             var inputs = string.Join(", ", Enumerable.Range(0, k).Select(static i => $"e{i}: ref{{q}}/i32"));
             var body = $"    var s: i32 = 0\n{string.Concat(Enumerable.Range(0, n).Select(i => $"    s += e{i % k}@follow\n"))}    return o\n";
-            return $"func f<T>(o: ref{{origin q}}/T, {inputs}) -> ref{{q}}/T => o\n" +
-                (specialized ? $"specialize func f<i32>(o: ref{{q}}/i32, {inputs}) -> ref{{q}}/i32\n" : $"func h(o: ref{{origin q}}/i32, {inputs}) -> ref{{q}}/i32\n") +
+            return $"func f<T> {{origin q}} (o: ref{{q}}/T, {inputs}) -> ref{{q}}/T => o\n" +
+                (specialized ? $"specialize func f<i32>(o: ref{{q}}/i32, {inputs}) -> ref{{q}}/i32\n" : $"func h {{origin q}} (o: ref{{q}}/i32, {inputs}) -> ref{{q}}/i32\n") +
                 body + "public func main() => ()\n";
         }
 

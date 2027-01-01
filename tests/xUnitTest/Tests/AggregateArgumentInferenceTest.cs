@@ -20,8 +20,8 @@ public class AggregateArgumentInferenceTest
     [InlineData("func use<T>(first: T, second: T) => ()\nlet n: u8 = 2\nuse((255, true), (n, true))")]
     [InlineData("func use<T>(first: T, second: T) => ()\nlet n: u8 = 2\nuse((n, true), (255, true))")]
     [InlineData("func use<length N, T>(value: ([N of T], bool)) => ()\nuse<0, u8>(([], true))")]
-    [InlineData("func use(value: (ref{origin a}/i32, bool)) => ()\nfunc forward(x: ref{origin b}/i32) => use((x, true))")]
-    [InlineData("func use(value: [1 of (ref{origin a}/i32, bool)]) => ()\nfunc forward(x: ref{origin b}/i32) => use([(x, true)])")]
+    [InlineData("func use(value: (ref/i32, bool)) => ()\nfunc forward(x: ref/i32) => use((x, true))")]
+    [InlineData("func use(value: [1 of (ref/i32, bool)]) => ()\nfunc forward(x: ref/i32) => use([(x, true)])")]
     public void CollectsStructuralEvidenceBeforeDefaulting(string source)
     {
         var c = MinimalEmissionTest.Analyze(source);
@@ -86,7 +86,7 @@ public class AggregateArgumentInferenceTest
     [InlineData("func pair<T>(first: T, rest: (T, (T) -> T)) => ()\nlet a: i64 = 2\npair(1, (a, func (v: i64) -> i64 => v))")]
     [InlineData("func gf(x: (i64, (i64) -> i64)) => ()\nlet a: i64 = 2\ngf((a, func (v) => v))")]
     [InlineData("func gg<T>(x: (T, (T) -> T)) => ()\nlet a: i64 = 2\ngg((a, func (v) => v))")]
-    [InlineData("func foo<F>(x: (i64, F)) -> ()\n    F is Callable<(i64) -> i64>\n    return\nlet a: i64 = 2\nfoo((a, func (v) => v))")]
+    [InlineData("func foo<F is Callable<(i64) -> i64>>(x: (i64, F)) -> ()\n    return\nlet a: i64 = 2\nfoo((a, func (v) => v))")]
     [InlineData("func identity<T>(value: T) -> T => value@move\nfunc gf(x: (i64, (i64) -> i64)) => ()\nlet a: i64 = 2\ngf((a, identity))")]
     public void ElementsArePositionsOfTheirParameter(string source)
     {

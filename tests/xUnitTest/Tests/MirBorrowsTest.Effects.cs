@@ -165,11 +165,9 @@ public sealed partial class MirBorrowsTest
                         for v in list.slice()
                             _ = length()
                     public func e15<T>(x: T) => counter.add(sink(x@move))
-                    public func e15b<T>(x: T)
-                        T is Copy
+                    public func e15b<T is Copy>(x: T)
                         counter.add(sink(x))
-                    public func e17<T>(a: T, g: () -> ())
-                        T is Copy
+                    public func e17<T is Copy>(a: T, g: () -> ())
                         var xs: Array<T> = []
                         xs.append(a)
                         for e in xs
@@ -177,7 +175,7 @@ public sealed partial class MirBorrowsTest
                         let c = counter.view()
                         g()
                         inspect(c)
-                    public func same(x: ref{origin a}/i32, y: ref{a}/i32 = x) -> ref{a}/i32 => y
+                    public func same {origin a} (x: ref{a}/i32, y: ref{a}/i32 = x) -> ref{a}/i32 => y
                     public func copied(g: () -> ())
                         let r = same(counter.view())
                         g()
@@ -507,14 +505,14 @@ public sealed partial class MirBorrowsTest
         var c = MirBuildTest.Compile(Prelude + EffectTypes + """
                 public var olog: Option<i32> = .Some(0)
                 public func writeOlog() => olog = .Some(7)
-                public func e(p: uniq/(Option<ref{origin q}/i32>)) -> i32
+                public func e(p: uniq/(Option<ref/i32>)) -> i32
                     match State.olog
                         .Some(let v)
                             p@follow = .Some(v)
                             State.writeOlog()
                             return 0
                         .None => return 0
-                public func eEnded(p: uniq/(Option<ref{origin q}/i32>)) -> i32
+                public func eEnded(p: uniq/(Option<ref/i32>)) -> i32
                     match State.olog
                         .Some(let v) => p@follow = .Some(v)
                         .None => ()
@@ -713,10 +711,10 @@ public sealed partial class MirBorrowsTest
     public void ADestructionsInitializationHasItsKeysEffects(string key, string initializer, string expected)
     {
         var c = MirBuildTest.Compile(
-            "struct Own<T>\n    public init() => ()\n    drop => ()\nstruct Cache<T>\n    T is Owned\n    public group S\n        public let n: i32 = " + initializer +
+            "struct Own<T>\n    public init() => ()\n    drop => ()\nstruct Cache<T is Owned>\n    public group S\n        public let n: i32 = " + initializer +
             "\n        func one(v: Option<T>) -> i32 => 1\n        func two() -> i32\n            Hold<i32>.S.count()\n            return 1\n" +
-            "struct Sink<T>\n    T is Copy and Owned\n    public init() => ()\n    drop\n        let n = Cache<" + key + ">.S.n\n" +
-            "struct Hold<T>\n    T is Copy and Owned\n    public group S\n        public var s: Sink<T> = Sink<T>.init()\n        public func count()\n" +
+            "struct Sink<T is Copy and Owned>\n    public init() => ()\n    drop\n        let n = Cache<" + key + ">.S.n\n" +
+            "struct Hold<T is Copy and Owned>\n    public group S\n        public var s: Sink<T> = Sink<T>.init()\n        public func count()\n" +
             "            match s\n                _ => ()\n        public func reset() => s = Sink<T>.init()\n");
         Assert.Empty(c.Binding.Issues);
         Assert.Equal(expected.Length == 0 ? [] : [expected], Problems(c, c.BuildMir(), [.. LoanCodes, DiagnosticCode.Unsupported_Kd, DiagnosticCode.OwnershipDepthLimit_Kd]));
@@ -809,8 +807,7 @@ public sealed partial class MirBorrowsTest
                         let f: () -> () = func [] () => State.hlog = .Some(8)
                         f()
                         return 1
-                    public func pingAll<C>(c: ref/C, seen: bool = c.ping()) -> i32
-                        C is HPinged
+                    public func pingAll<C is HPinged>(c: ref/C, seen: bool = c.ping()) -> i32
                         return 1
                     public func pings() -> i32
                         let n = HNoisy.init()
@@ -959,8 +956,8 @@ public sealed partial class MirBorrowsTest
                         var y = 1
                         refs.append(y@ref)
                         y = 2
-                    public func put(a: uniq/Array<ref{origin p}/i32>, v: ref{p}/i32) => ()
-                    public func put2(a: uniq/Array<ref{origin p}/i32>, b: uniq/ref{p}/i32, v: ref{p}/i32) => ()
+                    public func put {origin p} (a: uniq/Array<ref{p}/i32>, v: ref{p}/i32) => ()
+                    public func put2 {origin p} (a: uniq/Array<ref{p}/i32>, b: uniq/ref{p}/i32, v: ref{p}/i32) => ()
                     public func putStatic()
                         var y = 1
                         State.put(refs@uniq, y@ref)
@@ -1085,7 +1082,7 @@ public sealed partial class MirBorrowsTest
                 public func inspect<T>(value: ref/T) => ()
                 public func touch(value: uniq/i32) => ()
                 public func takes(value: ref/i32) => ()
-                public func keep(value: ref{origin a}/i32) -> ref{a}/i32 => value
+                public func keep(value: ref/i32) -> ref{value}/i32 => value
                 public func parenthesized()
                     let c = (counter).view()
                     inspect(c)

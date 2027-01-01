@@ -96,7 +96,7 @@ public class RawAddressTest
     // parameter's), with no unsafe context for @usize or a reinterpretation; a warm bind of each allocates nothing.
     [Theory]
     [Trait("Purpose", "Allocation")]
-    [InlineData("func f<s/T>(p: raw/s{origin a}/u64) -> usize\n    s is ref or uniq\n    return p@usize\n")] // pairPointee2
+    [InlineData("func f<s/T>(p: raw/s/u64) -> usize\n    s is ref or uniq\n    return p@usize\n")] // pairPointee2
     [InlineData("func g<T>(p: raw/T) -> usize\n    return p@usize\n")] // genericPointee
     [InlineData("func h()\n    var x: u64 = 1\n    let q = x@raw@raw/u32\n")] // plainReinterpret
     public void APointerConversionCopiesItsOperandWithoutAllocation(string declarations)

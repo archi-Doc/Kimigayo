@@ -102,10 +102,7 @@ public class DictionaryLiteralEmissionTest
     public void GenericLiteralUsesConcreteWitnessAndStoredResult()
     {
         const string source = """
-            func make<K, V>(key: K, value: V) -> Dictionary<K, V>
-                K is Equatable
-                K is Owned
-                V is Owned
+            func make<K is Equatable and Owned, V is Owned>(key: K, value: V) -> Dictionary<K, V>
                 return [key@move: value@move]
             let entries = make((1, 2), "ok")
             Console.writeLine(entries[(1, 2)])

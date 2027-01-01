@@ -15,7 +15,7 @@ public class ProvisionalContractPremiseBindingTest
     [InlineData(true, true)]
     public void PendingRefinementDoesNotSupplyEvidence(bool indirect, bool independent)
     {
-        var c = Parse("public contract Origin\npublic struct Source\npublic contract Marker: Copy\n    Source is Origin\n" + (indirect ? "public contract Child: Marker\n" : string.Empty) + "group G\n    func inspect<T>(value: T)\n        T is " + (indirect ? "Child" : "Marker") + (independent ? "\n        T is Copy" : string.Empty) + "\n        ()");
+        var c = Parse("public contract Origin\npublic struct Source\npublic contract Marker: Copy\n    Source is Origin\n" + (indirect ? "public contract Child: Marker\n" : string.Empty) + "group G\n    func inspect<T is " + (indirect ? "Child" : "Marker") + (independent ? " and Copy" : string.Empty) + ">(value: T)\n        ()");
         Assert.Equal(0, c.Binding.Bind(BindingMode.Provisional).InvalidCount);
         var function = Function(c);
         Assert.Equal(independent ? ConstraintProof.Proven : ConstraintProof.Unknown, c.Binding.ProveCopy(function.Parameters[0].Type.TypeOf()!, function));
@@ -30,8 +30,8 @@ public class ProvisionalContractPremiseBindingTest
     [InlineData(true)]
     public void ASecondValidRefinementKeepsItsEvidence(bool reverse)
     {
-        var constraints = reverse ? "T is Ready\n        T is Pending" : "T is Pending\n        T is Ready";
-        var c = Parse("public contract Origin\npublic struct Source\npublic contract Pending: Copy\n    Source is Origin\npublic contract Ready: Copy\ngroup G\n    func inspect<T>(value: T)\n        " + constraints + "\n        ()");
+        var constraints = reverse ? "Ready and Pending" : "Pending and Ready";
+        var c = Parse("public contract Origin\npublic struct Source\npublic contract Pending: Copy\n    Source is Origin\npublic contract Ready: Copy\ngroup G\n    func inspect<T is " + constraints + ">(value: T)\n        ()");
         Assert.Equal(0, c.Binding.Bind(BindingMode.Provisional).InvalidCount);
         Assert.Equal(ConstraintProof.Proven, c.Binding.ProveCopy(Function(c).Parameters[0].Type.TypeOf()!, Function(c)));
     }
@@ -39,7 +39,7 @@ public class ProvisionalContractPremiseBindingTest
     [Fact]
     public void PendingPositiveEvidenceDoesNotContradictANegativeInput()
     {
-        var c = Parse("public contract Origin\npublic struct Source\npublic contract Marker: Copy\n    Source is Origin\ngroup G\n    func inspect<T>(value: T)\n        T is Marker\n        T is not Copy\n        ()");
+        var c = Parse("public contract Origin\npublic struct Source\npublic contract Marker: Copy\n    Source is Origin\ngroup G\n    func inspect<T is Marker and not Copy>(value: T)\n        ()");
         Assert.Equal(0, c.Binding.Bind(BindingMode.Provisional).InvalidCount);
         Assert.Equal(ConstraintProof.Refuted, c.Binding.ProveCopy(Function(c).Parameters[0].Type.TypeOf()!, Function(c)));
         c.Kotonoha.AddSource(new SourceDocument("Generated.kimi", "public struct Source\n    Self is Origin"));
@@ -52,7 +52,7 @@ public class ProvisionalContractPremiseBindingTest
     [InlineData(true)]
     public void CallsRequireCurrentlyAvailableDerivedEvidence(bool independent)
     {
-        var c = Parse("public contract Origin\npublic struct Source\npublic contract Marker: Copy\n    Source is Origin\ngroup G\n    func take<T>()\n        T is Copy\n        ()\n    func inspect<T>(value: T)\n        T is Marker" + (independent ? "\n        T is Copy" : string.Empty) + "\n        take<T>()");
+        var c = Parse("public contract Origin\npublic struct Source\npublic contract Marker: Copy\n    Source is Origin\ngroup G\n    func take<T is Copy>()\n        ()\n    func inspect<T is Marker" + (independent ? " and Copy" : string.Empty) + ">(value: T)\n        take<T>()");
         Assert.Equal(0, c.Binding.Bind(BindingMode.Provisional).InvalidCount);
         var function = c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "G").Members.OfType<FunctionKoto>().Single(x => x.Name == "inspect");
         var invocation = Assert.IsType<InvocationKoto>(function.Body!.Items.Single());
@@ -68,7 +68,7 @@ public class ProvisionalContractPremiseBindingTest
     [InlineData("Copy and Owned")]
     public void AssociatedRequirementsRetainTheirDefiningContract(string requirement)
     {
-        var c = Parse("public contract Origin\npublic struct Source\npublic contract Marker\n    Source is Origin\n    associate Element is " + requirement + "\ngroup G\n    func inspect<T>(value: T.Element)\n        T is Marker\n        ()");
+        var c = Parse("public contract Origin\npublic struct Source\npublic contract Marker\n    Source is Origin\n    associate Element is " + requirement + "\ngroup G\n    func inspect<T is Marker>(value: T.Element)\n        ()");
         Assert.Equal(0, c.Binding.Bind(BindingMode.Provisional).InvalidCount);
         var function = Function(c);
         Assert.Equal(ConstraintProof.Unknown, c.Binding.ProveCopy(function.Parameters[0].Type.TypeOf()!, function));
@@ -81,7 +81,7 @@ public class ProvisionalContractPremiseBindingTest
     [Fact]
     public void WarmProvenanceRevalidationAllocatesNothing()
     {
-        var c = Parse("public contract Origin\npublic struct Source\npublic contract Marker: Copy\n    Source is Origin\ngroup G\n    func inspect<T>(value: T)\n        T is Marker\n        ()");
+        var c = Parse("public contract Origin\npublic struct Source\npublic contract Marker: Copy\n    Source is Origin\ngroup G\n    func inspect<T is Marker>(value: T)\n        ()");
         Assert.Equal(0, c.Binding.Bind(BindingMode.Provisional).InvalidCount);
         Assert.Equal(0, AllocationMeasurement.Measure(() =>
         {

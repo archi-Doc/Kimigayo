@@ -1137,6 +1137,11 @@ public sealed partial class Binding
     private BoundType KnownPart(BoundType type, BindingScope premises, KnownRewrite parts)
     {
         var form = this.RebuildEachPart(type, OriginVariance.Covariant, ref parts);
+        if (form is { Kind: BoundTypeKind.RestedProjection, Components: [{ Kind: not BoundTypeKind.AssociatedProjection } closed] })
+        {
+            return closed; // A projection at rest whose form is known rests no more: the rested form holds a projection alone (TyCtxt.Rested).
+        }
+
         if (form is not { Kind: BoundTypeKind.AssociatedProjection, Components: [var self, _] })
         {
             return form;

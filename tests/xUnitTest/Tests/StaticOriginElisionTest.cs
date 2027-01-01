@@ -88,7 +88,7 @@ public class StaticOriginElisionTest(ITestOutputHelper output)
     // 15.4.3 rule 2 gives it `static`: there a value's fit is the guard (an exclusive borrow of a parameter or a local named at `static`).
     [Theory]
     [InlineData("func f(x: uniq{static}/i32) => ()", "InvalidOriginBinding_Kd: uniq{static}/i32")]
-    [InlineData("func f<F>(g: F)\n    F is Callable<(uniq{static}/i32) -> i32>\n    ()", "InvalidOriginBinding_Kd: uniq{static}/i32")]
+    [InlineData("func f<F is Callable<(uniq{static}/i32) -> i32>>(g: F)\n    ()", "InvalidOriginBinding_Kd: uniq{static}/i32")]
     [InlineData("struct S\n    public let n: i32\n    public func f(self: uniq{static}/Self) => ()", "InvalidTypeFormation_Kd: f(self: uniq{static}/Self) => () | InvalidOriginBinding_Kd: uniq{static}/Self")]
     [InlineData("func g<T>(x: i32) -> i32 => 0\nspecialize func g<uniq{static}/i32>(x: i32) -> i32 => 1", "InvalidOriginBinding_Kd: uniq{static}/i32")]
     [InlineData("struct S\n    let x: Option<Loan<uniq{static}/i32>>", "InvalidOriginBinding_Kd: uniq{static}/i32")]
@@ -98,7 +98,7 @@ public class StaticOriginElisionTest(ITestOutputHelper output)
     [InlineData("struct S {origin o}\n    public let r: ref{o}/i32\nfunc f(c: S{static}, x: uniq{c.o}/i32) -> i32 => 0", "")]
     [InlineData("func f(x: ref{static}/i32) -> uniq/i32 => $abort(\"u\")", "")]
     [InlineData("contract Fam\n    associate P{origin a}\nstruct S\n    Self is Fam\n    associate Fam.P{origin a} is uniq{a}/i32\nfunc f(x: S.(Fam).P{static}) => ()", "")]
-    [InlineData("contract Len\n    associate Item{origin step} for uniq{step}/Self\nfunc f<J>(x: J, y: J.(Len).Item{static})\n    J is Len\n    J is Owned\n    ()", "")]
+    [InlineData("contract Len\n    associate Item{origin step} for uniq{step}/Self\nfunc f<J is Len and Owned>(x: J, y: J.(Len).Item{static})\n    ()", "")]
     public void AnExclusiveLayerAtStaticIsRejectedByItsSpellingAlone(string declarations, string records)
         => Assert.Equal(records, string.Join(" | ", RawPointerSyntaxTest.Records(declarations)));
 
@@ -120,7 +120,7 @@ public class StaticOriginElisionTest(ITestOutputHelper output)
     [InlineData("last-v", Table + "    public func find(key: ref/i32, self) -> ref/i32 => self.item@ref\nfunc use() -> i32\n    let t = Table.init()\n    var key = 1\n    let r = t.find(key@ref)\n    key = 2\n    return r@follow\n", "")]
     [InlineData("object-v", Table + "    public func find(self: objref/Self, key: ref/i32) -> ref/i32 => self.item@ref\nfunc use() -> i32\n    let t = Table.init()@obj\n    var key = 1\n    let r = t.find(key@ref)\n    key = 2\n    return r@follow\n", "")]
     [InlineData("slots-v", View + Table + "    public func view(self: ref/Self, key: ref/i32) -> (View, Option<ref/i32>) => (View.init(self.item@ref), .Some(self.item@ref))\nfunc use() -> i32\n    let t = Table.init()\n    var key = 1\n    let r = t.view(key@ref)\n    key = 2\n    return r.0.value@follow\n", "")]
-    [InlineData("req-v", Finder + "struct Table\n    Self is Finder\n    public let item: i32\n    public init() => self.item = 5\n    public func find(self: ref/Self, key: ref/i32) -> ref/i32 => self.item@ref\nfunc use<T>(t: ref/T) -> i32\n    T is Finder\n    var key = 1\n    let r = t.find(key@ref)\n    key = 2\n    return r@follow\n", "")]
+    [InlineData("req-v", Finder + "struct Table\n    Self is Finder\n    public let item: i32\n    public init() => self.item = 5\n    public func find(self: ref/Self, key: ref/i32) -> ref/i32 => self.item@ref\nfunc use<T is Finder>(t: ref/T) -> i32\n    var key = 1\n    let r = t.find(key@ref)\n    key = 2\n    return r@follow\n", "")]
     [InlineData("req-wide-i", Finder + "struct Table\n    Self is Finder\n    public init() => ()\n    public func find(self: ref/Self, key: ref/i32) -> ref{self and key}/i32 => key\n", "IncompatibleContractImplementation_Kd: Self is Finder")]
     [InlineData("own-i", Table + "    public func give(self: Self, other: ref/i32) -> ref/i32 => other\nfunc use() -> i32\n    let t = Table.init()\n    var n = 1\n    let r = t@move.give(n@ref)\n    n = 2\n    return r@follow\n", "ComparisonLoanConflict_Kd: n = 2")]
     [InlineData("rc-i", Table + "    public func give(self: rc/Self, other: ref/i32) -> ref/i32 => other\nfunc use() -> i32\n    let t = Table.init()@rc\n    var n = 1\n    let r = t@move.give(n@ref)\n    n = 2\n    return r@follow\n", "ComparisonLoanConflict_Kd: n = 2")]
@@ -137,30 +137,30 @@ public class StaticOriginElisionTest(ITestOutputHelper output)
     [InlineData("tuple", "(Plain, i32)")]
     [InlineData("struct", "Holder<Option<Plain>>")]
     [InlineData("function", "Option<(ref/i32) -> i32>")]
-    [InlineData("option-i", "Option<ref{origin p}/i32>")]
-    [InlineData("array-i", "Array<View{origin p}>")]
-    [InlineData("struct-i", "Holder<Option<View{origin p}>>")]
+    [InlineData("option-i", "Option<ref{p}/i32>")]
+    [InlineData("array-i", "Array<View{p}>")]
+    [InlineData("struct-i", "Holder<Option<View{p}>>")]
     public void AnOmittedSlotBesideOwnedInputsIsStaticInEveryHeader(string form, string input)
     {
         const string Types = View + "struct Plain\n    public let n: i32\nstruct Holder<T>\n    public let t: T\n";
+        var omitted = input.Replace("{p}", string.Empty, StringComparison.Ordinal);
         Check("member", "struct M\n    public init() => ()\n    public func make(v: INPUT) -> View => $abort(\"x\")\nfunc use(v: INPUT) -> View{static} => M.make(v@move)\n", "public func make(v: INPUT) -> View => $abort(\"x\")");
         Check("group", "group G\n    func make(v: INPUT) -> View => $abort(\"x\")\n", "func make(v: INPUT) -> View => $abort(\"x\")");
         Check("requirement", "contract K\n    func make(v: INPUT) -> View\nstruct M\n    Self is K\n    public func make(v: INPUT) -> View{static} => $abort(\"x\")\n", "func make(v: INPUT) -> View");
         Check("implementation", "contract K\n    func make(v: INPUT) -> View{static}\nstruct M\n    Self is K\n    public func make(v: INPUT) -> View => $abort(\"x\")\n", "public func make(v: INPUT) -> View => $abort(\"x\")");
         Check("evidence", "contract K\n    associate X\n    func make(v: INPUT) -> Self.X\nstruct M\n    Self is K\n    public func make(v: INPUT) -> View => $abort(\"x\")\nfunc use(v: M.(K).X) -> View{static} => v@move\n", "public func make(v: INPUT) -> View => $abort(\"x\")");
-        var kept = input.Replace("{origin p}", "{p}", StringComparison.Ordinal);
-        Check("stored", $"struct M {{origin p}}\n    public let make: ({kept}) -> View\n", $"public let make: ({kept}) -> View");
+        Check("stored", $"struct M {{origin p}}\n    public let make: ({input}) -> View\n", $"public let make: ({input}) -> View");
 
         void Check(string place, string program, string header)
             => CompilationTestHelper.AssertRecordsInEveryOrder(
                 $"{form} [{place}]",
-                (Types + program + "public func main() => ()\n").Replace("INPUT", input),
-                form.EndsWith("-i", StringComparison.Ordinal) ? "MissingOriginBinding_Kd: " + header.Replace("INPUT", input) : string.Empty);
+                (Types + program + "public func main() => ()\n").Replace("INPUT", omitted),
+                form.EndsWith("-i", StringComparison.Ordinal) ? "MissingOriginBinding_Kd: " + header.Replace("INPUT", omitted) : string.Empty);
     }
 
     // SPEC 15.4.3 rule 4, 8.1.1, 15.6.1: an input of a Type parameter's is Owned by the header's own premise alone, and the body is judged against the default.
     [Theory]
-    [InlineData("premise", "struct M\n    public func make<T>(v: Option<T>) -> View\n        T is Owned\n        return $abort(\"x\")\n", "")]
+    [InlineData("premise", "struct M\n    public func make<T is Owned>(v: Option<T>) -> View\n        return $abort(\"x\")\n", "")]
     [InlineData("premise-i", "struct M\n    public func make<T>(v: Option<T>) -> View\n        return $abort(\"x\")\n", "MissingOriginBinding_Kd: public func make<T>(v: Option<T>) -> View")]
     [InlineData("body-i", "struct M\n    public func make(v: Option<i32>) -> View\n        let n = 1\n        return View.init(n@ref)\n", "UnsatisfiedOriginRelation_Kd: return View.init(n@ref)")]
     public void AnOmittedSlotBesideATypeParameterAsksItsPremiseInEveryOrder(string form, string program, string records)

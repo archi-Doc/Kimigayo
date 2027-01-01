@@ -6,12 +6,13 @@ namespace Soundness;
 
 // Writes the program of one combination: rows in, the text of `group <name>` with `public func run() -> i32` out. The lender's contract is
 // composed once, by Contract, and written wherever it is needed: at the Origins of its definition, at those of the caller `carry(o:
-// ref{origin b}/.., p: ref{origin e}/..)` that uses it, and, for a comparison, at the weakened Origins of the required side. The rest is
+// ref{b}/.., p: ref{e}/..)` that uses it, and, for a comparison, at the weakened Origins of the required side. The rest is
 // the rows' text with its holes filled. A row is asked for by name only where its place in the program is code, not text.
 //
 // Names in a program. carry: o the lent value or its borrow, p the long input. The lender: w the input whose Type states the relation (c0 under a
 // Constraint), v the lent value, p the long input, q9 a borrow at the long Origin, k0 the Route's helper. Both: q0 an Origin below both others, and
-// x5 or w8, the input by which a function over T states the relation or T's Origins.
+// x5 or w8, the input by which a function over T states the relation or T's Origins. Where a function stands inside carry, no input of it has the name
+// of one of carry's, which may say an Origin there: p is p9 in an anonymous lender, and carry's inputs are co, cp .. around the Caller `nested`.
 // Checker tells by the names where an Error stands: carry's locals w0, w1, w2 and c7 hold the carrier; the frame is `outer`, if any, and `run`.
 
 /// <summary>A program of a combination.</summary>
@@ -72,6 +73,8 @@ internal sealed partial class TwinWriter
         this.lenderStates = this.isRelated && hasNoPremise && !this.lenderWitnesses;
     }
 
+    private string LongInput => this.isAnonymous ? "p9" : "p";
+
     private string Literal => this.rows.Position.Name == "field" ? ".None" : this.rows.Parts.Literal;
 
     // The lent value, made of the short borrow $(ov).
@@ -91,7 +94,7 @@ internal sealed partial class TwinWriter
         writer.DeclareLender();
         writer.DeclareCarry();
         writer.DeclareRun();
-        return Template.Fill($"group {group}\n{Template.Indent(Template.Lines(writer.declarations))}\n", []); // No hole is left.
+        return Headers.Write(Template.Fill($"group {group}\n{Template.Indent(Template.Lines(writer.declarations))}\n", [])); // No hole is left.
     }
 
     private static string Outlives(string shorter, string longer) => new Origins(shorter, longer).Clause;
@@ -134,7 +137,7 @@ internal sealed partial class TwinWriter
             contract.Inputs.Add(new("q9", at.Write(omitsLent ? "ref/i32" : "ref{$(e)}/i32")));
         }
 
-        contract.Inputs.Add(new("p", at.Write(route.Target)));
+        contract.Inputs.Add(new(this.LongInput, at.Write(route.Target)));
         if (route.Helper is { } helper)
         {
             contract.Inputs.Add(helper with { Type = at.Write(helper.Type) });

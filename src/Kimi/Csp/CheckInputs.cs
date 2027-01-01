@@ -83,8 +83,15 @@ internal sealed class CheckInputs
             throw new PendingInputException(key.ToString());
         }
 
-        return this.Snapshot.Entries.TryGetValue(key, out var entry) ? entry.State : this.firstReads.Read(key);
+        return this.ReadAtBase(key);
     }
+
+    /// <summary>Gives an input as <see cref="Read"/> does, also where it has an event after the base: the supplier of the run's Snapshots.</summary>
+    /// <remarks>An input that changed after the base and has no committed state is as this run first read it, now at the latest; no adopted result of this project has read it.</remarks>
+    /// <param name="key">The input.</param>
+    /// <returns>The state.</returns>
+    public InputState ReadAtBase(InputKey key)
+        => this.Snapshot.Entries.TryGetValue(key, out var entry) ? entry.State : this.firstReads.Read(key);
 
     /// <summary>Gives what a unit's reader recorded with the revisions that the store registers it by.</summary>
     /// <remarks>An input that changed after the base has no state and no revision, so an item that went on without it is never adopted

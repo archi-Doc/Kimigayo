@@ -41,7 +41,7 @@ public class SharedObjectOwnershipTest(ITestOutputHelper output)
     [InlineData("Destroyed", "func consume(handle: rc/Observer)\n    Console.writeLine(\"consumed\")\nvar n = 7\nconsume(Observer.init(n@ref)@rc)\nn = 9\nConsole.writeLine(\"after\")", 1, "consumed\nobserved\nafter\n")]
     [InlineData("Moved", "func consume(handle: rc/Observer)\n    let local = handle@move\n    Console.writeLine(\"consumed\")\nvar n = 7\nconsume(Observer.init(n@ref)@rc)\nn = 9\nConsole.writeLine(\"after\")", 1, "consumed\nobserved\nafter\n")]
     [InlineData("Read", "func consume(handle: rc/Observer)\n    require handle.value == 7 else => $abort(\"read\")\n    Console.writeLine(\"consumed\")\nvar n = 7\nconsume(Observer.init(n@ref)@rc)\nn = 9\nConsole.writeLine(\"after\")", 1, "consumed\nobserved\nafter\n")]
-    [InlineData("Named", "func consume(handle: rc/Observer{origin a})\n    Console.writeLine(\"consumed\")\nvar n = 7\nconsume(Observer.init(n@ref)@rc)\nn = 9\nConsole.writeLine(\"after\")", 1, "consumed\nobserved\nafter\n")]
+    [InlineData("Named", "func consume {origin a} (handle: rc/Observer{a}, same: ref{a}/i32)\n    Console.writeLine(\"consumed\")\nvar n = 7\nconsume(Observer.init(n@ref)@rc, n@ref)\nn = 9\nConsole.writeLine(\"after\")", 1, "consumed\nobserved\nafter\n")]
     [InlineData("Retained", "func consume(handle: rc/Observer)\n    Console.writeLine(\"consumed\")\nlet n = 7\nlet h = Observer.init(n@ref)@rc\nlet keep = h@clone\nconsume(h@move)\nConsole.writeLine(\"after\")\n_ = keep@move", 1, "consumed\nafter\nobserved\n")]
     [InlineData("Nested", "struct Box {origin s}\n    public let inner: rc/Observer{s}\n    public init(inner: rc/Observer{s}) => self.inner = inner@move\nfunc consume(handle: rc/Box)\n    Console.writeLine(\"consumed\")\nlet n = 7\nconsume(Box.init(Observer.init(n@ref)@rc)@rc)\nConsole.writeLine(\"after\")", 2, "consumed\nobserved\nafter\n")]
     public void OwnedHandleParametersReleaseThroughTheirCallersLoans(string name, string use, int allocations, string stdout)
@@ -114,7 +114,7 @@ public class SharedObjectOwnershipTest(ITestOutputHelper output)
     [Fact]
     public void GenericDefinitionsKeepTheTemporaryHandleLoan()
     {
-        const string Source = "struct Item\n    public var id: i32 = 7\nfunc keep<T>(make: () -> rc/T) -> ()\n    T is ObjectPayload\n    let r = make()@objref\n    let s = r\n()";
+        const string Source = "struct Item\n    public var id: i32 = 7\nfunc keep<T is ObjectPayload>(make: () -> rc/T) -> ()\n    let r = make()@objref\n    let s = r\n()";
         var error = Assert.Single(DiagnosticCorpus.Check(Source).Diagnostics);
         Assert.Equal((nameof(DiagnosticCode.ComparisonLoanConflict_Kd), "make()"), (error.Code, Source.Substring(error.Span!.Value.Start, error.Span.Value.Length)));
     }

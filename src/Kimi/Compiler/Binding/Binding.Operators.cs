@@ -210,6 +210,11 @@ public sealed partial class Binding
             return this.RecordWrite(binary, assigned, binary.Left);
         }
 
+        if (right is null && AssignedLocal(binary)?.Declaration is VariableKoto local)
+        {
+            this.RestAssigned(local, binary.Right);
+        }
+
         right = !assignment || shift ? this.ReadReferent(binary.Right, right) : right;
         // SPEC 13.7.1, 13.7.2, 23.1.2: whether the destination admits the write reads the target only, never the value, and the route and
         // the value's fit read no verdict of it, so each is judged whatever the other gave, its records beside the other's, in the Types a
@@ -275,8 +280,9 @@ public sealed partial class Binding
             return false;
         }
 
-        if (!this.Writable(target) &&
-            !(write.Akind == KotoKind.Equals && (CanInitializeLocal(target, scope) || (IsSpecialField(target, out var constructor) && constructor.IsConstructor))))
+        // Source scopes deliberately have no function owner. Nested functions cannot assign a local; CFG alone decides first placement for a local in its own body.
+        if (!this.Writable(target) && !(AssignedLocal(write) is { } local && ReferenceEquals(local.Scope.Function, scope.Function)) &&
+            !(write.Akind == KotoKind.Equals && IsSpecialField(target, out var constructor) && constructor.IsConstructor))
         {
             this.FailWrite(write, target);
             return false;

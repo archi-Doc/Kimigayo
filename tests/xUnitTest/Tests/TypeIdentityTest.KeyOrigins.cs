@@ -21,7 +21,7 @@ public partial class TypeIdentityTest
     {
         const string Contracts = "contract Tree\n    associate N\ncontract OTree: Tree\n    Self.(Tree).N is Owned\ncontract P\n    associate X\ncontract Q\n    associate Z\n" +
             "contract R<V>\n    associate Y\ncontract L\n    associate Item{origin o}\ncontract L1: L\n    associate L.Item{_} is Tree\n";
-        const string Origins = "p: ref{origin a}/i32, q: ref{origin c}/i32";
+        const string Origins = "a: ref/i32, c: ref/i32";
         const string Outlives = "UnprovenOriginRelation_Kd: ";
         const string Equal = "|a outlives c|c outlives a";
         var rows = new TheoryData<string, string, string>();
@@ -44,7 +44,7 @@ public partial class TypeIdentityTest
 
         foreach (var (row, projection, records) in new[]
         {
-            ("error-same-i", "T.(P).X", $"InvalidConstraint_Kd: func f<T, U, V>({Origins}, b: ref/i32) -> i32 | "),
+            ("error-same-i", "T.(P).X", $"InvalidConstraint_Kd: func f<T is P and Q, U is OTree, V>({Origins}, b: ref/i32) -> i32 | "),
             ("error-other-i", "T.(Q).Z", string.Empty),
         })
         {
@@ -56,31 +56,31 @@ public partial class TypeIdentityTest
                 $"{records}InvalidConstraint_Kd: {projection} is Option<i32>");
         }
 
-        foreach (var (row, types, premises, last) in new[]
+        foreach (var (row, types, premises, last, at) in new[]
         {
-            ("own-congruent", "T, U", "T is P|U is Q|T.(P).X is U|T.(P).X.(Q).Z is ref{a}/i32", "|U.(Q).Z is ref{c}/i32"),
-            ("own-self", "T, U", "T is P|T.(P).X is U|T.(P).X is ref{a}/i32", "|U is ref{c}/i32"),
-            ("own-pair", "T, U", "T is P|U is Q|T.(P).X is U.(Q).Z|T.(P).X is ref{a}/i32", "|U.(Q).Z is ref{c}/i32"),
+            ("own-congruent", "T, U", "T is P|U is Q|T.(P).X is U|T.(P).X.(Q).Z is ref{a}/i32", "|U.(Q).Z is ref{c}/i32", "U.(Q).Z is ref{c}/i32"),
+            ("own-self", "T, U", "T is P|T.(P).X is U|T.(P).X is ref{a}/i32", "|U is ref{c}/i32", "T.(P).X is ref{a}/i32"),
+            ("own-pair", "T, U", "T is P|U is Q|T.(P).X is U.(Q).Z|T.(P).X is ref{a}/i32", "|U.(Q).Z is ref{c}/i32", "U.(Q).Z is ref{c}/i32"),
         })
         {
-            Add(row + "-v", $"{types}>({Origins}", premises + last + Equal, "return 0", string.Empty);
-            Add(row + "-i", $"{types}>({Origins}", premises + last, "return 0", "UnprovenConstraint_Kd: " + last[1..]);
+            Add(row + "-v", types, Origins, premises + last + Equal, "return 0", string.Empty);
+            Add(row + "-i", types, Origins, premises + last, "return 0", "UnprovenConstraint_Kd: " + at);
         }
 
-        foreach (var (row, header, premises, use, valid, invalid) in new[]
+        foreach (var (row, types, inputs, premises, use, valid, invalid) in new[]
         {
-            ("stored", "T, S, V>(p: ref{origin a}/i32, q: ref{origin c}/i32", "T is P|S is Q|T.(P).X is S|V is T.(P).X.(Q).Z|S.(Q).Z is ref{a}/i32", "let w: Option<ref{c}/V> = .None", "|a outlives c", string.Empty),
-            ("bound", "T, U>(p: ref{origin a}/i32, y: ref{origin c}/T.(P).X.(Q).Z", "T is P|U is Q|T.(P).X is U", "let w: Option<ref{c}/ref{a}/i32> = .None", "|U.(Q).Z is R<ref{a}/i32>", "|U.(Q).Z is R<i32>"),
+            ("stored", "T, S, V", Origins, "T is P|S is Q|T.(P).X is S|V is T.(P).X.(Q).Z|S.(Q).Z is ref{a}/i32", "let w: Option<ref{c}/V> = .None", "|a outlives c", string.Empty),
+            ("bound", "T, U", "a: ref/i32, c: ref/T.(P).X.(Q).Z", "T is P|U is Q|T.(P).X is U", "let w: Option<ref{c}/ref{a}/i32> = .None", "|U.(Q).Z is R<ref{a}/i32>", "|U.(Q).Z is R<i32>"),
         })
         {
-            Add(row + "-v", header, premises + valid, use + "|return 0", string.Empty);
-            Add(row + "-i", header, premises + invalid, use + "|return 0", Outlives + use);
+            Add(row + "-v", types, inputs, premises + valid, use + "|return 0", string.Empty);
+            Add(row + "-i", types, inputs, premises + invalid, use + "|return 0", Outlives + use);
         }
 
         const string Fam = "contract Mark\nstruct Foo\n    public init() => ()\ncontract Bad\n    Foo is Mark\ncontract Fam\n    associate X\n    associate Y\ncontract K<A>: Fam\n    associate Z\n" +
             "contract K1<A>: K<A>, Bad\n    Self.(Fam).X is Self.(Fam).Y\n";
-        const string Header = "func f<T>(p: ref{origin a}/i32, q: ref{origin c}/i32, z: ref{a}/T.Z) -> i32";
-        const string Premises = "\n    T is K1<ref{a}/i32>\n    T is K1<ref{c}/i32>\n    a outlives c\n    c outlives a\n    return 0\npublic func main() => ()\n";
+        const string Header = "func f<T is K1<ref{a}/i32> and K1<ref{c}/i32>>(a: ref/i32, c: ref/i32, z: ref{a}/T.Z) -> i32";
+        const string Premises = "\n    a outlives c\n    c outlives a\n    return 0\npublic func main() => ()\n";
         rows.Add("read-i", Fam + Header + Premises, $"UnsatisfiedConstraint_Kd: Foo is Mark | AmbiguousBinding_Kd: {Header}");
         rows.Add("read-v", (Fam + Header.Replace("T.Z", "T.(K<ref{a}/i32>).Z", StringComparison.Ordinal) + Premises).Replace("    Foo is Mark\n", string.Empty, StringComparison.Ordinal), string.Empty);
         return rows;
@@ -89,11 +89,18 @@ public partial class TypeIdentityTest
         void Held(string row, string types, string premises, string held, string records)
         {
             var use = $"let w: Option<ref{{b}}/{held}.(Tree).N> = .None";
-            Add(row, $"{types}>({Origins}, b: ref/i32", premises, use + "|return 0", records == Outlives ? Outlives + use : records);
+            Add(row, types, $"{Origins}, b: ref/i32", premises, use + "|return 0", records == Outlives ? Outlives + use : records);
         }
 
-        void Add(string row, string header, string premises, string body, string records)
-            => rows.Add(row, $"{Contracts}func f<{header}) -> i32\n    {$"{premises}|{body}".Replace("|", "\n    ", StringComparison.Ordinal)}\npublic func main() => ()\n", records);
+        void Add(string row, string types, string inputs, string premises, string body, string records)
+            => rows.Add(row, $"{Contracts}func f<{Slots(types, premises)}>({inputs}) -> i32\n    {$"{Parts(types, premises)}{body}".Replace("|", "\n    ", StringComparison.Ordinal)}\npublic func main() => ()\n", records);
+
+        // What the premises ask of each slot stands in the list, what they say of a projection or of two Origins in the body.
+        static string Slots(string types, string premises)
+            => string.Join(", ", types.Split(", ").Select(x => string.Join(" and ", premises.Split('|').Where(y => y.StartsWith($"{x} is ", StringComparison.Ordinal)).Select(y => y[(x.Length + 4)..])) is { Length: > 0 } asked ? $"{x} is {asked}" : x));
+
+        static string Parts(string types, string premises)
+            => string.Concat(premises.Split('|').Where(x => !types.Split(", ").Contains(x.Split(" is ")[0])).Select(static x => x + "|"));
     }
 
     [Theory]

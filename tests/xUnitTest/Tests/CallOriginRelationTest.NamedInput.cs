@@ -26,26 +26,19 @@ public partial class CallOriginRelationTest
         group U
             public func same(x: ref/i32) -> ref{x}/i32 => x
         group H
-            public func apply<F, U>(f: F, v: ref/E.(C).X) -> U
-                F is Callable<(ref{v}/i32) -> U>
+            public func apply<F is Callable<(ref{v}/i32) -> U>, U>(f: F, v: ref/E.(C).X) -> U
                 return f(v)
         struct D
             let n: i32
-            public func apply<F, U>(f: F, v: ref/E.(C).X) -> U
-                F is Callable<(ref{v}/i32) -> U>
+            public func apply<F is Callable<(ref{v}/i32) -> U>, U>(f: F, v: ref/E.(C).X) -> U
                 return f(v)
-            public func both<F, G>(f: F, g: G, v: ref/E.(C).X, w: ref/E.(C).X) -> i32
-                F is Callable<(ref{v}/i32, ref{w}/i32) -> i32>
-                G is Callable<(ref{v}/i32) -> i32>
+            public func both<F is Callable<(ref{v}/i32, ref{w}/i32) -> i32>, G is Callable<(ref{v}/i32) -> i32>>(f: F, g: G, v: ref/E.(C).X, w: ref/E.(C).X) -> i32
                 return f(v, w) + g(v)
-            public func write<F, U>(f: F, v: uniq/E.(C).X) -> U
-                F is Callable<(uniq{v}/i32) -> U>
+            public func write<F is Callable<(uniq{v}/i32) -> U>, U>(f: F, v: uniq/E.(C).X) -> U
                 return f(v)
-            public func pick<P>(p: ref/P, v: ref/E.(C).X) -> i32
-                P is Has<ref{v}/i32>
+            public func pick<P is Has<ref{v}/i32>>(p: ref/P, v: ref/E.(C).X) -> i32
                 return p.has(v)
-            public func back<P>(p: ref/P, v: ref/E.(C).X) -> ref{v}/i32
-                P is Has<ref{v}/i32>
+            public func back<P is Has<ref{v}/i32>>(p: ref/P, v: ref/E.(C).X) -> ref{v}/i32
                 return v
 
         """;
@@ -70,7 +63,7 @@ public partial class CallOriginRelationTest
     [InlineData("m", "i32", "pick", "UnprovenConstraint_Kd")]
     public void AClauseThatNamesAnInputAsksItsConformance(string origin, string result, string member, string record)
     {
-        var program = Named + $"func e<P>(p: ref/P, n: ref/i32, m: ref/i32) -> {result}\n    P is Has<ref{{{origin}}}/i32>\n    return D.{member}(p, n)\npublic func main() => ()\n";
+        var program = Named + $"func e<P is Has<ref{{{origin}}}/i32>>(p: ref/P, n: ref/i32, m: ref/i32) -> {result}\n    return D.{member}(p, n)\npublic func main() => ()\n";
         CompilationTestHelper.AssertRecordsAtLines(member, program, record.Length == 0 ? string.Empty : $"{record}: return D.{member}(p, n)");
     }
 
@@ -81,7 +74,7 @@ public partial class CallOriginRelationTest
     [InlineData("self: ref/Self, ", "t: ref/T, v: ref/T.X", "T.X is Copy", "let one = v@follow\n        return self.n")]
     public void AProjectionsClauseMayStandBeforeItsConformance(string self, string inputs, string clause, string body)
     {
-        var program = $"contract C\n    associate X\nstruct Bag\n    let n: i32\n    public func f<T>({self}{inputs}) -> i32\n        {clause}\n        T is C\n        {body}\npublic func main() => ()\n";
+        var program = $"contract C\n    associate X\nstruct Bag\n    let n: i32\n    public func f<T is C>({self}{inputs}) -> i32\n        {clause}\n        {body}\npublic func main() => ()\n";
         CompilationTestHelper.AssertRecordsAtLines(clause, program, string.Empty);
     }
 
@@ -92,7 +85,7 @@ public partial class CallOriginRelationTest
     public void ALayerThatAClauseNamedIsJudgedOnce(string named)
     {
         var program = "contract L\n    associate V{origin p}\nstruct K {origin s}\n    Self is L\n    associate L.V{origin p} is ref{p}/ref{s}/i32 for ref{p}/Self\n    let a: ref{s}/i32\n" +
-            $"struct D\n    let n: i32\n    public func apply<F>(f: F, k: ref/i32, v: ref/K{{k}}.(L).V{{k}}) -> ()\n        F is Callable<({named}) -> ()>\n        return\npublic func main() => ()\n";
+            $"struct D\n    let n: i32\n    public func apply<F is Callable<({named}) -> ()>>(f: F, k: ref/i32, v: ref/K{{k}}.(L).V{{k}}) -> ()\n        return\npublic func main() => ()\n";
         CompilationTestHelper.AssertRecordsAtLines(named, program, "InvalidAssociatedType_Kd: Self is L | InvalidConstraint_Kd: associate L.V{origin p} is ref{p}/ref{s}/i32 for ref{p}/Self");
     }
 
@@ -100,9 +93,9 @@ public partial class CallOriginRelationTest
     [Fact]
     public void AnInputThatAClauseNamedIsBoundOnce()
     {
-        const string Input = "public func apply<F>(f: F, v: ref/G.(C).X) -> ()";
+        const string Input = "public func apply<F is Callable<(ref{v}/i32) -> ()>>(f: F, v: ref/G.(C).X) -> ()";
         CompilationTestHelper.AssertRecordsAtLines(
-            "no conformance", $"contract C\n    associate X\nstruct G\n    let n: i32\nstruct D\n    let n: i32\n    {Input}\n        F is Callable<(ref{{v}}/i32) -> ()>\n        return\npublic func main() => ()\n", "UnsatisfiedConstraint_Kd: " + Input);
+            "no conformance", $"contract C\n    associate X\nstruct G\n    let n: i32\nstruct D\n    let n: i32\n    {Input}\n        return\npublic func main() => ()\n", "UnsatisfiedConstraint_Kd: " + Input);
         var c = CompilationTestHelper.ParseSuccess(Named + "func e(n: ref/i32) -> ref{n}/i32 => D.apply(func (x) -> ref/i32 => x, n)\npublic func main() => ()\n");
         Assert.True(c.Bind().IsComplete && c.Bind().IsComplete);
     }
@@ -137,17 +130,13 @@ public partial class CallOriginRelationTest
         struct D
             Self is C
             associate C.X is i32
-            public func apply<F, U>(f: F, v: ref/Self.X) -> U
-                F is Callable<(ref{v}/i32) -> U>
+            public func apply<F is Callable<(ref{v}/i32) -> U>, U>(f: F, v: ref/Self.X) -> U
                 return f(v)
-            public func grouped<F, U>(f: F, v: (ref/Self.X)) -> U
-                F is Callable<(ref{v}/i32) -> U>
+            public func grouped<F is Callable<(ref{v}/i32) -> U>, U>(f: F, v: (ref/Self.X)) -> U
                 return f(v)
-            public func write<F, U>(f: F, v: uniq/Self.X) -> U
-                F is Callable<(uniq{v}/i32) -> U>
+            public func write<F is Callable<(uniq{v}/i32) -> U>, U>(f: F, v: uniq/Self.X) -> U
                 return f(v)
-            public func shared<F, U> {origin a} (f: F, v: ref{a}/Self.X, w: ref{a}/i32) -> U
-                F is Callable<(ref{v}/i32) -> U>
+            public func shared<F is Callable<(ref{v}/i32) -> U>, U> {origin a} (f: F, v: ref{a}/Self.X, w: ref{a}/i32) -> U
                 return f(w)
 
         """;
@@ -161,16 +150,16 @@ public partial class CallOriginRelationTest
         => CompilationTestHelper.AssertRecordsAtLines(
             call, Reached + $"func e(n: ref/i32, m: ref/i32) -> ref{{{origin}}}/i32\n    return {call}\npublic func main() => ()\n", record.Length == 0 ? string.Empty : $"{record}: return {call}");
 
-    // The clause that names `v` may stand before the one that gives `T.X` its meaning, in a member, in a function and in a function of a body.
+    // The requirement that names `v` may stand before the one that gives `T.X` its meaning, in a member, in a function and in a function of a body.
     [Theory]
-    [InlineData("F is Callable<(ref{v}/i32) -> U>", "T.X is i32", "T is C")]
-    [InlineData("F is Callable<(ref{v}/i32) -> U>", "T is C", "T.X is i32")]
-    [InlineData("T.X is i32", "F is Callable<(ref{v}/i32) -> U>", "T is C")]
-    public void AClauseThatNamesAnInputStandsInAnyOrder(string first, string second, string third)
+    [InlineData("F is Callable<(ref{v}/i32) -> U>, T is C, U")]
+    [InlineData("U, F is Callable<(ref{v}/i32) -> U>, T is C")]
+    [InlineData("T is C, F is Callable<(ref{v}/i32) -> U>, U")]
+    public void AClauseThatNamesAnInputStandsInAnyOrder(string slots)
     {
         foreach (var (head, indent) in ((string, string)[])[("struct S\n    public ", "    "), (string.Empty, string.Empty), ("func around()\n    ", "    ")])
         {
-            var function = $"{head}func apply<T, F, U>(t: ref/T, f: F, v: ref/T.X) -> U\n{indent}    {first}\n{indent}    {second}\n{indent}    {third}\n{indent}    return f(v)\n";
+            var function = $"{head}func apply<{slots}>(t: ref/T, f: F, v: ref/T.X) -> U\n{indent}    T.X is i32\n{indent}    return f(v)\n";
             CompilationTestHelper.AssertRecordsAtLines(head, $"contract C\n    associate X\n{function}public func main() => ()\n", string.Empty);
         }
     }
@@ -180,7 +169,7 @@ public partial class CallOriginRelationTest
     public void ANameOfAnInputWithoutATypeHasNoRecordInAClause()
         => CompilationTestHelper.AssertRecordsAtLines(
             "no value",
-            "contract C\n    associate X\nstruct D\n    Self is C\nfunc h<F, U>(f: F, v: ref/D.(C).X) -> U\n    F is Callable<(ref{v}/D.(C).X) -> U>\n    return $abort(\"x\")\npublic func main() => ()\n",
+            "contract C\n    associate X\nstruct D\n    Self is C\nfunc h<F is Callable<(ref{v}/D.(C).X) -> U>, U>(f: F, v: ref/D.(C).X) -> U\n    return $abort(\"x\")\npublic func main() => ()\n",
             "AssociatedTypeInferenceFailed_Kd: Self is C");
 
     [Fact]

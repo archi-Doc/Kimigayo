@@ -159,7 +159,7 @@ public sealed class NonIntegerOperandDiagnosticTest(ITestOutputHelper output)
     [Fact]
     public void ARefutedIntegerRequirementPublishesItsActualQuery()
     {
-        const string Source = "func bits<T>(value: T)\n    T is not PrimitiveInteger\n    return value & 2\npublic func main() => ()";
+        const string Source = "func bits<T is not PrimitiveInteger>(value: T)\n    return value & 2\npublic func main() => ()";
         var compilation = MinimalEmissionTest.Check(Source);
         var error = Assert.Single(compilation.Diagnostics.Finalize(rejected: true).Diagnostics);
         Assert.Equal(nameof(DiagnosticCode.NonIntegerOperand_Kd), error.Code);
@@ -170,13 +170,13 @@ public sealed class NonIntegerOperandDiagnosticTest(ITestOutputHelper output)
     }
 
     [Theory]
-    [InlineData("func f<T>(x: T) -> T\n    T is PrimitiveInteger\n    return 1 + x\npublic func main() => ()")]
-    [InlineData("func f<T>(x: Wrapping<T>) -> Wrapping<T>\n    T is PrimitiveInteger\n    return 1 + x\npublic func main() => ()")]
+    [InlineData("func f<T is PrimitiveInteger>(x: T) -> T\n    return 1 + x\npublic func main() => ()")]
+    [InlineData("func f<T is PrimitiveInteger>(x: Wrapping<T>) -> Wrapping<T>\n    return 1 + x\npublic func main() => ()")]
     [InlineData("func f(x: Wrapping<i32>) -> Wrapping<i32> => 1 + x\npublic func main() => ()")]
     [InlineData("func f(x: ref/isize) -> isize => 1 + x\npublic func main() => ()")]
-    [InlineData("func f<T>(x: ref/T) -> T\n    T is PrimitiveInteger\n    return 1 + x\npublic func main() => ()")]
+    [InlineData("func f<T is PrimitiveInteger>(x: ref/T) -> T\n    return 1 + x\npublic func main() => ()")]
     [InlineData("func f(x: ref/i32) -> i32 => 1 % x\npublic func main() => ()")]
-    [InlineData("func f<T>(x: T) -> T\n    T is PrimitiveInteger\n    return 1 % x\npublic func main() => ()")]
+    [InlineData("func f<T is PrimitiveInteger>(x: T) -> T\n    return 1 % x\npublic func main() => ()")]
     public void AProvenRightIntegerSuppliesTheLiteralExpectation(string source)
     {
         var compilation = CompilationTestHelper.ParseSuccess(source);
@@ -302,8 +302,8 @@ public sealed class NonIntegerOperandDiagnosticTest(ITestOutputHelper output)
     public void LongOperandRequirementsSurviveCliAndLspRendering(bool refuted)
     {
         var type = "Operand" + new string('X', 140) + "Tail";
-        var condition = refuted ? $"\n    {type} is not PrimitiveInteger" : string.Empty;
-        var source = $"func bits<{type}>(value: {type}){condition}\n    return value & 2\npublic func main() => ()";
+        var condition = refuted ? " is not PrimitiveInteger" : string.Empty;
+        var source = $"func bits<{type}{condition}>(value: {type})\n    return value & 2\npublic func main() => ()";
         var path = Path.GetFullPath("operator.kimi");
         var compilation = MinimalEmissionTest.Check(source, path);
         compilation.Diagnostics.AddInput(compilation.Diagnostics.FindDocument(path)!, compilation.Kotonoha);
@@ -630,7 +630,7 @@ public sealed class NonIntegerOperandDiagnosticTest(ITestOutputHelper output)
         "-x",
         "Negatable")]
     [InlineData(
-        "func f<T>(x: T)\n    T is PrimitiveInteger\n    return -x\npublic func main() => ()",
+        "func f<T is PrimitiveInteger>(x: T)\n    return -x\npublic func main() => ()",
         "OperatorNotDefined_Kd",
         "T",
         "-",

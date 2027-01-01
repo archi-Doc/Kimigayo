@@ -406,7 +406,7 @@ public sealed partial class Binding
             var count = schema?.Origins.Count ?? 0;
 
             // The node that fills the last slot, written or omitted, forms the Type: a name whose slots a wrapper completes (SuppressOuter) does not.
-            var open = count != 0 && (target.OriginArguments.Count != count || target.OriginArguments.Contains(null!));
+            var open = LeavesSlotOpen(target);
             var completes = open ? !context.SuppressOuter : named;
             if (open && completes)
             {
@@ -475,7 +475,9 @@ public sealed partial class Binding
         return published;
     }
 
-    // The levels of a written Type below its occurrence `use`: transparent syntax exposes the same completed Type as its normalized owner.
+    // The levels of a written Type below its occurrence `use`: transparent syntax exposes the same completed Type as its normalized owner, and each segment of its path that
+    // encloses it has its part of it, whose Constraints are judged there (JudgeOccurrence). One before an alias stays as it is formed (temporary: PLAN G4398): the alias's Type may be
+    // another application of the same Container, or none of it.
     private void CompleteLevels(Koto use, BoundType type)
     {
         var node = use;
@@ -485,7 +487,19 @@ public sealed partial class Binding
         }
 
         this.CompleteRootedLevels(node, type);
+        if (!LeavesSlotOpen(type) && this.NamedAliasOf(node) is null && this.EnclosingSegment(node, type) is var (segment, part))
+        {
+            this.CompleteLevels(segment, Complete(segment, part));
+        }
     }
+
+    // SPEC 9.7.2, 15.3.1, 15.4.2: the segment that encloses the component `name` of a path, with its part of the component's completed Type `type`, the slots behind the component's own.
+    // None before a projection, which stands for a Type of its own, maybe nested in another Type of the same Container (SPEC 8.5.2), and before a base clause, where an expression
+    // leaves the slot open (temporary: PLAN G3752).
+    private (Koto Segment, BoundType Type)? EnclosingSegment(Koto name, BoundType type)
+        => ContainerPath(name) is MemberAccessKoto { Left: { } segment } path && HirTables.LookupOf(path) != PathEnd.Projection && HirTables.TypeOf(segment) is { } outer &&
+            type.Symbol?.Declaration is DeclarationContainerKoto declaration && ReferenceEquals(outer.Symbol?.Declaration, declaration.Parent)
+            ? (segment, this.WithOrigins(outer, outer.Origin, ((BoundOrigin[])type.OriginArguments).AsSpan(declaration.OriginNames.Count))) : null;
 
     // SPEC 9.6: the levels between a root-name form and its application are the form, as an application without the root is: each forms the
     // completed Type of a written Type or a Contract reference (FormedTypeRows) with the form's symbol.
@@ -850,15 +864,14 @@ public sealed partial class Binding
         AddLayers(type, schema, above, ref changed);
         if (type.Kind == BoundTypeKind.AssociatedProjection)
         {
-            var stored = (above & Signed) == 0;
-            if (this.KeptSlot(schema, type, stored, ref changed) is >= 0 and var own)
+            if (this.KeptSlot(schema, type, ref changed) is >= 0 and var own)
             {
                 var entry = schema.Kept[own];
                 schema.Kept[own] = entry with { Variance = JoinVariance(entry.Variance, PolarityVariance(polarity)), Layers = entry.Layers | ToSlot(above), Carried = entry.Carried && kept != 0 };
                 changed |= schema.Kept[own] != entry;
             }
 
-            if (stored)
+            if ((above & Signed) == 0)
             {
                 AddProjected(type, 1u << (24 + state), ref changed);
                 return;
@@ -985,9 +998,8 @@ public sealed partial class Binding
         return form;
     }
 
-    // The entry of a projection that the declaration of `schema` keeps, which its storage enters; -1 for one that a signature names alone, and before the conformances stand,
-    // when it is asked for only.
-    private int KeptSlot(DeclarationSchema schema, BoundType projection, bool stored, ref bool changed)
+    // The entry of a projection that the declaration of `schema` keeps, which its Fields enter, a callable's signature too; -1 before the conformances stand, when it is asked for only.
+    private int KeptSlot(DeclarationSchema schema, BoundType projection, ref bool changed)
     {
         for (var i = 0; i < schema.Kept.Count; i++)
         {
@@ -997,8 +1009,8 @@ public sealed partial class Binding
             }
         }
 
-        this.keptAsked |= stored;
-        if (!stored || !this.keptReady || schema.IsKeptPast)
+        this.keptAsked = true;
+        if (!this.keptReady || schema.IsKeptPast)
         {
             return -1;
         }

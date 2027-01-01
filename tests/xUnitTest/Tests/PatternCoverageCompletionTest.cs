@@ -30,7 +30,7 @@ public class PatternCoverageCompletionTest
     [Fact]
     public void ALateNestedRefutationKeepsTheMissingCoverage()
     {
-        var c = MinimalEmissionTest.Analyze("contract Hidden\npublic struct Source\n    Self is Hidden\npublic enum E<T>\n    T is Hidden\n    A(i32)\n    B\nenum F\n    C(E<Source>, i32)\n    D\nfunc f(v: F) -> i32\n    return match v\n        .C(.A(let n), _) => n");
+        var c = MinimalEmissionTest.Analyze("contract Hidden\npublic struct Source\n    Self is Hidden\npublic enum E<T is Hidden>\n    A(i32)\n    B\nenum F\n    C(E<Source>, i32)\n    D\nfunc f(v: F) -> i32\n    return match v\n        .C(.A(let n), _) => n");
         Assert.False(c.Binding.Result.IsComplete);
         Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingRequirement.Access);
         Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingRequirement.NonExhaustiveMatch);
@@ -103,5 +103,5 @@ public class PatternCoverageCompletionTest
     }
 
     private static string Source(string access)
-        => access + " contract Hidden\npublic struct Value\n    Self is Hidden\npublic enum E<T>\n    T is Hidden\n    A\n    B\ngroup Consumer\n    func inspect(value: E<Value>) => match value@move\n        .A => ()";
+        => access + " contract Hidden\npublic struct Value\n    Self is Hidden\npublic enum E<T is Hidden>\n    A\n    B\ngroup Consumer\n    func inspect(value: E<Value>) => match value@move\n        .A => ()";
 }

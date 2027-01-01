@@ -12,17 +12,14 @@ namespace XunitTest;
 public class VirtualGenericDispatchTest(ITestOutputHelper output)
 {
     internal const string Hierarchy = """
-        open struct Base<T>
-            T is Owned
+        open struct Base<T is Owned>
             public init() => ()
             public virtual func read(self: objref/Self, bias: i32 = 1) -> i32 => bias
             public virtual func nested(self: objref/Self) -> i32 => self.read(2) + 100
-        open struct Middle<T> : Base<T>
-            T is Owned
+        open struct Middle<T is Owned> : Base<T>
             public init() => ()
             override func read(self: objref/Self, bias: i32) -> i32 => base.read(bias) + 10
-        struct Leaf<T> : Middle<T>
-            T is Owned
+        struct Leaf<T is Owned> : Middle<T>
             public init() => ()
             override func read(self: objref/Self, bias: i32) -> i32 => base.read(bias) + 20
             public func direct(self: objref/Self) -> i32 => base.read()
@@ -39,7 +36,7 @@ public class VirtualGenericDispatchTest(ITestOutputHelper output)
     [Fact]
     public void ReceiverAbiFollowsTheClosedInputAndResultTypes()
     {
-        const string Source = "open struct Base<T>\n    T is Owned\n    public init() => ()\n    public virtual func take(value: T, self: objref/Self) -> T => value@move\nstruct Leaf<T> : Base<T>\n    T is Owned\n    public init() => ()\n    override func take(value: T, self: objref/Self) -> T\n        Console.writeLine(\"override\")\n        return value@move\nlet a = Leaf<()>.init()@obj\nlet b = Leaf<string>.init()@arc\na.take(())\nlet f: (string, objref/Base<string>) -> string = Leaf<string>.take\nrequire f(\"payload\", b@objref/Base<string>) == \"payload\" else => $abort(\"result\")";
+        const string Source = "open struct Base<T is Owned>\n    public init() => ()\n    public virtual func take(value: T, self: objref/Self) -> T => value@move\nstruct Leaf<T is Owned> : Base<T>\n    public init() => ()\n    override func take(value: T, self: objref/Self) -> T\n        Console.writeLine(\"override\")\n        return value@move\nlet a = Leaf<()>.init()@obj\nlet b = Leaf<string>.init()@arc\na.take(())\nlet f: (string, objref/Base<string>) -> string = Leaf<string>.take\nrequire f(\"payload\", b@objref/Base<string>) == \"payload\" else => $abort(\"result\")";
         ScalarEmissionTest.EmitFixture("VirtualGenericDispatchAbi", Source, "override\noverride\n");
     }
 
@@ -82,7 +79,7 @@ public class VirtualGenericDispatchTest(ITestOutputHelper output)
     [Fact]
     public void AReplacedGenericBodyAddsNoGenerationDependencies()
     {
-        const string Source = "struct Next<T>\n    T is Owned\nopen struct Base<T>\n    T is Owned\n    public init() => ()\n    public virtual func read(self: objref/Self) -> i32\n        let child = Base<Next<T>>.init()@obj\n        return 1\nstruct Leaf<T> : Base<T>\n    T is Owned\n    public init() => ()\n    override func read(self: objref/Self) -> i32 => 7\nlet a = Leaf<string>.init()@obj\nrequire a.read() == 7 else => $abort(\"replaced\")";
+        const string Source = "struct Next<T is Owned>\nopen struct Base<T is Owned>\n    public init() => ()\n    public virtual func read(self: objref/Self) -> i32\n        let child = Base<Next<T>>.init()@obj\n        return 1\nstruct Leaf<T is Owned> : Base<T>\n    public init() => ()\n    override func read(self: objref/Self) -> i32 => 7\nlet a = Leaf<string>.init()@obj\nrequire a.read() == 7 else => $abort(\"replaced\")";
         ScalarEmissionTest.EmitFixture("VirtualGenericDispatchReplaced", Source, string.Empty);
     }
 
@@ -98,5 +95,5 @@ public class VirtualGenericDispatchTest(ITestOutputHelper output)
     }
 
     internal static string DependencyProgram(string argument)
-        => "struct Next<T>\n    T is Owned\nopen struct Base<T>\n    T is Owned\n    public init() => ()\n    public virtual func read(self: objref/Self) -> i32 => 1\nstruct Leaf<T> : Base<T>\n    T is Owned\n    public init() => ()\n    override func read(self: objref/Self) -> i32\n        let child = Leaf<" + argument + ">.init()@obj\n        return 7\nlet a = Leaf<string>.init()@obj\nrequire a.read() == 7 else => $abort(\"cycle\")";
+        => "struct Next<T is Owned>\nopen struct Base<T is Owned>\n    public init() => ()\n    public virtual func read(self: objref/Self) -> i32 => 1\nstruct Leaf<T is Owned> : Base<T>\n    public init() => ()\n    override func read(self: objref/Self) -> i32\n        let child = Leaf<" + argument + ">.init()@obj\n        return 7\nlet a = Leaf<string>.init()@obj\nrequire a.read() == 7 else => $abort(\"cycle\")";
 }

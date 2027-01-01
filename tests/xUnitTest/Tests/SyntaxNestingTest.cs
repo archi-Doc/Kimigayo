@@ -347,8 +347,8 @@ public class SyntaxNestingTest(ITestOutputHelper output)
             "tw-targ-cmp-1101-I" => $"{Box}func g<T>(x: i32) -> i32 => x\n\nfunc f() -> bool\n    return g<{Boxes(1101)}>(1) > missing\n",
             "tw-targ-par-1101-V" => $"{Box}func f(a: i32, x: {Boxes(1101)}, b: i32) -> bool => a > b\n",
             "tw-targ-par-1101-I" => $"{Box}func f(a: i32, x: {Boxes(1101)}, b: Missing) -> bool => a > 1 and nope\n",
-            "tw-hdr-V" => Structs(L - 1, "<T>", "T is Copy"),
-            "tw-hdr-I" => Structs(L - 1, "<T>", "T is Copy") + "\nfunc g(x: C0.Nope) => ()\nfunc h() -> i32 => C0.zz()\n",
+            "tw-hdr-V" => Structs(L - 1, "<T is Copy>", string.Empty),
+            "tw-hdr-I" => Structs(L - 1, "<T is Copy>", string.Empty) + "\nfunc g(x: C0.Nope) => ()\nfunc h() -> i32 => C0.zz()\n",
             "tw-arity-V" => Grouped(L - 1, 600, ["internal struct S<T>", "    var item: T"], "func f(x: {path}.S<i32>) => ()\n"),
             "m-arity-wrong-I" => Grouped(L - 1, 600, ["internal struct S<T>", "    var item: T"], "func f(x: {path}.S<i32, i32>) => ()\n"),
             "tw-arrow-tuple-V" => $"func f()\n    let t = ({Arrows}, 2)\n",
@@ -365,10 +365,10 @@ public class SyntaxNestingTest(ITestOutputHelper output)
     private static string Boxes(int n)
         => string.Concat(Enumerable.Repeat("Box<", n)) + "i32" + new string('>', n);
 
-    // `levels` nested structs, the innermost with `head` after its name and `inner` as its one line.
+    // `levels` nested structs, the innermost with `head` after its name and `inner`, where it is not empty, as its one line.
     private static string Structs(int levels, string head, string inner)
         => string.Concat(Enumerable.Range(0, levels).Select(i => $"{new string(' ', 4 * i)}struct C{i}{(i == levels - 1 ? head : string.Empty)}\n")) +
-            $"{new string(' ', 4 * levels)}{inner}\n";
+            (inner.Length == 0 ? inner : $"{new string(' ', 4 * levels)}{inner}\n");
 
     // `levels` interpolations, each around `parentheses` parentheses: design R1.4's interp twin.
     private static string Interpolations(int levels, int parentheses)

@@ -14,7 +14,7 @@ namespace XunitTest;
 /// then over the stored programs beside the tree and the names of edits. All states are in memory.</summary>
 public sealed class OutlineTest
 {
-    private const string Two = "struct Box<T>\n    T is Copy\n    let a: T\n";
+    private const string Two = "struct Box<T>\n    T.Item is Copy\n    let a: T\n";
 
     private static readonly string Folder = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "kimi-outline", "App"));
 
@@ -44,7 +44,7 @@ public sealed class OutlineTest
     [InlineData("group G\n    public let table: [2 of i32] = [\n        1,\n        2,\n    ]\n    func f(\n        a: i32,\n    ) => ()", "1-8 G private | group G", "2-5 G.table | public let table: [2 of i32] = [+3", "6-8 G.f private | func f(/    a: i32,/)")]
     [InlineData("struct S<T>\n    Self is Show when T is Equatable\n        func show(self)\n            func inner() => 1\n            g()", "1-5 S private no-init | struct S<T> {Self is Show when T is Equatable}", "3-5 S.show private under Self is Show when T is Equatable +1 | func show(self)")]
     [InlineData("pubic func total(x: i32) => 1\nfunc total(x: i64) => 2\nfunc g(x: i32) => 1", "2 total(i64) document-local | func total(x: i64)", "3 g document-local | func g(x: i32)")] // The unread one may be a total.
-    [InlineData("contract C\n    property x: i32 has get\n    func f<T>(self, x: T)\n        T is Copy\n        effect confined", "1-5 C private | contract C", "2 C.x | property x: i32 has get", "3-5 C.f | func f<T>(self, x: T) {T is Copy; effect confined}")]
+    [InlineData("contract C\n    property x: i32 has get\n    func f<T>(self, x: T)\n        T.Item is Copy\n        effect confined", "1-5 C private | contract C", "2 C.x | property x: i32 has get", "3-5 C.f | func f<T>(self, x: T) {T.Item is Copy; effect confined}")]
     [InlineData("group G\n    func Total() => 1\n    func total() => 2\n    func f(a: i32) => ()\n    func f(a: i64) => ()", "1-5 G private | group G", "2 G.Total private | func Total()", "3 G.total private | func total()", "4 G.f(i32) private | func f(a: i32)", "5 G.f(i64) private | func f(a: i64)")]
     [InlineData("group G\n    struct S\n        let a: i32\n        func f() => ()\n    group H\n        func g() => ()", "1-6 G private | group G", "2-4 G.S private +2 | struct S", "5-6 G.H private +1 | group H")]
     [InlineData("func f() => (\nfunc g(x i32) => ()\n    1\nfunc h() => 3\nvar", "1 f document-local | func f()", "2 g document-local guessed | func g(x i32)", "4 h document-local | func h()")]
@@ -87,7 +87,7 @@ public sealed class OutlineTest
         Assert.Null(failure);
         Assert.Equal(
             [
-                "a.kimi: 1", "1-3 @Box private +1 | struct Box<T> {T is Copy}", "b.kimi: 1", "1-2 @Box private +1 | struct Box<T>", "c.kimi: 1 errors", "1-2 @Box private +1 | struct Box<T>", "d.kimi: NotUtf8", "e.kimi: NotRead",
+                "a.kimi: 1", "1-3 @Box private +1 | struct Box<T> {T.Item is Copy}", "b.kimi: 1", "1-2 @Box private +1 | struct Box<T>", "c.kimi: 1 errors", "1-2 @Box private +1 | struct Box<T>", "d.kimi: NotUtf8", "e.kimi: NotRead",
                 "t.kimi: 1 tests", "1 works document-local | func works()", "far.kimi: 1 tests", "1 far document-local | func far()",
             ],
             Rows(new(place!, OutlineDetail.Normal, null)));
@@ -161,7 +161,7 @@ public sealed class OutlineTest
         Assert.Equal(199, new Outline(place, OutlineDetail.Normal, null)[0].CommentLinesLeftOut);
     }
 
-    // Over every eighth stored program; the other ones by AllStoredPrograms.
+    // Over every eighth stored program, and one that has an entry of each kind whichever those are; the other ones by AllStoredPrograms.
     [Fact]
     public void StoredProgramsAreOutlined() => Sweep(8);
 
@@ -172,7 +172,8 @@ public sealed class OutlineTest
     // name of an entry means this declaration and no other, for a question and for an edit; an entry without one has a twin that is written alike.
     private static void Sweep(int step)
     {
-        var (programs, counts) = (WrittenDeclarationsTest.Programs().Where((_, i) => i % step == 0).ToArray(), new int[4]);
+        const string EachKind = "struct S<T>\n    Self is Stream when T is Copy\n        associate Item is T\n    Self is Show when T is Equatable\n        associate Item is i32\n#if linux\nfunc f() => 1\n";
+        var (programs, counts) = (WrittenDeclarationsTest.Programs().Where((_, i) => i % step == 0).Append((Name: "each kind", Source: EachKind)).ToArray(), new int[4]);
         var differences = programs.AsParallel().SelectMany(x => Differences(x.Source, counts).Select(y => $"{x.Name}: {y}")).Order(StringComparer.Ordinal).ToArray();
         TestContext.Current.SendDiagnosticMessage($"{programs.Length} programs: {string.Join(", ", new[] { "entries", "without a name", "excluded", "with a premise" }.Zip(counts))}");
         Assert.True(differences.Length == 0, $"{differences.Length}\n{string.Join('\n', differences.Take(40))}");

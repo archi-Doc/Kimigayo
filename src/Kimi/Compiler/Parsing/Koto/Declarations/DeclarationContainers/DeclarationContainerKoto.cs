@@ -32,11 +32,14 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
     /// <summary>The member state of one Declaration Container body, shared by its directive targets and arms (SPEC 19.4).</summary>
     /// <param name="parseDeclarationContainers">Whether nested Declaration Containers are accepted.</param>
     /// <param name="acceptsTypeConstraints">Whether this fragment may still define the container's Constraints.</param>
-    private struct MemberParseState(bool parseDeclarationContainers, bool acceptsTypeConstraints)
+    /// <param name="slots">The generic parameters of this fragment's own header, if any.</param>
+    private struct MemberParseState(bool parseDeclarationContainers, bool acceptsTypeConstraints, IReadOnlyList<TypeKoto>? slots)
     {
         public readonly bool ParseDeclarationContainers = parseDeclarationContainers;
 
         public readonly bool AcceptsTypeConstraints = acceptsTypeConstraints;
+
+        public readonly IReadOnlyList<TypeKoto>? Slots = slots;
 
         public DeclarationOrder DeclarationOrder;
     }
@@ -573,7 +576,8 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
 
     /// <summary>Parses the body supported by this Declaration Container kind.</summary>
     /// <param name="reader">The token reader.</param>
-    public abstract void Parse(ref TokenReader reader);
+    /// <param name="slots">The generic parameters of the header above this body, those of the fragment and not of the first one; <see langword="null"/> without a header.</param>
+    public abstract void Parse(ref TokenReader reader, IReadOnlyList<TypeKoto>? slots = null);
 
     /// <summary>Creates a container of this kind outside the tree that parses members for this container and registers nothing in it.</summary>
     /// <param name="codeContext">The code context.</param>
@@ -700,14 +704,16 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
     /// <summary>Parses the member declarations of a block body.</summary>
     /// <param name="reader">The token reader.</param>
     /// <param name="parseDeclarationContainers">Whether nested Declaration Containers are accepted.</param>
-    protected void ParseMembers(ref TokenReader reader, bool parseDeclarationContainers)
+    /// <param name="slots">The generic parameters of the header above this body, if any.</param>
+    protected void ParseMembers(ref TokenReader reader, bool parseDeclarationContainers, IReadOnlyList<TypeKoto>? slots = null)
     {
         ConsumeBlockStart(ref reader);
         var list = new MemberItems(
             this,
             new MemberParseState(
                 parseDeclarationContainers,
-                this.TakesConstraints && !this.constraintsSupplied));
+                this.TakesConstraints && !this.constraintsSupplied,
+                slots));
         reader.Depth++; // The members lie one level below their container (DECISIONS BU-112).
         Parser.ParseItemList(ref reader, ref list, out var markers);
         reader.Depth--;
@@ -787,7 +793,7 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
 
         if (reader.CurrentTokenKind == TokenKind.StartBlock)
         {
-            container.Parse(ref reader);
+            container.Parse(ref reader, declaration.GenericArguments);
         }
         else if (container is EnumKoto)
         {
@@ -1170,14 +1176,7 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
 
             // The checks of the Constraint item are located at its subject, read before the Constraint is parsed.
             var subject = reader.CurrentTokenRange;
-            if (!acceptsTypeConstraints && reader.CurrentTokenKind != TokenKind.Self)
-            {
-                reader.Diagnostic.Add(reader.CurrentTokenRange, DiagnosticCode.DuplicateTypeConstraintDefinition_Kd);
-                reader.SkipUntil(TokenKind.Separator, TokenKind.EndBlock);
-                return;
-            }
-
-            var constraint = Parser.ParseTypeConstraint(ref reader, finishLine: false);
+            var constraint = Parser.ParseTypeConstraint(ref reader);
             if (reader.IsCurrentIdentifier("when"))
             {
                 var premises = Parser.ParseConformanceConditions(ref reader, constraint);
@@ -1194,20 +1193,15 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
                 return;
             }
 
-            Parser.RecoverUngroupedNegation(ref reader, constraint);
-            if (!acceptsTypeConstraints)
+            Parser.EndConstraint(ref reader, constraint, reader.InDirective ? null : state.Slots);
+            if (acceptsTypeConstraints)
+            {
+                CheckDeclarationOrder(ref reader, ref state.DeclarationOrder, DeclarationOrder.TypeConstraint, subject);
+                this.AddTypeConstraint(constraint);
+            }
+            else
             {
                 reader.Diagnostic.Add(subject, DiagnosticCode.DuplicateTypeConstraintDefinition_Kd);
-                reader.SkipUntil(TokenKind.Separator, TokenKind.EndBlock);
-                return;
-            }
-
-            CheckDeclarationOrder(ref reader, ref state.DeclarationOrder, DeclarationOrder.TypeConstraint, subject);
-            reader.ExpectLineEnd(bodyMayFollow: true);
-            if (constraint is not null)
-            {
-                Parser.ParseCallableEffects(ref reader, constraint);
-                this.AddTypeConstraint(constraint);
             }
 
             return;

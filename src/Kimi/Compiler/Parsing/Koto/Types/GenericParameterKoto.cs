@@ -27,6 +27,9 @@ public sealed class GenericParameterKoto : TypeKoto
     /// <inheritdoc/>
     public override SemanticsKind SemanticsKind => this.SemanticsParameter is null ? SemanticsKind.Owner : SemanticsKind.Parameter;
 
+    /// <summary>Gets the slot as a message names it: what it declares, without its requirement.</summary>
+    internal string DisplayName => this.SemanticsParameter is null ? this.Identifier : $"{this.SemanticsParameter}/{this.Identifier}";
+
     /// <summary>Gets the Constraint Clauses of the slot's declaration, those written on its slots first (SPEC 8.2.1).</summary>
     internal IReadOnlyList<Koto> DeclarationConstraints => this.Parent switch
     {
@@ -38,13 +41,7 @@ public sealed class GenericParameterKoto : TypeKoto
     /// <inheritdoc/>
     public override void WriteTo(ref IndentedStringBuilder builder)
     {
-        if (this.SemanticsParameter is not null)
-        {
-            builder.Append(this.SemanticsParameter);
-            builder.Append('/');
-        }
-
-        builder.Append(this.Identifier);
+        builder.Append(this.DisplayName);
         var clauses = this.DeclarationConstraints;
         var word = TokenKind.Is;
         for (var i = 0; i < clauses.Count; i++)

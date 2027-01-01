@@ -17,7 +17,7 @@ public sealed partial class MirBorrowsTest
             public init(r: ref{w}/Cel) => self.r = r
             drop => ()
         group Del
-            public func keepCel(slot: uniq/ref{origin a}/Cel, v: ref{a}/Cel) => slot@follow = v
+            public func keepCel {origin a} (slot: uniq/ref{a}/Cel, v: ref{a}/Cel) => slot@follow = v
             public func seeCel(c: ref/Cel) => ()
 
         """;
@@ -182,6 +182,88 @@ public sealed partial class MirBorrowsTest
                         self.view = r
                     drop
                         self.view = self.u@follow@ref
+
+                """));
+
+    // SPEC 6.3.4, 6.3.5, 16.2 (DECISIONS R7-M939; PLAN G166): a constructor's exit request asks for initialization alone, so an exclusive Loan of an
+    // own Field ends in time where its last use is in the Scope Exit: a guard's `drop` (guarded), also at an early `return` (early), at one
+    // in a loop's turn (turns) and with a second guard through the first (through), a `defer` (deferred), and one that writes the Field after the
+    // later guard's `drop` (deferFirst). Invalid: a `defer` that writes under an earlier guard (deferLast), two guards of one Field (twice), a
+    // guard through a later one (crossed), and a `defer` that stores an exclusive reference's Reborrow beside it, held at the delivery (oKept).
+    [Fact]
+    public void AFieldsExclusiveLoanMayEndInTheScopeExit()
+        => Assert.Equal(
+            ["init: self.cel = oLast@move", "init: self.cel@uniq", "init: let outer = Hold.init(self.cel@uniq)", "init: self.u = oKept"],
+            AnchorProblems(DeliveryShapes + """
+                struct Hold {origin h}
+                    public let u: uniq{h}/Cel
+                    public init(u: uniq{h}/Cel) => self.u = u
+                    drop => self.u.n += 1
+                struct Guarded
+                    public var cel: Cel
+                    public init()
+                        self.cel = Cel.init()
+                        let hold = Hold.init(self.cel@uniq)
+                struct Early
+                    public var cel: Cel
+                    public var n: i32
+                    public init(flag: bool)
+                        self.cel = Cel.init()
+                        let hold = Hold.init(self.cel@uniq)
+                        self.n = 1
+                        if flag => return
+                        hold.u.n = 2
+                struct Turns
+                    public var cel: Cel
+                    public init()
+                        self.cel = Cel.init()
+                        for n in 0..3
+                            let hold = Hold.init(self.cel@uniq)
+                            if n == 1 => return
+                struct Through
+                    public var cel: Cel
+                    public init()
+                        self.cel = Cel.init()
+                        let outer = Hold.init(self.cel@uniq)
+                        let inner = Hold.init(outer.u@follow@uniq)
+                struct Deferred
+                    public var cel: Cel
+                    public init()
+                        self.cel = Cel.init()
+                        let r = self.cel@uniq
+                        defer => r.n = 3
+                struct DeferFirst
+                    public var cel: Cel
+                    public init()
+                        self.cel = Cel.init()
+                        defer => self.cel = Cel.init()
+                        let hold = Hold.init(self.cel@uniq)
+                struct DeferLast
+                    public var cel: Cel
+                    public init(oLast: Cel)
+                        self.cel = Cel.init()
+                        let hold = Hold.init(self.cel@uniq)
+                        defer => self.cel = oLast@move
+                struct Twice
+                    public var cel: Cel
+                    public init()
+                        self.cel = Cel.init()
+                        let first = Hold.init(self.cel@uniq)
+                        let second = Hold.init(self.cel@uniq)
+                struct Crossed
+                    public var cel: Cel
+                    public init()
+                        self.cel = Cel.init()
+                        var late: Option<Hold> = .None
+                        let outer = Hold.init(self.cel@uniq)
+                        late = .Some(Hold.init(outer.u@follow@uniq))
+                struct Kept {origin a}
+                    public var u: uniq{a}/Cel
+                    public var w: uniq{a}/Cel
+                    public init(oKept: uniq{a}/Cel, y: uniq{a}/Cel)
+                        self.u = oKept
+                        self.w = y
+                        defer => self.w = self.u@follow@uniq
 
                 """));
 
@@ -391,7 +473,7 @@ public sealed partial class MirBorrowsTest
                     var h = SelfPin.init(b, r: c)
                     h.view = h.u@follow@ref
                     take(h@move)
-                func returned(b: uniq{origin a}/Cel, c: ref{a}/Cel) -> SelfPin{a}
+                func returned {origin a} (b: uniq{a}/Cel, c: ref{a}/Cel) -> SelfPin{a}
                     var h = SelfPin.init(b, r: c)
                     h.view = h.u@follow@ref
                     return h@move
@@ -400,11 +482,11 @@ public sealed partial class MirBorrowsTest
                     t.1 = t.0@follow@ref
                     let m = t@move
                     let k = m.1.n
-                func tupleReturned(b: uniq{origin a}/Cel, c: ref{a}/Cel) -> (uniq{a}/Cel, ref{a}/Cel)
+                func tupleReturned {origin a} (b: uniq{a}/Cel, c: ref{a}/Cel) -> (uniq{a}/Cel, ref{a}/Cel)
                     var t: (uniq{a}/Cel, ref{a}/Cel) = (b, c)
                     t.1 = t.0@follow@ref
                     return t@move
-                func aggregated(b: uniq{origin a}/Cel) -> (ref{a}/Cel, uniq{a}/Cel)
+                func aggregated(b: uniq/Cel) -> (ref{b}/Cel, uniq{b}/Cel)
                     var x = b
                     return (x@follow@ref, x)
                 func scoped(b: uniq/Cel, c: ref/Cel)

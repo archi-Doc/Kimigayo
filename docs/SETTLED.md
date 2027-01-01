@@ -201,7 +201,7 @@
 - **Example:**
 
   ```kimi
-  func pick<s/T>(b: ref/Box<s{origin a}/T>, x: ref{a}/i32) -> ref{b}/i32
+  func pick<s/T>{origin a}(b: ref/Box<s{a}/T>, x: ref{a}/i32) -> ref{b}/i32
       s is owner or ref
       return x // Error: a outlives b holds only in the ref case.
   ```
@@ -215,7 +215,7 @@
 - **Example:**
 
   ```kimi
-  func detach<s/T>(b: uniq/Box<s{origin a}/T>) -> uniq{a}/T
+  func detach<s/T>{origin a}(b: uniq/Box<s{a}/T>) -> uniq{a}/T
       s is uniq
       return b.item@follow@uniq // Error: the result also depends on b.
   ```
