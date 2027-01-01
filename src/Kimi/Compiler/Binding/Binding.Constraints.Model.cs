@@ -239,6 +239,9 @@ internal sealed class ConstraintEnvironment
     // The facts that are no identity and file no row of a subject (Binding.RowAtom), in Facts' order: what Binding.Supply reads fact by fact.
     internal List<BoundConstraint> UnfiledFacts { get; } = new();
 
+    // The facts about the Semantics of one Type alone (Binding.SemanticsSubject), in Facts' order: what Binding.AdmittedSemantics reads.
+    internal List<BoundConstraint> SemanticsFacts { get; } = new();
+
     // Whether a body's function's own premises are expanded in the pass (Binding.SupplyOwnPremises, the one caller of MarkSupplied).
     internal bool Supplied { get; private set; }
 
@@ -589,6 +592,11 @@ internal sealed class ConstraintEnvironment
         {
             this.UnfiledFacts.Add(fact);
         }
+
+        if (Binding.SemanticsSubject(fact) is not null)
+        {
+            this.SemanticsFacts.Add(fact);
+        }
     }
 
     // Files every fact anew, in Facts' order.
@@ -596,6 +604,7 @@ internal sealed class ConstraintEnvironment
     {
         this.IdentityFacts.Clear();
         this.UnfiledFacts.Clear();
+        this.SemanticsFacts.Clear();
         this.HasAssociatedProjection = false;
         this.ReadsView = false;
         this.HasTypeIdentity = this.Cut is not null;

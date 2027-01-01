@@ -17,6 +17,9 @@ namespace Kimi.Compiler;
 //   clause may make two Origins one where the text names one of them once.
 public sealed partial class Binding
 {
+    // The header in judgment (JudgeHeader): the uses of each good Name.
+    private readonly Dictionary<string, HeaderUses> headerUses = new(StringComparer.Ordinal);
+
     // The Name that a header declares as `name`, the first of two, or null.
     private static IdentifierNameKoto? HeaderName(OriginEntries header, string name)
     {
@@ -134,82 +137,98 @@ public sealed partial class Binding
         return false;
     }
 
-    // SPEC 15.3.4 (Superfluous declarations): the headers' good Names, judged behind the bodies, which may use one.
+    // SPEC 15.3.4 (Superfluous declarations): the headers' good Names, judged behind the bodies, which may use one. A header's Names come first in the list.
     private void JudgeOriginHeaders()
     {
         foreach (var names in this.discoveredOrigins.Values.In(this.pass))
         {
-            foreach (var (_, declared) in ((OriginNameList)names!).Places)
+            if (((OriginNameList)names!).Places is [(_, { Parent: { } signature and not TypeSemanticsKoto }), ..] places)
             {
-                if (declared is IdentifierNameKoto { Parent: not TypeSemanticsKoto } name && this.RefusalOf(name) is null)
-                {
-                    this.JudgeHeaderName(name);
-                }
+                this.JudgeHeader(signature, places);
             }
         }
     }
 
-    // The uses of a header's good Name in a part of its declaration, or null where the parser refused some of the part, which may hold any (OriginUseWalk). A
-    // parameter of a nested signature and an inner local may have the Name too (SPEC 15.3.4), so what the Name finds at the use decides. The list is the
-    // walk's own, the next question's too.
-    private List<Koto>? UsesOf(IdentifierNameKoto name, Koto part)
+    // The good Names of one header, by the uses of the written Names, which one walk of a part counts for all of them (CountUses): a projection of an input,
+    // `{p}`, is none, whatever Origin it is. An operand of a meet is no place that an input's Name or an omission says.
+    private void JudgeHeader(Koto signature, List<(SourceSpan Span, Koto? Name)> places)
     {
-        var uses = (this.originUseWalk ??= new()).Find(name.IdentifierName, part);
-        uses?.RemoveAll(use => this.OriginTargetOf(name.IdentifierName, use, this.ConstraintScope(use)) is not { Kind: OriginTargetKind.Scalar or OriginTargetKind.Duplicate } found ||
-            !ReferenceEquals(found.Signature ?? found.Scope!.Owner, name.Parent));
-        return uses;
-    }
+        this.headerUses.Clear();
+        foreach (var (_, declared) in places)
+        {
+            if (declared is IdentifierNameKoto { Parent: not TypeSemanticsKoto } name && this.RefusalOf(name) is null)
+            {
+                this.headerUses.Add(name.IdentifierName, default);
+            }
+        }
 
-    // One such Name, by the uses of the written Name: a projection of an input, `{p}`, is none, whatever Origin it is. An operand of a meet is no place
-    // that an input's Name or an omission says.
-    private void JudgeHeaderName(IdentifierNameKoto name)
-    {
-        var (signature, site) = (name.Parent!, this.FactSite(name));
-        var (count, input, use) = (0, -1, (Koto?)null);
         for (var i = 0; i < InputCount(signature); i++)
         {
-            if (InputType(signature, i) is not { } type)
+            if (InputType(signature, i) is { } type && !this.CountUses(signature, type, i))
+            {
+                return;
+            }
+        }
+
+        var (read, whole) = (ResultType(signature) is not { } result || this.CountUses(signature, result), (bool?)null);
+        foreach (var (_, declared) in places)
+        {
+            if (declared is not IdentifierNameKoto name || !this.headerUses.TryGetValue(name.IdentifierName, out var uses))
             {
                 continue;
             }
 
-            if (this.UsesOf(name, type) is not { } uses)
-            {
-                return;
-            }
-
-            if (uses.Count != 0)
-            {
-                (count, input, use) = (count + uses.Count, i, uses[0].Parent);
-            }
-        }
-
-        if (count == 0)
-        {
-            if (ResultType(signature) is not { } result || this.UsesOf(name, result) is { Count: 0 })
+            var (site, use) = (this.FactSite(name), uses.Around);
+            if (read && uses is { Inputs: 0, Result: 0 })
             {
                 this.Record(name, BindingRequirement.InvalidOrigin, [new(ProblemFactKind.Reason, site, (long)HeaderFault.Unplaced)]);
             }
 
-            return;
-        }
+            while (use is ParenthesizedKoto)
+            {
+                use = use.Parent;
+            }
 
-        while (use is ParenthesizedKoto)
-        {
-            use = use.Parent;
-        }
+            // Braces that are refused have their record, and say nothing of the header (SPEC 23.1.2).
+            if (uses.Inputs != 1 || use is not TypeSemanticsKoto place || this.RefusedOrigins(place) || InputType(signature, uses.Input) is not { } written || !MayOmit(place, written, signature))
+            {
+                continue;
+            }
 
-        // Braces that are refused have their record, and say nothing of the header (SPEC 23.1.2).
-        if (count != 1 || use is not TypeSemanticsKoto place || this.RefusedOrigins(place) || InputType(signature, input) is not { } written || !MayOmit(place, written, signature))
-        {
-            return;
-        }
-
-        var reached = Reaches(written, place);
-        if (reached || this.UsesOf(name, signature) is [_])
-        {
-            var fault = reached ? HeaderFault.Named : HeaderFault.Omitted;
-            this.Record(name, BindingRequirement.InvalidOrigin, [new(ProblemFactKind.Reason, site, (long)fault), new(ProblemFactKind.Related, this.FactSite(place), 0), new(ProblemFactKind.Count, site, input)]);
+            var reached = Reaches(written, place);
+            if (reached || ((whole ??= this.CountUses(signature, signature)) && this.headerUses[name.IdentifierName].All == 1))
+            {
+                var fault = reached ? HeaderFault.Named : HeaderFault.Omitted;
+                this.Record(name, BindingRequirement.InvalidOrigin, [new(ProblemFactKind.Reason, site, (long)fault), new(ProblemFactKind.Related, this.FactSite(place), 0), new(ProblemFactKind.Count, site, uses.Input)]);
+            }
         }
     }
+
+    // Counts the uses of the header's Names in a part of its declaration: its input `input`, else its result or all of it. False where the parser refused some
+    // of the part, which may hold any (OriginUseWalk).
+    private bool CountUses(Koto signature, Koto part, int input = -1)
+    {
+        var uses = (this.originUseWalk ??= new()).Find(null, part);
+        for (var i = 0; i < (uses?.Count ?? 0); i++)
+        {
+            var name = OriginParts(uses![i], out _, out _, out _)!;
+            if (this.headerUses.TryGetValue(name, out var counted) && this.FindsHeader(name, uses[i], signature))
+            {
+                this.headerUses[name] = input >= 0 ? counted with { Inputs = counted.Inputs + 1, Input = input, Around = uses[i].Parent }
+                    : ReferenceEquals(part, signature) ? counted with { All = counted.All + 1 } : counted with { Result = counted.Result + 1 };
+            }
+        }
+
+        return uses is not null;
+    }
+
+    // Whether a written Name finds the one in the header of `signature`. A parameter of a nested signature and an inner local may have the Name too (SPEC
+    // 15.3.4), so what it finds at the use decides.
+    private bool FindsHeader(string name, Koto use, Koto signature)
+        => this.OriginTargetOf(name, use, this.ConstraintScope(use)) is { Kind: OriginTargetKind.Scalar or OriginTargetKind.Duplicate } found &&
+            ReferenceEquals(found.Signature ?? found.Scope!.Owner, signature);
+
+    // The uses of a header's Name (CountUses): those in the inputs, with the last input that has one and what stands around it there, in the result, and in the
+    // whole declaration, which is read where a judgment asks for it.
+    private readonly record struct HeaderUses(int Inputs, int Input, Koto? Around, int Result, int All);
 }
