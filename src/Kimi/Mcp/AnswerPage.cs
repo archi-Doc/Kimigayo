@@ -161,6 +161,37 @@ internal static class AnswerPage
         static (string Text, string Json) Form(ProposalsAnswer part) => (AnswerText.Of(part), JsonSerializer.Serialize(part, McpJsonContext.Plain.ProposalsAnswer));
     }
 
+    /// <summary>Forms the answer of an apply. Nothing continues it, so each list that does not fit says how many it has, and shows its first entries.</summary>
+    /// <param name="whole">The whole answer.</param>
+    /// <param name="named">The files of which it tells that they stand otherwise than the client knew them.</param>
+    /// <param name="maximum">The most UTF-16 units of each form.</param>
+    /// <returns>Both forms.</returns>
+    /// <exception cref="TryException">What always stands does not fit.</exception>
+    public static (string Text, string Json) Cut(ApplyAnswer whole, out string[] named, int maximum = Maximum)
+    {
+        int[] counts = [whole.Checked?.Count ?? 0, whole.Candidates?.Count ?? 0, whole.Documents.Count, whole.Changed?.Count ?? 0, whole.Standing?.Count ?? 0, whole.NotChecked?.Count ?? 0];
+        var (shown, best) = Fill(0, counts.Sum(), (maximum, maximum), x => Form(Page(x))) ?? throw new TryException(new(TryFailureKind.TooLarge, Invariant($"What an answer says of an apply in any case is longer than {maximum} characters.")));
+        var page = Page(shown);
+        named = [.. (page.Changed?.Items ?? []).Select(static x => x.File), .. (page.Documents.Items ?? []).Where(static x => x.Outcome == DocumentOutcome.Conflict).Select(static x => x.File)];
+        return best;
+
+        static (string Text, string Json) Form(ApplyAnswer part) => (AnswerText.Of(part), JsonSerializer.Serialize(part, McpJsonContext.Plain.ApplyAnswer));
+
+        // What is needed most gets its room first.
+        ApplyAnswer Page(int taken)
+        {
+            return whole with { Checked = Next(whole.Checked), Candidates = Next(whole.Candidates), Documents = Next(whole.Documents), Changed = Next(whole.Changed), Standing = Next(whole.Standing), NotChecked = Next(whole.NotChecked) };
+
+            [return: NotNullIfNotNull(nameof(list))]
+            AnswerList<T>? Next<T>(AnswerList<T>? list)
+            {
+                var own = Math.Min(taken, list?.Count ?? 0);
+                taken -= own;
+                return First(list, own);
+            }
+        }
+    }
+
     /// <summary>Forms a failure, with as many of the projects that it lists as fit, or of the places or documents that it lists for each edit; where the edits do not fit with
     /// one place each, with as many edits as do.</summary>
     /// <param name="failure">The failure.</param>
@@ -172,7 +203,7 @@ internal static class AnswerPage
         var most = Math.Max(failure.Projects?.Items!.Length ?? 0, edits.Max(static x => x.Places?.Items!.Length ?? x.Gaps?.Items!.Length) ?? 0);
         return Fill(1, most, (Maximum, Maximum), taken => Form(Shown(edits.Length, taken) with { Projects = First(failure.Projects, taken) }))?.Best ??
             Fill(1, edits.Length, (Maximum, Maximum), taken => Form(Shown(taken, 1) with { Projects = null }))?.Best ??
-            Form(new(failure.Failure, failure.Message, failure.Reason, failure.Argument));
+            Form(new(failure.Failure, failure.Message, failure.Reason, failure.Argument) { Answer = failure.Answer });
 
         TryFailure Shown(int count, int places)
         {

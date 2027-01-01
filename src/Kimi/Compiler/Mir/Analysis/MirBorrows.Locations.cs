@@ -36,7 +36,7 @@ internal sealed partial class MirBorrows
         {
             var into = !terminates && statement.Kind == MirStatementKind.Assign ? statement.Place : default(MirPlace?);
             into = terminates && this.body.Blocks[block].Terminator is { Kind: MirTerminatorKind.Call, Target: >= 0, Place: var result } ? result : into;
-            this.Gather(state, at, into is { Projection: 0, Root: >= 0 and var whole } ? whole : -1);
+            this.Gather(state, at, into is { } stored ? this.Replaced(stored) : -1);
         }
 
         for (var a = 0; a < accessed; a++)

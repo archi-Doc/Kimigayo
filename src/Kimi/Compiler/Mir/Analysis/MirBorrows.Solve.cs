@@ -4,7 +4,7 @@ namespace Kimi.Compiler.Mir;
 
 // A5's view loop (A3 5, Carrying, with E8): Run checks a body under the selected view, once, and once more where a call has a projection that
 // names Origins (naming; MirBorrows.Outliving). A conflict that either run finds is the view's, one record as two views' are (MirReport.Add). A run
-// takes the view's Loans, its positions and slots (MirBorrows.Reaching), its holders (MirBorrows.Holders), endings, touches, the copies' entries
+// takes the view's Loans, its positions and slots (MirBorrows.Reaching), endings, touches, the copies' entries
 // and the passed fact (MirBorrows.Passes), then holder liveness backward and carrying forward over the dataflow's chains, each slot's set joined
 // by node union, then the checks replay and R26-access's pass
 // (MirBorrows.Defaults). A block's locations are carried in order, each planned on the state before it (Transfer, MirBorrows.Carrying), checked
@@ -73,7 +73,6 @@ internal sealed partial class MirBorrows
         this.Readings();
         this.Reservations();
         this.Caused(); // Rule W's elements (MirBorrows.Causes).
-        this.Holders();
         this.Escapes();
         this.Endings();
         this.Touches();
@@ -83,8 +82,7 @@ internal sealed partial class MirBorrows
             return; // The passed fact's arena over the byte limit (MirBorrows.Passes, R4-M15a).
         }
 
-        var words = (this.holderCount + 63) >> 6;
-        var state = flow.Prepare((this.flowHolders + 63) >> 6, this.flowSlotCount, Math.Max(words, this.slotCount), out var arena);
+        var state = flow.Prepare(this.FlowWords, this.flowSlotCount, Math.Max(this.LiveWords, this.slotCount), out var arena);
         if (state is null)
         {
             MirDataflow.StorageLimit(this.program.Problems, this.body, MirCases.Every(this.body), MirStorageTable.Loans, arena); // R4-M15a.

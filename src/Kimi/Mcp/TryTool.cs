@@ -37,6 +37,7 @@ internal sealed class TryTool(ClientStates client)
             "The answer gives the verdict, what was not checked, each diagnostic with its place and source line, and a state number. " +
             "Send that number as \"base\" to check the same files again with another target, mode or debug setting, whatever changed since. " +
             "With \"base\" and \"edits\" it checks edits before they are written: they are made in memory, no file is changed, and the answer shows the edited lines and the number of the candidate, which you can edit further. " +
+            "The answer on a candidate ends with the request by which `apply` writes it to the files. " +
             "An edit takes the place of a text that you quote or, without a quotation, of a declaration that you name, such as Type.init, or of a part of it. " +
             "A repair that a diagnostic offers is such an edit: send the text that the answer gives with it. " +
             "Alternatives can be sent in one call: each proposal is checked by itself. " +
@@ -66,7 +67,8 @@ internal sealed class TryTool(ClientStates client)
             var (states, now) = (asked.Edits is { } edits ? this.Prepare(edits, basis, key.Target, key.Debug, stop) : [new(basis, null, [])], from is null);
 
             // A state that the request names is asked for, too: a candidate does not release its own base.
-            var (after, released) = client.Held.With([.. states.Select(static x => x.State), basis, .. compared is null ? Array.Empty<HeldState>() : [compared], .. (asked.Edits ?? []).SelectMany(static x => x).Where(static x => x.As is not null).Select(x => client.Find(x.As!, "as", project))]);
+            HeldState[] made = asked.Edits is null ? [] : [.. states.Select(static x => x.State)];
+            var (after, released) = client.With(made, basis, [.. compared is null ? Array.Empty<HeldState>() : [compared], .. (asked.Edits ?? []).SelectMany(static x => x).Where(static x => x.As is not null).Select(x => client.Find(x.As!, "as", project))]);
 
             var (below, earlier) = ((ProjectsBelow?)null, (CheckUnitResult[]?)null);
             var answers = states.ConvertAll(Answer);
@@ -75,12 +77,11 @@ internal sealed class TryTool(ClientStates client)
             var (text, json) = answers is [var one] ? AnswerPage.Cut(one, asked with { Base = one.State.Number }, out named) : AnswerPage.Cut(ProposalsAnswer.Of([.. answers], asked));
             return (text, json, false, () =>
             {
-                foreach (var ((state, _, _), whole) in states.Zip(answers))
+                client.Keep((after, released), basis, now, named.Select(static x => x.File), made);
+                foreach (var (state, whole) in states.Zip(answers))
                 {
-                    state.Begun[key] = whole;
+                    state.State.Begun[key] = whole;
                 }
-
-                client.Keep((after, released), basis, now, named.Select(static x => x.File), asked.Edits is null ? [] : [.. states.Select(static x => x.State)]);
             });
 
             // The whole answer on a state. A continuation shows more of the one that was begun, which is not made again. Only an answer about the disk's state
@@ -96,7 +97,7 @@ internal sealed class TryTool(ClientStates client)
                         number,
                         project.Input,
                         session.IsProjectFile ? below ??= ProjectsBelow.Look(client.Folder, stop) : null,
-                        now ? project.Known.ChangedIn(state.Snapshot) : null,
+                        now ? client.Known.ChangedIn(state.Snapshot) : null,
                         compared is null ? null : (after.Number(project, compared.Id), UnitDifference.Of(compared.Snapshot, earlier ??= Earlier(compared.Snapshot), state.Snapshot, check.Document.Units, compared == basis ? x.Changes?.Changes : null))) with
                     {
                         Edited = x.Changes is null ? null : AnswerList<EditedItem>.Of(EditedItem.Of(x.Changes, Path.GetDirectoryName(project.Input.Value)!)) with { Since = edited },
@@ -104,7 +105,16 @@ internal sealed class TryTool(ClientStates client)
                     };
                 }
 
-                return whole with { State = ClientStates.Describe(state, after, now, x.Changes is null ? null : basis), Released = released.Length == 0 ? null : after.Names(released) };
+                var described = ClientStates.Describe(state, after, now, x.Changes is null ? null : basis);
+                var (request, none) = described is { Candidate: true, Now: false } ? client.Request(state, after, client.Answers + 1, x.Changes is null ? null : basis, null).For(number) : default;
+                return whole with
+                {
+                    Answer = client.Answers + 1,
+                    State = described,
+                    Apply = request,
+                    NoApply = none,
+                    Released = released.Length == 0 ? null : after.Names(released),
+                };
             }
 
             // The units of the state compared with; one whose project does not have the target has none.

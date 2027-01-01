@@ -274,7 +274,7 @@ public sealed class McpAnswerTest
 
     private static SnapshotCheck Check(params CheckUnitResult[] units) => new(CheckDocument.Create(units), ["target"], TestPresence.Yes, false);
 
-    private static TryAnswer Create(params CheckUnitResult[] units) => TryAnswer.Create(Check(units), "0123456789ab", App, null, null, null);
+    private static TryAnswer Create(params CheckUnitResult[] units) => TryAnswer.Create(Check(units), "0123456789ab", App, null, null, null) with { Answer = 1 };
 
     private static string AssertForms(TryAnswer answer)
     {

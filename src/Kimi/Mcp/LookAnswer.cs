@@ -31,6 +31,8 @@ internal sealed record LookAnswer
 
     public bool Checked { get; }
 
+    public required int Answer { get; init; }
+
     public required CheckedState State { get; init; }
 
     public required string Project { get; init; }

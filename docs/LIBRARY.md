@@ -437,7 +437,7 @@ Validation accepts Unicode scalar encodings exactly; it rejects malformed UTF-8 
 
 | Common member | Guarantee |
 | --- | --- |
-| `length: isize`, `capacity: isize` (getters, `ref/Self`) | Committed byte count and total capacity. |
+| `length: isize`, `capacity: isize` (stored, set by the buffer alone) | Committed byte count and total capacity; reading one is no use of the lent array. |
 | `bytes(self: ref/Self) -> Slice<u8>{self}` | Views committed bytes only. |
 | `text(self: ref/Self) -> Result<Text.Utf8Slice{self}, Text.InvalidUtf8>` | Validates the unvalidated suffix without recording success. |
 | `validate(self: uniq/Self) -> Result<(), Text.InvalidUtf8>` | Records validation only on complete success; failure changes nothing. |

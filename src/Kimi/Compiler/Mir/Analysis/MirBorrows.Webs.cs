@@ -109,7 +109,7 @@ internal sealed partial class MirBorrows
                     this.spotFlows[f] = this.spotFlows[f] with { From = this.InWeb(this.spotFlows[f].From) };
                 }
 
-                var (_, _, start, result, after, end) = this.deliveries[location];
+                var (_, _, start, result, after, end, _) = this.deliveries[location];
                 var places = CollectionsMarshal.AsSpan(this.placeSpots);
                 this.InWebs(places[start..result]);
                 this.InWebs(places[after..end]);

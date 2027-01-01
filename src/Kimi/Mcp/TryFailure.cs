@@ -19,9 +19,12 @@ internal enum TryFailureKind : byte
     PlaceNotDecided,
     Conflict,
     InvalidChangeSet,
+    UnsupportedCapability,
 }
 
-/// <summary>What is wrong with an invalid request.</summary>
+/// <summary>What is wrong with an invalid request. The last four are those of <c>apply</c>. NeverStood: the disk was never the state from which the candidate is to be written,
+/// as far as the client knows. NotMadeFromIt: the candidate does not come from that state by the client's edits. OtherDocuments: others differ between the two than the
+/// request names. NoSuchAnswer: no answer had the number.</summary>
 internal enum RefusalReason : byte
 {
     UnknownArgument,
@@ -38,6 +41,10 @@ internal enum RefusalReason : byte
     RepairOfAnotherCheck,
     NoSuchRepair,
     NotToldYet,
+    NeverStood,
+    NotMadeFromIt,
+    OtherDocuments,
+    NoSuchAnswer,
 }
 
 /// <summary>What the text of a failure says for its tool.</summary>
@@ -70,8 +77,14 @@ internal sealed record TryFailure(TryFailureKind Failure, string Message, Refusa
 
     public AnswerList<FailedEdit>? Edits { get; init; }
 
+    /// <summary>Gets the number of the answer, where the call is remembered though it failed.</summary>
+    public int? Answer { get; init; }
+
     /// <summary>Gets why a place that is asked about is none: an edit's failure, without an edit.</summary>
     public FailedEdit? Place { get; init; }
+
+    /// <summary>Gets the documents that an apply would have to name.</summary>
+    public ApplyDocuments? Documents { get; init; }
 
     public ToolRequest? Next { get; init; }
 }
@@ -121,11 +134,14 @@ internal sealed record FailedEdit(int? Proposal, int? Edit, TryFailureKind Failu
         string Name(SourceIdentity document) => DiagnosticText.Bound(TryAnswer.Name(document.Value, folder), DiagnosticLimits.NoteLength).Text;
     }
 
+    // What stands last in a name, without its lists, which may stand in one another.
+    private static string LastName(string name) => Regex.Replace(name, @"\s*(?:<(?:->|[^<>])*>|\([^()]*\))", string.Empty) is var bare && bare.Length != name.Length ? LastName(bare) : name.Split('.')[^1];
+
     private static string Sentence(EditFailure x, string file, string folder, string number, string name, string text, string searched) => x.Reason switch
     {
         EditReason.NoPlace => $"In state {number} {text} does not have this quotation. It must stand there character by character, blanks too; only the kinds of line ends count as one. No similar place was looked for.",
         EditReason.SeveralPlaces => Invariant($"{text} has this quotation {x.Found} times, and it must stand there exactly once. Quote more of the text around the place that you mean."),
-        EditReason.NoDeclaration => $"No declaration {name} {(x.Search!.Gaps.Length == 0 ? "stands" : "could be read")} in {searched}. {(x.Search.Gaps.Length == 0 ? string.Empty : $"That does not say that there is none: {AnswerText.Number(x.Search.Gaps.Length, "source")} could not be read whole. ")}A name begins at the outermost declaration, as in Group.Type.member. Similar names, the library and the dependencies were not searched: call look with {{\"name\":{McpProtocol.Json(Regex.Replace(name, @"\s*(?:<[^<>]*>|\([^()]*\))", string.Empty).Split('.')[^1])}}} to find Names in the project.",
+        EditReason.NoDeclaration => $"No declaration {name} {(x.Search!.Gaps.Length == 0 ? "stands" : "could be read")} in {searched}. {(x.Search.Gaps.Length == 0 ? string.Empty : $"That does not say that there is none: {AnswerText.Number(x.Search.Gaps.Length, "source")} could not be read whole. ")}A name begins at the outermost declaration, as in Group.Type.member. Similar names, the library and the dependencies were not searched: call look with {{\"name\":{McpProtocol.Json(LastName(name))}}} to find Names in the project.",
         EditReason.SeveralDeclarations => Invariant($"{x.Found} declarations in {searched} have{(x.Search!.Gaps.Length == 0 ? string.Empty : ", or may have,")} the name {name}. Send the name behind the place that you mean; where there is none, quote its text."),
         EditReason.StartShared => $"Something else stands in front of {name} on its first line, so it has no whole lines of its own.{Others(x, file)}",
         EditReason.EndUnsure => $"Where {name} ends is not sure: the line shown, or what stands at its end, may be part of it or not.{Others(x, file)}",
