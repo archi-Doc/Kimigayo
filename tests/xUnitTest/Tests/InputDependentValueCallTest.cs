@@ -24,7 +24,7 @@ public class InputDependentValueCallTest
     [InlineData("TwoInputs", Pick + "let p = pick\nlet x = 1\nlet y = 2\nlet r = p(x@ref, y@ref)\nrequire r == 1 else => $abort(\"pick\")")]
     [InlineData("ErasedShared", Box + "let box = Box<i32>.init(item: 8)\nlet g: (ref/Box<i32>) -> ref/i32 = Box<i32>.get\nlet r = g(box@ref)\nrequire r == 8 else => $abort(\"erased\")")]
     [InlineData("ErasedClosure", "let f = func (n: ref/i32) => n\nlet g: (ref/i32) -> ref/i32 = f\nlet n = 7\nrequire g(n@ref) == 7 else => $abort(\"erased closure\")")]
-    [InlineData("ErasedTwoInputs", Pick + "let p: (ref/i32, ref/i32) -> ref/i32 = pick\nlet x = 3\nlet y = 4\nrequire p(x@ref, y@ref) == 3 else => $abort(\"erased pick\")")]
+    [InlineData("ErasedTwoInputs", Pick + "let p: (a: ref/i32, b: ref/i32) -> ref{a and b}/i32 = pick\nlet x = 3\nlet y = 4\nrequire p(x@ref, y@ref) == 3 else => $abort(\"erased pick\")")]
     [InlineData("ExclusiveChain", Bump + "var k: i32 = 1\nlet b = bump\nlet d = b(k@uniq)\nlet e = b(d)\ne@follow = 4\nd@follow = 5\nrequire k == 5 else => $abort(\"chain\")")]
     [InlineData("ErasedExclusive", Bump + "var k: i32 = 1\nlet b: (uniq/i32) -> uniq/i32 = bump\nlet d = b(k@uniq)\nd@follow = 6\nrequire k == 6 else => $abort(\"erased exclusive\")")]
     [InlineData("AfterLastUse", Box + "var box = Box<i32>.init(item: 5)\nlet get = Box<i32>.get\nlet r = get(box@ref)\nrequire r == 5 else => $abort(\"read\")\nbox = Box<i32>.init(item: 6)\nrequire box.get() == 6 else => $abort(\"replaced\")")]

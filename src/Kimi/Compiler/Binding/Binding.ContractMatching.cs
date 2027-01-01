@@ -981,7 +981,13 @@ public sealed partial class Binding
 
             for (var i = 0; i < requirement.GenericArguments.Count; i++)
             {
-                arguments[i] = HirTables.Symbol(requirement)!.Schema!.GenericSlots[i].Symbol.WholeType;
+                var required = arguments[i] = HirTables.Symbol(requirement)!.Schema!.GenericSlots[i].Symbol.WholeType!;
+                if (TryPairLayer(required, out _, out _) && this.HeadOf(required, premises) is { } head)
+                {
+                    // SPEC 8.2.3, 8.6.3: the two slots are one here, so what the requirement leaves to its binder is what the implementation's has in the comparison too.
+                    var given = HirTables.Symbol(implementation)!.Schema!.GenericSlots[i].Symbol.WholeType;
+                    this.AddConstraintFact(environment, this.InternConstraint(new(ConstraintKind.Semantics, given, mask: head.ToMask())));
+                }
             }
 
             // SPEC 15.3.7: the implementation's Origins are solved first (CompareCallableContracts), and its clauses are read under the

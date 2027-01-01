@@ -1430,7 +1430,7 @@ public partial class ContractBindingTest
     [Theory]
     [InlineData("", "(ref/i32) -> i32", "(ref{static}/i32) -> i32", true)]
     [InlineData(" {origin a}", "(ref/i32) -> i32", "(ref{a}/i32) -> i32", true)]
-    [InlineData("", "(ref/i32, ref/i32) -> ref/i32", "(ref/i32, ref{static}/i32) -> ref/i32", true)]
+    [InlineData("", "(a: ref/i32, b: ref/i32) -> ref{a and b}/i32", "(a: ref/i32, ref{static}/i32) -> ref{a}/i32", true)]
     [InlineData("", "(ref/i32, ref{static}/i32) -> i32", "(ref{static}/i32, ref/i32) -> i32", true)]
     [InlineData("", "(ref/i32) -> ref/i32", "(ref/i32) -> ref{static}/i32", true)]
     [InlineData("", "((ref/i32) -> i32) -> i32", "((ref{static}/i32) -> i32) -> i32", true)]

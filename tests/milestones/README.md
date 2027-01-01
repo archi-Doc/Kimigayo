@@ -65,8 +65,8 @@ tests and plan references use the new IDs; there are no compatibility aliases. P
 | [43](Milestone43.kimi) | 38 | Integrated Properties, inheritance, objects, static state and formatting |
 | [44](Milestone44.kimi) | — | Virtual slots, overrides, direct base calls and dispatch by Dynamic Type through views, Items, erased values and handles |
 
-Programs 1–37, 42 and 44 are complete within their recorded boundaries. The remaining main track is
-**38 (inheritance) → 39 (exclusive objects) → 41 (Weak) → OCC-X → 43 (integration)**.
+Programs 1–37, 39, 42 and 44 are complete within their recorded boundaries. The remaining main track is
+**38 (inheritance) → 41 (Weak) → OCC-X → 43 (integration)**.
 Program **40 (shared objects)** is the alternating track; its strong ownership and nonnull
 Option prerequisites precede Weak. The compiler reduction and owner holds in PLAN still govern
 when implementation resumes. Renumbering does not start or complete any compiler work.
@@ -118,7 +118,7 @@ any explicitly recorded owner decision. The pending diagnostic baselines remain 
 | 36 | YES | PASS | PASS (O0/O2) | PASS (O0/O2) | DONE | Non-Copy setter, borrowed getter, standard witness and consuming function; SPEC §11.3. |
 | 37 | YES | PASS | PASS (O0/O2) | PASS (O0/O2) | DONE | Arithmetic completion is recorded in [PLAN_HISTORY](../../docs/archive/PLAN_HISTORY.md#arithmetic-completion); G10/G83 and native 128-bit division remain separate limits. |
 | 38 | YES | PASS | PASS (O0/O2) | PASS (O0/O2) | IN_PROGRESS | O0/O2 target passes; exclusive receiver projections belong to OCC-X. Completion review remains with the owner. |
-| 39 | YES | PASS | PASS (O0/O2) | NOT_RUN | IN_PROGRESS | A probe of the original source prints the expected output at O0 and O2; its harness and the completion review are open. |
+| 39 | YES | PASS | PASS (O0/O2) | PASS (O0/O2) | DONE | Original-source O0/O2 evidence; `ObjectRuntimeTest`, `RuntimeTypeTest` and `NamedConditionTest` cover neighboring forms. |
 | 40 | YES | PASS | PASS (O0/O2) | PASS (O0/O2) | IN_PROGRESS | Original-source O0/O2 passes; U7 defects and completion audit remain in PLAN's [U7 row](../../docs/dev/PLAN.md#shared-object-track-alternating-sessions). |
 | 41 | YES | FAIL | NOT_RUN | NOT_RUN | TODO | Binding: `Unsupported_Kd` at `Weak`; Weak and the cyclic factories are declared `#Unsupported` and not implemented (G4). |
 | 42 | YES | PASS | PASS (O0/O2) | PASS (O0/O2) | DONE | First-access initialization, one slot for each storage key and the two phases of shutdown (SPEC §22.4.3, §22.4.4); `StaticInitializationTest` and `FunctionCodegenTest.Statics` cover neighboring forms. |
@@ -148,12 +148,12 @@ From a source checkout, select the related verification explicitly:
 
 ```powershell
 ./scripts/verify.ps1 -Class MilestoneSourcesTest -Milestone 1
-./scripts/verify.ps1 -Mode Session -Milestone ((1..38) + 40 + 42 + 44)
+./scripts/verify.ps1 -Mode Session -Milestone ((1..40) + 42 + 44)
 ```
 
-The second command selects all 41 existing harnesses, including the executable targets
+The second command selects all 42 existing harnesses, including the executable targets
 38 and 40 whose broader implementation work remains IN_PROGRESS. There are no harnesses
-for 39, 41 or 43 yet. Release is the default compiler configuration; Debug is opt-in.
+for 41 or 43 yet. Release is the default compiler configuration; Debug is opt-in.
 
 Each `test-milestone<N>.ps1` uses the shared original-source harness: one build and one direct
 execution at each of O0/O2, preserving the source bytes and filename. It checks exact UTF-8
@@ -198,9 +198,12 @@ Specification respellings:
   UniqSlice's holder carries its own exclusive Loan on `references` beside the elements' Loans, and a read through the
   Slice carries both, so the copy kept that Loan and `references = [copied]` conflicted. The copy through a shared
   view keeps the section's intent (the outer dependency dropped, the element Origins kept); the output is unchanged.
+- Programs 39 and 43 (2026-12-31, Named Conditions, SPEC §13.6.5 and §14.10): the refinement of a name after `is` became
+  checked casts, `view as leaf: objref/Leaf`; Program 39's exchange is `leaf@follow@exchange(..)` (At Operations, SPEC §15.7).
+  The outputs are unchanged.
 
 Earlier specification respellings and authoring corrections remain in Git and PLAN_HISTORY.
-No target was simplified to fit an implementation limit. In particular, the refinement, Weak
+No target was simplified to fit an implementation limit. In particular, the Weak
 and integrated-object targets retain their specified behavior and pending stages.
 
 ## Expected output

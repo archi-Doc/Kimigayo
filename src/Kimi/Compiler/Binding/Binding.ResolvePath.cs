@@ -123,7 +123,7 @@ public sealed partial class Binding
         BindingSymbol? Searched);
 
     // Searched: what a step that ended Unresolved read, which PublishUse records: the container a member step searched (ResolveMember), or the alias without a target
-    // at which the step ended (SelectedPath); every site writes it (CR-R2), null elsewhere.
+    // at which the step ended (SelectedPath); or, of an Ambiguous one, the declaration whose Duplicate it rests on (Repeated); every site writes it (CR-R2), null elsewhere.
     private readonly record struct ResolvedPath(PathEnd End, BindingSymbol? Symbol, Koto Use, BindingSymbol? Searched, QualificationFact Stop = default)
     {
         // Where the walk recorded its failure: an Ambiguous end's node (PublishPath's record), a Refused end's step; null where it recorded
@@ -474,7 +474,7 @@ public sealed partial class Binding
                     HirTables.WriteState(step.Use, BindingState.Resolved);
                     break;
                 case NameStepKind.AmbiguousRole:
-                    this.RecordPending(step.Use, BindingRequirement.Ambiguous, []);
+                    this.RecordPending(step.Use, BindingRequirement.Ambiguous, step.Searched is { } either ? [this.Cause(either.Declaration)] : []);
                     break;
                 case NameStepKind.Unsupported:
                     this.RecordPending(step.Use, BindingRequirement.Unsupported, []); // As the base's miss path fails the Name.
@@ -521,7 +521,7 @@ public sealed partial class Binding
             case PathEnd.Selected:
                 return targetFailed ? null : path.Symbol;
             case PathEnd.Ambiguous:
-                this.RecordPending(path.Use, BindingRequirement.Ambiguous, []);
+                this.RecordPending(path.Use, BindingRequirement.Ambiguous, path.Searched is { } repeated ? [this.Cause(repeated.Declaration)] : []); // SPEC 23.1.2
                 return null;
             case PathEnd.QualificationStop:
                 this.RecordQualificationStop(path.Use, path.Stop);
@@ -1023,7 +1023,7 @@ public sealed partial class Binding
         var ambiguousRole = target.End == PathEnd.Ambiguous || parameter.End == PathEnd.Ambiguous;
         if (ambiguousRole)
         {
-            this.nameSteps.Add(new(NameStepKind.AmbiguousRole, syntax, null, null, default, default, default, null, null, null));
+            this.nameSteps.Add(new(NameStepKind.AmbiguousRole, syntax, null, null, default, default, default, null, null, (target.End == PathEnd.Ambiguous ? target : parameter).Searched));
         }
 
         if (target.Symbol is not null && parameter.Symbol is not null)
@@ -1123,7 +1123,7 @@ public sealed partial class Binding
     {
         if (candidates.Ambiguous)
         {
-            return new(PathEnd.Ambiguous, null, use, null);
+            return new(PathEnd.Ambiguous, null, use, candidates.Repeated);
         }
 
         // SPEC 9.7 ¶1: a mismatching declaration is kept for its formation record; a qualifier-position mismatch published
@@ -1181,7 +1181,7 @@ public sealed partial class Binding
             this.AddTypeCandidates(ref candidates, MemberTypes(members, name), scope, role, arity, member);
             if (candidates.Ambiguous)
             {
-                return new(PathEnd.Ambiguous, null, member, null);
+                return new(PathEnd.Ambiguous, null, member, candidates.Repeated);
             }
 
             if ((candidates.Match ?? candidates.First) is { } target)
@@ -1206,7 +1206,7 @@ public sealed partial class Binding
             this.nameSteps.Add(new(NameStepKind.InheritedMember, member, selected ?? inherited, left, candidates.Import, default, default, null, null, null));
             if (candidates.Ambiguous)
             {
-                return new(PathEnd.Ambiguous, null, member, null);
+                return new(PathEnd.Ambiguous, null, member, candidates.Repeated);
             }
 
             return new(selected is null ? PathEnd.Unresolved : PathEnd.Selected, selected, member, selected is null ? left : null);

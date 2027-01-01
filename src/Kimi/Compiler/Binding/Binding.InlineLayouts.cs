@@ -389,8 +389,7 @@ public sealed partial class Binding
         }
     }
 
-    // A summary part (SPEC 8.3.3): a pending projection is recorded only when each step's subject is a parameter, a pair target or a
-    // projection of one, proven in the node's scope to conform to the step's Contract. An unproven step, or a pending step over a
+    // A summary part (SPEC 8.3.3): a pending projection is recorded only when it has evidence in the node's scope (HasEvidence). An unproven step, or a pending step over a
     // constructed subject, is a dependent of the node's own requirement error (an instance's obligations make each substituted step
     // formable). The parts are finitely many: an unbounded formable path repeats a Contract that supplies a conformance of a projection
     // of Self to itself, and such a Contract is refused at its declaration (SPEC 8.3.3; CheckRecursiveContracts), whose refused
@@ -402,19 +401,11 @@ public sealed partial class Binding
             return;
         }
 
-        for (var step = part; step.Kind == BoundTypeKind.AssociatedProjection; step = step.Components[0])
+        if (this.HasEvidence(part, summary.Scope, summary.Site))
         {
-            var subject = step.Components[0];
-            var contract = this.AssociatedIdentity(step)!.Value.Contract; // the step's reference, never its declaration's own (PLAN G2646)
-            if (!subject.IsProofDecided ||
-                this.ProveConstraint(subject, contract, summary.Scope, summary.Site) != ConstraintProof.Proven)
-            {
-                return;
-            }
+            summary.Parts.Add(part);
+            this.inlineGrowth++;
         }
-
-        summary.Parts.Add(part);
-        this.inlineGrowth++;
     }
 
     // A node of one run (DECISIONS BU-220, R7-N5 B8): a struct or enum declaration by its symbol, or an associated binding by its

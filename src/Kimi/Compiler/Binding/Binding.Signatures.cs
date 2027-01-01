@@ -46,7 +46,7 @@ public sealed partial class Binding
     private readonly Dictionary<int, int> signatureHashes = [];
 
     // PLAN G140, G4001: the pairs of parts that one comparison has decided, SignatureEquals' (Proven or Refuted) and, in a query of its own,
-    // FormedRelation's.
+    // FormedRelation's or IdentityClasses.Distinct's (Unknown: no known difference).
     private readonly TypeMemo<(BoundType A, BoundType B), ConstraintProof> signaturePairs = new();
 
     // The hashes and comparisons of this run's duplicate check (SPEC 9.1).
@@ -74,8 +74,8 @@ public sealed partial class Binding
 
     // SPEC 9.1: a hash of a function's declared Signature (its generic count and ordered parameter Types), or null when a parameter Type
     // is unbound (such a Signature equals no other). Equal Signatures have equal hashes: it reads, of each parameter Type and of its
-    // direct parts where SignaturePartsCompared, only what SignatureEquals compares before any part (SignatureLayer), below their pair
-    // layers, which a declaration may read as their targets (SharesSignature).
+    // direct parts where SignaturePartsCompared, only what SignatureEquals compares before any part (SignatureLayer), below their Semantics
+    // and pair layers, for a declaration may read a pair layer as its head (SharesSignature).
     private static int? SignatureHash(FnSig signature)
     {
         var hash = HashCode.Combine(signature.GenericCount, signature.InputCount);
@@ -97,10 +97,10 @@ public sealed partial class Binding
         return hash;
     }
 
-    // `type` below its pair layers.
+    // `type` below its Semantics and pair layers.
     private static BoundType? Bare(BoundType? type)
     {
-        while (type is { Kind: BoundTypeKind.SemanticsApplication })
+        while (type is { Kind: BoundTypeKind.SemanticsApplication or BoundTypeKind.Semantics, Components.Count: 1 })
         {
             type = type.Components[0];
         }
@@ -364,7 +364,8 @@ public sealed partial class Binding
                     for (var k = sameHash; k >= 0; k = group[k].SameHash)
                     {
                         this.duplicateSteps++;
-                        if (this.SharesSignature(sa, new(group[k].Function), out var whole) ||
+                        var (ra, rb) = this.SignaturesAsRead(fa, group[k].Function);
+                        if (this.SharesSignature(ra, rb, out var whole) ||
                             (this.SignaturesAsWritten(fa, group[k].Function) is var (x, y) && this.SharesSignature(x, y, out whole)))
                         {
                             this.FailDuplicate(fa, group[k].Function, role: whole ? 0 : DefaultsOmitted);
@@ -535,12 +536,12 @@ public sealed partial class Binding
         private readonly BoundAccessor? accessor;
         private readonly BoundType? functionType;
         private readonly BoundEnumCase? enumCase;
-        private readonly Binding? writer;
+        private readonly (Binding Writer, BindingScope Scope)? read;
 
         internal FnSig(FunctionKoto function) => this.function = function;
 
-        // A function's signature as written (SignaturesAsWritten): `writer` reads each input so.
-        internal FnSig(FunctionKoto function, Binding writer) => (this.function, this.writer) = (function, writer);
+        // A function's signature as `scope` reads what it writes (SignaturesAsWritten, SignaturesAsRead).
+        internal FnSig(FunctionKoto function, Binding writer, BindingScope scope) => (this.function, this.read) = (function, (writer, scope));
 
         internal FnSig(BoundAccessor accessor) => this.accessor = accessor;
 
@@ -557,7 +558,7 @@ public sealed partial class Binding
 
         internal BoundAccessor? Accessor => this.accessor;
 
-        internal bool IsWritten => this.writer is not null;
+        internal bool IsWritten => this.read is not null;
 
         internal int GenericCount => this.function?.GenericArguments.Count ?? 0;
 
@@ -578,7 +579,7 @@ public sealed partial class Binding
         internal BoundType? Input(int index)
         {
             var input = this.enumCase is { } c ? HirTables.TypeOf(c.Payload[index]) : this.function is { } f ? DeclaredSymbols.Parameter(f, index).Type : index == 0 ? this.accessor!.Receiver : this.accessor!.Input;
-            return this.writer is { } binding && input is not null ? binding.AsWritten(this.function!.Parameters[index].Type, HirTables.Symbol(this.function)!.Scope, input) : input;
+            return this.read is var (binding, scope) && input is not null ? binding.AsWritten(this.function!.Parameters[index].Type, scope, input) : input;
         }
 
         // SPEC 7.2.2, 9.1: whether a call may omit a function's input.
