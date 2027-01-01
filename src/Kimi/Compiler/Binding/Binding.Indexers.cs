@@ -44,6 +44,13 @@ public sealed partial class Binding
         return KotoHelper.UnwrapParentheses(node) is IndexKoto index && this.uniqIndexing.GetValueOrDefault(index).Exclusive;
     }
 
+    // SPEC 4.7.1 step 3, 8.6.1: whether `use` is the index or the indexUniq call of an index whose use selected the other one in every case:
+    // it runs nothing, so what it would owe is no requirement of the body. The HIR publisher writes the selection before any body's rows are
+    // read. A write reads index's call for the element's Type alone, whose regions are tied to the receiver without the call's own rows: a
+    // row that names a region which a call fixed brings the region's value (AddRegionValueRows).
+    internal bool IsUnselected(Koto use)
+        => use is InvocationKoto { Parent: IndexKoto index } && HirTables.Selection(index) is (0 or 1) and var selected && this.indexerCalls.TryGetValue((index, selected == 0), out var call) && ReferenceEquals(call, use);
+
     // SPEC 4.7.1: the written Type of a key that selects a conformance (KeyReference reads it below its layers); null for `null`
     // or an unfitted number literal, which could fit several keys.
     private static BoundType? KeyType(Koto keyNode)
@@ -243,13 +250,6 @@ public sealed partial class Binding
     // a refuted or unproven condition supplies nothing, and the Type stays usable through its other conformances.
     private bool ConformsHere(BoundType type, BindingSymbol? contract, BindingScope scope, QuerySite site)
         => contract is not null && this.ProveConstraint(type, contract, scope, site) == ConstraintProof.Proven;
-
-    // SPEC 4.7.1 step 3, 8.6.1: whether `use` is the index or the indexUniq call of an index whose use selected the other one in every case:
-    // it runs nothing, so what it would owe is no requirement of the body. The HIR publisher writes the selection before any body's rows are
-    // read. The element of a write has its outer Origin from index's call; that one is tied to the receiver without the call's own rows: a
-    // row that names a region which a call fixed brings the region's value (AddRegionValueRows).
-    private bool IsUnselected(Koto use)
-        => use is InvocationKoto { Parent: IndexKoto index } && HirTables.Selection(index) is (0 or 1) and var selected && this.indexerCalls.TryGetValue((index, selected == 0), out var call) && ReferenceEquals(call, use);
 
     private bool IsIndexerCall(InvocationKoto call)
         => call.Parent is IndexKoto index && ((this.indexerCalls.TryGetValue((index, false), out var shared) && ReferenceEquals(shared, call)) ||
