@@ -1,0 +1,668 @@
+// Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
+
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Kimi.Checking;
+using Kimi.Mcp;
+using Xunit;
+
+namespace XunitTest;
+
+// SPEC 23.5, settled design 6.4, 6.7 and 9.1: what an AI reads of an `apply`, through the protocol. Every answer is held against the published schema, its size and its other form by the client.
+public sealed class McpApplyAnswerTest : IAsyncLifetime
+{
+    private const string Main = "public group G\n    public func one() -> i32 => 1\n    public func two() -> i32 => 2\n";
+    private const string Old = "public group O\n    public func old() -> i32 => 0\n";
+    private const string Cart = "public group C\n    public func three() -> i32 => 3\n";
+
+    private readonly string directory = Path.Combine(Path.GetTempPath(), "kimi-shop-" + Guid.NewGuid().ToString("N"));
+    private readonly McpTestClient client;
+    private readonly List<string> numbers = [];
+
+    // What comes between the steps of a document's writer; null for the disk's own.
+    private Func<string, InputState, InputState, DiskWriter>? writer;
+    private int answers;
+
+    public McpApplyAnswerTest()
+    {
+        this.client = new(new McpProtocol(Directory.CreateDirectory(this.directory).FullName, (path, before, after) => this.writer?.Invoke(path, before, after) ?? new DiskWriter(path, before, after)).Answer);
+        this.Write("App.kimiproj", "OutputKind=\"Library\" Targets={\"x86_64-pc-windows-msvc\"} TestSources={\"t.kimi\"}");
+        this.Write("main.kimi", Main);
+        this.Write("Old.kimi", Old);
+        this.Write("t.kimi", "#Test\nfunc works()\n    $expect(G.one() == 1)\n");
+    }
+
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
+
+    public async ValueTask DisposeAsync()
+    {
+        await this.client.DisposeAsync();
+        Directory.Delete(this.directory, true);
+    }
+
+    // All written: what was done to each, that the files are the candidate, what its checks said, and the request for the candidate that was made from it.
+    [Fact]
+    public async Task AWholeApplyReadsSo()
+    {
+        var s0 = await this.Take();
+        var s3 = await this.Edit(s0, new { document = "main.kimi", quote = "=> 2", @new = "=> 4 - 2" }, new { document = "Cart.kimi", create = Cart }, new { document = "Old.kimi", delete = true });
+        await this.Edit(s3, new { document = "main.kimi", quote = "=> 1", @new = "=> 2 - 1" });
+        Assert.Equal(
+            """
+            APPLIED: 1 document written, 1 made, 1 deleted. The files are candidate #1 now, which was ACCEPTED.
+            Answer 4. State #1: the files on the disk now, the same as the candidate of this number; they are not candidate #2, which was made last.
+            Project C:/shop/App.kimiproj. Files are named from C:/shop.
+
+            DOCUMENTS (3):
+            Cart.kimi: made
+            Old.kimi: deleted
+            main.kimi: written
+
+            CHANGED on the disk since you were last told: none.
+
+            CHECKED (2), what the checks of candidate #1 said:
+            x86_64-pc-windows-msvc, Debug false, Product: accepted, 0 errors, 0 warnings.
+            x86_64-pc-windows-msvc, Debug false, Test: accepted, 0 errors, 0 warnings.
+
+            NOT CHECKED (1):
+            - Nothing was built or run.
+
+            Candidate #2 was made from it. To write #2 to the files call apply with {"project":"C:/shop/App.kimiproj","from":"#1","candidate":"#2","documents":{"write":["main.kimi"],"delete":[]},"answer":4}
+
+            """.ReplaceLineEndings("\n"),
+            this.Neutral((await this.Apply(s0, s3, ["Cart.kimi", "main.kimi"], ["Old.kimi"])).Text));
+        Assert.Equal(
+            """
+            ALREADY APPLIED: nothing was written. The files are candidate #1 now, which was ACCEPTED.
+            Answer 5. State #1: the files on the disk now, the same as the candidate of this number; they are not candidate #2, which was made last.
+            Project C:/shop/App.kimiproj. Files are named from C:/shop.
+
+            DOCUMENTS (3):
+            Cart.kimi had what the candidate has
+            Old.kimi had what the candidate has
+            main.kimi had what the candidate has
+
+            CHANGED on the disk since you were last told: none.
+
+            CHECKED (2), what the checks of candidate #1 said:
+            x86_64-pc-windows-msvc, Debug false, Product: accepted, 0 errors, 0 warnings.
+            x86_64-pc-windows-msvc, Debug false, Test: accepted, 0 errors, 0 warnings.
+
+            NOT CHECKED (1):
+            - Nothing was built or run.
+
+            Candidate #2 was made from it. To write #2 to the files call apply with {"project":"C:/shop/App.kimiproj","from":"#1","candidate":"#2","documents":{"write":["main.kimi"],"delete":[]},"answer":5}
+
+            """.ReplaceLineEndings("\n"),
+            this.Neutral((await this.Apply(s0, s3, ["Cart.kimi", "main.kimi"], ["Old.kimi"])).Text));
+    }
+
+    [Fact]
+    public async Task AnApplyBesideAChangeReadsSo()
+    {
+        var s0 = await this.Take();
+        var s3 = await this.Edit(s0, new { document = "main.kimi", quote = "=> 2", @new = "=> none" });
+        this.Write("Old.kimi", Old + "// more\n");
+        Assert.Equal(
+            """
+            APPLIED: 1 document written. But the files are NOT candidate #1: Old.kimi differs. This answer did not check them.
+            Answer 3. State #2: the files on the disk now; they are not candidate #1, which was made last.
+            Project C:/shop/App.kimiproj. Files are named from C:/shop.
+
+            DOCUMENTS (1):
+            main.kimi: written
+
+            CHANGED (1) on the disk since you were last told of each:
+            Old.kimi: changed
+
+            CHECKED (2), what the checks of candidate #1 said:
+            x86_64-pc-windows-msvc, Debug false, Product: rejected, 1 error, 0 warnings.
+            x86_64-pc-windows-msvc, Debug false, Test: rejected, 1 error, 0 warnings.
+
+            NOT CHECKED (1):
+            - Nothing was built or run.
+
+            To check the files as they are now call try with {"project":"C:/shop/App.kimiproj"}
+
+            """.ReplaceLineEndings("\n"),
+            this.Neutral((await this.Apply(s0, s3, ["main.kimi"], [])).Text));
+    }
+
+    [Fact]
+    public async Task APartlyWrittenOneReadsSo()
+    {
+        var s0 = await this.Take();
+        var s3 = await this.Edit(s0, new { document = "main.kimi", quote = "=> 2", @new = "=> 4 - 2" }, new { document = "t.kimi", quote = "== 1", @new = "== 2 - 1" }, new { document = "Old.kimi", delete = true });
+        this.writer = static (path, before, after) => new DiskWriterTest.MeddledWriter(path, before, after, true) { BeforeResize = path.EndsWith("t.kimi", StringComparison.Ordinal) ? Once(static () => throw new IOException("The disk is full.")) : null };
+        Assert.Equal(
+            """
+            PARTLY APPLIED: main.kimi written, t.kimi NOT written: the system reported: The disk is full; Old.kimi NOT deleted: the writing did not come to it. But the files are NOT candidate #1: Old.kimi and t.kimi differ. This answer did not check them.
+            Answer 3. State #2: the files on the disk now; they are not candidate #1, which was made last.
+            Project C:/shop/App.kimiproj. Files are named from C:/shop.
+
+            DOCUMENTS (3):
+            t.kimi: NOT written: the system reported: The disk is full
+            Old.kimi: NOT deleted: the writing did not come to it
+            main.kimi: written
+
+            CHANGED on the disk since you were last told: none.
+
+            CHECKED (2), what the checks of candidate #1 said:
+            x86_64-pc-windows-msvc, Debug false, Product: accepted, 0 errors, 0 warnings.
+            x86_64-pc-windows-msvc, Debug false, Test: accepted, 0 errors, 0 warnings.
+
+            NOT CHECKED (1):
+            - Nothing was built or run.
+
+            The same request, sent again, writes what is left.
+            To check the files as they are now call try with {"project":"C:/shop/App.kimiproj"}
+
+            """.ReplaceLineEndings("\n"),
+            this.Neutral((await this.Apply(s0, s3, ["main.kimi", "t.kimi"], ["Old.kimi"])).Text));
+    }
+
+    [Fact]
+    public async Task AMissingDocumentReadsSo()
+    {
+        var s0 = await this.Take();
+        var s3 = await this.Edit(s0, new { document = "main.kimi", quote = "=> 2", @new = "=> 4 - 2" }, new { document = "Old.kimi", delete = true });
+        this.writer = (path, before, after) => new DiskWriterTest.MeddledWriter(path, before, after, true)
+        {
+            BeforeAway = () => File.AppendAllText(path, "// more\n"),
+            BeforeIn = static _ => throw new UnauthorizedAccessException("Access is denied."),
+        };
+        Assert.Equal(
+            """
+            Old.kimi is MISSING: its text is in Old.kimi.*.old. PARTLY APPLIED: main.kimi written. The files are candidate #1 now, which was ACCEPTED.
+            Answer 3. State #1: the files on the disk now, the same as the candidate of this number.
+            Project C:/shop/App.kimiproj. Files are named from C:/shop.
+
+            DOCUMENTS (2):
+            Old.kimi: MISSING: its text is in Old.kimi.*.old
+            main.kimi: written
+
+            CHANGED (1) on the disk since you were last told of each:
+            Old.kimi: gone
+
+            CHECKED (2), what the checks of candidate #1 said:
+            x86_64-pc-windows-msvc, Debug false, Product: accepted, 0 errors, 0 warnings.
+            x86_64-pc-windows-msvc, Debug false, Test: accepted, 0 errors, 0 warnings.
+
+            NOT CHECKED (1):
+            - Nothing was built or run.
+
+            """.ReplaceLineEndings("\n"),
+            this.Neutral((await this.Apply(s0, s3, ["main.kimi"], ["Old.kimi"])).Text));
+    }
+
+    [Fact]
+    public async Task AConflictReadsSo()
+    {
+        var s0 = await this.Take();
+        var s3 = await this.Edit(s0, new { document = "main.kimi", quote = "=> 2", @new = "=> 4 - 2" }, new { document = "Cart.kimi", create = Cart });
+        await this.Apply(s0, s3, ["Cart.kimi", "main.kimi"], []);
+        this.Write("main.kimi", Main);
+        this.Write("Cart.kimi", Cart.Replace("=> 3", "=> 3 // mine", StringComparison.Ordinal));
+        Assert.Equal(
+            """
+            CONFLICT, nothing was written: Cart.kimi is neither what state #1 nor what candidate #2 has. main.kimi has the text of state #1 again; you last knew it as in candidate #2.
+            Answer 4. State #3: the files on the disk now.
+            Project C:/shop/App.kimiproj. Files are named from C:/shop.
+
+            DOCUMENTS (2):
+            Cart.kimi is neither what state #1 nor what candidate #2 has
+            main.kimi has the text of state #1 again; you last knew it as in candidate #2
+
+            WHAT STANDS (2), - lines as you last knew them, + lines as they are now:
+            Cart.kimi: edited, shown from line 2
+            -     public func three() -> i32 => 3
+            +     public func three() -> i32 => 3 // mine
+            main.kimi: edited, shown from line 3
+            -     public func two() -> i32 => 4 - 2
+            +     public func two() -> i32 => 2
+
+            CHANGED (2) on the disk since you were last told of each:
+            Cart.kimi: changed
+            main.kimi: changed
+
+            To go on call try with {"project":"C:/shop/App.kimiproj","base":"#3"} and your edits.
+
+            """.ReplaceLineEndings("\n"),
+            this.Neutral((await this.Apply(s0, s3, ["Cart.kimi", "main.kimi"], [])).Text));
+    }
+
+    [Fact]
+    public async Task ARequestOfAnOlderAnswerReadsSo()
+    {
+        var s0 = await this.Take();
+        var s3 = await this.Edit(s0, new { document = "main.kimi", quote = "=> 2", @new = "=> 4 - 2" });
+        this.Write("main.kimi", Main + "// mine\n");
+        await this.Take();
+        Assert.Equal(
+            """
+            CONFLICT, nothing was written: main.kimi changed, and answer 3 told it, after answer 2, from which this request comes.
+            Answer 4. State #1: the files on the disk now; they are not candidate #2, which was made last.
+            Project C:/shop/App.kimiproj. Files are named from C:/shop.
+
+            DOCUMENTS (1):
+            main.kimi changed, and answer 3 told it, after answer 2, from which this request comes
+
+            WHAT STANDS (1), - lines as you last knew them, + lines as they are now:
+            main.kimi: edited, shown from line 4, - lines as state #3 has them
+            + // mine
+
+            CHANGED on the disk since you were last told: none.
+
+            To go on call try with {"project":"C:/shop/App.kimiproj","base":"#1"} and your edits.
+
+            """.ReplaceLineEndings("\n"),
+            this.Neutral((await this.Apply(s0, s3, ["main.kimi"], [], 2)).Text));
+    }
+
+    // The other first lines of a call that wrote, or could have, in the order in which they are asked; each with what the files are.
+    [Fact]
+    public async Task EveryOutcomeHasItsFirstLine()
+    {
+        // The only document is missing; what the other program put there has no name either.
+        var s0 = await this.Take();
+        this.writer = static (path, before, after) => new DiskWriterTest.MeddledWriter(path, before, after, true) { BeforeAway = () => File.AppendAllText(path, "// more\n"), BeforeIn = static _ => throw new UnauthorizedAccessException("Access is denied.") };
+        var gone = await this.Edit(s0, new { document = "Old.kimi", delete = true });
+        Assert.Equal("Old.kimi is MISSING: its text is in Old.kimi.*.old. Nothing else was written. The files are candidate #1 now, which was ACCEPTED.", this.Line(await this.Apply(s0, gone, [], ["Old.kimi"])));
+        foreach (var file in Directory.GetFiles(this.directory, "*.old"))
+        {
+            File.Delete(file);
+        }
+
+        // The host fails before anything is written; the same request passes once it does not.
+        this.Write("Old.kimi", Old);
+        s0 = await this.Take();
+        var s3 = await this.Edit(s0, new { document = "main.kimi", quote = "=> 2", @new = "=> 4 - 2" }, new { document = "Cart.kimi", create = Cart });
+        this.writer = static (path, before, after) => new DiskWriterTest.MeddledWriter(path, before, after, true) { BeforeIn = static _ => throw new UnauthorizedAccessException("Access is denied.") };
+        var (json, text) = await this.Apply(s0, s3, ["Cart.kimi", "main.kimi"], []);
+        Assert.Equal("NOTHING WRITTEN: Cart.kimi could not be made: the system reported: Access is denied.", this.Line((json, text)));
+        Assert.Contains("\nThe same request, sent again, writes what is left.\n", text, StringComparison.Ordinal);
+        Assert.Equal(Main, this.Text("main.kimi"));
+
+        // In place, though the system reported a failure: that is not called written.
+        this.writer = static (path, before, after) => new DiskWriterTest.MeddledWriter(path, before, after, true) { AfterIn = static () => throw new IOException("The volume is gone.") };
+        Assert.Equal("PARTLY APPLIED: Cart.kimi has the candidate's text, though the system reported: The volume is gone; main.kimi NOT written: the writing did not come to it. But the files are NOT candidate #2: main.kimi differs. This answer did not check them.", this.Line(await this.Apply(s0, s3, ["Cart.kimi", "main.kimi"], [])));
+
+        // The rest of it: what is there already is counted.
+        this.writer = null;
+        Assert.Equal("APPLIED: 1 document written, 1 had what the candidate has. The files are candidate #2 now, which was ACCEPTED.", this.Line(await this.Apply(s0, s3, ["Cart.kimi", "main.kimi"], [])));
+
+        // The host fails half way and could not bring the old text back.
+        var s4 = await this.Edit(s3, new { document = "main.kimi", quote = "=> 1", @new = "=> 2 - 1" });
+        this.writer = static (path, before, after) => new DiskWriterTest.MeddledWriter(path, before, after, true) { BeforeResize = static _ => throw new IOException("The disk is full.") };
+        Assert.Equal("PARTLY APPLIED: main.kimi is in a state that is NOT KNOWN: the system reported: The disk is full, and its old text lies in main.kimi.*.old. But the files are NOT candidate #3: main.kimi differs. This answer did not check them.", this.Line(await this.Apply(s3, s4, ["main.kimi"], [])));
+    }
+
+    // Written, and changed by another program before the files were read again: it is told of that document, and the files are not the candidate.
+    [Fact]
+    public async Task WhatIsChangedBehindTheWritingIsTold()
+    {
+        var s0 = await this.Take();
+        var s3 = await this.Edit(s0, new { document = "Cart.kimi", create = Cart });
+        this.writer = static (path, before, after) => new DiskWriterTest.MeddledWriter(path, before, after, true) { AfterIn = () => File.AppendAllText(path, "// mine\n") };
+        var (_, text) = await this.Apply(s0, s3, ["Cart.kimi"], []);
+        Assert.StartsWith("APPLIED: 1 document made. But the files are NOT candidate #1: Cart.kimi differs. This answer did not check them.\n", this.Neutral(text), StringComparison.Ordinal);
+        Assert.Contains("\nCart.kimi: made, and another program has changed it since\n", text, StringComparison.Ordinal);
+        Assert.Contains("\nCHANGED (1) on the disk since you were last told of each:\nCart.kimi: changed\n", text, StringComparison.Ordinal);
+        Assert.Equal(0, (await this.client.TryAsync(new { project = "App.kimiproj" })).Json.GetProperty("changed").GetProperty("count").GetInt32());
+    }
+
+    // What this machine cannot do is a failure that remembers nothing: it has no number, and no state.
+    [Fact]
+    public async Task WhatCannotBeWrittenHereIsAFailure()
+    {
+        var s0 = await this.Take();
+        var s3 = await this.Edit(s0, new { document = "main.kimi", quote = "=> 2", @new = "=> 4 - 2" });
+        File.SetAttributes(this.At("main.kimi"), FileAttributes.ReadOnly);
+        try
+        {
+            Assert.Equal("FAILED, unsupported capability: main.kimi is read-only.\nNothing was written.\n", await this.Failed(s0, s3, "UnsupportedCapability"));
+        }
+        finally
+        {
+            File.SetAttributes(this.At("main.kimi"), FileAttributes.Normal);
+        }
+
+        this.writer = static (path, before, after) => new DiskWriterTest.MeddledWriter(path, before, after, false) { BeforeLink = static _ => throw new IOException("No links here.") };
+        Assert.Equal("FAILED, unsupported capability: The volume of main.kimi, or the file, takes no hard link, without which it cannot be written safely here.\nNothing was written.\n", await this.Failed(s0, s3, "UnsupportedCapability"));
+        this.writer = null;
+        Assert.Equal("APPLIED: 1 document written. The files are candidate #1 now, which was ACCEPTED.", this.Line(await this.Apply(s0, s3, ["main.kimi"], [])));
+
+        // A file that is elsewhere by now is not written there.
+        this.Write("App.kimiproj", "OutputKind=\"Library\" Targets={\"x86_64-pc-windows-msvc\"} TestSources={\"sub/t.kimi\"}");
+        Directory.CreateDirectory(this.At("sub"));
+        this.Write("sub/t.kimi", "// t\n");
+        s0 = await this.Take();
+        s3 = await this.Edit(s0, new { document = "sub/t.kimi", content = "// more\n" });
+        Directory.Move(this.At("sub"), this.At("else"));
+        TestInputs.Link(this.At("sub"), this.At("else"));
+        var (_, text) = await this.Apply(s0, s3, ["sub/t.kimi"], []);
+        Assert.Equal("FAILED, invalid edits (argument \"candidate\"): sub/t.kimi is a link or lies behind one, so the file itself is elsewhere; it is not edited here.\nNothing was written.\n", text);
+        Assert.Equal("// t\n", this.Text("else/t.kimi"));
+        Directory.Delete(this.At("sub"));
+        Assert.Equal(Main.Replace("=> 2", "=> 4 - 2", StringComparison.Ordinal), this.Text("main.kimi"));
+    }
+
+    // Each way in which a document stands against the writing has a sentence of its own, and the answer says what holds of the same request.
+    [Fact]
+    public async Task EachConflictHasItsSentence()
+    {
+        var s0 = await this.Take();
+        var s2 = await this.Edit(s0, new { document = "main.kimi", quote = "=> 2", @new = "=> 8" });
+        var s3 = await this.Edit(s0, new { document = "main.kimi", quote = "=> 2", @new = "=> 4 - 2" });
+
+        // Another program keeps it open: nothing of it is otherwise, so the same request can be sent again.
+        using (new FileStream(this.At("main.kimi"), FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            var (json, text) = await this.Apply(s0, s3, ["main.kimi"], []);
+            Assert.Equal("CONFLICT, nothing was written: main.kimi is used by another program.", this.Line((json, text)));
+            Assert.Equal(("The same request, sent again, writes what is left.", false, false), (json.GetProperty("again").GetString(), json.TryGetProperty("standing", out _), json.TryGetProperty("try", out _)));
+        }
+
+        // It cannot even be read.
+        using (new FileStream(this.At("main.kimi"), FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            Assert.Equal("CONFLICT, nothing was written: main.kimi could not be read now.", this.Line(await this.Apply(s0, s3, ["main.kimi"], [])));
+        }
+
+        // The text of another kept state; then none, and none as it was.
+        await this.Take();
+        this.Write("main.kimi", Main.Replace("=> 2", "=> 8", StringComparison.Ordinal));
+        Assert.Equal($"CONFLICT, nothing was written: main.kimi has the text of state {s2}.", (await this.Apply(s0, s3, ["main.kimi"], [])).Text.Split('\n')[0]);
+        File.Delete(this.At("main.kimi"));
+        var (gone, deleted) = await this.Apply(s0, s3, ["main.kimi"], []);
+        Assert.Equal($"CONFLICT, nothing was written: main.kimi is gone, and neither state {s0} nor candidate {s3} has it so.", deleted.Split('\n')[0]);
+        Assert.Contains("\nmain.kimi: deleted\n- public group G\n", deleted, StringComparison.Ordinal);
+        Assert.False(gone.TryGetProperty("again", out _));
+
+        // As it was, but not as the client knew it: one that knows it now may write.
+        this.Write("main.kimi", Main);
+        var (back, text2) = await this.Apply(s0, s3, ["main.kimi"], []);
+        Assert.Equal($"CONFLICT, nothing was written: main.kimi has the text of state {s0} again; you last knew it as in state {gone.GetProperty("state").GetProperty("number")}.", text2.Split('\n')[0]);
+        Assert.Equal($"To write candidate {s3} all the same, over what you were just told, the request needs \"answer\":{this.answers}.", back.GetProperty("again").GetString());
+        Assert.True((await this.Apply(s0, s3, ["main.kimi"], [])).Json.TryGetProperty("applied", out _));
+
+        // A project that does not load says nothing of its documents.
+        var s5 = await this.Edit(s3, new { document = "main.kimi", quote = "=> 1", @new = "=> 2 - 1" });
+        this.Write("App.kimiproj", "Targets=");
+        Assert.Equal("CONFLICT, nothing was written: main.kimi could not be looked at, since the project as it stands now does not say which files it has.", this.Line(await this.Apply(s3, s5, ["main.kimi"], [])));
+    }
+
+    // A document that could not be read in the state from which the candidate was made is compared with nothing (chapter 12); and one that was absent is there again.
+    [Fact]
+    public async Task WhatWasNotReadNeedsANewBase()
+    {
+        string s0;
+        using (new FileStream(this.At("main.kimi"), FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            s0 = await this.Take();
+        }
+
+        var s3 = await this.Edit(s0, new { document = "main.kimi", content = Main.Replace("=> 2", "=> 4 - 2", StringComparison.Ordinal) });
+        await this.Take();
+        Assert.Equal("CONFLICT, nothing was written: main.kimi could not be read in state #1: make the candidate on a new base.", this.Line(await this.Apply(s0, s3, ["main.kimi"], [])));
+        Assert.Equal(Main, this.Text("main.kimi"));
+
+        s0 = await this.Take();
+        s3 = await this.Edit(s0, new { document = "Cart.kimi", create = Cart });
+        await this.Apply(s0, s3, ["Cart.kimi"], []);
+        File.Delete(this.At("Cart.kimi"));
+        Assert.Equal($"CONFLICT, nothing was written: Cart.kimi is gone again, as in state {s0}; you last knew it as in candidate {s3}.", (await this.Apply(s0, s3, ["Cart.kimi"], [])).Text.Split('\n')[0]);
+    }
+
+    // A change of line ends or of the mark alone differs in no line, and is told of all the same: by name, and below what stands.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AChangeThatNoLineShowsIsTold(bool mark)
+    {
+        var s0 = await this.Take();
+        var s3 = await this.Edit(s0, new { document = "main.kimi", quote = "=> 2", @new = "=> 4 - 2" });
+        File.WriteAllText(this.At("main.kimi"), mark ? Main : Main.ReplaceLineEndings("\r\n"), new UTF8Encoding(mark));
+        var (json, text) = await this.Apply(s0, s3, ["main.kimi"], []);
+        Assert.Contains("\nmain.kimi: edited\n\\ No line differs: only line ends or the byte order mark do\n", text, StringComparison.Ordinal);
+        Assert.Contains("\nCHANGED (1) on the disk since you were last told of each:\nmain.kimi: changed\n", text, StringComparison.Ordinal);
+        Assert.Equal("Conflict", json.GetProperty("failure").GetString());
+
+        // And a candidate that changes nothing else names what it writes.
+        this.Write("main.kimi", Main);
+        s0 = await this.Take();
+        s3 = await this.Edit(s0, new { document = "main.kimi", @as = json.GetProperty("state").GetProperty("number").GetString() });
+        (_, text) = await this.Apply(s0, s3, ["main.kimi"], []);
+        Assert.Equal(mark ? [0xEF, 0xBB, 0xBF] : "pub"u8.ToArray(), File.ReadAllBytes(this.At("main.kimi"))[..3]);
+        Assert.StartsWith("APPLIED: 1 document written.", text, StringComparison.Ordinal);
+        Assert.Contains("\nmain.kimi: written\n", text, StringComparison.Ordinal);
+    }
+
+    // At most three are named in a sentence; the lists have them all.
+    [Fact]
+    public async Task ASentenceNamesThreeAndCountsTheOthers()
+    {
+        for (var i = 0; i < 5; i++)
+        {
+            this.Write($"d{i}.kimi", $"// {i}\n");
+        }
+
+        var s0 = await this.Take();
+        var s3 = await this.Edit(s0, [.. Enumerable.Range(0, 5).Select(static i => new { document = $"d{i}.kimi", content = $"// {i} {i}\n" })]);
+        string[] write = [.. Enumerable.Range(0, 5).Select(static i => $"d{i}.kimi")];
+        Assert.Equal("APPLIED: 5 documents written. The files are candidate #1 now, which was ACCEPTED.", this.Line(await this.Apply(s0, s3, write, [])));
+        for (var i = 0; i < 5; i++)
+        {
+            this.Write($"d{i}.kimi", $"// {i} mine\n");
+        }
+
+        var (json, text) = await this.Apply(s0, s3, write, []);
+        Assert.Equal($"CONFLICT, nothing was written: {string.Join(". ", write[..3].Select(x => $"{x} is neither what state {s0} nor what candidate {s3} has"))}. And 2 more.", text.Split('\n')[0]);
+        Assert.Equal(write, json.GetProperty("documents").GetProperty("items").EnumerateArray().Select(static x => x.GetProperty("file").GetString()));
+
+        // The state that was read is the base of what goes on; what this apply brings stands beside three files that are no candidate's.
+        var s5 = json.GetProperty("state").GetProperty("number").GetString()!;
+        var s6 = await this.Edit(s5, new { document = "main.kimi", quote = "=> 2", @new = "=> 4 - 2" });
+        for (var i = 0; i < 5; i++)
+        {
+            this.Write($"d{i}.kimi", $"// {i} again\n");
+        }
+
+        Assert.Equal($"APPLIED: 1 document written. But the files are NOT candidate {s6}: d0.kimi, d1.kimi, d2.kimi and 2 more differ. This answer did not check them.", (await this.Apply(s5, s6, ["main.kimi"], [])).Text.Split('\n')[0]);
+    }
+
+    // The folder can be another one though no document is: by the spelling of a name, and by why a file is not there.
+    [Fact]
+    public async Task AFolderThatIsSpelledOtherwiseIsNotTheCandidate()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Names that differ in case alone are two files here.");
+        var s0 = await this.Take();
+        var s3 = await this.Edit(s0, new { document = "main.kimi", quote = "=> 2", @new = "=> 4 - 2" });
+        File.Move(this.At("Old.kimi"), this.At("OLD.kimi"));
+        Assert.Equal("APPLIED: 1 document written. But the files are NOT candidate #1, though no document has another text: the folder spells a name as OLD.kimi. This answer did not check them.", this.Line(await this.Apply(s0, s3, ["main.kimi"], [])));
+    }
+
+    [Theory]
+    [InlineData(true, "here")]
+    [InlineData(false, "there")]
+    public async Task AFileThatIsAbsentForAnotherReasonIsNamed(bool before, string where)
+    {
+        this.Write("App.kimiproj", "OutputKind=\"Library\" Targets={\"x86_64-pc-windows-msvc\"} TestSources={\"sub/t.kimi\"}");
+        if (before)
+        {
+            Directory.CreateDirectory(this.At("sub"));
+        }
+
+        var s0 = await this.Take();
+        var s3 = await this.Edit(s0, new { document = "main.kimi", quote = "=> 2", @new = "=> 4 - 2" });
+        if (before)
+        {
+            Directory.Delete(this.At("sub"));
+        }
+        else
+        {
+            Directory.CreateDirectory(this.At("sub"));
+        }
+
+        Assert.Equal($"APPLIED: 1 document written. But the files are NOT candidate #1, though no document has another text: sub/t.kimi is absent in both, {where} because its folder is missing. This answer did not check them.", this.Line(await this.Apply(s0, s3, ["main.kimi"], [])));
+    }
+
+    // What the checks of a candidate said stands beside what was written: each unit of each check once, and as not checked what none looked at (chapter 12).
+    [Fact]
+    public async Task TheChecksOfACandidateAreToldUnitByUnit()
+    {
+        this.Write("App.kimiproj", "OutputKind=\"Library\" Targets={\"x86_64-pc-windows-msvc\" \"x86_64-unknown-linux-musl\"} TestSources={\"t.kimi\"}");
+        var s0 = await this.Take();
+        this.answers += 2;
+        var s3 = Number((await this.client.TryAsync(new { project = "App.kimiproj", @base = s0, target = "x86_64-pc-windows-msvc", edits = new[] { new[] { new { document = "main.kimi", quote = "two() -> i32 => 2", @new = "two() -> i32 => 2\n    #if windows\n        public func bad() -> i32 => none" } } } })).Json);
+        await this.client.TryAsync(new { project = "App.kimiproj", @base = s3, target = "x86_64-unknown-linux-musl", mode = "Product" });
+        var (json, text) = await this.Apply(s0, s3, ["main.kimi"], []);
+        Assert.Equal("APPLIED: 1 document written. The files are candidate #1 now, which was REJECTED: 1 error.", this.Line((json, text)));
+        Assert.Contains(
+            """
+
+            CHECKED (3), what the checks of candidate #1 said:
+            x86_64-pc-windows-msvc, Debug false, Product: rejected, 1 error, 0 warnings.
+            x86_64-pc-windows-msvc, Debug false, Test: rejected, 1 error, 0 warnings.
+            x86_64-unknown-linux-musl, Debug false, Product: accepted, 0 errors, 0 warnings.
+
+            NOT CHECKED (1):
+            - Nothing was built or run.
+
+            """.ReplaceLineEndings("\n"),
+            this.Neutral(text),
+            StringComparison.Ordinal);
+    }
+
+    // What is refused before the disk is asked: each with its reason, and with what can be sent instead.
+    [Fact]
+    public async Task AnInvalidRequestSaysWhatIsWrong()
+    {
+        var s0 = await this.Take();
+        var s1 = await this.Edit(s0, new { document = "main.kimi", quote = "=> 2", @new = "=> none" });
+        var s2 = await this.Edit(s1, new { document = "main.kimi", quote = "=> none", @new = "=> 4 - 2" }, new { document = "Old.kimi", delete = true });
+        Assert.Equal($"FAILED, invalid request (NeverStood, argument \"from\"): State {s1} never stood in the folder, so what was changed before it would be left out. It is written from state {s0}.\nNothing was written.\n", (await this.Apply(s1, s2, ["main.kimi"], ["Old.kimi"])).Text);
+        Assert.Equal($"FAILED, invalid request (NotMadeFromIt, argument \"candidate\"): Candidate {s0} was not made from state {s0} by your edits, so what others changed between the two would be undone.\nNothing was written.\n", (await this.Apply(s0, s0, [], [])).Text);
+        var (json, text) = await this.Apply(s0, s2, ["main.kimi", "Old.kimi"], []);
+        Assert.Equal($"FAILED, invalid request (OtherDocuments, argument \"documents\"): The documents that differ between state {s0} and candidate {s2} are others than \"documents\" names.\nNothing was written.\nThey are {{\"write\":[\"main.kimi\"],\"delete\":[\"Old.kimi\"]}}\n", text);
+        Assert.Equal("""{"write":["main.kimi"],"delete":["Old.kimi"]}""", json.GetProperty("documents").GetRawText());
+        Assert.Equal("FAILED, invalid request (NoSuchAnswer, argument \"answer\"): No answer had the number 4; the last one has the number 3.\nNothing was written.\n", (await this.Apply(s0, s2, ["main.kimi"], ["Old.kimi"], 4)).Text);
+        Assert.Contains("no longer kept (argument \"candidate\"): State 0123456789ab of ", (await this.Apply(s0, "0123456789ab", ["main.kimi"], [])).Text, StringComparison.Ordinal);
+        Assert.EndsWith("\nThe 8 states last asked for are kept, over all projects. A candidate that is not kept is made again by the same edits with try, whose answer hands its request out anew.\n", (await this.Apply("0123456789ab", s2, ["main.kimi"], [])).Text, StringComparison.Ordinal);
+
+        // What stood once and was taken back is not written from an older state unasked; the refusal says so.
+        await this.Apply(s0, s2, ["main.kimi"], ["Old.kimi"]);
+        Assert.Contains($" Candidate {s2} itself was on the disk before.\n", (await this.Apply(s1, s2, ["main.kimi"], ["Old.kimi"])).Text, StringComparison.Ordinal);
+    }
+
+    // However many documents there are, both forms keep the bound, the first line and what is not simply done stand, and what an answer does not name stays untold: the next one names it.
+    [Fact]
+    public async Task ALongAnswerKeepsItsBound()
+    {
+        string[] files = [.. Enumerable.Range(0, 300).Select(static i => $"{i:000}{new string('n', 100)}.kimi")];
+        Array.ForEach(files, x => this.Write(x, "// 0\n"));
+        var s0 = await this.Take();
+        var s3 = await this.Edit(s0, [.. files.Select(static x => new { document = x, content = "// 1\n" })]);
+        var (json, text) = await this.Apply(s0, s3, files, []);
+        Assert.StartsWith("APPLIED: 300 documents written. The files are candidate #1 now, which was ACCEPTED.\n", this.Neutral(text), StringComparison.Ordinal);
+        var shown = json.GetProperty("documents").GetProperty("items").GetArrayLength();
+        Assert.InRange(shown, 80, 170);
+        Assert.Contains($"\nDOCUMENTS (300, the first {shown}):\n", text, StringComparison.Ordinal);
+        Assert.Contains("\nCHECKED (2), what", text, StringComparison.Ordinal);
+        Assert.Contains("\nNOT CHECKED (1): none is listed, for lack of room.\n", text, StringComparison.Ordinal);
+        Assert.Equal(0, (await this.client.TryAsync(new { project = "App.kimiproj" })).Json.GetProperty("changed").GetProperty("count").GetInt32()); // What the apply wrote is known, listed or not.
+
+        // All are changed: the conflict names those that it lists, and not one of the others counts as told.
+        Array.ForEach(files, x => this.Write(x, "// mine\n"));
+        (json, text) = await this.Apply(s0, s3, files, []);
+        Assert.Contains(" And 297 more.\n", text, StringComparison.Ordinal);
+        Assert.Contains("\nCHANGED (300): none is listed, for lack of room.\nThe next answer of try on the files names the others.\n", text, StringComparison.Ordinal);
+        string[] told = [.. json.GetProperty("documents").GetProperty("items").EnumerateArray().Select(static x => x.GetProperty("file").GetString()!)];
+        Assert.InRange(told.Length, 40, 100);
+        var rest = (await this.client.TryAsync(new { project = "App.kimiproj", mode = "Product" })).Json.GetProperty("changed");
+        Assert.Equal(files.Except(told).Take(5), rest.GetProperty("items").EnumerateArray().Select(static x => x.GetProperty("file").GetString()).Take(5));
+        Assert.Equal(300 - told.Length, rest.GetProperty("count").GetInt32());
+    }
+
+    [Theory]
+    [InlineData("""{}""", "project", "apply needs \"project\": send the request as an answer of try handed it out.")]
+    [InlineData("""{"project":"App.kimiproj","from":"0123456789ab","candidate":"0123456789ab","documents":{"write":[],"delete":[]}}""", "answer", "apply needs \"answer\"")]
+    [InlineData("""{"project":1}""", "project", "needs a text")]
+    [InlineData("""{"from":"S0"}""", "from", "needs the number of a state that an answer showed")]
+    [InlineData("""{"candidate":12}""", "candidate", "needs the number of a state that an answer showed")]
+    [InlineData("""{"documents":["main.kimi"]}""", "documents", "needs the documents that are written and those that are deleted")]
+    [InlineData("""{"documents":{"write":["main.kimi"]}}""", "documents", "{\"write\":[\"main.kimi\"],\"delete\":[]}")]
+    [InlineData("""{"documents":{"write":["main.kimi"],"delete":[],"make":[]}}""", "documents", "needs the documents")]
+    [InlineData("""{"documents":{"write":["main.kimi"],"delete":[1]}}""", "documents", "needs the documents")]
+    [InlineData("""{"answer":"5"}""", "answer", "needs the number of an answer")]
+    [InlineData("""{"answer":5.5}""", "answer", "needs the number of an answer")]
+    [InlineData("""{"base":"0123456789ab"}""", "base", "apply has no argument \"base\"; it has project, from, candidate, documents and answer.")]
+    public async Task AnArgumentThatIsNoneIsRefused(string arguments, string argument, string message)
+    {
+        var (json, text) = await this.client.ApplyAsync(JsonElement.Parse(arguments));
+        Assert.Equal((argument, argument == "base" ? "UnknownArgument" : "BadArgument"), (json.GetProperty("argument").GetString(), json.GetProperty("reason").GetString()));
+        Assert.Contains(message, json.GetProperty("message").GetString(), StringComparison.Ordinal);
+        Assert.EndsWith("\nNothing was written.\n", text, StringComparison.Ordinal);
+    }
+
+    private static Action<FileStream> Once(Action act)
+    {
+        var done = false;
+        return _ =>
+        {
+            if (!done)
+            {
+                done = true;
+                act();
+            }
+        };
+    }
+
+    private static string Number(JsonElement json) => json.GetProperty("state").GetProperty("number").GetString()!;
+
+    private async Task<string> Take()
+    {
+        this.answers++;
+        return Number((await this.client.TryAsync(new { project = "App.kimiproj" })).Json);
+    }
+
+    private async Task<string> Edit(string state, params object[] edits)
+    {
+        this.answers++;
+        return Number((await this.client.TryAsync(new { project = "App.kimiproj", @base = state, edits = new[] { edits } })).Json);
+    }
+
+    private async Task<(JsonElement Json, string Text)> Apply(string from, string candidate, string[] write, string[] delete, int? answer = null)
+    {
+        var (json, text) = await this.client.ApplyAsync(new { project = "App.kimiproj", from, candidate, documents = new { write, delete }, answer = answer ?? this.answers });
+        this.answers += json.TryGetProperty("answer", out _) ? 1 : 0;
+        return (json, text);
+    }
+
+    private async Task<string> Failed(string from, string candidate, string failure)
+    {
+        var (json, text) = await this.Apply(from, candidate, ["main.kimi"], []);
+        Assert.Equal((failure, false), (json.GetProperty("failure").GetString(), json.TryGetProperty("answer", out _)));
+        return text;
+    }
+
+    private string Line((JsonElement Json, string Text) answer) => this.Neutral(answer.Text.Split('\n')[0]);
+
+    private string At(string file) => Path.Combine(this.directory, file);
+
+    private string Text(string file) => File.ReadAllText(this.At(file));
+
+    // The folder as C:/shop, and the states as #1, #2, ... in the order in which the test reads them.
+    private string Neutral(string text) => Regex.Replace(Regex.Replace(text.Replace(this.directory.Replace('\\', '/'), "C:/shop", StringComparison.Ordinal), "\\b[0-9a-f]{32}\\b", "*"), "\\b[0-9a-f]{12}\\b", x =>
+    {
+        if (!this.numbers.Contains(x.Value))
+        {
+            this.numbers.Add(x.Value);
+        }
+
+        return $"#{this.numbers.IndexOf(x.Value) + 1}";
+    });
+
+    private void Write(string file, string text) => File.WriteAllText(this.At(file), text, new UTF8Encoding(false));
+}

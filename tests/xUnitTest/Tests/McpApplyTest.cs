@@ -96,7 +96,7 @@ public sealed partial class McpApplyTest : IDisposable
         Assert.Equal((NoRequest.Nothing, asked.Candidate), (this.Ready(asked.Candidate).Why, this.Ready(asked.Candidate).From));
         this.Take(out var changed);
         Assert.Equal(["A.kimi"], changed);
-        Assert.Equal((NoRequest.Otherwise, asked.Candidate, "A.kimi"), (this.Ready(asked.Candidate).Why, this.Ready(asked.Candidate).From, Assert.Single(this.Ready(asked.Candidate).Documents)));
+        Assert.Equal((NoRequest.Otherwise, asked.Candidate, "A.kimi"), (this.Ready(asked.Candidate).Why, this.Ready(asked.Candidate).From, Assert.Single(this.Ready(asked.Candidate).Documents).File));
         Assert.Equal("A.kimi Conflict, B.kimi Already", Told(this.Apply(asked)));
     }
 
@@ -264,17 +264,17 @@ public sealed partial class McpApplyTest : IDisposable
         var s3 = this.Edit(s2, ("B.kimi", null), ("C.kimi", "// C"));
         var asked = this.Ready(s3).Request!;
         var step = new ApplyDocuments(["C.kimi"], ["B.kimi"]);
-        foreach (var (request, refused) in new (ApplyArguments Request, ApplyRefusal Refused)[]
+        foreach (var (request, refused) in new (ApplyArguments Request, RefusalReason Refused)[]
         {
-            (asked with { From = s2, Documents = step }, ApplyRefusal.NeverStood),
-            (asked with { From = s0, Candidate = s0, Documents = new([], []) }, ApplyRefusal.NotMadeFromIt),
-            (asked with { Documents = new(["A.kimi", "C.kimi"], []) }, ApplyRefusal.OtherDocuments),
-            (asked with { Documents = new(["A.kimi", "C.kimi", "B.kimi"], []) }, ApplyRefusal.OtherDocuments),
-            (asked with { Documents = new(["A.kimi", "C.kimi", "D.kimi"], ["B.kimi"]) }, ApplyRefusal.OtherDocuments),
-            (asked with { Documents = new(["A.kimi", "C.kimi", "\0"], ["B.kimi"]) }, ApplyRefusal.OtherDocuments),
-            (asked with { Documents = step }, ApplyRefusal.OtherDocuments),
-            (asked with { Answer = 0 }, ApplyRefusal.NoSuchAnswer),
-            (asked with { Answer = 4 }, ApplyRefusal.NoSuchAnswer),
+            (asked with { From = s2, Documents = step }, RefusalReason.NeverStood),
+            (asked with { From = s0, Candidate = s0, Documents = new([], []) }, RefusalReason.NotMadeFromIt),
+            (asked with { Documents = new(["A.kimi", "C.kimi"], []) }, RefusalReason.OtherDocuments),
+            (asked with { Documents = new(["A.kimi", "C.kimi", "B.kimi"], []) }, RefusalReason.OtherDocuments),
+            (asked with { Documents = new(["A.kimi", "C.kimi", "D.kimi"], ["B.kimi"]) }, RefusalReason.OtherDocuments),
+            (asked with { Documents = new(["A.kimi", "C.kimi", "\0"], ["B.kimi"]) }, RefusalReason.OtherDocuments),
+            (asked with { Documents = step }, RefusalReason.OtherDocuments),
+            (asked with { Answer = 0 }, RefusalReason.NoSuchAnswer),
+            (asked with { Answer = 4 }, RefusalReason.NoSuchAnswer),
         })
         {
             var call = this.applies.Apply(request, static (_, _, _) => throw new InvalidOperationException(), CancellationToken.None);
@@ -291,7 +291,7 @@ public sealed partial class McpApplyTest : IDisposable
         // S3 was written, and the user edits; S0 does not come from there by the client's edits.
         this.Write("A.kimi", "// user");
         this.Take();
-        Assert.Equal(ApplyRefusal.NotMadeFromIt, this.applies.Apply(new(asked.Project, s3, s0, new(["A.kimi", "B.kimi"], ["C.kimi"]), this.client.Answers), null, CancellationToken.None).Refused);
+        Assert.Equal(RefusalReason.NotMadeFromIt, this.applies.Apply(new(asked.Project, s3, s0, new(["A.kimi", "B.kimi"], ["C.kimi"]), this.client.Answers), null, CancellationToken.None).Refused);
     }
 
     // Without the user the request that is handed out always passes, and what is not handed out has its reason.
@@ -306,7 +306,7 @@ public sealed partial class McpApplyTest : IDisposable
         Assert.NotNull(this.Ready(s3).Request);
         var s5 = this.Take();
         Assert.Equal((null, NoRequest.Otherwise, s0), (this.Ready(s3).Request, this.Ready(s3).Why, this.Ready(s3).From));
-        Assert.Equal(["A.kimi"], this.Ready(s3).Documents);
+        Assert.Equal([("A.kimi", null)], this.Ready(s3).Documents);
         Assert.NotNull(this.Ready(this.Edit(s0, ("B.kimi", "// B3"))).Request); // What it does not change is no matter.
 
         // The client wrote a candidate with its own editor.

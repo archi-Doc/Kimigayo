@@ -146,7 +146,7 @@ internal sealed class Session(SourceIdentity input)
 
         // Where nothing was written, what kept it from that may have changed more than one document: each is told as it stands now, with what its writer met.
         return new(
-            Array.Exists(plan.Documents, static x => x.Result is { Outcome: not WriteOutcome.NotWritten }) ? plan.Documents :
+            Array.Exists(plan.Documents, static x => x.Written) ? plan.Documents :
                 [.. ApplyPlan.Decide(from, candidate, standing.StateOf, known).Documents.Zip(plan.Documents, static (x, y) => y with { Standing = x.Standing, Decision = x.Decision })],
             begun,
             standing);

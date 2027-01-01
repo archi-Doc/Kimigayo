@@ -30,6 +30,12 @@ internal sealed record AppliedDocument(SourceIdentity File, InputState? Before, 
     /// <summary>Gets what its writer told; null where it was not asked to write, or the writing did not come to it.</summary>
     public WriteResult? Result { get; init; }
 
+    /// <summary>Gets a value indicating whether the writing came to it and did something to it, as far as is known.</summary>
+    public bool Written => this.Result is { Outcome: not WriteOutcome.NotWritten };
+
+    /// <summary>Gets a value indicating whether it keeps every document from being written by what it is now, or by another program that uses it.</summary>
+    public bool Hinders => this.Decision == ApplyDecision.Conflict || (this.Decision == ApplyDecision.Write && this.Result is { Outcome: WriteOutcome.NotWritten, Problem: WriteProblem.Changed or WriteProblem.InUse });
+
     /// <summary>Gets the files of its writer that are still there (<see cref="DiskWriter.Kept"/>).</summary>
     public string[] Kept { get; init; } = [];
 }

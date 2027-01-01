@@ -1,0 +1,234 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "What an apply did and how the files stand now, or the conflict that kept it from writing, at most 20,000 UTF-16 units long; or another failure. With failure, and isError, nothing was written. The text beside it says the same.",
+  "type": "object",
+  "if": { "required": ["candidate"] },
+  "then": { "$ref": "#/$defs/apply" },
+  "else": { "$ref": "#/$defs/failure" },
+  "$defs": {
+    "apply": {
+      "required": ["message", "project", "candidate", "documents"],
+      "if": { "required": ["failure"] },
+      "then": { "required": ["answer", "state", "changed"] },
+      "else": { "required": ["applied"] },
+      "additionalProperties": false,
+      "properties": {
+        "applied": { "enum": ["Applied", "AlreadyApplied", "PartlyApplied", "NothingWritten"], "description": "Applied: each of the documents was given the candidate's state or had it. AlreadyApplied: all had it. PartlyApplied: something was written, but not all, or not surely. NothingWritten: the system failed before anything was. Whether the files are the candidate now says message." },
+        "failure": { "const": "Conflict", "description": "A document stands otherwise than in from, or than you were told, or another program uses it; nothing was written. What this answer tells you counts as told." },
+        "message": { "type": "string", "description": "What was done, and whether the files are the candidate now." },
+        "answer": { "type": "integer", "minimum": 1, "description": "The number of this answer. Absent where it could not be formed whole." },
+        "state": { "$ref": "#/$defs/state", "description": "The files as they are now, a state that try takes as base. Absent where they could not be read again." },
+        "project": { "type": "string", "description": "The full path. Files below its folder are named from there." },
+        "candidate": { "$ref": "#/$defs/number" },
+        "released": { "$ref": "#/$defs/states", "description": "States that are not kept any more." },
+        "documents": {
+          "description": "The documents that differ between from and candidate, those that are not simply done first.",
+          "type": "object",
+          "required": ["count"],
+          "additionalProperties": false,
+          "properties": {
+            "count": { "$ref": "#/$defs/count" },
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["file", "change", "outcome"],
+                "additionalProperties": false,
+                "properties": {
+                  "file": { "type": "string" },
+                  "change": { "enum": ["Edited", "Created", "Deleted"], "description": "What was to become of it." },
+                  "outcome": { "enum": ["Conflict", "Missing", "NotKnown", "NotDone", "InPlace", "NotReached", "Done", "Already"], "description": "Missing: no file has its name, and its text lies under the one in why. InPlace: it has the candidate's state, but the system reported a failure. NotReached: the writing ended before it. Already: it had the candidate's state." },
+                  "why": { "type": "string" },
+                  "kept": { "type": "array", "minItems": 1, "items": { "type": "string" }, "description": "Files that the writing left beside it." }
+                }
+              }
+            }
+          }
+        },
+        "standing": {
+          "description": "In a conflict: how the documents stand that kept all from being written, in whole lines, where they stand otherwise than you last knew them or than in from. taken: the lines as you last knew them, or, where you knew already how the document stands, as the state in since has them; given: as they are now.",
+          "type": "object",
+          "required": ["count"],
+          "additionalProperties": false,
+          "properties": {
+            "count": { "$ref": "#/$defs/count" },
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["at", "change"],
+                "additionalProperties": false,
+                "properties": {
+                  "at": { "type": "object", "required": ["file"], "additionalProperties": false, "properties": { "file": { "type": "string" } } },
+                  "change": { "enum": ["Edited", "Created", "Deleted"], "description": "Edited without taken and given: only line ends or the byte order mark differ." },
+                  "shownFrom": { "type": "integer", "minimum": 1, "description": "The line at which taken begins; absent where it is the first one." },
+                  "taken": { "$ref": "#/$defs/shownText" },
+                  "given": { "$ref": "#/$defs/shownText" },
+                  "since": { "$ref": "#/$defs/number" }
+                }
+              }
+            }
+          }
+        },
+        "changed": {
+          "description": "The files that stand otherwise than you were last told, without what this apply wrote. One that is not listed here stays untold, and the next answer of try on the files names it.",
+          "type": "object",
+          "required": ["count"],
+          "additionalProperties": false,
+          "properties": {
+            "count": { "$ref": "#/$defs/count" },
+            "items": {
+              "type": "array",
+              "items": { "type": "object", "required": ["file", "change"], "additionalProperties": false, "properties": { "file": { "type": "string" }, "change": { "enum": ["Changed", "Added", "Removed"] } } }
+            }
+          }
+        },
+        "checked": {
+          "description": "What the checks of the candidate said, each unit once. It holds of the files only where they are the candidate now.",
+          "type": "object",
+          "required": ["count"],
+          "additionalProperties": false,
+          "properties": {
+            "count": { "$ref": "#/$defs/count" },
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["debug", "unit"],
+                "additionalProperties": false,
+                "properties": {
+                  "target": { "type": "string" },
+                  "debug": { "type": "boolean" },
+                  "unit": {
+                    "type": "object",
+                    "required": ["mode", "outcome", "accepted", "errors", "warnings"],
+                    "additionalProperties": false,
+                    "properties": { "mode": { "enum": ["Product", "Test"] }, "outcome": { "enum": ["Completed", "Blocked", "Faulted"] }, "accepted": { "type": "boolean" }, "errors": { "$ref": "#/$defs/count" }, "warnings": { "$ref": "#/$defs/count" } }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "notChecked": { "$ref": "#/$defs/notChecked", "description": "What no check of the candidate looked at." },
+        "candidates": {
+          "description": "The kept candidates that were made from the one applied, each with the request by which it is written now, or why there is none.",
+          "type": "object",
+          "required": ["count"],
+          "additionalProperties": false,
+          "properties": {
+            "count": { "$ref": "#/$defs/count" },
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["candidate"],
+                "additionalProperties": false,
+                "properties": { "candidate": { "$ref": "#/$defs/number" }, "apply": { "$ref": "#/$defs/request" }, "noApply": { "type": "string" } }
+              }
+            }
+          }
+        },
+        "again": { "type": "string", "description": "What holds of the same request, sent again." },
+        "try": { "type": "object", "required": ["project"], "additionalProperties": false, "properties": { "project": { "type": "string" }, "base": { "$ref": "#/$defs/number" } }, "description": "The call of try that goes on: a check of the files as they are now; in a conflict your edits, made on what stands now." }
+      }
+    },
+    "failure": {
+      "required": ["failure", "message"],
+      "additionalProperties": false,
+      "properties": {
+        "failure": { "enum": ["InvalidRequest", "NoLongerKept", "InvalidChangeSet", "UnsupportedCapability"], "description": "InvalidChangeSet: a document may not be written as the project stands now. UnsupportedCapability: a file is read-only, or its volume lacks what a safe replacement needs. Nothing is remembered of the call." },
+        "reason": { "enum": ["UnknownArgument", "BadArgument", "NoProject", "SeveralProjects", "AmbiguousBase", "NeverStood", "NotMadeFromIt", "OtherDocuments", "NoSuchAnswer"], "description": "NeverStood: from was never on the disk. NotMadeFromIt: your edits did not make the candidate from it." },
+        "argument": { "type": "string" },
+        "message": { "type": "string" },
+        "states": { "$ref": "#/$defs/states", "description": "Kept states that may be meant, the one last asked for first." },
+        "projects": {
+          "type": "object",
+          "required": ["count"],
+          "additionalProperties": false,
+          "properties": { "count": { "$ref": "#/$defs/count" }, "items": { "type": "array", "items": { "type": "string" } } }
+        },
+        "lookedBelow": { "$ref": "#/$defs/lookedBelow" },
+        "documents": { "$ref": "#/$defs/documents", "description": "The documents that differ, as the request has to name them." }
+      }
+    },
+    "documents": {
+      "type": "object",
+      "required": ["write", "delete"],
+      "additionalProperties": false,
+      "properties": { "write": { "type": "array", "items": { "type": "string" } }, "delete": { "type": "array", "items": { "type": "string" } } }
+    },
+    "request": {
+      "description": "The arguments of a call of apply, ready to send.",
+      "type": "object",
+      "required": ["project", "from", "candidate", "documents", "answer"],
+      "additionalProperties": false,
+      "properties": { "project": { "type": "string" }, "from": { "$ref": "#/$defs/number" }, "candidate": { "$ref": "#/$defs/number" }, "documents": { "$ref": "#/$defs/documents" }, "answer": { "type": "integer", "minimum": 1 } }
+    },
+    "state": {
+      "description": "The files as they were read from the disk for this answer.",
+      "type": "object",
+      "required": ["number", "now"],
+      "additionalProperties": false,
+      "properties": {
+        "number": { "$ref": "#/$defs/number" },
+        "now": { "type": "boolean" },
+        "candidate": { "const": true, "description": "The state was made by edits. With now: the disk is the same as that candidate." },
+        "from": { "$ref": "#/$defs/number", "description": "The state that this call edited." },
+        "seen": { "const": true, "description": "An earlier answer showed the same files as the disk's." },
+        "notCandidates": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/number" }, "description": "With now: the candidates made last, of which no answer has shown one as the disk's since. This answer is not about them." }
+      }
+    },
+    "notChecked": {
+      "type": "object",
+      "required": ["count"],
+      "additionalProperties": false,
+      "properties": {
+        "count": { "$ref": "#/$defs/count" },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["what"],
+            "additionalProperties": false,
+            "properties": {
+              "what": { "enum": ["Target", "Mode", "Debug", "Project", "Execution"], "description": "Project: one that names this one as a dependency. Execution: nothing was built or run." },
+              "name": { "type": "string" },
+              "known": { "const": false, "description": "It is not known whether the project has tests, or whether the setting selects other code." }
+            }
+          }
+        }
+      }
+    },
+    "lookedBelow": {
+      "description": "Where other projects were looked for, without bin, obj, links and names that begin with '.'.",
+      "type": "object",
+      "required": ["folder", "projects", "toTheEnd"],
+      "additionalProperties": false,
+      "properties": {
+        "folder": { "type": "string" },
+        "projects": { "$ref": "#/$defs/count", "description": "The project files that were met and looked at, whether they use this one or not." },
+        "toTheEnd": { "type": "boolean" },
+        "stoppedBy": { "enum": ["Folders", "Projects"] },
+        "unread": { "type": "integer", "minimum": 1, "description": "Folders and project files that could not be read." },
+        "firstUnread": { "type": "string" }
+      }
+    },
+    "shownText": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "text": { "type": "string", "description": "Absent for what is not UTF-8 or could not be read." }, "linesLeftOut": { "type": "integer", "minimum": 1, "description": "Lines that are left out behind the text, or cut." } }
+    },
+    "states": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["project", "number"],
+        "additionalProperties": false,
+        "properties": { "project": { "type": "string" }, "number": { "$ref": "#/$defs/number" } }
+      }
+    },
+    "count": { "type": "integer", "minimum": 0 },
+    "number": { "type": "string", "pattern": "^[0-9a-f]{12,64}$" }
+  }
+}

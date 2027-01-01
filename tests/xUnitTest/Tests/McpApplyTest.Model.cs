@@ -341,7 +341,7 @@ public sealed partial class McpApplyTest
             var between = Between(from, candidate);
             string[] others = from == candidate ? [.. this.toldLoads ? [] : (string[])["App.kimiproj"], .. new[] { 0, 1 }.Where(i => this.told[i][^1].Text != candidate.Texts[i]).Select(static i => Names[i])] :
                 [.. between.Where(i => standing[i] != candidate.Texts[i] && (standing[i] != from.Texts[i] || this.told[i][^1].Text != from.Texts[i])).Select(static i => Names[i])];
-            Assert.Equal(others.Order(StringComparer.Ordinal), ready.Documents.Order(StringComparer.Ordinal));
+            Assert.Equal(others.Order(StringComparer.Ordinal), ready.Documents.Select(static x => x.File).Order(StringComparer.Ordinal));
             var nothing = between.All(i => standing[i] == candidate.Texts[i]);
             Assert.Equal(others.Length != 0 ? NoRequest.Otherwise : nothing ? NoRequest.Nothing : null, ready.Why);
             this.met(ready.Why switch { NoRequest.Otherwise => Met.Otherwise, NoRequest.Nothing => Met.Nothing, _ => next ? Met.HandedOutBesides : Met.HandedOut });
@@ -385,7 +385,7 @@ public sealed partial class McpApplyTest
             }
 
             // What is to be written, by the rules; and in which order.
-            ApplyRefusal? refused = !from.Shown && from.Written == 0 ? ApplyRefusal.NeverStood : !this.Leads(from, to) ? ApplyRefusal.NotMadeFromIt : null;
+            RefusalReason? refused = !from.Shown && from.Written == 0 ? RefusalReason.NeverStood : !this.Leads(from, to) ? RefusalReason.NotMadeFromIt : null;
             var between = Between(from, to);
             var decided = Decide();
             int[] order = refused is not null || decided.Contains(ApplyDecision.Conflict) ? [] : [.. between.Where((_, x) => decided[x] == ApplyDecision.Write).OrderBy(i => from.Texts[i] is null ? 0 : to.Texts[i] is null ? 2 : 1)];
@@ -403,7 +403,7 @@ public sealed partial class McpApplyTest
             this.AssertNames(from, to, call.Documents);
             if (refused is not null)
             {
-                this.met(refused == ApplyRefusal.NeverStood ? Met.NeverStood : Met.NotMadeFromIt);
+                this.met(refused == RefusalReason.NeverStood ? Met.NeverStood : Met.NotMadeFromIt);
                 return;
             }
 

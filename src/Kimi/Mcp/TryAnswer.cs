@@ -99,7 +99,7 @@ internal sealed record TryAnswer
             Tests = check.Tests == TestPresence.Yes ? null : check.Tests,
             NotChecked = AnswerList<NotCheckedItem>.Of(check.NotChecked(below?.UsersOf(project) ?? []).Select(static x => new NotCheckedItem(x.Kind, x.Kind == UncheckedKind.Project ? SourceIdentity.Spelling(x.Name!) : x.Name, x.Known ? null : false))),
             LookedBelow = LookedBelow.Of(below),
-            Changed = changed is null ? null : AnswerList<ChangedItem>.Of(changed.Select(x => new ChangedItem(Name(x.File, folder), !x.Was ? FileChange.Added : x.Is ? FileChange.Changed : FileChange.Removed))),
+            Changed = changed is null ? null : AnswerList<ChangedItem>.Of(ChangedItem.Of(changed, folder)),
             Diagnostics = AnswerList<DiagnosticItem>.Of(diagnostics),
             Gone = gone is [] ? null : new(gone.Count, [.. gone], Since: compared?.Number),
             Files = AnswerList<FileItem>.Of(units.SelectMany(static x => x.Inputs.Select(y => (File: y, x.Unit.Mode))).GroupBy(static x => x.File.Path, SourceIdentity.PathComparer)
@@ -228,7 +228,8 @@ internal sealed record AnswerList<T>(int Count, T[]? Items, int? First = null, s
 /// <param name="ShownFrom">The base's line at which the lines shown begin; null where it is the first one of the place.</param>
 /// <param name="Taken">The base's lines that differ; null for none.</param>
 /// <param name="Given">The candidate's lines that differ; null for none.</param>
-internal sealed record EditedItem(Place At, DocumentChange Change, int? ShownFrom, ShownText? Taken, ShownText? Given)
+/// <param name="Since">The state whose lines are taken, where it is not the one that the list names.</param>
+internal sealed record EditedItem(Place At, DocumentChange Change, int? ShownFrom, ShownText? Taken, ShownText? Given, string? Since = null)
 {
     /// <summary>Forms the entries of the changes.</summary>
     /// <param name="changes">The changes.</param>
@@ -266,7 +267,11 @@ internal sealed record ShownText(string? Text, int? LinesLeftOut)
 
 internal readonly record struct NotCheckedItem(UncheckedKind What, string? Name, bool? Known);
 
-internal readonly record struct ChangedItem(string File, FileChange Change);
+internal readonly record struct ChangedItem(string File, FileChange Change)
+{
+    public static IEnumerable<ChangedItem> Of((string File, bool Was, bool Is)[] changed, string folder)
+        => changed.Select(x => new ChangedItem(TryAnswer.Name(x.File, folder), !x.Was ? FileChange.Added : x.Is ? FileChange.Changed : FileChange.Removed));
+}
 
 internal readonly record struct FileItem(string File, string Sha256, CheckMode[] Units);
 

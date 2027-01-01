@@ -23,7 +23,13 @@ internal sealed class KnownFiles
     /// <returns>The state, or null where nothing that the client was told speaks of the file.</returns>
     public InputState? StateOf(SourceIdentity file) => Snapshot.StateOf(this.states, file);
 
-    /// <summary>Gives the number of the answer since which the client knows a file as <see cref="StateOf"/> gives it.</summary>
+    /// <summary>Gives the state in which the client last knew a file when it read an answer.</summary>
+    /// <param name="file">The file.</param>
+    /// <param name="answer">The number of the answer.</param>
+    /// <returns>The state, or null where a later answer told of the file: one who read only this one knows nothing of it.</returns>
+    public InputState? StateOf(SourceIdentity file, int answer) => this.NumberOf(file) > answer ? null : this.StateOf(file);
+
+    /// <summary>Gives the number of the answer since which the client knows a file as <see cref="StateOf(SourceIdentity)"/> gives it.</summary>
     /// <param name="file">The file.</param>
     /// <returns>The number, or 0 where the client knows nothing of the file.</returns>
     public int NumberOf(SourceIdentity file)

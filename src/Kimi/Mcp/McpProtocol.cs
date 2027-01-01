@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using System.Text.Json;
+using Kimi.Checking;
 using Kimi.Csp;
 using Kimi.Diagnostics;
 using Kimi.JsonRpc;
@@ -10,10 +11,11 @@ namespace Kimi.Mcp;
 /// <summary>
 /// The Model Context Protocol as this server speaks it, in two revisions. A request that names its revision in <c>_meta</c> is answered by
 /// <see cref="Revision"/>, which has no handshake; one that does not is answered by <see cref="OlderRevision"/> once <c>initialize</c> was answered. The
-/// tool, its arguments and its answer are the same.
+/// tools, their arguments and their answers are the same.
 /// </summary>
 /// <param name="folder">The folder in which the client's words are read.</param>
-internal sealed class McpProtocol(string folder)
+/// <param name="writer">Makes the writer of a document, for tests; null for the disk's.</param>
+internal sealed class McpProtocol(string folder, Func<string, InputState, InputState, DiskWriter>? writer = null)
 {
     /// <summary>The revision whose requests each name it.</summary>
     public const string Revision = "2026-07-28";
@@ -24,12 +26,12 @@ internal sealed class McpProtocol(string folder)
     private const string Meta = "io.modelcontextprotocol/";
 
     // What the server is and offers, for every client and as long as it runs.
-    private const string Offer = "\"capabilities\":{\"tools\":{}},\"instructions\":\"Call try after each change to .kimi or .kimiproj files. It names the project, or lists the projects that you can name. To try a change without writing it, send it as edits of a state that an answer showed.\"";
+    private const string Offer = "\"capabilities\":{\"tools\":{}},\"instructions\":\"Call try after each change to .kimi or .kimiproj files. It names the project, or lists the projects that you can name. To try a change without writing it, send it as edits of a state that an answer showed. Apply writes such a candidate to the files, by the request that the answer on it hands out.\"";
     private const string Lasting = "\"ttlMs\":300000,\"cacheScope\":\"public\"";
 
     private static readonly string Server = $$"""{"name":"kimi","version":{{Json(Workspace.Version)}}}""";
 
-    private readonly TryTool tool = new(new(folder));
+    private readonly ClientStates client = new(folder);
     private bool initialized;
 
     /// <summary>Writes a text as JSON.</summary>
@@ -77,7 +79,7 @@ internal sealed class McpProtocol(string folder)
         var (members, sent) = request.Method switch
         {
             "server/discover" when named => ($"\"supportedVersions\":[\"{Revision}\"],{Offer},{Lasting}", null),
-            "tools/list" => ($"\"tools\":[{TryTool.Description}]{(named ? "," + Lasting : string.Empty)}", null),
+            "tools/list" => ($"\"tools\":[{TryTool.Description},{ApplyTool.Description}]{(named ? "," + Lasting : string.Empty)}", null),
             "tools/call" => this.Call(request),
             var method => throw new McpException(-32601, "Method not found: " + DiagnosticText.Bound(method).Text),
         };
@@ -110,12 +112,12 @@ internal sealed class McpProtocol(string folder)
             throw new McpException(-32602, "tools/call needs the name of a tool, a string, and its arguments, an object, if it has any.");
         }
 
-        if (name.GetString() is var called && called != TryTool.Name)
+        var (text, json, failed, sent) = name.GetString() switch
         {
-            throw new McpException(-32602, "Unknown tool: " + DiagnosticText.Bound(called!).Text);
-        }
-
-        var (text, json, failed, sent) = this.tool.Call(arguments, request.Stop);
+            TryTool.Name => new TryTool(this.client).Call(arguments, request.Stop),
+            ApplyTool.Name => new ApplyTool(this.client).Call(arguments, writer, request.Stop),
+            var called => throw new McpException(-32602, "Unknown tool: " + DiagnosticText.Bound(called!).Text),
+        };
         return ($"\"content\":[{{\"type\":\"text\",\"text\":{Json(text)}}}],\"structuredContent\":{json},\"isError\":{(failed ? "true" : "false")}", sent);
     }
 }

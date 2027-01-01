@@ -26,6 +26,8 @@ internal sealed class TryTool(ClientStates client)
 {
     public const string Name = "try";
 
+    private static readonly FailureWords Words = new("Nothing was checked.", "Send a state's \"project\" with its number as \"base\", or in \"as\" of an edit, or leave out \"base\" and \"start\" to check the files as they are now.");
+
     /// <summary>Gets the JSON that describes the tool.</summary>
     public static string Description { get; } = $$"""
         {"name":"{{Name}}","title":"Check a Kimigayo project, or edits of it before they are written","description":{{McpProtocol.Json(
@@ -113,15 +115,18 @@ internal sealed class TryTool(ClientStates client)
         }
         catch (TryException ex)
         {
-            var (text, json) = AnswerPage.Cut(ex.Failure);
+            var (text, json) = AnswerPage.Cut(ex.Failure, Words);
             return (text, json, true, null);
         }
     }
 
-    // Without the file's line breaks.
-    private static string Schema(string name)
+    /// <summary>Gets a schema without the file's line breaks.</summary>
+    /// <param name="name">What it describes: input or output.</param>
+    /// <param name="tool">The tool.</param>
+    /// <returns>The JSON.</returns>
+    internal static string Schema(string name, string tool = Name)
     {
-        using var stream = typeof(TryTool).Assembly.GetManifestResourceStream($"Kimi.Mcp.try.{name}.schema.json")!;
+        using var stream = typeof(TryTool).Assembly.GetManifestResourceStream($"Kimi.Mcp.{tool}.{name}.schema.json")!;
         using var schema = JsonDocument.Parse(stream);
         return JsonSerializer.Serialize(schema.RootElement, McpJsonContext.Plain.JsonElement);
     }
