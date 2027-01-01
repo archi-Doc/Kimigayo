@@ -44,9 +44,17 @@ internal sealed partial class MirBorrows
         return place;
     }
 
-    // The path whose value a write of a Place replaces; -1 for none: through a reference, at a runtime index, or of a static.
+    // The path whose value a write of a Place replaces; -1 for none: through a reference, at a runtime index, of a static, or of a local that holds no Loan.
     private int Replaced(MirPlace place)
-        => place.Root >= 0 && this.Inline(place) == place && moves.Find(place, out var access) is var path && access == MirMoveData.Direct ? path : -1;
+    {
+        if (place.Root < 0 || !this.holding[place.Root] || this.Inline(place) != place)
+        {
+            return -1;
+        }
+
+        var path = moves.Find(place, out var access);
+        return access == MirMoveData.Direct ? path : -1;
+    }
 
     private int PathOf(int local) => moves.Find(new(local), out _);
 

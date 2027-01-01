@@ -1,5 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Numerics;
+
 namespace Kimi.Compiler.Mir;
 
 // A5's check sets (A3 5, E5 and E13 (1), (5); SPEC 15.6.3; PLAN G3008): what an access at a location meets: the Loans in the slots of E and of the
@@ -97,13 +99,20 @@ internal sealed partial class MirBorrows
         this.BasePass(state, storing);
         this.StoredPass(Stored);
         this.TakenValues(state, at);
-        for (var path = this.lanes > 1 ? this.NextLive(0, 1) : -1; path >= 0; path = this.NextLive(path, 1))
+        for (int group = this.lanes > 1 ? this.NextLive(0) : -1, next = 0; group >= 0; group = this.NextLive(group + 1))
         {
-            this.dropVia = path;
-            this.Pass(Based | DropTier);
-            this.hearing = this.instance;
-            path = this.Live(state, path, storing);
-            this.StoredPass(Stored | DropTier);
+            for (var bits = this.Here(group, 1); bits != 0; bits &= bits - 1)
+            {
+                var path = (group << 6) + BitOperations.TrailingZeroCount(bits);
+                if (path >= next)
+                {
+                    this.dropVia = path;
+                    this.Pass(Based | DropTier);
+                    this.hearing = this.instance;
+                    next = this.Live(state, path, storing);
+                    this.StoredPass(Stored | DropTier);
+                }
+            }
         }
     }
 
@@ -115,9 +124,13 @@ internal sealed partial class MirBorrows
         this.heard[Reading(Escaped, shared: false)] = this.instance;
         this.Read(state, Reading(Escaped, shared: false), Outside);
         this.Work++;
-        for (var path = this.NextLive(0, 0); path >= 0; path = this.NextLive(path, 0))
+        for (int group = this.NextLive(0), next = 0; group >= 0; group = this.NextLive(group + 1))
         {
-            path = this.Live(state, path, storing);
+            for (var bits = this.Here(group, 0); bits != 0; bits &= bits - 1)
+            {
+                var path = (group << 6) + BitOperations.TrailingZeroCount(bits);
+                next = path < next ? next : this.Live(state, path, storing);
+            }
         }
     }
 
