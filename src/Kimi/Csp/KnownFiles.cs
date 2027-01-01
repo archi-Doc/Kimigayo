@@ -79,20 +79,22 @@ internal sealed class KnownFiles
     /// <summary>Records what the client's own apply wrote, whether or not its answer is sent. The rest of an answer that was formed before has not the last word any more.</summary>
     /// <param name="file">The file.</param>
     /// <param name="state">The state that it was given.</param>
-    /// <param name="number">The number of the apply's answer, or of the next one that is sent.</param>
+    /// <param name="number">The number of the apply's answer.</param>
     public void Write(SourceIdentity file, InputState state, int number)
     {
         this.last = null;
         (this.states[InputKey.File(file)], this.numbers[InputKey.File(file)]) = (state, number);
     }
 
-    /// <summary>Forgets a project, and every file of which no other one speaks, by its inputs or by the listing of a folder.</summary>
+    /// <summary>Forgets a project, and every file of which neither another one speaks nor the state that took its place, by its inputs or by the listing of a folder.</summary>
     /// <param name="project">The project file, or the lone <c>.kimi</c>.</param>
-    public void Forget(SourceIdentity project)
+    /// <param name="held">The state that took its place, or null. What is told of it may come later (<see cref="Tell"/>), and is compared with what was known.</param>
+    public void Forget(SourceIdentity project, Snapshot? held = null)
     {
         this.inputs.Remove(project);
         this.last = this.last?.Input == project ? null : this.last;
-        foreach (var key in this.states.Keys.Where(x => !this.inputs.Values.Any(y => y.Contains(x) || (x.Kind == InputKind.File && InputKey.TryGetListing(x.Identity, out var listing) && y.Contains(listing)))))
+        HashSet<InputKey>[] spoken = [.. this.inputs.Values, [.. held?.States.Keys ?? []]];
+        foreach (var key in this.states.Keys.Where(x => !Array.Exists(spoken, y => y.Contains(x) || (x.Kind == InputKind.File && InputKey.TryGetListing(x.Identity, out var listing) && y.Contains(listing)))))
         {
             this.states.Remove(key);
             this.numbers.Remove(key);

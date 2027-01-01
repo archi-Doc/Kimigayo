@@ -15,16 +15,18 @@ namespace Kimi.Mcp;
 /// <param name="Documents">The documents that differ between the two.</param>
 /// <param name="Refused">Why it was refused, before the disk was asked; null where it was not.</param>
 /// <param name="Done">What it did; null where it was refused.</param>
-internal sealed record ApplyCall(HeldState From, HeldState Candidate, ApplyDocuments Documents, RefusalReason? Refused, Application? Done);
+/// <param name="Number">The number of its answer, where it wrote something; else the answer is given one as it is formed.</param>
+internal sealed record ApplyCall(HeldState From, HeldState Candidate, ApplyDocuments Documents, RefusalReason? Refused, Application? Done, int? Number = null);
 
 /// <summary>What an answer tells besides what the apply did, and what is remembered of it.</summary>
+/// <param name="Number">The answer's number.</param>
 /// <param name="Standing">The state of the disk, read last; null where that failed.</param>
 /// <param name="Held">What is held once the answer is sent.</param>
 /// <param name="Released">What no longer is.</param>
 /// <param name="Changed">The files that stand otherwise than the client last knew them, without what the apply wrote; null where the disk could not be read.</param>
 /// <param name="Next">The held candidates that were made from the one applied, each with its new request.</param>
 /// <param name="Sent">Remembers the answer once it is sent, by the files that it names as changed or in conflict.</param>
-internal sealed record ApplySequel(HeldState? Standing, HeldStates Held, HeldState[] Released, (string File, bool Was, bool Is)[]? Changed, (HeldState Candidate, ReadyRequest Ready)[] Next, Action<IEnumerable<string>> Sent);
+internal sealed record ApplySequel(int Number, HeldState? Standing, HeldStates Held, HeldState[] Released, (string File, bool Was, bool Is)[]? Changed, (HeldState Candidate, ReadyRequest Ready)[] Next, Action<IEnumerable<string>> Sent);
 
 /// <summary>The tool <c>apply</c>: brings the documents that differ between two states to the disk, on the client's explicit request (settled design 6.4, 6.7).</summary>
 /// <param name="client">What the client's tools remember.</param>
@@ -112,9 +114,10 @@ internal sealed class ApplyTool(ClientStates client)
 
         // The request was formed without what a later answer told: of such a document it knows nothing.
         var done = project.Session.Apply(from.Snapshot, candidate.Snapshot, x => client.Known.StateOf(x, asked.Answer), writer, stop);
+        var number = default(int?);
         foreach (var document in done.Documents.Where(static x => x.Result?.Outcome == WriteOutcome.Written))
         {
-            client.Known.Write(document.File, document.After!, client.Answers + 1);
+            client.Known.Write(document.File, document.After!, number ??= client.Number());
         }
 
         if (done.Whole)
@@ -122,7 +125,7 @@ internal sealed class ApplyTool(ClientStates client)
             project.Lineage.Apply(candidate.Id, done.Begun);
         }
 
-        return new(from, candidate, documents, null, done);
+        return new(from, candidate, documents, null, done, number);
     }
 
     /// <summary>Finds what an answer tells besides, on the state that was read last.</summary>
@@ -130,21 +133,22 @@ internal sealed class ApplyTool(ClientStates client)
     /// <returns>What it tells, and what is remembered of it.</returns>
     public ApplySequel Follow(ApplyCall call)
     {
-        var (candidate, done, project) = (call.Candidate, call.Done!, call.Candidate.Project);
+        var (candidate, done, project, number) = (call.Candidate, call.Done!, call.Candidate.Project, call.Number ?? client.Number());
         var standing = done.Standing is { } state ? client.StateOf(state, project) : null;
         var (held, released) = client.With([], candidate, standing is null ? [call.From] : [call.From, standing]);
         var others = held.States.Where(x => x.Project == project && x != candidate && project.Lineage.From(x.Id, null) == candidate.Id && !project.Lineage.Stood(x.Id)); // What stood was taken back.
         return new(
+            number,
             standing,
             held,
             released,
             standing is null ? null : client.Known.ChangedIn(standing.Snapshot),
-            !done.Whole || standing is null ? [] : [.. others.Select(x => (x, client.Request(x, held, client.Answers + 1, null, standing.Snapshot)))],
+            !done.Whole || standing is null ? [] : [.. others.Select(x => (x, client.Request(x, held, number, null, standing.Snapshot)))],
             Sent);
 
         void Sent(IEnumerable<string> named)
         {
-            client.Keep((held, released), standing ?? candidate, standing is not null, named);
+            client.Keep((held, released), standing ?? candidate, standing is not null, named, number);
             if (done.Whole && project.Made.Contains(candidate.Id))
             {
                 project.Made = []; // It was written, whatever stands beside it.
