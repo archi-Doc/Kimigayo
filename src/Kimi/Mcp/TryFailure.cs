@@ -43,10 +43,10 @@ internal sealed record TryFailure(TryFailureKind Failure, string Message, Refusa
 {
     /// <summary>Initializes a new instance of the <see cref="TryFailure"/> class for edits that cannot be made; the first one names the failure of the call.</summary>
     /// <param name="failed">The failed edits.</param>
-    /// <param name="edits">How many edits the call has.</param>
+    /// <param name="proposals">How many edits each proposal of the call has.</param>
     /// <param name="number">The number of the state that they edit.</param>
-    public TryFailure(FailedEdit[] failed, int edits, string number)
-        : this(failed[0].Failure, Invariant($"{failed.Length} of {edits} edits cannot be made on state {number}, so none was."), null, "edits")
+    public TryFailure(FailedEdit[] failed, int[] proposals, string number)
+        : this(failed[0].Failure, Invariant($"{failed.Length} of {proposals.Sum()} edits cannot be made on state {number}, so none was.{(proposals.Length == 1 ? string.Empty : " Each proposal is made on that state by itself, without the edits of the others.")}"), null, "edits")
     {
         this.Edits = new(failed.Length, failed);
     }
@@ -66,18 +66,20 @@ internal sealed record TryFailure(TryFailureKind Failure, string Message, Refusa
 
 internal readonly record struct PlaceItem(Place At, DiagnosticExcerptLine Excerpt);
 
-/// <summary>An edit that cannot be made, by its number in the proposal.</summary>
-internal sealed record FailedEdit(int Edit, TryFailureKind Failure, EditReason Reason, string File, string Message, Place? Searched, AnswerList<PlaceItem>? Places)
+/// <summary>An edit that cannot be made, by its number in the proposal, and the proposal's where the call has several.</summary>
+internal sealed record FailedEdit(int? Proposal, int Edit, TryFailureKind Failure, EditReason Reason, string File, string Message, Place? Searched, AnswerList<PlaceItem>? Places)
 {
     /// <summary>Forms the entry of a failure.</summary>
     /// <param name="x">The failure.</param>
     /// <param name="folder">The project's folder.</param>
     /// <param name="number">The number of the state that is edited.</param>
+    /// <param name="proposal">The number of the proposal; null for the only one.</param>
     /// <returns>The entry.</returns>
-    public static FailedEdit Create(EditFailure x, string folder, string number)
+    public static FailedEdit Create(EditFailure x, string folder, string number, int? proposal)
     {
         var file = DiagnosticText.Bound(TryAnswer.Name(x.File.Value, folder), DiagnosticLimits.NoteLength).Text;
         return new(
+            proposal,
             x.Edit,
             x.Reason switch { <= EditReason.SeveralPlaces => TryFailureKind.PlaceNotDecided, <= EditReason.NotRead => TryFailureKind.Conflict, _ => TryFailureKind.InvalidChangeSet },
             x.Reason,
@@ -93,6 +95,7 @@ internal sealed record FailedEdit(int Edit, TryFailureKind Failure, EditReason R
         EditReason.SeveralPlaces => Invariant($"{file} has this quotation {x.Found} times, and it must stand there exactly once. Quote more of the text around the place that you mean."),
         EditReason.AlreadyThere => $"{file} is there already. \"create\" makes a new document; to replace this one whole send \"content\".",
         EditReason.NotThere => $"{file} is not there. \"create\" makes a new document.",
+        EditReason.AnotherState => $"{file} is another in this state than the change was made from.",
         EditReason.NotRead => $"{file} could not be read in this state, so what stands there is not known. \"content\" gives it a whole new text.",
         EditReason.ProjectNotLoaded => "The project does not load in this state, so which files are its sources is not known. Mend it on the disk, then call try without \"base\".",
         EditReason.ConfigurationRefused => "The configuration of the project is refused in this state, so its sources were not read. Mend it on the disk, then call try without \"base\".",
