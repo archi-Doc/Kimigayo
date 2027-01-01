@@ -188,8 +188,18 @@ internal sealed class MirContracts(TyCtxt types)
     internal void AddFormed(MirProgram program, MirBody body, long view, List<(BoundOrigin From, BoundOrigin To, BoundOrigin With)> pairs)
     {
         this.Read(program);
-        var reached = new List<NestedCallable>(this.formed.Named(body, view));
-        reached.ForEach(callable => this.AddFormed(this.Formed(program, callable.Definition), callable, body.Key, pairs));
+        var named = this.formed.Named(body, view);
+        if (named.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var callable in named)
+        {
+            this.AddFormed(this.Formed(program, callable.Definition), callable, body.Key, pairs);
+        }
+
+        var reached = new List<NestedCallable>(named);
         var known = new HashSet<BindingSymbol>(ReferenceEqualityComparer.Instance);
         for (var i = 0; i < reached.Count; i++)
         {
