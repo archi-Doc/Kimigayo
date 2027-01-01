@@ -11,10 +11,11 @@ namespace Kimi.Testing;
 
 #pragma warning disable SA1402, CS1591 // Internal immutable execution metadata.
 
-// Symbol: the test function's declaration, which names its entry body for code generation (MirDefKey).
-internal sealed record TestCase(string TestId, string CaseId, string Name, string File, int Line, int Column, BindingSymbol Symbol);
+// The catalog, its cases and its sites are plain data: who keeps a test run keeps no compilation with it.
+// Function: the test function, whose symbol names its entry body for code generation (Compilation.Generation).
+internal sealed record TestCase(string TestId, string CaseId, string Name, string File, int Line, int Column, SourceRef Function);
 
-internal sealed record TestSite(int Id, string File, int Line, int Column, string Expression, TestVerificationKoto Node);
+internal sealed record TestSite(int Id, string File, int Line, int Column, string Expression, bool HasMessage, SourceRef Verification);
 
 internal sealed class TestCatalog
 {
@@ -114,7 +115,7 @@ internal sealed class TestCatalog
         });
         for (var i = 0; i < this.Sites.Count; i++)
         {
-            this.siteIds[SourceRef.Of(this.Sites[i].Node)] = i;
+            this.siteIds[this.Sites[i].Verification] = i;
             this.Sites[i] = this.Sites[i] with { Id = i };
         }
 
@@ -257,7 +258,7 @@ internal sealed class TestCatalog
                     return;
                 }
 
-                if (!TestDefinition.IsValidSyntax(function) || HirTables.Symbol(function) is not { Type: var type, ReceiverIndex: < 0 } symbol ||
+                if (!TestDefinition.IsValidSyntax(function) || HirTables.Symbol(function) is not { Type: var type, ReceiverIndex: < 0 } ||
                     !ReferenceEquals(type, BoundType.Unit))
                 {
                     throw new InvalidDataException("Invalid test signature: " + function.Name);
@@ -278,14 +279,14 @@ internal sealed class TestCatalog
                 var position = source!.GetPosition(function.Span.Start);
                 var file = node.CodeContext.SourceName!;
                 var testId = Hash("t1-", "kimi-test-v1", catalog.ProjectId, containerName, function.Name + "()->()", file);
-                catalog.Cases.Add(new(testId, Hash("c1-", "kimi-case-v1", testId, "default"), name, file, position.Line + 1, position.Character + 1, symbol));
+                catalog.Cases.Add(new(testId, Hash("c1-", "kimi-case-v1", testId, "default"), name, file, position.Line + 1, position.Character + 1, SourceRef.Of(function)));
             }
 
             if (node is TestVerificationKoto verification && source is not null)
             {
                 var position = source.GetPosition(verification.Span.Start);
                 var expression = source.SourceText.Substring(verification.Condition.Span.Start, verification.Condition.Span.Length);
-                catalog.Sites.Add(new(-1, node.CodeContext.SourceName!, position.Line + 1, position.Character + 1, expression, verification));
+                catalog.Sites.Add(new(-1, node.CodeContext.SourceName!, position.Line + 1, position.Character + 1, expression, verification.Message is not null, SourceRef.Of(verification)));
             }
 
             node.VisitChildren(this);

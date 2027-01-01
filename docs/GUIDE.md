@@ -268,7 +268,7 @@ struct View<T> {origin source}
 - `[1, 2]` normally creates `Array<i32>`; `let a: [2 of i32] = [1, 2]` creates inline fixed storage.
   `[N of value]` always creates a fixed array, evaluates value once, and requires Copy elements.
   Empty collections need element Types. No implicit fixed-array/Array/Slice conversions.
-- Positions are integers of any Type, `^x` (`FromEnd<T>`, counted from the end) and omitted `Start`/`End`.
+- A `length` is an `isize`: `let n: i64 = values.length@i64`. Positions are integers of any Type, `^x` (`FromEnd<T>`, counted from the end) and omitted `Start`/`End`.
   `^1` is last; `^0` is the end boundary, invalid as an element. Invalid indexing Aborts; `tryGet` returns
   an optional reference and `trySlice` an optional Slice. Constructing `^x` or a range checks nothing.
 - `a..b` (`Range<S, E>`) excludes b; `a..=b` (`ClosedRange<S, E>`) includes b; omitted ends are `Start`/`End`.
@@ -302,7 +302,9 @@ struct View<T> {origin source}
   Abort ends the process and runs no cleanup; recoverable failure uses ordinary returns.
 - `_ = expression` intentionally acquires and discards a value; ignored Result otherwise warns.
 - `defer => cleanup()` runs on normal scope exit and transfers. Defers and remaining owned locals clean up
-  in reverse combined declaration order. `drop` adds struct cleanup; automatic field destruction follows.
+  in reverse combined declaration order. In a struct's body `drop => self.close()`, or `drop` with an indented body,
+  adds cleanup; automatic field destruction follows.
+  What a group's Field holds at the end of the program is never destroyed: where its Type has a `drop`, a warning says so; `defer` in `main` does that work.
 - Tests use `#Test` on eligible parameterless Unit functions; `$expect(condition)` records a failure and
   continues; `$require(condition)` Aborts the test case without unwinding. Both statements are test-only.
 

@@ -352,6 +352,7 @@ other cell); an edit of them lands in a window, whose Session runs them, and one
 | `Ownership.StaticMovePathRequired` | `StaticMovePathRequired_Kd` | A1 (a Move without a Move Path, SPEC 15.1.3) | none |
 | `Ownership.DefaultArgumentMove` | `DefaultArgumentMove_Kd` | A1 (a Move of a default's prepared slot, SPEC 7.2.3) | none |
 | `ControlFlow` | `RequireFallthrough_Kd` | A3 | `Cause` (a Binding cause at each guessed site, R5-M186) |
+| `ControlFlow` | `StaticNotDestroyed_Kd` | A3 (a static Field's Type, SPEC 17.5.5; a Warning) | `Destructor` |
 | `Ownership.EffectBound` | `IncompatibleContractImplementation_Kd` | A4 (a conformance's witness) | none |
 | `Ownership.VirtualEffectBound` | `UnsatisfiedEffectBound_Kd` | A4 (a virtual function) | none |
 | `Ownership.CallableEffectBound` | `UnsatisfiedEffectBound_Kd` | A4 (a selected Callable binding) | none |
@@ -406,10 +407,11 @@ A Loan problem found in an inline default copy is its template's, and the body o
 | Fact | Names | Related location (role): wording |
 | --- | --- | --- |
 | `Anchor` | The Loan's anchor: its Borrow, a default's parameter (its Type node), or the first Ref whose Origin is an Origin problem's source | The anchor (`borrow`, as escaped borrows' Borrow, §4.4): borrow that created the loan |
-| `Use` | The witness: the holder's next use, or the access that takes the value | The use (`loan`, the value keeping the Loan, §4.4): later use of the value retaining the conflicting loan |
+| `Use` | The witness: the next use of the part that has the Loan (a whole use counts), or the access that takes the value | The use (`loan`, the value keeping the Loan, §4.4): later use of the value retaining the conflicting loan |
 | `Store` | The witness: a transit value's store, E's store (the nearest one on a path to the access, above), or the declaration of a holder (not local 0) whose next use lies past the access's chain | The store or declaration (`loan`): value retaining the conflicting loan |
 | `Reservation` | An activation's or destruction's reservation | The reservation (`reservation`): conflicting exclusive call reservation |
 | `Evaluated` | The operation, in the default's source, of a Loan problem a body owns inside an inline default copy (R4-M97) | The default's operation (`default`): the default this call omits, evaluated here, does this |
+| `Destructor` | The `drop` that the end of the program does not run (A3, SPEC 17.5.5), the first that the destruction walk meets | The declaration (`declaration`): this `drop` does not run |
 | `Cause` | What a problem is caused only by: for a derived Loan problem or a derived `DefaultArgumentBorrow_Kd`, a Refuted Origin relation problem (rule W; its index in the report, R4-M132, R4-M236); for A3's `RequireFallthrough_Kd`, Binding's failure at a site its guess rests on (-1, R5-M186); no other problem carries one (R7-M65) | None: publication makes an index a prerequisite (`DerivedFrom`) and -1 the site's Binding causes (`Binding.RestingCauses`) |
 | `Relation` | An Origin problem's last edge: its row in the body's C1-F4 view, or -1 for a containment edge at its Ref (§4.4's Origin relations) | None: publication gives `Binding.OriginRelationFacts`' evidence and locations |
 | `Required`, `Limit`, `Table` | A storage limit's body with the bytes its arena needs, the analyses' byte limit and the arena (R4-M132); `Limit` also a collection record's subject with IMPL A.4's height (R7-T1) | None: the code's message arguments (`requiredBytes`, `limitBytes`; `TypeHeightLimit_Kd`'s `limit`) and its `table` evidence |

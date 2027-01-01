@@ -14,7 +14,7 @@ public contract Platform: Copy
     func write(self: uniq/Self, stream: i32, text: Text.Utf8Slice) -> i64
     /// Monotonic nanoseconds, or a negative value when there is no clock.
     func clock(self: uniq/Self) -> i64
-    /// Ends the program: status 0 after the startup body and shutdown, 1 after an Abort's report.
+    /// Ends the program: status 0 after the startup body, 1 after an Abort's report.
     func terminate(self: uniq/Self, status: i32) -> Never
 
 /// What the loader described (IMPL 21.6), built by the runtime before `Platform.start`; it declares no constructor.

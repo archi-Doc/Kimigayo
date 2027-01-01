@@ -52,6 +52,11 @@ public sealed class MirInitTest
         "    public let one: Res = Res.init(1)\n    public let pair: (string, i32) = (\"a\", 1)\n    public let kept: Option<Res> = .Some(Res.init(1))\n" +
         "    public let values: Array<i32> = [1, 2]\n    public var held: Res = Res.init(1)\n";
 
+    // The Warnings of Statics, whose four statics with a `drop` the end of the program does not destroy (SPEC 17.5.5; ditto).
+    private const string Undestroyed = "StaticNotDestroyed_Kd public let kept: Option<Res> = .Some(Res.init(1)) 1 1|" +
+        "StaticNotDestroyed_Kd public let one: Res = Res.init(1) 1 1|StaticNotDestroyed_Kd public let owner: Owner = Owner.init() 1 1|" +
+        "StaticNotDestroyed_Kd public var held: Res = Res.init(1) 1 1";
+
     // Receivers of each aggregate kind, nested ones included, and two returns of an incomplete Array, valid on the assumed path.
     private const string Components = "func fail() -> Never => $abort(\"no\")\nfunc takeA(a: Array<i32>) => ()\nfunc takeF(a: [2 of i32]) => ()\n" +
         "func takeT(t: (i32, i32)) => ()\nfunc takeE(e: E) => ()\nfunc takeOA(o: Option<Array<i32>>) => ()\nfunc takeTA(t: (i32, Array<i32>)) => ()\n" +
@@ -343,7 +348,7 @@ public sealed class MirInitTest
     // included, nor has one of a part or of a value with a destructor, which the local and the slot would both destroy. A raw Place
     // behind a static is a raw Place (SPEC 5.2.3), its parts too, but an Array's element there; and a read of a Copy value and a
     // replacement take nothing out. Each record
-    // is its subject, its views and how many places spell it.
+    // is its subject, its views and how many places spell it, a Warning's after its code.
     [Theory]
     [InlineData(
         "group G\n    public let limit: i32 = 7\n    public let at: isize = 1\n    public let flag: bool = true\n    public let text: i32 = 5\n" +
@@ -367,11 +372,11 @@ public sealed class MirInitTest
         Statics + "func f()\n    let r = G.one@move\n    _ = G.pair.0@move\nfunc g() -> i32\n    match G.kept@move\n        .Some(let r) => return r.id\n" +
         "        _ => return 0\nfunc h() -> i32\n    for v in G.values@move => return v\n    return 0\nfunc k()\n" +
         "    unsafe => _ = (*G.owner.q)[0]@move\n",
-        "(*G.owner.q)[0] 1 1|G.kept 1 1|G.one 1 1|G.pair.0 1 1|G.values 1 1")]
+        "(*G.owner.q)[0] 1 1|G.kept 1 1|G.one 1 1|G.pair.0 1 1|G.values 1 1|" + Undestroyed)]
     [InlineData(
         Statics + "func f(o: ref/Owner)\n    unsafe\n        let r = (*o.p)@move\n        let s = (*G.owner.p)@move\n        _ = (*G.owner.t).0@move\n" +
         "    let n = G.one.id\n    let m = G.pair.1\n    G.held = Res.init(2)\n    G.held = Res.init(3)\n",
-        "")]
+        Undestroyed)]
     public void StaticStorageHasNoMovePath(string source, string expected)
     {
         var records = Problems(source)

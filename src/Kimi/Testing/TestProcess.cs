@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Collections;
 using System.Globalization;
 using System.Text;
 
@@ -19,6 +20,22 @@ internal sealed class TestProcess : JobProcess
     {
         base.Dispose();
         this.Result.Dispose();
+    }
+
+    /// <summary>Gets this process's environment without the names reserved for the runner (IMPL 20.6.2), from which a case's starts.</summary>
+    /// <returns>The variables, in a new map.</returns>
+    internal static SortedDictionary<string, string> Inherited()
+    {
+        var inherited = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (DictionaryEntry item in Environment.GetEnvironmentVariables())
+        {
+            if (item.Key is string name && item.Value is string value && !name.StartsWith("KIMI_TEST_", StringComparison.OrdinalIgnoreCase))
+            {
+                inherited[name] = value;
+            }
+        }
+
+        return inherited;
     }
 
     internal static TestProcess Start(string executable, string directory, SortedDictionary<string, string> environment)

@@ -168,6 +168,18 @@ internal sealed class MirDataflow(MirReach reach, MirCases? cases)
         return grew != 0;
     }
 
+    /// <summary>Gets the bits of the paths [first, end) in a group of 64.</summary>
+    /// <param name="group">The group: a path's number by 64.</param>
+    /// <param name="first">The first path.</param>
+    /// <param name="end">The path after the last.</param>
+    /// <returns>The bits.</returns>
+    internal static ulong Mask(int group, int first, int end)
+    {
+        var low = Math.Max(first - (group << 6), 0);
+        var high = end - (group << 6);
+        return (high >= 64 ? ulong.MaxValue : (1UL << high) - 1) & ~((1UL << low) - 1);
+    }
+
     /// <summary>Grows a pooled array of the analyses to hold a count, keeping its items; a warm body of the same size allocates nothing.</summary>
     /// <typeparam name="T">The item type.</typeparam>
     /// <param name="items">The array.</param>
@@ -443,14 +455,6 @@ internal sealed class MirDataflow(MirReach reach, MirCases? cases)
         {
             this.Unwind(ref flow, h);
         }
-    }
-
-    // The bits of the paths [first, end) in a word group.
-    private static ulong Mask(int group, int first, int end)
-    {
-        var low = Math.Max(first - (group << 6), 0);
-        var high = end - (group << 6);
-        return (high >= 64 ? ulong.MaxValue : (1UL << high) - 1) & ~((1UL << low) - 1);
     }
 
     // Each block's predecessors, one per edge (a CheckTarget's included), grouped by block: each group's end, as a running count, then each
