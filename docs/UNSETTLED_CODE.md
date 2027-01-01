@@ -2582,7 +2582,6 @@ public func main()
   - G3162: `g3149/q/ng?xX-{e,m}-{r,s}`: UOR 22:53, 23:53; 16 of the 24 that I ran accepted
   - G3163: `g2972/back/p/ows-dir-{cap,clo}-{v,w}`: UC 20:16, 19:16, the INVALID ones alike
   - G3182: `g3149/att/h/una-v`: LIM 21:5; with the Type written accepted, says the row
-  - G3832 (with G2841's form): `ob/d1/two/st13/n/vl-v`, `ob/d1/two/stq/n/q-let-v`: UOR 7:46, UOC 7:39; ways out in the row
   - G3856: `simp/q1701/r3/let3-v-l`: UOR 12:119; with its Origins named accepted
   - G3867: `simp/rows/rv4/p/wt-var-{over,layer}`: UOR 19:61
   - G3877: `simp/rows/cyc2/two-v`: UOC 3:83; the two functions the other way round accepted
@@ -4021,6 +4020,10 @@ public func main()
 - **Cause:** the local closes at the body's end, before a call that waits for it is solved again, and with an initializer before the call is made. That order is a rule of its own (R7-M721: a close needs no value of a call that waits; the other order and rounds of both refuse VALID programs), no matter of two lines.
 - **Why it is not fixed:** two pairs `s/T` that share one Origin with each helper's body `$abort`: no line says what it is for. No harm shown. (Q-1474, 2027-01-02)
 
+## UC327 A `let`'s annotation whose n slots are chained by Function values and bounded at the far end
+
+- A `let`'s annotation whose n slots are chained by Function values and bounded at the far end costs n * n / 2 steps (`OriginProofMetrics.CandidateSteps`: 187, 627, 2,275, 8,643 at n = 16, 32, 64, 128, on dev W-790 and on this head alike; 21 ms at 128). PLAN G2813 made it 4n only where the Names were declared inside the Function Types, which no program may write any more. Programs: `hod/steps/p/first-*.kimi` and `onelets-*.kimi`, counted by `hod/steps/`.
+
 ## UC329 Two premises that say Types of different structure for one associated Type, an argument that takes both
 
 - **Program:** `artifacts/units/q1950/rvB/p/order-v` (and its INVALID twin `order-i`, where nothing else bounds the life):
@@ -4060,3 +4063,19 @@ public func main()
 - **Today** (dev W-790, one run each on a busy machine): `check` takes 4.2, 10.7 and 25.7 s at 100, 200 and 300 parts, 7.1, 21.5 and 81.7 s in the turned order, an empty program 3.6 s; the same as clauses in the body takes as long. By counts at 16, 32, 64 and 128 parts (dev W-791): the steps of the identity classes' keys and comparisons (`IdentityKeyWork`) 2,952, 25,360, 210,464, 1,715,264, the third power; turned 4,772, 61,320, 845,840, 12,383,264, the fourth. The rows of the premise supply, the parts of Contract Types, the walks of terms and the classes' nodes grow with the square, in both orders alike. The look-up of the names and the operands' contexts are linear. Parts that are independent of each other (800 of them: 7.3 s) are linear in every count (`TypeDagScalingTest.ASlotTakesTheSameWorkForEachOfItsParts`).
 - **Cause:** by the counts, the keys and comparisons of `IdentityClasses` (Binding's classes of Type identity). Which reader asks for them, and why so often, is not traced.
 - **Why it is not fixed:** nobody writes one requirement of a hundred parts, still less one in which each part names the last. With 16 parts no time is seen. Every size ended and was accepted; no harm.
+
+## UC332 A specialization whose original's body writes a refused Name in an expression
+
+- **Program:** `artifacts/units/f-repairs/hod/rv1/p/n04-bodyexpr-i`: `func g<T>(v: ref/T, y: ref/i32) -> i32` returns `drop1<Option<ref{origin k}/i32>>(.None)`, and `specialize func g<i32>(..)` has `let z: Option<ref{k}/i32> = .None`.
+- **Right by SPEC:** INVALID, with two records: no Origin is declared in an expression (15.3.4), and `k` names nothing in the specialization, which does not see the original's body (23.1.2: an independent failure is reported).
+- **Today** (with HO-D): the first record alone (`InvalidOriginBinding_Kd` at the Name). `MissingOriginBinding_Kd` at the specialization's `{k}` (5:23), which dev reported before, comes when the first is mended.
+- **Cause:** `CompleteImplementationOrigins` makes every Name of the original's `DeclaredNames` known in its specializations and overrides, and that list holds the refused Names of the whole function, those of its body's expressions too. For a Name of the signature or of a Constraint that is right: the use rests on the one record.
+- **Why it is not fixed:** no harm, for the program is refused all the same, and no realistic code (Agent Rule); none of the 118,538 stored programs does it.
+
+## UC333 A function inside a Closure that names the Origin of an input which the Closure captures
+
+- **Program:** `artifacts/units/k-owner/spechod/p/q2-capture-old`: `func outer(p: ref{origin a}/i32)`, in it `func [p] () -> i32`, and in that `func low(v: ref{a}/i32) -> ref{a}/i32 => v`.
+- **Right by SPEC:** INVALID since HO-D (15.3.4: a signature declares its Origins in its header). `outer`'s header may not declare `a` for one input alone, and inside the Closure the name `p` is the captured one, so `{p}` is not that Origin.
+- **Today** (with HO-D): refused at the Name (`InvalidOriginBinding_Kd`); `q2-capture-name` is refused too. Before it the old form was accepted.
+- **Cause:** the Name was the one way to say the outer input's Origin behind a capture of the same name.
+- **Why it is not fixed:** no harm, and no realistic code (Agent Rule). The ordinary text gives `low` its own Origin, `func low(v: ref/i32) -> ref{v}/i32` (`q2-capture-own`), and takes the same calls.
