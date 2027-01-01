@@ -14,7 +14,7 @@ internal sealed partial class HoverBuilder
     {
         foreach (var symbol in query.Declarations)
         {
-            if (symbol.Kind is not (BindingSymbolKind.Local or BindingSymbolKind.Parameter) || symbol.Type is not { } type || symbol.Declaration is PropertyAccessorKoto ||
+            if (symbol.Kind is not (BindingSymbolKind.Local or BindingSymbolKind.Parameter) || symbol.Type is not { } type ||
                 symbol.Declaration.CodeContext.SourceDocument is not { } source || !this.documents.TryGetValue(source, out var entries))
             {
                 continue;
@@ -24,7 +24,7 @@ internal sealed partial class HoverBuilder
             var context = symbol is { Kind: BindingSymbolKind.Parameter, Declaration: FunctionKoto function, Slot: var slot } && (uint)slot < (uint)function.Parameters.Count
                 ? function.Parameters[slot].Type : symbol.Declaration;
             this.budget.Charge();
-            if (this.written.DeclarationOf(symbol) is not { Word: null, Places: { Length: > 0 } places } || query.StateOf(context) != BindingState.Resolved || query.IsRecovery(context))
+            if (this.written.PlacesOf(symbol) is not { Word: null, Places: { Length: > 0 } places } || query.StateOf(context) != BindingState.Resolved || query.IsRecovery(context))
             {
                 continue;
             }

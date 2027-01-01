@@ -67,7 +67,6 @@ public static partial class Parser
         var hasInlineAccessors = reader.TryConsume(TokenKind.Has, out var hasSpan, false);
 
         var property = new PropertyKoto(ref reader, propertyContext, token, nameKoto, typeKoto, initializerKoto, hasInlineAccessors);
-        reader.Hover(property, nameKoto.Span);
 
         var unavailableAccessor = false;
         if (hasInlineAccessors)

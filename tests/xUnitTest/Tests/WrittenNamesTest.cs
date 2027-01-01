@@ -354,8 +354,8 @@ public sealed partial class WrittenNamesTest
     public void TwoUnitsAgreeOnADeclaration()
     {
         const string text = "struct Box\n    public let n: i32 = 1\nfunc f(count as n: i32) -> i32 => n\n#Test\nfunc t()\n    $expect(f(count: Box.init().n) == 1)\n";
-        var product = new WrittenNames(Create(false, text).Semantics).Declarations.Where(static x => x.Module.EndsWith(".kimiproj", StringComparison.Ordinal) || !x.Places.IsEmpty).ToArray();
-        var test = new WrittenNames(Create(true, text).Semantics).Declarations;
+        var product = HoverBuilder.Open(Create(false, text)).Written.Declarations.Where(static x => x.Module.EndsWith(".kimiproj", StringComparison.Ordinal) || x.Places.Length != 0).ToArray();
+        var test = HoverBuilder.Open(Create(true, text)).Written.Declarations;
         Assert.Equal(["Box", "f", "init@Box", "n", "n", "t"], product.Where(Own).Select(x => Spelled(text, x)).Order(StringComparer.Ordinal));
         Assert.All(product.Where(Own), x => Assert.Single(test, x.IsSame));
 
@@ -390,15 +390,14 @@ public sealed partial class WrittenNamesTest
         project.KimiOptions = new() { Target = Windows };
         var context = new CheckContext(inputs, true);
         Assert.True(project.Check(context, cancellation));
-        var written = new WrittenNames(context.Compilation!.Semantics);
+        var written = HoverBuilder.Open(context.Compilation!).Written;
         var uses = written.Names.Where(static x => x.State == NameState.Uses).ToArray();
         NameDeclaration At(string text) => written.Declarations[Assert.Single(uses, x => x.Place == new NamePlace(SourceIdentity.FromPath(Path.Combine(folder, "App", "main.kimi")), new(Main.IndexOf(text, StringComparison.Ordinal) + text.Length - text.Split('.')[^1].Length, text.Split('.')[^1].Length))).Names];
         var (geo, calc) = (At("Shape.Point"), At("Maths.Point"));
-        Assert.Equal((NameKind.Struct, NameKind.Struct), (geo.Kind, calc.Kind));
         Assert.Equal((Path.Combine(folder, "geo", "geo.kimi"), Path.Combine(folder, "calc", "calc.kimi")), (geo.Places[0].Document.Value, calc.Places[0].Document.Value));
         Assert.False(geo.IsSame(calc));
         var (shape, maths) = (At("Shape"), At("Maths"));
-        Assert.Equal((NameKind.Module, NameKind.Module, true, true), (shape.Kind, maths.Kind, shape.Places.IsEmpty, maths.Places.IsEmpty));
+        Assert.Empty(shape.Places.Concat(maths.Places)); // A module's own Name.
         Assert.Equal((geo.Module, calc.Module), (shape.Module, maths.Module));
         Assert.False(shape.IsSame(maths));
         Assert.Equal(["Shop", "Tools"], uses.Where(static x => x.Place.Document.Value.Contains("#Alias[", StringComparison.Ordinal)).Select(x => Spelled(Main, written.Declarations[x.Names])));
@@ -443,6 +442,7 @@ public sealed partial class WrittenNamesTest
                 label rows: for i in 0..3 => exit to rows
                 let shape = Shape.Line(1, "a")
                 let held = Gauge.init()
+                let xs = Array<i32>.init(capacity: 2)
                 let f = func [k, held@ref] () -> i32 => k + held.level
                 return run(f@ref)
 
@@ -457,9 +457,9 @@ public sealed partial class WrittenNamesTest
             (x.Answer.Info is not { } info ? x.Answer.State.ToString() : info.Variable is { } variable ? "Variable " + variable.Declaration.Header : $"{info.Declarations[0].Kind} {info.Declarations[0].Header.Split('\n').First(static x => x[0] != '#')}"));
         Assert.Equal(
             [
-                "App: Group group App", "Callable: Contract public contract Callable", "Dot: Case Dot", "Line: Case Line(i32, string)", "N: LengthParameter length N",
-                "Some: Case Some(T)", "Tools: Group public group Tools", "a: Origin origin a", "base: Variable self: objref{self}/Dog", "held: Variable held: Gauge",
-                "held: Variable held: ref{<projection origin at 32:5>}/Gauge", "k: Variable k: i32", "n: Variable n: i32", "rows: Label label rows", "s: SemanticsParameter s/T",
+                "App: Group group App", "Callable: Contract public contract Callable", "Dot: Case Dot", "Line: Case Line(i32, string)", "N: Length parameter length N",
+                "Some: Case Some(T)", "Tools: Group public group Tools", "a: Origin origin a", "base: Variable self: objref{self}/Dog", "capacity: Parameter capacity", "held: Variable held: Gauge",
+                "held: Variable held: ref{<projection origin at 32:5>}/Gauge", "k: Variable k: i32", "n: Variable n: i32", "rows: Label label rows", "s: Semantics parameter s/T",
                 "self: Parameter self: Gauge", "self: Parameter self: uniq{self}/Gauge", "storage: Property public var level: i32", "v: Variable v: ref{<projection origin at 24:15>}/i32",
                 "value: Parameter value: i32",
             ],
@@ -526,9 +526,9 @@ public sealed partial class WrittenNamesTest
                 foreach (var entry in place.Where(static x => x.Names >= 0))
                 {
                     var row = written.Declarations[entry.Names];
-                    var own = row.Places.ToArray().Where(x => x.Document == identity).ToArray();
+                    var own = row.Places.Where(x => x.Document == identity).ToArray();
                     Check(row.Word is not null || own.All(declared.Contains), "a place that does not declare", place.Key);
-                    Check(!row.Places.IsEmpty || row.Kind == NameKind.Module || row.Word is ['$', ..], "a declaration without a place", place.Key); // `$abort` is the language's.
+                    Check(row.Places.Length != 0 || row.Word is null or ['$', ..], "a declaration without a place", place.Key); // `$abort` is the language's.
                     var word = text.Substring(place.Key.Name.Start, place.Key.Name.Length);
                     Check(
                         own.Length == 0 || row.Word is not null || word is "Self" or "base" or "init" || own.Any(x => text.Substring(x.Name.Start, x.Name.Length) == word),
@@ -542,11 +542,11 @@ public sealed partial class WrittenNamesTest
                 Check(answers[new(identity, entry.Span)].All(x => x.Info is { } info && new HoverAgreement().Equal(entry, new(entry.Span, info))), "another answer than Hover's", new(identity, entry.Span));
                 var places = entry.Info.Declarations.SelectMany(static x => x.Origins).Concat(entry.Info.Variable?.Declaration.Origins ?? [])
                     .Select(static x => new NamePlace(SourceIdentity.FromPath(x.Source), x.Name)).ToHashSet();
-                var rows = at[new(identity, entry.Span)].SelectMany(static x => new[] { x.Names, x.Through }).Where(static x => x >= 0).Select(x => written.Declarations[x]).ToArray();
-                var found = rows.SelectMany(static x => x.Places.ToArray()).ToArray();
+                var rows = at[new(identity, entry.Span)].SelectMany(static x => new[] { x.Names, x.Through }).Where(static x => x >= 0).ToArray();
+                var found = rows.SelectMany(x => written.Declarations[x].Places).ToArray();
 
                 // At a pair's first Name Hover shows the pair, at an associated Type's specification the specification itself.
-                if (places.Count != 0 && found.Length != 0 && !rows.Any(static x => x.Kind is NameKind.SemanticsParameter or NameKind.AssociatedType))
+                if (places.Count != 0 && found.Length != 0 && !rows.Any(x => written.SourceOf(x).Symbol is { Kind: BindingSymbolKind.SemanticsParameter or BindingSymbolKind.AssociatedType }))
                 {
                     asked++;
                     Check(found.Any(x => places.Any(y => y.Document == x.Document && y.Name.Start <= x.Name.Start && y.Name.End >= x.Name.End)), "another declaration than Hover's", new(identity, entry.Span));
@@ -603,7 +603,7 @@ public sealed partial class WrittenNamesTest
 
         var c = Create(false, texts);
         Assert.True(accepted == (c.Binding.Issues.Count == 0 && !c.Diagnostics.HasErrors), string.Join('\n', c.Binding.Issues));
-        var written = new WrittenNames(c.Semantics);
+        var written = HoverBuilder.Open(c).Written;
         var actual = new SortedDictionary<(int File, int Start), (string Name, string Means)>();
         foreach (var token in written.Names.GroupBy(static x => x.Place))
         {
@@ -625,7 +625,7 @@ public sealed partial class WrittenNamesTest
         string Number(int number)
         {
             var row = written.Declarations[number];
-            return row.Places.IsEmpty ? row.Kind == NameKind.Module ? ":" : "without a place"
+            return row.Places.Length == 0 ? row.Word is null ? ":" : "without a place"
                 : row.Places[0].Document.IsBuiltIn ? "*"
                 : places.Where(x => x.Value.Count == row.Places.Length && x.Value.TrueForAll(y => row.Places.Contains(y))).Select(static x => x.Key).SingleOrDefault("another place") + (row.Word is { } word ? "." + word : string.Empty);
         }

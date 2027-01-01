@@ -31,16 +31,7 @@ namespace Kimi.Compiler;
 public sealed partial class Binding
 {
     // The functions that a use's Name denotes, for a reader after the pass (SemanticQuery); they stand for it where nothing was selected.
-    internal List<BindingSymbol> FunctionsAt(Koto use)
-    {
-        var functions = new List<BindingSymbol>();
-        foreach (var candidate in this.GroupOf(use, HirTables.Symbol(ReferenceName(use))))
-        {
-            functions.Add(candidate);
-        }
-
-        return functions;
-    }
+    internal List<BindingSymbol> FunctionsAt(Koto use) => [.. this.GroupOf(use, HirTables.Symbol(ReferenceName(use)))];
 
     // DECISIONS R7-M210: a pinned call's group: its pin's head with its requirement group (a selected requirement's), never gathered; a
     // conformance's member is alone (SPEC 4.7.1, CallTarget.Rests).

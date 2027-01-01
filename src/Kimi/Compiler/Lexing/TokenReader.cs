@@ -315,6 +315,7 @@ public ref partial struct TokenReader
         // In excluded syntax too, which documents nothing.
         this.Written?.Open(in this, declaration, name, generics, this.CodeContext.Documentation?.CommentOf(this.HeaderPosition, attributes, this.tokens));
         this.Document(declaration, headerEnd, attributes);
+        this.Hover(declaration, name);
     }
 
     /// <summary>Associates documentation with a declaration whose header runs from its written start (<see cref="HeaderPosition"/>) to

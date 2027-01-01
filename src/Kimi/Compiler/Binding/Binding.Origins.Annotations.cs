@@ -230,6 +230,20 @@ public sealed partial class Binding
         }
     }
 
+    // The slot of the Origin that a symbol's schema declares as `name`, or -1.
+    private static int OriginSlotOf(BindingSymbol? symbol, string name)
+    {
+        for (var i = 0; symbol?.Schema is { } schema && i < schema.Origins.Count; i++)
+        {
+            if (schema.Origins[i].Name == name)
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
     // SPEC 15.3.4: the slot a projection's name selects in the Type of its value past that Type's borrow layers (`type` becomes that
     // Type); -1 when the Type declares none.
     private int ProjectedSlot(ref BoundType? type, string name, BindingScope scope)
@@ -239,15 +253,7 @@ public sealed partial class Binding
             type = type.Components[0];
         }
 
-        for (var i = 0; type?.Symbol?.Schema is { } schema && i < schema.Origins.Count; i++)
-        {
-            if (schema.Origins[i].Name == name)
-            {
-                return i;
-            }
-        }
-
-        return -1;
+        return OriginSlotOf(type?.Symbol, name);
     }
 
     // SPEC 15.3.1: the Origin a written name selects in its candidate's Type: a projection's (`use` a member access) declared slot past
@@ -897,12 +903,9 @@ public sealed partial class Binding
     // specialization or an override inherits is the original's (SPEC 8.13.2).
     private (Koto At, SourceSpan Name)? DeclaredOriginName(Koto owner, string name)
     {
-        for (var i = 0; HirTables.Symbol(owner)?.Schema is { } schema && i < schema.Origins.Count; i++)
+        if (HirTables.Symbol(owner) is var symbol && OriginSlotOf(symbol, name) is >= 0 and var slot)
         {
-            if (schema.Origins[i].Name == name)
-            {
-                return (owner, schema.Origins[i].Span);
-            }
+            return (owner, symbol!.Schema!.Origins[slot].Span);
         }
 
         if (owner is FunctionKoto { InheritsContract: true } header)

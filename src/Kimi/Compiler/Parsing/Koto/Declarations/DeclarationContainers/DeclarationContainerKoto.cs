@@ -764,7 +764,6 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
 
         reader.Advance();
         var state = reader.TakeContext();
-        var nameSpan = reader.CurrentTokenRange;
         var declaration = Parser.ParseDeclarationContainerHeader(ref reader, tokenKind);
         if (declaration.Name is null)
         {
@@ -775,7 +774,6 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
 
         var container = this.GetOrAddDeclarationContainer(declaration.Name, tokenKind, state, token.Span, declaration.GenericArguments?.Count ?? 0, reader.CodeContext);
         reader.Declare(container, declaration.NameSpan, reader.PreviousSyntaxEnd, state.AttributeKoto, declaration.GenericArguments);
-        reader.Hover(container, nameSpan);
         container.AddFragment(state.AttributeKoto);
         if (container.AddHeader(state.ModifierKind, declaration.GenericArguments, declaration.Origins))
         {
@@ -867,7 +865,6 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
         if (named)
         {
             reader.Declare(alias, name, reader.PreviousSyntaxEnd);
-            reader.Hover(alias, name);
             Parser.JudgeProtectedPlacement(alias, this);
         }
 
@@ -982,7 +979,6 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
                 IsDestructor = true,
             };
             reader.Declare(destructor, token.Span, token.Span.End);
-            reader.Hover(destructor, token.Span);
             destructor.Parse(ref reader);
             this.AddLast(destructor);
             return true;

@@ -144,7 +144,7 @@ internal sealed partial class HoverBuilder
     }
 
     // The associated Types that the inference of a struct or enum gave, each once, or those that one function's declared result gave.
-    private IEnumerable<BoundAssociatedTypeEvidence> Inferred(Koto declaration)
+    private IReadOnlyList<BoundAssociatedTypeEvidence> Inferred(Koto declaration)
     {
         var owner = declaration;
         while (owner is not null && owner is not (StructKoto or EnumKoto))
@@ -154,10 +154,11 @@ internal sealed partial class HoverBuilder
 
         if (owner is null || query.SymbolOf(owner) is not { } symbol || query.Conformances(symbol) is not { } conformances)
         {
-            yield break;
+            return [];
         }
 
-        var seen = new HashSet<(BoundRequirement Identity, FunctionKoto Source)>();
+        List<BoundAssociatedTypeEvidence>? found = null;
+        HashSet<(BoundRequirement Identity, FunctionKoto Source)>? seen = null;
         for (var c = 0; c < conformances.Count; c++)
         {
             foreach (var path in conformances[c].PathStorage)
@@ -169,12 +170,14 @@ internal sealed partial class HoverBuilder
 
                 foreach (var evidence in path.InferenceStorage)
                 {
-                    if ((ReferenceEquals(owner, declaration) || ReferenceEquals(evidence.Source, declaration)) && seen.Add((evidence.Identity, evidence.Source)))
+                    if ((ReferenceEquals(owner, declaration) || ReferenceEquals(evidence.Source, declaration)) && (seen ??= []).Add((evidence.Identity, evidence.Source)))
                     {
-                        yield return evidence;
+                        (found ??= []).Add(evidence);
                     }
                 }
             }
         }
+
+        return found ?? (IReadOnlyList<BoundAssociatedTypeEvidence>)[];
     }
 }
