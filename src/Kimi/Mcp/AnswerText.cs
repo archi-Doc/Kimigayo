@@ -152,16 +152,24 @@ internal static class AnswerText
             text.Append($"{TryArguments.EditName(edit.Edit, edit.Proposal)}, {Of(edit.Failure)} ({edit.Reason}): {edit.Message}\n").Append(edit.Searched is { } range ? $"searched: {At(range)}\n" : string.Empty);
             foreach (var place in edit.Places?.Items ?? [])
             {
-                text.Append(At(place.At));
+                text.Append(At(place.At)).Append(edit.Reason != EditReason.SeveralDeclarations ? string.Empty : place.Declaration is null ? ", no name means it alone: quote its text" :
+                    $", {(place.Document is null ? string.Empty : $"\"document\":\"{place.Document}\",")}\"declaration\":\"{place.Declaration}\"");
                 Excerpt(text, place.Excerpt, place.Excerpt.Line);
                 text.Append('\n');
             }
 
-            text.Append(edit.Places is { } places && places.Count > places.Items!.Length ? Number(places.Count - places.Items.Length, "more place") + ".\n" : string.Empty);
+            foreach (var gap in edit.Gaps?.Items ?? [])
+            {
+                text.Append($"{gap.File}: {(gap.Unread is not { } unread ? "no text that could be read" : unread == 0 ? "a syntax error" : $"syntax errors, and {Number(unread, "declaration")} without a name that could be read")}\n");
+            }
+
+            text.Append(More(edit.Places, "more place", ".")).Append(More(edit.Gaps, "more document", "."));
         }
 
-        text.Append(failure.Edits is { } all && all.Count > all.Items!.Length ? Number(all.Count - all.Items.Length, "more edit") + " cannot be made.\n" : string.Empty);
+        text.Append(More(failure.Edits, "more edit", " cannot be made."));
         return text.Append(failure.Next is { } next ? $"For what stands behind it call try with {Request(next)}\n" : string.Empty).ToString();
+
+        static string More<T>(AnswerList<T>? list, string name, string end) => list is null || list.Count == list.Items!.Length ? string.Empty : $"{Number(list.Count - list.Items.Length, name)}{end}\n";
     }
 
     /// <summary>Writes a number of things.</summary>
@@ -309,6 +317,12 @@ internal static class AnswerText
         }).Append(item.ShownFrom is { } line ? Invariant($", shown from line {line}") : string.Empty);
         Lines('-', item.Taken);
         Lines('+', item.Given);
+        foreach (var left in item.CommentsLeft ?? [])
+        {
+            text.Append(Invariant($"\n\\ Edit {left.Edit} leaves the comment above it: {At(left.At)}"));
+            Excerpt(text, left.Excerpt, left.Excerpt.Line);
+        }
+
         return text.Append(item is { Change: DocumentChange.Edited or DocumentChange.ReplacedWhole, Taken: null, Given: null } ? "\n\\ No line differs: only line ends or the byte order mark do" : string.Empty).ToString();
 
         // What is said of the lines, and is none of them, stands behind a backslash, as differences of texts are written.

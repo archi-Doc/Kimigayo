@@ -117,7 +117,7 @@ internal sealed record NameSearch(int Files, (SourceIdentity File, int? Unread)[
 /// <param name="Places">The first of these places; of a name the declarations that it can mean, of a part the line that shows why it is none.</param>
 internal sealed record EditFailure(int Edit, EditReason Reason, SourceIdentity File, int Other = 0, SourceRange? Searched = null, int Found = 0, FoundPlace[]? Places = null)
 {
-    /// <summary>Gets the name of the declaration, as the edit has it.</summary>
+    /// <summary>Gets the name of the declaration, as the edit has it; null for an edit without one.</summary>
     public string? Name { get; init; }
 
     /// <summary>Gets where the name was looked for, if that decided no declaration.</summary>
@@ -277,7 +277,7 @@ internal sealed record ChangeSet(IReadOnlyList<PathChange> Changes, IReadOnlyLis
             decided.Add((i + 1, file, edit, before, part));
             if (failure is not null)
             {
-                failures.Add(failure);
+                failures.Add(failure with { Name = (edits[i] as DocumentEdit.Declared)?.Name });
             }
 
             EditReason? Refused(out SourceIdentity own) => sources.Refuse(edit.File, out own) ?? Refuse(edit, @base.StateOf(edit.File));

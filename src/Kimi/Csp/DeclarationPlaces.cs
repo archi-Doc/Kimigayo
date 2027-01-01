@@ -58,7 +58,7 @@ internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, Snapshot snap
                 return PlaceOf(x, x.Written.Name) with { Name = alone ?? Shortest(x, Array.FindAll(rivals, y => y.File == x.File)), InDocument = alone is null || edit.File == x.File };
             })];
             var gaps = searched.Where(static x => !x.Complete).Select(static x => (x.File, x.Unread)).ToArray();
-            return (new(number, meant.Length == 0 ? EditReason.NoDeclaration : EditReason.SeveralDeclarations, edit.File, 0, null, meant.Length, places) { Name = edit.Name, Search = new(files.Length, gaps) }, null);
+            return (new(number, meant.Length == 0 ? EditReason.NoDeclaration : EditReason.SeveralDeclarations, edit.File, 0, null, meant.Length, places) { Search = new(files.Length, gaps) }, null);
         }
 
         var deletes = edit.Part == DeclarationPart.Whole && edit.Quotation is null && Plain(edit.Text).Length == 0;
@@ -66,7 +66,7 @@ internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, Snapshot snap
         if (reason is not null)
         {
             var parts = Array.FindAll(Enum.GetValues<DeclarationPart>(), x => PartOf(one, x, false).Reason is null);
-            return (new(number, reason.Value, one.File, 0, null, 1, [PlaceOf(one, place)]) { Name = edit.Name, Parts = parts }, null);
+            return (new(number, reason.Value, one.File, 0, null, 1, [PlaceOf(one, place)]) { Parts = parts }, null);
         }
 
         if (edit.Quotation is { } quotation)

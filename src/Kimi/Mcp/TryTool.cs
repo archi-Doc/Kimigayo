@@ -29,7 +29,7 @@ internal sealed class OpenedProject(SourceIdentity input)
 /// <param name="State">The state.</param>
 /// <param name="Changes">The changes that made it, where this request did.</param>
 /// <param name="Repaired">The repairs among its edits.</param>
-internal sealed record AskedState(HeldState State, IReadOnlyList<PathChange>? Changes, List<RepairItem> Repaired);
+internal sealed record AskedState(HeldState State, ChangeSet? Changes, List<RepairItem> Repaired);
 
 /// <summary>A state that a client can name by its number.</summary>
 /// <param name="Project">The project.</param>
@@ -100,6 +100,7 @@ internal sealed class TryTool(string folder)
             "The answer gives the verdict, what was not checked, each diagnostic with its place and source line, and a state number. " +
             "Send that number as \"base\" to check the same files again with another target, mode or debug setting, whatever changed since. " +
             "With \"base\" and \"edits\" it checks edits before they are written: they are made in memory, no file is changed, and the answer shows the edited lines and the number of the candidate, which you can edit further. " +
+            "An edit takes the place of a text that you quote or, without a quotation, of a declaration that you name, such as Type.init, or of a part of it. " +
             "A repair that a diagnostic offers is such an edit: send the text that the answer gives with it. " +
             "Alternatives can be sent in one call: each proposal is checked by itself. " +
             "The diagnostics of a candidate are compared with those of its base, or of the state named by \"from\": stayed, new, or no longer reported. That one stayed does not say that its cause did, and that one is no longer reported not that it is mended. " +
@@ -173,7 +174,7 @@ internal sealed class TryTool(string folder)
                         project.Input,
                         session.IsProjectFile ? below ??= ProjectsBelow.Look(folder, stop) : null,
                         now && project.Shown is { } shown ? (after.Number(project, shown.Id), state.Snapshot.ChangedSince(shown)) : null,
-                        compared is null ? null : (after.Number(project, compared.Id), UnitDifference.Of(compared.Snapshot, earlier ??= Earlier(compared.Snapshot), state.Snapshot, check.Document.Units, compared == basis ? x.Changes : null))) with
+                        compared is null ? null : (after.Number(project, compared.Id), UnitDifference.Of(compared.Snapshot, earlier ??= Earlier(compared.Snapshot), state.Snapshot, check.Document.Units, compared == basis ? x.Changes?.Changes : null))) with
                     {
                         Edited = x.Changes is null ? null : AnswerList<EditedItem>.Of(EditedItem.Of(x.Changes, Path.GetDirectoryName(project.Input.Value)!)) with { Since = edited },
                         Repaired = x.Repaired is [] ? null : new(x.Repaired.Count, [.. x.Repaired], Since: edited),
@@ -290,7 +291,7 @@ internal sealed class TryTool(string folder)
     }
 
     // The candidate that one proposal makes, with its changes and the repairs among them as the answer tells them; or its failed edits.
-    private (Snapshot? Candidate, IReadOnlyList<PathChange> Changes, List<RepairItem> Repaired, IEnumerable<FailedEdit> Failed) Prepare(WrittenEdit[] edits, int? proposal, HeldState from, string target, bool debug, CancellationToken stop)
+    private (Snapshot? Candidate, ChangeSet Changes, List<RepairItem> Repaired, IEnumerable<FailedEdit> Failed) Prepare(WrittenEdit[] edits, int? proposal, HeldState from, string target, bool debug, CancellationToken stop)
     {
         var (folder, number, repaired) = (Path.GetDirectoryName(from.Project.Input.Value)!, this.held.Number(from.Project, from.Id), new List<RepairItem>());
 
@@ -298,7 +299,7 @@ internal sealed class TryTool(string folder)
         (int Number, DocumentEdit Edit)[] made = [.. edits.SelectMany((x, i) => (x.Repair is { } repair ? Repair(repair, i + 1) : [Edit(x)]).Select(y => (i + 1, y)))];
         var (changes, candidate) = from.Project.Session.Prepare(from.Snapshot, Array.ConvertAll(made, static x => x.Edit));
         var failed = changes.Failures.Select(x => x with { Edit = made[x.Edit - 1].Number, Other = x.Other == 0 ? 0 : made[x.Other - 1].Number }).DistinctBy(static x => x.Edit);
-        return (candidate, changes.Changes, repaired, failed.Select(x => FailedEdit.Create(x, folder, number, proposal)));
+        return (candidate, changes with { CommentsLeft = [.. changes.CommentsLeft.Select(x => (made[x.Edit - 1].Number, x.Comment))] }, repaired, failed.Select(x => FailedEdit.Create(x, from.Project.Input, number, proposal)));
 
         // No inference looks for the repair: the unit's result on the state has it, and is made again only where it is not kept.
         DocumentEdit[] Repair(RepairName x, int edit)
@@ -335,10 +336,13 @@ internal sealed class TryTool(string folder)
 
         DocumentEdit Edit(WrittenEdit x)
         {
-            var file = SourceIdentity.TryFromPath(x.Document!.StartsWith(SourceIdentity.BuiltInPrefix, StringComparison.Ordinal) ? x.Document : Path.Combine(folder, x.Document), out var path) ? path :
+            // A declaration without a document stands in any source of the project.
+            var file = x.Document is null ? from.Project.Input :
+                SourceIdentity.TryFromPath(x.Document.StartsWith(SourceIdentity.BuiltInPrefix, StringComparison.Ordinal) ? x.Document : Path.Combine(folder, x.Document), out var path) ? path :
                 throw TryException.Refuse(RefusalReason.BadArgument, "edits", $"\"{DiagnosticText.Bound(x.Document).Text}\" can be no document's name.");
             return x switch
             {
+                { Declaration: { } name } => new DocumentEdit.Declared(file, name, x.Part ?? DeclarationPart.Whole, x.Quote, x.New!),
                 { Quote: { } quotation } => new DocumentEdit.Replace(file, quotation, x.New!),
                 { Content: { } text } => new DocumentEdit.Write(file, text),
                 { Create: { } text } => new DocumentEdit.Create(file, text),

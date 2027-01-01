@@ -223,21 +223,32 @@ internal sealed record AnswerList<T>(int Count, T[]? Items, int? First = null, s
 /// <param name="ShownFrom">The base's line at which the lines shown begin; null where it is the first one of the place.</param>
 /// <param name="Taken">The base's lines that differ; null for none.</param>
 /// <param name="Given">The candidate's lines that differ; null for none.</param>
-internal sealed record EditedItem(Place At, DocumentChange Change, int? ShownFrom, ShownText? Taken, ShownText? Given)
+/// <param name="CommentsLeft">The line comments directly above the declarations that the change deletes; null for none.</param>
+internal sealed record EditedItem(Place At, DocumentChange Change, int? ShownFrom, ShownText? Taken, ShownText? Given, CommentLeft[]? CommentsLeft)
 {
     /// <summary>Forms the entries of the changes.</summary>
     /// <param name="changes">The changes.</param>
     /// <param name="folder">The project's folder.</param>
     /// <returns>The entries.</returns>
-    public static IEnumerable<EditedItem> Of(IEnumerable<PathChange> changes, string folder)
-        => changes.SelectMany(x => x.Parts().Select(y =>
+    public static IEnumerable<EditedItem> Of(ChangeSet changes, string folder)
+        => changes.Changes.SelectMany(x => x.Parts().Select(y =>
         {
             // A line that is too long is shown around the first difference.
             var place = y.Taken?.Text.AsSpan().CommonPrefixLength(y.Given?.Text) ?? 0;
             var from = (y.Taken ?? y.Given) is null || y.Line == (y.At?.Start.Line ?? 0) ? (int?)null : y.Line + 1;
-            return new EditedItem(Place.Of(TryAnswer.Name(x.File.Value, folder), y.At), y.Change, from, ShownText.Of(y.Taken, place), ShownText.Of(y.Given, place));
+            var file = TryAnswer.Name(x.File.Value, folder);
+
+            // A comment ends where the deletion below it begins.
+            CommentLeft[] left = [.. changes.CommentsLeft.Where(z => z.Comment.File == x.File && y.At?.Start.CompareTo(z.Comment.Range.End) <= 0 && y.At?.End.CompareTo(z.Comment.Range.End) >= 0).Select(z => new CommentLeft(z.Edit, Place.Of(file, z.Comment.Range), z.Comment.Line))];
+            return new EditedItem(Place.Of(file, y.At), y.Change, from, ShownText.Of(y.Taken, place), ShownText.Of(y.Given, place), left is [] ? null : left);
         }));
 }
+
+/// <summary>A comment that stays where an edit deletes the declaration below it.</summary>
+/// <param name="Edit">The edit's number.</param>
+/// <param name="At">The comment.</param>
+/// <param name="Excerpt">Its first line.</param>
+internal readonly record struct CommentLeft(int Edit, Place At, DiagnosticExcerptLine Excerpt);
 
 /// <summary>A text of an answer, as many of its first lines as an entry shows.</summary>
 /// <param name="Text">The lines with their ends; null for what is not UTF-8 or could not be read.</param>
