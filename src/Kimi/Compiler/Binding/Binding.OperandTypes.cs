@@ -29,7 +29,7 @@ public sealed partial class Binding
     // SPEC 10.5.1, 12.3.1: whether the node is an expression formed from operands that an expected Type reaches, so that it waits for a
     // Type where they do, as a nested call: an operation of the built-in route (BindOperands), a range or `^x` (WaitsAtPosition), or a
     // written borrow (BindBorrowed).
-    private static bool IsOperation(Koto node) => node is RangeKoto or FromEndIndexKoto || IsNumericOperation(node) || WrittenBorrow(node) is not null;
+    private static bool IsOperation(Koto node) => node is RangeKoto or FromEndIndexKoto || IsNumericOperation(node) || BareBorrow(node) is not null;
 
     // The written operands of an operation (IsOperation): null for a unary one's second and for an omitted boundary.
     private static (Koto? First, Koto? Second) OperandsOf(Koto operation) => operation switch
@@ -206,7 +206,7 @@ public sealed partial class Binding
             return shaped && (first is not null || Omitted(type.Components[0], this.StartType)) && (second is not null || Omitted(type.Components[1], this.EndType));
         }
 
-        if (WrittenBorrow(operation) is { } borrow)
+        if (BareBorrow(operation) is { } borrow)
         {
             (first, second) = (BorrowedAt(borrow, type), null);
             return first is not null || (this.RecordedPart(operation).Alone is { } alone && this.AdmitsAt(alone, type, operation, scope));
