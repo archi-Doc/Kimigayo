@@ -262,12 +262,18 @@ public sealed partial class SnapshotTest
         var (begun, ended) = (new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously), false);
         var other = Task.Run(Try, TestContext.Current.CancellationToken);
         await await Task.WhenAny(begun.Task, other);
-        for (var i = 0; i < 1000; i++)
+        try
         {
-            Hover();
+            for (var i = 0; i < 1000; i++)
+            {
+                Hover();
+            }
+        }
+        finally
+        {
+            Volatile.Write(ref ended, true);
         }
 
-        Volatile.Write(ref ended, true);
         await other;
         var answers = (await harness.FramesAsync()).Where(static x => x.TryGetProperty("id", out var id) && id.GetInt32() == 7).Select(static x => x.GetRawText()).ToArray();
         Assert.Equal(1001, answers.Length);
