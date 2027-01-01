@@ -64,8 +64,7 @@ public sealed partial class Binding
                 return;
             }
 
-            var lends = parent is ConversionKoto conversion && (HirTables.Conversion(conversion) == ConversionBinding.Transfer ||
-                (HirTables.Conversion(conversion) == ConversionBinding.Borrow && this.BorrowsExclusively(conversion)));
+            var lends = parent is ConversionKoto conversion && (HirTables.Conversion(conversion) == ConversionBinding.Transfer || this.BorrowsExclusively(conversion));
             if (lends || IsGroup(parent) || (parent is ConversionKoto follow && HirTables.Conversion(follow) == ConversionBinding.Follow))
             {
                 lent |= lends;
@@ -74,7 +73,7 @@ public sealed partial class Binding
             }
 
             var (last, earlier) = (HirTables.AdjustOf(whole), HirTables.PlanOf(whole).Adjust);
-            if (lent || this.UseOf(whole, last, earlier, parent) != PlaceUse.Shared)
+            if (lent || this.UseOf(whole, last, earlier, parent) is PlaceUse.Exclusive or PlaceUse.ByCase)
             {
                 this.RecordWholeUse(place, receiver, parent is VariableKoto or MatchKoto ? WholeUse.Named : WholeUse.Taken);
             }

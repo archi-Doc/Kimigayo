@@ -99,6 +99,15 @@ public sealed class ReceiverUseTest
     public void TheRecordStandsBesideTheOthers(string body, string records)
         => Assert.Equal(records.Split(" | "), RawPointerSyntaxTest.Records("open " + Declarations.Replace("{0}", body, StringComparison.Ordinal)));
 
+    // SPEC 3.4.3, 12.7: a layer that may be exclusive reaches a part and is a receiver as `@uniq` does, and held it is the whole; a bare read of a Non-Copy
+    // struct asks for a Copy and not for exclusive access, so its record is that one alone.
+    [Theory]
+    [InlineData("open struct Base\n    public var count: i32 = 0\n    public init() => ()\n    public func look(self: ref/Self) -> i32 => self.count\n    public func via<s/T>(self: uniq/Self, k: s/T, o: uniq/Base)\n        s is ref or uniq\n        o.count = (self@follow@s).count + (self@follow@s).look()", "")]
+    [InlineData("open struct Base\n    public var count: i32 = 0\n    public init() => ()\n    public func look(self: ref/Self) -> i32 => self.count\n    public func via<s/T>(self: uniq/Self, k: s/T, o: uniq/Base)\n        s is ref or uniq\n        let me = self@follow@s", "WholeReceiverUse_Kd: self@follow")]
+    [InlineData("open struct Base\n    public init() => ()\n    public func act(self: uniq/Self)\n        let x = self@follow", "TransferRequired_Kd: self@follow")]
+    public void ALayerThatMayBeExclusiveAndABareRead(string source, string records)
+        => Assert.Equal(records, string.Join(" | ", RawPointerSyntaxTest.Records(source)));
+
     // The Note is the form that may take the whole, by how the use takes it; the related location is the struct that is open.
     [Theory]
     [InlineData("self@follow = Base.init()", "Taken", "a function without self takes the whole object, as in func renew(target: uniq/Base): its argument is always a complete Base")]
