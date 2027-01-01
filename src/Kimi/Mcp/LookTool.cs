@@ -109,9 +109,9 @@ internal sealed class LookTool(ClientStates client)
         }
 
         var (failure, place) = written.Find(asked.Place?.Document is { } named ? IdentityOf(named) : null, asked.Place?.Declaration);
-        if (place is null)
+        if (place?.Module.Name is not null || place is null)
         {
-            throw NoPlace(failure!);
+            throw NoPlace(failure ?? new(0, EditReason.DependencyFile, input));
         }
 
         var want = asked.Want ?? (place.IsOutlined ? LookArguments.Outline : LookArguments.Text);
@@ -147,7 +147,7 @@ internal sealed class LookTool(ClientStates client)
         // By an edit's rules and words, but for those that speak of an edit.
         TryException NoPlace(EditFailure x)
         {
-            if (x.Reason == EditReason.DependencyFile || (x.Reason == EditReason.NoDeclaration && written.NamesAnotherModule(x.Name!)))
+            if (x.Reason == EditReason.DependencyFile || x.Module is not null || x.Reason == EditReason.ModuleNotRead || x.File.IsBuiltIn)
             {
                 return TryException.Refuse(RefusalReason.NotToldYet, "place", "look does not tell yet what the library or a dependency declares. Of the library SPEC tells much: {\"section\":\"4\"} of arrays, slices, ranges and dictionaries, {\"section\":\"22\"} of more. Name a place of the project's own sources.");
             }

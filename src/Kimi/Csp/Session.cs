@@ -126,7 +126,14 @@ internal sealed class Session(SourceIdentity input)
     {
         var (sources, reader) = (this.SourcesOf(snapshot), new UnitInputs(snapshot.Read));
         _ = this.Load(target, reader, out var project); // Of its own, since its options are set.
-        return new(this.kimigayo, snapshot, sources, project is null || sources.None is not null ? null : CheckService.Conditions(project, target, debug, reader, cancellationToken));
+        var known = project is not null && sources.None is null;
+        return new(
+            this.kimigayo,
+            snapshot,
+            sources,
+            target,
+            known ? CheckService.Conditions(project!, target, debug, reader, cancellationToken) : null,
+            () => known ? CheckService.Dependencies(project!, target, debug, reader, cancellationToken) : []);
     }
 
     /// <summary>Brings the documents that differ between two states from the one to the other on the disk (settled design 6.4): all of them, or none where one stands

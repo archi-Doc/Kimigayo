@@ -28,6 +28,8 @@ internal enum EditReason : byte
     SeveralPlaces,
     NoDeclaration,
     SeveralDeclarations,
+    GivenByTheLanguage,
+    ModuleNotRead,
     StartShared,
     EndUnsure,
     PartGuessed,
@@ -135,6 +137,12 @@ internal sealed record EditFailure(int Edit, EditReason Reason, SourceIdentity F
 {
     /// <summary>Gets the name of the declaration, as the edit has it; null for an edit without one.</summary>
     public string? Name { get; init; }
+
+    /// <summary>Gets the reference name of the module in which the name was looked for, where that is not the project.</summary>
+    public string? Module { get; init; }
+
+    /// <summary>Gets what the language gives by the name, which no text declares.</summary>
+    public string? Given { get; init; }
 
     /// <summary>Gets where the name was looked for, if that decided no declaration.</summary>
     public NameSearch? Search { get; init; }
@@ -271,7 +279,7 @@ internal sealed record ChangeSet(IReadOnlyList<PathChange> Changes, IReadOnlyLis
         // Each edit by itself: may the document be edited, is its state one that the edit needs, is there a place for it.
         var failures = new List<EditFailure>();
         var decided = new List<(int Number, SourceIdentity File, DocumentEdit Edit, InputState? Before, TextEdit? Part)>();
-        var places = new DeclarationPlaces(kimigayo, @base.StateOf);
+        var places = new DeclarationPlaces(kimigayo, null, @base.StateOf);
         for (var i = 0; i < edits.Count; i++)
         {
             var (edit, failure, part) = (edits[i], default(EditFailure), default(TextEdit?));

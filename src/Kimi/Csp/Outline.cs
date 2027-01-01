@@ -73,6 +73,9 @@ internal sealed record OutlineEntry(string File)
 
     public bool? NoInit { get; init; }
 
+    /// <summary>Gets the members that no text declares, since the language gives them to this Type, each with its Type (SPEC 4.7, 4.9.5).</summary>
+    public string[]? Given { get; init; }
+
     public Exclusion? Excluded { get; init; }
 
     public bool? Guessed { get; init; }
@@ -102,6 +105,9 @@ internal sealed record WrittenPlace(WrittenModule Module, DeclarationPlaces.List
 {
     /// <summary>Gets a value indicating whether the place holds declarations, as the project, a source and a container do, so that one who names it asks for these first.</summary>
     public bool IsOutlined => this.Declaration is null or { IsContainer: true };
+
+    /// <summary>Gets the name with which the client asked, where the project has no such declaration and the library's was taken.</summary>
+    public string? Asked { get; init; }
 }
 
 /// <summary>Whole lines of a source.</summary>
@@ -120,8 +126,8 @@ internal sealed class Outline
 
     /// <summary>Initializes a new instance of the <see cref="Outline"/> class.</summary>
     /// <param name="place">The place.</param>
-    /// <param name="detail">How much it tells. Except in full it has the outermost declarations of the project, those of a source with their members, and those in a container.</param>
-    /// <param name="name">A part of a Name: then it has the declarations of every level whose Name holds this.</param>
+    /// <param name="detail">How much it tells. Except in full it has the outermost declarations of the project, those of a source with their members, and those in a container; of another module those alone that the project's code can reach.</param>
+    /// <param name="name">A part of a Name: then it has the declarations of every level whose Name holds this, and those to which the language gives such a member.</param>
     public Outline(WrittenPlace place, OutlineDetail detail, string? name)
     {
         (this.module, this.detail) = (place.Module, detail);
@@ -129,14 +135,17 @@ internal sealed class Outline
         this.closed = name is null ? levels - 1 : 0;
         foreach (var source in place.In)
         {
-            var items = source.Items.Where(x => place.Declaration is not { Written: var around } || (around.Start <= x.Written.Start && x.Written.End <= around.End)).ToArray();
-            this.Searched += items.Length;
-            if (place.Document is null && name is null)
+            var items = source.Items.FindAll(x => place.Declaration?.Holds(x) != false);
+            this.Searched += items.Count;
+            if (place.Document is null && name is null && this.module.Name is null)
             {
                 this.rows.Add((source, null));
             }
 
-            this.rows.AddRange(items.Where(x => name is null ? x.Depth < levels : x.Name.Contains(name, StringComparison.Ordinal)).Select(x => (source, (DeclarationPlaces.Named?)x)));
+            var meant = items.FindAll(x => name is null || x.Name.Contains(name, StringComparison.Ordinal) || this.module.GivenTo(x).Any(y => y.Name.Contains(name, StringComparison.Ordinal)));
+            var reached = meant.FindAll(x => x == place.Declaration || this.module.Reaches(x));
+            this.OutOfReach += meant.Count - reached.Count;
+            this.rows.AddRange(reached.Where(x => name is not null || x.Depth < levels).Select(x => (source, (DeclarationPlaces.Named?)x)));
         }
     }
 
@@ -145,6 +154,9 @@ internal sealed class Outline
 
     /// <summary>Gets how many declarations the place has at every level, as far as they could be read.</summary>
     public int Searched { get; }
+
+    /// <summary>Gets how many of them, or of those with the Name, have no entry, since the code of the module in which they stand alone can use them.</summary>
+    public int OutOfReach { get; }
 
     /// <summary>Forms an entry.</summary>
     /// <param name="index">Its index.</param>

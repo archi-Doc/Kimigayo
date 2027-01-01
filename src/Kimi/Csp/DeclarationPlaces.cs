@@ -25,8 +25,9 @@ internal enum DeclarationPart : byte
 /// a range, for an edit and for a question. It reads where the parser says that the declarations of a text are written (<see cref="WrittenDeclarations"/>), and the text;
 /// no syntax tree, and no kind of declaration.</summary>
 /// <param name="kimigayo">The silent compiler service.</param>
+/// <param name="module">The reference name of the module, with which the name of each of its declarations begins; null for the project's own.</param>
 /// <param name="stateOf">Gives the state of each document.</param>
-internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, Func<SourceIdentity, InputState?> stateOf)
+internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, string? module, Func<SourceIdentity, InputState?> stateOf)
 {
     private const int MaximumChosen = 6;
     private readonly Dictionary<SourceIdentity, Listing> listings = [];
@@ -153,7 +154,7 @@ internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, Func<SourceId
             }
 
             var outer = around.TryPeek(out var inner) ? inner : null;
-            var path = outer?.Path ?? [];
+            string[] path = outer?.Path ?? (module is null ? [] : [module]);
             var one = new Named(listing, item, outer, Read(item.Name), [.. path, (path.Length == 0 ? string.Empty : ".") + Read(item.Name), .. Entries(item.Generics, "<", ">"), .. Entries(item.Parameters, "(", ")")]);
             listing.Items.Add(one);
             around.Push(one);
@@ -442,7 +443,10 @@ internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, Func<SourceId
         public string[] Path => path;
 
         /// <summary>Gets a value indicating whether it holds declarations that are its members.</summary>
-        public bool IsContainer => written.Introducer is TokenKind.Group or TokenKind.RootGroup or TokenKind.Struct or TokenKind.Enum or TokenKind.Contract;
+        public bool IsContainer => this.IsGroup || written.Introducer is TokenKind.Struct or TokenKind.Enum or TokenKind.Contract;
+
+        /// <summary>Gets a value indicating whether it is a group, which may be written in several parts, each with an access word or, as a <c>rootgroup</c>, without one (SPEC 6.1.2).</summary>
+        public bool IsGroup => written.Introducer is TokenKind.Group or TokenKind.RootGroup;
 
         /// <summary>Gets how many declarations stand around it.</summary>
         public int Depth { get; } = outer is null ? 0 : outer.Depth + 1;
@@ -455,6 +459,11 @@ internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, Func<SourceId
 
         /// <summary>Gets the whole path as an answer writes it.</summary>
         public string Called => Shown(string.Concat(path));
+
+        /// <summary>Tells whether a declaration of the same document is this one or stands inside it.</summary>
+        /// <param name="one">The declaration.</param>
+        /// <returns><see langword="true"/> when it does.</returns>
+        public bool Holds(Named one) => written.Start <= one.Written.Start && one.Written.End <= written.End;
 
         /// <summary>Gets the head of the block in which it stands, if it holds under that premise alone (SPEC 8.8.1).</summary>
         public WrittenClause? Premise
