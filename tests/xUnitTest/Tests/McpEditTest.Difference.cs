@@ -20,7 +20,7 @@ public sealed partial class McpEditTest
         Assert.Equal(
             """
             REJECTED: 2 errors, 0 warnings.
-            State #2: a candidate made from state #1; no file was changed.
+            Answer 2. State #2: a candidate made from state #1; no file was changed.
             Project C:/work/App/App.kimiproj, target x86_64-pc-windows-msvc, Debug false. Files are named from C:/work/App.
             Product: rejected, 2 errors, 0 warnings.
             Test: rejected, 2 errors, 0 warnings.
@@ -62,6 +62,8 @@ public sealed partial class McpEditTest
               |                                 ^^^^
 
             FILES READ (4): not listed. For their names and SHA-256 call try with {"project":"C:/work/App/App.kimiproj","base":"#2","from":"#1","start":"files:1"}
+
+            To write this candidate to the files call apply with {"project":"C:/work/App/App.kimiproj","from":"#1","candidate":"#2","documents":{"write":["first.kimi","main.kimi"],"delete":[]},"answer":2}
 
             """.ReplaceLineEndings("\n"),
             this.Neutral(text, state));
@@ -213,7 +215,7 @@ public sealed partial class McpEditTest
         static string First(JsonElement json) => string.Join(", ", json.GetProperty("diagnostics").GetProperty("items").EnumerateArray().Take(3).Select(static x => $"{x.GetProperty("at").GetProperty("line")} {(x.TryGetProperty("new", out _) ? "new" : "stayed")}"));
     }
 
-    // The state compared with is kept as the base is, next behind it; and "from" stands in the requests that go on.
+    // The state compared with is kept as the base is, next behind the candidate; and "from" stands in the requests that go on.
     [Fact]
     public async Task TheStateComparedWithIsKept()
     {
@@ -227,7 +229,7 @@ public sealed partial class McpEditTest
 
         var (json, _) = await client.TryAsync(new { project = "App", @base = states[1], @from = states[0], edits = new object[][] { [new { document = "main.kimi", @as = states[2] }, new { document = "more.kimi", create = Util }] } });
         var kept = (await client.TryAsync(new { project = "App", @base = "0123456789ab" })).Json.GetProperty("states").EnumerateArray().Select(static x => x.GetProperty("number").GetString()!);
-        Assert.Equal([Number(json), states[1], states[0], states[2], states[7], states[6], states[5], states[4]], kept);
+        Assert.Equal([states[1], Number(json), states[0], states[2], states[7], states[6], states[5], states[4]], kept);
     }
 
     // A cut answer: every part says how the units stand, its diagnostics have their words, and those that are gone follow them, before the repairs made. The same

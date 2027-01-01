@@ -176,7 +176,7 @@ public sealed partial class Binding
         var literal = this.LiteralsAlone(start);
         if (literal && expected is null && this.AtClassifiedPosition(conversion))
         {
-            this.DeferNestedCall(conversion, null, this.AloneType(operand, null, scope) is { } alone ? this.types.Reference(borrow, alone, this.SlotOrigin(operand)) : null);
+            this.DeferNestedCall(conversion, null, this.AloneType(operand, null, scope) is { } alone ? this.types.Reference(borrow, alone, this.SlotOrigin(operand, LendingUse(borrow))) : null);
             return null;
         }
 

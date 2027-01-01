@@ -277,6 +277,56 @@ public sealed partial class MirBorrowsTest
         Assert.Equal(forgotten, Cells(ended.Replace(Said, string.Empty, StringComparison.Ordinal)).Replace(" UnprovenConstraint_Kd", string.Empty, StringComparison.Ordinal));
     }
 
+    // SPEC 8.2.3, 8.5.2 (DECISIONS R7-M923): `Box<E, F>` is `Answers<E>` and gives F, so what `Last<Box<T, U>>` keeps is U where the holder says `T is i32`. The holder reads it by its own premise and keeps what it is, also
+    // what a base keeps or a base of a base: nobody forgot a line, and what is written there is seen. Fail-before (Q-1929): left out as no Type, for which both programs ended in an exception; by an identity at a borrow
+    // (the last two rows) the first was accepted and read freed memory. The base of a base in the row before them (PLAN G4383) is older than that.
+    [Theory]
+    [InlineData("struct Hold<T, U>\n    T is i32\n    public let log: Last<Box<T, U>>\n    public init(log: Last<Box<T, U>>) => self.log = log@move\n", "Hold<i32, LENT>", "LOG", ".log.last")]
+    [InlineData("struct Hold<T, U, S>\n    T is i32\n    S is Sub\n    let other: Option<S.(Sub).Part> = .None\n    public let log: Last<Box<T, U>>\n    public init(log: Last<Box<T, U>>) => self.log = log@move\n", "Hold<i32, LENT, Note>", "LOG", ".log.last")]
+    [InlineData("struct Hold<T, U, V, S>\n    T is i32\n    S is Sub\n    let other: Option<S.(Sub).Part> = .None\n    let first: Option<V> = .None\n    public let log: Last<Box<T, U>>\n    public init(log: Last<Box<T, U>>) => self.log = log@move\n", "Hold<i32, LENT, uniq{a}/i32, Note>", "LOG", ".log.last")]
+    [InlineData("struct Hold<U, S>\n    S is Sub\n    let other: Option<S.(Sub).Part> = .None\n    public let log: Last<Box<i32, U>>\n    public init(log: Last<Box<i32, U>>) => self.log = log@move\n", "Hold<LENT, Note>", "LOG", ".log.last")]
+    [InlineData("struct Hold<T, U, S>\n    T is i32\n    S is Sub\n    let other: Option<S.(Sub).Part> = .None\n    public let log: Last<Box<T, U>>\n    public init(log: Last<Box<T, U>>) => self.log = log@move\nstruct Hall<T, U, S>\n    T is i32\n    S is Sub\n    public let hold: Hold<T, U, S>\n    public init(hold: Hold<T, U, S>) => self.hold = hold@move\n", "Hall<i32, LENT, Note>", "Hold<i32, LENT, Note>.init(LOG)", ".hold.log.last")]
+    [InlineData("struct Hold<T, U>\n    T is i32\n    alias Log = Last<Box<T, U>>\n    public let log: Log\n    public init(log: Log) => self.log = log@move\n", "Hold<i32, LENT>", "LOG", ".log.last")]
+    [InlineData("struct Hold<T, U>: Last<Box<T, U>>\n    T is i32\n    public init(last: U): base(last@move) => ()\n", "Hold<i32, LENT>", "item", ".last")]
+    [InlineData("struct Hold<T, U>\n    T is i32\n    public let log: Last<Crate<T, U>>\n    public init(log: Last<Crate<T, U>>) => self.log = log@move\n", "Hold<i32, LENT>", "Last<Crate<i32, LENT>>.init(item)", ".log.last")]
+    [InlineData("struct Hold<T, U>\n    T is i32\n    public let log: Deep<Box<T, Box<T, U>>>\n    public init(log: Deep<Box<T, Box<T, U>>>) => self.log = log@move\n", "Hold<i32, LENT>", "Deep<Box<i32, Box<i32, LENT>>>.init(item)", ".log.last")]
+    [InlineData("open struct Keep<K>\n    public let last: K\n    public init(last: K) => self.last = last@move\nopen struct Mid<Q>: Keep<Q.(Answers<i32>).Reply>\n    Q is Answers<i32>\n    public init(last: Q.(Answers<i32>).Reply): base(last@move) => ()\nstruct Hold<T, U>: Mid<Box<T, U>>\n    T is i32\n    public init(last: U): base(last@move) => ()\n", "Hold<i32, LENT>", "item", ".last")]
+    [InlineData("open struct Mid<T, U>: Last<Box<T, U>>\n    T is i32\n    public init(last: U): base(last@move) => ()\nstruct Hold<T, U>: Mid<T, U>\n    T is i32\n    public init(last: U): base(last@move) => ()\n", "Hold<i32, LENT>", "item", ".last")]
+    [InlineData("struct Near<Q> {origin y}\n    Q is Answers<ref{y}/i32>\n    public let last: Q.(Answers<ref{y}/i32>).Reply\n    public init(last: Q.(Answers<ref{y}/i32>).Reply) => self.last = last@move\nstruct Hold<T, U> {origin x}\n    T is ref{x}/i32\n    public let log: Near<Box<T, U>>{x}\n    public init(log: Near<Box<T, U>>{x}) => self.log = log@move\n", "Hold<ref{d}/i32, LENT>{d}", "Near<Box<ref{d}/i32, LENT>>{d}.init(item)", ".log.last")]
+    [InlineData("open struct Keep<K>\n    public let last: K\n    public init(last: K) => self.last = last@move\nopen struct Mid<Q> {origin y}: Keep<Q.(Answers<ref{y}/i32>).Reply>\n    Q is Answers<ref{y}/i32>\n    public init(last: Q.(Answers<ref{y}/i32>).Reply): base(last@move) => ()\nstruct Hold<T, U> {origin x}: Mid<Box<T, U>>{x}\n    T is ref{x}/i32\n    public init(last: U): base(last@move) => ()\n", "Hold<ref{d}/i32, LENT>{d}", "item", ".last")]
+    public void APartThatADeclaredSubjectGivesIsKept(string holder, string whole, string made, string read)
+    {
+        var program = (WrittenLate("()", "Console.writeLine(shown)").Replace(".open()", read + "@move", StringComparison.Ordinal) + $$"""
+            contract Sub
+                associate Part
+            contract Answers<A>
+                associate Reply
+            struct Note
+                Self is Sub
+                associate Sub.Part is i32
+            open struct Last<Q>
+                Q is Answers<i32>
+                public let last: Q.(Answers<i32>).Reply
+                public init(last: Q.(Answers<i32>).Reply) => self.last = last@move
+            struct Deep<Q>
+                Q is Answers<i32>
+                Q.(Answers<i32>).Reply is Answers<i32>
+                public let last: Q.(Answers<i32>).Reply.(Answers<i32>).Reply
+                public init(last: Q.(Answers<i32>).Reply.(Answers<i32>).Reply) => self.last = last@move
+            open struct Box<E, F>
+                Self is Answers<E>
+                associate Answers<E>.Reply is F
+                public init() => ()
+            struct Crate<E, F>: Box<E, F>
+                public init(): base() => ()
+            {{holder}}func start(lines: Slice<ref{origin w}/string>{origin d}, item: uniq{origin a}/ref{w}/string) -> {{whole}}
+                return {{whole}}.init({{made}})
+
+            """).Replace("LOG", "Last<Box<i32, LENT>>.init(item)", StringComparison.Ordinal).Replace("LENT", "uniq{a}/ref{w}/string", StringComparison.Ordinal);
+        Assert.Equal("6:9", Cells(program));
+        Assert.Equal(string.Empty, Cells(program.Replace("= given@ref", "= fallback@ref", StringComparison.Ordinal)));
+    }
+
     // The same with the item behind a raw pointer that the desk keeps: what a stored projection has behind a raw layer counts as what a Field writes there.
     [Fact]
     public void AStoredProjectionMayBeWrittenBehindARawLayer()

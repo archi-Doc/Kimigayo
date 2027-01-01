@@ -191,7 +191,7 @@ public sealed partial class Binding
             if (direct)
             {
                 this.SharedElementView(source.Left);
-                result = Complete(source, this.types.Intern(BoundTypeKind.Slice, null, SemanticsKind.Owner, [element], origin: this.SelectionOrigin(source)));
+                result = Complete(source, this.types.Intern(BoundTypeKind.Slice, null, SemanticsKind.Owner, [element], origin: this.SelectionOrigin(source, PlaceUse.Shared)));
                 return true;
             }
 
@@ -261,7 +261,7 @@ public sealed partial class Binding
 
         this.resolvedSlices.Add(source);
         this.SharedElementView(source.Left);
-        result = Complete(source, this.types.Intern(BoundTypeKind.Slice, null, SemanticsKind.Owner, [element], origin: this.SelectionOrigin(source)));
+        result = Complete(source, this.types.Intern(BoundTypeKind.Slice, null, SemanticsKind.Owner, [element], origin: this.SelectionOrigin(source, PlaceUse.Shared)));
         return true;
     }
 

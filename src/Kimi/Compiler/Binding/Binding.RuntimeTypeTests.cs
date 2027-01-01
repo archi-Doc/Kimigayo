@@ -312,7 +312,7 @@ public sealed partial class Binding
         // The Origin that the layers and an object borrow reach: past exclusive ones alone, the operand's path contains it too (15.6.3).
         var copied = handle.Semantics == SemanticsKind.ObjRef;
         var origin = handle.IsObjectBorrow ? this.MeetLayer(reach.Origin, handle.Origin, shared: copied) : reach.Origin;
-        origin = inPlace && !copied && reach.Access != PatternAccessMode.Shared ? this.PathReborrowOrigin(expression, origin) : origin;
+        origin = inPlace && !copied && reach.Access != PatternAccessMode.Shared ? this.PathReborrowOrigin(expression, origin, LendingUse(given.Semantics)) : origin;
         return this.types.Reference(given.Semantics, given.Components[0], origin ?? own!.Origin);
     }
 
