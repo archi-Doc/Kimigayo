@@ -429,8 +429,8 @@ public class BorrowAcquisitionTest
     // value call's input, records what its written twin records, at the Place (a `let` root or an owned parameter InvalidAssignment_Kd,
     // a shared layer on the path or below the receiver
     // SharedPathAccess_Kd: a pair layer's case, an object handle or a getter result's layer included), not NoApplicableOverload_Kd; a
-    // lendable Place without its spelling keeps ExclusiveBorrowRequired_Kd. A construction receiver's Field (6.3.4, valid) is BU-15's
-    // limit located at the Place, while a bare argument's missing `@uniq` stays its error (ruling 12 B1), and an object pair layer at a
+    // lendable Place without its spelling keeps ExclusiveBorrowRequired_Kd. A construction receiver's Field is lent (6.3.4; DECISIONS
+    // R7-M939), a bare argument's missing `@uniq` being its error as elsewhere, and an object pair layer at a
     // fixed object borrow is PLAN G762's limit, located at the Place. The named remainder keeps NoApplicableOverload_Kd: an owned getter
     // result (11.5). Each row: the published records in order; an accepted program has none.
     [Theory]
@@ -446,8 +446,8 @@ public class BorrowAcquisitionTest
     [InlineData(Lent + "func k {origin a} (x: uniq/ref{a}/H) -> ()\n    a outlives x\n    x.bump()\n", "SharedPathAccess_Kd x")]
     [InlineData(Lent + "func k {origin a} (x: uniq/ref{a}/(obj/H)) -> ()\n    a outlives x\n    x.poke()\n", "SharedPathAccess_Kd x")] // D-1573 (R7-P9 U10b), pinned by R7-E4 E4a-5
     [InlineData(Lent + "func k {origin a} (x: uniq/uniq{a}/(obj/H)) -> ()\n    a outlives x\n    x.poke()\n", "")] // D-1573 (R7-P9 U10b), pinned by R7-E4 E4a-5
-    [InlineData(Lent + "struct W\n    public var h: H\n    public init()\n        self.h = H.init()\n        self.h.bump()\n", "Unsupported_Kd self.h")]
-    [InlineData(Lent + "struct W\n    public var h: H\n    public init()\n        self.h = H.init()\n        self.h@uniq.bump()\n", "Unsupported_Kd self.h@uniq")]
+    [InlineData(Lent + "struct W\n    public var h: H\n    public init()\n        self.h = H.init()\n        self.h.bump()\n", "")]
+    [InlineData(Lent + "struct W\n    public var h: H\n    public init()\n        self.h = H.init()\n        self.h@uniq.bump()\n", "")]
     [InlineData(Lent + "func k<s/T>(x: s/H) -> ()\n    s is ref or uniq\n    x.bump()\n", "SharedPathAccess_Kd x")] // R7-M171, Q13 (recode): was NoApplicableOverload_Kd
     [InlineData(Lent + "func k<s/T>(x: s/H) -> ()\n    s is objuniq or rc\n    x.poke()\n", "SharedPathAccess_Kd x")] // D-1573 (R7-P9 U10b), pinned by R7-E4 E4a-5
     [InlineData(Lent + "func k<s/T>(x: s/H) -> ()\n    s is owner or uniq\n    x.bump()\n", "InvalidAssignment_Kd x")]
@@ -468,7 +468,7 @@ public class BorrowAcquisitionTest
     [InlineData(Lent + "func use(o: Option<uniq/i32>) -> () => ()\nfunc k(h: ref/H) -> ()\n    use(.Some(h.n))\n", "SharedPathAccess_Kd h.n")]
     [InlineData(Lent + "func k(h: ref/H, f: (uniq/i32) -> ()) -> ()\n    f(h.n)\n", "SharedPathAccess_Kd h.n")]
     [InlineData(Lent + "struct W\n    public var h: H\n    public init()\n        self.h = H.init()\n        let k = H.init()\n        k.absorb(self.h)\n", "ExclusiveBorrowRequired_Kd self.h")]
-    [InlineData(Lent + "struct W\n    public var h: H\n    public init()\n        self.h = H.init()\n        let k = H.init()\n        k.absorb(self.h@uniq)\n", "Unsupported_Kd self.h@uniq")]
+    [InlineData(Lent + "struct W\n    public var h: H\n    public init()\n        self.h = H.init()\n        let k = H.init()\n        k.absorb(self.h@uniq)\n", "")]
     [InlineData(Lender + "func k(o: obj/P) -> ()\n    t(o)\n", "InvalidAssignment_Kd o")]
     [InlineData(Lender + "func k(o: obj/P) -> ()\n    t(o@objuniq)\n", "InvalidAssignment_Kd o")]
     [InlineData(Lender + "func k(o: obj/P) -> ()\n    var v = o@move\n    t(v)\n", "ExclusiveBorrowRequired_Kd v")]

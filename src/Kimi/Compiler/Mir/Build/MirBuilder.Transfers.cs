@@ -298,7 +298,7 @@ internal sealed partial class MirBuilder
     }
 
     // Whether a Loan can stand in a construct's Destination (its Type has an Origin position) that is no part of the body's result, which
-    // the Return, its delivery or the exit request reads.
+    // the Return or its delivery reads.
     private bool Lends(MirPlace place) => place.Root > 0 && this.body.Locals[place.Root].Role != MirLocalRole.Result &&
         compilation.Types.Positions(this.body.TypeOf(place)).Length > 0;
 
