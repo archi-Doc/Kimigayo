@@ -89,8 +89,7 @@ func inc(value: i32) -> i32 => value + 1
 func label(x: string, y: string = Text.toString(x)) => ()  // Borrows x; y is independent.
 func bad(x: string, y: string = x) => ()                   // Error: a default cannot Move x.
 func erased(action: (i32) -> i32 = inc) => ()              // Valid: inc is erased.
-func run<F>(action: F = inc)                               // Error: inc's Type is not every such F.
-    F is Callable<(i32) -> i32>
+func run<F is Callable<(i32) -> i32>>(action: F = inc)     // Error: inc's Type is not every such F.
     return
 ```
 
@@ -267,17 +266,14 @@ func record<T>(value: T, code: i32) -> (T, i32) => (value@move, code)
 func record<T>(value: T, name: string) -> (i64, T) => (0, value@move)
 let entry = record([1, 2], 0)  // (Array<i32>, i32): both candidates bind T from the same literal.
 
-func put<T>(value: T, at: i32) -> ()
-    T is PrimitiveInteger
+func put<T is PrimitiveInteger>(value: T, at: i32) -> ()
     return ()
 func put<T>(value: T, at: string) -> () => ()
 // n: ref/i32. put(n, "a") is an Error: T = i32 in one, ref/i32 in the other. put(n@follow, "a") binds i32 in both.
 
-func largest<T>(a: T, b: T) -> T
-    T is PrimitiveInteger
+func largest<T is PrimitiveInteger>(a: T, b: T) -> T
     return if a > b => a else => b
-func largest<T>(a: T, b: T, c: T) -> T
-    T is PrimitiveInteger
+func largest<T is PrimitiveInteger>(a: T, b: T, c: T) -> T
     return largest(largest(a, b), c)
 let top = largest(3, 7, 5)     // The second: a and b are themselves the common sources.
 
@@ -297,16 +293,16 @@ If these constructors also took a second parameter, `witness: Tag<T>` before `co
 
 The indented body of a function, constructor, destructor or accessor begins with a **leading region**: the longest leading sequence of unparenthesized Constraint Clauses ([§8.2](08-generics-constraints-and-contracts.md#82-constraints-and-requirement-expressions); each with its indented Callable effect list, [§8.11.4](08-generics-constraints-and-contracts.md#8114-callable-effect-bounds)), Origin clauses ([§15.3.3](15-ownership-and-lifetime-analysis.md#1533-declaration-attached-relations)) and, in an original virtual function only, effect items ([§8.11.1](08-generics-constraints-and-contracts.md#8111-declarations)), in any order. Blank lines and comments do not end it; a parenthesized test such as `(value is Dog)` is an executable item and ends it; items inside compile-time directives count by their own kinds, in every arm ([§19.4](19-compile-time-directives.md#194-excluded-syntax)). A later Constraint Clause whose subject is rooted in a generic parameter is a misplaced-Constraint error, and any other later one is an executable item; an Origin clause or an effect item elsewhere is an error. An accessor's leading region may hold only Origin clauses; a destructor body has no leading region items.
 
-Each subject is rooted in a generic parameter of the function or of the declaring Type. A subject is rooted in a generic parameter when it names that parameter or is an associated projection ([§8.5](08-generics-constraints-and-contracts.md#85-associated-types)) whose projection chain's base names it: `U.(C).X` and `U.(C).X.(D).Y` are rooted in `U`, while `Box<U>.(C).X` and `(U, i32).(C).X` are rooted in no parameter, since a projection of a constructed Type is that Type's conformance binding ([§8.2.3](08-generics-constraints-and-contracts.md#823-type-identity-and-identity-premises)) and a premise on it would re-spell a premise on the binding. The signature, including the result Type, may rely on the leading Constraints; identity premises follow [§8.2](08-generics-constraints-and-contracts.md#82-constraints-and-requirement-expressions). Function requirements have their own indented region ([§8.4.2](08-generics-constraints-and-contracts.md#842-function-requirements)).
+Each subject is rooted in a generic parameter of the function or of the declaring Type. A subject is rooted in a generic parameter when it names that parameter or is an associated projection ([§8.5](08-generics-constraints-and-contracts.md#85-associated-types)) whose projection chain's base names it: `U.(C).X` and `U.(C).X.(D).Y` are rooted in `U`, while `Box<U>.(C).X` and `(U, i32).(C).X` are rooted in no parameter, since a projection of a constructed Type is that Type's conformance binding ([§8.2.3](08-generics-constraints-and-contracts.md#823-type-identity-and-identity-premises)) and a premise on it would re-spell a premise on the binding. The signature, including the result Type, may rely on the function's Constraints; identity premises follow [§8.2](08-generics-constraints-and-contracts.md#82-constraints-and-requirement-expressions). Function requirements have their own indented region ([§8.4.2](08-generics-constraints-and-contracts.md#842-function-requirements)).
 
 Every generic argument at a call must satisfy the clauses, and the body may rely on them. Constraints are not part of the Signature: declarations that differ only in Constraints conflict.
 
 A member function or constructor whose clauses constrain a generic parameter of its declaring Type is a **conditional member**. Its premise is those clauses and any enclosing `when` condition, with the receiver's or qualifier's Type arguments substituted, and it decides applicability as in [§8.8.2](08-generics-constraints-and-contracts.md#882-verification-and-use): a Refuted premise makes the member inapplicable without changing lookup, a premise error of its identity atoms ([§8.2.3](08-generics-constraints-and-contracts.md#823-type-identity-and-identity-premises)) is reported at the member, and a generic caller must prove the premise. A conditional member needs no target Contract and grants no conformance.
 
 ```kimi
-func pick<T>(a: ref/T, b: ref/T) -> ref{a}/T
+func pick<T is Iterator>(a: ref/T, b: ref/T) -> ref{a}/T
     b outlives a
-    T is Copy                         // Still in the leading region.
+    T.Item is Copy                    // Still in the leading region.
     return a
 
 struct Box<E>
@@ -498,8 +494,7 @@ struct H {origin q}
 contract Reads
     func read(self: ref/Self) -> i32
 
-func later<T>(x: T) -> () -> i32
-    T is Reads
+func later<T is Reads>(x: T) -> () -> i32
     return func [x@move] () => x.read()                                    // Error: the capture has the Type T, which is not proven Owned.
 
 func reversed<T>(order: (ref/T, ref/T) -> i32) -> (ref/T, ref/T) -> i32

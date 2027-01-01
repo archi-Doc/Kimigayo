@@ -54,9 +54,9 @@ public class CompilerPipelineBenchmark
         var builder = new StringBuilder("contract Weighted\n    func weight(self: ref/Self) -> i64\n\n");
         builder.Append("struct Pair<A, B>\n    public let first: A\n    public let second: B\n    public init(first: A, second: B)\n");
         builder.Append("        self.first = first@move\n        self.second = second@move\n\n");
-        builder.Append("func total<T>(items: ref/Array<T>) -> i64\n    T is Weighted\n    var sum: i64 = 0\n    for item in items\n");
+        builder.Append("func total<T is Weighted>(items: ref/Array<T>) -> i64\n    var sum: i64 = 0\n    for item in items\n");
         builder.Append("        sum += item.weight()\n    return sum\n\n");
-        builder.Append("func pairWeight<A, B>(pair: ref/Pair<A, B>) -> i64\n    A is Weighted\n    B is Weighted\n");
+        builder.Append("func pairWeight<A is Weighted, B is Weighted>(pair: ref/Pair<A, B>) -> i64\n");
         builder.Append("    return pair.first.weight() + pair.second.weight()\n\n");
         for (var i = 0; i < types; i++)
         {

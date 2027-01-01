@@ -17,8 +17,7 @@ group Demo
             Found(isize, T)
             Missing
 
-        public func find<length N, T>(values: ref/[N of T], accepts: (T) -> bool) -> Hit<T>
-            T is Copy
+        public func find<length N, T is Copy>(values: ref/[N of T], accepts: (T) -> bool) -> Hit<T>
             for index in values.indices
                 let value: T = values[index]
                 if accepts(value)

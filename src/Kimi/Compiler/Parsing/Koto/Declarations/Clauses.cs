@@ -5,7 +5,7 @@ namespace Kimi.Compiler.Parsing;
 // The items of a declaration's body that say what its use may rely on (SPEC F.6, F.7): its Constraints, Origin clauses and effect bounds, its associated
 // Types and its conditional conformances. Readers: the record of written declarations, which takes their places.
 // Input: a declaration's node behind its parse. Output: the nodes of its clauses, each kind in its own order.
-// Invariants: what a directive excludes is none of Of's: no check reads it (SPEC 19.4); only the reader of a text as it is written asks for it (InDirectives).
+// Invariants: a Constraint on a Type slot stands in the signature, which shows it, and is none of these (SPEC 8.2.1); what a directive excludes is none of Of's: no check reads it (SPEC 19.4); only the reader of a text as it is written asks for it (InDirectives).
 
 /// <summary>The clauses of a declaration.</summary>
 internal static class Clauses
@@ -15,8 +15,8 @@ internal static class Clauses
     /// <returns>The clauses, without those that a directive excludes.</returns>
     internal static IEnumerable<Koto> Of(Koto owner) => owner switch
     {
-        FunctionKoto x => OriginClauses.Get(x).Concat<Koto>(x.TypeConstraints).Concat(x.EffectBounds),
-        DeclarationContainerKoto x => OriginClauses.Get(x).Concat<Koto>(x.ConstraintNodes).Concat(x.Members.Where(IsMember)),
+        FunctionKoto x => OriginClauses.Get(x).Concat<Koto>(x.TypeConstraints.Where(InBody)).Concat(x.EffectBounds),
+        DeclarationContainerKoto x => OriginClauses.Get(x).Concat<Koto>(x.ConstraintNodes.Where(InBody)).Concat(x.Members.Where(IsMember)),
         PropertyKoto x => x.Accessors.SelectMany(OriginClauses.Get),
         IsKoto x => OriginClauses.Get(x).Concat<Koto>(x.EffectBounds),
         SyntaxFormKoto { Akind: KotoKind.ConditionalConformance, Operands: [_, _, CodeBlockKoto block] } => block.Items.Where(IsMember),
@@ -43,6 +43,8 @@ internal static class Clauses
 
         return found.Parts;
     }
+
+    private static bool InBody(Koto constraint) => constraint is not IsKoto { IsSlotConstraint: true };
 
     // A clause that stands among the members of a Container.
     private static bool IsMember(Koto item) => item is EffectBoundKoto or IsKoto { IsAssociatedConstraint: true } || item.Akind is KotoKind.AssociatedType or KotoKind.ConditionalConformance;

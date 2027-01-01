@@ -174,6 +174,8 @@ public sealed class WrittenDeclarationsTest
     [InlineData("func f{origin a}(x: ref{a}/i32)\n    #if linux\n        a outlives static\n    g()\n    #if linux\n        g(x) is i32", "f: - | {a outlives static}")]
     [InlineData("struct S\n    computed y: i32\n        get(self: ref{a}/Self)\n            #if linux\n                a outlives static\n            1", "S: default", "y: default | {get(self: ref{a}/Self); a outlives static}")]
     [InlineData("struct S\n    associate P.C.Item{origin a} is ref{a}/i32\n        a outlives static\n    associate Made is (func () -> i32)\n        effect confined", "S: default", "P.C.Item: - | {a outlives static}", "Made: - | {effect confined}")]
+    [InlineData("func f<T is Copy>(x: T)\n    ()\nfunc g<T>(x: T)\n    T is Copy\n    ()\nfunc h<T is Copy>(x: T)\n    T is Equatable\n    ()", "f: -", "g: - | {T is Copy}", "h: - | {T is Equatable}")]
+    [InlineData("struct A<T is Copy>\nstruct B<T>\n    T is Copy\nstruct C<T is Copy, U>\n    T is Equatable\n    Self is Copy when U is Copy", "A: default", "B: default | {T is Copy}", "C: default | {T is Equatable; Self is Copy when U is Copy}")]
     [InlineData("")]
     [InlineData("/// nobody's")]
     [InlineData("struct S\n    private /* x */ func\n    public let y i32", "S: default", ": -", "y: Public")]
@@ -257,7 +259,7 @@ public sealed class WrittenDeclarationsTest
     [InlineData("Array.kimi", "public init(! repeating: T", 3, 1, 1)]
     [InlineData("Array.kimi", "drop\n        unsafe\n            let storage: raw/T = self.array.data\n            Storage.destroyValues<T>((storage + self.position)", 5, 1, 4)]
     [InlineData("Formatting.kimi", "internal var hint", 2, 1, 1)]
-    [InlineData("Core.kimi", "public struct Range<", 80, 1, 73)]
+    [InlineData("Core.kimi", "public struct Range<", 78, 1, 71)]
     [InlineData("../../../docs/examples/ConstructorInference/ConstructorInference.kimi", "drop =>", 1, 1, 1)]
     public void ARealDeclarationHasItsLines(string file, string header, int whole, int signature, int body)
     {
@@ -368,7 +370,8 @@ public sealed class WrittenDeclarationsTest
             enclosing.Push(item);
             if (written.Complete)
             {
-                Check((item.Generics ?? []).All(static x => x.Length != 0) && (item.Generics ?? []).All(x => Edge(x, "<,", ",>")), $"a generic list of {Text(item.Name)}");
+                // A parameter ends before the `is` of its Constraint, which is no part of a declaration's name (SPEC 8.2.1).
+                Check((item.Generics ?? []).All(static x => x.Length != 0) && (item.Generics ?? []).All(x => Edge(x, "<,", ",>i")), $"a generic list of {Text(item.Name)}");
                 Check((item.Parameters ?? []).All(x => Edge(x, "(,:!", ",)=!")), $"a parameter list of {Text(item.Name)}");
             }
         }
@@ -386,7 +389,7 @@ public sealed class WrittenDeclarationsTest
                     Check(node.AttributeChain is null ? record.Attributes.Length == 0 : record.Attributes.Contains(node.AttributeChain.Span), $"other Attributes of {Text(name)}");
                 }
 
-                if (node is OriginRelationKoto or EffectBoundKoto or IsKoto { IsRuntimeTest: false, IsAssociatedConstraint: false } or { Akind: KotoKind.ConditionalConformance })
+                if (node is OriginRelationKoto or EffectBoundKoto or IsKoto { IsRuntimeTest: false, IsAssociatedConstraint: false, IsSlotConstraint: false } or { Akind: KotoKind.ConditionalConformance })
                 {
                     var around = written.Items.Last(x => x.Header <= node.Span.Start && node.Span.End <= x.End);
                     Check(around.Clauses.Any(x => x.Start == node.Span.Start ? node.Span.End == x.BlockEnd || node.Span.End <= x.End : x.Start < node.Span.Start && node.Span.End <= x.End), $"no clause of {Text(around.Name)}: {Text(node.Span)}");
