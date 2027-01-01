@@ -126,7 +126,7 @@ public sealed class WrittenDeclarationsTest
     [InlineData("Array.kimi", "public init(! repeating: T", 3, 1, 1)]
     [InlineData("Array.kimi", "drop\n        unsafe\n            let storage: raw/T = self.array.data\n            Storage.destroyValues<T>((storage + self.position)", 5, 1, 4)]
     [InlineData("Formatting.kimi", "internal var hint", 2, 1, 1)]
-    [InlineData("Core.kimi", "public struct Range<", 80, 1, 73)]
+    [InlineData("Core.kimi", "public struct Range<", 78, 1, 71)]
     [InlineData("../../../docs/examples/ConstructorInference/ConstructorInference.kimi", "drop =>", 1, 1, 1)]
     public void ARealDeclarationHasItsLines(string file, string header, int whole, int signature, int body)
     {
@@ -237,7 +237,8 @@ public sealed class WrittenDeclarationsTest
             enclosing.Push(item);
             if (written.Complete)
             {
-                Check((item.Generics ?? []).All(static x => x.Length != 0) && (item.Generics ?? []).All(x => Edge(x, "<,", ",>")), $"a generic list of {Text(item.Name)}");
+                // Behind an entry the next one begins, the list ends, or the slot's requirement does ("is").
+                Check((item.Generics ?? []).All(static x => x.Length != 0) && (item.Generics ?? []).All(x => Edge(x, "<,", ",>i")), $"a generic list of {Text(item.Name)}");
                 Check((item.Parameters ?? []).All(x => Edge(x, "(,:!", ",)=!")), $"a parameter list of {Text(item.Name)}");
             }
         }
