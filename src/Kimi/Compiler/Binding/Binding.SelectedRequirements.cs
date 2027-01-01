@@ -10,9 +10,8 @@ public sealed partial class Binding
     // (DECISIONS R7-M210), with `receiver` its pin's receiver: a `for` entry's input (U7), none for an operator. A cached call is reused
     // only while it is this one's, by its plan: unbound (a `for` entry's, built through EntryCallee) or pinned with a requirement group,
     // and only while it fits the span and argument count. `written`: the conformance to `contract` that the declaration of `self` writes and
-    // whose requirement an operator calls, null for any other call. The operand is the receiver of that call, so the call opens the Origins of `self` as a
-    // method's does (SPEC 13.3.4, 15.6.4 step 1; OpenOccurrence), where the counterpart, its reference at the opened Type, names one of them, or where the member that
-    // the conformance maps the requirement to would open them by its name (NamesOccurrence).
+    // whose requirement an operator calls, null for any other call. The operand is the receiver of that call, which is made at the Self that it
+    // opens (SPEC 13.3.4; OpenedConformance).
     private InvocationKoto BindSelectedRequirement(Koto root, InvocationKoto? call, ReadOnlySpan<Koto> arguments, BoundType self, BindingSymbol contract, BoundConformance? written, BindingSymbol requirement, Koto? receiver, BindingScope scope, bool tupleOperator = false)
     {
         if (call is null || (HirTables.CallStorage(call) is { } cached && cached.Pin?.Requirements is null) || !call.Span.Equals(root.Span) ||
@@ -32,10 +31,9 @@ public sealed partial class Binding
         HirTables.WriteMeaning(call, null);
         HirTables.WriteSymbol(call, null);
         var occurrence = self;
-        if (written is not null && this.OpenOccurrence(self, call, OriginVariance.Covariant, null, written) is var opened && this.ReferenceAt(written.Contract, opened, opened) is { } reference &&
-            (!ReferenceEquals(reference, contract) || (this.ConformanceMember(written, requirement, self, scope, root, out _).Member is { } mapped && this.NamesOccurrence(mapped))))
+        if (written is not null)
         {
-            (occurrence, contract) = (opened, reference);
+            (occurrence, contract) = this.OpenedConformance(self, written, contract, requirement, call, scope, root);
         }
 
         // SPEC 8.4.1, 8.6.4: the pinned call is a requirement reference: its group, its pin's (DECISIONS R7-M210), is the requirement's
@@ -66,4 +64,13 @@ public sealed partial class Binding
 
         return call;
     }
+
+    // SPEC 15.6.4 step 1: the Self at which `call` calls `requirement` by `conformance`, and the bound reference of its Contract there. It is
+    // `self`, the receiver's Type, with its Origins opened as a method's call opens them (OpenOccurrence), where the reference at that Type
+    // names one of them, or where the member that the conformance maps the requirement to would open them by its name (NamesOccurrence);
+    // any other call keeps `self` and `reference`, the one there.
+    private (BoundType Self, BindingSymbol Reference) OpenedConformance(BoundType self, BoundConformance conformance, BindingSymbol reference, BindingSymbol requirement, InvocationKoto call, BindingScope scope, QuerySite site)
+        => this.OpenOccurrence(self, call, OriginVariance.Covariant, null, conformance) is var opened && this.ReferenceAt(conformance.Contract, opened, opened) is { } at &&
+            (!ReferenceEquals(at, reference) || (this.ConformanceMember(conformance, requirement, self, scope, site, out _).Member is { } mapped && this.NamesOccurrence(mapped)))
+            ? (opened, at) : (self, reference);
 }
