@@ -130,7 +130,7 @@ The [UTF-8 formatting example](docs/examples/Utf8Formatting/README.md) covers ow
 ### Let an AI agent check your project
 
 `kimi csp --Mcp` serves AI agents over the Model Context Protocol (revisions 2026-07-28 and 2025-11-25) on standard input and output. It has one tool, `try`, which checks a project
-as `kimi check` does, with its tests, on the files as they are on the disk at that moment. It only reads: it changes, builds and runs nothing.
+as `kimi check` does, with its tests, on the files as they are on the disk at that moment, or with edits that the agent sends along and has not written yet. It only reads: it changes, builds and runs nothing.
 
 Tell the agent's program to start the command in your project's folder. For Claude Code, run there once:
 
@@ -146,6 +146,16 @@ Another client needs the same command, `kimi`, with the arguments `csp` and `--M
 - each diagnostic once, with its place, its source line and its repairs;
 - the files that changed since the agent asked last;
 - a number for the state of the files that were checked. With this number as `base` the agent can check the same files again with another `target`, `mode` or `debug`, whatever was changed since. The eight states last asked for are kept.
+
+With `base` and `edits` the agent tries a change before it writes it:
+
+```json
+{"project": "App", "base": "0570a0227154", "edits": [[{"document": "main.kimi", "quote": "=> 1", "new": "=> 2"}, {"document": "Util.kimi", "create": "public group U\n"}]]}
+```
+
+An edit replaces a quotation, which must stand in the document exactly once, by `new`, or it gives a document a whole new text (`content`), makes one (`create`), deletes one (`delete`) or gives it what it has in
+another kept state (`as`). The edits are made in memory. The answer is the verdict on that candidate, with the lines that differ and the candidate's own number, on which the agent can go on; where one edit cannot be made, none is, and
+the answer says why for each. Only the project's own sources in its folder can be edited. When the agent has written the change with its own editor, a call without `base` tells whether the disk is the same as the candidate, or is not.
 
 A long answer is cut at 20,000 characters and names the request for the rest. The server ends when its input is closed, without waiting for a check that is still running; so a shell pipe such as
 `echo … | kimi csp --Mcp` shows no answer of a longer check: keep the input open until the answer has come.

@@ -75,6 +75,13 @@ internal sealed class Snapshot
     /// <exception cref="InvalidOperationException">The catalogue does not hold the input (<see cref="ObservedInputs.Read"/>).</exception>
     public InputState Read(InputKey key) => this.inputs.Read(key);
 
+    /// <summary>Tells what the state says of a file: what it holds of it, or that it is absent where the listing of its folder leaves it out.</summary>
+    /// <param name="file">The file.</param>
+    /// <returns>The state, or null where it does not speak of the file.</returns>
+    public InputState? StateOf(SourceIdentity file)
+        => this.States.GetValueOrDefault(InputKey.File(file)) ??
+            (InputKey.TryGetListing(file, out var listing) && this.States.GetValueOrDefault(listing)?.Names?.Contains(file.Value, SourceIdentity.PathComparer) == false ? Left : null);
+
     /// <summary>Tells whether the catalogue gives each of the inputs with the same identity, so that a check which read these alone gives the same
     /// result here.</summary>
     /// <param name="read">What was read; null for an input that its supplier did not give.</param>
@@ -101,7 +108,7 @@ internal sealed class Snapshot
         var changed = new List<(string File, bool Was, bool Is)>();
         foreach (var key in this.States.Keys.Union(before.States.Keys))
         {
-            if (key.Kind == InputKind.File && before.Of(key) is { } was && this.Of(key) is { } now && !(was.Absent && now.Absent) && !was.SameIdentity(now))
+            if (key.Kind == InputKind.File && before.StateOf(key.Identity) is { } was && this.StateOf(key.Identity) is { } now && !(was.Absent && now.Absent) && !was.SameIdentity(now))
             {
                 changed.Add((key.Identity.Value, !was.Absent, !now.Absent));
             }
@@ -109,11 +116,6 @@ internal sealed class Snapshot
 
         return [.. changed.OrderBy(static x => x.File, UnicodeNameHelper.ScalarOrder)];
     }
-
-    // What the state says of a file, or null where it does not speak of it.
-    private InputState? Of(InputKey file)
-        => this.States.GetValueOrDefault(file) ??
-            (InputKey.TryGetListing(file.Identity, out var listing) && this.States.GetValueOrDefault(listing)?.Names?.Contains(file.Identity.Value, SourceIdentity.PathComparer) == false ? Left : null);
 
     // A version tag, then every item in ordinal order of its name: its kind, name and pattern, and its state. Every string has its length before it
     // and is written as its UTF-16 units, since a listed name need not be well-formed.
