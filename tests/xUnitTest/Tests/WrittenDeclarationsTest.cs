@@ -89,7 +89,9 @@ public sealed class WrittenDeclarationsTest
     [InlineData("#if linux\n    pubic struct Point\nstruct A", false, "?: [pubic struct Point]", "A: [struct A]")]
     [InlineData("struct A\n    let x: i32\n/* open\nstruct B", false, "A: [struct A] {let x: i32}", "x: [let x: i32]")]
     [InlineData("func f() => 1\n\n// far\n/*\nfunc g() => 2", false, "f(): [func f()] {1}")]
-    [InlineData("group G\n    func f()\n        /* open\n        b()\nfunc g() => 2", false, "G: [group G] {func f()}", "f(): [func f()]")]
+    [InlineData("group G\n    func f()\n        /* open\n        b()\nfunc g() => 2", false, "G: [group G] {func f()}", "f()?: [func f()]")]
+    [InlineData("func f(\n    a: i32,\n    /* open\n    b: i32) => 1", false, "f(i32)?: [func f( / a: i32,]")]
+    [InlineData("func f() => \"abc\n/* open\nfunc g() => 1", false, "f()?: [func f()] {\"abc}")]
     [InlineData("func f() => 1 /* one */ /* open", false, "f(): [func f()] {1}")]
     [InlineData("func f() => /* open", false, "f()?: [func f() =>]")]
     [InlineData("/* open\nfunc f() => 1", false)]
@@ -144,6 +146,8 @@ public sealed class WrittenDeclarationsTest
     [InlineData("#if os == \"linux\nfunc f() => 1\nfunc g() => 2", "[#if os == \"linux] { / func f() => 1}")]
     [InlineData("#if linux\n    func f() => 1\n/* open\nfunc g() => 2", "[#if linux] { / func f() => 1}")]
     [InlineData("#case linux\n    #if debug\n        func f() => 1", "[#if debug] { / func f() => 1}")]
+    [InlineData("func f() => 1\n#if linux", "[#if linux] {}")]
+    [InlineData("#switch\n    #case windows\n        a()\n    #if debug\n    #case linux\n        #if x86\n            b()\n    #case _\n        c()\nd()", "[#if debug] {}", "[#if x86] { / b()}")]
     public void EachDirectiveIsListed(string source, params string[] expected)
     {
         var written = WrittenDeclarations.Of(Service, new("p.kimi", source));

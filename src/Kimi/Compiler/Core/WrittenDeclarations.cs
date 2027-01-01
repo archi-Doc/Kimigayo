@@ -68,7 +68,7 @@ internal sealed class WrittenDeclarations
     private readonly Stack<WrittenDeclaration> open = []; // Each within the one before it.
     private readonly List<WrittenDirective> directives = [];
     private readonly Stack<WrittenDirective> controlling = []; // Each within the one before it or above the same item, without its End.
-    private readonly Dictionary<int, SourceSpan> unclosed = []; // What each literal that is not closed took, by the end of its one token.
+    private readonly Dictionary<int, SourceSpan> unclosed = []; // What each literal or comment that is not closed took, by the end of its one token.
 
     /// <summary>Gets the declarations, each before those it holds.</summary>
     public IReadOnlyList<WrittenDeclaration> Items => this.items;
@@ -76,8 +76,8 @@ internal sealed class WrittenDeclarations
     /// <summary>Gets the <c>#if</c> directives, each before those within what it controls.</summary>
     public IReadOnlyList<WrittenDirective> Directives => this.directives;
 
-    /// <summary>Gets a value indicating whether the text has no syntax Error, so that no declaration of it is missing here; an unknown Name of a
-    /// Condition is none.</summary>
+    /// <summary>Gets a value indicating whether the text has no syntax Error, so that no declaration and no directive of it is missing here; an unknown
+    /// Name of a Condition is none.</summary>
     public bool Complete { get; private set; }
 
     /// <summary>Lists the declarations of one text, read alone and for no target.</summary>
@@ -183,8 +183,9 @@ internal sealed class WrittenDeclarations
 
     /// <summary>Takes what a literal or a comment that is not closed took of the text; the parser sees of it one token at the opening that failed.</summary>
     /// <param name="opening">The token.</param>
-    /// <param name="taken">The text, from the literal's start; of a comment, which is no part of an item, the empty place behind the token before it.</param>
-    internal void Unclosed(SourceSpan opening, SourceSpan taken) => this.unclosed[opening.End] = taken;
+    /// <param name="taken">The text, from the literal's start; of a comment, which is no part of an item, the empty place behind the token before it, or what
+    /// that one took.</param>
+    internal void Unclosed(SourceSpan opening, SourceSpan taken) => this.unclosed[opening.End] = this.unclosed.GetValueOrDefault(taken.End, taken);
 
     private int StartOf(SourceSpan token) => this.unclosed.GetValueOrDefault(token.End, token).Start;
 
@@ -195,8 +196,9 @@ internal sealed class WrittenDeclarations
     {
         var errors = diagnostics.Finalize(DiagnosticPartition.Syntax, DiagnosticPartition.Syntax).Diagnostics
             .Where(static x => x.Severity == DiagnosticSeverity.Error && x.Code != nameof(DiagnosticCode.UnknownCompileTimeName_Kd))
-            .Select(static x => x.Span?.Start ?? 0).Order().ToArray();
+            .Select(x => this.EndOf(x.Span?.Start ?? 0)).Order().ToArray();
         this.Complete = errors.Length == 0;
+        Debug.Assert(this.open.Count == 0 && this.controlling.Count == 0, "Every item was ended.");
         foreach (var item in this.items)
         {
             var first = Array.BinarySearch(errors, item.Header);
