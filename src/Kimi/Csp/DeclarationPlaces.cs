@@ -57,7 +57,7 @@ internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, Snapshot snap
                 var alone = Shortest(x, rivals);
                 return PlaceOf(x, x.Written.Name) with { Name = alone ?? Shortest(x, Array.FindAll(rivals, y => y.File == x.File)), InDocument = alone is null || edit.File == x.File };
             })];
-            var gaps = searched.Where(static x => x.Unread != 0 || !x.Complete).Select(static x => (x.File, x.Unread)).ToArray();
+            var gaps = searched.Where(static x => !x.Complete).Select(static x => (x.File, x.Unread)).ToArray();
             return (new(number, meant.Length == 0 ? EditReason.NoDeclaration : EditReason.SeveralDeclarations, edit.File, 0, null, meant.Length, places) { Name = edit.Name, Search = new(files.Length, gaps) }, null);
         }
 
@@ -107,8 +107,7 @@ internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, Snapshot snap
 
     // Whether a name writes the Names of a path and, where it writes a list, that list.
     private static bool Fits(ReadOnlySpan<string> path, ReadOnlySpan<char> name)
-        => path is not [var piece, .. var rest] ? name.IsEmpty : name.StartsWith(piece) ? Fits(rest, name[piece.Length..]) :
-            IsList(piece) && !name.StartsWith(piece.AsSpan(0, 1)) && Fits(rest, name);
+        => path is not [var piece, .. var rest] ? name.IsEmpty : name.StartsWith(piece) ? Fits(rest, name[piece.Length..]) : IsList(piece) && Fits(rest, name);
 
     private static bool IsList(string piece) => piece[0] is '<' or '(';
 
@@ -207,7 +206,7 @@ internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, Snapshot snap
                 next++;
             }
 
-            for (var line = first - 1; line >= 0 && (!HasCode(text, line) || (IsDirective(text, line) && (Indent(text, line) == Indent(text, top) || Indent(text, next) < Indent(text, top)))); line--)
+            for (var line = first - 1; line >= 0 && (!HasCode(text, line) || (IsDirective(text, line) && Indent(text, line) <= Indent(text, top) && (Indent(text, line) == Indent(text, top) || Indent(text, next) < Indent(text, top)))); line--)
             {
                 top = HasCode(text, line) ? line : top;
             }
@@ -242,7 +241,7 @@ internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, Snapshot snap
         var content = snapshot.StateOf(file)?.Content;
         if (PathChange.TextOf(content) is not { } text)
         {
-            return this.listings[file] = new(file, [], null, true);
+            return this.listings[file] = new(file, [], null, false);
         }
 
         var written = content!.Declarations(kimigayo);
@@ -275,6 +274,6 @@ internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, Snapshot snap
     // A declaration with its path in pieces: a Name, with the dot before it, or a list, which a name may leave out.
     private sealed record Named(SourceIdentity File, SourceDocument Text, WrittenDeclaration Written, string[] Path, bool Complete);
 
-    // What is known of a document: how many of its items have no Name that could be read; null where it is no text that was read.
+    // What is known of a document: how many of its items have no Name that could be read, null where it is no text that was read; and whether these are all.
     private sealed record Listing(SourceIdentity File, List<Named> Items, int? Unread, bool Complete);
 }

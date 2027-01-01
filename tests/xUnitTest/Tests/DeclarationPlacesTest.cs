@@ -104,12 +104,14 @@ public sealed class DeclarationPlacesTest
     [InlineData("group P\n    #if linux\n\n        // why\n        func f() => 1\n\n    func g() => 2\n", "P.f", Whole, " /* gone */ // f\n", "group P\n /* gone */ // f\n\n    func g() => 2\n")]
     [InlineData("#if linux\n    func e() => 0\n    func f() => 1\nfunc g() => 2\n", "f", Whole, "", "#if linux\n    func e() => 0\nfunc g() => 2\n")]
     [InlineData("#if linux\n    func e() => 0\n    func f() => 1\nfunc g() => 2\n", "e", Whole, "", "#if linux\n    func f() => 1\nfunc g() => 2\n")]
+    [InlineData("#if linux\n    func f() => 1\n\n    // e's\n    func e() => 0\nfunc g() => 2\n", "f", Whole, "", "#if linux\n\n    // e's\n    func e() => 0\nfunc g() => 2\n")]
     [InlineData("#if linux\n    a()\n    func f() => 1\nfunc g() => 2\n", "f", Whole, "", "#if linux\n    a()\nfunc g() => 2\n")]
     [InlineData("#if linux\n    #if debug\n        func f() => 1\nfunc g() => 2\n", "f", Whole, "", "func g() => 2\n")]
     [InlineData("#if linux\n#if debug\n    func f() => 1\nfunc g() => 2\n", "f", Whole, "", "func g() => 2\n")]
     [InlineData("#if linux\n#if debug\nfunc f() => 1\nfunc g() => 2\n", "f", Whole, "", "func g() => 2\n")]
     [InlineData("#if linux\n    #if debug\n        func f() => 1\n    func e() => 0\nfunc g() => 2\n", "f", Whole, "", "#if linux\n    func e() => 0\nfunc g() => 2\n")]
     [InlineData("#if linux\n    func f() => 1\n", "f", Whole, "", "")]
+    [InlineData("struct A\n    #if linux\nfunc f() => 1\n", "f", Whole, "", "struct A\n    #if linux\n")]
     [InlineData(Switch, "f", Whole, "", "#switch\n    #case linux\n    #case _\n        func h() => 3\nfunc g() => 2\n")]
     [InlineData(Switch, "h", Whole, "", "#switch\n    #case linux\n        func f() => 1\n    #case _\nfunc g() => 2\n")]
 
@@ -121,6 +123,9 @@ public sealed class DeclarationPlacesTest
     [InlineData("func bad() => \"n\nfunc sign(x: i32) -> i32 => if x < 0 => -1\nelse => 1\nfunc h() => 3\n", "sign", Whole, "", "func bad() => \"n\nfunc h() => 3\n")]
     [InlineData("func bad() => \"n\nfunc f(\n    x: i32\n) -> i32 => 1\nfunc h() => 3\n", "f", Body, "2", "func bad() => \"n\nfunc f(\n    x: i32\n) -> i32 => 2\nfunc h() => 3\n")]
     [InlineData("func bad() => \"n\nlet a = [\n    1\n]\nfunc h()\n    a()\n\n// c\n\n    b()\n", "h", Whole, "", "func bad() => \"n\nlet a = [\n    1\n]\n")]
+
+    // A text without an Error is believed, whatever its lines look like: here a literal whose text has three quotation marks.
+    [InlineData("func f() -> string => \"\"\"\"a \"\"\" b\nc\n\"\"\"\"\nfunc h() => 3\n", "f", Whole, "", "func h() => 3\n")]
 
     // SPEC F.4.1 to F.4.5: what may stand no deeper than a header within its declaration.
     [InlineData("func 5() => 0\nfunc f(x: (i32) -> i32 = func (x: i32) -> i32\n    x\n, y: i32) => 1\nfunc h() => 3\n", "f", Body, "2", "func 5() => 0\nfunc f(x: (i32) -> i32 = func (x: i32) -> i32\n    x\n, y: i32) => 2\nfunc h() => 3\n")]
@@ -147,6 +152,7 @@ public sealed class DeclarationPlacesTest
     // A name that means none or several fails with what it found: the line of each, and the shortest name that means it alone, or that none does.
     [Theory]
     [InlineData(Boxes, "A.Box.init", "SeveralDeclarations", "3:8 A.Box.init()", "6:8 A.Box<T>.init")]
+    [InlineData("struct S\n    init() => a()\nstruct S<T>\n    init() => b()\n    init(x: T) => c()\n", "S<T>.init", "SeveralDeclarations", "3:4 S<T>.init()", "4:4 S.init(T)")]
     [InlineData(Totals, "S.total", "SeveralDeclarations", "1:9 S.total(self)", "2:9 S.total(self, ref/Array<T>, (i32, i32))", "5:9 S.total<length N>")]
     [InlineData(Totals, "S.init", "SeveralDeclarations", "6:4 S.init()", "8:4 S.init(i32)")]
     [InlineData(Zeros, "zero", "SeveralDeclarations", "0:5 zero<T>", "1:16 zero<i32>", "2:16 zero<i64>")]
@@ -219,6 +225,7 @@ public sealed class DeclarationPlacesTest
     [InlineData("func f() => 1 + 1\nfunc g() => 1\n", "f", Whole, "+ 1\n", "", "func f() => 1 func g() => 1\n")]
     [InlineData("func f() => 1 + 1\nfunc g() => 1\n", "f", Body, "1", "2", "SeveralPlaces 2 in 0:12-0:17")]
     [InlineData("func f() => 1 + 1\nfunc g() => 1\n", "g", Signature, "1", "2", "NoPlace 0 in 1:0-1:8")]
+    [InlineData("#if linux\n    func f() => 1\nfunc g() => 1\n", "f", Whole, "linux", "", "NoPlace 0 in 1:0-2:0")]
     [InlineData("func f() => 1 + 1\nfunc g() => 1\n", "f", Whole, "1\nfunc", "2", "NoPlace 0 in 0:0-1:0")]
     [InlineData("func f() => 1 + 1\nfunc g() => 1\n", "g", Whole, "1\nfunc", "2", "NoPlace 0 in 1:0-2:0")]
     public void AQuotationIsSoughtWithinAPart(string text, string name, string part, string quotation, string given, string expected)
@@ -308,6 +315,7 @@ public sealed class DeclarationPlacesTest
         Assert.Equal("OutsideTheProject out.kimi", Told(state.Input, "out"));
         Assert.Equal("NotThere c.kimi", Told(At("c.kimi"), "W"));
         Assert.Equal("NoSource notes.txt", Told(At("notes.txt"), "W"));
+        Assert.Equal("ProjectOrLockFile App.kimi.lock.json", Told(At("App.kimi.lock.json"), "W"));
         Assert.Equal("OutsideTheProject out.kimi", Told(At("../out.kimi"), "out"));
 
         string Told(SourceIdentity file, string name)
@@ -344,6 +352,21 @@ public sealed class DeclarationPlacesTest
         var content = state.States[InputKey.File(At("b.kimi"))].Content!;
         Assert.Same(content, later.States[InputKey.File(At("b.kimi"))].Content);
         Assert.Same(content.Declarations(Service), content.Declarations(Service));
+    }
+
+    // SPEC 19.1, 19.3: whatever is deleted below a directive, nothing beside it is selected, or excluded, by that without an Error: with the directive at the item's
+    // level, above a block, in another one, and with an arm of a #switch, which stays and then has no item.
+    [Theory]
+    [InlineData("#if linux\nfunc f() => 1\nfunc g() => 2\n", 2, 0)]
+    [InlineData("#if linux\n    func f() => 1\nfunc g() => 2\n", 1, 1)]
+    [InlineData("#if windows\n    func f() => 1\n    func e() => 0\n#if linux\n    func f() => 2\nfunc g() => 2\n", 2, 0)]
+    [InlineData("struct S\n    #if linux\n        // why\n        #if debug\n            let x: i32\n\n    #if windows\n    #if debug\n        let y: i32\n    let z: i32\n", 2, 2)]
+    [InlineData(Switch, 3, 0)]
+    public void ADeletionLeavesItsNeighboursAsTheyAre(string text, int alone, int withADirective)
+    {
+        var counts = new int[6];
+        Assert.Empty(new Edited(text, counts).Differences);
+        Assert.Equal((alone, withADirective), (counts[1], counts[2]));
     }
 
     // Over every eighth stored program; the other ones by AllStoredPrograms.
@@ -451,6 +474,20 @@ public sealed class DeclarationPlacesTest
             }
         }
 
+        // A name with other blanks than the source's, a line end among them.
+        private static string Written(string[] tokens, int seed)
+        {
+            var random = new Random(seed);
+            var text = new StringBuilder();
+            foreach (var token in tokens)
+            {
+                var apart = text.Length != 0 && (char.IsLetterOrDigit(text[^1]) || text[^1] == '_') && (char.IsLetterOrDigit(token[0]) || token[0] == '_');
+                text.Append(random.Next(8) switch { 0 => " ", 1 => "\n    ", _ when apart => " ", _ => string.Empty }).Append(token);
+            }
+
+            return text.ToString();
+        }
+
         private (WrittenDeclarations Written, (WrittenDeclaration Written, string[] Full, string[] Bare)[] Named) Read(string text)
         {
             var written = WrittenDeclarations.Of(Service, new("p.kimi", text));
@@ -554,20 +591,6 @@ public sealed class DeclarationPlacesTest
             var (changes, candidate) = this.session.Prepare(this.state, [new DocumentEdit.Declared(this.state.Input, name, part, null, given)]);
             this.Made = candidate?.States[InputKey.File(this.state.Input)].Content!.Text ?? string.Empty;
             return changes.Failures is [var failure] ? (default, failure) : (changes.Changes[0].Edits![0] is var edit ? new(edit.Start, edit.Length) : default, null);
-        }
-
-        // A name with other blanks than the source's, a line end among them.
-        private static string Written(string[] tokens, int seed)
-        {
-            var random = new Random(seed);
-            var text = new StringBuilder();
-            foreach (var token in tokens)
-            {
-                var apart = text.Length != 0 && (char.IsLetterOrDigit(text[^1]) || text[^1] == '_') && (char.IsLetterOrDigit(token[0]) || token[0] == '_');
-                text.Append(random.Next(8) switch { 0 => " ", 1 => "\n    ", _ when apart => " ", _ => string.Empty }).Append(token);
-            }
-
-            return text.ToString();
         }
 
         private int LineStart(int at) => this.source.LastIndexOfAny(['\r', '\n'], Math.Max(at - 1, 0), at == 0 ? 0 : at) + 1;
