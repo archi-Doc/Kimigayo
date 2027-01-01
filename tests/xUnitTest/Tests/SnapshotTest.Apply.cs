@@ -325,7 +325,7 @@ public sealed partial class SnapshotTest
         Assert.Equal("Other.kimi Written", this.Told(done));
         Assert.Equal($"gone.kimi=// gone, main.kimi={Twofold}, Other.kimi=// 2", this.Sources());
         Assert.NotEqual(candidate.Id, done.Standing!.Id);
-        Assert.Empty(done.Standing.ChangedSince(candidate));
+        Assert.Empty(done.Standing.ChangedSince(candidate.States));
     }
 
     // Another document that changed meanwhile does not refuse it; the state read afterwards says so.
@@ -338,7 +338,7 @@ public sealed partial class SnapshotTest
         var done = session.Apply(from, candidate, from.StateOf, null, TestContext.Current.CancellationToken);
         Assert.All(done.Documents, static x => Assert.Equal(new(WriteOutcome.Written), x.Result));
         Assert.NotEqual(candidate.Id, done.Standing!.Id);
-        Assert.Equal([(this.In("other.kimi").Value, true, true)], done.Standing.ChangedSince(candidate));
+        Assert.Equal([(this.In("other.kimi").Value, true, true)], done.Standing.ChangedSince(candidate.States));
     }
 
     private static Func<string, InputState, InputState, DiskWriter> Recorded(List<string> order) => (path, before, after) =>

@@ -17,7 +17,8 @@ public sealed partial class SnapshotTest
     // Chains of edits, each on the candidate before it or on an earlier one, in memory; beside them a plain computation of the bytes writes the same into the
     // project's folder. After each step a new session on the disk has the candidate's identity and gives its results with every word and path, and so does
     // `kimi check --Format json` for the Product. The sources: the Product's, one of the tests in the folder and one below it, each there or not, with marks and all
-    // kinds of line ends, one of no UTF-8 and one that cannot be read until it is replaced.
+    // kinds of line ends, one of no UTF-8 and one that cannot be read until it is replaced. And settled design 6.7: whatever lies between two states, the difference of
+    // them makes the one from the other.
     [Fact]
     public void ACandidateIsCheckedAsTheDiskWouldBe()
     {
@@ -35,6 +36,7 @@ public sealed partial class SnapshotTest
         });
 
         Assert.All(steps, static x => Assert.InRange(x, 40, int.MaxValue));
+        Assert.Equal(4 * 700, steps[(int)Step.Diff] + steps[(int)Step.DiffToUnread]);
     }
 
     private enum Step
@@ -49,6 +51,8 @@ public sealed partial class SnapshotTest
         Restore,
         RestoreAbsent,
         Refused,
+        Diff,
+        DiffToUnread,
     }
 
     private sealed class Chain : IDisposable
@@ -126,6 +130,11 @@ public sealed partial class SnapshotTest
             this.session.Hold(candidate!);
             this.states.Add((candidate!, later));
             this.Compare(candidate!);
+            foreach (var (from, to) in new[] { (this.states[0].State, candidate!), (this.Any(), candidate!), (candidate!, this.Any()), (this.Any(), this.Any()) })
+            {
+                steps.Add(this.Diff(from, to));
+            }
+
             return steps;
         }
 
@@ -155,6 +164,31 @@ public sealed partial class SnapshotTest
             Assert.Equal(Json(command), Json(CheckDocument.Create([actual.Document.Units[0]])));
 
             static string Json(CheckDocument document) => JsonSerializer.Serialize(document, DiagnosticJsonContext.Default.CheckDocument);
+        }
+
+        private Snapshot Any() => this.states[this.random.Next(this.states.Count)].State;
+
+        // The later state by the difference from the earlier one; another session, which holds nothing, makes it anew. Edits that are found in two texts make the one
+        // from the other. Where the later state could not read the file, which the earlier one has, there is no difference.
+        private Step Diff(Snapshot from, Snapshot to)
+        {
+            var other = new Session(from.Input);
+            var changes = other.Diff(from, to);
+            if (!to.StateOf(this.At(Unread))!.Established && from.StateOf(this.At(Unread))!.Established)
+            {
+                Assert.Empty(changes.Changes);
+                Assert.Equal((EditReason.NotReadThere, this.At(Unread)), (Assert.Single(changes.Failures).Reason, changes.Failures[0].File));
+                return Step.DiffToUnread;
+            }
+
+            Assert.Empty(changes.Failures);
+            Assert.All(changes.Changes, static x => Assert.Equal(x.Edits is not null, PathChange.TextOf(x.Before.Content) is not null && PathChange.TextOf(x.After.Content) is not null));
+            Assert.All(changes.Changes.Where(static x => x.Edits is not null), static x => Assert.Equal(PathChange.TextOf(x.After.Content)!.SourceText, TextEdits.Apply(PathChange.TextOf(x.Before.Content)!.SourceText, x.Edits!)));
+            var (made, candidate) = other.Prepare(from, [.. changes.Changes.Select(static x => new DocumentEdit.Put(x))]);
+            Assert.Empty(made.Failures);
+            Assert.Equal(to.Id, candidate!.Id);
+            Assert.True(to.Gives(candidate.States!));
+            return Step.Diff;
         }
 
         // One document's edits, with what they make of its bytes by a second, plain computation.

@@ -69,14 +69,13 @@ public class ArchitectureRulesTest
         "Binding.AssociatedTypes.cs=2;" +
         "Binding.Capabilities.Facts.cs=1;" +
         "Binding.Capabilities.cs=6;" +
-        "Binding.Check.cs=1;" +
+        "Binding.Check.cs=3;" +
         "Binding.ComparisonProofs.cs=1;" +
         "Binding.ComponentSummaries.cs=1;" +
         "Binding.ConditionalConformances.cs=1;" +
         "Binding.ConformanceConditions.cs=5;" +
         "Binding.ConstraintValidation.Formation.cs=1;" +
         "Binding.ConstraintValidation.cs=10;" +
-        "Binding.Constraints.Substitution.cs=1;" +
         "Binding.Constraints.cs=9;" +
         "Binding.ContractAgreement.cs=1;" +
         "Binding.ContractMatching.cs=3;" +
@@ -301,6 +300,7 @@ public class ArchitectureRulesTest
         "Binding.CallableSelection.cs:SelectValueCall=1 declared",
         "Binding.CandidateEvaluation.cs:BetterCandidate=1 declared",
         "Binding.Capabilities.cs:TryLeafCapability=2 kind",
+        "Binding.Check.cs:ProduceFailures=1 record", // which of a construction and its name, one Type, records its clause
         "Binding.ClosureInstances.cs:ClosePartCore=1 unchanged",
         "Binding.ClosureResults.cs:FittedPart=1 unchanged",
         "Binding.ClosureResults.cs:PublishedParts=1 unchanged",
@@ -319,7 +319,8 @@ public class ArchitectureRulesTest
         "Binding.ConformanceConditions.cs:Part=1 key", // PLAN G3471 (Q-1672): PlacesApart's parts in which no place stands, a repeated one once (interned)
         "Binding.ConstraintValidation.Proofs.cs:UnprovenInputRead=1 sufficient",
         "Binding.ConstraintValidation.cs:SameTypeOperand=1 unchanged",
-        "Binding.ConstraintValidation.cs:SemanticsPremise=1 declared",
+        "Binding.ConstraintValidation.cs:SemanticsSubject=1 declared",
+        "Binding.ConstraintValidation.cs:SpeaksOf=1 declared", // PLAN G4070: the pair that a Semantics fact names as written; a class's other member is asked of the view's table
         "Binding.Constraints.Model.cs:Equals=2 key",
         "Binding.Constraints.Model.cs:NameUnprovenInput=1 key",
         "Binding.Constraints.cs:JudgeConstraintAtom=1 unchanged",
@@ -340,7 +341,9 @@ public class ArchitectureRulesTest
         "Binding.ContractSolver.Rows.cs:IndexNormalized=1 key", // Q-1666: a leaf row whose subject the view reads as it is written is filed already
         "Binding.ContractSolver.cs:AddRows=1 key", // Q-1666: a subject that is its class's key has one key
         "Binding.ContractSolver.cs:SameClass=1 key",
+        "Binding.ContractSolver.cs:SpokenVerdict=1 declared", // PLAN G4070: the pair binder that a failed premise names
         "Binding.ContractSolver.cs:SpokenVerdict=1 key",
+        "Binding.ContractSolver.cs:SpokenVerdict=1 sufficient", // PLAN G4070: an identity whose two sides the view's form made one, which reads no set
         "Binding.ContractSolver.cs:Supply=1 sufficient", // Q-1666: an identity whose two sides the view's form made one
         "Binding.ContractTypes.cs:ContractTypeCore=3 unchanged",
         "Binding.ContractTypes.cs:InstantiatedContract=1 unchanged",

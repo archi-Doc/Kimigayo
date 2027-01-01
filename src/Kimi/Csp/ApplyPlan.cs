@@ -55,7 +55,7 @@ internal sealed record ApplyPlan(AppliedDocument[] Documents)
         var files = from.States.Keys.Union(candidate.States.Keys).Where(static x => x.Kind == InputKind.File).Select(static x => x.Identity);
         return new([.. files.OrderBy(static x => x.Value, UnicodeNameHelper.ScalarOrder)
             .Select(x => (File: x, Before: from.StateOf(x), After: candidate.StateOf(x)))
-            .Where(static x => x.Before is null || x.After is null || Snapshot.Differ(x.Before, x.After))
+            .Where(static x => x.Before is null || x.After is null || !PathChange.Same(x.Before, x.After))
             .Select(x => new AppliedDocument(x.File, x.Before, x.After, Of(x.File, x.Before, x.After)))]);
 
         // What is the candidate's already is asked first: nothing is written over there, whatever the client knew.

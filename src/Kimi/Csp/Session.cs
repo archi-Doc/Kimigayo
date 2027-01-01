@@ -151,6 +151,19 @@ internal sealed class Session(SourceIdentity input)
             standing);
     }
 
+    /// <summary>Gives the changes that make one state of the project from another, whatever lies between the two.</summary>
+    /// <param name="before">The state that is changed.</param>
+    /// <param name="after">The state that the changes make: <see cref="Prepare"/> with each as a <see cref="DocumentEdit.Put"/> gives its identity.</param>
+    /// <returns>The changes; or, without one, why there are none: a file that differs and may not be edited, or that the later state could not read, or an input
+    /// that differs beside them.</returns>
+    public ChangeSet Diff(Snapshot before, Snapshot after)
+    {
+        var changes = ChangeSet.Decide(before, this.SourcesOf(before), [.. after.Since(before.States).Select(static x => new DocumentEdit.Put(x with { Edits = x.Exact() }))]);
+        var states = changes.States(before);
+        var others = after.States.Where(x => (states.GetValueOrDefault(x.Key) ?? before.States.GetValueOrDefault(x.Key))?.SameIdentity(x.Value) != true);
+        return changes.Failures.Count != 0 ? changes : others.Select(static x => new EditFailure(0, EditReason.AnotherState, x.Key.Identity)).ToArray() is { Length: > 0 } failures ? new([], failures) : changes;
+    }
+
     /// <summary>Keeps a Snapshot of the project, with the results that it gives, until <see cref="Release"/>.</summary>
     /// <param name="snapshot">The Snapshot; held twice, it is held once.</param>
     public void Hold(Snapshot snapshot) => this.held.Add(snapshot);
@@ -235,6 +248,7 @@ internal sealed class Session(SourceIdentity input)
     private Snapshot KeptOr(Snapshot other)
         => this.Kept.FirstOrDefault(x => x.States.Count == other.States.Count && x.Gives(other.States!)) ?? other;
 
+    // What may be edited on a state.
     private EditableSources SourcesOf(Snapshot snapshot)
     {
         _ = this.Load(null, new(snapshot.Read), out var project);

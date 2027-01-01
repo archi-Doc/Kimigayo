@@ -45,10 +45,23 @@ public sealed partial class Binding
         Role = 2,
     }
 
+    /// <summary>Gets the Type about whose Semantics alone a constraint speaks, or null: only such a premise restricts an admitted set (SPEC 8.3).</summary>
+    /// <param name="constraint">The constraint.</param>
+    /// <returns>Its subject, or null.</returns>
+    internal static BoundType? SemanticsSubject(BoundConstraint constraint)
+        => constraint.Kind switch
+        {
+            ConstraintKind.Semantics => constraint.Subject,
+            ConstraintKind.And or ConstraintKind.Or => SemanticsSubject(constraint.Left!) is { } subject && ReferenceEquals(subject, SemanticsSubject(constraint.Right!)) ? subject : null,
+            ConstraintKind.Not => SemanticsSubject(constraint.Left!),
+            _ => null,
+        };
+
     /// <summary>
     /// Computes the admitted set of a Semantics binding from every available premise on it (SPEC 8.3):
     /// names and categories contribute their members, and/or/not intersect, unite and complement,
-    /// separate clauses intersect, and no premise admits all nine Semantics. An Invalid environment's Semantics premises stay premises
+    /// separate clauses intersect, and no premise admits all nine Semantics. A premise on a Type that the view's classes make one with the pair
+    /// speaks of it too (SPEC 8.2.3; SpeaksOf). An Invalid environment's Semantics premises stay premises
     /// (a failed clause's fact is an Error, never a Semantics premise). None admits no case: no error alone (8.3.4), and the Error of each
     /// requirement on the Semantics that is obtained directly (JudgeFacts) or asked over it.
     /// </summary>
@@ -57,7 +70,7 @@ public sealed partial class Binding
     /// <returns>The admitted Semantics.</returns>
     internal SemanticsMask AdmittedSemantics(BoundType whole, BindingScope scope)
     {
-        var admitted = SemanticsMask.All;
+        var (admitted, classes) = (SemanticsMask.All, this.SemanticsClasses(scope));
         for (var current = scope; current is not null; current = current.Parent)
         {
             if (current.Constraints is not { } environment)
@@ -65,9 +78,9 @@ public sealed partial class Binding
                 continue;
             }
 
-            foreach (var fact in environment.Facts)
+            foreach (var fact in environment.SemanticsFacts)
             {
-                if (SemanticsPremise(fact, whole) && (this.AvailableConstraintFact(environment, fact, out _) || environment.IsFailed(fact)))
+                if (SpeaksOf(fact, whole, classes) && (this.AvailableConstraintFact(environment, fact, out _) || environment.IsFailed(fact)))
                 {
                     admitted &= SemanticsSet(fact);
                 }
@@ -88,17 +101,13 @@ public sealed partial class Binding
 
     private static SemanticsMask CasesOf(SemanticsMask admitted) => admitted == SemanticsMask.None ? SemanticsMask.All : admitted;
 
-    /// <summary>Tests whether a constraint speaks only about the Semantics of <paramref name="whole"/>; other premises never restrict its admitted set (SPEC 8.3).</summary>
-    private static bool SemanticsPremise(BoundConstraint constraint, BoundType whole)
-        => constraint.Kind switch
-        {
-            ConstraintKind.Semantics => ReferenceEquals(constraint.Subject, whole),
-            ConstraintKind.And or ConstraintKind.Or => SemanticsPremise(constraint.Left!, whole) && SemanticsPremise(constraint.Right!, whole),
-            ConstraintKind.Not => SemanticsPremise(constraint.Left!, whole),
-            _ => false,
-        };
+    // SPEC 8.2.3, 8.3.4: whether a Semantics fact speaks of the pair `whole`: it is about it, or about an abstract Type that `classes` make one with it
+    // (SemanticsClasses, MakesOne). An identity with a constructed Type, another pair among them, gives the pair's Semantics no premise: their heads agree
+    // without that identity (PairHead) or not at all.
+    private static bool SpeaksOf(BoundConstraint fact, BoundType whole, IdentityClasses? classes)
+        => SemanticsSubject(fact) is { } subject && (ReferenceEquals(subject, whole) || classes?.MakesOne(subject, whole) == true);
 
-    /// <summary>Computes the Semantics set of a premise accepted by <see cref="SemanticsPremise"/>: and/or/not intersect, unite and complement.</summary>
+    /// <summary>Computes the Semantics set of a premise that has a <see cref="SemanticsSubject"/>: and/or/not intersect, unite and complement.</summary>
     private static SemanticsMask SemanticsSet(BoundConstraint constraint)
         => constraint.Kind switch
         {
@@ -428,10 +437,10 @@ public sealed partial class Binding
 
         bool Obtains(BindingScope? at)
         {
-            var obtained = false;
+            var (obtained, classes) = (false, this.SemanticsClasses(at!));
             for (; !obtained && at is not null; at = at.Parent)
             {
-                obtained = at.Constraints is { } environment && environment.Facts.Any(fact => SemanticsPremise(fact, whole) && environment.Obtains(fact));
+                obtained = at.Constraints is { } environment && environment.SemanticsFacts.Any(fact => SpeaksOf(fact, whole, classes) && environment.Obtains(fact));
             }
 
             return obtained;
@@ -789,7 +798,8 @@ public sealed partial class Binding
     // SPEC 8.3.3 (held pending; E3e ruling 20): before the pass's final conformance decision (conformancesDecided) an answer that depends
     // on a judgment held pending (EndAnswer; a program path's Unknown, readsBodyBinding's second source) is no verdict: it is not kept, its
     // frame is dropped with what it read, so it records nothing and nothing rests on it (FailedPart reads the occurrence as not failed),
-    // and ValidateConstraintUses judges the occurrence after that decision. From the decision every answer is the verdict.
+    // and ValidateConstraintUses judges the occurrence after that decision. From the decision every answer is the verdict, but one that waits for
+    // the regions of its body (AwaitsRegions).
     private void JudgeOccurrence(Koto node, BindingMode mode)
     {
         if (this.JudgedOccurrence(node) is not { Symbol.Declaration: DeclarationContainerKoto container } type || this.judgedOccurrences.Contains(node))
@@ -830,8 +840,14 @@ public sealed partial class Binding
             result = this.JoinOrSettle(ConstraintProof.Error, refused, null); // SPEC 8.3.2: the clause itself supplies what its reference requires, but it is refused.
         }
 
-        if (this.EndAnswer(mark, result) && !this.conformancesDecided)
+        var awaits = mode == BindingMode.Final && this.AwaitsRegions(result, read);
+        if ((this.EndAnswer(mark, result) && !this.conformancesDecided) || awaits)
         {
+            if (awaits)
+            {
+                this.AddObligation(new(BindingObligationKind.TypeFormation, node, BindingDeadline.BodyOrigins)); // Judged again once they have closed (ProduceFailures), as the Type that `node` holds then: a construction completes its name's.
+            }
+
             this.judgedOccurrences.Set(node, false);
             this.EndSite(frame);
             return;
@@ -916,7 +932,7 @@ public sealed partial class Binding
             type.Components.Count == schema.GenericSlots.Count && FormedTypeRows.Contains(this.OccurrenceTypeNode(node)) ? type : null;
 
     // PLAN G1418-B1 (SPEC 15.3.4, 15.3.6): whether the occurrence `type` leaves to its body's inference an Origin slot of its declaration
-    // `container` (an omitted Origin argument, as a construction qualifier's; or an Inference atom with no value at the use) that a
+    // `container` (an omitted Origin argument, as a construction qualifier's; or an Inference atom that has no value once the regions have closed) that a
     // clause's Formed part names (ConditionNames). Per declaration, not per failing clause: where such a slot exists, an Unknown from a
     // Type-argument clause at the occurrence is the limit too, and the program is still rejected.
     private bool InfersConditionOrigin(BoundType type, DeclarationContainerKoto container)
@@ -928,7 +944,7 @@ public sealed partial class Binding
 
         for (var i = 0; i < origins.Count; i++)
         {
-            if (i < type.OriginArguments.Count && type.OriginArguments[i] is { Kind: not OriginKind.Inference })
+            if (i < type.OriginArguments.Count && type.OriginArguments[i] is { } argument && (argument.Kind != OriginKind.Inference || !NamesFollowed(this.ClosedValue(argument, RegionCases.Every).Value)))
             {
                 continue;
             }
