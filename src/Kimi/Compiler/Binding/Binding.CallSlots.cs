@@ -217,6 +217,10 @@ public sealed partial class Binding
         return target is { Components.Count: 0, ContainsParameter: false, HasAbstractPart: false };
     }
 
+    // SPEC 8.1.1, 10.8 (Semantics): the bare target `T` of the pair whose original `s/T` a slot's pattern is; null at any other one.
+    private static BoundType? OriginalTarget(BoundType pattern)
+        => pattern is { Kind: BoundTypeKind.Parameter, Symbol: { Kind: BindingSymbolKind.SemanticsTarget, Type: { } target } } ? target : null;
+
     // SPEC 8.1.2: a pattern below its pair layers, in its own terms: what it matches where every binder is an owner.
     private static BoundType BelowLayers(BoundType pattern)
     {
@@ -476,9 +480,9 @@ public sealed partial class Binding
     private BoundType FittedPattern(BoundType pattern, Koto function, SlotFrame frame, ArgumentPart? part, ref SlotSet formed)
     {
         var literal = part is { } argument && this.KindOf(argument) == PartKind.Literal;
-        if (literal && pattern is { Kind: BoundTypeKind.Parameter, Symbol: { Kind: BindingSymbolKind.SemanticsTarget, Type: { } original } pair } &&
-            FrameSlot(function, pair) is >= 0 and var own && own < frame.Types.Length && frame.Types[own] is null &&
-            this.FormedUnder(frame, function, pair, original, pattern.Origin) is { } fixedForm)
+        if (literal && OriginalTarget(pattern) is { } original &&
+            FrameSlot(function, pattern.Symbol!) is >= 0 and var own && own < frame.Types.Length && frame.Types[own] is null &&
+            this.FormedUnder(frame, function, pattern.Symbol!, original, pattern.Origin) is { } fixedForm)
         {
             formed.Add(own);
             return fixedForm;
@@ -654,7 +658,7 @@ public sealed partial class Binding
     // actual is itself.
     private BoundType? OccurrenceActual(BoundType pattern, BoundType actual, SlotFrame frame, int slot)
     {
-        if (pattern.Symbol is not { Kind: BindingSymbolKind.SemanticsTarget, Type: { } target })
+        if (OriginalTarget(pattern) is not { } target)
         {
             return actual;
         }

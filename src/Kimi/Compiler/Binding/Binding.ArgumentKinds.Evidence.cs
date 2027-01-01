@@ -945,7 +945,7 @@ public sealed partial class Binding
                 pattern = inner;
             }
 
-            target = this.FrameType(pattern is { Kind: BoundTypeKind.Parameter, Symbol: { Kind: BindingSymbolKind.SemanticsTarget, Type: { } bare } } ? bare : pattern);
+            target = this.FrameType(OriginalTarget(pattern) ?? pattern);
             layer = target is null ? null : pattern;
             return target is null;
         }
