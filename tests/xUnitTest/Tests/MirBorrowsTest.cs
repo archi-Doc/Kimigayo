@@ -2869,7 +2869,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                 "reassignObjBad: x = 2", "liveObjBad: x = 2", "rcLiveBad: x = 2", "optionObjLiveBad: x = 2",
             ],
             Problems("""
-                func made<s/U>(like: ref/(s/U), r: uniq{origin a}/i32) -> s{a}/D{a}
+                func made<s/U>(like: ref/(s/U), r: uniq/i32) -> s{r}/D{r}
                     loop
                         ()
                 func reassignObjBad<s/U>(w: s/U)

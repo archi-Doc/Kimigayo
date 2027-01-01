@@ -1098,7 +1098,7 @@ public sealed partial class MirBorrowsTest
     public void AFieldOfAProjectionAtRestHasItsKnownForm(string lent)
         => Assert.Equal(
             "AnalysisLimit_Kd contract; AnalysisLimit_Kd struct",
-            Records("contract C\n    associate X\nstruct L\n    Self is C\n    associate C.X is i32\nstruct B<A>\n    A is C\n    Self is C\n    associate C.X is A.(C).X\ncontract K\n    associate Y\n" +
+            Records("contract C\n    associate X\nstruct L\n    Self is C\n    associate C.X is i32\nstruct B<A is C>\n    Self is C\n    associate C.X is A.(C).X\ncontract K\n    associate Y\n" +
                 $"contract D1: K\n    Self.(K).Y is {string.Concat(Enumerable.Repeat("B<", 34))}L{new string('>', 34)}.(C).X\ncontract D2: K\n    Self.(K).Y is i32\nstruct S\n    Self is D1\n    Self is D2\n" +
                 $"struct Q<U, V>\n    var u: U\n    var v: V\nfunc h(p: Q<S.(K).Y, S.(K).Y>)\n{lent}    let z = p@move\npublic func main() => ()\n"));
 
