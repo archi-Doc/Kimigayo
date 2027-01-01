@@ -331,7 +331,7 @@ public sealed partial class Binding
     // What a clause says in `scope` as it is formed, or else, once every region has closed, with each region of a body read as its candidate, in each Semantics case (SPEC 8.2.1, 15.2.3, 15.3.6). So proven it
     // rests on each region that it reads being one with its candidate (8.2.3), in the region's own body, also where a body nested in it asks (15.6.5). The region outlives the candidate, which A5 checks of all that
     // enters it (Take), and what it holds goes on to the candidate (15.6.4), as a row that only checks says, which OwePlaces leaves where the Types agree as they are formed; `static` holds no Loan. The candidate
-    // bounds the region, so the other half asks nothing. A question after the pass leaves none: whoever owes the clause was asked in it.
+    // bounds the region, so the other half asks nothing. A question that judges nothing, a query's (querying) or one after the pass, leaves none and takes no region: whoever owes the clause is asked himself.
     private ConstraintProof ProveClause(BoundConstraint clause, BindingScope scope)
     {
         var facts = this.JudgingFacts;
@@ -351,7 +351,7 @@ public sealed partial class Binding
         if (proof == ConstraintProof.Proven)
         {
             var (saved, completed) = (this.formingBody, this.completedBody);
-            for (var i = start; this.producing && i < this.closedReads.Count; i++)
+            for (var i = start; this.producing && !this.querying && i < this.closedReads.Count; i++)
             {
                 var (region, value, cases) = this.closedReads[i];
                 this.Take(region, cases.Fixed);
