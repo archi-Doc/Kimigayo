@@ -1895,7 +1895,7 @@ public sealed partial class Binding
     // outlives what the projection's atom (OwnedOrigin) does, by an edge of its own: a retention asks which Loans a value may carry, and what
     // the projection stores may be a Borrow at any of them, so the relation is followed here although no premise states it, and the layers of
     // a source's path read direct edges (Related). Its subject is none of them, for a value of it gives one of the projection to a generic body only through a
-    // requirement or a callable, whose signature says so, or a Field, which is walked itself (PLAN G2411); what another body may do AddHeldParts adds. Each has the rule of the edge that
+    // requirement or a callable, whose signature says so, or a Field, which is walked itself (PLAN G2411). Each has the rule of the edge that
     // it comes from, so what a contract's declarations prove rests on it (ContractFlow.Proven). Over the edges it adds
     // too, a nested projection's, each distinct one once; after the computation's last premise and before its regions are read (AddRegionMeet).
     // An atom is the longer end of premises alone.
@@ -1907,28 +1907,20 @@ public sealed partial class Binding
         }
     }
 
-    // The same for one edge (AddOwnedParts; FormContract's loop, which leaves out the edges to `static`). A projection at some choice of a callable
+    // The same for one edge (AddOwnedParts; FormContract, which leaves out the edges to `static`). A projection at some choice of a callable
     // (Binding.ChoiceOf) stores nothing of its own to read: its edges tell what each one that it may be does (AddProjectionPremises).
     private void AddOwnedPart(OriginPremiseEnvironment environment, int edge)
     {
-        if (this.AddOwnedOrigins(environment, edge) is { } projection)
+        if (this.StoredProjection(environment, edge) is { } projection)
         {
             var (_, shorter, rule, cases) = environment.Closure.Edge(edge);
+            for (var i = 0; i < projection.OriginArguments.Count; i++)
+            {
+                AddPremiseEdge(environment.Closure, this.PremiseNode(environment, projection.OriginArguments[i]), shorter, rule, cases);
+            }
+
             this.AddStoredPremises(environment, projection.Components[1], shorter, rule, cases.Fixed);
         }
-    }
-
-    // AddOwnedPart of the projection's Origin arguments alone; the projection, null where the edge tells nothing.
-    private BoundType? AddOwnedOrigins(OriginPremiseEnvironment environment, int edge)
-    {
-        var (_, shorter, rule, cases) = environment.Closure.Edge(edge);
-        var projection = this.StoredProjection(environment, edge);
-        for (var i = 0; i < projection?.OriginArguments.Count; i++)
-        {
-            AddPremiseEdge(environment.Closure, this.PremiseNode(environment, projection.OriginArguments[i]), shorter, rule, cases);
-        }
-
-        return projection;
     }
 
     // The projection at an edge's longer end, at the first such edge; null for none, and for one at some choice of a callable.
@@ -2139,8 +2131,7 @@ public sealed partial class Binding
     // (RecordOf's lift: 1 or 0), Row, which reading RecordOf took (HandedRow), and Relates, whether its implementation may relate the fixed
     // Origins of its inputs (ErasedCallee.Relates), both decided for every entry it reads, also one with no record. Function: the Member
     // where it names a function; a Property's accessor has no declaration that a direct call's contract reads, so its Member is its erased
-    // signature's substitution alone (ErasedCallee.Types). Ways: what the declared signature of a requirement names and relates whatever a call gives (WithWays), of the one that its own
-    // contract hands where the call gives it Types; null for any other, each of whose parameters stands for itself. Names: what a nested callable names of the bodies around it (NamesAround),
+    // signature's substitution alone (ErasedCallee.Types). Names: what a nested callable names of the bodies around it (NamesAround),
     // each with its node in the contract that hands it (FormContract).
     // HandedSignatures lists the Callable bounds and requirements and the Function parts of the declared Types and of the bounds, in the callee's terms, which TyCtxt instantiates
     // (HandedInstances); TyCtxt.InstanceParts then adds the Function parts of the instance's Types that no entry's Signature is, Declared
@@ -2150,8 +2141,6 @@ public sealed partial class Binding
         BoundType? Declared, BoundType Signature, Koto? Binder, BoundType? Instance, Subst? Member, CallRetention? Record, int ReceiverLift = 0, HandedRow Row = HandedRow.Erased, bool Relates = true)
     {
         internal Subst? Function => this.Member is { Target.Property: null } ? this.Member : null;
-
-        internal DeclaredWays? Ways { get; init; }
 
         internal (BoundOrigin Name, short Node)[]? Names { get; init; }
 
@@ -2180,8 +2169,6 @@ public sealed partial class Binding
         internal Subst Types { get; } = types;
 
         internal List<(BoundType Type, BoundType Form)> Identities { get; } = new();
-
-        internal List<(BoundType Type, BoundType Form)> Supplied { get; } = new();
 
         internal Dictionary<BoundType, BoundType> Forms { get; } = new(ReferenceEqualityComparer.Instance);
 

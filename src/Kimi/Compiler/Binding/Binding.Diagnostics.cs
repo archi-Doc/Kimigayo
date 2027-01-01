@@ -208,7 +208,6 @@ public sealed partial class Binding
             ComparisonFailureKind.Clause => member.Clause is { } clause ? $"the clause '{clause}'" : "the Origin clause",
             ComparisonFailureKind.ResultPremise => "the result's well-formedness",
             ComparisonFailureKind.WhereType => "the well-formedness of a Type its where clause names",
-            ComparisonFailureKind.Loans => "what a call passes on",
             ComparisonFailureKind.WellFormedness => (text.Length == 0 ? "the " : text + "'s ") + (member.Part < 0 ? "result" : $"{Ordinal(member.Part + 1)} parameter") + "'s well-formedness",
             _ => text,
         };

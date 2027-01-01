@@ -284,11 +284,8 @@ public sealed partial class Binding
 
     // Whether a use may leave relations of `constraint` to its body: what a Callable needs (CallableRows), or an identity or a Contract's arguments that are one of its conjuncts (OwePlaces).
     private bool RelatesOrigins(BoundConstraint? constraint)
-        => this.NamesCallable(constraint) || constraint is { Kind: ConstraintKind.TypeIdentity } || (constraint is { Kind: ConstraintKind.Contract, Contract: { } contract } && (HasArguments(contract) || NamesProjectionAtOrigin(constraint.Subject))) ||
+        => this.NamesCallable(constraint) || constraint is { Kind: ConstraintKind.TypeIdentity } || (constraint is { Kind: ConstraintKind.Contract, Contract: { } contract } && HasArguments(contract)) ||
             (constraint is { Kind: ConstraintKind.And } && (this.RelatesOrigins(constraint.Left) || this.RelatesOrigins(constraint.Right)));
-
-    // Whether a Type may have a projection for one Origin, which a premise of the body may give a condition for alone (OwePremised).
-    private static bool NamesProjectionAtOrigin(BoundType? type) => type is { NamesAssociatedProjection: true, CarriesOrigin: true };
 
     // RelatesOrigins of a member's clauses and of the conditions of the block that holds it (MemberAtoms).
     private bool RelatesOrigins(BindingSymbol member)
@@ -1465,7 +1462,7 @@ public sealed partial class Binding
     private void OweMemberEvidence(BindingSymbol member, in CallSubstitution substitution, BoundType? declaringType, BindingScope scope, Koto use)
     {
         // Where no path publishes a condition, a use owes and supplies nothing but by one of the member's own that relates Origins or hands on a callable.
-        if (this.publishesConditions != false || this.RelatesOrigins(member) || Array.Exists(substitution.Types.ToArray(), NamesProjectionAtOrigin))
+        if (this.publishesConditions != false || this.RelatesOrigins(member))
         {
             foreach (var atom in this.MemberAtoms(member, substitution, declaringType, scope))
             {
@@ -1557,7 +1554,7 @@ public sealed partial class Binding
     // Those of the conformance that proves `type is contract`.
     private void OweEvidence(BoundType type, BindingSymbol contract, BindingScope scope, Koto use)
     {
-        if ((this.publishesConditions != false || NamesProjectionAtOrigin(type)) && !type.OriginArguments.Contains(null!))
+        if (this.publishesConditions != false && !type.OriginArguments.Contains(null!))
         {
             this.OweEvidence(this.Proposition(type, contract), scope, use);
         }
@@ -1919,7 +1916,6 @@ public sealed partial class Binding
         if (at.Supplies)
         {
             this.OwePlaces(constraint, at);
-            this.OwePremised(constraint, at);
         }
 
         if (this.publishesConditions == true || (this.publishesConditions == false && constraint.Kind != ConstraintKind.Callable && this.NamesCallable(constraint)))
@@ -2324,58 +2320,6 @@ public sealed partial class Binding
             }
 
             return holds;
-        }
-    }
-
-    // SPEC 15.6.4, 8.5.3: where a premise of the body gives a condition for one Origin of a projection, or for one that its Contract reference has, a use of it at a region of the body needs that Origin
-    // there: a row of the body, both ways, that only checks. One that holds for every Origin of a family asks for none. Of several premises that give it the one that asks least.
-    private void OwePremised(BoundConstraint constraint, in EvidenceUse at)
-    {
-        if (constraint is { Kind: ConstraintKind.And, Left: { } left, Right: { } right })
-        {
-            this.OwePremised(left, at);
-            this.OwePremised(right, at);
-            return;
-        }
-
-        if (constraint is not { Kind: ConstraintKind.Contract, Subject: { IsAbstractType: true } subject, Contract.Type: { } asked } || (!this.NamesRegion(subject) && !this.NamesRegion(asked)))
-        {
-            return;
-        }
-
-        constraint = this.NormalizeProofConstraint(constraint, at.Scope, out _);
-        var (start, needed) = (this.premiseRows.Count, (List<(BoundOrigin, BoundOrigin)>?)null);
-        var classes = this.FirstRows(constraint.Subject!, at.Scope);
-        for (var i = start; i < this.premiseRows.Count; i++)
-        {
-            if (this.premiseRows[i] is not { Available: true, Symbol.Type: { } stated, Raw: { } raw } || !this.RowStates(this.premiseRows[i], constraint, at.Scope, classes))
-            {
-                continue;
-            }
-
-            var places = ReferenceEquals(stated.Symbol, asked.Symbol) ? ConformanceArguments(asked, stated) : [];
-            for (var (own, its) = (subject, raw.Subject!); own.Kind == BoundTypeKind.AssociatedProjection && its.Kind == BoundTypeKind.AssociatedProjection; (own, its) = (own.Components[0], its.Components[0]))
-            {
-                places.AddRange(this.IsFamily(its) ? [] : own.OriginArguments.Zip(its.OriginArguments));
-            }
-
-            places.RemoveAll(x => ReferenceEquals(x.Reference, x.Conformance) || !(InferredIn(x.Reference, this.formingBody) || InferredIn(x.Conformance, this.formingBody)));
-            needed = needed is null || places.Count < needed.Count ? places : needed;
-        }
-
-        this.premiseRows.RemoveRange(start, this.premiseRows.Count - start);
-        foreach (var (one, other) in needed ?? [])
-        {
-            Owe(one, other, at.Use);
-            Owe(other, one, at.Use);
-        }
-
-        void Owe(BoundOrigin longer, BoundOrigin shorter, Koto use)
-        {
-            for (var i = 0; i < AtomCount(longer); i++)
-            {
-                this.AddObligation(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, AtomAt(longer, i), shorter) { Cases = RegionCases.Every, OnlyChecks = true });
-            }
         }
     }
 
@@ -2883,9 +2827,8 @@ public sealed partial class Binding
 
     // SPEC 15.6.4 (the owner's O-1214 (A), O-1258 (A); PLAN G3471, G3501; Q-1672): what the rows that hold on `path` of `member` at its Type, its scope's and the path's, relate at the
     // places of `asked`: what stands at the longer end or above it with what stands at the shorter one or below it. Both are read at `type` with its places apart (PlacesApart), and what
-    // `type` has at a place is put in last: no two places that only `type` makes one are related. Two arguments at one stated Origin are related by the signatures of the requirements alone;
-    // at two different ones as the scope relates these two and inside one Type parameter. The subject carries nothing from one argument to
-    // another at one place: what stands at two names there is related directly, and no argument with the subject; a third argument with another name does carry it.
+    // `type` has at a place is put in last: no two places that only `type` makes one are related. What the conformance writes with one name, in two arguments or in an argument and the
+    // subject, is related, and what it writes with two as the scope relates these two.
     // `static` at a shorter end is each other Origin of the Type and the reference: the first Origin over it outlives each, and each other one over it outlives the first; it is an end itself
     // only for an argument that the conformance has at `static`. An abstract Type's atom is what the caller's premises make of the Type (FormEndImage), as in the reference (StatedReference).
     private List<OriginRelation> PlacedRows(BoundConformance member, BoundConformancePath path, BoundType type, BoundType asked, in EvidenceUse at)

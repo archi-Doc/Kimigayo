@@ -73,9 +73,6 @@ public sealed partial class Binding
         // The well-formedness of a Type that an implementation's where clause names.
         WhereType,
 
-        // What a call passes on by the implementation's contract and not by its requirement's (SPEC 8.6.3).
-        Loans,
-
         // A Constraint of the definition that names one of its call Origins, for the comparison's solution (Constraint holds it): the Constraint's own record.
         Constraint,
 

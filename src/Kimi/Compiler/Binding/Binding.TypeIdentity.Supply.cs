@@ -12,39 +12,6 @@ public sealed partial class Binding
 
     internal sealed partial class IdentityClasses
     {
-        // The projections that the premises make one with a Type which names one of `stated`, for each class and each root of a chain one.
-        internal List<BoundType> Naming(IEnumerable<BoundType> stated)
-        {
-            var asked = stated.Select(this.ClassOf).ToHashSet();
-            var (names, met, found) = (new Dictionary<int, bool>(), new HashSet<(int Class, BoundType Root)>(), new List<BoundType>());
-            foreach (var type in this.types.ToArray())
-            {
-                if (type.Kind == BoundTypeKind.AssociatedProjection && Names(this.ClassOf(type)) && met.Add((this.ClassOf(type), Chain(type).Root)))
-                {
-                    found.Add(type);
-                }
-            }
-
-            return found;
-
-            bool Names(int root)
-            {
-                if (names.TryGetValue(root, out var known))
-                {
-                    return known;
-                }
-
-                names[root] = false; // A class met below itself is asked already.
-                var (shown, answer) = (this.ConstructedMember(root, -1), asked.Contains(root));
-                for (var k = 0; !answer && shown >= 0 && k < Arity(this.types[shown]); k++)
-                {
-                    answer = Names(this.ClassOf(Component(this.types[shown], k)));
-                }
-
-                return names[root] = answer;
-            }
-        }
-
         // The nodes that hold Origins, by their heads and their components' classes (HeadKey).
         internal Dictionary<int, List<BoundType>> ByHead()
         {

@@ -166,8 +166,6 @@ internal sealed partial class TyCtxt
     // PLAN G2883): a function requirement's parameters and result, a Property requirement's present accessors' receiver, input and result, and
     // the declaration binding its per-call Origins (the requirement, or the accessor, else its Property), into `signatures`; whether every one
     // substitutes (false: CallRetention.Limit). An inherited requirement is read at its ancestor's own reference, so the caller hands each ancestor too.
-    // Each call of a requirement chooses what its own Type parameters are, so where its signature names one they stand for themselves (AsDeclared): only the contract
-    // of a requirement whose body the call does not see reads such a signature (Contract); every other reader stops at the limit (HandedInstances, StatedIn).
     internal bool RequirementSignatures(BoundType self, BindingSymbol contract, BindingScope scope, List<Binding.HandedCallable> signatures)
     {
         for (var i = 0; i < contract.Contract!.Requirements.Count; i++)
@@ -179,8 +177,6 @@ internal sealed partial class TyCtxt
             }
 
             var subst = this.Synthesized(requirement.Symbol, self, contract.Type);
-            subst = requirement.Symbol.Schema is { GenericSlots.Count: > 0 } && Array.Exists(this.Declared(requirement.Symbol), type => type is null || this.Apply(type, subst).Type is null)
-                ? this.AsDeclared(requirement.Symbol, self, contract.Type) : subst;
             var substituted = requirement.Symbol.Property is { } property
                 ? this.AccessorSignature(property.Getter, subst, scope, signatures) && this.AccessorSignature(property.Setter, subst, scope, signatures)
                 : this.FunctionSignature(requirement.Symbol, subst, scope, signatures);
@@ -242,9 +238,6 @@ internal sealed partial class TyCtxt
     // Callable bound acquires it (BoundedReceiver; PLAN G2296). The one predicate Retains and MirBorrows' slot mapping read; a Function
     // value, whose environment is Owned, and a function item, which has none, have no such input.
     internal bool HasReceiverInput(BoundType callee) => Closure(callee) is not null || this.BoundedReceiver(callee) is not null;
-
-    // Whether a contract of `callee` is that of the very body which runs (ErasedCallee's complement among functions): no implementation chooses a Type for it.
-    internal bool Sees(BindingSymbol callee, Subst? types) => callee.Declaration is FunctionKoto { IsRequirement: false } && this.ErasedCallee(callee, types) is null;
 
     // SPEC 15.8.2 (DECISIONS R4-M148): the environment a Closure Type's value holds as its body sees it, the one reading of every Closure
     // part of a contract input (a Closure callee's receiver, Binding.RetentionInput; one nested in an input, RetentionParts): its definition's
@@ -875,7 +868,7 @@ internal sealed partial class TyCtxt
     // The instantiated reading of a callee's contract: `view` (its premises, InstanceScope's, and the key's cases) with the callee's own
     // identities under its instance (Binding.CalleeFormsOf), over the Types that the contract states in the callee's terms: `declared` and what each
     // callable that it hands names (Binding.NamedTypes): those of retentionBounds, as HandedSignatures left them, before HandedInstances, and those that the
-    // callee's own clauses state (Stated), which are all that is read of one whose body its call does not see (Contract).
+    // callee's own clauses state (Stated), which are all that is read of one whose body its call does not see (InstanceRetention).
     private Binding.RetentionView InstanceView(FunctionKoto callee, ReadOnlySpan<BoundType> declared, Subst? instance, Binding.RetentionView view)
     {
         var (scope, forms) = (binding.ConstraintScope(callee), (Binding.CalleeForms?)null);
@@ -979,7 +972,7 @@ internal sealed partial class TyCtxt
         var handed = this.retentionBounds;
         for (var i = 0; i < handed.Count; i++)
         {
-            if (handed[i].Member is { Types.IsEmpty: false } || this.HandedInstance(handed[i], instance, view) is not { } entry)
+            if (this.HandedInstance(handed[i], instance, view) is not { } entry)
             {
                 return false;
             }
@@ -1265,11 +1258,10 @@ internal sealed partial class TyCtxt
     // one declaration, so two calls share a key exactly when they share the callee or signature, the instantiation, the scope or owner, the
     // receiver and the state: the hits and misses a key by the owner's node would give. An erased callable also keys its call receiver input
     // (Bounded, BoundedReceiver; PLAN G2296): a Function value and Callable-bounded values of one signature differ in it. A callee that a
-    // body is handed keys the handing callee by its symbol (Host, ContractRetains) where that decides its record. A contract's graph that a call has for itself alone keys the call's Subst
-    // (Asker): what its body proves Owned it proves at its own Origins, which the numbered one does not name (Contract); null for the graph that every call of the shape shares.
+    // body is handed keys the handing callee by its symbol (Host, ContractRetains) where that decides its record.
     // A record being computed (Record's stack): its key, the core an Owner key's computation reads (ValueRetention), its
     // current record, the lowest frame its computation reached, and whether one asked it open.
     private record struct RecordFrame(RetentionKey Key, BoundType? Core, CallRetention Approximation, int Low, bool Asked);
 
-    private readonly record struct RetentionKey(BindingSymbol? Callee, BoundType? Signature, Subst? Types, Binding.RetentionView View, BindingSymbol? Owner, int State, SemanticsKind? Receiver, BoundType? Bounded, BindingSymbol? Host, Subst? Asker = null);
+    private readonly record struct RetentionKey(BindingSymbol? Callee, BoundType? Signature, Subst? Types, Binding.RetentionView View, BindingSymbol? Owner, int State, SemanticsKind? Receiver, BoundType? Bounded, BindingSymbol? Host);
 }
