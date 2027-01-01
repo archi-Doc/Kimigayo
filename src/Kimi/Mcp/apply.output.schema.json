@@ -71,7 +71,7 @@
           }
         },
         "changed": {
-          "description": "The files that stand otherwise than you were last told, without what this apply wrote. One that is not listed here stays untold, and the next answer of try on the files names it.",
+          "description": "The files that stand otherwise than you were last told, without what this apply wrote. One that is not listed here stays untold, and the next answer on the files names it.",
           "type": "object",
           "required": ["count"],
           "additionalProperties": false,

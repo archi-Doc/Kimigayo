@@ -10,7 +10,7 @@ using static System.FormattableString;
 namespace Kimi.Mcp;
 
 /// <summary>The text form of an answer, for a client that shows its model the text alone. It is written from the JSON form's data, so it says the same.</summary>
-internal static class AnswerText
+internal static partial class AnswerText
 {
     /// <summary>How many things a sentence names; the others it counts.</summary>
     public const int MaximumNames = 3;
@@ -50,8 +50,7 @@ internal static class AnswerText
             Tell("NO LONGER REPORTED", answer.Gone, here, elsewhere);
             Tell("REPAIRED", answer.Repaired, here, elsewhere);
             Tell("FILES READ", answer.Files, here, elsewhere);
-            Line($"{(part.From == new AnswerPlace(0, 1).ToString() ? "PART" : "NEXT PART")} of an answer, cut at {Number(maximum, "character")}. Here: {string.Join(", ", here)}. Not here: {string.Join(", ", elsewhere)}.");
-            Line(part.Next is { } next ? $"For the rest call try with {Request(next)}\n" : "This is the last part.\n");
+            text.Append(Of(part, maximum, here, elsewhere));
         }
 
         var counts = $"{Number(answer.Errors, "error")}, {Number(answer.Warnings, "warning")}";
@@ -91,20 +90,13 @@ internal static class AnswerText
             List(text, edited, Invariant($"EDITED ({edited.Count}), places and - lines are those of state {edited.Since}, + lines the candidate's:"), string.Empty, static (x, _) => Of(x));
         }
 
-        if (answer.Changed is { } changed)
-        {
-            List(text, changed, Invariant($"CHANGED ({changed.Count}) on the disk since you were last told of each:"), "CHANGED on the disk since you were last told: none.", static (x, _) => Of(x));
-        }
-        else if (answer.State.Now)
-        {
-            Line("\nCHANGED on the disk: not known, since no earlier answer about this project is remembered to compare with.");
-        }
+        Changes(text, answer.Changed, answer.State.Now);
 
         var found = answer.Diagnostics;
-        List(text, found, Invariant($"DIAGNOSTICS ({found.Count}){(answer.Units.Length == 1 ? string.Empty : ", each once, with the units that gave it")}:"), "DIAGNOSTICS: none.", (x, i) => Invariant($"{(i == (found.First ?? 1) ? string.Empty : "\n")}{i}. {Of(x)}"));
+        List(text, found, Invariant($"DIAGNOSTICS ({found.Count}){(answer.Units.Length == 1 ? string.Empty : ", each once, with the units that gave it")}:"), "DIAGNOSTICS: none.", Counted(found));
         if (answer.Gone is { } gone)
         {
-            List(text, gone, Invariant($"NO LONGER REPORTED ({gone.Count}), as state {gone.Since} has them, at their places there, without repairs, notes and related places:"), string.Empty, (x, i) => Invariant($"{(i == (gone.First ?? 1) ? string.Empty : "\n")}{i}. {Of(x)}"));
+            List(text, gone, Invariant($"NO LONGER REPORTED ({gone.Count}), as state {gone.Since} has them, at their places there, without repairs, notes and related places:"), string.Empty, Counted(gone));
         }
 
         if (answer.Repaired is { } repaired)
@@ -115,13 +107,13 @@ internal static class AnswerText
         if (answer.Files is { } files)
         {
             List(text, files, Invariant($"FILES READ ({files.Count}), with their SHA-256:"), string.Empty, (x, _) => $"{x.File} {x.Sha256}{(x.Units.Length == answer.Units.Length ? string.Empty : $" ({x.Units[0]} alone)")}");
-            text.Append(files.Next is { } list ? Invariant($"\nFILES READ ({files.Count}): not listed. For their names and SHA-256 call try with {Request(list)}\n") : string.Empty);
+            text.Append(files.Next is { } list ? Invariant($"\nFILES READ ({files.Count}): not listed. For their names and SHA-256 call {Request(list)}\n") : string.Empty);
         }
 
         if (answer.Next is { } own)
         {
             var left = found.Count - (found.Items?.Length ?? 0);
-            Line($"\n{(left == 0 ? string.Empty : Number(left, "more diagnostic") + ". ")}For the whole answer call try with {Request(own)}");
+            Line($"\n{(left == 0 ? string.Empty : Number(left, "more diagnostic") + ". ")}For the whole answer call {Request(own)}");
         }
 
         Line(answer.Apply is { } apply ? $"\nTo write this candidate to the files call apply with {Request(apply)}" : answer.NoApply is { } none ? "\n" + none : null);
@@ -142,7 +134,7 @@ internal static class AnswerText
         Some(answer.Failure is null ? "DOCUMENTS" : "IN CONFLICT", answer.Documents, $"{(answer.Failure is null ? string.Empty : ", of the documents")} that candidate {answer.Candidate} changes", static x => $"{x.File}{(x.Outcome is DocumentOutcome.Missing or DocumentOutcome.NotDone or DocumentOutcome.NotReached or DocumentOutcome.Done ? ": " : " ")}{Of(x)}");
         Some("WHAT STANDS", answer.Standing, ", - lines as you last knew them or as the entry says, + lines as they are now", Of);
         Some("CHANGED", answer.Changed, " on the disk since you were last told of each", Of, "CHANGED on the disk since you were last told: none.");
-        Line(answer.Changed is { } changed && changed.Count != changed.Items?.Length ? "The next answer of try on the files names those that this one does not." : null);
+        Line(answer.Changed is { } changed && changed.Count != changed.Items?.Length ? "The next answer on the files names those that this one does not." : null);
         Some("CHECKED", answer.Checked, $", what the checks of candidate {answer.Candidate} said", static x => $"{x.Target ?? "no target"}, Debug {(x.Debug ? "true" : "false")}, {Of(x.Unit)}");
         Some("NOT CHECKED", answer.NotChecked, string.Empty, static x => x is { What: UncheckedKind.Mode, Known: null } ? $"- {x.Name}: no check of the candidate looked at it." : Of(x));
         text.Append(answer is { Candidates: null, Again: null, Try: null } ? string.Empty : "\n");
@@ -153,7 +145,7 @@ internal static class AnswerText
 
         Line(answer.Candidates is { } all && all.Count != all.Items?.Length ? Invariant($"{all.Count} candidates were made from it; an answer of try on each has its request.") : null);
         Line(answer.Again);
-        Line(answer.Try is not { } next ? null : answer.Failure is null ? $"To check the files as they are now call try with {Request(next)}" : $"To go on call try with {Request(next)} and your edits.");
+        Line(answer.Try is not { } next ? null : answer.Failure is null ? $"To check the files as they are now call {Request(next)}" : $"To go on call {Request(next)} and your edits.");
         return text.ToString();
 
         void Line(string? line) => text.Append(line is null ? string.Empty : line + "\n");
@@ -223,7 +215,7 @@ internal static class AnswerText
             TryFailureKind.TooLarge => "too large",
             TryFailureKind.UnsupportedCapability => "unsupported capability",
             var kind => $"{Of(kind)} (argument \"{failure.Argument}\")",
-        }).Append(": ").Append(failure.Message).Append('\n').Append(words.Nothing).Append('\n');
+        }).Append(": ").Append(failure.Message).Append('\n').Append(words.Nothing).Append('\n').Append(failure.Answer is null ? string.Empty : Numbered(failure.Answer).TrimEnd() + "\n").Append(Of(failure.Released));
         text.Append(failure.Targets is { } targets ? $"Its targets: {string.Join(", ", targets)}.\n" : string.Empty);
         if (failure.States is { } states)
         {
@@ -239,27 +231,26 @@ internal static class AnswerText
             text.Append(projects.Length == list.Count ? ".\n" : Invariant($", of which the first {projects.Length} are listed.\n")).AppendJoin(string.Empty, projects.Select(static x => x + "\n"));
         }
 
-        foreach (var edit in failure.Edits?.Items ?? [])
+        foreach (var edit in failure.Place is { } none ? [none] : failure.Edits?.Items ?? [])
         {
-            text.Append($"{TryArguments.EditName(edit.Edit, edit.Proposal)}, {Of(edit.Failure)} ({edit.Reason}): {edit.Message}\n").Append(edit.Searched is { } range ? $"searched: {At(range)}\n" : string.Empty);
+            text.Append($"{(edit.Edit is { } number ? $"{TryArguments.EditName(number, edit.Proposal)}, {Of(edit.Failure)} ({edit.Reason})" : edit.Reason)}: {edit.Message}\n").Append(edit.Searched is { } range ? $"searched: {At(range)}\n" : string.Empty);
             foreach (var place in edit.Places?.Items ?? [])
             {
-                text.Append(At(place.At)).Append(edit.Reason != EditReason.SeveralDeclarations ? string.Empty : place.Declaration is null ? ", no name means it alone: quote its text" :
-                    $", {(place.Document is null ? string.Empty : $"\"document\":\"{place.Document}\",")}\"declaration\":\"{place.Declaration}\"");
+                text.Append(At(place.At)).Append(edit.Reason != EditReason.SeveralDeclarations ? string.Empty : place.Declaration is null ? ", no name means it alone: quote its text" : ", " + Name(place.Document, place.Declaration));
                 Excerpt(text, place.Excerpt, place.Excerpt.Line);
                 text.Append('\n');
             }
 
             foreach (var gap in edit.Gaps?.Items ?? [])
             {
-                text.Append($"{gap.File}: {(gap.Unread is not { } unread ? "no text that could be read" : unread == 0 ? "a syntax error" : $"syntax errors, and {Number(unread, "declaration")} without a name that could be read")}\n");
+                text.Append(Of(gap)).Append('\n');
             }
 
             text.Append(More(edit.Places, "more place", ".")).Append(More(edit.Gaps, "more document", "."));
         }
 
         text.Append(More(failure.Edits, "more edit", " cannot be made."));
-        return text.Append(failure.Next is { } next ? $"For what stands behind it call try with {Request(next)}\n" : string.Empty).ToString();
+        return text.Append(failure.Next is { } next ? $"For what stands behind it call {Request(next)}\n" : string.Empty).ToString();
 
         static string More<T>(AnswerList<T>? list, string name, string end) => list is null || list.Count == list.Items!.Length ? string.Empty : $"{Number(list.Count - list.Items.Length, name)}{end}\n";
     }
@@ -315,6 +306,22 @@ internal static class AnswerText
             }
         }
     }
+
+    // What changed on the disk, or for an answer about it that this is not known.
+    private static void Changes(StringBuilder text, AnswerList<ChangedItem>? changed, bool now)
+    {
+        if (changed is not null)
+        {
+            List(text, changed, Invariant($"CHANGED ({changed.Count}) on the disk since you were last told of each:"), "CHANGED on the disk since you were last told: none.", static (x, _) => Of(x));
+        }
+        else if (now)
+        {
+            text.Append("\nCHANGED on the disk: not known, since no earlier answer about this project is remembered to compare with.\n");
+        }
+    }
+
+    // Each diagnostic behind its number, apart from the one before it.
+    private static Func<DiagnosticItem, int, string> Counted(AnswerList<DiagnosticItem> list) => (x, i) => Invariant($"{(i == (list.First ?? 1) ? string.Empty : "\n")}{i}. {Of(x)}");
 
     private static string Of(TryFailureKind kind) => kind switch
     {
@@ -452,6 +459,10 @@ internal static class AnswerText
         }
     }
 
+    private static string Of(AnswerPart part, int maximum, List<string> here, List<string> elsewhere)
+        => $"{(part.From == new AnswerPlace(0, 1).ToString() ? "PART" : "NEXT PART")} of an answer, cut at {Number(maximum, "character")}. Here: {string.Join(", ", here)}. Not here: {string.Join(", ", elsewhere)}.\n" +
+            (part.Next is { } next ? $"For the rest call {Request(next)}\n\n" : "This is the last part.\n\n");
+
     // Which entries of a list a part shows, and which it does not.
     private static void Tell<T>(string name, AnswerList<T>? list, List<string> here, List<string> elsewhere)
     {
@@ -486,11 +497,18 @@ internal static class AnswerText
         return $"below {below.Folder} (without bin, obj, links and names that begin with '.'), {(below.ToTheEnd ? "to the end" : "not to the end")}: {Number(below.Projects, "project file")} {met}{stopped}{unread}";
     }
 
+    // A document that could not be read whole, and what of it.
+    private static string Of(GapItem gap)
+        => $"{gap.File}: {(gap.Unread is not { } unread ? "no text that could be read" : unread == 0 ? "a syntax error" : $"syntax errors, and {Number(unread, "declaration")} without a name that could be read")}";
+
+    // The name of a declaration as a place is asked for by it.
+    private static string Name(string? document, string declaration) => $"{(document is null ? string.Empty : $"\"document\":\"{document}\",")}\"declaration\":\"{declaration}\"";
+
     private static string Facts(DiagnosticValue[] facts) => string.Join(", ", facts.Select(static x => $"{x.Name} = {x.Value}{(x.Origin is null ? string.Empty : $" ({x.Origin})")}"));
 
     private static string At(Place place) => place.Line is null ? place.File : Invariant($"{place.File}:{place.Line}:{place.Character} to {place.EndLine}:{place.EndCharacter}");
 
-    private static string Request(TryArguments next) => JsonSerializer.Serialize(next, McpJsonContext.Plain.TryArguments);
+    private static string Request(ToolRequest next) => $"{next.Tool} with {JsonSerializer.Serialize(next, McpJsonContext.Plain.ToolRequest)}";
 
     private static string Request(ApplyArguments request) => JsonSerializer.Serialize(request, McpJsonContext.Plain.ApplyArguments);
 

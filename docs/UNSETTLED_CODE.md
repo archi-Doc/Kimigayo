@@ -4006,3 +4006,9 @@ public func main()
 - **Program:** `artifacts/units/f-repairs/hod/p/t-head-128`.
 - **Today:** 47 s of processor time (measured by Front).
 - **Why it is not fixed:** nested very deep, nobody writes it; no harm. (Q-1881, 2027-01-02)
+
+## UC324 34 programs in one file, each contract's name declared up to 34 times
+
+- **Program:** `artifacts/units/next/hang/hang.txt` (1,510 lines; the programs of one test joined by a mistake).
+- **Today:** `check` needs 29 s and then ends with its records; 7 s for 1,218 lines, 5 s for 913 (dev W-788; `time.py` there).
+- **Why it is not fixed:** nobody writes one name 34 times; no harm, for it ends. (Q-1978, 2027-01-02)
