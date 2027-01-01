@@ -123,9 +123,10 @@ public class ClauseNameBindingTest
     {
         foreach (var place in Places.Where(x => (!clauses.Contains(" or ") || !x.Contains("when #")) && (!clauses.Contains("x outlives") || x.Contains("x: ref/T"))))
         {
-            var (text, end) = (place.Replace("<T, U>", "<T is Source, U, s/N, V is Keeper<s/N>>", StringComparison.Ordinal), place.IndexOf('#', StringComparison.Ordinal));
-            var separator = place.Contains("when #", StringComparison.Ordinal) ? ", " : place[place.LastIndexOf('\n', end)..end];
-            foreach (var order in Orders(clauses.Split('|')))
+            var (when, end) = (place.Contains("when #", StringComparison.Ordinal), place.IndexOf('#', StringComparison.Ordinal));
+            var (asked, separator) = ("U is Keeper<T.Item>", when ? ", " : place[place.LastIndexOf('\n', end)..end]);
+            var text = place.Replace("<T, U>", $"<T is Source, {(when ? "U" : asked)}, s/N, V is Keeper<s/N>>", StringComparison.Ordinal);
+            foreach (var order in Orders([.. clauses.Split('|').Where(x => when || x != asked)]))
             {
                 var source = Contracts + text.Replace("#", string.Join(separator, order), StringComparison.Ordinal);
                 Assert.True(string.Join(" | ", DiagnosticCorpus.Check(source, "Library").Diagnostics.Select(static x => x.Code)) == code, source);

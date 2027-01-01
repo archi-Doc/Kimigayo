@@ -443,8 +443,8 @@ public class TypeHeightLimitTest(ITestOutputHelper output)
 
         // The valid twin, and the Origin relation that fails at the outer layer of the same Type (its facts name both Types).
         var layer = $"/({chain})";
-        Assert.Empty(this.Compile(Doubling(12) + $"func f(x: ref{{origin c}}{layer}, y: ref{{origin d}}{layer}) -> ref{{c}}{layer}\n    return x@move\n" + Main).Records);
-        var relation = Assert.Single(this.Compile(Doubling(12) + $"func f(x: ref{{origin c}}{layer}, y: ref{{origin d}}{layer}) -> ref{{d}}{layer}\n    return x@move\n" + Main).Records);
+        Assert.Empty(this.Compile(Doubling(12) + $"func f(x: ref{layer}, y: ref{layer}) -> ref{{x}}{layer}\n    return x@move\n" + Main).Records);
+        var relation = Assert.Single(this.Compile(Doubling(12) + $"func f(x: ref{layer}, y: ref{layer}) -> ref{{y}}{layer}\n    return x@move\n" + Main).Records);
         Assert.Equal(nameof(DiagnosticCode.UnprovenOriginRelation_Kd), relation.Code);
     }
 
@@ -453,7 +453,7 @@ public class TypeHeightLimitTest(ITestOutputHelper output)
     [Fact(Explicit = true)]
     public void ARecordNamingAClosureChainIsReported()
     {
-        var source = new System.Text.StringBuilder("func pass<F, G>(f: ref/F, g: G) -> G\n    G is Callable<(ref/F) -> i32>\n    return g@move\n");
+        var source = new System.Text.StringBuilder("func pass<F, G is Callable<(ref/F) -> i32>>(f: ref/F, g: G) -> G\n    return g@move\n");
         source.Append("public func main()\n    let c0 = func [] () -> i32 => 1\n");
         for (var i = 1; i <= 512; i++)
         {

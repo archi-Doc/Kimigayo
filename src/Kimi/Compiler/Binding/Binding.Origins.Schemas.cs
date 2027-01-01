@@ -27,7 +27,7 @@ public sealed partial class Binding
         => syntax is LengthParameterKoto ? GenericSlotKind.Length : symbol.Pair is not null ? GenericSlotKind.Pair : GenericSlotKind.Type;
 
     private static SourceSpan OriginSpan(Koto owner, IReadOnlyList<string> names, int index)
-        => names is OriginNameList locations && index < locations.Places.Count ? locations.Places[index].Span : owner.Span;
+        => names is OriginNameList locations && index < locations.Places.Count ? locations.Places[index] : owner.Span;
 
     private void BindSchemas()
     {
@@ -72,13 +72,23 @@ public sealed partial class Binding
             }
             else
             {
-                this.DeclareNestedHeader(node);
+                if (HeaderOf(node) is { } nested)
+                {
+                    this.DeclareHeader(nested, node, node is FunctionKoto ? this.scopes[node] : this.ConstraintScope(node), null);
+                }
+
                 continue;
             }
 
             var symbol = HirTables.Symbol(node)!;
             var scope = this.scopes[node];
-            origins = this.DiscoverOriginNames(node, origins, scope);
+            if (HeaderOf(node) is { } header)
+            {
+                var names = origins as OriginNameList ?? new();
+                this.DeclareHeader(header, node, scope, names);
+                origins = names;
+            }
+
             var inherited = node is DeclarationContainerKoto && node.Parent is DeclarationContainerKoto parent ? HirTables.Symbol(parent)?.Schema : null;
             var genericCount = parameters.Count + (inherited?.GenericSlots.Count ?? 0);
             var originCount = origins.Count + (inherited?.Origins.Count ?? 0);

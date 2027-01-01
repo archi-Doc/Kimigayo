@@ -567,8 +567,8 @@ public class FrontEndSyntaxTest
     // construct's syntax error, in a parameter's Type and a requirement, and a selector's call stays one, the same in selected and excluded syntax.
     [Theory]
     [InlineData("func f(v: Y{a}<i32>) -> i32 => 0", "<i32>", 1)]
-    [InlineData("func f<T>(v: T) -> i32\n    T is Y{a}(b)\n    return 0", "(b)", 1)]
-    [InlineData("func f<T>(v: T) -> i32\n    T is Y{a}<i32>\n    return 0", "<i32>", 1)]
+    [InlineData("func f<T is Y{a}(b)>(v: T) -> i32\n    return 0", "(b)", 1)]
+    [InlineData("func f<s/T>(v: s/T) -> i32\n    T is Y{a}<i32>\n    return 0", "<i32>", 1)]
     [InlineData("contract E\n    func h(self: ref/Self)\n    effect K(a).h confined", "K(a)", 1)]
     public void AnOriginApplicationEndsANamedTypeInEverySelection(string declaration, string at, int count)
     {
@@ -630,7 +630,7 @@ public class FrontEndSyntaxTest
     [Theory]
     [InlineData("func f(v: K.(Y)) -> i32 => 0", "(Y)", "grouped Contract followed by its member Name")]
     [InlineData("func f<U>(u: U) -> i32\n    U.(K) is Copy\n    return 0", "(K)", "grouped Contract followed by its member Name")]
-    [InlineData("func f<T, U>(v: T) -> i32\n    T is U.(K)\n    return 0", "(K)", "grouped Contract followed by its member Name")]
+    [InlineData("func f<T is U.(K), U>(v: T) -> i32\n    return 0", "(K)", "grouped Contract followed by its member Name")]
     [InlineData("func f(x: i32) -> bool => x is K.(Y)", "(Y)", "grouped Contract followed by its member Name")]
     [InlineData("contract E\n    func h(self: ref/Self)\n    effect X.(Y) confined", "(Y)", "grouped Contract followed by its member Name")]
     [InlineData("func f(v: Api.N) -> i32\n    let r = v.(Y)\n    return 0", "(Y)", "grouped Contract followed by its member Name")]

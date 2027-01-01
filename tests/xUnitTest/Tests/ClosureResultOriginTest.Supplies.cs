@@ -500,7 +500,7 @@ public partial class ClosureResultOriginTest
     [InlineData("copied", "let w = Vk.init(W.init(s@move, c))\n    let q = w@ref\n    let r = q\n    let n = use(r)", "UnsatisfiedOriginRelation_Kd: let w = Vk.init(W.init(s@move, c)) | UnsatisfiedOriginRelation_Kd: let n = use(r)")]
     [InlineData("closure", "let g = func [s@move, c] () -> i32\n        let w = Vk.init(W.init(s@move, c))\n        return use(w@ref)\n    let n = g@move()", "UnprovenOriginRelation_Kd: let w = Vk.init(W.init(s@move, c)) | UnprovenOriginRelation_Kd: return use(w@ref)")]
     [InlineData("operator", "let w = Vk.init(W.init(s@move, c))\n    let m = use(w@ref)\n    let n = w + 1", "UnsatisfiedOriginRelation_Kd: let w = Vk.init(W.init(s@move, c)) | UnsatisfiedOriginRelation_Kd: let m = use(w@ref) | UnprovenConstraint_Kd: let n = w + 1")]
-    [InlineData("annotated", "var w: Option<Vk<W<((ref{origin x}/i32) -> i32), ref{origin y}/i32>>> = .None\n    w = .Some(Vk.init(W.init(s@move, GIVEN)))\n    let n = match w@ref\n        .Some(let v) => use(v)\n        .None => 0", "UnsatisfiedOriginRelation_Kd: w = .Some(Vk.init(W.init(s@move, own[0]@ref))) | UnprovenConstraint_Kd: w = .Some(Vk.init(W.init(s@move, own[0]@ref)))")]
+    [InlineData("annotated", "var slot: Option<ref{origin x}/i32> = .None\n    var w: Option<Vk<W<((ref{x}/i32) -> i32), ref{origin y}/i32>>> = .None\n    w = .Some(Vk.init(W.init(s@move, GIVEN)))\n    let n = match w@ref\n        .Some(let v) => use(v)\n        .None => 0", "UnsatisfiedOriginRelation_Kd: w = .Some(Vk.init(W.init(s@move, own[0]@ref))) | UnprovenConstraint_Kd: w = .Some(Vk.init(W.init(s@move, own[0]@ref)))")]
     public void AFormationHoldsByWhatAUseLeavesInItsBody(string form, string body, string records)
     {
         var program = "func sink(x: ref{static}/i32) -> i32 => 1\ngroup G\n    public let ten: i32 = 10\ncontract Gives\n    func go(self: ref/Self) -> i32\n" +
@@ -544,9 +544,9 @@ public partial class ClosureResultOriginTest
             "func runs<T is Gs<A, Q>, A, Q>(x: A, s: uniq/Q)\n    T.gs(x@move, s)\n" +
             "func item<T is Has, A, Q>(x: A, s: uniq/Q)\n    T.F is Gs<A, Q>\n    T.F.gs(x@move, s)\n" +
             "func app<F is Callable<(A, uniq/Q) -> ()>, A, Q>(f: ref/F, x: A, s: uniq/Q)\n    f(x@move, s)\n" +
-            $"func k(b: ref/i32, o: ref/i32) -> ref{{o}}/i32\n{premise}    let f = func [o, b] ()\n        var hh: Option<ref{{origin h}}/i32> = .None\n        var cc: Option<(ref{{origin c}}/i32) -> i32> = .None\n" +
+            $"func k(b: ref/i32, o: ref/i32) -> ref{{o}}/i32\n{premise}    let f = func [o, b] ()\n        var hh: Option<ref{{origin h}}/i32> = .None\n        var cc: Option<Ink{{origin c}}> = .None\n" +
             $"        let e0: Option<ref{{b}}/ref{{c}}/i32> = .None\n        let e: Option<ref{{h and o}}/ref{{c}}/i32> = .None\n        {(returned ? "return" : "let w =")} func [e, o] (z: ref{{b}}/i32) -> ref{{h and o}}/i32\n" +
-            $"            var y: ref{{h and o}}/i32 = o\n            {call}\n            return y\n{(returned ? "    let w = f@move()\n    return w(b)" : "        return w(b)\n    return f@move()")}\npublic func main() => ()\n";
+            $"            var y: ref{{h and o}}/i32 = o\n            {call}\n            return y\n{(returned ? "    let w = f@move()\n    return w(b)" : "        return w(b)\n    return f@move()")}\npublic func main() => ()\n" + LocalOriginClauseTest.InkType;
 
     // The program of the two theories above: `call` stands in a nested body, where z, b's value, y, a slot at t, and g, which relates the two, are in scope.
     private static string CalleeProgram(string premise, string call)

@@ -252,18 +252,18 @@ public class ParserOptimizationTest
     // header with only its clauses (SPEC 7.5's leading region) is no Body; a block holding an executable item stays its Body. Every other
     // declaration needs its Body, and its block is that Body, clauses only or not (SPEC 7.5, 14.2.1): a library declaration that does not
     // omit, and a user declaration, whose implementation Attributes are unknown, so its missing Body keeps its record. Probe is generic so
-    // that a constructor's clause is rooted in the declaring Type's parameter (SPEC 7.5).
+    // that a clause in the block is rooted in the declaring Type's parameter (SPEC 7.5).
     [Theory]
     [InlineData(true, "#Intrinsic(\"Abort\")\n    public func f() -> i32", 0, 0, false)]
     [InlineData(true, "#Unsupported\n    public func f() -> i32", 0, 0, false)]
     [InlineData(true, "#Lang(\"ArrayInit\")\n    public init(x: i32)", 0, 0, false)]
     [InlineData(true, "#Intrinsic(\"Abort\")\n    public init(x: i32)", 0, 0, false)]
-    [InlineData(true, "#Intrinsic(\"MakeObj\")\n    public func f<U>(value: U) -> i32\n        U is Copy", 0, 1, false)]
+    [InlineData(true, "#Intrinsic(\"MakeObj\")\n    public func f<U>(value: U) -> i32\n        T is Copy", 0, 1, false)]
     [InlineData(true, "#Lang(\"ArrayInit\")\n    public init(x: i32)\n        T is Copy", 0, 1, false)]
     [InlineData(true, "#Intrinsic(\"Abort\")\n    public func f() -> i32\n        return 1", 0, 0, true)]
     [InlineData(true, "#Lang(\"ArrayInit\")\n    public init(x: i32)\n        T is Copy\n        self.x = x", 0, 1, true)]
-    [InlineData(false, "#Intrinsic(\"MakeObj\")\n    public func f<U>(value: U) -> i32\n        U is Copy", 0, 1, true)]
-    [InlineData(true, "#Lang(\"ArrayInit\")\n    public func f<U>(value: U) -> i32\n        U is Copy", 0, 1, false)]
+    [InlineData(false, "#Intrinsic(\"MakeObj\")\n    public func f<U>(value: U) -> i32\n        T is Copy", 0, 1, true)]
+    [InlineData(true, "#Lang(\"ArrayInit\")\n    public func f<U>(value: U) -> i32\n        T is Copy", 0, 1, false)]
     [InlineData(true, "#Lang(\"ArrayInit\")\n    public func f() -> i32", 0, 0, false)]
     [InlineData(true, "#CallerLocation\n    public init(x: i32)", 1, 0, false)]
     [InlineData(true, "public func f() -> i32", 1, 0, false)]

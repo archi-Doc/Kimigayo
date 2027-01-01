@@ -19,6 +19,9 @@ public partial class LocalOriginClauseTest
 
     internal const string EqlType = "struct Eql {origin a, origin b}\n    a outlives b\n    b outlives a\n";
 
+    // A contravariant slot: a local of this Type declares the Name that a Function Type of a later one writes in an input (SPEC 15.3.4: no input of it declares one).
+    internal const string InkType = "struct Ink {origin s}\n    public let call: (ref{s}/i32) -> ()\n    public init(call: (ref{s}/i32) -> ()) => self.call = call@move\n";
+
     private const string RelHeader = "    Self is Copy\n    a outlives b\n    public let v: ref{a}/i32\n    public let w: ref{b}/i32\n    public init(v: ref{a}/i32, w: ref{b}/i32)\n        self.v = v\n        self.w = w\n";
 
     private const string RelMembers = "    public func conv(self: ref/Self, y: ref{a}/i32) -> ref{b}/i32 => y\n    public func pick(self: ref/Self, y: ref{b}/i32) -> ref{b}/i32 => y\n    public func n(self: ref/Self) -> i32 => 0\n";

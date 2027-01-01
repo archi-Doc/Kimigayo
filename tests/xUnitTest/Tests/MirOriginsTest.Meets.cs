@@ -149,7 +149,7 @@ public sealed partial class MirOriginsTest
     [InlineData("method", "s{y}/i32", "@ref")]
     [InlineData("getter", "s{y}/i32", "@ref")]
     [InlineData("function", "ref{y}/i32", "@owner+ref")]
-    [InlineData("function", "ref{y}/i32", "@ref", "((ref{origin y}/i32) -> i32, s{y}/i32)")]
+    [InlineData("function", "ref{y}/i32", "@ref", "((ref{y}/i32) -> i32, s{origin y}/i32)")]
     public void ACaseThatAloneTakesARegionIsJudgedAlone(string form, string carried, string cases, string place = "D{origin y}")
     {
         List<string> At(string given)
@@ -325,7 +325,7 @@ public sealed partial class MirOriginsTest
         var program = "struct K {origin s, origin t}\n    s outlives t\n    public let v: ref{s}/i32\n    public let w: ref{t}/i32\n    public init(v: ref{s}/i32, w: ref{t}/i32)\n        self.v = v\n        self.w = w\n" +
             $"func f<s/T>(a: ref/i32, g: ref/i32, h: ref/i32, m: ref/i32, q: Option<s/T>) -> {layer}{{g}}/i32\n    s is owner or ref\n    a outlives h\n    m outlives g\n    m outlives h\n{given}" +
             $"    var k: {(form == "side" ? "K{s: origin xS, t: g} = K.init(v: m, w: g)" : "Option<K{s: origin xS, t: g}> = .None")}\n" +
-            $"    var cy: Option<{(form == "side" ? "((ref{origin y}/i32) -> i32, s{y}/i32)" : form == "free" ? "s{origin y}/i32" : "ref{origin y}/i32")}> = .None\n    let e0: Option<ref{{y}}/ref{{xS}}/i32> = .None\n    let e1: Option<ref{{h}}/ref{{y}}/i32> = .None\n    let u: ref{{y and xS}}/i32 = a\n" +
+            $"    var cy: Option<{(form == "side" ? "((ref{y}/i32) -> i32, s{origin y}/i32)" : form == "free" ? "s{origin y}/i32" : "ref{origin y}/i32")}> = .None\n    let e0: Option<ref{{y}}/ref{{xS}}/i32> = .None\n    let e1: Option<ref{{h}}/ref{{y}}/i32> = .None\n    let u: ref{{y and xS}}/i32 = a\n" +
             (form is "none" or "free" ? "    var k2: Option<K{s: origin zS, t: g}> = .None\n    let e2: Option<ref{y}/ref{zS}/i32> = .None\n    return g\n" :
                 $"    let cc: Option<{(form == "case" ? "s" : "ref")}{{y}}/i32> = .None\n    let e = func [k@move, cc@move{(form == "capture" ? ", u] () -> ref{g}/i32 => u\n    return e()" : $"] (v: ref{{y and xS}}/i32) -> {layer}{{g}}/i32 => v{(layer == "s" ? "@follow@s" : string.Empty)}\n    return e(u)")}\n");
         var c = MirBuildTest.Compile(program + Main);

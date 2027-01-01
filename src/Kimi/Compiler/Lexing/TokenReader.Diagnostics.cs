@@ -236,12 +236,13 @@ public ref partial struct TokenReader
     /// <param name="form">The misplaced form.</param>
     /// <param name="span">The misplaced syntax; the current token by default.</param>
     /// <param name="repairs">The repair candidates the report offers (SPEC 23.1.3).</param>
+    /// <param name="related">The related locations, such as the place that the form belongs to.</param>
     /// <returns>The key of the Error that explains the recovery.</returns>
-    internal DiagnosticKey Unexpected(SyntaxForm form, SourceSpan? span = null, DiagnosticRepairFact[]? repairs = null)
+    internal DiagnosticKey Unexpected(SyntaxForm form, SourceSpan? span = null, DiagnosticRepairFact[]? repairs = null, DiagnosticRelatedFact[]? related = null)
     {
         var at = span ?? this.currentToken.Span;
         return this.Diagnostic.RecallError(at) ? this.Diagnostic.LastError!.Value
-            : this.Diagnostic.ReportSyntax(at, DiagnosticCode.MisplacedSyntax_Kd, form, null, this.CodeContext.SourceDocument, repairs: repairs);
+            : this.Diagnostic.ReportSyntax(at, DiagnosticCode.MisplacedSyntax_Kd, form, null, this.CodeContext.SourceDocument, related, repairs);
     }
 
     /// <summary>Forms the repair candidate that replaces one token with another (SPEC 23.1.3). The replacement is a complete token: a

@@ -242,6 +242,9 @@ public ref partial struct TokenReader
     /// (Parser.ParseItemList).</summary>
     internal List<Koto>? ListMarkers { get; set; }
 
+    /// <summary>Gets or sets a value indicating whether the current item is a directive's of its list, selected or not (Parser.ParseItemList).</summary>
+    internal bool InDirective { get; set; }
+
     /// <summary>Gets a value indicating whether the current position lies inside excluded syntax.</summary>
     internal readonly bool InExcludedSyntax => this.ExclusionDepth > 0;
 

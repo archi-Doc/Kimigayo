@@ -259,7 +259,7 @@ test('colors contextual keywords only in their contexts', () => {
 });
 
 test('colors Origin braces', () => {
-  const header = 'func pick(a: ref{origin near}/i32, b: ref{b.at}/i32) -> Pair{left: near and a, right: static}?';
+  const header = 'func pick {origin near} (a: ref{near}/i32, b: ref{b.at}/i32) -> Pair{left: near and a, right: static}?';
   expectScope(header, 'ref', 'storage.modifier.semantics', 1);
   expectScope(header, '{', 'punctuation.section.braces.begin');
   expectScope(header, 'origin', 'keyword.other.origin');
@@ -273,6 +273,7 @@ test('colors Origin braces', () => {
     assert.deepEqual(covering(kimi, header, name, occurrence).flatMap(token => token.scopes), ['source.kimi']);
   }
   expectScope('struct Join<T> {origin left, origin right}', 'origin', 'keyword.other.origin', 1);
+  expectScope('let kept: Option<ref{origin k}/i32> = .None', 'origin', 'keyword.other.origin');
   // The header of a callable stands before its inputs.
   for (const [line, keyword, scope] of [
     ['func cheapest {origin a} (shops: ref/Array<ref{a}/Prices>) -> ref{a}/i32', 'func', 'storage.type.function'],

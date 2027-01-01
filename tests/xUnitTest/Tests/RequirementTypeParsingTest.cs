@@ -205,7 +205,7 @@ public class RequirementTypeParsingTest
     [InlineData("(Box<i32>.(C).Element or)")]
     public void MalformedRequirementsReportSourceErrorsAndCannotEmit(string requirement)
     {
-        var source = $"func use<T>(value: T)\n    T is {requirement}\n    ()";
+        var source = $"func use<T is {requirement}>(value: T)\n    ()";
         var tree = ParseTestHelper.Parse(source);
         Assert.True(tree.Compilation.Diagnostics.HasErrors);
         Assert.All(TestDiagnostics.Of(tree), x => Assert.InRange(x.Span.Start, 0, source.Length));
