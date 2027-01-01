@@ -80,6 +80,8 @@ internal ref struct Tokenizer
     private int nonBlockDepth;
     private int sharedBodyIndentDepth;
     private int tokenAdded;
+    private int typeArgumentsReadEnd; // Up to where the last read of Type arguments has judged the text, and what it found (IsGenericOpen).
+    private bool readTypeArguments;
 
     // Only malformed input allocates this map. A failed lexical scan or wrong-kind closer explains the affected
     // grouping's synthesized close; delimiters opened by later source items remain independent.
@@ -259,6 +261,10 @@ internal ref struct Tokenizer
             TokenKind.GreaterThan => SyntaxForm.CloseAngleBracket,
             _ => SyntaxForm.CloseBracket,
         };
+
+    // Whether a token names a Type or a length, so that Type arguments may follow it or it may be one.
+    private static bool IsTypeName(TokenKind kind)
+        => kind.IsIdentifierOrContextualKeyword() || kind.IsPrimitiveType() || kind is TokenKind.Self or TokenKind.Underscore;
 
     /// <summary>Measures the ASCII identifier prefix: letters, digits, and underscores.</summary>
     /// <remarks>
@@ -1056,12 +1062,12 @@ EndOfFile:
     }
 
     /// <summary>
-    /// Determines whether the '&lt;' at the current position opens Type arguments or parameters: it follows a Name, adjacent to it in an
-    /// expression (SPEC 12.5.2), and its matching '&gt;' follows within the grouping that encloses it. Its content continues on a later
-    /// line only as SPEC F.4.1 lets the content of a delimiter continue, and a '&lt;' that is not adjacent, as in a declaration
-    /// <c>List &lt;T&gt;</c>, continues only when the line ends after it. Otherwise it is a comparison.
+    /// Determines whether the '&lt;' at the current position opens Type arguments or parameters (SPEC F.9.3): it follows a Name, adjacent
+    /// to it but in a Type or a declaration, and the text after it reads as a list (<see cref="ReadsAsTypeArguments"/>). Otherwise it is a comparison.
+    /// One read answers for every '&lt;' up to where it has judged the text: nested lists and repeated comparisons are read once, but a
+    /// comparison before a list that closes is read again.
     /// </summary>
-    private readonly bool IsGenericOpen()
+    private bool IsGenericOpen()
     {
         if (this.tokenCount == 0)
         {
@@ -1069,170 +1075,237 @@ EndOfFile:
         }
 
         var previous = this.tokens[this.tokenCount - 1];
-        if (!(previous.Kind.IsIdentifierOrContextualKeyword() || previous.Kind.IsPrimitiveType() || previous.Kind == TokenKind.Self))
+        if (!IsTypeName(previous.Kind) || (previous.Span.End != this.position && !this.IsTypePosition() && !this.IsDeclarationGenericContext()))
         {
             return false;
         }
 
-        var multiline = true;
-        if (previous.Span.End != this.position)
+        if (this.position >= this.typeArgumentsReadEnd)
         {
-            if (!this.IsDeclarationGenericContext())
-            {
-                return false;
-            }
-
-            var after = 1 + CountSpaces(this.span[1..]);
-            multiline = after >= this.span.Length || this.span[after] is Constants.CrChar or Constants.LfChar ||
-                (this.span[after] == Constants.SlashChar && after + 1 < this.span.Length && this.span[after + 1] == Constants.SlashChar);
+            this.readTypeArguments = this.ReadsAsTypeArguments(out var judged);
+            this.typeArgumentsReadEnd = this.position + judged;
         }
 
-        // Angle brackets count only outside nested groupings, whose own '<' is judged when it is read.
-        var depth = 1;
-        var nesting = 0;
-        var openingIndent = -1;
+        return this.readTypeArguments;
+    }
+
+    /// <summary>
+    /// Reads the text after the '&lt;' at the current position up to its '&gt;', as far as TypeArguments or GenericParameters can hold it
+    /// (SPEC F.5), and asks what follows (<see cref="MayFollowTypeArguments"/>). It is no parser of Types: it knows the last character
+    /// read, so whether a Type, a length or a Name has just ended, and how many '(' and '[' are open, outside which alone angle brackets
+    /// count. The content continues on a later line only as SPEC F.4.3 lets the content of a delimiter; in a Type position such a list is
+    /// one whatever follows it. On one line the parser reads a Type's list without asking.
+    /// </summary>
+    /// <param name="judged">The end, from the current position, of the text in which the answer holds for every '&lt;': a list's closer;
+    /// for a comparison, where the read ended or, once a '&gt;' has closed it, the last '&lt;' before that.</param>
+    /// <returns>Whether a list was read to its closer.</returns>
+    private readonly bool ReadsAsTypeArguments(out int judged)
+    {
+        var (depth, nesting, openingIndent) = (1, 0, -1);
+        var (open, closed) = (0, false); // The last '<' outside a group, and whether a '>' was read.
+        var last = Constants.LessThanChar;
+        judged = 0;
         for (var i = 1; i < this.span.Length; i++)
         {
+            judged = closed ? judged : i;
             var c = this.span[i];
+            var next = i + 1 < this.span.Length ? this.span[i + 1] : default;
+            var ended = !TokenHelper.IsSeparator(last) || last is '>' or ')' or ']' or '}' or '?';
             switch (c)
             {
-                case Constants.SlashChar when i + 1 < this.span.Length && this.span[i + 1] == Constants.SlashChar:
-                    {
-                        var end = this.span[(i + 2)..].IndexOfAny(Constants.CrChar, Constants.LfChar);
-                        if (end < 0)
-                        {
-                            return false;
-                        }
+                case Constants.SpaceChar:
+                    continue;
 
-                        i += end + 1; // The line break is read next.
-                        continue;
-                    }
-
-                case Constants.SlashChar when i + 1 < this.span.Length && this.span[i + 1] == Constants.AsteriskChar:
-                    {
-                        var end = this.span[(i + 2)..].IndexOf("*/");
-                        if (end < 0)
-                        {
-                            return false;
-                        }
-
-                        i += end + 3;
-                        continue;
-                    }
+                case Constants.SlashChar when next == Constants.AsteriskChar && this.span[(i + 2)..].IndexOf("*/") is >= 0 and var comment:
+                    i += comment + 3;
+                    continue;
 
                 case Constants.CrChar or Constants.LfChar:
+                case Constants.SlashChar when next == Constants.SlashChar:
+                    // The content continues on the next effective line when it is indented deeper than the line of the '<', or when the
+                    // closer stands at that line's indentation; any other line starts a new item, so no '>' there matches. A '<' with a
+                    // space before it that may still compare, as in `f(x: (a < b,`, continues only when its own line ends after it.
+                    if (openingIndent < 0)
                     {
-                        // The content continues on the next effective line when it is indented deeper than the line of the '<', or when
-                        // the closer stands at that line's indentation; any other line starts a new item, so no '>' there matches.
-                        if (!multiline)
+                        if (last != Constants.LessThanChar && this.tokens[this.tokenCount - 1].Span.End != this.position && !this.IsTypePosition())
                         {
                             return false;
                         }
 
-                        if (openingIndent < 0)
-                        {
-                            var lineStart = this.sourceText[..this.position].LastIndexOfAny(Constants.CrChar, Constants.LfChar) + 1;
-                            _ = CountIndentation(this.sourceText[lineStart..], out openingIndent, out _);
-                        }
-
-                        var next = this.NextEffectiveLine(i, out var indent);
-                        if (next < 0 || !(indent > openingIndent || (indent == openingIndent && this.span[next] == Constants.GreaterThanChar)))
-                        {
-                            return false;
-                        }
-
-                        i = next - 1;
-                        continue;
+                        var lineStart = this.sourceText[..this.position].LastIndexOfAny(Constants.CrChar, Constants.LfChar) + 1;
+                        _ = CountIndentation(this.sourceText[lineStart..], out openingIndent, out _);
                     }
 
-                case Constants.OpenParenthesisChar or Constants.OpenBracketChar or Constants.OpenBraceChar:
+                    var line = this.NextEffectiveLine(i, out var indent);
+                    if (line < 0 || !(indent > openingIndent || (indent == openingIndent && this.span[line] == Constants.GreaterThanChar)))
+                    {
+                        return false;
+                    }
+
+                    i = line - 1;
+                    continue;
+
+                case Constants.GreaterThanChar:
+                    (judged, closed) = (closed ? 0 : open, true);
+                    if (nesting == 0 && --depth == 0)
+                    {
+                        var list = (openingIndent >= 0 && this.IsTypePosition()) || this.MayFollowTypeArguments(this.span[(i + 1)..]);
+                        judged = list ? i : judged;
+                        return list;
+                    }
+
+                    break;
+
+                case Constants.LessThanChar when ended:
+                    (depth, open) = nesting == 0 ? (depth + 1, i) : (depth, open);
+                    break;
+
+                case Constants.OpenParenthesisChar or Constants.OpenBracketChar when !ended || last == Constants.CloseBraceChar: // After a Name, a call or an index.
                     nesting++;
-                    continue;
+                    break;
 
-                case Constants.CloseParenthesisChar or Constants.CloseBracketChar or Constants.CloseBraceChar:
-                    if (nesting-- == 0)
-                    {
-                        return false; // The enclosing grouping closes first.
-                    }
+                case Constants.CloseParenthesisChar or Constants.CloseBracketChar when nesting > 0:
+                    nesting--;
+                    break;
 
-                    continue;
+                case Constants.OpenBraceChar when this.span[i..].IndexOf(Constants.CloseBraceChar) is > 0 and var braces: // Origins.
+                    i += braces;
+                    c = Constants.CloseBraceChar;
+                    break;
 
-                case Constants.LessThanChar when nesting == 0:
-                    depth++;
-                    continue;
-
-                case Constants.MinusChar when i + 1 < this.span.Length && this.span[i + 1] == Constants.GreaterThanChar:
-                    i++; // '->' of a Function Type.
-                    continue;
-
-                case Constants.EqualsChar when i + 1 < this.span.Length && this.span[i + 1] == Constants.GreaterThanChar:
-                    if (nesting == 0)
-                    {
-                        return false; // An expression body; inside braces it binds an Origin name.
-                    }
-
+                case Constants.MinusChar when next == Constants.GreaterThanChar:
+                case Constants.ColonChar when next == Constants.ColonChar:
                     i++;
-                    continue;
+                    c = Constants.ColonChar; // A Type follows, and no length.
+                    break;
 
-                case Constants.GreaterThanChar when nesting == 0:
-                    if (i + 1 < this.span.Length && this.span[i + 1] == Constants.EqualsChar && this.span[i - 1] != Constants.GreaterThanChar &&
-                        (i + 2 == this.span.Length || this.span[i + 2] is not (Constants.EqualsChar or Constants.GreaterThanChar)))
-                    {
-                        return false; // `c>=d` compares: no expression goes on with a lone '=' after Type arguments, as with `==` or `=>`.
-                    }
+                case Constants.CommaChar:
+                case Constants.DotChar when next != Constants.DotChar:
+                case Constants.SlashChar or Constants.QuestionChar when ended:
+                case Constants.ColonChar or Constants.SemicolonChar when nesting > 0: // An input's Name; the task slot.
+                case Constants.SemicolonChar when this.IsDeclarationGenericContext(): // It ends no statement there, and is reported.
+                case Constants.PlusChar or Constants.MinusChar or Constants.AsteriskChar or Constants.PercentChar when nesting > 0: // A length.
+                    break;
 
-                    if (--depth == 0)
-                    {
-                        return true;
-                    }
-
-                    continue;
-
-                case Constants.SemicolonChar when nesting > 0 || this.IsDeclarationGenericContext():
-                    continue; // No statement ends inside a grouping or a declaration's generic list; the semicolon is reported there.
-
-                case Constants.SemicolonChar or Constants.EqualsChar or '"' or '\'':
+                case var _ when TokenHelper.IsSeparator(c):
                     return false;
+
+                default:
+                    var word = this.span.Slice(i, TokenHelper.WordLength(this.span[i..]));
+                    if (ended && word is "of" && nesting > 0)
+                    {
+                        c = Constants.CommaChar; // The element Type follows the length.
+                    }
+                    else if (char.IsAsciiDigit(c)
+                        ? ended || last is Constants.DotChar or Constants.ColonChar || (last == Constants.SlashChar && nesting == 0)
+                        : (ended && !this.span[..i].TrimEnd(Constants.SpaceChar).EndsWith("length")) || !IsTypeName(TokenHelper.GetKeywordOrIdentifierKind(word)))
+                    {
+                        return false;
+                    }
+                    else
+                    {
+                        c = word[^1];
+                    }
+
+                    i += word.Length - 1;
+                    break;
             }
+
+            last = c;
         }
 
         return false;
     }
 
-    // The first character of the next line after the line break at span[index] that holds more than spaces and a line comment,
-    // with that line's indentation; -1 at the end of the source.
-    private readonly int NextEffectiveLine(int index, out int indent)
+    // SPEC F.9.3, rule 3: whether the text after Type arguments in an expression starts with a '(', a '.', a token that begins no expression
+    // or, after an adaptation target, with + - * ^ [ or '..', as in `(a@Wrapping<i32> + b)`. A '>=' that leaves a lone '=' closes none.
+    private readonly bool MayFollowTypeArguments(ReadOnlySpan<char> text)
     {
-        var i = index;
-        while (true)
+        if (text is ['='] or ['=', not ('=' or '>'), ..])
         {
-            i += this.span[i] == Constants.CrChar && i + 1 < this.span.Length && this.span[i + 1] == Constants.LfChar ? 2 : 1;
-            i += CountIndentation(this.span[i..], out indent, out _);
-            if (i >= this.span.Length)
-            {
-                return -1;
-            }
+            return false; // The rest of a '>='.
+        }
 
-            if (this.span[i] is Constants.CrChar or Constants.LfChar)
-            {
-                continue;
-            }
+        text = text.TrimStart(Constants.SpaceChar);
+        while (text is ['/', '*', ..] && text[2..].IndexOf("*/") is >= 0 and var comment)
+        {
+            text = text[(comment + 4)..].TrimStart(Constants.SpaceChar);
+        }
 
-            if (this.span[i] == Constants.SlashChar && i + 1 < this.span.Length && this.span[i + 1] == Constants.SlashChar)
-            {
-                var end = this.span[i..].IndexOfAny(Constants.CrChar, Constants.LfChar);
-                if (end < 0)
-                {
-                    return -1;
-                }
+        var c = text.IsEmpty ? Constants.LfChar : text[0];
+        var next = text.Length > 1 ? text[1] : default;
+        switch (c)
+        {
+            case Constants.PlusChar or Constants.MinusChar or Constants.AsteriskChar or Constants.CaretChar when next is not (Constants.EqualsChar or Constants.GreaterThanChar):
+            case Constants.DotChar when next == Constants.DotChar:
+            case Constants.OpenBracketChar:
+                return this.KindBeforePath() == TokenKind.At;
 
-                i += end;
-                continue;
-            }
+            case Constants.ColonChar:
+                return next != Constants.ColonChar;
 
-            return i;
+            case Constants.DollarChar or '"' or '\'':
+                return false;
+
+            default:
+                return TokenHelper.IsSeparator(c) || TokenHelper.GetKeywordOrIdentifierKind(text[..TokenHelper.WordLength(text)])
+                    is TokenKind.And or TokenKind.Or or TokenKind.Is or TokenKind.As or TokenKind.In or TokenKind.Else;
         }
     }
+
+    // The first character of the next line after the end of the line at span[index], its line break or a line comment before that, that
+    // holds more than spaces and a line comment, with that line's indentation; -1 at the end of the source.
+    private readonly int NextEffectiveLine(int index, out int indent)
+    {
+        indent = 0;
+        while (this.span[index..].IndexOfAny(Constants.CrChar, Constants.LfChar) is >= 0 and var lineEnd)
+        {
+            index += lineEnd;
+            index += this.span[index..].StartsWith("\r\n") ? 2 : 1;
+            index += CountIndentation(this.span[index..], out indent, out _);
+            if (index < this.span.Length && this.span[index] is not (Constants.CrChar or Constants.LfChar) && !this.span[index..].StartsWith("//"))
+            {
+                return index;
+            }
+        }
+
+        return -1;
+    }
+
+    // The token before the path that ends at the current position and a `not` before that, as '@' in `x@ref/A.B`, or the word that declares it.
+    // A path may hold Origins, lists and groups, as `ref{a}/V<i32>.(C).W` does.
+    private readonly TokenKind KindBeforePath()
+    {
+        var depth = 0;
+        for (var i = this.tokenCount - 1; i >= 0; i--)
+        {
+            var kind = this.tokens[i].Kind;
+            var closes = kind switch
+            {
+                TokenKind.CloseBrace or TokenKind.CloseParenthesis or TokenKind.CloseBracket or TokenKind.GreaterThan => 1,
+                TokenKind.GreaterThanGreaterThan => 2,
+                TokenKind.OpenBrace or TokenKind.OpenParenthesis or TokenKind.OpenBracket => -1,
+                TokenKind.LessThan when this.tokens[i].OpensTypeArguments => -1,
+                _ => 0,
+            };
+            if (depth > 0 || (closes > 0 && this.tokens[i + 1].Kind is TokenKind.Dot or TokenKind.Slash or TokenKind.OpenBrace))
+            {
+                depth += closes;
+            }
+            else if (kind is TokenKind.Struct or TokenKind.Enum || !(IsTypeName(kind) || kind is TokenKind.Dot or TokenKind.ColonColon or TokenKind.Slash or TokenKind.Not))
+            {
+                return kind;
+            }
+        }
+
+        return TokenKind.Invalid;
+    }
+
+    // Whether the path before the '<' is a whole annotation or result, the operand of `is` or a declared Name, where every '<' begins a list
+    // (SPEC F.9.3). An argument's label looks like an annotation, but `f(x: a<b,` with a positional `c>=d)` behind it is no valid call; a
+    // Dictionary's key does too, and only a comparison as the next key would be read wrong.
+    private readonly bool IsTypePosition()
+        => this.KindBeforePath() is TokenKind.Colon or TokenKind.MinusGreaterThan or TokenKind.Is or TokenKind.Func or TokenKind.Struct or TokenKind.Enum;
 
     private readonly bool IsDeclarationGenericContext()
     {

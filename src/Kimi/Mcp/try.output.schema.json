@@ -22,11 +22,18 @@
         "errors": { "$ref": "#/$defs/count", "description": "Errors of all units, each once." },
         "warnings": { "$ref": "#/$defs/count" },
         "state": {
-          "description": "The files that were checked. now: read from the disk for this answer; else as an earlier answer showed them.",
+          "description": "The files that were checked. now: read from the disk for this answer; else as an earlier answer showed them, or a candidate, which try made in memory and wrote nowhere.",
           "type": "object",
           "required": ["number", "now"],
           "additionalProperties": false,
-          "properties": { "number": { "$ref": "#/$defs/number" }, "now": { "type": "boolean" } }
+          "properties": {
+            "number": { "$ref": "#/$defs/number" },
+            "now": { "type": "boolean" },
+            "candidate": { "const": true, "description": "The state was made by edits. With now: the disk is the same as that candidate." },
+            "from": { "$ref": "#/$defs/number", "description": "The state that this call edited." },
+            "seen": { "const": true, "description": "An earlier answer showed the same files as the disk's." },
+            "notCandidate": { "$ref": "#/$defs/number", "description": "With now: the candidate made last, which the files on the disk have not been since. This answer is not about it." }
+          }
         },
         "project": { "type": "string", "description": "The full path. Files below its folder are named from there, others by their full path or as compiler://..." },
         "target": { "type": "string", "description": "Absent where no target could be selected." },
@@ -66,6 +73,32 @@
           }
         },
         "lookedBelow": { "$ref": "#/$defs/lookedBelow" },
+        "edited": {
+          "description": "What the edits changed, in whole lines: one entry for each group of neighboring lines, or for a whole document. Absent without edits.",
+          "type": "object",
+          "required": ["count"],
+          "additionalProperties": false,
+          "properties": {
+            "count": { "$ref": "#/$defs/count" },
+            "since": { "$ref": "#/$defs/number", "description": "The state that was edited; it stands with items." },
+            "first": { "$ref": "#/$defs/first" },
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["at", "change"],
+                "additionalProperties": false,
+                "properties": {
+                  "at": { "$ref": "#/$defs/place", "description": "The exact place in the state that was edited." },
+                  "change": { "enum": ["Edited", "ReplacedWhole", "Created", "Deleted", "Unchanged"] },
+                  "shownFrom": { "type": "integer", "minimum": 1, "description": "The line of the state that was edited at which taken and given begin; absent where it is the first line of at, or of the document." },
+                  "taken": { "$ref": "#/$defs/shownText", "description": "The lines that stood there, without those at both ends that given has too, whatever their line ends. Absent where none is left." },
+                  "given": { "$ref": "#/$defs/shownText", "description": "The lines that stand there in the candidate, likewise. Edited or ReplacedWhole without taken and given: only line ends or the byte order mark differ." }
+                }
+              }
+            }
+          }
+        },
         "diagnostics": {
           "type": "object",
           "required": ["count"],
@@ -118,8 +151,8 @@
       "required": ["failure", "message"],
       "additionalProperties": false,
       "properties": {
-        "failure": { "enum": ["InvalidRequest", "NoLongerKept", "TooLarge"] },
-        "reason": { "enum": ["UnknownArgument", "BadArgument", "NoProject", "SeveralProjects", "UnknownTarget", "TargetNeeded", "AmbiguousBase", "StartWithoutBase", "StartPastTheEnd"] },
+        "failure": { "$ref": "#/$defs/failureKind" },
+        "reason": { "enum": ["UnknownArgument", "BadArgument", "NoProject", "SeveralProjects", "UnknownTarget", "TargetNeeded", "AmbiguousBase", "StartWithoutBase", "StartPastTheEnd", "EditsWithoutBase", "EditsWithStart"] },
         "argument": { "type": "string" },
         "message": { "type": "string" },
         "targets": { "type": "array", "items": { "type": "string" } },
@@ -131,10 +164,49 @@
           "properties": { "count": { "$ref": "#/$defs/count" }, "items": { "type": "array", "items": { "type": "string" } } }
         },
         "lookedBelow": { "$ref": "#/$defs/lookedBelow" },
+        "edits": {
+          "description": "The edits that cannot be made, of which the first names the failure. None of the call's edits was made.",
+          "type": "object",
+          "required": ["count", "items"],
+          "additionalProperties": false,
+          "properties": {
+            "count": { "$ref": "#/$defs/count" },
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["edit", "failure", "reason", "file", "message"],
+                "additionalProperties": false,
+                "properties": {
+                  "edit": { "type": "integer", "minimum": 1, "description": "The number of the edit in the proposal." },
+                  "failure": { "$ref": "#/$defs/failureKind" },
+                  "reason": { "enum": ["NoPlace", "SeveralPlaces", "AlreadyThere", "NotThere", "NotRead", "ProjectNotLoaded", "ConfigurationRefused", "ProjectOrLockFile", "DependencyFile", "OutsideTheProject", "NoSource", "SecondFileOfALoneSource", "BehindALink", "DiskNotAsked", "NoFileName", "NotUtf8", "SplitCharacter", "Overlap", "EditedTwice", "NotReadThere", "NotKnownThere"] },
+                  "file": { "type": "string" },
+                  "message": { "type": "string" },
+                  "searched": { "$ref": "#/$defs/place", "description": "Where the quotation was looked for." },
+                  "places": {
+                    "description": "Where it stands: how often, and the first places.",
+                    "type": "object",
+                    "required": ["count", "items"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "count": { "$ref": "#/$defs/count" },
+                      "items": {
+                        "type": "array",
+                        "items": { "type": "object", "required": ["at", "excerpt"], "additionalProperties": false, "properties": { "at": { "$ref": "#/$defs/place" }, "excerpt": { "$ref": "#/$defs/excerptLine" } } }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
         "next": { "$ref": "#/$defs/request" }
       }
     },
     "outcome": { "enum": ["Completed", "Blocked", "Faulted"], "description": "Of a unit, Completed: it was checked; Blocked: an input or the configuration could not be established, so it was not; Faulted: the compiler failed, which says nothing about its code. Of the answer: Faulted or else Blocked where a unit is, so the other unit may have been checked." },
+    "failureKind": { "enum": ["InvalidRequest", "NoLongerKept", "TooLarge", "PlaceNotDecided", "Conflict", "InvalidChangeSet"], "description": "PlaceNotDecided: a quotation does not stand there exactly once. Conflict: a document is there, or is not, against what the edit needs. InvalidChangeSet: the edit may not be made, or does not go together with another one." },
     "mode": { "enum": ["Product", "Test"] },
     "modes": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/mode" } },
     "count": { "type": "integer", "minimum": 0 },
@@ -182,6 +254,11 @@
       "required": ["line", "text", "start", "length"],
       "additionalProperties": false,
       "properties": { "line": { "type": "integer", "minimum": 1 }, "text": { "type": "string" }, "start": { "$ref": "#/$defs/count" }, "length": { "$ref": "#/$defs/count" } }
+    },
+    "shownText": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "text": { "type": "string", "description": "Absent for what is not UTF-8 or could not be read." }, "linesLeftOut": { "type": "integer", "minimum": 1, "description": "Lines that are left out behind the text, or cut." } }
     },
     "facts": {
       "type": "array",

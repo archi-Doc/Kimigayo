@@ -44,7 +44,10 @@ public static partial class Parser
     private static Koto ParseNamedCoreType(ref TokenReader reader)
     {
         var target = ParseConstraintSubject(ref reader);
-        if (OpensAdjacentTypeArguments(ref reader, target.Span))
+
+        // Every '<' here begins Type arguments (SPEC F.9.3); one with a space before it and no closer is told as the chained comparison
+        // that was meant.
+        if (reader.CurrentToken.OpensTypeArguments || (reader.CurrentTokenKind == TokenKind.LessThan && reader.CurrentTokenRange.Start == target.Span.End))
         {
             target = ParseGenericsPostfix(ref reader, target);
         }
