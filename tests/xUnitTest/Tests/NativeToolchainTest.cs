@@ -876,9 +876,9 @@ public sealed class NativeToolchainTest : IDisposable
         Action release = action == "release" ? held.Dispose : cancellation.Cancel;
         this.console.LineAction = ("Waiting for another build: " + lockPath, release);
         project.ProjectFile.Optimization = build == "O0" ? "O0" : "O2";
-        var built = build == "manifest"
+        var built = (build == "manifest"
             ? NativeToolchain.BuildManifest(paths.Manifest, (_, message) => this.console.WriteLine(message), cancellation.Token)
-            : project.Build(cancellation.Token);
+            : project.Build(cancellation.Token)).WaitAsync(TimeSpan.FromMinutes(1), TestContext.Current.CancellationToken); // Without its waiting line no one ends the wait.
         if (action == "cancel")
         {
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => built);

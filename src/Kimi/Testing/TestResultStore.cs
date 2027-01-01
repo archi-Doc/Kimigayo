@@ -4,7 +4,8 @@ namespace Kimi.Testing;
 
 // Result retention (IMPL 20.6.2: implementation-defined), result storage's last part: Prune deletes the oldest runs under the result root
 // until at most ten remain within 1 GiB, never an active run or a junction. A run's folder has its mark, `.kimi-test-run`, once its result
-// is stored; one whose run did not come to that, killed or unable to store, has the name that Kimi gives and the run's `.active`. Its output
+// is stored; one whose run did not come to that, killed or unable to store, has the name that Kimi gives and the run's `.active`. A run is as
+// old as its mark, so the one that has just stored is the youngest, however long it ran (PLAN G4369); without one, as its `.active`. Its output
 // failure names the root and the exception's type, never an entry it listed, which no read point checks (DECISIONS R9-M12; PLAN G1720);
 // any other exception propagates.
 internal static class TestResultStore
@@ -26,24 +27,25 @@ internal static class TestResultStore
         {
             try
             {
-                var runs = new List<(DirectoryInfo Directory, long Size)>();
+                var runs = new List<(DirectoryInfo Directory, DateTime Stored, long Size)>();
                 long total = 0;
                 foreach (var directory in new DirectoryInfo(root).EnumerateDirectories("run-*"))
                 {
                     var active = Path.Combine(directory.FullName, ".active");
+                    var mark = Path.Combine(directory.FullName, ".kimi-test-run");
+                    var marked = File.Exists(mark);
                     if ((directory.Attributes & FileAttributes.ReparsePoint) != 0 || IsActive(active) ||
-                        !(File.Exists(Path.Combine(directory.FullName, ".kimi-test-run")) ||
-                            (File.Exists(active) && Guid.TryParseExact(directory.Name.AsSpan("run-".Length), "N", out _))))
+                        !(marked || (File.Exists(active) && Guid.TryParseExact(directory.Name.AsSpan("run-".Length), "N", out _))))
                     {
                         continue;
                     }
 
                     var size = Size(directory);
-                    runs.Add((directory, size));
+                    runs.Add((directory, File.GetLastWriteTimeUtc(marked ? mark : active), size));
                     total = checked(total + size);
                 }
 
-                runs.Sort(static (a, b) => a.Directory.CreationTimeUtc.CompareTo(b.Directory.CreationTimeUtc));
+                runs.Sort(static (a, b) => a.Stored.CompareTo(b.Stored));
                 for (var i = 0; i < runs.Count && (runs.Count - i > 10 || total > 1073741824); i++)
                 {
                     // Enumerated immediate child, recognized as a run's, no active run or root junction.
