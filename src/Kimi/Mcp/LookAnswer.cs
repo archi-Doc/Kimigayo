@@ -40,7 +40,8 @@ internal sealed record LookAnswer
 
     public bool Checked { get; }
 
-    public required int Answer { get; init; }
+    /// <summary>Gets the number, which it has once it is whole.</summary>
+    public int Answer { get; init; }
 
     public required CheckedState State { get; init; }
 

@@ -32,13 +32,16 @@ internal sealed record HeldState(OpenedProject Project, string Id, Snapshot Snap
 {
     /// <summary>Gets the whole answers that were begun on the state: a continuation shows more of one.</summary>
     public Dictionary<(string Target, CheckMode? Mode, bool Debug, string? From), TryAnswer> Begun { get; } = [];
+
+    /// <summary>Gets the runs of the state that had not ended when the worker last looked (<see cref="ClientStates.Settle"/>). While there is one the state is held.</summary>
+    public List<RunExecution> Runs { get; } = [];
 }
 
 /// <summary>The states that are held, over all projects.</summary>
 /// <param name="States">The states, the one last asked for first.</param>
 internal sealed record HeldStates(HeldState[] States)
 {
-    /// <summary>How many states are held.</summary>
+    /// <summary>How many states are held beside those that are run.</summary>
     public const int Maximum = 8;
 
     /// <summary>How many digits of a state's identity a client sees at least.</summary>
@@ -50,7 +53,8 @@ internal sealed record HeldStates(HeldState[] States)
     public (HeldStates Held, HeldState[] Released) With(params HeldState[] states)
     {
         HeldState[] all = [.. states.Union(this.States)];
-        return (new([.. all.Take(Maximum)]), [.. all.Skip(Maximum)]);
+        HeldState[] released = [.. all.Where(static x => x.Runs.Count == 0).Skip(Maximum)];
+        return (new([.. all.Except(released)]), released);
     }
 
     /// <summary>Gets a state's number: the first digits of its identity, as many as tell it from every held state of its project.</summary>
@@ -68,11 +72,13 @@ internal sealed record HeldStates(HeldState[] States)
 }
 
 /// <summary>What the tools of one client remember: the projects that it asked about, the states that it can name by their numbers, and what it last knew of each file.
-/// Nothing is remembered of a request before its answer is sent (<see cref="Keep"/>), but for what its apply wrote.</summary>
+/// Nothing is remembered of a request before its answer is sent (<see cref="Keep"/>), but for what its apply wrote and what its run holds. The worker alone calls it, but for
+/// what a run's answer tells, beside it (<see cref="Telling"/>).</summary>
 /// <param name="folder">The folder in which a project's name is read and below which others are looked for.</param>
 internal sealed class ClientStates(string folder)
 {
     private readonly Dictionary<SourceIdentity, OpenedProject> opened = [];
+    private int answers;
 
     /// <summary>Gets the folder.</summary>
     public string Folder { get; } = folder;
@@ -80,11 +86,19 @@ internal sealed class ClientStates(string folder)
     /// <summary>Gets what the client last knew of each file on the disk, with which an answer on the disk's state compares, over all projects: two may share a file.</summary>
     public KnownFiles Known { get; } = new();
 
+    /// <summary>Gets the lock of <see cref="Known"/> and <see cref="Readings"/>, which is asked for behind the server's gate and before the runs'. Behind a reading the worker has both
+    /// alone, since no run's answer tells any more.</summary>
+    public Lock Telling { get; } = new();
+
+    /// <summary>Gets how often what the client knows of the files may have moved: with each reading of them, each apply, and each answer that tells a changed file. What was found
+    /// before the last one is not told any more.</summary>
+    public int Readings { get; private set; }
+
     /// <summary>Gets the states that are held.</summary>
     public HeldStates Held { get; private set; } = new([]);
 
-    /// <summary>Gets how many answers were sent that are remembered: the number of the last one. It counts over all projects, since one that was forgotten would begin anew.</summary>
-    public int Answers { get; private set; }
+    /// <summary>Gets the number given last (<see cref="Number"/>). It counts over all projects, since one that was forgotten would begin anew.</summary>
+    public int Answers => Volatile.Read(ref this.answers);
 
     /// <summary>Gets the target that a request chooses on a state. Without a configured target the check says why, as <c>kimi check</c> does, and a lone <c>.kimi</c> takes any.</summary>
     /// <param name="asked">The target that the request names, or null.</param>
@@ -122,6 +136,32 @@ internal sealed class ClientStates(string folder)
         string[] unwritten = !now || project.Made.Contains(state.Id) ? [] : [.. project.Made.Where(x => Array.Exists(held.States, y => y.Project == project && y.Id == x)).Select(x => held.Number(project, x))];
         return new(held.Number(project, state.Id), now, candidate ? true : null, from is null ? null : held.Number(project, from.Id), candidate && !now && project.Lineage.WasShown(state.Id) ? true : null, unwritten is [] ? null : unwritten);
     }
+
+    /// <summary>Gives an answer its number as it is formed. None is given twice: that of an answer which is not sent is nobody's.</summary>
+    /// <returns>The number.</returns>
+    public int Number() => Interlocked.Increment(ref this.answers);
+
+    /// <summary>Says that the files are read, or written, from here on.</summary>
+    public void Outdate()
+    {
+        lock (this.Telling)
+        {
+            this.Readings++;
+        }
+    }
+
+    /// <summary>Reads a project's files as they are now, for an answer.</summary>
+    /// <param name="project">The project.</param>
+    /// <returns>The disk's state.</returns>
+    public Snapshot Read(OpenedProject project)
+    {
+        this.Outdate();
+        return project.Session.Take();
+    }
+
+    /// <summary>Puts the states first whose runs have ended, before a request is looked at. They count among the others again, so the request lets go what is then too many, and
+    /// names it.</summary>
+    public void Settle() => this.Held = new([.. Array.FindAll(this.Held.States, static x => x.Runs.RemoveAll(static y => y.End.IsCompleted) != 0 && x.Runs.Count == 0).Union(this.Held.States)]);
 
     /// <summary>Gets the project that a request names, else what <c>kimi check</c> selects in the folder. The disk is not asked where the request names a held state and
     /// its project as the answer named it, so a state outlives its files.</summary>
@@ -186,14 +226,16 @@ internal sealed class ClientStates(string folder)
     /// <param name="others">The other states that it asks for, held or new, in the order in which they are kept longest.</param>
     /// <returns>What is held once the answer is sent, and what no longer is.</returns>
     public (HeldStates Held, HeldState[] Released) With(HeldState[] made, HeldState @base, params HeldState[] others)
-    {
-        return this.Held.With([.. made.SelectMany(x => Behind(x, @base.Id)), .. others.Prepend(@base).SelectMany(x => Behind(x, null))]);
+        => this.Held.With([.. made.SelectMany(x => this.Behind(x, @base.Id)), .. others.Prepend(@base).SelectMany(x => this.Behind(x))]);
 
-        IEnumerable<HeldState> Behind(HeldState state, string? from)
-        {
-            var first = state.Project.Lineage.From(state.Id, from);
-            return this.Held.States.Where(x => x.Project == state.Project && x.Id == first).Append(state);
-        }
+    /// <summary>Gives a state behind the held one from which it is to be written. What holds the one holds both.</summary>
+    /// <param name="state">The state, held or new.</param>
+    /// <param name="base">The state on which the edits of this request make it, or null.</param>
+    /// <returns>The two; the state alone where there is no other.</returns>
+    public IEnumerable<HeldState> Behind(HeldState state, string? @base = null)
+    {
+        var first = state.Project.Lineage.From(state.Id, @base);
+        return this.Held.States.Where(x => x.Project == state.Project && x.Id == first).Append(state);
     }
 
     /// <summary>Forms the request by which a candidate is written, as far as the client knows the disk.</summary>
@@ -205,6 +247,7 @@ internal sealed class ClientStates(string folder)
     /// <returns>The request, or why there is none.</returns>
     public ReadyRequest Request(HeldState candidate, HeldStates held, int answer, HeldState? @base, Snapshot? standing)
     {
+        using var telling = this.Telling.EnterScope();
         var (project, known, folder) = (candidate.Project, this.Known, Path.GetDirectoryName(candidate.Project.Input.Value)!);
         var id = project.Lineage.From(candidate.Id, @base?.Id);
         var number = id is null ? null : held.Number(project, id);
@@ -234,13 +277,25 @@ internal sealed class ClientStates(string folder)
         ApplyArguments Ready(HeldState state, AppliedDocument[] own) => new(SourceIdentity.Spelling(project.Input.Value), held.Number(project, state.Id), held.Number(project, candidate.Id), ApplyDocuments.Of(own, folder), answer);
     }
 
-    /// <summary>Remembers a request whose answer is sent, and what the answer told. A project is forgotten with its last state.</summary>
+    /// <summary>Remembers a request whose answer is sent: what it holds (<see cref="Hold"/>), and what the answer told (<see cref="Tell"/>).</summary>
     /// <param name="kept">What is held from now on, and what no longer is.</param>
     /// <param name="about">The state that the answer is about; of an answer about edits the one that they were made on.</param>
     /// <param name="now">Whether that state was read from the disk for this answer.</param>
     /// <param name="named">The changed files that the answer names, as it names them.</param>
+    /// <param name="number">The answer's number.</param>
     /// <param name="made">The candidates that the edits made; none without edits.</param>
-    public void Keep((HeldStates Held, HeldState[] Released) kept, HeldState about, bool now, IEnumerable<string> named, params HeldState[] made)
+    public void Keep((HeldStates Held, HeldState[] Released) kept, HeldState about, bool now, IEnumerable<string> named, int number, params HeldState[] made)
+    {
+        this.Hold(kept, about, now, made);
+        this.Tell(about, now, named, number);
+    }
+
+    /// <summary>Holds what a request asks for, and records how its states came about. A project is forgotten with its last state.</summary>
+    /// <param name="kept">What is held from now on, and what no longer is.</param>
+    /// <param name="about">The state that the request is about; of edits the one that they are made on.</param>
+    /// <param name="now">Whether that state was read from the disk for this request.</param>
+    /// <param name="made">The candidates that the edits make; none without edits.</param>
+    public void Hold((HeldStates Held, HeldState[] Released) kept, HeldState about, bool now, params HeldState[] made)
     {
         var project = about.Project;
         this.Held = kept.Held;
@@ -250,7 +305,6 @@ internal sealed class ClientStates(string folder)
             project.Session.Hold(state.Snapshot);
         }
 
-        this.Answers++;
         Array.ForEach(made, x => project.Lineage.Make(about.Id, x.Id));
         if (now)
         {
@@ -258,14 +312,32 @@ internal sealed class ClientStates(string folder)
         }
 
         project.Made = made.Length != 0 ? Array.ConvertAll(made, static x => x.Id) : now && project.Made.Contains(about.Id) ? [] : project.Made;
-        this.Known.Tell(about.Snapshot, now, named.Select(x => SourceIdentity.FromPath(Path.Combine(Path.GetDirectoryName(project.Input.Value)!, x))), this.Answers);
         foreach (var gone in kept.Released)
         {
             gone.Project.Session.Release(gone.Snapshot);
             if (!Array.Exists(kept.Held.States, x => x.Project == gone.Project))
             {
                 this.opened.Remove(gone.Project.Input);
-                this.Known.Forget(gone.Project.Input);
+                lock (this.Telling)
+                {
+                    this.Known.Forget(gone.Project.Input, kept.Held.States.Select(static x => x.Snapshot));
+                }
+            }
+        }
+    }
+
+    /// <summary>Records what an answer that is sent tells of the disk (<see cref="KnownFiles.Tell"/>).</summary>
+    /// <param name="about">The state that the answer is about.</param>
+    /// <param name="now">Whether that state was read from the disk for this answer.</param>
+    /// <param name="named">The changed files that the answer names, as it names them.</param>
+    /// <param name="number">The answer's number.</param>
+    public void Tell(HeldState about, bool now, IEnumerable<string> named, int number)
+    {
+        lock (this.Telling)
+        {
+            if (this.Known.Tell(about.Snapshot, now, named.Select(x => SourceIdentity.FromPath(Path.Combine(Path.GetDirectoryName(about.Project.Input.Value)!, x))), number))
+            {
+                this.Readings++;
             }
         }
     }
