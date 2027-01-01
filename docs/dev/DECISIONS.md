@@ -30584,6 +30584,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
       where the owner holds the document (two forms per site); an owner that carries the unit's input (state in every owner); one entry
       for every snapshot (a span names one document); a scan in `PathSource` (two lookups for one question); the `IsInput` union (it
       depends on the order for a document that is no input); keeping the records location-less (SPEC 23.1.1, DIAGNOSTICS rule 3).
+  - Amended by PLAN G4255 (Q-1932, 2027-01-01, W-786): the implicit project's formed configuration passes `DependencyConfiguration.Validate` as a loaded one does; each note is `ProjectLoadFailed_Kd`, independent of existence.
 - **R9-M31 A nil is no value (PLAN G1644)** (Middle, 2026-12-03; Major; under the owner's O-628 (c), IMPL 20.2 and SPEC 23.1.2;
   amends R9-M19 and R9-M15)
   - Rule: a setting or record field written as nil takes its Default, as an omitted key does, and its key still meets the repeat,
