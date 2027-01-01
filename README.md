@@ -144,7 +144,7 @@ Another client needs the same command, `kimi`, with the arguments `csp` and `--M
 
 - the verdict, and a list of what was **not** checked: other targets, the other `--Debug` setting where the code asks for it, projects that use this one, and that nothing was built or run;
 - each diagnostic once, with its place, its source line and its repairs;
-- the files that changed since the agent asked last;
+- the files that changed since the agent was last told of them;
 - a number for the state of the files that were checked. With this number as `base` the agent can check the same files again with another `target`, `mode` or `debug`, whatever was changed since. The eight states last asked for are kept.
 
 With `base` and `edits` the agent tries a change before it writes it:
