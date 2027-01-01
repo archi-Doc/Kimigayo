@@ -27,6 +27,12 @@ internal sealed class EditableSources
             DependencyConfiguration.Validate(project.ProjectFile, this.folder, out this.testSources).Count != 0 ? EditReason.ConfigurationRefused : null;
     }
 
+    /// <summary>Gets the project's own sources that are there, in command order; not where nothing of the project may be edited.</summary>
+    /// <returns>The documents, those outside the project's folder among them.</returns>
+    public SourceIdentity[] All()
+        => [.. DependencyConfiguration.OwnSources(this.snapshot.Read(InputKey.Listing(this.folder, InputKey.SourcePattern)).Names!, this.testSources, true)
+            .Select(static x => SourceIdentity.FromPath(x.Path)).Where(x => this.snapshot.StateOf(x)?.Absent != true)];
+
     /// <summary>Tells why a file may not be edited.</summary>
     /// <param name="file">The file.</param>
     /// <param name="own">The file as the project spells it, where it is one of its sources.</param>

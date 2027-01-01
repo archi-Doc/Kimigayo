@@ -18,6 +18,7 @@ public static partial class Parser
     internal static void SkipUnavailableDeclaration(ref TokenReader reader)
     {
         SkipItemForRecovery(ref reader);
+        reader.Written?.Omit(in reader);
         reader.ClearContext();
     }
 
@@ -26,6 +27,7 @@ public static partial class Parser
     internal static void SkipDeclarationLine(ref TokenReader reader)
     {
         reader.SkipLine(); // To the line boundary, so the enclosing item ends there and the next line keeps its own statement.
+        reader.Written?.Omit(in reader);
         reader.ClearContext();
     }
 

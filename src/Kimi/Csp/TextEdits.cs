@@ -228,6 +228,12 @@ internal static class TextEdits
     /// <returns>The lines.</returns>
     public static string Lines(SourceDocument text, int first, int count) => text.SourceText[Start(text, first)..Start(text, first + count)];
 
+    /// <summary>Gets where a line begins, or the end of the text behind the last one.</summary>
+    /// <param name="text">The text.</param>
+    /// <param name="line">The line, counted from 0.</param>
+    /// <returns>The offset.</returns>
+    public static int Start(SourceDocument text, int line) => line < text.LineCount ? text.LineStarts[line] : text.SourceText.Length;
+
     /// <summary>Gets the first lines of a text, as many as fit, each whole; of a first line that is too long by itself, the part around a place.</summary>
     /// <param name="text">The text.</param>
     /// <param name="lines">The most lines.</param>
@@ -251,6 +257,4 @@ internal static class TextEdits
 
     // The lines of a text, without the empty one behind a line end at its end.
     private static int Count(SourceDocument text) => text.LineCount - (text.LineStarts[^1] == text.SourceText.Length ? 1 : 0);
-
-    private static int Start(SourceDocument text, int line) => line < text.LineCount ? text.LineStarts[line] : text.SourceText.Length;
 }
