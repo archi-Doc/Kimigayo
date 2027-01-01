@@ -28,8 +28,8 @@ public readonly record struct Token
     public readonly bool IsMissing; // 1
 
     /// <summary>
-    /// Indicates whether this <c>&lt;</c> opens Type arguments or parameters: the tokenizer found its matching <c>&gt;</c> under the
-    /// layout rules (SPEC F.4.1, 12.5.2). The parser reads a <c>&lt;</c> in an expression as Type arguments only when this holds.
+    /// Indicates whether this <c>&lt;</c> opens Type arguments or parameters: the tokenizer read a list up to its <c>&gt;</c> (SPEC F.9.3,
+    /// F.4.3). The parser reads a <c>&lt;</c> in an expression as Type arguments only when this holds.
     /// </summary>
     public readonly bool OpensTypeArguments; // 1
 

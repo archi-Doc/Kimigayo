@@ -2070,8 +2070,8 @@ internal sealed class ContractFlow
         return !stands || this.Origins[node].OwnedType is null;
     }
 
-    /// <summary>Gets whether the declarations prove that one node outlives another; each does itself. A Loan at the first may then stand at the second, which
-    /// is not all that <see cref="Rows"/> say.</summary>
+    /// <summary>Gets whether the declarations, or the relations of the nested body that forms the graph, prove that one node outlives another; each does itself. A Loan at the first may then stand at
+    /// the second by the declarations, which is not all that <see cref="Rows"/> say; by a nested body's relations alone it does not.</summary>
     /// <param name="from">The node that outlives.</param>
     /// <param name="to">The node outlived.</param>
     /// <returns>Whether they do.</returns>
