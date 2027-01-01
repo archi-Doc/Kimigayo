@@ -3959,3 +3959,11 @@ public func main()
 - **Today:** `UnboundTypeArgument_Kd` at every call without written Types, a number and a stored pair alike; dev's own. Written Types are the way out.
 - **Cause:** `s` and `T` are both told, the pair is not put together from them.
 - **Why it is not fixed:** nobody's program, no harm. (Q-1965, 2027-01-01)
+
+## UC320 A list forty deep beside a part with a `drop` gets the depth limit though no Loan is lost
+
+- **Program:** `artifacts/units/q1949/n0/deep40-list-beside-v`.
+- **Right by SPEC:** valid.
+- **Today:** `OwnershipDepthLimit_Kd`; accepted until Q-1811 (W-787).
+- **Cause:** a walk that ends at 32 levels says so now (PLAN G4355 was harm by the same silence).
+- **Why it is not fixed:** far too deep, no harm. (Q-1811, 2027-01-01)
