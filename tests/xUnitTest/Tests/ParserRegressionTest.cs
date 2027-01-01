@@ -1037,6 +1037,7 @@ public class ParserRegressionTest
     [InlineData("func f<T, U>(x: T)\n    #if true\n        T is Copy\n        func g<V>(y: V)\n            V is Copy\n            ()\n    ()", 1)]
     [InlineData("struct S<T, U>\n    #if false\n        T is Copy\n    U is Copy\n    let x: i32", 1)]
     [InlineData("contract C\n    #if true\n        func g<U>(x: U)\n            U is Copy", 1)]
+    [InlineData("struct Box<T>\n    #if true\n        struct In<U>\n            U is Copy\n            let u: U\n        T is Owned\n    let t: T", 1)] // Behind a declaration the list is the directive's again.
     [InlineData("func f<F, s/T>(job: F, x: s/T)\n    F is Callable<() -> i32>\n        effect confined\n    s is owner\n    T is Copy\n    F.(C).Item is Copy\n    ()", 0)]
     [InlineData("func f<T>(x: T)\n    #switch\n        #case true\n            T is Copy\n        #case _\n            T is Owned\n    ()", 0)]
     [InlineData("struct S<E>\n    Self is C when E is Copy\n    let x: i32\n    init()\n        E is Copy\n        self.x = 1", 0)]
