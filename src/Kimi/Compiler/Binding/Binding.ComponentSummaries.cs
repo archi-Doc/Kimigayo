@@ -218,23 +218,17 @@ public sealed partial class Binding
         }
     }
 
-    // The node that a part of an instance is read by, with the subject its own parts are mapped through: that of the binding which a conformance gives its innermost
-    // step in the asking scope (ProjectionReading, whose identity judge gives what a premise names instead). Null where the part is asked itself: no
-    // projection from a constructed root, one whose own proposition a premise decides, and one that no node decides: BindingNode's limits, and what
-    // the path's scope leaves open (Unresolved), which the asking scope can know.
+    // The node that a part of an instance is read by, with the subject its own parts are mapped through: that of the binding which a conformance
+    // gives its innermost step in the asking scope (ProjectionReading, whose identity judge gives what a premise names instead). Null where the
+    // part is asked itself: no projection from a constructed root; one that a premise decides, by the binding's Type there, one step formed (SPEC
+    // 8.3.2, Exact assumption); and one that no node decides: BindingNode's limits, and what the path's scope leaves open (Unresolved), which the
+    // asking scope can know.
     private (ComponentSummary Node, BoundType Subject)? InstanceNode(BoundType part, CapabilityWork work)
-    {
-        if (part.Kind != BoundTypeKind.AssociatedProjection || InnermostStep(part, out var later) is not { } step || step.Components[0].IsAbstract ||
-            this.ProjectionReading(step, work.Scope, QuerySite.Nested) is not { Subject: not null } outcome ||
-            this.BindingNode(null, outcome, part, work.Intrinsic.Intrinsic, later, 0) is not var (key, subject) ||
-            this.Supply(this.NormalizeProofConstraint(this.Proposition(part, work.Intrinsic), work.Scope, out _), work.Scope) is not { Positive: false, Negative: false })
-        {
-            return null;
-        }
-
-        var node = this.Summary(key);
-        return node.Unresolved ? null : (node, subject);
-    }
+        => part.Kind == BoundTypeKind.AssociatedProjection && InnermostStep(part, out var later) is { } step && !step.Components[0].IsAbstract &&
+            this.ProjectionReading(step, work.Scope, QuerySite.Nested) is { Type: { } binding, Subject: { } receiver } outcome &&
+            this.StoredType(binding, receiver) is { } bound &&
+            this.Supply(this.Proposition(this.WithInnermost(part, later, bound), work.Intrinsic), work.Scope) is { Positive: false, Negative: false } &&
+            this.BindingNode(null, outcome, part, work.Intrinsic.Intrinsic, later, 0) is var (key, subject) && this.Summary(key) is { Unresolved: false } node ? (node, subject) : null;
 
     // SPEC 23.1.1 (DECISIONS BU-76, BU-81): each site a settled proof needed fails its stored Type: in Binding.Check's Final prologue,
     // where a derived use held on it is settled, and again after the producers' loop for the sites its checks needed. The counting
