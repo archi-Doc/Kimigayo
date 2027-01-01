@@ -181,13 +181,15 @@ internal sealed partial class InstanceCollector
     }
 
     // SPEC 13.4 (DECISIONS R5-M166): a tuple operator's call runs the comparison item of its Self under its mode (the callee's Arg), the
-    // Builtin target its requirement selects for a composite Self, keyed by the settled Self at the template and, where the instance makes
-    // that another, the calling item's instance (SPEC 13.4's generic rule: the template decides which leaves run a Contract mapping), represented
-    // by the target's substitution (one Abi per key, R5-M126); the call is a use of each Tuple it compares past its operands' storage
-    // (Uses); any other target is a broken contract.
-    private int Compared(int item, SourceRef subject, in MirCallee callee, in RequirementTarget target)
+    // Builtin target its requirement selects for a composite Self, keyed by the settled Self at the template, in the Semantics case of the item's
+    // view (SPEC 8.15.2), and, where the instance makes that another, the calling item's instance (SPEC 13.4's generic rule: the template
+    // decides which leaves run a Contract mapping), represented by the target's substitution (one Abi per key, R5-M126); the call is a use
+    // of each Tuple it compares past its operands' storage (Uses); any other target is a broken contract.
+    private int Compared(MirBody body, int item, SourceRef subject, in MirCallee callee, in RequirementTarget target)
     {
-        var template = this.types.Settled(callee.Subst!.Self!);
+        _ = this.cases.Select(body, this.Set.Items[item].View);
+        var template = this.types.Settled(this.cases.Compared(callee.Subst!.Self!));
+        this.cases.Deselect();
         if (target.Kind == RequirementTargetKind.Builtin)
         {
             this.uses.Clear();

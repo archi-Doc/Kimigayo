@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Kimi.Checking;
 using Kimi.Csp;
@@ -110,13 +111,15 @@ public sealed class McpAnswerTest
         {
             Assert.InRange(parts, 0, 60);
             var (text, json) = AnswerPage.Cut(whole with { State = new("0123456789ab", true) }, next, out _, maximum);
-            var part = JsonSerializer.Deserialize(json, McpJsonContext.Plain.TryAnswer)!;
+            var read = JsonNode.Parse(json)!.AsObject();
+            next = read["part"]?["next"].Deserialize(McpJsonContext.Plain.TryArguments); // An answer names a request of any tool, so it is read by itself.
+            read.Remove("part");
+            var part = read.Deserialize(McpJsonContext.Plain.TryAnswer)!;
             McpTestClient.AssertForms(JsonElement.Parse(json), text, maximum);
             codes.AddRange((part.Diagnostics.Items ?? []).Select(static x => x.Code));
             files.AddRange((part.Changed?.Items ?? []).Select(static x => x.File));
             Assert.Equal((40, 30), (part.Diagnostics.Count, part.Changed!.Count));
             Assert.DoesNotContain(0, new[] { part.Diagnostics.Items?.Length, part.Changed.Items?.Length }); // Of a list that begins behind the cut only the number is told.
-            next = part.Part?.Next;
             Assert.True(next is null || text.Length > maximum / 3, text);
         }
 
@@ -132,10 +135,10 @@ public sealed class McpAnswerTest
         var asked = new TryArguments(whole.Project, Base: "0123456789ab");
         Assert.Contains("\"start\":\"diagnostics:2\"", AnswerPage.Cut(whole, asked, out _, 2_000).Json, StringComparison.Ordinal);
         var failure = Assert.Throws<TryException>(() => AnswerPage.Cut(whole, asked with { Start = "diagnostics:2" }, out _, 2_000)).Failure;
-        Assert.Equal((TryFailureKind.TooLarge, "diagnostics:3"), (failure.Failure, failure.Next!.Start));
+        Assert.Equal((TryFailureKind.TooLarge, "diagnostics:3"), (failure.Failure, ((TryArguments)failure.Next!).Start));
         var (text, json) = AnswerPage.Cut(failure, new("Nothing was checked.", string.Empty));
         McpTestClient.AssertForms(JsonElement.Parse(json), text, AnswerPage.Maximum);
-        Assert.Contains("\"code\":\"C\"", AnswerPage.Cut(whole, failure.Next, out _, 2_000).Json, StringComparison.Ordinal);
+        Assert.Contains("\"code\":\"C\"", AnswerPage.Cut(whole, (TryArguments)failure.Next, out _, 2_000).Json, StringComparison.Ordinal);
     }
 
     // Of several proposals every one shows its verdict, its counts and its request, and as many diagnostics as its share holds: one that is too large leaves the

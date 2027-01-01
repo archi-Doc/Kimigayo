@@ -384,15 +384,11 @@ internal sealed record ChangeSet(IReadOnlyList<PathChange> Changes, IReadOnlyLis
         var place = (edit as DocumentEdit.Splice)?.Place ?? default;
         if (edit is DocumentEdit.Replace { Quotation: var quotation, Within: var within } && text is not null)
         {
-            var range = within ?? new(0, text.SourceText.Length);
-            var places = TextEdits.Find(text, quotation).FindAll(x => range.Start <= x.Start && x.End <= range.End);
-            if (places is not [var one])
+            (var failure, place) = DeclarationPlaces.Find(number, file, text, quotation, within);
+            if (failure is not null)
             {
-                FoundPlace[] shown = [.. places.Take(MaximumPlaces).Select(x => text.GetSourceRange(x)).Select(x => new FoundPlace(file, x, DiagnosticOwner.ExcerptLine(text, x)))];
-                return (new(number, shown.Length == 0 ? EditReason.NoPlace : EditReason.SeveralPlaces, file, 0, text.GetSourceRange(range), places.Count, shown), null);
+                return (failure, null);
             }
-
-            place = one;
         }
 
         // The text is one that a file can hold.

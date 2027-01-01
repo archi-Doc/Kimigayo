@@ -840,7 +840,7 @@ public sealed class McpApplyAnswerTest : IAsyncLifetime
         Array.ForEach(files, x => this.Write(x, "// mine\n"));
         (json, text) = await this.Apply(s0, s3, files, []);
         Assert.Contains(" And 297 more.\n", text, StringComparison.Ordinal);
-        Assert.Contains("\nCHANGED (300): none is listed, for lack of room.\nThe next answer of try on the files names those that this one does not.\n", text, StringComparison.Ordinal);
+        Assert.Contains("\nCHANGED (300): none is listed, for lack of room.\nThe next answer on the files names those that this one does not.\n", text, StringComparison.Ordinal);
         string[] told = [.. json.GetProperty("documents").GetProperty("items").EnumerateArray().Select(static x => x.GetProperty("file").GetString()!)];
         Assert.InRange(told.Length, 40, 100);
         var rest = (await this.client.TryAsync(new { project = "App.kimiproj", mode = "Product" })).Json.GetProperty("changed");
