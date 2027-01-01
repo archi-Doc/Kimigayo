@@ -234,7 +234,8 @@ public partial class ContractBindingTest
     // held clause, judged after completion, is that one record; the bindings it would name rest on it (rule W).
     // R7-E5 W3 (SPEC 9.7.1, 9.7.3): a reference failed by a part holds that part's failure in every position, and neither it nor the
     // projection, parent, requirement or specification over it adds a record: failed Type arguments (arg), below a root name (root), a
-    // failed qualifier (qual), a member path that resolves both ways (amb), each beside its valid twin.
+    // failed qualifier (qual), each beside its valid twin. A nested Contract with Type arguments is no associated Type of its Name (SPEC 9.7), so
+    // its projection lacks its evidence alone (amb).
     [Theory]
     [InlineData("a1", "contract K<T>\n    func k(self: ref/Self) -> i32\ncontract A: K", "TypeMismatch_Kd: K")]
     [InlineData("a1t", "contract K<T>\n    func k(self: ref/Self) -> i32\ncontract A: K<i32>", "")]
@@ -245,7 +246,7 @@ public partial class ContractBindingTest
     [InlineData("projection-root", "contract C<V>\n    associate X\nfunc f<T>(x: T.(::C<Missing>).X) -> i32 => 0", "UnresolvedBinding_Kd: Missing")]
     [InlineData("projection-qual", OuterC + "func f<T>(x: T.(Outer<Missing>.C).X) -> i32 => 0", "UnresolvedBinding_Kd: Missing")]
     [InlineData("projection-qual-v", OuterC + "func f<T>(x: T.(Outer<i32>.C).X) -> i32\n    T is Outer<i32>.C\n    return 0", "")]
-    [InlineData("projection-amb", "contract K\n    associate Item\nstruct S\n    Self is K\n    associate Item is i64\n    public contract Item<V>\n        associate X\nfunc f<T>(x: T) -> i32\n    let a: Option<T.(S.Item<i32>).X> = .None\n    return 0", "AmbiguousBinding_Kd: S.Item")]
+    [InlineData("projection-amb", "contract K\n    associate Item\nstruct S\n    Self is K\n    associate Item is i64\n    public contract Item<V>\n        associate X\nfunc f<T>(x: T) -> i32\n    let a: Option<T.(S.Item<i32>).X> = .None\n    return 0", "UnprovenConstraint_Kd: T.(S.Item<i32>).X")]
     [InlineData("projection-amb-v", "struct S\n    public contract Item<V>\n        associate X\nfunc f<T>(x: T) -> i32\n    T is S.Item<i32>\n    let a: Option<T.(S.Item<i32>).X> = .None\n    return 0", "")]
     [InlineData("requirement-qual", OuterC + "struct S<U>\n    U is Outer<Missing>.C", "UnresolvedBinding_Kd: Missing")]
     [InlineData("specification-arity", "contract C<V>\n    associate X\nstruct S\n    Self is C<i32>\n    associate C.X is i32", "AssociatedTypeInferenceFailed_Kd: Self is C<i32> | TypeMismatch_Kd: C")]
@@ -1127,6 +1128,24 @@ public partial class ContractBindingTest
     [InlineData("contract Marker\ncontract C\n    associate Item\n    func f(self: ref/Self) -> i32\nstruct S\n    Self is C\n    associate C.Item is i32 and Marker\n    var x: i32\n    public func f(self: ref/Self) -> i32 => 1", "UnsatisfiedConstraint_Kd")] // c1-spec
     [InlineData("contract C: Copy\n    func f(self: ref/Self) -> i32\nstruct S\n    Self is Copy\n    Self is C\n    var x: i32", "MissingContractImplementation_Kd")] // c1-k-m-copy
     public void ARefutedPartKeepsItsRecordBesideTheChecksOwnRecords(string source, string codes) => AssertBindingCodes(source, codes);
+
+    // SPEC 8.6.3, 9.1, 23.1.2: each requirement that a Type fails is a record at the one clause, and its last fact names the requirement: the Contract, the
+    // Name and a function's Type parameters and input Types, which tell overloads apart. So does one that fails an Origin condition or a Callable premise.
+    [Theory]
+    [InlineData("contract C\n    func put(self: ref/Self, x: i32) -> i32\n    func put(self, x: string) -> i32\nstruct S\n    Self is C", "Missing C.put(ref/Self, i32) | Missing C.put(ref/Self, string)")]
+    [InlineData("contract C\n    func one() -> i32\n    func take<T, s/U>(x: T, y: Option<s/U>)\nstruct S\n    Self is C", "Missing C.one() | Missing C.take<T, s/U>(T, Option<s/U>)")]
+    [InlineData("contract P\n    func f(self: ref/Self) -> i32\ncontract C: P\n    func f(self: ref/Self) -> i32\nstruct S\n    Self is C", "Missing P.f(ref/Self) | Missing C.f(ref/Self)")]
+    [InlineData("contract C\n    func one(self: ref/Self) -> i32\n    func two(self: ref/Self) -> i32\nstruct S\n    Self is C\n    public func one(self: ref/Self) -> bool => true\n    public func two(self: ref/Self) -> bool => true", "Incompatible C.one(ref/Self) | Incompatible C.two(ref/Self)")]
+    [InlineData("contract C\n    property width: i32 has get\n    property height: i32 has get\nstruct S\n    Self is C", "Incompatible C.width | Incompatible C.height")]
+    [InlineData("contract C\n    func one(self: ref/Self, x: i32) -> i32\n    func two(self: ref/Self, x: i32) -> i32\nstruct S<T>\n    Self is C when T is i32\n    public func one(self: ref/Self, x: i32) -> i32 => 1\n    public func one(self: ref/Self, x: T) -> i32 => 2\n    public func two(self: ref/Self, x: i32) -> i32 => 1\n    public func two(self: ref/Self, x: T) -> i32 => 2", "Ambiguous C.one(ref/Self, i32) | Ambiguous C.two(ref/Self, i32)")]
+    [InlineData("contract C\n    associate X\nstruct S\n    internal alias Mine = Self.X\n    Self is C\n    associate X is Mine", "InvalidAssociatedType C.X")]
+    [InlineData("group A\n    public contract C\n        func f(self: ref/Self) -> i32\ngroup B\n    public contract C\n        func f(self: ref/Self) -> i32\ncontract D: A.C, B.C\nstruct S\n    Self is D", "Missing A.C.f(ref/Self) | Missing B.C.f(ref/Self)")]
+    [InlineData("contract Codec\n    func read(self: ref/Self) -> i32\n    func read<T>(self: ref/Self) -> Option<T>\nstruct Buffer\n    Self is Codec\n    let size: i32", "Missing Codec.read(ref/Self) | Missing Codec.read<T>(ref/Self)")]
+    [InlineData("contract Desk\n    associate Finder{origin o}\n    func show {origin u} (self: ref/Self, find: ref/Self.Finder{u}) -> ref{u}/string\n    func show {origin u} (self: ref/Self, find: ref/Self.Finder{u}, times: i32) -> ref{u}/string\nstruct Find {origin x, origin o}\n    public let first: (ref{x}/Array<string>) -> ref{o}/string\nstruct Names {origin x}\n    Self is Desk\n    associate Finder{origin o} is Find{x: x, o: o}\n    let all: ref{x}/Array<string>\n    public func show(self: ref/Self, find: ref/Find{x: x}) -> ref{find.o}/string => find.first(self.all)\n    public func show(self: ref/Self, find: ref/Find{x: x}, times: i32) -> ref{find.o}/string => find.first(self.all)", "Incompatible Desk.show(ref/Self, ref/Self.Finder{u}) | Incompatible Desk.show(ref/Self, ref/Self.Finder{u}, i32)")]
+    [InlineData("contract Mapper\n    func map<F>(self: ref/Self, f: ref/F) -> i32\n        F is Callable<(i32) -> i32>\n    func map<F>(self: ref/Self, f: ref/F, from: i32) -> i32\n        F is Callable<(i32) -> i32>\nstruct Table\n    Self is Mapper\n    let size: i32\n    public func map<F>(self: ref/Self, f: ref/F) -> i32\n        F is Callable<(i32) -> i32>\n            effect confined\n        return f(1)\n    public func map<F>(self: ref/Self, f: ref/F, from: i32) -> i32\n        F is Callable<(i32) -> i32>\n            effect confined\n        return f(from)", "Incompatible Mapper.map<F>(ref/Self, ref/F) | Incompatible Mapper.map<F>(ref/Self, ref/F, i32)")]
+    public void AConformancesRecordNamesItsRequirement(string source, string records)
+        => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.Check(source + "\n").Diagnostics.Where(static x => x.Related?.Any(static related => related.Role == "requirement") == true).Select(static x =>
+            $"{x.Code.Replace("ContractImplementation_Kd", null, StringComparison.Ordinal).Replace("Binding_Kd", null, StringComparison.Ordinal).Replace("_Kd", null, StringComparison.Ordinal)} {(x.Reason is [.., { Name: "requirement" } fact] ? fact.Value : "no fact")}")));
 
     // SPEC 8.3.1, 8.6.3, 23.1.2 (Q-1830; PLAN G893, G1352): a conformance whose comparison with a requirement is an Error rests on what failed, and has
     // no record beside it: an attribute that is not read, on the declaration, on a parameter or on a Property; a misspelled Type or Contract name in the

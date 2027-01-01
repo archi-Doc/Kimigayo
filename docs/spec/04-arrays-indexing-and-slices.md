@@ -58,8 +58,7 @@ The Type the places form is then the whole's expected Type, and every literal in
 An initialized local `let` or `var` may write `_` for the length, the element Type or both in a fixed-array annotation, at any depth of written fixed-array structure. The initializer alone must determine every hole: a length hole takes the literal's element count or the initializer's fixed-array length; an element hole and an inner literal without a written fixed-array expectation take their Types by the place rule above. All elements must agree; a mismatch is an error, never a fallback to `Array<T>`. A written part of the annotation is an expectation for the initializer, also for inference through a callee's signature. Holes are forbidden in uninitialized declarations, signatures, Fields, static storage and explicit generic arguments.
 
 ```kimi
-func zeros<T>() -> [3 of T]
-    T is PrimitiveInteger
+func zeros<T is PrimitiveInteger>() -> [3 of T]
     return [3 of 0]
 
 var values: [_ of i32] = [1, 2, 3]                       // [3 of i32]

@@ -28,8 +28,7 @@ public struct UniqSlice<T> {origin source}
         unsafe => return Raw.slice(self.storage, self.count)
 
     #CallerLocation
-    public func slice<R>(self: ref/Self, range: R) -> Slice<T>{self}
-        R is PositionRange
+    public func slice<R is PositionRange>(self: ref/Self, range: R) -> Slice<T>{self}
         return self.slice()[range]
 
     /// Reborrows this view exclusively; even an empty result retains its parent Loan.
@@ -37,8 +36,7 @@ public struct UniqSlice<T> {origin source}
         return UniqSlice<T>.init(Storage.borrowStorageUniq(self))
 
     #CallerLocation
-    public func sliceUniq<R>(self: uniq/Self, range: R) -> UniqSlice<T>{self}
-        R is PositionRange
+    public func sliceUniq<R is PositionRange>(self: uniq/Self, range: R) -> UniqSlice<T>{self}
         return Storage.sliceUniq(Storage.borrowStorageUniq(self), range)
 
     #CallerLocation
@@ -57,11 +55,9 @@ public struct UniqSlice<T> {origin source}
 
     // Subscripts normalize Position keys once through these internal receiver functions.
     #CallerLocation
-    internal func indexPosition<P>(self: ref/Self, key: P) -> ref{self}/T
-        P is Position
+    internal func indexPosition<P is Position>(self: ref/Self, key: P) -> ref{self}/T
         return self.index(PositionSyntax.resolved(key, self.count))
 
     #CallerLocation
-    internal func indexPositionUniq<P>(self: uniq/Self, key: P) -> uniq{self}/T
-        P is Position
+    internal func indexPositionUniq<P is Position>(self: uniq/Self, key: P) -> uniq{self}/T
         return self.indexUniq(PositionSyntax.resolved(key, self.count))

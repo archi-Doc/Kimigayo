@@ -3859,3 +3859,56 @@ public func main()
 - **Today** (dev and Q-1862 alike): `UnprovenConstraint_Kd` at `K is Keeper<t/W>` and `TypeMismatch_Kd` at `x@move`.
 - **Why it is not fixed:** nobody can say in a line why one thing should have two pair names in one signature. No harm: a refusal. A form that read it was built and taken out: it read one fact of the other pair, not its set, and cost a second rule beside "only a Type without a head speaks".
 - **Way out:** the clause about the pair in use (`K is Keeper<s/U>`), or one name.
+
+## UC300 Two callbacks for one Type parameter, whose headers each name another of its two Origins
+
+- **Program:** `artifacts/units/q1859/falls/p/k2-v-call` (`k4-r-call` over a struct with two Origins, `k5-v-call` with `static`)
+
+  ```kimi
+  func both<T>(x: (T) -> i32, y: (T) -> i32) -> Take<T> => Take<T>.init(x@move)
+  func go(a: ref/i32, b: ref/i32) -> i32
+      a outlives b
+      let t = both(func [] (p: ref{a}/ref/i32) -> i32 => 1, func [] (p: ref/ref{b}/i32) -> i32 => 2)
+      return 0
+  ```
+- **Right by SPEC:** VALID by its author (15.3.6, 10.8): `T = ref{a}/ref{a}/i32` fits both. No blind word.
+- **Today:** refused since Q-1472 (W-763); on W-776 `UnprovenOriginContract_Kd` at the second function, "the 1st parameter's well-formedness requires b outlives a" (before Q-1859, W-775, `UnprovenOriginRelation_Kd` at the call).
+- **Cause** (trace `artifacts/units/f-repairs/g4210/run/k2.out`): each header gives one Origin of T its lower bound and omits the other, which is the place's own; T becomes `ref{a}/ref{b}/i32`, and the layer's need, "the inner outlives the outer", is no lower bound of the inner one, only checked. No body takes part, so Q-1897's rule does not reach it.
+- **Why it is not fixed:** no one-line account of what such a pair of functions does was found; no harm. **Way out:** one of the two headers names both Origins.
+
+## UC302 A nested body names a local that took a bound without a candidate, where the relation is stated
+
+- **Programs:** `artifacts/units/next/g3113/named/p/{tk-end,tk-lay,tk-store,cb}-nam-v`, `p/x-taken-var-nam-v`, `artifacts/units/next/g3113/named/rv/p/{b-put,b-alias,b-aliasu,b-turn,b-lturn,b-exch,b-swaps,b-field,b-choose,b-newest,b-deep,b-swap,b-cyc,b-cyct,b-cyccase}-v`, `rv/p/f-cmpk-v`:
+
+  ```kimi
+  func mt(x: ref/i32, y: ref/i32) -> ref{x}/i32
+      y outlives x
+      let before: Option<ref{origin k}/i32> = .None
+      let z: ref{k}/i32 = y
+      var t = x
+      t = z                                                   // k has no candidate, so it gives t's candidate nothing
+      let g = func [] (w: ref{t}/i32) -> ref{x}/i32 => w      // names t and captures nothing
+      return g(t)
+  ```
+  **Right by SPEC:** valid (15.6.5: t outlives its candidate x, as y does). **Today:** `UnprovenOriginRelation_Kd` at the nested body's value, before R7-M922 too. **Cause:** a nested body is told that t outlives x only where no bound is left out of t's candidate or t's own body checks it for a capture (`Binding.OutlivesCandidate`); that the premise proves the left-out bound is not asked.
+- **Why it is not fixed:** nobody writes a region that only an empty local carries and then gives it a value by a later annotation. Way out, run: capture the local (`func [t]`). Without the line `y outlives x` the same programs read freed storage, so the gate stays as it is.
+
+## UC303 An empty slot whose region only the callback beside it fixes
+
+- **Programs:** `artifacts/units/next/g3113/named/p/{fk-tup-i,fk-tupvar-i}`: a Tuple of an empty `Option<ref{origin k}/..>` and a function literal that takes `k`, as a `let` and as a `var`.
+  **Right by SPEC:** invalid (15.6.5: "also where the nested body stands in the declaration that infers the region"). **Today:** accepted, the `let` before R7-M922 too, the `var` since. **Cause:** the bound that the literal gives is taken as a relation of the body around it, so both bodies agree.
+- **Why it is not fixed:** nobody can say what such a program is for, and no harm was found: a borrow that such a literal stores keeps its Loan and is refused by it (`p/hl-*`, `rvi/p/d-tup-*`).
+
+## UC305 A view with a label at a meet of two Origins, whose maker writes the name of a list at one of them
+
+- **Program:** `artifacts/units/repairs/g4178/rv2/p/meetor-v`: a view has its label at `a and b`, a second Field at `b` and an item of a list at `a`; the maker writes the list's name into the label, and the caller shows the second Field after the text ended. Accepted since Q-1871, INVALID by the letter of SPEC 15.6 (a value put there gives its Loans to each operand); prints rightly, no harm. A Loan that stands at one slot of a stored meet enters no other (`MirContracts.AtSlot`), and the held step puts it at that slot; to read `Told` there would bring what comes by a held step alone into the other slot too.
+- **Why it is not fixed:** nobody writes a view with a slot at a meet beside an item of a list at one of its parts; no harm was found. (Q-1871, 2027-01-01)
+
+## UC298 A Type that names its own conformance in two spellings, one of them with an inferred key
+
+- **By reading, no program:** `SpecifiedPaths` (`Binding.OriginPremises.cs`) reads no held clause: where a Type names its OWN conformance in two spellings that only an inferred key makes one, and says there of a family what only that conformance's lifetimes prove, the second spelling's line is not read. In one spelling the clause is not held, so ordinary code does not meet it. Dev's own; found by Q-1896's builder, judged unrealistic by its reviewer (`q1896/rv2.md` 4).
+
+## UC306 An AI client reads the rest of an older answer last, after it has asked anew
+
+- **Case:** What a client reads last of an older answer, in the rest of it: more files change than an answer holds (400), one of them, F, is deleted and comes back as it was; the AI asks anew before it reads the first answer's rest, and then reads that rest, which says "F: gone". Later answers say nothing of F, since it stands as the server's record has it. No program does this, no text is lost: `apply` compares with what stands. (`artifacts/units/k-owner/csp/stage4a/review-landing1.md`, F4.)
+- **Why it is not fixed:** no program does this and nothing is lost. (Q-1944, 2027-01-01)

@@ -376,11 +376,10 @@ public sealed partial class Binding
 
         // Row 6, the class left (ClassedIn): an enclosing body's atom, Fixed, whether this body reads no value of it (EnclosingUnread: a call
         // region still forming, FormingCallRegion; an open region of an enclosing literal's result, ResultForm; a `let` region with a published row is read, as its one value in every case by EqualRaw,
-        // else per case by R-7's pairs at its interning, AddRegionPairs: RS-7f c2, PLAN G2760), and for a region B carries in some case, in turn included (CarriedIn; R7-O2 A1), the mark that it reads as its value in each class
+        // else per case by R-7's pairs at its interning, AddRegionPairs: RS-7f c2, PLAN G2760), and for a region of a local of a body around B (OuterRegion), the mark that it reads as its value in each class
         // (ClassKindIn; PLAN G492-a (ii)). Its value and kind are read per class, never here: D1 answers each region at its own case, so the
-        // D1 values of two carried regions can name each other, and a read of them while classing would not end (PLAN G2146).
-        var carried = this.CarriedIn(atom, slice.Body.Definition?.Declaration, out _) != 0;
-        return new(atom, OriginAtomKind.Fixed, role, this.FormingCallRegion(atom) || atom is { Open: true, Binder: FunctionKoto { IsAnonymous: true } }, carried);
+        // D1 values of two such regions can name each other, and a read of them while classing would not end (PLAN G2146).
+        return new(atom, OriginAtomKind.Fixed, role, this.FormingCallRegion(atom) || atom is { Open: true, Binder: FunctionKoto { IsAnonymous: true } }, OuterRegion(atom, slice.Body));
     }
 
     private (OriginAtomKind Kind, BoundOrigin? Value) ClassRead(OriginAtomEntry entry, OriginRowSet slice, BorrowPattern borrows, BorrowPattern numbers)

@@ -26,16 +26,13 @@ struct Vec2
 
     drop => ()
 
-func sum<T>(left: ref/T, right: ref/T) -> T.(Addable<T>).Output
-    T is Addable<T>
+func sum<T is Addable<T>>(left: ref/T, right: ref/T) -> T.(Addable<T>).Output
     return left + right
 
-func apply<F, T>(operation: ref/F, left: ref/T, right: ref/T) -> T
-    F is Callable<(ref/T, ref/T) -> T>
+func apply<F is Callable<(ref/T, ref/T) -> T>, T>(operation: ref/F, left: ref/T, right: ref/T) -> T
     return operation(left, right)
 
-func throughValues<T>(left: ref/T, right: ref/T) -> T
-    T is Addable<T> and Owned
+func throughValues<T is Addable<T> and Owned>(left: ref/T, right: ref/T) -> T
     T.(Addable<T>).Output is T
     let item = T.added
     let erased: (ref/T, ref/T) -> T = item

@@ -44,6 +44,10 @@ public class TypeArgumentRecognitionTest
     [InlineData("let r = g(a<'b', c>(d))")]
     [InlineData("let r = g(x: a<b, y: c>(d))")]
     [InlineData("let r = g(x: a < b,\n    y: c > d)")]
+    [InlineData("let r = g(x: a<b and c>(d))")]
+    [InlineData("let r = g(x: a<b\n    and c>(d))")]
+    [InlineData("let r = g(x: a<b\n    or c>d)")]
+    [InlineData("let r = [1: a<b\n    and c>(d)]")]
     [InlineData("while i<xs.length\n    if xs[i]>limit => n += 1\n    i += 1")]
     [InlineData("while i<n\n    if c>d => i += 1\n    i += 1")]
     [InlineData("while i<n\n    g(c>(d))\n    i += 1")]
@@ -153,6 +157,12 @@ public class TypeArgumentRecognitionTest
     [InlineData("let a: ref{static}/Dictionary<\n    i32,\n    Array<i32>>= b")]
     [InlineData("let a: V<Array<i32>>.W<\n    i32,\n    Array<i32>>= b")]
     [InlineData("let a: S.(C).V{b}.W<\n    i32,\n    Array<i32>>= b")]
+    [InlineData("func f<\n    T is Copy,\n    U\n>(x: T, y: U) => ()")]
+    [InlineData("func f <T is Comparable and Copy,\n    U>(x: T, y: U) => ()")]
+    [InlineData("func f<\n    T is Copy,\n    F is Callable<(T) -> T>\n>(x: T, f: F) -> T => f(x)")]
+    [InlineData("struct S<\n    K is Equatable\n    and Copy,\n    V is not Copy\n>\n    public init() => ()")]
+    [InlineData("enum E<\n    A is (i32 or i64) and not B,\n    B\n>\n    One(A)")]
+    [InlineData("contract C<\n    K is Equatable,\n    V\n>\n    func f(self: ref/Self) -> K")]
     public void AListOfADeclarationGoesOnOverLines(string source)
         => Assert.DoesNotContain(KotoTree.Walk(ParseSuccess(source).RootKoto), static x => x.Akind == KotoKind.LessThan);
 

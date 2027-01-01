@@ -17,7 +17,7 @@ A directive selects whole items of the list that contains it:
 | Conditional-conformance implementation block | Functions, computed members and associated-Type specifications |
 | Executable or function body | Executable items and a function's leading Constraints and Origin clauses |
 
-Directives never replace part of an expression, Pattern or Type, and never appear directly in match-arm, parameter, argument, generic, accessor, Capture, Tuple or collection-element lists. An indented executable body nested in an expression, such as a Closure body, is an executable body and may contain directives; a single-item Body cannot contain a directive ([§14.2](14-control-flow.md#142-bodies-and-evaluation-contexts)).
+Directives never replace part of an expression, Pattern or Type, and never appear directly in match-arm, parameter, argument, generic, accessor, Capture, Tuple or collection-element lists; so a slot's requirement below a directive stands in the Constraint region ([§8.2.1](08-generics-constraints-and-contracts.md#821-constraint-clauses)). An indented executable body nested in an expression, such as a Closure body, is an executable body and may contain directives; a single-item Body cannot contain a directive ([§14.2](14-control-flow.md#142-bodies-and-evaluation-contexts)).
 
 `#if Condition` controls the next syntax node at the same indentation, or one indented Block of items. The forms of `#if`, `#switch` and `#case` are defined in [§F.11](appendices/F-syntax-summary.md#f11-compile-time-directives). A Case Group ends with its `#switch` body, so two groups may be adjacent. A `#switch` is one item, which an `#if` may control.
 
@@ -136,7 +136,7 @@ Excluded syntax receives every source check of selected syntax and no semantic c
 - **Checked everywhere:** encoding, tokens, layout and grammar; modifier, Attribute and directive placement; nonempty bodies ([§14.2.1](14-control-flow.md#1421-body-forms)); placement rules (below); Condition validation.
 - **Checked only in selected syntax:** selection, Names, Types, ownership, Attribute resolution, count and uniqueness rules, declaration merging, documentation association and all later compilation.
 
-Placement rules are judged in source order before selection, over selected and excluded items alike: opening aliases precede every item but named aliases ([§18.2.1](18-modules-and-dependencies.md#1821-forms-and-targets)), and Constraints and Origin clauses stay in a leading region ([§7.5](07-functions-and-callable-values.md#75-function-constraints), [§11.6](11-properties.md#116-property-types-and-origins), [§15.3.3](15-ownership-and-lifetime-analysis.md#1533-declaration-attached-relations)). A directive is not an item; the items in its targets and arms count by their own kinds. Count and uniqueness rules, such as no duplicate declarations and at least one enum Case, apply after selection to selected items only. The nonempty-body rule is a source rule: a body whose items are all excluded remains valid.
+Placement rules are judged in source order before selection, over selected and excluded items alike: opening aliases precede every item but named aliases ([§18.2.1](18-modules-and-dependencies.md#1821-forms-and-targets)), a Constraint that belongs on a slot stands there ([§8.2.1](08-generics-constraints-and-contracts.md#821-constraint-clauses)), and the other Constraints and Origin clauses stay in a leading region ([§7.5](07-functions-and-callable-values.md#75-function-constraints), [§11.6](11-properties.md#116-property-types-and-origins), [§15.3.3](15-ownership-and-lifetime-analysis.md#1533-declaration-attached-relations)). A directive is not an item; the items in its targets and arms count by their own kinds. Count and uniqueness rules, such as no duplicate declarations and at least one enum Case, apply after selection to selected items only. The nonempty-body rule is a source rule: a body whose items are all excluded remains valid.
 
 Source checks read no Condition value, so a lexical, grammar, placement or Condition error in a non-generated SourceDocument occurs in every Compilation of its module; a diagnostic in excluded syntax has the same code and primary location as in selected syntax. Excluded syntax contributes no declaration, item, Constraint or Attribute.
 
@@ -147,10 +147,10 @@ Source checks read no Condition value, so a lexical, grammar, placement or Condi
     alias LinuxSupport
 alias Kimi.Console          // Valid: only aliases precede it.
 
-func process<T>(value: T) -> ()
+func process<s/T>(value: s/T) -> ()
     #if debug
         log("process")
-    T is Copy               // Error in every build: follows an executable item.
+    s is ref                // Error in every build: follows an executable item.
 
 #switch
     #case windows

@@ -24,22 +24,19 @@ Arguments are checked by their kind ([§10.5.1](#1051-argument-kinds)): an indep
 No applicable candidate is an error. Checking a candidate performs no Copy, Move, borrow or default evaluation. A declaration error stays an error even when another candidate succeeds. The acquisition mode of a bare Place argument never depends on which candidates remain ([§7.4](07-functions-and-callable-values.md#74-parameter-acquisition-shape)). Callable effect bounds neither filter nor rank candidates; the selected call or function reference discharges them ([§8.11.4](08-generics-constraints-and-contracts.md#8114-callable-effect-bounds)), and a failure never reselects.
 
 ```kimi
-func keep<T, U>(value: T, other: U) -> ()
-    T is Owned
+func keep<T is Owned, U>(value: T, other: U) -> () => ()
 func keep<T>(value: T, other: T, tag: i32 = 0) -> () => ()
 func store(view: ref/i32)
     keep(view, view)     // The first is strictly best (fewer defaults); Error: T is Owned is not proven.
     keep(view, view, 1)  // The second: the only candidate with three parameters.
 
-func put<T, U>(value: T, other: U) -> ()
-    T is not Owned
+func put<T is not Owned, U>(value: T, other: U) -> () => ()
 func put<T>(value: T, other: T, tag: i32 = 0) -> () => ()
 func lend(view: ref{static}/i32)
     put(5@i32, 6@i32)    // The second: i32 holds no Origin, so T is not Owned is Refuted.
     put(view, view)      // The first, as for every ref/i32; Error: T is not Owned is Refuted at static.
 
-func differ<T, U>(first: T, second: U) -> i32
-    T is not U
+func differ<T is not U, U>(first: T, second: U) -> i32
     return 0
 func differ<T>(first: T, second: T) -> i32 => 1
 func ask(p: ref/i32, q: ref/i32) -> i32 => differ(p, q)   // The second: both are ref/i32, so T is not U is Refuted, whatever p and q are.
@@ -468,12 +465,10 @@ func originInResult {origin e} (x: ref/i32, y: uniq/ref{e}/i32) -> i32
 
 ```kimi
 // Maker and Two are those of §8.6.1: the conformance of Two{a: x, b: y} to Maker publishes x outlives y.
-func one<T>(t: ref/T) -> i32
-    T is Maker
+func one<T is Maker>(t: ref/T) -> i32
     return 0
 
-func two<T>(t: ref/T, u: ref/T) -> i32
-    T is Maker
+func two<T is Maker>(t: ref/T, u: ref/T) -> i32
     return 0
 
 func checkedAfter(p: ref/i32, q: ref/i32, r: ref/i32, s: ref/Two{a: p, b: q}, z: ref/Two{a: p, b: r}) -> i32
@@ -487,9 +482,7 @@ func checkedAfter(p: ref/i32, q: ref/i32, r: ref/i32, s: ref/Two{a: p, b: q}, z:
 **Unbound slots.** A slot that neither evidence nor a split range ([§10.5.1](#1051-argument-kinds)) binds once steps 3 and 4 of [§10.1](#101-candidate-applicability) are complete (the Types [§10.5.1](#1051-argument-kinds) gives after selection, literal defaults among them, are not yet applied), such as one that only arguments checked against the expected Type reach ([§10.5.1](#1051-argument-kinds)), is not a mismatch: the candidate stays applicable on its other checks, and Constraints needing the slot are not judged. A parameter Type containing it is identical to, and a subtype of, no other Type. A `Callable` Constraint whose `S` keeps a slot unbound is still judged on its receiver access ([§8.10](08-generics-constraints-and-contracts.md#810-callable-constraints)) and on the closed parts of `S` ([§10.7](#107-callable-signature-compatibility)), arity and task-slot presence included; a candidate that this refutes is inapplicable. A parameter `F`, `ref/F` or `uniq/F` bound by an anonymous function or a function reference that needs `S` is not such a slot: equal forms compare equal in step 2 of [§10.4](#104-best-candidate). Infinite substitutions such as `X = ref/X` are errors, and cycles supply no evidence.
 
 ```kimi
-func both<T, F, G>(first: ref/F, second: ref/G) -> T
-    F is Callable<() -> T>
-    G is Callable<() -> T>
+func both<T, F is Callable<() -> T>, G is Callable<() -> T>>(first: ref/F, second: ref/G) -> T
     return first()
 
 func makeSmall() -> i32 => 1
@@ -513,8 +506,7 @@ struct Job<F>
     public let work: F
     public init(work: F) => self.work = work@move
 
-func run<T, F>(job: ref/Job<F>) -> T
-    F is Callable<() -> T>
+func run<T, F is Callable<() -> T>>(job: ref/Job<F>) -> T
     return job.work()
 
 func makeSmall() -> i32 => 1
@@ -530,8 +522,7 @@ func put<s/W, V>(m: s/W, y: s/V) -> i32
     s is owner or ref
     return 0
 
-func call<X>(x: X) -> i32
-    X is PrimitiveInteger
+func call<X is PrimitiveInteger>(x: X) -> i32
     let a: i32 = 1
     return put(a@move, x@move)        // Valid: X is PrimitiveInteger fixes X's outer Semantics, so x is owner evidence for s.
 

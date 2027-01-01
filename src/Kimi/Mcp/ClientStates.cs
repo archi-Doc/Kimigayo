@@ -1,0 +1,194 @@
+// Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
+
+using Kimi.Checking;
+using Kimi.Csp;
+using Kimi.Diagnostics;
+using static System.FormattableString;
+
+#pragma warning disable SA1402 // The states and the projects that they belong to are one unit.
+
+namespace Kimi.Mcp;
+
+/// <summary>A project with a held state.</summary>
+/// <param name="input">The project file, or the lone <c>.kimi</c>.</param>
+internal sealed class OpenedProject(SourceIdentity input)
+{
+    public SourceIdentity Input { get; } = input;
+
+    public Session Session { get; } = new(input);
+
+    /// <summary>Gets what the client last knew of each file on the disk, with which an answer on the disk's state compares.</summary>
+    public KnownFiles Known { get; } = new();
+
+    /// <summary>Gets or sets the identities of the candidates that the last call with edits made, until an answer shows one of them as the disk's state.</summary>
+    public string[] Made { get; set; } = [];
+}
+
+/// <summary>A state that a client can name by its number.</summary>
+/// <param name="Project">The project.</param>
+/// <param name="Id">The state's identity.</param>
+/// <param name="Snapshot">The state.</param>
+internal sealed record HeldState(OpenedProject Project, string Id, Snapshot Snapshot)
+{
+    /// <summary>Gets the whole answers that were begun on the state: a continuation shows more of one.</summary>
+    public Dictionary<(string Target, CheckMode? Mode, bool Debug, string? From), TryAnswer> Begun { get; } = [];
+
+    /// <summary>Gets or sets a value indicating whether an answer showed the state as made by edits.</summary>
+    public bool Candidate { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether an answer showed the state as the disk's. A candidate that somebody wrote is both.</summary>
+    public bool Seen { get; set; }
+}
+
+/// <summary>The states that are held, over all projects.</summary>
+/// <param name="States">The states, the one last asked for first.</param>
+internal sealed record HeldStates(HeldState[] States)
+{
+    /// <summary>How many states are held.</summary>
+    public const int Maximum = 8;
+
+    /// <summary>How many digits of a state's identity a client sees at least.</summary>
+    public const int Digits = 12;
+
+    /// <summary>Puts states first.</summary>
+    /// <param name="states">The states that a request asks for, held or new, in the order in which they are kept longest.</param>
+    /// <returns>What is held then, and what no longer is.</returns>
+    public (HeldStates Held, HeldState[] Released) With(params HeldState[] states)
+    {
+        HeldState[] all = [.. states.Union(this.States)];
+        return (new([.. all.Take(Maximum)]), [.. all.Skip(Maximum)]);
+    }
+
+    /// <summary>Gets a state's number: the first digits of its identity, as many as tell it from every held state of its project.</summary>
+    /// <param name="project">The project.</param>
+    /// <param name="id">The state's identity.</param>
+    /// <returns>The number.</returns>
+    public string Number(OpenedProject project, string id)
+        => id[..this.States.Where(x => x.Project == project && x.Id != id).Select(x => x.Id.AsSpan().CommonPrefixLength(id) + 1).Append(Digits).Max()];
+
+    /// <summary>Names states as an answer does.</summary>
+    /// <param name="states">The states.</param>
+    /// <returns>Each one's project and number.</returns>
+    public StateName[] Names(IEnumerable<HeldState> states)
+        => [.. states.Select(x => new StateName(SourceIdentity.Spelling(x.Project.Input.Value), this.Number(x.Project, x.Id)))];
+}
+
+/// <summary>What the tools of one client remember: the projects that it asked about, and the states that it can name by their numbers. Nothing is remembered of a
+/// request before its answer is sent (<see cref="Keep"/>).</summary>
+/// <param name="folder">The folder in which a project's name is read and below which others are looked for.</param>
+internal sealed class ClientStates(string folder)
+{
+    private readonly Dictionary<SourceIdentity, OpenedProject> opened = [];
+
+    /// <summary>Gets the folder.</summary>
+    public string Folder { get; } = folder;
+
+    /// <summary>Gets the states that are held.</summary>
+    public HeldStates Held { get; private set; } = new([]);
+
+    /// <summary>Gets the target that a request chooses on a state. Without a configured target the check says why, as <c>kimi check</c> does, and a lone <c>.kimi</c> takes any.</summary>
+    /// <param name="asked">The target that the request names, or null.</param>
+    /// <param name="project">The project.</param>
+    /// <param name="state">The state.</param>
+    /// <returns>The target, or empty where none could be selected.</returns>
+    /// <exception cref="TryException">The project does not have it, or several and none is this machine's.</exception>
+    public static string Target(string? asked, OpenedProject project, Snapshot state)
+    {
+        var targets = project.Session.TargetsOf(state);
+        var chosen = asked ?? targets.Default;
+        if (targets.Configured.Length == 0 || (chosen is not null && targets.Configured.Contains(chosen)))
+        {
+            return chosen ?? string.Empty;
+        }
+
+        var name = SourceIdentity.Spelling(project.Input.Value);
+        throw TryException.Refuse(
+            chosen is null ? RefusalReason.TargetNeeded : RefusalReason.UnknownTarget,
+            "target",
+            chosen is null ? $"{name} has several targets and none is this machine's: name one." : $"{name} has no target \"{DiagnosticText.Bound(chosen).Text}\"; names are compared with their case.",
+            x => x with { Targets = targets.Configured });
+    }
+
+    /// <summary>Gets the project that a request names, else what <c>kimi check</c> selects in the folder. The disk is not asked where the request names a held state and
+    /// its project as the answer named it, so a state outlives its files.</summary>
+    /// <param name="project">The project that the request names, or null.</param>
+    /// <param name="number">The number of the state that it names, or null.</param>
+    /// <param name="stop">Cancels the search for the projects to choose from.</param>
+    /// <returns>The project, which is remembered once an answer is sent.</returns>
+    /// <exception cref="TryException">None or several are selected.</exception>
+    public OpenedProject Select(string? project, string? number, CancellationToken stop)
+    {
+        if (number is not null && project is not null && SourceIdentity.TryFromPath(Path.Combine(this.Folder, project), out var path) && this.opened.TryGetValue(path, out var known))
+        {
+            return known;
+        }
+
+        var selection = ProjectSelection.Select(this.Folder, project);
+        if (selection.Projects is [var one])
+        {
+            return this.opened.GetValueOrDefault(one) ?? new(one);
+        }
+
+        // A state of the number tells the project; else the client chooses from those that are there.
+        var holders = this.Holders(number);
+        var several = selection.Projects.Length != 0;
+        var below = several || holders.Length != 0 ? null : ProjectsBelow.Look(this.Folder, stop);
+        throw TryException.Refuse(
+            several ? RefusalReason.SeveralProjects : RefusalReason.NoProject,
+            "project",
+            several ? "Several projects are selected: name one." : string.Join(' ', selection.Reasons),
+            x => holders.Length != 0 ? x with { States = this.Held.Names(holders) } :
+                x with { Projects = AnswerList<string>.Of((below?.Projects ?? selection.Projects).Select(static y => SourceIdentity.Spelling(y.Value))), LookedBelow = LookedBelow.Of(below) });
+    }
+
+    /// <summary>Gets the state that a request names by a number, among the held ones of the project.</summary>
+    /// <param name="number">The number.</param>
+    /// <param name="argument">The argument that names it.</param>
+    /// <param name="project">The project.</param>
+    /// <returns>The state.</returns>
+    /// <exception cref="TryException">None is held, or several begin with the number.</exception>
+    public HeldState Find(string number, string argument, OpenedProject project)
+    {
+        var holders = this.Holders(number);
+        return Array.FindAll(holders, x => x.Project == project) switch
+        {
+            [var one] => one,
+            [] => throw new TryException(new(TryFailureKind.NoLongerKept, $"State {number} of {SourceIdentity.Spelling(project.Input.Value)} is not kept.", null, argument) { States = this.Held.Names(this.Held.States.Where(x => x.Project == project).Union(holders)) }),
+            var more => throw TryException.Refuse(RefusalReason.AmbiguousBase, argument, Invariant($"{more.Length} states of the project begin with {number}: send more digits."), x => x with { States = this.Held.Names(more) }),
+        };
+    }
+
+    /// <summary>Gets the held state of a Snapshot, or a new one, which is not held yet.</summary>
+    /// <param name="snapshot">The Snapshot.</param>
+    /// <param name="project">Its project.</param>
+    /// <returns>The state.</returns>
+    public HeldState StateOf(Snapshot snapshot, OpenedProject project)
+        => Array.Find(this.Held.States, x => x.Snapshot == snapshot) ?? new(project, snapshot.Id, snapshot);
+
+    /// <summary>Remembers a request whose answer is sent. A project is forgotten with its last state.</summary>
+    /// <param name="project">The project.</param>
+    /// <param name="held">What is held from now on.</param>
+    /// <param name="released">What no longer is.</param>
+    public void Keep(OpenedProject project, HeldStates held, HeldState[] released)
+    {
+        this.Held = held;
+        this.opened[project.Input] = project;
+        foreach (var state in held.States.Where(x => x.Project == project))
+        {
+            project.Session.Hold(state.Snapshot);
+        }
+
+        foreach (var gone in released)
+        {
+            gone.Project.Session.Release(gone.Snapshot);
+            if (!Array.Exists(held.States, x => x.Project == gone.Project))
+            {
+                this.opened.Remove(gone.Project.Input);
+            }
+        }
+    }
+
+    // The held states, of any project, whose identity begins with a number.
+    private HeldState[] Holders(string? number)
+        => number is null ? [] : Array.FindAll(this.Held.States, x => x.Id.StartsWith(number, StringComparison.Ordinal));
+}

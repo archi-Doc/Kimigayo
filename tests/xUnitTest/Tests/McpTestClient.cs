@@ -75,65 +75,15 @@ internal sealed class McpTestClient : IAsyncDisposable
         Assert.Empty(Schema.Errors(json.GetRawText()));
         Assert.InRange(json.GetRawText().Length, 1, maximum);
         Assert.InRange(text.Length, 1, maximum);
-        Says(json, string.Empty);
 
-        void Says(JsonElement value, string name)
+        // Each of several proposals says it in its own part of the text.
+        var parts = json.TryGetProperty("proposals", out var proposals) ? text.Split("\nPROPOSAL ") : [text];
+        AssertSays(json, parts[0]);
+        Assert.Equal(parts.Length - 1, parts.Length == 1 ? 0 : proposals.GetArrayLength());
+        for (var i = 1; i < parts.Length; i++)
         {
-            switch (value.ValueKind)
-            {
-                case JsonValueKind.Object when name == "next":
-                    Contains(value.GetRawText());
-                    break;
-                case JsonValueKind.Object when name is "taken" or "given":
-                    var known = value.TryGetProperty("text", out var shown);
-                    Contains(known ? string.Empty : $"\n\\ {(name == "taken" ? '-' : '+')}: not shown");
-                    Assert.All(TextEdits.Lines(known ? shown.GetString()! : string.Empty)[..^1], x => Contains(x.Length == 0 ? name == "taken" ? "\n-" : "\n+" : $"\n{(name == "taken" ? '-' : '+')} {x}\n"));
-                    Contains(value.TryGetProperty("linesLeftOut", out var left) ? $"\\ {(name == "taken" ? '-' : '+')}: {left.GetInt32().ToString("N0", CultureInfo.InvariantCulture)} line" : string.Empty);
-                    break;
-                case JsonValueKind.Object:
-                    foreach (var member in value.EnumerateObject())
-                    {
-                        Says(member.Value, member.Name);
-                    }
-
-                    break;
-                case JsonValueKind.Array:
-                    foreach (var item in value.EnumerateArray())
-                    {
-                        Says(item, name);
-                    }
-
-                    break;
-
-                // What the text says in its form alone: a kind of value, the mark of an elision, whose text has "…", and columns, as carets.
-                case var _ when name is "kind" or "elided" or "start" or "length" or "from" or "first" or "what" or "known":
-                    break;
-                case JsonValueKind.Number:
-                    Assert.True(text.Contains(value.GetRawText(), StringComparison.Ordinal) || text.Contains(value.GetInt64().ToString("N0", CultureInfo.InvariantCulture), StringComparison.Ordinal), $"{name} {value}: {text}");
-                    break;
-                default:
-                    Contains((name, value.ToString()) switch
-                    {
-                        ("accepted", "True") => json.GetProperty("accepted").GetBoolean() ? "ACCEPTED" : "accepted",
-                        ("accepted", _) or ("outcome", "Completed") => string.Empty,
-                        ("now", "True") => ": the files on the disk now",
-                        ("now", _) => json.GetProperty("state").TryGetProperty("candidate", out _) ? "no file was changed" : "as you saw it before",
-                        ("candidate", _) => "candidate",
-                        ("seen", _) => "The same files were on the disk when you asked for them before.",
-                        ("debug", var x) => "Debug " + x.ToLowerInvariant(),
-                        ("toTheEnd", "True") => ", to the end",
-                        ("toTheEnd", _) => "not to the end",
-                        ("stoppedBy", _) => "is the most",
-                        ("tests", var x) => x == "No" ? "Tests: the project has none." : "Tests: whether the project has any is not known.",
-                        ("change", var x) => x switch { "Added" => ": new", "Removed" => ": gone", "Changed" => ": changed", "Unchanged" => ": the edit leaves it as it is", "ReplacedWhole" => ": replaced whole", _ => ": " + x.ToLowerInvariant() },
-                        ("failure", var x) => x switch { "InvalidRequest" => "invalid request (", "NoLongerKept" => "no longer kept", "PlaceNotDecided" => "place not decided", "Conflict" => "conflict", "InvalidChangeSet" => "invalid edits", _ => "too large" },
-                        ("severity", var x) => x.ToLowerInvariant(),
-                        (_, var x) => x.Replace("\r", "\\r", StringComparison.Ordinal).Replace("\n", "\\n", StringComparison.Ordinal).Replace("\t", "\\t", StringComparison.Ordinal),
-                    });
-                    break;
-            }
-
-            void Contains(string said) => Assert.Contains(said, text, StringComparison.Ordinal);
+            Assert.StartsWith(i + "\n", parts[i], StringComparison.Ordinal);
+            AssertSays(proposals[i - 1], parts[i]);
         }
     }
 
@@ -182,5 +132,79 @@ internal sealed class McpTestClient : IAsyncDisposable
     {
         await this.SendAsync(this.Try(arguments));
         return Read(await this.ReceiveAsync());
+    }
+
+    private static void AssertSays(JsonElement json, string text)
+    {
+        Says(json, string.Empty);
+
+        void Says(JsonElement value, string name)
+        {
+            switch (value.ValueKind)
+            {
+                case JsonValueKind.Object when name == "next":
+                    Contains(value.GetRawText());
+                    break;
+                case JsonValueKind.Object when name is "taken" or "given":
+                    var known = value.TryGetProperty("text", out var shown);
+                    Contains(known ? string.Empty : $"\n\\ {(name == "taken" ? '-' : '+')}: not shown");
+                    Assert.All(TextEdits.Lines(known ? shown.GetString()! : string.Empty)[..^1], x => Contains(x.Length == 0 ? name == "taken" ? "\n-" : "\n+" : $"\n{(name == "taken" ? '-' : '+')} {x}\n"));
+                    Contains(value.TryGetProperty("linesLeftOut", out var left) ? $"\\ {(name == "taken" ? '-' : '+')}: {left.GetInt32().ToString("N0", CultureInfo.InvariantCulture)} line" : string.Empty);
+                    break;
+                case JsonValueKind.Object:
+                    foreach (var member in value.EnumerateObject().Where(static x => x.Name != "proposals"))
+                    {
+                        Says(member.Value, member.Name);
+                    }
+
+                    break;
+                case JsonValueKind.Array when name is "stayed" or "new":
+                    Contains(", " + name);
+                    break;
+                case JsonValueKind.Number when name is "stayed" or "new" or "gone":
+                    Contains($"{value} {(name == "gone" ? "no longer reported" : name)}");
+                    break;
+                case JsonValueKind.Array:
+                    foreach (var item in value.EnumerateArray())
+                    {
+                        Says(item, name);
+                    }
+
+                    break;
+
+                // What the text says in its form alone: a kind of value, the mark of an elision, whose text has "…", and columns, as carets.
+                case var _ when name is "kind" or "elided" or "start" or "length" or "from" or "first" or "what" or "known":
+                    break;
+                case JsonValueKind.Number:
+                    Assert.True(text.Contains(value.GetRawText(), StringComparison.Ordinal) || text.Contains(value.GetInt64().ToString("N0", CultureInfo.InvariantCulture), StringComparison.Ordinal), $"{name} {value}: {text}");
+                    break;
+                default:
+                    Contains((name, value.ToString()) switch
+                    {
+                        ("accepted", "True") => json.GetProperty("accepted").GetBoolean() ? "ACCEPTED" : "accepted",
+                        ("accepted", _) or ("outcome", "Completed") => string.Empty,
+                        ("now", "True") => ": the files on the disk now",
+                        ("now", _) => json.GetProperty("state").TryGetProperty("candidate", out _) ? "no file was changed" : "as you saw it before",
+                        ("candidate", _) => "candidate",
+                        ("editedNotShown", _) => "The edited lines, the repairs made and the diagnostics that are no longer reported are not shown here",
+                        ("goneMayBeHidden", _) => "What is no longer reported may be hidden behind an error that is there now.",
+                        ("newMayHaveBeenHidden", _) => $"What is new may have been there before, hidden behind an error of state {json.GetProperty("difference").GetProperty("since")}.",
+                        ("notCompared", var x) => x switch { "NoUnitBefore" => $"not compared: state {json.GetProperty("difference").GetProperty("since")} has no ", "NoUnitNow" => "not compared: the state checked now has no ", "NotCompletedBefore" => "it was not checked to its end.", _ => "it was not checked to its end now." },
+                        ("seen", _) => "The same files were on the disk when you asked for them before.",
+                        ("debug", var x) => "Debug " + x.ToLowerInvariant(),
+                        ("toTheEnd", "True") => ", to the end",
+                        ("toTheEnd", _) => "not to the end",
+                        ("stoppedBy", _) => "is the most",
+                        ("tests", var x) => x == "No" ? "Tests: the project has none." : "Tests: whether the project has any is not known.",
+                        ("change", var x) => x switch { "Added" => ": new", "Removed" => ": gone", "Changed" => ": changed", "Unchanged" => ": the edit leaves it as it is", "ReplacedWhole" => ": replaced whole", _ => ": " + x.ToLowerInvariant() },
+                        ("failure", var x) => x switch { "InvalidRequest" => "invalid request (", "NoLongerKept" => "no longer kept", "PlaceNotDecided" => "place not decided", "Conflict" => "conflict", "InvalidChangeSet" => "invalid edits", _ => "too large" },
+                        ("severity", var x) => x.ToLowerInvariant(),
+                        (_, var x) => x.Replace("\r", "\\r", StringComparison.Ordinal).Replace("\n", "\\n", StringComparison.Ordinal).Replace("\t", "\\t", StringComparison.Ordinal),
+                    });
+                    break;
+            }
+
+            void Contains(string said) => Assert.Contains(said, text, StringComparison.Ordinal);
+        }
     }
 }

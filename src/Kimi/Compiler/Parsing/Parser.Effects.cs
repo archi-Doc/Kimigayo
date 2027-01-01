@@ -102,8 +102,8 @@ public static partial class Parser
         };
         if (misplaced is { } rejection)
         {
-            effect.Report(DiagnosticRequirement.Syntax, DiagnosticCode.InvalidEffectBound_Kd, note: rejection.Note, evidence: [rejection.Cause]);
-            effect.Misplacement = effect.KeyOf(DiagnosticRequirement.Syntax);
+            effect.ReportIn(effect.DiagnosticCollection, DiagnosticRequirement.Syntax, DiagnosticCode.InvalidEffectBound_Kd, note: rejection.Note, evidence: [rejection.Cause]);
+            effect.Misplacement = effect.KeyIn(effect.DiagnosticCollection, DiagnosticRequirement.Syntax);
         }
 
         return effect;

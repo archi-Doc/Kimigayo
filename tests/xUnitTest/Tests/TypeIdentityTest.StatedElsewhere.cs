@@ -297,13 +297,15 @@ public partial class TypeIdentityTest
         CompilationTestHelper.AssertRecordsAtLines(holds, Fed(holder, made, $"var g = h@move\n    return {take}", "e"), string.Empty);
     }
 
-    // VALID, and at the limit of a written occurrence, whose clause is asked before its body's regions have a candidate (JudgeOccurrence).
-    [Fact]
-    public void ARowOfHoldersIsALimit()
+    // A written Type whose clause names a region of its body is asked once the body's regions have closed (JudgeOccurrence, AwaitsRegions; PLAN G710). Fail-before: the limit for either number.
+    [Theory]
+    [InlineData("e", "")]
+    [InlineData("y", "UnprovenConstraint_Kd: var l: Array<H<P>> = [h@move]")]
+    public void ARowOfHoldersIsShownNoNumberThatEnds(string number, string record)
         => CompilationTestHelper.AssertRecordsAtLines(
-            "a row of holders",
-            Fed("struct H<P> {origin a}\n    P is K\n    P.(K).X{a} is Snk{static}\n    public let x: P.(K).X{a}\n    public let v: Option<ref{a}/i32>\n    public init(x: P.(K).X{a})\n        self.v = .None\n        self.x = x@move\n", "init(x@move)", "var l: Array<H<P>> = [h@move]\n    return P.look(l[0].x@ref, NUMBER)", "e"),
-            "Unsupported_Kd: var l: Array<H<P>> = [h@move]");
+            number,
+            Fed("struct H<P> {origin a}\n    P is K\n    P.(K).X{a} is Snk{static}\n    public let x: P.(K).X{a}\n    public let v: Option<ref{a}/i32>\n    public init(x: P.(K).X{a})\n        self.v = .None\n        self.x = x@move\n", "init(x@move)", "var l: Array<H<P>> = [h@move]\n    return P.look(l[0].x@ref, NUMBER)", number),
+            record);
 
     [Fact]
     public void ASignKeepsTheLongNumber()

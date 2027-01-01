@@ -48,8 +48,7 @@ public struct Array<T>
         return self[..]
 
     #CallerLocation
-    public func slice<R>(self: ref/Self, range: R) -> Slice<T>{self}
-        R is PositionRange
+    public func slice<R is PositionRange>(self: ref/Self, range: R) -> Slice<T>{self}
         return self[range]
 
     /// Borrows the complete contiguous storage exclusively, including an empty array.
@@ -57,8 +56,7 @@ public struct Array<T>
         return UniqSlice<T>.init(Storage.borrowStorageUniq(self))
 
     #CallerLocation
-    public func sliceUniq<R>(self: uniq/Self, range: R) -> UniqSlice<T>{self}
-        R is PositionRange
+    public func sliceUniq<R is PositionRange>(self: uniq/Self, range: R) -> UniqSlice<T>{self}
         return Storage.sliceUniq(Storage.borrowStorageUniq(self), range)
 
     /// Starts a shared enumeration of the elements in index order.
@@ -79,8 +77,7 @@ public struct Array<T>
     /// - abort: `index` does not resolve against the current length.
     #Lang("ArrayInsertPosition")
     #CallerLocation
-    public func insert<P>(self: uniq/Self, index: P, value: T)
-        P is Position
+    public func insert<P is Position>(self: uniq/Self, index: P, value: T)
         // Each path calls insertAt, so a resolved position reaches it unmerged and `^1` moves one element; -1 fails
         // insertAt's own check.
         match index.tryResolve(self.length)
@@ -93,8 +90,7 @@ public struct Array<T>
     /// - abort: `index` does not resolve to an element position.
     #Lang("ArrayRemovePosition")
     #CallerLocation
-    public func remove<P>(self: uniq/Self, index: P) -> T
-        P is Position
+    public func remove<P is Position>(self: uniq/Self, index: P) -> T
         // As insert: a resolved position reaches removeAt unmerged; -1 fails removeAt's own check.
         match index.tryResolve(self.length)
             .Some(let position) => return self.removeAt(position)
@@ -105,15 +101,12 @@ public struct Array<T>
     /// - abort: A position does not resolve to an element position.
     #Lang("ArraySwapPositions")
     #CallerLocation
-    public func swap<P, Q>(self: uniq/Self, first: P, second: Q)
-        P is Position
-        Q is Position
+    public func swap<P is Position, Q is Position>(self: uniq/Self, first: P, second: Q)
         let count = self.length
         self.swapAt(first: PositionSyntax.resolved(first, count), second: PositionSyntax.resolved(second, count))
 
     /// Returns a shared reference to the element `index` resolves to, or `None` when it resolves to no element.
-    public func tryGet<P>(self, index: P) -> Option<ref{self}/T>
-        P is Position
+    public func tryGet<P is Position>(self, index: P) -> Option<ref{self}/T>
         match index.tryResolve(self.length)
             .Some(let position)
                 require position < self.length else => return .None
@@ -121,8 +114,7 @@ public struct Array<T>
             .None => return .None
 
     /// Returns the Slice `range` selects, or `None` when `range` does not resolve against the current length.
-    public func trySlice<R>(self, range: R) -> Option<Slice<T>{self}>
-        R is PositionRange
+    public func trySlice<R is PositionRange>(self, range: R) -> Option<Slice<T>{self}>
         match range.tryResolve(self.length)
             .Some(let resolved) => return .Some(self[resolved])
             .None => return .None
@@ -131,21 +123,18 @@ public struct Array<T>
     ///
     /// - abort: `index` does not resolve against the current length.
     #CallerLocation
-    public func splitAt<P>(self, index: P) -> (Slice<T>{self}, Slice<T>{self})
-        P is Position
+    public func splitAt<P is Position>(self, index: P) -> (Slice<T>{self}, Slice<T>{self})
         let position = PositionSyntax.resolved(index, self.length)
         return (self[..position], self[position..])
 
     /// Splits the elements at the boundary `index` resolves to, returning `None` when it does not resolve.
-    public func trySplitAt<P>(self, index: P) -> Option<(Slice<T>{self}, Slice<T>{self})>
-        P is Position
+    public func trySplitAt<P is Position>(self, index: P) -> Option<(Slice<T>{self}, Slice<T>{self})>
         match index.tryResolve(self.length)
             .Some(let position) => return .Some((self[..position], self[position..]))
             .None => return .None
 
     /// Returns an exclusive reference to the element `index` resolves to, or `None` when it resolves to no element.
-    public func tryGetUniq<P>(self: uniq/Self, index: P) -> Option<uniq{self}/T>
-        P is Position
+    public func tryGetUniq<P is Position>(self: uniq/Self, index: P) -> Option<uniq{self}/T>
         match index.tryResolve(self.length)
             .Some(let position)
                 require position < self.length else => return .None
@@ -154,11 +143,9 @@ public struct Array<T>
             .None => return .None
 
     /// Returns two disjoint exclusive element references in argument order, or `None` for invalid/equal positions.
-    public func tryGetPairUniq<P, Q>(
+    public func tryGetPairUniq<P is Position, Q is Position>(
         self: uniq/Self ! first: P, second: Q
     ) -> Option<(uniq{self}/T, uniq{self}/T)>
-        P is Position
-        Q is Position
         return Storage.tryGetPairUniq(Storage.borrowStorageUniq(self), first: first, second: second)
 
     /// Removes and returns the element `index` resolves to; the last element takes its position.
@@ -169,8 +156,7 @@ public struct Array<T>
     /// - abort: `index` does not resolve to an element position.
     #Lang("ArraySwapRemove")
     #CallerLocation
-    public func swapRemove<P>(self: uniq/Self, index: P) -> T
-        P is Position
+    public func swapRemove<P is Position>(self: uniq/Self, index: P) -> T
         // As remove: swapAt's one check rejects -1, the end boundary and an empty Array, so pop then has an element.
         let count = self.length
         // `0 <= count` bounds the difference.
@@ -393,8 +379,7 @@ public struct Array<T>
     /// elements are destroyed after the last call, in an unspecified order.
     #Lang("ArrayRemoveAll")
     #CallerLocation
-    public func removeAll<F>(self: uniq/Self, matching: F)
-        F is Callable<(ref/T) -> bool>
+    public func removeAll<F is Callable<(ref/T) -> bool>>(self: uniq/Self, matching: F)
         let count = self.length
         var kept: isize = 0
         var index: isize = 0
@@ -450,8 +435,7 @@ public struct Array<T>
     /// Heapsort: O(n log n) calls and moves in the worst case, without allocation; not stable.
     #Lang("ArraySortBy")
     #CallerLocation
-    public func sort<F>(self: uniq/Self, by: F)
-        F is Callable<(ref/T, ref/T) -> i32>
+    public func sort<F is Callable<(ref/T, ref/T) -> i32>>(self: uniq/Self, by: F)
         var end = self.length
         var start = end / 2
         while end > 1
