@@ -529,7 +529,8 @@ public sealed partial class Binding
                 var at = new UseScope(this.use);
                 if (PartCount(shape) != 0 && this.binding.OuterOrigin(shape) is not null && this.binding.WellFormedLayer(frame.Type, ref at, this.comparison) is { } formed)
                 {
-                    this.EnterLayer(pattern is null ? null : this.binding.OuterOrigin(pattern), formed.Outer, formed.Condition, OwnLayer(frame.Type), null, null);
+                    var outer = formed.Outer.OwnedType is null ? formed.Outer : BoundOrigin.Static; // SPEC 15.4.3: that of an abstract argument (PairOuterImage), which is static where the argument is an owner Type.
+                    this.EnterLayer(pattern is null ? null : this.binding.OuterOrigin(pattern), outer, formed.Condition, OwnLayer(frame.Type), null, null);
                     var evidence = frame.Argument;
                     if (evidence is not null && this.binding.OuterOrigin(evidence) is { } own &&
                         (this.binding.EndsAtAnchor(own, this.use) || (frame.Variance == OriginVariance.Contravariant && !this.SameAtUse(own, formed.Outer, this.layer.Condition))))

@@ -38,7 +38,7 @@ public sealed partial class Binding
     /// <param name="origin">The body's Origin.</param>
     /// <param name="subst">The instance's substitution.</param>
     /// <returns>The Origin in the instance.</returns>
-    internal BoundOrigin ForwardOrigin(BoundOrigin origin, Subst subst) => this.Substitute(origin, this.SubstitutionOf(subst));
+    internal BoundOrigin ForwardOrigin(BoundOrigin origin, Subst subst) => this.SubstituteSlotOrigin(origin, this.SubstitutionOf(subst));
 
     /// <summary>Lists the verified specializations of a generic original (SPEC 8.13).</summary>
     /// <param name="original">The original generic function.</param>

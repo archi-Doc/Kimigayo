@@ -161,7 +161,7 @@ public sealed partial class Binding
 
     // An Origin of the callee's declared relations (SPEC 15.6.4 step 3) under the substitution, in the same one pass.
     private BoundOrigin Substitute(BoundOrigin origin, in CallSubstitution substitution)
-        => this.SubstituteSlotOrigin(origin, substitution);
+        => this.SubstituteSlotOrigin(origin, substitution with { Relates = true });
 
     private readonly ref struct CallSubstitution
     {
@@ -219,6 +219,9 @@ public sealed partial class Binding
         // SPEC 10.5, 15.3.7: whether the binder's call Origins are open, as in a function reference (ReferenceSubstitution), whose value takes them at each fit
         // and each call: a clause that names one (NamesCallOrigin) says nothing yet but where its structure refutes it.
         internal bool OpensCallOrigins { get; init; }
+
+        // Whether an end of a declared relation is read, no Type (PairOuterImage).
+        internal bool Relates { get; init; }
 
         // SPEC 10.8: whether the column is a candidate's frame, in which a declaring container's slots and a requirement's Self follow the owner's
         // own (FrameSlot).

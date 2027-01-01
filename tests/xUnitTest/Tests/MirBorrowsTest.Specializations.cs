@@ -121,6 +121,21 @@ public sealed partial class MirBorrowsTest
         Assert.Equal(("ComparisonLoanConflict_Kd m = 99", string.Empty), (Of("m = 99\n    let n = r@follow"), Of("let n = r@follow\n    m = 99")));
     }
 
+    // SPEC 15.4.3, 15.2.3 (PLAN G4115; `g4115/p`): the result of `near` stands at the outer Origin of its pair, which a general caller's `T` or `T.Lent{z}` may have and does not show: there it is one of those that the
+    // argument stores. So the caller keeps the lent value and cannot give it out as `static`; what it owes of the result's own Type it owes for an owner Type too, where the result is `static`.
+    [Theory]
+    [InlineData("func call<T>(t: T, u: T) -> i32\n    T is Lender\n    var z = t@move\n    let r = near(z@ref.lend(), 5)\n    z = u@move\n    return r@follow\n", "ComparisonLoanConflict_Kd z = u@move")]
+    [InlineData("func call<T>(t: T, u: T) -> i32\n    T is Lender\n    var z = t@move\n    let r = near(z@ref.lend(), 5)\n    let n = r@follow\n    z = u@move\n    return n\n", "")]
+    [InlineData("func call<T>(t: ref/T) -> ref{t}/i32\n    T is Lender\n    return near(t.lend(), 5)\n", "")]
+    [InlineData("func call<T>(t: T) -> ref{static}/i32 => near(t@move, 5)\n", "UnprovenOriginRelation_Kd near(t@move, 5)")]
+    [InlineData("func call<T>(t: ref/T) -> ref{t}/i32 => near(t, 5)\n", "")]
+    [InlineData("func both<s/W, U>(m: s/W, u: U) -> ref/U => $abort(\"none\")\nfunc call<T>(z: ref/T) -> i32\n    T is Lender\n    let r = both(z.lend(), z.lend())\n    return 1\n", "UnprovenOriginRelation_Kd both(z.lend(), z.lend())")]
+    public void WhatASpecializationGivesOfAPairsArgumentAGeneralCallerKeeps(string caller, string records)
+        => Assert.Equal(
+            records,
+            Records("contract Lender\n    associate Lent{origin o} for ref{o}/Self\n    func lend(self: ref{origin o}/Self) -> Self.Lent{o}\n" +
+                $"func near<s/W>(m: s/W, b: i32) -> ref/i32 => $abort(\"none\")\nspecialize func near<ref/i32>(m: ref/i32, b: i32) -> ref/i32 => m\n{caller}public func main() => ()\n"));
+
     // SPEC 8.13.2, 15.6.4 (DECISIONS Q135): no caller sees the relation that a conformance needs where it knows the Constraint by a premise, so the header proves it, whether the original states the Constraint
     // or a Type argument needs it (`q1617/rv1/p/min-i`, `q1617/b2j/p/fb-{clause,free}-i`). Each was accepted once, and the last read of c.y read freed storage natively.
     [Theory]

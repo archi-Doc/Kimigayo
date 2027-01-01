@@ -808,7 +808,7 @@ public sealed partial class Binding
     }
 
     // An Origin that a callee declares, as a call's Subst gives it.
-    internal BoundOrigin InstanceOrigin(BoundOrigin origin, Subst subst) => this.Substitute(origin, this.SubstitutionOf(subst));
+    internal BoundOrigin InstanceOrigin(BoundOrigin origin, Subst subst) => this.SubstituteSlotOrigin(origin, this.SubstitutionOf(subst));
 
     // A part of a contract's graph with the Origins that a call has at its numbers and for the callee's own (TyCtxt.OriginBehind; null: none), and with `to` for `from`.
     internal BoundType PartAtCall(BoundType part, Subst? subst, BoundOrigin? from = null, BoundOrigin? to = null)
@@ -1037,6 +1037,17 @@ public sealed partial class Binding
             if (closure.Origin(shorter) is not { Kind: OriginKind.Static } && this.StoredProjection(environment, edge) is { } projection)
             {
                 due.Push((projection, projection, shorter, rule, cases.Fixed));
+            }
+        }
+
+        for (var input = ContractFlow.Result; input < flow.Inputs; input++)
+        {
+            foreach (ref readonly var place in this.Positions(flow.Type(input)))
+            {
+                if (place.Origin?.Projection is { } borrow)
+                {
+                    due.Push((borrow, borrow, this.PremiseNode(environment, place.Origin), OriginPremiseRule.Held, BorrowPattern.None)); // The outer Origin of a projection that may be a borrow itself (PairOuterImage).
+                }
             }
         }
 
