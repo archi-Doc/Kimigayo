@@ -196,9 +196,10 @@ public sealed partial class Binding
 
     // Whether ExtractOriginPremises reads `node`, reached from its child `previous`: an associated requirement or application (R4), a
     // conformance or an associated specification (AddConformancePremises), a signature (R2, R3; a computed or requirement Property's header
-    // reads its getter's) or a declaration whose clauses it reads (R1).
+    // reads its getter's) or a declaration whose clauses it reads (R1). A walk that starts at a specialization's Type argument starts outside the signature that this one writes (JudgedAt).
     private static bool PremiseFrame(Koto node, Koto? previous)
-        => node is FunctionKoto or FunctionTypeKoto or PropertyAccessorKoto or DeclarationContainerKoto || AssociatedHead(node) is OriginApplicationKoto ||
+        => node is FunctionKoto or PropertyAccessorKoto or DeclarationContainerKoto || AssociatedHead(node) is OriginApplicationKoto ||
+            (node is FunctionTypeKoto && (previous is not null || !ReferenceEquals(SpecializationArgument(node), node))) ||
             (node is IsKoto clause && ConformingDeclaration(clause) is not null) || HeaderGetter(node, previous) is not null;
 
     // The signature whose premises a request at `node` has: the innermost function (an anonymous one included), Function Type or
@@ -215,8 +216,13 @@ public sealed partial class Binding
 
     // Where a relation at `use` is judged: there, but for one at a written Function Type or a literal, which is its inputs' (ClauseObligationPart)
     // or its creation's (RelateCarriedAnchors): where that one stands, outside the premises that its own inputs and bindings give (SPEC 15.6.1);
-    // and one in a nested signature's input (OutsideInputs).
-    private static Koto JudgedAt(Koto use) => use is FunctionTypeKoto or FunctionKoto { IsAnonymous: true } ? use.Parent! : OutsideInputs(use);
+    // and one in a nested signature's input (OutsideInputs). Where that is a specialization, the relation is its header's, at the Type argument: what starts at the function asks for the
+    // body or for a parameter, which have premises that the header has not (SPEC 8.13.2; ExtractOriginPremises).
+    private static Koto JudgedAt(Koto use)
+    {
+        var at = use is FunctionTypeKoto or FunctionKoto { IsAnonymous: true } ? use.Parent! : OutsideInputs(use);
+        return at is FunctionKoto { IsSpecialization: true } ? SpecializationArgument(use) ?? at : at;
+    }
 
     // Where `row` is judged: its use so read, but for a condition on a per-call Origin of a nested signature around the use, which must follow from the inputs
     // of the signature that quantifies the Origin (SPEC 15.3.4, 15.6.1): at the input that omits it or its Name in the header, the innermost such one.
@@ -231,7 +237,7 @@ public sealed partial class Binding
         {
             for (var i = 0; i < AtomCount(end); i++)
             {
-                if (AtomAt(end, i) is { Kind: OriginKind.Input, Binder: { } signature } atom && IsWithin(use, signature) && !IsWithin(at, signature))
+                if (AtomAt(end, i) is { Kind: OriginKind.Input, Binder: { } signature } atom && IsWithin(use, signature) && (ReferenceEquals(at, signature) || !IsWithin(at, signature)))
                 {
                     at = atom.InputIndex < 0 ? atom.Occurrence! : InputType(signature, atom.InputIndex)!;
                 }
@@ -1253,8 +1259,8 @@ public sealed partial class Binding
             this.AddAssociatedRequirementPremises(environment, node);
             var signature = node is FunctionKoto or FunctionTypeKoto or PropertyAccessorKoto ? node : HeaderGetter(node, previous);
             var header = signature is FunctionKoto specialized && this.specializations.TryGetValue(specialized, out var entry) ? entry : null;
-            // What the header of a specialization owes is judged at a Type argument or, for a Function Type there, at the header (JudgedAt): its own Types give nothing to either (SPEC 8.13.2).
-            if (signature is not null && (header is null || (previous is not null && !IsSpecializationArgument((FunctionKoto)signature, previous))))
+            // What the header of a specialization owes is judged at a Type argument (JudgedAt), to which its own Types give nothing (SPEC 8.13.2).
+            if (signature is not null && (header is null || previous is null || !IsSpecializationArgument((FunctionKoto)signature, previous)))
             {
                 // A Function Type quantifies well-formed inputs just as a declaration does. Their intrinsic
                 // relations are assumptions only while checking that signature, never in the enclosing body.

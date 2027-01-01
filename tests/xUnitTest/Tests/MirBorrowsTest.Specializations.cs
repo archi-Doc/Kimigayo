@@ -185,6 +185,25 @@ public sealed partial class MirBorrowsTest
             Records($"{LentItem}{mover}\nfunc keepFirst<D is Lender>(d: uniq/D, n: uniq/Array<i32>) -> ()\n    D.(Lender).E{{n}} is K\n    var e = {item}\n    mv(e@uniq)\n    d.take({back})\n    n@follow = [99, 99, 99]\n" +
                 "public func main() -> ()\n    let k: i32 = 5\n    var n: Array<i32> = [7, 7]\n    var c = Cell.init(k@ref)\n    keepFirst(c@uniq, n@uniq)\n    let v = c.y@follow\n"));
 
+    // SPEC 8.13.2, 15.6.1: what a parameter needs by a layer that the original has at its place each call proves, so it is a premise of the body and of the other parameters, whatever asks there: a value, the Type of a local or the
+    // region of one, a nested body, a Function Type (`q1617/rv-impl/p3`, `q1617/grid`). Only the header's own question, asked at a Type argument, has none of it (the theory above).
+    [Theory]
+    [InlineData("return if b@follow@follow > a@follow@follow => b else => a", "")]
+    [InlineData("let first: ref{h}/ref{t.m}/i32 = a\n    return first", "")]
+    [InlineData("var best = a\n    if b@follow@follow > best@follow@follow => best = b\n    return best", "")]
+    [InlineData("var best: Option<ref{h}/ref{t.m}/i32> = .None\n    best = .Some(b)\n    return match best@move\n        .Some(let x) => x\n        .None => a", "")]
+    [InlineData("let both = (a, b)\n    return both.1", "")]
+    [InlineData("var all = [a, b]\n    return all[1]", "")]
+    [InlineData("let give = func [b] () -> ref{h}/ref{t.m}/i32 => b\n    let given = give()\n    return given", "")]
+    [InlineData("let made = more(1)\n    return made", "")]
+    [InlineData("let far: ref{t.m}/ref{t.m}/i32 = a\n    return far", "UnprovenOriginRelation_Kd a")]
+    public void ASpecializationsBodyAssumesWhatItsParametersNeed(string body, string records)
+        => Assert.Equal(
+            records,
+            Records("contract Source\n    associate Item\nstruct Mark {origin m}\n    Self is Source\n    associate Source.Item is ref{m}/i32\n    public let r: ref{m}/i32\n    public init(r: ref{m}/i32) => self.r = r\n" +
+                "func most<T is Source> {origin h} (t: T, a: ref{h}/T.(Source).Item, b: ref{h}/T.(Source).Item, more: (i32) -> ref{h}/T.(Source).Item) -> ref{h}/T.(Source).Item => a\n" +
+                $"specialize func most<Mark>(t: Mark, a: ref{{h}}/ref{{t.m}}/i32, b: ref{{h}}/ref{{t.m}}/i32, more: (i32) -> ref{{h}}/ref{{t.m}}/i32) -> ref{{h}}/ref{{t.m}}/i32\n    {body}\npublic func main() => ()\n"));
+
     // A premise that would fix the Container's own slot at the key holds for no open instance of the Container (SPEC 8.13.2): the header is refused
     // and its body reads no W as the key's Type.
     [Fact]

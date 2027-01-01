@@ -2380,6 +2380,8 @@ public class ConformanceConditionTest
     [InlineData("func f<X>(d: uniq/X) -> () => ()\nspecialize func f<S>(d: uniq/S) -> () => need(d)\n", "UnprovenOriginRelation_Kd need(d)")] // The original asks nothing.
     [InlineData("func f<T>(d: uniq/Bx<S>, t: T) -> () => ()\nspecialize func f<i32>(d: uniq/Bx<S>, t: i32) -> () => mv(d)\n", "")] // The signature of the original needs it, and each caller sees that.
     [InlineData("func f<X is K>(d: uniq/X) -> ()\n    ()\nspecialize func f<S>(d: uniq/S) -> () => fire(d, .On(up))\n", "UnprovenOriginRelation_Kd S; UnprovenOriginRelation_Kd fire(d, .On(up))")]
+    [InlineData("func f<F, X is K>(g: F, d: uniq/X) -> () => ()\nspecialize func f<((i32) -> i32, i32), S>(g: ((i32) -> i32, i32), d: uniq/S) -> () => ()\n", "UnprovenOriginRelation_Kd S")] // Nor what stands beside a Function Type,
+    [InlineData("func f<F, X is K>(g: F, d: uniq/Bx<X>) -> () => ()\nspecialize func f<(i32) -> ((i32) -> i32), S>(g: (i32) -> ((i32) -> i32), d: uniq/Bx<S>) -> () => d.w.y = d.w.x\n", "UnprovenOriginRelation_Kd S")] // the first argument itself or in one.
     public void ASpecializationProvesWhatItsConstraintsNeed(string functions, string records)
     {
         foreach (var stated in new[] { string.Empty, "    a outlives b\n" })
