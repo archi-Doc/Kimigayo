@@ -10,6 +10,7 @@ namespace Kimi.Mcp;
 [JsonSerializable(typeof(TryAnswer))]
 [JsonSerializable(typeof(ProposalsAnswer))]
 [JsonSerializable(typeof(TryFailure))]
+[JsonSerializable(typeof(ToolRequest))]
 [JsonSerializable(typeof(string))]
 [JsonSerializable(typeof(JsonElement))]
 internal sealed partial class McpJsonContext : JsonSerializerContext

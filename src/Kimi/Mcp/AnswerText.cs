@@ -48,7 +48,7 @@ internal static class AnswerText
             Tell("REPAIRED", answer.Repaired, here, elsewhere);
             Tell("FILES READ", answer.Files, here, elsewhere);
             Line($"{(part.From == new AnswerPlace(0, 1).ToString() ? "PART" : "NEXT PART")} of an answer, cut at {Number(maximum, "character")}. Here: {string.Join(", ", here)}. Not here: {string.Join(", ", elsewhere)}.");
-            Line(part.Next is { } next ? $"For the rest call try with {Request(next)}\n" : "This is the last part.\n");
+            Line(part.Next is { } next ? $"For the rest call {Request(next)}\n" : "This is the last part.\n");
         }
 
         var counts = $"{Number(answer.Errors, "error")}, {Number(answer.Warnings, "warning")}";
@@ -108,13 +108,13 @@ internal static class AnswerText
         if (answer.Files is { } files)
         {
             List(text, files, Invariant($"FILES READ ({files.Count}), with their SHA-256:"), string.Empty, (x, _) => $"{x.File} {x.Sha256}{(x.Units.Length == answer.Units.Length ? string.Empty : $" ({x.Units[0]} alone)")}");
-            text.Append(files.Next is { } list ? Invariant($"\nFILES READ ({files.Count}): not listed. For their names and SHA-256 call try with {Request(list)}\n") : string.Empty);
+            text.Append(files.Next is { } list ? Invariant($"\nFILES READ ({files.Count}): not listed. For their names and SHA-256 call {Request(list)}\n") : string.Empty);
         }
 
         if (answer.Next is { } own)
         {
             var left = found.Count - (found.Items?.Length ?? 0);
-            Line($"\n{(left == 0 ? string.Empty : Number(left, "more diagnostic") + ". ")}For the whole answer call try with {Request(own)}");
+            Line($"\n{(left == 0 ? string.Empty : Number(left, "more diagnostic") + ". ")}For the whole answer call {Request(own)}");
         }
 
         return text.ToString();
@@ -124,20 +124,21 @@ internal static class AnswerText
 
     /// <summary>Writes a failure.</summary>
     /// <param name="failure">The failure.</param>
+    /// <param name="words">What the text says for its tool.</param>
     /// <returns>The text.</returns>
-    public static string Of(TryFailure failure)
+    public static string Of(TryFailure failure, FailureWords words)
     {
         var text = new StringBuilder("FAILED, ").Append(failure.Failure switch
         {
             TryFailureKind.InvalidRequest => $"invalid request ({failure.Reason}, argument \"{failure.Argument}\")",
             TryFailureKind.TooLarge => "too large",
             var kind => $"{Of(kind)} (argument \"{failure.Argument}\")",
-        }).Append(": ").Append(failure.Message).Append("\nNothing was checked.\n");
+        }).Append(": ").Append(failure.Message).Append('\n').Append(words.Nothing).Append('\n');
         text.Append(failure.Targets is { } targets ? $"Its targets: {string.Join(", ", targets)}.\n" : string.Empty);
         if (failure.States is { } states)
         {
             text.Append(states.Length == 0 ? "No state of it is kept.\n" : "Kept, and perhaps meant:\n").AppendJoin(string.Empty, states.Select(static x => $"state {x.Number} of {x.Project}\n"));
-            text.Append(Invariant($"The {HeldStates.Maximum} states last asked for are kept, over all projects. Send a state's \"project\" with its number as \"base\", or in \"as\" of an edit, or leave out \"base\" and \"start\" to check the files as they are now.\n"));
+            text.Append(Invariant($"The {HeldStates.Maximum} states last asked for are kept, over all projects. {words.Kept}\n"));
         }
 
         if (failure.Projects is { Items: { } projects } list)
@@ -166,7 +167,7 @@ internal static class AnswerText
         }
 
         text.Append(More(failure.Edits, "more edit", " cannot be made."));
-        return text.Append(failure.Next is { } next ? $"For what stands behind it call try with {Request(next)}\n" : string.Empty).ToString();
+        return text.Append(failure.Next is { } next ? $"For what stands behind it call {Request(next)}\n" : string.Empty).ToString();
 
         static string More<T>(AnswerList<T>? list, string name, string end) => list is null || list.Count == list.Items!.Length ? string.Empty : $"{Number(list.Count - list.Items.Length, name)}{end}\n";
     }
@@ -383,7 +384,7 @@ internal static class AnswerText
 
     private static string At(Place place) => place.Line is null ? place.File : Invariant($"{place.File}:{place.Line}:{place.Character} to {place.EndLine}:{place.EndCharacter}");
 
-    private static string Request(TryArguments next) => JsonSerializer.Serialize(next, McpJsonContext.Plain.TryArguments);
+    private static string Request(ToolRequest next) => $"{next.Tool} with {JsonSerializer.Serialize(next, McpJsonContext.Plain.ToolRequest)}";
 
     // An edit's text stands on one line.
     private static string Escape(string text)

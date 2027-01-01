@@ -12,8 +12,13 @@ using static System.FormattableString;
 
 namespace Kimi.Mcp;
 
+/// <summary>A request that an answer hands out: the arguments of a call that goes on.</summary>
+/// <param name="Tool">The name of the tool.</param>
+[JsonDerivedType(typeof(TryArguments))]
+internal abstract record ToolRequest([property: JsonIgnore] string Tool);
+
 /// <summary>The arguments of <c>try</c>, which are also how an answer names the request that goes on; <c>try.input.schema.json</c> describes them.</summary>
-internal sealed record TryArguments(string? Project = null, string? Target = null, bool? Debug = null, CheckMode? Mode = null, string? Base = null, string? From = null, string? Start = null)
+internal sealed record TryArguments(string? Project = null, string? Target = null, bool? Debug = null, CheckMode? Mode = null, string? Base = null, string? From = null, string? Start = null) : ToolRequest(TryTool.Name)
 {
     /// <summary>The most proposals of a call.</summary>
     public const int MaximumProposals = 4;

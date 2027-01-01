@@ -176,7 +176,7 @@ internal sealed record ProposalsAnswer(string From, string Project, string? Targ
     }
 }
 
-internal sealed record AnswerPart(string From, TryArguments? Next);
+internal sealed record AnswerPart(string From, ToolRequest? Next);
 
 /// <summary>The state that was checked: what the request makes of it, and what is known of it besides.</summary>
 /// <param name="Number">The state's number.</param>

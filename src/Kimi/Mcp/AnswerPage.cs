@@ -124,8 +124,9 @@ internal static class AnswerPage
     /// <summary>Forms a failure, with as many of the projects that it lists as fit, or of the places or documents that it lists for each edit; where the edits do not fit with
     /// one place each, with as many edits as do.</summary>
     /// <param name="failure">The failure.</param>
+    /// <param name="words">What its text says for its tool.</param>
     /// <returns>Both forms.</returns>
-    public static (string Text, string Json) Cut(TryFailure failure)
+    public static (string Text, string Json) Cut(TryFailure failure, FailureWords words)
     {
         var edits = failure.Edits?.Items ?? [];
         var most = Math.Max(failure.Projects?.Items!.Length ?? 0, edits.Max(static x => x.Places?.Items!.Length ?? x.Gaps?.Items!.Length) ?? 0);
@@ -135,7 +136,7 @@ internal static class AnswerPage
 
         AnswerList<FailedEdit>? Shown(int count, int places) => failure.Edits is null ? null : failure.Edits with { Items = Array.ConvertAll(edits[..count], x => x with { Places = First(x.Places, places), Gaps = First(x.Gaps, places) }) };
 
-        static (string Text, string Json) Form(TryFailure part) => (AnswerText.Of(part), JsonSerializer.Serialize(part, McpJsonContext.Plain.TryFailure));
+        (string Text, string Json) Form(TryFailure part) => (AnswerText.Of(part, words), JsonSerializer.Serialize(part, McpJsonContext.Plain.TryFailure));
     }
 
     // A list with its first entries alone; of which none is shown, its number.

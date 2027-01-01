@@ -38,6 +38,11 @@ internal enum RefusalReason : byte
     NoSuchRepair,
 }
 
+/// <summary>What the text of a failure says for its tool.</summary>
+/// <param name="Nothing">What was not done.</param>
+/// <param name="Kept">What to do where a state is not kept.</param>
+internal sealed record FailureWords(string Nothing, string Kept);
+
 /// <summary>The answer of a call that gives no check; <c>try.output.schema.json</c> describes its members.</summary>
 internal sealed record TryFailure(TryFailureKind Failure, string Message, RefusalReason? Reason = null, string? Argument = null)
 {
@@ -61,7 +66,7 @@ internal sealed record TryFailure(TryFailureKind Failure, string Message, Refusa
 
     public AnswerList<FailedEdit>? Edits { get; init; }
 
-    public TryArguments? Next { get; init; }
+    public ToolRequest? Next { get; init; }
 }
 
 /// <summary>A place that an edit may mean.</summary>
