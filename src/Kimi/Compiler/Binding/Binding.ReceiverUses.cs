@@ -32,6 +32,26 @@ public sealed partial class Binding
         => symbol is { Name: "self", Type: { Semantics: SemanticsKind.Uniq } type } && IsContextualBinding(symbol) &&
             EffectiveCore(type).Symbol is { } core && IsOpenStruct(core.Named.Declaration);
 
+    // SPEC 12.7: the record's Note is the form that may take the whole, by how the use takes it.
+    private static void ReportWholeUse(Koto at, DiagnosticCollection? store, in BindingProblem problem, WholeUse use, BoundType self)
+    {
+        var name = DiagnosticTypeName(self);
+        var note = use switch
+        {
+            WholeUse.Named => $"a name holds the whole only shared, as in let whole: ref/{name} = self; what is written is reached through self",
+            WholeUse.Captured => "a Closure captures the whole only shared, as self@ref",
+            _ => $"a function without self takes the whole object, as in func renew(target: uniq/{name}): its argument is always a complete {name}",
+        };
+        at.ReportIn(
+            store,
+            problem.Requirement,
+            problem.Code,
+            note: note,
+            evidence: [use],
+            related: [("declaration", self.Symbol!.Named.Declaration, "open struct")],
+            condition: problem.Condition);
+    }
+
     // One node of the scan: a use of such a receiver by its name, or a Closure's entries.
     private void CheckReceiverUse(Koto node)
     {
@@ -115,23 +135,4 @@ public sealed partial class Binding
             at,
             BindingRequirement.WholeReceiverUse,
             [new(ProblemFactKind.Reason, SourceRef.Of(at), (long)use), new(ProblemFactKind.Actual, SourceRef.Of(at), this.report.Keep(EffectiveCore(receiver.Type!)))]);
-
-    // SPEC 12.7: the record's Note is the form that may take the whole, by how the use takes it.
-    private static void ReportWholeUse(Koto at, DiagnosticCollection? store, in BindingProblem problem, WholeUse use, BoundType self)
-    {
-        var name = DiagnosticTypeName(self);
-        at.ReportIn(
-            store,
-            problem.Requirement,
-            problem.Code,
-            note: use switch
-            {
-                WholeUse.Named => $"a name holds the whole only shared, as in let whole: ref/{name} = self; what is written is reached through self",
-                WholeUse.Captured => "a Closure captures the whole only shared, as self@ref",
-                _ => $"a function without self takes the whole object, as in func renew(target: uniq/{name}): its argument is always a complete {name}",
-            },
-            evidence: [use],
-            related: [("declaration", self.Symbol!.Named.Declaration, "open struct")],
-            condition: problem.Condition);
-    }
 }
