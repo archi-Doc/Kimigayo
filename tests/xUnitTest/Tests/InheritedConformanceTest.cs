@@ -34,6 +34,9 @@ public class InheritedConformanceTest
     private const string ObjectBase = "open struct Base\n    public init() => ()\n    public virtual func score(self: objref/Self) -> i32 => 1\n";
     private const string ObjectConforming = "open struct Base\n    Self is Reader\n    public init() => ()\n    public virtual func score(self: objref/Self) -> i32 => 1\n";
     private const string ObjectShelf = "struct Shelf<T>\n    T is Reader\n    public var items: Array<obj/T>\n    public init() => self.items = []\n";
+    private const string SentCircle = "contract Sent: Transferable\nstruct Crate<T is Sent>\n    public init() => ()\nstruct Left\n    Self is Sent\n    public let right: Crate<Right>\n    public let inner: Array<Right>\n    public init()\n        self.right = Crate<Right>.init()\n        self.inner = []\n" +
+        "struct Right\n    Self is Sent\n    public let left: Crate<Left>\n    public let inner: Array<Left>\n    public init()\n        self.left = Crate<Left>.init()\n        self.inner = []\n        self.v = .None\n    public let v: Option<";
+
     private const string ObjectExclusive = "contract Bumps: ObjectPayload\n    func bump(self: objuniq/Self) -> ()\nfunc up<T>(x: objuniq/T) -> ()\n    T is Bumps\n    x.bump()\n";
 
     private const string InheritedNamesItsBase = """
@@ -356,7 +359,7 @@ public class InheritedConformanceTest
     // its own declaration proves Owned: at the call where the conformance is inherited, at the clause where the Type declares it. An
     // override is no member of its own, a member of its own is not projected, and a `ref/Self` receiver erases nothing. Owned is read from
     // what the Type stores alone (SPEC 15.2.3, DECISIONS Q183), so a Type may store itself behind the conformance (`circle*`; PLAN G1020), also
-    // where the Contract asks Owned itself (`circle-kept`); a stored Type whose Constraint fails has its record at the Field.
+    // where the Contract asks Owned itself (`circle-kept`); a stored Type whose Constraint fails has its record at the Field. Transferable visits the same storage (15.2.4; `circle-sent*`).
     [Theory]
     [InlineData("borrowed", ObjectConforming + "struct Leaf {origin a}: Base\n    public let r: ref{a}/i32\n    public init(r: ref{a}/i32) : base() => self.r = r\nfunc run(n: ref/i32) -> i32\n    let x = Leaf.init(n)@obj\n    return call(x@objref)\n", "UnprovenConstraint_Kd: call(x@objref)")]
     [InlineData("borrowed-declared", ObjectBase + "struct Leaf {origin a}: Base\n    Self is Reader\n    public let r: ref{a}/i32\n    public init(r: ref{a}/i32) : base() => self.r = r\n", "UnprovenConstraint_Kd: Self is Reader")]
@@ -379,6 +382,8 @@ public class InheritedConformanceTest
     [InlineData("circle-none", ObjectConforming + ObjectShelf + "struct Tile<U>: Base\n    public let u: U\n    public init(u: U) : base() => self.u = u@move\nstruct Leaf: Base\n    public var leaves: Shelf<Tile<i32>>\n    public init() : base() => self.leaves = Shelf<Tile<i32>>.init()\nfunc run() -> i32\n    let x = Leaf.init()@obj\n    return call(x@objref)\n", "UnprovenConstraint_Kd: var leaves: Shelf<Tile<i32>> | UnprovenConstraint_Kd: Shelf<Tile<i32>> | UnprovenConstraint_Kd: Shelf<Tile<i32>> | UnprovenConstraint_Kd: Shelf<Tile<i32>>.init()")]
     [InlineData("circle-borrowed", ObjectConforming + ObjectShelf + "struct Leaf {origin a}: Base\n    public let r: ref{a}/i32\n    public let leaves: Option<rc/Shelf<Leaf{a}>>\n    public init(r: ref{a}/i32) : base()\n        self.r = r\n        self.leaves = .None\n", "UnprovenConstraint_Kd: let leaves: Option<rc/Shelf<Leaf{a}>> | UnprovenConstraint_Kd: Shelf<Leaf{a}>")]
     [InlineData("circle-kept", "contract Kept: ObjectPayload, Owned\n    func get(self: objref/Self) -> i32\nopen struct Root\n    Self is Kept\n    public init() => ()\n    public func get(self: objref/Self) -> i32 => 1\nstruct Rack<T>\n    T is Kept\n    public var items: Array<obj/T>\n    public init() => self.items = []\nstruct Leaf: Root\n    public var leaves: Rack<Leaf>\n    public init() : base() => self.leaves = Rack<Leaf>.init()\nfunc use<T>(value: objref/T) -> i32\n    T is Kept\n    return value.get()\nfunc run() -> i32\n    let x = Leaf.init()@obj\n    return use(x@objref)\n", "")]
+    [InlineData("circle-sent", SentCircle + "i32>\n", "")]
+    [InlineData("circle-sent-rc", SentCircle + "rc/i32>\n", "UnsatisfiedConstraint_Kd: Self is Sent | UnsatisfiedConstraint_Kd: let right: Crate<Right> | UnsatisfiedConstraint_Kd: Crate<Right> | NoApplicableOverload_Kd: Crate<Right>.init() | UnsatisfiedConstraint_Kd: Self is Sent | UnsatisfiedConstraint_Kd: let left: Crate<Left> | UnsatisfiedConstraint_Kd: Crate<Left> | NoApplicableOverload_Kd: Crate<Left>.init()")]
     public void AnInheritedObjectReceiverNeedsAnOwnedType(string form, string program, string records)
     {
         var source = ObjectReader + program;
