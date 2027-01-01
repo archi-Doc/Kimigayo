@@ -24,7 +24,8 @@ internal readonly record struct NotSeenItem(string File, NotSeenReason? Why);
 /// <param name="NotKnown">Why what an editor has is not known; null where it is.</param>
 internal sealed record EditorView(bool Found, AnswerList<NotSeenItem>? Otherwise = null, string? NotKnown = null)
 {
-    private const int MaximumNames = 10;
+    /// <summary>How many documents are named; the others are counted.</summary>
+    public const int MaximumNames = 10;
 
     /// <summary>Holds what the editors said against a state of the disk.</summary>
     /// <param name="said">What they said.</param>

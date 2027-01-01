@@ -214,6 +214,7 @@ internal static partial class AnswerText
             TryFailureKind.InvalidRequest => $"invalid request ({failure.Reason}, argument \"{failure.Argument}\")",
             TryFailureKind.TooLarge => "too large",
             TryFailureKind.UnsupportedCapability => "unsupported capability",
+            TryFailureKind.HeldByEditor => "held by an editor",
             var kind => $"{Of(kind)} (argument \"{failure.Argument}\")",
         }).Append(": ").Append(failure.Message).Append('\n').Append(words.Nothing).Append(Besides(failure.Editor)).Append('\n').Append(failure.Answer is null ? string.Empty : Numbered(failure.Answer).TrimEnd() + "\n").Append(Of(failure.Released));
         text.Append(failure.Targets is { } targets ? $"Its targets: {string.Join(", ", targets)}.\n" : string.Empty);

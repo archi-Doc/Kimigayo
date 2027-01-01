@@ -266,6 +266,7 @@ internal sealed class McpTestClient : IAsyncDisposable
                         ("applied", var x) => x switch { "Applied" => "APPLIED: ", "AlreadyApplied" => "ALREADY APPLIED: nothing was written.", "NothingWritten" => "NOTHING WRITTEN: ", _ => string.Empty },
                         ("failure", "Conflict") when json.TryGetProperty("candidate", out _) => "CONFLICT, nothing was written: ",
                         ("failure", "UnsupportedCapability") => "unsupported capability",
+                        ("failure", "HeldByEditor") => "held by an editor: ",
                         ("failure", var x) => x switch { "InvalidRequest" => "invalid request (", "NoLongerKept" => "no longer kept", "PlaceNotDecided" => "place not decided", "Conflict" => "conflict", "InvalidChangeSet" => "invalid edits", _ => "too large" },
                         ("severity", var x) => x.ToLowerInvariant(),
                         ("checked", _) => "NOT CHECKED: ",

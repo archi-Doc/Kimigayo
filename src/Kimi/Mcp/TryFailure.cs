@@ -20,6 +20,7 @@ internal enum TryFailureKind : byte
     Conflict,
     InvalidChangeSet,
     UnsupportedCapability,
+    HeldByEditor,
 }
 
 /// <summary>What is wrong with an invalid request. The last four are those of <c>apply</c>. NeverStood: the disk was never the state from which the candidate is to be written,

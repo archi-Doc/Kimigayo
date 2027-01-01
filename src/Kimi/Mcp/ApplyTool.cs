@@ -45,8 +45,8 @@ internal sealed class ApplyTool(ClientStates client)
         {"name":"{{Name}}","title":"Write a tried candidate to the files","description":{{McpProtocol.Json(
             "Writes a candidate that `try` made to the files: the documents that differ between the states `from` and `candidate` are written, made and deleted, all of them or none; only where the system fails or another program comes between does the first line say PARTLY APPLIED, or that a file is MISSING, and what was written. " +
             "Send the request that stands at the end of an answer of try on the candidate as it is; `documents` tells the person who allows it what is written and deleted. " +
-            "A document is written only if it still is as in `from` and nothing changed in it that you were not told. " +
-            "Else the answer is CONFLICT, nothing was written, and shows what stands now: with try make your edits again on the state that it names. " +
+            "A document is written only if it still is as in `from`, nothing changed in it that you were not told, and no editor has it otherwise. " +
+            "Where the disk has another text the answer is CONFLICT, nothing was written, and shows it: with try make your edits again on the state that it names. " +
             "The first line says what was done and whether the files are the candidate now; below it stand each document, what others changed since you were last told, and what the checks of the candidate said. " +
             "Nothing is checked, built or run by it, and a candidate with errors is written too. The same request sent twice writes nothing twice. " +
             "To take a candidate back, give its documents their earlier text with try (\"as\") and apply that. " +
@@ -98,7 +98,7 @@ internal sealed class ApplyTool(ClientStates client)
     /// <param name="writer">Makes the writer of a document, for tests; null for the disk's.</param>
     /// <param name="stop">Cancels the call until the first document is written.</param>
     /// <returns>What it did.</returns>
-    /// <exception cref="TryException">The project cannot be told, or a state is not kept.</exception>
+    /// <exception cref="TryException">The project cannot be told, a state is not kept, or an editor has a document otherwise; nothing is written.</exception>
     /// <exception cref="OperationCanceledException">It was cancelled; nothing is written.</exception>
     public ApplyCall Apply(ApplyArguments asked, Func<string, InputState, InputState, DiskWriter>? writer, CancellationToken stop)
     {
@@ -117,11 +117,11 @@ internal sealed class ApplyTool(ClientStates client)
         }
 
         // Who is about to read a file again is waited for here, while none is held: behind that nobody can.
-        var editors = client.AskSettled(from.Snapshot, Longest, stop);
+        var editors = Answered(client.AskSettled(from.Snapshot, Longest, stop));
 
         // The request was formed without what a later answer told: of such a document it knows nothing.
         client.Outdate();
-        var done = project.Session.Apply(from.Snapshot, candidate.Snapshot, x => client.Known.StateOf(x, asked.Answer), writer, stop);
+        var done = project.Session.Apply(from.Snapshot, candidate.Snapshot, x => client.Known.StateOf(x, asked.Answer), writer, stop, Last);
         var number = default(int?);
         foreach (var document in done.Documents.Where(static x => x.Result?.Outcome == WriteOutcome.Written))
         {
@@ -134,6 +134,24 @@ internal sealed class ApplyTool(ClientStates client)
         }
 
         return new(from, candidate, documents, null, done, editors, number);
+
+        // Asked once more as late as can be, since the user types on. An editor may have the text from which the change was made, or the candidate's: so a file that was deleted
+        // comes back though its old tab stands open.
+        void Last(AppliedDocument[] plan)
+        {
+            editors = Answered(client.Ask(from.Snapshot, ClientStates.Patience, stop));
+            SourceIdentity[] held = [.. plan.Where(x => x.Decision == ApplyDecision.Write && editors.Texts.Any(y => y.File == x.File && (y.Digest is null || (y.Digest != EditorView.DigestOf(x.Before!) && y.Digest != EditorView.DigestOf(x.After!))))).Select(static x => x.File)];
+            if (held.Length != 0)
+            {
+                var (names, them) = (AnswerText.Names([.. held.Take(EditorView.MaximumNames).Select(x => TryAnswer.Name(x.Value, folder))], held.Length), held.Length == 1 ? "it" : "them");
+                throw Held($"of the {AnswerText.Number(plan.Length, "document")} of candidate {client.Held.Number(project, candidate.Id)} an editor has {names} otherwise than the disk, unsaved or not read again yet. Save or undo {them} there, or read {them} again from the disk; then send the same request.");
+            }
+        }
+
+        // Nothing is written over what nobody said; who can never say it does not keep everything from being written for good, and that is told.
+        static EditorTexts Answered(EditorTexts said) => said.Late ? throw Held(said.NotKnown + ". Send the same request again; where that stays so, restart Kimi's server in the editor, or close the editor.") : said;
+
+        static TryException Held(string message) => new(new(TryFailureKind.HeldByEditor, message));
     }
 
     /// <summary>Finds what an answer tells besides, on the state that was read last.</summary>
