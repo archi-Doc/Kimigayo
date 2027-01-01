@@ -95,7 +95,7 @@ public sealed class GroupKoto : DeclarationContainerKoto
         if (tokenKind == TokenKind.RootGroup)
         {
             reader.Advance();
-            var name = KotoHelper.ValidateAndGetNamespace(ref reader);
+            var name = KotoHelper.ValidateAndGetNamespace(ref reader, out var nameSpan);
             if (name.IsEmpty)
             {
                 // A root group whose Name failed merges with no other; it is skipped with its body.
@@ -105,7 +105,7 @@ public sealed class GroupKoto : DeclarationContainerKoto
 
             var context = reader.TakeContext();
             var groupKoto = this.GetOrAddDeclarationContainer(name, TokenKind.Group, context, token.Span, codeContext: reader.CodeContext);
-            reader.Document(groupKoto, reader.PreviousSyntaxEnd, context.AttributeKoto);
+            reader.Declare(groupKoto, nameSpan, reader.PreviousSyntaxEnd, context.AttributeKoto);
             if (groupKoto.AddHeader(context.ModifierKind, null, null, context.AttributeKoto))
             {
                 Parser.JudgeProtectedPlacement(groupKoto, (DeclarationContainerKoto)groupKoto.Parent!);
@@ -153,10 +153,14 @@ public sealed class GroupKoto : DeclarationContainerKoto
             item = Parser.ParseBlockItem(ref reader);
         }
 
-        if (reader.ExpectLineEnd() is { } cause && item is IdentifierNameKoto && !reader.InExcludedSyntax)
+        if (reader.ExpectLineEnd() is { } cause && item is IdentifierNameKoto)
         {
             // A Name before more text stands where a declaration's first word does (`pubic struct`): what the line declares is not known.
-            this.Kotonoha.RecordOmission(cause, item);
+            reader.Written?.Omit(in reader);
+            if (!reader.InExcludedSyntax)
+            {
+                this.Kotonoha.RecordOmission(cause, item);
+            }
         }
 
         if (item is not null)

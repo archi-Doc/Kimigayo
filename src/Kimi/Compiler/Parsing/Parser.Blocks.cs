@@ -112,6 +112,7 @@ public static partial class Parser
         where TList : IItemList, allows ref struct
     {
         var hasSourceItem = false;
+        var written = reader.Written;
         while (reader.CanRead)
         {
             reader.SkipSeparators();
@@ -157,6 +158,7 @@ public static partial class Parser
                 continue;
             }
 
+            var start = reader.CurrentTokenRange.Start;
             var unavailableDeclaration = ConsumeAttributeAndModifier(ref reader, stopAtCaseGroupBoundary);
             if (unavailableDeclaration)
             {
@@ -171,9 +173,9 @@ public static partial class Parser
                 break;
             }
 
-            if (reader.CurrentTokenKind == TokenKind.EndBlock)
+            if (reader.CurrentTokenKind is TokenKind.EndBlock or TokenKind.Separator)
             {
-                continue; // A header left before the EndBlock was reported with it.
+                continue; // A header left before the EndBlock was reported with it, modifiers on a line of their own with that line.
             }
 
             // Source items count before selection; a directive counts with its required syntax (SPEC 14.2.1).
@@ -192,6 +194,8 @@ public static partial class Parser
             {
                 list.ParseItem(ref reader);
             }
+
+            written?.EndItem(start, reader.PreviousSyntaxEnd);
         }
 
         // The tokenizer closes every block at the end of the source; the loop ends here only after the block's EndBlock.
