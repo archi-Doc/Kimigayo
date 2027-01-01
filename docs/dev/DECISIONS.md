@@ -771,6 +771,7 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
   - Amended by Q64 (2026-12-28): the whole suite is no completion check of (3) and no check of (5) any more; it runs in the window alone.
   - Amended (the owner, 2026-12-13): a revision round (WORKFLOW, Implementation, Revision rounds) is diff-only by the same implementer,
     resumed, and runs the unit's gate once on the chosen head after the review accepts; (3) holds for the first implementation review.
+  - Amended by Q187 (2027-01-01): the completion checks no longer start beside the first review; they run once, after its ACCEPT, on the joined head.
 
 - **Q32 A window may take two acceptance movers of one area that share files** (2026-12-11, the owner in K's dialog, O-707 (A),
   verbatim 「(A) で進める」, to the owner's question 「危険の少ない範囲で、作業効率を上げたい。」; [WORKFLOW](WORKFLOW.md) "Windows").
@@ -1126,6 +1127,7 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
   - **Why:** in two samples (4,000 and 6,000 programs) the slowest 1 % took 33 to 43 % of the time.
   - **Price:** a fault that only a slow program shows is found in the window. The owner was told that the unit then leaves it; WORKFLOW (Windows, Failure) lets its session mend it first, and the owner was told of that difference.
   - **Rejected:** a list of one program of each kind: with 12,824 programs it mostly missed the changed verdicts of three of four changes, with 24,597 those of one; a random tenth or quarter; more processes at once (8 give about 1.4 times the speed of 4, 12 about 1.6 times, at the cost of the other work on the machine); deleting the 85 programs that differ between any two builds, which are 85 of the list's 92 accepted `#Test` programs.
+  - Amended by Q187 (2027-01-01): after the run before the first review a unit runs the check again only for a mend that can move a verdict, and never after a join without conflict.
 - **Q93 The pair keeps its cases: proposal 1 of "Further SPEC Simplifications" is not taken** (2026-12-29, the owner in K's dialog, about 17:09, verbatim 「「追加簡略化」の案 1は採用しません。／Kimigayoの根幹です。」).
   - **The proposal** (2.1 of that document, 2026-12-28; `artifacts/units/k-owner/simplify2/doc/`): a pair binder `<s/T>` takes a whole Type and is written only as `s/T`, with one of three clauses; `s/U`, `@s` and Origin braces on a pair go, and the body is judged once instead of once for each Semantics case. Estimated by the study: about 3,600 lines of source and about 110 PLAN rows.
   - **Why not:** pairs are the foundation of Kimigayo. No unit and no study proposes it again. It agrees with O-777, which rejects a blanket prohibition of case-dependent pair bindings.

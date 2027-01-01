@@ -347,13 +347,19 @@ PLAN's open issues hold one row per cause (DECISIONS Q17).
 
 ## Completion and landing
 
-1. The completion checks that [VERIFICATION](VERIFICATION.md#verification-scope) requires, the Middle's consent run and the O2
-   kernel A/B where required start on the unit's head together with its first implementation review, not after its ACCEPT (DECISIONS
-   Q31). A fix after a review or a failed check is a repair and is reviewed and checked as its difference
-   ([Implementation](#implementation), Repairs); a fix to comments, names or wording only follows [Review](#review). The whole suite is
-   none of these checks: it runs once, in the window (DECISIONS Q64). After the ACCEPT the unit joins the newest dev and runs a strict
-   build, the classes that the join's conflicts touch and the two snapshot classes, whose differences its queue row names. A unit that
-   changes a path of every program may ask the Coordinator for a whole run before it is ready.
+1. A unit's checks have a light and a full set (DECISIONS Q187).
+   - **Light,** at each step, each mend and each join with a new dev: one strict build a head, the near classes,
+     `ArchitectureRulesTest` and the unit's own programs; at a join also the classes of both sides where files or rows meet.
+   - **Full, once,** after the review's ACCEPT, on the head joined with the newest dev: the completion checks that
+     [VERIFICATION](VERIFICATION.md#verification-scope) requires, with the allocation and scaling classes, natives, Debug and the two
+     snapshot classes, whose differences the queue row names, and where required the Middle's consent run and the O2 kernel A/B. None
+     of it runs beside a review. A later join takes the light set.
+   - The old/new compile check has its own times ([VERIFICATION](VERIFICATION.md#oldnew-compile-check)).
+
+   A fix after a review or a failed check is a repair and is reviewed and checked as its difference
+   ([Implementation](#implementation), Repairs); what the full set finds is such a fix and no refusal. A fix to comments, names or
+   wording only follows [Review](#review). The whole suite is none of these checks: it runs once, in the window (DECISIONS Q64). A
+   unit that changes a path of every program may ask the Coordinator for a whole run before it is ready.
 2. Commit, associate the evidence with `scripts/verify-commit.ps1`, push the unit's branch (AGENTS Verification and Delivery) and add
    a queue row on the board.
 3. The commit states the root cause, the concept changed, the sites sharing the cause, the deletions, the rejected options and what

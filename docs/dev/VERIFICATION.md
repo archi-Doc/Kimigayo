@@ -26,7 +26,8 @@ when a later step fails. A configured lane is not evidence of a successful hoste
 ## Verification scope
 
 AGENTS's verification table selects the checks; mixed changes combine its rows, and documentation accompanying an executable
-change does not make that change documentation-only. Its rows' details:
+change does not make that change documentation-only. When each check runs, at every step or once, is in
+[WORKFLOW](WORKFLOW.md#completion-and-landing) (the light and the full set, DECISIONS Q187). Its rows' details:
 
 - Compiler, Kimi library or compiler tests: select the relevant native fixtures and milestones explicitly; Verify adds the
   common `ArchitectureRulesTest`, which a Unit run that selects nothing runs alone. A unit that lands in a window also runs the
@@ -237,10 +238,12 @@ unit's base) and the one after it compile the same stored programs, and only the
 **When it runs.** The slow part is the slowest 1 % of the programs (about 1,200) and those over the limit; `measure.md` names its list.
 Without such a list each unit runs every program.
 
-- **Each unit** that can move a verdict runs all programs but the slow part before its first review.
+- **Each unit** that can move a verdict runs all programs but the slow part before its first review, and once more only after a mend that
+  can move a verdict; never after a join without conflict, and never on a sample (DECISIONS Q187).
 - **Each window** runs the slow part once, on the merge, beside its tests. What moves there is handled as [WORKFLOW](WORKFLOW.md#windows)
   (Run) states; other code alone is counted and stops nothing.
-- **After each landing** every program runs once on the new dev, whose answers the next units are compared with.
+- **After each landing** every program runs once on the new dev. Its answers are compared with those of the dev before, and the next
+  units are compared with them.
 
 **What it does not show:** a defect that dev has too, a program that the tool cannot compile (one of several modules, for example), a
 fault that only a run of the program shows, and whether an executable can be built from the LLVM text.
