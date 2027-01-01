@@ -149,8 +149,7 @@ uses the main checkout's directories by absolute path.
 
 Every build, test, probe and command-line batch runs through the main checkout's `artifacts/board/tools/quiet_guard.py`, whose
 header is the reference: `run <label> -- <command>` registers the run in `temp/runs/`, refuses while a timing slot is pending or
-started or shortly before a planned window opening, and removes the registration when the command ends. `run --short <label>` is
-for a run that ends within a minute and does not wait. A run inside a registered run takes no place. Every run leaves a line
+started or shortly before a planned window opening, and removes the registration when the command ends. Every run leaves a line
 with its times, exit code and processor seconds in `artifacts/board/runs.tsv`. A heavy run takes
 `run --heavy <F|M|B|K> <label> -- <command>`: it waits instead of refusing, starts when fewer than four heavy runs are live on the
 machine and 16 GB of memory and of commit are free, and is registered as `temp/runs/H-<role>-<label>-<yyyyMMdd-HHmmss>-<pid>.run`. A
