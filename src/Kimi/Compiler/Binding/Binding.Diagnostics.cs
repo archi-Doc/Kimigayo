@@ -227,7 +227,7 @@ public sealed partial class Binding
     // since several requirements fail at one clause, overloads and those of two Contracts of one Name among them.
     private static string RequirementText(Koto requirement)
         => FullName(requirement) + (requirement is not FunctionKoto function ? null
-            : (function.GenericArguments.Count == 0 ? null : "<" + string.Join(", ", function.GenericArguments) + ">") +
+            : (function.GenericArguments.Count == 0 ? null : "<" + string.Join(", ", function.GenericArguments.Select(static x => x is GenericParameterKoto slot ? slot.DisplayName : x.ToString())) + ">") +
                 "(" + string.Join(", ", function.Parameters.Select(static x => HirTables.TypeOf(x.Type) is { } type ? DiagnosticTypeName(type) : x.InternalName)) + ")");
 
     // SPEC 15.6.1, 23.1: an Origin relation record at the value that supplies the longer end, with both ends as Origin
