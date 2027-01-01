@@ -140,7 +140,7 @@ public sealed class TestCommand(Kimigayo kimigayo, Solution solution) : ISimpleC
             try
             {
                 Directory.CreateDirectory(runDirectory);
-                active = new FileStream(Path.Combine(runDirectory, ".active"), FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None);
+                active = new FileStream(Path.Combine(runDirectory, ".active"), FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Delete); // Store deletes it.
             }
             catch (Exception ex) when (!DiagnosticFaults.IsCancellation(ex, cancellationToken))
             {
@@ -251,7 +251,6 @@ public sealed class TestCommand(Kimigayo kimigayo, Solution solution) : ISimpleC
                 pinned.Dispose();
             }
 
-            active?.Dispose();
             foreach (var outcome in outcomes.Where(x => x.Selected && !x.Started))
             {
                 outcome.NotStartedReason = options?.List == true ? "listing" : exit == 130 ? "cancelled" : exit == 2 ? "verificationOrBuildFailed" : "runnerStopped";
@@ -262,9 +261,12 @@ public sealed class TestCommand(Kimigayo kimigayo, Solution solution) : ISimpleC
             // writer and follows the scope.
             try
             {
-                if (runDirectory is not null)
+                using (active)
                 {
-                    Store();
+                    if (runDirectory is not null)
+                    {
+                        Store();
+                    }
                 }
 
                 if (read.Json)
@@ -330,6 +332,8 @@ public sealed class TestCommand(Kimigayo kimigayo, Solution solution) : ISimpleC
 
         // Result storage, the runner's last step: each part classifies its own failure where it runs. The document's writer runs
         // outside those catches, so its fault reaches the writer's scope (an update's writer too: it runs in retention's catch block).
+        // The run holds `.active` until its result is stored, and deletes it then; where that fails the file stays, by which a later run
+        // prunes the folder (TestResultStore).
         void Store()
         {
             var document = Document();
@@ -337,6 +341,7 @@ public sealed class TestCommand(Kimigayo kimigayo, Solution solution) : ISimpleC
             {
                 Persist(document);
                 File.WriteAllText(Path.Combine(runDirectory!, ".kimi-test-run"), "1");
+                File.Delete(Path.Combine(runDirectory!, ".active"));
             }
             catch (Exception ex)
             {
@@ -345,7 +350,6 @@ public sealed class TestCommand(Kimigayo kimigayo, Solution solution) : ISimpleC
 
             try
             {
-                File.Delete(Path.Combine(runDirectory!, ".active"));
                 TestResultStore.Prune(Path.GetDirectoryName(runDirectory)!);
             }
             catch (Exception ex)
