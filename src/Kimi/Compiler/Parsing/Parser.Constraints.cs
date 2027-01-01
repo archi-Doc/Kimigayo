@@ -124,7 +124,14 @@ public static partial class Parser
             reader.CodeContext.RecordRecovery(name, rejected);
         }
 
-        return RecoverUngroupedNegation(ref reader, FinishConstraint(ref reader, name, lastError, finishLine: false));
+        var ends = reader.CurrentTokenKind == TokenKind.Is;
+        var constraint = RecoverUngroupedNegation(ref reader, FinishConstraint(ref reader, name, lastError, finishLine: false));
+        if (!ends)
+        {
+            reader.SkipLine(); // No production derives the line behind the head, where the "is" was expected.
+        }
+
+        return constraint;
     }
 
     /// <summary>Parses a Type slot's requirement at its <c>is</c> (SPEC F.5, 8.2.1): one Constraint Clause for each operand of its top <c>and</c>,

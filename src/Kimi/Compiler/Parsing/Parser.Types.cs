@@ -464,7 +464,6 @@ public static partial class Parser
         var skipped = false;
         while (reader.CanRead)
         {
-            var itemStart = reader.Position;
             if (TryEndGenericList(ref reader, list is null && !skipped ? SyntaxForm.Name : null))
             {
                 return list;
@@ -486,12 +485,10 @@ public static partial class Parser
                 }
 
                 (list ??= new(2)).Add(parameter);
-                ContinueGenericList(ref reader);
-            }
-
-            if (reader.Position == itemStart)
-            {
-                break; // A token that neither starts nor ends a parameter, such as '!'.
+                if (!ContinueGenericList(ref reader))
+                {
+                    break;
+                }
             }
         }
 
@@ -551,7 +548,6 @@ public static partial class Parser
         List<TypeKoto>? list = default;
         while (reader.CanRead)
         {
-            var itemStart = reader.Position;
             if (TryEndGenericList(ref reader, list is null ? SyntaxForm.Type : null))
             {
                 return list;
@@ -559,10 +555,9 @@ public static partial class Parser
 
             var argument = ParseType(ref reader, TypeContext.Argument);
             (list ??= new(2)).Add(argument as TypeKoto ?? new TypeSemanticsKoto(ref reader, argument.Span, argument));
-            ContinueGenericList(ref reader);
-            if (reader.Position == itemStart)
+            if (!ContinueGenericList(ref reader))
             {
-                break; // A token that neither starts nor ends an argument, such as '!'.
+                break;
             }
         }
 
@@ -607,21 +602,28 @@ public static partial class Parser
     }
 
     /// <summary>
-    /// Reads what follows an item of a declaration header's generic list: its comma, or nothing before the closer; anything else is
-    /// reported and skipped with the next comma.
+    /// Reads what follows an item of a declaration header's generic list: its comma, or nothing before the closer. Anything else is
+    /// reported as a missing comma and skipped with the next one where the list goes on behind it.
     /// </summary>
-    private static void ContinueGenericList(ref TokenReader reader)
+    /// <param name="reader">The token reader.</param>
+    /// <returns><see langword="false"/> where neither a comma nor the closer follows in the list: it ends here, unclosed.</returns>
+    private static bool ContinueGenericList(ref TokenReader reader)
     {
-        if (reader.CurrentTokenKind == TokenKind.Comma)
+        if (!IsTypeClose(reader.CurrentTokenKind) && !reader.TryConsume(TokenKind.Comma))
         {
-            reader.Advance();
-        }
-        else if (!IsTypeClose(reader.CurrentTokenKind))
-        {
+            var rest = reader;
+            rest.SkipListItem(typeArguments: true);
+            if (rest.CurrentTokenKind != TokenKind.Comma && !IsTypeClose(rest.CurrentTokenKind))
+            {
+                return false;
+            }
+
             reader.Expect(SyntaxForm.Comma);
             reader.SkipListItem(typeArguments: true);
             reader.TryConsume(TokenKind.Comma);
         }
+
+        return true;
     }
 
     private static bool IsTypeClose(TokenKind kind)

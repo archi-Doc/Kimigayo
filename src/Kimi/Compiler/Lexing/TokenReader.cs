@@ -913,7 +913,8 @@ public ref partial struct TokenReader
     /// Skips, without reporting, the rest of one item: the one item skip, which a blamed item's recovery and every read past
     /// <see cref="SyntaxNesting.Limit"/> pass through. The item ends at its delimiter balance 0, at the comma that ends it (or a
     /// parameter list's '!'), the end of the grouping's content (<see cref="ExpectCloser"/>), the '&gt;' that closes a Type argument
-    /// or parameter list, or, in an if's body region, an <c>else</c> that none of the item's own <c>if</c> and <c>require</c> after
+    /// or parameter list, a line boundary or a '=&gt;' in such a list, which holds no body and whose lines the tokenizer joins where it is
+    /// closed (SPEC F.4.3), or, in an if's body region, an <c>else</c> that none of the item's own <c>if</c> and <c>require</c> after
     /// the skip's entry takes: that if's, as no if expression nests outside a grouping there (SPEC F.4.4; the nested-if check reads
     /// the same region). In every other region, a list element's own delimiter region among them, an <c>else</c> is the item's own
     /// content. Groupings, bodies and recognized Type argument lists inside the item are skipped whole, so their commas, closers and
@@ -929,8 +930,10 @@ public ref partial struct TokenReader
         {
             switch (this.currentToken.Kind)
             {
-                case TokenKind.Comma or TokenKind.Exclamation when angles == 0:
-                    return; // A comma ends the item; so does a parameter list's '!' boundary, which is no operator elsewhere.
+                case TokenKind.Comma when angles == 0: // A comma ends the item,
+                case TokenKind.Exclamation when angles == 0 && !typeArguments: // and so does a parameter list's '!' boundary, which is no operator elsewhere.
+                case TokenKind.Separator or TokenKind.StartBlock or TokenKind.EqualsGreaterThan when typeArguments: // What stands behind an unclosed list.
+                    return;
 
                 case TokenKind.If or TokenKind.Require or TokenKind.Else when angles == 0 && this.EndsBranch(this.currentToken.Kind, ref open) && this.Position > start:
                     return;
