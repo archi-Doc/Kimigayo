@@ -158,7 +158,7 @@ internal static partial class AnswerText
 
             foreach (var gap in edit.Gaps?.Items ?? [])
             {
-                text.Append($"{gap.File}: {(gap.Unread is not { } unread ? "no text that could be read" : unread == 0 ? "a syntax error" : $"syntax errors, and {Number(unread, "declaration")} without a name that could be read")}\n");
+                text.Append(Of(gap)).Append('\n');
             }
 
             text.Append(More(edit.Places, "more place", ".")).Append(More(edit.Gaps, "more document", "."));
@@ -387,6 +387,10 @@ internal static partial class AnswerText
         var unread = below.Unread is { } count ? Invariant($"; folders and project files that could not be read: {count}, the first {below.FirstUnread}") : string.Empty;
         return $"below {below.Folder} (without bin, obj, links and names that begin with '.'), {(below.ToTheEnd ? "to the end" : "not to the end")}: {Number(below.Projects, "project file")} {met}{stopped}{unread}";
     }
+
+    // A document that could not be read whole, and what of it.
+    private static string Of(GapItem gap)
+        => $"{gap.File}: {(gap.Unread is not { } unread ? "no text that could be read" : unread == 0 ? "a syntax error" : $"syntax errors, and {Number(unread, "declaration")} without a name that could be read")}";
 
     // The name of a declaration as a place is asked for by it.
     private static string Name(string? document, string declaration) => $"{(document is null ? string.Empty : $"\"document\":\"{document}\",")}\"declaration\":\"{declaration}\"";

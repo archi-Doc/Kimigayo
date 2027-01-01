@@ -41,10 +41,6 @@ internal sealed record Exclusion(string Directive, int Line, bool? InError);
 /// <param name="By">The directive.</param>
 internal sealed record ExcludedLines(int Line, int EndLine, Exclusion By);
 
-/// <summary>The head of the block in which a member stands, without which the member does not hold (SPEC 8.8.1).</summary>
-/// <param name="Text">The head as written.</param>
-internal sealed record Premise(string Text);
-
 /// <summary>An entry of an outline: a source, or one of its declarations with all that a text says of its contract, each member as
 /// <c>look.output.schema.json</c> describes it. What is null is not there, or is not told.</summary>
 /// <param name="File">The source.</param>
@@ -73,7 +69,8 @@ internal sealed record OutlineEntry(string File)
     /// requirement and what else has the access of something other.</summary>
     public string? Access { get; init; }
 
-    public Premise? Premise { get; init; }
+    /// <summary>Gets the head of the block in which it stands, as written, without which it does not hold (SPEC 8.8.1).</summary>
+    public string? Premise { get; init; }
 
     public int? Inside { get; init; }
 
@@ -89,6 +86,7 @@ internal sealed record OutlineEntry(string File)
 
     public string[]? Attributes { get; init; }
 
+    /// <summary>Gets what stands before its body; of a variable the first line, since an initializer may have many.</summary>
     public string? Signature { get; init; }
 
     public int? SignatureLinesLeftOut { get; init; }
@@ -119,37 +117,30 @@ internal sealed class Outline
 {
     private readonly WrittenProject project;
     private readonly OutlineDetail detail;
-    private readonly List<(DeclarationPlaces.Listing In, DeclarationPlaces.Named? One, bool Closed)> rows = [];
+    private readonly List<(DeclarationPlaces.Listing In, DeclarationPlaces.Named? One)> rows = [];
+    private readonly int closed; // How deep the declarations stand of which what is inside is not listed.
 
     /// <summary>Initializes a new instance of the <see cref="Outline"/> class.</summary>
     /// <param name="project">The project.</param>
     /// <param name="place">The place.</param>
     /// <param name="detail">How much it tells. Except in full it has the outermost declarations of the project, those of a source with their members, and those in a container.</param>
-    /// <param name="name">A part of a Name: then it has the declarations of every level whose Name holds this, and behind them the sources that could not be read whole.</param>
+    /// <param name="name">A part of a Name: then it has the declarations of every level whose Name holds this.</param>
     public Outline(WrittenProject project, WrittenPlace place, OutlineDetail detail, string? name)
     {
         (this.project, this.detail) = (project, detail);
         var levels = detail == OutlineDetail.Full ? int.MaxValue : place.Document is null ? 1 : place.Declaration is null ? 2 : place.Declaration.Depth + 2;
+        this.closed = name is null ? levels - 1 : 0;
         foreach (var source in place.In)
         {
             var items = source.Items.Where(x => place.Declaration is not { Written: var around } || (around.Start <= x.Written.Start && x.Written.End <= around.End)).ToArray();
             this.Searched += items.Length;
-            if (name is not null)
+            if (place.Document is null && name is null)
             {
-                this.rows.AddRange(items.Where(x => x.Name.Contains(name, StringComparison.Ordinal)).Select(x => (source, (DeclarationPlaces.Named?)x, true)));
-                continue;
+                this.rows.Add((source, null));
             }
 
-            if (place.Document is null)
-            {
-                this.rows.Add((source, null, false));
-            }
-
-            this.rows.AddRange(items.Where(x => x.Depth < levels).Select(x => (source, (DeclarationPlaces.Named?)x, x.Depth == levels - 1)));
+            this.rows.AddRange(items.Where(x => name is null ? x.Depth < levels : x.Name.Contains(name, StringComparison.Ordinal)).Select(x => (source, (DeclarationPlaces.Named?)x)));
         }
-
-        this.Found = this.rows.Count;
-        this.rows.AddRange(name is null ? [] : place.In.Where(static x => x.Written is not { Complete: true }).Select(static x => (x, default(DeclarationPlaces.Named), true)));
     }
 
     /// <summary>Gets how many entries there are.</summary>
@@ -158,12 +149,9 @@ internal sealed class Outline
     /// <summary>Gets how many declarations the place has at every level, as far as they could be read.</summary>
     public int Searched { get; }
 
-    /// <summary>Gets how many of the entries are no sources that could not be read whole.</summary>
-    public int Found { get; }
-
     /// <summary>Forms an entry.</summary>
     /// <param name="index">Its index.</param>
-    public OutlineEntry this[int index] => this.rows[index] is var (source, one, closed) && one is null ? this.project.EntryOf(source, !closed) : this.project.EntryOf(one!, this.detail, closed);
+    public OutlineEntry this[int index] => this.rows[index] is var (source, one) && one is null ? this.project.EntryOf(source) : this.project.EntryOf(one!, this.detail, one!.Depth >= this.closed);
 }
 
 /// <summary>What the texts of a project's own sources say on one state, read alone: no name is resolved, and nothing is checked. What their Conditions exclude is told where the
@@ -174,8 +162,8 @@ internal sealed class Outline
 /// <param name="conditions">The values of the project's Conditions for the unit asked about; null where its check ends before it has them and says why.</param>
 internal sealed class WrittenProject(Kimigayo kimigayo, Snapshot snapshot, EditableSources sources, IReadOnlyDictionary<string, BasicValue>? conditions)
 {
-    private const int MaximumText = 6_000; // Of one comment or signature, so that an entry fits into an answer.
-    private const int MaximumClause = 1_000;
+    private const int MaximumComment = 6_000; // So that an entry fits into an answer.
+    private const int MaximumClause = 1_000; // Of the first line of a variable, too.
 
     private readonly DeclarationPlaces places = new(kimigayo, snapshot);
 
@@ -260,11 +248,10 @@ internal sealed class WrittenProject(Kimigayo kimigayo, Snapshot snapshot, Edita
 
     /// <summary>Forms the entry of a source.</summary>
     /// <param name="source">The source.</param>
-    /// <param name="counted">Whether it says how many declarations it has.</param>
     /// <returns>The entry.</returns>
-    internal OutlineEntry EntryOf(DeclarationPlaces.Listing source, bool counted) => new(source.File.Value)
+    internal OutlineEntry EntryOf(DeclarationPlaces.Listing source) => new(source.File.Value)
     {
-        Declarations = counted && source.Written is not null ? source.Items.Count(static x => x.Depth == 0) : null,
+        Declarations = source.Written is null ? null : source.Items.Count(static x => x.Depth == 0),
         Unread = source.Written is not null ? null : snapshot.StateOf(source.File)?.Content is null ? UnreadReason.NotRead : UnreadReason.NotUtf8,
         SyntaxErrors = source.Written?.Complete == false ? true : null,
         ForTests = this.IsForTests(source.File) ? true : null,
@@ -280,8 +267,8 @@ internal sealed class WrittenProject(Kimigayo kimigayo, Snapshot snapshot, Edita
         var (text, written) = (one.In.Text!, one.Written);
         var (name, inDocument) = this.places.NameOf(one, this.All);
         string[] comment = written.Comment.Length == 0 || detail == OutlineDetail.Minimal ? [] : [.. TextEdits.Lines(Cut(written.Comment)).Select(static x => x.TrimStart()[3..]).Select(static x => x is [' ', ..] ? x[1..] : x)];
-        var (shown, left) = comment is [] ? (null, 0) : detail == OutlineDetail.Full ? First(string.Join('\n', comment)) : (comment[0], comment.Length - 1);
-        var (signature, more) = First(Written(SourceSpan.FromBounds(written.Header, written.SignatureEnd)));
+        var (shown, left) = comment is [] ? (null, 0) : detail == OutlineDetail.Full ? TextEdits.FirstLines(string.Join('\n', comment), int.MaxValue, MaximumComment, 0) : (comment[0], comment.Length - 1);
+        var (signature, variable) = (Written(SourceSpan.FromBounds(written.Header, written.SignatureEnd)).Split('\n'), one.Introducer is "let" or "var");
         return new(one.In.File.Value)
         {
             ForTests = this.IsForTests(one.In.File) ? true : null,
@@ -294,18 +281,18 @@ internal sealed class WrittenProject(Kimigayo kimigayo, Snapshot snapshot, Edita
             {
                 ModifierKind.NoModifier => one.Introducer == "rootgroup" ? null : "private",
                 null => one is { Depth: 0, Introducer: "func" } ? "document-local" : null,
-                { } word => signature.Contains(word.ToText(), StringComparison.Ordinal) ? null : word.ToText(),
+                { } word => Cut(SourceSpan.FromBounds(written.Header, written.Name.Start)).Contains(word.ToText(), StringComparison.Ordinal) ? null : word.ToText(),
             },
-            Premise = one.Premise is { } premise ? new(DiagnosticText.Bound(Written(SourceSpan.FromBounds(premise.Start, premise.End)), MaximumClause).Text) : null,
+            Premise = one.Premise is { } premise ? DiagnosticText.Bound(Written(SourceSpan.FromBounds(premise.Start, premise.End)), MaximumClause).Text : null,
             Inside = closed && one.Inside != 0 ? one.Inside : null,
             NoInit = one.Introducer == "struct" && (!closed || one.Inside == 0) && !one.In.Items.Exists(x => x.Outer == one && x.Name == "init") ? true : null,
             Excluded = this.ExcludedOf(one.In)?.At(written.Header) is { } part ? Of(text, part) : null,
             Guessed = written.Guessed ? true : null,
-            Comment = shown,
+            Comment = shown?.TrimEnd('\n'),
             CommentLinesLeftOut = left == 0 ? null : left,
             Attributes = written.Attributes is [] ? null : Array.ConvertAll(written.Attributes, x => DiagnosticText.Bound(Written(x), MaximumClause).Text),
-            Signature = signature,
-            SignatureLinesLeftOut = more == 0 ? null : more,
+            Signature = variable ? DiagnosticText.Bound(signature[0], MaximumClause).Text : string.Join('\n', signature),
+            SignatureLinesLeftOut = variable && signature.Length != 1 ? signature.Length - 1 : null,
             Clauses = written.Clauses is [] ? null : Array.ConvertAll(written.Clauses, x => DiagnosticText.Bound(Written(SourceSpan.FromBounds(x.Start, x.End)), MaximumClause).Text),
         };
 
@@ -316,12 +303,6 @@ internal sealed class WrittenProject(Kimigayo kimigayo, Snapshot snapshot, Edita
         {
             var indent = text.GetLineSpan(text.GetPosition(span.Start).Line).IndexOfAnyExcept(' ');
             return string.Join('\n', TextEdits.Lines(Cut(span)).Select((x, i) => i == 0 ? x : x[Math.Min(indent, x.Length - x.TrimStart(' ').Length)..]));
-        }
-
-        static (string Text, int LeftOut) First(string text)
-        {
-            var (shown, left) = TextEdits.FirstLines(text, int.MaxValue, MaximumText, 0);
-            return (shown.TrimEnd('\n'), left);
         }
     }
 

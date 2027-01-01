@@ -49,10 +49,8 @@ internal static partial class AnswerText
 
         if (answer.Outline is { } outline)
         {
-            // An entry names its source where the line above it is of another one, and everywhere where the entries are of any source.
             var (title, empty) = TitleOf(answer, outline.Count);
-            var apart = answer.Name is not null || answer.Place?.Declaration is not null;
-            List(text, outline, title, empty, (x, i) => Of(x, answer.Place is { Declaration: null } && answer.Name is null ? null : apart || i == (outline.First ?? 1)));
+            List(text, outline, title, empty, static (x, _) => Of(x));
         }
 
         if (answer.Text is { } lines)
@@ -110,20 +108,21 @@ internal static partial class AnswerText
     {
         const string statements = " Statements and variables at the root, and aliases without a Name, are not listed: ask for the text.";
         var (place, tests, full) = (answer.Place, ForTests(answer.ForTests), answer.Detail == LookArguments.Full);
-        var missing = answer.SyntaxErrors is null ? string.Empty : $" {(place?.Declaration is null ? "It" : place.Document)} has syntax errors, so a declaration may be missing.";
-        var told = missing + (answer.Detail == LookArguments.Minimal ? " Comments are not shown." : full && answer.Name is null ? " Every level is listed." : string.Empty);
+        var missing = answer.Gaps is not { Items: { } gaps } all ? string.Empty :
+            $" {Number(all.Count, "source")} could not be read whole, so a declaration may be missing. {string.Join("; ", gaps.Select(Of))}{(gaps.Length == all.Count ? string.Empty : Invariant($"; and {all.Count - gaps.Length} more, which the outline of the project marks"))}.";
+        var told = answer.Detail == LookArguments.Minimal ? " Comments are not shown." : full && answer.Name is null ? " Every level is listed." : string.Empty;
         if (answer.Name is { } name)
         {
-            var (found, searched) = (answer.Found == 0 ? "none" : Invariant($"{answer.Found}"), place is null ? $"the {Number(answer.Sources!.Value, "source")} of the project" : place.Declaration is null ? place.Document : $"{place.Declaration} in {place.Document}");
-            var title = Invariant($"OUTLINE, Names that contain {DiagnosticText.Bound(name).Text} ({count}): {found} of the {Number(answer.Searched!.Value, "declaration")} that could be read in {searched}{tests}, excluded ones included.{told} Capital and small letters are different. Local variables and parameters have no entry; {(place is null ? "the library and the dependencies were not searched" : "nothing else was searched")}.");
+            var (found, searched) = (count == 0 ? "none" : Invariant($"{count}"), place is null ? $"the {Number(answer.Sources!.Value, "source")} of the project" : place.Declaration is null ? place.Document : $"{place.Declaration} in {place.Document}");
+            var title = Invariant($"OUTLINE, Names that contain {DiagnosticText.Bound(name).Text}: {found} of the {Number(answer.Searched!.Value, "declaration")} that could be read in {searched}{tests}, excluded ones included.{told} Capital and small letters are different. Local variables and parameters have no entry; {(place is null ? "the library and the dependencies were not searched" : "nothing else was searched")}.{missing}");
             return (title, title);
         }
 
         return place switch
         {
-            null => (Invariant($"OUTLINE ({count}) of the project: its sources, each with its {(full ? string.Empty : "outermost ")}declarations. What the library and the dependencies declare is not listed.{statements}{told}"), "OUTLINE of the project: it has no source."),
-            { Declaration: null } => (Invariant($"OUTLINE ({count}) of {place.Document}{tests}.{statements}{told}"), $"OUTLINE of {place.Document}{tests}: no declaration {(missing.Length == 0 ? "stands there" : "could be read")}.{statements}{missing}"),
-            _ => (Invariant($"OUTLINE ({count}) of {place.Declaration}{tests}: itself and what is declared in it. What a type has from its Contracts and its base is not listed.{told}"), string.Empty),
+            null => (Invariant($"OUTLINE ({count}, sources included) of the project: its sources, each with its {(full ? string.Empty : "outermost ")}declarations. What the library and the dependencies declare is not listed.{statements}{told}"), "OUTLINE of the project: it has no source."),
+            { Declaration: null } => (Invariant($"OUTLINE ({count}) of {place.Document}{tests}.{statements}{told}{missing}"), $"OUTLINE of {place.Document}{tests}: no declaration {(missing.Length == 0 ? "stands there" : "could be read")}.{statements}{missing}"),
+            _ => (Invariant($"OUTLINE ({count}) of {place.Declaration}{tests}: itself and what is declared in it. What a type has from its Contracts and its base is not listed.{told}{missing}"), string.Empty),
         };
     }
 
@@ -134,25 +133,23 @@ internal static partial class AnswerText
     private static string Of(Exclusion x)
         => $"{x.Directive}, line {Invariant($"{x.Line}")}{(x.InError is null ? string.Empty : $", {(x.Directive.StartsWith("#case", StringComparison.Ordinal) ? "in a #switch with an error" : "whose condition has an error")}, which try shows")}";
 
-    // An entry of an outline. Where it is a declaration's, its source is named, or only where the line above does not say it (false), or the title does (null).
-    private static string Of(OutlineEntry x, bool? named)
+    private static string Of(OutlineEntry x)
     {
         if (x.Line is null)
         {
-            var said = x switch
+            var said = x.Unread switch
             {
-                { Unread: UnreadReason.NotUtf8 } => "not read: it is no UTF-8 text",
-                { Unread: not null } => "not read: it could not be read",
-                { Declarations: null } => "it has syntax errors, so a declaration may be missing",
-                _ => (x.Declarations == 0 ? "no declarations" : Number(x.Declarations.Value, "declaration")) + (x.SyntaxErrors is null ? string.Empty : ". It has syntax errors, so a declaration may be missing"),
+                UnreadReason.NotUtf8 => "not read: it is no UTF-8 text",
+                null => (x.Declarations == 0 ? "no declarations" : Number(x.Declarations!.Value, "declaration")) + (x.SyntaxErrors is null ? string.Empty : ". It has syntax errors, so a declaration may be missing"),
+                _ => "not read: it could not be read",
             };
-            return $"{x.File}{(x.Declarations is null ? string.Empty : ForTests(x.ForTests))}: {said}";
+            return $"{x.File}{ForTests(x.ForTests)}: {said}";
         }
 
-        var text = new StringBuilder(named == true ? x.File + ":" : string.Empty).Append(Lines(x.Line.Value, x.EndLine!.Value)).Append(' ');
+        var text = new StringBuilder($"{x.File}:{Lines(x.Line.Value, x.EndLine!.Value)} ");
         text.Append(x.Declaration is null ? $"{x.Path}, no name means it alone: quote its text" : Name(x.Document, x.Declaration));
-        text.Append(named == true ? ForTests(x.ForTests) : string.Empty).Append(x.Access is null ? string.Empty : ", " + x.Access);
-        text.Append(x.Premise is null ? string.Empty : ", under " + x.Premise.Text.ReplaceLineEndings(" "));
+        text.Append(ForTests(x.ForTests)).Append(x.Access is null ? string.Empty : ", " + x.Access);
+        text.Append(x.Premise is null ? string.Empty : ", under " + x.Premise.ReplaceLineEndings(" "));
         text.Append(x.Inside is null ? string.Empty : $", {Number(x.Inside.Value, "declaration")} inside");
         text.Append(x.NoInit is null ? string.Empty : ", without a written init: it may have an implicit one");
         text.Append(x.Excluded is null ? string.Empty : ", EXCLUDED by " + Of(x.Excluded));

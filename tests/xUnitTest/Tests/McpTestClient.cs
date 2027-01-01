@@ -188,8 +188,8 @@ internal sealed class McpTestClient : IAsyncDisposable
                 case JsonValueKind.Number when value.GetInt32() == 0 && name == "count" && json.TryGetProperty("checked", out _):
                     Assert.Matches("\\b(no|none|empty)\\b", text);
                     break;
-                case JsonValueKind.Number when value.GetInt32() == 0 && name is "declarations" or "found":
-                    Contains(name == "found" ? ": none of the " : ": no declarations");
+                case JsonValueKind.Number when value.GetInt32() == 0 && name == "declarations":
+                    Contains(": no declarations");
                     break;
                 case JsonValueKind.String when name is "comment" or "signature" or "clauses" or "attributes" or "items":
                     Assert.All(value.GetString()!.Split('\n'), x => Contains(x.TrimEnd())); // Each line on one of its own.

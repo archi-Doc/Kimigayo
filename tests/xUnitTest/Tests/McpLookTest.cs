@@ -93,15 +93,14 @@ public sealed class McpLookTest : IDisposable
         {
             """{"name":"Tax"}""",
             """
-            OUTLINE, Names that contain Tax (1): none of the 8 declarations that could be read in the 4 sources of the project, excluded ones included. Capital and small letters are different. Local variables and parameters have no entry; the library and the dependencies were not searched.
-            Old.kimi: not read: it is no UTF-8 text
+            OUTLINE, Names that contain Tax: none of the 8 declarations that could be read in the 4 sources of the project, excluded ones included. Capital and small letters are different. Local variables and parameters have no entry; the library and the dependencies were not searched. 1 source could not be read whole, so a declaration may be missing. Old.kimi: no text that could be read.
 
             """
         },
         {
             """{"name":"value","place":{"document":"Box.kimi"},"detail":"minimal"}""",
             """
-            OUTLINE, Names that contain value (1): 1 of the 7 declarations that could be read in Box.kimi, excluded ones included. Comments are not shown. Capital and small letters are different. Local variables and parameters have no entry; nothing else was searched.
+            OUTLINE, Names that contain value: 1 of the 7 declarations that could be read in Box.kimi, excluded ones included. Comments are not shown. Capital and small letters are different. Local variables and parameters have no entry; nothing else was searched.
             Box.kimi:8-9 "declaration":"Box.value"
               public var value: T
                   private set
@@ -111,12 +110,12 @@ public sealed class McpLookTest : IDisposable
         {
             """{"place":{"document":"Paths.kimi"}}""",
             """
-            OUTLINE (3) of Paths.kimi. Statements and variables at the root, and aliases without a Name, are not listed: ask for the text. It has syntax errors, so a declaration may be missing.
-            1-2 "declaration":"home", document-local, EXCLUDED by #if linux, line 1
+            OUTLINE (3) of Paths.kimi. Statements and variables at the root, and aliases without a Name, are not listed: ask for the text. 1 source could not be read whole, so a declaration may be missing. Paths.kimi: a syntax error.
+            Paths.kimi:1-2 "declaration":"home", document-local, EXCLUDED by #if linux, line 1
               func home() -> string
-            4-5 "declaration":"join", document-local; its header has a syntax error, so what is shown of it is a guess
+            Paths.kimi:4-5 "declaration":"join", document-local; its header has a syntax error, so what is shown of it is a guess
               func join(a: string, b) -> string
-            7-9 "declaration":"temp", document-local, EXCLUDED by #if widnows, line 7, whose condition has an error, which try shows
+            Paths.kimi:7-9 "declaration":"temp", document-local, EXCLUDED by #if widnows, line 7, whose condition has an error, which try shows
               /// Where a program may leave a file.
               func temp() -> string
 
@@ -158,17 +157,16 @@ public sealed class McpLookTest : IDisposable
         {
             """{"name":"readsIt"}""",
             """
-            OUTLINE, Names that contain readsIt (2): 1 of the 8 declarations that could be read in the 4 sources of the project, excluded ones included. Capital and small letters are different. Local variables and parameters have no entry; the library and the dependencies were not searched.
+            OUTLINE, Names that contain readsIt: 1 of the 8 declarations that could be read in the 4 sources of the project, excluded ones included. Capital and small letters are different. Local variables and parameters have no entry; the library and the dependencies were not searched. 1 source could not be read whole, so a declaration may be missing. Old.kimi: no text that could be read.
             tests/BoxTest.kimi:1-3 "declaration":"readsItsValue", for tests alone, document-local
               #Test
               func readsItsValue()
-            Old.kimi: not read: it is no UTF-8 text
 
             """
         },
         {
             """{"name":"value","place":{"declaration":"Box.reset"}}""",
-            "OUTLINE, Names that contain value (0): none of the 1 declaration that could be read in Box.reset in Box.kimi, excluded ones included. Capital and small letters are different. Local variables and parameters have no entry; nothing else was searched.\n"
+            "OUTLINE, Names that contain value: none of the 1 declaration that could be read in Box.reset in Box.kimi, excluded ones included. Capital and small letters are different. Local variables and parameters have no entry; nothing else was searched.\n"
         },
         {
             """{"place":{"declaration":"Box.describe"},"want":"outline"}""",
@@ -203,11 +201,11 @@ public sealed class McpLookTest : IDisposable
             CHANGED (1) on the disk since you were last told of each:
             Box.kimi: changed
 
-            OUTLINE (7) of the project: its sources, each with its outermost declarations. What the library and the dependencies declare is not listed. Statements and variables at the root, and aliases without a Name, are not listed: ask for the text.
+            OUTLINE (7, sources included) of the project: its sources, each with its outermost declarations. What the library and the dependencies declare is not listed. Statements and variables at the root, and aliases without a Name, are not listed: ask for the text.
             Box.kimi: 2 declarations
-            1-2 "declaration":"Describe", 1 declaration inside
+            Box.kimi:1-2 "declaration":"Describe", 1 declaration inside
               public contract Describe
-            4-16 "declaration":"Box", 4 declarations inside
+            Box.kimi:4-16 "declaration":"Box", 4 declarations inside
               /// One value, shared by its readers. (1 more line)
               public struct Box<T>
                   T is Copy
@@ -215,7 +213,7 @@ public sealed class McpLookTest : IDisposable
             Notes.kimi: no declarations
             Old.kimi: not read: it is no UTF-8 text
             tests/BoxTest.kimi, for tests alone: 1 declaration
-            1-3 "declaration":"readsItsValue", document-local
+            tests/BoxTest.kimi:1-3 "declaration":"readsItsValue", for tests alone, document-local
               #Test
               func readsItsValue()
 
@@ -255,9 +253,9 @@ public sealed class McpLookTest : IDisposable
         this.Write("Shop/Box.kimi", source);
         await using var client = new McpTestClient(this.At("Shop"));
         var (json, text) = await client.LookAsync(new { name = "lost" });
-        Assert.Equal(0, json.GetProperty("found").GetInt32());
-        Assert.Contains("\nBox.kimi: it has syntax errors, so a declaration may be missing\n", text, StringComparison.Ordinal);
-        foreach (var (asked, said) in new (object, string)[] { (new { }, "\nBox.kimi: 1 declaration. It has syntax errors, so a declaration may be missing\n"), (new { place = new { document = "Box.kimi" } }, " ask for the text. It has syntax errors, so a declaration may be missing.\n"), (new { name = "lost", place = new { document = "Box.kimi" } }, "none of the ") })
+        Assert.Equal(0, json.GetProperty("outline").GetProperty("count").GetInt32());
+        Assert.Contains(", so a declaration may be missing. Box.kimi: ", text, StringComparison.Ordinal);
+        foreach (var (asked, said) in new (object, string)[] { (new { }, "\nBox.kimi: 1 declaration. It has syntax errors, so a declaration may be missing\n"), (new { place = new { document = "Box.kimi" } }, " ask for the text. 1 source could not be read whole, so a declaration may be missing. Box.kimi: "), (new { name = "lost", place = new { document = "Box.kimi" } }, "none of the ") })
         {
             (json, text) = await client.LookAsync(asked);
             Assert.DoesNotContain("lost()", text, StringComparison.Ordinal);
@@ -274,7 +272,7 @@ public sealed class McpLookTest : IDisposable
         await using var client = new McpTestClient(this.directory);
         var (json, _) = await client.LookAsync(new { project = "Shop", place = new { declaration = "Box" } });
         Assert.Equal(
-            """{"file":"Box.kimi","line":13,"endLine":14,"declaration":"Box.describe","premise":{"text":"Self is Describe when T is Describe"},"comment":"What the value says of itself.","signature":"public func describe(self: ref/Self) -> string"}""",
+            """{"file":"Box.kimi","line":13,"endLine":14,"declaration":"Box.describe","premise":"Self is Describe when T is Describe","comment":"What the value says of itself.","signature":"public func describe(self: ref/Self) -> string"}""",
             json.GetProperty("outline").GetProperty("items")[3].GetRawText());
     }
 
@@ -310,10 +308,22 @@ public sealed class McpLookTest : IDisposable
         Assert.False(parts[^1].GetProperty("state").GetProperty("now").GetBoolean());
     }
 
+    // Of many sources that could not be read whole the first are named, and the rest is counted.
+    [Fact]
+    public async Task ManyGapsAreCounted()
+    {
+        Array.ForEach([.. Enumerable.Range(0, 30)], x => this.Write($"Shop/Gap{x:00}.kimi", "func (\n"));
+        await using var client = new McpTestClient(this.At("Shop"));
+        var (json, text) = await client.LookAsync(new { name = "nix" });
+        var gaps = json.GetProperty("gaps");
+        Assert.Equal((31, "Gap00.kimi", 0), (gaps.GetProperty("count").GetInt32(), gaps.GetProperty("items")[0].GetProperty("file").GetString(), gaps.GetProperty("items")[0].GetProperty("unread").GetInt32()));
+        Assert.EndsWith($" 31 sources could not be read whole, so a declaration may be missing. {string.Join("; ", Enumerable.Range(0, 10).Select(static x => $"Gap{x:00}.kimi: a syntax error"))}; and 21 more, which the outline of the project marks.\n", text, StringComparison.Ordinal);
+    }
+
     // 3,000 declarations: the parts of the outline, of a Name and of every level hold each entry once, in the order of the text.
     [Theory]
     [InlineData("""{"place":{"document":"Many.kimi"}}""", 3000)]
-    [InlineData("""{"name":"f"}""", 2252)] // And the sources that could not be read whole.
+    [InlineData("""{"name":"f"}""", 2250)]
     [InlineData("""{"detail":"full"}""", 3006)]
     public async Task ACutOutlineHoldsEachEntryOnce(string asked, int count)
     {

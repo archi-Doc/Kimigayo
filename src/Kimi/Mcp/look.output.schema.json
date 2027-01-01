@@ -23,10 +23,9 @@
         "diagnostics": { "$ref": "#/$defs/diagnostics", "description": "Present where sourcesNotKnown or excludedNotKnown is: what a check says that ends for the same reason before it reads a source." },
         "place": { "$ref": "#/$defs/asked", "description": "What is shown, with its document. Absent for the project." },
         "forTests": { "$ref": "#/$defs/forTests" },
-        "syntaxErrors": { "const": true, "description": "The document of the place has syntax errors, so a declaration may be missing." },
+        "gaps": { "$ref": "#/$defs/gaps", "description": "The document of the place, or with name those of the searched ones, that could not be read whole, so a declaration may be missing: how many, and the first ones. In the outline of the project each source says it." },
         "name": { "type": "string", "description": "The text that each declaration listed has in its Name." },
         "detail": { "$ref": "#/$defs/detail" },
-        "found": { "$ref": "#/$defs/count", "description": "With name: how many declarations have it. Behind them stand the sources that could not be read whole." },
         "searched": { "$ref": "#/$defs/count", "description": "With name: how many declarations could be read, excluded ones included, without local variables and parameters." },
         "sources": { "$ref": "#/$defs/count", "description": "With name: how many sources were searched. The library and the dependencies were not." },
         "outline": {
@@ -106,7 +105,7 @@
         "declaration": { "type": "string", "description": "The name that means this declaration alone, as place of look and in an edit of try." },
         "path": { "type": "string", "description": "In place of declaration where no name means it alone: quote its text then." },
         "access": { "type": "string", "description": "Its access where the signature does not show it: private, where no word is written; document-local, a function at the root, which the root functions and statements of its own document alone can call. Absent: the signature has the word, or it has the access of what it stands in, or it is a rootgroup, which has one only by a word." },
-        "premise": { "type": "object", "required": ["text"], "additionalProperties": false, "properties": { "text": { "type": "string" } }, "description": "The head of the block in which it stands: it is there only where this holds." },
+        "premise": { "type": "string", "description": "The head of the block in which it stands: it is there only where this holds." },
         "inside": { "type": "integer", "minimum": 1, "description": "How many declarations stand inside it that are not listed here." },
         "noInit": { "const": true, "description": "A struct that writes no init here: it may have an implicit one without parameters." },
         "excluded": { "$ref": "#/$defs/exclusion" },
@@ -114,7 +113,7 @@
         "comment": { "type": "string", "description": "Its documentation comment without the marks: the words of who wrote it, and nothing that was checked." },
         "commentLinesLeftOut": { "type": "integer", "minimum": 1 },
         "attributes": { "type": "array", "minItems": 1, "items": { "type": "string" } },
-        "signature": { "type": "string", "description": "As it is written. Of a Case it begins with its Name." },
+        "signature": { "type": "string", "description": "As it is written. Of a Case it begins with its Name; of a variable its first line alone: the rest of an initializer stands in the text." },
         "signatureLinesLeftOut": { "type": "integer", "minimum": 1 },
         "clauses": { "type": "array", "minItems": 1, "items": { "type": "string" }, "description": "The lines of its body that belong to its contract: Constraints, Origin clauses, effect bounds, conditional conformances, and the headers of its accessors." }
       }

@@ -69,6 +69,12 @@ internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, Snapshot snap
             (new(number, reason.Value, one.In.File, 0, null, 1, [PlaceOf(one.In, place)]) { Parts = Array.FindAll(Enum.GetValues<DeclarationPart>(), x => PartOf(one, x).Reason is null) }, default, 0);
     }
 
+    /// <summary>Gets those of some documents that could not be read whole, so that a declaration of them may be missing.</summary>
+    /// <param name="searched">The documents.</param>
+    /// <returns>Each with the number of its items that have no Name that could be read; null where it is no text that was read.</returns>
+    public static (SourceIdentity File, int? Unread)[] GapsOf(Listing[] searched)
+        => [.. searched.Where(static x => x.Written is not { Complete: true }).Select(static x => (x.File, x.Written?.Items.Count - x.Items.Count))];
+
     /// <summary>Finds the one declaration that a name means.</summary>
     /// <param name="number">The number of the edit that names it; 0 for none.</param>
     /// <param name="called">The name.</param>
@@ -98,8 +104,7 @@ internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, Snapshot snap
                 var (shortest, inDocument) = Shortest(x, rivals, unread.Length != 0);
                 return PlaceOf(x.In, x.Written.Name) with { Name = shortest, InDocument = inDocument || file == x.In.File };
             }).Concat(unread).Take(ChangeSet.MaximumPlaces)];
-            var gaps = searched.Where(static x => x.Written is not { Complete: true }).Select(static x => (x.File, x.Written?.Items.Count - x.Items.Count)).ToArray();
-            return (new(number, meant.Length == 0 ? EditReason.NoDeclaration : EditReason.SeveralDeclarations, file, 0, null, meant.Length + unread.Length, places) { Search = new(files.Length, gaps) }, null);
+            return (new(number, meant.Length == 0 ? EditReason.NoDeclaration : EditReason.SeveralDeclarations, file, 0, null, meant.Length + unread.Length, places) { Search = new(files.Length, GapsOf(searched)) }, null);
         }
 
         return (null, meant[0]);

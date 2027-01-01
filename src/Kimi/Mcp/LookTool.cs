@@ -18,6 +18,8 @@ internal sealed class LookTool(ClientStates client)
 
     private const int MostEntries = AnswerPage.Maximum / 30; // Of an outline in one answer: no entry is shorter in the data.
 
+    private const int MostGaps = 10; // That an outline names.
+
     private static readonly FailureWords Words = new("Nothing is shown.", "Send a state's \"project\" with its number as \"at\", or leave out \"at\" and \"start\" to look at the files as they are now.");
 
     /// <summary>Gets the JSON that describes the tool.</summary>
@@ -122,14 +124,14 @@ internal sealed class LookTool(ClientStates client)
 
         // As many entries from the first one on as can have room.
         var outline = new Outline(written, place, asked.DetailOf, asked.Name);
+        var gaps = place.Document is null && asked.Name is null ? [] : DeclarationPlaces.GapsOf(place.In); // In the outline of the project each source says it.
         var first = asked.Start is { } start && AnswerPlace.Read(start) is { List: AnswerPlace.Outline } from ? from.Item : 1;
         var entries = Enumerable.Range(first - 1, Math.Clamp(outline.Count - first + 1, 0, MostEntries)).Select(x => outline[x]);
         answer = answer with
         {
-            SyntaxErrors = place.Document is not null && asked.Name is null && place.In[0].Written!.Complete == false ? true : null,
+            Gaps = gaps is [] ? null : new(gaps.Length, [.. gaps.Take(MostGaps).Select(x => new GapItem(TryAnswer.Name(x.File.Value, folder), x.Unread))]),
             Name = asked.Name,
             Detail = asked.Detail,
-            Found = asked.Name is null ? null : outline.Found,
             Searched = asked.Name is null ? null : outline.Searched,
             Sources = asked.Name is null ? null : place.In.Length,
             Outline = new(outline.Count, [.. entries.Select(x => x with { File = TryAnswer.Name(x.File, folder), Document = x.Document is null ? null : TryAnswer.Name(x.Document, folder) })], first == 1 ? null : first),

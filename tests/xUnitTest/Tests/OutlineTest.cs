@@ -37,6 +37,8 @@ public sealed class OutlineTest
     [InlineData("struct S\n    public var x: i32\n        get\n        private set", "1-4 S private no-init | struct S", "2-4 S.x | public var x: i32 {get; private set}")]
     [InlineData("struct S\n    #Test private func f(\n        self,\n        x: i32\n    ) -> i32 => 1\n    #Test\n    func g() => ()", "1-7 S private no-init | struct S", "2-5 S.f | #Test | private func f(/    self,/    x: i32/) -> i32", "6-7 S.g private | #Test | func g()")]
     [InlineData("struct S\n    private #Test func f() => ()", "1-2 S private no-init | struct S", "2 S.f private | func f()")] // An Error, and its word all the same.
+    [InlineData("struct S\n    private #Test func privateKey() => ()", "1-2 S private no-init | struct S", "2 S.privateKey private | func privateKey()")]
+    [InlineData("group G\n    public let table: [2 of i32] = [\n        1,\n        2,\n    ]\n    func f(\n        a: i32,\n    ) => ()", "1-8 G private | group G", "2-5 G.table | public let table: [2 of i32] = [+3", "6-8 G.f private | func f(/    a: i32,/)")]
     [InlineData("struct S<T>\n    Self is Show when T is Equatable\n        func show(self)\n            func inner() => 1\n            g()", "1-5 S private no-init | struct S<T> {Self is Show when T is Equatable}", "3-5 S.show private under Self is Show when T is Equatable +1 | func show(self)")]
     [InlineData("pubic func total(x: i32) => 1\nfunc total(x: i64) => 2\nfunc g(x: i32) => 1", "2 total(i64) document-local | func total(x: i64)", "3 g document-local | func g(x: i32)")] // The unread one may be a total.
     [InlineData("contract C\n    property x: i32 has get\n    func f<T>(self, x: T)\n        T is Copy\n        effect confined", "1-5 C private | contract C", "2 C.x | property x: i32 has get", "3-5 C.f | func f<T>(self, x: T) {T is Copy; effect confined}")]
@@ -90,20 +92,20 @@ public sealed class OutlineTest
         Assert.Equal("2 Box.b private | let b: T", Assert.Single(Rows(Outline(project, "b.kimi", "Box", null)).Skip(1)));
     }
 
-    // A Name is looked for at every level of the place, by its letters as they are; behind what has it stand the sources in which more may stand.
+    // A Name is looked for at every level of the place, by its letters as they are.
     [Theory]
-    [InlineData(null, null, "Tot", 1, 7, "2-4 G.Total private +2 | struct Total", "b.kimi: errors", "c.kimi: NotUtf8")]
-    [InlineData(null, null, "tot", 1, 7, "3 G.Total.total private | let total: i32", "b.kimi: errors", "c.kimi: NotUtf8")]
-    [InlineData(null, null, "nix", 0, 7, "b.kimi: errors", "c.kimi: NotUtf8")]
-    [InlineData("a.kimi", null, "ot", 3, 5, "2-4 G.Total private +2 | struct Total", "3 G.Total.total private | let total: i32", "4 G.Total.other private | let other: i32")]
-    [InlineData("a.kimi", "G.Total", "o", 3, 3, "2-4 G.Total private +2 | struct Total", "3 G.Total.total private | let total: i32", "4 G.Total.other private | let other: i32")]
-    [InlineData(null, null, "B.C", 1, 7, "5 B.C | rootgroup B.C", "b.kimi: errors", "c.kimi: NotUtf8")]
-    [InlineData("b.kimi", null, "f", 1, 1, "1 f document-local guessed | func f(a)", "b.kimi: errors")]
-    public void ANameIsLookedForAtEveryLevel(string? document, string? declaration, string name, int found, int searched, params string[] expected)
+    [InlineData(null, null, "Tot", 7, "2-4 G.Total private +2 | struct Total")]
+    [InlineData(null, null, "tot", 7, "3 G.Total.total private | let total: i32")]
+    [InlineData(null, null, "nix", 7)]
+    [InlineData("a.kimi", null, "ot", 5, "2-4 G.Total private +2 | struct Total", "3 G.Total.total private | let total: i32", "4 G.Total.other private | let other: i32")]
+    [InlineData("a.kimi", "G.Total", "o", 3, "2-4 G.Total private +2 | struct Total", "3 G.Total.total private | let total: i32", "4 G.Total.other private | let other: i32")]
+    [InlineData(null, null, "B.C", 7, "5 B.C | rootgroup B.C")]
+    [InlineData("b.kimi", null, "f", 1, "1 f document-local guessed | func f(a)")]
+    public void ANameIsLookedForAtEveryLevel(string? document, string? declaration, string name, int searched, params string[] expected)
     {
         var project = Project(string.Empty, ("a.kimi", "group G\n    struct Total\n        let total: i32\n        let other: i32\nrootgroup B.C\n"), ("b.kimi", "func f(a) => 1\n"), ("c.kimi", "?"), ("d.kimi", "func far() => ()"));
         var outline = Outline(project, document, declaration, name);
-        Assert.Equal((found, searched), (outline.Found, outline.Searched));
+        Assert.Equal(searched, outline.Searched);
         Assert.Equal(expected, Rows(outline));
     }
 
@@ -150,6 +152,7 @@ public sealed class OutlineTest
         Assert.Equal(200, f.Comment!.Split('\n').Length + f.CommentLinesLeftOut);
         Assert.InRange(f.Comment.Length, 5_900, 6_000);
         Assert.Equal(302, table.Signature!.Split('\n').Length + table.SignatureLinesLeftOut);
+        Assert.Equal(1, table.Signature!.Split('\n').Length);
         Assert.Equal(199, new Outline(project, place, OutlineDetail.Normal, null)[0].CommentLinesLeftOut);
     }
 
@@ -192,7 +195,7 @@ public sealed class OutlineTest
             var (entry, record) = (outline[i + 1], written[i]);
             var called = $"{text.Substring(record.Name.Start, record.Name.Length)} at {record.Header}";
             Interlocked.Increment(ref counts[0]);
-            Check(Same(entry.Signature!, text[record.Header..record.SignatureEnd]) && (entry.Clauses?.Length ?? 0) == record.Clauses.Length && (entry.Attributes?.Length ?? 0) == record.Attributes.Length && entry.Comment is null == (record.Comment.Length == 0), $"{called}: another text");
+            Check((entry.SignatureLinesLeftOut is null ? Same(entry.Signature!, text[record.Header..record.SignatureEnd]) : text[record.Header..].StartsWith(entry.Signature!, StringComparison.Ordinal)) && (entry.Clauses?.Length ?? 0) == record.Clauses.Length && (entry.Attributes?.Length ?? 0) == record.Attributes.Length && entry.Comment is null == (record.Comment.Length == 0), $"{called}: another text");
             Check(record.Clauses.Zip(entry.Clauses ?? []).All(x => Same(x.Second, text[x.First.Start..x.First.End])), $"{called}: another clause");
             if (nodes[record.Name.Start].FirstOrDefault() is { } node)
             {
@@ -207,7 +210,7 @@ public sealed class OutlineTest
 
                 var premise = head is SyntaxFormKoto { Akind: KotoKind.ConditionalConformance } block ? text[block.Span.Start..block.Operands[1].Span.End] : null;
                 _ = entry.Premise is null ? 0 : Interlocked.Increment(ref counts[3]);
-                Check(entry.Excluded is not null || (premise is null ? entry.Premise is null : entry.Premise is { } told && Same(told.Text, premise)), $"{called}: under {entry.Premise?.Text}");
+                Check(entry.Excluded is not null || (premise is null ? entry.Premise is null : entry.Premise is not null && Same($"{entry.Premise}", premise)), $"{called}: under {entry.Premise}");
             }
 
             if (entry.Declaration is null)
@@ -255,7 +258,7 @@ public sealed class OutlineTest
         var marks = new[]
         {
             x.Access,
-            x.Premise is null ? null : "under " + x.Premise.Text,
+            x.Premise is null ? null : $"under {x.Premise}",
             x.Inside is null ? null : $"+{x.Inside}",
             x.NoInit is null ? null : "no-init",
             x.Excluded is null ? null : $"excluded by {x.Excluded.Directive} {x.Excluded.Line}{(x.Excluded.InError is null ? string.Empty : "!")}",

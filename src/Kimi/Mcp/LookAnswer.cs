@@ -53,13 +53,12 @@ internal sealed record LookAnswer
 
     public bool? ForTests { get; init; }
 
-    public bool? SyntaxErrors { get; init; }
+    /// <summary>Gets the sources of the place, or those searched for a Name, that could not be read whole: how many, and the first ones.</summary>
+    public AnswerList<GapItem>? Gaps { get; init; }
 
     public string? Name { get; init; }
 
     public string? Detail { get; init; }
-
-    public int? Found { get; init; }
 
     public int? Searched { get; init; }
 
