@@ -269,7 +269,7 @@ public partial class LocalRegionInferenceTest
         // holder-of-raw, valid (o757 ruling 8, S; O-757 (A), SPEC 15.3.2, 15.3.3): W's Field condition is W's formation, assumed of get's written
         // result `W<s/T>{o}` in its body; the A2 formation twins (a2-let-i, a2-arg-i, a2-fld-i) stay rejected. The pair's o, stored only in s's borrow
         // cases, bounds the construction's slot in those alone.
-        { "holder-of-raw", "public struct W<T> {origin a}\n    public let v: ref{a}/T\n    public init(v: ref{a}/T) => self.v = v@move\nunsafe func get<s/T>(p: raw/(s/T)) -> W<s/T>{origin o}\n    unsafe\n        let w = W.init((*p)@ref)\n        return w@move\n", string.Empty },
+        { "holder-of-raw", "public struct W<T> {origin a}\n    public let v: ref{a}/T\n    public init(v: ref{a}/T) => self.v = v@move\nunsafe func get<s/T> {origin o} (p: raw/(s/T)) -> W<s/T>{o}\n    unsafe\n        let w = W.init((*p)@ref)\n        return w@move\n", string.Empty },
     };
 
     [Theory]

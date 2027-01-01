@@ -63,28 +63,28 @@ public partial class LocalOriginClauseTest
     private const string Taker = "func k(p: ref/i32, o: ref/i32) -> i32\n";
 
     private const string Paged = "struct Page {origin t}\n    public let head: ref{t}/i32\n    public let foot: Option<ref{t}/i32>\n    public init(head: ref{t}/i32, foot: Option<ref{t}/i32>)\n        self.head = head\n        self.foot = foot\n" +
-        "func make(head: ref{origin t}/i32, foot: Option<ref{t}/i32>) -> Page{t} => Page{t}.init(head, foot)\n";
+        "func make(head: ref/i32, foot: Option<ref{head}/i32>) -> Page{head} => Page{head}.init(head, foot)\n";
 
     private const string Loaned = "struct Ex {origin t}\n    public let a: uniq{t}/i32\n    public let b: Option<uniq{t}/i32>\n    public init(a: uniq{t}/i32, b: Option<uniq{t}/i32>)\n        self.a = a@move\n        self.b = b@move\n" +
-        "func see<T>(t: ref/T) => ()\nfunc make(a: uniq{origin t}/i32, b: Option<uniq{t}/i32>) -> Ex{t} => Ex{t}.init(a@move, b@move)\n";
+        "func see<T>(t: ref/T) => ()\nfunc make(a: uniq/i32, b: Option<uniq{a}/i32>) -> Ex{a} => Ex{a}.init(a@move, b@move)\n";
 
-    private const string Owned = "struct Oc {origin x}\n    public let r: ref{x}/i32\n    public let p: Option<ref{x}/i32>\n    public init(o: ref{origin b}/i32, p: Option<ref{x}/i32>)\n        b outlives x\n        self.r = o\n        self.p = p\n" +
-        "func make(o: ref{origin b}/i32, p: Option<ref{origin x}/i32>) -> Oc{x}\n    b outlives x\n    return Oc{x}.init(o, p)\n";
+    private const string Owned = "struct Oc {origin x}\n    public let r: ref{x}/i32\n    public let p: Option<ref{x}/i32>\n    public init(o: ref/i32, p: Option<ref{x}/i32>)\n        o outlives x\n        self.r = o\n        self.p = p\n" +
+        "func make {origin x} (o: ref/i32, p: Option<ref{x}/i32>) -> Oc{x}\n    o outlives x\n    return Oc{x}.init(o, p)\n";
 
     private const string Shown = "struct Page {origin t}\n    public let head: ref{t}/i32\n    public init(head: ref{t}/i32, show: (ref{t}/i32) -> i32)\n        let n = show(head)\n        self.head = head\n" +
-        "func make(head: ref{origin t}/i32, show: (ref{t}/i32) -> i32) -> Page{t} => Page{t}.init(head, show@move)\n";
+        "func make(head: ref/i32, show: (ref{head}/i32) -> i32) -> Page{head} => Page{head}.init(head, show@move)\n";
 
     private const string Turned = "struct Both {origin t}\n    public let next: Option<ref{t}/i32>\n    public let turn: Option<(ref{t}/i32) -> ref{t}/i32>\n    public init(next: Option<ref{t}/i32>, turn: Option<(ref{t}/i32) -> ref{t}/i32>)\n        self.next = next\n        self.turn = turn@move\n" +
-        "func make(next: Option<ref{origin t}/i32>, turn: Option<(ref{t}/i32) -> ref{t}/i32>) -> Both{t} => Both{t}.init(next, turn@move)\n";
+        "func make {origin t} (next: Option<ref{t}/i32>, turn: Option<(ref{t}/i32) -> ref{t}/i32>) -> Both{t} => Both{t}.init(next, turn@move)\n";
 
-    private const string Looked = "contract Viewed\n    associate View{origin o}\nstruct Look<T> {origin o}\n    T is Viewed\n    public var x: T.(Viewed).View{o}\n    public init(x: T.(Viewed).View{o}) => self.x = x@move\n" +
-        "func make<T>(x: T.(Viewed).View{origin o}) -> Look<T>{o}\n    T is Viewed\n    return Look<T>{o}.init(x@move)\n";
+    private const string Looked = "contract Viewed\n    associate View{origin o}\nstruct Look<T is Viewed> {origin o}\n    public var x: T.(Viewed).View{o}\n    public init(x: T.(Viewed).View{o}) => self.x = x@move\n" +
+        "func make<T is Viewed> {origin o} (x: T.(Viewed).View{o}) -> Look<T>{o}\n    return Look<T>{o}.init(x@move)\n";
 
-    private const string Sunk = "contract Sink<X>\n    func absorb(self: uniq/Self, x: X)\nstruct Keep<T> {origin q}\n    T is Sink<ref{q}/i32>\n    public let n: Option<ref{q}/i32>\n    public init() => self.n = .None\n" +
-        "func make<T>() -> Keep<T>{origin q}\n    T is Sink<ref{q}/i32>\n    return Keep<T>{q}.init()\n";
+    private const string Sunk = "contract Sink<X>\n    func absorb(self: uniq/Self, x: X)\nstruct Keep<T is Sink<ref{q}/i32>> {origin q}\n    public let n: Option<ref{q}/i32>\n    public init() => self.n = .None\n" +
+        "func make<T is Sink<ref{q}/i32>> {origin q} () -> Keep<T>{q}\n    return Keep<T>{q}.init()\n";
 
     private const string Copied = "struct Pair {origin a, origin b}\n    Self is Copy\n    a outlives b\n    public let p: Option<ref{a}/i32>\n    public let q: Option<ref{b}/i32>\n    public init(p: Option<ref{a}/i32>, q: Option<ref{b}/i32>)\n        self.p = p\n        self.q = q\n" +
-        "func make(p: Option<ref{origin a}/i32>, q: Option<ref{origin b}/i32>) -> Pair{a: a, b: b}\n    a outlives b\n    return Pair{a: a, b: b}.init(p, q)\n";
+        "func make {origin a, origin b} (p: Option<ref{a}/i32>, q: Option<ref{b}/i32>) -> Pair{a: a, b: b}\n    a outlives b\n    return Pair{a: a, b: b}.init(p, q)\n";
 
     private const string ConditionOfAPair = "contract Src\n    associate It\n    associate Jt\nstruct Host<s/T> {origin h}\n    s is ref or uniq\n    Self is Src\n    associate Src.It is i32\n    associate Src.Jt is ref{h}/s/T\n    public let z: ref{h}/i32\nstruct Need<U is Src>\n    public let n: i32\n" +
         "struct Cond<s/T> {origin b}\n    s is ref or uniq\n    public let y: ref{b}/i32\n    public let f: Option<Need<Host<s/T>{b}>>\n    public init(y: ref{b}/i32)\n        self.y = y\n        self.f = .None\n" +
@@ -191,10 +191,10 @@ public partial class LocalOriginClauseTest
         { "bs-v", "open struct Ba {origin a, origin b}\n" + RelHeader + "struct De {origin d, origin e}: Ba{a: d, b: e}\n    d outlives e\n    public init(v: ref{d}/i32, w: ref{e}/i32): base(v: v, w: w) => ()\nfunc f(x: ref/i32, t: ref/i32) -> i32\n    let o = De.init(v: x, w: t)\n    return 0\n", string.Empty },
 
         // A slot's value is judged where it goes: a fixed invariant slot, a pair's layer, a Loan.
-        { "iwfix-v", InvariantSlot + "func f(x: ref/i32, w: uniq/ref{origin k}/i32)\n    x outlives k\n    let r = Iv.init(v: x, w: w@move)\n", string.Empty },
-        { "iwfix-i", InvariantSlot + "func f(x: ref/i32, w: uniq/ref{origin k}/i32)\n    let r = Iv.init(v: x, w: w@move)\n", "UnprovenConstraint_Kd: let r = Iv.init(v: x, w: w@move)" },
-        { "prgen-v", PairLayer + "func f<s/T>(v: s{origin k}/T, t: ref/i32) -> ref{k and t}/i32\n    s is ref or uniq\n    return Pr.init(v: v@move, w: t).pick(t)\n", string.Empty },
-        { "prgen-i", PairLayer + "func f<s/T>(v: s{origin k}/T, t: ref/i32) -> ref{t}/i32\n    s is ref or uniq\n    return Pr.init(v: v@move, w: t).pick(t)\n", Unproven + "return Pr.init(v: v@move, w: t).pick(t)" },
+        { "iwfix-v", InvariantSlot + "func f {origin k} (x: ref/i32, w: uniq/ref{k}/i32)\n    x outlives k\n    let r = Iv.init(v: x, w: w@move)\n", string.Empty },
+        { "iwfix-i", InvariantSlot + "func f(x: ref/i32, w: uniq/ref/i32)\n    let r = Iv.init(v: x, w: w@move)\n", "UnprovenConstraint_Kd: let r = Iv.init(v: x, w: w@move)" },
+        { "prgen-v", PairLayer + "func f<s/T> {origin k} (v: s{k}/T, t: ref/i32) -> ref{k and t}/i32\n    s is ref or uniq\n    return Pr.init(v: v@move, w: t).pick(t)\n", string.Empty },
+        { "prgen-i", PairLayer + "func f<s/T> {origin k} (v: s{k}/T, t: ref/i32) -> ref{t}/i32\n    s is ref or uniq\n    return Pr.init(v: v@move, w: t).pick(t)\n", Unproven + "return Pr.init(v: v@move, w: t).pick(t)" },
         { "loanloc-v", HoldsFirst + "func f(t: ref/i32) -> i32\n    var n: i32 = 1\n    let w = Sw.init(v: n@ref, w: t).w\n    let k = w@follow\n    n = 5\n    return k\n", string.Empty },
         { "loanloc-i", HoldsFirst + "func f(t: ref/i32) -> i32\n    var n: i32 = 1\n    let w = Sw.init(v: n@ref, w: t).w\n    n = 5\n    return w@follow\n", "ComparisonLoanConflict_Kd: n = 5" },
 
@@ -254,7 +254,7 @@ public partial class LocalOriginClauseTest
         // A premise of one Semantics case bounds the slot in that case alone (SPEC 8.15.2): at an owner s2 it is `e`, which `o` does not outlive (own).
         { "aptc-own-i", PairTarget + AtO, Unproven + "let u: ref{t}/i32 = o" },
         { "aptc-i", PairTarget + AtE, Unproven + "let w: ref{p}/i32 = t" },
-        { "n-ret-v", Gn + "func k(p: ref{origin e}/i32, o: ref/i32) -> ref{e and o}/i32\n    return Gn<Bx{o}>.init(p, .None).x\n", string.Empty },
+        { "n-ret-v", Gn + "func k(p: ref/i32, o: ref/i32) -> ref{p and o}/i32\n    return Gn<Bx{o}>.init(p, .None).x\n", string.Empty },
         { "inv3-v", InvariantInput.Replace("«o»", "    o outlives e\n"), string.Empty },
         { "inv3-i", InvariantInput.Replace("«o»", string.Empty), Unproven + "let g = Gu<Bx{o}>.init(p@move, .None)" },
         { "n-reg-v", Bx + "struct Gr<U> {origin q}\n    public let y: Option<ref{q}/U>\n    public init(y: Option<ref{q}/U>) => self.y = y\n" + Taker + "    let g = Gr<Bx{o}>.init(.None)\n    let h: Option<ref{o}/Bx{o}> = g.y\n    return 0\n", string.Empty },
@@ -511,7 +511,7 @@ public partial class LocalOriginClauseTest
         CompilationTestHelper.AssertRecordsAtLines(held + " " + tag, program, records);
     }
 
-    // SPEC 15.6.4 step 1, 15.3.6, 10.8.1 (PLAN G2017, G2294, G2808; DECISIONS R7-M<n>): an open Origin of the Type that a call constructs is a variable of the call's one solve, as an
+    // SPEC 15.6.4 step 1, 15.3.6, 10.8.1 (PLAN G2017, G2294, G2808; DECISIONS R7-M946): an open Origin of the Type that a call constructs is a variable of the call's one solve, as an
     // Origin of a function is: an argument that is completed after the others bounds it (some, excl, own), the expected result does beside them (back, rel, inv), and an identity
     // and a Constraint read its value (look, sink). A conformance that the Type states is no Constraint of the call (copy). Each program stands beside the same call
     // of a function that constructs, with one verdict and one record. On 16ec20a002 `some`, `excl` and `look` are refused; the others guard what it accepted and refused.
@@ -526,10 +526,10 @@ public partial class LocalOriginClauseTest
     [InlineData("back-i", Shown, "Page", "", "func use(h: ref/i32, f: ref/i32, g: (ref{f}/i32) -> i32) -> Page{h}\n    return Page.init(f, g@move)\n", "UnprovenOriginRelation_Kd: return Page.init(f, g@move)")]
     [InlineData("inv", Turned, "Both", "", "func use(h: ref/i32, f: ref/i32) -> Both{h}\n    f outlives h\n    return Both.init(.Some(f), .None)\n", "")]
     [InlineData("inv-i", Turned, "Both", "", "func use(h: ref/i32, f: ref/i32) -> Both{h}\n    return Both.init(.Some(f), .None)\n", "UnprovenOriginRelation_Kd: return Both.init(.Some(f), .None)")]
-    [InlineData("look", Looked, "Look", "<W>", "func use<W>(s: ref{origin c}/i32, d: ref/i32) -> ref{c}/i32\n    W is Viewed\n    W.(Viewed).View{c} is ref{c}/i32\n    let k = Look<W>.init(s)\n    return k.x\n", "")]
-    [InlineData("look-i", Looked, "Look", "<W>", "func use<W>(s: ref{origin c}/i32, d: ref/i32) -> ref{d}/i32\n    W is Viewed\n    W.(Viewed).View{c} is ref{c}/i32\n    let k = Look<W>.init(s)\n    return k.x\n", "UnprovenOriginRelation_Kd: return k.x")]
-    [InlineData("sink", Sunk, "Keep", "", "func use<B>(v: B, e: ref{origin q}/i32)\n    B is Sink<ref{q}/i32>\n    let h: Keep<B>{q} = Keep.init()\n", "")]
-    [InlineData("sink-i", Sunk, "Keep", "", "func use<B>(v: B, e: ref{origin q}/i32, o: ref{origin r}/i32)\n    B is Sink<ref{r}/i32>\n    let h: Keep<B>{q} = Keep.init()\n", "UnprovenConstraint_Kd: let h: Keep<B>{q} = Keep.init()")]
+    [InlineData("look", Looked, "Look", "<W>", "func use<W is Viewed>(s: ref/i32, d: ref/i32) -> ref{s}/i32\n    W.(Viewed).View{s} is ref{s}/i32\n    let k = Look<W>.init(s)\n    return k.x\n", "")]
+    [InlineData("look-i", Looked, "Look", "<W>", "func use<W is Viewed>(s: ref/i32, d: ref/i32) -> ref{d}/i32\n    W.(Viewed).View{s} is ref{s}/i32\n    let k = Look<W>.init(s)\n    return k.x\n", "UnprovenOriginRelation_Kd: return k.x")]
+    [InlineData("sink", Sunk, "Keep", "", "func use<B is Sink<ref{e}/i32>>(v: B, e: ref/i32)\n    let h: Keep<B>{e} = Keep.init()\n", "")]
+    [InlineData("sink-i", Sunk, "Keep", "", "func use<B is Sink<ref{o}/i32>>(v: B, e: ref/i32, o: ref/i32)\n    let h: Keep<B>{e} = Keep.init()\n", "UnprovenConstraint_Kd: let h: Keep<B>{e} = Keep.init()")]
     [InlineData("copy", Copied, "Pair", "", "func use(a: ref/i32, x: ref/i32) -> ref{x}/i32\n    a outlives x\n    let t = Pair.init(.Some(a), .Some(x))\n    let k = func [t] (z: ref{t.a}/i32) -> ref{t.b}/i32 => z\n    return k(a)\n", "")]
     [InlineData("copy-i", Copied, "Pair", "", "func use(a: ref/i32, x: ref/i32) -> ref{a}/i32\n    a outlives x\n    let t = Pair.init(.Some(a), .Some(x))\n    let k = func [t] (z: ref{t.a}/i32) -> ref{t.b}/i32 => z\n    return k(a)\n", "UnprovenOriginRelation_Kd: return k(a)")]
     public void AnOpenOriginOfAConstructionIsAVariableOfItsCall(string form, string types, string name, string arguments, string use, string records)
