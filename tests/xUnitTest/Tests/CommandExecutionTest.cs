@@ -553,6 +553,49 @@ public sealed class CommandExecutionTest : IDisposable
                 $require(1 == 1)
             """;
 
+        // What a test can Abort in, and the tests that reach each (AnAbortedTestSaysWhere).
+        private const string Aborting = """
+            public group Numbers
+                public func average(values: ref/Array<i32>) -> i32
+                    var sum = 0
+                    for value in values
+                        sum += value
+                    return sum / values.length@i32
+            public struct Log
+                public let id: i32
+                public init(id: i32)
+                    self.id = id
+                drop => $abort("dropped")
+            public group Late
+                public let first: i32 = 1 / (Late.second - 1)
+                public let second: i32 = 1
+            """;
+
+        private const string AbortingTests = """
+            #Test
+            func a_calls()
+                let none: Array<i32> = []
+                $expect(Numbers.average(none) == 0)
+            #Test
+            func b_drops()
+                let log = Log.init(1)
+                $expect(log.id == 1)
+            #Test
+            func c_initializes() => $expect(Late.first == 0)
+            #Test
+            func d_indexes()
+                let none: Array<i32> = []
+                $expect(none[3] == 0)
+            #Test
+            func e_tells() => $expect(1 == 2, message: $abort("told"))
+            #Test
+            func f_depends() => $expect(Lib.Api.share(1, parts: 0) == 1)
+            #Test
+            func g_requires() => $require(1 == 2)
+            #Test
+            func h_passes() => $expect(true)
+            """;
+
         private readonly string directory = Path.Combine(Path.GetTempPath(), "kimi-command-" + Guid.NewGuid().ToString("N"));
 
         public ConsoleTests() => Directory.CreateDirectory(this.directory);
@@ -1408,6 +1451,58 @@ public sealed class CommandExecutionTest : IDisposable
             Assert.Equal(
                 (true, "normal", JsonValueKind.Null, 0),
                 (third.GetProperty("started").GetBoolean(), third.GetProperty("termination").GetString(), third.GetProperty("notStartedReason").ValueKind, third.GetProperty("managementErrors").GetArrayLength()));
+        }
+
+        // IMPL 20.6.3, SPEC 22.5.1: a test that Aborts says where, in the text and in the result, whatever Aborted: a division behind a call, a drop, a
+        // static's first use, a Kimi operation (the user's call), a message (beside its failure), a dependency (its source named within its own
+        // project). The place is the one in standard error, where a name outside ASCII stands escaped. A failed $require has its line among the
+        // failures and its place in the result; a passing case has none.
+        [Theory]
+        [InlineData("O0")]
+        [InlineData("O2")]
+        public async Task AnAbortedTestSaysWhere(string optimization)
+        {
+            Assert.SkipUnless(Repository.NativeBuilds, Repository.NoNativeBuilds);
+            Assert.SkipUnless(TargetProfile.Host == TargetProfile.Windows, "The run needs a host that runs the Windows target.");
+            var input = WriteTests(
+                Path.Combine(this.directory, "Shop", "Shop.kimiproj"),
+                $"Optimization = \"{optimization}\"\nDependencies = {{ Lib = {{ PackageId = \"lib\", PackageVersion = \"1\", Project = \"../Lib/Lib.kimiproj\" }} }}\nTest = {{ Timeout = \"10m\" }}\n"); // No case loops; a busy machine starts one late.
+            File.WriteAllText(Path.Combine(this.directory, "Shop", "テスト.kimi"), Aborting);
+            File.WriteAllText(Path.Combine(this.directory, "Shop", "tests.kimi"), AbortingTests);
+            Directory.CreateDirectory(Path.Combine(this.directory, "Lib"));
+            File.WriteAllText(Path.Combine(this.directory, "Lib", "Lib.kimiproj"), $"Targets = {{ \"{TargetProfile.Windows.Target}\" }}\nOutputKind = \"Library\"\nPackageId = \"lib\"\nPackageVersion = \"1\"\n");
+            File.WriteAllText(Path.Combine(this.directory, "Lib", "tests.kimi"), "public group Api\n    public func share(value: i32, parts: i32) -> i32\n        return value / parts\n");
+            var console = new DiagnosticContractTest.DiagnosticConsole();
+            var kimigayo = new Kimigayo(console);
+            await new RestoreCommand(kimigayo).Execute([input], TestContext.Current.CancellationToken);
+            using var stdout = new StringWriter();
+            var (exit, _) = await Test(new TestCommand(kimigayo, new Solution(kimigayo)), [input], stdout, TestContext.Current.CancellationToken);
+
+            Assert.True(exit == 1, console.Text + stdout);
+            var lines = stdout.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
+            Assert.Equal(
+                [
+                    "FAIL Shop.kimiproj::a_calls (abort, failures=0)", "  テスト.kimi:6:16: Abort",
+                    "FAIL Shop.kimiproj::b_drops (abort, failures=0)", "  テスト.kimi:11:13: Abort",
+                    "FAIL Shop.kimiproj::c_initializes (abort, failures=0)", "  テスト.kimi:13:29: Abort",
+                    "FAIL Shop.kimiproj::d_indexes (abort, failures=0)", "  tests.kimi:14:13: Abort",
+                    "FAIL Shop.kimiproj::e_tells (abort, failures=1)", "  tests.kimi:16:19: 1 == 2", "  tests.kimi:16:44: Abort",
+                    "FAIL Shop.kimiproj::f_depends (abort, failures=0)", "  tests.kimi:3:16: Abort",
+                    "FAIL Shop.kimiproj::g_requires (requireAbort, failures=1)", "  tests.kimi:20:22: 1 == 2",
+                    "PASS Shop.kimiproj::h_passes (normal, failures=0)",
+                ],
+                lines.Where(static x => x.StartsWith("FAIL", StringComparison.Ordinal) || x.StartsWith("PASS", StringComparison.Ordinal) || x.Contains(".kimi:", StringComparison.Ordinal)));
+            using var document = JsonDocument.Parse(File.ReadAllText(lines.Single(static x => x.StartsWith("Results: ", StringComparison.Ordinal))["Results: ".Length..]));
+            var cases = document.RootElement.GetProperty("cases").EnumerateArray().ToArray();
+            (string?, int, int)?[] places = [("テスト.kimi", 6, 16), ("テスト.kimi", 11, 13), ("テスト.kimi", 13, 29), ("tests.kimi", 14, 13), ("tests.kimi", 16, 44), ("tests.kimi", 3, 16), ("tests.kimi", 20, 22), null];
+            Assert.Equal(places, cases.Select(static x => x.GetProperty("terminationLocation") is { ValueKind: JsonValueKind.Object } place ? (place.GetProperty("file").GetString(), place.GetProperty("line").GetInt32(), place.GetProperty("column").GetInt32()) : ((string?, int, int)?)null));
+            Assert.Equal(["body", "cleanup", "initialization", "body", "body", "body", "body", null], cases.Select(static x => x.GetProperty("terminationPhase").GetString()));
+            Assert.Equal(places[..6], cases[..6].Select(static x => ((string?, int, int)?)SourceLocationTable.Read(File.ReadAllText(x.GetProperty("stderr").GetString()!).Split(": abort ")[0])));
+
+            // Where no failure is kept, the place of a failed $require is told as any other.
+            using var bare = new StringWriter();
+            await Test(new TestCommand(kimigayo, new Solution(kimigayo)), [input, "--case-diagnostic-count", "0"], bare, TestContext.Current.CancellationToken);
+            Assert.Contains($"g_requires (requireAbort, failures=1){Environment.NewLine}  tests.kimi:20:22: Abort{Environment.NewLine}", bare.ToString(), StringComparison.Ordinal);
         }
 
         // The result step's fault is rendered on standard error (DIAGNOSTICS §7; PLAN G1012) through the CLI's console,

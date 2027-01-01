@@ -88,6 +88,17 @@ public sealed partial class FunctionCodegenTest
         Assert.All(Bits(values, "i16 1,"), static x => Assert.StartsWith("zext i1 ", x.Shape, StringComparison.Ordinal));
     }
 
+    // SPEC 3.1, 17.6.3: a char is no number, so its frame kind is its own, 5, beside a u32's 3 of the same width.
+    [Fact]
+    public void ACharsKindIsItsOwn()
+    {
+        var c = Analyze("#Test\nfunc tvChar()\n    let c = 'a'\n    let n: u32 = 97\n    $expect(c == 'b')\n    $expect(n == 98)\n");
+        var ir = GeneratedIr.Parse(Generate(c));
+        Assert.Equal(
+            ["call void @(i32 0, i16 3, i16 32, i128 %)", "call void @(i32 0, i16 5, i16 32, i128 %)", "call void @(i32 1, i16 3, i16 32, i128 %)", "call void @(i32 1, i16 5, i16 32, i128 %)"],
+            CallsOf(Assert.Single(FunctionsOf(ir, c, "tvChar"))).Where(x => x.Callee == ir.Function(RuntimeAbi.TestValue.Name)).Select(static x => x.Shape).Order(StringComparer.Ordinal));
+    }
+
     // The test profile's temporary directory (DECISIONS R5-M136): its call, its Item's Value call and its Item erased to a Function Type
     // (the adapter's entry) each call the test runtime's routine, the destination its result slot. The Item's function has no Type
     // parameter, and its row reads none (fail-before: the collector read the Item's substitution's Type argument, which is not there, and

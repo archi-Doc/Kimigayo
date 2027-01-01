@@ -4,7 +4,7 @@ Non-normative, compressed excerpts from [SPEC.md](SPEC.md), with conventions fro
 SPEC and its chapters control language meaning; STYLE controls conventions only. This guide adds no rules.
 Examples are independent fragments. Follow the links for omitted details. Check [LIBRARY.md](LIBRARY.md) for APIs
 and [STATUS.md](STATUS.md) for compiler support. A specification rule is not a claim of implementation.
-Source revision: SPEC at `62698b30b` (2027-01-01).
+Source revision: SPEC at `b93e11129` (2027-01-02).
 
 ## 1. Source and programs
 

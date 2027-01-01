@@ -191,16 +191,18 @@ public sealed partial class Binding
     // of the local's declarations are resolved (HandOmittedBounds); the declaration's rows over them join them at its block
     // (RecordReplacedRows). `slot` is the local's next region slot (BindVariableCore). A body inside the initializer bounds an Origin by its rows
     // over it, read first: each with what that body, by now bound and classified, publishes of its longer end (PublishedBound; SPEC 15.8.2;
-    // PLAN G2269); but an input of the local's Function Type, fixed for every call, takes no bound of such a body (OpensAsLocalInput; 15.6.5: PLAN G2841 for the others). `begin` is the obligations' count before the local's declaration bound: a set Type written in the initializer is bound
+    // PLAN G2269), and leaves it as a row of the local's own body (BoundInitializerOrigin): that body's chains lead on from it through a `var` local's region, while the nested
+    // body's own row, which reads the region as its value, holds wherever they lead (15.6.5); but an input of the local's Function Type, fixed for every call, takes no bound of such a body
+    // (OpensAsLocalInput; 15.6.5: PLAN G2841 for the others). `begin` is the obligations' count before the local's declaration bound: a set Type written in the initializer is bound
     // with the declaration's sets (SPEC 15.4.4), before the initializer, and forms its published conditions there.
     private BoundType ResolveInitializerOrigins(BoundType type, OriginDeclaration declaration, VariableKoto local, BindingScope scope, int begin, ref int slot)
     {
         for (var i = begin; i < this.obligations.Count; i++)
         {
             var row = this.obligations[i];
-            if (InnerBoundEnd(row) is { } omitted && this.InitializerInfers(omitted, row.Use, local) && !this.OpensAsLocalInput(omitted, row.Use))
+            if (InnerBoundEnd(row) is { } omitted && this.InitializerInfers(omitted, row.Use, local) && !this.OpensAsLocalInput(omitted, row.Use) && this.PublishedBound(row) is { } published)
             {
-                this.RecordInnerBound(row, omitted);
+                this.BoundInitializerOrigin(local, omitted, published, row.Use, row.Cases.Fixed, row.Own);
             }
         }
 
@@ -232,16 +234,6 @@ public sealed partial class Binding
         }
 
         return this.RewriteOrigins(type, declaration);
-    }
-
-    // SPEC 15.4.4, 15.8.2 (PLAN G2269): a body inside the declaration that gives `origin` its bounds, an initializer or an assignment that counts as one, bounds it by
-    // `row` (InnerBoundEnd) with what that body, by now bound and classified, publishes of the longer end (PublishedBound).
-    private void RecordInnerBound(in BindingObligation row, BoundOrigin origin)
-    {
-        if (this.PublishedBound(row) is { } published)
-        {
-            this.RecordInitializerBound(origin, published, row.Use, row.Cases.Fixed, row.Own);
-        }
     }
 
     // SPEC 15.3.6, 15.4.4: the rows of a local's declaration from `begin` on, of its declaring body, that were formed over an Origin that the

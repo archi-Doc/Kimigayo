@@ -61,7 +61,8 @@ public sealed partial class OriginRowsTest
     // body's slice builds, so no contract breaks (the view throws, BU-102), and no row names another declaration's universal atom (+cen: I-1's
     // shape, closed by G216 (a) U3a-r, and a Value call's `null`, closed by PLAN G584, were its producers; neither occurs in them). A row's
     // ends are read as the view reads them, at the row's Condition (Binding.RowEndAtomIn): where a `let` region has a value per Semantics case
-    // (RS-7f c1b-2), a row whose two ends read as one Origin there is no row (golden/cases' wPartial, `w outlives x` where s is uniq).
+    // (RS-7f c1b-2), a row whose two ends read as one Origin there is no row (golden/cases' wPartial, `w outlives x` where s is uniq). Nor is
+    // one of the call that an index's use does not select (DECISIONS R7-M604, Rule 3: Milestone27's `counts[0] = ..`).
     [Fact]
     public void EachCensusRowLiesOnceInTheSliceOfItsBody()
     {
@@ -81,7 +82,7 @@ public sealed partial class OriginRowsTest
                 var shorter = slice.Atoms[c.Binding.RowEndAtomIn(o, o.Shorter!)];
                 var count = slice.Rows.Take(slice.LayerStart).Count(x => x.Site == SourceRef.Of(o.Site ?? o.Use) && slice.Atoms[x.Longer] == longer &&
                     slice.Atoms[x.Shorter] == shorter && x.Equality == o.Equality && ReferenceEquals(x.Destination, o.Type));
-                Assert.True(count == (ReferenceEquals(longer.Atom, shorter.Atom) ? 0 : 1), $"{name}: {count} rows at {o.Use}");
+                Assert.True(count == (ReferenceEquals(longer.Atom, shorter.Atom) || c.Binding.IsUnselected(o.Use) ? 0 : 1), $"{name}: {count} rows at {o.Use}");
             }
 
             // PLAN G215: every layer with rows has a constructor whose slice includes them.
@@ -401,7 +402,7 @@ public sealed partial class OriginRowsTest
         var compared = 0;
         foreach (var (name, c, library) in Census().Append(("layer", MirBuildTest.Compile(InitPremise + Main), false)))
         {
-            foreach (var o in Rows(c, library).Where(static x => x.Body.IsBody))
+            foreach (var o in Rows(c, library).Where(x => x.Body.IsBody && !c.Binding.IsUnselected(x.Use)))
             {
                 var slice = c.Types.OriginRows(o.Body);
                 var (longer, shorter) = (Atom(c, o.Body, o.Longer!, o.Use), Atom(c, o.Body, o.Shorter!, o.Use));
@@ -410,7 +411,7 @@ public sealed partial class OriginRowsTest
                     continue;
                 }
 
-                var row = slice.Rows.First(x => x.Site == SourceRef.Of(o.Use) && slice.Atoms[x.Longer] == longer && slice.Atoms[x.Shorter] == shorter);
+                var row = slice.Rows.First(x => x.Site == SourceRef.Of(o.Site ?? o.Use) && slice.Atoms[x.Longer] == longer && slice.Atoms[x.Shorter] == shorter);
                 var oracle = Entails(c, o.Body, longer.Atom, shorter.Atom, row.Cases.Fixed) &&
                     (!o.Equality || Entails(c, o.Body, shorter.Atom, longer.Atom, row.Cases.Fixed));
                 Assert.True(oracle == c.Binding.IsVerifiedOriginObligation(o), $"{name}: {o.Use} {longer.Atom.Name} >= {shorter.Atom.Name}");

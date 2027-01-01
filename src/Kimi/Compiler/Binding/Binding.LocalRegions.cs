@@ -995,6 +995,9 @@ public sealed partial class Binding
             _ => OriginVariance.Unused,
         };
 
+        // The positions that a value's fit bounds from one side: from above, or from below.
+        internal static VarianceSet Related => Of(OriginVariance.Covariant).With(Of(OriginVariance.Contravariant));
+
         internal static VarianceSet Of(OriginVariance at) => at == OriginVariance.Unused ? default : new((byte)(1 << (int)at));
 
         internal bool Has(OriginVariance at) => (this.Bits & (1 << (int)at)) != 0;
@@ -5604,9 +5607,9 @@ public sealed partial class Binding
             for (var r = this.pendingCloses[start].Rows; r < this.obligations.Count; r++)
             {
                 var row = this.obligations[r];
-                if (InnerBoundEnd(row) is { } slot && this.pendingIndex.TryGetValue(slot, out var at) && at >= start && Initializes(row.Use, slot.Binder!))
+                if (InnerBoundEnd(row) is { } slot && this.pendingIndex.TryGetValue(slot, out var at) && at >= start && Initializes(row.Use, slot.Binder!) && this.PublishedBound(row) is { } published)
                 {
-                    this.RecordInnerBound(row, slot); // SPEC 15.4.4: inside an assignment as inside an initializer.
+                    this.RecordInitializerBound(slot, published, row.Use, row.Cases.Fixed, row.Own); // SPEC 15.4.4: inside an assignment as inside an initializer; this body reads a `let` slot as its value, so it needs no row.
                 }
             }
 

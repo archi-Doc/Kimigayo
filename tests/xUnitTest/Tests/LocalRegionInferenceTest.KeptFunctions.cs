@@ -198,6 +198,21 @@ public partial class LocalRegionInferenceTest
     public void WhatNoSignatureTellsGivesAnOriginItsValue(string form, string declaration, string use, bool valid)
         => CompilationTestHelper.AssertRecordsAtLines($"{form}: {use}", Keepers + $"func use(a: ref{{origin s}}/i32)\n    {declaration}\n    {use}\n", valid ? string.Empty : $"UnprovenConstraint_Kd: {use}");
 
+    // SPEC 15.6.5: what a function stores outlives what the local that it fills goes on to, a `var` local's region too, which the function's own body reads as its value: a caller that is promised
+    // another's borrow would else read freed memory.
+    [Theory]
+    [InlineData("let got = Fill<ref/i32>.init().empty(func [a] (out) => out@follow = .Some(a))")]
+    [InlineData("var got = Fill<ref/i32>.init().empty(func [a] (out) => out@follow = .Some(a))")]
+    [InlineData("var got: Option<ref/i32> = Fill<ref/i32>.init().empty(func [a] (out) => out@follow = .Some(a))")]
+    [InlineData("let got: Option<ref{origin g}/i32>\n    got = Fill<ref{g}/i32>.init().empty(func [a] (out) => out@follow = .Some(a))")]
+    [InlineData("var kept = a\n    var got = Fill<ref/i32>.init().empty(func [kept] (out) => out@follow = .Some(kept))")]
+    [InlineData("var got = Fill<ref/i32>.init().empty(func [a] (out)\n        var put = func [out, a] () => out@follow = .Some(a)\n        put()\n    )")]
+    public void WhatAFunctionStoresOutlivesWhereItsLocalGoes(string declaration)
+    {
+        CompilationTestHelper.AssertRecordsAtLines(declaration, Keepers + $"func filled(a: ref/i32, b: ref/i32) -> Option<ref{{a}}/i32>\n    {declaration}\n    return got\n", string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines(declaration, Keepers + $"func filled(a: ref/i32, b: ref/i32) -> Option<ref{{b}}/i32>\n    {declaration}\n    return got\n", "UnprovenOriginRelation_Kd: return got");
+    }
+
     // SPEC 15.6.5: a function inside the one that fills gives the Origin a value with what the function around both is lent, an Origin of the region's own body, and none with what the
     // filling one is lent at its call, which no Type of that body names.
     [Theory]

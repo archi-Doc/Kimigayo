@@ -146,6 +146,20 @@ public sealed partial class SnapshotTest
         Assert.Equal(after.Id, session.Prepare(before, [new DocumentEdit.Put(change)]).Candidate!.Id);
     }
 
+    // A file that is not there, and a folder of its name, which cannot be read as one, are two states of it: where the folder is, the file is not made.
+    [Fact]
+    public void AFolderOfTheNameIsNoAbsence()
+    {
+        var session = new Session(SourceIdentity.FromPath(this.WriteProject("App", "TestSources={\"sub/t.kimi\"}", ("main.kimi", Valid))));
+        var file = this.In("sub/t.kimi");
+        var before = session.Take();
+        var change = Assert.Single(session.Diff(before, session.Prepare(before, [new DocumentEdit.Create(file, Tests)]).Candidate!).Changes);
+        Directory.CreateDirectory(file.Value);
+        var now = session.Take();
+        Assert.Equal((true, false), (now.StateOf(file)!.Absent, now.StateOf(file)!.Established));
+        Assert.Equal(EditReason.AnotherState, Refused(session, now, new DocumentEdit.Put(change)));
+    }
+
     // A ready change is made where the document has the state that the change was made from, and is a conflict where it has another one.
     [Fact]
     public void AReadyChangeNeedsTheStateThatItWasMadeFrom()

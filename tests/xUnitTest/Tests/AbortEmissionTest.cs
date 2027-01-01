@@ -163,6 +163,47 @@ public class AbortEmissionTest
         Assert.Equal("a\\u{0}b.kimi:1:1", c.Locations.Text(SourceRef.Of(Abort(c))));
     }
 
+    // IMPL 21.4.2: a location's text reads back to what it was written from: names with `:`, a quote, a line break, characters outside ASCII and
+    // outside the first plane, and what looks like an escape (a host whose separator is `\` has `/` in its place).
+    [Theory]
+    [InlineData("テスト.kimi")]
+    [InlineData("C:/x y/a:7:8.kimi")]
+    [InlineData("😀\"\n\u007F.kimi")]
+    [InlineData("a\\u{41}\\\\b.kimi")]
+    public void ALocationReadsBack(string path)
+    {
+        var c = MinimalEmissionTest.Analyze("\nfunc fail() => $abort(\"x\")", path);
+        var text = c.Locations.Text(SourceRef.Of(Abort(c)))!;
+        Assert.True(System.Text.Ascii.IsValid(text));
+        Assert.Equal((c.Kotonoha.LogicalName(c.Kotonoha.SourceDocuments[0]), 2, 16), SourceLocationTable.Read(text));
+    }
+
+    // A place has one text: whatever else is given is no location.
+    [Theory]
+    [InlineData("a\\\\b\\u{3042}.kimi:12:345", "a\\bあ.kimi")]
+    [InlineData("\\\\u{41}:12:345", "\\u{41}")]
+    [InlineData("Hello.kimi", null)]
+    [InlineData("Hello.kimi:1", null)]
+    [InlineData(":1:1", null)]
+    [InlineData("Hello.kimi:0:1", null)]
+    [InlineData("Hello.kimi:1:0", null)]
+    [InlineData("Hello.kimi:01:1", null)]
+    [InlineData("Hello.kimi:1:+1", null)]
+    [InlineData("Hello.kimi:1:1\n", null)]
+    [InlineData("Hello.kimi:1:99999999999", null)]
+    [InlineData("a\\b.kimi:1:1", null)]
+    [InlineData("a\\:1:1", null)]
+    [InlineData("\\u{}.kimi:1:1", null)]
+    [InlineData("\\u{41}.kimi:1:1", null)]
+    [InlineData("\\u{e9}.kimi:1:1", null)]
+    [InlineData("\\u{D800}.kimi:1:1", null)]
+    [InlineData("\\u{110000}.kimi:1:1", null)]
+    [InlineData("é.kimi:1:1", null)]
+    [InlineData("a\nb.kimi:1:1", null)]
+    [InlineData("", null)]
+    public void OnlyALocationsTextIsRead(string text, string? source)
+        => Assert.Equal(source is null ? null : (source, 12, 345), SourceLocationTable.Read(text));
+
     // The location memo holds the current program only: an edit releases the texts of the documents it replaced.
     [Fact]
     public void AnEditReleasesTheReplacedLocationTexts()
