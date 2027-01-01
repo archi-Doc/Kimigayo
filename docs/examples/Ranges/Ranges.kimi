@@ -1,6 +1,5 @@
 // Ranges of one integer Type iterate; any range selects from a target; a resolved range holds validated positions.
-func tryWindow<T, I>(values: Slice<T> ! start: I, end: I) -> Option<Slice<T>{values.source}>
-    I is PrimitiveInteger
+func tryWindow<T, I is PrimitiveInteger>(values: Slice<T> ! start: I, end: I) -> Option<Slice<T>{values.source}>
     return values.trySlice(start..end) // None for negative, reversed or out-of-range boundaries.
 
 var total = 0
