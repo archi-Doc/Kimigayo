@@ -4,6 +4,7 @@ using Kimi.Checking;
 using Kimi.Compiler;
 using Kimi.Csp;
 using Kimi.Execution;
+using Kimi.Testing;
 using Xunit;
 
 namespace XunitTest;
@@ -110,8 +111,8 @@ public sealed class ExecutionsTest : IAsyncDisposable
             "refused" => new(Fault: new InvalidOperationException()),
             _ => new(Result: new(end switch { "ran" => RunEnd.Ran, "not built" => RunEnd.NotBuilt, "the host failed" => RunEnd.Failed, _ => RunEnd.Stopped }, [], default, default)),
         };
-        string[] cases = end switch { "stopped as it ran" => ["cancelled"], "stopped behind a case" => ["normal", "cancelled"], _ => [] };
-        Array.ForEach(cases, x => first.Ended.Enqueue(new(null!, new()) { Termination = x }));
+        CaseEnd[] cases = end switch { "stopped as it ran" => [CaseEnd.Stopped], "stopped behind a case" => [CaseEnd.Passed, CaseEnd.Stopped], _ => [] };
+        Array.ForEach(cases, x => first.Ended.Enqueue(new(null!, x, [], null, null, null, null)));
         this.executions.Close(first, how);
         var second = this.Turn("s");
         Assert.Equal(found ? first : second, this.executions.ActualOf(second));
@@ -142,7 +143,7 @@ public sealed class ExecutionsTest : IAsyncDisposable
 
         this.host.Stands = static _ => false;
         var made = this.Open();
-        this.executions.Begin(made, Prepare(made, this.host).Program!);
+        this.executions.Begin(made, Prepare(made, this.host).Program!, NoCase);
         Assert.Equal(RunEnd.Ran, (await this.Ended(made)).Result!.End);
         GC.Collect();
         Assert.Equal((false, true, 1), (this.host.Compilation!.IsAlive, made.Check!.Document.Accepted, made.Program!.Catalog.Cases.Count));
@@ -360,6 +361,9 @@ public sealed class ExecutionsTest : IAsyncDisposable
         await this.Ended(execution);
     }
 
+    // No run of these has a case.
+    private static RanCase NoCase(TestOutcome outcome) => throw new InvalidOperationException(outcome.Test.Name);
+
     private RunQuestion Question(string state, string project = "App") => new(SourceIdentity.FromPath(Path.Combine(this.directory, project, "App.kimiproj")), state, "t", false, default);
 
     private async Task<ExecutionEnd> Ended(RunExecution execution) => await execution.End.WaitAsync(LspTestClient.Patience, TestContext.Current.CancellationToken);
@@ -377,7 +381,7 @@ public sealed class ExecutionsTest : IAsyncDisposable
         var execution = this.Open();
         if (this.executions.Ask(execution, new(this.Question(state, project), true, default), again is null ? null : this.executions.CountOf(again)))
         {
-            this.executions.Begin(execution, execution.Program ?? this.host.Make(new(), Path.Combine(this.directory, project), bytes));
+            this.executions.Begin(execution, execution.Program ?? this.host.Make(new(), Path.Combine(this.directory, project), bytes), NoCase);
         }
 
         return execution;

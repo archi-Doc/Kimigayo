@@ -135,7 +135,7 @@ internal sealed class RunTool(ClientStates client, Executions executions, Func<T
             program = made;
         }
 
-        executions.Begin(execution, program);
+        executions.Begin(execution, program, new CaseReader(state.Snapshot, execution.Check!.Document.Units[0], program.Settings.Timeout).Read);
     }
 
     // Reading: the client's count behind this turn's reading of the disk; null where it read nothing.

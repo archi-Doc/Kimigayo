@@ -1,7 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 // Owns the runs of one server: what was asked of each, how far it is, how it ended, which one answers a question that was asked before, and how long each is kept.
-// Input: a number for a request as it is read, its question and its program from the worker, and the host that runs them. Output: a RunExecution, which everybody reads.
+// Input: a number for a request as it is read, its question, its program and the reader of its cases from the worker, and the host that runs them. Output: a RunExecution, which everybody reads.
 // Invariants: each one ends, and once (Close), whatever goes wrong; its End comes last, when its processes are gone and what was let go for it is deleted. Of the runs in one
 // project's folder one goes on at a time, in the order of their turns. A folder of the host's is deleted when no execution names it any more. The gate is asked for last of all
 // locks, and nothing is awaited under it; who waits for an end goes on elsewhere. It stands in no project, which is forgotten with its last state, and in no client.
@@ -47,6 +47,9 @@ internal sealed record ExecutionEnd(Preparation? Preparation = null, RunResult? 
 {
     /// <summary>Gets when it ended.</summary>
     public DateTimeOffset At { get; } = DateTimeOffset.UtcNow;
+
+    /// <summary>Gets the chosen cases of a run in the catalog's order, those that never began among them.</summary>
+    public RanCase[] Cases { get; init; } = [];
 }
 
 /// <summary>One run, from the reading of its request on. <see cref="Executions"/> alone writes it, but for its check.</summary>
@@ -77,7 +80,7 @@ internal sealed class RunExecution(int count, string number, CancellationToken r
     }
 
     /// <summary>Gets the cases that have ended so far.</summary>
-    public ConcurrentQueue<TestOutcome> Ended { get; } = [];
+    public ConcurrentQueue<RanCase> Ended { get; } = [];
 
     /// <summary>Gets or sets the result of its unit's check; null where there was none.</summary>
     public SnapshotCheck? Check { get; set; }
@@ -89,7 +92,7 @@ internal sealed class RunExecution(int count, string number, CancellationToken r
     /// something where a case had ended before it.</summary>
     public bool IsAnswer => !this.End.IsCompleted || (this.End.Result is var how && how.Fault is null && how.Result?.End != RunEnd.Failed &&
         how.Preparation?.End is not (PreparationEnd.NoHost or PreparationEnd.Failed) && this.Check?.Document.Outcome != CheckOutcome.Faulted &&
-        !(how is { Preparation: null, Result: null or { End: RunEnd.Stopped } } && this.Ended.All(static x => x.Termination == "cancelled")));
+        !(how is { Preparation: null, Result: null or { End: RunEnd.Stopped } } && this.Ended.All(static x => x.End is CaseEnd.Stopped or CaseEnd.NotBegun)));
 
     /// <summary>Gets or sets the one that answers in its place, asked under the gate (<see cref="Executions.ActualOf"/>).</summary>
     public RunExecution? Actual { get; set; }
@@ -257,7 +260,8 @@ internal sealed class Executions(ExecutionHost host) : IAsyncDisposable
     /// <summary>Runs a program, behind those that run in its project's folder already. It goes on elsewhere.</summary>
     /// <param name="execution">The execution, in its turn.</param>
     /// <param name="program">The program.</param>
-    public void Begin(RunExecution execution, PreparedProgram program)
+    /// <param name="read">Reads a case as it ends, several at a time, and one that never began. Behind the end of the run nobody has it any more.</param>
+    public void Begin(RunExecution execution, PreparedProgram program, Func<TestOutcome, RanCase> read)
     {
         Task[] earlier;
         lock (this.gate)
@@ -275,7 +279,9 @@ internal sealed class Executions(ExecutionHost host) : IAsyncDisposable
             try
             {
                 await Task.WhenAll(earlier).WaitAsync(execution.Stop.Token).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-                end = new(Result: await this.Host.Run(program, execution.Subject!.Question.Choice, Began, execution.Ended.Enqueue, execution.Stop.Token).ConfigureAwait(false));
+                var result = await this.Host.Run(program, execution.Subject!.Question.Choice, Began, x => execution.Ended.Enqueue(read(x)), execution.Stop.Token).ConfigureAwait(false);
+                var ended = execution.Ended.ToDictionary(static x => x.Told);
+                end = new(Result: result) { Cases = Array.ConvertAll(result.Cases, x => ended.GetValueOrDefault(x) ?? read(x)) };
             }
             catch (Exception ex)
             {
