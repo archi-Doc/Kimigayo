@@ -70,7 +70,7 @@ public sealed class Kernel32ImportsTest
     [Theory]
     [InlineData("{{__kimi_exit}}\r\n  unreachable\n}\n", "  unreachable\n}\n")]
     [InlineData("{{__kimi_exit}}\n  ret\r void\r\r\n}\r", "  ret\r void\r\n}\r")]
-    [InlineData("{{__kimi_exit}}\n{{abort_reason_count}}{{reason_size}}{{reason_alloc}}\n", "1912\n")]
+    [InlineData("{{__kimi_exit}}\n{{abort_reason_count}}{{reason_size}}{{reason_alloc}}\n", "1812\n")]
     [InlineData("{{__kimi_exit}}\n  ret ptr inttoptr (i64 {{zero_sized_buffer}} to ptr)\n", "  ret ptr inttoptr (i64 4096 to ptr)\n")]
     public void RuntimeTemplateSplicesEachDefinitionOnce(string template, string body)
         => Assert.Equal(RuntimeAbi.Exit.GetDefinition(exported: false) + body, LlvmModuleText.ExpandRuntime(template, [RuntimeAbi.Exit], []));
@@ -211,7 +211,7 @@ public sealed class Kernel32ImportsTest
     // result the error; a run below the unmapped bound or not 4,096-aligned is refused as null; the clock's result is returned as it is.
     // Only where SPEC 22.4.5 ¶3 ends the program (a write, a clock read, an Abort's end) does it first ask the idle test; the start runs
     // before any member, the pages routine only after the allocator's test, and a release is ordinary (O-545 (a)). No routine sets or
-    // clears the busy flag: every run of a member brackets itself (O-538 (a)). The exit, which shutdown's end and every Abort's pass
+    // clears the busy flag: every run of a member brackets itself (O-538 (a)). The exit, which an ordinary end and every Abort's pass
     // through, disables interrupts first (IMPL 21.6; OSF3b's row 14, T's ruling 193 (e)).
     [Fact]
     public void NoneRoutinesTestTheBusyFlagWhereTheProgramEndsThenCallTheirAdapter()

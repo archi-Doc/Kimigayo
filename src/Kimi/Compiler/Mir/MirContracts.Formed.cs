@@ -360,11 +360,12 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
         }
     }
 
-    // One part of a destroyed value: whether the walk stops there.
+    // One part of a destroyed value: whether the walk stops there. A library `drop` moves nothing between the Origins of what it destroys
+    // (MirTypes.LibraryDrop).
     private bool Destroy(Graph graph, BoundType type, int depth)
     {
         var owner = graph.Key.Decl;
-        if (AdtDef.DestructorSymbol(type) is { } destructor)
+        if (!MirTypes.LibraryDrop(type) && AdtDef.DestructorSymbol(type) is { } destructor)
         {
             var subst = types.Synthesized(destructor, type, [], []);
             var contract = types.Premises(destructor, subst, owner, cases.View);

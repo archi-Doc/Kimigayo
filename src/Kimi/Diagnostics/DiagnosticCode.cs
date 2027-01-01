@@ -209,6 +209,7 @@ public enum DiagnosticCode
     UnusedTrySuccess_Kd,
     DiscardedValue_Kd,
     OwningWriteArgument_Kd,
+    StaticNotDestroyed_Kd,
     InvalidTryReturn_Kd,
     TryPayloadMismatch_Kd,
     UnboundTypeArgument_Kd,
