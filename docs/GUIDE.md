@@ -4,7 +4,7 @@ Non-normative, compressed excerpts from [SPEC.md](SPEC.md), with conventions fro
 SPEC and its chapters control language meaning; STYLE controls conventions only. This guide adds no rules.
 Examples are independent fragments. Follow the links for omitted details. Check [LIBRARY.md](LIBRARY.md) for APIs
 and [STATUS.md](STATUS.md) for compiler support. A specification rule is not a claim of implementation.
-Source revision: SPEC at `638f31012` (2027-01-01).
+Source revision: SPEC at `62698b30b` (2027-01-01).
 
 ## 1. Source and programs
 
@@ -303,6 +303,7 @@ struct View<T> {origin source}
 - `_ = expression` intentionally acquires and discards a value; ignored Result otherwise warns.
 - `defer => cleanup()` runs on normal scope exit and transfers. Defers and remaining owned locals clean up
   in reverse combined declaration order. `drop` adds struct cleanup; automatic field destruction follows.
+  What a group's Field holds at the end of the program is never destroyed: where its Type has a `drop`, a warning says so; `defer` in `main` does that work.
 - Tests use `#Test` on eligible parameterless Unit functions; `$expect(condition)` records a failure and
   continues; `$require(condition)` Aborts the test case without unwinding. Both statements are test-only.
 

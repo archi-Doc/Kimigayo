@@ -66,23 +66,24 @@ public sealed class TestRunTest : IDisposable
     }
 
     // The run's own cancellation is no fault, whoever lets its exception pass, and the run returns as it always does: the cases that never began say so
-    // and are not told. A fault that the cancelled case had before is kept, so that its reader can record it (IMPL 20.6.4's order is the reader's).
+    // and are not told. A fault that the cancelled case had before is kept, so that its reader can record it (IMPL 20.6.4's order is the reader's), and so
+    // is the word that it was told with, also where it could not be launched.
     [Theory]
-    [InlineData("0s", "runnerError")]
-    [InlineData("30s", "normal")]
-    public async Task ACancelledRunKeepsItsFaultsAndEndsTheRest(string timeout, string termination)
+    [InlineData("0s", "30s", true, "runnerError")]
+    [InlineData("30s", "0s", false, "notStarted")]
+    [InlineData("30s", "30s", true, "normal")]
+    public async Task ACancelledRunKeepsItsFaultsAndEndsTheRest(string timeout, string grace, bool started, string termination)
     {
         Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows job management test.");
         using var ready = this.Ready(out var environment);
         using var cancellation = new CancellationTokenSource();
         TestOutcome[] chosen = [Outcome("first"), Outcome("second"), Outcome("third")];
         var told = new List<string>();
-        await this.Run(chosen, new() { Timeout = timeout }, environment, Ended, cancellation.Token);
+        await this.Run(chosen, new() { Timeout = timeout, RecoveryGrace = grace }, environment, Ended, cancellation.Token);
 
         Assert.Equal(["first"], told);
-        Assert.Equal(timeout == "0s", chosen[0].Fault is InvalidDataException);
-        Assert.Equal(timeout == "0s", chosen[0].Fault is not null);
-        Assert.Equal([(true, termination), (false, "cancelled"), (false, "cancelled")], chosen.Select(static x => (x.Started, x.Termination)));
+        Assert.Equal(termination == "normal" ? null : typeof(InvalidDataException), chosen[0].Fault?.GetType());
+        Assert.Equal([(started, termination), (false, "cancelled"), (false, "cancelled")], chosen.Select(static x => (x.Started, x.Termination)));
         Assert.Equal(130, chosen[2].ExitCode);
 
         void Ended(TestOutcome outcome)

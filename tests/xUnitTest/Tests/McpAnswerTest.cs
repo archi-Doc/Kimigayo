@@ -252,6 +252,9 @@ public sealed class McpAnswerTest
         Assert.Equal(["document", "declaration", "part", "quote", "new", "content", "create", "delete", "as", "repair"], schema.GetProperty("properties").GetProperty("edits").GetProperty("items").GetProperty("items").GetProperty("properties").EnumerateObject().Select(static x => x.Name));
         Assert.Equal(WrittenEdit.Parts, schema.GetProperty("properties").GetProperty("edits").GetProperty("items").GetProperty("items").GetProperty("properties").GetProperty("part").GetProperty("enum").EnumerateArray().Select(static x => x.GetString()));
         Assert.Single(Regex.Matches(TryTool.Description, $"The {HeldStates.Maximum} states last asked for are kept, over all projects\\.")); // Said once, where a client reads first.
+        var told = JsonElement.Parse(TryTool.Description).GetProperty("description").GetString()!;
+        Assert.EndsWith("\n\n" + Guide.OftenWrong, told, StringComparison.Ordinal);
+        Assert.InRange(told.Length, 1, 4000); // A client cuts there.
         foreach (var list in (string[])["notChecked", "edited", "changed", "diagnostics", "gone", "repaired", "files"])
         {
             Assert.Equal(list + ":7", AnswerPlace.Read(list + ":7").ToString());

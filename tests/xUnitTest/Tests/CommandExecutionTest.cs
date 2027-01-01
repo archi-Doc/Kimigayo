@@ -1220,6 +1220,7 @@ public sealed class CommandExecutionTest : IDisposable
                 Assert.Equal(0, document.RootElement.GetProperty("errors").GetArrayLength());
                 Assert.True(File.Exists(Path.Combine(run, ".kimi-test-run")));
                 Assert.False(File.Exists(Path.Combine(run, ".active")));
+                Assert.Empty(Directory.GetFiles(run, "*.std*")); // A passing case's logs are dropped.
             }
         }
 
@@ -1352,7 +1353,15 @@ public sealed class CommandExecutionTest : IDisposable
             Assert.StartsWith("Result persistence failed: ", Assert.Single(Entries(console.Text)), StringComparison.Ordinal);
             var run = Assert.Single(Directory.GetDirectories(results));
             Assert.False(File.Exists(Path.Combine(run, ".kimi-test-run")));
-            using var active = new FileStream(Path.Combine(run, ".active"), FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            Assert.True(File.Exists(Path.Combine(run, ".active")));
+            Directory.SetCreationTimeUtc(run, DateTime.UtcNow.AddDays(-30));
+            for (var i = 0; i < 10; i++)
+            {
+                File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(results, "run-" + Guid.NewGuid().ToString("N"))).FullName, ".kimi-test-run"), "1");
+            }
+
+            TestResultStore.Prune(results);
+            Assert.False(Directory.Exists(run));
         }
 
         // IMPL 20.6.4: a cancelled run returns 130, the first applicable code, on every path, decided once by the result step before the

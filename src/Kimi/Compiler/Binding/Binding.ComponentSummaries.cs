@@ -20,9 +20,9 @@ namespace Kimi.Compiler;
 // whose root is constructed, the one identity judge and its innermost step's specification (ProjectionReading), whose binding is the
 // selected row's (SelectedBindings, R7-M245 as amended by O-639 (e) A4; R7-M216 superseded by A4); an abstract argument's owner reading
 // where its Type is declared (IsAbstractBinding, PremiseScope; R7-M224).
-// Output: Summary; SummaryCapability, K of D<A, o>, which rests on StorageFormation, the formation of the constrained instances D's storage
-// writes and names, judged once per declaration in its formals (InstanceFormation); the sites a settled proof needed, which Binding.Check
-// publishes (FailNeededSites, PublishSites); SummaryWalks, the scaling rows' measure.
+// Output: Summary; SummaryCapability, K of D<A, o>, a fact of structure, which waits for no Constraint of a Type that the storage writes (SPEC
+// 8.3.3, 15.3.5): a broken one has its record where it is written; the sites a settled proof needed, which Binding.Check publishes
+// (FailNeededSites, PublishSites); SummaryWalks, the scaling rows' measure.
 // Invariants: storage and bindings are walked in their node's formals and never instantiated; a node is read by its parts mapped through
 // its instance or Subject (a declaration's instance also walks every argument); a node's summary reads its own scope's premises only (a
 // declaration node D's, a binding node its path's D + P as its proofs' scope) and no capability work's verdict for an abstract subject (an
@@ -194,38 +194,8 @@ public sealed partial class Binding
             this.ScopeReads.Origin = work.Part(part++, proof, this.ScopeReads.Origin, saved, mapped);
         }
 
-        if (result == ConstraintProof.Proven)
-        {
-            // The declaration's stored instances are formed once, in its formals (StorageFormation). The instance judged adds only its own
-            // formation (InstanceCapability), which proves the declaration's Constraints at its arguments (SPEC 8.6.1, 8.3.3 Finality).
-            result = this.RequestCapability(this.SelfType(symbol), work.Intrinsic, this.ConstraintScope(container), QuerySite.Nested, derivation: true);
-        }
-
         return summary.Limits.Count != 0 && result is ConstraintProof.Proven or ConstraintProof.Unknown
             ? this.ReadVerdict(ConstraintProof.Unknown, summary.Limits[0], null) : result;
-    }
-
-    // K's derivation work of a declaration, as Copy's is its declaration's (ComputeCapability): the formation of each constrained
-    // instance its storage writes, as written, under its own premises, and that of each declaration its storage names (SPEC 15.3.5
-    // Fixed points: once per declaration, in its own Type parameters, never by expanding instantiations; SPEC 8.3.1: storage that
-    // writes a Type not shown valid is no evidence). The engine's fixed point covers recursive storage, non-regular included, and an
-    // instance whose formation reads an open obligation leaves the work Pending (SPEC 8.3.3).
-    private ConstraintProof StorageFormation(CapabilityWork work, BindingSymbol declaration)
-    {
-        var summary = this.Summary(new(work.Intrinsic.Intrinsic, declaration, null, default, null));
-        var result = ConstraintProof.Proven;
-        for (var i = 0; i < summary.Instances.Count; i++)
-        {
-            result = CombineProof(result, this.InstanceFormation(summary.Instances[i], work.Scope, QuerySite.Nested), true);
-        }
-
-        for (var i = 0; i < summary.Components.Count; i++)
-        {
-            var component = summary.Components[i].Declaration!;
-            result = CombineProof(result, this.RequestCapability(this.SelfType(component), work.Intrinsic, this.ConstraintScope(component.Declaration), QuerySite.Nested, derivation: true), true);
-        }
-
-        return result;
     }
 
     // SPEC 23.1.1 (DECISIONS BU-76, BU-81): each site a settled proof needed fails its stored Type: in Binding.Check's Final prologue,
@@ -600,11 +570,6 @@ public sealed partial class Binding
                 return;
             }
 
-            if (type.Components.Count != 0 && type.Symbol!.Declaration is DeclarationContainerKoto { ConstraintNodes.Count: > 0 })
-            {
-                summary.AddInstance(type);
-            }
-
             this.ReadNode(summary, new(intrinsic, type.Symbol!, null, default, null), type, stored, query, signature);
             return;
         }
@@ -678,8 +643,7 @@ public sealed partial class Binding
     // A node read under its instance or Subject (S', P): its summary (visited at its first read), whose bits and limits join the reader's
     // and whose parts are mapped through the Subject (MapPart). A declaration's instance also walks every argument (SPEC 15.2.3 counts
     // each) and maps the parts that no argument answers (AnsweredByArgument); a binding node walks no argument and maps every part, since a
-    // projection's value is its binding's Type, which stores only the formals it names, and lends the reader the declarations its Type names
-    // (StorageFormation). A family member's parts are not mapped (the cut).
+    // projection's value is its binding's Type, which stores only the formals it names. A family member's parts are not mapped (the cut).
     private void ReadNode(ComponentSummary summary, ComponentNode key, BoundType subject, int stored, uint query, bool signature)
     {
         var node = this.Summary(key);
@@ -695,20 +659,9 @@ public sealed partial class Binding
             summary.AddLimit(node.Limits[i]);
         }
 
-        if (node.Declaration is not null)
+        for (var i = 0; node.Declaration is not null && i < subject.Components.Count; i++)
         {
-            summary.AddComponent(node);
-            for (var i = 0; i < subject.Components.Count; i++)
-            {
-                this.Walk(summary, subject.Components[i], key.Intrinsic, stored, query, signature);
-            }
-        }
-        else
-        {
-            for (var i = 0; i < node.Components.Count; i++)
-            {
-                summary.AddComponent(node.Components[i]);
-            }
+            this.Walk(summary, subject.Components[i], key.Intrinsic, stored, query, signature);
         }
 
         var count = node.Family ? 0 : node.Parts.Count;
@@ -1013,12 +966,6 @@ public sealed partial class Binding
         // call signature, whose reader has the signature's one more proof of it (SPEC 15.2.3); one met outside too is a part of its own.
         internal List<(BoundType Type, IntrinsicKind Intrinsic, bool Signature)> Parts { get; } = [];
 
-        // The instances of generic declarations with Constraints that its storage writes, in its formals, and the declarations its
-        // storage names: what its storage's formation is judged over, once (StorageFormation). Nothing is mapped in from a component.
-        internal List<BoundType> Instances { get; } = [];
-
-        internal List<ComponentSummary> Components { get; } = [];
-
         // Its own sites, the path limits it read and those of the nodes it reads, in the order met; a requiring check rests on the first.
         internal List<ICheckCause> Limits { get; } = [];
 
@@ -1061,22 +1008,6 @@ public sealed partial class Binding
             this.Parts.Add((type, intrinsic, signature));
         }
 
-        internal void AddInstance(BoundType type)
-        {
-            if (!this.Instances.Contains(type))
-            {
-                this.Instances.Add(type);
-            }
-        }
-
-        internal void AddComponent(ComponentSummary component)
-        {
-            if (!ReferenceEquals(component, this) && !this.Components.Contains(component))
-            {
-                this.Components.Add(component);
-            }
-        }
-
         internal void AddLimit(ICheckCause limit)
         {
             if (!this.Limits.Contains(limit))
@@ -1094,8 +1025,6 @@ public sealed partial class Binding
             this.Family = false;
             (this.Index, this.Low, this.OnStack, this.SelfEdge) = (0, 0, false, false);
             this.Parts.Clear();
-            this.Instances.Clear();
-            this.Components.Clear();
             this.Limits.Clear();
             this.Links.Clear();
         }
