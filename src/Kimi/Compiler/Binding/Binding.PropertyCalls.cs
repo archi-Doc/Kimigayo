@@ -172,7 +172,7 @@ public sealed partial class Binding
         var node = (MemberAccessKoto)target;
         var owner = HirTables.TypeOf(node.Left)!;
         var referent = this.LayerBelow(owner, scope) ?? owner;
-        var type = this.types.Reference(SemanticsKind.Uniq, referent, this.PlaceOrigin(node.Left));
+        var type = this.types.Reference(SemanticsKind.Uniq, referent, this.PlaceOrigin(node.Left, PlaceUse.Exclusive));
         // SPEC 13.7.2, 11.3.1: the storage write's receiver; a denied one is the stored destination's (CheckDestination).
         var enclosing = this.acquisitionFailure;
         this.acquisitionFailure = null;

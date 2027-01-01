@@ -1011,7 +1011,7 @@ public sealed partial class Binding
             }
 
             var binding = this.Binding;
-            var place = binding.PlaceOrigin(part);
+            var place = binding.PlaceOrigin(part, PlaceUse.Shared);
             binding.MatchInputOrigin(origin, place, this.Binder, this.Origins, this.Inputs);
             this.Binding.AddInputBound(this.BeginInference(), origin, place);
         }

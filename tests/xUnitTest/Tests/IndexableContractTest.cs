@@ -108,6 +108,22 @@ public class IndexableContractTest
         "    public let n: i32 = 7\n    public init(first: ref{a}/string) => self.first = first\n" +
         "    public func index(self: ref/Self, key: ref/ref{a}/string) -> ref{self}/i32 => self.n@ref\n";
 
+    // The Types of AnElementDependsOnTheMemberThatLendsIt: index gives a place that outlives the receiver and indexUniq one of it, the other way round, and the first with an element that stores layers.
+    private const string Reader = "struct Tab {origin a}\n    Self is UniqIndexable<ref{a}/i32>\n    associate Element is i32\n    public let lead: ref{a}/i32\n" +
+        "    public var items: Array<i32> = [5, 6, 7]\n    public init(lead: ref{a}/i32) => self.lead = lead\n" +
+        "    public func index(self: ref/Self, key: ref/ref{a}/i32) -> ref{a}/i32 => self.lead\n" +
+        "    public func indexUniq(self: uniq/Self, key: ref/ref{a}/i32) -> uniq{self}/i32 => self.items[0]@uniq\n";
+
+    private const string Lender = "struct Loan {origin a}\n    Self is UniqIndexable<i32>\n    associate Element is i32\n    public var slot: Option<uniq{a}/i32>\n    public let own: i32 = 3\n" +
+        "    public init(place: uniq{a}/i32) => self.slot = .Some(place)\n    public func index(self: ref/Self, key: ref/i32) -> ref{self}/i32 => self.own@ref\n" +
+        "    public func indexUniq(self: uniq/Self, key: ref/i32) -> uniq{a}/i32\n        match self.slot@exchange(.None)\n            .Some(let p) => return p\n            .None => $abort(\"lent already\")\n";
+
+    private const string ShownLeaf = "struct Leaf\n    public var value: i32 = 1\n    public init() => ()\nstruct Node {origin b, origin c}\n    public var next: uniq{c}/uniq{b}/Leaf\n" +
+        "    public init(next: uniq{c}/uniq{b}/Leaf) => self.next = next\nstruct Case {origin a, origin b, origin c}\n    Self is UniqIndexable<i32>\n    associate Element is Node{b: b, c: c}\n" +
+        "    public let show: ref{a}/Node{b: b, c: c}\n    public var mine: Node{b: b, c: c}\n    public init(show: ref{a}/Node{b: b, c: c}, mine: Node{b: b, c: c})\n        self.show = show\n" +
+        "        self.mine = mine@move\n    public func index(self: ref/Self, key: ref/i32) -> ref{a}/Node{b: b, c: c} => self.show\n" +
+        "    public func indexUniq(self: uniq/Self, key: ref/i32) -> uniq{self}/Node{b: b, c: c} => self.mine@uniq\n";
+
     private const string Generic = "func f<X>(o: uniq/X, n: ref{origin q}/i32) -> ()\n    X is UniqIndexable<i32>\n    X.(Indexable<i32>).Element is i32\n    X is Other<Option<ref{q}/i32>>\n";
 
     // Two references of the premises that `k@ref` fits, two that a literal fits, and one that offers no indexUniq beside one that does.
@@ -682,6 +698,48 @@ public class IndexableContractTest
     [InlineData("the written call", Pick + "func get(s: ref/Pick, k: ref{origin y}/ref{origin z}/i32) -> ref{z}/i32 => s.index(k@ref)@follow\npublic func main() => ()\n")]
     public void AnIndexWhoseKeyFitsOwesNothing(string form, string source)
         => CompilationTestHelper.AssertRecordsAtLines(form, source, string.Empty);
+
+    // SPEC 4.7.1 step 3, 15.6.3 (PLAN G3041): an element's outer Origin is that of the reference which the member selected by its use returns, of both where
+    // a use by case may select either. The second program of each row asks the other member's.
+    [Theory]
+    [InlineData("a borrow", Reader, "func use(s: uniq/Tab, k: ref{s.a}/i32) -> uniq{s}/i32 => s[k@ref]@uniq", "func use(s: uniq/Tab, k: ref{s.a}/i32) -> uniq{s.a}/i32 => s[k@ref]@uniq")]
+    [InlineData("a shared borrow", Reader, "func use(s: uniq/Tab, k: ref{s.a}/i32) -> ref{s.a}/i32 => s[k@ref]@ref", "func use(s: uniq/Tab, k: ref{s.a}/i32) -> ref{static}/i32 => s[k@ref]@ref")]
+    [InlineData("a call's argument", Reader + "func id(e: uniq/i32) -> uniq{e}/i32 => e\n", "func use(s: uniq/Tab, k: ref{s.a}/i32) -> uniq{s}/i32 => id(s[k@ref]@uniq)", "func use(s: uniq/Tab, k: ref{s.a}/i32) -> uniq{s.a}/i32 => id(s[k@ref]@uniq)")]
+    [InlineData("a place that outlives the receiver", Lender, "func use(s: uniq/Loan) -> uniq{s.a}/i32 => s[0]@uniq", "func use(s: uniq/Loan) -> ref{s.a}/i32 => s[0]@ref")]
+    [InlineData("read through layers that the element stores", ShownLeaf, "func use(s: uniq/Case) -> ref{s.a}/i32 => s[0].next.value@ref", "func use(s: uniq/Case) -> ref{static}/i32 => s[0].next.value@ref")]
+    [InlineData("written through them", ShownLeaf, "func use(s: uniq/Case) -> uniq{s}/i32 => s[0].next.value@uniq", "func use(s: uniq/Case) -> uniq{s.a}/i32 => s[0].next.value@uniq")]
+    public void AnElementDependsOnTheMemberThatLendsIt(string form, string types, string valid, string invalid)
+    {
+        CompilationTestHelper.AssertRecordsAtLines(form, $"{types}{valid}\npublic func main() => ()\n", string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines($"{form}, refused", $"{types}{invalid}\npublic func main() => ()\n", $"UnprovenOriginRelation_Kd: {invalid}");
+    }
+
+    // The same by case, and by a key whose Origin the receiver's has to open for (PLAN G3060): the place is of the receiver in the exclusive case.
+    [Theory]
+    [InlineData("while the receiver stands", "        _ = p@move\n", "")]
+    [InlineData("past the receiver", "    _ = p@move\n", "ComparisonLoanConflict_Kd: var s = Tab.init(k)")]
+    public void AnElementLentByCaseDependsOnItsReceiver(string form, string use, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, Reader + "func use<m/U>(k: ref/i32, w: m/U) -> ()\n    m is ref or uniq\n    var n = 4\n    var p = n@m\n    do\n        var s = Tab.init(k)\n        p = s[k@ref]@m\n" + use + "public func main() => ()\n", records);
+
+    // The native twins: a place given out of a table made in the call, and one for as long as the table is lent.
+    [Fact]
+    public void AnElementIsLentAsLongAsItsMemberSays()
+    {
+        const string Source = """
+            func take(place: uniq/i32) -> uniq{place}/i32
+                var s = Loan.init(place)
+                return s[0]@uniq
+            func lend(s: uniq/Tab, k: ref{s.a}/i32) -> uniq{s}/i32 => s[k@ref]@uniq
+            let one = 1
+            let k = one@ref
+            var n = 4
+            take(n@uniq)@follow = 9
+            var t = Tab.init(k)
+            lend(t@uniq, k)@follow = 8
+            Console.writeLine("\(n) \(t.items[0]) \(t[k@ref])")
+            """;
+        ScalarEmissionTest.EmitFixture("IndexExclusiveElementOrigin", Reader + Lender + Source, "9 8 1\n");
+    }
 
     // The native twins of the two leaks: each member called at its own key, and an element that indexUniq lends read while its storage lives.
     [Fact]
