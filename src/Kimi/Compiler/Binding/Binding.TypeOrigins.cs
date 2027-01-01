@@ -476,7 +476,8 @@ public sealed partial class Binding
     }
 
     // The levels of a written Type below its occurrence `use`: transparent syntax exposes the same completed Type as its normalized owner, and each segment of its path that
-    // encloses it has its part of it, whose Constraints are judged there (JudgeOccurrence).
+    // encloses it has its part of it, whose Constraints are judged there (JudgeOccurrence). One before an alias stays as it is formed (temporary: PLAN G4398): the alias's Type may be
+    // another application of the same Container, or none of it.
     private void CompleteLevels(Koto use, BoundType type)
     {
         var node = use;
@@ -486,43 +487,19 @@ public sealed partial class Binding
         }
 
         this.CompleteRootedLevels(node, type);
-        if (!LeavesSlotOpen(type) && this.EnclosingSegment(node, type) is var (segment, part))
+        if (!LeavesSlotOpen(type) && this.NamedAliasOf(node) is null && this.EnclosingSegment(node, type) is var (segment, part))
         {
             this.CompleteLevels(segment, Complete(segment, part));
         }
     }
 
-    // SPEC 9.7.2, 15.3.1, 15.4.2: the segment that encloses the component `name` of a path, with its part of the component's completed Type `type`: a slot that the segment leaves
-    // out is the one that the Type has there, an alias's Type where the alias names it (SPEC 18.2.2). None before a projection, which stands for a Type of its own, maybe nested
-    // in another Type of the same Container (SPEC 8.5.2), and before a base clause, where an expression leaves the slot open (temporary: PLAN G3752).
+    // SPEC 9.7.2, 15.3.1, 15.4.2: the segment that encloses the component `name` of a path, with its part of the component's completed Type `type`, the slots behind the component's own.
+    // None before a projection, which stands for a Type of its own, maybe nested in another Type of the same Container (SPEC 8.5.2), and before a base clause, where an expression
+    // leaves the slot open (temporary: PLAN G3752).
     private (Koto Segment, BoundType Type)? EnclosingSegment(Koto name, BoundType type)
-    {
-        var (alias, declared) = (this.NamedAliasOf(name), type.Symbol?.Declaration as DeclarationContainerKoto);
-        if (ContainerPath(name) is not MemberAccessKoto { Left: { } segment } path || HirTables.LookupOf(path) == PathEnd.Projection || HirTables.TypeOf(segment) is not { } outer ||
-            ((Koto?)alias ?? declared)?.Parent is not { } container || !ReferenceEquals(outer.Symbol?.Declaration, container))
-        {
-            return null;
-        }
-
-        if (outer.Symbol.Schema is not { Origins: { Count: not 0 } slots })
-        {
-            return (segment, outer);
-        }
-
-        if (alias is null)
-        {
-            return (segment, this.WithOrigins(outer, outer.Origin, ((BoundOrigin[])type.OriginArguments).AsSpan(declared!.OriginNames.Count)));
-        }
-
-        var (named, origins) = ((BoundOrigin[])this.AliasType(alias)!.OriginArguments, new BoundOrigin?[slots.Count]);
-        for (var i = 0; i < origins.Length; i++)
-        {
-            var at = Array.IndexOf(named, slots[i].Origin);
-            origins[i] = at < 0 ? QualifierSlot(outer, i) : type.OriginArguments[at];
-        }
-
-        return (segment, this.WithOrigins(outer, outer.Origin, origins!));
-    }
+        => ContainerPath(name) is MemberAccessKoto { Left: { } segment } path && HirTables.LookupOf(path) != PathEnd.Projection && HirTables.TypeOf(segment) is { } outer &&
+            type.Symbol?.Declaration is DeclarationContainerKoto declaration && ReferenceEquals(outer.Symbol?.Declaration, declaration.Parent)
+            ? (segment, this.WithOrigins(outer, outer.Origin, ((BoundOrigin[])type.OriginArguments).AsSpan(declaration.OriginNames.Count))) : null;
 
     // SPEC 9.6: the levels between a root-name form and its application are the form, as an application without the root is: each forms the
     // completed Type of a written Type or a Contract reference (FormedTypeRows) with the form's symbol.
