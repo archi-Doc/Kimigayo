@@ -2,7 +2,7 @@
 
 // Owns the folder in which one server builds and runs: <root>/<12 hexadecimal digits>, in it `.server`, which the server holds open and shares with nobody,
 // p<n> for each program and r<n> for each run.
-// Input: the root. Output: the folder of a program or a run, its size and its end.
+// Input: the root. Output: the folder of a program or a run, and its end.
 // Invariants: a folder whose `.server` somebody holds is a living server's, and no other touches it; the system lets the file go with the process, however
 // that ends. Who makes a folder first deletes those of the dead, holding their `.server`, which goes only where nothing else is left, so that a folder that
 // could not be deleted whole is found again. So one without the file is being made, or is an empty rest. One function deletes, and it follows no link.
@@ -10,7 +10,6 @@
 // Must not: know what a program or a run is, or touch a name of another form.
 
 using System.Security.Cryptography;
-using Kimi.Testing;
 
 namespace Kimi.Execution;
 
@@ -54,11 +53,6 @@ internal sealed class ServerFolder : IDisposable
     /// <summary>Deletes the folder of a program or a run.</summary>
     /// <param name="folder">The folder.</param>
     internal static void Drop(string folder) => Delete(folder, recursive: true);
-
-    /// <summary>Tells how many bytes the files of a program's or a run's folder have.</summary>
-    /// <param name="folder">The folder.</param>
-    /// <returns>The size.</returns>
-    internal static long Size(string folder) => TestResultStore.Size(new(folder));
 
     /// <summary>Makes the folder of a program.</summary>
     /// <returns>Its full path.</returns>

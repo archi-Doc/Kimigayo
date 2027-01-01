@@ -101,6 +101,27 @@ public sealed partial class ExecutionHostTest : IDisposable
         Assert.Equal(PreparationEnd.Ready, session.PrepareRun(session.Take(), Target, false, default, host, TestContext.Current.CancellationToken).Preparation.End);
     }
 
+    // Let go twice is let go once; and what is prepared behind that lies in a folder that a later server finds, since somebody holds its mark.
+    [Fact]
+    public void AHostThatWasLetGoLeavesNothingWithoutAMark()
+    {
+        Assert.SkipUnless(TargetProfile.Host == TargetProfile.Windows, NotHere);
+        var session = this.Open(Works);
+        using (var host = new ExecutionHost(this.Root))
+        {
+            Prepare(host);
+            host.Dispose();
+            Assert.Empty(Directory.GetDirectories(this.Root));
+            host.Dispose();
+            Prepare(host);
+            Assert.True(File.Exists(Path.Combine(Assert.Single(Directory.GetDirectories(this.Root)), ".server")));
+        }
+
+        Assert.Empty(Directory.GetDirectories(this.Root));
+
+        void Prepare(ExecutionHost host) => Assert.Equal(PreparationEnd.Ready, session.PrepareRun(session.Take(), Target, false, default, host, TestContext.Current.CancellationToken).Preparation.End);
+    }
+
     // A cancelled one has no result and makes nothing, and a program holds no part of the compilation that it was generated from.
     [Fact]
     public void APreparationIsCancelledWholeAndHoldsNoCompilation()

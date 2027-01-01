@@ -58,10 +58,11 @@ internal enum RunPhase : byte
     Running,
 }
 
-/// <summary>How a run ended: each chosen case was run, and its outcome says how it ended; the compiler did not build the program; the run was stopped, and a case
+/// <summary>How a run ended: the choice names no case, and nothing was built; each chosen case was run, and its outcome says how it ended; the compiler did not build the program; the run was stopped, and a case
 /// that never began says <c>cancelled</c>; or the host itself failed.</summary>
 internal enum RunEnd : byte
 {
+    NoneChosen,
     Ran,
     NotBuilt,
     Stopped,
@@ -104,7 +105,7 @@ internal sealed class ExecutionHost(string root) : IDisposable
     }
 
     /// <summary>Deletes the server's folder. Every run has ended.</summary>
-    public void Dispose() => this.folder?.Dispose();
+    public void Dispose() => Interlocked.Exchange(ref this.folder, null)?.Dispose();
 
     /// <summary>Tells whether this host runs a target's executables, before the unit is checked.</summary>
     /// <param name="project">The loaded project, whose target is then the given one.</param>
@@ -162,7 +163,7 @@ internal sealed class ExecutionHost(string root) : IDisposable
     }
 
     /// <summary>Runs the chosen cases of a program, which is built first where no executable stands for it.</summary>
-    /// <param name="program">The program, whose folder is whole or was never built (<see cref="PreparedProgram.IsWhole"/>).</param>
+    /// <param name="program">The program, which is whole (<see cref="PreparedProgram.IsWhole"/>).</param>
     /// <param name="choice">The cases.</param>
     /// <param name="began">Takes each phase as it begins.</param>
     /// <param name="ended">Takes each case as it ends (<see cref="TestRun.Run"/>).</param>
@@ -173,6 +174,11 @@ internal sealed class ExecutionHost(string root) : IDisposable
         var begun = DateTimeOffset.UtcNow;
         var start = Stopwatch.GetTimestamp();
         var cases = Chosen(program.Catalog, choice);
+        if (cases.Length == 0)
+        {
+            return End(RunEnd.NoneChosen);
+        }
+
         try
         {
             var standing = program.Standing();

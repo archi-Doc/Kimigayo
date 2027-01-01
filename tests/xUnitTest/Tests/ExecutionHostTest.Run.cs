@@ -107,6 +107,7 @@ public sealed partial class ExecutionHostTest
         var program = session.PrepareRun(session.Take(), Target, false, default, host, TestContext.Current.CancellationToken).Preparation.Program!;
         var built = string.Empty;
         string Executable() => Path.Combine(program.Folder, built + ".exe");
+        Assert.True(program.IsWhole);
         (string What, Action Change, string? Filter, bool Builds, string? Missing)[] steps =
         [
             ("the first run", static () => { }, null, true, null),
@@ -138,12 +139,16 @@ public sealed partial class ExecutionHostTest
             }
         }
 
-        // A program of which a part is gone is prepared again.
-        Assert.True(program.IsWhole);
-        foreach (var part in new[] { program.Paths.Ir, program.Paths.Manifest, program.Paths.Record })
+        // No case is no run, and nothing is built for it.
+        File.WriteAllBytes(path, without);
+        var none = await host.Run(program, new(null, "nobody"), static x => Assert.Fail(x.ToString()), static _ => { }, TestContext.Current.CancellationToken);
+        Assert.Equal((RunEnd.NoneChosen, 0), (none.End, none.Cases.Length));
+
+        // A program of which a part is gone is prepared again; what a build leaves, its record too, is made by the next one.
+        foreach (var (part, needed) in new[] { (program.Paths.Ir, true), (program.Paths.Manifest, true), (program.Paths.Record, false) })
         {
             File.Move(part, part + ".away");
-            Assert.False(program.IsWhole);
+            Assert.Equal(!needed, program.IsWhole);
             File.Move(part + ".away", part);
         }
     }
