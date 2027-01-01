@@ -2999,6 +2999,9 @@ public func main()
   | conformances that ask one another (G1896) | `f-repairs/rows2/pb/t-cross-8`, `-12` | 8, 12: 3.5, 6.7 |
   | `match` in `match`, a text that does not parse (G3609) | `f-repairs/rows2/pb/t-omatch-n*` | 14, 18, 22 levels: 2.7, 4.2, 10.5 |
   | a circle of conformances that no way leaves, each asking the next one by two conditions (G3109) | `artifacts/units/harm-rows/p/g3109-none{4,6,8,10,12}-i` | 4, 6, 8, 10 conformances: 3.2, 3.7, 5.2, 11.9 s; 12: over 32 s; with a way out (`g3109-way*-v`) 2.6 to 2.9 s at every size. Refused rightly. Cause: a proof that rests on an open obligation is not kept (`ProofInRequest`); a rule for it: `artifacts/units/harm-rows/units.md`, 2 |
+  | a pattern without a slot (a ladder of aliases over a struct) that misfits at every leaf | `artifacts/units/f-repairs/q1930/rv/p/l3-mis*` | 16, 20 levels: 2.4, 4.5; 24: over 15 |
+  | a generic function handed as an argument to `((T, i32)) -> i32` over a Tuple doubled at each level | `artifacts/units/f-repairs/q1930/rv/p/m-fref*` | 18, 20, 22, 24 levels: 3.5, 4.9, 7.8, 14.5 |
+  | a `var` of a Tuple doubled at each level, lent by `uniq` or assigned: each place of an untyped `var` has a region of its own, so its Type is no longer shared (by reading) | `artifacts/units/f-repairs/q1930/rv/p/m-uniq*`, `m-assign*` | 14 levels: 19.1, 4.5; 18: over 60 |
 - **Programs, a length** (for UC148): a circle of 400 raw borrows, each asked for `Owned` (G2319: 28 s when written); 200 and 400 of one projection, callback or call (G2322: 7 to 9 % slower); 100 and 200 supplies of one Closure (G3084: 25 s when written); 64 exclusive captures (G3203); a circle of 800 regions (G3213: 9.6 s when written); 800 and 1,600 definitions, each bound to the last one's item (G3535: 7.4; 11.1); 2,048 slots of one `let` (G3798: 1.5 s when written); 500 specializations of one function (G3880: 10 ms); 64 nested calls whose overloads are all refused (G3951: 1.17 times).
 - **Right by SPEC:** valid, but for G3609 (its text does not parse) and `lb-chu*`.
 - **Today:** (dev 1c10f4b8a) accepted, slowly.
@@ -3875,3 +3878,78 @@ public func main()
 - **Today:** refused since Q-1472 (W-763); on W-776 `UnprovenOriginContract_Kd` at the second function, "the 1st parameter's well-formedness requires b outlives a" (before Q-1859, W-775, `UnprovenOriginRelation_Kd` at the call).
 - **Cause** (trace `artifacts/units/f-repairs/g4210/run/k2.out`): each header gives one Origin of T its lower bound and omits the other, which is the place's own; T becomes `ref{a}/ref{b}/i32`, and the layer's need, "the inner outlives the outer", is no lower bound of the inner one, only checked. No body takes part, so Q-1897's rule does not reach it.
 - **Why it is not fixed:** no one-line account of what such a pair of functions does was found; no harm. **Way out:** one of the two headers names both Origins.
+
+## UC302 A nested body names a local that took a bound without a candidate, where the relation is stated
+
+- **Programs:** `artifacts/units/next/g3113/named/p/{tk-end,tk-lay,tk-store,cb}-nam-v`, `p/x-taken-var-nam-v`, `artifacts/units/next/g3113/named/rv/p/{b-put,b-alias,b-aliasu,b-turn,b-lturn,b-exch,b-swaps,b-field,b-choose,b-newest,b-deep,b-swap,b-cyc,b-cyct,b-cyccase}-v`, `rv/p/f-cmpk-v`:
+
+  ```kimi
+  func mt(x: ref/i32, y: ref/i32) -> ref{x}/i32
+      y outlives x
+      let before: Option<ref{origin k}/i32> = .None
+      let z: ref{k}/i32 = y
+      var t = x
+      t = z                                                   // k has no candidate, so it gives t's candidate nothing
+      let g = func [] (w: ref{t}/i32) -> ref{x}/i32 => w      // names t and captures nothing
+      return g(t)
+  ```
+  **Right by SPEC:** valid (15.6.5: t outlives its candidate x, as y does). **Today:** `UnprovenOriginRelation_Kd` at the nested body's value, before R7-M922 too. **Cause:** a nested body is told that t outlives x only where no bound is left out of t's candidate or t's own body checks it for a capture (`Binding.OutlivesCandidate`); that the premise proves the left-out bound is not asked.
+- **Why it is not fixed:** nobody writes a region that only an empty local carries and then gives it a value by a later annotation. Way out, run: capture the local (`func [t]`). Without the line `y outlives x` the same programs read freed storage, so the gate stays as it is.
+
+## UC303 An empty slot whose region only the callback beside it fixes
+
+- **Programs:** `artifacts/units/next/g3113/named/p/{fk-tup-i,fk-tupvar-i}`: a Tuple of an empty `Option<ref{origin k}/..>` and a function literal that takes `k`, as a `let` and as a `var`.
+  **Right by SPEC:** invalid (15.6.5: "also where the nested body stands in the declaration that infers the region"). **Today:** accepted, the `let` before R7-M922 too, the `var` since. **Cause:** the bound that the literal gives is taken as a relation of the body around it, so both bodies agree.
+- **Why it is not fixed:** nobody can say what such a program is for, and no harm was found: a borrow that such a literal stores keeps its Loan and is refused by it (`p/hl-*`, `rvi/p/d-tup-*`).
+
+## UC305 A view with a label at a meet of two Origins, whose maker writes the name of a list at one of them
+
+- **Program:** `artifacts/units/repairs/g4178/rv2/p/meetor-v`: a view has its label at `a and b`, a second Field at `b` and an item of a list at `a`; the maker writes the list's name into the label, and the caller shows the second Field after the text ended. Accepted since Q-1871, INVALID by the letter of SPEC 15.6 (a value put there gives its Loans to each operand); prints rightly, no harm. A Loan that stands at one slot of a stored meet enters no other (`MirContracts.AtSlot`), and the held step puts it at that slot; to read `Told` there would bring what comes by a held step alone into the other slot too.
+- **Why it is not fixed:** nobody writes a view with a slot at a meet beside an item of a list at one of its parts; no harm was found. (Q-1871, 2027-01-01)
+
+## UC298 A Type that names its own conformance in two spellings, one of them with an inferred key
+
+- **By reading, no program:** `SpecifiedPaths` (`Binding.OriginPremises.cs`) reads no held clause: where a Type names its OWN conformance in two spellings that only an inferred key makes one, and says there of a family what only that conformance's lifetimes prove, the second spelling's line is not read. In one spelling the clause is not held, so ordinary code does not meet it. Dev's own; found by Q-1896's builder, judged unrealistic by its reviewer (`q1896/rv2.md` 4).
+
+## UC306 An AI client reads the rest of an older answer last, after it has asked anew
+
+- **Case:** What a client reads last of an older answer, in the rest of it: more files change than an answer holds (400), one of them, F, is deleted and comes back as it was; the AI asks anew before it reads the first answer's rest, and then reads that rest, which says "F: gone". Later answers say nothing of F, since it stands as the server's record has it. No program does this, no text is lost: `apply` compares with what stands. (`artifacts/units/k-owner/csp/stage4a/review-landing1.md`, F4.)
+- **Why it is not fixed:** no program does this and nothing is lost. (Q-1944, 2027-01-01)
+
+## UC301 Two originals that only a premise makes one
+
+- **Program:** in `struct Box<T>` with `T is i32`, `item: ref/T` beside `item: ref/i32`, and a specialization of them: `artifacts/units/f-repairs/small2/rv/p/b43-slot-two-ref-q`.
+- **Right by SPEC:** invalid (8.2.3). 8.13.1 says "normalized structure" and not whether the header's identity premises count: 8.2.3 says yes, 9.1 can be read as no. The compiler says yes, as for an override (6.4.1).
+- **Today:** accepted until Q-1943, `AmbiguousBinding_Kd` since.
+- **Why it is not fixed:** each call of the two originals is ambiguous too, so nobody can use them. No harm. (Q-1943, 2027-01-01)
+
+## UC304 2,000 Contracts, each naming the next one
+
+- **Program:** `contract C0<A>: Tree` with `Self.(Tree).Child is C1<A>`, and so on to `C1999` (`artifacts/units/m-conv/p/f-repairs/g170c2/ring/chain2000`).
+- **Right by SPEC:** valid (8.3.2, 8.5.3); the compiler accepts it.
+- **Today:** accepted, but in 89 s (54 s of processor) and with 6.6 GB (dev W-780, 2027-01-01, alone, with a limit of 10 GB and 15 minutes). 500: 6 s, 0.4 GB; 1,000: 13 s, 1.6 GB; 1,400: 24 s, 3.3 GB. Before W-751: 4 s, 0.1 GB.
+- **Cause:** the premises of each scope are one whole list (R7-M849), so the first Contract holds those of all 2,000 and all together 4 million; time and memory grow with the square of the chain. The limit (`PremiseLimit`, 131,072) counts one scope, which holds 4,000 here.
+- **Why it is not fixed:** nobody lays 2,000 Contracts in one chain, and no harm: it ends. A limit on the sum of all scopes would be a new number. Way out: a shorter chain. (Q-1930, 2027-01-01)
+
+## UC309 An edit by a name whose document is the project's own file
+
+- **Case:** `{"document":"Shop.kimiproj","declaration":"Totals.of","new":"..."}`: the project's own file as the document of an edit by name counts as no document, and the edit is made in the source that has the name. (`artifacts/units/k-owner/csp/stage3a/review-landing5w.md`, 8.)
+- **Why it is not fixed:** no client has a reason to send it, and the answer shows where the edit was made. (Q-1917, 2027-01-01)
+
+## UC307 An identity between two names that must itself wait, in a list of eight
+
+- **Program:** `artifacts/units/g2556/one/land/mp/idd-worst-v`.
+- **Right by SPEC:** valid (.87, blind set nl).
+- **Today:** `T.Item is Table<U.Item.Key, bool>` writes `T.Item.Key` only once `T.Item is U.Item` is bound; where that identity waits for another member of the list, the name is bound before it is known that `Table` writes it, and is then refused, `AmbiguousBinding_Kd` at the name. dev refused it too. Nor does a name see a parent that states the same reference without it (`Near<Self.Item, i32>.Rows` beside `Shop<i32>.Rows`, `artifacts/units/g2556/one/land/rv2p/d3-near-v`, accepted).
+- **Why it is not fixed:** no harm: a record, never another Type. (R7-M926; Q-1925, 2027-01-01)
+
+## UC308 A list of more than about 80 members in the turned order
+
+- **Program:** `artifacts/units/g2556/one/land/t/chain-r-160`, one Contract with 160 parents, each naming the associated Type of the next, in reverse: 2.4 to 18.6 s of processor time; 80: 2.3 to 4.2 s; 20: nothing measurable.
+- **Cause:** each walk binds one member and asks all others once more, and each name found goes round all parents once for each link behind it, about the third power of the members. dev refused these lists.
+- **Why it is not fixed:** nobody writes one. (R7-M926; Q-1925, 2027-01-01)
+
+## UC311 A fat arrow in a function's closed generic list behind a `(`
+
+- **Program:** `func apply<F (i32) => i32>(f: F) -> i32 => absent` (`artifacts/units/f-repairs/q1947/rv/j/c01`), `func apply<(i32) => i32>(x: i32) -> i32 => absent` (`c02`). Right by SPEC: invalid (F.5), one record at the `(`. Today: five and two records, and the body is not read. Cause: a `(` behind a Name is where the header goes on when the `>` is missing, the commoner slip (`func id<T(x: T) => ..`), so the `=>` counts as the body's.
+- **Why it is not fixed:** two slips in one header, refused either way, no harm. (Q-1947, 2027-01-01)

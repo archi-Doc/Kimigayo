@@ -249,7 +249,7 @@ public sealed class DeclarationPlacesTest
 
     // A text with an Error may have more than it gives: how many of its items have no name that is known.
     [InlineData("struct S\n    func total -> i32\n    pubic func f() => 1\n    func g() => 2\n", "S.total", "NoDeclaration 2 unread")]
-    [InlineData("func f() -> string => \"n \\(g(1)\"\nfunc h() => print(\"x\")\nfunc k() => ()\n", "h", "NoDeclaration 0 unread")]
+    [InlineData("func f() -> string => \"n \\(g(1)\"\nfunc h() => print(\"x\")\nfunc k() => ()\n", "h", "NoDeclaration 1 unread")]
 
     // An item that could not be read and has the Name may be the one that is meant, where the name leaves a list out; the name that is then offered leaves none out.
     [InlineData("pubic func total(x: i32) -> i32 => x\nfunc total(x: i64) -> i64 => x\n", "total", "SeveralDeclarations 1 unread", "1:5 total(i64)", "0:11 -")]
@@ -281,7 +281,7 @@ public sealed class DeclarationPlacesTest
     [InlineData("struct S\n    let x: i32 /* a\n    b */\n    let y: i32\n", "S.x", "EndUnsure 1:4", Whole, Signature, Body, After, End)]
 
     // SPEC F.4: a literal that is not closed takes the lines to the next quotation mark, and the next declaration with them.
-    [InlineData("func f() -> string => \"n \\(g(1)\"\nfunc h() => print(\"x\")\nfunc k() => ()\n", "f", "EndUnsure 1:0", Whole, Signature, Body, After, End)]
+    [InlineData("func f() -> string => \"n \\(g(1)\"\nfunc h() => print(\"x\")\nfunc k() => ()\n", "f", "EndUnsure 0:0", Whole, Signature, Body, After, End)]
     [InlineData("struct S\n    func f()\n        a(\"n \\(g(1)\")\n    func h() -> i32 => 1\n    func k() => print(\"x\", 2)\n", "S.f", "EndUnsure 3:4", Whole, Signature, Body, After, End)]
 
     // So does one of several lines, which ends where the next such literal begins; here its declaration has no Error, and the one behind it has. What looks like the text
@@ -295,8 +295,8 @@ public sealed class DeclarationPlacesTest
     [InlineData("func 5() => 0\nfunc f()\n    a()\n/* old\nb()\n*/\n    c()\nfunc h() => 3\n", "f", "EndUnsure 3:0", Whole, Signature, Body, After, End)]
 
     // What stands less deep is never taken for the declaration's in such a text, also where it would go on in something.
-    [InlineData("func main()\n    if a\n        func step() => \"n \\(g(1)\"\n    else => print(\"x\")\n    b()\n", "main.step", "EndUnsure 3:4", Whole, Signature, Body, After, End)]
-    [InlineData("func usage() -> string => \"\"\"Usage: app\nhelp\nfunc h() => 3\nfunc version() -> string => \"\"\"1.0\"\"\"\nfunc k() => 4\n", "usage", "EndUnsure 1:0", Whole, Signature, Body, After, End)]
+    [InlineData("func main()\n    if a\n        func step() => \"n \\(g(1)\"\n    else => print(\"x\")\n    b()\n", "main.step", "EndUnsure 2:8", Whole, Signature, Body, After, End)]
+    [InlineData("func usage() -> string => \"\"\"Usage: app\nhelp\nfunc h() => 3\nfunc version() -> string => \"\"\"1.0\"\"\"\nfunc k() => 4\n", "usage", "EndUnsure 3:0", Whole, Signature, Body, After, End)]
     [InlineData("func usage() -> string => \"\"\"\nUsage: app\n\nfunc h() => 3\nfunc version() -> string => \"\"\"\n1.0\n\"\"\"\nfunc k() => 4\n", "usage", "EndUnsure 1:0", Whole, Signature, Body, After, End)]
     [InlineData("func run()\n    // all of src/*.kimi\n    let name = \"n \\(g(1)\"\nfunc h() => print(\"x\")\nfunc k() => ()\n", "run", "EndUnsure 3:0", Whole, Signature, Body, After, End)]
     public void APartThatIsNotSurelyThereIsNoPlace(string text, string name, string expected, params string[] refused)

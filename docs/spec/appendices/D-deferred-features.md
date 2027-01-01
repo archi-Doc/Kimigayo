@@ -29,7 +29,6 @@ Each line names a feature outside this revision ([§1.3](../01-overview.md#13-no
 - Value arguments beyond function lengths, constant Type arguments, standalone Semantics slots, partial, default and variadic generic arguments. [§4.4](../04-arrays-indexing-and-slices.md#44-function-length-parameters), [§8.1](../08-generics-constraints-and-contracts.md#81-generic-parameters), [§12.5.2](../12-expressions.md#1252-invocation-and-generic-application)
 - Partial or conditional explicit specialization, specialization priorities, generic Container specialization. [§8.13](../08-generics-constraints-and-contracts.md#813-explicit-full-function-specialization)
 - Overload ranking of a direct match against callable erasure. [§10.7](../10-overload-resolution-and-inference.md#107-callable-signature-compatibility)
-- Release comparison of ObjectCallCompatible status against a previously published Package version. [§12.7](../12-expressions.md#127-object-receiver-compatibility)
 (nothing)
 - Composition Root Entry/Provider declarations and selection, including test composition. [§13.8](../13-operators-and-assignment.md#138-reserved-syntax-and-the-composition-root)
 

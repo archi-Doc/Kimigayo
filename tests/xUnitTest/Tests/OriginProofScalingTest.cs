@@ -1730,9 +1730,8 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     // SPEC 15.6.5's Closure sentence (R7-O2 A1; the Front's T4): n nested Closures, each capturing the `var` binding of the level above's
     // capture, the innermost returning it at p (chain); and each capturing two `var` bindings, whose values at the next level are both meets
     // of the two above (dag: two carried paths per level, 2^n paths in all; the code review's N5). Both are `var`: a `let` binding is p in
-    // each nested body under the owner's O-948 (3), PLAN G2514, read in turn, and carries nothing to walk (ALetChainIsReadInTurnToItsEnd,
-    // ALetDagIsReadAsItsValuesLinearly). Each Closure's carried regions are walked once per region-graph version once no body is being bound
-    // (ClosureDef.Walk, which the body's oracle reads too) and each body's oracle reads each region once, in turn included: the region
+    // each nested body under the owner's O-948 (3), PLAN G2514, read in turn (ALetChainIsReadInTurnToItsEnd,
+    // ALetDagIsReadAsItsValuesLinearly). Each body's oracle reads each region once, in turn included: the region
     // reads grow linearly with n (the row asserts them; the time is printed). n is 15, 30, 60 for the chain and 5, 10, 20 for the dag; the
     // `var` dag has no knee (base c0f914716: 3.6 s at 40, 4.4 s at 80, CLI CPU time with about 2.6 s of start-up).
     [Theory]
@@ -1755,13 +1754,12 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         Assert.True(MirBorrowsTest.Grows(reads, 2.5), $"region reads {string.Join(", ", reads)}");
     }
 
-    // SPEC 15.6.5, 8.15.2 (PLAN G1951): the carried walk reads each carried region's candidate once per borrow pattern. n `var` regions, each
+    // SPEC 15.6.5, 8.15.2 (PLAN G1951): a nested body reads each region around it once per borrow pattern. n `var` regions, each
     // bounded by the one before and the first by p, the last named by a captured pair layer and related to p in its cases (chain): the
     // candidate reads (CandidateSteps) grow linearly with n = 8, 16, 32, 64 under one varying binder, and each further binder at most
     // doubles them (v = 0 to 6 at n = 4). n such regions, each in an outlives cycle with a contravariant slot that the next one's bounds name,
     // are one reading cycle, a solution set that each case read of a member passes over whole (RegionValue's contract; PLAN G1584's memo):
-    // its reads grow at most as n^2 (cycle). n nested Closures that each forward the layer admit it once each (nested: reads, walks and
-    // admissions linear). Each is valid.
+    // its reads grow at most as n^2 (cycle). n nested Closures that each forward the layer read it once each (nested). Each is valid.
     [Theory]
     [InlineData("chain", 2.5)]
     [InlineData("cycle", 4.5)]
@@ -1770,38 +1768,37 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     {
         int[] sizes = [8, 16, 32, 64];
         var rows = sizes.Select(n => CarriedMetrics(CarriedCases(shape, n, 1))).ToArray();
-        long[][] counts = [[.. rows.Select(static x => x.CandidateSteps)], [.. rows.Select(static x => x.CarriedWalks)], [.. rows.Select(static x => x.CarriedAdmissions)]];
+        long[][] counts = [[.. rows.Select(static x => x.CandidateSteps)], [.. rows.Select(static x => x.RegionReads)]];
         var binders = Enumerable.Range(0, 7).Select(v => CarriedMetrics(CarriedCases(shape, 4, v)).CandidateSteps).ToArray();
-        output.WriteLine($"{shape} n 8 to 64 at v 1: steps, walks, admissions {string.Join("; ", counts.Select(static x => string.Join(' ', x)))}; steps at v 0 to 6, n 4: {string.Join(' ', binders)}");
+        output.WriteLine($"{shape} n 8 to 64 at v 1: steps, region reads {string.Join("; ", counts.Select(static x => string.Join(' ', x)))}; steps at v 0 to 6, n 4: {string.Join(' ', binders)}");
         Assert.All(counts, x => Assert.True(MirBorrowsTest.Grows(x[..3], growth) && MirBorrowsTest.Grows(x[1..], growth), string.Join(' ', x)));
         Assert.True(binders.Zip(binders.Skip(1)).All(static x => x.Second <= 2 * x.First), string.Join(' ', binders));
     }
 
     // SPEC 15.6.5, 15.4.3 rule 4 (R7-O2 O2-H): n nested Closures, each capturing the `let` binding r of the outer body, the innermost a
-    // literal whose header names r's region: while its body is bound the header reads that region as its value through the admission
-    // (AdmittedEntry), one step per enclosing Closure's own entry, and at Final each walk admits its entries once: the admissions grow
+    // literal whose header names r's region, which it reads as its value while its body is bound too: the reads of a region in a body grow
     // linearly with n (asserted; the time is printed). Each is valid (MissingOriginBinding_Kd at the header before O2-H). n is 15, 30, 60.
     [Fact]
-    public void AHeadersCarriedRegionIsAdmittedOnceThroughEachEnclosingClosure()
+    public void AHeadersOuterRegionIsReadOnceInEachBody()
     {
-        var (admissions, times) = (new long[3], new long[3]);
+        var (reads, times) = (new long[3], new long[3]);
         int[] depths = [15, 30, 60];
         for (var i = 0; i < depths.Length; i++)
         {
             var watch = System.Diagnostics.Stopwatch.StartNew();
-            admissions[i] = CarriedMetrics(CarriedHeader(depths[i])).CarriedAdmissions;
+            reads[i] = CarriedMetrics(CarriedHeader(depths[i])).ValueInReads;
             times[i] = watch.ElapsedMilliseconds;
-            Assert.NotEqual(0, admissions[i]);
+            Assert.NotEqual(0, reads[i]);
         }
 
-        output.WriteLine($"carried header N {string.Join(", ", depths)}: admissions {string.Join(", ", admissions)}; ms {string.Join(", ", times)}");
-        Assert.True(MirBorrowsTest.Grows(admissions, 2.5), $"admissions {string.Join(", ", admissions)}");
+        output.WriteLine($"carried header N {string.Join(", ", depths)}: ValueIn reads {string.Join(", ", reads)}; ms {string.Join(", ", times)}");
+        Assert.True(MirBorrowsTest.Grows(reads, 2.5), $"ValueIn reads {string.Join(", ", reads)}");
     }
 
     // SPEC 15.2.3, 15.3.6, 15.6.5 (R7-O2 A1+A2; the owner's O-471 (a), O-481 (b); the Front's D6): n nested Closures, each declaring a `var`
     // bound by the captured `var` of the level above (chain), or two, each bound by both above (diamond: two carried paths per level), and
     // the erasure of a Closure over the innermost region, whose Owned is read through each candidate in turn to `static` at Final
-    // (JudgeErasedOwned): the walks (one per Closure per region-graph version, CarriedWalk) and the region reads in a body (one per
+    // (JudgeErasedOwned): the region reads in a body (one per
     // region and body per version, ValueIn) grow linearly with n (asserted; the time is printed). Each is valid. n is 15, 30, 60 for the
     // chain and 10, 20, 40 for the diamond.
     [Theory]
@@ -1809,18 +1806,17 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     [InlineData("diamond", 10)]
     public void AnErasuresOwnedReadsEachCarriedCandidateOnce(string shape, int depth)
     {
-        var (walks, values, times) = (new long[3], new long[3], new long[3]);
+        var (values, times) = (new long[3], new long[3]);
         int[] depths = [depth, 2 * depth, 4 * depth];
         for (var i = 0; i < depths.Length; i++)
         {
             var watch = System.Diagnostics.Stopwatch.StartNew();
             var metrics = CarriedMetrics(ErasedCarried(shape == "diamond", depths[i]));
-            (walks[i], values[i], times[i]) = (metrics.CarriedWalks, metrics.ValueInReads, watch.ElapsedMilliseconds);
+            (values[i], times[i]) = (metrics.ValueInReads, watch.ElapsedMilliseconds);
             Assert.NotEqual(0, metrics.ValueInReads);
         }
 
-        output.WriteLine($"erased {shape} N {string.Join(", ", depths)}: walks {string.Join(", ", walks)}; ValueIn reads {string.Join(", ", values)}; ms {string.Join(", ", times)}");
-        Assert.True(MirBorrowsTest.Grows(walks, 2.5), $"walks {string.Join(", ", walks)}");
+        output.WriteLine($"erased {shape} N {string.Join(", ", depths)}: ValueIn reads {string.Join(", ", values)}; ms {string.Join(", ", times)}");
         Assert.True(MirBorrowsTest.Grows(values, 2.5), $"ValueIn reads {string.Join(", ", values)}");
     }
 
@@ -2817,7 +2813,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         return Called(source, indent, depth);
     }
 
-    // AHeadersCarriedRegionIsAdmittedOnceThroughEachEnclosingClosure's program at `depth` (the h1v twin, n levels deep).
+    // AHeadersOuterRegionIsReadOnceInEachBody's program at `depth` (the h1v twin, n levels deep).
     private static string CarriedHeader(int depth)
     {
         var source = new StringBuilder("struct Box {origin a}\n    public let v: ref{a}/i32\n    public init(v: ref{a}/i32) => self.v = v\n");
@@ -3054,7 +3050,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         var c = Carried(source);
         var watch = System.Diagnostics.Stopwatch.StartNew();
         var metrics = CarriedMetrics(c);
-        return new(metrics.CandidateSteps, metrics.RegionReads, metrics.ValueInReads, metrics.CarriedWalks, metrics.Requests, metrics.Insertions, metrics.CaseSolves, metrics.EqualityClauses, watch.ElapsedMilliseconds);
+        return new(metrics.CandidateSteps, metrics.RegionReads, metrics.ValueInReads, metrics.Requests, metrics.Insertions, metrics.CaseSolves, metrics.EqualityClauses, watch.ElapsedMilliseconds);
     }
 
     // Each counter `selectors` reads grows by at most `factor` per doubling over four sizes.
@@ -3791,7 +3787,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     }
 
     // One run's work (Measured): the counters RegionSolution's measurement reads, and the time.
-    private readonly record struct Work(long CandidateSteps, long RegionReads, long ValueInReads, long CarriedWalks, long Requests, long Insertions, long CaseSolves, long EqualityClauses, long Ms);
+    private readonly record struct Work(long CandidateSteps, long RegionReads, long ValueInReads, long Requests, long Insertions, long CaseSolves, long EqualityClauses, long Ms);
 
     [Collection<AllocationIsolationCollection>]
     [Trait("Purpose", "Allocation")]

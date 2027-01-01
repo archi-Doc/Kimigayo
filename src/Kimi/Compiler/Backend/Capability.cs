@@ -21,7 +21,7 @@ namespace Kimi.Compiler.Backend;
 internal enum CapabilityGap : byte
 {
     // A requirement call whose witness is inherited and takes a receiver, which lends only its base prefix and so preserves no exclusive
-    // or owning requirement receiver (OCC-X, SPEC 12.7.1; Binding's refused witness, DECISIONS R5-M22, R5-M67).
+    // or owning requirement receiver (PLAN G2608; Binding's refused witness, DECISIONS R5-M22, R5-M67).
     ExclusiveInheritedWitness,
 
     // A requirement call at a key at which paths hold that map the requirement to different members (Binding.WitnessPath). SPEC 8.9.2 lets

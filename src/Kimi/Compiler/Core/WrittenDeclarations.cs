@@ -13,10 +13,10 @@ namespace Kimi.Compiler;
 // declaration whose header cannot be read has none. The parser keeps it, asked for alone.
 // Input: the calls while one document is read: the lexer's for each literal or comment that is not closed (Unclosed), then the parser's,
 // which are the hook of every written declaration (TokenReader.Declare), each access word that no production takes (Bar), each accessor's
-// header (Head), each #if (Control), each directive that an Error keeps from selecting (Fail), the end of each item (Parser.ParseItems) and
-// each item that could not be read (Omit). Output: the declarations by Start, and the #if directives by theirs (Directives): an entry for
-// each #if, so two above one item end together; where the item could not be read (Omit), its entry ends with what was skipped for it.
-// A #case has none: without its line another arm would be selected, and a #switch whose arm is emptied is an Error.
+// header (Head), each #if (Control), each directive that an Error keeps from selecting (Fail), the end of each item (Parser.ParseItems)
+// with what was left on its line (Leave), and each item that could not be read (Omit). Output: the declarations by Start, and the #if
+// directives by theirs (Directives): an entry for each #if, so two above one item end together; its entry ends with what was skipped for
+// the item (Omit, Leave). A #case has none: without its line another arm would be selected, and a #switch whose arm is emptied is an Error.
 // What is excluded is no fact of the text: a second parse, under the values of a module's Conditions, says it (Excluded, ExcludedCode).
 // Invariants: two ranges are apart or one holds the other; a parse that nobody asks (Compilation.Declarations is null) pays nothing.
 // Prohibitions: no node, no kind, no exclusion and no enclosing declaration in a record; a reader asks the tree, or the ranges. Until its
@@ -125,6 +125,7 @@ internal sealed class WrittenDeclarations
     private readonly Dictionary<int, SourceSpan> unclosed = []; // What each literal or comment that is not closed took, by the end of its one token.
     private readonly HashSet<int> barred = []; // The headers of the items whose production takes no access word.
     private readonly HashSet<int> failed = []; // The directives that an Error keeps from selecting, by their starts.
+    private (int Before, SourceSpan First, int End) rest; // What was skipped behind the item that ends: where that ended, the first token, the end.
 
     /// <summary>Gets the declarations, each before those it holds.</summary>
     public IReadOnlyList<WrittenDeclaration> Items => this.items;
@@ -228,6 +229,8 @@ internal sealed class WrittenDeclarations
     /// <param name="end">The end of its last token.</param>
     internal void EndItem(int start, int end)
     {
+        var (before, first, last) = this.rest;
+        this.rest = default;
         while (this.controlling.TryPeek(out var directive) && directive.Start >= start)
         {
             this.directives.Add(this.controlling.Pop() with { End = this.EndOf(end) });
@@ -240,6 +243,7 @@ internal sealed class WrittenDeclarations
 
         this.open.Pop();
         var (item, node) = declared;
+        end = last != 0 ? before : end;
         item.Start = Math.Min(item.Start, start);
         item.End = this.EndOf(end);
         if (item.Body.Start < item.End && item.Body != default)
@@ -258,6 +262,11 @@ internal sealed class WrittenDeclarations
             .Where(x => x is not IsKoto { IsAssociatedConstraint: true } && x.Akind != KotoKind.AssociatedType && item.Header <= x.Span.Start)
             .Select(Place).Concat(item.Clauses).OrderBy(static x => x.Start)];
         this.items.Add(item);
+        if (last != 0)
+        {
+            this.Unread(first, last);
+        }
+
         if (this.open.TryPeek(out var outer))
         {
             Debug.Assert(outer.Record.Header < start, "An item is at most one declaration.");
@@ -276,10 +285,23 @@ internal sealed class WrittenDeclarations
 
     /// <summary>Records an item that could not be read as a declaration, once it is skipped: from its header's line to its end, without a Name.</summary>
     /// <param name="reader">The reader behind the item.</param>
-    internal void Omit(in TokenReader reader)
+    internal void Omit(in TokenReader reader) => this.Unread(reader.TokenSpanAt(reader.HeaderPosition), reader.PreviousSyntaxEnd);
+
+    /// <summary>Takes what is left on the line of an item that is about to end, once it is skipped: behind a declaration it is an item that could not be read.</summary>
+    /// <param name="before">The end of the item's last token.</param>
+    /// <param name="first">The first token that is left.</param>
+    /// <param name="end">The end of the last one; that of the item where none is.</param>
+    internal void Leave(int before, SourceSpan first, int end) => this.rest = before < end ? (before, first, end) : default;
+
+    /// <summary>Takes what a literal or a comment that is not closed took of the text; the parser sees of it one token at the opening that failed.</summary>
+    /// <param name="opening">The token.</param>
+    /// <param name="taken">The text, from the literal's start; of a comment, which is no part of an item, the empty place behind the token before it, or what
+    /// that one took.</param>
+    internal void Unclosed(SourceSpan opening, SourceSpan taken) => this.unclosed[opening.End] = this.unclosed.GetValueOrDefault(taken.End, taken);
+
+    private void Unread(SourceSpan first, int last)
     {
-        var first = reader.TokenSpanAt(reader.HeaderPosition);
-        var end = this.EndOf(reader.PreviousSyntaxEnd);
+        var end = this.EndOf(last);
         if (first.Start < end)
         {
             // Else a closer that the lexer inserted, or a comment that is not closed, is the whole item, and nothing of it is read.
@@ -287,12 +309,6 @@ internal sealed class WrittenDeclarations
             this.items.Add(new(header, default, null) { Start = header, SignatureEnd = end, End = end });
         }
     }
-
-    /// <summary>Takes what a literal or a comment that is not closed took of the text; the parser sees of it one token at the opening that failed.</summary>
-    /// <param name="opening">The token.</param>
-    /// <param name="taken">The text, from the literal's start; of a comment, which is no part of an item, the empty place behind the token before it, or what
-    /// that one took.</param>
-    internal void Unclosed(SourceSpan opening, SourceSpan taken) => this.unclosed[opening.End] = this.unclosed.GetValueOrDefault(taken.End, taken);
 
     private int StartOf(SourceSpan token) => this.unclosed.GetValueOrDefault(token.End, token).Start;
 
