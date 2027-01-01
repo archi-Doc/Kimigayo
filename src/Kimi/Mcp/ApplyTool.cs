@@ -72,7 +72,7 @@ internal sealed class ApplyTool(ClientStates client)
 
         if (done.Whole)
         {
-            project.Lineage.Apply(candidate.Id);
+            project.Lineage.Apply(candidate.Id, done.Begun);
         }
 
         return new(from, candidate, documents, null, done);

@@ -238,6 +238,51 @@ public sealed partial class McpApplyTest : IDisposable
         Assert.Equal("A.kimi Already", Told(this.Apply(first)));
     }
 
+    // A candidate that the client wrote with its own editor stood as one that was applied did: what comes from it is written from there, and what the user takes back of it
+    // is not written again from the older one that was applied.
+    [Fact]
+    public void WhatTheClientWroteItselfStoodToo()
+    {
+        this.Write("C.kimi", "// C0");
+        var s3 = this.Edit(this.Take(), ("A.kimi", "// A3"));
+        this.Apply(this.Ready(s3).Request!);
+        var s4 = this.Edit(s3, ("B.kimi", "// B4"));
+        this.Write("B.kimi", "// B4");
+        Assert.Equal(s4, this.Take());
+        var next = this.Ready(this.Edit(s4, ("B.kimi", "// B5")));
+        Assert.Equal((s4, "B.kimi"), (next.Request!.From, Assert.Single(next.Request.Documents.Write)));
+
+        this.Write("B.kimi", "// B0");
+        Assert.Equal(s3, this.Take(out var changed));
+        Assert.Equal(["B.kimi"], changed);
+        Assert.Equal((NoRequest.Otherwise, s4, "B.kimi"), (this.Ready(s4).Why, this.Ready(s4).From, Assert.Single(this.Ready(s4).Documents)));
+        var other = this.Ready(this.Edit(s4, ("C.kimi", "// C1")));
+        Assert.Equal((s4, "C.kimi"), (other.Request!.From, Assert.Single(other.Request.Documents.Write)));
+        Assert.Equal("C.kimi Written", Told(this.Apply(other.Request)));
+        Assert.Equal("A.kimi=// A3, B.kimi=// B0, C.kimi=// C1", this.Sources());
+    }
+
+    // A request that is sent twice writes nothing, and says nothing of what came behind it: S4 that stands is edited from there, and S4 that the user took back is not offered.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ARequestThatIsSentTwiceGoesNowhere(bool send)
+    {
+        var s3 = this.Edit(this.Take(), ("A.kimi", "// A3"));
+        var first = this.Ready(s3).Request!;
+        this.Apply(first);
+        var s4 = this.Edit(s3, ("B.kimi", "// B4"));
+        this.Apply(this.Ready(s4).Request!);
+        Assert.Equal("A.kimi Already", Told(this.Apply(first, send)));
+        Assert.Equal(s4, this.Ready(this.Edit(s4, ("B.kimi", "// B5"))).Request!.From);
+
+        this.Write("B.kimi", "// B0");
+        Assert.Equal("A.kimi Already", Told(this.Apply(first, out var after)));
+        Assert.Equal((s3, "B.kimi"), (after.Standing!.Id[..HeldStates.Digits], Names(after.Changed)));
+        Assert.DoesNotContain(after.Next, static x => x.Ready.Request is not null);
+        Assert.Equal((NoRequest.Otherwise, s4, "B.kimi"), (this.Ready(s4).Why, this.Ready(s4).From, Assert.Single(this.Ready(s4).Documents)));
+    }
+
     // Settled design 2.4: a disk that is not the candidate made last says so until this one was written, also where another document keeps the disk from being it.
     [Theory]
     [InlineData(false)]
