@@ -174,7 +174,7 @@ public sealed partial class SnapshotTest
     }
 
     // Before the first document is written every one is prepared and compared on the disk once more. What is met there is told with what stands now, of every document: the
-    // user has changed the one that is to be deleted, too, which its writer never came to.
+    // user has changed the one that is to be deleted, too, which was prepared but not compared any more.
     [Theory]
     [InlineData("changed", "gone.kimi Conflict, late.kimi Write, main.kimi Conflict Changed, t.kimi Write")]
     [InlineData("read-only", "gone.kimi Write, late.kimi Write, main.kimi Write ReadOnly, t.kimi Write")]

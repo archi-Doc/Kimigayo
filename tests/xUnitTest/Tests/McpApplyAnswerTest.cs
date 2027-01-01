@@ -298,6 +298,29 @@ public sealed class McpApplyAnswerTest : IAsyncLifetime
         Assert.Equal("PARTLY APPLIED: main.kimi is in a state that is NOT KNOWN: the system reported: The disk is full, and its old text lies in main.kimi.*.old. But the files are NOT candidate #3: main.kimi differs. This answer did not check them.", this.Line(await this.Apply(s3, s4, ["main.kimi"], [])));
     }
 
+    // One document stands against the writing, one would fit and one is the candidate's already: it is a conflict, and what hinders stands first.
+    [Fact]
+    public async Task WhatHindersStandsFirst()
+    {
+        var s0 = await this.Take();
+        var s3 = await this.Edit(s0, new { document = "main.kimi", quote = "=> 2", @new = "=> 4 - 2" }, new { document = "Cart.kimi", create = Cart }, new { document = "Old.kimi", delete = true });
+        this.Write("main.kimi", Main + "// mine\n");
+        this.Write("Cart.kimi", Cart);
+        var (json, _) = await this.Apply(s0, s3, ["Cart.kimi", "main.kimi"], ["Old.kimi"]);
+        Assert.Equal("Conflict", json.GetProperty("failure").GetString());
+        Assert.Equal(["main.kimi Conflict", "Old.kimi NotReached", "Cart.kimi Already"], json.GetProperty("documents").GetProperty("items").EnumerateArray().Select(static x => $"{x.GetProperty("file").GetString()} {x.GetProperty("outcome").GetString()}"));
+    }
+
+    // A source that cannot be read keeps the tests from being checked, and a candidate that leaves it so is not ACCEPTED.
+    [Fact]
+    public async Task ACheckThatDidNotEndIsTold()
+    {
+        using var held = new FileStream(this.At("t.kimi"), FileMode.Open, FileAccess.Read, FileShare.None);
+        var s0 = await this.Take();
+        var s3 = await this.Edit(s0, new { document = "main.kimi", quote = "=> 2", @new = "=> 4 - 2" });
+        Assert.Equal("APPLIED: 1 document written. The files are candidate #1 now, whose Test unit was Blocked.", this.Line(await this.Apply(s0, s3, ["main.kimi"], [])));
+    }
+
     // Written, and changed by another program before the files were read again: it is told of that document, and the files are not the candidate.
     [Fact]
     public async Task WhatIsChangedBehindTheWritingIsTold()
@@ -666,7 +689,8 @@ public sealed class McpApplyAnswerTest : IAsyncLifetime
                 break;
         }
 
-        await Task.Delay(300, TestContext.Current.CancellationToken);
+        Assert.True(SpinWait.SpinUntil(() => this.client.Begun.IsCancellationRequested, LspTestClient.Patience));
+        await Task.Delay(100, TestContext.Current.CancellationToken);
         var (ended, done) = (this.client.Server.IsCompleted, File.Exists(this.At("Cart.kimi")) && File.Exists(this.At("Old.kimi")));
         go.Release();
         Assert.Equal((false, true), (ended, done));
@@ -716,7 +740,7 @@ public sealed class McpApplyAnswerTest : IAsyncLifetime
                 break;
         }
 
-        await Task.Delay(300, TestContext.Current.CancellationToken);
+        Assert.True(SpinWait.SpinUntil(() => this.client.Begun.IsCancellationRequested, LspTestClient.Patience));
         go.Release();
         if (end == "cancelled")
         {

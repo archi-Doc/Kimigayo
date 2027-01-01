@@ -85,7 +85,6 @@ internal sealed class McpServer(Stream output, Func<McpRequest, (string Json, Ac
         }
         finally
         {
-            await Task.Yield(); // Off the thread of a Ctrl+C: one that waits here would keep the next from ending the process (IMPL 20.3).
             this.requests.Writer.Complete();
             lock (this.gate)
             {

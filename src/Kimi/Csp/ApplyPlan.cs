@@ -17,7 +17,7 @@ internal enum ApplyDecision : byte
 }
 
 /// <summary>One document of an apply.</summary>
-/// <param name="File">The document, as the disk spells it where it is to be written.</param>
+/// <param name="File">The document, as the disk spells it where it is to be written, a test source as the project file does.</param>
 /// <param name="Before">The state from which the change was made; null where that state does not speak of it.</param>
 /// <param name="After">The candidate's; likewise.</param>
 /// <param name="Standing">What stood there when it was decided; likewise.</param>

@@ -41,10 +41,19 @@ internal sealed class McpTestClient : IAsyncDisposable
     {
         this.older = older;
         this.lines = new(this.output.Reader.AsStream());
-        this.Server = new McpServer(this.output.Writer.AsStream(), answer).Run(this.input.Reader.AsStream(), this.stop.Token);
+        this.Server = new McpServer(this.output.Writer.AsStream(), Begin).Run(this.input.Reader.AsStream(), this.stop.Token);
+
+        (string Json, Action? Sent) Begin(McpRequest request)
+        {
+            this.Begun = request.Stop;
+            return answer(request);
+        }
     }
 
     public Task<int> Server { get; }
+
+    /// <summary>Gets the token of the request that is being answered, or was last.</summary>
+    public CancellationToken Begun { get; private set; }
 
     public static string Resource(string name, string tool = "try")
     {
