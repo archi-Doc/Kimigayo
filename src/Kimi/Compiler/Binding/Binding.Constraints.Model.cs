@@ -64,11 +64,8 @@ internal enum RoleColumn : byte
 /// <summary>An immutable, compilation-interned proposition. Types and symbols retain their binding identities.</summary>
 public sealed class BoundConstraint
 {
-    // `projection`: whether a part of the subject, the required Type or the Contract reference's Type (its arguments) is an associated
-    // projection, which Binding's walk decides (Binding.ContainsAssociatedProjection, DECISIONS BU-19): what the proof's intake
-    // interprets (NormalizeProofConstraint, SPEC 8.2.3). `dependence`: the inputs those Types name (Binding.TypeInputs), joined with the
-    // operands' here.
-    internal BoundConstraint(ConstraintKey key, bool projection, ConstraintDependence dependence)
+    // `dependence`: the inputs that the subject, the required Type and the Contract reference's Type name (Binding.TypeInputs), joined with the operands' here.
+    internal BoundConstraint(ConstraintKey key, ConstraintDependence dependence)
     {
         this.Kind = key.Kind;
         this.Subject = key.Subject;
@@ -78,7 +75,8 @@ public sealed class BoundConstraint
         this.Left = key.Left;
         this.Right = key.Right;
         var (left, right) = key.Kind == ConstraintKind.Error ? (null, null) : (key.Left, key.Right); // An Error states nothing of its guess.
-        this.HasAssociatedProjection = projection || left?.HasAssociatedProjection == true || right?.HasAssociatedProjection == true;
+        this.HasAssociatedProjection = key.Subject?.NamesAssociatedProjection == true || key.RequiredType?.NamesAssociatedProjection == true || key.Contract?.Type?.NamesAssociatedProjection == true ||
+            left?.HasAssociatedProjection == true || right?.HasAssociatedProjection == true;
         this.ReadsView = this.HasAssociatedProjection || left?.ReadsView == true || right?.ReadsView == true || (key.Kind != ConstraintKind.Semantics &&
             (key.Subject?.ContainsPairLayer == true || key.RequiredType?.ContainsPairLayer == true || key.Contract?.Type?.ContainsPairLayer == true));
         this.HasUnresolved = key.Kind == ConstraintKind.Unresolved || key is { Kind: ConstraintKind.Callable, RequiredType: null } || left?.HasUnresolved == true || right?.HasUnresolved == true;
@@ -104,6 +102,8 @@ public sealed class BoundConstraint
     /// <summary>Gets or sets the interned negation, cached because every proof queries it.</summary>
     internal BoundConstraint? Negation { get; set; }
 
+    // Whether one of its Types names an associated projection (BoundType.NamesAssociatedProjection: a part is one, or is made of one), which the proof's intake
+    // interprets (NormalizeProofConstraint, SPEC 8.2.3).
     internal bool HasAssociatedProjection { get; }
 
     // Whether a view may read it otherwise than as written whatever its identities: a part is an associated projection, or a pair layer, which a
@@ -287,6 +287,10 @@ internal sealed class ConstraintEnvironment
     // publication, whose premises are true but weaker (SPEC 15.2.3: the atom of the projection), and where nothing is resolved. Written by
     // Binding.PublishStatedTypes, for the Types it changes, and once more by the header's completion (Rewrite); Reset clears it and keeps its capacity.
     internal BoundType Stated(BoundType written) => this.StatedForm(written) ?? written;
+
+    // SPEC 8.1.1: a fact's subject, a target made of a Type (BoundType.Stands) as Stated gives it: that of `Self.Item` is `U` where the item is `s/U`. Any other, a
+    // projection itself among them, as written: it has its own atom.
+    internal BoundType StatedSubject(BoundConstraint fact) => fact.Subject!.Stands is null ? fact.Subject : this.Stated(fact.Subject);
 
     // Stated's published form, or null where the publication formed none.
     internal BoundType? StatedForm(BoundType written) => this.stated?.GetValueOrDefault(written);

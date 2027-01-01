@@ -97,6 +97,8 @@ public class DocumentationCommentTest
     [InlineData("struct S\n    var x: i32\n    /// d\n    public init(x: i32)\n        self.x = x", "public init(x: i32)")]
     [InlineData("func g<T>(x: T) => ()\n/// d\nspecialize func g<i32>(x: i32) => ()", "specialize func g<i32>(x: i32)")]
     [InlineData("public struct S\n    /// d\n    public var f: (i32) -> i32 = func(x: i32) -> i32\n        /// inner\n        let y = x\n        y", "public var f")]
+    [InlineData("open struct B\n    public init(f: (i32) -> i32) => ()\nstruct D : B\n    /// d\n    public init(x: i32) : base(func(y: i32) -> i32\n        let q = y\n        q\n    ) => ()", "public init(x: i32)")]
+    [InlineData("contract C\n    /// d\n    associate Out{origin a, origin b}\n        a outlives b", "associate Out{origin a, origin b}")]
     public void DeclarationSpanStartsAtTheWrittenHeader(string source, string header)
     {
         var comment = Assert.Single(Assert.Single(Parse(source).DocumentationSources).Comments, x => x.GetText().Text == "d");

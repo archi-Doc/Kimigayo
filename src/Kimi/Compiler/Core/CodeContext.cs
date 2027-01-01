@@ -146,7 +146,7 @@ public sealed class CodeContext
         this.Compilation.BeginSourceParsing(this.Kotonoha);
         // One target bound to the document serves the lexer and the parser, so parser recovery can rest on a lexical Error.
         var diagnostics = this.DiagnosticCollection.For(sourceDocument);
-        var tokenizer = new Tokenizer(diagnostics, sourceDocument) { CollectDocumentation = this.Compilation.CollectDocumentation, OptionalHoverOwner = this.Compilation.CollectHover ? this.Compilation : null };
+        var tokenizer = new Tokenizer(diagnostics, sourceDocument) { CollectDocumentation = this.Compilation.CollectDocumentation, Compilation = this.Compilation };
         try
         {
             tokenizer.ReadAll();

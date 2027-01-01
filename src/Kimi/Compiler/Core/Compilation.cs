@@ -166,6 +166,10 @@ public partial class Compilation
     /// (SPEC 19.2.1); null where nothing was parsed.</summary>
     internal bool? ReadsDebug => this.hasParsedSource ? this.namesDebug : null;
 
+    /// <summary>Gets or sets the record that the parser keeps of the written declarations, or null, as in every check: only
+    /// <see cref="WrittenDeclarations.Of(Kotonoha, SourceDocument)"/> asks for one.</summary>
+    internal WrittenDeclarations? Declarations { get; set; }
+
     /// <summary>Gets the process's current directory, captured once before the root module is created: the base of a project
     /// without a directory (<see cref="Kotonoha.Base"/>), so a later change of the process's directory renames nothing.</summary>
     internal string CurrentDirectory { get; } = Directory.GetCurrentDirectory();

@@ -2090,6 +2090,17 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G3701** (INVALID accepted without harm: an effect item did not check the Type arguments or the Origins of a segment of its path) by Q-1896 (W-783, DECISIONS R7-M913).
   - **G1005** (a Constraint that names a nested Contract inherited through a base, `T is Derived.C`, had a record of another kind; rows `x-plain-v` and `x-gen-v` of `TypeIdentityTest`) by Q-1896 (W-783, DECISIONS R7-M913).
   - **G4289** (an AI client was never told of a file that changed while the project file was broken, or that stood behind the cut of a long list) by Q-1944 (W-783, DECISIONS CS-M12).
+  - **G2078** (stood in G2077; an integer literal at an open `Wrapping<T>`, below a Tuple, a pair or an Option too), no unit (W-784): its programs are accepted on dev W-781 (`artifacts/units/g2077/design.md`, section 1; Back, 2027-01-01).
+  - **G4291** (VALID and realistic programs refused: what a Contract says of the TARGET of a pair was lost where the clause names the pair through a projection) by Q-1937 (W-784, DECISIONS R7-M919).
+  - **G3503** (a VALID program refused: `rootgroup A.B` without an access word beside an explicit `public group B`) by Q-1943 (W-784).
+  - **G3466** (VALID programs refused: a specialization could not restate a parameter whose Type is a projection) by Q-1943 (W-784).
+  - **G4310** (an unclosed `<` in the header of a container took the body and the declarations behind it, and its repair stood there) by Q-1947 (W-784, DECISIONS BU-321).
+  - **G4311** (an INVALID text accepted without harm: two functions on one line in a struct) by Q-1947 (W-784, DECISIONS BU-321).
+  - **G4307** (HARM: the compiler did not end over a growing holder in a block of `when`. The program, `g-gencopy-v`, is INVALID, not VALID: its `associate` stands outside the block, where `T is Copy` is no premise of it (SPEC 8.8.1); it ends now with four `UnprovenConstraint_Kd`. The VALID one is `artifacts/units/f-repairs/q1930/p/gen/two-b`) by Q-1930 (W-784, DECISIONS R7-M924).
+  - **G4281** (HARM: no answer over two large programs. `d-m-24`, which had none in 60 s on any compiler before either, is accepted in 3 s; `chain2000` ends and stands in UNSETTLED_CODE UC304) by Q-1930 (W-784, DECISIONS R7-M925).
+  - **G1024** (compile time: a call whose argument is a Tuple doubled at each level walked it as a tree; 24 levels take 3.4 s, an empty program 2.4, and 30 are refused with `GenerationResourceLimit_Kd`; the walk went with Q-1926 and this unit) by Q-1930 (W-784, DECISIONS R7-M925).
+  - **G3016** (a VALID program refused: a Contract's base clause that names the Contract's own associated Type did not give its Constraint to the Contract's signatures; `artifacts/units/g2948/p/anc-form-v` is accepted) by Q-1925 (W-784, DECISIONS R7-M926).
+  - **G4327** (a declaration's generic list without its `>` was read to the file's end, and nothing between was checked) by Q-1947 (W-784, DECISIONS BU-321).
   - **G4286** (harm: a wrong value at O0 and O2; over a pair `s/T` one instance of a generic function ran another's code) by Q-1929 (W-778, DECISIONS R7-M909): row `FunctionCodegenTest.ATupleOverAPairsTargetHasItsShimInEachInstance`.
   - **G4280** (harm: an internal error on a VALID program: `n + 1` ended in `CheckFaulted_Kd`) by Q-1928 (W-778, DECISIONS R7-M910).
   - **G4252** (harm: freed text at O0 and O2; what the proof of a Constraint relates inside a nested body was never told to the outer judgement) by Q-1912 (W-778, DECISIONS R7-M898); what is left of it is G4306.

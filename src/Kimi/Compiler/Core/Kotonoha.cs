@@ -536,7 +536,7 @@ public sealed partial class Kotonoha
 
         // One target bound to the document serves the lexer and the parser, so parser recovery can rest on a lexical Error.
         var diagnosticCollection = this.Compilation.Diagnostics.GetOrAddCollection(this.LogicalName(sourceDocument), this).For(sourceDocument);
-        var tokenizer = new Tokenizer(diagnosticCollection, sourceDocument) { CollectDocumentation = this.Compilation.CollectDocumentation, OptionalHoverOwner = this.Compilation.CollectHover ? this.Compilation : null };
+        var tokenizer = new Tokenizer(diagnosticCollection, sourceDocument) { CollectDocumentation = this.Compilation.CollectDocumentation, Compilation = this.Compilation };
         var codeContext = new CodeContext(this, diagnosticCollection, sourceDocument);
 
         // Tokenize and parse
