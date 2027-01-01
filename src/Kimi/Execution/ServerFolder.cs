@@ -10,6 +10,7 @@
 // Must not: know what a program or a run is, or touch a name of another form.
 
 using System.Security.Cryptography;
+using Kimi.Testing;
 
 namespace Kimi.Execution;
 
@@ -53,6 +54,24 @@ internal sealed class ServerFolder : IDisposable
     /// <summary>Deletes the folder of a program or a run.</summary>
     /// <param name="folder">The folder.</param>
     internal static void Drop(string folder) => Delete(folder, recursive: true);
+
+    /// <summary>Measures the folder of a program or a run.</summary>
+    /// <param name="folder">The folder.</param>
+    /// <returns>The bytes of its files; where a part of it is gone or cannot be read, of those that were read before.</returns>
+    internal static long Size(string folder)
+    {
+        var size = 0L;
+        try
+        {
+            TestResultStore.Measure(new(folder), ref size);
+        }
+        catch (Exception ex) when (FileFailures.IsOutputFailure(ex))
+        {
+            // A case's folder may still be on its way out, behind a case that was stopped.
+        }
+
+        return size;
+    }
 
     /// <summary>Makes the folder of a program.</summary>
     /// <returns>Its full path.</returns>

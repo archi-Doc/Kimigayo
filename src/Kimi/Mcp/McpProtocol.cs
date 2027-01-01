@@ -31,8 +31,10 @@ internal sealed class McpProtocol(string folder, Func<string, InputState, InputS
 
     private static readonly string Server = $$"""{"name":"kimi","version":{{Json(Workspace.Version)}}}""";
 
-    private readonly ClientStates client = new(folder);
     private bool initialized;
+
+    /// <summary>Gets what the client's tools remember.</summary>
+    internal ClientStates Client { get; } = new(folder);
 
     /// <summary>Writes a text as JSON.</summary>
     /// <param name="text">The text.</param>
@@ -110,7 +112,7 @@ internal sealed class McpProtocol(string folder, Func<string, InputState, InputS
         request.Publication.Wait(request.Stop);
         try
         {
-            return new ApplyTool(this.client).Call(arguments, writer, request.Stop);
+            return new ApplyTool(this.Client).Call(arguments, writer, request.Stop);
         }
         finally
         {
@@ -126,10 +128,11 @@ internal sealed class McpProtocol(string folder, Func<string, InputState, InputS
             throw new McpException(-32602, "tools/call needs the name of a tool, a string, and its arguments, an object, if it has any.");
         }
 
+        this.Client.Settle();
         var (text, json, failed, sent) = name.GetString() switch
         {
-            LookTool.Name => new LookTool(this.client).Call(arguments, request.Stop),
-            TryTool.Name => new TryTool(this.client).Call(arguments, request.Stop),
+            LookTool.Name => new LookTool(this.Client).Call(arguments, request.Stop),
+            TryTool.Name => new TryTool(this.Client).Call(arguments, request.Stop),
             ApplyTool.Name => this.Apply(arguments, request),
             var called => throw new McpException(-32602, "Unknown tool: " + DiagnosticText.Bound(called!).Text),
         };

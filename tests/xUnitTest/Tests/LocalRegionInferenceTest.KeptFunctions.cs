@@ -191,6 +191,7 @@ public partial class LocalRegionInferenceTest
     [InlineData("let got = Fill<ref/i32>.init().empty(func [a] (out) => out@follow = .Some(a))")]
     [InlineData("var got = Fill<ref/i32>.init().empty(func [a] (out) => out@follow = .Some(a))")]
     [InlineData("var got: Option<ref/i32> = Fill<ref/i32>.init().empty(func [a] (out) => out@follow = .Some(a))")]
+    [InlineData("let got: Option<ref{origin g}/i32>\n    got = Fill<ref{g}/i32>.init().empty(func [a] (out) => out@follow = .Some(a))")]
     [InlineData("var kept = a\n    var got = Fill<ref/i32>.init().empty(func [kept] (out) => out@follow = .Some(kept))")]
     [InlineData("var got = Fill<ref/i32>.init().empty(func [a] (out)\n        var put = func [out, a] () => out@follow = .Some(a)\n        put()\n    )")]
     public void WhatAFunctionStoresOutlivesWhereItsLocalGoes(string declaration)

@@ -48,10 +48,10 @@ public sealed partial class ExecutionHostTest : IDisposable
         var session = this.Open(source, settings);
         var before = this.Files();
         using var host = new ExecutionHost(this.Root);
-        var (preparation, unit) = session.PrepareRun(session.Take(), target switch { "host" => Target, "other" => Other, _ => target }, false, new(null, filter), host, TestContext.Current.CancellationToken);
+        var (preparation, check) = session.PrepareRun(session.Take(), target switch { "host" => Target, "other" => Other, _ => target }, false, new(null, filter), host, TestContext.Current.CancellationToken);
         Assert.Equal((row, end), (row, preparation.End.ToString()));
-        Assert.Equal(end == nameof(PreparationEnd.NoHost) ? null : end != nameof(PreparationEnd.Rejected), unit?.Output.Accepted);
-        Assert.Equal(unit?.Output.Accepted == true ? (source.Contains("#Test", StringComparison.Ordinal) ? 1 : 0) : null, preparation.Catalog?.Cases.Count);
+        Assert.Equal(end == nameof(PreparationEnd.NoHost) ? null : end != nameof(PreparationEnd.Rejected), check?.Document.Accepted);
+        Assert.Equal(check?.Document.Accepted == true ? (source.Contains("#Test", StringComparison.Ordinal) ? 1 : 0) : null, preparation.Catalog?.Cases.Count);
         Assert.Equal(row == "no supply" ? [nameof(DiagnosticCode.ArtifactPublicationFailed_Kd)] : [], preparation.Emission?.Diagnostics.Select(static x => x.Code) ?? []);
         Assert.Equal(made, Directory.Exists(this.Root));
         Assert.Equal(end == nameof(PreparationEnd.Ready) ? [preparation.Program!.Folder] : [], made ? Directory.GetDirectories(this.Root, "p*", SearchOption.AllDirectories) : []);
@@ -59,7 +59,7 @@ public sealed partial class ExecutionHostTest : IDisposable
     }
 
     // The unit's result is the one that a check records, and a rejected one that stands is taken: an accepted one is checked once more, since its compilation is
-    // gone, and a Faulted one stands for none.
+    // gone, and a Faulted one stands for none. What is checked hears that it is cancelled, and what stands does not ask.
     [Theory]
     [InlineData(Works, true, true)]
     [InlineData(Broken, true, false)]
@@ -76,14 +76,13 @@ public sealed partial class ExecutionHostTest : IDisposable
             static x => x.Identity.Value.EndsWith("main.kimi", StringComparison.Ordinal) ? new() : DiskReader.Read(x));
         using var host = new ExecutionHost(this.Root);
         var first = Prepare();
-        Assert.Equal(recorded, ReferenceEquals(first, Check()));
-        var again = Prepare();
-        Assert.Equal(checkedAgain, !ReferenceEquals(first, again));
-        Assert.Equal(first.Output.Diagnostics, again.Output.Diagnostics);
-        Assert.Equal(recorded, ReferenceEquals(first, Check()));
+        Assert.Equal(recorded, Record.Exception(Check) is null);
+        Assert.Equal(checkedAgain, Record.Exception(() => Prepare(true)) is OperationCanceledException);
+        Assert.Equal(first.Document.Units[0].Diagnostics, Prepare().Document.Units[0].Diagnostics);
+        Assert.Equal(recorded, Record.Exception(Check) is null);
 
-        CheckedUnit Prepare() => session.PrepareRun(snapshot, Target, false, default, host, TestContext.Current.CancellationToken).Unit!;
-        CheckedUnit Check() => session.Check(snapshot, Target, CheckMode.Test, false, TestContext.Current.CancellationToken);
+        SnapshotCheck Prepare(bool cancelled = false) => session.PrepareRun(snapshot, Target, false, default, host, cancelled ? new(true) : TestContext.Current.CancellationToken).Check!;
+        void Check() => session.Check(snapshot, Target, CheckMode.Test, false, new(true));
     }
 
     // A server without a folder says what the system said, and has one the next time if it can.
@@ -94,8 +93,8 @@ public sealed partial class ExecutionHostTest : IDisposable
         var session = this.Open(Works);
         File.WriteAllText(this.Root, string.Empty);
         using var host = new ExecutionHost(this.Root);
-        var (failed, unit) = session.PrepareRun(session.Take(), Target, false, default, host, TestContext.Current.CancellationToken);
-        Assert.Equal((PreparationEnd.Failed, true, 1), (failed.End, unit!.Output.Accepted, failed.Catalog!.Cases.Count));
+        var (failed, check) = session.PrepareRun(session.Take(), Target, false, default, host, TestContext.Current.CancellationToken);
+        Assert.Equal((PreparationEnd.Failed, true, 1), (failed.End, check!.Document.Accepted, failed.Catalog!.Cases.Count));
         Assert.Contains(this.Root, failed.Text, StringComparison.Ordinal);
         File.Delete(this.Root);
         Assert.Equal(PreparationEnd.Ready, session.PrepareRun(session.Take(), Target, false, default, host, TestContext.Current.CancellationToken).Preparation.End);
@@ -135,6 +134,18 @@ public sealed partial class ExecutionHostTest : IDisposable
         GC.Collect();
         Assert.False(compilation.IsAlive);
         Assert.Equal(["works"], program.Catalog.Cases.Select(static x => x.Name));
+    }
+
+    // One that was stopped while it waited for another starts nothing.
+    [Fact]
+    public async Task AStoppedRunBeginsNothing()
+    {
+        Assert.SkipUnless(TargetProfile.Host == TargetProfile.Windows, NotHere);
+        this.Open(Works);
+        using var host = new ExecutionHost(this.Root);
+        var began = new List<RunPhase>();
+        var result = await host.Run(this.Prepare(host).Program, default, began.Add, static _ => { }, new(true));
+        Assert.Equal((RunEnd.Stopped, 0), (result.End, began.Count));
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

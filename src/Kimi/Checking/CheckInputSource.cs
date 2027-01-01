@@ -108,6 +108,9 @@ internal sealed class SourceContent
     /// <summary>Gets the text of a document behind that mark; with <see cref="Marked"/> it identifies a text without a digest.</summary>
     public string Body => this.Marked && !this.HasBom ? this.Text![1..] : this.Text!;
 
+    // That of a source of the library, which is read as the library's (WrittenDeclarations.Of).
+    private string Path { get; init; } = string.Empty;
+
     // Whether the content has compiler bytes.
     private bool Encodable => this.Text is null || UnicodeNameHelper.IsWellFormed(this.Text);
 
@@ -123,6 +126,13 @@ internal sealed class SourceContent
     /// <returns>The content.</returns>
     public static SourceContent FromText(string text, bool hasBom)
         => new(null, text, hasBom);
+
+    /// <summary>Creates content from a source of the library.</summary>
+    /// <param name="path">The path that its places have.</param>
+    /// <param name="text">The text.</param>
+    /// <returns>The content.</returns>
+    public static SourceContent FromLibrary(string path, string text)
+        => new(null, text, false) { Path = path };
 
     /// <summary>Gets the compiler bytes: the file bytes, or the BOM followed by the UTF-8 text (SPEC 23.2.1).</summary>
     /// <returns>The bytes, computed once.</returns>
@@ -167,7 +177,7 @@ internal sealed class SourceContent
     /// <param name="kimigayo">The silent compiler service.</param>
     /// <returns>The declarations.</returns>
     /// <exception cref="DecoderFallbackException">The disk bytes are not valid UTF-8.</exception>
-    public WrittenDeclarations Declarations(Kimigayo kimigayo) => this.declarations ??= WrittenDeclarations.Of(kimigayo, this.CreateDocument(string.Empty));
+    public WrittenDeclarations Declarations(Kimigayo kimigayo) => this.declarations ??= WrittenDeclarations.Of(kimigayo, this.CreateDocument(this.Path));
 
     /// <summary>Tells what the Conditions of a module exclude of the text. It is kept for the values last asked for: one content has others for another target, Debug
     /// setting or module.</summary>
@@ -184,7 +194,7 @@ internal sealed class SourceContent
 
         if (this.excluded is not { } kept || !kept.Conditions.SequenceEqual(conditions))
         {
-            this.excluded = kept = WrittenDeclarations.Excluded(kimigayo, this.CreateDocument(string.Empty), conditions);
+            this.excluded = kept = WrittenDeclarations.Excluded(kimigayo, this.CreateDocument(this.Path), conditions);
         }
 
         return kept;

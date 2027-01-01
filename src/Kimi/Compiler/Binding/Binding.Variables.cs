@@ -144,10 +144,10 @@ public sealed partial class Binding
             }
 
             // PLAN G2166: with no Type from its initializer (it failed or rests), the local's omitted Origins rest on that initializer
-            // (InferLocalOrigins).
-            if (symbol.Kind == BindingSymbolKind.Local && declared is not null && variable.InitializerKoto is not null)
+            // (InferLocalOrigins). A local without an initializer gives its own Type: each omitted Origin is a region of it (SPEC 15.4.2).
+            if (symbol.Kind == BindingSymbolKind.Local && declared is not null)
             {
-                declared = this.InferLocalOrigins(declared, inferred, variable, scope, slot);
+                declared = this.InferLocalOrigins(declared, variable.InitializerKoto is null ? declared : inferred, variable, scope, slot);
             }
 
             if (symbol.Kind == BindingSymbolKind.Local)

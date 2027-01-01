@@ -65,18 +65,11 @@ public sealed partial class Binding
         }
     }
 
-    private static bool CanInitializeLocal(Koto node, BindingScope scope)
-    {
-        node = KotoHelper.UnwrapParentheses(node);
-        if (HirTables.Symbol(node) is not { Kind: BindingSymbolKind.Local, Declaration: FieldKoto, Scope: var declarationScope })
-        {
-            return false;
-        }
-
-        // Source scopes deliberately have no function owner. Nested functions cannot assign
-        // these locals; CFG alone decides first placement for a local in its own body.
-        return ReferenceEquals(declarationScope.Function, scope.Function);
-    }
+    // SPEC 13.7.1, 15.4.4: the local that `node`, an assignment, assigns as a whole; null for any other node. The one test of an assignment that may
+    // initialize a local, which its write permission (CheckDestination) and the relations formed in it (Initializes) both ask.
+    private static BindingSymbol? AssignedLocal(Koto node)
+        => node is BinaryKoto { Akind: KotoKind.Equals } write &&
+            HirTables.Symbol(KotoHelper.UnwrapParentheses(write.Left)) is { Kind: BindingSymbolKind.Local, Declaration: FieldKoto } local ? local : null;
 
     // SPEC 12.3: an unfitted literal is an untyped literal or literal-only expression still waiting for its Type. An operation already
     // asked for its operands (BindOperands leaves it Unresolved) is none, and is not walked again: nested operations are read on the way in.

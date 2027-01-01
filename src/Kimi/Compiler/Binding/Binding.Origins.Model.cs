@@ -421,9 +421,9 @@ public sealed class OriginParameter(string name, int slot, BoundOrigin origin, S
     }
 }
 
-/// <summary>An associated projection that a declaration's storage has (<see cref="DeclarationSchema.Kept"/>), with what a <see cref="GenericSlot"/> says of a Type argument.</summary>
+/// <summary>An associated projection that a declaration's Fields name (<see cref="DeclarationSchema.Kept"/>), with what a <see cref="GenericSlot"/> says of a Type argument.</summary>
 /// <param name="Projection">The projection, over the declaration's own parameters.</param>
-/// <param name="Variance">Its variance in the storage.</param>
+/// <param name="Variance">Its variance in the Fields.</param>
 /// <param name="Layers">What stands above it there.</param>
 /// <param name="Carried">Whether it is only part of what the declaration's premises give (<see cref="Binding"/>.StandsAt).</param>
 internal record struct KeptProjection(BoundType Projection, OriginVariance Variance, PositionLayers Layers, bool Carried);
@@ -435,9 +435,9 @@ public sealed class DeclarationSchema(GenericSlot[] slots, OriginParameter[] ori
 
     public IReadOnlyList<OriginParameter> Origins { get; } = origins;
 
-    // SPEC 15.3.5, 15.6 (PLAN G4072): each associated projection that the declaration's storage has, also in the declared Types that it stores, over the declaration's own
-    // parameters. For Loans each is one more Type argument, after the declared ones: it stands where the storage puts it and is at an instance what the projection is there. One that
-    // a callable's signature alone names is none. Found by the slot fixed point (Binding.AccumulateLayers), in the order of the first meeting; empty until the conformances
+    // SPEC 15.3.5, 15.6 (PLAN G4072): each associated projection that the declaration's Fields name, also in the declared Types that they store, over the declaration's own
+    // parameters. For Loans each is one more Type argument, after the declared ones: it stands where the Fields put it and is at an instance what the projection is there. One that
+    // a callable's signature alone names has layers that say so: a value carries nothing at it, and a call passes Loans on (OriginPlace.Held). Found by the slot fixed point (Binding.AccumulateLayers), in the order of the first meeting; empty until the conformances
     // stand (Binding.KeepProjections).
     internal List<KeptProjection> Kept { get; } = [];
 

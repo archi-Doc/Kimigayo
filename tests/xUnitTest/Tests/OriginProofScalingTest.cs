@@ -200,7 +200,8 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     // SPEC 15.3.6, 15.4.4, 15.6.1 (the owner's O-799 (P); PLAN G2188): a `let` slot that waits for its body's end, in five forms of size n,
     // each valid: one waiting slot over a `var` chain of n, n slots each over its own `var`, one slot over a `var` ring of n, n equality
     // comparisons over one waiting slot (each is decided at the close by one find of its other direction, ComparedRowHolds), and a chain
-    // of n slots, each equal to the one before and bounding a further slot (each reads the waiting slot in one step, WaitingValue). Each
+    // of n slots, each equal to the one before and bounding a further slot (each reads the waiting slot in one step, WaitingValue); and, in two more,
+    // n locals that assignments in two branches initialize, each by itself (given) or each from the one before (given-chain; 15.4.4). Each
     // region is published once (CloseMembers), and the steps and region reads grow linearly (n = 16 to 128, asserted).
     [Theory]
     [InlineData("chain")]
@@ -208,6 +209,8 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     [InlineData("ring")]
     [InlineData("compared")]
     [InlineData("equal")]
+    [InlineData("given")]
+    [InlineData("given-chain")]
     public void AWaitingCloseGrowsLinearly(string form)
     {
         int[] sizes = [16, 32, 64, 128];
@@ -2923,7 +2926,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         var source = new StringBuilder("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n" +
             "struct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n" + LocalOriginClauseTest.EqlType +
             "func f(p: ref/i32, y: ref/i32, w: ref/i32, q: ref/i32) -> i32\n    p outlives y\n    y outlives p\n    y outlives w\n    q outlives p\n    p outlives q\n");
-        for (var i = 0; i < (form is "compared" or "equal" ? 1 : n); i++)
+        for (var i = 0; i < (form is "chain" or "own" or "ring" ? n : 1); i++)
         {
             source.Append($"    var c{i} = y\n");
         }
@@ -2941,6 +2944,8 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
                 "own" => $"    c{i} = y\n    let d{i} = func [g{i}@move] (z: ref{{x{i}}}/i32) -> ref{{w}}/i32 => z\n",
                 "ring" => $"    c{i} = c{(i + 1) % n}\n",
                 "compared" => $"    let d{i} = func [] (z: uniq/ref{{x0}}/i32) -> i32 => 0\n    let k{i}: (uniq/ref{{q}}/i32) -> i32 = d{i}@move\n",
+                "given" => $"    let v{i}: ref/i32\n    if p@follow > {i}\n        v{i} = p\n    else\n        v{i} = q\n",
+                "given-chain" => $"    let v{i}: ref/i32\n    if p@follow > {i}\n        v{i} = {(i == 0 ? "p" : $"v{i - 1}")}\n    else\n        v{i} = q\n",
                 _ => $"    let h{i}: (Option<D{{origin v{i}}}>, Option<Eql{{a: v{i}, b: {(i == 0 ? "x0" : "v" + (i - 1))}}}>) = (.None, .None)\n    let m{i}: Option<C{{v{i}}}> = .None\n    let k{i}: Option<C{{origin t{i}}}> = m{i}@move\n",
             });
         }
