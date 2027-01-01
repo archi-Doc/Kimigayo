@@ -122,7 +122,7 @@ internal static partial class AnswerText
         var said = (answer.ReadAt, state.Candidate) switch
         {
             ({ } at, _) => (answer.EarlierOf is not null && state.Now ? "the files on the disk now, which are those of that run" : $"the files as they were at {Time(at)}") + Besides(state),
-            (_, true) => "a candidate; what was changed in the files since it was made is not in it",
+            (_, true) => "a candidate; what was changed in the files since its edits began is not in it",
             _ => "as you saw it before; what was changed in the files since is not in it",
         };
         return $" State {state.Number}: {said}.{(answer.ReadAt is null || state.Now ? string.Empty : " The files were not read for this answer.")}";

@@ -11,7 +11,6 @@ internal sealed class Lineage
 {
     private readonly Dictionary<string, List<string>> bases = []; // Of each candidate; the one from which it was made last comes first.
     private readonly Dictionary<string, HashSet<SourceIdentity>> documents = []; // Of each candidate.
-    private readonly HashSet<string> edited = []; // The candidates that edits have made since they last stood.
     private readonly List<(string Id, Standing By)> stood = []; // In the order of each one's last time.
 
     private enum Standing : byte
@@ -20,6 +19,9 @@ internal sealed class Lineage
         Found,
         Applied,
     }
+
+    /// <summary>Gets each document that the list of any candidate has, as long as the project is remembered.</summary>
+    public IEnumerable<SourceIdentity> Documents => this.documents.Values.SelectMany(static x => x).Distinct();
 
     /// <summary>Tells whether the client made a state by edits; the disk may have been that state, too.</summary>
     /// <param name="id">The state's identity.</param>
@@ -56,15 +58,10 @@ internal sealed class Lineage
         return chain.Find(since.Contains);
     }
 
-    /// <summary>Gives the documents that a candidate has otherwise than the files had when the client's edits of them began: those of each time that it was made.</summary>
+    /// <summary>Gives the documents that a candidate has otherwise than the files: those of each time that it was made.</summary>
     /// <param name="candidate">The candidate's identity.</param>
     /// <returns>The documents; none of a state that no edits made.</returns>
     public IReadOnlyCollection<SourceIdentity> DocumentsOf(string candidate) => this.documents.GetValueOrDefault(candidate, []);
-
-    /// <summary>Gives those of them that who goes on from the candidate has otherwise, too: none where the files were the candidate after edits last made it.</summary>
-    /// <param name="candidate">The candidate's identity.</param>
-    /// <returns>The documents; none of a state that no edits made.</returns>
-    public IReadOnlyCollection<SourceIdentity> DocumentsSince(string candidate) => this.edited.Contains(candidate) ? this.DocumentsOf(candidate) : [];
 
     /// <summary>Records that edits made a state.</summary>
     /// <param name="base">The identity of the state that was edited.</param>
@@ -73,7 +70,6 @@ internal sealed class Lineage
     public void Make(string @base, string candidate, IEnumerable<SourceIdentity> documents)
     {
         this.documents[candidate] = [.. documents];
-        this.edited.Add(candidate);
         var all = this.bases.GetValueOrDefault(candidate, []);
         all.Remove(@base);
         all.Insert(0, @base);
@@ -91,7 +87,6 @@ internal sealed class Lineage
 
     private void Stand(string id, Standing by)
     {
-        this.edited.Remove(id);
         this.stood.Remove((id, by));
         this.stood.Add((id, by));
     }

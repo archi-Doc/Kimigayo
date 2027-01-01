@@ -72,7 +72,7 @@ public sealed partial class McpApplyTest
         var before = this.client.Held.States[0].Snapshot;
         var candidate = Snapshot.Close(Kimi.Kimigayo.CreateSilent(), project.Input, x => x == InputKey.File(this.In("A.kimi")) ? new() { Content = SourceContent.FromText("// A\ud800", false) } : before.Read(x));
         var state = this.client.StateOf(candidate, project);
-        this.client.Keep(this.client.With([state], this.client.Held.States[0]), this.client.Held.States[0], false, [], this.client.Number(), state);
+        this.client.Keep(this.client.With([state], this.client.Held.States[0]), this.client.Held.States[0], false, [], this.client.Number(), (state, []));
         var (text, json, failed, sent) = this.applies.Call(JsonSerializer.SerializeToElement(new { project = "App.kimiproj", from = s0, candidate = state.Id, documents = new { write = (string[])["A.kimi"], delete = (string[])[] }, answer = 2 }), null, CancellationToken.None);
         Assert.Equal("FAILED, invalid edits (argument \"candidate\"): The edit of A.kimi would divide a character that is two UTF-16 units.\nNothing was written.\n", text);
         McpTestClient.AssertForms(JsonElement.Parse(json), text, AnswerPage.Maximum, "apply");

@@ -337,7 +337,7 @@ public sealed partial class McpRunTest
             TESTS FAILED of candidate #2: 5 in all, 5 selected, 4 ended by themselves, 2 passed; 1 failed, 1 aborted, 1 timed out.
             """;
         const string Rest = """
-            Run 7c1e-2 took n s with its check and build. State #2: a candidate; what was changed in the files since it was made is not in it.
+            Run 7c1e-2 took n s with its check and build. State #2: a candidate; what was changed in the files since its edits began is not in it.
             Project C:/work/App/App.kimiproj, target x86_64-pc-windows-msvc, Debug false. Files are named from C:/work/App.
 
             CASES that did not pass (3):

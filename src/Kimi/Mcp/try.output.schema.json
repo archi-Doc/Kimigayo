@@ -179,7 +179,7 @@
         "target": { "type": "string" },
         "debug": { "const": true },
         "at": { "$ref": "#/$defs/number" },
-        "documents": { "type": "array", "items": { "type": "string" }, "description": "Those that it has otherwise than the files had when your edits began, for the person who allows the call. Absent where there is none." }
+        "documents": { "type": "array", "items": { "type": "string" }, "description": "Those that it has otherwise than the files, now or when your edits began, for the person who allows the call. Absent where there is none." }
       }
     },
     "noRun": { "type": "string", "description": "Of such a candidate: why no request to run its tests is handed out." },

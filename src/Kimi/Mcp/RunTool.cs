@@ -206,7 +206,7 @@ internal sealed class RunTool(ClientStates client, Executions executions, Func<T
         var head = new RunHead(ClientStates.Describe(state, kept.Held, now, null), at, now ? client.Known.ChangedIn(state.Snapshot) : null, kept.Held.Names(kept.Released));
         client.Hold(kept, state, now);
         tell(new(head, state, now ? client.Readings : null));
-        var documents = now ? [] : client.DocumentsOf(state, kept.Held, null).ToArray();
+        var documents = now ? [] : client.DocumentsOf(state, kept.Held, null);
         var subject = new RunSubject(new(project.Input, state.Id, target, debug, asked.Choice), now, project.Lineage.IsCandidate(state.Id), at, head.State.Number, documents);
         if (!executions.Ask(execution, subject, again))
         {
