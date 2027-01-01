@@ -66,6 +66,7 @@ public class InlineLayoutTest
     [InlineData("struct P\n    var a: i32 = 0\n    var next: P\n", "InvalidInlineLayout_Kd")]
     [InlineData("contract K<X>\n    func k(self: ref/Self) -> i32\nstruct R\n    Self is K<i32\n    var next: R\n    public func k(self: ref/Self) -> i32 => 0\npublic func main() => ()\n", "InvalidInlineLayout_Kd|MissingSyntax_Kd")]
     [InlineData("contract K<X>\n    func k(self: ref/Self) -> i32\nstruct R\n    Self is K<i32>\n    var next: R\n    public func k(self: ref/Self) -> i32 => 0\npublic func main() => ()\n", "InvalidInlineLayout_Kd")]
+    [InlineData("contract Named\n    associate Label\ncontract Carrier\n    associate Load\nstruct Box<T>\n    public let one: T\n    Self is Named when T is Named\n        associate Named.Label is T.(Named).Label\nstruct Hold<T, U>\n    T is Carrier\n    T.(Carrier).Load is Named\n    T.(Carrier).Load is Box<U>\n    public let head: Box<U>.(Named).Label\nstruct Me\n    Self is Named\n    associate Named.Label is Me\nstruct Car\n    Self is Carrier\n    associate Carrier.Load is Box<Loop>\nstruct Loop\n    Self is Named\n    associate Named.Label is Loop\n    public let h: Hold<Car, Loop>\npublic func main() => ()\n", "InvalidInlineLayout_Kd|InvalidInlineLayout_Kd")] // d8-inline-i (PLAN G4270): `Hold` stores `Box<U>.Label`, `U.Label` by the identity of `T.Load` alone, which is Loop itself
     public void ASplitStructsInlineCycleIsItsOwnRecord(string source, string records)
     {
         var c = MinimalEmissionTest.Analyze(source);

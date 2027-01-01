@@ -101,11 +101,13 @@ public sealed partial class MirBorrowsTest
         Assert.Equal(early, Cells(WrittenLate("Console.writeLine(shown)", "()") + declarations));
     }
 
-    // The same where no line says that `C` is `Work`: the Field that names `C.Other` fails, and what `Desk` has from `Tray` in another Field stands.
+    // Where no line says that `T` and `C` are `Work`, `C.Item` is no Type in `Desk`, which keeps none of it: the Fields have their records, and the use has none that rests on them (DECISIONS Q13). Where both say it, the use has its own.
     [Theory]
-    [InlineData("", "21:22 UnprovenConstraint_Kd; 22:23 UnprovenConstraint_Kd")]
-    [InlineData("    var other: Option<C.(Work).Other> = .None\n", "21:22 UnprovenConstraint_Kd; 22:23 UnprovenConstraint_Kd; 24:23 UnprovenConstraint_Kd")]
-    public void AStoredProjectionStandsBesideAFieldThatFails(string field, string records)
+    [InlineData("", "", "", "21:22 UnprovenConstraint_Kd; 22:23 UnprovenConstraint_Kd", "21:22 UnprovenConstraint_Kd; 22:23 UnprovenConstraint_Kd")]
+    [InlineData("", "", "    var other: Option<C.(Work).Other> = .None\n", "21:22 UnprovenConstraint_Kd; 22:23 UnprovenConstraint_Kd; 24:23 UnprovenConstraint_Kd", "21:22 UnprovenConstraint_Kd; 22:23 UnprovenConstraint_Kd; 24:23 UnprovenConstraint_Kd")]
+    [InlineData("    T is Work\n", "    C is Work\n", "", "6:9", "")]
+    [InlineData("    T is Work\n", "    C is Work\n", "    var other: Option<C.(Work).Other> = .None\n", "6:9", "")]
+    public void AStoredProjectionIsKeptWhereItIsAType(string tray, string desk, string field, string late, string early)
     {
         var declarations = $$"""
             contract Work
@@ -118,10 +120,10 @@ public sealed partial class MirBorrowsTest
                 let earlier: Slice<ref{w}/string>{d}
                 public init(earlier: Slice<ref{w}/string>{d}) => self.earlier = earlier
             struct Tray<T>
-                public let item: T.(Work).Item
+            {{tray}}    public let item: T.(Work).Item
                 public init(item: T.(Work).Item) => self.item = item@move
             struct Desk<C>
-            {{field}}    let tray: Tray<C>
+            {{desk}}{{field}}    let tray: Tray<C>
                 public init(tray: Tray<C>) => self.tray = tray@move
                 public func close(self: Self) -> Tray<C>
                     let me = self@move
@@ -131,8 +133,58 @@ public sealed partial class MirBorrowsTest
 
             """;
         string Written(string inside, string outside) => WrittenLate(inside, outside).Replace(".open()", ".close().item@move", StringComparison.Ordinal) + declarations;
-        Assert.Equal("6:9; " + records, Cells(Written("()", "Console.writeLine(shown)")));
-        Assert.Equal(records, Cells(Written("Console.writeLine(shown)", "()")));
+        Assert.Equal(late, Cells(Written("()", "Console.writeLine(shown)")));
+        Assert.Equal(early, Cells(Written("Console.writeLine(shown)", "()")));
+    }
+
+    // SPEC 8.2.3, 8.6.1 (PLAN G4270): the same where the label of the box is a projection of another Contract, or holds one: no line of `Desk` names `U.Tag`, but what `C.Load is Named` gives stores it.
+    [Theory]
+    [InlineData("T.(Tagged).Tag", "variable", "item")]
+    [InlineData("(T.(Tagged).Tag, i32)", "variable.0", "(item, 1)")]
+    public void AStoredProjectionOfAnotherContractIsKept(string label, string place, string made)
+    {
+        var program = WrittenLate("()", "Console.writeLine(shown)").Replace("variable@follow", place + "@follow", StringComparison.Ordinal) + $$"""
+            contract Tagged
+                associate Tag
+            contract Named
+                associate Label
+            contract Carrier
+                associate Load
+            struct Box<T>
+                public let one: T
+                Self is Named when T is Tagged
+                    associate Named.Label is {{label}}
+            struct Fill {origin a, origin w, origin d}
+                Self is Tagged
+                associate Tagged.Tag is uniq{a}/ref{w}/string
+                let earlier: Slice<ref{w}/string>{d}
+                public init(earlier: Slice<ref{w}/string>{d}) => self.earlier = earlier
+            struct Cart {origin a, origin w, origin d}
+                Self is Carrier
+                associate Carrier.Load is Box<Fill{a: a, w: w, d: d}>
+                let earlier: Slice<ref{w}/string>{d}
+                public init(earlier: Slice<ref{w}/string>{d}) => self.earlier = earlier
+            struct Tray<T, U>
+                T is Carrier
+                T.(Carrier).Load is Named
+                T.(Carrier).Load is Box<U>
+                public let item: Box<U>.(Named).Label
+                public init(item: Box<U>.(Named).Label) => self.item = item@move
+            struct Desk<C, U>
+                C is Carrier
+                C.(Carrier).Load is Named
+                C.(Carrier).Load is Box<U>
+                let tray: Tray<C, U>
+                public init(item: Box<U>.(Named).Label) => self.tray = Tray<C, U>.init(item@move)
+                public func open(self: Self) -> Box<U>.(Named).Label
+                    let me = self@move
+                    return me.tray.item@move
+            func start(lines: Slice<ref{origin w}/string>{origin d}, item: uniq{origin a}/ref{w}/string) -> Desk<Cart{a: a, w: w, d: d}, Fill{a: a, w: w, d: d}>
+                return Desk<Cart{a: a, w: w, d: d}, Fill{a: a, w: w, d: d}>.init({{made}})
+
+            """;
+        Assert.Equal("6:9", Cells(program));
+        Assert.Equal(string.Empty, Cells(program.Replace("= given@ref", "= fallback@ref", StringComparison.Ordinal)));
     }
 
     // The same with the item behind a raw pointer that the desk keeps: what a stored projection has behind a raw layer counts as what a Field writes there.
