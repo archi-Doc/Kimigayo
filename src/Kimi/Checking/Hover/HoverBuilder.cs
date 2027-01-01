@@ -149,12 +149,13 @@ internal sealed partial class HoverBuilder(SemanticQuery query)
             }
 
             // A synthesized call names no token: a pinned call (a range's, a formatting write's) has no Method, and an unpinned one's (a
-            // loop's entry and step) spans its consumer, which owns no hover of its own.
+            // loop's entry and step) spans its consumer, which owns no hover of its own. The base call that a constructor omits spans its
+            // signature, whose Name is the constructor's.
             if (node is IdentifierNameKoto identifier && Written(source, identifier))
             {
                 this.Add(source, node.Span, Effective(node), 1);
             }
-            else if (node is InvocationKoto call && Name(call.Method) is { } name && (name is not IdentifierNameKoto named || Written(source, named)))
+            else if (node is InvocationKoto call && Name(call.Method) is { } name && (name is IdentifierNameKoto named ? Written(source, named) : name is not SyntaxFormKoto || name.Span.Length == "base".Length))
             {
                 this.Add(source, name.Span, call, 3);
             }
