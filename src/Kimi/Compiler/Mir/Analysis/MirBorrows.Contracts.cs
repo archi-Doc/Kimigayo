@@ -87,7 +87,8 @@ internal sealed partial class MirBorrows
         foreach (var (p, at) in this.standPairs)
         {
             var origin = types.PlaceOrigin(places[p]);
-            this.graphNodes.Add(origin is null || !this.Stays(origin) ? (short)-1 : drop is null ? (short)at : contract.Nodes(0)[at]);
+            var node = drop is null ? (short)at : contract.Nodes(0)[at];
+            this.graphNodes.Add(origin is not null && this.Stays(origin) ? node : (short)-1);
             this.graphBits.Add((places[p].Takes, places[p].Many));
             this.AddStanding(origin, numbered);
         }
