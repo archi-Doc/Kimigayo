@@ -291,14 +291,18 @@ public sealed partial class MirBuildTest
 
     // SPEC 6.4.5, 8.6.2, 9.6.1 (PLAN G83): the receiver that a default's copy closes by an inherited witness borrows the base in the
     // requirement receiver's own Semantics (TyCtxt.ProjectedReceiver): the call runs and lends alike with another, so its Type alone shows it.
+    // It stands in the copy, also where the call is not the default's first operation: a region is entered at its first location alone (MirViolation.Entry; PLAN G4375).
     [Theory]
-    [InlineData("ref", SemanticsKind.Ref)]
-    [InlineData("objref", SemanticsKind.ObjRef)]
-    public void ACopysInheritedReceiverKeepsItsSemantics(string word, SemanticsKind semantics)
+    [InlineData("ref", SemanticsKind.Ref, "v.peek()")]
+    [InlineData("objref", SemanticsKind.ObjRef, "v.peek()")]
+    [InlineData("ref", SemanticsKind.Ref, "2 + v.peek()")]
+    [InlineData("objref", SemanticsKind.ObjRef, "2 + v.peek()")]
+    [InlineData("ref", SemanticsKind.Ref, "if v.peek() > 0 => v.peek() else => 3")]
+    public void ACopysInheritedReceiverKeepsItsSemantics(string word, SemanticsKind semantics, string value)
     {
         var body = Body(
             $"contract Peek: ObjectPayload\n    func peek(self: {word}/Self) -> i32\nopen struct Base\n    Self is Peek\n    public init() => ()\n    public func peek(self: {word}/Self) -> i32 => 1\n" +
-            $"struct Leaf : Base\n    public init() : base() => ()\nfunc show<T>(v: {word}/T, n: i32 = v.peek()) -> i32\n    T is Peek\n    return n\nfunc run(v: {word}/Leaf) -> i32 => show(v)\npublic func main() => ()\n",
+            $"struct Leaf : Base\n    public init() : base() => ()\nfunc show<T>(v: {word}/T, n: i32 = {value}) -> i32\n    T is Peek\n    return n\nfunc run(v: {word}/Leaf) -> i32 => show(v)\npublic func main() => ()\n",
             "run");
         Assert.Equal(
             [semantics],
