@@ -733,7 +733,7 @@ public sealed class McpApplyAnswerTest : IAsyncLifetime
         {
             // It is not answered, but what it wrote is known, and so is that it wrote all: the next answer tells no change, and the candidate is the disk's.
             var (next, _) = await this.client.TryAsync(new { project = "App.kimiproj" });
-            Assert.Equal((Number(json), 0, 3), (Number(next), next.GetProperty("changed").GetProperty("count").GetInt32(), next.GetProperty("answer").GetInt32()));
+            Assert.Equal((Number(json), 0, 4), (Number(next), next.GetProperty("changed").GetProperty("count").GetInt32(), next.GetProperty("answer").GetInt32()));
             this.client.EndInput();
         }
 

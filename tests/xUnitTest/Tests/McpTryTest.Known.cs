@@ -274,6 +274,33 @@ public sealed partial class McpTryTest
         Assert.Empty(await Told(client, "Bpp"));
     }
 
+    // The first answer on a project that shares a file with another one lets that one go with its last state. It names no change, so what the client knew of the file is
+    // not lost: the next answer names it.
+    [Fact]
+    public async Task AFileOfAProjectThatIsLetGoIsStillTold()
+    {
+        this.Project("Lib", "PackageId=\"lib\" PackageVersion=\"1\"", ("lib.kimi", Valid));
+        foreach (var name in (string[])["App", "Bpp"])
+        {
+            DependencyLock(this.Project(name, "Dependencies={" + Lib + "}", ("main.kimi", "// 1\n")));
+        }
+
+        this.Project("Other", string.Empty, ("main.kimi", "// 0\n"));
+        await using var client = new McpTestClient(this.directory);
+        await Begin(client);
+        var @base = Number((await client.TryAsync(new { project = "Other" })).Json);
+        for (var i = 1; i < 7; i++)
+        {
+            await client.TryAsync(new { project = "Other", @base, edits = new[] { new[] { new { document = "main.kimi", content = $"// {i}\n" } } } });
+        }
+
+        this.Write("Lib/lib.kimi", Valid + "// 1\n");
+        var (first, _) = await client.TryAsync(new { project = "Bpp" });
+        Assert.EndsWith("App.kimiproj", Assert.Single(first.GetProperty("released").EnumerateArray()).GetProperty("project").GetString(), StringComparison.Ordinal);
+        Assert.False(first.TryGetProperty("changed", out _));
+        Assert.Equal([this.Spelled("Lib/lib.kimi") + " Changed"], await Told(client, "Bpp"));
+    }
+
     // A project that was forgotten is told anew, though the client knows a file of it through another one: a list would say "none" of a file of which nothing is known.
     [Fact]
     public async Task AProjectToldAnewComparesWithNothing()
@@ -330,7 +357,7 @@ public sealed partial class McpTryTest
             var tool = new TryTool(new(this.directory));
             var told = new Dictionary<string, string?>(); // Of each file of which an answer spoke: its text when it was last told, null for none.
             var shown = new Dictionary<string, Dictionary<string, string>>(); // Of each state that an answer showed as the disk's, its files.
-            var (rests, last) = (new List<string>(), default(string));
+            var (rests, last, numbers) = (new List<string>(), default(string), new HashSet<int>());
             for (var i = 0; i < 24; i++)
             {
                 var text = random.Next(3) is > 0 and var version ? $"// {version}\n" : null;
@@ -377,6 +404,7 @@ public sealed partial class McpTryTest
                     return json;
                 }
 
+                Assert.True(numbers.Add(json.GetProperty("answer").GetInt32())); // Sent or not, each has its own.
                 (send ? sent : null)?.Invoke();
                 var (number, now, changed) = (Number(json), json.GetProperty("state").GetProperty("now").GetBoolean(), Changed(json));
                 if (now)

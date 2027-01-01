@@ -25,7 +25,7 @@ public sealed partial class Binding
     private readonly List<FunctionKoto> slotOriginals = new(); // VisitSlotTypes' virtual and override members of one struct (AddSlotMembers).
     private readonly HashSet<(SlotPropertyWork Work, BoundType Kept)> keptEdges = new(); // The kept Types whose edges to a work are there (KeptForm).
     private bool keptReady; // Whether the pass's conformances say what a stored projection is (KeepProjections).
-    private bool keptAsked; // Whether a declaration of the pass stores a projection, itself or in a declared Type.
+    private bool keptAsked; // Whether a Field of the pass names a projection, itself or in a declared Type.
     private uint slotWorkPass;
     private uint slotWorkConsumer;
     private int slotPhase; // SolveSlotProperties' phase: from 1 on, every way to a slot is known; in 3 every fact but Gives is final.

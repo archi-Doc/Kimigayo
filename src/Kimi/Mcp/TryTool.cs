@@ -59,7 +59,7 @@ internal sealed class TryTool(ClientStates client)
             var project = client.Select(asked.Project, asked.Base, stop);
             var session = project.Session;
             var from = asked.Base is null ? null : client.Find(asked.Base, "base", project);
-            var basis = from ?? client.StateOf(session.Take(), project);
+            var basis = from ?? client.StateOf(client.Read(project), project);
             var compared = asked.From is { } other ? client.Find(other, "from", project) : asked.Edits is null ? null : basis;
 
             // Edits change no project file, so a candidate has the targets of its base.
@@ -71,13 +71,15 @@ internal sealed class TryTool(ClientStates client)
             var (after, released) = client.With(made, basis, [.. compared is null ? Array.Empty<HeldState>() : [compared], .. (asked.Edits ?? []).SelectMany(static x => x).Where(static x => x.As is not null).Select(x => client.Find(x.As!, "as", project))]);
 
             var (below, earlier) = ((ProjectsBelow?)null, (CheckUnitResult[]?)null);
-            var answers = states.ConvertAll(Answer);
+            var wholes = states.ConvertAll(Whole);
+            var answer = client.Number(); // Behind the checks, and before it is asked what the client knows.
+            var answers = states.Zip(wholes, Answer).ToList();
             asked = asked with { Project = answers[0].Project, From = compared is null ? null : after.Number(project, compared.Id) };
             ChangedItem[] named = [];
             var (text, json) = answers is [var one] ? AnswerPage.Cut(one, asked with { Base = one.State.Number }, out named) : AnswerPage.Cut(ProposalsAnswer.Of([.. answers], asked));
             return (text, json, false, () =>
             {
-                client.Keep((after, released), basis, now, named.Select(static x => x.File), made);
+                client.Keep((after, released), basis, now, named.Select(static x => x.File), answer, made);
                 foreach (var (state, whole) in states.Zip(answers))
                 {
                     state.State.Begun[key] = whole;
@@ -86,7 +88,7 @@ internal sealed class TryTool(ClientStates client)
 
             // The whole answer on a state. A continuation shows more of the one that was begun, which is not made again. Only an answer about the disk's state
             // tells what changed: what is otherwise than the client last knew it, also where that is nothing.
-            TryAnswer Answer(AskedState x)
+            TryAnswer Whole(AskedState x)
             {
                 var (state, number, edited) = (x.State, after.Number(project, x.State.Id), x.Changes is null ? null : after.Number(project, basis.Id));
                 if (asked.Start is null || !state.Begun.TryGetValue(key, out var whole))
@@ -105,11 +107,17 @@ internal sealed class TryTool(ClientStates client)
                     };
                 }
 
+                return whole;
+            }
+
+            TryAnswer Answer(AskedState x, TryAnswer whole)
+            {
+                var (state, number) = (x.State, after.Number(project, x.State.Id));
                 var described = ClientStates.Describe(state, after, now, x.Changes is null ? null : basis);
-                var (request, none) = described is { Candidate: true, Now: false } ? client.Request(state, after, client.Answers + 1, x.Changes is null ? null : basis, null).For(number) : default;
+                var (request, none) = described is { Candidate: true, Now: false } ? client.Request(state, after, answer, x.Changes is null ? null : basis, null).For(number) : default;
                 return whole with
                 {
-                    Answer = client.Answers + 1,
+                    Answer = answer,
                     State = described,
                     Apply = request,
                     NoApply = none,
