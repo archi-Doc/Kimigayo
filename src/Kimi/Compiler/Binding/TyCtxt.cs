@@ -192,8 +192,8 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
     }
 
     // SPEC 8.6.2, 9.6.1: a requirement call on a Self with no abstract part makes its witness's call (RequirementImplementation), so where
-    // the witness is inherited (its BasePath) its receiver is a shared borrow of the base that declares it, of the requirement receiver's
-    // Origin (the core's Refused leaves only a `ref` receiver there): Signature's receiver slot, and the Type a default copy's receiver is
+    // the witness is inherited (its BasePath) its receiver is the borrow of the base that declares it, of the requirement receiver's
+    // Semantics and Origin (the core's Refused leaves only a shared one there): Signature's receiver slot, and the Type a default copy's receiver is
     // projected to (MirBuilder.Inline), as Binding's ProjectReceiver projects a selected call's; null for any other call.
     internal BoundType? ProjectedReceiver(BindingSymbol function, Subst subst)
     {
@@ -203,7 +203,7 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
         }
 
         return CallPlan.Parameter(binding, function, function.ReceiverIndex)?.Type is { } declared && this.Apply(declared, subst).Type is { } receiver
-            ? this.Reference(SemanticsKind.Ref, declaring, receiver.Origin) : null;
+            ? this.Reference(receiver.Semantics, declaring, receiver.Origin) : null;
     }
 
     // SPEC 8.15: the complete Type a Type takes in one Semantics case (Binding.CaseType): each pair layer of a binder the cases name the
