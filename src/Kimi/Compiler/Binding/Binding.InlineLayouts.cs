@@ -389,8 +389,8 @@ public sealed partial class Binding
         }
     }
 
-    // A summary part (SPEC 8.3.3): a pending projection is recorded only when it has evidence in the node's scope (HasEvidence). An unproven step, or a pending step over a
-    // constructed subject, is a dependent of the node's own requirement error (an instance's obligations make each substituted step
+    // A summary part (SPEC 8.3.3): a pending projection is recorded only when it has evidence in the node's scope (HasEvidence). Any other is
+    // a dependent of the node's own requirement error (an instance's obligations make each substituted step
     // formable). The parts are finitely many: an unbounded formable path repeats a Contract that supplies a conformance of a projection
     // of Self to itself, and such a Contract is refused at its declaration (SPEC 8.3.3; CheckRecursiveContracts), whose refused
     // Constraint supplies nothing (FailedClauseRead).

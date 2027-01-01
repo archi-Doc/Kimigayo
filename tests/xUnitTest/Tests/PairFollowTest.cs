@@ -668,7 +668,7 @@ public class PairFollowTest
     // PLAN G1122 (labels from SPEC 3.4.3, 7.3.3, 9.6.1, 13.5.5): a receiver selected through several safe layers in either order
     // (`uniq/(s/P)`, `s/(uniq/P)`) is one reference to the declaring Type, exclusive unless a layer or case is shared, as its concrete
     // `uniq/(uniq/P)` twin is; through one pair layer a member a base declares is projected as through a reference layer: its getter
-    // and shared method are valid, its update and assignment the concrete `uniq/D` twin's located limit (G1117). A Tuple element
+    // and shared method, its update and its assignment are valid. A Tuple element
     // through several layers is lent as a Field is (SPEC 13.5.6): `t.0@ref` and `t.0@uniq` valid in both orders and concrete, an
     // exclusive borrow through a shared case or layer or of a parameter's owned root invalid. PLAN G147 (2) (c) (R7 plan Z22; labels
     // from SPEC 3.4.3, 7.3.3, 13.5.5, 8.15): an exclusive receiver of a Type parameter below a concrete top layer, `uniq/(uniq/U)`,
@@ -773,9 +773,9 @@ public class PairFollowTest
     [InlineData("func g<s/T>(value: s/T, d: s/D)\n    s is uniq\n    let n = d.bonus", null)]
     [InlineData("func g<s/T>(value: s/T, d: s/D)\n    s is ref or uniq\n    let n = d.peekB()", null)]
     [InlineData("func g<s/T>(value: s/T, d: s/uniq{origin b}/D)\n    s is uniq\n    let n = d.bonus", null)]
-    [InlineData("func g<s/T>(value: s/T, d: s/D)\n    s is uniq\n    d.bonus += 1", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("func g<s/T>(value: s/T, d: s/D)\n    s is uniq\n    d.bonus = 1", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("func g(d: uniq/D)\n    d.bonus += 1", DiagnosticCode.Unsupported_Kd)]
+    [InlineData("func g<s/T>(value: s/T, d: s/D)\n    s is uniq\n    d.bonus += 1", null)]
+    [InlineData("func g<s/T>(value: s/T, d: s/D)\n    s is uniq\n    d.bonus = 1", null)]
+    [InlineData("func g(d: uniq/D)\n    d.bonus += 1", null)]
     [InlineData("func g<s/T>(value: s/T, d: s/D)\n    s is ref or uniq\n    d.bonus += 1", DiagnosticCode.SharedPathAccess_Kd)] // R7-M151, Q13 (recode): was InvalidAssignment_Kd
     [InlineData("func g<s/T>(value: s/T, d: uniq/s{origin b}/D)\n    s is ref or uniq\n    d.bumpB()", DiagnosticCode.SharedPathAccess_Kd)] // R7-M171, Q13 (recode): was NoApplicableOverload_Kd
     [InlineData("func g<s/T>(value: s/T, t: uniq/s{origin b}/(i32, i32))\n    s is uniq\n    let r = t.0@ref\n    t.1 = 4\n    let k = r@follow", null)]
