@@ -229,6 +229,7 @@ public sealed partial class Binding
     // no row (ProvenInSignature), nor yet what it may prove once the body's relations are complete (WaitsForValue).
     private void AddRow(BindingObligation obligation)
     {
+        Debug.Assert(!this.ClausesOpen || obligation.Longer is null, "No Origin relation is owed before the clauses that say its cases are bound (InternalInvariant; DECISIONS R7-M348).");
         if (this.ProvenInSignature(obligation))
         {
             return;
