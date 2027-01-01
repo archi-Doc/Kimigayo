@@ -77,9 +77,14 @@ public partial class TypeIdentityTest
     [InlineData("<W, X, V, P, R>(p: ref/P, r: ref/R, v: V) -> V", "W is X\n    P is Both<W, V>\n    R is Both<X, V>\n    return v@move", "U is i32", "")]
     [InlineData("<X, Y, P, R>(p: ref/P, r: ref/R)", "P is Knot<X, Y>\n    R is Knot<Y, X>\n    return", "U is i32", "")]
     [InlineData("<X, P>(p: ref/P)", "P is Grow<X, X>\n    return", "U is i32", "InvalidConstraint_Kd")]
+    [InlineData("<V, P, Q>(l: ref/i32, m: ref/i32, v: ref/V, p: ref/P)", "Q is Source\n    Q.Item is ref{l}/ref{m}/V\n    P is Deeper<Q.Item>\n    let y: i32 = v@follow", "U is i32", "")]
+    [InlineData("<V, P, Q>(l: ref/i32, v: ref/V, p: ref/P)", "Q is Source\n    Q.Item is ref{l}/V\n    P is Deeper<Q.Item>\n    let y: i32 = v@follow", "U is i32", "TypeMismatch_Kd")]
+    [InlineData("<T, P>(t: ref/T, a: ref/i32, p: ref/P)", "T is Lender\n    P is Show<T.Lent{a}>\n    let y: i32 = t.see()@follow", "U is i32", "")]
     public void ATargetIsThatOfWhatItsTypeIs(string signature, string body, string said, string codes)
         => Assert.Equal(codes, SaidCodes($"contract Show<s/U>\n    {said}\n    func show(self: ref/Self, x: s/U) -> ()\ncontract Make<s/U>\n    s is ref\n    func make(self: ref/Self) -> ref{{self}}/U\n" +
             "contract Both<s/U, V>\n    s is obj or rc\n    V is s/Plain\ncontract Knot<s/A, t/B>\n    s is ref\n    A is t/B\ncontract Grow<s/A, X>\n    s is owner or ref\n    X is Option<A>\n" +
+            "contract Deep<t/B>\n    B is i32\ncontract Deeper<s/U>: Deep<U>\n    s is ref\n" +
+            "contract Lender\n    associate Thing\n    associate Lent{origin o} is ref{o}/Self.Thing\n    func see(self: ref/Self) -> ref{self}/Self.Thing\n" +
             $"func f{signature}\n    {body}\n"));
 
     [Fact]
