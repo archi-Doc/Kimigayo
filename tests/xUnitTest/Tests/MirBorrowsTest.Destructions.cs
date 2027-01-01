@@ -19,6 +19,79 @@ namespace XunitTest;
 /// by design until U1; every other row holds on dev and must hold after.</summary>
 public sealed partial class MirBorrowsTest
 {
+    // A Log's `drop` reads the count that it borrows, a Guard's and a Meter's write it; what else has a `drop` tells its end.
+    private const string GivenShapes = """
+        func take<T>(value: T) => ()
+        func tie {origin p} (pair: uniq/(ref{p}/i32, Log{p})) => pair@follow.1.count = pair@follow.0
+        struct Log {origin a}
+            public var count: ref{a}/i32
+            public init(count: ref{a}/i32) => self.count = count
+            drop => Console.writeLine("log \(self.count@follow)")
+        struct Guard {origin q}
+            public let sum: uniq{q}/i32
+            public init(sum: uniq{q}/i32) => self.sum = sum@move
+            drop => self.sum@follow += 100
+        struct Meter {origin q}
+            public let at: uniq{q}/i32
+            public var step: i32
+            public init(at: uniq{q}/i32)
+                self.at = at@move
+                self.step = 3
+            drop => self.at@follow += self.step
+        struct Two<T> {origin a}
+            public let list: T
+            public let log: Log{a}
+            public init(list: T, log: Log{a})
+                self.list = list@move
+                self.log = log@move
+        struct Desk {origin a, origin b}
+            public let count: ref{a}/i32
+            public let log: Log{b}
+            public init(count: ref{a}/i32, log: Log{b})
+                self.count = count
+                self.log = log@move
+        open struct OpenDesk {origin a, origin b}
+            public let count: ref{a}/i32
+            public let log: Log{b}
+            public init(count: ref{a}/i32, log: Log{b})
+                self.count = count
+                self.log = log@move
+        struct Related {origin a, origin b}
+            a outlives b
+            public let count: ref{a}/i32
+            public let log: Log{b}
+            public init(count: ref{a}/i32, log: Log{b})
+                self.count = count
+                self.log = log@move
+        struct Both {origin q}
+            public let count: ref{q}/i32
+            public let log: Log{q}
+            public init(count: ref{q}/i32, log: Log{q})
+                self.count = count
+                self.log = log@move
+        struct Room {origin q, origin r}
+            public var guard: Guard{q}
+            public let rest: (i32, Log{r})
+            public init(guard: Guard{q}, rest: (i32, Log{r}))
+                self.guard = guard@move
+                self.rest = rest@move
+        struct Look<T>
+            let value: raw/T
+            public init(value: ref/T)
+                unsafe => self.value = value@follow@raw
+            drop => Console.writeLine("look")
+        struct Show {origin s, origin t}
+            public let at: uniq{s}/ref{t}/i32
+            public init(at: uniq{s}/ref{t}/i32) => self.at = at@move
+            drop => Console.writeLine("show \(self.at@follow@follow)")
+        group Total
+            public var sum: i32 = 1
+        struct Touch
+            public init() => ()
+            drop => Total.sum += 5
+
+        """;
+
     // The forms' Types: Writer stores its q through its raw slot p when destroyed (SPEC 15.6.4's example), Quiet holds the same Fields
     // without a drop, and QuietU8 holds them with p a raw/u8; Outer holds a Writer by value and OuterD's own drop rewrites its inner
     // Writer's slot (two drops, both composed; no row observes their order); BaseW's drop runs for a Derived's base part; Holder<T> is a
@@ -985,6 +1058,107 @@ public sealed partial class MirBorrowsTest
                 "struct Pack {origin a, origin b}\n" + "    public let g: Guard{a}\n    public let l: ref{b}/i32\n    public init(g: Guard{a}, l: ref{b}/i32)\n        self.g = g@move\n        self.l = l\n" + "struct Owner {origin a, origin b}\n" + "    public let g: Guard{a}\n    public let l: ref{b}/i32\n    public init(g: Guard{a}, l: ref{b}/i32)\n        self.g = g@move\n        self.l = l\n" + "    drop => ()\n" +
                 "func parts(flag: bool)\n    var x = 7\n    var y = 1\n" + string.Concat(body.Split('\n').Select(static line => $"    {line}\n"))));
 
+    // SPEC 15.6, 15.6.6, 16.3.2 (PLAN G4331, G4330): a destruction is one operation for each `drop` that it runs, and each observes what it is given, whatever stands beside that part, also
+    // where no Place names it. So the count that a part without a `drop` borrows may be set before the end, and the count that the Log is given may not. Natives: artifacts/units/g4331.
+    [Theory]
+    [InlineData("let both = (SPARED@ref, Log.init(GIVEN@ref))")]
+    [InlineData("let refs: Array<ref/i32> = [SPARED@ref]\nlet both = (refs@move, Log.init(GIVEN@ref))")]
+    [InlineData("let refs: Array<ref/i32> = [SPARED@ref]\nlet both = (refs@move.intoIterator(), Log.init(GIVEN@ref))")]
+    [InlineData("let both = Two.init(SPARED@ref, Log.init(GIVEN@ref))")]
+    [InlineData("let refs: Array<ref/i32> = [SPARED@ref]\nlet both = Two.init(refs@move, Log.init(GIVEN@ref))")]
+    [InlineData("let refs: Array<ref/i32> = [SPARED@ref]\nlet both = Two.init(refs@move.intoIterator(), Log.init(GIVEN@ref))")]
+    [InlineData("let row: Option<(ref/i32, Log)> = .Some((SPARED@ref, Log.init(GIVEN@ref)))")]
+    [InlineData("let count = SPARED@ref\nlet log = Log.init(GIVEN@ref)\nlet show = func [count, log@move] () => take(count)\nshow()")]
+    [InlineData("let desk = Desk.init(SPARED@ref, Log.init(GIVEN@ref))@obj")] // Sealed: the payload's own `drop`s.
+    [InlineData("let rows: [2 of (ref/i32, Log)] = [(SPARED@ref, Log.init(GIVEN@ref)), (SPARED@ref, Log.init(GIVEN@ref))]\ntake(rows[0]@move)")]
+    public void ADropUsesWhatItsDropsAreGiven(string body)
+    {
+        Assert.Equal(string.Empty, Over("n", "m"));
+        Assert.Equal("ComparisonLoanConflict_Kd n = 2", Over("m", "n"));
+
+        string Over(string spared, string given)
+            => GivenRecords(body.Replace("SPARED", spared, StringComparison.Ordinal).Replace("GIVEN", given, StringComparison.Ordinal) + "\nn = 2");
+    }
+
+    // The same where the value's own Type is abstract: an abstract part is given its own Origins alone, so a count of the body beside it is free (the last, its twin, hands the count to the Log).
+    [Theory]
+    [InlineData("func tagged<T>(value: T)\n    var n: i32 = 1\n    var rows: Array<(T, ref/i32)> = []\n    rows.append((value@move, n@ref))\n    n = 2\n", "")]
+    [InlineData("func tagged<s/T>(value: s/T)\n    s is owner or ref\n    var n: i32 = 1\n    var rows: Array<(s/T, ref/i32)> = []\n    rows.append((value@move, n@ref))\n    n = 2\n", "")]
+    [InlineData("func tagged<s/T>(value: s/T)\n    s is rc\n    var n: i32 = 1\n    var rows: Array<(s/T, ref/i32)> = []\n    rows.append((value@move, n@ref))\n    n = 2\n", "")]
+    [InlineData("func tagged<T>(value: T)\n    var n: i32 = 1\n    let both = (n@ref, value@move)\n    n = 2\n", "")]
+    [InlineData("func tagged<T>(value: T)\n    var n: i32 = 1\n    let both = (value@move, Log.init(n@ref))\n    n = 2\n", "ComparisonLoanConflict_Kd n = 2")]
+    public void AnAbstractPartIsGivenItsOwnOriginsAlone(string function, string expected)
+        => Assert.Equal(expected, Records(GivenShapes + function + "public func main() => ()\n"));
+
+    // SPEC 8.3.3: a projection past the analysis limit whose form is known (`i32`) is a closed Type where a Field has it, and no abstract part: its Origins were asked for beside any Loan,
+    // an internal error.
+    [Theory]
+    [InlineData("")]
+    [InlineData("    var n: i32 = 1\n    let r = n@ref\n")]
+    public void AFieldOfAProjectionAtRestHasItsKnownForm(string lent)
+        => Assert.Equal(
+            "AnalysisLimit_Kd contract; AnalysisLimit_Kd struct",
+            Records("contract C\n    associate X\nstruct L\n    Self is C\n    associate C.X is i32\nstruct B<A is C>\n    Self is C\n    associate C.X is A.(C).X\ncontract K\n    associate Y\n" +
+                $"contract D1: K\n    Self.(K).Y is {string.Concat(Enumerable.Repeat("B<", 34))}L{new string('>', 34)}.(C).X\ncontract D2: K\n    Self.(K).Y is i32\nstruct S\n    Self is D1\n    Self is D2\n" +
+                $"struct Q<U, V>\n    var u: U\n    var v: V\nfunc h(p: Q<S.(K).Y, S.(K).Y>)\n{lent}    let z = p@move\npublic func main() => ()\n"));
+
+    // SPEC 15.6, 15.6.4, 15.6.6, 16.3.3: each way in which a Loan that a `drop` is given could be taken for one that it is not, and, where there is one, the VALID form beside it.
+    [Theory]
+    [InlineData("let both = Both.init(n@ref, Log.init(m@ref))\nn = 2", "n = 2")] // One Origin for the two parts.
+    [InlineData("let desk = Related.init(n@ref, Log.init(m@ref))\nn = 2", "n = 2")] // `a outlives b` passes the Loan on.
+    [InlineData("var both = (n@ref, Log.init(m@ref))\ntie(both@uniq)\nn = 2", "n = 2")] // So does a call.
+    [InlineData("let r = n@ref\nlet both = (m@ref, Look.init(r@ref))\nn = 2", "n = 2")] // An argument that a pointer alone shows.
+    [InlineData("var at = m@ref\nlet both = (m@ref, Show.init(at@uniq))\nboth.1.at@follow = n@ref\nn = 2", "n = 2")] // Written behind the borrow that the `drop` is given.
+    [InlineData("let desk = OpenDesk.init(n@ref, Log.init(m@ref))@obj\nn = 2", "n = 2")] // Erased: an heir's `drop` may read each Field.
+    [InlineData("let both = (Log.init(Total.sum@ref), Touch.init())", "let both = (Log.init(Total.sum@ref), Touch.init())")] // The Log reads what Touch's `drop` writes before.
+    [InlineData("let both = (Total.sum@ref, Touch.init(), Log.init(m@ref))", "")]
+    [InlineData("var out = o@uniq\ndo\n    let both = (m@ref, Guard.init(n@uniq))\n    out = both.1.sum@follow@uniq\nout@follow = 3", "let both = (m@ref, Guard.init(n@uniq))")] // Reached by the `drop`.
+    [InlineData("var out = o@uniq\ndo\n    let both = (n@uniq, Log.init(m@ref))\n    out = both.0@follow@uniq\nout@follow = 3", "")]
+    [InlineData("var pair: (Option<Log>, Meter) = (.None, Meter.init(n@uniq))\npair.0 = .Some(Log.init(pair.1.step@ref))", "var pair: (Option<Log>, Meter) = (.None, Meter.init(n@uniq))")] // Read after the Meter.
+    [InlineData("var pair: (Option<Log>, Meter) = (.None, Meter.init(n@uniq))\npair.0 = .Some(Log.init(pair.1.step@ref))\nmatch pair.0@move\n    .Some(let log) => take(log@move)\n    .None => ()", "")]
+    [InlineData("var room = Room.init(Guard.init(n@uniq), (3, Log.init(m@ref)))\ntake(room.guard@move)\nn = 2\nroom.guard = Guard.init(o@uniq)", "")] // The Log in the unnamed part is not given n.
+    [InlineData("var room = Room.init(Guard.init(o@uniq), (3, Log.init(n@ref)))\ntake(room.guard@move)\nn = 2\nroom.guard = Guard.init(o@uniq)", "n = 2")]
+    public void ADropKeepsEachLoanThatItIsGiven(string body, string conflict)
+        => Assert.Equal(conflict.Length == 0 ? string.Empty : $"ComparisonLoanConflict_Kd {conflict}", GivenRecords(body));
+
+    // DECISIONS R4-M153, SPEC 15.6.6: what the unseen `drop` may be given stands in the part that is past the bound. A part beside it that the program names, and whose end observes nothing, is free; a
+    // struct's too, where the deep part can hold no Loan.
+    [Theory]
+    [InlineData("let w = (items@move, x@ref)\n    let k = w.1@follow", "Guard", "Guard.init(m@ref)", "")]
+    [InlineData("let w = (items@move, m@ref)\n    let k = w.1@follow", "Guard", "Guard.init(x@ref)", "OwnershipDepthLimit_Kd let w = (items@move, m@ref)")]
+    [InlineData("let w = Pair.init(items@move, x@ref)\n    let k = w.b@follow", "i32", "5", "")]
+    public void APartPastTheWalksBoundLeavesANamedPartFree(string held, string item, string lent, string expected)
+    {
+        var body = $"    let m: i32 = 7\n    let items: {string.Concat(Enumerable.Repeat("Array<", 40))}ITEM{new string('>', 40)} = {new string('[', 40)}LENT{new string(']', 40)}\n    {held}\n    x = 2\n";
+        Assert.Equal(expected, LentItems(body, item, lent));
+    }
+
+    // A Type of more positions than a contract's graph is asked over (TyCtxt.FlowBound) is not numbered: its own Origins tell its positions apart.
+    [Theory]
+    [InlineData("m", "n", "ComparisonLoanConflict_Kd n = 2")]
+    [InlineData("n", "m", "")]
+    public void ADropOfMorePositionsThanAreNumberedUsesWhatItIsGiven(string spared, string given, string expected)
+    {
+        var (types, values) = (string.Concat(Enumerable.Repeat("ref/i32, ", 1100)), string.Concat(Enumerable.Repeat("m@ref, ", 1099)));
+        Assert.Equal(expected, GivenRecords($"let both: ({types}Log) = ({spared}@ref, {values}Log.init({given}@ref))\nn = 2"));
+    }
+
+    // DECISIONS R4-M153 (PLAN G4355): what a `drop` past the walk's bound (32) is given nobody sees, so beside a Log, which decides for itself alone, a list 40 deep answers as it does alone: the
+    // depth limit, whether its items are Guards, whose `drop` reads the Loan, or borrows. The text that the third's Guard prints would be freed.
+    [Theory]
+    [InlineData("items@move")]
+    [InlineData("(Log.init(), items@move)")]
+    public void APartPastTheWalksBoundIsUnsureBesideADecidedOne(string kept)
+    {
+        var (open, close) = (string.Concat(Enumerable.Repeat("Array<", 40)), new string('>', 40));
+        var body = $"    var items: {open}ITEM{close} = {new string('[', 40)}LENT{new string(']', 40)}\n    let held = {kept}\n    x = 2\n";
+        Assert.Equal($"OwnershipDepthLimit_Kd let held = {kept}", LentItems(body, "Guard", "Guard.init(p: x@ref)"));
+        Assert.Equal($"OwnershipDepthLimit_Kd let held = {kept}", LentItems(body, "ref/i32", "x@ref"));
+        Assert.Equal(
+            $"OwnershipDepthLimit_Kd let held = {kept}",
+            LentItems(body.Replace("x = 2", "texts = []", StringComparison.Ordinal).Replace("    var items", "    var texts: Array<string> = [\"a \\(x)\"]\n    var items", StringComparison.Ordinal), "Text", "Text.init(p: texts[0]@ref)"));
+    }
+
     // SPEC 15.1.6, 16.3.2 (PLAN G4133, G4138): what an earlier arm's test found absent stays absent for an arm that names no part of the
     // Subject exclusively (`.None`, `_`), whether the others leave or go on to the destruction they share: it destroys no S there. An arm
     // with such a name may leave an S there, whose drop observes y's Loan (iA5Lent), whether it uses the name or not (iA5Named).
@@ -1176,9 +1350,13 @@ public sealed partial class MirBorrowsTest
         }
     }
 
+    // The records of `main` over a body with the shapes of GivenShapes, the counts n and o, which may be set, and m.
+    private static string GivenRecords(string body)
+        => Records(GivenShapes + "public func main()\n    var n: i32 = 1\n    var o: i32 = 1\n    let m: i32 = 7\n" + string.Concat(body.Split('\n').Select(static line => $"    {line}\n")));
+
     // The records of `main` over a body in which ITEM is a Type whose value LENT borrows `x`.
     private static string LentItems(string body, string item, string lent) => Records(
         "struct Guard {origin a}\n    public let p: ref{a}/i32\n    public init(p: ref{a}/i32) => self.p = p\n    drop => Console.writeLine(\"g\")\n" +
-        "struct Log\n    drop => Console.writeLine(\"l\")\n" +
+        "struct Log\n    drop => Console.writeLine(\"l\")\n" + "struct Pair<A, B>\n    public let a: A\n    public let b: B\n    public init(a: A, b: B)\n        self.a = a@move\n        self.b = b@move\n" + "struct Text {origin a}\n    public let p: ref{a}/string\n    public init(p: ref{a}/string) => self.p = p\n    drop => Console.writeLine(\"\\(self.p@follow)\")\n" +
         "public func main()\n    var x: i32 = 1\n" + body.Replace("ITEM", item, StringComparison.Ordinal).Replace("LENT", lent, StringComparison.Ordinal));
 }
