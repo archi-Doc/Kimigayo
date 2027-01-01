@@ -288,7 +288,8 @@ internal sealed class MirContracts(TyCtxt types)
     }
 
     // One callable's. What it relates the body relates too (SPEC 15.6.4: "and so do two Origins that a nested body relates"). What a group does is asked as at a call of the body's own, so at the name by
-    // which the nested body has the group's member, and at each that this outlives there (ContractRow.Relates), as the body itself asks its relations at a call (MirOrigins.Reaches).
+    // which the nested body has the group's member, and at each that this outlives there (ContractRow.Relates), as the body itself asks its relations at a call (MirOrigins.Reaches). One node at two places is two Origins that the
+    // nested body reads as one, the region of its capture and the Origin that lends it: a premise of that body (SPEC 15.6.5), for its own groups alone.
     private void AddFormed(ContractRow row, in NestedCallable callable, MirDefKey key, List<(BoundOrigin From, BoundOrigin To, BoundOrigin With)> pairs)
     {
         var ends = new List<BoundOrigin>();
@@ -297,7 +298,7 @@ internal sealed class MirContracts(TyCtxt types)
         {
             foreach (var taken in places)
             {
-                if (given.Node != taken.Node && ((given.Given && taken.Taken && row.Edge(given.Own, taken.Own)) || row.Relates(given, taken)))
+                if (given.Node != taken.Node && ((given.Given && taken.Taken && row.Edge(given.Own, taken.Own)) || (given.Own != taken.Own && row.Relates(given, taken))))
                 {
                     pairs.Add((ends[given.Node], ends[taken.Node], ends[taken.Node]));
                 }

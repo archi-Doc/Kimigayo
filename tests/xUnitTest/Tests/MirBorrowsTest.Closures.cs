@@ -1607,6 +1607,9 @@ public sealed partial class MirBorrowsTest
         "func fit<X>(r: uniq/Runner<X>{origin s}, g: (uniq/X, ref{s}/string) -> ()) => r@follow.g = g@move|func setter<X>(p: ref{origin a}/string) -> (uniq/X, ref{a}/string) -> ()|    X is Slot<ref{a}/string>|" +
         "    return func [] (s: uniq/X, t: ref{a}/string) => s.put(t)|";
 
+    private const string LentQueue = "contract Shelf<V>|    func put(self: uniq/Self, value: V)|contract Queue|    associate Item|    func drain<F>(self: uniq/Self, use: uniq/F)|        F is Callable<uniq, (Self.Item) -> ()>|" +
+        "    func each<F>(self: uniq/Self, use: uniq/F)|        F is Callable<uniq, (uniq/Self) -> ()>|";
+
     // SPEC 15.6.5, 15.6.4 (PLAN G4160, harm): what one body of a nest relates answers what a callable whose body is not seen may do in another: the title stands at the Origin of the runner, the runner's function takes it at `a`, and the
     // two are related in one body, in the other, or a half in each. `@P` is the text that is put, the other one is printed; `@G` makes the function that puts a text at `a`.
     [Theory]
@@ -1642,6 +1645,33 @@ public sealed partial class MirBorrowsTest
         => Assert.Equal(string.Empty, Records((LabelTypes + Runners + "func relabel<X>(slots: uniq/Array<X>, names: uniq{origin a}/Array<string>, safe: ref{a}/string)|    X is Slot<ref{a}/string>|    let title = names@follow[0]@ref|" +
             "    let fill = func [title, safe] (slot: uniq/X)|        " + body.Replace("@S", "let say = Sayer.init(func [] (t: ref{a}/string) => Console.writeLine(t))", StringComparison.Ordinal) +
             "|    for slot in slots@follow@uniq => fill(slot)|    names@follow = [\"second\"]|    slots@follow[0].show()|public func main() => ()|").Replace('|', '\n')));
+
+    // SPEC 15.6.4, 15.6.5: a callback fills what the caller lent, a requirement runs it, and the function has the lent thing again. That the callback reads the region of its capture as the lender's Origin is a premise of its body and
+    // relates the two for nobody else. Fail-before on b93db8cb58, which stands on no dev: every row had `ComparisonLoanConflict_Kd` at `@U`.
+    [Theory]
+    [InlineData("Array<Q.Item>", "into.append(item@move)", "into.reverse()")]
+    [InlineData("Array<i32>", "into.append(1)", "into.reverse()")]
+    [InlineData("Array<i32>", "fill(into, 1)", "into.reverse()")]
+    [InlineData("Array<i32>", "for n in into@follow@uniq => n@follow *= 2", "into.reverse()")]
+    [InlineData("Basket", "into.items.append(1)", "into.items.reverse()")]
+    [InlineData("i32", "bump(into)", "bump(into)")]
+    public void WhatTheCallerLentIsFreeAgainBehindACallbackThatFillsIt(string lent, string fill, string use)
+        => Assert.Equal(string.Empty, Records((LentQueue + "struct Basket|    public var items: Array<i32>|func fill(list: uniq/Array<i32>, n: i32) => list.append(n)|func bump(n: uniq/i32) => n@follow += 1|" +
+            $"func move<Q>(queue: uniq/Q, into: uniq/{lent})|    Q is Queue|    do|        var add = func [into] (item: Q.Item)|            {fill}|        queue.drain(add@uniq)|    {use}|public func main() => ()|").Replace('|', '\n')));
+
+    // What such a callback keeps stays: a title of the names in the lent list, a borrow of the lent list in the shelf that the requirement gives it.
+    [Theory]
+    [InlineData("Array<ref{a}/string>, names: uniq{origin a}/Array<string>", "let kept = names@follow[0]@ref", "(item: Q.Item) => into.append(kept)", "into, kept", "names@follow = [\"second\"]", "ComparisonLoanConflict_Kd names@follow = [\"second\"]")]
+    [InlineData("Array<i32>", "let kept = into@follow@ref", "(item: uniq/Q) => item.put(kept)", "kept", "into.append(2)", "CallActivationConflict_Kd into.append(2)")]
+    public void WhatACallbackKeepsOfALentListStays(string lent, string title, string add, string captures, string write, string records)
+    {
+        Assert.Equal(records, Of(write));
+        Assert.Equal(string.Empty, Of("()"));
+
+        string Of(string end)
+            => Records((LentQueue + $"func move<Q>(queue: uniq/Q, into: uniq{{origin i}}/{lent})|    Q is Queue|    Q is Shelf<ref{{i}}/Array<i32>>|    {title}|    do|        var add = func [{captures}] {add}|" +
+                $"        queue.{(add.StartsWith("(item: uniq", StringComparison.Ordinal) ? "each" : "drain")}(add@uniq)|    {end}|public func main() => ()|").Replace('|', '\n'));
+    }
 
     // SPEC 15.6.5, 15.6.4: two callbacks side by side: `make` relates the region of `best` with `a`, which the function itself need not (a nested body reads the region of a `var` as its candidate), `fill` has the callable that is not
     // seen. Whoever has both has the relations of both, however it comes to them. `@U` uses the two.
