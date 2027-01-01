@@ -803,14 +803,12 @@ public sealed partial class RetentionTest
 
     // SPEC 15.6.4, 15.6.6 (G408B-9 R1, R4 (i)): zz's result may retain d's Loan of x in its `ref/i16` part, its i64 `depth` Tuple levels
     // down, so a use of r after `x = 3` conflicts (zz33Bad, accepted by dev: class 1). Each valid twin uses r first, and r's Type has no
-    // destruction that may observe a Loan. Past 32 parts A5's own bound (MirTypes.Bound, R4-M153) records the Limit at `var r` (zz33Ok,
-    // the same program as zzp-zz33Ok, and zz34Ok): resource rows for the Middle's RP17. The Middle's unit beside U-B5 (Destruction and
-    // AnyPart.Deep answering Deep only where they would enter a part's components) is predicted to accept zz33Ok (Q13 class 3) and keep
-    // the limit at zz34Ok.
+    // destruction that may observe a Loan. Past 32 parts A5's own bound (MirTypes.Bound, R4-M153) recorded the Limit at `var r` until the end
+    // of r used its parts (Q-1811): `r.0` is a part of its own, and what the walk does not see beside it can hold no Loan (zz33Ok, zz34Ok).
     [Theory]
     [InlineData(32, "    let k = r.0\n    x = 3\n", "")]
-    [InlineData(33, "    let k = r.0\n    x = 3\n", "OwnershipDepthLimit_Kd var r = zz(d@move)")]
-    [InlineData(34, "    let k = r.0\n    x = 3\n", "OwnershipDepthLimit_Kd var r = zz(d@move)")]
+    [InlineData(33, "    let k = r.0\n    x = 3\n", "")]
+    [InlineData(34, "    let k = r.0\n    x = 3\n", "")]
     [InlineData(33, "    x = 3\n    let k = r.0\n", "ComparisonLoanConflict_Kd x = 3")]
     public void AResultRetainsItsInputsBorrowPastTheBound(int depth, string tail, string records)
     {
@@ -855,7 +853,7 @@ public sealed partial class RetentionTest
     // SPEC 15.6.4, 15.6.6, IMPL 21.3.2 (G408B-10, G408B-11): beside a growing family, each level a new instance (D0<Box<T>> under D0<T>), the
     // calls are decided by their Origins, and none records a limit: a write before r's later use conflicts (the first and the third row), one
     // after it does not (their twins). What stays is each local's own: the generation limit where it holds the family, and the depth limit
-    // where its destruction, which no walk finishes, would decide a write (r holds x's Loan at `x = 3`) or meets a borrow of it (x).
+    // where its destruction, which no walk finishes, meets a borrow of it (x).
     [Theory]
     [InlineData(
         "struct W {origin s}\n    public var d: D0<S>\n    public var a: ref{s}/i32\nfunc make(x: ref{origin q}/i32) -> W{q} => $abort(\"x\")\n" +
@@ -864,7 +862,7 @@ public sealed partial class RetentionTest
     [InlineData(
         "struct W {origin s}\n    public var d: D0<S>\n    public var a: ref{s}/i32\nfunc make(x: ref{origin q}/i32) -> W{q} => $abort(\"x\")\n" +
         "func g()\n    var x = 1\n    var r = make(x@ref)\n    let k = r.a\n    x = 3\n",
-        "GenerationResourceLimit_Kd var r = make(x@ref); OwnershipDepthLimit_Kd var r = make(x@ref)")] // The limit is the destruction walk's own (IMPL 21.3.2), not the call's.
+        "GenerationResourceLimit_Kd var r = make(x@ref)")] // The end of r uses `d` and `a` each alone, and `d` can hold no Loan, so its depth asks nothing.
     [InlineData(
         "func make(x: uniq{origin q}/(D0<S>, i32)) -> ref{q}/i32 => $abort(\"x\")\n" +
         "func g(v: (D0<S>, i32))\n    var x = v@move\n    var r = make(x@uniq)\n    x.1 = 3\n    let k = r@follow\n",

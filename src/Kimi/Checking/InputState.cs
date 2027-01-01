@@ -145,4 +145,11 @@ internal sealed class InputState
 
         return this.Content is { } content && other.Content is { } otherContent && content.SameBytes(otherContent);
     }
+
+    /// <summary>Tells whether a document surely has one state in both: the same bytes, or that it is not there, whatever the host said of the absence. What could
+    /// not be read is equal to nothing, also where it failed in one way.</summary>
+    /// <param name="other">The other state; null where it does not speak of the document.</param>
+    /// <returns><see langword="true"/> when both are established and the same.</returns>
+    public bool SameDocument(InputState? other)
+        => this.Established && other is { Established: true } && ((this.Absent && other.Absent) || this.SameIdentity(other));
 }

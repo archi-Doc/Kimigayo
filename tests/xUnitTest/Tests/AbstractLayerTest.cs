@@ -215,7 +215,8 @@ public class AbstractLayerTest
         ScalarEmissionTest.EmitFixture("AbstractLayerCalls", program, "drop 7\n3\n3\ndrop 1\ndrop 2\n5\n5\ndrop 4\ndrop 3\n2\nend\ndrop 8\n");
     }
 
-    // SPEC 16.2, 22.4: the same where it runs: a Field, a payload and a result that hold an owned Box drop it once, a borrow drops nothing.
+    // SPEC 16.2, 22.4: the same where it runs: a Field, a payload and a result that hold an owned Box drop it once, a borrow drops nothing, and
+    // the Box of a static, 6, is not destroyed (SPEC 22.4.3).
     [Fact]
     public void ALayerOverAKnownSubjectExecutes()
     {
@@ -228,6 +229,6 @@ public class AbstractLayerTest
             "    var b = Box.init(1)\n    let k = Keep<Num>{static}.init(Box.init(2))\n    let l = Keep<Look{static}>{static}.init(Fixed.b@ref)\n    let c = func [k@move, l@move] () -> i32 => k.z.v * 10 + l.z.v\n    Console.writeLine(\"\\(run(c@move))\")\n    let m: Maybe<Num>{static} = .Full(Box.init(3))\n    match m@ref\n        .Full(let z) => Console.writeLine(\"\\(z.v)\")\n        .Empty => ()\n" +
             "    let t = Turn<[3 of i32]>.init(Box.init(4))\n    let log = Log.init()\n    let by: (ref/i32) -> bool = func (x) => x@follow == 5\n    let by2: (ref/i32) -> bool = func (x) => x@follow == 5\n    let r = pass(log@ref, by@move, Box.init(5))\n    let seer = Seer.init()\n    let s = show(seer@ref, b@ref)\n    Console.writeLine(\"\\(t.z.v) \\(r.v) \\(s.v) \\(ask(log@ref, by2@move))\")\n    b = Box.init(7)\n" +
             "    Console.writeLine(\"end\")\n";
-        ScalarEmissionTest.EmitFixture("AbstractLayerKnownSubjects", program, "drop 2\n26\n3\n4 5 1 0\ndrop 1\nend\ndrop 5\ndrop 4\ndrop 3\ndrop 7\ndrop 6\n");
+        ScalarEmissionTest.EmitFixture("AbstractLayerKnownSubjects", program, "drop 2\n26\n3\n4 5 1 0\ndrop 1\nend\ndrop 5\ndrop 4\ndrop 3\ndrop 7\n");
     }
 }

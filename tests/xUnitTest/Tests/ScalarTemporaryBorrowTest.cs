@@ -105,6 +105,13 @@ public class ScalarTemporaryBorrowTest
         "    pick(if c => a else => w, m)\n    pick(a, m)\n    pick(if c => a else => w, n)\n    log.put(if c => a else => w, m)\n    log.put(a, m)\n    log.put(if c => a else => w, n)\n    list([a, w], m)\n    list([a, b], m)\n    list([a, w], n)\n" +
         "    Console.writeLine(\"\\(larger(area(if c => a else => w), 3)) \\(larger(area(a), 3))\")\nt(true)\nt(false)";
 
+    private const string LentLiteralsProgram = "struct Log\n    public let n: i32\n    public init(n: i32) => self.n = n\n    drop => Console.writeLine(\"drop \\(self.n)\")\n" +
+        "func count<T>(x: Array<ref/T>) -> isize => x.length\nfunc same<s/T>(a: s/T, b: s/T) -> i32\n    s is owner or ref\n    return 1\nfunc look<s/T, V>(a: s/T, b: s/V) -> i32\n    s is owner or ref\n    return 1\n" +
+        "func list<T, V>(x: Array<ref/T>, k: V) => Console.writeLine(\"any\")\nfunc list(x: Array<ref/Array<i32>>, k: i32) => Console.writeLine(\"number\")\n" +
+        "func t()\n    let own = [Log.init(1)]\n    let lent = own@ref\n    Console.writeLine(\"\\(count([lent, [Log.init(2), Log.init(3)]]))\")\n    Console.writeLine(\"\\(same(lent, [Log.init(4)]))\")\n" +
+        "    Console.writeLine(\"\\(look(lent, (Log.init(5), 1)))\")\n    let given = [7]\n    let row = [8]\n    let n = 5\n    let m = n@ref\n" +
+        "    list([given@ref, [1, 2]], m)\n    list([given@ref, row], m)\n    list([given@ref, [1, 2]], n)\nt()";
+
     // SPEC 10.2: an owner scalar temporary is materialized once and shared-borrowed for a ref/T argument.
     [Theory]
     [InlineData("Call", Read + "require read(one()) else => $abort(\"value\")", "called\n")]
@@ -153,6 +160,9 @@ public class ScalarTemporaryBorrowTest
     // SPEC 10.5.1 paragraph 2, 10.4 step 1 (DECISIONS Q153, Q156): the generic candidate applies as it does where the argument is one part, and a value that it takes as it is makes it the better one in both
     // calls, of a function, of a method and with a list; of the two `area` the one whose result fits `3` at i32 runs in both.
     [InlineData("LentOverload", LentOverloadProgram, "any\nany\nnumber\nput any\nput any\nput number\nlist any\nlist any\nlist number\n3 3\nany\nany\nnumber\nput any\nput any\nput number\nlist any\nlist any\nlist number\n3 3\n")]
+    // SPEC 10.2 row 2, 3.6 (PLAN G2077): a list or Tuple literal beside a lent value, at `ref/T`, `s/T` and `s/V`, is one temporary, dropped once with its statement; the generic `list` applies beside it as beside
+    // a stored row (DECISIONS Q156).
+    [InlineData("LentLiterals", LentLiteralsProgram, "2\ndrop 3\ndrop 2\n1\ndrop 4\n1\ndrop 5\nany\nany\nnumber\ndrop 1\n")]
     // SPEC 10.4 step 1 (PLAN G3619): the call chooses among the overloads as with typed sources: `5` fits `i32` directly, `ref/i64` by a borrow.
     [InlineData("ChosenObject", Pairs + "func t(c: bool) -> ()\n    Console.writeLine(pair(if c => cell(5) else => cell(five()), 5))\nt(true)\nt(false)", "object\nobject\n")]
     public void ExecutesScalarTemporaryBorrows(string name, string source, string output)

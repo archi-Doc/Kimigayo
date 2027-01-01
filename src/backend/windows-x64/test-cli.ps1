@@ -71,13 +71,20 @@ foreach ($row in @(@('--ToolchainRoot', 'build', $project, '--ToolchainRoot', $m
 $output = Invoke-Kimi @('build', '--Manifest', (Join-Path $work 'bin/x86_64-pc-windows-msvc/Hello.link.json'))
 $output = Invoke-Kimi @('run', $project, '--no-build')
 if (-not $output.Contains('Hello, world!')) { throw "A manifest build failed: $output" }
-# kimi test takes a path with spaces as every command does (PLAN G1214): its project has spaces, beside the work folder.
+# kimi test takes a path with spaces as every command does (PLAN G1214): its project has spaces, beside the work folder. A case's end destroys no
+# static, whose drop here would Abort (SPEC 22.4.3, IMPL 20.6.1).
 $testDirectory = Join-Path (Split-Path $work) 'test project'
 New-Item -ItemType Directory -Path $testDirectory | Out-Null
 @'
+struct Log
+    public let id: i32 = 1
+    public init() => ()
+    drop => $abort("closed")
+group App
+    public let log: Log = Log.init()
 #Test
 func passes()
-    $require(1 == 1)
+    $require(App.log.id == 1)
 '@ | Set-Content -LiteralPath (Join-Path $testDirectory 'tests.kimi') -Encoding utf8
 "Targets = { `"x86_64-pc-windows-msvc`" }`nOutputKind = `"Library`"`nTestSources = { `"tests.kimi`" }" | Set-Content -LiteralPath (Join-Path $testDirectory 'Tests.kimiproj') -Encoding utf8
 $output = Invoke-Kimi @('test', (Join-Path $testDirectory 'Tests.kimiproj'))

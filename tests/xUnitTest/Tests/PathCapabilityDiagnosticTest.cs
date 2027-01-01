@@ -126,7 +126,7 @@ public class PathCapabilityDiagnosticTest
     private const string GroupNest =
         "group State\n    public var nest: ((i32, i32), i32) = ((1, 2), 3)\n    public let lnest: ((i32, i32), i32) = ((1, 2), 3)\n";
 
-    // Statics that shutdown destroys (SPEC 22.4.3).
+    // Statics of Arrays (SPEC 22.4.3).
     private const string GroupArrays =
         "group State\n    public var values: Array<i32> = [1, 2]\n    public var ta: (Array<i32>, i32) = ([1, 2], 3)\n" +
         "    public let lta: (Array<i32>, i32) = ([1, 2], 3)\n";
