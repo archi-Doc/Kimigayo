@@ -240,10 +240,10 @@ public sealed partial class Binding
     /// <summary>Gets the Semantics-case condition under which a pair layer's outer-Origin slot exists at a use (SPEC 8.1.2, 15.6.5):
     /// no condition when every admitted case of its binder is a borrow, the binder's number (<see cref="PairBinder.Bit"/>) when its
     /// admitted set mixes borrows with other Semantics, and null when no admitted case is a borrow, so the slot never exists. A binder that
-    /// is not in scope, or has no number (the located limit of a definition with parts, <see cref="CheckCaseBound"/>), is
-    /// <see cref="BorrowPattern.All"/>: a premise under it is never usable, and a relation required under it is judged unconditionally. No
-    /// Condition is formed while clauses are open (<c>ClausesOpen</c>; RetainLayerOutlives defers its rows): such a call is a broken
-    /// contract.</summary>
+    /// is not in scope, or has no number (the located limit of a definition with parts, <see cref="CheckCaseBound"/>), or none yet, as its
+    /// set is Unsettled, is <see cref="BorrowPattern.All"/>: a premise under it is not usable, and a relation required under it is judged
+    /// unconditionally. So a name asked in an open clause list reads its premises (SPEC 8.5.2), which only grow with the clauses, and no
+    /// relation is owed before the clauses are bound (RetainLayerOutlives defers its rows; AddRow).</summary>
     /// <param name="layer">A Type; only a pair layer has a condition.</param>
     /// <param name="use">The use whose binders give the bits outside a comparison with a scope; only a pair layer finds its scope.</param>
     /// <param name="comparison">The comparison the relation belongs to, whose scope gives the admitted set and the bits
@@ -257,20 +257,14 @@ public sealed partial class Binding
             return BorrowPattern.None;
         }
 
-        // Kept with clausesBindable (DECISIONS R7-M640, Q39): a row formed while clauses bind would lack a premise written later in the scope.
-        if (this.ClausesOpen)
-        {
-            throw new InvalidOperationException($"A Condition was formed at `{use.Use}` before clause binding ended (InternalInvariant; DECISIONS R7-M348).");
-        }
-
         // The relation's scope gives the admitted set (PairSlotCases) and the binder's number.
-        var cases = this.PairSlotCases(layer, ref use, comparison);
-        if (cases != SlotPresence.Some)
+        return this.PairSlotCases(layer, ref use, comparison) switch
         {
-            return cases == SlotPresence.Every ? BorrowPattern.None : null;
-        }
-
-        return this.Numbered(whole, ref use, comparison)?.Bit ?? BorrowPattern.All;
+            SlotPresence.Never => null,
+            SlotPresence.Every => BorrowPattern.None,
+            SlotPresence.Some => this.Numbered(whole, ref use, comparison)?.Bit ?? BorrowPattern.All,
+            _ => BorrowPattern.All,
+        };
     }
 
     /// <summary>Gets the admitted cases of its binder a pair layer's outer-Origin slot exists in at a use (SPEC 8.1.2, 15.6.5), from the

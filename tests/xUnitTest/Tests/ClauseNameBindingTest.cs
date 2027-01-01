@@ -103,6 +103,37 @@ public class ClauseNameBindingTest
         }
     }
 
+    // SPEC 8.3.2, 15.4.3: a nested Type in an open list asks what its bases supply, `s is ref` among it, which the callback's result default behind it reads (the review of PLAN G3441).
+    [Fact]
+    public void ANestedTypeInAnOpenListSuppliesThePairOfTheCallbackBehindIt()
+        => Assert.Empty(DiagnosticCorpus.Check(
+            "contract Step<C>\n    func next(self: ref/Self, c: uniq/C) -> i32\nstruct Rows<V>\n    public var first: V\n    public init(first: V) => self.first = first@move\n    public struct Cursor\n" +
+            "        public var at: i32\n        public init(at: i32) => self.at = at\ncontract Lends<r/V>\n    r is ref\n    func top(self: ref/Self) -> r/V\n" +
+            "func visit<B is Lends<s/N>, W is Step<Rows<i32>.Cursor>, F is Callable<(s/N, i32) -> ref/i32>, s/N>(deck: ref/B, pick: F, last: s/N) -> i32\n" +
+            "    return pick(deck.top(), 1)@follow + pick(last, 2)@follow\n",
+            "Library").Diagnostics);
+
+    // SPEC 8.2.3, 8.5.2, 15.6.5 (PLAN G3441): a name asked in an open list reads whether the Origins of two Types that the list makes one agree, and so what the pairs of the
+    // declaration give, as far as the clauses say it so far. It was an internal error.
+    [Theory]
+    [InlineData("s is ref|T.Item is s{static}/N|T.Item is ref{static}/U|U is Keeper<T.Item>", "")]
+    [InlineData("s is ref|T.Item is s/N|T.Item is ref{static}/U|U is Keeper<T.Item>", "UnprovenConstraint_Kd")] // The pair's own Origin is not given equal to `static`.
+    [InlineData("s is ref or owner|T.Item is s/N|T.Item is s{static}/U|U is Keeper<T.Item>", "UnprovenConstraint_Kd")]
+    [InlineData("x outlives static|T.Item is ref{x}/V|T.Item is ref{static}/U|U is Keeper<T.Item>", "")]
+    public void AListOfADeclarationWithAPairHasOneAnswer(string clauses, string code)
+    {
+        foreach (var place in Places.Where(x => (!clauses.Contains(" or ") || !x.Contains("when #")) && (!clauses.Contains("x outlives") || x.Contains("x: ref/T"))))
+        {
+            var (text, end) = (place.Replace("<T, U>", "<T is Source, U, s/N, V is Keeper<s/N>>", StringComparison.Ordinal), place.IndexOf('#', StringComparison.Ordinal));
+            var separator = place.Contains("when #", StringComparison.Ordinal) ? ", " : place[place.LastIndexOf('\n', end)..end];
+            foreach (var order in Orders(clauses.Split('|')))
+            {
+                var source = Contracts + text.Replace("#", string.Join(separator, order), StringComparison.Ordinal);
+                Assert.True(string.Join(" | ", DiagnosticCorpus.Check(source, "Library").Diagnostics.Select(static x => x.Code)) == code, source);
+            }
+        }
+    }
+
     // A Contract's clause may stand below the declaration that reads what it supplies, and a conformance below or above the clause that its reference reads.
     [Theory]
     [InlineData("struct S<T>\n    T is Plan\n    T.Made.Index is Marked\n    public init() => ()\n|contract Plan\n    associate Made is Shelf\n")]
