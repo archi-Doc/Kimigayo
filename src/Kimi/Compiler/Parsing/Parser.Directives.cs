@@ -139,6 +139,11 @@ public static partial class Parser
                     continue;
                 }
 
+                if (this.selection is { Selected: < 0, Cause: not null })
+                {
+                    reader.Written?.Fail(header);
+                }
+
                 arm = new(index == this.selection.Selected ? CompileTimeSwitchArmKind.Selected : CompileTimeSwitchArmKind.Excluded, header);
                 return true;
             }
@@ -486,6 +491,11 @@ public static partial class Parser
         {
             ExcludeTarget(ref reader, marker, condition.Span, condition.Span.End);
         }
+
+        if (invalidHeader || result == CompileTimeConditionResult.Error)
+        {
+            reader.Written?.Fail(condition.Span);
+        }
     }
 
     /// <summary>Validates a <c>#case</c> outside a <c>#switch</c> body and makes its body an excluded target.</summary>
@@ -527,6 +537,7 @@ public static partial class Parser
             return false;
         }
 
+        reader.Written?.Fail(header);
         ExcludeTarget(ref reader, marker, header, start);
         return true;
     }

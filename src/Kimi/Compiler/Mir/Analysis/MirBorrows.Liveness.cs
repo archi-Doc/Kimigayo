@@ -1,36 +1,47 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Numerics;
+using System.Runtime.InteropServices;
+
 namespace Kimi.Compiler.Mir;
 
-// A5's holder liveness (A3 5, Liveness): the holders each location uses and kills (reading or moving a raw part of a holder uses none
-// of its Loans, MirBorrows.Places' RawAt; borrowing it does, SPEC 15.6), solved backward over the dataflow's chains, and in its
-// replay each location's live-after bit of the holders it touches, from which the checks replay rebuilds every location's live holders.
-// After a Return local 0's holder is live, as the caller uses the value it delivers (the exit's fact, R4-M156), so every reader of a live
-// holder counts the delivered value: the Loan check and rule W's escape holder. A kept Drop past the destruction
-// walk's bound, whose class is unknown, uses its root's drop slot instead of the root, and every kill of the root kills that slot too, so
-// the slot is live where such a Drop may come before the holder's next kill (drop-liveness, DECISIONS R4-M153); the check sets read it
-// where the holder itself is not live (MirBorrows.CheckSets). A Drop that observes parts of its root alone uses the drop slot too: it uses
-// the root's Loans only where such a part may be (SPEC 15.1.6, 16.3.2; PLAN G4138), which the check sets ask.
+// A5's liveness (A3 5, Liveness; SPEC 15.6): by Move Path, in MirMoveData's own numbers, whether the value there may be used later. Each location's
+// touches set or end a range of paths (MirBorrows.Parts says which, and what each bit stands for): a part is used where a Place reads, Moves, borrows
+// or goes through it or a destruction observes it; its value ends where it is written whole, or its storage ends. Solved backward over the dataflow's
+// chains; the backward replay keeps the words of each touch after its location, from which the checks replay rebuilds every location's live paths.
+// After a Return local 0 is live, as the caller uses the value it delivers (the exit's fact, R4-M156). A second lane, of a view that has one, is the
+// use by a Drop past the destruction walk's bound, whose class is unknown: the check sets read it where the path is not used (DECISIONS R4-M153).
+// Where a part that a Drop uses may have been taken out of its local, A1 says whether it is there (Here; SPEC 15.1.6, 16.3.2; PLAN G4138).
 internal sealed partial class MirBorrows
 {
-    private const byte Uses = 1;
-    private const byte Kills = 2;
+    private const byte Uses = 1 << 0; // The lanes, as a touch sets them.
+    private const byte Unsure = 1 << 1;
+    private const byte Kills = 1 << 2; // A touch alone: both lanes end.
 
     private (int Start, int Count)[] touched = []; // By location: its touches.
     private Touch[] touches = [];
-    private bool[] liveAfter = []; // By touch: whether its holder is live after its location.
-    private ulong[] live = []; // The live holders of the location that is carried.
+    private ulong[] liveAfter = []; // By touch, a word for each lane: its 64 paths' after its location.
+    private ulong[] live = []; // The live paths of the location that is carried.
+    private ulong[] liveGroups = []; // By 64 groups of 64 paths: those with a live one, so that a location's reading finds its live paths alone.
     private int touchCount;
     private int advanced; // The location after which those are live, -1 before a chain's first.
+    private int lanes; // 2 in a view that has a Drop past the destruction walk's bound, else 1.
+    private ulong[] asked = []; // By 64 paths: those that a Drop uses only where they may be.
+    private bool asks; // Whether there is one.
 
-    // Each location's touches of holders (A3 5): a use of a holder its Places read, Move, borrow, write through a reference or destroy
-    // observingly (a Drop whose verdict is not Elide, or only the checks reach), a kill where it is wholly written, moved, or its storage
-    // or its Loans end; an EndBorrow uses its holder, then kills it; a Drop past the destruction walk's bound uses the drop slot.
+    // The words of a state: the lanes of every path, and what a head stores of them.
+    private int LiveWords => this.lanes * ((moves.Paths.Length + 63) >> 6);
+
+    private int FlowWords => this.lanes * ((moves.CarrierCount + 63) >> 6);
+
+    // Each location's touches (A3 5).
     private void Touches()
     {
         var statements = this.body.Statements;
         MirDataflow.Grow(ref this.touched, statements.Length + this.body.Blocks.Length);
-        this.touchCount = 0;
+        (this.touchCount, this.asks, this.lanes) = (0, false, 1);
+        MirDataflow.Grow(ref this.asked, (moves.Paths.Length + 63) >> 6);
+        this.asked.AsSpan(0, (moves.Paths.Length + 63) >> 6).Clear();
         var visitor = new Touching(this);
         for (var block = 0; block < this.body.Blocks.Length; block++)
         {
@@ -46,86 +57,104 @@ internal sealed partial class MirBorrows
             }
         }
 
-        MirDataflow.Grow(ref this.liveAfter, this.touchCount);
-        MirDataflow.Grow(ref this.live, (this.holderCount + 63) >> 6);
+        MirDataflow.Grow(ref this.liveAfter, this.touchCount * this.lanes);
+        MirDataflow.Grow(ref this.live, this.LiveWords);
+        MirDataflow.Grow(ref this.liveGroups, (moves.Paths.Length + 4095) >> 12);
+        if (this.asks)
+        {
+            init.Ask(this.body, this.view, this.program.Problems, this.asked.AsSpan(0, (moves.Paths.Length + 63) >> 6));
+        }
+
         this.Work += statements.Length + this.body.Blocks.Length + this.touchCount;
     }
 
-    // A touch of a local's holder, a kill also of its drop slot; of its part holder, a use only where the Place used is, or has, a part that can be
-    // written through.
+    // A touch of the part that a Place of a local that holds Loans names (Inline), where one can stand in what the Place reaches by its owner (Owned).
     private void Mark(MirPlace place, byte flags)
     {
-        if (place.Root is >= 0 and var local && this.holders[local] >= 0)
+        if (flags != 0 && this.Holds(cases.KnownTypeOf(this.Owned(place))))
         {
-            this.Touched(this.holders[local], flags);
-            if (this.partHolders[local] >= 0)
-            {
-                this.Touched(this.partHolders[local], this.ReadsAlone(place) ? (byte)(flags & ~Uses) : flags);
-            }
-
-            if ((flags & Kills) != 0 && this.dropHolders[local] >= 0)
-            {
-                this.Touched(this.dropHolders[local], Kills);
-            }
+            var path = moves.Find(this.Inline(place), out _);
+            this.Touched(path, moves.Paths[path].End, flags);
         }
     }
 
-    // Whether nothing of a Place can be written through: a shared layer comes first on its way, or each position of its Type lies behind such ones.
-    private bool ReadsAlone(MirPlace place)
-    {
-        var count = this.placeSteps.Walk(place, reborrow: false, ref this.walk);
-        for (var i = 0; i < count; i++)
-        {
-            if (this.walk[i].Class is MirStepClass.Shared or MirStepClass.Uniq or MirStepClass.Raw)
-            {
-                return this.walk[i].Class == MirStepClass.Shared;
-            }
-        }
-
-        foreach (ref readonly var at in types.Positions(cases.KnownTypeOf(place)))
-        {
-            if (!at.Shared && this.Stands(at))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    // A Drop's touch of its root's holder (A3 5, R4-M6): an observing destruction uses it, a shallow one touches nothing, and one past the
-    // destruction walk's bound (R4-M153) or one that observes parts alone uses its drop slot (MirBorrows.Holders gives every such holder one).
+    // A Drop's touches (A3 5, R4-M6): what its destruction observes (dropUses), where a `drop` that it runs can use a Loan there; of the second lane where
+    // none is found and one may lie past the walk's bound, counted from the whole that the Drop destroys, or from the part itself.
     private void Dropped(MirPlace place, int block)
     {
-        var (kind, _, _, parted) = this.droppings[block];
-        var observes = kind == AccessKind.Observe && this.Observes(place, this.Location(block, this.body.Blocks[block].Count));
-        if (kind != AccessKind.Unclassified && !(parted && observes))
+        var (_, start, count) = this.droppings[block];
+        var location = this.Location(block, this.body.Blocks[block].Count);
+        var observes = count > 0 && this.Observes(place, location);
+        foreach (ref readonly var use in CollectionsMarshal.AsSpan(this.dropUses).Slice(start, count))
         {
-            this.Mark(place, observes ? Uses : (byte)0);
-        }
-        else if (place.Root >= 0 && this.holders[place.Root] >= 0)
-        {
-            this.Touched(this.dropHolders[place.Root], Uses);
-            if (this.partHolders[place.Root] >= 0)
+            if (observes || use.Lane == Unsure || this.deliveries[location].Deep)
             {
-                this.Touched(this.partHolders[place.Root], Uses);
+                var lane = observes ? use.Lane : Unsure;
+                this.lanes = lane == Unsure ? 2 : this.lanes;
+                this.Touched(use.First, use.End, lane);
+                this.asks |= use.Asks;
+                MirDataflow.Apply(this.asked, 1, use.First, use.End, set: use.Asks ? 1 : 0, clear: 0);
             }
         }
     }
 
-    private void Touched(int holder, byte flags)
+    private void Touched(int first, int end, byte flags)
     {
-        MirDataflow.Grow(ref this.touches, this.touchCount + 1);
-        this.touches[this.touchCount++] = new(holder, flags);
+        for (var group = first >> 6; group << 6 < end; group++)
+        {
+            MirDataflow.Grow(ref this.touches, this.touchCount + 1);
+            this.touches[this.touchCount++] = new(group, MirDataflow.Mask(group, first, end), flags);
+        }
     }
 
-    // The live holders before a chain's head, then after each location that is carried.
+    // Whether a part of a local is live after the location that is carried.
+    private bool IsLive(int local)
+    {
+        var (first, end) = this.PathsOf(local);
+        return MirDataflow.Any(this.live, this.lanes, 0, first, end) || (this.lanes > 1 && MirDataflow.Any(this.live, this.lanes, 1, first, end));
+    }
+
+    // The first 64 paths from a group on of which one is live there in a lane, -1 for none.
+    private int NextLive(int from)
+    {
+        for (var at = from >> 6; at << 12 < moves.Paths.Length; at++)
+        {
+            var groups = this.liveGroups[at] & (ulong.MaxValue << (at == from >> 6 ? from : 0));
+            if (groups != 0)
+            {
+                return (at << 6) + BitOperations.TrailingZeroCount(groups);
+            }
+        }
+
+        return -1;
+    }
+
+    // Of 64 paths, by their number, those live in a lane alone after that location, but what a Drop uses and is not there by now. Before a chain's first
+    // location each of these counts.
+    private ulong Here(int group, int lane)
+        => this.live[(group * this.lanes) + lane] & (lane > 0 ? ~this.live[group * this.lanes] : ulong.MaxValue) &
+            (this.asks && this.advanced >= 0 ? init.Holds(this.advanced, group) : ulong.MaxValue);
+
+    // The live paths before a chain's head, then after each location that is carried.
     private void Enter(int head)
     {
-        var stored = flow.Before(head);
-        this.live.AsSpan(0, (this.holderCount + 63) >> 6).Clear();
-        stored.CopyTo(this.live);
+        this.live.AsSpan(0, this.LiveWords).Clear();
+        this.liveGroups.AsSpan(0, (moves.Paths.Length + 4095) >> 12).Clear();
+        var words = flow.Before(head);
+        for (var group = 0; group * this.lanes < words.Length; group++)
+        {
+            this.Enliven(group, words.Slice(group * this.lanes, this.lanes));
+        }
+
         this.advanced = -1;
+    }
+
+    // Takes a word for each lane as that of 64 live paths.
+    private void Enliven(int group, ReadOnlySpan<ulong> words)
+    {
+        words.CopyTo(this.live.AsSpan(group * this.lanes));
+        var bit = 1UL << group;
+        this.liveGroups[group >> 6] = (words[0] | words[^1]) == 0 ? this.liveGroups[group >> 6] & ~bit : this.liveGroups[group >> 6] | bit;
     }
 
     private void Advance(int location)
@@ -134,52 +163,54 @@ internal sealed partial class MirBorrows
         var (start, count) = this.touched[location];
         for (var t = start; t < start + count; t++)
         {
-            var holder = this.touches[t].Holder;
-            this.live[holder >> 6] = this.liveAfter[t] ? this.live[holder >> 6] | (1UL << holder) : this.live[holder >> 6] & ~(1UL << holder);
+            this.Enliven(this.touches[t].Group, this.liveAfter.AsSpan(t * this.lanes, this.lanes));
         }
     }
 
-    /// <summary>A touch of a holder at a location: its slot and whether it uses and kills it.</summary>
-    private readonly record struct Touch(int Holder, byte Flags);
+    /// <summary>A touch of some of 64 paths, by their number, at a location: the lane that it sets, or Kills.</summary>
+    private readonly record struct Touch(int Group, ulong Paths, byte Flags);
 
-    // The backward problem over holder bits: before each location, its kills cleared and its uses set; recording, the bits after it.
+    // The backward problem over the paths' lanes: before each location, its kills cleared and its uses set; recording, the words after it.
     private struct Liveness(MirBorrows owner, ulong[] state) : IMirFlow
     {
         internal bool Recording { get; set; }
 
-        public readonly void Entry() => state.AsSpan(0, (owner.holderCount + 63) >> 6).Clear();
+        public readonly void Entry() => state.AsSpan(0, owner.LiveWords).Clear();
 
         public void Block(int block)
         {
-            // The exit's fact (IMirFlow.Entry): a Return delivers local 0 to its caller, which uses it, so its holder is live after the
+            // The exit's fact (IMirFlow.Entry): a Return delivers local 0 to its caller, which uses it, so it is live after the
             // Return (SPEC 16.2.2, 6.3.4; DECISIONS R4-M156); a diverging exit delivers nothing.
-            if (owner.body.Blocks[block].Terminator.Kind == MirTerminatorKind.Return && owner.holders[0] >= 0)
+            if (owner.body.Blocks[block].Terminator.Kind == MirTerminatorKind.Return && owner.holding[0])
             {
-                state[owner.holders[0] >> 6] |= 1UL << owner.holders[0];
+                var (first, end) = owner.PathsOf(0);
+                MirDataflow.Apply(state, owner.lanes, first, end, set: Uses, clear: 0);
             }
 
             for (var i = owner.body.Blocks[block].Count; i >= 0; i--)
             {
                 var (start, count) = owner.touched[owner.Location(block, i)];
+                for (var t = start; this.Recording && t < start + count; t++)
+                {
+                    state.AsSpan(owner.touches[t].Group * owner.lanes, owner.lanes).CopyTo(owner.liveAfter.AsSpan(t * owner.lanes));
+                }
+
                 for (var t = start; t < start + count; t++)
                 {
-                    var holder = owner.touches[t].Holder;
-                    if (this.Recording)
+                    ref readonly var touch = ref owner.touches[t];
+                    for (var lane = 0; touch.Flags == Kills && lane < owner.lanes; lane++)
                     {
-                        owner.liveAfter[t] = (state[holder >> 6] & (1UL << holder)) != 0;
+                        state[(touch.Group * owner.lanes) + lane] &= ~touch.Paths;
                     }
                 }
 
                 for (var t = start; t < start + count; t++)
                 {
-                    var holder = owner.touches[t].Holder;
-                    state[holder >> 6] &= (owner.touches[t].Flags & Kills) != 0 ? ~(1UL << holder) : ulong.MaxValue;
-                }
-
-                for (var t = start; t < start + count; t++)
-                {
-                    var holder = owner.touches[t].Holder;
-                    state[holder >> 6] |= (owner.touches[t].Flags & Uses) != 0 ? 1UL << holder : 0;
+                    ref readonly var touch = ref owner.touches[t];
+                    if (touch.Flags != Kills)
+                    {
+                        state[(touch.Group * owner.lanes) + (touch.Flags == Unsure ? 1 : 0)] |= touch.Paths;
+                    }
                 }
 
                 owner.Work += count + 1;
@@ -209,18 +240,23 @@ internal sealed partial class MirBorrows
         {
         }
 
-        // An Opaque site's uses, each undecided (read, written and borrowed), are used at their roots.
+        // Of a local that can hold a Loan. An Opaque site's uses, each undecided (read, written and borrowed), are used at their roots. An EndBorrow's
+        // reference is used there last.
         public readonly void Place(MirPlace place, MirAccess access, MirRefKind kind)
         {
-            var whole = place.Projection == 0;
+            if (place.Root < 0 || !owner.holding[place.Root])
+            {
+                return;
+            }
+
             if ((access & MirAccess.Kills) != 0)
             {
-                owner.Mark(place, this.kind == MirStatementKind.EndBorrow ? (byte)(Uses | Kills) : Kills);
+                owner.Mark(place, this.kind == MirStatementKind.EndBorrow ? Uses : Kills);
             }
             else if ((access & MirAccess.Writes) != 0 && (access & MirAccess.Reads) == 0)
             {
-                var through = owner.Through(place) && !owner.RawAt(place) ? Uses : (byte)0;
-                owner.Mark(place, whole ? Kills : through);
+                var through = owner.Through(place) ? Uses : (byte)0;
+                owner.Mark(place, owner.Replaced(place) >= 0 ? Kills : through);
             }
             else if ((access & MirAccess.DropUse) != 0)
             {
@@ -228,9 +264,7 @@ internal sealed partial class MirBorrows
             }
             else if ((access & (MirAccess.Reads | MirAccess.Moves | MirAccess.Borrows)) != 0)
             {
-                var rawPart = (access & MirAccess.Borrows) == 0 && owner.RawAt(place); // A read or move of a raw part, not its borrow.
-                var unmoved = rawPart ? (byte)0 : Uses;
-                owner.Mark(place, (access & MirAccess.Moves) != 0 && whole ? (byte)(Uses | Kills) : unmoved);
+                owner.Mark(MirDescriptors.Judged(place, access), Uses);
             }
         }
 

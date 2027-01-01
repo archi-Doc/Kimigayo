@@ -422,7 +422,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("enumFreeShownOk", "")] // V, T = Option<u8> (oneLayer); a move
     [InlineData("neverShownOk", "")] // V, T = Never (3.1.3; oneLayer); a move
     [InlineData("fixedArrShownBad", "")] // V by S2-h2/h3 (a raw layer retains nothing that a call stores through it), FIRST A2.
-    [InlineData("abstractShownBad", "abstractShown: y@follow = 5")] // I: pair's destruction of its abstract U part uses the whole holder, which carries w's Loan (15.6, 15.6.6); keepS1's raw arguments retain nothing (S2-h2/h3)
+    [InlineData("abstractShownBad", "")] // V: pair's destruction uses its abstract U part alone, and w's Loan is in the other (15.6, 15.6.6, 16.3.2; PLAN G3048); keepS1's raw arguments retain nothing (S2-h2/h3)
     [InlineData("nestedShownOk", "")] // V, midS's contract is its signature; with U = u8 it is oneLayer (15.6.4); a move
     [InlineData("nestedRawBad", "")] // V by S2-h2/h3 (a raw layer retains nothing that a call stores through it), FIRST A2.
     [InlineData("nestedTupOk", "")] // V, T bound to (U, u8) inside midT (8.15.1); accepted on dev too
