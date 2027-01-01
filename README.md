@@ -129,8 +129,8 @@ The [UTF-8 formatting example](docs/examples/Utf8Formatting/README.md) covers ow
 
 ### Let an AI agent check and change your project
 
-`kimi csp --Mcp` serves AI agents over the Model Context Protocol (revisions 2026-07-28 and 2025-11-25) on standard input and output. It has two tools. `try` checks a project
-as `kimi check` does, with its tests, on the files as they are on the disk at that moment, or with edits that the agent sends along and has not written yet; it only reads. `apply` writes such a tried change to the files. Neither builds or runs anything. What the agent is told of `try` ends with some lines of Kimigayo that are often written wrongly, each beside its wrong form.
+`kimi csp --Mcp` serves AI agents over the Model Context Protocol (revisions 2026-07-28 and 2025-11-25) on standard input and output. It has three tools. `look` shows what a project declares and how Kimigayo is written (below); it only reads. `try` checks a project
+as `kimi check` does, with its tests, on the files as they are on the disk at that moment, or with edits that the agent sends along and has not written yet; it only reads. `apply` writes such a tried change to the files. None of them builds or runs anything. What the agent is told of `try` ends with some lines of Kimigayo that are often written wrongly, each beside its wrong form.
 
 Tell the agent's program to start the command in your project's folder. For Claude Code, run there once:
 
@@ -139,6 +139,21 @@ claude mcp add kimi -- kimi csp --Mcp
 ```
 
 Another client needs the same command, `kimi`, with the arguments `csp` and `--Mcp`. From a source checkout, give the full path of `Kimi.dll` behind `dotnet` in place of `kimi`.
+
+`look` needs no check, so it also answers on code with errors, and it says nothing about whether the code is valid. Without more it lists the project's sources, each with its outermost declarations; with a `place` what a document, a group, a struct, an enum or a contract declares:
+
+```json
+{"project": "App", "place": {"declaration": "Box"}}
+```
+
+```text
+Box.kimi:13-14 "declaration":"Box.describe", under Self is Describe when T is Describe
+  /// What the value says of itself.
+  public func describe(self: ref/Self) -> string
+```
+
+Each entry has its lines, its comment, its signature, its Constraints and its access, says where `#if` or `#switch` leaves it out for the target, and gives the name by which an edit of `try` can point at it. `"want": "text"` shows the text of a place, `"name": "total"` finds every declaration whose Name holds these letters, and `at` asks for a state that an answer showed, a candidate too.
+`{"want": "guide"}` lists the sections of [the guide](docs/GUIDE.md) and of SPEC, and `{"want": "guide", "section": "7.5"}` gives one, both of the compiler's own version. What the library and the dependencies declare, who uses a declaration, and what a type has from its Contracts are not told yet.
 
 `try` answers with
 

@@ -34,6 +34,8 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
 
     private const string Failed = "IncompatibleContractImplementation_Kd Self is Sink 18446744073709551615";
 
+    private const string Unbounded = "IncompatibleContractImplementation_Kd Self is Check 18446744073709551615";
+
     private const string Located = "Unsupported_Kd Self is Sink 18446744073709551615";
 
     // An immutable static whose value is an rc handle, not Transferable, beside a Transferable one.
@@ -1145,6 +1147,145 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
                 "    public func loose<T is Equatable>(a: ref/T, b: ref/T) -> bool\n        return (a, 1) == (b, 1)\n" +
                 DeepSame.Replace("Fixed", "Equatable", StringComparison.Ordinal).Replace("deep", "deepLoose", StringComparison.Ordinal) + DeepSame +
                 Witness + body + "        return .Ok(())\n"));
+
+    // SPEC 8.11.3, 8.15, 13.4.1 (PLAN G4316): a part at `s/Key` runs Key's equals in both cases of the one body, `owner` and `ref`: one that writes a
+    // static breaks the bound in each, one that touches nothing in none. Fail-before without the case: the quiet one unknown, an abstract part.
+    [Theory]
+    [InlineData("State.value += 1\n        return true\n", MirEffects.Static, Unbounded)]
+    [InlineData("return true\n", 0, "")]
+    public void AComparisonBelowAPairLayerRunsItsWitnessInEachCase(string equals, byte expected, string problems)
+    {
+        const string Head = "check<s/T>(self: ref/Self, k: s/T, a: ref/(s/Key, i32), b: ref/(s/Key, i32)) -> bool\n        s is owner or ref\n        T is Copy\n";
+        var c = MirBuildTest.Compile("group State\n    public var value: i32 = 0\nstruct Key\n    Self is Equatable\n    public func equals(self: ref/Self, other: ref/Self) -> bool\n        " +
+            equals + "contract Check\n    func " + Head + "        effect confined\nstruct C\n    Self is Check\n    public func " + Head + "        return a == b\npublic func main() => ()\n");
+        Assert.Equal(Expected(problems), Problems(c, c.BuildMir()));
+        var (effects, _, program) = Analyzed(c);
+        var body = program.Bodies.ToArray().Single(static x => x.Key is { Kind: MirBodyKind.Fn } && x.Key.Decl?.Name == "check");
+        Assert.Equal(2, MirCases.Count(body));
+        for (var view = 0; view < 2; view++)
+        {
+            Assert.DoesNotContain(effects.Items(body, view, out var classes).ToArray(), static x => x.Kind == MirEffects.Requires); // No abstract part is asked.
+            Assert.Equal(expected, classes & (MirEffects.Static | MirEffects.Unknown));
+        }
+    }
+
+    // SPEC 8.11.3, 8.2.3, 8.15 (PLAN G4316): a requirement is asked at its Self as the body states it: the bound that a premise states at `U` before the
+    // pair layer `U` is, by the operator in a Tuple, at `U` itself and in a struct's part, by name and through a requirement as a value, and below a layer
+    // that forwards the one at its target. `U is Equatable` states none, so a layer that may be a handle has no known callee. Fail-before: with `ref`, asked
+    // of the target alone, in a struct at `Box<ref/T>` and by name at `U` alone; with `rc`, a case `rc/Key` without a witness (an internal error).
+    [Theory]
+    [InlineData("ref", "Fixed", "ref/(U, i32)", "return a == b", "")]
+    [InlineData("rc", "Fixed", "ref/(U, i32)", "return a == b", "")]
+    [InlineData("rc", "Equatable", "ref/(U, i32)", "return a == b", Unbounded)]
+    [InlineData("rc", "Fixed", "ref/U", "return a == b", "")]
+    [InlineData("rc", "Equatable", "ref/U", "return a == b", Unbounded)]
+    [InlineData("rc", "Fixed", "ref/U", "let ask = U.equals\n        return ask(a, b)", "")]
+    [InlineData("rc", "Equatable", "ref/U", "let ask = U.equals\n        return ask(a, b)", Unbounded)]
+    [InlineData("ref", "Fixed", "ref/Box<U>", "return a == b", "")]
+    [InlineData("rc", "Fixed", "ref/(Box<U>, i32)", "return a == b", "")]
+    [InlineData("ref", "Equatable\n        T is Fixed", "ref/U", "return U.equals(a, b)", "")]
+    [InlineData("ref", "Equatable", "ref/U", "return U.equals(a, b)", Unbounded)]
+    public void APremisesBoundIsAskedBeforeThePairLayerItStandsOn(string semantics, string contract, string operand, string body, string problems)
+    {
+        var (key, whole) = semantics == "ref" ? ("s{origin o}/T", "s{o}/T") : ("s/T", "s/Key");
+        var head = $"check<U, s/T>(self: ref/Self, k: ref/({key}), a: {operand}, b: {operand}) -> bool\n        s is owner or {semantics}\n" +
+            $"        U is {whole}\n        U is {contract}\n";
+        Assert.Equal(
+            Expected(problems),
+            Problems("contract Fixed: Equatable\n    effect Equatable.equals confined\nstruct Key\n    Self is Fixed\n    public func equals(self: ref/Self, other: ref/Self) -> bool => true\n" +
+                "struct Box<T>\n    Self is Equatable when T is Fixed\n        public func equals(self: ref/Self, other: ref/Self) -> bool => self.v == other.v\n    public let v: T\n    public init(v: T) => self.v = v@move\n" +
+                "contract Check\n    func " + head + "        effect confined\nstruct C\n    Self is Check\n" +
+                "    public func " + head + "        " + body + "\n"));
+    }
+
+    // SPEC 8.11.3, 13.4.1, 15.6.2 (PLAN G4316): a requirement asked of a pair layer that forwards it, by itself and not as a part, runs the target's
+    // witness in each case, whoever asks: by name, as a value, through a generic helper's row at its key. While the content of a static is lent, an
+    // operation of Key's that replaces it conflicts, and the same one that touches nothing is accepted where no callee's own premise leaves it open
+    // (`quiet`). Fail-before: U.equals, its value, U.compare and the helper's row accepted, the lent text read after its replacement.
+    [Theory]
+    [InlineData("U", "Equatable", "_ = U.equals(a, b)", true)]
+    [InlineData("U", "Equatable", "let ask = U.equals\n            _ = ask(a, b)", true)]
+    [InlineData("U", "Comparable", "_ = U.compare(a, b)", true)]
+    [InlineData("U", "Equatable", "_ = a.equals(b)", true)]
+    [InlineData("U", "Equatable", "_ = a == b", true)]
+    [InlineData("U", "Equatable", "_ = find(t, a)", true)]
+    [InlineData("(U, i32)", "Equatable", "_ = a == b", true)]
+    [InlineData("(U, i32)", "Equatable", "_ = find(t, a)", true)]
+    [InlineData("Box<U>", "Equatable", "_ = a == b", false)]
+    [InlineData("Box<U>", "Equatable", "_ = Box<U>.equals(a, b)", false)]
+    public void ARequirementAtALayerThatForwardsItRunsTheTargetsWitness(string operand, string contract, string use, bool quiet)
+    {
+        foreach (var semantics in (string[])["ref", "uniq"])
+        {
+            var loud = Source("        State.last = .None\n");
+            var line = loud.AsSpan(0, loud.LastIndexOf("_ = ", StringComparison.Ordinal)).Count('\n') + 1;
+            Assert.StartsWith($"ComparisonLoanConflict_Kd {line}:17 ", Assert.Single(DiagnosticCorpus.LocatedRecords(loud)), StringComparison.Ordinal);
+            if (quiet)
+            {
+                Assert.Empty(DiagnosticCorpus.LocatedRecords(Source(string.Empty)));
+            }
+
+            string Source(string effect)
+                => "group State\n    public var last: Option<i32> = .Some(0)\nstruct Key\n    Self is Comparable\n    public let n: i32 = 0\n" +
+                    "    public func equals(self: ref/Self, other: ref/Self) -> bool\n" + effect + "        return self.n == other.n\n" +
+                    "    public func compare(self: ref/Self, other: ref/Self) -> i32\n" + effect + "        return self.n - other.n\n" +
+                    "struct Box<T>\n    Self is Equatable when T is Equatable\n        public func equals(self: ref/Self, other: ref/Self) -> bool => self.v == other.v\n    public let v: T\n    public init(v: T) => self.v = v@move\n" +
+                    "func find<X is Equatable>(t: uniq/Dictionary<X, i32>, a: ref/X) -> bool\n    _ = t.remove(a)\n    return true\n" +
+                    $"func check<U, s/T>(k: ref/(s{{origin o}}/T), t: uniq/Dictionary<{operand}, i32>, a: ref/{operand}, b: ref/{operand}) -> i32\n    s is owner or {semantics}\n" +
+                    $"    U is s{{o}}/Key\n    U is {contract}\n    match State.last\n        .Some(let w)\n            {use}\n            return w@follow\n        .None => return 0\npublic func main() => ()\n";
+        }
+    }
+
+    // SPEC 4.9.6, 8.3.2, 8.15 (PLAN G4389): a published row asks its requirement at the Type that the body states, whose premise proves it, and not in its
+    // case: `rc/Key` has no comparison, `ref/Key` no format. Under `U is Equatable` alone the callee is open, so a static that Key's own code may
+    // replace conflicts while its content is lent; without a live Loan each is accepted. Fail-before: an internal error (CheckFaulted_Kd) in both.
+    [Theory]
+    [InlineData("rc", "U", "Equatable", "_ = t.remove(a)")]
+    [InlineData("rc", "Box<U>", "Equatable", "_ = t.tryGet(a)")]
+    [InlineData("arc", "(U, i32)", "Equatable", "_ = t.remove(a)")]
+    [InlineData("ref", "U", "Equatable and Utf8Format", "_ = Text.toString(a)")]
+    public void APublishedRowAsksItsRequirementAtTheStatedType(string semantics, string operand, string contract, string use)
+    {
+        Assert.Empty(DiagnosticCorpus.LocatedRecords(Source($"    {use}\n    return 1\n")));
+        var lent = Source($"    match State.last\n        .Some(let w)\n            {use}\n            return w@follow\n        .None => return 0\n");
+        var record = Assert.Single(DiagnosticCorpus.LocatedRecords(lent));
+        Assert.StartsWith($"ComparisonLoanConflict_Kd {lent.AsSpan(0, lent.LastIndexOf(use, StringComparison.Ordinal)).Count('\n') + 1}:17 ", record, StringComparison.Ordinal);
+
+        string Source(string body)
+        {
+            var (named, origin) = semantics == "ref" ? ("{origin o}", "{o}") : (string.Empty, string.Empty);
+            return "group State\n    public var last: Option<i32> = .Some(0)\nstruct Key\n    Self is Equatable\n    Self is Utf8Format\n    public let n: i32 = 0\n" +
+                "    public func equals(self: ref/Self, other: ref/Self) -> bool\n        State.last = .None\n        return self.n == other.n\n" +
+                "    public func format(self: ref/Self, writer: uniq/Utf8Writer) -> Result<(), BufferFull>\n        State.last = .None\n        return .Ok(())\n" +
+                "struct Box<T>\n    Self is Equatable when T is Equatable\n        public func equals(self: ref/Self, other: ref/Self) -> bool => self.v == other.v\n    public let v: T\n    public init(v: T) => self.v = v@move\n" +
+                $"func check<U, s/T>(k: ref/(s{named}/T), t: uniq/Dictionary<{operand}, i32>, a: ref/{operand}) -> i32\n    s is owner or {semantics}\n    U is s{origin}/Key\n    U is {contract}\n" +
+                body + "public func main() => ()\n";
+        }
+    }
+
+    // SPEC 4.9.6, 8.11.3, 8.11.4, 8.11.2 (PLAN G4389): a published row's input has the layer that the operation declares, whatever layers its argument's Type
+    // has, and what stands below it is read as the body states it: a key given by value is asked at `U`, not at a handle's payload; a borrowed
+    // key is destroyed without what it borrows; a test given by value has the bound that a premise states at `U`; and the proof that a static's
+    // Type is Transferable reads the premise at `U`. Fail-before: the key at `U` accepted without a bound, the others refused with one.
+    [Theory]
+    [InlineData("<U, s/T>", "k: ref/(s/T), t: uniq/Dictionary<U, i32>, c: U", "s is owner or rc|U is s/Key|U is Equatable", "_ = t.tryInsert(c@move, 5)", Unbounded)]
+    [InlineData("<U, s/T>", "k: ref/(s/T), t: uniq/Dictionary<U, i32>, c: U", "s is owner or rc|U is s/Key|U is Fixed", "_ = t.tryInsert(c@move, 5)", "")]
+    [InlineData("", "t: uniq/Dictionary<ref{origin o}/Loose, i32>, c: ref{o}/Loose", "", "_ = t.insertOrReplace(c, 5)", "")]
+    [InlineData("", "t: uniq/Dictionary<Loose, i32>, c: Loose", "", "_ = t.insertOrReplace(c@move, 5)", Unbounded)]
+    [InlineData("<U, s/F>", "k: ref/(s{origin o}/F), xs: uniq/Array<i32>, c: U", "s is owner or ref|F is Owned and Copy|U is s{o}/F|U is Copy|U is Callable<(ref/i32) -> bool>|    effect confined", "xs.removeAll(c)", "")]
+    [InlineData("<U, s/F>", "k: ref/(s{origin o}/F), xs: uniq/Array<i32>, c: U", "s is owner or ref|F is Owned and Copy|U is s{o}/F|U is Copy|U is Callable<(ref/i32) -> bool>", "xs.removeAll(c)", Unbounded)]
+    [InlineData("<U, s/T>", "k: ref/(s/T)", "s is owner or rc|U is s/i32|U is Owned and Copy and Transferable", "let r = Cache<U>.S.item@ref", "")]
+    [InlineData("<U, s/T>", "k: ref/(s/T)", "s is owner or rc|U is s/i32|U is Owned and Copy", "let r = Cache<U>.S.item@ref", Unbounded)]
+    public void APublishedRowsInputHasItsDeclaredLayerAndItsStatedType(string generics, string parameters, string premises, string use, string problems)
+    {
+        var head = $"check{generics}(self: ref/Self, {parameters})\n" + string.Concat(premises.Split('|', StringSplitOptions.RemoveEmptyEntries).Select(static x => $"        {x}\n"));
+        const string Equals = "    public func equals(self: ref/Self, other: ref/Self) -> bool => true\n";
+        Assert.Equal(
+            Expected(problems),
+            Problems("group State\n    public var value: i32 = 0\ncontract Fixed: Equatable\n    effect Equatable.equals confined\nstruct Key\n    Self is Fixed\n" + Equals +
+                "struct Loose\n    Self is Fixed\n" + Equals + "    drop => State.value += 1\nstruct Cache<T>\n    T is Owned and Copy\n    public group S\n        public let item: Option<T> = .None\n" +
+                "contract Check\n    func " + head + "        effect confined\nstruct C\n    Self is Check\n    public func " + head + "        " + use + "\n"));
+    }
 
     // SPEC 8.11.3, 8.6.1: a requirement on an open Type that is not abstract runs the witness its conformance maps it to, entered through
     // the instance, also as a comparison's leaf at a call the body writes, a default's copy (SPEC 7.2.3) or a tuple operator (13.4.1):

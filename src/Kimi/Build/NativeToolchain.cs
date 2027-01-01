@@ -41,8 +41,8 @@
 // failure is an exception: one IsToolchainFailure classifies is the toolchain's, which its host renders as a message; any other ends the
 // result it interrupted as Faulted (CheckFaulted_Kd): under Project.Build the build's (R9-B2), under a command the command's own
 // (CommandExecution, PLAN G984).
-// Invariants: no file of Compiler/, Checking/, Csp/, Lsp/, Testing/ or Diagnostics/ reads a Build type. Build's readers are Project and the
-// commands, the hosts that call it, and DependencyLock, which reads ArtifactFiles.Replace only
+// Invariants: no file of Compiler/, Checking/, Csp/, Lsp/, Testing/ or Diagnostics/ reads a Build type. Build's readers are Project, the
+// commands and a server's host (Execution), which call it, and DependencyLock, which reads ArtifactFiles.Replace only
 // (ArchitectureRulesTest.ComponentIsReadOnlyByItsReaders). A build of a record (Project.Build, build --Manifest) holds the record's lock
 // (Begin) from its first write to its last, so two builds of one record, at either optimization, never interleave; a build's files are
 // named from its record's Name (ArtifactPaths), a --Manifest build's IR included, so the lock covers every file it writes. Every file
