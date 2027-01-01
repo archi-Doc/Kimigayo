@@ -1650,6 +1650,7 @@ EndOfFile:
             {
                 var opening = this.NewRange(Math.Min(2, this.span.Length));
                 this.Report(opening, DiagnosticCode.MissingBlockCommentEnd_Kd);
+                this.Compilation?.Declarations?.Unclosed(opening, new(this.tokenCount == 0 ? this.position : this.tokens[this.tokenCount - 1].Span.End, 0));
                 this.RecoverLexicalToken(opening, this.span.Length);
                 return true;
             }
