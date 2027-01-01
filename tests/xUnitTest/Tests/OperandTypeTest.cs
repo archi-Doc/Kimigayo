@@ -71,6 +71,7 @@ public class OperandTypeTest
         func held(a: Option<ref/i64>) -> i32 => 1
         func byte(a: ref/u8) -> i32 => 1
         func up(a: uniq/i64) -> () => ()
+        func deep(a: ref/(ref/i64)) -> i32 => 1
         func chosen(a: ref/i32) -> i32 => 1
         func chosen(a: ref/i64) -> i32 => 2
         func h(c: bool, n: i64, small: i32, text: string, r: ref/i64, g: (ref/i64) -> i64, table: ref/Dictionary<i64, string>)
@@ -685,6 +686,10 @@ public class OperandTypeTest
     [InlineData("let k = one(5000000000@ref)", "InvalidNumericLiteral_Kd 5000000000")]
     [InlineData("let k: ref/i64 = back(5@ref)\n    takeRef(k)", "ComparisonLoanConflict_Kd 5")]
     [InlineData("takeRef(if c => 5@ref else => r)", "ComparisonLoanConflict_Kd 5")]
+    [InlineData("let k = deep(5@ref)", "NoApplicableOverload_Kd deep(5@ref)")]
+    [InlineData("let k = beside(5@ref, r)", "NoApplicableOverload_Kd beside(5@ref, r)")]
+    [InlineData("let k: ref/(ref/i64) = 5@ref", "TypeMismatch_Kd 5@ref")]
+    [InlineData("let k: ref/(ref/i64) = (if c => 1 else => 2)@ref", "TypeMismatch_Kd (if c => 1 else => 2)@ref")]
     public void AWrittenBorrowOfALiteralIsRefused(string statement, string record)
         => Assert.Equal([record], Records(statement, Borrows));
 

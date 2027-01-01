@@ -48,10 +48,6 @@ public sealed partial class Binding
         _ => false,
     };
 
-    // SPEC 10.8 Semantics: the T that an expected `s/T` gives the literal operand of a written borrow of the same `s`; null at any other Type.
-    private static BoundType? BorrowedAt(SemanticsKind borrow, BoundType? type)
-        => type is { Kind: BoundTypeKind.Semantics, Components: [var referent] } && type.Semantics == borrow ? referent : null;
-
     // SPEC 13.4: whether the node, through the forms that deliver it, is an operand of the operation now asking its operands.
     private bool IsAskedOperand(Koto node)
     {
@@ -184,7 +180,7 @@ public sealed partial class Binding
             return null;
         }
 
-        var referent = literal ? BorrowedAt(borrow, expected) : null;
+        var referent = literal ? this.BorrowedAt(borrow, expected) : null;
         type = flow ? this.BindAside(operand, scope, referent ?? this.OperandsType(conversion, operand, null)) : this.BindNode(operand, scope, referent);
         if (type is null && this.AwaitsCall(conversion))
         {
@@ -193,6 +189,11 @@ public sealed partial class Binding
 
         return type;
     }
+
+    // SPEC 10.8 Semantics: the T that an expected `s/T` gives the literal operand of a written borrow of the same `s`; null at any other Type,
+    // and where T has a borrow value's outer Semantics, which no literal fits (ExpectedTypeOf).
+    private BoundType? BorrowedAt(SemanticsKind borrow, BoundType? type)
+        => type is { Kind: BoundTypeKind.Semantics, Components: [var referent] } && type.Semantics == borrow && !this.HasBorrowSemantics(referent) ? referent : null;
 
     // SPEC 12.3.1, 13.3.1, 4.6.1, 4.6.2, 10.8: the Type that `type` gives each operand of an operation (IsOperation), null for one it does not
     // reach: a shift's count, an omitted boundary, a borrow's operand at a Type that takes the borrow it is alone. False where the
@@ -208,7 +209,7 @@ public sealed partial class Binding
 
         if (BareBorrow(operation) is { } borrow)
         {
-            (first, second) = (BorrowedAt(borrow, type), null);
+            (first, second) = (this.BorrowedAt(borrow, type), null);
             return first is not null || (this.RecordedPart(operation).Alone is { } alone && this.AdmitsAt(alone, type, operation, scope));
         }
 
