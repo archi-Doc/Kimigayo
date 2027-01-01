@@ -318,9 +318,13 @@ entry:
   unreachable
 }
 
-define internal void @__kimi_test_aborted() #0 {
+; An Abort's record has its location as payload, none where the text is longer than a payload.
+define internal void @__kimi_test_aborted(ptr %location, i64 %length) #0 {
 entry:
-  call void @__kimi_test_frame(i16 5, i64 0, i32 -1, ptr null, i32 0)
+  %fits = icmp ule i64 %length, 65504
+  %bounded = select i1 %fits, i64 %length, i64 0
+  %size = trunc i64 %bounded to i32
+  call void @__kimi_test_frame(i16 5, i64 0, i32 -1, ptr %location, i32 %size)
   ret void
 }
 

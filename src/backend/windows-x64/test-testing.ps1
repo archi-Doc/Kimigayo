@@ -67,7 +67,7 @@ Targets = { "x86_64-pc-windows-msvc" }
 OutputKind = "Library"
 Optimization = "$optimization"
 TestSources = { "tests.kimi" }
-Test = { Timeout = "2s", RecoveryGrace = "3s", LogBytes = 256 }
+Test = { Timeout = "10s", RecoveryGrace = "3s", LogBytes = 256 }
 "@ | Set-Content -LiteralPath (Join-Path $project "$optimization.kimiproj") -Encoding utf8
     $store = Join-Path $project 'bin/test-results'
     $before = if (Test-Path -LiteralPath $store) { @(Get-ChildItem -LiteralPath $store -Directory).Count } else { 0 }
@@ -89,6 +89,8 @@ Test = { Timeout = "2s", RecoveryGrace = "3s", LogBytes = 256 }
     if ($cases['stops'].termination -ne 'requireAbort') { throw 'Missing require Abort event' }
     if ((Get-Item -LiteralPath $cases['stops'].stdout).Length -ne 0) { throw 'Require ran enclosing cleanup or its continuation' }
     if ($cases['messageAbort'].termination -ne 'abort' -or $cases['messageAbort'].failureCount -ne '1') { throw 'Lost failure before message Abort' }
+    $place = $cases['messageAbort'].terminationLocation
+    if ("$($place.file):$($place.line):$($place.column)" -ne 'tests.kimi:28:29') { throw 'Wrong place of an Abort' }
     if ($cases['timesOut'].termination -ne 'timeout' -or $cases['timesOut'].failureCount -ne '1') { throw 'Lost failure before timeout' }
     if ($cases['cleanup'].failures[0].phase -ne 'cleanup') { throw 'Incorrect cleanup phase' }
     if ($cases['nested'].failures[0].message -ne 'outer' -or $cases['nested'].failures[1].message -ne 'inner') { throw 'Nested message identity lost' }

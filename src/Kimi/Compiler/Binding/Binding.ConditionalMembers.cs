@@ -40,7 +40,7 @@ public sealed partial class Binding
     // one (OpenOccurrence); as selected for a member that a Type or no receiver reaches.
     private BoundType? SelectedOccurrence(InvocationKoto call, BoundType? declaring, BindingSymbol member)
         => declaring is { RelatesOrigin: true } && this.NamesOccurrence(member) && this.ParameterSymbol((FunctionKoto)member.Declaration, member.ReceiverIndex).Type is { } self
-            ? this.OpenOccurrence(declaring, call, ReferenceEquals(self.Symbol, declaring.Symbol) && self.Kind == declaring.Kind ? OriginVariance.Covariant : this.PartVariance(self, 0, this, null, default), member, null)
+            ? this.OpenOccurrence(declaring, call, (ReferenceEquals(self.Symbol, declaring.Symbol) && self.Kind == declaring.Kind) || this.PartVariance(self, 0, this, null, default) == OriginVariance.Covariant ? VarianceSet.Related : default, member, null)
             : declaring;
 
     // SPEC 6.1.3 (DECISIONS R7-M153, BU-182): the declaration whose occurrence a callee's substitution holds as its declaring Type: a

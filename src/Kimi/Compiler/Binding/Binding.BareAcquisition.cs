@@ -96,9 +96,10 @@ public sealed partial class Binding
         => (StoresConcreteExclusive(actual) || TryAdaptationSelector(actual, out _)) && ErasedFunctionType(node) is null && this.IsBarePlace(node);
 
     // SPEC 15.6.3, 15.8.2, 8.15.2: the meet of the safe borrow layers that reach a Place under a case assignment (the cases its walk's pair
-    // steps read; empty for every case), `static` when none (the one containment walk, ρ for a root reached in a Closure body included).
+    // steps read; empty for every case), `static` when none (the one containment walk, ρ for a root reached in a Closure body included), for
+    // the Reborrow of an exclusive reference that the Place stores.
     private BoundOrigin ReachOf(Koto place, ReadOnlySpan<PairCase> cases)
-        => this.ContainedOrigin(place, new() { Met = BoundOrigin.Static, Dereferenced = true, Cases = cases }) ?? BoundOrigin.Static;
+        => this.ContainedOrigin(place, new() { Use = PlaceUse.Exclusive, Met = BoundOrigin.Static, Dereferenced = true, Cases = cases }) ?? BoundOrigin.Static;
 
     // SPEC 3.5.1, 8.14, 8.15.2, 7.7.2, 8.1.2, 15.6.3 (DECISIONS BU-27 and its G254b amendment): the Type of the same-Semantics Reborrow that
     // a bare acquisition of a Place storing `stored` makes by its per-case plan under `cases` (empty at the Place; inside, the owner cases of

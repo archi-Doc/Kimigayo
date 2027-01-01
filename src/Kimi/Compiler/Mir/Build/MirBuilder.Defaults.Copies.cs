@@ -9,9 +9,8 @@ namespace Kimi.Compiler.Mir;
 // under the call's substitution (Defaults), its value is a copy of the template's MIR in the calling body, folded once under that
 // substitution. Each statement and terminator of a copy is its template's, folded: at its template's location, in the copy's scopes under
 // the one Inlined at the call; its case decides a PairAcquire's rvalue again (ByCase), its folded key a keyed view's form (First) and the
-// Self it closes an inherited witness's receiver (TyCtxt.ProjectedReceiver). Only the pending slots, the prologue's borrows (Defaults)
-// and those receivers' borrows are the caller's. Whether the substitution instantiates the copy is
-// decided before it is written, so none is written in part.
+// Self it closes an inherited witness's receiver (TyCtxt.ProjectedReceiver). Only the pending slots and the prologue's
+// borrows (Defaults) are the caller's. Whether the substitution instantiates the copy is decided before it is written, so none is written in part.
 internal sealed partial class MirBuilder
 {
     private readonly List<int> folded = []; // A copy's scopes, locals and blocks in this body.
@@ -243,15 +242,17 @@ internal sealed partial class MirBuilder
                         ~FoldPlace(new(~(int)template.Consts[argument.Arg].Bits)).Root))) : FoldOperand(argument));
             }
 
+            var (outer, ends) = (this.scope, -1);
             if (call && terminator.Callee is { Kind: MirCalleeKind.Requirement, Symbol: { } requirement, Subst: { Self.HasAbstractPart: true } open } &&
                 subst is not null && compilation.Types.ProjectedReceiver(requirement, this.compositions[open]) is { } projected)
             {
                 // SPEC 8.6.2, 9.6.1: the Self the copy closes makes the witness's call, so an inherited witness's receiver, operand 0, is
-                // the borrow of its base (TyCtxt.ProjectedReceiver), formed by the one borrow rule (Ref, Lent) as a selected call's is. Its
-                // temp is the caller's (the header's receivers' borrows), not a copy local: the borrow forms no Loan of its own (SPEC 15.6.3),
-                // and the caller's temporaries scope ends it with the default's other temporaries, before the next default (SPEC 7.2.3).
-                var receiver = this.Temp(projected, node);
+                // the borrow of its base (TyCtxt.ProjectedReceiver), formed by the one borrow rule (Ref, Lent) as a selected call's is. It
+                // forms no Loan of its own (SPEC 15.6.3). Its temporaries stand in the copy, a region that is entered at its first location
+                // alone (MirViolation.Entry), and end where the call goes on.
                 var source = this.FoldInfo(terminator.Source) with { StatementStart = false };
+                (this.scope, ends) = (source.Scope, this.OpenScope(block: false));
+                var receiver = this.Temp(projected, node);
                 this.body.Push(this.current, MirStatement.Assign(receiver, this.Ref(this.arguments[start].Place, projected, input: true, node), source));
                 this.arguments[start] = MirOperand.Move(receiver);
             }
@@ -287,6 +288,14 @@ internal sealed partial class MirBuilder
             else if (!kept)
             {
                 continuation = MirTerminator.Goto(copied.Target, copied.Source);
+            }
+            else if (ends >= 0)
+            {
+                var next = this.body.AddBlock();
+                this.body.Terminate(this.current, copied with { Target = copied.Target < 0 ? -1 : next, CheckTarget = copied.CheckTarget < 0 ? -1 : next });
+                (this.current, continuation) = (next, MirTerminator.Goto(Math.Max(copied.Target, copied.CheckTarget), copied.Source));
+                this.CloseScope(ends);
+                this.scope = outer;
             }
 
             this.body.Terminate(this.current, continuation);
