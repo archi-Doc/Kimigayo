@@ -5303,13 +5303,13 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6, 15.4.4, 15.6.5: the region at `slot` of `owner`'s Type (LocalRegionSlot, at `row`) whose value its declaration fixes,
-    // `value` published as that value (PublishRegionValue): a `let` local's slot (LocalBorrowType, InferLocalOrigins) and the layer a
+    // `value` published as that value (PublishRegionValue), as it is declared at `evidence`: a `let` local's slot (LocalBorrowType, InferLocalOrigins) and the layer a
     // `let` Pattern binding's or for slot's reach adds (BindingTypeOf, PLAN G922), and a Subject borrowed in place (SubjectRegion, PLAN
     // G922 tws). The one mint and publish of such a region.
     private BoundOrigin ValuedRegion(Koto owner, int slot, RegionRow row, BoundOrigin value, Koto evidence)
     {
         var region = this.LocalRegionSlot(owner, slot, row);
-        this.PublishRegionValue(region, value, evidence);
+        this.PublishRegionValue(region, this.DeclaredAtUse(value, evidence), evidence);
         return region;
     }
 
@@ -6489,8 +6489,14 @@ public sealed partial class Binding
     // SPEC 15.8.2, 15.6.5: `row`, formed now, supplies `bound`'s Origin, in its cases, at each end of `target` (SupplyTargets); Own, as no body nested in its body does, and read there
     // by its bound; a row that only checks has none, so what it supplies at a region of its own body is not (LocalRegion.Supplied). A finished body (completedBody) supplies only at
     // the regions of the bodies around it: its rows ask what its own regions hold and are no new source there. What was supplied there before goes on to a region's value all the same (HandBounds).
+    // A region that a clause read as its candidate once every region had closed (ProveClause) is no source of that candidate, which names what the region holds.
     private void RecordRowSupply(in RegionBound bound, BoundOrigin target, in BindingObligation row)
     {
+        if (row.OnlyChecks && this.closedRegions >= 0)
+        {
+            return;
+        }
+
         foreach (var (end, cases, meet, value) in this.SupplyTargets(target))
         {
             if (row.Body != this.completedBody || EnclosingAtom(end, row.Body))

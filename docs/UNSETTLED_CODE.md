@@ -3859,3 +3859,19 @@ public func main()
 - **Today** (dev and Q-1862 alike): `UnprovenConstraint_Kd` at `K is Keeper<t/W>` and `TypeMismatch_Kd` at `x@move`.
 - **Why it is not fixed:** nobody can say in a line why one thing should have two pair names in one signature. No harm: a refusal. A form that read it was built and taken out: it read one fact of the other pair, not its set, and cost a second rule beside "only a Type without a head speaks".
 - **Way out:** the clause about the pair in use (`K is Keeper<s/U>`), or one name.
+
+## UC300 Two callbacks for one Type parameter, whose headers each name another of its two Origins
+
+- **Program:** `artifacts/units/q1859/falls/p/k2-v-call` (`k4-r-call` over a struct with two Origins, `k5-v-call` with `static`)
+
+  ```kimi
+  func both<T>(x: (T) -> i32, y: (T) -> i32) -> Take<T> => Take<T>.init(x@move)
+  func go(a: ref/i32, b: ref/i32) -> i32
+      a outlives b
+      let t = both(func [] (p: ref{a}/ref/i32) -> i32 => 1, func [] (p: ref/ref{b}/i32) -> i32 => 2)
+      return 0
+  ```
+- **Right by SPEC:** VALID by its author (15.3.6, 10.8): `T = ref{a}/ref{a}/i32` fits both. No blind word.
+- **Today:** refused since Q-1472 (W-763); on W-776 `UnprovenOriginContract_Kd` at the second function, "the 1st parameter's well-formedness requires b outlives a" (before Q-1859, W-775, `UnprovenOriginRelation_Kd` at the call).
+- **Cause** (trace `artifacts/units/f-repairs/g4210/run/k2.out`): each header gives one Origin of T its lower bound and omits the other, which is the place's own; T becomes `ref{a}/ref{b}/i32`, and the layer's need, "the inner outlives the outer", is no lower bound of the inner one, only checked. No body takes part, so Q-1897's rule does not reach it.
+- **Why it is not fixed:** no one-line account of what such a pair of functions does was found; no harm. **Way out:** one of the two headers names both Origins.

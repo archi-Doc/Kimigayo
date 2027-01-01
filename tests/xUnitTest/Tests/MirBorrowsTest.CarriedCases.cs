@@ -35,6 +35,8 @@ public sealed partial class MirBorrowsTest
     // x is p in every case, and b names it where s is a borrow alone.
     private const string CaseSlot = "    var c: D{origin x} = D.init(v: p)\n    var b: Option<s{x}/i32> = .None\n";
 
+    private const string CaseLate = "    let n: i32 = 3\n    c = D.init(v: n@ref)\n";
+
     // y is hy.s in every case, and x is bounded below by y,
     private const string CaseLower = "    t is owner or ref\n    var cy: C{origin y} = hy@move\n    var b: Option<C{origin x}> = .None\n    let b0: Option<ref{y}/ref{x}/i32> = .None\n";
 
@@ -210,22 +212,28 @@ public sealed partial class MirBorrowsTest
     public void AClosureCarriesARegionInTheCasesThatNameIt(string form, string program, string record)
         => AssertCaseRecord(form, program, record);
 
-    // SPEC 15.2.3, 15.6.5, 8.15.2 (PLAN G1951): an Owned proof in a Closure's body or header reads a region around it as its value in
-    // every case, carried there or only named (the nam rows; Q-1918: own-both and own-both2 ask the same
-    // Type at the slot too, in either order; fxo through a call's region of the body, whose value names x). Valid before too: carried in every
+    // SPEC 15.2.3, 15.6.5, 8.15.2 (PLAN G1951, G710): an Owned proof in a Closure's body or header reads a region of a body around it as its candidate in every case, whether the Closure carries it
+    // there or only names it, a `var` local's too (the owner's O-1106, no. 1, of 12-22): the -var-v rows, refused before by labels older than that answer. Each -late-i has a number of the body
+    // written later, which its candidate then is no more than: unproven (own-both and own-both2 ask the same Type at the slot too, in either order; fxo through a call's region of the body, whose
+    // value names x). Valid: carried in every
     // case, a region reached in turn in one case too (lo2-owned-v), and through a call's region at the slot alone (the fxo-slot rows), and a
     // `let` region with a candidate, `static` here, in every body (owned-let-v, hdr-v; the owner's O-948 (3), PLAN G2514 B3).
     // RS-7f c2 (R-7, landing L3; the LR:1623 sweep, landing L6): a `let` region with a value per case, carried, is read in each case: pc-own-v
     // (p and (p and a), both static) Owned from L3, ua-own-v, ua-nest-v and ua-meet-v (a `var` region its value names there) from L6;
     // pc-own-i, pc-nest-i, pc-meet-i and ua-own-i keep their records. Twins `artifacts/units/rs-7/c2/l6w/rows/`, labels `l6w/witnesses.md`.
     [Theory]
-    [InlineData("owned-nam-v", CaseD + CaseNeed + CaseStatic + CaseSlot + "    let d = func [b@move] () -> i32\n        let k: Option<ref{x}/i32> = .None\n        return need(k@ref)\n" + CaseEnd, "")]
+    [InlineData("owned-var-v", CaseD + CaseNeed + CaseStatic + CaseSlot + "    let d = func [b@move] () -> i32\n        let k: Option<ref{x}/i32> = .None\n        return need(k@ref)\n" + CaseEnd, "")]
+    [InlineData("owned-late-i", CaseD + CaseNeed + CaseStatic + CaseSlot + "    let d = func [b@move] () -> i32\n        let k: Option<ref{x}/i32> = .None\n        return need(k@ref)\n" + CaseLate + CaseEnd, "UnprovenConstraint_Kd@13")]
     [InlineData("owned-let-v", CaseD + CaseNeed + CaseStatic + "    let c: D{origin x} = D.init(v: p)\n    let b: Option<s{x}/i32> = .None\n    let d = func [b@move] () -> i32\n        let k: Option<ref{x}/i32> = .None\n        return need(k@ref)\n" + CaseEnd, "")] // PLAN G2514 B3: V by the owner's O-948 (3) (R7-M500): x is c's `let` region, its candidate p in every body, `static`
-    [InlineData("owned-arg2-nam-v", CaseD + CaseNeed + CaseStatic + "    let o = func [] (p1: ref{static}/i32) -> i32\n        var c: D{origin x} = D.init(v: p1)\n        let d = func [] (a: Option<s{x}/i32>) -> i32 => 0\n        let e = func [d@move] () -> i32\n            let k: Option<ref{x}/i32> = .None\n            return need(k@ref)\n        return 0\n" + CaseEnd, "")]
+    [InlineData("owned-arg2-var-v", CaseD + CaseNeed + CaseStatic + "    let o = func [] (p1: ref{static}/i32) -> i32\n        var c: D{origin x} = D.init(v: p1)\n        let d = func [] (a: Option<s{x}/i32>) -> i32 => 0\n        let e = func [d@move] () -> i32\n            let k: Option<ref{x}/i32> = .None\n            return need(k@ref)\n        return 0\n" + CaseEnd, "")]
+    [InlineData("owned-arg2-late-i", CaseD + CaseNeed + CaseStatic + "    let o = func [] (p1: ref{static}/i32) -> i32\n        var c: D{origin x} = D.init(v: p1)\n        let d = func [] (a: Option<s{x}/i32>) -> i32 => 0\n        let e = func [d@move] () -> i32\n            let k: Option<ref{x}/i32> = .None\n            return need(k@ref)\n        let n: i32 = 3\n        c = D.init(v: n@ref)\n        return 0\n" + CaseEnd, "UnprovenConstraint_Kd@14")]
     [InlineData("hdr-v", CaseD + CaseW + CaseStatic + "    let c: D{origin x} = D.init(v: p)\n    let b: Option<s{x}/i32> = .None\n    let d = func [b@move] (o: Option<W<ref{x}/i32>>) -> i32 => 0\n" + CaseEnd, "")] // PLAN G2514 B3: V by the owner's O-948 (3) (R7-M500): x is c's `let` region, its candidate p in every body, `static`
-    [InlineData("own-both-nam-v", CaseD + CaseNeed + CaseStatic + CaseSlot + "    let d = func [b@move] () -> i32\n        let n = need(b@ref)\n        let k: Option<ref{x}/i32> = .None\n        return need(k@ref)\n" + CaseEnd, "")]
-    [InlineData("own-both2-nam-v", CaseD + CaseNeed + CaseStatic + CaseSlot + "    let d = func [b@move] () -> i32\n        let k: Option<ref{x}/i32> = .None\n        let n = need(k@ref)\n        return need(b@ref)\n" + CaseEnd, "")]
-    [InlineData("fxo-nam-v", CaseD + CaseCall + CaseNeed + CaseStatic + CaseSlot + "    let d = func [b@move] (w: ref{x}/i32) -> i32\n        let t = g4(.Some(w))\n        let k: Option<ref{t}/i32> = .None\n        return need(k@ref)\n" + CaseEnd, "")]
+    [InlineData("own-both-var-v", CaseD + CaseNeed + CaseStatic + CaseSlot + "    let d = func [b@move] () -> i32\n        let n = need(b@ref)\n        let k: Option<ref{x}/i32> = .None\n        return need(k@ref)\n" + CaseEnd, "")]
+    [InlineData("own-both-late-i", CaseD + CaseNeed + CaseStatic + CaseSlot + "    let d = func [b@move] () -> i32\n        let n = need(b@ref)\n        let k: Option<ref{x}/i32> = .None\n        return need(k@ref)\n" + CaseLate + CaseEnd, "UnprovenConstraint_Kd@12 UnprovenConstraint_Kd@14")]
+    [InlineData("own-both2-var-v", CaseD + CaseNeed + CaseStatic + CaseSlot + "    let d = func [b@move] () -> i32\n        let k: Option<ref{x}/i32> = .None\n        let n = need(k@ref)\n        return need(b@ref)\n" + CaseEnd, "")]
+    [InlineData("own-both2-late-i", CaseD + CaseNeed + CaseStatic + CaseSlot + "    let d = func [b@move] () -> i32\n        let k: Option<ref{x}/i32> = .None\n        let n = need(k@ref)\n        return need(b@ref)\n" + CaseLate + CaseEnd, "UnprovenConstraint_Kd@13 UnprovenConstraint_Kd@14")]
+    [InlineData("fxo-var-v", CaseD + CaseCall + CaseNeed + CaseStatic + CaseSlot + "    let d = func [b@move] (w: ref{x}/i32) -> i32\n        let t = g4(.Some(w))\n        let k: Option<ref{t}/i32> = .None\n        return need(k@ref)\n" + CaseEnd, "")]
+    [InlineData("fxo-late-i", CaseD + CaseCall + CaseNeed + CaseStatic + CaseSlot + "    let d = func [b@move] (w: ref{x}/i32) -> i32\n        let t = g4(.Some(w))\n        let k: Option<ref{t}/i32> = .None\n        return need(k@ref)\n" + CaseLate + CaseEnd, "UnprovenConstraint_Kd@16")]
     [InlineData("owned-v", CaseD + CaseNeed + CaseStatic + CaseSlot + "    let d = func [b@move, c@move] () -> i32\n        let k: Option<ref{x}/i32> = .None\n        return need(k@ref)\n" + CaseEnd, "")]
     [InlineData("hdr-v", CaseD + CaseW + CaseStatic + "    let c: D{origin x} = D.init(v: p)\n    let b: Option<s{x}/i32> = .None\n    let d = func [b@move, c@move] (o: Option<W<ref{x}/i32>>) -> i32 => 0\n" + CaseEnd, "")]
     [InlineData("lo2-owned-v", CaseC + CaseNeed + "func f<t/U>(hy: C) -> i32\n    t is owner or ref\n    hy.s outlives static\n    var cy: C{origin y} = hy@move\n    var b: Option<C{origin x}> = .None\n    let b0: Option<ref{y}/ref{x}/i32> = .None\n" + CaseAbove + "    let d = func [b@move] () -> i32\n        let k: Option<ref{x}/i32> = .None\n        return need(k@ref)\n" + CaseEnd, "")]
