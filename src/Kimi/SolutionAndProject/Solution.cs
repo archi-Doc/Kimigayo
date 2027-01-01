@@ -230,6 +230,9 @@ public class Solution
         }
     }
 
+    // Whether a name of a path is one that no file on this host can have; the root is no name.
+    internal static bool HasNoFileName(string path) => path.AsSpan(Path.GetPathRoot(path.AsSpan()).Length).ContainsAny(NotInNames);
+
     // A path made full from the invocation directory (IMPL 20.3, 20.3.1), every path word's: an input's (Resolve, run's executable)
     // and each path option's. Each failure is the command's Input error (DECISIONS R9-M12, R9-M32): a word holding a name no file on
     // this host can have, named as written and decided before any host call, which would refuse it with the host's text (GetFullPath a
@@ -239,7 +242,7 @@ public class Solution
     // well-formed, KimiOptions.Read).
     internal static string FullPath(string path)
     {
-        if (path.AsSpan(Path.GetPathRoot(path.AsSpan()).Length).ContainsAny(NotInNames))
+        if (HasNoFileName(path))
         {
             throw new CommandInputException($"Invalid path: '{path}' holds a name no file on this host can have.");
         }
