@@ -215,7 +215,7 @@ public sealed partial class Binding
                 // which must agree (Infer); none of the others stands at its places.
                 // SPEC 10.8 (Semantics), 10.2 row 2: at a pair layer, the original `s/T` or `s/V` over a slot, a literal gives the target alone, which the
                 // other evidence there must agree with, and is under the layer that another argument tells the temporary that it is at any `ref/U`. Where
-                // none tells it, one whose parts all have Types makes `s` `owner` at once, and one with a part that waits is read after the expected result.
+                // none tells it, one with a typed part at every place (SPEC 10.5.1) makes `s` `owner` at once, and any other is read after the expected result.
                 var target = TryPairLayer(slot, out _, out var below) ? below : null;
                 var own = OwnSlot(slot.Kind == BoundTypeKind.Parameter ? slot : below, this.SlotOwner);
                 var given = this.FrameType(slot);

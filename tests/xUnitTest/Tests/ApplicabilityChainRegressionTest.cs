@@ -519,7 +519,7 @@ public partial class ApplicabilityChainRegressionTest
         }
     }
 
-    // SPEC 10.8 (Semantics), 10.2.2 item 2: where no other argument tells `s`, a literal whose parts all have Types makes it `owner`, so that two
+    // SPEC 10.8 (Semantics), 10.2.2 item 2: where no other argument tells `s`, a literal with a typed part at every place makes it `owner`, so that two
     // functions are compared there; for any other the expected result comes first, and what is lent so ends with the statement (3.6).
     [Theory]
     [InlineData("(5, 6)", false)]
