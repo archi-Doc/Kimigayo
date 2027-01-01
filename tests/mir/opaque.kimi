@@ -4,8 +4,7 @@
 struct Pair
     public var a: i32 = 1
     public init() => ()
-func same<T>(s: ref/T) -> i32
-    T is (Pair, i32)
+func same<T is (Pair, i32)>(s: ref/T) -> i32
     return s.0.a
 func fail() -> i32 => missing
 func take(a: string, b: string) -> i32 => 1

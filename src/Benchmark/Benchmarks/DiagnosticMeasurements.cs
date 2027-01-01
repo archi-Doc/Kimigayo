@@ -101,7 +101,7 @@ internal static class DiagnosticMeasurements
             {
                 0 => $"func operatorCase{i}(x: i32) -> i32 => (x + 2) << 1\n",
                 1 => $"func operatorCase{i}(x: f64) -> bool => -x < 2.0\n",
-                2 => $"func operatorCase{i}<T>(x: T) -> T\n    T is PrimitiveInteger\n    return x << 1\n",
+                2 => $"func operatorCase{i}<T is PrimitiveInteger>(x: T) -> T\n    return x << 1\n",
                 _ => $"func operatorCase{i}(p: raw/i32) -> raw/i32\n    unsafe\n        return p + 2\n",
             });
             rejected.Append((i % 8) switch

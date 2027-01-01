@@ -222,6 +222,10 @@ public sealed class IsKoto : BinaryKoto, IOriginClauseOwner
     /// <summary>Gets a value indicating whether this is an associated-type constraint.</summary>
     public bool IsAssociatedConstraint { get; internal set; }
 
+    /// <summary>Gets a value indicating whether the clause is written on its subject, a Type slot in its declaration's header (SPEC 8.2.1). Only the
+    /// writers read it: the clause means what it means in the Constraint region.</summary>
+    public bool IsSlotConstraint { get; internal set; }
+
     /// <summary>Gets the formation Type of an Origin-parameterized associated requirement.</summary>
     public Koto? FormationType { get; internal set; }
 

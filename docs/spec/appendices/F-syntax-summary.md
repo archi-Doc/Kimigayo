@@ -34,7 +34,7 @@ Punctuator      := "(" | ")" | "[" | "]" | "{" | "}" | "," | ";" | "." | ":" | "
 ```
 
 - **Longest match.** Outside comments and literals, the longest punctuator spelling is taken: `a+++b` is `a`, `++`, `+`, `b`. Punctuation that forms no sequence of listed tokens is an error.
-- **Generic closers.** When the parser closes Type arguments or generic parameters at a token that begins with `>` (`>`, `>=`, `>>`, `>>=`), it takes the first `>` as the closer and lexes the remaining source again from that point. Expression shifts and comparisons are unaffected.
+- **Generic closers.** When the parser closes Type arguments, generic parameters or a CallableRequirement at a token that begins with `>` (`>`, `>=`, `>>`, `>>=`), it takes the first `>` as the closer and lexes the remaining source again from that point. Expression shifts and comparisons are unaffected.
 - `$` and `#` are separate tokens: `$abort` is `$` followed by the operation name `abort`, and `#if` is `#` followed by the keyword `if`.
 - `;` occurs only in the task slot and task argument `task;` ([§F.6.3](#f63-functions-parameters-and-bindings)); `!` only as the parameter-list boundary; `{` and `}` only as Origin braces ([§F.8](#f8-origins)). Any other occurrence is an error.
 - `&&`, `||`, `++` and `--` are tokens only so that every use is reported as an error; the logical operators are `and` and `or`, and an increment or decrement is written `x += 1` or `x -= 1`.
@@ -148,7 +148,7 @@ This table is exhaustive.
 | `move` `copy` `follow` `clone` `downgrade` `upgrade` `exchange` `swap` `wrap` `bits` | Immediately after `@`; `wrap` and `bits` only when directly followed by `<`, with no whitespace or comment between them; `exchange` and `swap` with or without a following `(`. |
 | `abort` `tryWrite` `expect` `require` `message` | After `$`, the next token is a Composition Root operation name, matched by spelling even when it is a reserved word ([§13.8](../13-operators-and-assignment.md#138-reserved-syntax-and-the-composition-root)). `message` is the argument label of `$expect` and `$require`. |
 | `noinit` | As the entire unparenthesized Initializer after `=`; there it is never a Name, and it is valid only as [§4.3.4](../04-arrays-indexing-and-slices.md#434-noinit) allows. |
-| `of` `length` | `of` after an ArrayLength in `[N of T]` and `[N of value]`; `length` at the start of a GenericParameter. |
+| `of` `length` | `of` after an ArrayLength in `[N of T]` and `[N of value]`; `length` at the start of a GenericParameter when a Name follows it; otherwise it is the slot's Name, as in `<length>` and `<length is Copy>`. |
 
 `open` and `task` are ordinary Names outside these contexts: in `file.open(task; path)`, `open` is a member Name and `task;` is the task argument.
 
@@ -209,10 +209,10 @@ A **body** is every position where the grammar admits `IndentedList<X>`: executa
 
 ### F.4.3. Delimiters and continuation
 
-- The delimiters are parentheses, brackets, Origin braces, and the angle brackets of Type arguments and generic parameters in Type positions. A comparison `<` opens no delimiter, and Type arguments in an expression never span lines ([§F.9.3](#f93-type-arguments-or-less-than)).
+- The delimiters are parentheses, brackets, Origin braces, and the angle brackets of Type arguments in Type positions and of a declaration's generic parameters. A comparison `<` opens no delimiter, and Type arguments in an expression never span lines ([§F.9.3](#f93-type-arguments-or-less-than)).
 - Content continued inside a delimiter is indented one level per open delimiter beyond the active body or chain level. A matching closer may align with its opening line or with the content.
 - Outside delimiters, an expression continues onto the next line only by a leading-`.` chain line ([§F.4.6](#f46-attached-lists-and-leading-dot-lines)), and a header only by a leading `->` line. A trailing binary operator or `=` does not continue a line; the incomplete expression is an error. An alias's Name, `=` and the start of its target therefore share one line. A line that starts with a binary operator does not continue the previous line.
-- Inside a delimiter, and outside any body nested in it, a continuation line may start with a binary operator, which continues the expression. A leading `+` or `-` there is binary when an operand precedes it in the same element.
+- Inside a delimiter, and outside any body nested in it, a continuation line may start with a binary operator, which continues the expression, or in a generic list with `and` or `or`, which continues the requirement. A leading `+` or `-` there is binary when an operand precedes it in the same element.
 - A leading `->` continues a function header only where its grammar still expects `->`, one level deeper than the header baseline. It does not change the baseline. Content of a delimiter opened on the `->` line is indented one level beyond that line. The next effective line at or above the `->` line's level starts the body or the next item.
 
 ```kimi
@@ -318,10 +318,10 @@ PrimitiveType      := "isize" | "usize" | "i8" | "i16" | "i32" | "i64" | "i128"
 TypeArguments      := "<" TrailingList<GenericArgument> ">"
 GenericArgument    := Type | ArrayLength
 GenericParameters  := "<" TrailingList<GenericParameter> ">"
-GenericParameter   := Name | Name "/" Name | "length" Name
+GenericParameter   := Name ("is" IsRequirement)? | Name "/" Name | "length" Name
 ```
 
-- `Name "/" Name` declares a pair parameter: its pair binder and pair target ([§8.1.1](../08-generics-constraints-and-contracts.md#811-type-slots-and-pair-parameters)). `length Name` declares a function length slot ([§4.4](../04-arrays-indexing-and-slices.md#44-function-length-parameters)). A GenericArgument that is a Name or grouped expression is classified by the declared slot kind, never by its uses ([§4.4](../04-arrays-indexing-and-slices.md#44-function-length-parameters)).
+- `Name` declares a Type slot, with `is` also its requirement ([§8.2.1](../08-generics-constraints-and-contracts.md#821-constraint-clauses); `IsRequirement`: [§F.6.2](#f62-contracts-requirements-and-conformance)); a pair and a length slot take none in the list. `Name "/" Name` declares a pair parameter: its pair binder and pair target ([§8.1.1](../08-generics-constraints-and-contracts.md#811-type-slots-and-pair-parameters)). `length Name` declares a function length slot ([§4.4](../04-arrays-indexing-and-slices.md#44-function-length-parameters)). A GenericArgument that is a Name or grouped expression is classified by the declared slot kind, never by its uses ([§4.4](../04-arrays-indexing-and-slices.md#44-function-length-parameters)).
 - `_` as an ArrayLength or ArrayElementType is valid only in an initialized local annotation ([§4.3.1](../04-arrays-indexing-and-slices.md#431-array-literals-and-annotation-holes)).
 - Where Origin braces attach is defined in [§3.3.2](../03-types-and-values.md#332-nested-semantics-and-origin-annotations). A `ContainerPath` may name a Contract or associated Type in the positions that [§9.7.1](../09-names-signatures-and-access.md#971-bound-container-paths) and [§8.5](../08-generics-constraints-and-contracts.md#85-associated-types) allow; a named target may denote a runtime Contract View ([§8.12](../08-generics-constraints-and-contracts.md#812-runtime-contracts)).
 - A lone Name, without `::`, a path or TypeArguments, followed by OriginBraces and then `/` is a Semantics prefix (a pair binder with an Origin); the decision takes one token after `}`. In a Type, `{…}/` after any other Type name is an error; after an adaptation target that ends in such a name, the `/` is division, as in `x@Vec<f32>{a} / y` ([§F.9.4](#f94-adaptation-targets)).
@@ -574,9 +574,9 @@ OriginClauses     := IndentedList<OriginRelation>
 struct View<T> {origin source}
     let items: ref{source}/Array<T>
 
-func pick<T>(a: ref/T, b: ref/T) -> ref{a}/T
+func pick<T is Iterator>(a: ref/T, b: ref/T) -> ref{a}/T
     b outlives a
-    T is Copy                  // Still in the leading region
+    T.Item is Copy             // Still in the leading region
     return a
 ```
 

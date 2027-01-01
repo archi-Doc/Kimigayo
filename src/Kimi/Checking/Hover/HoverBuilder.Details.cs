@@ -129,9 +129,9 @@ internal sealed partial class HoverBuilder
             return "Implicit result: " + this.TypeName(type);
         }
 
-        if (declaration is GenericParameterKoto { Parent: { } parent })
+        if (declaration is GenericParameterKoto parameter)
         {
-            var clauses = parent is FunctionKoto function ? function.TypeConstraints : parent is DeclarationContainerKoto container ? container.ConstraintNodes : [];
+            var clauses = parameter.DeclarationConstraints;
             if (clauses.Count != 0)
             {
                 var text = new StringBuilder("Constraints in declaration:");

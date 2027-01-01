@@ -7,22 +7,18 @@ struct Packet
         self.number = number
     drop => Console.writeLine("Packet destroyed.")
 
-func shared<F>(action: ref/F) -> i32
-    F is Callable<ref, () -> i32>
+func shared<F is Callable<ref, () -> i32>>(action: ref/F) -> i32
     return action()
 
-func inspectTwice<T, F>(value: T, visitor: ref/F) -> i32
-    F is Callable<ref, (ref/T) -> i32>
+func inspectTwice<T, F is Callable<ref, (ref/T) -> i32>>(value: T, visitor: ref/F) -> i32
     // T is neither Copy nor Owned by assumption. Move it and retain visitor's borrow.
     let read = func [value@move, visitor] () -> i32 => visitor(value@ref)
     return shared(read@ref) + shared(read@ref)
 
-func advance<F>(action: uniq/F) -> i32
-    F is Callable<uniq, () -> i32>
+func advance<F is Callable<uniq, () -> i32>>(action: uniq/F) -> i32
     return action()
 
-func consume<T, F>(action: F) -> T
-    F is Callable<owner, () -> T>
+func consume<T, F is Callable<owner, () -> T>>(action: F) -> T
     return action@move()
 
 func increment(value: i32) -> i32 => value + 1
