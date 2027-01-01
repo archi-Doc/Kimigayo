@@ -850,15 +850,14 @@ public sealed partial class Binding
         AddLayers(type, schema, above, ref changed);
         if (type.Kind == BoundTypeKind.AssociatedProjection)
         {
-            var stored = (above & Signed) == 0;
-            if (this.KeptSlot(schema, type, stored, ref changed) is >= 0 and var own)
+            if (this.KeptSlot(schema, type, ref changed) is >= 0 and var own)
             {
                 var entry = schema.Kept[own];
                 schema.Kept[own] = entry with { Variance = JoinVariance(entry.Variance, PolarityVariance(polarity)), Layers = entry.Layers | ToSlot(above), Carried = entry.Carried && kept != 0 };
                 changed |= schema.Kept[own] != entry;
             }
 
-            if (stored)
+            if ((above & Signed) == 0)
             {
                 AddProjected(type, 1u << (24 + state), ref changed);
                 return;
@@ -985,9 +984,8 @@ public sealed partial class Binding
         return form;
     }
 
-    // The entry of a projection that the declaration of `schema` keeps, which its storage enters; -1 for one that a signature names alone, and before the conformances stand,
-    // when it is asked for only.
-    private int KeptSlot(DeclarationSchema schema, BoundType projection, bool stored, ref bool changed)
+    // The entry of a projection that the declaration of `schema` keeps, which its Fields enter, a callable's signature too; -1 before the conformances stand, when it is asked for only.
+    private int KeptSlot(DeclarationSchema schema, BoundType projection, ref bool changed)
     {
         for (var i = 0; i < schema.Kept.Count; i++)
         {
@@ -997,8 +995,8 @@ public sealed partial class Binding
             }
         }
 
-        this.keptAsked |= stored;
-        if (!stored || !this.keptReady || schema.IsKeptPast)
+        this.keptAsked = true;
+        if (!this.keptReady || schema.IsKeptPast)
         {
             return -1;
         }
