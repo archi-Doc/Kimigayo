@@ -334,6 +334,51 @@ public sealed partial class MirBorrowsTest
 
             """));
 
+    // SPEC 15.6.4 (PLAN G4343): a clause that a Contract states for its whole family frees an Origin of that family alone. The cell of every table that `make` gives is `D.Label`, so what the table is made
+    // over brings nothing, though what a walk lends at each step is its item under another name (`LentItem{_} is Item`, as an Iterator of the library says); where the table of one Origin alone has such
+    // cells, or that of `static` beside it, the clause of its walks (`Way{_}`) says nothing of the tables. Each stood the other way on dev 3adf72c486 or in the first form of this rule.
+    [Theory]
+    [InlineData("Table<Self.(Maker).Label>", "D.(Maker).Label is ref{w}/i32", "t", "<L>(table: ref/L", "L is Table<ref{v}/i32>", "widest(t@ref, title)", "")]
+    [InlineData("Walks", "D.(Maker).Made{w} is Table<ref{w}/i32>", "t: D.(Maker).Made{w}", "<L>(table: ref/L", "L is Table<ref{v}/i32>", "widest(t@ref, title)", "ComparisonLoanConflict_Kd y@follow = 5")]
+    [InlineData("Walks", "D.(Maker).Made{w} is Table<ref{w}/i32>\n    D.(Maker).Made{static} is Table<ref{w}/i32>", "t: D.(Maker).Made{w}", "<D>(d: ref/D, table: ref/D.(Maker).Made{origin i}", "D is Maker\n    D.(Maker).Made{static} is Table<ref{v}/i32>\n    D.(Maker).Made{i} is Table<ref{v}/i32>", "widest(d, t@ref, title)", "ComparisonLoanConflict_Kd y@follow = 5")]
+    public void AFamilysClauseFreesAnOriginOfThatFamilyAlone(string made, string stated, string given, string table, string premises, string call, string records)
+        => Assert.Equal(records, Records($$"""
+            contract Listing
+                associate Item
+            contract Texts<V>: Listing
+                Self.(Listing).Item is V
+            contract Lending
+                associate LentItem{origin step}
+            contract Walk: Lending
+                associate Item
+                associate Lending.LentItem{_} is Item
+            contract Walks
+                associate Way{origin source} is Walk
+            contract RowsOf<V>: Walk
+                Self.(Walk).Item is Texts<V>
+            contract Table<V>: Walks
+                associate Walks.Way{_} is RowsOf<V>
+            contract Maker
+                associate Label
+                associate Made{origin i} is {{made}}
+                func make(self: ref/Self, x: ref{origin i}/i32) -> Self.(Maker).Made{i}
+            func widest{{table}}, title: ref{origin v}/i32) -> ref{v}/i32
+                {{premises}}
+                return title
+            func see<T>(x: T) => ()
+            func job<D>(d: ref/D, title: ref{w}/i32, y: uniq{origin w}/i32)
+                D is Maker
+                {{stated}}
+                var h = title
+                do
+                    let {{given}} = d.make(y@follow@ref)
+                    h = {{call}}
+                y@follow = 5
+                see(h)
+            public func main() => ()
+
+            """));
+
     // Who states what the item of a list is, and what (PLAN G4178): each cell of the table `artifacts/units/repairs/g4178/table`. `job` keeps the label of a cursor after what its list borrows at `w` has
     // a new value. The Loan is in the label unless `job` proves the item Owned, by its own Constraint or a Contract's; whatever else is stated, a callee's own Constraint too, takes none away: `ref{v}/i32`
     // may be `ref{w}/i32`, since `v` and `w` may be one. One of these is harmless always, and refused: Copy, which a borrow is too.
