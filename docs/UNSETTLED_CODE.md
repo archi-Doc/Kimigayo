@@ -3832,3 +3832,19 @@ public func main()
 - **Today:** `UnprovenConstraint_Kd` at the Contract; W-724 accepts it, W-750 refuses it, by reading since Q-1760 (W-728, DECISIONS R7-M800). With the covering Type written, `associate Fam.Y{_, _} is Self.(Fam).X{static}`, it is accepted (`h4-cov-v`).
 - **Cause:** `IdentityClasses.Covered` looks for the covering Type among the members that are written (by reading).
 - **Why it is not fixed:** no line can say what a Contract with the two laws is for. No harm: it is refused.
+
+## UC296 A written `@uniq` of a literal over two overloads, one of which would borrow it a second time
+
+- **Program:** `o(5@uniq)` over `o(a: uniq/i64)` and `o(a: ref/i32)`: `artifacts/units/f-repairs/litref/rv/p/b-uniqref32`.
+- **Right by SPEC:** the first function (10.2.2, Expected-Type fitting before Cross-Semantics).
+- **Today:** `AmbiguousBinding_Kd` since W-778 (Q-1921, DECISIONS R7-M911); dev W-776 ran the second.
+- **Cause:** `CheckedClass` calls every borrow value at every `s/U` Expected-Type fitting.
+- **Why it is not fixed:** two overloads that differ by `uniq` and `ref` and by the number's width at once, called with a literal: no line says what it is for. Way out: `5@i64@uniq`. No harm: it is refused.
+
+## UC297 A borrowed literal at the right of a user's operator whose parameter reads through a borrow
+
+- **Program:** `v * 2@ref` at a user's `Multipliable<i64>`: `artifacts/units/f-repairs/litref/rv/p/d-vmul64`.
+- **Right by SPEC:** valid (13.3.4; the author's label, .7).
+- **Today:** refused, before W-778 too.
+- **Cause:** the position hands `U` and not `ref/U`, as at `ages[5@ref]` (PLAN G3910).
+- **Why it is not fixed:** nobody writes the borrow: `v * 2` works. No harm: it is refused.

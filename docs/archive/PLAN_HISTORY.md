@@ -2075,6 +2075,8 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G4286** (harm: a wrong value at O0 and O2; over a pair `s/T` one instance of a generic function ran another's code) by Q-1929 (W-778, DECISIONS R7-M909): row `FunctionCodegenTest.ATupleOverAPairsTargetHasItsShimInEachInstance`.
   - **G4280** (harm: an internal error on a VALID program: `n + 1` ended in `CheckFaulted_Kd`) by Q-1928 (W-778, DECISIONS R7-M910).
   - **G4252** (harm: freed text at O0 and O2; what the proof of a Constraint relates inside a nested body was never told to the outer judgement) by Q-1912 (W-778, DECISIONS R7-M898); what is left of it is G4306.
+  - **G3910** (VALID programs refused: a literal under `@ref` or `@uniq` did not take the expected Type at an argument), but for the index of a Dictionary, which keeps the row, by Q-1921 (W-778, DECISIONS R7-M911).
+  - **G4288** (harm: an internal error on an INVALID program, a borrowed literal at a borrow of a borrow) by Q-1921 (W-778, DECISIONS R7-M911).
 - **Run through by the Middle on 01-01 (dev W-769, W-770), closed with W-773** (`artifacts/units/harm-rows-m/{plan,table}.md`):
   - **G1700** its VALID forms are accepted and right: `x[0]`, `x[^1]` and a `for` over `x: ref/T` with `T is Array<i32>` (`artifacts/units/harm-rows-m/p/{g1700-v,g1700-for-v}`, natives 45 and 9), and `x: T` by value (`artifacts/units/f-repairs/pairnull/rows/g1700-val-v`, dev W-770).
   - **G1788** `artifacts/units/harm-rows-m/w/g1788-hiddenV`, all that was open, is accepted; `artifacts/units/harm-rows-m/w/g1788-{hiddenI,keyedStoreV,keyedStoreI}` and `artifacts/units/b-efamily/p/{uc-first,uc-locv}-i` are refused, rightly by the row's own words.
