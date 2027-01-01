@@ -4036,3 +4036,27 @@ public func main()
 - **Today:** `order-v` is refused, `NoApplicableOverload_Kd` at the call; `order-i` is accepted. On dev W-790, unchanged by Q-1950.
 - **Cause:** Binding, `CollectProjections` asks the stated applications with the argument as it stands first and as 10.2 hands it over only where none takes that; the order keeps dev's answer, SPEC has no such order.
 - **Why it is not fixed:** the Types of one associated Type differ in their Origins alone, so hardly a Type meets both premises and no line says what the function does. The chosen application is only an equality, and the fit is judged again after it; the reviewer's 100 programs and ours found no harm. To ask the handed argument alone refuses `q1950/s/p/never-first2-v`, `q1950/rv2/p/pairsem-v` and `q1852/p2w/differcountr-v`, which dev accepts.
+
+## UC331 A Type slot whose requirement has a hundred parts, each naming what the one before supplies
+
+- **Program:** one step is `contract C<i><K>` with `associate I<i>` and the part `C<i><T.I<i-1>>`; the first part is `C0<i32>`:
+
+  ```kimi
+  contract C0<K>
+      associate I0
+  contract C1<K>
+      associate I1
+  contract C2<K>
+      associate I2
+
+  func f<T is C0<i32> and C1<T.I0> and C2<T.I1>>(x: ref/T) -> i32
+      return 1
+
+  public func main() => ()
+  ```
+
+  with 100 parts and more, in this order or turned.
+- **Right by SPEC:** valid (8.2.1, 8.5.2), and it is accepted. What is wrong is the time.
+- **Today** (dev W-790, one run each on a busy machine): `check` takes 4.2, 10.7 and 25.7 s at 100, 200 and 300 parts, 7.1, 21.5 and 81.7 s in the turned order, an empty program 3.6 s; the same as clauses in the body takes as long. By counts at 16, 32, 64 and 128 parts (dev W-791): the steps of the identity classes' keys and comparisons (`IdentityKeyWork`) 2,952, 25,360, 210,464, 1,715,264, the third power; turned 4,772, 61,320, 845,840, 12,383,264, the fourth. The rows of the premise supply, the parts of Contract Types, the walks of terms and the classes' nodes grow with the square, in both orders alike. The look-up of the names and the operands' contexts are linear. Parts that are independent of each other (800 of them: 7.3 s) are linear in every count (`TypeDagScalingTest.ASlotTakesTheSameWorkForEachOfItsParts`).
+- **Cause:** by the counts, the keys and comparisons of `IdentityClasses` (Binding's classes of Type identity). Which reader asks for them, and why so often, is not traced.
+- **Why it is not fixed:** nobody writes one requirement of a hundred parts, still less one in which each part names the last. With 16 parts no time is seen. Every size ended and was accepted; no harm.
