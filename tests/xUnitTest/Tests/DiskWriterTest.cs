@@ -87,9 +87,9 @@ public sealed class DiskWriterTest : IDisposable
             var data = new TheoryData<string, Event, string, string, string, string, bool>();
             foreach (var (kind, act, outcome, problem, text, kept) in rows)
             {
-                // The way of Unix does here what it does there, with real files. On Windows a replacement has another one.
+                // The way of Unix does here what it does there, with real files. On Windows what is there is replaced and deleted through a handle.
                 data.Add(kind, act, outcome, problem, text, kept, false);
-                if (kind != "replace")
+                if (kind == "make" || (kind == "delete" && act is Event.None or Event.TheMoveAwayFails))
                 {
                     data.Add(kind, act, outcome, problem, text, kept, true);
                 }
@@ -227,6 +227,89 @@ public sealed class DiskWriterTest : IDisposable
         Assert.Empty(writer.Kept);
 
         string Facts() => $"{File.GetCreationTimeUtc(path):O} {File.GetAttributes(path)} {File.ReadAllText(path + ":note")} {new FileSecurity(path, AccessControlSections.Access).GetSecurityDescriptorSddlForm(AccessControlSections.Access)}";
+    }
+
+    // Through the handle by which it was compared a file is deleted, which until then nobody else reads, writes, moves or deletes; another name of it keeps the text.
+    [Fact]
+    public void ADeletionIsOfTheFileThatWasCompared()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), Shared);
+        var path = Path.Combine(this.directory, "A.kimi");
+        using var writer = Writer(path, Old, null, true);
+        File.CreateHardLink(path + ".link", path);
+        Assert.Null(writer.Prepare());
+        Assert.Null(writer.Hold());
+        Assert.Throws<IOException>(() => new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+        Assert.Throws<IOException>(() => File.Move(path, path + ".renamed"));
+        Assert.All(Ways, x => Assert.False(Save(path, x, false, out _)));
+        Array.ForEach(Directory.GetFiles(this.directory, "*.own"), File.Delete);
+        Assert.Equal(new(WriteOutcome.Written), writer.Write());
+        Assert.Equal(("-", Old), (TextOf(path), TextOf(path + ".link")));
+        Assert.Equal([path + ".link"], Directory.GetFiles(this.directory));
+        Assert.Empty(writer.Kept);
+    }
+
+    // What the host refuses to delete stands as it was. A file can become read-only while others are shut out of it.
+    [Fact]
+    public void WhatIsNotDeletedStandsAsItWas()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), Shared);
+        var path = Path.Combine(this.directory, "A.kimi");
+        using var writer = Writer(path, Old, null, true);
+        Assert.Null(writer.Prepare());
+        Assert.Null(writer.Hold());
+        File.SetAttributes(path, FileAttributes.ReadOnly);
+        var result = writer.Write();
+        File.SetAttributes(path, FileAttributes.Normal);
+        Assert.Equal((WriteOutcome.NotWritten, WriteProblem.Failed), (result.Outcome, result.Problem));
+        Assert.Equal(Old, TextOf(path));
+        Assert.Equal([path], Directory.GetFiles(this.directory));
+    }
+
+    // The user gives the document another name while it is deleted: either the deletion finds it gone, or the user is refused. A move by name took the file that it had
+    // opened, under its new name too, in three rounds of a hundred.
+    [Fact]
+    public void ARenamedDocumentIsNotDeleted()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), Shared);
+        var random = new Random(1945);
+        for (var round = 0; round < 600; round++)
+        {
+            var path = Path.Combine(this.directory, $"{round}.kimi");
+            using var writer = Writer(path, Old, null, true);
+            var (theirs, ready, go, renamed) = (random.Next(3000), false, false, false);
+            var user = new Thread(() =>
+            {
+                Volatile.Write(ref ready, true);
+                SpinWait.SpinUntil(() => Volatile.Read(ref go));
+                Thread.SpinWait(theirs);
+                try
+                {
+                    File.Move(path, path + ".renamed");
+                    renamed = true;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                }
+            });
+            user.Start();
+            SpinWait.SpinUntil(() => Volatile.Read(ref ready));
+            Assert.Null(writer.Prepare());
+            Volatile.Write(ref go, true);
+            var result = writer.Hold() ?? writer.Write();
+            user.Join();
+            Assert.Equal(renamed ? (WriteOutcome.NotWritten, Old) : (WriteOutcome.Written, "-"), (result.Outcome, TextOf(path + ".renamed")));
+        }
+    }
+
+    // The drive of a new document is gone: its folder is sought up to the root, and no further.
+    [Fact]
+    public void ANewDocumentOnAMissingDriveIsNotBegun()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Another system has one root.");
+        var letter = Enumerable.Range('D', 23).Select(static x => $"{(char)x}:\\").First(static x => !Directory.Exists(x) && !DriveInfo.GetDrives().Any(y => y.Name == x));
+        using var writer = new DiskWriter(letter + "App\\A.kimi", DiskReader.Absent(letter + "App\\A.kimi"), StateOf(letter + "App\\A.kimi", New));
+        Assert.Equal((WriteOutcome.NotWritten, WriteProblem.Failed), writer.Prepare() is { } told ? (told.Outcome, told.Problem) : default);
     }
 
     // A failure of the host while a file is written in place: the old text goes back through the same handle, and where that fails too it stays beside the document.
@@ -436,21 +519,20 @@ public sealed class DiskWriterTest : IDisposable
 
     // A program that shares all, deletion too, and has the document open to write: its writing goes on in the very file, before, during and after the move.
     [Theory]
-    [InlineData(New, false)]
-    [InlineData(null, false)]
-    [InlineData(null, true)]
-    public void AProgramThatIsWritingKeepsItsFile(string? text, bool excludes)
+    [InlineData(New)]
+    [InlineData(null)]
+    public void AProgramThatIsWritingKeepsItsFile(string? text)
     {
         Assert.SkipUnless(OperatingSystem.IsWindows(), Shared);
         var path = Path.Combine(this.directory, "A.kimi");
         using (var early = Open())
-        using (var refused = Writer(path, null, text, excludes, Old))
+        using (var refused = Writer(path, null, text, false, Old))
         {
             // Open before the comparison of all documents: nothing is begun.
             Assert.Equal(WriteProblem.InUse, (refused.Prepare() ?? refused.Hold())!.Problem);
         }
 
-        using var writer = Writer(path, Old, text, excludes);
+        using var writer = Writer(path, Old, text, false);
         FileStream? user = null;
         writer.BeforeAway = () =>
         {
@@ -482,7 +564,7 @@ public sealed class DiskWriterTest : IDisposable
         }
     }
 
-    // A program that has the file open: waited for while it is short, and told when it is not. A replacement in place waits for a reader too, before anything is written.
+    // A program that has the file open, even only to read and sharing all: waited for while it is short, and told when it is not, before anything is written or deleted.
     [Theory]
     [InlineData(New, true)]
     [InlineData(New, false)]
@@ -494,29 +576,24 @@ public sealed class DiskWriterTest : IDisposable
         var path = Path.Combine(this.directory, "A.kimi");
         using var writer = Writer(path, Old, text, true);
         Assert.Null(writer.Prepare());
-        using var reader = new FileStream(path, FileMode.Open, FileAccess.Read, text is null ? FileShare.ReadWrite : FileShare.ReadWrite | FileShare.Delete);
-        var (asked, tries) = (0, 0);
+        using var reader = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        var tries = 0;
 
-        // Each try to open the file for a replacement asks twice which way it goes.
+        // Each try to open the file asks which way it goes.
         writer.Asked = () =>
-        {
-            if (++asked == 7 && text is not null && released)
-            {
-                reader.Dispose();
-            }
-        };
-        writer.BeforeAway = () =>
         {
             if (++tries == 3 && released)
             {
                 reader.Dispose();
             }
         };
-        var result = writer.Hold() ?? writer.Write();
+        var held = writer.Hold();
+        writer.Asked = null;
+        var result = held ?? writer.Write();
         writer.Dispose();
         reader.Dispose();
         Assert.Equal(released ? (WriteOutcome.Written, WriteProblem.None) : (WriteOutcome.NotWritten, WriteProblem.InUse), (result.Outcome, result.Problem));
-        Assert.Equal(text is not null ? 0 : released ? 3 : 10, tries);
+        Assert.Equal(released ? 3 : 10, tries);
         Assert.Equal(!released ? Old : text ?? "-", TextOf(path));
         Assert.Equal(released && text is null ? [] : [path], Directory.GetFiles(this.directory));
     }
@@ -668,6 +745,12 @@ public sealed class DiskWriterTest : IDisposable
         {
             this.BeforeResize?.Invoke(file);
             base.Resize(file, length);
+        }
+
+        protected override void Delete(FileStream file)
+        {
+            this.BeforeAway?.Invoke();
+            base.Delete(file);
         }
 
         protected override void Link(string file, string name)

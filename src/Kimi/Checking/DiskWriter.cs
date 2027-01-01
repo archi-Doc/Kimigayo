@@ -1,5 +1,10 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
+using System.Security.AccessControl;
+using Microsoft.Win32.SafeHandles;
+
 #pragma warning disable SA1402 // The writer and what it tells are one vocabulary.
 
 namespace Kimi.Checking;
@@ -36,18 +41,19 @@ internal sealed record WriteResult(WriteOutcome Outcome, WriteProblem Problem = 
 
 /// <summary>
 /// Makes, replaces or deletes the file of one document, and only where it still is as it was (SPEC 23.5), so that no text of another program is overwritten or removed
-/// unseen. Where the system has a handle that shuts others out, a replacement is written in place, through the handle by which the file was compared. Everything else is
+/// unseen. Where the system has a handle that shuts others out, a file is replaced in place or deleted through the handle by which it was compared. Everything else is
 /// done by moves that never overwrite: the old file goes to a name of the writer's and is compared there, and a new one comes in where the name is still free. File.Replace
-/// is neither: what comes between its own two moves it overwrites, and the backup that it leaves compares as equal.
+/// is neither: what comes between its own two moves it overwrites, and the backup that it leaves compares as equal. Nor is a deletion by name on Windows: it takes the file
+/// that it opened, also where another program has given that a new name meanwhile.
 /// </summary>
 /// <remarks>What stays open. In place: a program that reads just then is refused, and a process that is ended just then may leave half a text, with the old one in
-/// <c>.old</c> beside it. By two moves, a replacement on Unix: between them no file has the name, so a program that looks just then, such as a git command, may take the document
-/// for deleted and overwrite what is not committed; a process that is ended just then leaves the old text in <c>.old</c> and the new one in <c>.new.tmp</c>; and what
+/// <c>.old</c> beside it. By moves, a replacement and a deletion on Unix: before the old file is compared no file has the name, so a program that looks just then, such as a git
+/// command, may take the document for deleted and overwrite what is not committed; a process that is ended just then leaves the old text in <c>.old</c> and the new one in <c>.new.tmp</c>; and what
 /// a program still writes into the old file, which it had open before, is removed with it.</remarks>
 /// <param name="path">The full path, as the disk spells it.</param>
 /// <param name="before">The state from which the change was made: a content or an absence, established.</param>
 /// <param name="after">The state that it is to have: likewise, and another one.</param>
-internal class DiskWriter(string path, InputState before, InputState after) : IDisposable
+internal partial class DiskWriter(string path, InputState before, InputState after) : IDisposable
 {
     // The total wait for a passing failure stays near half a second.
     private const int DelayLimitMilliseconds = 256;
@@ -63,9 +69,12 @@ internal class DiskWriter(string path, InputState before, InputState after) : ID
     public string[] Kept => [.. new[] { this.old, this.fresh }.OfType<string>().Where(File.Exists)];
 
     /// <summary>Gets a value indicating whether an open file can be kept from every other program, as on Windows alone.</summary>
+    [SupportedOSPlatformGuard("windows")]
     protected virtual bool Excludes => OperatingSystem.IsWindows();
 
-    private bool InPlace => this.Excludes && !before.Absent && !after.Absent;
+    // Through one handle, from the comparison to the end; else by moves.
+    [SupportedOSPlatformGuard("windows")]
+    private bool ByHandle => this.Excludes && !before.Absent;
 
     /// <summary>Writes the text that the writing needs beside the document, and tries whether the volume has what the moves need. What can fail for a reason of the volume or
     /// of rights fails here, where nothing has been written.</summary>
@@ -77,7 +86,7 @@ internal class DiskWriter(string path, InputState before, InputState after) : ID
             return new(WriteOutcome.NotWritten, WriteProblem.ReadOnly);
         }
 
-        if (Try(this.InPlace ? () => WriteFile(this.old, FileMode.Create, before) : this.WriteFresh) is { } failure)
+        if (Try(this.ByHandle && !after.Absent ? () => WriteFile(this.old, FileMode.Create, before) : this.WriteFresh) is { } failure)
         {
             return this.Told(WriteOutcome.NotWritten, Look(path), failure); // The copy of a document that is gone fails too.
         }
@@ -96,20 +105,20 @@ internal class DiskWriter(string path, InputState before, InputState after) : ID
         return standing.SameDocument(before) ? new(WriteOutcome.NotWritten, WriteProblem.NoLinks, null, none) : this.Told(WriteOutcome.NotWritten, standing, none);
     }
 
-    /// <summary>Compares the document with the state before, and keeps its file open until it is written, for a replacement in place from everybody else.</summary>
+    /// <summary>Compares the document with the state before, and keeps its file open until it is written, where a handle can, from everybody else.</summary>
     /// <returns>Null, or what stands there instead.</returns>
     public WriteResult? Hold()
     {
         var standing = before;
         var failure = Try(() =>
         {
-            standing = DiskReader.Open(path, this.InPlace ? FileAccess.ReadWrite : FileAccess.Read, this.InPlace ? FileShare.None : FileShare.Read | FileShare.Delete, out this.held);
+            standing = DiskReader.Open(path, this.ByHandle ? this.OpenAlone : static x => new FileStream(x, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 1), out this.held);
             if (!standing.Established)
             {
                 throw standing.Failure!.Exception;
             }
         });
-        return standing.SameDocument(before) ? null : this.Told(WriteOutcome.NotWritten, standing, failure);
+        return failure is null && standing.SameDocument(before) ? null : this.Told(WriteOutcome.NotWritten, standing, failure);
     }
 
     /// <summary>Writes the document. From here on nothing is thrown: what the host raises is told with what stands afterwards.</summary>
@@ -117,13 +126,13 @@ internal class DiskWriter(string path, InputState before, InputState after) : ID
     public WriteResult Write()
     {
         this.begun = true;
-        if (!this.InPlace)
+        if (!this.ByHandle)
         {
             return this.Move();
         }
 
-        var failure = Try(() => this.Put(after));
-        var lost = failure is not null && Try(() => this.Put(before)) is not null;
+        var failure = Try(after.Absent ? () => this.Delete(this.held!) : () => this.Put(after));
+        var lost = failure is not null && !after.Absent && Try(() => this.Put(before)) is not null;
         this.held!.Dispose();
         if (lost)
         {
@@ -149,6 +158,17 @@ internal class DiskWriter(string path, InputState before, InputState after) : ID
     /// <param name="file">The file.</param>
     /// <param name="length">The length.</param>
     protected virtual void Resize(FileStream file, long length) => file.SetLength(length);
+
+    /// <summary>Deletes the open file: it goes when its last handle is closed, which is the writer's.</summary>
+    /// <param name="file">The file.</param>
+    protected virtual void Delete(FileStream file)
+    {
+        const int dispositionInfo = 4;
+        if (!SetFileInformationByHandle(file.SafeFileHandle, dispositionInfo, 1, sizeof(byte)))
+        {
+            throw Marshal.GetExceptionForHR(Marshal.GetHRForLastWin32Error())!;
+        }
+    }
 
     /// <summary>Gives a file a second name, and fails where the name is taken.</summary>
     /// <param name="file">The file.</param>
@@ -195,6 +215,10 @@ internal class DiskWriter(string path, InputState before, InputState after) : ID
         }
     }
 
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool SetFileInformationByHandle(SafeFileHandle file, int kind, in byte information, int size);
+
     // What cannot be removed stays, and Kept names it.
     private static Exception? Remove(string? file) => file is null ? null : Try(() => File.Delete(file));
 
@@ -217,9 +241,9 @@ internal class DiskWriter(string path, InputState before, InputState after) : ID
         }
 
         var folder = Path.GetDirectoryName(path)!;
-        while (!Directory.Exists(folder))
+        while (!Directory.Exists(folder) && Path.GetDirectoryName(folder) is { } above)
         {
-            folder = Path.GetDirectoryName(folder)!;
+            folder = above; // Up to the root, which may be gone too.
         }
 
         this.fresh ??= Path.Combine(folder, $"{Path.GetFileName(path)}.{Guid.NewGuid():N}.new.tmp");
@@ -230,6 +254,11 @@ internal class DiskWriter(string path, InputState before, InputState after) : ID
 
         WriteFile(this.fresh, before.Absent ? FileMode.Create : FileMode.Truncate, after);
     }
+
+    // With the right to do what is to be done: a deletion has one of its own, which no FileAccess names.
+    [SupportedOSPlatform("windows")]
+    private FileStream OpenAlone(string file)
+        => new FileInfo(file).Create(FileMode.Open, FileSystemRights.Read | (after.Absent ? FileSystemRights.Delete : FileSystemRights.Write), FileShare.None, 1, FileOptions.None, null);
 
     // A longer text takes its place first, so that a full disk is met before a byte is changed.
     private void Put(InputState state)
