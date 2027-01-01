@@ -509,6 +509,7 @@ public class ArchitectureRulesTest
         "Binding.Try.cs:ReportTry=1 record",
         "Binding.TypeHeight.cs:Mark=1 key",
         "Binding.TypeOrigins.cs:KeptSlot=1 key", // PLAN G4072: a declaration's entry found by its projection.
+        "Binding.TypeOrigins.cs:LayersPart=1 unchanged", // PLAN G4338: a nested declaration's projection that this one's scope reads as no other Type.
         "Binding.TypeRelations.Origins.cs:OwnPlaceType=1 sufficient",
         "Binding.TypeRelations.Origins.cs:PlaceCommonType=1 sufficient",
         "Binding.TypeRelations.Origins.cs:PlaceCommonType=1 unchanged", // Q-1869: a place's Type is one of its parts', so its source owes its clauses

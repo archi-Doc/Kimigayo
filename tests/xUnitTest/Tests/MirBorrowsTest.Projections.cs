@@ -190,6 +190,93 @@ public sealed partial class MirBorrowsTest
         Assert.Equal(string.Empty, Cells(program.Replace("= given@ref", "= fallback@ref", StringComparison.Ordinal)));
     }
 
+    // SPEC 8.3.3, 8.5.2 (PLAN G4338): the same where the label is a wrapper over the tag. No line of a holder names `U.Tag.Part`, which the wrapper keeps, so none that it forgets has a record
+    // for it: each keeps it, by a Field or a base clause, where the premises of the one below are proven. Where no holder says that the load is Named, each Type that asks it has its record.
+    [Theory]
+    [InlineData("Wrap<T.(Tagged).Tag>", "Wrap<MARK>.init(item)", "part", "Desk", "62:5; 62:16; 63:24; 64:37")]
+    [InlineData("Wrap<Crate<T.(Tagged).Tag>>", "Wrap<Crate<MARK>>.init((item, 1))", "part.0", "Desk", "62:5; 62:16; 63:24; 64:37")]
+    [InlineData("Peek<Numbered<T.(Tagged).Tag>>", "Peek<Numbered<MARK>>.init((1, item))", "first.1", "Desk", "62:5; 62:16; 63:24; 64:37")]
+    [InlineData("Wrap<T.(Tagged).Tag>", "Wrap<MARK>.init(item)", "part", "Desk Hall", "62:5; 62:16; 63:24; 64:37; 72:37; 74:16")]
+    [InlineData("Wrap<T.(Tagged).Tag>", "Wrap<MARK>.init(item)", "part", "Desk Hall House", "62:5; 62:16; 63:24; 64:37; 72:37; 74:16; 80:37; 82:16")]
+    [InlineData("Wrap<T.(Tagged).Tag>", "Wrap<MARK>.init(item)", "part", "", "59:20; 62:49")]
+    public void WhatAWrapperKeepsOfAStoredProjectionIsKept(string label, string made, string place, string holders, string forgotten)
+    {
+        const string Said = "    C.(Carrier).Load is Named\n";
+        const string Tray = "Tray<C.(Carrier).Load>";
+        var (declared, inner, value) = (string.Empty, Tray, $"Tray<Box<FILL>>.init({made})");
+        foreach (var name in holders.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            declared += $"struct {name}<C, U>\n    C is Carrier\n{Said}    C.(Carrier).Load is Box<U>\n    let inner: {inner}\n    public init(inner: {inner}) => self.inner = inner@move\n" +
+                $"    public func open(self: Self) -> {Tray}\n        let me = self@move\n        return me.inner@move{(inner == Tray ? string.Empty : ".open()")}\n";
+            (inner, value) = ($"{name}<C, U>", $"{name}<CART, FILL>.init({value})");
+        }
+
+        if (holders.Length == 0)
+        {
+            declared = $"struct Desk<C, U>: {Tray}\n    C is Carrier\n{Said}    C.(Carrier).Load is Box<U>\n    public init(inner: {Tray}): base(inner.item@move) => ()\n";
+            (inner, value) = ("Desk<C, U>", $"Desk<CART, FILL>.init({value})");
+        }
+
+        var program = (WrittenLate("()", "Console.writeLine(shown)").Replace(".open()", (holders.Length == 0 ? string.Empty : ".open()") + ".item@move", StringComparison.Ordinal)
+            .Replace("variable@follow", $"variable.{place}@follow", StringComparison.Ordinal) + $$"""
+            contract Sub
+                associate Part
+            contract Tagged
+                associate Tag
+            contract Named
+                associate Label
+            contract Carrier
+                associate Load
+            struct Wrap<X>
+                X is Sub
+                public let part: X.(Sub).Part
+                public init(part: X.(Sub).Part) => self.part = part@move
+            struct Crate<E>
+                public let one: Option<E>
+                Self is Sub when E is Sub
+                    associate Sub.Part is (E.(Sub).Part, i32)
+            struct Peek<X>
+                X is Iterator
+                public let first: X.(Iterator).Item
+                public init(first: X.(Iterator).Item) => self.first = first@move
+            struct Numbered<X>
+                X is Iterator
+                Self is Iterator
+                associate Iterator.Item is (i32, X.(Iterator).Item)
+                public func next(self: uniq/Self) -> Option<(i32, X.(Iterator).Item)> => .None
+            struct Box<T>
+                public let one: T
+                Self is Named when T is Tagged, T.(Tagged).Tag is Sub, T.(Tagged).Tag is Iterator
+                    associate Named.Label is {{label}}
+            struct Mark {origin a, origin w, origin d}
+                Self is Sub
+                associate Sub.Part is uniq{a}/ref{w}/string
+                Self is Iterator
+                associate Iterator.Item is uniq{a}/ref{w}/string
+                let earlier: Slice<ref{w}/string>{d}
+                public func next(self: uniq/Self) -> Option<uniq{a}/ref{w}/string> => .None
+            struct Fill {origin a, origin w, origin d}
+                Self is Tagged
+                associate Tagged.Tag is MARK
+                let earlier: Slice<ref{w}/string>{d}
+            struct Cart {origin a, origin w, origin d}
+                Self is Carrier
+                associate Carrier.Load is Box<FILL>
+                let earlier: Slice<ref{w}/string>{d}
+            open struct Tray<Q>
+                Q is Named
+                public let item: Q.(Named).Label
+                public init(item: Q.(Named).Label) => self.item = item@move
+            {{declared}}func start(lines: Slice<ref{origin w}/string>{origin d}, item: uniq{origin a}/ref{w}/string) -> {{inner.Replace("C, U", "CART, FILL", StringComparison.Ordinal)}}
+                return {{value}}
+
+            """).Replace("MARK", "Mark{a: a, w: w, d: d}", StringComparison.Ordinal).Replace("FILL", "Fill{a: a, w: w, d: d}", StringComparison.Ordinal).Replace("CART", "Cart{a: a, w: w, d: d}", StringComparison.Ordinal);
+        var ended = program.Replace("= given@ref", "= fallback@ref", StringComparison.Ordinal);
+        Assert.Equal("6:9", Cells(program));
+        Assert.Equal(string.Empty, Cells(ended));
+        Assert.Equal(forgotten, Cells(ended.Replace(Said, string.Empty, StringComparison.Ordinal)).Replace(" UnprovenConstraint_Kd", string.Empty, StringComparison.Ordinal));
+    }
+
     // The same with the item behind a raw pointer that the desk keeps: what a stored projection has behind a raw layer counts as what a Field writes there.
     [Fact]
     public void AStoredProjectionMayBeWrittenBehindARawLayer()

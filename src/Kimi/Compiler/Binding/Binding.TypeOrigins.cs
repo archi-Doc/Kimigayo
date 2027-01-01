@@ -847,11 +847,6 @@ public sealed partial class Binding
         }
 
         type = OccurrenceOf(type);
-        if (kept != 0 && type.Kind == BoundTypeKind.AssociatedProjection && !this.HasEvidence(type, this.scopes[work.Owner], work.Owner))
-        {
-            return; // No Type in this declaration, at any depth of what a nested one keeps (`Box<T.Dual>` holds `T.Dual`): none to keep.
-        }
-
         AddLayers(type, schema, above, ref changed);
         if (type.Kind == BoundTypeKind.AssociatedProjection)
         {
@@ -859,7 +854,7 @@ public sealed partial class Binding
             if (this.KeptSlot(schema, type, stored, ref changed) is >= 0 and var own)
             {
                 var entry = schema.Kept[own];
-                schema.Kept[own] = entry with { Variance = JoinVariance(entry.Variance, PolarityVariance(polarity)), Layers = entry.Layers | ToSlot(above) };
+                schema.Kept[own] = entry with { Variance = JoinVariance(entry.Variance, PolarityVariance(polarity)), Layers = entry.Layers | ToSlot(above), Carried = entry.Carried && kept != 0 };
                 changed |= schema.Kept[own] != entry;
             }
 
@@ -908,11 +903,14 @@ public sealed partial class Binding
                 KeepNone(schema, ref changed);
             }
 
+            ConstraintProof? premises = null;
             for (var i = 0; !schema.IsKeptPast && i < declared.Kept.Count; i++)
             {
-                if (Nested(below, declared.Kept[i].Layers) is { } at && this.KeptForm(declared.Kept[i].Projection, type, work) is { } form)
+                var one = declared.Kept[i];
+                if (Nested(below, one.Layers) is { } at && this.KeptForm(one.Projection, type, work) is { } form && (kept != 0 || this.StandsAt(form, one.Carried, type, work, ref premises)))
                 {
-                    this.LayersPart(form, work, at, ComposePolarity(polarity, declared.Kept[i].Variance), kept + 1, ref changed, query);
+                    var own = kept == 0 && !one.Carried && ReferenceEquals(form, this.StoredType(one.Projection, type)); // `T.Label` of a `Tray<T>` is that projection here too, not a part of what one gives.
+                    this.LayersPart(form, work, at, ComposePolarity(polarity, one.Variance), own ? 0 : kept + 1, ref changed, query);
                 }
             }
         }
@@ -950,6 +948,23 @@ public sealed partial class Binding
         static PositionLayers? Nested(PositionLayers own, PositionLayers? slot)
             => slot is not { } reached ? own : reached == PositionLayers.None ? null
                 : Under(own, AtSlot(reached)) is var at && OriginPlace.Holds(at) ? at : at & Signed;
+    }
+
+    // SPEC 8.3.3, 8.5.2 (PLAN G4270, G4338): whether `form`, what a nested declaration keeps, is a Type at `type`, which the declaration of `work` writes: a line that it forgets has its record
+    // there. A projection of the nested one's own has evidence here. A carried one is kept by a Type that the nested one's premises give: nobody writes it, so no record would stand for it, and
+    // what it is rests on those premises. So each of them is proven at `type` (`premises`, asked once), by what this scope has, which is finite: a carried part is one of finitely many classes.
+    private bool StandsAt(BoundType form, bool carried, BoundType type, SlotPropertyWork work, ref ConstraintProof? premises)
+    {
+        var (scope, judging) = (this.scopes[work.Owner], this.JudgingFacts);
+        if (carried && premises is null)
+        {
+            this.BeginProof(work.Owner);
+            premises = this.EndProof(this.EndTypeFormation(type, scope, ConstraintProof.Proven));
+        }
+
+        var stands = carried ? premises == ConstraintProof.Proven : form.Kind != BoundTypeKind.AssociatedProjection || this.HasEvidence(form, scope, work.Owner);
+        this.JudgingFacts = judging; // It judges nothing: whoever judges `type` finds its own cause.
+        return stands;
     }
 
     // What a projection that a nested declaration keeps is at `type`, a Type of it, for the declaration of `work`, which is visited again as the declarations that it names gain facts.
@@ -995,7 +1010,7 @@ public sealed partial class Binding
         }
 
         changed = true;
-        schema.Kept.Add(new(projection, OriginVariance.Unused, this.slotPhase == 0 ? PositionLayers.None : Unshown(PositionLayers.None, phantom: true))); // Met only now, it is one that no Field shows.
+        schema.Kept.Add(new(projection, OriginVariance.Unused, this.slotPhase == 0 ? PositionLayers.None : Unshown(PositionLayers.None, phantom: true), Carried: true)); // Met only now, it is one that no Field shows.
         return schema.Kept.Count - 1;
     }
 

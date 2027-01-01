@@ -738,6 +738,18 @@ public partial class ResultPremiseTest
     [InlineData(Protocol + "struct Channel<T> {origin a}\n    T is Protocol\n" + Peer + "func hand<X>(m: ref{origin q}/i32, x: ref/X) -> i32\n    X is Protocol\n    let c: Option<Channel<X>{q}> = .None\n    return 0\npublic func main() => ()\n", "UnprovenConstraint_Kd@let peer: Option<rc/Channel<T.(Protocol).Dual>{a}>|UnprovenConstraint_Kd@Channel<T.(Protocol).Dual>|UnprovenOriginRelation_Kd@Option<Channel<X>{q}>")] // d9-indep-i: I, a condition with evidence stays beside a Type that fails
     public Task ATypeNestedInItselfAtAProjectionEnds(string program, string records) => AssertEnds(program, records);
 
+    // SPEC 23.1.2 (PLAN G4338): a desk that keeps a part of what `Cell` gives has its premises asked at the Type that the hall writes (Binding.StandsAt) before that Type is judged. The question judges nothing: the use has its record
+    // beside that of the misspelt condition, as where the desk keeps no such part. Fail-before, in this unit's making: the use rested on what the question had left.
+    [Theory]
+    [InlineData("Tray<Cell<T>>")] // step-cell-typo-last-carried-i
+    [InlineData("i32")] // step-cell-typo-last-lone-i
+    public Task AskingWhatADeclarationKeepsJudgesNothing(string tray)
+        => AssertEnds(
+            "contract Tagged\n    associate Tag\ncontract Named\n    associate Label\nstruct Cell<T>\n    public let one: Option<T>\n    Self is Named when T is Tagged\n        associate Named.Label is (i32, T.(Tagged).Tag)\n" +
+            "contract Protocol\n    associate Message\nstruct Pack<E>\n    public let one: Option<E>\n    Self is Protocol when E is Protocoll\n        associate Protocol.Message is i32\nstruct Tray<Q>\n    Q is Named\n    public let item: Q.(Named).Label\n" +
+            $"struct Desk<T, X>\n    T is Tagged\n    X is Protocol\n    public let tray: {tray}\n    public let last: Option<X.(Protocol).Message>\nstruct Hall<W>\n    W is Tagged\n    public let next: Option<rc/Desk<W, Pack<W>>>\npublic func main() => ()\n",
+            "UnresolvedBinding_Kd@Protocoll|InvalidConstraint_Kd@Desk<W, Pack<W>>");
+
     // SPEC 8.2.3, 15.6.1 (PLAN G4270): a row says what the scope of its declaration reads of a part's projection, as `Box<T, U>.Message` is U where `T is i32`, which no later reader can tell. So a use owes that
     // what it shows outlives q, and two Types in a ring end. Fail-before: the ring did not end, and the last use was refused with its relation shown.
     [Theory]
