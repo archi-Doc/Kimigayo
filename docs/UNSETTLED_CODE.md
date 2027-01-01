@@ -3972,3 +3972,18 @@ public func main()
 
 - **Program:** `func rd<S>(s: ref/S, r: ref{origin u}/i32) -> ref{static}/i32` with `S is W<J{u}>{u}` and `S is Indexable<i32>`, `return s[0].1` (`artifacts/units/joint3/owe/now/{rd-alone-v,rd-call-v}`, and the valid body of `rd-call-i`). Right by SPEC: accepted, and `rd-call-i` refused at its caller; a Release compiler does both. A Debug compiler says `CheckFaulted_Kd`. Cause: the element's Type rests on `u outlives static`, which the premise assumes and no row of the body states, so the Debug check of value flows (`MirOrigins.Covered`) finds no relation. No accepted program rests on that check.
 - **Why it is not fixed:** nobody writes the form, no harm. Before Q-1940 both compilers refused the program. It would need that a premise which states a conformance gives the body that conformance's Origin conditions; the same gap refuses `return r` there (`artifacts/units/g3060/x/p/ps-ret-v`, on every dev). (Q-1940, 2027-01-01)
+
+## UC321 Two Origins that two clauses give equal, and a short name whose identity rests on it
+
+- **Program:** `artifacts/units/f-repairs/q1931/k/no-name-v` (`x outlives y`, `y outlives x`).
+- **Right by SPEC:** valid.
+- **Today:** `UnresolvedBinding_Kd`; the long name is accepted.
+- **Cause** (by reading): a declaration's relations are premises once its header is complete, behind its clauses.
+- **Why it is not fixed:** no ordinary program states it, no harm. (Q-1931, 2027-01-01)
+
+## UC322 A short name asked in an open clause list keeps its first "no"
+
+- **Program:** `s is ref or owner`, `R.Item is s/N`, `R.Item is s{static}/D`, `W is Keeper<ref{static}/s/N>` with an input `n: s/N` (`artifacts/units/f-repairs/q1931/rv/p/later-top-v`).
+- **Right by SPEC:** valid.
+- **Today:** `UnprovenConstraint_Kd`; an internal error until Q-1931. Accepted with the long name (`later-long-v`).
+- **Why it is not fixed:** nobody knows an ordinary program for it, no harm. (Q-1931, 2027-01-01)
