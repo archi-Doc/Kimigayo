@@ -675,7 +675,7 @@ public sealed partial class Binding
 
             if (call is not null)
             {
-                this.FixCallRegions(call, result, null, operations.AsSpan(0, done), []);
+                this.FixCallRegions(call, result, null, operations.AsSpan(0, done), [], solution.Types[..CallOwnSlots(solution.Binder).Count]);
             }
 
             if (forms)

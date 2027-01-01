@@ -35,7 +35,7 @@ public sealed partial class Binding
         }
 
         var stage = (this.storageVersion * 2) + (this.keptReady ? 1UL : 0);
-        if (adt is null || instance.Version < stage || !Current(adt.Version, this.storageVersion))
+        if (adt is null || instance.Stage < stage || !Current(adt.Version, this.storageVersion))
         {
             // An instance is current exactly when the ADT it was formed from is: one formed from a stale ADT (before PrepareStorage
             // refreshes it in this run) is never current, so the refreshed ADT forms it again.
@@ -49,7 +49,7 @@ public sealed partial class Binding
                 instance.HeightLimit = this.CloseAnswer(formation); // No throw leaves it open (as InstanceCollector.Run's frame).
             }
 
-            instance.Version = adt is not null && Current(adt.Version, this.storageVersion) ? stage : 0;
+            instance.Stage = adt is not null && Current(adt.Version, this.storageVersion) ? stage : 0;
         }
 
         if (instance.HeightLimit && this.storageStack.Count == 0)

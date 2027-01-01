@@ -14,7 +14,7 @@ namespace Kimi.Compiler;
 // recorded to outlive (RecordRegionTarget; itself or as a meet's operand), their finite
 // sources (LocalRegionSources) and the value that brought a source in
 // (LocalRegionSourceUse), and the relations judged through those sources (RegionContains, JudgeLocalRegion). A row is read through one
-// find (Region) and written through one create (WrittenRegion); whether a bound is recorded on it is one read (HasRecordedBound).
+// find (Region) and written through one create (WrittenRegion); whether a bound that is no own relation is recorded on it is one read (LocalRegion.BoundAbove; HasBoundAbove).
 // The rows are a pass part's (PassPart.Regions; DECISIONS BU-220's D-9 line): the find reads the library layer's part first, then the
 // running pass's, and a new row goes into the running pass's. The Types that carry the regions are Binding.LocalRegions.Types.cs's.
 // Output (PLAN G492-a (ii); R7-O2 A1, A4-L): a `let` local's region has a value, the Origin its declaration fixes for the slot
@@ -474,7 +474,7 @@ public sealed partial class Binding
             ? new RegionEntry(this.ResolveReceiver(this.CompletedOrigin(region.Parents[index].Origin)), region.Parents[index].Cases) : null;
 
     internal bool HasRegionBounds(BoundOrigin origin)
-        => IsLocalRegion(origin) || this.HasRecordedBound(origin);
+        => IsLocalRegion(origin) || this.HasBoundAbove(origin);
 
     // SPEC 15.6.5 ("A region whose candidate a Closure body ... takes as its value outlives that candidate in its own body"; BU-303; PLAN
     // G2167): `region`, a region the entries of the Closure `literal` carry (CarryRegions), where its value is fixed: a `let` region's
@@ -2340,12 +2340,13 @@ public sealed partial class Binding
     }
 
     // SPEC 15.8.2 ("Each such Origin is published from the sources"): what an invariant position publishes for `region`, one without a candidate where a
-    // nested body supplies a source (SuppliedEnds), in the case whose borrows are `borrows` (null: every case): the meet of its sources, which the place that a caller gives
-    // there then holds, where one is no region read in turn (ReachesAny); else null, the region an Origin of its own. One with lower bounds is the
-    // located limit, as a position that names it alone is (LowerWithoutCandidate).
+    // nested body supplies a source (SuppliedEnds), or a callable that the body calls by its contract (15.6.4: what a Type bound to its parameter needs, an own relation, 15.3.6), in the case whose
+    // borrows are `borrows` (null: every case): the meet of its sources, which the place that a caller gives there then holds, where one is no region read in turn (ReachesAny); else null, the region an
+    // Origin of its own. One with lower bounds is the located limit, as a position that names it alone is (LowerWithoutCandidate). LocalRegionSources also holds what a Type alone states, no source by
+    // 15.8.2: that makes no Origin too long, as each value that enters the region is a source of its own in the meet, and at most fixes here what a use could have decided.
     private BoundOrigin? HeldValue(BoundOrigin region, BorrowPattern? borrows, ExecutableBody body)
     {
-        if (!this.IsSupplied(region, body) || this.SourcesInCase(region, borrows, body) is not { } held || !this.ReachesAny(held, body, borrows ?? BorrowPattern.All))
+        if ((!this.IsSupplied(region, body) && this.LocalRegionSources(region).IsEmpty) || this.SourcesInCase(region, borrows, body) is not { } held || !this.ReachesAny(held, body, borrows ?? BorrowPattern.All))
         {
             return null;
         }
@@ -2377,7 +2378,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.8.2, 5.2.2 (the owner's O-1024 (B); PLAN G2769): whether `sources`, what leads in a case to a region that stands (PresentLeads), are raw
-    // Borrows that `body` formed alone (KeepBounds keeps them only so), one of them under a recorded bound (HasRecordedBound). A raw Borrow gives
+    // Borrows that `body` formed alone (KeepBounds keeps them only so), one of them under a recorded bound (HasBoundAbove). A raw Borrow gives
     // no bound and its walk reads no candidate above it, but O-1024 (B)'s contravariant chain reads the fixed Origins that lead to the region through
     // those bounds and the candidates on the way, so the position has no end that the walk can name. A raw Borrow with no bound above it leads
     // nothing (`launret-i`): the reading stands.
@@ -2392,7 +2393,7 @@ public sealed partial class Binding
                 return false;
             }
 
-            bound |= this.HasRecordedBound(atom);
+            bound |= this.HasBoundAbove(atom);
         }
 
         return bound;
@@ -5110,6 +5111,7 @@ public sealed partial class Binding
 
     // SPEC 15.6.5 ("a relation on the Origin so obtained"), 8.15.2 (PLAN G3087): `bound`, an upper bound of `region`, whose value is `values`, goes on to each region
     // of the body that the slot is in some case, in the cases where the slot is it alone (AloneCases), which the recorded bound carries; where it is a meet alone, to that meet's operands (RecordOperands).
+    // One that the region has as an own relation stays that: it helped to choose the value, and gives it no candidate (15.3.6).
     private void HandBound(BoundOrigin region, ReadOnlySpan<RegionEntry> values, RegionBound bound, ExecutableBody body)
     {
         foreach (var entry in values)
@@ -5122,7 +5124,7 @@ public sealed partial class Binding
                 var end = cases.Count;
                 for (var i = start; i < end; i++)
                 {
-                    var placed = bound with { Cases = cases[i] };
+                    var placed = bound with { Cases = cases[i], Own = bound.Own || this.HasOwn(value, bound.Origin, cases[i]) };
                     if (meet)
                     {
                         this.RecordOperands(placed, value, region, body);
@@ -5136,6 +5138,20 @@ public sealed partial class Binding
                 cases.RemoveRange(start, end - start);
             }
         }
+    }
+
+    // Whether `source` bounds `region` as an own relation (RegionBound.Own) in all of `cases`.
+    private bool HasOwn(BoundOrigin region, BoundOrigin source, RegionCases cases)
+    {
+        foreach (var bound in CollectionsMarshal.AsSpan(this.Region(region)?.Parents))
+        {
+            if (bound.Own && ReferenceEquals(bound.Origin, source) && cases.Within(bound.Cases))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // SPEC 15.6.5, 8.15.2: the cases of `entry`, of the published row `values`, composed for `body`, where the row's slot is that entry's Origin alone, appended to
@@ -6040,9 +6056,9 @@ public sealed partial class Binding
         return region;
     }
 
-    // SPEC 15.3.6: whether a bound is recorded on `origin`'s row (LocalRegion.Parents, whose one writer is RecordRegionBound). The one
-    // read of that fact: HasRegionBounds and CallRegionComplete (Binding.OpenOrigins) at a use read it.
-    private bool HasRecordedBound(BoundOrigin origin) => this.Region(origin) is { Parents.Count: not 0 };
+    // SPEC 15.3.6: whether a relation that can give `origin` a candidate is recorded on its row as a bound (LocalRegion.BoundAbove): own relations, which give none, do not count. HasRegionBounds,
+    // CallRegionComplete (Binding.OpenOrigins) at a use and RawUnderBound read it.
+    private bool HasBoundAbove(BoundOrigin origin) => this.Region(origin) is { BoundAbove: true };
 
     // R7-M256 (amended; SPEC 15.3.6, 15.4.4, 8.15.2; PLAN G1862): whether `origin` is a call's region fixed at its call (LocalRegion.FixedBy,
     // Call, which only FixCallRegions writes, with the key test) or valued there by its evidence (Valued, RecordOpenings): in each
@@ -6217,10 +6233,10 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.3.6 ("an own relation of the local"): whether `row`, an Origin relation of a body, is one: of the well-formedness of the local's Type or of a
+    // SPEC 15.3.6: whether `row`, an Origin relation of a body, is an own relation: one that its producer marks (BindingObligation.Own), what a compared Type needs for itself (CallableInstance.Needing), or one of the well-formedness of a local's Type or of a
     // one-way condition that a declared Type in it publishes (OwnRelationForm), an end of it holding a slot region of that local (OwnEnd).
     private bool OwnRelation(in BindingObligation row)
-        => OwnRelationForm(row) && (this.OwnEnd(row.Longer!, row.Use, row.Body) || this.OwnEnd(row.Shorter!, row.Use, row.Body));
+        => row.Own || (OwnRelationForm(row) && (row.Compared || this.OwnEnd(row.Longer!, row.Use, row.Body) || this.OwnEnd(row.Shorter!, row.Use, row.Body)));
 
     // Whether `end`, as a row of `body` at `use` names it, holds a slot region of the local, one that no equality fixes, whose Type `use` is or
     // lies in, or at a row of the region's body whose use lies within the local's initializer: a Type written in a local's initializer is the
@@ -6373,11 +6389,11 @@ public sealed partial class Binding
         }
     }
 
-    // The bound that `row` gives, its Origin yet to name: in the cases that the row is owed in. An own relation is a local's, or what a Type that a comparison reads needs for itself of an Origin inside a
-    // call's Type slot, which that Type's place alone binds (SPEC 10.8); none that an argument of a call states (RegionBound.Formed): marked so too, it would stand beside the ordinary bound that gives the same in its cases (MergeEntry).
+    // The bound that `row` gives, its Origin yet to name: in the cases that the row is owed in. An own relation (OwnRelation) is none that an argument of a call states (RegionBound.Formed): marked so
+    // too, it would stand beside the ordinary bound that gives the same in its cases (MergeEntry).
     private RegionBound BoundOf(in BindingObligation row)
     {
-        var own = this.OwnRelation(row) || (row.Compared && OwnRelationForm(row) && IsSlotVariable(row.Shorter!));
+        var own = this.OwnRelation(row);
         return new(BoundOrigin.Static, row.Use, this.InBody(row.Cases, row.Use, row.Body)) { Own = own, Formed = !own && OwnRelationForm(row) && !row.OfSignature, Equal = row.Equality };
     }
 
@@ -6761,17 +6777,19 @@ public sealed partial class Binding
     // region that those Types name whose binder is the call (the family's one key: BoundOrigin.Open, a call region or a stand-in OpenOrigin mints, an
     // annotated outer region included) is solved once more where it has no value yet, over the bounds that its body has recorded on it, those of J2's evidence
     // candidate and of its waiting parts' fits among them (SolveCallRegions; one that the result alone gives a side, after the others: PlaceBelow), and then fixed (FixedBy, Call) where its solve gave it a value, before the call's
-    // relations or now, or a relation bounds it from above: a later relation over it, or over a meet holding it, is judged against its value (FixedAtCall:
+    // relations or now, or a relation that is not its own bounds it from above: a later relation over it, or over a meet holding it, is judged against its value (FixedAtCall:
     // RecordLocalRegionBound, RecordRegionBound's Solved), and one that was recorded on it before it had a value goes on to that value (HandBounds). Must not: fix any other, which is a local region of the body (BU-104), another call's region (its
     // binder is that call), or an unformed call's. A value may name a region of
     // the body that later relations bound, a `var`'s: it is complete with its body (LocalRegion.Unsettled), and takes no later bound but through what it names. A region a
     // `let` declaration fixed already keeps its fixing. "The call" is a waited part of a place too (SPEC 14.9.2 step 3; PLAN
     // G2947), its regions PartRegion's, fixed once the part is bound (PlaceWaited): again for a part that is itself a call, which has published its own.
-    private void FixCallRegions(Koto call, BoundType? result, BoundType? declaringType, ReadOnlySpan<BoundArgumentOperation> inputs, ReadOnlySpan<BoundDefaultArgument> defaults)
+    // `own`: the Types whose inference variables these regions are, a call's Type arguments or a place's common Type, whose own relations stand beside them (RecordOwnRelations).
+    private void FixCallRegions(Koto call, BoundType? result, BoundType? declaringType, ReadOnlySpan<BoundArgumentOperation> inputs, ReadOnlySpan<BoundDefaultArgument> defaults, ReadOnlySpan<BoundType?> own = default)
     {
         var scratch = this.RentRegionScratch();
         try
         {
+            this.RecordOwnRelations(own, call);
             Gather(result);
             Gather(declaringType);
             foreach (var input in inputs)
@@ -6794,9 +6812,8 @@ public sealed partial class Binding
 
             foreach (var region in scratch.Work)
             {
-                if (this.Region(region) is { FixedBy: RegionFixing.Valued } or { FixedBy: RegionFixing.None, Published.IsEmpty: false } or { FixedBy: RegionFixing.None, Parents.Count: not 0 })
+                if (this.Region(region) is { } row && (row.FixedBy == RegionFixing.Valued || (row.FixedBy == RegionFixing.None && (!row.Published.IsEmpty || row.BoundAbove))))
                 {
-                    var row = this.WrittenRegion(region);
                     this.FixAtCall(region, row, RegionFixing.Call);
                     this.HandBounds(region, row, row.Published);
                 }
@@ -6818,6 +6835,30 @@ public sealed partial class Binding
                 }
             }
         }
+    }
+
+    // SPEC 15.3.6 ("own relations are those of every Type that has inference variables of its own"): what the layers and the published conditions of `types` ask of a region of `at` that
+    // has no value yet, or that such a region needs, recorded before its solve: it joins the bounds that give the region a candidate and gives none itself (RegionBound.Own, CallUpper). A local's are its slots' (OwnRelation).
+    // What a conformance needs as evidence is none: it bounds no Origin of a Type argument (SPEC 10.8, 15.6.4 step 3; the owner's O-831 (B)), and the row that it is owed as only checks (RequireClause).
+    private void RecordOwnRelations(ReadOnlySpan<BoundType?> types, Koto at)
+    {
+        foreach (var type in types)
+        {
+            if (type is not { FormsRelation: true })
+            {
+                continue;
+            }
+
+            foreach (var premise in new WellFormedPremises(this, type, default, type, null, WellFormedSubject.Bounds, null, at, default))
+            {
+                if (!premise.Equality && premise.Rule != OriginPremiseRule.Evidence && (Open(premise.Substituted) || Open(premise.Value)))
+                {
+                    this.RecordBothEnds(new(premise.Value, at, this.InBody(premise.Cases, at, this.formingBody)) { Own = true }, premise.Substituted, this.formingBody);
+                }
+            }
+        }
+
+        bool Open(BoundOrigin end) => end.Open && ReferenceEquals(end.Binder, at) && this.Region(end) is { Published.IsEmpty: true };
     }
 
     // SPEC 15.3.6 ("an input position that gives a lower bound is contravariant"; "else its lower bounds for the contravariant candidate"): the positions in `type`, one of the
@@ -7057,6 +7098,9 @@ public sealed partial class Binding
         internal bool OneValueInEveryCase { get; private set; }
 
         internal List<RegionBound> Parents { get; } = new();
+
+        // Whether a relation other than an own one bounds the region from above: an own one gives it nothing (SPEC 15.3.6).
+        internal bool BoundAbove => this.Parents.Exists(static x => !x.Own);
 
         // The bounds recorded on a meet that names this region in some case (RecordOperands), null before the first. Apart from Parents, which the existence walk and
         // the outlives cycles read: such a bound counts only for a region that has a candidate without it, and is read by TakenBounds alone.

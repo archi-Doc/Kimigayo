@@ -592,7 +592,7 @@ public sealed partial class Binding
                 work.Add(value.Origin);
             }
 
-            var lowers = ReadsLowerBounds(row.Row.At(BorrowPattern.All), row.Parents.Exists(static x => !x.Own));
+            var lowers = ReadsLowerBounds(row.Row.At(BorrowPattern.All), row.BoundAbove);
             for (var i = 0; i < (lowers ? row.BelowCount : row.Parents.Count); i++)
             {
                 work.Add(this.ResolveReceiver(this.CompletedOrigin(lowers ? row.Below(i).Origin : row.Parents[i].Origin)));

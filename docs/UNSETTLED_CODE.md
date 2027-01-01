@@ -2977,15 +2977,6 @@ public func main()
   **Right by SPEC:** valid; its caller is told by the function `s` (dev refuses the harm in the body). **Today:** `IncompatibleContractImplementation_Kd` at `Self is Turn<..>` since R7-M834. **Cause:** of a place that a caller may know to be `Copy`, `Binding.LoansOf` counts nothing that comes to the Origins that it names, not even by such a function.
 - **Why it is not fixed:** nobody nests a Type 33 levels in a family that an implementation is shown, nor gives a turner both a borrowed function and a maker of such borrows. The first limit is located; in the second, `s` or the `Copy` can go.
 
-## UC123 A function whose own layer relation is over `static`, handed twice beside `.None`
-
-- **Program:** `artifacts/units/logback/blind/p34` (`called-v`): `let t = two(g<ref{static}/i32>, g<ref{static}/i32>, .None)` with `func g<V>(u: Option<ref{origin q}/V>) -> Option<ref{q}/i32> => .None` and `func two<A, B>(f: (A) -> B, g: (A) -> B, a: A) -> B`; `t` is then used as `Owned`.
-- **Right by SPEC:** INVALID (blind .75). 15.3.6 ("as declared") and 15.6.1 do not say outright whether the relation of a compared function bounds its per-call Origin.
-- **Today:** accepted, on dev as before (DECISIONS R7-M674: where g writes V). Its twin `p33` (`called-i`, where g writes `static` itself; INVALID .79) is refused.
-- **The same, accepted since Q-1820** (dev refuses them, and so does every compiler without the `.None`): `g2298/conv/p/repairs/g2905/r7/up-i`, one function with `x: Option<ref{origin r}/i32>` (INVALID, blind .82), and `logback/none/h/one-g-st-own-{0,w,w1,wo}`, one function with `B is Owned` (blind: split, leaning VALID; 15.3.6 "each of them after substitution is an upper bound" beside 15.6.1 "gives that region no bound").
-  Cause: `static` stands beside a place that waits and is given nothing (`CallValue.Static`), and is then the value; without the part the place's own region is.
-- **Why it is not fixed:** no harm, the empty answer borrows nothing; the reader could write no line on what it does.
-
 ## UC209 A Type, a table or a circle past one of the compiler's limits, and the records beside the limit
 
 - **Paths** (a path without `artifacts/`): below `artifacts/units/f-repairs/rows2/conv/p/`; those that begin with `f-repairs/rows2/pb/`, and the `.lst` and `.txt` lists, below `artifacts/units/`.
@@ -3501,6 +3492,25 @@ public func main()
 - **Cause:** not studied.
 - **Why it is not fixed:** no harm (a valid program is refused), and nobody writes a pair whose only case is `owner`.
 
+## UC265 Premises that leave a pair no Semantics, where the first of them leaves one
+
+- **Program:**
+
+  ```kimi
+  contract Keeper<s/U>
+      s is owner
+      func keep(self: ref/Self, x: s/U) -> ()
+  contract Stock<s/U>
+      associate Room is Keeper<s/U>
+  func open<s/U, K>(stock: ref/K, a: s/U) -> ()
+      s is ref
+      K is Stock<s/U>
+  ```
+- **Right by SPEC:** invalid (8.3.4: `s` is `ref` by the clause and `owner` by the Contract of `Room`, so no Semantics is left; blind reader .84 to .89): `InvalidConstraint_Kd` at the clause.
+- **Today:** accepted since Q-1889 (W-774); refused before. The written-out twin (`K is Stock<ref{a}/U>`) is accepted by every compiler, and the blind words for it are weak (valid, .64). The same with both premises distant (`TypeIdentityTest.WhatAsksForAPairsSetReadsEveryPremise`, rows `need-x`, `union-x`, `written-x`, `written-named-x`; `artifacts/units/g4070/p/low-ask-pair-i`, `artifacts/units/q1666n/s/p/sp/low-w-i`). A direct premise (`K is Keeper<s/U>`) keeps its record.
+- **Cause:** the first premise makes `s/U` the Type `ref/U`, so the second is read as `K is Stock<ref/U>`; what a distant premise states of a written Type is not refuted (`ContractSolver`, the facts that a premise supplies).
+- **Why it is not fixed:** no line can say what such a function does: nothing can call it. No harm: it has no instance.
+
 ## UC266 An AI client that closes its input without reading the answers
 
 - **Program:** a client of `kimi csp --Mcp` asks for more than the pipe holds, reads nothing and closes its input, but lives on. The process stays until somebody reads or the client ends: the writer holds the lock that the end needs. As soon as the answers are read it ends with 0; a client that dies breaks the pipe and ends it, too.
@@ -3700,3 +3710,76 @@ public func main()
 - **Today:** `ComparisonLoanConflict_Kd` at the write to `m`, on dev cd2811893 and before. Where the pair names an Origin of the caller, `Kv<ref{c}/i32, Q>`, it is `Unsupported_Kd` at the call (`artifacts/units/f-repairs/three/c23/p1/f-lent{a,c,ba,bc}-v`).
 - **Cause:** the graph of a contract (`Binding.FormContract`) holds each projection as its premises form it, its subject by the class's key: `Z.(Srg<K>).Item`. What the call gives for the callee's own Type parameters stands in the call's `Subst` as written, `Kv<Y, Q>`. `OwnParameters`, which says what the call chooses, looks for `Z` among the written Types, finds none and takes the projection for a fixed Type of the caller, which keeps every Loan. (Where the pair names an Origin, the numbered `Kv<ref{#1}/i32, Q>` is of no class, the subject stays constructed, and the contract is `unread`.)
 - **Why it is not fixed:** it needs a caller with a name for a pair's Type by a premise, a key that stays open, and a call that writes the pair out in the place of the name; no line says what such a program does. It refuses, nothing runs. 46 programs with both names (`artifacts/units/f-repairs/three/c23/p1`): no INVALID one is accepted by either.
+
+## UC287 A result's Origin that an heir omits where its original writes a Function Type behind a pair layer
+- **Program** (`artifacts/units/f-repairs/q1889/m/q82-app-ov`):
+
+  ```kimi
+  open struct Shape<s/T>
+      s is owner or ref
+      public init() => ()
+      public virtual func run(self: objref/Self, f: s/((a: ref/i32, b: ref/i32) -> ref{a and b}/i32)) -> i32 => 1
+  struct Circle : Shape<i32>
+      public init() : base() => ()
+      override func run(self: objref/Self, f: (ref/i32, ref/i32) -> ref/i32) -> i32 => 2
+  public func main() => ()
+  ```
+
+- **Right by SPEC:** invalid (15.4.3): the heir has to write the Origin, since the original has no Type parameter there. The same holds for a specialization.
+- **Today:** accepted; dev's own (before Q-1882 every such omission was).
+- **Cause:** `Binding.IsTypeArguments` takes the whole pair `s/T` for what a Type parameter stands for.
+- **Why it is not fixed:** nobody writes a Function Type behind a pair layer. No harm: the omission is the original's meet. (Q-1882, second look, 2027-01-01)
+
+## UC288 A `let` of two holders joined by an `if`, whose functions read their layers at different inputs
+- **Program** (`artifacts/units/q1859/own/w3-i`):
+
+  ```kimi
+  struct Take<T>
+      public let f: (T) -> i32
+      public init(f: (T) -> i32) => self.f = f@move
+  func take<T>(f: (T) -> i32) -> Take<T> => Take<T>.init(f@move)
+  func go(a: ref/i32, b: ref/i32, n: bool) -> i32
+      let t = if n => take(func [] (p: ref{a}/ref/i32) -> i32 => 1) else => take(func [] (p: ref/ref{b}/i32) -> i32 => 2)
+      return 0
+  public func main() => ()
+  ```
+
+- **Right by SPEC:** invalid (the author's label, not blind): the common Type's layer needs b to outlive a.
+- **Today:** accepted, by dev 762, 763 and Q-1859.
+- **Cause:** not traced.
+- **Why it is not fixed:** nobody writes it: the two readers have no value that both read. No harm was run.
+
+## UC289 A struct that stores itself inline behind an identity of a Contract's Type
+- **Program** (`artifacts/units/next/dual/p/d8-inline-i`):
+
+  ```kimi
+  contract Named
+      associate Label
+  contract Carrier
+      associate Load
+  struct Box<T>
+      public let one: T
+      Self is Named when T is Named
+          associate Named.Label is T.(Named).Label
+  struct Hold<T, U>
+      T is Carrier
+      T.(Carrier).Load is Named
+      T.(Carrier).Load is Box<U>
+      public let head: Box<U>.(Named).Label
+  struct Me
+      Self is Named
+      associate Named.Label is Me
+  struct Car
+      Self is Carrier
+      associate Carrier.Load is Box<Loop>
+  struct Loop
+      Self is Named
+      associate Named.Label is Loop
+      public let h: Hold<Car, Loop>
+  public func main() => ()
+  ```
+
+- **Right by SPEC:** invalid (6.2, "Finite inline storage"; a blind reader, .95): `Loop` holds a `Hold<Car, Loop>`, whose Field is `Loop` again by the identity.
+- **Today:** accepted, before Q-1905 and after it; the executable ends normally at O0 and O2.
+- **Cause:** by reading, `AddInlinePart` leaves out a projection without evidence as a dependent of an error, though an identity alone tells here that `Box<U>` has the Contract (`artifacts/units/next/dual/design.md`, section 10).
+- **Why it is not fixed:** nobody can say in one line what the program does. No harm has been shown. (Q-1905, 2027-01-01)

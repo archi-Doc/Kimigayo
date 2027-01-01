@@ -1358,10 +1358,10 @@ public sealed partial class Binding
         admitted = this.BodyCases(whole, scope);
         const SemanticsMask objectFamily = SemanticsMask.Object | SemanticsMask.ObjectBorrow;
         var causes = TypeRoleCause.None;
-        if (application.OriginExpression is not null || (applied.Kind == BoundTypeKind.SemanticsApplication && applied.Origin is not null))
+        if (application.OriginExpression is not null || applied.Origin is not null)
         {
-            // SPEC 8.1.2: an outer-Origin slot, written or recorded for a direct input, is active only for the admitted borrow
-            // bindings and contributes nothing for the others.
+            // SPEC 8.1.2: an outer-Origin slot, written, recorded for a direct input or given by a conversion to its target, is active only for the
+            // admitted borrow bindings and contributes nothing for the others.
             if (!(applied.Kind == BoundTypeKind.Parameter || (admitted & ~objectFamily) == 0 || this.HasValueRole(type, scope, obligation.Use, false)) ||
                 ((admitted & objectFamily) != 0 && !this.HasValueRole(type, scope, obligation.Use, true)))
             {

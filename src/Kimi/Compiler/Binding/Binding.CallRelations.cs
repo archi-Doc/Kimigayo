@@ -432,6 +432,7 @@ public sealed partial class Binding
             slot = pattern;
         }
 
+        pattern = pattern is { IsPairLayer: true } ? this.CalleeHead(pattern, context.Selected) ?? pattern : pattern; // as the fitted Types are read
         if (pattern is not null && (pattern.Kind != part.Actual.Kind || pattern.Components.Count != part.Actual.Components.Count || pattern.OriginArguments.Count != part.Actual.OriginArguments.Count))
         {
             pattern = null;
