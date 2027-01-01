@@ -399,8 +399,8 @@ public sealed class TestCommand(Kimigayo kimigayo, Solution solution) : ISimpleC
                     }
                 }
 
-                // A failed $require has its place among the failures.
-                if (outcome is { TerminationSite: null, TerminationLocation: { } location })
+                // A failed $require has its place among the failures, where that one is kept.
+                if (outcome.TerminationLocation is { } location && !outcome.Failures.Exists(x => x.Site.Id == outcome.TerminationSite))
                 {
                     output.WriteLine($"  {location.File}:{location.Line}:{location.Column}: Abort");
                 }

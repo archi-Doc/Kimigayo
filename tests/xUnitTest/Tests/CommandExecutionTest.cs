@@ -1498,6 +1498,11 @@ public sealed class CommandExecutionTest : IDisposable
             Assert.Equal(places, cases.Select(static x => x.GetProperty("terminationLocation") is { ValueKind: JsonValueKind.Object } place ? (place.GetProperty("file").GetString(), place.GetProperty("line").GetInt32(), place.GetProperty("column").GetInt32()) : ((string?, int, int)?)null));
             Assert.Equal(["body", "cleanup", "initialization", "body", "body", "body", "body", null], cases.Select(static x => x.GetProperty("terminationPhase").GetString()));
             Assert.Equal(places[..6], cases[..6].Select(static x => ((string?, int, int)?)SourceLocationTable.Read(File.ReadAllText(x.GetProperty("stderr").GetString()!).Split(": abort ")[0])));
+
+            // Where no failure is kept, the place of a failed $require is told as any other.
+            using var bare = new StringWriter();
+            await Test(new TestCommand(kimigayo, new Solution(kimigayo)), [input, "--case-diagnostic-count", "0"], bare, TestContext.Current.CancellationToken);
+            Assert.Contains($"g_requires (requireAbort, failures=1){Environment.NewLine}  tests.kimi:20:22: Abort{Environment.NewLine}", bare.ToString(), StringComparison.Ordinal);
         }
 
         // The result step's fault is rendered on standard error (DIAGNOSTICS §7; PLAN G1012) through the CLI's console,
