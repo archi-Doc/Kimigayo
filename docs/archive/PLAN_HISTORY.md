@@ -2134,6 +2134,8 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G3068** (an INVALID program accepted, no route to harm found: a call did not retain through a relation that a local's Type states) by Q-1868 (W-788, DECISIONS R7-M934).
   - **G4304** (compile time: what a callback's relations answer was asked with lists made anew for each member) by Q-1868 (W-788, DECISIONS R7-M934).
   - **G4306** (HARM: freed text; a relation that two nested bodies make together was told by neither) by Q-1868 (W-788, DECISIONS R7-M934).
+  - **G4316** (VALID programs refused: a Tuple over `s/T` or `s/i32`, `s` a Semantics parameter, was not compared; HARM in one shape, a wrong value: under `U is s{o}/f64`, `U is Equatable` a NaN in such a Tuple was equal to itself) by Q-1951 (W-789, DECISIONS R7-M937).
+  - **G4389** (HARM, an internal error at VALID code: a table whose key may be an `rc` handle could not be used in a generic body) by Q-1987 (W-789, DECISIONS R7-M937).
   - **G4286** (harm: a wrong value at O0 and O2; over a pair `s/T` one instance of a generic function ran another's code) by Q-1929 (W-778, DECISIONS R7-M909): row `FunctionCodegenTest.ATupleOverAPairsTargetHasItsShimInEachInstance`.
   - **G4280** (harm: an internal error on a VALID program: `n + 1` ended in `CheckFaulted_Kd`) by Q-1928 (W-778, DECISIONS R7-M910).
   - **G4252** (harm: freed text at O0 and O2; what the proof of a Constraint relates inside a nested body was never told to the outer judgement) by Q-1912 (W-778, DECISIONS R7-M898); what is left of it is G4306.
