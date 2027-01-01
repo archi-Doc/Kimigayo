@@ -1004,8 +1004,8 @@ public sealed class MirInitTest
     [InlineData("func g(o: Option<Never>, y: i32, c: bool)\n    match o\n        .None => ()\n        .Some(let e)\n            let n = e@follow\n            let q: i32 = if c => y else => y\n            use(q)\n", "")] // robfv
     [InlineData("func g(o: Option<Never>, y: i32, c: bool)\n    match o@move\n        .None => ()\n        .Some(let e)\n            let n = e\n            let q: i32 = if c => y else => fail()\n            use(q)\n", "")] // robm
     [InlineData("func g(o: Option<Never>, y: i32, c: bool)\n    match o@move\n        .None => ()\n        .Some(let e)\n            let n = e\n            let q: i32 = if c => y else => y\n            use(q)\n", "")] // robmv
-    [InlineData("func g<T>(x: T, y: i32, c: bool) -> ()\n    T is Never\n    let n = x\n    let q: i32 = if c => y else => fail()\n    use(q)\n", "")] // rg
-    [InlineData("func g<T>(x: T, y: i32, c: bool) -> ()\n    T is Never\n    let n = x\n    let q: i32 = if c => y else => y\n    use(q)\n", "")] // rgv
+    [InlineData("func g<T is Never>(x: T, y: i32, c: bool) -> ()\n    let n = x\n    let q: i32 = if c => y else => fail()\n    use(q)\n", "")] // rg
+    [InlineData("func g<T is Never>(x: T, y: i32, c: bool) -> ()\n    let n = x\n    let q: i32 = if c => y else => y\n    use(q)\n", "")] // rgv
     [InlineData("func g(x: Never, y: i32, c: bool)\n    let n = x\n    takeA([y, if c => y else => fail()])\n", "")] // rpa
     [InlineData("func g(x: Never, y: i32, c: bool)\n    let n = x\n    takeA([y, if c => y else => y])\n", "")] // rpav
     [InlineData("func g(x: Never, y: i32, c: bool)\n    _ = x@move\n    takeA([y, if c => y else => fail()])\n", "")] // rma
@@ -1233,9 +1233,9 @@ public sealed class MirInitTest
     [InlineData("_ = 0\nfunc view<s/T>(value: s/(T, T), x: T) -> ()\n    s is owner or uniq\n    T is Copy\n    var v = value@move\n    v@follow = (x, x)\n    let w = v@follow", "")] // pl1v
     [InlineData("_ = 0\nfunc view<s/T>(value: s/(T, (T, T)), x: T) -> ()\n    s is owner or uniq\n    T is Copy\n    var v = value@move\n    v@follow.1 = (x, fail())\n    let w = v@follow", "UninitializedPlace_Kd v@follow 1 | UninitializedPlace_Kd v@follow.1 = (x, fail()) 2")] // plp
     [InlineData("_ = 0\nfunc view<s/T>(value: s/(T, (T, T)), x: T) -> ()\n    s is owner or uniq\n    T is Copy\n    var v = value@move\n    v@follow.1 = (x, fail())", "UninitializedPlace_Kd v@follow.1 = (x, fail()) 2")] // plpu
-    [InlineData("_ = 0\nfunc nest<t/U, s/T>(value: s/t{origin a}/(U, U), x: U) -> ()\n    s is owner or uniq\n    t is owner or uniq\n    U is Copy\n    var v = value@move\n    v@follow@follow = (x, fail())\n    let w = v@follow@follow", "UninitializedPlace_Kd v@follow@follow 1 | UninitializedPlace_Kd v@follow@follow = (x, fail()) 14")] // nC
-    [InlineData("_ = 0\nfunc nest<t/U, s/T>(value: s/t{origin a}/(U, U), x: U) -> ()\n    s is owner or uniq\n    t is owner or uniq\n    U is Copy\n    var v = value@move\n    v@follow@follow = (x, fail())", "UninitializedPlace_Kd v@follow@follow = (x, fail()) 14")] // nCu
-    [InlineData("_ = 0\nfunc nest<t/U, s/T>(value: s/t{origin a}/(U, U), x: U) -> ()\n    s is owner or uniq\n    t is owner or uniq\n    U is Copy\n    var v = value@move\n    v@follow@follow = (x, x)\n    let w = v@follow@follow", "")] // nCv
+    [InlineData("_ = 0\nfunc nest<t/U, s/T>(value: s/t/(U, U), x: U) -> ()\n    s is owner or uniq\n    t is owner or uniq\n    U is Copy\n    var v = value@move\n    v@follow@follow = (x, fail())\n    let w = v@follow@follow", "UninitializedPlace_Kd v@follow@follow 1 | UninitializedPlace_Kd v@follow@follow = (x, fail()) 14")] // nC
+    [InlineData("_ = 0\nfunc nest<t/U, s/T>(value: s/t/(U, U), x: U) -> ()\n    s is owner or uniq\n    t is owner or uniq\n    U is Copy\n    var v = value@move\n    v@follow@follow = (x, fail())", "UninitializedPlace_Kd v@follow@follow = (x, fail()) 14")] // nCu
+    [InlineData("_ = 0\nfunc nest<t/U, s/T>(value: s/t/(U, U), x: U) -> ()\n    s is owner or uniq\n    t is owner or uniq\n    U is Copy\n    var v = value@move\n    v@follow@follow = (x, x)\n    let w = v@follow@follow", "")] // nCv
     [InlineData("var s: Array<(i32, i32)> = [(y, y)]\n    s[0] = (y, if c => y else => fail())\n    takeAT(s@move)", "")] // rch
     [InlineData("var s: Array<Dictionary<i32, i32>> = [[1: y]]\n    s[0] = [1: if c => fail() else => y]\n    takeAD(s@move)", "")] // rchl
     [InlineData("var s: Array<(i32, i32)> = [(y, y)]\n    var k: i32 = 0\n    while k < 3\n        s[0] = (y, if k > 5 => fail() else => y)\n        k += 1\n    takeAT(s@move)", "")] // lp1
@@ -1504,13 +1504,13 @@ public sealed class MirInitTest
     // own binder's layer, Reborrows, and over a nested `t/U` acquires by that layer's cases, so the Place is usable again after the child's
     // last use (before (b2) each was a Move, a false MovedPlace_Kd at the second use).
     [Theory]
-    [InlineData("func exclusive<s/T>(value: s/uniq{origin a}/i32) -> ()\n    s is owner or uniq\n    let local = value\n    _ = local\n" +
+    [InlineData("func exclusive<s/T>(value: s/uniq/i32) -> ()\n    s is owner or uniq\n    let local = value\n    _ = local\n" +
         "    let again = value\n    _ = again\nfunc nested<t/U, s/T>(value: s/t/U) -> ()\n    s is owner or uniq\n    t is owner or uniq\n" +
         "    U is Copy\n    let local = value\n    _ = local\n    let again = value\n    _ = again\npublic func main() -> ()\n    var n: i32 = 1\n" +
         "    let r = n@uniq\n" +
         "    exclusive<owner/i32>(r@move)\n    var m: i32 = 2\n    nested<owner/i32, owner/i32>(m)\n")]
-    [InlineData("func own<s/T>(value: s/s{origin b}/uniq{origin a}/i32) -> ()\n    s is owner or ref\n    let local = value@follow\n    _ = local\n" +
-        "    let again = value@follow\n    _ = again\nfunc exclusive<s/T>(value: s/uniq{origin a}/i32) -> ()\n    s is owner or ref\n    let local = value\n" +
+    [InlineData("func own<s/T>(value: s/s/uniq/i32) -> ()\n    s is owner or ref\n    let local = value@follow\n    _ = local\n" +
+        "    let again = value@follow\n    _ = again\nfunc exclusive<s/T>(value: s/uniq/i32) -> ()\n    s is owner or ref\n    let local = value\n" +
         "    _ = local\n    let again = value\n    _ = again\npublic func main() -> ()\n    var n: i32 = 1\n    let r = n@uniq\n    own<owner/i32>(r@move)\n" +
         "    var m: i32 = 1\n    let q = m@uniq\n    exclusive<owner/i32>(q@move)\n")]
     public void AnOwnerCaseReborrowLeavesItsPlaceUsable(string source) => Assert.Empty(Problems(source));
@@ -1692,16 +1692,16 @@ public sealed class MirInitTest
     // local named as a read, UninitializedPlace_Kd at the write and the later use; InternalInvariant_Kd at the setter; the later Move
     // reported; the other rows pass before and after, the last a function's name as the Right).
     [Theory]
-    [InlineData("u8\n    T is Pq\n    let z: u8 = y@move\n    var w: u8\n    w = x@move\n    return w\n", "")]
-    [InlineData("u8\n    T is Pq\n    let z: u8 = y@move\n    var w: T.(Pq).Up\n    w = g\n    let v = w@move\n    return 0\n", "")]
-    [InlineData("u8\n    T is Pq\n    let z: u8 = y@move\n    var w: (S, u8) = (S.init(), 0)\n    let t = w.0@move\n    w.0 = x@move\n    let all = w@move\n    return 0\n", "")]
+    [InlineData("u8\n    let z: u8 = y@move\n    var w: u8\n    w = x@move\n    return w\n", "")]
+    [InlineData("u8\n    let z: u8 = y@move\n    var w: T.(Pq).Up\n    w = g\n    let v = w@move\n    return 0\n", "")]
+    [InlineData("u8\n    let z: u8 = y@move\n    var w: (S, u8) = (S.init(), 0)\n    let t = w.0@move\n    w.0 = x@move\n    let all = w@move\n    return 0\n", "")]
     [InlineData(
-        "u8\n    T is Pq\n    let z: u8 = y@move\n    var s = G.init()\n    s.level = x@move\n    return s.level\nstruct G\n    public var level: u8 = 0\n" +
+        "u8\n    let z: u8 = y@move\n    var s = G.init()\n    s.level = x@move\n    return s.level\nstruct G\n    public var level: u8 = 0\n" +
         "        get()\n            return storage\n        set(value: u8)\n            storage = value\n    public init() => ()\n",
         "")]
-    [InlineData("u8\n    T is Pq\n    let z: u8 = y@move\n    var s: S\n    s.a = x@move\n    return 0\n", "UninitializedPlace_Kd s.a = x@move 1")]
-    [InlineData("u8\n    T is Pq\n    let z: u8 = y@move\n    var w: u8 = 0\n    w = x@move\n    let v = x@move\n    return v\n", "")]
-    [InlineData("u8\n    T is Pq\n    let z: u8 = y@move\n    var w: T.(Pq).Up = x@move\n    w = g\n    return 0\n", "")]
+    [InlineData("u8\n    let z: u8 = y@move\n    var s: S\n    s.a = x@move\n    return 0\n", "UninitializedPlace_Kd s.a = x@move 1")]
+    [InlineData("u8\n    let z: u8 = y@move\n    var w: u8 = 0\n    w = x@move\n    let v = x@move\n    return v\n", "")]
+    [InlineData("u8\n    let z: u8 = y@move\n    var w: T.(Pq).Up = x@move\n    w = g\n    return 0\n", "")]
     public void ARestedWriteWritesItsTarget(string source, string expected)
         => Assert.Equal(
             expected.Length == 0 ? [] : expected.Split(" | "),
@@ -1782,7 +1782,7 @@ public sealed class MirInitTest
     [InlineData(Callees + "func f(i: isize)\n    var a: [2 of i32]\n    let z = g(a[i], 1)\n", "UninitializedPlace_Kd a[i] 1")]
     [InlineData("func f()\n    var a: [2 of i32]\n    missing = a[0]\n", "UninitializedPlace_Kd a[0] 1")]
     [InlineData("func f()\n    var a: [2 of i32]\n    var m = 0\n    m = a[0]\n", "UninitializedPlace_Kd a[0] 1")]
-    [InlineData("func f<T>(x: T) -> i32\n    T is PrimitiveInteger\n    let u = x@move\n    return match x\n        5 => 1\n", "MovedPlace_Kd x 1")] // A borrowed Subject.
+    [InlineData("func f<T is PrimitiveInteger>(x: T) -> i32\n    let u = x@move\n    return match x\n        5 => 1\n", "MovedPlace_Kd x 1")] // A borrowed Subject.
     [InlineData("func f() -> i32\n    var x: i32\n    defer => return x\n    return 1\n", "UninitializedPlace_Kd x 1")]
     [InlineData("func f() -> i32\n    var x: i32\n    return x\n", "UninitializedPlace_Kd x 1")]
     [InlineData("func f()\n    var x = 1\n    let t = x@move\n    missing = x\n", "MovedPlace_Kd x 1")]
@@ -1853,13 +1853,13 @@ public sealed class MirInitTest
     [InlineData("struct N\n    public var w: Weak<rc/N>\n        get(self: ref/Missing)\n            return storage@clone\n    public init(w: Weak<rc/N>) => self.w = w@move\n", "")] // d4
     [InlineData("struct N\n    public var w: Weak<rc/N>\n        get()\n            return storage@clone\n    public init(w: Weak<rc/N>) => self.w = w@move\n", "")] // d4t
     [InlineData(HirFormsTest.FailedSlot + "func f(p: (N, i32))\n    let t = p.0.s@move\n    let k = p.0.w@ref\n", "")] // c4
-    [InlineData(HirFormsTest.FailedSlot + "func f<T>(t: uniq/T, w: Weak<rc/N>)\n    T is N\n    t.w = w@move\n", "")] // d14
-    [InlineData(HirFormsTest.FailedSlot + "func f<T>(t: ref/T)\n    T is N\n    let k = t.w@ref\n", "")] // d15
-    [InlineData(HirFormsTest.FailedSlot + "func f<T>(a: uniq/[2 of T], w: Weak<rc/N>)\n    T is N\n    a[0].w = w@move\n", "")] // x1
-    [InlineData(HirFormsTest.FailedSlot + "func f<T>(xs: uniq/Array<T>, w: Weak<rc/N>)\n    T is N\n    xs[0].w = w@move\n", "")] // x2
-    [InlineData(HirFormsTest.FailedSlot + "struct B<T>\n    public var inner: T\n    public init(inner: T)\n        self.inner = inner@move\nfunc f<T>(b: uniq/B<T>, w: Weak<rc/N>)\n    T is N\n    b.inner.w = w@move\n", "")] // x3
-    [InlineData(HirFormsTest.FailedSlot + "func f<T, U>(t: uniq/T, w: Weak<rc/N>)\n    T is U\n    U is N\n    t.w = w@move\n", "")] // x4
-    [InlineData(HirFormsTest.FailedSlot + "func f<T>(a: ref/[2 of T])\n    T is N\n    let k = a[0].w@ref\n", "")] // x5
+    [InlineData(HirFormsTest.FailedSlot + "func f<T is N>(t: uniq/T, w: Weak<rc/N>)\n    t.w = w@move\n", "")] // d14
+    [InlineData(HirFormsTest.FailedSlot + "func f<T is N>(t: ref/T)\n    let k = t.w@ref\n", "")] // d15
+    [InlineData(HirFormsTest.FailedSlot + "func f<T is N>(a: uniq/[2 of T], w: Weak<rc/N>)\n    a[0].w = w@move\n", "")] // x1
+    [InlineData(HirFormsTest.FailedSlot + "func f<T is N>(xs: uniq/Array<T>, w: Weak<rc/N>)\n    xs[0].w = w@move\n", "")] // x2
+    [InlineData(HirFormsTest.FailedSlot + "struct B<T>\n    public var inner: T\n    public init(inner: T)\n        self.inner = inner@move\nfunc f<T is N>(b: uniq/B<T>, w: Weak<rc/N>)\n    b.inner.w = w@move\n", "")] // x3
+    [InlineData(HirFormsTest.FailedSlot + "func f<T is U, U is N>(t: uniq/T, w: Weak<rc/N>)\n    t.w = w@move\n", "")] // x4
+    [InlineData(HirFormsTest.FailedSlot + "func f<T is N>(a: ref/[2 of T])\n    let k = a[0].w@ref\n", "")] // x5
     public void AFieldWhoseSlotFailedIsItsOwnPlace(string source, string expected)
         => Assert.Equal(expected.Length == 0 ? [] : expected.Split(" | "), Problems(source));
 

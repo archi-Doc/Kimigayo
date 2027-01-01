@@ -11,7 +11,7 @@ public sealed partial class MirBorrowsTest
         struct Window {origin a}
             internal let loan: Loan<uniq{a}/ref{a}/i32>
             public init(target: uniq{a}/ref{a}/i32) => self.loan = Loan<uniq{a}/ref{a}/i32>.init(target)
-        func grow(h: uniq/uniq{origin b}/Window{origin a}, extra: ref{a}/i32) => ()
+        func grow {origin a} (h: uniq/uniq/Window{a}, extra: ref{a}/i32) => ()
 
         """;
 
@@ -82,13 +82,13 @@ public sealed partial class MirBorrowsTest
     {
         const string Target = "uniq{a}/ref{a}/i32";
         var (held, loanFree) = (nest(Target), nest("i32"));
-        Assert.Equal(["y = 5 ComparisonLoanConflict_Kd"], Records($"func make(target: uniq{{origin a}}/ref{{a}}/i32) -> {held} => $abort(\"x\")\nfunc grow(h: uniq{{origin c}}/({held}), extra: ref{{origin a}}/i32) => ()\n" +
+        Assert.Equal(["y = 5 ComparisonLoanConflict_Kd"], Records($"func make {{origin a}} (target: uniq{{a}}/ref{{a}}/i32) -> {held} => $abort(\"x\")\nfunc grow {{origin a}} (h: uniq/({held}), extra: ref{{a}}/i32) => ()\n" +
             "func inspect<T>(value: ref/T) => ()\nfunc f()\n    var z = 1\n    var y = 2\n    var slot = z@ref\n    var w = make(slot@uniq)\n    grow(w@uniq, y@ref)\n    y = 5\n    inspect(slot@ref)\n"));
-        Assert.Empty(Records(Guard($"uniq{{origin e}}/{loanFree}", $"uniq/{loanFree}", "z")));
+        Assert.Empty(Records(Guard($"uniq/{loanFree}", $"uniq/{loanFree}", "z")));
         Assert.Empty(Records(Guard(loanFree, loanFree, "z@move")));
 
         static string Guard(string part, string parameter, string read) => "func inspect<T>(value: ref/T) => ()\n" +
-            $"func store(t: uniq/((ref{{origin a}}/i32, ref{{origin c}}/ref{{origin b}}/i32, {part})), v: ref{{a}}/i32) => ()\n" +
+            $"func store {{origin a}} (t: uniq/((ref{{a}}/i32, ref/ref/i32, {part})), v: ref{{a}}/i32) => ()\n" +
             $"func f(z: {parameter}) -> ()\n    var value = 42\n    var x = 1\n    var r = x@ref\n    var d = (x@ref, r@ref, {read})\n" +
             "    store(d@uniq, value@ref)\n    value = 99\n    inspect(r@ref)\n    return\n";
 

@@ -104,8 +104,8 @@ public class LengthCallBindingTest
 
     [Theory]
     [InlineData("func f<length N>(a: [(N - 1) of i32]) => ()\nfunc f<length N>(a: [N of i32]) => ()\nf<1>([])", true)]
-    [InlineData("func f<length N, T>(a: [N of T])\n    T is Copy\nf<1, string>([\"x\"])", false)]
-    [InlineData("func f<length N, T>(a: [N of T])\n    T is Copy\nf<1, i32>([1])", true)]
+    [InlineData("func f<length N, T is Copy>(a: [N of T]) => ()\nf<1, string>([\"x\"])", false)]
+    [InlineData("func f<length N, T is Copy>(a: [N of T]) => ()\nf<1, i32>([1])", true)]
     [InlineData("func f<length N>(a: [N of i32]) => ()\nfunc f<length M>(a: [M of i32]) => ()\nf<1>([1])", false)]
     [InlineData("func f<length N>() => ()\nlet N = 2\nf<N>()", true)]
     [InlineData("func f<length N>() => ()\nvar N = 2\nf<N>()", false)]

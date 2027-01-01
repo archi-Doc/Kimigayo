@@ -76,8 +76,8 @@ public class ProjectionApiAccessBindingTest
     [InlineData("public group Api\n    private contract C\n        associate Element\n    private struct S\n        Self is C\n        associate C.Element is i32\n    private func expose(value: S.(C).Element) => ()")]
     [InlineData("group Api\n    public contract C\n        associate Element\n    public struct S\n        Self is C\n        associate C.Element is i32\n    public func expose(value: S.(C).Element) => ()")]
     [InlineData("contract C\n    associate Element\nstruct S\n    Self is C\n    associate C.Element is i32\npublic group Api\n    public func expose() -> i32\n        let value: S.(C).Element = 1\n        return value")]
-    [InlineData("public contract C\n    associate Element\npublic group Api\n    public func expose<T>(value: T.(C).Element)\n        T is C\n        ()")]
-    [InlineData("public contract Parent\n    associate Element\npublic contract Child: Parent\npublic group Api\n    public func expose<T>(value: T.(Child).Element)\n        T is Child\n        ()")]
+    [InlineData("public contract C\n    associate Element\npublic group Api\n    public func expose<T is C>(value: T.(C).Element)\n        ()")]
+    [InlineData("public contract Parent\n    associate Element\npublic contract Child: Parent\npublic group Api\n    public func expose<T is Child>(value: T.(Child).Element)\n        ()")]
     public void EffectiveContainersBodiesAndDependentProjectionsRemainValid(string source) => Accept(source);
 
     [Fact]

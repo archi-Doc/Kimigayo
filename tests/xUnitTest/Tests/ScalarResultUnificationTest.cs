@@ -17,9 +17,9 @@ public class ScalarResultUnificationTest
 
     // R7-P7b-2 (design-b23-stop8 §1, §5): Ph<T> (T Phantom: invariant); Qh<T>, of Ph's shape under another name; and the start of a
     // function holding a static and a per-call Ph.
-    private const string PhType = "struct Ph<T>\n    T is Copy\n    public let n: isize\n    public init(v: T) => self.n = 4\n";
+    private const string PhType = "struct Ph<T is Copy>\n    public let n: isize\n    public init(v: T) => self.n = 4\n";
 
-    private const string PickPh = PhType + "struct Qh<T>\n    T is Copy\n    public let n: isize\n    public init(v: T) => self.n = 4\n" +
+    private const string PickPh = PhType + "struct Qh<T is Copy>\n    public let n: isize\n    public init(v: T) => self.n = 4\n" +
         "func pick(c: bool, d: bool, s: ref{static}/i32, x: ref/i32) -> isize\n" +
         "    let ps = Ph<ref{static}/i32>.init(v: s)\n    let px = Ph<ref/i32>.init(v: x)\n";
 
@@ -31,16 +31,16 @@ public class ScalarResultUnificationTest
     // Unsupported_Kd). A source whose structure differs is a Type mismatch in any source order (15.6.1,
     // JoinFailure's rank): o3a-o3c. A join a premise proves is one Type (b1-selfjoin, two lines that make a and source equal). Each row's records by code.
     [Theory]
-    [InlineData("func f(p: Option<ref{origin a}/i32>, q: Option<ref{origin b}/i32>, c: bool) -> i32\n    let z = if c => p else => q\n    _ = z\n    return 0\n", "clean")] // j1-option-join
-    [InlineData("func f(p: Option<ref{origin a}/i32>, q: Option<ref{origin b}/i32>, c: bool) -> Option<ref{a}/i32>\n    return if c => p else => q\n", "1*UnprovenOriginRelation_Kd")] // j1e-option-join-escape
-    [InlineData("func f(t: (ref{origin a}/i32, i32), u: (ref{origin b}/i32, i32), c: bool) -> i32\n    let z = if c => t else => u\n    _ = z\n    return 0\n", "clean")] // j3-tuple-var-join
-    [InlineData("func f(t: (ref{origin a}/i32, i32), u: (ref{origin b}/i32, i32), c: bool) -> (ref{a}/i32, i32)\n    return if c => t else => u\n", "1*UnprovenOriginRelation_Kd")] // j3e-tuple-var-join-escape
-    [InlineData("func f(p: uniq{origin x}/ref{origin a}/i32, q: uniq{origin y}/ref{origin b}/i32, c: bool) -> i32\n    let z = if c => p else => q\n    _ = z\n    return 0\n", "2*UnprovenOriginRelation_Kd")] // j5-uniq-inner-invariant; R7-I2 e1 (I2D2-51 item 2, class 2 under F3): neither direction proven, two.
-    [InlineData("func f<s/T>(value: s/T, other: s{origin a}/T, c: bool) -> i32\n    s is owner or uniq\n    T is Copy\n    let z = if c => value else => other\n    _ = z\n    return 0\n", "clean")] // k06-pou-join-local
-    [InlineData("func f<s/T>(value: s/T, other: s{origin a}/T, c: bool) -> s{a}/T\n    s is uniq\n    return if c => value else => other\n", "2*UnprovenOriginRelation_Kd")] // k07-pu-join-escape
-    [InlineData("func f(value: uniq{origin b}/i32, other: uniq{origin a}/i32, c: bool) -> uniq{a}/i32\n    return if c => value else => other\n", "2*UnprovenOriginRelation_Kd")] // The join's fit at its source and the containment edge there (counted, Q13). // k07c-concrete-join-escape
-    [InlineData("func f<s/T>(value: s/T, other: s{origin a}/T, b: bool) -> ()\n    s is ref or uniq\n    let r = if b => other else => value\n    _ = r\n", "clean")] // j0-PRU
-    [InlineData("func f<s/T>(x: s{origin a}/T, y: s{origin c}/T, b: bool) -> ()\n    s is ref or uniq\n    let r = if b => x else => y\n    _ = r\n", "clean")] // j3-PRU
+    [InlineData("func f(p: Option<ref/i32>, q: Option<ref/i32>, c: bool) -> i32\n    let z = if c => p else => q\n    _ = z\n    return 0\n", "clean")] // j1-option-join
+    [InlineData("func f {origin a} (p: Option<ref{a}/i32>, q: Option<ref/i32>, c: bool) -> Option<ref{a}/i32>\n    return if c => p else => q\n", "1*UnprovenOriginRelation_Kd")] // j1e-option-join-escape
+    [InlineData("func f(t: (ref/i32, i32), u: (ref/i32, i32), c: bool) -> i32\n    let z = if c => t else => u\n    _ = z\n    return 0\n", "clean")] // j3-tuple-var-join
+    [InlineData("func f {origin a} (t: (ref{a}/i32, i32), u: (ref/i32, i32), c: bool) -> (ref{a}/i32, i32)\n    return if c => t else => u\n", "1*UnprovenOriginRelation_Kd")] // j3e-tuple-var-join-escape
+    [InlineData("func f(p: uniq/ref/i32, q: uniq/ref/i32, c: bool) -> i32\n    let z = if c => p else => q\n    _ = z\n    return 0\n", "2*UnprovenOriginRelation_Kd")] // j5-uniq-inner-invariant; R7-I2 e1 (I2D2-51 item 2, class 2 under F3): neither direction proven, two.
+    [InlineData("func f<s/T> {origin a} (value: s/T, other: s{a}/T, c: bool) -> i32\n    s is owner or uniq\n    T is Copy\n    let z = if c => value else => other\n    _ = z\n    return 0\n", "clean")] // k06-pou-join-local
+    [InlineData("func f<s/T> {origin a} (value: s/T, other: s{a}/T, c: bool) -> s{a}/T\n    s is uniq\n    return if c => value else => other\n", "2*UnprovenOriginRelation_Kd")] // k07-pu-join-escape
+    [InlineData("func f(value: uniq/i32, other: uniq/i32, c: bool) -> uniq{other}/i32\n    return if c => value else => other\n", "2*UnprovenOriginRelation_Kd")] // The join's fit at its source and the containment edge there (counted, Q13). // k07c-concrete-join-escape
+    [InlineData("func f<s/T> {origin a} (value: s/T, other: s{a}/T, b: bool) -> ()\n    s is ref or uniq\n    let r = if b => other else => value\n    _ = r\n", "clean")] // j0-PRU
+    [InlineData("func f<s/T> {origin a, origin c} (x: s{a}/T, y: s{c}/T, b: bool) -> ()\n    s is ref or uniq\n    let r = if b => x else => y\n    _ = r\n", "clean")] // j3-PRU
     [InlineData("func f<s/T>(value: s/T, b: bool) -> ()\n    s is ref or uniq\n    var local = value\n    let r = if b => local else => value\n    _ = r\n", "clean")] // j2v-PRU
     [InlineData("func f<s/T>(value: s/T, b: bool) -> ()\n    s is ref\n    var local = value\n    let r = if b => local else => value\n    _ = r\n", "clean")] // j2v-PR
     [InlineData(PickPh + "    let qx = Qh<ref/i32>.init(v: x)\n    let g = if c => ps@move else if d => px@move else => qx@move\n    return 4\n", "1*TypeMismatch_Kd")] // o3a

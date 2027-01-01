@@ -156,7 +156,7 @@ public class ExpressionPrecedenceTest
     [Fact]
     public void RequirementOperatorsSpanTheirOperands()
     {
-        const string source = "func f<T>(x: T)\n    T is not (Copy and Owned or Copy)\n    ()";
+        const string source = "func f<T is not (Copy and Owned or Copy)>(x: T)\n    ()";
         var requirement = ParseTestHelper.Unary(KotoKind.Not, Requirement(source));
         var disjunction = ParseTestHelper.Binary(KotoKind.Or, Assert.IsType<ParenthesizedKoto>(requirement.Operand).Operand);
         var conjunction = ParseTestHelper.Binary(KotoKind.And, disjunction.Left);
@@ -168,16 +168,16 @@ public class ExpressionPrecedenceTest
     // SPEC 8.2.2, F.6.2 (IsRequirement := "not" RequirementUnary | PositiveRequirement): an `and` or `or` after `is not` at its level is one
     // record at the requirement that offers both groupings, wherever a Constraint is written.
     [Theory]
-    [InlineData("func f<T>(x: T)\n    T is {0}\n    ()", "not Copy or Owned", "(not Copy) or Owned", "not (Copy or Owned)")]
-    [InlineData("func f<T>(x: T)\n    T is {0}\n    ()", "not Copy and Owned or Copy", "(not Copy) and Owned or Copy", "not (Copy and Owned or Copy)")]
-    [InlineData("func f<T>(x: T)\n    T is {0}\n    ()", "not not Copy and (Owned or Copy)", "(not not Copy) and (Owned or Copy)", "not (not Copy and (Owned or Copy))")]
-    [InlineData("func f<T>(x: T)\n    T is {0}\n    ()", "not (Copy) and Owned", "(not (Copy)) and Owned", "not ((Copy) and Owned)")]
+    [InlineData("func f<T is {0}>(x: T)\n    ()", "not Copy or Owned", "(not Copy) or Owned", "not (Copy or Owned)")]
+    [InlineData("func f<T is {0}>(x: T)\n    ()", "not Copy and Owned or Copy", "(not Copy) and Owned or Copy", "not (Copy and Owned or Copy)")]
+    [InlineData("func f<T is {0}>(x: T)\n    ()", "not not Copy and (Owned or Copy)", "(not not Copy) and (Owned or Copy)", "not (not Copy and (Owned or Copy))")]
+    [InlineData("func f<T is {0}>(x: T)\n    ()", "not (Copy) and Owned", "(not (Copy)) and Owned", "not ((Copy) and Owned)")]
     [InlineData("func f<s/T>(x: s/T)\n    s is {0}\n    ()", "not obj or rc", "(not obj) or rc", "not (obj or rc)")]
-    [InlineData("struct S<T>\n    T is {0}\n    var x: T", "not Copy or Owned", "(not Copy) or Owned", "not (Copy or Owned)")]
-    [InlineData("enum E<T>\n    T is {0}\n    A(T)", "not Copy or Owned", "(not Copy) or Owned", "not (Copy or Owned)")]
+    [InlineData("struct S<T is {0}>\n    var x: T", "not Copy or Owned", "(not Copy) or Owned", "not (Copy or Owned)")]
+    [InlineData("enum E<T is {0}>\n    A(T)", "not Copy or Owned", "(not Copy) or Owned", "not (Copy or Owned)")]
     [InlineData("contract C\n    associate Item is {0}", "not Copy or Owned", "(not Copy) or Owned", "not (Copy or Owned)")]
-    [InlineData("contract C\n    func f<T>(self: ref/Self, x: T) -> i32\n        T is {0}", "not Copy or Owned", "(not Copy) or Owned", "not (Copy or Owned)")]
-    [InlineData("#if false\n    struct S<T>\n        T is {0}\n        var x: T", "not Copy or Owned", "(not Copy) or Owned", "not (Copy or Owned)")]
+    [InlineData("contract C\n    func f<T is {0}>(self: ref/Self, x: T) -> i32", "not Copy or Owned", "(not Copy) or Owned", "not (Copy or Owned)")]
+    [InlineData("#if false\n    struct S<T is {0}>\n        var x: T", "not Copy or Owned", "(not Copy) or Owned", "not (Copy or Owned)")]
     public void ANegatedRequirementTakesNoUngroupedCombination(string declaration, string requirement, string first, string whole)
     {
         var source = declaration.Replace("{0}", requirement, StringComparison.Ordinal) + "\n";
@@ -199,10 +199,10 @@ public class ExpressionPrecedenceTest
     // Name or subject, a private Contract in a public signature), and nothing else rests on the guessed combination; a conformance
     // condition outside its production (`or`, `not`) likewise.
     [Theory]
-    [InlineData("t11-names-a-i", "func put<T>(value: ref/T) -> i32\n    T is not Cat or Dgo\n    return 1\n", "MisplacedSyntax_Kd: T is not Cat or Dgo | UnresolvedBinding_Kd: T is not Cat or Dgo")]
-    [InlineData("t11-names-c-i", "func put<T>(value: ref/T) -> i32\n    T is not Cta and not Dgo\n    return 1\n", "MisplacedSyntax_Kd: T is not Cta and not Dgo | UnresolvedBinding_Kd: T is not Cta and not Dgo")]
+    [InlineData("t11-names-a-i", "func put<T is not Cat or Dgo>(value: ref/T) -> i32\n    return 1\n", "MisplacedSyntax_Kd: func put<T is not Cat or Dgo>(value: ref/T) -> i32 | UnresolvedBinding_Kd: func put<T is not Cat or Dgo>(value: ref/T) -> i32")]
+    [InlineData("t11-names-c-i", "func put<T is not Cta and not Dgo>(value: ref/T) -> i32\n    return 1\n", "MisplacedSyntax_Kd: func put<T is not Cta and not Dgo>(value: ref/T) -> i32 | UnresolvedBinding_Kd: func put<T is not Cta and not Dgo>(value: ref/T) -> i32")]
     [InlineData("t11-subject-i", "func put<T>(value: ref/T) -> i32\n    U is not Cat or Dog\n    return 1\n", "MisplacedSyntax_Kd: U is not Cat or Dog | UnresolvedBinding_Kd: U is not Cat or Dog")]
-    [InlineData("t11-access-i", "public group Tools\n    public func put<T>(value: ref/T) -> i32\n        T is not Cat or Dog\n        return 1\n", "InaccessibleBinding_Kd: T is not Cat or Dog | MisplacedSyntax_Kd: T is not Cat or Dog")]
+    [InlineData("t11-access-i", "public group Tools\n    public func put<T is not Cat or Dog>(value: ref/T) -> i32\n        return 1\n", "InaccessibleBinding_Kd: public func put<T is not Cat or Dog>(value: ref/T) -> i32 | MisplacedSyntax_Kd: public func put<T is not Cat or Dog>(value: ref/T) -> i32")]
     [InlineData("g-assoc-names-i", "contract Holder\n    associate Item is not Cat and Dgo\n", "MisplacedSyntax_Kd: associate Item is not Cat and Dgo | UnresolvedBinding_Kd: associate Item is not Cat and Dgo")]
     [InlineData("w-or-names-i", "struct Box<T>\n    Self is Cat when T is Copy or Dgo\n", "ExpectedSyntax_Kd: Self is Cat when T is Copy or Dgo | UnresolvedBinding_Kd: Self is Cat when T is Copy or Dgo")]
     [InlineData("w-group-or-i", "struct Box<T>\n    Self is Cat when T is (Copy or Dog)\n", "ExpectedSyntax_Kd: Self is Cat when T is (Copy or Dog)")]
@@ -238,7 +238,7 @@ public class ExpressionPrecedenceTest
     public void ANotInsideParenthesesTakesOneRequirement(string form, string requirement, string call, string records)
     {
         var program = "contract Cat\ncontract Dog\nstruct Rex\n    Self is Cat\n    public init() => ()\n" +
-            $"func put<T>(value: ref/T) -> i32\n    T is {requirement}\n    return 1\nfunc use() -> i32\n    let r = Rex.init()\n    return {call}\npublic func main() => ()\n";
+            $"func put<T is {requirement}>(value: ref/T) -> i32\n    return 1\nfunc use() -> i32\n    let r = Rex.init()\n    return {call}\npublic func main() => ()\n";
         CompilationTestHelper.AssertRecordsAtLines(form, program, records);
     }
 
@@ -251,7 +251,7 @@ public class ExpressionPrecedenceTest
     [InlineData("Owned and not Copy or Owned", "(Owned and (not Copy)) or Owned")]
     [InlineData("(not Copy or Owned)", "((not Copy) or Owned)")]
     public void GroupsRequirementsLikeExplicitParentheses(string requirement, string grouped)
-        => Assert.Equal(Describe(Requirement($"func f<T>(x: T)\n    T is {grouped}\n    ()")), Describe(Requirement($"func f<T>(x: T)\n    T is {requirement}\n    ()")));
+        => Assert.Equal(Describe(Requirement($"func f<T is {grouped}>(x: T)\n    ()")), Describe(Requirement($"func f<T is {requirement}>(x: T)\n    ()")));
 
     [Fact]
     public void RuntimeIsTestKeepsAdjacentTypeArguments()

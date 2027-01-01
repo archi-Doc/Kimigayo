@@ -13,7 +13,7 @@ public class RuntimeTestFormationBindingTest
     [InlineData("objref/Box<string>", "Box<i32>")]
     public void InvalidInputConstraintsCannotRetainRuntimeTest(string operand, string target)
     {
-        var c = MinimalEmissionTest.Analyze("struct Box<T>\n    T is i32\ngroup G\n    func f(x: " + operand + ") -> bool => x is " + target);
+        var c = MinimalEmissionTest.Analyze("struct Box<T is i32>\ngroup G\n    func f(x: " + operand + ") -> bool => x is " + target);
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
         Assert.False(c.Binding.Result.IsComplete);
         Assert.Null(Test(c).RuntimeTestOf());
@@ -30,7 +30,7 @@ public class RuntimeTestFormationBindingTest
     [InlineData("[2 of Box<string>]")]
     public void NestedTargetArgumentsCannotRetainRuntimeTest(string argument)
     {
-        var c = MinimalEmissionTest.Analyze("struct Box<T>\n    T is i32\nstruct Target<T>\ngroup G\n    func f(x: objref/Target<i32>) -> bool => x is Target<" + argument + ">");
+        var c = MinimalEmissionTest.Analyze("struct Box<T is i32>\nstruct Target<T>\ngroup G\n    func f(x: objref/Target<i32>) -> bool => x is Target<" + argument + ">");
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
         Assert.False(c.Binding.Result.IsComplete);
         Assert.Null(Test(c).RuntimeTestOf());
@@ -38,8 +38,8 @@ public class RuntimeTestFormationBindingTest
 
     [Theory]
     [InlineData("#Unknown\nstruct Invalid", "Invalid")]
-    [InlineData("struct Hidden\npublic struct Invalid<T>\n    T is Hidden", "Invalid<Hidden>")]
-    [InlineData("open struct Base<T>\n    T is i32\nstruct Invalid: Base<string>", "Invalid")]
+    [InlineData("struct Hidden\npublic struct Invalid<T is Hidden>", "Invalid<Hidden>")]
+    [InlineData("open struct Base<T is i32>\nstruct Invalid: Base<string>", "Invalid")]
     public void LateInvalidDeclarationsCannotRetainRuntimeTest(string declarations, string target)
     {
         var c = MinimalEmissionTest.Analyze("struct Valid\n" + declarations + "\ngroup G\n    func f(x: objref/Valid) -> bool => x is " + target);
@@ -54,7 +54,7 @@ public class RuntimeTestFormationBindingTest
     [InlineData("[2 of Box<i32>]")]
     public void ValidNestedTargetsStillCertify(string argument)
     {
-        var c = MinimalEmissionTest.Analyze("struct Box<T>\n    T is i32\nstruct Target<T>\ngroup G\n    func f(x: objref/Target<i32>) -> bool => x is Target<" + argument + ">");
+        var c = MinimalEmissionTest.Analyze("struct Box<T is i32>\nstruct Target<T>\ngroup G\n    func f(x: objref/Target<i32>) -> bool => x is Target<" + argument + ">");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.Equal(BindingState.Resolved, Test(c).StateOf());
         Assert.NotNull(Test(c).RuntimeTestOf());
@@ -67,7 +67,7 @@ public class RuntimeTestFormationBindingTest
     [Fact]
     public void NeverDoesNotSkipTargetFormation()
     {
-        var c = MinimalEmissionTest.Analyze("struct Box<T>\n    T is i32\ngroup G\n    func f() -> bool => (return true) is Box<string>");
+        var c = MinimalEmissionTest.Analyze("struct Box<T is i32>\ngroup G\n    func f() -> bool => (return true) is Box<string>");
         Assert.False(c.Binding.Result.IsComplete);
         Assert.Null(Test(c).RuntimeTestOf());
     }
@@ -84,7 +84,7 @@ public class RuntimeTestFormationBindingTest
     [Fact]
     public void ReplacingTargetRestoresRuntimePlan()
     {
-        const string source = "struct Box<T>\n    T is i32\ngroup G\n    func f(x: objref/Box<i32>) -> bool => x is Box<i32>";
+        const string source = "struct Box<T is i32>\ngroup G\n    func f(x: objref/Box<i32>) -> bool => x is Box<i32>";
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete);
         var test = Test(c);
@@ -105,7 +105,7 @@ public class RuntimeTestFormationBindingTest
     [Fact]
     public void WarmFormationChecksAllocateNothing()
     {
-        var c = MinimalEmissionTest.Analyze("struct Box<T>\n    T is i32\ngroup G\n    func f(x: objref/Box<i32>) -> bool => x is Box<i32>");
+        var c = MinimalEmissionTest.Analyze("struct Box<T is i32>\ngroup G\n    func f(x: objref/Box<i32>) -> bool => x is Box<i32>");
         Assert.True(c.Bind().IsComplete);
         Assert.Equal(0, AllocationMeasurement.Measure(() =>
         {

@@ -12,7 +12,7 @@ public class CopySnapshotTest
     [InlineData(true)]
     public void NestedReferencesRetainTheirOwnLoans(bool conflict)
     {
-        var source = "func copy<T>(value: ref/T) -> T\n    T is Copy\n    return value@follow\nvar value = 7\nlet pair = (value@ref, 1)\nlet borrowed = pair@ref\nlet snapshot = copy(borrowed)\n" +
+        var source = "func copy<T is Copy>(value: ref/T) -> T\n    return value@follow\nvar value = 7\nlet pair = (value@ref, 1)\nlet borrowed = pair@ref\nlet snapshot = copy(borrowed)\n" +
             (conflict ? "value = 9\n" : string.Empty) + "let read: i32 = snapshot.0\nrequire read == 7 else => $abort(\"nested origin\")";
         if (conflict)
         {

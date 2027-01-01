@@ -16,7 +16,7 @@ public class ConstraintContextBindingTest
     [InlineData("#Unknown", "raw/Invalid.S")]
     public void InvalidTypeContextCannotProveIdentity(string attribute, string argument)
     {
-        var c = MinimalEmissionTest.Analyze(attribute + "\ngroup Invalid\n    public struct S\nstruct Box<T>\ngroup Consumer\n    func query<T>()\n        T is " + argument + "\n        ()");
+        var c = MinimalEmissionTest.Analyze(attribute + "\ngroup Invalid\n    public struct S\nstruct Box<T>\ngroup Consumer\n    func query<T is " + argument + ">()\n        ()");
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
         Assert.False(c.Binding.Result.IsComplete);
         var function = c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "Consumer").Members.OfType<FunctionKoto>().Single();
@@ -36,7 +36,7 @@ public class ConstraintContextBindingTest
     [InlineData("i32 or Invalid.Marker")]
     public void InvalidContractContextCannotSupplyAnAssumption(string requirement)
     {
-        var c = MinimalEmissionTest.Analyze("#Unknown\ngroup Invalid\n    public contract Marker\ngroup Consumer\n    func query<T>()\n        T is " + requirement + "\n        ()");
+        var c = MinimalEmissionTest.Analyze("#Unknown\ngroup Invalid\n    public contract Marker\ngroup Consumer\n    func query<T is " + requirement + ">()\n        ()");
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
         Assert.False(c.Binding.Result.IsComplete);
         var function = Query(c);
@@ -46,7 +46,7 @@ public class ConstraintContextBindingTest
     [Fact]
     public void RemovingInvalidMarkerRestoresProofs()
     {
-        var c = MinimalEmissionTest.Analyze("#Unknown\ngroup Invalid\n    public struct S\ngroup Consumer\n    func query<T>()\n        T is Invalid.S\n        ()");
+        var c = MinimalEmissionTest.Analyze("#Unknown\ngroup Invalid\n    public struct S\ngroup Consumer\n    func query<T is Invalid.S>()\n        ()");
         var group = c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "Invalid");
         var function = Query(c);
         var proposition = ((IsKoto)function.TypeConstraints[0]).ConstraintOf()!;
@@ -61,7 +61,7 @@ public class ConstraintContextBindingTest
     [Fact]
     public void UnrelatedInvalidGroupDoesNotPoisonValidProofs()
     {
-        var c = MinimalEmissionTest.Analyze("#Unknown\ngroup Invalid\ngroup Valid\n    public struct S\ngroup Consumer\n    func query<T>()\n        T is Valid.S\n        ()");
+        var c = MinimalEmissionTest.Analyze("#Unknown\ngroup Invalid\ngroup Valid\n    public struct S\ngroup Consumer\n    func query<T is Valid.S>()\n        ()");
         Assert.False(c.Binding.Result.IsComplete);
         var function = Query(c);
         var proposition = ((IsKoto)function.TypeConstraints[0]).ConstraintOf()!;
@@ -73,7 +73,7 @@ public class ConstraintContextBindingTest
     [Fact]
     public void WarmContextProofsAllocateNothing()
     {
-        var c = MinimalEmissionTest.Analyze("group Valid\n    public struct S\ngroup Consumer\n    func query<T>()\n        T is Valid.S\n        ()");
+        var c = MinimalEmissionTest.Analyze("group Valid\n    public struct S\ngroup Consumer\n    func query<T is Valid.S>()\n        ()");
         Assert.True(c.Bind().IsComplete);
         Assert.Equal(0, AllocationMeasurement.Measure(() =>
         {

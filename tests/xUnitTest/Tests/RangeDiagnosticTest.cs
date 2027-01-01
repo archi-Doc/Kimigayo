@@ -40,8 +40,8 @@ public class RangeDiagnosticTest(ITestOutputHelper output)
     // SPEC 4.6.4, 8.2: boundary Types not proven to be one integer Type in a generic context are reported once, at the
     // Subject, with the requirement and a conditional repair, relating the entry declaration (R7-E3 E3a-3; the Note went by code, M3).
     [Theory]
-    [InlineData("func f<A, B>(p: A, q: B)\n    A is PrimitiveInteger\n    B is PrimitiveInteger\n    for x in p..q => ()", "p..q")]
-    [InlineData("func f<P>(p: P, q: P)\n    P is Position\n    for x in p..q => ()", "p..q")]
+    [InlineData("func f<A is PrimitiveInteger, B is PrimitiveInteger>(p: A, q: B)\n    for x in p..q => ()", "p..q")]
+    [InlineData("func f<P is Position>(p: P, q: P)\n    for x in p..q => ()", "p..q")]
     public void UnprovenRangeIterationIsExplainedOnce(string source, string text)
     {
         var c = Analyze(source);
@@ -52,7 +52,7 @@ public class RangeDiagnosticTest(ITestOutputHelper output)
     }
 
     [Theory]
-    [InlineData("func f<A>(p: A, q: A)\n    A is PrimitiveInteger\n    for x in p..q => ()")]
+    [InlineData("func f<A is PrimitiveInteger>(p: A, q: A)\n    for x in p..q => ()")]
     [InlineData("for i in (1..^1).resolve(5) => ()")]
     [InlineData("for i in (..3).resolve(5) => ()")]
     [InlineData("for i in 1@i64..3@i64 => ()")]
@@ -119,7 +119,7 @@ public class RangeDiagnosticTest(ITestOutputHelper output)
 
     [Theory]
     [InlineData("func take(r: Range<i32, i32>) => ()\ntake(1..=3)")]
-    [InlineData("func take<T>(r: Range<T, T>)\n    T is PrimitiveInteger\n    ()\ntake(1..=3)")]
+    [InlineData("func take<T is PrimitiveInteger>(r: Range<T, T>)\n    ()\ntake(1..=3)")]
     [InlineData("func take(n: i32 ! r: Range<i32, i32>) => ()\ntake(0, r: 1..=3)")]
     [InlineData("func take(r: Range<i32, i32>) => ()\nlet r = 1..=3\ntake(r)")]
     public void ShapeMismatchNamesTheRejectedSignature(string source)

@@ -16,16 +16,16 @@ public class AssociatedPairFormationTest
 
     private const string Holder =
         "struct Holder<s/T>\n    s is value or valueborrow\n    Self is Peek\n    associate Peek.Item{origin a} is ref{a}/T\n    var item: s/T\n" +
-        "    public init(item: s/T) => self.item = item@move\n    public func peek(self: ref{origin a}/Self) -> ref{a}/T\n        return self.item@follow@ref\n";
+        "    public init(item: s/T) => self.item = item@move\n    public func peek(self: ref/Self) -> ref{self}/T\n        return self.item@follow@ref\n";
 
-    private const string Formed = "contract Peek\n    associate Item{origin a} for ref{a}/Self\n    func peek(self: ref{origin a}/Self) -> Self.Item{a}\n";
+    private const string Formed = "contract Peek\n    associate Item{origin a} for ref{a}/Self\n    func peek(self: ref/Self) -> Self.Item{self}\n";
 
     private const string Uses =
-        "func peekOf<C>(c: ref{origin b}/C) -> C.(Peek).Item{b}\n    C is Peek\n    return c.peek()\n" +
+        "func peekOf<C is Peek>(c: ref/C) -> C.(Peek).Item{c}\n    return c.peek()\n" +
         "let h = Holder<i32>.init(7)\nrequire h.peek() == 7 and peekOf(h@ref) == 7 else => $abort(\"peek\")\nConsole.writeLine(\"ok\")";
 
     private const string BorrowUses =
-        "func peekOf<C>(c: ref{origin b}/C) -> C.(Peek).Item{b}\n    C is Peek\n    return c.peek()\n" +
+        "func peekOf<C is Peek>(c: ref/C) -> C.(Peek).Item{c}\n    return c.peek()\n" +
         "let n: i32 = 7\nvar m: i32 = 8\nlet h = Holder<ref/i32>.init(n@ref)\nlet u = Holder<uniq/i32>.init(m@uniq)\n" +
         "require h.peek() == 7 and peekOf(h@ref) == 7 and u.peek() == 8 and peekOf(u@ref) == 8 else => $abort(\"peek\")\nConsole.writeLine(\"ok\")";
 
@@ -42,7 +42,7 @@ public class AssociatedPairFormationTest
     [Fact]
     public void PairTargetFamilyNeedsItsFormationCondition()
     {
-        var c = MinimalEmissionTest.Analyze("contract Peek\n    associate Item{origin a}\n    func peek(self: ref{origin a}/Self) -> Self.Item{a}\n" + Holder + "()");
+        var c = MinimalEmissionTest.Analyze("contract Peek\n    associate Item{origin a}\n    func peek(self: ref/Self) -> Self.Item{self}\n" + Holder + "()");
         Assert.False(c.Binding.Result.IsComplete);
         Assert.Contains(c.Binding.Issues, x => x.Code == Kimi.DiagnosticCode.InvalidOriginBinding_Kd);
     }
@@ -54,16 +54,16 @@ public class AssociatedPairFormationTest
     [Fact]
     public void PairLayerFamiliesExecute()
     {
-        const string Source = Formed + "contract Pick\n    associate Item{origin a} for ref{a}/Self\n    func pick(self: ref{origin a}/Self) -> Self.Item{a}\n" +
-            "struct Pair<s/T, U> {origin x}\n    s is owner or ref\n    T is Copy\n    U is Copy\n" +
+        const string Source = Formed + "contract Pick\n    associate Item{origin a} for ref{a}/Self\n    func pick(self: ref/Self) -> Self.Item{self}\n" +
+            "struct Pair<s/T, U is Copy> {origin x}\n    s is owner or ref\n    T is Copy\n" +
             "    Self is Peek\n    associate Peek.Item{origin a} is s{a}/U\n    Self is Pick\n    associate Pick.Item{origin a} is s{a}/T\n" +
             "    public let anchor: ref{x}/i32\n    public let first: s{x}/T\n    public let other: s{x}/U\n" +
             "    public init(anchor: ref{x}/i32, first: s{x}/T, other: s{x}/U)\n" +
             "        self.anchor = anchor\n        self.first = first@move\n        self.other = other@move\n" +
-            "    public func peek(self: ref{origin a}/Self) -> s{a}/U\n        return self.other\n" +
-            "    public func pick(self: ref{origin a}/Self) -> s{a}/T\n        return self.first\n" +
-            "func peekOf<C>(c: ref{origin b}/C) -> C.(Peek).Item{b}\n    C is Peek\n    return c.peek()\n" +
-            "func pickOf<C>(c: ref{origin b}/C) -> C.(Pick).Item{b}\n    C is Pick\n    return c.pick()\n" +
+            "    public func peek(self: ref/Self) -> s{self}/U\n        return self.other\n" +
+            "    public func pick(self: ref/Self) -> s{self}/T\n        return self.first\n" +
+            "func peekOf<C is Peek>(c: ref/C) -> C.(Peek).Item{c}\n    return c.peek()\n" +
+            "func pickOf<C is Pick>(c: ref/C) -> C.(Pick).Item{c}\n    return c.pick()\n" +
             "let k: i32 = 9\nlet y: i64 = 7\nlet h = Pair.init(k@ref, k@ref, y@ref)\nlet g = Pair<i32, i64>.init(k@ref, 5, 6)\n" +
             "Console.writeLine(\"\\(peekOf(h@ref)) \\(peekOf(g@ref)) \\(pickOf(h@ref)) \\(pickOf(g@ref))\")";
         ScalarEmissionTest.EmitFixture("AssociatedPairLayers", Source, "7 6 9 5\n");
@@ -73,7 +73,7 @@ public class AssociatedPairFormationTest
     // formation condition and a slot that the target's Origins do not provably outlive, `static` included, are each one record, as for
     // the concrete twin; a binder admitting an object Semantics stays Unsupported, beside its own unproven Object Target.
     [Theory]
-    [InlineData(Formed + "struct H<s/T>\n    s is owner or ref\n    T is Copy\n    Self is Peek\n    associate Peek.Item{origin a} is s{a}/T\n    var item: s/T\n    public init(item: s/T) => self.item = item@move\n    public func peek(self: ref{origin a}/Self) -> s{a}/T\n        return self.item\n", new string[0])]
+    [InlineData(Formed + "struct H<s/T>\n    s is owner or ref\n    T is Copy\n    Self is Peek\n    associate Peek.Item{origin a} is s{a}/T\n    var item: s/T\n    public init(item: s/T) => self.item = item@move\n    public func peek(self: ref/Self) -> s{self}/T\n        return self.item\n", new string[0])]
     [InlineData("contract Peek\n    associate Item{origin a} for ref{a}/Self\nstruct H<s/T, U>\n    s is value or valueborrow\n    Self is Peek\n    associate Peek.Item{origin a} is Option<s{a}/U>\n    var item: s/T\n    var other: U\n", new string[0])]
     [InlineData("contract Peek<s/T, U>\n    s is value or valueborrow\n    associate Item{origin a} is s{a}/U\n", new string[0])]
     [InlineData("contract Peek<s/T, U>\n    s is value or valueborrow\n    associate Item{origin a} for s{a}/U\n", new string[0])]
@@ -86,7 +86,7 @@ public class AssociatedPairFormationTest
     // `U outlives static` names no Origin parameter of the family, so it is the conformance's condition, never H's formation: owed at each
     // use of the conformance and assumed by the specification's proof of 8.5.4's conditions. Valid.
     [InlineData("contract Peek\n    associate Item{origin a} for ref{a}/Self\nstruct H<s/T, U>\n    s is owner or uniq\n    Self is Peek\n    associate Peek.Item{_} is s{static}/U\n    var item: s/T\n", new string[0])]
-    [InlineData("contract Peek\n    associate Item{origin a} for ref{a}/Self\nstruct H<s/T, U>\n    s is owner or uniq\n    U is Owned\n    Self is Peek\n    associate Peek.Item{_} is s{static}/U\n    var item: s/T\n", new string[0])]
+    [InlineData("contract Peek\n    associate Item{origin a} for ref{a}/Self\nstruct H<s/T, U is Owned>\n    s is owner or uniq\n    Self is Peek\n    associate Peek.Item{_} is s{static}/U\n    var item: s/T\n", new string[0])]
     // M's o757 ruling 31, O-774 (A); SPEC 15.3.2 / 15.3.3: the Field `other` publishes `U outlives b` as H's formation, a premise in H's
     // own frame, the specification's included; the domain gives the conditions naming `a`. Valid.
     [InlineData("contract Peek\n    associate Item{origin a} for ref{a}/Self\nstruct H<s/T, U> {origin b}\n    s is owner or ref\n    Self is Peek\n    associate Peek.Item{origin a} is s{a}/ref{b}/U\n    var item: s/T\n    var other: ref{b}/U\n", new string[0])]
@@ -130,11 +130,11 @@ public class AssociatedPairFormationTest
     // premise on it, where every admitted case of `s` is owner, raw, ref or uniq (the valid rows without ObjectPayload were
     // UnprovenConstraint_Kd at the application). An object case still needs its Object Target (8.7.3).
     [Theory]
-    [InlineData("a5-noid-v", HasX + "func f<s/A, T>(x: s/A, y: s/T.(P).X) -> i32\n    s is owner or raw\n    T is P\n    return 0\n", "")]
-    [InlineData("a5-noid-ref-v", HasX + "func f<s/A, T>(x: s/A, y: s/T.(P).X) -> i32\n    s is owner or ref\n    T is P\n    return 0\n", "")]
-    [InlineData("a5-noid-obj-i", HasX + "func f<s/A, T>(x: s/A, y: s/T.(P).X) -> i32\n    s is owner or obj\n    T is P\n    return 0\n", "UnprovenConstraint_Kd: func f<s/A, T>(x: s/A, y: s/T.(P).X) -> i32")]
-    [InlineData("a5-noid-objp-v", HasX + "func f<s/A, T>(x: s/A, y: s/T.(P).X) -> i32\n    s is owner or obj\n    T is P\n    T.(P).X is ObjectPayload\n    return 0\n", "")]
-    [InlineData("a5-tr-v", HasX + "func f<s/A, T, V>(x: s/A, y: s/T.(P).X) -> i32\n    s is owner or raw\n    T is P\n    T.(P).X is V\n    V is raw/i32\n    return 0\n", "")]
+    [InlineData("a5-noid-v", HasX + "func f<s/A, T is P>(x: s/A, y: s/T.(P).X) -> i32\n    s is owner or raw\n    return 0\n", "")]
+    [InlineData("a5-noid-ref-v", HasX + "func f<s/A, T is P>(x: s/A, y: s/T.(P).X) -> i32\n    s is owner or ref\n    return 0\n", "")]
+    [InlineData("a5-noid-obj-i", HasX + "func f<s/A, T is P>(x: s/A, y: s/T.(P).X) -> i32\n    s is owner or obj\n    return 0\n", "UnprovenConstraint_Kd: func f<s/A, T is P>(x: s/A, y: s/T.(P).X) -> i32")]
+    [InlineData("a5-noid-objp-v", HasX + "func f<s/A, T is P>(x: s/A, y: s/T.(P).X) -> i32\n    s is owner or obj\n    T.(P).X is ObjectPayload\n    return 0\n", "")]
+    [InlineData("a5-tr-v", HasX + "func f<s/A, T is P, V is raw/i32>(x: s/A, y: s/T.(P).X) -> i32\n    s is owner or raw\n    T.(P).X is V\n    return 0\n", "")]
     public void AnAssociatedTypeHasTheValueRoleOfItsKind(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [c3-3 b1b]", program + "()", records);
 }

@@ -12,7 +12,7 @@ public partial class AssociatedOriginDomainTest
     // A constructor whose input names a slot of its receiver, where USE is what proves the clause or not (accepted either way on ea3d85eb7 and
     // 8397532ce).
     [Theory]
-    [InlineData("struct Keep<X> {origin t}\n    X is KV\n    public let o: X\n    public let v: ref{t}/i32\n    public init(x: ref{origin q}/i32, o: X, m: Option<X.(KV).View{q, self.t}>)\n        self.o = o@move\n        self.v = x\nfunc k(a: ref/i32, b: ref/i32) -> ref{b}/i32\n    let w: Keep<S0>{b} = Keep<S0>.init(USE, S0.init(), .None)\n    return w.v\npublic func main() => ()\n", "a", "b")]
+    [InlineData("struct Keep<X is KV> {origin t}\n    public let o: X\n    public let v: ref{t}/i32\n    public init {origin q} (x: ref{q}/i32, o: X, m: Option<X.(KV).View{q, self.t}>)\n        self.o = o@move\n        self.v = x\nfunc k(a: ref/i32, b: ref/i32) -> ref{b}/i32\n    let w: Keep<S0>{b} = Keep<S0>.init(USE, S0.init(), .None)\n    return w.v\npublic func main() => ()\n", "a", "b")]
     public void AConstructorsUseOwesTheDomainAtItsReceiversSlot(string program, string bad, string good)
     {
         Assert.StartsWith("Unproven", MirBorrowsTest.Records(Viewed + program.Replace("USE", bad)));
@@ -22,12 +22,12 @@ public partial class AssociatedOriginDomainTest
     // The use stands before the statement of the function that it calls. Without `k`'s clause the call takes an r that a outlives, so w does not outlive b.
     [Fact]
     public void AUseBeforeItsCalleesStatementOwesTheDomain()
-        => AssertOwed(Viewed + "func k(a: ref/i32, b: ref/i32) -> ref{b}/i32\nREL    let w = g(a, b, S0.init(), .None)\n    func g<X>(x: ref{origin q}/i32, y: ref{origin r}/i32, o: X, m: Option<X.(KV).View{q, r}>) -> ref{r}/i32\n        X is KV\n        return x\n    return w\n", "w");
+        => AssertOwed(Viewed + "func k(a: ref/i32, b: ref/i32) -> ref{b}/i32\nREL    let w = g(a, b, S0.init(), .None)\n    func g<X is KV> {origin q, origin r} (x: ref{q}/i32, y: ref{r}/i32, o: X, m: Option<X.(KV).View{q, r}>) -> ref{r}/i32\n        return x\n    return w\n", "w");
 
     // SPEC 8.2.3: a local written at a Type that a premise identifies has that Type, also where its name stands for an Origin.
     [Theory]
-    [InlineData("func k<T>(a: ref/i32, b: ref/i32, t: T) -> ref{b}/i32\nREL    T is (ref{b}/i32)\n    let w: T = t\n    let r: ref{w}/i32 = a\n    return r\n")]
-    [InlineData("contract Src\n    associate Item\nfunc k<Z>(a: ref/i32, b: ref/i32, z: Z, t: Z.(Src).Item) -> ref{b}/i32\nREL    Z is Src\n    Z.(Src).Item is (ref{b}/i32)\n    let w: Z.(Src).Item = t\n    let r: ref{w}/i32 = a\n    return r\n")]
+    [InlineData("func k<T is (ref{b}/i32)>(a: ref/i32, b: ref/i32, t: T) -> ref{b}/i32\nREL    let w: T = t\n    let r: ref{w}/i32 = a\n    return r\n")]
+    [InlineData("contract Src\n    associate Item\nfunc k<Z is Src>(a: ref/i32, b: ref/i32, z: Z, t: Z.(Src).Item) -> ref{b}/i32\nREL    Z.(Src).Item is (ref{b}/i32)\n    let w: Z.(Src).Item = t\n    let r: ref{w}/i32 = a\n    return r\n")]
     public void AWrittenLocalHasTheTypeItsPremisesGive(string program) => AssertOwed(program, "a");
 
     // SPEC 23.1.2 (PLAN G2869): an implementing member whose input or result names no Type has failed there, for good: the comparison reads that
@@ -72,6 +72,6 @@ public partial class AssociatedOriginDomainTest
 
     private static string Chain(int count)
         => $"{Viewed}func k(a: ref/i32, b: ref/i32) -> ref{{b}}/i32\n    a outlives b\n    let w0 = b\n" + string.Concat(Enumerable.Range(1, count).Select(static i =>
-            $"    func g{i}<X>(x: ref{{origin q}}/i32, y: ref{{origin r}}/i32, o: X, m: Option<X.(KV).View{{q, r}}>) -> ref{{r}}/i32\n        X is KV\n        return x\n" +
+            $"    func g{i}<X is KV> {{origin q, origin r}} (x: ref{{q}}/i32, y: ref{{r}}/i32, o: X, m: Option<X.(KV).View{{q, r}}>) -> ref{{r}}/i32\n        return x\n" +
             $"    let w{i} = g{i}(a, b, S0.init(), .None)\n")) + $"    return w{count}\npublic func main() => ()\n";
 }

@@ -14,21 +14,21 @@ namespace XunitTest;
 // B1 steps, k4).
 public partial class KimiLibraryShapeTest
 {
-    internal const string TwoPicks = "alias One\nalias Two\ninternal group One\n    internal func pick<T>(value: ref/T) -> i32\n        T is not Owned\n        return 1\ninternal group Two\n    internal func pick<T>(value: ref/T, tag: i32 = 0) -> string => \"two\"\n";
+    internal const string TwoPicks = "alias One\nalias Two\ninternal group One\n    internal func pick<T is not Owned>(value: ref/T) -> i32\n        return 1\ninternal group Two\n    internal func pick<T>(value: ref/T, tag: i32 = 0) -> string => \"two\"\n";
 
     // SPEC 10.1 "Selection reads no Origin": one program for each place that judges in a selection's view (BindingScope.SelectionView), each with a
     // library declaration of its own there, whose scope the view asks what the declaration states (DeclarationProves).
     internal static readonly (string Place, string Source)[] Selections =
     [
         ("a call", TwoPicks + "func use(x: ref/Option<i32>) -> string\n    let r = pick(x)\n    return r@move\n"),
-        ("a function reference", "func pick<T>(value: ref/T) -> i32\n    T is Owned\n    return 1\nfunc use() -> i32\n    let f: (ref/Result<i32, i32>) -> i32 = pick\n    return 0\n"),
+        ("a function reference", "func pick<T is Owned>(value: ref/T) -> i32\n    return 1\nfunc use() -> i32\n    let f: (ref/Result<i32, i32>) -> i32 = pick\n    return 0\n"),
         ("a Function Item", TwoPicks + "func use() -> string\n    let f = Raw.allocate<i32>\n    let r = pick(f)\n    return r@move\n"),
         ("a call in an argument", TwoPicks + "func take(x: i32) -> i32 => x\nfunc take(x: string, tag: i32 = 0) -> string => x@move\nfunc use(x: ref/FromEnd<i32>) -> string\n    let r = take(pick(x))\n    return r@move\n"),
-        ("a value call's argument", TwoPicks + "func use<F>(f: F, x: ref/RangeIterator<i32>) -> i32\n    F is Callable<(string) -> i32>\n    return f(pick(x))\n"),
+        ("a value call's argument", TwoPicks + "func use<F is Callable<(string) -> i32>>(f: F, x: ref/RangeIterator<i32>) -> i32\n    return f(pick(x))\n"),
         ("an operator's conformance", "struct M<T>\n    Self is Addable<i64>\n    Self is Addable<i32> when T is Owned\n        associate Addable<i32>.Output is i32\n        public func added(self: ref/Self, right: ref/i32) -> i32 => 1\n    associate Addable<i64>.Output is string\n    public let v: T\n    public init(v: T) => self.v = v@move\n    public func added(self: ref/Self, right: ref/i64) -> string => \"two\"\nfunc use(v: Range<i32, i32>, k: i32) -> i32\n    let m = M.init(v@move)\n    return m + k\n"),
-        ("an operator's other operand", "alias One\nalias Two\ninternal group One\n    internal func pick<T>(value: ref/T) -> i32\n        T is not Owned\n        return 1\ninternal group Two\n    internal func pick<T>(value: ref/T, tag: i32 = 0) -> i64 => 2\nstruct M\n    Self is Addable<i64>\n    associate Addable<i64>.Output is i32\n    public init() => ()\n    public func added(self: ref/Self, right: ref/i64) -> i32 => 1\nfunc use(x: ref/ArrayOwningIterator<i32>) -> i32 => M.init() + pick(x)\n"),
+        ("an operator's other operand", "alias One\nalias Two\ninternal group One\n    internal func pick<T is not Owned>(value: ref/T) -> i32\n        return 1\ninternal group Two\n    internal func pick<T>(value: ref/T, tag: i32 = 0) -> i64 => 2\nstruct M\n    Self is Addable<i64>\n    associate Addable<i64>.Output is i32\n    public init() => ()\n    public func added(self: ref/Self, right: ref/i64) -> i32 => 1\nfunc use(x: ref/ArrayOwningIterator<i32>) -> i32 => M.init() + pick(x)\n"),
         ("an index's conformance", "struct Row<T>\n    Self is Indexable<i64>\n    Self is Indexable<i32> when T is Owned\n        associate Indexable<i32>.Element is i32\n        public func index(self: ref/Self, key: ref/i32) -> ref{self}/i32 => self.n@ref\n    associate Indexable<i64>.Element is string\n    let n: i32\n    let s: string\n    public let t: T\n    public init(t: T)\n        self.n = 1\n        self.s = \"a\"\n        self.t = t@move\n    public func index(self: ref/Self, key: ref/i64) -> ref{self}/string => self.s@ref\nfunc use(r: ref/Row<ClosedRange<i32, i32>>, k: i32) -> i32 => r[k]\n"),
-        ("a requirement item", "contract Eats<A>\n    func show(self: ref/Self, x: ref/A) -> i32\nfunc at<M, F>(m: ref/M, g: F) -> i32\n    F is Callable<(ref/M, ref/ClosedRangeIterator<i32>) -> i32>\n    return 1\nfunc use<X>(x: ref/X) -> i32\n    X is Eats<ClosedRangeIterator<i32>>\n    return at(x, X.show)\n"),
+        ("a requirement item", "contract Eats<A>\n    func show(self: ref/Self, x: ref/A) -> i32\nfunc at<M, F is Callable<(ref/M, ref/ClosedRangeIterator<i32>) -> i32>>(m: ref/M, g: F) -> i32\n    return 1\nfunc use<X is Eats<ClosedRangeIterator<i32>>>(x: ref/X) -> i32\n    return at(x, X.show)\n"),
     ];
 
     // e1 (D-4; O-U2-4, the Front's C-380 16:55; C-380 F3 (b)): after the empty program's Bind every non-Not constraint of the layer's level

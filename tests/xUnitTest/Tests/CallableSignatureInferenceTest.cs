@@ -18,16 +18,16 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
 
     private const string FixedMake = "func make<T>(v: ref{origin x}/i32, action: (ref{x}/i32) -> T) -> T => action(v)\n";
 
-    private const string MixedMake = "func make<T>(v: ref{origin x}/i32, action: (ref{x}/i32, ref/i32) -> T) -> i32 => 1\nfunc run()\n    let n: i32 = 6\n";
+    private const string MixedMake = "func make<T> {origin x} (v: ref{x}/i32, action: (ref{x}/i32, ref/i32) -> T) -> i32 => 1\nfunc run()\n    let n: i32 = 6\n";
 
     private const string WrapDeclarations = "func identity<T>(value: T) -> T => value@move\nfunc wrap<T>(v: T) -> Option<T> => .Some(v@move)\nfunc wrap2<T>(v: (T, i32)) -> Option<T> => .None\nfunc twice(v: i64) -> i64 => v\nfunc show(value: i32) -> () => ()\nfunc show<T>(value: T) -> () => ()\nfunc k() -> i32\n";
 
-    private const string NeverDeclarations = "func stopAt(x: i32) -> Never => $abort(\"stop\")\nfunc stopB(x: bool) -> Never => $abort(\"stop\")\nfunc h(f: (i32) -> i32) -> i32 => f(1)\nfunc cb<F>(f: ref/F) -> i32\n    F is Callable<(i32) -> i32>\n    return f(1)\n";
+    private const string NeverDeclarations = "func stopAt(x: i32) -> Never => $abort(\"stop\")\nfunc stopB(x: bool) -> Never => $abort(\"stop\")\nfunc h(f: (i32) -> i32) -> i32 => f(1)\nfunc cb<F is Callable<(i32) -> i32>>(f: ref/F) -> i32\n    return f(1)\n";
 
     // Sources whose known result is Never, and a control, for the rows of O-1158 (A).
     private const string NeverSources = "func stop() -> Never => $abort(\"stop\")\nfunc one() -> i32 => 1\nfunc die<U>(u: U) -> Never => $abort(\"die\")\n";
 
-    private const string NeverBoth = NeverSources + "func both<T, F, G>(a: ref/F, b: ref/G) -> i32\n    F is Callable<() -> T>\n    G is Callable<() -> T>\n    return 0\n";
+    private const string NeverBoth = NeverSources + "func both<T, F is Callable<() -> T>, G is Callable<() -> T>>(a: ref/F, b: ref/G) -> i32\n    return 0\n";
 
     private const string NeverTuple = NeverSources + "func beside<T>(p: (Option<T>, () -> T)) -> i32 => 0\nfunc alone<T>(p: (() -> T, i32)) -> i32 => 0\n";
 
@@ -39,7 +39,7 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
 
     private const string NeverParts = NeverTake + "func run<T>(g: (bool) -> T) -> i32 => 1\nfunc run(g: (i64) -> bool) -> i32 => 2\n";
 
-    private const string NeverPartsAtF = NeverTake + "func run<T, F>(g: ref/F) -> i32\n    F is Callable<(bool) -> T>\n    return 1\nfunc run<F>(g: ref/F) -> i32\n    F is Callable<(i64) -> bool>\n    return 2\n";
+    private const string NeverPartsAtF = NeverTake + "func run<T, F is Callable<(bool) -> T>>(g: ref/F) -> i32\n    return 1\nfunc run<F is Callable<(i64) -> bool>>(g: ref/F) -> i32\n    return 2\n";
 
     private const string PairBoundLate = NeverSources + "func mk<V>(v: V) -> ref{static}/V => $abort(\"n\")\nfunc run<s/T>(p: (s{static}/Option<i32>) -> i32, x: s/T) -> i32 => 1\n";
 
@@ -47,9 +47,9 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
 
     private const string NeverLate = NeverTake + "contract Has\n    associate Item\nstruct B\n    Self is Has\n    associate Has.Item is bool\nfunc hb(p: i32) -> B => $abort(\"b\")\n";
 
-    private const string LateByArgument = NeverLate + "func run<I, T, F, H>(g: ref/F, h: ref/H) -> i32\n    I is Has\n    F is Callable<(I.(Has).Item) -> T>\n    H is Callable<(i32) -> I>\n    return 1\nfunc run<F, H>(g: ref/F, h: ref/H) -> i32\n    F is Callable<(i64) -> bool>\n    H is Callable<(i32) -> B>\n    return 2\n";
+    private const string LateByArgument = NeverLate + "func run<I is Has, T, F is Callable<(I.(Has).Item) -> T>, H is Callable<(i32) -> I>>(g: ref/F, h: ref/H) -> i32\n    return 1\nfunc run<F is Callable<(i64) -> bool>, H is Callable<(i32) -> B>>(g: ref/F, h: ref/H) -> i32\n    return 2\n";
 
-    private const string LateByResult = NeverLate + "func run<I, T, F>(g: ref/F) -> Option<I>\n    I is Has\n    F is Callable<(I.(Has).Item) -> T>\n    return .None\nfunc run<F>(g: ref/F) -> Option<B>\n    F is Callable<(i64) -> bool>\n    return .None\n";
+    private const string LateByResult = NeverLate + "func run<I is Has, T, F is Callable<(I.(Has).Item) -> T>>(g: ref/F) -> Option<I>\n    return .None\nfunc run<F is Callable<(i64) -> bool>>(g: ref/F) -> Option<B>\n    return .None\n";
 
     private const string NeverLayer = NeverSources + "func layer<s/U, T>(m: s/U, g: s/(() -> T), x: T) -> i32\n    s is owner or ref\n    return 0\nfunc late<s/U, T>(g: s/(() -> T), x: T, m: s/U) -> i32\n    s is owner or ref\n    return 0\nfunc inner<s/U, T>(m: s/U, g: s/(() -> Option<T>), x: T) -> i32\n    s is owner or ref\n    return 0\n";
 
@@ -64,16 +64,16 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
 
     // Structs that keep a function, and helpers whose Callable Constraint is on the kept one's Type (SPEC 10.8); the row's main body follows.
     private const string Kept = "struct Job<F>\n    public let work: F\n    public init(work: F) => self.work = work@move\n    public func answer<T>(self: ref/Self) -> T\n        F is Callable<() -> T>\n        return self.work()\n" +
-        "func run<T, F>(job: ref/Job<F>) -> T\n    F is Callable<() -> T>\n    return job.work()\nfunc runOr<T, F>(job: ref/Job<F>, other: T, ready: bool) -> T\n    F is Callable<() -> T>\n    if ready => return job.work()\n    return other@move\n" +
-        "func both<T, F, G>(one: ref/Job<F>, two: ref/Job<G>) -> T\n    F is Callable<() -> T>\n    G is Callable<() -> T>\n    _ = two.work()\n    return one.work()\nfunc fire<A, R, F>(job: ref/Job<F>, event: A) -> R\n    F is Callable<(A) -> R>\n    return job.work(event@move)\n" +
+        "func run<T, F is Callable<() -> T>>(job: ref/Job<F>) -> T\n    return job.work()\nfunc runOr<T, F is Callable<() -> T>>(job: ref/Job<F>, other: T, ready: bool) -> T\n    if ready => return job.work()\n    return other@move\n" +
+        "func both<T, F is Callable<() -> T>, G is Callable<() -> T>>(one: ref/Job<F>, two: ref/Job<G>) -> T\n    _ = two.work()\n    return one.work()\nfunc fire<A, R, F is Callable<(A) -> R>>(job: ref/Job<F>, event: A) -> R\n    return job.work(event@move)\n" +
         "func five() -> i32 => 5\nfunc six() -> i64 => 6\nfunc stop() -> Never => $abort(\"stop\")\nfunc half(n: i32) -> i32 => n / 2\nfunc len(t: ref/string) -> i32 => 2\nfunc same(t: ref/string) -> ref/string => t\nfunc eat(t: string) -> () => ()\npublic func main()\n";
 
-    private const string KeptTwo = "struct Rules<F, G>\n    public let first: F\n    public let second: G\n    public init(first: F, second: G)\n        self.first = first@move\n        self.second = second@move\nfunc each<A, B, R, S, F, G>(rules: ref/Rules<F, G>, a: A, b: B) -> (R, S)\n    F is Callable<(A) -> R>\n    G is Callable<(B) -> S>\n    return (rules.first(a@move), rules.second(b@move))\n";
+    private const string KeptTwo = "struct Rules<F, G>\n    public let first: F\n    public let second: G\n    public init(first: F, second: G)\n        self.first = first@move\n        self.second = second@move\nfunc each<A, B, R, S, F is Callable<(A) -> R>, G is Callable<(B) -> S>>(rules: ref/Rules<F, G>, a: A, b: B) -> (R, S)\n    return (rules.first(a@move), rules.second(b@move))\n";
 
-    private const string KeptAside = "struct Runner<T, F>\n    F is Callable<() -> T>\n    public let job: Job<F>\n    public init(job: Job<F>) => self.job = job@move\nstruct Answer<A, R, F>\n    F is Callable<(A) -> R>\n    public let job: Job<F>\n    public let value: Option<R>\n    public init(job: Job<F>, event: A)\n        self.value = .Some(job.work(event@move))\n        self.job = job@move\n" +
-        "struct Outer<T, F>\n    F is Callable<() -> T>\n    public init() => ()\n    public struct Inner\n        public let job: Job<F>\n        public init(job: Job<F>) => self.job = job@move\n        public func run(self: ref/Self) -> T => self.job.work()\n";
+    private const string KeptAside = "struct Runner<T, F is Callable<() -> T>>\n    public let job: Job<F>\n    public init(job: Job<F>) => self.job = job@move\nstruct Answer<A, R, F is Callable<(A) -> R>>\n    public let job: Job<F>\n    public let value: Option<R>\n    public init(job: Job<F>, event: A)\n        self.value = .Some(job.work(event@move))\n        self.job = job@move\n" +
+        "struct Outer<T, F is Callable<() -> T>>\n    public init() => ()\n    public struct Inner\n        public let job: Job<F>\n        public init(job: Job<F>) => self.job = job@move\n        public func run(self: ref/Self) -> T => self.job.work()\n";
 
-    private const string KeptOverloads = "func pick<T, F>(p: (F, i32)) -> i32\n    F is Callable<(bool) -> T>\n    return 1\nfunc pick<F>(p: (F, i32)) -> i32\n    F is Callable<(i64) -> bool>\n    return 2\nfunc take(n: i64) -> Never => stop()\nfunc wide(n: i64) -> i64 => n\n";
+    private const string KeptOverloads = "func pick<T, F is Callable<(bool) -> T>>(p: (F, i32)) -> i32\n    return 1\nfunc pick<F is Callable<(i64) -> bool>>(p: (F, i32)) -> i32\n    return 2\nfunc take(n: i64) -> Never => stop()\nfunc wide(n: i64) -> i64 => n\n";
 
     [Theory]
     [InlineData("Item", "func answer() -> i32 => 42\nlet value = consume(answer)")]
@@ -81,16 +81,16 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     [InlineData("Common", "let answer: () -> i32 = func [] () -> i32 => 42\nlet value = consume(answer@move)")]
     public void IndependentlyTypedCallableResultsInferOuterSlots(string name, string expression)
     {
-        var source = "func consume<T, F>(action: F) -> T\n    F is Callable<owner, () -> T>\n    return action@move()\n" + expression + "\nrequire value == 42 else => $abort(\"inference\")";
+        var source = "func consume<T, F is Callable<owner, () -> T>>(action: F) -> T\n    return action@move()\n" + expression + "\nrequire value == 42 else => $abort(\"inference\")";
         ScalarEmissionTest.EmitFixture("CallableSignature" + name, source, string.Empty);
     }
 
     [Theory]
-    [InlineData("Shared", "func invoke<T, F>(f: ref/F) -> T\n    F is Callable<() -> T>\n    return f()\nrequire invoke(answer) == 42 else => $abort(\"shared\")")]
-    [InlineData("Exclusive", "func invoke<T, F>(f: uniq/F) -> T\n    F is Callable<uniq, () -> T>\n    return f()\nvar f = answer\nrequire invoke(f@uniq) == 42 else => $abort(\"exclusive\")")]
-    [InlineData("Input", "func input<T, F>(f: ref/F) -> i32\n    F is Callable<(T) -> i32>\n    return 42\nfunc identity(value: i64) -> i32 => 42\nrequire input(identity) == 42 else => $abort(\"input\")")]
-    [InlineData("Forward", "func invoke<T, F>(f: ref/F) -> T\n    F is Callable<() -> T>\n    return f()\nfunc forward<G>(f: ref/G) -> i32\n    G is Callable<() -> i32>\n    return invoke(f)\nrequire forward(answer) == 42 else => $abort(\"forward\")")]
-    [InlineData("Tuple", "func invoke<T, F>(f: ref/F) -> T\n    F is Callable<() -> T>\n    return f()\nfunc pair() -> (i32, bool) => (42, true)\nlet result = invoke(pair)\nrequire result.0 == 42 and result.1 else => $abort(\"tuple\")")]
+    [InlineData("Shared", "func invoke<T, F is Callable<() -> T>>(f: ref/F) -> T\n    return f()\nrequire invoke(answer) == 42 else => $abort(\"shared\")")]
+    [InlineData("Exclusive", "func invoke<T, F is Callable<uniq, () -> T>>(f: uniq/F) -> T\n    return f()\nvar f = answer\nrequire invoke(f@uniq) == 42 else => $abort(\"exclusive\")")]
+    [InlineData("Input", "func input<T, F is Callable<(T) -> i32>>(f: ref/F) -> i32\n    return 42\nfunc identity(value: i64) -> i32 => 42\nrequire input(identity) == 42 else => $abort(\"input\")")]
+    [InlineData("Forward", "func invoke<T, F is Callable<() -> T>>(f: ref/F) -> T\n    return f()\nfunc forward<G is Callable<() -> i32>>(f: ref/G) -> i32\n    return invoke(f)\nrequire forward(answer) == 42 else => $abort(\"forward\")")]
+    [InlineData("Tuple", "func invoke<T, F is Callable<() -> T>>(f: ref/F) -> T\n    return f()\nfunc pair() -> (i32, bool) => (42, true)\nlet result = invoke(pair)\nrequire result.0 == 42 and result.1 else => $abort(\"tuple\")")]
     public void SignaturesInferThroughEachReceiverAndGenericForwarding(string name, string body)
         => ScalarEmissionTest.EmitFixture("CallableSignature" + name, "func answer() -> i32 => 42\n" + body, string.Empty);
 
@@ -101,7 +101,7 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     {
         var parameters = reversed ? "value: T, f: ref/F" : "f: ref/F, value: T";
         var invocation = reversed ? "accept(0, answer)" : "accept(answer, 0)";
-        var source = "func answer() -> i64 => 42\nfunc need(value: i64) => require value == 42 else => $abort(\"type\")\nfunc accept<T, F>(" + parameters + ") -> T\n    F is Callable<() -> T>\n    return f()\nlet result = " + invocation + "\nneed(result)";
+        var source = "func answer() -> i64 => 42\nfunc need(value: i64) => require value == 42 else => $abort(\"type\")\nfunc accept<T, F is Callable<() -> T>>(" + parameters + ") -> T\n    return f()\nlet result = " + invocation + "\nneed(result)";
         ScalarEmissionTest.EmitFixture("CallableSignatureLiteral" + reversed, source, string.Empty);
     }
 
@@ -112,8 +112,7 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
             struct Item
                 drop => Console.writeLine("drop")
             func make() -> Item => Item.init()
-            func consume<T, F>(action: F) -> T
-                F is Callable<owner, () -> T>
+            func consume<T, F is Callable<owner, () -> T>>(action: F) -> T
                 return action@move()
             let result = consume(make)
             Console.writeLine("alive")
@@ -126,8 +125,7 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     {
         const string Source = """
             struct Box<T>
-                public func apply<R, F>(self: ref/Self, f: ref/F, value: T) -> R
-                    F is Callable<(T) -> R>
+                public func apply<R, F is Callable<(T) -> R>>(self: ref/Self, f: ref/F, value: T) -> R
                     return f(value@move)
             func widen(value: i32) -> i64 => value@i64
             func need(value: i64) => require value == 42 else => $abort("container")
@@ -150,8 +148,7 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     {
         const string Source = """
             struct Box<T>
-                public func accept<R, F>(self: ref/Self, f: ref/F)
-                    F is Callable<(T) -> R>
+                public func accept<R, F is Callable<(T) -> R>>(self: ref/Self, f: ref/F)
                     return
             func flag(value: bool) -> i64 => 42
             let box = Box<i32>.init()
@@ -176,7 +173,7 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     [InlineData("(p: i32, q: i64) -> () => ()", "(T, T) -> ()", "the candidate requires (T, T) -> () from")]
     public void AMisfittingSignatureShapesNoRequirement(string argument, string required, string note)
     {
-        var c = MinimalEmissionTest.Analyze($"func h{argument}\nfunc f<T, F>(g: F) -> T\n    F is Callable<{required}>\n    return $abort(\"no\")\nlet r = f(h)");
+        var c = MinimalEmissionTest.Analyze($"func h{argument}\nfunc f<T, F is Callable<{required}>>(g: F) -> T\n    return $abort(\"no\")\nlet r = f(h)");
         c.Binding.ReportDiagnostics();
         var error = Assert.Single(TestDiagnostics.Of(c));
         Assert.Equal("NoApplicableOverload_Kd", error.Code);
@@ -201,7 +198,7 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     [InlineData("mk()", "F", false)]
     public void ANeverResultIsEvidenceOnlyWhereSubtypingRelatesIt(string source, string position, bool evidence)
     {
-        var (slots, body) = position == "() -> T" ? ("<T>", " => 0\n") : ("<T, F>", "\n    F is Callable<() -> T>\n    return 0\n");
+        var (slots, body) = position == "() -> T" ? ("<T>", " => 0\n") : ("<T, F is Callable<() -> T>>", "\n    return 0\n");
         var argument = source is "c" or "h" && position != "ref/F" ? source + "@move" : source;
         var declarations = $"func stop() -> Never => $abort(\"stop\")\nfunc mk() -> (() -> Never) => stop\nfunc beside{slots}(value: Option<T>, other: {position}) -> i32{body}func alone{slots}(other: {position}) -> i32{body}" +
             "func k(x: Option<i32>, h: () -> Never) -> i32\n    let c = func () => stop()\n    return ";
@@ -226,7 +223,7 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     [InlineData("case-item-x", NeverCase + "func k(n: i32)\n    let e = E.Beside(stop, n)\n", "")]
     [InlineData("case-val-x", NeverCase + "func k(n: i32, h: () -> Never)\n    let e = E.Beside(h@move, n)\n", "TypeMismatch_Kd: let e = E.Beside(h@move, n)")]
     [InlineData("case-val-a", NeverCase + "func k(h: () -> Never)\n    let e = E.Alone(h@move)\n", "")]
-    [InlineData("case-head", NeverSources + "enum E<s/T, Y>\n    s is owner or ref\n    Y is Owned\n    P(() -> s/Option<Y>, s/T, Y)\n    N\nfunc k(n: i64, y: i32)\n    let e = E.P(func () -> Never => stop(), n@move, y@move)\n", "")]
+    [InlineData("case-head", NeverSources + "enum E<s/T, Y is Owned>\n    s is owner or ref\n    P(() -> s/Option<Y>, s/T, Y)\n    N\nfunc k(n: i64, y: i32)\n    let e = E.P(func () -> Never => stop(), n@move, y@move)\n", "")]
     [InlineData("join-item-x", NeverArgument + "func k(x: Option<i32>, b: bool) -> i32 => beside(x@move, if b => stop else => stop)\n", "")]
     [InlineData("join-item-a", NeverArgument + "func k(b: bool) -> i32\n    return alone(if b => stop else => stop)\n", "UnboundTypeArgument_Kd: return alone(if b => stop else => stop)")]
     [InlineData("join-val-x", NeverArgument + "func k(x: Option<i32>, b: bool, h: () -> Never, g: () -> Never) -> i32\n    return beside(x@move, if b => h@move else => g@move)\n", "NoApplicableOverload_Kd: return beside(x@move, if b => h@move else => g@move)")]
@@ -236,22 +233,22 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     [InlineData("nv-both-two-i", NeverBoth + "func k() -> i32 => both(stop, stop)\n", "UnboundTypeArgument_Kd: func k() -> i32 => both(stop, stop)")]
     [InlineData("head-expl", NeverArgument + "func k() -> i32 => alone<i32>(func () -> Never => stop())\n", "")]
     [InlineData("gen-fix", NeverSources + "func f(g: (i32) -> i32) -> i32 => 0\nfunc k() -> i32 => f(die)\n", "")]
-    [InlineData("gen-ref", NeverSources + "func f<F>(g: ref/F) -> i32\n    F is Callable<(i32) -> i32>\n    return 0\nfunc k() -> i32 => f(die)\n", "")]
+    [InlineData("gen-ref", NeverSources + "func f<F is Callable<(i32) -> i32>>(g: ref/F) -> i32\n    return 0\nfunc k() -> i32 => f(die)\n", "")]
     [InlineData("gen-arg", NeverSources + "func map<T>(x: i32, f: (i32) -> T, d: T) -> i32 => 0\nfunc k(d: i64) -> i32 => map(1, die, d)\n", "")]
     [InlineData("layer", NeverLayer + "func k(n: i64, x: i32) -> i32 => layer(n@move, stop, x)\n", "")]
     [InlineData("layer-s", NeverLayer + "func k(n: i64, x: i32) -> i32 => late(stop, x, n@move)\n", "")]
     [InlineData("layer-in", NeverLayer + "func k(n: i64, x: i32) -> i32 => inner(n@move, stop, x)\n", "")]
     [InlineData("layer-one", NeverLayer + "func k(n: i64, x: i32) -> i32 => layer(n@move, one, x)\n", "")]
-    [InlineData("in-v", "func none() -> Option<Never> => .None\nfunc accept<T, F>(f: ref/F) -> i32\n    F is Callable<() -> Option<T>>\n    return 0\nfunc k() -> i32 => accept(none)\n", "")]
-    [InlineData("in-i", "func none() -> Option<Never> => .None\nfunc beside<T, F>(value: Option<T>, f: ref/F) -> i32\n    F is Callable<() -> T>\n    return 0\nfunc k(x: Option<Option<i32>>) -> i32 => beside(x@move, none)\n", "NoApplicableOverload_Kd: func k(x: Option<Option<i32>>) -> i32 => beside(x@move, none)")]
-    [InlineData("par", "func eat(n: Never) -> i32 => 0\nfunc accept<T, F>(f: ref/F) -> i32\n    F is Callable<(T) -> i32>\n    return 0\nfunc k() -> i32 => accept(eat)\n", "")]
+    [InlineData("in-v", "func none() -> Option<Never> => .None\nfunc accept<T, F is Callable<() -> Option<T>>>(f: ref/F) -> i32\n    return 0\nfunc k() -> i32 => accept(none)\n", "")]
+    [InlineData("in-i", "func none() -> Option<Never> => .None\nfunc beside<T, F is Callable<() -> T>>(value: Option<T>, f: ref/F) -> i32\n    return 0\nfunc k(x: Option<Option<i32>>) -> i32 => beside(x@move, none)\n", "NoApplicableOverload_Kd: func k(x: Option<Option<i32>>) -> i32 => beside(x@move, none)")]
+    [InlineData("par", "func eat(n: Never) -> i32 => 0\nfunc accept<T, F is Callable<(T) -> i32>>(f: ref/F) -> i32\n    return 0\nfunc k() -> i32 => accept(eat)\n", "")]
     [InlineData("ov-int", NeverSources + "func run<T>(f: () -> T, d: T) -> i32 => 1\nfunc run(f: () -> bool, d: i32) -> i32 => 2\nfunc k(x: i32) -> i32 => run(stop, x)\n", "AmbiguousBinding_Kd: func k(x: i32) -> i32 => run(stop, x)")]
     [InlineData("ov-head", NeverSources + "func on(f: () -> i32) -> i32 => 1\nfunc on(f: () -> Never) -> i32 => 2\nfunc k() -> i32 => on(func () -> Never => stop())\n", "AmbiguousBinding_Kd: func k() -> i32 => on(func () -> Never => stop())")]
-    [InlineData("group", NeverSources + "func halt(x: i32) -> Never => $abort(\"a\")\nfunc halt(x: bool) -> Never => $abort(\"b\")\nfunc m<T, F>(f: ref/F, x: T) -> i32\n    F is Callable<(i32) -> T>\n    return 0\nfunc k(x: i32) -> i32 => m(halt, x)\n", "")]
-    [InlineData("init", NeverSources + "struct Lazy<T, F>\n    F is Callable<() -> T>\n    public init(f: F, seed: Option<T>) => ()\nfunc k(x: Option<i32>)\n    let z = Lazy.init(stop, x@move)\n", "")]
-    [InlineData("org-item", NeverSources + "func halt(p: ref/i32) -> Never => $abort(\"r\")\nfunc r<T>(f: (ref/i32) -> ref/T, x: T) -> i32\n    T is Owned\n    return 0\nfunc k(x: i64) -> i32 => r(halt, x)\n", "")]
-    [InlineData("org-ref", NeverSources + "func halt(p: ref/i32) -> Never => $abort(\"r\")\nfunc r<T, F>(f: ref/F, x: T) -> i32\n    T is Owned\n    F is Callable<(ref/i32) -> ref/T>\n    return 0\nfunc k(x: i64) -> i32 => r(halt, x)\n", "")]
-    [InlineData("org-head", NeverSources + "func halt(p: ref/i32) -> Never => $abort(\"r\")\nfunc r<T>(f: (ref/i32) -> ref/T, x: T) -> i32\n    T is Owned\n    return 0\nfunc k(x: i64) -> i32 => r(func (p: ref/i32) -> Never => stop(), x)\n", "")]
+    [InlineData("group", NeverSources + "func halt(x: i32) -> Never => $abort(\"a\")\nfunc halt(x: bool) -> Never => $abort(\"b\")\nfunc m<T, F is Callable<(i32) -> T>>(f: ref/F, x: T) -> i32\n    return 0\nfunc k(x: i32) -> i32 => m(halt, x)\n", "")]
+    [InlineData("init", NeverSources + "struct Lazy<T, F is Callable<() -> T>>\n    public init(f: F, seed: Option<T>) => ()\nfunc k(x: Option<i32>)\n    let z = Lazy.init(stop, x@move)\n", "")]
+    [InlineData("org-item", NeverSources + "func halt(p: ref/i32) -> Never => $abort(\"r\")\nfunc r<T is Owned>(f: (ref/i32) -> ref/T, x: T) -> i32\n    return 0\nfunc k(x: i64) -> i32 => r(halt, x)\n", "")]
+    [InlineData("org-ref", NeverSources + "func halt(p: ref/i32) -> Never => $abort(\"r\")\nfunc r<T is Owned, F is Callable<(ref/i32) -> ref/T>>(f: ref/F, x: T) -> i32\n    return 0\nfunc k(x: i64) -> i32 => r(halt, x)\n", "")]
+    [InlineData("org-head", NeverSources + "func halt(p: ref/i32) -> Never => $abort(\"r\")\nfunc r<T is Owned>(f: (ref/i32) -> ref/T, x: T) -> i32\n    return 0\nfunc k(x: i64) -> i32 => r(func (p: ref/i32) -> Never => stop(), x)\n", "")]
     public void ANeverResultIsMatchedAsItsFitRelatesIt(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "()", records);
 
@@ -261,7 +258,7 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     [InlineData("min", PairsExchanged + "    let c = func (p: t/i64) -> i32 => 0\n    return swap(k@move, m@move, c@move)\n", "")]
     [InlineData("never", PairsExchanged + "    let c = func (p: t/i64) -> Never => stop()\n    return swap(k@move, m@move, c@move)\n", "")]
     [InlineData("item", PairsExchanged + "    return swap(k@move, m@move, lift<t/i64>)\n", "")]
-    [InlineData("opt", NeverSources + "func swap<s/U, t/V, T>(m: s/U, k: t/V, g: (s/Option<i64>) -> T, x: T) -> i32\n    s is owner or rc\n    t is owner or rc\n    U is Owned\n    V is Owned\n    T is Owned\n    let c = func (p: t/Option<i64>) -> T => $abort(\"no\")\n    return swap(k@move, m@move, c@move, x@move)\n", "")]
+    [InlineData("opt", NeverSources + "func swap<s/U, t/V, T is Owned>(m: s/U, k: t/V, g: (s/Option<i64>) -> T, x: T) -> i32\n    s is owner or rc\n    t is owner or rc\n    U is Owned\n    V is Owned\n    let c = func (p: t/Option<i64>) -> T => $abort(\"no\")\n    return swap(k@move, m@move, c@move, x@move)\n", "")]
     [InlineData("own", NeverSources + "func swap<s/U, t/V, o/W>(q: o/W, m: s/U, k: t/V, g: o/((s/i64) -> i32)) -> i32\n    s is owner or rc\n    t is owner or rc\n    o is owner or rc\n    U is Owned\n    V is Owned\n    W is Owned\n    let c = func (p: t/i64) -> i32 => 0\n    return swap(1, k@move, m@move, c@move)\n", "")]
     [InlineData("init", "struct S<s/U, t/V>\n    s is owner or rc\n    t is owner or rc\n    U is Owned\n    V is Owned\n    public init(m: s/U, k: t/V, g: (s/i64) -> i32) => ()\n    public func go(self: ref/Self, m: s/U, k: t/V)\n        let c = func (p: t/i64) -> i32 => 0\n        let z = S.init(k@move, m@move, c@move)\n", "")]
     [InlineData("case", "enum E<s/U, t/V>\n    s is owner or rc\n    t is owner or rc\n    U is Owned\n    V is Owned\n    P(s/U, t/V, (s/i64) -> i32)\n    N\n    public func go(self: ref/Self, m: s/U, k: t/V)\n        let c = func (p: t/i64) -> i32 => 0\n        let z = E.P(k@move, m@move, c@move)\n", "")]
@@ -290,48 +287,48 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     [InlineData("f-item", NeverPartsAtF + "func k() -> i32 => run(take)\n", "")]
     [InlineData("f-clo", NeverPartsAtF + "func k() -> i32\n    let c = func (p: i64) -> Never => stop()\n    return run(c)\n", "")]
     [InlineData("f-head", NeverPartsAtF + "func k() -> i32 => run(func (p: i64) -> Never => stop())\n", "")]
-    [InlineData("f-arity", NeverTake + "func run<T, F>(g: ref/F) -> i32\n    F is Callable<() -> T>\n    return 1\nfunc run<F>(g: ref/F) -> i32\n    F is Callable<(i64) -> bool>\n    return 2\nfunc k() -> i32 => run(take)\n", "")]
-    [InlineData("f-lone", NeverTake + "func run<T, F>(g: ref/F) -> i32\n    F is Callable<(bool) -> T>\n    return 1\nfunc k() -> i32 => run(take)\n", "NoApplicableOverload_Kd: func k() -> i32 => run(take)")]
-    [InlineData("f-recv", NeverSources + "func run<T, F>(g: F) -> i32\n    F is Callable<(i32) -> T>\n    return 1\nfunc run<F>(g: F) -> i32\n    F is Callable<owner, (i32) -> i32>\n    return 2\nfunc k() -> i32\n    var total = 0\n    var c = func [var total] (n: i32) -> Never\n        total = total + n\n        stop()\n    return run(c@move)\n", "")]
-    [InlineData("f-recv-tuple", NeverSources + "func run<T, F>(g: (F, i32)) -> i32\n    F is Callable<(i32) -> T>\n    return 1\nfunc run<F>(g: (F, i32)) -> i32\n    F is Callable<owner, (i32) -> i32>\n    return 2\nfunc k() -> i32\n    var total = 0\n    var c = func [var total] (n: i32) -> Never\n        total = total + n\n        stop()\n    return run((c@move, 1))\n", "")]
-    [InlineData("f-recv-or", NeverSources + "func run<T, F>(g: F) -> i32\n    F is Callable<(i32) -> T> or Callable<(i64) -> T>\n    return 1\nfunc k() -> i32\n    var total = 0\n    var c = func [var total] (n: i32) -> Never\n        total = total + n\n        stop()\n    return run(c@move)\n", "NoApplicableOverload_Kd: return run(c@move)")]
-    [InlineData("f-value", "func run<T, F>(g: F) -> i32\n    F is Callable<(bool) -> T>\n    return 1\nfunc run<F>(g: F) -> i32\n    F is Copy\n    return 2\nfunc k(n: i32) -> i32 => run(n)\n", "")]
-    [InlineData("f-value-lone", "func run<T, F>(g: F) -> i32\n    F is Callable<(bool) -> T>\n    return 1\nfunc k(n: i32) -> i32 => run(n)\n", "NoApplicableOverload_Kd: func k(n: i32) -> i32 => run(n)")]
-    [InlineData("f-premise", NeverSources + "func run<T, F>(g: ref/F) -> i32\n    F is Callable<(bool) -> T>\n    return 1\nfunc run<F>(g: ref/F) -> i32\n    F is Callable<(i64) -> Never>\n    return 2\nfunc k<G>(g: ref/G) -> i32\n    G is Callable<(i64) -> Never>\n    return run(g)\n", "AmbiguousBinding_Kd: return run(g)")]
-    [InlineData("f-premise-recv", NeverSources + "func run<T, F>(g: F) -> i32\n    F is Callable<(i64) -> T>\n    return 1\nfunc run<F>(g: F) -> i32\n    F is Callable<owner, (i64) -> Never>\n    return 2\nfunc k<G>(g: G) -> i32\n    G is Callable<uniq, (i64) -> Never>\n    return run(g@move)\n", "AmbiguousBinding_Kd: return run(g@move)")]
+    [InlineData("f-arity", NeverTake + "func run<T, F is Callable<() -> T>>(g: ref/F) -> i32\n    return 1\nfunc run<F is Callable<(i64) -> bool>>(g: ref/F) -> i32\n    return 2\nfunc k() -> i32 => run(take)\n", "")]
+    [InlineData("f-lone", NeverTake + "func run<T, F is Callable<(bool) -> T>>(g: ref/F) -> i32\n    return 1\nfunc k() -> i32 => run(take)\n", "NoApplicableOverload_Kd: func k() -> i32 => run(take)")]
+    [InlineData("f-recv", NeverSources + "func run<T, F is Callable<(i32) -> T>>(g: F) -> i32\n    return 1\nfunc run<F is Callable<owner, (i32) -> i32>>(g: F) -> i32\n    return 2\nfunc k() -> i32\n    var total = 0\n    var c = func [var total] (n: i32) -> Never\n        total = total + n\n        stop()\n    return run(c@move)\n", "")]
+    [InlineData("f-recv-tuple", NeverSources + "func run<T, F is Callable<(i32) -> T>>(g: (F, i32)) -> i32\n    return 1\nfunc run<F is Callable<owner, (i32) -> i32>>(g: (F, i32)) -> i32\n    return 2\nfunc k() -> i32\n    var total = 0\n    var c = func [var total] (n: i32) -> Never\n        total = total + n\n        stop()\n    return run((c@move, 1))\n", "")]
+    [InlineData("f-recv-or", NeverSources + "func run<T, F is Callable<(i32) -> T> or Callable<(i64) -> T>>(g: F) -> i32\n    return 1\nfunc k() -> i32\n    var total = 0\n    var c = func [var total] (n: i32) -> Never\n        total = total + n\n        stop()\n    return run(c@move)\n", "NoApplicableOverload_Kd: return run(c@move)")]
+    [InlineData("f-value", "func run<T, F is Callable<(bool) -> T>>(g: F) -> i32\n    return 1\nfunc run<F is Copy>(g: F) -> i32\n    return 2\nfunc k(n: i32) -> i32 => run(n)\n", "")]
+    [InlineData("f-value-lone", "func run<T, F is Callable<(bool) -> T>>(g: F) -> i32\n    return 1\nfunc k(n: i32) -> i32 => run(n)\n", "NoApplicableOverload_Kd: func k(n: i32) -> i32 => run(n)")]
+    [InlineData("f-premise", NeverSources + "func run<T, F is Callable<(bool) -> T>>(g: ref/F) -> i32\n    return 1\nfunc run<F is Callable<(i64) -> Never>>(g: ref/F) -> i32\n    return 2\nfunc k<G is Callable<(i64) -> Never>>(g: ref/G) -> i32\n    return run(g)\n", "AmbiguousBinding_Kd: return run(g)")]
+    [InlineData("f-premise-recv", NeverSources + "func run<T, F is Callable<(i64) -> T>>(g: F) -> i32\n    return 1\nfunc run<F is Callable<owner, (i64) -> Never>>(g: F) -> i32\n    return 2\nfunc k<G is Callable<uniq, (i64) -> Never>>(g: G) -> i32\n    return run(g@move)\n", "AmbiguousBinding_Kd: return run(g@move)")]
     [InlineData("late-arg", LateByArgument + "func k() -> i32 => run(take, hb)\n", "")]
     [InlineData("late-arg-first", LateByArgument + "func k() -> i32 => run(h: hb, g: take)\n", "")]
-    [InlineData("late-pair", NeverSources + "func take(p: Option<i64>) -> Never => stop()\nfunc hr(p: i32) -> rc/i64 => $abort(\"r\")\nfunc run<s/U, T, F, H>(g: ref/F, h: ref/H) -> i32\n    s is owner or rc\n    U is ObjectPayload\n    F is Callable<(s/Option<i64>) -> T>\n    H is Callable<(i32) -> s/U>\n    return 1\nfunc run<F, H>(g: ref/F, h: ref/H) -> i32\n    F is Callable<(Option<i64>) -> bool>\n    H is Callable<(i32) -> rc/i64>\n    return 2\nfunc k() -> i32 => run(take, hr)\n", "")]
+    [InlineData("late-pair", NeverSources + "func take(p: Option<i64>) -> Never => stop()\nfunc hr(p: i32) -> rc/i64 => $abort(\"r\")\nfunc run<s/U, T, F is Callable<(s/Option<i64>) -> T>, H is Callable<(i32) -> s/U>>(g: ref/F, h: ref/H) -> i32\n    s is owner or rc\n    U is ObjectPayload\n    return 1\nfunc run<F is Callable<(Option<i64>) -> bool>, H is Callable<(i32) -> rc/i64>>(g: ref/F, h: ref/H) -> i32\n    return 2\nfunc k() -> i32 => run(take, hr)\n", "")]
     [InlineData("late-result", LateByResult + "func k() -> Option<B> => run(take)\n", "")]
     [InlineData("late-result-head", LateByResult + "func k() -> Option<B> => run(func (p: i64) -> Never => stop())\n", "")]
-    [InlineData("late-tuple-head", NeverLate + "func run<I, T, F>(g: (F, i32), x: I) -> i32\n    I is Has\n    F is Callable<(I.(Has).Item) -> T>\n    return 1\nfunc run<F>(g: (F, i32), x: B) -> i32\n    F is Callable<(i64) -> bool>\n    return 2\nfunc k(b: B) -> i32 => run((func (p: i64) -> Never => stop(), 1), b@move)\n", "")]
-    [InlineData("late-case-head", NeverLate + "enum E<I, T, F>\n    I is Has\n    F is Callable<(I.(Has).Item) -> T>\n    P(F, I)\n    N\nfunc k(b: B)\n    let e = E.P(func (p: i64) -> Never => stop(), b@move)\n", "TypeMismatch_Kd: let e = E.P(func (p: i64) -> Never => stop(), b@move)")]
+    [InlineData("late-tuple-head", NeverLate + "func run<I is Has, T, F is Callable<(I.(Has).Item) -> T>>(g: (F, i32), x: I) -> i32\n    return 1\nfunc run<F is Callable<(i64) -> bool>>(g: (F, i32), x: B) -> i32\n    return 2\nfunc k(b: B) -> i32 => run((func (p: i64) -> Never => stop(), 1), b@move)\n", "")]
+    [InlineData("late-case-head", NeverLate + "enum E<I is Has, T, F is Callable<(I.(Has).Item) -> T>>\n    P(F, I)\n    N\nfunc k(b: B)\n    let e = E.P(func (p: i64) -> Never => stop(), b@move)\n", "TypeMismatch_Kd: let e = E.P(func (p: i64) -> Never => stop(), b@move)")]
     public void ASignatureThatLeavesItsSlotUnboundIsJudgedAtItsOtherParts(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "()", records);
 
     // SPEC 10.5, 10.8 (DECISIONS R7-M667): a known signature is a source as an argument's Type is: it is read again once another part of it,
     // another signature or an argument fixes the binder of a layer it met, in either order.
     [Theory]
-    [InlineData("sig-one-v", "func apply<F, s/T, X>(f: ref/F) -> i32\n    s is owner or ref\n    F is Callable<(s/Option<X>, s/T) -> i32>\n    return 0\nfunc g(a: Option<i32>, b: i64) -> i32 => 0\nfunc use() -> i32 => apply(g)\n", "clean")]
-    [InlineData("sig-one-vs", "func apply<F, s/T, X>(f: ref/F) -> i32\n    s is owner or ref\n    F is Callable<(s/T, s/Option<X>) -> i32>\n    return 0\nfunc g(a: i64, b: Option<i32>) -> i32 => 0\nfunc use() -> i32 => apply(g)\n", "clean")]
-    [InlineData("sig-one-i", "func apply<F, s/T, X>(f: ref/F) -> i32\n    s is owner or ref\n    F is Callable<(s/Option<X>, s/T) -> i32>\n    return 0\nfunc g(a: bool, b: i64) -> i32 => 0\nfunc use() -> i32 => apply(g)\n", "1*NoApplicableOverload_Kd")]
-    [InlineData("sig-one-is", "func apply<F, s/T, X>(f: ref/F) -> i32\n    s is owner or ref\n    F is Callable<(s/T, s/Option<X>) -> i32>\n    return 0\nfunc g(a: i64, b: bool) -> i32 => 0\nfunc use() -> i32 => apply(g)\n", "1*NoApplicableOverload_Kd")]
-    [InlineData("sig-res-v", "func apply<F, s/T, X>(f: ref/F) -> i32\n    s is owner or ref\n    X is Owned\n    F is Callable<(i32) -> (s/Option<X>, s/T)>\n    return 0\nfunc stop() -> Never => $abort(\"stop\")\nfunc g(a: i32) -> (Option<i32>, i64) => stop()\nfunc use() -> i32 => apply(g)\n", "clean")]
-    [InlineData("sig-res-i", "func apply<F, s/T, X>(f: ref/F) -> i32\n    s is owner or ref\n    X is Owned\n    F is Callable<(i32) -> (s/Option<X>, s/T)>\n    return 0\nfunc stop() -> Never => $abort(\"stop\")\nfunc g(a: i32) -> (bool, i64) => stop()\nfunc use() -> i32 => apply(g)\n", "1*NoApplicableOverload_Kd")]
-    [InlineData("sig-two-v", "func apply<F, G, s/T, X>(f: ref/F, h: ref/G) -> i32\n    s is owner or ref\n    F is Callable<(s/Option<X>) -> i32>\n    G is Callable<(s/T) -> i32>\n    return 0\nfunc go(a: Option<i32>) -> i32 => 0\nfunc gk(b: i64) -> i32 => 0\nfunc use() -> i32 => apply(go, gk)\n", "clean")]
-    [InlineData("sig-two-i", "func apply<F, G, s/T, X>(f: ref/F, h: ref/G) -> i32\n    s is owner or ref\n    F is Callable<(s/Option<X>) -> i32>\n    G is Callable<(s/T) -> i32>\n    return 0\nfunc gb(a: bool) -> i32 => 0\nfunc gk(b: i64) -> i32 => 0\nfunc use() -> i32 => apply(gb, gk)\n", "1*NoApplicableOverload_Kd")]
-    [InlineData("sig-refone-v", "func apply<F, s/T, X>(f: ref/F) -> i32\n    s is owner or ref\n    F is Callable<(s/Option<X>, s/T) -> i32>\n    return 0\nfunc g(a: ref/Option<i32>, b: ref/i64) -> i32 => 0\nfunc use() -> i32 => apply(g)\n", "clean")]
-    [InlineData("sig-refone-i", "func apply<F, s/T, X>(f: ref/F) -> i32\n    s is owner or ref\n    F is Callable<(s/Option<X>, s/T) -> i32>\n    return 0\nfunc g(a: ref/bool, b: ref/i64) -> i32 => 0\nfunc use() -> i32 => apply(g)\n", "1*NoApplicableOverload_Kd")]
-    [InlineData("chain-sig-v", "func put<F, s/S, t/T, u/U, X>(f: ref/F, r: ref{origin a}/i32) -> i32\n    s is owner or ref\n    t is owner or ref\n    u is owner or ref\n    F is Callable<(s/Option<X>, t/Option<s/S>, u/Option<t/T>, u/U) -> i32>\n    return 0\nfunc g(a0: Option<i32>, a1: Option<i64>, a2: Option<i16>, a3: i8) -> i32 => 0\nfunc use(r: ref/i32) -> i32 => put(g, r)\n", "clean")]
-    [InlineData("chain-sig-vs", "func put<F, s/S, t/T, u/U, X>(f: ref/F, r: ref{origin a}/i32) -> i32\n    s is owner or ref\n    t is owner or ref\n    u is owner or ref\n    F is Callable<(u/U, u/Option<t/T>, t/Option<s/S>, s/Option<X>) -> i32>\n    return 0\nfunc g(a3: i8, a2: Option<i16>, a1: Option<i64>, a0: Option<i32>) -> i32 => 0\nfunc use(r: ref/i32) -> i32 => put(g, r)\n", "clean")]
-    [InlineData("chain-sig-i", "func put<F, s/S, t/T, u/U, X>(f: ref/F, r: ref{origin a}/i32) -> i32\n    s is owner or ref\n    t is owner or ref\n    u is owner or ref\n    F is Callable<(s/Option<X>, t/Option<s/S>, u/Option<t/T>, u/U) -> i32>\n    return 0\nfunc g(a0: bool, a1: Option<i64>, a2: Option<i16>, a3: i8) -> i32 => 0\nfunc use(r: ref/i32) -> i32 => put(g, r)\n", "1*NoApplicableOverload_Kd")]
+    [InlineData("sig-one-v", "func apply<F is Callable<(s/Option<X>, s/T) -> i32>, s/T, X>(f: ref/F) -> i32\n    s is owner or ref\n    return 0\nfunc g(a: Option<i32>, b: i64) -> i32 => 0\nfunc use() -> i32 => apply(g)\n", "clean")]
+    [InlineData("sig-one-vs", "func apply<F is Callable<(s/T, s/Option<X>) -> i32>, s/T, X>(f: ref/F) -> i32\n    s is owner or ref\n    return 0\nfunc g(a: i64, b: Option<i32>) -> i32 => 0\nfunc use() -> i32 => apply(g)\n", "clean")]
+    [InlineData("sig-one-i", "func apply<F is Callable<(s/Option<X>, s/T) -> i32>, s/T, X>(f: ref/F) -> i32\n    s is owner or ref\n    return 0\nfunc g(a: bool, b: i64) -> i32 => 0\nfunc use() -> i32 => apply(g)\n", "1*NoApplicableOverload_Kd")]
+    [InlineData("sig-one-is", "func apply<F is Callable<(s/T, s/Option<X>) -> i32>, s/T, X>(f: ref/F) -> i32\n    s is owner or ref\n    return 0\nfunc g(a: i64, b: bool) -> i32 => 0\nfunc use() -> i32 => apply(g)\n", "1*NoApplicableOverload_Kd")]
+    [InlineData("sig-res-v", "func apply<F is Callable<(i32) -> (s/Option<X>, s/T)>, s/T, X is Owned>(f: ref/F) -> i32\n    s is owner or ref\n    return 0\nfunc stop() -> Never => $abort(\"stop\")\nfunc g(a: i32) -> (Option<i32>, i64) => stop()\nfunc use() -> i32 => apply(g)\n", "clean")]
+    [InlineData("sig-res-i", "func apply<F is Callable<(i32) -> (s/Option<X>, s/T)>, s/T, X is Owned>(f: ref/F) -> i32\n    s is owner or ref\n    return 0\nfunc stop() -> Never => $abort(\"stop\")\nfunc g(a: i32) -> (bool, i64) => stop()\nfunc use() -> i32 => apply(g)\n", "1*NoApplicableOverload_Kd")]
+    [InlineData("sig-two-v", "func apply<F is Callable<(s/Option<X>) -> i32>, G is Callable<(s/T) -> i32>, s/T, X>(f: ref/F, h: ref/G) -> i32\n    s is owner or ref\n    return 0\nfunc go(a: Option<i32>) -> i32 => 0\nfunc gk(b: i64) -> i32 => 0\nfunc use() -> i32 => apply(go, gk)\n", "clean")]
+    [InlineData("sig-two-i", "func apply<F is Callable<(s/Option<X>) -> i32>, G is Callable<(s/T) -> i32>, s/T, X>(f: ref/F, h: ref/G) -> i32\n    s is owner or ref\n    return 0\nfunc gb(a: bool) -> i32 => 0\nfunc gk(b: i64) -> i32 => 0\nfunc use() -> i32 => apply(gb, gk)\n", "1*NoApplicableOverload_Kd")]
+    [InlineData("sig-refone-v", "func apply<F is Callable<(s/Option<X>, s/T) -> i32>, s/T, X>(f: ref/F) -> i32\n    s is owner or ref\n    return 0\nfunc g(a: ref/Option<i32>, b: ref/i64) -> i32 => 0\nfunc use() -> i32 => apply(g)\n", "clean")]
+    [InlineData("sig-refone-i", "func apply<F is Callable<(s/Option<X>, s/T) -> i32>, s/T, X>(f: ref/F) -> i32\n    s is owner or ref\n    return 0\nfunc g(a: ref/bool, b: ref/i64) -> i32 => 0\nfunc use() -> i32 => apply(g)\n", "1*NoApplicableOverload_Kd")]
+    [InlineData("chain-sig-v", "func put<F is Callable<(s/Option<X>, t/Option<s/S>, u/Option<t/T>, u/U) -> i32>, s/S, t/T, u/U, X>(f: ref/F, r: ref/i32) -> i32\n    s is owner or ref\n    t is owner or ref\n    u is owner or ref\n    return 0\nfunc g(a0: Option<i32>, a1: Option<i64>, a2: Option<i16>, a3: i8) -> i32 => 0\nfunc use(r: ref/i32) -> i32 => put(g, r)\n", "clean")]
+    [InlineData("chain-sig-vs", "func put<F is Callable<(u/U, u/Option<t/T>, t/Option<s/S>, s/Option<X>) -> i32>, s/S, t/T, u/U, X>(f: ref/F, r: ref/i32) -> i32\n    s is owner or ref\n    t is owner or ref\n    u is owner or ref\n    return 0\nfunc g(a3: i8, a2: Option<i16>, a1: Option<i64>, a0: Option<i32>) -> i32 => 0\nfunc use(r: ref/i32) -> i32 => put(g, r)\n", "clean")]
+    [InlineData("chain-sig-i", "func put<F is Callable<(s/Option<X>, t/Option<s/S>, u/Option<t/T>, u/U) -> i32>, s/S, t/T, u/U, X>(f: ref/F, r: ref/i32) -> i32\n    s is owner or ref\n    t is owner or ref\n    u is owner or ref\n    return 0\nfunc g(a0: bool, a1: Option<i64>, a2: Option<i16>, a3: i8) -> i32 => 0\nfunc use(r: ref/i32) -> i32 => put(g, r)\n", "1*NoApplicableOverload_Kd")]
     public void ASignatureIsReadAgainOnceItsLayerIsFormed(string form, string source, string records)
         => Assert.Equal((form, records), (form, DiagnosticCorpus.RecordProfile(source)));
 
     [Fact]
     public void ANeverResultLeavesTheSlotToTheOtherArgument()
     {
-        const string Source = "func stop() -> Never => $abort(\"unreachable\")\nfunc accept<T, F>(f: ref/F, value: T)\n    F is Callable<() -> T>\n    return\nfunc alone<T>(other: () -> T) => ()\nlet number: i32 = 7\nlet h: () -> Never = stop\naccept(stop, number)\nalone(h@move)\nConsole.writeLine(\"alive\")";
+        const string Source = "func stop() -> Never => $abort(\"unreachable\")\nfunc accept<T, F is Callable<() -> T>>(f: ref/F, value: T)\n    return\nfunc alone<T>(other: () -> T) => ()\nlet number: i32 = 7\nlet h: () -> Never = stop\naccept(stop, number)\nalone(h@move)\nConsole.writeLine(\"alive\")";
         var c = MinimalEmissionTest.Analyze(Source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         var calls = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<InvocationKoto>().ToArray();
@@ -352,7 +349,7 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     public void ANeverCallableRunsAtAnotherResult(string name, string callable, string type, string value)
     {
         const string Stop = "func stop() -> Never => ";
-        var source = Stop + "$abort(\"stop\")\nfunc run<F, T>(f: ref/F, x: T) -> T\n    F is Callable<() -> T>\n    return f()\nlet c = func () => stop()\nlet h: () -> Never = stop\n" +
+        var source = Stop + "$abort(\"stop\")\nfunc run<F is Callable<() -> T>, T>(f: ref/F, x: T) -> T\n    return f()\nlet c = func () => stop()\nlet h: () -> Never = stop\n" +
             $"let x: {type} = {value}\nConsole.writeLine(\"before\")\nlet r: {type} = run({callable}, x@move)\nConsole.writeLine(\"after\")";
         ScalarEmissionTest.EmitFixture("CallableSignatureNeverCall" + name, source, "before\n", 1, $"Hello.kimi:1:{Stop.Length + 1}: abort KIMI_E_ABORT: stop\n");
     }
@@ -379,7 +376,7 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     {
         var parameters = reversed ? "value: T, f: ref/F" : "f: ref/F, value: T";
         var invocation = reversed ? "accept(true, answer)" : "accept(answer, true)";
-        var source = "func answer() -> i32 => 42\nfunc accept<T, F>(" + parameters + ")\n    F is Callable<() -> T>\n    return\n" + invocation;
+        var source = "func answer() -> i32 => 42\nfunc accept<T, F is Callable<() -> T>>(" + parameters + ")\n    return\n" + invocation;
         var path = Path.GetFullPath("callable-signature.kimi");
         var c = MinimalEmissionTest.Analyze(source, path);
         Assert.False(c.Binding.Result.IsComplete);
@@ -418,7 +415,7 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     [Fact]
     public void AnAnonymousWaitingBodyDoesNotInferItsOuterResult()
     {
-        const string Source = "func consume<T, F>(action: F) -> T\n    F is Callable<owner, () -> T>\n    return action@move()\nlet value = consume(func [] () => 42)";
+        const string Source = "func consume<T, F is Callable<owner, () -> T>>(action: F) -> T\n    return action@move()\nlet value = consume(func [] () => 42)";
         var c = MinimalEmissionTest.Analyze(Source);
         Assert.False(c.Binding.Result.IsComplete);
         Assert.False(c.Generate(TextWriter.Null));
@@ -429,7 +426,7 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     [InlineData("accept(answer, true)\nlet independent: i32 = true", "NoApplicableOverload_Kd,TypeMismatch_Kd")]
     public void MissingPrerequisitesAndIndependentErrorsKeepTheirCauses(string body, string codes)
     {
-        var source = "func answer() -> i32 => 42\nfunc accept<T, F>(f: ref/F, value: T)\n    F is Callable<() -> T>\n    return\n" + body;
+        var source = "func answer() -> i32 => 42\nfunc accept<T, F is Callable<() -> T>>(f: ref/F, value: T)\n    return\n" + body;
         var c = MinimalEmissionTest.Analyze(source);
         c.Binding.ReportDiagnostics();
         Assert.Equal(codes.Split(','), TestDiagnostics.Of(c).Select(x => x.Code));
@@ -439,17 +436,17 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     // the slot's Origin: it becomes an open region, a local region of the call that other evidence or an expected result fills (SPEC
     // 15.3.6), and the argument's per-call Origin is instantiated to it under SPEC 10.7.
     [Theory]
-    [InlineData("ItemRefT", "func run<T, F>(action: ref/F) -> i32\n    F is Callable<(ref/T) -> i32>\n    return 7\nrequire run(len) == 7 else => $abort(\"item\")")]
-    [InlineData("ClosureRefT", "func run<T, F>(action: ref/F) -> i32\n    F is Callable<(ref/T) -> i32>\n    return 7\nlet f = func (n: ref/i32) => n@follow\nrequire run(f@ref) == 7 else => $abort(\"closure\")")]
-    [InlineData("CommonRefT", "func run<T, F>(action: ref/F) -> i32\n    F is Callable<(ref/T) -> i32>\n    return 7\nlet f: (ref/i32) -> i32 = len\nrequire run(f@ref) == 7 else => $abort(\"common\")")]
-    [InlineData("OpenItem", "func run<T, F>(action: ref/F) -> i32\n    F is Callable<(T) -> i32>\n    return 7\nrequire run(len) == 7 else => $abort(\"open item\")")]
+    [InlineData("ItemRefT", "func run<T, F is Callable<(ref/T) -> i32>>(action: ref/F) -> i32\n    return 7\nrequire run(len) == 7 else => $abort(\"item\")")]
+    [InlineData("ClosureRefT", "func run<T, F is Callable<(ref/T) -> i32>>(action: ref/F) -> i32\n    return 7\nlet f = func (n: ref/i32) => n@follow\nrequire run(f@ref) == 7 else => $abort(\"closure\")")]
+    [InlineData("CommonRefT", "func run<T, F is Callable<(ref/T) -> i32>>(action: ref/F) -> i32\n    return 7\nlet f: (ref/i32) -> i32 = len\nrequire run(f@ref) == 7 else => $abort(\"common\")")]
+    [InlineData("OpenItem", "func run<T, F is Callable<(T) -> i32>>(action: ref/F) -> i32\n    return 7\nrequire run(len) == 7 else => $abort(\"open item\")")]
     [InlineData("OpenCommon", "func runOnly<T>(action: (T) -> i32) -> i32 => 7\nrequire runOnly(len) == 7 else => $abort(\"open common\")")]
     [InlineData("OpenClosure", "func runOnly<T>(action: (T) -> i32) -> i32 => 7\nlet f = func (n: ref/i32) => n@follow\nrequire runOnly(f) == 7 else => $abort(\"open closure\")")]
     [InlineData("OpenResult", "func runOnly<T>(action: (T) -> i32) -> Option<T> => .None\nlet r = runOnly(len)\nlet s: Option<ref/i32> = r\nmatch s\n    .Some(let v) => $abort(\"open result\")\n    .None => ()")]
     [InlineData("FixedValue", "func keep<T>(value: T, action: (T) -> i32) -> i32 => action(value@move)\nlet x: i32 = 4\nrequire keep(x@ref, len) == 4 else => $abort(\"fixed value\")")]
     [InlineData("FixedClosure", "func keep<T>(value: T, action: (T) -> i32) -> i32 => action(value@move)\nlet x: i32 = 4\nlet f = func (n: ref/i32) => n@follow\nrequire keep(x@ref, f) == 4 else => $abort(\"fixed closure\")")]
-    [InlineData("FixedCallable", "func keep<T, F>(value: T, action: ref/F) -> i32\n    F is Callable<(T) -> i32>\n    return action(value@move)\nlet x: i32 = 4\nrequire keep(x@ref, len) == 4 else => $abort(\"fixed callable\")")]
-    [InlineData("FixedHeader", "func run<T, F>(action: ref/F) -> i32\n    F is Callable<(T) -> ()>\n    return 7\nrequire run(func (n: ref/i32) => ()) == 7 else => $abort(\"header\")")]
+    [InlineData("FixedCallable", "func keep<T, F is Callable<(T) -> i32>>(value: T, action: ref/F) -> i32\n    return action(value@move)\nlet x: i32 = 4\nrequire keep(x@ref, len) == 4 else => $abort(\"fixed callable\")")]
+    [InlineData("FixedHeader", "func run<T, F is Callable<(T) -> ()>>(action: ref/F) -> i32\n    return 7\nrequire run(func (n: ref/i32) => ()) == 7 else => $abort(\"header\")")]
     [InlineData("ExpectedResult", "func runOnly<T>(action: (T) -> i32) -> Option<T> => .None\nfunc get(x: ref/i32) -> Option<ref{x}/i32> => runOnly(len)\nlet a: i32 = 1\nmatch get(a@ref)\n    .Some(let v) => $abort(\"expected\")\n    .None => ()")]
     public void OriginBearingSignaturesInferSlots(string name, string body)
         => ScalarEmissionTest.EmitFixture("OriginSignatureEvidence" + name, Len + body, string.Empty);
@@ -460,11 +457,11 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     // NoApplicableOverload_Kd.
     [Theory]
     [InlineData("Erased", "func make<T>(f: () -> T) -> i32 => 7\nlet r = make(constant)")]
-    [InlineData("Callable", "func make<T, F>(f: ref/F) -> i32\n    F is Callable<() -> T>\n    return 7\nlet r = make(constant)")]
+    [InlineData("Callable", "func make<T, F is Callable<() -> T>>(f: ref/F) -> i32\n    return 7\nlet r = make(constant)")]
     [InlineData("Input", "func make<T>(f: (ref/i32) -> T) -> i32 => 7\nlet r = make(constantOf)")]
-    [InlineData("InputCallable", "func make<T, F>(f: ref/F) -> i32\n    F is Callable<(ref/i32) -> T>\n    return 7\nlet r = make(constantOf)")]
+    [InlineData("InputCallable", "func make<T, F is Callable<(ref/i32) -> T>>(f: ref/F) -> i32\n    return 7\nlet r = make(constantOf)")]
     public void AResultOnlyUniversalIsInstantiatedToTheOpenRegion(string name, string body)
-        => ScalarEmissionTest.EmitFixture("OriginSignatureEvidenceResultOnly" + name, "func constant() -> ref{origin s}/i32 => $abort(\"never\")\nfunc constantOf(n: ref/i32) -> ref{origin s}/i32 => $abort(\"never\")\n" + body + "\nrequire r == 7 else => $abort(\"result only\")", string.Empty);
+        => ScalarEmissionTest.EmitFixture("OriginSignatureEvidenceResultOnly" + name, "func constant {origin s} () -> ref{s}/i32 => $abort(\"never\")\nfunc constantOf {origin s} (n: ref/i32) -> ref{s}/i32 => $abort(\"never\")\n" + body + "\nrequire r == 7 else => $abort(\"result only\")", string.Empty);
 
     // DECISIONS BU-175 (R7-C8 U-D3r): the Input row with its input nested in Tuples past 64 levels; `s` is still result-only. On
     // `2f7d4a10d^` this valid form fails by Mentions' count of 64 (NoApplicableOverload_Kd). Today it guards the form's acceptance,
@@ -478,7 +475,7 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     {
         // A nested borrow names its Origin (SPEC 15.4.2): `t` in the Item, `static` in the expected signature.
         string Nest(string terminal) => new string('(', depth) + terminal + string.Concat(Enumerable.Repeat(", i32)", depth));
-        var source = $"func constantOf(n: {Nest("ref{origin t}/i32")}) -> ref{{origin s}}/i32 => $abort(\"never\")\n" +
+        var source = $"func constantOf {{origin s}} (n: {Nest("ref/i32")}) -> ref{{s}}/i32 => $abort(\"never\")\n" +
             $"func make<T>(f: ({Nest("ref{static}/i32")}) -> T) -> i32 => 7\n" +
             "let r = make(constantOf)\nrequire r == 7 else => $abort(\"result only\")\n";
         CompilationTestHelper.AssertBindingRecordsAtLines($"result-only-{depth}", source, string.Empty); // Binding's records; see AReferenceBindsASlotOfAnyHeight.
@@ -489,7 +486,7 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     [InlineData("    let r = makeOf(bounded)\n    Console.writeLine(\"\\(r@follow)\")\n", nameof(DiagnosticCode.UnprovenOriginContract_Kd), "bounded")]
     public void AResultOnlyInstantiationKeepsItsLimits(string body, string code, string text)
     {
-        var source = "func constant() -> ref{origin s}/i32 => $abort(\"never\")\nfunc bounded(n: ref/i32) -> ref{origin s}/i32\n    n outlives s\n    return n\n" +
+        var source = "func constant {origin s} () -> ref{s}/i32 => $abort(\"never\")\nfunc bounded {origin s} (n: ref/i32) -> ref{s}/i32\n    n outlives s\n    return n\n" +
             "func make<T>(f: () -> T) -> T => f()\nfunc makeOf<T>(f: (ref/i32) -> T) -> T => $abort(\"never\")\npublic func main() -> ()\n" + body;
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
         Assert.Equal((code, text), (error.Code, Text(source, error.Span)));
@@ -572,7 +569,7 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     [Fact]
     public void AResultOnlyInstantiationAllowsLocalReassignment()
     {
-        const string Source = "func constant() -> ref{origin s}/i32 => $abort(\"never\")\nfunc make<T>(f: () -> T) -> T => f()\npublic func main()\n    var r = make(constant)\n    let local: i32 = 3\n    r = local@ref\n    require r@follow == 3 else => $abort(\"value\")\n";
+        const string Source = "func constant {origin s} () -> ref{s}/i32 => $abort(\"never\")\nfunc make<T>(f: () -> T) -> T => f()\npublic func main()\n    var r = make(constant)\n    let local: i32 = 3\n    r = local@ref\n    require r@follow == 3 else => $abort(\"value\")\n";
         var c = MinimalEmissionTest.Analyze(Source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.True(c.Analyze().IsVerified, MinimalEmissionTest.Describe(c));
@@ -585,7 +582,7 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     // NoApplicableOverload_Kd. A Function Item value and a concrete Closure value give the same record.
     [Theory]
     [InlineData("func make<T>(action: (ref/i32) -> T) -> i32 => 7\n", "make(pick)", "pick")]
-    [InlineData("func make<T, F>(action: ref/F) -> i32\n    F is Callable<(ref/i32) -> T>\n    return 7\n", "make(pick)", "pick")]
+    [InlineData("func make<T, F is Callable<(ref/i32) -> T>>(action: ref/F) -> i32\n    return 7\n", "make(pick)", "pick")]
     [InlineData("func make<T>(action: (ref/i32) -> T) -> i32 => 7\n", "make(f)", "f")]
     [InlineData("func make<T>(action: (ref/i32) -> T) -> i32 => 7\n", "make(g)", "g")]
     public void OnlyAPerCallOriginWouldSatisfyTheSlot(string declaration, string call, string argument)
@@ -643,7 +640,7 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     [Fact]
     public void APerCallStandInDecidesNothingElse()
     {
-        var source = "func pick(n: ref/i32) -> ref/i32 => n\nfunc owned<T, F>(action: ref/F) -> i32\n    F is Callable<(ref/i32) -> T>\n    T is Owned\n    return 7\npublic func main() -> ()\n    let c = owned(pick)\n";
+        var source = "func pick(n: ref/i32) -> ref/i32 => n\nfunc owned<F is Callable<(ref/i32) -> T>, T is Owned>(action: ref/F) -> i32\n    return 7\npublic func main() -> ()\n    let c = owned(pick)\n";
         var owned = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
         // The one candidate is unproven, never refuted by an Origin (SPEC 10.1, 15.6.1; PLAN G2242).
         Assert.Equal((nameof(DiagnosticCode.UnprovenConstraint_Kd), "pick"), (owned.Code, Text(source, owned.Span)));
@@ -655,12 +652,12 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     // argument order and for a Function Item, a Function Item value, a Closure value and a Callable proof alike (these were a Language
     // MissingOriginBinding_Kd claiming that only a per-call Origin of pick would satisfy T).
     [Theory]
-    [InlineData("Value", "func make<T>(v: ref{origin x}/i32, action: (ref{x}/i32) -> T) -> T => action(v)\nlet r = make(n@ref, pick)")]
-    [InlineData("Reversed", "func make<T>(action: (ref{x}/i32) -> T, v: ref{origin x}/i32) -> T => action(v)\nlet r = make(pick, n@ref)")]
-    [InlineData("Item", "func make<T>(v: ref{origin x}/i32, action: (ref{x}/i32) -> T) -> T => action(v)\nlet f = pick\nlet r = make(n@ref, f)")]
-    [InlineData("Closure", "func make<T>(v: ref{origin x}/i32, action: (ref{x}/i32) -> T) -> T => action(v)\nlet c = func (k: ref/i32) => k\nlet r = make(n@ref, c)")]
-    [InlineData("Callable", "func make<T, U, F>(v: T, f: ref/F) -> U\n    F is Callable<(T) -> U>\n    return f(v@move)\nlet r = make(n@ref, pick)")]
-    [InlineData("Returned", "func make<T>(v: ref{origin x}/i32, action: (ref{x}/i32) -> T) -> T => action(v)\nfunc g(p: ref/i32) -> ref{p}/i32 => make(p, pick)\nlet r = g(n@ref)")]
+    [InlineData("Value", "func make<T> {origin x} (v: ref{x}/i32, action: (ref{x}/i32) -> T) -> T => action(v)\nlet r = make(n@ref, pick)")]
+    [InlineData("Reversed", "func make<T> {origin x} (action: (ref{x}/i32) -> T, v: ref{x}/i32) -> T => action(v)\nlet r = make(pick, n@ref)")]
+    [InlineData("Item", "func make<T> {origin x} (v: ref{x}/i32, action: (ref{x}/i32) -> T) -> T => action(v)\nlet f = pick\nlet r = make(n@ref, f)")]
+    [InlineData("Closure", "func make<T> {origin x} (v: ref{x}/i32, action: (ref{x}/i32) -> T) -> T => action(v)\nlet c = func (k: ref/i32) => k\nlet r = make(n@ref, c)")]
+    [InlineData("Callable", "func make<T, U, F is Callable<(T) -> U>>(v: T, f: ref/F) -> U\n    return f(v@move)\nlet r = make(n@ref, pick)")]
+    [InlineData("Returned", "func make<T> {origin x} (v: ref{x}/i32, action: (ref{x}/i32) -> T) -> T => action(v)\nfunc g(p: ref/i32) -> ref{p}/i32 => make(p, pick)\nlet r = g(n@ref)")]
     public void AFixedRequiredInputInstantiatesThePerCallInput(string name, string body)
         => ScalarEmissionTest.EmitFixture("OriginSignatureEvidenceFixedInput" + name, "func pick(n: ref/i32) -> ref/i32 => n\nlet n: i32 = 6\n" + body + "\nrequire r@follow == 6 else => $abort(\"fixed input\")", string.Empty);
 
@@ -668,11 +665,11 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     [Fact]
     public void AFixedRequiredInputDecidesNothingElse()
     {
-        var mixed = "func make<T>(v: ref{origin x}/i32, action: (ref{x}/i32, ref/i32) -> T) -> i32 => 1\nfunc both(a: ref/i32, b: ref/i32) -> ref{a and b}/i32 => a\npublic func main() -> ()\n    let n: i32 = 6\n    let r = make(n@ref, both)\n";
+        var mixed = "func make<T> {origin x} (v: ref{x}/i32, action: (ref{x}/i32, ref/i32) -> T) -> i32 => 1\nfunc both(a: ref/i32, b: ref/i32) -> ref{a and b}/i32 => a\npublic func main() -> ()\n    let n: i32 = 6\n    let r = make(n@ref, both)\n";
         var error = Assert.Single(DiagnosticCorpus.Check(mixed).Diagnostics);
         Assert.Equal((nameof(DiagnosticCode.MissingOriginBinding_Kd), "make(n@ref, both)", "only a per-call Origin of both would satisfy T"), (error.Code, Text(mixed, error.Span), error.Label));
 
-        var escape = "func pick(n: ref/i32) -> ref/i32 => n\nfunc make<T>(v: ref{origin x}/i32, action: (ref{x}/i32) -> T) -> T => action(v)\nfunc g() -> ref{static}/i32\n    let local: i32 = 6\n    return make(local@ref, pick)\n" +
+        var escape = "func pick(n: ref/i32) -> ref/i32 => n\nfunc make<T> {origin x} (v: ref{x}/i32, action: (ref{x}/i32) -> T) -> T => action(v)\nfunc g() -> ref{static}/i32\n    let local: i32 = 6\n    return make(local@ref, pick)\n" +
             "func h(p: ref/i32, q: ref/i32) -> ref{q}/i32 => make(p, pick)\npublic func main() -> ()\n    Console.writeLine(\"\\(g()@follow)\")\n";
         var rejected = DiagnosticCorpus.Check(escape);
         Assert.False(rejected.Accepted);
@@ -690,7 +687,7 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     // forms of an anonymous function and a Function value (anonfixed, fvfixedm, fvparam, fvret) are valid and wait for the stand-in of
     // those kinds (G1037, the open issue PLAN G379 (a) opens).
     [Theory]
-    [InlineData("guard", "anonfixed", "func make<T>(v: ref{origin x}/i32, action: (ref{x}/i32) -> T) -> T => action(v)\nfunc run()\n    let n: i32 = 6\n    let r = make(n@ref, func (k: ref/i32) -> ref/i32 => k)\n    require r@follow == 6 else => $abort(\"fixed input\")\n", "")]
+    [InlineData("guard", "anonfixed", "func make<T> {origin x} (v: ref{x}/i32, action: (ref{x}/i32) -> T) -> T => action(v)\nfunc run()\n    let n: i32 = 6\n    let r = make(n@ref, func (k: ref/i32) -> ref/i32 => k)\n    require r@follow == 6 else => $abort(\"fixed input\")\n", "")]
     [InlineData("guard", "anonmake", "func make<T>(action: (ref/i32) -> T) -> i32 => 7\nfunc run()\n    let m = make(func (k: ref/i32) -> ref/i32 => k)\n", "UnprovenOriginContract_Kd: let m = make(func (k: ref/i32) -> ref/i32 => k)")]
     [InlineData("G1037", "fvfixedm", Pick + FixedMake + "func run()\n    let n: i32 = 6\n    let fv: (ref/i32) -> ref/i32 = pick\n    let r = make(n@ref, fv@move)\n    require r@follow == 6 else => $abort(\"fixed input\")\n", "", Explicit = true)]
     [InlineData("G1037", "fvparam", FixedMake + "func use(fv: (ref/i32) -> ref/i32) -> i32\n    let n: i32 = 6\n    let r = make(n@ref, fv@move)\n    return r@follow\n", "", Explicit = true)]
@@ -732,8 +729,8 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     // never solves a slot; otherwise `s` would outlive the environment that `c@move` destroys. A captured shared reference keeps its
     // external Origin, so it is evidence, and the result keeps the Loan of x.
     [Theory]
-    [InlineData("func make<T, F>(f: ref/F) -> T\n    F is Callable<() -> T>\n    return f()\n", "    let s = make(c@ref)\n    let d = c@move\n")]
-    [InlineData("func make<T, F>(f: F) -> T\n    F is Callable<() -> T>\n    return f()\n", "    let s = make(c@move)\n")]
+    [InlineData("func make<T, F is Callable<() -> T>>(f: ref/F) -> T\n    return f()\n", "    let s = make(c@ref)\n    let d = c@move\n")]
+    [InlineData("func make<T, F is Callable<() -> T>>(f: F) -> T\n    return f()\n", "    let s = make(c@move)\n")]
     public void AnEnvironmentResultIsNoSlotEvidence(string declaration, string body)
     {
         var source = declaration + EnvironmentClosure + body + "    Console.writeLine(\"\\(s[0])\")\n";
@@ -749,10 +746,10 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
             argument => Assert.Equal(("argument", call[5..^1]), (argument.Role, Text(source, argument.Span))),
             slot => Assert.Equal(("declaration", "T"), (slot.Role, Text(source, slot.Span))));
 
-        var valid = "func make<T, F>(f: ref/F) -> T\n    F is Callable<() -> T>\n    return f()\npublic func main() -> ()\n    var x: i32 = 5\n    let r = x@ref\n    let c = func [r] () => r\n    let s = make(c@ref)\n    x = 6\n    Console.writeLine(\"\\(s@follow)\")\n";
+        var valid = "func make<T, F is Callable<() -> T>>(f: ref/F) -> T\n    return f()\npublic func main() -> ()\n    var x: i32 = 5\n    let r = x@ref\n    let c = func [r] () => r\n    let s = make(c@ref)\n    x = 6\n    Console.writeLine(\"\\(s@follow)\")\n";
         var conflict = Assert.Single(DiagnosticCorpus.Check(valid).Diagnostics);
         Assert.Equal((nameof(DiagnosticCode.ComparisonLoanConflict_Kd), "x = 6"), (conflict.Code, Text(valid, conflict.Span)));
-        ScalarEmissionTest.EmitFixture("OriginSignatureEvidenceCapturedReference", "func make<T, F>(f: ref/F) -> T\n    F is Callable<() -> T>\n    return f()\nlet x: i32 = 5\nlet r = x@ref\nlet c = func [r] () => r\nlet s = make(c@ref)\nrequire s@follow == 5 else => $abort(\"captured\")", string.Empty);
+        ScalarEmissionTest.EmitFixture("OriginSignatureEvidenceCapturedReference", "func make<T, F is Callable<() -> T>>(f: ref/F) -> T\n    return f()\nlet x: i32 = 5\nlet r = x@ref\nlet c = func [r] () => r\nlet s = make(c@ref)\nrequire s@follow == 5 else => $abort(\"captured\")", string.Empty);
     }
 
     // SPEC 7.7.4, 10.1, 23.1.1: the same result at an erased parameter depends on the hidden receiver, whatever its Origins are, so the erasure does not apply.
@@ -771,7 +768,7 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     [Fact]
     public void AnUnsubstitutedResultOriginCarriesNoEnvironmentJudgment()
     {
-        var source = "func make<T, F>(f: ref/F, o: Option<ref{origin s}/i32>) -> Option<ref{s}/i32>\n    F is Callable<() -> T>\n    return o@move\npublic func main() -> ()\n    let values: Array<i32> = [11, 22]\n    let c = func [values@move] () => values@ref\n    let r = make(c@ref, .None)\n";
+        var source = "func make<T, F is Callable<() -> T>> {origin s} (f: ref/F, o: Option<ref{s}/i32>) -> Option<ref{s}/i32>\n    return o@move\npublic func main() -> ()\n    let values: Array<i32> = [11, 22]\n    let c = func [values@move] () => values@ref\n    let r = make(c@ref, .None)\n";
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
         Assert.Equal(
             (nameof(DiagnosticCode.UnprovenConstraint_Kd), "make(c@ref, .None)", "Call make requires F is Callable<() -> T>; this condition cannot be proven for closure () -> ref/Array<i32>"),
@@ -784,8 +781,8 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     // argument (`n: i32`) or the expected result binds T, the closure's result part is matched by no inference; the Callable Constraint
     // at F judges it and refutes it (SPEC 8.10), so the candidate is inapplicable whatever position stays open (U's Literal).
     [Theory]
-    [InlineData("func make<T, U, F>(f: ref/F, t: T, u: U) -> T\n    F is Callable<() -> T>\n    return t@move\n", "    let n: i32 = 1\n    let r = make(c@ref, n, 2)\n")]
-    [InlineData("func make<T, U, F>(f: ref/F, u: U) -> T\n    F is Callable<() -> T>\n    return $abort(\"x\")\n", "    let r: i32 = make(c@ref, 2)\n")]
+    [InlineData("func make<T, U, F is Callable<() -> T>>(f: ref/F, t: T, u: U) -> T\n    return t@move\n", "    let n: i32 = 1\n    let r = make(c@ref, n, 2)\n")]
+    [InlineData("func make<T, U, F is Callable<() -> T>>(f: ref/F, u: U) -> T\n    return $abort(\"x\")\n", "    let r: i32 = make(c@ref, 2)\n")]
     public void AnEnvironmentResultDecidesOnlyAnUnsolvedSlot(string declaration, string body)
     {
         var source = declaration + EnvironmentClosure + body;
@@ -801,7 +798,7 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     [Fact]
     public void ABoundSlotsReferenceIsJudgedByTheCallableProof()
     {
-        var source = "func make<T, U, F>(f: ref/F, t: T, u: U) -> T\n    F is Callable<() -> T>\n    return t@move\n" + EnvironmentClosure +
+        var source = "func make<T, U, F is Callable<() -> T>>(f: ref/F, t: T, u: U) -> T\n    return t@move\n" + EnvironmentClosure +
             "    let w: Array<i32> = [1]\n    let n = w@ref\n    let r = make(c@ref, n, 2)\n";
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
         Assert.Equal((nameof(DiagnosticCode.UnprovenConstraint_Kd), "c@ref"), (error.Code, Text(source, error.Span)));
@@ -812,9 +809,9 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     // candidate is judged by its proof: refuted (SPEC 8.10), so the overload applies (rows 1-2), or proven for a closure whose result is
     // not over its environment (row 3).
     [Theory]
-    [InlineData("func make<T, U, F>(f: ref/F, t: T, u: U) -> i32\n    F is Callable<() -> T>\n    return 1\nfunc make<F>(f: ref/F, t: i32, u: i64) -> i32\n    return 2\n" + EnvironmentClosure, "    let n: i32 = 1\n    let r = make(c@ref, n, 2)\n")]
-    [InlineData("func make<T, U, F>(f: ref/F, u: U) -> T\n    F is Callable<() -> T>\n    return $abort(\"x\")\nfunc make<F>(f: ref/F, u: i64) -> i32\n    return 2\n" + EnvironmentClosure, "    let r: i32 = make(c@ref, 2)\n")]
-    [InlineData("func make<T, U, F>(f: ref/F, t: T, u: U) -> T\n    F is Callable<() -> T>\n    return t@move\npublic func main() -> ()\n    let c = func [] () => 5\n", "    let n: i32 = 1\n    let r = make(c@ref, n, 2)\n")]
+    [InlineData("func make<T, U, F is Callable<() -> T>>(f: ref/F, t: T, u: U) -> i32\n    return 1\nfunc make<F>(f: ref/F, t: i32, u: i64) -> i32\n    return 2\n" + EnvironmentClosure, "    let n: i32 = 1\n    let r = make(c@ref, n, 2)\n")]
+    [InlineData("func make<T, U, F is Callable<() -> T>>(f: ref/F, u: U) -> T\n    return $abort(\"x\")\nfunc make<F>(f: ref/F, u: i64) -> i32\n    return 2\n" + EnvironmentClosure, "    let r: i32 = make(c@ref, 2)\n")]
+    [InlineData("func make<T, U, F is Callable<() -> T>>(f: ref/F, t: T, u: U) -> T\n    return t@move\npublic func main() -> ()\n    let c = func [] () => 5\n", "    let n: i32 = 1\n    let r = make(c@ref, n, 2)\n")]
     public void ABoundEnvironmentSlotLeavesTheCandidateToItsProof(string declarations, string body)
         => Assert.Empty(DiagnosticCorpus.Check(declarations + body).Diagnostics);
 
@@ -828,7 +825,7 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     [InlineData("g: ref/G, f: ref/F", "e@ref, c@ref", true)]
     public void TheEnvironmentJudgmentIsChosenBySlotOrder(string closures, string arguments, bool overload)
     {
-        var source = "func make<T, U, V, F, G>(" + closures + ", t: T, v: V) -> i32\n    F is Callable<() -> T>\n    G is Callable<() -> U>\n    return 1\n" +
+        var source = "func make<T, U, V, F is Callable<() -> T>, G is Callable<() -> U>>(" + closures + ", t: T, v: V) -> i32\n    return 1\n" +
             (overload ? "func make<F, G>(" + closures + ", t: i32, v: i64) -> i32\n    return 2\n" : string.Empty) + EnvironmentClosure +
             "    let w: Array<i32> = [1]\n    let e = func [w@move] () => w@ref\n    let n: i32 = 1\n    let r = make(" + arguments + ", n, 2)\n";
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
@@ -858,8 +855,8 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     [Fact]
     public void WarmFixedInputInstantiationAllocatesNothing()
     {
-        var c = MinimalEmissionTest.Analyze("func pick(n: ref/i32) -> ref/i32 => n\nfunc make<T>(v: ref{origin x}/i32, action: (ref{x}/i32) -> T) -> T => action(v)\nfunc make2<T, U, F>(v: T, f: ref/F) -> U\n    F is Callable<(T) -> U>\n    return f(v@move)\n" +
-            "func rank<F>(f: ref/F, k: i64) -> i32\n    F is Callable<(i32) -> i32>\n    return 1\nfunc rank<F>(f: ref/F, k: i32) -> i32\n    F is Callable<(ref/i32) -> ref/i32>\n    return 2\nlet n: i32 = 6\n" +
+        var c = MinimalEmissionTest.Analyze("func pick(n: ref/i32) -> ref/i32 => n\nfunc make<T> {origin x} (v: ref{x}/i32, action: (ref{x}/i32) -> T) -> T => action(v)\nfunc make2<T, U, F is Callable<(T) -> U>>(v: T, f: ref/F) -> U\n    return f(v@move)\n" +
+            "func rank<F is Callable<(i32) -> i32>>(f: ref/F, k: i64) -> i32\n    return 1\nfunc rank<F is Callable<(ref/i32) -> ref/i32>>(f: ref/F, k: i32) -> i32\n    return 2\nlet n: i32 = 6\n" +
             "require make(n@ref, pick)@follow + make2(n@ref, pick)@follow + rank(pick, 1) == 14 else => $abort(\"warm\")");
         var valid = true;
         Assert.Equal(0, AllocationMeasurement.Measure(() => valid &= c.Bind().IsComplete));
@@ -872,7 +869,7 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     [Fact]
     public void WarmSignatureInferenceAndEmissionAllocateNothing()
     {
-        const string Source = "func answer() -> i32 => 42\nfunc invoke<T, F>(f: ref/F) -> T\n    F is Callable<() -> T>\n    return f()\nrequire invoke(answer) == 42 else => $abort(\"warm\")";
+        const string Source = "func answer() -> i32 => 42\nfunc invoke<T, F is Callable<() -> T>>(f: ref/F) -> T\n    return f()\nrequire invoke(answer) == 42 else => $abort(\"warm\")";
         var c = MinimalEmissionTest.Analyze(Source);
         var valid = true;
         Assert.Equal(0, AllocationMeasurement.Measure(() => valid &= c.Bind().IsComplete));
@@ -995,8 +992,8 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     // acceptance move). p3x (I) conflicts at T' (10.8: `ref/i32` against T): NoApplicableOverload_Kd, where dev's UnboundTypeArgument_Kd
     // rested on F's unbound slot (counted by code).
     [Theory]
-    [InlineData("G1516", "p3", "func f<T, F>(g: ref/F) -> i32\n    F is Callable<() -> T>\n    return f(g)\n", "")]
-    [InlineData("G1516", "p3x", "func f<T, F>(g: ref/F, t: ref/T, n: ref/i32) -> i32\n    F is Callable<() -> T>\n    return f(g, n, n)\n", "NoApplicableOverload_Kd: return f(g, n, n)")]
+    [InlineData("G1516", "p3", "func f<T, F is Callable<() -> T>>(g: ref/F) -> i32\n    return f(g)\n", "")]
+    [InlineData("G1516", "p3x", "func f<T, F is Callable<() -> T>>(g: ref/F, t: ref/T, n: ref/i32) -> i32\n    return f(g, n, n)\n", "NoApplicableOverload_Kd: return f(g, n, n)")]
     public void ASelfCallsKnownSignatureBindsItsSlotsFromTheCallers(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
 
@@ -1017,18 +1014,18 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     [InlineData("never-both-i", "", "    let n = both(Job.init(five), Job.init(six))\n", "*: let n = both(Job.init(five), Job.init(six))")]
 
     // F inside a list, a Tuple and two Types more.
-    [InlineData("list-v", "func first<T, F>(jobs: ref/Array<F>) -> T\n    F is Callable<() -> T>\n    return jobs[0]()\n", "    let jobs = [five]\n    let n = first(jobs)\n", "")]
-    [InlineData("list-i", "func first<T, F>(jobs: ref/Array<F>) -> T\n    F is Callable<() -> T>\n    return jobs[0]()\n", "    let jobs = [half]\n    let n = first(jobs)\n", "*: let n = first(jobs)")]
-    [InlineData("tuple-v", "func apply<A, R, F>(call: ref/(F, A)) -> R\n    F is Callable<(ref/A) -> R>\n    return call.0(call.1@ref)\n", "    let call = (len, \"x\")\n    let n = apply(call)\n", "")]
-    [InlineData("tuple-i", "func apply<A, R, F>(call: ref/(F, A)) -> R\n    F is Callable<(ref/A) -> R>\n    return call.0(call.1@ref)\n", "    let call = (len, 8)\n    let n = apply(call)\n", "*: let n = apply(call)")]
-    [InlineData("option-v", "func runAll<T, F>(jobs: ref/Array<Option<Job<F>>>) -> i32\n    F is Callable<() -> T>\n    return 1\n", "    let jobs = [Option.Some(Job.init(five))]\n    let n = runAll(jobs)\n", "")]
-    [InlineData("option-i", "func runAll<T, F>(jobs: ref/Array<Option<Job<F>>>) -> i32\n    F is Callable<() -> T>\n    return 1\n", "    let jobs = [Option.Some(Job.init(half))]\n    let n = runAll(jobs)\n", "*: let n = runAll(jobs)")]
+    [InlineData("list-v", "func first<T, F is Callable<() -> T>>(jobs: ref/Array<F>) -> T\n    return jobs[0]()\n", "    let jobs = [five]\n    let n = first(jobs)\n", "")]
+    [InlineData("list-i", "func first<T, F is Callable<() -> T>>(jobs: ref/Array<F>) -> T\n    return jobs[0]()\n", "    let jobs = [half]\n    let n = first(jobs)\n", "*: let n = first(jobs)")]
+    [InlineData("tuple-v", "func apply<A, R, F is Callable<(ref/A) -> R>>(call: ref/(F, A)) -> R\n    return call.0(call.1@ref)\n", "    let call = (len, \"x\")\n    let n = apply(call)\n", "")]
+    [InlineData("tuple-i", "func apply<A, R, F is Callable<(ref/A) -> R>>(call: ref/(F, A)) -> R\n    return call.0(call.1@ref)\n", "    let call = (len, 8)\n    let n = apply(call)\n", "*: let n = apply(call)")]
+    [InlineData("option-v", "func runAll<T, F is Callable<() -> T>>(jobs: ref/Array<Option<Job<F>>>) -> i32\n    return 1\n", "    let jobs = [Option.Some(Job.init(five))]\n    let n = runAll(jobs)\n", "")]
+    [InlineData("option-i", "func runAll<T, F is Callable<() -> T>>(jobs: ref/Array<Option<Job<F>>>) -> i32\n    return 1\n", "    let jobs = [Option.Some(Job.init(half))]\n    let n = runAll(jobs)\n", "*: let n = runAll(jobs)")]
 
     // A kept anonymous function gives its completed signature (10.5.1: the constructor's call is typed by itself); one that is itself the
     // argument gives none (10.5.4).
     [InlineData("closure-let-v", "", "    let start = 5\n    let job = Job.init(func [start] () => start + 1)\n    let n = run(job)\n", "")]
     [InlineData("closure-inline-v", "", "    let start = 5\n    let n = run(Job.init(func [start] () => start + 1))\n", "")]
-    [InlineData("closure-i", "func call<T, F>(f: F) -> T\n    F is Callable<() -> T>\n    return f()\n", "    let n = call(func () => 5)\n", "*: let n = call(func () => 5)")]
+    [InlineData("closure-i", "func call<T, F is Callable<() -> T>>(f: F) -> T\n    return f()\n", "    let n = call(func () => 5)\n", "*: let n = call(func () => 5)")]
     [InlineData("closure-type-i", "", "    let start = 5\n    let n: string = run(Job.init(func [start] () => start + 1))\n", "*: let n: string = run(Job.init(func [start] () => start + 1))")]
 
     // A constructor, also of a nested struct, and one whose slots are solved again (10.8.1): the borrow that the kept function lends stays.
@@ -1036,29 +1033,29 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     [InlineData("ctor-i", KeptAside, "    let r = Runner.init(Job.init(half))\n", "*: let r = Runner.init(Job.init(half))")]
     [InlineData("ctor-lend-v", KeptAside, "    let t = \"aa\"\n    let k = Answer.init(Job.init(same), t@ref)\n    match k.value\n        .Some(let s) => Console.writeLine(s)\n        .None => ()\n    eat(t@move)\n", "")]
     [InlineData("ctor-lend-i", KeptAside, "    let t = \"aa\"\n    let k = Answer.init(Job.init(same), t@ref)\n    eat(t@move)\n    match k.value\n        .Some(let s) => Console.writeLine(s)\n        .None => ()\n", "*: eat(t@move)")]
-    [InlineData("ctor-nested-v", KeptAside + "func make<T, F>(job: Job<F>) -> Outer<T, F>.Inner\n    F is Callable<() -> T>\n    return Outer<T, F>.Inner.init(job@move)\n", "    let r = make(Job.init(five))\n    let n: i32 = r.run()\n", "")]
-    [InlineData("ctor-nested-i", KeptAside + "func make<T, F>(job: Job<F>) -> Outer<T, F>.Inner\n    F is Callable<() -> T>\n    return Outer<T, F>.Inner.init(job@move)\n", "    let r = make(Job.init(half))\n", "*: let r = make(Job.init(half))")]
+    [InlineData("ctor-nested-v", KeptAside + "func make<T, F is Callable<() -> T>>(job: Job<F>) -> Outer<T, F>.Inner\n    return Outer<T, F>.Inner.init(job@move)\n", "    let r = make(Job.init(five))\n    let n: i32 = r.run()\n", "")]
+    [InlineData("ctor-nested-i", KeptAside + "func make<T, F is Callable<() -> T>>(job: Job<F>) -> Outer<T, F>.Inner\n    return Outer<T, F>.Inner.init(job@move)\n", "    let r = make(Job.init(half))\n", "*: let r = make(Job.init(half))")]
 
     // Origins (15.3.6): the result holds what the signature lends, no more; a slot that S's own per-call Origin alone would bind has none.
     [InlineData("lend-v", "", "    let t = \"aa\"\n    let r = fire(Job.init(same), t@ref)\n    Console.writeLine(r)\n    eat(t@move)\n", "")]
     [InlineData("lend-i", "", "    let t = \"aa\"\n    let r = fire(Job.init(same), t@ref)\n    eat(t@move)\n    Console.writeLine(r)\n", "*: eat(t@move)")]
-    [InlineData("percall-v", "func ask<R, F>(job: ref/Job<F>) -> i32\n    F is Callable<(ref/string) -> R>\n    return 1\n", "    let n = ask(Job.init(len))\n", "")]
-    [InlineData("percall-i", "func ask<R, F>(job: ref/Job<F>) -> i32\n    F is Callable<(ref/string) -> R>\n    return 1\n", "    let n = ask(Job.init(same))\n", "MissingOriginBinding_Kd: let n = ask(Job.init(same))")]
+    [InlineData("percall-v", "func ask<R, F is Callable<(ref/string) -> R>>(job: ref/Job<F>) -> i32\n    return 1\n", "    let n = ask(Job.init(len))\n", "")]
+    [InlineData("percall-i", "func ask<R, F is Callable<(ref/string) -> R>>(job: ref/Job<F>) -> i32\n    return 1\n", "    let n = ask(Job.init(same))\n", "MissingOriginBinding_Kd: let n = ask(Job.init(same))")]
     [InlineData("two-v", KeptTwo, "    let t = \"aa\"\n    let u = \"bb\"\n    let r = each(Rules.init(same, len), t@ref, u@ref)\n    eat(u@move)\n    Console.writeLine(r.0)\n", "")]
     [InlineData("two-i", KeptTwo, "    let t = \"aa\"\n    let u = \"bb\"\n    let r = each(Rules.init(same, len), t@ref, u@ref)\n    eat(t@move)\n    Console.writeLine(r.0)\n", "*: eat(t@move)")]
 
     // S is one signature (10.5.2); its closed parts refute a candidate whose slot stays unbound; a function reference (10.5.3).
-    [InlineData("one-signature-v", "func again<T, F>(job: ref/Job<F>) -> T\n    F is Callable<() -> T>\n    F is Callable<uniq, () -> T>\n    return job.work()\n", "    let n = again(Job.init(five))\n", "")]
-    [InlineData("two-signatures-i", "func again<T, F>(job: ref/Job<F>) -> T\n    F is Callable<() -> T>\n    F is Callable<(i32) -> T>\n    return job.work()\n", "    let n = again(Job.init(five))\n", "*: let n = again(Job.init(five))")]
+    [InlineData("one-signature-v", "func again<T, F is Callable<() -> T> and Callable<uniq, () -> T>>(job: ref/Job<F>) -> T\n    return job.work()\n", "    let n = again(Job.init(five))\n", "")]
+    [InlineData("two-signatures-i", "func again<T, F is Callable<() -> T> and Callable<(i32) -> T>>(job: ref/Job<F>) -> T\n    return job.work()\n", "    let n = again(Job.init(five))\n", "*: let n = again(Job.init(five))")]
     [InlineData("closed-part-v", KeptOverloads, "    let n = pick((take, 1))\n", "")]
     [InlineData("closed-part-i", KeptOverloads, "    let n = pick((wide, 1))\n", "*: let n = pick((wide, 1))")]
-    [InlineData("reference-v", "func show<T, F>(job: ref/Job<F>) -> ()\n    F is Callable<() -> T>\n    T is Utf8Format\n    Console.writeLine(\"\\(job.work())\")\n", "    let f: (ref/Job<() -> i32>) -> () = show\n", "")]
-    [InlineData("reference-i", "func show<T, F>(job: ref/Job<F>) -> ()\n    F is Callable<() -> T>\n    T is Utf8Format\n    Console.writeLine(\"\\(job.work())\")\n", "    let f: (ref/Job<() -> Job<i32>>) -> () = show\n", "*: let f: (ref/Job<() -> Job<i32>>) -> () = show")]
-    [InlineData("reference-direct-v", "func show<T, F>(f: F) -> ()\n    F is Callable<() -> T>\n    T is Utf8Format\n    Console.writeLine(\"\\(f())\")\n", "    let f: (() -> i32) -> () = show\n", "")]
+    [InlineData("reference-v", "func show<T is Utf8Format, F is Callable<() -> T>>(job: ref/Job<F>) -> ()\n    Console.writeLine(\"\\(job.work())\")\n", "    let f: (ref/Job<() -> i32>) -> () = show\n", "")]
+    [InlineData("reference-i", "func show<T is Utf8Format, F is Callable<() -> T>>(job: ref/Job<F>) -> ()\n    Console.writeLine(\"\\(job.work())\")\n", "    let f: (ref/Job<() -> Job<i32>>) -> () = show\n", "*: let f: (ref/Job<() -> Job<i32>>) -> () = show")]
+    [InlineData("reference-direct-v", "func show<T is Utf8Format, F is Callable<() -> T>>(f: F) -> ()\n    Console.writeLine(\"\\(f())\")\n", "    let f: (() -> i32) -> () = show\n", "")]
 
     // 7.4.4: a signature in one candidate alone is an additional source of T, no common one.
-    [InlineData("correlation-v", "func over<T, F>(job: ref/Job<F>, other: T, ready: bool) -> i32\n    F is Callable<() -> T>\n    return 1\nfunc over<T, F>(job: ref/Job<F>, other: T) -> i32\n    F is Callable<() -> T>\n    return 2\n", "    let n = over(Job.init(five), 7, true)\n", "")]
-    [InlineData("correlation-i", "func again<V>(v: V) -> V => v@move\nfunc over<T, F>(job: ref/Job<F>, other: T, ready: bool) -> i32\n    F is Callable<() -> T>\n    return 1\nfunc over<T, F>(job: ref/Job<F>, other: T) -> i32 => 2\n", "    let n = over(Job.init(five), again(7), true)\n", "UnprovenAcquisitionCorrelation_Kd: let n = over(Job.init(five), again(7), true)")]
+    [InlineData("correlation-v", "func over<T, F is Callable<() -> T>>(job: ref/Job<F>, other: T, ready: bool) -> i32\n    return 1\nfunc over<T, F is Callable<() -> T>>(job: ref/Job<F>, other: T) -> i32\n    return 2\n", "    let n = over(Job.init(five), 7, true)\n", "")]
+    [InlineData("correlation-i", "func again<V>(v: V) -> V => v@move\nfunc over<T, F is Callable<() -> T>>(job: ref/Job<F>, other: T, ready: bool) -> i32\n    return 1\nfunc over<T, F>(job: ref/Job<F>, other: T) -> i32 => 2\n", "    let n = over(Job.init(five), again(7), true)\n", "UnprovenAcquisitionCorrelation_Kd: let n = over(Job.init(five), again(7), true)")]
     public void AKeptFunctionBindsWhatItsConstraintSaysOfIt(string form, string declarations, string body, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, declarations + Kept + body, records);
 
@@ -1066,7 +1063,7 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     // an i64 that a written 0 takes, a borrow kept by a constructor, and a helper kept as a function value.
     [Fact]
     public void KeptFunctionsRunAtTheTypesTheyBind()
-        => ScalarEmissionTest.EmitFixture("CallableSignatureKept", KeptTwo + KeptAside + "struct Item\n    public let n: i32\n    public init(n: i32) => self.n = n\n    drop => Console.writeLine(\"drop\")\nfunc make() -> Item => Item.init(4)\nstruct Counter<F>\n    public var work: F\n    public init(work: F) => self.work = work@move\nfunc next<T, F>(job: uniq/Counter<F>) -> T\n    F is Callable<uniq, () -> T>\n    return job.work()\nfunc show<T, F>(job: ref/Job<F>) -> ()\n    F is Callable<() -> T>\n    T is Utf8Format\n    Console.writeLine(\"\\(job.work())\")\n" + Kept + "    let start = 5\n    let made = run(Job.init(make))\n    Console.writeLine(\"\\(made.n) \\(run(Job.init(func [start] () => start + 1))) \\(Job.init(five).answer())\")\n    let t = \"text\"\n    let u = \"gone\"\n    let pair = each(Rules.init(same, len), t@ref, u@ref)\n    eat(u@move)\n    Console.writeLine(pair.0)\n    var n = 0\n    let count = func [var n] () -> i32\n        n += 1\n        return n\n    var counter = Counter.init(count@move)\n    _ = next(counter@uniq)\n    Console.writeLine(\"\\(next(counter@uniq)) \\(runOr(Job.init(six), 0, true)) \\(pair.1)\")\n    let kept = Answer.init(Job.init(same), t@ref)\n    match kept.value\n        .Some(let s) => Console.writeLine(s)\n        .None => ()\n    let f: (ref/Job<() -> i32>) -> () = show\n    let erased: () -> i32 = five\n    f(Job.init(erased@move))\n", "4 6 5\ntext\n2 6 2\ntext\n5\ndrop\n");
+        => ScalarEmissionTest.EmitFixture("CallableSignatureKept", KeptTwo + KeptAside + "struct Item\n    public let n: i32\n    public init(n: i32) => self.n = n\n    drop => Console.writeLine(\"drop\")\nfunc make() -> Item => Item.init(4)\nstruct Counter<F>\n    public var work: F\n    public init(work: F) => self.work = work@move\nfunc next<T, F is Callable<uniq, () -> T>>(job: uniq/Counter<F>) -> T\n    return job.work()\nfunc show<T is Utf8Format, F is Callable<() -> T>>(job: ref/Job<F>) -> ()\n    Console.writeLine(\"\\(job.work())\")\n" + Kept + "    let start = 5\n    let made = run(Job.init(make))\n    Console.writeLine(\"\\(made.n) \\(run(Job.init(func [start] () => start + 1))) \\(Job.init(five).answer())\")\n    let t = \"text\"\n    let u = \"gone\"\n    let pair = each(Rules.init(same, len), t@ref, u@ref)\n    eat(u@move)\n    Console.writeLine(pair.0)\n    var n = 0\n    let count = func [var n] () -> i32\n        n += 1\n        return n\n    var counter = Counter.init(count@move)\n    _ = next(counter@uniq)\n    Console.writeLine(\"\\(next(counter@uniq)) \\(runOr(Job.init(six), 0, true)) \\(pair.1)\")\n    let kept = Answer.init(Job.init(same), t@ref)\n    match kept.value\n        .Some(let s) => Console.writeLine(s)\n        .None => ()\n    let f: (ref/Job<() -> i32>) -> () = show\n    let erased: () -> i32 = five\n    f(Job.init(erased@move))\n", "4 6 5\ntext\n2 6 2\ntext\n5\ndrop\n");
 
     // SPEC 7.7.4, 23.1: a kept closure whose result borrows its own environment gives T nothing, and the record names the argument that holds
     // the closure, never the callee's F.
@@ -1084,14 +1081,14 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     [Theory]
     [InlineData("result-i", "func first<B>(f: (ref/i32) -> B, x: ref/i32) -> B => f(x)\nfunc go(n: ref/i32)\n    let z = first(func [] (n: ref/i32) -> ref/i32 => n, n)\n", "UnprovenOriginContract_Kd: let z = first(func [] (n: ref/i32) -> ref/i32 => n, n)")]
     [InlineData("value-first-i", "func first<B>(x: ref/i32, f: (ref/i32) -> B) -> B => f(x)\nfunc go(n: ref/i32)\n    let z = first(n, func [] (n: ref/i32) -> ref/i32 => n)\n", "UnprovenOriginContract_Kd: let z = first(n, func [] (n: ref/i32) -> ref/i32 => n)")]
-    [InlineData("callable-i", "func first<B, F>(f: F, x: ref/i32) -> B\n    F is Callable<ref, (ref/i32) -> B>\n    return f(x)\nfunc go(n: ref/i32)\n    let z = first(func [] (n: ref/i32) -> ref/i32 => n, n)\n", "MissingOriginBinding_Kd: let z = first(func [] (n: ref/i32) -> ref/i32 => n, n)")]
-    [InlineData("inner-written-i", "func first<T, B>(f: (ref/T) -> B, x: ref/T) -> B => f(x)\nfunc go(a: ref{origin s}/i32)\n    let v = a\n    let z = first(func [] (n: ref/ref{s}/i32) -> ref/ref{s}/i32 => n, v@ref)\n", "UnprovenOriginContract_Kd: let z = first(func [] (n: ref/ref{s}/i32) -> ref/ref{s}/i32 => n, v@ref)")]
-    [InlineData("inner-written-v", "func first<T, B>(f: (ref/T) -> B, x: ref/T) -> B => f(x)\nfunc go(a: ref{origin s}/i32, b: ref{s}/i32) -> ref{s}/i32\n    var v = a\n    let z = first(func [] (n: ref/ref{s}/i32) -> ref{s}/i32 => n@follow, v@ref)\n    v = b\n    return z\n", "")]
+    [InlineData("callable-i", "func first<B, F is Callable<ref, (ref/i32) -> B>>(f: F, x: ref/i32) -> B\n    return f(x)\nfunc go(n: ref/i32)\n    let z = first(func [] (n: ref/i32) -> ref/i32 => n, n)\n", "MissingOriginBinding_Kd: let z = first(func [] (n: ref/i32) -> ref/i32 => n, n)")]
+    [InlineData("inner-written-i", "func first<T, B>(f: (ref/T) -> B, x: ref/T) -> B => f(x)\nfunc go(a: ref/i32)\n    let v = a\n    let z = first(func [] (n: ref/ref{a}/i32) -> ref/ref{a}/i32 => n, v@ref)\n", "UnprovenOriginContract_Kd: let z = first(func [] (n: ref/ref{a}/i32) -> ref/ref{a}/i32 => n, v@ref)")]
+    [InlineData("inner-written-v", "func first<T, B>(f: (ref/T) -> B, x: ref/T) -> B => f(x)\nfunc go {origin s} (a: ref{s}/i32, b: ref{s}/i32) -> ref{s}/i32\n    var v = a\n    let z = first(func [] (n: ref/ref{s}/i32) -> ref{s}/i32 => n@follow, v@ref)\n    v = b\n    return z\n", "")]
     [InlineData("two-omitted-v", "func first<T, B>(f: (ref/T) -> B, x: ref/T) -> B => f(x)\nfunc go(a: ref/i32) -> i32\n    let v = a\n    return first(func [] (n: ref/ref/i32) -> i32 => n@follow@follow, v@ref)\n", "")]
-    [InlineData("kept-v", "func each<T, F>(t: ref/T, f: F)\n    F is Callable<uniq, (ref/T) -> ()>\n    var g = f@move\n    g@uniq(t)\nfunc add(kept: uniq/Array<ref{origin c}/string>, row: ref/Array<ref{origin s}/string>)\n    s outlives c\n    each(row[0]@ref, func [kept] (p: ref/ref{c}/string) => kept.append(p@follow))\n", "")]
-    [InlineData("kept-i", "func each<T, F>(t: ref/T, f: F)\n    F is Callable<uniq, (ref/T) -> ()>\n    var g = f@move\n    g@uniq(t)\nfunc add(kept: uniq/Array<ref{origin c}/ref{origin s}/string>, row: ref{c}/Array<ref{s}/string>)\n    each(row[0]@ref, func [kept] (p: ref/ref{s}/string) => kept.append(p))\n", "UnprovenOriginRelation_Kd: each(row[0]@ref, func [kept] (p: ref/ref{s}/string) => kept.append(p))")]
-    [InlineData("callee-origin-v", "func first<B>(f: (ref{origin o}/i32) -> B, x: ref{o}/i32) -> B => f(x)\nfunc go(n: ref/i32) -> ref{n}/i32 => first(func [] (n: ref/i32) -> ref/i32 => n, n)\n", "")]
-    [InlineData("callee-origin-i", "func first<B>(f: (ref{origin o}/i32) -> B, x: ref{o}/i32) -> B => f(x)\nfunc go() -> i32\n    var m: Array<i32> = [7, 8]\n    let z = first(func [] (n: ref/i32) -> ref/i32 => n, m[0]@ref)\n    m = [1, 2]\n    return z@follow\n", "ComparisonLoanConflict_Kd: m = [1, 2]")]
+    [InlineData("kept-v", "func each<T, F is Callable<uniq, (ref/T) -> ()>>(t: ref/T, f: F)\n    var g = f@move\n    g@uniq(t)\nfunc add {origin c, origin s} (kept: uniq/Array<ref{c}/string>, row: ref/Array<ref{s}/string>)\n    s outlives c\n    each(row[0]@ref, func [kept] (p: ref/ref{c}/string) => kept.append(p@follow))\n", "")]
+    [InlineData("kept-i", "func each<T, F is Callable<uniq, (ref/T) -> ()>>(t: ref/T, f: F)\n    var g = f@move\n    g@uniq(t)\nfunc add {origin c, origin s} (kept: uniq/Array<ref{c}/ref{s}/string>, row: ref{c}/Array<ref{s}/string>)\n    each(row[0]@ref, func [kept] (p: ref/ref{s}/string) => kept.append(p))\n", "UnprovenOriginRelation_Kd: each(row[0]@ref, func [kept] (p: ref/ref{s}/string) => kept.append(p))")]
+    [InlineData("callee-origin-v", "func first<B> {origin o} (f: (ref{o}/i32) -> B, x: ref{o}/i32) -> B => f(x)\nfunc go(n: ref/i32) -> ref{n}/i32 => first(func [] (n: ref/i32) -> ref/i32 => n, n)\n", "")]
+    [InlineData("callee-origin-i", "func first<B> {origin o} (f: (ref{o}/i32) -> B, x: ref{o}/i32) -> B => f(x)\nfunc go() -> i32\n    var m: Array<i32> = [7, 8]\n    let z = first(func [] (n: ref/i32) -> ref/i32 => n, m[0]@ref)\n    m = [1, 2]\n    return z@follow\n", "ComparisonLoanConflict_Kd: m = [1, 2]")]
     public void AHeaderGivesNoSlotAPerCallOrigin(string name, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(name, program + "public func main() => ()\n", records);
 

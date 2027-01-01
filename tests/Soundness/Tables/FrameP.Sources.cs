@@ -10,12 +10,12 @@ internal static partial class FrameP
     // A value that lends its borrow only through a requirement, so that a lender over T needs no other fact of T.
     internal const string LendingValue = """
         contract Lend
-            func lend(self: ref/Self, w: Option<ref{origin x}/Self>) -> ref{x}/i32
+            func lend {origin x} (self: ref/Self, w: Option<ref{x}/Self>) -> ref{x}/i32
         struct Vv {origin a}
             Self is Lend
             public let r: ref{a}/i32
             public init(r: ref{a}/i32) => self.r = r
-            public func lend(self: ref/Self, w: Option<ref{origin x}/Self>) -> ref{x}/i32 => self.r
+            public func lend {origin x} (self: ref/Self, w: Option<ref{x}/Self>) -> ref{x}/i32 => self.r
         """;
 
     internal const string StructWithField = """
@@ -163,13 +163,13 @@ internal static partial class FrameP
             Declarations: LendingValue + "\n" + """
                 contract Sr
                     associate Item
-                    func low(x: Self.Item, w: Option<ref{origin k}/Self.Item>) -> ref{k}/i32
+                    func low {origin k} (x: Self.Item, w: Option<ref{k}/Self.Item>) -> ref{k}/i32
                 struct Sp<s/U>
                     s is owner or ref
                     U is Lend
                     Self is Sr
                     associate Item is s/U
-                    public func low(x: s/U, w: Option<ref{origin k}/(s/U)>) -> ref{k}/i32 => x.lend(.None)
+                    public func low {origin k} (x: s/U, w: Option<ref{k}/(s/U)>) -> ref{k}/i32 => x.lend(.None)
                 """,
             Stored: "T.(Sr).Item",
             StoredConcrete: "s/U",

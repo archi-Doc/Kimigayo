@@ -54,21 +54,21 @@ public partial class OriginRelationDiagnosticTest
         // owed whatever x is, so it is reported at its last edge, once for each of two sources, through two Origins alike, and not where a clause proves
         // it. With x == a the twin owes the same relation, at the row that asks it.
         {
-            Cell + "func f(pa: ref{origin a}/i32, pb: ref{origin b}/i32, mk: () -> Option<(" + Chain + ")>) -> Option<C{origin x}>\n    x outlives zz\n    return .None\n",
+            Cell + "func f {origin a, origin b, origin x} (pa: ref{a}/i32, pb: ref{b}/i32, mk: () -> Option<(" + Chain + ")>) -> Option<C{x}>\n    x outlives zz\n    return .None\n",
             [Unproven + "ref{a}/C{x}"], "x outlives zz", "x outlives a\n    a outlives x", [Unproven + "ref{x}/ref{b}/i32"]
         },
         {
-            Cell + "func f(pa: ref{origin a}/i32, pb: ref{origin b}/i32, pc: ref{origin c}/i32, mk: () -> Option<(" + Chain + ", ref{x}/ref{c}/i32)>) -> Option<C{origin x}>\n" +
+            Cell + "func f {origin a, origin b, origin c, origin x} (pa: ref{a}/i32, pb: ref{b}/i32, pc: ref{c}/i32, mk: () -> Option<(" + Chain + ", ref{x}/ref{c}/i32)>) -> Option<C{x}>\n" +
             "    x outlives zz\n    return .None\n",
             [Unproven + "ref{a}/C{x}", Unproven + "ref{a}/C{x}"], "x outlives zz", "x outlives a\n    a outlives x", [Unproven + "ref{x}/ref{b}/i32", Unproven + "ref{x}/ref{c}/i32"]
         },
         {
-            Cell + "func f(pa: ref{origin a}/i32, pc: ref{origin c}/i32, mk: () -> Option<(" + Hops + ")>) -> Option<(C{origin x}, C{origin y})>\n" +
+            Cell + "func f {origin a, origin c, origin x, origin y} (pa: ref{a}/i32, pc: ref{c}/i32, mk: () -> Option<(" + Hops + ")>) -> Option<(C{x}, C{y})>\n" +
             "    x outlives zz\n    y outlives a\n    a outlives y\n    return .None\n",
             [Unproven + "ref{y}/ref{x}/i32"], "x outlives zz", "x outlives a\n    a outlives x", [Unproven + "ref{x}/ref{c}/i32"]
         },
         {
-            Cell + "func f(pa: ref{origin a}/i32, pb: ref{origin b}/i32, mk: () -> Option<(" + Chain + ")>) -> Option<C{origin x}>\n" +
+            Cell + "func f {origin a, origin b, origin x} (pa: ref{a}/i32, pb: ref{b}/i32, mk: () -> Option<(" + Chain + ")>) -> Option<C{x}>\n" +
             "    b outlives a\n    x outlives zz\n    return .None\n", [], "x outlives zz", "x outlives a\n    a outlives x", []
         },
 
@@ -204,7 +204,7 @@ public partial class OriginRelationDiagnosticTest
     [Fact]
     public void ARowAtAnUnboundOriginRestsOnTheFailedPartWithoutARecord()
     {
-        var c = MinimalEmissionTest.Analyze(Cell + "func f(pa: ref{origin a}/i32, pb: ref{origin b}/i32, mk: () -> Option<(" + Chain + ")>) -> Option<C{origin x}>\n    x outlives zz\n    return .None\n" + Main);
+        var c = MinimalEmissionTest.Analyze(Cell + "func f {origin a, origin b, origin x} (pa: ref{a}/i32, pb: ref{b}/i32, mk: () -> Option<(" + Chain + ")>) -> Option<C{x}>\n    x outlives zz\n    return .None\n" + Main);
         var use = Assert.Single(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<TypeKoto>(), static x => x.ToString() == "ref{x}/ref{b}/i32");
         Assert.Equal((BindingState.Invalid, BindingRequirement.None), (use.StateOf(), use.FailureOf()));
         Assert.DoesNotContain(c.Binding.DerivedIssues, x => ReferenceEquals(x.Node, use));
@@ -222,7 +222,7 @@ public partial class OriginRelationDiagnosticTest
     // Pair's meet is its published formation (O-757 (A); o757 ruling 9.1), so the row gains Pair's use: a signature's nested result,
     // which no premise covers and Binding judges (R4-M162), its two failing operands at one occurrence (a local's use, wr-use-i, is A5's).
     [InlineData("struct Pair {origin a, origin b, origin c}\n    public let x: ref{a}/ref{b and c}/i32\n" +
-        "func take(pa: ref{origin a0}/i32, pb: ref{origin b0}/i32, pc: ref{origin c0}/i32, make: () -> Option<Pair{a: a0, b: b0, c: c0}>) -> ()\n" +
+        "func take {origin a0, origin b0, origin c0} (pa: ref{a0}/i32, pb: ref{b0}/i32, pc: ref{c0}/i32, make: () -> Option<Pair{a: a0, b: b0, c: c0}>) -> ()\n" +
         "    return\n")]
     public void AWarmRebindJudgesDependentChainsWithoutAllocating(string source)
     {
@@ -243,8 +243,8 @@ public partial class OriginRelationDiagnosticTest
         const string Two = "ref{a}/ref{b and c}/i32";
         const string Three = "ref{a}/ref{b and c and d}/i32";
         const string Valid = "ref{a}/i32";
-        static string Use(string name, string premises) => $"func {name}(pa: ref{{origin a0}}/i32, pb: ref{{origin b0}}/i32, pc: ref{{origin c0}}/i32, " +
-            $"pd: ref{{origin d0}}/i32, make: () -> Option<P{{a: a0, b: b0, c: c0, d: d0}}>) -> ()\n{premises}    return\n";
+        static string Use(string name, string premises) => $"func {name} {{origin a0, origin b0, origin c0, origin d0}} (pa: ref{{a0}}/i32, pb: ref{{b0}}/i32, pc: ref{{c0}}/i32, " +
+            $"pd: ref{{d0}}/i32, make: () -> Option<P{{a: a0, b: b0, c: c0, d: d0}}>) -> ()\n{premises}    return\n";
         static string Source(string[] types) => $"struct P {{origin a, origin b, origin c, origin d}}\n    public let x: {types[0]}\n    public let y: {types[1]}\n" +
             Use("take", string.Empty) + Use("keep", "    b0 outlives a0\n    c0 outlives a0\n") + Main;
         static VariableKoto[] Fields(Compilation c) => [.. c.Kotonoha.RootKoto.NestedContainers.Single(static x => x.Name == "P").Members.OfType<VariableKoto>()];

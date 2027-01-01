@@ -43,7 +43,7 @@ public class InheritedPlanReuseTest
     [InlineData("property item: i32 has get", "public computed item: i32\n        get(self: ref/Self) => 1", "x.item")]
     public void InheritedRequirementDispatchUsesItsVerifiedProjection(string requirement, string implementation, string use)
     {
-        var source = "contract C\n    " + requirement + "\nopen struct Base\n    " + implementation + "\nstruct Leaf: Base\n    Self is C\n    public init() => ()\nfunc read<T>(x: ref/T) -> i32\n    T is C\n    return " + use + "\nlet x = Leaf.init()\nrequire read(x@ref) == 1 else => $abort(\"dispatch\")";
+        var source = "contract C\n    " + requirement + "\nopen struct Base\n    " + implementation + "\nstruct Leaf: Base\n    Self is C\n    public init() => ()\nfunc read<T is C>(x: ref/T) -> i32\n    return " + use + "\nlet x = Leaf.init()\nrequire read(x@ref) == 1 else => $abort(\"dispatch\")";
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.True(c.Analysis.IsVerified, MinimalEmissionTest.Describe(c));
@@ -87,6 +87,6 @@ public class InheritedPlanReuseTest
         var requirement = getter ? "property view: ref/i32 has get" : "func view(self: ref/Self) -> ref/i32";
         var implementation = getter ? "public computed view: ref/i32\n        get(self: ref/Self) => self.value@ref" : "public func view(self: ref/Self) -> ref/i32 => self.value@ref";
         var use = getter ? "x.view" : "x.view()";
-        return "contract C\n    " + requirement + "\nopen struct Base<T>\n    public var value: i32 = 42\n    " + implementation + "\nopen struct Middle<U>: Base<U>\n    protected init() => ()\nstruct Leaf<V>: Middle<V>\n    Self is C\n    public let extra: i64 = 7\n    public init() => ()\nfunc read<X>(x: ref/X) -> ref/i32\n    X is C\n    return " + use + "\nvar x = Leaf<bool>.init()\nlet r = read(x@ref)\n";
+        return "contract C\n    " + requirement + "\nopen struct Base<T>\n    public var value: i32 = 42\n    " + implementation + "\nopen struct Middle<U>: Base<U>\n    protected init() => ()\nstruct Leaf<V>: Middle<V>\n    Self is C\n    public let extra: i64 = 7\n    public init() => ()\nfunc read<X is C>(x: ref/X) -> ref/i32\n    return " + use + "\nvar x = Leaf<bool>.init()\nlet r = read(x@ref)\n";
     }
 }

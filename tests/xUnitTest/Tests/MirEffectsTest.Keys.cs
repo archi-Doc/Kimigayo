@@ -24,7 +24,7 @@ public sealed partial class MirEffectsTest
             "group G\n    public var x: i32 = 0\n    public var y: i32 = 0\nfunc writeX() => G.x = 1\nfunc readY() -> i32 => G.y\n" +
             "func both() -> i32\n    writeX()\n    return readY()\nfunc plain() -> i32 => 1\nstruct Noisy\n    public var n: i32 = 0\n" +
             "    drop => G.x = 2\nfunc caller(action: () -> ())\n    writeX()\n    _ = readY()\n    _ = both()\n    _ = plain()\n    action()\n" +
-            "    let noisy = Noisy.init()\nfunc anyCall<F>(f: ref/F)\n    F is Callable<() -> ()>\n    f()\nfunc confinedCall<F>(f: ref/F)\n" +
+            "    let noisy = Noisy.init()\nfunc anyCall<F is Callable<() -> ()>>(f: ref/F)\n    f()\nfunc confinedCall<F>(f: ref/F)\n" +
             "    F is Callable<() -> ()>\n        effect confined\n    f()\nfunc absorb<T>(value: T) => ()\nfunc absorbed() => absorb(Noisy.init())\n" +
             "func ping(n: i32)\n    G.x = n\n    if n > 0 => pong(n - 1)\nfunc pong(n: i32)\n    _ = G.y\n    if n > 0 => ping(n - 1)\nfunc pinged() => ping(3)\n");
         var (effects, flow, program) = Analyzed(c);
@@ -50,7 +50,7 @@ public sealed partial class MirEffectsTest
             "group G\n    public var n: i32 = 0\nstruct Bump\n    public var k: i32 = 0\n    drop => G.n = 1\n" +
             "contract Gen\n    func f<T>(self: ref/Self, x: T) -> bool\nstruct S\n    Self is Gen\n" +
             "    public func f<T>(self: ref/Self, x: T) -> bool => true\n" +
-            $"group D\n    public func d<C>(c: ref/C, seen: bool = c.f({argument})) -> i32\n        C is Gen\n        return 1\n" +
+            $"group D\n    public func d<C is Gen>(c: ref/C, seen: bool = c.f({argument})) -> i32\n        return 1\n" +
             "func use(s: ref/S) -> i32 => D.d(s)\n");
         var (effects, flow, program) = Analyzed(c);
         Assert.Contains(expected, Sites(effects, flow, program, "use"));
@@ -152,8 +152,7 @@ public sealed partial class MirEffectsTest
                 public func cyc() -> i32
                     G.cy = 1
                     return G.y
-                public func pingAll<C>(c: ref/C, seen: bool = c.ping()) -> i32
-                    C is Pinged
+                public func pingAll<C is Pinged>(c: ref/C, seen: bool = c.ping()) -> i32
                     return 1
             func dropsW() => _ = HW.init()
             func callsItem() -> i32

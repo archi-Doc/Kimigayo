@@ -1,5 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Text.RegularExpressions;
+
 namespace Soundness;
 
 // The functions around the use: carry itself with its Caller, and `run`, which holds the long storage and lets the short one die or live.
@@ -79,11 +81,13 @@ internal sealed partial class TwinWriter
                 body = Template.Lines($"var z9 = func [{captures}] () -> {carry.ResultType}", Template.Indent(body), this.Return + "z9@move()");
                 break;
             case "nested":
-                // Its header repeats carry's, whose Origins it sees.
+                // Its header repeats carry's, whose Origins it sees. The Name of carry's input may say one, so its own input has another.
                 var inner = new Signature { Result = carry.Result };
                 inner.Inputs.AddRange(carry.Inputs);
-                inner.Visible.AddRange(carry.Named);
-                body = Template.Lines(inner.Function("inner", body), $"{this.Return}inner({carry.Arguments(static x => x.IsCopy || x.Name == "p" ? x.Name : x.Name + "@move")})");
+                var names = new Regex($@"(?<![\w.])(?=({string.Join('|', carry.Inputs.Select(static x => x.Name))})\b)");
+                carry.Inputs.Clear();
+                carry.Inputs.AddRange(inner.Inputs.Select(x => x with { Name = "c" + x.Name, Default = x.Default is null ? null : names.Replace(x.Default, "c") }));
+                body = Template.Lines(inner.Function("inner", body), $"{this.Return}inner({carry.Arguments(static x => x.IsCopy || x.Name == "cp" ? x.Name : x.Name + "@move")})");
                 break;
             case "method":
                 this.carryCall = "Car.init()." + this.carryCall;

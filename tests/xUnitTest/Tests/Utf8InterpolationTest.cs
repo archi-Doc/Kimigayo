@@ -82,8 +82,7 @@ public class Utf8InterpolationTest
     public void GenericInterpolationKeepsTheSelectedContract()
     {
         const string Source = """
-            func describe<T>(value: ref/T) -> string
-                T is Utf8Format
+            func describe<T is Utf8Format>(value: ref/T) -> string
                 return "value=\(value)"
             Console.writeLine(describe(123))
             Console.writeLine(describe("君"))
@@ -218,7 +217,7 @@ public class Utf8InterpolationTest
     [InlineData("String", "\\(a)\\(b)xyz", "\"\"", 6, "abcxyz\n")]
     public void AGenericValuesHintIsItsInstancesBound(string name, string template, string argument, int bytes, string expected)
     {
-        var source = "func pair<T>(a: ref/string, b: ref/T) -> string\n    T is Utf8Format\n    return \"" + template + "\"\n" +
+        var source = "func pair<T is Utf8Format>(a: ref/string, b: ref/T) -> string\n    return \"" + template + "\"\n" +
             "let text = pair(\"abc\", " + argument + ")\nConsole.writeLine(text)";
         NativeAllocationAudit.WriteFixture("Utf8InterpolationGenericHint" + name, source, 1, 1, bytes, expected);
     }

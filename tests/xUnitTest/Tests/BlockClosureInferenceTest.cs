@@ -31,7 +31,7 @@ public sealed class BlockClosureInferenceTest
     [InlineData("FixedBorrow", "let n: i32 = 7\nlet r = n@ref\nlet f = func [r] ()\n    return r\nrequire f()@follow == 7 else => $abort(\"fixed\")")]
     [InlineData("Erased", "let f = func [] (n: i32)\n    return n + 1\nlet g: (i32) -> i32 = f\nrequire g(4) == 5 else => $abort(\"erased\")")]
     [InlineData("UnreachableConsistent", "let f = func [] ()\n    return 1\n    return 2\nrequire f() == 1 else => $abort(\"unreachable\")")]
-    [InlineData("GenericContext", "func apply<F, T>(f: ref/F) -> T\n    F is Callable<() -> T>\n    return f()\nlet f = func [] ()\n    return 7\nrequire apply(f) == 7 else => $abort(\"generic\")")]
+    [InlineData("GenericContext", "func apply<F is Callable<() -> T>, T>(f: ref/F) -> T\n    return f()\nlet f = func [] ()\n    return 7\nrequire apply(f) == 7 else => $abort(\"generic\")")]
     [InlineData("Selection", "let f = func [] (flag: bool, n: i64)\n    return if flag => 1 else => n\nrequire f(false, 5000000000) == 5000000000 else => $abort(\"selection\")")]
     [InlineData("Try", "func wrap(n: i32) -> i32? => .Some(n)\nlet f = func [] (value: i32?)\n    let n = try value\n    return wrap(n + 1)\nmatch f(.Some(4))\n    .Some(let n) => require n == 5 else => $abort(\"try\")\n    .None => $abort(\"none\")\nmatch f(.None)\n    .None => ()\n    .Some(let n) => $abort(\"failure\")")]
     [InlineData("TryQualifiedResult", "let f = func [] (value: i32?)\n    let n = try value\n    return Option<i32>.Some(n + 1)\nmatch f(.Some(4))\n    .Some(let n) => require n == 5 else => $abort(\"try\")\n    .None => $abort(\"none\")\nmatch f(.None)\n    .None => ()\n    .Some(let n) => $abort(\"failure\")")]
@@ -44,7 +44,7 @@ public sealed class BlockClosureInferenceTest
     [InlineData("CapturedCall", "let n: i32 = 4\nlet d = func [n] () => n\nlet g = func [d] () => d()\nlet h = func [g@move] () => g()\nrequire h() == 4 else => $abort(\"captured\")")]
     [InlineData("CapturedCallReturned", "let n: i32 = 4\nlet d = func [n] (x: i32) => n + x\nlet g = func [d] (x: i32)\n    return d(x)\nrequire g(3) == 7 else => $abort(\"captured\")")]
     [InlineData("CapturedCallBesideLiteral", "let n: i64 = 5000000000\nlet d = func [n] () => n\nlet g = func [d] (flag: bool) => if flag => d() else => 1\nrequire g(true) == 5000000000 and g(false) == 1 else => $abort(\"captured\")")]
-    [InlineData("ParameterCall", "func pick<F>(f: F, flag: bool) -> i32\n    F is Callable<() -> i32>\n    func inner(k: F, flag: bool) -> i32\n        let r = if flag => k() else => 2\n        return r\n    return inner(f@move, flag)\nlet d = func [] () => 7\nrequire pick(d, true) == 7 and pick(d, false) == 2 else => $abort(\"parameter\")")]
+    [InlineData("ParameterCall", "func pick<F is Callable<() -> i32>>(f: F, flag: bool) -> i32\n    func inner(k: F, flag: bool) -> i32\n        let r = if flag => k() else => 2\n        return r\n    return inner(f@move, flag)\nlet d = func [] () => 7\nrequire pick(d, true) == 7 and pick(d, false) == 2 else => $abort(\"parameter\")")]
     public void AnonymousBlocksInferAndExecuteTheirResult(string name, string source)
         => ScalarEmissionTest.EmitFixture("BlockClosureInference" + name, source, string.Empty);
 

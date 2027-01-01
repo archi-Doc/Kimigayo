@@ -15,9 +15,9 @@ public class GenericConstraintCertificateBindingTest
     // occurrence (o8k: dev's restating records at the Field and the requirement go, rule W). o8k's IncompatibleContractImplementation_Kd
     // is pre-existing on dev, a dependent of the failed requirement (SPEC 23.1.2; PLAN's class-4 note), as g464c pins O-4's record.
     [Theory]
-    [InlineData("struct Box<T>\n    T is i32\nstruct S\n    var value: () -> Box<string>\n", "1*UnsatisfiedConstraint_Kd")] // o8p
-    [InlineData("struct Box<T>\n    T is i32\nstruct S\n    var value: Option<() -> Box<string>>\n", "1*UnsatisfiedConstraint_Kd")] // o8p2
-    [InlineData("struct Box<T>\n    T is i32\ncontract C\n    property value: () -> Box<string> has get, set\nstruct S\n    Self is C\n    public var value: () -> Box<string>\n", "1*IncompatibleContractImplementation_Kd 2*UnsatisfiedConstraint_Kd")] // o8k
+    [InlineData("struct Box<T is i32>\nstruct S\n    var value: () -> Box<string>\n", "1*UnsatisfiedConstraint_Kd")] // o8p
+    [InlineData("struct Box<T is i32>\nstruct S\n    var value: Option<() -> Box<string>>\n", "1*UnsatisfiedConstraint_Kd")] // o8p2
+    [InlineData("struct Box<T is i32>\ncontract C\n    property value: () -> Box<string> has get, set\nstruct S\n    Self is C\n    public var value: () -> Box<string>\n", "1*IncompatibleContractImplementation_Kd 2*UnsatisfiedConstraint_Kd")] // o8k
     public void AFailedOccurrenceInAPropertyTypeRestsTheProperty(string source, string records) => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
 
     [Theory]
@@ -28,7 +28,7 @@ public class GenericConstraintCertificateBindingTest
     [InlineData("() -> Box<string>")]
     public void InvalidGenericPropertyTypeCannotCertify(string type)
     {
-        var c = MinimalEmissionTest.Analyze("struct Box<T>\n    T is i32\nstruct S\n    var value: " + type);
+        var c = MinimalEmissionTest.Analyze("struct Box<T is i32>\nstruct S\n    var value: " + type);
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
         Assert.False(c.Binding.Result.IsComplete);
         Assert.Contains(c.Binding.Issues, x => x.Code == DiagnosticCode.UnsatisfiedConstraint_Kd);
@@ -49,7 +49,7 @@ public class GenericConstraintCertificateBindingTest
     [InlineData("func accept(self: ref/Self, value: Box<string>) -> Box<string>", "public func accept(self: ref/Self, value: Box<string>) -> Box<string> => value", true)]
     public void InvalidGenericSignatureFailsWhereItIsWritten(string requirement, string implementation, bool conforms)
     {
-        var source = "public struct Box<T>\n    T is i32\n    Self is Copy\npublic contract C\n    " + requirement + "\npublic struct S\n    Self is C\n    " + implementation;
+        var source = "public struct Box<T is i32>\n    Self is Copy\npublic contract C\n    " + requirement + "\npublic struct S\n    Self is C\n    " + implementation;
         var valid = MinimalEmissionTest.Analyze(source.Replace("Box<string>", "Box<i32>", StringComparison.Ordinal));
         Assert.True(valid.Binding.Result.IsComplete, MinimalEmissionTest.Describe(valid));
         var c = MinimalEmissionTest.Analyze(source);
@@ -79,7 +79,7 @@ public class GenericConstraintCertificateBindingTest
     [Fact]
     public void ChangedPropertyTypeRevokesAndRestoresTheSameCertificate()
     {
-        const string source = "struct Box<T>\n    T is i32\nstruct S\n    var value: Box<i32>";
+        const string source = "struct Box<T is i32>\nstruct S\n    var value: Box<i32>";
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete);
         var property = Property(c);
@@ -98,7 +98,7 @@ public class GenericConstraintCertificateBindingTest
     [Fact]
     public void DependentPropertyConstraintsUseDefinitionEvidence()
     {
-        var c = MinimalEmissionTest.Analyze("struct Box<T>\n    T is Copy\nstruct S<U>\n    U is Copy\n    var value: Box<U>");
+        var c = MinimalEmissionTest.Analyze("struct Box<T is Copy>\nstruct S<U is Copy>\n    var value: Box<U>");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.True(Property(c).SymbolOf()!.Property!.IsVerified);
         Assert.True(CompilationTestHelper.Reload(c).Bind().IsComplete);
@@ -108,7 +108,7 @@ public class GenericConstraintCertificateBindingTest
     [Fact]
     public void WarmGenericCertificateChecksAllocateNothing()
     {
-        var c = MinimalEmissionTest.Analyze("struct Box<T>\n    T is i32\nstruct S\n    var value: Box<i32>");
+        var c = MinimalEmissionTest.Analyze("struct Box<T is i32>\nstruct S\n    var value: Box<i32>");
         Assert.True(c.Bind().IsComplete);
         Assert.Equal(0, AllocationMeasurement.Measure(() =>
         {

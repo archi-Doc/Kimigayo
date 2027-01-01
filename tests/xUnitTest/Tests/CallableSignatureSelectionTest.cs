@@ -52,42 +52,44 @@ public class CallableSignatureSelectionTest
     // whose second has no clause and one default more (SPEC 10.4 step 4: the first is strictly best when both apply).
     private const string B = "struct B\n    public init() => ()\n";
 
-    private const string Free = "internal group One\n    internal func each<F>(f: ref/F) -> i32\n        F is Callable<ref, ";
+    private const string Free = "internal group One\n    internal func each<F is Callable<ref, ";
 
-    private const string FreeKeep = ">\n        return 1\ninternal group Two\n    internal func each<F>(f: ref/F, tag: i32 = 0) -> i32\n        return 2\n";
+    private const string FreeKeep = ">>(f: ref/F) -> i32\n        return 1\ninternal group Two\n    internal func each<F>(f: ref/F, tag: i32 = 0) -> i32\n        return 2\n";
 
-    private const string Member = "    public func each<F, K>(f: ref/F, k: K) -> i32\n        F is Callable<ref, ";
+    private const string Member = "    public func each<F is Callable<ref, ";
 
     private const string KeepMember = "    public func each<F>(f: ref/F, k: i32, tag: i32 = 0) -> i32\n        return 2\n";
 
-    private const string MemberKeep = ">\n        return 1\n" + KeepMember;
+    private const string MemberKeep = ">, K>(f: ref/F, k: K) -> i32\n        return 1\n" + KeepMember;
 
     private const string HU = B + "struct H<U>\n" + Member + "(U) -> i32" + MemberKeep;
 
     private const string Go = "func go<T>() -> i32\n";
 
+    private const string GoOwned = "func go<T is Owned>() -> i32\n";
+
     private const string GoPair = "func go<s2/T>(x: s2/T) -> i32\n";
 
-    private const string Explicit = "alias One\nalias Two\n" + B + "internal group One\n    internal func each<U, F>(f: ref/F) -> i32\n        F is Callable<ref, (U) -> i32>\n        return 1\ninternal group Two\n    internal func each<U, F>(f: ref/F, tag: i32 = 0) -> i32\n        return 2\n" + Go + "    T is Owned\n";
+    private const string Explicit = "alias One\nalias Two\n" + B + "internal group One\n    internal func each<U, F is Callable<ref, (U) -> i32>>(f: ref/F) -> i32\n        return 1\ninternal group Two\n    internal func each<U, F>(f: ref/F, tag: i32 = 0) -> i32\n        return 2\n" + GoOwned;
 
     // A Contract requirement `T.each` (SPEC 8.6.4): K's clause S follows `RequireK`, B's implementation's follows `RequireB`.
-    private const string RequireK = "contract K\n    func each<F>(f: ref/F, n: i32) -> i32\n        F is Callable<ref, ";
+    private const string RequireK = "contract K\n    func each<F is Callable<ref, ";
 
-    private const string RequireB = ">\ncontract J\n    func each<F>(f: ref/F, n: ref/i64) -> i32\nstruct B\n    Self is K\n    Self is J\n    public init() => ()\n" +
-        "    public func each<F>(f: ref/F, n: i32) -> i32\n        F is Callable<ref, ";
+    private const string RequireB = ">>(f: ref/F, n: i32) -> i32\ncontract J\n    func each<F>(f: ref/F, n: ref/i64) -> i32\nstruct B\n    Self is K\n    Self is J\n    public init() => ()\n" +
+        "    public func each<F is Callable<ref, ";
 
-    private const string RequireGo = ">\n        return 1\n    public func each<F>(f: ref/F, n: ref/i64) -> i32 => 2\n" + Go + "    T is K\n    T is J\n    let g = func (x: B) -> i32 => 1\n    return T.each(g@ref, 5)\n";
+    private const string RequireGo = ">>(f: ref/F, n: i32) -> i32\n        return 1\n    public func each<F>(f: ref/F, n: ref/i64) -> i32 => 2\nfunc go<T is K and J>() -> i32\n    let g = func (x: B) -> i32 => 1\n    return T.each(g@ref, 5)\n";
 
-    private const string Erasure = B + "struct H<U>\n    public func each(f: (U) -> i32) -> i32 => 1\n    public func each(f: (B) -> i32, tag: i32 = 0) -> i32 => 2\n" + Go + "    T is Owned\n";
+    private const string Erasure = B + "struct H<U>\n    public func each(f: (U) -> i32) -> i32 => 1\n    public func each(f: (B) -> i32, tag: i32 = 0) -> i32 => 2\n" + GoOwned;
 
-    private const string Forward = "func both<T, F>(action: ref/F, value: ref/T) -> i32\n    F is Callable<(ref/T) -> i32>\n    F is Callable<(ref/i32) -> i32>\n    return action(value)\nfunc read(value: ref/i32) -> i32 => value@follow\nlet n: i32 = 42\nrequire both(read, n@ref) == 42 else => $abort(\"selected\")";
+    private const string Forward = "func both<T, F is Callable<(ref/T) -> i32> and Callable<(ref/i32) -> i32>>(action: ref/F, value: ref/T) -> i32\n    return action(value)\nfunc read(value: ref/i32) -> i32 => value@follow\nlet n: i32 = 42\nrequire both(read, n@ref) == 42 else => $abort(\"selected\")";
 
     [Theory]
-    [InlineData("func both<F>(action: ref/F) -> i32\n    F is Callable<(i32) -> i32>\n    F is Callable<(i64) -> i32>\n    return action(1)\n", "action(1)", DiagnosticCode.AmbiguousBinding_Kd)]
-    [InlineData("func both<F>(action: ref/F) -> i32\n    F is Callable<(i32) -> i32>\n    F is Callable<(i64) -> i32>\n    return action(true)\n", "action(true)", DiagnosticCode.NoApplicableOverload_Kd)]
-    [InlineData("func both<F>(action: ref/F) -> ()\n    F is Callable<(i32) -> ()>\n    F is Callable<(ref/i32) -> ()>\n    let n: i32 = 1\n    action(n)\n", "action(n)", DiagnosticCode.ParameterShapeMismatch_Kd)]
-    [InlineData("func both<F>(action: uniq/F) -> ()\n    F is Callable<ref, (i32) -> ()>\n    F is Callable<uniq, (i64) -> ()>\n    action(1@i32)\n", "action(1@i32)", DiagnosticCode.ReceiverShapeMismatch_Kd)]
-    [InlineData("func generic<T, F>(action: ref/F, value: T) -> T\n    F is Callable<(T) -> T>\n    F is Callable<(i32) -> i32>\n    return action(value)\n", "action(value)", DiagnosticCode.ParameterShapeMismatch_Kd)]
+    [InlineData("func both<F is Callable<(i32) -> i32> and Callable<(i64) -> i32>>(action: ref/F) -> i32\n    return action(1)\n", "action(1)", DiagnosticCode.AmbiguousBinding_Kd)]
+    [InlineData("func both<F is Callable<(i32) -> i32> and Callable<(i64) -> i32>>(action: ref/F) -> i32\n    return action(true)\n", "action(true)", DiagnosticCode.NoApplicableOverload_Kd)]
+    [InlineData("func both<F is Callable<(i32) -> ()> and Callable<(ref/i32) -> ()>>(action: ref/F) -> ()\n    let n: i32 = 1\n    action(n)\n", "action(n)", DiagnosticCode.ParameterShapeMismatch_Kd)]
+    [InlineData("func both<F is Callable<ref, (i32) -> ()> and Callable<uniq, (i64) -> ()>>(action: uniq/F) -> ()\n    action(1@i32)\n", "action(1@i32)", DiagnosticCode.ReceiverShapeMismatch_Kd)]
+    [InlineData("func generic<T, F is Callable<(T) -> T> and Callable<(i32) -> i32>>(action: ref/F, value: T) -> T\n    return action(value)\n", "action(value)", DiagnosticCode.ParameterShapeMismatch_Kd)]
     public void InvalidCallsExplainTheSelectionFailure(string body, string text, DiagnosticCode code)
     {
         var source = body + Main;
@@ -103,10 +105,10 @@ public class CallableSignatureSelectionTest
     [InlineData(true)]
     public void ACallableCandidateRelatesTheClauseThatSuppliedItsReceiver(bool reversed)
     {
-        const string Weaker = "    F is Callable<ref, (i32) -> ()>\n";
-        const string Stronger = "    F is Callable<uniq, (i32) -> ()>\n";
-        var source = "func both<F>(action: uniq/F) -> ()\n" + (reversed ? Weaker + Stronger : Stronger + Weaker) +
-            "    F is Callable<uniq, (i64) -> ()>\n    action(1@i32)\n" + Main;
+        const string Weaker = "Callable<ref, (i32) -> ()>";
+        const string Stronger = "Callable<uniq, (i32) -> ()>";
+        var source = "func both<F is " + (reversed ? Weaker + " and " + Stronger : Stronger + " and " + Weaker) +
+            " and Callable<uniq, (i64) -> ()>>(action: uniq/F) -> ()\n    action(1@i32)\n" + Main;
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
         Assert.Equal(nameof(DiagnosticCode.ReceiverShapeMismatch_Kd), error.Code);
         Assert.Equal(["Callable<ref, (i32) -> ()>", "Callable<uniq, (i64) -> ()>"], error.Related!.Select(x => x.Label).Order(StringComparer.Ordinal));
@@ -114,7 +116,7 @@ public class CallableSignatureSelectionTest
         {
             Assert.Equal("candidate", candidate.Role);
             var span = candidate.Span!.Value;
-            Assert.Equal("F is " + candidate.Label, source.Substring(span.Start, span.Length));
+            Assert.Equal((reversed && candidate.Label == Weaker ? "F is " : string.Empty) + candidate.Label, source.Substring(span.Start, span.Length));
         });
     }
 
@@ -123,14 +125,14 @@ public class CallableSignatureSelectionTest
     [InlineData(true)]
     public void TypedArgumentsSelectIndependentlyOfConstraintOrder(bool reversed)
     {
-        var clauses = new[] { "    F is Callable<(i32) -> i32>\n", "    F is Callable<(i64) -> i64>\n" };
-        var source = "func both<F>(action: ref/F) -> i32\n" + clauses[reversed ? 1 : 0] + clauses[reversed ? 0 : 1] + "    return action(1@i32)\n" + Main;
+        var signatures = new[] { "Callable<(i32) -> i32>", "Callable<(i64) -> i64>" };
+        var source = "func both<F is " + signatures[reversed ? 1 : 0] + " and " + signatures[reversed ? 0 : 1] + ">(action: ref/F) -> i32\n    return action(1@i32)\n" + Main;
         Assert.Empty(DiagnosticCorpus.Check(source).Diagnostics);
     }
 
     [Fact]
     public void ExpectedResultsExcludeButDoNotRankCandidates()
-        => Assert.Empty(DiagnosticCorpus.Check("func both<F>(action: ref/F) -> i32\n    F is Callable<(i32) -> i32>\n    F is Callable<(i64) -> i64>\n    return action(1)\n" + Main).Diagnostics);
+        => Assert.Empty(DiagnosticCorpus.Check("func both<F is Callable<(i32) -> i32> and Callable<(i64) -> i64>>(action: ref/F) -> i32\n    return action(1)\n" + Main).Diagnostics);
 
     [Fact]
     public void SelectedContractsExecuteAfterGenericSubstitution()
@@ -141,9 +143,9 @@ public class CallableSignatureSelectionTest
     [InlineData(true)]
     public void IdentityAndPerCallBindersNormalizeBeforeReceiverMerging(bool reversed)
     {
-        var a = "    F is Callable<uniq, (ref/T) -> ref/T>\n";
-        var b = "    F is Callable<(ref/i32) -> ref/i32>\n";
-        var source = "func same<T, F>(f: ref/F, n: ref/i32) -> ref{f and n}/i32\n    T is i32\n" + (reversed ? b + a : a + b) + "    return f(n)\nfunc identity(n: ref/i32) -> ref/i32 => n\nlet n: i32 = 42\nlet f: (ref/i32) -> ref/i32 = identity\nrequire same<i32, (ref/i32) -> ref/i32>(f, n@ref)@follow == 42 else => $abort(\"identity\")";
+        var a = "Callable<uniq, (ref/T) -> ref/T>";
+        var b = "Callable<(ref/i32) -> ref/i32>";
+        var source = "func same<T is i32, F is " + (reversed ? b + " and " + a : a + " and " + b) + ">(f: ref/F, n: ref/i32) -> ref{f and n}/i32\n    return f(n)\nfunc identity(n: ref/i32) -> ref/i32 => n\nlet n: i32 = 42\nlet f: (ref/i32) -> ref/i32 = identity\nrequire same<i32, (ref/i32) -> ref/i32>(f, n@ref)@follow == 42 else => $abort(\"identity\")";
         ScalarEmissionTest.EmitFixture("CallableSelectionIdentity" + reversed, source, string.Empty);
     }
 
@@ -153,14 +155,14 @@ public class CallableSignatureSelectionTest
     [InlineData("(i32?) -> i32", "(i64?) -> i64", ".Some(1@i32)")]
     public void ContextualInputsAreProbedWithoutCommittingAnAlternative(string first, string second, string argument)
     {
-        var source = "func both<F>(f: ref/F) -> i32\n    F is Callable<" + first + ">\n    F is Callable<" + second + ">\n    return f(" + argument + ")\n" + Main;
+        var source = "func both<F is Callable<" + first + "> and Callable<" + second + ">>(f: ref/F) -> i32\n    return f(" + argument + ")\n" + Main;
         Assert.Empty(DiagnosticCorpus.Check(source).Diagnostics);
     }
 
     [Fact]
     public void ATypeMustSatisfyEveryCallableConstraint()
     {
-        var source = "func both<F>(f: ref/F) -> i32\n    F is Callable<(i32) -> i32>\n    F is Callable<(i64) -> i64>\n    return f(1@i32)\nfunc identity(n: i32) -> i32 => n\nlet n = both(identity)";
+        var source = "func both<F is Callable<(i32) -> i32> and Callable<(i64) -> i64>>(f: ref/F) -> i32\n    return f(1@i32)\nfunc identity(n: i32) -> i32 => n\nlet n = both(identity)";
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
         Assert.Equal(nameof(DiagnosticCode.NoApplicableOverload_Kd), error.Code);
         Assert.Equal("both(identity)", source.Substring(error.Span!.Value.Start, error.Span.Value.Length));
@@ -169,7 +171,7 @@ public class CallableSignatureSelectionTest
     [Fact]
     public void TheSelectedSignatureSuppliesAnAnonymousArgumentsContextOnce()
     {
-        var source = "func both<F>(f: ref/F) -> i32\n    F is Callable<((i32) -> i32, i32) -> i32>\n    F is Callable<((i64) -> i64, i64) -> i32>\n    F is Owned\n    return f(func [] (n) => n, 1@i32)\n" + Main;
+        var source = "func both<F is Callable<((i32) -> i32, i32) -> i32> and Callable<((i64) -> i64, i64) -> i32> and Owned>(f: ref/F) -> i32\n    return f(func [] (n) => n, 1@i32)\n" + Main;
         Assert.Empty(DiagnosticCorpus.Check(source).Diagnostics);
     }
 
@@ -182,14 +184,14 @@ public class CallableSignatureSelectionTest
     [InlineData("(n +)", new[] { nameof(DiagnosticCode.ExpectedSyntax_Kd) })]
     public void AnAnonymousArgumentsErasureAsksNothingOfTheEnclosingParameter(string body, string[] codes)
     {
-        var source = "func both<F>(f: ref/F) -> i32\n    F is Callable<((i32) -> i32, i32) -> i32>\n    F is Callable<((i64) -> i64, i64) -> i32>\n    return f(func [] (n) => " + body + ", 1@i32)\n" + Main;
+        var source = "func both<F is Callable<((i32) -> i32, i32) -> i32> and Callable<((i64) -> i64, i64) -> i32>>(f: ref/F) -> i32\n    return f(func [] (n) => " + body + ", 1@i32)\n" + Main;
         Assert.Equal(codes, DiagnosticCorpus.Check(source).Diagnostics.Select(x => x.Code));
     }
 
     [Fact]
     public void ResultsWithoutAnExpectationNeverRank()
     {
-        var source = "func both<F>(f: ref/F)\n    F is Callable<(i32) -> i32>\n    F is Callable<(i32) -> i64>\n    _ = f(1@i32)\n" + Main;
+        var source = "func both<F is Callable<(i32) -> i32> and Callable<(i32) -> i64>>(f: ref/F)\n    _ = f(1@i32)\n" + Main;
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
         Assert.Equal(nameof(DiagnosticCode.AmbiguousBinding_Kd), error.Code);
     }
@@ -197,7 +199,7 @@ public class CallableSignatureSelectionTest
     [Fact]
     public void ASelectedAnonymousBodyFailureDoesNotRetryAnotherSignature()
     {
-        var source = "func both<F>(f: ref/F) -> i32\n    F is Callable<((i32) -> i32, i32) -> i32>\n    F is Callable<((i64) -> i64, i64) -> i32>\n    F is Owned\n    return f(func [] (n) => \"bad\", 1@i32)\n" + Main;
+        var source = "func both<F is Callable<((i32) -> i32, i32) -> i32> and Callable<((i64) -> i64, i64) -> i32> and Owned>(f: ref/F) -> i32\n    return f(func [] (n) => \"bad\", 1@i32)\n" + Main;
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
         Assert.Equal(nameof(DiagnosticCode.TypeMismatch_Kd), error.Code);
         Assert.Equal("\"bad\"", source.Substring(error.Span!.Value.Start, error.Span.Value.Length));
@@ -208,7 +210,7 @@ public class CallableSignatureSelectionTest
     [InlineData("i64", false)]
     public void OnlyTheSelectedContractsBoundsApply(string type, bool confined)
     {
-        var source = "func both<F>(f: ref/F) -> i32\n    F is Callable<(i32) -> i32>\n        effect confined\n    F is Callable<(i64) -> i32>\n    return f(1@" + type + ")\n" + Main;
+        var source = "func both<F is Callable<(i64) -> i32>>(f: ref/F) -> i32\n    F is Callable<(i32) -> i32>\n        effect confined\n    return f(1@" + type + ")\n" + Main;
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         var call = Assert.Single(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<InvocationKoto>(), static x => x.ValueCallOf() is not null);
@@ -219,17 +221,17 @@ public class CallableSignatureSelectionTest
     [Fact]
     public void NormalizedSignatureEffectsRemainAvailable()
     {
-        const string Source = "func bounded<G>(g: ref/G, n: ref/i32) -> ref{g and n}/i32\n    G is Callable<(ref/i32) -> ref/i32>\n        effect confined\n    return g(n)\nfunc forward<T, F>(f: ref/F, n: ref/i32) -> ref{f and n}/i32\n    T is i32\n    F is Callable<(ref/T) -> ref/T>\n        effect confined\n    F is Callable<uniq, (ref/i32) -> ref/i32>\n    return bounded(f, n)\n";
+        const string Source = "func bounded<G>(g: ref/G, n: ref/i32) -> ref{g and n}/i32\n    G is Callable<(ref/i32) -> ref/i32>\n        effect confined\n    return g(n)\nfunc forward<T is i32, F is Callable<uniq, (ref/i32) -> ref/i32>>(f: ref/F, n: ref/i32) -> ref{f and n}/i32\n    F is Callable<(ref/T) -> ref/T>\n        effect confined\n    return bounded(f, n)\n";
         Assert.Empty(DiagnosticCorpus.Check(Source + Main).Diagnostics);
     }
 
     [Fact]
     public void AChangedContractInvalidatesThePreviousSelection()
     {
-        var c = MinimalEmissionTest.Analyze("func both<F>(f: ref/F) -> i32\n    F is Callable<(i32) -> i32>\n    F is Callable<(i64) -> i64>\n    return f(1)\n" + Main);
+        var c = MinimalEmissionTest.Analyze("func both<F is Callable<(i32) -> i32> and Callable<(i64) -> i64>>(f: ref/F) -> i32\n    return f(1)\n" + Main);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         var clause = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<IsKoto>().Last();
-        var donor = MinimalEmissionTest.Analyze("func other<F>(f: ref/F)\n    F is Callable<(i64) -> i32>\n    return\n" + Main);
+        var donor = MinimalEmissionTest.Analyze("func other<F is Callable<(i64) -> i32>>(f: ref/F)\n    return\n" + Main);
         var replacement = KotoTree.Walk(donor.Kotonoha.RootKoto).OfType<IsKoto>().Last();
         ParseTestHelper.Detach(replacement, new CodeBlockKoto(replacement.CodeContext));
         Assert.True(KotoHelper.Replace(clause.Parent!, clause, replacement));
@@ -256,7 +258,7 @@ public class CallableSignatureSelectionTest
     [Trait("Purpose", "Allocation")]
     public void RejectedSelectionReusesItsDiagnosticFacts()
     {
-        var c = MinimalEmissionTest.Analyze("func both<F>(f: ref/F) -> i32\n    F is Callable<(i32) -> i32>\n    F is Callable<(i64) -> i32>\n    return f(1)\n" + Main);
+        var c = MinimalEmissionTest.Analyze("func both<F is Callable<(i32) -> i32> and Callable<(i64) -> i32>>(f: ref/F) -> i32\n    return f(1)\n" + Main);
         Assert.False(c.Binding.Result.IsComplete);
         var rejected = true;
         Assert.Equal(0, AllocationMeasurement.Measure(() => rejected &= !c.Bind().IsComplete));
@@ -269,7 +271,7 @@ public class CallableSignatureSelectionTest
     [InlineData(true)]
     public void AmbiguityNamesTheAvailableContractsInCliAndLsp(bool checkBound)
     {
-        const string Source = "func both<F>(f: ref/F) -> i32\n    F is Callable<(i32) -> i32>\n    F is Callable<(i64) -> i32>\n    return f(1)\n" + Main;
+        const string Source = "func both<F is Callable<(i32) -> i32> and Callable<(i64) -> i32>>(f: ref/F) -> i32\n    return f(1)\n" + Main;
         var path = Path.GetFullPath("CallableSelection.kimi");
         var c = MinimalEmissionTest.Analyze(Source, path);
         if (checkBound)
@@ -322,7 +324,7 @@ public class CallableSignatureSelectionTest
     [InlineData("kdp2n", HolderWithoutClause + Apply + "func probe<T>(t: ref/T) -> i32\n    T is Holder\n    let g = t.deep()\n    return apply(g)\n", "UnprovenConstraint_Kd: return apply(g)")]
     [InlineData("kdpb2", Holder + "func applyB<F>(f: ref/F) -> i32\n    F is Callable<(bool) -> bool>\n    return 0\n" + "func probe<T>(t: ref/T) -> i32\n    T is Holder\n    let g = t.deep()\n    return applyB(g)\n", "UnprovenConstraint_Kd: return applyB(g)")] // PLAN G2824 (SPEC 10.8, 10.1): S holds no slot, so g's signature is no evidence; a premise (i32) -> i32 never refutes (bool) -> bool (8.10: F may have several), so the lone candidate's clause is Unknown (NoApplicableOverload_Kd before)
     [InlineData("rncp2", Holder + NoCall + "func probe<T, U>(t: ref/T) -> i32\n    T is Holder\n    U is T\n    U.(Holder).Next.(Holder).F is not Callable<(i32) -> i32>\n    let g = t.deep()\n    return noCall(g)\n", "InvalidConstraint_Kd: func probe<T, U>(t: ref/T) -> i32 <- U.(Holder).Next.(Holder).F is not Callable<(i32) -> i32>")] // R7-C3 C3-1b (F's C2 rulings 284 (3), 294; DECISIONS Q13, location): one premise error, reported where the premises meet (SPEC 8.2.3): at `func probe`, naming the clause
-    [InlineData("rncp2o", Holder + NoCall + "func probe<T, U>(t: ref/T) -> i32\n    U.(Holder).Next.(Holder).F is not Callable<(i32) -> i32>\n    U is T\n    T is Holder\n    let g = t.deep()\n    return noCall(g)\n", "InvalidConstraint_Kd: func probe<T, U>(t: ref/T) -> i32 <- U.(Holder).Next.(Holder).F is not Callable<(i32) -> i32>")] // R7-C3 C3-1b (F's C2 rulings 284 (3), 294; DECISIONS Q13, location): one premise error, reported where the premises meet (SPEC 8.2.3): at `func probe`, naming the clause
+    [InlineData("rncp2o", Holder + NoCall + "func probe<U, T>(t: ref/T) -> i32\n    U.(Holder).Next.(Holder).F is not Callable<(i32) -> i32>\n    U is T\n    T is Holder\n    let g = t.deep()\n    return noCall(g)\n", "InvalidConstraint_Kd: func probe<U, T>(t: ref/T) -> i32 <- U.(Holder).Next.(Holder).F is not Callable<(i32) -> i32>")] // R7-C3 C3-1b (F's C2 rulings 284 (3), 294; DECISIONS Q13, location): one premise error, reported where the premises meet (SPEC 8.2.3): at `func probe`, naming the clause
     [InlineData("rncp2r", Holder + NoCall + "func probe<T, U>(t: ref/T) -> i32\n    T is Holder\n    T is U\n    U.(Holder).Next.(Holder).F is not Callable<(i32) -> i32>\n    let g = t.deep()\n    return noCall(g)\n", "InvalidConstraint_Kd: func probe<T, U>(t: ref/T) -> i32 <- U.(Holder).Next.(Holder).F is not Callable<(i32) -> i32>")] // R7-C3 C3-1b (F's C2 rulings 284 (3), 294; DECISIONS Q13, location): one premise error, reported where the premises meet (SPEC 8.2.3): at `func probe`, naming the clause
     [InlineData("rncp2s", Holder + NoCall + "func probe<T>(t: ref/T) -> i32\n    T is Holder\n    T.(Holder).Next.(Holder).F is not Callable<(i32) -> i32>\n    let g = t.deep()\n    return noCall(g)\n", "InvalidConstraint_Kd: func probe<T>(t: ref/T) -> i32 <- T.(Holder).Next.(Holder).F is not Callable<(i32) -> i32>")] // R7-C3 C3-1b (F's C2 rulings 284 (3), 294; DECISIONS Q13, location): one premise error, reported where the premises meet (SPEC 8.2.3): at `func probe`, naming the clause
     [InlineData("nd2", NotHolder + NoCall + "func probe<T>(t: ref/T) -> i32\n    T is Holder\n    let g = t.deep()\n    return noCall(g)\n", "")] // c2-5b: rejected before
@@ -385,14 +387,14 @@ public class CallableSignatureSelectionTest
     [InlineData("far-v", "alias One\nalias Two\n" + B + Free + "(i64) -> i32" + FreeKeep + Go + "    let g = func (x: B) -> i32 => 1\n    return each(g@ref)\n", "", 2)]
     [InlineData("clh2-i", HU + Go + "    let g = func (x: B) -> i32 => 1\n    return H<T>.each(g@ref, 0@i32)\n", "UnprovenConstraint_Kd: return H<T>.each(g@ref, 0@i32)", 0)]
     [InlineData("sqr-v", HU + Go + "    let g = func (x: B) -> i32 => 1\n    return H<i64>.each(g@ref, 0@i32)\n", "", 2)]
-    [InlineData("ip-v", HU + Go + "    T is B\n    let g = func (x: B) -> i32 => 1\n    return H<T>.each(g@ref, 0@i32)\n", "", 1)]
+    [InlineData("ip-v", HU + "func go<T is B>() -> i32\n    let g = func (x: B) -> i32 => 1\n    return H<T>.each(g@ref, 0@i32)\n", "", 1)]
     [InlineData("ar-v", HU + Go + "    let g = func (x: B, y: i64) -> i32 => 1\n    return H<T>.each(g@ref, 0@i32)\n", "", 2)]
     [InlineData("sm-v", B + "struct H<U>\n" + Member + "(ref/U) -> i32" + MemberKeep + Go + "    let g = func (x: uniq/B) -> i32 => 1\n    return H<T>.each(g@ref, 0@i32)\n", "", 2)]
     [InlineData("rh-v", B + "struct H<U>\n" + Member + "(U) -> i64" + MemberKeep + Go + "    let g = func (x: B) -> i32 => 1\n    return H<T>.each(g@ref, 0@i32)\n", "", 2)]
-    [InlineData("ga-i", HU + "func go<T, G>(t: Option<T>, g: ref/G) -> i32\n    G is Callable<ref, (B) -> i32>\n    return H<T>.each(g, 0@i32)\n", "UnprovenConstraint_Kd: return H<T>.each(g, 0@i32)", 0)]
+    [InlineData("ga-i", HU + "func go<T, G is Callable<ref, (B) -> i32>>(t: Option<T>, g: ref/G) -> i32\n    return H<T>.each(g, 0@i32)\n", "UnprovenConstraint_Kd: return H<T>.each(g, 0@i32)", 0)]
     [InlineData("fi-i", HU + "func bf(x: B) -> i32 => 1\n" + Go + "    return H<T>.each(bf, 0@i32)\n", "UnprovenConstraint_Kd: return H<T>.each(bf, 0@i32)", 0)]
-    [InlineData("mi-i", B + "struct H<U>\n    public init() => ()\n    public func each<F, K>(self: ref/Self, f: ref/F, k: K) -> i32\n        F is Callable<ref, (U) -> i32>\n        return 1\n    public func each<F>(self: ref/Self, f: ref/F, k: i32, tag: i32 = 0) -> i32\n        return 2\n" + Go + "    let h = H<T>.init()\n    let g = func (x: B) -> i32 => 1\n    return h.each(g@ref, 0@i32)\n", "UnprovenConstraint_Kd: return h.each(g@ref, 0@i32)", 0)]
-    [InlineData("ct-i", B + "struct W<U, G, K>\n    public let k: i32\n    public init(g: ref/G, a: Option<K>)\n        G is Callable<ref, (U) -> i32>\n        self.k = 1\n    public init(g: ref/G, a: Option<i32>, tag: i32 = 0) => self.k = 2\nfunc go<T, G>(t: Option<T>, g: ref/G) -> i32\n    G is Callable<ref, (B) -> i32>\n    let w = W<T, G, i32>.init(g, .None)\n    return w.k\n", "UnprovenConstraint_Kd: let w = W<T, G, i32>.init(g, .None)", 0)]
+    [InlineData("mi-i", B + "struct H<U>\n    public init() => ()\n    public func each<F is Callable<ref, (U) -> i32>, K>(self: ref/Self, f: ref/F, k: K) -> i32\n        return 1\n    public func each<F>(self: ref/Self, f: ref/F, k: i32, tag: i32 = 0) -> i32\n        return 2\n" + Go + "    let h = H<T>.init()\n    let g = func (x: B) -> i32 => 1\n    return h.each(g@ref, 0@i32)\n", "UnprovenConstraint_Kd: return h.each(g@ref, 0@i32)", 0)]
+    [InlineData("ct-i", B + "struct W<U, G, K>\n    public let k: i32\n    public init(g: ref/G, a: Option<K>)\n        G is Callable<ref, (U) -> i32>\n        self.k = 1\n    public init(g: ref/G, a: Option<i32>, tag: i32 = 0) => self.k = 2\nfunc go<T, G is Callable<ref, (B) -> i32>>(t: Option<T>, g: ref/G) -> i32\n    let w = W<T, G, i32>.init(g, .None)\n    return w.k\n", "UnprovenConstraint_Kd: let w = W<T, G, i32>.init(g, .None)", 0)]
     [InlineData("fx-o-i", Explicit + "    let g: (B) -> i32 = func (x: B) -> i32 => 1\n    return each<T, (B) -> i32>(g@ref)\n", "UnprovenConstraint_Kd: return each<T, (B) -> i32>(g@ref)", 0)]
     [InlineData("fx-o-v", Explicit + "    let g: (T) -> i32 = func (x: T) -> i32 => 1\n    return each<T, (T) -> i32>(g@ref)\n", "", 1)]
     [InlineData("rq-i", RequireK + "(Self) -> i32" + RequireB + "(B) -> i32" + RequireGo, "UnprovenConstraint_Kd: return T.each(g@ref, 5)", 0)]
@@ -405,38 +407,38 @@ public class CallableSignatureSelectionTest
     [InlineData("pl-v", B + "struct H<s/U>\n    s is owner or ref or uniq\n" + Member + "(s/B) -> i32" + MemberKeep + GoPair + "    s2 is ref or uniq\n    let g = func (y: s2/B) -> i32 => 1\n    return H<s2/T>.each(g@ref, 0@i32)\n", "", 1)]
     [InlineData("plr-v", B + "struct H<s/U>\n    s is owner or ref or uniq\n" + Member + "(s/B) -> i32" + MemberKeep + GoPair + "    s2 is uniq\n    let g = func (y: ref/B) -> i32 => 1\n    return H<s2/T>.each(g@ref, 0@i32)\n", "", 2)]
     [InlineData("ps2r-v", B + "struct H<s/U>\n" + Member + "(s/U) -> i32" + MemberKeep + GoPair + "    s2 is uniq\n    let g = func (y: ref/B) -> i32 => 1\n    return H<s2/T>.each(g@ref, 0@i32)\n", "", 2)]
-    [InlineData("mx-i", B + "struct H<U>\n    public func each<V, F>(f: ref/F, k: i32) -> i32\n        F is Callable<ref, (U, V) -> i32>\n        return 1\n" + KeepMember + Go + "    let g = func (x: B, y: i64) -> i32 => 1\n    return H<T>.each(g@ref, 0@i32)\n", "UnprovenConstraint_Kd: return H<T>.each(g@ref, 0@i32)", 0)]
-    [InlineData("nx-i", B + "struct P2<X, Y>\n    public init() => ()\nstruct H<U>\n    public func each<V, F>(f: ref/F, k: i32) -> i32\n        F is Callable<ref, (P2<U, V>) -> i32>\n        return 1\n" + KeepMember + Go + "    let g = func (x: P2<B, i64>) -> i32 => 1\n    return H<T>.each(g@ref, 0@i32)\n", "UnprovenConstraint_Kd: return H<T>.each(g@ref, 0@i32)", 0)]
-    [InlineData("gp-v", B + "func each<V, F>(f: ref/F) -> i32\n    F is Callable<ref, (V) -> i32>\n    return 1\nfunc each<F>(f: ref/F, tag: i32 = 0) -> i32\n    return 2\n" + Go + "    let g = func (x: T) -> i32 => 1\n    return each(g@ref)\n", "", 1)]
-    [InlineData("clo2-v", "alias One\nalias Two\n" + B + "internal group One\n    internal func each<U, F>(u: Option<U>, f: ref/F) -> i32\n        F is Callable<ref, (U) -> i32>\n        return 1\ninternal group Two\n    internal func each<U, F>(u: Option<U>, f: ref/F, tag: i32 = 0) -> i32\n        return 2\n" + Go + "    let g = func (x: B) -> i32 => 1\n    let none: Option<T> = .None\n    return each(none@move, g@ref)\n", "", 2)]
-    [InlineData("wk-v", B + "struct H<U>\n    public func each<F>(f: ref/F, k: i32, tag: i32 = 0) -> i32\n        F is Callable<ref, (U) -> i32>\n        return 1\n    public func each<F, K>(f: ref/F, k: K) -> i32\n        return 2\n" + Go + "    let g = func (x: B) -> i32 => 1\n    return H<T>.each(g@ref, 0@i32)\n", "", 2)]
-    [InlineData("dfx-i", B + "struct H<U>\n    public func each<F>(f: ref/F, k: i32, tag: i32 = 0) -> i32\n        F is Callable<ref, (U) -> i32>\n        return 1\n    public func each<F, K>(f: ref/F, k: K, tag: i64 = 0) -> i32\n        F is Callable<ref, (B) -> i32>\n        return 2\n" + Go + "    let g = func (x: B) -> i32 => 1\n    return H<T>.each(g@ref, 0@i32)\n", "AmbiguousBinding_Kd: return H<T>.each(g@ref, 0@i32)", 0)]
-    [InlineData("dfx-v", B + "struct H<U>\n    public func each<F>(f: ref/F, k: i32, tag: i32 = 0) -> i32\n        F is Callable<ref, (U) -> i32>\n        return 1\n    public func each<F, K>(f: ref/F, k: K, tag: i64 = 0) -> i32\n        F is Callable<ref, (B) -> i32>\n        return 2\n" + Go + "    let g = func (x: B) -> i32 => 1\n    return H<i64>.each(g@ref, 0@i32)\n", "", 2)]
-    [InlineData("inc-i", B + "func each<F>(f: ref/F, a: i32, b: ref/i64) -> i32\n    F is Callable<ref, (B) -> i32>\n    return 1\nfunc each<F>(f: ref/F, a: ref/i64, b: i32) -> i32 => 2\n" + Go + "    let g = func (x: T) -> i32 => 1\n    return each(g@ref, 5, 6)\n", "AmbiguousBinding_Kd: return each(g@ref, 5, 6)", 0)]
-    [InlineData("pw-o-i", B + "struct H<U>\n    public func each<F, K>(f: ref/F, k: (i32) -> i32, n: K) -> i32\n        F is Callable<ref, (U) -> i32>\n        return 1\n    public func each<F>(f: ref/F, k: (i32) -> i32, n: i32, tag: i32 = 0) -> i32\n        return 2\n" + Go + "    T is Owned\n    let g = func (x: B) -> i32 => 1\n    return H<T>.each(g@ref, func (x: i32) -> i32 => x, 0@i32)\n", "UnprovenConstraint_Kd: return H<T>.each(g@ref, func (x: i32) -> i32 => x, 0@i32)", 0)]
+    [InlineData("mx-i", B + "struct H<U>\n    public func each<V, F is Callable<ref, (U, V) -> i32>>(f: ref/F, k: i32) -> i32\n        return 1\n" + KeepMember + Go + "    let g = func (x: B, y: i64) -> i32 => 1\n    return H<T>.each(g@ref, 0@i32)\n", "UnprovenConstraint_Kd: return H<T>.each(g@ref, 0@i32)", 0)]
+    [InlineData("nx-i", B + "struct P2<X, Y>\n    public init() => ()\nstruct H<U>\n    public func each<V, F is Callable<ref, (P2<U, V>) -> i32>>(f: ref/F, k: i32) -> i32\n        return 1\n" + KeepMember + Go + "    let g = func (x: P2<B, i64>) -> i32 => 1\n    return H<T>.each(g@ref, 0@i32)\n", "UnprovenConstraint_Kd: return H<T>.each(g@ref, 0@i32)", 0)]
+    [InlineData("gp-v", B + "func each<V, F is Callable<ref, (V) -> i32>>(f: ref/F) -> i32\n    return 1\nfunc each<F>(f: ref/F, tag: i32 = 0) -> i32\n    return 2\n" + Go + "    let g = func (x: T) -> i32 => 1\n    return each(g@ref)\n", "", 1)]
+    [InlineData("clo2-v", "alias One\nalias Two\n" + B + "internal group One\n    internal func each<U, F is Callable<ref, (U) -> i32>>(u: Option<U>, f: ref/F) -> i32\n        return 1\ninternal group Two\n    internal func each<U, F>(u: Option<U>, f: ref/F, tag: i32 = 0) -> i32\n        return 2\n" + Go + "    let g = func (x: B) -> i32 => 1\n    let none: Option<T> = .None\n    return each(none@move, g@ref)\n", "", 2)]
+    [InlineData("wk-v", B + "struct H<U>\n    public func each<F is Callable<ref, (U) -> i32>>(f: ref/F, k: i32, tag: i32 = 0) -> i32\n        return 1\n    public func each<F, K>(f: ref/F, k: K) -> i32\n        return 2\n" + Go + "    let g = func (x: B) -> i32 => 1\n    return H<T>.each(g@ref, 0@i32)\n", "", 2)]
+    [InlineData("dfx-i", B + "struct H<U>\n    public func each<F is Callable<ref, (U) -> i32>>(f: ref/F, k: i32, tag: i32 = 0) -> i32\n        return 1\n    public func each<F is Callable<ref, (B) -> i32>, K>(f: ref/F, k: K, tag: i64 = 0) -> i32\n        return 2\n" + Go + "    let g = func (x: B) -> i32 => 1\n    return H<T>.each(g@ref, 0@i32)\n", "AmbiguousBinding_Kd: return H<T>.each(g@ref, 0@i32)", 0)]
+    [InlineData("dfx-v", B + "struct H<U>\n    public func each<F is Callable<ref, (U) -> i32>>(f: ref/F, k: i32, tag: i32 = 0) -> i32\n        return 1\n    public func each<F is Callable<ref, (B) -> i32>, K>(f: ref/F, k: K, tag: i64 = 0) -> i32\n        return 2\n" + Go + "    let g = func (x: B) -> i32 => 1\n    return H<i64>.each(g@ref, 0@i32)\n", "", 2)]
+    [InlineData("inc-i", B + "func each<F is Callable<ref, (B) -> i32>>(f: ref/F, a: i32, b: ref/i64) -> i32\n    return 1\nfunc each<F>(f: ref/F, a: ref/i64, b: i32) -> i32 => 2\n" + Go + "    let g = func (x: T) -> i32 => 1\n    return each(g@ref, 5, 6)\n", "AmbiguousBinding_Kd: return each(g@ref, 5, 6)", 0)]
+    [InlineData("pw-o-i", B + "struct H<U>\n    public func each<F is Callable<ref, (U) -> i32>, K>(f: ref/F, k: (i32) -> i32, n: K) -> i32\n        return 1\n    public func each<F>(f: ref/F, k: (i32) -> i32, n: i32, tag: i32 = 0) -> i32\n        return 2\n" + GoOwned + "    let g = func (x: B) -> i32 => 1\n    return H<T>.each(g@ref, func (x: i32) -> i32 => x, 0@i32)\n", "UnprovenConstraint_Kd: return H<T>.each(g@ref, func (x: i32) -> i32 => x, 0@i32)", 0)]
     [InlineData("er-o-v", Erasure + "    let g = func (x: B) -> i32 => 1\n    return H<T>.each(g@move)\n", "", 2)]
     [InlineData("ae-o-v", Erasure + "    return H<T>.each(func (x: B) -> i32 => 1)\n", "", 2)]
     [InlineData("ft-o-v", Erasure + "    let h: (B) -> i32 = func (x: B) -> i32 => 1\n    return H<T>.each(h@move)\n", "", 2)]
     [InlineData("an-i", HU + Go + "    return H<T>.each(func (x: B) -> i32 => 1, 0@i32)\n", "UnprovenConstraint_Kd: return H<T>.each(func (x: B) -> i32 => 1, 0@i32)", 0)]
     [InlineData("an-v", HU + Go + "    return H<T>.each(func (x: T) -> i32 => 1, 0@i32)\n", "", 1)]
     [InlineData("anr-v", HU + Go + "    return H<B>.each(func (x: i64) -> i32 => 1, 0@i32)\n", "", 2)]
-    [InlineData("ano-i", B + "struct H<U>\n    public func each<F, K>(f: F, k: K) -> i32\n        F is Callable<owner, (U) -> i32>\n        return 1\n    public func each<F>(f: F, k: i32, tag: i32 = 0) -> i32\n        return 2\n" + Go + "    return H<T>.each(func (x: B) -> i32 => 1, 0@i32)\n", "UnprovenConstraint_Kd: return H<T>.each(func (x: B) -> i32 => 1, 0@i32)", 0)]
-    [InlineData("andx-i", B + "struct H<U>\n    public func each<F>(f: ref/F, k: i32, tag: i32 = 0) -> i32\n        F is Callable<ref, (U) -> i32>\n        return 1\n    public func each<F, K>(f: ref/F, k: K, tag: i64 = 0) -> i32\n        F is Callable<ref, (B) -> i32>\n        return 2\n" + Go + "    return H<T>.each(func (x: B) -> i32 => 1, 0@i32)\n", "AmbiguousBinding_Kd: return H<T>.each(func (x: B) -> i32 => 1, 0@i32)", 0)]
-    [InlineData("andr-v", B + "struct H<U>\n    public func each<F>(f: ref/F, k: i32, tag: i32 = 0) -> i32\n        F is Callable<ref, (U) -> i32>\n        return 1\n    public func each<F, K>(f: ref/F, k: K, tag: i64 = 0) -> i32\n        F is Callable<ref, (B) -> i32>\n        return 2\n" + Go + "    return H<i64>.each(func (x: B) -> i32 => 1, 0@i32)\n", "", 2)]
-    [InlineData("andr2-v", B + "struct H<U>\n    public func each<F>(f: ref/F, k: i32, tag: i32 = 0) -> i32\n        F is Callable<ref, (U) -> i32>\n        return 1\n    public func each<F, K>(f: ref/F, k: K, tag: i64 = 0) -> i32\n        F is Callable<ref, (B) -> i32>\n        return 2\n" + Go + "    return H<i64>.each(func (x: i64) -> i32 => 1, 0@i32)\n", "", 1)]
-    [InlineData("anp-v", HU + Go + "    T is B\n    return H<T>.each(func (x: B) -> i32 => 1, 0@i32)\n", "", 1)]
+    [InlineData("ano-i", B + "struct H<U>\n    public func each<F is Callable<owner, (U) -> i32>, K>(f: F, k: K) -> i32\n        return 1\n    public func each<F>(f: F, k: i32, tag: i32 = 0) -> i32\n        return 2\n" + Go + "    return H<T>.each(func (x: B) -> i32 => 1, 0@i32)\n", "UnprovenConstraint_Kd: return H<T>.each(func (x: B) -> i32 => 1, 0@i32)", 0)]
+    [InlineData("andx-i", B + "struct H<U>\n    public func each<F is Callable<ref, (U) -> i32>>(f: ref/F, k: i32, tag: i32 = 0) -> i32\n        return 1\n    public func each<F is Callable<ref, (B) -> i32>, K>(f: ref/F, k: K, tag: i64 = 0) -> i32\n        return 2\n" + Go + "    return H<T>.each(func (x: B) -> i32 => 1, 0@i32)\n", "AmbiguousBinding_Kd: return H<T>.each(func (x: B) -> i32 => 1, 0@i32)", 0)]
+    [InlineData("andr-v", B + "struct H<U>\n    public func each<F is Callable<ref, (U) -> i32>>(f: ref/F, k: i32, tag: i32 = 0) -> i32\n        return 1\n    public func each<F is Callable<ref, (B) -> i32>, K>(f: ref/F, k: K, tag: i64 = 0) -> i32\n        return 2\n" + Go + "    return H<i64>.each(func (x: B) -> i32 => 1, 0@i32)\n", "", 2)]
+    [InlineData("andr2-v", B + "struct H<U>\n    public func each<F is Callable<ref, (U) -> i32>>(f: ref/F, k: i32, tag: i32 = 0) -> i32\n        return 1\n    public func each<F is Callable<ref, (B) -> i32>, K>(f: ref/F, k: K, tag: i64 = 0) -> i32\n        return 2\n" + Go + "    return H<i64>.each(func (x: i64) -> i32 => 1, 0@i32)\n", "", 1)]
+    [InlineData("anp-v", HU + "func go<T is B>() -> i32\n    return H<T>.each(func (x: B) -> i32 => 1, 0@i32)\n", "", 1)]
     [InlineData("ann-v", HU + Go + "    return H<T>.each(func (x: T) -> Never => $abort(\"no\"), 0@i32)\n", "", 1)]
     [InlineData("anar-v", HU + Go + "    return H<B>.each(func (x: B, y: B) -> i32 => 1, 0@i32)\n", "", 2)]
     [InlineData("anrh-v", HU + Go + "    return H<B>.each(func (x: B) -> i64 => 1, 0@i32)\n", "", 2)]
     [InlineData("anrs2-i", B + "struct H<U>\n" + Member + "(i32) -> U" + MemberKeep + Go + "    return H<T>.each(func (x: i32) -> B => $abort(\"no\"), 0@i32)\n", "UnprovenConstraint_Kd: return H<T>.each(func (x: i32) -> B => $abort(\"no\"), 0@i32)", 0)]
-    [InlineData("anos-v", B + "struct H<U>\n    public func each<F, V>(f: ref/F) -> i32\n        F is Callable<ref, (U, V) -> i32>\n        return 1\n    public func each<F>(f: ref/F, tag: i32 = 0) -> i32\n        F is Callable<ref, (i64, i32) -> i32>\n        return 2\n" + Go + "    return H<B>.each(func (x: i64, y) -> i32 => 1)\n", "", 2)]
-    [InlineData("anosb-v", B + "struct H<U>\n    public func each<F, V>(f: ref/F) -> i32\n        F is Callable<ref, (U, V) -> i32>\n        return 1\n    public func each<F>(f: ref/F, tag: i32 = 0) -> i32\n        F is Callable<ref, (i64, i32) -> i32>\n        return 2\n" + Go + "    return H<B>.each(func (x: i64, y: i32) -> i32 => 1)\n", "", 2)]
+    [InlineData("anos-v", B + "struct H<U>\n    public func each<F is Callable<ref, (U, V) -> i32>, V>(f: ref/F) -> i32\n        return 1\n    public func each<F is Callable<ref, (i64, i32) -> i32>>(f: ref/F, tag: i32 = 0) -> i32\n        return 2\n" + Go + "    return H<B>.each(func (x: i64, y) -> i32 => 1)\n", "", 2)]
+    [InlineData("anosb-v", B + "struct H<U>\n    public func each<F is Callable<ref, (U, V) -> i32>, V>(f: ref/F) -> i32\n        return 1\n    public func each<F is Callable<ref, (i64, i32) -> i32>>(f: ref/F, tag: i32 = 0) -> i32\n        return 2\n" + Go + "    return H<B>.each(func (x: i64, y: i32) -> i32 => 1)\n", "", 2)]
     [InlineData("rv-ane-v", B + "struct H<U>\n    public func each<V>(f: (U, V) -> i32) -> i32\n        return 1\n    public func each(f: (i64, i32) -> i32, tag: i32 = 0) -> i32\n        return 2\nfunc go() -> i32\n    return H<B>.each(func (x: i64, y) -> i32 => 1)\n", "", 2)]
-    [InlineData("tupr-v", B + "struct H<U>\n    public func each<F, K>(p: (F, i32), k: K) -> i32\n        F is Callable<ref, (U) -> i32>\n        return 1\n    public func each<F>(p: (F, i32), k: i32, tag: i32 = 0) -> i32\n        return 2\n" + Go + "    return H<B>.each((func (x: i64) -> i32 => 1, 5), 0@i32)\n", "", 2)]
-    [InlineData("tup-i", B + "struct H<U>\n    public func each<F>(p: (F, i32)) -> i32\n        F is Callable<ref, (U) -> i32>\n        return 1\n" + Go + "    return H<T>.each((func (x: B) -> i32 => 1, 5))\n", "UnprovenConstraint_Kd: return H<T>.each((func (x: B) -> i32 => 1, 5))", 0)]
-    [InlineData("sma-v", B + "struct H<U>\n" + Member + "(U) -> i32>\n        return 1\n    public func each<F>(f: ref/F, k: i32, tag: i32 = 0) -> i32\n        F is Callable<ref, (ref/B) -> i32>\n        return 2\n" + Go + "    return H<B>.each(func (x: ref/B) -> i32 => 1, 0@i32)\n", "", 2)]
-    [InlineData("aneuo-v", B + "struct H<U>\n    public func each<V>(f: (U, V) -> i32) -> i32\n        return 1\n    public func each(f: (B, i32) -> i32, tag: i32 = 0) -> i32\n        return 2\n" + Go + "    T is Owned\n    return H<T>.each(func (x: B, y) -> i32 => 1)\n", "", 2)]
-    [InlineData("aneubo-v", B + "struct H<U>\n    public func each<V>(f: (U, V) -> i32) -> i32\n        return 1\n    public func each(f: (B, i32) -> i32, tag: i32 = 0) -> i32\n        return 2\n" + Go + "    T is Owned\n    return H<T>.each(func (x: B, y: i32) -> i32 => 1)\n", "", 2)]
+    [InlineData("tupr-v", B + "struct H<U>\n    public func each<F is Callable<ref, (U) -> i32>, K>(p: (F, i32), k: K) -> i32\n        return 1\n    public func each<F>(p: (F, i32), k: i32, tag: i32 = 0) -> i32\n        return 2\n" + Go + "    return H<B>.each((func (x: i64) -> i32 => 1, 5), 0@i32)\n", "", 2)]
+    [InlineData("tup-i", B + "struct H<U>\n    public func each<F is Callable<ref, (U) -> i32>>(p: (F, i32)) -> i32\n        return 1\n" + Go + "    return H<T>.each((func (x: B) -> i32 => 1, 5))\n", "UnprovenConstraint_Kd: return H<T>.each((func (x: B) -> i32 => 1, 5))", 0)]
+    [InlineData("sma-v", B + "struct H<U>\n" + Member + "(U) -> i32>, K>(f: ref/F, k: K) -> i32\n        return 1\n    public func each<F is Callable<ref, (ref/B) -> i32>>(f: ref/F, k: i32, tag: i32 = 0) -> i32\n        return 2\n" + Go + "    return H<B>.each(func (x: ref/B) -> i32 => 1, 0@i32)\n", "", 2)]
+    [InlineData("aneuo-v", B + "struct H<U>\n    public func each<V>(f: (U, V) -> i32) -> i32\n        return 1\n    public func each(f: (B, i32) -> i32, tag: i32 = 0) -> i32\n        return 2\n" + GoOwned + "    return H<T>.each(func (x: B, y) -> i32 => 1)\n", "", 2)]
+    [InlineData("aneubo-v", B + "struct H<U>\n    public func each<V>(f: (U, V) -> i32) -> i32\n        return 1\n    public func each(f: (B, i32) -> i32, tag: i32 = 0) -> i32\n        return 2\n" + GoOwned + "    return H<T>.each(func (x: B, y: i32) -> i32 => 1)\n", "", 2)]
     [InlineData("opt-v", "func each<T>(x: Option<T>) -> i32\n    return 1\nfunc each(x: (i32) -> i32, tag: i32 = 0) -> i32\n    return 2\nfunc go() -> i32\n    return each(func (x: i32) -> i32 => x)\n", "", 2)]
     public void AnUnprovenPartOfSNeverDropsItsCandidate(string form, string program, string records, int selected)
     {
@@ -453,8 +455,8 @@ public class CallableSignatureSelectionTest
 
     // One signature with a shared and an exclusive receiver is one candidate, and forwarding several signatures makes no call.
     [Theory]
-    [InlineData("func one<F>(action: ref/F) -> i32\n    F is Callable<(i32) -> i32>\n    F is Callable<uniq, (i32) -> i32>\n    return action(1)\nfunc inc(value: i32) -> i32 => value + 1\npublic func main() -> ()\n    require one(inc) == 2 else => $abort(\"b\")\n    Console.writeLine(\"done\")\n")]
-    [InlineData("func both<F>(action: ref/F) -> ()\n    F is Callable<(i32) -> i32>\n    F is Callable<(i64) -> i64>\n    return ()\nfunc outer<G>(action: ref/G) -> ()\n    G is Callable<(i32) -> i32>\n    G is Callable<(i64) -> i64>\n    both(action)\n" + Main)]
+    [InlineData("func one<F is Callable<(i32) -> i32> and Callable<uniq, (i32) -> i32>>(action: ref/F) -> i32\n    return action(1)\nfunc inc(value: i32) -> i32 => value + 1\npublic func main() -> ()\n    require one(inc) == 2 else => $abort(\"b\")\n    Console.writeLine(\"done\")\n")]
+    [InlineData("func both<F is Callable<(i32) -> i32> and Callable<(i64) -> i64>>(action: ref/F) -> ()\n    return ()\nfunc outer<G is Callable<(i32) -> i32> and Callable<(i64) -> i64>>(action: ref/G) -> ()\n    both(action)\n" + Main)]
     public void OneSignatureOrNoCallIsAccepted(string source)
         => Assert.Empty(DiagnosticCorpus.Check(source).Diagnostics);
 }

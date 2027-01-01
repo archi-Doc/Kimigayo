@@ -97,7 +97,7 @@ public partial class BorrowOriginSuffixTest
     [InlineData("func during(from: i32) -> i32 => from\nlet value = during(1)")]
     [InlineData("func f<T>(x: ref/T)\n    -> ref{x}/T\n    return x")]
     [InlineData("func f<T>(x: ref/T)\n    -> (ref{x}\n        /T)\n    return x")]
-    [InlineData("func f(x: ref{origin a}/i32, cb: ref/((ref{a}/i32) -> ref{a}/i32)) -> ref{cb}/((ref{a}/i32) -> ref{a}/i32) => cb@follow@ref/((ref{a}/i32) -> ref{a}/i32)")]
+    [InlineData("func f {origin a} (x: ref{a}/i32, cb: ref/((ref{a}/i32) -> ref{a}/i32)) -> ref{cb}/((ref{a}/i32) -> ref{a}/i32) => cb@follow@ref/((ref{a}/i32) -> ref{a}/i32)")]
     public void ContextualNamesAndExistingContinuationBind(string source)
     {
         var c = MinimalEmissionTest.Analyze(source);
@@ -108,9 +108,9 @@ public partial class BorrowOriginSuffixTest
     [InlineData("func f(x: i32) -> ref{x}/i32 => x@ref", null)]
     [InlineData("func f<s/T>(x: s/T)\n    s is ref\n    let y = x@s{a}/T", null)]
     [InlineData("func f(x: i32) => x@ref{a}/i32", null)]
-    [InlineData("func f<T>(x: ref{origin a}/i32, y: ref{origin b}/i32)\n    T is ref{a}/i32 and b\n    ()", null)]
-    [InlineData("struct View {origin source}\n    let item: ref{source}/i32\nfunc f<T>(x: ref{origin a}/i32, view: View)\n    T is ref{a}/i32 and v.source\n    ()", null)]
-    [InlineData("func f(x: ref{origin a}/i32?) -> ref/i32\n    return match x\n        .Some(let value) => value@follow\n        .None => $abort(\"empty\")", null)] // R7-O1 H: A5's record has no OmittedResultNote (Binding's, a named text move).
+    [InlineData("func f<T is ref{x}/i32 and b>(x: ref/i32, y: ref/i32)\n    ()", null)]
+    [InlineData("struct View {origin source}\n    let item: ref{source}/i32\nfunc f<T is ref{x}/i32 and v.source>(x: ref/i32, view: View)\n    ()", null)]
+    [InlineData("func f(x: ref/i32?) -> ref/i32\n    return match x\n        .Some(let value) => value@follow\n        .None => $abort(\"empty\")", null)] // R7-O1 H: A5's record has no OmittedResultNote (Binding's, a named text move).
     [InlineData("struct V {origin source}\n    let value: ref{source}/i32\nfunc f(view: V, x: ref{view.source}/i32?) -> ref/i32\n    return match x\n        .Some(let value) => value@follow\n        .None => $abort(\"empty\")", null)]
     public void InvalidUsesKeepTheirFailure(string source, string? note)
     {
@@ -125,7 +125,7 @@ public partial class BorrowOriginSuffixTest
     [Fact]
     public void StaticResultAndOrdinaryContextualNamesHaveNoWarnings()
     {
-        const string Source = "func during(from: i32) -> i32 => from\nfunc f(x: ref{origin a}/i32?, y: ref{static}/i32) -> ref/i32 => y\nfunc use()\n    during(1)\n    let from = during(2)";
+        const string Source = "func during(from: i32) -> i32 => from\nfunc f(x: ref/i32?, y: ref{static}/i32) -> ref/i32 => y\nfunc use()\n    during(1)\n    let from = during(2)";
         var c = MinimalEmissionTest.Analyze(Source);
         Assert.True(c.Binding.Result.IsComplete, string.Join("\n", c.Binding.Issues));
         c.Binding.ReportDiagnostics();
@@ -146,8 +146,8 @@ public partial class BorrowOriginSuffixTest
     public void ATypeNamedLikeSemanticsKeepsItsBraces()
     {
         // SPEC F.5: without a `/` behind them, braces belong to the Type of that name.
-        const string Source = "struct ref {origin source}\n    let item: ref{source}/i32\npublic func main() => ()\nfunc f(x: ref{origin input}, other: ref/i32) -> ";
-        Assert.Empty(ContextualCaptureTest.PublishedRecords(Source + "ref{input} => x@move\n"));
+        const string Source = "struct ref {origin source}\n    let item: ref{source}/i32\npublic func main() => ()\nfunc f(x: ref, other: ref/i32) -> ";
+        Assert.Empty(ContextualCaptureTest.PublishedRecords(Source + "ref{x.source} => x@move\n"));
         Assert.Equal("UnprovenOriginRelation_Kd", Assert.Single(ContextualCaptureTest.PublishedRecords(Source + "ref{other} => x@move\n")).Code);
     }
 }

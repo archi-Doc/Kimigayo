@@ -22,7 +22,7 @@ public sealed class ReceiverUseTest
     private const string Fluent = "struct Base\n    public var count: i32 = 0\n    public init() => ()\n    public func add(self: uniq/Self, n: i32) -> {0}\n";
     private const string Setter = "struct Base\n    public var count: i32 = 0\n    public var level: i32 = 0\n        set(value: i32)\n            storage = value\n            {0}\n    public init() => ()\n";
     private const string Special = "struct Base\n    public var count: i32 = 0\n    public init() => ()\n    public func put<T>(self: uniq/Self) => self.count += 1\n    specialize func put<i32>(self: uniq/Self) => {0}\n";
-    private const string Generic = "struct Base<T>\n    T is Copy\n    public var item: T\n    public init(item: T) => self.item = item\n    public func reset(self: uniq/Self, item: T) => {0}\n";
+    private const string Generic = "struct Base<T is Copy>\n    public var item: T\n    public init(item: T) => self.item = item\n    public func reset(self: uniq/Self, item: T) => {0}\n";
     private const string Witness = "struct Base\n    Self is Resets\n    public var count: i32 = 0\n    public init() => ()\n    public func reset(self: uniq/Self) => {0}\ncontract Resets\n    func reset(self: uniq/Self)\n";
     private const string Element = "struct Base\n    Self is UniqIndexable<isize>\n    associate Element is {0}\n";
     private const string Counted = "\n    public var count: i32 = 0\n    public init() => ()\n";

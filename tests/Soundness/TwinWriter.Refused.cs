@@ -48,7 +48,7 @@ internal sealed partial class TwinWriter
         new("position:field use:#closure", "not written yet: braces could name the slots of Fh there"),
         new("source:#slots use:#closure", "not written yet: braces could name the Type's slots there"),
         new("source:#slots evidence:#slot evidence:!slotOfResult", "the same"),
-        new("source:heldResult,heldInput evidence:slotOfParameterInput,slotOfArrayElement", "not drawn yet: zero7 declares a inside its input's Function Type (15.3.4)"),
+        new("source:heldResult,heldInput evidence:slotOfParameterInput,slotOfArrayElement", "not drawn yet: a stands inside the Function Type of zero7's input (15.3.4)"),
         new("position:clause use:!$(cls),$(rel),$(dcls)", "the lender's text has no clauses"),
         new("position:#result use:!$(res),$(cresc),getter", "the lender's text has no result"),
         new("position:captured use:!$(caps)", "the lender's text has no captures"),

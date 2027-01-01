@@ -11,9 +11,9 @@ public class FixedArrayEntryTest
 {
     // SPEC 8.6.4, 22.1 (PLAN G776-b): a test that holds an explicit iterator value starts it through a Constraint, as generic code does.
     internal const string Entries =
-        "group E\n    public func entry<C>(c: ref{origin s}/C) -> C.(Iterable).IteratorType{s}\n        C is Iterable\n        return c.iterate()\n" +
-        "    public func entryUniq<C>(c: uniq{origin s}/C) -> C.(UniqIterable).IteratorType{s}\n        C is UniqIterable\n        return c.iterateUniq()\n" +
-        "    public func into<C>(c: C) -> C.(IntoIterable).IteratorType\n        C is IntoIterable\n        return c@move.intoIterator()\n";
+        "group E\n    public func entry<C is Iterable>(c: ref/C) -> C.(Iterable).IteratorType{c}\n        return c.iterate()\n" +
+        "    public func entryUniq<C is UniqIterable>(c: uniq/C) -> C.(UniqIterable).IteratorType{c}\n        return c.iterateUniq()\n" +
+        "    public func into<C is IntoIterable>(c: C) -> C.(IntoIterable).IteratorType\n        return c@move.intoIterator()\n";
 
     private const string Token = "struct Token\n    public let name: string\n    public init(name: string) => self.name = name@move\n    drop => Console.writeLine(self.name)\n";
 
@@ -23,13 +23,13 @@ public class FixedArrayEntryTest
         "let none: [0 of string] = []\nfor s in none => count += 10\n" +
         "require total == 6 and count == 3 else => $abort(\"shapes\")\nConsole.writeLine(\"ok\")";
 
-    private const string RefRef = "group H\n    public func sum(rr: ref/ref{origin c}/[3 of i32]) -> i32\n        var total = 0\n        for v in rr => total += v\n        return total\nlet a: [3 of i32] = [1, 2, 3]\nlet r = a@ref\nrequire H.sum(r@ref) == 6 else => $abort(\"sum\")\nConsole.writeLine(\"ok\")";
-    private const string RefUniq = "group H\n    public func sum(ru: ref/uniq{origin c}/[3 of i32]) -> i32\n        var total = 0\n        for v in ru => total += v\n        return total\nvar a: [3 of i32] = [1, 2, 3]\nlet u = a@uniq\nrequire H.sum(u@ref) == 6 else => $abort(\"sum\")\nConsole.writeLine(\"ok\")";
+    private const string RefRef = "group H\n    public func sum(rr: ref/ref/[3 of i32]) -> i32\n        var total = 0\n        for v in rr => total += v\n        return total\nlet a: [3 of i32] = [1, 2, 3]\nlet r = a@ref\nrequire H.sum(r@ref) == 6 else => $abort(\"sum\")\nConsole.writeLine(\"ok\")";
+    private const string RefUniq = "group H\n    public func sum(ru: ref/uniq/[3 of i32]) -> i32\n        var total = 0\n        for v in ru => total += v\n        return total\nvar a: [3 of i32] = [1, 2, 3]\nlet u = a@uniq\nrequire H.sum(u@ref) == 6 else => $abort(\"sum\")\nConsole.writeLine(\"ok\")";
     private const string RefRefWrite = "var a: [3 of i32] = [1, 2, 3]\nlet r = a@ref\nlet rr = r@ref\nvar total = 0\nfor v in rr\n    a[0] = 9\n    total += v\nConsole.writeLine(\"ok\")";
-    private const string RefUniqFollow = "group H\n    public func bump(ru: ref/uniq{origin c}/[3 of i32])\n        for v in ru => v@follow += 1\nvar a: [3 of i32] = [1, 2, 3]\nlet u = a@uniq\nH.bump(u@ref)\nConsole.writeLine(\"ok\")";
-    private const string UniqUniq = "group H\n    public func bump(uu: uniq/uniq{origin c}/[3 of i32])\n        for v in uu => v@follow += 1\nvar a: [3 of i32] = [1, 2, 3]\nvar u = a@uniq\nH.bump(u@uniq)\nrequire a[0] == 2 else => $abort(\"bump\")\nConsole.writeLine(\"ok\")";
-    private const string UniqUniqBool = "group H\n    public func bump(uu: uniq/uniq{origin c}/[3 of i32])\n        for v in uu => v@follow += true\npublic func main() => ()";
-    private const string UniqUniqLoan = "group H\n    public func bump(uu: uniq/uniq{origin c}/[3 of i32])\n        let r: ref/[3 of i32] = uu\n        for v in uu => v@follow += 1\n        let n = r[0]\npublic func main() => ()";
+    private const string RefUniqFollow = "group H\n    public func bump(ru: ref/uniq/[3 of i32])\n        for v in ru => v@follow += 1\nvar a: [3 of i32] = [1, 2, 3]\nlet u = a@uniq\nH.bump(u@ref)\nConsole.writeLine(\"ok\")";
+    private const string UniqUniq = "group H\n    public func bump(uu: uniq/uniq/[3 of i32])\n        for v in uu => v@follow += 1\nvar a: [3 of i32] = [1, 2, 3]\nvar u = a@uniq\nH.bump(u@uniq)\nrequire a[0] == 2 else => $abort(\"bump\")\nConsole.writeLine(\"ok\")";
+    private const string UniqUniqBool = "group H\n    public func bump(uu: uniq/uniq/[3 of i32])\n        for v in uu => v@follow += true\npublic func main() => ()";
+    private const string UniqUniqLoan = "group H\n    public func bump(uu: uniq/uniq/[3 of i32])\n        let r: ref/[3 of i32] = uu\n        for v in uu => v@follow += 1\n        let n = r[0]\npublic func main() => ()";
 
     [Fact]
     public void ExplicitSharedEntryLendsEachElement()
@@ -83,7 +83,7 @@ public class FixedArrayEntryTest
     [InlineData("Array", "Array<string>")]
     public void GenericIterationReachesTheIteratorStep(string name, string type)
     {
-        var c = MinimalEmissionTest.Analyze("func count<C>(items: ref/C) -> i32\n    C is Iterable\n    var n = 0\n    for item in items => n += 1\n    return n\nlet values: " + type + " = [\"a\", \"b\", \"c\", \"d\"]\nrequire count(values) == 4 else => $abort(\"generic\")\nConsole.writeLine(\"ok\")");
+        var c = MinimalEmissionTest.Analyze("func count<C is Iterable>(items: ref/C) -> i32\n    var n = 0\n    for item in items => n += 1\n    return n\nlet values: " + type + " = [\"a\", \"b\", \"c\", \"d\"]\nrequire count(values) == 4 else => $abort(\"generic\")\nConsole.writeLine(\"ok\")");
         Assert.True(c.Binding.Result.IsComplete, $"{name}: {MinimalEmissionTest.Describe(c)}");
         Assert.False(c.Accepts);
         var loop = new SyntaxLocation("for item in items => n += 1");
@@ -151,7 +151,7 @@ public class FixedArrayEntryTest
     [Fact]
     public void GenericOwningIterationReachesTheIteratorStep()
     {
-        var c = MinimalEmissionTest.Analyze("func count<C>(items: C) -> i32\n    C is IntoIterable\n    var n = 0\n    for item in items@move => n += 1\n    return n\nlet values: [3 of string] = [\"a\", \"b\", \"c\"]\nrequire count(values@move) == 3 else => $abort(\"generic\")\nConsole.writeLine(\"ok\")");
+        var c = MinimalEmissionTest.Analyze("func count<C is IntoIterable>(items: C) -> i32\n    var n = 0\n    for item in items@move => n += 1\n    return n\nlet values: [3 of string] = [\"a\", \"b\", \"c\"]\nrequire count(values@move) == 3 else => $abort(\"generic\")\nConsole.writeLine(\"ok\")");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.False(c.Accepts);
         var loop = new SyntaxLocation("for item in items@move => n += 1");
@@ -169,16 +169,16 @@ public class FixedArrayEntryTest
     // SPEC 8.5.2, 8.5.4, 22.1 (PLAN G578): a fixed array's projection in a declaration position names its entry witness's result, as a
     // body's `let` does, and an applied family proves its formation conditions at a fixed-array subject. Each crashed or was rejected.
     [Theory]
-    [InlineData("result", Entries + "group H\n    public func f(a: ref{origin s}/[2 of i32]) -> [2 of i32].(Iterable).IteratorType{s}\n        return E.entry(a)\nlet a: [2 of i32] = [1, 2]\nvar it = H.f(a)\n_ = it.next()")]
-    [InlineData("exclusive", Entries + "group H\n    public func f(a: uniq{origin s}/[2 of i32]) -> [2 of i32].(UniqIterable).IteratorType{s}\n        return E.entryUniq(a)\nvar a: [2 of i32] = [1, 2]\nvar it = H.f(a@uniq)\n_ = it.next()")]
+    [InlineData("result", Entries + "group H\n    public func f(a: ref/[2 of i32]) -> [2 of i32].(Iterable).IteratorType{a}\n        return E.entry(a)\nlet a: [2 of i32] = [1, 2]\nvar it = H.f(a)\n_ = it.next()")]
+    [InlineData("exclusive", Entries + "group H\n    public func f(a: uniq/[2 of i32]) -> [2 of i32].(UniqIterable).IteratorType{a}\n        return E.entryUniq(a)\nvar a: [2 of i32] = [1, 2]\nvar it = H.f(a@uniq)\n_ = it.next()")]
     [InlineData("owning", Entries + "group H\n    public func f() -> [2 of i32].(IntoIterable).IteratorType\n        let a: [2 of i32] = [1, 2]\n        return E.into(a@move)\n_ = H.f()")]
     [InlineData("owningParameter", Entries + "group H\n    public func g(x: [2 of i32].(IntoIterable).IteratorType) -> i32\n        _ = x@move\n        return 1\nlet a: [2 of i32] = [1, 2]\n_ = H.g(E.into(a@move))")]
-    [InlineData("parameter", Entries + "group H\n    public func g(a: ref{origin s}/[2 of i32], x: [2 of i32].(Iterable).IteratorType{s}) -> i32\n        _ = x@move\n        return 1\nlet a: [2 of i32] = [1, 2]\n_ = H.g(a, E.entry(a))")]
-    [InlineData("generic", Entries + "group H\n    public func f<T, length N>(a: ref{origin s}/[N of T]) -> [N of T].(Iterable).IteratorType{s}\n        return E.entry(a)\nlet a: [2 of i32] = [1, 2]\nvar it = H.f(a)\n_ = it.next()")]
+    [InlineData("parameter", Entries + "group H\n    public func g {origin s} (a: ref{s}/[2 of i32], x: [2 of i32].(Iterable).IteratorType{s}) -> i32\n        _ = x@move\n        return 1\nlet a: [2 of i32] = [1, 2]\n_ = H.g(a, E.entry(a))")]
+    [InlineData("generic", Entries + "group H\n    public func f<T, length N>(a: ref/[N of T]) -> [N of T].(Iterable).IteratorType{a}\n        return E.entry(a)\nlet a: [2 of i32] = [1, 2]\nvar it = H.f(a)\n_ = it.next()")]
     [InlineData("field", Entries + "struct W\n    public let it: [2 of i32].(IntoIterable).IteratorType\n    public init(it: [2 of i32].(IntoIterable).IteratorType) => self.it = it@move\nlet a: [2 of i32] = [1, 2]\nlet w = W.init(E.into(a@move))\n_ = w@move")]
-    [InlineData("requirement", Entries + "contract K\n    func get(self: ref/Self, a: ref{origin s}/[2 of i32]) -> [2 of i32].(Iterable).IteratorType{s}\nvar a: [2 of i32] = [1, 2]\nvar it = E.entry(a)\n_ = it.next()\na[0] = 5")]
-    [InlineData("formation", "group H\n    public func f(x: ref{origin a}/i32, y: ref{origin b}/i32) -> [2 of ref{b}/i32].(Iterable).IteratorType{a}\n        b outlives a\n        $abort(\"unused\")\nConsole.writeLine(\"ok\")")]
-    [InlineData("formationPremise", "group H\n    public func f(x: ref{origin a}/i32, y: ref{origin b}/i32) -> [2 of ref{b}/i32].(Iterable).IteratorType{a}\n        $abort(\"unused\")\nConsole.writeLine(\"ok\")")] // V: the result Type's formation is a premise of f, proven at each call (SPEC 15.6.1, 8.5.4; owner O-877 (4)); its use rows: AUseOfTheEntryIteratorTypeProvesItsFormation
+    [InlineData("requirement", Entries + "contract K\n    func get(self: ref/Self, a: ref/[2 of i32]) -> [2 of i32].(Iterable).IteratorType{a}\nvar a: [2 of i32] = [1, 2]\nvar it = E.entry(a)\n_ = it.next()\na[0] = 5")]
+    [InlineData("formation", "group H\n    public func f(x: ref/i32, y: ref/i32) -> [2 of ref{y}/i32].(Iterable).IteratorType{x}\n        y outlives x\n        $abort(\"unused\")\nConsole.writeLine(\"ok\")")]
+    [InlineData("formationPremise", "group H\n    public func f(x: ref/i32, y: ref/i32) -> [2 of ref{y}/i32].(Iterable).IteratorType{x}\n        $abort(\"unused\")\nConsole.writeLine(\"ok\")")] // V: the result Type's formation is a premise of f, proven at each call (SPEC 15.6.1, 8.5.4; owner O-877 (4)); its use rows: AUseOfTheEntryIteratorTypeProvesItsFormation
     public void DeclarationPositionsNameTheEntryIteratorType(string name, string source)
     {
         var c = MinimalEmissionTest.Analyze(source);
@@ -187,7 +187,7 @@ public class FixedArrayEntryTest
 
     // The invalid counterpart: a header iterator Type of another element rejects the entry's result (SPEC 8.5.4).
     [Theory]
-    [InlineData(DiagnosticCode.NoApplicableOverload_Kd, Entries + "group H\n    public func f(a: ref{origin s}/[2 of i32]) -> [2 of i64].(Iterable).IteratorType{s}\n        return E.entry(a)\nConsole.writeLine(\"ok\")")]
+    [InlineData(DiagnosticCode.NoApplicableOverload_Kd, Entries + "group H\n    public func f(a: ref/[2 of i32]) -> [2 of i64].(Iterable).IteratorType{a}\n        return E.entry(a)\nConsole.writeLine(\"ok\")")]
     public void DeclarationPositionsRejectWhatTheEntryTypeRejects(DiagnosticCode code, string source)
     {
         var c = MinimalEmissionTest.Analyze(source);
@@ -200,8 +200,8 @@ public class FixedArrayEntryTest
     // UnprovenConstraint_Kd carries no label yet; the records SPEC gives are UnprovenOriginRelation_Kd 5:13 and 6:9. 5:60 is the call's result against
     // the written Type, `(p and q)` as the call fixed it (15.6.4), so it tells the relation that fails, q against p, and rests on 5:13.
     [Theory]
-    [InlineData("group H\n    public func f(x: ref{origin a}/i32, y: ref{origin b}/i32) -> [2 of ref{b}/i32].(Iterable).IteratorType{a}\n        $abort(\"unused\")\nfunc use(p: ref/i32, q: ref/i32) -> i32\n    var it: [2 of ref{q}/i32].(Iterable).IteratorType{p} = H.f(p, q)\n    _ = it.next()\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd 5:13 | UnprovenOriginRelation_Kd 5:60 | UnprovenConstraint_Kd 6:9 | UnprovenOriginRelation_Kd 6:9")] // fae-ann-i: I
-    [InlineData("group H\n    public func f(x: ref{origin a}/i32, y: ref{origin b}/i32) -> [2 of ref{b}/i32].(Iterable).IteratorType{a}\n        $abort(\"unused\")\nfunc use(p: ref/i32, q: ref/i32) -> i32\n    q outlives p\n    var it: [2 of ref{q}/i32].(Iterable).IteratorType{p} = H.f(p, q)\n    _ = it.next()\n    return 0\npublic func main() => ()\n", "")] // fae-ann-v: V
+    [InlineData("group H\n    public func f(x: ref/i32, y: ref/i32) -> [2 of ref{y}/i32].(Iterable).IteratorType{x}\n        $abort(\"unused\")\nfunc use(p: ref/i32, q: ref/i32) -> i32\n    var it: [2 of ref{q}/i32].(Iterable).IteratorType{p} = H.f(p, q)\n    _ = it.next()\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd 5:13 | UnprovenOriginRelation_Kd 5:60 | UnprovenConstraint_Kd 6:9 | UnprovenOriginRelation_Kd 6:9")] // fae-ann-i: I
+    [InlineData("group H\n    public func f(x: ref/i32, y: ref/i32) -> [2 of ref{y}/i32].(Iterable).IteratorType{x}\n        $abort(\"unused\")\nfunc use(p: ref/i32, q: ref/i32) -> i32\n    q outlives p\n    var it: [2 of ref{q}/i32].(Iterable).IteratorType{p} = H.f(p, q)\n    _ = it.next()\n    return 0\npublic func main() => ()\n", "")] // fae-ann-v: V
     public void AUseOfTheEntryIteratorTypeProvesItsFormation(string source, string records)
         => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(source).Select(static x => string.Join(' ', x.Split(' ', 3).Take(2)))));
 
@@ -218,7 +218,7 @@ public class FixedArrayEntryTest
     [Fact]
     public void AHeaderIteratorKeepsItsSourceLoan()
     {
-        var c = MinimalEmissionTest.Analyze(Entries + "group H\n    public func f(a: ref{origin s}/[2 of i32]) -> [2 of i32].(Iterable).IteratorType{s}\n        return E.entry(a)\nvar a: [2 of i32] = [1, 2]\nvar it = H.f(a)\na[0] = 5\n_ = it.next()");
+        var c = MinimalEmissionTest.Analyze(Entries + "group H\n    public func f(a: ref/[2 of i32]) -> [2 of i32].(Iterable).IteratorType{a}\n        return E.entry(a)\nvar a: [2 of i32] = [1, 2]\nvar it = H.f(a)\na[0] = 5\n_ = it.next()");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         MirTargetSide.Check(c, (DiagnosticCode.ComparisonLoanConflict_Kd, new SyntaxLocation("a[0] = 5")));
     }

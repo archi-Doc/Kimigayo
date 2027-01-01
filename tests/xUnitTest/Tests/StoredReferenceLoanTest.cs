@@ -16,12 +16,12 @@ public class StoredReferenceLoanTest(ITestOutputHelper output)
     private const string Retained = "later use of the value retaining the conflicting loan";
 
     [Theory]
-    [InlineData("", "value@follow")]
-    [InlineData("{origin a}", "value@follow")]
-    [InlineData("{origin a}", "value")]
-    public void ExclusiveChildrenSuspendParentValueReads(string origin, string read)
+    [InlineData("(value: uniq/i32)", "value@follow")]
+    [InlineData(" {origin a} (value: uniq{a}/i32, other: uniq{a}/i32)", "value@follow")]
+    [InlineData(" {origin a} (value: uniq{a}/i32, other: uniq{a}/i32)", "value")]
+    public void ExclusiveChildrenSuspendParentValueReads(string inputs, string read)
     {
-        var source = "func run(value: uniq" + origin + "/i32)\n    let child = value@follow@uniq\n    let snapshot: i32 = " + read + "\n    child@follow = 99";
+        var source = "func run" + inputs + "\n    let child = value@follow@uniq\n    let snapshot: i32 = " + read + "\n    child@follow = 99";
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.Contains(c.Problems, static x => x.Code.IsLoanConflict());
@@ -34,7 +34,7 @@ public class StoredReferenceLoanTest(ITestOutputHelper output)
     [InlineData("Child", "uniq", "child@follow")]
     public void CompatibleReadsRemainAllowed(string name, string mode, string read)
     {
-        var source = "func run(value: uniq{origin a}/i32)\n    let child = value@follow@" + mode + "\n    let snapshot: i32 = " + read + "\n    require child == snapshot else => $abort(\"value\")\nvar value = 42\nrun(value@uniq)";
+        var source = "func run(value: uniq/i32)\n    let child = value@follow@" + mode + "\n    let snapshot: i32 = " + read + "\n    require child == snapshot else => $abort(\"value\")\nvar value = 42\nrun(value@uniq)";
         ScalarEmissionTest.EmitFixture("StoredReferenceLoanRead" + name, source, string.Empty);
     }
 
@@ -45,7 +45,7 @@ public class StoredReferenceLoanTest(ITestOutputHelper output)
     [InlineData(true)]
     public void ParentReadDiagnosticsIdentifyEachReadAndTheExclusiveChild(bool independent)
     {
-        var source = "func run(value: uniq{origin a}/i32)\n    let child = value@follow@uniq\n    let first: i32 = value\n" +
+        var source = "func run(value: uniq/i32)\n    let child = value@follow@uniq\n    let first: i32 = value\n" +
             (independent ? "    let second: i32 = value\n" : string.Empty) + "    child@follow = 99";
         var path = Path.GetFullPath("parent-read.kimi");
         var c = MinimalEmissionTest.Analyze(source, path);
@@ -88,11 +88,11 @@ public class StoredReferenceLoanTest(ITestOutputHelper output)
     }
 
     [Theory]
-    [InlineData("")]
-    [InlineData("{origin a}")]
-    public void ASharedChildSuspendsExclusiveParentAccess(string origin)
+    [InlineData("(value: uniq/i32)")]
+    [InlineData(" {origin a} (value: uniq{a}/i32, other: uniq{a}/i32)")]
+    public void ASharedChildSuspendsExclusiveParentAccess(string inputs)
     {
-        var source = "func change(value: uniq/i32) => value@follow = 99\nfunc run(value: uniq" + origin + "/i32)\n    let found = value@follow@ref\n    change(value)\n    require found == 42 else => $abort(\"value\")";
+        var source = "func change(value: uniq/i32) => value@follow = 99\nfunc run" + inputs + "\n    let found = value@follow@ref\n    change(value)\n    require found == 42 else => $abort(\"value\")";
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.False(c.Analysis.IsVerified);
@@ -101,18 +101,18 @@ public class StoredReferenceLoanTest(ITestOutputHelper output)
     }
 
     [Theory]
-    [InlineData("")]
-    [InlineData("{origin a}")]
-    public void ParentAccessResumesAfterTheChildsLastUse(string origin)
+    [InlineData("Implicit", "(value: uniq/i32)", "run(value@uniq)")]
+    [InlineData("Named", " {origin a} (value: uniq{a}/i32, other: uniq{a}/i32)", "var other = 0\nrun(value@uniq, other@uniq)")]
+    public void ParentAccessResumesAfterTheChildsLastUse(string name, string inputs, string call)
     {
-        var source = "func change(value: uniq/i32) => value@follow = 99\nfunc run(value: uniq" + origin + "/i32)\n    let found = value@follow@ref\n    require found == 42 else => $abort(\"value\")\n    change(value)\nvar value = 42\nrun(value@uniq)\nrequire value == 99 else => $abort(\"change\")";
-        ScalarEmissionTest.EmitFixture("StoredReferenceLoanResumed" + (origin.Length == 0 ? "Implicit" : "Named"), source, string.Empty);
+        var source = "func change(value: uniq/i32) => value@follow = 99\nfunc run" + inputs + "\n    let found = value@follow@ref\n    require found == 42 else => $abort(\"value\")\n    change(value)\nvar value = 42\n" + call + "\nrequire value == 99 else => $abort(\"change\")";
+        ScalarEmissionTest.EmitFixture("StoredReferenceLoanResumed" + name, source, string.Empty);
     }
 
     [Fact]
     public void EqualOriginNamesDoNotMergeIndependentInputCapabilities()
     {
-        const string source = "func change(value: uniq/i32) => value@follow = 99\nfunc run(left: uniq{origin a}/i32, right: uniq{a}/i32)\n    let found = left@follow@ref\n    change(right)\n    require found == 42 else => $abort(\"value\")\nvar left = 42\nvar right = 0\nrun(left@uniq, right@uniq)\nrequire right == 99 else => $abort(\"change\")";
+        const string source = "func change(value: uniq/i32) => value@follow = 99\nfunc run {origin a} (left: uniq{a}/i32, right: uniq{a}/i32)\n    let found = left@follow@ref\n    change(right)\n    require found == 42 else => $abort(\"value\")\nvar left = 42\nvar right = 0\nrun(left@uniq, right@uniq)\nrequire right == 99 else => $abort(\"change\")";
         ScalarEmissionTest.EmitFixture("StoredReferenceLoanIndependent", source, string.Empty);
     }
 
@@ -125,7 +125,7 @@ public class StoredReferenceLoanTest(ITestOutputHelper output)
     [InlineData("let found = value@follow@ref\n    let moved = value@move", "moved@follow = 99")]
     public void ParentRestrictionsFollowAcquisitionAndCopies(string acquisition, string mutation)
     {
-        var source = "func change(value: uniq/i32) => value@follow = 99\nfunc run(value: uniq{origin a}/i32)\n    " + acquisition + "\n    " + mutation + "\n    require found == 42 else => $abort(\"value\")";
+        var source = "func change(value: uniq/i32) => value@follow = 99\nfunc run(value: uniq/i32)\n    " + acquisition + "\n    " + mutation + "\n    require found == 42 else => $abort(\"value\")";
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.False(c.Analysis.IsVerified);
@@ -136,7 +136,7 @@ public class StoredReferenceLoanTest(ITestOutputHelper output)
     [Fact]
     public void AChildRetainsItsInputAfterTransferringTheParentReference()
     {
-        const string source = "func change(value: uniq/i32) => value@follow = 99\nfunc run(value: uniq{origin a}/i32)\n    let found = value@follow@ref\n    let moved = value@move\n    require found == 42 else => $abort(\"value\")\n    change(moved)\nvar value = 42\nrun(value@uniq)\nrequire value == 99 else => $abort(\"changed\")";
+        const string source = "func change(value: uniq/i32) => value@follow = 99\nfunc run(value: uniq/i32)\n    let found = value@follow@ref\n    let moved = value@move\n    require found == 42 else => $abort(\"value\")\n    change(moved)\nvar value = 42\nrun(value@uniq)\nrequire value == 99 else => $abort(\"changed\")";
         MirTargetSide.Check(source, (DiagnosticCode.ComparisonLoanConflict_Kd, MirTargetSide.At("value@move", "value")));
     }
 
@@ -210,7 +210,7 @@ public class StoredReferenceLoanTest(ITestOutputHelper output)
     [InlineData("uniq")]
     public void NamedInputBorrowAnalysisReusesItsStorage(string mode)
     {
-        var c = MinimalEmissionTest.Analyze("func run(value: uniq{origin a}/i32)\n    let found = value@follow@" + mode + "\n    require found == 42 else => $abort(\"value\")\n    value@follow = 99");
+        var c = MinimalEmissionTest.Analyze("func run(value: uniq/i32)\n    let found = value@follow@" + mode + "\n    require found == 42 else => $abort(\"value\")\n    value@follow = 99");
         Assert.True(c.Analyze().IsVerified);
         Assert.Equal(0, AllocationMeasurement.Measure(() => c.Analyze()));
     }

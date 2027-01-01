@@ -74,7 +74,7 @@ public class CallbackOriginTest
 
     // The ways in which a call infers the Type: a Constraint, a method, a constructor through an alias, a second input beside it, a second slot, a pair, the callee's own Origin.
     [Theory]
-    [InlineData("func apply<F, T>(f: ref/F) -> T\n    F is Callable<(" + Keep + ") -> T>\n    let n: i32 = 5\n    return f(n)", "apply(same)", "func apply<F, T>(p: ref/i32, f: ref/F) -> T\n    F is Callable<(" + KeepOfP + ") -> T>\n    return f(p)", "apply(q, same)")]
+    [InlineData("func apply<F is Callable<(" + Keep + ") -> T>, T>(f: ref/F) -> T\n    let n: i32 = 5\n    return f(n)", "apply(same)", "func apply<F is Callable<(" + KeepOfP + ") -> T>, T>(p: ref/i32, f: ref/F) -> T\n    return f(p)", "apply(q, same)")]
     [InlineData("", "Tool.init().with(same)", "", "Tool.init().at(q, same)")]
     [InlineData("", "Run.init(same)", "", "RunAt.init(same)")]
     [InlineData("func apply<T>(f: (ref/i32, " + Keep + ") -> T) -> T\n    let n: i32 = 5\n    return f(n, n)", "apply(second)", "func apply<T>(p: ref/i32, f: (ref/i32, " + KeepOfP + ") -> T) -> T\n    let n: i32 = 5\n    return f(n, p)", "apply(q, second)")]
@@ -105,13 +105,12 @@ public class CallbackOriginTest
         const string Run = "\nfunc first(x: ref/i32, y: ref/i32) -> ref{x}/i32 => x\nfunc less(x: ref/i32, y: ref/i32) -> ref{x and y}/i32 => if x@follow < y@follow => x else => y\n" +
             "func third(x: ref/i32, y: ref/i32, z: ref/i32) -> ref{z}/i32 => z\nfunc element(x: ref/Array<ref/i32>, y: ref/i32) -> ref{y}/i32 => y\n" +
             "func run(q: ref/i32)\n    let stored = func [] (x: ref/i32, y: ref/i32) -> ref{x}/i32 => x\n";
-        foreach (var (generic, form) in new[] { ("T", "f: {0} -> T"), ("F, T", "f: ref/F") })
+        foreach (var (slots, form) in new[] { ("T", "f: {0} -> T"), ("F is Callable<{0} -> T>, T", "f: ref/F") })
         {
-            var clause = generic == "T" ? string.Empty : "\n    F is Callable<{0} -> T>";
             Assert.Equal(
                 [$"MissingOriginBinding_Kd apply({callback})"],
-                Records($"func apply<{generic}>({form.Replace("{0}", inputs)}) -> T{clause.Replace("{0}", inputs)}\n    let n: i32 = 5\n    return {call}" + Run + $"    let r = apply({callback})\n"));
-            Assert.Empty(Records($"func apply<{generic}>(p: ref/i32, {form.Replace("{0}", fixedInputs)}) -> T{clause.Replace("{0}", fixedInputs)}\n    return {call.Replace("n@ref", "p").Replace("n", "p")}" + Run + $"    let r = apply(q, {callback})\n"));
+                Records($"func apply<{slots.Replace("{0}", inputs)}>({form.Replace("{0}", inputs)}) -> T\n    let n: i32 = 5\n    return {call}" + Run + $"    let r = apply({callback})\n"));
+            Assert.Empty(Records($"func apply<{slots.Replace("{0}", fixedInputs)}>(p: ref/i32, {form.Replace("{0}", fixedInputs)}) -> T\n    return {call.Replace("n@ref", "p").Replace("n", "p")}" + Run + $"    let r = apply(q, {callback})\n"));
         }
     }
 

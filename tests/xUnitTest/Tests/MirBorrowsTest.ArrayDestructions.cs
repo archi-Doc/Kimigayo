@@ -190,8 +190,7 @@ public sealed partial class MirBorrowsTest
             usep(slot)
             inspect(b)
             y = 5
-        func truncateGenBad<T>()
-            T is MakeW
+        func truncateGenBad<T is MakeW>()
             var y: i32 = 1
             var w: ref/i32 = y@ref
             var slot: raw/u8 = null
@@ -201,8 +200,7 @@ public sealed partial class MirBorrowsTest
             consume(a@move)
             y = 5
             usep(slot)
-        func truncateGenOk<T>()
-            T is MakeW
+        func truncateGenOk<T is MakeW>()
             var y: i32 = 1
             var w: ref/i32 = y@ref
             var slot: raw/u8 = null
@@ -212,8 +210,7 @@ public sealed partial class MirBorrowsTest
             consume(a@move)
             usep(slot)
             y = 5
-        func removeAllGenBad<T>()
-            T is MakeW
+        func removeAllGenBad<T is MakeW>()
             var y: i32 = 1
             var w: ref/i32 = y@ref
             var slot: raw/u8 = null
@@ -223,8 +220,7 @@ public sealed partial class MirBorrowsTest
             consume(a@move)
             y = 5
             usep(slot)
-        func removeAllGenOk<T>()
-            T is MakeW
+        func removeAllGenOk<T is MakeW>()
             var y: i32 = 1
             var w: ref/i32 = y@ref
             var slot: raw/u8 = null

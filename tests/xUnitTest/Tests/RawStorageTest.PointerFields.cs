@@ -246,8 +246,7 @@ public partial class RawStorageTest
             A(Points<T>.(Source).Item)
         func make<T>(p: raw/T)
             unsafe => _ = Cases<T>.A(p) //E
-        struct Premise<T>
-            T is Source
+        struct Premise<T is Source>
             T.(Source).Item is raw/u8
             public var a: T.(Source).Item
             public init(p: raw/u8) => self.a = p

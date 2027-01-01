@@ -50,7 +50,7 @@ public class VirtualDispatchTest
     [Fact]
     public void FunctionItemsAndErasedValuesDispatchOnEveryReceiver()
     {
-        const string Source = Hierarchy + "func invoke<F>(f: ref/F, value: objref/A) -> i32\n    F is Callable<(objref/A, i32) -> i32>\n    return f(value, 2)\nlet a = A.init(3)@obj\nlet c = C.init(3)@obj\nlet f = C.value\nrequire f(a@objref, 2) == 5 else => $abort(\"original\")\nrequire f(c@objref/A, 2) == 35 else => $abort(\"item\")\nrequire invoke(f, c@objref/A) == 35 else => $abort(\"callable\")\nlet erased: (objref/A, i32) -> i32 = f\nrequire erased(a@objref, 2) == 5 else => $abort(\"erased original\")\nrequire erased(c@objref/A, 2) == 35 else => $abort(\"erased override\")";
+        const string Source = Hierarchy + "func invoke<F is Callable<(objref/A, i32) -> i32>>(f: ref/F, value: objref/A) -> i32\n    return f(value, 2)\nlet a = A.init(3)@obj\nlet c = C.init(3)@obj\nlet f = C.value\nrequire f(a@objref, 2) == 5 else => $abort(\"original\")\nrequire f(c@objref/A, 2) == 35 else => $abort(\"item\")\nrequire invoke(f, c@objref/A) == 35 else => $abort(\"callable\")\nlet erased: (objref/A, i32) -> i32 = f\nrequire erased(a@objref, 2) == 5 else => $abort(\"erased original\")\nrequire erased(c@objref/A, 2) == 35 else => $abort(\"erased override\")";
         ScalarEmissionTest.EmitFixture("VirtualDispatchItems", Source, string.Empty);
     }
 

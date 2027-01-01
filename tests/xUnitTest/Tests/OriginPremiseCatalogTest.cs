@@ -20,7 +20,7 @@ public partial class OriginPremiseCatalogTest
     private const string Nested = "contract C\n    associate Item{origin a, origin b} is ref{b}/ref{a}/i32\nstruct S\n    Self is C\n";
 
     // View<s/T> {origin a} formed as View<ref{t0}/i32>{a0}, at input Origins that nothing relates.
-    private const string UseView = "func use(pt: ref{origin t0}/i32, pa: ref{origin a0}/i32) -> i32\n    let h: Option<View<ref{t0}/i32>{a0}> = .None\n    return 0\n";
+    private const string UseView = "func use(pt: ref/i32, pa: ref/i32) -> i32\n    let h: Option<View<ref{pt}/i32>{pa}> = .None\n    return 0\n";
 
     private const string Box = "public struct Box<E>\n    public let item: E\n    public init(item: E) => self.item = item@move\n";
 
@@ -29,13 +29,13 @@ public partial class OriginPremiseCatalogTest
     private const string Peek = "func peek<s/T>(b: ref/Box<s/T>) -> ref/T\n    s is ref or uniq\n    return b.item@follow@ref\n";
 
     // A.1c: `o` relates to `c` only through the borrowed input `y`.
-    private const string Pick = "func f<s/T>(x: s/T, y: ref{origin c}/Box<s/T>) -> ref{c}/T\n    s is ref\n    return x@follow@ref\n";
+    private const string Pick = "func f<s/T>(x: s/T, y: ref/Box<s/T>) -> ref{y}/T\n    s is ref\n    return x@follow@ref\n";
 
     // R3: the result's well-formedness relates `o` to `p`.
     private const string Leak = "func leak<s/T>(p: ref/i32, x: s/T) -> (Option<ref{p}/Box<s/T>>, ref{p}/T)\n    s is ref\n    return (.None, x@follow@ref)\n";
 
     // Seven pair binders, the last one's slot stored below a borrow; six admit one Semantics each.
-    private const string Seven = "func f<a/A, b/B, c/C, d/D, e/E, g/G, h/H>(x: ref{origin r}/Box<h{origin q}/H>, y: ref{q}/i32) -> ref{r}/i32\n" +
+    private const string Seven = "func f<a/A, b/B, c/C, d/D, e/E, g/G, h/H> {origin q} (x: ref/Box<h{q}/H>, y: ref{q}/i32) -> ref{x}/i32\n" +
         "    a is ref\n    b is ref\n    c is ref\n    d is ref\n    e is ref\n    g is ref\n";
 
     // PLAN G491: `z` borrows the local `x`, so a nested signature naming `z` names `Projection[x]`.
@@ -43,13 +43,13 @@ public partial class OriginPremiseCatalogTest
 
     private const string Annotated = "func outer(p: ref/i64, q: ref/i64) -> i32\n    let x: ref{p}/i64 = p\n    let z = x@ref\n";
 
-    private const string Converted = "func g(w: ref{origin b}/ref{origin a}/i64, v: ref{origin c}/i64) -> ref{b}/i64\n    c outlives b\n    return v\n";
+    private const string Converted = "func g(w: ref/ref/i64, v: ref/i64) -> ref{w}/i64\n    v outlives w\n    return v\n";
 
-    private const string Compared = "func h(w: ref{origin a}/i64, v: ref{origin c}/i64) -> ref{c}/i64\n    a outlives c\n    return w\n";
+    private const string Compared = "func h(w: ref/i64, v: ref/i64) -> ref{v}/i64\n    w outlives v\n    return w\n";
 
     // PLAN G491 (C-80's x1): a condition on its own inputs; `Lent` borrows a second local, `y`, in Outer.
-    private const string Ranked = "func g3(s: ref{origin b}/ref{origin a}/i64, v: ref{origin c}/i64, u: ref{origin d}/i64) -> ref{d}/i64\n" +
-        "    c outlives d\n    return u\n";
+    private const string Ranked = "func g3(s: ref/ref/i64, v: ref/i64, u: ref/i64) -> ref{u}/i64\n" +
+        "    v outlives u\n    return u\n";
 
     private const string Lent = "    let y = q\n    let w = y@ref\n";
 
@@ -58,7 +58,7 @@ public partial class OriginPremiseCatalogTest
 
     // Box2<S{a: a, b: b}> is well formed where S{a: a, b: b} is K, whose binding needs `a outlives b`.
     private const string Evident = "contract K\n    associate Item\nstruct S {origin a, origin b}\n    Self is K\n    associate K.Item is Option<ref{b}/ref{a}/i32>\n    public let x: ref{a}/i32\n    public let y: ref{b}/i32\n" +
-        "struct Box2<T>\n    T is K\n    public let v: Option<T>\n";
+        "struct Box2<T is K>\n    public let v: Option<T>\n";
 
     private const string Formed = "    let t: Option<Box2<S{a: p, b: q}>> = .None\n    return 0\n";
 
@@ -89,16 +89,16 @@ public partial class OriginPremiseCatalogTest
         // obligation of each call.
         {
             nameof(OriginPremiseRule.Associated),
-            Nested + "func f(x: ref{origin a}/i32, y: ref{origin b}/i32) -> S.Item{a, b}\n    $abort(\"unused\")\n" + Main,
-            Nested + "func f(x: ref{origin a}/i32, y: ref{origin b}/i32, keep: uniq/ref{b}/i32) -> S.Item{a, b}\n    $abort(\"unused\")\n" +
-                "func g(x: ref{origin c}/i32, y: ref{origin d}/i32, keep: uniq/ref{d}/i32) -> i32\n    let r = f(x, y, keep)\n    return 0\n" + Main
+            Nested + "func f(x: ref/i32, y: ref/i32) -> S.Item{x, y}\n    $abort(\"unused\")\n" + Main,
+            Nested + "func f {origin b} (x: ref/i32, y: ref{b}/i32, keep: uniq/ref{b}/i32) -> S.Item{x, b}\n    $abort(\"unused\")\n" +
+                "func g {origin d} (x: ref/i32, y: ref{d}/i32, keep: uniq/ref{d}/i32) -> i32\n    let r = f(x, y, keep)\n    return 0\n" + Main
         },
         // SPEC 8.5.4, 15.6.1 (PLAN G2498): the domain of an associated Type applied among a nested signature's inputs is a relation of the
         // signature, which its body assumes.
         {
             nameof(OriginPremiseRule.Domain),
-            Viewed + "func f<X>(x: ref{origin a}/i32, y: ref{origin b}/i32, h: (Option<X.(KV).View{a, b}>) -> i32) -> ref{b}/i32\n    X is KV\n    return x\n" + Main,
-            Viewed + "func f<X>(x: ref{origin a}/i32, y: ref{origin b}/i32, h: (Option<i32>) -> i32) -> ref{b}/i32\n    X is KV\n    return x\n" + Main
+            Viewed + "func f<X is KV> {origin a, origin b} (x: ref{a}/i32, y: ref{b}/i32, h: (Option<X.(KV).View{a, b}>) -> i32) -> ref{b}/i32\n    return x\n" + Main,
+            Viewed + "func f<X is KV>(x: ref/i32, y: ref/i32, h: (Option<i32>) -> i32) -> ref{y}/i32\n    return x\n" + Main
         },
         // SPEC 15.6.1, 8.6.1 (PLAN G2242): what a signature's Types use as conformance evidence is a premise of its body.
         {
@@ -109,8 +109,8 @@ public partial class OriginPremiseCatalogTest
         {
             // R6, SPEC 8.2.3: OwnedOrigins(U) is OwnedOrigins(T), which outlive t's Origin (R2).
             nameof(OriginPremiseRule.Identity),
-            "func f<T, U>(t: ref/T) -> i32\n    U is T\n    let u: ref{t}/U = t\n    return 0\n" + Main,
-            "func f<T, U>(t: ref/T, b: ref/i32) -> i32\n    U is T\n    let u: Option<ref{b}/U> = .None\n    return 0\n" + Main
+            "func f<T, U is T>(t: ref/T) -> i32\n    let u: ref{t}/U = t\n    return 0\n" + Main,
+            "func f<T, U is T>(t: ref/T, b: ref/i32) -> i32\n    let u: Option<ref{b}/U> = .None\n    return 0\n" + Main
         },
     };
 
@@ -160,10 +160,10 @@ public partial class OriginPremiseCatalogTest
     [Theory]
     [InlineData(Ranked + Outer + Lent + "    let f: (ref{q}/ref{z}/i64, ref{p}/i64, ref{w}/i64) -> ref{w}/i64 = g3\n    return 0\n", nameof(DiagnosticCode.Unsupported_Kd))]
     [InlineData(Ranked + Outer + Lent + "    let f: (ref{q}/ref{z}/i64, ref{p}/i64, ref{q and w}/i64) -> ref{q and w}/i64 = g3\n    return 0\n", nameof(DiagnosticCode.Unsupported_Kd))]
-    [InlineData("func g5(w: ref{origin b}/ref{origin a}/i64, v: ref{origin c}/i64) -> ref{b}/i64\n    c outlives a\n    return w@follow\n" + Outer + "    let f: (ref{q}/ref{z}/i64, ref{p}/i64) -> ref{q}/i64 = g5\n    return 0\n", nameof(DiagnosticCode.UnprovenOriginContract_Kd))]
+    [InlineData("func g5 {origin a} (w: ref/ref{a}/i64, v: ref/i64) -> ref{w}/i64\n    v outlives a\n    return w@follow\n" + Outer + "    let f: (ref{q}/ref{z}/i64, ref{p}/i64) -> ref{q}/i64 = g5\n    return 0\n", nameof(DiagnosticCode.UnprovenOriginContract_Kd))]
     [InlineData(Converted + Outer + "    let f: (ref{q}/ref{z}/i64, ref{p and z}/i64) -> ref{q}/i64 = g\n    return 0\n", nameof(DiagnosticCode.UnprovenOriginContract_Kd))]
     [InlineData(Converted + "func outer(p: ref/i64, q: ref/i64) -> i32\n    let y: i64 = 1\n    let x = y@ref\n    let z = x@ref\n    let f: (ref{q}/ref{z}/i64, ref{x and z}/i64) -> ref{q}/i64 = g\n    return 0\n", nameof(DiagnosticCode.UnprovenOriginContract_Kd))]
-    [InlineData("func h2(w: ref{origin b}/ref{origin a}/i64, v: ref{origin c}/i64) -> ref{c}/i64\n    a outlives c\n    return w@follow\n" + Outer + "    let f: (ref{z}/ref{x}/i64, ref{z}/i64) -> ref{z}/i64 = h2\n    return 0\n", null)]
+    [InlineData("func h2 {origin a} (w: ref/ref{a}/i64, v: ref/i64) -> ref{v}/i64\n    a outlives v\n    return w@follow\n" + Outer + "    let f: (ref{z}/ref{x}/i64, ref{z}/i64) -> ref{z}/i64 = h2\n    return 0\n", null)]
     [InlineData(Outer + "    let f = func() -> i32\n        let w: ref{z}/i64 = x\n        return 0\n    return f()\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd))]
     [InlineData(Outer + "    let f = func() -> ref{z}/i64 => x\n    let k = f()\n    return 0\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd))]
     [InlineData(Annotated + "    let inner = func [] (w: ref{q}/ref{z}/i64, v: ref{p}/i64) -> ref{q}/i64\n        return v\n    return 0\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd))]
@@ -171,7 +171,7 @@ public partial class OriginPremiseCatalogTest
     [InlineData(Converted + Outer + "    let f: (ref{q}/ref{z}/i64, ref{p}/i64) -> ref{q}/i64 = g\n    return 0\n", nameof(DiagnosticCode.UnprovenOriginContract_Kd))]
     [InlineData(Outer + "    let inner = func [] (w: ref{q}/ref{z}/i64, v: ref{q}/i64) -> ref{p}/i64\n        return v\n    return 0\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd))]
     [InlineData(Converted + Outer + "    let f: (ref{q}/ref{p}/i64, ref{p}/i64) -> ref{q}/i64 = g\n    return 0\n", null)]
-    [InlineData("func g7(u: ref{origin d}/i64, w: ref{origin b}/ref{origin a}/i64, v: ref{origin c}/i64) -> ref{b}/i64\n    c outlives d\n    c outlives b\n    return w@follow\n" + Outer + "    let f: (ref{z}/i64, ref{q}/ref{z}/i64, ref{p}/i64) -> ref{q}/i64 = g7\n    return 0\n", nameof(DiagnosticCode.UnprovenOriginContract_Kd))]
+    [InlineData("func g7(u: ref/i64, w: ref/ref/i64, v: ref/i64) -> ref{w}/i64\n    v outlives u\n    v outlives w\n    return w@follow\n" + Outer + "    let f: (ref{z}/i64, ref{q}/ref{z}/i64, ref{p}/i64) -> ref{q}/i64 = g7\n    return 0\n", nameof(DiagnosticCode.UnprovenOriginContract_Kd))]
     public void LocalPlaceIsNoPremiseOfANestedSignatureOrBody(string body, string? code)
         => Assert.Equal(code is null ? [] : [code], Check(body + Main).Codes);
 
@@ -220,18 +220,18 @@ public partial class OriginPremiseCatalogTest
     // in those cases: a fit or Type occurrence at the same slot, also nested under two binders, and never an ordinary relation of a body
     // whose binder admits a value case (A.2: `a outlives c` holds only when `s` is ref).
     [Theory]
-    [InlineData(Box + "func f<s/T>(b: ref{origin c}/Box<s{origin a}/T>, x: ref{a}/i32) -> ref{c}/i32\n    s is owner\n    return x\n", 1)]
-    [InlineData(Box + "func f<s/T>(b: ref{origin c}/Box<s{origin a}/T>, x: ref{a}/i32) -> ref{c}/i32\n    s is owner or ref\n    return x\n", 1)]
-    [InlineData(Box + "func f<s/T>(b: ref{origin c}/Box<s{origin a}/T>, x: ref{a}/i32) -> ref{c}/i32\n    s is ref\n    return x\n", 0)]
-    [InlineData(Box + "func f<s/T>(b: ref{origin c}/Box<s{origin a}/T>, x: ref{a}/i32) -> ref{c}/i32\n    s is owner\n    return x\nfunc g(b: ref/Box<i32>) -> i32\n    var m: i32 = 5\n    let h = f<i32>\n    return h(b, m@ref)@follow\n", 1)]
-    [InlineData("func f<s/T, t/U>(x: s{origin a}/t{origin b}/U, m: s/T) -> i32\n    s is owner or ref\n    t is owner or ref\n    let y: s{a}/t{b}/U = x@move\n    return 1\n", 0)]
+    [InlineData(Box + "func f<s/T> {origin a} (b: ref/Box<s{a}/T>, x: ref{a}/i32) -> ref{b}/i32\n    s is owner\n    return x\n", 1)]
+    [InlineData(Box + "func f<s/T> {origin a} (b: ref/Box<s{a}/T>, x: ref{a}/i32) -> ref{b}/i32\n    s is owner or ref\n    return x\n", 1)]
+    [InlineData(Box + "func f<s/T> {origin a} (b: ref/Box<s{a}/T>, x: ref{a}/i32) -> ref{b}/i32\n    s is ref\n    return x\n", 0)]
+    [InlineData(Box + "func f<s/T> {origin a} (b: ref/Box<s{a}/T>, x: ref{a}/i32) -> ref{b}/i32\n    s is owner\n    return x\nfunc g(b: ref/Box<i32>) -> i32\n    var m: i32 = 5\n    let h = f<i32>\n    return h(b, m@ref)@follow\n", 1)]
+    [InlineData("func f<s/T, t/U> {origin a, origin b} (x: s{a}/t{b}/U, m: s/T) -> i32\n    s is owner or ref\n    t is owner or ref\n    let y: s{a}/t{b}/U = x@move\n    return 1\n", 0)]
     // ps196: also the owned-atom record of `s/t{b}/U` (o757 ruling 9.2, group B, counted; SPEC 15.2.3, PLAN G2134).
-    [InlineData("func f<s/T, t/U>(x: t{origin b}/U, m: s{origin a}/T) -> i32\n    s is owner or ref\n    t is owner or ref\n    let y: Option<s{a}/t{b}/U> = .None\n    return 1\n", 2)]
-    [InlineData("func shorten<s/T>(x: ref{origin b}/s{origin a}/T, y: s{a}/T) -> s{b}/T\n    s is owner or ref\n    T is Copy\n    return y\n", 0)]
-    [InlineData(Box + "func f<s/T>(b: ref{origin c}/Box<s{origin a}/ref{origin q}/i32>, w: s/T) -> ref{c}/i32\n    s is owner or ref\n    return b.item@follow\n", 0)]
-    [InlineData(Box + "func f<s/T>(b: ref{origin c}/Box<s{origin a}/ref{origin q}/i32>, w: s/T, z: ref{origin d}/i32) -> ref{d}/i32\n    s is owner or ref\n    return b.item@follow\n", 1)]
-    [InlineData(Box + Seven + "    h is ref\n    let z: ref{r}/Box<h{q}/H> = x\n    return y\n", 0)]
-    [InlineData(Box + Seven + "    h is owner or ref\n    let z: ref{r}/Box<h{q}/H> = x\n    $abort(\"unused\")\n", 0)]
+    [InlineData("func f<s/T, t/U> {origin b, origin a} (x: t{b}/U, m: s{a}/T) -> i32\n    s is owner or ref\n    t is owner or ref\n    let y: Option<s{a}/t{b}/U> = .None\n    return 1\n", 2)]
+    [InlineData("func shorten<s/T> {origin a} (x: ref/s{a}/T, y: s{a}/T) -> s{x}/T\n    s is owner or ref\n    T is Copy\n    return y\n", 0)]
+    [InlineData(Box + "func f<s/T>(b: ref/Box<s/ref/i32>, w: s/T) -> ref{b}/i32\n    s is owner or ref\n    return b.item@follow\n", 0)]
+    [InlineData(Box + "func f<s/T>(b: ref/Box<s/ref/i32>, w: s/T, z: ref/i32) -> ref{z}/i32\n    s is owner or ref\n    return b.item@follow\n", 1)]
+    [InlineData(Box + Seven + "    h is ref\n    let z: ref{x}/Box<h{q}/H> = x\n    return y\n", 0)]
+    [InlineData(Box + Seven + "    h is owner or ref\n    let z: ref{x}/Box<h{q}/H> = x\n    $abort(\"unused\")\n", 0)]
     [InlineData(Box + Seven + "    h is owner or ref\n    return y\n", 1)]
     public void APairSlotIsAPremiseOnlyInItsBorrowCases(string body, int unproven)
     {
@@ -280,7 +280,7 @@ public partial class OriginPremiseCatalogTest
     // value (SPEC 15.6.5; R7-O1 H: Binding's twin at the `return` is gone), and the storage end's ComparisonLoanConflict_Kd at `m`
     // derived from it under rule W (F-H-9's class: listed, not published as an Error). It was the premise's failure at `q` with the
     // conflict derived from that one (a dependent record, DECISIONS Q13).
-    [InlineData(Box + Pick + "func g(q: ref{origin t}/Box<ref{origin s}/i32>) -> ref{t}/i32\n    let m: i32 = 5\n    return f(m@ref, q)\n", nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd), "UnsatisfiedOriginRelation_Kd f(m@ref, q) | ComparisonLoanConflict_Kd let m: i32 = 5")]
+    [InlineData(Box + Pick + "func g(q: ref/Box<ref/i32>) -> ref{q}/i32\n    let m: i32 = 5\n    return f(m@ref, q)\n", nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd), "UnsatisfiedOriginRelation_Kd f(m@ref, q) | ComparisonLoanConflict_Kd let m: i32 = 5")]
     [InlineData(Box + Leak, null)]
     // O-761 (a) (SPEC 15.6.4 step 3, 15.3.6): the call's `p` has two upper bounds, `q` and the result premise `M outlives p'` of
     // `ref{p'}/Box<ref{M}/i32>`; its solution is their meet `q and M`, which proves that premise, so `g` is valid. The
@@ -361,9 +361,9 @@ public partial class OriginPremiseCatalogTest
     // a layer beside it. None keeps it beside a fixed end: the premises state it, or its parts' rows stand for it. P's own owned atom (O-757 C1,
     // PLAN G2134) is another atom, whose rows are C1's.
     [Theory]
-    [InlineData(nameof(OriginPremiseRule.Input), "func f<P>(t: ref{origin b}/P.(K).X{y}, y: ref/i32) -> ref{b}/P.(K).X{y}\n    P is K\n    return t\n", 0)]
-    [InlineData(nameof(OriginPremiseRule.Result), "func f<P>(a: ref{origin b}/i32, y: ref/i32) -> Option<ref{b}/P.(K).X{y}>\n    P is K\n    return .None\n", 0)]
-    [InlineData(nameof(OriginPremiseRule.Input), "func f<P>(y: ref/i32, t: P.(K).X{y}) -> i32\n    P is K\n    let u = t@ref\n    let w: ref/P.(K).X{y} = u\n    return 0\n", 1)]
+    [InlineData(nameof(OriginPremiseRule.Input), "func f<P is K>(t: ref/P.(K).X{y}, y: ref/i32) -> ref{t}/P.(K).X{y}\n    return t\n", 0)]
+    [InlineData(nameof(OriginPremiseRule.Result), "func f<P is K>(a: ref/i32, y: ref/i32) -> Option<ref{a}/P.(K).X{y}>\n    return .None\n", 0)]
+    [InlineData(nameof(OriginPremiseRule.Input), "func f<P is K>(y: ref/i32, t: P.(K).X{y}) -> i32\n    let u = t@ref\n    let w: ref/P.(K).X{y} = u\n    return 0\n", 1)]
     public void AProjectionsStoredOriginsAreOneEdgeAndARegionsBound(string rule, string program, int regions)
     {
         program = "contract K\n    associate X{origin step}\n" + program + Main;

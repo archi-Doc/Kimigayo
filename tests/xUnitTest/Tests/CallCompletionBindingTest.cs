@@ -29,7 +29,7 @@ public class CallCompletionBindingTest
     [Fact]
     public void LateConstraintApiFailureInvalidatesEarlierCallPlan()
     {
-        var c = MinimalEmissionTest.Analyze("contract Hidden\npublic struct Source\n    Self is Hidden\npublic group Api\n    public func take<T>()\n        T is Hidden\n        ()\ngroup Consumer\n    func call() => Api.take<Source>()");
+        var c = MinimalEmissionTest.Analyze("contract Hidden\npublic struct Source\n    Self is Hidden\npublic group Api\n    public func take<T is Hidden>()\n        ()\ngroup Consumer\n    func call() => Api.take<Source>()");
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
         Assert.False(c.Binding.Result.IsComplete);
         Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingRequirement.Access);

@@ -42,20 +42,20 @@ internal static class Singles
                  struct W<U, V>
                      Self is Fn
                      associate Fn.T0 is (ref/U, V) -> Option<ref/i32>
-                 func second(x: ref/i32, z: (ref{origin m}/i32, i32)) -> Option<ref{m}/i32> => .Some(z.0)
-                 func first(x: ref/i32, z: (ref{origin m}/i32, i32)) -> Option<ref{x}/i32> => .Some(x)
-                 func real(p: ref{origin k}/((ref/i32, (ref{b}/i32, i32)) -> Option<ref/i32>, (ref{origin b}/i32, i32)), y: uniq{origin d}/ref{origin c}/i32) -> Option<ref{k}/i32>
+                 func second {origin m} (x: ref/i32, z: (ref{m}/i32, i32)) -> Option<ref{m}/i32> => .Some(z.0)
+                 func first(x: ref/i32, z: (ref/i32, i32)) -> Option<ref{x}/i32> => .Some(x)
+                 func real {origin b} (p: ref/((ref/i32, (ref{b}/i32, i32)) -> Option<ref/i32>, (ref{b}/i32, i32)), y: uniq/ref/i32) -> Option<ref{p}/i32>
                      match p.0(y@follow, p.1)
                          .Some(let r) => y@follow = r
                          .None => ()
                      return .None
-                 func carry(w: ref{origin b}/i32, y: uniq{origin d}/ref{origin c}/i32)
-                     let h: W<(W<i32, (ref{b}/i32, i32)>.(Fn).T0, (ref{b}/i32, i32)), uniq{d}/ref{c}/i32>.(Fn).T0 = real
-                -    let g: (ref/i32, (ref{b}/i32, i32)) -> Option<ref{b}/i32> = second
-                +    let g: (ref/i32, (ref{b}/i32, i32)) -> Option<ref/i32> = first
+                 func carry {origin c} (w: ref/i32, y: uniq/ref{c}/i32)
+                     let h: W<(W<i32, (ref{w}/i32, i32)>.(Fn).T0, (ref{w}/i32, i32)), uniq{y}/ref{c}/i32>.(Fn).T0 = real
+                -    let g: (ref/i32, (ref{w}/i32, i32)) -> Option<ref{w}/i32> = second
+                +    let g: (ref/i32, (ref{w}/i32, i32)) -> Option<ref/i32> = first
                      let t = (g@move, (w, 0))
                      let r = h(t@ref, y)
-                 func outer(y: uniq/ref{origin c}/i32)
+                 func outer(y: uniq/ref/i32)
                      let short: Array<i32> = [7, 7, 7, 7]
                      carry(short[0]@ref, y)
                  public func run() -> i32
@@ -73,21 +73,21 @@ internal static class Singles
                  struct W<U, V, R>
                      Self is Fn
                      associate Fn.T0 is (ref/U, V) -> (R, Option<ref/i32>)
-                 func second(x: ref/i32, z: (ref{origin m}/i32, i32)) -> (i32, Option<ref{m}/i32>) => (0, .Some(z.0))
-                 func first(x: ref/i32, z: (ref{origin m}/i32, i32)) -> (i32, Option<ref{x}/i32>) => (0, .Some(x))
-                 func useN(n: (ref/i32, (ref{b}/i32, i32)) -> (i32, Option<ref/i32>), z: (ref{origin b}/i32, i32), y: uniq/ref{origin c}/i32) -> i32
+                 func second {origin m} (x: ref/i32, z: (ref{m}/i32, i32)) -> (i32, Option<ref{m}/i32>) => (0, .Some(z.0))
+                 func first(x: ref/i32, z: (ref/i32, i32)) -> (i32, Option<ref{x}/i32>) => (0, .Some(x))
+                 func useN {origin b} (n: (ref/i32, (ref{b}/i32, i32)) -> (i32, Option<ref/i32>), z: (ref{b}/i32, i32), y: uniq/ref/i32) -> i32
                      match n(y@follow, z).1
                          .Some(let r) => y@follow = r
                          .None => ()
                      return 0
-                 func giveAt(x: ref{origin k}/i32, i: (i32, Option<ref{origin b}/i32>, Option<ref{origin c}/i32>)) -> (((ref/i32, (ref{b}/i32, i32)) -> (i32, Option<ref/i32>), (ref{b}/i32, i32), uniq/ref{c}/i32) -> i32, Option<ref{k}/i32>) => (useN, .None)
-                 func carry(w: ref{origin b}/i32, y: uniq{origin d}/ref{origin c}/i32)
-                     let h: W<i32, (i32, Option<ref{b}/i32>, Option<ref{c}/i32>), (W<i32, (ref{b}/i32, i32), i32>.(Fn).T0, (ref{b}/i32, i32), uniq/ref{c}/i32) -> i32>.(Fn).T0 = giveAt
-                -    let g: (ref/i32, (ref{b}/i32, i32)) -> (i32, Option<ref{b}/i32>) = second
-                +    let g: (ref/i32, (ref{b}/i32, i32)) -> (i32, Option<ref/i32>) = first
+                 func giveAt {origin b, origin c} (x: ref/i32, i: (i32, Option<ref{b}/i32>, Option<ref{c}/i32>)) -> (((ref/i32, (ref{b}/i32, i32)) -> (i32, Option<ref/i32>), (ref{b}/i32, i32), uniq/ref{c}/i32) -> i32, Option<ref{x}/i32>) => (useN, .None)
+                 func carry {origin c} (w: ref/i32, y: uniq/ref{c}/i32)
+                     let h: W<i32, (i32, Option<ref{w}/i32>, Option<ref{c}/i32>), (W<i32, (ref{w}/i32, i32), i32>.(Fn).T0, (ref{w}/i32, i32), uniq/ref{c}/i32) -> i32>.(Fn).T0 = giveAt
+                -    let g: (ref/i32, (ref{w}/i32, i32)) -> (i32, Option<ref{w}/i32>) = second
+                +    let g: (ref/i32, (ref{w}/i32, i32)) -> (i32, Option<ref/i32>) = first
                      let s = h(w, (0, .None, .None))
                      let i = s.0(g@move, (w, 0), y)
-                 func outer(y: uniq/ref{origin c}/i32)
+                 func outer(y: uniq/ref/i32)
                      let short: Array<i32> = [7, 7, 7, 7]
                      carry(short[0]@ref, y)
                  public func run() -> i32
@@ -105,24 +105,24 @@ internal static class Singles
                  struct W<U, V>
                      Self is Fn
                      associate Fn.T0 is (ref/U, V) -> Option<ref/i32>
-                 func second(x: ref/i32, z: (ref{origin m}/i32, i32)) -> Option<ref{m}/i32> => .Some(z.0)
-                 func first(x: ref/i32, z: (ref{origin m}/i32, i32)) -> Option<ref{x}/i32> => .Some(x)
-                 func useN(n: (ref/i32, (ref{b}/i32, i32)) -> Option<ref/i32>, z: (ref{origin b}/i32, i32), y: uniq/ref{origin c}/i32) -> i32
+                 func second {origin m} (x: ref/i32, z: (ref{m}/i32, i32)) -> Option<ref{m}/i32> => .Some(z.0)
+                 func first(x: ref/i32, z: (ref/i32, i32)) -> Option<ref{x}/i32> => .Some(x)
+                 func useN {origin b} (n: (ref/i32, (ref{b}/i32, i32)) -> Option<ref/i32>, z: (ref{b}/i32, i32), y: uniq/ref/i32) -> i32
                      match n(y@follow, z)
                          .Some(let r) => y@follow = r
                          .None => ()
                      return 0
-                 func apply(h: (a: ref/(((ref/i32, (ref{b}/i32, i32)) -> Option<ref/i32>, (ref{b}/i32, i32), uniq/ref{c}/i32) -> i32, (ref{b}/i32, i32)), uniq{d}/ref{c}/i32) -> Option<ref{a and d}/i32>, w: ref{origin b}/i32, y: uniq{origin d}/ref{origin c}/i32)
+                 func apply {origin b, origin d, origin c} (h: (a: ref/(((ref/i32, (ref{b}/i32, i32)) -> Option<ref/i32>, (ref{b}/i32, i32), uniq/ref{c}/i32) -> i32, (ref{b}/i32, i32)), uniq{d}/ref{c}/i32) -> Option<ref{a and d}/i32>, w: ref{b}/i32, y: uniq{d}/ref{c}/i32)
                      let u: ((ref/i32, (ref{b}/i32, i32)) -> Option<ref/i32>, (ref{b}/i32, i32), uniq/ref{c}/i32) -> i32 = useN
                      let t = (u@move, (w, 0))
                      let r = h(t@ref, y)
-                 func carry(w: ref{origin b}/i32, y: uniq{origin d}/ref{origin c}/i32)
-                     let h: W<((W<i32, (ref{b}/i32, i32)>.(Fn).T0, (ref{b}/i32, i32), uniq/ref{c}/i32) -> i32, (ref{b}/i32, i32)), uniq{d}/ref{c}/i32>.(Fn).T0 = func [] (p, y)
+                 func carry {origin c} (w: ref/i32, y: uniq/ref{c}/i32)
+                     let h: W<((W<i32, (ref{w}/i32, i32)>.(Fn).T0, (ref{w}/i32, i32), uniq/ref{c}/i32) -> i32, (ref{w}/i32, i32)), uniq{y}/ref{c}/i32>.(Fn).T0 = func [] (p, y)
                 -        let i = p.0(second, p.1, y)
                 +        let i = p.0(first, p.1, y)
                          return .None
                      apply(h@move, w, y)
-                 func outer(y: uniq/ref{origin c}/i32)
+                 func outer(y: uniq/ref/i32)
                      let short: Array<i32> = [7, 7, 7, 7]
                      carry(short[0]@ref, y)
                  public func run() -> i32
@@ -140,26 +140,26 @@ internal static class Singles
                  struct W<U, V>
                      Self is Fn
                      associate Fn.T0 is (ref/U, V) -> Option<ref/i32>
-                 func second(x: ref/i32, z: (ref{origin m}/i32, i32)) -> Option<ref{m}/i32> => .Some(z.0)
-                 func first(x: ref/i32, z: (ref{origin m}/i32, i32)) -> Option<ref{x}/i32> => .Some(x)
-                 func useN(n: (ref/i32, (ref{b}/i32, i32)) -> Option<ref/i32>, z: (ref{origin b}/i32, i32), y: uniq/ref{origin c}/i32) -> i32
+                 func second {origin m} (x: ref/i32, z: (ref{m}/i32, i32)) -> Option<ref{m}/i32> => .Some(z.0)
+                 func first(x: ref/i32, z: (ref/i32, i32)) -> Option<ref{x}/i32> => .Some(x)
+                 func useN {origin b} (n: (ref/i32, (ref{b}/i32, i32)) -> Option<ref/i32>, z: (ref{b}/i32, i32), y: uniq/ref/i32) -> i32
                      match n(y@follow, z)
                          .Some(let r) => y@follow = r
                          .None => ()
                      return 0
-                -func g(p: ref{origin k}/(((ref/i32, (ref{b}/i32, i32)) -> Option<ref{b}/i32>, (ref{b}/i32, i32), uniq/ref{c}/i32) -> i32, (ref{origin b}/i32, i32)), y: uniq{origin d}/ref{origin c}/i32) -> Option<ref{k}/i32>
-                +func g(p: ref{origin k}/(((ref/i32, (ref{b}/i32, i32)) -> Option<ref/i32>, (ref{b}/i32, i32), uniq/ref{c}/i32) -> i32, (ref{origin b}/i32, i32)), y: uniq{origin d}/ref{origin c}/i32) -> Option<ref{k}/i32>
+                -func g {origin b, origin c} (p: ref/(((ref/i32, (ref{b}/i32, i32)) -> Option<ref{b}/i32>, (ref{b}/i32, i32), uniq/ref{c}/i32) -> i32, (ref{b}/i32, i32)), y: uniq/ref{c}/i32) -> Option<ref{p}/i32>
+                +func g {origin b, origin c} (p: ref/(((ref/i32, (ref{b}/i32, i32)) -> Option<ref/i32>, (ref{b}/i32, i32), uniq/ref{c}/i32) -> i32, (ref{b}/i32, i32)), y: uniq/ref{c}/i32) -> Option<ref{p}/i32>
                 -    let i = p.0(second, p.1, y)
                 +    let i = p.0(first, p.1, y)
                      return .None
-                 func apply(h: (a: ref/(((ref/i32, (ref{b}/i32, i32)) -> Option<ref/i32>, (ref{b}/i32, i32), uniq/ref{c}/i32) -> i32, (ref{b}/i32, i32)), uniq{d}/ref{c}/i32) -> Option<ref{a and d}/i32>, w: ref{origin b}/i32, y: uniq{origin d}/ref{origin c}/i32)
+                 func apply {origin b, origin d, origin c} (h: (a: ref/(((ref/i32, (ref{b}/i32, i32)) -> Option<ref/i32>, (ref{b}/i32, i32), uniq/ref{c}/i32) -> i32, (ref{b}/i32, i32)), uniq{d}/ref{c}/i32) -> Option<ref{a and d}/i32>, w: ref{b}/i32, y: uniq{d}/ref{c}/i32)
                      let u: ((ref/i32, (ref{b}/i32, i32)) -> Option<ref/i32>, (ref{b}/i32, i32), uniq/ref{c}/i32) -> i32 = useN
                      let t = (u@move, (w, 0))
                      let r = h(t@ref, y)
-                 func carry(w: ref{origin b}/i32, y: uniq{origin d}/ref{origin c}/i32)
-                     let h: W<((W<i32, (ref{b}/i32, i32)>.(Fn).T0, (ref{b}/i32, i32), uniq/ref{c}/i32) -> i32, (ref{b}/i32, i32)), uniq{d}/ref{c}/i32>.(Fn).T0 = g
+                 func carry {origin c} (w: ref/i32, y: uniq/ref{c}/i32)
+                     let h: W<((W<i32, (ref{w}/i32, i32)>.(Fn).T0, (ref{w}/i32, i32), uniq/ref{c}/i32) -> i32, (ref{w}/i32, i32)), uniq{y}/ref{c}/i32>.(Fn).T0 = g
                      apply(h@move, w, y)
-                 func outer(y: uniq/ref{origin c}/i32)
+                 func outer(y: uniq/ref/i32)
                      let short: Array<i32> = [7, 7, 7, 7]
                      carry(short[0]@ref, y)
                  public func run() -> i32
@@ -180,41 +180,40 @@ internal static class Singles
                  struct W2<U, V>
                      Self is Fn
                      associate Fn.T0 is (ref/U, V) -> Option<ref/i32>
-                 func second(x: ref/i32, z: (ref{origin m}/i32, i32)) -> Option<ref{m}/i32> => .Some(z.0)
-                 func first(x: ref/i32, z: (ref{origin m}/i32, i32)) -> Option<ref{x}/i32> => .Some(x)
+                 func second {origin m} (x: ref/i32, z: (ref{m}/i32, i32)) -> Option<ref{m}/i32> => .Some(z.0)
+                 func first(x: ref/i32, z: (ref/i32, i32)) -> Option<ref{x}/i32> => .Some(x)
                  struct L
-                     public func useN(n: (ref/i32, (ref{b}/i32, i32)) -> Option<ref/i32>, z: (ref{origin b}/i32, i32), y: uniq/ref{origin c}/i32) -> i32
+                     public func useN {origin b} (n: (ref/i32, (ref{b}/i32, i32)) -> Option<ref/i32>, z: (ref{b}/i32, i32), y: uniq/ref/i32) -> i32
                          match n(y@follow, z)
                              .Some(let r) => y@follow = r
                              .None => ()
                          return 0
-                     public func apply(h: (a: ref/(((ref/i32, (ref{b}/i32, i32)) -> Option<ref/i32>, (ref{b}/i32, i32), uniq/ref{c}/i32) -> i32, (ref{b}/i32, i32)), uniq{d}/ref{c}/i32) -> Option<ref{a and d}/i32>, w: ref{origin b}/i32, y: uniq{origin d}/ref{origin c}/i32)
+                     public func apply {origin b, origin d, origin c} (h: (a: ref/(((ref/i32, (ref{b}/i32, i32)) -> Option<ref/i32>, (ref{b}/i32, i32), uniq/ref{c}/i32) -> i32, (ref{b}/i32, i32)), uniq{d}/ref{c}/i32) -> Option<ref{a and d}/i32>, w: ref{b}/i32, y: uniq{d}/ref{c}/i32)
                          let u: ((ref/i32, (ref{b}/i32, i32)) -> Option<ref/i32>, (ref{b}/i32, i32), uniq/ref{c}/i32) -> i32 = useN
                          let t = (u@move, (w, 0))
                          let r = h(t@ref, y)
-                -func g(p: ref{origin k}/(((ref/i32, (ref{b}/i32, i32)) -> Option<ref{b}/i32>, (ref{b}/i32, i32), uniq/ref{c}/i32) -> i32, (ref{origin b}/i32, i32)), y: uniq{origin d}/ref{origin c}/i32) -> Option<ref{k}/i32>
-                +func g(p: ref{origin k}/(((ref/i32, (ref{b}/i32, i32)) -> Option<ref/i32>, (ref{b}/i32, i32), uniq/ref{c}/i32) -> i32, (ref{origin b}/i32, i32)), y: uniq{origin d}/ref{origin c}/i32) -> Option<ref{k}/i32>
+                -func g {origin b, origin c} (p: ref/(((ref/i32, (ref{b}/i32, i32)) -> Option<ref{b}/i32>, (ref{b}/i32, i32), uniq/ref{c}/i32) -> i32, (ref{b}/i32, i32)), y: uniq/ref{c}/i32) -> Option<ref{p}/i32>
+                +func g {origin b, origin c} (p: ref/(((ref/i32, (ref{b}/i32, i32)) -> Option<ref/i32>, (ref{b}/i32, i32), uniq/ref{c}/i32) -> i32, (ref{b}/i32, i32)), y: uniq/ref{c}/i32) -> Option<ref{p}/i32>
                 -    let i = p.0(second, p.1, y)
                 +    let i = p.0(first, p.1, y)
                      return .None
                  contract Maker
-                -    func take(self: ref/Self, h: W2<(((ref/i32, (ref{b}/i32, i32)) -> Option<ref{b}/i32>, (ref{b}/i32, i32), uniq/ref{c}/i32) -> i32, (ref{origin b}/i32, i32)), uniq{origin d}/ref{origin c}/i32>.(Fn).T0, w: ref{b}/i32, y: uniq{d}/ref{c}/i32)
-                +    func take(self: ref/Self, h: W2<(((ref/i32, (ref{b}/i32, i32)) -> Option<ref/i32>, (ref{b}/i32, i32), uniq/ref{c}/i32) -> i32, (ref{origin b}/i32, i32)), uniq{origin d}/ref{origin c}/i32>.(Fn).T0, w: ref{b}/i32, y: uniq{d}/ref{c}/i32)
+                -    func take {origin b, origin d, origin c} (self: ref/Self, h: W2<(((ref/i32, (ref{b}/i32, i32)) -> Option<ref{b}/i32>, (ref{b}/i32, i32), uniq/ref{c}/i32) -> i32, (ref{b}/i32, i32)), uniq{d}/ref{c}/i32>.(Fn).T0, w: ref{b}/i32, y: uniq{d}/ref{c}/i32)
+                +    func take {origin b, origin d, origin c} (self: ref/Self, h: W2<(((ref/i32, (ref{b}/i32, i32)) -> Option<ref/i32>, (ref{b}/i32, i32), uniq/ref{c}/i32) -> i32, (ref{b}/i32, i32)), uniq{d}/ref{c}/i32>.(Fn).T0, w: ref{b}/i32, y: uniq{d}/ref{c}/i32)
                  struct D
                      Self is Maker
                      public init()
                          ()
-                     public func take(self: ref/Self, h: W<((W<i32, (ref{b}/i32, i32)>.(Fn).T0, (ref{b}/i32, i32), uniq/ref{c}/i32) -> i32, (ref{origin b}/i32, i32)), uniq{origin d}/ref{origin c}/i32>.(Fn).T0, w: ref{b}/i32, y: uniq{d}/ref{c}/i32)
+                     public func take {origin b, origin d, origin c} (self: ref/Self, h: W<((W<i32, (ref{b}/i32, i32)>.(Fn).T0, (ref{b}/i32, i32), uniq/ref{c}/i32) -> i32, (ref{b}/i32, i32)), uniq{d}/ref{c}/i32>.(Fn).T0, w: ref{b}/i32, y: uniq{d}/ref{c}/i32)
                          L.apply(h@move, w, y)
-                 func via<M>(m: ref/M, w: ref{origin b}/i32, y: uniq{origin d}/ref{origin c}/i32)
-                     M is Maker
-                -    let h: W2<(((ref/i32, (ref{b}/i32, i32)) -> Option<ref{b}/i32>, (ref{b}/i32, i32), uniq/ref{c}/i32) -> i32, (ref{b}/i32, i32)), uniq{d}/ref{c}/i32>.(Fn).T0 = g
-                +    let h: W2<(((ref/i32, (ref{b}/i32, i32)) -> Option<ref/i32>, (ref{b}/i32, i32), uniq/ref{c}/i32) -> i32, (ref{b}/i32, i32)), uniq{d}/ref{c}/i32>.(Fn).T0 = g
+                 func via<M is Maker> {origin c} (m: ref/M, w: ref/i32, y: uniq/ref{c}/i32)
+                -    let h: W2<(((ref/i32, (ref{w}/i32, i32)) -> Option<ref{w}/i32>, (ref{w}/i32, i32), uniq/ref{c}/i32) -> i32, (ref{w}/i32, i32)), uniq{y}/ref{c}/i32>.(Fn).T0 = g
+                +    let h: W2<(((ref/i32, (ref{w}/i32, i32)) -> Option<ref/i32>, (ref{w}/i32, i32), uniq/ref{c}/i32) -> i32, (ref{w}/i32, i32)), uniq{y}/ref{c}/i32>.(Fn).T0 = g
                      m.take(h@move, w, y)
-                 func carry(w: ref{origin b}/i32, y: uniq{origin d}/ref{origin c}/i32)
+                 func carry(w: ref/i32, y: uniq/ref/i32)
                      let d = D.init()
                      via(d@ref, w, y)
-                 func outer(y: uniq/ref{origin c}/i32)
+                 func outer(y: uniq/ref/i32)
                      let short: Array<i32> = [7, 7, 7, 7]
                      carry(short[0]@ref, y)
                  public func run() -> i32
@@ -232,19 +231,19 @@ internal static class Singles
                  struct W<U, V, R>
                      Self is Fn
                      associate Fn.T0 is (ref/U, V) -> (R, Option<ref/i32>)
-                 func second(x: ref/i32, z: (ref{origin m}/i32, i32)) -> (i32, Option<ref{m}/i32>) => (0, .Some(z.0))
-                 func first(x: ref/i32, z: (ref{origin m}/i32, i32)) -> (i32, Option<ref{x}/i32>) => (0, .Some(x))
-                -func f(x: ref{origin a}/ref{origin b}/i32, i: i32) -> ((ref/i32, (ref{b}/i32, i32)) -> (i32, Option<ref{a}/i32>), Option<ref{a}/i32>) => (second, .None)
-                +func f(x: ref{origin a}/ref{origin b}/i32, i: i32) -> ((ref/i32, (ref{b}/i32, i32)) -> (i32, Option<ref/i32>), Option<ref{a}/i32>) => (first, .None)
-                 func apply(h: (ref/ref{b}/i32, i32) -> ((ref/i32, (ref{b}/i32, i32)) -> (i32, Option<ref/i32>), Option<ref/i32>), w: ref{origin b}/i32, y: uniq{origin d}/ref{origin c}/i32)
+                 func second {origin m} (x: ref/i32, z: (ref{m}/i32, i32)) -> (i32, Option<ref{m}/i32>) => (0, .Some(z.0))
+                 func first(x: ref/i32, z: (ref/i32, i32)) -> (i32, Option<ref{x}/i32>) => (0, .Some(x))
+                -func f {origin b} (x: ref/ref{b}/i32, i: i32) -> ((ref/i32, (ref{b}/i32, i32)) -> (i32, Option<ref{x}/i32>), Option<ref{x}/i32>) => (second, .None)
+                +func f {origin b} (x: ref/ref{b}/i32, i: i32) -> ((ref/i32, (ref{b}/i32, i32)) -> (i32, Option<ref/i32>), Option<ref{x}/i32>) => (first, .None)
+                 func apply {origin b} (h: (ref/ref{b}/i32, i32) -> ((ref/i32, (ref{b}/i32, i32)) -> (i32, Option<ref/i32>), Option<ref/i32>), w: ref{b}/i32, y: uniq/ref/i32)
                      let s = h(w@ref, 0)
                      match s.0(y@follow, (w, 0)).1
                          .Some(let r) => y@follow = r
                          .None => ()
-                 func carry(w: ref{origin b}/i32, y: uniq{origin d}/ref{origin c}/i32)
-                     let h: W<ref{b}/i32, i32, W<i32, (ref{b}/i32, i32), i32>.(Fn).T0>.(Fn).T0 = f
+                 func carry(w: ref/i32, y: uniq/ref/i32)
+                     let h: W<ref{w}/i32, i32, W<i32, (ref{w}/i32, i32), i32>.(Fn).T0>.(Fn).T0 = f
                      apply(h@move, w, y)
-                 func outer(y: uniq/ref{origin c}/i32)
+                 func outer(y: uniq/ref/i32)
                      let short: Array<i32> = [7, 7, 7, 7]
                      carry(short[0]@ref, y)
                  public func run() -> i32
@@ -262,21 +261,21 @@ internal static class Singles
                  struct W<U, V>
                      Self is Fn
                      associate Fn.T0 is (ref/U, V) -> Option<ref/i32>
-                 func second(x: ref/i32, z: (ref{origin m}/i32, i32)) -> Option<ref{m}/i32> => .Some(z.0)
-                 func first(x: ref/i32, z: (ref{origin m}/i32, i32)) -> Option<ref{x}/i32> => .Some(x)
-                 func real(p: ref{origin k}/(W<i32, (ref{origin b}/i32, i32)>.(Fn).T0, (ref{b}/i32, i32)), y: uniq{origin d}/ref{origin c}/i32) -> Option<ref{k}/i32>
+                 func second {origin m} (x: ref/i32, z: (ref{m}/i32, i32)) -> Option<ref{m}/i32> => .Some(z.0)
+                 func first(x: ref/i32, z: (ref/i32, i32)) -> Option<ref{x}/i32> => .Some(x)
+                 func real {origin b} (p: ref/(W<i32, (ref{b}/i32, i32)>.(Fn).T0, (ref{b}/i32, i32)), y: uniq/ref/i32) -> Option<ref{p}/i32>
                      match p.0(y@follow, p.1)
                          .Some(let r) => y@follow = r
                          .None => ()
                      return .None
-                 func carry(w: ref{origin b}/i32, y: uniq{origin d}/ref{origin c}/i32)
-                -    let h: W<((ref/i32, (ref{b}/i32, i32)) -> Option<ref{b}/i32>, (ref{b}/i32, i32)), uniq{d}/ref{c}/i32>.(Fn).T0 = real
-                +    let h: W<((ref/i32, (ref{b}/i32, i32)) -> Option<ref/i32>, (ref{b}/i32, i32)), uniq{d}/ref{c}/i32>.(Fn).T0 = real
-                -    let g: (ref/i32, (ref{b}/i32, i32)) -> Option<ref{b}/i32> = second
-                +    let g: (ref/i32, (ref{b}/i32, i32)) -> Option<ref/i32> = first
+                 func carry {origin c} (w: ref/i32, y: uniq/ref{c}/i32)
+                -    let h: W<((ref/i32, (ref{w}/i32, i32)) -> Option<ref{w}/i32>, (ref{w}/i32, i32)), uniq{y}/ref{c}/i32>.(Fn).T0 = real
+                +    let h: W<((ref/i32, (ref{w}/i32, i32)) -> Option<ref/i32>, (ref{w}/i32, i32)), uniq{y}/ref{c}/i32>.(Fn).T0 = real
+                -    let g: (ref/i32, (ref{w}/i32, i32)) -> Option<ref{w}/i32> = second
+                +    let g: (ref/i32, (ref{w}/i32, i32)) -> Option<ref/i32> = first
                      let t = (g@move, (w, 0))
                      let r = h(t@ref, y)
-                 func outer(y: uniq/ref{origin c}/i32)
+                 func outer(y: uniq/ref/i32)
                      let short: Array<i32> = [7, 7, 7, 7]
                      carry(short[0]@ref, y)
                  public func run() -> i32
@@ -294,19 +293,19 @@ internal static class Singles
                  struct W<U, V, R>
                      Self is Fn
                      associate Fn.T0 is (ref/U, V) -> (R, Option<ref/i32>)
-                 func second(x: ref/i32, z: (ref{origin m}/i32, i32)) -> (Option<ref{m}/i32>, Option<ref{x}/i32>) => (.Some(z.0), .None)
-                 func first(x: ref/i32, z: (ref{origin m}/i32, i32)) -> (Option<ref{x}/i32>, Option<ref{x}/i32>) => (.Some(x), .None)
-                -func f(x: ref{origin a}/ref{origin b}/i32, i: i32) -> (W<i32, (ref{b}/i32, i32), Option<ref{a}/i32>>.(Fn).T0, Option<ref{a}/i32>) => (second, .None)
-                +func f(x: ref{origin a}/ref{origin b}/i32, i: i32) -> ((ref/i32, (ref{b}/i32, i32)) -> (Option<ref/i32>, Option<ref/i32>), Option<ref{a}/i32>) => (first, .None)
-                 func apply(h: (ref/ref{b}/i32, i32) -> ((ref/i32, (ref{b}/i32, i32)) -> (Option<ref/i32>, Option<ref/i32>), Option<ref/i32>), w: ref{origin b}/i32, y: uniq{origin d}/ref{origin c}/i32)
+                 func second {origin m} (x: ref/i32, z: (ref{m}/i32, i32)) -> (Option<ref{m}/i32>, Option<ref{x}/i32>) => (.Some(z.0), .None)
+                 func first(x: ref/i32, z: (ref/i32, i32)) -> (Option<ref{x}/i32>, Option<ref{x}/i32>) => (.Some(x), .None)
+                -func f {origin b} (x: ref/ref{b}/i32, i: i32) -> (W<i32, (ref{b}/i32, i32), Option<ref{x}/i32>>.(Fn).T0, Option<ref{x}/i32>) => (second, .None)
+                +func f {origin b} (x: ref/ref{b}/i32, i: i32) -> ((ref/i32, (ref{b}/i32, i32)) -> (Option<ref/i32>, Option<ref/i32>), Option<ref{x}/i32>) => (first, .None)
+                 func apply {origin b} (h: (ref/ref{b}/i32, i32) -> ((ref/i32, (ref{b}/i32, i32)) -> (Option<ref/i32>, Option<ref/i32>), Option<ref/i32>), w: ref{b}/i32, y: uniq/ref/i32)
                      let s = h(w@ref, 0)
                      match s.0(y@follow, (w, 0)).0
                          .Some(let r) => y@follow = r
                          .None => ()
-                 func carry(w: ref{origin b}/i32, y: uniq{origin d}/ref{origin c}/i32)
-                     let h: W<ref{b}/i32, i32, (ref/i32, (ref{b}/i32, i32)) -> (Option<ref/i32>, Option<ref/i32>)>.(Fn).T0 = f
+                 func carry(w: ref/i32, y: uniq/ref/i32)
+                     let h: W<ref{w}/i32, i32, (ref/i32, (ref{w}/i32, i32)) -> (Option<ref/i32>, Option<ref/i32>)>.(Fn).T0 = f
                      apply(h@move, w, y)
-                 func outer(y: uniq/ref{origin c}/i32)
+                 func outer(y: uniq/ref/i32)
                      let short: Array<i32> = [7, 7, 7, 7]
                      carry(short[0]@ref, y)
                  public func run() -> i32
@@ -331,10 +330,10 @@ internal static class Singles
                      drop
                 -        unsafe => *self.seen = self.v@follow
                 +        unsafe => *self.seen = self.v
-                 func carry(x: ref{origin a}/i32, seen: raw/i32) -> (Option<ref{static}/ref{a}/i32>) -> i32
+                 func carry(x: ref/i32, seen: raw/i32) -> (Option<ref{static}/ref{x}/i32>) -> i32
                 -    let g = G.init(x, seen)
                 +    let g = G.init(x@follow, seen)
-                     return func [g@move] (p: Option<ref{static}/ref{a}/i32>) -> i32 => 0
+                     return func [g@move] (p: Option<ref{static}/ref{x}/i32>) -> i32 => 0
                  func outer(seen: raw/i32)
                      var z: Array<i32> = [7, 7, 7]
                      let f = carry(z[0]@ref, seen)
@@ -363,10 +362,10 @@ internal static class Singles
                  struct Box {origin s}
                      public let f: (Option<ref{static}/ref{s}/i32>) -> i32
                      public init(f: (Option<ref{static}/ref{s}/i32>) -> i32) => self.f = f@move
-                 func carry(x: ref{origin a}/i32, seen: raw/i32) -> Box{a}
+                 func carry(x: ref/i32, seen: raw/i32) -> Box{x}
                 -    let g = G.init(x, seen)
                 +    let g = G.init(x@follow, seen)
-                     return Box.init(func [g@move] (p: Option<ref{static}/ref{a}/i32>) -> i32 => 0)
+                     return Box.init(func [g@move] (p: Option<ref{static}/ref{x}/i32>) -> i32 => 0)
                  func outer(seen: raw/i32)
                      var z: Array<i32> = [7, 7, 7]
                      let f = carry(z[0]@ref, seen)
@@ -380,12 +379,12 @@ internal static class Singles
         new("copy-case", "`is Copy` proven for an owner: two owners hold one buffer, nothing borrows")
         {
             Text = """
-                 func g<s2/U>(b: ref{origin q}/i32, w: s2/U) -> i32
+                 func g<s2/U>(b: ref/i32, w: s2/U) -> i32
                      s2 is owner or ref
                      U is Copy
                      let d: U = w@follow
                      return 11
-                 func k<s/T>(z: s/T, p: ref/i32, w: s/ref{origin a}/string) -> i32
+                 func k<s/T> {origin a} (z: s/T, p: ref/i32, w: s/ref{a}/string) -> i32
                 -    s is owner or ref
                 +    s is ref
                      let r = g<s/ref{a}/string>(p, w@move)
@@ -657,13 +656,11 @@ internal static class Singles
                      Self is K
                      associate X{_} is i32
                      public init() => ()
-                 func f<T, P>(t: Option<ref{origin b}/T>, a: ref{b}/i32, y: ref/i32) -> ref{b}/i32
-                     P is K
-                     T is P.(K).X{y}
+                 func f<T is P.(K).X{y}, P is K> {origin b} (t: Option<ref{b}/T>, a: ref{b}/i32, y: ref/i32) -> ref{b}/i32
                 +    y outlives b
                      return y
-                 func carry(p: ref{origin e}/i32, o: ref/i32) -> ref{e}/i32
-                +    o outlives e
+                 func carry(p: ref/i32, o: ref/i32) -> ref{p}/i32
+                +    o outlives p
                      return f<i32, S>(.None, p, o)
                 -func outer(w: ref/i32) -> ref{w}/i32
                 -    let short: i32 = 7
@@ -680,16 +677,16 @@ internal static class Singles
         {
             Text = """
                  func mk(x8: ref/i32, x9: ref/i32) -> Option<ref{x9}/ref{x8}/i32> => .None
-                 func viaResult<E>(f: (ref{x}/i32, ref{y}/i32) -> E, x8: ref{origin x}/i32, x9: ref{origin y}/i32) -> E => f(x8, x9)
-                 func pick(w: Option<ref{origin z}/ref{origin a}/i32>, v: ref{a}/i32, p: uniq/ref{z}/i32)
+                 func viaResult<E> {origin x, origin y} (f: (ref{x}/i32, ref{y}/i32) -> E, x8: ref{x}/i32, x9: ref{y}/i32) -> E => f(x8, x9)
+                 func pick {origin z, origin a} (w: Option<ref{z}/ref{a}/i32>, v: ref{a}/i32, p: uniq/ref{z}/i32)
                      p@follow = v
-                -func carry(o: ref{origin b}/i32, k: ref{origin e}/i32, p: uniq/ref{e}/i32)
-                +func carry(o: ref{origin b}/i32, k: ref{origin e}/i32, p: uniq/ref{origin q}/i32)
-                +    b outlives q
-                +    e outlives q
+                -func carry {origin e} (o: ref/i32, k: ref{e}/i32, p: uniq/ref{e}/i32)
+                +func carry {origin q} (o: ref/i32, k: ref/i32, p: uniq/ref{q}/i32)
+                +    o outlives q
+                +    k outlives q
                      let w = viaResult(mk, o, k)
                      pick(w@move, o, p)
-                -func outer(k: ref{origin e}/i32, p: uniq/ref{e}/i32)
+                -func outer {origin e} (k: ref{e}/i32, p: uniq/ref{e}/i32)
                 +public func run() -> i32
                      let short: i32 = 7
                 -    carry(short@ref, k, p)

@@ -22,16 +22,14 @@ public partial class ContractBindingTest
             Self is Grp
             associate Place{origin o} is $place
             let one: ref{x}/i32
-        struct Shelf<F> {origin o}
-            F is Grp
+        struct Shelf<F is Grp> {origin o}
             public let at: F.(Grp).Place{o}
-        contract Show<T, E, F>
-            F is Grp
-            func show(self: ref/Self, e: E, q: ref{origin u}/i32, $requirement) -> $result
-        struct First<T> {origin y}$premise
+        contract Show<T, E, F is Grp>
+            func show {origin u} (self: ref/Self, e: E, q: ref{u}/i32, $requirement) -> $result
+        struct First<$first> {origin y}
             Self is Show<T, $given, Fam<T>{y}>
             public init() => ()
-            public func show(self: ref/Self, e: $given, q: ref{origin u}/i32, $member) -> $result
+            public func show {origin u} (self: ref/Self, e: $given, q: ref{u}/i32, $member) -> $result
                 $abort("unused")
         public func main() => ()
 
@@ -48,8 +46,7 @@ public partial class ContractBindingTest
         struct Person {origin x}
             public let name: ref{x}/string
             public init(name: ref{x}/string) => self.name = name
-        struct Mapped<I, U>
-            I is Iterator
+        struct Mapped<I is Iterator, U>
             Self is Iterator
             associate Iterator.Item is U
             var inner: I
@@ -68,13 +65,12 @@ public partial class ContractBindingTest
             public init(people: Array<Person{x}>) => self.people = people@move
             public func iterate(self: ref/Self) -> Mapped<ArrayIterator<Person{x}>{self}, ref{x}/string>
                 return Mapped<ArrayIterator<Person{x}>{self}, ref{x}/string>.init(self.people.iterate(), func(person: ref{self}/Person{x}) -> ref{x}/string => person.name)
-        contract Counts<C, E>
-            C is Iterable
-            func left(self: ref/Self, store: ref{origin u}/C, it: uniq/C.(Iterable).IteratorType{u}, other: ref{origin v}/C, more: uniq/C.(Iterable).IteratorType{v}) -> $result
+        contract Counts<C is Iterable, E>
+            func left {origin u, origin v} (self: ref/Self, store: ref{u}/C, it: uniq/C.(Iterable).IteratorType{u}, other: ref{v}/C, more: uniq/C.(Iterable).IteratorType{v}) -> $result
         struct Counter {origin x}
             Self is Counts<Team{x}, ref{x}/string>
             public init() => ()
-            public func left(self: ref/Self, store: ref{origin u}/Team{x}, it: uniq/Mapped<ArrayIterator<Person{x}>{u}, ref{x}/string>, other: ref{origin v}/Team{x}, more: uniq/Mapped<ArrayIterator<Person{x}>{v}, ref{x}/string>) -> $own
+            public func left {origin u, origin v} (self: ref/Self, store: ref{u}/Team{x}, it: uniq/Mapped<ArrayIterator<Person{x}>{u}, ref{x}/string>, other: ref{v}/Team{x}, more: uniq/Mapped<ArrayIterator<Person{x}>{v}, ref{x}/string>) -> $own
                 $abort("unused")
         public func main()
             let ann = "ann"
@@ -88,8 +84,8 @@ public partial class ContractBindingTest
     private const string Desk = """
         contract Desk
             associate Finder{origin o}$formation
-            func finder(self: ref{origin o}/Self) -> Self.Finder{o}
-            func show(self: $self, find: ref/Self.Finder{$at}) -> $result
+            func finder(self: ref/Self) -> Self.Finder{self}
+            func show {origin u} (self: $self, find: ref/Self.Finder{u}, like: ref{u}/i32) -> $result
         struct Find {origin x, origin o}
             public let first: (ref{x}/Array<string>) -> ref{o}/string
             public init(first: (ref{x}/Array<string>) -> ref{o}/string) => self.first = first@move
@@ -98,8 +94,8 @@ public partial class ContractBindingTest
             associate Finder{origin o} is Find{x: x, o: o}
             let names: ref{x}/Array<string>
             public init(names: ref{x}/Array<string>) => self.names = names
-            public func finder(self: ref{origin o}/Self) -> Find{x: x, o: o} => Find{x: x, o: o}.init(func(all: ref{x}/Array<string>) -> ref{o}/string => all@follow[0]@ref)
-            public func show(self: $self, find: ref/Find{x: x, o: $at}) -> $result => $body
+            public func finder(self: ref/Self) -> Find{x: x, o: self} => Find{x: x, o: self}.init(func(all: ref{x}/Array<string>) -> ref{self}/string => all@follow[0]@ref)
+            public func show {origin u} (self: $self, find: ref/Find{x: x, o: u}, like: ref{u}/i32) -> $result => $body
         public func main() => ()
 
         """;
@@ -133,7 +129,7 @@ public partial class ContractBindingTest
     [InlineData("p: FAM.(Grp).Place{u}")]
     [InlineData("p: uniq/FAM.(Grp).Place{u}")]
     [InlineData("p: ref/Option<FAM.(Grp).Place{u}>")]
-    [InlineData("p: Option<ref{origin v}/FAM.(Grp).Place{u}>")]
+    [InlineData("p: Option<ref/FAM.(Grp).Place{u}>")]
     [InlineData("p: ref/(i32, FAM.(Grp).Place{u})")]
     [InlineData("p: ref/Shelf<FAM>{u}")]
     public void ItOwesItWhateverSpellsThePlace(string inputs) => AssertShown("Work<T>{x: x, o: o}", Finder, inputs, inputs, "ref{u}/i32", "ref{y}/Array<i32>", string.Empty, Refused);
@@ -142,8 +138,8 @@ public partial class ContractBindingTest
     [Fact]
     public void AnOwnTypeParameterMayBeThePlace()
     {
-        var program = ShownProgram("Work<T>{x: x, o: o}", Finder, "p: ref/S", "p: ref/S", "ref{u}/i32", "ref{y}/Array<i32>", string.Empty).Replace("func show(", "func show<S>(", StringComparison.Ordinal);
-        program = program.Replace("struct First<T>", "        S is F.(Grp).Place{u}\nstruct First<T>", StringComparison.Ordinal).Replace("        $abort", "        S is Work<T>{x: y, o: u}\n        $abort", StringComparison.Ordinal);
+        var program = ShownProgram("Work<T>{x: x, o: o}", Finder, "p: ref/S", "p: ref/S", "ref{q}/i32", "ref{y}/Array<i32>", string.Empty).Replace("q: ref{u}/i32", "q: ref/i32", StringComparison.Ordinal);
+        program = program.Replace("public func show {origin u} (", "public func show<S is Work<T>{x: y, o: q}>(", StringComparison.Ordinal).Replace("func show {origin u} (", "func show<S is F.(Grp).Place{q}>(", StringComparison.Ordinal);
         CompilationTestHelper.AssertRecordsAtLines("S", program, Refused);
     }
 
@@ -167,7 +163,7 @@ public partial class ContractBindingTest
     {
         var program = ShownProgram("Work<T>{x: x, o: o}", "ref{o}/((ref{o}/i32) -> ref{x}/i32)", "f: ref{u}/FAM, " + inputs, "f: ref{u}/FAM, " + inputs, "E", "ref{y}/i32", string.Empty);
         program = program.Replace("Place{origin o}\n", "Place{origin o} for ref{o}/Self\n", StringComparison.Ordinal).Replace("    Self is Has\n", "    Self is Has\n    Self is Copy\n", StringComparison.Ordinal);
-        CompilationTestHelper.AssertRecordsAtLines(inputs, program.Replace("struct Shelf<F> {origin o}\n    F is Grp\n    public let at: F.(Grp).Place{o}\n", string.Empty, StringComparison.Ordinal), RefusedKey);
+        CompilationTestHelper.AssertRecordsAtLines(inputs, program.Replace("struct Shelf<F is Grp> {origin o}\n    public let at: F.(Grp).Place{o}\n", string.Empty, StringComparison.Ordinal), RefusedKey);
     }
 
     [Theory]
@@ -183,7 +179,7 @@ public partial class ContractBindingTest
 
     // What passes them on need not be a function: a loan of a row's cell is well formed only where the key's Origin outlives it, which no caller of the row's projection sees.
     [Theory]
-    [InlineData("ref{d}/i32", "IncompatibleContractImplementation_Kd: Self is Reads<Table>")]
+    [InlineData("ref{row.d}/i32", "IncompatibleContractImplementation_Kd: Self is Reads<Table>")]
     [InlineData("i32", "")]
     public void AFormThatATypeNeedsIsNoSecretEither(string result, string records)
         => CompilationTestHelper.AssertRecordsAtLines(
@@ -195,21 +191,19 @@ public partial class ContractBindingTest
                 Self is Cells
                 associate Cell{_} is ref{b}/i32
                 public let one: ref{b}/i32
-            struct Lend<V> {origin d}
-                V is Cells
+            struct Lend<V is Cells> {origin d}
                 public let at: Option<ref{d}/V.Cell{d}>
             contract Rows
                 associate Row{origin a} is Cells
             struct Table
                 Self is Rows
                 associate Row{origin a} is Key{a}
-            contract Reads<F>
-                F is Rows
-                func read(self: ref/Self, key: ref{origin e}/i32, row: Lend<F.Row{e}>{origin d}) -> $result
+            contract Reads<F is Rows>
+                func read {origin e} (self: ref/Self, key: ref{e}/i32, row: Lend<F.Row{e}>) -> $result
             struct Reader
                 Self is Reads<Table>
                 public init() => ()
-                public func read(self: ref/Self, key: ref{origin e}/i32, row: Lend<Key{e}>{origin d}) -> $result => $abort("unused")
+                public func read {origin e} (self: ref/Self, key: ref{e}/i32, row: Lend<Key{e}>) -> $result => $abort("unused")
             public func main() => ()
 
             """.Replace("$result", result, StringComparison.Ordinal),
@@ -220,9 +214,9 @@ public partial class ContractBindingTest
     public void EachImplementationOwesItsOwn()
     {
         var program = ShownProgram("Work<T>{x: x, o: o}", Finder, Place, Place, "ref{u}/i32", "ref{y}/Array<i32>", string.Empty);
-        var (show, member) = (program[program.IndexOf("    func show(", StringComparison.Ordinal)..program.IndexOf("struct First", StringComparison.Ordinal)], program[program.IndexOf("    public func show(", StringComparison.Ordinal)..program.IndexOf("public func main", StringComparison.Ordinal)]);
-        program = program.Replace(show, show + show.Replace("show(", "again(", StringComparison.Ordinal) + "    func size(self: ref/Self) -> i32\n", StringComparison.Ordinal)
-            .Replace(member, member + member.Replace("show(", "again(", StringComparison.Ordinal) + "    public func size(self: ref/Self) -> i64 => 0\n", StringComparison.Ordinal);
+        var (show, member) = (program[program.IndexOf("    func show {", StringComparison.Ordinal)..program.IndexOf("struct First", StringComparison.Ordinal)], program[program.IndexOf("    public func show {", StringComparison.Ordinal)..program.IndexOf("public func main", StringComparison.Ordinal)]);
+        program = program.Replace(show, show + show.Replace("show {", "again {", StringComparison.Ordinal) + "    func size(self: ref/Self) -> i32\n", StringComparison.Ordinal)
+            .Replace(member, member + member.Replace("show {", "again {", StringComparison.Ordinal) + "    public func size(self: ref/Self) -> i64 => 0\n", StringComparison.Ordinal);
         const string owed = "what a call passes on requires self.y outlives u, which ";
         Assert.Equal(["Show.size(ref/Self) is not implemented as its Contract requires", owed + "again does not state", owed + "show does not state"], DiagnosticCorpus.Check(program).Diagnostics.Select(x => x.Label ?? string.Empty).Order(StringComparer.Ordinal));
     }
@@ -231,15 +225,15 @@ public partial class ContractBindingTest
     [Theory]
     [InlineData("Grp<E>", "contract Grp<E>\n    associate Place{origin o} is Rate<E>{o}", "ref/F.(Grp<E>).Place{u}", "ref/Rate<ref{y}/i32>{u}", "")]
     [InlineData("Grp<E>", "contract Grp<E>\n    associate Place{origin o} is Rate<E>{o}", "ref/Shelf<E, F>{u}", "ref/Shelf<ref{y}/i32, Fam{y}>{u}", "")]
-    [InlineData("Grp<E>", "contract Grp<E>\n    associate Place{origin o} is Rate<E>{o}", "ref/Shelf<E, F>{u}", "ref/Shelf<ref{y}/i32, Fam{y}>{u}", "", "enum Shelf<E, F> {origin o}|    F is Grp<E>|    One(%)")]
-    [InlineData("Grp<E>", "contract Grp<E>\n    associate Place{origin o} is Rate<E>{o}", "ref/Shelf<E, F>{u}", "ref/Shelf<ref{y}/i32, Fam{y}>{u}", "", "open struct Box<T>|    let at: T|struct Shelf<E, F> {origin o}: Box<%>|    F is Grp<E>|    let n: i32")]
+    [InlineData("Grp<E>", "contract Grp<E>\n    associate Place{origin o} is Rate<E>{o}", "ref/Shelf<E, F>{u}", "ref/Shelf<ref{y}/i32, Fam{y}>{u}", "", "enum Shelf<E, F is Grp<E>> {origin o}|    One(%)")]
+    [InlineData("Grp<E>", "contract Grp<E>\n    associate Place{origin o} is Rate<E>{o}", "ref/Shelf<E, F>{u}", "ref/Shelf<ref{y}/i32, Fam{y}>{u}", "", "open struct Box<T>|    let at: T|struct Shelf<E, F is Grp<E>> {origin o}: Box<%>|    let n: i32")]
     [InlineData("Grp<E>", "contract Grp<E>\n    associate Place{origin o}\ncontract Kid<E>: Grp<E>\n    associate Grp<E>.Place{origin o} is Rate<E>{o}", "ref/F.(Grp<E>).Place{u}", "ref/Rate<ref{y}/i32>{u}", "IncompatibleContractImplementation_Kd: Self is Turn<ref{y}/i32, Fam{y}>")]
-    public void AFormThatTheContractFixesIsNoSecret(string bound, string contracts, string requirement, string member, string records, string shelf = "struct Shelf<E, F> {origin o}|    F is Grp<E>|    public let at: %")
+    public void AFormThatTheContractFixesIsNoSecret(string bound, string contracts, string requirement, string member, string records, string shelf = "struct Shelf<E, F is Grp<E>> {origin o}|    public let at: %")
     {
         var kid = contracts.Contains("Kid", StringComparison.Ordinal);
         var program = $"struct Rate<E> {{origin o}}\n    public let rate: (ref{{o}}/i32) -> E\n{contracts}\n{shelf.Replace("%", "F.(Grp<E>).Place{o}", StringComparison.Ordinal).Replace('|', '\n')}\n" +
-            $"struct Fam {{origin x}}\n    Self is {(kid ? "Kid" : "Grp")}<ref{{x}}/i32>\n    let one: ref{{x}}/i32\ncontract Turn<E, F>\n    F is {bound}\n    func turn(self: ref/Self, q: ref{{origin u}}/i32, p: {requirement}) -> E\n" +
-            $"struct First {{origin y}}\n    Self is Turn<ref{{y}}/i32, Fam{{y}}>\n    public init() => ()\n    public func turn(self: ref/Self, q: ref{{origin u}}/i32, p: {member}) -> ref{{y}}/i32 => $abort(\"unused\")\npublic func main() => ()\n";
+            $"struct Fam {{origin x}}\n    Self is {(kid ? "Kid" : "Grp")}<ref{{x}}/i32>\n    let one: ref{{x}}/i32\ncontract Turn<E, F is {bound}>\n    func turn {{origin u}} (self: ref/Self, q: ref{{u}}/i32, p: {requirement}) -> E\n" +
+            $"struct First {{origin y}}\n    Self is Turn<ref{{y}}/i32, Fam{{y}}>\n    public init() => ()\n    public func turn {{origin u}} (self: ref/Self, q: ref{{u}}/i32, p: {member}) -> ref{{y}}/i32 => $abort(\"unused\")\npublic func main() => ()\n";
         CompilationTestHelper.AssertRecordsAtLines(requirement + kid, program, records);
     }
 
@@ -257,18 +251,16 @@ public partial class ContractBindingTest
                 associate Place{origin o}
             contract Kid<E>: Grp<E>
                 associate Grp<E>.Place{origin o} is Rate<E>{o}
-            enum Shelf<E, F> {origin o}
-                F is Kid<E>
+            enum Shelf<E, F is Kid<E>> {origin o}
                 One($part)
             contract Desk<E>
                 associate Case{origin o}
-                func ask(self: ref/Self, p: ref/Self.Case{origin u}, q: ref{u}/i32) -> E
-            struct Clerk<T, F>
-                F is Kid<T>
+                func ask {origin u} (self: ref/Self, p: ref/Self.Case{u}, q: ref{u}/i32) -> E
+            struct Clerk<T, F is Kid<T>>
                 Self is Desk<T>
                 associate Desk<T>.Case{origin o} is Shelf<T, F>{o}
                 public init() => ()
-                public func ask(self: ref/Self, p: ref/Shelf<T, F>{origin u}, q: ref{u}/i32) -> T => match p
+                public func ask {origin u} (self: ref/Self, p: ref/Shelf<T, F>{u}, q: ref{u}/i32) -> T => match p
                     .One(let x) => x.rate(q)
             public func main() => ()
 
@@ -301,12 +293,12 @@ public partial class ContractBindingTest
         => CompilationTestHelper.AssertRecordsAtLines(result, Team.Replace("$result", result, StringComparison.Ordinal).Replace("$own", own, StringComparison.Ordinal), records);
 
     [Theory]
-    [InlineData("", "ref/Self", "origin u", "()", "Console.writeLine(\"\\(find.first(self.names)@follow)\")", "")]
-    [InlineData("", "ref/Self", "origin u", "ref{u}/string", "find.first(self.names)", "IncompatibleContractImplementation_Kd: Self is Desk")]
-    [InlineData(" for ref{o}/Self", "ref{origin u}/Self", "u", "ref{u}/string", "find.first(self.names)", "")]
-    public void ADeskShowsWhatItsFinderFinds(string formation, string self, string at, string result, string body, string records)
+    [InlineData("", "ref/Self", "()", "Console.writeLine(\"\\(find.first(self.names)@follow)\")", "")]
+    [InlineData("", "ref/Self", "ref{u}/string", "find.first(self.names)", "IncompatibleContractImplementation_Kd: Self is Desk")]
+    [InlineData(" for ref{o}/Self", "ref{u}/Self", "ref{u}/string", "find.first(self.names)", "")]
+    public void ADeskShowsWhatItsFinderFinds(string formation, string self, string result, string body, string records)
     {
-        var program = Desk.Replace("$formation", formation, StringComparison.Ordinal).Replace("$self", self, StringComparison.Ordinal).Replace("$at", at, StringComparison.Ordinal).Replace("$result", result, StringComparison.Ordinal);
+        var program = Desk.Replace("$formation", formation, StringComparison.Ordinal).Replace("$self", self, StringComparison.Ordinal).Replace("$result", result, StringComparison.Ordinal);
         CompilationTestHelper.AssertRecordsAtLines(self + result, program.Replace("$body", body, StringComparison.Ordinal), records);
     }
 
@@ -326,6 +318,6 @@ public partial class ContractBindingTest
     private static string ShownProgram(string place, string function, string requirement, string member, string result, string given, string premise)
         => Shown.Replace("$function", function, StringComparison.Ordinal).Replace("$place", place, StringComparison.Ordinal)
             .Replace("$requirement", requirement.Replace("FAM", "F", StringComparison.Ordinal), StringComparison.Ordinal).Replace("$member", member.Replace("FAM", "Fam<T>{y}", StringComparison.Ordinal), StringComparison.Ordinal)
-            .Replace("$premise", premise.Length == 0 ? string.Empty : "\n    " + premise, StringComparison.Ordinal).Replace("-> $result\n        $abort", $"-> {result.Replace("E", given, StringComparison.Ordinal).Replace("FAM", "Fam<T>{y}", StringComparison.Ordinal)}\n        $abort", StringComparison.Ordinal)
+            .Replace("$first", premise.Length == 0 ? "T" : premise, StringComparison.Ordinal).Replace("-> $result\n        $abort", $"-> {result.Replace("E", given, StringComparison.Ordinal).Replace("FAM", "Fam<T>{y}", StringComparison.Ordinal)}\n        $abort", StringComparison.Ordinal)
             .Replace("$result", result.Replace("FAM", "F", StringComparison.Ordinal), StringComparison.Ordinal).Replace("$given", given, StringComparison.Ordinal);
 }

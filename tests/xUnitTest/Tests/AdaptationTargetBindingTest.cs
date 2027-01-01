@@ -219,10 +219,10 @@ public class AdaptationTargetBindingTest
     [InlineData(Res + "func make() -> Res => Res.init(1)\nfunc probe() -> ()\n    let p = make()\n    let rp = p@ref\n    let x = rp@Res", "TypeMismatch_Kd: rp@Res")] // mmSafeRef
     [InlineData(Res + "func make() -> Res => Res.init(1)\nfunc probe() -> ()\n    let o = make()@obj\n    let v = o@objref\n    let x = v@Res", "Unsupported_Kd: v@Res")] // unObjrefOwned, I
     [InlineData(Res + "func make() -> Res => Res.init(1)\nfunc probe() -> ()\n    var o = make()@obj\n    let v = o@objuniq\n    let x = v@Res", "Unsupported_Kd: v@Res")] // unObjuniqOwned, I
-    [InlineData("func pick<T>(v: ref{origin a}/i32, t: T) -> ()\n    T is ref{a}/i32\n    let x = t@T", "Unsupported_Kd: t@T")] // unRefTarget, I
-    [InlineData("func pick<T>(v: ref{origin a}/i32, t: T) -> ()\n    T is ref{a}/i32\n    var n: i32 = 1\n    let x = n@T", "Unsupported_Kd: n@T")] // unRefTargetPlace, I
-    [InlineData("func pick<T>(v: ref{origin a}/i32, t: T) -> T\n    T is ref{a}/i32\n    return v@follow@T", "Unsupported_Kd: v@follow@T")] // unRefTargetFollow, V
-    [InlineData(Res + "func pick<T>(v: objref{origin a}/Res, t: T) -> ()\n    T is objref{a}/Res\n    let x = t@T", "Unsupported_Kd: t@T")] // unObjrefTarget, V
+    [InlineData("func pick<T is ref{v}/i32>(v: ref/i32, t: T) -> ()\n    let x = t@T", "Unsupported_Kd: t@T")] // unRefTarget, I
+    [InlineData("func pick<T is ref{v}/i32>(v: ref/i32, t: T) -> ()\n    var n: i32 = 1\n    let x = n@T", "Unsupported_Kd: n@T")] // unRefTargetPlace, I
+    [InlineData("func pick<T is ref{v}/i32>(v: ref/i32, t: T) -> T\n    return v@follow@T", "Unsupported_Kd: v@follow@T")] // unRefTargetFollow, V
+    [InlineData(Res + "func pick<T is objref{v}/Res>(v: objref/Res, t: T) -> ()\n    let x = t@T", "Unsupported_Kd: t@T")] // unObjrefTarget, V
     public void ATypeTargetsAdaptationIsItsTablesRow(string declarations, params string[] records)
         => Assert.Equal(records, RawPointerSyntaxTest.Records(declarations));
 

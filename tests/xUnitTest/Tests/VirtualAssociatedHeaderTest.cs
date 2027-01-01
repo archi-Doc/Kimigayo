@@ -14,7 +14,7 @@ public class VirtualAssociatedHeaderTest
     public void ClosedAndDerivedBindingsNormalizeAssociatedSignatures(bool concrete)
     {
         const string Prefix = "contract Catalog\n    associate Element\n    Element is Copy\nstruct Entry\n    Self is Catalog\n    associate Catalog.Element is i32\nopen struct Base<T>\n    public init() => ()\n    public virtual func read(self: objref/Self, value: ref/T.Element) -> T.Element\n        T is Catalog\n        return value@follow\n";
-        var derived = concrete ? "struct Derived : Base<Entry>\n" : "struct Derived<U> : Base<U>\n    U is Catalog\n    U.(Catalog).Element is i32\n";
+        var derived = concrete ? "struct Derived : Base<Entry>\n" : "struct Derived<U is Catalog> : Base<U>\n    U.(Catalog).Element is i32\n";
         var source = Prefix + derived + "    public init() => ()\n    override func read(self: objref/Self, value: ref/i32) -> i32 => value@follow\n" +
             (concrete ? "let owner = Derived.init()@obj\nlet n = 7\nrequire owner.read(n@ref) == 7 else => $abort(\"projection\")\nlet item = Derived.read\nrequire item(owner@objref/Base<Entry>, n@ref) == 7 else => $abort(\"item\")\nlet erased: (objref/Base<Entry>, ref/i32) -> i32 = Derived.read\nrequire erased(owner@objref/Base<Entry>, n@ref) == 7 else => $abort(\"erased\")" : "()");
         var c = MinimalEmissionTest.Analyze(source);
@@ -95,7 +95,7 @@ public class VirtualAssociatedHeaderTest
     [InlineData(true)]
     public void RefutedCommonPremisesDoNotSupplyBodyEvidence(bool needsCopy)
     {
-        var source = "group Operations\n    public func check<T>()\n        T is Copy\n        return\nopen struct Base<T>\n    public virtual func read(self: objref/Self)\n        T is Copy\n        return\nstruct Derived<U> : Base<U>\n    U is not Copy\n    override func read(self: objref/Self) => " + (needsCopy ? "Operations.check<U>()" : "()") + "\n()";
+        var source = "group Operations\n    public func check<T is Copy>()\n        return\nopen struct Base<T>\n    public virtual func read(self: objref/Self)\n        T is Copy\n        return\nstruct Derived<U is not Copy> : Base<U>\n    override func read(self: objref/Self) => " + (needsCopy ? "Operations.check<U>()" : "()") + "\n()";
         var c = MinimalEmissionTest.Analyze(source);
         var codes = c.Binding.Issues.Select(static x => x.Code).ToArray();
         Assert.Contains(Kimi.DiagnosticCode.InvalidConstraint_Kd, codes); // SPEC 6.4.3 (O-370): `U is Copy` is Refuted under `U is not Copy`.
