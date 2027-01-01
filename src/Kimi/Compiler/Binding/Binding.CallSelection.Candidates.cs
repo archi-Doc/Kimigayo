@@ -736,7 +736,7 @@ public sealed partial class Binding
             if (defaults.Contains(i) && this.ParameterOf(solution.Signature, i) is { } pattern &&
                 solution.FrameType(pattern) is { } instantiated)
             {
-                DiscoverPremiseOrigins(inference, instantiated);
+                this.DiscoverPremiseOrigins(inference, instantiated);
                 this.CollectInputPremises(pattern, instantiated, null, inference, call, solution.Pairs, null); // Rule C: over the instantiated parameter Type (SPEC 15.6.4 step 3).
             }
         }

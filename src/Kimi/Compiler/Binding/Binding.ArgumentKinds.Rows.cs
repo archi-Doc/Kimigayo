@@ -439,7 +439,7 @@ public sealed partial class Binding
         if (row.Contribution == Contribution.Signature)
         {
             inference = solution.BeginInference();
-            DiscoverPremiseOrigins(inference, type);
+            this.DiscoverPremiseOrigins(inference, type);
         }
         else if (inference is null)
         {
