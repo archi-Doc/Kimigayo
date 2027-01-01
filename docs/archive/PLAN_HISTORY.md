@@ -2081,6 +2081,8 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G3128** (VALID programs refused: a nested body that only names a `var` local's region read it without a premise) by Q-1918 (W-783, DECISIONS R7-M922).
   - **G2972** (the owner's O-1106 (1): a nested body reads every outer region as its value, captured or not, `let` or `var`; what it named besides, by other causes, is G4336) by Q-1918 (W-783, DECISIONS R7-M922).
   - **G2949** (six VALID programs over regions without a candidate were refused; all six are accepted) by Q-1918 (W-783, DECISIONS R7-M922).
+  - **G83** (an inherited conformance with an object receiver, `Lib.Api.call(value@objref)`; its other half, an exclusive object receiver, stands in G2608 and G156) by Q-1924 (W-783, DECISIONS R7-M921).
+  - **G3685** (VALID programs refused: an heir fulfils a Contract through its base where the receiver is `objref/Self`) by Q-1924 (W-783, DECISIONS R7-M921).
   - **G4286** (harm: a wrong value at O0 and O2; over a pair `s/T` one instance of a generic function ran another's code) by Q-1929 (W-778, DECISIONS R7-M909): row `FunctionCodegenTest.ATupleOverAPairsTargetHasItsShimInEachInstance`.
   - **G4280** (harm: an internal error on a VALID program: `n + 1` ended in `CheckFaulted_Kd`) by Q-1928 (W-778, DECISIONS R7-M910).
   - **G4252** (harm: freed text at O0 and O2; what the proof of a Constraint relates inside a nested body was never told to the outer judgement) by Q-1912 (W-778, DECISIONS R7-M898); what is left of it is G4306.
