@@ -292,6 +292,19 @@ public sealed partial class Binding
         // from premises (SPEC 8.3, 10.1 step 5), which reads no bound its region takes after selection, so it keeps the evidence's binding
         // (`T is Owned`, `F is Callable<() -> T>`). The Constraints are the lists step five proves for the candidate (CandidateClauses): its
         // own and, at a constructor, its owner Type's.
+        this.AddClauseNames(solution, ref blocked);
+        for (var x = OriginNameCount(solution.Binder) - 1; x >= 0; x--)
+        {
+            if (!waiting.Contains(x))
+            {
+                blocked.Remove(x);
+            }
+        }
+    }
+
+    // The callee variables that its Constraints name, its own and, at a constructor, its owner Type's (CandidateClauses), into `names`.
+    private void AddClauseNames(in SlotSolution solution, ref SlotSet names)
+    {
         for (var list = 0; list < 2; list++)
         {
             var clauses = CandidateClauses(solution.Binder, solution.SlotOwner, list);
@@ -299,16 +312,8 @@ public sealed partial class Binding
             {
                 if (clauses[c] is IsKoto clause && HirTables.Constraint(clause) is { } constraint)
                 {
-                    this.AddConstraintNames(constraint, solution, ref blocked);
+                    this.AddConstraintNames(constraint, solution, ref names);
                 }
-            }
-        }
-
-        for (var x = OriginNameCount(solution.Binder) - 1; x >= 0; x--)
-        {
-            if (!waiting.Contains(x))
-            {
-                blocked.Remove(x);
             }
         }
     }
@@ -451,8 +456,8 @@ public sealed partial class Binding
 
     // SPEC 15.3.6, 15.3.5 Projections (PLAN G4100): what `actual`, an argument's Type or, for a `result`, the expected one, gives the Origins that `written` names in an application of an
     // associated Type, read where the callee's slots have their Types (`type`; null where one has none yet, which gives nothing). What the application is at every Origin, by the binding that a known subject selects or by what a Contract
-    // says (IdentityClasses.Equivalent), takes the evidence at its own positions and variances: `P.Part{s}` read as `Num{s}`. Elsewhere it fits only by a premise (StatedApplication):
-    // `P.Part{s}` takes a `ref{a}/i32` as `P.Part{a}`, so `s == a`; where several stated applications fit no one of them is proven, and the other bounds decide.
+    // says (IdentityClasses.Equivalent), takes the evidence at its own positions and variances: `P.Part{s}` read as `Num{s}`. Elsewhere it fits only by a premise:
+    // `P.Part{s}` takes a `ref{a}/i32` as `P.Part{a}`, so `s == a`; where several stated applications (NextApplication) fit no one of them is proven, and the other bounds decide.
     private void CollectProjections(BoundType written, BoundType? type, BoundType actual, ref SlotSolution solution, BindingScope scope, bool result = false)
     {
         if (!written.NamesAssociatedProjection || type is null)
@@ -484,9 +489,18 @@ public sealed partial class Binding
                     return;
                 }
 
-                if (classes?.StatedApplication(type, own, variance, solution.Call) is { } stated)
+                var (only, taken) = (default(BoundType), 0);
+                for (var at = 0; taken < 2 && classes?.NextApplication(type, ref at) is { } stated;)
                 {
-                    this.CollectOnce(type, stated, solution.BeginInference(), solution.Call, result: result);
+                    if (new RelationWalk(this, this, solution.Call, OriginPart.Judged).Fits(own, stated, variance))
+                    {
+                        only = ++taken == 1 ? stated : null;
+                    }
+                }
+
+                if (only is not null)
+                {
+                    this.CollectOnce(type, only, solution.BeginInference(), solution.Call, result: result);
                 }
             }
 

@@ -395,27 +395,20 @@ public sealed partial class Binding
         internal BoundType? Equivalent(BoundType open)
             => this.FamilyNode(open) is >= 0 and var family && this.AtFamily(family, open) is var form && !ReferenceEquals(form, open) ? form : null;
 
-        // SPEC 8.2.3 (PLAN G4100): the one application of `open`'s family that the table lists, at Origins that a declaration gives, that `own` fits at a position of `variance`, by what a
-        // premise makes the application one Type with; null for none and for several, of which none is preferred. A family's applications differ in their own Origins alone (SameFamily).
-        internal BoundType? StatedApplication(BoundType open, BoundType own, OriginVariance variance, Koto use)
+        // SPEC 8.2.3, 15.3.6 Applications (PLAN G4100): from the table's Type `at` on, the next application of `open`'s family at Origins that a declaration gives; null past the last.
+        // A family's applications differ in their own Origins alone (SameFamily).
+        internal BoundType? NextApplication(BoundType open, ref int at)
         {
-            BoundType? found = null;
-            for (var i = 0; open.OriginArguments.Count != 0 && i < this.types.Count; i++)
+            while (open.OriginArguments.Count != 0 && at < this.types.Count)
             {
-                var stated = this.types[i];
-                if (stated.Kind == BoundTypeKind.AssociatedProjection && this.SameFamily(stated, open) && !stated.OriginArguments.Any(binding.NamesFamilyParameter) &&
-                    new RelationWalk(binding, binding, use, OriginPart.Judged).Fits(own, stated, variance))
+                var stated = this.types[at++];
+                if (stated.Kind == BoundTypeKind.AssociatedProjection && this.SameFamily(stated, open) && !stated.OriginArguments.Any(binding.NamesFamilyParameter))
                 {
-                    if (found is not null)
-                    {
-                        return null;
-                    }
-
-                    found = stated;
+                    return stated;
                 }
             }
 
-            return found;
+            return null;
         }
 
         // R7-C2c2: the table's key of a Type ClassKey formed from it, or null. Keys are a function of the closed table (no class joins
