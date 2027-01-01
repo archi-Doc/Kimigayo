@@ -1,6 +1,8 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using System.Diagnostics;
+using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Xunit;
@@ -105,6 +107,24 @@ public sealed partial class McpProcessTest : IDisposable
         await server.WaitForExitAsync(TestContext.Current.CancellationToken).WaitAsync(LspTestClient.Patience, TestContext.Current.CancellationToken);
     }
 
+    // SPEC 23.5: the process shows what a project declares, letters of every kind as they are written, and the name that it gives is taken by an edit.
+    [Fact]
+    public async Task TheProcessShowsWhatAProjectDeclares()
+    {
+        Directory.CreateDirectory(Path.Combine(this.directory, "App"));
+        File.WriteAllText(Path.Combine(this.directory, "App", "App.kimiproj"), "OutputKind=\"Library\" Targets={\"x86_64-unknown-linux-musl\"}");
+        File.WriteAllText(Path.Combine(this.directory, "App", "語.kimi"), "public group 辞書\n    /// 語の数。\n    public func 数() -> i32 => 1\n");
+        using var server = this.Start("csp", "--Mcp");
+        var answer = await Call(server, 1, "look", "{\"project\":\"App\",\"place\":{\"declaration\":\"辞書\"}}");
+        var entry = answer.GetProperty("outline").GetProperty("items")[1];
+        Assert.Equal(("語.kimi", "辞書.数", "語の数。", "public func 数() -> i32"), (entry.GetProperty("file").GetString(), entry.GetProperty("declaration").GetString(), entry.GetProperty("comment").GetString(), entry.GetProperty("signature").GetString()));
+        var edits = new[] { new[] { new { declaration = entry.GetProperty("declaration").GetString(), part = "signature", @new = "public func 数() -> i64" } } };
+        var tried = await Try(server, 2, JsonSerializer.Serialize(new { project = "App", @base = answer.GetProperty("state").GetProperty("number").GetString(), edits }, new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
+        Assert.True(tried.GetProperty("accepted").GetBoolean());
+        server.StandardInput.Close();
+        await server.WaitForExitAsync(TestContext.Current.CancellationToken).WaitAsync(LspTestClient.Patience, TestContext.Current.CancellationToken);
+    }
+
     // Settled design 6.7: what changed while the project file was broken, of which no state speaks then, is told once it is mended.
     [Fact]
     public async Task TheProcessTellsWhatChangedBehindABrokenProjectFile()
@@ -147,13 +167,15 @@ public sealed partial class McpProcessTest : IDisposable
     [GeneratedRegex("^(.+ : \\w+_Kd)\\n --> (.+)$", RegexOptions.Multiline)]
     private static partial Regex Records();
 
-    private static async Task<JsonElement> Try(Process server, int id, string arguments)
+    private static Task<JsonElement> Try(Process server, int id, string arguments) => Call(server, id, "try", arguments);
+
+    private static async Task<JsonElement> Call(Process server, int id, string tool, string arguments)
     {
-        await server.StandardInput.WriteLineAsync($"{{\"jsonrpc\":\"2.0\",\"id\":{id},\"method\":\"tools/call\",\"params\":{{{McpTestClient.Meta},\"name\":\"try\",\"arguments\":{arguments}}}}}");
+        await server.StandardInput.WriteLineAsync($"{{\"jsonrpc\":\"2.0\",\"id\":{id},\"method\":\"tools/call\",\"params\":{{{McpTestClient.Meta},\"name\":\"{tool}\",\"arguments\":{arguments}}}}}");
         await server.StandardInput.FlushAsync(TestContext.Current.CancellationToken);
         var response = JsonElement.Parse((await server.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(LspTestClient.Patience, TestContext.Current.CancellationToken))!);
         Assert.Equal(id, response.GetProperty("id").GetInt32());
-        return McpTestClient.Read(response).Json;
+        return McpTestClient.Read(response, tool).Json;
     }
 
     private async Task<(int Exit, string Output, string Error)> Run(params string[] arguments)
@@ -173,6 +195,9 @@ public sealed partial class McpProcessTest : IDisposable
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
+            StandardInputEncoding = new UTF8Encoding(false),
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8,
             WorkingDirectory = this.directory,
         })!;
 }

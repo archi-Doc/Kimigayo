@@ -454,6 +454,30 @@ public sealed class McpLookTest : IDisposable
         Assert.Contains("or leave out \"at\" and \"start\" to look at the files as they are now", lost, StringComparison.Ordinal);
     }
 
+    // What changed and does not fit is counted, and the next answer on the files names it; the parts of one answer do not go on in it.
+    [Fact]
+    public async Task ManyChangesAreToldByTheNextAnswers()
+    {
+        string[] names = [.. Enumerable.Range(0, 400).Select(static i => $"{new string('n', 40)}{i:000}.kimi")];
+        await using var client = new McpTestClient(this.At("Shop"));
+        await client.LookAsync();
+        Array.ForEach(names, x => this.Write("Shop/" + x, "func f() => 1\n"));
+        var told = new List<string>();
+        for (var answers = 0; told.Count < names.Length; answers++)
+        {
+            Assert.InRange(answers, 0, 5);
+            var (json, text) = await client.LookAsync(new { place = new { document = "Notes.kimi" }, want = "text" });
+            var changed = json.GetProperty("changed");
+            Assert.Equal(names.Length - told.Count, changed.GetProperty("count").GetInt32());
+            told.AddRange(changed.GetProperty("items").EnumerateArray().Select(static x => x.GetProperty("file").GetString()!));
+            Assert.Equal(told.Count < names.Length, text.Contains($"CHANGED: {names.Length - told.Count} more, which the next answer on the files names.", StringComparison.Ordinal));
+            Assert.Equal("text:1", json.TryGetProperty("part", out var part) ? part.GetProperty("next").GetProperty("start").GetString() : "text:1");
+        }
+
+        Assert.Equal(names, told.Order(StringComparer.Ordinal));
+        Assert.Equal(0, (await client.LookAsync()).Json.GetProperty("changed").GetProperty("count").GetInt32());
+    }
+
     // Each name that an entry gives, sent as the entry gives it, means this entry for look and for an edit of try; where there is none, its text does.
     [Fact]
     public async Task ANameOfAnEntryIsAPlaceForBothTools()
