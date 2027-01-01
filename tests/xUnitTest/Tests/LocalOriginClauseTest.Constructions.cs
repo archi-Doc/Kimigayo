@@ -252,7 +252,7 @@ public partial class LocalOriginClauseTest
 
         // A premise of one Semantics case bounds the slot in that case alone (SPEC 8.15.2): at an owner s2 it is `e`, which `o` does not outlive (own).
         { "aptc-own-i", PairTarget + AtO, Unproven + "let u: ref{t}/i32 = o" },
-        { "aptc-i", PairTarget + AtE, Unproven + "let w: ref{e}/i32 = t" },
+        { "aptc-i", PairTarget + AtE, Unproven + "let w: ref{p}/i32 = t" },
         { "n-ret-v", Gn + "func k(p: ref{origin e}/i32, o: ref/i32) -> ref{e and o}/i32\n    return Gn<Bx{o}>.init(p, .None).x\n", string.Empty },
         { "inv3-v", InvariantInput.Replace("«o»", "    o outlives e\n"), string.Empty },
         { "inv3-i", InvariantInput.Replace("«o»", string.Empty), Unproven + "let g = Gu<Bx{o}>.init(p@move, .None)" },
@@ -374,20 +374,20 @@ public partial class LocalOriginClauseTest
         // The same shortening of a callable's context at a common Function Type: the call erases the argument at the construction's final
         // Type, whatever its spelling, in parentheses too, where it was accepted and read a dead value on native. The construction's slot is open while
         // its arguments are completed, so a header that takes it fits wherever the slot ends (bar, par, pat: refused until G2017 in the forms -m and -v).
-        { "ctx-bar-m", LateContext.Replace("«a»", "func [o] (v: i32) => v + o@follow, func (w) => w").Replace("«r»", "e and b"), string.Empty },
-        { "ctx-par-m", LateContext.Replace("«a»", "func [o] (v: i32) => v + o@follow, (func (w) => w)").Replace("«r»", "e and b"), string.Empty },
-        { "ctx-par-i", LateContext.Replace("«a»", "func [o] (v: i32) => v + o@follow, (func (w) => w)").Replace("«r»", "e"), Unproven + "let s = S.init(func [o] (v: i32) => v + o@follow, (func (w) => w), p: p, r: r)" },
-        { "ctx-pat-v", LateContext.Replace("«a»", "func [o] (v: i32) => v + o@follow, (func (w: ref/i32) -> ref/i32 => w)").Replace("«r»", "e and b"), string.Empty },
-        { "ctx-pat-i", LateContext.Replace("«a»", "func [o] (v: i32) => v + o@follow, (func (w: ref/i32) -> ref/i32 => w)").Replace("«r»", "e"), Unproven + "let s = S.init(func [o] (v: i32) => v + o@follow, (func (w: ref/i32) -> ref/i32 => w), p: p, r: r)" },
-        { "ctx-ovp-v", LateContext.Replace("«a»", "func [o] (v: i32) => v + o@follow, (ovi)").Replace("«r»", "e and b"), string.Empty },
-        { "ctx-ovp-i", LateContext.Replace("«a»", "func [o] (v: i32) => v + o@follow, (ovi)").Replace("«r»", "e"), Unproven + "let s = S.init(func [o] (v: i32) => v + o@follow, (ovi), p: p, r: r)" },
-        { "ctx-nest-v", LateContext.Replace("«a»", "func [o] (v: i32) => v + o@follow, (((ovi)))").Replace("«r»", "e and b"), string.Empty },
-        { "ctx-nest-i", LateContext.Replace("«a»", "func [o] (v: i32) => v + o@follow, (((func (w) => w)))").Replace("«r»", "e"), Unproven + "let s = S.init(func [o] (v: i32) => v + o@follow, (((func (w) => w))), p: p, r: r)" },
-        { "ctx-named-v", LateContext.Replace("«a»", "g: (ovi), f: func [o] (v: i32) => v + o@follow").Replace("«r»", "e and b"), string.Empty },
-        { "ctx-named-i", LateContext.Replace("«a»", "g: (ovi), f: func [o] (v: i32) => v + o@follow").Replace("«r»", "e"), Unproven + "let s = S.init(g: (ovi), f: func [o] (v: i32) => v + o@follow, p: p, r: r)" },
-        { "ctx-both-i", LateContext.Replace("«a»", "(func [o] (v: i32) => v + o@follow), (func (w) => w)").Replace("«r»", "e"), Unproven + "let s = S.init((func [o] (v: i32) => v + o@follow), (func (w) => w), p: p, r: r)" },
-        { "ctx-do-v", LateContext.Replace("    let s", "    let c = func (w: ref/i32) -> ref/i32 => w\n    let s").Replace("«a»", "func [o] (v: i32) => v + o@follow, (do => c)").Replace("«r»", "e and b"), string.Empty }, // Erased at its source, not at the argument.
-        { "ctx-do-i", LateContext.Replace("    let s", "    let c = func (w: ref/i32) -> ref/i32 => w\n    let s").Replace("«a»", "func [o] (v: i32) => v + o@follow, (do => c)").Replace("«r»", "e"), Contract + "let s = S.init(func [o] (v: i32) => v + o@follow, (do => c), p: p, r: r)" },
+        { "ctx-bar-m", LateContext.Replace("«a»", "func [o] (v: i32) => v + o@follow, func (w) => w").Replace("«r»", "p and o"), string.Empty },
+        { "ctx-par-m", LateContext.Replace("«a»", "func [o] (v: i32) => v + o@follow, (func (w) => w)").Replace("«r»", "p and o"), string.Empty },
+        { "ctx-par-i", LateContext.Replace("«a»", "func [o] (v: i32) => v + o@follow, (func (w) => w)").Replace("«r»", "p"), Unproven + "let s = S.init(func [o] (v: i32) => v + o@follow, (func (w) => w), p: p, r: r)" },
+        { "ctx-pat-v", LateContext.Replace("«a»", "func [o] (v: i32) => v + o@follow, (func (w: ref/i32) -> ref/i32 => w)").Replace("«r»", "p and o"), string.Empty },
+        { "ctx-pat-i", LateContext.Replace("«a»", "func [o] (v: i32) => v + o@follow, (func (w: ref/i32) -> ref/i32 => w)").Replace("«r»", "p"), Unproven + "let s = S.init(func [o] (v: i32) => v + o@follow, (func (w: ref/i32) -> ref/i32 => w), p: p, r: r)" },
+        { "ctx-ovp-v", LateContext.Replace("«a»", "func [o] (v: i32) => v + o@follow, (ovi)").Replace("«r»", "p and o"), string.Empty },
+        { "ctx-ovp-i", LateContext.Replace("«a»", "func [o] (v: i32) => v + o@follow, (ovi)").Replace("«r»", "p"), Unproven + "let s = S.init(func [o] (v: i32) => v + o@follow, (ovi), p: p, r: r)" },
+        { "ctx-nest-v", LateContext.Replace("«a»", "func [o] (v: i32) => v + o@follow, (((ovi)))").Replace("«r»", "p and o"), string.Empty },
+        { "ctx-nest-i", LateContext.Replace("«a»", "func [o] (v: i32) => v + o@follow, (((func (w) => w)))").Replace("«r»", "p"), Unproven + "let s = S.init(func [o] (v: i32) => v + o@follow, (((func (w) => w))), p: p, r: r)" },
+        { "ctx-named-v", LateContext.Replace("«a»", "g: (ovi), f: func [o] (v: i32) => v + o@follow").Replace("«r»", "p and o"), string.Empty },
+        { "ctx-named-i", LateContext.Replace("«a»", "g: (ovi), f: func [o] (v: i32) => v + o@follow").Replace("«r»", "p"), Unproven + "let s = S.init(g: (ovi), f: func [o] (v: i32) => v + o@follow, p: p, r: r)" },
+        { "ctx-both-i", LateContext.Replace("«a»", "(func [o] (v: i32) => v + o@follow), (func (w) => w)").Replace("«r»", "p"), Unproven + "let s = S.init((func [o] (v: i32) => v + o@follow), (func (w) => w), p: p, r: r)" },
+        { "ctx-do-v", LateContext.Replace("    let s", "    let c = func (w: ref/i32) -> ref/i32 => w\n    let s").Replace("«a»", "func [o] (v: i32) => v + o@follow, (do => c)").Replace("«r»", "p and o"), string.Empty }, // Erased at its source, not at the argument.
+        { "ctx-do-i", LateContext.Replace("    let s", "    let c = func (w: ref/i32) -> ref/i32 => w\n    let s").Replace("«a»", "func [o] (v: i32) => v + o@follow, (do => c)").Replace("«r»", "p"), Contract + "let s = S.init(func [o] (v: i32) => v + o@follow, (do => c), p: p, r: r)" },
         // A `.None` completed at T as the first consumer gives it; the header then gives T its Origins, which the clause relates.
         // ctx-none-i's one record is the closure's: its header needs b outlives e, and T's Origins are regions of the call while its part waits (DECISIONS R7-M846),
         // so the required signature gives no such premise and no chain through a region proves one (SPEC 15.6.1, `layerFromPremises`). T without that part is

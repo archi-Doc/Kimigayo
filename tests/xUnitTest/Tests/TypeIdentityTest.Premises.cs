@@ -300,7 +300,7 @@ public partial class TypeIdentityTest
     // (SPEC 10.2): z gives b, which outlives o by the Type of y, and w gives c, which nothing relates to o.
     [Theory]
     [InlineData("(ref{a}/i32, T.(Items).Item)", "(n, (1, true))", "")]
-    [InlineData("(ref{a}/i32, T.(Items).Item)", "(m@ref, (1, true))", "UnsatisfiedOriginRelation_Kd@9")]
+    [InlineData("(ref{a}/i32, T.(Items).Item)", "(m@ref, (1, true))", "UnsatisfiedOriginRelation_Kd@11")]
     [InlineData("ref{a}/T.(Items).Item", "y", "")]
     [InlineData("ref{a}/T.(Items).Item", "z", "")]
     [InlineData("ref{a}/T.(Items).Item", "w", "UnprovenOriginRelation_Kd@11")]
