@@ -126,7 +126,7 @@ public sealed partial class Binding
         var cases = this.adaptationCaseScratch.Rent(caseCount);
         try
         {
-            var verdict = this.CheckAdaptationRows(
+            if (!this.CheckAdaptationRows(
                 conversion,
                 scope,
                 source,
@@ -138,10 +138,9 @@ public sealed partial class Binding
                 0,
                 ref operations,
                 ref creationSource,
-                ref creationTarget);
-            if (verdict != true)
+                ref creationTarget))
             {
-                return verdict is null ? this.Record(conversion, BindingRequirement.Unsupported, []) : null;
+                return null;
             }
         }
         finally
@@ -176,9 +175,8 @@ public sealed partial class Binding
         return Complete(conversion, target);
     }
 
-    // Judges the cases a row selects up to the first that fails (false); otherwise null when some hold only but for a Borrow Binding
-    // cannot form yet, true when all hold (CheckAdaptationCase). Each admitted case adds its operation.
-    private bool? CheckAdaptationRows(
+    // Judges the cases a row selects up to the first that fails (CheckAdaptationCase). Each admitted case adds its operation.
+    private bool CheckAdaptationRows(
         ConversionKoto conversion,
         BindingScope scope,
         BoundType source,
@@ -207,7 +205,6 @@ public sealed partial class Binding
                 return false;
             }
 
-            var unsupported = false;
             foreach (var mode in SemanticsOrder)
             {
                 if (admitted.Contains(mode))
@@ -222,7 +219,7 @@ public sealed partial class Binding
                         return false;
                     }
 
-                    var row = this.CheckAdaptationRows(
+                    if (!this.CheckAdaptationRows(
                         conversion,
                         scope,
                         actual,
@@ -234,17 +231,14 @@ public sealed partial class Binding
                         caseCount + 1,
                         ref operations,
                         ref creationSource,
-                        ref creationTarget);
-                    if (row == false)
+                        ref creationTarget))
                     {
                         return false;
                     }
-
-                    unsupported |= row is null;
                 }
             }
 
-            return unsupported ? null : true;
+            return true;
         }
 
         var operation = ExplicitAdaptationPlan.Select(this, source, target, out var failure, shorthand);
@@ -254,8 +248,7 @@ public sealed partial class Binding
             return false;
         }
 
-        var verdict = this.CheckAdaptationCase(conversion, scope, source, target, operation, cases[..caseCount]);
-        if (verdict == false)
+        if (!this.CheckAdaptationCase(conversion, scope, source, target, operation, cases[..caseCount]))
         {
             return false;
         }
@@ -267,15 +260,13 @@ public sealed partial class Binding
             creationTarget ??= target;
         }
 
-        return verdict;
+        return true;
     }
 
-    // Judges one case: true when it holds, null when it holds but for a Borrow SPEC lends and Binding cannot form yet (a constructor's
-    // Field, lent exclusively, PLAN G166; BorrowFailure's Unsupported, not recorded, so that another case's Language error is reported
-    // instead, SPEC 23.1.1), false once its failure (an Origin relation the result does not rest on excepted) is recorded or it depends
-    // on one. `operation` is never None: each caller records a None with the failure of the walk that selected it
+    // Judges one case: whether it holds; false once its failure (an Origin relation the result does not rest on excepted) is recorded or
+    // it depends on one. `operation` is never None: each caller records a None with the failure of the walk that selected it
     // (ExplicitAdaptationPlan.Select; OE-417).
-    private bool? CheckAdaptationCase(
+    private bool CheckAdaptationCase(
         ConversionKoto conversion, BindingScope scope, BoundType source, BoundType target, ConversionBinding operation, ReadOnlySpan<PairCase> cases)
     {
         if (operation == ConversionBinding.Identity && !this.CanSelectIdentity(source, scope, conversion, cases))
@@ -300,7 +291,7 @@ public sealed partial class Binding
             }
         }
 
-        // An upcast's Types are judged before its Borrow, whose Place may only be unsupported (null), and its result after.
+        // An upcast's Types are judged before its Borrow, and its result after.
         if (operation == ConversionBinding.ObjectUpcast && !this.ObjectUpcastFits(conversion, conversion.Left, source, target))
         {
             return false;
@@ -323,13 +314,7 @@ public sealed partial class Binding
             if (source.IsObjectBorrow && target.IsObjectBorrow ? !this.LendsView(conversion.Left, source, exclusive)
                 : this.OwnedLending(conversion.Left, scope, exclusive, explicitBorrow: true, receiver: false, fixedExpectation: false) is null)
             {
-                var failure = this.BorrowFailure(conversion.Left, exclusive);
-                if (failure == BindingRequirement.Unsupported)
-                {
-                    return fits ? null : false;
-                }
-
-                this.RecordWrite(conversion, failure, conversion.Left);
+                this.RecordWrite(conversion, this.BorrowFailure(conversion.Left, exclusive), conversion.Left);
                 return false;
             }
         }
