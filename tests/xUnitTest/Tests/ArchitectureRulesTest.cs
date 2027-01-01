@@ -42,7 +42,7 @@ public class ArchitectureRulesTest
         "Binding.AdmittedForms.cs=2;" +
         "Binding.ArithmeticDiagnostics.cs=1;" +
         "Binding.ArithmeticOperators.cs=1;" +
-        "Binding.AssociatedTypes.cs=4;" +
+        "Binding.AssociatedTypes.cs=3;" +
         "Binding.Capabilities.cs=6;" +
         "Binding.ComparisonProofs.cs=1;" +
         "Binding.ComponentSummaries.cs=1;" +
@@ -74,7 +74,6 @@ public class ArchitectureRulesTest
         "Binding.ComponentSummaries.cs=1;" +
         "Binding.ConditionalConformances.cs=1;" +
         "Binding.ConformanceConditions.cs=5;" +
-        "Binding.ConstraintValidation.Formation.cs=1;" +
         "Binding.ConstraintValidation.cs=10;" +
         "Binding.Constraints.cs=9;" +
         "Binding.ContractAgreement.cs=1;" +
@@ -308,7 +307,6 @@ public class ArchitectureRulesTest
         "Binding.Closures.cs:ClosureSignatureFits=1 kind",
         "Binding.Closures.cs:FailClosureHeader=1 kind",
         "Binding.Comparisons.cs:CompleteComparison=9 kind",
-        "Binding.ComponentSummaries.cs:AddInstance=1 key",
         // R7-C6 c (DECISIONS R7-M233): WalkProjection's part-set member moved to AddPart (key); its resolved-equals-written test went with
         // the expansion. Antisubstitute (N1'): a Subject's arguments against the subterms of the Type their substitution formed, interned,
         // to invert that substitution (unchanged), never a verdict.
@@ -511,6 +509,7 @@ public class ArchitectureRulesTest
         "Binding.Try.cs:ReportTry=1 record",
         "Binding.TypeHeight.cs:Mark=1 key",
         "Binding.TypeOrigins.cs:KeptSlot=1 key", // PLAN G4072: a declaration's entry found by its projection.
+        "Binding.TypeOrigins.cs:LayersPart=1 unchanged", // PLAN G4338: a nested declaration's projection that this one's scope reads as no other Type.
         "Binding.TypeRelations.Origins.cs:OwnPlaceType=1 sufficient",
         "Binding.TypeRelations.Origins.cs:PlaceCommonType=1 sufficient",
         "Binding.TypeRelations.Origins.cs:PlaceCommonType=1 unchanged", // Q-1869: a place's Type is one of its parts', so its source owes its clauses
@@ -840,7 +839,7 @@ public class ArchitectureRulesTest
     // A further reader fails here until its use is reviewed (equality only for a serial or a mark; the dump's # rule for a Tarjan number).
     [InlineData("Readers of a scope's view serial and state", "src/Kimi/Compiler", @"\bView(?:Serial|State)\b|\bSerialOf\b", "Binding/Binding.ConditionalConformances.cs=1;Binding/Binding.ContractSolver.Rows.cs=4;Binding/Binding.ContractSolver.cs=12;Binding/Binding.TypeIdentity.cs=3;Binding/BindingModel.cs=3")] // Q-1666: a head's reading is its own, so TypeIdentity reads the serial once less; PLAN G3554: ProofInRequest's key (equality only, cleared with the request); O-639 (e) A1a (vi): HeadClasses' Limited reading, ReadingOf's key (TypeIdentity's memo, equality only; OE-119 item 2, OE-122 item 2); A4-2: SettleViewSerials settles each library path's head (CompleteHeads), a settle as its other calls; Q-1562: its overlaps' settle is gone with their scopes
     [InlineData("Readers of a slot property work's Consumer mark", "src/Kimi/Compiler", @"\.Consumer\b|\bConsumer:", "Binding/Binding.SlotProperties.cs=2")]
-    [InlineData("Holders of an inline summary's Tarjan numbers", "src/Kimi/Compiler/Binding", @"\b(?:InlineSummary|inlineSummaries|inlineSummaryPool|inlineComponents|Summary)\b", "Binding.ComponentSummaries.cs=8;Binding.InlineLayouts.cs=43")]
+    [InlineData("Holders of an inline summary's Tarjan numbers", "src/Kimi/Compiler/Binding", @"\b(?:InlineSummary|inlineSummaries|inlineSummaryPool|inlineComponents|Summary)\b", "Binding.ComponentSummaries.cs=6;Binding.InlineLayouts.cs=43")]
     // PLAN G949 S1-0b r3 (the dump's epoch rule): the memos of one capability epoch are the program's because each pass begins with
     // ResetCapabilities: its one call is ResetPass's, which the pass driver's RunPass runs first in each pass of each run, the library
     // pass's and the program pass's, and ResetPasses for each pass on an edit (Invalidate; Binding.Passes.cs; G949 S1-r1a and S1-r1b, the
@@ -922,8 +921,8 @@ public class ArchitectureRulesTest
     //   verification (ContractMatching, InheritedConformances), an intrinsic capability that rests on a conformance (Capabilities, ComponentSummaries).
     // - Questions: the proof's own recursion (Constraints, ConditionalConformances, ConstraintValidation's fact and closed clauses, SourceStates),
     //   which form or member applies (AdmittedForms, ArithmeticContracts, ContractAgreement, ContractCalls, Operators, ReadTypes, VirtualOverrides,
-    //   AssociatedTypes), a failed loop's record (Sequences' FailIterationSubject), a requirement's Item, whose call owes (RequirementItems), whether an unresolved projection has evidence (AssociatedTypes' HasEvidence: what a layout sums up after the judgment, a formation's row and what a declaration keeps) and whether a Constraint of a stored
-    //   part or a step written there fails for certain (ConstraintValidation.Formation's FailsForCertain, for GivesNone; PLAN G2421), whether a `when` atom at a record's key is Refuted, Proven or open (Retention's
+    //   AssociatedTypes), a failed loop's record (Sequences' FailIterationSubject), a requirement's Item, whose call owes (RequirementItems), whether an unresolved projection has evidence (AssociatedTypes' HasEvidence: what a layout sums up after the judgment, a formation's row and
+    //   what a declaration keeps; PLAN G2421, G4270), whether a `when` atom at a record's key is Refuted, Proven or open (Retention's
     //   AtomWays; PLAN G2677): the record assumes what each use owes, and is itself no use; which conditions of a path a late use still waits for (ConformanceConditions'
     //   Open, asked by OpenConditions; PLAN G2658), and whether its evidence stands without a way that fails (Open, asked by RestsOnAnother; PLAN G3923): the use owes what the path leaves; whether a call's contract, which names its Origins by number, knows the path of its Constraint
     //   (GivenEvidence): the call has owed it; which alternatives of an `or` are proven (ConformanceConditions' AlternativeRows; PLAN G3160): the use owes what they need; which regions of a call its receiver's proof names unproven
@@ -973,10 +972,14 @@ public class ArchitectureRulesTest
     [InlineData("The file-failure predicates' one spelling", "src/Kimi", @"\bIOException or UnauthorizedAccessException\b(?! or\b)|HResult & 0x[Ff]{4}\) is 32 or 33", "Checking/CheckInputSource.cs=1;Misc/FileFailures.cs=2;SolutionAndProject/DependencyLock.cs=1")]
     // SPEC 23.2.1: a check reads through the source that it is given, and the disk is asked for an input's state where one execution begins
     // alone: a command's ObservedInputs, one a command, and in Kimi.Csp the watch's re-validation and first reads and a Session's taking. A further
-    // site is a second observation of an input. The second row counts the host's own reads: DiskReader's, and those of what is no input of a check, the
+    // site is a second observation of an input; the writer's is none: it compares the file that it took away, and tells what stands after a move that failed. The second row counts the host's own reads: DiskReader's, and those of what is no input of a check, the
     // selection (Solution), the walk for the projects below a folder (ProjectsBelow, whose project files are no input of the check it accompanies), the lock that restore writes (DependencyLock) and artifacts (Build, Testing). A further site is a read past the supplier.
-    [InlineData("The disk's observations", "src/Kimi", @"\bDiskReader\.Read\b", "Csp/CheckInputs.cs=2;Csp/ProjectsBelow.cs=1;Csp/Session.cs=1;Csp/WorkspaceCheck.cs=2;Unit/Command/BuildCommand.cs=1;Unit/Command/CheckCommand.cs=1;Unit/Command/CheckJsonOutput.cs=1;Unit/Command/EmitCommand.cs=1;Unit/Command/RestoreCommand.cs=1;Unit/Command/RunCommand.cs=1;Unit/Command/TestCommand.cs=1")]
-    [InlineData("The host's reads", "src/Kimi", @"\bFile\.(?:Read|Open)\w*\(|\bnew FileStream\([^;]*\bFileAccess\.Read\b|\bDirectory(?:Info\(\w+\))?\.(?:Get|Enumerate)(?:Files|Directories|FileSystemEntries|FileSystemInfos)\(", "Build/ArtifactFiles.cs=1;Build/NativeToolchain.Build.cs=6;Build/NativeToolchain.cs=1;Checking/DiskReader.cs=3;Csp/ProjectsBelow.cs=2;SolutionAndProject/DependencyLock.cs=2;SolutionAndProject/Solution.cs=2;Testing/TestCatalog.cs=1;Testing/TestResultStore.cs=1;Unit/Command/TestCommand.cs=1")]
+    [InlineData("The disk's observations", "src/Kimi", @"\bDiskReader\.(?:Read|Open)\b", "Checking/DiskWriter.cs=2;Csp/CheckInputs.cs=2;Csp/ProjectsBelow.cs=1;Csp/Session.cs=1;Csp/WorkspaceCheck.cs=2;Unit/Command/BuildCommand.cs=1;Unit/Command/CheckCommand.cs=1;Unit/Command/CheckJsonOutput.cs=1;Unit/Command/EmitCommand.cs=1;Unit/Command/RestoreCommand.cs=1;Unit/Command/RunCommand.cs=1;Unit/Command/TestCommand.cs=1")]
+    [InlineData("The host's reads", "src/Kimi", @"\bFile\.(?:Read|Open)\w*\(|\bnew FileStream\([^;]*\bFileAccess\.Read\b|\bDirectory(?:Info\(\w+\))?\.(?:Get|Enumerate)(?:Files|Directories|FileSystemEntries|FileSystemInfos)\(", "Build/ArtifactFiles.cs=1;Build/NativeToolchain.Build.cs=6;Build/NativeToolchain.cs=1;Checking/DiskReader.cs=3;Checking/DiskWriter.cs=1;Csp/ProjectsBelow.cs=2;SolutionAndProject/DependencyLock.cs=2;SolutionAndProject/Solution.cs=2;Testing/TestCatalog.cs=1;Testing/TestResultStore.cs=1;Unit/Command/TestCommand.cs=1")]
+    // SPEC 23.4, 23.5: a check writes nothing, and the one who writes a user's source is DiskWriter; the others write artifacts, restore's lock and a test run's own files.
+    [InlineData("The host's writes", "src/Kimi", @"\bFile\.(?:Write|Append|Create|Copy|Move|Replace|Delete|Set)\w*\(|\bFileMode\.(?!Open\b)|\bFileAccess\.(?:Read)?Write\b|\bFileSystemRights\.|\bnew StreamWriter\(|\bFileInfo\([^)]*\)\.\w+\(|\bDirectory(?:Info\(\w+\))?\.(?:Create|Move|Delete|Set)\w*\(", "Build/ArtifactFiles.cs=1;Build/EmissionArtifacts.cs=7;Build/NativeToolchain.Build.cs=7;Build/NativeToolchain.Verification.cs=1;Build/NativeToolchain.cs=5;Checking/DiskWriter.cs=15;SolutionAndProject/DependencyLock.cs=5;Testing/TestCatalog.cs=2;Testing/TestResultStore.cs=4;Testing/TestWorker.cs=4;Unit/Command/TestCommand.cs=9")]
+    // A source is written by an apply alone (ApplyPlan.Write), which a check never reaches.
+    [InlineData("The writer's one site", "src/Kimi", @"\bnew DiskWriter\(|\bApplyPlan\.Decide\(", "Csp/ApplyPlan.cs=1;Csp/Session.cs=2")]
     // DECISIONS BU-88: the proof of a Type's Copy after Binding is the analyses' alone, one question a file; the builder, the validator and the
     // Backend read what a body's nodes Copy (TyCtxt.Copied).
     [InlineData("The analyses' door to the Copy proof", "src/Kimi", @"(?i:types)\.Copies\(", "Compiler/Binding/Binding.ContractFlow.cs=1;Compiler/Mir/Analysis/MirBorrows.Checks.cs=1;Compiler/Mir/Analysis/MirBorrows.Deliveries.cs=1;Compiler/Mir/Analysis/MirBorrows.Reaching.cs=1;Compiler/Mir/Analysis/MirEffects.Solve.cs=1;Compiler/Mir/MirContracts.Formed.cs=1;Compiler/Mir/MirTypes.Destruction.cs=1")]

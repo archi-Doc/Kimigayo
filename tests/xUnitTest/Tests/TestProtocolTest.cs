@@ -53,7 +53,7 @@ public class TestProtocolTest
                 break;
             case "phase":
                 Frame(input, 6);
-                Phase(input, (int)TestRuntime.Phase.Shutdown + 1);
+                Phase(input, (int)TestRuntime.Phase.Initialization + 1);
                 break;
         }
 
@@ -102,7 +102,6 @@ public class TestProtocolTest
     [InlineData((int)TestRuntime.Phase.Body, "body")]
     [InlineData((int)TestRuntime.Phase.Cleanup, "cleanup")]
     [InlineData((int)TestRuntime.Phase.Initialization, "initialization")]
-    [InlineData((int)TestRuntime.Phase.Shutdown, "shutdown")]
     public async Task NamesEachPhaseByTheRuntimesNumbering(int phase, string name)
     {
         var outcome = Create();

@@ -172,7 +172,8 @@ public sealed class MirCensusTest(ITestOutputHelper output)
                 }
 
                 var analysis = MirAnalysisOf(problem.Requirement, problem.Code) ?? "B";
-                rows.Add(Row(name, complete, analysis, problem.Code, c.SyntaxOf(problem.Subject), complete || analysis is "A5" or "B"));
+                var warning = DiagnosticEntries.TryGet(problem.Code, out var entry) && entry.Severity == DiagnosticSeverity.Warning; // It refuses nothing (SPEC 23).
+                rows.Add(Row(name, complete, analysis, problem.Code, c.SyntaxOf(problem.Subject), !warning && (complete || analysis is "A5" or "B")));
             }
         }
 

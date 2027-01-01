@@ -82,9 +82,9 @@ internal static class TestRun
         }
 
         await Task.WhenAll(workers).ConfigureAwait(false);
-        foreach (var outcome in chosen)
+        for (var i = next + 1; i < chosen.Count; i++)
         {
-            Terminate(outcome); // The cases that never began.
+            Conclude(chosen[i]); // The cases that no worker took.
         }
 
         async Task Worker()
@@ -108,7 +108,7 @@ internal static class TestRun
                     Keep(outcome, ex);
                 }
 
-                Terminate(outcome);
+                Conclude(outcome);
                 try
                 {
                     ended(outcome);
@@ -130,7 +130,7 @@ internal static class TestRun
         }
 
         // The last word on a termination that TestWorker.Run left open.
-        void Terminate(TestOutcome outcome)
+        void Conclude(TestOutcome outcome)
         {
             if (outcome.Termination == "notStarted")
             {

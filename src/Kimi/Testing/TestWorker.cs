@@ -172,7 +172,7 @@ internal static class TestWorker
             var site = BinaryPrimitives.ReadInt32LittleEndian(header[16..]);
             var phase = BinaryPrimitives.ReadInt32LittleEndian(header[20..]);
             var count = BinaryPrimitives.ReadUInt64LittleEndian(header[24..]);
-            if (version != 1 || state == 3 || count < outcome.FailureCount || phase is < (int)TestRuntime.Phase.Body or > (int)TestRuntime.Phase.Shutdown)
+            if (version != 1 || state == 3 || count < outcome.FailureCount || phase is < (int)TestRuntime.Phase.Body or > (int)TestRuntime.Phase.Initialization)
             {
                 throw new InvalidDataException("Invalid test frame version, order or counter.");
             }
@@ -356,7 +356,6 @@ internal static class TestWorker
     {
         TestRuntime.Phase.Cleanup => "cleanup",
         TestRuntime.Phase.Initialization => "initialization",
-        TestRuntime.Phase.Shutdown => "shutdown",
         _ => "body",
     };
 }
