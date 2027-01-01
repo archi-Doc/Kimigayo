@@ -491,7 +491,7 @@ public sealed partial class Binding
                     return;
                 }
 
-                // First as it stands; where no stated Type takes that, an argument as 10.2 hands it over.
+                // First as it stands; where no stated Type takes that, an argument as 10.2 hands it over. No order of SPEC: two stated Types of different structure may both take it, and then the one that takes it as it is counts alone.
                 var (only, taken) = (default(BoundType), 0);
                 for (var step = 0; taken == 0 && step < (source is null ? 1 : 2); step++)
                 {

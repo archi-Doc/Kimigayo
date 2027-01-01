@@ -93,7 +93,7 @@ public partial class TypeIdentityTest
     private const string HandedHeader = "func open<P is Kind>(u: uniq/i32, r: ref{u}/i32, z: ref/i32, bag: Bag<ref{u}/i32>, xs: Array<ref{u}/i32>, o: ref/Option<ref{u}/i32>) -> i32\n    P.(Kind).Part{u} is ref{u}/i32\n";
 
     // SPEC 10.2, 15.3.6 (PLAN G4268): an argument stands at a part as the common adaptation hands it there: a number that is lent alone, or out of a list, as the shared number that the part is, a bag as what
-    // is lent of it. Each row had the record of a call that fits nothing before, unless it says guard.
+    // is lent of it. Each row had the record of a call that fits nothing before, unless it says guard. The last guard keeps an answer that SPEC does not ask for: by 15.3.6 both stated parts take the number, one by a value read, so the other bounds would decide.
     [Theory]
     [InlineData("counts a number that is lent to it alone", "", "return P.count(u)", "")]
     [InlineData("the same by a rule kept in a local", "", "let f = plain<P>\n    return f(u)", "")]
@@ -107,7 +107,7 @@ public partial class TypeIdentityTest
     [InlineData("the same by a rule kept in a local (guard)", "    z outlives u\n", "let f = weigh<P>\n    return f(bag, z)", "")]
     [InlineData("looks into it beside a number that dies first", "", "return weigh<P>(bag, z)", "UnprovenOriginRelation_Kd: return weigh<P>(bag, z)")]
     [InlineData("counts a number of its own (guard)", "", "let own = 5\n    return P.count(own)", "NoApplicableOverload_Kd: return P.count(own)")]
-    [InlineData("counts a shared number, which is no plain one though another part is (guard)", "    P.(Kind).Part{z} is i32\n", "return P.count(r)", "")]
+    [InlineData("counts a shared number where another part is a plain one (guard)", "    P.(Kind).Part{z} is i32\n", "return P.count(r)", "")]
     public void AnArgumentStandsAtAPartAsItIsHandedOver(string does, string relations, string body, string record)
         => CompilationTestHelper.AssertRecordsAtLines(does, HandedKind + HandedHeader + relations + "    " + body + "\npublic func main() => ()\n", record);
 
