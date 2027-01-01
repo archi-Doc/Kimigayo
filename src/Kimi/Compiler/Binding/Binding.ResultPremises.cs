@@ -126,40 +126,6 @@ public sealed partial class Binding
     private static bool BoundsCallSolve(in WellFormedPremise premise, BoundType? frame)
         => frame is not null || (premise.Cases.Fixed.IsNone && premise.Stored is not null && premise.Outer is not null);
 
-    // R2' (SPEC 15.3.6; DECISIONS BU-99): a position that gives no evidence, a Signature leaf row or a default the call uses, makes each
-    // Origin parameter of the callee that its instantiated Type `type` names a variable of the solve, which its premises then bound from above.
-    private static void DiscoverPremiseOrigins(OriginInference inference, BoundType type)
-    {
-        if (!type.CarriesOrigin)
-        {
-            return;
-        }
-
-        DiscoverPremiseOrigin(inference, type.Origin);
-        for (var i = 0; i < type.OriginArguments.Count; i++)
-        {
-            DiscoverPremiseOrigin(inference, type.OriginArguments[i]);
-        }
-
-        for (var i = 0; i < type.Components.Count; i++)
-        {
-            DiscoverPremiseOrigins(inference, type.Components[i]);
-        }
-
-        static void DiscoverPremiseOrigin(OriginInference inference, BoundOrigin? origin)
-        {
-            for (var i = 0; i < origin?.Operands.Count; i++)
-            {
-                DiscoverPremiseOrigin(inference, origin.Operands[i]);
-            }
-
-            if (origin is { Kind: OriginKind.Parameter } && IsOwnVariable(origin, inference.Binder))
-            {
-                inference.Discover(origin, 0);
-            }
-        }
-    }
-
     // SPEC 15.3.4: whether a Function Type the solution holds binds `origin`, an end of a relation of a slot's solution: one of its own per-call
     // inputs; a meet, where it binds every operand.
     private static bool BoundBySignature(BoundOrigin origin)
@@ -173,6 +139,19 @@ public sealed partial class Binding
         }
 
         return origin.Operands.Count != 0 || origin is { Kind: OriginKind.Input, IsRigid: false, Binder: FunctionTypeKoto };
+    }
+
+    // R2' (SPEC 15.3.6; DECISIONS BU-99): a position that gives no evidence, a Signature leaf row or a default the call uses, makes each
+    // Origin parameter of the callee that its instantiated Type `type` names a variable of the solve, which its premises then bound from above.
+    private void DiscoverPremiseOrigins(OriginInference inference, BoundType type)
+    {
+        foreach (var origin in this.SummaryOf(type).Nodes)
+        {
+            if (origin.Kind == OriginKind.Parameter && IsOwnVariable(origin, inference.Binder))
+            {
+                inference.Discover(origin, 0);
+            }
+        }
     }
 
     // As CollectDeclaredRelations does for a declared relation, a result premise's relation is a bound, and a signature Origin becomes a

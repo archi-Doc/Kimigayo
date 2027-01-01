@@ -926,8 +926,9 @@ public sealed partial class Binding
         // same symbol (a self-call's or an own construction's, whose Types intern to the callee's patterns). Every slot-naming kind was
         // taken above (TargetProjection, SemanticsApplication, the Parameter slot; an adaptation has its family's children), so the leaf
         // clauses below still meet only non-identical pairs. AllSlots covers CallSlotCount: a method's container slots are never named
-        // (OwnSlot reads its own slots only), and a constructor's enclosing slots are named and walked, each a fixed binding met above.
-        if (ReferenceEquals(pattern, actual) && !this.MentionsSlots(pattern, binder.SlotOwner, this.AllSlots(CallSlotCount(binder.Declaration))))
+        // (OwnSlot reads its own slots only), and a constructor's enclosing slots are named and walked, each a fixed binding met above. So does one of several parts
+        // that meets a Type of its structure where Origins are no evidence here: part by part, a part that stands at many places would be compared at each.
+        if ((ReferenceEquals(pattern, actual) || (inferOrigins && pattern.Components.Count > 1 && this.SameStructuralPart(pattern, actual))) && !this.MentionsSlots(pattern, binder.SlotOwner, this.AllSlots(CallSlotCount(binder.Declaration))))
         {
             return true;
         }
@@ -969,6 +970,8 @@ public sealed partial class Binding
                 return false;
             }
         }
+
+        this.termWalks++;
 
         // PLAN G2342: a Function Type pair's parts are read across its per-call quantifier (inferPairs, read by OpenKnownOrigins).
         var enclosing = this.EnterInferPair(pattern, actual, polarity);

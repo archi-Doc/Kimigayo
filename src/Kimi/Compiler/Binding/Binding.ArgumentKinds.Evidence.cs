@@ -804,7 +804,7 @@ public sealed partial class Binding
                     // call's evidence variables (OpenKnownOrigins, the slot bindings' one form), so every position of the comparison, a
                     // part without a slot (fit by 10.7) included, bounds them at its polarity under the ordinary rules; the slots read them
                     // only as bounds (BecomesSlotVariable). They are slot variables of the call (OpenSlotVariables), counted here.
-                    binding.CollectOriginInference(matched, instantiated, this.EvidenceInference(), this.Frame.Node, known: quantifier);
+                    binding.CollectOnce(matched, instantiated, this.EvidenceInference(), this.Frame.Node, known: quantifier);
                     this.CollectSignaturePremises(callee, instantiated, known);
                 }
             }

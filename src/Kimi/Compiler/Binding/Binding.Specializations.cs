@@ -324,7 +324,7 @@ public sealed partial class Binding
                 {
                     equal &= restated.Input(p) is { } actual && target.Input(p) is { } input &&
                         this.SubstituteType(input, ordinary, arguments, lengths) is { } substituted &&
-                        this.SignatureEquals(substituted, actual, target.Binder, restated.Binder);
+                        this.SameRestatedType(substituted, actual, target.Binder, restated.Binder, function);
                 }
 
                 if (equal)
