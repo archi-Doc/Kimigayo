@@ -78,6 +78,17 @@ Reject { Assert-KimiTestSources @() @('XunitTest.OneTest.Long') @() $sources } "
 Reject { Assert-KimiTestSources @('XunitTest.OneTest', 'XunitTest.RulesTest') @() @('TwoWhole*.ll') $sources } 'its name stands in TwoTest.cs.'
 Reject { Assert-KimiTestSources @() @() @('TwoWide*.ll') $sources } 'no test source names it'
 Reject { Assert-KimiTestSources @('XunitTest.OneTest') @() @('OneFirst') $sources } "write 'OneFirst*.ll'"
+# The dearest tests that a selection holds without naming them.
+$dearest = @(Get-KimiDearestTests @() @())
+foreach ($line in (Get-Content -LiteralPath (Join-Path $PSScriptRoot '../../scripts/dearest-tests.txt')) -notlike '#*') {
+    if ($line -cnotmatch '^XunitTest\.[\w+]+\.\w+ (?:proof|type|origin|mir|native|library|process|corpus)$') { throw "Malformed line of dearest-tests.txt: $line" }
+}
+$type, $name = $dearest[0] -split '\.(?=\w+$)'
+Equal @(Get-KimiDearestTests @('XunitTest.ArchitectureRulesTest') @()) @()
+Equal (@(Get-KimiDearestTests @($type) @()) -ccontains $dearest[0]) $true
+Equal (@(Get-KimiDearestTests @() @("$type.*")) -ccontains $dearest[0]) $true
+Equal @(Get-KimiDearestTests @() @($dearest[0])) @()
+Equal @(Get-KimiDearestTests @('XunitTest.ArchitectureRulesTest') @("$type.*")) @()
 # The common compiler checks join each nonempty group once, also when the caller already selected them: a method-only
 # selection gets them as Class.* among its methods, since a class group would intersect the methods away. A Unit run selecting
 # nothing runs them alone; a purpose alone selects that purpose's tests, so they join nothing.

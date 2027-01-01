@@ -24,6 +24,7 @@
 #
 # Tests run up to -TestParallel collections at a time (default up to 8), respecting disabled
 # parallelization on test collections. Use -TestParallel 1 for serial execution.
+# A Unit run leaves out the suite's dearest test methods (dearest-tests.txt) unless -Method names them or -Dearest takes them in.
 # Unit -TestPurpose Functional/Allocation narrows a focused check; Session always runs both.
 # Native fixtures build in up to -NativeParallel kimi tatara sessions of the configuration's compiler and run up to -NativeParallel
 # at a time (default up to 4), with individual logs.
@@ -39,6 +40,7 @@ param(
     [string[]] $Class = @(),
     [string[]] $Method = @(),
     [ValidateSet('All', 'Functional', 'Allocation')] [string] $TestPurpose = 'All',
+    [switch] $Dearest,
     # One or more fixture patterns; each runs as its own native step over the same fixture directory.
     [string[]] $Fixtures = @(),
     [int[]] $Milestone = @(),
@@ -67,6 +69,7 @@ if ($Mode -eq 'Unit') {
     $Class = $selection.Class
     $Method = $selection.Method
 }
+$leftOut = @(if ($Mode -eq 'Unit' -and -not $Dearest) { Get-KimiDearestTests $Class $Method })
 $repo = Split-Path -Parent $PSScriptRoot
 $buildTarget = if ($Mode -eq 'Session') { 'Kimigayo.slnx' } else { 'tests/xUnitTest/xUnitTest.csproj' }
 $stamp = (Get-Date).ToUniversalTime().ToString('yyyyMMdd-HHmmss-fff')
@@ -200,13 +203,14 @@ function Test-Selection([string] $configuration) {
         if ($LASTEXITCODE -ne 0) { throw "Test discovery failed; see $catalog" }
         $methods = @(Get-KimiListedTests $catalog)
         Assert-KimiTestSelections $Class $Method $methods 'in the freshly built assembly'
-        $script:filters += @(Get-KimiTestFilters $Class $Method $methods)
+        $script:filters += @(Get-KimiTestFilters $Class $Method $methods) + @($leftOut | ForEach-Object { '-method-'; $_ })
         # The runner applies the actual class/method intersection and trait rules.
         Invoke-Runner $dll 'selected-methods' (@('-noLogo', '-list', 'methods/json') + $script:filters) > $selected
         if ($LASTEXITCODE -ne 0) { throw "Selected test discovery failed; see $selected" }
-        $count = @(Get-KimiListedTests $selected).Count
-        if ($count -eq 0) { throw 'No test methods match the combined class, method and purpose filters.' }
-        Add-Step 'test selection' $true "$count selected methods; $selected" $timer.Elapsed.TotalSeconds
+        $chosen = @(Get-KimiListedTests $selected)
+        if ($chosen.Count -eq 0) { throw 'No test methods match the combined class, method and purpose filters.' }
+        Assert-KimiTestSelections $requestedClass $requestedMethod $chosen "among the selected tests ($($leftOut.Count) of the dearest left out, which -Dearest takes in)"
+        Add-Step 'test selection' $true "$($chosen.Count) selected methods, $($leftOut.Count) of the dearest left out; $selected" $timer.Elapsed.TotalSeconds
     }
     catch { Add-Step 'test selection' $false $_.Exception.Message $timer.Elapsed.TotalSeconds }
 }
@@ -230,6 +234,7 @@ if (-not $failed) {
             if ($file.path -clike 'tests/xUnitTest/*.cs') { $sources[$file.path] = [IO.File]::ReadAllText((Join-Path $repo $file.path)) }
         }
         Assert-KimiTestSources $Class $Method $Fixtures $sources
+        Assert-KimiTestSources @() $leftOut @() $sources # A renamed test takes its line of dearest-tests.txt with it.
         Add-Step 'test sources' $true 'The selected classes, methods and fixtures stand in the test sources' $timer.Elapsed.TotalSeconds
     }
     catch { Add-Step 'test sources' $false $_.Exception.Message $timer.Elapsed.TotalSeconds }
@@ -345,7 +350,7 @@ if ($null -ne $beforeInputs) {
         Add-Step 'input stability' $false $_.Exception.Message $timer.Elapsed.TotalSeconds
     }
 }
-$summary = [ordered]@{ mode = $Mode; configuration = $Configuration; buildTarget = $buildTarget; testPurpose = $TestPurpose; head = $head; dirty = $dirty; inputStability = $inputStability; started = $stamp; workDirectory = $work; toolchainVerification = $toolchainVerification; testParallel = $TestParallel; nativeParallel = $NativeParallel; milestoneParallel = $Parallel; seconds = [Math]::Round($totalTimer.Elapsed.TotalSeconds, 3); steps = $steps }
+$summary = [ordered]@{ mode = $Mode; configuration = $Configuration; buildTarget = $buildTarget; testPurpose = $TestPurpose; dearestLeftOut = $leftOut.Count; head = $head; dirty = $dirty; inputStability = $inputStability; started = $stamp; workDirectory = $work; toolchainVerification = $toolchainVerification; testParallel = $TestParallel; nativeParallel = $NativeParallel; milestoneParallel = $Parallel; seconds = [Math]::Round($totalTimer.Elapsed.TotalSeconds, 3); steps = $steps }
 $summary | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $evidence 'summary.json')
 Write-Host "Evidence: $evidence (HEAD $head$(if ($dirty) { ', uncommitted changes' }))"
 if ($failed) { exit 1 }

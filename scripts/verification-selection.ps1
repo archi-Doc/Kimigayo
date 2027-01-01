@@ -86,6 +86,21 @@ function Assert-KimiTestSources([string[]] $Class, [string[]] $Method, [string[]
     }
 }
 
+# The test methods that take nearly half of the suite's test time (dearest-tests.txt, whose lines are a method and what it measures) and
+# that the selections hold without naming them: a Unit run leaves them out.
+function Get-KimiDearestTests([string[]] $Class, [string[]] $Method) {
+    foreach ($line in (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'dearest-tests.txt')) -notlike '#*') {
+        $test = $line.Split(' ')[0]
+        $type = $test.Substring(0, $test.LastIndexOf('.'))
+        if ($Class.Count -gt 0 -and -not ($Class | Where-Object { (Get-KimiTestAlternatives $_).Where({ $type -like $_ }) })) { continue }
+        if ($Method.Count -gt 0) {
+            $holding = @($Method | Where-Object { (Get-KimiTestAlternatives $_ -Method).Where({ $test -like $_ }) })
+            if ($holding.Count -eq 0 -or $holding.Where({ -not $_.Contains('*') })) { continue }
+        }
+        $test
+    }
+}
+
 # The common compiler checks every Unit test selection includes (docs/dev/VERIFICATION.md, verification scope).
 $KimiCommonTestClasses = @('XunitTest.ArchitectureRulesTest')
 
