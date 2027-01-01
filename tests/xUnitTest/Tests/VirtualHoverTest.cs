@@ -43,6 +43,43 @@ public sealed class VirtualHoverTest
         }
     }
 
+    // PLAN Q-1936: what the texts say stands beside them as facts, which a reader of the analysis takes: a call's, its bound with the place of each ground, an override's.
+    [Fact]
+    public void AVirtualCallsFactsStandBesideTheirText()
+    {
+        var snapshot = HoverBuilder.Create(Create(Source));
+        var call = At(snapshot, Source.IndexOf("base.read", StringComparison.Ordinal) + 5);
+        Assert.Equal("i32", call.Call!.Result);
+        Assert.Empty(call.Call.StaticArguments);
+        var dispatch = call.Call.Dispatch!;
+        Assert.Equal(("A.read", true, "B", "B.read", "Proven"), (dispatch.Slot, dispatch.IsDirect, dispatch.BaseLookup, dispatch.Implementation, dispatch.Receiver?.Compatibility));
+        var bound = call.Bound!;
+        Assert.Equal(("base.read()", "Public slot", "A.read", true), (bound.Call, bound.Role, bound.Of, bound.IsConfined));
+        var ground = Assert.Single(bound.Evidence);
+        Assert.Equal(("A.read", null, "A.read", Source.IndexOf("effect confined", StringComparison.Ordinal)), (ground.DeclaredBy, ground.Premise, ground.Where, ground.Place?.Name.Start));
+        var item = At(snapshot, Source.IndexOf("C.read", StringComparison.Ordinal) + 2);
+        Assert.Equal((null, "A.read"), (item.Call!.Result, item.Call.Dispatch!.Slot));
+        var declaration = At(snapshot, Source.IndexOf("override func read", StringComparison.Ordinal) + "override func ".Length).Declarations[0];
+        Assert.Equal(new HoverSlot(true, "A.read", "completed", "pending"), declaration.Facts!.Slot);
+    }
+
+    // PLAN Q-1936: the same of a Type's Semantics, a call's static arguments, an omitted result and an inferred associated Type.
+    [Fact]
+    public void ATypesAndADeclarationsFactsStandBesideTheirText()
+    {
+        const string Text = "contract Source\n    associate Item\n    func take(self: ref/Self) -> Self.Item\nstruct Numbers\n    Self is Source\n    public func take(self: ref/Self) -> i32 => 1\n" +
+            "func same<T>(x: ref/T) -> ref/T => x\nfunc two() => _ = same<i32>(2@ref)\n";
+        var snapshot = HoverBuilder.Create(Create(Text));
+        var type = At(snapshot, Text.IndexOf("ref/T)", StringComparison.Ordinal));
+        Assert.Equal("ref — Shared, non-owning access to a value.", type.Semantics);
+        Assert.Equal("Type: " + type.CopyType + "\nSemantics: " + type.Semantics, type.Use);
+        Assert.Equal(["i32"], At(snapshot, Text.IndexOf("same<i32>", StringComparison.Ordinal)).Call!.StaticArguments);
+        Assert.Equal("()", At(snapshot, Text.IndexOf("two", StringComparison.Ordinal)).Declarations[0].Facts!.ImplicitResult);
+        var inferred = new HoverInference("Source", "Item", "i32", "take");
+        Assert.Equal(inferred, Assert.Single(At(snapshot, Text.IndexOf("Numbers", StringComparison.Ordinal)).Declarations[0].Facts!.Inferred!));
+        Assert.Equal(inferred, Assert.Single(At(snapshot, Text.LastIndexOf("take", StringComparison.Ordinal)).Declarations[0].Facts!.Inferred!));
+    }
+
     // PLAN G1120 (D-888, review N3): a virtual Item called through a reference keeps its public contract, read below the callee's
     // acquisition layers (CallableCore) as every value call's Callable is.
     [Fact]
@@ -129,7 +166,7 @@ public sealed class VirtualHoverTest
         var call = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<InvocationKoto>().Single(x => x.CallOf() is { Kind: CalleeKind.Virtual, VirtualIsDirect: true }).CallOf()!;
         call.VirtualImplementation = call.VirtualSlot.Original;
         call.VirtualImplementingType = call.VirtualSlot.DeclaringType;
-        var after = At(HoverBuilder.Create(c), offset) with { Use = before.Use };
+        var after = At(HoverBuilder.Create(c), offset) with { Call = before.Call };
         Assert.False(new HoverAgreement().Equal(new(default, before), new(default, after)));
     }
 
@@ -142,7 +179,7 @@ public sealed class VirtualHoverTest
         var second = At(snapshot, Text.LastIndexOf(".read", StringComparison.Ordinal) + 1);
         Assert.Contains("A<i32>.read", first.Use);
         Assert.Contains("A<string>.read", second.Use);
-        Assert.False(new HoverAgreement().Equal(new(default, first), new(default, second with { Use = first.Use })));
+        Assert.False(new HoverAgreement().Equal(new(default, first), new(default, second with { Call = first.Call })));
     }
 
     [Fact]

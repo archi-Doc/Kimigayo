@@ -271,7 +271,7 @@ internal sealed partial class HoverBuilder(SemanticQuery query)
             if (!this.operations.TryGetValue((operation, full), out var operationInfo))
             {
                 var header = "@" + operation + (target.ConversionOperation is not null ? "<U>" : full ? "/T" : string.Empty);
-                operationInfo = new([new("Operation", string.Empty, header, [], [], Details: HoverExplanations.Operation(operation, full))], TypeIdentity: new("operation;" + header, []));
+                operationInfo = new([new("Operation", string.Empty, header, [], [], Facts: new(HoverExplanations.Operation(operation, full)))], TypeIdentity: new("operation;" + header, []));
                 this.operations.Add((operation, full), operationInfo);
             }
 
@@ -328,7 +328,7 @@ internal sealed partial class HoverBuilder(SemanticQuery query)
             return symbol.Type is not null && declaration is not null
                 ? new(
                     [this.Declaration(declaration)],
-                    query.TypeOf(syntax) is { Kind: BoundTypeKind.FunctionItem } item && declaration is FunctionKoto { IsVirtual: true } slot ? this.VirtualItemDetails(item, slot) : null,
+                    Call: query.TypeOf(syntax) is { Kind: BoundTypeKind.FunctionItem } item && declaration is FunctionKoto { IsVirtual: true } slot ? this.VirtualItem(null, item, slot) : null,
                     TypeIdentity: this.TypeIdentity(query.TypeOf(syntax) ?? symbol.Type)) : null;
         }
 
@@ -375,8 +375,7 @@ internal sealed partial class HoverBuilder(SemanticQuery query)
         var copy = this.Copy(type, syntax);
         if (!this.typeDescriptions.TryGetValue((declared, type, copy), out var info))
         {
-            var spelling = this.TypeName(type);
-            info = new([declared], "Type: " + spelling + "\nSemantics: " + this.Semantics(type), spelling, copy, TypeIdentity: this.TypeIdentity(type));
+            info = new([declared], this.TypeName(type), copy, this.Semantics(type), TypeIdentity: this.TypeIdentity(type));
             this.typeDescriptions.Add((declared, type, copy), info);
         }
 
@@ -441,12 +440,12 @@ internal sealed partial class HoverBuilder(SemanticQuery query)
         if (syntax is GenericParameterKoto parameter && parameter.Parent is { } parent)
         {
             var parentDeclaration = this.Declaration(parent);
-            result = new(kind, owner, header, origins, parentDeclaration.Documentation, parentDeclaration.DocumentationNotice, parameter.Identifier, this.DeclarationDetails(syntax));
+            result = new(kind, owner, header, origins, parentDeclaration.Documentation, parentDeclaration.DocumentationNotice, parameter.Identifier, this.Details(syntax));
         }
         else
         {
             var notice = documentationFailed ? (deferred ? "Documentation deferred: syntax errors\nDocumentation unavailable: collection failure" : "Documentation unavailable: collection failure") : deferred ? "Documentation deferred: syntax errors" : null;
-            result = new(kind, owner, header, origins, documentation, notice, Details: this.DeclarationDetails(syntax), ImplementationNote: syntax is FunctionKoto { IsSpecialization: true });
+            result = new(kind, owner, header, origins, documentation, notice, Facts: this.Details(syntax), ImplementationNote: syntax is FunctionKoto { IsSpecialization: true });
         }
 
         result = result with { Identity = this.DeclarationIdentity(syntax) };
@@ -569,32 +568,15 @@ internal sealed partial class HoverBuilder(SemanticQuery query)
         return string.Join('.', names);
     }
 
-    private string CallUse(CallPlan call, Koto syntax)
+    private HoverCall Selected(CallPlan call, Koto syntax)
     {
-        var text = new StringBuilder("Result: ").Append(this.TypeName(call.ReturnType));
-        if (call.TypeArguments.Length != 0)
+        var arguments = new string[call.TypeArguments.Length];
+        for (var i = 0; i < arguments.Length; i++)
         {
-            text.AppendLine().Append("Static arguments: ");
-            for (var i = 0; i < call.TypeArguments.Length; i++)
-            {
-                if (i != 0)
-                {
-                    text.Append(", ");
-                }
-
-                if (call.TypeArguments[i] is { } argument)
-                {
-                    text.Append(this.TypeName(argument));
-                }
-                else if (call.LengthArguments[i] is { } length)
-                {
-                    text.Append(query.LengthName(length, this.budget));
-                }
-            }
+            arguments[i] = call.TypeArguments[i] is { } type ? this.TypeName(type) : call.LengthArguments[i] is { } length ? query.LengthName(length, this.budget) : string.Empty;
         }
 
-        this.VirtualCallDetails(text, call, syntax);
-        return text.ToString();
+        return new(this.TypeName(call.ReturnType), arguments, this.Dispatch(call, syntax));
     }
 
     private string TypeName(BoundType type)

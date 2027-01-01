@@ -98,7 +98,7 @@ internal sealed partial class HoverBuilder
             documentationOwner.Documentation,
             documentationOwner.DocumentationNotice,
             Parameter: parameter?.ExternalName,
-            Details: symbol.Type is { } declared && !ReferenceEquals(type, declared) ? "Declared type: " + this.TypeName(declared) : null,
+            Facts: symbol.Type is { } declared && !ReferenceEquals(type, declared) ? new("Declared type: " + this.TypeName(declared)) : null,
             Identity: this.SymbolIdentity(symbol));
         var core = type;
         string? referent = null;
@@ -180,7 +180,7 @@ internal sealed partial class HoverBuilder
             type is { Kind: BoundTypeKind.Parameter, Symbol.Kind: BindingSymbolKind.SemanticsTarget })
         {
             var name = type.Symbol?.Pair?.Name ?? type.Symbol?.Name ?? type.Name;
-            var constraints = type.Symbol?.Declaration is GenericParameterKoto parameter ? this.DeclarationDetails(parameter) : null;
+            var constraints = type.Symbol?.Declaration is GenericParameterKoto parameter ? this.Note(parameter) : null;
             return name + " — Semantics parameter." + (constraints is null ? string.Empty : "\n" + constraints);
         }
 

@@ -49,8 +49,8 @@ internal static class HoverWorkloads
                 identity = Tree(14);
             }
 
-            var effects = name == "long-effects" ? new string('e', 60_000) : null;
-            var info = new HoverInfo([declaration], CopyType: "Sample", Copy: ConstraintProof.Refuted, Effects: effects, TypeIdentity: identity);
+            var bound = name == "long-effects" ? new HoverBound(new string('e', 60_000), "Requirement", "Reader.read", true, []) : null;
+            var info = new HoverInfo([declaration], CopyType: "Sample", Copy: ConstraintProof.Refuted, Bound: bound, TypeIdentity: identity);
             var owner = SourceIdentity.FromPath("temp/hover-workload/App.kimiproj");
             result[i] = new(new(owner, UnitKind.Product, "target" + i), i + 1, new(new(Source.Value, Text), [new(new(7, 6), info)]));
         }
