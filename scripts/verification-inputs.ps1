@@ -30,13 +30,16 @@ function Invoke-KimiVerificationGit([string] $Root, [string[]] $Arguments, [stri
 # Input policies by the name a manifest records; each pattern matches the paths it excludes. A manifest is checked under the
 # policy it records, so evidence recorded under an earlier policy stays valid.
 $KimiVerificationPolicies = @{
-    # Documents are not compiler inputs, except those tests read (the owner's plan 2026-12-07, D7; DECISIONS Q14).
+    # Documents are not inputs, except those that the compiler holds (SPEC's chapters and GUIDE) or tests read (the owner's plan
+    # 2026-12-07, D7; DECISIONS Q14).
+    'nonignored-and-tracked-except-docs-builds-and-tests-do-not-read' = '^(?:AGENTS\.md\z|docs/(?!spec/|GUIDE\.md\z|examples/|dev/DIAGNOSTICS\.md\z))'
+    # The two before it, for manifests recorded under them: without GUIDE; proposals, the archive and PLAN alone, before that plan's
+    # stage 1. Remove each once every unit branch not merged into dev contains the commit that added the next one (git merge-base
+    # --is-ancestor) or has been abandoned.
     'nonignored-and-tracked-except-docs-tests-do-not-read' = '^(?:AGENTS\.md\z|docs/(?!spec/|examples/|dev/DIAGNOSTICS\.md\z))'
-    # Proposals, the archive and PLAN, for manifests recorded before that plan's stage 1. Remove once every unit branch not merged
-    # into dev contains the commit that added this table (git merge-base --is-ancestor) or has been abandoned.
     'nonignored-and-tracked-except-draft-and-plan-bookkeeping' = '^(?:docs/proposals/|docs/archive/|docs/dev/PLAN\.md\z)'
 }
-$KimiVerificationPolicy = 'nonignored-and-tracked-except-docs-tests-do-not-read'
+$KimiVerificationPolicy = 'nonignored-and-tracked-except-docs-builds-and-tests-do-not-read'
 
 function Test-KimiVerificationInput([string] $Policy, [string] $Path) {
     return $Path -cnotmatch $KimiVerificationPolicies[$Policy]
