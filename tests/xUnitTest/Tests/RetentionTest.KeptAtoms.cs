@@ -88,7 +88,7 @@ public sealed partial class RetentionTest
             "    let h = func [] (x: ref{p}/i32) -> ref{q}/i32 => x\n    let s = mkw(h@move, z, m)\n    let r: ref{q}/i32 = give(s@ref, c@follow[0]@ref, m)\n")] // rs-clo: a result
     [InlineData(
         "func same<T>(o: uniq{origin s}/T, y: ref{origin t}/T) -> uniq{s and t}/T => o\ncontract Tl<A, B>\n    func put(self: ref/Self, o: uniq/B, w: ref/A, x: A)\n" +
-            "struct Wr<F, A, B>\n    Self is Tl<A, B> when F is Callable<(uniq/B, ref/A) -> uniq/A>\n        public func put(self: ref/Self, o: uniq/B, w: ref/A, x: A) => self.f(o@move, w)@follow = x@move\n" + Wraps +
+            "struct Wr<F, A, B>\n    Self is Tl<A, B> when F is Callable<(a: uniq/B, b: ref/A) -> uniq{a and b}/A>\n        public func put(self: ref/Self, o: uniq/B, w: ref/A, x: A) => self.f(o@move, w)@follow = x@move\n" + Wraps +
             "func give<V, P, Q>(h: ref/V, o: uniq/Q, w: ref/P, x: P)\n    V is Tl<P, Q>\n    h.put(o@move, w, x@move)\n" + ByElement +
             "    q outlives p\n    let s = mkw(same<ref{q}/i32>, z, m)\n    let zz: ref{p}/i32 = z\n    var r: ref{q}/i32 = m\n    give(s@ref, r@uniq, zz@ref, c@follow[0]@ref)\n")] // cmp-lnd: a place it lends (O-838 (A))
     public void ARecordKeepsWhatTheIdentitiesAndCallablesOfItsConformanceKeep(string program, params string[] parts)

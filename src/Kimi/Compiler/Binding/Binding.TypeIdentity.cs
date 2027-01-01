@@ -47,7 +47,7 @@ namespace Kimi.Compiler;
 //   Type's key in a table (ClassKey: a parameter's or projection's class's least parameter or projection by a total structural order,
 //   Representative, or the Type over its components' keys; c2-4: a constructed member keys to its class's Representative, so
 //   every member's premise rows are the class's, joined with the Member's closed world by polarity), which relates only what Proven relates (a class in state One with complete meets, whatever the
-//   table's finality) and which ContractSolver's supply and the premise graph (AddKeyPremises) alone read: no reader receives a key as a Type; such a class's Member (the
+//   table's finality) and which ContractSolver's supply, the premise graph (AddKeyPremises) and a formation's rows (FormationEndImage) alone read: no reader receives a key as a Type; such a class's Member (the
 //   same scan: its constructor member as the cycle marking counts it, closed first, R7-C2c2 c2-4, c2-4b), which the atom judges take as their subject (MemberOf) and
 //   IdentityRefuted reads; whether two Types are known to differ at a corresponding position (IdentityRefuted: the classes'
 //   Refuted, SPEC 8.2.3's Refuted read by the one table their premise meets read, Meet; an abstract Type by proper parts, up to

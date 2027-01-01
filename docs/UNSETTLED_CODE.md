@@ -2977,15 +2977,6 @@ public func main()
   **Right by SPEC:** valid; its caller is told by the function `s` (dev refuses the harm in the body). **Today:** `IncompatibleContractImplementation_Kd` at `Self is Turn<..>` since R7-M834. **Cause:** of a place that a caller may know to be `Copy`, `Binding.LoansOf` counts nothing that comes to the Origins that it names, not even by such a function.
 - **Why it is not fixed:** nobody nests a Type 33 levels in a family that an implementation is shown, nor gives a turner both a borrowed function and a maker of such borrows. The first limit is located; in the second, `s` or the `Copy` can go.
 
-## UC123 A function whose own layer relation is over `static`, handed twice beside `.None`
-
-- **Program:** `artifacts/units/logback/blind/p34` (`called-v`): `let t = two(g<ref{static}/i32>, g<ref{static}/i32>, .None)` with `func g<V>(u: Option<ref{origin q}/V>) -> Option<ref{q}/i32> => .None` and `func two<A, B>(f: (A) -> B, g: (A) -> B, a: A) -> B`; `t` is then used as `Owned`.
-- **Right by SPEC:** INVALID (blind .75). 15.3.6 ("as declared") and 15.6.1 do not say outright whether the relation of a compared function bounds its per-call Origin.
-- **Today:** accepted, on dev as before (DECISIONS R7-M674: where g writes V). Its twin `p33` (`called-i`, where g writes `static` itself; INVALID .79) is refused.
-- **The same, accepted since Q-1820** (dev refuses them, and so does every compiler without the `.None`): `g2298/conv/p/repairs/g2905/r7/up-i`, one function with `x: Option<ref{origin r}/i32>` (INVALID, blind .82), and `logback/none/h/one-g-st-own-{0,w,w1,wo}`, one function with `B is Owned` (blind: split, leaning VALID; 15.3.6 "each of them after substitution is an upper bound" beside 15.6.1 "gives that region no bound").
-  Cause: `static` stands beside a place that waits and is given nothing (`CallValue.Static`), and is then the value; without the part the place's own region is.
-- **Why it is not fixed:** no harm, the empty answer borrows nothing; the reader could write no line on what it does.
-
 ## UC209 A Type, a table or a circle past one of the compiler's limits, and the records beside the limit
 
 - **Paths** (a path without `artifacts/`): below `artifacts/units/f-repairs/rows2/conv/p/`; those that begin with `f-repairs/rows2/pb/`, and the `.lst` and `.txt` lists, below `artifacts/units/`.
@@ -3719,3 +3710,100 @@ public func main()
 - **Today:** `ComparisonLoanConflict_Kd` at the write to `m`, on dev cd2811893 and before. Where the pair names an Origin of the caller, `Kv<ref{c}/i32, Q>`, it is `Unsupported_Kd` at the call (`artifacts/units/f-repairs/three/c23/p1/f-lent{a,c,ba,bc}-v`).
 - **Cause:** the graph of a contract (`Binding.FormContract`) holds each projection as its premises form it, its subject by the class's key: `Z.(Srg<K>).Item`. What the call gives for the callee's own Type parameters stands in the call's `Subst` as written, `Kv<Y, Q>`. `OwnParameters`, which says what the call chooses, looks for `Z` among the written Types, finds none and takes the projection for a fixed Type of the caller, which keeps every Loan. (Where the pair names an Origin, the numbered `Kv<ref{#1}/i32, Q>` is of no class, the subject stays constructed, and the contract is `unread`.)
 - **Why it is not fixed:** it needs a caller with a name for a pair's Type by a premise, a key that stays open, and a call that writes the pair out in the place of the name; no line says what such a program does. It refuses, nothing runs. 46 programs with both names (`artifacts/units/f-repairs/three/c23/p1`): no INVALID one is accepted by either.
+
+## UC287 A result's Origin that an heir omits where its original writes a Function Type behind a pair layer
+- **Program** (`artifacts/units/f-repairs/q1889/m/q82-app-ov`):
+
+  ```kimi
+  open struct Shape<s/T>
+      s is owner or ref
+      public init() => ()
+      public virtual func run(self: objref/Self, f: s/((a: ref/i32, b: ref/i32) -> ref{a and b}/i32)) -> i32 => 1
+  struct Circle : Shape<i32>
+      public init() : base() => ()
+      override func run(self: objref/Self, f: (ref/i32, ref/i32) -> ref/i32) -> i32 => 2
+  public func main() => ()
+  ```
+
+- **Right by SPEC:** invalid (15.4.3): the heir has to write the Origin, since the original has no Type parameter there. The same holds for a specialization.
+- **Today:** accepted; dev's own (before Q-1882 every such omission was).
+- **Cause:** `Binding.IsTypeArguments` takes the whole pair `s/T` for what a Type parameter stands for.
+- **Why it is not fixed:** nobody writes a Function Type behind a pair layer. No harm: the omission is the original's meet. (Q-1882, second look, 2027-01-01)
+
+## UC288 A `let` of two holders joined by an `if`, whose functions read their layers at different inputs
+- **Program** (`artifacts/units/q1859/own/w3-i`):
+
+  ```kimi
+  struct Take<T>
+      public let f: (T) -> i32
+      public init(f: (T) -> i32) => self.f = f@move
+  func take<T>(f: (T) -> i32) -> Take<T> => Take<T>.init(f@move)
+  func go(a: ref/i32, b: ref/i32, n: bool) -> i32
+      let t = if n => take(func [] (p: ref{a}/ref/i32) -> i32 => 1) else => take(func [] (p: ref/ref{b}/i32) -> i32 => 2)
+      return 0
+  public func main() => ()
+  ```
+
+- **Right by SPEC:** invalid (the author's label, not blind): the common Type's layer needs b to outlive a.
+- **Today:** accepted, by dev 762, 763 and Q-1859.
+- **Cause:** not traced.
+- **Why it is not fixed:** nobody writes it: the two readers have no value that both read. No harm was run.
+
+## UC289 A struct that stores itself inline behind an identity of a Contract's Type
+- **Program** (`artifacts/units/next/dual/p/d8-inline-i`):
+
+  ```kimi
+  contract Named
+      associate Label
+  contract Carrier
+      associate Load
+  struct Box<T>
+      public let one: T
+      Self is Named when T is Named
+          associate Named.Label is T.(Named).Label
+  struct Hold<T, U>
+      T is Carrier
+      T.(Carrier).Load is Named
+      T.(Carrier).Load is Box<U>
+      public let head: Box<U>.(Named).Label
+  struct Me
+      Self is Named
+      associate Named.Label is Me
+  struct Car
+      Self is Carrier
+      associate Carrier.Load is Box<Loop>
+  struct Loop
+      Self is Named
+      associate Named.Label is Loop
+      public let h: Hold<Car, Loop>
+  public func main() => ()
+  ```
+
+- **Right by SPEC:** invalid (6.2, "Finite inline storage"; a blind reader, .95): `Loop` holds a `Hold<Car, Loop>`, whose Field is `Loop` again by the identity.
+- **Today:** accepted, before Q-1905 and after it; the executable ends normally at O0 and O2.
+- **Cause:** by reading, `AddInlinePart` leaves out a projection without evidence as a dependent of an error, though an identity alone tells here that `Box<U>` has the Contract (`artifacts/units/next/dual/design.md`, section 10).
+- **Why it is not fixed:** nobody can say in one line what the program does. No harm has been shown. (Q-1905, 2027-01-01)
+
+## UC290 A comparison whose operand looks like a Type, beside a second one before a `(` on the same line
+
+- **Program:** `f(i<1e5, c>(d))`; also `i<p.x/c`, `i<(p).x`, `i<(n - 1)/m`, `i<[1, 2].length` (`artifacts/units/f-repairs/less/p/w-*`, `artifacts/units/f-repairs/less/rv/p/d-group-division-v`).
+- **Right by SPEC:** valid (F.9.3, rule 2: `<1e5, c>` is no TypeArguments).
+- **Today:** read as `f(i<..>(d))`, records at the call (dev W-774 and W-777). No harm: it is refused.
+- **Slowness, the same read:** comparisons with closed lists between them, thousands on one line (`i<n, id<u8>, `, 8,000 times), are read again to the line's end: 2.1 s (dev W-774: 0.5 s); calls nested in one another, each compared with spaces (`f(f(x).n < 2).n < 2`), 8,000 deep, step back over each other's groups: 0.19 s, 32,000 deep 3.3 s (dev: 2 and 7 ms).
+- **Cause:** `Tokenizer.ReadsAsTypeArguments` is no parser of Types: it knows the last character and the open brackets.
+- **Why it is not fixed:** only a `(` or a `.` directly behind the `>` shows it, where the second comparison needs no parentheses at all; a space before the `<` ends it. (Q-1920, 2027-01-01)
+
+## UC292 The direction of an arithmetic Contract is not asked where one side is read through a projection
+
+- **Programs:** `artifacts/units/f-repairs/g170c2/c5/q/ar-proj{,-mk}{,-rev}-i`, `artifacts/units/f-repairs/g170c2/c5/r/sum{,-beside}{,-rev}-i` (eight): a struct with `S<V>.(Q).Z is Addable<W>` beside `S<W>.(Q).Z is LeftAddable<V>`.
+- **Right by SPEC:** invalid: both directions of one pair are stated. The plain twin `ar-plain-i` has `ArithmeticDirection_Kd`, and in a function the same clauses are refused.
+- **Today:** accepted since the switch of G170 (W-751; Q-1666); before it `ArithmeticDirection_Kd`.
+- **Why it is not fixed:** no caller can meet both directions: two Types that conform so are refused at the second conformance (`InvalidArithmeticConformance_Kd`), so no harm can come of it, and nobody can say what such a program is for. (G170's last run, 2027-01-01)
+
+## UC293 A comparison as the key of a Dictionary, behind an entry whose value is one, over two lines
+
+- **Program:** `[true: a<b,` with `c>=d: false]` in the next line, or `[true: a < b,` with `c > (d): false]` (`artifacts/units/f-repairs/less/rv/p/d-dict-ge-lines-v`, `artifacts/units/f-repairs/less/rv/p/d-dict-lines-v`).
+- **Right by SPEC:** valid.
+- **Today:** refused since W-777 (Q-1920); dev W-776 accepts both. No harm.
+- **Cause:** `Tokenizer.IsTypePosition` takes the `:` of an entry for an annotation's.
+- **Why it is not fixed:** a Dictionary whose keys are the results of comparisons has two entries at most, and no line says what it is for. Keys that are a string, a number or a Name are read rightly (`artifacts/units/f-repairs/less/rv/p/d-dict-words-v`). (Q-1920, 2027-01-01)

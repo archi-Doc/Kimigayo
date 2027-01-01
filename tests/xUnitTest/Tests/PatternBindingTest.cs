@@ -116,7 +116,7 @@ public class PatternBindingTest
 
     [Theory]
     [InlineData("func f(x: Option<i32>) => match x\n    .None => ()", MatchCoverageReason.MissingCase)]
-    [InlineData("func f(x: Option<bool>) => match x\n    .Some(true) => ()\n    .Some(false) => ()\n    .None => ()", MatchCoverageReason.WholePayloadRequired)]
+    [InlineData("func f(x: Option<i32>) => match x\n    .Some(0) => ()\n    .Some(1) => ()\n    .None => ()", MatchCoverageReason.WholePayloadRequired)]
     [InlineData("func f(x: (bool, bool)) => match x\n    (true, _) => ()\n    (false, true) => ()\n    (false, false) => ()", MatchCoverageReason.CatchAllRequired)]
     [InlineData("func f(x: i32) => match x\n    0 => ()", MatchCoverageReason.CatchAllRequired)]
     [InlineData("func f(x: bool) => match x\n    true => ()", MatchCoverageReason.BooleanValuesRequired)]
@@ -160,6 +160,43 @@ public class PatternBindingTest
             var sent = Assert.Single(DiagnosticPlacement.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, related)[identity]);
             Assert.Equal(record.Display!.Range, sent.Range);
             Assert.Contains(note, sent.Message, StringComparison.Ordinal);
+        }
+    }
+
+    // SPEC 14.8.4 (the owner's O-1207 (A)): a Case with one payload element is covered where the Patterns that its unguarded arms write there cover
+    // the element's Type by the same table, at any depth and past the layers that they select; what arms write at the elements of a Case with several,
+    // or of a Tuple, is never combined. A lack below a Case names its place, the Case Pattern that holds it.
+    [Theory]
+    [InlineData("Option<bool>", ".Some(true)|.Some(false)|.None", null)]
+    [InlineData("Option<ref/bool>", ".Some(true)|.Some(false)|.None", null)]
+    [InlineData("Result<Option<i32>, bool>", ".Err(false)|.Ok(.None)|.Err(true)|.Ok(.Some(let n))", null)]
+    [InlineData("Option<ref/Option<uniq/Option<bool>>>", ".Some(.Some(.Some(true)))|.None|.Some(.None)|.Some(.Some(.None))|.Some(.Some(.Some(false)))", null)]
+    [InlineData("Option<Option<T>>", ".Some(.Some(_))|.Some(.None)|.None", null)]
+    [InlineData("Option<Option<()>>", ".Some(.Some(()))|.Some(.None)|.None", null)]
+    [InlineData("Option<bool>", ".Some(true)|.Some(true)|.None", "BooleanValuesRequired -1 .Some(true)")]
+    [InlineData("Option<bool>", ".Some(true)|.Some(false) if true|.None", "BooleanValuesRequired -1 .Some(true)")]
+    [InlineData("Result<Option<i32>, i32>", ".Ok(.Some(let n))|.Err(_)", "MissingCase 1 .Ok(.Some(let n))")]
+    [InlineData("Result<Option<i32>, i32>", ".Ok(.Some(let n)) if n > 0|.Ok(.None)|.Err(_)", "MissingCase 0 .Ok(.None)")]
+    [InlineData("Result<Option<Never>, i32>", ".Ok(.None)|.Err(_)", "MissingCase 0 .Ok(.None)")]
+    [InlineData("Result<Option<i32>, i32>", ".Ok(.Some(0))|.Ok(.Some(1))|.Ok(.None)|.Err(_)", "WholePayloadRequired 0 .Ok(.Some(0))")]
+    [InlineData("Option<Option<Option<bool>>>", ".Some(.Some(.Some(_)))|.Some(.None)|.None", "MissingCase 1 .Some(.Some(_))")]
+    [InlineData("Option<(bool, i32)>", ".Some((true, _))|.Some((false, _))|.None", "WholePayloadRequired 0 ")]
+    [InlineData("Step", ".Move(true, _)|.Move(false, _)|.Stay", "WholePayloadRequired 0 ")]
+    [InlineData("Option<Step>", ".Some(.Move(true, _))|.Some(.Move(false, _))|.Some(.Stay)|.None", "WholePayloadRequired 0 .Some(.Move(true, _))")]
+    public void ACaseIsCoveredByThePatternsOfItsOneElement(string type, string arms, string? lack)
+    {
+        var c = Parse($"enum Step\n    Move(bool, i32)\n    Stay\nfunc f<T>(x: {type}, y: T) => match x\n    {arms.Replace("|", " => ()\n    ", StringComparison.Ordinal)} => ()");
+        Assert.Equal(lack is null, c.Bind().IsComplete);
+        var coverage = Plan(c).Coverage;
+        Assert.Equal(lack is null ? MatchCoverageState.Exhaustive : MatchCoverageState.NonExhaustive, coverage.State);
+        Assert.Equal(lack, lack is null ? null : $"{coverage.Reason} {coverage.CaseIndex} {coverage.Within}");
+        c.Binding.ReportDiagnostics();
+        var records = TestDiagnostics.Of(c);
+        Assert.Equal(lack is null ? 0 : 1, records.Count(static x => x.Code == nameof(DiagnosticCode.NonExhaustiveMatch_Kd)));
+        if (coverage.Within is { } within)
+        {
+            var related = Assert.Single(Assert.Single(records, static x => x.Code == nameof(DiagnosticCode.NonExhaustiveMatch_Kd)).Related!);
+            Assert.Equal(("context", within.Span.Start), (related.Role, related.Span!.Value.Start));
         }
     }
 
