@@ -42,7 +42,7 @@ they do not change language guarantees or mark pending work as supported.
   resolution, then encode physical path data separately from URL query/fragment. External mappings establish no neighbor
   placement; conflicting mappings and embedded sources have no physical destination. Resolution performs no I/O.
 - Which units take part in a source's Hover, and whether they are decided, is the compiler server core's answer
-  (`Workspace.TryGetHoverUnits`): it includes unfinished required units and excludes dependency consumers and Product units for
+  (`Workspace.TryGetUnitsOf`): it includes unfinished required units and excludes dependency consumers and Product units for
   TestSources-only files. The editors' window (`LspSession.RefreshHover`) adopts their facts after every item of the queue that changed
   the core (`LspServer.Process`), independently of diagnostic publication; a request reads the open document's text and
   synchronization and asks for no unit.
