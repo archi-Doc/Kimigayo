@@ -79,15 +79,21 @@ internal class DiskWriter(string path, InputState before, InputState after) : ID
 
         if (Try(this.InPlace ? () => WriteFile(this.old, FileMode.Create, before) : this.WriteFresh) is { } failure)
         {
-            return this.Told(WriteOutcome.NotWritten, null, failure);
+            return this.Told(WriteOutcome.NotWritten, Look(path), failure); // The copy of a document that is gone fails too.
         }
 
         // The old file itself, where there is one: it may have to be brought back.
-        return !this.Excludes && Try(() =>
+        if (this.Excludes || Try(() =>
         {
             this.Link(before.Absent ? this.fresh! : path, this.old);
             File.Delete(this.old);
-        }) is { } none ? new(WriteOutcome.NotWritten, WriteProblem.NoLinks, null, none) : null;
+        }) is not { } none)
+        {
+            return null;
+        }
+
+        var standing = Look(path);
+        return standing.SameDocument(before) ? new(WriteOutcome.NotWritten, WriteProblem.NoLinks, null, none) : this.Told(WriteOutcome.NotWritten, standing, none);
     }
 
     /// <summary>Compares the document with the state before, and keeps its file open until it is written, for a replacement in place from everybody else.</summary>

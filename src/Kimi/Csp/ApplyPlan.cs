@@ -120,7 +120,16 @@ internal sealed record ApplyPlan(AppliedDocument[] Documents)
             cancellationToken.ThrowIfCancellationRequested();
             foreach (var (i, document) in writers)
             {
-                var result = document.Write();
+                WriteResult result;
+                try
+                {
+                    result = document.Write();
+                }
+                catch (Exception ex)
+                {
+                    result = new(WriteOutcome.NotKnown, WriteProblem.Failed, null, ex); // A fault of ours: what was written before it is told all the same.
+                }
+
                 this.Documents[i] = this.Documents[i] with { Result = result };
                 if (result is not { Outcome: WriteOutcome.Written, Problem: WriteProblem.None })
                 {
