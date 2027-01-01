@@ -108,6 +108,7 @@ public sealed partial class Binding
     // implementation may retain any input at any abstract part (Binding.Retention.Rows.cs, Storages' erased arm, HiddenFill); a handed callable's
     // rows are composed by its record (Binding.Retention.Handed.cs).
     private bool retentionErased;
+    private bool retentionRequirements; // Whether HandedSignatures lists the requirements of a Contract premise too, which the retention record reads (TyCtxt.Retains) and no call's graph does (SPEC 15.6.4).
     private bool retentionLimit; // Whether a walk of the computation was incomplete (CallRetention.Limit).
     private bool retentionUnsupported; // Whether the computation read a Limited premise table (PremiseClassesOf; CallRetention.Unsupported).
     private BoundOrigin?[] retentionLocals = []; // BarFinite's answers by node, reused.
@@ -328,7 +329,7 @@ public sealed partial class Binding
         List<HandedCallable> handed,
         List<(BoundType? Type, PairCase[] Cases)> subjects,
         PairCase[] cases)
-        => this.HandedSignatures(this.ConstraintScope(use), signature, [], handed, subjects, cases);
+        => this.HandedSignatures(this.ConstraintScope(use), signature, [], handed, subjects, cases, requirements: true);
 
     // HandedSignatures under the premises of `scope`: those at `use`, or a conformance path's scope, which adds its conditions to its Type's. The walk
     // begins with `named` too, Types of which the callee is given no value (NamedTypes): their bounds count, a Function part of theirs is no callable of it.
@@ -338,8 +339,10 @@ public sealed partial class Binding
         ReadOnlySpan<BoundType> named,
         List<HandedCallable> handed,
         List<(BoundType? Type, PairCase[] Cases)> subjects,
-        PairCase[] cases)
+        PairCase[] cases,
+        bool requirements = false)
     {
+        this.retentionRequirements = requirements;
         handed.Clear();
         subjects.Clear();
         this.retentionFacts.Clear();
@@ -763,7 +766,7 @@ public sealed partial class Binding
     // substitutes.
     private bool HandedContract(BoundType subject, BindingSymbol contract, BindingScope scope, List<HandedCallable> handed)
     {
-        if (contract.Contract is null)
+        if (contract.Contract is null || !this.retentionRequirements)
         {
             return true;
         }

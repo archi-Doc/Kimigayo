@@ -522,15 +522,13 @@ internal sealed partial class TyCtxt
         {
             flow = ContractFlow.PastStorage;
             var declaration = (FunctionKoto)callee.Declaration;
-            var erased = this.ErasedCallee(callee, types) is { } unseen && (unseen.Relates || declaration.IsVirtual || declaration.IsOverride);
-            types = erased ? this.AsStated(types!) : types;
             if (this.Instances(callee, types, out var inputs) is { } result)
             {
                 this.retentionBounds.Clear();
                 this.retentionSubjects.Clear();
-                var given = erased ? null : taken;
+                var given = this.ErasedCallee(callee, types) is { } unseen && (unseen.Relates || declaration.IsVirtual || declaration.IsOverride) ? null : taken;
                 var declared = this.Declared(callee);
-                var stated = erased || binding.HandedSignatures(this.StatedScope(callee), given is null ? declared : [], given is null ? [] : declared, this.retentionBounds, this.retentionSubjects, Binding.KeptCases(declaration, types, key.View.Cases));
+                var stated = binding.HandedSignatures(this.StatedScope(callee), given is null ? declared : [], given is null ? [] : declared, this.retentionBounds, this.retentionSubjects, Binding.KeptCases(declaration, types, key.View.Cases));
                 var view = this.InstanceView(declaration, declaration.IsDestructor ? [AdtDef.ReceiverType(binding, declaration)!] : this.Declared(callee), types, key.View);
                 if (stated && this.HandedInstances(types, view))
                 {
@@ -541,41 +539,12 @@ internal sealed partial class TyCtxt
                         this.AddRunning(types, view);
                     }
 
-                    var open = erased && types is not null && (!types.Types.IsEmpty || Binding.StatesClauses(types)) ? this.AsDeclared(callee, types.Self, types.Declaring) : null;
-                    var named = open is null ? default : this.InstanceView(declaration, this.Declared(callee), this.AsStated(open), key.View);
-                    var own = erased ? this.StatedIn(declaration, binding.ConstraintScope(declaration), types, view) : null; // Null: what its clauses hand is not known, so its own Type parameters, and each Origin that they name (FormContract), are of its group.
-                    foreach (var clause in own ?? [])
-                    {
-                        // It is handed itself below. No lambda: one that captures `types` allocates in every call of this method, a warm one's too.
-                        if (!ReferenceEquals(clause.Member, types))
-                        {
-                            this.AddBound(clause);
-                        }
-                    }
-
-                    Binding.HandedCallable? itself = erased ? this.Unseen(inputs, result, Binding.OriginBinder(declaration), value: null) with { Member = own is null ? null : types } : null;
-                    itself = itself is { Member: not null } mine && open is not null ? binding.WithWays(mine, this.AsDeclared(mine), this.StatedOf(declaration, open, named), named, view) : itself;
-                    if (itself is { Ways: { } ways })
-                    {
-                        ways.Handed = this.retentionBounds.Count;
-                    }
-
-                    var handed = this.HandedBy(inputs, result, this.IsNested(callee) ? null : types?.Declaring, itself, view, given);
+                    var handed = this.HandedBy(inputs, result, this.IsNested(callee) ? null : types?.Declaring, null, view, given);
                     flow = binding.FormContract(declaration, inputs, result, types, held, handed, view, written, asker);
                 }
             }
 
             this.contracts.Add(key, flow);
-        }
-
-        // SPEC 15.6.4: what a projection holds comes to each call but one whose body proves it Owned, which the shared graph cannot see. No lambda: it would allocate at every call.
-        for (var i = 0; subst is not null && asker is null && i < flow.Held.Length; i++)
-        {
-            var part = flow.Held[i];
-            if (part.CarriesOrigin && (!this.Carries(part, scope, subst) || binding.Opens(ref part, scope, subst)))
-            {
-                return this.Contract(callee, subst, held, premises, cases, taken, subst);
-            }
         }
 
         return flow;

@@ -137,9 +137,9 @@ public sealed partial class Binding
         // hand, which may be larger each time. The requirement itself meets its clauses by this graph (ClausePlaces); where what they hand is not known, it has no
         // Member and is a group with every Origin that they name. Any other contract asks the requirement's graph, so each such Origin is a node there.
         // So is each name that a nested callable has of the bodies around it (NamesAround), in a clause of its own alone too.
-        var own = callee is { IsRequirement: true };
+        var own = false;
         var clauses = own ? Stated(this.ClauseTypes(types, view)) : [];
-        var named = own ? this.ClauseOrigins(clauses) : [.. this.NamesAround(symbol)];
+        List<BoundOrigin> named = [.. this.NamesAround(symbol)];
         named.ForEach(x => Node(x, adds: true));
         var shown = origins.Count; // A clause is a part of the contract, so what it names is one of these.
         var callables = Array.ConvertAll(handed.ToArray(), callable => this.CallableNodes(callable, Node, shown, meets, ClausesOf(callable), copies, view));
@@ -258,6 +258,8 @@ public sealed partial class Binding
                 this.AddRegionMeet(environment, environment.Closure.Origin(node));
             }
 
+            this.AddProjectionNames(environment);
+
             // SPEC 15.6.4: a call that may leave no Loan anywhere rests on no part past the bound and on no form left undecided. What a known Self's
             // projection holds may be such a place itself, and no exit shows it (unread).
             var keeps = exits.Contains(true);
@@ -291,13 +293,6 @@ public sealed partial class Binding
             }
 
             flow.ClausePlaces = flow.Itself is not null && (handed.Length > 1 || clauses.Count > 0 || declared is not null) ? this.ClausePlaces(handed, callables, inputs, result, flow) : []; // What premises alone lead there ChosenAt has.
-            if (this.AddHeldParts(environment, flow, asker))
-            {
-                flow.EndTold();
-                this.Relate(environment.Closure, at, flow, called);
-                flow.Close();
-            }
-
             return flow;
         }
         finally
@@ -1114,54 +1109,19 @@ public sealed partial class Binding
         => this.IdentityOrigins(type).SelectMany(x => x.Projection is { } projection ? [x.Content, .. this.NamesOf(projection.Components[1])] : (BoundOrigin[])[x.Content])
             .Where(x => x is { IsPerCall: false, Kind: not OriginKind.Static } && !this.NamesFamilyParameter(x));
 
-    // SPEC 15.2.3, 15.6.4 (PLAN G4178, G4259): the body that runs may be a requirement's implementation or a specialization, or call one, and that knows what a projection is: a Borrow that its
-    // subject holds. So wherever the projection outlives an Origin, a Loan of its subject and of its arguments comes there (rule Held), by an identity that the contract states as by any
-    // other relation: it tells which Type the projection is, and not which of its Origins are one. Two things take a Loan away: that the body that asks proves the projection Owned
-    // (TyCtxt.Carries; `asker`: the call's Subst, null in the graph that every call of the shape shares), and for an argument's that it proves it one Type whatever that is (Opens). Whether an edge was added. No declaration states any of this, so it comes last, for a
-    // caller alone (ContractFlow.EndTold). One whose subject, the identities applied, declares the conformance is no such projection: it is
-    // what the conformance states (KnownForm).
-    private bool AddHeldParts(OriginPremiseEnvironment environment, ContractFlow flow, Subst? asker)
+    // SPEC 15.6.4, 15.2.3: an unresolved projection has the names of its Origin arguments and of its Contract reference beside its content: where it outlives an Origin, each of them does.
+    private void AddProjectionNames(OriginPremiseEnvironment environment)
     {
         var (closure, edges, nodes) = (environment.Closure, environment.Closure.EdgeCount, environment.Closure.NodeCount);
-        var due = new Stack<(BoundType Part, BoundType Open, int Shorter, OriginPremiseRule Rule, BorrowPattern Cases)>(); // `Open`: the part without the arguments that bring nothing.
-        var (met, held) = (new HashSet<(BoundType Part, BoundType Open, int Shorter, OriginPremiseRule Rule, BorrowPattern Cases)>(), new Dictionary<(BoundType Part, BoundType Open), BoundType?>()); // Each part asked once.
         for (var edge = 0; edge < edges; edge++)
         {
             var (_, shorter, rule, cases) = closure.Edge(edge);
-            if (closure.Origin(shorter) is not { Kind: OriginKind.Static } && this.StoredProjection(environment, edge) is { } projection)
+            for (var link = closure.Origin(shorter) is { Kind: OriginKind.Static } ? null : this.StoredProjection(environment, edge); link is { Kind: BoundTypeKind.AssociatedProjection }; link = link.Components[0])
             {
-                due.Push((projection, projection, shorter, rule, cases.Fixed));
-            }
-        }
-
-        while (due.TryPop(out var next))
-        {
-            var (part, given, shorter, rule, cases) = next;
-            if (!met.Add(next))
-            {
-                continue;
-            }
-
-            if (!held.TryGetValue((part, given), out var open))
-            {
-                open = this.KnownForm(OfForm(part)).NamesAssociatedProjection && this.types.Carries(part, this.retentionWriter!, asker) ? given : null;
-                if (open is not null)
+                foreach (var name in (BoundOrigin[])[.. link.OriginArguments, .. this.NamesOf(link.Components[1])])
                 {
-                    this.Opens(ref open, this.retentionWriter!, asker);
+                    AddPremiseEdge(closure, this.PremiseNode(environment, name), shorter, rule, new(cases.Fixed));
                 }
-
-                held.Add((part, given), open);
-            }
-
-            for (var i = 0; i < open?.OriginArguments.Count; i++)
-            {
-                AddPremiseEdge(closure, this.PremiseNode(environment, open.OriginArguments[i]), shorter, rule, new(cases));
-            }
-
-            if (open is not null)
-            {
-                Bring(open.Components[1], open.Components[1], shorter, rule, cases);
-                Bring(part.Components[0], open.Components[0], shorter, OriginPremiseRule.Held, cases);
             }
         }
 
@@ -1169,50 +1129,6 @@ public sealed partial class Binding
         {
             this.AddRegionMeet(environment, closure.Origin(node));
         }
-
-        flow.Held = [.. held.Values.OfType<BoundType>().Distinct()];
-        return closure.EdgeCount > edges;
-
-        // What a part stores. Its own atom goes with an argument that brings nothing, whose Loans an unseen body may put there too; each other argument has a position of its own. A Loan that
-        // stands at that atom alone, a name that the list was given through its `uniq`, goes with it, where SPEC 15.6.4 frees the argument only: harm that stays (PLAN, `desk1-i`).
-        void Bring(BoundType type, BoundType open, int shorter, OriginPremiseRule rule, BorrowPattern cases)
-        {
-            foreach (var stored in new StoredOrigins(this, type, ref environment.At, environment.Comparison))
-            {
-                if (stored.Origin is { } longer && this.PremiseNode(environment, longer) is var node && node != shorter)
-                {
-                    if (!stored.Direct || IsWhole(type, open))
-                    {
-                        AddPremiseEdge(closure, node, shorter, rule, new(cases | stored.Case));
-                    }
-
-                    if (longer.Projection is { } projection && !Array.Exists(this.SummaryOf(projection).Nodes, static x => x.IsChoice))
-                    {
-                        due.Push((projection, stored.Direct ? open : projection, shorter, rule, cases | stored.Case));
-                    }
-                }
-            }
-        }
-
-        static bool IsWhole(BoundType part, BoundType open)
-        {
-            for (; part.Kind == BoundTypeKind.AssociatedProjection; (part, open) = (part.Components[0], open.Components[0]))
-            {
-                for (var i = 0; i < part.OriginArguments.Count; i++)
-                {
-                    if (!ReferenceEquals(part.OriginArguments[i], open.OriginArguments[i]))
-                    {
-                        return false;
-                    }
-                }
-            }
-
-            return true;
-        }
-
-        // The same projection of its subject's form.
-        BoundType OfForm(BoundType projection) => this.types.Intern(
-            BoundTypeKind.AssociatedProjection, projection.Symbol, projection.Semantics, [this.InView(projection.Components[0], this.retentionViews.Instantiated), projection.Components[1]], originArguments: (BoundOrigin[])projection.OriginArguments);
     }
 
     private struct CallImage(Binding binding, Subst? subst, BoundOrigin? from, BoundOrigin? to) : IPartRewrite
