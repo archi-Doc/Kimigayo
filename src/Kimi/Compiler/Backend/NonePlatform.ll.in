@@ -85,8 +85,8 @@ entry:
   ret void
 }
 
-; The platform's terminate, which never returns (the member's body sets the flag and never leaves). Shutdown's exit and every Abort's
-; pass through it, so it disables interrupts first: no handler runs after the program ends (IMPL 21.6).
+; The platform's terminate, which never returns (the member's body sets the flag and never leaves). The exit after the startup body and every
+; Abort's pass through it, so it disables interrupts first: no handler runs after the program ends (IMPL 21.6).
 {{__kimi_exit}}
 entry:
   call void asm sideeffect "cli", "~{memory},~{dirflag},~{fpsr},~{flags}"()
