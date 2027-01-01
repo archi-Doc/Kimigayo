@@ -146,7 +146,8 @@ public sealed partial class Binding
 
         if (associated || target is null || !IsRuntimeStructCore(target))
         {
-            this.Record(site, BindingRequirement.InvalidTypeFormation, []);
+            // Without a target, a cast's Type is no `s/D` (BindCastTarget, SPEC 13.6.5): role 3, "target".
+            this.Record(site, BindingRequirement.InvalidTypeFormation, target is null ? [new(ProblemFactKind.Related, this.FactSite(site), 3)] : []);
             return false;
         }
 

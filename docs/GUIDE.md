@@ -250,8 +250,9 @@ struct View<T> {origin source}
 - An omitted input Origin is independent of all others (inside another Type, as in `Option<ref/T>`, see STATUS).
   An omitted result Origin is that of a borrowed `self` alone; otherwise that of the directly borrowed inputs where it
   is one. Where they have several, write which one the result has: `ref{x}/T`, or `ref{x and y}/T` where either may
-  come back. A Function Type takes all of them. With no borrowed input it is `static` for a shared borrow and an error
-  for an exclusive one. An Origin inside an input, such as a Slice's `source`, is never chosen: write it.
+  come back. A Function Type gives its inputs Names for that: `(x: ref/T, y: ref/T) -> ref{x and y}/T`. With no
+  borrowed input it is `static` for a shared borrow and an error for an exclusive one. An Origin inside an input, such as
+  a Slice's `source`, is never chosen: write it.
 - Locals infer their Origins. Braces only state a dependency; they never extend a lifetime.
 
 ## 7. Collections
