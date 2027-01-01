@@ -622,6 +622,13 @@ public class DependencyConfigurationTest
 
     // The boundary of the reserved names' check (IMPL 20.4: names compare case-sensitively): another spelling is not reserved.
     [InlineData("NativeRequirements={\"x86_64-pc-windows-msvc\"={Kimi_backend={Kind=\"static\"} Kernel32={Kind=\"import\"}}}")]
+
+    // An absolute Unix path of a library of another target, which this host need not take for one (IMPL 20.4, PLAN G4364; fail-before on
+    // Windows: each was refused under every target): a target that is listed, one that is not, a supply for a package, the kernel's.
+    [InlineData("Targets={\"x86_64-pc-windows-msvc\" \"x86_64-unknown-linux-musl\"} NativeLibraries={\"x86_64-unknown-linux-musl\"={z={Kind=\"static\" Input=\"/usr/lib/libz.a\"}}}")]
+    [InlineData("Targets={\"x86_64-pc-windows-msvc\"} NativeLibraries={\"x86_64-unknown-linux-musl\"={z={Kind=\"static\" Input=\"/usr/lib/libz.a\"}}}")]
+    [InlineData("Targets={\"x86_64-pc-windows-msvc\"} NativeLibraries={\"x86_64-unknown-linux-musl\"={{Package={PackageId=\"p\" PackageVersion=\"1\"} Name=\"z\" Input=\"/usr/lib/libz.a\"}}}")]
+    [InlineData("Targets={\"x86_64-pc-windows-msvc\"} NativeLibraries={\"x86_64-unknown-none\"={z={Kind=\"static\" Input=\"/opt/kernel/libz.a\"}}}")]
     public void ConfigurationRoundTripsWithoutReadingSources(string source)
     {
         var file = ProjectFile.Load(Encoding.UTF8.GetBytes(source));

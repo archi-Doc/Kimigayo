@@ -73,11 +73,11 @@ internal static class DependencyConfiguration
     /// <returns>Whether it is such a path.</returns>
     internal static bool ValidPath(string path, string? extension)
     {
-        // An option: a leading '-', or a slash-prefixed linker option, which is also a fully qualified Unix path.
+        // An option: a leading '-', or a slash, a name and a colon. Any other leading slash begins an absolute Unix path, as another target's
+        // library may have on this host; no text reaches a link line as written (GetFullPath; a library by its staged copy, StageInput).
         var colon = path.IndexOf(':');
         var option = path.StartsWith('-') || (path.StartsWith('/') && colon > 0 && path.AsSpan(1, colon - 1).IndexOfAny('/', '\\') < 0);
         return !string.IsNullOrWhiteSpace(path) && path.AsSpan().IndexOfAny("\0\r\n\"") < 0 && !option &&
-            (!path.StartsWith('/') || Path.IsPathFullyQualified(path)) &&
             (extension is null || Path.GetExtension(path).Equals(extension, StringComparison.OrdinalIgnoreCase));
     }
 
