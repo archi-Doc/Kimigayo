@@ -395,6 +395,7 @@ public sealed partial class Binding
         }
         else if (parts.Count > start)
         {
+            this.fitReadings.Clear();
             this.FormCallFitRows(start, pattern, null, false, context);
         }
 
@@ -409,7 +410,7 @@ public sealed partial class Binding
     // the callee's Type parameter whose solution holds the part, so that an equality with that solution is related to the input that
     // fixed it. A repeat (RelationPart.Same) reads its first meeting's parts again under this path; the obligations' set takes a
     // repeated row once. A Function part is a whole contract, compared during applicability (SPEC 10.7), and a pair identity discharges
-    // has no part. An `==` names its ends in W6's order (FixedBy reads the shorter end): the relation's pair's (Oriented) at a
+    // has no part. Under one pattern and one slot a part gives the same rows on every path, so it is read there once. An `==` names its ends in W6's order (FixedBy reads the shorter end): the relation's pair's (Oriented) at a
     // contravariant part, and below it, where `swapped`, at the invariant parts it reaches; the walk names the fit's actual side's end
     // first there. One TermWalkWork step per part read, re-reads included.
     private void FormCallFitRows(int index, BoundType? pattern, BoundType? slot, bool swapped, in CallFit context)
@@ -421,7 +422,7 @@ public sealed partial class Binding
             return;
         }
 
-        if (part.Actual.Kind == BoundTypeKind.Function)
+        if (part.Actual.Kind == BoundTypeKind.Function || !this.fitReadings.Add((index, pattern, slot, swapped)))
         {
             return;
         }
