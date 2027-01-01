@@ -420,7 +420,7 @@ public sealed partial class Binding
         if (mode == SubjectMode.Exclusive)
         {
             // SPEC 15.1.6, 15.6.3: the stored exclusive reference's Reborrow, contained in it and in the layers reaching the Subject.
-            borrow = this.types.Reference(type!.Semantics, type.Components[0], this.ReferentOrigin(expression, type));
+            borrow = this.types.Reference(type!.Semantics, type.Components[0], this.ReferentOrigin(expression, type, PlaceUse.Exclusive));
         }
         else if (this.PairSubject(expression, type, this.ConstraintScope(expression)) is { } followed)
         {
@@ -432,11 +432,11 @@ public sealed partial class Binding
         {
             // SPEC 15.1.6, 15.6.2: a stored exclusive reference reached through a shared layer is shared-Reborrowed.
             var semantics = type.Semantics == SemanticsKind.Uniq ? SemanticsKind.Ref : SemanticsKind.ObjRef;
-            borrow = this.types.Intern(BoundTypeKind.Semantics, null, semantics, [type.Components[0]], origin: this.ReferentOrigin(expression, type));
+            borrow = this.types.Intern(BoundTypeKind.Semantics, null, semantics, [type.Components[0]], origin: this.ReferentOrigin(expression, type, PlaceUse.Shared));
         }
         else if (type.Semantics is SemanticsKind.Owner or SemanticsKind.Obj or SemanticsKind.Rc or SemanticsKind.Arc)
         {
-            borrow = this.types.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Ref, [type], origin: this.PlaceOrigin(expression));
+            borrow = this.types.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Ref, [type], origin: this.PlaceOrigin(expression, PlaceUse.Shared));
         }
 
         return this.SubjectRegion(construct, expression, borrow ?? type!);

@@ -36,6 +36,11 @@ public sealed partial class Binding
     // RetainLayerOutlives, HoldEvidence).
     private bool querying;
 
+    // SPEC 4.7.1 step 3: the index's call (IsIndexerCall) whose own rows form, from its completed arguments on (PublishSelected), null at
+    // any other time (SelectFromGroup): each is a row of that call, so that one which the use does not select owes nothing (IsUnselected).
+    // What the key owes by itself stands before it and is owed in each selection (4.7.4).
+    private InvocationKoto? owingCall;
+
     internal bool IsVerifiedLengthObligation(BindingObligation obligation)
     {
         if (obligation is not { Kind: BindingObligationKind.TypeFormation, Deadline: BindingDeadline.Instantiation, Length: { } length } ||
@@ -259,9 +264,11 @@ public sealed partial class Binding
     // A row's body (AddObligation; FixDeclaredRegions' bounds of equal slots): the body Binding formed it in (DECISIONS R4-M101 E1), except a
     // relation formed in a body with an end the view's row 1 classes foreign to it (a nested signature's per-call Origin): that
     // signature's declaration row (SPEC 15.3.4; R7-O3 U-O3), stamped with the declaration judge's frame, where it bounds no local region
-    // (BoundableIn), for JudgeDeclarationRows to judge at its use.
+    // (BoundableIn), for JudgeDeclarationRows to judge at its use. A row of a body that an index's call owes at an input takes that call
+    // (owingCall) as its use and keeps the input as its site; a declaration that is formed on demand meanwhile (BindHeader) owes its own.
     private BindingObligation Stamped(in BindingObligation obligation)
-        => obligation with { Body = this.formingBody.IsBody && this.ForeignEnd(obligation) ? ExecutableBody.Declarations : this.formingBody };
+        => !this.formingBody.IsBody ? obligation with { Body = this.formingBody }
+            : (this.owingCall is { } call ? obligation with { Use = call, Site = obligation.Site ?? obligation.Use } : obligation) with { Body = this.ForeignEnd(obligation) ? ExecutableBody.Declarations : this.formingBody };
 
     // The obligation list's dedup key (R7-N5 B8, the Front's C-521 form (d); DECISIONS BU-220): the obligation with each node it names
     // as its SourceRef (B7's per-pass memo form), equal exactly when the obligations are, since every such node is numbered when its
