@@ -285,6 +285,25 @@ public sealed partial class MirBorrowsTest
 
             """));
 
+    // SPEC 15.6.4, 15.6.5 (PLAN G4178, G4160): what such a call may bring to the label it brings there wherever the callable of the body that makes it is: through a callback in a callback, by a function or a requirement, and where one
+    // callback marks the cursor and another beside it reads the label. Nothing comes there where the item is Owned (`Kept`). `@S` is the signature of a callback that is given the list and the cursor.
+    [Theory]
+    [InlineData("let fill = func [d] @S|            let step = func [d] @S => mark(list, c)|            step(list, c)|        fill(t@ref, c@uniq)|        h = c.label")]
+    [InlineData("let fill = func [d] @S|            let step = func [d] @S => d.mark(list, c)|            step(list, c)|        fill(t@ref, c@uniq)|        h = c.label")]
+    [InlineData("let set = func [] @S => mark(list, c)|        let take = func [] (c: ref/Cursor<D.E{w}>{at}) -> ref{at}/i32 => c.label|        set(t@ref, c@uniq)|        h = take(c@ref)")]
+    public void WhatAProjectionHoldsGoesThroughTheCallablesOfANest(string use)
+    {
+        Assert.Equal("ComparisonLoanConflict_Kd y = 5", Of("Listing"));
+        Assert.Equal(string.Empty, Of("Kept"));
+
+        string Of(string family)
+            => Records(("contract Listing|    associate Item|contract Kept: Listing|    Self.Item is Owned|struct Cursor<L> {origin at}|    L is Listing|    public var label: ref{at}/i32|    public var current: Option<ref{at}/L.(Listing).Item>|" +
+                $"    public init(label: ref{{at}}/i32)|        self.label = label|        self.current = .None|contract Maker|    associate E{{origin i}} is {family}|    func make(self: ref/Self, x: ref{{origin i}}/i32) -> Self.E{{i}}|" +
+                "    func mark(self: ref/Self, list: ref/Self.E{origin i}, c: uniq/Cursor<Self.E{i}>{origin at}) -> ()|func mark<L>(list: ref/L, c: uniq/Cursor<L>) -> ()|    L is Listing|    ()|" +
+                "func job<D>(d: ref/D) -> i32|    D is Maker|    let page = 1|    var y = 2|    var h = page@ref|    do|        let w = y@ref|        let t = d.make(w)|        var c: Cursor<D.E{w}>{origin at} = Cursor<D.E{w}>.init(page@ref)|        " +
+                use.Replace("@S", "(list: ref/D.E{w}, c: uniq/Cursor<D.E{w}>{at})", StringComparison.Ordinal) + "|    y = 5|    return h@follow|public func main() => ()|").Replace('|', '\n'));
+    }
+
     // Who states what the item of a list is, and what (PLAN G4178): each cell of the table `artifacts/units/repairs/g4178/table`. `job` keeps the label of a cursor after what its list borrows at `w` has
     // a new value. The Loan is in the label unless `job` proves the item Owned, by its own Constraint or a Contract's; whatever else is stated, a callee's own Constraint too, takes none away: `ref{v}/i32`
     // may be `ref{w}/i32`, since `v` and `w` may be one. One of these is harmless always, and refused: Copy, which a borrow is too.
