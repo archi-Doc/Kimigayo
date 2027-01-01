@@ -185,6 +185,88 @@ public sealed partial class MirBorrowsTest
 
                 """));
 
+    // SPEC 6.3.4, 6.3.5, 16.2 (DECISIONS R7-M939; PLAN G166): a constructor's exit request asks for initialization alone, so an exclusive Loan of an
+    // own Field ends in time where its last use is in the Scope Exit: a guard's `drop` (guarded), also at an early `return` (early), at one
+    // in a loop's turn (turns) and with a second guard through the first (through), a `defer` (deferred), and one that writes the Field after the
+    // later guard's `drop` (deferFirst). Invalid: a `defer` that writes under an earlier guard (deferLast), two guards of one Field (twice), a
+    // guard through a later one (crossed), and a `defer` that stores an exclusive reference's Reborrow beside it, held at the delivery (oKept).
+    [Fact]
+    public void AFieldsExclusiveLoanMayEndInTheScopeExit()
+        => Assert.Equal(
+            ["init: self.cel = oLast@move", "init: self.cel@uniq", "init: let outer = Hold.init(self.cel@uniq)", "init: self.u = oKept"],
+            AnchorProblems(DeliveryShapes + """
+                struct Hold {origin h}
+                    public let u: uniq{h}/Cel
+                    public init(u: uniq{h}/Cel) => self.u = u
+                    drop => self.u.n += 1
+                struct Guarded
+                    public var cel: Cel
+                    public init()
+                        self.cel = Cel.init()
+                        let hold = Hold.init(self.cel@uniq)
+                struct Early
+                    public var cel: Cel
+                    public var n: i32
+                    public init(flag: bool)
+                        self.cel = Cel.init()
+                        let hold = Hold.init(self.cel@uniq)
+                        self.n = 1
+                        if flag => return
+                        hold.u.n = 2
+                struct Turns
+                    public var cel: Cel
+                    public init()
+                        self.cel = Cel.init()
+                        for n in 0..3
+                            let hold = Hold.init(self.cel@uniq)
+                            if n == 1 => return
+                struct Through
+                    public var cel: Cel
+                    public init()
+                        self.cel = Cel.init()
+                        let outer = Hold.init(self.cel@uniq)
+                        let inner = Hold.init(outer.u@follow@uniq)
+                struct Deferred
+                    public var cel: Cel
+                    public init()
+                        self.cel = Cel.init()
+                        let r = self.cel@uniq
+                        defer => r.n = 3
+                struct DeferFirst
+                    public var cel: Cel
+                    public init()
+                        self.cel = Cel.init()
+                        defer => self.cel = Cel.init()
+                        let hold = Hold.init(self.cel@uniq)
+                struct DeferLast
+                    public var cel: Cel
+                    public init(oLast: Cel)
+                        self.cel = Cel.init()
+                        let hold = Hold.init(self.cel@uniq)
+                        defer => self.cel = oLast@move
+                struct Twice
+                    public var cel: Cel
+                    public init()
+                        self.cel = Cel.init()
+                        let first = Hold.init(self.cel@uniq)
+                        let second = Hold.init(self.cel@uniq)
+                struct Crossed
+                    public var cel: Cel
+                    public init()
+                        self.cel = Cel.init()
+                        var late: Option<Hold> = .None
+                        let outer = Hold.init(self.cel@uniq)
+                        late = .Some(Hold.init(outer.u@follow@uniq))
+                struct Kept {origin a}
+                    public var u: uniq{a}/Cel
+                    public var w: uniq{a}/Cel
+                    public init(oKept: uniq{a}/Cel, y: uniq{a}/Cel)
+                        self.u = oKept
+                        self.w = y
+                        defer => self.w = self.u@follow@uniq
+
+                """));
+
     // SPEC 16.2.2 steps 3 to 5, 3.6, 14.2.1, 15.1.6 (PLAN G3580): a construct delivers its value after the last scope it
     // ends, so a value that borrows what one of them holds is an error at that borrow though nothing reads it later: a body's temporary
     // (do, if, else, else if, an arm, one with a guard, nested bodies), whole or in a Tuple or payload, whatever takes the value (a
