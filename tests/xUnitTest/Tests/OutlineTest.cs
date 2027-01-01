@@ -46,6 +46,7 @@ public sealed class OutlineTest
     [InlineData("group G\n    struct S\n        let a: i32\n        func f() => ()\n    group H\n        func g() => ()", "1-6 G private | group G", "2-4 G.S private +2 | struct S", "5-6 G.H private +1 | group H")]
     [InlineData("func f() => (\nfunc g(x i32) => ()\n    1\nfunc h() => 3\nvar", "1 f document-local | func f()", "2 g document-local guessed | func g(x i32)", "4 h document-local | func h()")]
     [InlineData("func f(a: i32, b) => 1\nfunc h() => 3", "1 f document-local guessed | func f(a: i32, b)", "2 h document-local | func h()")]
+    [InlineData("func f() -> i32 {\n    let a = 1\n    return a\n}\nfunc g() => 1", "1-4 f document-local guessed | func f() -> i32 {+3", "5 g document-local | func g()")] // In braces the body is read as a part of the header.
     [InlineData("rootgroup A.B\n    internal func f() => ()\npublic alias T = A.B", "1-2 A.B | rootgroup A.B", "2 A.B.f | internal func f()", "3 T | public alias T = A.B")]
     [InlineData("open struct S\n    protected internal func f() => ()", "1-2 S private no-init | open struct S", "2 S.f | protected internal func f()")]
     public void AnEntrySaysWhatItsTextSays(string text, params string[] expected)

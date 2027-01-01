@@ -113,7 +113,7 @@
         "comment": { "type": "string", "description": "Its documentation comment without the marks: the words of who wrote it, and nothing that was checked." },
         "commentLinesLeftOut": { "type": "integer", "minimum": 1 },
         "attributes": { "type": "array", "minItems": 1, "items": { "type": "string" } },
-        "signature": { "type": "string", "description": "As it is written. Of a Case it begins with its Name; of a variable its first line alone: the rest of an initializer stands in the text." },
+        "signature": { "type": "string", "description": "As it is written. Of a Case it begins with its Name; of a variable, and where guessed is, its first line alone: the rest stands in the text." },
         "signatureLinesLeftOut": { "type": "integer", "minimum": 1 },
         "clauses": { "type": "array", "minItems": 1, "items": { "type": "string" }, "description": "The lines of its body that belong to its contract: Constraints, Origin clauses, effect bounds, conditional conformances, and the headers of its accessors." }
       }

@@ -86,7 +86,7 @@ internal sealed record OutlineEntry(string File)
 
     public string[]? Attributes { get; init; }
 
-    /// <summary>Gets what stands before its body; of a variable the first line, since an initializer may have many.</summary>
+    /// <summary>Gets what stands before its body; of a variable the first line, since an initializer may have many, and of a guessed header, which may take a body in braces in.</summary>
     public string? Signature { get; init; }
 
     public int? SignatureLinesLeftOut { get; init; }
@@ -163,7 +163,7 @@ internal sealed class Outline
 internal sealed class WrittenProject(Kimigayo kimigayo, Snapshot snapshot, EditableSources sources, IReadOnlyDictionary<string, BasicValue>? conditions)
 {
     private const int MaximumComment = 6_000; // So that an entry fits into an answer.
-    private const int MaximumClause = 1_000; // Of the first line of a variable, too.
+    private const int MaximumClause = 1_000; // Of a first line that stands alone, too.
 
     private readonly DeclarationPlaces places = new(kimigayo, snapshot);
 
@@ -268,7 +268,7 @@ internal sealed class WrittenProject(Kimigayo kimigayo, Snapshot snapshot, Edita
         var (name, inDocument) = this.places.NameOf(one, this.All);
         string[] comment = written.Comment.Length == 0 || detail == OutlineDetail.Minimal ? [] : [.. TextEdits.Lines(Cut(written.Comment)).Select(static x => x.TrimStart()[3..]).Select(static x => x is [' ', ..] ? x[1..] : x)];
         var (shown, left) = comment is [] ? (null, 0) : detail == OutlineDetail.Full ? TextEdits.FirstLines(string.Join('\n', comment), int.MaxValue, MaximumComment, 0) : (comment[0], comment.Length - 1);
-        var (signature, variable) = (Written(SourceSpan.FromBounds(written.Header, written.SignatureEnd)).Split('\n'), one.Introducer is "let" or "var");
+        var (signature, first) = (Written(SourceSpan.FromBounds(written.Header, written.SignatureEnd)).Split('\n'), written.Guessed || one.Introducer is "let" or "var");
         return new(one.In.File.Value)
         {
             ForTests = this.IsForTests(one.In.File) ? true : null,
@@ -291,8 +291,8 @@ internal sealed class WrittenProject(Kimigayo kimigayo, Snapshot snapshot, Edita
             Comment = shown?.TrimEnd('\n'),
             CommentLinesLeftOut = left == 0 ? null : left,
             Attributes = written.Attributes is [] ? null : Array.ConvertAll(written.Attributes, x => DiagnosticText.Bound(Written(x), MaximumClause).Text),
-            Signature = variable ? DiagnosticText.Bound(signature[0], MaximumClause).Text : string.Join('\n', signature),
-            SignatureLinesLeftOut = variable && signature.Length != 1 ? signature.Length - 1 : null,
+            Signature = first ? DiagnosticText.Bound(signature[0], MaximumClause).Text : string.Join('\n', signature),
+            SignatureLinesLeftOut = first && signature.Length != 1 ? signature.Length - 1 : null,
             Clauses = written.Clauses is [] ? null : Array.ConvertAll(written.Clauses, x => DiagnosticText.Bound(Written(SourceSpan.FromBounds(x.Start, x.End)), MaximumClause).Text),
         };
 
