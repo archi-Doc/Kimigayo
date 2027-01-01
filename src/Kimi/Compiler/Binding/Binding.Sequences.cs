@@ -17,24 +17,53 @@ internal enum BuiltinForm : byte
     Capacity, // An Array's or a Dictionary's capacity (SPEC 4.9.5).
 }
 
+/// <summary>A metadata member that the language gives sequences, and that no text declares (SPEC 4.7.3, 4.9.5).</summary>
+/// <param name="Name">Its spelling.</param>
+/// <param name="Form">Its form.</param>
+/// <param name="Result">Its Type; null for the library's <c>ResolvedRange</c>.</param>
+/// <param name="Of">The sequences that have it.</param>
+internal sealed record SequenceMetadata(string Name, BuiltinForm Form, BoundType? Result, BoundTypeKind[] Of);
+
 public sealed partial class Binding
 {
+    // The one list of the metadata members: for the look-up of a member, and for who tells of a Type what its text does not say.
+    private static readonly SequenceMetadata[] SequenceMembers =
+    [
+        new("length", BuiltinForm.Length, BoundType.ISize, [BoundTypeKind.FixedArray, BoundTypeKind.Slice, BoundTypeKind.Array, BoundTypeKind.Dictionary]),
+        new("isEmpty", BuiltinForm.IsEmpty, BoundType.Boolean, [BoundTypeKind.Slice, BoundTypeKind.Array]),
+        new("indices", BuiltinForm.Indices, null, [BoundTypeKind.FixedArray, BoundTypeKind.Slice, BoundTypeKind.Array]),
+        new("capacity", BuiltinForm.Capacity, BoundType.ISize, [BoundTypeKind.Array, BoundTypeKind.Dictionary]),
+    ];
+
+    /// <summary>Lists the metadata members of a sequence Type of the library.</summary>
+    /// <param name="type">The Name of its declaration, which is that of its kind: <c>Array</c>, <c>Slice</c> or <c>Dictionary</c>.</param>
+    /// <returns>The Name and the Type of each; none of another Type.</returns>
+    internal static IEnumerable<(string Name, string Type)> MetadataOf(string type)
+        => SequenceMembers.Where(x => Array.Exists(x.Of, y => y.ToString() == type)).Select(static x => (x.Name, x.Result?.ToString() ?? nameof(KimiDeclarationId.ResolvedRange)));
+
     // The built-in form of a published node: a sequence's metadata by its member (SequenceMember), which the MIR builder reads.
     internal static BuiltinForm FormOf(Koto node)
-        => HirTables.Op(node) == HirOp.PrimitiveOp && node is MemberAccessKoto member ? SequenceMember(member) : BuiltinForm.None;
+        => HirTables.Op(node) == HirOp.PrimitiveOp && node is MemberAccessKoto member ? SequenceMember(member)?.Form ?? BuiltinForm.None : BuiltinForm.None;
 
-    // SPEC 4.7, 4.6.2, 4.9.5: the metadata member of a sequence a member access names, by its spelling; None for another name.
-    private static BuiltinForm SequenceMember(MemberAccessKoto source) => (source.Right as IdentifierNameKoto)?.IdentifierName switch
+    // SPEC 4.7, 4.6.2, 4.9.5: the metadata member of a sequence a member access names, by its spelling; null for another name.
+    private static SequenceMetadata? SequenceMember(MemberAccessKoto source)
     {
-        "length" => BuiltinForm.Length,
-        "isEmpty" => BuiltinForm.IsEmpty,
-        "indices" => BuiltinForm.Indices,
-        "capacity" => BuiltinForm.Capacity,
-        _ => BuiltinForm.None,
-    };
+        if (source.Right is IdentifierNameKoto { IdentifierName: var name })
+        {
+            foreach (var member in SequenceMembers)
+            {
+                if (member.Name == name)
+                {
+                    return member;
+                }
+            }
+        }
+
+        return null;
+    }
 
     // SPEC 4.7, 4.9.5: whether a bound node is a sequence's metadata, a value and no declared member.
-    private static bool IsMetadata(Koto node) => node is MemberAccessKoto member && HirTables.Symbol(member) is null && SequenceMember(member) != BuiltinForm.None;
+    private static bool IsMetadata(Koto node) => node is MemberAccessKoto member && HirTables.Symbol(member) is null && SequenceMember(member) is not null;
 
     // A Range<S, E> or ClosedRange<S, E>, whose iteration condition is `S is PrimitiveInteger` and `E is S` (SPEC 4.6.4).
     private static bool IsRangeShape(BoundType subject)
@@ -60,8 +89,7 @@ public sealed partial class Binding
     private bool BindSequenceMember(MemberAccessKoto source, BindingScope scope, out BoundType? result)
     {
         result = null;
-        var member = SequenceMember(source);
-        if (member == BuiltinForm.None)
+        if (SequenceMember(source) is not { } member)
         {
             return false;
         }
@@ -77,22 +105,14 @@ public sealed partial class Binding
             return false; // A ResolvedRange exposes its fields and computed Properties through the library struct (SPEC 4.6.2).
         }
 
-        // SPEC 4.7, 4.9.3 and 4.9.5: fixed arrays and Array expose length and indices, Slice and Array add isEmpty, Array
-        // adds capacity.
-        var valid = member switch
-        {
-            BuiltinForm.Indices => !utf8 && receiver!.Kind != BoundTypeKind.Dictionary,
-            BuiltinForm.IsEmpty => receiver!.Kind is BoundTypeKind.Slice or BoundTypeKind.Array,
-            BuiltinForm.Capacity => receiver!.Kind is BoundTypeKind.Array or BoundTypeKind.Dictionary,
-            _ => true,
-        };
-        if (!valid)
+        // A Utf8Slice declares its length, which is served here.
+        if (utf8 ? member.Form != BuiltinForm.Length : !member.Of.Contains(receiver!.Kind))
         {
             result = this.Record(source, BindingRequirement.MissingName, []);
             return true;
         }
 
-        result = member == BuiltinForm.Indices ? this.ResolvedRangeType : member == BuiltinForm.IsEmpty ? BoundType.Boolean : BoundType.ISize;
+        result = member.Result ?? this.ResolvedRangeType;
         Complete(source.Right, result);
         Complete(source, result);
         return true;

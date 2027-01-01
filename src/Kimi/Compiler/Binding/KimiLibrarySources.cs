@@ -6,6 +6,9 @@ namespace Kimi.Compiler;
 
 public sealed partial class KimiLibrary
 {
+    /// <summary>Gets the library's sources, each with the path that its places have, for who shows their text; no library is made for it.</summary>
+    internal static IEnumerable<(string Path, string Text)> Texts => Sources.All.Select(static x => (x.Path, x.Text));
+
     // Only immutable text and tokens are shared across freezes. Each freeze makes its own SourceDocuments and syntax/binding graph, which
     // every compilation reading that library shares (PLAN G949 Stage 2 U3), their line maps formed by the freeze (PLAN G1072). No resource
     // IO on rebind.

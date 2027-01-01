@@ -257,6 +257,31 @@ public class ArrayMembersTest
         Assert.True(c.Binding.Result.IsComplete && c.Analysis.IsVerified, MinimalEmissionTest.Describe(c));
     }
 
+    // SPEC 4.7.3, 4.9.5: a sequence has the metadata that the published list names, with its Type, and no other.
+    [Theory]
+    [InlineData("Array<i32>", 4)]
+    [InlineData("Slice<i32>", 3)]
+    [InlineData("Dictionary<i32, i32>", 2)]
+    [InlineData("string", 0)]
+    public void TheListedMetadataIsWhatIsSelected(string type, int count)
+    {
+        var listed = Binding.MetadataOf(type.Split('<')[0]).ToArray();
+        Assert.Equal(count, listed.Length);
+        foreach (var (name, result) in new[] { ("length", "isize"), ("isEmpty", "bool"), ("indices", "ResolvedRange"), ("capacity", "isize") })
+        {
+            Assert.Equal(listed.Contains((name, result)), MinimalEmissionTest.Analyze($"func f(p: ref/{type}) -> {result} => p.{name}").Binding.Result.IsComplete);
+        }
+    }
+
+    // SPEC 4.7: a fixed array, which no declaration stands for, has its length and its indices, and neither of the other two.
+    [Theory]
+    [InlineData("length", "isize", true)]
+    [InlineData("indices", "ResolvedRange", true)]
+    [InlineData("isEmpty", "bool", false)]
+    [InlineData("capacity", "isize", false)]
+    public void AFixedArrayHasItsLengthAndItsIndicesAlone(string name, string result, bool has)
+        => Assert.Equal(has, MinimalEmissionTest.Analyze($"func f(p: ref/[2 of i32]) -> {result} => p.{name}").Binding.Result.IsComplete);
+
     // SPEC 15, 15.6: the element first or last lends keeps its loan on the Array while the result lives, so an exclusive call, an
     // element write or a Move of the Array meanwhile conflicts with it, and so does a Move of an owned object handle whose payload
     // lent it (SPEC 15.6.2: a Move reaches the loan across the own step).

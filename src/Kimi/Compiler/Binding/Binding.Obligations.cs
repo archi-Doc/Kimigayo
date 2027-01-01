@@ -22,7 +22,8 @@ namespace Kimi.Compiler;
 // its use as InternalInvariant_Kd. Prohibitions: no consumer decides an obligation's verdict from its own reading; it reads Binding's.
 public sealed partial class Binding
 {
-    // The rows over an atom that names a slot which the local being bound has not fixed yet, until its declaration does (AddOwnAtomRows).
+    // The rows over an atom that names a slot of their body which has no answer yet (NamesOpenSlot), each until the slot's close: its local's declaration's, or its body's end's where
+    // it waits for that (AddOwnAtomRows). One left once every body has ended is a broken contract (CheckPendingCloses).
     private readonly List<BindingObligation> ownAtomRows = new();
 
     // SPEC 15.3.4, 15.6.5 (PLAN G2918): per body being bound, the rows of its nested signatures over an inferred region of it (WaitsForValue), none among the
@@ -53,7 +54,7 @@ public sealed partial class Binding
         return (function is not null && InSignature(obligation.Use, function)) || this.ProveLength(length, function);
     }
 
-    // Whether the local whose Type or initializer holds `use` bound both, so that BindVariableCore discharged the inferences of the
+    // Whether the local whose Type or initializer holds `use` bound each it has, so that BindVariableCore discharged the inferences of the
     // Origins its Type omits (ResolveInitializerOrigins, InferLocalOrigins; SPEC 15.3.6, 15.4.4).
     private static bool LocalBound(Koto use)
     {
@@ -61,7 +62,7 @@ public sealed partial class Binding
         {
             if (current is VariableKoto local)
             {
-                return local.InitializerKoto is not null && HirTables.State(local.InitializerKoto) == BindingState.Resolved && (local.TypeKoto is null || HirTables.State(local.TypeKoto) == BindingState.Resolved);
+                return (local.InitializerKoto is null || HirTables.State(local.InitializerKoto) == BindingState.Resolved) && (local.TypeKoto is null || HirTables.State(local.TypeKoto) == BindingState.Resolved);
             }
         }
 
@@ -179,7 +180,7 @@ public sealed partial class Binding
             // SPEC 15.3.6: a declaration's own relation is checked against its candidates, so one over a slot it has yet to fix waits for it.
             if (this.NamesOpenSlot(projection))
             {
-                this.ownAtomRows.Add(obligation);
+                this.ownAtomRows.Add(this.Stamped(obligation) with { Body = this.formingBody });
                 return;
             }
 
@@ -204,12 +205,14 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.3.6, 15.4.4: whether a projection names a slot of a `let` local that its declaration has not fixed yet (FixDeclaredRegions).
+    // SPEC 15.3.6, 15.4.4: whether a projection names a slot of a `let` local of the forming body that has yet to close: at its declaration (FixDeclaredRegions), or, `Pending`, at the
+    // body's end (CompletePendingCloses). A nested body reads the slot as a fixed Origin (15.6.5), and one whose declaration failed gets no value (PublishRegionValue).
     private bool NamesOpenSlot(BoundType projection)
     {
         foreach (var node in this.SummaryOf(projection).Nodes)
         {
-            if (SlotRegion(node) && !VarRegion(node) && this.Region(node) is { Published.IsEmpty: true, FixedBy: not RegionFixing.Declaration })
+            if (SlotRegion(node) && !VarRegion(node) && node.Body == this.formingBody && this.Region(node) is { Published.IsEmpty: true, FixedBy: not RegionFixing.Declaration } slot &&
+                (slot.FixedBy == RegionFixing.Pending || this.RecordedFailure(node.Binder!) == BindingRequirement.None))
             {
                 return true;
             }
@@ -218,16 +221,25 @@ public sealed partial class Binding
         return false;
     }
 
-    // The rows a local's declaration kept until it fixed its slots (AddObligation), each formed now.
+    // The forming body's rows that waited for a slot (AddObligation), each formed now but those that name one still open: behind each close, of a declaration and of the body's end. Not all
+    // at the body's end: a row whose slots have closed bounds what the calls and the closes behind it read.
     private void AddOwnAtomRows()
     {
+        var kept = 0;
         for (var i = 0; i < this.ownAtomRows.Count; i++)
         {
             var row = this.ownAtomRows[i];
-            this.AddAtomRow(row, row.Longer!.Projection!);
+            if (row.Body != this.formingBody || this.NamesOpenSlot(row.Longer!.Projection!))
+            {
+                this.ownAtomRows[kept++] = row;
+            }
+            else
+            {
+                this.AddAtomRow(row, row.Longer.Projection!);
+            }
         }
 
-        this.ownAtomRows.Clear();
+        this.ownAtomRows.RemoveRange(kept, this.ownAtomRows.Count - kept);
     }
 
     // The one door of the rows: a projection's atom is read and split before it (AddAtomRow), and what a nested signature proves by itself is

@@ -40,7 +40,6 @@ internal enum RefusalReason : byte
     EditsWithStart,
     RepairOfAnotherCheck,
     NoSuchRepair,
-    NotToldYet,
     NeverStood,
     NotMadeFromIt,
     OtherDocuments,
@@ -113,7 +112,7 @@ internal sealed record FailedEdit(int? Proposal, int? Edit, TryFailureKind Failu
     public static FailedEdit Create(EditFailure x, SourceIdentity project, string number, int? proposal)
     {
         var folder = Path.GetDirectoryName(project.Value)!;
-        var file = Name(x.File);
+        var file = x.Module is { } module && x.File == project ? module : Name(x.File);
 
         // The client's own words, which may be long; the text in which a quotation was looked for, and the documents in which a name was.
         var name = DiagnosticText.Bound(x.Name ?? string.Empty).Text;
@@ -141,8 +140,11 @@ internal sealed record FailedEdit(int? Proposal, int? Edit, TryFailureKind Failu
     {
         EditReason.NoPlace => $"In state {number} {text} does not have this quotation. It must stand there character by character, blanks too; only the kinds of line ends count as one. No similar place was looked for.",
         EditReason.SeveralPlaces => Invariant($"{text} has this quotation {x.Found} times, and it must stand there exactly once. Quote more of the text around the place that you mean."),
-        EditReason.NoDeclaration => $"No declaration {name} {(x.Search!.Gaps.Length == 0 ? "stands" : "could be read")} in {searched}. {(x.Search.Gaps.Length == 0 ? string.Empty : $"That does not say that there is none: {AnswerText.Number(x.Search.Gaps.Length, "source")} could not be read whole. ")}A name begins at the outermost declaration, as in Group.Type.member. Similar names, the library and the dependencies were not searched: call look with {{\"name\":{McpProtocol.Json(LastName(name))}}} to find Names in the project.",
+        EditReason.NoDeclaration when name == x.Module => $"{name} is a module: call look with {{\"place\":{{\"module\":{McpProtocol.Json(name)}}}}} for what it declares.",
+        EditReason.NoDeclaration => $"No declaration {name} {(x.Search!.Gaps.Length == 0 ? "stands" : "could be read")} in {searched}. {(x.Search.Gaps.Length == 0 ? string.Empty : $"That does not say that there is none: {AnswerText.Number(x.Search.Gaps.Length, "source")} could not be read whole. ")}A name begins at the outermost declaration, as in Group.Type.member. Similar names were not searched: call look with {{\"name\":{McpProtocol.Json(LastName(name))}{(x.Module is null ? string.Empty : $",\"place\":{{\"module\":{McpProtocol.Json(x.Module)}}}")}}} to find Names in {x.Module ?? "the project, the library and the dependencies"}.",
         EditReason.SeveralDeclarations => Invariant($"{x.Found} declarations in {searched} have{(x.Search!.Gaps.Length == 0 ? string.Empty : ", or may have,")} the name {name}. Send the name behind the place that you mean; where there is none, quote its text."),
+        EditReason.GivenByTheLanguage => $"No text declares {name}: the language gives it, as {x.Given}. The outline of its Type says so.",
+        EditReason.ModuleNotRead => $"What {name} declares is not known in this state, since a check does not get as far as its sources. Call try, which says why.",
         EditReason.StartShared => $"Something else stands in front of {name} on its first line, so it has no whole lines of its own.{Others(x, file)}",
         EditReason.EndUnsure => $"Where {name} ends is not sure: the line shown, or what stands at its end, may be part of it or not.{Others(x, file)}",
         EditReason.PartGuessed => $"The header of {name} has a syntax error, so where its signature ends and its body begins is a guess.{Others(x, file)}",
@@ -154,6 +156,7 @@ internal sealed record FailedEdit(int? Proposal, int? Edit, TryFailureKind Failu
         EditReason.ProjectNotLoaded => "The project does not load in this state, so which files are its sources is not known. Mend it on the disk, then call try without \"base\".",
         EditReason.ConfigurationRefused => "The configuration of the project is refused in this state, so its sources were not read. Mend it on the disk, then call try without \"base\".",
         EditReason.ProjectOrLockFile => $"{file} is no source, and only sources are edited here. Change it on the disk, then call try without \"base\".",
+        EditReason.DependencyFile when x.Search is not null => $"{name} is of a dependency or of the library, not of {file}, so it is only read here.",
         EditReason.DependencyFile => $"{file} belongs to a dependency or to the library, not to this project, so it is only read here.",
         EditReason.OutsideTheProject => $"{file} lies outside the project's folder.",
         EditReason.NoSource => $"{file} is no source of this project. Its sources are the .kimi files that lie directly in its folder, and what TestSources lists. Documents are named from {folder}.",
