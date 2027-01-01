@@ -28,6 +28,8 @@ internal enum EditReason : byte
     SeveralPlaces,
     NoDeclaration,
     SeveralDeclarations,
+    GivenByTheLanguage,
+    ModuleNotRead,
     StartShared,
     EndUnsure,
     PartGuessed,
@@ -135,6 +137,12 @@ internal sealed record EditFailure(int Edit, EditReason Reason, SourceIdentity F
 {
     /// <summary>Gets the name of the declaration, as the edit has it; null for an edit without one.</summary>
     public string? Name { get; init; }
+
+    /// <summary>Gets the reference name of the module in which the name was looked for, where that is not the project.</summary>
+    public string? Module { get; init; }
+
+    /// <summary>Gets what the language gives by the name, which no text declares.</summary>
+    public string? Given { get; init; }
 
     /// <summary>Gets where the name was looked for, if that decided no declaration.</summary>
     public NameSearch? Search { get; init; }
@@ -271,7 +279,7 @@ internal sealed record ChangeSet(IReadOnlyList<PathChange> Changes, IReadOnlyLis
         // Each edit by itself: may the document be edited, is its state one that the edit needs, is there a place for it.
         var failures = new List<EditFailure>();
         var decided = new List<(int Number, SourceIdentity File, DocumentEdit Edit, InputState? Before, TextEdit? Part)>();
-        var places = new DeclarationPlaces(kimigayo, @base);
+        var places = new DeclarationPlaces(kimigayo, null, @base.StateOf);
         for (var i = 0; i < edits.Count; i++)
         {
             var (edit, failure, part) = (edits[i], default(EditFailure), default(TextEdit?));
@@ -280,6 +288,7 @@ internal sealed record ChangeSet(IReadOnlyList<PathChange> Changes, IReadOnlyLis
             {
                 // Where it stands says which document is edited.
                 (failure, var found) = places.Decide(i + 1, named with { File = file }, reason is null ? [file] : sources.All());
+                failure = failure is { Reason: EditReason.NoDeclaration } && sources.Modules.Any(x => x.Name == WrittenModule.FirstOf(named.Name)) ? failure with { Reason = EditReason.DependencyFile } : failure;
                 edit = found ?? edit;
                 reason = found is null ? null : Refused(out file);
             }
@@ -384,15 +393,11 @@ internal sealed record ChangeSet(IReadOnlyList<PathChange> Changes, IReadOnlyLis
         var place = (edit as DocumentEdit.Splice)?.Place ?? default;
         if (edit is DocumentEdit.Replace { Quotation: var quotation, Within: var within } && text is not null)
         {
-            var range = within ?? new(0, text.SourceText.Length);
-            var places = TextEdits.Find(text, quotation).FindAll(x => range.Start <= x.Start && x.End <= range.End);
-            if (places is not [var one])
+            (var failure, place) = DeclarationPlaces.Find(number, file, text, quotation, within);
+            if (failure is not null)
             {
-                FoundPlace[] shown = [.. places.Take(MaximumPlaces).Select(x => text.GetSourceRange(x)).Select(x => new FoundPlace(file, x, DiagnosticOwner.ExcerptLine(text, x)))];
-                return (new(number, shown.Length == 0 ? EditReason.NoPlace : EditReason.SeveralPlaces, file, 0, text.GetSourceRange(range), places.Count, shown), null);
+                return (failure, null);
             }
-
-            place = one;
         }
 
         // The text is one that a file can hold.

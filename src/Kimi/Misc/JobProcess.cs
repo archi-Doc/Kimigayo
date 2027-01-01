@@ -9,7 +9,7 @@
 // check is the launcher's own Win32 precondition (CreateJobObjectW and the process attribute list), not a target rule: run and test
 // refuse a target whose executables this host does not run before they reach it (TargetProfile.Host; IMPL 20.3, 20.6.1).
 // Readers: Testing's TestProcess (a test case, IMPL 20.6.3), Build's NativeToolchain.RunExecutable (run's program, IMPL 20.3) and
-// NativeToolchain.InFreshProcess (a native build's fresh compiler process, IMPL 20.3.2).
+// NativeToolchain.InFreshProcess (a native build's fresh compiler process, IMPL 20.3.2), and Execution's PreparedProgram (a server's build).
 // Input: the executable, its arguments (none for TestProcess and RunExecutable), its working directory, its environment block
 // (null: this process's), whether it shares this process's
 // standard input (the reader's decision: run's, Tatara decision 15; a test case's is closed, IMPL 20.6.3) and the handles it inherits

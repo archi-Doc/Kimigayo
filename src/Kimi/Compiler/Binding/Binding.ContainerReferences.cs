@@ -71,6 +71,10 @@ public sealed partial class Binding
     private static BoundOrigin? QualifierSlot(BoundType qualified, int slot)
         => OccurrenceOrigins(qualified, [BoundOrigin.Static]) is var origins && slot < origins.Length ? origins[slot] : null;
 
+    // Whether a Type has no Origin yet in a slot of its declaration, which its place completes.
+    private static bool LeavesSlotOpen(BoundType type)
+        => type.Symbol?.Schema is { Origins.Count: not 0 and var count } && (type.OriginArguments.Count != count || type.OriginArguments.Contains(null!));
+
     // The Origin slots of the Type that an alias stands in, those of the Types around it included.
     private static IReadOnlyList<OriginParameter> ScopeSlots(AliasKoto alias) => HirTables.Symbol(alias.Parent!)?.Schema?.Origins ?? [];
 

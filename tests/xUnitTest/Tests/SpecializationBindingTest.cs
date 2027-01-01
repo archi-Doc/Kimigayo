@@ -378,9 +378,9 @@ public partial class SpecializationBindingTest
     // unproven there, as at any use: over an omitted one, and over a parameter's (X27) or a meet of them (X8), which is an error of its own
     // beside it (the header's restriction, not reported yet; PLAN G863).
     [Theory]
-    [InlineData("C18 r06", "func o<T>(x: ref/T) -> i32\n    T is Owned\n    return 0\nspecialize func o<Box>(x: ref/Box) -> i32 => 1", "specialize func o<Box>(x: ref/Box) -> i32 => 1")]
-    [InlineData("G888 X8", "func o2<T>(x: ref/i32, y: ref/i32, z: T) -> i32\n    T is Owned\n    return 0\nspecialize func o2<ref{x and y}/i32>(x: ref/i32, y: ref/i32, z: ref{x and y}/i32) -> i32 => 1", "specialize func o2<ref{x and y}/i32>(x: ref/i32, y: ref/i32, z: ref{x and y}/i32) -> i32 => 1")]
-    [InlineData("G888 X27", "func o2<T>(x: ref/i32, y: ref/i32, z: T) -> i32\n    T is Owned\n    return 0\nspecialize func o2<ref{x}/i32>(x: ref/i32, y: ref/i32, z: ref{x}/i32) -> i32 => 1", "specialize func o2<ref{x}/i32>(x: ref/i32, y: ref/i32, z: ref{x}/i32) -> i32 => 1")]
+    [InlineData("C18 r06", "func o<T is Owned>(x: ref/T) -> i32\n    return 0\nspecialize func o<Box>(x: ref/Box) -> i32 => 1", "specialize func o<Box>(x: ref/Box) -> i32 => 1")]
+    [InlineData("G888 X8", "func o2<T is Owned>(x: ref/i32, y: ref/i32, z: T) -> i32\n    return 0\nspecialize func o2<ref{x and y}/i32>(x: ref/i32, y: ref/i32, z: ref{x and y}/i32) -> i32 => 1", "specialize func o2<ref{x and y}/i32>(x: ref/i32, y: ref/i32, z: ref{x and y}/i32) -> i32 => 1")]
+    [InlineData("G888 X27", "func o2<T is Owned>(x: ref/i32, y: ref/i32, z: T) -> i32\n    return 0\nspecialize func o2<ref{x}/i32>(x: ref/i32, y: ref/i32, z: ref{x}/i32) -> i32 => 1", "specialize func o2<ref{x}/i32>(x: ref/i32, y: ref/i32, z: ref{x}/i32) -> i32 => 1")]
     public void AnInheritedConstraintThatIsUnknownIsUnproven(string row, string specialization, string located)
         => AssertRecords(row, specialization, [(located, Kimi.DiagnosticCode.UnprovenConstraint_Kd)]);
 

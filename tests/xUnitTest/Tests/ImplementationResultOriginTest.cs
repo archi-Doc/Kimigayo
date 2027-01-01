@@ -92,12 +92,12 @@ public class ImplementationResultOriginTest(ITestOutputHelper output)
     // not a pair layer's that the instance drops and the one below it or above it, nor two names that a clause ties to one input's slots, nor two
     // that the header writes as one: what it writes is compared with the contract, through the inherited Type of the input or result it names.
     [Theory]
-    [InlineData("a layer the base drops", Pair + "x: s{origin b}/ref{origin c}/i32, z: ref{b}/i32" + AtOwner + "x: ref/i32, z: ref/i32) -> ref/i32 => x", "UnprovenOriginRelation_Kd")]
-    [InlineData("a layer the base drops, valid", Pair + "x: s{origin b}/ref{origin c}/i32, z: ref{b}/i32" + AtOwner + "x: ref/i32, z: ref/i32) -> ref/i32 => z", null)]
-    [InlineData("a layer dropped under the input's own", Pair + "x: ref/s{origin b}/i32, z: ref{b}/i32" + AtOwner + "x: ref/i32, z: ref/i32) -> ref/i32 => x", "UnprovenOriginRelation_Kd")]
-    [InlineData("a layer dropped under the input's own, valid", Pair + "x: ref/s{origin b}/i32, z: ref{b}/i32" + AtOwner + "x: ref/i32, z: ref/i32) -> ref/i32 => z", null)]
-    [InlineData("the result restated by the input", Pair + "x: s{origin b}/ref{origin c}/i32, z: ref{b}/i32" + AtOwner + "x: ref/i32, z: ref/i32) -> ref{x}/i32 => x", "UnprovenOriginContract_Kd")]
-    [InlineData("a claimed relation", Pair + "x: s{origin b}/ref{origin c}/i32, z: ref{b}/i32" + AtOwner + "x: ref/i32, z: ref/i32) -> ref/i32\n        x outlives z\n        return z", "UnprovenOriginContract_Kd")]
+    [InlineData("a layer the base drops", Pair + "x: s{b}/ref/i32, z: ref{b}/i32" + AtOwner + "x: ref/i32, z: ref/i32) -> ref/i32 => x", "UnprovenOriginRelation_Kd")]
+    [InlineData("a layer the base drops, valid", Pair + "x: s{b}/ref/i32, z: ref{b}/i32" + AtOwner + "x: ref/i32, z: ref/i32) -> ref/i32 => z", null)]
+    [InlineData("a layer dropped under the input's own", Pair + "x: ref/s{b}/i32, z: ref{b}/i32" + AtOwner + "x: ref/i32, z: ref/i32) -> ref/i32 => x", "UnprovenOriginRelation_Kd")]
+    [InlineData("a layer dropped under the input's own, valid", Pair + "x: ref/s{b}/i32, z: ref{b}/i32" + AtOwner + "x: ref/i32, z: ref/i32) -> ref/i32 => z", null)]
+    [InlineData("the result restated by the input", Pair + "x: s{b}/ref/i32, z: ref{b}/i32" + AtOwner + "x: ref/i32, z: ref/i32) -> ref{x}/i32 => x", "UnprovenOriginContract_Kd")]
+    [InlineData("a claimed relation", Pair + "x: s{b}/ref/i32, z: ref{b}/i32" + AtOwner + "x: ref/i32, z: ref/i32) -> ref/i32\n        x outlives z\n        return z", "UnprovenOriginContract_Kd")]
     [InlineData("a specialization", Special + "x", "UnprovenOriginRelation_Kd")]
     [InlineData("a specialization, valid", Special + "z", null)]
     [InlineData("two tied names", TiedOverride + " => y", "UnprovenOriginRelation_Kd")]

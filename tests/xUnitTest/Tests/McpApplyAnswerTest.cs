@@ -733,7 +733,7 @@ public sealed class McpApplyAnswerTest : IAsyncLifetime
         {
             // It is not answered, but what it wrote is known, and so is that it wrote all: the next answer tells no change, and the candidate is the disk's.
             var (next, _) = await this.client.TryAsync(new { project = "App.kimiproj" });
-            Assert.Equal((Number(json), 0, 3), (Number(next), next.GetProperty("changed").GetProperty("count").GetInt32(), next.GetProperty("answer").GetInt32()));
+            Assert.Equal((Number(json), 0, 4), (Number(next), next.GetProperty("changed").GetProperty("count").GetInt32(), next.GetProperty("answer").GetInt32()));
             this.client.EndInput();
         }
 
@@ -840,7 +840,7 @@ public sealed class McpApplyAnswerTest : IAsyncLifetime
         Array.ForEach(files, x => this.Write(x, "// mine\n"));
         (json, text) = await this.Apply(s0, s3, files, []);
         Assert.Contains(" And 297 more.\n", text, StringComparison.Ordinal);
-        Assert.Contains("\nCHANGED (300): none is listed, for lack of room.\nThe next answer of try on the files names those that this one does not.\n", text, StringComparison.Ordinal);
+        Assert.Contains("\nCHANGED (300): none is listed, for lack of room.\nThe next answer on the files names those that this one does not.\n", text, StringComparison.Ordinal);
         string[] told = [.. json.GetProperty("documents").GetProperty("items").EnumerateArray().Select(static x => x.GetProperty("file").GetString()!)];
         Assert.InRange(told.Length, 40, 100);
         var rest = (await this.client.TryAsync(new { project = "App.kimiproj", mode = "Product" })).Json.GetProperty("changed");

@@ -4,15 +4,15 @@ using Kimi.Checking;
 
 namespace Kimi.Csp;
 
-/// <summary>What of a project may be edited on one state of it (settled design 6.1): the project's own sources in its folder, those that are there and
-/// those that can come. A lone <c>.kimi</c> is its project's only one.</summary>
+/// <summary>The project's own sources on one state of it, those that are there and those that can come, and which of them may be edited (settled design 6.1): those in its
+/// folder. A lone <c>.kimi</c> is its project's only one.</summary>
 internal sealed class EditableSources
 {
     private readonly Snapshot snapshot;
     private readonly string folder;
     private readonly bool lone;
     private readonly HashSet<string>? testSources;
-    private readonly EditReason? none;
+    private readonly Project? project;
 
     /// <summary>Initializes a new instance of the <see cref="EditableSources"/> class.</summary>
     /// <param name="snapshot">The state.</param>
@@ -23,31 +23,52 @@ internal sealed class EditableSources
         this.snapshot = snapshot;
         this.folder = Path.GetDirectoryName(snapshot.Input.Value)!;
         this.lone = lone;
-        this.none = lone ? null : project is null ? EditReason.ProjectNotLoaded :
+        this.project = project;
+        this.None = lone ? null : project is null ? EditReason.ProjectNotLoaded :
             DependencyConfiguration.Validate(project.ProjectFile, this.folder, out this.testSources).Count != 0 ? EditReason.ConfigurationRefused : null;
     }
 
-    /// <summary>Gets the project's own sources that are there, in command order; not where nothing of the project may be edited.</summary>
+    /// <summary>Gets why no source of the project is known; null where they are.</summary>
+    public EditReason? None { get; }
+
+    /// <summary>Gets the project's own sources that are there, in command order; none where no source is known.</summary>
     /// <returns>The documents, those outside the project's folder among them.</returns>
     public SourceIdentity[] All()
-        => [.. DependencyConfiguration.OwnSources(this.snapshot.Read(InputKey.Listing(this.folder, InputKey.SourcePattern)).Names!, this.testSources, true)
+        => this.None is not null ? [] : this.lone ? [this.snapshot.Input] : [.. DependencyConfiguration.OwnSources(this.snapshot.Read(InputKey.Listing(this.folder, InputKey.SourcePattern)).Names!, this.testSources, true)
             .Select(static x => SourceIdentity.FromPath(x.Path)).Where(x => this.snapshot.StateOf(x)?.Absent != true)];
+
+    /// <summary>Tells whether a source belongs to the tests alone.</summary>
+    /// <param name="file">The source, as the project spells it.</param>
+    /// <returns><see langword="true"/> for one of <c>TestSources</c>.</returns>
+    public bool IsForTests(SourceIdentity file) => this.testSources?.Contains(file.Value) == true;
+
+    /// <summary>Gets the names of the other modules that the project's sources can name: the library and the dependencies (SPEC 18.4.1), each with whether the tests alone can.</summary>
+    public IEnumerable<(string Name, bool ForTests)> Modules
+        => this.project?.ProjectFile is not { } file ? [(WrittenProject.Library, false)] : [(WrittenProject.Library, false), .. file.Dependencies.Keys.Select(static x => (x, false)), .. file.TestDependencies.Keys.Except(file.Dependencies.Keys).Select(static x => (x, true))];
 
     /// <summary>Tells why a file may not be edited.</summary>
     /// <param name="file">The file.</param>
     /// <param name="own">The file as the project spells it, where it is one of its sources.</param>
     /// <returns>The reason, or null where it may.</returns>
     public EditReason? Refuse(SourceIdentity file, out SourceIdentity own)
+        => this.Seek(file, out own) ?? (this.lone ? this.Behind(own.Value) :
+            SourceIdentity.Under(own.Value, this.folder) == 0 ? EditReason.OutsideTheProject : Solution.HasNoFileName(own.Value) ? EditReason.NoFileName : this.Behind(own.Value));
+
+    /// <summary>Tells why a file is no source of the project. One that may not be edited, since it lies elsewhere, can be a source all the same.</summary>
+    /// <param name="file">The file.</param>
+    /// <param name="own">The file as the project spells it, where it is one of its sources.</param>
+    /// <returns>The reason, or null where it is or can be one.</returns>
+    public EditReason? Seek(SourceIdentity file, out SourceIdentity own)
     {
         own = file;
-        if (this.none is { } reason)
+        if (this.None is { } reason)
         {
             return reason;
         }
 
         if (this.lone)
         {
-            return file != this.snapshot.Input ? EditReason.SecondFileOfALoneSource : this.Behind(file.Value);
+            return file != this.snapshot.Input ? EditReason.SecondFileOfALoneSource : null;
         }
 
         // A new file is one that the folder's listing would have.
@@ -63,7 +84,7 @@ internal sealed class EditableSources
         }
 
         own = SourceIdentity.FromPath(source);
-        return SourceIdentity.Under(source, this.folder) == 0 ? EditReason.OutsideTheProject : Solution.HasNoFileName(source) ? EditReason.NoFileName : this.Behind(source);
+        return null;
     }
 
     // Whether the file, or a folder between the project's and it, is a link now: then the file is elsewhere. The project's folder itself may be one.

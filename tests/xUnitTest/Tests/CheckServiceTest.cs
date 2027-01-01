@@ -230,6 +230,22 @@ public sealed partial class CheckServiceTest : IDisposable
         Assert.Equal([SourceIdentity.FromPath(input)], output.Sources.Select(static x => SourceIdentity.FromPath(x.Path)));
     }
 
+    // SPEC 23.2.2: a check in its caller's context leaves there the compilation that an accepted unit is generated from.
+    [Theory]
+    [InlineData(CheckMode.Product)]
+    [InlineData(CheckMode.Test)]
+    public void ACallersContextHoldsTheAcceptedCompilation(CheckMode mode)
+    {
+        var input = this.PathOf("main.kimi");
+        var inputs = new OverlayInputSource(new() { [input] = "#Test\nfunc works() => $expect(true)\n" });
+        Assert.Null(Project.Load(Kimigayo.CreateSilent(), null, input, inputs, TargetProfile.Windows.Target, out var project));
+        var context = new CheckContext(inputs);
+        var output = CheckService.Run(project!, TargetProfile.Windows.Target, mode, false, context, TestContext.Current.CancellationToken);
+        Assert.Equal((CheckOutcome.Completed, mode == CheckMode.Test), (output.Outcome, output.Accepted));
+        Assert.Equal(mode == CheckMode.Test ? 1 : 0, context.Compilation!.Tests.Cases.Count);
+        Assert.Equal(output.Accepted, context.Compilation.Generate(TextWriter.Null));
+    }
+
     // SPEC 23.1.2, 11.6 (DECISIONS G52-1; G812 ruling 174): a Property whose header query failed (its Type names it) still binds its accessor
     // bodies outside its frame, so a getter's own record is reported beside the cycle's and no later phase meets an unbound body.
     [Theory]
@@ -1091,6 +1107,32 @@ public sealed partial class CheckServiceTest : IDisposable
             {
                 Assert.Equal(pair, $"{pair.Split('=')[0]}={values![pair.Split('=')[0]].ToString()!.ToLowerInvariant()}");
             }
+        }
+    }
+
+    // SPEC 18.4.1, 19.2: the direct dependencies, each with the sources and the values that a check reads and prepares it with: its own settings and none of its user's. One of
+    // the tests that cannot be resolved takes none of the product's away.
+    [Theory]
+    [InlineData("fast={Bool=true}", "Aid", "Aid, for tests: aid.kimi, debug=true own=7", "Use: a.kimi b.kimi, debug=true fast=true")]
+    [InlineData("fast={Bool=true}", "Nowhere", "Use: a.kimi b.kimi, debug=true fast=true")]
+    [InlineData("os={Bool=true}", "Aid", "Aid, for tests: aid.kimi, not prepared", "Use: a.kimi b.kimi, not prepared")]
+    [InlineData("fast=true", "Aid")]
+    public void TheDependenciesOfAUnitAreThoseOfItsCheck(string setting, string aid, params string[] expected)
+    {
+        Write("Leaf", "leaf", setting, "a.kimi", "b.kimi");
+        Write("Aid", "aid", "own={Integer=7}", "aid.kimi");
+        var path = this.WriteProject("App", ("main.kimi", Valid), $"CompileTimeSettings={{root={{Bool=true}}}} TestDependencies={{Aid={{PackageId=\"aid\" PackageVersion=\"1\" Project=\"../{aid}/Aid.kimiproj\"}}}}", "Use={PackageId=\"leaf\" PackageVersion=\"1\" Project=\"../Leaf/Leaf.kimiproj\"}");
+        var inputs = TestInputs.Disk();
+        Assert.True(Project.TryCreate(Kimigayo.CreateSilent(), null, path, inputs, out var project, out _));
+        Assert.Equal(expected, CheckService.Dependencies(project, TargetProfile.Windows.Target, true, inputs, TestContext.Current.CancellationToken).Select(static x =>
+            $"{x.Name}{(x.ForTests ? ", for tests" : string.Empty)}: {string.Join(' ', x.Sources.Select(static y => Path.GetFileName(y.Value)))}, " +
+            (x.Conditions is null ? "not prepared" : string.Join(' ', x.Conditions.Where(static y => y.Key is "debug" or "root" or "own" or "fast").Select(static y => $"{y.Key}={y.Value.ToString()!.ToLowerInvariant()}")))));
+
+        void Write(string name, string id, string settings, params string[] files)
+        {
+            Directory.CreateDirectory(this.PathOf(name));
+            File.WriteAllText(Path.Combine(this.PathOf(name), name + ".kimiproj"), $"OutputKind=\"Library\" PackageId=\"{id}\" PackageVersion=\"1\" Targets={{\"{TargetProfile.Windows.Target}\"}} CompileTimeSettings={{{settings}}}");
+            Array.ForEach(files, x => File.WriteAllText(Path.Combine(this.PathOf(name), x), Valid));
         }
     }
 

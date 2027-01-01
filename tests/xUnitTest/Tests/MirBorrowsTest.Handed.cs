@@ -443,9 +443,9 @@ public sealed partial class MirBorrowsTest
     // As above, without an exclusive borrow (`f-repairs/specbound/p4/{q-org,e-day}-*`): Rel's Z publishes `p outlives q`, so its Y, a Cu{q}, may hold what t's p borrows. Where Rel itself states
     // it, a specialization may use the relation in its body (SPEC 8.13.2), and the caller keeps what it gives, also through a function that knows no Rel (`p3/{e-res,e-rmd}-*`).
     [Theory]
-    [InlineData("", "func pick<T>(t: ref/T, n: T.Y) -> T.Y\n    T is Two\n    return n@move", "pick(t@ref, Cu.init(k@ref))")]
-    [InlineData("    p outlives q\n", "func pick<T>(t: ref/T) -> T.Y\n    T is Two\n    return $abort(\"no\")\nspecialize func pick<Rel>(t: ref/Rel) -> Cu => Cu.init(t.x)", "pick(t@ref)")]
-    [InlineData("    p outlives q\n", "func pick<T>(t: ref/T) -> T.Y\n    T is Two\n    return $abort(\"no\")\nspecialize func pick<Rel>(t: ref/Rel) -> Cu => Cu.init(t.x)\nfunc mid<S>(t: ref/S) -> S.Y\n    S is Two\n    return pick(t)", "mid(t@ref)")]
+    [InlineData("", "func pick<T is Two>(t: ref/T, n: T.Y) -> T.Y\n    return n@move", "pick(t@ref, Cu.init(k@ref))")]
+    [InlineData("    p outlives q\n", "func pick<T is Two>(t: ref/T) -> T.Y\n    return $abort(\"no\")\nspecialize func pick<Rel>(t: ref/Rel) -> Cu => Cu.init(t.x)", "pick(t@ref)")]
+    [InlineData("    p outlives q\n", "func pick<T is Two>(t: ref/T) -> T.Y\n    return $abort(\"no\")\nspecialize func pick<Rel>(t: ref/Rel) -> Cu => Cu.init(t.x)\nfunc mid<S is Two>(t: ref/S) -> S.Y\n    return pick(t)", "mid(t@ref)")]
     public void AnAssociatedTypeOfACalleesConstraintMayHoldWhatOutlivesIt(string stated, string pick, string call)
     {
         string At(string use) => Records(
@@ -468,7 +468,7 @@ public sealed partial class MirBorrowsTest
             "contract K\n    associate Item\nstruct S {origin a, origin b}\n    Self is K\n    associate K.Item is Option<ref{b}/ref{a}/i32>\n    public var x: ref{a}/i32\n    public var y: ref{b}/i32\n" +
             "    public init(x: ref{a}/i32, y: ref{b}/i32)\n        self.x = x\n        self.y = y\ncontract Mark\ncontract Mz\ncontract No\ncontract K9\n" +
             "struct Wy<Y>\n    Self is Mark when Y is K\n    Self is Mz when Y is K\n    Self is K9\n    public var y: Y\n    public init(y: Y) => self.y = y@move\n" +
-            $"func mv<X>(d: uniq/X) -> ()\n    X is {clause}\n    return\nfunc go() -> i32\n    let k = 5\n    var m = 7\n    var d = Wy.init(S.init(m@ref, k@ref))\n    mv(d@uniq)\n    let p = d.y.y\n    m = 99\n    return p@follow\n" +
+            $"func mv<X is {clause}>(d: uniq/X) -> ()\n    return\nfunc go() -> i32\n    let k = 5\n    var m = 7\n    var d = Wy.init(S.init(m@ref, k@ref))\n    mv(d@uniq)\n    let p = d.y.y\n    m = 99\n    return p@follow\n" +
             "public func main() => ()\n"));
 
     // The owner's O-1214 (A), its second program (`rp-inst/cl/cl-join-none-v`): Pair<A, B> is Pair<V, V> at the call, by a Type argument of the call alone, and no condition of Same relates
