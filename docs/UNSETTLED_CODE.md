@@ -3912,3 +3912,10 @@ public func main()
 
 - **Case:** What a client reads last of an older answer, in the rest of it: more files change than an answer holds (400), one of them, F, is deleted and comes back as it was; the AI asks anew before it reads the first answer's rest, and then reads that rest, which says "F: gone". Later answers say nothing of F, since it stands as the server's record has it. No program does this, no text is lost: `apply` compares with what stands. (`artifacts/units/k-owner/csp/stage4a/review-landing1.md`, F4.)
 - **Why it is not fixed:** no program does this and nothing is lost. (Q-1944, 2027-01-01)
+
+## UC301 Two originals that only a premise makes one
+
+- **Program:** in `struct Box<T>` with `T is i32`, `item: ref/T` beside `item: ref/i32`, and a specialization of them: `artifacts/units/f-repairs/small2/rv/p/b43-slot-two-ref-q`.
+- **Right by SPEC:** invalid (8.2.3). 8.13.1 says "normalized structure" and not whether the header's identity premises count: 8.2.3 says yes, 9.1 can be read as no. The compiler says yes, as for an override (6.4.1).
+- **Today:** accepted until Q-1943, `AmbiguousBinding_Kd` since.
+- **Why it is not fixed:** each call of the two originals is ambiguous too, so nobody can use them. No harm. (Q-1943, 2027-01-01)

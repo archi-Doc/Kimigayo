@@ -43,7 +43,7 @@ group G
 
 Root functions admit explicit full specialization in the same SourceDocument execution scope ([§8.13](08-generics-constraints-and-contracts.md#813-explicit-full-function-specialization)); another document cannot specialize them.
 
-**rootgroup.** `rootgroup A.B` declares the nested group path `A.B` and is allowed only directly at the source root (including selected root directive items). Its path creates groups only; a segment naming an existing non-group Type or a named alias is a kind conflict ([§9.1](09-names-signatures-and-access.md#91-signatures)). A group the path creates has the access of an explicit group declaration with that path if one exists, and `private` otherwise.
+**rootgroup.** `rootgroup A.B` declares the nested group path `A.B` and is allowed only directly at the source root (including selected root directive items). Its path creates groups only; a segment naming an existing non-group Type or a named alias is a kind conflict ([§9.1](09-names-signatures-and-access.md#91-signatures)). A `rootgroup` states an access only by an access word, and only for the last group of its path; a `group` without such a word states `private`. A group has the access that its fragments ([§6.1.2](#612-container-fragments)) state, and `private` where none states one.
 
 **Nesting.** The root, groups and structs may contain groups, structs, enums, Contracts and named aliases; enums, Contracts, executable Blocks and conditional-conformance Blocks contain none. Depth has no language limit; an implementation limit is a Resource diagnostic. Membership adds no storage, outer instance, receiver, inheritance or conformance.
 
@@ -53,7 +53,7 @@ Root functions admit explicit full specialization in the same SourceDocument exe
 
 Group and struct declarations may be split into fragments, even within one file. Fragments with the same originating Kotonoha, parent, Name, kind and generic arity form one declaration (kind conflicts: [§9.1](09-names-signatures-and-access.md#91-signatures)); they never merge across Kotonoha libraries.
 
-Fragments must agree on generic parameter count, kinds, order and names, on modifiers (`open` included) and on access after defaults; conflicting access is an error. Either every struct fragment writes the same Origin header or none does, which declares no own slots ([§15.3.2](15-ownership-and-lifetime-analysis.md#1532-type-schemas-and-storage)). Members generated into an existing Container use the header of the Type they join.
+Fragments must agree on generic parameter count, kinds, order and names, on modifiers (`open` included) and on access after defaults; conflicting access is an error. A `rootgroup` without an access word states no access ([§6.1.1](#611-source-root-and-nested-containers)) and agrees with any. Either every struct fragment writes the same Origin header or none does, which declares no own slots ([§15.3.2](15-ownership-and-lifetime-analysis.md#1532-type-schemas-and-storage)). Members generated into an existing Container use the header of the Type they join.
 
 At most one fragment supplies the shared Constraints and Origin clauses, by its header, its Constraint region or both, even if the clauses would be identical; the other fragments write their generic parameters bare, and at most one supplies the base clause; each clause resolves in its own SourceDocument. A base clause's braces only reference visible Origins ([§15.3.1](15-ownership-and-lifetime-analysis.md#1531-origin-braces)).
 
