@@ -39,7 +39,7 @@ internal sealed partial class MirBorrows
     {
         var statements = this.body.Statements;
         MirDataflow.Grow(ref this.touched, statements.Length + this.body.Blocks.Length);
-        (this.touchCount, this.asks) = (0, false);
+        (this.touchCount, this.asks, this.lanes) = (0, false, 1);
         MirDataflow.Grow(ref this.asked, (moves.Paths.Length + 63) >> 6);
         this.asked.AsSpan(0, (moves.Paths.Length + 63) >> 6).Clear();
         var visitor = new Touching(this);
@@ -78,16 +78,20 @@ internal sealed partial class MirBorrows
         }
     }
 
-    // A Drop's touches (A3 5, R4-M6): what its destruction observes (dropUses), where a `drop` that it runs can use a Loan there.
+    // A Drop's touches (A3 5, R4-M6): what its destruction observes (dropUses), where a `drop` that it runs can use a Loan there; of the second lane where
+    // none is found and one may lie past the walk's bound, counted from the whole that the Drop destroys, or from the part itself.
     private void Dropped(MirPlace place, int block)
     {
         var (_, start, count) = this.droppings[block];
-        var observes = count > 0 && this.Observes(place, this.Location(block, this.body.Blocks[block].Count));
+        var location = this.Location(block, this.body.Blocks[block].Count);
+        var observes = count > 0 && this.Observes(place, location);
         foreach (ref readonly var use in CollectionsMarshal.AsSpan(this.dropUses).Slice(start, count))
         {
-            if (observes || use.Lane == Unsure)
+            if (observes || use.Lane == Unsure || this.deliveries[location].Deep)
             {
-                this.Touched(use.First, use.End, use.Lane);
+                var lane = observes ? use.Lane : Unsure;
+                this.lanes = lane == Unsure ? 2 : this.lanes;
+                this.Touched(use.First, use.End, lane);
                 this.asks |= use.Asks;
                 MirDataflow.Apply(this.asked, 1, use.First, use.End, set: use.Asks ? 1 : 0, clear: 0);
             }

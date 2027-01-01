@@ -107,7 +107,6 @@ internal sealed partial class MirBorrows
             types.CloseSite(site);
         }
 
-        this.lanes = this.dropUses.Exists(static x => x.Lane == Unsure) ? 2 : 1;
         this.Work += this.body.Blocks.Length + this.dropUses.Count;
     }
 

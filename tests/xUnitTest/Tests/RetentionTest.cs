@@ -853,7 +853,7 @@ public sealed partial class RetentionTest
     // SPEC 15.6.4, 15.6.6, IMPL 21.3.2 (G408B-10, G408B-11): beside a growing family, each level a new instance (D0<Box<T>> under D0<T>), the
     // calls are decided by their Origins, and none records a limit: a write before r's later use conflicts (the first and the third row), one
     // after it does not (their twins). What stays is each local's own: the generation limit where it holds the family, and the depth limit
-    // where its destruction, which no walk finishes, would decide a write (r holds x's Loan at `x = 3`) or meets a borrow of it (x).
+    // where its destruction, which no walk finishes, meets a borrow of it (x).
     [Theory]
     [InlineData(
         "struct W {origin s}\n    public var d: D0<S>\n    public var a: ref{s}/i32\nfunc make(x: ref{origin q}/i32) -> W{q} => $abort(\"x\")\n" +
