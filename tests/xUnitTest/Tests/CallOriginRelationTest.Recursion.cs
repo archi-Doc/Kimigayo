@@ -1,6 +1,5 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
-using Kimi;
 using Xunit;
 
 namespace XunitTest;
@@ -23,16 +22,16 @@ public partial class CallOriginRelationTest
     public void ARecursiveCallReadsNoPremiseAboutItsCallersOwnOrigin(string does, string body, string call)
         => CompilationTestHelper.AssertRecordsAtLines(does, Walk + body + (body.Contains(call, StringComparison.Ordinal) ? string.Empty : $"    {call}\n") + WalkMain, "NoApplicableOverload_Kd: " + call);
 
-    // Each is valid, and refused still (PLAN G4100): the argument's own premise does not fix the open Origin yet.
+    // The part that the header speaks of is the call's too, where the call hands it on (PLAN G4100).
     [Theory]
     [InlineData("P.(Kind).Part{origin a}", "x@move", "n@ref")]
     [InlineData("Option<P.(Kind).Part{origin a}>", "x@move", ".Some(n@ref)")]
     [InlineData("(P.(Kind).Part{origin a}, i32)", "x@move", "(n@ref, 1)")]
-    public void ARecursiveCallThatHandsItsPartOnIsNoInternalError(string part, string argument, string first)
+    public void ARecursiveCallHandsItsPartOn(string part, string argument, string first)
     {
         var program = "contract Kind\n    associate Part{origin s}\nstruct Word\n    Self is Kind\n    associate Part{origin s} is ref{s}/i32\n" +
             $"func walk<P>(x: {part}, left: i32) -> i32\n    P is Kind\n    P.(Kind).Part{{a}} is ref{{a}}/i32\n    return if left == 0 => 1 else => walk<P>({argument}, left - 1)\n" +
             $"public func main()\n    let n = 7\n    Console.writeLine(\"\\(walk<Word>({first}, 1))\")\n";
-        Assert.DoesNotContain(DiagnosticCorpus.Check(program).Diagnostics, static x => x.Code is nameof(DiagnosticCode.InternalInvariant_Kd) or nameof(DiagnosticCode.TypeMismatch_Kd));
+        CompilationTestHelper.AssertRecordsAtLines(part, program, string.Empty);
     }
 }
