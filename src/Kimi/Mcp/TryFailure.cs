@@ -40,7 +40,6 @@ internal enum RefusalReason : byte
     EditsWithStart,
     RepairOfAnotherCheck,
     NoSuchRepair,
-    NotToldYet,
     NeverStood,
     NotMadeFromIt,
     OtherDocuments,
@@ -113,7 +112,7 @@ internal sealed record FailedEdit(int? Proposal, int? Edit, TryFailureKind Failu
     public static FailedEdit Create(EditFailure x, SourceIdentity project, string number, int? proposal)
     {
         var folder = Path.GetDirectoryName(project.Value)!;
-        var file = Name(x.File);
+        var file = x.Module is { } module && x.File == project ? module : Name(x.File);
 
         // The client's own words, which may be long; the text in which a quotation was looked for, and the documents in which a name was.
         var name = DiagnosticText.Bound(x.Name ?? string.Empty).Text;
@@ -141,7 +140,7 @@ internal sealed record FailedEdit(int? Proposal, int? Edit, TryFailureKind Failu
     {
         EditReason.NoPlace => $"In state {number} {text} does not have this quotation. It must stand there character by character, blanks too; only the kinds of line ends count as one. No similar place was looked for.",
         EditReason.SeveralPlaces => Invariant($"{text} has this quotation {x.Found} times, and it must stand there exactly once. Quote more of the text around the place that you mean."),
-        EditReason.NoDeclaration => $"No declaration {name} {(x.Search!.Gaps.Length == 0 ? "stands" : "could be read")} in {searched}. {(x.Search.Gaps.Length == 0 ? string.Empty : $"That does not say that there is none: {AnswerText.Number(x.Search.Gaps.Length, "source")} could not be read whole. ")}A name begins at the outermost declaration, as in Group.Type.member. Similar names, the library and the dependencies were not searched: call look with {{\"name\":{McpProtocol.Json(LastName(name))}}} to find Names in the project.",
+        EditReason.NoDeclaration => $"No declaration {name} {(x.Search!.Gaps.Length == 0 ? "stands" : "could be read")} in {searched}. {(x.Search.Gaps.Length == 0 ? string.Empty : $"That does not say that there is none: {AnswerText.Number(x.Search.Gaps.Length, "source")} could not be read whole. ")}A name begins at the outermost declaration, as in Group.Type.member. Similar names were not searched: call look with {{\"name\":{McpProtocol.Json(LastName(name))}{(x.Module is null ? string.Empty : $",\"place\":{{\"module\":{McpProtocol.Json(x.Module)}}}")}}} to find Names in {x.Module ?? "the project, the library and the dependencies"}.",
         EditReason.SeveralDeclarations => Invariant($"{x.Found} declarations in {searched} have{(x.Search!.Gaps.Length == 0 ? string.Empty : ", or may have,")} the name {name}. Send the name behind the place that you mean; where there is none, quote its text."),
         EditReason.GivenByTheLanguage => $"No text declares {name}: the language gives it, as {x.Given}. The outline of its Type says so.",
         EditReason.ModuleNotRead => $"What {name} declares is not known in this state, since a check does not get as far as its sources. Call try, which says why.",

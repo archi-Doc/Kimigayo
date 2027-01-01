@@ -261,7 +261,7 @@ internal sealed class WrittenProject(Kimigayo kimigayo, Snapshot snapshot, Edita
     /// <param name="declaration">The name of a declaration, or null.</param>
     /// <returns>The place, by default the module; or why it is none, as where the sources of the module are not known.</returns>
     public (EditFailure? Failure, WrittenPlace? Place) Find(string module, SourceIdentity? document, string? declaration)
-        => this.Module(module)?.Find(document, declaration) ?? (new(0, EditReason.ModuleNotRead, snapshot.Input) { Name = module }, null);
+        => this.Module(module)?.Find(document, declaration) ?? (new(0, EditReason.ModuleNotRead, snapshot.Input) { Name = module, Module = module }, null);
 
     /// <summary>Finds a place. Without a document a declaration of the project goes first; then, as the code of the project has it, that of the module with which the name begins, or the
     /// library's, where no outermost declaration of the project has its first Name (SPEC 18.2.3).</summary>

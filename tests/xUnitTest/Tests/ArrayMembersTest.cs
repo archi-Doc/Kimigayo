@@ -273,6 +273,15 @@ public class ArrayMembersTest
         }
     }
 
+    // SPEC 4.7: a fixed array, which no declaration stands for, has its length and its indices, and neither of the other two.
+    [Theory]
+    [InlineData("length", "isize", true)]
+    [InlineData("indices", "ResolvedRange", true)]
+    [InlineData("isEmpty", "bool", false)]
+    [InlineData("capacity", "isize", false)]
+    public void AFixedArrayHasItsLengthAndItsIndicesAlone(string name, string result, bool has)
+        => Assert.Equal(has, MinimalEmissionTest.Analyze($"func f(p: ref/[2 of i32]) -> {result} => p.{name}").Binding.Result.IsComplete);
+
     // SPEC 15, 15.6: the element first or last lends keeps its loan on the Array while the result lives, so an exclusive call, an
     // element write or a Move of the Array meanwhile conflicts with it, and so does a Move of an owned object handle whose payload
     // lent it (SPEC 15.6.2: a Move reaches the loan across the own step).
