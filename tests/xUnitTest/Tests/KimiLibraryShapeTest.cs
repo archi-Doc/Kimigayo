@@ -36,7 +36,7 @@ public partial class KimiLibraryShapeTest
             "public func index<E, length N>(self: ref/[N of E], key: ref/isize) -> ref{self}/E"),
         (WitnessMembers.FixedArrayEntries, KimiDeclarationId.UniqIndexable,
             "public func indexUniq<E, length N>(self: uniq/[N of E], key: ref/isize) -> uniq{self}/E"),
-        (WitnessMembers.IntegerPosition, KimiDeclarationId.Position, "public func tryResolve<I>(self: I, length: isize) -> Option<isize>"),
+        (WitnessMembers.IntegerPosition, KimiDeclarationId.Position, "public func tryResolve<I is PrimitiveInteger>(self: I, length: isize) -> Option<isize>"),
         (WitnessMembers.String, KimiDeclarationId.Equatable, "func equals(self: ref/string, other: ref/string) -> bool"),
         (WitnessMembers.String, KimiDeclarationId.Comparable, "func compare(self: ref/string, other: ref/string) -> i32"),
         (WitnessMembers.BoolFormat, KimiDeclarationId.Utf8Format, "func format(self: ref/bool, writer: uniq/Utf8Writer) -> Result<(), BufferFull>"),
@@ -47,8 +47,8 @@ public partial class KimiLibraryShapeTest
         (WitnessMembers.F32Format, KimiDeclarationId.Utf8Format, "func format(self: ref/f32, writer: uniq/Utf8Writer) -> Result<(), BufferFull>"),
         (WitnessMembers.F64Format, KimiDeclarationId.Utf8Format, "func format(self: ref/f64, writer: uniq/Utf8Writer) -> Result<(), BufferFull>"),
         (WitnessMembers.String, KimiDeclarationId.Utf8Format, "func format(self: ref/string, writer: uniq/Utf8Writer) -> Result<(), BufferFull>"),
-        (WitnessMembers.WrappingFormat, KimiDeclarationId.Utf8Format, "func format<I>(self: ref/Wrapping<I>, writer: uniq/Utf8Writer) -> Result<(), BufferFull>"),
-        (WitnessMembers.IntegerFormat, KimiDeclarationId.Utf8Format, "func format<I>(self: ref/I, writer: uniq/Utf8Writer) -> Result<(), BufferFull>"),
+        (WitnessMembers.WrappingFormat, KimiDeclarationId.Utf8Format, "func format<I is PrimitiveInteger>(self: ref/Wrapping<I>, writer: uniq/Utf8Writer) -> Result<(), BufferFull>"),
+        (WitnessMembers.IntegerFormat, KimiDeclarationId.Utf8Format, "func format<I is PrimitiveInteger>(self: ref/I, writer: uniq/Utf8Writer) -> Result<(), BufferFull>"),
     ];
 
     // Code generation and the runtime call these bodiless functions by position: parameter order,
@@ -56,9 +56,9 @@ public partial class KimiLibraryShapeTest
     private static readonly (KimiDeclarationId Id, string Shape)[] CompilerFunctionShapes =
     [
         (KimiDeclarationId.TestTempDirectory, "public func tempDirectory() -> string"),
-        (KimiDeclarationId.MakeObj, "internal func makeObj<T>(value: T) -> obj/T\nT is ObjectPayload"),
-        (KimiDeclarationId.MakeRc, "internal func makeRc<T>(value: T) -> rc/T\nT is ObjectPayload"),
-        (KimiDeclarationId.MakeArc, "internal func makeArc<T>(value: T) -> arc/T\nT is ObjectPayload"),
+        (KimiDeclarationId.MakeObj, "internal func makeObj<T is ObjectPayload>(value: T) -> obj/T"),
+        (KimiDeclarationId.MakeRc, "internal func makeRc<T is ObjectPayload>(value: T) -> rc/T"),
+        (KimiDeclarationId.MakeArc, "internal func makeArc<T is ObjectPayload>(value: T) -> arc/T"),
         (KimiDeclarationId.Clone, "internal func clone<s/T>(value: ref/(s/T)) -> s/T\ns is rc or arc"),
         (KimiDeclarationId.ArrayWithCapacity, "public init(! capacity: isize)"),
         (KimiDeclarationId.ArrayRepeating, "public init(! repeating: T, count: isize)\nT is Copy"),
@@ -66,8 +66,8 @@ public partial class KimiLibraryShapeTest
         (KimiDeclarationId.RawRelease, "public unsafe func release<T>(storage: raw/T)"),
         (KimiDeclarationId.RawInitialize, "public unsafe func initialize<T>(storage: raw/T, value: T)"),
         (KimiDeclarationId.RawSlice, "public unsafe func slice<T> {origin s} (storage: raw/T, length: isize) -> Slice<T>{s}"),
-        (KimiDeclarationId.ViewStart, "internal unsafe func viewStart<P, R>(storage: P, start: isize) -> P\nR is PositionRange"), // The builder's Form (L2).
-        (KimiDeclarationId.RawReadVolatile, "public unsafe func readVolatile<T>(storage: raw/T) -> T\nT is PrimitiveInteger"),
+        (KimiDeclarationId.ViewStart, "internal unsafe func viewStart<P, R is PositionRange>(storage: P, start: isize) -> P"), // The builder's Form (L2).
+        (KimiDeclarationId.RawReadVolatile, "public unsafe func readVolatile<T is PrimitiveInteger>(storage: raw/T) -> T"),
     ];
 
     // The rows whose library holds a Condition (SPEC 19.2.1): `windows` does not hold (linux-x64's and none-x64's), `os == "none"`.
@@ -93,11 +93,11 @@ public partial class KimiLibraryShapeTest
         ("Storage.stride", "internal func stride<T>() -> isize", null),
         ("Storage.destroyValues", "internal unsafe func destroyValues<T>(storage: raw/u8, count: isize)", null),
         ("Storage.erasedReserve", "internal func erasedReserve(writer: uniq/Utf8Writer, minimum: isize) -> Result<WriteWindow{writer.target}, BufferFull>", null),
-        ("Storage.reserveDispatch", "internal func reserveDispatch<W>() -> raw/u8\nW is BufferWriter", null),
+        ("Storage.reserveDispatch", "internal func reserveDispatch<W is BufferWriter>() -> raw/u8", null),
         ("Storage.formatFloat", "internal func formatFloat(bits: u64 ! narrow: bool, destination: uniq/[24 of u8]) -> isize", null),
         ("Storage.formatInteger128", "internal func formatInteger128(value: u128 ! destination: uniq/[40 of u8]) -> isize", null),
         ("Raw.allocate", "public func allocate<T>(count: isize) -> raw/T", null),
-        ("Raw.writeVolatile", "public unsafe func writeVolatile<T>(storage: raw/T, value: T)\nT is PrimitiveInteger", null),
+        ("Raw.writeVolatile", "public unsafe func writeVolatile<T is PrimitiveInteger>(storage: raw/T, value: T)", null),
         ("Storage.argumentOutOfRange", "internal func argumentOutOfRange() -> Never", null),
         ("Storage.indexBounds", "internal func indexBounds() -> Never", null),
         ("Time.monotonicNanoseconds", "func monotonicNanoseconds() -> i64", NotWindows),
@@ -127,8 +127,8 @@ public partial class KimiLibraryShapeTest
         ("X86.writeCr4", "public unsafe func writeCr4(value: u64)", OsNone),
         ("X86.readMsr", "public unsafe func readMsr(index: u32) -> u64", OsNone),
         ("X86.writeMsr", "public unsafe func writeMsr(index: u32, value: u64)", OsNone),
-        ("X86.entry", "public unsafe func entry<H>() -> usize\nH is InterruptHandler", OsNone), // OSF3b's interrupt entries (IMPL 21.6).
-        ("X86.errorCodeEntry", "public unsafe func errorCodeEntry<H>() -> usize\nH is ErrorCodeHandler", OsNone),
+        ("X86.entry", "public unsafe func entry<H is InterruptHandler>() -> usize", OsNone), // OSF3b's interrupt entries (IMPL 21.6).
+        ("X86.errorCodeEntry", "public unsafe func errorCodeEntry<H is ErrorCodeHandler>() -> usize", OsNone),
     ];
 
     public static TheoryData<KimiDeclarationId> CatalogEntries
@@ -561,9 +561,9 @@ public partial class KimiLibraryShapeTest
                 "ResolvedRange: public func iterateUniq(self: uniq/Self) -> RangeIterator<isize>",
                 "Slice: public func iterateUniq(self: uniq/Self) -> SliceIterator<T>{source}",
                 "UniqSlice: public func sliceUniq(self: uniq/Self) -> UniqSlice<T>{self}",
-                "UniqSlice: public func sliceUniq<R>(self: uniq/Self, range: R) -> UniqSlice<T>{self}",
+                "UniqSlice: public func sliceUniq<R is PositionRange>(self: uniq/Self, range: R) -> UniqSlice<T>{self}",
                 "UniqSlice: public func indexUniq(self: uniq/Self, key: ref/isize) -> uniq{self}/T",
-                "UniqSlice: internal func indexPositionUniq<P>(self: uniq/Self, key: P) -> uniq{self}/T",
+                "UniqSlice: internal func indexPositionUniq<P is Position>(self: uniq/Self, key: P) -> uniq{self}/T",
             ],
             covered);
     }
@@ -599,11 +599,11 @@ public partial class KimiLibraryShapeTest
     [InlineData(KimiDeclarationId.StorageReleaseDictionary, "internal unsafe func releaseDictionary(handle: raw/DictionaryStorage.Handle)")]
     [InlineData(KimiDeclarationId.DictionaryStorageInitialize, "unsafe func initialize(handle: raw/Handle)")]
     [InlineData(KimiDeclarationId.StorageArrayCapacity, "internal func arrayCapacity<E>(value: ref/Array<E>) -> isize")]
-    [InlineData(KimiDeclarationId.DictionaryStorageCapacity, "internal func capacity<K, V>(value: ref/Dictionary<K, V>) -> isize")]
+    [InlineData(KimiDeclarationId.DictionaryStorageCapacity, "internal func capacity<K is Equatable, V>(value: ref/Dictionary<K, V>) -> isize")]
     [InlineData(KimiDeclarationId.TextHeap, "public func heap(capacity: isize) -> HeapBuffer")]
-    [InlineData(KimiDeclarationId.TextWriter, "public func writer<W>(destination: uniq/W) -> Utf8Writer\nW is BufferWriter")] // R8-W2 b2-1.
-    [InlineData(KimiDeclarationId.TextToString, "public func toString<T>(value: ref/T) -> string\nT is Utf8Format")]
-    [InlineData(KimiDeclarationId.TextTryFormat, "public func tryFormat<T, length N>(\nvalue: ref/T, destination: uniq/[N of u8]\n) -> Result<Utf8Slice{destination}, BufferFull>\nT is Utf8Format")]
+    [InlineData(KimiDeclarationId.TextWriter, "public func writer<W is BufferWriter>(destination: uniq/W) -> Utf8Writer")] // R8-W2 b2-1.
+    [InlineData(KimiDeclarationId.TextToString, "public func toString<T is Utf8Format>(value: ref/T) -> string")]
+    [InlineData(KimiDeclarationId.TextTryFormat, "public func tryFormat<T is Utf8Format, length N>(\nvalue: ref/T, destination: uniq/[N of u8]\n) -> Result<Utf8Slice{destination}, BufferFull>")]
     [InlineData(KimiDeclarationId.WriteLineUtf8, "public func writeLine(text: Text.Utf8Slice)")]
     [InlineData(KimiDeclarationId.WriteLine, "public func writeLine(text: ref/string) => Console.writeLine(Text.utf8(text))")]
     public void OperationBodiesKeepTheirHeaders(KimiDeclarationId id, string header)
@@ -630,7 +630,7 @@ public partial class KimiLibraryShapeTest
     [InlineData("WriteWindow", "append", "public func append(self: uniq/Self, bytes: Slice<u8>) -> Result<(), BufferFull>")]
     [InlineData("WriteWindow", "limit", "public func limit(self: owner/Self, maximum: isize) -> Self{self.source}")]
     [InlineData("WriteWindow", "commit", "public func commit(self: owner/Self) -> isize")]
-    [InlineData("Utf8Writer", "write", "public func write<T>(self: uniq/Self, value: ref/T) -> Result<(), BufferFull>\nT is Utf8Format")]
+    [InlineData("Utf8Writer", "write", "public func write<T is Utf8Format>(self: uniq/Self, value: ref/T) -> Result<(), BufferFull>")]
     [InlineData("Utf8Writer", "status", "public func status(self: ref/Self) -> Result<(), BufferFull>")]
     [InlineData("Text", "fixed", "public func fixed<length N>(destination: uniq/[N of u8]) -> FixedBuffer")]
     [InlineData("Text", "utf8", "public func utf8(text: ref/string) -> Utf8Slice")]
@@ -756,13 +756,13 @@ public partial class KimiLibraryShapeTest
     [InlineData("Storage.FixedOwnedRemainder", "internal struct FixedOwnedRemainder<E, A>\ninternal var storage: InlineStorage<A>\ninternal var position: isize = 0\ninternal var count: isize\ndrop")]
     [InlineData("UniqSlice", "public struct UniqSlice<T> {origin source}\ninternal let storage: raw/T\ninternal let count: isize\ninternal let loan: Loan<uniq{source}/T>")]
     [InlineData("ResolvedRange", "public struct ResolvedRange\npublic let start: isize\npublic let end: isize")]
-    [InlineData("FromEnd", "public struct FromEnd<T>\npublic let offset: T")]
-    [InlineData("Range", "public struct Range<S, E>\npublic let start: S\npublic let end: E")]
-    [InlineData("ClosedRange", "public struct ClosedRange<S, E>\npublic let start: S\npublic let end: E")]
+    [InlineData("FromEnd", "public struct FromEnd<T is PrimitiveInteger>\npublic let offset: T")]
+    [InlineData("Range", "public struct Range<S is Position, E is Position>\npublic let start: S\npublic let end: E")]
+    [InlineData("ClosedRange", "public struct ClosedRange<S is Position, E is Position>\npublic let start: S\npublic let end: E")]
     [InlineData("Start", "public struct Start")]
     [InlineData("End", "public struct End")]
     [InlineData("Loan", "public struct Loan<T>")]
-    [InlineData("Wrapping", "public struct Wrapping<T>")]
+    [InlineData("Wrapping", "public struct Wrapping<T is PrimitiveInteger>")]
     [InlineData("BufferFull", "public struct BufferFull")]
     [InlineData("WriteWindow", "public struct WriteWindow {origin source}\nlet state: raw/u8\nlet start: isize\npublic var written: isize\npublic var remaining: isize\nlet loan: Loan<uniq{source}/u8>")]
     [InlineData("Utf8Writer", "public struct Utf8Writer {origin target}\nlet destination: raw/u8\nlet dispatch: raw/u8\nlet kind: WriterDestination\nvar failed: bool\ninternal var hint: isize\nvar pending: raw/u8\nvar pendingLength: isize\nlet loan: Loan<uniq{target}/u8>")]
@@ -790,6 +790,24 @@ public partial class KimiLibraryShapeTest
         }
 
         Assert.Equal(shape, string.Join('\n', lines));
+    }
+
+    // SPEC 4.9.6, 15.6.6: a library Type's `drop` observes only what destroying the Type's arguments does (MirTypes.Observation), since these, all
+    // the library Types with one, have no Origin of their own and state no premise on an argument, by which the body could call a member of it.
+    [Theory]
+    [InlineData("")]
+    [InlineData("x86_64-unknown-linux-musl")]
+    [InlineData("x86_64-unknown-none")]
+    public void ADroppedLibraryTypeKnowsNothingOfItsArguments(string target)
+    {
+        var dropped = Within(LibraryOf(target).Library.Kotonoha.RootKoto).Where(static x => x.Members.Any(static m => m is FunctionKoto { IsDestructor: true })).ToArray();
+        Assert.Equal(
+            ["ArrayOwningIterator", "Storage.DictionaryOwnedRemainder", "Storage.FixedOwnedRemainder", "Text.HeapBuffer"],
+            dropped.Select(Path).Order(StringComparer.Ordinal));
+        Assert.All(dropped, static x => Assert.False(x.HasOriginHeader));
+        Assert.All(dropped.SelectMany(static x => x.ConstraintNodes), static x => Assert.True(x.IsAssociatedConstraint || x.Left is IdentifierNameKoto { IdentifierName: "Self" }, x.ToString()));
+
+        static IEnumerable<DeclarationContainerKoto> Within(DeclarationContainerKoto container) => container.NestedContainers.SelectMany(static x => Within(x).Prepend(x));
     }
 
     // SPEC 22.1: the compiler manages these representations, so their declarations store nothing.

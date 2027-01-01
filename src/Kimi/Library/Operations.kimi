@@ -26,16 +26,13 @@ internal group Operations
 
     #Lang("MakeObj")
     #Intrinsic("MakeObj")
-    internal func makeObj<T>(value: T) -> obj/T
-        T is ObjectPayload
+    internal func makeObj<T is ObjectPayload>(value: T) -> obj/T
     #Lang("MakeRc")
     #Intrinsic("MakeRc")
-    internal func makeRc<T>(value: T) -> rc/T
-        T is ObjectPayload
+    internal func makeRc<T is ObjectPayload>(value: T) -> rc/T
     #Lang("MakeArc")
     #Intrinsic("MakeArc")
-    internal func makeArc<T>(value: T) -> arc/T
-        T is ObjectPayload
+    internal func makeArc<T is ObjectPayload>(value: T) -> arc/T
     #Lang("Clone")
     #Intrinsic("Clone")
     internal func clone<s/T>(value: ref/(s/T)) -> s/T

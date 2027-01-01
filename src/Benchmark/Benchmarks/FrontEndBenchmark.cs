@@ -18,8 +18,7 @@ public class FrontEndBenchmark
                     if index < 0
                         return fallback
                     return values[index]
-        func transform<T>(value: T) -> T
-            T is Comparable
+        func transform<T is Comparable>(value: T) -> T
             let pair: (T, T) = (value, value)
             let text = "result: \(pair.0)"
             return value
@@ -41,8 +40,7 @@ public class FrontEndBenchmark
                 return
             drop
                 return
-        func transform<length N, T>(values: [N of T]) -> [N of T]
-            T is Comparable
+        func transform<length N, T is Comparable>(values: [N of T]) -> [N of T]
             require valid else => return fallback
             let visit = func[values@ref, var count](x) => x
             let value = match choice
