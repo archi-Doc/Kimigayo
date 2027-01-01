@@ -74,7 +74,7 @@ public partial class LayoutAttributeBindingTest
             Assert.Equal(BindingRequirement.None, type.FailureOf());
             var conflicting = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<AttributeKoto>().Single(static x => x.FailureOf() != BindingRequirement.None);
             var key = Assert.Single(c.Binding.FailureCauses(type)!);
-            Assert.Equal(conflicting.KeyOf(Kimi.Diagnostics.DiagnosticRequirement.Binding(conflicting.FailureOf())), key);
+            Assert.Equal(conflicting.KeyIn(c.StoreOf(conflicting), Kimi.Diagnostics.DiagnosticRequirement.Binding(conflicting.FailureOf())), key);
             var codes = CompilationTestHelper.BindingErrors(c).Select(x => x.Code).Order(StringComparer.Ordinal);
             Assert.Equal(["ConflictingLayout_Kd", "MissingOriginBinding_Kd"], codes);
         }

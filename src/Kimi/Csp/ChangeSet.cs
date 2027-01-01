@@ -52,6 +52,13 @@ internal enum EditReason : byte
 /// <param name="Text">The new text; empty where there is none.</param>
 internal abstract record DocumentEdit(SourceIdentity File, string Text)
 {
+    /// <summary>Gives the edits of a repair.</summary>
+    /// <param name="repair">The repair.</param>
+    /// <param name="sources">The source table of the unit whose result offers it, which alone its edits use.</param>
+    /// <returns>The edits in the repair's order; each may be of another document.</returns>
+    public static DocumentEdit[] Of(RepairCandidate repair, CheckSourceEntry[] sources)
+        => Array.ConvertAll<RepairEdit, DocumentEdit>(repair.Edits, x => new Splice(SourceIdentity.FromPath(sources[x.Source].Path), x.Span, x.Text));
+
     /// <summary>The text takes the one place where the document has a quotation.</summary>
     internal sealed record Replace(SourceIdentity File, string Quotation, string Text) : DocumentEdit(File, Text);
 
