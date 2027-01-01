@@ -138,15 +138,7 @@ public sealed partial class Binding
         var shown = origins.Count;
         var callables = Array.ConvertAll(handed.ToArray(), callable => this.CallableNodes(callable, Node, shown, meets, copies, view));
         var groups = this.AbstractNames(callee, types, written, view).ConvertAll(x => x.Select(y => Node(y, adds: true)).Distinct().ToArray());
-
-        foreach (var type in written)
-        {
-            foreach (var name in this.NamesOf(type))
-            {
-                Node(name, adds: true); // In a Type argument alone too: the proof of `T is Fresh<X>` relates what T has to what `x: X` has.
-            }
-        }
-
+        written.ToArray().SelectMany(this.NamesOf).ToList().ForEach(x => Node(x, adds: true)); // In a Type argument alone too: the proof of `T is Fresh<X>` relates what T has to what `x: X` has.
         var related = origins.Count; // By these declarations: what those around a handed callable state of its names is no part of the contract (SPEC 15.6.4), so its own alone relates them.
         var given = Array.ConvertAll(handed.ToArray(), callable => Array.ConvertAll(callable.Row == HandedRow.Visible ? this.NamesGiven(CallableCore(callable.Instance)!, view) : [], Name));
         if (origins.Count > TyCtxt.FlowBound)
