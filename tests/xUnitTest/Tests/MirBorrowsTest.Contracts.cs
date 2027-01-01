@@ -217,7 +217,7 @@ public sealed partial class MirBorrowsTest
 
     // SPEC 15.2.3, 15.6.4 (PLAN G4178): the implementation of a requirement and a specialization know what a projection is, `ref{i}/i32` here, so where a contract
     // places one above an Origin, as `Cursor<L>{at}` does, a Loan that its subject holds may come there. Not where the contract places none above it, nor where a
-    // premise gives the projection a Type that names no Origin of its subject (`Plain`) or makes it Owned (`Kept`, `Whole`); one that is another projection of the
+    // premise makes the projection Owned, by its Type (`Plain`) or by its word (`Kept`, `Whole`); one that is another projection of the
     // subject says nothing less (`Twin`). Fail-before on dev bfb6af037: no row had a record.
     [Theory]
     [InlineData("Listing", "mark(t@ref, c@uniq)", "ComparisonLoanConflict_Kd y = 5")]

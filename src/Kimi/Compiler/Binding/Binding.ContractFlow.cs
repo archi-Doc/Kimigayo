@@ -1079,8 +1079,8 @@ public sealed partial class Binding
         flow.Held = [.. held.Values.OfType<BoundType>().Distinct()];
         return closure.EdgeCount > edges;
 
-        // What a part stores. Its own atom goes with an argument that brings nothing, whose Loans an unseen body may put there too: else it has what stands at an Origin that the asking body's caller
-        // chose, and that lasts to the end of the body; each other argument has a position of its own.
+        // What a part stores. Its own atom goes with an argument that brings nothing, whose Loans an unseen body may put there too; each other argument has a position of its own. A Loan that
+        // stands at that atom alone, a name that the list was given through its `uniq`, goes with it, where SPEC 15.6.4 frees the argument only: harm that stays (PLAN, `desk1-i`).
         void Bring(BoundType type, BoundType open, int shorter, OriginPremiseRule rule, BorrowPattern cases)
         {
             foreach (var stored in new StoredOrigins(this, type, ref environment.At, environment.Comparison))
