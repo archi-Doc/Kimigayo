@@ -395,8 +395,8 @@ public sealed partial class Binding
         }
         else if (parts.Count > start)
         {
-            this.fitReadings.Clear();
             this.FormCallFitRows(start, pattern, null, false, context);
+            this.fitReadings.Clear();
         }
 
         parts.RemoveRange(start, parts.Count - start);
