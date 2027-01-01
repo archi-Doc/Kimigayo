@@ -786,7 +786,7 @@ public partial class OriginRedesignTest
     [InlineData("    return run(func [s] (z)\n        let c = mk(s)\n        return c@move\n    , a)", "")]
     [InlineData("    let n = run(func [s] (z)\n        let c = mk(s)\n        return c@move\n    , b)\n    s = b\n    return n", "")]
     [InlineData("    let n = run(func [s] (z)\n        let c = mk(s)\n        return c@move\n    , a)\n    s = b\n    return n", "UnprovenOriginRelation_Kd 13:16")]
-    [InlineData("    var t = b\n    return run(func [s] (z) => mk(s), t)", "UnprovenOriginRelation_Kd 12:35")]
+    [InlineData("    var t = b\n    return run(func [s] (z) => mk(s), t)", "")] // as where t is captured too (Q-1918)
     [InlineData("    var t = a\n    return run(func [s, t] (z) => mk(s), t)", "")]
     public void AnInvariantResultIsAskedInTheClosuresBody(string lines, string records) => Assert.Equal(records, Placed(InvariantAsked + lines));
 
