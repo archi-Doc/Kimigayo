@@ -2072,6 +2072,7 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G4168** (a question of SPEC: a region whose candidate is `static`, for the condition of a path) by Q-1870 (W-778, DECISIONS R7-M908), by the owner's word (DECISIONS Q160).
   - **G4169** (a holder that begins empty was refused) by Q-1870 (W-778, DECISIONS R7-M908), but for G4295 and G4296.
   - **G4172** (VALID programs refused: a method of a struct in a `var` whose clause names an Origin of the struct in a Contract's argument) by Q-1870 (W-778, DECISIONS R7-M908).
+  - **G4286** (harm: a wrong value at O0 and O2; over a pair `s/T` one instance of a generic function ran another's code) by Q-1929 (W-778, DECISIONS R7-M909): row `FunctionCodegenTest.ATupleOverAPairsTargetHasItsShimInEachInstance`.
 - **Run through by the Middle on 01-01 (dev W-769, W-770), closed with W-773** (`artifacts/units/harm-rows-m/{plan,table}.md`):
   - **G1700** its VALID forms are accepted and right: `x[0]`, `x[^1]` and a `for` over `x: ref/T` with `T is Array<i32>` (`artifacts/units/harm-rows-m/p/{g1700-v,g1700-for-v}`, natives 45 and 9), and `x: T` by value (`artifacts/units/f-repairs/pairnull/rows/g1700-val-v`, dev W-770).
   - **G1788** `artifacts/units/harm-rows-m/w/g1788-hiddenV`, all that was open, is accepted; `artifacts/units/harm-rows-m/w/g1788-{hiddenI,keyedStoreV,keyedStoreI}` and `artifacts/units/b-efamily/p/{uc-first,uc-locv}-i` are refused, rightly by the row's own words.
