@@ -58,8 +58,8 @@ internal enum RunPhase : byte
     Running,
 }
 
-/// <summary>How a run ended: the choice names no case, and nothing was built; each chosen case was run, and its outcome says how it ended; the compiler did not build the program; the run was stopped, and a case
-/// that never began says <c>cancelled</c>; or the host itself failed.</summary>
+/// <summary>How a run ended: the choice names no case, and nothing was built; each chosen case was run, and its outcome says how it ended; the compiler did not
+/// build the program; the run was stopped, and a case that never began says <c>cancelled</c>; or the host itself failed.</summary>
 internal enum RunEnd : byte
 {
     NoneChosen,
