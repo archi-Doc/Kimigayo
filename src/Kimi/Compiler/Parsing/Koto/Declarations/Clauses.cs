@@ -3,7 +3,7 @@
 namespace Kimi.Compiler.Parsing;
 
 // The items of a declaration's body that say what its use may rely on (SPEC F.6, F.7): its Constraints, Origin clauses and effect bounds, its associated
-// Types and its conditional conformances. Readers: the record of written declarations, which takes their places.
+// Types and its conditional conformances. Readers: Hover's header, and the record of written declarations, which takes their places.
 // Input: a declaration's node behind its parse. Output: the nodes of its clauses, each kind in its own order.
 // Invariants: a Constraint on a Type slot stands in the signature, which shows it, and is none of these (SPEC 8.2.1); what a directive excludes is none of Of's: no check reads it (SPEC 19.4); only the reader of a text as it is written asks for it (InDirectives).
 
