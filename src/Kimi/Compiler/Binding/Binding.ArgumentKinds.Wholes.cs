@@ -6,17 +6,17 @@ namespace Kimi.Compiler;
 
 // WholeEvidence (SPEC 10.5.1 "a slot that takes the whole literal", 10.8 Solving, 4.3.1 Places; PLAN G924 AF-2, design-bareslot; the
 // owner's O-316 (a), O-341 (a), O-346 (a)): the evidence a slot gets from the parts it takes whole.
-// - Responsibility: the one meet of every whole at a bare slot (a Tuple, array, fill or Dictionary literal, a mixed range, or a join
-//   with such a source, at a position whose pattern is a slot no fixed binding solves) for one candidate's or one Case construction's
-//   pass, gathered from every argument and the slot's binding from the other evidence together (order-free; G378), then bound.
+// - Responsibility: the one meet of every whole at a slot, bare or at a pair layer (`s/T`, `s/V`) (a Tuple, array, fill or Dictionary
+//   literal, a mixed range, or a join with such a source, at a position whose slot no fixed binding solves) for one candidate's or one
+//   Case construction's pass, gathered from every argument and the slot's binding from the other evidence together (order-free; G378), then bound.
 // - Inputs: the wholes the evidence walk records (SlotSolution.InferComposite: the slot and the position's parts), the walks'
 //   positions (AddPartsAt, AddResultPart: a join's sources flattened, Never dropped), the slot's binding in the frame, and in the late
 //   pass each part's own Type (DefaultOf: O-341 (a)'s OwnType, written by DefaultArguments).
-// - Outputs: per bare slot, the Type met order-free from every whole (SPEC 4.3.1: a typed part's Type at its place, the literals' formed
+// - Outputs: per slot, the Type met order-free from every whole (SPEC 4.3.1: a typed part's Type at its place, the literals' formed
 //   Type in the skeleton a standing Type fixes), recorded through Infer as one of the slot's evidence bindings at a
 //   covariant position (SlotBinding, polarity 1 by 4.3.1), so the call's one solve values its Origins with the slot's other bindings
-//   (SPEC 10.8, R7-M73), a contravariant Origin in which they differ a variable of that solve (PlaceEvidence); the candidate inapplicable
-//   where the places disagree in structure.
+//   (SPEC 10.8, R7-M73; at a pair layer as the temporary that it is there, TemporaryBorrow), a contravariant Origin in which they differ
+//   a variable of that solve (PlaceEvidence); the candidate inapplicable where the places disagree in structure.
 // - Invariants: a whole is a tree of places (its root; a Tuple component; an array's or fill's one element place shared by every
 //   element; a Dictionary's key and value places). At a place the typed parts meet as 14.9.2 step 2 finds a common Type, its sentence on
 //   safe reference layers over one read Type with or without a literal beside them (SelectCommonType; the owner's O-352 (a)); a part's Type, or the slot's binding, at a place stands at each place below it (4.3.1 Places, ruling 27), and the Types at
@@ -30,7 +30,7 @@ namespace Kimi.Compiler;
 //   argument's binding; no binding of a whole with no expected Type; no second gatherer of a whole's evidence.
 public sealed partial class Binding
 {
-    // The wholes recorded by the evidence walk at a bare slot, per pass (SlotSolution.BindWholes reads and removes those since its mark).
+    // The wholes recorded by the evidence walk at a slot or a pair layer, per pass (SlotSolution.BindWholes reads and removes those since its mark).
     private readonly List<(BoundType? Slot, Koto Part)> wholes = new();
 
     // Whether a literal holds a part of Type Never at any depth of its literal parts (LiteralPart).
@@ -213,7 +213,13 @@ public sealed partial class Binding
 
                 // SPEC 10.5.1 bullet 2, 10.2.2 item 1: a slot that the own Types' steps bind takes the whole's Type as one of their bindings,
                 // which must agree (Infer); none of the others stands at its places.
-                var standing = late && this.Left.Contains(OwnSlot(slot, this.SlotOwner)) ? null : this.FrameType(slot);
+                // SPEC 10.8 (Semantics), 10.2 row 2: at a pair layer, the original `s/T` or `s/V` over a slot, a literal gives the target alone, which the
+                // other evidence there must agree with, and is under the layer that another argument tells the temporary that it is at any `ref/U`. Where
+                // none tells it, one whose parts all have Types makes `s` `owner` at once, and one with a part that waits is read after the expected result.
+                var target = TryPairLayer(slot, out _, out var below) ? below : null;
+                var own = OwnSlot(slot.Kind == BoundTypeKind.Parameter ? slot : below, this.SlotOwner);
+                var given = this.FrameType(slot);
+                var standing = target is null ? (late && this.Left.Contains(own) ? null : given) : late || given is not null ? this.FrameType(target) : null;
                 for (var j = i; j < wholes.Count; j++)
                 {
                     if (ReferenceEquals(wholes[j].Slot, slot))
@@ -227,14 +233,20 @@ public sealed partial class Binding
                 var site = this.EvidencePlace(first);
                 var type = binding.PlaceType(place, binding.positionParts.Count, standing, late, site, ref conflict);
                 this.KeepPlace(site);
+                var literal = binding.PartsShape(place, binding.positionParts.Count) ?? first;
                 binding.ClosePosition(place);
                 if (type is not null && !late)
                 {
-                    this.Frame.SetWhole(OwnSlot(slot, this.SlotOwner)); // Read by the call contract (SPEC 7.4.4), a refused candidate's too.
+                    this.Frame.SetWhole(own); // Read by the call contract (SPEC 7.4.4), a refused candidate's too.
                 }
 
                 // SPEC 4.3.1, 10.8 (G378): the formed Type is one of the slot's evidence bindings at a covariant position (polarity 1, nothing
                 // computed).
+                if (target is not null && type is not null && binding.Materialization(PositionValue(literal), given ?? this.AdaptationPattern(slot, literal).Type, this.Scope) is not null)
+                {
+                    type = binding.TemporaryBorrow(PositionValue(literal), type);
+                }
+
                 bound &= conflict == ComparisonFailureKind.None && (type is null || binding.Infer(slot, type, this.Solve, this.Frame, lengths: true, relateLater: true));
             }
 

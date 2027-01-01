@@ -870,8 +870,7 @@ public sealed partial class Binding
                     return plain || this.InferComposite(binding.ExpectedTypeOf(pattern), start, end, late);
                 case PartKind.Typed when type is not null && !late:
                 case PartKind.Call when typed && !late && binding.NamesOpenSlot(pattern, this.Fixed, default):
-                    return this.InferAdaptedParts(pattern, type, start, end) &&
-                        (binding.PartsShape(start, end) is null || this.InferComposite(binding.ExpectedTypeOf(pattern), start, end, late));
+                    return this.InferAdaptedParts(pattern, type, start, end) && this.InferUntyped(pattern, start, end);
                 case PartKind.Call when typed && !late:
                     for (var i = start; i < end; i++)
                     {
@@ -893,6 +892,31 @@ public sealed partial class Binding
                 default:
                     return true;
             }
+        }
+
+        // SPEC 10.5.1 ¶2, 10.2.2 item 1, 4.3.1 Places: the aggregate parts beside the typed parts of a position, whose meet the pattern has taken
+        // (InferAdaptedParts), at the value's expected Type. At a layer the typed parts may be borrows, no parts of the place below it: there they
+        // stand by the slot's binding alone.
+        private bool InferUntyped(BoundType pattern, int start, int end)
+        {
+            var binding = this.Binding;
+            if (binding.PartsShape(start, end) is null)
+            {
+                return true;
+            }
+
+            var own = binding.positionParts.Count;
+            for (var i = start; i < end; i++)
+            {
+                if (pattern.Kind is not (BoundTypeKind.Semantics or BoundTypeKind.SemanticsApplication) || binding.TypedPositionPart(binding.positionParts[i].Node!) is null)
+                {
+                    binding.positionParts.Add(binding.positionParts[i]);
+                }
+            }
+
+            var inferred = this.InferComposite(binding.ExpectedTypeOf(pattern), own, binding.positionParts.Count, late: false);
+            binding.ClosePosition(own);
+            return inferred;
         }
 
         // The late pass of the literals and aggregate parts beside the typed parts of a position, at the complete Type that they bound.
@@ -1030,7 +1054,7 @@ public sealed partial class Binding
         }
 
         // SPEC 10.8, 4.3.1, 4.6.2: a Tuple or array literal or a mixed range, part by part at their places (EvidencePlaces: an array's
-        // one element place; PLAN G1841, G978); at a bare slot the whole, recorded for WholeEvidence (BindWholes). A composite at
+        // one element place; PLAN G1841, G978); at a bare slot, a pair's original and `s/V` the whole, recorded for WholeEvidence (BindWholes). A composite at
         // `ref/T` borrows its temporary, whose Origin binds the input's: it gives no evidence at the borrow, and it is an owner value at
         // any T. A join position of aggregates goes by their child positions likewise (SPEC 10.5.1, 14.9.2), and its temporary is the
         // join's (PositionValue).
@@ -1043,21 +1067,22 @@ public sealed partial class Binding
 
             var source = KotoHelper.UnwrapParentheses(part);
 
-            if (source is RangeKoto mixed && IsMixedRange(mixed) && pattern.Kind != BoundTypeKind.Parameter)
+            var taker = pattern.Kind == BoundTypeKind.SemanticsApplication ? pattern.Components[0] : pattern; // At `s/V` the slot V takes it (SPEC 10.8, Semantics).
+            if (source is RangeKoto mixed && IsMixedRange(mixed) && taker.Kind != BoundTypeKind.Parameter)
             {
                 return this.InferMixedRange(pattern, mixed, late);
             }
 
-            if (pattern.Kind == BoundTypeKind.Parameter)
+            if (taker.Kind == BoundTypeKind.Parameter)
             {
                 // SPEC 10.5.1, 10.8 Solving (WholeEvidence): a whole at a slot no fixed binding solves is gathered with the slot's
                 // other wholes and evidence and bound once, at the pass's end (BindWholes); an earlier argument's binding never shapes it.
                 // SPEC 4.3.1 Places, 10.1 step 4, 10.8: a slot the expected result filled (Filled) takes no whole, and in the late pass
                 // only a slot that steps 3 and 4 left unbound (Left) takes its literals whole; a slot they bound gives the parts their
                 // expected Type, as a fixed binding does.
-                var fixedType = FixedPattern.Of(binding, pattern, this.Fixed, default).Type;
-                var solved = ReferenceEquals(fixedType, pattern) ? this.FrameType(pattern) : fixedType;
-                var open = OwnSlot(pattern, this.SlotOwner) is >= 0 and var slot && !this.FixedSlot(slot) &&
+                var fixedType = FixedPattern.Of(binding, taker, this.Fixed, default).Type;
+                var solved = ReferenceEquals(fixedType, taker) ? this.FrameType(taker) : fixedType;
+                var open = OwnSlot(taker, this.SlotOwner) is >= 0 and var slot && !this.FixedSlot(slot) &&
                     (solved is null || (!this.Filled.Contains(slot) && (!late || this.Left.Contains(slot))));
                 if (open)
                 {
@@ -1069,7 +1094,10 @@ public sealed partial class Binding
                             binding.wholes.Add((pattern, whole));
                         }
                     }
+                }
 
+                if (open || pattern.Kind == BoundTypeKind.SemanticsApplication)
+                {
                     return true;
                 }
 
