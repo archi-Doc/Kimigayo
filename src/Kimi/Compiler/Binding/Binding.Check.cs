@@ -6,7 +6,7 @@ using Kimi.Diagnostics;
 namespace Kimi.Compiler;
 
 // The end of a Binding pass (Check; DECISIONS BU-81, refining R2b-D2).
-// - Responsibility: the pass's failure producers (the definition obligations, the Closures' carried walks at Final, the needed
+// - Responsibility: the pass's failure producers (the definition obligations, the needed
 //   conformance paths and capability sites, the call and runtime-test Constraint checks, the part prerequisites, Unvisited to
 //   Unresolved); in a Final pass, then, the HIR of the
 //   pass's modules (PublishPass: the library pass's the library module, the program pass's the source modules) and H1's TransferRequired judgment over it

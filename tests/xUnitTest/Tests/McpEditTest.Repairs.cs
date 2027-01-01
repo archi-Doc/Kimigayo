@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Kimi.Checking;
 using Kimi.Csp;
 using Kimi.Mcp;
@@ -90,6 +91,9 @@ public sealed partial class McpEditTest
             Project C:/work/App/App.kimiproj, target x86_64-pc-windows-msvc, Debug false. Files are named from C:/work/App.
             Product: accepted, 0 errors, 0 warnings.
             Test: accepted, 0 errors, 0 warnings.
+            COMPARED with state #1:
+            Product: 0 stayed, 0 new, 1 no longer reported.
+            Test: 0 stayed, 0 new, 1 no longer reported.
 
             NOT CHECKED (1):
             - Nothing was built or run.
@@ -100,6 +104,16 @@ public sealed partial class McpEditTest
             -     let kept = name
             +     let kept = name@move
 
+            DIAGNOSTICS: none.
+
+            NO LONGER REPORTED (1), as state #1 has them, at their places there, without repairs, notes and related places:
+            1. error TransferRequired_Kd, Language, in Product and Test
+            main.kimi:2:16 to 2:20
+            A bare Place is never moved; @move is the only spelling that transfers it
+            2 |     let kept = name
+              |                ^^^^ name cannot be read as a Copy value
+            facts: target = name
+
             REPAIRED (1), each as state #1 offers it; what it requires was open there, and the check above is its only proof:
             repair Repair.Transfer: Append @move to transfer name to the binding kept (place = name, target = the binding kept)
               main.kimi:2:20 to 2:20: insert '@move'
@@ -107,9 +121,7 @@ public sealed partial class McpEditTest
               requires: UsageLegality, the edited operation and every later use of name satisfy the initialization, Loan and lifetime conditions
               as an edit: {"repair":"#1:x86_64-pc-windows-msvc:false:Product:1:1"}
 
-            DIAGNOSTICS: none.
-
-            FILES READ (3): not listed. For their names and SHA-256 call try with {"project":"C:/work/App/App.kimiproj","base":"#2","start":"files:1"}
+            FILES READ (3): not listed. For their names and SHA-256 call try with {"project":"C:/work/App/App.kimiproj","base":"#2","from":"#1","start":"files:1"}
 
             """.ReplaceLineEndings("\n"),
             this.Neutral(text, Number(base_)));
@@ -170,7 +182,7 @@ public sealed partial class McpEditTest
         Assert.StartsWith(Number(made), left, StringComparison.Ordinal);
         var (last, _) = await client.TryAsync(new { project = "lone.kimi", target = Linux, @base = Number(made), edits = new object[][] { [new { repair = left }] } });
         Assert.Equal((true, 0), (last.GetProperty("accepted").GetBoolean(), last.GetProperty("warnings").GetInt32()));
-        Assert.DoesNotContain("unsafe", last.GetRawText()[last.GetRawText().IndexOf("\"given\"", StringComparison.Ordinal)..last.GetRawText().IndexOf("\"repaired\"", StringComparison.Ordinal)], StringComparison.Ordinal);
+        Assert.DoesNotContain("unsafe", last.GetRawText()[last.GetRawText().IndexOf("\"given\"", StringComparison.Ordinal)..last.GetRawText().IndexOf("\"diagnostics\"", StringComparison.Ordinal)], StringComparison.Ordinal);
 
         Assert.Equal("1 of 2 edits cannot be made on state #1, so none was. 2 Overlap 1", Failed(await Try(new { repair = offered[0] }, new { repair = offered[1] })));
         Assert.Equal("1 of 4 edits cannot be made on state #1, so none was. 4 Overlap 2", Failed(await Try(
@@ -316,12 +328,12 @@ public sealed partial class McpEditTest
             Assert.Equal([place], Edited((await client.TryAsync(new { project = "App", target = Linux, @base = state, edits = new object[][] { [new { repair }] } })).Json));
         }
 
-        // All of them at once: what was made is told in parts, as any list is, and goes on with the candidate's number.
+        // All of them at once: what was made is told in parts, behind what was found, and goes on with the candidate's number.
         (part, text) = await client.TryAsync(new { project = "App", target = Linux, @base = state, edits = new object[][] { [.. offered.Select(static x => new { repair = x })] } });
-        Assert.Contains($"EDITED (all {count + 1}), REPAIRED (1 to ", text, StringComparison.Ordinal);
+        Assert.Contains($"EDITED (all {count + 1}), NO LONGER REPORTED (1 to ", text, StringComparison.Ordinal);
         Assert.True(part.GetProperty("accepted").GetBoolean());
         var made = Repaired(part).ToList();
-        Assert.InRange(made.Count, 1, count);
+        Assert.Empty(made);
         for (var parts = 1; part.GetProperty("part").TryGetProperty("next", out var next); parts++)
         {
             Assert.InRange(parts, 1, 20);
@@ -354,7 +366,7 @@ public sealed partial class McpEditTest
         var (kinds, made) = (new HashSet<string>(), 0);
         Directory.CreateDirectory(this.At("there"));
         this.Write("other.kimi", string.Empty);
-        var (here, there) = (new TryTool(this.directory), new TryTool(this.At("there")));
+        var (here, there) = (new TryTool(new(this.directory)), new TryTool(new(this.At("there"))));
         for (var i = 0; i < programs.Length; i++)
         {
             var name = $"p{i}.kimi";
@@ -367,7 +379,7 @@ public sealed partial class McpEditTest
                 this.Write("there/" + name, Apply(programs[i], repair.GetProperty("edits")));
                 var (candidate, said) = Call(here, new { project = name, target = Windows, @base = state, edits = new object[][] { [new { repair = text }] } });
                 var (written, _) = Call(there, new { project = name, target = Windows });
-                Assert.Equal((Number(written), written.GetProperty("units").GetRawText(), written.GetProperty("diagnostics").GetRawText()), (Number(candidate), candidate.GetProperty("units").GetRawText(), candidate.GetProperty("diagnostics").GetRawText()));
+                Assert.Equal((Number(written), written.GetProperty("units").GetRawText(), Listed(written)), (Number(candidate), candidate.GetProperty("units").GetRawText(), Listed(candidate)));
                 Assert.Equal(repair.GetRawText(), Assert.Single(candidate.GetProperty("repaired").GetProperty("items").EnumerateArray()).GetRawText());
                 Assert.Contains($"\n  as an edit: {{\"repair\":\"{text}\"}}\n", said, StringComparison.Ordinal);
                 Assert.StartsWith("RepairOfAnotherCheck: ", Refused(Call(here, new { project = name, target = Linux, @base = state, edits = new object[][] { [new { repair = text }] } })), StringComparison.Ordinal);
@@ -387,6 +399,10 @@ public sealed partial class McpEditTest
             sent?.Invoke();
             return (JsonElement.Parse(json), text);
         }
+
+        // Every diagnostic in full, without the words of a comparison and without the order that they give.
+        static string Listed(JsonElement json) => json.GetProperty("diagnostics").GetProperty("count").GetRawText() +
+            (json.GetProperty("diagnostics").TryGetProperty("items", out var items) ? string.Join('\n', items.EnumerateArray().Select(static x => Regex.Replace(x.GetRawText(), "\"(stayed|new)\":\\[[^]]*\\],", string.Empty)).Order(StringComparer.Ordinal)) : string.Empty);
 
         // The places are lines and characters of the program; the edits stand in their order.
         static string Apply(string program, JsonElement edits)
