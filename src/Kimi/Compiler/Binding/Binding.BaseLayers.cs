@@ -18,7 +18,7 @@ namespace Kimi.Compiler;
 //   bound, that struct's chain ends there. Another declaration's names, bound meanwhile, read them.
 // - Ends: a chain is a function of the declarations, so it is periodic and BaseWalk ends it; a clause that names no struct ends it.
 // - clausesBindable and ClausesOpen, with bindingLaterClauses, and their readers stay (RetainLayerOutlives' deferredLayers,
-//   PairSlotCondition's assertion, PairSlotCases' Unsettled, the early object forms, the InheritedConformances accessors and
+//   AddRow's assertion, PairSlotCases' Unsettled, the early object forms, the InheritedConformances accessors and
 //   AlsoAssociated's early read; DECISIONS R7-M348, R7-M640, PLAN G2437).
 // - Prohibited: a guard, depth bound or visited set in a reader; a judgment of a base here (ValidateBaseDeclaration owns them).
 public sealed partial class Binding
