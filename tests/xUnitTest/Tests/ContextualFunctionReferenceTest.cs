@@ -14,7 +14,7 @@ namespace XunitTest;
 public class ContextualFunctionReferenceTest(ITestOutputHelper output)
 {
     private const string Functions = "func choose(value: i32) -> i32 => value + 1\nfunc choose(value: bool) -> bool => value\n";
-    private const string Apply = "func apply<T, F>(value: T, action: ref/F) -> T\n    F is Callable<(T) -> T>\n    return action(value@move)\n";
+    private const string Apply = "func apply<T, F is Callable<(T) -> T>>(value: T, action: ref/F) -> T\n    return action(value@move)\n";
 
     [Theory]
     [InlineData(false, false)]
@@ -37,7 +37,7 @@ public class ContextualFunctionReferenceTest(ITestOutputHelper output)
     [Fact]
     public void CommonOuterContextSelectsTheReferenceOnce()
     {
-        const string Source = "alias One\nalias Two\n" + Functions + "internal group One\n    internal func apply<T, F>(value: T, action: ref/F) -> T\n        F is Callable<(T) -> T>\n        return action(value@move)\ninternal group Two\n    internal func apply<T, F>(value: T, action: ref/F, extra: i32 = 0) -> T\n        F is Callable<(T) -> T>\n        return value@move\n" +
+        const string Source = "alias One\nalias Two\n" + Functions + "internal group One\n    internal func apply<T, F is Callable<(T) -> T>>(value: T, action: ref/F) -> T\n        return action(value@move)\ninternal group Two\n    internal func apply<T, F is Callable<(T) -> T>>(value: T, action: ref/F, extra: i32 = 0) -> T\n        return value@move\n" +
             "require apply(action: choose, value: 41@i32) == 42 else => $abort(\"common\")";
         ScalarEmissionTest.EmitFixture("ContextualReferenceCommon", Source, string.Empty);
     }
@@ -114,7 +114,7 @@ public class ContextualFunctionReferenceTest(ITestOutputHelper output)
     [Fact]
     public void ReferencesAndAnonymousFunctionsShareOneCompletionPass()
     {
-        const string Source = Functions + "func combine<T, F, G>(value: T, first: ref/F, second: ref/G) -> T\n    F is Callable<(T) -> T>\n    G is Callable<(T) -> T>\n    return second(first(value@move))\nrequire combine(second: func (x) => x + 1, first: choose, value: 40) == 42 else => $abort(\"mixed\")";
+        const string Source = Functions + "func combine<T, F is Callable<(T) -> T>, G is Callable<(T) -> T>>(value: T, first: ref/F, second: ref/G) -> T\n    return second(first(value@move))\nrequire combine(second: func (x) => x + 1, first: choose, value: 40) == 42 else => $abort(\"mixed\")";
         ScalarEmissionTest.EmitFixture("ContextualReferenceMixed", Source, string.Empty);
     }
 
@@ -129,14 +129,14 @@ public class ContextualFunctionReferenceTest(ITestOutputHelper output)
         ScalarEmissionTest.EmitFixture("ContextualReferenceGeneric", Source, string.Empty);
     }
 
-    private const string Select = "func select<F>(action: ref/F) -> i32\n    F is Callable<(i32) -> i32>\n    return action(41)\n";
+    private const string Select = "func select<F is Callable<(i32) -> i32>>(action: ref/F) -> i32\n    return action(41)\n";
 
     // SPEC 10.5: the outer candidates are compared without the waiting reference; the winner's fixed call signature then
     // selects the reference, even though another candidate's signature would select a different function.
     [Fact]
     public void DifferingOuterReferenceContextsSelectThroughTheWinner()
     {
-        const string Source = "alias One\nalias Two\n" + Functions + "internal group One\n    internal func select<F>(action: ref/F) -> i32\n        F is Callable<(i32) -> i32>\n        return action(41)\ninternal group Two\n    internal func select<F>(action: ref/F, extra: i32 = 0) -> bool\n        F is Callable<(bool) -> bool>\n        return action(true)\n" +
+        const string Source = "alias One\nalias Two\n" + Functions + "internal group One\n    internal func select<F is Callable<(i32) -> i32>>(action: ref/F) -> i32\n        return action(41)\ninternal group Two\n    internal func select<F is Callable<(bool) -> bool>>(action: ref/F, extra: i32 = 0) -> bool\n        return action(true)\n" +
             "require select(choose) == 42 else => $abort(\"winner\")";
         var c = MinimalEmissionTest.Analyze(Source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
@@ -148,8 +148,8 @@ public class ContextualFunctionReferenceTest(ITestOutputHelper output)
     [Fact]
     public void DifferingContextsThatDoNotRankAreAmbiguous()
     {
-        var c = MinimalEmissionTest.Analyze("alias One\nalias Two\n" + Functions + "internal group One\n    internal func select<F>(action: ref/F, extra: i32 = 0) -> i32\n        F is Callable<(i32) -> i32>\n        return action(41)\n" +
-            "internal group Two\n    internal func select<F>(action: ref/F, other: i64 = 0) -> bool\n        F is Callable<(bool) -> bool>\n        return action(false)\nlet result = select(choose)");
+        var c = MinimalEmissionTest.Analyze("alias One\nalias Two\n" + Functions + "internal group One\n    internal func select<F is Callable<(i32) -> i32>>(action: ref/F, extra: i32 = 0) -> i32\n        return action(41)\n" +
+            "internal group Two\n    internal func select<F is Callable<(bool) -> bool>>(action: ref/F, other: i64 = 0) -> bool\n        return action(false)\nlet result = select(choose)");
         Assert.False(c.Binding.Result.IsComplete);
         Assert.Contains(c.Binding.Issues, x => x.Code == DiagnosticCode.AmbiguousBinding_Kd);
         Assert.DoesNotContain(c.Binding.Issues, x => x.Code == DiagnosticCode.Unsupported_Kd);
@@ -162,8 +162,8 @@ public class ContextualFunctionReferenceTest(ITestOutputHelper output)
     [InlineData("func (x) => x + 1")]
     public void WaitingSlotsOfDifferentModesSelectNothing(string argument)
     {
-        var c = MinimalEmissionTest.Analyze(Functions + "func run<F>(action: ref/F) -> i32\n    F is Callable<(i32) -> i32>\n    return action(4)\n" +
-            "func run<F>(action: F, other: bool = true) -> i32\n    F is Callable<owner, (i32) -> i32>\n    return action@move(5)\nlet result = run(" + argument + ")");
+        var c = MinimalEmissionTest.Analyze(Functions + "func run<F is Callable<(i32) -> i32>>(action: ref/F) -> i32\n    return action(4)\n" +
+            "func run<F is Callable<owner, (i32) -> i32>>(action: F, other: bool = true) -> i32\n    return action@move(5)\nlet result = run(" + argument + ")");
         Assert.False(c.Binding.Result.IsComplete);
         Assert.Contains(c.Binding.Issues, x => x.Code == DiagnosticCode.ParameterShapeMismatch_Kd);
         Assert.Contains(c.Binding.Issues, x => x.Code == DiagnosticCode.AmbiguousBinding_Kd);
@@ -181,7 +181,7 @@ public class ContextualFunctionReferenceTest(ITestOutputHelper output)
     [Fact]
     public void WaitingReferencesSupplyNoOuterResultEvidence()
     {
-        var c = MinimalEmissionTest.Analyze(Functions + "func produce<R, F>(action: ref/F) -> R\n    F is Callable<(i32) -> R>\n    return action(41)\nlet result = produce(choose)");
+        var c = MinimalEmissionTest.Analyze(Functions + "func produce<R, F is Callable<(i32) -> R>>(action: ref/F) -> R\n    return action(41)\nlet result = produce(choose)");
         Assert.False(c.Binding.Result.IsComplete);
         Assert.DoesNotContain(KotoTree.Walk(c.Kotonoha.RootKoto), x => x is IdentifierNameKoto { IdentifierName: "choose" } name && HirTables.TypeOf(name) is { Kind: BoundTypeKind.FunctionItem });
     }

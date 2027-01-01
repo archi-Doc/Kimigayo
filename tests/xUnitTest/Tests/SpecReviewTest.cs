@@ -45,13 +45,13 @@ public class SpecReviewTest
         => Assert.NotEmpty(TestDiagnostics.Of(Parse("func f()\n    -> i32\n    => 1")));
 
     [Theory]
-    [InlineData("func store<T>(value: ref{origin b}/T, other: ref{origin a}/T)\n    b outlives a\n    ()")]
+    [InlineData("func store<T>(value: ref/T, other: ref/T)\n    value outlives other\n    ()")]
     [InlineData("struct Holder<T> {origin stored, origin other}\n    other outlives static\n    let value: ref{stored}/T")]
     public void OriginBoundsParseAndRoundTrip(string source)
     {
         var parsed = ParseSuccess(source);
         var text = ParseTestHelper.Unparse(parsed);
-        Assert.Contains(source.Contains("func", StringComparison.Ordinal) ? "b outlives a" : "other outlives static", text);
+        Assert.Contains(source.Contains("func", StringComparison.Ordinal) ? "value outlives other" : "other outlives static", text);
         Assert.Equal(text, ParseTestHelper.Unparse(ParseSuccess(text)));
     }
 
@@ -71,9 +71,9 @@ public class SpecReviewTest
     }
 
     [Theory]
-    [InlineData("func f<T>(x: ref{origin a}/T, y: ref{origin b}/T)\n    b outlives a\n    ()", true)]
-    [InlineData("func f<T>(x: ref{origin a}/T)\n    a outlives static\n    ()", true)]
-    [InlineData("func f<T>(x: ref{origin a}/T, y: ref{origin b}/T)\n    b outlives missing\n    ()", false)]
+    [InlineData("func f<T>(x: ref/T, y: ref/T)\n    y outlives x\n    ()", true)]
+    [InlineData("func f<T>(x: ref/T)\n    x outlives static\n    ()", true)]
+    [InlineData("func f<T>(x: ref/T, y: ref/T)\n    y outlives missing\n    ()", false)]
     public void OriginRelationsResolveOnlyExistingBinders(string source, bool valid)
     {
         var c = Compilation.CreateForTest();
@@ -85,7 +85,7 @@ public class SpecReviewTest
     public void UnboundedOriginsStillBindCompletely()
     {
         var c = Compilation.CreateForTest();
-        c.Kotonoha.AddSource(new SourceDocument("origins.kimi", "func f<T>(x: ref{origin a}/T, y: ref{origin b}/T) => ()"));
+        c.Kotonoha.AddSource(new SourceDocument("origins.kimi", "func f<T>(x: ref/T, y: ref/T) => ()"));
         Assert.True(c.Bind().IsComplete, string.Join(", ", c.Binding.Issues.Select(x => x.Code)));
     }
 }

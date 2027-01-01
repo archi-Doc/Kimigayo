@@ -12,7 +12,7 @@ public class LocalRegionCompositionTest
     private const string Values = "let a = 1\nlet b = 2\n";
     private const string Cell = "struct Cell {origin source}\n    public var item: ref{source}/i32\n    public init(item: ref{source}/i32) => self.item = item\n";
     private const string Put = "func put<T>(slot: uniq/T, value: T) => slot@follow = value@move\n";
-    private const string None = "func none() -> Option<ref{origin source}/i32> => .None\n";
+    private const string None = "func none {origin source} () -> Option<ref{source}/i32> => .None\n";
     private const string Box = "struct Box<T>\n    public var item: T\n    public init(item: T) => self.item = item@move\n";
 
     [Theory]

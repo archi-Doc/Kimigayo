@@ -93,7 +93,7 @@ public class ReferenceDiagnosticTest
     [InlineData(true)]
     public void ARequirementReferenceCanBeStoredAndCalled(bool called)
     {
-        var source = "func order<T>(a: ref/T, b: ref/T) -> i32\n    T is Comparable\n    let c = T.compare\n    return " + (called ? "c(a, b)" : "0") + "\n()";
+        var source = "func order<T is Comparable>(a: ref/T, b: ref/T) -> i32\n    let c = T.compare\n    return " + (called ? "c(a, b)" : "0") + "\n()";
         Assert.Empty(DiagnosticCorpus.Check(source).Diagnostics);
     }
 
@@ -101,7 +101,7 @@ public class ReferenceDiagnosticTest
     public void ErasingARequirementAsksNothingOfItsSignatureTypes()
     {
         // SPEC 7.7.4: a Function Item has no environment, so its erasure asks nothing; as the callable itself it is Owned only by its signature (15.2.3).
-        const string Source = "func need<F>(f: F) -> i32\n    F is Owned\n    return 0\nfunc order<T>(a: ref/T, b: ref/T) -> i32\n    T is Comparable\n    let c: (ref/T, ref/T) -> i32 = T.compare\n    return c(a, b)\n()";
+        const string Source = "func need<F is Owned>(f: F) -> i32\n    return 0\nfunc order<T is Comparable>(a: ref/T, b: ref/T) -> i32\n    let c: (ref/T, ref/T) -> i32 = T.compare\n    return c(a, b)\n()";
         Assert.Empty(DiagnosticCorpus.Check(Source).Diagnostics);
         var asked = Source.Replace("return c(a, b)", "return need(T.compare)", StringComparison.Ordinal);
         var error = Assert.Single(DiagnosticCorpus.Check(asked).Diagnostics);
@@ -216,7 +216,7 @@ public class ReferenceDiagnosticTest
         var related = Assert.Single(error.Related!);
         Assert.Equal(("declaration", "Origin slot", new SourceSpan(Source.IndexOf("{origin a}", StringComparison.Ordinal) + 8, 1)), (related.Role, related.Label, related.Span!.Value));
         Assert.Empty(DiagnosticCorpus.Check(Head + "    public func make(value: ref{a}/i32) -> Holder{a} => Holder.init(value)\n" + Tail).Diagnostics);
-        Assert.Empty(DiagnosticCorpus.Check(Head + "    public func make(value: ref{a}/i32) -> Holder{origin a2}\n        a2 outlives a\n        a outlives a2\n        return Holder.init(value)\n" + Tail).Diagnostics);
+        Assert.Empty(DiagnosticCorpus.Check(Head + "    public func make {origin a2} (value: ref{a}/i32) -> Holder{a2}\n        a2 outlives a\n        a outlives a2\n        return Holder.init(value)\n" + Tail).Diagnostics);
     }
 
     // SPEC 15.3.1, 15.3.2 (R7-E5 b2-set; PLAN G1375): a signature's second declared Origin of one name relates the first, which it repeats; the first
@@ -332,8 +332,8 @@ public class ReferenceDiagnosticTest
     // the outer declaration it repeats instead reported relations the program never wrote (UnprovenOriginRelation_Kd "requires
     // h.a == static", InvalidOriginBinding_Kd at a Field's clause).
     [Theory]
-    [InlineData(Holder + "func run(h: ref/Holder{origin x}, g: ref/Holder{origin y}) -> i32\n    let k: (ref/Holder{origin y}, Option<ref{y}/ref{x}/i32>) = (h, .None)\n    return k.0.peek()\nlet n = 3\nlet h = Holder.init(n@ref)\nrequire run(h@ref, h@ref) == 3 else => $abort(\"run\")", "y}, Option")]
-    [InlineData(Holder + "func run(h: ref/Holder{origin x}) -> i32\n    let k: ref/Holder{origin x} = h\n    let j: ref{x}/i32 = k.item\n    return j@follow\n" + RunTail, "x} = h")]
+    [InlineData(Holder + "func run {origin x, origin y} (h: ref{x}/Holder{x}, g: ref{y}/Holder{y}) -> i32\n    let k: (ref/Holder{origin y}, Option<ref{y}/ref{x}/i32>) = (h, .None)\n    return k.0.peek()\nlet n = 3\nlet h = Holder.init(n@ref)\nrequire run(h@ref, h@ref) == 3 else => $abort(\"run\")", "y}, Option")]
+    [InlineData(Holder + "func run {origin x} (h: ref{x}/Holder{x}) -> i32\n    let k: ref/Holder{origin x} = h\n    let j: ref{x}/i32 = k.item\n    return j@follow\n" + RunTail, "x} = h")]
     [InlineData(Holder + "struct Box {origin a}\n    public let item: ref{a}/i32\n\n    public init(item: ref{a}/i32) => self.item = item\n\n    public func make(value: ref{a}/i32) -> Holder{origin a}\n        a outlives a\n        return Holder.init(value)\nlet n = 3\nrequire n == 3 else => $abort(\"n\")", "a}\n        a outlives")]
     public void ARepeatedOriginRestsItsUsesOnTheDuplicate(string source, string set)
     {
@@ -351,7 +351,7 @@ public class ReferenceDiagnosticTest
     [InlineData("bool) = (h, 3)", nameof(DiagnosticCode.TypeMismatch_Kd), "3)\n    return")]
     public void ARepeatedOriginKeepsIndependentProblems(string rest, string code, string at)
     {
-        var source = Holder + "func run(h: ref/Holder{origin x}) -> i32\n    let k: (ref/Holder{origin x}, " + rest + "\n    return k.0.peek()\n" + RunTail;
+        var source = Holder + "func run {origin x} (h: ref{x}/Holder{x}) -> i32\n    let k: (ref/Holder{origin x}, " + rest + "\n    return k.0.peek()\n" + RunTail;
         var output = DiagnosticCorpus.Check(source).Diagnostics;
         Assert.Equal(2, output.Length);
         Assert.Equal((nameof(DiagnosticCode.DuplicateBinding_Kd), source.IndexOf("x}, ", StringComparison.Ordinal)), (output[0].Code, output[0].Span!.Value.Start));
@@ -363,9 +363,9 @@ public class ReferenceDiagnosticTest
 
     // SPEC 15.3.1: a reused set is one DuplicateBinding_Kd at the set in every position that writes one, relating the first declaration.
     [Theory]
-    [InlineData(Holder + "func run(h: ref/Holder{origin x}) -> i32\n    let f: (ref/Holder{origin x}) -> i32 = func (g) => g.peek()\n    return f(h)\n" + RunTail, "x}) -> i32 =")]
-    [InlineData(Holder + "func run(h: ref/Holder{origin x}) -> i32\n    let k: ref/Holder{origin x} = h\n    return k.peek()\n" + RunTail, "x} = h")]
-    [InlineData(Holder + "func run(h: ref/Holder{origin x}) -> i32\n    let t: (ref/Holder{origin x}, i32) = (h, 1)\n    return t.0.peek()\n" + RunTail, "x}, i32")]
+    [InlineData(Holder + "func run {origin x} (h: ref{x}/Holder{x}) -> i32\n    let f: (ref/Holder{origin x}) -> i32 = func (g) => g.peek()\n    return f(h)\n" + RunTail, "x}) -> i32 =")]
+    [InlineData(Holder + "func run {origin x} (h: ref{x}/Holder{x}) -> i32\n    let k: ref/Holder{origin x} = h\n    return k.peek()\n" + RunTail, "x} = h")]
+    [InlineData(Holder + "func run {origin x} (h: ref{x}/Holder{x}) -> i32\n    let t: (ref/Holder{origin x}, i32) = (h, 1)\n    return t.0.peek()\n" + RunTail, "x}, i32")]
     [InlineData(Holder + Slotted + "    public func get(self: ref/Self) -> i32\n        let j = Holder.init(self.item)\n        let k: ref/Holder{origin x} = j@ref\n        return k.peek()\nlet n = 3\nlet s = S.init(n@ref)\nrequire s.get() == 3 else => $abort(\"s\")", "x} = j")]
     [InlineData(Holder + Slotted + "    public func get(self: ref/Self, h: ref/Holder{origin x}) -> i32 => h.peek()\nlet n = 3\nrequire n == 3 else => $abort(\"n\")", "x}) -> i32 => h")]
     [InlineData(Holder + Slotted + "    public func make(self: ref/Self) -> Holder{origin x} => Holder.init(self.item)\nlet n = 3\nrequire n == 3 else => $abort(\"n\")", "x} =>")]
@@ -380,12 +380,12 @@ public class ReferenceDiagnosticTest
     // A new set related to the reused one checks clean in each position, and the grouped and Case forms run (native fixture
     // OriginSetRepeatForms).
     [Theory]
-    [InlineData(Holder + LocalOriginClauseTest.EqlType + "func run(h: ref/Holder{origin x}) -> i32\n    let k: (ref/Holder{origin x2}, Option<Eql{a: x2, b: x}>) = (h, .None)\n    return k.0.peek()\n" + RunTail)]
-    [InlineData(Holder + LocalOriginClauseTest.EqlType + "func run(h: ref/Holder{origin x}) -> i32\n    let t: (ref/Holder{origin x2}, i32, Option<Eql{a: x2, b: x}>) = (h, 1, .None)\n    return t.0.peek()\n" + RunTail)]
+    [InlineData(Holder + LocalOriginClauseTest.EqlType + "func run(h: ref/Holder) -> i32\n    let k: (ref/Holder{origin x2}, Option<Eql{a: x2, b: h.a}>) = (h, .None)\n    return k.0.peek()\n" + RunTail)]
+    [InlineData(Holder + LocalOriginClauseTest.EqlType + "func run {origin x} (h: ref{x}/Holder{x}) -> i32\n    let t: (ref/Holder{origin x2}, i32, Option<Eql{a: x2, b: x}>) = (h, 1, .None)\n    return t.0.peek()\n" + RunTail)]
     [InlineData(Holder + LocalOriginClauseTest.EqlType + Slotted + "    public func get(self: ref/Self) -> i32\n        let j = Holder.init(self.item)\n        let k: (ref/Holder{origin x2}, Option<Eql{a: x2, b: x}>) = (j@ref, .None)\n        return k.0.peek()\nlet n = 3\nlet s = S.init(n@ref)\nrequire s.get() == 3 else => $abort(\"s\")")]
     [InlineData(Holder + Slotted + "    public func get(self: ref/Self, h: ref/Holder{x}) -> i32\n        return h.peek()\nlet n = 3\nrequire n == 3 else => $abort(\"n\")")]
     [InlineData(Holder + Slotted + "    public func make(self: ref/Self) -> Holder{x}\n        return Holder.init(self.item)\nlet n = 3\nrequire n == 3 else => $abort(\"n\")")]
-    [InlineData(Holder + "contract Peeks\n    func get(self: ref/Self, h: ref/Holder{origin x}, g: ref/Holder{x}) -> i32\nlet n = 3\nrequire n == 3 else => $abort(\"n\")")]
+    [InlineData(Holder + "contract Peeks\n    func get {origin x} (self: ref/Self, h: ref/Holder{x}, g: ref/Holder{x}) -> i32\nlet n = 3\nrequire n == 3 else => $abort(\"n\")")]
     public void ANewRelatedSetChecksCleanInEveryPosition(string source)
     {
         Assert.Empty(DiagnosticCorpus.Check(source).Diagnostics);
@@ -409,7 +409,7 @@ public class ReferenceDiagnosticTest
 
     // The counterparts run: a set related by a clause and a slot that a clause relates to static.
     [Theory]
-    [InlineData("Related", Holder + "func run(h: ref/Holder{origin x}) -> i32\n    let viaMethod = h.peek()\n    let d2 = Holder{x}.peek(h)\n    return viaMethod + d2\nlet n = 3\nlet h = Holder.init(n@ref)\nrequire run(h@ref) == 6 else => $abort(\"run\")")]
+    [InlineData("Related", Holder + "func run(h: ref/Holder) -> i32\n    let viaMethod = h.peek()\n    let d2 = Holder{h.a}.peek(h)\n    return viaMethod + d2\nlet n = 3\nlet h = Holder.init(n@ref)\nrequire run(h@ref) == 6 else => $abort(\"run\")")]
     [InlineData("Local", Helpers + "let n = 3\nlet h = Holder.init(n@ref)\nlet e = Holder{h.a}.peek(h@ref)\nlet z = Holder{static}.zero()\nrequire e == 3 and z == 0 else => $abort(\"local\")")]
     public void ARelatedOrLentQualifierSlotRuns(string name, string source)
         => ScalarEmissionTest.EmitFixture("OriginQualifier" + name, source, string.Empty);
@@ -419,7 +419,7 @@ public class ReferenceDiagnosticTest
     [Fact]
     public void ARelatedGenericOrSliceQualifierSlotRuns()
     {
-        const string Related = "func related(v: ref{origin x}/i32) -> i32\n    let u = View<i32>{x}.twice(v)\n    let g = Pin{x}.first(v)\n    let o = Outer<i32>.Inner{x}.twice(v)\n    return u + g + o\n";
+        const string Related = "func related(v: ref/i32) -> i32\n    let u = View<i32>{v}.twice(v)\n    let g = Pin{v}.first(v)\n    let o = Outer<i32>.Inner{v}.twice(v)\n    return u + g + o\n";
         const string Body = Viewed + "let a = view.contains(2@ref)\nlet c = Slice<i32>{view.source}.contains(view, 2@ref)\nlet n = 3\nlet r = n@ref\nlet w = View<i32>{r}.twice(r)\nlet z = View<i32>{static}.zero()\nrequire a and c and w == 6 and z == 0 and related(n@ref) == 17 else => $abort(\"generic\")";
         ScalarEmissionTest.EmitFixture("OriginQualifierGeneric", View + Pin + Outer + Related + Body, string.Empty);
     }
@@ -442,7 +442,7 @@ public class ReferenceDiagnosticTest
     [Fact]
     public void ACallThroughTheRequirementStaysSupported()
     {
-        const string Source = "func order<T>(a: ref/T, b: ref/T) -> i32\n    T is Comparable\n    return T.compare(a, b)\nlet x = 1\nlet y = 2\nrequire order(x@ref, y@ref) < 0 else => $abort(\"order\")";
+        const string Source = "func order<T is Comparable>(a: ref/T, b: ref/T) -> i32\n    return T.compare(a, b)\nlet x = 1\nlet y = 2\nrequire order(x@ref, y@ref) < 0 else => $abort(\"order\")";
         var c = MinimalEmissionTest.Analyze(Source);
         Assert.True(c.Binding.Result.IsComplete && c.Analyze().IsVerified, MinimalEmissionTest.Describe(c));
     }

@@ -23,11 +23,11 @@ public class AbstractCallReachTest
         "    public func next(self: uniq/Self) -> Option<i32>\n        if self.value == self.limit => return .None\n        self.value += 1\n        return .Some(self.value)\n";
 
     private const string Native = "contract Take\n    associate Item\n    func take(self: uniq/Self) -> Option<Self.Item>\n" + Counter +
-        "struct Merge<J>\n    J is Iterator\n    Self is Take\n    associate Take.Item is J.Item\n    var left: J\n    var right: J\n" +
+        "struct Merge<J is Iterator>\n    Self is Take\n    associate Take.Item is J.Item\n    var left: J\n    var right: J\n" +
         "    public init(left: J, right: J)\n        self.left = left@move\n        self.right = right@move\n" +
         "    public func take(self: uniq/Self) -> Option<J.Item>\n        match self.left.next()\n            .Some(let item) => return .Some(item@move)\n            .None => return self.right.next()\n" +
-        "func takeTwo<S>(source: uniq/S) -> (Option<S.Item>, Option<S.Item>)\n    S is Take\n    let first = source.take()\n    let second = source.take()\n    return (first@move, second@move)\n" +
-        "func zip<I>(left: uniq/I, right: uniq/I) -> (Option<I.Item>, Option<I.Item>)\n    I is Iterator\n    let a = right.next()\n    let b = left.next()\n    return (a@move, b@move)\n" +
+        "func takeTwo<S is Take>(source: uniq/S) -> (Option<S.Item>, Option<S.Item>)\n    let first = source.take()\n    let second = source.take()\n    return (first@move, second@move)\n" +
+        "func zip<I is Iterator>(left: uniq/I, right: uniq/I) -> (Option<I.Item>, Option<I.Item>)\n    let a = right.next()\n    let b = left.next()\n    return (a@move, b@move)\n" +
         "func value(item: Option<i32>) -> i32\n    match item\n        .Some(let n) => return n\n        .None => return 0\n" +
         "var merge = Merge<Counter>.init(Counter.init(0, 1), Counter.init(10, 12))\nlet taken = takeTwo(merge@uniq)\n" +
         "require value(taken.0) == 1 and value(taken.1) == 11 else => $abort(\"takeTwo\")\n" +
@@ -36,45 +36,45 @@ public class AbstractCallReachTest
 
     // An Opener's items keep a Loan of the values it starts from; Concrete is its conformance over ArrayUniqIterator.
     private const string Opener = "contract Opener\n    associate Iter{origin o} is Iterator for uniq{o}/Array<i32>\n" +
-        "    func start(values: uniq{origin o}/Array<i32>) -> Self.Iter{o}\nstruct Concrete\n    Self is Opener\n" +
+        "    func start(values: uniq/Array<i32>) -> Self.Iter{values}\nstruct Concrete\n    Self is Opener\n" +
         "    associate Opener.Iter{origin o} is ArrayUniqIterator<i32>{o}\n" +
-        "    public func start(values: uniq{origin o}/Array<i32>) -> ArrayUniqIterator<i32>{o} => values.iterateUniq()\n" +
+        "    public func start(values: uniq/Array<i32>) -> ArrayUniqIterator<i32>{values} => values.iterateUniq()\n" +
         "func inspect<T>(value: ref/T) => ()\n";
 
     // The generic programs of the rows below, after Source.
-    private const string TakeTwo = "func takeTwo<S>(source: uniq/S) -> (Option<S.Item>, Option<S.Item>)\n    S is Source\n    let first = source.take()\n    let second = source.take()\n    return (first@move, second@move)\n";
+    private const string TakeTwo = "func takeTwo<S is Source>(source: uniq/S) -> (Option<S.Item>, Option<S.Item>)\n    let first = source.take()\n    let second = source.take()\n    return (first@move, second@move)\n";
 
-    private const string Tupled = "func tupled<S>(source: uniq/S) -> i32\n    S is Source\n    let pair = (source.take(), 1)\n    let second = source.take()\n    _ = pair@move\n    _ = second@move\n    return 0\n";
+    private const string Tupled = "func tupled<S is Source>(source: uniq/S) -> i32\n    let pair = (source.take(), 1)\n    let second = source.take()\n    _ = pair@move\n    _ = second@move\n    return 0\n";
 
-    private const string Through = "func through<S>(source: uniq/S) -> (Option<S.Item>, Option<S.Item>)\n    S is Source\n    let first = source.take()\n    let second = Helpers.again(source)\n    return (first@move, second@move)\ngroup Helpers\n    public func again<T>(value: uniq/T) -> Option<T.Item>\n        T is Source\n        return value.take()\n";
+    private const string Through = "func through<S is Source>(source: uniq/S) -> (Option<S.Item>, Option<S.Item>)\n    let first = source.take()\n    let second = Helpers.again(source)\n    return (first@move, second@move)\ngroup Helpers\n    public func again<T is Source>(value: uniq/T) -> Option<T.Item>\n        return value.take()\n";
 
-    private const string NextPair = "func nextPair<I>(source: uniq/I) -> (Option<I.Item>, Option<I.Item>)\n    I is Iterator\n    let first = source.next()\n    let second = source.next()\n    return (first@move, second@move)\n";
+    private const string NextPair = "func nextPair<I is Iterator>(source: uniq/I) -> (Option<I.Item>, Option<I.Item>)\n    let first = source.next()\n    let second = source.next()\n    return (first@move, second@move)\n";
 
-    private const string SumTwo = "contract View\n    func read(self: ref/Self) -> ref/i32\n        effect confined\nfunc sumTwo<V>(view: ref/V) -> i32\n    V is View\n    let first = view.read()\n    let second = view.read()\n    return first@follow + second@follow\n";
+    private const string SumTwo = "contract View\n    func read(self: ref/Self) -> ref/i32\n        effect confined\nfunc sumTwo<V is View>(view: ref/V) -> i32\n    let first = view.read()\n    let second = view.read()\n    return first@follow + second@follow\n";
 
-    private const string Pairs = "func pairs<C>(values: ref/C) -> i32\n    C is Iterable\n    var count: i32 = 0\n    for a in values\n        for b in values\n            count += 1\n    return count\n";
+    private const string Pairs = "func pairs<C is Iterable>(values: ref/C) -> i32\n    var count: i32 = 0\n    for a in values\n        for b in values\n            count += 1\n    return count\n";
 
-    private const string TakeLate = "func takeLate<S>(source: uniq/S) -> Option<S.Item>\n    S is Source\n    let first = source.take()\n    _ = first@move\n    let second = source.take()\n    return second@move\n";
+    private const string TakeLate = "func takeLate<S is Source>(source: uniq/S) -> Option<S.Item>\n    let first = source.take()\n    _ = first@move\n    let second = source.take()\n    return second@move\n";
 
-    private const string Zip = "func zip<I>(left: uniq/I, right: uniq/I) -> (Option<I.Item>, Option<I.Item>)\n    I is Iterator\n    let a = left.next()\n    let b = right.next()\n    return (a@move, b@move)\n";
+    private const string Zip = "func zip<I is Iterator>(left: uniq/I, right: uniq/I) -> (Option<I.Item>, Option<I.Item>)\n    let a = left.next()\n    let b = right.next()\n    return (a@move, b@move)\n";
 
-    private const string Both = "func both<S>(left: uniq/S, right: uniq/S) -> (Option<S.Item>, Option<S.Item>)\n    S is Source\n    let a = left.take()\n    let b = right.take()\n    return (a@move, b@move)\n";
+    private const string Both = "func both<S is Source>(left: uniq/S, right: uniq/S) -> (Option<S.Item>, Option<S.Item>)\n    let a = left.take()\n    let b = right.take()\n    return (a@move, b@move)\n";
 
-    private const string KeepTouch = "func keep<V>(v: V) -> Option<V>\n    V is Copy\n    return .Some(v)\nfunc touch<V>(v: V) -> isize\n    V is Copy\n    return 1\nfunc put<K>(k: K) -> isize\n    K is Copy\n    let r = keep(k)\n    let n = touch(k)\n    match r\n        .Some(_) => return n\n        .None => return 0\n";
+    private const string KeepTouch = "func keep<V is Copy>(v: V) -> Option<V>\n    return .Some(v)\nfunc touch<V is Copy>(v: V) -> isize\n    return 1\nfunc put<K is Copy>(k: K) -> isize\n    let r = keep(k)\n    let n = touch(k)\n    match r\n        .Some(_) => return n\n        .None => return 0\n";
 
-    private const string Fill = "func fill<V>(d: uniq/Dictionary<i32, V>, v: V) -> Result<(), (i32, V)>\n    V is Copy\n    return d.tryInsert(1, v)\nfunc put<V>(v: V) -> isize\n    V is Copy\n    var d: Dictionary<i32, V> = [:]\n    let r = fill(d@uniq, v)\n    var e: Dictionary<i32, V> = [:]\n    let s = fill(e@uniq, v)\n    match r\n        .Ok(()) => return 1\n        .Err(_) => return 0\n";
+    private const string Fill = "func fill<V is Copy>(d: uniq/Dictionary<i32, V>, v: V) -> Result<(), (i32, V)>\n    return d.tryInsert(1, v)\nfunc put<V is Copy>(v: V) -> isize\n    var d: Dictionary<i32, V> = [:]\n    let r = fill(d@uniq, v)\n    var e: Dictionary<i32, V> = [:]\n    let s = fill(e@uniq, v)\n    match r\n        .Ok(()) => return 1\n        .Err(_) => return 0\n";
 
-    private const string Merge = "struct Merge<J>\n    J is Iterator\n    Self is Source\n    associate Source.Item is J.Item\n    var left: J\n    var right: J\n    public func take(self: uniq/Self) -> Option<J.Item>\n        match self.left.next()\n            .Some(let item) => return .Some(item@move)\n            .None => return self.right.next()\n";
+    private const string Merge = "struct Merge<J is Iterator>\n    Self is Source\n    associate Source.Item is J.Item\n    var left: J\n    var right: J\n    public func take(self: uniq/Self) -> Option<J.Item>\n        match self.left.next()\n            .Some(let item) => return .Some(item@move)\n            .None => return self.right.next()\n";
 
-    private const string Swapped = "struct Swapped<J>\n    J is Iterator\n    Self is Source\n    associate Source.Item is J.Item\n    var inner: J\n    var spare: J\n    public func take(self: uniq/Self) -> Option<J.Item>\n        self.inner@swap(self.spare@uniq)\n        return self.inner.next()\n";
+    private const string Swapped = "struct Swapped<J is Iterator>\n    Self is Source\n    associate Source.Item is J.Item\n    var inner: J\n    var spare: J\n    public func take(self: uniq/Self) -> Option<J.Item>\n        self.inner@swap(self.spare@uniq)\n        return self.inner.next()\n";
 
-    private const string Lending = "struct Lending<J> {origin a}\n    J is LendingIterator\n    Self is Source\n    associate Source.Item is ref{a}/i32\n    var inner: J\n    let value: ref{a}/i32\n    public func take(self: uniq/Self) -> Option<ref{a}/i32>\n        _ = self.inner.next()\n        return .Some(self.value)\n";
+    private const string Lending = "struct Lending<J is LendingIterator> {origin a}\n    Self is Source\n    associate Source.Item is ref{a}/i32\n    var inner: J\n    let value: ref{a}/i32\n    public func take(self: uniq/Self) -> Option<ref{a}/i32>\n        _ = self.inner.next()\n        return .Some(self.value)\n";
 
     private const string Topped = "contract Refill\n    associate Item\n    func take(self: uniq/Self, spare: Option<Self.Item>) -> Option<Self.Item>\n" +
-        "struct Topped<J>\n    J is Iterator\n    Self is Refill\n    associate Refill.Item is J.Item\n    var inner: J\n    public func take(self: uniq/Self, spare: Option<J.Item>) -> Option<J.Item>\n" +
+        "struct Topped<J is Iterator>\n    Self is Refill\n    associate Refill.Item is J.Item\n    var inner: J\n    public func take(self: uniq/Self, spare: Option<J.Item>) -> Option<J.Item>\n" +
         "        match self.inner.next()\n            .Some(let item) => return .Some(item@move)\n            .None => return spare@move\n";
 
-    private const string CallablePair = "struct Pair<F,I>\n    I is Iterator\n    F is Callable<uniq, () -> Option<I.Item>>\n    Self is Source\n    associate Source.Item is I.Item\n    var first: F\n    var second: F\n" +
+    private const string CallablePair = "struct Pair<F is Callable<uniq, () -> Option<I.Item>>,I is Iterator>\n    Self is Source\n    associate Source.Item is I.Item\n    var first: F\n    var second: F\n" +
         "    public func take(self: uniq/Self) -> Option<I.Item>\n        if true => return self.first@uniq()\n        return self.second@uniq()\n";
 
     // The bodies of the guard rows, after an Opener's Iterator over a local Array.
@@ -86,10 +86,10 @@ public class AbstractCallReachTest
 
     private const string GuardAggregate = "    let item = it.next()\n    var box = (item@move, 0)\n    values[0] = 5\n    inspect(box@ref)\n";
 
-    private const string LendingTwice = "func twice<I>(source: uniq/I) -> ()\n    I is LendingIterator\n    let first = source.next()\n    let second = source.next()\n    _ = first@move\n    _ = second@move\n";
+    private const string LendingTwice = "func twice<I is LendingIterator>(source: uniq/I) -> ()\n    let first = source.next()\n    let second = source.next()\n    _ = first@move\n    _ = second@move\n";
 
     // The proposal's section 6 again: a first result through a Reborrow of the receiver, then a call on the receiver itself.
-    private const string Again = "func again<I>(it: uniq/I) -> (Option<I.Item>, Option<I.Item>)\n    I is Iterator\n" +
+    private const string Again = "func again<I is Iterator>(it: uniq/I) -> (Option<I.Item>, Option<I.Item>)\n" +
         "    var r = it@follow@uniq\n    let first = r.next()\n    let second = it.next()\n    return (first@move, second@move)\n";
 
     // PLAN G217's gx9 body: a shared read of the source while an exclusive item lives.
@@ -97,24 +97,24 @@ public class AbstractCallReachTest
 
     // Instances whose implementations use most of their contracts: a Source whose items keep a uniq Loan of its source, a LendingIterator
     // whose item keeps the step Loan, and a View that lends its own Field.
-    private const string Cells = "struct Cells {origin src}\n    Self is Source\n    associate Source.Item is uniq{src}/i32\n" +
-        "    var rest: ArrayUniqIterator<i32>{src}\n    public func take(self: uniq/Self) -> Option<uniq{src}/i32> => self.rest.next()\n";
+    private const string Cells = "struct Cells {origin source}\n    Self is Source\n    associate Source.Item is uniq{source}/i32\n" +
+        "    var rest: ArrayUniqIterator<i32>{source}\n    public func take(self: uniq/Self) -> Option<uniq{source}/i32> => self.rest.next()\n";
 
     private const string Cursor = "struct Cursor {origin source}\n    Self is LendingIterator\n    associate LentItem{origin step} is ref{step}/i32\n" +
-        "    let value: uniq{source}/i32\n    public func next(self: uniq{origin step}/Self) -> Option<ref{step}/i32>\n" +
+        "    let value: uniq{source}/i32\n    public func next(self: uniq/Self) -> Option<ref{self}/i32>\n" +
         "        return .Some(self.value)\n";
 
     private const string Cell = "struct Cell\n    Self is View\n    var value: i32 = 1\n    public func read(self: ref/Self) -> ref/i32 => self.value@ref\n";
 
-    // A conformance to RequirementIdentityTest's Q<i32>, one take per key Type, and one to Q<uniq{src}/i32> whose results keep a
+    // A conformance to RequirementIdentityTest's Q<i32>, one take per key Type, and one to Q<uniq{source}/i32> whose results keep a
     // uniq Loan of its source.
     private const string Keyed = "struct Keyed\n    Self is Q<i32>\n    public func take(self: uniq/Self, key: i32) -> i32 => key\n" +
         "    public func take(self: uniq/Self, key: i64) -> i32 => 2\n";
 
-    private const string KeyedCells = "struct KeyedCells {origin src}\n    Self is Q<uniq{src}/i32>\n    var rest: ArrayUniqIterator<i32>{src}\n" +
-        "    public func take(self: uniq/Self, key: i32) -> uniq{src}/i32\n        match self.rest.next()\n" +
+    private const string KeyedCells = "struct KeyedCells {origin source}\n    Self is Q<uniq{source}/i32>\n    var rest: ArrayUniqIterator<i32>{source}\n" +
+        "    public func take(self: uniq/Self, key: i32) -> uniq{source}/i32\n        match self.rest.next()\n" +
         "            .Some(let item) => return item@move\n            .None => $abort(\"empty\")\n" +
-        "    public func take(self: uniq/Self, key: i64) -> uniq{src}/i32\n        match self.rest.next()\n" +
+        "    public func take(self: uniq/Self, key: i64) -> uniq{source}/i32\n        match self.rest.next()\n" +
         "            .Some(let item) => return item@move\n            .None => $abort(\"empty\")\n";
 
     // L1's generic cases: the section 7 generic programs and section 6's again, U1's guard rows with gx9, and the 2f-S1 and spec-readings
@@ -318,13 +318,13 @@ public class AbstractCallReachTest
     // The guard rows' function over an Opener's Iterator of a local Array: generic over S is Opener, or over Concrete.
     private static string Opened(bool generic, string body)
     {
-        var head = generic ? "func f<S>() -> ()\n    S is Opener\n" : "func f() -> ()\n";
+        var head = generic ? "func f<S is Opener>() -> ()\n" : "func f() -> ()\n";
         return (head + "    var values: Array<i32> = [1, 2]\n    var it = S.start(values@uniq)\n" + body).Replace("S.start", generic ? "S.start" : "Concrete.start", StringComparison.Ordinal);
     }
 
-    // An instance of a generic program, every line kept: the parameter's constraint lines become blank, the declarations it parameterizes
-    // lose it, its projections P.Item and P.(C).Item become the Type's Item, and P becomes the Type. The Type's Origin q becomes the first
-    // own Origin of a struct that loses P, or such a struct declares q; a function declares q where its signature first names it.
+    // An instance of a generic program, every line kept: the declarations that the parameter parameterizes lose it and its requirement,
+    // its projections P.Item and P.(C).Item become the Type's Item, and P becomes the Type. The Type's Origin q becomes the first
+    // own Origin of a struct that loses P, or such a struct declares q; a function says q as SayOrigin does.
     private static string Instantiate(string text, string parameter, string type, string item)
     {
         var p = Regex.Escape(parameter);
@@ -335,7 +335,7 @@ public class AbstractCallReachTest
 
         var origin = Regex.IsMatch(type, @"\bq\b") ? "q" : string.Empty;
         text = Regex.Replace(text, $@"(?m)^ +{p} is .*$", string.Empty);
-        text = Regex.Replace(text, @"(?m)^( *(?:public )?(func|struct) \w+)<([^>\n]*)>(?: \{origin ([^}\n]*)\})?", m =>
+        text = Regex.Replace(text, @"(?m)^( *(?:public )?(func|struct) \w+)<(.*?)>(?=\(| \{|\n)(?: \{origin ([^}\n]*)\})?", m =>
         {
             var parameters = m.Groups[3].Value.Split(',', StringSplitOptions.TrimEntries);
             if (!parameters.Any(x => x.Split(' ')[0] == parameter))
@@ -349,7 +349,22 @@ public class AbstractCallReachTest
         });
         text = Regex.Replace(text, $@"\b{p}\.(?:\(\w+\)\.)?Item\b", item);
         text = Regex.Replace(text, $@"\b{p}\b", type);
-        return Regex.Replace(text, @"(?m)^func .*$", static m => new Regex(@"\{q\}").Replace(m.Value.Replace("{origin q}", "{q}", StringComparison.Ordinal), "{origin q}", 1));
+        return Regex.Replace(text, @"(?m)^func .*(\n .*|\n(?=\n))*", static m => SayOrigin(m.Value.Replace(" {origin q} (", "(", StringComparison.Ordinal)));
+    }
+
+    // SPEC 15.3.4: the Name of the one input that q stands at says it, as the input's borrow or as the slot `source` of its Type; else the header declares it.
+    private static string SayOrigin(string function)
+    {
+        if (!function.Contains("{q}", StringComparison.Ordinal))
+        {
+            return function;
+        }
+
+        var end = function.IndexOf(") ->", StringComparison.Ordinal);
+        var inputs = function[..end];
+        return Regex.Count(inputs, @"\{q\}") == 1 && Regex.Match(inputs, @"(\w+): (?:uniq/)?(ref|\w+(?:<\w+>)?)\{q\}") is { Success: true } own
+            ? inputs.Replace("{q}", string.Empty, StringComparison.Ordinal) + function[end..].Replace("{q}", $"{{{own.Groups[1].Value}{(own.Groups[2].Value == "ref" ? string.Empty : ".source")}}}", StringComparison.Ordinal)
+            : function.Insert(function.IndexOf('('), " {origin q} ");
     }
 
     // A program's Error records in its source as their declaration's line, their line and their code at the line's text: the MIR's

@@ -8,7 +8,7 @@ namespace XunitTest;
 public class OwnedLendingIterationTest
 {
     private const string Source =
-        "struct Cursor\n    Self is LendingIterator\n    associate LentItem{origin step} is ref{step}/i32\n    var count: i32 = 0\n    public func next(self: uniq{origin step}/Self) -> Option<ref{step}/i32>\n        if self.count == 3 => return .None\n        self.count += 1\n        return .Some(self.count@ref)\nstruct Values\n    Self is IntoIterable\n    associate IntoIterable.IteratorType is Cursor\n    public func intoIterator(self: Self) -> Cursor => Cursor.init()\n";
+        "struct Cursor\n    Self is LendingIterator\n    associate LentItem{origin step} is ref{step}/i32\n    var count: i32 = 0\n    public func next(self: uniq/Self) -> Option<ref{self}/i32>\n        if self.count == 3 => return .None\n        self.count += 1\n        return .Some(self.count@ref)\nstruct Values\n    Self is IntoIterable\n    associate IntoIterable.IteratorType is Cursor\n    public func intoIterator(self: Self) -> Cursor => Cursor.init()\n";
 
     [Theory]
     [InlineData(false)]
@@ -28,7 +28,7 @@ public class OwnedLendingIterationTest
     [Fact]
     public void GenericOwnedEntryUsesTheLendingRequirement()
     {
-        var source = Source + "func count<T>(values: T) -> i32\n    T is IntoIterable\n    var count = 0\n    for _ in values@move => count += 1\n    return count\nrequire count(Values.init()) == 3 else => $abort(\"count\")\nConsole.writeLine(\"generic lending\")";
+        var source = Source + "func count<T is IntoIterable>(values: T) -> i32\n    var count = 0\n    for _ in values@move => count += 1\n    return count\nrequire count(Values.init()) == 3 else => $abort(\"count\")\nConsole.writeLine(\"generic lending\")";
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.False(c.Accepts);

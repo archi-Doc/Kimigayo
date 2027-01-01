@@ -84,8 +84,7 @@ public class ArraySortTest
                     if self.id == 1 => Console.writeLine("drop 1")
                     if self.id == 2 => Console.writeLine("drop 2")
                     if self.id == 3 => Console.writeLine("drop 3")
-            func order<T>(values: uniq/Array<T>)
-                T is Comparable
+            func order<T is Comparable>(values: uniq/Array<T>)
                 values.sort()
             var values: Array<Key> = [Key.init(2), Key.init(1), Key.init(3)]
             order(values@uniq)

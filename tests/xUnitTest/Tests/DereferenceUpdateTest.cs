@@ -64,8 +64,8 @@ public class DereferenceUpdateTest
 
     // Every callable path keeps the reference result: a Function Item, a concrete Closure, a Callable Constraint and an erased Function.
     private const string Callables = First + Slot +
-        "func read<F>(f: ref/F, a: ref/Array<i32>) -> i32\n    F is Callable<(ref/Array<i32>) -> ref/i32>\n    return f(a)@follow\n" +
-        "func write<F>(f: ref/F, a: uniq/Array<i32>)\n    F is Callable<(uniq/Array<i32>) -> uniq/i32>\n    f(a)@follow = 42\nlet item = first<i32>\nlet closure = func (a: ref/Array<i32>) -> ref/i32 => a[0]@ref\n" +
+        "func read<F is Callable<(ref/Array<i32>) -> ref/i32>>(f: ref/F, a: ref/Array<i32>) -> i32\n    return f(a)@follow\n" +
+        "func write<F is Callable<(uniq/Array<i32>) -> uniq/i32>>(f: ref/F, a: uniq/Array<i32>)\n    f(a)@follow = 42\nlet item = first<i32>\nlet closure = func (a: ref/Array<i32>) -> ref/i32 => a[0]@ref\n" +
         "let erased: (ref/Array<i32>) -> ref/i32 = first\nlet a: Array<i32> = [42]\nrequire item(a) == 42 and closure(a) == 42 and erased(a) == 42 and read(first<i32>, a) == 42 else => $abort(\"read\")\n" +
         "let branch = func (v: ref/Array<i32>, choose: bool) -> ref/i32\n    if choose\n        return v[0]@ref\n    return v[0]@ref\nrequire branch(a, true) + branch(a, false) == 84 else => $abort(\"branch\")\n" +
         "var b: Array<i32> = [1]\nwrite(slot, b@uniq)\nrequire b[0] == 42 else => $abort(\"write\")\nConsole.writeLine(\"ok\")";
@@ -83,10 +83,10 @@ public class DereferenceUpdateTest
         "f(a@uniq).0 += 2\nrequire a[0].0 == 42 else => $abort(\"projection\")\nConsole.writeLine(\"ok\")";
 
     private const string NestedReference = First +
-        "func run(n: ref{origin a}/i32) -> i32\n    let values: Array<ref{a}/i32> = [n]\n" +
-        "    let f: (ref/Array<ref{a}/i32>) -> ref/ref{a}/i32 = func (v) -> ref/ref{a}/i32 => v[0]@ref\n    let item = first<ref{a}/i32>\n" +
+        "func run(n: ref/i32) -> i32\n    let values: Array<ref{n}/i32> = [n]\n" +
+        "    let f: (ref/Array<ref{n}/i32>) -> ref/ref{n}/i32 = func (v) -> ref/ref{n}/i32 => v[0]@ref\n    let item = first<ref{n}/i32>\n" +
         "    let held = f(values)@follow@ref\n    let read = f(values)@follow\n    return held@follow@follow + read@follow + item(values)@follow@follow - n@follow\n" +
-        "func same(n: ref/i32) -> ref/i32 => n\nfunc readVia<T, F>(f: ref/F, value: ref/T) -> T\n    T is Copy\n    F is Callable<(ref/T) -> ref/T>\n    F is Callable<(ref/i32) -> ref/i32>\n" +
+        "func same(n: ref/i32) -> ref/i32 => n\nfunc readVia<T is Copy, F is Callable<(ref/T) -> ref/T> and Callable<(ref/i32) -> ref/i32>>(f: ref/F, value: ref/T) -> T\n" +
         "    return f(value)@follow\nlet n = 21\nrequire run(n@ref) == 42 and readVia(same, n@ref) == 21 else => $abort(\"nested\")\nConsole.writeLine(\"ok\")";
 
     // SPEC 13.7.2: the right-hand side is secured before the call that locates the target.

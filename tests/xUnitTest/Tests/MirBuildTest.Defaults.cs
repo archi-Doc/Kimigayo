@@ -65,9 +65,9 @@ public sealed partial class MirBuildTest
     public void ACopysKeyedViewIsDecidedByItsFoldedKey()
     {
         var program = Compile(
-            "func h<R>(v: ref/Array<i32>, r: R, n: isize = v[r].length) -> isize\n    R is PositionRange\n    return n\n" +
+            "func h<R is PositionRange>(v: ref/Array<i32>, r: R, n: isize = v[r].length) -> isize\n    return n\n" +
             "func whole(v: ref/Array<i32>) -> isize => h(v, ..)\nfunc tail(v: ref/Array<i32>) -> isize => h(v, 1..)\n" +
-            "func forward<Q>(v: ref/Array<i32>, q: Q) -> isize\n    Q is PositionRange\n    return h(v, q)\n").BuildMir();
+            "func forward<Q is PositionRange>(v: ref/Array<i32>, q: Q) -> isize\n    return h(v, q)\n").BuildMir();
         Assert.Empty(program.Findings);
         Assert.Equal("_ = storage((*(*_)))", Views(program, "whole"));
         Assert.Equal("_ = storage((*(*_)))|_ = Add(copy _, copy _) proven", Views(program, "tail"));
@@ -281,7 +281,7 @@ public sealed partial class MirBuildTest
             var source = "contract Zero\n    func zero() -> i32\nstruct Bx<T>\n    public var v: T\n    Self is Zero\n    public func zero() -> i32 => 0\n" +
                 "    public func size() -> i32 => 0\nfunc zero<T>() -> i32 => 0\nfunc take<T>(a: i32, k: i32 = zero<T>()) -> i32 => a + k\n" +
                 "func g<T>(a: i32, k: Option<T> = .None) -> i32 => a\nfunc outer<T>(a: i32) -> i32 => take<Option<T>>(a)\n" +
-                "func takeSelf<T>(a: i32, k: i32 = T.zero()) -> i32\n    T is Zero\n    return a + k\n" +
+                "func takeSelf<T is Zero>(a: i32, k: i32 = T.zero()) -> i32\n    return a + k\n" +
                 "func takeDecl<T>(a: i32, k: i32 = Bx<T>.size()) -> i32 => a + k\nfunc call(f: (i32) -> i32, a: i32) -> i32 => f(a)\n" +
                 $"func same(a: i32) -> i32 => {expression.Replace("B65", Nested("Bx", 65), StringComparison.Ordinal).Replace("B64", Nested("Bx", 64), StringComparison.Ordinal)}\n" +
                 "public func main() -> ()\n    _ = same(1)\n    return\n";
@@ -302,7 +302,7 @@ public sealed partial class MirBuildTest
     {
         var body = Body(
             $"contract Peek: ObjectPayload\n    func peek(self: {word}/Self) -> i32\n    func stop(self: {word}/Self) -> Never\nopen struct Base\n    Self is Peek\n    public init() => ()\n    public func peek(self: {word}/Self) -> i32 => 1\n" +
-            $"    public func stop(self: {word}/Self) -> Never => $abort(\"stop\")\nstruct Leaf : Base\n    public init() : base() => ()\nfunc show<T>(v: {word}/T, n: i32 = {value}) -> i32\n    T is Peek\n    return n\nfunc run(v: {word}/Leaf) -> i32 => show(v)\npublic func main() => ()\n",
+            $"    public func stop(self: {word}/Self) -> Never => $abort(\"stop\")\nstruct Leaf : Base\n    public init() : base() => ()\nfunc show<T is Peek>(v: {word}/T, n: i32 = {value}) -> i32\n    return n\nfunc run(v: {word}/Leaf) -> i32 => show(v)\npublic func main() => ()\n",
             "run");
         Assert.Equal(
             [semantics],
@@ -415,7 +415,7 @@ public sealed partial class MirBuildTest
         var source = "struct W<T>\n    public var v: T\nstruct G<T>\n    Self is Utf8Format\n    public var q: raw/T\n    public init(q: raw/T) => unsafe => self.q = q\n" +
             "    public func format(self: ref/Self, writer: uniq/Utf8Writer) -> Result<(), BufferFull> => writer.write(\"g\")\n" +
             $"func lift<T>(p: raw/T) -> raw/{Nest(200)} => null\nfunc mkg<T>(p: raw/T) -> G<{Nest(k)}> => G<{Nest(k)}>.init(null)\n" +
-            "func takes<T>(p: T, s: string = \"\\(p)\\(p)\")\n    T is Utf8Format\n    return\n" + "public func main() -> ()\n    let p0: raw/i32 = null\n" +
+            "func takes<T is Utf8Format>(p: T, s: string = \"\\(p)\\(p)\")\n    return\n" + "public func main() -> ()\n    let p0: raw/i32 = null\n" +
             string.Concat(Enumerable.Range(1, 40).Select(static i => $"    let p{i} = lift(p{i - 1})\n")) + "    takes(mkg(p40))\n    return\n";
         var errors = TestDiagnostics.Of(MinimalEmissionTest.Check(source)).Where(static x => x.Severity == DiagnosticSeverity.Error).Select(static x => $"{x.Code}@{x.Text ?? "-"}");
         string[] expected = record is null ? [] : [record];
@@ -435,8 +435,8 @@ public sealed partial class MirBuildTest
     public void ACopyOverAnUnnormalizedAssociatedTypeIsAccepted(string call)
     {
         var source = ContractChain.Expand("contract Pq[70]\n    associate Next is Pq\n    associate Up\n    Self.(Pq).Up is Self.(Pq).Next.(Pq).Next.(Pq).Up\n" +
-            "func count<X>(x: X) -> i32 => 0\nfunc takep<T>(p: raw/T, k: i32 = count(Option<T.(Pq).Up>.None))\n    T is Pq\n    return\n" +
-            $"func f<T>(p: raw/T)\n    T is Pq\n    {call}\npublic func main() => ()\n");
+            "func count<X>(x: X) -> i32 => 0\nfunc takep<T is Pq>(p: raw/T, k: i32 = count(Option<T.(Pq).Up>.None))\n    return\n" +
+            $"func f<T is Pq>(p: raw/T)\n    {call}\npublic func main() => ()\n");
         Assert.DoesNotContain(TestDiagnostics.Of(MinimalEmissionTest.Check(source)), static x => x.Severity == DiagnosticSeverity.Error);
     }
 
@@ -506,7 +506,7 @@ public sealed partial class MirBuildTest
             var (sizes, work, compilations, bodies) = (new[] { 16, 32, 64 }, new long[3], new Compilation[3], new MirBody[3]);
             var allocated = AllocationMeasurement.MeasureSeries(sizes.Length, i =>
             {
-                var text = new StringBuilder("func next(x: i32, y: i32 = x + 1) -> i32 => y\nfunc scale<T>(x: T, factor: i32 = next(2)) -> i32\n    T is Copy\n    return factor\n");
+                var text = new StringBuilder("func next(x: i32, y: i32 = x + 1) -> i32 => y\nfunc scale<T is Copy>(x: T, factor: i32 = next(2)) -> i32\n    return factor\n");
                 text.Append("func work() -> i32\n    var total = 0\n");
                 for (var n = 0; n < sizes[i]; n++)
                 {

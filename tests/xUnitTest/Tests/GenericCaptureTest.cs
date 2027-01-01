@@ -52,14 +52,14 @@ public class GenericCaptureTest
     [Fact]
     public void CopyAndExclusiveCapturesKeepTheirDefinitionProof()
     {
-        const string Source = "func replaceTwice<T>(first: T, second: T) -> T\n    T is Copy\n    var action = func [var first] (next: T) -> T\n        let previous = first\n        first = next\n        return previous\n    _ = action(second)\n    return action(first)\nrequire replaceTwice(1, 9) == 9 else => $abort(\"copy\")\nrequire replaceTwice(false, true) else => $abort(\"boolean\")";
+        const string Source = "func replaceTwice<T is Copy>(first: T, second: T) -> T\n    var action = func [var first] (next: T) -> T\n        let previous = first\n        first = next\n        return previous\n    _ = action(second)\n    return action(first)\nrequire replaceTwice(1, 9) == 9 else => $abort(\"copy\")\nrequire replaceTwice(false, true) else => $abort(\"boolean\")";
         ScalarEmissionTest.EmitFixture("GenericCaptureExclusive", Source, string.Empty);
     }
 
     [Fact]
     public void GenericEnvironmentsPassToCallableParameters()
     {
-        const string Source = "func shared<F>(action: ref/F) -> i32\n    F is Callable<() -> i32>\n    return action()\nfunc inspect<T, F>(value: T, visitor: ref/F) -> i32\n    F is Callable<(ref/T) -> i32>\n    let action = func [value@move, visitor] () -> i32 => visitor(value@ref)\n    return shared(action@ref) + shared(action@ref)\nfunc visit(value: ref/i32) -> i32 => value@follow\nrequire inspect(7, visit) == 14 else => $abort(\"callable\")";
+        const string Source = "func shared<F is Callable<() -> i32>>(action: ref/F) -> i32\n    return action()\nfunc inspect<T, F is Callable<(ref/T) -> i32>>(value: T, visitor: ref/F) -> i32\n    let action = func [value@move, visitor] () -> i32 => visitor(value@ref)\n    return shared(action@ref) + shared(action@ref)\nfunc visit(value: ref/i32) -> i32 => value@follow\nrequire inspect(7, visit) == 14 else => $abort(\"callable\")";
         ScalarEmissionTest.EmitFixture("GenericCaptureCallable", Source, string.Empty);
     }
 

@@ -119,7 +119,7 @@ public class DeepRefinementPremiseBindingTest
             source.Append('\n');
         }
 
-        return source.Append("group G\n    func inspect<T>(value: T)\n        T is C").Append(depth).Append("\n        ()").ToString();
+        return source.Append("group G\n    func inspect<T is C").Append(depth).Append(">(value: T)\n        ()").ToString();
     }
 
     // C, n Contracts D1..Dn refining it, and a struct declaring each Di; with a requirement, C's `m` and the struct's witness.

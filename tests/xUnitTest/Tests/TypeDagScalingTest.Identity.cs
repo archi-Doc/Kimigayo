@@ -35,8 +35,8 @@ public partial class TypeDagScalingTest
     // (SPEC 15.3.4: no premise of the containing body), so its result is also refused there (`records`).
     [Theory]
     [InlineData("function", "func g<length N, U>(f: (ref/{1}) -> ref/{0}, y: uniq/{1}, z: {1})\n    let r = f(y@follow@ref)\n", "UnprovenOriginRelation_Kd ref/{0}; ")]
-    [InlineData("requirement", "contract K<E>\n    func pick(self: ref/Self, e: ref{origin q}/{1}) -> ref{q}/E\nfunc g<length N, U, V>(h: ref/V, y: uniq/{1}, z: {1})\n    V is K<{0}>\n    let r = h.pick(y@follow@ref)\n", "")]
-    [InlineData("virtual", "open struct Base<T>\n    public let t: T\n    public init(t: T) => self.t = t@move\n    public virtual func pick(self: objref/Self, e: ref{origin q}/{1}) -> ref{q}/T => $abort(\"no\")\nfunc g<length N, U>(h: objref/Base<{0}>, y: uniq/{1}, z: {1})\n    let r = h.pick(y@follow@ref)\n", "")]
+    [InlineData("requirement", "contract K<E>\n    func pick(self: ref/Self, e: ref/{1}) -> ref{e}/E\nfunc g<length N, U, V is K<{0}>>(h: ref/V, y: uniq/{1}, z: {1})\n    let r = h.pick(y@follow@ref)\n", "")]
+    [InlineData("virtual", "open struct Base<T>\n    public let t: T\n    public init(t: T) => self.t = t@move\n    public virtual func pick(self: objref/Self, e: ref/{1}) -> ref{e}/T => $abort(\"no\")\nfunc g<length N, U>(h: objref/Base<{0}>, y: uniq/{1}, z: {1})\n    let r = h.pick(y@follow@ref)\n", "")]
     public void AnErasedFitOfALengthChainUnifiesOnce(string name, string declarations, string records)
     {
         _ = name;
@@ -64,9 +64,9 @@ public partial class TypeDagScalingTest
 
         static int Work(bool back, int n)
         {
-            var premises = Enumerable.Range(0, n).Select(i => $"    T{i} is Option<{(i + 1 < n ? $"T{i + 1}" : "U.(E<T0>).Out")}>\n").Append("    U.(E<T0>).Out is i64\n").Append("    U is E<T0>\n");
-            var c = MinimalEmissionTest.Analyze($"contract E<X>\n    associate Out\nfunc f<{string.Concat(Enumerable.Range(0, n).Select(static i => $"T{i}, "))}U>(v: T0) -> i32\n" +
-                string.Concat(back ? premises.Reverse() : premises) + "    return 0\npublic func main() -> ()\n    return\n");
+            var slots = Enumerable.Range(0, n).Select(i => $"T{i} is Option<{(i + 1 < n ? $"T{i + 1}" : "U.(E<T0>).Out")}>").Append("U is E<T0>");
+            var c = MinimalEmissionTest.Analyze($"contract E<X>\n    associate Out\nfunc f<{string.Join(", ", back ? slots.Reverse() : slots)}>(v: T0) -> i32\n" +
+                "    U.(E<T0>).Out is i64\n    return 0\npublic func main() -> ()\n    return\n");
             Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
             return c.Binding.IdentityClassWork;
         }
@@ -113,7 +113,7 @@ public partial class TypeDagScalingTest
     [InlineData(30)]
     public void APremiseChainsClosureReadAgainRestsOnItsFailure(int n)
     {
-        var source = PremiseChainSource(n).Replace("    associate X\n", "    associate X\nfunc h<A>(a: ref/A) -> i32\n    A is K\n    return 0\n")
+        var source = PremiseChainSource(n).Replace("    associate X\n", "    associate X\nfunc h<A is K>(a: ref/A) -> i32\n    return 0\n")
             .Replace("(t: ref/T0)", "(t: ref/T0, u: ref/T1)").Replace("    return 0\npublic", "    let r = h(u)\n    return 0\npublic");
         Assert.Equal("1*InvalidConstraint_Kd", DiagnosticCorpus.RecordProfile(source));
     }
@@ -143,7 +143,7 @@ public partial class TypeDagScalingTest
     {
         var keys = string.Concat(Enumerable.Range(0, n).Select(static i => $"struct K{i}\n"));
         var clauses = string.Concat(Enumerable.Range(0, n).Select(static i => $"    Self is C<K{i}>\n    associate C<K{i}>.Item is i32\n"));
-        var uses = string.Concat(Enumerable.Range(0, n).Select(static i => $"func need{i}<T>(x: ref/T) -> i32\n    T is C<K{i}>\n    return 1\nlet n{i} = need{i}(m@ref)\n"));
+        var uses = string.Concat(Enumerable.Range(0, n).Select(static i => $"func need{i}<T is C<K{i}>>(x: ref/T) -> i32\n    return 1\nlet n{i} = need{i}(m@ref)\n"));
         var c = MinimalEmissionTest.Analyze("contract C<E>\n    associate Item\n" + keys + "struct M\n" + clauses + "    public init() => ()\nlet m = M.init()\n" + uses + "let present = 1");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
     }
@@ -176,8 +176,8 @@ public partial class TypeDagScalingTest
 
         static long Work(int n, string body)
         {
-            var source = IdentitySource("tree", n).Replace("func f<", "contract HasItem\n    associate Item\nenum En<T>\n    T is HasItem\n    A(T.(HasItem).Item)\n    B\nfunc f<T, ", StringComparison.Ordinal)
-                .Replace("(v: T0) -> i32\n", "(v: En<T>) -> i32\n    T is HasItem\n    T.(HasItem).Item is T0\n", StringComparison.Ordinal).Replace("    return 0\n", body, StringComparison.Ordinal);
+            var source = IdentitySource("tree", n).Replace("func f<", "contract HasItem\n    associate Item\nenum En<T is HasItem>\n    A(T.(HasItem).Item)\n    B\nfunc f<T is HasItem, ", StringComparison.Ordinal)
+                .Replace("(v: T0) -> i32\n", "(v: En<T>) -> i32\n    T.(HasItem).Item is T0\n", StringComparison.Ordinal).Replace("    return 0\n", body, StringComparison.Ordinal);
             var c = MirBuildTest.Compile(source);
             Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
             Assert.Empty(c.BuildMir().Findings);
@@ -198,10 +198,9 @@ public partial class TypeDagScalingTest
 
         static int Work(int uses, int premises)
         {
-            var parameters = string.Concat(Enumerable.Range(0, premises).Select(static i => $", U{i}"));
+            var parameters = string.Concat(Enumerable.Range(0, premises).Select(static i => $", U{i} is i32"));
             var source = "contract K1\n    associate A\n    associate C\n    Self.(K1).A is Option<Self.(K1).C>\n" +
-                $"func f<T{parameters}>(c: T.(K1).C) -> i32\n    T is K1\n    T.(K1).C is i32\n" +
-                string.Concat(Enumerable.Range(0, premises).Select(static i => $"    U{i} is i32\n")) +
+                $"func f<T is K1{parameters}>(c: T.(K1).C) -> i32\n    T.(K1).C is i32\n" +
                 string.Concat(Enumerable.Range(0, uses).Select(static i => $"    let x{i}: T.(K1).C = c\n")) + "    return 0\n";
             var c = MinimalEmissionTest.Analyze(source + "public func main() -> ()\n    return\n");
             Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
@@ -223,12 +222,11 @@ public partial class TypeDagScalingTest
 
         static int Work(int uses, int premises)
         {
-            var parameters = string.Concat(Enumerable.Range(0, premises).Select(static i => $", U{i}"));
+            var parameters = string.Concat(Enumerable.Range(0, premises).Select(static i => $", U{i} is i32"));
             var source = "contract Has<E>\n    associate Z\ncontract K\n    associate X{origin step} is Has<ref{step}/i32>\n" +
                 "struct D {origin p}\n    Self is Copy\n    public let v: ref{p}/i32\n    public init(v: ref{p}/i32) => self.v = v\n" +
-                "func keep<T>(x: Option<ref{origin z}/T>, n: ref{origin k}/i32) -> ref{z}/i32\n    T is Has<ref{k}/i32>\n    return n\n" +
-                $"func f<P{parameters}>(s0: ref/P) -> i32\n    P is K\n" +
-                string.Concat(Enumerable.Range(0, premises).Select(static i => $"    U{i} is i32\n")) + "    var a: Array<i32> = [1, 2, 3]\n" +
+                "func keep<T is Has<ref{n}/i32>> {origin z} (x: Option<ref{z}/T>, n: ref/i32) -> ref{z}/i32\n    return n\n" +
+                $"func f<P is K{parameters}>(s0: ref/P) -> i32\n    var a: Array<i32> = [1, 2, 3]\n" +
                 string.Concat(Enumerable.Range(0, uses).Select(static i => $"    let d{i}: D{{origin r{i}}} = D.init(a[0]@ref)\n    let w{i}: Option<ref/P.(K).X{{r{i}}}> = .None\n" +
                     $"    let q{i} = keep<P.(K).X{{r{i}}}>(w{i}, d{i}.v)\n")) + "    return 0\n";
             var c = MinimalEmissionTest.Analyze(source + "public func main() -> ()\n    return\n");
@@ -277,9 +275,9 @@ public partial class TypeDagScalingTest
 
         static long Work(int n)
         {
-            var source = "contract K<B>\n    associate A\ncontract C0<X>: K<X>\ncontract P<X>\n    func get(self: ref/Self) -> i32\ncontract R0<W, X>: P<W.(K<X>).A>\n    W is C0<X>\n" +
-                string.Concat(Enumerable.Range(1, n).Select(static i => $"contract C{i}<X>: C{i - 1}<(X, X)>\ncontract R{i}<W, X>: R{i - 1}<W, (X, X)>\n    W is C{i}<X>\n")) +
-                $"func f<T, W, U, V>(t: ref/T) -> i32\n    V is U\n    W is C{n}<V>\n    T is R{n}<W, V>\n    T is R{n}<W, U>\n    return t.get()\npublic func main() -> ()\n    return\n";
+            var source = "contract K<B>\n    associate A\ncontract C0<X>: K<X>\ncontract P<X>\n    func get(self: ref/Self) -> i32\ncontract R0<W is C0<X>, X>: P<W.(K<X>).A>\n" +
+                string.Concat(Enumerable.Range(1, n).Select(static i => $"contract C{i}<X>: C{i - 1}<(X, X)>\ncontract R{i}<W is C{i}<X>, X>: R{i - 1}<W, (X, X)>\n")) +
+                $"func f<T is R{n}<W, V> and R{n}<W, U>, W is C{n}<V>, U, V is U>(t: ref/T) -> i32\n    return t.get()\npublic func main() -> ()\n    return\n";
             var c = MinimalEmissionTest.Analyze(source);
             Assert.True(CompilationTestHelper.PublishedErrors(c).Length == 0, MinimalEmissionTest.Describe(c));
             return c.Binding.IdentityKeyWork;
@@ -298,8 +296,8 @@ public partial class TypeDagScalingTest
         static int Work(int n)
         {
             static string Each(int n, Func<int, string> part) => string.Concat(Enumerable.Range(1, n).Select(part));
-            var c = MinimalEmissionTest.Analyze(RetentionTest.KeyedY + $"func f<X, V0{Each(n, static i => $", V{i}")}>(slot: uniq/X.(K<V{n}>).Y, u: ref{{origin o}}/i32" +
-                Each(n, static i => $", y{i}: X.(K<Option<V{i - 1}>>).Y") + ") -> ()\n    V0 is ref{o}/i32\n" + Each(n, static i => $"    V{i} is Option<V{i - 1}>\n    X is K<V{i}>\n") +
+            var c = MinimalEmissionTest.Analyze(RetentionTest.KeyedY + $"func f<X is {string.Join(" and ", Enumerable.Range(1, n).Select(static i => $"K<V{i}>"))}, V0 is ref{{u}}/i32{Each(n, static i => $", V{i} is Option<V{i - 1}>")}>(slot: uniq/X.(K<V{n}>).Y, u: ref/i32" +
+                Each(n, static i => $", y{i}: X.(K<Option<V{i - 1}>>).Y") + ") -> ()\n" +
                 "    return\npublic func main() -> ()\n    return\n");
             Assert.True(CompilationTestHelper.PublishedErrors(c).Length == 0, MinimalEmissionTest.Describe(c));
             var bound = c.Binding.IdentityClassWork;
@@ -370,8 +368,6 @@ public partial class TypeDagScalingTest
         static int Nodes(string grown, int n, string call)
         {
             string Each(Func<int, string> part) => string.Concat(Enumerable.Range(0, n).Select(part));
-            string Links(string key) => $"    T is C0<{key}>\n";
-            string Applied(string key) => $"    T is Fk<{key}>\n";
             var family = grown is "applications" or "free";
             var contracts = grown switch
             {
@@ -380,14 +376,13 @@ public partial class TypeDagScalingTest
                 "plain" => $"contract Fam\n{Each(static i => $"    associate X{i}\n")}contract Fk<V>: Fam\n    associate M is Fa<V>\n",
                 _ => $"contract Fam\n    associate X{{origin o}}\ncontract Fk<V>: Fam\n    associate {(grown == "free" ? "M" : "Fam.X{_}")} is Fa<V>\n",
             };
-            var (parameters, premises) = grown == "premises" ? (Each(static i => $", T{i}"), (Func<string, string>)(key => Each(i => $"    T{i} is Pr<{key}>\n")))
-                : (", T", grown == "links" ? Links : Applied);
-            string Inputs(string origin) => family ? Each(i => $", q{i}: ref{{origin {origin}{i}}}/i32, s{i}: ref/T.(Fam).X{{{origin}{i}}}")
-                : grown == "plain" ? Each(i => $", q{i}: ref{{origin {origin}{i}}}/i32, s{i}: ref/T.(Fam).X{i}") : string.Empty;
+            var parameters = grown == "premises" ? Each(static i => $", T{i}") : ", T";
+            string Slots(string key) => grown == "premises" ? Each(i => $", T{i} is Pr<{key}>") : $", T is {(grown == "links" ? "C0" : "Fk")}<{key}>";
+            var inputs = family ? Each(static i => $", q{i}: ref/i32, s{i}: ref/T.(Fam).X{{q{i}}}") : grown == "plain" ? Each(static i => $", q{i}: ref/i32, s{i}: ref/T.(Fam).X{i}") : string.Empty;
             var c = MinimalEmissionTest.Analyze("contract H\n    associate N\n    associate I\ncontract Fa<V>: H\n    Self.(H).N is V\n" + contracts +
-                $"func h<A, B{parameters}>(k: uniq/A, v: B{Inputs("z")}) -> ()\n{premises("A")}    ()\n" +
-                $"func g<{parameters[2..]}>(w: ref{{origin c}}/i32{Inputs("e")}) -> ()\n{premises("ref{c}/i32")}    var k = w\n" +
-                $"    {call}ref{{c}}/i32, ref{{c}}/i32{parameters}>(k@uniq, w{(family || grown == "plain" ? Each(static i => $", q{i}, s{i}") : string.Empty)})\n    ()\n" +
+                $"func h<A, B{Slots("A")}>(k: uniq/A, v: B{inputs}) -> ()\n    ()\n" +
+                $"func g<{Slots("ref{w}/i32")[2..]}>(w: ref/i32{inputs}) -> ()\n    var k = w\n" +
+                $"    {call}ref{{w}}/i32, ref{{w}}/i32{parameters}>(k@uniq, w{(family || grown == "plain" ? Each(static i => $", q{i}, s{i}") : string.Empty)})\n    ()\n" +
                 "public func main() -> ()\n    return\n");
             Assert.True(CompilationTestHelper.PublishedErrors(c).Length == 0, MinimalEmissionTest.Describe(c));
             return c.Binding.IdentityClassWork;
@@ -412,15 +407,14 @@ public partial class TypeDagScalingTest
         static int Work(string grown, int n)
         {
             var (methods, premises) = grown == "methods" ? (n, 8) : (8, n);
-            var parameters = string.Concat(Enumerable.Range(0, premises).Select(static i => $", A{i}"));
-            var chain = string.Concat(Enumerable.Range(0, premises).Select(i => $"    A{i} is {(grown == "paths" ? "i32" : "C")}\n"));
+            var parameters = string.Concat(Enumerable.Range(0, premises).Select(i => $", A{i} is {(grown == "paths" ? "i32" : "C")}"));
             var body = grown == "paths" ?
                 string.Concat(new[] { "i32", "string", "bool", "u8" }.Select(static (x, i) => $"    Self is L{i} when T is {x}\n")) +
                 "    public func read(self: ref/Self, value: ref/i32) -> i32 => 1\n" :
-                "    T is C\n" + string.Concat(Enumerable.Range(0, methods).Select(static i => $"    public func f{i}(self: ref/Self) -> ()\n        T.(C).E is i32\n        ()\n"));
+                string.Concat(Enumerable.Range(0, methods).Select(static i => $"    public func f{i}(self: ref/Self) -> ()\n        T.(C).E is i32\n        ()\n"));
             return Closure("contract C\n    associate E\ncontract P<X>\n    func read(self: ref/Self, value: ref/X) -> i32\n" +
                 string.Concat(Enumerable.Range(0, 4).Select(static i => $"contract L{i}: P<i32>\n")) +
-                $"struct W<T{parameters}>\n{chain}    var v: T\n{body}") - Closure(string.Empty);
+                $"struct W<T{(grown == "paths" ? string.Empty : " is C")}{parameters}>\n    var v: T\n{body}") - Closure(string.Empty);
         }
 
         static int Closure(string source)
@@ -443,7 +437,7 @@ public partial class TypeDagScalingTest
     public void AViewWithProjectionFactsBuildsClasses(string grown, int factor)
     {
         var plain = new[] { 8, 16, 32 }.Select(n => Work(grown, n, string.Empty)).ToArray();
-        var twin = new[] { 8, 16, 32 }.Select(n => Work(grown, n, "    W is i32\n")).ToArray();
+        var twin = new[] { 8, 16, 32 }.Select(n => Work(grown, n, " is i32")).ToArray();
         Assert.True(
             Within([.. plain.Select(static w => w.Index)], factor) && plain.Zip(twin).All(static p => p.First.Index <= p.Second.Index) &&
             plain.Concat(twin).All(static w => w.Classes > 0) && Within([.. plain.Select(static w => w.Classes)], factor) && Within([.. twin.Select(static w => w.Classes)], factor),
@@ -454,12 +448,11 @@ public partial class TypeDagScalingTest
         static (int Index, int Classes) Work(string grown, int n, string identity)
         {
             var (uses, facts) = grown == "uses" ? (n, 8) : (8, n);
-            var parameters = string.Concat(Enumerable.Range(0, facts).Select(static i => $", A{i}"));
-            var premises = string.Concat(Enumerable.Range(0, facts).Select(static i => $"    A{i} is P<SrcI.(HasItem).Item>\n"));
+            var parameters = string.Concat(Enumerable.Range(0, facts).Select(static i => $", A{i} is P<SrcI.(HasItem).Item>"));
             var body = string.Concat(Enumerable.Range(0, uses).Select(static i => $"    let r{i} = x.size(1)\n"));
             var c = MinimalEmissionTest.Analyze("contract HasItem\n    associate Item\nstruct SrcI\n    Self is HasItem\n    associate HasItem.Item is i32\n" +
                 "    public init() => ()\ncontract P<T>\n    func size(self: ref/Self, v: T) -> i32\n" +
-                $"func g<T, W{parameters}>(x: ref/T) -> i32\n{premises}    T is P<SrcI.(HasItem).Item>\n{identity}{body}    return 0\n" +
+                $"func g<T is P<SrcI.(HasItem).Item>, W{identity}{parameters}>(x: ref/T) -> i32\n{body}    return 0\n" +
                 "public func main() -> ()\n    return\n");
             Assert.True(CompilationTestHelper.PublishedErrors(c).Length == 0, MinimalEmissionTest.Describe(c));
             return (c.Binding.ClosureIndexWork, c.Binding.IdentityClassWork);
@@ -481,7 +474,7 @@ public partial class TypeDagScalingTest
             var demand = "T" + string.Concat(Enumerable.Repeat(".(Tree).Child.(Tree).Alias", n));
             var c = MinimalEmissionTest.Analyze(ContractChain.Expand("contract Tree[11]\n    associate Child is Tree\n    associate Alias is Tree\ncontract M3[11]: Tree, Copy\n" +
                 "    Self.(Tree).Child is M3\n    Self.(Tree).Child.(Tree).Alias is Self.(Tree).Child\n" +
-                $"func twice<T>(value: {demand}) -> ({demand}, {demand})\n    T is M3\n    return (value, value)\npublic func main() -> ()\n    return\n"));
+                $"func twice<T is M3>(value: {demand}) -> ({demand}, {demand})\n    return (value, value)\npublic func main() -> ()\n    return\n"));
             Assert.True(CompilationTestHelper.PublishedErrors(c).Length == 0, MinimalEmissionTest.Describe(c));
             return c.Binding.IdentityClassWork;
         }
@@ -516,7 +509,7 @@ public partial class TypeDagScalingTest
         // Inner supplied at `depth` of Pq's chain; 0: nowhere.
         static string Source(int depth)
             => ContractChain.Expand("contract Inner\ncontract Pq[70]\n    associate Next is Pq\n    associate Up\n    Self.(Pq).Up is Self.(Pq).Next.(Pq).Next.(Pq).Up\n" +
-                "func need<X>(x: ref/X)\n    X is Inner\n    return\nfunc f<T>(x: ref/T.(Pq).Up)\n    T is Pq\n" +
+                "func need<X is Inner>(x: ref/X)\n    return\nfunc f<T is Pq>(x: ref/T.(Pq).Up)\n" +
                 (depth == 0 ? string.Empty : $"    T{string.Concat(Enumerable.Repeat(".(Pq).Next", depth))}.(Pq).Up is Inner\n") +
                 "    need(x)\npublic func main() -> ()\n    return\n");
     }
@@ -559,7 +552,7 @@ public partial class TypeDagScalingTest
 
         static string LadderSource(int n)
             => string.Concat(Enumerable.Range(0, n).Select(static i => $"contract L{i}\n    associate X is M{i + 1}\ncontract M{i + 1}\n    associate Next is L{i + 1}\n")) +
-                $"contract L{n}\nfunc needL<X>(x: ref/X)\n    X is L{n}\n    return\nfunc f<T>(t: ref/T)\n    T is L0\n" +
+                $"contract L{n}\nfunc needL<X is L{n}>(x: ref/X)\n    return\nfunc f<T is L0>(t: ref/T)\n" +
                 string.Concat(Enumerable.Range(0, n).Select(static i => $"    T.(L{i}).X.(M{i + 1}).Next is T\n")) +
                 "    needL(t)\npublic func main() -> ()\n    return\n";
     }
@@ -669,7 +662,7 @@ public partial class TypeDagScalingTest
 
         static int GateCalls(int n)
         {
-            var source = TypeHeightLimitTest.Doubling(n) + $"struct E<T>\n    T is D{n}<i32>.Item\n    D{n}<D{n}<i32>.Item>.Item is Sealed\n" +
+            var source = TypeHeightLimitTest.Doubling(n) + $"struct E<T is D{n}<i32>.Item>\n    D{n}<D{n}<i32>.Item>.Item is Sealed\n" +
                 "    var v: i32\n    public func get(self: ref/Self) -> i32\n        return self.v\npublic func main() => ()\n";
             var c = MinimalEmissionTest.Analyze(source);
             Assert.True(CompilationTestHelper.PublishedErrors(c).Length == 0, MinimalEmissionTest.Describe(c));
@@ -688,7 +681,7 @@ public partial class TypeDagScalingTest
 
         static long Work(int k)
         {
-            var functions = string.Concat(Enumerable.Range(0, k).Select(static i => $"func g{i}<T, U>(x: ref/T.(K).A) -> ref/T.(K).B\n    T is K\n    U is i32\n    return x\n"));
+            var functions = string.Concat(Enumerable.Range(0, k).Select(static i => $"func g{i}<T is K, U is i32>(x: ref/T.(K).A) -> ref/T.(K).B\n    return x\n"));
             var c = MinimalEmissionTest.Analyze("contract K\n    associate A\n    associate B\n    Self.(K).A is Self.(K).B\n" + functions + "public func main() => ()\n");
             Assert.True(CompilationTestHelper.PublishedErrors(c).Length == 0, MinimalEmissionTest.Describe(c));
             return c.Binding.IdentityClassWork;
@@ -705,7 +698,7 @@ public partial class TypeDagScalingTest
     public void AWindowsClausesHoldAtEachLink(string row, string member, string next, string codes)
     {
         var c = MinimalEmissionTest.Analyze(ContractChain.Expand("contract Window[9]\n    Self.(Window).Next.(Window).Head is Option<Self.(Window).Head>\n    associate Next is Window\n" +
-            $"    associate Head\n    func {member}(self: ref/Self) -> ref/Self{next}.(Window).Head\nfunc probe<T>(t: ref/T) -> i32\n    T is Window\n" +
+            $"    associate Head\n    func {member}(self: ref/Self) -> ref/Self{next}.(Window).Head\nfunc probe<T is Window>(t: ref/T) -> i32\n" +
             $"    let a: ref/Option<T.(Window).Head> = t.{member}()\n    return 0\npublic func main() -> ()\n    return\n"));
         Assert.True(codes == string.Join(" ", CompilationTestHelper.PublishedErrors(c).Select(static x => x.Code)), $"{row}: {MinimalEmissionTest.Describe(c)}");
     }
@@ -733,7 +726,7 @@ public partial class TypeDagScalingTest
         static string Source(int n)
             => "contract K\n" + string.Concat(Enumerable.Range(1, n).Select(static i => $"    associate X{i}\n")) +
                 string.Concat(Enumerable.Range(1, n).Select(static i => $"    Self.(K).X{i} is {Option(i, "Self")}\n")) +
-                "func f<T>(t: ref/T" + string.Concat(Enumerable.Range(1, n).Select(static i => $", x{i}: ref/T.(K).X{i}")) + ")\n    T is K\n" +
+                "func f<T is K>(t: ref/T" + string.Concat(Enumerable.Range(1, n).Select(static i => $", x{i}: ref/T.(K).X{i}")) + ")\n" +
                 string.Concat(Enumerable.Range(1, n).Select(static i => $"    let a{i}: ref/{Option(i, "T")} = x{i}\n")) +
                 "    return\npublic func main() -> ()\n    return\n";
     }
@@ -747,17 +740,17 @@ public partial class TypeDagScalingTest
 
         if (shape == "mates")
         {
-            var roots = string.Join(", ", Enumerable.Range(0, n).Select(static i => $"T{i}"));
-            var premises = string.Concat(Enumerable.Range(0, n).Select(static i => $"    T{i} is Outer3\n    T{i}.(Outer3).Next.(Mid).Next is U\n"));
+            var roots = string.Join(", ", Enumerable.Range(0, n).Select(static i => $"T{i} is Outer3"));
+            var premises = string.Concat(Enumerable.Range(0, n).Select(static i => $"    T{i}.(Outer3).Next.(Mid).Next is U\n"));
             return "contract Inner\n    associate F\ncontract Mid\n    associate Next is Inner\ncontract Outer3\n    associate Next is Mid\n" +
-                "func need<X>(x: ref/X)\n    X is Inner\n    return\n" +
+                "func need<X is Inner>(x: ref/X)\n    return\n" +
                 $"func f<{roots}, U>(u: ref/U)\n{premises}    need(u)\npublic func main() -> ()\n    return\n";
         }
 
-        var parameters = string.Join(", ", Enumerable.Range(0, n + 1).Select(static i => $"V{i}"));
+        var parameters = string.Join(", ", Enumerable.Range(0, n + 1).Select(static i => i == 0 ? "V0 is R" : $"V{i}"));
         var chain = string.Concat(Enumerable.Range(1, n).Select(static i => $"    V{i - 1}.(R).A.(R2).B is V{i}\n"));
-        return ContractChain.Expand($"contract R[{2 * n}]\n    associate A is R2\ncontract R2[{2 * n}]\n    associate B is R\nfunc needR<X>(x: ref/X)\n    X is R[0]\n    return\n" +
-            $"func f<{parameters}>(v: ref/V{n})\n    V0 is R\n{chain}    needR(v)\npublic func main() -> ()\n    return\n");
+        return ContractChain.Expand($"contract R[{2 * n}]\n    associate A is R2\ncontract R2[{2 * n}]\n    associate B is R\nfunc needR<X is R[0]>(x: ref/X)\n    return\n" +
+            $"func f<{parameters}>(v: ref/V{n})\n{chain}    needR(v)\npublic func main() -> ()\n    return\n");
     }
 
     private static string KeySource(string shape, int n)
@@ -767,38 +760,35 @@ public partial class TypeDagScalingTest
         if (shape == "selections")
         {
             var joins = string.Concat(Enumerable.Range(0, n).Select(static i => $"    let r{i} = if c => a else => b\n"));
-            return $"func f<T>(c: bool, a: T, b: i32) -> i32\n    T is i32\n{joins}    return r0\npublic func main() -> ()\n    return\n";
+            return $"func f<T is i32>(c: bool, a: T, b: i32) -> i32\n{joins}    return r0\npublic func main() -> ()\n    return\n";
         }
 
         if (shape is "parameters" or "members")
         {
-            var parameters = string.Join(", ", Enumerable.Range(0, n + 1).Select(static i => $"T{i}"));
-            var chain = string.Concat(Enumerable.Range(1, n).Select(static i => $"    T{i} is T{i - 1}\n"));
-            var facts = shape == "members" ? string.Concat(Enumerable.Range(1, n).Select(static i => $"    T{i} is Tree\n")) : string.Empty;
-            return ContractChain.Expand(copies + $"func twice<{parameters}>(value: T{n}.(Tree).Child) -> (T{n}.(Tree).Child, T{n}.(Tree).Child)\n" + chain + facts +
-                "    T0 is CopyTree\n    return (value, value)\npublic func main() -> ()\n    return\n");
+            var parameters = string.Join(", ", Enumerable.Range(0, n + 1).Select(i => i == 0 ? "T0 is CopyTree" : $"T{i} is T{i - 1}{(shape == "members" ? " and Tree" : string.Empty)}"));
+            return ContractChain.Expand(copies + $"func twice<{parameters}>(value: T{n}.(Tree).Child) -> (T{n}.(Tree).Child, T{n}.(Tree).Child)\n" +
+                "    return (value, value)\npublic func main() -> ()\n    return\n");
         }
 
         var demand = "U" + string.Concat(Enumerable.Repeat(".(Tree).Child", n));
-        return ContractChain.Expand(copies + $"func twice<T, U>(value: {demand}) -> ({demand}, {demand})\n    U is T\n    T is CopyTree\n    return (value, value)\n" +
+        return ContractChain.Expand(copies + $"func twice<T is CopyTree, U is T>(value: {demand}) -> ({demand}, {demand})\n    return (value, value)\n" +
             "public func main() -> ()\n    return\n");
     }
 
     private static string IdentitySource(string shape, int n)
     {
         var binders = shape.StartsWith("pair", StringComparison.Ordinal) ? Enumerable.Range(0, n).Select(static i => $"s{i}/A{i}") : Enumerable.Empty<string>();
-        var parameters = string.Join(", ", binders.Concat(Enumerable.Range(0, n + 1).Select(static i => $"T{i}")));
-        var premises = shape switch
+        Func<int, string> link = shape switch
         {
-            "tree" => Enumerable.Range(0, n).Select(static i => $"    T{i} is (T{i + 1}, T{i + 1})\n"),
-            "rawtree" => Enumerable.Range(0, n).Select(static i => $"    T{i} is (T{i + 1}, T{i + 1})\n").Append($"    T{n} is raw/u8\n"),
-            "chain" => Enumerable.Range(0, n).Select(static i => $"    T{i} is T{i + 1}\n").Append($"    T{n} is i32\n"),
-            "pairs" => Enumerable.Range(0, n).Select(static i => $"    s{i} is ref\n    T{i} is s{i}/A{i}\n    A{i} is T{i + 1}\n").Append($"    T{n} is i32\n"),
-            "pairsfn" => Enumerable.Range(0, n).Select(static i => $"    s{i} is obj\n    T{i} is (s{i}/A{i}) -> i32\n    T{i} is (obj/A{i}) -> i32\n    A{i} is T{i + 1}\n")
-                .Append($"    T{n} is i32\n"),
-            "paircycle" => Enumerable.Range(0, n).Select(static i => $"    s{i} is ref\n    T{i} is s{i}/A{i}\n    A{i} is T{i + 1}\n").Append($"    T{n} is T0\n"),
-            _ => Enumerable.Range(0, n).Select(static i => $"    T{i} is Option<T{i + 1}>\n").Append($"    T{n} is Option<T0>\n"),
+            "tree" or "rawtree" => static i => $"(T{i + 1}, T{i + 1})",
+            "chain" => static i => $"T{i + 1}",
+            "pairs" or "paircycle" => static i => $"s{i}/A{i}",
+            "pairsfn" => static i => $"(s{i}/A{i}) -> i32 and (obj/A{i}) -> i32",
+            _ => static i => $"Option<T{i + 1}>",
         };
+        var last = shape switch { "tree" => string.Empty, "rawtree" => " is raw/u8", "paircycle" => " is T0", "chain" or "pairs" or "pairsfn" => " is i32", _ => " is Option<T0>" };
+        var parameters = string.Join(", ", binders.Concat(Enumerable.Range(0, n).Select(i => $"T{i} is {link(i)}")).Append($"T{n}{last}"));
+        var premises = shape.StartsWith("pair", StringComparison.Ordinal) ? Enumerable.Range(0, n).Select(i => $"    s{i} is {(shape == "pairsfn" ? "obj" : "ref")}\n    A{i} is T{i + 1}\n") : Enumerable.Empty<string>();
 
         return $"func f<{parameters}>(v: T0) -> i32\n" + string.Concat(premises) + "    return 0\npublic func main() -> ()\n    return\n";
     }
@@ -806,34 +796,31 @@ public partial class TypeDagScalingTest
     // A chain of n premises `Tk is T{k-1}.(K).X` over a failed root, `T0 is i32` beside `T0 is K` (APremiseChainFailsWithinTheFixpoint).
     private static string PremiseChainSource(int n)
     {
-        var parameters = string.Join(", ", Enumerable.Range(0, n + 1).Select(static i => $"T{i}"));
-        var chain = string.Concat(Enumerable.Range(1, n).Reverse().Select(static k => $"    T{k} is T{k - 1}.(K).X\n"));
-        return $"contract K\n    associate X\nfunc f<{parameters}>(t: ref/T0) -> i32\n    T0 is i32\n    T0 is K\n" + chain + "    return 0\n" +
+        var chain = string.Concat(Enumerable.Range(1, n).Reverse().Select(static k => $", T{k} is T{k - 1}.(K).X"));
+        return $"contract K\n    associate X\nfunc f<T0 is i32 and K{chain}>(t: ref/T0) -> i32\n    return 0\n" +
             "public func main() -> ()\n    return\n";
     }
 
     private static string GroundChainSource(int n)
     {
-        var parameters = string.Join(", ", Enumerable.Range(1, n).Select(static i => $"U{i}"));
-        var links = string.Concat(Enumerable.Range(1, n - 1).Select(static i => $"    U{i} is B<U{i + 1}>\n"));
+        var links = string.Concat(Enumerable.Range(1, n - 1).Select(static i => $"U{i} is B<U{i + 1}>, "));
         return "contract C\n    associate X\nstruct L\n    Self is C\n    associate C.X is i32\n    public var v: i32\n" +
-            "struct B<A>\n    A is C\n    Self is C\n    associate C.X is A.(C).X\n    public var a: A\n" +
-            $"func f<T, {parameters}, V>(x: ref/V) -> i32\n    T is B<U1>\n{links}    U{n} is L\n    V is T.(C).X\n    return 0\n" +
+            "struct B<A is C>\n    Self is C\n    associate C.X is A.(C).X\n    public var a: A\n" +
+            $"func f<T is B<U1>, {links}U{n} is L, V is T.(C).X>(x: ref/V) -> i32\n    return 0\n" +
             "public func main() -> ()\n    return\n";
     }
 
     private static string ConditionalChainSource(int n)
-        => "contract C\n    associate X\nstruct L\n    Self is C\n    associate C.X is i32\nstruct B<A>\n    A is C\n    Self is C when A.(C).X is i32\n" +
-            $"        associate C.X is A.(C).X\nfunc use<T>(x: T.(C).X) -> i32\n    T is C\n    T is {string.Concat(Enumerable.Repeat("B<", n))}L{new string('>', n)}\n" +
+        => "contract C\n    associate X\nstruct L\n    Self is C\n    associate C.X is i32\nstruct B<A is C>\n    Self is C when A.(C).X is i32\n" +
+            $"        associate C.X is A.(C).X\nfunc use<T is C and {string.Concat(Enumerable.Repeat("B<", n))}L{new string('>', n)}>(x: T.(C).X) -> i32\n" +
             "    return x@move\npublic func main() => ()\n";
 
     private static string CrossingChainSource(int n)
     {
-        var parameters = string.Concat(Enumerable.Range(1, n).Select(static i => $", U{i}, V{i}"));
-        var links = string.Concat(Enumerable.Range(1, n - 1).Select(static i => $"    U{i} is B2<U{i + 1}, V{i + 1}>\n    V{i} is B2<V{i + 1}, U{i + 1}>\n"));
+        var links = string.Concat(Enumerable.Range(1, n - 1).Select(static i => $", U{i} is B2<U{i + 1}, V{i + 1}>, V{i} is B2<V{i + 1}, U{i + 1}>"));
         return "contract C\n    associate X\nstruct L\n    Self is C\n    associate C.X is i32\n" +
-            "struct B2<A1, A2>\n    A1 is C\n    A2 is C\n    Self is C when A1.(C).X is i32, A2.(C).X is i32\n        associate C.X is A1.(C).X\n" +
-            $"func use<T, W{parameters}>(x: T.(C).X, y: W.(C).X) -> i32\n    T is C\n    W is C\n    T is B2<U1, V1>\n    W is B2<V1, U1>\n{links}" +
-            $"    U{n} is L\n    V{n} is L\n    return x@move\npublic func main() => ()\n";
+            "struct B2<A1 is C, A2 is C>\n    Self is C when A1.(C).X is i32, A2.(C).X is i32\n        associate C.X is A1.(C).X\n" +
+            $"func use<T is C and B2<U1, V1>, W is C and B2<V1, U1>{links}, U{n} is L, V{n} is L>(x: T.(C).X, y: W.(C).X) -> i32\n" +
+            "    return x@move\npublic func main() => ()\n";
     }
 }

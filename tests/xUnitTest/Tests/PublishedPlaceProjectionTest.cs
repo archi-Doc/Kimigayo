@@ -8,7 +8,7 @@ namespace XunitTest;
 
 public class PublishedPlaceProjectionTest
 {
-    private const string Header = "func slot<D, K>(values: uniq/D, key: ref/K) -> uniq{values}/D.Element\n    D is UniqIndexable<K>\n    return values[key]@uniq\nfunc change(value: uniq/i32) => value@follow += 2\n";
+    private const string Header = "func slot<D is UniqIndexable<K>, K>(values: uniq/D, key: ref/K) -> uniq{values}/D.Element\n    return values[key]@uniq\nfunc change(value: uniq/i32) => value@follow += 2\n";
 
     [Theory]
     [InlineData("Index", "values[1]")]
@@ -48,7 +48,7 @@ public class PublishedPlaceProjectionTest
     [InlineData("change(values[1].0)", DiagnosticCode.TransferRequired_Kd)]
     public void SharedLayersStillRejectExclusiveAcquisition(string use, DiagnosticCode code)
     {
-        var c = MinimalEmissionTest.Analyze(Header + "func run(values: ref/Dictionary<i32, (uniq{origin a}/i32, i32)>)\n    " + use);
+        var c = MinimalEmissionTest.Analyze(Header + "func run(values: ref/Dictionary<i32, (uniq/i32, i32)>)\n    " + use);
         Assert.False(c.Binding.Result.IsComplete);
         Assert.Contains(c.Binding.Issues, x => x.Code == code);
     }
@@ -70,7 +70,7 @@ public class PublishedPlaceProjectionTest
     [InlineData("slot(values@uniq, 1)")]
     public void OptionalChildrenStillSuspendStoredParentMutation(string selection)
     {
-        var source = Header + "func run(value: uniq{origin a}/i32)\n    var values = [1: (value@move, 7)]\n" +
+        var source = Header + "func run(value: uniq/i32)\n    var values = [1: (value@move, 7)]\n" +
             "    let child = match values.tryGet(1)\n        .Some(let item) => item.0@follow@ref\n        .None => $abort(\"missing\")\n" +
             "    " + selection + ".0@follow = 99\n    require child == 42 else => $abort(\"value\")";
         var c = MinimalEmissionTest.Analyze(source);
@@ -120,19 +120,19 @@ public class PublishedPlaceProjectionTest
                 public var n: i32 = 1
                 public var name: string = "p"
                 public init() => ()
-            func named(value: uniq{origin a}/Point) -> bool
-                var entries: Dictionary<i32, uniq{a}/Point> = [1: value@move]
+            func named(value: uniq/Point) -> bool
+                var entries: Dictionary<i32, uniq{value}/Point> = [1: value@move]
                 return entries[1].name == "p" and entries[1].inner.name == "i"
-            func change(value: uniq{origin a}/Point)
-                var entries: Dictionary<i32, uniq{a}/Point> = [1: value@move]
+            func change(value: uniq/Point)
+                var entries: Dictionary<i32, uniq{value}/Point> = [1: value@move]
                 entries[1].inner.mutate()
                 entries[1].n = 5
                 entries[1].n += entries[1].inner.look()
-            func pair(value: uniq{origin a}/(i32, i32))
-                var entries: Dictionary<i32, uniq{a}/(i32, i32)> = [1: value@move]
+            func pair(value: uniq/(i32, i32))
+                var entries: Dictionary<i32, uniq{value}/(i32, i32)> = [1: value@move]
                 entries[1].0 += entries[1].1
-            func read(value: uniq{origin a}/Point) -> i32
-                var vals: Array<uniq{a}/Point> = [value@move]
+            func read(value: uniq/Point) -> i32
+                var vals: Array<uniq{value}/Point> = [value@move]
                 return vals[0].n
             var p = Point.init()
             change(p@uniq)
@@ -161,24 +161,24 @@ public class PublishedPlaceProjectionTest
             struct Holder {origin a}
                 public var map: Dictionary<i32, uniq{a}/Point>
                 public init(map: Dictionary<i32, uniq{a}/Point>) => self.map = map@move
-            func field(value: uniq{origin a}/Point)
+            func field(value: uniq/Point)
                 var h = Holder.init([1: value@move])
                 h.map[1].n += 1
             func through(h: uniq/Holder)
                 h.map[1].inner.mutate()
-            func referent(value: uniq{origin a}/Point)
+            func referent(value: uniq/Point)
                 var h = Holder.init([1: value@move])
                 through(h@uniq)
-            func pair(t: uniq/(Dictionary<i32, uniq{origin a}/Point>, i32))
+            func pair(t: uniq/(Dictionary<i32, uniq/Point>, i32))
                 t.0[1].n += 1
-            func tuple(value: uniq{origin a}/Point)
+            func tuple(value: uniq/Point)
                 var t = ([1: value@move], 0)
                 pair(t@uniq)
-            func nested(value: uniq{origin a}/Point)
-                var outer: Dictionary<i32, Dictionary<i32, uniq{a}/Point>> = [0: [1: value@move]]
+            func nested(value: uniq/Point)
+                var outer: Dictionary<i32, Dictionary<i32, uniq{value}/Point>> = [0: [1: value@move]]
                 outer[0][1].n += 1
-            func captured(value: uniq{origin a}/Point)
-                var entries: Dictionary<i32, uniq{a}/Point> = [1: value@move]
+            func captured(value: uniq/Point)
+                var entries: Dictionary<i32, uniq{value}/Point> = [1: value@move]
                 var g = func [entries@uniq] () => entries[1].n += 1
                 g()
             var p = Point.init()
@@ -206,16 +206,16 @@ public class PublishedPlaceProjectionTest
                 public var inner: Inner = Inner.init()
                 public var items: Array<i32> = [1, 2]
                 public init() => ()
-            func total(value: uniq{origin a}/Point) -> i32
-                var vals: Array<uniq{a}/Point> = [value@move]
+            func total(value: uniq/Point) -> i32
+                var vals: Array<uniq{value}/Point> = [value@move]
                 var sum: i32 = 0
                 for x in vals[0].items
                     sum += x
                 return sum
-            func named(vals: ref/Array<uniq{origin a}/Point>) -> bool
+            func named(vals: ref/Array<uniq/Point>) -> bool
                 return vals[0].inner.name == "z"
-            func compare(value: uniq{origin a}/Point) -> bool
-                var vals: Array<uniq{a}/Point> = [value@move]
+            func compare(value: uniq/Point) -> bool
+                var vals: Array<uniq{value}/Point> = [value@move]
                 return named(vals@ref)
             var p = Point.init()
             require total(p@uniq) == 3 and compare(p@uniq) else => $abort("shared")
@@ -237,7 +237,7 @@ public class PublishedPlaceProjectionTest
                 public init(ptr: uniq{a}/Point) => self.ptr = ptr@move
             func field(h: ref/Holder) -> bool
                 return h.ptr.name == "a"
-            func element(t: ref/(uniq{origin x}/Point, i32)) -> bool
+            func element(t: ref/(uniq/Point, i32)) -> bool
                 return t.0.name == "b"
             var p = Point.init()
             p.name = "a"
@@ -257,25 +257,25 @@ public class PublishedPlaceProjectionTest
     // the MIR decides acceptance (H5; 1a, the owner 2026-11-03) each has no record, and a Library build (every root, K11) generates its
     // function.
     [Theory]
-    [InlineData("func f(value: uniq{origin b}/uniq{origin a}/Point)\n    var entries: Dictionary<i32, uniq{b}/uniq{a}/Point> = [1: value@move]\n    entries[1].inner.mutate()", "f")]
-    [InlineData("func f(value: uniq{origin b}/uniq{origin a}/Point) -> i32\n    var entries: Dictionary<i32, uniq{b}/uniq{a}/Point> = [1: value@move]\n    return entries[1].n", "f")]
-    [InlineData("func f(value: uniq{origin b}/uniq{origin a}/Point)\n    var entries: Dictionary<i32, uniq{b}/uniq{a}/Point> = [1: value@move]\n    entries[1].n = 5", "f")]
-    [InlineData("func f(value: uniq{origin a}/Point)\n    var vals: Array<uniq{a}/Point> = [value@move]\n    vals[0].inner.mutate()", "f")]
-    [InlineData("func f(value: uniq{origin a}/Point)\n    var vals: Array<uniq{a}/Point> = [value@move]\n    vals[0].n = 5", "f")]
-    [InlineData("func f(value: uniq{origin a}/Point)\n    var vals: Array<uniq{a}/Point> = [value@move]\n    vals[0].n += 1", "f")]
-    [InlineData("func f(a: uniq/Array<uniq{origin x}/Point>) => a[0].n = 5", "f")]
-    [InlineData("func f(value: uniq{origin a}/(i32, i32))\n    var vals: Array<uniq{a}/(i32, i32)> = [value@move]\n    vals[0].0 = 5", "f")]
-    [InlineData("func f(value: uniq{origin b}/uniq{origin a}/Point) -> i32\n    var vals: Array<uniq{b}/uniq{a}/Point> = [value@move]\n    return vals[0].n", "f")]
-    [InlineData("func f(value: uniq{origin a}/Point)\n    var vals: Array<Dictionary<i32, uniq{a}/Point>> = [[1: value@move]]\n    vals[0][1].n = 5", "f")]
-    [InlineData("func f(value: uniq{origin a}/Point)\n    var vals: Array<Dictionary<i32, uniq{a}/Point>> = [[1: value@move]]\n    vals[0][1].inner.mutate()", "f")]
-    [InlineData("func f(value: uniq{origin b}/uniq{origin a}/Point) -> bool\n    var entries: Dictionary<i32, uniq{b}/uniq{a}/Point> = [1: value@move]\n    return entries[1].name == \"a\"", "f")]
-    [InlineData("func f(value: uniq{origin a}/Point)\n    var t = ([1: value@move], 0)\n    t.0[1].n = 5", "f")]
-    [InlineData("func f(value: uniq{origin a}/Point)\n    var t = (0, [1: value@move])\n    t.1[1].n = 5", "f")]
-    [InlineData("func f(value: uniq{origin a}/Point)\n    var t = ([1: value@move], 0)\n    t.0[1].inner.mutate()", "f")]
-    [InlineData("func f(value: uniq{origin a}/Point) -> i32\n    var t = ([value@move], 0)\n    return t.0[0].n", "f")]
-    [InlineData("func g(t: uniq/(Array<uniq{origin a}/Point>, i32)) -> i32\n    return t.0[0].n", "g")]
-    [InlineData("func f(value: uniq{origin a}/Point) -> i32\n    var vals: Array<Array<uniq{a}/Point>> = [[value@move]]\n    return vals[0][0].n", "f")]
-    [InlineData("struct Holder {origin a}\n    public var vals: Array<uniq{a}/Point>\n    public init(vals: Array<uniq{a}/Point>) => self.vals = vals@move\nfunc f(value: uniq{origin a}/Point) -> i32\n    var vals: Array<uniq{a}/Point> = [value@move]\n    var h = Holder.init(vals@move)\n    return h.vals[0].n", "f")]
+    [InlineData("func f {origin a} (value: uniq/uniq{a}/Point)\n    var entries: Dictionary<i32, uniq{value}/uniq{a}/Point> = [1: value@move]\n    entries[1].inner.mutate()", "f")]
+    [InlineData("func f {origin a} (value: uniq/uniq{a}/Point) -> i32\n    var entries: Dictionary<i32, uniq{value}/uniq{a}/Point> = [1: value@move]\n    return entries[1].n", "f")]
+    [InlineData("func f {origin a} (value: uniq/uniq{a}/Point)\n    var entries: Dictionary<i32, uniq{value}/uniq{a}/Point> = [1: value@move]\n    entries[1].n = 5", "f")]
+    [InlineData("func f(value: uniq/Point)\n    var vals: Array<uniq{value}/Point> = [value@move]\n    vals[0].inner.mutate()", "f")]
+    [InlineData("func f(value: uniq/Point)\n    var vals: Array<uniq{value}/Point> = [value@move]\n    vals[0].n = 5", "f")]
+    [InlineData("func f(value: uniq/Point)\n    var vals: Array<uniq{value}/Point> = [value@move]\n    vals[0].n += 1", "f")]
+    [InlineData("func f(a: uniq/Array<uniq/Point>) => a[0].n = 5", "f")]
+    [InlineData("func f(value: uniq/(i32, i32))\n    var vals: Array<uniq{value}/(i32, i32)> = [value@move]\n    vals[0].0 = 5", "f")]
+    [InlineData("func f {origin a} (value: uniq/uniq{a}/Point) -> i32\n    var vals: Array<uniq{value}/uniq{a}/Point> = [value@move]\n    return vals[0].n", "f")]
+    [InlineData("func f(value: uniq/Point)\n    var vals: Array<Dictionary<i32, uniq{value}/Point>> = [[1: value@move]]\n    vals[0][1].n = 5", "f")]
+    [InlineData("func f(value: uniq/Point)\n    var vals: Array<Dictionary<i32, uniq{value}/Point>> = [[1: value@move]]\n    vals[0][1].inner.mutate()", "f")]
+    [InlineData("func f {origin a} (value: uniq/uniq{a}/Point) -> bool\n    var entries: Dictionary<i32, uniq{value}/uniq{a}/Point> = [1: value@move]\n    return entries[1].name == \"a\"", "f")]
+    [InlineData("func f(value: uniq/Point)\n    var t = ([1: value@move], 0)\n    t.0[1].n = 5", "f")]
+    [InlineData("func f(value: uniq/Point)\n    var t = (0, [1: value@move])\n    t.1[1].n = 5", "f")]
+    [InlineData("func f(value: uniq/Point)\n    var t = ([1: value@move], 0)\n    t.0[1].inner.mutate()", "f")]
+    [InlineData("func f(value: uniq/Point) -> i32\n    var t = ([value@move], 0)\n    return t.0[0].n", "f")]
+    [InlineData("func g(t: uniq/(Array<uniq/Point>, i32)) -> i32\n    return t.0[0].n", "g")]
+    [InlineData("func f(value: uniq/Point) -> i32\n    var vals: Array<Array<uniq{value}/Point>> = [[value@move]]\n    return vals[0][0].n", "f")]
+    [InlineData("struct Holder {origin a}\n    public var vals: Array<uniq{a}/Point>\n    public init(vals: Array<uniq{a}/Point>) => self.vals = vals@move\nfunc f(value: uniq/Point) -> i32\n    var vals: Array<uniq{value}/Point> = [value@move]\n    var h = Holder.init(vals@move)\n    return h.vals[0].n", "f")]
     public void AUseThroughAnElementsStoredLayersIsGenerated(string declaration, string function)
         => Assert.Contains(
             function,

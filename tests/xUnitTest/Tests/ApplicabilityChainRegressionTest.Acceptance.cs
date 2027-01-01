@@ -44,19 +44,19 @@ public partial class ApplicabilityChainRegressionTest
     private const string Outer = "func outer<T>(v: T) -> T => v@move\n";
 
     private const string Apply2 =
-        "func apply2<F, G>(f: ref/F, g: ref/G, extra: i32 = 0) -> i32\n    F is Callable<() -> ref/i32>\n    G is Callable<(i32) -> i32>\n    let r = f()\n    return g(r@follow)\n";
+        "func apply2<F is Callable<() -> ref/i32>, G is Callable<(i32) -> i32>>(f: ref/F, g: ref/G, extra: i32 = 0) -> i32\n    let r = f()\n    return g(r@follow)\n";
 
     private const string Apply2One =
-        "alias One\nalias Two\ninternal group One\n    internal func apply2<F, G>(f: ref/F, g: ref/G, extra: i32 = 0) -> i32\n        F is Callable<() -> ref/i32>\n        G is Callable<(i32) -> i32>\n        let r = f()\n        return g(r@follow)\n";
+        "alias One\nalias Two\ninternal group One\n    internal func apply2<F is Callable<() -> ref/i32>, G is Callable<(i32) -> i32>>(f: ref/F, g: ref/G, extra: i32 = 0) -> i32\n        let r = f()\n        return g(r@follow)\n";
 
     private const string Apply2Pair = Apply2One + "internal group Two\n    internal func apply2<F, G>(f: ref/F, g: ref/G) -> i32 => 0\n";
 
     private const string CommonPair =
-        "alias One\nalias Two\ninternal group One\n    internal func apply<F>(action: F, other: bool = false) -> i32\n        F is Callable<owner, (i32) -> i32>\n        return action@move(42)\n" +
-        "internal group Two\n    internal func apply<G>(action: G, extra: i32 = 0) -> i32\n        G is Callable<owner, (i32) -> i32>\n        return 0\n";
+        "alias One\nalias Two\ninternal group One\n    internal func apply<F is Callable<owner, (i32) -> i32>>(action: F, other: bool = false) -> i32\n        return action@move(42)\n" +
+        "internal group Two\n    internal func apply<G is Callable<owner, (i32) -> i32>>(action: G, extra: i32 = 0) -> i32\n        return 0\n";
 
     // A pair layer t whose owner case Reborrows its target beside an invariant case, which Binding.Captures' interim row refuses at a written entry (PLAN G1355).
-    private const string Keep = "func keep<U>(u: U) -> i32 => 0\nfunc f<s/T>(m: s/T, t: s{origin a}/uniq{origin b}/i32, w: ref{a}/i32, z: ref{b}/i32) -> ()\n    s is owner or uniq\n";
+    private const string Keep = "func keep<U>(u: U) -> i32 => 0\nfunc f<s/T> {origin a, origin b} (m: s/T, t: s{a}/uniq{b}/i32, w: ref{a}/i32, z: ref{b}/i32) -> ()\n    s is owner or uniq\n";
 
     private const string Sink = "func sink<s/T>(q: s/T) -> i32 => 0\n";
 
@@ -74,11 +74,11 @@ public partial class ApplicabilityChainRegressionTest
 
     private const string ValueTwo = "func f(g: (i32, i32) -> ()) -> ()\n";
 
-    private const string CallableTie = "func both<F>(action: ref/F) -> i32\n    F is Callable<(bool, i32) -> i32>\n    F is Callable<(bool, i64) -> i32>\n";
+    private const string CallableTie = "func both<F is Callable<(bool, i32) -> i32> and Callable<(bool, i64) -> i32>>(action: ref/F) -> i32\n";
 
     private const string CallableBoth = "func both<F>(action: ref/F) -> i32\n    F is Callable<(i32, i32) -> i32>\n    F is Callable<(i64, i64) -> i32>\n";
 
-    private const string CallableOne = "func one<F>(action: ref/F) -> i32\n    F is Callable<(i32, i32) -> i32>\n";
+    private const string CallableOne = "func one<F is Callable<(i32, i32) -> i32>>(action: ref/F) -> i32\n";
 
     // Two Indexable conformances whose keys a literal fits alike (SPEC 4.7.1's own example: "pair[1] is ambiguous; write pair[1@i64]").
     private const string IndexPair =
@@ -103,9 +103,9 @@ public partial class ApplicabilityChainRegressionTest
 
     // A pair `q` with owner evidence from `n`, an abstract `U` (no fixed outer Semantics) at `V` only, and `s` left to the expected result
     // (the literal at `m` is no evidence): one overload, two (`code`, `name`), and the result's two orders.
-    private const string PairSig = "func g<s/Q, q/R, T, V>(m: s{origin mOrigin}/Q, n: q{origin nOrigin}/R, value: T, other: V, ";
+    private const string PairSig = "func g<s/Q, q/R, T, V> {origin mOrigin, origin nOrigin} (m: s{mOrigin}/Q, n: q{nOrigin}/R, value: T, other: V, ";
     private const string PairBody = "    s is owner or uniq\n    q is owner or uniq\n    return $abort(\"no\")\n";
-    private const string PairCall = "func make<U>() -> U => $abort(\"no value\")\nfunc k<U>(x: i32, u: U, w: U) -> ()\n    U is Owned\n";
+    private const string PairCall = "func make<U>() -> U => $abort(\"no value\")\nfunc k<U is Owned>(x: i32, u: U, w: U) -> ()\n";
     private const string PairOne = PairSig + "code: i32) -> (q{mOrigin and nOrigin}/V, s{mOrigin and nOrigin}/T)\n" + PairBody + PairCall;
     private const string PairQs = PairSig + "name: string) -> (q{mOrigin and nOrigin}/V, s{mOrigin and nOrigin}/T)\n" + PairBody + PairOne;
     private const string PairSq = PairSig + "code: i32) -> (s{mOrigin and nOrigin}/T, q{mOrigin and nOrigin}/V)\n" + PairBody + PairSig + "name: string) -> (s{mOrigin and nOrigin}/T, q{mOrigin and nOrigin}/V)\n" + PairBody + PairCall;
@@ -222,7 +222,7 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("G2553", "rc-p-one", PairOne + "    let v: (U, i32) = g(1, x, make(), w@move, 0)\n", "")]
     [InlineData("G2553", "rc-p-i64", PairQs + "    let v: (U, i64) = g(1, x, make(), w@move, 0)\n", "")]
     [InlineData("guard", "rc-p-con", PairQs + "    let c: i64 = 2\n    let v: (i64, i32) = g(1, x, make(), c@move, 0)\n", "")]
-    [InlineData("G2553", "rc-p-oref", "func h<s/Q, q/R, T, V>(m: s{origin mOrigin}/Q, n: q{origin nOrigin}/R, value: T, code: i32) -> (q{mOrigin and nOrigin}/V, s{mOrigin and nOrigin}/T)\n" + PairBody + PairCall + "    let v: (ref/i64, i32) = h(1, x, make(), 0)\n", "")]
+    [InlineData("G2553", "rc-p-oref", "func h<s/Q, q/R, T, V> {origin mOrigin, origin nOrigin} (m: s{mOrigin}/Q, n: q{nOrigin}/R, value: T, code: i32) -> (q{mOrigin and nOrigin}/V, s{mOrigin and nOrigin}/T)\n" + PairBody + PairCall + "    let v: (ref/i64, i32) = h(1, x, make(), 0)\n", "")]
     [InlineData("G2553", "rc-p-ref", PairQs + "    let v: (U, ref/i32) = g(1, x, make(), w@move, 0)\n", "NoApplicableOverload_Kd: let v: (U, ref/i32) = g(1, x, make(), w@move, 0)")]
     [InlineData("guard", "rc-p-drop", PairSig + "name: string) -> (q{mOrigin and nOrigin}/V, s{mOrigin and nOrigin}/T)\n" + PairBody + "func g<Q, q/R, T, V>(m: Q, n: q/R, value: T, other: V, id: i64) -> (q/V, ref{static}/i32)\n    q is owner\n    return $abort(\"no\")\n" + PairOne + "    let v: (U, ref/i32) = g(1, x, x, w@move, 0)\n", "")]
     [InlineData("guard", "rc-p-noexp", PairQs + "    let v = g(1, x, make(), w@move, 0)\n", "UnprovenAcquisitionCorrelation_Kd: let v = g(1, x, make(), w@move, 0)")]
@@ -247,14 +247,14 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("G2793", "r2c-two-ok", "alias One\nalias Two\ninternal group One\n    internal func g<s/T>(m: s/T, k: s/T, n: s/i64) -> i32\n        s is ref\n        return 0\ninternal group Two\n    internal func g<s/T>(m: s/T, k: s/T, n: s/i64, tag: i32 = 0) -> i32\n        s is owner or uniq\n        return 0\nfunc call(y: ref/i64) -> ()\n    let v = g(1, 2, y)\n", "")]
     // Under owner alone `n` is i64 and reads `y` by value, evidence owner (DECISIONS Q102), so both candidates are applicable and neither is better.
     [InlineData("G2467", "r2c-two-own", "alias One\nalias Two\ninternal group One\n    internal func g<s/T>(m: s/T, k: s/T, n: s/i64) -> i32\n        s is ref\n        return 0\ninternal group Two\n    internal func g<s/T>(m: s/T, k: s/T, n: s/i64, tag: i32 = 0) -> i32\n        s is owner\n        return 0\nfunc call(y: ref/i64) -> ()\n    let v = g(1, 2, y)\n", "AmbiguousBinding_Kd: let v = g(1, 2, y)")]
-    [InlineData("guard", "m-target-lit", "func g<T>(m: T) -> i32\n    T is not PrimitiveInteger\n    return 0\nfunc call() -> ()\n    let v = g(1)\n", "UnsatisfiedConstraint_Kd: let v = g(1)")]
+    [InlineData("guard", "m-target-lit", "func g<T is not PrimitiveInteger>(m: T) -> i32\n    return 0\nfunc call() -> ()\n    let v = g(1)\n", "UnsatisfiedConstraint_Kd: let v = g(1)")]
     // q-two-unk: where t is ref the first candidate rests on the located limit (PLAN G1933), and where t is owner `s is owner or uniq` is
     // Unknown without it, so the candidate stays Unknown in the comparison and neither is better (SPEC 8.3.3 Limits: "`P and Q`, with `P`
     // resting on the limit and `Q` Unknown independently of it, is Unknown, an unproven requirement").
     [InlineData("guard", "q-two-unk", SelTwo + "func call<t/U>(y: t/i64, u: t/U) -> ()\n    let v = g(1, y)\n", "AmbiguousBinding_Kd: let v = g(1, y)")]
     [InlineData("guard", "qp4-abs-owner-no", "func g<s/T>(n: s/i64) -> i32\n    s is owner\n    return 0\nfunc call<t/U>(y: t/i64, u: t/U) -> ()\n    t is owner\n    let v = g(y)\n", "UnboundTypeArgument_Kd: let v = g(y)")]
     [InlineData("guard", "q-not-owner-ok", "func g<s/T>(m: s/T, n: s/i64) -> i32\n    s is not owner\n    return 0\nfunc call(y: ref/i64) -> ()\n    let v = g(1, y)\n", "")]
-    [InlineData("guard", "q-abs-prim-ok", "func g<s/T, V>(m: s/T, n: s/V) -> i32\n    s is owner\n    return 0\nfunc call<X>(y: X) -> ()\n    X is PrimitiveInteger\n    let v = g(1, y)\n", "")]
+    [InlineData("guard", "q-abs-prim-ok", "func g<s/T, V>(m: s/T, n: s/V) -> i32\n    s is owner\n    return 0\nfunc call<X is PrimitiveInteger>(y: X) -> ()\n    let v = g(1, y)\n", "")]
     public void ASemanticsClauseOverAPairWhoseBinderASourceFixedIsJudgedAtStepFive(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
 
@@ -309,10 +309,10 @@ public partial class ApplicabilityChainRegressionTest
     // SPEC 10.1, 23.1.2: a selected call owes its clauses also where a part failed after the selection; the one that reads the failed part alone is not judged (cap-alone-ok).
     [InlineData("O-1228", "cap2-more", Apply2One + "internal group Two\n    internal func apply2<F, G>(f: ref/F, g: ref/G, extra: i32 = 0, more: i32 = 0) -> i32 => 0\n" + "func m() -> ()\n    let n = 7\n    let f = func [n] () => n@ref\n    let v = apply2(f@ref, func [nothere] (k: i32) -> i32 => k + 1)\n", "UnprovenConstraint_Kd: let v = apply2(f@ref, func [nothere] (k: i32) -> i32 => k + 1) | InvalidCaptureBinding_Kd: let v = apply2(f@ref, func [nothere] (k: i32) -> i32 => k + 1)")]
     [InlineData("O-1228", "cap-alone", Apply2 + "func m() -> ()\n    let n = 7\n    let f = func [n] () => n@ref\n    let v = apply2(f@ref, func [nothere] (k: i32) -> i32 => k + 1)\n", "UnprovenConstraint_Kd: let v = apply2(f@ref, func [nothere] (k: i32) -> i32 => k + 1) | InvalidCaptureBinding_Kd: let v = apply2(f@ref, func [nothere] (k: i32) -> i32 => k + 1)")]
-    [InlineData("O-1228", "cap-alone-ok", "func apply2<F, G>(f: ref/F, g: ref/G, extra: i32 = 0) -> i32\n    F is Callable<() -> i32>\n    G is Callable<(i32) -> i32>\n    let r = f()\n    return g(r)\nfunc m() -> ()\n    let n = 7\n    let f = func [n] () => 1\n    let v = apply2(f@ref, func [nothere] (k: i32) -> i32 => k + 1)\n", "InvalidCaptureBinding_Kd: let v = apply2(f@ref, func [nothere] (k: i32) -> i32 => k + 1)")]
-    [InlineData("O-1228", "cap-last", "func run<G>(g: (i32) -> i32, h: G) -> i32\n    G is Callable<(bool) -> i32>\n    return 1\nfunc use<Q>(q: Q, y: i32) -> i32\n    Q is Callable<(i64) -> i32>\n    let e = func [y@ref] (n: i32) -> i32 => n\n    return run(e@move, q@move)\n", "UnprovenConstraint_Kd: return run(e@move, q@move) | UnsatisfiedConstraint_Kd: return run(e@move, q@move)")]
-    [InlineData("O-1228", "cap-owned", "func own<T>(t: T, g: (i32) -> i32) -> i32\n    T is Owned\n    return 1\nfunc host(r: ref/i32, s: ref{static}/i32, n: i32) -> i32\n    return own(r, func [nothere] (k: i32) -> i32 => k + 1)\n", "UnprovenConstraint_Kd: return own(r, func [nothere] (k: i32) -> i32 => k + 1) | InvalidCaptureBinding_Kd: return own(r, func [nothere] (k: i32) -> i32 => k + 1)")]
-    [InlineData("O-1228", "cap-again", "func own<T>(t: T, g: (i32) -> i32) -> i32\n    T is Owned\n    return 1\nfunc takeo(x: Option<string>) -> i32 => 1\nfunc host(r: ref/i32) -> i32\n    return takeo(.Some(own(r, func [nothere] (k: i32) -> i32 => k + 1)))\n", "NoApplicableOverload_Kd: return takeo(.Some(own(r, func [nothere] (k: i32) -> i32 => k + 1))) | InvalidCaptureBinding_Kd: return takeo(.Some(own(r, func [nothere] (k: i32) -> i32 => k + 1)))")] // SPEC 10.5.1: bound again at the payload's Type, it selects none and owes nothing
+    [InlineData("O-1228", "cap-alone-ok", "func apply2<F is Callable<() -> i32>, G is Callable<(i32) -> i32>>(f: ref/F, g: ref/G, extra: i32 = 0) -> i32\n    let r = f()\n    return g(r)\nfunc m() -> ()\n    let n = 7\n    let f = func [n] () => 1\n    let v = apply2(f@ref, func [nothere] (k: i32) -> i32 => k + 1)\n", "InvalidCaptureBinding_Kd: let v = apply2(f@ref, func [nothere] (k: i32) -> i32 => k + 1)")]
+    [InlineData("O-1228", "cap-last", "func run<G is Callable<(bool) -> i32>>(g: (i32) -> i32, h: G) -> i32\n    return 1\nfunc use<Q is Callable<(i64) -> i32>>(q: Q, y: i32) -> i32\n    let e = func [y@ref] (n: i32) -> i32 => n\n    return run(e@move, q@move)\n", "UnprovenConstraint_Kd: return run(e@move, q@move) | UnsatisfiedConstraint_Kd: return run(e@move, q@move)")]
+    [InlineData("O-1228", "cap-owned", "func own<T is Owned>(t: T, g: (i32) -> i32) -> i32\n    return 1\nfunc host(r: ref/i32, s: ref{static}/i32, n: i32) -> i32\n    return own(r, func [nothere] (k: i32) -> i32 => k + 1)\n", "UnprovenConstraint_Kd: return own(r, func [nothere] (k: i32) -> i32 => k + 1) | InvalidCaptureBinding_Kd: return own(r, func [nothere] (k: i32) -> i32 => k + 1)")]
+    [InlineData("O-1228", "cap-again", "func own<T is Owned>(t: T, g: (i32) -> i32) -> i32\n    return 1\nfunc takeo(x: Option<string>) -> i32 => 1\nfunc host(r: ref/i32) -> i32\n    return takeo(.Some(own(r, func [nothere] (k: i32) -> i32 => k + 1)))\n", "NoApplicableOverload_Kd: return takeo(.Some(own(r, func [nothere] (k: i32) -> i32 => k + 1))) | InvalidCaptureBinding_Kd: return takeo(.Some(own(r, func [nothere] (k: i32) -> i32 => k + 1)))")] // SPEC 10.5.1: bound again at the payload's Type, it selects none and owes nothing
     [InlineData("R1e (1)", "ce1", CommonPair + "let result = apply(func [] (x) => x + true)\n", "AmbiguousBinding_Kd: let result = apply(func [] (x) => x + true)")]
     [InlineData("R1e (2)", "oc1", "func makeText() -> string => \"a\"\n" + ApplyPair + "let text = makeText()\nlet n = apply(func (x) => text)\n", "AmbiguousBinding_Kd: let n = apply(func (x) => text)")]
     [InlineData("R1e (7)", "rc", "func run(action: (bool) -> i32) -> i32 => 0\nfunc run(action: (bool) -> i64) -> i32 => 1\nlet v = run(func (c: bool) => if c => return 1@i32 else => true)\n", "AmbiguousBinding_Kd: let v = run(func (c: bool) => if c => return 1@i32 else => true)")]

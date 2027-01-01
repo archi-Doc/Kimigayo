@@ -15,7 +15,7 @@ public sealed partial class RetentionTest
         "struct E {origin a, origin b}\n    Self is Copy\n    a outlives b\n" + HolderBody +
         "struct N {origin a, origin b}\n    Self is Copy\n    b outlives a\n" + HolderBody +
         "struct H {origin a}\n    Self is Copy\n    public let p: Option<ref{a}/i32>\n    public let v: i32\n    public init(p: Option<ref{a}/i32>, v: i32)\n" +
-        "        self.p = p\n        self.v = v\n    public func pick(self: ref{origin s}/Self, z: ref{a}/i32) -> ref{s}/i32 => z\n";
+        "        self.p = p\n        self.v = v\n    public func pick(self: ref/Self, z: ref{a}/i32) -> ref{self}/i32 => z\n";
 
     private const string HolderBody =
         "    public let p: Option<ref{a}/i32>\n    public let q: Option<ref{b}/i32>\n" +

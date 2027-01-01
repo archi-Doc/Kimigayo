@@ -196,12 +196,12 @@ public sealed class PairBarePositionTest
     // SPEC 7.7.2, 3.5, 8.2.3: a bare entry of a written exclusive layer Reborrows whatever its referent, an identity premise on the
     // referent included, and a written shared layer Copies (dev's verdict, kept by PLAN G748/G755, which plan node-form pair layers only).
     [Theory]
-    [InlineData("var g = func [x] () -> i32 => 0", "uniq", "\n    U is i32")]
-    [InlineData("var g = func [x] () -> i32 => 0", "uniq", "")]
-    [InlineData("var g = func [x] () -> i32 => 0", "uniq", "\n    U is (i32, i32)")]
-    [InlineData("let g = func [x] () -> i32 => 0", "ref", "\n    U is i32")]
-    public void AWrittenLayerUnderAnIdentityPremiseIsCapturedAsWritten(string closure, string layer, string premise)
-        => AssertCheck($"func f<U>(x: {layer}{{origin a}}/U) -> i32{premise}\n    {closure}\n    return g()\npublic func main()\n    Console.writeLine(\"p\")\n", string.Empty);
+    [InlineData("var g = func [x] () -> i32 => 0", "uniq", "U is i32")]
+    [InlineData("var g = func [x] () -> i32 => 0", "uniq", "U")]
+    [InlineData("var g = func [x] () -> i32 => 0", "uniq", "U is (i32, i32)")]
+    [InlineData("let g = func [x] () -> i32 => 0", "ref", "U is i32")]
+    public void AWrittenLayerUnderAnIdentityPremiseIsCapturedAsWritten(string closure, string layer, string slot)
+        => AssertCheck($"func f<{slot}>(x: {layer}/U) -> i32\n    {closure}\n    return g()\npublic func main()\n    Console.writeLine(\"p\")\n", string.Empty);
 
     private static void AssertCheck(string source, string code)
     {

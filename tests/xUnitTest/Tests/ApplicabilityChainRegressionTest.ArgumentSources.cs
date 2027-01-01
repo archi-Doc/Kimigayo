@@ -16,7 +16,7 @@ public partial class ApplicabilityChainRegressionTest
 
     private const string ReadSources = "func id<T>(v: T) -> T => v@move\nfunc make<T>() -> T => $abort(\"make\")\nfunc one(v: i64) -> i32 => 0\nfunc bump(q: uniq/i64) -> () => ()\nfunc k(c: bool, d: bool, w: ref/i64, v: ref/i64, u: uniq/i64, x: i64, o: Option<i64>) -> i32\n";
 
-    private const string FlowSources = "func identity<T>(value: T) -> T => value@move\nfunc keep<T>(value: T) -> T => value@move\nfunc stop() -> Never => $abort(\"stop\")\nfunc first<T>(value: (T, i64)) -> () => ()\nfunc takeT(value: (i64, i64)) -> () => ()\nfunc applyArg<F>(value: (F, i64)) -> ()\n    F is Callable<(i64) -> i64>\n    return ()\nfunc k(c: bool, d: bool, x: i64) -> i32\n";
+    private const string FlowSources = "func identity<T>(value: T) -> T => value@move\nfunc keep<T>(value: T) -> T => value@move\nfunc stop() -> Never => $abort(\"stop\")\nfunc first<T>(value: (T, i64)) -> () => ()\nfunc takeT(value: (i64, i64)) -> () => ()\nfunc applyArg<F is Callable<(i64) -> i64>>(value: (F, i64)) -> ()\n    return ()\nfunc k(c: bool, d: bool, x: i64) -> i32\n";
 
     private const string LengthSources = "func zeros<length N>() -> [N of i64] => [N of 0]\nfunc takeN<length M>(x: [M of i64]) -> i32 => 0\nfunc g<T>(x: T) -> i32 => 0\nfunc consume<T>(x: Array<T>) -> i32 => 0\nfunc consume<length N, T>(x: [N of T]) -> i32 => 1\nfunc k(c: bool, x: i64) -> i32\n";
 
@@ -28,21 +28,21 @@ public partial class ApplicabilityChainRegressionTest
 
     private const string LiteralAtReference = "func see(target: ref/i32) -> i32 => 0\nfunc mk() -> i32 => 1\nfunc k() -> i32\n";
 
-    private const string ElementRanks = "func fq(p: (i32, i32)) -> bool => true\nfunc fq(p: (ref{origin a}/i32, i32)) -> i32 => 0\nfunc fg(p: (i32, i32)) -> bool => true\nfunc fg<T>(p: (T, i32)) -> i32 => 0\nfunc fb(p: (i32, i32)) -> i32 => 0\nfunc fb(p: (i32, i64)) -> i32 => 1\nfunc fo(p: (ref{origin a}/i32, i32)) -> i32 => 0\nfunc fo(p: (i32, ref{origin a}/i32)) -> bool => true\nfunc fn2(p: ((i32, i32), i32)) -> bool => true\nfunc fn2(p: ((ref{origin a}/i32, i32), i32)) -> i32 => 0\nfunc fa(x: Array<i32>) -> bool => true\nfunc fa(x: Array<ref{origin a}/i32>) -> i32 => 0\nfunc ff(x: [2 of i32]) -> bool => true\nfunc ff(x: [2 of ref{origin a}/i32]) -> i32 => 0\nfunc cc(x: Array<i32>) -> i32 => 0\nfunc cc<length N>(x: [N of i32]) -> i32 => 1\nfunc fk(! p: (i32, i32), x: i32) -> bool => true\nfunc fk(! p: (ref{origin a}/i32, i32), x: i32) -> i32 => 0\nfunc fe(p: (i32, i32)) -> bool => true\nfunc fe(p: (ref{origin a}/i32, i32), w: i32 = 0) -> i32 => 0\nfunc cd(x: Array<i32>) -> bool => true\nfunc cd<length N>(x: [N of ref{origin a}/i32]) -> i32 => 0\nfunc sel(p: (i32, i32)) -> i32 => 0\nfunc sel(p: (ref{origin a}/i32, i32)) -> i32 => 1\nfunc fg2<T>(p: (T, i32)) -> i32 => 0\nfunc fg2<T>(p: (ref{origin a}/T, i32)) -> bool => true\nfunc inc(x: i32) -> i32 => x\nfunc fy(p: (ref{origin a}/i32, (i32) -> i32)) -> i32 => 0\nfunc fy<F>(p: (i32, F)) -> bool => true\nfunc fq2(p: (ref{origin a}/i32, i32), x: (i32, i32)) -> bool => true\nfunc fq2(p: (i32, i32), x: (ref{origin a}/i32, i32)) -> i32 => 0\nfunc mr(p: (ref{origin a}/i32, i32)) -> i32 => 0\nfunc mr(p: ref{origin a}/(i32, i32)) -> bool => true\nstruct S\n    public var k: i32\n    public init(k: i32) => self.k = k\n    public func m(self: ref/Self, p: (i32, i32)) -> bool => true\n    public func m(self: ref/Self, p: (ref{origin a}/i32, i32)) -> i32 => 0\nstruct P\n    public var k: i32\n    public init(p: (i32, i32)) => self.k = 0\n    public init(p: (ref{origin a}/i32, i32)) => self.k = 1\nfunc k(c: bool, n: ref/i32, m: ref/i32, v: i32) -> i32\n";
+    private const string ElementRanks = "func fq(p: (i32, i32)) -> bool => true\nfunc fq(p: (ref/i32, i32)) -> i32 => 0\nfunc fg(p: (i32, i32)) -> bool => true\nfunc fg<T>(p: (T, i32)) -> i32 => 0\nfunc fb(p: (i32, i32)) -> i32 => 0\nfunc fb(p: (i32, i64)) -> i32 => 1\nfunc fo(p: (ref/i32, i32)) -> i32 => 0\nfunc fo(p: (i32, ref/i32)) -> bool => true\nfunc fn2(p: ((i32, i32), i32)) -> bool => true\nfunc fn2(p: ((ref/i32, i32), i32)) -> i32 => 0\nfunc fa(x: Array<i32>) -> bool => true\nfunc fa(x: Array<ref/i32>) -> i32 => 0\nfunc ff(x: [2 of i32]) -> bool => true\nfunc ff(x: [2 of ref/i32]) -> i32 => 0\nfunc cc(x: Array<i32>) -> i32 => 0\nfunc cc<length N>(x: [N of i32]) -> i32 => 1\nfunc fk(! p: (i32, i32), x: i32) -> bool => true\nfunc fk(! p: (ref/i32, i32), x: i32) -> i32 => 0\nfunc fe(p: (i32, i32)) -> bool => true\nfunc fe(p: (ref/i32, i32), w: i32 = 0) -> i32 => 0\nfunc cd(x: Array<i32>) -> bool => true\nfunc cd<length N>(x: [N of ref/i32]) -> i32 => 0\nfunc sel(p: (i32, i32)) -> i32 => 0\nfunc sel(p: (ref/i32, i32)) -> i32 => 1\nfunc fg2<T>(p: (T, i32)) -> i32 => 0\nfunc fg2<T>(p: (ref/T, i32)) -> bool => true\nfunc inc(x: i32) -> i32 => x\nfunc fy(p: (ref/i32, (i32) -> i32)) -> i32 => 0\nfunc fy<F>(p: (i32, F)) -> bool => true\nfunc fq2(p: (ref/i32, i32), x: (i32, i32)) -> bool => true\nfunc fq2(p: (i32, i32), x: (ref/i32, i32)) -> i32 => 0\nfunc mr(p: (ref/i32, i32)) -> i32 => 0\nfunc mr(p: ref/(i32, i32)) -> bool => true\nstruct S\n    public var k: i32\n    public init(k: i32) => self.k = k\n    public func m(self: ref/Self, p: (i32, i32)) -> bool => true\n    public func m(self: ref/Self, p: (ref/i32, i32)) -> i32 => 0\nstruct P\n    public var k: i32\n    public init(p: (i32, i32)) => self.k = 0\n    public init(p: (ref/i32, i32)) => self.k = 1\nfunc k(c: bool, n: ref/i32, m: ref/i32, v: i32) -> i32\n";
 
-    private const string NestedRanks = "func fn3(p: ((i32, i32), i32)) -> bool => true\nfunc fn3(p: (ref{origin a}/(ref{a}/i32, i32), i32)) -> i32 => 0\nfunc fn4(p: ((i32, i32), i32)) -> bool => true\nfunc fn4(p: (ref{origin a}/(i32, i32), i32)) -> i32 => 0\nfunc fn5(p: (ref{origin a}/(ref{a}/i32, i32), i32)) -> i32 => 0\nfunc fa1(p: (ref{origin a}/(i32, i32), i32)) -> i32 => 0\nfunc fg1<T>(p: (ref{origin a}/(T, i32), i32)) -> i32 => 0\nfunc fc1(p: (ref{origin a}/[2 of i32], i32)) -> i32 => 0\nfunc fg(p: ([2 of ref{origin a}/i32], i32)) -> bool => true\nfunc fg(p: (ref{origin a}/[2 of ref{a}/i32], i32)) -> i32 => 0\nfunc fh(p: ([2 of i32], i32)) -> bool => true\nfunc fh(p: (ref{origin a}/[2 of ref{a}/i32], i32)) -> i32 => 0\nfunc fk(p: (((i32, i32), i32), i32)) -> bool => true\nfunc fk(p: ((ref{origin a}/(ref{a}/i32, i32), i32), i32)) -> i32 => 0\nfunc fl(p: (ref{origin a}/[2 of i32], i32)) -> bool => true\nfunc fl(p: (ref{origin a}/[2 of ref{a}/i32], i32)) -> i32 => 0\nfunc fu1(p: (uniq{origin a}/(i32, i32), i32)) -> i32 => 0\nfunc fu2(p: ((i32, i32), i32)) -> bool => true\nfunc fu2(p: (uniq{origin a}/(i32, i32), i32)) -> i32 => 0\nfunc k(c: bool, n: ref/i32, m: ref/i32, v: i32) -> i32\n";
+    private const string NestedRanks = "func fn3(p: ((i32, i32), i32)) -> bool => true\nfunc fn3 {origin a} (p: (ref{a}/(ref{a}/i32, i32), i32)) -> i32 => 0\nfunc fn4(p: ((i32, i32), i32)) -> bool => true\nfunc fn4(p: (ref/(i32, i32), i32)) -> i32 => 0\nfunc fn5 {origin a} (p: (ref{a}/(ref{a}/i32, i32), i32)) -> i32 => 0\nfunc fa1(p: (ref/(i32, i32), i32)) -> i32 => 0\nfunc fg1<T>(p: (ref/(T, i32), i32)) -> i32 => 0\nfunc fc1(p: (ref/[2 of i32], i32)) -> i32 => 0\nfunc fg(p: ([2 of ref/i32], i32)) -> bool => true\nfunc fg {origin a} (p: (ref{a}/[2 of ref{a}/i32], i32)) -> i32 => 0\nfunc fh(p: ([2 of i32], i32)) -> bool => true\nfunc fh {origin a} (p: (ref{a}/[2 of ref{a}/i32], i32)) -> i32 => 0\nfunc fk(p: (((i32, i32), i32), i32)) -> bool => true\nfunc fk {origin a} (p: ((ref{a}/(ref{a}/i32, i32), i32), i32)) -> i32 => 0\nfunc fl(p: (ref/[2 of i32], i32)) -> bool => true\nfunc fl {origin a} (p: (ref{a}/[2 of ref{a}/i32], i32)) -> i32 => 0\nfunc fu1(p: (uniq/(i32, i32), i32)) -> i32 => 0\nfunc fu2(p: ((i32, i32), i32)) -> bool => true\nfunc fu2(p: (uniq/(i32, i32), i32)) -> i32 => 0\nfunc k(c: bool, n: ref/i32, m: ref/i32, v: i32) -> i32\n";
 
-    private const string NestedTwins = "func fv(p: (ref{origin a}/(i32, i32), i32)) -> i32 => p.1\nfunc fw(p: (ref{origin a}/(ref{a}/i32, i32), i32)) -> i32 => p.1\nfunc fw2(p: (ref{origin a}/(ref{a}/i32, i32), i32), w: i32) -> i32 => p.1\nstruct S2\n    public var k: i32\n    public init(k: i32) => self.k = k\n    public func m(self: ref/Self, p: ((i32, i32), i32)) -> bool => true\n    public func m(self: ref/Self, p: (ref{origin a}/(ref{a}/i32, i32), i32)) -> i32 => 0\nstruct P3\n    public var k: i32\n    public init(p: ((i32, i32), i32)) => self.k = 0\n    public init(p: (ref{origin a}/(ref{a}/i32, i32), i32)) => self.k = 1\nfunc fgy<T>(p: (ref{origin a}/(T, i32), i32)) -> i32 => 0\nfunc fgy(p: ((i32, i32), i32)) -> bool => true\nfunc fa4(x: Array<ref{origin a}/[2 of ref{a}/i32]>) -> i32 => 0\nfunc fa4(x: Array<[2 of i32]>) -> bool => true\nfunc fgx<T>(p: (ref{origin a}/T, i32)) -> i32 => 0\nfunc fgx(p: ((i32, i32), i32)) -> bool => true\nfunc fa3(x: Array<ref{origin a}/[2 of i32]>) -> i32 => 0\nfunc fa3(x: Array<[2 of i32]>) -> bool => true\nfunc fl3(p: (ref{origin a}/[2 of ref{a}/i32], i32)) -> i32 => 0\nfunc fl3(p: ([2 of i32], i32)) -> bool => true\nfunc fgu<T>(p: (uniq{origin a}/T, i32)) -> i32 => 0\nfunc k(c: bool, n: ref/i32, m: ref/i32, v: i32) -> i32\n";
+    private const string NestedTwins = "func fv(p: (ref/(i32, i32), i32)) -> i32 => p.1\nfunc fw {origin a} (p: (ref{a}/(ref{a}/i32, i32), i32)) -> i32 => p.1\nfunc fw2 {origin a} (p: (ref{a}/(ref{a}/i32, i32), i32), w: i32) -> i32 => p.1\nstruct S2\n    public var k: i32\n    public init(k: i32) => self.k = k\n    public func m(self: ref/Self, p: ((i32, i32), i32)) -> bool => true\n    public func m {origin a} (self: ref/Self, p: (ref{a}/(ref{a}/i32, i32), i32)) -> i32 => 0\nstruct P3\n    public var k: i32\n    public init(p: ((i32, i32), i32)) => self.k = 0\n    public init {origin a} (p: (ref{a}/(ref{a}/i32, i32), i32)) => self.k = 1\nfunc fgy<T>(p: (ref/(T, i32), i32)) -> i32 => 0\nfunc fgy(p: ((i32, i32), i32)) -> bool => true\nfunc fa4 {origin a} (x: Array<ref{a}/[2 of ref{a}/i32]>) -> i32 => 0\nfunc fa4(x: Array<[2 of i32]>) -> bool => true\nfunc fgx<T>(p: (ref/T, i32)) -> i32 => 0\nfunc fgx(p: ((i32, i32), i32)) -> bool => true\nfunc fa3(x: Array<ref/[2 of i32]>) -> i32 => 0\nfunc fa3(x: Array<[2 of i32]>) -> bool => true\nfunc fl3 {origin a} (p: (ref{a}/[2 of ref{a}/i32], i32)) -> i32 => 0\nfunc fl3(p: ([2 of i32], i32)) -> bool => true\nfunc fgu<T>(p: (uniq/T, i32)) -> i32 => 0\nfunc k(c: bool, n: ref/i32, m: ref/i32, v: i32) -> i32\n";
 
     private const string OpenPayloads = "contract Src\n    associate Item\ncontract Src2<A>\n    associate Item\nstruct Q\n    Self is Copy\n    Self is Src2<i32>\n    associate Item is i64\n    public init() => ()\n" +
-        "func fs<T>(p: Option<T.(Src).Item>) -> i32\n    T is Src\n    return 0\nfunc fo<T>(p: Option<T.(Src).Item>) -> i32\n    T is Src\n    return 0\nfunc fo(p: Option<i64>) -> i32 => 1\n" +
-        "func ft<T>(p: (Option<T.(Src).Item>, i32)) -> i32\n    T is Src\n    return 0\nfunc fc<T, A>(p: Option<T.(Src2<A>).Item>, t: T) -> i32\n    T is Src2<A>\n    return 0\n" +
-        "func fco<T, A>(p: Option<T.(Src2<A>).Item>, t: T) -> i32\n    T is Src2<A>\n    return 0\nfunc fco(p: Option<i64>, t: Q) -> i32 => 1\n" +
-        "func fa<T>(p: Option<T.(Addable<T>).Output>, t: T) -> i32\n    T is Addable<T>\n    return 0\nfunc f(b: i64, n: i32, s: Q) -> i32\n";
+        "func fs<T is Src>(p: Option<T.(Src).Item>) -> i32\n    return 0\nfunc fo<T is Src>(p: Option<T.(Src).Item>) -> i32\n    return 0\nfunc fo(p: Option<i64>) -> i32 => 1\n" +
+        "func ft<T is Src>(p: (Option<T.(Src).Item>, i32)) -> i32\n    return 0\nfunc fc<T is Src2<A>, A>(p: Option<T.(Src2<A>).Item>, t: T) -> i32\n    return 0\n" +
+        "func fco<T is Src2<A>, A>(p: Option<T.(Src2<A>).Item>, t: T) -> i32\n    return 0\nfunc fco(p: Option<i64>, t: Q) -> i32 => 1\n" +
+        "func fa<T is Addable<T>>(p: Option<T.(Addable<T>).Output>, t: T) -> i32\n    return 0\nfunc f(b: i64, n: i32, s: Q) -> i32\n";
 
-    private const string OpenRanks = "func fk<T>(p: (T, i32)) -> bool => true\nfunc fk(p: ((ref{origin a}/i32, i32), i32)) -> i32 => 0\nfunc ftw(q: ref/i32, t: (i32, i32)) -> i32 => 0\nfunc ftw<T>(q: ref/i32, t: T) -> bool => true\nfunc g<T>(p: (T, ref{origin a}/i32), x: (i32, i32)) -> bool => true\nfunc g(p: ((i32, i32), i32), x: (ref{origin a}/i32, i32)) -> i32 => 0\nfunc g4<T>(p: ((T, ref{origin a}/i32), i32), x: (i32, i32)) -> bool => true\nfunc g4(p: (((i32, i32), i32), i32), x: (ref{origin a}/i32, i32)) -> i32 => 0\nfunc g2<T>(p: (T, ref{origin a}/i32)) -> bool => true\nfunc g2(p: ((i32, i32), i32)) -> i32 => 0\nfunc g3<T>(p: (T, i32)) -> bool => true\nfunc g3(p: ((i32, i32), ref{origin a}/i32)) -> i32 => 0\nfunc h<T>(p: (T, bool)) -> bool => true\nfunc h(p: ((i32, i32), i32)) -> i32 => 0\nfunc h1<T>(p: (T, bool)) -> bool => true\nfunc fj<length N>(p: ([(N * 2) of i32], i32)) -> bool => true\nfunc fj(p: ([2 of i64], i32)) -> i32 => 0\nfunc fnr<T>(p: (T, i32)) -> bool => true\nfunc fnr(p: (ref{origin a}/(i32, i32), i32)) -> i32 => 0\nfunc fk5<T>(p: ((T, i32), i32)) -> bool => true\nfunc fk5(p: (((ref{origin a}/i32, i32), i32), i32)) -> i32 => 0\nfunc fj8<length N>(p: [(N * 2) of i32]) -> bool => true\nfunc fj8(p: [2 of i64]) -> i32 => 0\nfunc fs<T>(p: (T, i32)) -> bool => true\nfunc gc2(p: ((i32, i32), i32)) -> i32 => 0\nfunc gc2(p: ((i32, i32), ref{origin a}/i32)) -> bool => true\nfunc inc2(k: i32) -> i32 => k\nfunc inc2(k: i64) -> i64 => k\nfunc ap4<F>(p: (F, i32)) -> bool\n    F is Callable<(i32) -> i32>\n    return true\nfunc ap4(p: ((i32) -> i32, ref{origin a}/i32)) -> i32 => 0\nfunc inc(x: i32) -> i32 => x\nfunc fyl(p: ((i32, i32), ref{origin a}/i32, (i32) -> i32)) -> i32 => 0\nfunc fyl<T, F>(p: (T, i32, F)) -> bool => true\nfunc fyv(p: ((i32, i32), i32, (i32) -> i32)) -> i32 => 0\nfunc fyv<T>(p: (T, ref{origin a}/i32, (i32) -> i32)) -> bool => true\nfunc ga<T>(p: [2 of (T, ref{origin a}/i32)], x: (i32, i32)) -> bool => true\nfunc ga(p: [2 of ((i32, i32), i32)], x: (ref{origin a}/i32, i32)) -> i32 => 0\nfunc g5<T>(p: ((T, ref{origin a}/i32), i32)) -> bool => true\nfunc g5(p: (((i32, i32), i32), ref{origin a}/i32)) -> i32 => 0\nfunc fe2<T>(p: (T, i32)) -> Option<T> => .None\nfunc fe2(p: ((i64, i64), i32)) -> Option<(i64, i64)> => .None\nfunc fr<T>(p: ref/T) -> bool => true\nfunc g6<T>(p: (T, ref{origin a}/i32), x: (i32, i32)) -> Option<T> => .None\nfunc g6(p: ((i32, i32), i32), x: (ref{origin a}/i32, i32)) -> Option<(i32, i32)> => .None\nfunc take<U>(u: U) -> i32 => 0\ncontract Src\n    associate Item\n    func take(self: uniq/Self) -> Option<Self.Item>\nfunc fp<T>(p: (T.Item, i32)) -> bool\n    T is Src\n    return true\nfunc fp(p: (i64, i32)) -> i32 => 0\nfunc gr<T>(p: (ref{origin a}/(T, i32), i32), x: (i32, i32)) -> bool => true\nfunc gr(p: (((i32, i32), i32), i32), x: (ref{origin a}/i32, i32)) -> i32 => 0\nfunc ap4t<F>(f: F, x: (i32, i32)) -> bool\n    F is Callable<(i32) -> i32>\n    return true\nfunc ap4t(f: (i32) -> i32, x: (ref{origin a}/i32, i32)) -> i32 => 0\nfunc fm3<T>(p: (T, i32), q: (T, i32)) -> bool => true\nfunc fm3(p: ((i64, i64), i32), q: (ref{origin a}/(i64, i64), i32)) -> i32 => 0\nfunc fm2<T>(p: (T, T), x: (i32, i32)) -> bool => true\nfunc fm2(p: ((i64, i32), (i64, i32)), x: (ref{origin a}/i32, i32)) -> i32 => 0\nfunc fpd<T>(p: ((T.Item, i32), i32)) -> bool\n    T is Src\n    return true\nfunc fpd(p: ((i64, i32), i32)) -> i32 => 0\nstruct Sq\n    Self is Src\n    associate Item is i64\n    public func take(self: uniq/Self) -> Option<i64> => .None\nfunc fq<T>(t: T, p: (T.Item, i32)) -> bool\n    T is Src\n    return true\nfunc fq(t: i32, p: (i64, i32)) -> i32 => 0\nfunc fpm<T, U>(p: (T.Item, U)) -> bool\n    T is Src\n    return true\nfunc fpm(p: (i64, i32)) -> i32 => 0\nfunc mk<U>() -> U => $abort(\"mk\")\nfunc fpk2<T>(p: (T.Item, i32)) -> bool\n    T is Src\n    return true\nfunc fpk2(p: (i64, i32)) -> i32 => 0\nfunc k(c: bool, n: ref/i32, m: ref/i32, v: i32, b: i64) -> i32\n";
+    private const string OpenRanks = "func fk<T>(p: (T, i32)) -> bool => true\nfunc fk(p: ((ref/i32, i32), i32)) -> i32 => 0\nfunc ftw(q: ref/i32, t: (i32, i32)) -> i32 => 0\nfunc ftw<T>(q: ref/i32, t: T) -> bool => true\nfunc g<T>(p: (T, ref/i32), x: (i32, i32)) -> bool => true\nfunc g(p: ((i32, i32), i32), x: (ref/i32, i32)) -> i32 => 0\nfunc g4<T>(p: ((T, ref/i32), i32), x: (i32, i32)) -> bool => true\nfunc g4(p: (((i32, i32), i32), i32), x: (ref/i32, i32)) -> i32 => 0\nfunc g2<T>(p: (T, ref/i32)) -> bool => true\nfunc g2(p: ((i32, i32), i32)) -> i32 => 0\nfunc g3<T>(p: (T, i32)) -> bool => true\nfunc g3(p: ((i32, i32), ref/i32)) -> i32 => 0\nfunc h<T>(p: (T, bool)) -> bool => true\nfunc h(p: ((i32, i32), i32)) -> i32 => 0\nfunc h1<T>(p: (T, bool)) -> bool => true\nfunc fj<length N>(p: ([(N * 2) of i32], i32)) -> bool => true\nfunc fj(p: ([2 of i64], i32)) -> i32 => 0\nfunc fnr<T>(p: (T, i32)) -> bool => true\nfunc fnr(p: (ref/(i32, i32), i32)) -> i32 => 0\nfunc fk5<T>(p: ((T, i32), i32)) -> bool => true\nfunc fk5(p: (((ref/i32, i32), i32), i32)) -> i32 => 0\nfunc fj8<length N>(p: [(N * 2) of i32]) -> bool => true\nfunc fj8(p: [2 of i64]) -> i32 => 0\nfunc fs<T>(p: (T, i32)) -> bool => true\nfunc gc2(p: ((i32, i32), i32)) -> i32 => 0\nfunc gc2(p: ((i32, i32), ref/i32)) -> bool => true\nfunc inc2(k: i32) -> i32 => k\nfunc inc2(k: i64) -> i64 => k\nfunc ap4<F is Callable<(i32) -> i32>>(p: (F, i32)) -> bool\n    return true\nfunc ap4(p: ((i32) -> i32, ref/i32)) -> i32 => 0\nfunc inc(x: i32) -> i32 => x\nfunc fyl(p: ((i32, i32), ref/i32, (i32) -> i32)) -> i32 => 0\nfunc fyl<T, F>(p: (T, i32, F)) -> bool => true\nfunc fyv(p: ((i32, i32), i32, (i32) -> i32)) -> i32 => 0\nfunc fyv<T>(p: (T, ref/i32, (i32) -> i32)) -> bool => true\nfunc ga<T>(p: [2 of (T, ref/i32)], x: (i32, i32)) -> bool => true\nfunc ga(p: [2 of ((i32, i32), i32)], x: (ref/i32, i32)) -> i32 => 0\nfunc g5<T>(p: ((T, ref/i32), i32)) -> bool => true\nfunc g5(p: (((i32, i32), i32), ref/i32)) -> i32 => 0\nfunc fe2<T>(p: (T, i32)) -> Option<T> => .None\nfunc fe2(p: ((i64, i64), i32)) -> Option<(i64, i64)> => .None\nfunc fr<T>(p: ref/T) -> bool => true\nfunc g6<T>(p: (T, ref/i32), x: (i32, i32)) -> Option<T> => .None\nfunc g6(p: ((i32, i32), i32), x: (ref/i32, i32)) -> Option<(i32, i32)> => .None\nfunc take<U>(u: U) -> i32 => 0\ncontract Src\n    associate Item\n    func take(self: uniq/Self) -> Option<Self.Item>\nfunc fp<T is Src>(p: (T.Item, i32)) -> bool\n    return true\nfunc fp(p: (i64, i32)) -> i32 => 0\nfunc gr<T>(p: (ref/(T, i32), i32), x: (i32, i32)) -> bool => true\nfunc gr(p: (((i32, i32), i32), i32), x: (ref/i32, i32)) -> i32 => 0\nfunc ap4t<F is Callable<(i32) -> i32>>(f: F, x: (i32, i32)) -> bool\n    return true\nfunc ap4t(f: (i32) -> i32, x: (ref/i32, i32)) -> i32 => 0\nfunc fm3<T>(p: (T, i32), q: (T, i32)) -> bool => true\nfunc fm3(p: ((i64, i64), i32), q: (ref/(i64, i64), i32)) -> i32 => 0\nfunc fm2<T>(p: (T, T), x: (i32, i32)) -> bool => true\nfunc fm2(p: ((i64, i32), (i64, i32)), x: (ref/i32, i32)) -> i32 => 0\nfunc fpd<T is Src>(p: ((T.Item, i32), i32)) -> bool\n    return true\nfunc fpd(p: ((i64, i32), i32)) -> i32 => 0\nstruct Sq\n    Self is Src\n    associate Item is i64\n    public func take(self: uniq/Self) -> Option<i64> => .None\nfunc fq<T is Src>(t: T, p: (T.Item, i32)) -> bool\n    return true\nfunc fq(t: i32, p: (i64, i32)) -> i32 => 0\nfunc fpm<T is Src, U>(p: (T.Item, U)) -> bool\n    return true\nfunc fpm(p: (i64, i32)) -> i32 => 0\nfunc mk<U>() -> U => $abort(\"mk\")\nfunc fpk2<T is Src>(p: (T.Item, i32)) -> bool\n    return true\nfunc fpk2(p: (i64, i32)) -> i32 => 0\nfunc k(c: bool, n: ref/i32, m: ref/i32, v: i32, b: i64) -> i32\n";
 
-    private const string FixedSlots = "struct Node\n    public var weight: i32\n    public init(weight: i32) => self.weight = weight\nstruct Tool\n    public var id: i32\n    public init(id: i32) => self.id = id\n    public func pick<U>(self: ref/Self, v: U) -> U => v@move\nfunc identity<U>(value: U) -> U => value@move\nfunc hg<U>(v: U) -> U\n    U is PrimitiveInteger\n    return v\nfunc same<U>(a: U, b: U) -> U => a@move\nfunc two<A, B>(a: A, b: B) -> A => a@move\nfunc look<U>(v: ref/U) -> () => ()\n";
+    private const string FixedSlots = "struct Node\n    public var weight: i32\n    public init(weight: i32) => self.weight = weight\nstruct Tool\n    public var id: i32\n    public init(id: i32) => self.id = id\n    public func pick<U>(self: ref/Self, v: U) -> U => v@move\nfunc identity<U>(value: U) -> U => value@move\nfunc hg<U is PrimitiveInteger>(v: U) -> U\n    return v\nfunc same<U>(a: U, b: U) -> U => a@move\nfunc two<A, B>(a: A, b: B) -> A => a@move\nfunc look<U>(v: ref/U) -> () => ()\n";
 
     private const string FixedSlotForms = FixedSlots + "struct Pair<A>\n    public var a: A\n    public init(a: A) => self.a = a@move\n    public func with<B>(self: ref/Self, x: A, y: B) -> B => y@move\nfunc keep<s/T>(x: s/T) -> () => ()\nfunc lk<length N>(v: ref/[N of i32]) -> i32 => 0\nfunc ln<length N, T>(v: ref/[N of T], w: T) -> T => w@move\nfunc app<U>(v: U, f: (U) -> U) -> U => v@move\nfunc dflt<U>(v: U, w: i32 = 0) -> U => v@move\n";
 
@@ -52,26 +52,26 @@ public partial class ApplicabilityChainRegressionTest
 
     private const string FixedItems = "func zero() -> u32 => 0\nfunc one() -> u32 => 1\nfunc inc(value: u32) -> u32 => value + 1\nunsafe func raw() -> u32 => 0\nfunc keep<T>(value: T) -> T => value@move\nfunc both<T>(a: T, b: T) -> T => a@move\nfunc pair<T, U>(first: T, second: U) -> T => first@move\nfunc look<T>(value: ref/T) -> () => ()\nstruct Box<T>\n    public let value: T\n    public init(value: T) => self.value = value@move\n";
 
-    private const string FunctionContracts = "func kg(c: bool, y: i32, s: ref{origin j}/i32, t: ref{origin k}/i32, fa: (ref{j}/i32) -> ref{j}/i32, fb: (ref{k}/i32) -> ref{k}/i32) -> i32\n";
+    private const string FunctionContracts = "func kg {origin j, origin k} (c: bool, y: i32, s: ref{j}/i32, t: ref{k}/i32, fa: (ref{j}/i32) -> ref{j}/i32, fb: (ref{k}/i32) -> ref{k}/i32) -> i32\n";
 
     // A call's evidence of several parts whose contravariant Origins differ (PLAN G1421): `x` must outlive both parts' Origins.
-    private const string LateSource = "func f(c: bool, x: ref{origin p}/i32, y: ref{origin q}/i32, a: ";
+    private const string LateSource = "func f {origin p, origin q} (c: bool, x: ref{p}/i32, y: ref{q}/i32, a: ";
 
-    private const string CallPlaces = "struct E {origin s}\n    public let call: Option<(ref{s}/i32) -> i32>\n    public init(call: Option<(ref{s}/i32) -> i32>) => self.call = call@move\nfunc tellAll(e: Array<E{origin m}>, x: ref{m}/i32) -> i32 => 1\nfunc tellCase(e: Option<Array<E{origin m}>>, x: ref{m}/i32) -> i32 => 1\nfunc listOf<T>(t: Array<T>) -> Array<T> => t@move\nfunc two<T>(x: T, y: T) -> T => x@move\nfunc mix<T>(x: T, y: Array<T>) -> Array<T> => y@move\nfunc over<T>(t: Array<T>) -> Array<T> => t@move\nfunc over(t: i32) -> i32 => t\nfunc f(a: E{origin p}, b: E{origin q}, d: E{origin u}, x: ref/i32, c: bool) -> i32\n";
+    private const string CallPlaces = "struct E {origin s}\n    public let call: Option<(ref{s}/i32) -> i32>\n    public init(call: Option<(ref{s}/i32) -> i32>) => self.call = call@move\nfunc tellAll {origin m} (e: Array<E{m}>, x: ref{m}/i32) -> i32 => 1\nfunc tellCase {origin m} (e: Option<Array<E{m}>>, x: ref{m}/i32) -> i32 => 1\nfunc listOf<T>(t: Array<T>) -> Array<T> => t@move\nfunc two<T>(x: T, y: T) -> T => x@move\nfunc mix<T>(x: T, y: Array<T>) -> Array<T> => y@move\nfunc over<T>(t: Array<T>) -> Array<T> => t@move\nfunc over(t: i32) -> i32 => t\nfunc f(a: E, b: E, d: E, x: ref/i32, c: bool) -> i32\n";
 
     private const string OriginResult = "func f(c: bool, y: i32, u: ref/i32, v: ref/i32) -> (i32, ref{u}/i32)\n";
 
-    private const string JoinPositions = "func pt(p: (i32, i32)) -> i32 => p.0\nfunc pn(p: ((i32, i32), i32)) -> i32 => p.1\nfunc pr(p: (ref{origin a}/i32, i32)) -> i32 => p.1\nfunc pu(p: (uniq{origin a}/i32, i32)) -> i32 => p.1\nfunc gr<T>(p: (ref{origin a}/T, i32)) -> i32 => p.1\nfunc gu<T>(p: (uniq{origin a}/T, i32)) -> i32 => p.1\nfunc p2<T>(x: (T, T)) -> i32 => 0\nfunc fdt(p: (Dictionary<i32, i32>, i32)) -> i32 => p.1\nfunc pick(p: (ref{origin a}/i32, i32)) -> ref{a}/i32 => p.0\nfunc k(c: bool, n: ref/i32, m: ref/i32, v: i32, r: ref/i64, s: ref/i64, u: uniq/i32, w: uniq/i32, o: Option<i32>) -> i32\n";
+    private const string JoinPositions = "func pt(p: (i32, i32)) -> i32 => p.0\nfunc pn(p: ((i32, i32), i32)) -> i32 => p.1\nfunc pr(p: (ref/i32, i32)) -> i32 => p.1\nfunc pu(p: (uniq/i32, i32)) -> i32 => p.1\nfunc gr<T>(p: (ref/T, i32)) -> i32 => p.1\nfunc gu<T>(p: (uniq/T, i32)) -> i32 => p.1\nfunc p2<T>(x: (T, T)) -> i32 => 0\nfunc fdt(p: (Dictionary<i32, i32>, i32)) -> i32 => p.1\nfunc pick {origin a} (p: (ref{a}/i32, i32)) -> ref{a}/i32 => p.0\nfunc k(c: bool, n: ref/i32, m: ref/i32, v: i32, r: ref/i64, s: ref/i64, u: uniq/i32, w: uniq/i32, o: Option<i32>) -> i32\n";
 
-    private const string WaitedSource = "func use(p: Option<ref{origin a}/i32>) -> i32\n    match p\n        .Some(let r) => return r@follow\n        .None => return 0\nfunc wrap<T>(o: Option<T>) -> Option<T> => o@move\nfunc f(c: bool, c2: bool, y: ref/i32, p: Option<ref{y}/i32>, w: ref/i32) -> ";
+    private const string WaitedSource = "func use(p: Option<ref/i32>) -> i32\n    match p\n        .Some(let r) => return r@follow\n        .None => return 0\nfunc wrap<T>(o: Option<T>) -> Option<T> => o@move\nfunc f(c: bool, c2: bool, y: ref/i32, p: Option<ref{y}/i32>, w: ref/i32) -> ";
 
     private const string WaitedJoin = WaitedSource + "i32\n";
 
-    private const string SpecRecord = "func inspectRecord(record: ref/(i64, ref{origin a}/[2 of i32])) -> i32 => 0\nfunc k(ready: bool) -> i32\n";
+    private const string SpecRecord = "func inspectRecord(record: ref/(i64, ref/[2 of i32])) -> i32 => 0\nfunc k(ready: bool) -> i32\n";
 
-    private const string HandleJoins = "struct Box\n    public var v: i32\n    public init(v: i32) => self.v = v\n    public func read(self: objref/Self) -> i32 => self.v\nfunc firstO(p: (objref{origin a}/Box, i32)) -> objref{a}/Box => p.0\nfunc lookO(p: (objref{origin a}/Box, i32)) -> i32 => p.1\nfunc f(c: bool) -> i32\n";
+    private const string HandleJoins = "struct Box\n    public var v: i32\n    public init(v: i32) => self.v = v\n    public func read(self: objref/Self) -> i32 => self.v\nfunc firstO {origin a} (p: (objref{a}/Box, i32)) -> objref{a}/Box => p.0\nfunc lookO(p: (objref/Box, i32)) -> i32 => p.1\nfunc f(c: bool) -> i32\n";
 
-    private const string CallbackJoins = "func stop() -> Never => $abort(\"stop\")\nfunc mkNone<T>() -> Option<T> => .None\nfunc mkAny<U>() -> U => $abort(\"any\")\nfunc run<T>(f: (T) -> i32, s: T) -> i32 => 0\nfunc k(a: ref/i32, w: ref/ref{origin b}/i32, v: ref/ref{a}/i32, c: bool, d: bool) -> i32\n";
+    private const string CallbackJoins = "func stop() -> Never => $abort(\"stop\")\nfunc mkNone<T>() -> Option<T> => .None\nfunc mkAny<U>() -> U => $abort(\"any\")\nfunc run<T>(f: (T) -> i32, s: T) -> i32 => 0\nfunc k {origin b} (a: ref/i32, w: ref/ref{b}/i32, v: ref/ref{a}/i32, c: bool, d: bool, named: Option<ref{b}/i32>) -> i32\n";
 
     private const string Wholes = "func put<T>(a: T, b: T) -> i32 => 0\nfunc put3<T>(a: T, b: T, c: T) -> i32 => 0\nfunc id<T>(value: T) -> T => value@move\nfunc stop() -> Never => $abort(\"stop\")\nfunc fr<T>(value: T, code: i32) -> (T, i32) => (value@move, code)\nfunc fr<T>(value: T, name: string) -> (i64, T) => (0, value@move)\nfunc w(c: bool, k: i64, f: [2 of i32], a2: [2 of i32], wide: Array<i64>) -> i32\n    var y: i32 = 1\n    var n32: i32 = 2\n";
 
@@ -81,19 +81,19 @@ public partial class ApplicabilityChainRegressionTest
 
     private const string PickGenericFirst = "func pick<T>(value: T) -> i32 => 1\nfunc pick(values: Array<i32>) -> i32 => 0\nfunc w() -> i32\n    var y: i32 = 1\n";
 
-    private const string WaitingBeside = "func mkz<T>() -> T => $abort(\"mkz\")\nfunc look(x: ref/i32) -> i32 => x\nfunc keep<T>(x: ref{origin e}/T) -> ref{e}/T => x\n" +
-        "func keep2<T>(x: ref{origin e}/T, y: ref{e}/T) -> ref{e}/T => y\nfunc same<T>(v: T) -> T => v@move\nfunc lent<T>(v: T) -> ref{static}/T => $abort(\"lent\")\n" +
+    private const string WaitingBeside = "func mkz<T>() -> T => $abort(\"mkz\")\nfunc look(x: ref/i32) -> i32 => x\nfunc keep<T>(x: ref/T) -> ref{x}/T => x\n" +
+        "func keep2<T> {origin e} (x: ref{e}/T, y: ref{e}/T) -> ref{e}/T => y\nfunc same<T>(v: T) -> T => v@move\nfunc lent<T>(v: T) -> ref{static}/T => $abort(\"lent\")\n" +
         "func pick<T>(a: T, b: T) -> T => a@move\nfunc f(c: bool, d: bool, r: ref/i32) -> i32\n";
 
     private const string SlotBounds = "struct Reader<T>\n    let call: (T) -> i32\nstruct Cell<T>\n    let both: (T) -> T\nfunc exact<T>(x: Option<Cell<T>>) -> Reader<T> => $abort(\"no\")\nfunc same<T>(v: T) -> T => v@move\nfunc byv<T>(x: T) -> i32 => 0\nfunc fst<T>(a: T, b: T) -> T => a@move\n" +
         "func referents<T>(a: ref/T, b: ref/T) -> Array<T> => []\nfunc reader<T>(x: Option<T>) -> Reader<T> => $abort(\"no\")\nfunc value<T>(x: Option<T>) -> Option<T> => $abort(\"no\")\n" +
-        "func both<T>(x: Option<T>) -> (Reader<T>, Option<T>) => $abort(\"no\")\nfunc beside<T>(x: Option<T>, o: ref{origin q}/i32) -> (Reader<T>, ref{q}/i32) => $abort(\"no\")\n" +
-        "func takeBoth(v: (Reader<ref{origin e}/i32>, Option<ref{e}/i32>), y: ref{e}/i32) -> i32 => 0\n" +
-        "func take(r: Reader<ref{origin e}/i32>, y: ref{e}/i32) -> i32 => 0\nfunc takeValue(v: Option<ref{origin e}/i32>, y: ref{e}/i32) -> i32 => 0\nfunc f(c: bool, r: ref/i32, w: ref/i32, n: ref/i32, h: Cell<ref{origin p}/i32>, i: Cell<ref{n}/i32>) -> i32\n";
+        "func both<T>(x: Option<T>) -> (Reader<T>, Option<T>) => $abort(\"no\")\nfunc beside<T>(x: Option<T>, o: ref/i32) -> (Reader<T>, ref{o}/i32) => $abort(\"no\")\n" +
+        "func takeBoth {origin e} (v: (Reader<ref{e}/i32>, Option<ref{e}/i32>), y: ref{e}/i32) -> i32 => 0\n" +
+        "func take {origin e} (r: Reader<ref{e}/i32>, y: ref{e}/i32) -> i32 => 0\nfunc takeValue {origin e} (v: Option<ref{e}/i32>, y: ref{e}/i32) -> i32 => 0\nfunc f(c: bool, r: ref/i32, w: ref/i32, n: ref/i32, h: Cell<ref/i32>, i: Cell<ref{n}/i32>) -> i32\n";
 
-    private const string ResultPlaces = "func three<T>(x: Option<T>, o: ref{origin q}/i32) -> (Reader<T>, Option<T>, ref{q}/i32) => $abort(\"no\")\nfunc turned<T>(x: Option<T>, o: ref{origin q}/i32) -> (Option<T>, Reader<T>, ref{q}/i32) => $abort(\"no\")\n" +
+    private const string ResultPlaces = "func three<T>(x: Option<T>, o: ref/i32) -> (Reader<T>, Option<T>, ref{o}/i32) => $abort(\"no\")\nfunc turned<T>(x: Option<T>, o: ref/i32) -> (Option<T>, Reader<T>, ref{o}/i32) => $abort(\"no\")\n" +
         "func readers<T>(x: Option<T>, y: T) -> (Reader<T>, Reader<T>) => $abort(\"no\")\nfunc none<T>() -> (Reader<T>, Reader<T>) => $abort(\"no\")\n" +
-        "func opt<T>(v: T) -> Option<T> => .Some(v@move)\nfunc given(r: Reader<ref{origin e}/i32>, y: ref{e}/i32) -> ref{e}/i32 => y\n" + SlotBounds;
+        "func opt<T>(v: T) -> Option<T> => .Some(v@move)\nfunc given {origin e} (r: Reader<ref{e}/i32>, y: ref{e}/i32) -> ref{e}/i32 => y\n" + SlotBounds;
 
     private const string Handlers = "struct Log\n    public let name: i32\nstruct Handler<T>\n    public let target: T\n    public let run: (T) -> i32\n    public init(target: T, run: (T) -> i32)\n        self.target = target@move\n        self.run = run@move\n" +
         "func write(log: ref/Log) -> i32 => log.name\nfunc apart(a: ref/Log, b: ref/Log) -> i32 => a.name - b.name\n";
@@ -103,19 +103,19 @@ public partial class ApplicabilityChainRegressionTest
         "func nameBeside<T, R>(first: Option<T>, f: (T) -> R, other: Option<R>) -> (R, T) => $abort(\"no\")\nfunc of(c: bool, main: ref/Log, spare: ref/Log, other: ref/i32) -> i32\n";
 
     private const string Pairs = "struct Log\n    public let name: i32\n    public init(name: i32) => self.name = name\n" +
-        "func keep<s/T, X>(key: s{origin d}/T, first: Option<X>) -> (s{d}/T, Option<X>)\n    s is owner or ref\n    return $abort(\"no\")\n" +
-        "func keepOf<s/T, X>(key: s{origin d}/T, first: X, other: Option<X>) -> (s{d}/T, Option<X>)\n    s is owner or ref\n    return $abort(\"no\")\n" +
-        "func under<s/T, X>(key: s{origin d}/T, first: Option<X>) -> s{d}/Option<X>\n    s is owner or ref\n    return $abort(\"no\")\n" +
+        "func keep<s/T, X> {origin d} (key: s{d}/T, first: Option<X>) -> (s{d}/T, Option<X>)\n    s is owner or ref\n    return $abort(\"no\")\n" +
+        "func keepOf<s/T, X> {origin d} (key: s{d}/T, first: X, other: Option<X>) -> (s{d}/T, Option<X>)\n    s is owner or ref\n    return $abort(\"no\")\n" +
+        "func under<s/T, X> {origin d} (key: s{d}/T, first: Option<X>) -> s{d}/Option<X>\n    s is owner or ref\n    return $abort(\"no\")\n" +
         "func of(c: bool, count: i64, key: ref/i64, main: ref/Log, spare: ref/Log) -> i32\n    var own = Log.init(1)\n";
 
     private const string Limits = "struct Log\n    public let name: i32\nfunc pick<T, R>(first: Option<T>, f: (T) -> R, other: Option<R>) -> R => $abort(\"no\")\n" +
-        "func use(c: bool, main: ref{origin om}/Log, count: ref{origin oc}/i32, limit: ref{origin ol}/i32, other: ref{origin oo}/i32, x: ref{origin w}/i32, y: ref{origin v}/i32, " +
-        "read: (ref/Log) -> (ref/i32, ref{ol}/i32)) -> (ref{w}/i32, ref{v}/i32)\n";
+        "func use {origin ol} (c: bool, main: ref/Log, count: ref/i32, limit: ref{ol}/i32, other: ref/i32, x: ref/i32, y: ref/i32, " +
+        "read: (ref/Log) -> (ref/i32, ref{ol}/i32)) -> (ref{x}/i32, ref{y}/i32)\n";
 
     private const string Cells = "struct Log\n    public let name: i32\n    public init(name: i32) => self.name = name\nstruct Arena\n    public let size: i32\n    public init(size: i32) => self.size = size\n    public func put<T>(self: ref/Self, first: Option<T>) -> ref{self}/Option<T> => $abort(\"no\")\n" +
         "struct Watch<T> {origin source}\n    public let owner: ref{source}/Log\n    public let last: Option<ref{source}/T>\n    public init(owner: ref{source}/Log)\n        self.owner = owner\n        self.last = .None\n" +
         "func cell<T>(arena: ref/Arena, first: Option<T>) -> ref{arena}/Option<T> => $abort(\"no\")\nfunc cellOf<T>(arena: ref/Arena, first: T, other: Option<T>) -> ref{arena}/Option<T> => $abort(\"no\")\n" +
-        "func watch<T>(owner: ref{origin q}/Log, first: Option<T>) -> Watch<T>{q} => $abort(\"no\")\nfunc look(c: ref/Option<ref{origin e}/Log>) -> i32 => 0\nfunc of(c: bool, arena: ref/Arena, main: ref/Log, spare: ref/Log) -> i32\n    var own = Log.init(1)\n";
+        "func watch<T>(owner: ref/Log, first: Option<T>) -> Watch<T>{owner} => $abort(\"no\")\nfunc look(c: ref/Option<ref/Log>) -> i32 => 0\nfunc of(c: bool, arena: ref/Arena, main: ref/Log, spare: ref/Log) -> i32\n    var own = Log.init(1)\n";
 
     private const string ReferenceCases = "func identity<T>(value: T) -> T => value@move\nfunc kr1(x: ref/Option<i64>) -> i32 => 0\nfunc kb1(x: ref/i64) -> i32 => 0\nfunc w(n: ref/i64, m: i64) -> i32\n";
 
@@ -123,7 +123,7 @@ public partial class ApplicabilityChainRegressionTest
 
     private const string HeldDeclarations = "func identity<T>(v: T) -> T => v@move\nfunc f(x: i64) -> i32 => 0\nfunc ft(x: (i64, i32)) -> i32 => 0\nfunc fa(x: Array<i64>) -> i32 => 0\nfunc fd(x: Dictionary<string, i64>) -> i32 => 0\nfunc k(c: bool, d: bool) -> i32\n";
 
-    private const string ContractWaits = "func ow<T>(a: T) -> Option<T> => .Some(a@move)\nfunc ow<T>(a: T, b: i32) -> Option<T> => .Some(a@move)\nfunc idt<X>(x: X) -> X => x@move\nfunc peek<X>(x: ref/X) -> i32 => 0\nfunc tk(a: Option<Option<Option<ref{origin k}/i32>>>) -> Option<Option<Option<ref{k}/i32>>> => a\nstruct Two<T>\n    public let a: T\n    public let b: i32\n    public init(a: T)\n        self.a = a@move\n        self.b = 0\n    public init(a: T, b: i32)\n        self.a = a@move\n        self.b = b\nlet n = w()\nfunc w() -> i32\n    var m: i32 = 3\n";
+    private const string ContractWaits = "func ow<T>(a: T) -> Option<T> => .Some(a@move)\nfunc ow<T>(a: T, b: i32) -> Option<T> => .Some(a@move)\nfunc idt<X>(x: X) -> X => x@move\nfunc peek<X>(x: ref/X) -> i32 => 0\nfunc tk {origin k} (a: Option<Option<Option<ref{k}/i32>>>) -> Option<Option<Option<ref{k}/i32>>> => a\nstruct Two<T>\n    public let a: T\n    public let b: i32\n    public init(a: T)\n        self.a = a@move\n        self.b = 0\n    public init(a: T, b: i32)\n        self.a = a@move\n        self.b = b\nlet n = w()\nfunc w() -> i32\n    var m: i32 = 3\n";
 
     private const string ContractRecords = "func w3<T>(a: T) -> i32 => 0\nfunc w3<T>(a: T, b: i32) -> i32 => 1\nfunc ad<T>(a: T) -> T => a@move\nfunc ad<T>(a: T, b: Option<T>) -> T => a@move\nfunc idt<X>(x: X) -> X => x@move\nfunc chs(a: Option<Option<Option<i32>>>) -> i32 => 1\nfunc chs(a: Option<i64>) -> i32 => 2\nfunc ch2(a: Option<Option<i32>>, b: i32) -> i32 => 1\nfunc ch2(a: i32, b: Option<Option<i32>>) -> i32 => 2\nfunc bad(a: i32, b: i32) -> i32 => 0\nfunc g3<T>(a: T) -> Option<T> => .Some(a@move)\nfunc g3<T>(a: T, b: i32) -> Option<T> => .Some(a@move)\nfunc g3<T>(a: T, b: i32, c: i32) -> i32 => 0\nfunc h3<T>(a: T, b: i32, c: i32) -> i32 => 0\nfunc h3<T>(a: T) -> Option<T> => .Some(a@move)\nfunc h3<T>(a: T, b: i32) -> Option<T> => .Some(a@move)\nlet n = w()\nfunc w() -> i32\n    let m: i32 = 3\n    let mo: Option<i32> = .None\n";
 
@@ -173,7 +173,7 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("guard", "r2-m4", "func fq(p: (i64, i32)) -> i32 => 0\n" + ReadSources + "    return fq((if c => w else if d => x else => make(), 1))\n", "")]
     [InlineData("guard", "r2-m5", "func fq(p: (i64, i32)) -> bool => true\nfunc fq(p: (i32, i32)) -> i32 => 0\n" + ReadSources + "    let y = fq((if c => w else if d => x else => make(), 1))\n    let z: bool = y\n    return 0\n", "")]
     [InlineData("guard", "r2-m7", ReadSources + "    return one(if c => w else if d => x else => id(1))\n", "")]
-    [InlineData("guard", "r2-m8", "func make<T>() -> T => $abort(\"make\")\nfunc fq(p: (i32, i32)) -> bool => true\nfunc fq(p: (ref{origin a}/i32, i32)) -> i32 => 0\nfunc k(c: bool, d: bool, n: ref/i32, v: i32) -> i32\n    let q = fq((if c => n else if d => v else => make(), 1))\n    let z: bool = q\n    return 0\n", "")]
+    [InlineData("guard", "r2-m8", "func make<T>() -> T => $abort(\"make\")\nfunc fq(p: (i32, i32)) -> bool => true\nfunc fq(p: (ref/i32, i32)) -> i32 => 0\nfunc k(c: bool, d: bool, n: ref/i32, v: i32) -> i32\n    let q = fq((if c => n else if d => v else => make(), 1))\n    let z: bool = q\n    return 0\n", "")]
     [InlineData("guard", "r2-m6", ReadSources + "    return one(if c => w else if d => x else => func [] () => 1)\n", "NoApplicableOverload_Kd: return one(if c => w else if d => x else => func [] () => 1)")]
 
     // SPEC 14.9.2 steps 2-4 with 10.5.1, 10.2.1, 10.5.3 (PLAN G1723, R7-M221): at a selection, `do`, `loop` or inferred anonymous-function
@@ -235,7 +235,7 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("guard", "r3-lc", "func id<T>(v: T) -> T => v@move\nfunc k(c: bool) -> i32\n    let y = if c => 1 else => id(2.0)\n    return 0\n", "NoApplicableOverload_Kd: let y = if c => 1 else => id(2.0)")]
     [InlineData("guard", "r3-dcn", "func id<T>(v: T) -> T => v@move\nfunc k(c: bool) -> i32\n    let a = [\"a\": if c => id(1) else => id(2)]\n    let z: Dictionary<string, i32> = a@move\n    return 0\n", "")]
     [InlineData("guard", "fr-ref", "func idg<T>(v: T) -> T => v@move\nfunc k(c: bool, t: (i64) -> i64) -> i32\n    let y = if c => t@move else => idg\n    let z: (i64) -> i64 = y@move\n    return 0\n", "")]
-    [InlineData("guard", "fr-caseo", "func k(c: bool, ow: Option<ref{origin a}/i64>) -> i32\n    let y = if c => ow else => .None\n    return 0\n", "")]
+    [InlineData("guard", "fr-caseo", "func k(c: bool, ow: Option<ref/i64>) -> i32\n    let y = if c => ow else => .None\n    return 0\n", "")]
     [InlineData("guard", "fr-cl", "func k(c: bool, t: (i64) -> i64) -> i32\n    let y = if c => t@move else => func [] (v) => v\n    let z: (i64) -> i64 = y@move\n    return 0\n", "")]
     [InlineData("guard", "fr-litw", "func id<T>(v: T) -> T => v@move\nfunc k(c: bool, d: bool, w: ref/i64, x: i64, o: Option<i64>) -> i32\n    let y = if c => w else if d => 1 else => id(2)\n    let z: i64 = y\n    return 0\n", "")]
     [InlineData("guard", "fr-arri", "func k(c: bool, d: bool, w: ref/i64, x: i64, o: Option<i64>) -> i32\n    let a = [if c => Option.Some(w) else => o]\n    return 0\n", "TypeMismatch_Kd: let a = [if c => Option.Some(w) else => o]")]
@@ -267,8 +267,8 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("R7-I2 G1936", "rv5b-ol", "func idg<T>(v: T) -> T => v@move\nfunc pick<F>(p: (F, i32)) -> i32 => 1\nfunc pick<F>(p: (F, string)) -> i32 => 2\nfunc k(c: bool, t: (i64) -> i64) -> i32\n    return pick(if c => (t@move, 1) else => (idg<i64>, 2))\n", "NoApplicableOverload_Kd: return pick(if c => (t@move, 1) else => (idg<i64>, 2))")] // I: the place .0 below F holds typed parts with no common Type, so each candidate is inapplicable (SPEC 10.5.1 paragraph 2), as r5b-ca at a bare slot.
     [InlineData("guard", "r5b-pw", "func two<A, B>(a: A, b: B) -> A => a@move\nfunc k(c: bool) -> i32\n    let f = if c => two<i32> else => two<i32>\n    return 0\n", "NoApplicableOverload_Kd: let f = if c => two<i32> else => two<i32>")]
     [InlineData("guard", "s-lk", "func keep<length N>(a: [N of i32]) -> [N of i32] => a\nfunc k() -> i32\n    let factory = func [] () => keep<2>\n    let f = factory()\n    return f([4, 7])[1]\n", "")]
-    [InlineData("guard", "c3-rq", "func k<T>(c: bool, a: T) -> i32\n    T is Comparable\n    let f = if c => T.compare else => T.compare\n    return 0\n", "")]
-    [InlineData("guard", "c3-rqo", "contract Picks\n    func pick(self: ref/Self) -> i32\n    func pick(self: ref/Self, x: i32) -> i32\nfunc k<T>(c: bool, a: T) -> i32\n    T is Picks\n    let f = if c => T.pick else => T.pick\n    return 0\n", "AmbiguousBinding_Kd: let f = if c => T.pick else => T.pick")]
+    [InlineData("guard", "c3-rq", "func k<T is Comparable>(c: bool, a: T) -> i32\n    let f = if c => T.compare else => T.compare\n    return 0\n", "")]
+    [InlineData("guard", "c3-rqo", "contract Picks\n    func pick(self: ref/Self) -> i32\n    func pick(self: ref/Self, x: i32) -> i32\nfunc k<T is Picks>(c: bool, a: T) -> i32\n    let f = if c => T.pick else => T.pick\n    return 0\n", "AmbiguousBinding_Kd: let f = if c => T.pick else => T.pick")]
     [InlineData("guard", "g586h6", Sources + SourcesBody + "    let j = if c => (identity(1), u@ref) else => (2, y)\n    return r\n", "")]
 
     // SPEC 4.3.1, 10.5.1, 14.9.2 step 3 (PLAN G1123 (a)): an empty list or Dictionary literal is a literal without a default: at a join it
@@ -554,7 +554,7 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("G729", "j09n", JoinPositions + "    var x: i32 = 1\n    var y: i32 = 2\n    let q = pick(if c => (x, 1) else => (y, 2))\n    y = 3\n    return q\n", "ComparisonLoanConflict_Kd: y = 3")]
     [InlineData("G729", "j26", JoinPositions + "    var x: i32 = 1\n    var y: i32 = 2\n    let q = pick(if c => (x@ref, 1) else => (y@uniq, 2))\n    return q\n", "")]
     [InlineData("G729", "j27", JoinPositions + "    let q = pick(if c => (v, 1) else => (u, 2))\n    return q\n", "")]
-    [InlineData("G729", "j28", "func both(p: (ref{origin a}/i32, i32), q: uniq/i32) -> i32 => p.1\n" + JoinPositions + "    var x: i32 = 1\n    var y: i32 = 2\n    return both(if c => (x, 1) else => (y, 2), x@uniq)\n", "CallActivationConflict_Kd: return both(if c => (x, 1) else => (y, 2), x@uniq)")]
+    [InlineData("G729", "j28", "func both(p: (ref/i32, i32), q: uniq/i32) -> i32 => p.1\n" + JoinPositions + "    var x: i32 = 1\n    var y: i32 = 2\n    return both(if c => (x, 1) else => (y, 2), x@uniq)\n", "CallActivationConflict_Kd: return both(if c => (x, 1) else => (y, 2), x@uniq)")]
     [InlineData("guard", "j29", JoinPositions + "    let q = pick(if c => (n, 1) else => (m, 2))\n    return q\n", "")]
     [InlineData("guard", "j30", JoinPositions + "    return pu(if c => (u, 1) else => (w, 2))\n", "")]
     [InlineData("G729", "j31", HandleJoins + "    let h1 = Box.init(v: 10)@rc\n    let h2 = Box.init(v: 20)@rc\n    let k = firstO(if c => (h1, 1) else => (h2, 2))\n    return k.read()\n", "")]
@@ -565,7 +565,7 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("G729", "j36", HandleJoins + "    let h1 = Box.init(v: 10)@arc\n    let h2 = Box.init(v: 20)@arc\n    return lookO(if c => (h1, 1) else => (h2, 2))\n", "")]
     [InlineData("G729", "j37", HandleJoins + "    let h1 = Box.init(v: 10)@rc\n    let h2 = Box.init(v: 20)@rc\n    return lookO(if c => (h1, 1) else => (h2, 2))\n", "")]
     [InlineData("G729", "j38", HandleJoins + "    let h1 = Box.init(v: 10)@arc\n    let h2 = Box.init(v: 20)@arc\n    return firstO(if c => (h1@move, 1) else => (h2@move, 2)).read()\n", "ComparisonLoanConflict_Kd: return firstO(if c => (h1@move, 1) else => (h2@move, 2)).read()")]
-    [InlineData("G729", "j39", "func fe(p: ((ref{origin a}/i32, i32), i32)) -> i32 => p.1\n" + JoinPositions + "    var x: i32 = 1\n    var y: i32 = 2\n    return fe((if c => (x, 1) else => (y, 2), 3))\n", "")]
+    [InlineData("G729", "j39", "func fe(p: ((ref/i32, i32), i32)) -> i32 => p.1\n" + JoinPositions + "    var x: i32 = 1\n    var y: i32 = 2\n    return fe((if c => (x, 1) else => (y, 2), 3))\n", "")]
     // PLAN G729: the adaptation decides an overload (j16: no numeric conversion to i64); a shared reference beside a uniq slot, value-read
     // into one i32 (j17, the interim above); an explicit T at a ref/T slot (j18, the interim) and its twin (j18n: an i32 Place has no
     // ref/i64 row). A typed Tuple or array literal
@@ -575,25 +575,25 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("G729", "j17", JoinPositions + "    return pr(if c => (n, 1) else => (u, 2))\n", "")]
     [InlineData("G729", "j18", JoinPositions + "    var x: i32 = 1\n    var y: i32 = 2\n    return gr<i32>(if c => (x, 1) else => (y, 2))\n", "")]
     [InlineData("guard", "j18n", JoinPositions + "    var x: i32 = 1\n    var y: i32 = 2\n    return gr<i64>(if c => (x, 1) else => (y, 2))\n", "NoApplicableOverload_Kd: return gr<i64>(if c => (x, 1) else => (y, 2))")]
-    [InlineData("guard", "j19", "func pn2(p: ((ref{origin a}/i32, ref{a}/i32), i32)) -> i32 => p.1\n" + JoinPositions + "    return pn2(if c => ((n, m), 1) else => ((m, n), 2))\n", "")]
+    [InlineData("guard", "j19", "func pn2 {origin a} (p: ((ref{a}/i32, ref{a}/i32), i32)) -> i32 => p.1\n" + JoinPositions + "    return pn2(if c => ((n, m), 1) else => ((m, n), 2))\n", "")]
     [InlineData("guard", "j19n", JoinPositions + "    return pn(if c => ((n, m), 1) else => ((m, n), 2))\n", "")] // V by the j20n sentences (label-p7a.md).
-    [InlineData("G814-V", "j20", "func fw(p: ((ref{origin a}/i32, ref{a}/i32), i32)) -> bool => true\nfunc fw(p: (ref{origin b}/(ref{origin a}/i32, ref{a}/i32), i32)) -> i32 => 0\n" + JoinPositions + "    let q2 = (n, m)\n    let q = fw(if c => ((n, m), 1) else => (q2, 2))\n    return 0\n", "AmbiguousBinding_Kd: let q = fw(if c => ((n, m), 1) else => (q2, 2))")]
+    [InlineData("G814-V", "j20", "func fw {origin a} (p: ((ref{a}/i32, ref{a}/i32), i32)) -> bool => true\nfunc fw {origin a} (p: (ref/(ref{a}/i32, ref{a}/i32), i32)) -> i32 => 0\n" + JoinPositions + "    let q2 = (n, m)\n    let q = fw(if c => ((n, m), 1) else => (q2, 2))\n    return 0\n", "AmbiguousBinding_Kd: let q = fw(if c => ((n, m), 1) else => (q2, 2))")]
     [InlineData("guard", "j20n", "func fta(p: (Array<i32>, i32)) -> i32 => p.1\n" + JoinPositions + "    return fta(if c => ([n], 1) else => ([m], 2))\n", "")] // SPEC 10.5.1 ¶2, 4.3.1 ¶1: each element is fitted at the candidate's element Type (supersedes BU-43's typed-whole part here; label-p7a.md).
     // SPEC 10.2 row 2, 4.3.1, 3.6 (R7-I2 d2 H8): a waiting aggregate at a `ref/U` position inside a join's sources is the owner temporary
     // of U, so the borrowed candidate applies too (j20d ties, as j20). A candidate only it makes applicable borrows a source's temporary,
     // which ends with the source (SPEC 3.6's inspectRecord: s36j; s36a, one temporary through the call, is valid): A5's record after
     // selection (j20s-l, s36j's second source; PLAN G1838).
-    [InlineData("R7-I2 d2 H8", "j20d", "func fv(p: ((i32, i32), i32)) -> bool => true\nfunc fv(p: (ref{origin b}/(i32, i32), i32)) -> i32 => 0\n" + JoinPositions + "    let q2 = (v, v)\n    let q = fv(if c => ((v, 1), 1) else => (q2, 2))\n    return 0\n", "AmbiguousBinding_Kd: let q = fv(if c => ((v, 1), 1) else => (q2, 2))")]
-    [InlineData("R7-I2 d2 H8", "j20s-l", "func fvs(p: (ref{origin b}/(i32, i32), i32)) -> i32 => p.1\n" + JoinPositions + "    let q2 = (v, v)\n    return fvs(if c => ((v, 1), 1) else => (q2, 2))\n", "ComparisonLoanConflict_Kd: return fvs(if c => ((v, 1), 1) else => (q2, 2))")]
+    [InlineData("R7-I2 d2 H8", "j20d", "func fv(p: ((i32, i32), i32)) -> bool => true\nfunc fv(p: (ref/(i32, i32), i32)) -> i32 => 0\n" + JoinPositions + "    let q2 = (v, v)\n    let q = fv(if c => ((v, 1), 1) else => (q2, 2))\n    return 0\n", "AmbiguousBinding_Kd: let q = fv(if c => ((v, 1), 1) else => (q2, 2))")]
+    [InlineData("R7-I2 d2 H8", "j20s-l", "func fvs(p: (ref/(i32, i32), i32)) -> i32 => p.1\n" + JoinPositions + "    let q2 = (v, v)\n    return fvs(if c => ((v, 1), 1) else => (q2, 2))\n", "ComparisonLoanConflict_Kd: return fvs(if c => ((v, 1), 1) else => (q2, 2))")]
     [InlineData("R7-I2 d2 H8", "s36j", SpecRecord + "    return inspectRecord(if ready => (1, [2 of 1]) else => (2, [2 of 2]))\n", "ComparisonLoanConflict_Kd: return inspectRecord(if ready => (1, [2 of 1]) else => (2, [2 of 2]))")] // SPEC 3.6: each source's temporary ends with the source, a record per source on the one line (PLAN G2947).
     [InlineData("R7-I2 d2 H8", "s36a", SpecRecord + "    return inspectRecord((1, if ready => [2 of 1] else => [2 of 2]))\n", "")]
     // SPEC 10.2 row 2, 4.3.1, 14.2.1 (R7-I2 d2 U3): an aggregate position at `ref/U` in a join's sources is the owner temporary of U at
     // a candidate's fit (Materialization), also where its whole waits: j20w and j20d tie as j20 does. j20s and j20s-l: I by SPEC 3.6,
     // 14.2.1 (a source's temporary at a `ref/U` position ends with the source); Loan conflicts after selection (10.4, 10.6). j20s-v: V,
     // Places borrowed in their sources (SPEC 10.2 row 1); place 0 is Typed.
-    [InlineData("R7-I2 d2 U3", "j20w", "func fw(p: ((ref{origin a}/i32, ref{a}/i32), i32)) -> bool => true\nfunc fw(p: (ref{origin b}/(ref{origin a}/i32, ref{a}/i32), i32)) -> i32 => 0\n" + JoinPositions + "    let q = fw(if c => ((n, m), 1) else => ((m, n), 2))\n    return 0\n", "AmbiguousBinding_Kd: let q = fw(if c => ((n, m), 1) else => ((m, n), 2))")]
-    [InlineData("R7-I2 d2 U3", "j20s", "func fws(p: (ref{origin b}/(ref{origin a}/i32, ref{a}/i32), i32)) -> i32 => p.1\n" + JoinPositions + "    let q2 = (n, m)\n    return fws(if c => ((n, m), 1) else => (q2, 2))\n", "ComparisonLoanConflict_Kd: return fws(if c => ((n, m), 1) else => (q2, 2))")] // S-j (I2D2-47 item 3): U3's T3 path; the Tuple is a temporary that ends with its source (SPEC 3.6), as with the join's Type written (PLAN G2947).
-    [InlineData("R7-I2 d2 U3", "j20s-v", "func fws(p: (ref{origin b}/(ref{origin a}/i32, ref{a}/i32), i32)) -> i32 => p.1\n" + JoinPositions + "    let q1 = (n, m)\n    let q2 = (m, n)\n    return fws(if c => (q1, 1) else => (q2, 2))\n", "")]
+    [InlineData("R7-I2 d2 U3", "j20w", "func fw {origin a} (p: ((ref{a}/i32, ref{a}/i32), i32)) -> bool => true\nfunc fw {origin a} (p: (ref/(ref{a}/i32, ref{a}/i32), i32)) -> i32 => 0\n" + JoinPositions + "    let q = fw(if c => ((n, m), 1) else => ((m, n), 2))\n    return 0\n", "AmbiguousBinding_Kd: let q = fw(if c => ((n, m), 1) else => ((m, n), 2))")]
+    [InlineData("R7-I2 d2 U3", "j20s", "func fws {origin a} (p: (ref/(ref{a}/i32, ref{a}/i32), i32)) -> i32 => p.1\n" + JoinPositions + "    let q2 = (n, m)\n    return fws(if c => ((n, m), 1) else => (q2, 2))\n", "ComparisonLoanConflict_Kd: return fws(if c => ((n, m), 1) else => (q2, 2))")] // S-j (I2D2-47 item 3): U3's T3 path; the Tuple is a temporary that ends with its source (SPEC 3.6), as with the join's Type written (PLAN G2947).
+    [InlineData("R7-I2 d2 U3", "j20s-v", "func fws {origin a} (p: (ref/(ref{a}/i32, ref{a}/i32), i32)) -> i32 => p.1\n" + JoinPositions + "    let q1 = (n, m)\n    let q2 = (m, n)\n    return fws(if c => (q1, 1) else => (q2, 2))\n", "")]
     // SPEC 14.2.1 (PLAN G1856): its two lines. A join read by value beside a reference is valid; lent on, the call's temporary ends with its source.
     [InlineData("guard", "s1421v", "func identity<T>(value: T) -> T => value@move\nfunc takeWide(value: i64) => ()\nfunc passWide(value: ref/i64) -> ref/i64 => value\nfunc k(ready: bool, wideRef: ref/i64)\n    takeWide(if ready => passWide(identity(1)) else => wideRef)\n", "")]
     [InlineData("guard", "s1421i", "func identity<T>(value: T) -> T => value@move\nfunc inspectWide(value: ref/i64) => ()\nfunc passWide(value: ref/i64) -> ref/i64 => value\nfunc k(ready: bool, wideRef: ref/i64)\n    inspectWide(if ready => passWide(identity(1)) else => wideRef)\n", "ComparisonLoanConflict_Kd: inspectWide(if ready => passWide(identity(1)) else => wideRef)")]
@@ -646,10 +646,10 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("R7-I2 d2 U2", "u2-fx", Sources + "func pn(p: ((i32, i32), i32)) -> i32 => 0\n" + SourcesBody + "    let pt = (y, y)\n    r = pn(if c => (pt, 1) else => ((u@ref, 1), 2))\n    return r\n", "")]
     [InlineData("R7-I2 d2 U2", "u2-fxa2", Sources + "func fta(p: (Array<i32>, i32)) -> i32 => 0\n" + SourcesBody + "    r = fta(if c => (xs@move, 1) else => ([u@ref, v@ref], 2))\n    return r\n", "")]
     [InlineData("R7-I2 d2 U2", "u2-fxc", Sources + "func pw(p: ((i32, (i32) -> i32), (i32) -> i32)) -> i32 => 0\nfunc k(c: bool, y: i32, f: (i32) -> i32, h: (i32) -> i32) -> i32\n    var r: i32 = 0\n    var u: i32 = 1\n    var v: i32 = 2\n    r = pw(if c => ((y, f@move), func [] (a) => a) else => ((u@ref, func [] (a) => a), h@move))\n    return r\n", "")]
-    [InlineData("R7-I2 d2 U2", "u2-ftw", Sources + "func pf2<F, G>(p: ((i32, F), G)) -> i32\n    F is Callable<(i32) -> i32>\n    G is Callable<(i32) -> i32>\n    return 0\nfunc k(c: bool, y: i32, f: (i32) -> i32) -> i32\n    var r: i32 = 0\n    var u: i32 = 1\n    r = pf2(if c => ((y, f@move), func (a) => a) else => ((u@ref, func (a) => a), fail()))\n    return r\n", "")]
-    [InlineData("R7-I2 d2 U2", "u2-ftw3", Sources + "func pf2<F, G>(p: ((i32, F), G)) -> i32\n    F is Callable<(i32) -> i32>\n    G is Callable<(i32) -> i32>\n    return 0\nfunc k(c: bool, y: i32, f: (i32) -> i32, h: (i32) -> i32) -> i32\n    var r: i32 = 0\n    var u: i32 = 1\n    r = pf2(if c => ((y, f@move), func (a) => a) else => ((u@ref, func (a) => a), h@move))\n    return r\n", "")]
-    [InlineData("R7-I2 d2 U2", "u2-ftw4", Sources + "func pfa<F>(p: Array<(i32, F)>) -> i32\n    F is Callable<(i32) -> i32>\n    return 0\nfunc k(c: bool, y: i32, f: (i32) -> i32) -> i32\n    var r: i32 = 0\n    var u: i32 = 1\n    r = pfa(if c => [(y, f@move), (u@ref, func (a) => a)] else => fail())\n    return r\n", "")]
-    [InlineData("R7-I2 d2 U2", "u2-ftw5", Sources + "func pfb<F, G>(p: (Array<(i32, F)>, G)) -> i32\n    F is Callable<(i32) -> i32>\n    G is Callable<(i32) -> i32>\n    return 0\nfunc k(c: bool, y: i32, f: (i32) -> i32) -> i32\n    var r: i32 = 0\n    var u: i32 = 1\n    r = pfb(if c => ([(y, f@move), (u@ref, func (a) => a)], func (a) => a) else => fail())\n    return r\n", "")]
+    [InlineData("R7-I2 d2 U2", "u2-ftw", Sources + "func pf2<F is Callable<(i32) -> i32>, G is Callable<(i32) -> i32>>(p: ((i32, F), G)) -> i32\n    return 0\nfunc k(c: bool, y: i32, f: (i32) -> i32) -> i32\n    var r: i32 = 0\n    var u: i32 = 1\n    r = pf2(if c => ((y, f@move), func (a) => a) else => ((u@ref, func (a) => a), fail()))\n    return r\n", "")]
+    [InlineData("R7-I2 d2 U2", "u2-ftw3", Sources + "func pf2<F is Callable<(i32) -> i32>, G is Callable<(i32) -> i32>>(p: ((i32, F), G)) -> i32\n    return 0\nfunc k(c: bool, y: i32, f: (i32) -> i32, h: (i32) -> i32) -> i32\n    var r: i32 = 0\n    var u: i32 = 1\n    r = pf2(if c => ((y, f@move), func (a) => a) else => ((u@ref, func (a) => a), h@move))\n    return r\n", "")]
+    [InlineData("R7-I2 d2 U2", "u2-ftw4", Sources + "func pfa<F is Callable<(i32) -> i32>>(p: Array<(i32, F)>) -> i32\n    return 0\nfunc k(c: bool, y: i32, f: (i32) -> i32) -> i32\n    var r: i32 = 0\n    var u: i32 = 1\n    r = pfa(if c => [(y, f@move), (u@ref, func (a) => a)] else => fail())\n    return r\n", "")]
+    [InlineData("R7-I2 d2 U2", "u2-ftw5", Sources + "func pfb<F is Callable<(i32) -> i32>, G is Callable<(i32) -> i32>>(p: (Array<(i32, F)>, G)) -> i32\n    return 0\nfunc k(c: bool, y: i32, f: (i32) -> i32) -> i32\n    var r: i32 = 0\n    var u: i32 = 1\n    r = pfb(if c => ([(y, f@move), (u@ref, func (a) => a)], func (a) => a) else => fail())\n    return r\n", "")]
     [InlineData("R7-I2 d2 U2", "u2-tupv", Sources + SourcesBody + "    let pt = (y, y)\n    r = h2((if c => (pt, 1) else => ((u@ref, 1), 2), 3), (((y, 1), 4), 5))\n    return r\n", "")]
     [InlineData("R7-I2 d2 U2", "tc-v", Sources + SourcesBody + "    let pt = (y, y)\n    let j = if c => (pt, 1) else => ((y, 1), 2)\n    return r\n", "")]
     [InlineData("R7-I2 d2 U2", "tc-vn", Sources + SourcesBody + "    let pt = (y, y)\n    let j = if c => (pt, 1) else => (if d => ((u@ref, 1), 2) else => ((y, 1), 3))\n    return r\n", "")]
@@ -667,7 +667,7 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("R7-I2 G1936", "g41r3-jbi", Sources + SourcesBody + "    let f1 = func [] (a: i32) -> i32 => a\n    let f2 = func [] (a: i32) -> i32 => a + 1\n    r = ga(if c => [f1@move] else => [f2@move])\n    return r\n", "NoApplicableOverload_Kd: r = ga(if c => [f1@move] else => [f2@move])")]
     [InlineData("R7-I2 G1936", "g41r3-jc", Sources + FunctionContracts + "    let r = ga(if c => [fa@move] else => [fb@move])\n    return r\n", "")]
     [InlineData("R7-I2 G1936", "g41r3-run", Sources + "func run(x: Array<(i32) -> i32>) -> i32 => 0\n" + SourcesBody + "    let f1 = func [] (a: i32) -> i32 => a\n    let f2 = func [] (a: i32) -> i32 => a + 1\n    r = run(if c => [f1@move] else => [f2@move])\n    return r\n", "")]
-    [InlineData("R7-I2 G1936", "g41r3-fr", Sources + "func fr(x: Array<ref{origin a}/i32>) -> i32 => 0\n" + FunctionContracts + "    let r = fr(if c => [s] else => [t])\n    return r\n", "")]
+    [InlineData("R7-I2 G1936", "g41r3-fr", Sources + "func fr(x: Array<ref/i32>) -> i32 => 0\n" + FunctionContracts + "    let r = fr(if c => [s] else => [t])\n    return r\n", "")]
     [InlineData("R7-I2 G1936", "g41r3-jcs", Sources + "func h3<T>(a: T, x: Array<T>) -> i32 => 0\n" + FunctionContracts + "    let r = h3(s, if c => [s] else => [t])\n    return r\n", "")]
     [InlineData("R7-I2 G1936", "g41r3-jcsb", Sources + FunctionContracts + "    let r = h2(s, if c => s else => t)\n    return r\n", "")]
     [InlineData("R7-I2 G1936", "g41r3-jcsg", Sources + FunctionContracts + "    let r = g(if c => s else => t)\n    return r\n", "")]
@@ -687,7 +687,7 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("R7-I2 G1841", "c2-pb", Sources + "func fo<T>(x: Array<T>) -> i32 => 0\nfunc fo(x: Array<(i32) -> i32>) -> i32 => 1\n" + SourcesBody + "    let f1 = func [] (a: i32) -> i32 => a\n    let f2 = func [] (a: i32) -> i32 => a + 1\n    r = fo([f1@move, f2@move])\n    return r\n", "")]
     [InlineData("R7-I2 G1841", "c2-pc", Sources + FunctionContracts + "    let r = ga([fa@move, fb@move])\n    return r\n", "")]
     [InlineData("R7-I2 G1841", "g41r3-pbi", Sources + SourcesBody + "    let f1 = func [] (a: i32) -> i32 => a\n    let f2 = func [] (a: i32) -> i32 => a + 1\n    r = ga([f1@move, f2@move])\n    return r\n", "NoApplicableOverload_Kd: r = ga([f1@move, f2@move])")]
-    [InlineData("R7-I2 G1841", "g41r3-frs", Sources + "func fr(x: Array<ref{origin a}/i32>) -> i32 => 0\n" + FunctionContracts + "    let r = fr([s, t])\n    return r\n", "")]
+    [InlineData("R7-I2 G1841", "g41r3-frs", Sources + "func fr(x: Array<ref/i32>) -> i32 => 0\n" + FunctionContracts + "    let r = fr([s, t])\n    return r\n", "")]
     [InlineData("R7-I2 G1841", "g41r3-runs", Sources + "func run(x: Array<(i32) -> i32>) -> i32 => 0\n" + SourcesBody + "    let f1 = func [] (a: i32) -> i32 => a\n    let f2 = func [] (a: i32) -> i32 => a + 1\n    r = run([f1@move, f2@move])\n    return r\n", "")]
     // At a call, an aggregate literal beside a typed part at one position meets its Type at its places without adaptation (SPEC 10.5.1
     // ¶2, 4.3.1; PLAN G1841, Q17 class 1, closed here): below a slot (tw-pq-i) and as a whole at a bare slot (g41-pb-i); a place the
@@ -702,9 +702,9 @@ public partial class ApplicabilityChainRegressionTest
     // SPEC 10.5.1 bullet 2, 10.5.2, 7.7.4 (PLAN G1840; R7-I2 d2 U34 r1.4): a waiting callable at an F that other evidence binds is
     // completed at its position's Type, checked and erased there (tw-dec-v, tw-dec-v2); tw-dec-i2's inner place [(u@ref, 1), pt] at T
     // is g41-pb-i's (G1841).
-    [InlineData("R7-I2 d2 U34", "tw-dec-v", Sources + "func pfg<F, G>(p: (Array<((i32, i32), F)>, G)) -> i32\n    F is Callable<(i32) -> i32>\n    G is Callable<(i32) -> i32>\n    return 0\nfunc k(c: bool, d: bool, y: i32, f: (i32) -> i32) -> i32\n    var r: i32 = 0\n    var u: i32 = 1\n    let pt = (y, y)\n    r = pfg(if c => ([((u@ref, 1), func (a) => a), (pt, f@move)], func (a) => a) else => fail())\n    return r\n", "")]
-    [InlineData("R7-I2 d2 U34", "tw-dec-v2", Sources + "func pfg<F, G>(p: (Array<((i32, i32), F)>, G)) -> i32\n    F is Callable<(i32) -> i32>\n    G is Callable<(i32) -> i32>\n    return 0\nfunc k(c: bool, d: bool, y: i32, f: (i32) -> i32) -> i32\n    var r: i32 = 0\n    var u: i32 = 1\n    let pt = (y, y)\n    r = pfg(if c => (if d => [((u@ref, 1), func (a) => a)] else => [(pt, f@move)], func (a) => a) else => fail())\n    return r\n", "")]
-    [InlineData("R7-I2 G1841", "tw-dec-i2", Sources + "func pfc<T, F, G>(p: (Array<(T, F)>, G)) -> i32\n    F is Callable<(i32) -> i32>\n    G is Callable<(i32) -> i32>\n    return 0\nfunc k(c: bool, d: bool, y: i32, f: (i32) -> i32) -> i32\n    var r: i32 = 0\n    var u: i32 = 1\n    let pt = (y, y)\n    r = pfc(if c => (if d => [((u@ref, 1), func (a) => a)] else => [(pt, f@move)], func (a) => a) else => fail())\n    return r\n", "NoApplicableOverload_Kd: r = pfc(if c => (if d => [((u@ref, 1), func (a) => a)] else => [(pt, f@move)], func (a) => a) else => fail())")]
+    [InlineData("R7-I2 d2 U34", "tw-dec-v", Sources + "func pfg<F is Callable<(i32) -> i32>, G is Callable<(i32) -> i32>>(p: (Array<((i32, i32), F)>, G)) -> i32\n    return 0\nfunc k(c: bool, d: bool, y: i32, f: (i32) -> i32) -> i32\n    var r: i32 = 0\n    var u: i32 = 1\n    let pt = (y, y)\n    r = pfg(if c => ([((u@ref, 1), func (a) => a), (pt, f@move)], func (a) => a) else => fail())\n    return r\n", "")]
+    [InlineData("R7-I2 d2 U34", "tw-dec-v2", Sources + "func pfg<F is Callable<(i32) -> i32>, G is Callable<(i32) -> i32>>(p: (Array<((i32, i32), F)>, G)) -> i32\n    return 0\nfunc k(c: bool, d: bool, y: i32, f: (i32) -> i32) -> i32\n    var r: i32 = 0\n    var u: i32 = 1\n    let pt = (y, y)\n    r = pfg(if c => (if d => [((u@ref, 1), func (a) => a)] else => [(pt, f@move)], func (a) => a) else => fail())\n    return r\n", "")]
+    [InlineData("R7-I2 G1841", "tw-dec-i2", Sources + "func pfc<T, F is Callable<(i32) -> i32>, G is Callable<(i32) -> i32>>(p: (Array<(T, F)>, G)) -> i32\n    return 0\nfunc k(c: bool, d: bool, y: i32, f: (i32) -> i32) -> i32\n    var r: i32 = 0\n    var u: i32 = 1\n    let pt = (y, y)\n    r = pfc(if c => (if d => [((u@ref, 1), func (a) => a)] else => [(pt, f@move)], func (a) => a) else => fail())\n    return r\n", "NoApplicableOverload_Kd: r = pfc(if c => (if d => [((u@ref, 1), func (a) => a)] else => [(pt, f@move)], func (a) => a) else => fail())")]
     // SPEC 4.3.1 Places, 14.9.2 steps 2-3 (PLAN G394/G443; R7-I2 d2 U3): a whole at a classified position waits for its decider, so its
     // join is formed over its places from every part there, never at one typed source's Type: sources that differ in Origins alone at a
     // place meet at its common Type (g586h1-h5, h7; the `match`, `loop` and call forms o-m, o-mr, p-m, p-mr, p-mg, v-rw, v-rwr,
@@ -721,8 +721,8 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("R7-I2 d2 U3", "g586h7", Sources + SourcesBody + "    let j = if c => (y, u@ref) else => (2, u@ref)\n    return r\n", "")]
     [InlineData("R7-I2 d2 U3", "o-m", Sources + SourcesBody + "    let j = match c\n        true => (y, u@ref)\n        false => (2, v@ref)\n    return r\n", "")]
     [InlineData("R7-I2 d2 U3", "o-mr", Sources + SourcesBody + "    let j = match c\n        true => (2, v@ref)\n        false => (y, u@ref)\n    return r\n", "")]
-    [InlineData("R7-I2 d2 U3", "p-m", "func fp(x: (i32, ref{origin p}/i32)) -> i32 => 0\n" + Sources + SourcesBody + "    r = fp(match c\n        true => (y, u@ref)\n        false => (2, v@ref)\n    )\n    return r\n", "")]
-    [InlineData("R7-I2 d2 U3", "p-mr", "func fp(x: (i32, ref{origin p}/i32)) -> i32 => 0\n" + Sources + SourcesBody + "    r = fp(match c\n        true => (2, v@ref)\n        false => (y, u@ref)\n    )\n    return r\n", "")]
+    [InlineData("R7-I2 d2 U3", "p-m", "func fp(x: (i32, ref/i32)) -> i32 => 0\n" + Sources + SourcesBody + "    r = fp(match c\n        true => (y, u@ref)\n        false => (2, v@ref)\n    )\n    return r\n", "")]
+    [InlineData("R7-I2 d2 U3", "p-mr", "func fp(x: (i32, ref/i32)) -> i32 => 0\n" + Sources + SourcesBody + "    r = fp(match c\n        true => (2, v@ref)\n        false => (y, u@ref)\n    )\n    return r\n", "")]
     [InlineData("R7-I2 d2 U3", "p-mg", Sources + SourcesBody + "    r = g(match c\n        true => (y, u@ref)\n        false => (2, v@ref)\n    )\n    return r\n", "")]
     [InlineData("R7-I2 d2 U3", "v-rw", Sources + SourcesBody + "    let j = match c\n        true => (u@ref, u@ref)\n        false => (y, 1)\n    return r\n", "")]
     [InlineData("R7-I2 d2 U3", "v-rwr", Sources + SourcesBody + "    let j = match c\n        true => (y, 1)\n        false => (u@ref, u@ref)\n    return r\n", "")]
@@ -742,7 +742,7 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("R7-I2 d2 U3", "dict", Sources + SourcesBody + "    let j = if c => [x: u@ref] else => [x: y]\n    return r\n", "")]
     [InlineData("R7-I2 d2 U3", "palv", Sources + SourcesBody + "    let j = if c => [y, y] else => [u@ref, 1]\n    return r\n", "")]
     [InlineData("R7-I2 d2 U3", "pal", Sources + SourcesBody + "    let pa = [y, y]\n    let j = if c => pa@move else => [u@ref, 1]\n    return r\n", "")]
-    [InlineData("R7-I2 d2 U3", "p-i", "func fp(x: (i32, ref{origin p}/i32)) -> i32 => 0\n" + Sources + SourcesBody + "    r = fp(if c => (y, u@ref) else => (2, v@ref))\n    return r\n", "")]
+    [InlineData("R7-I2 d2 U3", "p-i", "func fp(x: (i32, ref/i32)) -> i32 => 0\n" + Sources + SourcesBody + "    r = fp(if c => (y, u@ref) else => (2, v@ref))\n    return r\n", "")]
     [InlineData("R7-I2 d2 U3", "h4-nest", Sources + SourcesBody + "    let j = if c => (if d => (y, u@ref) else => (y, u@ref)) else => (2, y)\n    return r\n", "")]
     [InlineData("R7-I2 d2 U3", "h4-nestc", Sources + SourcesBody + "    r = g(if c => (if d => (y, u@ref) else => (y, u@ref)) else => (2, y))\n    return r\n", "")]
     [InlineData("R7-I2 d2 U3", "arr-g", Sources + SourcesBody + "    let a = [if c => (y, u@ref) else => (2, y)]\n    return r\n", "")]
@@ -794,12 +794,12 @@ public partial class ApplicabilityChainRegressionTest
     // contextual Case's two arguments apart (j1, c1: PLAN G1960; res2). con-tup: a contravariant difference is a region of the place at the waiting source too.
     // bad-*: the source is bound once and fitted once, so each failure in it has one record and no Origin record beside it (SPEC 23.1.2; bad-shape and
     // bad-two hold two failures).
-    [InlineData("G2947", "iv-v", "func f(c: bool, y: ref/i32, p: Option<uniq{origin m}/Option<ref{y}/i32>>, o: uniq{origin n}/Option<ref{y}/i32>) -> i32\n    let d = if c => p@move else => .Some(o@move)\n    return 0\n", "")]
-    [InlineData("guard", "iv-i", "func f(c: bool, y: ref/i32, w: ref/i32, p: Option<uniq{origin m}/Option<ref{y}/i32>>, o: uniq{origin n}/Option<ref{w}/i32>) -> i32\n    let d = if c => p@move else => .Some(o@move)\n    return 0\n", "UnprovenOriginRelation_Kd: let d = if c => p@move else => .Some(o@move)")]
+    [InlineData("G2947", "iv-v", "func f(c: bool, y: ref/i32, p: Option<uniq/Option<ref{y}/i32>>, o: uniq/Option<ref{y}/i32>) -> i32\n    let d = if c => p@move else => .Some(o@move)\n    return 0\n", "")]
+    [InlineData("guard", "iv-i", "func f(c: bool, y: ref/i32, w: ref/i32, p: Option<uniq/Option<ref{y}/i32>>, o: uniq/Option<ref{w}/i32>) -> i32\n    let d = if c => p@move else => .Some(o@move)\n    return 0\n", "UnprovenOriginRelation_Kd: let d = if c => p@move else => .Some(o@move)")]
     [InlineData("G2947", "pt-v", "func f(c: bool, y: ref/i32, w: ref/i32, x: ref/i32, p: Option<(ref{y}/i32, ref{y}/i32)>) -> ref{y}/i32\n    w outlives y\n    let d = if c => p else => .Some((w, x))\n    match d\n        .Some(let r) => return r.0\n        .None => return y\n", "")]
     [InlineData("G2947", "pt-i", "func f(c: bool, y: ref/i32, w: ref/i32, x: ref/i32, p: Option<(ref{y}/i32, ref{y}/i32)>) -> ref{y}/i32\n    w outlives y\n    let d = if c => p else => .Some((w, x))\n    match d\n        .Some(let r) => return r.1\n        .None => return y\n", "UnprovenOriginRelation_Kd: .Some(let r) => return r.1")]
-    [InlineData("G2947", "j1", "func me(v: ref{origin a}/i64) -> Result<i64, ref{a}/i64> => .Err(v)\nfunc f(c: bool, n: ref/i64, m: ref/i64) -> ()\n    let j = if c => .Err(n) else => me(m)\n", "")]
-    [InlineData("G2947", "c1", "func me(v: ref{origin a}/i64) -> Result<i64, ref{a}/i64> => .Err(v)\nfunc f(c: bool, n: ref/i64, m: ref/i64) -> ()\n    let g = func [n, m] (q: bool)\n        if q => return .Err(n)\n        return me(m)\n    let r = g(c)\n", "")]
+    [InlineData("G2947", "j1", "func me(v: ref/i64) -> Result<i64, ref{v}/i64> => .Err(v)\nfunc f(c: bool, n: ref/i64, m: ref/i64) -> ()\n    let j = if c => .Err(n) else => me(m)\n", "")]
+    [InlineData("G2947", "c1", "func me(v: ref/i64) -> Result<i64, ref{v}/i64> => .Err(v)\nfunc f(c: bool, n: ref/i64, m: ref/i64) -> ()\n    let g = func [n, m] (q: bool)\n        if q => return .Err(n)\n        return me(m)\n    let r = g(c)\n", "")]
     [InlineData("guard", "res2-v", "func f(c: bool, n: ref/i32, m: ref/i32, p: Result<ref{n}/i32, ref{m}/i32>, x: ref/i32) -> Result<ref{n}/i32, ref{m}/i32>\n    x outlives n\n    let j = if c => .Ok(x) else => p\n    return j\n", "")]
     [InlineData("G2947", "res2-i", "func f(c: bool, n: ref/i32, m: ref/i32, p: Result<ref{n}/i32, ref{m}/i32>, x: ref/i32) -> Result<ref{n}/i32, ref{m}/i32>\n    x outlives m\n    let j = if c => .Ok(x) else => p\n    return j\n", "UnprovenOriginRelation_Kd: return j")]
     [InlineData("G1421", "con-tup", "struct Con {origin a}\n    public let f: (ref{a}/i32) -> i32\n    public init(f: (ref{a}/i32) -> i32) => self.f = f@move\nfunc f(c: bool, y: ref/i32, w: ref/i32, p: (i32, Con{y}), k: Con{w}) -> i32\n    let d = if c => p@move else => (2, k@move)\n    return 0\n", "")]
@@ -846,22 +846,22 @@ public partial class ApplicabilityChainRegressionTest
     // SPEC 4.3.1 Places, 10.5.1, 10.8, 15.3.6, 15.6.1 (PLAN G1421): in a call's or a construction's evidence, parts whose Origins differ at a contravariant
     // position meet at a variable of the call's own solve, which every part bounds: the candidate is applicable by structure, and each unproven relation is
     // its part's record after the selection. -ip lacks `x outlives p`, -iq `x outlives q`; cp-mix-i lacks the slot's other binding's.
-    [InlineData("G1421", "cp-arg-v", CallPlaces + "    x outlives p\n    x outlives q\n    return tellAll(listOf([a@move, b@move]), x)\n", "")]
-    [InlineData("G1421", "cp-arg-ip", CallPlaces + "    x outlives q\n    return tellAll(listOf([a@move, b@move]), x)\n", "UnprovenOriginRelation_Kd: return tellAll(listOf([a@move, b@move]), x)")]
-    [InlineData("G1421", "cp-arg-iq", CallPlaces + "    x outlives p\n    return tellAll(listOf([a@move, b@move]), x)\n", "UnprovenOriginRelation_Kd: return tellAll(listOf([a@move, b@move]), x)")]
-    [InlineData("G1421", "cp-if-v", CallPlaces + "    x outlives p\n    x outlives q\n    return tellAll(listOf(if c => [a@move] else => [b@move]), x)\n", "")]
-    [InlineData("G1421", "cp-if-ip", CallPlaces + "    x outlives q\n    return tellAll(listOf(if c => [a@move] else => [b@move]), x)\n", "UnprovenOriginRelation_Kd: return tellAll(listOf(if c => [a@move] else => [b@move]), x)")]
-    [InlineData("G1421", "cp-if-iq", CallPlaces + "    x outlives p\n    return tellAll(listOf(if c => [a@move] else => [b@move]), x)\n", "UnprovenOriginRelation_Kd: return tellAll(listOf(if c => [a@move] else => [b@move]), x)")]
-    [InlineData("G1421", "cp-let-v", CallPlaces + "    x outlives p\n    x outlives q\n    let r = two([a@move], [b@move])\n    return tellAll(r@move, x)\n", "")]
-    [InlineData("G1421", "cp-let-ip", CallPlaces + "    x outlives q\n    let r = two([a@move], [b@move])\n    return tellAll(r@move, x)\n", "UnprovenOriginRelation_Kd: let r = two([a@move], [b@move])")]
-    [InlineData("G1421", "cp-let-iq", CallPlaces + "    x outlives p\n    let r = two([a@move], [b@move])\n    return tellAll(r@move, x)\n", "UnprovenOriginRelation_Kd: let r = two([a@move], [b@move])")]
-    [InlineData("G1421", "cp-case-v", CallPlaces + "    x outlives p\n    x outlives q\n    let r = Option.Some([a@move, b@move])\n    return tellCase(r@move, x)\n", "")]
-    [InlineData("G1421", "cp-case-ip", CallPlaces + "    x outlives q\n    let r = Option.Some([a@move, b@move])\n    return tellCase(r@move, x)\n", "UnprovenOriginRelation_Kd: let r = Option.Some([a@move, b@move])")]
-    [InlineData("G1421", "cp-case-iq", CallPlaces + "    x outlives p\n    let r = Option.Some([a@move, b@move])\n    return tellCase(r@move, x)\n", "UnprovenOriginRelation_Kd: let r = Option.Some([a@move, b@move])")]
-    [InlineData("G1421", "cp-mix-v", CallPlaces + "    x outlives p\n    x outlives q\n    x outlives u\n    return tellAll(mix(d@move, [a@move, b@move]), x)\n", "")]
-    [InlineData("G1421", "cp-mix-i", CallPlaces + "    x outlives p\n    x outlives q\n    return tellAll(mix(d@move, [a@move, b@move]), x)\n", "UnprovenOriginRelation_Kd: return tellAll(mix(d@move, [a@move, b@move]), x)")]
-    [InlineData("G1421", "cp-ovl-v", CallPlaces + "    x outlives p\n    x outlives q\n    return tellAll(over([a@move, b@move]), x)\n", "")]
-    [InlineData("G1421", "cp-ovl-i", CallPlaces + "    x outlives p\n    return tellAll(over([a@move, b@move]), x)\n", "UnprovenOriginRelation_Kd: return tellAll(over([a@move, b@move]), x)")]
+    [InlineData("G1421", "cp-arg-v", CallPlaces + "    x outlives a.s\n    x outlives b.s\n    return tellAll(listOf([a@move, b@move]), x)\n", "")]
+    [InlineData("G1421", "cp-arg-ip", CallPlaces + "    x outlives b.s\n    return tellAll(listOf([a@move, b@move]), x)\n", "UnprovenOriginRelation_Kd: return tellAll(listOf([a@move, b@move]), x)")]
+    [InlineData("G1421", "cp-arg-iq", CallPlaces + "    x outlives a.s\n    return tellAll(listOf([a@move, b@move]), x)\n", "UnprovenOriginRelation_Kd: return tellAll(listOf([a@move, b@move]), x)")]
+    [InlineData("G1421", "cp-if-v", CallPlaces + "    x outlives a.s\n    x outlives b.s\n    return tellAll(listOf(if c => [a@move] else => [b@move]), x)\n", "")]
+    [InlineData("G1421", "cp-if-ip", CallPlaces + "    x outlives b.s\n    return tellAll(listOf(if c => [a@move] else => [b@move]), x)\n", "UnprovenOriginRelation_Kd: return tellAll(listOf(if c => [a@move] else => [b@move]), x)")]
+    [InlineData("G1421", "cp-if-iq", CallPlaces + "    x outlives a.s\n    return tellAll(listOf(if c => [a@move] else => [b@move]), x)\n", "UnprovenOriginRelation_Kd: return tellAll(listOf(if c => [a@move] else => [b@move]), x)")]
+    [InlineData("G1421", "cp-let-v", CallPlaces + "    x outlives a.s\n    x outlives b.s\n    let r = two([a@move], [b@move])\n    return tellAll(r@move, x)\n", "")]
+    [InlineData("G1421", "cp-let-ip", CallPlaces + "    x outlives b.s\n    let r = two([a@move], [b@move])\n    return tellAll(r@move, x)\n", "UnprovenOriginRelation_Kd: let r = two([a@move], [b@move])")]
+    [InlineData("G1421", "cp-let-iq", CallPlaces + "    x outlives a.s\n    let r = two([a@move], [b@move])\n    return tellAll(r@move, x)\n", "UnprovenOriginRelation_Kd: let r = two([a@move], [b@move])")]
+    [InlineData("G1421", "cp-case-v", CallPlaces + "    x outlives a.s\n    x outlives b.s\n    let r = Option.Some([a@move, b@move])\n    return tellCase(r@move, x)\n", "")]
+    [InlineData("G1421", "cp-case-ip", CallPlaces + "    x outlives b.s\n    let r = Option.Some([a@move, b@move])\n    return tellCase(r@move, x)\n", "UnprovenOriginRelation_Kd: let r = Option.Some([a@move, b@move])")]
+    [InlineData("G1421", "cp-case-iq", CallPlaces + "    x outlives a.s\n    let r = Option.Some([a@move, b@move])\n    return tellCase(r@move, x)\n", "UnprovenOriginRelation_Kd: let r = Option.Some([a@move, b@move])")]
+    [InlineData("G1421", "cp-mix-v", CallPlaces + "    x outlives a.s\n    x outlives b.s\n    x outlives d.s\n    return tellAll(mix(d@move, [a@move, b@move]), x)\n", "")]
+    [InlineData("G1421", "cp-mix-i", CallPlaces + "    x outlives a.s\n    x outlives b.s\n    return tellAll(mix(d@move, [a@move, b@move]), x)\n", "UnprovenOriginRelation_Kd: return tellAll(mix(d@move, [a@move, b@move]), x)")]
+    [InlineData("G1421", "cp-ovl-v", CallPlaces + "    x outlives a.s\n    x outlives b.s\n    return tellAll(over([a@move, b@move]), x)\n", "")]
+    [InlineData("G1421", "cp-ovl-i", CallPlaces + "    x outlives a.s\n    return tellAll(over([a@move, b@move]), x)\n", "UnprovenOriginRelation_Kd: return tellAll(over([a@move, b@move]), x)")]
     public void ACommonTypeFormationHasItsVerdict(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
 
@@ -920,16 +920,16 @@ public partial class ApplicabilityChainRegressionTest
     public void ReferencesOfDifferentDepthMeetAtTheirReadType(string form, string call)
     {
         const string Header = """
-            func taken<T>(p: (ref{origin a}/T, i32)) -> ref{a}/T => p.0
-            func nested<T>(p: ((ref{origin a}/T, i32), i32)) -> ref{a}/T => p.0.0
-            func list<T>(p: Array<ref{origin a}/T>) -> ref{a}/T => p[0]
-            func two<T>(p: [2 of ref{origin a}/T]) -> ref{a}/T => p[0]
-            func either<T>(p: (ref{origin a}/T, bool)) -> bool => true
-            func either<T>(p: (ref{origin a}/T, i32)) -> ref{a}/T => p.0
+            func taken<T> {origin a} (p: (ref{a}/T, i32)) -> ref{a}/T => p.0
+            func nested<T> {origin a} (p: ((ref{a}/T, i32), i32)) -> ref{a}/T => p.0.0
+            func list<T> {origin a} (p: Array<ref{a}/T>) -> ref{a}/T => p[0]
+            func two<T> {origin a} (p: [2 of ref{a}/T]) -> ref{a}/T => p[0]
+            func either<T>(p: (ref/T, bool)) -> bool => true
+            func either<T> {origin a} (p: (ref{a}/T, i32)) -> ref{a}/T => p.0
             struct Taker
                 public init() => ()
-                public func take<T>(self: ref/Self, p: (ref{origin a}/T, i32)) -> ref{a}/T => p.0
-            func f(c: bool, d: bool, n: ref{origin a}/i32, m: ref{a}/i32, k: ref/i64) ->
+                public func take<T> {origin a} (self: ref/Self, p: (ref{a}/T, i32)) -> ref{a}/T => p.0
+            func f {origin a} (c: bool, d: bool, n: ref{a}/i32, m: ref{a}/i32, k: ref/i64) ->
             """;
         const string Locals = "let taker = Taker.init()\nvar x: i32 = 5\nlet y = x@ref\nlet yy = y@ref\nlet nn = m@ref\nlet kk = k@ref\n";
         Check("read-v", "i32", "yy", "let r = {0}\nreturn r@follow", string.Empty);
@@ -976,14 +976,14 @@ public partial class ApplicabilityChainRegressionTest
                 Self is Copy
                 let v: i32
                 public init(v: i32) => self.v = v
-            func taken<T>(p: (ref{origin a}/T, i32)) -> i32 => p.1
-            func list<T>(p: Array<ref{origin a}/T>) -> i32 => 0
-            func listed<T>(p: Array<ref{origin a}/T>, q: T) -> i32 => 0
+            func taken<T>(p: (ref/T, i32)) -> i32 => p.1
+            func list<T>(p: Array<ref/T>) -> i32 => 0
+            func listed<T>(p: Array<ref/T>, q: T) -> i32 => 0
             func ranked<T>(p: Array<T>) -> i64 => 0
-            func ranked<T>(p: Array<ref{origin a}/T>) -> i32 => 0
-            func beside<T>(p: (ref{origin a}/T, i32), q: ref/T) -> i32 => p.1
-            func place<T>(p: (ref{origin a}/T, T)) -> i32 => 0
-            func layers<T>(p: (ref{origin b}/ref{origin a}/T, i32)) -> i32 => p.1
+            func ranked<T>(p: Array<ref/T>) -> i32 => 0
+            func beside<T>(p: (ref/T, i32), q: ref/T) -> i32 => p.1
+            func place<T>(p: (ref/T, T)) -> i32 => 0
+            func layers<T>(p: (ref/ref/T, i32)) -> i32 => p.1
             func f(c: bool, n: ref/i32, m: ref/i32, k: ref/i64, s: ref/Cell) -> i32
                 let x: i32 = 5
                 let nn = m@ref
@@ -1136,9 +1136,9 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("I2", "u1-cn", Placed + "    return put((r, y), ((y, 1), y))\n", "NoApplicableOverload_Kd: return put((r, y), ((y, 1), y))")]
     [InlineData("I2", "r1-m", Placed + "    return put(fr, [y, y])\n", "NoApplicableOverload_Kd: return put(fr, [y, y])")]
     [InlineData("I2", "u1-case", "enum P<T>\n    Two(T, T)\nfunc k(r: ref/(i32, i32)) -> i32\n    let p = P.Two(r, (1, 2))\n    return 0\n", "TypeMismatch_Kd: let p = P.Two(r, (1, 2))")]
-    [InlineData("I2", "u1-b1vx-da", "func f<s/U, T>(x: (s{origin a}/i64, T)) -> (s/U, T)\n    s is owner or ref\n    return $abort(\"f\")\nfunc k(z: ref/i32) -> i32\n    let p: (i64, (i32, i32)) = f((1, (z, 3)))\n    return 0\n", "")]
-    [InlineData("guard", "u1-b1x-da", "func f<s/U, T>(x: (s{origin a}/i64, T)) -> (s/U, T)\n    s is owner or ref\n    return $abort(\"f\")\nfunc k() -> i32\n    let p: (i64, ref/(i32, i32)) = f((1, (2, 3)))\n    return 0\n", "")]
-    [InlineData("guard", "u1-b1vxi-da", "func f<s/U, T>(x: (s{origin a}/i64, T)) -> (s/U, T)\n    s is owner or ref\n    return $abort(\"f\")\nfunc k(z: ref/i32) -> i32\n    let p: (i64, (i64, i32)) = f((1, (z, 3)))\n    return 0\n", "NoApplicableOverload_Kd: let p: (i64, (i64, i32)) = f((1, (z, 3)))")]
+    [InlineData("I2", "u1-b1vx-da", "func f<s/U, T>(x: (s/i64, T)) -> (s/U, T)\n    s is owner or ref\n    return $abort(\"f\")\nfunc k(z: ref/i32) -> i32\n    let p: (i64, (i32, i32)) = f((1, (z, 3)))\n    return 0\n", "")]
+    [InlineData("guard", "u1-b1x-da", "func f<s/U, T>(x: (s/i64, T)) -> (s/U, T)\n    s is owner or ref\n    return $abort(\"f\")\nfunc k() -> i32\n    let p: (i64, ref/(i32, i32)) = f((1, (2, 3)))\n    return 0\n", "")]
+    [InlineData("guard", "u1-b1vxi-da", "func f<s/U, T>(x: (s/i64, T)) -> (s/U, T)\n    s is owner or ref\n    return $abort(\"f\")\nfunc k(z: ref/i32) -> i32\n    let p: (i64, (i64, i32)) = f((1, (z, 3)))\n    return 0\n", "NoApplicableOverload_Kd: let p: (i64, (i64, i32)) = f((1, (z, 3)))")]
     [InlineData("guard", "u1-b1v", "func f<s/U, T>(x: (s/U, T)) -> (s/U, T)\n    s is owner or ref\n    return x@move\nfunc k(z: ref/i32) -> i32\n    let p: (i64, (i32, i32)) = f((1, (z, 3)))\n    return 0\n", "")]
     [InlineData("guard", "u1-b1", "func f<s/U, T>(x: (s/U, T)) -> (s/U, T)\n    s is owner or ref\n    return x@move\nfunc k() -> i32\n    let p: (i64, ref/(i32, i32)) = f((1, (2, 3)))\n    return 0\n", "")]
     [InlineData("guard", "u1-b1l", "func f<s/U, T>(x: (s/U, T), y: s/U) -> (T, i32)\n    s is owner or ref\n    return $abort(\"f\")\nfunc k() -> i32\n    let q: (ref/(i32, i32), i32) = f((1, (2, 3)), 5)\n    return 0\n", "")]
@@ -1252,7 +1252,7 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("guard", "fr2", FixedSlots + "func k(n: ref/i32) -> i32\n    let a = identity<i32>(n)\n    return a\n", "")]
     [InlineData("guard", "fr3", FixedSlots + "func k(u: uniq/i32) -> i32 => identity<i32>(u)\n", "")]
     [InlineData("guard", "fr4", FixedSlots + "func k(n: ref/i32) -> i32\n    let rr = n@ref\n    return identity<i32>(rr)\n", "")]
-    [InlineData("guard", "fr5", FixedSlots + "func k<T>(n: ref/T) -> T\n    T is PrimitiveInteger\n    return identity<T>(n)\n", "")]
+    [InlineData("guard", "fr5", FixedSlots + "func k<T is PrimitiveInteger>(n: ref/T) -> T\n    return identity<T>(n)\n", "")]
     [InlineData("guard", "fb1", FixedSlots + "func k(v: i32) -> i32\n    let r = identity<ref/i32>(v)\n    return r\n", "")]
     [InlineData("guard", "fb2", FixedSlots + "func k(un: uniq/Node) -> i32\n    let r = identity<ref/Node>(un)\n    return r.weight\n", "")]
     [InlineData("guard", "fb3", FixedSlots + "func k(n: ref/i32) -> ()\n    let rr = n@ref\n    look<i32>(rr)\n", "")]
@@ -1268,9 +1268,9 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("guard", "fb3n", FixedSlots + "func k(n: ref/i32) -> () => look<i64>(n)\n", "NoApplicableOverload_Kd: func k(n: ref/i32) -> () => look<i64>(n)")]
     [InlineData("guard", "fs2n", FixedSlots + "func k(n: ref/i32, m: ref/i64) -> i64 => two<i64, i32>(n, m)\n", "NoApplicableOverload_Kd: func k(n: ref/i32, m: ref/i64) -> i64 => two<i64, i32>(n, m)")]
     [InlineData("guard", "fm1n", FixedSlots + "func k(tool: ref/Tool, n: ref/i32) -> i64 => tool.pick<i64>(n)\n", "NoApplicableOverload_Kd: func k(tool: ref/Tool, n: ref/i32) -> i64 => tool.pick<i64>(n)")]
-    [InlineData("guard", "fo1", FixedSlots + "func f<U>(v: ref/U, w: ref/ref{origin b}/i64) -> i32 => 0\nfunc f<U>(v: ref/i32, w: ref/i64) -> (U, bool) => $abort(\"b\")\nfunc t(n: ref/i32, m: ref/i64) -> i32\n    let x = n@ref\n    let y = m@ref\n    let r = f<i32>(x, y)\n    return r\n", "")]
-    [InlineData("guard", "fo2", FixedSlots + "func f<U>(v: U, w: ref/ref{origin b}/i64) -> i32 => 0\nfunc f<U>(v: U, w: ref/i64) -> bool => true\nfunc t(n: ref/i32, m: ref/i64) -> i32\n    let y = m@ref\n    let r = f<i32>(n, y)\n    return r\n", "")]
-    [InlineData("guard", "fo3", FixedSlots + "func f<U>(v: ref/U) -> i32 => 0\nfunc f<U>(v: ref/ref{origin c}/U) -> bool => true\nfunc t(n: ref/i32) -> bool\n    let x = n@ref\n    let r = f<i32>(x)\n    return r\n", "")]
+    [InlineData("guard", "fo1", FixedSlots + "func f<U>(v: ref/U, w: ref/ref/i64) -> i32 => 0\nfunc f<U>(v: ref/i32, w: ref/i64) -> (U, bool) => $abort(\"b\")\nfunc t(n: ref/i32, m: ref/i64) -> i32\n    let x = n@ref\n    let y = m@ref\n    let r = f<i32>(x, y)\n    return r\n", "")]
+    [InlineData("guard", "fo2", FixedSlots + "func f<U>(v: U, w: ref/ref/i64) -> i32 => 0\nfunc f<U>(v: U, w: ref/i64) -> bool => true\nfunc t(n: ref/i32, m: ref/i64) -> i32\n    let y = m@ref\n    let r = f<i32>(n, y)\n    return r\n", "")]
+    [InlineData("guard", "fo3", FixedSlots + "func f<U>(v: ref/U) -> i32 => 0\nfunc f<U>(v: ref/ref/U) -> bool => true\nfunc t(n: ref/i32) -> bool\n    let x = n@ref\n    let r = f<i32>(x)\n    return r\n", "")]
     [InlineData("guard", "fm2", FixedSlotForms + "func t(p: ref/Pair<i32>, n: ref/i32, m: ref/i64) -> i64 => p.with<i64>(n, m)\n", "")]
     [InlineData("guard", "fm3", FixedSlotForms + "func t(tool: uniq/Tool, n: ref/i32) -> i32 => tool.pick<i32>(n)\n", "")]
     [InlineData("guard", "fp3", FixedSlotForms + "func t(n: ref/i32) -> () => keep<i32>(n)\n", "")]
@@ -1284,8 +1284,8 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("guard", "fb4", FixedSlotForms + "func t(u: uniq/i32) -> ()\n    let ru = u@ref\n    look<i32>(ru)\n", "")]
     [InlineData("guard", "fd1", FixedSlotForms + "func t(n: ref/i32) -> i32 => dflt<i32>(n)\n", "")]
     [InlineData("guard", "ft1", FixedSlots + "func p2<T>(x: (T, T)) -> i32 => 0\nfunc t(n: ref/i32, m: ref/i32) -> i32 => p2<i32>((n, m))\n", "")]
-    [InlineData("guard", "fo1n", FixedSlots + "func f<U>(v: ref/U, w: ref/ref{origin b}/i64) -> i32 => 0\nfunc f<U>(v: ref/ref{origin c}/U, w: ref/i64) -> i32 => 1\nfunc t(n: ref/i32, m: ref/i64) -> i32\n    let x = n@ref\n    let y = m@ref\n    return f<i32>(x, y)\n", "AmbiguousBinding_Kd: return f<i32>(x, y)")]
-    [InlineData("guard", "fo2n", FixedSlots + "func f<U>(v: ref/U, w: ref/ref{origin b}/i64) -> i32 => 0\nfunc f<U>(v: ref/i32, w: ref/i64) -> (U, bool) => $abort(\"b\")\nfunc t(n: ref/i32, m: ref/i64) -> bool\n    let x = n@ref\n    let y = m@ref\n    let r = f<i32>(x, y)\n    return r.1\n", "TypeMismatch_Kd: return r.1")]
+    [InlineData("guard", "fo1n", FixedSlots + "func f<U>(v: ref/U, w: ref/ref/i64) -> i32 => 0\nfunc f<U>(v: ref/ref/U, w: ref/i64) -> i32 => 1\nfunc t(n: ref/i32, m: ref/i64) -> i32\n    let x = n@ref\n    let y = m@ref\n    return f<i32>(x, y)\n", "AmbiguousBinding_Kd: return f<i32>(x, y)")]
+    [InlineData("guard", "fo2n", FixedSlots + "func f<U>(v: ref/U, w: ref/ref/i64) -> i32 => 0\nfunc f<U>(v: ref/i32, w: ref/i64) -> (U, bool) => $abort(\"b\")\nfunc t(n: ref/i32, m: ref/i64) -> bool\n    let x = n@ref\n    let y = m@ref\n    let r = f<i32>(x, y)\n    return r.1\n", "TypeMismatch_Kd: return r.1")]
     [InlineData("guard", "fm2n", FixedSlotForms + "func t(p: ref/Pair<i32>, n: ref/i32, m: ref/i64) -> i64 => p.with<i64>(m, n)\n", "NoApplicableOverload_Kd: func t(p: ref/Pair<i32>, n: ref/i32, m: ref/i64) -> i64 => p.with<i64>(m, n)")]
     [InlineData("guard", "fp3n", FixedSlotForms + "func t(n: ref/i32) -> () => keep<i64>(n)\n", "NoApplicableOverload_Kd: func t(n: ref/i32) -> () => keep<i64>(n)")]
     [InlineData("guard", "fl1n", FixedSlotForms + "func t(a: ref/[2 of i32]) -> i32\n    let rr = a@ref\n    return lk<3>(rr)\n", "NoApplicableOverload_Kd: return lk<3>(rr)")]
@@ -1561,7 +1561,7 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("function", "func of(log: ref/Log, title: ref/string) -> Handler<ref{log and title}/Log> => Handler.init(log, write)", "")]
     [InlineData("method", "struct App {origin l}\n    public let log: ref{l}/Log\n    public func handler(self: ref/Self) -> Handler<ref/Log> => Handler.init(self.log, Logs.show)\ngroup Logs\n    public func show(log: ref/Log) -> i32 => log.name", "")]
     [InlineData("array", "func of(main: ref/Log, spare: ref/Log) -> i32\n    let table: Array<Handler<ref{main and spare}/Log>> = [Handler.init(main, write), Handler.init(spare, write)]\n    return 0", "")]
-    [InlineData("argument", "func add(table: uniq/Array<Handler<ref{origin t}/Log>>, log: ref{origin l}/Log)\n    l outlives t\n    let h: Handler<ref{t}/Log> = Handler.init(log, write)\n    table.append(h@move)", "")]
+    [InlineData("argument", "func add {origin t} (table: uniq/Array<Handler<ref{t}/Log>>, log: ref/Log)\n    log outlives t\n    let h: Handler<ref{t}/Log> = Handler.init(log, write)\n    table.append(h@move)", "")]
     [InlineData("comparer", "struct Nearer<T>\n    public let pivot: T\n    public let distance: (T, T) -> i32\nfunc nearerTo<T>(pivot: T, distance: (T, T) -> i32) -> Nearer<T> => $abort(\"no\")\nfunc order(logs: ref/Array<Log>, pivot: ref/Log) -> Nearer<ref{logs and pivot}/Log> => nearerTo(pivot, apart)", "")]
     [InlineData("callback", "func job<T>(on: T, run: (T) -> i32) -> ((T) -> i32, T) => (run@move, on@move)\nfunc of(main: ref/Log, spare: ref/Log) -> ((ref{main and spare}/Log) -> i32, ref{main and spare}/Log) => job(main, write)", "")]
     [InlineData("pair", "func any<W>(w: W) -> i32 => 1\nfunc keep<s/T>(x: s/T) -> Handler<s/T> => Handler.init(x@move, any)\nfunc of(log: ref/Log, title: ref/string) -> Handler<ref{log and title}/Log> => keep(log)", "")]
@@ -1605,14 +1605,14 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("cell", "let b: Option<D{origin y}> = .None\n    let e: Box<Option<s{y}/ref{q}/i32>> = Box.init(.Some(w@move))", "")]
     [InlineData("option-through-a-local", "let b: Option<D{origin y}> = .None\n    let v = Option<s{a}/ref{q}/i32>.Some(w@move)\n    let e: Option<s{y}/ref{q}/i32> = v@move", "")]
     public void AWaitingCallGivesALocalsRegionNoValue(string form, string statements, string records)
-        => CompilationTestHelper.AssertRecordsAtLines(form, "struct D {origin s}\n    public let v: ref{s}/i32\nstruct Box<X>\n    public let item: X\n    public init(item: X) => self.item = item@move\nfunc f<s/T>(q: ref/i32, w: s{origin a}/ref{q}/i32) -> ()\n    s is owner or uniq\n    " + statements + "\n()", records);
+        => CompilationTestHelper.AssertRecordsAtLines(form, "struct D {origin s}\n    public let v: ref{s}/i32\nstruct Box<X>\n    public let item: X\n    public init(item: X) => self.item = item@move\nfunc f<s/T> {origin a} (q: ref/i32, w: s{a}/ref{q}/i32, named: Option<ref{a}/i32>) -> ()\n    s is owner or uniq\n    " + statements + "\n()", records);
 
     // SPEC 10.8, 15.3.6 (PLAN G3966): each place of a slot has its own bounds in every solve of the call. The function's per-call Origin stands at the first
     // place, which the waiting part alone bounds from above, and its fixed one at the second.
     [Theory]
-    [InlineData("each-place", "om outlives w\n    oc outlives w\n    ol outlives v\n    oo outlives v", "")]
-    [InlineData("the-first-place's", "om outlives w\n    ol outlives v\n    oo outlives v", "UnprovenOriginRelation_Kd: return pick(.Some(main), read@move, if c => .Some((count, other)) else => .None)")]
-    [InlineData("the-second-place's", "om outlives w\n    oc outlives w\n    ol outlives v", "UnprovenOriginRelation_Kd: return pick(.Some(main), read@move, if c => .Some((count, other)) else => .None)")]
+    [InlineData("each-place", "main outlives x\n    count outlives x\n    ol outlives y\n    other outlives y", "")]
+    [InlineData("the-first-place's", "main outlives x\n    ol outlives y\n    other outlives y", "UnprovenOriginRelation_Kd: return pick(.Some(main), read@move, if c => .Some((count, other)) else => .None)")]
+    [InlineData("the-second-place's", "main outlives x\n    count outlives x\n    ol outlives y", "UnprovenOriginRelation_Kd: return pick(.Some(main), read@move, if c => .Some((count, other)) else => .None)")]
     public void EachPlaceOfAWaitingSlotKeepsItsOwnBounds(string form, string relations, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, Limits + $"    {relations}\n    return pick(.Some(main), read@move, if c => .Some((count, other)) else => .None)\n()", records);
 
@@ -1632,7 +1632,7 @@ public partial class ApplicabilityChainRegressionTest
     public void AWaitingConstructorsResultBoundsItsSlotByTheOuterCallsRegion()
         => CompilationTestHelper.BindSuccess("struct Sf<T, R>\n    public let call: (T) -> R\n    public init(call: (T) -> R) => self.call = call@move\nfunc idw<W>(m: W) -> W => m@move\nfunc mf<W, V>(m: W, o: Sf<W, V>) -> V => o.call(m@move)\n" +
             "func ro<X, Z, R>(f: (X, Sf<Z, R>) -> R, g: Sf<Z, R>, x: X, z: Z, r: R) -> R => f(x@move, g@move)\n" +
-            "func g(x: ref{origin a}/i32) -> i32\n    var v: i32 = 5\n    let t = ro(mf, Sf.init(idw), v@ref, x, x)\n    let n = t@follow\n    v = 6\n    return n\n()");
+            "func g(x: ref/i32) -> i32\n    var v: i32 = 5\n    let t = ro(mf, Sf.init(idw), v@ref, x, x)\n    let n = t@follow\n    v = 6\n    return n\n()");
 
     // SPEC 10.5.3, 10.8, 3.6 (Q-1727): a value of a generic function called in that function's own body has no Type slot to open: the T of its
     // signature is the caller's own, which a waiting argument names as any fixed Type, a typed argument beside it or none.
@@ -1640,7 +1640,7 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("literal", "n: ref/i32, b: Array<T>", "i32", "return f(z@ref, [])", "")]
     [InlineData("case", "n: ref/i32, b: Option<T>", "i32", "return f(z@ref, .None)", "")]
     [InlineData("typed-beside", "n: ref/i32, a: Array<T>, b: Array<T>", "i32", "return f(z@ref, a@move, [])", "")]
-    [InlineData("kept", "n: ref{origin e}/i32, b: Array<T>", "ref{e}/i32", "let r = f(5, [])\n    _ = r + 1\n    return n", "ComparisonLoanConflict_Kd: let r = f(5, [])")]
+    [InlineData("kept", "n: ref/i32, b: Array<T>", "ref{n}/i32", "let r = f(5, [])\n    _ = r + 1\n    return n", "ComparisonLoanConflict_Kd: let r = f(5, [])")]
     public void AValueCallOfTheEnclosingGenericFunctionOpensNoTypeSlot(string form, string parameters, string result, string body, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, $"func rec<T>({parameters}) -> {result}\n    let f = rec<T>\n    let z: i32 = 0\n    {body}\n()", records);
 
@@ -1649,30 +1649,30 @@ public partial class ApplicabilityChainRegressionTest
     // a second Type in the later solve, which has more variables then, and none is that one. The result holds the name and the last value, no counter.
     // A signature that a later solve alone brings (the numbered reader) has its variable behind the slots' ones.
     [Theory]
-    [InlineData("two-functions", "om od", "pick(a, .Some(b), .Some(m), nameOf, near, .Some(d))", "")]
-    [InlineData("two-functions-the-name's", "od", "pick(a, .Some(b), .Some(m), nameOf, near, .Some(d))", "UnprovenOriginRelation_Kd: return r")]
-    [InlineData("two-functions-the-last's", "om", "pick(a, .Some(b), .Some(m), nameOf, near, .Some(d))", "UnprovenOriginRelation_Kd: return r")]
-    [InlineData("several-places-of-the-first-slot", "om od", "pick((a, b), .Some((b, a)), .Some(m), nameOf, near, .Some(d))", "")]
-    [InlineData("a-closure-behind", "om od", "most(a, .Some(b), .Some(m), nameOf, near, func (l) => l.name@ref, .Some(d))", "")]
-    [InlineData("a-closure-behind-the-name's", "od", "most(a, .Some(b), .Some(m), nameOf, near, func (l) => l.name@ref, .Some(d))", "UnprovenOriginRelation_Kd: return r")]
-    [InlineData("method", "om od", "desk.pick(a, .Some(b), .Some(m), nameOf, near, .Some(d))", "")]
-    [InlineData("two-places-of-one-variable-first", "ot od", "pick(a, .Some(b), .Some((m, n, t)), tagOf, tagTo, .Some(d))", "")]
-    [InlineData("two-places-of-one-variable-first-the-tag's", "od", "pick(a, .Some(b), .Some((m, n, t)), tagOf, tagTo, .Some(d))", "UnprovenOriginRelation_Kd: return r")]
-    [InlineData("a-signature-of-a-later-solve", "om od", "late(.Some(m), nameOf, near, .Some(d), numbered(1, nameOf), .Some(n)).0", "")]
-    [InlineData("a-signature-of-a-later-solve-the-last's", "od", "late(.Some(m), nameOf, near, .Some(d), numbered(1, nameOf), .Some(n)).0", "UnprovenOriginRelation_Kd: return r")]
+    [InlineData("two-functions", "m d", "pick(a, .Some(b), .Some(m), nameOf, near, .Some(d))", "")]
+    [InlineData("two-functions-the-name's", "d", "pick(a, .Some(b), .Some(m), nameOf, near, .Some(d))", "UnprovenOriginRelation_Kd: return r")]
+    [InlineData("two-functions-the-last's", "m", "pick(a, .Some(b), .Some(m), nameOf, near, .Some(d))", "UnprovenOriginRelation_Kd: return r")]
+    [InlineData("several-places-of-the-first-slot", "m d", "pick((a, b), .Some((b, a)), .Some(m), nameOf, near, .Some(d))", "")]
+    [InlineData("a-closure-behind", "m d", "most(a, .Some(b), .Some(m), nameOf, near, func (l) => l.name@ref, .Some(d))", "")]
+    [InlineData("a-closure-behind-the-name's", "d", "most(a, .Some(b), .Some(m), nameOf, near, func (l) => l.name@ref, .Some(d))", "UnprovenOriginRelation_Kd: return r")]
+    [InlineData("method", "m d", "desk.pick(a, .Some(b), .Some(m), nameOf, near, .Some(d))", "")]
+    [InlineData("two-places-of-one-variable-first", "t d", "pick(a, .Some(b), .Some((m, n, t)), tagOf, tagTo, .Some(d))", "")]
+    [InlineData("two-places-of-one-variable-first-the-tag's", "d", "pick(a, .Some(b), .Some((m, n, t)), tagOf, tagTo, .Some(d))", "UnprovenOriginRelation_Kd: return r")]
+    [InlineData("a-signature-of-a-later-solve", "m d", "late(.Some(m), nameOf, near, .Some(d), numbered(1, nameOf), .Some(n)).0", "")]
+    [InlineData("a-signature-of-a-later-solve-the-last's", "d", "late(.Some(m), nameOf, near, .Some(d), numbered(1, nameOf), .Some(n)).0", "UnprovenOriginRelation_Kd: return r")]
     public void APlaceOfASlotIsOneVariableInEverySolveOfItsCall(string form, string outliving, string call, string records)
     {
         const string declarations = "struct Log\n    public let name: i32\nstruct Tag\n    public let label: i32\n" +
             "func nameOf(log: ref/Log) -> ref/i32 => log.name@ref\nfunc near(log: ref/Log) -> ref/i32 => log.name@ref\n" +
-            "func tagOf(p: (ref{origin o}/Log, ref{o}/Log, ref{origin z}/Tag)) -> ref{z}/i32 => p.2.label@ref\n" +
-            "func tagTo(p: (ref{origin o}/Log, ref{o}/Log, ref{origin z}/Tag)) -> ref{z}/i32 => p.2.label@ref\n" +
+            "func tagOf {origin o, origin z} (p: (ref{o}/Log, ref{o}/Log, ref{z}/Tag)) -> ref{z}/i32 => p.2.label@ref\n" +
+            "func tagTo {origin o, origin z} (p: (ref{o}/Log, ref{o}/Log, ref{z}/Tag)) -> ref{z}/i32 => p.2.label@ref\n" +
             "func pick<S, T, R>(count: S, other: Option<S>, first: Option<T>, f: (T) -> R, g: (T) -> R, last: Option<R>) -> R => $abort(\"no\")\n" +
             "func most<S, T, R>(count: S, other: Option<S>, first: Option<T>, f: (T) -> R, g: (T) -> R, h: (T) -> R, last: Option<R>) -> R => $abort(\"no\")\n" +
             "func numbered<U>(n: U, f: (ref/Log) -> ref/i32) -> (U, (ref/Log) -> ref/i32) => (n@move, f@move)\n" +
             "func late<T, R, N, V, Q>(first: Option<T>, f: (T) -> R, g: (T) -> R, last: Option<R>, more: (N, (V) -> Q), second: Option<V>) -> (R, Q) => $abort(\"no\")\n" +
             "struct Desk\n    public func pick<S, T, R>(self: ref/Self, count: S, other: Option<S>, first: Option<T>, f: (T) -> R, g: (T) -> R, last: Option<R>) -> R => $abort(\"no\")\n" +
-            "func use(desk: ref/Desk, a: ref{origin oa}/i64, b: ref{origin ob}/i64, m: ref{origin om}/Log, n: ref{origin on}/Log, t: ref{origin ot}/Tag, d: ref{origin od}/i32, x: ref{origin w}/i32) -> ref{w}/i32\n";
-        var relations = string.Concat(outliving.Split(' ').Select(static x => $"    {x} outlives w\n"));
+            "func use(desk: ref/Desk, a: ref/i64, b: ref/i64, m: ref/Log, n: ref/Log, t: ref/Tag, d: ref/i32, x: ref/i32) -> ref{x}/i32\n";
+        var relations = string.Concat(outliving.Split(' ').Select(static x => $"    {x} outlives x\n"));
         var program = declarations + relations + $"    let r = {call}\n    return r\n()";
         CompilationTestHelper.AssertRecordsAtLines(form, program, records);
         Assert.Equal(records.Length == 0 ? 0 : 1, CompilationTestHelper.PublishedErrors(MinimalEmissionTest.Analyze(program)).Length);

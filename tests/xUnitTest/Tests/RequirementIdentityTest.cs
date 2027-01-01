@@ -33,8 +33,7 @@ public class RequirementIdentityTest(ITestOutputHelper output)
     {
         const string Use = """
 
-            func use<T>(source: ref/T, small: i32, large: i64) -> i64
-                T is Q
+            func use<T is Q>(source: ref/T, small: i32, large: i64) -> i64
                 let first: i32 = source.value(small)
                 require first == small else => $abort("small")
                 return source.value(large)
@@ -108,7 +107,7 @@ public class RequirementIdentityTest(ITestOutputHelper output)
     {
         var source = "contract P<T>\n    func value(self: ref/Self, x: T) -> T\ncontract Q: P<i32>, P<i64>\n    effect (P<i32>).value confined\n" +
             "contract Safe\n    func run(self: ref/Self) -> " + argument + "\n        effect confined\n" +
-            "struct Wrapper<T>\n    T is Q\n    Self is Safe\n    let inner: T\n    public func run(self: ref/Self) -> " + argument + "\n        let x: " + argument + " = 7\n        return self.inner.value(x)\nlet present = 1";
+            "struct Wrapper<T is Q>\n    Self is Safe\n    let inner: T\n    public func run(self: ref/Self) -> " + argument + "\n        let x: " + argument + " = 7\n        return self.inner.value(x)\nlet present = 1";
         EffectBoundImplementationTest.AssertBound(MinimalEmissionTest.Analyze(source), valid, "Self is Safe"); // A4's record (R6-check H3b T40)
     }
 
@@ -134,8 +133,7 @@ public class RequirementIdentityTest(ITestOutputHelper output)
 
             struct Derived: S
                 public init() : base() => ()
-            func use<T>(source: ref/T) -> i64
-                T is Q and Owned
+            func use<T is Q and Owned>(source: ref/T) -> i64
                 let small: (ref/T, i32) -> i32 = T.value
                 let large: (ref/T, i64) -> i64 = T.value
                 require small(source, 7) == 7 else => $abort("item")
@@ -207,7 +205,7 @@ public class RequirementIdentityTest(ITestOutputHelper output)
 
     // A generic function that calls the take of key Type i32, then the take of the second key Type, on one receiver.
     internal static string EitherRequirement(string second)
-        => "func pair<S, R>(source: uniq/S) -> (R, R)\n    S is Q<R>\n    let firstKey: i32 = 1\n    let secondKey: " + second + " = 2\n" +
+        => "func pair<S is Q<R>, R>(source: uniq/S) -> (R, R)\n    let firstKey: i32 = 1\n    let secondKey: " + second + " = 2\n" +
             "    let first = source.take(firstKey)\n    let second = source.take(secondKey)\n    return (first@move, second@move)\n";
 
     private static string Declarations(string parents)
