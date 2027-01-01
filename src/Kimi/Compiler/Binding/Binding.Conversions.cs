@@ -564,7 +564,7 @@ public sealed partial class Binding
         {
             // SPEC 10.8: a borrow's operand without a Type of its own takes one from the borrow's position, or waits for it (BindBorrowed). A
             // typed operand keeps its own Type: the borrow or reborrow forms from its Place, never from a read.
-            var operandType = BareBorrow(conversion) is { } borrow ? this.BindBorrowed(conversion, borrow, scope, expected) : this.BindNode(conversion.Left, scope);
+            var operandType = BareBorrow(conversion) is not null ? this.BindBorrowed(conversion, semantics, scope, expected) : this.BindNode(conversion.Left, scope);
             if (operandType is null)
             {
                 return this.CompleteUntyped(conversion, conversion.Left);
