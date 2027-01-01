@@ -162,7 +162,7 @@ internal sealed partial class MirBorrows
     }
 
     // The `drop` bodies that destroying a value of a numbered Type runs, in order; whether a part lies past the walk's bound, and whether a Loan can stand at
-    // a position that none of the bodies is given.
+    // a position that none of the bodies is given, where there is one.
     private (SlotRun Run, bool Deep, bool Spares) DropBodies(BoundType type)
     {
         if (this.bodiesFor != (this.body.Key.Decl, this.program.Version))
@@ -189,7 +189,7 @@ internal sealed partial class MirBorrows
             }
 
             var spares = false;
-            foreach (ref readonly var at in types.Positions(type))
+            foreach (ref readonly var at in this.dropBodies.Count == start ? [] : types.Positions(type))
             {
                 spares |= at.Held && !this.bodyOrigins.Contains(types.PlaceOrigin(at));
             }
@@ -259,7 +259,7 @@ internal sealed partial class MirBorrows
             }
             else
             {
-                MirDepths.Meet(owner.entered, type); // Delivery.Deep.
+                MirDepths.Meet(owner.entered, type); // DropBodies reads it (StaysPast): without it a Loan that a `drop` past the bound is given is lost beside a decided part (PLAN G4355).
             }
 
             return false;

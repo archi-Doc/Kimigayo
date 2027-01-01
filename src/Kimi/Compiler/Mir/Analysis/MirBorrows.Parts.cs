@@ -222,7 +222,7 @@ internal sealed partial class MirBorrows
     private void Use(int first, int end)
     {
         this.dropUses.Add(new(first, end, Asks: false));
-        if (this.TypeAt(first) is { } type && this.DropBodies(types.Numbered(type)).Spares)
+        if (this.producing && this.TypeAt(first) is { } type && this.DropBodies(types.Numbered(type)).Spares)
         {
             this.TellApart(moves.Paths[first].Local);
         }
