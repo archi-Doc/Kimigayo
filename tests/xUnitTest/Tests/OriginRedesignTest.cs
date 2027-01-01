@@ -70,6 +70,8 @@ public partial class OriginRedesignTest
     [InlineData("func identity<T>(x: T) -> T => x@move\nfunc f(x: V<i32>)\n    let y = identity<V<i32>{x.source}>(x@move)\n")]
     [InlineData("func f(x: ref/V<i32>)\n    let y = x@follow@ref/V<i32>{x.source}\n")]
     [InlineData("func f<F is Callable<(ref{x}/i32) -> ()>>(x: ref/i32, callback: F)\n    ()")]
+    [InlineData("func f(x: ref/i32)\n    var pending: V<i32>{origin p}\n    let bound: Option<ref{x}/ref{p}/i32> = .None")]
+    [InlineData("func f(x: V<i32>, y: V<i32>)\n    var pending: V<i32>{origin p}\n    let bound: Option<ref{p}/ref{x.source}/i32> = .None")]
     public void CompletesDeclarationOriginContracts(string source)
     {
         var c = Compilation.CreateForTest();
@@ -90,11 +92,9 @@ public partial class OriginRedesignTest
     [InlineData("func f(x: V<i32>{origin v}, y: V<i32>{origin v}) => ()")]
     [InlineData("func f(x: V<i32>{origin x}) => ()")]
     [InlineData("func f(callback: (ref{fresh}/i32) -> ()) => ()")]
-    [InlineData("func f(x: ref/i32)\n    var pending: V<i32>{origin p}\n    let bound: Option<ref{x}/ref{p}/i32> = .None")]
     [InlineData("func f(x: ref/i32, y: ref/i32, z: ref/i32) -> ref{y}/i32\n    x outlives y and z\n    return x")]
     [InlineData("func f(x: ref/i32)\n    let a: V<i32>{origin v} = $abort(\"a\")\n    let b: V<i32>{origin v} = $abort(\"b\")")]
     [InlineData("struct Marker {origin a}\nfunc shorten {origin r} (x: Marker) -> Marker{r}\n    x.a outlives r\n    return x")]
-    [InlineData("func f(x: V<i32>, y: V<i32>)\n    var pending: V<i32>{origin p}\n    let bound: Option<ref{p}/ref{x.source}/i32> = .None")]
     [InlineData("func f(x: ref{origin a}/i32)\n    let a = 1\n    var pending: ref{a}/i32")]
     public void RejectsInvalidOriginDeclarations(string source)
     {

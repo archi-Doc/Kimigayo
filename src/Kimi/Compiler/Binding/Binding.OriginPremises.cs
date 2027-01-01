@@ -278,8 +278,8 @@ public sealed partial class Binding
 
     // R5's region for `origin` at a request whose use is `use` (the one test of the premise graph's nodes).
     private static BoundOrigin? LocalRegionOf(BoundOrigin? origin, Koto use, Koto? body)
-        => origin is { Kind: OriginKind.Inference, Binder: { } owner } region && DeclaringPart(owner) is { } declared &&
-            IsLocalRegion(region) && !IsWithin(use, declared) && ReferenceEquals(PremiseSignature(owner), body) ? region : null;
+        => origin is { Kind: OriginKind.Inference, Binder: { } owner } region && IsRegionOwner(owner) &&
+            IsLocalRegion(region) && !DeclaredAt(use, owner) && ReferenceEquals(PremiseSignature(owner), body) ? region : null;
 
     // SPEC 15.6.1, 15.3.3, 15.3.7, 8.15.1 (owner O-789 (P)): the Type a direct fact of a declaration's own where clause names, whose
     // well-formedness is part of the declaration's public well-formedness: a Contract fact's reference Type, whose components are its
