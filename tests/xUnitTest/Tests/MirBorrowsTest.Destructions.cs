@@ -964,6 +964,28 @@ public sealed partial class MirBorrowsTest
         Assert.Equal($"{form}: [{expected}]", $"{form}: [{string.Join("; ", Problems(c, Analyze(c), LoanCodes))}]");
     }
 
+    // SPEC 15.6, 15.6.6, 16.3.2 (PLAN G4145): the Drop of a value without a `drop` of its own uses each part that it observes, where that may be: one that
+    // was moved out is used no more, and what is put there later is another value.
+    [Theory]
+    [InlineData("var t = (Guard.init(x@uniq), 5)\nfinish(t.0@move)\nx += 10\nput(t.1)", "")]
+    [InlineData("var t = (Guard.init(x@uniq), 5)\nx += 10\nput(t.1)", "x += 10")]
+    [InlineData("var t = (Guard.init(x@uniq), Guard.init(y@uniq))\nfinish(t.0@move)\nx += 10", "")]
+    [InlineData("var t = (Guard.init(x@uniq), Guard.init(y@uniq))\nfinish(t.0@move)\ny += 10", "y += 10")]
+    [InlineData("var t = (Guard.init(x@uniq), 5)\nfinish(t.0@move)\nx += 10\nt.0 = Guard.init(x@uniq)", "")] // Put back (PLAN G4145).
+    [InlineData("var t = (Guard.init(x@uniq), 5)\nfinish(t.0@move)\nt.0 = Guard.init(x@uniq)\nx += 10", "x += 10")]
+    [InlineData("var t = (Guard.init(x@uniq), 5)\nif flag => finish(t.0@move)\nx += 10", "x += 10")] // On one way a Guard is there.
+    [InlineData("let t = ((Guard.init(x@uniq), y@ref), 5)\nlet u = t.0.1\ny = 9\nput(t.1)", "")] // The Guard alone is observed.
+    [InlineData("let t = ((Guard.init(x@uniq), y@ref), 5)\nx = 9\nput(t.1)", "x = 9")]
+    [InlineData("let t = Pack.init(Guard.init(x@uniq), y@ref)\nlet u = t.l\nlet g = t.g@ref\ny = 9", "")] // Pack has no `drop` of its own.
+    [InlineData("let t = Owner.init(Guard.init(x@uniq), y@ref)\nlet u = t.l\nlet g = t.g@ref\ny = 9", "y = 9")] // Owner has one, which may read each Field.
+    public void ADropUsesThePartsThatItObserves(string body, string expected)
+        => Assert.Equal(
+            expected.Length == 0 ? [] : [$"parts: {expected}"],
+            Problems(
+                "struct Guard {origin q}\n    let n: uniq{q}/i32\n    public init(n: uniq{q}/i32) => self.n = n\n    drop\n        self.n@follow += 100\nfunc finish(g: Guard) => ()\nfunc put(n: i32) => ()\n" +
+                "struct Pack {origin a, origin b}\n" + "    public let g: Guard{a}\n    public let l: ref{b}/i32\n    public init(g: Guard{a}, l: ref{b}/i32)\n        self.g = g@move\n        self.l = l\n" + "struct Owner {origin a, origin b}\n" + "    public let g: Guard{a}\n    public let l: ref{b}/i32\n    public init(g: Guard{a}, l: ref{b}/i32)\n        self.g = g@move\n        self.l = l\n" + "    drop => ()\n" +
+                "func parts(flag: bool)\n    var x = 7\n    var y = 1\n" + string.Concat(body.Split('\n').Select(static line => $"    {line}\n"))));
+
     // SPEC 15.1.6, 16.3.2 (PLAN G4133, G4138): what an earlier arm's test found absent stays absent for an arm that names no part of the
     // Subject exclusively (`.None`, `_`), whether the others leave or go on to the destruction they share: it destroys no S there. An arm
     // with such a name may leave an S there, whose drop observes y's Loan (iA5Lent), whether it uses the name or not (iA5Named).
