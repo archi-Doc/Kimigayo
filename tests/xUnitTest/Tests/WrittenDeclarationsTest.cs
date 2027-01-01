@@ -135,6 +135,7 @@ public sealed class WrittenDeclarationsTest
     [InlineData("#if debug\n    #switch\n        #case linux\n            #if x86\n                a()\n        #case _\n            b()\nc()", "[#if debug] { / #switch / #case linux / #if x86 / a() / #case _ / b()}", "[#if x86] { / a()}")]
     [InlineData("#if linux\n    pubic struct Point\n        let x: i32\nstruct A", "[#if linux] { / pubic struct Point / let x: i32}")]
     [InlineData("#if linux\npubic struct Point\n    let x: i32\nstruct A", "[#if linux] { / pubic struct Point / let x: i32}")]
+    [InlineData("#if linux\nvirtual struct T\n    let y: i32\nstruct A", "[#if linux] { / virtual struct T / let y: i32}")]
     [InlineData("group G\n    func f() => 1\n    #if linux\nfunc g() => 2", "[#if linux] {}")]
     [InlineData("#if linux\npublic\nfunc f() => 1\nfunc g() => 2", "[#if linux] { / public / func f() => 1}")]
     [InlineData("func f()\n    if a\n        #if linux\n    else\n        b()", "[#if linux] {}")]

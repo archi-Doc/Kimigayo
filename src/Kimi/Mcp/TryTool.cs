@@ -299,7 +299,7 @@ internal sealed class TryTool(string folder)
         (int Number, DocumentEdit Edit)[] made = [.. edits.SelectMany((x, i) => (x.Repair is { } repair ? Repair(repair, i + 1) : [Edit(x)]).Select(y => (i + 1, y)))];
         var (changes, candidate) = from.Project.Session.Prepare(from.Snapshot, Array.ConvertAll(made, static x => x.Edit));
         var failed = changes.Failures.Select(x => x with { Edit = made[x.Edit - 1].Number, Other = x.Other == 0 ? 0 : made[x.Other - 1].Number }).DistinctBy(static x => x.Edit);
-        return (candidate, changes with { CommentsLeft = [.. changes.CommentsLeft.Select(x => (made[x.Edit - 1].Number, x.Comment))] }, repaired, failed.Select(x => FailedEdit.Create(x, from.Project.Input, number, proposal)));
+        return (candidate, changes with { LeftAbove = [.. changes.LeftAbove.Select(x => x with { Edit = made[x.Edit - 1].Number })] }, repaired, failed.Select(x => FailedEdit.Create(x, from.Project.Input, number, proposal)));
 
         // No inference looks for the repair: the unit's result on the state has it, and is made again only where it is not kept.
         DocumentEdit[] Repair(RepairName x, int edit)

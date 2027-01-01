@@ -224,8 +224,8 @@ internal sealed record AnswerList<T>(int Count, T[]? Items, int? First = null, s
 /// <param name="ShownFrom">The base's line at which the lines shown begin; null where it is the first one of the place.</param>
 /// <param name="Taken">The base's lines that differ; null for none.</param>
 /// <param name="Given">The candidate's lines that differ; null for none.</param>
-/// <param name="CommentsLeft">The line comments directly above the declarations that the change deletes; null for none.</param>
-internal sealed record EditedItem(Place At, DocumentChange Change, int? ShownFrom, ShownText? Taken, ShownText? Given, CommentLeft[]? CommentsLeft)
+/// <param name="LeftAbove">What stays directly above the places of its edits by name; null for none.</param>
+internal sealed record EditedItem(Place At, DocumentChange Change, int? ShownFrom, ShownText? Taken, ShownText? Given, LeftItem[]? LeftAbove)
 {
     /// <summary>Forms the entries of the changes.</summary>
     /// <param name="changes">The changes.</param>
@@ -239,17 +239,18 @@ internal sealed record EditedItem(Place At, DocumentChange Change, int? ShownFro
             var from = (y.Taken ?? y.Given) is null || y.Line == (y.At?.Start.Line ?? 0) ? (int?)null : y.Line + 1;
             var file = TryAnswer.Name(x.File.Value, folder);
 
-            // A comment ends where the deletion below it begins.
-            CommentLeft[] left = [.. changes.CommentsLeft.Where(z => z.Comment.File == x.File && y.At?.Start.CompareTo(z.Comment.Range.End) <= 0 && y.At?.End.CompareTo(z.Comment.Range.End) >= 0).Select(z => new CommentLeft(z.Edit, Place.Of(file, z.Comment.Range), z.Comment.Line))];
+            // It ends where the place of its edit begins, or within it.
+            LeftItem[] left = [.. changes.LeftAbove.Where(z => z.Place.File == x.File && y.At?.Start.CompareTo(z.Place.Range.End) <= 0 && y.At?.End.CompareTo(z.Place.Range.End) >= 0).Select(z => new LeftItem(z.Edit, z.Kind, Place.Of(file, z.Place.Range), z.Place.Line))];
             return new EditedItem(Place.Of(file, y.At), y.Change, from, ShownText.Of(y.Taken, place), ShownText.Of(y.Given, place), left is [] ? null : left);
         }));
 }
 
-/// <summary>A comment that stays where an edit deletes the declaration below it.</summary>
+/// <summary>Lines that stay directly above the place of an edit by name.</summary>
 /// <param name="Edit">The edit's number.</param>
-/// <param name="At">The comment.</param>
-/// <param name="Excerpt">Its first line.</param>
-internal readonly record struct CommentLeft(int Edit, Place At, DiagnosticExcerptLine Excerpt);
+/// <param name="What">What they are.</param>
+/// <param name="At">The lines.</param>
+/// <param name="Excerpt">The first one.</param>
+internal readonly record struct LeftItem(int Edit, LeftKind What, Place At, DiagnosticExcerptLine Excerpt);
 
 /// <summary>A text of an answer, as many of its first lines as an entry shows.</summary>
 /// <param name="Text">The lines with their ends; null for what is not UTF-8 or could not be read.</param>

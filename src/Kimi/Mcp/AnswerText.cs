@@ -317,9 +317,9 @@ internal static class AnswerText
         }).Append(item.ShownFrom is { } line ? Invariant($", shown from line {line}") : string.Empty);
         Lines('-', item.Taken);
         Lines('+', item.Given);
-        foreach (var left in item.CommentsLeft ?? [])
+        foreach (var left in item.LeftAbove ?? [])
         {
-            text.Append(Invariant($"\n\\ Edit {left.Edit} leaves the comment above it: {At(left.At)}"));
+            text.Append(Invariant($"\n\\ Edit {left.Edit} leaves the {(left.What == LeftKind.Comment ? "comment above it" : "#if above its text, which controls only the first item there")}: {At(left.At)}"));
             Excerpt(text, left.Excerpt, left.Excerpt.Line);
         }
 

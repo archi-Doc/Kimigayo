@@ -101,6 +101,22 @@ internal abstract record DocumentEdit(SourceIdentity File, string Text)
 /// <param name="InDocument">Whether that name needs the document.</param>
 internal readonly record struct FoundPlace(SourceIdentity File, SourceRange Range, DiagnosticExcerptLine Line, string? Name = null, bool InDocument = false);
 
+/// <summary>What an edit by name leaves directly above its place.</summary>
+internal enum LeftKind : byte
+{
+    /// <summary>A line comment above what it deletes.</summary>
+    Comment,
+
+    /// <summary>The directives before the whole that it replaces, which control only the first item of its text.</summary>
+    Directive,
+}
+
+/// <summary>Lines directly above the place of an edit that stay, and that its text may not expect.</summary>
+/// <param name="Edit">The edit's number.</param>
+/// <param name="Kind">What they are.</param>
+/// <param name="Place">The lines, to where the edit's place begins; of directives below an Attribute, to the declaration's own first line.</param>
+internal readonly record struct LeftAbove(int Edit, LeftKind Kind, FoundPlace Place);
+
 /// <summary>Where a name was looked for.</summary>
 /// <param name="Files">How many documents were searched.</param>
 /// <param name="Gaps">Those in which more may stand than was found: each with the number of its items that have no name that is known, which is 0 where only some syntax
@@ -241,8 +257,8 @@ internal sealed record ChangeSet(IReadOnlyList<PathChange> Changes, IReadOnlyLis
     /// <summary>The most places that a failure carries.</summary>
     public const int MaximumPlaces = 100;
 
-    /// <summary>Gets the comments that stand directly above a declaration which an edit deletes, and stay.</summary>
-    public IReadOnlyList<(int Edit, FoundPlace Comment)> CommentsLeft { get; init; } = [];
+    /// <summary>Gets what the edits by name leave directly above their places.</summary>
+    public IReadOnlyList<LeftAbove> LeftAbove { get; init; } = [];
 
     /// <summary>Decides edits on their base.</summary>
     /// <param name="kimigayo">The silent compiler service.</param>
@@ -300,7 +316,7 @@ internal sealed record ChangeSet(IReadOnlyList<PathChange> Changes, IReadOnlyLis
             else
             {
                 // Insertions at one place stand before a text that takes the place: the deeper ones first, so that each is in what it was meant for, then in their order.
-                var parts = all.OrderBy(static x => x.Part!.Value.Start).ThenBy(static x => x.Part!.Value.Length > 0).ThenByDescending(static x => (x.Edit as DocumentEdit.Splice)?.Indent).ToArray();
+                var parts = all.OrderBy(static x => x.Part!.Value.Start).ThenBy(static x => x.Part!.Value.Length > 0).ThenByDescending(static x => (x.Edit as DocumentEdit.Splice)?.Indent ?? 0).ToArray();
                 var furthest = parts[0];
                 foreach (var next in parts[1..])
                 {
@@ -320,7 +336,7 @@ internal sealed record ChangeSet(IReadOnlyList<PathChange> Changes, IReadOnlyLis
             }
         }
 
-        return failures.Count == 0 ? new(changes, []) { CommentsLeft = places.CommentsLeft } : new([], failures);
+        return failures.Count == 0 ? new(changes, []) { LeftAbove = places.LeftAbove } : new([], failures);
     }
 
     /// <summary>Gives the inputs that are others than the base's: the documents, and the folder's listing without the deleted and with the created.</summary>

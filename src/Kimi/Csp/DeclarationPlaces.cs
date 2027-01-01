@@ -29,10 +29,10 @@ internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, Snapshot snap
     private const int MaximumChosen = 6;
     private readonly Dictionary<SourceIdentity, Listing> listings = [];
     private readonly List<(int Edit, Listing In, int Start)> deleted = [];
-    private readonly List<(int Edit, FoundPlace Comment)> commentsLeft = [];
+    private readonly List<LeftAbove> leftAbove = [];
 
-    /// <summary>Gets the line comments that stand directly above what an edit deletes, and stay.</summary>
-    public IReadOnlyList<(int Edit, FoundPlace Comment)> CommentsLeft => this.commentsLeft;
+    /// <summary>Gets what the edits leave directly above their places.</summary>
+    public IReadOnlyList<LeftAbove> LeftAbove => this.leftAbove;
 
     /// <summary>Finds the one declaration that an edit names, and there its place.</summary>
     /// <param name="number">The edit's number.</param>
@@ -82,10 +82,15 @@ internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, Snapshot snap
         }
         else if (edit.Part == DeclarationPart.Whole)
         {
-            foreach (var directive in one.In.Written!.Directives.Where(x => one.Written.Start <= x.Start && x.Start < one.Written.Header))
+            var directives = one.In.Written!.Directives.Where(x => one.Written.Start <= x.Start && x.Start < one.Written.Header).Select(x => LinesOf(text, x)).ToArray();
+            foreach (var lines in directives)
             {
-                var lines = LinesOf(text, directive);
                 (place, kept) = lines.Start == place.Start ? (SourceSpan.FromBounds(lines.End, place.End), kept) : (place, kept + text.SourceText[lines.Start..lines.End]);
+            }
+
+            if (directives.Length != 0 && edit.Quotation is null)
+            {
+                this.leftAbove.Add(new(number, LeftKind.Directive, PlaceOf(one.In, SourceSpan.FromBounds(directives[0].Start, directives[^1].End))));
             }
         }
 
@@ -140,7 +145,7 @@ internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, Snapshot snap
 
             if (comment < line)
             {
-                this.commentsLeft.Add((edit, PlaceOf(listing, SourceSpan.FromBounds(text.LineStarts[comment], start))));
+                this.leftAbove.Add(new(edit, LeftKind.Comment, PlaceOf(listing, SourceSpan.FromBounds(text.LineStarts[comment], start))));
             }
         }
 

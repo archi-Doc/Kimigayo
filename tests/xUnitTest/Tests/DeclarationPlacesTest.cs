@@ -320,10 +320,15 @@ public sealed class DeclarationPlacesTest
     [InlineData("#if linux\n    func f() => 1\nfunc g() => 1\n", "f", Whole, "linux", "", "NoPlace 0 in 1:0-2:0")]
     [InlineData("func f() => 1 + 1\nfunc g() => 1\n", "f", Whole, "1\nfunc", "2", "NoPlace 0 in 0:0-1:0")]
     [InlineData("func f() => 1 + 1\nfunc g() => 1\n", "g", Whole, "1\nfunc", "2", "NoPlace 0 in 1:0-2:0")]
+
+    // It takes what it quotes and nothing beside it, also where that is all of the declaration.
+    [InlineData("// one\n#if linux\n    // two\n    func f() => 1\nfunc g() => 1\n", "f", Whole, "    func f() => 1\n", "", "// one\n#if linux\n    // two\nfunc g() => 1\n")]
+    [InlineData("#if linux\nfunc f() => 1\nfunc g() => 1\n", "f", Whole, "f() => 1", "h() => 2", "#if linux\nfunc h() => 2\nfunc g() => 1\n")]
     public void AQuotationIsSoughtWithinAPart(string text, string name, string part, string quotation, string given, string expected)
     {
         var (session, state) = Lone(text);
         var (changes, candidate) = session.Prepare(state, [Named(state.Input, name, part, given, quotation)]);
+        Assert.Empty(changes.LeftAbove);
         Assert.Equal(expected, changes.Failures is [var x] ? $"{x.Reason} {x.Found} in {Ranged(x.Searched!.Value)}" : candidate!.States[InputKey.File(state.Input)].Content!.Text);
     }
 
@@ -385,14 +390,21 @@ public sealed class DeclarationPlacesTest
     [InlineData("// one\nfunc f() => 1\n", "f", Whole, "func g() => 1", "")]
     [InlineData("// one\nfunc f() => 1\n", "f", Body, "", "")]
     [InlineData("a() // one\nfunc f() => 1\n", "f", Whole, "", "")]
-    public void ACommentAboveWhatIsDeletedIsTold(string text, string name, string part, string given, string comment)
+
+    // Nor are the directives before a whole that a new text replaces: they stay, and control only its first item.
+    [InlineData("// one\n#if linux\n// two\nfunc f() => 1\n", "f", Whole, "func f() => h()\nfunc h() => 1", "#if 1:0-3:0")]
+    [InlineData("#if linux\n#if debug // d\nfunc f() => 1\n", "f", Whole, "func g() => 1", "#if 0:0-2:0")]
+    [InlineData("#Test\n#if linux\nfunc f() => 1\n", "f", Whole, "func g() => 1", "#if 1:0-2:0")]
+    [InlineData("#if linux\n    func f() => 1\n", "f", Whole, "    func g() => 1", "")]
+    [InlineData("#if linux\nfunc f() => 1\n", "f", Body, "2", "")]
+    public void WhatStaysAboveAPlaceIsTold(string text, string name, string part, string given, string comment)
     {
         var (session, state) = Lone(text);
         var changes = session.Prepare(state, [new DocumentEdit.Delete(state.Input)]).Changes;
-        Assert.Empty(changes.CommentsLeft);
+        Assert.Empty(changes.LeftAbove);
         changes = session.Prepare(state, [Named(state.Input, name, part, given)]).Changes;
-        Assert.Equal(comment, string.Join(' ', changes.CommentsLeft.Select(static x => Ranged(x.Comment.Range))));
-        Assert.All(changes.CommentsLeft, x => Assert.Equal((1, state.Input, x.Comment.Range.Start.Line + 1), (x.Edit, x.Comment.File, x.Comment.Line.Line)));
+        Assert.Equal(comment, string.Join(' ', changes.LeftAbove.Select(static x => $"{(x.Kind == LeftKind.Comment ? string.Empty : "#if ")}{Ranged(x.Place.Range)}")));
+        Assert.All(changes.LeftAbove, x => Assert.Equal((1, state.Input, x.Place.Range.Start.Line + 1), (x.Edit, x.Place.File, x.Place.Line.Line)));
     }
 
     // Without a document a name is sought in all of the project's own sources, and where it stands says which one is edited.
@@ -712,7 +724,7 @@ public sealed class DeclarationPlacesTest
             }
 
             Interlocked.Add(ref this.counts[6], all.Length > 1 ? 1 : 0);
-            var made = candidate!.States[InputKey.File(this.state.Input)].Content!.Text;
+            var made = candidate!.States[InputKey.File(this.state.Input)].Content!.Text!;
             var (written, named) = this.Read(made);
             if (!this.written.Complete || !written.Complete)
             {

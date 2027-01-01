@@ -114,7 +114,7 @@ internal sealed record FailedEdit(int? Proposal, int Edit, TryFailureKind Failur
         EditReason.NoPlace => $"In state {number} {text} does not have this quotation. It must stand there character by character, blanks too; only the kinds of line ends count as one. No similar place was looked for.",
         EditReason.SeveralPlaces => Invariant($"{text} has this quotation {x.Found} times, and it must stand there exactly once. Quote more of the text around the place that you mean."),
         EditReason.NoDeclaration => $"No declaration {name} {(x.Search!.Gaps.Length == 0 ? "stands" : "could be read")} in {searched}. {(x.Search.Gaps.Length == 0 ? string.Empty : "That does not say that there is none: what is listed here could not be read whole. ")}A name begins at the outermost declaration, as in Group.Type.member; no similar name was looked for.",
-        EditReason.SeveralDeclarations => Invariant($"{x.Found} declarations in {searched} have the name {name}. Send the one that you mean as it is written behind its place."),
+        EditReason.SeveralDeclarations => Invariant($"{x.Found} declarations in {searched} have{(x.Search!.Gaps.Length == 0 ? string.Empty : ", or may have,")} the name {name}. Send the one that you mean as it is written behind its place."),
         EditReason.StartShared => $"Something else stands in front of {name} on its first line, so it has no whole lines of its own.{Others(x.Parts!)}",
         EditReason.EndUnsure => $"Where {name} ends is not sure: the line shown may belong to another declaration.{Others(x.Parts!)}",
         EditReason.PartGuessed => $"The header of {name} has a syntax error, so where its signature ends and its body begins is a guess.{Others(x.Parts!)}",
