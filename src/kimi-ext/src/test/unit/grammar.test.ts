@@ -202,7 +202,7 @@ test('colors the requirements of a generic list', () => {
   // A requirement stands on its slot (SPEC 8.2.1), so one line may have several; the pair beside them has none there.
   const func = 'public func put<A is Source and Keeper<A>, s/T, B is not Copy>(first: A, second: s/T, third: B)';
   const struct = 'struct Table<K is Equatable, s/T, V is (Copy or Owned)> {origin source}';
-  const lines = 'func each<\n    F is Callable<(ref/T) -> bool>,\n    T is Copy\n        and Owned,\n>(use: ref/F)';
+  const lines = 'func each<\n    F is Callable<(ref/T) -> bool>,\n    T is Copy\n    and Owned,\n>(use: ref/F)';
   for (const source of [func, struct, lines]) {
     expectScope(source, 'is', 'keyword.operator.expression', 0);
     expectScope(source, 'is', 'keyword.operator.expression', 1);
