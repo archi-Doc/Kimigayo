@@ -147,8 +147,8 @@ public class NestedHeaderTest
 
     // What an Origin of the header is given at all its places decides: one tied beyond the expected inputs gives no result there, a fixed one stands beside it.
     [Theory]
-    [InlineData("let g: (ref/i32, ref/i32) -> ref/i32 = func [] {origin e} (x: ref{e}/i32, y: ref{e}/i32) => y", "")]
-    [InlineData("let g: (ref/i32, ref/i32) -> ref/i32 = func [] (x: ref{y}/i32, y: ref/i32) => x", "")]
+    [InlineData("let g: (a: ref/i32, b: ref/i32) -> ref{a and b}/i32 = func [] {origin e} (x: ref{e}/i32, y: ref{e}/i32) => y", "")]
+    [InlineData("let g: (a: ref/i32, b: ref/i32) -> ref{a and b}/i32 = func [] (x: ref{y}/i32, y: ref/i32) => x", "")]
     [InlineData("let g: (ref{p}/i32, ref{p}/i32) -> ref{p}/i32 = func [] {origin e} (x: ref{e}/i32, y: ref{e}/i32) => y", "")]
     [InlineData("let g: (ref{p}/i32, ref{q}/i32) -> ref{p}/i32 = func [] {origin e} (x: ref{e}/i32, y: ref{e}/i32) => y", "UnprovenOriginRelation_Kd 2:106 y")]
     [InlineData("let g: {origin a} (ref{a}/i32, ref{a}/i32) -> Option<ref{a}/i32> = func [] {origin e} (x: ref{e}/i32, y: ref{e}/i32) => .None", "")]

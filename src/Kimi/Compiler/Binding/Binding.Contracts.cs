@@ -15,7 +15,7 @@ public sealed partial class Binding
     private bool bindingContainerHeader; // The running BindHeader binds a Container declaration's header (ProofsAnswer).
 
     // The questions that got no judgment of the program (SPEC 8.3.2, 8.5.5): a conformance or a built-in row where no proof answers
-    // (ProofsAnswer; ConformanceEvidence), a capability that needs storage there (RequestCapability), a conformance's check that
+    // (ProofsAnswer; ConformanceEvidence), but of an abstract Type only while clauses are open, a capability that needs storage there (RequestCapability), a conformance's check that
     // answered Unknown or, in an inference request, anything but Proven (VerifyConformance). A reader that compares it around a proof tells
     // one that rests on such a question from one that is the verdict (CollectRun, SettleUndecided).
     private int unreadyReads;
@@ -653,12 +653,23 @@ public sealed partial class Binding
                 };
             }
         }
-        else
+        else if (this.ClausesOpen || !ByPremiseAlone(type))
         {
             this.unreadyReads++;
         }
 
         return this.ResolveConformance(type, contract, scope, site, out _);
+
+        // A parameter, a pair target or a projection of one, no identity making it another Type (ConformanceInput): what a premise does not say of it, no declaration will.
+        static bool ByPremiseAlone(BoundType type)
+        {
+            while (type.Kind == BoundTypeKind.AssociatedProjection)
+            {
+                type = type.Components[0];
+            }
+
+            return type.IsProofDecided;
+        }
     }
 
     private BoundConstraint ContractConstraint(BoundConstraint constraint, BindingScope scope, BoundType? self, bool normalize = true, BindingSymbol? reference = null)
@@ -889,7 +900,8 @@ public sealed partial class Binding
                             differentLabels |= a.Parameters[p].ExternalName != b.Parameters[p].ExternalName;
                         }
 
-                        if ((SameSignature(sa, sb) || (this.SignaturesAsWritten(a, b) is var (wa, wb) && SameSignature(wa, wb))) && (differentLabels || !SameGenericShape(a, b)))
+                        var (ra, rb) = this.SignaturesAsRead(a, b);
+                        if ((SameSignature(ra, rb) || (this.SignaturesAsWritten(a, b) is var (wa, wb) && SameSignature(wa, wb))) && (differentLabels || !SameGenericShape(a, b)))
                         {
                             this.Record(contract, BindingRequirement.InvalidConstraint, []);
                         }

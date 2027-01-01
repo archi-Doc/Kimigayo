@@ -303,6 +303,13 @@ public sealed partial class DiagnosticOwner
         return related;
     }
 
+    /// <summary>Gets the bounded source line on which a place begins, with the part of the place that it holds.</summary>
+    /// <param name="document">The source.</param>
+    /// <param name="place">The place.</param>
+    /// <returns>The line.</returns>
+    internal static DiagnosticExcerptLine ExcerptLine(SourceDocument document, SourceRange place)
+        => ExcerptLine(document, place.Start.Line, place.Start.Character, place.End.Line == place.Start.Line ? place.End.Character : int.MaxValue);
+
     /// <summary>Records excluded syntax of a document, whose diagnostics name the excluding directive (SPEC 19.4, 23.3).</summary>
     /// <param name="document">The document.</param>
     /// <param name="range">The excluded syntax.</param>
@@ -1176,7 +1183,7 @@ public sealed partial class DiagnosticOwner
                 related[i] = new(item.Role, item.Source < 0 ? -1 : remap[item.Source], relatedSpan, relatedRange, item.Label is null ? null : DiagnosticText.Bound(item.Label).Text);
                 if (relatedRange is { } place && this.sources[item.Source].Document is { } text)
                 {
-                    relatedLines[i] = ExcerptLine(text, place.Start.Line, place.Start.Character, place.End.Line == place.Start.Line ? place.End.Character : int.MaxValue);
+                    relatedLines[i] = ExcerptLine(text, place);
                 }
             }
 

@@ -490,15 +490,35 @@ public sealed partial class Binding
         }
 
         var fitted = this.FittedPattern(target, function, frame, part, ref formed);
-        if (pattern.Kind == BoundTypeKind.SemanticsApplication && FrameSlot(function, pattern.Symbol!.Root) is >= 0 and var slot &&
-            (literal || !IsExactSource(pattern, function, frame)) && this.FormedUnder(frame, function, pattern.Symbol!, fitted, pattern.Origin) is { } formedType)
+        if (pattern.Kind == BoundTypeKind.SemanticsApplication && FrameSlot(function, pattern.Symbol!.Root) is >= 0 and var slot)
         {
-            formed.Add(slot);
-            return formedType;
+            if ((literal || !IsExactSource(pattern, function, frame) || this.CalleeHead(pattern, function) is not null) &&
+                this.FormedUnder(frame, function, pattern.Symbol!, fitted, pattern.Origin) is { } formedType)
+            {
+                formed.Add(slot);
+                return formedType;
+            }
         }
 
         return ReferenceEquals(fitted, target) ? pattern : this.types.Rebuild(pattern, [fitted], pattern.Origin, (BoundOrigin[])pattern.OriginArguments);
     }
+
+    // SPEC 13.5.5, 10.8 (DECISIONS Q170): where the callee's clauses leave a binder one Semantics, a layer of it is that layer, and whatever an argument gives
+    // there is evidence of it: told before any source is read, for each exact source among the outer layers of an argument's `pattern`.
+    private void TellHeads(BoundType pattern, Koto function, SlotFrame frame)
+    {
+        for (; pattern is { Kind: BoundTypeKind.SemanticsApplication or BoundTypeKind.Semantics, HasAbstractPart: true, Components: [var target] }; pattern = target)
+        {
+            if (pattern.Kind == BoundTypeKind.SemanticsApplication && FrameSlot(function, pattern.Symbol!.Root) is >= 0 and var slot &&
+                IsExactSource(pattern, function, frame) && this.CalleeHead(pattern, function) is { } head)
+            {
+                _ = this.IsSource(frame, slot, head, target); // The first: the others are the same clauses'.
+            }
+        }
+    }
+
+    // The layer that the callee's own clauses make `layer`, or null.
+    private BoundType? CalleeHead(BoundType layer, Koto function) => this.WithHead(layer, this.ConstraintScope(function)) is var head && !ReferenceEquals(head, layer) ? head : null;
 
     // SPEC 10.8: whether a pattern still holds an application whose pair binder no source has fixed, read as FormedApplication forms
     // (a bound application's target is still in the callee's terms). Such an input waits until every source of its binder is in.
@@ -596,9 +616,9 @@ public sealed partial class Binding
                 ? image : null;
 
     // SPEC 8.1.2, 13.5.5 (PLAN G2467): the layer that a caller's `whole` forms over a callee's `target` (ApplySemantics), as the caller's scope `view`
-    // reads it (WithoutOwnerLayer), which the call's signature is read in too (DeclaredImage). `target` itself, an owner binding's, is not the caller's.
+    // reads it (WithHead), which the call's signature is read in too (DeclaredImage). `target` itself, an owner binding's, is not the caller's.
     private BoundType LayerUnder(BoundType whole, BoundType target, BoundOrigin? origin, BindingScope view)
-        => this.ApplySemantics(whole, target, origin) is var formed && ReferenceEquals(formed, target) ? formed : this.WithoutOwnerLayer(formed, view);
+        => this.ApplySemantics(whole, target, origin) is var formed && ReferenceEquals(formed, target) ? formed : this.WithHead(formed, view);
 
     // SPEC 8.1.2, 10.8: the Type an application pattern forms against `actual`, in two phases whatever the order of the sources: an
     // exact source (IsExactSource) first stands as one (IsSource; false when it disagrees with the binder's other exact sources); then

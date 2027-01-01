@@ -7,10 +7,10 @@ namespace Kimi.Checking;
 /// <summary>Reads disk inputs as observations (SPEC 23.2.1): absence, content or the failure.</summary>
 internal static class DiskReader
 {
-    /// <summary>Merges matching open documents into a retained disk listing, preserving canonical disk spellings.</summary>
+    /// <summary>Merges files that a listing lacks, open documents or those of a candidate, into its disk names, preserving canonical disk spellings.</summary>
     /// <param name="key">The listing key.</param>
     /// <param name="disk">The disk names, possibly with an earlier overlay in <see cref="InputState.Names"/>.</param>
-    /// <param name="openPaths">The open documents in this directory.</param>
+    /// <param name="openPaths">The files in this directory.</param>
     /// <returns>The unchanged disk state when possible, or a sorted union without duplicate file identities.</returns>
     public static InputState MergeListing(InputKey key, InputState disk, ReadOnlySpan<string> openPaths)
     {
@@ -61,6 +61,12 @@ internal static class DiskReader
     /// <returns>The state.</returns>
     public static InputState Read(InputKey key)
         => key.Kind == InputKind.File ? ReadFile(key.Identity.Value) : ReadListing(key.Identity.Value, key.Pattern);
+
+    /// <summary>Forms the absence that a read finds once a file is deleted, with the host's words; the disk is not asked.</summary>
+    /// <param name="path">The path of the file, whose folder stays.</param>
+    /// <returns>The state.</returns>
+    public static InputState Absent(string path)
+        => new() { Absent = true, Failure = new(new FileNotFoundException($"Could not find file '{path}'.", path)) };
 
     /// <summary>Reads the disk stamp of a file.</summary>
     /// <param name="path">The path.</param>

@@ -116,9 +116,10 @@ public sealed partial class MirBuildTest
     // SPEC 8.14, 8.15, 13.5.3: an explicit case adaptation is one Adapt, which each Semantics case view of tests/mir/adaptations resolves to
     // the operation Binding selects in that case, as the operation's ordinary rvalue: a Place Copied, a temporary moved or an object
     // created from either (Use), an address or a borrow of the operand's Place, or for an object view of the whole object below its pair
-    // layer (Ref; an objuniq upcast's Reborrow too), an owning or objref upcast and a pointer conversion (Cast); in a Closure under its
+    // layer (Ref; an objuniq upcast's Reborrow too) and an owning or objref upcast (Cast); in a Closure under its
     // enclosing function's binder, in a default template under its own and in the template's copy under the omitting caller's. An
-    // adaptation Binding rejected is a derived Opaque, without an Adapt or a record.
+    // adaptation Binding rejected is a derived Opaque, without an Adapt or a record. Where the binder admits one Semantics (`cast`) the target is that Type
+    // (13.5.5), so the conversion is the ordinary one and no Adapt.
     [Fact]
     public void ViewsResolveAdaptations()
     {
@@ -176,8 +177,6 @@ public sealed partial class MirBuildTest
                 "Fn peek [ObjRef]: ObjectUpcast Upcast: objref/Base",
                 "Fn poke [Obj]: ObjectUpcast Uniq _2.PairLayer: objuniq/Base",
                 "Fn poke [ObjUniq]: ObjectUpcast Uniq _2.PairLayer: objuniq/Base",
-                "Fn cast [Raw]: Pointer Pointer: raw/u8",
-                "Fn cast [Raw]: Pointer IntToPointer: raw/u8",
             ],
             lines);
 

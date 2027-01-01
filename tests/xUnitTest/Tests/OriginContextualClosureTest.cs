@@ -15,7 +15,7 @@ public class OriginContextualClosureTest
     [InlineData("WrittenHeader", "let g: (ref/i32) -> ref/i32 = func (n: ref/i32) -> ref/i32 => n\nlet x: i32 = 5\nrequire g(x@ref) == 5 else => $abort(\"g\")")]
     [InlineData("FreeResult", "let g: (ref/i32) -> i32 = func (n) => n@follow + 1\nlet x: i32 = 5\nrequire g(x@ref) == 6 else => $abort(\"g\")")]
     [InlineData("Exclusive", "let g: (uniq/i32) -> uniq/i32 = func (n) => n\nvar x: i32 = 5\nlet r = g(x@uniq)\nr@follow = 7\nrequire x == 7 else => $abort(\"g\")")]
-    [InlineData("TwoInputs", "let g: (ref/i32, ref/i32) -> ref/i32 = func (a, b) => a\nlet x: i32 = 5\nlet y: i32 = 6\nrequire g(x@ref, y@ref) == 5 else => $abort(\"g\")")]
+    [InlineData("TwoInputs", "let g: (a: ref/i32, b: ref/i32) -> ref{a and b}/i32 = func (a, b) => a\nlet x: i32 = 5\nlet y: i32 = 6\nrequire g(x@ref, y@ref) == 5 else => $abort(\"g\")")]
     [InlineData("Assignment", "func inc(n: ref/i32) -> i32 => n@follow + 1\nvar g: (ref/i32) -> i32 = inc\ng = func (n) => n@follow + 2\nlet x: i32 = 5\nrequire g(x@ref) == 7 else => $abort(\"g\")")]
     [InlineData("Return", "func make() -> (ref/i32) -> i32\n    return func (n) => n@follow + 1\nlet g = make()\nlet x: i32 = 5\nrequire g(x@ref) == 6 else => $abort(\"g\")")]
     [InlineData("Payload", "let o: Option<(ref/i32) -> i32> = .Some(func (n) => n@follow + 1)\nlet x: i32 = 5\nmatch o\n    .Some(let g) => require g(x@ref) == 6 else => $abort(\"g\")\n    .None => $abort(\"none\")")]

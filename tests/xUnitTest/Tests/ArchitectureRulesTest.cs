@@ -42,7 +42,7 @@ public class ArchitectureRulesTest
         "Binding.AdmittedForms.cs=2;" +
         "Binding.ArithmeticDiagnostics.cs=1;" +
         "Binding.ArithmeticOperators.cs=1;" +
-        "Binding.AssociatedTypes.cs=1;" +
+        "Binding.AssociatedTypes.cs=3;" +
         "Binding.Capabilities.cs=6;" +
         "Binding.ComparisonProofs.cs=1;" +
         "Binding.ComponentSummaries.cs=1;" +
@@ -55,7 +55,6 @@ public class ArchitectureRulesTest
         "Binding.EffectDeclarations.cs=1;" +
         "Binding.Indexers.cs=1;" +
         "Binding.InheritedConformances.cs=1;" +
-        "Binding.InlineLayouts.cs=1;" +
         "Binding.ReadTypes.cs=1;" +
         "Binding.RequirementItems.cs=1;" +
         "Binding.RequirementWitness.cs=1;" +
@@ -67,7 +66,7 @@ public class ArchitectureRulesTest
         "Binding.AdmittedForms.cs=2;" +
         "Binding.ArithmeticContracts.cs=1;" +
         "Binding.ArithmeticOperators.cs=1;" +
-        "Binding.AssociatedTypes.cs=1;" +
+        "Binding.AssociatedTypes.cs=2;" +
         "Binding.Capabilities.Facts.cs=1;" +
         "Binding.Capabilities.cs=6;" +
         "Binding.Check.cs=1;" +
@@ -75,6 +74,7 @@ public class ArchitectureRulesTest
         "Binding.ComponentSummaries.cs=1;" +
         "Binding.ConditionalConformances.cs=1;" +
         "Binding.ConformanceConditions.cs=5;" +
+        "Binding.ConstraintValidation.Formation.cs=1;" +
         "Binding.ConstraintValidation.cs=10;" +
         "Binding.Constraints.Substitution.cs=1;" +
         "Binding.Constraints.cs=9;" +
@@ -84,7 +84,6 @@ public class ArchitectureRulesTest
         "Binding.ExplicitAdaptations.cs=1;" +
         "Binding.Indexers.cs=1;" +
         "Binding.InheritedConformances.cs=1;" +
-        "Binding.InlineLayouts.cs=1;" +
         "Binding.Operators.cs=1;" +
         "Binding.ReadTypes.cs=1;" +
         "Binding.RequirementItems.cs=1;" +
@@ -281,6 +280,7 @@ public class ArchitectureRulesTest
         "Binding.BoundContracts.cs:SubstituteRequirementContract=1 unchanged",
         "Binding.CallSelection.Candidates.cs:ExpectedResultRead=1 unchanged", // PLAN G1862 commit 1: the trial's `ref/U` read, moved
         "Binding.CallSlots.cs:AgreeAtTarget=1 sufficient",
+        "Binding.CallSlots.cs:CalleeHead=1 unchanged", // WithHead gives the layer itself where its binder has no one Semantics
         "Binding.CallSlots.cs:FittedPattern=1 unchanged",
         "Binding.CallSlots.cs:FormedApplication=1 unchanged",
         "Binding.CallSlots.cs:Infer=3 formed",
@@ -400,6 +400,7 @@ public class ArchitectureRulesTest
         "Binding.Lints.cs:HasValue=2 kind",
         "Binding.LocalOrigins.cs:InferLocalOrigins=1 key", // PLAN G2842: an assertion that the kept rows are those of the declared Type, no verdict
         "Binding.LocalOrigins.cs:ResolveInitializerOrigins=1 key", // PLAN G2842: the same for the local's own Type
+        "Binding.LocalRegions.Exclusion.cs:GivesBesideNone=1 sufficient", // Q-1859: a part equal to the giving one gives nothing more; for any other JoinOwnRelations asks the relations
         "Binding.Materialization.cs:TemporaryAt=1 unchanged", // PLAN G2095: Materialization's position test, moved with its comparison.
         "Binding.NumericConversions.cs:BindBitConversion=3 kind",
         "Binding.NumericConversions.cs:BindWrapConversion=1 kind",
@@ -435,6 +436,7 @@ public class ArchitectureRulesTest
         "Binding.OriginPremises.cs:EqualOrigins=1 sufficient", // PLAN G2414: one Type as written has equal Origins; any other pair asks the premise closure for each Origin.
         "Binding.OriginPremises.cs:PublishStatedTypes=1 unchanged", // PLAN G2863: a clause's Type as its projections denote it against the Type as written; kept only where it differs.
         "Binding.SlotProperties.cs:PairOrdinal=1 key",
+        "Binding.Origins.Annotations.cs:IsTypeArguments=1 key", // SPEC 8.13.2 (Q-1882): the place of an omitted result Origin within the header's Type, found by the slot's own Type (its Origins are its Function Type's inputs), no verdict.
         "Binding.Origins.Model.cs:Same=1 key", // DECISIONS BU-19 (RelationWalk.fittingParts): the Callable comparison a kept pair was related under, TypeMemo's further input.
         "Binding.OwnedConversions.cs:JudgeDeferredErasure=1 key", // R7-O2 O2-N's N-B3a: an Owned obligation's Type against the use's published subject, which deferral is the use's last
         "Binding.OwnedConversions.cs:JudgeErasedOwned=1 key",
@@ -445,7 +447,7 @@ public class ArchitectureRulesTest
         "Binding.ParameterShapes.cs:SameBinding=1 sufficient",
         "Binding.Patterns.cs:BindPattern=1 kind",
         "Binding.Patterns.cs:BorrowsInPlace=1 kind",
-        "Binding.Patterns.cs:CalculateMatchCoverage=1 kind",
+        "Binding.Patterns.cs:Cover=1 kind",
         "Binding.Patterns.cs:TryPatternLiteral=3 kind",
         "Binding.PlaceAuthority.cs:BorrowableTemporary=1 kind",
         "Binding.Places.cs:SameBinding=1 sufficient",
@@ -915,7 +917,8 @@ public class ArchitectureRulesTest
     //   verification (ContractMatching, InheritedConformances), an intrinsic capability that rests on a conformance (Capabilities, ComponentSummaries).
     // - Questions: the proof's own recursion (Constraints, ConditionalConformances, ConstraintValidation's fact and closed clauses, SourceStates),
     //   which form or member applies (AdmittedForms, ArithmeticContracts, ContractAgreement, ContractCalls, Operators, ReadTypes, VirtualOverrides,
-    //   AssociatedTypes), a failed loop's record (Sequences' FailIterationSubject), a requirement's Item, whose call owes (RequirementItems), layout after the judgment (InlineLayouts), whether a `when` atom at a record's key is Refuted, Proven or open (Retention's
+    //   AssociatedTypes), a failed loop's record (Sequences' FailIterationSubject), a requirement's Item, whose call owes (RequirementItems), whether an unresolved projection has evidence (AssociatedTypes' HasEvidence: what a layout sums up after the judgment, a formation's row and what a declaration keeps) and whether a Constraint of a stored
+    //   part or a step written there fails for certain (ConstraintValidation.Formation's FailsForCertain, for GivesNone; PLAN G2421), whether a `when` atom at a record's key is Refuted, Proven or open (Retention's
     //   AtomWays; PLAN G2677): the record assumes what each use owes, and is itself no use; which conditions of a path a late use still waits for (ConformanceConditions'
     //   Open, asked by OpenConditions; PLAN G2658), and whether its evidence stands without a way that fails (Open, asked by RestsOnAnother; PLAN G3923): the use owes what the path leaves; whether a call's contract, which names its Origins by number, knows the path of its Constraint
     //   (GivenEvidence): the call has owed it; which alternatives of an `or` are proven (ConformanceConditions' AlternativeRows; PLAN G3160): the use owes what they need; which regions of a call its receiver's proof names unproven

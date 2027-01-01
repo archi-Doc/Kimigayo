@@ -372,7 +372,7 @@ public sealed partial class Binding
 
             (result, var length) = this.ContractLength(result, in q);
             completion = Meet(completion, length);
-            if (this.WithoutOwnerLayer(result, q.Scope) is var target && !ReferenceEquals(target, result))
+            if (this.WithHead(result, q.Scope) is var target && !ReferenceEquals(target, result))
             {
                 return (target, completion);
             }
