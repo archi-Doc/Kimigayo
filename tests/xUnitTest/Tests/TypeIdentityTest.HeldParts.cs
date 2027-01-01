@@ -62,4 +62,16 @@ public partial class TypeIdentityTest
         var program = Kinds + $"func g<T>(x0: ref/T.(Fam).Z{first}, x1: ref/T.(Fam).{second}, q: ref{third}/i32) -> ()\n    T is Full\n    h<T>(x0, x1, q)\npublic func main() => ()\n";
         CompilationTestHelper.AssertRecordsAtLines($"{second} at {third}", program, records);
     }
+
+    // SPEC 15.6.1: the slot is written through, so it makes the call's Origin z `static`; x1 is then judged as V{static, static}, which a V of another life is not.
+    [Theory]
+    [InlineData("origin e", "UnprovenOriginRelation_Kd: h<T>(x1, slot)")]
+    [InlineData("static", "")]
+    public void ASlotAtStaticJudgesTheOtherArgumentThere(string life, string records)
+    {
+        var program = "contract Fam\n    associate X{origin a}\n    associate V{origin a, origin b}\ncontract Full: Fam\n    associate Fam.X{origin o} is Self.(Fam).V{o, o}\n" +
+            "func h<T>(x1: ref/T.(Fam).V{z, static}, slot: uniq/ref{origin z}/i32) -> ()\n    T is Full\n    ()\n" +
+            $"func g<T>(x1: ref/T.(Fam).V{{{life}, static}}, slot: uniq/ref{{static}}/i32) -> ()\n    T is Full\n    h<T>(x1, slot)\npublic func main() => ()\n";
+        CompilationTestHelper.AssertRecordsAtLines(life, program, records);
+    }
 }
