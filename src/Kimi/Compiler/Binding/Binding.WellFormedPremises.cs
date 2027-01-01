@@ -23,11 +23,9 @@ namespace Kimi.Compiler;
 // and checked in the use's (Value, Substituted): no comparison meets a pattern Origin with a solution's, so a recursive call's two sets of
 // Origins never meet.
 // Input: the pattern part, the call's or the comparison's substitution (its binding of the pattern's pairs; default for a walk whose
-// pattern is the Type at the use, in one set of terms), the Type it stands for at the use (the pattern itself or its instance as
-// ContractType forms it or, for a construction's bounds, as substituted, not the class form of the use's view, which also replaces a
-// projection that no binding resolves; PLAN G2227, G2871. Two entries hand that form still, whose relation the identity's premises prove as
-// they prove the atom's: a root comparison's result, RelationWalk.Compare, and a value call, BindValueCall: its solve's bounds and a named function's
-// parts, ItemPartImage), the
+// pattern is the Type at the use, in one set of terms), the Type it stands for at the use (the pattern itself, its instance in
+// the class form of the use's view, SlotSolution.InView, or, for a construction's bounds, as substituted; that form also replaces a projection that no
+// binding resolves, by a Type whose relation the identity's premises prove as they prove the atom's; PLAN G2227, G2871, G3450), the
 // argument's own Type beside it, the subject (WellFormedSubject, with the definition whose signature it is of, if any), the use, and the Callable comparison the
 // walk is made in, its solve's bounds included, whose scope gives a pair layer's cases (RelationScope; default outside one).
 // Output: WellFormedPremise items, a stored relation or a clause; the entries consume them (Binding.ResultPremises.cs): a whole-contract
@@ -307,9 +305,9 @@ public sealed partial class Binding
         private static bool OwnSlot(BoundType? pattern)
             => pattern is { Kind: BoundTypeKind.SemanticsApplication } or { Kind: BoundTypeKind.Parameter, Origin: not null, Symbol.Kind: BindingSymbolKind.SemanticsTarget };
 
-        // A Type slot that a substitution replaces: a Type parameter, an original `s/T` or a pair target `T`.
+        // A Type slot that a substitution replaces: a Type parameter, an original `s/T`, also read as its head (`k{o}/T` with the pair's own `o`), or a pair target `T`.
         private static bool IsSlot(BoundType? pattern)
-            => pattern is { Kind: BoundTypeKind.TargetProjection } || (pattern is { Kind: BoundTypeKind.Parameter } && !OwnSlot(pattern));
+            => pattern is { Kind: BoundTypeKind.TargetProjection } or { Kind: BoundTypeKind.Semantics, Origin: { Kind: OriginKind.Parameter, Slot: < 0 }, Components: [{ Kind: BoundTypeKind.TargetProjection }] } || (pattern is { Kind: BoundTypeKind.Parameter } && !OwnSlot(pattern));
 
         // The parts a stored walk enters (PartCount), and those of an unresolved projection that NextStored asks by its parts: its subject
         // and its Contract reference (SPEC 15.2.3).
@@ -337,6 +335,11 @@ public sealed partial class Binding
                 {
                     break;
                 }
+            }
+
+            if (OwnSlot(pattern) && !type.IsPairLayer)
+            {
+                pattern = this.binding.WithHead(pattern!, this.binding.RelationScope(this.use, this.comparison)!); // as the Type at the use is read
             }
 
             var bound = pattern is { Kind: BoundTypeKind.AssociatedProjection } && type.Kind is not (BoundTypeKind.AssociatedProjection or BoundTypeKind.RestedProjection);

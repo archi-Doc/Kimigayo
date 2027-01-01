@@ -4,6 +4,7 @@ using System.Text.Json;
 using Kimi.Checking;
 using Kimi.Csp;
 using Kimi.Diagnostics;
+using Kimi.JsonRpc;
 
 namespace Kimi.Lsp;
 

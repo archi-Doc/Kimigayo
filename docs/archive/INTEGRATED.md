@@ -2607,3 +2607,10 @@ An agent that did not work on the plan checked it on dev 3f3115072 (`artifacts/u
 
 - `Changes/2026-10-16 Named Alias Declarations.md`: 取り込み済み (closed 2026-12-31), moved from `implementing/` with a status line added; the whole file is now frozen. Its rules are in SPEC, the declaration in 18.2.1. Its units: landing A Q-1787 (W-748; DECISIONS R7-M818), landing B Q-1788 (W-754; R7-M819), Q-1863 (W-765).
 - Otherwise than the plan: DECISIONS Q107 to Q109 depart from its 2.7; the form with Origin clauses of its 2.1 went with Origin Brace Notation (W-700).
+
+## 2027-01-01 — Named Conditions closed
+
+An agent that did not work on the plan checked it on dev fd02acf8b (`artifacts/units/k-owner/plan-check/named-conditions.md`), with 60 programs of its own: 103 items, 76 done, 13 settled otherwise by a decision, 14 missing, and no harm. All of the 14 are done since but one that needs no run of its own: U8 (the script of milestone 39, the native run of inherited Fields, nine test rows, the text at `as n: i32`) and this unit's documents; the measurement of W-764 is its timing slot, within.
+
+- `Changes/2026-12-26 Named Conditions and Implementation Plan.md`: 取り込み済み (closed 2027-01-01), moved from `implementing/` with a status line added; the whole file is now frozen. Its units: Q-1800 (the map), U1 Q-1804 (W-737), U4a Q-1805 (W-746), U2 to U5 with SPEC (W-764; DECISIONS R7-M861, R7-M872 to R7-M876), U8 (W-776).
+- Otherwise than the plan: DECISIONS Q116 departs from its `CastTarget`; `ObjectUpcastResult` was split with U4.

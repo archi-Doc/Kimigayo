@@ -15,7 +15,7 @@ public sealed partial class Binding
     private bool bindingContainerHeader; // The running BindHeader binds a Container declaration's header (ProofsAnswer).
 
     // The questions that got no judgment of the program (SPEC 8.3.2, 8.5.5): a conformance or a built-in row where no proof answers
-    // (ProofsAnswer; ConformanceEvidence), a capability that needs storage there (RequestCapability), a conformance's check that
+    // (ProofsAnswer; ConformanceEvidence), but of an abstract Type only while clauses are open, a capability that needs storage there (RequestCapability), a conformance's check that
     // answered Unknown or, in an inference request, anything but Proven (VerifyConformance). A reader that compares it around a proof tells
     // one that rests on such a question from one that is the verdict (CollectRun, SettleUndecided).
     private int unreadyReads;
@@ -636,32 +636,40 @@ public sealed partial class Binding
     // 13.4.1, 4.6.1, 22.1), a composed comparison holding by its parts, and the closed world of a Type whose known head is no declaration, a
     // primitive, a Semantics layer, a Tuple or a callable (SPEC 8.3.2): its conformances are its intrinsic capabilities and its rows, and no
     // declaration adds another (SPEC 8.7.1), so at Final a Contract without a row is Refuted as an Absent row is; Never has no row (SPEC 3.1.3).
-    // A fixed array's UniqIndexable<isize> (SPEC 4.7.1, 22.1) alone, with the Indexable it refines, stays Unknown while it has no row (PLAN G715 (b), which
-    // ends the exception; PLAN G2742).
+    // A row that fixes its reference's argument is evidence as that argument is proven (SPEC 8.3.2: an unbound Type is no negative result).
     private ConstraintProof ConformanceEvidence(BoundType type, BindingSymbol contract, BindingScope scope, QuerySite site)
     {
         if (this.ConformancesAnswer)
         {
-            var row = this.BuiltinConformance(type, contract, scope, site).Kind;
+            var row = this.BuiltinConformance(type, contract, scope, site, out var named).Kind;
             if (row != ImplTable.BuiltinKind.None ||
-                (this.capabilityMode == BindingMode.Final && IdentityClasses.Known(type) && !HasDeclaredHead(type) && contract.Intrinsic == IntrinsicKind.None &&
-                    !(type.Kind == BoundTypeKind.FixedArray &&
-                        HirTables.Symbol(contract.Declaration)?.LibraryDeclaration is KimiDeclarationId.Indexable or KimiDeclarationId.UniqIndexable)))
+                (this.capabilityMode == BindingMode.Final && IdentityClasses.Known(type) && !HasDeclaredHead(type) && contract.Intrinsic == IntrinsicKind.None))
             {
                 return this.DeclarationFailed(contract.Declaration) ? ConstraintProof.Error : row switch
                 {
                     ImplTable.BuiltinKind.None or ImplTable.BuiltinKind.Absent => ConstraintProof.Refuted,
                     ImplTable.BuiltinKind.Composed => this.ComparisonProof(type, contract, scope, site, operators: false, out _),
-                    _ => ConstraintProof.Proven,
+                    _ => named,
                 };
             }
         }
-        else
+        else if (this.ClausesOpen || !ByPremiseAlone(type))
         {
             this.unreadyReads++;
         }
 
         return this.ResolveConformance(type, contract, scope, site, out _);
+
+        // A parameter, a pair target or a projection of one, no identity making it another Type (ConformanceInput): what a premise does not say of it, no declaration will.
+        static bool ByPremiseAlone(BoundType type)
+        {
+            while (type.Kind == BoundTypeKind.AssociatedProjection)
+            {
+                type = type.Components[0];
+            }
+
+            return type.IsProofDecided;
+        }
     }
 
     private BoundConstraint ContractConstraint(BoundConstraint constraint, BindingScope scope, BoundType? self, bool normalize = true, BindingSymbol? reference = null)
@@ -892,7 +900,8 @@ public sealed partial class Binding
                             differentLabels |= a.Parameters[p].ExternalName != b.Parameters[p].ExternalName;
                         }
 
-                        if ((SameSignature(sa, sb) || (this.SignaturesAsWritten(a, b) is var (wa, wb) && SameSignature(wa, wb))) && (differentLabels || !SameGenericShape(a, b)))
+                        var (ra, rb) = this.SignaturesAsRead(a, b);
+                        if ((SameSignature(ra, rb) || (this.SignaturesAsWritten(a, b) is var (wa, wb) && SameSignature(wa, wb))) && (differentLabels || !SameGenericShape(a, b)))
                         {
                             this.Record(contract, BindingRequirement.InvalidConstraint, []);
                         }

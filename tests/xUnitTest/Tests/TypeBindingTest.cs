@@ -173,13 +173,12 @@ public partial class TypeBindingTest
     [Fact]
     public void ResultElisionUsesOnlyDirectInputsAndPreservesExplicitRelations()
     {
-        var c = Parse("struct Pair {origin left, origin right}\n    let x: ref{left}/i32\n    let y: ref{right}/i32\nfunc f(x: ref/i32, y: ref/i32, value: Pair) -> Pair{left: x}\n    value.left outlives x\n    x outlives value.left\n    value.right outlives x and y\n    x and y outlives value.right\n    return value@move");
+        var c = Parse("struct Pair {origin left, origin right}\n    let x: ref{left}/i32\n    let y: ref{right}/i32\nfunc f(x: ref/i32, y: Option<ref/i32>, value: Pair) -> Pair{left: value.left}\n    value.right outlives x\n    x outlives value.right\n    return value@move");
         Assert.True(c.Bind().IsComplete, Describe(c));
         var f = Nodes(c).OfType<FunctionKoto>().Single(x => x.Name == "f");
         var result = f.ReturnType!.TypeOf()!;
-        Assert.Same(f.Parameters[0].Type.TypeOf()!.Origin, result.OriginArguments[0]);
-        Assert.Equal(OriginKind.Intersection, result.OriginArguments[1].Kind);
-        Assert.Equal(2, result.OriginArguments[1].Operands.Count);
+        Assert.Same(f.Parameters[2].Type.TypeOf()!.OriginArguments[0], result.OriginArguments[0]);
+        Assert.Same(f.Parameters[0].Type.TypeOf()!.Origin, result.OriginArguments[1]);
     }
 
     [Fact]
