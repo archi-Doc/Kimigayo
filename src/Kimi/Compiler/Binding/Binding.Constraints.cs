@@ -424,7 +424,7 @@ public sealed partial class Binding
         var levels = PassPart.Interned(this.Library, this.Library.Layer.Constraints, this.constraints);
         if (PassPart.Find(levels, key, out var result) is null)
         {
-            result = new(key, this.ContainsAssociatedProjection(key.Subject) || this.ContainsAssociatedProjection(key.RequiredType) || this.ContainsAssociatedProjection(key.Contract?.Type), this.TypeInputs(key));
+            result = new(key, this.TypeInputs(key));
             levels.Open.Add(key, result);
         }
 
