@@ -142,13 +142,13 @@ internal sealed partial class MirBorrows
     {
         var at = moves.Paths[path];
         var replaced = storing >= 0 && path >= storing && path < moves.Paths[storing].End;
-        var web = replaced ? this.WebAfter(at.Local) : this.current[at.Local];
+        var (web, via) = replaced ? (this.WebAfter(at.Local), -1) : (this.current[at.Local], path);
         var whole = !drops && (this.parts[path].Whole ??= this.IsWhole(path, drops));
         if (at.Parent < 0 && (whole || at.End == path + 1))
         {
             foreach (var reading in this.ReadingsOf(web))
             {
-                this.Hear(state, reading, path, replaced, drops);
+                this.Hear(state, reading, via, drops);
             }
         }
         else
@@ -159,7 +159,7 @@ internal sealed partial class MirBorrows
             {
                 foreach (var slot in this.SlotsOf(this.SpotOf(web, shown >> 1)))
                 {
-                    this.Hear(state, Reading(slot, (shown & 1) != 0), path, replaced, drops);
+                    this.Hear(state, Reading(slot, (shown & 1) != 0), via, drops);
                 }
             }
         }
@@ -167,8 +167,8 @@ internal sealed partial class MirBorrows
         return whole ? at.End : path + 1;
     }
 
-    // A reading of a live path, for the Stored pass too; not read where the location replaces what stands there; none that no `drop` is given (`drops`).
-    private void Hear(ulong[] state, int reading, int path, bool replaced, bool drops)
+    // A reading of a live path, for the Stored pass too; not read where the location replaces what stands there (`via` -1); none that no `drop` is given (`drops`).
+    private void Hear(ulong[] state, int reading, int via, bool drops)
     {
         if (drops && !this.dropSlots[reading >> 1])
         {
@@ -176,9 +176,9 @@ internal sealed partial class MirBorrows
         }
 
         this.heard[reading] = this.instance;
-        if (!replaced)
+        if (via >= 0)
         {
-            this.Read(state, reading, path);
+            this.Read(state, reading, via);
         }
     }
 
