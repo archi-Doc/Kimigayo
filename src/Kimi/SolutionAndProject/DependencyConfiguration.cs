@@ -185,6 +185,14 @@ internal static class DependencyConfiguration
         }
 
         NativeConfiguration.Validate(file, ref failures);
+        foreach (var target in file.Targets)
+        {
+            if (string.IsNullOrWhiteSpace(target))
+            {
+                (failures ??= []).Add("Targets requires nonempty, non-blank target names.");
+            }
+        }
+
         foreach (var alias in file.Alias)
         {
             if (string.IsNullOrWhiteSpace(alias))

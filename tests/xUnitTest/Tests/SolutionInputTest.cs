@@ -217,6 +217,23 @@ public sealed class SolutionInputTest : IDisposable
         Assert.Equal("O0", project.ProjectFile.Optimization);
     }
 
+    // IMPL 20.2, 20.3.1 (PLAN G4255): an implicit project's configuration passes a loaded one's rules, so a blank --Target fails the unit's
+    // load with its note, beside the missing source's. Fail-before: it loaded, and its check ended in CheckFaulted_Kd.
+    [Theory]
+    [InlineData("Single.kimi", false)]
+    [InlineData("Missing.kimi", true)]
+    public void ABlankTargetFailsAnImplicitProjectsLoad(string name, bool missing)
+    {
+        this.Write("Single.kimi", "()");
+        var input = Path.Combine(this.directory, name);
+        var output = TestInputs.Load(Kimigayo.CreateSilent(), input, " ", out var project);
+        Assert.Null(project);
+        Assert.Equal(CheckOutcome.Blocked, output!.Outcome);
+        string[] notes = missing ? ["Source file not found: " + input] : [];
+        Assert.Equal([.. notes, "Targets requires nonempty, non-blank target names."], output.Diagnostics.Select(static x => x.Note));
+        Assert.All(output.Diagnostics, static x => Assert.Equal(nameof(DiagnosticCode.ProjectLoadFailed_Kd), x.Code));
+    }
+
     // A run's later steps, on a host that runs its Windows target; on any other the host rule refuses it first, as
     // CommandExecutionTest.RunRefusesATargetThisHostDoesNotRunBeforeAnyBuild reads on every host (the Tatara plan's B7b8, C-575 B1).
     [Fact]
