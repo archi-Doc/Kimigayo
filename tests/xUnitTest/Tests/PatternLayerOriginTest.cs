@@ -12,8 +12,8 @@ namespace XunitTest;
 /// layer below it adds its own. A Binding selects nothing: it takes the item that its path reached as what it is (DECISIONS Q161).</summary>
 public class PatternLayerOriginTest
 {
-    private const string Cards = "struct Card\n    public var n: i32\n    public init(n: i32) => self.n = n\nfunc edit(x: uniq/Card) -> i32\n    x.n += 1\n    return x.n\nfunc keep<T>(x: T) -> i32 => 2\n" +
-        "func both(a: uniq/Card, b: uniq/Card) -> i32 => a.n + b.n\n";
+    private const string Cards = "contract Counted\n    func count(self: ref/Self) -> i32\nstruct Card\n    Self is Counted\n    public var n: i32\n    public init(n: i32) => self.n = n\n    public func count(self: ref/Self) -> i32 => self.n\nfunc edit(x: uniq/Card) -> i32\n    x.n += 1\n    return x.n\nfunc keep<T>(x: T) -> i32 => 2\n" +
+        "func both(a: uniq/Card, b: uniq/Card) -> i32 => a.n + b.n\nfunc describe<K>(x: ref/K) -> i32\n    K is Counted\n    return x.count()\n";
 
     private const string Beside = "let other = Card.init(1)\n            return if ";
 
@@ -126,13 +126,15 @@ public class PatternLayerOriginTest
     }
 
     // SPEC 3.5, 13.5.5 (DECISIONS Q161): the item is no reference to a part of the Subject any more, so what uses it as one says so: a bare use takes `@move` or a
-    // borrow, a write through the `owner` case a `var`, and a parameter `uniq/T`, or a `T` that another argument tells too (10.8), a borrow past the layer.
+    // borrow, a write through the `owner` case a `var`, and a parameter `uniq/T`, or a `T` with a Constraint or told by another argument too (10.8; DECISIONS Q181), a
+    // borrow past the layer.
     // Each first form was accepted before; the second was, too.
     [Theory]
     [InlineData("s is owner or ref", "let", "let r = item\n            return r.n", "let r = item@follow@ref\n            return r.n", "TransferRequired_Kd")]
     [InlineData("s is owner or uniq", "let", "item.n += 1\n            return item.n", null, "InvalidAssignment_Kd")]
     [InlineData("s is owner or uniq", "var", "return edit(item)", "return edit(item@follow@uniq)", "NoApplicableOverload_Kd")]
     [InlineData("s is owner or ref", "let", Beside + "same(item, other@ref) => 1 else => 0", Beside + "same(item@follow@ref, other@ref) => 1 else => 0", "NoApplicableOverload_Kd")]
+    [InlineData("s is owner or ref", "let", "return describe(item)", "return describe(item@follow@ref)", "UnprovenConstraint_Kd")]
     public void AnItemUsedAsABorrowSaysSo(string clause, string word, string body, string? way, string code)
     {
         Assert.Equal(code, Codes(Source(word, body)));
