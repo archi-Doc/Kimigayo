@@ -56,6 +56,30 @@ public class KotoHierarchyTest
         Assert.Contains(groupB, groupA.Children());
     }
 
+    // SPEC 9.1: a nested container is found by its Name, kind and generic parameter count, also once another has taken its place.
+    [Fact]
+    public void FindsANestedContainerByItsNameKindAndArity()
+    {
+        var root = ParseTestHelper.ParseSuccess("struct A\n    let x: i32\nenum A\n    X\nenum A<T>\n    Y(T)\nstruct B").RootKoto;
+        Assert.Equal(["struct A 0", "enum A 0", "enum A 1", "struct B 0"], root.NestedContainers.Select(static x => $"{x} {x.GenericParameterNodes.Count}"));
+        Assert.All(root.NestedContainers, x => Assert.Same(x, Find(x.Name, x.TokenKind, x.GenericParameterNodes.Count)));
+
+        var original = Find("B", TokenKind.Struct, 0);
+        var replacement = Donor("contract A");
+        Assert.True(KotoHelper.Replace(root, original, replacement));
+        Assert.False(KotoHelper.Replace(root, replacement, Donor("enum A<U>\n    Z(U)"))); // A second container of one Name, kind and count.
+        Assert.Equal(4, root.NestedContainers.Count);
+        Assert.All(root.NestedContainers, x => Assert.Same(x, Find(x.Name, x.TokenKind, x.GenericParameterNodes.Count)));
+
+        DeclarationContainerKoto Find(string name, TokenKind kind, int arity) => root.GetOrAddDeclarationContainer(name, kind, default, default, arity);
+
+        static Koto Donor(string source)
+        {
+            var donor = ParseTestHelper.ParseSuccess(source).RootKoto.NestedContainers[0];
+            return ParseTestHelper.Detach(donor, new GroupKoto(donor.CodeContext, default, default));
+        }
+    }
+
     [Fact]
     public void ExposesEveryDirectChildThroughTheCommonContract()
     {

@@ -2,19 +2,20 @@
 
 Specification change and implementation plan for P39 — 2026-12-26. Baseline: dev `364c2fdceb`.
 Independent review: ACCEPT in its third round, 2026-12-26; its last remarks, all non-blocking, are applied.
+Status: 取り込み済み (closed 2027-01-01; dispositions in `docs/archive/INTEGRATED.md`).
 
 ## 1. Authority, scope and start gate
 
 - **Decision.** On 2026-12-26 the owner decided the forms and the points listed in §9 and ordered this plan, with the
-  revision of [SPEC](../SPEC.md) and of Milestones 39 and 43. The other rules of §2 are derived from them; §9 lists these
+  revision of [SPEC](../../SPEC.md) and of Milestones 39 and 43. The other rules of §2 are derived from them; §9 lists these
   too. For the changes stated here this plan takes precedence over SPEC; all other rules stand. This text changes no
   specification, source or test and claims no support.
-- **Scope.** The language part of [PLAN](../dev/PLAN.md) P39, item C4a of the Post-Reduction Work Items (the owner's
+- **Scope.** The language part of [PLAN](../../dev/PLAN.md) P39, item C4a of the Post-Reduction Work Items (the owner's
   O-1252), and the native run of Milestone 39. P39's other parts are in dev already: `obj` and `objuniq` are invariant in
   their View Target (DECISIONS BU-296), an `is` target that is a Type parameter is an error, and inherited fields are read
   and written through views (`check`; natively in U8).
 - **Start gate.** P39's place in PLAN (after R7's exit), or earlier when the owner moves this plan to
-  `docs/implementing` ([rules](../implementing/README.md)).
+  `docs/implementing` ([rules](../../implementing/README.md)).
 
 **In one sentence:** a condition can name what it finds, `if pet as dog: objref/Dog`, and in return Type refinement and
 Effective Types leave the language before they were ever implemented.
@@ -407,7 +408,7 @@ cannot delete text; its message says to remove it.
 ## 6. Units
 
 The Front plans the units; the Middle and the Back review their hunks. Each unit's phases fit the
-[working-time limit](../dev/WORKFLOW.md#working-time-limit) or are split by its planning session.
+[working-time limit](../../dev/WORKFLOW.md#working-time-limit) or are split by its planning session.
 
 | Unit | Work | Done when | After |
 | --- | --- | --- | --- |
@@ -466,7 +467,7 @@ The Front plans the units; the Middle and the Back review their hunks. Each unit
 | DECISIONS | The owner's decisions and the derived rules (§9), the two `SyntaxForm` rows, the `Cast` position, `ObjectDowncast` and the one table of object access. |
 | COMPILER_ARCHITECTURE | The row "Desugared forms": a named term has a Pattern plan. |
 | DIAGNOSTICS, CODEMAP | The finding "Flow refinement …" goes; `ParseCondition` in the row of control flow. |
-| [As Naming plan](../archive/Changes/2026-10-20%20As%20Naming%20Syntax%20and%20Implementation%20Plan.md) | §2.3, "with one use, the parameter clause: never an alias separator, a cast, or an expression, …" becomes "with two uses, the parameter clause and the named condition, both `X as Y` with the new name `Y`: never an alias separator or an expression, …". Its §6 drops what §3.6 (§13.8) and §3.7 (F.3.1) here already did. The two plans may land in either order. |
+| [As Naming plan](2026-10-20%20As%20Naming%20Syntax%20and%20Implementation%20Plan.md) | §2.3, "with one use, the parameter clause: never an alias separator, a cast, or an expression, …" becomes "with two uses, the parameter clause and the named condition, both `X as Y` with the new name `Y`: never an alias separator or an expression, …". Its §6 drops what §3.6 (§13.8) and §3.7 (F.3.1) here already did. The two plans may land in either order. |
 | GUIDE, SPECJ | Only on their own instruction. |
 
 ## 9. Decisions and derived rules (2026-12-26)
