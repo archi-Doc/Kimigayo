@@ -144,7 +144,7 @@ public sealed partial class Binding
         // A line that ends with an opening parenthesis, as the unparser writes one around a body, says nothing alone: the next one is joined to it.
         static DiagnosticOrigin Words(string kind, Koto syntax)
         {
-            var lines = syntax.ToString()!.ReplaceLineEndings("\n").Split('\n'); // A literal keeps the source's own line ends.
+            var lines = (syntax is GenericParameterKoto slot ? slot.DisplayName : syntax.ToString()!).ReplaceLineEndings("\n").Split('\n'); // A literal keeps the source's own line ends.
             var (text, next) = (lines[0], 1);
             for (; next < lines.Length && text.EndsWith('('); next++)
             {

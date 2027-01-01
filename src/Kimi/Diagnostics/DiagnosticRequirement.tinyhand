@@ -282,6 +282,10 @@
     Description="the Constraint prefix leads the body and names a generic parameter"
     Phrase="Constraint prefix"
 
+  + Name="Syntax.SlotConstraint"
+    Description="a Constraint on a Type slot of the declaration stands on the slot, '<T is R>'"
+    Phrase="Constraint on a Type slot in the body; it stands on the slot, '<T is ...>'"
+
   + Name="Syntax.SemanticsShorthandSuffix"
     Description="a bare operation target takes no '?'"
     Phrase="'?' after a bare operation target"

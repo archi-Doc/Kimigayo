@@ -67,7 +67,7 @@ public class ExcludedSyntaxTest
                     static func f() => ()
                 #case _
                     ()
-            func process<T>(value: T) -> ()
+            func process<s/T>(value: s/T) -> ()
                 #if debug
                     ()
                 T is Copy
@@ -168,7 +168,7 @@ public class ExcludedSyntaxTest
     [InlineData(false)]
     [InlineData(true)]
     public void TheConstraintPrefixCountsExcludedItems(bool debug)
-        => Assert.NotEmpty(TestDiagnostics.Of(Parse("func process<T>(value: T) -> ()\n    #if debug\n        ()\n    T is Copy\n    return", Windows, debug)));
+        => Assert.NotEmpty(TestDiagnostics.Of(Parse("func process<s/T>(value: s/T) -> ()\n    #if debug\n        ()\n    T is Copy\n    return", Windows, debug)));
 
     [Fact]
     public void AliasesInsideDirectivesDoNotEndTheAliasRegion()

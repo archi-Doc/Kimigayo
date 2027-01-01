@@ -2130,11 +2130,12 @@ public sealed partial class MirBorrowsTest
         foreach (var when in new[] { false, true })
         {
             var indent = when ? "        " : "    ";
-            var path = (when ? $"    Self is Get when {conditions}\n" : $"    {conditions.Replace(", ", "\n    ", StringComparison.Ordinal)}\n    Self is Get\n") +
+            var clauses = conditions.Split(", "); // The first one is T's own.
+            var path = (when ? $"    Self is Get when {conditions}\n" : string.Concat(clauses[1..].Select(static x => $"    {x}\n")) + "    Self is Get\n") +
                 $"{indent}associate Out is {named}\n{indent}public func get(self: ref/Self) -> {named} => self.u\n";
             var source = "contract Get\n    associate Out\n    func get(self: ref/Self) -> Self.Out\ncontract Tag\n    associate K\nstruct Ph {origin o}\n    Self is Tag\n    associate K is ref{o}/i32\n    public init() => ()\n" +
                 "func mk(x: ref/i32) -> Ph{x} => Ph.init()\nfunc nop(x: ref/i32) => ()\nfunc fn(x: ref/i32) -> ((ref{x}/i32) -> ()) => nop\n" +
-                TwoOrigins + path + "func via<T is Get>(t: ref/T) -> T.Out\n    return t.get()\n" +
+                (when ? TwoOrigins : TwoOrigins.Replace("struct P<T>", $"struct P<{clauses[0]}>", StringComparison.Ordinal)) + path + "func via<T is Get>(t: ref/T) -> T.Out\n    return t.get()\n" +
                 $"func k(c: uniq/Array<i32>, z: ref/i32) -> i32\n    var r = z\n    let y = c@follow[0]@ref\n    let t = P.init({value})\n    r = via(t@ref)\n";
             Assert.Equal(owed ? "ComparisonLoanConflict_Kd c@follow = [1, 2, 3, 4]" : string.Empty, Records(source + "    c@follow = [1, 2, 3, 4]\n    return r@follow\npublic func main() => ()\n"));
             Assert.Equal(string.Empty, Records(source + "    let n = r@follow\n    c@follow = [1, 2, 3, 4]\n    return n\npublic func main() => ()\n"));
@@ -2380,11 +2381,11 @@ public sealed partial class MirBorrowsTest
     // entails, so what another clause on PB needs (`W is K` at S{a: v, b: w}, whose conformance has v outlive w) is no premise of the record, and r
     // keeps nothing of y; needed by the clause on Tg itself, the call owes it, unproven here. r may hold y's where that clause relates W with both (`W is KM<.., ..>`; PLAN G3471).
     [Theory]
-    [InlineData("    E is K2\n    Self is Tg<E.(K2).A, E.(K2).B>\n    public func put(self: ref/Self, o: uniq/(E.(K2).B), x: E.(K2).A) => ()\n    Self is PB when W is K\n", "")] // ret-uncond-v
-    [InlineData("    Self is Tg<E.(K2).A, E.(K2).B> when E is K2\n        public func put(self: ref/Self, o: uniq/(E.(K2).B), x: E.(K2).A) => ()\n    Self is PB when W is K\n", "")] // ret-pardirect-v
-    [InlineData("    Self is Tg<E.(K2).A, E.(K2).B> when W is K, E is K2\n        public func put(self: ref/Self, o: uniq/(E.(K2).B), x: E.(K2).A) => ()\n", "UnprovenOriginRelation_Kd give(s, r@uniq, y@follow@ref)")] // ret-when-i
-    [InlineData("    Self is Tg<E.(K2).A, E.(K2).B> when E is K2, W is KM<E.(K2).A, E.(K2).B>\n        public func put(self: ref/Self, o: uniq/(E.(K2).B), x: E.(K2).A) => ()\n", "UnprovenOriginRelation_Kd give(s, r@uniq, y@follow@ref); ComparisonLoanConflict_Kd y@follow = 5")]
-    public void AnAncestorIsProvenByTheChildsOwnPath(string conformance, string expected)
+    [InlineData("E is K2", "    Self is Tg<E.(K2).A, E.(K2).B>\n    public func put(self: ref/Self, o: uniq/(E.(K2).B), x: E.(K2).A) => ()\n    Self is PB when W is K\n", "")] // ret-uncond-v
+    [InlineData("E", "    Self is Tg<E.(K2).A, E.(K2).B> when E is K2\n        public func put(self: ref/Self, o: uniq/(E.(K2).B), x: E.(K2).A) => ()\n    Self is PB when W is K\n", "")] // ret-pardirect-v
+    [InlineData("E", "    Self is Tg<E.(K2).A, E.(K2).B> when W is K, E is K2\n        public func put(self: ref/Self, o: uniq/(E.(K2).B), x: E.(K2).A) => ()\n", "UnprovenOriginRelation_Kd give(s, r@uniq, y@follow@ref)")] // ret-when-i
+    [InlineData("E", "    Self is Tg<E.(K2).A, E.(K2).B> when E is K2, W is KM<E.(K2).A, E.(K2).B>\n        public func put(self: ref/Self, o: uniq/(E.(K2).B), x: E.(K2).A) => ()\n", "UnprovenOriginRelation_Kd give(s, r@uniq, y@follow@ref); ComparisonLoanConflict_Kd y@follow = 5")]
+    public void AnAncestorIsProvenByTheChildsOwnPath(string slot, string conformance, string expected)
         => Assert.Equal(expected, Records("contract K\n    associate Item\n    func mk(self: ref/Self) -> Self.Item\ncontract KM<A, B>\n    associate M\n    func mm(self: ref/Self) -> Self.M\n" +
             "contract K2\n    associate A\n    associate B\n    func ka(self: ref/Self) -> Self.A\n    func kb(self: ref/Self) -> Self.B\n" +
             "contract PB\ncontract Tg<A, B> : PB\n    func put(self: ref/Self, o: uniq/B, x: A)\n" +
@@ -2392,7 +2393,7 @@ public sealed partial class MirBorrowsTest
             "    public init(v: ref{a}/i32, w: ref{b}/i32)\n        self.v = v\n        self.w = w\n" +
             "    public func mk(self: ref/Self) -> Option<ref{b}/ref{a}/i32> => .None\n    public func mm(self: ref/Self) -> Option<ref{b}/ref{a}/i32> => .None\n" +
             "    public func ka(self: ref/Self) -> ref{a}/i32 => self.v\n    public func kb(self: ref/Self) -> ref{b}/i32 => self.w\n" +
-            "struct Wr<W, E> {origin w}\n    public let v: ref{w}/(Option<W>, Option<E>)\n    public init(v: ref{w}/(Option<W>, Option<E>)) => self.v = v\n" + conformance +
+            $"struct Wr<W, {slot}> {{origin w}}\n    public let v: ref{{w}}/(Option<W>, Option<E>)\n    public init(v: ref{{w}}/(Option<W>, Option<E>)) => self.v = v\n" + conformance +
             "func give<V is Tg<P, Q>, P, Q>(h: ref/V, o: uniq/Q, x: P)\n    h.put(o@move, x@move)\n" +
             "func g {origin w, origin v} (s: ref/Wr<S{a: v, b: w}, S{a: v, b: w}>, m: ref{w}/i32, y: uniq{v}/i32) -> i32\n" +
             "    var r: ref{w}/i32 = m\n    give(s, r@uniq, y@follow@ref)\n    y@follow = 5\n    return r@follow\npublic func main() => ()\n"));
