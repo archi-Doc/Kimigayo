@@ -149,6 +149,12 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
 
     private const string JoinUse = "    let g = func [k] () -> ref{m}/i32 => k\n    return g()\n";
 
+    // r.f takes what outlives Show's a: p where s is owner, u where it is ref.
+    private const string JoinShow = "func pick<T>(x: T, y: T) -> T => y@move\nstruct Show {origin a}\n    public let f: (ref{a}/i32) -> i32\n    public init(f: (ref{a}/i32) -> i32) => self.f = f@move\n" +
+        "func sh<s2/U>(f: (s2{origin q}/i32) -> i32, g: (ref{q}/i32) -> i32) -> Show{q}\n    s2 is owner or ref\n    return Show{q}.init(g@move)\n" +
+        "func k<s/T> {origin u, origin l} (p: ref/i32, q: ref/i32, f1: (s{u}/i32) -> i32, g1: (ref{p}/i32) -> i32, f2: (s{l}/i32) -> i32, g2: (ref{q}/i32) -> i32, w: ref/i32) -> i32\n" +
+        "    s is owner or ref\n    u outlives p\n    l outlives q\n    p outlives q\n    u outlives l\n";
+
     private const string JoinCv = "struct Cv<T>\n    let f: Option<(T) -> i32>\n    public init(x: T) => self.f = .None\n    public func give(self: ref/Self, v: T) -> i32 => 0\n";
 
     // G1128 R1.1's callees: two contravariant bindings of `T` (app2), its Tuple twin (app2t), a contravariant and a covariant binding
@@ -2913,6 +2919,14 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     [InlineData("struct Rel {origin a, origin b}\n    a outlives b\n    public let v: ref{a}/i32\n    public let w: ref{b}/i32\n    public init(v: ref{a}/i32, w: ref{b}/i32)\n        self.v = v\n        self.w = w\n" + JoinG5 + "    l outlives m\n    q outlives m\n" + JoinG5Region + "    let r = pick(Rel.init(v: both(t, n), w: both(t, n)), Rel.init(v: both(t, q), w: both(t, q)))\n    let k = r.w\n" + JoinUse, "")]
     [InlineData("struct Rel {origin a, origin b}\n    a outlives b\n    public let v: ref{a}/i32\n    public let w: ref{b}/i32\n    public init(v: ref{a}/i32, w: ref{b}/i32)\n        self.v = v\n        self.w = w\n" + JoinG5 + "    l outlives m\n" + JoinG5Region + "    let r = pick(Rel.init(v: both(t, n), w: both(t, n)), Rel.init(v: both(t, q), w: both(t, q)))\n    let k = r.w\n" + JoinUse, "UnprovenOriginRelation_Kd@k")]
     [InlineData(JoinG5 + "    l outlives m\n" + JoinG5Region + "    let k = pickw(both(t, n), both(t, q), .Some(t))\n    let v: i32 = k@follow\n    return m\n", "")]
+    // PLAN G2017, its first step: a binding that is another call's region alone, whose value differs by Semantics case, is met too: V kept one argument's Origin, and the other was
+    // refused at the call. -i: a clause left out, of both cases (q) or of `s is ref` alone (l); the same where V's Origin is contravariant, whatever the order, and a write to what one binding borrows
+    [InlineData(JoinG5 + "    l outlives m\n    q outlives m\n    let k = pick(g5<s/i32>(.Some(p), z@move), g5<s/i32>(.Some(q), y@move))\n" + JoinUse, "")]
+    [InlineData(JoinG5 + "    l outlives m\n    let k = pick(g5<s/i32>(.Some(p), z@move), g5<s/i32>(.Some(q), y@move))\n" + JoinUse, "UnprovenOriginRelation_Kd@k")]
+    [InlineData(JoinG5 + "    q outlives m\n    let k = pick(g5<s/i32>(.Some(p), z@move), g5<s/i32>(.Some(q), y@move))\n" + JoinUse, "UnprovenOriginRelation_Kd@k")]
+    [InlineData(JoinShow + "    w outlives u\n    let r = pick(sh<s/i32>(f2@move, g2@move), sh<s/i32>(f1@move, g1@move))\n    return r.f(w)\n", "")]
+    [InlineData(JoinShow + "    w outlives p\n    let r = pick(sh<s/i32>(f2@move, g2@move), sh<s/i32>(f1@move, g1@move))\n    return r.f(w)\n", "UnprovenOriginRelation_Kd@w)")]
+    [InlineData(JoinG5 + "    var b: i32 = 5\n    let k = pick(g5<s/i32>(.Some(p), z@move), g5<s/i32>(.Some(b@ref), y@move))\n    let v = k@follow\n    b = 6\n    return m\n", "")]
     public void AGenericCallMeetsEveryBindingThatHoldsAnotherCallsRegion(string body, string records)
     {
         var source = body + Main;
