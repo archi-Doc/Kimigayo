@@ -109,6 +109,8 @@ public class ClauseNameBindingTest
     [InlineData("contract Plan\n    #associate A is Keeper<B.M>\n    #associate B is Mid<D.Item>\n    #associate D is Source\n")]
     [InlineData("contract Plan: Source\n    #Self.Item is Mid<i32>\n    #Self.Item.M is Shelf\n    #Self.Item.M.Index is Marked\n")]
     [InlineData("struct S<T>\n    #T is Source\n    #Self is Keeper<T.Item>\n    public init() => ()\n")]
+    [InlineData("contract Plan\n    associate Made\ncontract C: Plan\n    #associate Plan.Made is Shelf\n    #Self.Made.Index is Marked\n")] // A Contract's specification is one of its list.
+    [InlineData("contract Plan\n    associate Made\ncontract C: Plan, Source\n    #associate Plan.Made is Shelf\n    #associate Source.Item is Mid<Self.Made.Index>\n    #Self.Item.M is Marked\n")]
     public void TheOrderOfTheDeclarationsDecidesNothing(string declarations)
     {
         var lines = declarations.Split('\n');

@@ -515,10 +515,10 @@ public sealed partial class Binding
 
         this.BindConditionalAssociatedSpecifications();
 
-        // SPEC 8.5.1, 8.5.3: every owner's specifications are its members (Parser.ParseAssociatedTypeItem), a Contract's included.
+        // SPEC 8.5.1, 8.5.3: every owner's specifications are its members (Parser.ParseAssociatedTypeItem); a Contract's are bound with its clauses (ListClauses).
         for (var i = 0; i < this.nodes.Count; i++)
         {
-            if (this.nodes[i] is StructKoto or EnumKoto or ContractKoto)
+            if (this.nodes[i] is StructKoto or EnumKoto)
             {
                 var owner = (DeclarationContainerKoto)this.nodes[i];
                 for (var j = 0; j < owner.Members.Count; j++)
@@ -632,6 +632,14 @@ public sealed partial class Binding
             List(premise);
         }
 
+        for (var i = 0; pass == 1 && node is ContractKoto contract && i < contract.Members.Count; i++)
+        {
+            if (contract.Members[i] is IsKoto { IsAssociatedConstraint: true } specification)
+            {
+                this.stepMembers.Add((specification, scope));
+            }
+        }
+
         void List(Koto written)
         {
             if (written is IsKoto clause && this.BindsConstraint(clause, scope, pass))
@@ -647,7 +655,15 @@ public sealed partial class Binding
     {
         for (var walk = new ListWalk(start, start, start, false); this.NextMember(ref walk) is { } next;)
         {
-            this.BindConstraint((IsKoto)next.Member, next.Scope);
+            var clause = (IsKoto)next.Member;
+            if (clause.IsAssociatedConstraint && UnwrapTransparentType((AssociatedHead(clause) as OriginApplicationKoto)?.Type ?? clause.Left) is MemberAccessKoto)
+            {
+                this.BindAssociatedSpecification(clause, next.Scope);
+            }
+            else
+            {
+                this.BindConstraint(clause, next.Scope);
+            }
         }
     }
 
