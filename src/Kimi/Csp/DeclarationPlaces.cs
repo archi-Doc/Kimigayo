@@ -175,7 +175,7 @@ internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, Snapshot snap
 
             for (var line = header + 1; !one.Complete && line <= last; line++)
             {
-                if (Indent(text, line) <= Indent(text, header) && HasCode(text, line) && !GoesOn(text.AsSpan()[written.Header..text.LineStarts[line]], Code(text, line) + ' '))
+                if (Indent(text, line) <= Indent(text, header) && HasCode(text, line) && !GoesOn(Code(text, line) + ' '))
                 {
                     return line;
                 }
@@ -215,11 +215,9 @@ internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, Snapshot snap
         }
     }
 
-    // Whether a line that stands no deeper than a header can be its declaration's all the same (SPEC F.4): what closes or goes on behind a body in a delimiter, an else,
-    // and the text of a literal of several lines or of a comment.
-    private static bool GoesOn(ReadOnlySpan<char> before, string code)
-        => code[0] is ')' or ']' or '}' or '>' or ',' or '!' || code.StartsWith("else ", StringComparison.Ordinal) || code.StartsWith("/*", StringComparison.Ordinal) ||
-             (before.Count("\"\"\"") & 1) != 0 || before.Count("/*") > before.Count("*/");
+    // Whether a line that stands no deeper than a header goes on in its declaration all the same (SPEC F.4.2, F.4.3, F.4.5): it closes or goes on in a delimiter behind a
+    // body, or is an else. That it may be the text of a literal of several lines is no answer: a literal that lacks its end looks so, too.
+    private static bool GoesOn(string code) => code[0] is ')' or ']' or '}' or '>' or ',' or '!' || code.StartsWith("else ", StringComparison.Ordinal);
 
     private static string Code(SourceDocument text, int line) => text.GetLineSpan(line).Trim().ToString();
 

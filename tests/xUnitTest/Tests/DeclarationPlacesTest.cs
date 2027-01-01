@@ -118,6 +118,7 @@ public sealed class DeclarationPlacesTest
     // In a text with an Error what is not touched by it is a place as elsewhere, and a header that is a guess has its lines.
     [InlineData("struct Box\n    func total(self -> i32\n        return 1\n    func other(self) -> i32 => 1\n", "Box.total", Whole, "    let x: i32", "struct Box\n    let x: i32\n    func other(self) -> i32 => 1\n")]
     [InlineData("struct Box\n    func total(self -> i32\n        return 1\n    func other(self) -> i32 => 1\n", "Box.total", After, "    let x: i32", "struct Box\n    func total(self -> i32\n        return 1\n    let x: i32\n    func other(self) -> i32 => 1\n")]
+    [InlineData("func f() -> string => \"\"\"\n    abc\nfunc g() => ()\n", "f", Whole, "", "    abc\nfunc g() => ()\n")]
     [InlineData("func f(x: i32\n    return 1\nfunc h() -> i32 => 1\n", "h", Body, "2", "func f(x: i32\n    return 1\nfunc h() -> i32 => 2\n")]
     [InlineData("func name() -> string => \"Kimigayo\nfunc age() -> i32 => 3\n", "name", Whole, "func name() => 1", "func name() => 1\nfunc age() -> i32 => 3\n")]
     [InlineData("func bad() => \"n\nfunc sign(x: i32) -> i32 => if x < 0 => -1\nelse => 1\nfunc h() => 3\n", "sign", Whole, "", "func bad() => \"n\nfunc h() => 3\n")]
@@ -133,8 +134,6 @@ public sealed class DeclarationPlacesTest
     [InlineData("func 5() => 0\nstruct S\n    let x: Box<\n        i32\n    >\n    let y: [2 of i32] = [\n        1,\n        2\n    ]\n    func f() => \"\\(match 1\n        _ => 3\n    )\"\n", "S.y", Whole, "", "func 5() => 0\nstruct S\n    let x: Box<\n        i32\n    >\n    func f() => \"\\(match 1\n        _ => 3\n    )\"\n")]
     [InlineData("func 5() => 0\nstruct S\n    let x: Box<\n        i32\n    >\n    func f() => \"\\(match 1\n        _ => 3\n    )\"\n    let y: i32\n", "S.f", Whole, "", "func 5() => 0\nstruct S\n    let x: Box<\n        i32\n    >\n    let y: i32\n")]
     [InlineData("func 5() => 0\nstruct S\n    let x: Box<\n        i32\n    >\n    let y: i32\n", "S.x", Whole, "", "func 5() => 0\nstruct S\n    let y: i32\n")]
-    [InlineData("func 5() => 0\nfunc usage() -> string => \"\"\"Usage: app\nhelp\n\"\"\"\nfunc h() => 3\n", "usage", Whole, "", "func 5() => 0\nfunc h() => 3\n")]
-    [InlineData("func 5() => 0\nfunc f()\n    a()\n/* old\nb()\n*/\n    c()\nfunc h() => 3\n", "f", Whole, "", "func 5() => 0\nfunc h() => 3\n")]
     public void APartOfADeclarationIsReplaced(string text, string name, string part, string given, string expected)
     {
         foreach (var end in (string[])["\n", "\r\n", "\r"])
@@ -204,6 +203,16 @@ public sealed class DeclarationPlacesTest
     // SPEC F.4: a literal that is not closed takes the lines to the next quotation mark, and the next declaration with them.
     [InlineData("func f() -> string => \"n \\(g(1)\"\nfunc h() => print(\"x\")\nfunc k() => ()\n", "f", "EndUnsure 1:0", Whole, Signature, Body, After, End)]
     [InlineData("struct S\n    func f()\n        a(\"n \\(g(1)\")\n    func h() -> i32 => 1\n    func k() => print(\"x\", 2)\n", "S.f", "EndUnsure 3:4", Whole, Signature, Body, After, End)]
+
+    // So does one of several lines, which ends where the next such literal begins; here its declaration has no Error, and the one behind it has. What looks like the text
+    // of a literal or a comment is therefore not believed in a text with an Error, also where it is one.
+    [InlineData("func f()\n    let a = \"\"\"abc\n\nfunc g() => print(\"\"\"x\"\"\")\nfunc h() => ()\n", "f", "EndUnsure 3:0", Whole, Signature, Body, After, End)]
+    [InlineData("func f()\n    let a = \"\"\"abc\nfunc g() -> string => \"\"\"\nUsage: app\n\"\"\"\nfunc h() => ()\n", "f", "EndUnsure 2:0", Whole, Signature, Body, After, End)]
+    [InlineData("func f()\n    let a = \"\"\"abc\n    b(\"n \\(g(1)\")\nfunc g() => print(\"x\")\nfunc h() => ()\n", "f", "EndUnsure 3:0", Whole, Signature, Body, After, End)]
+    [InlineData("func f()\n    a(\"/*\", \"n \\(g(1)\")\nfunc g() => print(\"x\")\nfunc h() => ()\n", "f", "EndUnsure 2:0", Whole, Signature, Body, After, End)]
+    [InlineData("func f()\n    a() // see \"\"\"\n    b(\"n \\(g(1)\")\nfunc g() => print(\"x\")\nfunc h() => ()\n", "f", "EndUnsure 3:0", Whole, Signature, Body, After, End)]
+    [InlineData("func 5() => 0\nfunc usage() -> string => \"\"\"Usage: app\nhelp\n\"\"\"\nfunc h() => 3\n", "usage", "EndUnsure 2:0", Whole, Signature, Body, After, End)]
+    [InlineData("func 5() => 0\nfunc f()\n    a()\n/* old\nb()\n*/\n    c()\nfunc h() => 3\n", "f", "EndUnsure 3:0", Whole, Signature, Body, After, End)]
     public void APartThatIsNotSurelyThereIsNoPlace(string text, string name, string expected, params string[] refused)
     {
         var (session, state) = Lone(text);
