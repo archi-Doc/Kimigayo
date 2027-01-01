@@ -53,6 +53,11 @@ public sealed partial class McpApplyTest
         var lost = call with { Done = call.Done! with { Documents = [call.Done.Documents[0], call.Done.Documents[1] with { Result = new(WriteOutcome.Missing, WriteProblem.Changed, null, null) { Moved = moved } }] } };
         Assert.StartsWith("B.kimi is MISSING: its text was moved to, and is gone from, B.kimi.1.old. ", ApplyAnswer.Create(asked, lost, null, this.client).Message, StringComparison.Ordinal);
 
+        // What could not be removed behind a writing is named, and whose text it is.
+        string[] left = [this.In("A.kimi").Value + ".1.old", this.In("A.kimi").Value + ".1.new.tmp"];
+        var kept = call with { Done = call.Done! with { Documents = [call.Done.Documents[0] with { Kept = left }] } };
+        Assert.Contains("\nA.kimi: written, and its old text lies in A.kimi.1.old, and its new text lies in A.kimi.1.new.tmp\n", AnswerText.Of(ApplyAnswer.Create(asked, kept, null, this.client)), StringComparison.Ordinal);
+
         // A state that only an apply has shown since it was let go has no check of its own.
         call.Candidate.Begun.Clear();
         Assert.Equal($"APPLIED: 1 document written, 1 deleted. The files are candidate {s3} now, which was not checked.", ApplyAnswer.Create(asked, call, null, this.client).Message);

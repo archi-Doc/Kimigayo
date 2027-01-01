@@ -361,6 +361,7 @@ public sealed class McpApplyUsersTest : IDisposable
             state.Kept = true;
             if (json.GetProperty("state").GetProperty("now").GetBoolean())
             {
+                Assert.False(json.TryGetProperty("apply", out _) || json.TryGetProperty("noApply", out _)); // What stands on the disk is not to be written.
                 string[] named = first ? Names : Files(json.GetProperty("changed"));
                 Assert.Equal(first ? Names : Enumerable.Range(0, 3).Where(i => this.told[i].Text != this.disk[i]).Select(static i => Names[i]), named);
                 foreach (var i in Enumerable.Range(0, 3).Where(i => named.Contains(Names[i])))
