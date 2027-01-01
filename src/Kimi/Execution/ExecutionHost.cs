@@ -1,12 +1,13 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
-// Owns what a server of the compiler does to run a unit's tests. Prepare writes the IR and the link manifest of an accepted check into a folder of the
-// server's own, where the check was made.
-// Input: an accepted check with its compilation, which is held no longer than Prepare; a choice. Output: plain data, a PreparedProgram.
+// Owns what a server of the compiler does to run a unit's tests, in two halves with one joint. Prepare writes the IR and the link manifest of an accepted
+// check into a folder of the server's own, where the check was made; Run builds them in a child, runs the chosen cases and tells how it ended, anywhere.
+// Input: an accepted check with its compilation, which is held no longer than Prepare; a choice. Output: plain data, a PreparedProgram and a RunResult.
 // Invariants: every file is made in the server's folder (ServerFolder), none in the project's. Generation hears no token, which is asked before and
-// behind it.
+// behind it. Run throws nothing: whatever goes wrong is an end of its own. The process that it starts last has ended when it returns.
 // Must not: know a Snapshot, a window or a client, print, or decide how long a program or a run is kept.
 
+using System.Diagnostics;
 using Kimi.Build;
 using Kimi.Checking;
 using Kimi.Command;
@@ -48,6 +49,46 @@ internal sealed record Preparation(PreparationEnd End, TestCatalog? Catalog = nu
 
     /// <summary>Gets the program of <see cref="PreparationEnd.Ready"/>.</summary>
     internal PreparedProgram? Program { get; init; }
+}
+
+/// <summary>What a run is at.</summary>
+internal enum RunPhase : byte
+{
+    Building,
+    Running,
+}
+
+/// <summary>How a run ended: each chosen case was run, and its outcome says how it ended; the compiler did not build the program; the run was stopped, and a case
+/// that never began says <c>cancelled</c>; or the host itself failed.</summary>
+internal enum RunEnd : byte
+{
+    Ran,
+    NotBuilt,
+    Stopped,
+    Failed,
+}
+
+/// <summary>What a run gave.</summary>
+/// <param name="End">How it ended.</param>
+/// <param name="Cases">The chosen cases in the catalog's order, filled as far as they ran.</param>
+/// <param name="Begun">When it began.</param>
+/// <param name="Duration">How long it took, the build included.</param>
+internal sealed record RunResult(RunEnd End, TestOutcome[] Cases, DateTimeOffset Begun, TimeSpan Duration)
+{
+    /// <summary>Gets the compiler's text of <see cref="RunEnd.NotBuilt"/>, or the failure's of <see cref="RunEnd.Failed"/>.</summary>
+    internal string? Text { get; init; }
+
+    /// <summary>Gets how many characters followed the kept <see cref="Text"/>.</summary>
+    internal long Omitted { get; init; }
+
+    /// <summary>Gets the exception of <see cref="RunEnd.Failed"/> that nobody classifies.</summary>
+    internal Exception? Fault { get; init; }
+
+    /// <summary>Gets what the cases ran from, where a case could begin.</summary>
+    internal BuiltProgram? Built { get; init; }
+
+    /// <summary>Gets the folder with the cases' output, where a case could begin.</summary>
+    internal string? Folder { get; init; }
 }
 
 /// <summary>Prepares and runs tests for one server. One thread at a time prepares; a program is run by one at a time.</summary>
@@ -118,6 +159,57 @@ internal sealed class ExecutionHost(string root) : IDisposable
                 ServerFolder.Drop(place);
             }
         }
+    }
+
+    /// <summary>Runs the chosen cases of a program, which is built first where no executable stands for it.</summary>
+    /// <param name="program">The program, whose folder is whole or was never built (<see cref="PreparedProgram.IsWhole"/>).</param>
+    /// <param name="choice">The cases.</param>
+    /// <param name="began">Takes each phase as it begins.</param>
+    /// <param name="ended">Takes each case as it ends (<see cref="TestRun.Run"/>).</param>
+    /// <param name="stop">Stops the run with every process that it started.</param>
+    /// <returns>The result.</returns>
+    internal async Task<RunResult> Run(PreparedProgram program, TestChoice choice, Action<RunPhase> began, Action<TestOutcome> ended, CancellationToken stop)
+    {
+        var begun = DateTimeOffset.UtcNow;
+        var start = Stopwatch.GetTimestamp();
+        var cases = Chosen(program.Catalog, choice);
+        try
+        {
+            var standing = program.Standing();
+            if (standing is null)
+            {
+                began(RunPhase.Building);
+                var (exitCode, text, omitted) = await program.Build(stop);
+                standing = exitCode == 0 ? program.TakeBuilt() : null;
+                if (standing is null)
+                {
+                    // 1 is the compiler's own word; any other, 0 without an executable that the record names included, stands before what it wrote.
+                    return End(RunEnd.NotBuilt) with { Text = exitCode == 1 ? text : $"The compiler ended with exit code {exitCode}.\n{text}", Omitted = omitted };
+                }
+            }
+
+            var (executable, built) = standing.Value;
+            using (executable)
+            {
+                began(RunPhase.Running);
+                var run = this.folder!.NewRun();
+                var programs = new Dictionary<TestCatalog, TestProgram> { [program.Catalog] = new(executable.Name, program.Directory, program.Settings) };
+                await TestRun.Run(cases, programs, new(), run, run, TestProcess.Inherited(), ended, stop);
+                return End(Array.Exists(cases, static x => x.Termination == "cancelled") ? RunEnd.Stopped : RunEnd.Ran) with { Built = built, Folder = run };
+            }
+        }
+        catch (Exception ex) when (DiagnosticFaults.IsCancellation(ex, stop))
+        {
+            // Stopped while it was built: TestRun.Run returns where it is stopped.
+            Array.ForEach(cases, static x => x.Termination = "cancelled");
+            return End(RunEnd.Stopped);
+        }
+        catch (Exception ex)
+        {
+            return NativeToolchain.IsToolchainFailure(ex) ? End(RunEnd.Failed) with { Text = ex.Message } : End(RunEnd.Failed) with { Fault = ex };
+        }
+
+        RunResult End(RunEnd end) => new(end, cases, begun, Stopwatch.GetElapsedTime(start));
     }
 
     private static TestOutcome[] Chosen(TestCatalog catalog, TestChoice choice)

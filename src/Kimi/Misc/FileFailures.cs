@@ -7,7 +7,7 @@
 // A passing failure of a replacement: an access denial or a sharing failure, which a scanner or an indexer causes for a moment.
 // Readers: Build (ArtifactFiles, EmissionArtifacts, NativeToolchain), restore's lock output, kimi test's runner steps and a passing
 // case's log cleanup (TestCommand), and Testing: the case's temporary directory's recovery (TestWorker) and the retention lock and
-// pruning (TestResultStore); and the writer of a user's source (Checking/DiskWriter).
+// pruning (TestResultStore); the writer of a user's source (Checking/DiskWriter); and the folder of a server that builds (Execution).
 // Input: an exception. Output: whether it is the row's failure.
 // Invariants: each row is a pure test of the exception's type and HResult, with no side effects.
 // Must not: classify an input read (CheckInputSource.IsReadFailure, SPEC 23.2.1), or decide what a failure does (retry, report,

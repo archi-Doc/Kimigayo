@@ -343,7 +343,8 @@ internal static partial class NativeToolchain
     // that hash it is returned open, held, so until the caller releases it no write, replacement or deletion of it, no rename of its
     // folder and no open without read sharing succeeds. LLD opens its inputs for reading and shares read, write and delete, so the hold
     // admits it (StagedHold's design §3). A missing copy or other bytes give null; a failed open or read propagates, the handle closed.
-    private static FileStream? HoldStaged(string folder, string hash, string extension, out string staged)
+    // A server's host names and holds a finished test executable by this and by StageInput, in its program's folder (Execution).
+    internal static FileStream? HoldStaged(string folder, string hash, string extension, out string staged)
     {
         staged = Path.Combine(folder, hash + extension);
         if (!File.Exists(staged))
