@@ -693,7 +693,7 @@ public sealed partial class Binding
             // PLAN G1278: an acquisition judges the Enum's clauses only where it forms its Type; else it carries a Type its site judges.
             Span<BoundOrigin> single = [BoundOrigin.Static];
             var proof = forms ? this.CheckConstraints(declaration.ConstraintNodes, OccurrenceOf(result, single), scope, use) : ConstraintProof.Proven;
-            if (proof != ConstraintProof.Proven)
+            if (proof != ConstraintProof.Proven && !this.AwaitsRegions(proof, result))
             {
                 return proof == ConstraintProof.Unknown ? this.FailUnprovenConstraint(use, this.TakeUnknownFact(), BindingState.Unresolved) : this.RecordConstraint(use, proof, [], BindingState.Invalid);
             }
@@ -1083,7 +1083,11 @@ public sealed partial class Binding
             // (BoundEnumConstruction.FormsType) judges it; one that carries it judges nothing.
             var scope = this.ConstraintScope(use);
             var formation = plan.FormsType ? this.CheckTypeConstraints(plan.Type, scope, use) : ConstraintProof.Proven;
-            if (formation != ConstraintProof.Proven)
+            if (this.AwaitsRegions(formation, plan.Type))
+            {
+                this.AddObligation(new(BindingObligationKind.TypeFormation, use, BindingDeadline.BodyOrigins, plan.Type)); // JudgeInferredTypes.
+            }
+            else if (formation != ConstraintProof.Proven)
             {
                 plan.IsValid = false;
                 this.RecordConstraint(use, formation, [], formation == ConstraintProof.Unknown ? BindingState.Unresolved : BindingState.Invalid);

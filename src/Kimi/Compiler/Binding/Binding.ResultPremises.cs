@@ -984,7 +984,7 @@ public sealed partial class Binding
             if (start == end && actuals[i] is { } actual)
             {
                 CollectEvidence(parameters.Components[i], actual);
-                this.CollectStated(parameters.Components[i], actual, ref waited, scope);
+                this.CollectProjections(parameters.Components[i], parameters.Components[i], actual, ref waited, scope);
             }
             else if (solution.Rows[i].Part.Node is { } root)
             {
@@ -1000,7 +1000,7 @@ public sealed partial class Binding
                     this.AdaptInput(part, FixedPattern.Of(this, pattern, solution.Fixed, default), this.ArgumentType(part, typed), scope, null, null, out var adapted, out _, out _, deferAcquisition: true))
                 {
                     CollectEvidence(pattern, adapted);
-                    this.CollectStated(pattern, adapted, ref waited, scope);
+                    this.CollectProjections(pattern, pattern, adapted, ref waited, scope);
                 }
                 else if (this.childRows[j] is { Pattern: { } borrowed, Part: var temporary })
                 {
@@ -1016,7 +1016,7 @@ public sealed partial class Binding
             // SPEC 10.8, 15.3.6: the expected result is evidence as at a named call (ExpectedResultRead, CollectExpectedResult).
             var read = this.ExpectedResultRead(waited, result, expected);
             this.MatchResultOrigins(result, read, binder, origins, inputs);
-            this.CollectExpectedResult(inference, result, read);
+            this.CollectExpectedResult(ref waited, scope, result, result, result, read);
         }
 
         this.CollectDeclaredRelations(inference, null, pairs);
