@@ -223,15 +223,11 @@ public sealed partial class Binding
         _ => origin.Text,
     };
 
-    // SPEC 8.6.3, 23.1.2: a requirement as its conformance's record names it: the Contract, the Name and a function's input Types, since several
-    // requirements fail at one clause, overloads among them.
+    // SPEC 8.6.3, 23.1.2: a requirement as its conformance's record names it: its full name and a function's input Types, since several
+    // requirements fail at one clause, overloads and those of two Contracts of one Name among them.
     private static string RequirementText(Koto requirement)
-    {
-        var symbol = HirTables.Symbol(requirement)!;
-        var inputs = requirement is not FunctionKoto function ? null
-            : "(" + string.Join(", ", function.Parameters.Select(static x => HirTables.TypeOf(x.Type) is { } type ? DiagnosticTypeName(type) : x.InternalName)) + ")";
-        return $"{HirTables.Symbol(symbol.Scope.Owner)!.Name}.{symbol.Name}{inputs}";
-    }
+        => FullName(requirement) + (requirement is not FunctionKoto function ? null
+            : "(" + string.Join(", ", function.Parameters.Select(static x => HirTables.TypeOf(x.Type) is { } type ? DiagnosticTypeName(type) : x.InternalName)) + ")");
 
     // SPEC 15.6.1, 23.1: an Origin relation record at the value that supplies the longer end, with both ends as Origin
     // displays, the relation's source and the destination Type, in which only the Origin at the failed position is shown; a
