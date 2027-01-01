@@ -24,6 +24,7 @@ namespace Kimi.Compiler.Mir;
 internal sealed class MirCases(TyCtxt types)
 {
     private PairCase[] view = [];
+    private PairCase[] qualified = []; // The view's cases of the binders that qualify (Compared), as long as the view's storage.
     private int width;
 
     /// <summary>Gets the body of the selected view.</summary>
@@ -98,21 +99,13 @@ internal sealed class MirCases(TyCtxt types)
         if (this.view.Length < binders.Count)
         {
             this.view = new PairCase[Math.Max(binders.Count, 2 * this.view.Length)];
+            this.qualified = new PairCase[this.view.Length];
         }
 
         (this.Body, this.width) = (body, binders.Count);
         var cases = this.view.AsSpan(0, binders.Count);
         PairBinder.Case(binders, index, cases); // A validated body's every binder is resolved (Count).
-        foreach (ref var at in cases)
-        {
-            at = at with { Stored = MirTypes.Premised(types, body, at.Target.Type) };
-        }
-
-        foreach (ref var at in cases)
-        {
-            at = at with { Stored = types.CaseType(at.Stored!, cases) }; // `T is t/U`: its own layer in its binder's case, so a list of cases says all that it reads.
-        }
-
+        this.Store(cases);
         return this.View;
     }
 
@@ -167,6 +160,45 @@ internal sealed class MirCases(TyCtxt types)
     /// <returns>The case Type.</returns>
     internal BoundType Type(BoundType type) => types.CaseType(type, this.View);
 
+    /// <summary>Gets the Type a comparison of the selected body composes for a Type under the selected view (SPEC 13.4, 13.4.1): its case Type at the
+    /// pair layers that qualify (<see cref="PairBinder.Qualifies"/>), each a reference layer or its target there. Any other keeps its declared Type in
+    /// every case: it is the terminal, whose mapping runs.</summary>
+    /// <param name="type">The Type.</param>
+    /// <returns>The Type that is composed.</returns>
+    internal BoundType Compared(BoundType type)
+    {
+        var count = 0;
+        for (var i = 0; i < this.width && type.ContainsPairLayer; i++)
+        {
+            if (PairBinder.Qualifies(this.Body.Binders[i].Admitted))
+            {
+                this.qualified[count++] = this.view[i];
+            }
+        }
+
+        var cases = this.qualified.AsSpan(0, count);
+        this.Store(cases);
+        return types.CaseType(type, cases);
+    }
+
+    /// <summary>Gets the target of a pair layer of the selected body that forwards a requirement (SPEC 13.4.1: a comparison's, at a layer that
+    /// qualifies), which runs the target's in every case; as the body's premises make it. None for any other Type: a pair layer that forwards
+    /// nothing conforms by a premise alone (8.2.3), which states it for every case.</summary>
+    /// <param name="type">A Type as the body states it.</param>
+    /// <param name="requirement">The requirement.</param>
+    /// <returns>The target, or none.</returns>
+    internal BoundType? Forwarded(BoundType type, BindingSymbol requirement)
+    {
+        if (this.width == 0 || TyCtxt.Contract(requirement).LibraryDeclaration is not { } contract || !KimiLibraryCatalog.IsComparisonContract(contract))
+        {
+            return null;
+        }
+
+        var layer = MirTypes.Premised(types, this.Body, type);
+        return Binding.TryPairLayer(layer, out _, out var target) && Binder(this.Body, layer) is >= 0 and var binder && PairBinder.Qualifies(this.Body.Binders[binder].Admitted)
+            ? MirTypes.Premised(types, this.Body, target) : null;
+    }
+
     /// <summary>Gets whether a position of a case Type is there under the selected view: a Struct's or Enum's pair slot keeps its layer in every
     /// case and an Item's in the owner case (<see cref="TyCtxt.CaseType"/>), whose own Origin only a borrow case has (SPEC 8.1.2, 8.15.2).</summary>
     /// <param name="position">A position of a Type of the selected body.</param>
@@ -215,8 +247,13 @@ internal sealed class MirCases(TyCtxt types)
     /// (<see cref="Type"/>) or its Place's (<see cref="TypeOf(MirPlace)"/>), the one form every case reader of an operand takes.</summary>
     /// <param name="operand">An operand of the selected body.</param>
     /// <returns>The case Type.</returns>
-    internal BoundType TypeOf(in MirOperand operand)
-        => operand.Kind == MirOperandKind.Const ? this.Type(this.Body.Consts[operand.Arg].Type) : this.TypeOf(operand.Place);
+    internal BoundType TypeOf(in MirOperand operand) => this.Type(this.Stated(operand));
+
+    /// <summary>Gets the Type of an operand as the selected body states it, before its case (<see cref="TypeOf(in MirOperand)"/>).</summary>
+    /// <param name="operand">An operand of the selected body.</param>
+    /// <returns>The Type.</returns>
+    internal BoundType Stated(in MirOperand operand)
+        => operand.Kind == MirOperandKind.Const ? this.Body.Consts[operand.Arg].Type : this.Stated(operand.Place);
 
     /// <summary>Gets what a PairLayer step of the selected body is under the selected view (SPEC 13.5.5): the Place it applies to itself
     /// in the owner case, else the referent of the reference or object handle that Place stores in the case. The Place selected has the
@@ -290,6 +327,20 @@ internal sealed class MirCases(TyCtxt types)
                 target.IsObjectBorrow ? adapt.Place : operands[adapt.Start].Place,
                 target),
         };
+    }
+
+    // Each case's target as the selected body's premises make it, its own layers in the cases of the list (`T is t/U`), so a list says all that it reads.
+    private void Store(Span<PairCase> cases)
+    {
+        foreach (ref var at in cases)
+        {
+            at = at with { Stored = MirTypes.Premised(types, this.Body, at.Target.Type) };
+        }
+
+        foreach (ref var at in cases)
+        {
+            at = at with { Stored = types.CaseType(at.Stored!, cases) };
+        }
     }
 
     // A Place's Type as the validated body states it for a case reader (TypeOf's): none is an InternalInvariant.

@@ -191,7 +191,7 @@ public sealed partial class FunctionCodegenTest
         Assert.Equal(4, LeavesOf(shims).Length); // equals, which same and beside share, and compare, each at two lengths.
     }
 
-    // SPEC 13.4, 3.2.1, 8.15.1 (PLAN G4305): a Closure that keeps nothing is another Type in each instance by its context alone, so is a Tuple over it. Fail-before: the second currency was
+    // SPEC 13.4, 3.2.1, 8.15.1 (PLAN G4305): a Closure that keeps nothing is another Type in each instance by its context alone, and a function item by its length, so is a Tuple over it. Fail-before: the second currency was
     // compared in the first one's unit (false false ..), and beside a Type parameter a valid program was InternalInvariant_Kd.
     [Fact]
     public void ATupleOverAClosureHasItsShimInEachInstance()
@@ -225,13 +225,16 @@ public sealed partial class FunctionCodegenTest
                 U is Copy
                 let unit = func () -> i32 => T.unit()
                 return (Price.init(unit, x), tail) == (Price.init(unit, y), tail)
+            func size<length N>() -> i32 => N@i32
+            func sized<length N>(x: i32, y: i32) -> bool => (Price.init(size<N>, x), 1) == (Price.init(size<N>, y), 1)
             Console.writeLine("\(same<Yen>(5, 6)) \(same<Euro>(5, 6)) \(same<Yen>(5, 5)) \(same<Euro>(5, 105))")
             Console.writeLine("\(beside<Yen, i32>(5, 6, 1)) \(beside<Euro, i32>(5, 6, 1)) \(beside<Yen, bool>(5, 5, true)) \(beside<Euro, bool>(5, 105, true))")
+            Console.writeLine("\(sized<1>(5, 6)) \(sized<10>(5, 6)) \(sized<1>(5, 5)) \(sized<10>(5, 15))")
             """;
-        var text = ScalarEmissionTest.EmitFixture("ComparisonContext", Source, "false true true false\nfalse true true false\n");
+        var text = ScalarEmissionTest.EmitFixture("ComparisonContext", Source, "false true true false\nfalse true true false\nfalse true true false\n");
         var shims = ShimsOf(GeneratedIr.Parse(text), text);
-        Assert.Equal(6, shims.Count(static x => CallCount(x) > 0)); // same at two currencies, beside at two currencies and two remarks.
-        Assert.Equal(6, LeavesOf(shims).Length);
+        Assert.Equal(8, shims.Count(static x => CallCount(x) > 0)); // same at two currencies, beside at two currencies and two remarks, sized at two lengths.
+        Assert.Equal(8, LeavesOf(shims).Length);
     }
 
     // SPEC 13.4, 8.1.1, 8.15.1 (PLAN G4305): an application over a closed Type, `s/i32`, is another Type in an instance that holds and in one that borrows, so
