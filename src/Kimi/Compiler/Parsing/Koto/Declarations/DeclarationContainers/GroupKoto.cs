@@ -105,7 +105,7 @@ public sealed class GroupKoto : DeclarationContainerKoto
 
             var context = reader.TakeContext();
             var groupKoto = this.GetOrAddDeclarationContainer(name, TokenKind.Group, context, token.Span, codeContext: reader.CodeContext);
-            reader.Declare(groupKoto, nameSpan, reader.PreviousSyntaxEnd, context.ModifierKind, context.AttributeKoto);
+            reader.Declare(groupKoto, tokenKind, nameSpan, reader.PreviousSyntaxEnd, context.ModifierKind, context.AttributeKoto);
             groupKoto.AddFragment(context.AttributeKoto);
             // SPEC 6.1.1: without an access word it states none.
             if (context.ModifierKind != ModifierKind.NoModifier && groupKoto.AddHeader(context.ModifierKind, null, null))

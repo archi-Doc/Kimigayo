@@ -447,6 +447,35 @@ public partial class Project
         return compilation.ConditionsOf(compilation.Kotonoha) is { Count: > 0 } values ? values : null;
     }
 
+    /// <summary>Gives the dependencies that the project's own sources can name, as a check of the selected target reads and prepares them, without one.</summary>
+    /// <param name="source">What reads the project's inputs.</param>
+    /// <param name="cancellationToken">Cancels the resolution of the graph.</param>
+    /// <returns>The dependencies by their names: those of the tests, too, unless one of these alone keeps their graph from being resolved; none where no graph is, which a check says.</returns>
+    internal DirectDependency[] Dependencies(CheckInputSource source, CancellationToken cancellationToken)
+    {
+        if (this.ProjectFile.SelectTarget(this.KimiOptions.Target).Target is not { } target ||
+            new ProjectInputs(this, target, CheckMode.Test, source, cancellationToken) is not { Invalid.Count: 0, Resolution: { } resolution } ||
+            (resolution.Test.IsResolved ? resolution.Test : resolution.Product) is not { IsResolved: true } graph)
+        {
+            return [];
+        }
+
+        var compilation = new Compilation(this.kimigayo, this);
+        _ = compilation.Prepare(target, graph);
+        return
+        [
+            .. from edge in graph.Nodes[0].Edges
+               let input = Array.Find(graph.Nodes, x => x.Key == edge.Value)!.Input
+               let folder = Path.GetDirectoryName(input.Path)!
+               let module = compilation.FindReference(compilation.Kotonoha, edge.Key)
+               select new DirectDependency(
+                   edge.Key,
+                   !this.ProjectFile.Dependencies.ContainsKey(edge.Key),
+                   [.. input.Sources.Select(x => SourceIdentity.FromPath(Path.Combine(folder, x.LogicalPath)))],
+                   module is null ? null : compilation.ConditionsOf(module)),
+        ];
+    }
+
     /// <summary>Publishes the IR and manifest of an accepted compilation through the generation entry, or gives the Emission result, which
     /// is rendered where the service renders: the generation records, the publication failure, or, for an exception publication does not
     /// classify (a broken contract code generation throws among them), the Faulted result as the front end's (DIAGNOSTICS rule 9;

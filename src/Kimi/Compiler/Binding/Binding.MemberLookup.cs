@@ -280,7 +280,7 @@ public sealed partial class Binding
                 return null;
             }
 
-            if (formed.OriginArguments.Count != (group.Schema?.Origins.Count ?? 0) || formed.OriginArguments.Contains(null!))
+            if (LeavesSlotOpen(formed))
             {
                 this.Record(member.Left, BindingRequirement.Unsupported, []);
                 return null;
