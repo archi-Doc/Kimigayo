@@ -44,7 +44,7 @@ public sealed partial class McpApplyTest
         var asked = this.Ready(s3).Request!;
         var call = this.applies.Apply(asked, null, CancellationToken.None);
         var (text, json) = AnswerPage.Cut(ApplyAnswer.Create(asked, call, null, this.client), out _);
-        Assert.Equal($"APPLIED: 1 document written, 1 deleted. The files are candidate {s3} now, which was ACCEPTED.\nProject {asked.Project}. Files are named from {asked.Project[..^"/App.kimiproj".Length]}.\n\nDOCUMENTS (2):\nA.kimi: written\nB.kimi: deleted\n", text);
+        Assert.Equal($"APPLIED: 1 document written, 1 deleted. The files are candidate {s3} now, which was ACCEPTED.\nProject {asked.Project}. Files are named from {asked.Project[..^"/App.kimiproj".Length]}.\n\nDOCUMENTS (2) that candidate {s3} changes:\nA.kimi: written\nB.kimi: deleted\n", text);
         McpTestClient.AssertForms(JsonElement.Parse(json), text, AnswerPage.Maximum, "apply");
         Assert.Equal((2, 3), (this.client.Answers, call.Candidate.Project.Known.NumberOf(this.In("A.kimi"))));
     }

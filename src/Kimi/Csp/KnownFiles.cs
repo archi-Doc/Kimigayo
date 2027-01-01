@@ -49,7 +49,7 @@ internal sealed class KnownFiles
         }
 
         this.last = state;
-        var (changes, told) = (state.Since(this.states).Select(x => (Change: x, Number: this.NumberOf(x.File))).ToArray(), named.ToHashSet());
+        var (changes, told) = (state.Since(this.states).Where(static x => !PathChange.Same(x.Before, x.After)).Select(x => (Change: x, Number: this.NumberOf(x.File))).ToArray(), named.ToHashSet());
 
         // A listing names files that nobody read, as where the project's settings are refused: what was known of them stays, also that they were not there.
         foreach (var file in state.States.Values.SelectMany(static x => x.Names ?? []).Select(SourceIdentity.FromPath).Where(x => state.StateOf(x) is null))

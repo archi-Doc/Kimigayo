@@ -54,7 +54,7 @@ public sealed class McpApplyAnswerTest : IAsyncLifetime
             Answer 4. State #1: the files on the disk now, the same as the candidate of this number; they are not candidate #2, which was made last.
             Project C:/shop/App.kimiproj. Files are named from C:/shop.
 
-            DOCUMENTS (3):
+            DOCUMENTS (3) that candidate #1 changes:
             Cart.kimi: made
             Old.kimi: deleted
             main.kimi: written
@@ -78,7 +78,7 @@ public sealed class McpApplyAnswerTest : IAsyncLifetime
             Answer 5. State #1: the files on the disk now, the same as the candidate of this number; they are not candidate #2, which was made last.
             Project C:/shop/App.kimiproj. Files are named from C:/shop.
 
-            DOCUMENTS (3):
+            DOCUMENTS (3) that candidate #1 changes:
             Cart.kimi had what the candidate has
             Old.kimi had what the candidate has
             main.kimi had what the candidate has
@@ -110,7 +110,7 @@ public sealed class McpApplyAnswerTest : IAsyncLifetime
             Answer 3. State #2: the files on the disk now; they are not candidate #1, which was made last.
             Project C:/shop/App.kimiproj. Files are named from C:/shop.
 
-            DOCUMENTS (1):
+            DOCUMENTS (1) that candidate #1 changes:
             main.kimi: written
 
             CHANGED (1) on the disk since you were last told of each:
@@ -141,7 +141,7 @@ public sealed class McpApplyAnswerTest : IAsyncLifetime
             Answer 3. State #2: the files on the disk now; they are not candidate #1, which was made last.
             Project C:/shop/App.kimiproj. Files are named from C:/shop.
 
-            DOCUMENTS (3):
+            DOCUMENTS (3) that candidate #1 changes:
             t.kimi: NOT written: the system reported: The disk is full
             Old.kimi: NOT deleted: the writing did not come to it
             main.kimi: written
@@ -178,7 +178,7 @@ public sealed class McpApplyAnswerTest : IAsyncLifetime
             Answer 3. State #1: the files on the disk now, the same as the candidate of this number.
             Project C:/shop/App.kimiproj. Files are named from C:/shop.
 
-            DOCUMENTS (2):
+            DOCUMENTS (2) that candidate #1 changes:
             Old.kimi: MISSING: its text is in Old.kimi.*.old
             main.kimi: written
 
@@ -210,7 +210,7 @@ public sealed class McpApplyAnswerTest : IAsyncLifetime
             Answer 4. State #3: the files on the disk now.
             Project C:/shop/App.kimiproj. Files are named from C:/shop.
 
-            DOCUMENTS (2):
+            DOCUMENTS (2) that candidate #2 changes:
             Cart.kimi is neither what state #1 nor what candidate #2 has
             main.kimi has the text of state #1 again; you last knew it as in candidate #2
 
@@ -245,7 +245,7 @@ public sealed class McpApplyAnswerTest : IAsyncLifetime
             Answer 4. State #1: the files on the disk now; they are not candidate #2, which was made last.
             Project C:/shop/App.kimiproj. Files are named from C:/shop.
 
-            DOCUMENTS (1):
+            DOCUMENTS (1) that candidate #2 changes:
             main.kimi changed, and answer 3 told it, after answer 2, from which this request comes
 
             WHAT STANDS (1), - lines as you last knew them, + lines as they are now:
@@ -437,6 +437,30 @@ public sealed class McpApplyAnswerTest : IAsyncLifetime
         Assert.Equal(mark ? [0xEF, 0xBB, 0xBF] : "pub"u8.ToArray(), File.ReadAllBytes(this.At("main.kimi"))[..3]);
         Assert.StartsWith("APPLIED: 1 document written.", text, StringComparison.Ordinal);
         Assert.Contains("\nmain.kimi: written\n", text, StringComparison.Ordinal);
+    }
+
+    // What a conflict tells of a document that stands as the client knew it already is no news: a request that was handed out meanwhile stays good, also for one that is still not there.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WhatIsToldAgainDoesNotAge(bool gone)
+    {
+        var s0 = await this.Take();
+        var s1 = await this.Edit(s0, new { document = "Old.kimi", content = "// one\n" });
+        if (gone)
+        {
+            File.Delete(this.At("Old.kimi"));
+        }
+        else
+        {
+            this.Write("Old.kimi", "// mine\n");
+        }
+
+        var s2 = await this.Take();
+        var (json, _) = await this.Try(s2, gone ? new { document = "Old.kimi", create = "// two\n" } : new { document = "Old.kimi", content = "// two\n" });
+        Assert.Equal("Conflict", (await this.Apply(s0, s1, ["Old.kimi"], [], 2)).Json.GetProperty("failure").GetString());
+        Assert.Equal("Applied", (await this.Send(json.GetProperty("apply"))).Json.GetProperty("applied").GetString());
+        Assert.Equal("// two\n", this.Text("Old.kimi"));
     }
 
     // At most three are named in a sentence; the lists have them all.
@@ -748,7 +772,7 @@ public sealed class McpApplyAnswerTest : IAsyncLifetime
         Assert.StartsWith("APPLIED: 300 documents written. The files are candidate #1 now, which was ACCEPTED.\n", this.Neutral(text), StringComparison.Ordinal);
         var shown = json.GetProperty("documents").GetProperty("items").GetArrayLength();
         Assert.InRange(shown, 80, 170);
-        Assert.Contains($"\nDOCUMENTS (300, the first {shown}):\n", text, StringComparison.Ordinal);
+        Assert.Contains($"\nDOCUMENTS (300, the first {shown}) that candidate {s3} changes:\n", text, StringComparison.Ordinal);
         Assert.Contains("\nCHECKED (2), what", text, StringComparison.Ordinal);
         Assert.Contains("\nNOT CHECKED (1): none is listed, for lack of room.\n", text, StringComparison.Ordinal);
         Assert.Equal(0, (await this.client.TryAsync(new { project = "App.kimiproj" })).Json.GetProperty("changed").GetProperty("count").GetInt32()); // What the apply wrote is known, listed or not.
