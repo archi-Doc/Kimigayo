@@ -458,7 +458,7 @@ public sealed partial class MirBorrowsTest
         Assert.Equal(whole, Cells(string.Concat(parts)));
     }
 
-    // SPEC 15.6 (PLAN G4406): a `Handler<X>` names X in the signature of its callable alone, so a button that stores one of its source's events keeps no event by it, and it carries no Loan there: `word` is written while the
+    // SPEC 15.6 (PLAN G4406): a `Handler<X>` names X in the signature of its callable alone, so a button that stores one of its source's events carries no Loan by it: `word` is written while the
     // handler is used. What the button stores beside it, an event of another source or the source, is lent (6:5); in the twin it is read before. Fail-before: an exception where the button keeps another projection.
     [Theory]
     [InlineData(false, "<S is Source>", "HANDLER", "", "Button<KEYS>", "GIVEN", "let handler = button.handler@move", RunHandler, "")]
@@ -470,7 +470,7 @@ public sealed partial class MirBorrowsTest
     [InlineData(false, "<S is Source, N is Source>", "HANDLER", "N.(Source).Event", "Button<KEYS, KEYS>", "GIVEN, w", "let handler = button.handler@move\n    Console.writeLine(button.beside)", RunHandler, "")]
     [InlineData(false, "<S is Source>", "HANDLER", "S", "Button<KEYS>", "GIVEN, KEYS.init(w, w)", "let handler = button.handler@move\n    let beside = button.beside@move", RunHandler + "\n    Console.writeLine(beside.name)", "6:5")]
     [InlineData(false, "<S is Source>", "HANDLER", "S", "Button<KEYS>", "GIVEN, KEYS.init(w, w)", "let handler = button.handler@move\n    let beside = button.beside@move\n    Console.writeLine(beside.name)", RunHandler, "")]
-    public void APartThatOnlyASignatureNamesIsInNoLoan(bool met, string slots, string handler, string beside, string whole, string made, string taken, string used, string conflict)
+    public void AValueCarriesNoLoanWhereOnlyASignatureNamesAPart(bool met, string slots, string handler, string beside, string whole, string made, string taken, string used, string conflict)
     {
         string Made(string given, string keys) => $"{whole}.init({made})".Replace("GIVEN", $"Handler<ref{{{given}}}/string>.init(func [] (x: ref{{{given}}}/string) -> i32 => 1)", StringComparison.Ordinal).Replace("KEYS", keys, StringComparison.Ordinal);
         const string Met = "Keys{k: p and q, m: p}";
@@ -509,6 +509,64 @@ public sealed partial class MirBorrowsTest
                 {{(met ? $"let build: {built} = func [count] {built} => {Made("p and q", Met)}\n    return build(w, w)" : $"return {Made("w", "KEYS")}")}}
 
             """.Replace("HANDLER", "Handler<S.(Source).Event>", StringComparison.Ordinal).Replace("KEYS", "Keys{k: w, m: w}", StringComparison.Ordinal)));
+    }
+
+    // SPEC 15.6, 15.6.1 (PLAN G4406; DECISIONS R7-M634): but a call that is given a `Filter<X>` passes Loans on at X: what `last` gives back of a button's filter is lent what the button's event is (6:5), where the button names the event by its
+    // source, or by what a lender lends at the button's own Origin, as where it has a parameter for it (the first row). None where the word that is written stands at another Origin of the source, or where the event is not read again (the twin of
+    // each row). Fail-before: an exception where the button keeps another projection or asks a lender, and a false conflict at the fourth row.
+    [Theory]
+    [InlineData("<E>", "E", "", "Button<Option<ref{w}/string>>", "w", "6:5")]
+    [InlineData("<S is Source>", "S.(Source).Event", "", "Button<Keys{k: w, m: w}>", "w", "6:5")]
+    [InlineData("<S is Source, N is Source>", "S.(Source).Event", "N.(Source).Event", "Button<Keys{k: w, m: w}, Mouse>", "w", "6:5")]
+    [InlineData("<S is Source>", "S.(Source).Event", "", "Button<Keys{k: f, m: w}>", "f", "")]
+    [InlineData("<S is Source, N is Source>", "S.(Source).Event", "N.(Source).Event", "Button<Keys{k: f, m: w}, Mouse>", "f", "")]
+    [InlineData("<L is Lender> {origin b}", "L.(Lender).Lent{b}", "", "Button<Shelf>{w}", "w", "6:5")]
+    [InlineData("<L is Lender, N is Source> {origin b}", "L.(Lender).Lent{b}", "N.(Source).Event", "Button<Shelf, Mouse>{w}", "w", "6:5")]
+    public void ACallPassesLoansOnWhereOnlyASignatureNamesAPart(string slots, string named, string beside, string whole, string lent, string conflict)
+    {
+        string Program(string shown) => $$"""
+            public func main()
+                let first = "first \(0)"
+                var word = "key \(1)"
+                var button = build(word@ref, first@ref)
+                let event = last(button.part@uniq, .None)
+                word = "other \(2)"
+                show({{shown}}, first@ref)
+            func last<X>(filter: uniq/Filter<X>, old: X) -> X
+                let label = "seen \(1)"
+                var both = filter@follow.pick(label@ref, old@move)
+                return both.1@move
+            func show(event: Option<ref/string>, word: ref/string)
+                match event
+                    .Some(let text) => Console.writeLine(text)
+                    .None => Console.writeLine(word)
+            contract Source
+                associate Event
+            contract Lender
+                associate Lent{origin e}
+            struct Mouse
+                Self is Source
+                associate Source.Event is i32
+            struct Shelf
+                Self is Lender
+                associate Lender.Lent{origin e} is Option<ref{e}/string>
+            struct Keys {origin k, origin m}
+                Self is Source
+                associate Source.Event is Option<ref{k}/string>
+                let name: ref{k}/string
+                let more: ref{m}/string
+            struct Filter<X>
+                public let pick: (x: ref/string, y: X) -> (ref{x}/string, X)
+                public init(pick: (x: ref/string, y: X) -> (ref{x}/string, X)) => self.pick = pick@move
+            struct Button{{slots}}
+                public var part: Filter<{{named}}>
+            {{(beside.Length == 0 ? string.Empty : $"    public let beside: Option<{beside}> = .None\n")}}    public init(part: Filter<{{named}}>) => self.part = part@move
+            func build(w: ref/string, f: ref/string) -> {{whole}}
+                return {{whole}}.init(Filter<Option<ref{{{lent}}}/string>>.init(func [] (x: ref/string, y: Option<ref{{{lent}}}/string>) -> (ref{x}/string, Option<ref{{{lent}}}/string>) => (x, y)))
+
+            """;
+        Assert.Equal(conflict, Cells(Program("event")));
+        Assert.Equal(string.Empty, Cells(Program(".None")));
     }
 
     // What a stored projection is at the value's Type, not what its subject names, is stored: a number, a string that is owned. The Origins that `ByLine`, `Checks`

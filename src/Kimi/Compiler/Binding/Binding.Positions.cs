@@ -290,8 +290,8 @@ public sealed partial class Binding
             map.Set(this.PositionsOf(stored).Count, this.partPairs);
             for (var i = 0; written is not null && i < map.Count; i++)
             {
-                // No position reads as one behind a raw layer: only a layer that states no Origin, one that Binding left unbound, and what a callable's signature alone names stand for none.
-                if (map.Starts[i] == map.Starts[i + 1] && this.Listed(stored).Positions[i] is { Joins: true, Held: true, Origin: not { Kind: OriginKind.Unbound } } place)
+                // No position reads as one behind a raw layer: only a layer that states no Origin, and one that Binding left unbound, stands for none.
+                if (map.Starts[i] == map.Starts[i + 1] && this.Listed(stored).Positions[i] is { Joins: true, Origin: not { Kind: OriginKind.Unbound } } place)
                 {
                     this.Unplaced($"`{place.Origin?.Name ?? place.Hidden!.ToString()}` of `{stored}` stands at no position of `{type}`, whose declaration stores `{written}` (InternalInvariant).");
                 }
@@ -903,12 +903,7 @@ public sealed partial class Binding
         var argument = this.ArgumentOf(whole, written);
         if (argument < 0 && written.Kind == BoundTypeKind.AssociatedProjection && this.keptReady && !this.Grows(whole.Type))
         {
-            // No declaration keeps what a callable's signature alone names (KeptSlot), and no Loan is there.
-            if (OriginPlace.Holds(at.Layers))
-            {
-                this.Unplaced($"`{whole.Self}` stores `{written}`, which its declaration does not keep (InternalInvariant).");
-            }
-
+            this.Unplaced($"`{whole.Self}` stores `{written}`, which its declaration does not keep (InternalInvariant).");
             return;
         }
 
