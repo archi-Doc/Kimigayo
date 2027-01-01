@@ -19,7 +19,8 @@ internal sealed partial class MirBorrows
     private readonly List<int> placeSpots = []; // By graph and place: the spots there; ~spot for the storage of the spot's group alone (Placed).
     private readonly List<int> placeEnds = []; // Where each place's spots end.
     private readonly List<(BindingSymbol? Drop, BoundType Part)> dropBodies = []; // The `drop` bodies of a destruction, null for an erased one.
-    private readonly Dictionary<(BoundType Type, PairCase[] Cases), (SlotRun Run, bool Deep)> bodiesOf = []; // By numbered Type and the view's cases of what it reads.
+    private readonly Dictionary<(BoundType Type, PairCase[] Cases), (SlotRun Run, bool Deep, bool Spares)> bodiesOf = []; // By numbered Type and the view's cases of what it reads.
+    private readonly HashSet<BoundOrigin?> bodyOrigins = []; // DropBodies: what the bodies of one destruction are given.
     private Delivery[] deliveries = []; // By location.
     private bool deep; // Whether a graph of the location that is checked is undecided past a walk's bound (R4-M153), read and reset by Check.
     private bool limit; // Whether one is a form that is not classified (R4-M154), likewise.
@@ -112,7 +113,7 @@ internal sealed partial class MirBorrows
     // one of its own is not among them.
     private bool Destroys(BoundType part, BoundType whole, MirPlace place, SourceRef site)
     {
-        var ((start, count), deep) = this.DropBodies(part);
+        var ((start, count), deep, _) = this.DropBodies(part);
         for (var i = start; i < start + count; i++)
         {
             var flow = this.Flow(this.FormFlow(this.dropBodies[i].Drop, this.dropBodies[i].Part, whole, site));
@@ -160,8 +161,9 @@ internal sealed partial class MirBorrows
         return CollectionsMarshal.AsSpan(this.placeSpots)[start..this.placeEnds[place]];
     }
 
-    // The `drop` bodies that destroying a value of a numbered Type runs, in order.
-    private (SlotRun Run, bool Deep) DropBodies(BoundType type)
+    // The `drop` bodies that destroying a value of a numbered Type runs, in order; whether a part lies past the walk's bound, and whether a Loan can stand at
+    // a position that none of the bodies is given.
+    private (SlotRun Run, bool Deep, bool Spares) DropBodies(BoundType type)
     {
         if (this.bodiesFor != (this.body.Key.Decl, this.program.Version))
         {
@@ -177,7 +179,22 @@ internal sealed partial class MirBorrows
             this.entered.Clear();
             var bodies = new Bodies(this);
             MirTypes.Destruction(types, type, cases.View, ref bodies);
-            run = (new(start, this.dropBodies.Count - start), MirDepths.StaysPast(this.entered));
+            this.bodyOrigins.Clear();
+            foreach (var (_, part) in CollectionsMarshal.AsSpan(this.dropBodies)[start..])
+            {
+                foreach (ref readonly var at in types.Positions(part))
+                {
+                    this.bodyOrigins.Add(types.PlaceOrigin(at));
+                }
+            }
+
+            var spares = false;
+            foreach (ref readonly var at in types.Positions(type))
+            {
+                spares |= at.Held && !this.bodyOrigins.Contains(types.PlaceOrigin(at));
+            }
+
+            run = (new(start, this.dropBodies.Count - start), MirDepths.StaysPast(this.entered), spares);
         }
 
         return run;

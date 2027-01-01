@@ -13,7 +13,7 @@ namespace Kimi.Compiler.Mir;
 // the own bit stands for the components without a path, as a Tuple's does.
 // Input: the paths, the view, the maps of positions (Reaching's Compose), how a destruction accesses a Type (MirBorrows.Accesses' Destruction).
 // Output: by path, the positions of its local that its own bit stands for (Shown), of a use and of a destruction, and whether those of a use are all of
-// its Type's (IsWhole); by Drop, the paths that it uses (dropUses), whose locals are told apart: a `drop` may be given some of their positions alone.
+// its Type's (IsWhole); by Drop, the paths that it uses (dropUses), whose locals are told apart where their `drop`s are not given every position.
 // Invariants: each is formed once for a path and a view, where it is first asked; a warm view allocates nothing.
 // Must not: number a path, say where a part is initialized (MirInit), or read a state.
 internal sealed partial class MirBorrows
@@ -222,7 +222,10 @@ internal sealed partial class MirBorrows
     private void Use(int first, int end)
     {
         this.dropUses.Add(new(first, end, Asks: false));
-        this.TellApart(moves.Paths[first].Local);
+        if (this.TypeAt(first) is { } type && this.DropBodies(types.Numbered(type)).Spares)
+        {
+            this.TellApart(moves.Paths[first].Local);
+        }
     }
 
     /// <summary>What a Drop uses: the paths [First, End), and whether only where they may be initialized (<see cref="MirInit.Ask"/>).</summary>
