@@ -130,7 +130,7 @@ public sealed partial class MirOriginsTest
     private const string HolderP = "struct Holder {origin a}\n    public let p: ref{a}/i32\n";
 
     // A comparison's region row in a Field initializer (DECISIONS G492-a (iii); its judged twins are MirBorrowsTest's vfic, vficn).
-    private const string ComparisonUtil = "group Util\n    public func idf(w: ref{origin a}/i64) -> ref{a}/i64 => w\n";
+    private const string ComparisonUtil = "group Util\n    public func idf(w: ref/i64) -> ref{w}/i64 => w\n";
 
     private const string ComparisonInit = "struct Holder {origin a}\n    public let p: ref{a}/i64\n    public var n: i32 = if true\n" +
         "        let v: i64 = 1\n        var x = v@ref\n        var y = x\n";

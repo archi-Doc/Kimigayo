@@ -12,8 +12,8 @@ public partial class LocalRegionInferenceTest
     private const string GivenTypes = "struct View {origin x}\n    Self is Copy\n    public let at: ref{x}/i32\n    public init(at: ref{x}/i32) => self.at = at\n" +
         "struct Join {origin l, origin r}\n    Self is Copy\n    public let at: ref{l}/i32\n    public let by: ref{r}/i32\n    public init(at: ref{l}/i32, by: ref{r}/i32)\n        self.at = at\n        self.by = by\n" +
         "struct Same {origin l, origin r}\n    l outlives r\n    r outlives l\n    public let at: ref{l}/i32\n    public let by: ref{r}/i32\n    public init(at: ref{l}/i32, by: ref{r}/i32)\n        self.at = at\n        self.by = by\n" +
-        "struct Take {origin x}\n    public let on: (ref{x}/i32) -> i32\n    public init(on: (ref{x}/i32) -> i32) => self.on = on@move\nfunc wrap(on: (ref{origin p}/i32) -> i32) -> Take{p} => Take.init(on@move)\n" +
-        "func both(at: ref{origin p}/i32, by: ref{p}/i32) -> ref{p}/i32 => at\nfunc held(x: Option<ref{origin p}/i32>, y: ref{p}/i32) -> Take{p} => $abort(\"no\")\n";
+        "struct Take {origin x}\n    public let on: (ref{x}/i32) -> i32\n    public init(on: (ref{x}/i32) -> i32) => self.on = on@move\nfunc wrap {origin p} (on: (ref{p}/i32) -> i32) -> Take{p} => Take.init(on@move)\n" +
+        "func both {origin p} (at: ref{p}/i32, by: ref{p}/i32) -> ref{p}/i32 => at\nfunc held {origin p} (x: Option<ref{p}/i32>, y: ref{p}/i32) -> Take{p} => $abort(\"no\")\n";
 
     private const string GivenMain = "public func main() => ()\n";
 
@@ -86,7 +86,7 @@ public partial class LocalRegionInferenceTest
     [InlineData("twice-i", "func f(a: ref/i32, b: ref/i32) -> i32\n    let v: ref/i32\n    v = a\n    v = b\n    return 0\n", "ReassignedLet_Kd: v = b")]
     [InlineData("failed-one-i", "func f(c: bool, a: ref/i32, b: ref/i32) -> i32\n    let v: ref/i32\n    if c\n        v = b\n    else\n        v = nosuch(a)\n    let w: Option<ref{v}/i32> = .Some(a)\n    return 0\n", "UnresolvedBinding_Kd: v = nosuch(a)")]
     [InlineData("failed-other-i", "func f(c: bool, a: ref/i32, b: ref/i32) -> ref{a}/i32\n    let v: ref/i32\n    if c\n        v = b\n    else\n        v = nosuch(a)\n    return v\n", "UnresolvedBinding_Kd: v = nosuch(a) | UnprovenOriginRelation_Kd: return v")]
-    [InlineData("failed-call-i", "func each<F>(n: i32, on: uniq/F)\n    F is Callable<uniq, (i32) -> ()>\n    for i in 0..n => on(i)\nfunc f(a: ref/i32, list: uniq/Array<ref{origin k}/i32>)\n    a outlives k\n    let v: ref/i32\n    v = nosuch\n    var add = func [v, list@move] (i: i32) => list.append(v)\n    each(3, add@uniq)\n", "UnresolvedBinding_Kd: v = nosuch")]
+    [InlineData("failed-call-i", "func each<F>(n: i32, on: uniq/F)\n    F is Callable<uniq, (i32) -> ()>\n    for i in 0..n => on(i)\nfunc f {origin k} (a: ref/i32, list: uniq/Array<ref{k}/i32>)\n    a outlives k\n    let v: ref/i32\n    v = nosuch\n    var add = func [v, list@move] (i: i32) => list.append(v)\n    each(3, add@uniq)\n", "UnresolvedBinding_Kd: v = nosuch")]
     public void AnAssignmentInitializesALocalWhereverItStands(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, GivenTypes + program + GivenMain, records);
 

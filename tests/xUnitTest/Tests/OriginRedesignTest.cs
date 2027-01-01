@@ -89,13 +89,13 @@ public partial class OriginRedesignTest
     [InlineData("struct Wrong\n    let a: ref{source}/i32\n    let b: ref{souce}/i32")]
     [InlineData("struct Wrong\n    let a: ref{source}/i32")]
     [InlineData("struct Wrong {origin source}\n    let a: ref{souce}/i32")]
-    [InlineData("func f(x: V<i32>{origin v}, y: V<i32>{origin v}) => ()")]
-    [InlineData("func f(x: V<i32>{origin x}) => ()")]
+    [InlineData("func f {origin v, origin v} (x: V<i32>{v}, y: V<i32>{v}) => ()")]
+    [InlineData("func f {origin x} (x: V<i32>{x}) => ()")]
     [InlineData("func f(callback: (ref{fresh}/i32) -> ()) => ()")]
     [InlineData("func f(x: ref/i32, y: ref/i32, z: ref/i32) -> ref{y}/i32\n    x outlives y and z\n    return x")]
     [InlineData("func f(x: ref/i32)\n    let a: V<i32>{origin v} = $abort(\"a\")\n    let b: V<i32>{origin v} = $abort(\"b\")")]
     [InlineData("struct Marker {origin a}\nfunc shorten {origin r} (x: Marker) -> Marker{r}\n    x.a outlives r\n    return x")]
-    [InlineData("func f(x: ref{origin a}/i32)\n    let a = 1\n    var pending: ref{a}/i32")]
+    [InlineData("func f {origin a} (x: ref{a}/ref{a}/i32)\n    let a = 1\n    var pending: ref{a}/i32")]
     public void RejectsInvalidOriginDeclarations(string source)
     {
         var c = Compilation.CreateForTest();

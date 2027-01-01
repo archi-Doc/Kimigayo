@@ -48,10 +48,10 @@ public class SingleSlotBindingTest
     }
 
     [Theory]
-    [InlineData(Pair + "func f(x: P{origin a}) => ()")]
-    [InlineData("struct Plain\nfunc f(x: Plain{origin a}) => ()")]
-    [InlineData("func f<T>(x: T{origin a}) => ()")]
-    [InlineData("func f<T>(x: Option<ref{origin b}/T>{origin a}) => ()")]
+    [InlineData(Pair + "func f(x: P{static}) => ()")]
+    [InlineData("struct Plain\nfunc f(x: Plain{static}) => ()")]
+    [InlineData("func f<T>(x: T{static}) => ()")]
+    [InlineData("func f<T>(x: Option<ref/T>{static}) => ()")]
     [InlineData(Projection + "func f(x: ref/i32) -> Pack.Item{static} => $abort(\"u\")")]
     [InlineData(Projection + "func f(x: ref/i32) -> Option<Pack.Item{static}> => .None")]
     [InlineData(Cursor + "func g(y: ref/i32) -> Cursor{y}.Item{y} => $abort(\"u\")")]

@@ -411,7 +411,7 @@ public partial class OriginRedesignTest
     [InlineData("func g(r: ref/i32, y: ref/i32, h: (ref{r}/i32) -> i32) -> i32\n    var kSlot: Option<Ink{origin k}> = .None\n    let f: (ref{k}/i32) -> i32 = h@move\n    return f(y)", "UnprovenOriginRelation_Kd 3:34")] // 15.4.4: a region of the body, read as a `var` local's
     [InlineData("func g(r: ref/i32, h: (i32) -> Option<ref{r}/i32>) -> Option<ref{r}/i32>\n    var kSlot: Option<ref{origin k}/i32> = .None\n    let f: (i32) -> Option<ref{k}/i32> = h@move\n    return f(1)", "")]
     [InlineData("func g(r: ref/i32, h: (i32) -> Option<ref{r}/i32>) -> Option<ref{static}/i32>\n    var kSlot: Option<ref{origin k}/i32> = .None\n    let f: (i32) -> Option<ref{k}/i32> = h@move\n    return f(1)", "UnprovenOriginRelation_Kd 4:12")]
-    [InlineData("func g(r: ref/i32) -> i32\n    let c: (Option<() -> Option<Kept{k}>>, Option<Kept{origin k}>) = (.None, .None)\n    need(c@move)\n    return 0", "")]
+    [InlineData("func g(r: ref/i32) -> i32\n    let c: (Option<() -> Option<Kept{k}>>, Option<ref{origin k}/i32>) = (.None, .None)\n    need(c@move)\n    return 0", "")]
     [InlineData("func g(r: ref/i32) -> i32\n    let c: (Option<Cur{origin k}>, Option<() -> Option<Kept{k}>>) = (.None, .None)\n    need(c@move)\n    return 0", "")]
     [InlineData("func g(r: ref/i32) -> i32\n    let c: (Option<Cur{origin k}>, Option<() -> Option<Kept{k}>>) = (.Some(Cur.init(r)), .None)\n    return 0", "UnprovenOriginRelation_Kd 2:76")]
     [InlineData("func g(r: ref/i32) -> i32\n    let c: (Option<Cur{origin k}>, Option<() -> Option<Kept{k}>>) = (.None, .None)\n    let z: Option<ref{k}/i32> = .Some(r)\n    return 0", "UnprovenOriginRelation_Kd 3:39")]
@@ -512,7 +512,7 @@ public partial class OriginRedesignTest
     [InlineData("func f(q: ref/i32) -> i32\n    let g: (Option<(S{k}.Item) -> ref{k}/i32>, Option<Over{a: origin k, b: q}>) = (.None, .None)\n    var v: Option<ref{k}/i32> = .None\n    let o = owns(v)\n    return 0", "UnprovenConstraint_Kd 4:13")]
     [InlineData("func f(q: ref/i32) -> i32\n    let g: (Option<(H<(S{k}) -> i32>.Item) -> i32>, Option<Over{a: origin k, b: q}>) = (.None, .None)\n    var v: Option<ref{k}/i32> = .None\n    let o = owns(v)\n    return 0", "UnprovenConstraint_Kd 4:13")]
     [InlineData("func f(q: ref/i32) -> i32\n    let g: (Option<((S{k}) -> i32) -> i32>, Option<Over{a: origin k, b: q}>) = (.None, .None)\n    var v: Option<ref{k}/i32> = .None\n    let o = owns(v)\n    return 0", "UnprovenConstraint_Kd 4:13")]
-    [InlineData("func f(q: ref/i32) -> i32\n    let g: (Option<() -> Q{k}>, Option<Q{origin k}>) = (.None, .None)\n    var v: Option<ref{k}/i32> = .None\n    let o = owns(v)\n    return 0", "")]
+    [InlineData("func f(q: ref/i32) -> i32\n    let g: (Option<() -> Q{k}>, Option<ref{origin k}/i32>) = (.None, .None)\n    var v: Option<ref{k}/i32> = .None\n    let o = owns(v)\n    return 0", "")]
     [InlineData("func f(q: ref/i32) -> i32\n    var kSlot: Option<Con{origin k}> = .None\n    let g: Option<(Q{k}) -> i32> = .None\n    var v: Option<ref{k}/i32> = .None\n    let o = owns(v)\n    return 0", "UnprovenConstraint_Kd 5:13")]
     [InlineData("func f(q: ref/i32) -> i32\n    var kSlot: Option<Con{origin k}> = .None\n    let g: Option<(ref/i32, Cur{k}) -> Q> = .None\n    return 0", "UnprovenOriginRelation_Kd 3:40")]
     [InlineData("func f(q: ref/i32) -> i32\n    var kSlot: Option<Con{origin k}> = .None\n    let g: Option<(i32, Cur{k}) -> Q> = .None\n    return 0", "MissingOriginBinding_Kd 3:36")]
