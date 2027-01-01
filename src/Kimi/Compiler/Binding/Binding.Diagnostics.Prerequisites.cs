@@ -546,6 +546,18 @@ public sealed partial class Binding
             : whole is ArrayLiteralKoto { FillLength: { } length } ? this.FailedRead(length) : null;
     }
 
+    // The first failed source of a join (DeliveredSource); null for any other node.
+    private Koto? FirstFailedSource(Koto join)
+    {
+        Koto? failed = null;
+        for (var i = 0; failed is null && DeliversResult(join) && this.resultContexts.TryGetValue(join, out var context) && i < context.Sources.Count; i++)
+        {
+            failed = this.FailedRead(DeliveredSource(context, i));
+        }
+
+        return failed;
+    }
+
     // Whether `parent` is a group around `place` or a Place whose path's next step is `place` (NextPathStep, the one enumeration of a
     // path's forms).
     private bool BuiltOn(Koto parent, Koto place)
@@ -791,7 +803,7 @@ public sealed partial class Binding
 
         if (this.SlotProblem(node) is var problem and >= 0)
         {
-            return [node.KeyOf(this.report.Problem(problem).Requirement)];
+            return [node.KeyIn(this.compilation.StoreOf(node), this.report.Problem(problem).Requirement)];
         }
 
         this.PushPrerequisites(node, this.prerequisitePending);

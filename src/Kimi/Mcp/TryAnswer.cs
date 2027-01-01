@@ -52,6 +52,8 @@ internal sealed record TryAnswer
 
     public AnswerList<EditedItem>? Edited { get; init; }
 
+    public AnswerList<RepairItem>? Repaired { get; init; }
+
     public required AnswerList<DiagnosticItem> Diagnostics { get; init; }
 
     public AnswerList<ChangedItem>? Changed { get; init; }
@@ -60,16 +62,17 @@ internal sealed record TryAnswer
 
     /// <summary>Forms the whole answer of a check.</summary>
     /// <param name="check">The check.</param>
+    /// <param name="number">The state's number, by which its repairs are asked for.</param>
     /// <param name="project">The project.</param>
     /// <param name="below">The other projects, or null where none can use this one.</param>
     /// <param name="shown">The state that the answer compares with, its number and what differs from it; null for no comparison.</param>
-    /// <returns>The answer, without what the server's own state decides: the state's number, what is released and the requests that go on.</returns>
-    public static TryAnswer Create(SnapshotCheck check, SourceIdentity project, ProjectsBelow? below, (string Number, (string File, bool Was, bool Is)[] Changed)? shown)
+    /// <returns>The answer, without what the server's own state decides: what the state is, what is released and the requests that go on.</returns>
+    public static TryAnswer Create(SnapshotCheck check, string number, SourceIdentity project, ProjectsBelow? below, (string Number, (string File, bool Was, bool Is)[] Changed)? shown)
     {
         var units = check.Document.Units;
         var unit = units[0].Unit;
         var folder = Path.GetDirectoryName(project.Value)!;
-        var diagnostics = Merge(units, folder);
+        var diagnostics = Merge(units, number, folder);
         return new()
         {
             Accepted = check.Document.Accepted,
@@ -84,7 +87,7 @@ internal sealed record TryAnswer
             NotChecked = AnswerList<NotCheckedItem>.Of(check.NotChecked(below?.UsersOf(project) ?? []).Select(static x => new NotCheckedItem(x.Kind, x.Kind == UncheckedKind.Project ? SourceIdentity.Spelling(x.Name!) : x.Name, x.Known ? null : false))),
             LookedBelow = LookedBelow.Of(below),
             Diagnostics = AnswerList<DiagnosticItem>.Of(diagnostics),
-            Changed = shown is not var (number, changed) ? null : AnswerList<ChangedItem>.Of(changed.Select(x => new ChangedItem(Name(x.File, folder), !x.Was ? FileChange.Added : x.Is ? FileChange.Changed : FileChange.Removed))) with { Since = number },
+            Changed = shown is not var (since, changed) ? null : AnswerList<ChangedItem>.Of(changed.Select(x => new ChangedItem(Name(x.File, folder), !x.Was ? FileChange.Added : x.Is ? FileChange.Changed : FileChange.Removed))) with { Since = since },
             Files = AnswerList<FileItem>.Of(units.SelectMany(static x => x.Inputs.Select(y => (File: y, x.Unit.Mode))).GroupBy(static x => x.File.Path, SourceIdentity.PathComparer)
                 .Select(x => new FileItem(Name(x.Key, folder), x.First().File.Sha256, [.. x.Select(static y => y.Mode)]))),
         };
@@ -96,16 +99,16 @@ internal sealed record TryAnswer
     internal static string Name(string path, string folder) => SourceIdentity.Spelling(path[SourceIdentity.Under(path, folder)..]);
 
     // Two units' records are one entry where everything that is said is equal; the k-th equal one of a unit meets the k-th of the other, so none is lost.
-    private static List<DiagnosticItem> Merge(CheckUnitResult[] units, string folder)
+    private static List<DiagnosticItem> Merge(CheckUnitResult[] units, string number, string folder)
     {
         var merged = new List<DiagnosticItem>();
         var places = new Dictionary<(string Said, int Nth), int>();
         foreach (var unit in units)
         {
             var seen = new Dictionary<string, int>();
-            foreach (var record in unit.Diagnostics)
+            for (var i = 0; i < unit.Diagnostics.Length; i++)
             {
-                var item = DiagnosticItem.Create(record, unit.Sources, folder);
+                var item = DiagnosticItem.Create(unit.Diagnostics[i], unit.Sources, folder);
                 var said = JsonSerializer.Serialize(item, McpJsonContext.Plain.DiagnosticItem);
                 var nth = seen[said] = seen.GetValueOrDefault(said) + 1;
                 if (places.TryAdd((said, nth), merged.Count))
@@ -115,6 +118,13 @@ internal sealed record TryAnswer
 
                 var place = places[(said, nth)];
                 merged[place] = merged[place] with { Units = [.. merged[place].Units, unit.Unit.Mode] };
+
+                // The first unit that was checked to its end offers the repairs; their names hold its own numbers, so they are not compared above.
+                if (unit.Outcome == CheckOutcome.Completed && merged[place].Repairs is [{ Repair: null }, ..] repairs)
+                {
+                    var name = new RepairName(number, unit.Unit.Target, unit.Unit.Debug, unit.Unit.Mode, i + 1, 0);
+                    merged[place] = merged[place] with { Repairs = [.. repairs.Select((x, nth) => x with { Repair = (name with { Repair = nth + 1 }).ToString() })] };
+                }
             }
         }
 
@@ -213,13 +223,22 @@ internal sealed record Place(string File, int? Line, int? Character, int? EndLin
 {
     public static Place Of(string file, SourceRange? range)
         => new(file, range?.Start.Line + 1, range?.Start.Character + 1, range?.End.Line + 1, range?.End.Character + 1);
+
+    public static Place? Of(CheckSourceEntry[] sources, int source, SourceRange? range, string folder)
+        => source < 0 ? null : Of(TryAnswer.Name(sources[source].Path, folder), range);
 }
 
 internal sealed record RelatedItem(string Role, Place? At, string? Label, DiagnosticExcerptLine? Excerpt);
 
 internal sealed record EditItem(Place At, string Text, string? Replaced);
 
-internal sealed record RepairItem(string Kind, string Title, DiagnosticValue[]? Facts, EditItem[] Edits, RepairCondition[] Verified, RequiredCondition[] Required);
+/// <summary>A repair, on the diagnostic that offers it and, once it was made, on the candidate.</summary>
+/// <param name="Repair">The text by which it is asked for (<see cref="RepairName"/>); null where its unit was not checked to its end.</param>
+internal sealed record RepairItem(string Kind, string Title, DiagnosticValue[]? Facts, EditItem[] Edits, RepairCondition[] Verified, RequiredCondition[] Required, string? Repair = null)
+{
+    public static RepairItem Create(RepairCandidate x, CheckSourceEntry[] sources, string folder)
+        => new(x.Kind, x.Title, x.Facts, Array.ConvertAll(x.Edits, y => new EditItem(Place.Of(sources, y.Source, y.Range, folder)!, y.Text, y.Replaced)), x.Verified, x.Required);
+}
 
 /// <summary>A diagnostic, with everything that <c>kimi.check</c> says of it: places in files, counted from 1, instead of numbers of a table.</summary>
 internal sealed record DiagnosticItem(string Code, DiagnosticSeverity Severity, DiagnosticCategory Category, CheckMode[] Units, Place? At, string Message, string? Label, DiagnosticValue[]? Reason, DiagnosticExcerptLine[]? Excerpt, RelatedItem[]? Related, DiagnosticOmission[]? Omissions, string? Note, RepairItem[]? Repairs)
@@ -230,23 +249,18 @@ internal sealed record DiagnosticItem(string Code, DiagnosticSeverity Severity, 
     /// <param name="folder">The project's folder.</param>
     /// <returns>The entry, without its units.</returns>
     public static DiagnosticItem Create(CheckDiagnostic x, CheckSourceEntry[] sources, string folder)
-    {
-        return new(
+        => new(
             x.Code,
             x.Severity,
             x.Category,
             [],
-            At(x.Source, x.Display?.Range),
+            Place.Of(sources, x.Source, x.Display?.Range, folder),
             x.Message,
             x.Label,
             x.Reason,
             x.Display?.Excerpt,
-            x.Related?.Select((y, i) => new RelatedItem(y.Role, At(y.Source, y.Range), y.Label, x.RelatedLines?[i])).ToArray(),
+            x.Related?.Select((y, i) => new RelatedItem(y.Role, Place.Of(sources, y.Source, y.Range, folder), y.Label, x.RelatedLines?[i])).ToArray(),
             x.Omissions,
             x.Note,
-            x.Repairs?.Select(y => new RepairItem(y.Kind, y.Title, y.Facts, [.. y.Edits.Select(z => new EditItem(At(z.Source, z.Range)!, z.Text, z.Replaced))], y.Verified, y.Required)).ToArray());
-
-        Place? At(int source, SourceRange? range)
-            => source < 0 ? null : Place.Of(TryAnswer.Name(sources[source].Path, folder), range);
-    }
+            x.Repairs?.Select(y => RepairItem.Create(y, sources, folder)).ToArray());
 }
