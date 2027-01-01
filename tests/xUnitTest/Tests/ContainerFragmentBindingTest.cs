@@ -48,6 +48,20 @@ public class ContainerFragmentBindingTest
         Assert.Single(c.Kotonoha.RootKoto.NestedContainers);
     }
 
+    // SPEC 6.1.2, 8.2.1: one fragment supplies the shared Constraints and Origin clauses, by its header, its body or both; a count, so excluded
+    // fragments give none (SPEC 19.4).
+    [Theory]
+    [InlineData("struct S<T is Comparable>\nstruct S<T>\n    public func one(self: ref/Self) -> i32 => 1", true)]
+    [InlineData("struct S<T>\nstruct S<T is Copy>", true)]
+    [InlineData("contract C\n    associate Item\nstruct S<T is C>\n    T.(C).Item is Copy\nstruct S<T>", true)]
+    [InlineData("#if false\n    struct S<T is Copy>\n    struct S<T is Owned>", true)]
+    [InlineData("struct S<T is Copy>\nstruct S<T is Copy>", false)]
+    [InlineData("contract C\n    associate Item\nstruct S<T is C>\nstruct S<T>\n    T.(C).Item is Copy", false)]
+    [InlineData("struct S<T> {origin a, origin b}\n    a outlives b\nstruct S<T is Copy and Owned> {origin a, origin b}", false)]
+    [InlineData("struct S<T is Copy> {origin a, origin b}\nstruct S<T> {origin a, origin b}\n    a outlives b", false)]
+    public void OneFragmentSuppliesTheConstraintsByHeaderOrBody(string source, bool valid)
+        => Assert.Equal(valid ? [] : ["DuplicateTypeConstraintDefinition_Kd"], DiagnosticCorpus.Check(source + "\nConsole.writeLine(\"ok\")\n").Diagnostics.Select(static x => x.Code));
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
