@@ -177,7 +177,7 @@ public class SemanticsAdaptationTypeTest
     [InlineData("PrimitiveInteger")]
     public void OwnerEvidenceDeterminesAPlainTypeParametersMode(string evidence)
     {
-        var (c, function, _) = Parse($"func f<s/T, U>(value: U)\n    s is owner\n    U is {evidence}\n    ()");
+        var (c, function, _) = Parse($"func f<s/T, U is {evidence}>(value: U)\n    s is owner\n    ()");
         var parameter = function.SymbolOf()!.Schema!.GenericSlots[1].Symbol;
         Assert.Equal(SemanticsMask.Owner, c.Binding.ResultSemantics(parameter.Type!, parameter.Scope, Binding.QuerySite.AfterPass));
     }

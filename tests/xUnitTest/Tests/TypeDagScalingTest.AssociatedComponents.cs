@@ -137,15 +137,15 @@ public partial class TypeDagScalingTest
     [Theory(Timeout = 60000)]
     [InlineData(
         "one",
-        "contract C\n    associate X\ncontract D\n    associate Y\nstruct P<T>\n    T is C\n    T.(C).X is D\n    Self is D\n    associate Y is T.(C).X.(D).Y\nstruct K<U>\n    Self is C\n    associate X is P<K<Option<U>>>\nstruct Z\n    public let z: Option<P<K<i32>>.(D).Y>\n()",
+        "contract C\n    associate X\ncontract D\n    associate Y\nstruct P<T is C>\n    T.(C).X is D\n    Self is D\n    associate Y is T.(C).X.(D).Y\nstruct K<U>\n    Self is C\n    associate X is P<K<Option<U>>>\nstruct Z\n    public let z: Option<P<K<i32>>.(D).Y>\n()",
         "AnalysisLimit_Kd: associate X is P<K<Option<U>>> | AnalysisLimit_Kd: public let z: Option<P<K<i32>>.(D).Y> | TypeHeightLimit_Kd: public let z: Option<P<K<i32>>.(D).Y>")]
     [InlineData(
         "two",
-        "contract E\ncontract Has0\n    associate Item0\ncontract Has1\n    associate Item1\nstruct P<T>\n    Self is Has0\n    associate Has0.Item0 is W<P<Option<T>>>\n    Self is Has1\n    associate Has1.Item1 is W<P<(T, T)>>\nstruct W<T>\n    T is Has0\n    T is Has1\n    T.(Has0).Item0 is E\n    T.(Has1).Item1 is E\n    Self is E\nstruct Z\n    public let z: Option<W<P<i32>>>\n()",
+        "contract E\ncontract Has0\n    associate Item0\ncontract Has1\n    associate Item1\nstruct P<T>\n    Self is Has0\n    associate Has0.Item0 is W<P<Option<T>>>\n    Self is Has1\n    associate Has1.Item1 is W<P<(T, T)>>\nstruct W<T is Has0 and Has1>\n    T.(Has0).Item0 is E\n    T.(Has1).Item1 is E\n    Self is E\nstruct Z\n    public let z: Option<W<P<i32>>>\n()",
         "AnalysisLimit_Kd: associate Has0.Item0 is W<P<Option<T>>> | AnalysisLimit_Kd: public let z: Option<W<P<i32>>>")]
     [InlineData(
         "form",
-        "contract Holder\n    associate Element\ncontract Mk\n    associate Next\nstruct G<T>\n    T is Mk\n    T.(Mk).Next is Holder\n    Self is Holder\n    associate Element is Option<T.(Mk).Next.(Holder).Element>\nstruct S<T>\n    Self is Mk\n    associate Next is G<S<Option<T>>>\nfunc use<X>(x: ref/X)\n    X is Holder\n    let o: Option<X.Element> = .None\n    ()\nfunc f(x: ref/G<S<i32>>) => use(x)\n()",
+        "contract Holder\n    associate Element\ncontract Mk\n    associate Next\nstruct G<T is Mk>\n    T.(Mk).Next is Holder\n    Self is Holder\n    associate Element is Option<T.(Mk).Next.(Holder).Element>\nstruct S<T>\n    Self is Mk\n    associate Next is G<S<Option<T>>>\nfunc use<X is Holder>(x: ref/X)\n    let o: Option<X.Element> = .None\n    ()\nfunc f(x: ref/G<S<i32>>) => use(x)\n()",
         "AnalysisLimit_Kd: associate Next is G<S<Option<T>>> | AnalysisLimit_Kd: func f(x: ref/G<S<i32>>) => use(x)")]
     public async Task AProofThatGrowsWithoutAnEndIsALimit(string form, string program, string records)
     {
@@ -161,7 +161,7 @@ public partial class TypeDagScalingTest
     {
         var all = Enumerable.Range(0, asked).ToArray();
         var program = string.Concat(all.Select(static i => $"contract C{i}\n")) + "contract K\nstruct L\n" + string.Concat(all.Select(static i => $"    Self is C{i}\n")) +
-            $"struct W<T>\n    Self is K when {string.Join(", ", all.Select(static i => $"T is C{i}"))}\nfunc need<T>(t: ref/T)\n    T is K\n    ()\nfunc use(w: ref/W<L>) => need(w)\n()";
+            $"struct W<T>\n    Self is K when {string.Join(", ", all.Select(static i => $"T is C{i}"))}\nfunc need<T is K>(t: ref/T)\n    ()\nfunc use(w: ref/W<L>) => need(w)\n()";
         CompilationTestHelper.AssertRecordsAtLines($"{asked}", program, records);
     }
 
@@ -342,7 +342,7 @@ public partial class TypeDagScalingTest
         var type = string.Concat(Enumerable.Repeat("W<", 28)) + leaf + string.Concat(Enumerable.Repeat(">.(KD).D", 28));
         var source = "contract K\n    associate X{origin step}\ncontract KV\n    associate View{origin a} is ref{a}/i32\ncontract KD\n    associate D\n" +
             "struct W<T>\n    Self is KD\n    associate D is (T, T)\n    public let t: Option<T>\n" +
-            $"struct H<P> {{origin a}}\n    P is K\n    P is KV\n    public let v: ref{{a}}/i32\n    public let x: Option<{type}>\npublic func main() => ()\n";
+            $"struct H<P is K and KV> {{origin a}}\n    public let v: ref{{a}}/i32\n    public let x: Option<{type}>\npublic func main() => ()\n";
         var cancel = TestContext.Current.CancellationToken;
         var run = Task.Run(() => DiagnosticCorpus.Check(source), cancel);
         Assert.Same(run, await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(60), cancel)));

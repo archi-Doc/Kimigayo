@@ -44,7 +44,7 @@ public sealed partial class McpEditTest
         Assert.Equal(
             """
             REJECTED: 1 error, 0 warnings.
-            State #1: the files on the disk now.
+            Answer 1. State #1: the files on the disk now.
             Project C:/work/App/App.kimiproj, target x86_64-pc-windows-msvc, Debug false. Files are named from C:/work/App.
             Product: rejected, 1 error, 0 warnings.
             Test: rejected, 1 error, 0 warnings.
@@ -52,6 +52,8 @@ public sealed partial class McpEditTest
             NOT CHECKED (1):
             - Nothing was built or run.
             Looked for projects that use this one below C:/work (without bin, obj, links and names that begin with '.'), to the end: 1 project file looked at.
+
+            CHANGED on the disk: not known, since no earlier answer about this project is remembered to compare with.
 
             DIAGNOSTICS (1), each once, with the units that gave it:
             1. error TransferRequired_Kd, Language, in Product and Test
@@ -87,7 +89,7 @@ public sealed partial class McpEditTest
         Assert.Equal(
             """
             ACCEPTED as far as it was checked, Product and Test: 0 errors, 0 warnings. What NOT CHECKED lists was not looked at.
-            State #2: a candidate made from state #1; no file was changed.
+            Answer 2. State #2: a candidate made from state #1; no file was changed.
             Project C:/work/App/App.kimiproj, target x86_64-pc-windows-msvc, Debug false. Files are named from C:/work/App.
             Product: accepted, 0 errors, 0 warnings.
             Test: accepted, 0 errors, 0 warnings.
@@ -122,6 +124,8 @@ public sealed partial class McpEditTest
               as an edit: {"repair":"#1:x86_64-pc-windows-msvc:false:Product:1:1"}
 
             FILES READ (3): not listed. For their names and SHA-256 call try with {"project":"C:/work/App/App.kimiproj","base":"#2","from":"#1","start":"files:1"}
+
+            To write this candidate to the files call apply with {"project":"C:/work/App/App.kimiproj","from":"#1","candidate":"#2","documents":{"write":["main.kimi"],"delete":[]},"answer":2}
 
             """.ReplaceLineEndings("\n"),
             this.Neutral(text, Number(base_)));

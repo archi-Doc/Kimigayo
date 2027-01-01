@@ -15,7 +15,7 @@ public partial class ClosureResultOriginTest
 
     private const string Apply = "func apply(f: () -> i32) -> i32 => f()\n";
 
-    private const string Generic = "func applyG<F>(f: ref/F) -> i32\n    F is Callable<() -> i32>\n    return 0\n";
+    private const string Generic = "func applyG<F is Callable<() -> i32>>(f: ref/F) -> i32\n    return 0\n";
 
     private const string Use = "func use()\n";
 
@@ -80,7 +80,7 @@ public partial class ClosureResultOriginTest
 
     private const string SafeRelated = "    let mk = func [x] () => D.init(p: .Some(x), q: .Some(x))\n";
 
-    private const string TakesRelated = "func go(t: D{a: origin wA, b: origin wB}, z: ref{wA}/i32) -> ref{wB}/i32 => z\n";
+    private const string TakesRelated = "func go {origin wA} (t: D{a: wA}, z: ref{wA}/i32) -> ref{t.b}/i32 => z\n";
 
     private const string UnprovenMaker = "UnprovenOriginRelation_Kd: let t = mk()";
 
@@ -196,7 +196,7 @@ public partial class ClosureResultOriginTest
     public void AFailedReturnedLiteralsCallableUseKeepsItsIndependentRecord()
         => Assert.Equal(
             "UnsatisfiedOriginRelation_Kd func [x@ref] () => x; NoApplicableOverload_Kd apply(a@ref)",
-            Records("func apply<F>(f: ref/F) -> i32\n    F is Callable<() -> i32>\n    return 0\nlet outer = func (x: i32)\n    return func [x@ref] () => x\n" +
+            Records("func apply<F is Callable<() -> i32>>(f: ref/F) -> i32\n    return 0\nlet outer = func (x: i32)\n    return func [x@ref] () => x\n" +
                 "let a = outer(3)\nlet r = apply(a@ref)"));
 
     // SPEC 7.7.4, 8.11, 23.1.2 (DECISIONS R4-M152, R5-M63 (1)): a use that reaches a returned literal P8 failed through its Type reads the
@@ -428,9 +428,9 @@ public partial class ClosureResultOriginTest
     // SPEC 15.4.3, 7.7.1, 14.4: a written result over an input's Origin, the input's Type written or not; an omitted one names no nested Origin of an input, so it is
     // `static`; and two function values of one Function Type join.
     [Theory]
-    [InlineData("no-type-v", "func run(n: ref{origin a}/i32) -> i32\n    let values: Array<ref{a}/i32> = [n]\n    let f: (ref/Array<ref{a}/i32>) -> ref/ref{a}/i32 = func (v) -> ref/ref{a}/i32 => v[0]@ref\n    return f(values)@follow@follow\n", "")]
-    [InlineData("written-v", "func use(n: ref{origin a}/i32, f: (ref/ref{a}/i32) -> ref/ref{a}/i32) -> i32 => f(n@ref)@follow@follow\nfunc run(n: ref{origin a}/i32) -> i32 => use(n, func (v: ref/ref{n}/i32) -> ref/ref{n}/i32 => v)\n", "")]
-    [InlineData("item-v", "func at(v: ref/Array<ref{origin a}/i32>) -> ref/ref{a}/i32 => v[0]@ref\nfunc run(n: ref{origin a}/i32) -> i32\n    let values: Array<ref{a}/i32> = [n]\n    let f: (ref/Array<ref{a}/i32>) -> ref/ref{a}/i32 = at\n    return f(values)@follow@follow\n", "")]
+    [InlineData("no-type-v", "func run(n: ref/i32) -> i32\n    let values: Array<ref{n}/i32> = [n]\n    let f: (ref/Array<ref{n}/i32>) -> ref/ref{n}/i32 = func (v) -> ref/ref{n}/i32 => v[0]@ref\n    return f(values)@follow@follow\n", "")]
+    [InlineData("written-v", "func use {origin a} (n: ref{a}/i32, f: (ref/ref{a}/i32) -> ref/ref{a}/i32) -> i32 => f(n@ref)@follow@follow\nfunc run(n: ref/i32) -> i32 => use(n, func (v: ref/ref{n}/i32) -> ref/ref{n}/i32 => v)\n", "")]
+    [InlineData("item-v", "func at {origin a} (v: ref/Array<ref{a}/i32>) -> ref/ref{a}/i32 => v[0]@ref\nfunc run(n: ref/i32) -> i32\n    let values: Array<ref{n}/i32> = [n]\n    let f: (ref/Array<ref{n}/i32>) -> ref/ref{n}/i32 = at\n    return f(values)@follow@follow\n", "")]
     [InlineData("omitted-is-static-i", "func go()\n    let same: (Option<ref/i32>) -> Option<ref/i32> = func [] (o) => o\n", "UnprovenOriginRelation_Kd: let same: (Option<ref/i32>) -> Option<ref/i32> = func [] (o) => o")]
     [InlineData("named-v", "func go(r: ref/i32)\n    let same: (Option<ref{r}/i32>) -> Option<ref{r}/i32> = func [] (o) => o\n", "")]
     [InlineData("join-v", OriginRedesignTest.TokenStruct + "struct Parser\n    var on: (Token) -> ()\n    public init(on: (Token) -> ()) => self.on = on@move\nfunc pick(loud: bool, a: (Token) -> (), b: (Token) -> ()) -> (Token) -> () => if loud => a@move else => b@move\nfunc go() -> Parser => Parser.init(pick(true, func [] (t) => (), func [] (t: Token) => ()))\n", "")]

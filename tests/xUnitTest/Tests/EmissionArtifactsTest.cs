@@ -448,7 +448,7 @@ public sealed class EmissionArtifactsTest : IDisposable
             var c = this.Create();
             c.Project.ProjectFile.NativeLibraries[TargetProfile.Windows.Target] = new() { ["unused"] = new() { Kind = "import", Input = null! } };
 
-            Assert.False(project.PublishArtifacts(c, null, null));
+            Assert.NotNull(project.PublishArtifacts(c, null));
         }
         else if (phase.StartsWith("test", StringComparison.Ordinal))
         {
@@ -466,6 +466,20 @@ public sealed class EmissionArtifactsTest : IDisposable
         Assert.Equal(published, Directory.EnumerateFiles(this.directory, "*.l*", SearchOption.AllDirectories).Count());
     }
 
+    // SPEC 23.2.2: who asks without a console is given why nothing was published: publication's record, or the fault that ended it.
+    [Theory]
+    [InlineData("none.txt", nameof(DiagnosticCode.ArtifactPublicationFailed_Kd))]
+    [InlineData(null, nameof(DiagnosticCode.CheckFaulted_Kd))]
+    public void ASilentServiceIsGivenWhyNothingWasPublished(string? library, string code)
+    {
+        var (c, file) = (this.Create(), Path.Combine(this.directory, "Hello.kimiproj"));
+        File.WriteAllText(file, $"Targets={{\"{TargetProfile.Windows.Target}\"}}");
+        Assert.Null(TestInputs.Load(Kimigayo.CreateSilent(), file, null, out var project));
+        Assert.Null(project!.PublishArtifacts(c, null));
+        c.Project.ProjectFile.NativeLibraries[TargetProfile.Windows.Target] = new() { ["unused"] = new() { Kind = "import", Input = library! } };
+        Assert.Equal(code, Assert.Single(project.PublishArtifacts(c, null)!.Diagnostics).Code);
+    }
+
     // PLAN G346 (DECISIONS R5-M175): a source path with an embedded NUL inside the project is published, its location escaped (IMPL
     // 21.4.2), where its location text faulted the command before.
     [Fact]
@@ -476,7 +490,7 @@ public sealed class EmissionArtifactsTest : IDisposable
         var console = new DiagnosticContractTest.DiagnosticConsole();
         Assert.True(TestInputs.TryCreate(new Kimigayo(console), file, out var project));
         var c = this.Create("var x: i32 = 1\nx = x + 1\nrequire x == 2 else => $abort(\"two\")\n", Path.Combine(this.directory, "He\0llo.kimi"));
-        Assert.True(project.PublishArtifacts(c, null, null), console.Text);
+        Assert.True(project.PublishArtifacts(c, null) is null, console.Text);
         Assert.Equal("He\\u{0}llo.kimi:3:24", c.Locations.Text(SourceRef.Of(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<MacroKoto>().Single())));
         Assert.DoesNotContain(nameof(DiagnosticCode.CheckFaulted_Kd), console.Text, StringComparison.Ordinal);
         Assert.True(File.Exists(ArtifactPaths.Create(c.Project, TargetProfile.Windows).Ir));
@@ -539,7 +553,7 @@ public sealed class EmissionArtifactsTest : IDisposable
         var libraries = manifest.RootElement.GetProperty("libraries");
         Assert.Equal(["codec", "kernel32", "kimi_backend", "zlib"], libraries.EnumerateArray().Select(x => x.GetProperty("name").GetString()));
         Assert.Equal(("static", Path.Combine("..", "native", "codec.lib")), (libraries[0].GetProperty("kind").GetString(), libraries[0].GetProperty("input").GetString()));
-        Assert.Equal(("import", "zlib.lib"), (libraries[3].GetProperty("kind").GetString(), libraries[3].GetProperty("input").GetString()));
+        Assert.Equal(("import", Path.Combine("..", "zlib.lib")), (libraries[3].GetProperty("kind").GetString(), libraries[3].GetProperty("input").GetString()));
         Assert.Equal(new string('a', 64), libraries[0].GetProperty("sha256").GetString());
         Assert.False(libraries[3].TryGetProperty("sha256", out _));
         Assert.Contains("declare dllimport i32 @inflate(i32)\n", File.ReadAllText(paths.Ir));
@@ -591,7 +605,7 @@ public sealed class EmissionArtifactsTest : IDisposable
         Assert.True(TestInputs.TryCreate(Kimigayo.CreateSilent(), file, out var project));
         var paths = ArtifactPaths.Create(Path.Combine(this.directory, "out", "tests.ll"), project.ProjectFile.Optimization, TargetProfile.Windows);
         Assert.True(test
-            ? project.PublishArtifacts(Assert.IsType<Compilation>(project.PrepareTests(TestContext.Current.CancellationToken)), paths, null)
+            ? project.PublishArtifacts(Assert.IsType<Compilation>(project.PrepareTests(TestContext.Current.CancellationToken)), paths) is null
             : await project.Generate(TestContext.Current.CancellationToken));
         using var manifest = JsonDocument.Parse(File.ReadAllBytes(test ? paths.Manifest : ArtifactPaths.Create(project, TargetProfile.Windows).Manifest));
         string[] runtime = test ? [.. ProductRuntime[..4], "GetEnvironmentVariableA", "SetHandleInformation", .. ProductRuntime[4..]] : ProductRuntime;

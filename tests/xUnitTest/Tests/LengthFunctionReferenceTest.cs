@@ -18,28 +18,28 @@ public sealed class LengthFunctionReferenceTest
     private const string ItemViews =
         "func put<length N>(a: uniq/[N of i32]) -> i32 => 0\nfunc put2<length J, length N>(a: uniq/[N of i32]) -> i32 => 0\nfunc putu<X, length N>(a: uniq/[N of i32]) -> i32 => 0\n" +
         "struct Hold<F>\n    public let f: F\n    public init(f: F) => self.f = f@move\n" +
-        "func two<P, Q, length K>(p: Hold<P>, q: Hold<Q>, a: uniq/[K of i32]) -> i32\n    Q is Callable<(uniq/[K of i32]) -> i32>\n    P is Q\n    return (p.f)(a)\n" +
-        "func twoq<P, Q, length K>(p: Hold<P>, q: Hold<Q>, a: uniq/[K of i32]) -> i32\n    P is Callable<(uniq/[K of i32]) -> i32>\n    P is Q\n    return (q.f)(a)\n" +
-        "func apart<P, Q>(p: Hold<P>, q: Hold<Q>) -> i32\n    P is not Q\n    return 7\n" +
-        "func need<P, Q>(p: Hold<P>, q: Hold<Q>) -> i32\n    P is Q\n    return 7\n" +
+        "func two<P is Q, Q is Callable<(uniq/[K of i32]) -> i32>, length K>(p: Hold<P>, q: Hold<Q>, a: uniq/[K of i32]) -> i32\n    return (p.f)(a)\n" +
+        "func twoq<P is Callable<(uniq/[K of i32]) -> i32> and Q, Q, length K>(p: Hold<P>, q: Hold<Q>, a: uniq/[K of i32]) -> i32\n    return (q.f)(a)\n" +
+        "func apart<P is not Q, Q>(p: Hold<P>, q: Hold<Q>) -> i32\n    return 7\n" +
+        "func need<P is Q, Q>(p: Hold<P>, q: Hold<Q>) -> i32\n    return 7\n" +
         "struct Ph<X>\n    public let v: i32\n    public init(v: i32) => self.v = v\nfunc mkp<X>(x: X) -> Ph<X> => Ph<X>.init(1)\n" +
-        "func mkf<X>(x: X) -> ((X) -> i32)\n    X is Owned\n    return func (y: X) -> i32 => 1\n" +
+        "func mkf<X is Owned>(x: X) -> ((X) -> i32)\n    return func (y: X) -> i32 => 1\n" +
         "contract Of<X>\n    func get(self: ref/Self) -> i32\n" +
         "struct Tg<X>\n    Self is Of<X>\n    public let x: X\n    public init(x: X) => self.x = x@move\n    public func get(self: ref/Self) -> i32 => 7\n" +
-        "func asks<A, X>(p: A, x: X) -> i32\n    A is Of<X>\n    return 7\n" +
+        "func asks<A is Of<X>, X>(p: A, x: X) -> i32\n    return 7\n" +
         "contract Has\n    associate F\nstruct Tag<X>\n    Self is Has\n    associate Has.F is X\n    public let x: X\n    public init(x: X) => self.x = x@move\n" +
-        "func twop<P, Q>(p: Tag<P>, q: Hold<Q>, a: uniq/[2 of i32]) -> i32\n    Q is Callable<(uniq/[2 of i32]) -> i32>\n    Q is Tag<P>.(Has).F\n    return (p.x)(a)\n" +
-        "func twopq<P, Q>(p: Tag<P>, q: Hold<Q>, a: uniq/[2 of i32]) -> i32\n    P is Callable<(uniq/[2 of i32]) -> i32>\n    Q is Tag<P>.(Has).F\n    return (q.f)(a)\n" +
-        "struct Pair2<F, G>\n    G is Callable<(uniq/[2 of i32]) -> i32>\n    F is G\n    public let f: Hold<F>\n    public let g: Hold<G>\n    public let v: i32\n    public init(f: Hold<F>, g: Hold<G>)\n        self.f = f@move\n        self.g = g@move\n        self.v = 7\n" +
-        "struct Pair2q<F, G>\n    F is Callable<(uniq/[2 of i32]) -> i32>\n    F is G\n    public let f: Hold<F>\n    public let g: Hold<G>\n    public let v: i32\n    public init(f: Hold<F>, g: Hold<G>)\n        self.f = f@move\n        self.g = g@move\n        self.v = 7\n" +
-        "func g<length N, length M, T>(t: T, k: i32, a: uniq/[N of i32], b: uniq/[2 of i32], c: uniq/[(N + 1) of i32], z: uniq/[(N + 0) of i32]) -> i32\n    T is i32\n";
+        "func twop<P, Q is Callable<(uniq/[2 of i32]) -> i32> and Tag<P>.(Has).F>(p: Tag<P>, q: Hold<Q>, a: uniq/[2 of i32]) -> i32\n    return (p.x)(a)\n" +
+        "func twopq<P is Callable<(uniq/[2 of i32]) -> i32>, Q is Tag<P>.(Has).F>(p: Tag<P>, q: Hold<Q>, a: uniq/[2 of i32]) -> i32\n    return (q.f)(a)\n" +
+        "struct Pair2<F is G, G is Callable<(uniq/[2 of i32]) -> i32>>\n    public let f: Hold<F>\n    public let g: Hold<G>\n    public let v: i32\n    public init(f: Hold<F>, g: Hold<G>)\n        self.f = f@move\n        self.g = g@move\n        self.v = 7\n" +
+        "struct Pair2q<F is Callable<(uniq/[2 of i32]) -> i32> and G, G>\n    public let f: Hold<F>\n    public let g: Hold<G>\n    public let v: i32\n    public init(f: Hold<F>, g: Hold<G>)\n        self.f = f@move\n        self.g = g@move\n        self.v = 7\n" +
+        "func g<length N, length M, T is i32>(t: T, k: i32, a: uniq/[N of i32], b: uniq/[2 of i32], c: uniq/[(N + 1) of i32], z: uniq/[(N + 0) of i32]) -> i32\n";
 
     [Theory]
     [InlineData("Explicit", Keep + "let f = keep<2, i32>\nrequire f([4, 7])[1] == 7 else => $abort(\"explicit\")")]
     [InlineData("Expected", Keep + "let f: ([2 of i32]) -> [2 of i32] = keep\nrequire f([4, 7])[1] == 7 else => $abort(\"expected\")")]
     [InlineData("Zero", Keep + "let f = keep<0, i32>\nlet a: [0 of i32] = []\nrequire f(a).length == 0 else => $abort(\"zero\")")]
     [InlineData("Owned", Keep + "let f: ([2 of string]) -> [2 of string] = keep\nlet a = f([\"a\", \"b\"])\nrequire a[1] == \"b\" else => $abort(\"owned\")")]
-    [InlineData("Callable", Keep + "func apply<F>(f: ref/F, a: [2 of i32]) -> [2 of i32]\n    F is Callable<([2 of i32]) -> [2 of i32]>\n    return f(a)\nrequire apply(keep, [4, 7])[1] == 7 else => $abort(\"callable\")")]
+    [InlineData("Callable", Keep + "func apply<F is Callable<([2 of i32]) -> [2 of i32]>>(f: ref/F, a: [2 of i32]) -> [2 of i32]\n    return f(a)\nrequire apply(keep, [4, 7])[1] == 7 else => $abort(\"callable\")")]
     [InlineData("Forward", Keep + "func forward<length N>(a: [N of i32]) -> [N of i32]\n    let f = keep<N, i32>\n    return f(a)\nrequire forward([4, 7])[1] == 7 else => $abort(\"forward\")")]
     [InlineData("LengthOnly", "func keep<length N>(a: [N of i32]) -> [N of i32] => a\nlet f = keep<2>\nlet g: ([3 of i32]) -> [3 of i32] = keep\nrequire f([4, 7])[1] + g([1, 2, 3])[2] == 10 else => $abort(\"length only\")")]
     [InlineData("MultipleLengths", "func last<length N, length M>(a: [N of i32], b: [M of i32]) -> [M of i32] => b\nlet f: ([1 of i32], [2 of i32]) -> [2 of i32] = last\nrequire f([1], [2, 3])[1] == 3 else => $abort(\"lengths\")")]

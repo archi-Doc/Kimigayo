@@ -28,25 +28,24 @@ public sealed partial class MirBorrowsTest
     public void TheGuardReadsEachPart()
     {
         var c = MirBuildTest.Compile(Prelude + """
-            func storeL(l: uniq/Loan<uniq{origin a}/ref{origin q}/ref{origin p}/i32>, v: ref{q}/ref{p}/i32) => ()
-            func storeD(l: uniq/Loan<uniq{origin a}/ref{origin q}/Data>, v: ref{q}/Data) -> bool => true
-            func storeU(l: uniq/Loan<uniq{origin a}/uniq{origin q}/ref{origin p}/i32>, v: uniq{q}/ref{p}/i32) => ()
+            func storeL {origin q, origin p} (l: uniq/Loan<uniq/ref{q}/ref{p}/i32>, v: ref{q}/ref{p}/i32) => ()
+            func storeD {origin q} (l: uniq/Loan<uniq/ref{q}/Data>, v: ref{q}/Data) -> bool => true
+            func storeU {origin q, origin p} (l: uniq/Loan<uniq/uniq{q}/ref{p}/i32>, v: uniq{q}/ref{p}/i32) => ()
             struct WQ {origin a}
                 public var p: uniq{a}/ref{a}/i32
                 public var q: ref{a}/ref{a}/i32
                 public init(p: uniq{a}/ref{a}/i32, q: ref{a}/ref{a}/i32)
                     self.p = p
                     self.q = q
-            func storeQ(l: uniq{origin m}/Loan<uniq{origin q}/WQ>, v: ref{q}/ref{origin p}/i32) => ()
+            func storeQ {origin q} (l: uniq/Loan<uniq{q}/WQ>, v: ref{q}/ref/i32) => ()
             func dd3(n: i32, m: i32 = (do
                 var t = n
                 let r = t@ref
                 t = 2
                 yield size(r)
             )) => ()
-            func sameD(x: ref{origin a}/i32, y: ref{a}/i32 = x) -> ref{a}/i32 => y
-            func g1<T>(a: T, b: T)
-                T is Copy
+            func sameD {origin a} (x: ref{a}/i32, y: ref{a}/i32 = x) -> ref{a}/i32 => y
+            func g1<T is Copy>(a: T, b: T)
                 var xs: Array<T> = []
                 xs.append(a)
                 for e in xs
@@ -62,8 +61,7 @@ public sealed partial class MirBorrowsTest
                     for e in arr
                         _ = e@follow@follow
                 v@follow = x
-            func count<S>(items: S) -> i32
-                S is Iterable
+            func count<S is Iterable>(items: S) -> i32
                 var n: i32 = 0
                 for _ in items
                     n += 1
@@ -127,8 +125,7 @@ public sealed partial class MirBorrowsTest
                 storeU(lh@uniq, b@uniq)
                 let r = w@follow@follow@ref
                 inspect(r)
-            func cleanRoute<T>(a: T, b: T)
-                T is Copy
+            func cleanRoute<T is Copy>(a: T, b: T)
                 var xs: Array<T> = []
                 xs.append(a)
                 var it = xs.iterate()
@@ -143,16 +140,14 @@ public sealed partial class MirBorrowsTest
                 _ = it.next()
                 x = 2
                 _ = it.next()
-            func heldCopy<T>(a: T, b: T)
-                T is Copy
+            func heldCopy<T is Copy>(a: T, b: T)
                 var xs: Array<T> = []
                 xs.append(a)
                 for e in xs
                     _ = e
                 xs.append(b)
                 dd3(1)
-            func heldDefault<T>(a: T, b: T)
-                T is Copy
+            func heldDefault<T is Copy>(a: T, b: T)
                 var xs: Array<T> = []
                 xs.append(a)
                 for e in xs
@@ -218,27 +213,22 @@ public sealed partial class MirBorrowsTest
             func usep(p: raw/u8) => ()
             func consume<T>(x: T) => ()
             func idp(p: raw/u8) -> raw/u8 => p
-            func fSetQ<T>(dst: uniq/T, p: raw/u8)
-                T is MakeQ
+            func fSetQ<T is MakeQ>(dst: uniq/T, p: raw/u8)
                 return
             struct Wk
                 Self is MakeR
                 public var k: raw/(raw/(raw/u8))
                 public init() => self.k = null
                 public func make(p: raw/(raw/u8), q: raw/u8) -> Self => Wk.init()
-            func fMake<T>(dst: uniq/T, p: raw/u8)
-                T is MakeR
+            func fMake<T is MakeR>(dst: uniq/T, p: raw/u8)
                 return
             contract SetQR
                 func setQ(self: ref/Self, q: raw/u8)
-            func fSetQR<T>(dst: uniq/T, p: raw/u8)
-                T is SetQR
+            func fSetQR<T is SetQR>(dst: uniq/T, p: raw/u8)
                 return
-            func fSetQU<T>(dst: uniq/T, p: raw/u8)
-                T is SetQ
+            func fSetQU<T is SetQ>(dst: uniq/T, p: raw/u8)
                 return
-            func writerBad<T>()
-                T is MakeR
+            func writerBad<T is MakeR>()
                 var y: i32 = 1
                 var w: ref/i32 = y@ref
                 var slot: raw/u8 = null
@@ -246,8 +236,7 @@ public sealed partial class MirBorrowsTest
                 consume(x@move)
                 y = 5
                 usep(slot)
-            func writerOk<T>()
-                T is MakeR
+            func writerOk<T is MakeR>()
                 var y: i32 = 1
                 var w: ref/i32 = y@ref
                 var slot: raw/u8 = null
@@ -255,8 +244,7 @@ public sealed partial class MirBorrowsTest
                 consume(x@move)
                 usep(slot)
                 y = 5
-            func laterWriterBad<T>()
-                T is MakeS
+            func laterWriterBad<T is MakeS>()
                 var y: i32 = 1
                 var w: ref/i32 = y@ref
                 var slot: raw/u8 = null
@@ -265,8 +253,7 @@ public sealed partial class MirBorrowsTest
                 consume(x@move)
                 y = 5
                 usep(slot)
-            func laterWriterOk<T>()
-                T is MakeS
+            func laterWriterOk<T is MakeS>()
                 var y: i32 = 1
                 var w: ref/i32 = y@ref
                 var slot: raw/u8 = null
@@ -275,8 +262,7 @@ public sealed partial class MirBorrowsTest
                 consume(x@move)
                 usep(slot)
                 y = 5
-            func chainBad<T>()
-                T is MakeP
+            func chainBad<T is MakeP>()
                 var y: i32 = 1
                 var w: ref/i32 = y@ref
                 var slot: raw/u8 = null
@@ -286,8 +272,7 @@ public sealed partial class MirBorrowsTest
                 consume(x@move)
                 y = 5
                 usep(slot)
-            func allocBad<T>()
-                T is MakeV
+            func allocBad<T is MakeV>()
                 var y: i32 = 1
                 var w: ref/i32 = y@ref
                 var m: raw/u8 = Raw.allocate<u8>(1)
@@ -295,8 +280,7 @@ public sealed partial class MirBorrowsTest
                 x.setQ(w@raw@raw/u8)
                 consume(x@move)
                 y = 5
-            func alloc2Bad<T>()
-                T is MakeV
+            func alloc2Bad<T is MakeV>()
                 var y: i32 = 1
                 var w: ref/i32 = y@ref
                 var m: raw/u8 = Raw.allocate<u8>(1)
@@ -305,8 +289,7 @@ public sealed partial class MirBorrowsTest
                 x.setQ(w@raw@raw/u8)
                 consume(x@move)
                 y = 5
-            func allocOptBad<T>()
-                T is MakeO
+            func allocOptBad<T is MakeO>()
                 var y: i32 = 1
                 var w: ref/i32 = y@ref
                 var m: raw/u8 = Raw.allocate<u8>(1)
@@ -314,8 +297,7 @@ public sealed partial class MirBorrowsTest
                 x.setQ(w@raw@raw/u8)
                 consume(x@move)
                 y = 5
-            func allocTupBad<T>()
-                T is MakeT
+            func allocTupBad<T is MakeT>()
                 var y: i32 = 1
                 var w: ref/i32 = y@ref
                 var m: raw/u8 = Raw.allocate<u8>(1)
@@ -323,9 +305,7 @@ public sealed partial class MirBorrowsTest
                 x.setQ(w@raw@raw/u8)
                 consume(x@move)
                 y = 5
-            func allocViaUBad<T, U>()
-                T is MakeV
-                U is MakeV
+            func allocViaUBad<T is MakeV, U is MakeV>()
                 var y: i32 = 1
                 var w: ref/i32 = y@ref
                 var m: raw/u8 = Raw.allocate<u8>(1)
@@ -333,54 +313,47 @@ public sealed partial class MirBorrowsTest
                 u.setQ(w@raw@raw/u8)
                 consume(u@move)
                 y = 5
-            func paramBad<T>(x: uniq/T)
-                T is MakeV
+            func paramBad<T is MakeV>(x: uniq/T)
                 var y: i32 = 1
                 var w: ref/i32 = y@ref
                 x.setQ(w@raw@raw/u8)
                 y = 5
-            func ownParamBad<T>(x: T)
-                T is MakeV
+            func ownParamBad<T is MakeV>(x: T)
                 var y: i32 = 1
                 var w: ref/i32 = y@ref
                 var x2 = x@move
                 x2.setQ(w@raw@raw/u8)
                 consume(x2@move)
                 y = 5
-            func ownParamGen<T>(x: T)
-                T is SetQ
+            func ownParamGen<T is SetQ>(x: T)
                 var y: i32 = 1
                 var w: ref/i32 = y@ref
                 var x2 = x@move
                 x2.setQ(w@raw@raw/u8)
                 consume(x2@move)
                 y = 5
-            func directParamGen<T>(x: T)
-                T is SetQ
+            func directParamGen<T is SetQ>(x: T)
                 var y: i32 = 1
                 var w: ref/i32 = y@ref
                 var x2 = x@move
                 x2.setQ(w@raw@raw/u8)
                 y = 5
                 consume(x2@move)
-            func sharedRawGen<T>(r: ref/(raw/u8))
-                T is MakeV
+            func sharedRawGen<T is MakeV>(r: ref/(raw/u8))
                 var y: i32 = 1
                 var w: ref/i32 = y@ref
                 var x = T.make(v: r@follow)
                 x.setQ(w@raw@raw/u8)
                 consume(x@move)
                 y = 5
-            func exchGen<T>(x: uniq/T, fresh: T)
-                T is SetQ
+            func exchGen<T is SetQ>(x: uniq/T, fresh: T)
                 var y: i32 = 1
                 var w: ref/i32 = y@ref
                 var old = x@follow@exchange(fresh@move)
                 old.setQ(w@raw@raw/u8)
                 consume(old@move)
                 y = 5
-            func capGen<T>(x: T)
-                T is SetQ
+            func capGen<T is SetQ>(x: T)
                 var y: i32 = 1
                 var w: ref/i32 = y@ref
                 var q: raw/u8 = w@raw@raw/u8
@@ -388,8 +361,7 @@ public sealed partial class MirBorrowsTest
                 c()
                 consume(c@move)
                 y = 5
-            func nestGen<T>(x: T)
-                T is SetQ
+            func nestGen<T is SetQ>(x: T)
                 var y: i32 = 1
                 var w: ref/i32 = y@ref
                 var z = x@move
@@ -399,8 +371,7 @@ public sealed partial class MirBorrowsTest
                 consume(t@move)
                 consume(z@move)
                 y = 5
-            func uniqBad<T>()
-                T is MakeU
+            func uniqBad<T is MakeU>()
                 var y: i32 = 1
                 var w: ref/i32 = y@ref
                 var z: i32 = 2
@@ -409,9 +380,7 @@ public sealed partial class MirBorrowsTest
                 y = 5
                 z = 3
                 consume(x@move)
-            func clearRcOk<T>()
-                T is MakeR
-                T is ObjectPayload
+            func clearRcOk<T is MakeR and ObjectPayload>()
                 var y: i32 = 1
                 var w: ref/i32 = y@ref
                 var slot: raw/u8 = null
@@ -421,9 +390,7 @@ public sealed partial class MirBorrowsTest
                 consume(a@move)
                 usep(slot)
                 y = 5
-            func clearRcBad<T>()
-                T is MakeR
-                T is ObjectPayload
+            func clearRcBad<T is MakeR and ObjectPayload>()
                 var y: i32 = 1
                 var w: ref/i32 = y@ref
                 var slot: raw/u8 = null
@@ -433,8 +400,7 @@ public sealed partial class MirBorrowsTest
                 consume(a@move)
                 y = 5
                 usep(slot)
-            func gSetQBad<T>(y: uniq/i32)
-                T is MakeQ
+            func gSetQBad<T is MakeQ>(y: uniq/i32)
                 let w = y@follow@ref
                 var slot: raw/u8 = null
                 var x = T.make(p: slot@raw, q: null)
@@ -456,14 +422,12 @@ public sealed partial class MirBorrowsTest
                 fMake(x@uniq, w@raw@raw/u8)
                 inspect(x@ref)
                 y = 5
-            func setQRefParamOk<X>(x: uniq/X)
-                X is SetQR
+            func setQRefParamOk<X is SetQR>(x: uniq/X)
                 var y: i32 = 1
                 var w: ref/i32 = y@ref
                 fSetQR(x, w@raw@raw/u8)
                 y = 5
-            func setQUniqParamBad<X>(x: uniq/X)
-                X is SetQ
+            func setQUniqParamBad<X is SetQ>(x: uniq/X)
                 var y: i32 = 1
                 var w: ref/i32 = y@ref
                 fSetQU(x, w@raw@raw/u8)
@@ -506,17 +470,13 @@ public sealed partial class MirBorrowsTest
     public void AKeptTypeIsReadInItsFunctionsView()
     {
         var c = MirBuildTest.Compile(Prelude + """
-            func fo<T, V>(slot: uniq/uniq{origin a}/T, value: V)
-                T is Option<V>
+            func fo<T is Option<V>, V>(slot: uniq/uniq/T, value: V)
                 return
-            func fw<T, V>(slot: uniq/uniq{origin a}/T, value: raw/u8, w: V)
-                T is Option<V>
+            func fw<T is Option<V>, V>(slot: uniq/uniq/T, value: raw/u8, w: V)
                 return
-            func fi<T, V>(slot: uniq/uniq{origin a}/V, value: T)
-                T is Option<V>
+            func fi<T is Option<V>, V>(slot: uniq/uniq/V, value: T)
                 return
-            func fa<T, V>(slot: uniq/uniq{origin a}/T, value: V)
-                T is V
+            func fa<T is V, V>(slot: uniq/uniq/T, value: V)
                 return
             struct Wrap<E>
                 var value: E
@@ -524,8 +484,7 @@ public sealed partial class MirBorrowsTest
             struct Host<E>
                 var e: E
                 public init(e: E) => self.e = e@move
-                public func put3<T>(self: ref/Self, h: uniq/Wrap<T>, v: raw/u8)
-                    T is E
+                public func put3<T is E>(self: ref/Self, h: uniq/Wrap<T>, v: raw/u8)
                     return
                 public func put3n<T>(self: ref/Self, h: uniq/Wrap<T>, v: raw/u8) => ()
 
@@ -535,8 +494,7 @@ public sealed partial class MirBorrowsTest
             func mkRetW(q: raw/u8) -> RetW => RetW.init(q: q)
             func fmkT<T, E>(dst: uniq/T, p: E, mk: (E) -> T) -> ()
                 return
-            func fmkU<T, U, E>(dst: uniq/T, p: E, mk: (E) -> U) -> ()
-                T is U
+            func fmkU<T is U, U, E>(dst: uniq/T, p: E, mk: (E) -> U) -> ()
                 return
             func fmkN<T, U, E>(dst: uniq/T, p: E, mk: (E) -> U) -> ()
                 return
@@ -544,8 +502,7 @@ public sealed partial class MirBorrowsTest
                 public var item: X
                 public init(item: X) => self.item = item@move
             func setRetW(x: uniq/RetW, b: BxI<raw/u8>) => ()
-            func fsId<T, E, D>(dst: uniq/T, y: BxI<E>, set: (uniq/T, BxI<D>) -> ()) -> ()
-                E is D
+            func fsId<T, E is D, D>(dst: uniq/T, y: BxI<E>, set: (uniq/T, BxI<D>) -> ()) -> ()
                 return
             func fsPlain<T, E>(dst: uniq/T, y: BxI<E>, set: (uniq/T, BxI<E>) -> ()) -> ()
                 return
@@ -605,21 +562,21 @@ public sealed partial class MirBorrowsTest
                 fa(x@uniq, spare)
                 inspect(m@ref)
                 kk = 2
-            func idEnclBad(r: ref{origin a}/(raw/u8), u: uniq{a}/(raw/u8))
+            func idEnclBad {origin a} (r: ref{a}/(raw/u8), u: uniq{a}/(raw/u8))
                 var z = 3
                 let w = z@ref
                 var h = Wrap.init(u@follow@raw)
                 let host = Host.init(r@follow@raw)
                 host.put3(h@uniq, w@raw@raw/u8)
                 z = 5
-            func idEnclOk(r: ref{origin a}/(raw/u8), r2: ref{a}/(raw/u8))
+            func idEnclOk {origin a} (r: ref{a}/(raw/u8), r2: ref{a}/(raw/u8))
                 var z = 3
                 let w = z@ref
                 var h = Wrap.init(r2@follow@raw)
                 let host = Host.init(r@follow@raw)
                 host.put3(h@uniq, w@raw@raw/u8)
                 z = 5
-            func idEnclNoPremBad(r: ref{origin a}/(raw/u8), u: uniq{a}/(raw/u8))
+            func idEnclNoPremBad {origin a} (r: ref{a}/(raw/u8), u: uniq{a}/(raw/u8))
                 var z = 3
                 let w = z@ref
                 var h = Wrap.init(u@follow@raw)
@@ -627,8 +584,7 @@ public sealed partial class MirBorrowsTest
                 host.put3n(h@uniq, w@raw@raw/u8)
                 z = 5
 
-            func idFormGenBad<X>(m: uniq/X)
-                X is Option<raw/u8>
+            func idFormGenBad<X is Option<raw/u8>>(m: uniq/X)
                 var kk: u8 = 1
                 let r = kk@uniq
                 var spare: raw/u8 = r@follow@raw
@@ -636,8 +592,7 @@ public sealed partial class MirBorrowsTest
                 fo(x@uniq, spare)
                 kk = 2
                 inspect(x@ref)
-            func idFormGenOk<X>(m: uniq/X, p: raw/u8)
-                X is Option<raw/u8>
+            func idFormGenOk<X is Option<raw/u8>>(m: uniq/X, p: raw/u8)
                 var x = m
                 fo(x@uniq, p)
                 inspect(x@ref)
@@ -684,8 +639,7 @@ public sealed partial class MirBorrowsTest
                 y = 5
                 inspect(dst@ref)
             func nestIdBad<T>(t: T, wr: (uniq/RetW, (T, raw/u8)) -> ())
-                func gId<S, E, D>(slot: uniq/S, y: (T, E), set: (uniq/S, (T, D)) -> ()) -> ()
-                    E is D
+                func gId<S, E is D, D>(slot: uniq/S, y: (T, E), set: (uniq/S, (T, D)) -> ()) -> ()
                     return
                 var y0: i32 = 1
                 let w: ref/i32 = y0@ref
@@ -695,8 +649,7 @@ public sealed partial class MirBorrowsTest
                 y0 = 5
                 inspect(dst@ref)
             func nestId2Bad<T>(t: T, wr: (uniq/RetW, (raw/u8, T)) -> ())
-                func gId2<S, E, D>(slot: uniq/S, y: (E, T), set: (uniq/S, (D, T)) -> ()) -> ()
-                    E is D
+                func gId2<S, E is D, D>(slot: uniq/S, y: (E, T), set: (uniq/S, (D, T)) -> ()) -> ()
                     return
                 var y0: i32 = 1
                 let w: ref/i32 = y0@ref
@@ -725,8 +678,7 @@ public sealed partial class MirBorrowsTest
                 gNo<RetW, raw/u8, raw/u8>(dst@uniq, (t@move, p), wr@move)
                 y0 = 5
                 inspect(dst@ref)
-            func nestOuterIdBad<T, U, S>(t: T, d: S, wr: (uniq/S, (U, raw/u8)) -> ())
-                T is U
+            func nestOuterIdBad<T is U, U, S>(t: T, d: S, wr: (uniq/S, (U, raw/u8)) -> ())
                 func gOuter(slot: uniq/S, y: (T, raw/u8), set: (uniq/S, (U, raw/u8)) -> ()) -> ()
                     return
                 var y0: i32 = 1
@@ -758,8 +710,7 @@ public sealed partial class MirBorrowsTest
                 public var item: T
                 public init(item: T) => self.item = item@move
             func usep<T>(p: raw/T) => ()
-            func fReq<T, U>(x: Bx<T>, u: uniq/U, q: raw/u8) -> ()
-                U is SetQ
+            func fReq<T, U is SetQ>(x: Bx<T>, u: uniq/U, q: raw/u8) -> ()
                 return
             func rvNoIdReqOk()
                 var y: i32 = 1
@@ -903,7 +854,7 @@ public sealed partial class MirBorrowsTest
                 putAnyH(t@uniq, z@ref)
                 z = 5
                 inspect(w)
-            func hidStatedUseBad(u: uniq{origin a}/(raw/u8))
+            func hidStatedUseBad(u: uniq/(raw/u8))
                 var z = 3
                 let w = z@ref
                 var h = WrapH.init(u@follow@raw)
@@ -961,20 +912,20 @@ public sealed partial class MirBorrowsTest
     // Q34) writerPairOk's `t` keeps nothing of `k`.
     [Theory]
     // V from B1a (S2-h2: a raw layer read past a borrow is no raw source; setQ's store where m points reaches nothing r keeps).
-    [InlineData("tiedExclBad", "<S>(s: S)\n    S is Mk\n", "var y: i32 = 1\nvar w: ref/i32 = y@ref\nvar m: raw/u8 = Raw.allocate<u8>(1)\nvar r = s.opn()\nr.absorbX(m@uniq)\nr.setQ(w@raw@raw/u8)\nconsume(r@move)\ny = 5", "")]
-    [InlineData("tiedExclOk", "<S>(s: S)\n    S is Mk\n", "var m: raw/u8 = Raw.allocate<u8>(1)\nvar r = s.opn()\nr.absorbX(m@uniq)\nconsume(r@move)", "")]
-    [InlineData("tiedExclOk2", "<S>(s: S)\n    S is Mk\n", "var m: raw/u8 = Raw.allocate<u8>(1)\nvar r = s.opn()\nr.absorbX(m@uniq)\nm = Raw.allocate<u8>(1)\nconsume(r@move)", "")]
-    [InlineData("writerExclOk", "<T>(t: uniq/T)\n    T is Abs\n", "var m: raw/u8 = Raw.allocate<u8>(1)\nt.absorbX(m@uniq)", "")]
-    [InlineData("writerPairOk", "<T>(t: uniq/T)\n    T is Abs\n", "var k: i32 = 1\nvar m: raw/u8 = Raw.allocate<u8>(1)\nt.absorbP((k@ref, m))", "")]
+    [InlineData("tiedExclBad", "<S is Mk>(s: S)\n", "var y: i32 = 1\nvar w: ref/i32 = y@ref\nvar m: raw/u8 = Raw.allocate<u8>(1)\nvar r = s.opn()\nr.absorbX(m@uniq)\nr.setQ(w@raw@raw/u8)\nconsume(r@move)\ny = 5", "")]
+    [InlineData("tiedExclOk", "<S is Mk>(s: S)\n", "var m: raw/u8 = Raw.allocate<u8>(1)\nvar r = s.opn()\nr.absorbX(m@uniq)\nconsume(r@move)", "")]
+    [InlineData("tiedExclOk2", "<S is Mk>(s: S)\n", "var m: raw/u8 = Raw.allocate<u8>(1)\nvar r = s.opn()\nr.absorbX(m@uniq)\nm = Raw.allocate<u8>(1)\nconsume(r@move)", "")]
+    [InlineData("writerExclOk", "<T is Abs>(t: uniq/T)\n", "var m: raw/u8 = Raw.allocate<u8>(1)\nt.absorbX(m@uniq)", "")]
+    [InlineData("writerPairOk", "<T is Abs>(t: uniq/T)\n", "var k: i32 = 1\nvar m: raw/u8 = Raw.allocate<u8>(1)\nt.absorbP((k@ref, m))", "")]
     public void ATiedAbstractValueRetainsARawLayerPastAnExclusiveBorrowByItsChain(string name, string head, string body, string expected)
     {
         var c = MirBuildTest.Compile(Prelude + """
             contract Mk
                 associate R{origin source} is Abs for ref{source}/Self
-                func opn(self: ref{origin source}/Self) -> Self.R{source}
+                func opn(self: ref/Self) -> Self.R{self}
             contract Abs
                 func absorbX(self: uniq/Self, v: uniq/(raw/u8))
-                func absorbP(self: uniq/Self, v: (ref{origin a}/i32, raw/u8))
+                func absorbP(self: uniq/Self, v: (ref/i32, raw/u8))
                 func setQ(self: uniq/Self, q: raw/u8)
             func consume<T>(x: T) => ()
 
@@ -1343,8 +1294,7 @@ public sealed partial class MirBorrowsTest
                 var h = d@move
                 h.put(z@ref)
                 z = 5
-            struct Src3<S>
-                S is HasItem
+            struct Src3<S is HasItem>
                 Self is HasItem
                 associate HasItem.Item is S.Item
             struct SrcC<T>
@@ -1354,8 +1304,7 @@ public sealed partial class MirBorrowsTest
                 Self is HasItem
                 associate HasItem.Item is raw/u8
                 A
-            enum EH<S>
-                S is HasItem
+            enum EH<S is HasItem>
                 A(S.Item)
                 B
                 public func put<T>(self: uniq/Self, value: T) => ()
@@ -1363,13 +1312,11 @@ public sealed partial class MirBorrowsTest
                 A(raw/u8)
                 B
                 public func put<T>(self: uniq/Self, value: T) => ()
-            struct HA<S>
-                S is HasItem
+            struct HA<S is HasItem>
                 var x: S.Item
                 public init(x: S.Item) => self.x = x@move
                 public func put<T>(self: uniq/Self, value: T) => ()
-            struct HA2<S>
-                S is HasItem
+            struct HA2<S is HasItem>
                 var w: Wrap<S.Item>
                 public init(w: Wrap<S.Item>) => self.w = w@move
                 public func put<T>(self: uniq/Self, value: T) => ()
@@ -1429,49 +1376,38 @@ public sealed partial class MirBorrowsTest
             struct SrcC<T>
                 Self is HasItem when T is Copy
                     associate HasItem.Item is T
-            struct HAd<S>
-                S is Addable<S>
+            struct HAd<S is Addable<S>>
                 public var x: S.Output
                 public init(x: S.Output) => self.x = x@move
-            struct HP<S>
-                S is HasItem
+            struct HP<S is HasItem>
                 public var x: S.Item
                 public init(x: S.Item) => self.x = x@move
-            struct HK<S>
-                S is IntoIterable
+            struct HK<S is IntoIterable>
                 public var it: S.IteratorType
                 public init(s: S) => self.it = (s@move).intoIterator()
-            struct Outer<T>
-                T is PrimitiveInteger
+            struct Outer<T is PrimitiveInteger>
                 public var h: HAd<Wrapping<T>>
                 public init(a: Wrapping<T>) => self.h = HAd<Wrapping<T>>.init(x: a)
-            enum EW<S>
-                S is Addable<S>
+            enum EW<S is Addable<S>>
                 A(S.Output)
                 B
-            func wrapRet<T>(a: Wrapping<T>) -> HAd<Wrapping<T>>
-                T is PrimitiveInteger
+            func wrapRet<T is PrimitiveInteger>(a: Wrapping<T>) -> HAd<Wrapping<T>>
                 let h = HAd<Wrapping<T>>.init(x: a + a)
                 return h@move
-            func wrapLocal<T>(a: Wrapping<T>) -> ()
-                T is PrimitiveInteger
+            func wrapLocal<T is PrimitiveInteger>(a: Wrapping<T>) -> ()
                 let h = HAd<Wrapping<T>>.init(x: a + a)
                 let p = (h@move, 1)
                 return
-            func wrapPayload<T>(a: Wrapping<T>) -> ()
-                T is PrimitiveInteger
+            func wrapPayload<T is PrimitiveInteger>(a: Wrapping<T>) -> ()
                 let e: EW<Wrapping<T>> = .B
                 return
-            func premise<T>(u: T) -> HP<SrcC<T>>
-                T is Copy
+            func premise<T is Copy>(u: T) -> HP<SrcC<T>>
                 let h = HP<SrcC<T>>.init(x: u)
                 return h@move
-            func range<T>(r: Range<T, T>) -> HK<Range<T, T>>
-                T is PrimitiveInteger
+            func range<T is PrimitiveInteger>(r: Range<T, T>) -> HK<Range<T, T>>
                 let h = HK<Range<T, T>>.init(s: r)
                 return h@move
-            func fixedArray<T>(a: [2 of T]) -> HK<[2 of T]>
-                T is Copy
+            func fixedArray<T is Copy>(a: [2 of T]) -> HK<[2 of T]>
                 let h = HK<[2 of T]>.init(s: a)
                 return h@move
             func uses() -> ()
@@ -1518,14 +1454,14 @@ public sealed partial class MirBorrowsTest
             func putAny<U, V>(t: uniq/U, v: V) => ()
             func putAnyV<U, V>(t: U, v: V) => ()
             func putTwo<U, V, W>(t: U, u: uniq/V, v: W) => ()
-            func stp(t: uniq{origin e}/((raw/ref{origin a}/i32, uniq{origin c}/((raw/ref{a}/i32, i32)))), v: ref{a}/i32) => ()
-            func stAV(t: (raw/ref{origin a}/i32, i32), v: ref{a}/i32) => ()
-            func stMV(t: (raw/ref{origin a}/i32, uniq{origin c}/ref{a}/i32), v: ref{a}/i32) => ()
-            func stS(t: uniq{origin e}/((ref{origin b}/ref{origin a}/i32, uniq{origin c}/ref{a}/i32)), v: ref{a}/i32) => ()
-            func stM(t: uniq{origin e}/((raw/ref{origin a}/i32, uniq{origin c}/ref{a}/i32)), v: ref{a}/i32) => ()
-            func stAA(t: uniq{origin e}/((raw/ref{origin a}/i32, raw/ref{a}/i32)), v: ref{a}/i32) => ()
-            func stC(t: uniq{origin e}/((ref{origin b}/ref{origin a}/i32, uniq{origin d}/uniq{origin c}/ref{a}/i32)), v: ref{a}/i32) => ()
-            func stTwo(t: ref{origin b}/ref{origin a}/i32, u: uniq{origin c}/ref{a}/i32, v: ref{a}/i32) => ()
+            func stp {origin a} (t: uniq/((raw/ref{a}/i32, uniq/((raw/ref{a}/i32, i32)))), v: ref{a}/i32) => ()
+            func stAV {origin a} (t: (raw/ref{a}/i32, i32), v: ref{a}/i32) => ()
+            func stMV {origin a} (t: (raw/ref{a}/i32, uniq/ref{a}/i32), v: ref{a}/i32) => ()
+            func stS {origin a} (t: uniq/((ref/ref{a}/i32, uniq/ref{a}/i32)), v: ref{a}/i32) => ()
+            func stM {origin a} (t: uniq/((raw/ref{a}/i32, uniq/ref{a}/i32)), v: ref{a}/i32) => ()
+            func stAA {origin a} (t: uniq/((raw/ref{a}/i32, raw/ref{a}/i32)), v: ref{a}/i32) => ()
+            func stC {origin a} (t: uniq/((ref/ref{a}/i32, uniq/uniq/ref{a}/i32)), v: ref{a}/i32) => ()
+            func stTwo {origin a} (t: ref/ref{a}/i32, u: uniq/ref{a}/i32, v: ref{a}/i32) => ()
             func ss8()
                 var x = 1
                 var z = 3
@@ -1894,7 +1830,7 @@ public sealed partial class MirBorrowsTest
         => Prelude + """
             contract Mk
                 associate R{origin source} is Abs for ref{source}/Self
-                func opn(self: ref{origin source}/Self) -> Self.R{source}
+                func opn(self: ref/Self) -> Self.R{self}
             contract Abs
                 func absorb(self: uniq/Self, v: Option<raw/u8>)
                 func absorbR(self: uniq/Self, v: raw/u8)
@@ -1902,7 +1838,7 @@ public sealed partial class MirBorrowsTest
                 func setQ(self: uniq/Self, q: raw/u8)
             func consume<T>(x: T) => ()
 
-            """ + $"func {name}<S>(s: S{parameters})\n    S is Mk\n    var y: i32 = 1\n    var w: ref/i32 = y@ref\n" +
+            """ + $"func {name}<S is Mk>(s: S{parameters})\n    var y: i32 = 1\n    var w: ref/i32 = y@ref\n" +
             (absorb.Length > 0 ? $"    var m: raw/u8 = Raw.allocate<u8>(1)\n    var r = s.opn()\n    {absorb}\n" : "    var r = s.opn()\n") +
             "    r.setQ(w@raw@raw/u8)\n    consume(r@move)\n    y = 5\n";
 }

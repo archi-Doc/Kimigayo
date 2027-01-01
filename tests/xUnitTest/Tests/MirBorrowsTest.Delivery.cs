@@ -17,7 +17,7 @@ public sealed partial class MirBorrowsTest
             public init(r: ref{w}/Cel) => self.r = r
             drop => ()
         group Del
-            public func keepCel(slot: uniq/ref{origin a}/Cel, v: ref{a}/Cel) => slot@follow = v
+            public func keepCel {origin a} (slot: uniq/ref{a}/Cel, v: ref{a}/Cel) => slot@follow = v
             public func seeCel(c: ref/Cel) => ()
 
         """;
@@ -391,7 +391,7 @@ public sealed partial class MirBorrowsTest
                     var h = SelfPin.init(b, r: c)
                     h.view = h.u@follow@ref
                     take(h@move)
-                func returned(b: uniq{origin a}/Cel, c: ref{a}/Cel) -> SelfPin{a}
+                func returned {origin a} (b: uniq{a}/Cel, c: ref{a}/Cel) -> SelfPin{a}
                     var h = SelfPin.init(b, r: c)
                     h.view = h.u@follow@ref
                     return h@move
@@ -400,11 +400,11 @@ public sealed partial class MirBorrowsTest
                     t.1 = t.0@follow@ref
                     let m = t@move
                     let k = m.1.n
-                func tupleReturned(b: uniq{origin a}/Cel, c: ref{a}/Cel) -> (uniq{a}/Cel, ref{a}/Cel)
+                func tupleReturned {origin a} (b: uniq{a}/Cel, c: ref{a}/Cel) -> (uniq{a}/Cel, ref{a}/Cel)
                     var t: (uniq{a}/Cel, ref{a}/Cel) = (b, c)
                     t.1 = t.0@follow@ref
                     return t@move
-                func aggregated(b: uniq{origin a}/Cel) -> (ref{a}/Cel, uniq{a}/Cel)
+                func aggregated(b: uniq/Cel) -> (ref{b}/Cel, uniq{b}/Cel)
                     var x = b
                     return (x@follow@ref, x)
                 func scoped(b: uniq/Cel, c: ref/Cel)

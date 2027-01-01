@@ -181,9 +181,9 @@ public partial class KimiLibraryShapeTest
     [Fact]
     public void ARequirementItemsAtomsAreTheProgramPasss()
     {
-        var c = CompilationTestHelper.Parse("group H\n    public func atItem<P>(p: P, length: isize) -> Option<isize>\n        P is Position\n" +
-            "        let resolve = P.tryResolve\n        return resolve(p, length)\n    public func atItem2<P>(p: P, length: isize) -> Option<isize>\n" +
-            "        P is Position\n        let resolve = P.tryResolve\n        return resolve(p, length)\npublic func main()\n    _ = H.atItem(3, 10)\n" +
+        var c = CompilationTestHelper.Parse("group H\n    public func atItem<P is Position>(p: P, length: isize) -> Option<isize>\n" +
+            "        let resolve = P.tryResolve\n        return resolve(p, length)\n    public func atItem2<P is Position>(p: P, length: isize) -> Option<isize>\n" +
+            "        let resolve = P.tryResolve\n        return resolve(p, length)\npublic func main()\n    _ = H.atItem(3, 10)\n" +
             "    _ = H.atItem2(5@i64, 10)\n");
         Assert.True(c.Bind().IsComplete);
         var atoms = LibraryAtoms(c);
@@ -711,7 +711,7 @@ public partial class KimiLibraryShapeTest
             "    associate IntoIterable.IteratorType is Self\n    associate UniqIterable.IteratorType{origin a} is Kimi.Iteration.BorrowingIterator<Self>{a}\n    var remaining: i32 = 3\n    public init() => ()\n" +
             "    public func next(self: uniq/Self) -> Option<i32>\n        if self.remaining == 0 => return .None\n        self.remaining -= 1\n        return .Some(self.remaining)\n" +
             "    public func intoIterator(self: Self) -> Self\n        return self@move\n" +
-            "    public func iterateUniq(self: uniq{origin source}/Self) -> Kimi.Iteration.BorrowingIterator<Self>{source}\n        return Kimi.Iteration.borrowing(self)\n" +
+            "    public func iterateUniq(self: uniq/Self) -> Kimi.Iteration.BorrowingIterator<Self>{self}\n        return Kimi.Iteration.borrowing(self)\n" +
             "var total: i32 = 0\nvar countdown = Countdown.init()\nfor number in countdown@uniq\n    total += number\n    exit\nfor number in countdown@move\n    total += number\n" +
             "require total == 3 else => $abort(\"total\")\nConsole.writeLine(\"countdown\")");
         (string Mir, string[] Records)? first = null;

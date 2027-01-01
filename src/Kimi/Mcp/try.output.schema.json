@@ -11,7 +11,7 @@
   },
   "$defs": {
     "check": {
-      "required": ["accepted", "outcome", "errors", "warnings", "state", "project", "debug", "units", "notChecked", "diagnostics", "files"],
+      "required": ["accepted", "outcome", "errors", "warnings", "answer", "state", "project", "debug", "units", "notChecked", "diagnostics", "files"],
       "additionalProperties": false,
       "properties": {
         "part": {
@@ -25,6 +25,7 @@
         "outcome": { "$ref": "#/$defs/outcome" },
         "errors": { "$ref": "#/$defs/count", "description": "Errors of all units, each once." },
         "warnings": { "$ref": "#/$defs/count" },
+        "answer": { "$ref": "#/$defs/answer" },
         "state": { "$ref": "#/$defs/state" },
         "project": { "type": "string", "description": "The full path. Files below its folder are named from there, others by their full path or as compiler://..." },
         "target": { "type": "string", "description": "Absent where no target could be selected." },
@@ -67,25 +68,7 @@
             }
           }
         },
-        "changed": {
-          "description": "The files that stand otherwise on the disk than you were last told, each since the answer that told it: one that no answer named yet stays in the list. Absent where there is nothing to compare with, which is the first answer on a project and the first one after its last kept state was released, and where base was named without start.",
-          "type": "object",
-          "required": ["count"],
-          "additionalProperties": false,
-          "properties": {
-            "count": { "$ref": "#/$defs/count" },
-            "first": { "$ref": "#/$defs/first" },
-            "items": {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "required": ["file", "change"],
-                "additionalProperties": false,
-                "properties": { "file": { "type": "string" }, "change": { "enum": ["Changed", "Added", "Removed"] } }
-              }
-            }
-          }
-        },
+        "changed": { "$ref": "#/$defs/changed", "description": "The files that stand otherwise on the disk than you were last told, each since the answer that told it: one that no answer named yet stays in the list. Absent where there is nothing to compare with, which is the first answer on a project and the first one after its last kept state was released, and where base was named without start." },
         "diagnostics": { "$ref": "#/$defs/diagnostics" },
         "gone": {
           "description": "The diagnostics that are no longer reported, as the state compared with has them: code, place there, message, label, facts and excerpt. That one is not reported does not say that it is mended. Absent where there is none.",
@@ -120,14 +103,17 @@
             },
             "next": { "$ref": "#/$defs/request" }
           }
-        }
+        },
+        "apply": { "$ref": "#/$defs/apply" },
+        "noApply": { "$ref": "#/$defs/noApply" }
       }
     },
     "proposals": {
       "description": "The answer to several proposals: what is the same for all once, then each with its verdict, its counts and its diagnostics, the new ones first.",
-      "required": ["from", "project", "debug", "notChecked", "proposals", "editedNotShown"],
+      "required": ["answer", "from", "project", "debug", "notChecked", "proposals", "editedNotShown"],
       "additionalProperties": false,
       "properties": {
+        "answer": { "$ref": "#/$defs/answer" },
         "from": { "$ref": "#/$defs/number", "description": "The state on which each proposal was made, by itself." },
         "project": { "type": "string" },
         "target": { "type": "string" },
@@ -155,13 +141,30 @@
               "tests": { "$ref": "#/$defs/tests" },
               "notChecked": { "$ref": "#/$defs/notChecked", "description": "What this one's check did not look at besides." },
               "diagnostics": { "$ref": "#/$defs/diagnostics", "description": "As many as its share of the answer holds, which may be none." },
-              "next": { "$ref": "#/$defs/request", "description": "The request for its whole answer." }
+              "next": { "$ref": "#/$defs/request", "description": "The request for its whole answer." },
+              "apply": { "$ref": "#/$defs/apply" },
+              "noApply": { "$ref": "#/$defs/noApply" }
             }
           }
         },
         "editedNotShown": { "const": true, "description": "The edited lines, the repairs made and the diagnostics that are no longer reported are not in this answer; each proposal's next shows them." }
       }
     },
+    "answer": { "type": "integer", "minimum": 1, "description": "The number of this answer, counted over all projects." },
+    "apply": {
+      "description": "Of a candidate: the arguments by which apply writes it to the files, ready to send.",
+      "type": "object",
+      "required": ["project", "from", "candidate", "documents", "answer"],
+      "additionalProperties": false,
+      "properties": {
+        "project": { "type": "string" },
+        "from": { "$ref": "#/$defs/number" },
+        "candidate": { "$ref": "#/$defs/number" },
+        "documents": { "type": "object", "required": ["write", "delete"], "additionalProperties": false, "properties": { "write": { "type": "array", "items": { "type": "string" } }, "delete": { "type": "array", "items": { "type": "string" } } } },
+        "answer": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "noApply": { "type": "string", "description": "Of a candidate: why no request to write it is handed out." },
     "state": {
       "description": "The files that were checked. now: read from the disk for this answer; else as an earlier answer showed them, or a candidate, which try made in memory and wrote nowhere.",
       "type": "object",
@@ -280,39 +283,58 @@
                   "file": { "type": "string", "description": "The document; where a declaration was looked for in every source, the project's own file." },
                   "message": { "type": "string" },
                   "searched": { "$ref": "#/$defs/place", "description": "Where the quotation was looked for." },
-                  "places": {
-                    "description": "Where the quotation or the name stands: how often, and the first places; of a declaration without the part, the line that shows why.",
-                    "type": "object",
-                    "required": ["count", "items"],
-                    "additionalProperties": false,
-                    "properties": {
-                      "count": { "$ref": "#/$defs/count" },
-                      "items": {
-                        "type": "array",
-                        "items": { "type": "object", "required": ["at", "excerpt"], "additionalProperties": false, "properties": { "at": { "$ref": "#/$defs/place" }, "excerpt": { "$ref": "#/$defs/excerptLine" }, "document": { "type": "string" }, "declaration": { "type": "string", "description": "Of SeveralDeclarations: what to send, with document where it stands here, to mean this one alone. Absent where no name does: then quote its text." } } }
-                      }
-                    }
-                  },
+                  "places": { "$ref": "#/$defs/places" },
                   "parts": { "type": "array", "items": { "enum": ["whole", "signature", "body", "before", "after", "end"] }, "description": "The parts of the declaration that can be used in place of the one asked for." },
-                  "gaps": {
-                    "description": "Of NoDeclaration: the searched documents that could not be read whole, so it may stand there all the same.",
-                    "type": "object",
-                    "required": ["count", "items"],
-                    "additionalProperties": false,
-                    "properties": {
-                      "count": { "$ref": "#/$defs/count" },
-                      "items": {
-                        "type": "array",
-                        "items": { "type": "object", "required": ["file"], "additionalProperties": false, "properties": { "file": { "type": "string" }, "unread": { "$ref": "#/$defs/count", "description": "How many of its declarations have no name that could be read. Absent where it is no text that could be read." } } }
-                      }
-                    }
-                  }
+                  "gaps": { "$ref": "#/$defs/gaps", "description": "Of NoDeclaration: the searched documents that could not be read whole, so it may stand there all the same." }
                 }
               }
             }
           }
         },
         "next": { "$ref": "#/$defs/request" }
+      }
+    },
+    "changed": {
+      "type": "object",
+      "required": ["count"],
+      "additionalProperties": false,
+      "properties": {
+        "count": { "$ref": "#/$defs/count" },
+        "first": { "$ref": "#/$defs/first" },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["file", "change"],
+            "additionalProperties": false,
+            "properties": { "file": { "type": "string" }, "change": { "enum": ["Changed", "Added", "Removed"] } }
+          }
+        }
+      }
+    },
+    "places": {
+      "description": "Where the quotation or the name stands: how often, and the first places; of a declaration without the part, the line that shows why.",
+      "type": "object",
+      "required": ["count", "items"],
+      "additionalProperties": false,
+      "properties": {
+        "count": { "$ref": "#/$defs/count" },
+        "items": {
+          "type": "array",
+          "items": { "type": "object", "required": ["at", "excerpt"], "additionalProperties": false, "properties": { "at": { "$ref": "#/$defs/place" }, "excerpt": { "$ref": "#/$defs/excerptLine" }, "document": { "type": "string" }, "declaration": { "type": "string", "description": "Of SeveralDeclarations: what to send, with document where it stands here, to mean this one alone. Absent where no name does: then quote its text." } } }
+        }
+      }
+    },
+    "gaps": {
+      "type": "object",
+      "required": ["count", "items"],
+      "additionalProperties": false,
+      "properties": {
+        "count": { "$ref": "#/$defs/count" },
+        "items": {
+          "type": "array",
+          "items": { "type": "object", "required": ["file"], "additionalProperties": false, "properties": { "file": { "type": "string" }, "unread": { "$ref": "#/$defs/count", "description": "How many of its declarations have no name that could be read. Absent where it is no text that could be read." } } }
+        }
       }
     },
     "outcome": { "enum": ["Completed", "Blocked", "Faulted"], "description": "Of a unit, Completed: it was checked; Blocked: an input or the configuration could not be established, so it was not; Faulted: the compiler failed, which says nothing about its code. Of the answer: Faulted or else Blocked where a unit is, so the other unit may have been checked." },

@@ -34,14 +34,12 @@ public partial class TypeIdentityTest
             public var kept: ref{static}/i32 = Store.zero@ref
         contract Kind
             associate Part{origin s}
-            func give(y: ref{origin s}/i32) -> Self.Part{s}
+            func give(y: ref/i32) -> Self.Part{y}
         struct Word
             Self is Kind
             associate Part{origin s} is Tag{s}
-            public func give(y: ref{origin s}/i32) -> Tag{s} => Tag.init(y)
-        struct Job<T>
-            T is Show and Copy
-            T is Owned
+            public func give(y: ref/i32) -> Tag{y} => Tag.init(y)
+        struct Job<T is Show and Copy and Owned>
             public var held: T
             public init(held: T) => self.held = held
             drop
@@ -55,32 +53,28 @@ public partial class TypeIdentityTest
             public let held: s/T
             public init(held: s/T) => self.held = held
             public func show(self: ref/Self) -> i32 => self.held.show()
-        struct Sign<P> {origin a}
-            P is Kind
+        struct Sign<P is Kind> {origin a}
             P.(Kind).Part{a} is Show and Owned
             public var text: ref{a}/i32
             public init(text: ref{a}/i32) => self.text = text
             drop
                 let t = P.give(self.text)
                 Store.log.append(func [t@move] () -> i32 => t.show())
-        struct Note<P> {origin a}
-            P is Kind
+        struct Note<P is Kind> {origin a}
             P.(Kind).Part{a} is Gives<ref{static}/i32>
             public var text: ref{a}/i32
             public init(text: ref{a}/i32) => self.text = text
             drop
                 let t = P.give(self.text)
                 Store.kept = t.take()
-        struct Case<T>
-            T is Show and Copy
+        struct Case<T is Show and Copy>
             public var held: T
             public init(held: T) => self.held = held
             Self is File when T is Owned
                 public func file(self: ref/Self) -> ()
                     let t = self.held
                     Store.log.append(func [t] () -> i32 => t.show())
-        struct Desk<B>
-            B is File
+        struct Desk<B is File>
             public var box: B
             public init(box: B) => self.box = box@move
             drop
@@ -90,8 +84,7 @@ public partial class TypeIdentityTest
             public var v: ref{c}/i32
             public init(v: ref{c}/i32) => self.v = v
             public func put(self: uniq/Self, e: ref{c}/i32) => self.v = e
-        struct Both<S, B, E>
-            B is Hold<E>
+        struct Both<S, B is Hold<E>, E>
             public var sign: S
             public var box: B
             public var item: E
@@ -139,12 +132,12 @@ public partial class TypeIdentityTest
 
     // A pair's own layer has the Origin in the case of a borrow alone. Fail-before: the first was accepted, and a dead frame was read.
     [Theory]
-    [InlineData("origin b", "UnprovenConstraint_Kd: var v = Job.init(Look.init(first))")]
+    [InlineData("b", "UnprovenConstraint_Kd: var v = Job.init(Look.init(first))")]
     [InlineData("static", "")]
     public void AJobOverAPairHoldsNoNumberThatEnds(string next, string record)
         => CompilationTestHelper.AssertRecordsAtLines(
             next,
-            Holding(string.Empty, "    fill(Store.five@ref, Store.five@ref)\n", "e") + $"func fill<s/T>(first: s{{static}}/T, next: s{{{next}}}/T) -> ()\n    s is owner or ref\n    T is Show and Copy and Owned\n    var v = Job.init(Look.init(first))\n    v.held = Look.init(next)\n",
+            Holding(string.Empty, "    fill(Store.five@ref, Store.five@ref)\n", "e") + $"func fill<s/T>{(next == "static" ? string.Empty : " {origin b} ")}(first: s{{static}}/T, next: s{{{next}}}/T) -> ()\n    s is owner or ref\n    T is Show and Copy and Owned\n    var v = Job.init(Look.init(first))\n    v.held = Look.init(next)\n",
             record);
 
     // Two Origins of the signature that its premises make one are one where the region is read, whichever of them the clause's premise names.
@@ -154,8 +147,8 @@ public partial class TypeIdentityTest
     public void AClauseStatedAtAnEqualOriginServes(string stated)
     {
         var program =
-            Holding(string.Empty, "    show<Word>(short, short)\n", "e") + $"struct Card<P> {{origin a}}\n    P is Kind\n    P.(Kind).Part{{a}} is Show\n    public var text: ref{{a}}/i32\n    public init(text: ref{{a}}/i32) => self.text = text\n" +
-                $"func show<P>(x: ref{{origin b}}/i32, y: ref{{origin c}}/i32) -> ()\n    P is Kind\n    b outlives c\n    c outlives b\n    P.(Kind).Part{{{stated}}} is Show\n    var v = Card<P>.init(x)\n    v.text = y\n";
+            Holding(string.Empty, "    show<Word>(short, short)\n", "e") + $"struct Card<P is Kind> {{origin a}}\n    P.(Kind).Part{{a}} is Show\n    public var text: ref{{a}}/i32\n    public init(text: ref{{a}}/i32) => self.text = text\n" +
+                $"func show<P is Kind>(b: ref/i32, c: ref/i32) -> ()\n    b outlives c\n    c outlives b\n    P.(Kind).Part{{{stated}}} is Show\n    var v = Card<P>.init(b)\n    v.text = c\n";
         CompilationTestHelper.AssertRecordsAtLines(stated, program, string.Empty);
     }
 
@@ -166,7 +159,7 @@ public partial class TypeIdentityTest
     [InlineData("a number of the body", "    let near = 3\n    var m = Maker.init(f, x)\n    m.last = near@ref\n    m.last = y\n")]
     [InlineData("a number of a loop", "    let near = [1, 2, 3]\n    var m = Maker.init(f, x)\n    for i in near@ref => m.last = i\n")]
     public void AMakerServesAtEachShorterOrigin(string does, string body)
-        => CompilationTestHelper.AssertRecordsAtLines(does, Making("F is Callable<() -> ref{a}/i32>\n    F is Callable<() -> ref{b}/i32>\n    F is Copy", body), string.Empty);
+        => CompilationTestHelper.AssertRecordsAtLines(does, Making("F is Callable<() -> ref{x}/i32> and Callable<() -> ref{y}/i32> and Copy", body), string.Empty);
 
     [Theory]
     [InlineData("short", "UnprovenConstraint_Kd: var m = Eater.init(f@move, e)")]
@@ -189,8 +182,8 @@ public partial class TypeIdentityTest
     public void APlaceFormsNoHolderThatNoPremiseGives(string does, string body, string at)
     {
         CompilationTestHelper.AssertRecordsAtLines(does, Choosing(string.Empty, body), "UnprovenConstraint_Kd: " + at);
-        CompilationTestHelper.AssertRecordsAtLines(does + ", stated at the meet", Choosing("    P.(Kind).Part{a and b} is ref{a and b}/i32\n", body), string.Empty);
-        CompilationTestHelper.AssertRecordsAtLines(does + ", one of a and b the meet", Choosing("    a outlives b\n", body), string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines(does + ", stated at the meet", Choosing("    P.(Kind).Part{one.a and two.a} is ref{one.a and two.a}/i32\n", body), string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines(does + ", one of a and b the meet", Choosing("    one.a outlives two.a\n", body), string.Empty);
     }
 
     // Fail-before: an internal error, since the part's Type is formed at the meet, where nothing says what it is.
@@ -199,7 +192,7 @@ public partial class TypeIdentityTest
     {
         const string Body = "    let v = if n > 3 => one@move else => two@move\n    let w = v.part@move\n";
         CompilationTestHelper.AssertRecordsAtLines("not stated", Choosing(string.Empty, Body), "UnprovenConstraint_Kd: let v = if n > 3 => one@move else => two@move");
-        CompilationTestHelper.AssertRecordsAtLines("stated at the meet", Choosing("    P.(Kind).Part{a and b} is ref{a and b}/i32\n", Body), string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines("stated at the meet", Choosing("    P.(Kind).Part{one.a and two.a} is ref{one.a and two.a}/i32\n", Body), string.Empty);
     }
 
     [Fact]
@@ -207,15 +200,15 @@ public partial class TypeIdentityTest
         => ScalarEmissionTest.EmitFixture("TypeIdentityInferredHolders", Holding(OwnedPart, "    var v = Job.init(Tag.init(e))\n    v.held = Tag.init(NUMBER)\n    var w = Sign<P>.init(e)\n    w.text = NUMBER\n", "e"), "5\n5\n");
 
     private static string Choosing(string premise, string body)
-        => "contract Kind\n    associate Part{origin s}\nstruct Case<P> {origin a}\n    P is Kind\n    P.(Kind).Part{a} is ref{a}/i32\n    public let seen: ref{a}/i32\n    public let part: P.(Kind).Part{a}\n    public init(seen: ref{a}/i32, part: P.(Kind).Part{a})\n        self.seen = seen\n        self.part = part@move\n" +
-            "func pick<P>(one: Case<P>{origin a}, two: Case<P>{origin b}, n: i32) -> i32\n    P is Kind\n    P.(Kind).Part{a} is ref{a}/i32\n    P.(Kind).Part{b} is ref{b}/i32\n" + premise + body + "    return n\npublic func main() => ()\n";
+        => "contract Kind\n    associate Part{origin s}\nstruct Case<P is Kind> {origin a}\n    P.(Kind).Part{a} is ref{a}/i32\n    public let seen: ref{a}/i32\n    public let part: P.(Kind).Part{a}\n    public init(seen: ref{a}/i32, part: P.(Kind).Part{a})\n        self.seen = seen\n        self.part = part@move\n" +
+            "func pick<P is Kind>(one: Case<P>, two: Case<P>, n: i32) -> i32\n    P.(Kind).Part{one.a} is ref{one.a}/i32\n    P.(Kind).Part{two.a} is ref{two.a}/i32\n" + premise + body + "    return n\npublic func main() => ()\n";
 
-    private static string Making(string premises, string body)
-        => "struct Maker<F> {origin a}\n    F is Callable<() -> ref{a}/i32>\n    public let make: F\n    public var last: ref{a}/i32\n    public init(make: F, last: ref{a}/i32)\n        self.make = make@move\n        self.last = last\n" +
-            "struct Eater<F> {origin a}\n    F is Callable<(ref{a}/i32) -> ()>\n    public let eat: F\n    public var last: ref{a}/i32\n    public init(eat: F, last: ref{a}/i32)\n        self.eat = eat@move\n        self.last = last\n    drop\n        self.eat(self.last)\n" +
-            $"func pick<F>(f: F, x: ref{{origin a}}/i32, y: ref{{origin b}}/i32, short: ref/i32, e: ref{{static}}/i32) -> i32\n    {premises}\n{body}    return m.last@follow\npublic func main() => ()\n";
+    private static string Making(string slot, string body)
+        => "struct Maker<F is Callable<() -> ref{a}/i32>> {origin a}\n    public let make: F\n    public var last: ref{a}/i32\n    public init(make: F, last: ref{a}/i32)\n        self.make = make@move\n        self.last = last\n" +
+            "struct Eater<F is Callable<(ref{a}/i32) -> ()>> {origin a}\n    public let eat: F\n    public var last: ref{a}/i32\n    public init(eat: F, last: ref{a}/i32)\n        self.eat = eat@move\n        self.last = last\n    drop\n        self.eat(self.last)\n" +
+            $"func pick<{slot}>(f: F, x: ref/i32, y: ref/i32, short: ref/i32, e: ref{{static}}/i32) -> i32\n{body}    return m.last@follow\npublic func main() => ()\n";
 
     private static string Holding(string premises, string body, string number)
-        => InferredHolders + "func use<P>(short: ref/i32, e: ref{static}/i32) -> ()\n    P is Kind\n" + premises + body.Replace("NUMBER", number).Replace("TAG", number == "short" ? "t@ref" : "Store.five@ref") +
+        => InferredHolders + "func use<P is Kind>(short: ref/i32, e: ref{static}/i32) -> ()\n" + premises + body.Replace("NUMBER", number).Replace("TAG", number == "short" ? "t@ref" : "Store.five@ref") +
             "public func main()\n    let n: i32 = 7\n    use<Word>(n@ref, Store.zero@ref)\n    let log = Store.log@exchange([])\n    for f in log => Console.writeLine(\"\\(f())\")\n";
 }

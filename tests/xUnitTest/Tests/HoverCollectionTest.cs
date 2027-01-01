@@ -24,7 +24,7 @@ public sealed class HoverCollectionTest : IDisposable
     [InlineData("")]
     [InlineData("func broken() -> i32 => true\n")]
     [InlineData("func broken() -> i32 => 1 +\n")]
-    [InlineData("func broken<T>()\n    T is Missing\n    return\n")]
+    [InlineData("func broken<T is Missing>()\n    return\n")]
     public void OptionalCollectionPreservesCheckRecordsAndOutcome(string extra)
     {
         var path = Path.Combine(this.directory, "App.kimiproj");

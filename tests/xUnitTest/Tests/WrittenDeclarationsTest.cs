@@ -167,25 +167,25 @@ public sealed class WrittenDeclarationsTest
     [InlineData("contract C\n    property x: i32 has get\n    func f(self)\n        Self is Copy\n    associate T is Copy\nopen struct A\n    virtual func g(self) => ()\nstruct B : A\n    override func g(self) => ()\n    drop => ()\n    public init() => ()", "C: default", "x: -", "f: - | {Self is Copy}", "T: -", "A: default", "g: default", "B: default", "g: -", "drop: -", "init: Public")]
     [InlineData("func f()\n    func g() => ()\npublic func main() => ()\nalias Kimi.Text\npublic alias T = Kimi.Text\nalias U = Kimi.Text\nspecialize func f<i32>() => ()", "f: -", "g: -", "main: Public", "T: Public", "U: default", "f: -")]
     [InlineData("public group A\n    group B\n        func f() => ()\nrootgroup A.B\n    func g() => ()", "A: Public", "B: default", "f: default", "A.B: default", "g: default")]
-    [InlineData("struct S<T, U>\n    T is Copy\n    Self is Copy when T is Copy, U is Copy\n        associate Item is i32\n        func f(self)\n            T is Equatable\n            ()\n    U is (func () -> i32)\n        effect confined\n    let x: T", "S: default | {T is Copy; Self is Copy when T is Copy, U is Copy [ / associate Item is i32 / func f(self) / T is Equatable / ()]; U is (func () -> i32) / effect confined}", "Item: -", "f: default | {T is Equatable}", "x: default")]
+    [InlineData("struct S<T, U>\n    T.Item is Copy\n    Self is Copy when T is Copy, U is Copy\n        associate Item is i32\n        func f(self)\n            T.Item is Equatable\n            ()\n    U is (func () -> i32)\n        effect confined\n    let x: T", "S: default | {T.Item is Copy; Self is Copy when T is Copy, U is Copy [ / associate Item is i32 / func f(self) / T.Item is Equatable / ()]; U is (func () -> i32) / effect confined}", "Item: -", "f: default | {T.Item is Equatable}", "x: default")]
     [InlineData("struct S\n    public var x: i32\n        get\n        private set\n    computed y: ref/i32\n        get(self: ref{a}/Self)\n            a outlives static\n            self.x\n        private set(self, value) => ()", "S: default", "x: Public | {get; private set}", "y: default | {get(self: ref{a}/Self); a outlives static; private set(self, value)}")]
-    [InlineData("func f<T, U>(x: T) -> i32\n    T is Copy\n    #if linux\n        U is Copy\n    #if windows\n    U is Equatable\n    #switch\n        #case linux\n            T is Equatable\n        #case _\n            U is Hashable\n    let t = x is i32\n    if x is i32 => 1\n    else => 2", "f: - | {T is Copy; U is Copy; U is Equatable; T is Equatable; U is Hashable}")]
-    [InlineData("group G\n    #if linux\n        /// s's\n        #Test\n        private struct S<T>\n            T is Copy\n            #if debug\n            T is Equatable", "G: default", "S: Private | /// s's | #Test | {T is Copy; T is Equatable}")]
-    [InlineData("struct S<T>\n    T is Copy\n    let a: i32\nprivate struct S<T>\n    Self is Copy when T is Copy\n        let b: i32\nstruct S<T>\n    let c: i32", "S: default | {T is Copy}", "a: default", "S: Private | {Self is Copy when T is Copy [ / let b: i32]}", "b: default", "S: default", "c: default")]
+    [InlineData("func f<T, U>(x: T) -> i32\n    T.Item is Copy\n    #if linux\n        U is Copy\n    #if windows\n    U is Equatable\n    #switch\n        #case linux\n            T.Item is Equatable\n        #case _\n            U is Hashable\n    let t = x is i32\n    if x is i32 => 1\n    else => 2", "f: - | {T.Item is Copy; U is Copy; U is Equatable; T.Item is Equatable; U is Hashable}")]
+    [InlineData("group G\n    #if linux\n        /// s's\n        #Test\n        private struct S<T>\n            T.Item is Copy\n            #if debug\n            T.Item is Equatable", "G: default", "S: Private | /// s's | #Test | {T.Item is Copy; T.Item is Equatable}")]
+    [InlineData("struct S<T>\n    T.Item is Copy\n    let a: i32\nprivate struct S<T>\n    Self is Copy when T is Copy\n        let b: i32\nstruct S<T>\n    let c: i32", "S: default | {T.Item is Copy}", "a: default", "S: Private | {Self is Copy when T is Copy [ / let b: i32]}", "b: default", "S: default", "c: default")]
     [InlineData("/// far\n\n/// f's\n#Test\n#Test(1)\nfunc f() => ()\n/// g's\n#if linux\nfunc g() => ()", "f: - | /// f's | #Test #Test(1)", "g: -")]
     [InlineData("struct S<T>\n    Self is Stream when T is Copy\n        associate Item is T\n    Self is Show when T is Equatable\n        associate Item is i32\n    private\n        #Test\n        let a: T", "S: default | {Self is Stream when T is Copy [ / associate Item is T]; Self is Show when T is Equatable [ / associate Item is i32]}", "Item: -", "Item: -", ": -")]
     [InlineData("struct S\n    private #Test func f(\n        self,\n        x: i32\n    ) -> i32 => 1", "S: default", "f: Private")]
     [InlineData("struct S\n    public func f(x i32) -> i32\n        1\n    /// y's\n    private let y: i32", "S: default", "f: Public", "y: Private | /// y's")]
-    [InlineData("func f<T>(x: T)\n    T is Copy\n    #if T is i32\n        g()\n    #if T is\n        h()", "f: - | {T is Copy}")]
+    [InlineData("func f<T>(x: T)\n    T.Item is Copy\n    #if T is i32\n        g()\n    #if T is\n        h()", "f: - | {T.Item is Copy}")]
     [InlineData("struct S<T>\n    #if T is i32\n        let a: T\n    #if Self is Copy\n    func b(self) => ()\n    #if linux\n        #if Self is Copy\n            T is Copy", "S: default | {T is Copy}", "a: default", "b: default")]
     [InlineData("func f<T>(x: T)\n    #switch\n        #case T is i32\n            g()\n        #case _\n            T is Copy\n    #case T is u8\n        h()", "f: - | {T is Copy}")]
     [InlineData("struct S{origin a, origin b}\n    #if linux\n        a outlives b\n    #switch\n        #case linux\n            Self is Copy when i32 is Copy\n                func f(self) => ()\n    b outlives static", "S: default | {a outlives b; Self is Copy when i32 is Copy [ / func f(self) => ()]; b outlives static}", "f: default")]
     [InlineData("func f{origin a}(x: ref{a}/i32)\n    #if linux\n        a outlives static\n    g()\n    #if linux\n        g(x) is i32", "f: - | {a outlives static}")]
     [InlineData("struct S\n    computed y: i32\n        get(self: ref{a}/Self)\n            #if linux\n                a outlives static\n            1", "S: default", "y: default | {get(self: ref{a}/Self); a outlives static}")]
     [InlineData("struct S\n    associate P.C.Item{origin a} is ref{a}/i32\n        a outlives static\n    associate Made is (func () -> i32)\n        effect confined", "S: default", "P.C.Item: - | {a outlives static}", "Made: - | {effect confined}")]
-    [InlineData("func f<T is Copy>(x: T)\n    ()\nfunc g<T>(x: T)\n    T is Copy\n    ()\nfunc h<T is Copy>(x: T)\n    T is Equatable\n    ()", "f: -", "g: - | {T is Copy}", "h: - | {T is Equatable}")]
+    [InlineData("func f<T is Copy>(x: T)\n    ()\nfunc g<T>(x: T)\n    T.Item is Copy\n    ()\nfunc h<T is Copy>(x: T)\n    T.Item is Equatable\n    ()", "f: -", "g: - | {T.Item is Copy}", "h: - | {T.Item is Equatable}")]
     [InlineData("struct Box<T is Copy and P,\n    U is not Q> : B\n    T is Equatable\n    let x: T\nfunc f<V is P and\n    Copy>(x: V)\n    V is Equatable\n    ()", "Box: default | {T is Equatable}", "x: default", "f: - | {V is Equatable}")]
-    [InlineData("struct A<T is Copy>\nstruct B<T>\n    T is Copy\nstruct C<T is Copy, U>\n    T is Equatable\n    Self is Copy when U is Copy", "A: default", "B: default | {T is Copy}", "C: default | {T is Equatable; Self is Copy when U is Copy}")]
+    [InlineData("struct A<T is Copy>\nstruct B<T>\n    T.Item is Copy\nstruct C<T is Copy, U>\n    T.Item is Equatable\n    Self is Copy when U is Copy", "A: default", "B: default | {T.Item is Copy}", "C: default | {T.Item is Equatable; Self is Copy when U is Copy}")]
     [InlineData("")]
     [InlineData("/// nobody's")]
     [InlineData("struct S\n    private /* x */ func\n    public let y i32", "S: default", ": -", "y: Public")]
@@ -302,6 +302,19 @@ public sealed class WrittenDeclarationsTest
             .. folders.SelectMany(static x => Directory.GetFiles(x, "*.kimi", SearchOption.AllDirectories)).Select(static x => (x, File.ReadAllText(x))),
         ];
     }
+
+    // The Name of a node that is a written declaration of its own, or null.
+    internal static SourceSpan? NameOf(string source, Koto node) => node switch
+    {
+        // A function's header begins with its Name, or with an Attribute misplaced before it.
+        FunctionKoto { IsAnonymous: false, IsImplicitConstructor: false } function when function.Span.Length != 0 => new(source.IndexOf(function.Name, function.SignatureSpan.Start, StringComparison.Ordinal), function.Name.Length),
+        PropertyKoto property => property.NameKoto.Span,
+        AliasKoto { Name: not null } alias => alias.NameSpan,
+        SyntaxFormKoto { Akind: KotoKind.EnumCase, Parent: not SyntaxFormKoto { Akind: KotoKind.EnumCase } } declared => declared.Children()[0].Span,
+        SyntaxFormKoto { Akind: KotoKind.AssociatedType } associated => Head(associated.Children().First(static x => x is not OriginRelationKoto)),
+        IsKoto { IsAssociatedConstraint: true } associated => Head(associated.Left),
+        _ => null,
+    };
 
     private static (Compilation Compilation, WrittenDeclarations Written) Of(string source, string? target)
     {
@@ -456,19 +469,6 @@ public sealed class WrittenDeclarationsTest
         bool Edge(SourceSpan span, string before, string after)
             => before.Contains(source[..span.Start].TrimEnd()[^1]) && after.Contains(source[span.End..].TrimStart()[0]);
     }
-
-    // The Name of a node that is a written declaration of its own, or null.
-    private static SourceSpan? NameOf(string source, Koto node) => node switch
-    {
-        // A function's header begins with its Name, or with an Attribute misplaced before it.
-        FunctionKoto { IsAnonymous: false, IsImplicitConstructor: false } function when function.Span.Length != 0 => new(source.IndexOf(function.Name, function.SignatureSpan.Start, StringComparison.Ordinal), function.Name.Length),
-        PropertyKoto property => property.NameKoto.Span,
-        AliasKoto { Name: not null } alias => alias.NameSpan,
-        SyntaxFormKoto { Akind: KotoKind.EnumCase, Parent: not SyntaxFormKoto { Akind: KotoKind.EnumCase } } declared => declared.Children()[0].Span,
-        SyntaxFormKoto { Akind: KotoKind.AssociatedType } associated => Head(associated.Children().First(static x => x is not OriginRelationKoto)),
-        IsKoto { IsAssociatedConstraint: true } associated => Head(associated.Left),
-        _ => null,
-    };
 
     private static SourceSpan Head(Koto head) => (head is OriginApplicationKoto applied ? applied.Type : head).Span;
 

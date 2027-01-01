@@ -23,9 +23,9 @@ public class GenericIterationEmissionTest
     [Fact]
     public void PairTupleItemsAreSelectedThroughTheirLayer()
     {
-        const string Source = "func total<s/T>(items: ref/Array<s{origin a}/(i32, i32)>, marker: s/T) -> i32\n    s is owner or uniq\n    var sum: i32 = 0\n" +
+        const string Source = "func total<s/T>(items: ref/Array<s/(i32, i32)>, marker: s/T) -> i32\n    s is owner or uniq\n    var sum: i32 = 0\n" +
             "    for (x, y) in items\n        sum += x * 10 + y\n    return sum\n" +
-            "func bump<s/T>(items: uniq/Array<s{origin a}/(i32, i32)>, marker: s/T)\n    s is owner or uniq\n    for (x, y) in items\n        x@follow += 100\n" +
+            "func bump<s/T>(items: uniq/Array<s/(i32, i32)>, marker: s/T)\n    s is owner or uniq\n    for (x, y) in items\n        x@follow += 100\n" +
             "var p = (1, 2)\nvar q = (3, 4)\nlet m: i32 = 0\nvar mm: i32 = 0\nvar owned: Array<(i32, i32)> = [(5, 6), (7, 8)]\nlet a = total(owned@ref, m)\n" +
             "bump(owned@uniq, m)\nlet c = total(owned@ref, m)\nvar refs: Array<uniq/(i32, i32)> = [p@uniq, q@uniq]\nlet b = total(refs@ref, mm@uniq)\n" +
             "bump(refs@uniq, mm@uniq)\nrequire a == 134 and c == 2134 and b == 46 else => $abort(\"total\")\nConsole.writeLine(\"\\(p.0) \\(q.0)\")";

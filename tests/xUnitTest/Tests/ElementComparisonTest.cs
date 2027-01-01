@@ -49,7 +49,7 @@ public class ElementComparisonTest
     // SPEC 4.7.1, 10.2: an element storing an exclusive reference or an object handle is read as its shared view when a
     // member is selected below it.
     private const string StoredViewsSource =
-        "struct Cell\n    public var value: i32 = 7\nfunc first(r: ref/[1 of uniq{origin c}/Cell]) -> i32 => r[0].value\n" +
+        "struct Cell\n    public var value: i32 = 7\nfunc first(r: ref/[1 of uniq/Cell]) -> i32 => r[0].value\n" +
         "var cell = Cell.init()\nlet cells: [1 of uniq/Cell] = [cell@uniq]\nrequire first(cells) == 7 else => $abort(\"uniq element\")\n" +
         "let objects: Array<obj/Cell> = [Cell.init()@obj]\nlet view = objects[..]\n" +
         "require view[0].value == 7 and objects[0].value == 7 else => $abort(\"object element\")\nConsole.writeLine(\"ok\")";

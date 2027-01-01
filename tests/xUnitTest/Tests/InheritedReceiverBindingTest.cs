@@ -56,7 +56,7 @@ public class InheritedReceiverBindingTest
     [Fact]
     public void StorageProjectionSubstitutesOriginsAtEveryBaseLayer()
     {
-        var c = CompilationTestHelper.ParseSuccess("open struct Base<T>\n    public let view: T\nopen struct Middle<U>: Base<U>\nstruct D<V>: Middle<V>\nfunc use(x: ref/D<ref{origin a}/i32>) -> ref{a}/i32 => x.view");
+        var c = CompilationTestHelper.ParseSuccess("open struct Base<T>\n    public let view: T\nopen struct Middle<U>: Base<U>\nstruct D<V>: Middle<V>\nfunc use {origin a} (x: ref/D<ref{a}/i32>) -> ref{a}/i32 => x.view");
         Assert.True(c.Bind().IsComplete, Describe(c));
         var access = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<MemberAccessKoto>().Single();
         Assert.True(c.Binding.TryGetReceiverOperation(access, out var plan));
@@ -140,11 +140,11 @@ public class InheritedReceiverBindingTest
     // value input does (7.3.3's base row: the object-kind column is the same); a shared view is denied at its Place.
     [Theory]
     [InlineData("func use()\n    var x = L.init()@obj\n    x.bump()", null)]
-    [InlineData("func use(x: objuniq{origin a}/L) => x.bump()", null)]
-    [InlineData("func use(x: uniq{origin a}/(obj/L)) => x.bump()", null)]
-    [InlineData("func use(x: uniq{origin b}/objuniq{origin a}/L) => x.bump()", null)]
-    [InlineData("func use(x: uniq{origin b}/uniq{origin a}/(obj/L)) => x.bump()", null)]
-    [InlineData("func use(x: objref{origin a}/L) => x.bump()", DiagnosticCode.SharedPathAccess_Kd)]
+    [InlineData("func use(x: objuniq/L) => x.bump()", null)]
+    [InlineData("func use(x: uniq/(obj/L)) => x.bump()", null)]
+    [InlineData("func use(x: uniq/objuniq/L) => x.bump()", null)]
+    [InlineData("func use(x: uniq/uniq/(obj/L)) => x.bump()", null)]
+    [InlineData("func use(x: objref/L) => x.bump()", DiagnosticCode.SharedPathAccess_Kd)]
     public void AnObjectInputProjectsAnExclusiveBaseReceiver(string use, DiagnosticCode? denied)
     {
         var c = CompilationTestHelper.ParseSuccess("open struct B\n    public var v: i32 = 0\n    public init() => ()\n    public func bump(self: uniq/Self) => self.v += 1\nstruct L : B\n    public init() : base() => ()\n" + use);
@@ -227,7 +227,7 @@ public class InheritedReceiverBindingTest
         // SPEC 7.3: the receiver shape is common to the group, so only the explicit arguments are compared. SPEC 7.4: the
         // positions keep one mode each where the Types overlap, so the two-layer inputs decide the classes (Reborrow against one
         // shared reference through two layers) at the disjoint positions.
-        var c = CompilationTestHelper.ParseSuccess("struct S\n    public func f(self: uniq/Self, x: ref/i32, y: uniq/uniq{origin a}/i64) -> i32 => 1\n    public func f(self: uniq/Self, x: uniq/uniq{origin a}/i32, y: ref/i64) -> i32 => 2\nfunc use(s: uniq/S, x: uniq/uniq{origin a}/i32, y: uniq/uniq{a}/i64) -> i32 => s.f(x, y)");
+        var c = CompilationTestHelper.ParseSuccess("struct S\n    public func f(self: uniq/Self, x: ref/i32, y: uniq/uniq/i64) -> i32 => 1\n    public func f(self: uniq/Self, x: uniq/uniq/i32, y: ref/i64) -> i32 => 2\nfunc use {origin a} (s: uniq/S, x: uniq/uniq{a}/i32, y: uniq/uniq{a}/i64) -> i32 => s.f(x, y)");
         Assert.False(c.Bind().IsComplete);
         Assert.Contains(c.Binding.Issues, x => ReferenceEquals(x.Node, Call(c)) && x.Code == DiagnosticCode.AmbiguousBinding_Kd);
     }

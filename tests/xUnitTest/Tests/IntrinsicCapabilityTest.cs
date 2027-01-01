@@ -34,11 +34,11 @@ public class IntrinsicCapabilityTest
     private const string InferredItem = "contract C\n    associate Item\n    func read() -> Self.Item\nstruct S\n    Self is C\n    public func read() -> B3<G<W<i32>>>.(Has3).Item => 1\n";
 
     // An Owned chain through a projection whose conformance binding uses itself (the deleted guard's Owned case; SPEC 11.8, 15.3.5).
-    private const string OwnedChain = "contract Has\n    associate Out\nstruct W<X>\n    Self is Has\n    associate Has.Out is Box<W<(X, X)>>\nstruct Box<T>\n    T is Has\n    var f: Array<T.(Has).Out>\n";
+    private const string OwnedChain = "contract Has\n    associate Out\nstruct W<X>\n    Self is Has\n    associate Has.Out is Box<W<(X, X)>>\nstruct Box<T is Has>\n    var f: Array<T.(Has).Out>\n";
 
     // A Copy opt-in reading a nested Copy whose stored Type is a missing name (G2204's nm form).
     private const string NestedMissing = "struct Inner\n    Self is Copy\n    let x: Nada\nstruct Box\n    Self is Copy\n    let i: Inner\n" +
-        "func need<T>(x: T) -> i32\n    T is Copy\n    return 0\nfunc use(b: Box) -> i32\n    return need(b)\n";
+        "func need<T is Copy>(x: T) -> i32\n    return 0\nfunc use(b: Box) -> i32\n    return need(b)\n";
 
     [Theory]
     [InlineData("i32", true, true, true)]
@@ -89,15 +89,15 @@ public class IntrinsicCapabilityTest
     [InlineData("U", "U is Transferable", ConstraintProof.Proven)]
     [InlineData("U", "U is not Transferable", ConstraintProof.Refuted)]
     [InlineData("U", "U is Portable", ConstraintProof.Proven)]
-    [InlineData("ref{origin b}/ref{origin a}/U", "U is Transferable", ConstraintProof.Proven)]
+    [InlineData("ref/ref/U", "U is Transferable", ConstraintProof.Proven)]
     [InlineData("U.(Has).Out", "U is Has and Transferable", ConstraintProof.Unknown)]
-    [InlineData("U.(Has).Out", "U is Has\n    U.(Has).Out is Transferable", ConstraintProof.Proven)]
+    [InlineData("U.(Has).Out", "U is Has", ConstraintProof.Proven, "U.(Has).Out is Transferable")]
     [InlineData("arc/U", "U is ObjectPayload and Transferable", ConstraintProof.Unknown)]
     [InlineData("arc/U", "U is ObjectPayload and Transferable and Sealed", ConstraintProof.Proven)]
     [InlineData("arc/U", "U is ObjectPayload and not Transferable", ConstraintProof.Refuted)]
     [InlineData("rc/U", "U is ObjectPayload and Transferable and Sealed", ConstraintProof.Refuted)]
-    public void AnAbstractTypeIsTransferableByItsPremises(string type, string premises, ConstraintProof expected)
-        => Assert.Equal(expected, CompilationTestHelper.Transferable("contract Portable: Transferable\ncontract Has\n    associate Out\n", type, premises));
+    public void AnAbstractTypeIsTransferableByItsPremises(string type, string slot, ConstraintProof expected, string premises = "")
+        => Assert.Equal(expected, CompilationTestHelper.Transferable("contract Portable: Transferable\ncontract Has\n    associate Out\n", type, slot, premises));
 
     [Theory]
     [InlineData("ref or uniq", "T is Transferable", "")]
@@ -108,7 +108,7 @@ public class IntrinsicCapabilityTest
     public void EverySemanticsOfAPairIsTransferable(string semantics, string premises, string records)
         => CompilationTestHelper.AssertBindingRecordsAtLines(
             semantics,
-            $"func needTransferable<T>(x: T)\n    T is Transferable\n    ()\nfunc ask<s/T>(x: s/T)\n    s is {semantics}\n    {premises}\n    needTransferable(x@move)\n()\n",
+            $"func needTransferable<T is Transferable>(x: T)\n    ()\nfunc ask<s/T>(x: s/T)\n    s is {semantics}\n    {premises}\n    needTransferable(x@move)\n()\n",
             records);
 
     // SPEC 8.7.1: no declaration states Transferable of itself, a Contract refines it as it refines any other, and a user's own Contract of
@@ -118,7 +118,7 @@ public class IntrinsicCapabilityTest
     [InlineData("q17", "contract Sent\n    Self is Transferable\n    func get(self: ref/Self) -> i32\n()\n", "InvalidConstraint_Kd: Self is Transferable")]
     [InlineData("q18", "contract Sent: Transferable\nstruct Box\n    Self is Sent\n    var value: i32\n()\n", "")]
     [InlineData("q19", "contract Sent: Transferable\nstruct Item\nstruct Box\n    Self is Sent\n    var value: rc/Item\n()\n", "UnsatisfiedConstraint_Kd: Self is Sent")]
-    [InlineData("q20", "contract Transferable\nstruct Box\n    Self is Transferable\n    var value: raw/i32\nfunc a<T>(x: T)\n    T is Transferable\n    ()\nfunc b(x: Box) => a(x@move)\n()\n", "")]
+    [InlineData("q20", "contract Transferable\nstruct Box\n    Self is Transferable\n    var value: raw/i32\nfunc a<T is Transferable>(x: T)\n    ()\nfunc b(x: Box) => a(x@move)\n()\n", "")]
     public void TransferableIsDeclaredByNoType(string form, string program, string records)
         => CompilationTestHelper.AssertBindingRecordsAtLines(form, program, records);
 
@@ -129,7 +129,7 @@ public class IntrinsicCapabilityTest
     [InlineData("Pos-n", "", "TransferRequired_Kd: return (p, p)")]
     public void AContractsIntrinsicParentsHoldForItsUsers(string form, string parents, string records)
         => CompilationTestHelper.AssertRecordsAtLines(
-            form, $"contract Pos: Utf8Format{parents}\n    effect Utf8Format.format confined\nfunc two<T>(p: T) -> (T, T)\n    T is Pos\n    return (p, p)\n()", records);
+            form, $"contract Pos: Utf8Format{parents}\n    effect Utf8Format.format confined\nfunc two<T is Pos>(p: T) -> (T, T)\n    return (p, p)\n()", records);
 
     // SPEC 3.1.3: Never is Copy and is not Sealed, ObjectPayload, PrimitiveInteger or Callable, so a call whose only candidate requires
     // `T is not Copy` or one of those has no applicable overload.
@@ -141,7 +141,7 @@ public class IntrinsicCapabilityTest
     [InlineData("not Copy")]
     public void NeverRefutesTheOtherIntrinsicCapabilities(string capability)
     {
-        var c = CompilationTestHelper.ParseSuccess($"func need<T>(x: T)\n    T is {capability}\n    ()\nfunc use(n: Never) => need<Never>(n)");
+        var c = CompilationTestHelper.ParseSuccess($"func need<T is {capability}>(x: T)\n    ()\nfunc use(n: Never) => need<Never>(n)");
         Assert.False(c.Bind().IsComplete);
         Assert.Contains(c.Binding.Issues, static x => x.Code == DiagnosticCode.NoApplicableOverload_Kd);
     }
@@ -149,8 +149,8 @@ public class IntrinsicCapabilityTest
     [Theory]
     [InlineData("ref/i32", ConstraintProof.Proven)]
     [InlineData("uniq/i32", ConstraintProof.Refuted)]
-    [InlineData("ref{origin b}/uniq{origin a}/i32", ConstraintProof.Proven)]
-    [InlineData("uniq{origin b}/ref{origin a}/i32", ConstraintProof.Refuted)]
+    [InlineData("ref/uniq/i32", ConstraintProof.Proven)]
+    [InlineData("uniq/ref/i32", ConstraintProof.Refuted)]
     [InlineData("obj/S", ConstraintProof.Refuted)]
     [InlineData("rc/S", ConstraintProof.Refuted)]
     [InlineData("arc/S", ConstraintProof.Refuted)]
@@ -193,7 +193,7 @@ public class IntrinsicCapabilityTest
     [Fact]
     public void GenericDerivationUsesDeclaredInputs()
     {
-        var c = CompilationTestHelper.ParseSuccess("struct Box<T>\n    T is Copy\n    Self is Copy\n    let value: T\nfunc inspect(x: Box<i32>) => ()");
+        var c = CompilationTestHelper.ParseSuccess("struct Box<T is Copy>\n    Self is Copy\n    let value: T\nfunc inspect(x: Box<i32>) => ()");
         Assert.True(c.Bind().IsComplete, Describe(c));
         var f = Function(c, "inspect");
         Assert.Equal(ConstraintProof.Proven, c.Binding.ProveCopy(f.Parameters[0].Type.TypeOf()!, f));
@@ -204,7 +204,7 @@ public class IntrinsicCapabilityTest
     [InlineData("T is string", ConstraintProof.Refuted)]
     public void CapabilitiesFollowExplicitTypeIdentity(string assumption, ConstraintProof expected)
     {
-        var c = CompilationTestHelper.ParseSuccess($"func inspect<T>(x: T)\n    {assumption}\n    ()");
+        var c = CompilationTestHelper.ParseSuccess($"func inspect<{assumption}>(x: T)\n    ()");
         Assert.True(c.Bind().IsComplete, Describe(c));
         var f = Function(c, "inspect");
         Assert.Equal(expected, c.Binding.ProveCopy(f.Parameters[0].Type.TypeOf()!, f));
@@ -213,7 +213,7 @@ public class IntrinsicCapabilityTest
     [Fact]
     public void IdentityCyclesRetainIndependentFiniteEvidence()
     {
-        var c = CompilationTestHelper.ParseSuccess("func inspect<T, U>(x: T)\n    T is U\n    U is T\n    U is i32\n    ()");
+        var c = CompilationTestHelper.ParseSuccess("func inspect<T is U, U is T and i32>(x: T)\n    ()");
         Assert.True(c.Bind().IsComplete, Describe(c));
         var f = Function(c, "inspect");
         Assert.Equal(ConstraintProof.Proven, c.Binding.ProveCopy(f.Parameters[0].Type.TypeOf()!, f));
@@ -266,7 +266,7 @@ public class IntrinsicCapabilityTest
     [Fact]
     public void UnknownOriginsDoNotProveNegatedOwned()
     {
-        var c = CompilationTestHelper.ParseSuccess("func reject<T>(x: T)\n    T is not Owned\n    ()\nfunc inspect(x: ref{origin a}/i32)\n    reject(x)");
+        var c = CompilationTestHelper.ParseSuccess("func reject<T is not Owned>(x: T)\n    ()\nfunc inspect(x: ref/i32)\n    reject(x)");
         Assert.False(c.Bind().IsComplete);
         Assert.Contains(c.Binding.Issues, x => x.Node is InvocationKoto);
     }
@@ -293,8 +293,8 @@ public class IntrinsicCapabilityTest
     // obj/Chain<(T, T)> needs no instance of its storage and Chain<i32> is Owned; its arguments and Origins still decide.
     [Theory]
     [InlineData("i32", ConstraintProof.Proven)]
-    [InlineData("ref{origin a}/i32", ConstraintProof.Unknown)]
-    [InlineData("Text.FixedBuffer{origin a}", ConstraintProof.Refuted)]
+    [InlineData("ref/i32", ConstraintProof.Unknown)]
+    [InlineData("Text.FixedBuffer", ConstraintProof.Refuted)]
     public void NonRegularRecursionIsOwnedPerDeclaration(string argument, ConstraintProof expected)
     {
         var c = CompilationTestHelper.ParseSuccess($"struct Chain<T>\n    let next: obj/Chain<(T, T)>\nfunc inspect(x: Chain<{argument}>) => ()");
@@ -397,12 +397,12 @@ public class IntrinsicCapabilityTest
     // (cfind) or payload (pm) beside the missing name, and the use's own `T` beside pa's arity failure.
     [Theory]
     [InlineData("struct Box\n    Self is Copy\n    let other: Nada\n", "UnresolvedBinding_Kd 3:16")] // cf
-    [InlineData("struct Box<T>\n    Self is Nope\n    T is Copy\n    Self is Copy\n    let value: T\n    let other: Nada\n", "UnresolvedBinding_Kd 2:13; UnresolvedBinding_Kd 6:16")] // box2cf
-    [InlineData("struct Box\n    Self is Copy\n    let other: Nada\nfunc need<T>(x: T) -> i32\n    T is Copy\n    return 0\nfunc use(b: Box) -> i32\n    return need(b)\n", "UnresolvedBinding_Kd 3:16")] // cfuse
+    [InlineData("struct Box<T is Copy>\n    Self is Nope\n    Self is Copy\n    let value: T\n    let other: Nada\n", "UnresolvedBinding_Kd 2:13; UnresolvedBinding_Kd 5:16")] // box2cf
+    [InlineData("struct Box\n    Self is Copy\n    let other: Nada\nfunc need<T is Copy>(x: T) -> i32\n    return 0\nfunc use(b: Box) -> i32\n    return need(b)\n", "UnresolvedBinding_Kd 3:16")] // cfuse
     [InlineData(NestedMissing, "UnresolvedBinding_Kd 3:12")] // nm
     [InlineData("struct NC\n    let v: i32\nstruct Box\n    Self is Copy\n    let a: NC\n    let other: Nada\n", "UnsatisfiedConstraint_Kd 4:5; UnresolvedBinding_Kd 6:16")] // cfind
     [InlineData("struct NC\n    let v: i32\nenum Box\n    Self is Copy\n    A(Nada)\n    C(NC)\n    B\n", "UnsatisfiedConstraint_Kd 4:5; UnresolvedBinding_Kd 5:7")] // pm
-    [InlineData("struct W2\n    Self is Copy\n    let v: i32\nenum Box<T>\n    Self is Copy when T is Copy\n    A(W2<i32>)\n    C(T)\n    B\nfunc need<T>(x: T) -> i32\n    T is Copy\n    return 0\nfunc use<T>(b: Box<T>) -> i32\n    return need(b)\n", "InvalidTypeFormation_Kd 6:7; TransferRequired_Kd 13:17")] // pa
+    [InlineData("struct W2\n    Self is Copy\n    let v: i32\nenum Box<T>\n    Self is Copy when T is Copy\n    A(W2<i32>)\n    C(T)\n    B\nfunc need<T is Copy>(x: T) -> i32\n    return 0\nfunc use<T>(b: Box<T>) -> i32\n    return need(b)\n", "InvalidTypeFormation_Kd 6:7; TransferRequired_Kd 12:17")] // pa
     public void ACopyReadOfAMissingStoredTypeRestsOnIt(string source, string records)
     {
         var located = DiagnosticCorpus.LocatedRecords(source + "public func main() => ()\n");
@@ -450,7 +450,7 @@ public class IntrinsicCapabilityTest
     [Fact]
     public void CallableIdentityDoesNotAcceptAnUnspecifiedRequirementShape()
     {
-        var c = CompilationTestHelper.ParseSuccess("func inspect<T>(x: T)\n    T is Callable\n    ()");
+        var c = CompilationTestHelper.ParseSuccess("func inspect<T is Callable>(x: T)\n    ()");
         Assert.False(c.Bind().IsComplete);
     }
 
@@ -491,7 +491,7 @@ public class IntrinsicCapabilityTest
     [Fact]
     public void UnusedTypeArgumentsAndPointerPointeesRetainOwnedDependencies()
     {
-        var c = CompilationTestHelper.ParseSuccess("struct Phantom<T>\nstruct Pointer<T>\n    let value: raw/T\nfunc inspect(x: Phantom<ref{origin a}/i32>, y: Pointer<ref{a}/i32>) => ()");
+        var c = CompilationTestHelper.ParseSuccess("struct Phantom<T>\nstruct Pointer<T>\n    let value: raw/T\nfunc inspect {origin a} (x: Phantom<ref{a}/i32>, y: Pointer<ref{a}/i32>) => ()");
         Assert.True(c.Bind().IsComplete, Describe(c));
         var f = Function(c, "inspect");
         Assert.All(f.Parameters, p => Assert.Equal(ConstraintProof.Unknown, c.Binding.ProveOwned(p.Type.TypeOf()!, f)));
@@ -500,7 +500,7 @@ public class IntrinsicCapabilityTest
     [Fact]
     public void FunctionOwnedClosesOnlyItsOwnQuantifiedOrigins()
     {
-        var c = CompilationTestHelper.ParseSuccess("func inspect(callback: (ref/i32) -> ref/i32, fixed: (ref{a}/i32) -> (), seed: ref{origin a}/i32) => ()");
+        var c = CompilationTestHelper.ParseSuccess("func inspect {origin a} (callback: (ref/i32) -> ref/i32, fixed: (ref{a}/i32) -> (), seed: ref{a}/i32) => ()");
         Assert.True(c.Bind().IsComplete, Describe(c));
         var f = Function(c, "inspect");
         var signature = f.Parameters[0].Type.TypeOf()!;
@@ -523,7 +523,7 @@ public class IntrinsicCapabilityTest
     [Fact]
     public void StaticOuterBorrowRequiresTheInnerDependencyToBeStatic()
     {
-        var c = CompilationTestHelper.ParseSuccess("func inspect(x: ref{static}/ref{origin a}/i32) => ()");
+        var c = CompilationTestHelper.ParseSuccess("func inspect(x: ref{static}/ref/i32) => ()");
         c.Bind();
         var f = Function(c, "inspect");
         Assert.Equal(ConstraintProof.Proven, c.Binding.ProveOwned(f.Parameters[0].Type.TypeOf()!, f));
@@ -553,16 +553,16 @@ public class IntrinsicCapabilityTest
     [Fact]
     public void IntrinsicCallsUseOrdinaryConstraintApplicability()
     {
-        var c = CompilationTestHelper.ParseSuccess("func copy<T>(x: T) -> T\n    T is ::Kimi.Copy and Kimi.Owned\n    return x\nlet x = copy(1)");
+        var c = CompilationTestHelper.ParseSuccess("func copy<T is ::Kimi.Copy and Kimi.Owned>(x: T) -> T\n    return x\nlet x = copy(1)");
         Assert.True(c.Bind().IsComplete, Describe(c));
-        var bad = CompilationTestHelper.ParseSuccess("func copy<T>(x: T) -> T\n    T is Copy\n    return x\nlet x = copy(\"text\")");
+        var bad = CompilationTestHelper.ParseSuccess("func copy<T is Copy>(x: T) -> T\n    return x\nlet x = copy(\"text\")");
         Assert.False(bad.Bind().IsComplete);
     }
 
     [Fact]
     public void QualifiedIntrinsicIdentitySurvivesLocalShadowingAndAliasLookup()
     {
-        var c = CompilationTestHelper.ParseSuccess("alias Core\ncontract Copy\ngroup Core\n    public contract Copy\nfunc f<T>(x: T)\n    T is ::Kimi.Copy\n    ()\nf(1)");
+        var c = CompilationTestHelper.ParseSuccess("alias Core\ncontract Copy\ngroup Core\n    public contract Copy\nfunc f<T is ::Kimi.Copy>(x: T)\n    ()\nf(1)");
         c.Bind();
         var f = Function(c, "f");
         Assert.Same(c.Library.Copy, ((IsKoto)f.TypeConstraints[0]).ConstraintOf()!.Contract);
@@ -588,7 +588,7 @@ public class IntrinsicCapabilityTest
     public void WarmCapabilityBindingReusesWorkStorage(bool storedTypes)
     {
         var declarations = storedTypes ? "struct Box<T>\n    Self is Copy when T is Copy\n    let value: T\nvar input: Box<i32>\n" : "struct S\n    Self is Copy\n    let x: i32\n";
-        var c = CompilationTestHelper.ParseSuccess(declarations + "func id<T>(x: T) -> T\n    T is Copy and Owned\n    return x\n" + string.Join('\n', Enumerable.Range(0, 128).Select(i => $"let x{i} = id({(storedTypes ? "input" : i.ToString())})")));
+        var c = CompilationTestHelper.ParseSuccess(declarations + "func id<T is Copy and Owned>(x: T) -> T\n    return x\n" + string.Join('\n', Enumerable.Range(0, 128).Select(i => $"let x{i} = id({(storedTypes ? "input" : i.ToString())})")));
         Assert.True(c.Binding.Bind(BindingMode.Final).IsComplete, Describe(c));
         Assert.Equal(0, AllocationMeasurement.Measure(() => c.Binding.Bind(BindingMode.Final)));
     }
@@ -665,7 +665,7 @@ public class IntrinsicCapabilityTest
         // SPEC 8.3.3 Limits, 23.1.2 (F's C8 ruling 9 D1): a judgment's proof reaching the limit records at the judgment's own site and its
         // Language records rest on it: K's `T is Copy` at a Field's Type; a group's stored Property's Owned (SPEC 11.8), whose projection grows
         // through a conformance binding that uses itself.
-        [InlineData("C6", "t-kfield-R", GrowingCopy + Endless + "struct K<T>\n    T is Copy\n    var v: i32\nstruct M\n    var k: K<G<W<i32>>>\n", "Resource: var k: K<G<W<i32>>>")]
+        [InlineData("C6", "t-kfield-R", GrowingCopy + Endless + "struct K<T is Copy>\n    var v: i32\nstruct M\n    var k: K<G<W<i32>>>\n", "Resource: var k: K<G<W<i32>>>")]
         [InlineData("C6", "t-static-R", OwnedChain + "group Config\n    public var b: Option<Box<W<i32>>> = .None\n", "Resource: public var b: Option<Box<W<i32>>> = .None")]
         public void AProofGrowingWithoutEndIsAResourceFailure(string unit, string form, string program, string records)
             => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
@@ -688,12 +688,12 @@ public class IntrinsicCapabilityTest
         // kept part, one record at the written Type; with no growth an associated Type inferred from a witness naming it is accepted (the
         // limit's control).
         [InlineData("C6", "r38-walk-R", GrowingCopy + Endless + ConditionalItem + "func f(p: B3<G<W<i32>>>.(Has3).Item) -> ()\n    return\n", "Resource: func f(p: B3<G<W<i32>>>.(Has3).Item) -> ()")]
-        [InlineData("C6", "r38-keep-R", GrowingCopy + Endless + ConditionalItem + "struct K3<T>\n    T is Has3\n    var f: T.(Has3).Item\nstruct M4\n    var k: K3<B3<G<W<i32>>>>\n", "Resource: var k: K3<B3<G<W<i32>>>>")]
+        [InlineData("C6", "r38-keep-R", GrowingCopy + Endless + ConditionalItem + "struct K3<T is Has3>\n    var f: T.(Has3).Item\nstruct M4\n    var k: K3<B3<G<W<i32>>>>\n", "Resource: var k: K3<B3<G<W<i32>>>>")]
         [InlineData("C6", "r38-ctl-V", GrowingCopy + "struct W<X>\n    Self is Has\n    associate Has.Out is i32\n" + ConditionalItem + InferredItem, "")]
         // SPEC 10.1, 10.4, 23.1.2 (the C6a-1 review's N4): a candidate whose trial reaches the limit and is not selected (step 3 prefers the
         // candidate with no generic parameters) leaves no record: its Unknown judgments are no obligations; selected, it is the call's limit.
-        [InlineData("C6", "n4-unsel-V", GrowingCopy + Endless + "func h<T>(x: ref/T) -> ()\n    T is Copy\n    return\nfunc h(x: ref/G<W<i32>>) -> ()\n    return\nfunc caller(p: ref/G<W<i32>>) -> ()\n    h(p)\n    return\n", "")]
-        [InlineData("C6", "n4-sel-R", GrowingCopy + Endless + "func h<T>(x: ref/T) -> ()\n    T is Copy\n    return\nfunc caller(p: ref/G<W<i32>>) -> ()\n    h(p)\n    return\n", "Resource: h(p)")]
+        [InlineData("C6", "n4-unsel-V", GrowingCopy + Endless + "func h<T is Copy>(x: ref/T) -> ()\n    return\nfunc h(x: ref/G<W<i32>>) -> ()\n    return\nfunc caller(p: ref/G<W<i32>>) -> ()\n    h(p)\n    return\n", "")]
+        [InlineData("C6", "n4-sel-R", GrowingCopy + Endless + "func h<T is Copy>(x: ref/T) -> ()\n    return\nfunc caller(p: ref/G<W<i32>>) -> ()\n    h(p)\n    return\n", "Resource: h(p)")]
         public void AProofGrowingWithoutEndIsAResourceFailure(string unit, string form, string program, string records)
             => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
     }

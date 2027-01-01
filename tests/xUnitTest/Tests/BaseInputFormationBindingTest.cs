@@ -47,7 +47,7 @@ public class BaseInputFormationBindingTest
 
     [Theory]
     [InlineData("open struct Generic<T>\nstruct S: Generic<Source<i32>.(Origin).Item>\n    Self is C")]
-    [InlineData("open struct Generic<T>\nstruct S<U>: Generic<Source<U>.(Origin).Item>\n    U is i32\n    Self is C")]
+    [InlineData("open struct Generic<T>\nstruct S<U is i32>: Generic<Source<U>.(Origin).Item>\n    Self is C")]
     public void ValidBaseInputsUseDeclarationEvidence(string declaration)
     {
         var c = MinimalEmissionTest.Analyze(Prefix + "contract C\n" + declaration);
@@ -176,12 +176,12 @@ public class BaseInputFormationBindingTest
     [InlineData("argument-two-i", "alias Family<[3 of i32]>.H\nalias Family<[Limits.n of i32]>.H\ngroup Limits\n    public let n: isize = E.G.m\nopen struct Base<T>\n    public group G\n        public let m: isize = 3\nstruct E: Base<B>\nstruct Family<T>\n    public group H\n        public let k: isize = 3\n        public open struct B\n            public group G\n                public let k: isize = 3\n", "CyclicBinding_Kd: struct E: Base<B> | InvalidTypeFormation_Kd: alias Family<[Limits.n of i32]>.H")]
     [InlineData("two-projections-i", "alias Family<[R.T.N.n of i32]>.H\ncontract C\n    associate Y\nstruct S\n    Self is C\n    associate Y is B\nstruct S2\n    Self is C\n    associate Y is B2\nstruct D: S2.(C).Y\nopen struct Q: R\n    protected group Kn\n        public let n: isize = D.G.k\nopen struct R\n    private group Kn\n        public let n: isize = 3\n    internal struct T: S.(C).Y\n        internal group N\n            public let n: isize = Q.Kn.n\nstruct Family<X>\n    public group H\n        public open struct B: Q\n        public open struct B2\n            public group G\n                public let k: isize = 3\n", "InvalidTypeFormation_Kd: internal struct T: S.(C).Y | InvalidTypeFormation_Kd: struct D: S2.(C).Y")]
     [InlineData("one-projection-i", "alias Family<[R.T.N.n of i32]>.H\ncontract C\n    associate Y\nstruct S2\n    Self is C\n    associate Y is B2\nstruct D: S2.(C).Y\nopen struct Q: R\n    protected group Kn\n        public let n: isize = D.G.k\nopen struct R\n    private group Kn\n        public let n: isize = 3\n    internal struct T: B\n        internal group N\n            public let n: isize = Q.Kn.n\nstruct Family<X>\n    public group H\n        public open struct B: Q\n        public open struct B2\n            public group G\n                public let k: isize = 3\n", "InvalidTypeFormation_Kd: alias Family<[R.T.N.n of i32]>.H | InvalidTypeFormation_Kd: struct D: S2.(C).Y")]
-    [InlineData("clause-open-i", "alias Outer<Missing>.Hs\nstruct Outer<T>\n    public group Hs\n        public contract C\nstruct S\n    Self is C\nfunc f<T>(x: T) -> i32\n    T is C\n    return 1\n", "UnresolvedBinding_Kd: alias Outer<Missing>.Hs")]
-    [InlineData("clause-named-i", "alias A = Outer<[(-1) of i32]>.Hs\nstruct Outer<T>\n    public group Hs\n        public contract C\nstruct S\n    Self is A.C\nfunc f<T>(x: T) -> i32\n    T is A.C\n    return 1\n", "InvalidTypeFormation_Kd: alias A = Outer<[(-1) of i32]>.Hs")]
-    [InlineData("clause-argument-i", "alias Outer<Missing>.Hs\nstruct Outer<T>\n    public group Hs\n        public contract D<U>\nfunc f<T>(x: T) -> i32\n    T is D<i32>\n    return 1\n", "UnresolvedBinding_Kd: alias Outer<Missing>.Hs")]
+    [InlineData("clause-open-i", "alias Outer<Missing>.Hs\nstruct Outer<T>\n    public group Hs\n        public contract C\nstruct S\n    Self is C\nfunc f<T is C>(x: T) -> i32\n    return 1\n", "UnresolvedBinding_Kd: alias Outer<Missing>.Hs")]
+    [InlineData("clause-named-i", "alias A = Outer<[(-1) of i32]>.Hs\nstruct Outer<T>\n    public group Hs\n        public contract C\nstruct S\n    Self is A.C\nfunc f<T is A.C>(x: T) -> i32\n    return 1\n", "InvalidTypeFormation_Kd: alias A = Outer<[(-1) of i32]>.Hs")]
+    [InlineData("clause-argument-i", "alias Outer<Missing>.Hs\nstruct Outer<T>\n    public group Hs\n        public contract D<U>\nfunc f<T is D<i32>>(x: T) -> i32\n    return 1\n", "UnresolvedBinding_Kd: alias Outer<Missing>.Hs")]
     [InlineData("clause-conformance-i", "alias Outer<Missing>.Hs\nstruct Outer<T>\n    public group Hs\n        public contract D<U>\nstruct S\n    Self is D<i32>\n", "UnresolvedBinding_Kd: alias Outer<Missing>.Hs")]
     [InlineData("clause-when-i", "alias Outer.Hs\nstruct Outer<T>\n    public group Hs\n        public contract D<U>\ncontract E\nstruct Z<T>\n    Self is E when T is D<i32>\n", "InvalidTypeFormation_Kd: alias Outer.Hs")]
-    [InlineData("clause-and-i", "alias Outer.Hs\nstruct Outer<T>\n    public group Hs\n        public contract D<U>\ncontract E\nfunc f<T>(x: T) -> i32\n    T is E and D<i32>\n    return 1\n", "InvalidTypeFormation_Kd: alias Outer.Hs")]
+    [InlineData("clause-and-i", "alias Outer.Hs\nstruct Outer<T>\n    public group Hs\n        public contract D<U>\ncontract E\nfunc f<T is E and D<i32>>(x: T) -> i32\n    return 1\n", "InvalidTypeFormation_Kd: alias Outer.Hs")]
     [InlineData("both-paths-i", "alias Fv<[Q.n of i32]>.H\nstruct Fv<T>\n    public group H\n        public let Token: V = V.init()\nstruct V\n    public init() => ()\n    public let n: isize = 2\ngroup Token\n    public let n: isize = 4\ngroup Q\n    public let n: isize = Token.n\n", "AmbiguousBinding_Kd: public let n: isize = Token.n | InvalidTypeFormation_Kd: alias Fv<[Q.n of i32]>.H")]
     [InlineData("both-paths-control-i", "alias Fv<i32>.H\nstruct Fv<T>\n    public group H\n        public let Token: V = V.init()\nstruct V\n    public init() => ()\n    public let n: isize = 2\ngroup Token\n    public let n: isize = 4\ngroup Q\n    public let n: isize = Token.n\n", "AmbiguousBinding_Kd: public let n: isize = Token.n")]
     [InlineData("named-first-fails-i", "alias G = Outer<[Missing.n of i32]>.Hs\nalias G = Outer<[3 of i32]>.Hs\nstruct Outer<T>\n    public group Hs\n        public func one() -> i32 => 1\nfunc f() -> i32 => G.one()\n", "DuplicateBinding_Kd: alias G = Outer<[3 of i32]>.Hs | UnresolvedBinding_Kd: alias G = Outer<[Missing.n of i32]>.Hs")]
@@ -259,7 +259,7 @@ public class BaseInputFormationBindingTest
 
     private const string One = "public func main() -> ()\n    let x = one()\n";
 
-    private const string Prefix = "open struct Base\ncontract Origin\n    associate Item\nstruct Source<T>\n    T is i32\n    Self is Origin\n    associate Origin.Item is Base\n";
+    private const string Prefix = "open struct Base\ncontract Origin\n    associate Item\nstruct Source<T is i32>\n    Self is Origin\n    associate Origin.Item is Base\n";
 
     // The records of two sources of a module with configured default aliases, each as its code and node, sorted.
     private static string[] Bound(string source, string other, string defaultAliases)

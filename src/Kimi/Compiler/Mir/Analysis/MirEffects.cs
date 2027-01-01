@@ -95,8 +95,10 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
 
     private const byte Environment = 1; // The class of an environment effect (SPEC 8.11.2).
 
-    private readonly HashSet<ComparisonNode> compared = new(ReferenceEqualityComparer.Instance); // A comparison's distinct nodes, Leaves' own.
+    private readonly HashSet<BoundType> compared = new(ReferenceEqualityComparer.Instance); // A comparison's distinct parts, Leaves' own,
+    private readonly List<BoundType> parts = []; // in the order in which they are met.
     private readonly List<ComparisonNode> leaves = []; // The leaves a comparison runs (Leaves), a stack.
+    private readonly List<Atom> published = []; // What published rows add (Row), a stack.
     private readonly List<MirDropStep> destroyed = []; // MirDropTable.Destroyed's steps of the Drop being read (Dropped).
     private readonly MirReach reach = new(); // The blocks a body with a case branch reaches under the view (Local).
     private readonly Locals libraryLocals = new(); // The library segment's local facts, kept while the segment holds.
@@ -208,17 +210,16 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
         this.writing.Close(node, body.Ordinal, this.found);
     }
 
-    // SPEC 4.9.6: the Type below a callee's parameter under the call's substitution in the view, what a published row runs on or destroys (A4's;
-    // A5 asks it only whether a call's contract is broken, MirBorrows.Deliveries' Broken): the declared Type's instance as every reader reads one
+    // SPEC 4.9.6: the Type below a callee's parameter under the call's substitution, what a published row runs on or destroys (A4's; A5 asks it
+    // whether there is one and for the layer, MirBorrows.Deliveries), as the calling body states it: its reader takes its case where it reads one
+    // (Process). `layer` is the one that the operation declares (TyCtxt.Layer): Value at a by-value parameter, whose destroyed part is the argument
+    // itself, whatever layers the argument's Type has (a key `ref/K` given by value is no `K`). The instance is as every reader reads one
     // (TyCtxt.ReadableInstance, DECISIONS R4-M139), Rejected storage included; null where it is past Binding's storage bound (a storage Limit
-    // verdict, or a formation that does not complete), which A4 reads as Deep (Item, Process; R4-M153). `layer` is the layer that selects it
-    // (TyCtxt.Layer): Value at a by-value parameter, whose destroyed part is the argument itself.
+    // verdict, or a formation that does not complete), which A4 reads as Deep (Item, Process; R4-M153).
     internal BoundType? Below(BindingSymbol callee, Subst? subst, int slot, out HirPlaceKind layer)
     {
-        var declared = types.Signature(callee, null, slot, out _);
-        var parameter = declared is null || subst is null ? declared : types.ReadableInstance(declared, subst);
-        layer = TyCtxt.Layer(parameter is null ? null : cases.Type(parameter), out var below, out _);
-        return below;
+        layer = TyCtxt.Layer(types.Signature(callee, null, slot, out _), out var below, out _);
+        return below is null || subst is null ? below : types.ReadableInstance(below, subst);
     }
 
     // SPEC 8.11.2: the class of a call of a function without a MIR body, by Binding's category of it (TyCtxt.Bodyless): an intrinsic's
@@ -248,9 +249,9 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
         };
 
     // SPEC 8.11.2 (DECISIONS R7-M642): the class an access to an immutable static adds, through a layer of its value too: none where its Type
-    // is proven Transferable at the read's own occurrence, in the view and under the reading definition's premises (its initializer's effects
-    // enter by its slot), Limit where the proof met a limit, Derived where Binding failed the Type, else Environment, a Type without the proof.
-    private byte ImmutableAccess(BindingSymbol? reader, BoundType? type) => types.Transferable(reader, cases.KnownType(type), out var limited) switch
+    // is proven Transferable at the read's own occurrence, as the body states it, under the reading definition's premises (its initializer's effects
+    // enter by its slot; the proof judges a pair layer once for its cases, 8.15.2), Limit where the proof met a limit, Derived where Binding failed the Type, else Environment, a Type without the proof.
+    private byte ImmutableAccess(BindingSymbol? reader, BoundType? type) => types.Transferable(reader, type, out var limited) switch
     {
         ConstraintProof.Proven => 0,
         _ when limited => Limit,
@@ -290,14 +291,13 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
         {
             this.Compared(program, body, TyCtxt.Contract(callee.Symbol!), callee.Subst!);
         }
-        else if (callee is { Kind: MirCalleeKind.Requirement, Subst: { Self: { } written } subst } && cases.Type(written) is var self &&
-            (callee.Symbol!.Definition.Kind != DispositionKind.Body || !self.IsAbstract))
+        else if (callee is { Kind: MirCalleeKind.Requirement, Subst: { Self: { } self } subst } &&
+            (callee.Symbol!.Definition.Kind != DispositionKind.Body || this.Known(self, callee.Symbol)))
         {
             // Binding's built-in target for its Self, or what a closed Self's witnesses run under the call's Contract reference at the call's
-            // own Types and lengths (SPEC 8.6.3): the item keeps the call's substitution in the view, here alone its Self and its
-            // reference taking their case Types, without the Origins A4 never reads (InView).
-            var reference = subst.Declaring is { } declaring ? cases.Type(declaring) : null;
-            this.Item(new(self, Requires, callee.Symbol, callee.Contract, types.InView(subst, self, reference)));
+            // own Types and lengths (SPEC 8.6.3): the item keeps the call's substitution without the Origins A4 never reads (InView), its Self and its
+            // reference as the body states them: the premises name them so, and a case need not have a witness (`rc/Note` under `U is s/Note`).
+            this.Item(new(self, Requires, callee.Symbol, callee.Contract, types.InView(subst, self, subst.Declaring)));
         }
         else if (callee.Kind is MirCalleeKind.Requirement or MirCalleeKind.Virtual)
         {
@@ -308,7 +308,7 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
         else if (callee.Kind == MirCalleeKind.Value)
         {
             var type = cases.TypeOf(terminator.Operand);
-            _ = TyCtxt.Layer(type, out var callable, out _);
+            _ = TyCtxt.Layer(cases.Stated(terminator.Operand), out var callable, out _);
             var signature = body.Consts[callee.Arg].Type; // The signature the call selected (MirCallee), as Binding states it.
             this.Item(new(callable, (byte)(1 + (int)(type.SafeReferent is not null ? type.Semantics : SemanticsKind.Owner)), null, Signature: signature));
             if (callable is { IsAbstract: true })
@@ -333,24 +333,13 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
         var subst = call.Subst;
         if (call.Arg == 0 && types.Published(symbol) is { } row)
         {
-            if (row.Runs is { } requirement)
+            var start = this.Row(symbol, subst, row);
+            for (var i = start; i < this.published.Count; i++)
             {
-                this.Item(new(this.Below(symbol, subst, row.On, out _), Requires, requirement, TyCtxt.Contract(requirement)));
+                this.Item(this.published[i]);
             }
 
-            for (var destroys = row.Destroys; destroys != 0; destroys &= destroys - 1)
-            {
-                this.Item(new(this.Below(symbol, subst, BitOperations.TrailingZeroCount(destroys), out _), Drop, null));
-            }
-
-            if (row.Calls >= 0)
-            {
-                // SPEC 4.9.6, 8.11.4: the row's Callable input, called through a shared borrow of the actual argument with its one
-                // signature (its destruction is a Destroys slot).
-                var signature = this.CallsSignature(symbol, subst, row.Calls);
-                this.Item(new(signature is null ? null : this.Below(symbol, subst, row.Calls, out _), Shared, null, Signature: signature));
-            }
-
+            this.published.RemoveRange(start, this.published.Count - start);
             return;
         }
 
@@ -370,12 +359,31 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
         this.Enter(null, subst, symbol);
     }
 
-    // SPEC 4.9.6, 8.11.4: the one signature a published row's Callable input is called with (TyCtxt.CallsSignature) at the call's
-    // substitution, as Binding states it; none where its instance is past Binding's storage bound, as Below's (Deep: Item, Process).
-    private BoundType? CallsSignature(BindingSymbol callee, Subst? subst, int slot)
+    // SPEC 4.9.6: what a published operation's row adds at a call, pushed on `published` from the returned start for the caller to record (Function) or
+    // to run (Enter): the requirement it runs, what it destroys and the calls of its Callable input, through a shared borrow of the actual argument
+    // with its one signature (8.11.4; TyCtxt.CallsSignature) at the call's substitution, as Binding states it (its destruction is a Destroys slot). An
+    // instance past Binding's storage bound has no Type (Below), which both read as Deep.
+    private int Row(BindingSymbol symbol, Subst? subst, in (BindingSymbol? Runs, int On, int Destroys, int Calls) row)
     {
-        var declared = types.CallsSignature(callee, slot);
-        return subst is null ? declared : types.ReadableInstance(declared, subst);
+        var start = this.published.Count;
+        if (row.Runs is { } requirement)
+        {
+            this.published.Add(new(this.Below(symbol, subst, row.On, out _), Requires, requirement, TyCtxt.Contract(requirement)));
+        }
+
+        for (var destroys = row.Destroys; destroys != 0; destroys &= destroys - 1)
+        {
+            this.published.Add(new(this.Below(symbol, subst, BitOperations.TrailingZeroCount(destroys), out _), Drop, null));
+        }
+
+        if (row.Calls >= 0)
+        {
+            var declared = types.CallsSignature(symbol, row.Calls);
+            var signature = subst is null ? declared : types.ReadableInstance(declared, subst);
+            this.published.Add(new(signature is null ? null : this.Below(symbol, subst, row.Calls, out _), Shared, null, Signature: signature));
+        }
+
+        return start;
     }
 
     // A broken contract Local meets at the call it reads (the class header's one form with a site; DECISIONS R4-M148's path, as A5's
@@ -395,7 +403,7 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
     // silent empty summary.
     private void Compared(MirProgram program, MirBody body, BindingSymbol contract, Subst call)
     {
-        var start = this.Leaves(types.Comparison(contract, call.Self!, operators: true), contract, body.Key.Decl, call);
+        var start = this.Leaves(call.Self!, contract, operators: true, body.Key.Decl, call);
         for (var i = start; i < this.leaves.Count; i++)
         {
             var leaf = this.leaves[i];
@@ -417,48 +425,61 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
     }
 
     // SPEC 13.4, 8.11.3, 4.9.6, 8.6.1 (DECISIONS R5-M166, R7-P5a): the one per-leaf rule of a comparison's run, a tuple operator's call's
-    // (Compared) and a comparison shim's requirement's (Shim), once per distinct node of the composition: a Builtin leaf and a Composite's
-    // own node run nothing; a Requirement leaf (a part with an abstract part) runs the requirement on that part at the whole comparison's
-    // entry: on an abstract part, for a call the body writes (`call` given), the bound the premises of `definition` declare, else Unknown
-    // (X2: no known concrete callee; its operands are shared borrows, so it destroys nothing), decided here. The others are pushed on
+    // (Compared) and a comparison shim's requirement's (Shim), once per distinct part of the Self as the body states it. An abstract part on
+    // which the premises of `definition` declare the requirement's bound runs under it, whatever it is composed of (`U is s/T`, `U is Fixed`);
+    // a pair layer that forwards runs its target's in every case (MirCases.Forwarded), a composite (TyCtxt.IsComposite) its parts'. Any other
+    // is a leaf, a pair layer that forwards nothing too: a Builtin one runs nothing; an abstract one without the bound runs the requirement on
+    // that part at the whole comparison's entry: for a call the body writes (`call` given) it is Unknown (X2: no known concrete callee; its
+    // operands are shared borrows, so it destroys nothing), decided here. The others are pushed on
     // `leaves` from the returned start for the caller to run in its place's form: a Witness leaf its witness at its instance, a None leaf,
     // no answer, a broken contract (Broken at Local's call, Unsited in the solve), and any other Requirement leaf that requirement (Require:
     // a part that is not abstract, `Box<A>`, runs what its witness runs under the premises, 8.6.1, as a Self with an abstract part does; an
-    // abstract part of a row's or an atom's an atom for the callers). The nodes are collected before any is run, since a part's requirement
+    // abstract part of a row's or an atom's an atom for the callers). The parts are collected before any is run, since a part's requirement
     // may compose another shim's.
-    private int Leaves(ComparisonNode root, BindingSymbol contract, BindingSymbol? definition, Subst? call)
+    private int Leaves(BoundType self, BindingSymbol contract, bool operators, BindingSymbol? definition, Subst? call)
     {
         var start = this.leaves.Count;
+        var requirement = contract.Contract!.OwnRequirement()!;
         this.compared.Clear();
-        _ = this.compared.Add(root);
-        this.leaves.Add(root);
-        for (var i = start; i < this.leaves.Count; i++)
+        this.parts.Clear();
+        this.Meet(self);
+        for (var i = 0; i < this.parts.Count; i++)
         {
-            foreach (var part in this.leaves[i].Parts)
+            var part = this.parts[i];
+            if (part.IsAbstract && types.DispatchBounds(definition, requirement, part, contract) == true)
             {
-                if (this.compared.Add(part))
+                this.found |= Discharged(bound: true, requirement);
+            }
+            else if (cases.Forwarded(part, requirement) is { } target)
+            {
+                this.Meet(target);
+            }
+            else if (TyCtxt.IsComposite(part))
+            {
+                for (var c = 0; c < part.Components.Count; c++)
                 {
-                    this.leaves.Add(part);
+                    this.Meet(part.Components[c]);
                 }
             }
-        }
-
-        var end = start;
-        for (var i = start; i < this.leaves.Count; i++)
-        {
-            var leaf = this.leaves[i];
-            if (leaf is { Kind: ComparisonKind.Requirement, Type.IsAbstract: true } && call is not null)
+            else if (part.IsAbstract && call is not null)
             {
-                this.found |= Discharged(types.DispatchBounds(definition, leaf.Target!, leaf.Type, contract) == true, leaf.Target);
+                this.found |= Discharged(bound: false, requirement);
             }
-            else if (leaf.Kind is ComparisonKind.Witness or ComparisonKind.Requirement or ComparisonKind.None)
+            else if (types.Comparison(contract, part, operators) is { Kind: not ComparisonKind.Builtin } leaf)
             {
-                this.leaves[end++] = leaf;
+                this.leaves.Add(leaf);
             }
         }
 
-        this.leaves.RemoveRange(end, this.leaves.Count - end);
         return start;
+    }
+
+    private void Meet(BoundType part)
+    {
+        if (this.compared.Add(part))
+        {
+            this.parts.Add(part);
+        }
     }
 
     // R4-M6a: what a Drop destroys in the view, by A2's verdict group (MirDropTable: what a group destroys). One only the checks reach runs

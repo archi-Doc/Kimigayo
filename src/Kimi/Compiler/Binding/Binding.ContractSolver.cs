@@ -368,7 +368,7 @@ public sealed partial class Binding
     // its subject (FirstRows): a Contract row answers an atom that its Contract is or refines, a leaf row the atom that it states (SPEC 8.3.2: a clause at every
     // depth, whatever its spelling). What files no row is read fact by fact (UnfiledFacts), as written and, where its reading can differ (ReadingCanDiffer),
     // as the view reads it; an identity is the classes' and so is an identical pair here. Its callers: the judge (ProveProposition; ProveConformance and the
-    // capability judges, whose own evidence stands beside it), AddEvidenceRows, AlternativeRows, a parameter's iteration, and retention's CopyPart. A
+    // capability judges, whose own evidence stands beside it), ComparisonProof, AddEvidenceRows, AlternativeRows, a parameter's iteration, and retention's CopyPart. A
     // Contract atom unproven at a Limited reading is refused (ReadIdentityLimit: AnalysisLimit, SPEC 8.3.3).
     private Evidence Supply(BoundConstraint proposition, BindingScope scope)
     {

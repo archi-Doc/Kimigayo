@@ -1,13 +1,11 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
-using System.Text.RegularExpressions;
-
 namespace Soundness;
 
 /// <summary>The two Origins at which a Type of frame P is written, the short and the long one of the relation "short outlives long".</summary>
 /// <param name="Short">The Origin that must outlive.</param>
 /// <param name="Long">The Origin that must be outlived.</param>
-internal readonly partial record struct Origins(string Short, string Long)
+internal readonly record struct Origins(string Short, string Long)
 {
     internal const string Static = "static";
 
@@ -21,28 +19,6 @@ internal readonly partial record struct Origins(string Short, string Long)
     /// <param name="text">The text.</param>
     /// <returns>The text at these Origins.</returns>
     public string Write(string text) => text.Replace("$(b)", this.Short).Replace("$(e)", this.Long);
-
-    /// <summary>Writes <c>origin</c> where a signature's Type first names an Origin that nothing else gives.</summary>
-    /// <param name="type">The Type, which only names its Origins.</param>
-    /// <param name="known">The names that need no declaration; those that the Type declares are added.</param>
-    /// <returns>The Type.</returns>
-    internal static string Declare(string type, HashSet<string> known) => Entry().Replace(type, x => known.Add(x.Value) ? "origin " + x.Value : x.Value);
-
-    /// <summary>Gets the names in a text's Origin braces.</summary>
-    /// <param name="text">The text.</param>
-    /// <returns>The names.</returns>
-    internal static IEnumerable<string> NamesOf(string text) => Entry().Matches(text).Select(static x => x.Value);
-
-    /// <summary>Gets the names that the headers and signatures of a text declare.</summary>
-    /// <param name="text">The text.</param>
-    /// <returns>The names.</returns>
-    internal static IEnumerable<string> DeclaredIn(string text) => Declaration().Matches(text).Select(static x => x.Value);
-
-    [GeneratedRegex(@"(?<=\{([^{}]*: )?)\w+(?=[,}])")]
-    private static partial Regex Entry();
-
-    [GeneratedRegex(@"(?<=[{ ]origin )\w+(?=[,}])")]
-    private static partial Regex Declaration();
 }
 
 /// <summary>The weakened Type: the same Type at other Origins, which still fits where the contract's Type stands and states nothing about them.</summary>

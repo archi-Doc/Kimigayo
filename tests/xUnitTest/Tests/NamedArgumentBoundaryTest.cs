@@ -121,7 +121,7 @@ public class NamedArgumentBoundaryTest
     [InlineData("s.f(x: 3)", false)]
     public void DistinctRequirementContractsAreNotMerged(string call, bool accepted)
     {
-        var c = MinimalEmissionTest.Analyze("contract A\n    func f(self, x: i32) -> i32\ncontract B\n    func f(self ! x: i32) -> i32\nstruct S\n    Self is A\n    Self is B\n    public func f(self, x: i32) -> i32 => x\nfunc use<T>(s: ref/T) -> i32\n    T is A and B\n    return " + call);
+        var c = MinimalEmissionTest.Analyze("contract A\n    func f(self, x: i32) -> i32\ncontract B\n    func f(self ! x: i32) -> i32\nstruct S\n    Self is A\n    Self is B\n    public func f(self, x: i32) -> i32 => x\nfunc use<T is A and B>(s: ref/T) -> i32\n    return " + call);
         Assert.Equal(accepted, c.Binding.Result.IsComplete);
         if (accepted)
         {

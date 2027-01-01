@@ -3,6 +3,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Kimi.Csp;
 using Kimi.Mcp;
 using Xunit;
@@ -34,12 +35,12 @@ public sealed class McpProtocolTest : IDisposable
         var found = Result(await client.AskAsync("server/discover"));
         Assert.Equal(["2026-07-28"], found.GetProperty("supportedVersions").EnumerateArray().Select(static x => x.GetString()));
         Assert.True(found.GetProperty("capabilities").TryGetProperty("tools", out _));
-        Assert.Contains("try", found.GetProperty("instructions").GetString(), StringComparison.Ordinal);
+        Assert.Matches("Call look .* Call try ", found.GetProperty("instructions").GetString());
         AssertCached(found);
 
         var listed = Result(await client.AskAsync("tools/list"));
         AssertCached(listed);
-        AssertTool(listed);
+        AssertTools(listed);
         var called = Result(await client.AskAsync("tools/call", "\"name\":\"try\""));
         Assert.True(called.GetProperty("structuredContent").GetProperty("accepted").GetBoolean());
 
@@ -82,7 +83,7 @@ public sealed class McpProtocolTest : IDisposable
 
         var listed = (await client.AskAsync("tools/list")).GetProperty("result");
         Assert.Equal(["tools"], listed.EnumerateObject().Select(static x => x.Name));
-        AssertTool(listed);
+        AssertTools(listed);
         var called = (await client.AskAsync("tools/call", "\"name\":\"try\"")).GetProperty("result");
         Assert.Equal(["content", "structuredContent", "isError"], called.EnumerateObject().Select(static x => x.Name));
         Assert.Equal(-32601, Error(await client.AskAsync("server/discover")).GetProperty("code").GetInt32());
@@ -371,17 +372,19 @@ public sealed class McpProtocolTest : IDisposable
 
     private static async Task AssertGoesOn(McpTestClient client) => Assert.True((await client.AskAsync("tools/list", McpTestClient.Meta)).TryGetProperty("result", out _));
 
-    // The one tool, which only reads, with the two published schemas.
-    private static void AssertTool(JsonElement listed)
+    // The tools, of which apply alone writes, each with its two published schemas: of try and apply the files as they are, of look with the definitions that it has from try's.
+    private static void AssertTools(JsonElement listed)
     {
-        var tool = Assert.Single(listed.GetProperty("tools").EnumerateArray());
-        Assert.Equal("try", tool.GetProperty("name").GetString());
-        Assert.Equal("{\"readOnlyHint\":true,\"openWorldHint\":false}", tool.GetProperty("annotations").GetRawText());
-        foreach (var form in (string[])["input", "output"])
+        var tools = listed.GetProperty("tools").EnumerateArray().ToArray();
+        Assert.Equal(["look", "try", "apply"], tools.Select(static x => x.GetProperty("name").GetString()));
+        Assert.Equal(["{\"readOnlyHint\":true,\"openWorldHint\":false}", "{\"readOnlyHint\":true,\"openWorldHint\":false}", "{\"readOnlyHint\":false,\"destructiveHint\":true,\"openWorldHint\":false}"], tools.Select(static x => x.GetProperty("annotations").GetRawText()));
+        Assert.InRange(tools[2].GetProperty("description").GetString()!.Length, 1, 1_500);
+        foreach (var (tool, form) in tools.SelectMany(static x => new[] { (x, "input"), (x, "output") }))
         {
-            var schema = tool.GetProperty(form + "Schema");
+            var (name, schema) = (tool.GetProperty("name").GetString()!, tool.GetProperty(form + "Schema"));
             Assert.Equal("object", schema.GetProperty("type").GetString());
-            Assert.True(JsonElement.DeepEquals(JsonElement.Parse(McpTestClient.Resource(form)), schema));
+            Assert.True(name == "look" || JsonElement.DeepEquals(JsonElement.Parse(McpTestClient.Resource(form, name)), schema));
+            Assert.All(Regex.Matches(schema.GetRawText(), "#/\\$defs/(\\w+)"), x => Assert.Equal(JsonValueKind.Object, schema.GetProperty("$defs").GetProperty(x.Groups[1].Value).ValueKind));
         }
     }
 

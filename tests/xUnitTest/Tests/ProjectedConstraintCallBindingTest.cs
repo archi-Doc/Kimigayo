@@ -71,7 +71,7 @@ public class ProjectedConstraintCallBindingTest
     public void CallerEvidenceIsNormalizedWithoutAssumingCalleeConstraints(string evidence, bool valid)
     {
         var source = Source("Source.(Origin).Item", "i32");
-        source = source[..source.LastIndexOf("take<i32>()", StringComparison.Ordinal)] + "func caller<U>()\n    U is " + evidence + "\n    take<U>()";
+        source = source[..source.LastIndexOf("take<i32>()", StringComparison.Ordinal)] + "func caller<U is " + evidence + ">()\n    take<U>()";
         var c = MinimalEmissionTest.Analyze(source);
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
         Assert.Equal(valid, c.Binding.Result.IsComplete);
@@ -84,7 +84,7 @@ public class ProjectedConstraintCallBindingTest
     [InlineData(true)]
     public void ConstructedQualifierSubstitutionUsesItsDeclarationEvidence(bool valid)
     {
-        var source = Source("Source.(Origin).Item", "i32").Replace("struct Source", "struct Source<U>\n    U is Copy", StringComparison.Ordinal).Replace("T is Source.(Origin).Item", "T is Source<i32>.(Origin).Item", StringComparison.Ordinal);
+        var source = Source("Source.(Origin).Item", "i32").Replace("struct Source", "struct Source<U is Copy>", StringComparison.Ordinal).Replace("T is Source.(Origin).Item", "T is Source<i32>.(Origin).Item", StringComparison.Ordinal);
         if (!valid)
         {
             source = source.Replace("Source<i32>", "Source<string>", StringComparison.Ordinal);
@@ -147,7 +147,7 @@ public class ProjectedConstraintCallBindingTest
     }
 
     private static string Source(string requirement, string argument)
-        => "public contract Origin\n    associate Item\npublic struct Source\n    Self is Origin\n    associate Origin.Item is i32\nfunc take<T>()\n    T is " + requirement + "\n    ()\ntake<" + argument + ">()";
+        => "public contract Origin\n    associate Item\npublic struct Source\n    Self is Origin\n    associate Origin.Item is i32\nfunc take<T is " + requirement + ">()\n    ()\ntake<" + argument + ">()";
 
     private static void AssertCall(Compilation c, bool valid)
         => Assert.Equal(valid, Call(c).CallOf() is not null);

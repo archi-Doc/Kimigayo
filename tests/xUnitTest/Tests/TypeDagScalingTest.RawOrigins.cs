@@ -21,7 +21,7 @@ public partial class TypeDagScalingTest
     {
         var c = MinimalEmissionTest.Analyze(
             $"struct Tree {{origin s}}\n    public var tag: ref{{s}}/u8\n    public var left: {child}\n    public var right: {child}\n" +
-            "func f(dst: uniq/Tree{origin q}, v: ref{q}/i64) => ()\npublic func main() => ()\n");
+            "func f {origin q} (dst: uniq/Tree{q}, v: ref{q}/i64) => ()\npublic func main() => ()\n");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.Equal("store 0: own {0 Content, 1 Content}, reached {}", RetentionTest.Declared(c, "f"));
     }

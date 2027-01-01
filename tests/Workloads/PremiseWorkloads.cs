@@ -27,12 +27,12 @@ internal static class PremiseWorkloads
 
     internal static string Create(string axis, int size) => axis switch
     {
-        "depth" => Chain(size) + Probe("T", Path("T", size), ["T is L0"]),
+        "depth" => Chain(size) + Probe("T is L0", Path("T", size)),
         "width" => Fans(size, ": Mark"),
         "shared" => string.Concat(Enumerable.Range(0, size).Select(static i => $"contract B{i}: P{i}, Q{i}\ncontract P{i}: B{i + 1}\ncontract Q{i}: B{i + 1}\n")) +
-            $"contract B{size}: Mark\n" + Probe("T", "T", ["T is B0"]),
-        "identity" => Chain(size) + "contract S\n    associate X\n" + Probe("T, U", Path("U.(S).X", size), ["T is L0", "U is S", "U.(S).X is T"]),
-        "uses" => Chain(Links) + Probe("T", Path("T", Links), ["T is L0"], size),
+            $"contract B{size}: Mark\n" + Probe("T is B0", "T"),
+        "identity" => Chain(size) + "contract S\n    associate X\n" + Probe("T is L0, U is S", Path("U.(S).X", size), "    U.(S).X is T\n"),
+        "uses" => Chain(Links) + Probe("T is L0", Path("T", Links), uses: size),
         "edit" => Premises(size, "L0"),
         "exhausted" => Fans(size, string.Empty),
         _ => throw new ArgumentOutOfRangeException(nameof(axis), axis, null),
@@ -75,7 +75,7 @@ internal static class PremiseWorkloads
 
     // Top with n associated Types that are Mid, and Mid with n that are Leaf.
     private static string Fans(int n, string leaf)
-        => $"contract Leaf{leaf}\n" + Fan("Mid", "Leaf", n) + Fan("Top", "Mid", n) + Probe("T", $"T.(Top).A{n - 1}.(Mid).A{n - 1}", ["T is Top"]);
+        => $"contract Leaf{leaf}\n" + Fan("Mid", "Leaf", n) + Fan("Top", "Mid", n) + Probe("T is Top", $"T.(Top).A{n - 1}.(Mid).A{n - 1}");
 
     private static string Fan(string name, string item, int n)
         => $"contract {name}\n" + string.Concat(Enumerable.Range(0, n).Select(i => $"    associate A{i} is {item}\n"));
@@ -83,13 +83,11 @@ internal static class PremiseWorkloads
     // n subjects that are L0, the last one by `last`: L0, or Narrow, which refines it.
     private static string Premises(int n, string last)
         => Chain(Links) + "contract Narrow: L0\n" + Probe(
-            string.Join(", ", Enumerable.Range(0, n).Select(static i => $"T{i}")),
-            Path($"T{n - 1}", Links),
-            Enumerable.Range(0, n).Select(i => $"T{i} is {(i == n - 1 ? last : "L0")}"));
+            string.Join(", ", Enumerable.Range(0, n).Select(i => $"T{i} is {(i == n - 1 ? last : "L0")}")),
+            Path($"T{n - 1}", Links));
 
-    private static string Probe(string parameters, string type, IEnumerable<string> premises, int uses = 1)
-        => $"contract Mark\nfunc need<V>(v: ref/V)\n    V is Mark\n    ()\nfunc probe<{parameters}>(v: ref/{type})\n" +
-            string.Concat(premises.Select(static x => $"    {x}\n")) + string.Concat(Enumerable.Repeat("    need(v)\n", uses));
+    private static string Probe(string slots, string type, string clause = "", int uses = 1)
+        => $"contract Mark\nfunc need<V is Mark>(v: ref/V)\n    ()\nfunc probe<{slots}>(v: ref/{type})\n" + clause + string.Concat(Enumerable.Repeat("    need(v)\n", uses));
 
     private static FunctionKoto ProbeOf(Compilation c)
         => c.Kotonoha.GeneratedFunction!.Body!.Items.OfType<FunctionKoto>().Single(static x => x.Name == "probe");

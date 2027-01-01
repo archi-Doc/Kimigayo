@@ -38,7 +38,7 @@ public class LibraryAbortContextTest
     [InlineData("ClosedOwned", "let r = 3..=1\nlet it = r.intoIterator()", "Hello.kimi:2:10")]
     [InlineData("Truncate", "var values = [1, 2]\nvalues.truncate(-1)", "Hello.kimi:2:1")]
     [InlineData("Repeating", "let n: isize = -1\nlet values = Array<i32>.init(repeating: 1, count: n)", "Hello.kimi:2:14")]
-    [InlineData("Generic", "func start<T>(range: Range<T, T>)\n    T is PrimitiveInteger\n    let it = range.iterate()\nstart(3..1)", "Hello.kimi:3:14")]
+    [InlineData("Generic", "func start<T is PrimitiveInteger>(range: Range<T, T>)\n    let it = range.iterate()\nstart(3..1)", "Hello.kimi:2:14")]
     public void StandardPreconditionsReportTheSourceOperation(string name, string source, string location)
         => ScalarEmissionTest.EmitFixture("LibraryAbortContext" + name, source, string.Empty, 1, location + ": abort KIMI_E_ARG_RANGE: Argument out of range\n");
 
@@ -57,10 +57,10 @@ public class LibraryAbortContextTest
     [InlineData("SliceSplitAt", "let values: Array<i32> = [1]\nlet parts = values.slice().splitAt(^2)", "Hello.kimi:2:13")]
     [InlineData("SliceIndex", "let values: Array<i32> = [1]\nlet value = values.slice().index(1)@follow", "Hello.kimi:2:13")]
     [InlineData("FixedSplitAt", "let values: [2 of i32] = [1, 2]\nlet parts = values.splitAt(3)", "Hello.kimi:2:13")]
-    [InlineData("GenericIndex", "func first<S>(items: ref/S) -> S.(Indexable<isize>).Element\n    S is Indexable<isize>\n    S.(Indexable<isize>).Element is Copy\n    return items[5]\nlet values: Array<i32> = [1]\nlet x = first(values)", "Hello.kimi:4:12")]
-    [InlineData("GenericIndexUniq", "func touch<S>(items: uniq/S)\n    S is UniqIndexable<isize>\n    let slot = items[5]@uniq\nvar values: Array<i32> = [1]\ntouch(values@uniq)", "Hello.kimi:3:16")]
-    [InlineData("FixedGenericIndex", "func first<S>(items: ref/S) -> S.(Indexable<isize>).Element\n    S is Indexable<isize>\n    S.(Indexable<isize>).Element is Copy\n    return items[5]\nlet values: [1 of i32] = [1]\nlet x = first(values)", "Hello.kimi:4:12")]
-    [InlineData("FixedGenericIndexUniq", "func touch<S>(items: uniq/S)\n    S is UniqIndexable<isize>\n    let slot = items[5]@uniq\nvar values: [1 of i32] = [1]\ntouch(values@uniq)", "Hello.kimi:3:16")]
+    [InlineData("GenericIndex", "func first<S is Indexable<isize>>(items: ref/S) -> S.(Indexable<isize>).Element\n    S.(Indexable<isize>).Element is Copy\n    return items[5]\nlet values: Array<i32> = [1]\nlet x = first(values)", "Hello.kimi:3:12")]
+    [InlineData("GenericIndexUniq", "func touch<S is UniqIndexable<isize>>(items: uniq/S)\n    let slot = items[5]@uniq\nvar values: Array<i32> = [1]\ntouch(values@uniq)", "Hello.kimi:2:16")]
+    [InlineData("FixedGenericIndex", "func first<S is Indexable<isize>>(items: ref/S) -> S.(Indexable<isize>).Element\n    S.(Indexable<isize>).Element is Copy\n    return items[5]\nlet values: [1 of i32] = [1]\nlet x = first(values)", "Hello.kimi:3:12")]
+    [InlineData("FixedGenericIndexUniq", "func touch<S is UniqIndexable<isize>>(items: uniq/S)\n    let slot = items[5]@uniq\nvar values: [1 of i32] = [1]\ntouch(values@uniq)", "Hello.kimi:2:16")]
     public void FailedResolutionReportsTheSourceOperation(string name, string source, string location)
         => ScalarEmissionTest.EmitFixture("LibraryAbortContext" + name, source, string.Empty, 1, location + ": abort KIMI_E_INDEX_BOUNDS: Index out of bounds\n");
 
@@ -96,7 +96,7 @@ public class LibraryAbortContextTest
     [InlineData("ArrayIteratorRemainder", "func run() -> i32\n    let values: Array<i32> = [1, 2]\n    let it = values@move.intoIterator()\n    return 0\nlet n = run()", "Hello.kimi:3:5")]
     [InlineData("ArrayIteratorFor", "let values: Array<i32> = [1, 2]\nfor value in values@move\n    exit", "Hello.kimi:2:1")]
     [InlineData("DictionaryRemainder", "func run() -> i32\n    var entries: Dictionary<i32, i32> = [:]\n    _ = entries.tryInsert(1, 2)\n    let it = entries@move.intoIterator()\n    return 0\nlet n = run()", "Hello.kimi:4:5")]
-    [InlineData("FixedRemainder", "func keep<C>(items: C) -> i32\n    C is IntoIterable\n    let it = items@move.intoIterator()\n    return 0\nlet values: [2 of Array<i32>] = [[1], [2]]\nlet n = keep(values@move)", "Hello.kimi:3:5")]
+    [InlineData("FixedRemainder", "func keep<C is IntoIterable>(items: C) -> i32\n    let it = items@move.intoIterator()\n    return 0\nlet values: [2 of Array<i32>] = [[1], [2]]\nlet n = keep(values@move)", "Hello.kimi:2:5")]
     [InlineData("HeapRemoveAll", "var buffers: Array<Text.HeapBuffer> = [Text.heap(16)]\nbuffers.removeAll(matching: func (b) => b@follow.capacity > 0)", "Hello.kimi:2:1")]
     [InlineData("HeapDictionaryClear", "var entries: Dictionary<i32, Text.HeapBuffer> = [:]\n_ = entries.tryInsert(1, Text.heap(16))\nentries.clear()", "Hello.kimi:3:1")]
     [InlineData("SortClosure", "var values: Array<i32> = [2, 1]\nlet buffer = Text.heap(16)\nvalues.sort(by: func [buffer@move] (a, b) => 0)", "Hello.kimi:3:1")]

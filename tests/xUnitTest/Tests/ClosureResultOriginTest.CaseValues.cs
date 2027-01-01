@@ -11,7 +11,7 @@ public partial class ClosureResultOriginTest
     // where s is ref, by its well-formedness, so a body that asks it through a region holds there and is open where s is owner.
     private const string CaseSlots = "struct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n" +
         "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n" +
-        "func jp<s/X>(x: Option<ref{origin p}/i32>, y: Option<ref{p}/i32>, z: Option<s{p}/X>) -> Option<D{p}>\n    s is owner or ref\n    return .None\n" +
+        "func jp<s/X> {origin p} (x: Option<ref{p}/i32>, y: Option<ref{p}/i32>, z: Option<s{p}/X>) -> Option<D{p}>\n    s is owner or ref\n    return .None\n" +
         "func k<s/T>(b: ref/i32, o: ref/i32, p: ref/i32, q: ref/i32, x0: Option<s{p}/ref{b}/i32>, x1: Option<s{static}/T>, giv: (ref{o}/i32) -> ref{o}/i32, r: raw/i32) -> ref{o}/i32\n" +
         "    s is owner or ref\n    p outlives o\n    q outlives o\n";
 

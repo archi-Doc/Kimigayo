@@ -3967,3 +3967,48 @@ public func main()
 - **Today:** `OwnershipDepthLimit_Kd`; accepted until Q-1811 (W-787).
 - **Cause:** a walk that ends at 32 levels says so now (PLAN G4355 was harm by the same silence).
 - **Why it is not fixed:** far too deep, no harm. (Q-1811, 2027-01-01)
+
+## UC319 A Debug compiler ends at an index whose conformance only the body's own premise states
+
+- **Program:** `func rd<S>(s: ref/S, r: ref{origin u}/i32) -> ref{static}/i32` with `S is W<J{u}>{u}` and `S is Indexable<i32>`, `return s[0].1` (`artifacts/units/joint3/owe/now/{rd-alone-v,rd-call-v}`, and the valid body of `rd-call-i`). Right by SPEC: accepted, and `rd-call-i` refused at its caller; a Release compiler does both. A Debug compiler says `CheckFaulted_Kd`. Cause: the element's Type rests on `u outlives static`, which the premise assumes and no row of the body states, so the Debug check of value flows (`MirOrigins.Covered`) finds no relation. No accepted program rests on that check.
+- **Why it is not fixed:** nobody writes the form, no harm. Before Q-1940 both compilers refused the program. It would need that a premise which states a conformance gives the body that conformance's Origin conditions; the same gap refuses `return r` there (`artifacts/units/g3060/x/p/ps-ret-v`, on every dev). (Q-1940, 2027-01-01)
+
+## UC321 Two Origins that two clauses give equal, and a short name whose identity rests on it
+
+- **Program:** `artifacts/units/f-repairs/q1931/k/no-name-v` (`x outlives y`, `y outlives x`).
+- **Right by SPEC:** valid.
+- **Today:** `UnresolvedBinding_Kd`; the long name is accepted.
+- **Cause** (by reading): a declaration's relations are premises once its header is complete, behind its clauses.
+- **Why it is not fixed:** no ordinary program states it, no harm. (Q-1931, 2027-01-01)
+
+## UC322 A short name asked in an open clause list keeps its first "no"
+
+- **Program:** `s is ref or owner`, `R.Item is s/N`, `R.Item is s{static}/D`, `W is Keeper<ref{static}/s/N>` with an input `n: s/N` (`artifacts/units/f-repairs/q1931/rv/p/later-top-v`).
+- **Right by SPEC:** valid.
+- **Today:** `UnprovenConstraint_Kd`; an internal error until Q-1931. Accepted with the long name (`later-long-v`).
+- **Why it is not fixed:** nobody knows an ordinary program for it, no harm. (Q-1931, 2027-01-01)
+
+## UC315 A premise that names the very choice of the family
+
+- **Program:** `artifacts/units/nest/p/prem-twice-x`.
+- **Right by SPEC:** invalid, by the letter of 15.6.4 (a premise names the very choice of the family; blind twice, .77).
+- **Today:** accepted, as on dev.
+- **Why it is not fixed:** no harm is known and none is likely, for one conformance serves every choice. (Q-1868, 2027-01-01)
+
+## UC316 A very long callback gets `Unsupported_Kd` sooner than before Q-1868
+
+- **Case:** one callback of 150 lines that print three interpolations each is accepted and one of 175 refused, where dev took 200; 400 lines that print a constant are accepted, 800 refused. (`artifacts/units/repairs/g4160/rv-first/lim/`)
+- **Cause:** the bound of 1,024 nodes of one body's graph; each value has its own node now.
+- **Why it is not fixed:** far too long, no harm. (Q-1868, 2027-01-01)
+
+## UC323 A signature of 128 borrow layers takes long to check
+
+- **Program:** `artifacts/units/f-repairs/hod/p/t-head-128`.
+- **Today:** 47 s of processor time (measured by Front).
+- **Why it is not fixed:** nested very deep, nobody writes it; no harm. (Q-1881, 2027-01-02)
+
+## UC324 34 programs in one file, each contract's name declared up to 34 times
+
+- **Program:** `artifacts/units/next/hang/hang.txt` (1,510 lines; the programs of one test joined by a mistake).
+- **Today:** `check` needs 29 s and then ends with its records; 7 s for 1,218 lines, 5 s for 913 (dev W-788; `time.py` there).
+- **Why it is not fixed:** nobody writes one name 34 times; no harm, for it ends. (Q-1978, 2027-01-02)

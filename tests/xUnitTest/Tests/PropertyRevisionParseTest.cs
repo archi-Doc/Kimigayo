@@ -120,7 +120,7 @@ public class PropertyRevisionParseTest
                 var item: T
                 computed view: ref{self}/T
                     get(self: ref/Self) => self.item@ref
-                    set(self: uniq/Self, value: Container<ref{origin source}/T>)
+                    set(self: uniq/Self, value: Container<ref/T>)
                         use(value)
             """;
         var tree = ParseSuccess(source);
@@ -136,7 +136,7 @@ public class PropertyRevisionParseTest
         Assert.Null(getter.ValueType);
         Assert.Equal("ref{self}/T", getter.ResultType!.ToString());
         Assert.Equal("uniq/Self", setter.ReceiverType!.ToString());
-        Assert.Equal("Container<ref{origin source}/T>", setter.ValueType!.ToString());
+        Assert.Equal("Container<ref/T>", setter.ValueType!.ToString());
         Assert.IsType<CodeBlockKoto>(setter.Body);
         Assert.Equal("ref/Self", source[getter.ReceiverType.Span.Start..getter.ReceiverType.Span.End]);
         Assert.StartsWith("get(self:", source[getter.Span.Start..getter.Span.End]);

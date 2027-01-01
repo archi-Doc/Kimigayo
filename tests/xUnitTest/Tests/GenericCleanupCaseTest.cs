@@ -16,14 +16,14 @@ public class GenericCleanupCaseTest
     public void AReturnedPartLeavesOnlyTheOtherPartsDestruction(string mode, bool partial, bool valid)
     {
         var element = mode == "ref" ? "ref{a}/Payload" : "obj/Payload";
-        var first = element.Replace("{a}", "{origin a}");
+        var header = mode == "ref" ? " {origin a} " : string.Empty;
         var result = partial ? element : $"({element}, {element})";
         var source = "struct Payload\n    drop => Console.writeLine(\"drop\")\ngroup Helpers\n" +
             "    public func select<s/T>(pair: (s/T, s/T)) -> " + (partial ? "s/T" : "(s/T, s/T)") + "\n" +
             "        s is ref or obj\n        return " + (partial ? "pair.0@move" : "pair@move") + "\n" +
-            $"contract Runner\n    func run(self: ref/Self, pair: ({first}, {element})) -> {result}\n        effect confined\n" +
+            $"contract Runner\n    func run{header}(self: ref/Self, pair: ({element}, {element})) -> {result}\n        effect confined\n" +
             "struct Worker\n    Self is Runner\n" +
-            $"    public func run(self: ref/Self, pair: ({first}, {element})) -> {result}\n        return Helpers.select(pair@move)\n()";
+            $"    public func run{header}(self: ref/Self, pair: ({element}, {element})) -> {result}\n        return Helpers.select(pair@move)\n()";
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         if (valid)
@@ -43,7 +43,7 @@ public class GenericCleanupCaseTest
     public void APartBorrowedPastAPairLayerIsDestroyedWithTheSubject()
     {
         const string Source = "struct Payload\n    drop => Console.writeLine(\"drop\")\ngroup Helpers\n" +
-            "    public func peek<s/T>(o: Option<s{origin a}/Option<Payload>>, marker: s/T) -> i32\n        s is owner or ref\n" +
+            "    public func peek<s/T>(o: Option<s/Option<Payload>>, marker: s/T) -> i32\n        s is owner or ref\n" +
             "        match o@move\n            .Some(.Some(let n)) => ()\n            .Some(_) => $abort(\"other\")\n            .None => $abort(\"none\")\n        return 1\n" +
             "contract Runner\n    func run(self: ref/Self, o: Option<Option<Payload>>) -> i32\n        effect confined\n" +
             "struct Worker\n    Self is Runner\n    public func run(self: ref/Self, o: Option<Option<Payload>>) -> i32\n        let m: i32 = 0\n        return Helpers.peek(o@move, m)\n()";

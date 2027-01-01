@@ -17,9 +17,9 @@ public class ObjectPayloadTest
     [Theory]
     [InlineData("contract K<T>\nstruct D\n    Self is not ObjectPayload\n    public init() => ()\nstruct W\n    Self is K<obj/D>\n", "obj/D")]
     [InlineData("contract K<T>\nopen struct P\n    Self is not ObjectPayload\n    public init() => ()\nstruct D2: P\n    public init(): base() => ()\nstruct W\n    Self is K<obj/D2>\n", "obj/D2")]
-    [InlineData("contract K<T>\nstruct D\n    Self is not ObjectPayload\n    public init() => ()\nfunc f<T>(a: T)\n    T is K<obj/D>\n    ()\n", "obj/D")]
-    [InlineData("contract K<T>\nstruct D\n    Self is not ObjectPayload\n    public init() => ()\nstruct S<T>\n    T is K<obj/D>\n    var x: T\n", "obj/D")]
-    [InlineData("contract K<T>\nopen struct P\n    Self is not ObjectPayload\n    public init() => ()\nstruct D2: P\n    public init(): base() => ()\nfunc f<T>(a: T)\n    T is K<obj/D2>\n    ()\n", "obj/D2")]
+    [InlineData("contract K<T>\nstruct D\n    Self is not ObjectPayload\n    public init() => ()\nfunc f<T is K<obj/D>>(a: T)\n    ()\n", "obj/D")]
+    [InlineData("contract K<T>\nstruct D\n    Self is not ObjectPayload\n    public init() => ()\nstruct S<T is K<obj/D>>\n    var x: T\n", "obj/D")]
+    [InlineData("contract K<T>\nopen struct P\n    Self is not ObjectPayload\n    public init() => ()\nstruct D2: P\n    public init(): base() => ()\nfunc f<T is K<obj/D2>>(a: T)\n    ()\n", "obj/D2")]
     [InlineData("contract K<T>\nstruct D\n    Self is not ObjectPayload\n    public init() => ()\nstruct W\n    Self is K<rc/D>\n", "rc/D")]
     [InlineData("contract K<T>\nstruct D\n    Self is not ObjectPayload\n    public init() => ()\nstruct W\n    Self is K<Option<obj/D>>\n", "obj/D")]
     [InlineData("open struct Shell<T>\n    public init() => ()\nopen struct D: Shell<X.N>\n    public init(): base() => ()\nopen struct X: Q<obj/Z>\n    public init(): base() => ()\nopen struct Q<T>\n    public open struct N\n        public init() => ()\n    public init() => ()\nopen struct Z: Y\n    public init(): base() => ()\nopen struct Y\n    Self is not ObjectPayload\n    public init() => ()\n", "obj/Z")]
@@ -127,7 +127,7 @@ public class ObjectPayloadTest
     [InlineData("open struct Cell\nfunc use() -> obj/Cell => boxed(Cell.init())")] // Open Cores are payloads too.
     public void ObjectPayloadProvesGenericObjectFormation(string source)
     {
-        var c = CompilationTestHelper.Parse("func boxed<T>(value: T) -> obj/T\n    T is ObjectPayload\n    return value@move@obj\n" + source);
+        var c = CompilationTestHelper.Parse("func boxed<T is ObjectPayload>(value: T) -> obj/T\n    return value@move@obj\n" + source);
         Assert.True(c.Bind().IsComplete, Describe(c));
     }
 
@@ -136,7 +136,7 @@ public class ObjectPayloadTest
     [InlineData("func use(p: Parser)\n    let o = p@move@obj")]
     public void AnOptedOutTypeIsNeverAPayload(string source)
     {
-        var c = CompilationTestHelper.Parse(Parser + "func boxed<T>(value: T) -> obj/T\n    T is ObjectPayload\n    return value@move@obj\n" + source);
+        var c = CompilationTestHelper.Parse(Parser + "func boxed<T is ObjectPayload>(value: T) -> obj/T\n    return value@move@obj\n" + source);
         Assert.False(c.Bind().IsComplete);
     }
 
@@ -155,7 +155,7 @@ public class ObjectPayloadTest
     [Fact]
     public void SealedAloneIsNotObjectFormationEvidence()
     {
-        var c = CompilationTestHelper.Parse("func f<T>(x: objref/T)\n    T is Sealed\n    ()");
+        var c = CompilationTestHelper.Parse("func f<T is Sealed>(x: objref/T)\n    ()");
         Assert.False(c.Bind().IsComplete);
         Assert.Contains(c.Binding.Issues, x => x.Code == DiagnosticCode.UnprovenConstraint_Kd);
     }
@@ -201,7 +201,7 @@ public class ObjectPayloadTest
     [Fact]
     public void AContractRequirementDerivesObjectPayloadForItsUsers()
     {
-        var c = CompilationTestHelper.Parse("contract Shape: ObjectPayload\n    func area(self: ref/Self) -> f64\nfunc total<T>(item: objref/T)\n    T is Shape\n    ()");
+        var c = CompilationTestHelper.Parse("contract Shape: ObjectPayload\n    func area(self: ref/Self) -> f64\nfunc total<T is Shape>(item: objref/T)\n    ()");
         Assert.True(c.Bind().IsComplete, Describe(c));
     }
 

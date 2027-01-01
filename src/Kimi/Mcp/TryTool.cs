@@ -1,6 +1,8 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using Kimi.Checking;
 using Kimi.Csp;
 using Kimi.Diagnostics;
@@ -26,6 +28,8 @@ internal sealed class TryTool(ClientStates client)
 {
     public const string Name = "try";
 
+    private static readonly FailureWords Words = new("Nothing was checked.", "Send a state's \"project\" with its number as \"base\", or in \"as\" of an edit, or leave out \"base\" and \"start\" to check the files as they are now.");
+
     /// <summary>Gets the JSON that describes the tool.</summary>
     public static string Description { get; } = $$"""
         {"name":"{{Name}}","title":"Check a Kimigayo project, or edits of it before they are written","description":{{McpProtocol.Json(
@@ -33,12 +37,13 @@ internal sealed class TryTool(ClientStates client)
             "The answer gives the verdict, what was not checked, each diagnostic with its place and source line, and a state number. " +
             "Send that number as \"base\" to check the same files again with another target, mode or debug setting, whatever changed since. " +
             "With \"base\" and \"edits\" it checks edits before they are written: they are made in memory, no file is changed, and the answer shows the edited lines and the number of the candidate, which you can edit further. " +
+            "The answer on a candidate ends with the request by which `apply` writes it to the files. " +
             "An edit takes the place of a text that you quote or, without a quotation, of a declaration that you name, such as Type.init, or of a part of it. " +
             "A repair that a diagnostic offers is such an edit: send the text that the answer gives with it. " +
             "Alternatives can be sent in one call: each proposal is checked by itself. " +
             "The diagnostics of a candidate are compared with those of its base, or of the state named by \"from\": stayed, new, or no longer reported. That one stayed does not say that its cause did, and that one is no longer reported not that it is mended. While a unit has an error, others may be hidden behind it, those of your edits too. " +
             "When you have written a candidate with your own editor, a call without \"base\" tells whether the disk is the same as it. " +
-            Invariant($"The {HeldStates.Maximum} states last asked for are kept, over all projects.\n\n{Guide.OftenWrong}"))}},"inputSchema":{{Schema("input")}},"outputSchema":{{Schema("output")}},"annotations":{"readOnlyHint":true,"openWorldHint":false} }
+            Invariant($"The {HeldStates.Maximum} states last asked for are kept, over all projects.\n\nFor the guide to Kimigayo, and for a section of its specification, call look with {{\"want\":\"guide\"}}.\n\n{Guide.OftenWrong}"))}},"inputSchema":{{Schema("input")}},"outputSchema":{{Schema("output")}},"annotations":{"readOnlyHint":true,"openWorldHint":false} }
         """;
 
     /// <summary>Answers one call.</summary>
@@ -62,10 +67,9 @@ internal sealed class TryTool(ClientStates client)
             var (states, now) = (asked.Edits is { } edits ? this.Prepare(edits, basis, key.Target, key.Debug, stop) : [new(basis, null, [])], from is null);
 
             // A state that the request names is asked for, too: a candidate does not release its own base.
-            var (after, released) = client.Held.With([.. states.Select(static x => x.State), basis, .. compared is null ? Array.Empty<HeldState>() : [compared], .. (asked.Edits ?? []).SelectMany(static x => x).Where(static x => x.As is not null).Select(x => client.Find(x.As!, "as", project))]);
+            HeldState[] made = asked.Edits is null ? [] : [.. states.Select(static x => x.State)];
+            var (after, released) = client.With(made, basis, [.. compared is null ? Array.Empty<HeldState>() : [compared], .. (asked.Edits ?? []).SelectMany(static x => x).Where(static x => x.As is not null).Select(x => client.Find(x.As!, "as", project))]);
 
-            // One who mends a candidate must not take the disk's verdict for the candidate's.
-            string[] unwritten = !now || project.Made.Contains(basis.Id) ? [] : [.. project.Made.Where(x => Array.Exists(after.States, y => y.Project == project && y.Id == x)).Select(x => after.Number(project, x))];
             var (below, earlier) = ((ProjectsBelow?)null, (CheckUnitResult[]?)null);
             var answers = states.ConvertAll(Answer);
             asked = asked with { Project = answers[0].Project, From = compared is null ? null : after.Number(project, compared.Id) };
@@ -73,15 +77,11 @@ internal sealed class TryTool(ClientStates client)
             var (text, json) = answers is [var one] ? AnswerPage.Cut(one, asked with { Base = one.State.Number }, out named) : AnswerPage.Cut(ProposalsAnswer.Of([.. answers], asked));
             return (text, json, false, () =>
             {
-                client.Keep(project, after, released);
-                foreach (var ((state, changes, _), whole) in states.Zip(answers))
+                client.Keep((after, released), basis, now, named.Select(static x => x.File), made);
+                foreach (var (state, whole) in states.Zip(answers))
                 {
-                    state.Begun[key] = whole;
-                    (state.Candidate, state.Seen) = (state.Candidate || changes is not null, state.Seen || now);
+                    state.State.Begun[key] = whole;
                 }
-
-                project.Known.Tell(basis.Snapshot, now, named.Select(x => SourceIdentity.FromPath(Path.Combine(Path.GetDirectoryName(project.Input.Value)!, x.File))));
-                project.Made = asked.Edits is not null ? [.. states.Select(static x => x.State.Id)] : now && project.Made.Contains(basis.Id) ? [] : project.Made;
             });
 
             // The whole answer on a state. A continuation shows more of the one that was begun, which is not made again. Only an answer about the disk's state
@@ -97,7 +97,7 @@ internal sealed class TryTool(ClientStates client)
                         number,
                         project.Input,
                         session.IsProjectFile ? below ??= ProjectsBelow.Look(client.Folder, stop) : null,
-                        now ? project.Known.ChangedIn(state.Snapshot) : null,
+                        now ? client.Known.ChangedIn(state.Snapshot) : null,
                         compared is null ? null : (after.Number(project, compared.Id), UnitDifference.Of(compared.Snapshot, earlier ??= Earlier(compared.Snapshot), state.Snapshot, check.Document.Units, compared == basis ? x.Changes?.Changes : null))) with
                     {
                         Edited = x.Changes is null ? null : AnswerList<EditedItem>.Of(EditedItem.Of(x.Changes, Path.GetDirectoryName(project.Input.Value)!)) with { Since = edited },
@@ -105,10 +105,14 @@ internal sealed class TryTool(ClientStates client)
                     };
                 }
 
-                var candidate = state.Candidate || x.Changes is not null;
+                var described = ClientStates.Describe(state, after, now, x.Changes is null ? null : basis);
+                var (request, none) = described is { Candidate: true, Now: false } ? client.Request(state, after, client.Answers + 1, x.Changes is null ? null : basis, null).For(number) : default;
                 return whole with
                 {
-                    State = new(number, now, candidate ? true : null, edited, candidate && !now && state.Seen ? true : null, unwritten is [] ? null : unwritten),
+                    Answer = client.Answers + 1,
+                    State = described,
+                    Apply = request,
+                    NoApply = none,
                     Released = released.Length == 0 ? null : after.Names(released),
                 };
             }
@@ -119,17 +123,34 @@ internal sealed class TryTool(ClientStates client)
         }
         catch (TryException ex)
         {
-            var (text, json) = AnswerPage.Cut(ex.Failure);
+            var (text, json) = AnswerPage.Cut(ex.Failure, Words);
             return (text, json, true, null);
         }
     }
 
-    // Without the file's line breaks.
-    private static string Schema(string name)
+    /// <summary>Gets a schema without the file's line breaks. What another tool's refers to and does not define is defined as in that of <c>try</c>.</summary>
+    /// <param name="name">What it describes: input or output.</param>
+    /// <param name="tool">The tool.</param>
+    /// <returns>The JSON.</returns>
+    internal static string Schema(string name, string tool = Name)
     {
-        using var stream = typeof(TryTool).Assembly.GetManifestResourceStream($"Kimi.Mcp.try.{name}.schema.json")!;
-        using var schema = JsonDocument.Parse(stream);
-        return JsonSerializer.Serialize(schema.RootElement, McpJsonContext.Plain.JsonElement);
+        var (schema, added) = (Read(tool), tool != Name);
+        while (added)
+        {
+            added = false;
+            foreach (Match reference in Regex.Matches(schema.ToJsonString(), @"#/\$defs/(\w+)"))
+            {
+                added |= schema["$defs"]!.AsObject().TryAdd(reference.Groups[1].Value, Read(Name)["$defs"]![reference.Groups[1].Value]?.DeepClone());
+            }
+        }
+
+        return schema.ToJsonString(McpJsonContext.Plain.Options);
+
+        JsonNode Read(string of)
+        {
+            using var stream = typeof(TryTool).Assembly.GetManifestResourceStream($"Kimi.Mcp.{of}.{name}.schema.json")!;
+            return JsonNode.Parse(stream)!;
+        }
     }
 
     // The candidates that proposals make of a state, each by itself; two that make the same are one state. Where one edit cannot be made, no proposal is, and the

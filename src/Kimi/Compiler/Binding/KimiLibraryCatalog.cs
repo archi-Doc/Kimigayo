@@ -31,6 +31,9 @@ internal static partial class KimiLibraryCatalog
 
     internal static bool IsLeftContract(KimiDeclarationId id) => id is >= KimiDeclarationId.LeftAddable and <= KimiDeclarationId.LeftRemainderProvider;
 
+    // SPEC 13.4.1: whether a lang item is one of the two comparison Contracts.
+    internal static bool IsComparisonContract(KimiDeclarationId id) => id is KimiDeclarationId.Equatable or KimiDeclarationId.Comparable;
+
     // SPEC 22.1: a Kimi Type whose representation the compiler manages has exactly the constructors its declaration declares.
     internal static bool ManagesRepresentation(BindingSymbol? symbol) => HasFlag(symbol, EntryFlags.ManagedRepresentation);
 

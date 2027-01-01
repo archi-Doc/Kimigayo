@@ -15,10 +15,10 @@ namespace XunitTest;
 // waiting argument whose fixed expected call signature holds it.
 public class UnboundCallSlotTest(ITestOutputHelper output)
 {
-    private const string RunR = "func run<R, F>(action: ref/F) -> R\n    F is Callable<(i32) -> R>\n    return action(1)\n";
+    private const string RunR = "func run<R, F is Callable<(i32) -> R>>(action: ref/F) -> R\n    return action(1)\n";
 
     [Theory]
-    [InlineData("OmittedParameter", "func run<T, F>(action: ref/F) -> i32\n    F is Callable<(T) -> i32>\n    return 7\npublic func main() -> ()\n    require run(func (n) => 1) == 7 else => $abort(\"c0c\")\n", "run(func (n) => 1)", "T", "func (n) => 1")]
+    [InlineData("OmittedParameter", "func run<T, F is Callable<(T) -> i32>>(action: ref/F) -> i32\n    return 7\npublic func main() -> ()\n    require run(func (n) => 1) == 7 else => $abort(\"c0c\")\n", "run(func (n) => 1)", "T", "func (n) => 1")]
     [InlineData("OmittedResult", RunR + "public func main() -> ()\n    let r = run(func (n) => n + 1)\n", "run(func (n) => n + 1)", "R", "func (n) => n + 1")]
     [InlineData("Overloads", "func g(n: i32) -> i32 => n + 1\nfunc g(n: i64) -> i64 => n + 2\n" + RunR + "public func main() -> ()\n    let r = run(g)\n", "run(g)", "R", "g")]
     [InlineData("GenericReference", "func identity<T>(value: T) -> T => value@move\n" + RunR + "public func main() -> ()\n    let r = run(identity)\n", "run(identity)", "R", "identity")]
@@ -26,8 +26,8 @@ public class UnboundCallSlotTest(ITestOutputHelper output)
     [InlineData("ContextualCase", "func size<T>(value: Option<T>) -> i32 => 7\npublic func main() -> ()\n    require size(.None) == 7 else => $abort(\"u2\")\n", "size(.None)", "T", null)]
     [InlineData("CommonFunction", "func runOnly<T>(action: (T) -> i32) -> i32\n    return 7\npublic func main() -> ()\n    require runOnly(func (n) => 7) == 7 else => $abort(\"u3\")\n", "runOnly(func (n) => 7)", "T", "func (n) => 7")]
     [InlineData("Result", "func make<T>() -> Option<T> => .None\npublic func main() -> ()\n    let x = make()\n", "make()", "T", null)]
-    [InlineData("Constraint", "func make<T>() -> i32\n    T is Equatable\n    return 1\npublic func main() -> ()\n    require make() == 1 else => $abort(\"u7b\")\n", "make()", "T", null)]
-    [InlineData("TypeIdentity", "func count<I, E>(items: uniq/I) -> i32\n    I is Iterator\n    I.Item is E\n    return 0\npublic func main() -> ()\n    var values = [1, 2, 3]\n    var it = values.iterate()\n    require count(it@uniq) == 0 else => $abort(\"ident\")\n", "count(it@uniq)", "E", null)]
+    [InlineData("Constraint", "func make<T is Equatable>() -> i32\n    return 1\npublic func main() -> ()\n    require make() == 1 else => $abort(\"u7b\")\n", "make()", "T", null)]
+    [InlineData("TypeIdentity", "func count<I is Iterator, E>(items: uniq/I) -> i32\n    I.Item is E\n    return 0\npublic func main() -> ()\n    var values = [1, 2, 3]\n    var it = values.iterate()\n    require count(it@uniq) == 0 else => $abort(\"ident\")\n", "count(it@uniq)", "E", null)]
     [InlineData("NeverElement", "func id<T>(value: T) -> T => value@move\nfunc f() -> i64\n    let a: i64 = 2\n    let x = id((a, (return 1)))\n    return 0\npublic func main() -> () => ()\n", "id((a, (return 1)))", "T", null)]
     public void AnUnsolvedSlotOfTheSelectedCandidateIsTheInferenceBoundary(string name, string source, string call, string slot, string? argument)
     {
@@ -90,7 +90,7 @@ public class UnboundCallSlotTest(ITestOutputHelper output)
         // open, the anonymous function of the unselected call stays unbound, `n` resting on the call's record: a Type published on the
         // argument would be read by a later attempt of the call. Its body is still checked, publishing nothing (PLAN R1e), so `missing`,
         // unresolved whatever `n`'s Type is, is reported beside the call's record.
-        var open = "func run<T, F>(action: ref/F) -> i32\n    F is Callable<(T) -> i32>\n    return 7\npublic func main() -> ()\n    let r = run(func (n) => n + missing)\n";
+        var open = "func run<T, F is Callable<(T) -> i32>>(action: ref/F) -> i32\n    return 7\npublic func main() -> ()\n    let r = run(func (n) => n + missing)\n";
         var openDiagnostics = DiagnosticCorpus.Check(open).Diagnostics;
         Assert.Equal(2, openDiagnostics.Length);
         Assert.Equal((nameof(DiagnosticCode.UnboundTypeArgument_Kd), "run(func (n) => n + missing)"), (openDiagnostics[0].Code, Text(open, openDiagnostics[0].Span)));
@@ -113,23 +113,23 @@ public class UnboundCallSlotTest(ITestOutputHelper output)
     // waiting position equal in step 2; the selected candidate's signature types the body, and a candidate that is not selected never
     // needs to supply one.
     [Theory]
-    [InlineData("FewerDefaults", "alias One\nalias Two\ninternal group One\n    internal func run<F>(action: ref/F, x: i32) -> i32\n        F is Callable<(i32) -> i32>\n        return action(x)\ninternal group Two\n    internal func run<F>(action: ref/F, x: i32, y: i32 = 0) -> i32\n        return 0\nrequire run(func (n) => n + 1, 1) == 2 else => $abort(\"m2\")")]
-    [InlineData("WrittenHeader", "alias One\nalias Two\ninternal group One\n    internal func run<F>(action: ref/F, x: i32, y: i32 = 0) -> i32\n        F is Callable<(i32) -> i32>\n        return action(x)\ninternal group Two\n    internal func run<F>(action: ref/F, x: i32) -> i32\n        return 0\nrequire run(func (n: i32) => n + 1, 1) == 0 else => $abort(\"m2d\")")]
-    [InlineData("UnsolvedLoses", "func run<F>(action: ref/F) -> i32\n    F is Callable<(i32) -> i32>\n    return action(1)\nfunc run<T, F>(action: ref/F, extra: i32 = 0) -> i32\n    F is Callable<(T) -> T>\n    return 0\nrequire run(func (n) => n + 1) == 2 else => $abort(\"m4\")")]
-    [InlineData("OpenResultLoses", "func run<R, F>(action: ref/F, extra: i32 = 0) -> R\n    F is Callable<(i32) -> R>\n    return action(1)\nfunc run<F>(action: ref/F) -> i64\n    F is Callable<(i64) -> i64>\n    return action(5)\nlet r = run(func (n) => n + 1)\nrequire r == 6 else => $abort(\"m13\")")]
+    [InlineData("FewerDefaults", "alias One\nalias Two\ninternal group One\n    internal func run<F is Callable<(i32) -> i32>>(action: ref/F, x: i32) -> i32\n        return action(x)\ninternal group Two\n    internal func run<F>(action: ref/F, x: i32, y: i32 = 0) -> i32\n        return 0\nrequire run(func (n) => n + 1, 1) == 2 else => $abort(\"m2\")")]
+    [InlineData("WrittenHeader", "alias One\nalias Two\ninternal group One\n    internal func run<F is Callable<(i32) -> i32>>(action: ref/F, x: i32, y: i32 = 0) -> i32\n        return action(x)\ninternal group Two\n    internal func run<F>(action: ref/F, x: i32) -> i32\n        return 0\nrequire run(func (n: i32) => n + 1, 1) == 0 else => $abort(\"m2d\")")]
+    [InlineData("UnsolvedLoses", "func run<F is Callable<(i32) -> i32>>(action: ref/F) -> i32\n    return action(1)\nfunc run<T, F is Callable<(T) -> T>>(action: ref/F, extra: i32 = 0) -> i32\n    return 0\nrequire run(func (n) => n + 1) == 2 else => $abort(\"m4\")")]
+    [InlineData("OpenResultLoses", "func run<R, F is Callable<(i32) -> R>>(action: ref/F, extra: i32 = 0) -> R\n    return action(1)\nfunc run<F is Callable<(i64) -> i64>>(action: ref/F) -> i64\n    return action(5)\nlet r = run(func (n) => n + 1)\nrequire r == 6 else => $abort(\"m13\")")]
     [InlineData("NongenericWins", "func make<T>() -> i32 => 0\nfunc make(extra: i32 = 0) -> i32 => 1\nrequire make() == 1 else => $abort(\"o1\")")]
-    [InlineData("UnjudgedConstraint", "func make<T>() -> i32\n    T is Equatable\n    return 1\nfunc make(extra: i32 = 0) -> i32 => 2\nrequire make() == 2 else => $abort(\"u7\")")]
-    [InlineData("Reference", "func g(n: i32) -> i32 => n + 1\nfunc g(n: i64) -> i64 => n + 2\nfunc run<F>(action: ref/F) -> i32\n    F is Callable<(i32) -> i32>\n    return action(1)\nfunc run<T, F>(action: ref/F, extra: i32 = 0) -> i32\n    F is Callable<(T) -> T>\n    return 0\nrequire run(g) == 2 else => $abort(\"m7\")")]
-    [InlineData("ContextlessReference", "alias One\nalias Two\nfunc g(n: i32) -> i32 => n + 1\nfunc g(n: i64) -> i64 => n + 2\ninternal group One\n    internal func run<F>(action: ref/F) -> i32\n        F is Callable<(i32) -> i32>\n        return action(1)\ninternal group Two\n    internal func run<F>(action: ref/F, extra: i32 = 0) -> i32\n        return 0\nrequire run(g) == 2 else => $abort(\"m8\")")]
+    [InlineData("UnjudgedConstraint", "func make<T is Equatable>() -> i32\n    return 1\nfunc make(extra: i32 = 0) -> i32 => 2\nrequire make() == 2 else => $abort(\"u7\")")]
+    [InlineData("Reference", "func g(n: i32) -> i32 => n + 1\nfunc g(n: i64) -> i64 => n + 2\nfunc run<F is Callable<(i32) -> i32>>(action: ref/F) -> i32\n    return action(1)\nfunc run<T, F is Callable<(T) -> T>>(action: ref/F, extra: i32 = 0) -> i32\n    return 0\nrequire run(g) == 2 else => $abort(\"m7\")")]
+    [InlineData("ContextlessReference", "alias One\nalias Two\nfunc g(n: i32) -> i32 => n + 1\nfunc g(n: i64) -> i64 => n + 2\ninternal group One\n    internal func run<F is Callable<(i32) -> i32>>(action: ref/F) -> i32\n        return action(1)\ninternal group Two\n    internal func run<F>(action: ref/F, extra: i32 = 0) -> i32\n        return 0\nrequire run(g) == 2 else => $abort(\"m8\")")]
     public void CandidatesWithoutAContextRankBeforeTheBody(string name, string source)
         => ScalarEmissionTest.EmitFixture("PartialContext" + name, source, string.Empty);
 
     // SPEC 10.5, 10.6, 10.8: the selected candidate supplies only what it has: no signature (the omitted parameter needs an annotation, an
     // overload set is no value), an unsolved slot (the inference-boundary record), or an unused default whose Type holds one.
     [Theory]
-    [InlineData("alias One\nalias Two\ninternal group One\n    internal func run<F>(action: ref/F, x: i32, y: i32 = 0) -> i32\n        F is Callable<(i32) -> i32>\n        return action(x)\ninternal group Two\n    internal func run<F>(action: ref/F, x: i32) -> i32\n        return 0\npublic func main() -> ()\n    let r = run(func (n) => n + 1, 1)\n", nameof(DiagnosticCode.UnresolvedBinding_Kd), "n")]
-    [InlineData(RunR + "func run<F>(action: ref/F, extra: i32 = 0) -> i32\n    F is Callable<(i64) -> i64>\n    return 0\npublic func main() -> ()\n    let r = run(func (n) => n + 1)\n", nameof(DiagnosticCode.UnboundTypeArgument_Kd), "run(func (n) => n + 1)")]
-    [InlineData("alias One\nalias Two\nfunc g(n: i32) -> i32 => n + 1\nfunc g(n: i64) -> i64 => n + 2\ninternal group One\n    internal func run<F>(action: ref/F, extra: i32 = 0) -> i32\n        F is Callable<(i32) -> i32>\n        return action(1)\ninternal group Two\n    internal func run<F>(action: ref/F) -> i32\n        return 0\npublic func main() -> ()\n    let r = run(g)\n", nameof(DiagnosticCode.AmbiguousBinding_Kd), "g")]
+    [InlineData("alias One\nalias Two\ninternal group One\n    internal func run<F is Callable<(i32) -> i32>>(action: ref/F, x: i32, y: i32 = 0) -> i32\n        return action(x)\ninternal group Two\n    internal func run<F>(action: ref/F, x: i32) -> i32\n        return 0\npublic func main() -> ()\n    let r = run(func (n) => n + 1, 1)\n", nameof(DiagnosticCode.UnresolvedBinding_Kd), "n")]
+    [InlineData(RunR + "func run<F is Callable<(i64) -> i64>>(action: ref/F, extra: i32 = 0) -> i32\n    return 0\npublic func main() -> ()\n    let r = run(func (n) => n + 1)\n", nameof(DiagnosticCode.UnboundTypeArgument_Kd), "run(func (n) => n + 1)")]
+    [InlineData("alias One\nalias Two\nfunc g(n: i32) -> i32 => n + 1\nfunc g(n: i64) -> i64 => n + 2\ninternal group One\n    internal func run<F is Callable<(i32) -> i32>>(action: ref/F, extra: i32 = 0) -> i32\n        return action(1)\ninternal group Two\n    internal func run<F>(action: ref/F) -> i32\n        return 0\npublic func main() -> ()\n    let r = run(g)\n", nameof(DiagnosticCode.AmbiguousBinding_Kd), "g")]
     [InlineData("func f<T>(x: i32, y: Option<T> = .None) -> i32 => 1\npublic func main() -> ()\n    let r = f(1)\n", nameof(DiagnosticCode.UnboundTypeArgument_Kd), "f(1)")]
     public void TheSelectedCandidateSuppliesOnlyWhatItHas(string source, string code, string at)
     {
@@ -165,13 +165,13 @@ public class UnboundCallSlotTest(ITestOutputHelper output)
     // order, or evidence binds the slot and step 3 does. The plain candidate returns bool and the generic one i64; the result read into
     // `selected` shows the selection.
     [Theory]
-    [InlineData("func kx2(a: uniq{origin q}/uniq{origin p}/Node, y: ref/i32) -> bool => true\nfunc kx2<V>(a: ref/Node, y: ref/V) -> i64 => 0\n", "kx2(x, 5)", "bool")]
-    [InlineData("func kx2<V>(a: ref/Node, y: ref/V) -> i64 => 0\nfunc kx2(a: uniq{origin q}/uniq{origin p}/Node, y: ref/i32) -> bool => true\n", "kx2(x, 5)", "bool")]
-    [InlineData("func kx(a: ref/Node, y: ref/i32) -> bool => true\nfunc kx<V>(a: uniq{origin q}/uniq{origin p}/Node, y: ref/V) -> i64 => 0\n", "kx(x, 5)", "i64")]
+    [InlineData("func kx2(a: uniq/uniq/Node, y: ref/i32) -> bool => true\nfunc kx2<V>(a: ref/Node, y: ref/V) -> i64 => 0\n", "kx2(x, 5)", "bool")]
+    [InlineData("func kx2<V>(a: ref/Node, y: ref/V) -> i64 => 0\nfunc kx2(a: uniq/uniq/Node, y: ref/i32) -> bool => true\n", "kx2(x, 5)", "bool")]
+    [InlineData("func kx(a: ref/Node, y: ref/i32) -> bool => true\nfunc kx<V>(a: uniq/uniq/Node, y: ref/V) -> i64 => 0\n", "kx(x, 5)", "i64")]
     [InlineData("func k3(m: ref/i32, y: ref/i32) -> bool => true\nfunc k3<V>(m: ref/V, y: ref/V) -> i64 => 0\n", "k3(5@i32, 6)", "bool")]
     public void AnOpenLiteralIsRankedByTheBorrowItsPatternNeeds(string group, string call, string selected)
     {
-        var source = "struct Node\n    public var n: i32 = 0\n" + group + "func use(x: uniq{origin q}/uniq{origin p}/Node) -> ()\n    let r = " + call + "\n    let t: " + selected + " = r\npublic func main() -> () => ()\n";
+        var source = "struct Node\n    public var n: i32 = 0\n" + group + "func use(x: uniq/uniq/Node) -> ()\n    let r = " + call + "\n    let t: " + selected + " = r\npublic func main() -> () => ()\n";
         Assert.Empty(DiagnosticCorpus.Check(source).Diagnostics);
     }
 
@@ -179,11 +179,11 @@ public class UnboundCallSlotTest(ITestOutputHelper output)
     // a failed selection leaves the omitted header Types derived. SPEC 10.2.1: a check that fails once the defaults apply is the selected
     // candidate's own record: a literal that its default does not fit, or a refuted Constraint.
     [Theory]
-    [InlineData("func run<F>(action: ref/F) -> i32\n    F is Callable<(i32) -> i32>\n    return action(1)\nfunc run<T, F>(action: ref/F, extra: i32 = 0) -> i32\n    F is Callable<(T) -> T>\n    return 0\npublic func main() -> ()\n    let r = run(func (n) => n + missing)\n", nameof(DiagnosticCode.UnresolvedBinding_Kd), "missing")]
-    [InlineData("func run<F>(action: ref/F, x: i32) -> i32\n    F is Callable<(i32) -> i32>\n    return action(x)\npublic func main() -> ()\n    let r = run(func (n) => n + 1, true)\n", nameof(DiagnosticCode.NoApplicableOverload_Kd), "run(func (n) => n + 1, true)")]
+    [InlineData("func run<F is Callable<(i32) -> i32>>(action: ref/F) -> i32\n    return action(1)\nfunc run<T, F is Callable<(T) -> T>>(action: ref/F, extra: i32 = 0) -> i32\n    return 0\npublic func main() -> ()\n    let r = run(func (n) => n + missing)\n", nameof(DiagnosticCode.UnresolvedBinding_Kd), "missing")]
+    [InlineData("func run<F is Callable<(i32) -> i32>>(action: ref/F, x: i32) -> i32\n    return action(x)\npublic func main() -> ()\n    let r = run(func (n) => n + 1, true)\n", nameof(DiagnosticCode.NoApplicableOverload_Kd), "run(func (n) => n + 1, true)")]
     [InlineData("func run<F>(action: ref/F) -> i32\n    return 0\npublic func main() -> ()\n    let r = run(func (n) => n + 1)\n", nameof(DiagnosticCode.UnresolvedBinding_Kd), "n")]
     [InlineData("func f<T>(x: T) => ()\npublic func main() -> ()\n    f(3000000000)\n", nameof(DiagnosticCode.InvalidNumericLiteral_Kd), "3000000000")]
-    [InlineData("func fi<T>(x: T)\n    T is PrimitiveInteger\n    return\npublic func main() -> ()\n    fi(1.5)\n", nameof(DiagnosticCode.UnsatisfiedConstraint_Kd), "fi(1.5)")]
+    [InlineData("func fi<T is PrimitiveInteger>(x: T)\n    return\npublic func main() -> ()\n    fi(1.5)\n", nameof(DiagnosticCode.UnsatisfiedConstraint_Kd), "fi(1.5)")]
     public void OneRecordPerIndependentProblem(string source, string code, string at)
     {
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
@@ -194,14 +194,14 @@ public class UnboundCallSlotTest(ITestOutputHelper output)
     // Unknown: its clause record at the call, never "no applicable candidate", and no other candidate is selected past it. A slot the
     // defaults leave unbound is still the inference boundary. The null rows are the valid counterparts: the default satisfies the clause.
     [Theory]
-    [InlineData("contract Put<T>\n    func put<U>(self: uniq/Self, u: U)\n        U is T\nfunc run<C>(c: uniq/C)\n    C is Put<bool>\n    c.put(5)\npublic func main() -> () => ()\n", "c.put(5)", nameof(DiagnosticCode.UnsatisfiedConstraint_Kd))]
-    [InlineData("contract Put<T>\n    func put<U>(self: uniq/Self, u: U)\n        U is T\nfunc run<C, V>(c: uniq/C, v: V)\n    C is Put<V>\n    c.put(5)\npublic func main() -> () => ()\n", "c.put(5)", nameof(DiagnosticCode.UnprovenConstraint_Kd))]
-    [InlineData("func put<U>(u: U)\n    U is bool\n    return\npublic func main() -> ()\n    put(5)\n", "put(5)", nameof(DiagnosticCode.UnsatisfiedConstraint_Kd))]
-    [InlineData("func put<U>(u: U)\n    U is i32\n    return\npublic func main() -> ()\n    put(5)\n", "put(5)", null)]
-    [InlineData("struct Quiet\n    public var n: i32 = 0\nfunc put<U>(u: U, r: uniq{origin b}/uniq{origin a}/Quiet)\n    U is bool\n    return\nfunc put(u: i64, r: ref/Quiet) => ()\nfunc run(x: uniq{origin b}/uniq{origin a}/Quiet) => put(5, x)\npublic func main() -> () => ()\n", "put(5, x)", nameof(DiagnosticCode.UnsatisfiedConstraint_Kd))]
-    [InlineData("struct Quiet\n    public var n: i32 = 0\nfunc put<U>(u: U, r: uniq{origin b}/uniq{origin a}/Quiet)\n    U is i32\n    return\nfunc put(u: i64, r: ref/Quiet) => ()\nfunc run(x: uniq{origin b}/uniq{origin a}/Quiet) => put(5, x)\npublic func main() -> () => ()\n", "put(5, x)", null)]
-    [InlineData("func w<U, F>(u: U, f: ref/F)\n    U is bool\n    F is Callable<(i64) -> i64>\n    return\npublic func main() -> ()\n    w(5, func (n) => n)\n", "w(5, func (n) => n)", nameof(DiagnosticCode.UnsatisfiedConstraint_Kd))]
-    [InlineData("func w<U, F>(u: U, f: ref/F)\n    U is i32\n    F is Callable<(i64) -> i64>\n    return\npublic func main() -> ()\n    w(5, func (n) => n)\n", "w(5, func (n) => n)", null)]
+    [InlineData("contract Put<T>\n    func put<U is T>(self: uniq/Self, u: U)\nfunc run<C is Put<bool>>(c: uniq/C)\n    c.put(5)\npublic func main() -> () => ()\n", "c.put(5)", nameof(DiagnosticCode.UnsatisfiedConstraint_Kd))]
+    [InlineData("contract Put<T>\n    func put<U is T>(self: uniq/Self, u: U)\nfunc run<C is Put<V>, V>(c: uniq/C, v: V)\n    c.put(5)\npublic func main() -> () => ()\n", "c.put(5)", nameof(DiagnosticCode.UnprovenConstraint_Kd))]
+    [InlineData("func put<U is bool>(u: U)\n    return\npublic func main() -> ()\n    put(5)\n", "put(5)", nameof(DiagnosticCode.UnsatisfiedConstraint_Kd))]
+    [InlineData("func put<U is i32>(u: U)\n    return\npublic func main() -> ()\n    put(5)\n", "put(5)", null)]
+    [InlineData("struct Quiet\n    public var n: i32 = 0\nfunc put<U is bool>(u: U, r: uniq/uniq/Quiet)\n    return\nfunc put(u: i64, r: ref/Quiet) => ()\nfunc run(x: uniq/uniq/Quiet) => put(5, x)\npublic func main() -> () => ()\n", "put(5, x)", nameof(DiagnosticCode.UnsatisfiedConstraint_Kd))]
+    [InlineData("struct Quiet\n    public var n: i32 = 0\nfunc put<U is i32>(u: U, r: uniq/uniq/Quiet)\n    return\nfunc put(u: i64, r: ref/Quiet) => ()\nfunc run(x: uniq/uniq/Quiet) => put(5, x)\npublic func main() -> () => ()\n", "put(5, x)", null)]
+    [InlineData("func w<U is bool, F is Callable<(i64) -> i64>>(u: U, f: ref/F)\n    return\npublic func main() -> ()\n    w(5, func (n) => n)\n", "w(5, func (n) => n)", nameof(DiagnosticCode.UnsatisfiedConstraint_Kd))]
+    [InlineData("func w<U is i32, F is Callable<(i64) -> i64>>(u: U, f: ref/F)\n    return\npublic func main() -> ()\n    w(5, func (n) => n)\n", "w(5, func (n) => n)", null)]
     public void AConstraintThatFailsOnlyAfterTheDefaultsIsTheSelectedCallsRecord(string source, string at, string? code)
     {
         var errors = DiagnosticCorpus.Check(source).Diagnostics;
@@ -213,7 +213,7 @@ public class UnboundCallSlotTest(ITestOutputHelper output)
     [Fact]
     public void ASlotTheDefaultsLeaveUnboundStaysTheInferenceBoundary()
     {
-        var source = "func h<U, W>(u: U, w: Option<W>)\n    U is bool\n    return\npublic func main() -> ()\n    h(5, .None)\n";
+        var source = "func h<U is bool, W>(u: U, w: Option<W>)\n    return\npublic func main() -> ()\n    h(5, .None)\n";
         var errors = DiagnosticCorpus.Check(source).Diagnostics.Select(x => (x.Code, Text(source, x.Span))).ToArray();
         Assert.Contains((nameof(DiagnosticCode.UnboundTypeArgument_Kd), "h(5, .None)"), errors);
         Assert.DoesNotContain(errors, static x => x.Code is nameof(DiagnosticCode.NoApplicableOverload_Kd) or nameof(DiagnosticCode.InternalInvariant_Kd));
@@ -282,7 +282,7 @@ public class UnboundCallSlotTest(ITestOutputHelper output)
     [InlineData("ExpectedResult", RunR + "let r: i32 = run(func (n) => n + 1)\nrequire r == 2 else => $abort(\"q2\")")]
     [InlineData("WrittenResult", RunR + "let r = run(func (n) -> i32 => n + 1)\nrequire r == 2 else => $abort(\"q3\")")]
     [InlineData("ExpectedOption", "func make<T>() -> Option<T> => .None\nlet x: Option<i32> = make()")]
-    [InlineData("Explicit", "func make<T>() -> i32 => 7\nfunc size<T>(value: Option<T>) -> i32 => 7\nfunc runOnly<T>(action: (T) -> i32) -> i32\n    return 7\nfunc run<T, F>(action: ref/F) -> i32\n    F is Callable<(T) -> i32>\n    return 7\nrequire make<i32>() + size<i32>(.None) + runOnly(func (n: i32) => 7) + run(func (n: i32) => 1) == 28 else => $abort(\"v1\")")]
+    [InlineData("Explicit", "func make<T>() -> i32 => 7\nfunc size<T>(value: Option<T>) -> i32 => 7\nfunc runOnly<T>(action: (T) -> i32) -> i32\n    return 7\nfunc run<T, F is Callable<(T) -> i32>>(action: ref/F) -> i32\n    return 7\nrequire make<i32>() + size<i32>(.None) + runOnly(func (n: i32) => 7) + run(func (n: i32) => 1) == 28 else => $abort(\"v1\")")]
     public void TheWrittenRepairsRun(string name, string source)
         => ScalarEmissionTest.EmitFixture("UnboundSlotCounterpart" + name, source, string.Empty);
 
@@ -290,8 +290,8 @@ public class UnboundCallSlotTest(ITestOutputHelper output)
     [Theory]
     [InlineData(RunR + "let r: i32 = run(func (n) => n + 1)\nrequire r == 2 else => $abort(\"q2\")")]
     [InlineData("func make<T>() -> Option<T> => .None\nlet x: Option<i32> = make()")]
-    [InlineData("func run<F>(action: ref/F) -> i32\n    F is Callable<(i32) -> i32>\n    return action(1)\nfunc run<T, F>(action: ref/F, extra: i32 = 0) -> i32\n    F is Callable<(T) -> T>\n    return 0\nrequire run(func (n) => n + 1) == 2 else => $abort(\"m4\")")]
-    [InlineData("func run<R, F>(action: ref/F, extra: i32 = 0) -> R\n    F is Callable<(i32) -> R>\n    return action(1)\nfunc run<F>(action: ref/F) -> i64\n    F is Callable<(i64) -> i64>\n    return action(5)\nlet r = run(func (n) => n + 1)\nrequire r == 6 else => $abort(\"m13\")")]
+    [InlineData("func run<F is Callable<(i32) -> i32>>(action: ref/F) -> i32\n    return action(1)\nfunc run<T, F is Callable<(T) -> T>>(action: ref/F, extra: i32 = 0) -> i32\n    return 0\nrequire run(func (n) => n + 1) == 2 else => $abort(\"m4\")")]
+    [InlineData("func run<R, F is Callable<(i32) -> R>>(action: ref/F, extra: i32 = 0) -> R\n    return action(1)\nfunc run<F is Callable<(i64) -> i64>>(action: ref/F) -> i64\n    return action(5)\nlet r = run(func (n) => n + 1)\nrequire r == 6 else => $abort(\"m13\")")]
     public void WarmSlotBindingAllocatesNothing(string source)
     {
         var c = MinimalEmissionTest.Analyze(source);

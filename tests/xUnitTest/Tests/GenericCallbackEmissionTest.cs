@@ -27,7 +27,7 @@ public class GenericCallbackEmissionTest
 
     private const string AskedOfAPair = "group G\n    public var log: Array<i32> = [1, 2]\ncontract Size<h/V>\n    func count() -> i32\n" +
         "struct Plain<T>\n    Self is Size<T>\n    public init() => ()\n    public func count() -> i32 => 1\n" +
-        "func total<E, h/V>(e: ref/E, n: i32 = E.count()) -> i32\n    E is Size<h/V>\n    return n\n" +
+        "func total<E is Size<h/V>, h/V>(e: ref/E, n: i32 = E.count()) -> i32\n    return n\n" +
         "func use<s/U>(p: ref/Plain<s/U>) -> i32\n    s is owner or ref\n    let r = G.log@ref\n    let n = total<Plain<s/U>, s/U>(p)\n    return n + r.length@i32\n" +
         "Console.writeLine(\"\\(use(Plain<owner/i32>.init()@ref))\")\n";
 
@@ -43,7 +43,7 @@ public class GenericCallbackEmissionTest
             string.Empty);
 
     [Theory]
-    [InlineData("Twice", "func invoke<T>(x: T, f: (T) -> bool) -> bool\n    T is Copy\n    let first = f(x)\n    return f(x)\nlet f: (i32) -> bool = func (x: i32)\n    Console.writeLine(\"called\")\n    return x == 7\nrequire invoke<i32>(7, f@move) else => $abort(\"value\")", "called\ncalled\n")]
+    [InlineData("Twice", "func invoke<T is Copy>(x: T, f: (T) -> bool) -> bool\n    let first = f(x)\n    return f(x)\nlet f: (i32) -> bool = func (x: i32)\n    Console.writeLine(\"called\")\n    return x == 7\nrequire invoke<i32>(7, f@move) else => $abort(\"value\")", "called\ncalled\n")]
     [InlineData("TwoArguments", "func invoke<T>(x: T, y: T, f: (T, T) -> bool) -> bool => f(x@move, y@move)\nrequire invoke<i32>(3, 7, func (x: i32, y: i32) => x == 3 and y == 7) else => $abort(\"order\")", "")]
     [InlineData("Isize", "func invoke<T>(x: T, f: (T) -> isize) -> isize => f(x@move)\nrequire invoke<i32>(7, func (x: i32) => 42) == 42 else => $abort(\"result\")", "")]
     [InlineData("Unit", "func invoke<T>(x: T, f: (T) -> ()) => f(x@move)\ninvoke<i32>(7, func (x: i32) => Console.writeLine(\"called\"))", "called\n")]
@@ -51,12 +51,12 @@ public class GenericCallbackEmissionTest
     // An instance's `(T) -> T` value call returns the substituted T: its scalar result was left without a value, so building
     // any instance failed with GenerationFailed_Kd ("Missing scalar computation") after the check passed.
     [InlineData("GenericResult", "func apply<T>(f: (T) -> T, v: T) -> T => f(v@move)\nlet g = func [] (value: i32) -> i32 => value + 1\nrequire apply(g, 2) == 3 else => $abort(\"result\")", "")]
-    [InlineData("GenericResultNested", "func twice<T>(f: (T) -> T, v: T) -> T\n    T is Copy\n    return f(f(v))\nlet g = func [] (value: i64) -> i64 => value * 3\nrequire twice(g, 2@i64) == 18 else => $abort(\"nested\")", "")]
+    [InlineData("GenericResultNested", "func twice<T is Copy>(f: (T) -> T, v: T) -> T\n    return f(f(v))\nlet g = func [] (value: i64) -> i64 => value * 3\nrequire twice(g, 2@i64) == 18 else => $abort(\"nested\")", "")]
     [InlineData("GenericResultTuple", "func apply<T>(f: (T) -> T, v: T) -> T => f(v@move)\nlet g = func [] (p: (i32, i32)) -> (i32, i32) => (p.1, p.0)\nlet r = apply(g, (1, 2))\nrequire r.0 == 2 and r.1 == 1 else => $abort(\"tuple\")", "")]
     [InlineData("GenericResultString", "func apply<T>(f: (T) -> T, v: T) -> T => f(v@move)\nlet g = func [] (s: string) -> string => s@move\nrequire apply(g, \"abc\") == \"abc\" else => $abort(\"string\")", "")]
     // SPEC 10.5: a written closure header is evidence for T before the literal's body is checked, so an untyped integer
     // argument is fitted to it; it was UnprovenConstraint_Kd for `T is Copy`.
-    [InlineData("HeaderEvidence", "func apply<T>(f: (T) -> T, v: T) -> T\n    T is Copy\n    return f(v)\nrequire apply(func [] (value: i32) -> i32 => value + 1, 2) == 3 else => $abort(\"header\")", "")]
+    [InlineData("HeaderEvidence", "func apply<T is Copy>(f: (T) -> T, v: T) -> T\n    return f(v)\nrequire apply(func [] (value: i32) -> i32 => value + 1, 2) == 3 else => $abort(\"header\")", "")]
     [InlineData("GenericElementCall", "func callAt<T>(fs: ref/Array<(T) -> T>, x: T) -> T => fs[0](x@move)\nlet fs: Array<(i32) -> i32> = [func [] (v) => v * 2]\nlet ws: Array<(i64) -> i64> = [func [] (v) => v + 7]\nrequire callAt(fs@ref, 3) == 6 and callAt(ws@ref, 1@i64) == 8@i64 else => $abort(\"element\")", "")]
     [InlineData("GenericFieldCall", "struct H<T>\n    public var f: (T) -> T\n    public init(f: (T) -> T) => self.f = f@move\nfunc run<T>(h: ref/H<T>, x: T) -> T => (h.f)(x@move)\nlet h = H<i32>.init(func [] (v) => v + 5)\nrequire run(h@ref, 1) == 6 else => $abort(\"field\")", "")]
     // SPEC 8.15.2 (PLAN G4202): a function over a pair that keeps itself in a value and calls it, in each case: each value is destroyed once (its
@@ -88,7 +88,7 @@ public class GenericCallbackEmissionTest
     [Fact]
     public void AClosureHeaderThatContradictsAnotherArgumentIsInapplicable()
     {
-        var c = MinimalEmissionTest.Analyze("func apply<T>(f: (T) -> T, v: T) -> T\n    T is Copy\n    return f(v)\nlet two: i32 = 2\nlet r = apply(func [] (value: i64) -> i64 => value, two)");
+        var c = MinimalEmissionTest.Analyze("func apply<T is Copy>(f: (T) -> T, v: T) -> T\n    return f(v)\nlet two: i32 = 2\nlet r = apply(func [] (value: i64) -> i64 => value, two)");
         Assert.False(c.Binding.Result.IsComplete);
         Assert.Contains(c.Binding.Issues, static issue => issue.Code == Kimi.DiagnosticCode.NoApplicableOverload_Kd);
     }

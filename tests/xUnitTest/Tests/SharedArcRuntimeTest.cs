@@ -89,8 +89,8 @@ public class SharedArcRuntimeTest
     [Fact]
     public void GenericFactoryAndCloneShareTheConcretePlans()
     {
-        const string Source = "func box<T>(value: T) -> arc/T\n    T is ObjectPayload\n    return value@move@arc\n" +
-            "func duplicate<T>(value: ref/arc/T) -> arc/T\n    T is ObjectPayload\n    return value@clone\n" +
+        const string Source = "func box<T is ObjectPayload>(value: T) -> arc/T\n    return value@move@arc\n" +
+            "func duplicate<T is ObjectPayload>(value: ref/arc/T) -> arc/T\n    return value@clone\n" +
             "let owner = box(7)\nlet copy = duplicate(owner@ref)\nrequire copy@follow == 7 else => $abort(\"payload\")";
         NativeAllocationAudit.WriteFixture("SharedArcGenericFactory", Source, 1, 1, 20);
     }

@@ -27,7 +27,7 @@ public sealed class MirFlowsTest
         "contract Holds\n    associate Item\n" +
         "struct View {origin v}\n    Self is Holds\n    associate Holds.Item is ref{v}/i32\n    public let r: ref{v}/i32\n" +
         "    public init(r: ref{v}/i32) => self.r = r\n" +
-        "struct Kept<P>\n    P is Holds\n    public let item: P.Item\n    public init(item: P.Item) => self.item = item@move\n" +
+        "struct Kept<P is Holds>\n    public let item: P.Item\n    public init(item: P.Item) => self.item = item@move\n" +
         "struct Taker {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n" +
         "struct Flip<T>\n    public let call: (T) -> i32\n    public init(call: (T) -> i32) => self.call = call@move\n" +
         "contract Sized\n    func size(self: ref/Self) -> i32\n" +
@@ -44,39 +44,39 @@ public sealed class MirFlowsTest
     // (PLAN G2664), one whose literal the body has, the same in a Closure's body, whose atoms are the Closure Type's Origin arguments, and one
     // whose maker gives it an Origin that each call solves.
     private const string Bodies = Declarations +
-        "func pick(x: ref{origin s}/i32, y: ref/i32) -> ref{s}/i32 => x\n" +
-        "func up(v: ref{origin a}/i32, w: ref{origin b}/i32) -> ref{b}/i32\n    a outlives b\n    return v\n" +
-        "func build(v: ref{origin a}/i32, w: ref{origin b}/i32) -> i32\n    var p = Pair.init(v, second: w)\n    let t = (v, w)\n    let f = [v, v]\n" +
-        "    let e: Two<ref{a}/i32, ref{b}/i32> = .Both(w, v)\n    let c = func [v] () -> i32 => v@follow\n" +
+        "func pick(x: ref/i32, y: ref/i32) -> ref{x}/i32 => x\n" +
+        "func up {origin a, origin b} (v: ref{a}/i32, w: ref{b}/i32, named: raw/(ref{a}/i32, ref{b}/i32)) -> ref{b}/i32\n    a outlives b\n    return v\n" +
+        "func build(v: ref/i32, w: ref/i32) -> i32\n    var p = Pair.init(v, second: w)\n    let t = (v, w)\n    let f = [v, v]\n" +
+        "    let e: Two<ref{v}/i32, ref{w}/i32> = .Both(w, v)\n    let c = func [v] () -> i32 => v@follow\n" +
         "    var l = pick(v, y: w)\n    var m = v\n    l@swap(m@uniq)\n    let x = l\n    let y = x\n    return y@follow + c()\n" +
         "func widen(o: obj/Leaf<i32, ref{static}/i32>) -> obj/Root<ref{static}/i32> => o@move@obj/Root<ref{static}/i32>\n" +
         "func same<s/T>(v: s/T) -> s/T\n    s is ref or uniq\n    return v\n" +
         "func least(x: ref/i32, y: ref{x}/i32 = x) -> i32 => y@follow\n" +
         "func call(v: ref/i32) -> i32 => least(v)\n" +
-        "func again(v: ref{origin a}/i32, n: i32) -> ref{a}/i32\n    let local = 1\n    let k = again(local@ref, n: n)\n    return v\n" +
-        "func none() -> Option<ref{origin q}/i32> => .None\nfunc held(b: bool) -> i32\n    match none()\n        .Some(let t) if b\n            let r = t\n        _ => ()\n" +
+        "func again(v: ref/i32, n: i32) -> ref{v}/i32\n    let local = 1\n    let k = again(local@ref, n: n)\n    return v\n" +
+        "func none {origin q} () -> Option<ref{q}/i32> => .None\nfunc held(b: bool) -> i32\n    match none()\n        .Some(let t) if b\n            let r = t\n        _ => ()\n" +
         "    for t in [none()]\n        let r = t\n    return 0\n" +
-        "func made(p: ref{origin x}/i32) -> ref{x}/i32\n    let make = func (a: ref/i32)\n        var r = a\n        return func [r] () => r\n" +
+        "func made {origin x} (p: ref{x}/i32, named: raw/ref{x}/i32) -> ref{x}/i32\n    let make = func (a: ref/i32)\n        var r = a\n        return func [r] () => r\n" +
         "    let g = make(p)\n    return g()\n" +
-        "func fits(v: ref{origin a}/i32, w: ref{static}/i32) -> i32\n    let h: (ref{a}/i32) -> i32 = func [w] (x: ref{a}/i32) -> i32 => w@follow + x@follow\n    return h(v)\n" +
+        "func fits {origin a} (v: ref{a}/i32, w: ref{static}/i32, named: raw/ref{a}/i32) -> i32\n    let h: (ref{a}/i32) -> i32 = func [w] (x: ref{a}/i32) -> i32 => w@follow + x@follow\n    return h(v)\n" +
         "func shown<s/T>(v: s/T) -> i32\n    s is owner or ref\n    T is Sized\n    return v.size()\n" +
-        "func second<C>(k: Kept<C>, x: ref{origin a}/i32, y: ref{origin b}/i32) -> ref{b}/i32\n    C is Holds\n" +
-        "    C.Item is (ref{a}/i32, ref{b}/i32)\n    return k.item.1\n" +
-        "func turn(t: Taker{origin x}) -> Taker{origin r}\n    r outlives x\n    return t@move\nfunc turned(t: Taker) -> i32\n    let u = turn(t@move)\n    return 0\n" +
-        "func itself(y: ref{origin k}/i32, z: ref{origin j}/i32) -> ref{k}/i32\n    let g = itself\n    let p: ref{j}/i32 = g(z, z)\n    return y\n" +
-        "func read<s3/W>(w: ref/Slot<s3/W>{origin v}) -> ref{v}/i32\n    s3 is owner or ref\n    return $abort(\"no\")\n" +
-        "func slot<s/T>(p: ref/i32, z: s{origin m}/i32) -> i32\n    s is owner or ref\n    let w = Slot<s/i32>.Both(z@move, p)\n" +
+        "func second<C is Holds>(k: Kept<C>, x: ref/i32, y: ref/i32) -> ref{y}/i32\n" +
+        "    C.Item is (ref{x}/i32, ref{y}/i32)\n    return k.item.1\n" +
+        "func turn {origin r} (t: Taker) -> Taker{r}\n    r outlives t.s\n    return t@move\nfunc turned(t: Taker) -> i32\n    let u = turn(t@move)\n    return 0\n" +
+        "func itself {origin k, origin j} (y: ref{k}/i32, z: ref{j}/i32, named: raw/(ref{k}/i32, ref{j}/i32)) -> ref{k}/i32\n    let g = itself\n    let p: ref{j}/i32 = g(z, z, null)\n    return y\n" +
+        "func read<s3/W>(w: ref/Slot<s3/W>) -> ref{w.c}/i32\n    s3 is owner or ref\n    return $abort(\"no\")\n" +
+        "func slot<s/T>(p: ref/i32, z: s/i32) -> i32\n    s is owner or ref\n    let w = Slot<s/i32>.Both(z@move, p)\n" +
         "    let t = read<s/i32>(w@ref)\n    return t@follow\n" +
-        "func premised<s/T, t/U, V>(v: s{origin b}/T, w: t/U, x: ref{origin a}/i32) -> i32\n    s is owner or ref\n    t is owner or uniq\n    T is ref{a}/V\n    U is Pair<ref{a}/i32, i32>\n" +
+        "func premised<s/T, t/U, V> {origin b} (v: s{b}/T, w: t/U, x: ref/i32) -> i32\n    s is owner or ref\n    t is owner or uniq\n    T is ref{x}/V\n    U is Pair<ref{x}/i32, i32>\n" +
         "    var own = (w@move, 1)\n    let q = own.0@follow@ref\n    let n = q.first@follow\n    own.0@follow = Pair.init(x, second: n)\n" +
         "    let c = Cup.init(v)\n    let l = c.item\n    return n\n" +
         "func nested() -> i32\n    var x: i32 = 1\n    var r = x@uniq\n    var inner = func [r] () => r\n    var outer = func [inner@uniq] () => inner@follow()\n" +
         "    let a = outer()\n    a@follow = 2\n    return 0\n" +
         "func taken<s/T>(value: s/T) -> i32\n    s is owner or uniq\n    T is Copy\n    var h = func [value] () -> ()\n        let local = value\n        _ = local\n" +
         "    h()\n    return 0\n" +
-        "func cased<s/T>(w: ref{origin p}/i32, z: s{origin a}/i32) -> i32\n    s is owner or ref\n" +
+        "func cased<s/T>(w: ref/i32, z: s/i32) -> i32\n    s is owner or ref\n" +
         "    let b: (Option<View{origin y}>, ref{y}/i32, Option<s{y}/i32>) = (.None, w, .Some(z))\n    return 0\n" +
-        "func view() -> View{origin q} => view()\n" +
+        "func view {origin q} () -> View{q} => view()\n" +
         "func given(n: i32) -> i32\n    let s = n@ref\n    let make = func [s] ()\n        var t = view()\n        var last: Option<ref{t.v and s}/i32> = .None\n" +
         "        return func [var last] (w: ref{t.v and s}/i32) -> Option<ref{t.v and s}/i32>\n" + Keeps + "    var c = make()\n    _ = c(s)\n    return 0\n" +
         "func written(n: i32) -> i32\n    let s = n@ref\n    var t = view()\n    var last: Option<ref{t.v and s}/i32> = .None\n" +
@@ -93,38 +93,38 @@ public sealed class MirFlowsTest
     // marked `*` where it is exclusive (Many): also where the places joined before the exclusive layer.
     [Theory]
     [InlineData("v: i32", "")]
-    [InlineData("v: raw/ref{origin a}/i32", "")]
-    [InlineData("v: (ref{a}/i32) -> i32, w: ref{origin a}/i32", "")]
-    [InlineData("v: ref{origin a}/i32", "a")]
-    [InlineData("v: (ref{origin a}/i32, uniq{origin c}/Array<ref{origin b}/i32>)", "a c b!")]
-    [InlineData("v: Array<ref{origin a}/i32>", "a")]
-    [InlineData("v: Own<ref{origin a}/i32>", "a!")]
-    [InlineData("v: Cell<ref{origin a}/i32>", "a")]
-    [InlineData("v: obj/Cell<ref{origin a}/i32>", "a!")]
-    [InlineData("v: ref{origin b}/obj/Cell<ref{origin a}/i32>", "b a!")]
+    [InlineData("v: raw/ref{a}/i32", "")]
+    [InlineData("v: (ref{a}/i32) -> i32, w: ref{a}/i32", "")]
+    [InlineData("v: ref{a}/i32", "a")]
+    [InlineData("v: (ref{a}/i32, uniq{c}/Array<ref{b}/i32>)", "a c b!")]
+    [InlineData("v: Array<ref{a}/i32>", "a")]
+    [InlineData("v: Own<ref{a}/i32>", "a!")]
+    [InlineData("v: Cell<ref{a}/i32>", "a")]
+    [InlineData("v: obj/Cell<ref{a}/i32>", "a!")]
+    [InlineData("v: ref{b}/obj/Cell<ref{a}/i32>", "b a!")]
     [InlineData("v: T", "hidden!")]
-    [InlineData("v: ref{origin a}/T", "a hidden!")]
-    [InlineData("v: s{origin a}/U", "a hidden!")]
+    [InlineData("v: ref{a}/T", "a hidden!")]
+    [InlineData("v: s{a}/U", "a hidden!")]
     [InlineData("v: Taker", "Input~")]
-    [InlineData("v: ref{origin b}/Taker", "b Input~")]
-    [InlineData("v: uniq{origin b}/Taker", "b Input!")]
-    [InlineData("v: Flip<ref{origin a}/i32>", "a~")]
+    [InlineData("v: ref{b}/Taker", "b Input~")]
+    [InlineData("v: uniq{b}/Taker", "b Input!")]
+    [InlineData("v: Flip<ref{a}/i32>", "a~")]
     [InlineData("v: Flip<Taker>", "Input")]
-    [InlineData("v: (ref{origin a}/i32, Option<(ref{origin b}/i32, ref{a}/i32)>)", "a b")]
-    [InlineData("v: ref{origin a}/(ref{a}/i32, ref{a}/i32)", "a a")]
-    [InlineData("v: uniq{origin b}/(ref{origin a}/i32, ref{a}/i32)", "b a!*")]
-    [InlineData("v: (ref{origin a}/i32, uniq{origin b}/ref{a}/i32)", "a b a!")]
-    [InlineData("v: (ref{origin a}/i32, Flip<ref{a}/i32>)", "a a~")]
-    [InlineData("v: (T, ref{origin a}/T)", "hidden! a hidden!")]
-    [InlineData("v: (T, uniq{origin a}/T)", "hidden! a hidden!")]
-    [InlineData("v: (uniq{origin a}/T, uniq{origin b}/uniq{a}/T)", "a hidden! b a! hidden!")]
-    [InlineData("v: (obj/Cell<ref{origin a}/i32>, uniq{origin b}/Cell<ref{a}/i32>)", "a! b a!")]
-    [InlineData("v: uniq{origin b}/(uniq{origin a}/T, uniq{a}/uniq{a}/T)", "b a!* hidden!* a!")]
-    [InlineData("v: (uniq{origin b}/ref{origin a}/i32, uniq{origin c}/ref{a}/i32)", "b a!* c")]
-    [InlineData("v: uniq{origin a}/(T, T)", "a hidden!*")]
+    [InlineData("v: (ref{a}/i32, Option<(ref{b}/i32, ref{a}/i32)>)", "a b")]
+    [InlineData("v: ref{a}/(ref{a}/i32, ref{a}/i32)", "a a")]
+    [InlineData("v: uniq{b}/(ref{a}/i32, ref{a}/i32)", "b a!*")]
+    [InlineData("v: (ref{a}/i32, uniq{b}/ref{a}/i32)", "a b a!")]
+    [InlineData("v: (ref{a}/i32, Flip<ref{a}/i32>)", "a a~")]
+    [InlineData("v: (T, ref{a}/T)", "hidden! a hidden!")]
+    [InlineData("v: (T, uniq{a}/T)", "hidden! a hidden!")]
+    [InlineData("v: (uniq{a}/T, uniq{b}/uniq{a}/T)", "a hidden! b a! hidden!")]
+    [InlineData("v: (obj/Cell<ref{a}/i32>, uniq{b}/Cell<ref{a}/i32>)", "a! b a!")]
+    [InlineData("v: uniq{b}/(uniq{a}/T, uniq{a}/uniq{a}/T)", "b a!* hidden!* a!")]
+    [InlineData("v: (uniq{b}/ref{a}/i32, uniq{c}/ref{a}/i32)", "b a!* c")]
+    [InlineData("v: uniq{a}/(T, T)", "a hidden!*")]
     public void ATypesPositionsAreItsOriginsInOrder(string parameter, string positions)
     {
-        var (c, body) = Built(Declarations + $"func f<T, s/U>({parameter}) -> i32\n    s is ref or uniq\n    return 1\n", "f");
+        var (c, body) = Built(Declarations + Function("<T, s/U>", parameter, "\n    s is ref or uniq\n    return 1\n"), "f");
         Assert.Equal(positions, Positions(c.Types, body.Locals[1].Type));
     }
 
@@ -133,7 +133,7 @@ public sealed class MirFlowsTest
     [Fact]
     public void AClosuresPositionsAreItsCaptures()
     {
-        var (c, body) = Built("func f(v: ref{origin a}/i32) -> i32\n    let g = func [v] (w: ref/i32) -> i32 => v@follow + w@follow\n    let n = 1\n    return g(n@ref)\n", "f");
+        var (c, body) = Built("func f {origin a} (v: ref{a}/i32, named: ref{a}/i32) -> i32\n    let g = func [v] (w: ref/i32) -> i32 => v@follow + w@follow\n    let n = 1\n    return g(n@ref)\n", "f");
         var literal = body.Statements.ToArray().First(static x => x.Rvalue is { Kind: MirRvalueKind.Aggregate, Op: (int)MirAggregateKind.Closure }).Rvalue.Type;
         Assert.Equal("a", Positions(c.Types, literal));
         var local = body.Locals.ToArray().First(static x => x.Type?.Kind == BoundTypeKind.Closure).Type!;
@@ -144,7 +144,7 @@ public sealed class MirFlowsTest
     [Fact]
     public void APairSlotsOriginIsThereInItsBorrowCase()
     {
-        var (c, body) = Built(Declarations + "func f<s/T>(v: Slot<s{origin a}/i32>) -> i32\n    s is owner or ref\n    return 1\n", "f");
+        var (c, body) = Built(Declarations + "func f<s/T>(v: Slot<s/i32>) -> i32\n    s is owner or ref\n    return 1\n", "f");
         var cases = new MirCases(c.Types);
         for (var view = 0; view < 2; view++)
         {
@@ -156,25 +156,25 @@ public sealed class MirFlowsTest
     // What each position of a part stands for in the whole: an argument's own position, the one of two arguments that name one Origin, every operand of
     // a meet, `static`, nothing behind a raw layer, and for a stored projection its own, after those of the arguments.
     [Theory]
-    [InlineData("v: Pair<ref{origin a}/i32, ref{origin b}/i32>", nameof(MirProjectionKind.Field), 1, "1")]
-    [InlineData("v: Pair<ref{origin a}/i32, ref{a}/i32>", nameof(MirProjectionKind.Field), 1, "0")]
-    [InlineData("v: Pair<uniq{origin a}/ref{a}/i32, uniq{origin b}/ref{a}/i32>", nameof(MirProjectionKind.Field), 1, "2|1")]
-    [InlineData("v: (i32, ref{origin a}/i32, ref{origin b}/i32)", nameof(MirProjectionKind.Field), 2, "1")]
-    [InlineData("v: (ref{origin a}/i32, (ref{origin b}/i32, ref{a}/i32))", nameof(MirProjectionKind.Field), 1, "1|0")]
-    [InlineData("v: ref{origin b}/(ref{origin a}/i32, ref{origin c}/i32)", nameof(MirProjectionKind.Deref), 0, "1|2")]
-    [InlineData("v: [2 of ref{origin a}/i32]", nameof(MirProjectionKind.ConstIndex), 0, "0")]
+    [InlineData("v: Pair<ref{a}/i32, ref{b}/i32>", nameof(MirProjectionKind.Field), 1, "1")]
+    [InlineData("v: Pair<ref{a}/i32, ref{a}/i32>", nameof(MirProjectionKind.Field), 1, "0")]
+    [InlineData("v: Pair<uniq{a}/ref{a}/i32, uniq{b}/ref{a}/i32>", nameof(MirProjectionKind.Field), 1, "2|1")]
+    [InlineData("v: (i32, ref{a}/i32, ref{b}/i32)", nameof(MirProjectionKind.Field), 2, "1")]
+    [InlineData("v: (ref{a}/i32, (ref{b}/i32, ref{a}/i32))", nameof(MirProjectionKind.Field), 1, "1|0")]
+    [InlineData("v: ref{b}/(ref{a}/i32, ref{c}/i32)", nameof(MirProjectionKind.Deref), 0, "1|2")]
+    [InlineData("v: [2 of ref{a}/i32]", nameof(MirProjectionKind.ConstIndex), 0, "0")]
     [InlineData("v: Meet", nameof(MirProjectionKind.Field), 0, "0 1")]
     [InlineData("v: Fixed", nameof(MirProjectionKind.Field), 0, "static")]
-    [InlineData("v: raw/ref{origin a}/i32", nameof(MirProjectionKind.Deref), 0, "none")]
-    [InlineData("v: Two<ref{origin a}/i32, ref{origin b}/i32>", nameof(MirProjectionKind.Downcast), 1, "1|0")]
-    [InlineData("v: Two<ref{origin a}/i32, ref{a}/i32>", nameof(MirProjectionKind.Downcast), 1, "0")]
-    [InlineData("v: Leaf<ref{origin a}/i32, ref{origin b}/i32>", nameof(MirProjectionKind.Base), 1, "1")]
+    [InlineData("v: raw/ref{a}/i32", nameof(MirProjectionKind.Deref), 0, "none")]
+    [InlineData("v: Two<ref{a}/i32, ref{b}/i32>", nameof(MirProjectionKind.Downcast), 1, "1|0")]
+    [InlineData("v: Two<ref{a}/i32, ref{a}/i32>", nameof(MirProjectionKind.Downcast), 1, "0")]
+    [InlineData("v: Leaf<ref{a}/i32, ref{b}/i32>", nameof(MirProjectionKind.Base), 1, "1")]
     [InlineData("v: Kept<View>", nameof(MirProjectionKind.Field), 0, "1")]
     [InlineData("v: Pair<View, Meet>", nameof(MirProjectionKind.Field), 1, "1|2")]
     public void APartsPositionsStandForTheWholes(string parameter, string kind, int arg, string expected)
     {
         var step = Enum.Parse<MirProjectionKind>(kind);
-        var (c, body) = Built(Declarations + $"func f({parameter}) -> i32 => 1\n", "f");
+        var (c, body) = Built(Declarations + Function(string.Empty, parameter, " => 1\n"), "f");
         var map = new MirFlows(c.Types, new MirCases(c.Types)).PartPositions(body.Locals[1].Type!, step, arg, body.ProjectedType(c.Types, body.Locals[1].Type, step, arg)!);
         Assert.Equal(expected, string.Join("|", Enumerable.Range(0, map.Count).Select(i => Stands(map.Of(i)))));
 
@@ -266,8 +266,8 @@ public sealed class MirFlowsTest
     public void AFlowGivesEachPositionToEachAtItsPlace(string statements, string expected)
     {
         var (c, body) = Built(
-            "func four(t: ((ref{origin a}/i32, ref{a}/i32), (ref{a}/i32, ref{a}/i32))) -> i32 => 0\n" +
-            "func behind(t: uniq/((ref{origin a}/i32, ref{a}/i32), (ref{a}/i32, ref{a}/i32))) -> i32 => 0\n" +
+            "func four {origin a} (t: ((ref{a}/i32, ref{a}/i32), (ref{a}/i32, ref{a}/i32))) -> i32 => 0\n" +
+            "func behind {origin a} (t: uniq/((ref{a}/i32, ref{a}/i32), (ref{a}/i32, ref{a}/i32))) -> i32 => 0\n" +
             $"func f(s: ref/i32) -> i32\n    let x0 = (s, s)\n    let x1 = (x0, x0)\n    {statements}\n    return 0\n",
             "f");
         var cases = new MirCases(c.Types);
@@ -351,19 +351,19 @@ public sealed class MirFlowsTest
     // into a pair layer, whose Origin only a later view of its class has; from one of two places whose taker has one Origin; by one of another shape,
     // also at an upcast's base (an object's Type has `static` alone), lists of two lengths. A Release build does not ask.
     [Theory]
-    [InlineData("x: ref{origin a}/i32, y: ref{origin b}/i32", "let t: ref{b}/i32 = y", "`a` (Parameter) outlives `b` (Parameter)")]
-    [InlineData("x: ref{origin a}/i32, y: ref{origin b}/i32", "let t: ref{b}/i32 = keep(y)", "`a` (Parameter) outlives `b` (Parameter)")]
-    [InlineData("x: ref{origin a}/i32, y: ref{origin b}/i32", "let t: (Option<View{origin q}>, Option<ref{q}/i32>) = (.None, .Some(y))", "`a` (Parameter) outlives `Inference` (Inference)")]
-    [InlineData("w: ref{origin p}/i32, x: s{origin c}/i32, y: s{origin a}/i32", "let t: (Option<View{origin q}>, ref{q}/i32, Option<s{q}/i32>) = (.None, w, .Some(y))", "`c` (Parameter) outlives `Inference` (Inference)")]
-    [InlineData("x: s{origin a}/i32, y: s{origin b}/i32", "let t: s{b}/i32 = y", "`a` (Parameter) outlives `b` (Parameter)")]
-    [InlineData("x: (ref{origin b}/i32, ref{origin a}/i32), y: (ref{b}/i32, ref{b}/i32)", "let t: (ref{b}/i32, ref{b}/i32) = y", "`a` (Parameter) outlives `b` (Parameter)")]
-    [InlineData("x: Own<ref{origin a}/i32>, y: Own<ref{origin b}/i32>", "a outlives b\n    let t: Own<ref{b}/i32> = y@move", "`b` (Parameter) outlives `a` (Parameter)")]
-    [InlineData("p: ref{origin a}/i32, q: ref{origin b}/i32", "a outlives b\n    var x: ref{a}/i32 = p\n    var y: ref{b}/i32 = q\n    let t = y@uniq", "outlives `a` (Parameter)")]
+    [InlineData("x: ref{a}/i32, y: ref{b}/i32", "let t: ref{b}/i32 = y", "`a` (Parameter) outlives `b` (Parameter)")]
+    [InlineData("x: ref{a}/i32, y: ref{b}/i32", "let t: ref{b}/i32 = keep(y)", "`a` (Parameter) outlives `b` (Parameter)")]
+    [InlineData("x: ref{a}/i32, y: ref{b}/i32", "let t: (Option<View{origin q}>, Option<ref{q}/i32>) = (.None, .Some(y))", "`a` (Parameter) outlives `Inference` (Inference)")]
+    [InlineData("w: ref{p}/i32, x: s{c}/i32, y: s{a}/i32", "let t: (Option<View{origin q}>, ref{q}/i32, Option<s{q}/i32>) = (.None, w, .Some(y))", "`c` (Parameter) outlives `Inference` (Inference)")]
+    [InlineData("x: s{a}/i32, y: s{b}/i32", "let t: s{b}/i32 = y", "`a` (Parameter) outlives `b` (Parameter)")]
+    [InlineData("x: (ref{b}/i32, ref{a}/i32), y: (ref{b}/i32, ref{b}/i32)", "let t: (ref{b}/i32, ref{b}/i32) = y", "`a` (Parameter) outlives `b` (Parameter)")]
+    [InlineData("x: Own<ref{a}/i32>, y: Own<ref{b}/i32>", "a outlives b\n    let t: Own<ref{b}/i32> = y@move", "`b` (Parameter) outlives `a` (Parameter)")]
+    [InlineData("p: ref{a}/i32, q: ref{b}/i32", "a outlives b\n    var x: ref{a}/i32 = p\n    var y: ref{b}/i32 = q\n    let t = y@uniq", "outlives `a` (Parameter)")]
     [InlineData("x: obj/Leaf<i32, i32>, y: obj/Leaf<i32, ref{static}/i32>", "let t = y@move@obj/Root<ref{static}/i32>", "positions")]
-    [InlineData("x: i32, y: ref{origin b}/i32", "let t: ref{b}/i32 = y", "gives 0 positions")]
+    [InlineData("x: i32, y: ref{b}/i32", "let t: ref{b}/i32 = y", "gives 0 positions")]
     public void AFlowWithoutARelationIsABrokenContract(string parameters, string statements, string message)
     {
-        var (c, body) = Built(Declarations + $"func keep(v: ref{{origin k}}/i32) -> ref{{k}}/i32 => v\nfunc f<s/T>({parameters}) -> i32\n    s is owner or ref\n    {statements}\n    return 0\n", "f");
+        var (c, body) = Built(Declarations + "func keep(v: ref/i32) -> ref{v}/i32 => v\n" + Function("<s/T>", parameters, $"\n    s is owner or ref\n    {statements}\n    return 0\n"), "f");
         AssertBroken(c, body, "y", "x", message);
     }
 
@@ -371,7 +371,7 @@ public sealed class MirFlowsTest
     [Fact]
     public void AClosuresBodyInAnInitializerIsAsked()
     {
-        var c = MirBuildTest.Compile(Declarations + "func f<s/T>(w: ref{origin p}/i32, x: s{origin a}/i32, y: s{p}/i32) -> i32\n    s is owner or ref\n" +
+        var c = MirBuildTest.Compile(Declarations + "func f<s/T> {origin p} (w: ref{p}/i32, x: s/i32, y: s{p}/i32) -> i32\n    s is owner or ref\n" +
             "    let t: (Option<View{origin q}>, ref{q}/i32, Option<s{q}/i32>, i32) = (.None, w, .Some(x), (func [x, y] () -> i32\n" +
             "        let long = x\n        let short = y\n        let u: Option<s{p}/i32> = .Some(short)\n        return 0\n    )())\n    return 0\n" + Main);
         Assert.True(c.Binding.Result.IsComplete, string.Join(", ", c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}")));
@@ -385,7 +385,7 @@ public sealed class MirFlowsTest
     public void AnArgumentIsAskedWithACapturedBindingAtTheSignaturesOrigin()
     {
         var (c, body) = Built(
-            Declarations + "func f(b: ref/i32, o: ref/i32, u: ref{origin j}/i32) -> i32\n    b outlives o\n    let make = func [o, b] ()\n" +
+            Declarations + "func f(b: ref/i32, o: ref/i32, u: ref/i32) -> i32\n    b outlives o\n    let make = func [o, b] ()\n" +
                 "        var hh: Option<View{origin h}> = .None\n        var cc: Option<View{origin c}> = .None\n        let e0: Option<ref{b}/ref{c}/i32> = .None\n" +
                 "        let e: Option<ref{h and o}/ref{c}/i32> = .None\n" +
                 "        return func [e] (z: ref{b}/i32, s: uniq/ref{h and o}/i32) => s@follow = z\n" +
@@ -503,6 +503,14 @@ public sealed class MirFlowsTest
 
     private static string Positions(TyCtxt types, BoundType? type)
         => string.Join(" ", types.Positions(type).ToArray().Select(static x => (x.Hidden is not null ? "hidden" : x.Origin?.Name ?? "-") + (x.Many ? "!*" : x.Exclusive ? "!" : x.Variance == OriginVariance.Contravariant ? "~" : string.Empty)));
+
+    // A function `f` of these inputs. The rows read the names of its Origins, so each stands in the header and in one more input.
+    private static string Function(string generics, string inputs, string body)
+    {
+        string[] names = [.. new[] { "a", "b", "c", "p" }.Where(x => inputs.Contains($"{{{x}}}", StringComparison.Ordinal))];
+        return names.Length == 0 ? $"func f{generics}({inputs}) -> i32{body}"
+            : $"func f{generics} {{{string.Join(", ", names.Select(static x => "origin " + x))}}} ({inputs}, named: ({string.Concat(names.Select(static x => $"ref{{{x}}}/i32, "))}i32)) -> i32{body}";
+    }
 
     private static (Compilation C, MirBody Body) Built(string source, string name)
     {

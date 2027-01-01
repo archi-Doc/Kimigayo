@@ -12,8 +12,41 @@ using static System.FormattableString;
 
 namespace Kimi.Mcp;
 
+/// <summary>A request that an answer hands out: the arguments of a call that goes on.</summary>
+/// <param name="Tool">The name of the tool.</param>
+[JsonDerivedType(typeof(TryArguments))]
+[JsonDerivedType(typeof(LookArguments))]
+internal abstract record ToolRequest([property: JsonIgnore] string Tool);
+
+/// <summary>An argument of a call, and what it can hold.</summary>
+/// <param name="Name">Its name.</param>
+/// <param name="Value">Its value.</param>
+internal readonly record struct ToolArgument(string Name, JsonElement Value)
+{
+    /// <summary>Gets a text.</summary>
+    /// <exception cref="TryException">It is none.</exception>
+    public string Text => this.Value.ValueKind == JsonValueKind.String ? this.Value.GetString()! : throw this.Bad("a text");
+
+    /// <summary>Gets a value indicating whether it is true.</summary>
+    /// <exception cref="TryException">It is neither.</exception>
+    public bool Flag => this.Value.ValueKind switch { JsonValueKind.True => true, JsonValueKind.False => false, _ => throw this.Bad("true or false") };
+
+    /// <summary>Gets the number of a state.</summary>
+    /// <exception cref="TryException">It can be none.</exception>
+    public string State => TryArguments.IsNumber(this.Text) ? this.Text : throw this.Bad("a number that an answer showed");
+
+    /// <summary>Gets a place of an answer.</summary>
+    /// <exception cref="TryException">It is none.</exception>
+    public string Start => AnswerPlace.Read(this.Text) is { } place ? place.ToString() : throw this.Bad("a place that an answer showed, such as diagnostics:41");
+
+    /// <summary>Refuses the argument.</summary>
+    /// <param name="wanted">What it needs.</param>
+    /// <returns>The exception.</returns>
+    public TryException Bad(string wanted) => TryException.Refuse(RefusalReason.BadArgument, this.Name, $"The argument \"{this.Name}\" needs {wanted}.");
+}
+
 /// <summary>The arguments of <c>try</c>, which are also how an answer names the request that goes on; <c>try.input.schema.json</c> describes them.</summary>
-internal sealed record TryArguments(string? Project = null, string? Target = null, bool? Debug = null, CheckMode? Mode = null, string? Base = null, string? From = null, string? Start = null)
+internal sealed record TryArguments(string? Project = null, string? Target = null, bool? Debug = null, CheckMode? Mode = null, string? Base = null, string? From = null, string? Start = null) : ToolRequest(TryTool.Name)
 {
     /// <summary>The most proposals of a call.</summary>
     public const int MaximumProposals = 4;
@@ -29,37 +62,34 @@ internal sealed record TryArguments(string? Project = null, string? Target = nul
     public static TryArguments Read(JsonElement arguments)
     {
         var read = new TryArguments();
-        foreach (var argument in arguments.ValueKind == JsonValueKind.Undefined ? default : arguments.EnumerateObject())
+        foreach (var given in arguments.ValueKind == JsonValueKind.Undefined ? default : arguments.EnumerateObject())
         {
-            var (name, value) = (argument.Name, argument.Value);
-            read = name switch
+            var argument = new ToolArgument(given.Name, given.Value);
+            read = argument.Name switch
             {
-                "project" => read with { Project = Text() },
-                "target" => read with { Target = Text() },
-                "debug" => read with { Debug = value.ValueKind switch { JsonValueKind.True => true, JsonValueKind.False => false, _ => throw Bad("true or false") } },
-                "mode" => read with { Mode = Text() switch { "Product" => CheckMode.Product, "Test" => CheckMode.Test, _ => throw Bad("Product or Test") } },
-                "base" => read with { Base = IsNumber(Text()) ? value.GetString() : throw Bad("a number that an answer showed") },
-                "from" => read with { From = IsNumber(Text()) ? value.GetString() : throw Bad("a number that an answer showed") },
-                "start" => read with { Start = AnswerPlace.Read(Text()) is { } place ? place.ToString() : throw Bad("a place that an answer showed, such as diagnostics:41") },
+                "project" => read with { Project = argument.Text },
+                "target" => read with { Target = argument.Text },
+                "debug" => read with { Debug = argument.Flag },
+                "mode" => read with { Mode = argument.Text switch { "Product" => CheckMode.Product, "Test" => CheckMode.Test, _ => throw argument.Bad("Product or Test") } },
+                "base" => read with { Base = argument.State },
+                "from" => read with { From = argument.State },
+                "start" => read with { Start = argument.Start },
                 "edits" => read with { Edits = Proposals() },
-                _ => throw TryException.Refuse(RefusalReason.UnknownArgument, name, $"try has no argument \"{DiagnosticText.Bound(name).Text}\"; it has project, target, debug, mode, base, from, edits and start."),
+                var name => throw TryException.Refuse(RefusalReason.UnknownArgument, name, $"try has no argument \"{DiagnosticText.Bound(name).Text}\"; it has project, target, debug, mode, base, from, edits and start."),
             };
-
-            string Text() => value.ValueKind == JsonValueKind.String ? value.GetString()! : throw Bad("a text");
 
             WrittenEdit[][] Proposals()
             {
+                var value = argument.Value;
                 if (value.ValueKind != JsonValueKind.Array || value.EnumerateArray().Any(static x => x.ValueKind != JsonValueKind.Array || x.GetArrayLength() == 0))
                 {
-                    throw Bad("a list of proposals, each a list of at least one edit: [[{\"document\":\"main.kimi\",\"quote\":\"…\",\"new\":\"…\"}]]");
+                    throw argument.Bad("a list of proposals, each a list of at least one edit: [[{\"document\":\"main.kimi\",\"quote\":\"…\",\"new\":\"…\"}]]");
                 }
 
                 var count = value.GetArrayLength();
                 return count is > 0 and <= MaximumProposals ? [.. value.EnumerateArray().Select((x, i) => x.EnumerateArray().Select((y, j) => WrittenEdit.Read(y, EditName(j + 1, count == 1 ? null : i + 1))).ToArray())] :
-                    throw Bad(Invariant($"1 to {MaximumProposals} proposals") + ". Edits that belong together stand in one list, [[a,b]]; alternatives, each of which is checked alone, in several, [[a],[b]]");
+                    throw argument.Bad(Invariant($"1 to {MaximumProposals} proposals") + ". Edits that belong together stand in one list, [[a,b]]; alternatives, each of which is checked alone, in several, [[a],[b]]");
             }
-
-            TryException Bad(string wanted) => TryException.Refuse(RefusalReason.BadArgument, name, $"The argument \"{name}\" needs {wanted}.");
         }
 
         return read switch

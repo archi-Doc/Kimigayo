@@ -18,7 +18,7 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
     internal const string Undecided = "struct Item\n    public var value: i32 = 7\n    public init() => ()\nstruct Box<T>\n    let value: T\n" +
         "    public init(value: T) => self.value = value@move\ncontract K\n    associate B\nstruct Q\n    Self is K\n    associate K.B is i32\n" +
         "struct Two<s/T, t/W>\n    s is owner or arc\n    T is ObjectPayload\n    let z: Option<s/Box<t{static}/Item>>\n" +
-        "    public init() => self.z = .None\nstruct Hold<X>\n    X is K\n    public var value: i32 = 7\n    let p: Two<arc/Item, X.(K).B>\n" +
+        "    public init() => self.z = .None\nstruct Hold<X is K>\n    public var value: i32 = 7\n    let p: Two<arc/Item, X.(K).B>\n" +
         "    public init() => self.p = Two<arc/Item, X.(K).B>.init()\ngroup G\n    public let item: Hold<Q> = Hold<Q>.init()\n";
 
     // The root range of every source module, every obligation of the program judged; the library's are the library check's (PLAN G951
@@ -34,6 +34,8 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
 
     private const string Failed = "IncompatibleContractImplementation_Kd Self is Sink 18446744073709551615";
 
+    private const string Unbounded = "IncompatibleContractImplementation_Kd Self is Check 18446744073709551615";
+
     private const string Located = "Unsupported_Kd Self is Sink 18446744073709551615";
 
     // An immutable static whose value is an rc handle, not Transferable, beside a Transferable one.
@@ -48,7 +50,7 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
         "struct Hook\n    public var value: i32 = 7\n    var act: () -> ()\n    public init(act: () -> ()) => self.act = act@move\n" +
         "struct Nest<T>\n    public var value: T\n    var next: Option<arc/Nest<(T, T)>>\n    public init(value: T)\n        self.value = value@move\n" +
         "        self.next = .None\nstruct Slot<T>\n    public var value: i32 = 7\n    var item: Option<T> = .None\n    public init() => ()\n" +
-        "struct Cache<T>\n    T is Owned\n    public group Store\n        public let slot: Slot<T> = Slot<T>.init()\n" +
+        "struct Cache<T is Owned>\n    public group Store\n        public let slot: Slot<T> = Slot<T>.init()\n" +
         "        public func peek() -> i32 => slot.value\ngroup Handles\n    public let item: arc/Item = Item.init()@arc\n" +
         "    public let view: arc/Base = Base.init()@arc\n    public let hook: Hook = Hook.init(func [] () => ())\n" +
         "    public let nest: Nest<i32> = Nest<i32>.init(1)\n";
@@ -65,13 +67,13 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
 
     // Z3's composed forms (AWorkCallUsesItsSelectedSignaturesBound): inner's f() answered by its own confined premise and f(1) composed
     // into the caller; two signatures one premise of the caller proves at T = U = i32; two signatures a Closure `(i32) -> Never` satisfies.
-    private const string Mixed = "group H\n    public func inner<F>(f: ref/F) -> i32\n        F is Callable<() -> i32>\n            effect confined\n" +
-        "        F is Callable<(i32) -> i32>\n        return f() + f(1)\n";
+    private const string Mixed = "group H\n    public func inner<F is Callable<(i32) -> i32>>(f: ref/F) -> i32\n        F is Callable<() -> i32>\n            effect confined\n" +
+        "        return f() + f(1)\n";
 
-    private const string Collapse = "group H\n    public func inner<T, U, F>(x: T, y: U, f: ref/F) -> i32\n        T is Copy\n        U is Copy\n" +
-        "        F is Callable<(ref/T) -> i32>\n        F is Callable<(ref/U) -> i32>\n        return f(x) + f(y)\n";
+    private const string Collapse = "group H\n    public func inner<T is Copy, U is Copy, F is Callable<(ref/T) -> i32> and Callable<(ref/U) -> i32>>(x: T, y: U, f: ref/F) -> i32\n" +
+        "        return f(x) + f(y)\n";
 
-    private const string Never = "group H\n    public func inner<F>(f: ref/F) -> i32\n        F is Callable<(i32) -> i32>\n        F is Callable<(i32) -> bool>\n" +
+    private const string Never = "group H\n    public func inner<F is Callable<(i32) -> i32> and Callable<(i32) -> bool>>(f: ref/F) -> i32\n" +
         "        let a: i32 = f(1)\n        let b: bool = f(2)\n        if b => return a\n        return 0\n";
 
     // A generic's put and, in a put's body, a writer over a fixed buffer of 64 bytes.
@@ -127,7 +129,7 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
         "    public func compare(self: ref/Self, other: ref/Self) -> i32 => 0\n";
 
     // G308 E2: a generic comparison of a DAG Tuple of depth 3 over its leaf T, under Fixed.
-    private const string DeepSame = "    public func deep<T>(a: ref/T, b: ref/T) -> bool\n        T is Fixed\n        let x = ((a, a), (a, a))\n" +
+    private const string DeepSame = "    public func deep<T is Fixed>(a: ref/T, b: ref/T) -> bool\n        let x = ((a, a), (a, a))\n" +
         "        let y = ((b, b), (b, b))\n        return (x, x) == (y, y)\n";
 
     // AnOpenSelfRunsItsWitness's uses of Box<T>: a row's requirement on Box<K> (a Dictionary's key), a default's copy and a tuple
@@ -136,7 +138,7 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
         "struct S\n    Self is Sink\n    var loud: Loud = Loud.init()\n    var boxes: Dictionary<Box<i32>, i32> = [:]\n" + Put +
         "        H.find(self.boxes@ref, Box<i32>.init())\n";
 
-    private const string OpenCopy = "group H\n    public func same<T>(a: ref/T, b: ref/T, marker: bool = a == b) -> bool\n        T is Equatable\n" +
+    private const string OpenCopy = "group H\n    public func same<T is Equatable>(a: ref/T, b: ref/T, marker: bool = a == b) -> bool\n" +
         "        return marker\n    public func peek<A>() -> bool\n        let x = (Box<A>.init(), 1)\n        let y = (Box<A>.init(), 1)\n" +
         "        return H.same(x, y)\n" + Witness + "        _ = H.peek<i32>()\n";
 
@@ -190,8 +192,8 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
     // DECISIONS R7-M642: an unproven Type of a generic Container's static is no limit of the proof: another body reads it at a closed instance,
     // where it is proven (VALID); the Container's own does under its premises, without the proof an environment effect (INVALID).
     [Theory]
-    [InlineData("struct Cache<T>\n    T is Owned\n    public init() => ()\n    public group G\n        public let n: Option<T> = .None\nstruct R\n    Self is Sink\n", "Cache<i32>.G.n", "")]
-    [InlineData("struct S<T>\n    T is Owned\n    Self is Sink\n    public group G\n        public let n: Option<T> = .None\n", "S<T>.G.n", Failed)]
+    [InlineData("struct Cache<T is Owned>\n    public init() => ()\n    public group G\n        public let n: Option<T> = .None\nstruct R\n    Self is Sink\n", "Cache<i32>.G.n", "")]
+    [InlineData("struct S<T is Owned>\n    Self is Sink\n    public group G\n        public let n: Option<T> = .None\n", "S<T>.G.n", Failed)]
     public void AGenericContainersStaticIsNoLimitOfTheProof(string declarations, string field, string expected)
     {
         var c = MirBuildTest.Compile("contract Sink\n    func put(self: uniq/Self, value: i32) -> i32\n        effect confined\n" + declarations +
@@ -221,7 +223,7 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
             Problems(Sink + Loud + "contract Source\n    associate Item\n    func take(self: uniq/Self) -> Option<Self.Item>\n" +
                 "contract Confined: Source\n    effect Source.take confined\nstruct Feed\n    Self is Confined\n    associate Source.Item is i32\n" +
                 "    public func take(self: uniq/Self) -> Option<i32> => .None\n" +
-                $"group H\n    public func drain<T>(source: uniq/T)\n        T is {premise}\n        _ = source.take()\n" +
+                $"group H\n    public func drain<T is {premise}>(source: uniq/T)\n        _ = source.take()\n" +
                 Witness.Replace("Loud = Loud.init()\n", "Loud = Loud.init()\n    var feed: Feed = Feed.init()\n", StringComparison.Ordinal) +
                 "        H.drain(self.feed@uniq)\n        return .Ok(())\n"));
 
@@ -240,10 +242,10 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
             Expected(expected),
             Problems("contract Locate\n    func locate(self: ref/Self, length: isize) -> Option<isize>\nstruct Spot\n    Self is Locate\n" +
                 "    public func locate(self: ref/Self, length: isize) -> Option<isize> => .None\ngroup H\n" +
-                "    public func at<P>(p: P, length: isize) -> Option<isize>\n        P is Position\n        return p.tryResolve(length)\n" +
-                "    public func locate<P>(p: P, length: isize) -> Option<isize>\n        P is Locate\n        return p.locate(length)\n" +
-                "    public func atItem<P>(p: P, length: isize) -> Option<isize>\n        P is Position\n        let resolve = P.tryResolve\n" +
-                "        return resolve(p, length)\n    public func locateItem<P>(p: P, length: isize) -> Option<isize>\n        P is Locate\n" +
+                "    public func at<P is Position>(p: P, length: isize) -> Option<isize>\n        return p.tryResolve(length)\n" +
+                "    public func locate<P is Locate>(p: P, length: isize) -> Option<isize>\n        return p.locate(length)\n" +
+                "    public func atItem<P is Position>(p: P, length: isize) -> Option<isize>\n        let resolve = P.tryResolve\n" +
+                "        return resolve(p, length)\n    public func locateItem<P is Locate>(p: P, length: isize) -> Option<isize>\n" +
                 "        let locate = P.locate\n        return locate(p@ref, length)\n" +
                 "contract Filler\n    func fill(self: ref/Self, values: uniq/Array<i32>)\n        effect confined\nstruct F\n    Self is Filler\n" +
                 "    public func fill(self: ref/Self, values: uniq/Array<i32>)\n" + body));
@@ -267,9 +269,9 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
                 "    func run(self: ref/Self, a: ref/[2 of i32], b: i32, c: ref/[3 of i64], d: ref/[2 of Loud]) -> i32\n        effect confined\n" +
                 "group H\n    public func take<I>(item: I) -> bool => true\n" +
                 "    public func shout<I>(item: I) -> bool\n        Console.writeLine(\"shout\")\n        return true\n" +
-                "    public func walk<C>(values: ref/C, seen: bool = H.take(values.iterate())) -> i32\n        C is Iterable\n        return 1\n" +
-                "    public func loud<C>(values: ref/C, seen: bool = H.shout(values.iterate())) -> i32\n        C is Iterable\n        return 1\n" +
-                "    public func place<P>(p: P, at: Option<isize> = p.tryResolve(4)) -> i32\n        P is Position\n        return 1\n" +
+                "    public func walk<C is Iterable>(values: ref/C, seen: bool = H.take(values.iterate())) -> i32\n        return 1\n" +
+                "    public func loud<C is Iterable>(values: ref/C, seen: bool = H.shout(values.iterate())) -> i32\n        return 1\n" +
+                "    public func place<P is Position>(p: P, at: Option<isize> = p.tryResolve(4)) -> i32\n        return 1\n" +
                 "struct W\n    Self is Work\n" +
                 $"    public func run(self: ref/Self, a: ref/[2 of i32], b: i32, c: ref/[3 of i64], d: ref/[2 of Loud]) -> i32 => {call}\n"));
 
@@ -286,7 +288,7 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
                 "    public func f<T>(self: ref/Self, x: ref/T) -> bool => true\n" +
                 "    specialize func f<i32>(self: ref/Self, x: ref/i32) -> bool\n        Console.writeLine(\"s\")\n        return true\n" +
                 $"contract Work\n    func run(self: ref/Self, s: ref/S, v: ref/{key}) -> i32\n        effect confined\n" +
-                $"group H\n    public func d<C>(c: ref/C, v: ref/{key}, seen: bool = c.f(v)) -> i32\n        C is Gen\n        return 1\n" +
+                $"group H\n    public func d<C is Gen>(c: ref/C, v: ref/{key}, seen: bool = c.f(v)) -> i32\n        return 1\n" +
                 $"struct W\n    Self is Work\n    public func run(self: ref/Self, s: ref/S, v: ref/{key}) -> i32\n        _ = H.d(s, v)\n        return 1\n"));
 
     // SPEC 7.2.3, 8.6.3, 15.6.4 (PLAN G663): a default's copy calls a requirement with own Type parameters on a closed Self, a generic
@@ -305,7 +307,7 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
                 "struct S<A>\n    Self is Gen\n    public var item: Option<A> = .None\n" +
                 "    public func f<X, Y>(self: ref/Self, x: X, y: ref/Y) -> bool => true\n" +
                 $"contract Work\n    func run(self: ref/Self, s: ref/{self}, v: ref/Loud) -> i32\n        effect confined\n" +
-                $"group H\n    public func d<C>(c: ref/C, v: ref/Loud, seen: bool = c.f({arguments})) -> i32\n        C is Gen\n        return 1\n" +
+                $"group H\n    public func d<C is Gen>(c: ref/C, v: ref/Loud, seen: bool = c.f({arguments})) -> i32\n        return 1\n" +
                 $"struct W\n    Self is Work\n    public func run(self: ref/Self, s: ref/{self}, v: ref/Loud) -> i32 => H.d(s, v)\n")
                 .Where(static x => x.Contains("Self is Work", StringComparison.Ordinal)).ToArray());
 
@@ -323,7 +325,7 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
             Expected(expected),
             Problems(Loud + $"contract Gen\n    func {requirement} -> bool\nstruct S\n    Self is Gen\n    public func {witness} -> bool => true\n" +
                 "contract Work\n    func run(self: ref/Self, s: ref/S, v: ref/Loud, n: ref/i32) -> i32\n        effect confined\n" +
-                $"group H\n    public func d<C>(c: ref/C, v: ref/Loud, n: ref/i32, seen: bool = c.f({arguments})) -> i32\n        C is Gen\n        return 1\n" +
+                $"group H\n    public func d<C is Gen>(c: ref/C, v: ref/Loud, n: ref/i32, seen: bool = c.f({arguments})) -> i32\n        return 1\n" +
                 "struct W\n    Self is Work\n    public func run(self: ref/Self, s: ref/S, v: ref/Loud, n: ref/i32) -> i32 => H.d(s, v, n)\n")
                 .Where(static x => x.Contains("Self is Work", StringComparison.Ordinal)).ToArray());
 
@@ -341,8 +343,8 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
         => Assert.Equal(
             Expected(expected),
             Problems($"contract Work\n    func run(self: ref/Self, a: ref/{self}, b: ref/{self}) -> {result}\n        effect confined\n" + leaf +
-                "group H\n    public func same<T>(x: ref/T, y: ref/T, seen: bool = x.equals(y)) -> bool\n        T is Equatable\n        return seen\n" +
-                "    public func order<T>(x: ref/T, y: ref/T, seen: i32 = x.compare(y)) -> i32\n        T is Comparable\n        return seen\n" +
+                "group H\n    public func same<T is Equatable>(x: ref/T, y: ref/T, seen: bool = x.equals(y)) -> bool\n        return seen\n" +
+                "    public func order<T is Comparable>(x: ref/T, y: ref/T, seen: i32 = x.compare(y)) -> i32\n        return seen\n" +
                 $"struct W\n    Self is Work\n    public func run(self: ref/Self, a: ref/{self}, b: ref/{self}) -> {result} => H.{call}(a, b)\n"));
 
     // SPEC 22.2.2, 8.11.2: a lookup compares its Tuple key with each entry's, the string part by the library's witness: no environment effect.
@@ -470,13 +472,13 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
         => Assert.Equal(Expected(expected), Problems(Sink + Loud + "group H\n    public func discard<T>(item: T) => ()\n" + Witness + body + "        return .Ok(())\n"));
 
     [Theory]
-    [InlineData("", "IncompatibleContractImplementation_Kd Self is Eater 18446744073709551615")]
-    [InlineData("        T is Copy\n", "")]
-    public void AnAbstractDestructionNeedsCopyAtTheTop(string premise, string expected)
+    [InlineData("T", "IncompatibleContractImplementation_Kd Self is Eater 18446744073709551615")]
+    [InlineData("T is Copy", "")]
+    public void AnAbstractDestructionNeedsCopyAtTheTop(string slot, string expected)
         => Assert.Equal(
             Expected(expected),
-            Problems($"contract Eater\n    func eat<T>(self: ref/Self, item: T)\n{premise}        effect confined\nstruct E\n    Self is Eater\n" +
-                $"    public func eat<T>(self: ref/Self, item: T)\n{premise}        ()\n"));
+            Problems($"contract Eater\n    func eat<{slot}>(self: ref/Self, item: T)\n        effect confined\nstruct E\n    Self is Eater\n" +
+                $"    public func eat<{slot}>(self: ref/Self, item: T)\n        ()\n"));
 
     // SPEC 4.9.6 (R8-A1d): an owning iterator's destruction, Array or fixed array, destroys its elements through destroyValues, which reports the
     // same Drop of `E` the bodies' loops did: a loud element fails a confined bound, a cleanup-free one does not. A fixed array's owning
@@ -564,7 +566,7 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
     [InlineData("Helpers.noisy()", true, "IncompatibleContractImplementation_Kd Self is Work 18446744073709551615")]
     public void SummariesComposeCallbacksThroughActualArguments(string expression, bool workerFirst, string expected)
     {
-        const string Helpers = "group Helpers\n    public func invoke<F>(f: ref/F) -> i32\n        F is Callable<() -> i32>\n        return f()\n" +
+        const string Helpers = "group Helpers\n    public func invoke<F is Callable<() -> i32>>(f: ref/F) -> i32\n        return f()\n" +
             "    public func noisy() -> i32\n        Console.writeLine(\"noisy\")\n        return 0\n";
         var worker = $"struct Worker\n    Self is Work\n    public func run(self: ref/Self) -> i32 => Helpers.invoke(func [] () -> i32 => {expression})\n";
         Assert.Equal(
@@ -575,7 +577,7 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
     [Theory]
     [InlineData("func entry() -> i32 => apply(func [] () -> i32 => 42)\n", "")]
     [InlineData("func noisy() -> i32\n    Console.writeLine(\"noisy\")\n    return 0\nfunc entry() -> i32 => apply(noisy)\n", "UnsatisfiedEffectBound_Kd noisy 18446744073709551615")]
-    [InlineData("func forward<G>(g: ref/G) -> i32\n    G is Callable<() -> i32>\n    return apply(g)\n", "UnsatisfiedEffectBound_Kd g 18446744073709551615")]
+    [InlineData("func forward<G is Callable<() -> i32>>(g: ref/G) -> i32\n    return apply(g)\n", "UnsatisfiedEffectBound_Kd g 18446744073709551615")]
     [InlineData("func entry() -> i32\n    let f: () -> i32 = func [] () -> i32 => 5\n    return apply(f@ref)\n", "UnsatisfiedEffectBound_Kd f@ref 18446744073709551615")]
     public void CallableBindingsOweTheirBound(string declarations, string expected)
         => Assert.Equal(Expected(expected), Problems(Apply + declarations));
@@ -583,13 +585,13 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
     // SPEC 8.11.4: a binding's remaining atoms are resolved by the premises of the use: consume's destruction of its T is the user's T,
     // which only the user's premise proves Copy.
     [Theory]
-    [InlineData("    T is Copy\n", "")]
-    [InlineData("", "UnsatisfiedEffectBound_Kd consume<T> 18446744073709551615")]
-    public void ACallableBindingIsJudgedUnderTheUsesPremises(string premise, string expected)
+    [InlineData("T is Copy", "")]
+    [InlineData("T", "UnsatisfiedEffectBound_Kd consume<T> 18446744073709551615")]
+    public void ACallableBindingIsJudgedUnderTheUsesPremises(string slot, string expected)
         => Assert.Equal(
             Expected(expected),
             Problems("func take<U, F>(f: ref/F, value: U)\n    F is Callable<(U) -> ()>\n        effect confined\n    f(value@move)\n" +
-                $"func consume<T>(v: T) => ()\nfunc user<T>(v: T)\n{premise}    take(consume<T>, v@move)\n"));
+                $"func consume<T>(v: T) => ()\nfunc user<{slot}>(v: T)\n    take(consume<T>, v@move)\n"));
 
     // SPEC 8.11.4, 8.14, 8.15.2 (G642, C-155 L1): a Closure Copy in every Semantics case (owner or ref, T is Copy) destroys nothing in
     // any instance, so the owner call meets `effect confined`; in an rc case the capture is no Copy, so its drop owes the bound.
@@ -609,19 +611,19 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
     // bound; an unbounded selected premise fails the requirement's bound. Fail-before: every row with two or three signatures was the
     // obligation's located Unsupported_Kd (E5).
     [Theory]
-    [InlineData("", "f()", "")]
-    [InlineData("        F is Callable<(i32) -> i32>\n            effect confined\n", "f()", "")]
-    [InlineData("        F is Callable<(i32) -> i32>\n", "f()", "")]
-    [InlineData("        F is Callable<(i32) -> i32>\n", "f(1)", "IncompatibleContractImplementation_Kd Self is Work 18446744073709551615")]
-    [InlineData("        F is Callable<(i32) -> i32>\n            effect confined\n        F is Callable<(bool) -> i32>\n            effect confined\n", "f() + f(1) + f(true)", "")]
-    [InlineData("        F is Callable<(i32) -> i32>\n            effect confined\n        F is Callable<(bool) -> i32>\n", "f() + f(1) + f(true)", "IncompatibleContractImplementation_Kd Self is Work 18446744073709551615")]
-    public void ACallThroughSeveralSignaturesUsesTheSelectedOnesBounds(string second, string call, string expected)
+    [InlineData("F", "", "f()", "")]
+    [InlineData("F", "        F is Callable<(i32) -> i32>\n            effect confined\n", "f()", "")]
+    [InlineData("F is Callable<(i32) -> i32>", "", "f()", "")]
+    [InlineData("F is Callable<(i32) -> i32>", "", "f(1)", "IncompatibleContractImplementation_Kd Self is Work 18446744073709551615")]
+    [InlineData("F", "        F is Callable<(i32) -> i32>\n            effect confined\n        F is Callable<(bool) -> i32>\n            effect confined\n", "f() + f(1) + f(true)", "")]
+    [InlineData("F is Callable<(bool) -> i32>", "        F is Callable<(i32) -> i32>\n            effect confined\n", "f() + f(1) + f(true)", "IncompatibleContractImplementation_Kd Self is Work 18446744073709551615")]
+    public void ACallThroughSeveralSignaturesUsesTheSelectedOnesBounds(string slot, string second, string call, string expected)
     {
         var premises = "        F is Callable<() -> i32>\n            effect confined\n" + second;
         Assert.Equal(
             Expected(expected),
-            Problems("contract Work\n    func run<F>(self: ref/Self, f: ref/F) -> i32\n" + premises + "        effect confined\nstruct W\n    Self is Work\n" +
-                "    public func run<F>(self: ref/Self, f: ref/F) -> i32\n" + premises + $"        return {call}\n"));
+            Problems($"contract Work\n    func run<{slot}>(self: ref/Self, f: ref/F) -> i32\n" + premises + "        effect confined\nstruct W\n    Self is Work\n" +
+                $"    public func run<{slot}>(self: ref/Self, f: ref/F) -> i32\n" + premises + $"        return {call}\n"));
     }
 
     // SPEC 8.11.4, 15.6.4 (Z3): a declaration's call through its Callable input composes into its caller with the signature it selected:
@@ -630,28 +632,28 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
     // satisfies each (SPEC 8.10): another premise-bound Type here, a concrete Closure in AWorkCallUsesItsSelectedSignaturesBound's
     // clo-never row (SPEC 10.7). Fail-before: both rows were the obligation's located Unsupported_Kd.
     [Theory]
-    [InlineData("            effect confined\n", "")]
-    [InlineData("", "IncompatibleContractImplementation_Kd Self is Work 18446744073709551615")]
-    public void ASelectedSignatureComposesIntoTheCaller(string bound, string expected)
+    [InlineData("G", "        G is Callable<() -> i32>\n            effect confined\n", "")]
+    [InlineData("G is Callable<() -> i32>", "", "IncompatibleContractImplementation_Kd Self is Work 18446744073709551615")]
+    public void ASelectedSignatureComposesIntoTheCaller(string slot, string bounded, string expected)
     {
-        var premises = "        G is Callable<() -> i32>\n" + bound + "        G is Callable<(i32) -> i32>\n            effect confined\n";
+        var premises = bounded + "        G is Callable<(i32) -> i32>\n            effect confined\n";
         Assert.Equal(
             Expected(expected),
-            Problems("group H\n    public func inner<F>(f: ref/F) -> i32\n        F is Callable<() -> i32>\n        F is Callable<(i32) -> i32>\n" +
-                "        return f()\ncontract Work\n    func run<G>(self: ref/Self, g: ref/G) -> i32\n" + premises + "        effect confined\nstruct W\n" +
-                "    Self is Work\n    public func run<G>(self: ref/Self, g: ref/G) -> i32\n" + premises + "        return H.inner(g)\n"));
+            Problems("group H\n    public func inner<F is Callable<() -> i32> and Callable<(i32) -> i32>>(f: ref/F) -> i32\n" +
+                $"        return f()\ncontract Work\n    func run<{slot}>(self: ref/Self, g: ref/G) -> i32\n" + premises + "        effect confined\nstruct W\n" +
+                $"    Self is Work\n    public func run<{slot}>(self: ref/Self, g: ref/G) -> i32\n" + premises + "        return H.inner(g)\n"));
     }
 
     // SPEC 4.9.6, 8.11.4 (Z3): a published row's Callable input is called with its one signature (removeAll's `(ref/T) -> bool` at the
     // call's T, TyCtxt.CallsSignature), so an F with several signatures takes the bound of its premise with that signature. Fail-before:
     // both rows were the obligation's located Unsupported_Kd.
     [Theory]
-    [InlineData("            effect confined\n", "")]
-    [InlineData("", "IncompatibleContractImplementation_Kd Self is Prune 18446744073709551615")]
-    public void APublishedRowsCallableInputUsesItsOneSignature(string bound, string expected)
+    [InlineData("F is Copy", "        F is Callable<(ref/i32) -> bool>\n            effect confined\n", "")]
+    [InlineData("F is Copy and Callable<(ref/i32) -> bool>", "", "IncompatibleContractImplementation_Kd Self is Prune 18446744073709551615")]
+    public void APublishedRowsCallableInputUsesItsOneSignature(string slot, string bounded, string expected)
     {
-        var premises = "        F is Copy\n        F is Callable<(ref/i32) -> bool>\n" + bound + "        F is Callable<() -> bool>\n            effect confined\n";
-        var header = "func prune<F>(self: ref/Self, items: uniq/Array<i32>, matching: F)\n";
+        var premises = bounded + "        F is Callable<() -> bool>\n            effect confined\n";
+        var header = $"func prune<{slot}>(self: ref/Self, items: uniq/Array<i32>, matching: F)\n";
         Assert.Equal(
             Expected(expected),
             Problems("contract Prune\n    " + header + premises + "        effect confined\nstruct P\n    Self is Prune\n    public " + header + premises +
@@ -666,17 +668,17 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
     // (pass-collapse3, with its unbounded twin); and a concrete Closure `(i32) -> Never`, compatible with both of inner's signatures (SPEC
     // 10.7), so a body with several signatures now has a concrete instance (clo-never, an acceptance move).
     [Theory]
-    [InlineData("", "<F>(self: ref/Self, f: ref/F)", "        F is Callable<() -> i32>\n            effect confined\n        F is Callable<(i32) -> i32>\n", "        let c = func [f] () -> i32 => f()\n        return c()\n", "")]
-    [InlineData("", "<F>(self: ref/Self, f: ref/F)", "        F is Callable<() -> i32>\n            effect confined\n        F is Callable<(i32) -> i32>\n", "        let c = func [f] () -> i32 => f(1)\n        return c()\n", "IncompatibleContractImplementation_Kd Self is Work 18446744073709551615")]
+    [InlineData("", "<F is Callable<(i32) -> i32>>(self: ref/Self, f: ref/F)", "        F is Callable<() -> i32>\n            effect confined\n", "        let c = func [f] () -> i32 => f()\n        return c()\n", "")]
+    [InlineData("", "<F is Callable<(i32) -> i32>>(self: ref/Self, f: ref/F)", "        F is Callable<() -> i32>\n            effect confined\n", "        let c = func [f] () -> i32 => f(1)\n        return c()\n", "IncompatibleContractImplementation_Kd Self is Work 18446744073709551615")]
     [InlineData("", "<F>(self: ref/Self, f: ref/F)", "        F is Callable<(ref/i32) -> i32>\n            effect confined\n        F is Callable<() -> i32>\n            effect confined\n", "        let x: i32 = 1\n        return f(x)\n", "")]
-    [InlineData("", "<F>(self: ref/Self, f: ref/F)", "        F is Callable<(ref/i32) -> i32>\n        F is Callable<() -> i32>\n            effect confined\n", "        let x: i32 = 1\n        return f(x)\n", "IncompatibleContractImplementation_Kd Self is Work 18446744073709551615")]
-    [InlineData("contract Source\n    associate Fn\n", "<T>(self: ref/Self, f: ref/T.Fn)", "        T is Source\n        T.Fn is Callable<() -> i32>\n            effect confined\n        T.Fn is Callable<(i32) -> i32>\n", "        return f()\n", "")]
-    [InlineData("contract Source\n    associate Fn\n", "<T>(self: ref/Self, f: ref/T.Fn)", "        T is Source\n        T.Fn is Callable<() -> i32>\n            effect confined\n        T.Fn is Callable<(i32) -> i32>\n", "        return f(1)\n", "IncompatibleContractImplementation_Kd Self is Work 18446744073709551615")]
+    [InlineData("", "<F is Callable<(ref/i32) -> i32>>(self: ref/Self, f: ref/F)", "        F is Callable<() -> i32>\n            effect confined\n", "        let x: i32 = 1\n        return f(x)\n", "IncompatibleContractImplementation_Kd Self is Work 18446744073709551615")]
+    [InlineData("contract Source\n    associate Fn\n", "<T is Source>(self: ref/Self, f: ref/T.Fn)", "        T.Fn is Callable<() -> i32>\n            effect confined\n        T.Fn is Callable<(i32) -> i32>\n", "        return f()\n", "")]
+    [InlineData("contract Source\n    associate Fn\n", "<T is Source>(self: ref/Self, f: ref/T.Fn)", "        T.Fn is Callable<() -> i32>\n            effect confined\n        T.Fn is Callable<(i32) -> i32>\n", "        return f(1)\n", "IncompatibleContractImplementation_Kd Self is Work 18446744073709551615")]
     [InlineData("", "<s/T, F>(self: ref/Self, x: s/T, f: ref/F)", "        s is owner or ref\n        T is Copy\n        F is Callable<(s/T) -> i32>\n            effect confined\n        F is Callable<() -> i32>\n            effect confined\n", "        return f(x)\n", "")]
-    [InlineData("", "<s/T, F>(self: ref/Self, x: s/T, f: ref/F)", "        s is owner or ref\n        T is Copy\n        F is Callable<(s/T) -> i32>\n        F is Callable<() -> i32>\n            effect confined\n", "        return f(x)\n", "IncompatibleContractImplementation_Kd Self is Work 18446744073709551615")]
-    [InlineData(Mixed, "<G>(self: ref/Self, g: ref/G)", "        G is Callable<() -> i32>\n        G is Callable<(i32) -> i32>\n            effect confined\n", "        return H.inner(g)\n", "UnsatisfiedEffectBound_Kd g 18446744073709551615")]
+    [InlineData("", "<s/T, F is Callable<(s/T) -> i32>>(self: ref/Self, x: s/T, f: ref/F)", "        s is owner or ref\n        T is Copy\n        F is Callable<() -> i32>\n            effect confined\n", "        return f(x)\n", "IncompatibleContractImplementation_Kd Self is Work 18446744073709551615")]
+    [InlineData(Mixed, "<G is Callable<() -> i32>>(self: ref/Self, g: ref/G)", "        G is Callable<(i32) -> i32>\n            effect confined\n", "        return H.inner(g)\n", "UnsatisfiedEffectBound_Kd g 18446744073709551615")]
     [InlineData(Collapse, "<G>(self: ref/Self, g: ref/G)", "        G is Callable<(ref/i32) -> i32>\n            effect confined\n", "        let one: i32 = 1\n        return H.inner(one, one, g)\n", "")]
-    [InlineData(Collapse, "<G>(self: ref/Self, g: ref/G)", "        G is Callable<(ref/i32) -> i32>\n", "        let one: i32 = 1\n        return H.inner(one, one, g)\n", "IncompatibleContractImplementation_Kd Self is Work 18446744073709551615")]
+    [InlineData(Collapse, "<G is Callable<(ref/i32) -> i32>>(self: ref/Self, g: ref/G)", "", "        let one: i32 = 1\n        return H.inner(one, one, g)\n", "IncompatibleContractImplementation_Kd Self is Work 18446744073709551615")]
     [InlineData(Never, "(self: ref/Self)", "", "        let c = func [] (x: i32) -> Never => $abort(\"no\")\n        return H.inner(c@ref)\n", "")]
     public void AWorkCallUsesItsSelectedSignaturesBound(string before, string head, string premises, string body, string expected)
         => Assert.Equal(
@@ -714,7 +716,7 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
     public void AStructPremisesSelectedSignatureBoundsItsSlot(string call, string expected)
         => Assert.Equal(
             Expected(expected),
-            Problems("open struct Box<F>\n    F is Callable<() -> i32>\n        effect confined\n    F is Callable<(i32) -> i32>\n    public init() => ()\n" +
+            Problems("open struct Box<F is Callable<(i32) -> i32>>\n    F is Callable<() -> i32>\n        effect confined\n    public init() => ()\n" +
                 $"    public virtual func run(self: objref/Self, f: ref/F) -> i32\n        effect confined\n        return {call}\n"));
 
     // SPEC 23.1.1, 23.1.2 (DECISIONS R4-M153, R4-M237; implementation review 1's N3): the witness destroys a Tuple nested past the
@@ -865,7 +867,7 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
     public void ARowsRequirementComposesAtTheCaller(string key, string argument, string premise, string statement, string expected)
         => Assert.Equal(
             Expected(expected),
-            Problems(Sink + Loud + Noisy + Fixed + $"group H\n    public func put<K>(table: uniq/Dictionary<K, i32>, key: ref/K)\n        K is {premise}\n" +
+            Problems(Sink + Loud + Noisy + Fixed + $"group H\n    public func put<K is {premise}>(table: uniq/Dictionary<K, i32>, key: ref/K)\n" +
                 $"        {statement}\n" + WithField($"table: Dictionary<{key}, i32> = [:]") + $"        H.put(self.table@uniq, {argument})\n        return .Ok(())\n"));
 
     // SPEC 4.9.6, 8.11.3: at the top, a row's requirement on an abstract Type is judged by the premises (fail-before: the first).
@@ -875,7 +877,7 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
     public void ARowsRequirementIsJudgedByThePremisesAtTheTop(string premise, string expected)
         => Assert.Equal(
             Expected(expected),
-            Problems(Sink + Fixed + $"struct G<K>\n    K is {premise}\n    Self is Sink\n    var table: Dictionary<K, i32> = [:]\n    var key: K\n" +
+            Problems(Sink + Fixed + $"struct G<K is {premise}>\n    Self is Sink\n    var table: Dictionary<K, i32> = [:]\n    var key: K\n" +
                 "    public init(key: K) => self.key = key@move\n    public func put(self: uniq/Self, value: i32) -> Result<(), BufferFull>\n" +
                 "        _ = self.table.tryGet(self.key)\n        return .Ok(())\n"));
 
@@ -1059,7 +1061,7 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
             Expected(expected),
             Problems(Sink + "struct Loudly\n    Self is Utf8Format\n    public init() => ()\n" +
                 "    public func format(self: ref/Self, writer: uniq/Utf8Writer) -> Result<(), BufferFull>\n        Console.writeLine(\"format\")\n" +
-                "        return .Ok(())\nstruct G<T>\n    T is PrimitiveInteger\n    Self is Sink\n" + Put + Writer + body));
+                "        return .Ok(())\nstruct G<T is PrimitiveInteger>\n    Self is Sink\n" + Put + Writer + body));
 
     // SPEC 8.11.3, 8.11.1, 4.6.1, 4.6.3 (PLAN G771): a requirement call of format on an abstract P takes the bound of the Contract its
     // premise proves: confined under Position or PositionRange, and none under Utf8Format, which declares no bound (any formatter may
@@ -1082,7 +1084,7 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
         => Assert.Equal(
             Expected(expected),
             Problems(Sink + "contract Plain\n    func put(self: uniq/Self, value: i32) -> Result<(), BufferFull>\n" +
-                $"struct H<P, U>\n    P is {premise}\n    U is Plain\n    Self is Sink\n    var p: P\n    var inner: U\n" + Put + Writer + body));
+                $"struct H<P is {premise}, U is Plain>\n    Self is Sink\n    var p: P\n    var inner: U\n" + Put + Writer + body));
 
     // SPEC 15.6.4, 8.11.3 (PLAN G771): a generic function's summary is computed once under its own premises, so its call at u8 from a
     // confined put is valid where the premise bounds format (PrimitiveInteger, through Position; the member call on T resolves through
@@ -1093,8 +1095,8 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
     public void AGenericFormatterIsJudgedUnderItsOwnPremise(string premise, string expected)
         => Assert.Equal(
             Expected(expected),
-            Problems(Sink + Loud + "group Show\n    public func show<T>(value: ref/T, writer: uniq/Utf8Writer) -> Result<(), BufferFull>\n" +
-                $"        T is {premise}\n        return value.format(writer)\n" + Witness + Writer +
+            Problems(Sink + Loud + $"group Show\n    public func show<T is {premise}>(value: ref/T, writer: uniq/Utf8Writer) -> Result<(), BufferFull>\n" +
+                "        return value.format(writer)\n" + Witness + Writer +
                 "        let n = 7@u8\n        return Show.show(n@ref, writer@uniq)\n"));
 
     // SPEC 15.6, 8.11.3 (PLAN G771): the bound makes the format call confined, not its borrow valid: borrowing the writer `uniq` while a
@@ -1104,7 +1106,7 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
     public void AConfinedFormatCallKeepsItsLoanConflict()
     {
         var c = MinimalEmissionTest.Analyze(
-            Sink + "group Look\n    public func at(writer: ref/Utf8Writer) => ()\nstruct G<T>\n    T is PrimitiveInteger\n    Self is Sink\n" + Put + Writer +
+            Sink + "group Look\n    public func at(writer: ref/Utf8Writer) => ()\nstruct G<T is PrimitiveInteger>\n    Self is Sink\n" + Put + Writer +
             "        let v: T = 7\n        let held = writer@ref\n        let result = v.format(writer@uniq)\n        Look.at(held)\n        return result\n" +
             "public func main() => ()\n");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
@@ -1116,7 +1118,7 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
     [Fact]
     public void AnUnboundedGenericFormatsAnAbstractWrappingInteger()
         => Assert.Empty(Problems(
-            "func plain<T>(writer: uniq/Utf8Writer) -> Result<(), BufferFull>\n    T is PrimitiveInteger\n    let w: Wrapping<T> = 7\n" +
+            "func plain<T is PrimitiveInteger>(writer: uniq/Utf8Writer) -> Result<(), BufferFull>\n    let w: Wrapping<T> = 7\n" +
             "    _ = Text.toString(w)\n    _ = \"\\(w)\"\n    return writer.write(w)\n"));
 
     // SPEC 8.11.3, 13.4: a tuple operator runs its leaves' witnesses (its expansion, DECISIONS R5-M75): built-in for i32, Compared's
@@ -1141,10 +1143,149 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
             Expected(expected),
             Problems(Sink + Loud + Fixed + Ordered + "group State\n    public var value: i32 = 0\nstruct Compared\n    Self is Equatable\n" +
                 "    public func equals(self: ref/Self, other: ref/Self) -> bool\n        _ = State.value\n        return true\n" +
-                "group H\n    public func same<T>(a: ref/T, b: ref/T) -> bool\n        T is Fixed\n        return (a, 1) == (b, 1)\n" +
-                "    public func loose<T>(a: ref/T, b: ref/T) -> bool\n        T is Equatable\n        return (a, 1) == (b, 1)\n" +
+                "group H\n    public func same<T is Fixed>(a: ref/T, b: ref/T) -> bool\n        return (a, 1) == (b, 1)\n" +
+                "    public func loose<T is Equatable>(a: ref/T, b: ref/T) -> bool\n        return (a, 1) == (b, 1)\n" +
                 DeepSame.Replace("Fixed", "Equatable", StringComparison.Ordinal).Replace("deep", "deepLoose", StringComparison.Ordinal) + DeepSame +
                 Witness + body + "        return .Ok(())\n"));
+
+    // SPEC 8.11.3, 8.15, 13.4.1 (PLAN G4316): a part at `s/Key` runs Key's equals in both cases of the one body, `owner` and `ref`: one that writes a
+    // static breaks the bound in each, one that touches nothing in none. Fail-before without the case: the quiet one unknown, an abstract part.
+    [Theory]
+    [InlineData("State.value += 1\n        return true\n", MirEffects.Static, Unbounded)]
+    [InlineData("return true\n", 0, "")]
+    public void AComparisonBelowAPairLayerRunsItsWitnessInEachCase(string equals, byte expected, string problems)
+    {
+        const string Head = "check<s/T>(self: ref/Self, k: s/T, a: ref/(s/Key, i32), b: ref/(s/Key, i32)) -> bool\n        s is owner or ref\n        T is Copy\n";
+        var c = MirBuildTest.Compile("group State\n    public var value: i32 = 0\nstruct Key\n    Self is Equatable\n    public func equals(self: ref/Self, other: ref/Self) -> bool\n        " +
+            equals + "contract Check\n    func " + Head + "        effect confined\nstruct C\n    Self is Check\n    public func " + Head + "        return a == b\npublic func main() => ()\n");
+        Assert.Equal(Expected(problems), Problems(c, c.BuildMir()));
+        var (effects, _, program) = Analyzed(c);
+        var body = program.Bodies.ToArray().Single(static x => x.Key is { Kind: MirBodyKind.Fn } && x.Key.Decl?.Name == "check");
+        Assert.Equal(2, MirCases.Count(body));
+        for (var view = 0; view < 2; view++)
+        {
+            Assert.DoesNotContain(effects.Items(body, view, out var classes).ToArray(), static x => x.Kind == MirEffects.Requires); // No abstract part is asked.
+            Assert.Equal(expected, classes & (MirEffects.Static | MirEffects.Unknown));
+        }
+    }
+
+    // SPEC 8.11.3, 8.2.3, 8.15 (PLAN G4316): a requirement is asked at its Self as the body states it: the bound that a premise states at `U` before the
+    // pair layer `U` is, by the operator in a Tuple, at `U` itself and in a struct's part, by name and through a requirement as a value, and below a layer
+    // that forwards the one at its target. `U is Equatable` states none, so a layer that may be a handle has no known callee. Fail-before: with `ref`, asked
+    // of the target alone, in a struct at `Box<ref/T>` and by name at `U` alone; with `rc`, a case `rc/Key` without a witness (an internal error).
+    [Theory]
+    [InlineData("ref", "Fixed", "ref/(U, i32)", "return a == b", "")]
+    [InlineData("rc", "Fixed", "ref/(U, i32)", "return a == b", "")]
+    [InlineData("rc", "Equatable", "ref/(U, i32)", "return a == b", Unbounded)]
+    [InlineData("rc", "Fixed", "ref/U", "return a == b", "")]
+    [InlineData("rc", "Equatable", "ref/U", "return a == b", Unbounded)]
+    [InlineData("rc", "Fixed", "ref/U", "let ask = U.equals\n        return ask(a, b)", "")]
+    [InlineData("rc", "Equatable", "ref/U", "let ask = U.equals\n        return ask(a, b)", Unbounded)]
+    [InlineData("ref", "Fixed", "ref/Box<U>", "return a == b", "")]
+    [InlineData("rc", "Fixed", "ref/(Box<U>, i32)", "return a == b", "")]
+    [InlineData("ref", "Equatable\n        T is Fixed", "ref/U", "return U.equals(a, b)", "")]
+    [InlineData("ref", "Equatable", "ref/U", "return U.equals(a, b)", Unbounded)]
+    public void APremisesBoundIsAskedBeforeThePairLayerItStandsOn(string semantics, string contract, string operand, string body, string problems)
+    {
+        var (key, whole) = semantics == "ref" ? ("s{origin o}/T", "s{o}/T") : ("s/T", "s/Key");
+        var head = $"check<U, s/T>(self: ref/Self, k: ref/({key}), a: {operand}, b: {operand}) -> bool\n        s is owner or {semantics}\n" +
+            $"        U is {whole}\n        U is {contract}\n";
+        Assert.Equal(
+            Expected(problems),
+            Problems("contract Fixed: Equatable\n    effect Equatable.equals confined\nstruct Key\n    Self is Fixed\n    public func equals(self: ref/Self, other: ref/Self) -> bool => true\n" +
+                "struct Box<T>\n    Self is Equatable when T is Fixed\n        public func equals(self: ref/Self, other: ref/Self) -> bool => self.v == other.v\n    public let v: T\n    public init(v: T) => self.v = v@move\n" +
+                "contract Check\n    func " + head + "        effect confined\nstruct C\n    Self is Check\n" +
+                "    public func " + head + "        " + body + "\n"));
+    }
+
+    // SPEC 8.11.3, 13.4.1, 15.6.2 (PLAN G4316): a requirement asked of a pair layer that forwards it, by itself and not as a part, runs the target's
+    // witness in each case, whoever asks: by name, as a value, through a generic helper's row at its key. While the content of a static is lent, an
+    // operation of Key's that replaces it conflicts, and the same one that touches nothing is accepted where no callee's own premise leaves it open
+    // (`quiet`). Fail-before: U.equals, its value, U.compare and the helper's row accepted, the lent text read after its replacement.
+    [Theory]
+    [InlineData("U", "Equatable", "_ = U.equals(a, b)", true)]
+    [InlineData("U", "Equatable", "let ask = U.equals\n            _ = ask(a, b)", true)]
+    [InlineData("U", "Comparable", "_ = U.compare(a, b)", true)]
+    [InlineData("U", "Equatable", "_ = a.equals(b)", true)]
+    [InlineData("U", "Equatable", "_ = a == b", true)]
+    [InlineData("U", "Equatable", "_ = find(t, a)", true)]
+    [InlineData("(U, i32)", "Equatable", "_ = a == b", true)]
+    [InlineData("(U, i32)", "Equatable", "_ = find(t, a)", true)]
+    [InlineData("Box<U>", "Equatable", "_ = a == b", false)]
+    [InlineData("Box<U>", "Equatable", "_ = Box<U>.equals(a, b)", false)]
+    public void ARequirementAtALayerThatForwardsItRunsTheTargetsWitness(string operand, string contract, string use, bool quiet)
+    {
+        foreach (var semantics in (string[])["ref", "uniq"])
+        {
+            var loud = Source("        State.last = .None\n");
+            var line = loud.AsSpan(0, loud.LastIndexOf("_ = ", StringComparison.Ordinal)).Count('\n') + 1;
+            Assert.StartsWith($"ComparisonLoanConflict_Kd {line}:17 ", Assert.Single(DiagnosticCorpus.LocatedRecords(loud)), StringComparison.Ordinal);
+            if (quiet)
+            {
+                Assert.Empty(DiagnosticCorpus.LocatedRecords(Source(string.Empty)));
+            }
+
+            string Source(string effect)
+                => "group State\n    public var last: Option<i32> = .Some(0)\nstruct Key\n    Self is Comparable\n    public let n: i32 = 0\n" +
+                    "    public func equals(self: ref/Self, other: ref/Self) -> bool\n" + effect + "        return self.n == other.n\n" +
+                    "    public func compare(self: ref/Self, other: ref/Self) -> i32\n" + effect + "        return self.n - other.n\n" +
+                    "struct Box<T>\n    Self is Equatable when T is Equatable\n        public func equals(self: ref/Self, other: ref/Self) -> bool => self.v == other.v\n    public let v: T\n    public init(v: T) => self.v = v@move\n" +
+                    "func find<X is Equatable>(t: uniq/Dictionary<X, i32>, a: ref/X) -> bool\n    _ = t.remove(a)\n    return true\n" +
+                    $"func check<U, s/T>(k: ref/(s{{origin o}}/T), t: uniq/Dictionary<{operand}, i32>, a: ref/{operand}, b: ref/{operand}) -> i32\n    s is owner or {semantics}\n" +
+                    $"    U is s{{o}}/Key\n    U is {contract}\n    match State.last\n        .Some(let w)\n            {use}\n            return w@follow\n        .None => return 0\npublic func main() => ()\n";
+        }
+    }
+
+    // SPEC 4.9.6, 8.3.2, 8.15 (PLAN G4389): a published row asks its requirement at the Type that the body states, whose premise proves it, and not in its
+    // case: `rc/Key` has no comparison, `ref/Key` no format. Under `U is Equatable` alone the callee is open, so a static that Key's own code may
+    // replace conflicts while its content is lent; without a live Loan each is accepted. Fail-before: an internal error (CheckFaulted_Kd) in both.
+    [Theory]
+    [InlineData("rc", "U", "Equatable", "_ = t.remove(a)")]
+    [InlineData("rc", "Box<U>", "Equatable", "_ = t.tryGet(a)")]
+    [InlineData("arc", "(U, i32)", "Equatable", "_ = t.remove(a)")]
+    [InlineData("ref", "U", "Equatable and Utf8Format", "_ = Text.toString(a)")]
+    public void APublishedRowAsksItsRequirementAtTheStatedType(string semantics, string operand, string contract, string use)
+    {
+        Assert.Empty(DiagnosticCorpus.LocatedRecords(Source($"    {use}\n    return 1\n")));
+        var lent = Source($"    match State.last\n        .Some(let w)\n            {use}\n            return w@follow\n        .None => return 0\n");
+        var record = Assert.Single(DiagnosticCorpus.LocatedRecords(lent));
+        Assert.StartsWith($"ComparisonLoanConflict_Kd {lent.AsSpan(0, lent.LastIndexOf(use, StringComparison.Ordinal)).Count('\n') + 1}:17 ", record, StringComparison.Ordinal);
+
+        string Source(string body)
+        {
+            var (named, origin) = semantics == "ref" ? ("{origin o}", "{o}") : (string.Empty, string.Empty);
+            return "group State\n    public var last: Option<i32> = .Some(0)\nstruct Key\n    Self is Equatable\n    Self is Utf8Format\n    public let n: i32 = 0\n" +
+                "    public func equals(self: ref/Self, other: ref/Self) -> bool\n        State.last = .None\n        return self.n == other.n\n" +
+                "    public func format(self: ref/Self, writer: uniq/Utf8Writer) -> Result<(), BufferFull>\n        State.last = .None\n        return .Ok(())\n" +
+                "struct Box<T>\n    Self is Equatable when T is Equatable\n        public func equals(self: ref/Self, other: ref/Self) -> bool => self.v == other.v\n    public let v: T\n    public init(v: T) => self.v = v@move\n" +
+                $"func check<U, s/T>(k: ref/(s{named}/T), t: uniq/Dictionary<{operand}, i32>, a: ref/{operand}) -> i32\n    s is owner or {semantics}\n    U is s{origin}/Key\n    U is {contract}\n" +
+                body + "public func main() => ()\n";
+        }
+    }
+
+    // SPEC 4.9.6, 8.11.3, 8.11.4, 8.11.2 (PLAN G4389): a published row's input has the layer that the operation declares, whatever layers its argument's Type
+    // has, and what stands below it is read as the body states it: a key given by value is asked at `U`, not at a handle's payload; a borrowed
+    // key is destroyed without what it borrows; a test given by value has the bound that a premise states at `U`; and the proof that a static's
+    // Type is Transferable reads the premise at `U`. Fail-before: the key at `U` accepted without a bound, the others refused with one.
+    [Theory]
+    [InlineData("<U, s/T>", "k: ref/(s/T), t: uniq/Dictionary<U, i32>, c: U", "s is owner or rc|U is s/Key|U is Equatable", "_ = t.tryInsert(c@move, 5)", Unbounded)]
+    [InlineData("<U, s/T>", "k: ref/(s/T), t: uniq/Dictionary<U, i32>, c: U", "s is owner or rc|U is s/Key|U is Fixed", "_ = t.tryInsert(c@move, 5)", "")]
+    [InlineData("", "t: uniq/Dictionary<ref{origin o}/Loose, i32>, c: ref{o}/Loose", "", "_ = t.insertOrReplace(c, 5)", "")]
+    [InlineData("", "t: uniq/Dictionary<Loose, i32>, c: Loose", "", "_ = t.insertOrReplace(c@move, 5)", Unbounded)]
+    [InlineData("<U, s/F>", "k: ref/(s{origin o}/F), xs: uniq/Array<i32>, c: U", "s is owner or ref|F is Owned and Copy|U is s{o}/F|U is Copy|U is Callable<(ref/i32) -> bool>|    effect confined", "xs.removeAll(c)", "")]
+    [InlineData("<U, s/F>", "k: ref/(s{origin o}/F), xs: uniq/Array<i32>, c: U", "s is owner or ref|F is Owned and Copy|U is s{o}/F|U is Copy|U is Callable<(ref/i32) -> bool>", "xs.removeAll(c)", Unbounded)]
+    [InlineData("<U, s/T>", "k: ref/(s/T)", "s is owner or rc|U is s/i32|U is Owned and Copy and Transferable", "let r = Cache<U>.S.item@ref", "")]
+    [InlineData("<U, s/T>", "k: ref/(s/T)", "s is owner or rc|U is s/i32|U is Owned and Copy", "let r = Cache<U>.S.item@ref", Unbounded)]
+    public void APublishedRowsInputHasItsDeclaredLayerAndItsStatedType(string generics, string parameters, string premises, string use, string problems)
+    {
+        var head = $"check{generics}(self: ref/Self, {parameters})\n" + string.Concat(premises.Split('|', StringSplitOptions.RemoveEmptyEntries).Select(static x => $"        {x}\n"));
+        const string Equals = "    public func equals(self: ref/Self, other: ref/Self) -> bool => true\n";
+        Assert.Equal(
+            Expected(problems),
+            Problems("group State\n    public var value: i32 = 0\ncontract Fixed: Equatable\n    effect Equatable.equals confined\nstruct Key\n    Self is Fixed\n" + Equals +
+                "struct Loose\n    Self is Fixed\n" + Equals + "    drop => State.value += 1\nstruct Cache<T>\n    T is Owned and Copy\n    public group S\n        public let item: Option<T> = .None\n" +
+                "contract Check\n    func " + head + "        effect confined\nstruct C\n    Self is Check\n    public func " + head + "        " + use + "\n"));
+    }
 
     // SPEC 8.11.3, 8.6.1: a requirement on an open Type that is not abstract runs the witness its conformance maps it to, entered through
     // the instance, also as a comparison's leaf at a call the body writes, a default's copy (SPEC 7.2.3) or a tuple operator (13.4.1):
@@ -1188,9 +1329,9 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
     public void AWitnessKeepsItsOwnPremises(string premise, string statement, string expected)
         => Assert.Equal(
             Expected(expected),
-            Problems(Sink + Loud + Fixed + $"struct Box<T>\n    T is {premise}\n    Self is Equatable\n    public var value: T\n" +
+            Problems(Sink + Loud + Fixed + $"struct Box<T is {premise}>\n    Self is Equatable\n    public var value: T\n" +
                 "    public init(value: T) => self.value = value@move\n    public func equals(self: ref/Self, other: ref/Self) -> bool => self.value == other.value\n" +
-                $"group H\n    public func find<K>(table: ref/Dictionary<Box<K>, i32>, key: ref/Box<K>)\n        K is {premise}\n        _ = table.tryGet(key)\n" +
+                $"group H\n    public func find<K is {premise}>(table: ref/Dictionary<Box<K>, i32>, key: ref/Box<K>)\n        _ = table.tryGet(key)\n" +
                 WithField("boxes: Dictionary<Box<Key>, i32> = [:]") + $"        {statement}\n        return .Ok(())\n"));
 
     // SPEC 15.3.5, 16.3.3, 8.15: a growing recursive Type, Nest<(T, T)> below a Sealed rc payload, ends at the destruction walk's bound,
@@ -1446,7 +1587,7 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
             "        _ = H.same(k, k)\n        H.{1}<K>(t, k)\n";
 
         private const string GenericLast = "    public func last<K>(t: uniq/Dictionary<(Box<K>, i32), i32>, k: ref/(Box<K>, i32)) => Console.writeLine(\"x\")\n" +
-            "    public func same<T>(a: ref/T, b: ref/T) -> bool\n        T is Equatable\n        return a == b\n" +
+            "    public func same<T is Equatable>(a: ref/T, b: ref/T) -> bool\n        return a == b\n" +
             "struct Box<T>\n    Self is Equatable\n    public func equals(self: ref/Self, other: ref/Self) -> bool => true\n";
 
         // The slot of a generic container's static is an open atom of each step; the caller at i32 makes it closed.

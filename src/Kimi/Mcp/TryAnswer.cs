@@ -32,6 +32,9 @@ internal sealed record TryAnswer
 
     public required int Warnings { get; init; }
 
+    /// <summary>Gets the number of the answer among those that are sent and remembered (<see cref="ClientStates.Answers"/>).</summary>
+    public int? Answer { get; init; }
+
     public CheckedState State { get; init; }
 
     public required string? Project { get; init; }
@@ -67,6 +70,12 @@ internal sealed record TryAnswer
     /// <summary>Gets, of one of several proposals, the request for its whole answer.</summary>
     public TryArguments? Next { get; init; }
 
+    /// <summary>Gets, of a candidate, the request by which it is written to the files.</summary>
+    public ApplyArguments? Apply { get; init; }
+
+    /// <summary>Gets why there is none.</summary>
+    public string? NoApply { get; init; }
+
     /// <summary>Forms the whole answer of a check.</summary>
     /// <param name="check">The check.</param>
     /// <param name="number">The state's number, by which its repairs are asked for.</param>
@@ -96,7 +105,7 @@ internal sealed record TryAnswer
             Tests = check.Tests == TestPresence.Yes ? null : check.Tests,
             NotChecked = AnswerList<NotCheckedItem>.Of(check.NotChecked(below?.UsersOf(project) ?? []).Select(static x => new NotCheckedItem(x.Kind, x.Kind == UncheckedKind.Project ? SourceIdentity.Spelling(x.Name!) : x.Name, x.Known ? null : false))),
             LookedBelow = LookedBelow.Of(below),
-            Changed = changed is null ? null : AnswerList<ChangedItem>.Of(changed.Select(x => new ChangedItem(Name(x.File, folder), !x.Was ? FileChange.Added : x.Is ? FileChange.Changed : FileChange.Removed))),
+            Changed = changed is null ? null : ChangedItem.Of(changed, folder),
             Diagnostics = AnswerList<DiagnosticItem>.Of(diagnostics),
             Gone = gone is [] ? null : new(gone.Count, [.. gone], Since: compared?.Number),
             Files = AnswerList<FileItem>.Of(units.SelectMany(static x => x.Inputs.Select(y => (File: y, x.Unit.Mode))).GroupBy(static x => x.File.Path, SourceIdentity.PathComparer)
@@ -152,10 +161,11 @@ internal sealed record TryAnswer
 
 /// <summary>The answer to several proposals: what is the same for all, once, and each with its state, its verdict and its counts, and its diagnostics, the new ones first
 /// (<see cref="AnswerPage"/>).</summary>
+/// <param name="Answer">The number of the answer.</param>
 /// <param name="From">The state on which each was made, by itself.</param>
 /// <param name="NotChecked">What no check looked at; what only some left out stands with them.</param>
 /// <param name="Proposals">The proposals in the order of the request.</param>
-internal sealed record ProposalsAnswer(string From, string Project, string? Target, bool Debug, StateName[]? Released, AnswerList<NotCheckedItem> NotChecked, LookedBelow? LookedBelow, TryAnswer[] Proposals)
+internal sealed record ProposalsAnswer(int Answer, string From, string Project, string? Target, bool Debug, StateName[]? Released, AnswerList<NotCheckedItem> NotChecked, LookedBelow? LookedBelow, TryAnswer[] Proposals)
 {
     /// <summary>Gets a value indicating whether what the edits changed, and which records are gone, stands in each proposal's whole answer alone, so that its absence is
     /// not read as "nothing".</summary>
@@ -168,15 +178,15 @@ internal sealed record ProposalsAnswer(string From, string Project, string? Targ
     public static ProposalsAnswer Of(TryAnswer[] wholes, TryArguments asked)
     {
         var (first, common) = (wholes[0], wholes.Select(static x => x.NotChecked!.Items!).Aggregate(static (x, y) => [.. x.Intersect(y)]));
-        return new(first.State.From!, first.Project!, first.Target, first.Debug == true, first.Released, AnswerList<NotCheckedItem>.Of(common), first.LookedBelow, Array.ConvertAll(wholes, x =>
+        return new(first.Answer!.Value, first.State.From!, first.Project!, first.Target, first.Debug == true, first.Released, AnswerList<NotCheckedItem>.Of(common), first.LookedBelow, Array.ConvertAll(wholes, x =>
         {
             var own = AnswerList<NotCheckedItem>.Of(x.NotChecked!.Items!.Except(common));
-            return x with { Project = null, Target = null, Debug = null, Released = null, NotChecked = own.Count == 0 ? null : own, LookedBelow = null, Edited = null, Gone = null, Repaired = null, Files = null, Next = asked with { Base = x.State.Number, Start = new AnswerPlace(0, 1).ToString() } };
+            return x with { Answer = null, Project = null, Target = null, Debug = null, Released = null, NotChecked = own.Count == 0 ? null : own, LookedBelow = null, Edited = null, Gone = null, Repaired = null, Files = null, Next = asked with { Base = x.State.Number, Start = new AnswerPlace(0, 1).ToString() } };
         }));
     }
 }
 
-internal sealed record AnswerPart(string From, TryArguments? Next);
+internal sealed record AnswerPart(string From, ToolRequest? Next);
 
 /// <summary>The state that was checked: what the request makes of it, and what is known of it besides.</summary>
 /// <param name="Number">The state's number.</param>
@@ -225,7 +235,8 @@ internal sealed record AnswerList<T>(int Count, T[]? Items, int? First = null, s
 /// <param name="Taken">The base's lines that differ; null for none.</param>
 /// <param name="Given">The candidate's lines that differ; null for none.</param>
 /// <param name="LeftAbove">What stays directly above the places of its edits by name; null for none.</param>
-internal sealed record EditedItem(Place At, DocumentChange Change, int? ShownFrom, ShownText? Taken, ShownText? Given, LeftItem[]? LeftAbove)
+/// <param name="Since">The state whose lines are taken, where it is not the one that the list names.</param>
+internal sealed record EditedItem(Place At, DocumentChange Change, int? ShownFrom, ShownText? Taken, ShownText? Given, LeftItem[]? LeftAbove, string? Since = null)
 {
     /// <summary>Forms the entries of the changes.</summary>
     /// <param name="changes">The changes.</param>
@@ -277,7 +288,11 @@ internal sealed record ShownText(string? Text, int? LinesLeftOut)
 
 internal readonly record struct NotCheckedItem(UncheckedKind What, string? Name, bool? Known);
 
-internal readonly record struct ChangedItem(string File, FileChange Change);
+internal readonly record struct ChangedItem(string File, FileChange Change)
+{
+    public static AnswerList<ChangedItem> Of((string File, bool Was, bool Is)[] changed, string folder)
+        => AnswerList<ChangedItem>.Of(changed.Select(x => new ChangedItem(TryAnswer.Name(x.File, folder), !x.Was ? FileChange.Added : x.Is ? FileChange.Changed : FileChange.Removed)));
+}
 
 internal readonly record struct FileItem(string File, string Sha256, CheckMode[] Units);
 
