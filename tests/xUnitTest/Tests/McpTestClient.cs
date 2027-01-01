@@ -234,7 +234,7 @@ internal sealed class McpTestClient : IAsyncDisposable
                         ("unread", var x) => x == "NotUtf8" ? ": not read: it is no UTF-8 text" : ": not read: it could not be read",
                         ("noInit", _) => ", without a written init: it may have an implicit one",
                         ("guessed", _) => "; its header has a syntax error, so what is shown of it is a guess",
-                        ("inError", _) => "an Error",
+                        ("inError", _) => "an error, which try shows",
                         (_, var x) => x.Replace("\r", "\\r", StringComparison.Ordinal).Replace("\n", "\\n", StringComparison.Ordinal).Replace("\t", "\\t", StringComparison.Ordinal),
                     });
                     break;

@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Text.RegularExpressions;
 using Kimi.Checking;
 using Kimi.Csp;
 using Kimi.Diagnostics;
@@ -124,12 +125,12 @@ internal sealed record FailedEdit(int? Proposal, int? Edit, TryFailureKind Failu
     {
         EditReason.NoPlace => $"In state {number} {text} does not have this quotation. It must stand there character by character, blanks too; only the kinds of line ends count as one. No similar place was looked for.",
         EditReason.SeveralPlaces => Invariant($"{text} has this quotation {x.Found} times, and it must stand there exactly once. Quote more of the text around the place that you mean."),
-        EditReason.NoDeclaration => $"No declaration {name} {(x.Search!.Gaps.Length == 0 ? "stands" : "could be read")} in {searched}. {(x.Search.Gaps.Length == 0 ? string.Empty : $"That does not say that there is none: {AnswerText.Number(x.Search.Gaps.Length, "source")} could not be read whole. ")}A name begins at the outermost declaration, as in Group.Type.member; no similar name was looked for.",
-        EditReason.SeveralDeclarations => Invariant($"{x.Found} declarations in {searched} have{(x.Search!.Gaps.Length == 0 ? string.Empty : ", or may have,")} the name {name}. Send the one that you mean as it is written behind its place."),
-        EditReason.StartShared => $"Something else stands in front of {name} on its first line, so it has no whole lines of its own.{Others(x.Parts!)}",
-        EditReason.EndUnsure => $"Where {name} ends is not sure: the line shown, or what stands at its end, may be part of it or not.{Others(x.Parts!)}",
-        EditReason.PartGuessed => $"The header of {name} has a syntax error, so where its signature ends and its body begins is a guess.{Others(x.Parts!)}",
-        EditReason.PartNotThere => $"{name} does not have this part: \"body\" needs a body, and \"end\" one that stands on lines of its own.{Others(x.Parts!)}",
+        EditReason.NoDeclaration => $"No declaration {name} {(x.Search!.Gaps.Length == 0 ? "stands" : "could be read")} in {searched}. {(x.Search.Gaps.Length == 0 ? string.Empty : $"That does not say that there is none: {AnswerText.Number(x.Search.Gaps.Length, "source")} could not be read whole. ")}A name begins at the outermost declaration, as in Group.Type.member. Similar names, the library and the dependencies were not searched: call look with {{\"name\":{McpProtocol.Json(Regex.Replace(name, @"\s*(?:<[^<>]*>|\([^()]*\))", string.Empty).Split('.')[^1])}}} to find Names in the project.",
+        EditReason.SeveralDeclarations => Invariant($"{x.Found} declarations in {searched} have{(x.Search!.Gaps.Length == 0 ? string.Empty : ", or may have,")} the name {name}. Send the name behind the place that you mean; where there is none, quote its text."),
+        EditReason.StartShared => $"Something else stands in front of {name} on its first line, so it has no whole lines of its own.{Others(x, file)}",
+        EditReason.EndUnsure => $"Where {name} ends is not sure: the line shown, or what stands at its end, may be part of it or not.{Others(x, file)}",
+        EditReason.PartGuessed => $"The header of {name} has a syntax error, so where its signature ends and its body begins is a guess.{Others(x, file)}",
+        EditReason.PartNotThere => $"{name} does not have this part: \"body\" needs a body{(x.Edit == 0 ? string.Empty : ", and \"end\" one that stands on lines of its own")}.{Others(x, file)}",
         EditReason.AlreadyThere => $"{file} is there already. \"create\" makes a new document; to replace this one whole send \"content\".",
         EditReason.NotThere => $"{file} is not there. \"create\" makes a new document.",
         EditReason.AnotherState => $"{file} is another in this state than the change was made from.",
@@ -152,10 +153,12 @@ internal sealed record FailedEdit(int? Proposal, int? Edit, TryFailureKind Failu
         _ => $"The state that \"as\" names does not tell whether {file} was there.",
     };
 
-    // What of a declaration can be used in place of the part that was asked for.
-    private static string Others(DeclarationPart[] parts)
-        => Array.ConvertAll(parts, static x => $"\"{WrittenEdit.Parts[(int)x]}\"") is [.. var first, var last] ? $" Its {string.Join(", ", first)}{(first.Length == 0 ? string.Empty : " and ")}{last} can be used; else quote the text that you mean, without \"declaration\"." :
-            " Quote the text that you mean, without \"declaration\".";
+    // What of a declaration can be used in place of the part that was asked for, and the way to its text without it: an edit knows the text and quotes it, a question does not.
+    private static string Others(EditFailure x, string file)
+    {
+        var other = x.Edit != 0 ? "quote the text that you mean, without \"declaration\"" : $"ask for the text of its document: {{\"want\":\"text\",\"place\":{{\"document\":{McpProtocol.Json(file)}}}}}";
+        return Array.ConvertAll(x.Parts!, static y => $"\"{WrittenEdit.Parts[(int)y]}\"") is [.. var first, var last] ? $" Its {string.Join(", ", first)}{(first.Length == 0 ? string.Empty : " and ")}{last} can be used; else {other}." : $" {char.ToUpperInvariant(other[0])}{other[1..]}.";
+    }
 }
 
 /// <summary>Ends a call with a failure.</summary>

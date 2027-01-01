@@ -70,7 +70,7 @@ internal sealed record LookArguments(string? Project = null, string? Target = nu
     public const string Full = "full";
 
     /// <summary>What is said where a place of another module is named.</summary>
-    public const string NoModule = "look does not tell yet what the library or a dependency declares. Name a place of the project's own sources.";
+    public const string NoModule = "look does not tell yet what the library or a dependency declares. Of the library SPEC tells: {\"section\":\"4.9\"} of its collections, {\"section\":\"22\"} of the rest. Name a place of the project's own sources.";
 
     /// <summary>What can be asked for.</summary>
     public static readonly string[] Wants = [Outline, Text, Guide];
@@ -118,7 +118,7 @@ internal sealed record LookArguments(string? Project = null, string? Target = nu
         return read switch
         {
             { Want: Guide } or { Want: null, Section: not null } when read is { Place: null, Name: null, Detail: null } => read with { Want = Guide },
-            { Want: Guide } or { Section: not null } => throw Bad("section", "\"section\" belongs to the guide, which is of no project: it goes with \"want\":\"guide\" and without \"place\", \"name\" and \"detail\"."),
+            { Want: Guide } or { Section: not null } => throw Bad(read.Want is not (null or Guide) ? "section" : read.Place is not null ? "place" : read.Name is not null ? "name" : "detail", "\"section\" belongs to the guide, which is of no project: it goes with \"want\":\"guide\" and without \"place\", \"name\" and \"detail\"."),
             { Start: not null, At: null } => throw Bad("start", "\"start\" goes on in an earlier answer, so it needs that answer's state in \"at\"."),
             { Want: Text, Place: null } => throw Bad("want", "A text is that of a document, a declaration or a quotation: name it in \"place\"."),
             { Want: Outline, Place: { Part: not null } or { Quote: not null } } => throw Bad("want", "An outline is of the project, a document or a whole declaration: leave out \"part\" and \"quote\", or ask for the text."),

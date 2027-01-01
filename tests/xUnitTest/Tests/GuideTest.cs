@@ -100,8 +100,7 @@ public sealed partial class GuideTest
         Assert.Equal(found is null, near.Count != 0);
     }
 
-    // A text of many blanks has its answer at once: without the rule that they are taken whole, this test does not end.
-    // What a client is told of a number that is not there: SPEC refers to these three alone outside itself.
+    // What a client is told of what is not there: SPEC refers to these three alone outside itself, and both texts to these documents.
     [Fact]
     public void WhatSpecRefersToIsThereOrIsImpls()
     {
@@ -110,8 +109,13 @@ public sealed partial class GuideTest
         Assert.InRange(missing.Length, 20, 200);
         Assert.All(missing, static x => Assert.Contains(x.Split('.')[0], (string[])["20", "21", "A"]));
         Assert.Equal(["GUIDE", .. Enumerable.Range(1, 10).Select(static x => $"GUIDE {x}"), .. Guide.Sections.Where(static x => x.Level == 1).Skip(1).Select(static x => x.Name)], Guide.Contents.Select(static x => x.Name));
+
+        string[] texts = [DiagnosticCorpus.RepositoryPath("docs", "GUIDE.md"), .. Directory.GetFiles(DiagnosticCorpus.RepositoryPath("docs", "spec"), "*.md", SearchOption.AllDirectories)];
+        var others = texts.SelectMany(static x => Link.Matches(Repository.ReadText(x))).Select(static x => x.Value.Contains("/impl/", StringComparison.Ordinal) ? "IMPL" : Regex.Match(x.Value, @"([\w-]+)\.md").Groups[1].Value).Where(x => x.Length != 0 && !Array.Exists(texts, y => Path.GetFileNameWithoutExtension(y) == x));
+        Assert.Equal(["IMPL", "LIBRARY", "SPEC", "STATUS", "STYLE"], others.Distinct().Order(StringComparer.Ordinal));
     }
 
+    // A text of many blanks has its answer at once: without the rule that they are taken whole, this test does not end.
     [Fact]
     public void ManyBlanksAreTakenWhole()
     {

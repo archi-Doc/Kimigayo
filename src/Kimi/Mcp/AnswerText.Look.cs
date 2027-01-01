@@ -85,13 +85,12 @@ internal static partial class AnswerText
             text.Append(Of(part, maximum, here, elsewhere));
         }
 
-        const string impl = "Chapters 20 and 21 and Appendix A, to which SPEC refers, are IMPL's, and this compiler does not hold them.";
         text.Append((answer.Section, answer.Asked) switch
         {
             ({ } section, _) => $"{section.Name} {section.Heading}{(section.Inside is null || answer.Sections is not null ? string.Empty : $", with the {Number(section.Inside.Value, "section")} inside it")}, of kimi {answer.Kimi}. Where GUIDE and SPEC differ, SPEC holds.\n",
-            (_, { } asked) => $"\"{DiagnosticText.Bound(asked).Text}\" means no single section of GUIDE and SPEC, of kimi {answer.Kimi}. {impl}\n",
-            _ => $"GUIDE AND SPEC of kimi {answer.Kimi}. GUIDE is an introduction and holds no rule; where it and SPEC differ, SPEC holds. {impl}\nFor a section call look with {{\"want\":\"guide\",\"section\":\"7.5\"}}, SPEC's by its number, or {{\"want\":\"guide\",\"section\":\"GUIDE 4\"}}.\n",
-        });
+            (_, { } asked) => $"\"{DiagnosticText.Bound(asked).Text}\" means no single section of GUIDE and SPEC, of kimi {answer.Kimi}.\n",
+            _ => $"GUIDE AND SPEC of kimi {answer.Kimi}. GUIDE is an introduction and holds no rule; where it and SPEC differ, SPEC holds.\nFor a section call look with {{\"want\":\"guide\",\"section\":\"7.5\"}}, SPEC's by its number, or {{\"want\":\"guide\",\"section\":\"GUIDE 4\"}}.\n",
+        }).Append("This compiler does not hold the other documents that they name: IMPL, which has chapters 20 and 21 and Appendix A, LIBRARY, STATUS and STYLE.\n");
         if (answer.Text is { } lines)
         {
             List(text, lines, $"{Number(lines.Count, "line")}:", string.Empty, static (x, _) => x);
@@ -109,6 +108,7 @@ internal static partial class AnswerText
     // What an outline is of, and what it does not say.
     private static (string Title, string Empty) TitleOf(LookAnswer answer, int count)
     {
+        const string statements = " Statements and variables at the root, and aliases without a Name, are not listed: ask for the text.";
         var (place, tests, full) = (answer.Place, ForTests(answer.ForTests), answer.Detail == LookArguments.Full);
         var missing = answer.SyntaxErrors is null ? string.Empty : $" {(place?.Declaration is null ? "It" : place.Document)} has syntax errors, so a declaration may be missing.";
         var told = missing + (answer.Detail == LookArguments.Minimal ? " Comments are not shown." : full && answer.Name is null ? " Every level is listed." : string.Empty);
@@ -121,9 +121,9 @@ internal static partial class AnswerText
 
         return place switch
         {
-            null => (Invariant($"OUTLINE ({count}) of the project: its sources, each with its {(full ? string.Empty : "outermost ")}declarations. What the library and the dependencies declare is not listed.{told}"), "OUTLINE of the project: it has no source."),
-            { Declaration: null } => (Invariant($"OUTLINE ({count}) of {place.Document}{tests}.{told}"), $"OUTLINE of {place.Document}{tests}: no declaration{(missing.Length == 0 ? " stands there." : " could be read." + missing)}"),
-            _ => (Invariant($"OUTLINE ({count}) of {place.Declaration}{tests}: what is declared here. What it has from Contracts and a base is not listed.{told}"), string.Empty),
+            null => (Invariant($"OUTLINE ({count}) of the project: its sources, each with its {(full ? string.Empty : "outermost ")}declarations. What the library and the dependencies declare is not listed.{statements}{told}"), "OUTLINE of the project: it has no source."),
+            { Declaration: null } => (Invariant($"OUTLINE ({count}) of {place.Document}{tests}.{statements}{told}"), $"OUTLINE of {place.Document}{tests}: no declaration {(missing.Length == 0 ? "stands there" : "could be read")}.{statements}{missing}"),
+            _ => (Invariant($"OUTLINE ({count}) of {place.Declaration}{tests}: itself and what is declared in it. What a type has from its Contracts and its base is not listed.{told}"), string.Empty),
         };
     }
 
@@ -132,7 +132,7 @@ internal static partial class AnswerText
     private static string Lines(int first, int last) => first == last ? Invariant($"{first}") : Invariant($"{first}-{last}");
 
     private static string Of(Exclusion x)
-        => $"{x.Directive}, line {Invariant($"{x.Line}")}{(x.InError is null ? string.Empty : ", which an Error keeps from selecting")}";
+        => $"{x.Directive}, line {Invariant($"{x.Line}")}{(x.InError is null ? string.Empty : $", {(x.Directive.StartsWith("#case", StringComparison.Ordinal) ? "in a #switch with an error" : "whose condition has an error")}, which try shows")}";
 
     // An entry of an outline. Where it is a declaration's, its source is named, or only where the line above does not say it (false), or the title does (null).
     private static string Of(OutlineEntry x, bool? named)

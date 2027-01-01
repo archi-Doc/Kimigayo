@@ -46,6 +46,14 @@ public sealed class McpLookTest : IDisposable
 
         """;
 
+    private const string Start = """
+        alias Kimi.Console
+
+        let n = 3
+        Console.writeLine("\(n)")
+
+        """;
+
     private readonly string directory = Path.Combine(Path.GetTempPath(), "kimi-look-" + Guid.NewGuid().ToString("N"));
 
     public McpLookTest()
@@ -63,7 +71,7 @@ public sealed class McpLookTest : IDisposable
         {
             """{"place":{"declaration":"Box"}}""",
             """
-            OUTLINE (5) of Box: what is declared here. What it has from Contracts and a base is not listed.
+            OUTLINE (5) of Box: itself and what is declared in it. What a type has from its Contracts and its base is not listed.
             Box.kimi:4-16 "declaration":"Box"
               /// One value, shared by its readers. (1 more line)
               public struct Box<T>
@@ -103,12 +111,12 @@ public sealed class McpLookTest : IDisposable
         {
             """{"place":{"document":"Paths.kimi"}}""",
             """
-            OUTLINE (3) of Paths.kimi. It has syntax errors, so a declaration may be missing.
+            OUTLINE (3) of Paths.kimi. Statements and variables at the root, and aliases without a Name, are not listed: ask for the text. It has syntax errors, so a declaration may be missing.
             1-2 "declaration":"home", document-local, EXCLUDED by #if linux, line 1
               func home() -> string
             4-5 "declaration":"join", document-local; its header has a syntax error, so what is shown of it is a guess
               func join(a: string, b) -> string
-            7-9 "declaration":"temp", document-local, EXCLUDED by #if widnows, line 7, which an Error keeps from selecting
+            7-9 "declaration":"temp", document-local, EXCLUDED by #if widnows, line 7, whose condition has an error, which try shows
               /// Where a program may leave a file.
               func temp() -> string
 
@@ -117,7 +125,7 @@ public sealed class McpLookTest : IDisposable
         {
             """{"place":{"document":"Paths.kimi"},"want":"text"}""",
             """
-            TEXT (9) of Paths.kimi, by lines. EXCLUDED: 2 by #if linux, line 1; 8-9 by #if widnows, line 7, which an Error keeps from selecting.
+            TEXT (9) of Paths.kimi, by lines. EXCLUDED: 2 by #if linux, line 1; 8-9 by #if widnows, line 7, whose condition has an error, which try shows.
             1 | #if linux
             2 | func home() -> string => "/home"
             3 |
@@ -162,7 +170,17 @@ public sealed class McpLookTest : IDisposable
             """{"name":"value","place":{"declaration":"Box.reset"}}""",
             "OUTLINE, Names that contain value (0): none of the 1 declaration that could be read in Box.reset in Box.kimi, excluded ones included. Capital and small letters are different. Local variables and parameters have no entry; nothing else was searched.\n"
         },
-        { """{"place":{"document":"Notes.kimi"}}""", "OUTLINE of Notes.kimi: no declaration stands there.\n" },
+        {
+            """{"place":{"declaration":"Box.describe"},"want":"outline"}""",
+            """
+            OUTLINE (1) of Box.describe: itself and what is declared in it. What a type has from its Contracts and its base is not listed.
+            Box.kimi:13-14 "declaration":"Box.describe", under Self is Describe when T is Describe
+              /// What the value says of itself.
+              public func describe(self: ref/Self) -> string
+
+            """
+        },
+        { """{"place":{"document":"Start.kimi"}}""", "OUTLINE of Start.kimi: no declaration stands there. Statements and variables at the root, and aliases without a Name, are not listed: ask for the text.\n" },
         { """{"place":{"document":"Empty.kimi"},"want":"text"}""", "TEXT of Empty.kimi: it is empty.\n" },
     };
 
@@ -185,7 +203,7 @@ public sealed class McpLookTest : IDisposable
             CHANGED (1) on the disk since you were last told of each:
             Box.kimi: changed
 
-            OUTLINE (7) of the project: its sources, each with its outermost declarations. What the library and the dependencies declare is not listed.
+            OUTLINE (7) of the project: its sources, each with its outermost declarations. What the library and the dependencies declare is not listed. Statements and variables at the root, and aliases without a Name, are not listed: ask for the text.
             Box.kimi: 2 declarations
             1-2 "declaration":"Describe", 1 declaration inside
               public contract Describe
@@ -215,7 +233,7 @@ public sealed class McpLookTest : IDisposable
     public async Task AQuestionIsAnsweredSo(string asked, string expected)
     {
         this.Write("Shop/Box.kimi", Box);
-        foreach (var (name, text) in new[] { ("Paths.kimi", Paths), ("Empty.kimi", string.Empty) })
+        foreach (var (name, text) in new[] { ("Paths.kimi", Paths), ("Empty.kimi", string.Empty), ("Start.kimi", Start) })
         {
             if (asked.Contains(name, StringComparison.Ordinal))
             {
@@ -239,7 +257,7 @@ public sealed class McpLookTest : IDisposable
         var (json, text) = await client.LookAsync(new { name = "lost" });
         Assert.Equal(0, json.GetProperty("found").GetInt32());
         Assert.Contains("\nBox.kimi: it has syntax errors, so a declaration may be missing\n", text, StringComparison.Ordinal);
-        foreach (var (asked, said) in new (object, string)[] { (new { }, "\nBox.kimi: 1 declaration. It has syntax errors, so a declaration may be missing\n"), (new { place = new { document = "Box.kimi" } }, " of Box.kimi. It has syntax errors, so a declaration may be missing.\n"), (new { name = "lost", place = new { document = "Box.kimi" } }, "none of the ") })
+        foreach (var (asked, said) in new (object, string)[] { (new { }, "\nBox.kimi: 1 declaration. It has syntax errors, so a declaration may be missing\n"), (new { place = new { document = "Box.kimi" } }, " ask for the text. It has syntax errors, so a declaration may be missing.\n"), (new { name = "lost", place = new { document = "Box.kimi" } }, "none of the ") })
         {
             (json, text) = await client.LookAsync(asked);
             Assert.DoesNotContain("lost()", text, StringComparison.Ordinal);
@@ -357,9 +375,11 @@ public sealed class McpLookTest : IDisposable
     [InlineData("""{"at":"#","start":"text:1"}""", "StartPastTheEnd", "start", "text")]
     [InlineData("""{"target":"nix"}""", "UnknownTarget", "target", "nix")]
     [InlineData("""{"projects":"Shop"}""", "UnknownArgument", "projects", "project, target, debug, at, place, want, name, detail, section and start")]
-    [InlineData("""{"want":"guide","name":"x"}""", "BadArgument", "section", "without \"place\", \"name\" and \"detail\"")]
+    [InlineData("""{"want":"guide","name":"x"}""", "BadArgument", "name", "without \"place\", \"name\" and \"detail\"")]
+    [InlineData("""{"want":"guide","detail":"full","place":{"declaration":"Box"}}""", "BadArgument", "place", "of no project")]
+    [InlineData("""{"want":"guide","detail":"full"}""", "BadArgument", "detail", "of no project")]
     [InlineData("""{"section":"7.5","want":"outline"}""", "BadArgument", "section", "it goes with \"want\":\"guide\"")]
-    [InlineData("""{"section":"7.5","place":{"declaration":"Box"}}""", "BadArgument", "section", "of no project")]
+    [InlineData("""{"section":"7.5","place":{"declaration":"Box"}}""", "BadArgument", "place", "of no project")]
     [InlineData("""{"want":"guide","start":"outline:1"}""", "StartPastTheEnd", "start", "outline")]
     [InlineData("""{"want":"guide","start":"sections:99"}""", "StartPastTheEnd", "start", "36 entries")]
     public async Task AWrongQuestionIsRefused(string asked, string reason, string argument, string said)
@@ -375,9 +395,12 @@ public sealed class McpLookTest : IDisposable
 
     // A place that is none says why, by an edit's reasons and lists, and in words that speak of no edit.
     [Theory]
-    [InlineData("""{"declaration":"Box.nix"}""", "NoDeclaration", "No declaration Box.nix could be read in the 5 sources of Shop.kimiproj. That does not say that there is none: 1 source could not be read whole.")]
+    [InlineData("""{"declaration":"Box.nix"}""", "NoDeclaration", "No declaration Box.nix could be read in the 5 sources of Shop.kimiproj. That does not say that there is none: 1 source could not be read whole. A name begins at the outermost declaration, as in Group.Type.member. Similar names, the library and the dependencies were not searched: call look with {\"name\":\"nix\"} to find Names in the project.")]
+    [InlineData("""{"document":"Twice.kimi","declaration":"Twice<A, B>.add(Array<i32>, Twice.T)"}""", "NoDeclaration", "Similar names, the library and the dependencies were not searched: call look with {\"name\":\"add\"} to find Names in the project.")]
     [InlineData("""{"declaration":"Twice"}""", "SeveralDeclarations", "Twice")]
-    [InlineData("""{"declaration":"Describe.describe","part":"body"}""", "PartNotThere", "body")]
+    [InlineData("""{"declaration":"Describe.describe","part":"body"}""", "PartNotThere", "does not have this part: \"body\" needs a body. Its \"whole\" and \"signature\" can be used; else ask for the text of its document: {\"want\":\"text\",\"place\":{\"document\":\"Box.kimi\"}}.")]
+    [InlineData("""{"declaration":"ends"}""", "EndUnsure", "may be part of it or not. Ask for the text of its document: {\"want\":\"text\",\"place\":{\"document\":\"Ends.kimi\"}}.")]
+    [InlineData("""{"declaration":"shares"}""", "StartShared", "no whole lines of its own. Its \"signature\" and \"body\" can be used; else ask for the text of its document: {\"want\":\"text\",\"place\":{\"document\":\"Shares.kimi\"}}.")]
     [InlineData("""{"document":"Box.kimi","quote":"self.value = value"}""", "SeveralPlaces", "2 times")]
     [InlineData("""{"document":"Box.kimi","quote":"nix"}""", "NoPlace", "Box.kimi")]
     [InlineData("""{"document":"Nix.kimi"}""", "NotThere", "Nix.kimi is not there.")]
@@ -390,14 +413,24 @@ public sealed class McpLookTest : IDisposable
         this.Write("Shop/Box.kimi", Box);
         this.Write("Shop/Twice.kimi", "struct Twice<T>\nstruct Twice<A, B>\n");
         this.Write("Other/a.kimi", string.Empty);
+        if (reason is "EndUnsure" or "StartShared")
+        {
+            this.Write(reason == "EndUnsure" ? "Shop/Ends.kimi" : "Shop/Shares.kimi", reason == "EndUnsure" ? "func ends() => 1;\n" : "/* c */ func shares() => 1\n");
+        }
+
         await using var client = new McpTestClient(this.At("Shop"));
         var (json, text) = await client.LookAsync(new { place = JsonElement.Parse(place) });
         Assert.Equal(("PlaceNotDecided", "place"), (json.GetProperty("failure").GetString(), json.GetProperty("argument").GetString()));
         var why = json.GetProperty("place");
         Assert.Equal(reason, why.GetProperty("reason").GetString());
         Assert.Contains(said, why.GetProperty("message").GetString(), StringComparison.Ordinal);
-        Assert.DoesNotMatch("(?i)\\bedit|whole files|[Nn]ew file|insert", text);
-        Assert.Equal(reason == "PartNotThere" ? ["whole", "signature"] : [], why.TryGetProperty("parts", out var parts) ? parts.EnumerateArray().Select(static x => x.GetString()) : []);
+        Assert.DoesNotMatch("(?i)\\bedit|whole files|[Nn]ew file|insert|uote the text", text);
+        Assert.Equal(reason switch { "PartNotThere" => ["whole", "signature"], "StartShared" => ["signature", "body"], _ => [] }, why.TryGetProperty("parts", out var parts) ? parts.EnumerateArray().Select(static x => x.GetString()) : []);
+        if (Regex.Match(why.GetProperty("message").GetString()!, "\\{\"want\".*\\}") is { Success: true } request)
+        {
+            Assert.Equal(why.GetProperty("file").GetString(), (await client.LookAsync(JsonElement.Parse(request.Value))).Json.GetProperty("place").GetProperty("document").GetString());
+        }
+
         if (reason == "SeveralDeclarations")
         {
             // Each name that is offered means one.
@@ -437,8 +470,17 @@ public sealed class McpLookTest : IDisposable
         await using var client = new McpTestClient(this.At("Shop"));
         Assert.Equal(1, (await client.LookAsync(new { place = new { declaration = "Lib.own" } })).Json.GetProperty("text").GetProperty("count").GetInt32());
         Assert.Equal("NotToldYet", (await client.LookAsync(new { place = new { declaration = "Lib.far" } })).Json.GetProperty("reason").GetString());
-        Assert.Equal("NotToldYet", (await client.LookAsync(new { place = new { declaration = "Aid.far" } })).Json.GetProperty("reason").GetString());
+        var (json, _) = await client.LookAsync(new { place = new { declaration = "Aid.far" } });
+        Assert.Equal("NotToldYet", json.GetProperty("reason").GetString());
         Assert.Equal("PlaceNotDecided", (await client.LookAsync(new { place = new { declaration = "Libs.far" } })).Json.GetProperty("failure").GetString());
+
+        // What tells of the library today is there.
+        var sections = Regex.Matches(json.GetProperty("message").GetString()!, "\\{\"section\".*?\\}");
+        Assert.Equal(2, sections.Count);
+        foreach (Match section in sections)
+        {
+            Assert.True((await client.LookAsync(JsonElement.Parse(section.Value))).Json.TryGetProperty("section", out _), section.Value);
+        }
     }
 
     // Where the project does not load or its configuration is refused, what try says of it is the whole answer; where only the target cannot be selected, the text is told.
@@ -588,6 +630,7 @@ public sealed class McpLookTest : IDisposable
         Assert.Equal(LookArguments.Wants, sent.GetProperty("want").GetProperty("enum").EnumerateArray().Select(static x => x.GetString()));
         Assert.Equal(LookArguments.Details, sent.GetProperty("detail").GetProperty("enum").EnumerateArray().Select(static x => x.GetString()));
         Assert.Equal(LookPlace.Parts, sent.GetProperty("place").GetProperty("properties").GetProperty("part").GetProperty("enum").EnumerateArray().Select(static x => x.GetString()));
+        Assert.Contains("without its comment and its Constraints", sent.GetProperty("place").GetProperty("properties").GetProperty("part").GetProperty("description").GetString(), StringComparison.Ordinal);
         var example = Assert.Single(Regex.Matches(told["look"], "\\{\"place\".*?\\}\\}"));
         Assert.Equal(1, (await client.LookAsync(JsonElement.Parse(example.Value))).Json.GetProperty("text").GetProperty("count").GetInt32());
     }
@@ -600,8 +643,9 @@ public sealed class McpLookTest : IDisposable
         var (json, text) = await client.LookAsync(new { want = "guide" });
         Assert.StartsWith(
             $$"""
-            GUIDE AND SPEC of kimi {{Workspace.Version}}. GUIDE is an introduction and holds no rule; where it and SPEC differ, SPEC holds. Chapters 20 and 21 and Appendix A, to which SPEC refers, are IMPL's, and this compiler does not hold them.
+            GUIDE AND SPEC of kimi {{Workspace.Version}}. GUIDE is an introduction and holds no rule; where it and SPEC differ, SPEC holds.
             For a section call look with {"want":"guide","section":"7.5"}, SPEC's by its number, or {"want":"guide","section":"GUIDE 4"}.
+            This compiler does not hold the other documents that they name: IMPL, which has chapters 20 and 21 and Appendix A, LIBRARY, STATUS and STYLE.
 
             SECTIONS (36):
             GUIDE Kimigayo Coding Guide (10 inside)
@@ -612,9 +656,9 @@ public sealed class McpLookTest : IDisposable
         Assert.Equal(Guide.Contents.Select(static x => x.Name), json.GetProperty("sections").GetProperty("items").EnumerateArray().Select(static x => x.GetProperty("name").GetString()));
 
         (_, text) = await client.LookAsync(new { want = "guide", section = "GUIDE 4" });
-        Assert.Matches($"^GUIDE 4 Functions and control flow, of kimi {Regex.Escape(Workspace.Version)}\\. Where GUIDE and SPEC differ, SPEC holds\\.\n\n\\d+ lines:\n## 4\\. Functions and control flow\n", text);
+        Assert.Matches($"^GUIDE 4 Functions and control flow, of kimi {Regex.Escape(Workspace.Version)}\\. Where GUIDE and SPEC differ, SPEC holds\\.\nThis compiler does not hold .*\n\n\\d+ lines:\n## 4\\. Functions and control flow\n", text);
         (json, text) = await client.LookAsync(new { section = "20.2.1" });
-        Assert.StartsWith($"\"20.2.1\" means no single section of GUIDE and SPEC, of kimi {Workspace.Version}. Chapters 20 and 21 and Appendix A, to which SPEC refers, are IMPL's, and this compiler does not hold them.\n\nSECTIONS that may be meant (", text, StringComparison.Ordinal);
+        Assert.StartsWith($"\"20.2.1\" means no single section of GUIDE and SPEC, of kimi {Workspace.Version}.\nThis compiler does not hold the other documents that they name: IMPL, which has chapters 20 and 21 and Appendix A, LIBRARY, STATUS and STYLE.\n\nSECTIONS that may be meant (", text, StringComparison.Ordinal);
         Assert.False(json.TryGetProperty("section", out _));
         (_, text) = await client.LookAsync(new { section = "## 19.4. Excluded syntax" });
         Assert.StartsWith("SPEC 19.4 Excluded syntax, ", text, StringComparison.Ordinal);

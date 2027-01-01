@@ -30,7 +30,7 @@
         "searched": { "$ref": "#/$defs/count", "description": "With name: how many declarations could be read, excluded ones included, without local variables and parameters." },
         "sources": { "$ref": "#/$defs/count", "description": "With name: how many sources were searched. The library and the dependencies were not." },
         "outline": {
-          "description": "What is declared, in the order of the text. What a declaration has from Contracts and a base, and what the library and the dependencies declare, is not listed.",
+          "description": "What is declared, in the order of the text. What a declaration has from Contracts and a base, and what the library and the dependencies declare, is not listed. Statements and variables at the root, and aliases without a Name, have no entry: they stand in the text.",
           "type": "object",
           "required": ["count"],
           "additionalProperties": false,
@@ -65,7 +65,7 @@
       "properties": {
         "part": { "$ref": "#/$defs/part" },
         "kimi": { "type": "string", "description": "The version of the compiler, whose own guide and specification (SPEC) these are. Where GUIDE and SPEC differ, SPEC holds." },
-        "asked": { "type": "string", "description": "What was asked for, where it means no single section; sections are those that may be meant. Chapters 20 and 21 and Appendix A are not in the compiler." },
+        "asked": { "type": "string", "description": "What was asked for, where it means no single section; sections are those that may be meant. IMPL, which has chapters 20 and 21 and Appendix A, LIBRARY, STATUS and STYLE are not in the compiler." },
         "section": { "$ref": "#/$defs/section" },
         "text": {
           "description": "The lines of the section, Markdown, its heading first; those of the sections inside it, too, where all of it fits one answer.",
@@ -124,7 +124,7 @@
       "type": "object",
       "required": ["directive", "line"],
       "additionalProperties": false,
-      "properties": { "directive": { "type": "string" }, "line": { "$ref": "#/$defs/line" }, "inError": { "const": true, "description": "An error keeps it from selecting, in its own Condition or in the #switch." } }
+      "properties": { "directive": { "type": "string" }, "line": { "$ref": "#/$defs/line" }, "inError": { "const": true, "description": "An error keeps it from selecting, in its own condition or in its #switch: try shows it." } }
     },
     "failure": {
       "required": ["failure", "message"],
