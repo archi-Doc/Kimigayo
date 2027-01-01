@@ -19,13 +19,13 @@ public sealed partial class Binding
         var warning = DiagnosticRequirement.Binding(BindingRequirement.None);
         foreach (var pattern in this.patternWarnings)
         {
-            pattern.Pattern.Report(warning, DiagnosticCode.UnreachablePattern_Kd, pattern.CoveringArm + 1);
+            pattern.Pattern.ReportIn(this.compilation.StoreOf(pattern.Pattern), warning, DiagnosticCode.UnreachablePattern_Kd, pattern.CoveringArm + 1);
         }
 
         foreach (var position in this.positionWarnings)
         {
-            position.Node.Report(
-                warning, DiagnosticCode.PositionAlwaysFails_Kd, position.Kind, evidence: position.FixedLength < 0 ? null : [position.FixedLength]);
+            position.Node.ReportIn(
+                this.compilation.StoreOf(position.Node), warning, DiagnosticCode.PositionAlwaysFails_Kd, position.Kind, evidence: position.FixedLength < 0 ? null : [position.FixedLength]);
         }
 
         this.ReportLints();

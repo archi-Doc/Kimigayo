@@ -143,6 +143,27 @@ public sealed partial class SnapshotTest
         string Told(DocumentEdit edit) => string.Join(' ', Assert.Single(session.Prepare(state, [edit]).Changes.Changes).Parts().Select(static x => $"{Ranged(x.At!.Value)}|{(x.Taken is null ? "-" : Shown(x.Taken.Text))}|{(x.Given is null ? "-" : Shown(x.Given.Text))}"));
     }
 
+    // A repair may edit several documents and several places of one, each by the number that its own unit's table has for the document, whatever another table
+    // says there; the texts take the document's line ends, as any edit's do.
+    [Fact]
+    public void ARepairsEditsAreThoseOfItsUnitsSources()
+    {
+        var (session, state) = this.Edited("main.kimi", "one\r\ntwo\r\n"u8.ToArray());
+        var (main, more) = (this.In("main.kimi"), this.In("more.kimi"));
+        state = session.Prepare(state, [new DocumentEdit.Create(more, "1\n2\n")]).Candidate!;
+        var repair = new RepairCandidate("Repair.InsertToken", "x", null, [new(1, new(0, 1), null, "("), new(0, new(0, 0), null, "a\n"), new(0, new(5, 3), null, "b")], [], []);
+        Assert.Equal(("a\r\none\r\nb\r\n", "(\n2\n"), Made([new(main.Value, true, null), new(more.Value, true, null)]));
+        Assert.Equal([EditReason.DependencyFile], session.Prepare(state, DocumentEdit.Of(repair, [new(main.Value, true, null), new("compiler://Kimi/Array.kimi", true, null)])).Changes.Failures.Select(static x => x.Reason));
+
+        (string, string) Made(CheckSourceEntry[] sources)
+        {
+            var candidate = session.Prepare(state, DocumentEdit.Of(repair, sources)).Candidate!;
+            return (Text(main), Text(more));
+
+            string Text(SourceIdentity file) => Encoding.UTF8.GetString(candidate.States[InputKey.File(file)].Content!.GetBytes());
+        }
+    }
+
     // Told are the lines that differ, from the line of the base at which they begin; the equal ones at both ends are not. An empty document is told as one, and
     // where only the kind of line ends or the mark differs, no line is.
     [Theory]
