@@ -47,7 +47,7 @@ internal sealed partial class TyCtxt
     // retentions are, and its walk's scratch.
     private readonly Dictionary<BoundType, (BoundType[] Callables, BoundType[] Past, BoundType[] Bounded, BoundType[] Hidden)> handedCallables = new(ReferenceEqualityComparer.Instance);
     private readonly List<BoundType> handedFound = new();
-    private readonly List<BoundType> handedBounded = new(); // The declared Types met whose declaration states a callable of its arguments (States), empty between queries.
+    private readonly List<BoundType> handedBounded = new(); // The declared Types met whose declaration states a callable of its arguments (States) or has a `drop` (Drops), empty between queries.
     private readonly HashSet<BoundType> handedHidden = new(ReferenceEqualityComparer.Instance); // The projections met, and the parts left past the bound that have an abstract part: HandedFunctions asks its reader's view of each. Empty between queries.
     private readonly Dictionary<BoundType, int> handedSeen = new(ReferenceEqualityComparer.Instance); // Each part's shallowest depth (Binding.Enters).
     private readonly Dictionary<BoundType, bool> handedPast = new(ReferenceEqualityComparer.Instance); // HandedPast's answers, per query.
@@ -448,6 +448,7 @@ internal sealed partial class TyCtxt
         this.numbered.Clear(); // A Closure's captures are read from its definition.
         this.numberedInstances.Clear();
         this.contracts.Clear();
+        this.given.Clear();
         this.statedCallables.Clear();
         this.specializationBounds.Clear();
         this.statedSignatures.Clear();
@@ -1161,7 +1162,7 @@ internal sealed partial class TyCtxt
             this.handedFound.Add(type);
         }
 
-        if (!met && !stored.IsEmpty && this.States(type.Symbol!))
+        if (!met && (Drops(type) || (!stored.IsEmpty && this.States(type.Symbol!))))
         {
             this.handedBounded.Add(type);
         }
@@ -1184,6 +1185,9 @@ internal sealed partial class TyCtxt
 
         this.Handed(parent, depth + 1);
     }
+
+    // Whether a declared Type has a `drop` that someone wrote: the library's destroys values of its arguments alone (SPEC 15.6.6), which are parts of their own.
+    private static bool Drops(BoundType type) => AdtDef.Destructor(type) is { Kotonoha.Syntax.IsLibrary: false };
 
     // Whether a declared Type's Constraints, or those of what it is nested in, state a callable of its arguments (AddStated).
     private bool States(BindingSymbol symbol)

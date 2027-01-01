@@ -572,7 +572,7 @@ public sealed partial class Binding
 
     // The same of the Types that a condition names: a Contract reference and a signature stand for no value, their parts do.
     private List<List<BoundOrigin>> AbstractNames(ConstraintKind kind, BoundType subject, BoundType required, RetentionView view)
-        => [.. ((BoundType[])[subject, .. kind == ConstraintKind.TypeIdentity ? [required] : required.Components]).SelectMany(x => this.AbstractNames(x, view))];
+        => ((BoundType[])[subject, .. kind == ConstraintKind.TypeIdentity ? [required] : (BoundType[])required.Components]).SelectMany(x => this.AbstractNames(x, view)).ToList();
 
     // The names of a premise, `one is other`. SPEC 8.2.1: an identity with a Type that has no Origin and no abstract part holds for every Origin argument of a projection, so it names none.
     private List<BoundOrigin> PremiseNames(BoundType one, BoundType other, bool identity)

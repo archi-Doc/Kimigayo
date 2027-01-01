@@ -38,6 +38,9 @@ internal sealed partial class TyCtxt
     private readonly Dictionary<RetentionKey, ContractFlow> contracts = new();
     private readonly Dictionary<Subst, (Subst? Numbered, List<BoundOrigin?>? Behind)> numberedInstances = new(ReferenceEqualityComparer.Instance);
 
+    // What a body knows of its names in a view (AddGiven), with the lifetime of the graphs.
+    private readonly Dictionary<(ExecutableBody Body, Binding.RetentionView View), List<(BoundOrigin From, BoundOrigin To, BoundOrigin With)>> given = new();
+
     // Per declared Type's scope, and per conformance path's, the callables that its Constraints state, in the Type's own terms (null: one of them does not substitute).
     private readonly Dictionary<BindingScope, Binding.HandedCallable[]?> statedCallables = new(ReferenceEqualityComparer.Instance);
 
@@ -112,7 +115,24 @@ internal sealed partial class TyCtxt
     /// <param name="pairs">What receives them: a Loan at the first may come to the second where the third leads there.</param>
     internal void AddGiven(BindingSymbol definition, ExecutableBody body, ReadOnlySpan<PairCase> cases, List<(BoundOrigin From, BoundOrigin To, BoundOrigin With)> pairs)
     {
-        var flow = this.Premises(definition, null, definition, cases);
+        if (definition.Declaration is not FunctionKoto declaration)
+        {
+            return; // An initializer is given no value, so no Loan stands at a name of its scopes.
+        }
+
+        var view = new Binding.RetentionView(binding.ConstraintScope(declaration), this.CasesOf((Subst?)null, cases));
+        if (!this.given.TryGetValue((body, view), out var known))
+        {
+            this.given.Add((body, view), known = []);
+            this.FormGiven(definition, declaration, body, view, known);
+        }
+
+        pairs.AddRange(known);
+    }
+
+    private void FormGiven(BindingSymbol definition, FunctionKoto declaration, ExecutableBody body, Binding.RetentionView view, List<(BoundOrigin From, BoundOrigin To, BoundOrigin With)> pairs)
+    {
+        var flow = this.Premises(definition, null, definition, view.Cases);
         for (var from = 0; from < flow.Origins.Length; from++)
         {
             for (var to = 0; to < flow.Origins.Length; to++)
@@ -124,8 +144,6 @@ internal sealed partial class TyCtxt
             }
         }
 
-        var declaration = (FunctionKoto)definition.Declaration;
-        var view = new Binding.RetentionView(binding.ConstraintScope(declaration), this.CasesOf((Subst?)null, cases));
         this.retentionBounds.Clear();
         this.retentionSubjects.Clear();
         if (this.Instances(definition, null, out var inputs) is null ||
@@ -135,7 +153,7 @@ internal sealed partial class TyCtxt
         }
 
         var groups = binding.AbstractNames(declaration, null, inputs, view);
-        groups.AddRange(this.HandedBy(this.InputsInView(inputs, view), BoundType.Unit, null, null, view).Select(x => binding.NamesOf(x.Signature).Concat(x.Instance is { } value ? binding.NamesOf(value) : []).Distinct().ToList()));
+        groups.AddRange(this.HandedBy(this.InputsInView(inputs, view), BoundType.Unit, null, null, view).Where(static x => x.Row != Binding.HandedRow.Visible).Select(x => binding.NamesOf(x.Signature).Concat(x.Instance is { } value ? binding.NamesOf(value) : []).Distinct().ToList()));
         foreach (var group in groups)
         {
             _ = group.RemoveAll(x => !Known(x));
@@ -590,11 +608,16 @@ internal sealed partial class TyCtxt
 
         BoundType[] types = [.. inputs, result, .. declaring is null ? [] : (BoundType[])[declaring], .. handed.ConvertAll(static x => x.Signature)];
         this.InstanceParts(inputs, result, declaring, view);
-        var bounded = new HashSet<BoundType>(ReferenceEqualityComparer.Instance);
-        Array.ForEach(types, type => this.AddBounded(type, view, bounded));
-        foreach (var part in bounded)
+        foreach (var part in this.Bounded(types, view))
         {
             this.AddStated(part, binding.ConstraintScope(part.Symbol!.Declaration), view);
+
+            // SPEC 15.6.4, 16.3: that a value of a Type argument can be destroyed is a Constraint of each callee, proven by the declaration of each Type whose `drop` that runs. One that states the Type itself assumes what the `drop` does.
+            if (Drops(part) && !ReferenceEquals(part, declaring))
+            {
+                var drop = AdtDef.DestructorSymbol(part)!;
+                this.AddBound(this.Unseen([this.DestructionReceiver(part)], BoundType.Unit, drop.Declaration, this.Intern(BoundTypeKind.FunctionItem, drop, SemanticsKind.Owner, [part])));
+            }
         }
 
         List<Binding.HandedCallable> read = [.. handed.Select(x => x with { Row = this.RowOf(x) })];
@@ -611,14 +634,26 @@ internal sealed partial class TyCtxt
     private Binding.HandedCallable Unseen(BoundType[] inputs, BoundType result, Koto? binder, BoundType? value)
         => new(null, this.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [inputs.Length == 0 ? BoundType.Unit : this.Tuple(inputs), result]), binder, value, null, null);
 
-    // The declared Types that a Type holds at any depth in a view (HandedFunctions), each once.
-    private void AddBounded(BoundType type, Binding.RetentionView view, HashSet<BoundType> bounded)
+    // The declared Types that the Types hold at any depth in a view (HandedFunctions), each once: of a Closure also what it captured as its own Type names it, which its destruction destroys (SPEC 16.3).
+    private HashSet<BoundType> Bounded(BoundType[] types, Binding.RetentionView view)
     {
-        this.HandedFunctions(type, [], view);
-        foreach (var read in this.handedRead)
+        var (bounded, met, held) = (new HashSet<BoundType>(ReferenceEqualityComparer.Instance), new HashSet<BoundType>(ReferenceEqualityComparer.Instance), new Queue<BoundType>(types));
+        while (held.TryDequeue(out var type))
         {
-            bounded.UnionWith(this.handedCallables[read].Bounded);
+            if (!met.Add(type))
+            {
+                continue;
+            }
+
+            this.HandedFunctions(type, [], view);
+            foreach (var read in this.handedRead)
+            {
+                bounded.UnionWith(this.handedCallables[read].Bounded);
+                Array.ForEach(this.handedCallables[read].Callables, x => Array.ForEach(x.Kind == BoundTypeKind.Closure ? (BoundType[])x.Components : [], held.Enqueue));
+            }
         }
+
+        return bounded;
     }
 
     // SPEC 15.6.4 (rule R, the law of a Type): what a declared Type's own Constraints state of its arguments, a body that is given a value of it
