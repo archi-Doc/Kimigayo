@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using System.Collections.Immutable;
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using Kimi.Checking;
@@ -605,6 +606,7 @@ internal sealed class WorkspaceCheck
             var decided = true;
             var requiresTest = false;
             UnitPlan? testPlan = null;
+            Snapshot? state = null;
             foreach (var plan in ownerPlans.OrderBy(static x => x.Key))
             {
                 if (plan.Key.Kind == UnitKind.Test)
@@ -613,7 +615,7 @@ internal sealed class WorkspaceCheck
                     continue;
                 }
 
-                var presence = this.VisitUnit(inputs, plan);
+                var presence = this.VisitUnit(inputs, plan, ref state);
                 decided &= presence is not null;
                 requiresTest |= presence is { } found && CheckService.ChecksTests(plan.Project?.HasTestSources == true, found);
             }
@@ -625,20 +627,20 @@ internal sealed class WorkspaceCheck
 
             if (testPlan.Project is { Project: null })
             {
-                this.VisitUnit(inputs, testPlan); // The test unit shares the project load outcome (Blocked or Faulted).
+                this.VisitUnit(inputs, testPlan, ref state); // The test unit shares the project load outcome (Blocked or Faulted).
                 continue;
             }
 
             this.start.Post(new ProductsDone(owner, decided, requiresTest, testPlan.Key));
             if (requiresTest)
             {
-                this.VisitUnit(inputs, testPlan);
+                this.VisitUnit(inputs, testPlan, ref state);
             }
         }
     }
 
-    // Returns the unit's test presence, or null when it was skipped.
-    private TestPresence? VisitUnit(CheckInputs inputs, UnitPlan plan)
+    // Returns the unit's test presence, or null when it was skipped. The owner's first result closes the state that all of its results in this run name.
+    private TestPresence? VisitUnit(CheckInputs inputs, UnitPlan plan, ref Snapshot? state)
     {
         var previous = this.start.Units.GetValueOrDefault(plan.Key);
         if (IsPending(inputs, plan, previous))
@@ -666,9 +668,11 @@ internal sealed class WorkspaceCheck
         {
             Key = plan.Key,
             Output = output,
+            Snapshot = state ??= Snapshot.Close(this.start.Kimigayo, plan.Key.Owner, inputs.ReadAtBase),
             View = this.start.Place(output, source.Sources, plan.Display),
             Inputs = inputs.Recorded(source, plan.Project?.Inputs),
         };
+        Debug.Assert(output.Outcome == CheckOutcome.Faulted || Array.TrueForAll(result.Inputs, x => result.Snapshot.States.ContainsKey(x.Key)), "A unit asks for nothing that the closing did not read (ProjectInputs.ReadAll).");
         this.start.Post(new UnitDone(result));
         return output.Presence;
     }
