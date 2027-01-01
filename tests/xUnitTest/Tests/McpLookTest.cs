@@ -486,6 +486,33 @@ public sealed class McpLookTest : IDisposable
         Assert.Contains("or leave out \"at\" and \"start\" to look at the files as they are now", lost, StringComparison.Ordinal);
     }
 
+    // A place that is none is told of a state that both tools then take, with the name that was offered; what changed stays to be told, and a state that goes for it is named.
+    [Fact]
+    public async Task APlaceThatIsNoneIsOfAStateThatIsKept()
+    {
+        this.Write("Shop/Twice.kimi", "struct Twice<T>\n    func f() => 1\nstruct Twice<A, B>\n");
+        await using var client = new McpTestClient(this.At("Shop"));
+        await client.LookAsync();
+        this.Write("Shop/Box.kimi", Box);
+        var (json, _) = await client.LookAsync(new { place = new { declaration = "Twice" } });
+        var number = Regex.Match(json.GetProperty("message").GetString()!, "^State ([0-9a-f]{12}) ").Groups[1].Value;
+        var declaration = json.GetProperty("place").GetProperty("places").GetProperty("items")[0].GetProperty("declaration").GetString();
+        (json, _) = await client.LookAsync(new { at = number, place = new { declaration } });
+        Assert.Equal((number, 2), (json.GetProperty("state").GetProperty("number").GetString(), json.GetProperty("outline").GetProperty("count").GetInt32()));
+        (json, _) = await client.TryAsync(new { @base = number, edits = new[] { new[] { new { declaration, part = "signature", @new = "struct Once<T>" } } } });
+        Assert.Equal(number, json.GetProperty("state").GetProperty("from").GetString());
+        Assert.Equal("Box.kimi", Assert.Single((await client.LookAsync()).Json.GetProperty("changed").GetProperty("items").EnumerateArray()).GetProperty("file").GetString());
+
+        for (var i = 0; i < 8; i++)
+        {
+            this.Write("Shop/Box.kimi", $"// {i}\n");
+            (json, _) = await client.LookAsync(i == 7 ? new { place = new { declaration = "Twice" } } : null);
+        }
+
+        Assert.Equal("PlaceNotDecided", json.GetProperty("failure").GetString());
+        Assert.Equal(1, json.GetProperty("released").GetArrayLength());
+    }
+
     // What changed and does not fit is counted, and the next answer on the files names it; the parts of one answer do not go on in it.
     [Fact]
     public async Task ManyChangesAreToldByTheNextAnswers()

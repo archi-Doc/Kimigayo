@@ -61,6 +61,8 @@ internal sealed record TryFailure(TryFailureKind Failure, string Message, Refusa
 
     public StateName[]? States { get; init; }
 
+    public StateName[]? Released { get; init; }
+
     public AnswerList<string>? Projects { get; init; }
 
     public LookedBelow? LookedBelow { get; init; }

@@ -40,6 +40,7 @@ internal sealed class LookTool(ClientStates client)
     /// <exception cref="OperationCanceledException">The call was cancelled.</exception>
     public (string Text, string Json, bool Failed, Action? Sent) Call(JsonElement arguments, CancellationToken stop)
     {
+        Action? sent = null;
         try
         {
             var asked = LookArguments.Read(arguments);
@@ -53,6 +54,7 @@ internal sealed class LookTool(ClientStates client)
             var state = now ? client.StateOf(project.Session.Take(), project) : client.Find(asked.At!, "at", project);
             var (target, debug) = (ClientStates.Target(asked.Target, project, state.Snapshot), asked.Debug == true);
             var kept = client.Held.With(state);
+            sent = () => client.Keep(kept, state, now, []);
             var answer = new LookAnswer
             {
                 State = ClientStates.Describe(state, kept.Held, now, null),
@@ -71,8 +73,9 @@ internal sealed class LookTool(ClientStates client)
         }
         catch (TryException ex)
         {
+            // A failure that names the state is remembered as an answer is, since the client goes on from that; it tells of no change.
             var (text, json) = AnswerPage.Cut(ex.Failure, Words);
-            return (text, json, true, null);
+            return (text, json, true, ex.Failure is { Place: null, Next: null } ? null : sent);
         }
     }
 
@@ -154,7 +157,7 @@ internal sealed class LookTool(ClientStates client)
                 EditReason.ProjectOrLockFile or EditReason.OutsideTheProject => $"{item.File} is no source of the project, and only its sources are shown.",
                 _ => item.Message,
             };
-            return new(new(TryFailureKind.PlaceNotDecided, $"State {answer.State.Number} gives no single place that can be shown.", null, "place") { Place = item with { Failure = TryFailureKind.PlaceNotDecided, Message = message } });
+            return new(new(TryFailureKind.PlaceNotDecided, $"State {answer.State.Number} gives no single place that can be shown.", null, "place") { Place = item with { Failure = TryFailureKind.PlaceNotDecided, Message = message }, Released = answer.Released });
         }
     }
 }

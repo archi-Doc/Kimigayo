@@ -132,7 +132,7 @@ internal static partial class AnswerText
             TryFailureKind.InvalidRequest => $"invalid request ({failure.Reason}, argument \"{failure.Argument}\")",
             TryFailureKind.TooLarge => "too large",
             var kind => $"{Of(kind)} (argument \"{failure.Argument}\")",
-        }).Append(": ").Append(failure.Message).Append('\n').Append(words.Nothing).Append('\n');
+        }).Append(": ").Append(failure.Message).Append('\n').Append(words.Nothing).Append('\n').Append(Of(failure.Released));
         text.Append(failure.Targets is { } targets ? $"Its targets: {string.Join(", ", targets)}.\n" : string.Empty);
         if (failure.States is { } states)
         {

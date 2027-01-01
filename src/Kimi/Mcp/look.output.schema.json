@@ -136,6 +136,7 @@
         "message": { "type": "string" },
         "targets": { "type": "array", "items": { "type": "string" } },
         "states": { "$ref": "#/$defs/states", "description": "Kept states that may be meant, the one last asked for first." },
+        "released": { "$ref": "#/$defs/states", "description": "States that are not kept any more." },
         "projects": {
           "type": "object",
           "required": ["count"],
