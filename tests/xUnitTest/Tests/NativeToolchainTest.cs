@@ -8,6 +8,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Security.AccessControl;
 using System.Security.Cryptography;
+using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -644,6 +645,51 @@ public sealed class NativeToolchainTest : IDisposable
             var names = recorded.Length == 0 ? "no input" : "another input: " + Path.Combine(this.directory, recorded);
             await this.AssertRunRefused(second, $"The latest build record names {names}. Run 'kimi build' first.");
         }
+    }
+
+    // PLAN G4390: a project in a folder whose name holds a '%'. LLVM names the temporary file of an output by a model in which it fills each
+    // '%' with a digit, those of the folder's name too, so LLD looked for a folder that is not there and every row failed at its link. COFF
+    // from a source build and from build --Manifest, and ELF. The executable, alone beside its record, has the access rights that it
+    // inherits from its folder and no other, and nothing of the link stays in the system's temporary folder.
+    [Theory]
+    [InlineData("build")]
+    [InlineData("manifest")]
+    [InlineData("ELF")]
+    [SupportedOSPlatform("windows")]
+    public async Task AFolderNamedWithAPercentSignIsBuiltIn(string how)
+    {
+        Assert.SkipUnless(Repository.NativeBuilds, Repository.NoNativeBuilds);
+        var folder = Directory.CreateDirectory(Path.Combine(this.directory, "100% done")).FullName;
+        ArtifactPaths paths;
+        if (how == "ELF")
+        {
+            paths = LinuxPair.Publish(TargetProfile.Linux, folder, "::Kimi.Console.writeLine(\"Hello\")", "O2");
+            await LinuxPair.Build(paths);
+        }
+        else
+        {
+            var name = "A" + Guid.NewGuid().ToString("N");
+            File.WriteAllText(Path.Combine(folder, name + ".kimi"), "::Kimi.Console.writeLine(\"Hello\")");
+            var project = this.Load(Path.Combine(folder, name + ".kimi"));
+            paths = ArtifactPaths.Create(project, TargetProfile.Windows);
+            if (how == "manifest")
+            {
+                Assert.True(await project.Generate(TestContext.Current.CancellationToken), this.console.Text);
+                await NativeToolchain.BuildManifest(paths.Manifest, (_, _) => { }, TestContext.Current.CancellationToken);
+            }
+            else
+            {
+                Assert.True(await project.Build(TestContext.Current.CancellationToken), this.console.Text);
+            }
+
+            Assert.Equal(0, await project.Run(TestContext.Current.CancellationToken));
+            Assert.Empty(Directory.GetFiles(Path.GetTempPath(), name + "*"));
+        }
+
+        using var record = JsonDocument.Parse(File.ReadAllText(paths.Record));
+        Assert.Equal("linked", record.RootElement.GetProperty("status").GetString());
+        Assert.Equal(ArtifactFiles.Hash(paths.Executable), record.RootElement.GetProperty("executableSha256").GetString());
+        Assert.Empty(new FileInfo(paths.Executable).GetAccessControl().GetAccessRules(includeExplicit: true, includeInherited: false, typeof(SecurityIdentifier)));
     }
 
     // PLAN G983 (form J): a build record that is not the JSON its reader expects (a field missing or of another kind, or not an object)

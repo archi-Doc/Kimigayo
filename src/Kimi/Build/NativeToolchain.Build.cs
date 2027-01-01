@@ -810,16 +810,28 @@ internal static partial class NativeToolchain
         // executable's extension; another format is a broken contract) to Run's private file, so neither a failed link nor any failure
         // before the commit publishes it, then the record's linked state, naming the private file's hash, which Run's commit publishes
         // before the file. LLD opens the held object and each held library by its path, for reading, which the holds admit (StagedHold,
-        // Intermediates).
+        // Intermediates). LLD writes the image to a file of the private name in the system's temporary folder, which no other build has and
+        // which ends here: LLVM fills each '%' of an output's path with a digit when it names its temporary file, so LLD cannot write below
+        // a folder such as "100% done" (PLAN G4390). The image is copied, not moved, so the executable has its own folder's access rights.
         private void Link(Tatara tatara, string obj, string? script, List<StagedLibrary> libraries, string undefined, string executable)
         {
+            var image = Path.Combine(Path.GetTempPath(), Path.GetFileName(executable));
             var line = this.row.Format switch
             {
-                "COFF" => this.CoffLine(obj, libraries, executable),
-                "ELF" => ElfLine(LinkManifest.Text(this.manifest, "entry"), script, obj, libraries, executable),
+                "COFF" => this.CoffLine(obj, libraries, image),
+                "ELF" => ElfLine(LinkManifest.Text(this.manifest, "entry"), script, obj, libraries, image),
                 _ => throw new InvalidOperationException($"No link writer for the executable format '{this.row.Format}'."),
             };
-            tatara.Link(this.context, line);
+            try
+            {
+                tatara.Link(this.context, line);
+                File.Copy(image, executable);
+            }
+            finally
+            {
+                File.Delete(image);
+            }
+
             this.context.CancellationToken.ThrowIfCancellationRequested();
             this.record["status"] = "linked";
             this.record["executable"] = Path.GetFileName(this.paths.Executable);
