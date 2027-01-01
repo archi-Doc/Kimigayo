@@ -27,13 +27,11 @@ struct Wrapper<T>
         public func read(self: ref/Self) -> T.(Source).Element
             return self.value.read()
 
-func readTwice<T>(source: ref/T) -> (T.(Source).Element, T.(Source).Element)
-    T is Source
+func readTwice<T is Source>(source: ref/T) -> (T.(Source).Element, T.(Source).Element)
     let first: T.(Source).Element = source.read()
     return (first, source.read())
 
-func readNumber<T>(source: ref/T) -> i32
-    T is Source
+func readNumber<T is Source>(source: ref/T) -> i32
     T.(Source).Element is i32
     return source.read()
 

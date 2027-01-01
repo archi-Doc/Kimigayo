@@ -69,16 +69,15 @@ let y = choose<Option<string>>(.None, .Some("a"))
 
 ### 8.2.1. Constraint clauses
 
-A **Constraint Clause** `subject is requirement` states a condition; all clauses of a declaration's **Constraints** must hold, and the body may use what they prove. A subject is a generic parameter, a pair binder or target, a Type written without Type arguments (a name, a primitive Type or a path such as `Self.Inner`), `Self` or an associated-Type projection (Appendix F's `ConstraintSubject`), as the requirement's role permits; a path that writes Type arguments is a subject only as an associated-Type projection (`D<Z>.Item`), never as a nested Type reached through them (`W<Z>.Inner`, [§9.7.3](09-names-signatures-and-access.md#973-nested-types-and-associated-projections)), and any other Type, such as `Option<U>`, is no subject. Each declaration kind restricts subjects ([§7.5](07-functions-and-callable-values.md#75-function-constraints)). A declaration's **Constraint region** holds its Constraint Clauses and Origin clauses: a body's leading region ([§7.5](07-functions-and-callable-values.md#75-function-constraints)), a struct or enum fragment's leading Constraint items ([§6.1.2](06-declarations-and-containers.md#612-container-fragments)) and a function requirement's indented region ([§8.4.2](#842-function-requirements)). A `when` condition list (the comma-separated ConformanceConditions `P` of [§8.8.1](#881-conditions-and-implementation-blocks)) holds Constraint Clauses alone. A requirement names a Contract ([§8.4](#84-contracts)) or another capability, a complete Type ([§8.2.3](#823-type-identity-and-identity-premises)), or for a pair binder a Semantics or Semantics category ([§3.3](03-types-and-values.md#33-semantics)).
+A **Constraint Clause** `subject is requirement` states a condition; all clauses of a declaration's **Constraints** must hold, and the body may use what they prove. A subject is a generic parameter, a pair binder or target, a Type written without Type arguments (a name, a primitive Type or a path such as `Self.Inner`), `Self` or an associated-Type projection (Appendix F's `ConstraintSubject`), as the requirement's role permits; a path that writes Type arguments is a subject only as an associated-Type projection (`D<Z>.Item`), never as a nested Type reached through them (`W<Z>.Inner`, [§9.7.3](09-names-signatures-and-access.md#973-nested-types-and-associated-projections)), and any other Type, such as `Option<U>`, is no subject. Each declaration kind restricts subjects ([§7.5](07-functions-and-callable-values.md#75-function-constraints)). Of a declaration's own Constraints (a `when` condition is none), a clause whose subject is an ordinary Type slot of that declaration, no pair's binder or target and no length slot, stands on the slot, `<T is R>`, and only there; elsewhere it is a misplaced-Constraint error, which ends no leading region ([§7.5](07-functions-and-callable-values.md#75-function-constraints)). A slot takes one requirement: several are joined by `and`; a `not` that comes first, or an `or` that is one of them, then takes parentheses ([§8.2.2](#822-requirement-expressions)). It is the same Constraint as anywhere else, and may name every parameter of the list, earlier or later, and every Origin that the declaration's other Constraints see. Two kinds stay in the Constraint region, since a header cannot hold them: a clause with an effect list ([§8.11.4](#8114-callable-effect-bounds)) and one below a compile-time directive of that region ([§19.1](19-compile-time-directives.md#191-placement-and-structure)). A declaration's **Constraint region** holds its other Constraint Clauses and its Origin clauses: a body's leading region ([§7.5](07-functions-and-callable-values.md#75-function-constraints)), a struct or enum fragment's leading Constraint items ([§6.1.2](06-declarations-and-containers.md#612-container-fragments)), a Contract's clauses among its items and a function requirement's indented region ([§8.4.2](#842-function-requirements)). A `when` condition list (the comma-separated ConformanceConditions `P` of [§8.8.1](#881-conditions-and-implementation-blocks)) holds Constraint Clauses alone. A requirement names a Contract ([§8.4](#84-contracts)) or another capability, a complete Type ([§8.2.3](#823-type-identity-and-identity-premises)), or for a pair binder a Semantics or Semantics category ([§3.3](03-types-and-values.md#33-semantics)).
 
-A struct or enum declares its Constraints before its members, an enum's Cases included; conditional conformances appear at member positions ([§8.8](#88-conditional-conformance)). In a Type declaration, `Self is C` declares conformance ([§8.6.1](#861-conformance-declarations-and-identity)); compiler-intrinsic Contracts and the one negated `Self` clause are covered by [§8.7.1](#871-compiler-intrinsic-contracts).
+The Constraint region of a struct or enum stands before its members, an enum's Cases included; conditional conformances appear at member positions ([§8.8](#88-conditional-conformance)). In a Type declaration, `Self is C` declares conformance ([§8.6.1](#861-conformance-declarations-and-identity)); compiler-intrinsic Contracts and the one negated `Self` clause are covered by [§8.7.1](#871-compiler-intrinsic-contracts).
 
 ```kimi
 contract Describe
     func describe(self: ref/Self) -> string
 
-struct Labeled<T>
-    T is Describe
+struct Labeled<T is Describe>
     Self is Describe         // Labeled<T> conforms; nothing is derived from T is Describe.
     var value: T
     public func describe(self: ref/Self) -> string => self.value.describe()
@@ -132,8 +131,7 @@ struct Box {origin c}
     public var v: ref{c}/i32
     public init(v: ref{c}/i32) => self.v = v
     public func put(self: uniq/Self, e: ref{c}/i32) => self.v = e
-func store<B, E>(b: uniq/B, e: E)
-    B is Hold<E>
+func store<B is Hold<E>, E>(b: uniq/B, e: E)
     b.put(e@move)
 contract Same<E>
     func same(self: ref/Self, e: E) -> bool
@@ -142,8 +140,7 @@ struct Key {origin c}
     public let v: ref{c}/i32
     public init(v: ref{c}/i32) => self.v = v
     public func same(self: ref/Self, e: ref{c}/i32) -> bool => self.v@follow == e@follow
-func ask<B, E>(b: ref/B, e: E) -> bool
-    B is Same<E>
+func ask<B is Same<E>, E>(b: ref/B, e: E) -> bool
     return b.same(e@move)
 func example()
     let one: i32 = 1
@@ -185,38 +182,28 @@ contract Together: Picker
     associate Both{origin k}
     associate Picker.Out{origin o, origin p} is Self.(Together).Both{o and p}   // Valid: Out{a, b} and Out{b, a} have one equivalent.
 
-func walk<C, J>(x: ref/C, y: ref/C) -> (J, J)
-    C is Iterable
+func walk<C is Iterable, J>(x: ref/C, y: ref/C) -> (J, J)
     C.(Iterable).IteratorType{x} is J
     C.(Iterable).IteratorType{y} is J       // Valid: x's and y's are two given Origins.
     return (x.iterate(), y.iterate())
 ```
 
 ```kimi
-func same<T, U>(value: U) -> i32
-    T is Option<U>
-    T is Option<i32>
+func same<T is Option<U> and Option<i32>, U>(value: U) -> i32
     return value                    // Valid: U is i32.
 
-func conflict<T, U>(value: T) -> i32
-    T is Option<U>
-    T is Array<U>                   // Error: two different nominal Types are identified.
+func conflict<T is Option<U> and Array<U>, U>(value: T) -> i32   // Error: two different nominal Types are identified.
     return 0
 
-func otherView<T, U>(first: ref/U, second: ref/i32, value: T) -> i32
-    T is ref{first}/U
-    T is ref{second}/i32            // Error: first's and second's Origins are not proven equal; a repair adds first outlives second and second outlives first.
+func otherView<T is ref{first}/U and ref{second}/i32, U>(first: ref/U, second: ref/i32, value: T) -> i32
+    // Error: first's and second's Origins are not proven equal; a repair adds first outlives second and second outlives first.
     return 0
 
-func independent<T, U>(left: T, right: U) -> i32
-    T is Source
-    U is Source
+func independent<T is Source, U is Source>(left: T, right: U) -> i32
     T.(Source).Element is U.(Source).Element
     return 0                        // The Elements are one Type; T and U are not.
 
-func cyclic<T, U>(value: T) -> i32
-    T is Option<U>
-    U is Option<T>                  // Error: T would contain itself.
+func cyclic<T is Option<U>, U is Option<T>>(value: T) -> i32   // Error: T would contain itself.
     return 0
 ```
 
@@ -230,14 +217,11 @@ struct Opt<A>
     Self is HasItem when A is Marker
         associate HasItem.Item is A
 
-func selfSupported<V, W>(value: V) -> i32
-    W is Marker
-    W is Opt<V>.(HasItem).Item     // Valid: the head selects A, so W is V, and W is Marker proves the evidence's V is Marker.
-    return 0
+func selfSupported<V, W is Marker and Opt<V>.(HasItem).Item>(value: V) -> i32
+    return 0   // Valid: the head selects A, so W is V, and W is Marker proves the evidence's V is Marker.
 
-func throughEvidence<T, V>(item: T.(HasItem).Item) -> V
-    T is HasItem                   // The projection's evidence; callers prove it, and with it the condition.
-    T is Opt<V>
+// T is HasItem is the projection's evidence; callers prove it, and with it the condition.
+func throughEvidence<T is HasItem and Opt<V>, V>(item: T.(HasItem).Item) -> V
     return item@move               // Valid: T.(HasItem).Item is V.
 ```
 
@@ -250,8 +234,7 @@ struct Other
     public var v: i32
     public init(v: i32) => self.v = v
 
-func needNotCall<F, X>(f: ref/F)
-    F is not Callable<(X) -> i32>
+func needNotCall<F is not Callable<(X) -> i32>, X>(f: ref/F)
     ()
 
 func distinct<s/T>(f: ref/((s/Leaf) -> i32))
@@ -303,21 +286,17 @@ A rule that requires each of several judgments, such as a declaration's clauses 
 **Closed world.** Unbound Types and unresolved prerequisites are never negative results. Absence of a conformance is Refuted only when every applicable path (declaration, inherited and conditional conformances, prerequisites) is complete and ruled out; a failed lookup proves nothing. A constructed Type with unbound arguments has only the paths its head declares or inherits, so when none of them can conform, as when `Option` declares no conformance to `Mark`, `Option<U> is Mark` is Refuted for every `U`. A primitive Type's conformances are fixed (intrinsic capabilities and built-in comparison, formatting, Position and arithmetic, [§13.3.3](13-operators-and-assignment.md#1333-arithmetic-contracts)), so its conformance to any other resolved Contract is Refuted.
 
 ```kimi
-func pick<T>(value: T) -> T
-    T is Copy or Describe
+func pick<T is Copy or Describe>(value: T) -> T
     return value     // Error: Copy or Describe does not prove Copy, so value needs @move.
 ```
 
 ```kimi
 contract Mark
 
-func needNotMark<V>(v: ref/V)
-    V is not Mark
+func needNotMark<V is not Mark>(v: ref/V)
     ()
 
-func refuted<T, U>(x: ref/T)    // Error: Option declares no Mark conformance, so Option<U> is Mark is Refuted for every U.
-    T is Option<U>
-    T is Mark
+func refuted<T is Option<U> and Mark, U>(x: ref/T)   // Error: Option declares no Mark conformance, so Option<U> is Mark is Refuted for every U.
     ()
 
 func closed<U>(x: ref/Option<U>)
@@ -345,8 +324,7 @@ contract ByRank: Lister
 struct Table<I, K>
     Self is ByRow when I is Keyed
     Self is ByRank when K is Keyed
-struct Page<D>
-    D is Lister
+struct Page<D is Lister>
 
 struct Name {origin p}
     Self is Keyed                                               // Publishes p outlives static.
@@ -361,8 +339,7 @@ struct Book {origin p}
     Self is Keyed                                               // though Table's second way proves this without a condition.
     associate Keyed.Key is Option<Page<Table<Chapter{p}, Name{static}>>>
 
-func only<K>(k: Option<K>)
-    K is Keyed
+func only<K is Keyed>(k: Option<K>)
     _ = k@move
 func good(late: Option<Late{static}>)
     only(late@move)               // Valid
@@ -385,8 +362,7 @@ contract Number: Addable<Self>
 
 contract Entity
     associate Watcher is Store<Self>.Observer    // Valid: T is Entity belongs to Store, not to Observer.
-struct Store<T>
-    T is Entity
+struct Store<T is Entity>
     public contract Observer
 ```
 
@@ -394,9 +370,7 @@ struct Store<T>
 contract Keyed<K>
     associate Entry
 
-func grow<T, U>(value: ref/T) -> ()
-    U is Keyed<T>
-    T is Option<U.(Keyed<T>).Entry>        // Error: T has no finite expansion.
+func grow<T is Option<U.(Keyed<T>).Entry>, U is Keyed<T>>(value: ref/T) -> ()   // Error: T has no finite expansion.
     ()
 ```
 
@@ -415,7 +389,7 @@ func peek<s/T>(value: s/T) -> i32
 
 ### 8.4.1. Contract declarations
 
-A **Contract** is a Declaration Container declared with `contract` that defines a capability through function requirements, Property requirements, associated Types and Constraints, with no implementations or storage. `Self` denotes the conforming Type. Contracts are static; runtime Contract Views are [§8.12](#812-runtime-contracts). A Contract may declare Type parameters (not Origin or length parameters) and inherits its enclosing environment ([§6.1.3](06-declarations-and-containers.md#613-inherited-environments-and-declaration-references)). `Indexable<isize>` and `Indexable<string>` are distinct bound Contract references ([§8.6.1](#861-conformance-declarations-and-identity)).
+A **Contract** is a Declaration Container declared with `contract` that defines a capability through function requirements, Property requirements, associated Types and Constraints, with no implementations or storage. `Self` denotes the conforming Type. Contracts are static; runtime Contract Views are [§8.12](#812-runtime-contracts). A Contract may declare Type parameters (not Origin or length parameters), each with a requirement on the slot where it has one ([§8.2.1](#821-constraint-clauses)), and inherits its enclosing environment ([§6.1.3](06-declarations-and-containers.md#613-inherited-environments-and-declaration-references)). `Indexable<isize>` and `Indexable<string>` are distinct bound Contract references ([§8.6.1](#861-conformance-declarations-and-identity)).
 
 ```kimi
 contract Source
@@ -435,7 +409,7 @@ contract Indexable<Key>
 
 ### 8.4.2. Function requirements
 
-A function requirement has a Name, optional generic parameters, an optional Origin header ([§15.3.4](15-ownership-and-lifetime-analysis.md#1534-names-scope-and-quantification)), an optional task slot ([§24.2.1](24-suspension-and-asynchronous-tasks.md#2421-form)), typed parameters (receiver shorthand: [§7.3](07-functions-and-callable-values.md#73-receivers)) and an optional result Type; an omitted result is Unit. With a receiver it is an instance function, otherwise a Type function. An optional indented region after the header holds its own Constraint Clauses, Origin clauses ([§15.3.3](15-ownership-and-lifetime-analysis.md#1533-declaration-attached-relations)) and effect clauses ([§8.11.1](#8111-declarations)), with subjects rooted in its own or the Contract's generic parameters ([§7.5](07-functions-and-callable-values.md#75-function-constraints)). These are premises for compatibility ([§8.6.3](#863-implementation-matching)), not added to the implementation.
+A function requirement has a Name, optional generic parameters, an optional Origin header ([§15.3.4](15-ownership-and-lifetime-analysis.md#1534-names-scope-and-quantification)), an optional task slot ([§24.2.1](24-suspension-and-asynchronous-tasks.md#2421-form)), typed parameters (receiver shorthand: [§7.3](07-functions-and-callable-values.md#73-receivers)) and an optional result Type; an omitted result is Unit. With a receiver it is an instance function, otherwise a Type function. An optional indented region after the header holds its own Constraint Clauses that stand on no slot ([§8.2.1](#821-constraint-clauses)), Origin clauses ([§15.3.3](15-ownership-and-lifetime-analysis.md#1533-declaration-attached-relations)) and effect clauses ([§8.11.1](#8111-declarations)), with subjects rooted in its own or the Contract's generic parameters ([§7.5](07-functions-and-callable-values.md#75-function-constraints)). The requirement's Constraints, on its slots and here, are premises for compatibility ([§8.6.3](#863-implementation-matching)), not added to the implementation.
 
 - Same-name requirements with receivers in one Contract, inherited ones included, share one receiver shape ([§7.3](07-functions-and-callable-values.md#73-receivers)); all same-name requirements share one task-slot shape ([§24.2.3](24-suspension-and-asynchronous-tasks.md#2423-not-a-parameter-one-shape-per-function-group)).
 - Requirements allow the `!` boundary ([§7.2](07-functions-and-callable-values.md#72-parameters)) but no defaults. A call through a requirement supplies every ordinary argument under the requirement's name-omission permissions.
@@ -443,8 +417,7 @@ A function requirement has a Name, optional generic parameters, an optional Orig
 
 ```kimi
 contract Factory
-    func create<T>(value: T) -> Self
-        T is Copy
+    func create<T is Copy>(value: T) -> Self
 ```
 
 ### 8.4.3. Refinement
@@ -468,7 +441,7 @@ An associated Type denotes a complete Type. Binding, projecting or expanding it 
 
 In a conforming Type, `associate C.X is R` specifies `X` when conjunction elimination ([§8.3.2](#832-proof-rules)) of `R` yields a Type-identity atom; otherwise it leaves `X` to be specified elsewhere or inferred ([§8.5.5](#855-inference)). In both cases the completed Type must satisfy all of `R`. A specification's identity atoms and the identity Constraints of the Contract and its ancestors are premises only for determining the conforming definition's undetermined associated Types ([§8.5.5](#855-inference)), decomposition included ([§8.2.3](#823-type-identity-and-identity-premises)); any other consequence, an identity between Types without an undetermined associated Type (two inputs, or an input and a concrete Type), is an obligation of the conformance, checked and never assumed. Each associated Type of a conformance is determined uniquely on each path by specifications, identity Constraints, inherited bindings or inference, as one Type of the path's head scope ([§8.2.3](#823-type-identity-and-identity-premises)): a specification denotes the Type it names there, and decomposition and inference's comparison and extraction of evidence ([§8.5.5](#855-inference)) read that scope's identity, with the path's frozen premises and the bindings that projections select, never the block's or the Type's judgments, which govern only the block's members and the Type's uses; one left undetermined is an error.
 
-**Qualification.** `C` in `associate C.Element` is a direct conformance or an ancestor, with its Type arguments. The unqualified form is valid only when one associated Type with that name is available across the Type's conformances, inherited ones included ([§8.6.2](#862-inherited-conformance)), and their ancestors (paths to one declaration with equal bindings count once, [§8.9.2](#892-merging-paths-and-cycles)); `C<i32>.Element` and `C<i64>.Element` need qualifiers when both are available.
+**Qualification.** `C` in `associate C.Element` is a direct or inherited conformance or an ancestor of one, with its Type arguments. The unqualified form is valid only when one associated Type with that name is available across the Type's conformances, inherited ones included ([§8.6.2](#862-inherited-conformance)), and their ancestors (paths to one declaration with equal bindings count once, [§8.9.2](#892-merging-paths-and-cycles)); `C<i32>.Element` and `C<i64>.Element` need qualifiers when both are available.
 
 ```kimi
 contract Destination
@@ -516,13 +489,11 @@ contract Part
 contract IntPart: Part
     Self.(Part).Y is i32
 
-struct Held<A>
-    A is Part
+struct Held<A is Part>
     Self is Holder when A is IntPart
         associate Holder.Item is i32           // Item is i32 wherever the head selects Held<A>.
 
-struct Kept<A>
-    A is Part
+struct Kept<A is Part>
     Self is Holder when A is IntPart
         associate Holder.Item is A.(Part).Y    // Item is A.(Part).Y: i32 only where A is IntPart is proven.
 ```
@@ -531,15 +502,13 @@ Inside both blocks `i32` and `A.(Part).Y` are one Type, but a specification is r
 
 ### 8.5.2. Projections
 
-`T.(C).Element` is the associated Type of `T`'s conformance to the bound Contract reference `C`; `T.(C).LentItem{a}` applies Origin arguments. `T.Element` is valid outside a Contract only when the associated Type is unique under the available Constraints; inside a Contract a short name means its own or inherited one. `C` is found by the Contract Reference role ([§9.2](09-names-signatures-and-access.md#92-namespaces-and-lookup-roles)), and `T.C.Element` is an ordinary path. Conformance evidence is required and never found by name search: `T is C` must be Proven where the projection is written, by any rule of [§8.3.2](#832-proof-rules) (a premise, a refinement or a verified conformance, a conditional one proving its conditions, [§8.8.2](#882-verification-and-use)), and the evidence never decides which Type the projection is ([§8.2.3](#823-type-identity-and-identity-premises)). Once Proven, it also proves `C`'s own and inherited Constraints ([§8.3.2](#832-proof-rules)), so the projection does not query them again; the qualifiers and arguments written in `C` are judged as in any other path ([§9.7.1](09-names-signatures-and-access.md#971-bound-container-paths)). The base may be a Core, a parameter, `Self` or another projection. A projection is a Type that keeps its Semantics. A function's leading Constraints apply to the projections of its signature ([§7.5](07-functions-and-callable-values.md#75-function-constraints)). Distinct successful interpretations are ambiguous.
+`T.(C).Element` is the associated Type of `T`'s conformance to the bound Contract reference `C`; `T.(C).LentItem{a}` applies Origin arguments. `T.Element` is valid outside a Contract only when the associated Type is unique under the available Constraints; inside a Contract a short name means its own or inherited one. `C` is found by the Contract Reference role ([§9.2](09-names-signatures-and-access.md#92-namespaces-and-lookup-roles)), and `T.C.Element` is an ordinary path. Conformance evidence is required and never found by name search: `T is C` must be Proven where the projection is written, by any rule of [§8.3.2](#832-proof-rules) (a premise, a refinement or a verified conformance, a conditional one proving its conditions, [§8.8.2](#882-verification-and-use)), and the evidence never decides which Type the projection is ([§8.2.3](#823-type-identity-and-identity-premises)). Once Proven, it also proves `C`'s own and inherited Constraints ([§8.3.2](#832-proof-rules)), so the projection does not query them again; the qualifiers and arguments written in `C` are judged as in any other path ([§9.7.1](09-names-signatures-and-access.md#971-bound-container-paths)). The base may be a Core, a parameter, `Self` or another projection. A projection is a Type that keeps its Semantics. A function's Constraints apply to the projections of its signature ([§7.5](07-functions-and-callable-values.md#75-function-constraints)). Distinct successful interpretations are ambiguous.
 
 ```kimi
-func readOne<T>(source: ref/T) -> T.(Source).Element
-    T is Source
+func readOne<T is Source>(source: ref/T) -> T.(Source).Element
     return source.read()
 
-func readInt<T>(source: ref/T) -> i32
-    T is Source
+func readInt<T is Source>(source: ref/T) -> i32
     T.(Source).Element is i32
     return source.read()
 ```
@@ -622,14 +591,12 @@ contract Two
     func a(self: ref/Self) -> Z
     func b(self: ref/Self) -> Z
 
-struct Mixed<A>
-    A is IntSource
+struct Mixed<A is IntSource>
     Self is Two                                     // Error: Z's evidence is A.(Source).Element and i32, one Type only under A is IntSource.
     public func a(self: ref/Self) -> A.(Source).Element => $abort("unused")
     public func b(self: ref/Self) -> i32 => 0
 
-struct Fixed<A>
-    A is IntSource
+struct Fixed<A is IntSource>
     Self is Two
     associate Two.Z is i32                          // Valid: a's result is compatible with i32 in the conformance scope.
     public func a(self: ref/Self) -> A.(Source).Element => $abort("unused")
@@ -671,8 +638,7 @@ struct Two {origin a, origin b}
     public let y: ref{b}/i32
     public func mk(self: ref/Self) -> Option<ref{b}/ref{a}/i32> => .None
 
-func use<T>(t: ref/T) -> i32
-    T is Maker
+func use<T is Maker>(t: ref/T) -> i32
     let m = t.mk()
     return 0
 
@@ -701,8 +667,7 @@ struct S {origin a, origin b}
 func member(p: ref/i32, q: ref/i32, s: ref/S{a: p, b: q}) -> i32
     return s.plain()                                       // Valid: no use of the conformance.
 
-func tagged<E, T>(t: ref/T, e: Option<E>) -> i32
-    T is Tagged<E>
+func tagged<E, T is Tagged<E>>(t: ref/T, e: Option<E>) -> i32
     return t.n()
 
 func used(p: ref/i32, q: ref/i32, s: ref/S{a: p, b: q}) -> i32
@@ -713,7 +678,7 @@ func used(p: ref/i32, q: ref/i32, s: ref/S{a: p, b: q}) -> i32
 
 ### 8.6.2. Inherited conformance
 
-A verified conformance of `B` to `C` is inherited by `D : B` only when its mapping satisfies every requirement with the requirement-side `Self` replaced by `D`. `D` inherits from its direct base `B` alone, and only a conformance that `B` has, declared or inherited: one that `B` does not have is not inherited past it from a base of `B`. The inherited conformance publishes the base's conditions, with the base-path substitutions applied, and what [§8.6.1](#861-conformance-declarations-and-identity) makes a conformance publish, with `D` for the requirement-side `Self`. A member declared in `A` keeps `A` as its implementation-side `Self`, even through `A -> B -> D`, with the base-path substitutions applied. Only an eligible borrowed receiver may use base-subobject projection ([§9.6.1](09-names-signatures-and-access.md#961-base-subobject-receiver-projection)); other parameters gain no base conversion, and owning receivers no slicing. Projected calls require ObjectCallCompatible Proven ([§12.7](12-expressions.md#127-object-receiver-compatibility)).
+A verified conformance of `B` to `C` is inherited by `D : B` only when its mapping satisfies every requirement with the requirement-side `Self` replaced by `D`. `D` inherits from its direct base `B` alone, and only a conformance that `B` has, declared or inherited: one that `B` does not have is not inherited past it from a base of `B`. The inherited conformance publishes the base's conditions, with the base-path substitutions applied, and what [§8.6.1](#861-conformance-declarations-and-identity) makes a conformance publish, with `D` for the requirement-side `Self`. A member declared in `A` keeps `A` as its implementation-side `Self`, even through `A -> B -> D`, with the base-path substitutions applied. Only an eligible borrowed receiver may use base-subobject projection ([§9.6.1](09-names-signatures-and-access.md#961-base-subobject-receiver-projection)); other parameters gain no base conversion, and owning receivers no slicing. Projected calls require ObjectCallCompatible Proven ([§12.7](12-expressions.md#127-object-receiver-compatibility)). For a projected `objref/Self` or `objuniq/Self` receiver, the conformance scope ([§8.8.2](#882-verification-and-use)) must also prove `D is Owned` ([§6.4.5](06-declarations-and-containers.md#645-receiver-safety)).
 
 | Requirement shape | Inherited by `D` |
 | --- | --- |
@@ -723,7 +688,7 @@ A verified conformance of `B` to `C` is inherited by `D : B` only when its mappi
 | An owning `Self` receiver | No |
 | `Self.Element` normalizing to the same Type | Yes |
 
-A failed path does not invalidate `D`; `D`'s conformance is Refuted only when every explicit, conditional and refinement path is proven to fail, and successful paths must agree ([§8.9.2](#892-merging-paths-and-cycles)). A path that fails only by conditions required where [§8.3.3](#833-recursion-and-finality) counts a path that leads back is Unknown. An explicit conformance of `D` uses ordinary lookup, and same-named declarations do not replace inherited mappings.
+A failed path does not invalidate `D`; `D`'s conformance is Refuted only when every explicit, conditional and refinement path is proven to fail, and successful paths must agree ([§8.9.2](#892-merging-paths-and-cycles)). A path that fails only by conditions required where [§8.3.3](#833-recursion-and-finality) counts a path that leads back is Unknown. An explicit conformance of `D` uses ordinary lookup, and same-named declarations do not replace inherited mappings. An associated-Type specification of `D` ([§8.5.1](#851-declaration-and-specification)) outside a conditional block belongs only to the conformance to its `C` that `D` declares, itself or through a child Contract. Where `D` declares none to that bound reference, it only checks the inherited one: the inherited binding stays and must satisfy all of `R` under that conformance's conditions, and `D`'s conformance publishes the Origin conditions of the evidence, nothing else ([§8.6.1](#861-conformance-declarations-and-identity)). Where `D` does not inherit it either, the specification is an error.
 
 ```kimi
 contract Same
@@ -756,7 +721,7 @@ One implementation may satisfy several requirements, including requirements of d
 
 Bounds are checked against each implementation's effect summary ([§15.6.4](15-ownership-and-lifetime-analysis.md#1564-calls)), with destruction as in [§16.3.3](16-scope-exit-and-destruction.md#1633-handles-and-object-release); an effect the summary cannot classify is a conflict, never an empty effect. Bounds are checked when [§8.11.3](#8113-checking-and-use) states. Origin contracts use [§15.3.7](15-ownership-and-lifetime-analysis.md#1537-contract-comparison). Compatibility inserts no conversion, Copy, Borrow or erasure, and a failure is a conformance error, never a reason to try another implementation. Properties and accessor witnesses follow [§11.9](11-properties.md#119-contract-property-requirements) and [§12.7](12-expressions.md#127-object-receiver-compatibility).
 
-**Loans that a caller is not told of.** An implementation passes on no Loan that a call of its requirement need not: it is an error where [§15.6.4](15-ownership-and-lifetime-analysis.md#1564-calls), read with the implementation's input Types, passes Loans from an Origin `a` to an Origin `c`, and read with the requirement's as written, for some caller, does not. So where the Type at a projection has a function `(ref{x}/Array<i32>) -> ref{u}/i32`, the requirement states that `x` outlives `u`. The signatures alone are asked.
+**Loans that a caller is not told of.** An implementation passes on no Loan that a call of its requirement need not: it is an error where [§15.6.4](15-ownership-and-lifetime-analysis.md#1564-calls), read with the implementation's input Types, passes Loans from an Origin `a` to an Origin `c`, and read with the requirement's as written, for some caller, does not. So where the Type at a projection has a function `(ref{x}/Array<i32>) -> ref{u}/i32`, the requirement states that `x` outlives `u`. Where the requirement passes a Loan from `a` to `c` only by what [§15.6.4](15-ownership-and-lifetime-analysis.md#1564-calls) says of a projection, one that is unresolved as the requirement writes it, this counts here only if the premises of the conformance scope ([§8.8.2](#882-verification-and-use)) prove that `a` outlives `c`, or if the implementation too passes it only so, by a projection that stays unresolved there; else a caller may know the projection as a Type that does not hold `a`, such as `i32`. The signatures alone are asked.
 
 ```kimi
 contract Desk
@@ -805,8 +770,7 @@ contract K
 contract C
     associate Item is K
 
-struct Box<T>
-    T is C
+struct Box<T is C>
     Self is K
 
 struct S
@@ -816,8 +780,7 @@ struct S
 contract D
     associate Item
 
-struct Cell<T>
-    T is D
+struct Cell<T is D>
 
 struct R
     Self is D                    // Valid: Cell<R> is judged where it is written, after R is D holds.
@@ -851,13 +814,10 @@ contract ResetA
 contract ResetB
     func reset(self: uniq/Self)
 
-func resetA<T>(x: uniq/T)
-    T is ResetA
+func resetA<T is ResetA>(x: uniq/T)
     x.reset()          // Valid: only ResetA.reset is available.
 
-func resetBoth<T>(x: uniq/T)
-    T is ResetA
-    T is ResetB
+func resetBoth<T is ResetA and ResetB>(x: uniq/T)
     x.reset()          // Error: ResetA.reset and ResetB.reset are distinct requirements.
 ```
 
@@ -916,8 +876,7 @@ struct Parser
     Self is not ObjectPayload
     public var pos: i32 = 0
 
-func boxed<T>(value: T) -> obj/T
-    T is ObjectPayload
+func boxed<T is ObjectPayload>(value: T) -> obj/T
     return value@move@obj
 
 // let o = boxed(Parser.init())   // Error: Parser is not ObjectPayload.
@@ -947,8 +906,7 @@ A proven `T is PrimitiveInteger` supplies these by refinement ([§8.3.2](#832-pr
 The body is checked once against these capabilities; each instantiation performs the operations of its concrete Type (for example its overflow checks). `T is i8 or u8 or ...` supplies none of this, because proof has no case analysis.
 
 ```kimi
-func sum<T>(values: Range<T, T>) -> T
-    T is PrimitiveInteger
+func sum<T is PrimitiveInteger>(values: Range<T, T>) -> T
     var total: T = 0
     for value in values
         total += value     // -value would be an error: unary - needs a signed Type.
@@ -1013,8 +971,7 @@ struct Slot<T>
     Self is Flag when T is Option<i32>
     var value: T
 
-func plain<T>(value: T) -> i32
-    T is not Flag
+func plain<T is not Flag>(value: T) -> i32
     return 0
 
 func fill<V>(slot: Slot<Array<V>>) -> i32
@@ -1100,12 +1057,10 @@ struct Op<T> {origin o}
     Self is CB when T is Mark
     public let v: ref{o}/T
 
-func useParent<T>(t: ref/T) -> i32
-    T is PA
+func useParent<T is PA>(t: ref/T) -> i32
     return 0
 
-func useChild<T>(t: ref/T) -> i32
-    T is CA
+func useChild<T is CA>(t: ref/T) -> i32
     return 0
 
 func paths(p: ref/i32, q: ref/i32, s: ref/Op<Two{a: p, b: q}>) -> i32
@@ -1126,8 +1081,7 @@ func paths(p: ref/i32, q: ref/i32, s: ref/Op<Two{a: p, b: q}>) -> i32
 **Per-call Origins.** Conformance must hold for every choice of the per-call Origins of `S` ([§15.3.4](15-ownership-and-lifetime-analysis.md#1534-names-scope-and-quantification)); all others, those of captures included, stay fixed. Omitted result Origins follow [§15.4.3](15-ownership-and-lifetime-analysis.md#1543-result-defaults). A result that requires exclusive access keeps the corresponding exclusive Loan.
 
 ```kimi
-func each<F>(names: ref/Array<string>, visit: uniq/F)
-    F is Callable<uniq, (ref{names}/string) -> ()>
+func each<F is Callable<uniq, (ref{names}/string) -> ()>>(names: ref/Array<string>, visit: uniq/F)
     for name in names@follow => visit(name)      // Valid: visit may keep each name as long as names.
 ```
 
@@ -1136,16 +1090,14 @@ struct Prices
     public let milk: i32
     public init(milk: i32) => self.milk = milk
 
-func report<F>(find: ref/F) -> i32
-    F is Callable<(p: ref/Prices, name: ref/string) -> ref{p}/i32>
+func report<F is Callable<(p: ref/Prices, name: ref/string) -> ref{p}/i32>>(find: ref/F) -> i32
     let today = Prices.init(150)
     var name = "milk"
     let price = find(today, name)
     name = "bread"                                // Valid: the result comes from p alone.
     return price@follow
 
-func latest<F>(pick: ref/F) -> i32
-    F is Callable<{origin a} (ref/Array<ref{a}/Prices>) -> ref{a}/i32>
+func latest<F is Callable<{origin a} (ref/Array<ref{a}/Prices>) -> ref{a}/i32>>(pick: ref/F) -> i32
     let today = Prices.init(150)
     var best = today.milk@ref
     if true
@@ -1159,8 +1111,7 @@ func latest<F>(pick: ref/F) -> i32
 **Several Constraints.** The distinct normalized signatures of the Callable Constraints on `F` are the call's candidates, each with the weakest receiver declared with it. The call is an error unless they share one receiver, task-slot shape ([§24.2.3](24-suspension-and-asynchronous-tasks.md#2423-not-a-parameter-one-shape-per-function-group)) and parameter acquisition shape ([§7.4](07-functions-and-callable-values.md#74-parameter-acquisition-shape)); they are then compared under [§10.1](10-overload-resolution-and-inference.md#101-candidate-applicability) and [§10.4](10-overload-resolution-and-inference.md#104-best-candidate). Different signatures are not contradictory evidence ([§8.3.2](#832-proof-rules)); a Type bound to `F` must satisfy each of them. Callable effect bounds are defined in [§8.11.4](#8114-callable-effect-bounds).
 
 ```kimi
-func applyTwice<F>(value: i32, transform: uniq/F) -> i32
-    F is Callable<uniq, (i32) -> i32>
+func applyTwice<F is Callable<uniq, (i32) -> i32>>(value: i32, transform: uniq/F) -> i32
     let first = transform(value)
     return transform(first)
 
@@ -1180,7 +1131,7 @@ An **effect bound** is a guarantee about what a call may access, which every con
 Bounds are declared in four positions (grammar: `EffectClause`, `EffectSpecification`, [§F.6](appendices/F-syntax-summary.md#f6-declarations); keywords: [§F.3](appendices/F-syntax-summary.md#f3-keywords)):
 
 - an `effect` clause in a function requirement's Constraint region bounds that requirement;
-- a Contract item `effect A.r bound` bounds the requirement `r` inherited from the ancestor `A`, which must identify exactly one function requirement (in the parenthesized selector `effect (A).r bound`, `A` is found by the Contract Reference role, [§9.2](09-names-signatures-and-access.md#92-namespaces-and-lookup-roles));
+- a Contract item `effect A.r bound` bounds the requirement `r` inherited from the ancestor `A`, which must identify exactly one function requirement (in `effect A.r bound` and `effect (A).r bound` alike, `A` is found by the Contract Reference role, [§9.2](09-names-signatures-and-access.md#92-namespaces-and-lookup-roles));
 - an `effect` clause under a Callable Constraint bounds calls through it ([§8.11.4](#8114-callable-effect-bounds));
 - an `effect` clause in the leading region ([§7.5](07-functions-and-callable-values.md#75-function-constraints)) of an original virtual function bounds the slot; overrides inherit it.
 
@@ -1261,8 +1212,7 @@ struct Slot<T>
     public func reset(self: uniq/Self)
         self.item = .None   // Error: destroying the old T has unknown effects.
 
-struct CopySlot<T>
-    T is Copy
+struct CopySlot<T is Copy>
     Self is Reset
     var item: Option<T>
     public func reset(self: uniq/Self)
@@ -1286,8 +1236,7 @@ contract Feed
         effect confined
 
 group Feeds
-    public func pull<F>(feed: uniq/F) -> Option<i32>
-        F is Feed
+    public func pull<F is Feed>(feed: uniq/F) -> Option<i32>
         return feed.next()
 
 struct Countdown
@@ -1304,16 +1253,14 @@ contract Report
     func report(self, writer: uniq/Utf8Writer) -> Result<(), BufferFull>
         effect confined
 
-struct Meter<T>
-    T is Position
+struct Meter<T is Position>
     Self is Report
     var reading: T
 
     public func report(self, writer: uniq/Utf8Writer) -> Result<(), BufferFull>
         return self.reading.format(writer)   // Valid: Position bounds format with confined.
 
-struct Echo<T>
-    T is Utf8Format
+struct Echo<T is Utf8Format>
     Self is Report
     var item: T
 
@@ -1323,8 +1270,7 @@ struct Echo<T>
 
 ```kimi
 // Take is the contract of §8.11.1.
-func takeTwo<S>(source: uniq/S) -> (Option<S.Item>, Option<S.Item>)
-    S is Take
+func takeTwo<S is Take>(source: uniq/S) -> (Option<S.Item>, Option<S.Item>)
     let first = source.take()
     let second = source.take()   // Valid: first keeps no receiver Loan, and the call reaches only source's Places.
     return (first@move, second@move)
@@ -1334,7 +1280,7 @@ A result whose Type depends on its call's receiver Loan, such as a LendingIterat
 
 ### 8.11.4. Callable effect bounds
 
-A Callable Constraint may carry an indented list of `effect` clauses (grammar: `CallableEffects`, [§F.6](appendices/F-syntax-summary.md#f6-declarations)) when its whole requirement is one `Callable<...>`. That the requirement is one name with its Type arguments, with no parentheses, `not` or connective, is a placement rule ([§19.4](19-compile-time-directives.md#194-excluded-syntax)); that the name resolves to `Callable` is checked only in selected syntax. The list is allowed in function, struct, enum and function-requirement Constraint regions (conditional-member premises included), not in Contract-wide clauses, associated-Type declarations or conformance conditions, and it does not end a leading region ([§7.5](07-functions-and-callable-values.md#75-function-constraints)). `confined` appears at most once in one Constraint.
+A Callable Constraint may carry an indented list of `effect` clauses (grammar: `CallableEffects`, [§F.6](appendices/F-syntax-summary.md#f6-declarations)) when its whole requirement is one `Callable<...>`. That the requirement is one name with its Type arguments, with no parentheses, `not` or connective, is a placement rule ([§19.4](19-compile-time-directives.md#194-excluded-syntax)); that the name resolves to `Callable` is checked only in selected syntax. The list is allowed in function, struct, enum and function-requirement Constraint regions (conditional-member premises included), also for a clause on the declaration's own slot, which stays there for it ([§8.2.1](#821-constraint-clauses)); not on the slot, not in Contract-wide clauses, associated-Type declarations or conformance conditions, and it does not end a leading region ([§7.5](07-functions-and-callable-values.md#75-function-constraints)). `confined` appears at most once in one Constraint.
 
 A Type bound to `F is Callable<r, S>` must satisfy the Constraint's bound for a call acquired under `r`, including acquisition and, for `owner`, destroying the rest. Captures are reached through the receiver, an input. A bound covers only the call; destroying a value elsewhere contributes its destruction effects to the enclosing summary ([§16.3.3](16-scope-exit-and-destruction.md#1633-handles-and-object-release)).
 
@@ -1483,8 +1429,7 @@ The public obligations of a declaration are the well-formedness conditions of it
 ```kimi
 func transfer<T>(value: T) -> T => value@move   // Moves a Copy or Non-Copy T alike.
 
-func twice<T>(value: T) -> (T, T)
-    T is Copy
+func twice<T is Copy>(value: T) -> (T, T)
     return (value, value)
 
 func invalidTwice<T>(value: T) -> (T, T)
@@ -1524,8 +1469,7 @@ These checks cover every instantiation that a checked nongeneric body requires, 
 Polymorphic recursion, where a generic function calls itself with a growing Type argument, is valid. An implementation that generates one copy per instantiation may reach an implementation-defined limit; that is a resource failure, not an invalid program.
 
 ```kimi
-func divide<T>(a: T, b: T) -> T
-    T is PrimitiveInteger
+func divide<T is PrimitiveInteger>(a: T, b: T) -> T
     return a / b
 
 func unusedA(a: i128, b: i128) -> i128 => a / b        // Unsupported where i128 division is unsupported.
